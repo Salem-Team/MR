@@ -44,7 +44,7 @@ class NotifyTaskDeadlinesCommand extends Command
         $approachingTasks = Task::query()
             ->whereNotNull('due_date')
             ->whereBetween('due_date', [$startOfToday, $approachingUntil])
-            ->whereNotIn('status', Task::NON_OVERDUE_STATUSES)
+            ->whereNotIn('status', Task::nonOverdueStatuses())
             ->whereNotNull('assigned_to')
             ->with('assignedUser:id,name,email,status')
             ->get();

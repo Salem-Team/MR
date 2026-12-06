@@ -45,6 +45,7 @@ class InventoryController extends Controller
                     'name' => $item->name,
                     'category' => $item->category,
                     'quantity' => $item->quantity,
+                    'is_low_stock' => $item->is_low_stock,
                     'brand' => $item->brand,
                     'model' => $item->model,
                     'purchase_price' => $item->purchase_price,
@@ -104,6 +105,8 @@ class InventoryController extends Controller
             'total_items' => InventoryItem::count(),
             'total_quantity' => InventoryItem::sum('quantity'),
             'categories_count' => InventoryItem::distinct('category')->count('category'),
+            'low_stock_count' => InventoryItem::lowStock()->count(),
+            'low_stock_enabled' => InventoryItem::lowStockThreshold() !== null,
         ];
 
         $assetStats = [
@@ -266,6 +269,7 @@ class InventoryController extends Controller
                 'name' => $inventory->name,
                 'category' => $inventory->category,
                 'quantity' => $inventory->quantity,
+                'is_low_stock' => $inventory->is_low_stock,
                 'description' => $inventory->description,
                 'brand' => $inventory->brand,
                 'model' => $inventory->model,

@@ -98,6 +98,28 @@ class InventoryItem extends Model
         return $this->hasMany(DamageRecord::class, 'item_id');
     }
 
+    /** Low stock threshold from module settings; null = feature off. */
+    public static function lowStockThreshold(): ?int
+    {
+        $t = \App\Models\ModuleSetting::get('inventory.low_stock_threshold');
+
+        return $t === null || $t === '' ? null : (int) $t;
+    }
+
+    public function getIsLowStockAttribute(): bool
+    {
+        $t = static::lowStockThreshold();
+
+        return $t !== null && $this->quantity <= $t;
+    }
+
+    public function scopeLowStock($query)
+    {
+        $t = static::lowStockThreshold();
+
+        return $t === null ? $query->whereRaw('1 = 0') : $query->where('quantity', '<=', $t);
+    }
+
     /**
      * Scope for available assets
      */

@@ -4,6 +4,7 @@ import { computed, ref, watch } from 'vue'
 import { Head, Link, router } from '@inertiajs/vue3'
 import { useCrudCan } from '@/composables/useCrudCan'
 import { useDialog } from '@/composables/useDialog'
+import LeadStatusesDialog from '@/components/LeadStatusesDialog.vue'
 import { type ListExportFormat, goListExport } from '@/utils/listExport'
 
 const props = withDefaults(
@@ -20,10 +21,12 @@ const props = withDefaults(
       status?: string
       branch_id?: string | number
       government_entity?: string
+      lead_status_id?: string | number
       sort?: string
       direction?: string
     }
     governmentEntityFilterOptions?: string[]
+    lead_statuses?: Array<{ id: number; key: string; name: string; color: string | null; sort_order: number; is_default: boolean; is_active: boolean; clients_count?: number }>
     branches?: Array<{ id: number; name: string }>
     branch_selection_locked?: boolean
     locked_branch_id?: number | null
@@ -32,11 +35,13 @@ const props = withDefaults(
       create?: boolean
       edit?: boolean
       delete?: boolean
+      manage_lead_statuses?: boolean
     }
   }>(),
   {
     can: () => ({ create: false, edit: false, delete: false }),
     governmentEntityFilterOptions: () => [],
+    lead_statuses: () => [],
   },
 )
 
@@ -54,6 +59,9 @@ interface ClientRow {
   phone?: string
   branch?: { id: number; name: string } | null
   status: string
+  lead_status_id?: number | null
+  lead_status?: { id: number; name: string; color: string | null } | null
+  is_qualified?: boolean
   initials?: string
   sort_order?: number | null
 }
@@ -75,11 +83,22 @@ const headers = [
   { title: 'البريد الإلكتروني', key: 'email', sortable: true },
   { title: 'الهاتف', key: 'phone', sortable: false },
   { title: 'الحالة', key: 'status', sortable: true },
+  { title: 'مرحلة المتابعة', key: 'lead_status', sortable: false },
   { title: 'الإجراءات', key: 'actions', sortable: false, width: '140' },
 ]
 
 const search = ref(props.filters?.search || '')
 const selectedStatus = ref(props.filters?.status || '')
+const leadStatusFilter = ref(props.filters?.lead_status_id ? Number(props.filters.lead_status_id) : null)
+const showLeadStatuses = ref(false)
+const activeLeadStatuses = computed(() => props.lead_statuses.filter(s => s.is_active))
+
+function setLeadStatus(id: number, leadStatusId: number) {
+  router.patch(`/clients/${id}/lead-status`, { lead_status_id: leadStatusId }, { preserveScroll: true, preserveState: true })
+}
+function qualifyClient(id: number) {
+  router.post(`/clients/${id}/qualify`, {}, { preserveScroll: true, preserveState: true })
+}
 const filterGovernmentEntity = ref(props.filters?.government_entity || '')
 const selectedBranch = ref(
   props.locked_branch_id
@@ -112,6 +131,7 @@ function buildQuery(overrides: Record<string, unknown> = {}) {
   return {
     search: search.value || undefined,
     status: selectedStatus.value || undefined,
+    lead_status_id: leadStatusFilter.value || undefined,
     branch_id: selectedBranch.value || undefined,
     government_entity: filterGovernmentEntity.value?.trim() || undefined,
     page: page.value + 1,
@@ -319,6 +339,16 @@ const statCards = computed(() => [
       >
         <template #actions>
           <div class="d-flex gap-2 flex-wrap clients-header-actions">
+            <VBtn
+              v-if="props.can?.manage_lead_statuses"
+              variant="tonal"
+              color="white"
+              class="header-btn"
+              prepend-icon="tabler-list-details"
+              @click="showLeadStatuses = true"
+            >
+              مراحل المتابعة
+            </VBtn>
             <VMenu>
               <template #activator="{ props: menuProps }">
                 <VBtn
@@ -559,6 +589,25 @@ const statCards = computed(() => [
           <div class="filter-field">
             <label class="filter-label">
               <VIcon icon="tabler-list-details" size="15" class="filter-label-icon" />
+              <span>مرحلة المتابعة</span>
+            </label>
+            <AppSelect
+              v-model="leadStatusFilter"
+              :items="activeLeadStatuses"
+              item-title="name"
+              item-value="id"
+              placeholder="الكل"
+              class="filter-control"
+              variant="outlined"
+              density="comfortable"
+              hide-details
+              clearable
+              @update:model-value="() => { page = 0; navigate({ page: 1 }) }"
+            />
+          </div>
+          <div class="filter-field">
+            <label class="filter-label">
+              <VIcon icon="tabler-list-details" size="15" class="filter-label-icon" />
               <span>عدد الصفوف</span>
             </label>
             <AppSelect
@@ -644,6 +693,8 @@ const statCards = computed(() => [
                   >
                     {{ getStatusLabel(getClient(row).status) }}
                   </VChip>
+                  <VChip v-if="getClient(row).lead_status" size="small" variant="elevated" :color="getClient(row).lead_status?.color || undefined">{{ getClient(row).lead_status?.name }}</VChip>
+                  <VChip v-if="getClient(row).is_qualified" size="small" color="success" variant="tonal">مؤهل</VChip>
                 </div>
               </div>
               <Link
@@ -808,6 +859,29 @@ const statCards = computed(() => [
           </VChip>
         </template>
 
+        <template #item.lead_status="{ item: row }">
+          <div class="d-flex align-center gap-2">
+            <VSelect
+              v-if="canEdit"
+              :model-value="getClient(row).lead_status_id"
+              :items="activeLeadStatuses"
+              item-title="name"
+              item-value="id"
+              density="compact"
+              variant="outlined"
+              hide-details
+              placeholder="—"
+              style="min-inline-size: 150px"
+              @update:model-value="(v: number) => setLeadStatus(getClient(row).id, v)"
+            />
+            <VChip v-else-if="getClient(row).lead_status" size="small" variant="elevated" :color="getClient(row).lead_status?.color || undefined">
+              {{ getClient(row).lead_status?.name }}
+            </VChip>
+            <VChip v-if="getClient(row).is_qualified" size="small" color="success" variant="tonal">مؤهل</VChip>
+            <VBtn v-else-if="canEdit" size="x-small" variant="tonal" color="success" @click="qualifyClient(getClient(row).id)">تأهيل</VBtn>
+          </div>
+        </template>
+
         <template #item.actions="{ item: row }">
           <div class="actions-cell d-flex gap-1 align-center flex-nowrap">
             <VTooltip text="عرض الملف">
@@ -863,6 +937,7 @@ const statCards = computed(() => [
         </template>
       </VDataTableServer>
     </VCard>
+    <LeadStatusesDialog v-if="props.can?.manage_lead_statuses" v-model="showLeadStatuses" :statuses="props.lead_statuses" />
   </div>
 </template>
 

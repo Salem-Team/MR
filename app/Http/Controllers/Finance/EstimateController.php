@@ -114,7 +114,8 @@ class EstimateController extends Controller
         unset($item);
 
         $subtotal = array_sum(array_column($items, 'amount'));
-        $taxRate = (float) ($validated['tax_rate'] ?? 0);
+        $taxRate = (float) ($validated['tax_rate'] ?? \App\Models\ModuleSetting::get('estimation.default_tax_rate', 0));
+        $validityDays = \App\Models\ModuleSetting::get('estimation.estimate_validity_days');
         $taxAmount = round($subtotal * ($taxRate / 100), 2);
         $total = $subtotal + $taxAmount;
 
@@ -132,7 +133,7 @@ class EstimateController extends Controller
             'currency' => $validated['currency'],
             'status' => $validated['status'] ?? 'draft',
             'estimate_date' => $validated['estimate_date'],
-            'expiry_date' => $validated['expiry_date'] ?? null,
+            'expiry_date' => $validated['expiry_date'] ?? ($validityDays ? now()->addDays((int) $validityDays)->toDateString() : null),
             'description' => $validated['description'] ?? null,
             'notes' => $validated['notes'] ?? null,
             'created_by' => auth()->id(),

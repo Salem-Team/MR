@@ -35,23 +35,14 @@ class Client extends Model
         'address',
         'website',
         'tax_number',
-        'settlement_file_number',
-        'settlement_legal_entity',
-        'settlement_ats',
-        'settlement_period',
-        'settlement_work_code',
-        'settlement_qm',
-        'settlement_activity',
-        'settlement_client_phone',
-        'settlement_phone_number',
-        'settlement_funder_name',
-        'settlement_funder_address',
-        'settlement_mailing_address',
-        'settlement_declaration_signature',
-        'settlement_card_number',
         'status',
         'notes',
         'follow_up_at',
+        'lead_status_id',
+        'source',
+        'loss_reason',
+        'assigned_to',
+        'project_names',
     ];
 
     protected function casts(): array
@@ -61,7 +52,10 @@ class Client extends Model
             'updated_at' => 'datetime',
             'deleted_at' => 'datetime',
             'follow_up_at' => 'datetime',
+            'is_qualified' => 'boolean',
+            'qualified_at' => 'datetime',
             'sort_order' => 'integer',
+            'project_names' => 'array',
         ];
     }
 
@@ -74,6 +68,14 @@ class Client extends Model
             }
         });
 
+        static::updated(function (Client $client) {
+            if ($client->wasChanged('lead_status_id')) {
+                AuditLog::log(self::class, $client->id, 'lead_status_changed', null,
+                    ['lead_status_id' => $client->getOriginal('lead_status_id')],
+                    ['lead_status_id' => $client->lead_status_id]);
+            }
+        });
+
         static::deleted(function () {
             static::resequenceSortOrders();
         });
@@ -83,6 +85,29 @@ class Client extends Model
             $client->sort_order = $max === null ? 0 : (int) $max + 1;
             $client->saveQuietly();
         });
+    }
+
+    public function leadStatus(): BelongsTo
+    {
+        return $this->belongsTo(LeadStatus::class);
+    }
+
+    public function assignee(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'assigned_to');
+    }
+
+    public function qualifier(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'qualified_by');
+    }
+
+    /** التأهيل علامة مستقلة عن حالة المتابعة — لا تغيّر lead_status_id. */
+    public function qualify(?int $userId = null): void
+    {
+        $userId ??= auth()->id();
+        $this->forceFill(['is_qualified' => true, 'qualified_at' => now(), 'qualified_by' => $userId])->save();
+        AuditLog::log(self::class, $this->id, 'qualified', $userId);
     }
 
     /**
@@ -155,195 +180,6 @@ class Client extends Model
         return $branchId !== null ? (int) $branchId : null;
     }
 
-    /**
-     * هل توجد بيانات تسوية غير رقم الملف؟ (لا نولّد رقماً لعميل بدون نية تسوية)
-     *
-     * @param  array<string, mixed>  $data
-     */
-    public static function hasSettlementPayloadBeyondNumber(array $data): bool
-    {
-        $keys = [
-            'settlement_legal_entity',
-            'settlement_ats',
-            'settlement_period',
-            'settlement_work_code',
-            'settlement_qm',
-            'settlement_activity',
-            'settlement_client_phone',
-            'settlement_phone_number',
-            'settlement_funder_name',
-            'settlement_funder_address',
-            'settlement_mailing_address',
-            'settlement_declaration_signature',
-            'settlement_card_number',
-        ];
-
-        foreach ($keys as $key) {
-            if (! array_key_exists($key, $data)) {
-                continue;
-            }
-            $value = $data[$key];
-            if ($value !== null && trim((string) $value) !== '') {
-                return true;
-            }
-        }
-
-        return false;
-    }
-
-    /**
-     * نظّف رقم التسوية الفارغ إلى null قبل الحفظ.
-     *
-     * @param  array<string, mixed>  $data
-     * @return array<string, mixed>
-     */
-    public static function normalizeSettlementFileNumberInput(array $data): array
-    {
-        if (! array_key_exists('settlement_file_number', $data)) {
-            return $data;
-        }
-
-        $current = trim((string) ($data['settlement_file_number'] ?? ''));
-        $data['settlement_file_number'] = $current !== '' ? $current : null;
-
-        return $data;
-    }
-
-    /**
-     * بعد حفظ العميل: خصّص الرقم تلقائياً عند الحاجة وزامن صف ملف التسوية.
-     */
-    public function finalizeSettlementNumbering(?int $createdBy = null): ?ClientFile
-    {
-        $number = trim((string) ($this->settlement_file_number ?? ''));
-
-        if ($number === '') {
-            $payload = $this->only([
-                'settlement_legal_entity',
-                'settlement_ats',
-                'settlement_period',
-                'settlement_work_code',
-                'settlement_qm',
-                'settlement_activity',
-                'settlement_client_phone',
-                'settlement_phone_number',
-                'settlement_funder_name',
-                'settlement_funder_address',
-                'settlement_mailing_address',
-                'settlement_declaration_signature',
-                'settlement_card_number',
-            ]);
-
-            if (! static::hasSettlementPayloadBeyondNumber($payload)) {
-                return null;
-            }
-
-            $existingFile = $this->clientFiles()->latest('id')->first();
-            if ($existingFile) {
-                // لا ننشئ ملفاً ثانياً عند التعديل — نربط رقم العميل بالملف الموجود
-                $this->forceFill(['settlement_file_number' => $existingFile->file_number])->saveQuietly();
-
-                return $existingFile;
-            }
-
-            $file = ClientFile::query()->create([
-                'client_id' => $this->id,
-                'branch_id' => $this->branch_id,
-                // file_number فارغ → allocateNextFileNumber وفق إعداد النظام
-                'legal_entity' => $this->settlement_legal_entity,
-                'ats' => $this->settlement_ats,
-                'period' => $this->settlement_period,
-                'work_code' => $this->settlement_work_code,
-                'qm' => $this->settlement_qm,
-                'activity' => $this->settlement_activity,
-                'client_phone' => $this->settlement_client_phone ?? $this->phone,
-                'phone_number' => $this->settlement_phone_number,
-                'funder_name' => $this->settlement_funder_name ?? $this->name,
-                'funder_address' => $this->settlement_funder_address ?? $this->address,
-                'mailing_address' => $this->settlement_mailing_address,
-                'declaration_signature' => $this->settlement_declaration_signature,
-                'card_number' => $this->settlement_card_number,
-                'created_by' => $createdBy,
-            ]);
-
-            $this->forceFill(['settlement_file_number' => $file->file_number])->saveQuietly();
-
-            return $file;
-        }
-
-        return $this->syncSettlementClientFile($createdBy);
-    }
-
-    /**
-     * مزامنة صف ClientFile مع رقم التسوية على العميل حتى يدخل التسلسل الفعلي.
-     */
-    public function syncSettlementClientFile(?int $createdBy = null): ?ClientFile
-    {
-        $number = trim((string) ($this->settlement_file_number ?? ''));
-        if ($number === '') {
-            return null;
-        }
-
-        $existing = $this->clientFiles()
-            ->withTrashed()
-            ->where('file_number', $number)
-            ->first();
-
-        if ($existing) {
-            if ($existing->trashed()) {
-                $existing->restore();
-            }
-            $updates = [];
-            if ($existing->branch_id === null && $this->branch_id !== null) {
-                $updates['branch_id'] = $this->branch_id;
-            }
-            foreach ([
-                'legal_entity' => 'settlement_legal_entity',
-                'ats' => 'settlement_ats',
-                'period' => 'settlement_period',
-                'work_code' => 'settlement_work_code',
-                'qm' => 'settlement_qm',
-                'activity' => 'settlement_activity',
-                'client_phone' => 'settlement_client_phone',
-                'phone_number' => 'settlement_phone_number',
-                'funder_name' => 'settlement_funder_name',
-                'funder_address' => 'settlement_funder_address',
-                'mailing_address' => 'settlement_mailing_address',
-                'declaration_signature' => 'settlement_declaration_signature',
-                'card_number' => 'settlement_card_number',
-            ] as $fileAttr => $clientAttr) {
-                $value = $this->{$clientAttr};
-                if ($value !== null && trim((string) $value) !== '' && blank($existing->{$fileAttr})) {
-                    $updates[$fileAttr] = $value;
-                }
-            }
-            if ($updates !== []) {
-                $existing->update($updates);
-            }
-
-            return $existing->fresh();
-        }
-
-        return ClientFile::query()->create([
-            'client_id' => $this->id,
-            'branch_id' => $this->branch_id,
-            'file_number' => $number,
-            'legal_entity' => $this->settlement_legal_entity,
-            'ats' => $this->settlement_ats,
-            'period' => $this->settlement_period,
-            'work_code' => $this->settlement_work_code,
-            'qm' => $this->settlement_qm,
-            'activity' => $this->settlement_activity,
-            'client_phone' => $this->settlement_client_phone ?? $this->phone,
-            'phone_number' => $this->settlement_phone_number,
-            'funder_name' => $this->settlement_funder_name ?? $this->name,
-            'funder_address' => $this->settlement_funder_address ?? $this->address,
-            'mailing_address' => $this->settlement_mailing_address,
-            'declaration_signature' => $this->settlement_declaration_signature,
-            'card_number' => $this->settlement_card_number,
-            'created_by' => $createdBy,
-        ]);
-    }
-
     public function branch(): BelongsTo
     {
         return $this->belongsTo(Branch::class);
@@ -363,6 +199,16 @@ class Client extends Model
     public function documents(): HasMany
     {
         return $this->hasMany(ClientDocument::class);
+    }
+
+    public function priceQuotes(): HasMany
+    {
+        return $this->hasMany(\App\Models\Finance\PriceQuote::class, 'client_id');
+    }
+
+    public function estimates(): HasMany
+    {
+        return $this->hasMany(\App\Models\Finance\Estimate::class, 'client_id');
     }
 
     /**

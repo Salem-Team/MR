@@ -12,6 +12,8 @@ const props = defineProps<{
     total_items: number
     total_quantity: number
     categories_count: number
+    low_stock_count?: number
+    low_stock_enabled?: boolean
   }
   assetStats: {
     total_assets: number
@@ -312,6 +314,37 @@ function formatCurrency(amount: number | null) {
                   >
                     <VIcon
                       icon="tabler-category"
+                      size="28"
+                    />
+                  </VAvatar>
+                </div>
+              </VCardText>
+            </VCard>
+          </VCol>
+          <VCol
+            v-if="inventoryStats.low_stock_enabled"
+            cols="12"
+            md="4"
+          >
+            <VCard>
+              <VCardText>
+                <div class="d-flex align-center justify-space-between">
+                  <div>
+                    <p class="text-body-2 text-medium-emphasis mb-1">
+                      مخزون منخفض
+                    </p>
+                    <h3 class="text-h4 font-weight-bold text-warning">
+                      {{ inventoryStats.low_stock_count }}
+                    </h3>
+                  </div>
+                  <VAvatar
+                    color="warning"
+                    variant="tonal"
+                    size="56"
+                    rounded
+                  >
+                    <VIcon
+                      icon="tabler-alert-triangle"
                       size="28"
                     />
                   </VAvatar>
@@ -764,6 +797,15 @@ function formatCurrency(amount: number | null) {
 
                   <template #item.quantity="{ item }">
                     <span class="text-body-2">{{ item.quantity }}</span>
+                    <VChip
+                      v-if="item.is_low_stock"
+                      size="x-small"
+                      color="warning"
+                      variant="tonal"
+                      class="ms-2"
+                    >
+                      مخزون منخفض
+                    </VChip>
                   </template>
 
                   <template #item.brand="{ item }">

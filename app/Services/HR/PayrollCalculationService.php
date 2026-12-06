@@ -54,7 +54,7 @@ class PayrollCalculationService
             'late_strict_mode' => false,
             'transport_allowance_default' => 0,
             'misconduct_deduction_default' => 0,
-            'leave_deduction_daily_ratio' => round(1 / 30, 4),
+            'leave_deduction_daily_ratio' => round(1 / max(1, (int) \App\Models\ModuleSetting::get('hr.salary_day_divisor', 30)), 4),
             'bonus_default' => 0,
             'incentive_items' => [],
         ];
@@ -374,7 +374,7 @@ class PayrollCalculationService
      */
     protected function calculateLeaveDeduction(int $userId, int $year, int $month, float $baseSalary, array $config): float
     {
-        $ratio = (float) ($config['leave_deduction_daily_ratio'] ?? (1 / 30));
+        $ratio = (float) ($config['leave_deduction_daily_ratio'] ?? (1 / max(1, (int) \App\Models\ModuleSetting::get('hr.salary_day_divisor', 30))));
         $firstDay = Carbon::createFromDate($year, $month, 1)->startOfDay();
         $lastDay = $firstDay->copy()->endOfMonth();
 

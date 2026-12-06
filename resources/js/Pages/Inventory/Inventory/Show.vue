@@ -9,6 +9,7 @@ const props = defineProps<{
     name: string
     category: string
     quantity: number
+    is_low_stock?: boolean
     description: string | null
     brand: string | null
     model: string | null
@@ -202,6 +203,15 @@ async function deleteItem() {
                     </p>
                     <p class="text-body-1 font-weight-medium mb-0">
                       {{ item.quantity }}
+                      <VChip
+                        v-if="item.is_low_stock"
+                        size="x-small"
+                        color="warning"
+                        variant="tonal"
+                        class="ms-2"
+                      >
+                        مخزون منخفض
+                      </VChip>
                     </p>
                   </div>
                 </div>

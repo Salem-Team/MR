@@ -4,16 +4,114 @@ namespace App\Http\Controllers;
 
 use App\Models\Branch;
 use App\Models\ClientFile;
+use App\Models\ModuleSetting;
 use App\Models\Project;
 use App\Models\SystemSetting;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Schema;
+use Illuminate\Validation\Rule;
 use Inertia\Inertia;
 use Inertia\Response;
 
 class SystemSettingController extends Controller
 {
+    public function hub(): Response
+    {
+        $this->authorize('settings.system.view');
+
+        return Inertia::render('SystemSettings/Index', [
+            'modules' => collect(config('module_settings'))
+                ->map(fn ($m, $slug) => ['slug' => $slug, 'title' => $m['title'], 'subtitle' => $m['subtitle'], 'icon' => $m['icon']])
+                ->values(),
+        ]);
+    }
+
+    public function module(string $module): Response
+    {
+        $this->authorize('settings.system.view');
+        $def = $this->moduleDef($module);
+
+        return Inertia::render('SystemSettings/Module', [
+            'module' => ['slug' => $module, 'title' => $def['title'], 'subtitle' => $def['subtitle']],
+            'fields' => collect($def['fields'])->map(fn ($f) => [
+                'name' => $this->shortName($f['key']),
+                'label' => $f['label'],
+                'help' => $f['help'],
+                'type' => $f['type'],
+                'options' => collect($f['options'] ?? [])->map(fn ($label, $value) => ['value' => $value, 'title' => $label])->values(),
+                'min' => $f['min'] ?? null,
+                'max' => $f['max'] ?? null,
+                'value' => ModuleSetting::get($f['key']),
+            ])->values(),
+            'canEdit' => request()->user()?->can('settings.system.edit') ?? false,
+        ]);
+    }
+
+    public function updateModule(Request $request, string $module): RedirectResponse
+    {
+        $this->authorize('settings.system.edit');
+        $def = $this->moduleDef($module);
+
+        $rules = [];
+        $normalized = [];
+        foreach ($def['fields'] as $f) {
+            $name = $this->shortName($f['key']);
+            $raw = $request->input($name);
+            $nullable = ! empty($f['nullable']);
+            $range = array_filter(['min:'.($f['min'] ?? ''), 'max:'.($f['max'] ?? '')], fn ($r) => ! str_ends_with($r, ':'));
+
+            if ($f['type'] === 'bool') {
+                $normalized[$name] = $request->boolean($name);
+            } elseif ($f['type'] === 'string') {
+                $normalized[$name] = is_string($raw) ? trim($raw) : $raw;
+            } else {
+                $normalized[$name] = ($nullable && $raw === '') ? null : $raw;
+            }
+
+            $rules[$name] = match ($f['type']) {
+                'bool' => ['boolean'],
+                'int' => [$nullable ? 'nullable' : 'required', 'integer', ...$range],
+                'decimal' => [$nullable ? 'nullable' : 'required', 'numeric', ...$range],
+                'string' => ['required', 'string', 'max:20'],
+                'select' => ['required', Rule::in(array_keys($f['options']))],
+                'multiselect' => ['present', 'array'],
+            };
+            if ($f['type'] === 'multiselect') {
+                $rules[$name.'.*'] = [Rule::in(array_keys($f['options']))];
+            }
+        }
+
+        $validated = validator($normalized, $rules, [], collect($def['fields'])->mapWithKeys(fn ($f) => [$this->shortName($f['key']) => $f['label']])->all())->validate();
+
+        foreach ($def['fields'] as $f) {
+            $name = $this->shortName($f['key']);
+            $v = $validated[$name] ?? null;
+            if ($v !== null) {
+                $v = match ($f['type']) {
+                    'int' => (int) $v,
+                    'decimal' => (float) $v,
+                    'select' => array_key_first(array_filter($f['options'], fn ($l, $k) => (string) $k === (string) $v, ARRAY_FILTER_USE_BOTH)),
+                    'multiselect' => array_values(array_unique(array_map('strval', $v))),
+                    default => $v,
+                };
+            }
+            ModuleSetting::set($f['key'], $v);
+        }
+
+        return back()->with('success', 'تم حفظ الإعدادات بنجاح.');
+    }
+
+    private function moduleDef(string $module): array
+    {
+        return config("module_settings.$module") ?? abort(404);
+    }
+
+    private function shortName(string $key): string
+    {
+        return substr(strrchr($key, '.'), 1);
+    }
+
     public function edit(): Response
     {
         $this->authorize('settings.system.view');
@@ -52,7 +150,7 @@ class SystemSettingController extends Controller
             }
         }
 
-        return Inertia::render('SystemSettings/Index', [
+        return Inertia::render('SystemSettings/General', [
             'setting' => [
                 'reset_file_numbering_per_branch' => $perBranch,
             ],

@@ -141,7 +141,7 @@ class PayrollSchemaController extends Controller
         $validated = $request->validateForm($rules);
         $validated['transport_allowance_default'] = $validated['transport_allowance_default'] ?? 0;
         $validated['misconduct_deduction_default'] = $validated['misconduct_deduction_default'] ?? 0;
-        $validated['leave_deduction_daily_ratio'] = $validated['leave_deduction_daily_ratio'] ?? round(1 / 30, 4);
+        $validated['leave_deduction_daily_ratio'] = $validated['leave_deduction_daily_ratio'] ?? round(1 / max(1, (int) \App\Models\ModuleSetting::get('hr.salary_day_divisor', 30)), 4);
         $validated['bonus_default'] = $validated['bonus_default'] ?? 0;
         $validated['late_grace_minutes'] = (int) ($validated['late_grace_minutes'] ?? 0);
         $validated['late_strict_mode'] = $request->boolean('late_strict_mode');

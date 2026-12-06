@@ -561,9 +561,18 @@ Route::get('/account/security', [App\Http\Controllers\AccountSecurityController:
     ->middleware(['auth:web', 'ensure.user.active']);
 
 Route::prefix('system/settings')->name('system.settings.')->middleware(['auth:web', 'ensure.user.active'])->group(function () {
-    Route::get('/', [\App\Http\Controllers\SystemSettingController::class, 'edit'])
+    Route::get('/', [\App\Http\Controllers\SystemSettingController::class, 'hub'])
         ->name('edit')
         ->middleware('can:settings.system.view');
+    Route::get('/general', [\App\Http\Controllers\SystemSettingController::class, 'edit'])
+        ->name('general')
+        ->middleware('can:settings.system.view');
+    Route::get('/modules/{module}', [\App\Http\Controllers\SystemSettingController::class, 'module'])
+        ->name('module')
+        ->middleware('can:settings.system.view');
+    Route::put('/modules/{module}', [\App\Http\Controllers\SystemSettingController::class, 'updateModule'])
+        ->name('module.update')
+        ->middleware('can:settings.system.edit');
     Route::put('/', [\App\Http\Controllers\SystemSettingController::class, 'update'])
         ->name('update')
         ->middleware('can:settings.system.edit');
@@ -707,6 +716,17 @@ Route::middleware(['auth:web', 'ensure.user.active'])->group(function () {
         Route::post('/import', [ClientController::class, 'import'])->name('import')->middleware('can:clients.create');
         Route::get('/create', [ClientController::class, 'create'])->name('create')->middleware('can:clients.create');
         Route::post('/', [ClientController::class, 'store'])->name('store')->middleware('can:clients.create');
+        // مراحل المتابعة — قبل مسارات /{client}
+        Route::post('/lead-statuses', [\App\Http\Controllers\LeadStatusController::class, 'store'])
+            ->name('lead-statuses.store')->middleware('can:clients.manage_lead_statuses');
+        Route::put('/lead-statuses/{leadStatus}', [\App\Http\Controllers\LeadStatusController::class, 'update'])
+            ->name('lead-statuses.update')->middleware('can:clients.manage_lead_statuses');
+        Route::delete('/lead-statuses/{leadStatus}', [\App\Http\Controllers\LeadStatusController::class, 'destroy'])
+            ->name('lead-statuses.destroy')->middleware('can:clients.manage_lead_statuses');
+        Route::patch('/{client}/lead-status', [ClientController::class, 'updateLeadStatus'])
+            ->name('lead-status')->middleware('can:clients.edit');
+        Route::post('/{client}/qualify', [ClientController::class, 'qualify'])
+            ->name('qualify')->middleware('can:clients.edit');
         Route::get('/{client}/export', [ClientController::class, 'exportClient'])->name('export-client')->middleware('can:clients.export');
         Route::get('/{client}', [ClientController::class, 'show'])->name('show');
         Route::get('/{client}/portal-password', [ClientController::class, 'portalPassword'])

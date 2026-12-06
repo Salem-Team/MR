@@ -194,15 +194,17 @@ class FiscalPeriod extends Model
     public static function createPeriodsForYear(int $year): void
     {
         $tenantId = static::currentTenantId();
-        for ($month = 1; $month <= 12; $month++) {
-            $startDate = \Carbon\Carbon::create($year, $month, 1)->startOfMonth();
+        $startMonth = min(12, max(1, (int) \App\Models\ModuleSetting::get('accounting.fiscal_year_start_month', 1)));
+        // Fiscal year $year starts at $startMonth of calendar year $year; period_number counts from it.
+        for ($number = 1; $number <= 12; $number++) {
+            $startDate = \Carbon\Carbon::create($year, $startMonth, 1)->addMonthsNoOverflow($number - 1)->startOfMonth();
             $endDate = $startDate->copy()->endOfMonth();
 
             $periodName = $startDate->format('F Y');
 
             $match = [
                 'fiscal_year' => $year,
-                'period_number' => $month,
+                'period_number' => $number,
             ];
             if ($tenantId !== null) {
                 $match['tenant_id'] = $tenantId;

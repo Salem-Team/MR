@@ -27,27 +27,20 @@ const props = defineProps<{
     address: string | null
     website: string | null
     tax_number: string | null
-    settlement_file_number?: string | null
-    settlement_legal_entity?: string | null
-    settlement_ats?: string | null
-    settlement_period?: string | null
-    settlement_work_code?: string | null
-    settlement_qm?: string | null
-    settlement_activity?: string | null
-    settlement_client_phone?: string | null
-    settlement_phone_number?: string | null
-    settlement_funder_name?: string | null
-    settlement_funder_address?: string | null
-    settlement_mailing_address?: string | null
-    settlement_declaration_signature?: string | null
-    settlement_card_number?: string | null
     status: string
     notes: string | null
+    project_names?: string[] | null
     follow_up_at: string | null
     branch?: { id: number; name: string } | null
     initials: string
     status_label: string
     status_color: string
+    lead_status?: { id: number; key?: string; name: string; color: string | null } | null
+    loss_reason?: string | null
+    is_qualified?: boolean
+    qualifier_name?: string | null
+    source?: string | null
+    assignee_name?: string | null
     created_at: string
     updated_at: string
   }
@@ -76,6 +69,10 @@ const props = defineProps<{
     url: string
     edit_url: string
   }>
+  can_price_quotes?: boolean
+  can_estimates?: boolean
+  priceQuotes?: Array<{ id: number; quote_number: string; status: string; total: number | string; currency: string | null; created_at: string | null; url: string }>
+  estimates?: Array<{ id: number; number: string; status: string; total: number | string; currency: string | null; created_at: string | null; url: string }>
   invoices?: Array<{
     id: number
     invoice_number: string
@@ -115,6 +112,8 @@ const props = defineProps<{
     projects_count: number
     tasks_count: number
     invoices_count: number
+    price_quotes_count?: number
+    estimates_count?: number
     contracts_count: number
     tickets_count: number
     documents_count: number
@@ -175,6 +174,8 @@ const documentUploading = ref(false)
 const projects = computed(() => props.projects ?? [])
 const tasks = computed(() => props.tasks ?? [])
 const invoices = computed(() => props.invoices ?? [])
+const priceQuotes = computed(() => props.priceQuotes ?? [])
+const estimates = computed(() => props.estimates ?? [])
 const contracts = computed(() => props.contracts ?? [])
 const tickets = computed(() => props.tickets ?? [])
 const stats = computed(() => props.stats ?? {
@@ -315,6 +316,8 @@ const taskCreateHref = computed(() => {
 
 const projectCreateHref = computed(() => `/work/projects/create?client_id=${props.client.id}`)
 
+const quoteCreateHref = computed(() => `/finance/price-quotes/create?client_id=${props.client.id}`)
+const quoteListHref = computed(() => `/finance/price-quotes?client_id=${props.client.id}`)
 const invoiceCreateHref = computed(() => `/finance/invoices/create?client_id=${props.client.id}`)
 
 function openDocumentUploadDialog() {
@@ -757,6 +760,35 @@ function exportClientFull(format: 'pdf' | 'excel') {
                     {{ client.status_label }}
                   </VChip>
                   <BranchChip v-if="client.branch" :branch="client.branch" />
+                  <VChip
+                    v-for="name in client.project_names || []"
+                    :key="name"
+                    size="small"
+                    variant="tonal"
+                    prepend-icon="tabler-building-skyscraper"
+                  >
+                    {{ name }}
+                  </VChip>
+                  <VChip v-if="client.lead_status" size="small" variant="elevated" :color="client.lead_status.color || undefined">
+                    {{ client.lead_status.name }}
+                  </VChip>
+                  <VChip v-if="client.lead_status?.key === 'lost' && client.loss_reason" size="small" color="error" variant="tonal">
+                    سبب الخسارة: {{ client.loss_reason }}
+                  </VChip>
+                  <VChip v-if="client.is_qualified" size="small" color="success" variant="tonal">
+                    مؤهل{{ client.qualifier_name ? ` بواسطة ${client.qualifier_name}` : '' }}
+                  </VChip>
+                  <VBtn
+                    v-else-if="hasPermission('clients.edit')"
+                    size="small"
+                    variant="tonal"
+                    color="success"
+                    @click="router.post(`/clients/${client.id}/qualify`, {}, { preserveScroll: true })"
+                  >
+                    تأهيل
+                  </VBtn>
+                  <VChip v-if="client.source" size="small" variant="tonal">{{ client.source === 'حملة' ? 'حملات إعلانية' : client.source }}</VChip>
+                  <VChip v-if="client.assignee_name" size="small" variant="tonal" prepend-icon="tabler-user">{{ client.assignee_name }}</VChip>
                 </div>
                 <p v-if="client.company" class="client-company text-body-2 text-sm-body-1 text-medium-emphasis mb-0 d-flex align-center">
                   <VIcon icon="tabler-building-skyscraper" size="16" class="me-1 me-sm-2 opacity-70 flex-shrink-0" />
@@ -994,7 +1026,7 @@ function exportClientFull(format: 'pdf' | 'excel') {
           </VTab>
           <VTab value="projects" class="premium-tab client-tab-item">
             <VIcon icon="tabler-folder" class="me-1 me-md-2" size="18" />
-            الملفات
+            المشاريع
             <VChip v-if="stats.projects_count" size="x-small" label class="ms-1" color="primary">
               {{ stats.projects_count }}
             </VChip>
@@ -1011,6 +1043,20 @@ function exportClientFull(format: 'pdf' | 'excel') {
             الفواتير
             <VChip v-if="stats.invoices_count" size="x-small" label class="ms-1" color="info">
               {{ stats.invoices_count }}
+            </VChip>
+          </VTab>
+          <VTab v-if="can_price_quotes" value="price_quotes" class="premium-tab client-tab-item">
+            <VIcon icon="tabler-file-invoice" class="me-1 me-md-2" size="18" />
+            عروض الأسعار
+            <VChip v-if="stats.price_quotes_count" size="x-small" label class="ms-1" color="info">
+              {{ stats.price_quotes_count }}
+            </VChip>
+          </VTab>
+          <VTab v-if="can_estimates" value="boq" class="premium-tab client-tab-item">
+            <VIcon icon="tabler-ruler-measure" class="me-1 me-md-2" size="18" />
+            المقايسات
+            <VChip v-if="stats.estimates_count" size="x-small" label class="ms-1" color="info">
+              {{ stats.estimates_count }}
             </VChip>
           </VTab>
           <VTab value="contracts" class="premium-tab client-tab-item">
@@ -1116,59 +1162,6 @@ function exportClientFull(format: 'pdf' | 'excel') {
                         <span class="text-body-1 font-weight-bold text-error">{{ client.tax_number }}</span>
                       </div>
                     </div>
-                  </div>
-
-                  <div
-                    v-if="client.settlement_file_number || client.settlement_legal_entity || client.settlement_ats || client.settlement_period || client.settlement_work_code || client.settlement_qm || client.settlement_activity || client.settlement_client_phone || client.settlement_phone_number || client.settlement_funder_name || client.settlement_funder_address || client.settlement_mailing_address || client.settlement_declaration_signature || client.settlement_card_number"
-                    class="mt-6"
-                  >
-                    <h4 class="text-subtitle-1 font-weight-bold mb-3">
-                      بيانات التسوية
-                    </h4>
-                    <VRow dense>
-                      <VCol v-if="client.settlement_file_number" cols="12" sm="6" md="4">
-                        <strong>رقم الملف:</strong> {{ client.settlement_file_number }}
-                      </VCol>
-                      <VCol v-if="client.settlement_legal_entity" cols="12" sm="6" md="4">
-                        <strong>الكيان القانوني:</strong> {{ client.settlement_legal_entity }}
-                      </VCol>
-                      <VCol v-if="client.settlement_ats" cols="12" sm="6" md="4">
-                        <strong>معرّف ATS (النظام):</strong> {{ client.settlement_ats }}
-                      </VCol>
-                      <VCol v-if="client.settlement_period" cols="12" sm="6" md="4">
-                        <strong>الفترة:</strong> {{ client.settlement_period }}
-                      </VCol>
-                      <VCol v-if="client.settlement_work_code" cols="12" sm="6" md="4">
-                        <strong>كود العمل:</strong> {{ client.settlement_work_code }}
-                      </VCol>
-                      <VCol v-if="client.settlement_qm" cols="12" sm="6" md="4">
-                        <strong>معرّف QM (الجودة):</strong> {{ client.settlement_qm }}
-                      </VCol>
-                      <VCol v-if="client.settlement_activity" cols="12" sm="6" md="4">
-                        <strong>نشاط التسوية:</strong> {{ client.settlement_activity }}
-                      </VCol>
-                      <VCol v-if="client.settlement_client_phone" cols="12" sm="6" md="4">
-                        <strong>هاتف العميل:</strong> {{ client.settlement_client_phone }}
-                      </VCol>
-                      <VCol v-if="client.settlement_phone_number" cols="12" sm="6" md="4">
-                        <strong>رقم الهاتف:</strong> {{ client.settlement_phone_number }}
-                      </VCol>
-                      <VCol v-if="client.settlement_funder_name" cols="12" sm="6" md="4">
-                        <strong>اسم الممول:</strong> {{ client.settlement_funder_name }}
-                      </VCol>
-                      <VCol v-if="client.settlement_funder_address" cols="12" md="6">
-                        <strong>عنوان الممول:</strong> {{ client.settlement_funder_address }}
-                      </VCol>
-                      <VCol v-if="client.settlement_mailing_address" cols="12" md="6">
-                        <strong>عنوان المراسلات:</strong> {{ client.settlement_mailing_address }}
-                      </VCol>
-                      <VCol v-if="client.settlement_declaration_signature" cols="12" sm="6" md="4">
-                        <strong>توقيع الإقرار:</strong> {{ client.settlement_declaration_signature }}
-                      </VCol>
-                      <VCol v-if="client.settlement_card_number" cols="12" sm="6" md="4">
-                        <strong>رقم البطاقة:</strong> {{ client.settlement_card_number }}
-                      </VCol>
-                    </VRow>
                   </div>
                 </div>
               </VCol>
@@ -1457,7 +1450,7 @@ function exportClientFull(format: 'pdf' | 'excel') {
                     أنشئ ملف عمل للعميل أولاً
                   </div>
                   <p class="text-body-2 mb-0 opacity-90">
-                    المهام تُربط بملف عمل (مشروع). أنشئ ملفاً من تبويب «الملفات» أو الزر «إضافة ملف عمل» أعلى الصفحة، ثم عد لتبويب المهام.
+                    المهام تُربط بملف عمل (مشروع). أنشئ ملفاً من تبويب «المشاريع» أو الزر «إضافة ملف عمل» أعلى الصفحة، ثم عد لتبويب المهام.
                   </p>
                 </div>
                 <div class="d-flex flex-column flex-sm-row gap-2 flex-shrink-0">
@@ -1477,7 +1470,7 @@ function exportClientFull(format: 'pdf' | 'excel') {
                     class="text-none"
                     @click="goToProjectsTab"
                   >
-                    تبويب الملفات
+                    تبويب المشاريع
                   </VBtn>
                 </div>
               </div>
@@ -1730,6 +1723,128 @@ function exportClientFull(format: 'pdf' | 'excel') {
         </VWindowItem>
 
         <!-- Contracts -->
+        <VWindowItem v-if="can_price_quotes" value="price_quotes">
+          <VCardText class="client-tab-content pa-4 pa-sm-6 pa-md-8">
+            <DsEmptyState
+              v-if="!priceQuotes.length"
+              title="لا توجد عروض أسعار"
+              description="لا توجد سجلات مرتبطة بهذا العميل."
+              icon="tabler-file-invoice-off"
+            >
+              <VBtn :href="quoteCreateHref" color="info" size="large" prepend-icon="tabler-plus" class="premium-btn">عرض سعر جديد</VBtn>
+            </DsEmptyState>
+            <div v-else>
+              <div class="d-flex flex-column flex-sm-row justify-space-between align-stretch align-sm-center gap-3 mb-4 mb-sm-6">
+                <div class="premium-section-header">
+                  <VIcon icon="tabler-file-invoice" class="me-2 text-info" />
+                  <span class="text-h6 text-sm-h5 font-weight-bold">عروض الأسعار</span>
+                </div>
+              <div class="d-flex gap-2">
+                <VBtn :href="quoteListHref" variant="tonal" color="info" size="small" class="premium-btn">
+                  عرض الكل
+                </VBtn>
+                <VBtn :href="quoteCreateHref" color="info" size="small" prepend-icon="tabler-plus" class="premium-btn">
+                  عرض سعر جديد
+                </VBtn>
+              </div>
+              </div>
+              <div class="premium-table-container client-table-wrap">
+                <VTable class="premium-data-table" hover>
+                  <thead>
+                    <tr>
+                      <th>الرقم</th>
+                      <th>المبلغ الإجمالي</th>
+                      <th>الحالة</th>
+                      <th>تاريخ الإنشاء</th>
+                      <th class="text-end">
+                        إجراءات
+                      </th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <tr v-for="row in priceQuotes" :key="row.id">
+                      <td class="font-weight-bold">
+                        {{ row.quote_number }}
+                      </td>
+                      <td>
+                        <span class="text-h6 font-weight-bold text-info">{{ formatMoney(row.total, row.currency || 'EGP') }}</span>
+                      </td>
+                      <td>
+                        <VChip :color="getStatusColor(row.status)" size="small" variant="elevated" class="status-chip-bold">
+                          {{ row.status }}
+                        </VChip>
+                      </td>
+                      <td>{{ formatDate(row.created_at) }}</td>
+                      <td class="text-end">
+                        <VBtn :href="row.url" icon variant="text" color="primary" size="small">
+                          <VIcon icon="tabler-eye" size="20" />
+                        </VBtn>
+                      </td>
+                    </tr>
+                  </tbody>
+                </VTable>
+              </div>
+            </div>
+          </VCardText>
+        </VWindowItem>
+
+        <VWindowItem v-if="can_estimates" value="boq">
+          <VCardText class="client-tab-content pa-4 pa-sm-6 pa-md-8">
+            <DsEmptyState
+              v-if="!estimates.length"
+              title="لا توجد مقايسات"
+              description="لا توجد سجلات مرتبطة بهذا العميل."
+              icon="tabler-file-invoice-off"
+            >
+              
+            </DsEmptyState>
+            <div v-else>
+              <div class="d-flex flex-column flex-sm-row justify-space-between align-stretch align-sm-center gap-3 mb-4 mb-sm-6">
+                <div class="premium-section-header">
+                  <VIcon icon="tabler-ruler-measure" class="me-2 text-info" />
+                  <span class="text-h6 text-sm-h5 font-weight-bold">المقايسات</span>
+                </div>
+              </div>
+              <div class="premium-table-container client-table-wrap">
+                <VTable class="premium-data-table" hover>
+                  <thead>
+                    <tr>
+                      <th>الرقم</th>
+                      <th>المبلغ الإجمالي</th>
+                      <th>الحالة</th>
+                      <th>تاريخ الإنشاء</th>
+                      <th class="text-end">
+                        إجراءات
+                      </th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <tr v-for="row in estimates" :key="row.id">
+                      <td class="font-weight-bold">
+                        {{ row.number }}
+                      </td>
+                      <td>
+                        <span class="text-h6 font-weight-bold text-info">{{ formatMoney(row.total, row.currency || 'EGP') }}</span>
+                      </td>
+                      <td>
+                        <VChip :color="getStatusColor(row.status)" size="small" variant="elevated" class="status-chip-bold">
+                          {{ row.status }}
+                        </VChip>
+                      </td>
+                      <td>{{ formatDate(row.created_at) }}</td>
+                      <td class="text-end">
+                        <VBtn :href="row.url" icon variant="text" color="primary" size="small">
+                          <VIcon icon="tabler-eye" size="20" />
+                        </VBtn>
+                      </td>
+                    </tr>
+                  </tbody>
+                </VTable>
+              </div>
+            </div>
+          </VCardText>
+        </VWindowItem>
+
         <VWindowItem value="contracts">
           <VCardText class="client-tab-content pa-4 pa-sm-6 pa-md-8">
             <DsEmptyState

@@ -100,11 +100,12 @@ class Leave extends Model
         }
 
         $workingDays = 0;
+        $weekend = array_map(fn ($d) => array_search($d, ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'], true), (array) \App\Models\ModuleSetting::get('hr.weekend_days', ['fri', 'sat']));
         $currentDate = $this->start_date->copy();
 
         while ($currentDate->lte($this->end_date)) {
-            // Skip weekends (Friday and Saturday in many Middle Eastern countries)
-            if (! $currentDate->isFriday() && ! $currentDate->isSaturday()) {
+            // Skip configured weekend days (default Friday and Saturday)
+            if (! in_array($currentDate->dayOfWeek, $weekend, true)) {
                 $workingDays++;
             }
             $currentDate->addDay();
@@ -158,8 +159,9 @@ class Leave extends Model
             $errors[] = 'Start date must be before or equal to end date';
         }
 
-        if ($this->start_date->isPast() && $this->start_date->lt(now()->subDays(7))) {
-            $errors[] = 'Cannot request leave for dates more than 7 days in the past';
+        $pastDays = (int) \App\Models\ModuleSetting::get('hr.leave_past_days', 7);
+        if ($this->start_date->isPast() && $this->start_date->lt(now()->subDays($pastDays))) {
+            $errors[] = "Cannot request leave for dates more than {$pastDays} days in the past";
         }
 
         if ($this->hasOverlapWithExistingLeaves()) {

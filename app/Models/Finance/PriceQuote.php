@@ -71,14 +71,15 @@ class PriceQuote extends Model
     public static function generateQuoteNumber(): string
     {
         $year = Carbon::now()->format('Y');
-        $prefix = 'PSQ-'.$year.'-';
+        $base = (string) \App\Models\ModuleSetting::get('estimation.price_quote_prefix', 'PSQ-');
+        $prefix = $base.$year.'-';
         $last = static::query()
             ->where('quote_number', 'like', $prefix.'%')
             ->orderByDesc('id')
             ->value('quote_number');
 
         $sequence = 1;
-        if ($last && preg_match('/^PSQ-(\d{4})-(\d+)$/', $last, $m) && $m[1] === $year) {
+        if ($last && preg_match('/^'.preg_quote($base, '/').'(\d{4})-(\d+)$/', $last, $m) && $m[1] === $year) {
             $sequence = (int) $m[2] + 1;
         }
 

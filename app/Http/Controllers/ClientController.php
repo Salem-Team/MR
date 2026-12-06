@@ -9,6 +9,7 @@ use App\Models\Branch;
 use App\Models\Client;
 use App\Models\ClientActivity;
 use App\Models\ClientDocument;
+use App\Models\LeadStatus;
 use App\Models\Task;
 use App\Models\User;
 use App\Services\ClientDocumentRenewalCalendarService;
@@ -50,6 +51,7 @@ class ClientController extends Controller
             'create' => 'clients.create',
             'edit' => 'clients.edit',
             'delete' => 'clients.delete',
+            'manage_lead_statuses' => 'clients.manage_lead_statuses',
         ]);
 
         return Inertia::render('Clients/Index', $data);
@@ -70,6 +72,7 @@ class ClientController extends Controller
 
         return Inertia::render('Clients/Create', [
             'branches' => $branches,
+            ...$this->leadStageFormData(),
             'branch_selection_locked' => $branchSelectionLocked,
             'locked_branch_id' => $branchSelectionLocked ? $user?->branch_id : null,
         ]);
@@ -103,10 +106,12 @@ class ClientController extends Controller
                 $data['branch_id'] = $authUser->branch_id;
             }
 
-            $data = Client::normalizeSettlementFileNumberInput($data);
+            if (! empty($data['pipeline']) && empty($data['lead_status_id'])) {
+                $data['lead_status_id'] = LeadStatus::query()->where('is_default', true)->value('id');
+            }
+            unset($data['pipeline']);
 
             $client = Client::create($data);
-            $client->finalizeSettlementNumbering(auth()->id());
             ClientActivity::log($client->id, auth()->id(), 'client_created', 'تم إنشاء بيانات العميل');
             if ($client->follow_up_at) {
                 ClientActivity::log(
@@ -168,7 +173,7 @@ class ClientController extends Controller
     /**
      * Display the specified resource (Client Profile: full data, projects, invoices, contracts, documents, tickets).
      */
-    public function show(Client $client): InertiaResponse
+    public function show(Request $request, Client $client): InertiaResponse
     {
         $this->authorize('view', $client);
 
@@ -179,6 +184,7 @@ class ClientController extends Controller
             'tickets',
             'documents',
         ]);
+        $client->loadMissing(['leadStatus', 'qualifier:id,name', 'assignee:id,name']);
         $tasksCount = Task::whereHas('project', fn ($q) => $q->where('client_id', $client->id))->count();
 
         $documents = $client->documents()->with('uploader:id,name')->latest()->limit(100)->get()->map(function ($doc) {
@@ -247,7 +253,7 @@ class ClientController extends Controller
                 'id' => $inv->id,
                 'invoice_number' => $inv->invoice_number,
                 'total' => $inv->total,
-                'currency' => $inv->currency ?? 'EGP',
+                'currency' => $inv->currency ?? \App\Models\ModuleSetting::get('crm.default_currency', 'EGP'),
                 'status' => $inv->status,
                 'status_label' => $inv->status_label ?? $inv->status,
                 'invoice_date' => $inv->invoice_date?->format('Y-m-d'),
@@ -263,7 +269,7 @@ class ClientController extends Controller
                 'contract_number' => $c->contract_number,
                 'subject' => $c->subject,
                 'value' => $c->value,
-                'currency' => $c->currency ?? 'EGP',
+                'currency' => $c->currency ?? \App\Models\ModuleSetting::get('crm.default_currency', 'EGP'),
                 'status' => $c->status,
                 'status_label' => $c->status_label ?? $c->status,
                 'start_date' => $c->start_date?->format('Y-m-d'),
@@ -286,7 +292,40 @@ class ClientController extends Controller
             ];
         });
 
+        $user = $request->user();
+        $canPriceQuotes = (bool) $user?->can('finance.price_quotes.view');
+        $canEstimates = (bool) $user?->can('finance.estimates.view');
+        $extraProps = ['can_price_quotes' => $canPriceQuotes, 'can_estimates' => $canEstimates];
+        $extraStats = [];
+
+        if ($canPriceQuotes) {
+            $extraStats['price_quotes_count'] = $client->priceQuotes()->count();
+            $extraProps['priceQuotes'] = $client->priceQuotes()->latest()->limit(50)->get()->map(fn ($q) => [
+                'id' => $q->id,
+                'quote_number' => $q->quote_number,
+                'status' => $q->status,
+                'total' => $q->total,
+                'currency' => $q->currency,
+                'created_at' => $q->created_at?->toIso8601String(),
+                'url' => route('finance.price-quotes.show', $q->id),
+            ]);
+        }
+
+        if ($canEstimates) {
+            $extraStats['estimates_count'] = $client->estimates()->count();
+            $extraProps['estimates'] = $client->estimates()->latest()->limit(50)->get()->map(fn ($e) => [
+                'id' => $e->id,
+                'number' => $e->estimate_number,
+                'status' => $e->status,
+                'total' => $e->total,
+                'currency' => $e->currency,
+                'created_at' => $e->created_at?->toIso8601String(),
+                'url' => route('finance.estimates.show', $e->id),
+            ]);
+        }
+
         $stats = [
+            ...$extraStats,
             'projects_count' => $client->projects_count,
             'tasks_count' => $tasksCount,
             'invoices_count' => $client->invoices_count,
@@ -314,27 +353,23 @@ class ClientController extends Controller
                 'address' => $client->address,
                 'website' => $client->website,
                 'tax_number' => $client->tax_number,
-                'settlement_file_number' => $client->settlement_file_number,
-                'settlement_legal_entity' => $client->settlement_legal_entity,
-                'settlement_ats' => $client->settlement_ats,
-                'settlement_period' => $client->settlement_period,
-                'settlement_work_code' => $client->settlement_work_code,
-                'settlement_qm' => $client->settlement_qm,
-                'settlement_activity' => $client->settlement_activity,
-                'settlement_client_phone' => $client->settlement_client_phone,
-                'settlement_phone_number' => $client->settlement_phone_number,
-                'settlement_funder_name' => $client->settlement_funder_name,
-                'settlement_funder_address' => $client->settlement_funder_address,
-                'settlement_mailing_address' => $client->settlement_mailing_address,
-                'settlement_declaration_signature' => $client->settlement_declaration_signature,
-                'settlement_card_number' => $client->settlement_card_number,
                 'status' => $client->status,
                 'notes' => $client->notes,
+                'project_names' => $client->project_names ?? [],
                 'follow_up_at' => $client->follow_up_at?->toIso8601String(),
                 'branch' => $client->branch ? ['id' => $client->branch->id, 'name' => $client->branch->name] : null,
                 'initials' => $client->initials,
                 'status_label' => $client->status_label,
                 'status_color' => $client->status_color,
+                'lead_status_id' => $client->lead_status_id,
+                'loss_reason' => $client->loss_reason,
+                'lead_status' => $client->leadStatus ? ['id' => $client->leadStatus->id, 'key' => $client->leadStatus->key, 'name' => $client->leadStatus->name, 'color' => $client->leadStatus->color] : null,
+                'is_qualified' => $client->is_qualified,
+                'qualified_at' => $client->qualified_at?->toIso8601String(),
+                'qualifier_name' => $client->qualifier?->name,
+                'source' => $client->source,
+                'assigned_to' => $client->assigned_to,
+                'assignee_name' => $client->assignee?->name,
                 'created_at' => $client->created_at,
                 'updated_at' => $client->updated_at,
             ],
@@ -347,6 +382,7 @@ class ClientController extends Controller
             'tickets' => $tickets,
             'stats' => $stats,
             'activities' => $activities,
+            ...$extraProps,
         ]);
     }
 
@@ -368,6 +404,7 @@ class ClientController extends Controller
         return Inertia::render('Clients/Edit', [
             'client' => $client,
             'branches' => $branches,
+            ...$this->leadStageFormData(),
             'branch_selection_locked' => $branchSelectionLocked,
             'locked_branch_id' => $branchSelectionLocked ? $user?->branch_id : null,
             'portal_credentials_view' => $this->portalCredentialsViewPayload($client),
@@ -398,7 +435,6 @@ class ClientController extends Controller
             $validated['branch_id'] = $request->user()->branch_id;
         }
 
-        $validated = Client::normalizeSettlementFileNumberInput($validated);
 
         $portalUpdated = false;
         $portalPasswordUpdated = false;
@@ -406,7 +442,6 @@ class ClientController extends Controller
         DB::transaction(function () use ($client, $validated) {
             $previousEmailLower = strtolower(trim((string) $client->email));
             $client->update($validated);
-            $client->finalizeSettlementNumbering(auth()->id());
             if ($client->wasChanged('email')) {
                 $this->syncPortalUserEmailForClient($previousEmailLower, (string) $client->email);
             }
@@ -456,6 +491,35 @@ class ClientController extends Controller
         return redirect()
             ->route('clients.show', $client)
             ->with('success', $success);
+    }
+
+    /** @return array{lead_statuses: mixed, sales_users: mixed} */
+    private function leadStageFormData(): array
+    {
+        return [
+            'lead_statuses' => LeadStatus::query()->where('is_active', true)->orderBy('sort_order')->get(['id', 'key', 'name', 'color', 'is_default']),
+            'sales_users' => User::query()->select('id', 'name')->orderBy('name')->limit(500)->get(),
+        ];
+    }
+
+    public function updateLeadStatus(Request $request, Client $client): RedirectResponse
+    {
+        $this->authorize('update', $client);
+        $data = $request->validate([
+            'lead_status_id' => ['required', 'integer', LeadStatus::activeRule($client->lead_status_id)],
+        ], ['lead_status_id.required' => 'مرحلة المتابعة مطلوبة']);
+        $client->update($data);
+        ClientService::forgetIndexStatsCache();
+
+        return back()->with('success', 'تم تحديث مرحلة المتابعة');
+    }
+
+    public function qualify(Client $client): RedirectResponse
+    {
+        $this->authorize('update', $client);
+        $client->qualify(auth()->id());
+
+        return back()->with('success', 'تم تأهيل العميل');
     }
 
     /**
@@ -735,20 +799,6 @@ class ClientController extends Controller
                     'address' => $client->address,
                     'website' => $client->website,
                     'tax_number' => $client->tax_number,
-                    'settlement_file_number' => $client->settlement_file_number,
-                    'settlement_legal_entity' => $client->settlement_legal_entity,
-                    'settlement_ats' => $client->settlement_ats,
-                    'settlement_period' => $client->settlement_period,
-                    'settlement_work_code' => $client->settlement_work_code,
-                    'settlement_qm' => $client->settlement_qm,
-                    'settlement_activity' => $client->settlement_activity,
-                    'settlement_client_phone' => $client->settlement_client_phone,
-                    'settlement_phone_number' => $client->settlement_phone_number,
-                    'settlement_funder_name' => $client->settlement_funder_name,
-                    'settlement_funder_address' => $client->settlement_funder_address,
-                    'settlement_mailing_address' => $client->settlement_mailing_address,
-                    'settlement_declaration_signature' => $client->settlement_declaration_signature,
-                    'settlement_card_number' => $client->settlement_card_number,
                     'status' => $client->status,
                     'status_label' => $client->status_label,
                     'notes' => $client->notes,
@@ -779,7 +829,7 @@ class ClientController extends Controller
                 'invoices' => $invoices->map(fn ($inv) => [
                     'invoice_number' => $inv->invoice_number,
                     'total' => $inv->total,
-                    'currency' => $inv->currency ?? 'EGP',
+                    'currency' => $inv->currency ?? \App\Models\ModuleSetting::get('crm.default_currency', 'EGP'),
                     'status' => $inv->status,
                     'status_label' => $inv->status_label ?? $inv->status,
                     'invoice_date' => $inv->invoice_date?->format('Y-m-d'),
@@ -789,7 +839,7 @@ class ClientController extends Controller
                     'contract_number' => $c->contract_number,
                     'subject' => $c->subject,
                     'value' => $c->value,
-                    'currency' => $c->currency ?? 'EGP',
+                    'currency' => $c->currency ?? \App\Models\ModuleSetting::get('crm.default_currency', 'EGP'),
                     'status' => $c->status,
                     'status_label' => $c->status_label ?? $c->status,
                     'start_date' => $c->start_date?->format('Y-m-d'),
@@ -858,20 +908,6 @@ class ClientController extends Controller
                         ['الحالة', $client->status_label],
                         ['نوع النشاط', $client->activity_type],
                         ['الرقم الضريبي', $client->tax_number],
-                        ['رقم ملف التسوية', $client->settlement_file_number],
-                        ['الكيان القانوني', $client->settlement_legal_entity],
-                        ['معرّف ATS (النظام)', $client->settlement_ats],
-                        ['الفترة', $client->settlement_period],
-                        ['كود العمل', $client->settlement_work_code],
-                        ['معرّف QM (الجودة)', $client->settlement_qm],
-                        ['نشاط التسوية', $client->settlement_activity],
-                        ['هاتف العميل (تسوية)', $client->settlement_client_phone],
-                        ['رقم الهاتف (تسوية)', $client->settlement_phone_number],
-                        ['اسم الممول', $client->settlement_funder_name],
-                        ['عنوان الممول', $client->settlement_funder_address],
-                        ['عنوان المراسلات', $client->settlement_mailing_address],
-                        ['توقيع الإقرار', $client->settlement_declaration_signature],
-                        ['رقم البطاقة', $client->settlement_card_number],
                     ],
                 ],
                 [
@@ -906,7 +942,7 @@ class ClientController extends Controller
                     'rows' => $contracts->map(fn ($c) => [
                         $c->contract_number,
                         $c->subject,
-                        $c->value.' '.($c->currency ?? 'EGP'),
+                        $c->value.' '.($c->currency ?? \App\Models\ModuleSetting::get('crm.default_currency', 'EGP')),
                         $c->status_label ?? $c->status,
                         $c->start_date?->format('Y-m-d'),
                         $c->end_date?->format('Y-m-d'),
@@ -917,7 +953,7 @@ class ClientController extends Controller
                     'headers' => ['رقم الفاتورة', 'الإجمالي', 'الحالة', 'تاريخ الفاتورة', 'تاريخ الاستحقاق'],
                     'rows' => $invoices->map(fn ($inv) => [
                         $inv->invoice_number,
-                        $inv->total.' '.($inv->currency ?? 'EGP'),
+                        $inv->total.' '.($inv->currency ?? \App\Models\ModuleSetting::get('crm.default_currency', 'EGP')),
                         $inv->status_label ?? $inv->status,
                         $inv->invoice_date?->format('Y-m-d'),
                         $inv->due_date?->format('Y-m-d'),

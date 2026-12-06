@@ -63,6 +63,8 @@ class PriceQuoteController extends Controller
         return Inertia::render('Finance/PriceQuotes/Create', [
             'clients' => $clients,
             'defaultColumns' => PriceQuoteCalculationService::defaultColumns(),
+            'defaultTaxRate' => (float) \App\Models\ModuleSetting::get('estimation.default_tax_rate', 0),
+            'defaultTaxMode' => (string) \App\Models\ModuleSetting::get('estimation.tax_mode', 'document'),
         ]);
     }
 
@@ -284,7 +286,7 @@ class PriceQuoteController extends Controller
             'items' => array_values($validated['items']),
             'tax_enabled' => $taxEnabled,
             'tax_mode' => $taxMode,
-            'document_tax_rate' => (float) ($validated['document_tax_rate'] ?? 0),
+            'document_tax_rate' => (float) ($validated['document_tax_rate'] ?? \App\Models\ModuleSetting::get('estimation.default_tax_rate', 0)),
             'status' => $validated['status'] ?? 'draft',
             'quote_date' => $validated['quote_date'],
             'expiry_date' => $validated['expiry_date'] ?? null,

@@ -29,7 +29,7 @@ class ClientService
      */
     public function getIndexData(Request $request): array
     {
-        $query = Client::query()->with('branch:id,name');
+        $query = Client::query()->with(['branch:id,name', 'leadStatus:id,name,color']);
 
         $user = $request->user();
         $branchSelectionLocked = (bool) ($user?->shouldScopeQueriesToBranch() ?? false);
@@ -40,6 +40,9 @@ class ClientService
         }
         if ($request->filled('status')) {
             $query->where('status', $request->get('status'));
+        }
+        if ($request->filled('lead_status_id')) {
+            $query->where('lead_status_id', (int) $request->get('lead_status_id'));
         }
         if ($request->filled('government_entity')) {
             $ge = trim((string) $request->get('government_entity'));
@@ -77,10 +80,24 @@ class ClientService
             ->values()
             ->all();
 
+        $kanbanClients = [];
+        if ($request->get('view') === 'kanban') {
+            $kq = Client::query()->whereNotNull('lead_status_id');
+            $this->applyClientIndexVisibility($kq, $request);
+            if ($request->filled('search')) {
+                $kq->search($request->get('search'));
+            }
+            $kanbanClients = $kq->orderBy('sort_order')->limit(300)
+                ->get(['id', 'name', 'company', 'phone', 'lead_status_id', 'is_qualified', 'source', 'assigned_to']);
+        }
+
         return [
             'clients' => $clients,
             'stats' => $this->getIndexStats($request),
-            'filters' => $request->only(['search', 'status', 'branch_id', 'government_entity', 'sort', 'direction']),
+            'lead_statuses' => \App\Models\LeadStatus::query()->withCount('clients')->orderBy('sort_order')->get(),
+            // shortcut: الكانبان يعرض أول 300 عميل في المراحل؛ ارفع الحد أو فلتر بالبحث عند تجاوزه.
+            'kanban_clients' => $kanbanClients,
+            'filters' => $request->only(['search', 'status', 'lead_status_id', 'view', 'branch_id', 'government_entity', 'sort', 'direction']),
             'governmentEntityFilterOptions' => $governmentEntityFilterOptions,
             'branches' => Branch::query()
                 ->select('id', 'name')

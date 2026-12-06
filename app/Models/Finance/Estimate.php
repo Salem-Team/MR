@@ -66,15 +66,16 @@ class Estimate extends Model
     public static function generateEstimateNumber(): string
     {
         $year = Carbon::now()->format('Y');
-        $last = static::whereYear('created_at', $year)->orderBy('id', 'desc')->first();
+        $prefix = (string) \App\Models\ModuleSetting::get('estimation.estimate_prefix', 'EST-');
+        $last = static::whereYear('created_at', $year)->where('estimate_number', 'like', $prefix.$year.'-%')->orderBy('id', 'desc')->first();
 
-        if ($last && preg_match('/EST-(\d+)-(\d+)/', $last->estimate_number ?? '', $matches)) {
+        if ($last && preg_match('/'.preg_quote($prefix, '/').'(\d+)-(\d+)/', $last->estimate_number ?? '', $matches)) {
             $sequence = (int) $matches[2] + 1;
         } else {
             $sequence = 1;
         }
 
-        return 'EST-'.$year.'-'.str_pad((string) $sequence, 4, '0', STR_PAD_LEFT);
+        return $prefix.$year.'-'.str_pad((string) $sequence, 4, '0', STR_PAD_LEFT);
     }
 
     public function getAmountAttribute(): float

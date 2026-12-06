@@ -23,7 +23,7 @@ if (attrs.multiple !== undefined)
   baseContentClasses.push('v-list-select-multiple')
 
 const { fieldAttrs, mergedMenuProps } = useSearchableSelectField({
-  attrs: { ...attrs, searchable: attrs.searchable ?? true },
+  attrs,
   baseContentClasses,
 })
 
@@ -34,6 +34,7 @@ const bindAttrs = computed(() => ({
   variant: 'outlined',
   'aria-labelledby': labelId,
   menuProps: mergedMenuProps.value,
+  'error-messages': attrs['error-messages'],
 }))
 </script>
 

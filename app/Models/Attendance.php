@@ -177,7 +177,7 @@ class Attendance extends Model
         $checkInTime = $attendanceDate->copy()->setTimeFromTimeString($checkInStr);
         $shiftStartTime = $attendanceDate->copy()->setTimeFromTimeString($shift->start_time);
 
-        if ($checkInTime->gt($shiftStartTime)) {
+        if ($checkInTime->gt($shiftStartTime->copy()->addMinutes((int) \App\Models\ModuleSetting::get('hr.late_grace_minutes', 0)))) {
             return [
                 'is_late' => true,
                 'late_minutes' => $shiftStartTime->diffInMinutes($checkInTime),
@@ -261,8 +261,8 @@ class Attendance extends Model
      */
     public function canBeModified(): bool
     {
-        // Can't modify attendance older than 7 days
-        return $this->date->diffInDays(now()) <= 7;
+        // Can't modify attendance older than the configured window (default 7 days)
+        return $this->date->diffInDays(now()) <= (int) \App\Models\ModuleSetting::get('hr.attendance_edit_days', 7);
     }
 
     /**

@@ -171,44 +171,4 @@ class BranchScopedNumberingTest extends TestCase
         $this->assertSame('PRJ-'.$year.'-0001', $firstInBranchB->fresh()->code);
         $this->assertSame($branchB->id, (int) $firstInBranchB->fresh()->branch_id);
     }
-
-    #[Test]
-    public function client_settlement_auto_number_follows_system_setting(): void
-    {
-        SystemSetting::instance()->update(['reset_file_numbering_per_branch' => true]);
-        SystemSetting::forgetCache();
-
-        $branchA = Branch::query()->create(['name' => 'فرع أ', 'code' => 'CA', 'is_active' => true]);
-        $branchB = Branch::query()->create(['name' => 'فرع ب', 'code' => 'CB', 'is_active' => true]);
-
-        $clientA = Client::query()->create([
-            'name' => 'عميل أ',
-            'email' => 'ca@test.local',
-            'branch_id' => $branchA->id,
-            'settlement_funder_name' => 'ممول أ',
-        ]);
-        $clientA->finalizeSettlementNumbering();
-
-        $clientA2 = Client::query()->create([
-            'name' => 'عميل أ2',
-            'email' => 'ca2@test.local',
-            'branch_id' => $branchA->id,
-            'settlement_period' => '2026',
-        ]);
-        $clientA2->finalizeSettlementNumbering();
-
-        $clientB = Client::query()->create([
-            'name' => 'عميل ب',
-            'email' => 'cb@test.local',
-            'branch_id' => $branchB->id,
-            'settlement_activity' => 'نشاط',
-        ]);
-        $clientB->finalizeSettlementNumbering();
-
-        $year = (string) now()->year;
-        $this->assertSame($year.'-0001', $clientA->fresh()->settlement_file_number);
-        $this->assertSame($year.'-0002', $clientA2->fresh()->settlement_file_number);
-        $this->assertSame($year.'-0001', $clientB->fresh()->settlement_file_number);
-        $this->assertSame(1, $clientB->clientFiles()->count());
-    }
 }

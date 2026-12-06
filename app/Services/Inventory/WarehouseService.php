@@ -46,7 +46,7 @@ class WarehouseService
         if ($quantity <= 0) {
             throw new \InvalidArgumentException('الكمية يجب أن تكون أكبر من صفر');
         }
-        if ($item->quantity < $quantity) {
+        if ($item->quantity < $quantity && ! \App\Models\ModuleSetting::get('inventory.allow_negative_stock', false)) {
             throw new \InvalidArgumentException('الكمية المتاحة غير كافية. المتاح: '.$item->quantity);
         }
 
@@ -84,7 +84,7 @@ class WarehouseService
         }
 
         $item = InventoryItem::where('id', $itemId)->where('warehouse_id', $fromWarehouseId)->firstOrFail();
-        if ($item->quantity < $quantity) {
+        if ($item->quantity < $quantity && ! \App\Models\ModuleSetting::get('inventory.allow_negative_stock', false)) {
             throw new \InvalidArgumentException('الكمية المتاحة غير كافية. المتاح: '.$item->quantity);
         }
 

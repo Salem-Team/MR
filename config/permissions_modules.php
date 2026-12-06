@@ -11,6 +11,7 @@ return [
         'export' => ['Export Clients', 'تصدير العملاء'],
         /** كشف/نسخ كلمة مرور بوابة العميل عبر الطلب الآمن — حساس؛ لا تُمنح لمدير/موظف افتراضياً؛ يمنحها السوبر أدمن من إدارة الأدوار */
         'copy_portal_credentials' => ['Reveal/copy client portal password', 'كشف ونسخ كلمة مرور بوابة العميل'],
+        'manage_lead_statuses' => ['Manage client lead stages', 'إدارة مراحل متابعة العملاء'],
     ],
     'work' => [
         'projects.create' => ['Create Projects', 'إنشاء ملفات'],

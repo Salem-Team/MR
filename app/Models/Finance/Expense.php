@@ -176,15 +176,16 @@ class Expense extends Model
     public static function generateExpenseNumber(): string
     {
         $year = now()->format('Y');
-        $lastExpense = static::whereYear('created_at', $year)->orderBy('id', 'desc')->first();
+        $prefix = (string) \App\Models\ModuleSetting::get('accounting.expense_prefix', 'EXP-');
+        $lastExpense = static::whereYear('created_at', $year)->where('expense_number', 'like', $prefix.$year.'-%')->orderBy('id', 'desc')->first();
 
-        if ($lastExpense && preg_match('/EXP-(\d+)-(\d+)/', $lastExpense->expense_number, $matches)) {
+        if ($lastExpense && preg_match('/'.preg_quote($prefix, '/').'(\d+)-(\d+)/', $lastExpense->expense_number, $matches)) {
             $sequence = (int) $matches[2] + 1;
         } else {
             $sequence = 1;
         }
 
-        return 'EXP-'.$year.'-'.str_pad((string) $sequence, 4, '0', STR_PAD_LEFT);
+        return $prefix.$year.'-'.str_pad((string) $sequence, 4, '0', STR_PAD_LEFT);
     }
 
     public function scopeDraft($query)

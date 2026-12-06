@@ -296,7 +296,7 @@ class BrandingService
             'websiteDescription' => 'Business management platform.',
             'exportPrefix' => 'EXPORT',
             'mobileAppName' => 'Default Company',
-            'releaseVersion' => 'v1.6.5',
+            'releaseVersion' => 'v1.6.6',
             'domain' => null,
         ];
     }
@@ -668,7 +668,7 @@ class BrandingService
             $raw = 'v'.$raw;
         }
 
-        return $raw !== '' ? $raw : 'v1.6.5';
+        return $raw !== '' ? $raw : 'v1.6.6';
     }
 
     private function packageJsonVersion(): ?string

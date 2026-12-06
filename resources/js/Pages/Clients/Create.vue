@@ -8,18 +8,25 @@ import { usePermission } from '@/composables/usePermission'
 
 const props = withDefaults(defineProps<{
   branches?: Array<{ id: number; name: string; code?: string | null }>
+  lead_statuses?: Array<{ id: number; name: string; is_default?: boolean; key?: string }>
+  sales_users?: Array<{ id: number; name: string }>
   branch_selection_locked?: boolean
   locked_branch_id?: number | null
 }>(), {
   branches: () => [],
+  lead_statuses: () => [],
+  sales_users: () => [],
   branch_selection_locked: false,
   locked_branch_id: null,
 })
 
 const { hasPermission } = usePermission()
 
+const isLostStage = computed(() => props.lead_statuses?.find(s => s.id === form.lead_status_id)?.key === 'lost')
+
 const form = useForm({
   branch_id: props.locked_branch_id ?? props.branches[0]?.id ?? null as number | null,
+  project_names: [] as string[],
   name: '',
   company: '',
   activity_type: '',
@@ -28,23 +35,13 @@ const form = useForm({
   address: '',
   website: '',
   tax_number: '',
-  settlement_file_number: '',
-  settlement_legal_entity: '',
-  settlement_ats: '',
-  settlement_period: '',
-  settlement_work_code: '',
-  settlement_qm: '',
-  settlement_activity: '',
-  settlement_client_phone: '',
-  settlement_phone_number: '',
-  settlement_funder_name: '',
-  settlement_funder_address: '',
-  settlement_mailing_address: '',
-  settlement_declaration_signature: '',
-  settlement_card_number: '',
   status: 'active',
   notes: '',
   follow_up_at: '',
+  lead_status_id: props.lead_statuses.find(s => s.is_default)?.id ?? null as number | null,
+  loss_reason: '',
+  source: null as string | null,
+  assigned_to: null as number | null,
   create_portal_account: false,
   portal_force_password_change: true,
   portal_password: '',
@@ -66,17 +63,18 @@ watch(portalEnabled, (on) => {
   }
 })
 
+// القيم مطابقة لتحقق StoreClientRequest (in:علاقات,سوشيال ميديا,حملة)
+const sourceOptions = [
+  { title: 'علاقات', value: 'علاقات' },
+  { title: 'سوشيال ميديا', value: 'سوشيال ميديا' },
+  { title: 'حملات إعلانية', value: 'حملة' },
+]
+
 const statusOptions = [
   { title: 'نشط', value: 'active' },
   { title: 'غير نشط', value: 'inactive' },
   { title: 'قيد المراجعة', value: 'pending' },
   { title: 'عميل محتمل', value: 'prospect' },
-]
-
-const settlementLegalEntityOptions = [
-  { title: 'جمعية', value: 'جمعيه' },
-  { title: 'شركة', value: 'شركه' },
-  { title: 'فردي', value: 'فردي' },
 ]
 
 const branchOptions = computed(() => props.branches.map(branch => ({
@@ -209,6 +207,58 @@ const goBack = () => router.visit('/clients')
                 </VCol>
                 <VCol cols="12" md="6">
                   <AppSelect
+                    v-model="form.lead_status_id"
+                    label="مرحلة المتابعة"
+                    :items="props.lead_statuses"
+                    item-title="name"
+                    item-value="id"
+                    clearable
+                    :error-messages="form.errors.lead_status_id"
+                  />
+                </VCol>
+                <VCol v-if="isLostStage" cols="12">
+                  <AppTextarea
+                    v-model="form.loss_reason"
+                    label="سبب الخسارة"
+                    rows="2"
+                    :error-messages="form.errors.loss_reason"
+                  />
+                </VCol>
+                <VCol cols="12" md="6">
+                  <AppSelect
+                    v-model="form.source"
+                    label="المصدر"
+                    :items="sourceOptions"
+                    clearable
+                    :error-messages="form.errors.source"
+                  />
+                </VCol>
+                <VCol cols="12" md="6">
+                  <AppSelect
+                    v-model="form.assigned_to"
+                    label="مسؤول المبيعات"
+                    :items="props.sales_users"
+                    item-title="name"
+                    item-value="id"
+                    clearable
+                    :error-messages="form.errors.assigned_to"
+                  />
+                </VCol>
+                <VCol cols="12" md="6">
+                  <AppCombobox
+                    v-model="form.project_names"
+                    label="المشاريع التابعة للعميل"
+                    placeholder="اكتب اسم المشروع واضغط Enter"
+                    multiple
+                    chips
+                    closable-chips
+                    clearable
+                    hide-no-data
+                    :error-messages="form.errors.project_names"
+                  />
+                </VCol>
+                <VCol cols="12" md="6">
+                  <AppSelect
                     v-model="form.branch_id"
                     label="الفرع التابع له العميل *"
                     placeholder="اختر الفرع التابع له العميل"
@@ -326,77 +376,6 @@ const goBack = () => router.visit('/clients')
                     rows="3"
                     :error-messages="form.errors.address"
                   />
-                </VCol>
-              </VRow>
-            </VCardText>
-          </VCard>
-
-          <VCard class="glass-card mb-5 mb-lg-6" variant="outlined" elevation="0">
-            <VCardText>
-              <div class="section-title d-flex align-center gap-2">
-                <VIcon icon="tabler-file-text" color="primary" size="22" />
-                <h2 class="section-title__heading">
-                  بيانات التسوية
-                </h2>
-              </div>
-              <VRow dense>
-                <VCol cols="12" md="6">
-                  <AppTextField
-                    v-model="form.settlement_file_number"
-                    label="رقم ملف التسوية"
-                    placeholder="اتركه فارغاً للترقيم التلقائي حسب إعداد النظام"
-                    hint="مع بيانات تسوية أخرى ورقم فارغ: يُنشأ رقم مثل 2026-0001 وفق إعداد الفروع"
-                    persistent-hint
-                    :error-messages="form.errors.settlement_file_number"
-                  />
-                </VCol>
-                <VCol cols="12" md="6">
-                  <AppSelect
-                    v-model="form.settlement_legal_entity"
-                    label="الكيان القانوني"
-                    placeholder="اختر الكيان القانوني"
-                    :items="settlementLegalEntityOptions"
-                    item-title="title"
-                    item-value="value"
-                    clearable
-                    :error-messages="form.errors.settlement_legal_entity"
-                  />
-                </VCol>
-                <VCol cols="12" md="4">
-                  <AppTextField v-model="form.settlement_ats" label="معرّف ATS (النظام)" :error-messages="form.errors.settlement_ats" />
-                </VCol>
-                <VCol cols="12" md="4">
-                  <AppTextField v-model="form.settlement_period" label="الفترة" :error-messages="form.errors.settlement_period" />
-                </VCol>
-                <VCol cols="12" md="4">
-                  <AppTextField v-model="form.settlement_work_code" label="كود العمل" :error-messages="form.errors.settlement_work_code" />
-                </VCol>
-                <VCol cols="12" md="4">
-                  <AppTextField v-model="form.settlement_qm" label="معرّف QM (الجودة)" :error-messages="form.errors.settlement_qm" />
-                </VCol>
-                <VCol cols="12" md="4">
-                  <AppTextField v-model="form.settlement_activity" label="نشاط التسوية" :error-messages="form.errors.settlement_activity" />
-                </VCol>
-                <VCol cols="12" md="4">
-                  <AppTextField v-model="form.settlement_client_phone" label="هاتف العميل (تسوية)" :error-messages="form.errors.settlement_client_phone" />
-                </VCol>
-                <VCol cols="12" md="6">
-                  <AppTextField v-model="form.settlement_phone_number" label="رقم الهاتف (تسوية)" :error-messages="form.errors.settlement_phone_number" />
-                </VCol>
-                <VCol cols="12" md="6">
-                  <AppTextField v-model="form.settlement_funder_name" label="اسم الممول" :error-messages="form.errors.settlement_funder_name" />
-                </VCol>
-                <VCol cols="12" md="6">
-                  <AppTextField v-model="form.settlement_declaration_signature" label="توقيع الإقرار" :error-messages="form.errors.settlement_declaration_signature" />
-                </VCol>
-                <VCol cols="12" md="6">
-                  <AppTextField v-model="form.settlement_card_number" label="رقم البطاقة" :error-messages="form.errors.settlement_card_number" />
-                </VCol>
-                <VCol cols="12">
-                  <AppTextarea v-model="form.settlement_funder_address" label="عنوان الممول" rows="2" :error-messages="form.errors.settlement_funder_address" />
-                </VCol>
-                <VCol cols="12">
-                  <AppTextarea v-model="form.settlement_mailing_address" label="عنوان المراسلات" rows="2" :error-messages="form.errors.settlement_mailing_address" />
                 </VCol>
               </VRow>
             </VCardText>

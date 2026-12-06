@@ -53,13 +53,13 @@ class PriceQuoteCalculationService
             }
             $qty = $qtyKey !== null ? (float) ($row[$qtyKey] ?? 0) : 0.0;
             $rate = $unitKey !== null ? (float) ($row[$unitKey] ?? 0) : 0.0;
-            $line = round($qty * $rate, 2);
+            $line = round($qty * $rate, self::dp());
             $row[$lineTotalKey] = $line;
             $subtotal += $line;
 
             if ($taxEnabled && $taxMode === 'per_line' && $lineTaxKey !== null) {
                 $ltr = (float) ($row[$lineTaxKey] ?? 0);
-                $lineTaxSum += round($line * ($ltr / 100), 2);
+                $lineTaxSum += round($line * ($ltr / 100), self::dp());
             }
             $normalizedItems[] = $row;
         }
@@ -67,13 +67,13 @@ class PriceQuoteCalculationService
         $taxAmount = 0.0;
         if ($taxEnabled) {
             if ($taxMode === 'document') {
-                $taxAmount = round($subtotal * ($documentTaxRate / 100), 2);
+                $taxAmount = round($subtotal * ($documentTaxRate / 100), self::dp());
             } elseif ($taxMode === 'per_line') {
-                $taxAmount = round($lineTaxSum, 2);
+                $taxAmount = round($lineTaxSum, self::dp());
             }
         }
 
-        $total = round($subtotal + $taxAmount, 2);
+        $total = round($subtotal + $taxAmount, self::dp());
 
         return [
             'items' => $normalizedItems,
@@ -98,7 +98,7 @@ class PriceQuoteCalculationService
             }
             $q = (float) ($row['quantity'] ?? 0);
             $r = (float) ($row['rate'] ?? 0);
-            $amt = round($q * $r, 2);
+            $amt = round($q * $r, self::dp());
             $row['amount'] = $amt;
             $subtotal += $amt;
             $normalized[] = $row;
@@ -107,13 +107,13 @@ class PriceQuoteCalculationService
         $taxAmount = 0.0;
         if ($taxEnabled) {
             if ($taxMode === 'document') {
-                $taxAmount = round($subtotal * ($documentTaxRate / 100), 2);
+                $taxAmount = round($subtotal * ($documentTaxRate / 100), self::dp());
             } elseif ($taxMode === 'per_line') {
                 foreach ($normalized as $row) {
                     $ltr = (float) ($row['line_tax_rate'] ?? 0);
-                    $taxAmount += round((float) ($row['amount'] ?? 0) * ($ltr / 100), 2);
+                    $taxAmount += round((float) ($row['amount'] ?? 0) * ($ltr / 100), self::dp());
                 }
-                $taxAmount = round($taxAmount, 2);
+                $taxAmount = round($taxAmount, self::dp());
             }
         }
 
@@ -121,7 +121,7 @@ class PriceQuoteCalculationService
             'items' => $normalized,
             'subtotal' => $subtotal,
             'tax_amount' => $taxAmount,
-            'total' => round($subtotal + $taxAmount, 2),
+            'total' => round($subtotal + $taxAmount, self::dp()),
         ];
     }
 
@@ -159,5 +159,10 @@ class PriceQuoteCalculationService
         }
 
         return null;
+    }
+
+    private static function dp(): int
+    {
+        return (int) \App\Models\ModuleSetting::get('accounting.decimal_places', 2);
     }
 }

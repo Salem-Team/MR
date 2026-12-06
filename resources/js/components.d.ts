@@ -31,8 +31,9 @@ declare module 'vue' {
     AppStepper: typeof import('./@core/components/AppStepper.vue')['default']
     AppTextarea: typeof import('./@core/components/app-form-elements/AppTextarea.vue')['default']
     AppTextField: typeof import('./@core/components/app-form-elements/AppTextField.vue')['default']
-    ArticleBodyEditor: typeof import('./components/site-resource-articles/ArticleBodyEditor.vue')['default']
+    AuthRootkFooter: typeof import('./components/auth/AuthRootkFooter.vue')['default']
     BranchChip: typeof import('./components/BranchChip.vue')['default']
+    BrandMark: typeof import('./components/branding/BrandMark.vue')['default']
     BuyNow: typeof import('./@core/components/BuyNow.vue')['default']
     CardAddEditDialog: typeof import('./components/components/dialogs/CardAddEditDialog.vue')['default']
     CardStatisticsHorizontal: typeof import('./@core/components/cards/CardStatisticsHorizontal.vue')['default']
@@ -404,6 +405,7 @@ declare module 'vue' {
     GlobalInfoDialog: typeof import('./components/GlobalInfoDialog.vue')['default']
     I18n: typeof import('./@core/components/I18n.vue')['default']
     IncomeStatementMonthlyTrendChart: typeof import('./components/finance/IncomeStatementMonthlyTrendChart.vue')['default']
+    LeadStatusesDialog: typeof import('./components/LeadStatusesDialog.vue')['default']
     LoginInlineIcon: typeof import('./components/auth/LoginInlineIcon.vue')['default']
     MobileBottomNav: typeof import('./components/MobileBottomNav.vue')['default']
     MoreBtn: typeof import('./@core/components/MoreBtn.vue')['default']
@@ -438,6 +440,5 @@ declare module 'vue' {
     UserAccessDialog: typeof import('./components/components/dialogs/UserAccessDialog.vue')['default']
     UserInfoEditDialog: typeof import('./components/components/dialogs/UserInfoEditDialog.vue')['default']
     UserUpgradePlanDialog: typeof import('./components/components/dialogs/UserUpgradePlanDialog.vue')['default']
-    VueApexCharts: typeof import('vue3-apexcharts')['default']
   }
 }

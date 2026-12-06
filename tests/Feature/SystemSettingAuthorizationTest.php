@@ -51,10 +51,10 @@ class SystemSettingAuthorizationTest extends TestCase
     #[Test]
     public function superadmin_can_open_system_settings(): void
     {
-        $response = $this->actingAsSuperAdmin()->get('/system/settings');
+        $response = $this->actingAsSuperAdmin()->get('/system/settings/general');
         $response->assertOk();
         $response->assertInertia(fn ($page) => $page
-            ->component('SystemSettings/Index')
+            ->component('SystemSettings/General')
             ->where('setting.reset_file_numbering_per_branch', false)
             ->where('canEdit', true)
             ->has('numberingPreview')
@@ -65,7 +65,7 @@ class SystemSettingAuthorizationTest extends TestCase
     public function admin_can_open_and_update_system_settings(): void
     {
         $this->actingAsAdmin()
-            ->get('/system/settings')
+            ->get('/system/settings/general')
             ->assertOk();
 
         $this->actingAsAdmin()

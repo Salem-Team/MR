@@ -27,10 +27,10 @@ class InvoiceService
             $invoice->project_id = $data['project_id'] ?? null;
             $invoice->items = $data['items'] ?? [];
             $invoice->subtotal = (float) ($data['subtotal'] ?? 0);
-            $invoice->tax_rate = (float) ($data['tax_rate'] ?? 0);
+            $invoice->tax_rate = (float) ($data['tax_rate'] ?? \App\Models\ModuleSetting::get('accounting.default_tax_rate', 0));
             $invoice->tax_amount = (float) ($data['tax_amount'] ?? 0);
             $invoice->total = (float) ($data['total'] ?? 0);
-            $invoice->currency = $data['currency'] ?? 'EGP';
+            $invoice->currency = $data['currency'] ?? \App\Models\ModuleSetting::get('accounting.default_currency', 'EGP');
             $invoice->status = $data['status'] ?? 'draft';
             $invoice->invoice_date = $data['invoice_date'] ?? now()->toDateString();
             $invoice->due_date = $data['due_date'] ?? null;
@@ -75,13 +75,6 @@ class InvoiceService
 
     public function generateInvoiceNumber(): string
     {
-        $year = now()->format('Y');
-        $last = Invoice::whereYear('created_at', $year)->orderByDesc('id')->value('invoice_number');
-        $seq = 1;
-        if ($last && preg_match('/INV-\d{4}-(\d+)/', $last, $m)) {
-            $seq = (int) $m[1] + 1;
-        }
-
-        return sprintf('INV-%s-%04d', $year, $seq);
+        return Invoice::generateInvoiceNumber();
     }
 }

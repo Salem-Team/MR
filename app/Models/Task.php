@@ -41,7 +41,10 @@ class Task extends Model
     protected $appends = ['is_overdue', 'overdue_days', 'code'];
 
     /** الحالات التي لا يُحتسب لها تأخير */
-    public const NON_OVERDUE_STATUSES = ['completed', 'cancelled'];
+    public static function nonOverdueStatuses(): array
+    {
+        return (array) \App\Models\ModuleSetting::get('projects.non_overdue_statuses', ['completed', 'cancelled']);
+    }
 
     /**
      * كود مهمة موحّد بنمط أكواد الملفات (PRJ-2026-0003): ثابت ومشتق من
@@ -51,7 +54,7 @@ class Task extends Model
     {
         $year = $this->created_at?->format('Y') ?? now()->format('Y');
 
-        return sprintf('TSK-%s-%04d', $year, (int) $this->id);
+        return sprintf('%s%s-%04d', \App\Models\ModuleSetting::get('projects.task_prefix', 'TSK-'), $year, (int) $this->id);
     }
 
     /**
@@ -59,7 +62,7 @@ class Task extends Model
      */
     public static function idFromCodeSearch(string $search): ?int
     {
-        if (preg_match('/^#?\s*TSK\s*-?\s*\d{4}\s*-?\s*0*(\d+)\s*$/iu', trim($search), $m)) {
+        if (preg_match('/^#?\s*'.preg_quote(rtrim((string) \App\Models\ModuleSetting::get('projects.task_prefix', 'TSK-'), '-'), '/').'\s*-?\s*\d{4}\s*-?\s*0*(\d+)\s*$/iu', trim($search), $m)) {
             return (int) $m[1];
         }
 
@@ -165,8 +168,8 @@ class Task extends Model
 
         return match ($this->status) {
             'todo' => 0,
-            'in_progress' => 50,
-            'review' => 75,
+            'in_progress' => (int) \App\Models\ModuleSetting::get('projects.progress_in_progress', 50),
+            'review' => (int) \App\Models\ModuleSetting::get('projects.progress_review', 75),
             'completed' => 100,
             default => 0,
         };
@@ -225,14 +228,14 @@ class Task extends Model
     {
         return $query->whereNotNull('due_date')
             ->whereDate('due_date', '<', now()->toDateString())
-            ->whereNotIn('status', self::NON_OVERDUE_STATUSES);
+            ->whereNotIn('status', self::nonOverdueStatuses());
     }
 
     public function getIsOverdueAttribute(): bool
     {
         return $this->due_date !== null
             && $this->due_date->lt(now()->startOfDay())
-            && ! in_array($this->status, self::NON_OVERDUE_STATUSES, true);
+            && ! in_array($this->status, self::nonOverdueStatuses(), true);
     }
 
     /** عدد أيام التأخير (0 إن لم تكن متأخرة) */

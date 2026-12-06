@@ -7,6 +7,8 @@ import FormFeedbackSummary from '@/components/FormFeedbackSummary.vue'
 const props = defineProps<{
   clients?: Array<{ id: number; name: string; email: string; phone: string | null; address: string | null }>
   defaultColumns: PQColumn[]
+  defaultTaxRate?: number
+  defaultTaxMode?: 'none' | 'document' | 'per_line'
 }>()
 
 function emptyStructuredRow(cols: PQColumn[]): Record<string, unknown> {
@@ -25,13 +27,13 @@ function emptyStructuredRow(cols: PQColumn[]): Record<string, unknown> {
 const cols = JSON.parse(JSON.stringify(props.defaultColumns)) as PQColumn[]
 
 const form = useForm({
-  client_id: null as number | null,
+  client_id: (Number(new URLSearchParams(window.location.search).get('client_id')) || null) as number | null,
   currency: 'EGP',
   columns: cols,
   items: [emptyStructuredRow(cols)] as Record<string, unknown>[],
   tax_enabled: true,
-  tax_mode: 'document' as 'none' | 'document' | 'per_line',
-  document_tax_rate: 0,
+  tax_mode: (props.defaultTaxMode ?? 'document') as 'none' | 'document' | 'per_line',
+  document_tax_rate: props.defaultTaxRate ?? 0,
   status: 'draft',
   quote_date: new Date().toISOString().split('T')[0],
   expiry_date: '',

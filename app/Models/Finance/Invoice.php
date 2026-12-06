@@ -208,19 +208,20 @@ class Invoice extends Model
     public static function generateInvoiceNumber(): string
     {
         $year = Carbon::now()->format('Y');
-        $query = static::whereYear('created_at', $year)->orderBy('id', 'desc');
+        $prefix = (string) \App\Models\ModuleSetting::get('accounting.invoice_prefix', 'INV-');
+        $query = static::whereYear('created_at', $year)->where('invoice_number', 'like', $prefix.$year.'-%')->orderBy('id', 'desc');
         if (\Illuminate\Support\Facades\DB::getDriverName() !== 'sqlite') {
             $query->lockForUpdate();
         }
         $lastInvoice = $query->first();
 
-        if ($lastInvoice && preg_match('/INV-(\d+)-(\d+)/', $lastInvoice->invoice_number, $matches)) {
+        if ($lastInvoice && preg_match('/'.preg_quote($prefix, '/').'(\d+)-(\d+)/', $lastInvoice->invoice_number, $matches)) {
             $sequence = (int) $matches[2] + 1;
         } else {
             $sequence = 1;
         }
 
-        return 'INV-'.$year.'-'.str_pad((string) $sequence, 4, '0', STR_PAD_LEFT);
+        return $prefix.$year.'-'.str_pad((string) $sequence, 4, '0', STR_PAD_LEFT);
     }
 
     public function calculateTotals(): void

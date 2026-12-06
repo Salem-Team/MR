@@ -85,15 +85,16 @@ class Project extends Model
      */
     public static function allocateNextCode(int $year, ?int $branchId): string
     {
-        $pattern = '/^PRJ-'.preg_quote((string) $year, '/').'-(\d+)$/';
+        $prefix = (string) \App\Models\ModuleSetting::get('projects.project_prefix', 'PRJ-');
+        $pattern = '/^'.preg_quote($prefix, '/').preg_quote((string) $year, '/').'-(\d+)$/';
         $perBranch = SystemSetting::resetFileNumberingPerBranch();
 
-        $compute = static function () use ($year, $branchId, $pattern, $perBranch): string {
+        $compute = static function () use ($year, $branchId, $pattern, $perBranch, $prefix): string {
             // Match by code prefix (not created_at year) so the sequence follows the setting
             // even if a row's created_at timezone/year differs from the code year.
             $query = static::query()
                 ->withTrashed()
-                ->where('code', 'like', 'PRJ-'.$year.'-%');
+                ->where('code', 'like', $prefix.$year.'-%');
 
             if ($perBranch) {
                 if ($branchId === null) {
@@ -114,7 +115,7 @@ class Project extends Model
                 }
             }
 
-            return 'PRJ-'.$year.'-'.str_pad((string) ($max + 1), 4, '0', STR_PAD_LEFT);
+            return $prefix.$year.'-'.str_pad((string) ($max + 1), 4, '0', STR_PAD_LEFT);
         };
 
         if (DB::transactionLevel() > 0) {
@@ -249,8 +250,8 @@ class Project extends Model
     {
         return match ($status) {
             'todo' => 0,
-            'in_progress' => 50,
-            'review' => 75,
+            'in_progress' => (int) \App\Models\ModuleSetting::get('projects.progress_in_progress', 50),
+            'review' => (int) \App\Models\ModuleSetting::get('projects.progress_review', 75),
             'completed' => 100,
             default => 0,
         };

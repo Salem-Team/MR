@@ -2501,9 +2501,23 @@ declare module 'vue-router/auto-routes' {
       Record<never, never>,
       | never
     >,
+    'system-settings-general': RouteRecordInfo<
+      'system-settings-general',
+      '/SystemSettings/General',
+      Record<never, never>,
+      Record<never, never>,
+      | never
+    >,
     'system-settings-index': RouteRecordInfo<
       'system-settings-index',
       '/SystemSettings/Index',
+      Record<never, never>,
+      Record<never, never>,
+      | never
+    >,
+    'system-settings-module': RouteRecordInfo<
+      'system-settings-module',
+      '/SystemSettings/Module',
       Record<never, never>,
       Record<never, never>,
       | never
@@ -2822,7 +2836,7 @@ declare module 'vue-router/auto-routes' {
    * @internal
    */
   export interface _RouteFileInfoMap {
-    '../../../../../resources/js/Pages/pages/apps/email/index.vue': {
+    '../..//resources/js/Pages/pages/apps/email/index.vue': {
       routes:
         | 'apps-email-filter'
         | 'apps-email-label'
@@ -4941,9 +4955,21 @@ declare module 'vue-router/auto-routes' {
       views:
         | never
     }
+    'resources/js/Pages/SystemSettings/General.vue': {
+      routes:
+        | 'system-settings-general'
+      views:
+        | never
+    }
     'resources/js/Pages/SystemSettings/Index.vue': {
       routes:
         | 'system-settings-index'
+      views:
+        | never
+    }
+    'resources/js/Pages/SystemSettings/Module.vue': {
+      routes:
+        | 'system-settings-module'
       views:
         | never
     }

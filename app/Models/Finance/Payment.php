@@ -286,14 +286,15 @@ class Payment extends Model
     public static function generatePaymentNumber(): string
     {
         $year = now()->format('Y');
-        $lastPayment = static::whereYear('created_at', $year)->orderBy('id', 'desc')->first();
+        $prefix = (string) \App\Models\ModuleSetting::get('accounting.payment_prefix', 'PAY-');
+        $lastPayment = static::whereYear('created_at', $year)->where('payment_number', 'like', $prefix.$year.'-%')->orderBy('id', 'desc')->first();
 
-        if ($lastPayment && preg_match('/PAY-(\d+)-(\d+)/', $lastPayment->payment_number ?? '', $matches)) {
+        if ($lastPayment && preg_match('/'.preg_quote($prefix, '/').'(\d+)-(\d+)/', $lastPayment->payment_number ?? '', $matches)) {
             $sequence = (int) $matches[2] + 1;
         } else {
             $sequence = 1;
         }
 
-        return 'PAY-'.$year.'-'.str_pad((string) $sequence, 4, '0', STR_PAD_LEFT);
+        return $prefix.$year.'-'.str_pad((string) $sequence, 4, '0', STR_PAD_LEFT);
     }
 }

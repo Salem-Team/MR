@@ -21,6 +21,12 @@ class StoreClientRequest extends BaseFormRequest
         if ($v === '' || $v === null) {
             $this->merge(['follow_up_at' => null]);
         }
+        if (is_array($this->input('project_names'))) {
+            $this->merge(['project_names' => array_values(array_unique(array_filter(
+                array_map(fn ($n) => is_string($n) ? trim($n) : $n, $this->input('project_names')),
+                fn ($n) => $n !== '' && $n !== null,
+            )))]);
+        }
         $this->mergeNormalizedClientWebsite();
     }
 
@@ -43,31 +49,24 @@ class StoreClientRequest extends BaseFormRequest
 
         return [
             'branch_id' => ['nullable', 'exists:branches,id'],
+            'project_names' => ['nullable', 'array', 'max:50'],
+            'project_names.*' => ['string', 'max:150'],
             'name' => ['required', 'string', 'max:255'],
             'company' => ['nullable', 'string', 'max:255'],
             'activity_type' => ['nullable', 'string', 'max:255'],
             'email' => $emailRules,
-            'phone' => ['nullable', 'string', 'max:20'],
+            'phone' => array_filter(['nullable', 'string', 'max:20', \App\Models\ModuleSetting::get('crm.unique_phone') ? Rule::unique('clients', 'phone')->whereNull('deleted_at') : null]),
             'address' => ['nullable', 'string', 'max:1000'],
             'website' => ['nullable', 'url', 'max:255'],
             'tax_number' => ['nullable', 'string', 'max:50'],
-            'settlement_file_number' => ['nullable', 'string', 'max:64'],
-            'settlement_legal_entity' => ['nullable', 'string', Rule::in(['جمعيه', 'شركه', 'فردي'])],
-            'settlement_ats' => ['nullable', 'string', 'max:100'],
-            'settlement_period' => ['nullable', 'string', 'max:64'],
-            'settlement_work_code' => ['nullable', 'string', 'max:64'],
-            'settlement_qm' => ['nullable', 'string', 'max:64'],
-            'settlement_activity' => ['nullable', 'string', 'max:255'],
-            'settlement_client_phone' => ['nullable', 'string', 'max:64'],
-            'settlement_phone_number' => ['nullable', 'string', 'max:64'],
-            'settlement_funder_name' => ['nullable', 'string', 'max:255'],
-            'settlement_funder_address' => ['nullable', 'string'],
-            'settlement_mailing_address' => ['nullable', 'string'],
-            'settlement_declaration_signature' => ['nullable', 'string', 'max:255'],
-            'settlement_card_number' => ['nullable', 'string', 'max:64'],
             'status' => ['required', 'in:active,inactive,pending,prospect'],
             'notes' => ['nullable', 'string', 'max:5000'],
             'follow_up_at' => ['nullable', 'date'],
+            'lead_status_id' => ['nullable', 'integer', \App\Models\LeadStatus::activeRule()],
+            'loss_reason' => ['nullable', 'string', 'max:2000', Rule::requiredIf(fn () => \App\Models\LeadStatus::requiresLossReason($this->integer('lead_status_id') ?: null))],
+            'source' => ['nullable', 'string', 'in:علاقات,سوشيال ميديا,حملة'],
+            'assigned_to' => ['nullable', 'exists:users,id'],
+            'pipeline' => ['sometimes', 'boolean'],
             'create_portal_account' => ['sometimes', 'boolean'],
             'portal_force_password_change' => ['sometimes', 'boolean'],
             'portal_password' => [
@@ -88,6 +87,8 @@ class StoreClientRequest extends BaseFormRequest
     public function messages(): array
     {
         return [
+            'loss_reason.required' => 'سبب الخسارة مطلوب عند تحويل العميل المحتمل إلى خسارة',
+            'phone.unique' => 'رقم الهاتف مسجل بالفعل لعميل آخر',
             'name.required' => 'اسم العميل مطلوب',
             'email.required' => 'البريد الإلكتروني مطلوب',
             'email.email' => 'البريد الإلكتروني غير صحيح',
