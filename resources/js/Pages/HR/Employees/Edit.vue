@@ -1,0 +1,598 @@
+<script setup lang="ts">
+import { Head, router, useForm } from '@inertiajs/vue3'
+
+import { computed } from 'vue'
+import { useI18n } from 'vue-i18n'
+import FormFeedbackSummary from '@/components/FormFeedbackSummary.vue'
+import EmployeePayrollBlock from '@/Pages/HR/Employees/partials/EmployeePayrollBlock.vue'
+import EmployeeShiftAssignmentBlock from '@/Pages/HR/Employees/partials/EmployeeShiftAssignmentBlock.vue'
+
+const props = defineProps<{
+  employee: {
+    id: number
+    name: string
+    email: string
+    role: string
+    department_id: number | null
+    designation_id: number | null
+    branch_id: number | null
+    employee_code: string | null
+    phone: string | null
+    date_of_birth: string | null
+    joining_date: string | null
+    employment_type: string | null
+    salary: number | null
+    status: string
+    address: string | null
+    permissions?: string[]
+    payroll_mode?: string | null
+    payroll_schema_id?: number | null
+    payroll_custom_json?: Record<string, unknown> | null
+    shift_id?: number | null
+    shift_effective_from?: string | null
+  }
+  departments: Array<{ id: number; name: string }>
+  designations: Array<{ id: number; name: string; name_ar: string | null }>
+  branches: Array<{ id: number; name: string; code?: string }>
+  custody_summary?: { total_disbursed: number; custodies_count: number; total_remaining: number }
+  roles?: Array<{ id: number; name: string; name_ar: string | null; slug: string }>
+  permissions?: Array<{ id: number; name: string; name_ar: string | null; slug: string; module: string }>
+  payrollSchemas?: Array<{ id: number; name: string; name_ar: string | null; is_default: boolean }>
+  shifts?: Array<{
+    id: number
+    name: string
+    name_ar: string | null
+    start_time: string
+    end_time: string
+    working_days?: string[] | null
+  }>
+  // Inertia shared data (declared to avoid "extraneous non-props" warning)
+  errors?: Record<string, string>
+  auth?: { user?: unknown }
+  notifications?: { notifications: unknown[]; unread_count: number }
+  appName?: string
+  csrf_token?: string
+  flash?: { success?: string; error?: string; errors?: Record<string, string[]> }
+}>()
+
+const { t } = useI18n()
+
+function normalizePayrollCustom(raw: unknown) {
+  const base = {
+    transport_allowance_default: null as number | null,
+    misconduct_deduction_default: null as number | null,
+    late_deduction_value: null as number | null,
+    late_deduction_type: null as string | null,
+    leave_deduction_daily_ratio: null as number | null,
+    bonus_default: null as number | null,
+    incentive_items: [] as { label: string; amount: number | null }[],
+  }
+  if (!raw || typeof raw !== 'object')
+    return base
+  const o = raw as Record<string, unknown>
+  const items = Array.isArray(o.incentive_items)
+    ? (o.incentive_items as unknown[]).map((x) => {
+        if (!x || typeof x !== 'object')
+          return { label: '', amount: null as number | null }
+        const r = x as Record<string, unknown>
+        return { label: String(r.label ?? ''), amount: r.amount != null ? Number(r.amount) : null }
+      })
+    : []
+  return {
+    ...base,
+    transport_allowance_default: o.transport_allowance_default != null ? Number(o.transport_allowance_default) : null,
+    misconduct_deduction_default: o.misconduct_deduction_default != null ? Number(o.misconduct_deduction_default) : null,
+    late_deduction_value: o.late_deduction_value != null ? Number(o.late_deduction_value) : null,
+    late_deduction_type: o.late_deduction_type != null ? String(o.late_deduction_type) : null,
+    leave_deduction_daily_ratio: o.leave_deduction_daily_ratio != null ? Number(o.leave_deduction_daily_ratio) : null,
+    bonus_default: o.bonus_default != null ? Number(o.bonus_default) : null,
+    incentive_items: items,
+  }
+}
+
+const form = useForm({
+  name: props.employee.name,
+  email: props.employee.email,
+  password: '',
+  role: props.employee.role,
+  department_id: props.employee.department_id,
+  designation_id: props.employee.designation_id,
+  branch_id: props.employee.branch_id ?? null as number | null,
+  employee_code: props.employee.employee_code || '',
+  phone: props.employee.phone || '',
+  date_of_birth: props.employee.date_of_birth || '',
+  joining_date: props.employee.joining_date || '',
+  employment_type: props.employee.employment_type || 'full-time',
+  salary: props.employee.salary,
+  status: props.employee.status,
+  address: props.employee.address || '',
+  permissions: (props.employee.permissions && Array.isArray(props.employee.permissions))
+    ? props.employee.permissions.filter((p: unknown) => typeof p === 'string' && p !== '' && !p.startsWith('!'))
+    : [] as string[],
+  payroll_mode: (props.employee.payroll_mode === 'custom' ? 'custom' : 'schema') as 'schema' | 'custom',
+  payroll_schema_id: props.employee.payroll_schema_id ?? null,
+  payroll_custom_json: normalizePayrollCustom(props.employee.payroll_custom_json ?? null),
+  shift_id: props.employee.shift_id ?? null,
+  shift_effective_from: props.employee.shift_effective_from ?? '',
+})
+
+const permissionOptions = computed(() => {
+  if (!props.permissions?.length)
+    return []
+  return props.permissions.map(p => ({
+    title: `${p.name_ar || p.name} (${p.module || ''})`,
+    value: p.slug,
+  }))
+})
+
+const branchOptions = computed(() => {
+  if (!props.branches?.length)
+    return [{ title: '— لا فرع —', value: null }]
+  return [
+    { title: '— لا فرع —', value: null },
+    ...props.branches.map(b => ({ title: b.name + (b.code ? ` (${b.code})` : ''), value: b.id })),
+  ]
+})
+
+function formatCurrency(n: number) {
+  if (n == null || Number.isNaN(n))
+    return '0.00'
+  return Number(n).toLocaleString('ar-SA', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+}
+
+const roleOptions = computed(() => {
+  if (props.roles && props.roles.length > 0) {
+    return props.roles.map(r => ({
+      title: r.name_ar || r.name,
+      value: r.slug,
+    }))
+  }
+  return [
+    { title: t('hr.employees.roles.employee'), value: 'employee' },
+    { title: t('hr.employees.roles.staff'), value: 'staff' },
+    { title: t('hr.employees.roles.admin'), value: 'admin' },
+  ]
+})
+
+const statusOptions = [
+  { title: t('hr.employees.status.active'), value: 'active' },
+  { title: t('hr.employees.status.inactive'), value: 'inactive' },
+  { title: t('hr.employees.status.on_leave'), value: 'on_leave' },
+  { title: t('hr.employees.status.terminated'), value: 'terminated' },
+]
+
+const employmentTypeOptions = [
+  { title: t('hr.employees.employmentType.full-time'), value: 'full-time' },
+  { title: t('hr.employees.employmentType.part-time'), value: 'part-time' },
+  { title: t('hr.employees.employmentType.contract'), value: 'contract' },
+]
+
+function submit() {
+  form.put(`/hr/employees/${props.employee.id}`, {
+    preserveScroll: true,
+  })
+}
+</script>
+
+<template>
+  <Head :title="`${t('EditTitle')}: ${employee.name}`" />
+
+  <div class="enterprise-dashboard" dir="rtl">
+    <!-- Hero Header -->
+    <div class="dashboard-hero mb-8">
+      <div class="hero-content d-flex align-center justify-space-between flex-wrap gap-6">
+        <div class="greeting-zone">
+          <div class="d-flex align-center gap-4 mb-2">
+            <div class="brand-logo">
+              <VIcon icon="tabler-user-edit" size="32" color="primary" />
+            </div>
+            <h1 class="text-h4 font-weight-bold letter-spacing-tight mb-0">
+              {{ t('hr.employees.editTitle') }}
+            </h1>
+          </div>
+          <p class="text-body-1 text-medium-emphasis opacity-80 mb-0">
+            {{ t('hr.employees.updateSubtitle') }} <span class="font-weight-bold text-primary">{{ employee.name }}</span>
+          </p>
+        </div>
+
+        <div class="quick-access">
+          <VBtn
+            variant="tonal"
+            color="secondary"
+            size="large"
+            class="glass-btn-compact"
+            prepend-icon="tabler-arrow-narrow-right"
+            @click="router.visit(`/hr/employees/${employee.id}`)"
+          >
+            {{ t('CancelAndBack') }}
+          </VBtn>
+        </div>
+      </div>
+    </div>
+
+    <VForm @submit.prevent="submit">
+      <FormFeedbackSummary :inertia-form="form" />
+
+      <VRow class="hr-employee-form__split-row">
+        <!-- Info Cards -->
+        <VCol cols="12" class="hr-employee-form__main-col">
+          <!-- Account & Basic Info -->
+          <VCard class="glass-morph mb-6" elevation="4">
+            <VCardTitle class="px-6 py-4 d-flex align-center gap-2">
+              <VIcon icon="tabler-id" color="primary" class="opacity-70" />
+              <span class="font-weight-bold">{{ t('hr.employees.basicInfoAndAccount') }}</span>
+            </VCardTitle>
+            <VDivider />
+            <VCardText class="pa-6">
+              <VRow>
+                <VCol cols="12" md="6">
+                  <VTextField
+                    v-model="form.name"
+                    :label="t('hr.employees.fullName')"
+                    variant="outlined"
+                    density="comfortable"
+                    required
+                    :error-messages="form.errors.name"
+                    prepend-inner-icon="tabler-user"
+                  />
+                </VCol>
+                <VCol cols="12" md="6">
+                  <VTextField
+                    v-model="form.email"
+                    :label="t('Email')"
+                    type="email"
+                    variant="outlined"
+                    density="comfortable"
+                    required
+                    :error-messages="form.errors.email"
+                    prepend-inner-icon="tabler-mail"
+                  />
+                </VCol>
+                <VCol cols="12" md="6">
+                  <VTextField
+                    v-model="form.password"
+                    :label="t('hr.employees.passwordUpdatePlaceholder')"
+                    type="password"
+                    variant="outlined"
+                    density="comfortable"
+                    :error-messages="form.errors.password"
+                    prepend-inner-icon="tabler-lock"
+                  />
+                </VCol>
+                <VCol cols="12" md="6">
+                  <VSelect
+                    v-model="form.role"
+                    :items="roleOptions"
+                    item-title="title"
+                    item-value="value"
+                    :label="t('hr.employees.role')"
+                    variant="outlined"
+                    density="comfortable"
+                    required
+                    :error-messages="form.errors.role"
+                    prepend-inner-icon="tabler-shield-lock"
+                  />
+                </VCol>
+                <VCol cols="12" md="6">
+                  <VTextField
+                    v-model="form.employee_code"
+                    :label="t('hr.employees.employeeCodeOptional')"
+                    variant="outlined"
+                    density="comfortable"
+                    :error-messages="form.errors.employee_code"
+                    prepend-inner-icon="tabler-hash"
+                  />
+                </VCol>
+                <VCol cols="12" md="6">
+                  <VTextField
+                    v-model="form.phone"
+                    :label="t('hr.employees.phoneNumber')"
+                    variant="outlined"
+                    density="comfortable"
+                    :error-messages="form.errors.phone"
+                    prepend-inner-icon="tabler-phone"
+                  />
+                </VCol>
+              </VRow>
+            </VCardText>
+          </VCard>
+
+          <!-- Professional Info -->
+          <VCard class="glass-morph mb-6" elevation="4">
+            <VCardTitle class="px-6 py-4 d-flex align-center gap-2">
+              <VIcon icon="tabler-briefcase" color="secondary" class="opacity-70" />
+              <span class="font-weight-bold">{{ t('hr.employees.professionalAndFinancialInfo') }}</span>
+            </VCardTitle>
+            <VDivider />
+            <VCardText class="pa-6">
+              <VRow>
+                <VCol cols="12" md="6">
+                  <VSelect
+                    v-model="form.department_id"
+                    :items="departments.map(d => ({ title: d.name, value: d.id }))"
+                    :label="t('hr.employees.departmentSelect')"
+                    variant="outlined"
+                    density="comfortable"
+                    :error-messages="form.errors.department_id"
+                    prepend-inner-icon="tabler-hierarchy-2"
+                  />
+                </VCol>
+                <VCol cols="12" md="6">
+                  <VSelect
+                    v-model="form.designation_id"
+                    :items="designations.map(d => ({ title: d.name_ar || d.name, value: d.id }))"
+                    :label="t('hr.employees.designation')"
+                    variant="outlined"
+                    density="comfortable"
+                    :error-messages="form.errors.designation_id"
+                    prepend-inner-icon="tabler-id-badge-2"
+                  />
+                </VCol>
+                <VCol cols="12" md="6">
+                  <VSelect
+                    v-model="form.employment_type"
+                    :items="employmentTypeOptions"
+                    :label="t('hr.employees.employmentType.label')"
+                    variant="outlined"
+                    density="comfortable"
+                    :error-messages="form.errors.employment_type"
+                    prepend-inner-icon="tabler-file-certificate"
+                  />
+                </VCol>
+                <VCol cols="12" md="6">
+                  <VTextField
+                    v-model.number="form.salary"
+                    :label="t('hr.employees.basicSalary')"
+                    type="number"
+                    variant="outlined"
+                    density="comfortable"
+                    :suffix="t('Currency.EGP')"
+                    :error-messages="form.errors.salary"
+                    prepend-inner-icon="tabler-currency-riyals"
+                  />
+                </VCol>
+                <VCol cols="12" md="6">
+                  <AppDateTimePicker
+                    v-model="form.joining_date"
+                    :label="t('hr.employees.joiningDate')"
+                    prepend-inner-icon="tabler-calendar-event"
+                    :error-messages="form.errors.joining_date"
+                  />
+                </VCol>
+                <VCol cols="12">
+                  <EmployeeShiftAssignmentBlock
+                    v-model:shift-id="form.shift_id"
+                    v-model:shift-effective-from="form.shift_effective_from"
+                    :joining-date="form.joining_date"
+                    :shifts="props.shifts ?? []"
+                    :errors="form.errors"
+                    embedded
+                  />
+                </VCol>
+                <EmployeePayrollBlock :form="form" :payroll-schemas="props.payrollSchemas ?? []" />
+              </VRow>
+            </VCardText>
+          </VCard>
+        </VCol>
+
+        <!-- Sidebar Actions & Status -->
+        <VCol cols="12" class="hr-employee-form__aside-col">
+          <VCard class="glass-morph sticky-top hr-employee-edit__sidebar-card" elevation="4">
+            <VCardTitle class="px-6 py-4 d-flex align-center gap-2">
+              <VIcon icon="tabler-settings" color="info" class="opacity-70" />
+              <span class="font-weight-bold">{{ t('hr.employees.settingsAndStatus') }}</span>
+            </VCardTitle>
+            <VDivider />
+            <VCardText class="pa-6">
+              <div class="d-flex flex-column gap-6">
+                <VSelect
+                  v-model="form.permissions"
+                  :items="permissionOptions"
+                  item-title="title"
+                  item-value="value"
+                  label="صلاحيات إضافية (من إدارة الصلاحيات)"
+                  variant="outlined"
+                  density="comfortable"
+                  multiple
+                  chips
+                  closable-chips
+                  prepend-inner-icon="tabler-key"
+                  :error-messages="form.errors.permissions"
+                  :hint="permissionOptions.length ? 'يتم التحقق من القيم حسب جدول الصلاحيات — الحفظ يطبق الصلاحيات فوراً' : 'لا توجد صلاحيات في النظام. أضفها من إدارة الصلاحيات أولاً.'"
+                  persistent-hint
+                  clearable
+                />
+                <VSelect
+                  v-model="form.branch_id"
+                  :items="branchOptions"
+                  item-title="title"
+                  item-value="value"
+                  label="الفرع التابع له"
+                  variant="outlined"
+                  density="comfortable"
+                  prepend-inner-icon="tabler-building-store"
+                  :error-messages="form.errors.branch_id"
+                />
+                <VCard
+                  v-if="props.custody_summary && (props.custody_summary.custodies_count > 0 || props.custody_summary.total_disbursed > 0)"
+                  variant="tonal"
+                  color="warning"
+                  class="mb-4"
+                >
+                  <VCardText class="pa-4">
+                    <div class="text-subtitle-2 font-weight-bold mb-2">
+                      <VIcon icon="tabler-cash" class="me-1" />
+                      ملخص العهد المالية لهذا الموظف
+                    </div>
+                    <div class="d-flex flex-wrap gap-4">
+                      <div>
+                        <span class="text-caption text-medium-emphasis">عدد العهد:</span>
+                        <span class="font-weight-medium ms-1">{{ props.custody_summary.custodies_count }}</span>
+                      </div>
+                      <div>
+                        <span class="text-caption text-medium-emphasis">إجمالي المنصرف من العهد (نازل منه):</span>
+                        <span class="font-weight-medium ms-1">{{ formatCurrency(props.custody_summary.total_disbursed) }} ج.م</span>
+                      </div>
+                      <div>
+                        <span class="text-caption text-medium-emphasis">المتبقي في العهد:</span>
+                        <span class="font-weight-medium ms-1">{{ formatCurrency(props.custody_summary.total_remaining) }} ج.م</span>
+                      </div>
+                    </div>
+                    <VBtn
+                      variant="text"
+                      size="small"
+                      color="warning"
+                      class="mt-2 px-0"
+                      :href="`/custodies?page=1&per_page=15&employee_id=${employee.id}`"
+                    >
+                      عرض تفاصيل العهد
+                    </VBtn>
+                  </VCardText>
+                </VCard>
+                <VSelect
+                  v-model="form.status"
+                  :items="statusOptions"
+                  :label="t('hr.employees.status.label')"
+                  variant="outlined"
+                  density="comfortable"
+                  required
+                  :error-messages="form.errors.status"
+                  prepend-inner-icon="tabler-circle-dotted"
+                />
+
+                <AppDateTimePicker
+                  v-model="form.date_of_birth"
+                  :label="t('hr.employees.birthDate')"
+                  prepend-inner-icon="tabler-cake"
+                  :error-messages="form.errors.date_of_birth"
+                />
+
+                <VTextarea
+                  v-model="form.address"
+                  :label="t('hr.employees.address')"
+                  variant="outlined"
+                  density="comfortable"
+                  rows="3"
+                  :error-messages="form.errors.address"
+                  prepend-inner-icon="tabler-map-pin"
+                />
+
+                <VDivider />
+
+                <div class="d-flex flex-column gap-3">
+                  <VBtn
+                    block
+                    size="large"
+                    color="primary"
+                    type="submit"
+                    :loading="form.processing"
+                    prepend-icon="tabler-device-floppy"
+                    class="elevation-4"
+                  >
+                    {{ t('SaveSubstantiveChanges') }}
+                  </VBtn>
+                  <VBtn
+                    block
+                    size="large"
+                    variant="tonal"
+                    color="secondary"
+                    @click="router.visit(`/hr/employees/${employee.id}`)"
+                  >
+                    {{ t('Cancel') }}
+                  </VBtn>
+                </div>
+              </div>
+            </VCardText>
+          </VCard>
+        </VCol>
+      </VRow>
+    </VForm>
+  </div>
+</template>
+
+<style lang="scss" scoped>
+.enterprise-dashboard {
+  padding: 24px;
+  background: transparent;
+  min-height: 100vh;
+
+  .dashboard-hero {
+    background: linear-gradient(135deg, rgba(var(--v-theme-primary), 0.15) 0%, rgba(var(--v-theme-surface), 0.05) 100%);
+    backdrop-filter: blur(10px);
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    border-radius: 24px;
+    padding: 32px;
+    position: relative;
+    overflow: hidden;
+
+    &::before {
+      content: '';
+      position: absolute;
+      top: -50%;
+      right: -10%;
+      width: 400px;
+      height: 400px;
+      background: radial-gradient(circle, rgba(var(--v-theme-primary), 0.1) 0%, transparent 70%);
+      pointer-events: none;
+    }
+  }
+
+  .brand-logo {
+    width: 64px;
+    height: 64px;
+    background: rgb(var(--v-theme-surface));
+    border-radius: 16px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    box-shadow: 0 8px 16px rgba(0, 0, 0, 0.1);
+    transition: transform 0.3s ease;
+  }
+
+  .glass-morph {
+    background: rgba(var(--v-theme-surface), 0.8) !important;
+    backdrop-filter: blur(12px) !important;
+    border: 1px solid rgba(255, 255, 255, 0.08) !important;
+    border-radius: 20px !important;
+  }
+
+  .sticky-top {
+    position: sticky;
+    top: 24px;
+  }
+
+  .letter-spacing-tight {
+    letter-spacing: -0.025em;
+  }
+
+  .glass-btn-compact {
+    backdrop-filter: blur(4px);
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    background: rgba(255, 255, 255, 0.05);
+  }
+}
+
+:deep(.v-field) {
+  border-radius: 12px !important;
+}
+
+@media (max-width: 1399.98px) {
+  .enterprise-dashboard .hr-employee-edit__sidebar-card.sticky-top {
+    position: static;
+  }
+}
+
+@media (max-width: 960px) {
+  .enterprise-dashboard {
+    padding: 16px;
+
+    .dashboard-hero {
+      padding: 24px;
+    }
+
+    .sticky-top {
+      position: static;
+    }
+  }
+}
+</style>

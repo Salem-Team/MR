@@ -1,0 +1,79 @@
+# MySQL + Redis + Nginx + PHP-FPM (Supervisor). Not php artisan serve.
+#
+# Setup:
+#   cp deployment/performance/perf-stack.env.example deployment/performance/.env
+#   Set APP_KEY (from project .env: php artisan key:generate --show).
+#   docker compose -f deployment/performance/docker-compose.yml up -d --build
+#
+# k6 (Windows): deployment/k6/run-cert-all-tiers-performance.ps1
+# k6 (Linux/CI): deployment/k6/run-cert-all-tiers-performance.sh
+#
+services:
+  mysql:
+    image: mysql:8.0
+    container_name: dek_perf_mysql
+    environment:
+      MYSQL_ROOT_PASSWORD: ${PERF_MYSQL_ROOT_PASSWORD:-perf_root_change_me}
+      MYSQL_DATABASE: ${DB_DATABASE:-dar_elkhebra_local}
+    ports:
+      - "${PERF_MYSQL_PUBLISH_PORT:-3307}:3306"
+    volumes:
+      - perf_mysql_data:/var/lib/mysql
+      - ./mysql.cnf:/etc/mysql/conf.d/zz-perf.cnf:ro
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -uroot -p$$MYSQL_ROOT_PASSWORD || exit 1"]
+      interval: 5s
+      timeout: 5s
+      retries: 40
+      start_period: 30s
+
+  redis:
+    image: redis:7-alpine
+    container_name: dek_perf_redis
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
+  web:
+    build:
+      context: ../..
+      dockerfile: deployment/performance/Dockerfile
+    container_name: dek_perf_web
+    ports:
+      - "${PERF_WEB_PUBLISH_PORT:-8080}:80"
+    env_file:
+      - path: .env
+        required: true
+    environment:
+      APP_ENV: ${APP_ENV:-production}
+      APP_DEBUG: "false"
+      LOG_LEVEL: warning
+      DB_CONNECTION: mysql
+      DB_HOST: mysql
+      DB_PORT: 3306
+      DB_DATABASE: ${DB_DATABASE:-dar_elkhebra_local}
+      DB_USERNAME: root
+      DB_PASSWORD: ${PERF_MYSQL_ROOT_PASSWORD:-perf_root_change_me}
+      CACHE_STORE: redis
+      SESSION_DRIVER: redis
+      QUEUE_CONNECTION: redis
+      REDIS_HOST: redis
+      REDIS_PASSWORD: null
+      REDIS_CLIENT: phpredis
+      LOAD_TEST_RELAX_API_LOGIN: "true"
+    healthcheck:
+      test: ["CMD-SHELL", "curl -sf http://127.0.0.1/ping -o /dev/null || exit 1"]
+      interval: 5s
+      timeout: 5s
+      retries: 40
+      start_period: 90s
+    depends_on:
+      mysql:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
+volumes:
+  perf_mysql_data:

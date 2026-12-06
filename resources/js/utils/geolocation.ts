@@ -1,0 +1,163 @@
+/**
+ * تحديد الموقع بدقة عالية للحضور والانصراف.
+ *
+ * المشكلة: getCurrentPosition تُعيد أول قراءة متاحة فوراً، وغالباً تكون قراءة
+ * تقريبية (شبكة/واي فاي) بدقة مئات الأمتار قبل أن تستقر قراءة الـ GPS.
+ *
+ * الحل: نستخدم watchPosition لجمع عدة قراءات متتالية ونختار الأدق:
+ * - نُنهي مبكراً فور الوصول لدقة ممتازة (<= GOOD_ACCURACY_M).
+ * - وإلا ننتظر حتى MAX_WAIT_MS ثم نُعيد أفضل قراءة تم جمعها.
+ *
+ * مهم: يجب الاستدعاء مباشرة من click handler (بدون await قبله)
+ * حتى تظهر نافذة إذن الموقع في المتصفح.
+ */
+
+export interface AccurateLocation {
+  lat: number
+  lng: number
+  /** دقة القراءة بالمتر (نصف قطر الخطأ المتوقع) */
+  accuracy: number
+  /** نص الإحداثيات كما يتوقعه السيرفر "lat, lng" */
+  location: string
+}
+
+export type GeoFailureReason = 'unsupported' | 'denied' | 'unavailable' | 'timeout'
+
+export class GeoError extends Error {
+  constructor(public reason: GeoFailureReason) {
+    super(reason)
+    this.name = 'GeoError'
+  }
+}
+
+/** دقة تعتبر ممتازة — نتوقف فوراً عند الوصول لها */
+const GOOD_ACCURACY_M = 25
+/** أقصى مدة لتحسين القراءة قبل اعتماد أفضل ما وصلنا له */
+const MAX_WAIT_MS = 12_000
+/** مهلة كل قراءة منفردة من المتصفح */
+const SINGLE_READ_TIMEOUT_MS = 20_000
+
+function toAccurate(position: GeolocationPosition): AccurateLocation {
+  const lat = position.coords.latitude
+  const lng = position.coords.longitude
+  return {
+    lat,
+    lng,
+    accuracy: Math.round(position.coords.accuracy ?? 0),
+    location: `${lat.toFixed(6)}, ${lng.toFixed(6)}`,
+  }
+}
+
+function mapPositionError(err: GeolocationPositionError): GeoFailureReason {
+  if (err.code === err.PERMISSION_DENIED)
+    return 'denied'
+  if (err.code === err.TIMEOUT)
+    return 'timeout'
+  return 'unavailable'
+}
+
+/**
+ * يجمع قراءات الموقع لعدة ثوانٍ ويُعيد الأدق.
+ * يرفض بـ GeoError عند رفض الإذن أو تعذر التحديد نهائياً.
+ */
+export function getAccuratePosition(): Promise<AccurateLocation> {
+  return new Promise<AccurateLocation>((resolve, reject) => {
+    if (typeof navigator === 'undefined' || !navigator.geolocation) {
+      reject(new GeoError('unsupported'))
+      return
+    }
+
+    let best: AccurateLocation | null = null
+    let settled = false
+    let watchId: number | null = null
+    let deadline: ReturnType<typeof setTimeout> | null = null
+
+    const cleanup = () => {
+      if (watchId !== null) {
+        navigator.geolocation.clearWatch(watchId)
+        watchId = null
+      }
+      if (deadline !== null) {
+        clearTimeout(deadline)
+        deadline = null
+      }
+    }
+
+    const finishSuccess = (loc: AccurateLocation) => {
+      if (settled)
+        return
+      settled = true
+      cleanup()
+      resolve(loc)
+    }
+
+    const finishFailure = (reason: GeoFailureReason) => {
+      if (settled)
+        return
+      settled = true
+      cleanup()
+      reject(new GeoError(reason))
+    }
+
+    deadline = setTimeout(() => {
+      if (best)
+        finishSuccess(best)
+      else
+        finishFailure('timeout')
+    }, MAX_WAIT_MS)
+
+    try {
+      watchId = navigator.geolocation.watchPosition(
+        (position) => {
+          const loc = toAccurate(position)
+          if (!best || loc.accuracy < best.accuracy)
+            best = loc
+          if (best.accuracy > 0 && best.accuracy <= GOOD_ACCURACY_M)
+            finishSuccess(best)
+        },
+        (err) => {
+          // لو سبق أن حصلنا على قراءة صالحة نُعيدها بدلاً من الفشل
+          if (best) {
+            finishSuccess(best)
+            return
+          }
+          finishFailure(mapPositionError(err))
+        },
+        {
+          enableHighAccuracy: true,
+          maximumAge: 0,
+          timeout: SINGLE_READ_TIMEOUT_MS,
+        },
+      )
+    }
+    catch {
+      finishFailure('unavailable')
+    }
+  })
+}
+
+/** رسالة عربية مناسبة لكل سبب فشل */
+export function geoFailureMessage(err: unknown): string {
+  const reason: GeoFailureReason = err instanceof GeoError ? err.reason : 'unavailable'
+  switch (reason) {
+    case 'unsupported':
+      return 'المتصفح لا يدعم تحديد الموقع.'
+    case 'denied':
+      return 'لم يُسمَح بالموقع. اضغط «السماح» في نافذة المتصفح، أو فعّل الموقع من أيقونة القفل بجانب العنوان.'
+    case 'timeout':
+      return 'انتهت مهلة تحديد الموقع. تأكد من تفعيل GPS/خدمات الموقع وحاول مرة أخرى في مكان مكشوف.'
+    default:
+      return 'تعذر تحديد الموقع. تأكد من تفعيل خدمات الموقع في الجهاز ثم أعد المحاولة.'
+  }
+}
+
+/** وصف مختصر لجودة الدقة لعرضه للمستخدم */
+export function accuracyQualityLabel(accuracyM: number): string {
+  if (accuracyM <= 0)
+    return ''
+  if (accuracyM <= 30)
+    return `دقة ممتازة (±${Math.round(accuracyM)}م)`
+  if (accuracyM <= 100)
+    return `دقة جيدة (±${Math.round(accuracyM)}م)`
+  return `دقة تقريبية (±${Math.round(accuracyM)}م) — للحصول على دقة أفضل فعّل GPS`
+}

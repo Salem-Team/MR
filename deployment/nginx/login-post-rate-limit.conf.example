@@ -1,0 +1,19 @@
+# Merge into http { } — edge protection before PHP-FPM (complements Laravel throttle:login-post-ip).
+# Tuning: "rate=" is sustained RPS per IP; "burst=" allows short spikes (e.g. office NAT + k6 from one VPS).
+#
+# Example: ~6 r/s per IP with burst 80 — adjust after measuring real NAT + abuse patterns.
+# Trusted load-test IP: use a separate server block or geo/map to skip this zone if needed.
+
+limit_req_zone $binary_remote_addr zone=login_post_burst:16m rate=6r/s;
+
+server {
+    # location = /login {
+    #     limit_req zone=login_post_burst burst=80 nodelay;
+    #     limit_req_status 429;
+    #     # ... proxy to php-fpm
+    # }
+}
+
+# Notes:
+# - Does not remove bcrypt; it sheds load earlier when a single IP floods POST /login.
+# - Pair with separate php-fpm pool for /login only if you need hard isolation (advanced).

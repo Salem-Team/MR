@@ -1,0 +1,94 @@
+# Reusable: Vite build + Playwright public smoke + k6 (Docker). Used by CI and Deploy production.
+on:
+  workflow_call:
+
+jobs:
+  smoke:
+    name: Playwright public smoke + k6 CI smoke
+    runs-on: [self-hosted, linux, dar-elkhebra-vps]
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup PHP
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.2'
+          extensions: pdo, sqlite, mbstring, xml, ctype, json, bcmath
+          coverage: none
+
+      - name: Get Composer cache directory
+        id: composer-cache-int
+        run: echo "dir=$(composer config cache-files-dir)" >> $GITHUB_OUTPUT
+
+      - name: Cache Composer dependencies
+        uses: actions/cache@v4
+        with:
+          path: ${{ steps.composer-cache-int.outputs.dir }}
+          key: ${{ runner.os }}-composer-${{ hashFiles('**/composer.lock') }}
+          restore-keys: ${{ runner.os }}-composer-
+
+      - name: Install Composer dependencies
+        run: composer install --no-interaction --prefer-dist --optimize-autoloader
+
+      - name: Prepare Laravel
+        run: |
+          cp .env.example .env
+          php artisan key:generate --no-interaction
+          touch database/database.sqlite
+
+      - name: Run migrations
+        run: php artisan migrate --no-interaction --force
+
+      - name: Sync permissions registry
+        run: php artisan permissions:sync --no-interaction
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version-file: '.nvmrc'
+          cache: 'npm'
+
+      - name: Install npm dependencies
+        run: npm ci
+
+      - name: Build frontend (Vite manifest for Inertia)
+        run: npm run build
+        env:
+          VITE_USE_BUILD: true
+          VITE_APP_NAME: Default Company
+
+      - name: Start Laravel server
+        run: |
+          set -euo pipefail
+          php artisan serve --host=127.0.0.1 --port=8000 > /tmp/laravel-ci.log 2>&1 &
+          echo $! > /tmp/laravel-ci.pid
+          for i in $(seq 1 90); do
+            if curl -sfS --max-time 2 http://127.0.0.1:8000/ping >/dev/null 2>&1; then
+              echo "Laravel ready"
+              exit 0
+            fi
+            sleep 1
+          done
+          echo "::error::Laravel did not become ready"; tail -200 /tmp/laravel-ci.log || true; exit 1
+
+      - name: Install Playwright Chromium
+        run: npx playwright install chromium --with-deps
+
+      - name: Playwright public routes (Chromium)
+        env:
+          PLAYWRIGHT_SKIP_WEBSERVER: '1'
+          PLAYWRIGHT_BASE_URL: 'http://127.0.0.1:8000'
+        run: npx playwright test tests/e2e/smoke.spec.ts tests/e2e/login-form-a11y.spec.ts tests/e2e/rtl-layout.spec.ts --project=chromium
+
+      - name: k6 smoke (Docker)
+        run: |
+          docker run --rm --network host \
+            -v "${{ github.workspace }}:/work" -w /work \
+            grafana/k6:latest run deployment/k6/ci-smoke.js \
+            -e BASE_URL=http://127.0.0.1:8000
+
+      - name: Stop Laravel server
+        if: always()
+        run: |
+          if [ -f /tmp/laravel-ci.pid ]; then kill "$(cat /tmp/laravel-ci.pid)" 2>/dev/null || true; fi

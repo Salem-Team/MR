@@ -1,0 +1,303 @@
+<script setup lang="ts">
+import { computed, ref, watch } from 'vue'
+import { Head, useForm } from '@inertiajs/vue3'
+import { useI18n } from 'vue-i18n'
+import FormFeedbackSummary from '@/components/FormFeedbackSummary.vue'
+
+const props = defineProps<{
+  clients: Array<{ id: number; name: string; email: string; phone: string | null }>
+  invoices: Array<{ id: number; invoice_number: string; client_id: number; client_name: string; total: number; currency: string }>
+  bankAccounts: Array<{ id: number; account_name: string; bank_name: string; account_number: string; balance: number; currency: string }>
+  /** Server-generated UUID per visit — prevents duplicate payment rows on double-submit / network retry. */
+  idempotencyKey: string
+}>()
+
+const { t } = useI18n()
+
+const form = useForm({
+  invoice_id: null as number | null,
+  client_id: null as number | null,
+  client_name: '',
+  amount: 0,
+  currency: 'EGP',
+  payment_method: 'bank_transfer',
+  payment_date: new Date().toISOString().split('T')[0],
+  status: 'pending',
+  reference_number: '',
+  transaction_id: '',
+  description: '',
+  notes: '',
+  bank_account_id: null as number | null,
+  idempotency_key: props.idempotencyKey,
+})
+
+const selectedInvoice = computed(() => {
+  if (!form.invoice_id)
+    return null
+  return props.invoices.find(i => i.id === form.invoice_id)
+})
+
+watch(() => form.invoice_id, (invoiceId) => {
+  if (invoiceId && selectedInvoice.value) {
+    const invoice = selectedInvoice.value
+    form.client_id = invoice.client_id
+    form.client_name = invoice.client_name
+    form.currency = invoice.currency
+    form.amount = invoice.total
+  }
+})
+
+watch(() => form.client_id, (clientId) => {
+  if (clientId) {
+    const client = props.clients.find(c => c.id === clientId)
+    if (client)
+      form.client_name = client.name
+  }
+})
+
+const currencyOptions = [
+  { title: 'جنيه مصري (EGP)', value: 'EGP' },
+  { title: 'دولار أمريكي (USD)', value: 'USD' },
+  { title: 'يورو (EUR)', value: 'EUR' },
+  { title: 'جنيه إسترليني (GBP)', value: 'GBP' },
+]
+
+const paymentMethodOptions = [
+  { title: 'تحويل بنكي', value: 'bank_transfer' },
+  { title: 'نقدي', value: 'cash' },
+  { title: 'بطاقة ائتمانية', value: 'credit_card' },
+  { title: 'شيك', value: 'cheque' },
+  { title: 'دفع إلكتروني', value: 'online' },
+  { title: 'أخرى', value: 'other' },
+]
+
+const statusOptions = [
+  { title: 'قيد الانتظار', value: 'pending' },
+  { title: 'قيد المعالجة', value: 'processing' },
+  { title: 'مكتملة', value: 'completed' },
+  { title: 'فاشلة', value: 'failed' },
+  { title: 'ملغاة', value: 'cancelled' },
+  { title: 'مستردة', value: 'refunded' },
+]
+
+const filteredBankAccounts = computed(() => {
+  if (!form.currency)
+    return props.bankAccounts
+  return props.bankAccounts.filter(ba => ba.currency === form.currency)
+})
+
+function submit() {
+  form.post('/finance/payments', {
+    preserveScroll: true,
+  })
+}
+</script>
+
+<template>
+  <Head :title="t('Add New Payment')" />
+
+  <VRow>
+    <VCol cols="12">
+      <VCard>
+        <VCardTitle class="d-flex align-center justify-space-between">
+          <span class="text-h5">تسجيل دفعة جديدة</span>
+          <VBtn
+            variant="text"
+            @click="$inertia.visit('/finance/payments')"
+          >
+            <VIcon
+              icon="tabler-arrow-right"
+              start
+            />
+            رجوع
+          </VBtn>
+        </VCardTitle>
+
+        <VDivider />
+
+        <VCardText>
+          <VForm @submit.prevent="submit">
+            <FormFeedbackSummary :inertia-form="form" />
+
+            <VRow>
+              <VCol
+                cols="12"
+                md="6"
+              >
+                <AppSelect
+                  v-model="form.invoice_id"
+                  :items="invoices.map(i => ({ title: `${i.invoice_number} - ${i.client_name} (${i.total} ${i.currency})`, value: i.id }))"
+                  label="الفاتورة (اختياري)"
+                  clearable
+                  @update:model-value="form.client_id = null; form.client_name = ''"
+                />
+              </VCol>
+
+              <VCol
+                cols="12"
+                md="6"
+              >
+                <AppSelect
+                  v-model="form.client_id"
+                  :items="clients.map(c => ({ title: c.name + (c.email ? ` (${c.email})` : ''), value: c.id }))"
+                  label="العميل (اختياري)"
+                  clearable
+                  :disabled="!!form.invoice_id"
+                />
+              </VCol>
+
+              <VCol
+                cols="12"
+                md="6"
+              >
+                <AppTextField
+                  v-model="form.client_name"
+                  label="اسم العميل *"
+                  placeholder="أدخل اسم العميل"
+                  :error-messages="form.errors.client_name"
+                />
+              </VCol>
+
+              <VCol
+                cols="12"
+                md="6"
+              >
+                <AppTextField
+                  v-model.number="form.amount"
+                  label="المبلغ *"
+                  type="number"
+                  step="0.01"
+                  min="0"
+                  placeholder="0.00"
+                  :error-messages="form.errors.amount"
+                />
+              </VCol>
+
+              <VCol
+                cols="12"
+                md="6"
+              >
+                <AppSelect
+                  v-model="form.currency"
+                  :items="currencyOptions"
+                  label="العملة *"
+                  :error-messages="form.errors.currency"
+                />
+              </VCol>
+
+              <VCol
+                cols="12"
+                md="6"
+              >
+                <AppSelect
+                  v-model="form.payment_method"
+                  :items="paymentMethodOptions"
+                  label="طريقة الدفع *"
+                  :error-messages="form.errors.payment_method"
+                />
+              </VCol>
+
+              <VCol
+                cols="12"
+                md="6"
+              >
+                <AppDateTimePicker
+                  v-model="form.payment_date"
+                  label="تاريخ الدفع *"
+                  :error-messages="form.errors.payment_date"
+                />
+              </VCol>
+
+              <VCol
+                cols="12"
+                md="6"
+              >
+                <AppSelect
+                  v-model="form.status"
+                  :items="statusOptions"
+                  label="الحالة *"
+                  :error-messages="form.errors.status"
+                />
+              </VCol>
+
+              <VCol
+                cols="12"
+                md="6"
+              >
+                <AppSelect
+                  v-model="form.bank_account_id"
+                  :items="filteredBankAccounts.map(ba => ({ title: `${ba.account_name} - ${ba.bank_name} (${ba.currency})`, value: ba.id }))"
+                  label="الحساب البنكي (اختياري)"
+                  clearable
+                  :error-messages="form.errors.bank_account_id"
+                />
+              </VCol>
+
+              <VCol
+                cols="12"
+                md="6"
+              >
+                <AppTextField
+                  v-model="form.reference_number"
+                  label="رقم المرجع"
+                  placeholder="رقم المرجع"
+                  :error-messages="form.errors.reference_number"
+                />
+              </VCol>
+
+              <VCol
+                cols="12"
+                md="6"
+              >
+                <AppTextField
+                  v-model="form.transaction_id"
+                  label="رقم المعاملة"
+                  placeholder="رقم المعاملة"
+                  :error-messages="form.errors.transaction_id"
+                />
+              </VCol>
+
+              <VCol cols="12">
+                <AppTextarea
+                  v-model="form.description"
+                  label="الوصف"
+                  placeholder="وصف الدفعة"
+                  rows="3"
+                  :error-messages="form.errors.description"
+                />
+              </VCol>
+
+              <VCol cols="12">
+                <AppTextarea
+                  v-model="form.notes"
+                  label="ملاحظات"
+                  placeholder="ملاحظات إضافية"
+                  rows="3"
+                  :error-messages="form.errors.notes"
+                />
+              </VCol>
+
+              <VCol cols="12">
+                <div class="d-flex gap-4">
+                  <VBtn
+                    type="submit"
+                    :loading="form.processing"
+                  >
+                    حفظ
+                  </VBtn>
+                  <VBtn
+                    variant="tonal"
+                    color="secondary"
+                    @click="$inertia.visit('/finance/payments')"
+                  >
+                    إلغاء
+                  </VBtn>
+                </div>
+              </VCol>
+            </VRow>
+          </VForm>
+        </VCardText>
+      </VCard>
+    </VCol>
+  </VRow>
+</template>

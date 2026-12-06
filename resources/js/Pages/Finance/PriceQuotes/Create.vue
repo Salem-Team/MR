@@ -1,0 +1,198 @@
+<script setup lang="ts">
+import { Head, useForm } from '@inertiajs/vue3'
+import type { PQColumn } from '@/components/finance/PriceQuoteLineEditor.vue'
+import PriceQuoteLineEditor from '@/components/finance/PriceQuoteLineEditor.vue'
+import FormFeedbackSummary from '@/components/FormFeedbackSummary.vue'
+
+const props = defineProps<{
+  clients?: Array<{ id: number; name: string; email: string; phone: string | null; address: string | null }>
+  defaultColumns: PQColumn[]
+}>()
+
+function emptyStructuredRow(cols: PQColumn[]): Record<string, unknown> {
+  const row: Record<string, unknown> = {}
+  for (const c of cols) {
+    if (c.role === 'line_total')
+      continue
+    row[c.key] = c.kind === 'text' ? '' : 0
+  }
+  const amt = cols.find(c => c.role === 'line_total')?.key
+  if (amt)
+    row[amt] = 0
+  return row
+}
+
+const cols = JSON.parse(JSON.stringify(props.defaultColumns)) as PQColumn[]
+
+const form = useForm({
+  client_id: null as number | null,
+  currency: 'EGP',
+  columns: cols,
+  items: [emptyStructuredRow(cols)] as Record<string, unknown>[],
+  tax_enabled: true,
+  tax_mode: 'document' as 'none' | 'document' | 'per_line',
+  document_tax_rate: 0,
+  status: 'draft',
+  quote_date: new Date().toISOString().split('T')[0],
+  expiry_date: '',
+  description: '',
+  notes: '',
+})
+
+function submit() {
+  form.transform(data => ({
+    ...data,
+    tax_enabled: Boolean(data.tax_enabled),
+  })).post('/finance/price-quotes', { preserveScroll: true })
+}
+</script>
+
+<template>
+  <Head title="عرض سعر — جديد" />
+
+  <VRow>
+    <VCol cols="12">
+      <VCard>
+        <VCardTitle class="d-flex flex-column flex-sm-row align-start align-sm-center justify-space-between gap-2">
+          <div>
+            <div class="text-h5 font-weight-bold">
+              إنشاء عرض سعر
+            </div>
+            <div class="text-body-2 text-medium-emphasis">
+              جدول بنود قابل للتوسيع، ضريبة على المستند أو على كل بند — اختياري
+            </div>
+          </div>
+          <VBtn
+            variant="text"
+            prepend-icon="tabler-arrow-right"
+            @click="$inertia.visit('/finance/price-quotes')"
+          >
+            رجوع للقائمة
+          </VBtn>
+        </VCardTitle>
+        <VDivider />
+        <VCardText>
+          <VForm @submit.prevent="submit">
+            <FormFeedbackSummary :inertia-form="form" />
+
+            <VRow>
+              <VCol
+                cols="12"
+                md="6"
+              >
+                <AppSelect
+                  v-model="form.client_id"
+                  :items="props.clients?.map(c => ({ title: c.name, value: c.id })) || []"
+                  label="العميل"
+                  placeholder="اختر العميل"
+                  :error-messages="form.errors.client_id"
+                />
+              </VCol>
+              <VCol
+                cols="12"
+                md="3"
+              >
+                <AppDateTimePicker
+                  v-model="form.quote_date"
+                  label="تاريخ العرض"
+                  :error-messages="form.errors.quote_date"
+                />
+              </VCol>
+              <VCol
+                cols="12"
+                md="3"
+              >
+                <AppDateTimePicker
+                  v-model="form.expiry_date"
+                  label="صالح حتى"
+                />
+              </VCol>
+              <VCol
+                cols="12"
+                md="4"
+              >
+                <AppTextField
+                  v-model="form.currency"
+                  label="العملة"
+                />
+              </VCol>
+              <VCol
+                cols="12"
+                md="4"
+              >
+                <AppSelect
+                  v-model="form.status"
+                  :items="[
+                    { title: 'مسودة', value: 'draft' },
+                    { title: 'مرسلة', value: 'sent' },
+                  ]"
+                  label="الحالة"
+                />
+              </VCol>
+              <VCol cols="12">
+                <AppTextarea
+                  v-model="form.description"
+                  label="وصف عام للعرض"
+                  rows="2"
+                />
+              </VCol>
+            </VRow>
+
+            <VDivider class="my-6" />
+
+            <h6 class="text-subtitle-1 font-weight-bold mb-2">
+              جدول البنود التفصيلي
+            </h6>
+            <p class="text-body-2 text-medium-emphasis mb-4">
+              أضف صفوفاً وأعمداً حسب الحاجة. أعمدة الكمية وسعر الوحدة والمبلغ محمية لحساب الإجمالي.
+            </p>
+
+            <PriceQuoteLineEditor
+              v-model:items="form.items"
+              v-model:columns="form.columns"
+              :tax-enabled="form.tax_enabled"
+              :tax-mode="form.tax_mode"
+              :document-tax-rate="form.document_tax_rate"
+              :currency="form.currency"
+              :legacy-mode="false"
+              @update:tax-enabled="form.tax_enabled = $event"
+              @update:tax-mode="form.tax_mode = $event"
+              @update:document-tax-rate="form.document_tax_rate = $event"
+            />
+
+            <AppTextarea
+              v-model="form.notes"
+              class="mt-6"
+              label="ملاحظات داخلية"
+              rows="3"
+            />
+
+            <div
+              v-if="form.hasErrors"
+              class="text-error text-caption mt-2"
+            >
+              {{ form.errors.columns?.[0] || form.errors.items?.[0] || form.errors.tax_mode || '' }}
+            </div>
+
+            <div class="d-flex flex-wrap gap-3 mt-6">
+              <VBtn
+                type="submit"
+                color="primary"
+                :loading="form.processing"
+              >
+                حفظ عرض السعر
+              </VBtn>
+              <VBtn
+                variant="outlined"
+                type="button"
+                @click="$inertia.visit('/finance/price-quotes')"
+              >
+                إلغاء
+              </VBtn>
+            </div>
+          </VForm>
+        </VCardText>
+      </VCard>
+    </VCol>
+  </VRow>
+</template>

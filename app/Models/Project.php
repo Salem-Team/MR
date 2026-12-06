@@ -1,0 +1,345 @@
+<?php
+
+namespace App\Models;
+
+use App\Models\Concerns\BelongsToTenant;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\BelongsToMany;
+use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\SoftDeletes;
+use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
+
+class Project extends Model
+{
+    use BelongsToTenant, SoftDeletes;
+
+    protected $fillable = [
+        'tenant_id',
+        'code',
+        'name',
+        'description',
+        'government_entity',
+        'city',
+        'client_id',
+        'branch_id',
+        'status',
+        'progress',
+        'hide_progress_from_client',
+        'start_date',
+        'end_date',
+        'budget',
+        'consumed_budget_amount',
+        'currency',
+        'project_manager_id',
+        'created_by',
+        'renewal_reminder_date',
+        'renewal_note',
+        /** يُحدَّث من السيرفر فقط (تذكير التجديد) */
+        'renewal_reminded_at',
+    ];
+
+    protected $casts = [
+        'start_date' => 'date',
+        'end_date' => 'date',
+        'renewal_reminder_date' => 'date',
+        'renewal_reminded_at' => 'datetime',
+        'budget' => 'json',
+        'consumed_budget_amount' => 'decimal:2',
+        'progress' => 'integer',
+        'hide_progress_from_client' => 'boolean',
+    ];
+
+    protected static function booted(): void
+    {
+        static::saving(function (Project $project) {
+            if ($project->progress === null) {
+                $project->progress = 0;
+            } elseif ($project->progress > 100) {
+                $project->progress = 100;
+            } elseif ($project->progress < 0) {
+                $project->progress = 0;
+            }
+        });
+
+        static::creating(function (Project $project) {
+            if ($project->branch_id === null && $project->client_id) {
+                $project->branch_id = Client::branchIdForClient((int) $project->client_id);
+            }
+        });
+
+        static::updating(function (Project $project) {
+            if ($project->isDirty('client_id')) {
+                $project->branch_id = Client::branchIdForClient(
+                    $project->client_id !== null ? (int) $project->client_id : null
+                );
+            }
+        });
+    }
+
+    /**
+     * كود ملف عمل جديد للسنة — PRJ-YYYY-####.
+     * الافتراضي: تسلسل موحّد عبر كل الفروع.
+     * عند تفعيل إعداد «إعادة الترقيم لكل فرع»: يبدأ من 0001 داخل الفرع.
+     */
+    public static function allocateNextCode(int $year, ?int $branchId): string
+    {
+        $pattern = '/^PRJ-'.preg_quote((string) $year, '/').'-(\d+)$/';
+        $perBranch = SystemSetting::resetFileNumberingPerBranch();
+
+        $compute = static function () use ($year, $branchId, $pattern, $perBranch): string {
+            // Match by code prefix (not created_at year) so the sequence follows the setting
+            // even if a row's created_at timezone/year differs from the code year.
+            $query = static::query()
+                ->withTrashed()
+                ->where('code', 'like', 'PRJ-'.$year.'-%');
+
+            if ($perBranch) {
+                if ($branchId === null) {
+                    $query->whereNull('branch_id');
+                } else {
+                    $query->where('branch_id', $branchId);
+                }
+            }
+
+            if (in_array(DB::getDriverName(), ['mysql', 'mariadb', 'pgsql'], true)) {
+                $query->lockForUpdate();
+            }
+
+            $max = 0;
+            foreach ($query->pluck('code') as $code) {
+                if (preg_match($pattern, (string) $code, $matches)) {
+                    $max = max($max, (int) $matches[1]);
+                }
+            }
+
+            return 'PRJ-'.$year.'-'.str_pad((string) ($max + 1), 4, '0', STR_PAD_LEFT);
+        };
+
+        if (DB::transactionLevel() > 0) {
+            return $compute();
+        }
+
+        return (string) DB::transaction($compute);
+    }
+
+    public function client(): BelongsTo
+    {
+        return $this->belongsTo(Client::class);
+    }
+
+    public function branch(): BelongsTo
+    {
+        return $this->belongsTo(Branch::class);
+    }
+
+    public function projectManager(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'project_manager_id');
+    }
+
+    public function creator(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'created_by');
+    }
+
+    public function teamMembers(): BelongsToMany
+    {
+        return $this->belongsToMany(User::class, 'project_user')
+            ->withPivot('role')
+            ->withTimestamps();
+    }
+
+    public function tasks(): HasMany
+    {
+        return $this->hasMany(Task::class);
+    }
+
+    public function attachments(): HasMany
+    {
+        return $this->hasMany(ProjectAttachment::class);
+    }
+
+    public function chatMessages(): HasMany
+    {
+        return $this->hasMany(ProjectChatMessage::class);
+    }
+
+    /**
+     * Get invoices for this project
+     */
+    public function invoices(): HasMany
+    {
+        return $this->hasMany(\App\Models\Finance\Invoice::class);
+    }
+
+    /**
+     * Get expenses for this project
+     */
+    public function expenses(): HasMany
+    {
+        return $this->hasMany(\App\Models\Finance\Expense::class);
+    }
+
+    public function calculateProgressFromTasks(): int
+    {
+        $tasks = $this->tasks()
+            ->where('status', '!=', 'cancelled')
+            ->get(['status', 'progress']);
+
+        return $this->aggregateProgressFromTaskCollection($tasks);
+    }
+
+    /**
+     * Use when `tasks` are eager-loaded (e.g. projects index) to avoid one query per row.
+     */
+    public function progressFromLoadedTasks(): int
+    {
+        if (! $this->relationLoaded('tasks')) {
+            return $this->calculateProgressFromTasks();
+        }
+
+        $tasks = $this->tasks->where('status', '!=', 'cancelled')->values();
+
+        return $this->aggregateProgressFromTaskCollection($tasks);
+    }
+
+    private function aggregateProgressFromTaskCollection(Collection $tasks): int
+    {
+        if ($tasks->isEmpty()) {
+            return (int) ($this->progress ?? 0);
+        }
+
+        $totalProgress = $tasks->sum(function (Task $task) {
+            if ($task->progress !== null) {
+                return (int) $task->progress;
+            }
+
+            return $this->mapStatusToProgress((string) $task->status);
+        });
+
+        $average = (int) round($totalProgress / max($tasks->count(), 1));
+
+        return max(0, min(100, $average));
+    }
+
+    public function syncStatusFromTasks(): void
+    {
+        $totalTasks = $this->tasks()->where('status', '!=', 'cancelled')->count();
+        $completedTasks = $this->tasks()->where('status', 'completed')->count();
+
+        // If all tasks are completed, and project is in a status that suggests activity (like in_progress or planning)
+        // only then auto-complete it. If it's on_hold or cancelled, we should respect that manual state.
+        if ($totalTasks > 0 && $completedTasks === $totalTasks) {
+            if ($this->status === 'planning') {
+                $this->updateQuietly(['status' => 'completed']);
+            }
+
+            return;
+        }
+
+        // If project is completed but has pending tasks, revert it to in_progress
+        if ($this->status === 'completed' && ($totalTasks === 0 || $completedTasks !== $totalTasks)) {
+            $this->updateQuietly(['status' => 'in_progress']);
+        }
+    }
+
+    private function mapStatusToProgress(string $status): int
+    {
+        return match ($status) {
+            'todo' => 0,
+            'in_progress' => 50,
+            'review' => 75,
+            'completed' => 100,
+            default => 0,
+        };
+    }
+
+    public function scopeActive($query)
+    {
+        return $query->where('status', 'in_progress');
+    }
+
+    public function scopeCompleted($query)
+    {
+        return $query->where('status', 'completed');
+    }
+
+    public function scopeByStatus($query, $status)
+    {
+        return $query->where('status', $status);
+    }
+
+    public function shouldHideProgressFromClient(): bool
+    {
+        return $this->hide_progress_from_client;
+    }
+
+    public function getStatusLabelAttribute(): string
+    {
+        return match ($this->status) {
+            'planning' => 'قيد التخطيط',
+            'in_progress' => 'قيد التنفيذ',
+            'on_hold' => 'متوقف',
+            'completed' => 'مكتمل',
+            'cancelled' => 'ملغي',
+            default => $this->status,
+        };
+    }
+
+    public function getBudgetFeesAttribute(): float
+    {
+        return (float) ($this->budget['fees'] ?? 0);
+    }
+
+    public function getBudgetHonorariumAttribute(): float
+    {
+        return (float) ($this->budget['honorarium'] ?? 0);
+    }
+
+    public function getBudgetTotalAttribute(): float
+    {
+        return (float) ($this->budget['total'] ?? 0);
+    }
+
+    /**
+     * مدير الملف + أعضاء الفريق المربوطين بالمشروع — من يُسمح بتعيينهم للمهام والمهام الفرعية.
+     *
+     * @return Collection<int, User>
+     */
+    public function assignableUsersForTasks(): Collection
+    {
+        $this->loadMissing('projectManager:id,name,email', 'teamMembers:id,name,email');
+
+        $users = collect();
+        if ($this->project_manager_id && $this->projectManager) {
+            $users->push($this->projectManager);
+        }
+        foreach ($this->teamMembers as $member) {
+            if (! $users->contains('id', $member->id)) {
+                $users->push($member);
+            }
+        }
+
+        return $users->unique('id')->sortBy('name')->values();
+    }
+
+    /**
+     * @return array<int, array{id: int, name: string, email: string}>
+     */
+    public function assignableUsersForTasksPayload(): array
+    {
+        return $this->assignableUsersForTasks()->map(fn (User $u) => [
+            'id' => $u->id,
+            'name' => $u->name,
+            'email' => $u->email,
+        ])->all();
+    }
+
+    /** @return list<int> */
+    public function assignableUserIdsForTasks(): array
+    {
+        return $this->assignableUsersForTasks()->pluck('id')->map(fn ($id) => (int) $id)->values()->all();
+    }
+}

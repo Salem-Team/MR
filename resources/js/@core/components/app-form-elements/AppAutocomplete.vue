@@ -1,0 +1,79 @@
+<script lang="ts" setup>
+import { computed, useAttrs } from 'vue'
+import { useStableFormElementId } from '@core/utils/useStableFormElementId'
+import { useSearchableSelectField } from '@core/composables/useSearchableSelectField'
+
+defineOptions({
+  name: 'AppAutocomplete',
+  inheritAttrs: false,
+})
+
+const attrs = useAttrs() as Record<string, unknown>
+
+const labelId = useStableFormElementId('app-autocomplete')
+
+const label = computed(() => attrs.label as string | undefined)
+
+const { fieldAttrs, mergedMenuProps } = useSearchableSelectField({
+  attrs: { ...attrs, searchable: attrs.searchable ?? true },
+  baseContentClasses: ['app-inner-list', 'app-autocomplete__content', 'v-autocomplete__content'],
+})
+
+const bindAttrs = computed(() => ({
+  ...fieldAttrs.value,
+  class: null,
+  label: undefined,
+  variant: 'outlined',
+  'aria-labelledby': labelId,
+  menuProps: mergedMenuProps.value,
+}))
+</script>
+
+<template>
+  <div
+    class="app-autocomplete flex-grow-1"
+    :class="$attrs.class"
+  >
+    <label
+      v-if="label"
+      :id="labelId"
+      class="mb-1 text-body-2 d-block"
+    >{{ label }}</label>
+    <VAutocomplete
+      v-bind="bindAttrs"
+    >
+      <template
+        v-if="!$slots['prepend-item']"
+        #prepend-item
+      >
+        <VListItem
+          density="compact"
+          class="select-search-hint"
+          disabled
+        >
+          <template #prepend>
+            <VIcon
+              icon="tabler-search"
+              size="16"
+              class="text-medium-emphasis"
+            />
+          </template>
+          <VListItemTitle class="text-caption text-medium-emphasis">
+            اكتب للبحث في القائمة...
+          </VListItemTitle>
+        </VListItem>
+        <VDivider class="mb-1" />
+      </template>
+
+      <template
+        v-for="(_, name) in $slots"
+        #[name]="slotProps"
+      >
+        <slot
+          :name="name"
+          v-bind="slotProps || {}"
+        />
+      </template>
+    </VAutocomplete>
+  </div>
+</template>

@@ -1,0 +1,519 @@
+// ═══════════════════════════════════════════════════════════════════════════════
+// Enterprise Design System — branding
+// Single source of truth: colors, typography, spacing, shadows, radius, components
+// World-class SaaS standard (Stripe, Notion, Linear, Vercel). 8px grid. WCAG AA.
+// ═══════════════════════════════════════════════════════════════════════════════
+
+:root {
+  // ─── Brand colors (لوجو) — Light Mode ───
+  --ds-primary: var(--brand-primary, #1C75BC);
+  --ds-primary-hover: var(--brand-primary-hover, var(--brand-secondary, #0B2A6F));
+  --ds-secondary: var(--brand-secondary, #0B2A6F);
+  --ds-accent: var(--brand-accent, #4AA3DF);
+  --ds-background: var(--brand-surface-warm, #F8FAFC);
+  --ds-surface: #FFFFFF;
+  --ds-text-primary: var(--brand-ink, #111827);
+  --ds-text-secondary: var(--brand-muted-ink, #6B7280);
+  --ds-border: var(--brand-border-warm, #E5E7EB);
+  --ds-hover-bg: #F1F5F9;
+  --ds-table-header: #F1F5F9;
+  --ds-table-row-hover: #F8FAFC;
+
+  // ─── Semantic state colors (success / warning / error / info) ───
+  --ds-success: #16A34A;
+  --ds-success-hover: #15803D;
+  --ds-success-bg: rgba(22, 163, 74, 0.08);
+  --ds-warning: #D97706;
+  --ds-warning-hover: #B45309;
+  --ds-warning-bg: rgba(217, 119, 6, 0.08);
+  --ds-error: #DC2626;
+  --ds-error-hover: #B91C1C;
+  --ds-error-bg: rgba(220, 38, 38, 0.08);
+  --ds-info: #4AA3DF;
+  --ds-info-hover: #1C75BC;
+  --ds-info-bg: rgba(74, 163, 223, 0.08);
+
+  // ─── Sidebar — الوضع الافتراضي (سايدبار داكن). الثيم الفاتح يغيّرها في .v-theme--light أدناه ───
+  --ds-sidebar-bg: var(--brand-secondary, #0B2A6F);
+  --ds-sidebar-text: #FFFFFF;
+  --ds-sidebar-text-muted: rgba(255, 255, 255, 0.75);
+  --ds-sidebar-hover: color-mix(in srgb, var(--brand-primary, #1C75BC) 82%, var(--brand-secondary, #0B2A6F));
+  --ds-sidebar-active: var(--brand-primary, #1C75BC);
+  --ds-sidebar-on-active: #ffffff;
+  --ds-sidebar-active-hover: rgba(var(--brand-primary-rgb, 28, 117, 188), 0.25);
+  --ds-sidebar-border: rgba(255, 255, 255, 0.1);
+  --ds-sidebar-input-bg: rgba(255, 255, 255, 0.08);
+  --ds-sidebar-input-border: rgba(255, 255, 255, 0.12);
+  --ds-sidebar-input-focus-bg: rgba(255, 255, 255, 0.1);
+  --ds-sidebar-input-focus-border: rgba(255, 255, 255, 0.25);
+  --ds-sidebar-card-bg: rgba(255, 255, 255, 0.08);
+  --ds-sidebar-card-border: rgba(255, 255, 255, 0.1);
+  --ds-sidebar-card-hover-bg: rgba(255, 255, 255, 0.12);
+  --ds-sidebar-scrollbar: rgba(255, 255, 255, 0.2);
+  --ds-sidebar-scrollbar-hover: rgba(255, 255, 255, 0.35);
+  --ds-sidebar-overlay: rgba(0, 0, 0, 0.5);
+  --ds-sidebar-no-results-bg: rgba(0, 0, 0, 0.1);
+  --ds-sidebar-no-results-text: rgba(255, 255, 255, 0.65);
+  --ds-sidebar-results-bg: rgba(0, 0, 0, 0.15);
+  --ds-sidebar-results-border: rgba(255, 255, 255, 0.1);
+  --ds-sidebar-btn-hover: rgba(255, 255, 255, 0.1);
+  --ds-sidebar-avatar-gradient-end: rgba(var(--brand-primary-rgb, 28, 117, 188), 0.85);
+
+  // ─── Typography hierarchy (H1 / H2 / H3 / Body / Caption) ───
+  --ds-font-heading: "Poppins", "Cairo", sans-serif;
+  /* Family stack — NOT `--ds-font-body` (reserved for body *font size* in @core design-system) */
+  --ds-font-family-body: "Inter", "Cairo", sans-serif;
+  --ds-font-arabic: "Cairo", sans-serif;
+  --ds-line-height-body: 1.6;
+  --ds-line-height-tight: 1.25;
+  --ds-line-height-normal: 1.5;
+  --app-font-display: 1.5rem;        /* Page title (H1) */
+  --app-font-h1: 1.375rem;           /* H1 */
+  --app-font-h2: 1.25rem;           /* H2 */
+  --app-font-h3: 1.125rem;          /* H3 */
+  --app-font-body: 1rem;            /* Body */
+  --app-font-body-sm: 0.9375rem;     /* Body small */
+  --app-font-caption: 0.8125rem;     /* Caption */
+  --app-font-label: 0.875rem;       /* Label */
+  --app-line-height-tight: 1.25;
+  --app-line-height-normal: 1.5;
+  --app-line-height-relaxed: 1.6;
+  --ds-font-card-title: 1.0625rem;
+
+  // ─── Spacing (8px grid: 0, 4, 8, 12, 16, 20, 24, 32, 40, 48, 64, 80) ───
+  --ds-space-0: 0;
+  --ds-space-1: 4px;
+  --ds-space-2: 8px;
+  --ds-space-3: 12px;
+  --ds-space-4: 16px;
+  --ds-space-5: 20px;
+  --ds-space-6: 24px;
+  --ds-space-8: 32px;
+  --ds-space-10: 40px;
+  --ds-space-12: 48px;
+  --ds-space-16: 64px;
+  --ds-space-section: 80px;
+  --ds-space-sm: 8px;
+  --ds-space-md: 16px;
+  --ds-space-lg: 24px;
+  --app-space-0: 0;
+  --app-space-1: 4px;
+  --app-space-2: 8px;
+  --app-space-3: 12px;
+  --app-space-4: 16px;
+  --app-space-5: 20px;
+  --app-space-6: 24px;
+  --app-space-8: 32px;
+  --app-space-10: 40px;
+  --app-space-12: 48px;
+  --app-space-16: 64px;
+
+  // ─── Border radius ───
+  --ds-radius-xs: 4px;
+  --ds-radius-sm: 8px;
+  --ds-radius-button: 8px;
+  --ds-radius-input: 8px;
+  --ds-radius-card: 12px;
+  --ds-radius-md: 12px;
+  --ds-radius-lg: 16px;
+
+  // ─── Cards ───
+  --ds-card-border: rgba(0, 0, 0, 0.06);
+  --ds-shadow-card: 0 10px 30px rgba(0, 0, 0, 0.05);
+  --ds-shadow-card-hover: 0 10px 30px rgba(0, 0, 0, 0.08);
+  --ds-card-padding: 24px;
+
+  // ─── Tables ───
+  --ds-table-header-bg: #F1F5F9;
+  --ds-table-row-hover: #F8FAFC;
+
+  // ─── Buttons ───
+  --ds-button-height: 44px;
+  --ds-button-radius: 8px;
+
+  // ─── Shadows ───
+  --ds-shadow-lg: 0 10px 30px rgba(0, 0, 0, 0.08), 0 4px 12px rgba(0, 0, 0, 0.04);
+
+  // ─── Transitions ───
+  --ds-transition-fast: 150ms ease;
+  --ds-transition-base: 200ms ease;
+  --ds-transition-slow: 300ms ease;
+
+  // ─── Focus & state ───
+  --ds-focus-ring: 2px solid var(--ds-primary);
+  --ds-focus-ring-offset: 2px;
+  --ds-state-hover: 0.06;
+
+  // ─── Page / section ───
+  --app-page-title-margin-bottom: var(--app-space-6);
+  --app-section-gap: var(--app-space-6);
+  --app-card-gap: var(--app-space-4);
+  --app-gutter-x: 16px;
+  --app-touch-target: 44px;
+  /* شريط التنقل السفلي للموبايل (يتم إضافة safe-area في المكوّن؛ 60px يتماشى مع أهداف لمس ≥48px) */
+  --app-mobile-bottom-nav-height: 60px;
+
+  // ─── Hero / overlay (dark strip, glass) ───
+  --ds-hero-bg: #0F172A;
+  --ds-hero-border: rgba(255, 255, 255, 0.05);
+  --ds-hero-input-bg: rgba(255, 255, 255, 0.05);
+  --ds-overlay-light: rgba(255, 255, 255, 0.05);
+  --ds-overlay-light-strong: rgba(255, 255, 255, 0.1);
+  --ds-overlay-light-mid: rgba(255, 255, 255, 0.2);
+
+  // ─── Legacy app shadows (keep for compatibility) ───
+  --app-shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.05);
+  --app-shadow-md: 0 4px 6px -1px rgba(0, 0, 0, 0.08), 0 2px 4px -2px rgba(0, 0, 0, 0.06);
+  --app-shadow-lg: 0 10px 15px -3px rgba(0, 0, 0, 0.08), 0 4px 6px -4px rgba(0, 0, 0, 0.06);
+  --app-shadow-focus: 0 0 0 2px rgba(var(--brand-primary-rgb, 28, 117, 188), 0.2);
+  --app-transition-fast: 150ms ease;
+  --app-transition-base: 200ms ease;
+  --app-transition-slow: 300ms ease;
+  --ds-ease-out-expo: cubic-bezier(0.16, 1, 0.3, 1);
+  --ds-ease-standard: cubic-bezier(0.4, 0, 0.2, 1);
+
+  /* Theme engine — canonical surfaces (always paired for contrast; mirrored in JS `applyThemeToDocument`) */
+  --bg: #ffffff;
+  --text: #0f172a;
+  --card: #f8fafc;
+  --border: #e2e8f0;
+  /* كروم الواجهة (هيدر + شريط سفلي): يُعاد تعريفه inline من ‎app.blade + applyThemeToDocument‎ */
+  --app-chrome-bg: var(--ds-surface);
+}
+
+// ─── Light Theme — Sidebar (مصدر نظامي: كل مكونات السايدبار تعتمد هذه التوكنات) ───
+// يُطبَّق عند اختيار الثيم الفاتح؛ النص والحدود والـ hover من مصدر واحد.
+.v-theme--light {
+  --ds-sidebar-bg: #FFFFFF;
+  --ds-sidebar-text: #111827;
+  --ds-sidebar-text-muted: rgba(17, 24, 39, 0.65);
+  --ds-sidebar-hover: #F1F5F9;
+  --ds-sidebar-active: var(--brand-primary, #1C75BC);
+  --ds-sidebar-on-active: #ffffff;
+  --ds-sidebar-active-hover: rgba(var(--brand-primary-rgb, 28, 117, 188), 0.15);
+  --ds-sidebar-border: rgba(0, 0, 0, 0.08);
+  --ds-sidebar-input-bg: #F8FAFC;
+  --ds-sidebar-input-border: rgba(0, 0, 0, 0.1);
+  --ds-sidebar-input-focus-bg: #FFFFFF;
+  --ds-sidebar-input-focus-border: rgba(var(--brand-primary-rgb, 28, 117, 188), 0.5);
+  --ds-sidebar-card-bg: #F8FAFC;
+  --ds-sidebar-card-border: rgba(0, 0, 0, 0.06);
+  --ds-sidebar-card-hover-bg: #F1F5F9;
+  --ds-sidebar-scrollbar: rgba(0, 0, 0, 0.15);
+  --ds-sidebar-scrollbar-hover: rgba(0, 0, 0, 0.25);
+  --ds-sidebar-overlay: rgba(0, 0, 0, 0.45);
+  --ds-sidebar-no-results-bg: #F1F5F9;
+  --ds-sidebar-no-results-text: #6B7280;
+  --ds-sidebar-results-bg: #FFFFFF;
+  --ds-sidebar-results-border: rgba(0, 0, 0, 0.08);
+  --ds-sidebar-btn-hover: rgba(0, 0, 0, 0.05);
+  --ds-sidebar-avatar-gradient-end: var(--brand-primary, #1C75BC);
+}
+
+// ─── غلاف الواجهة (سايدبار + هيدر) بثيم فاتح حتى عند ‎html[data-theme="dark"]‎
+// يُوضَع على ‎VThemeProvider(theme="light")‎ — يتجاوز توكنات السايدبار الداكنة على المستند دون المساس بمحتوى الصفحة.
+.app-shell-light-tokens {
+  --ds-sidebar-bg: #FFFFFF;
+  --ds-sidebar-text: #111827;
+  --ds-sidebar-text-muted: rgba(17, 24, 39, 0.65);
+  --ds-sidebar-hover: #F1F5F9;
+  --ds-sidebar-active: var(--brand-primary, #1C75BC);
+  --ds-sidebar-on-active: #ffffff;
+  --ds-sidebar-active-hover: rgba(var(--brand-primary-rgb, 28, 117, 188), 0.15);
+  --ds-sidebar-border: rgba(0, 0, 0, 0.08);
+  --ds-sidebar-input-bg: #F8FAFC;
+  --ds-sidebar-input-border: rgba(0, 0, 0, 0.1);
+  --ds-sidebar-input-focus-bg: #FFFFFF;
+  --ds-sidebar-input-focus-border: rgba(var(--brand-primary-rgb, 28, 117, 188), 0.5);
+  --ds-sidebar-card-bg: #F8FAFC;
+  --ds-sidebar-card-border: rgba(0, 0, 0, 0.06);
+  --ds-sidebar-card-hover-bg: #F1F5F9;
+  --ds-sidebar-scrollbar: rgba(0, 0, 0, 0.15);
+  --ds-sidebar-scrollbar-hover: rgba(0, 0, 0, 0.25);
+  --ds-sidebar-overlay: rgba(0, 0, 0, 0.45);
+  --ds-sidebar-no-results-bg: #F1F5F9;
+  --ds-sidebar-no-results-text: #6B7280;
+  --ds-sidebar-results-bg: #FFFFFF;
+  --ds-sidebar-results-border: rgba(0, 0, 0, 0.08);
+  --ds-sidebar-btn-hover: rgba(0, 0, 0, 0.05);
+  --ds-sidebar-avatar-gradient-end: var(--brand-primary, #1C75BC);
+}
+
+/*
+ * غلاف ‎app-shell-light-tokens‎ كان يفرض سايدبار/إدخال «فاتح» حتى مع ‎html.v-theme--dark‎
+ * (خصوصية أعلى على العنصر) → السايدبار يبقى فاتحاً والهيدر يتعارض مع المحتوى الداكن.
+ * نعيد توكنات السايدبار الداكنة نفسها عند الوضع الداكن (WCAG / اتساق بصري).
+ */
+html.v-theme--dark .app-shell-light-tokens,
+html[data-theme="dark"] .app-shell-light-tokens,
+html.dark .app-shell-light-tokens {
+  --ds-sidebar-bg: var(--brand-secondary, #020617);
+  --ds-sidebar-text: #f1f5f9;
+  --ds-sidebar-text-muted: rgba(241, 245, 249, 0.78);
+  --ds-sidebar-hover: color-mix(in srgb, var(--brand-secondary, #020617) 84%, #fff);
+  --ds-sidebar-active: var(--brand-primary, #4aa3df);
+  --ds-sidebar-on-active: #ffffff;
+  --ds-sidebar-active-hover: rgba(var(--brand-primary-rgb, 74, 163, 223), 0.25);
+  --ds-sidebar-border: rgba(255, 255, 255, 0.11);
+  --ds-sidebar-input-bg: rgba(255, 255, 255, 0.06);
+  --ds-sidebar-input-border: rgba(255, 255, 255, 0.1);
+  --ds-sidebar-input-focus-bg: rgba(255, 255, 255, 0.1);
+  --ds-sidebar-input-focus-border: rgba(255, 255, 255, 0.2);
+  --ds-sidebar-card-bg: rgba(255, 255, 255, 0.06);
+  --ds-sidebar-card-border: rgba(255, 255, 255, 0.1);
+  --ds-sidebar-card-hover-bg: rgba(255, 255, 255, 0.1);
+  --ds-sidebar-scrollbar: rgba(255, 255, 255, 0.25);
+  --ds-sidebar-scrollbar-hover: rgba(255, 255, 255, 0.4);
+  --ds-sidebar-overlay: rgba(0, 0, 0, 0.6);
+  --ds-sidebar-no-results-bg: rgba(0, 0, 0, 0.15);
+  --ds-sidebar-no-results-text: rgba(226, 232, 240, 0.6);
+  --ds-sidebar-results-bg: rgba(0, 0, 0, 0.2);
+  --ds-sidebar-results-border: rgba(255, 255, 255, 0.08);
+  --ds-sidebar-btn-hover: rgba(255, 255, 255, 0.12);
+  --ds-sidebar-avatar-gradient-end: rgba(var(--brand-primary-rgb, 74, 163, 223), 0.85);
+}
+
+// ─── Dark Mode — Theme Tokens (مطابق للمواصفات) ───
+// ‎html.dark‎ / ‎:root.dark‎ = ‎applyThemeToDocument‎ (مع ‎.v-theme--dark‎)
+.v-theme--dark,
+[data-theme="dark"],
+html.dark,
+:root.dark {
+  /* Theme engine — slate + ألوان هوية اللوجو (#4AA3DF / #1C75BC / #0B2A6F) */
+  --bg: #0f172a;
+  --text: #f8fafc;
+  --card: #1e293b;
+  --border: #475569;
+
+  --ds-primary: var(--brand-primary, #4aa3df);
+  --ds-primary-hover: var(--brand-primary-hover, var(--brand-secondary, #1c75bc));
+  --ds-secondary: var(--brand-secondary, #1c75bc);
+  --ds-accent: var(--brand-accent, #4aa3df);
+  --ds-background: #0f172a;
+  --ds-surface: #1e293b;
+  --app-chrome-bg: #1e293b;
+  --ds-text-primary: #f8fafc;
+  --ds-text-secondary: #cbd5e1;
+  --ds-border: #475569;
+  --ds-hover-bg: #334155;
+  --ds-table-header: #334155;
+  --ds-table-row-hover: #1e293b;
+  --ds-table-header-bg: #334155;
+  --ds-card-border: rgba(248, 250, 252, 0.1);
+  --ds-shadow-card: 0 4px 20px rgba(0, 0, 0, 0.2);
+  --ds-shadow-card-hover: 0 6px 24px rgba(0, 0, 0, 0.25);
+  --ds-shadow-lg: 0 10px 40px rgba(0, 0, 0, 0.3);
+
+  // Semantic state colors (dark mode — comfortable contrast)
+  --ds-success: #10b981;
+  --ds-success-hover: #059669;
+  --ds-success-bg: rgba(16, 185, 129, 0.12);
+  --ds-warning: #f59e0b;
+  --ds-warning-hover: #d97706;
+  --ds-warning-bg: rgba(245, 158, 11, 0.12);
+  --ds-error: #f43f5e;
+  --ds-error-hover: #e11d48;
+  --ds-error-bg: rgba(244, 63, 94, 0.12);
+  --ds-info: #1c75bc;
+  --ds-info-hover: #0b2a6f;
+  --ds-info-bg: rgba(28, 117, 188, 0.12);
+
+  // ─── Sidebar — Dark Mode (مطابق لهوية العلامة) ───
+  --ds-sidebar-bg: var(--brand-secondary, #020617);
+  --ds-sidebar-text: #f1f5f9;
+  --ds-sidebar-text-muted: rgba(241, 245, 249, 0.78);
+  --ds-sidebar-hover: color-mix(in srgb, var(--brand-secondary, #020617) 84%, #fff);
+  --ds-sidebar-active: var(--brand-primary, #4aa3df);
+  --ds-sidebar-on-active: #ffffff;
+  --ds-sidebar-active-hover: rgba(var(--brand-primary-rgb, 74, 163, 223), 0.25);
+  --ds-sidebar-border: rgba(255, 255, 255, 0.11);
+  --ds-sidebar-input-bg: rgba(255, 255, 255, 0.06);
+  --ds-sidebar-input-border: rgba(255, 255, 255, 0.1);
+  --ds-sidebar-input-focus-bg: rgba(255, 255, 255, 0.1);
+  --ds-sidebar-input-focus-border: rgba(255, 255, 255, 0.2);
+  --ds-sidebar-card-bg: rgba(255, 255, 255, 0.06);
+  --ds-sidebar-card-border: rgba(255, 255, 255, 0.1);
+  --ds-sidebar-card-hover-bg: rgba(255, 255, 255, 0.1);
+  --ds-sidebar-scrollbar: rgba(255, 255, 255, 0.25);
+  --ds-sidebar-scrollbar-hover: rgba(255, 255, 255, 0.4);
+  --ds-sidebar-overlay: rgba(0, 0, 0, 0.6);
+  --ds-sidebar-no-results-bg: rgba(0, 0, 0, 0.15);
+  --ds-sidebar-no-results-text: rgba(226, 232, 240, 0.6);
+  --ds-sidebar-results-bg: rgba(0, 0, 0, 0.2);
+  --ds-sidebar-results-border: rgba(255, 255, 255, 0.08);
+  --ds-sidebar-btn-hover: rgba(255, 255, 255, 0.12);
+  --ds-sidebar-avatar-gradient-end: rgba(var(--brand-primary-rgb, 74, 163, 223), 0.85);
+
+  // Hero / overlay (dark mode)
+  --ds-hero-bg: #1e293b;
+  --ds-hero-border: rgba(255, 255, 255, 0.08);
+  --ds-hero-input-bg: rgba(255, 255, 255, 0.08);
+  --ds-overlay-light: rgba(255, 255, 255, 0.06);
+  --ds-overlay-light-strong: rgba(255, 255, 255, 0.12);
+  --ds-overlay-light-mid: rgba(255, 255, 255, 0.2);
+
+  --ds-focus-ring: 2px solid rgba(var(--brand-primary-rgb, 74, 163, 223), 0.55);
+  --app-shadow-focus: 0 0 0 2px rgba(var(--brand-primary-rgb, 74, 163, 223), 0.28);
+  --ds-ring-glow: 0 0 24px rgba(var(--brand-primary-rgb, 74, 163, 223), 0.14);
+
+  /* طباعة: تباين أوضح للعربية/اللاتينية على الخلفيات الداكنة */
+  --app-line-height-normal: 1.55;
+  --app-line-height-relaxed: 1.65;
+  --app-font-body: 0.9375rem;
+}
+
+// Sidebar: عناوين الأقسام — وضوح وتباين في الوضعين
+.sidebar .sidebar-section__text {
+  color: var(--ds-sidebar-text-muted) !important;
+  font-weight: 700 !important;
+  letter-spacing: 0.06em !important;
+}
+.sidebar .sidebar-section__line {
+  background: var(--ds-sidebar-input-focus-border) !important;
+  opacity: 0.9;
+}
+.v-theme--dark .sidebar .sidebar-section__line {
+  background: var(--ds-sidebar-input-focus-border) !important;
+}
+
+// Sidebar: حدود قائمة القائمة المنسدلة — توكن موحد (لايت/دارك)
+.sidebar .sidebar-dropdown__list {
+  border-inline-start-color: var(--ds-sidebar-input-focus-border) !important;
+}
+
+// Dark Mode: Sidebar active item (استخدام التوكن الموحد)
+.v-theme--dark .sidebar .sidebar__nav .sidebar-item--active .sidebar-item__link {
+  background: var(--ds-sidebar-active) !important;
+  color: #FFFFFF !important;
+}
+.v-theme--dark .sidebar .sidebar__nav .sidebar-dropdown--active .sidebar-dropdown__trigger {
+  color: var(--ds-sidebar-active) !important;
+  font-weight: 600;
+}
+.sidebar .sidebar__nav .sidebar-item--active .sidebar-item__link:hover {
+  background: var(--ds-sidebar-active-hover) !important;
+  color: var(--ds-sidebar-on-active) !important;
+}
+.sidebar .sidebar__nav .sidebar-dropdown--active .sidebar-dropdown__trigger:hover {
+  background: var(--ds-sidebar-active-hover) !important;
+  color: var(--ds-sidebar-active) !important;
+}
+
+// Sidebar active item: إظهار الأيقونات بوضوح في الوضع الفاتح والداكن (Vuetify يطبق لون على .v-icon في اللايت فيخفي الأيقونة)
+.sidebar .sidebar__nav .sidebar-item--active .sidebar-item__link .sidebar-item__icon-slot {
+  background: rgba(255, 255, 255, 0.2) !important;
+  color: var(--ds-sidebar-on-active) !important;
+}
+.sidebar .sidebar__nav .sidebar-item--active .sidebar-item__link .sidebar-item__icon,
+.sidebar .sidebar__nav .sidebar-item--active .sidebar-item__link .sidebar-item__icon .v-icon,
+.sidebar .sidebar__nav .sidebar-item--active .sidebar-item__link .sidebar-item__icon i {
+  color: var(--ds-sidebar-on-active) !important;
+  opacity: 1 !important;
+}
+.v-theme--light .sidebar .sidebar__nav .sidebar-item--active .sidebar-item__link .sidebar-item__icon-slot,
+.v-theme--light .sidebar .sidebar__nav .sidebar-item--active .sidebar-item__link .sidebar-item__icon,
+.v-theme--light .sidebar .sidebar__nav .sidebar-item--active .sidebar-item__link .sidebar-item__icon .v-icon,
+.v-theme--light .sidebar .sidebar__nav .sidebar-item--active .sidebar-item__link .sidebar-item__icon i {
+  color: #ffffff !important;
+  opacity: 1 !important;
+}
+
+// ─── Typography: Arabic-first (Cairo), line-height 1.6 ───
+html[dir="rtl"],
+[dir="rtl"] body,
+.v-application[dir="rtl"] {
+  font-family: var(--ds-font-arabic), sans-serif;
+  line-height: var(--ds-line-height-body);
+}
+body {
+  line-height: var(--ds-line-height-body);
+}
+.v-application {
+  font-family: var(--ds-font-family-body), sans-serif;
+}
+h1, h2, h3, h4, h5, h6, .text-h1, .text-h2, .text-h3, .text-h4, .text-h5, .text-h6 {
+  font-family: var(--ds-font-heading), var(--ds-font-arabic), sans-serif;
+}
+
+// ─── Primary action buttons: 44px height, 8px radius ───
+.v-btn.v-btn--size-default:not(.v-btn--size-small):not(.v-btn--size-large) {
+  min-height: var(--ds-button-height);
+}
+.v-btn.v-btn--size-large {
+  min-height: 48px;
+}
+.v-btn {
+  border-radius: var(--ds-radius-button) !important;
+}
+
+// Keyboard: clear focus ring on primary actions (mouse users keep clean chrome)
+.v-application .v-btn:focus-visible:not(.v-btn--disabled) {
+  outline: var(--ds-focus-ring);
+  outline-offset: var(--ds-focus-ring-offset);
+}
+
+// ─── Cards: 12px radius, shadow 0 10px 30px rgba(0,0,0,0.05), padding 24px from Vuetify ───
+.v-card {
+  box-shadow: var(--ds-shadow-card) !important;
+}
+
+// ─── Utility classes ───
+.app-page-title {
+  font-size: var(--app-font-display);
+  font-weight: 600;
+  line-height: var(--app-line-height-tight);
+  margin-bottom: var(--app-page-title-margin-bottom);
+  color: rgb(var(--v-theme-on-surface));
+}
+.app-section-title {
+  font-size: var(--app-font-h3);
+  font-weight: 600;
+  line-height: var(--app-line-height-tight);
+  margin-bottom: var(--app-space-4);
+  color: rgb(var(--v-theme-on-surface));
+}
+.app-body-text {
+  font-size: var(--app-font-body);
+  line-height: var(--app-line-height-normal);
+}
+.app-caption {
+  font-size: var(--app-font-caption);
+  color: rgba(var(--v-theme-on-surface), 0.75);
+}
+
+// ─── Theme engine — Phase 2 spec (explicit `html` carries class `dark` من ‎applyThemeToDocument‎) ───
+.dark {
+  --bg: #0f172a;
+  --text: #f1f5f9;
+  --card: #1e293b;
+  --border: #334155;
+}
+
+// Spacing utilities (Design System)
+.ds-space-sm { margin-bottom: var(--ds-space-sm); }
+.ds-space-md { margin-bottom: var(--ds-space-md); }
+.ds-space-lg { margin-bottom: var(--ds-space-lg); }
+.ds-section-gap { margin-bottom: var(--ds-space-section); }
+
+// ─── Page content: keyboard focus (sidebar / shell links define their own) ───
+.layout-page-content a[href]:focus-visible,
+.v3-main-frame a[href]:focus-visible {
+  outline: var(--ds-focus-ring);
+  outline-offset: var(--ds-focus-ring-offset);
+  border-radius: var(--ds-radius-xs);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --ds-transition-fast: 50ms ease;
+    --ds-transition-base: 50ms ease;
+    --ds-transition-slow: 80ms ease;
+    --app-transition-fast: 50ms ease;
+    --app-transition-base: 50ms ease;
+    --app-transition-slow: 80ms ease;
+  }
+
+  body .v-btn:active {
+    transform: none;
+  }
+}

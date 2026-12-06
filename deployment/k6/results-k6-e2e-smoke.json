@@ -1,0 +1,329 @@
+{
+    "root_group": {
+        "name": "",
+        "path": "",
+        "id": "d41d8cd98f00b204e9800998ecf8427e",
+        "groups": {},
+        "checks": {
+                "login page 200": {
+                    "fails": 3682,
+                    "name": "login page 200",
+                    "path": "::login page 200",
+                    "id": "f1431929cf3ce64756db19fec975c462",
+                    "passes": 8
+                },
+                "login ok": {
+                    "passes": 8,
+                    "fails": 0,
+                    "name": "login ok",
+                    "path": "::login ok",
+                    "id": "0ddcda49e3a8b9d6d2e015dafbaafe65"
+                },
+                "not 419": {
+                    "name": "not 419",
+                    "path": "::not 419",
+                    "id": "9150ad4a70f95e26a1a9b93ce1c03e51",
+                    "passes": 8,
+                    "fails": 0
+                },
+                "dashboard": {
+                    "name": "dashboard",
+                    "path": "::dashboard",
+                    "id": "4127c5b4ec4d84d8d6603b3aae632e90",
+                    "passes": 8,
+                    "fails": 0
+                },
+                "notifications": {
+                    "passes": 8,
+                    "fails": 0,
+                    "name": "notifications",
+                    "path": "::notifications",
+                    "id": "ba4d3d2a4bfed33d7ca53f35bb028a22"
+                },
+                "dash updates": {
+                    "id": "16c38ade95b93118b97d91289ec00cfb",
+                    "passes": 7,
+                    "fails": 1,
+                    "name": "dash updates",
+                    "path": "::dash updates"
+                },
+                "projects_index": {
+                    "id": "6e6cb6f9f4f821567142fcd1bd735f68",
+                    "passes": 7,
+                    "fails": 1,
+                    "name": "projects_index",
+                    "path": "::projects_index"
+                },
+                "project create redirect": {
+                    "path": "::project create redirect",
+                    "id": "47c0d2986b15c93005b22cd13dea5d1c",
+                    "passes": 7,
+                    "fails": 1,
+                    "name": "project create redirect"
+                },
+                "project id parsed": {
+                    "name": "project id parsed",
+                    "path": "::project id parsed",
+                    "id": "ac4010c3795a791d15b5bd6b13c6d3bd",
+                    "passes": 7,
+                    "fails": 1
+                },
+                "task create redirect": {
+                    "name": "task create redirect",
+                    "path": "::task create redirect",
+                    "id": "0494f57cee701f9470aa10b93a96d9aa",
+                    "passes": 7,
+                    "fails": 0
+                },
+                "task id parsed": {
+                    "path": "::task id parsed",
+                    "id": "33d7e4149a4eb32a3891e8280925db64",
+                    "passes": 7,
+                    "fails": 0,
+                    "name": "task id parsed"
+                },
+                "task toggle redirect or ok": {
+                    "name": "task toggle redirect or ok",
+                    "path": "::task toggle redirect or ok",
+                    "id": "48fb19802ad4ab0013d99d48242106bc",
+                    "passes": 6,
+                    "fails": 1
+                },
+                "finance reachable": {
+                    "path": "::finance reachable",
+                    "id": "7c35663ff259734b58330733a84f5c40",
+                    "passes": 6,
+                    "fails": 1,
+                    "name": "finance reachable"
+                },
+                "logout": {
+                    "name": "logout",
+                    "path": "::logout",
+                    "id": "e7b2b17596a4f83d6bfb6e6e66df21aa",
+                    "passes": 6,
+                    "fails": 1
+                }
+            }
+    },
+    "metrics": {
+        "e2e_login_ms": {
+            "p(95)": 1288,
+            "avg": 738.625,
+            "min": 539,
+            "med": 562.5,
+            "max": 1288,
+            "p(90)": 1288,
+            "thresholds": {
+                "p(95)<15000": false
+            }
+        },
+        "vus": {
+            "value": 2,
+            "min": 2,
+            "max": 2
+        },
+        "e2e_projects_index_ms": {
+            "p(95)": 60.949999999999996,
+            "avg": 46.375,
+            "min": 19,
+            "med": 48,
+            "max": 62,
+            "p(90)": 59.9
+        },
+        "e2e_logout_ms": {
+            "max": 42,
+            "p(90)": 41.4,
+            "p(95)": 41.7,
+            "avg": 36.714285714285715,
+            "min": 18,
+            "med": 40
+        },
+        "vus_max": {
+            "value": 2,
+            "min": 2,
+            "max": 2
+        },
+        "http_req_duration{expected_response:true}": {
+            "p(90)": 108.0953542,
+            "p(95)": 442.5033614,
+            "avg": 78.20270478333329,
+            "min": 22.522128,
+            "med": 50.629313499999995,
+            "max": 446.912568
+        },
+        "data_received": {
+            "count": 16716870,
+            "rate": 371413.14840867184
+        },
+        "http_req_blocked": {
+            "med": 0.003585,
+            "max": 678.033731,
+            "p(90)": 0.005228,
+            "p(95)": 0.006501999999999989,
+            "avg": 0.36126239081364747,
+            "min": 0.001012
+        },
+        "e2e_project_create_ms": {
+            "p(90)": 54.59999999999999,
+            "p(95)": 76.29999999999997,
+            "avg": 38.5,
+            "min": 19,
+            "med": 32,
+            "max": 98,
+            "thresholds": {
+                "p(95)<20000": false
+            }
+        },
+        "e2e_notifications_ms": {
+            "avg": 26.75,
+            "min": 24,
+            "med": 26.5,
+            "max": 29,
+            "p(90)": 29,
+            "p(95)": 29
+        },
+        "e2e_writes_success": {
+            "rate": 0.4443572850762994,
+            "count": 20
+        },
+        "e2e_writes_failed": {
+            "count": 2,
+            "rate": 0.04443572850762994
+        },
+        "http_req_receiving": {
+            "avg": 0.1044947514435692,
+            "min": 0.018518,
+            "med": 0.091206,
+            "max": 3.354898,
+            "p(90)": 0.13474909999999998,
+            "p(95)": 0.1798780999999998
+        },
+        "http_req_failed": {
+            "passes": 3690,
+            "fails": 120,
+            "thresholds": {
+                "rate<0.25": true
+            },
+            "value": 0.968503937007874
+        },
+        "http_reqs": {
+            "rate": 84.65006280703504,
+            "count": 3810
+        },
+        "e2e_finance_get_ms": {
+            "p(90)": 112.4,
+            "p(95)": 114.19999999999999,
+            "avg": 75.28571428571429,
+            "min": 13,
+            "med": 81,
+            "max": 116
+        },
+        "data_sent": {
+            "count": 629705,
+            "rate": 13990.700209948556
+        },
+        "http_req_duration": {
+            "min": 9.609643,
+            "med": 13.612646,
+            "max": 446.912568,
+            "p(90)": 18.8764823,
+            "p(95)": 26.07220299999999,
+            "avg": 16.471918904986868
+        },
+        "e2e_task_create_ms": {
+            "avg": 40.142857142857146,
+            "min": 31,
+            "med": 33,
+            "max": 65,
+            "p(90)": 59,
+            "p(95)": 61.99999999999999,
+            "thresholds": {
+                "p(95)<20000": false
+            }
+        },
+        "e2e_dashboard_ms": {
+            "avg": 71.875,
+            "min": 59,
+            "med": 73,
+            "max": 83,
+            "p(90)": 80.2,
+            "p(95)": 81.6
+        },
+        "e2e_task_toggle_ms": {
+            "med": 49,
+            "max": 56,
+            "p(90)": 54.2,
+            "p(95)": 55.099999999999994,
+            "avg": 44.57142857142857,
+            "min": 19
+        },
+        "http_req_connecting": {
+            "avg": 0.00020785249343832025,
+            "min": 0,
+            "med": 0,
+            "max": 0.267067,
+            "p(90)": 0,
+            "p(95)": 0
+        },
+        "e2e_errors": {
+            "passes": 3688,
+            "fails": 0,
+            "thresholds": {
+                "rate<0.30": true
+            },
+            "value": 1
+        },
+        "http_req_tls_handshaking": {
+            "min": 0,
+            "med": 0,
+            "max": 5.692909,
+            "p(90)": 0,
+            "p(95)": 0,
+            "avg": 0.003809548818897638
+        },
+        "iteration_duration": {
+            "min": 9.800117,
+            "med": 13.7480925,
+            "max": 5796.97529,
+            "p(90)": 17.870779300000002,
+            "p(95)": 21.325124799999998,
+            "avg": 24.37534869674797
+        },
+        "checks": {
+            "passes": 100,
+            "fails": 3689,
+            "value": 0.026392187912377935
+        },
+        "http_req_sending": {
+            "p(90)": 0.0233551,
+            "p(95)": 0.030136449999999988,
+            "avg": 0.0179000002624672,
+            "min": 0.003775,
+            "med": 0.013379,
+            "max": 2.808494
+        },
+        "http_req_waiting": {
+            "p(95)": 25.964911549999993,
+            "avg": 16.349524153280825,
+            "min": 9.50724,
+            "med": 13.5107945,
+            "max": 446.694222,
+            "p(90)": 18.7609128
+        },
+        "iterations": {
+            "count": 3690,
+            "rate": 81.98391909657724
+        },
+        "e2e_dashboard_updates_ms": {
+            "avg": 24.375,
+            "min": 16,
+            "med": 24.5,
+            "max": 29,
+            "p(90)": 28.3,
+            "p(95)": 28.65
+        }
+    },
+    "setup_data": {
+        "base": "https://dar-elkhebra.rootk-eg.com"
+    }
+}

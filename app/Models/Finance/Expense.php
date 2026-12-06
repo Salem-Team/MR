@@ -1,0 +1,286 @@
+<?php
+
+namespace App\Models\Finance;
+
+use App\Models\Concerns\BelongsToTenant;
+use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\SoftDeletes;
+use Illuminate\Support\Facades\Log;
+
+class Expense extends Model
+{
+    use BelongsToTenant, HasFactory, SoftDeletes;
+
+    protected $fillable = [
+        'tenant_id',
+        'expense_number',
+        'category',
+        'description',
+        'amount',
+        'currency',
+        'status',
+        'expense_date',
+        'receipt_number',
+        'receipt_file',
+        'notes',
+        'created_by',
+        'approved_by',
+        'approved_at',
+        'rejected_at',
+        'rejection_reason',
+        'paid_by',
+        'paid_at',
+        'fiscal_period_id',
+        'account_id', // حساب المصروف من دليل الحسابات
+        'bank_account_id', // الحساب البنكي المستخدم للدفع
+        'payment_method', // طريقة الدفع (نقد، تحويل بنكي، إلخ)
+        'project_id',
+        'department_id',
+    ];
+
+    protected function casts(): array
+    {
+        return [
+            'amount' => 'decimal:2',
+            'expense_date' => 'date',
+            'approved_at' => 'datetime',
+            'rejected_at' => 'datetime',
+            'paid_at' => 'datetime',
+            'created_at' => 'datetime',
+            'updated_at' => 'datetime',
+            'deleted_at' => 'datetime',
+        ];
+    }
+
+    /**
+     * Get the user who created the expense
+     */
+    public function creator(): BelongsTo
+    {
+        return $this->belongsTo(\App\Models\User::class, 'created_by');
+    }
+
+    /**
+     * Get the user who approved the expense
+     */
+    public function approver(): BelongsTo
+    {
+        return $this->belongsTo(\App\Models\User::class, 'approved_by');
+    }
+
+    /**
+     * Get the user who paid the expense
+     */
+    public function payer(): BelongsTo
+    {
+        return $this->belongsTo(\App\Models\User::class, 'paid_by');
+    }
+
+    /**
+     * Get the journal entries for this expense
+     */
+    public function journalEntries(): HasMany
+    {
+        return $this->hasMany(JournalEntry::class, 'reference_id')
+            ->where('reference_type', 'expense');
+    }
+
+    /**
+     * Get the fiscal period
+     */
+    public function fiscalPeriod(): BelongsTo
+    {
+        return $this->belongsTo(FiscalPeriod::class);
+    }
+
+    /**
+     * Get the account
+     */
+    public function account(): BelongsTo
+    {
+        return $this->belongsTo(ChartOfAccount::class, 'account_id');
+    }
+
+    /**
+     * Get the project
+     */
+    public function project(): BelongsTo
+    {
+        return $this->belongsTo(\App\Models\Project::class);
+    }
+
+    /**
+     * Get the department
+     */
+    public function department(): BelongsTo
+    {
+        return $this->belongsTo(\App\Models\Department::class);
+    }
+
+    /**
+     * Get the bank account used for this expense payment
+     */
+    public function bankAccount(): BelongsTo
+    {
+        return $this->belongsTo(BankAccount::class);
+    }
+
+    /**
+     * Get payment method label
+     */
+    public function getPaymentMethodLabelAttribute(): string
+    {
+        return match ($this->payment_method ?? 'cash') {
+            'cash' => 'نقد',
+            'bank_transfer' => 'تحويل بنكي',
+            'credit_card' => 'بطاقة ائتمانية',
+            'cheque' => 'شيك',
+            'online' => 'دفع إلكتروني',
+            'other' => 'أخرى',
+            default => 'غير محدد',
+        };
+    }
+
+    protected static function boot(): void
+    {
+        parent::boot();
+
+        static::creating(function ($expense) {
+            if (empty($expense->expense_number)) {
+                $expense->expense_number = static::generateExpenseNumber();
+            }
+            if (empty($expense->created_by)) {
+                $expense->created_by = auth()->id() ?? null;
+            }
+            if (empty($expense->expense_date)) {
+                $expense->expense_date = now();
+            }
+        });
+
+        static::updated(function ($expense) {
+            // تحديث رصيد الحساب البنكي عند دفع المصروف
+            if ($expense->isDirty('status') && $expense->status === 'paid' && $expense->bank_account_id) {
+                $expense->updateBankAccountBalance('subtract');
+            }
+
+            // Fire event when expense is approved
+            if ($expense->isDirty('status') && $expense->status === 'approved') {
+                event(new \App\Events\Finance\ExpenseApproved($expense));
+            }
+        });
+    }
+
+    public static function generateExpenseNumber(): string
+    {
+        $year = now()->format('Y');
+        $lastExpense = static::whereYear('created_at', $year)->orderBy('id', 'desc')->first();
+
+        if ($lastExpense && preg_match('/EXP-(\d+)-(\d+)/', $lastExpense->expense_number, $matches)) {
+            $sequence = (int) $matches[2] + 1;
+        } else {
+            $sequence = 1;
+        }
+
+        return 'EXP-'.$year.'-'.str_pad((string) $sequence, 4, '0', STR_PAD_LEFT);
+    }
+
+    public function scopeDraft($query)
+    {
+        return $query->where('status', 'draft');
+    }
+
+    public function scopePending($query)
+    {
+        return $query->where('status', 'pending');
+    }
+
+    public function scopeApproved($query)
+    {
+        return $query->where('status', 'approved');
+    }
+
+    public function scopePaid($query)
+    {
+        return $query->where('status', 'paid');
+    }
+
+    public function scopeOfCategory($query, string $category)
+    {
+        return $query->where('category', $category);
+    }
+
+    public function scopeOfStatus($query, string $status)
+    {
+        return $query->where('status', $status);
+    }
+
+    public function scopeSearch($query, ?string $search)
+    {
+        if (! $search) {
+            return $query;
+        }
+
+        return $query->where(function ($q) use ($search) {
+            $q->where('expense_number', 'like', "%{$search}%")
+                ->orWhere('description', 'like', "%{$search}%")
+                ->orWhere('category', 'like', "%{$search}%");
+        });
+    }
+
+    public function getStatusLabelAttribute(): string
+    {
+        return match ($this->status) {
+            'draft' => 'مسودة',
+            'pending' => 'قيد المراجعة',
+            'approved' => 'موافق عليه',
+            'rejected' => 'مرفوض',
+            'paid' => 'مدفوعة',
+            default => 'غير محدد',
+        };
+    }
+
+    public function getStatusColorAttribute(): string
+    {
+        return match ($this->status) {
+            'draft' => 'bg-gray-100 text-gray-800',
+            'pending' => 'bg-yellow-100 text-yellow-800',
+            'approved' => 'bg-green-100 text-green-800',
+            'rejected' => 'bg-red-100 text-red-800',
+            'paid' => 'bg-blue-100 text-blue-800',
+            default => 'bg-gray-100 text-gray-800',
+        };
+    }
+
+    /**
+     * Update bank account balance when expense is paid
+     * تحديث رصيد الحساب البنكي عند دفع المصروف
+     */
+    public function updateBankAccountBalance(string $type = 'subtract'): void
+    {
+        if (! $this->bank_account_id || ! in_array($this->payment_method ?? 'cash', ['bank_transfer', 'cheque', 'online', 'credit_card'])) {
+            return; // فقط للمصروفات المدفوعة بنكياً
+        }
+
+        $bankAccount = $this->bankAccount;
+        if (! $bankAccount) {
+            return;
+        }
+
+        try {
+            if ($type === 'subtract') {
+                $bankAccount->updateBalance($this->amount, 'subtract');
+            } else {
+                $bankAccount->updateBalance($this->amount, 'add');
+            }
+        } catch (\Exception $e) {
+            Log::error('Failed to update bank account balance for expense', [
+                'expense_id' => $this->id,
+                'bank_account_id' => $this->bank_account_id,
+                'error' => $e->getMessage(),
+            ]);
+        }
+    }
+}

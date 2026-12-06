@@ -1,0 +1,104 @@
+<?php
+
+namespace App\Models;
+
+use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Support\Facades\Storage;
+
+class ClientDocument extends Model
+{
+    use HasFactory;
+
+    // Allowed MIME types
+    public const ALLOWED_MIME_TYPES = [
+        'application/pdf',
+        'application/msword',
+        'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+        'application/vnd.ms-excel',
+        'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+        'image/jpeg',
+        'image/png',
+        'image/gif',
+        'application/zip',
+    ];
+
+    // Maximum file size (10MB)
+    public const MAX_FILE_SIZE = 10 * 1024 * 1024;
+
+    protected $fillable = [
+        'tenant_id',
+        'client_id',
+        'name',
+        'filename',
+        'original_filename',
+        'file_path',
+        'file_size',
+        'mime_type',
+        'file_type',
+        'uploaded_by',
+        'notes',
+        'renew_at',
+        'renewal_title',
+        'renewal_description',
+        'calendar_event_id',
+        'renewal_week_before_notified_at',
+        'renewal_due_notified_at',
+    ];
+
+    protected function casts(): array
+    {
+        return [
+            'created_at' => 'datetime',
+            'updated_at' => 'datetime',
+            'renew_at' => 'date',
+            'renewal_week_before_notified_at' => 'datetime',
+            'renewal_due_notified_at' => 'datetime',
+        ];
+    }
+
+    /**
+     * Get the client that owns the document
+     */
+    public function client(): BelongsTo
+    {
+        return $this->belongsTo(Client::class);
+    }
+
+    /**
+     * Get the user who uploaded the document
+     */
+    public function uploader(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'uploaded_by');
+    }
+
+    public function renewalCalendarEvent(): BelongsTo
+    {
+        return $this->belongsTo(CalendarEvent::class, 'calendar_event_id');
+    }
+
+    /**
+     * Get download URL
+     */
+    public function getDownloadUrlAttribute(): string
+    {
+        return Storage::disk('public')->url($this->file_path);
+    }
+
+    /**
+     * Get formatted file size
+     */
+    public function getFormattedFileSizeAttribute(): string
+    {
+        $bytes = $this->file_size;
+        $units = ['B', 'KB', 'MB', 'GB'];
+
+        for ($i = 0; $bytes > 1024 && $i < count($units) - 1; $i++) {
+            $bytes /= 1024;
+        }
+
+        return round($bytes, 2).' '.$units[$i];
+    }
+}

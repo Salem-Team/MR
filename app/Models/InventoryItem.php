@@ -1,0 +1,263 @@
+<?php
+
+namespace App\Models;
+
+use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\SoftDeletes;
+
+class InventoryItem extends Model
+{
+    use HasFactory, SoftDeletes;
+
+    protected $fillable = [
+        'warehouse_id',
+        'invoice_id',
+        'name',
+        'asset_tag',
+        'serial_number',
+        'description',
+        'category',
+        'quantity',
+        'brand',
+        'model',
+        'purchase_date',
+        'purchase_price',
+        'depreciation_rate',
+        'warranty_until',
+        'condition',
+        'status',
+        'assigned_to',
+        'assigned_at',
+        'location',
+        'notes',
+        'image',
+    ];
+
+    protected $casts = [
+        'purchase_date' => 'date',
+        'assigned_at' => 'datetime',
+        'purchase_price' => 'decimal:2',
+        'depreciation_rate' => 'decimal:2',
+        'quantity' => 'integer',
+    ];
+
+    /**
+     * Get transactions for this item
+     */
+    public function transactions()
+    {
+        return $this->hasMany(InventoryTransaction::class, 'item_id');
+    }
+
+    /**
+     * Get assets created from this inventory item
+     */
+    public function assets()
+    {
+        return $this->hasMany(Asset::class);
+    }
+
+    /**
+     * Get the user who has this asset assigned (for backward compatibility)
+     */
+    public function assignedUser()
+    {
+        return $this->belongsTo(User::class, 'assigned_to');
+    }
+
+    /**
+     * Get the warehouse this item belongs to (optional)
+     */
+    public function warehouse()
+    {
+        return $this->belongsTo(Warehouse::class);
+    }
+
+    /**
+     * Get the invoice that created this inventory item
+     */
+    public function invoice()
+    {
+        return $this->belongsTo(Invoice::class);
+    }
+
+    /**
+     * Get stock movements for this item
+     */
+    public function stockMovements()
+    {
+        return $this->hasMany(StockMovement::class, 'item_id');
+    }
+
+    /**
+     * Get damage records for this item
+     */
+    public function damageRecords()
+    {
+        return $this->hasMany(DamageRecord::class, 'item_id');
+    }
+
+    /**
+     * Scope for available assets
+     */
+    public function scopeAvailable($query)
+    {
+        return $query->where('status', 'available');
+    }
+
+    /**
+     * Scope for assigned assets
+     */
+    public function scopeAssigned($query)
+    {
+        return $query->where('status', 'assigned');
+    }
+
+    /**
+     * Scope by category
+     */
+    public function scopeByCategory($query, $category)
+    {
+        return $query->where('category', $category);
+    }
+
+    /**
+     * Scope by status
+     */
+    public function scopeByStatus($query, $status)
+    {
+        return $query->where('status', $status);
+    }
+
+    /**
+     * Scope by condition
+     */
+    public function scopeByCondition($query, $condition)
+    {
+        return $query->where('condition', $condition);
+    }
+
+    /**
+     * Check if asset is assigned
+     */
+    public function isAssigned()
+    {
+        return $this->status === 'assigned' && $this->assigned_to !== null;
+    }
+
+    /**
+     * Check if asset is available
+     */
+    public function isAvailable()
+    {
+        return $this->status === 'available';
+    }
+
+    /**
+     * Get status badge color
+     */
+    public function getStatusColor()
+    {
+        return match ($this->status) {
+            'available' => 'green',
+            'assigned' => 'blue',
+            'maintenance' => 'yellow',
+            'retired' => 'red',
+            default => 'gray'
+        };
+    }
+
+    /**
+     * Get condition badge color
+     */
+    public function getConditionColor()
+    {
+        return match ($this->condition) {
+            'new' => 'green',
+            'good' => 'blue',
+            'fair' => 'yellow',
+            'damaged' => 'orange',
+            'retired' => 'red',
+            default => 'gray'
+        };
+    }
+
+    /**
+     * Assign asset to user
+     */
+    public function assignTo($userId, $notes = null)
+    {
+        if ($this->isAssigned()) {
+            throw new \Exception('Asset is already assigned to another user');
+        }
+
+        $previousUserId = $this->assigned_to;
+        $this->assigned_to = $userId;
+        $this->assigned_at = now();
+        $this->status = 'assigned';
+        $this->save();
+
+        // Create transaction record
+        $this->transactions()->create([
+            'transaction_type' => 'assignment',
+            'assigned_to' => $userId,
+            'assigned_from' => $previousUserId,
+            'notes' => $notes,
+            'user_id' => auth()->id(),
+            'transaction_date' => now(),
+        ]);
+
+        return $this;
+    }
+
+    /**
+     * Unassign asset from user
+     */
+    public function unassign($notes = null)
+    {
+        $previousUserId = $this->assigned_to;
+
+        $this->assigned_to = null;
+        $this->assigned_at = null;
+        $this->status = 'available';
+        $this->save();
+
+        // Create transaction record
+        $this->transactions()->create([
+            'transaction_type' => 'return',
+            'assigned_to' => null,
+            'assigned_from' => $previousUserId,
+            'notes' => $notes,
+            'user_id' => auth()->id(),
+            'transaction_date' => now(),
+        ]);
+
+        return $this;
+    }
+
+    /**
+     * Transfer asset to another user
+     */
+    public function transferTo($newUserId, $notes = null)
+    {
+        $previousUserId = $this->assigned_to;
+
+        $this->assigned_to = $newUserId;
+        $this->assigned_at = now();
+        $this->status = 'assigned';
+        $this->save();
+
+        // Create transaction record
+        $this->transactions()->create([
+            'transaction_type' => 'transfer',
+            'assigned_to' => $newUserId,
+            'assigned_from' => $previousUserId,
+            'notes' => $notes,
+            'user_id' => auth()->id(),
+            'transaction_date' => now(),
+        ]);
+
+        return $this;
+    }
+}

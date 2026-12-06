@@ -1,0 +1,236 @@
+<?php
+
+namespace App\Http\Controllers\Finance;
+
+use App\Http\Controllers\Controller;
+use App\Http\Requests\StoreExpenseRequest;
+use App\Http\Requests\UpdateExpenseRequest;
+use App\Http\Traits\AuthorizesCrud;
+use App\Models\Finance\Expense;
+use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
+use Inertia\Inertia;
+use Inertia\Response as InertiaResponse;
+
+class ExpenseController extends Controller
+{
+    use AuthorizesCrud;
+
+    public function index(Request $request): InertiaResponse
+    {
+        $this->authorize('finance.expenses.view');
+        $query = Expense::query()->with(['creator:id,name', 'approver:id,name', 'payer:id,name', 'bankAccount:id,account_name,bank_name', 'account:id,account_code,account_name', 'project:id,name', 'department:id,name']);
+
+        if ($request->has('search') && $request->get('search') !== '') {
+            $query->search($request->get('search'));
+        }
+
+        if ($request->has('status') && $request->get('status') !== '') {
+            $query->ofStatus($request->get('status'));
+        }
+
+        if ($request->has('category') && $request->get('category') !== '') {
+            $query->ofCategory($request->get('category'));
+        }
+
+        $sortField = $request->get('sort', 'created_at');
+        $sortDirection = $request->get('direction', 'desc');
+        $query->orderBy($sortField, $sortDirection);
+
+        $expenses = $query->paginate($this->perPage($request, 15))->withQueryString();
+
+        $expenses->getCollection()->transform(function ($expense) {
+            return [
+                'id' => $expense->id,
+                'expense_number' => $expense->expense_number,
+                'category' => $expense->category,
+                'description' => $expense->description,
+                'amount' => (float) $expense->amount,
+                'currency' => $expense->currency,
+                'status' => $expense->status,
+                'status_label' => $expense->status_label,
+                'payment_method' => $expense->payment_method,
+                'payment_method_label' => $expense->payment_method_label,
+                'bank_account_id' => $expense->bank_account_id,
+                'bank_account_name' => $expense->bankAccount?->account_name,
+                'account_id' => $expense->account_id,
+                'account_name' => $expense->account?->account_name,
+                'project_id' => $expense->project_id,
+                'project_name' => $expense->project?->name,
+                'department_id' => $expense->department_id,
+                'department_name' => $expense->department?->name,
+                'expense_date' => $expense->expense_date?->format('Y-m-d'),
+                'receipt_number' => $expense->receipt_number,
+                'created_at' => $expense->created_at?->format('Y-m-d') ?? null,
+                'created_at_formatted' => $expense->created_at?->format('d/m/Y') ?? null,
+            ];
+        });
+
+        $stats = [
+            'total' => Expense::count(),
+            'draft' => Expense::draft()->count(),
+            'pending' => Expense::pending()->count(),
+            'approved' => Expense::approved()->count(),
+            'paid' => Expense::paid()->count(),
+            'rejected' => Expense::ofStatus('rejected')->count(),
+        ];
+
+        $categories = Expense::distinct()->pluck('category')->filter()->sort()->values();
+
+        $can = $this->crudCan($request, [
+            'create' => 'finance.expenses.create',
+            'edit' => 'finance.expenses.edit',
+            'delete' => 'finance.expenses.delete',
+        ]);
+
+        return Inertia::render('Finance/Expenses/Index', [
+            'expenses' => $expenses,
+            'stats' => $stats,
+            'categories' => $categories,
+            'filters' => $request->only(['search', 'status', 'category']),
+            'can' => $can,
+        ]);
+    }
+
+    public function create(): InertiaResponse
+    {
+        $this->authorize('finance.expenses.create');
+        $bankAccounts = \App\Models\Finance\BankAccount::where('status', 'active')
+            ->select('id', 'account_name', 'bank_name', 'account_number', 'balance', 'currency')
+            ->orderBy('account_name')
+            ->get();
+
+        $accounts = \App\Models\Finance\ChartOfAccount::where('account_type', 'expenses')
+            ->orWhere('category', 'Expense')
+            ->active()
+            ->select('id', 'account_code', 'account_name')
+            ->orderBy('account_code')
+            ->get();
+
+        $projects = \App\Models\Project::select('id', 'name', 'client_id')
+            ->orderBy('name')
+            ->get();
+
+        $departments = \App\Models\Department::select('id', 'name')
+            ->orderBy('name')
+            ->get();
+
+        return Inertia::render('Finance/Expenses/Create', [
+            'bankAccounts' => $bankAccounts,
+            'accounts' => $accounts,
+            'projects' => $projects,
+            'departments' => $departments,
+        ]);
+    }
+
+    public function store(StoreExpenseRequest $request): RedirectResponse
+    {
+        $this->authorize('finance.expenses.create');
+        $validated = $request->validated();
+        $validated['created_by'] = auth()->id();
+
+        // Get current fiscal period
+        $fiscalPeriod = \App\Models\Finance\FiscalPeriod::getPeriodForDate($validated['expense_date'] ?? now());
+        if ($fiscalPeriod) {
+            $validated['fiscal_period_id'] = $fiscalPeriod->id;
+        }
+
+        $expense = Expense::create($validated);
+
+        // Fire event for auto journal entry creation if expense is approved
+        if ($expense->status === 'approved') {
+            event(new \App\Events\Finance\ExpenseApproved($expense));
+        }
+
+        return redirect()
+            ->route('finance.expenses.show', $expense)
+            ->with('success', 'تم إنشاء المصروف بنجاح');
+    }
+
+    public function show(Expense $expense): InertiaResponse
+    {
+        $this->authorize('finance.expenses.view');
+        $expense->load(['creator:id,name', 'approver:id,name', 'payer:id,name']);
+
+        return Inertia::render('Finance/Expenses/Show', [
+            'expense' => [
+                'id' => $expense->id,
+                'expense_number' => $expense->expense_number,
+                'category' => $expense->category,
+                'description' => $expense->description,
+                'amount' => (float) $expense->amount,
+                'currency' => $expense->currency,
+                'status' => $expense->status,
+                'status_label' => $expense->status_label,
+                'expense_date' => $expense->expense_date?->format('Y-m-d'),
+                'receipt_number' => $expense->receipt_number,
+                'receipt_file' => $expense->receipt_file,
+                'notes' => $expense->notes,
+                'approved_at' => $expense->approved_at?->format('Y-m-d H:i'),
+                'rejected_at' => $expense->rejected_at?->format('Y-m-d H:i'),
+                'rejection_reason' => $expense->rejection_reason,
+                'paid_at' => $expense->paid_at?->format('Y-m-d H:i'),
+                'created_at' => $expense->created_at?->format('Y-m-d') ?? null,
+                'created_at_formatted' => $expense->created_at?->format('d/m/Y') ?? null,
+            ],
+        ]);
+    }
+
+    public function edit(Expense $expense): InertiaResponse
+    {
+        $this->authorize('finance.expenses.edit');
+
+        return Inertia::render('Finance/Expenses/Edit', [
+            'expense' => [
+                'id' => $expense->id,
+                'expense_number' => $expense->expense_number,
+                'category' => $expense->category,
+                'description' => $expense->description,
+                'amount' => (float) $expense->amount,
+                'currency' => $expense->currency,
+                'status' => $expense->status,
+                'expense_date' => $expense->expense_date?->format('Y-m-d'),
+                'receipt_number' => $expense->receipt_number,
+                'receipt_file' => $expense->receipt_file,
+                'notes' => $expense->notes,
+            ],
+        ]);
+    }
+
+    public function update(UpdateExpenseRequest $request, Expense $expense): RedirectResponse
+    {
+        $this->authorize('finance.expenses.edit');
+        $validated = $request->validated();
+
+        // Get current fiscal period
+        $fiscalPeriod = \App\Models\Finance\FiscalPeriod::getPeriodForDate($validated['expense_date'] ?? $expense->expense_date ?? now());
+        if ($fiscalPeriod) {
+            $validated['fiscal_period_id'] = $fiscalPeriod->id;
+        }
+
+        $expense->update($validated);
+
+        // Fire event for auto journal entry creation if expense is approved
+        if ($expense->isDirty('status') && $expense->status === 'approved') {
+            event(new \App\Events\Finance\ExpenseApproved($expense));
+        }
+
+        return redirect()
+            ->route('finance.expenses.show', $expense)
+            ->with('success', 'تم تحديث المصروف بنجاح');
+    }
+
+    public function destroy(Expense $expense): RedirectResponse
+    {
+        $this->authorize('finance.expenses.delete');
+        if ($expense->journalEntries()->where('status', 'posted')->exists()) {
+            return back()->withErrors(['error' => 'لا يمكن حذف المصروف لأنه له قيد مرحّل في الدفاتر. يرجى عكس القيد أولاً إن لزم.']);
+        }
+
+        $expense->delete();
+
+        return redirect()
+            ->route('finance.expenses.index')
+            ->with('success', 'تم حذف المصروف بنجاح');
+    }
+}

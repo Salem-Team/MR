@@ -1,0 +1,32 @@
+@use "@core/scss/base/utils";
+@use "@configured-variables" as variables;
+
+// 👉 Body
+
+/* يتبع جذر html (مقياس 80%) — كان 15px عند جذر 16px ≈ 0.9375rem */
+body {
+  font-size: 0.9375rem !important;
+
+  // We reduced this margin to get 40px input height
+  .v-input--density-compact {
+    --v-input-chips-margin-bottom: 1px;
+  }
+}
+
+.text-caption {
+  color: rgba(var(--v-theme-on-background), var(--v-disabled-opacity));
+}
+
+// قوائم VSelect/VMenu فوق السايدبار الثابت والطبقات الوسطى (إنتاج + RTL)
+.v-overlay-container {
+  z-index: 4500;
+}
+
+// طبقات غير مفتوحة (بدون ‎.v-overlay--active‎): لا تعيق النقرات فوق الهيدر/المحتوى — كانت تُسبب «مساحة داكنة» فوق اللوحة
+.v-overlay-container .v-overlay:not(.v-overlay--active) {
+  pointer-events: none !important;
+}
+
+.v-overlay-container .v-overlay.v-tooltip:not(.v-overlay--active) {
+  visibility: hidden !important;
+}

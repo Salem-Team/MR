@@ -1,0 +1,84 @@
+# Manual cross-browser public smoke (Chromium + Firefox). Edge: run on Windows runner or locally with --project=edge.
+name: E2E cross-browser (dispatch)
+
+on:
+  workflow_dispatch:
+
+concurrency:
+  group: e2e-cross-browser-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  public_smoke:
+    runs-on: [self-hosted, linux, dar-elkhebra-vps]
+    timeout-minutes: 35
+    strategy:
+      fail-fast: false
+      matrix:
+        project: [chromium, firefox]
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup PHP
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.2'
+          extensions: pdo, sqlite, mbstring, xml, ctype, json, bcmath
+
+      - name: Install Composer dependencies
+        run: composer install --no-interaction --prefer-dist --optimize-autoloader
+
+      - name: Prepare Laravel
+        run: |
+          cp .env.example .env
+          php artisan key:generate --no-interaction
+          touch database/database.sqlite
+
+      - name: Run migrations
+        run: php artisan migrate --no-interaction --force
+
+      - name: Sync permissions registry
+        run: php artisan permissions:sync --no-interaction
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version-file: '.nvmrc'
+          cache: 'npm'
+
+      - name: Install npm dependencies
+        run: npm ci
+
+      - name: Build frontend
+        run: npm run build
+        env:
+          VITE_USE_BUILD: true
+          VITE_APP_NAME: Default Company
+
+      - name: Start Laravel server
+        run: |
+          set -euo pipefail
+          php artisan serve --host=127.0.0.1 --port=8000 > /tmp/laravel-e2e.log 2>&1 &
+          echo $! > /tmp/laravel-e2e.pid
+          for i in $(seq 1 90); do
+            if curl -sfS --max-time 2 http://127.0.0.1:8000/ping >/dev/null 2>&1; then
+              echo "Laravel ready"
+              exit 0
+            fi
+            sleep 1
+          done
+          echo "::error::Laravel did not become ready"; tail -200 /tmp/laravel-e2e.log || true; exit 1
+
+      - name: Install Playwright browsers
+        run: npx playwright install --with-deps
+
+      - name: Playwright public smoke
+        env:
+          PLAYWRIGHT_SKIP_WEBSERVER: '1'
+          PLAYWRIGHT_BASE_URL: 'http://127.0.0.1:8000'
+        run: npx playwright test tests/e2e/smoke.spec.ts tests/e2e/login-form-a11y.spec.ts tests/e2e/rtl-layout.spec.ts --project=${{ matrix.project }}
+
+      - name: Stop Laravel server
+        if: always()
+        run: |
+          if [ -f /tmp/laravel-e2e.pid ]; then kill "$(cat /tmp/laravel-e2e.pid)" 2>/dev/null || true; fi

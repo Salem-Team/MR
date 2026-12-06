@@ -1,0 +1,8 @@
+# =============================================================================
+# Production: system-wide default limit for open files
+# Merge into /etc/systemd/system.conf (under [Manager] if present)
+# After editing: sudo systemctl daemon-reexec && reboot (or restart services)
+# =============================================================================
+
+[Manager]
+DefaultLimitNOFILE=65535

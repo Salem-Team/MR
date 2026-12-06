@@ -1,0 +1,565 @@
+<?php
+
+namespace App\Http\Controllers\Finance;
+
+use App\Http\Controllers\Controller;
+use App\Http\Traits\AuthorizesCrud;
+use App\Models\Finance\ChartOfAccount;
+use App\Models\Finance\JournalEntry;
+use App\Models\Finance\JournalEntryLine;
+use App\Services\Finance\AutoEntryService;
+use App\Services\Finance\JournalEntryService;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Inertia\Inertia;
+use Inertia\Response as InertiaResponse;
+
+class JournalEntryController extends Controller
+{
+    use AuthorizesCrud;
+
+    protected JournalEntryService $journalEntryService;
+
+    protected AutoEntryService $autoEntryService;
+
+    public function __construct(JournalEntryService $journalEntryService, AutoEntryService $autoEntryService)
+    {
+        $this->journalEntryService = $journalEntryService;
+        $this->autoEntryService = $autoEntryService;
+    }
+
+    /**
+     * Display a listing of the resource.
+     */
+    public function index(Request $request): InertiaResponse
+    {
+        $this->authorize('finance.journal_entries.view');
+        $query = JournalEntry::with(['creator', 'poster', 'lines.account'])
+            ->orderBy('entry_date', 'desc')
+            ->orderBy('created_at', 'desc');
+
+        // Search functionality
+        if ($request->has('search') && $request->search !== '') {
+            $search = $request->search;
+            $query->where(function ($q) use ($search) {
+                $q->where('entry_number', 'like', "%{$search}%")
+                    ->orWhere('description', 'like', "%{$search}%")
+                    ->orWhere('narration', 'like', "%{$search}%");
+            });
+        }
+
+        // Filter by status
+        if ($request->has('status') && $request->status !== '') {
+            $query->where('status', $request->status);
+        }
+
+        // Filter by date range
+        if ($request->has('date_from') && $request->date_from !== '') {
+            $query->where('entry_date', '>=', $request->date_from);
+        }
+
+        if ($request->has('date_to') && $request->date_to !== '') {
+            $query->where('entry_date', '<=', $request->date_to);
+        }
+
+        $entries = $query->paginate($this->perPage($request, 15))->withQueryString();
+
+        // Get statistics including data from existing finance modules
+        $stats = [
+            'total_entries' => JournalEntry::count(),
+            'draft_entries' => JournalEntry::where('status', 'draft')->count(),
+            'posted_entries' => JournalEntry::where('status', 'posted')->count(),
+            'total_amount' => JournalEntry::where('status', 'posted')->sum('total_debit'),
+            // Integration with existing finance modules
+            'pending_invoices' => \App\Models\Finance\Invoice::whereIn('status', ['sent', 'draft'])->count(),
+            'pending_payments' => \App\Models\Finance\Payment::where('status', 'pending')->count(),
+            'pending_expenses' => \App\Models\Finance\Expense::where('status', 'pending')->count(),
+            'auto_entries_available' => $this->getAutoEntriesCount(),
+        ];
+
+        // Get suggested entries from existing finance data
+        $suggestedEntries = $this->getSuggestedEntries();
+
+        $can = $this->crudCan($request, [
+            'create' => 'finance.journal_entries.create',
+            'edit' => 'finance.journal_entries.edit',
+            'delete' => 'finance.journal_entries.delete',
+        ]);
+
+        return Inertia::render('Finance/JournalEntries/Index', [
+            'entries' => $entries,
+            'stats' => $stats,
+            'suggestedEntries' => $suggestedEntries,
+            'filters' => $request->only(['search', 'status', 'date_from', 'date_to']),
+            'can' => $can,
+        ]);
+    }
+
+    /**
+     * Show the form for creating a new resource.
+     */
+    public function create(): InertiaResponse
+    {
+        $this->authorize('finance.journal_entries.create');
+        $user = auth()->user();
+        $accounts = ChartOfAccount::active()
+            ->orderBy('account_code')
+            ->get(['id', 'account_code', 'account_name', 'account_type']);
+
+        return Inertia::render('Finance/JournalEntries/Create', [
+            'accounts' => $accounts,
+            'entryNumber' => JournalEntry::generateEntryNumber(),
+            'canLineActions' => $user?->isSuperAdmin() || $user?->can('finance.journal_entries.line_actions'),
+        ]);
+    }
+
+    /**
+     * Store a newly created resource in storage.
+     */
+    public function store(Request $request)
+    {
+        $this->authorize('finance.journal_entries.create');
+        $validated = $request->validateForm([
+            'entry_date' => 'required|date',
+            'description' => 'required|string|max:1000',
+            'narration' => 'nullable|string',
+            'lines' => 'required|array|min:2',
+            'lines.*.account_id' => ['required', ChartOfAccount::existsActiveInFinanceContextRule()],
+            'lines.*.description' => 'nullable|string|max:500',
+            'lines.*.debit_amount' => 'nullable|numeric|min:0',
+            'lines.*.credit_amount' => 'nullable|numeric|min:0',
+            'lines.*.notes' => 'nullable|string|max:500',
+        ]);
+
+        // Validate that each line has either debit or credit (not both, not neither)
+        foreach ($validated['lines'] as $index => $line) {
+            $debit = (float) ($line['debit_amount'] ?? 0);
+            $credit = (float) ($line['credit_amount'] ?? 0);
+
+            if ($debit > 0 && $credit > 0) {
+                return back()->withErrors(["lines.{$index}" => 'لا يمكن أن يحتوي السطر على مدين ودائن في نفس الوقت']);
+            }
+
+            if ($debit == 0 && $credit == 0) {
+                return back()->withErrors(["lines.{$index}" => 'يجب أن يحتوي السطر على مبلغ مدين أو دائن']);
+            }
+        }
+
+        // Calculate totals
+        $totalDebit = collect($validated['lines'])->sum('debit_amount');
+        $totalCredit = collect($validated['lines'])->sum('credit_amount');
+
+        // Validate that debits equal credits
+        if (abs($totalDebit - $totalCredit) > 0.01) {
+            return back()->withErrors(['lines' => 'يجب أن يكون إجمالي المدين مساوياً لإجمالي الدائن']);
+        }
+
+        // Get fiscal period (must exist and not be closed)
+        $period = \App\Models\Finance\FiscalPeriod::getPeriodForDate($validated['entry_date']);
+        if (! $period) {
+            return back()->withErrors(['entry_date' => 'لا توجد فترة محاسبية مفتوحة لهذا التاريخ']);
+        }
+        if ($period->isClosed()) {
+            return back()->withErrors(['entry_date' => 'لا يمكن إنشاء قيود في فترة محاسبية مغلقة']);
+        }
+
+        $lines = array_map(function ($line, $index) {
+            return [
+                'account_id' => $line['account_id'],
+                'description' => $line['description'] ?? '',
+                'debit_amount' => $line['debit_amount'] ?? 0,
+                'credit_amount' => $line['credit_amount'] ?? 0,
+                'notes' => $line['notes'] ?? '',
+                'line_order' => $index + 1,
+            ];
+        }, $validated['lines'], array_keys($validated['lines']));
+
+        $entry = $this->journalEntryService->createEntry([
+            'entry_date' => $validated['entry_date'],
+            'description' => $validated['description'],
+            'narration' => $validated['narration'],
+            'entry_type' => 'Manual',
+            'fiscal_period_id' => $period->id,
+        ], $lines);
+
+        return redirect()->route('finance.journal-entries.index')
+            ->with('success', 'تم إنشاء القيد بنجاح');
+    }
+
+    /**
+     * Display the specified resource.
+     */
+    public function show(JournalEntry $journalEntry): InertiaResponse
+    {
+        $journalEntry->load(['creator', 'poster', 'lines.account']);
+
+        return Inertia::render('Finance/JournalEntries/Show', [
+            'entry' => [
+                'id' => $journalEntry->id,
+                'entry_number' => $journalEntry->entry_number,
+                'entry_date' => $journalEntry->entry_date?->format('Y-m-d'),
+                'description' => $journalEntry->description,
+                'narration' => $journalEntry->narration,
+                'status' => $journalEntry->status,
+                'status_label' => $journalEntry->status_label,
+                'total_debit' => (float) $journalEntry->total_debit,
+                'total_credit' => (float) $journalEntry->total_credit,
+                'created_at' => $journalEntry->created_at?->format('Y-m-d') ?? null,
+                'posted_at' => $journalEntry->posted_at?->format('Y-m-d'),
+                'approved_by' => $journalEntry->approved_by,
+                'lines' => $journalEntry->lines->map(function ($line) {
+                    return [
+                        'id' => $line->id,
+                        'account_id' => $line->account_id,
+                        'account' => [
+                            'account_code' => $line->account->account_code,
+                            'account_name' => $line->account->account_name,
+                        ],
+                        'description' => $line->description,
+                        'debit_amount' => (float) $line->debit_amount,
+                        'credit_amount' => (float) $line->credit_amount,
+                        'notes' => $line->notes,
+                        'line_order' => $line->line_order,
+                    ];
+                }),
+                'creator' => $journalEntry->creator ? ['name' => $journalEntry->creator->name] : null,
+                'poster' => $journalEntry->poster ? ['name' => $journalEntry->poster->name] : null,
+            ],
+        ]);
+    }
+
+    /**
+     * Show the form for editing the specified resource.
+     */
+    public function edit(JournalEntry $journalEntry): InertiaResponse|\Illuminate\Http\RedirectResponse
+    {
+        $this->authorize('finance.journal_entries.edit');
+        $user = auth()->user();
+        // Only allow editing draft entries
+        if ($journalEntry->status === 'posted') {
+            return redirect()->route('finance.journal-entries.show', $journalEntry)
+                ->withErrors(['edit' => 'لا يمكن تعديل القيود المرحلة']);
+        }
+
+        $journalEntry->load('lines.account');
+
+        $accounts = ChartOfAccount::active()
+            ->orderBy('account_code')
+            ->get(['id', 'account_code', 'account_name', 'account_type']);
+
+        return Inertia::render('Finance/JournalEntries/Edit', [
+            'entry' => [
+                'id' => $journalEntry->id,
+                'entry_number' => $journalEntry->entry_number,
+                'entry_date' => $journalEntry->entry_date?->format('Y-m-d'),
+                'description' => $journalEntry->description,
+                'narration' => $journalEntry->narration,
+                'status' => $journalEntry->status,
+                'lines' => $journalEntry->lines->map(function ($line) {
+                    return [
+                        'id' => $line->id,
+                        'account_id' => $line->account_id,
+                        'account' => [
+                            'account_code' => $line->account->account_code,
+                            'account_name' => $line->account->account_name,
+                        ],
+                        'description' => $line->description,
+                        'debit_amount' => (float) $line->debit_amount,
+                        'credit_amount' => (float) $line->credit_amount,
+                        'notes' => $line->notes,
+                        'line_order' => $line->line_order,
+                    ];
+                }),
+            ],
+            'accounts' => $accounts,
+            'canLineActions' => $user?->isSuperAdmin() || $user?->can('finance.journal_entries.line_actions'),
+        ]);
+    }
+
+    /**
+     * Update the specified resource in storage.
+     */
+    public function update(Request $request, JournalEntry $journalEntry)
+    {
+        $this->authorize('finance.journal_entries.edit');
+        // Only allow updating draft entries
+        if ($journalEntry->status === 'posted') {
+            return back()->withErrors(['update' => 'لا يمكن تعديل القيود المرحلة']);
+        }
+
+        if ($journalEntry->fiscalPeriod && $journalEntry->fiscalPeriod->isClosed()) {
+            return back()->withErrors(['update' => 'لا يمكن تعديل قيود في فترة محاسبية مغلقة']);
+        }
+
+        $validated = $request->validateForm([
+            'entry_date' => 'required|date',
+            'description' => 'required|string|max:1000',
+            'narration' => 'nullable|string',
+            'lines' => 'required|array|min:2',
+            'lines.*.account_id' => ['required', ChartOfAccount::existsActiveInFinanceContextRule()],
+            'lines.*.description' => 'nullable|string|max:500',
+            'lines.*.debit_amount' => 'nullable|numeric|min:0',
+            'lines.*.credit_amount' => 'nullable|numeric|min:0',
+            'lines.*.notes' => 'nullable|string|max:500',
+        ]);
+
+        // Validate that each line has either debit or credit (not both, not neither)
+        foreach ($validated['lines'] as $index => $line) {
+            $debit = (float) ($line['debit_amount'] ?? 0);
+            $credit = (float) ($line['credit_amount'] ?? 0);
+
+            if ($debit > 0 && $credit > 0) {
+                return back()->withErrors(["lines.{$index}" => 'لا يمكن أن يحتوي السطر على مدين ودائن في نفس الوقت']);
+            }
+
+            if ($debit == 0 && $credit == 0) {
+                return back()->withErrors(["lines.{$index}" => 'يجب أن يحتوي السطر على مبلغ مدين أو دائن']);
+            }
+        }
+
+        // Calculate totals
+        $totalDebit = collect($validated['lines'])->sum('debit_amount');
+        $totalCredit = collect($validated['lines'])->sum('credit_amount');
+
+        // Validate that debits equal credits
+        if (abs($totalDebit - $totalCredit) > 0.01) {
+            return back()->withErrors(['lines' => 'يجب أن يكون إجمالي المدين مساوياً لإجمالي الدائن']);
+        }
+
+        DB::transaction(function () use ($validated, $totalDebit, $totalCredit, $journalEntry) {
+            // Update journal entry
+            $journalEntry->update([
+                'entry_date' => $validated['entry_date'],
+                'description' => $validated['description'],
+                'narration' => $validated['narration'],
+                'total_debit' => $totalDebit,
+                'total_credit' => $totalCredit,
+            ]);
+
+            // Delete existing lines
+            $journalEntry->lines()->delete();
+
+            // Create new lines
+            foreach ($validated['lines'] as $index => $lineData) {
+                JournalEntryLine::create([
+                    'journal_entry_id' => $journalEntry->id,
+                    'account_id' => $lineData['account_id'],
+                    'description' => $lineData['description'],
+                    'debit_amount' => $lineData['debit_amount'] ?? 0,
+                    'credit_amount' => $lineData['credit_amount'] ?? 0,
+                    'notes' => $lineData['notes'],
+                    'line_order' => $index + 1,
+                ]);
+            }
+        });
+
+        return redirect()->route('finance.journal-entries.index')
+            ->with('success', 'تم تحديث القيد بنجاح');
+    }
+
+    /**
+     * Remove the specified resource from storage.
+     */
+    public function destroy(JournalEntry $journalEntry)
+    {
+        $this->authorize('finance.journal_entries.delete');
+        // Only allow deleting draft entries
+        if ($journalEntry->status === 'posted') {
+            return back()->withErrors(['delete' => 'لا يمكن حذف القيود المرحلة']);
+        }
+
+        if ($journalEntry->fiscalPeriod && $journalEntry->fiscalPeriod->isClosed()) {
+            return back()->withErrors(['delete' => 'لا يمكن حذف قيود في فترة محاسبية مغلقة']);
+        }
+
+        $journalEntry->delete();
+
+        return redirect()->route('finance.journal-entries.index')
+            ->with('success', 'تم حذف القيد بنجاح');
+    }
+
+    /**
+     * Post a journal entry
+     */
+    public function post(JournalEntry $journalEntry)
+    {
+        if ($journalEntry->status === 'posted') {
+            return back()->withErrors(['post' => 'القيد مرحل بالفعل']);
+        }
+
+        if (! $journalEntry->isBalanced()) {
+            return back()->withErrors(['post' => 'القيد غير متوازن']);
+        }
+
+        if ($journalEntry->fiscalPeriod && $journalEntry->fiscalPeriod->isClosed()) {
+            return back()->withErrors(['post' => 'لا يمكن ترحيل قيود في فترة محاسبية مغلقة']);
+        }
+
+        try {
+            $this->journalEntryService->postEntry($journalEntry, auth()->id());
+
+            return back()->with('success', 'تم ترحيل القيد بنجاح');
+        } catch (\Exception $e) {
+            return back()->withErrors(['post' => $e->getMessage()]);
+        }
+    }
+
+    /**
+     * Approve a journal entry
+     */
+    public function approve(JournalEntry $journalEntry)
+    {
+        if ($journalEntry->approved_by) {
+            return back()->withErrors(['approve' => 'القيد موافق عليه بالفعل']);
+        }
+
+        $success = $journalEntry->approve(auth()->id());
+
+        if ($success) {
+            return back()->with('success', 'تم الموافقة على القيد بنجاح');
+        } else {
+            return back()->withErrors(['approve' => 'فشل في الموافقة على القيد']);
+        }
+    }
+
+    /**
+     * Reverse a journal entry
+     */
+    public function reverse(Request $request, JournalEntry $journalEntry)
+    {
+        if ($journalEntry->status !== 'posted') {
+            return back()->withErrors(['reverse' => 'يمكن عكس القيود المرحلة فقط']);
+        }
+
+        $validated = $request->validateForm([
+            'reason' => 'required|string|max:500',
+        ]);
+
+        $reversingEntry = $journalEntry->reverse(auth()->id(), $validated['reason']);
+
+        return redirect()->route('finance.journal-entries.show', $reversingEntry)
+            ->with('success', 'تم إنشاء قيد العكس بنجاح');
+    }
+
+    /**
+     * Get count of transactions that can be auto-converted to journal entries
+     */
+    private function getAutoEntriesCount()
+    {
+        $invoicesCount = \App\Models\Finance\Invoice::where('status', 'paid')
+            ->whereDoesntHave('journalEntries')
+            ->count();
+
+        $paymentsCount = \App\Models\Finance\Payment::where('status', 'completed')
+            ->whereDoesntHave('journalEntries')
+            ->count();
+
+        $expensesCount = \App\Models\Finance\Expense::whereIn('status', ['approved', 'paid'])
+            ->whereDoesntHave('journalEntries')
+            ->count();
+
+        return $invoicesCount + $paymentsCount + $expensesCount;
+    }
+
+    /**
+     * Get suggested journal entries from existing finance data
+     */
+    private function getSuggestedEntries()
+    {
+        $suggestions = collect();
+
+        // Suggest entries for paid invoices
+        $paidInvoices = \App\Models\Finance\Invoice::where('status', 'paid')
+            ->whereDoesntHave('journalEntries')
+            ->with('client')
+            ->limit(5)
+            ->get();
+
+        foreach ($paidInvoices as $invoice) {
+            $suggestions->push([
+                'type' => 'invoice',
+                'source_id' => $invoice->id,
+                'title' => "قيد فاتورة #{$invoice->invoice_number}",
+                'description' => "تسجيل إيراد من {$invoice->client_name}",
+                'amount' => $invoice->total,
+                'date' => $invoice->paid_date ?? $invoice->invoice_date,
+                'suggested_lines' => [
+                    [
+                        'account_name' => 'النقدية',
+                        'debit_amount' => $invoice->total,
+                        'credit_amount' => 0,
+                    ],
+                    [
+                        'account_name' => 'إيرادات المبيعات',
+                        'debit_amount' => 0,
+                        'credit_amount' => $invoice->total,
+                    ],
+                ],
+            ]);
+        }
+
+        // Suggest entries for approved expenses
+        $approvedExpenses = \App\Models\Finance\Expense::whereIn('status', ['approved', 'paid'])
+            ->whereDoesntHave('journalEntries')
+            ->limit(5)
+            ->get();
+
+        foreach ($approvedExpenses as $expense) {
+            $suggestions->push([
+                'type' => 'expense',
+                'source_id' => $expense->id,
+                'title' => "قيد مصروف #{$expense->expense_number}",
+                'description' => $expense->description,
+                'amount' => $expense->amount,
+                'date' => $expense->expense_date,
+                'suggested_lines' => [
+                    [
+                        'account_name' => 'مصروفات عامة',
+                        'debit_amount' => $expense->amount,
+                        'credit_amount' => 0,
+                    ],
+                    [
+                        'account_name' => 'النقدية',
+                        'debit_amount' => 0,
+                        'credit_amount' => $expense->amount,
+                    ],
+                ],
+            ]);
+        }
+
+        return $suggestions->take(10);
+    }
+
+    /**
+     * Auto-create and post journal entry from existing finance transaction (invoice, payment, expense).
+     * Uses AutoEntryService which ensures fiscal_period_id and double-entry rules.
+     */
+    public function createFromFinanceTransaction(Request $request)
+    {
+        $validated = $request->validateForm([
+            'type' => 'required|in:invoice,payment,expense',
+            'source_id' => 'required|integer',
+        ]);
+
+        try {
+            switch ($validated['type']) {
+                case 'invoice':
+                    $invoice = \App\Models\Finance\Invoice::findOrFail($validated['source_id']);
+                    $this->autoEntryService->createEntryFromInvoice($invoice);
+                    break;
+                case 'payment':
+                    $payment = \App\Models\Finance\Payment::findOrFail($validated['source_id']);
+                    $this->autoEntryService->createEntryFromPayment($payment);
+                    break;
+                case 'expense':
+                    $expense = \App\Models\Finance\Expense::findOrFail($validated['source_id']);
+                    $this->autoEntryService->createEntryFromExpense($expense);
+                    break;
+            }
+        } catch (\Exception $e) {
+            return response()->json(['message' => $e->getMessage()], 422);
+        }
+
+        return response()->json(['message' => 'تم إنشاء وترحيل القيد بنجاح']);
+    }
+}

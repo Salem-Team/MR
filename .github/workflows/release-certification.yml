@@ -1,0 +1,31 @@
+# Standalone release certification — all gates, no deploy.
+# Use before production approval or to certify a feature branch via workflow_dispatch.
+name: Release certification
+
+on:
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: Git ref to certify (branch, tag, or SHA)
+        required: false
+        default: main
+
+permissions:
+  contents: read
+  actions: write
+
+jobs:
+  gates:
+    uses: ./.github/workflows/reusable-release-gates.yml
+    with:
+      upload_build_artifact: false
+
+  report:
+    name: Certification report
+    runs-on: [self-hosted, linux, dar-elkhebra-vps]
+    needs: gates
+    steps:
+      - run: |
+          echo "## Release certification PASSED" >> "$GITHUB_STEP_SUMMARY"
+          echo "All gates green for \`${{ github.sha }}\`." >> "$GITHUB_STEP_SUMMARY"
+          echo "Download artifact \`release-certification-${{ github.sha }}\` for audit trail." >> "$GITHUB_STEP_SUMMARY"

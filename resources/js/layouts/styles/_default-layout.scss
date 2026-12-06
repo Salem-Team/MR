@@ -1,0 +1,58 @@
+// These are styles which are both common in layout w/ vertical nav & horizontal nav
+@use "@layouts/styles/rtl";
+@use "@layouts/styles/placeholders";
+@use "@layouts/styles/mixins";
+@use "@configured-variables" as variables;
+
+/* Prevent horizontal scroll and ensure responsive base */
+html {
+  min-block-size: 100%;
+  width: 100%;
+  max-width: 100%;
+  overflow-x: hidden;
+  box-sizing: border-box;
+}
+
+body,
+.app-body {
+  min-block-size: 100%;
+  width: 100%;
+  max-width: 100%;
+  overflow-x: hidden;
+  box-sizing: border-box;
+}
+
+/* Avoid 100vw which can cause horizontal scroll with scrollbars */
+.layout-wrapper {
+  width: 100%;
+  max-width: 100%;
+}
+
+.layout-page-content {
+  @include mixins.boxed-content(true);
+  flex-grow: 1;
+  min-height: 0;
+  padding-block: 1.5rem;
+}
+
+.page-content-container {
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+}
+
+.layout-footer {
+  .footer-content-container {
+    block-size: variables.$layout-vertical-nav-footer-height;
+  }
+
+  .layout-footer-sticky & {
+    position: sticky;
+    inset-block-end: 0;
+    will-change: transform;
+  }
+
+  .layout-footer-hidden & {
+    display: none;
+  }
+}

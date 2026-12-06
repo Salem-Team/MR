@@ -1,0 +1,11 @@
+{
+  "display_name": "MR Architecture-Studio",
+  "display_name_ar": "إم آر للاستشارات المعمارية",
+  "short_name": "MR",
+  "logo_url": "/branding/logo-dark.png",
+  "favicon_url": "/branding/favicon.ico",
+  "primary_color": "#111111",
+  "secondary_color": "#000000",
+  "accent_color": "#6B6B6B",
+  "domain": "mr.rootk-eg.com"
+}

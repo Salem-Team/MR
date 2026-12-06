@@ -1,0 +1,15 @@
+# =============================================================================
+# PHASE 7: Horizontal scaling — add backend servers to Nginx upstream
+# Copy the lines below into nginx-loadbalancer.conf upstream backend { ... }
+# Replace with your app server IPs (each runs Nginx + PHP-FPM or app on port 80).
+# =============================================================================
+
+# Same datacenter (example):
+# server 10.0.0.2:80 max_fails=3 fail_timeout=30s;
+# server 10.0.0.3:80 max_fails=3 fail_timeout=30s;
+# server 10.0.0.4:80 max_fails=3 fail_timeout=30s;
+
+# With backup (PHASE 8 failover): one server marked backup (used when others fail)
+# server 10.0.0.2:80 max_fails=3 fail_timeout=30s;
+# server 10.0.0.3:80 max_fails=3 fail_timeout=30s;
+# server 10.0.0.4:80 max_fails=3 fail_timeout=30s backup;

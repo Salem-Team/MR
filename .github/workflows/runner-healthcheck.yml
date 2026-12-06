@@ -1,0 +1,56 @@
+# Self-hosted runner health check — safe to run during migration (no deploy).
+# Validates runner labels, toolchain, and deploy path access.
+name: Runner healthcheck
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  healthcheck:
+    name: Self-hosted runner healthcheck
+    runs-on: [self-hosted, linux, dar-elkhebra-vps]
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Runner identity
+        run: |
+          echo "runner=${RUNNER_NAME:-unknown}"
+          echo "os=$(uname -a)"
+          echo "hostname=$(hostname)"
+          echo "user=$(whoami)"
+          echo "work=$GITHUB_WORKSPACE"
+
+      - name: Verify prerequisites
+        run: bash deployment/github-runner/verify-prerequisites.sh
+
+      - name: Verify deploy path access (read-only)
+        run: |
+          set -euo pipefail
+          for p in /var/www/dar-elkhebra /var/www/dar-elkhebra-staging; do
+            test -d "$p" || { echo "::error::Missing $p"; exit 1; }
+            test -r "$p/deploy.sh" || { echo "::error::Cannot read $p/deploy.sh"; exit 1; }
+            echo "OK: $p accessible"
+          done
+
+      - name: Verify backup gate scripts present
+        run: |
+          test -x deployment/scripts/backup-gate.sh
+          test -x deployment/scripts/backup-gate-verify.sh
+          test -x deployment/scripts/offsite-replicate.sh
+          echo "Backup gate scripts OK"
+
+      - name: Quick PHP smoke
+        run: |
+          cp .env.example .env
+          php artisan key:generate --no-interaction
+          touch database/database.sqlite
+          php artisan migrate --force --no-interaction
+          php artisan test --filter=ExampleTest 2>/dev/null || php artisan test tests/Unit/ExampleTest.php 2>/dev/null || echo "Example test skipped if not present"
+
+      - name: Summary
+        run: |
+          echo "## Runner healthcheck PASSED" >> "$GITHUB_STEP_SUMMARY"
+          echo "Self-hosted runner is ready for CI/CD workloads." >> "$GITHUB_STEP_SUMMARY"

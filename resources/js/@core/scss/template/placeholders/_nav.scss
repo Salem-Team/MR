@@ -1,0 +1,38 @@
+// ℹ️ This is common style that needs to be applied to both navs
+%nav {
+  color: rgba(var(--v-theme-on-surface), var(--v-medium-emphasis-opacity));
+
+  .nav-item-title {
+    letter-spacing: normal;
+  }
+}
+
+/*
+    Active nav link styles for horizontal & vertical nav
+
+    For horizontal nav it will be only applied to top level nav items
+    For vertical nav it will be only applied to nav links (not nav groups)
+*/
+%nav-link-active {
+  background: rgb(var(--v-theme-primary)) !important;
+  color: rgb(var(--v-theme-on-primary)) !important;
+  box-shadow: 0 2px 8px rgba(var(--v-theme-primary), 0.3);
+
+  .nav-item-icon,
+  .nav-item-icon *,
+  .nav-item-icon .v-icon,
+  .nav-item-icon i,
+  .nav-item-title,
+  i,
+  span {
+    color: rgb(var(--v-theme-on-primary)) !important;
+  }
+
+  .nav-item-icon svg {
+    fill: currentColor;
+  }
+
+  html[dir="rtl"] &.router-link-exact-active {
+    background: rgb(var(--v-theme-primary)) !important;
+  }
+}

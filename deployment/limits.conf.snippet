@@ -1,0 +1,14 @@
+# =============================================================================
+# Production: increase open file limits (prevents "Too many open files")
+# Add these lines to /etc/security/limits.conf (or create /etc/security/limits.d/99-nofile.conf)
+# Then reboot OR re-login for limits to apply to new sessions.
+# =============================================================================
+
+* soft nofile 65535
+* hard nofile 65535
+root soft nofile 65535
+root hard nofile 65535
+
+# Optional: dedicated user for PHP-FPM / Nginx (if not root)
+# www-data soft nofile 65535
+# www-data hard nofile 65535

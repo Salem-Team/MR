@@ -1,0 +1,458 @@
+<?php
+
+namespace App\Http\Controllers\Inventory;
+
+use App\Http\Controllers\Controller;
+use App\Models\Asset;
+use App\Models\InventoryItem;
+use App\Models\User;
+use Illuminate\Http\Request;
+use Inertia\Inertia;
+use Inertia\Response as InertiaResponse;
+
+class AssetController extends Controller
+{
+    /**
+     * Display a listing of assets (individual items that can be assigned)
+     */
+    public function index(Request $request): InertiaResponse
+    {
+        $query = Asset::with(['inventoryItem', 'assignedUser']);
+        $user = $request->user();
+        if ($user && $user->shouldLimitAssetsToAssignedOnly()) {
+            $query->where('assigned_to', $user->id);
+        }
+
+        // Filter by status
+        if ($request->has('status') && $request->status !== '') {
+            $query->where('status', $request->status);
+        }
+
+        // Filter by category (through inventory item)
+        if ($request->has('category') && $request->category !== '') {
+            $query->whereHas('inventoryItem', function ($q) use ($request) {
+                $q->where('category', $request->category);
+            });
+        }
+
+        // Search
+        if ($request->has('search') && $request->search !== '') {
+            $search = $request->search;
+            $query->where(function ($q) use ($search) {
+                $q->where('asset_tag', 'like', "%{$search}%")
+                    ->orWhere('serial_number', 'like', "%{$search}%")
+                    ->orWhere('location', 'like', "%{$search}%")
+                    ->orWhereHas('inventoryItem', function ($query) use ($search) {
+                        $query->where('name', 'like', "%{$search}%")
+                            ->orWhere('category', 'like', "%{$search}%");
+                    })
+                    ->orWhereHas('assignedUser', function ($query) use ($search) {
+                        $query->where('name', 'like', "%{$search}%");
+                    });
+            });
+        }
+
+        // Sort
+        $sortBy = $request->get('sort_by', 'created_at');
+        $sortDirection = $request->get('sort_direction', 'desc');
+        $query->orderBy($sortBy, $sortDirection);
+
+        $assets = $query->paginate($this->perPage($request, 15))->withQueryString();
+
+        // Get statistics in one query (نفس نطاق القائمة للموظف/مدير الفرع)
+        $statsBase = Asset::query();
+        if ($user && $user->shouldLimitAssetsToAssignedOnly()) {
+            $statsBase->where('assigned_to', $user->id);
+        }
+        $statusCounts = $statsBase->selectRaw('status, count(*) as cnt')->groupBy('status')->pluck('cnt', 'status');
+        $stats = [
+            'total_assets' => (int) $statusCounts->sum(),
+            'available' => (int) ($statusCounts['available'] ?? 0),
+            'assigned' => (int) ($statusCounts['assigned'] ?? 0),
+            'maintenance' => (int) ($statusCounts['maintenance'] ?? 0),
+            'out_of_order' => (int) ($statusCounts['out_of_order'] ?? 0),
+            'broken' => (int) ($statusCounts['broken'] ?? 0),
+            'retired' => (int) ($statusCounts['retired'] ?? 0),
+        ];
+
+        // Get categories for filter (cached 5 min)
+        $categories = \Illuminate\Support\Facades\Cache::remember('inventory_categories_list', 300, fn () => InventoryItem::distinct('category')->pluck('category')->filter()->values());
+
+        // Get users for assignment (إدارة كاملة فقط)
+        $users = ($user && $user->shouldLimitAssetsToAssignedOnly())
+            ? collect()
+            : User::where('status', 'active')->select('id', 'name', 'email')->orderBy('name')->get();
+
+        return Inertia::render('Assets/Index', [
+            'assets' => $assets,
+            'stats' => $stats,
+            'categories' => $categories,
+            'users' => $users,
+            'filters' => $request->only(['search', 'status', 'category', 'sort_by', 'sort_direction']),
+        ]);
+    }
+
+    /**
+     * Generate unique asset tag
+     */
+    private function generateAssetTag(): string
+    {
+        $prefix = 'AST';
+        $maxAttempts = 1000;
+        $attempt = 0;
+
+        // Get the highest number from existing asset tags
+        $assets = Asset::withTrashed()
+            ->whereNotNull('asset_tag')
+            ->where('asset_tag', 'like', $prefix.'-%')
+            ->get();
+
+        $maxNumber = 0;
+        foreach ($assets as $asset) {
+            $number = str_replace($prefix.'-', '', $asset->asset_tag);
+            $number = (int) preg_replace('/[^0-9]/', '', $number);
+            if ($number > $maxNumber) {
+                $maxNumber = $number;
+            }
+        }
+
+        $nextNumber = $maxNumber + 1;
+
+        do {
+            $assetTag = $prefix.'-'.str_pad((string) $nextNumber, 6, '0', STR_PAD_LEFT);
+            $exists = Asset::withTrashed()->where('asset_tag', $assetTag)->exists();
+            if ($exists) {
+                $nextNumber++;
+                $attempt++;
+            }
+        } while ($exists && $attempt < $maxAttempts);
+
+        return $assetTag;
+    }
+
+    /**
+     * Generate unique serial number
+     */
+    private function generateSerialNumber(): string
+    {
+        $prefix = 'SN';
+        $year = date('Y');
+        $maxAttempts = 1000;
+        $attempt = 0;
+
+        // Get the highest number from existing serial numbers for this year
+        $assets = Asset::withTrashed()
+            ->whereNotNull('serial_number')
+            ->where('serial_number', 'like', $prefix.$year.'-%')
+            ->get();
+
+        $maxNumber = 0;
+        foreach ($assets as $asset) {
+            $number = str_replace($prefix.$year.'-', '', $asset->serial_number);
+            $number = (int) preg_replace('/[^0-9]/', '', $number);
+            if ($number > $maxNumber) {
+                $maxNumber = $number;
+            }
+        }
+
+        $nextNumber = $maxNumber + 1;
+
+        do {
+            $serialNumber = $prefix.$year.'-'.str_pad((string) $nextNumber, 6, '0', STR_PAD_LEFT);
+            $exists = Asset::withTrashed()->where('serial_number', $serialNumber)->exists();
+            if ($exists) {
+                $nextNumber++;
+                $attempt++;
+            }
+        } while ($exists && $attempt < $maxAttempts);
+
+        return $serialNumber;
+    }
+
+    /**
+     * Generate asset tag (API endpoint)
+     */
+    public function generateTag(): \Illuminate\Http\JsonResponse
+    {
+        return response()->json([
+            'generatedTag' => $this->generateAssetTag(),
+        ]);
+    }
+
+    /**
+     * Generate serial number (API endpoint)
+     */
+    public function generateSerial(): \Illuminate\Http\JsonResponse
+    {
+        return response()->json([
+            'generatedSerial' => $this->generateSerialNumber(),
+        ]);
+    }
+
+    /**
+     * Show the form for creating a new asset from inventory
+     */
+    public function create(Request $request): InertiaResponse
+    {
+        $inventoryItemId = $request->input('inventory_item_id');
+
+        // جلب جميع عناصر المخزن (يمكن إضافة فلتر لسيارات فقط إذا لزم الأمر)
+        $inventoryItems = InventoryItem::select('id', 'name', 'category', 'quantity')
+            ->where('quantity', '>', 0)
+            ->orderBy('name')
+            ->get();
+
+        $users = User::where('status', 'active')->select('id', 'name', 'email')->orderBy('name')->get();
+
+        // Generate asset tag and serial number
+        $generatedAssetTag = $this->generateAssetTag();
+        $generatedSerialNumber = $this->generateSerialNumber();
+
+        return Inertia::render('Assets/Create', [
+            'inventoryItems' => $inventoryItems,
+            'users' => $users,
+            'selectedInventoryItem' => $inventoryItemId,
+            'generatedAssetTag' => $generatedAssetTag,
+            'generatedSerialNumber' => $generatedSerialNumber,
+        ]);
+    }
+
+    /**
+     * Store a newly created asset
+     */
+    public function store(Request $request): \Illuminate\Http\RedirectResponse
+    {
+        $validated = $request->validateForm([
+            'inventory_item_id' => 'required|exists:inventory_items,id',
+            'asset_tag' => 'nullable|string|unique:assets,asset_tag',
+            'serial_number' => 'nullable|string|max:255',
+            'condition' => 'required|in:new,good,fair,damaged,retired',
+            'status' => 'nullable|in:available,assigned,maintenance,out_of_order,broken,retired',
+            'assigned_to' => 'nullable|exists:users,id',
+            'location' => 'nullable|string',
+            'notes' => 'nullable|string',
+        ]);
+
+        // Set default status if not provided
+        if (! isset($validated['status'])) {
+            $validated['status'] = $validated['assigned_to'] ? 'assigned' : 'available';
+        }
+
+        $inventoryItem = InventoryItem::findOrFail($validated['inventory_item_id']);
+
+        // Check if inventory has available quantity
+        if ($inventoryItem->quantity <= 0) {
+            return back()->withErrors(['inventory_item_id' => 'لا يوجد مخزون متاح لهذا العنصر']);
+        }
+
+        // Generate asset_tag if not provided
+        if (empty($validated['asset_tag'])) {
+            $validated['asset_tag'] = $this->generateAssetTag();
+        }
+
+        // Generate serial_number if not provided
+        if (empty($validated['serial_number'])) {
+            $validated['serial_number'] = $this->generateSerialNumber();
+        }
+
+        // Set status based on assignment
+        $validated['status'] = $validated['assigned_to'] ? 'assigned' : 'available';
+        if ($validated['assigned_to']) {
+            $validated['assigned_at'] = now();
+        }
+
+        // Create asset
+        $asset = Asset::create($validated);
+
+        // Decrease inventory quantity
+        $inventoryItem->decrement('quantity');
+
+        return redirect()->route('assets.index')
+            ->with('success', 'تم إنشاء الأصل بنجاح');
+    }
+
+    /**
+     * Show the form for editing the specified asset
+     */
+    public function edit(Asset $asset): InertiaResponse
+    {
+        $asset->load(['inventoryItem', 'assignedUser']);
+        $users = User::where('status', 'active')->select('id', 'name', 'email')->orderBy('name')->get();
+
+        return Inertia::render('Assets/Edit', [
+            'asset' => [
+                'id' => $asset->id,
+                'inventory_item_id' => $asset->inventory_item_id,
+                'asset_tag' => $asset->asset_tag,
+                'serial_number' => $asset->serial_number,
+                'condition' => $asset->condition,
+                'status' => $asset->status,
+                'assigned_to' => $asset->assigned_to,
+                'location' => $asset->location,
+                'notes' => $asset->notes,
+                'inventory_item' => [
+                    'id' => $asset->inventoryItem->id,
+                    'name' => $asset->inventoryItem->name,
+                    'category' => $asset->inventoryItem->category,
+                ],
+            ],
+            'users' => $users,
+        ]);
+    }
+
+    /**
+     * Update the specified asset
+     */
+    public function update(Request $request, Asset $asset): \Illuminate\Http\RedirectResponse
+    {
+        $validated = $request->validateForm([
+            'condition' => 'required|in:new,good,fair,damaged,retired',
+            'status' => 'required|in:available,assigned,maintenance,out_of_order,broken,retired',
+            'assigned_to' => 'nullable|exists:users,id',
+            'location' => 'nullable|string',
+            'notes' => 'nullable|string',
+        ]);
+
+        // Handle assignment changes
+        if ($validated['assigned_to'] && ! $asset->assigned_to) {
+            // New assignment
+            $validated['assigned_at'] = now();
+        } elseif (! $validated['assigned_to'] && $asset->assigned_to) {
+            // Unassignment
+            $validated['assigned_at'] = null;
+        } elseif ($validated['assigned_to'] && $validated['assigned_to'] != $asset->assigned_to) {
+            // Transfer
+            $validated['assigned_at'] = now();
+        }
+
+        $asset->update($validated);
+
+        return redirect()->route('inventory.assets.show', $asset)
+            ->with('success', 'تم تحديث الأصل بنجاح');
+    }
+
+    /**
+     * Display the specified asset
+     */
+    public function show(Asset $asset): InertiaResponse
+    {
+        $asset->load(['inventoryItem', 'assignedUser']);
+
+        $authUser = auth()->user();
+        if ($authUser && $authUser->shouldLimitAssetsToAssignedOnly()
+            && (int) $asset->assigned_to !== (int) $authUser->id) {
+            abort(403);
+        }
+
+        $imageUrl = null;
+        if ($asset->inventoryItem && $asset->inventoryItem->image) {
+            $imageUrl = \Illuminate\Support\Facades\Storage::disk('public')->url($asset->inventoryItem->image);
+        }
+
+        $users = ($authUser && $authUser->shouldLimitAssetsToAssignedOnly())
+            ? collect()
+            : User::where('status', 'active')->select('id', 'name', 'email')->orderBy('name')->get();
+
+        return Inertia::render('Assets/Show', [
+            'asset' => [
+                'id' => $asset->id,
+                'asset_tag' => $asset->asset_tag,
+                'serial_number' => $asset->serial_number,
+                'condition' => $asset->condition,
+                'status' => $asset->status,
+                'location' => $asset->location,
+                'notes' => $asset->notes,
+                'assigned_at' => $asset->assigned_at?->format('Y-m-d H:i:s'),
+                'inventory_item' => [
+                    'id' => $asset->inventoryItem->id,
+                    'name' => $asset->inventoryItem->name,
+                    'category' => $asset->inventoryItem->category,
+                    'brand' => $asset->inventoryItem->brand,
+                    'model' => $asset->inventoryItem->model,
+                    'image' => $imageUrl,
+                ],
+                'assigned_user' => $asset->assignedUser ? [
+                    'id' => $asset->assignedUser->id,
+                    'name' => $asset->assignedUser->name,
+                    'email' => $asset->assignedUser->email,
+                ] : null,
+            ],
+            'users' => $users,
+        ]);
+    }
+
+    /**
+     * Assign asset to a user
+     */
+    public function assign(Request $request, Asset $asset): \Illuminate\Http\RedirectResponse
+    {
+        $validated = $request->validateForm([
+            'user_id' => 'required|exists:users,id',
+            'notes' => 'nullable|string',
+        ]);
+
+        try {
+            $asset->assignTo($validated['user_id'], $validated['notes'] ?? null);
+
+            return back()->with('success', 'تم تعيين الأصل بنجاح');
+        } catch (\Exception $e) {
+            return back()->withErrors(['error' => $e->getMessage()]);
+        }
+    }
+
+    /**
+     * Unassign asset from user
+     */
+    public function unassign(Request $request, Asset $asset): \Illuminate\Http\RedirectResponse
+    {
+        $validated = $request->validateForm([
+            'notes' => 'nullable|string',
+        ]);
+
+        try {
+            $asset->unassign($validated['notes'] ?? null);
+
+            // Return asset to inventory quantity
+            $asset->inventoryItem->increment('quantity');
+
+            return back()->with('success', 'تم إرجاع الأصل بنجاح');
+        } catch (\Exception $e) {
+            return back()->withErrors(['error' => $e->getMessage()]);
+        }
+    }
+
+    /**
+     * Transfer asset to another user
+     */
+    public function transfer(Request $request, Asset $asset): \Illuminate\Http\RedirectResponse
+    {
+        $validated = $request->validateForm([
+            'user_id' => 'required|exists:users,id',
+            'notes' => 'nullable|string',
+        ]);
+
+        try {
+            $asset->transferTo($validated['user_id'], $validated['notes'] ?? null);
+
+            return back()->with('success', 'تم نقل الأصل بنجاح');
+        } catch (\Exception $e) {
+            return back()->withErrors(['error' => $e->getMessage()]);
+        }
+    }
+
+    /**
+     * Remove the specified asset
+     */
+    public function destroy(Asset $asset): \Illuminate\Http\RedirectResponse
+    {
+        // Return to inventory quantity if not assigned
+        if ($asset->status === 'available') {
+            $asset->inventoryItem->increment('quantity');
+        }
+
+        $asset->delete();
+
+        return redirect()->route('assets.index')
+            ->with('success', 'تم حذف الأصل بنجاح');
+    }
+}

@@ -1,0 +1,3552 @@
+<script setup lang="ts">
+import { computed, nextTick, ref } from 'vue'
+import { Head, router, useForm, usePage } from '@inertiajs/vue3'
+import { useDisplay } from 'vuetify'
+import axios from 'axios'
+import FormFeedbackSummary from '@/components/FormFeedbackSummary.vue'
+import DsEmptyState from '@/components/ds/DsEmptyState.vue'
+import ClientPortalCredentialsCard from '@/components/ClientPortalCredentialsCard.vue'
+
+import { formatDate, formatDateTime } from '@/utils/date'
+import { usePermission } from '@/composables/usePermission'
+import { authUserIsSuperAdmin } from '@/utils/permissionShared'
+import { useDialog } from '@/composables/useDialog'
+import { goListExport } from '@/utils/listExport'
+import { inertiaSameOriginHeaders, jsonInertiaFetchHeaders } from '@/utils/xsrfHeaders'
+
+const props = defineProps<{
+  /** بريد البوابة + وجود كلمة مرور قابلة للاسترداد (بدون إرسال كلمة المرور في الصفحة) */
+  portal_credentials_view?: { email: string; has_password: boolean; portal_linked?: boolean } | null
+  client: {
+    id: number
+    name: string
+    company: string | null
+    activity_type: string | null
+    email: string
+    phone: string | null
+    address: string | null
+    website: string | null
+    tax_number: string | null
+    settlement_file_number?: string | null
+    settlement_legal_entity?: string | null
+    settlement_ats?: string | null
+    settlement_period?: string | null
+    settlement_work_code?: string | null
+    settlement_qm?: string | null
+    settlement_activity?: string | null
+    settlement_client_phone?: string | null
+    settlement_phone_number?: string | null
+    settlement_funder_name?: string | null
+    settlement_funder_address?: string | null
+    settlement_mailing_address?: string | null
+    settlement_declaration_signature?: string | null
+    settlement_card_number?: string | null
+    status: string
+    notes: string | null
+    follow_up_at: string | null
+    branch?: { id: number; name: string } | null
+    initials: string
+    status_label: string
+    status_color: string
+    created_at: string
+    updated_at: string
+  }
+  documents: ClientArchiveDocument[]
+  projects?: Array<{
+    id: number
+    code: string
+    name: string
+    status: string
+    status_label: string
+    progress: number
+    start_date: string | null
+    end_date: string | null
+    url: string
+    edit_url: string
+  }>
+  tasks?: Array<{
+    id: number
+    name: string
+    status: string
+    status_label: string
+    priority: string
+    progress: number
+    due_date: string | null
+    project: { id: number; name: string } | null
+    url: string
+    edit_url: string
+  }>
+  invoices?: Array<{
+    id: number
+    invoice_number: string
+    total: number | string
+    currency: string
+    status: string
+    status_label: string
+    invoice_date: string | null
+    due_date: string | null
+    url: string
+    edit_url: string
+  }>
+  contracts?: Array<{
+    id: number
+    contract_number: string
+    subject: string
+    value: number | string
+    currency: string
+    status: string
+    status_label: string
+    start_date: string | null
+    end_date: string | null
+    url: string
+    edit_url: string
+  }>
+  tickets?: Array<{
+    id: number
+    ticket_number: string
+    subject: string
+    status: string
+    status_label: string
+    priority: string
+    created_at: string
+    url: string
+  }>
+  stats?: {
+    projects_count: number
+    tasks_count: number
+    invoices_count: number
+    contracts_count: number
+    tickets_count: number
+    documents_count: number
+  }
+  activities?: Array<{
+    id: number
+    action: string
+    description: string
+    user: { id: number; name: string } | null
+    created_at: string
+  }>
+}>()
+const { hasPermission, user: authUser } = usePermission()
+const { showConfirmDelete, showAlert } = useDialog()
+const page = usePage()
+const { smAndDown } = useDisplay()
+
+const uploadDialogTransition = computed(() =>
+  smAndDown.value ? 'dialog-bottom-transition' : 'dialog-transition',
+)
+
+/** مستند أرشيف العميل — يطابق تسلسل `ClientController::show` */
+interface ClientArchiveDocument {
+  id: number
+  name: string
+  filename: string
+  original_filename: string
+  file_size: number
+  mime_type: string
+  file_type: string | null
+  notes: string | null
+  renew_at: string | null
+  renewal_title: string | null
+  renewal_description: string | null
+  has_calendar_reminder: boolean
+  created_at: string
+  download_url: string
+  formatted_file_size: string
+  uploader: { name: string } | null
+}
+
+/** رفع مستندات للأرشيف: عرض العميل أو تعديله (يتوافق مع ClientPolicy::uploadDocuments) */
+const canUploadClientDocuments = computed(
+  () => hasPermission('clients.view') || hasPermission('clients.edit'),
+)
+
+/** قائمة الملفات قيد الرفع مع نسبة التقدم وحالة الإكمال */
+interface UploadProgressItem {
+  id: string
+  name: string
+  progress: number
+  status: 'uploading' | 'success' | 'error'
+  message?: string
+}
+const uploadProgressList = ref<UploadProgressItem[]>([])
+const documentUploading = ref(false)
+
+const projects = computed(() => props.projects ?? [])
+const tasks = computed(() => props.tasks ?? [])
+const invoices = computed(() => props.invoices ?? [])
+const contracts = computed(() => props.contracts ?? [])
+const tickets = computed(() => props.tickets ?? [])
+const stats = computed(() => props.stats ?? {
+  projects_count: 0,
+  tasks_count: 0,
+  invoices_count: 0,
+  contracts_count: 0,
+  tickets_count: 0,
+  documents_count: 0,
+})
+const activities = computed(() => props.activities ?? [])
+
+/** بيانات دخول البوابة: مرة بعد الإنشاء (flash) أو دائماً من السيرفر إن وُجدت */
+/** سوبر أدمن حقيقي (ليس مجرد full_ui_access لدور مدير) — يطابق استثناء الباكند */
+const canCopyPortalCredentials = computed(
+  () => authUserIsSuperAdmin(authUser.value) || hasPermission('clients.copy_portal_credentials'),
+)
+const portalShareFromFlash = computed(() => {
+  const f = page.props.flash as { portal_credentials?: { email?: string; has_password?: boolean } | null } | undefined
+  const c = f?.portal_credentials
+  if (!c || typeof c.email !== 'string')
+    return null
+  return { email: c.email, has_password: Boolean(c.has_password) }
+})
+const portalPersistent = computed(() => {
+  const p = props.portal_credentials_view
+  if (!p || typeof p.email !== 'string')
+    return null
+  const portalLinked = p.portal_linked !== false
+  return {
+    email: p.email,
+    has_password: Boolean(p.has_password),
+    portal_linked: portalLinked,
+  }
+})
+const portalShareBanner = computed(() => {
+  if (!canCopyPortalCredentials.value)
+    return null
+  if (portalShareFromFlash.value) {
+    return {
+      ...portalShareFromFlash.value,
+      portal_linked: true as const,
+      variant: 'flash' as const,
+    }
+  }
+  if (portalPersistent.value)
+    return { ...portalPersistent.value, variant: 'persistent' as const }
+  return null
+})
+
+async function copyTextToClipboard(label: string, text: string) {
+  try {
+    await navigator.clipboard.writeText(text)
+    await showAlert('تم النسخ', `تم نسخ ${label} إلى الحافظة.`)
+  }
+  catch {
+    await showAlert('تعذّر النسخ', 'انسخ القيمة يدوياً من الصندوق.')
+  }
+}
+
+const portalPasswordRevealed = ref(false)
+const portalPasswordPlain = ref<string | null>(null)
+const portalPasswordLoading = ref(false)
+
+async function fetchPortalPasswordPlain(): Promise<string | null> {
+  if (portalPasswordPlain.value)
+    return portalPasswordPlain.value
+  try {
+    portalPasswordLoading.value = true
+    const { data } = await axios.get<{ password?: string }>(
+      `/clients/${props.client.id}/portal-password`,
+      { headers: jsonInertiaFetchHeaders() },
+    )
+    const p = data?.password
+    if (typeof p !== 'string' || p === '') {
+      await showAlert('كلمة المرور', 'لا توجد كلمة مرور محفوظة لحساب البوابة.')
+      return null
+    }
+    portalPasswordPlain.value = p
+    return p
+  }
+  catch {
+    await showAlert('تعذّر التحميل', 'لا يمكن جلب كلمة المرور. تحقق من الصلاحية أو حاول لاحقاً.')
+    return null
+  }
+  finally {
+    portalPasswordLoading.value = false
+  }
+}
+
+async function togglePortalPasswordVisible() {
+  if (portalPasswordRevealed.value) {
+    portalPasswordRevealed.value = false
+    return
+  }
+  const p = await fetchPortalPasswordPlain()
+  if (p)
+    portalPasswordRevealed.value = true
+}
+
+async function copyPortalPasswordFromServer() {
+  const p = await fetchPortalPasswordPlain()
+  if (p)
+    await copyTextToClipboard('كلمة المرور', p)
+}
+
+async function copyPortalEmailAndPassword() {
+  const email = portalShareBanner.value?.email ?? ''
+  const p = await fetchPortalPasswordPlain()
+  if (!p) {
+    if (email)
+      await copyTextToClipboard('البريد', email)
+    return
+  }
+  await copyTextToClipboard('البريد وكلمة المرور', `البريد: ${email}\nكلمة المرور: ${p}`)
+}
+
+const clientLabel = computed(() =>
+  props.client.company
+    ? `${props.client.name} — ${props.client.company}`
+    : props.client.name,
+)
+
+/** المهام متاحة بعد وجود ملف عمل (مشروع) للعميل — وليس اشتراط مستند في الأرشيف */
+const canCreateTasks = computed(() =>
+  (stats.value.projects_count > 0 || projects.value.length > 0)
+  && hasPermission('work.tasks.create'),
+)
+
+const taskCreateHref = computed(() => {
+  const q = new URLSearchParams()
+  q.set('client_id', String(props.client.id))
+  if (projects.value.length === 1)
+    q.set('project_id', String(projects.value[0].id))
+
+  return `/work/tasks/create?${q.toString()}`
+})
+
+const projectCreateHref = computed(() => `/work/projects/create?client_id=${props.client.id}`)
+
+const invoiceCreateHref = computed(() => `/finance/invoices/create?client_id=${props.client.id}`)
+
+function openDocumentUploadDialog() {
+  documentForm.clearErrors()
+  uploadRenewalOpen.value = []
+  if (!documentForm.name?.trim())
+    documentForm.name = clientLabel.value
+  isUploadDialogVisible.value = true
+}
+
+function closeUploadDialog() {
+  if (documentUploading.value)
+    return
+  isUploadDialogVisible.value = false
+  documentForm.clearErrors()
+}
+
+/** الانتقال لتبويب المستندات وفتح نافذة الرفع (كان مفقوداً في السكربت فالأزرار لا تعمل) */
+function goToDocumentsAndUpload() {
+  currentTab.value = 'documents'
+  nextTick(() => openDocumentUploadDialog())
+}
+
+function goToProjectsTab() {
+  currentTab.value = 'projects'
+}
+
+const currentTab = ref('overview')
+const isUploadDialogVisible = ref(false)
+const isRenewalDialogVisible = ref(false)
+/** فتح لوحة «تذكير التجديد» في نافذة الرفع — مصفوفة لمفاتيح اللوحات المفتوحة (واجهة Vuetify 3) */
+const uploadRenewalOpen = ref<number[]>([])
+const renewalSaving = ref(false)
+const renewalTargetId = ref<number | null>(null)
+const renewalForm = ref({
+  renew_at: '',
+  renewal_title: '',
+  renewal_description: '',
+  reset_renewal_notifications: false,
+})
+
+const documentForm = useForm({
+  file: null as File[] | null,
+  name: '',
+  file_type: '',
+  notes: '',
+  renew_at: '',
+  renewal_title: '',
+  renewal_description: '',
+})
+
+function calendarLinkForRenewal(isoDate: string | null | undefined): string {
+  if (!isoDate)
+    return '/calendar'
+  const d = new Date(`${isoDate}T12:00:00`)
+  if (Number.isNaN(d.getTime()))
+    return '/calendar'
+  const y = d.getFullYear()
+  const m = d.getMonth() + 1
+  return `/calendar?year=${y}&month=${m}`
+}
+
+function openRenewalDialog(doc: Pick<ClientArchiveDocument, 'id' | 'renew_at' | 'renewal_title' | 'renewal_description'>) {
+  renewalTargetId.value = doc.id
+  renewalForm.value = {
+    renew_at: doc.renew_at ?? '',
+    renewal_title: doc.renewal_title ?? '',
+    renewal_description: doc.renewal_description ?? '',
+    reset_renewal_notifications: false,
+  }
+  isRenewalDialogVisible.value = true
+}
+
+async function saveRenewalDialog() {
+  if (renewalTargetId.value == null)
+    return
+  renewalSaving.value = true
+  try {
+    const xsrfFallback = String((page.props as Record<string, unknown>).csrf_token ?? '')
+    await axios.patch(
+      `/clients/${props.client.id}/documents/${renewalTargetId.value}`,
+      {
+        renew_at: renewalForm.value.renew_at || null,
+        renewal_title: renewalForm.value.renewal_title || null,
+        renewal_description: renewalForm.value.renewal_description || null,
+        reset_renewal_notifications: renewalForm.value.reset_renewal_notifications,
+      },
+      {
+        headers: jsonInertiaFetchHeaders(xsrfFallback),
+      },
+    )
+    isRenewalDialogVisible.value = false
+    router.reload({ only: ['documents', 'stats'] })
+    showAlert('تم حفظ موعد التجديد. سيظهر في التقويم عند وجود تاريخ.', 'success')
+  }
+  catch (err: any) {
+    const data = err?.response?.data
+    let msg = data?.message || err?.message || 'فشل الحفظ'
+    if (data?.errors && typeof data.errors === 'object') {
+      const first = Object.values(data.errors).flat()
+      if (first.length)
+        msg = String(first[0])
+    }
+    showAlert(msg, 'error')
+  }
+  finally {
+    renewalSaving.value = false
+  }
+}
+
+function getStatusColor(status: string) {
+  const colors: Record<string, string> = {
+    active: 'success',
+    inactive: 'error',
+    pending: 'warning',
+    prospect: 'info',
+    planning: 'info',
+    todo: 'info',
+    in_progress: 'primary',
+    review: 'warning',
+    on_hold: 'warning',
+    completed: 'success',
+    cancelled: 'error',
+    draft: 'secondary',
+    sent: 'info',
+    paid: 'success',
+    overdue: 'error',
+    open: 'warning',
+    resolved: 'success',
+    closed: 'secondary',
+  }
+  return colors[status] || 'secondary'
+}
+
+function getStatusLabel(status: string) {
+  const labels: Record<string, string> = {
+    active: 'نشط',
+    inactive: 'غير نشط',
+    pending: 'قيد المراجعة',
+    prospect: 'عميل محتمل',
+  }
+  return labels[status] || 'غير محدد'
+}
+
+async function uploadDocument() {
+  const files = documentForm.file
+  if (!files || (Array.isArray(files) && files.length === 0)) {
+    showAlert('الرجاء اختيار ملف', 'warning')
+    return
+  }
+  const file = Array.isArray(files) ? files[0] : files
+  const formData = new FormData()
+  formData.append('file', file)
+  if (documentForm.name)
+    formData.append('name', documentForm.name)
+  if (documentForm.file_type)
+    formData.append('file_type', documentForm.file_type)
+  if (documentForm.notes)
+    formData.append('notes', documentForm.notes)
+  if (documentForm.renew_at)
+    formData.append('renew_at', documentForm.renew_at)
+  if (documentForm.renewal_title)
+    formData.append('renewal_title', documentForm.renewal_title)
+  if (documentForm.renewal_description)
+    formData.append('renewal_description', documentForm.renewal_description)
+
+  const id = `upload-${Date.now()}-${Math.random().toString(36).slice(2)}`
+  uploadProgressList.value.push({ id, name: file.name, progress: 0, status: 'uploading' })
+  documentUploading.value = true
+
+  const patchProgress = (p: number) => {
+    const idx = uploadProgressList.value.findIndex(x => x.id === id)
+    if (idx !== -1)
+      uploadProgressList.value[idx].progress = p
+  }
+
+  const finalizeRow = (status: 'success' | 'error', message: string) => {
+    const idx = uploadProgressList.value.findIndex(x => x.id === id)
+    if (idx !== -1) {
+      uploadProgressList.value[idx].status = status
+      uploadProgressList.value[idx].progress = status === 'success' ? 100 : uploadProgressList.value[idx].progress
+      uploadProgressList.value[idx].message = message
+    }
+    window.setTimeout(() => {
+      uploadProgressList.value = uploadProgressList.value.filter(x => x.id !== id)
+    }, status === 'success' ? 4500 : 8000)
+  }
+
+  try {
+    const xsrfFallback = String((page.props as Record<string, unknown>).csrf_token ?? '')
+    const { data } = await axios.post(`/clients/${props.client.id}/documents`, formData, {
+      headers: inertiaSameOriginHeaders(xsrfFallback),
+      onUploadProgress: (e) => {
+        const p = e.total ? Math.round((e.loaded / e.total) * 100) : 0
+        patchProgress(p)
+      },
+    })
+    const successMsg = (data && data.message) || 'تم حفظ الوثيقة في أرشيف العميل.'
+    finalizeRow('success', successMsg)
+    isUploadDialogVisible.value = false
+    uploadRenewalOpen.value = []
+    documentForm.reset()
+    documentForm.file = null
+    showAlert(successMsg, 'success')
+    await router.reload({ only: ['documents', 'stats', 'notifications'], preserveScroll: true })
+  }
+  catch (err: any) {
+    const res = err?.response
+    const data = res?.data
+    let msg = data?.message || err?.message || 'فشل الرفع'
+    if (data?.errors && typeof data.errors === 'object') {
+      const first = Object.values(data.errors).flat()
+      if (first.length)
+        msg = String(first[0])
+    }
+    finalizeRow('error', msg)
+    showAlert(msg, 'error')
+  }
+  finally {
+    documentUploading.value = false
+  }
+}
+
+async function deleteDocument(documentId: number) {
+  if (await showConfirmDelete('هل أنت متأكد من حذف هذا المستند؟')) {
+    router.delete(`/clients/${props.client.id}/documents/${documentId}`, {
+      preserveScroll: true,
+      onSuccess: () => {
+        router.reload({ only: ['documents', 'stats'] })
+      },
+    })
+  }
+}
+
+async function deleteClientById(clientId: number) {
+  if (await showConfirmDelete('هل أنت متأكد من حذف هذا العميل؟ لا يمكن التراجع عن هذا الإجراء.'))
+    router.delete(`/clients/${clientId}`, { preserveScroll: true })
+}
+
+async function deleteTask(taskId: number) {
+  if (await showConfirmDelete('هل أنت متأكد من حذف هذه المهمة؟')) {
+    router.delete(`/work/tasks/${taskId}`, {
+      preserveScroll: true,
+      onSuccess: () => {
+        router.reload({ only: ['tasks', 'stats'] })
+      },
+    })
+  }
+}
+
+async function deleteProject(projectId: number) {
+  if (await showConfirmDelete('هل أنت متأكد من حذف هذا الملف/المشروع؟')) {
+    router.delete(`/work/projects/${projectId}`, {
+      preserveScroll: true,
+      onSuccess: () => {
+        router.reload({ only: ['projects', 'stats'] })
+      },
+    })
+  }
+}
+
+async function deleteContract(contractId: number) {
+  if (await showConfirmDelete('هل أنت متأكد من حذف هذا العقد؟')) {
+    router.delete(`/work/contracts/${contractId}`, {
+      preserveScroll: true,
+      onSuccess: () => {
+        router.reload({ only: ['contracts', 'stats'] })
+      },
+    })
+  }
+}
+
+async function deleteInvoice(invoiceId: number) {
+  if (await showConfirmDelete('هل أنت متأكد من حذف هذه الفاتورة؟')) {
+    router.delete(`/finance/invoices/${invoiceId}`, {
+      preserveScroll: true,
+      onSuccess: () => {
+        router.reload({ only: ['invoices', 'stats'] })
+      },
+    })
+  }
+}
+
+function getFileIcon(mimeType: string) {
+  if (mimeType.includes('pdf'))
+    return 'tabler-file-type-pdf'
+  if (mimeType.includes('word') || mimeType.includes('document'))
+    return 'tabler-file-type-doc'
+  if (mimeType.includes('excel') || mimeType.includes('spreadsheet'))
+    return 'tabler-file-type-xls'
+  if (mimeType.includes('image'))
+    return 'tabler-photo'
+  if (mimeType.includes('zip'))
+    return 'tabler-file-zip'
+  return 'tabler-file'
+}
+
+const formatMoney = (n: number | string, currency: string) => `${Number(n).toLocaleString('ar-EG')} ${currency}`
+
+function formatActivityDate(dateStr: string) {
+  if (!dateStr)
+    return '—'
+  const d = new Date(dateStr)
+  const now = new Date()
+  const diffMs = now.getTime() - d.getTime()
+  const diffMins = Math.floor(diffMs / 60000)
+  const diffHours = Math.floor(diffMs / 3600000)
+  const diffDays = Math.floor(diffMs / 86400000)
+  if (diffMins < 1)
+    return 'الآن'
+  if (diffMins < 60)
+    return `منذ ${diffMins} دقيقة`
+  if (diffHours < 24)
+    return `منذ ${diffHours} ساعة`
+  if (diffDays < 7)
+    return `منذ ${diffDays} يوم`
+  return formatDateTime(dateStr)
+}
+
+function getPriorityColor(priority: string) {
+  const colors: Record<string, string> = {
+    low: 'success',
+    medium: 'info',
+    high: 'warning',
+    urgent: 'error',
+  }
+  return colors[priority] || 'secondary'
+}
+
+function getPriorityLabel(priority: string) {
+  const labels: Record<string, string> = {
+    low: 'منخفضة',
+    medium: 'متوسطة',
+    high: 'عالية',
+    urgent: 'عاجلة',
+  }
+  return labels[priority] || priority
+}
+
+const activityActionLabels: Record<string, string> = {
+  client_created: 'إنشاء عميل',
+  client_portal_created: 'حساب دخول للعميل',
+  client_updated: 'تحديث بيانات',
+  client_deleted: 'حذف عميل',
+  document_uploaded: 'رفع مستند',
+  document_deleted: 'حذف مستند',
+  contract_created: 'إنشاء عقد',
+  contract_updated: 'تحديث عقد',
+  contract_deleted: 'حذف عقد',
+  task_created: 'إنشاء مهمة',
+  task_updated: 'تحديث مهمة',
+  task_deleted: 'حذف مهمة',
+  project_created: 'إنشاء مشروع',
+  project_updated: 'تحديث مشروع',
+  project_deleted: 'حذف مشروع',
+  invoice_created: 'إنشاء فاتورة',
+  invoice_updated: 'تحديث فاتورة',
+  invoice_deleted: 'حذف فاتورة',
+  ticket_created: 'إنشاء تذكرة',
+  custody_created: 'إنشاء عهدة',
+  custody_updated: 'تحديث عهدة',
+  client_file_created: 'ملف عميل',
+  client_file_updated: 'تحديث ملف عميل',
+}
+
+/** تصدير ملف العميل الكامل (نفس مسار السيرفر: PDF أو جدول Excel). */
+function exportClientFull(format: 'pdf' | 'excel') {
+  goListExport(`/clients/${props.client.id}/export`, format, {})
+}
+</script>
+
+<template>
+  <Head :title="`${client.name} - بروفايل العميل`" />
+
+  <div class="premium-page-container client-profile-page client-profile-responsive" dir="rtl">
+    <ClientPortalCredentialsCard
+      v-if="portalShareBanner"
+      class="mb-5"
+      :email="portalShareBanner.email"
+      :portal-linked="portalShareBanner.portal_linked !== false"
+      :has-recoverable-password="portalShareBanner.has_password"
+      :password-display="portalPasswordRevealed && portalPasswordPlain ? portalPasswordPlain : '****'"
+      :loading="portalPasswordLoading"
+      :password-revealed="Boolean(portalPasswordRevealed && portalPasswordPlain)"
+      visual="profile"
+      @copy-email="copyTextToClipboard('البريد', portalShareBanner.email)"
+      @copy-password="copyPortalPasswordFromServer"
+      @toggle-reveal="togglePortalPasswordVisible"
+      @copy-all="copyPortalEmailAndPassword"
+      @copy-email-only="copyTextToClipboard('البريد', portalShareBanner.email)"
+    >
+      <template #intro>
+        <p v-if="portalShareBanner.variant === 'flash'">
+          بيانات دخول البوابة بعد آخر إنشاء مع حساب بوابة. كلمة المرور لا تُرسل في الصفحة؛ تُجلب عند النسخ أو الإظهار فقط لمن لديه صلاحية «كشف ونسخ كلمة مرور بوابة العميل» (يمنحها السوبر أدمن من إدارة الأدوار).
+        </p>
+        <p v-else-if="portalShareBanner.portal_linked === false">
+          بريد العميل أدناه — لا يوجد حساب بوابة (دور «عميل») مربوط بهذا البريد حالياً. لإتاحة الدخول للبوابة أنشئ الحساب عند إضافة عميل جديد أو من شاشة تعديل العميل.
+        </p>
+        <p v-else>
+          البريد ظاهر؛ كلمة المرور تظهر كـ **** حتى تطلب إظهارها أو نسخها. الصلاحية الحساسة لا تُمنح تلقائياً لكل من يعرض العميل.
+        </p>
+      </template>
+    </ClientPortalCredentialsCard>
+    <!-- Profile Header — responsive: stacked on mobile, row on desktop -->
+    <div class="page-header-wrapper mb-4 mb-sm-5">
+      <VCard class="glass-card premium-header-card client-header-card">
+        <VCardText class="client-header-inner pa-4 pa-sm-5 pa-md-6">
+          <div class="client-header-layout">
+            <div class="client-header-main">
+              <VBtn
+                icon
+                variant="tonal"
+                color="secondary"
+                size="default"
+                class="premium-back-btn flex-shrink-0 client-back-btn"
+                @click="router.visit('/clients')"
+              >
+                <VIcon icon="tabler-arrow-right" size="22" />
+              </VBtn>
+              <div class="profile-avatar-wrapper flex-shrink-0">
+                <VAvatar size="56" color="primary" variant="tonal" class="client-avatar text-h5 font-weight-bold d-sm-none">
+                  {{ client.initials }}
+                </VAvatar>
+                <VAvatar size="80" color="primary" variant="tonal" class="text-h3 font-weight-bold d-none d-sm-inline-flex">
+                  {{ client.initials }}
+                </VAvatar>
+                <div class="status-indicator" :class="client.status" />
+              </div>
+              <div class="client-header-info min-w-0 flex-grow-1">
+                <div class="d-flex align-center flex-wrap gap-2 mb-1">
+                  <h1 class="client-name text-h5 text-sm-h4 text-md-h3 font-weight-bold">
+                    {{ client.name }}
+                  </h1>
+                  <VChip
+                    :color="getStatusColor(client.status)"
+                    size="small"
+                    variant="tonal"
+                    class="status-chip-bold flex-shrink-0"
+                  >
+                    {{ client.status_label }}
+                  </VChip>
+                  <BranchChip v-if="client.branch" :branch="client.branch" />
+                </div>
+                <p v-if="client.company" class="client-company text-body-2 text-sm-body-1 text-medium-emphasis mb-0 d-flex align-center">
+                  <VIcon icon="tabler-building-skyscraper" size="16" class="me-1 me-sm-2 opacity-70 flex-shrink-0" />
+                  <span class="text-truncate">{{ client.company }}</span>
+                </p>
+                <p
+                  v-if="client.follow_up_at"
+                  class="text-body-2 text-sm-body-1 mb-0 d-flex align-center gap-1 mt-2"
+                >
+                  <VIcon
+                    icon="tabler-calendar-event"
+                    size="18"
+                    class="text-primary flex-shrink-0"
+                  />
+                  <span>
+                    موعد المتابعة:
+                    <strong>{{ formatDateTime(client.follow_up_at) }}</strong>
+                  </span>
+                </p>
+              </div>
+            </div>
+            <div class="client-actions-row d-flex flex-wrap align-center">
+              <VBtn
+                v-if="hasPermission('work.projects.create')"
+                :href="projectCreateHref"
+                prepend-icon="tabler-folder-plus"
+                variant="tonal"
+                color="primary"
+                size="small"
+                class="premium-btn client-action-btn text-none"
+              >
+                إضافة ملف عمل
+              </VBtn>
+              <VBtn
+                v-if="canUploadClientDocuments"
+                prepend-icon="tabler-cloud-upload"
+                variant="elevated"
+                color="warning"
+                size="small"
+                class="premium-btn client-action-btn text-none"
+                @click="goToDocumentsAndUpload"
+              >
+                إضافة ملف
+              </VBtn>
+              <VBtn
+                :href="`/finance/reports/client-statement?client_id=${client.id}`"
+                prepend-icon="tabler-report-money"
+                variant="tonal"
+                color="primary"
+                size="small"
+                class="premium-btn client-action-btn text-none"
+              >
+                كشف حساب
+              </VBtn>
+              <VMenu v-if="hasPermission('clients.export')">
+                <template #activator="{ props: menuProps }">
+                  <VBtn
+                    v-bind="menuProps"
+                    prepend-icon="tabler-download"
+                    variant="tonal"
+                    color="secondary"
+                    size="small"
+                    class="premium-btn client-action-btn text-none"
+                  >
+                    تصدير الملف
+                  </VBtn>
+                </template>
+                <VList density="compact">
+                  <VListItem @click="exportClientFull('pdf')">
+                    <template #prepend>
+                      <VIcon icon="tabler-file-type-pdf" color="error" class="me-2" />
+                    </template>
+                    <VListItemTitle>ملف PDF</VListItemTitle>
+                  </VListItem>
+                  <VListItem
+                    :href="`/clients/${client.id}/export?format=html`"
+                    target="_blank"
+                    rel="noopener"
+                  >
+                    <template #prepend>
+                      <VIcon icon="tabler-printer" color="primary" class="me-2" />
+                    </template>
+                    <VListItemTitle>طباعة / معاينة</VListItemTitle>
+                  </VListItem>
+                  <VListItem @click="exportClientFull('excel')">
+                    <template #prepend>
+                      <VIcon icon="tabler-file-spreadsheet" color="success" class="me-2" />
+                    </template>
+                    <VListItemTitle>جدول Excel</VListItemTitle>
+                  </VListItem>
+                </VList>
+              </VMenu>
+              <VBtn
+                v-if="hasPermission('clients.edit')"
+                :href="`/clients/${client.id}/edit`"
+                prepend-icon="tabler-edit"
+                color="primary"
+                variant="elevated"
+                size="small"
+                class="premium-btn client-action-btn text-none"
+              >
+                تعديل
+              </VBtn>
+              <VBtn
+                v-if="hasPermission('clients.delete')"
+                variant="tonal"
+                color="error"
+                prepend-icon="tabler-trash"
+                size="small"
+                class="premium-btn client-action-btn text-none"
+                @click="deleteClientById(client.id)"
+              >
+                حذف
+              </VBtn>
+            </div>
+          </div>
+        </VCardText>
+      </VCard>
+    </div>
+
+    <!-- Stats summary row — compact on mobile -->
+    <VRow class="client-stats-row match-height mb-3 mb-sm-4">
+      <VCol cols="4" sm="4" md="2">
+        <VCard class="glass-card stat-card primary-gradient client-stat-card">
+          <VCardText class="stat-card-inner pa-3 pa-sm-4 text-center">
+            <div class="stat-icon-wrapper mx-auto mb-1 mb-sm-2 shadow-sm">
+              <VIcon icon="tabler-folder" size="20" class="d-sm-none" />
+              <VIcon icon="tabler-folder" size="24" class="d-none d-sm-inline" />
+            </div>
+            <h3 class="text-h5 text-sm-h4 font-weight-bold counter-value">
+              {{ stats.projects_count }}
+            </h3>
+            <p class="text-caption text-sm-overline mb-0 opacity-70">
+              الملفات
+            </p>
+          </VCardText>
+        </VCard>
+      </VCol>
+      <VCol cols="4" sm="4" md="2">
+        <VCard class="glass-card stat-card info-gradient client-stat-card">
+          <VCardText class="stat-card-inner pa-3 pa-sm-4 text-center">
+            <div class="stat-icon-wrapper mx-auto mb-1 mb-sm-2 shadow-sm">
+              <VIcon icon="tabler-file-invoice" size="20" class="d-sm-none" />
+              <VIcon icon="tabler-file-invoice" size="24" class="d-none d-sm-inline" />
+            </div>
+            <h3 class="text-h5 text-sm-h4 font-weight-bold counter-value">
+              {{ stats.invoices_count }}
+            </h3>
+            <p class="text-caption text-sm-overline mb-0 opacity-70">
+              الفواتير
+            </p>
+          </VCardText>
+        </VCard>
+      </VCol>
+      <VCol cols="4" sm="4" md="2">
+        <VCard class="glass-card stat-card success-gradient client-stat-card">
+          <VCardText class="stat-card-inner pa-3 pa-sm-4 text-center">
+            <div class="stat-icon-wrapper mx-auto mb-1 mb-sm-2 shadow-sm">
+              <VIcon icon="tabler-certificate" size="20" class="d-sm-none" />
+              <VIcon icon="tabler-certificate" size="24" class="d-none d-sm-inline" />
+            </div>
+            <h3 class="text-h5 text-sm-h4 font-weight-bold counter-value">
+              {{ stats.contracts_count }}
+            </h3>
+            <p class="text-caption text-sm-overline mb-0 opacity-70">
+              العقود
+            </p>
+          </VCardText>
+        </VCard>
+      </VCol>
+      <VCol cols="4" sm="4" md="2">
+        <VCard class="glass-card stat-card warning-gradient client-stat-card">
+          <VCardText class="stat-card-inner pa-3 pa-sm-4 text-center">
+            <div class="stat-icon-wrapper mx-auto mb-1 mb-sm-2 shadow-sm">
+              <VIcon icon="tabler-file-text" size="20" class="d-sm-none" />
+              <VIcon icon="tabler-file-text" size="24" class="d-none d-sm-inline" />
+            </div>
+            <h3 class="text-h5 text-sm-h4 font-weight-bold counter-value">
+              {{ stats.documents_count }}
+            </h3>
+            <p class="text-caption text-sm-overline mb-0 opacity-70">
+              المستندات
+            </p>
+          </VCardText>
+        </VCard>
+      </VCol>
+      <VCol cols="4" sm="4" md="2">
+        <VCard class="glass-card stat-card secondary-gradient client-stat-card">
+          <VCardText class="stat-card-inner pa-3 pa-sm-4 text-center">
+            <div class="stat-icon-wrapper mx-auto mb-1 mb-sm-2 shadow-sm">
+              <VIcon icon="tabler-ticket" size="20" class="d-sm-none" />
+              <VIcon icon="tabler-ticket" size="24" class="d-none d-sm-inline" />
+            </div>
+            <h3 class="text-h5 text-sm-h4 font-weight-bold counter-value">
+              {{ stats.tickets_count }}
+            </h3>
+            <p class="text-caption text-sm-overline mb-0 opacity-70">
+              الشكاوي
+            </p>
+          </VCardText>
+        </VCard>
+      </VCol>
+      <VCol cols="4" sm="4" md="2">
+        <VCard class="glass-card stat-card error-gradient client-stat-card">
+          <VCardText class="stat-card-inner pa-3 pa-sm-4 text-center">
+            <div class="stat-icon-wrapper mx-auto mb-1 mb-sm-2 shadow-sm">
+              <VIcon icon="tabler-checklist" size="20" class="d-sm-none" />
+              <VIcon icon="tabler-checklist" size="24" class="d-none d-sm-inline" />
+            </div>
+            <h3 class="text-h5 text-sm-h4 font-weight-bold counter-value">
+              {{ stats.tasks_count }}
+            </h3>
+            <p class="text-caption text-sm-overline mb-0 opacity-70">
+              المهام
+            </p>
+          </VCardText>
+        </VCard>
+      </VCol>
+    </VRow>
+
+    <!-- Tabs — scrollable on mobile -->
+    <VCard class="glass-card client-tabs-card mt-4 mt-sm-6">
+      <div class="client-tabs-wrapper">
+        <VTabs
+          v-model="currentTab"
+          class="premium-tabs client-tabs-responsive"
+          slider-color="primary"
+          height="56"
+          grow
+        >
+          <VTab value="overview" class="premium-tab client-tab-item">
+            <VIcon icon="tabler-info-circle" class="me-1 me-md-2" size="18" />
+            <span class="d-none d-sm-inline">نظرة عامة</span>
+            <span class="d-inline d-sm-none">النظرة</span>
+          </VTab>
+          <VTab value="projects" class="premium-tab client-tab-item">
+            <VIcon icon="tabler-folder" class="me-1 me-md-2" size="18" />
+            الملفات
+            <VChip v-if="stats.projects_count" size="x-small" label class="ms-1" color="primary">
+              {{ stats.projects_count }}
+            </VChip>
+          </VTab>
+          <VTab value="tasks" class="premium-tab client-tab-item">
+            <VIcon icon="tabler-checklist" class="me-1 me-md-2" size="18" />
+            المهام
+            <VChip v-if="stats.tasks_count" size="x-small" label class="ms-1" color="error">
+              {{ stats.tasks_count }}
+            </VChip>
+          </VTab>
+          <VTab value="invoices" class="premium-tab client-tab-item">
+            <VIcon icon="tabler-file-invoice" class="me-1 me-md-2" size="18" />
+            الفواتير
+            <VChip v-if="stats.invoices_count" size="x-small" label class="ms-1" color="info">
+              {{ stats.invoices_count }}
+            </VChip>
+          </VTab>
+          <VTab value="contracts" class="premium-tab client-tab-item">
+            <VIcon icon="tabler-certificate" class="me-1 me-md-2" size="18" />
+            العقود
+            <VChip v-if="stats.contracts_count" size="x-small" label class="ms-1" color="success">
+              {{ stats.contracts_count }}
+            </VChip>
+          </VTab>
+          <VTab value="documents" class="premium-tab client-tab-item">
+            <VIcon icon="tabler-cloud-lock" class="me-1 me-md-2" size="18" />
+            المستندات
+            <VChip v-if="stats.documents_count" size="x-small" label class="ms-1" color="warning">
+              {{ stats.documents_count }}
+            </VChip>
+          </VTab>
+          <VTab value="activity" class="premium-tab client-tab-item">
+            <VIcon icon="tabler-activity" class="me-1 me-md-2" size="18" />
+            السجل
+            <VChip v-if="activities.length" size="x-small" label class="ms-1" color="primary">
+              {{ activities.length }}
+            </VChip>
+          </VTab>
+        </VTabs>
+      </div>
+
+      <VDivider class="client-tab-divider" />
+
+      <VWindow v-model="currentTab">
+        <VWindowItem value="overview">
+          <VCardText class="client-tab-content pa-4 pa-sm-6 pa-md-8">
+            <VRow>
+              <VCol cols="12" md="7">
+                <div class="premium-section-header mb-4 mb-sm-6">
+                  <VIcon icon="tabler-address-book" class="me-2 text-primary" />
+                  <span class="text-h6 font-weight-bold text-primary">تفاصيل التواصل والبيانات الأساسية</span>
+                </div>
+
+                <div class="premium-info-grid">
+                  <div class="info-item-wide d-flex align-center p-4 rounded-lg bg-surface-light mb-4">
+                    <div class="info-icon-medium primary-gradient me-4">
+                      <VIcon icon="tabler-mail" size="24" />
+                    </div>
+                    <div class="d-flex flex-column">
+                      <span class="text-caption client-label">البريد الإلكتروني</span>
+                      <a :href="`mailto:${client.email}`" class="text-h6 text-primary text-decoration-none font-weight-bold">
+                        {{ client.email }}
+                      </a>
+                    </div>
+                  </div>
+
+                  <div class="d-flex flex-wrap gap-4">
+                    <div v-if="client.phone" class="info-item-box d-flex align-center p-4 rounded-lg bg-surface-light flex-grow-1">
+                      <div class="info-icon-small success-gradient me-3">
+                        <VIcon icon="tabler-phone" size="18" />
+                      </div>
+                      <div class="d-flex flex-column">
+                        <span class="text-caption client-label">رقم الهاتف</span>
+                        <span class="text-body-1 font-weight-bold text-success">{{ client.phone }}</span>
+                      </div>
+                    </div>
+
+                    <div v-if="client.website" class="info-item-box d-flex align-center p-4 rounded-lg bg-surface-light flex-grow-1">
+                      <div class="info-icon-small info-gradient me-3">
+                        <VIcon icon="tabler-world" size="18" />
+                      </div>
+                      <div class="d-flex flex-column">
+                        <span class="text-caption client-label">الموقع الإلكتروني</span>
+                        <a :href="client.website" target="_blank" class="text-body-1 font-weight-bold text-info text-decoration-none">
+                          {{ client.website?.replace(/^https?:\/\//, '') }}
+                        </a>
+                      </div>
+                    </div>
+                  </div>
+
+                  <div v-if="client.address" class="info-item-wide d-flex align-center p-4 rounded-lg bg-surface-light mt-4 mb-4">
+                    <div class="info-icon-small warning-gradient me-3">
+                      <VIcon icon="tabler-map-pin" size="18" />
+                    </div>
+                    <div class="d-flex flex-column">
+                      <span class="text-caption client-label">العنوان الجغرافي</span>
+                      <span class="text-body-1 font-weight-medium">{{ client.address }}</span>
+                    </div>
+                  </div>
+
+                  <div class="d-flex flex-wrap gap-4 mt-2">
+                    <div class="info-item-box d-flex align-center p-4 rounded-lg bg-surface-light flex-grow-1 activity-type-block">
+                      <div class="info-icon-small secondary-gradient me-3">
+                        <VIcon icon="tabler-briefcase" size="20" />
+                      </div>
+                      <div class="d-flex flex-column min-w-0">
+                        <span class="text-caption client-label mb-1">نوع النشاط التجاري</span>
+                        <span class="text-body-1 font-weight-bold">{{ client.activity_type || 'غير محدد' }}</span>
+                      </div>
+                    </div>
+
+                    <div v-if="client.tax_number" class="info-item-box d-flex align-center p-4 rounded-lg bg-surface-light flex-grow-1">
+                      <div class="info-icon-small error-gradient me-3">
+                        <VIcon icon="tabler-receipt" size="18" />
+                      </div>
+                      <div class="d-flex flex-column">
+                        <span class="text-caption client-label">الرقم الضريبي</span>
+                        <span class="text-body-1 font-weight-bold text-error">{{ client.tax_number }}</span>
+                      </div>
+                    </div>
+                  </div>
+
+                  <div
+                    v-if="client.settlement_file_number || client.settlement_legal_entity || client.settlement_ats || client.settlement_period || client.settlement_work_code || client.settlement_qm || client.settlement_activity || client.settlement_client_phone || client.settlement_phone_number || client.settlement_funder_name || client.settlement_funder_address || client.settlement_mailing_address || client.settlement_declaration_signature || client.settlement_card_number"
+                    class="mt-6"
+                  >
+                    <h4 class="text-subtitle-1 font-weight-bold mb-3">
+                      بيانات التسوية
+                    </h4>
+                    <VRow dense>
+                      <VCol v-if="client.settlement_file_number" cols="12" sm="6" md="4">
+                        <strong>رقم الملف:</strong> {{ client.settlement_file_number }}
+                      </VCol>
+                      <VCol v-if="client.settlement_legal_entity" cols="12" sm="6" md="4">
+                        <strong>الكيان القانوني:</strong> {{ client.settlement_legal_entity }}
+                      </VCol>
+                      <VCol v-if="client.settlement_ats" cols="12" sm="6" md="4">
+                        <strong>معرّف ATS (النظام):</strong> {{ client.settlement_ats }}
+                      </VCol>
+                      <VCol v-if="client.settlement_period" cols="12" sm="6" md="4">
+                        <strong>الفترة:</strong> {{ client.settlement_period }}
+                      </VCol>
+                      <VCol v-if="client.settlement_work_code" cols="12" sm="6" md="4">
+                        <strong>كود العمل:</strong> {{ client.settlement_work_code }}
+                      </VCol>
+                      <VCol v-if="client.settlement_qm" cols="12" sm="6" md="4">
+                        <strong>معرّف QM (الجودة):</strong> {{ client.settlement_qm }}
+                      </VCol>
+                      <VCol v-if="client.settlement_activity" cols="12" sm="6" md="4">
+                        <strong>نشاط التسوية:</strong> {{ client.settlement_activity }}
+                      </VCol>
+                      <VCol v-if="client.settlement_client_phone" cols="12" sm="6" md="4">
+                        <strong>هاتف العميل:</strong> {{ client.settlement_client_phone }}
+                      </VCol>
+                      <VCol v-if="client.settlement_phone_number" cols="12" sm="6" md="4">
+                        <strong>رقم الهاتف:</strong> {{ client.settlement_phone_number }}
+                      </VCol>
+                      <VCol v-if="client.settlement_funder_name" cols="12" sm="6" md="4">
+                        <strong>اسم الممول:</strong> {{ client.settlement_funder_name }}
+                      </VCol>
+                      <VCol v-if="client.settlement_funder_address" cols="12" md="6">
+                        <strong>عنوان الممول:</strong> {{ client.settlement_funder_address }}
+                      </VCol>
+                      <VCol v-if="client.settlement_mailing_address" cols="12" md="6">
+                        <strong>عنوان المراسلات:</strong> {{ client.settlement_mailing_address }}
+                      </VCol>
+                      <VCol v-if="client.settlement_declaration_signature" cols="12" sm="6" md="4">
+                        <strong>توقيع الإقرار:</strong> {{ client.settlement_declaration_signature }}
+                      </VCol>
+                      <VCol v-if="client.settlement_card_number" cols="12" sm="6" md="4">
+                        <strong>رقم البطاقة:</strong> {{ client.settlement_card_number }}
+                      </VCol>
+                    </VRow>
+                  </div>
+                </div>
+              </VCol>
+
+              <VCol cols="12" md="5">
+                <VCard
+                  class="admin-notes-panel h-100"
+                  elevation="0"
+                  variant="flat"
+                >
+                  <div class="admin-notes-panel__shell h-100 d-flex flex-column">
+                    <div class="admin-notes-panel__accent" aria-hidden="true" />
+                    <VCardText class="admin-notes-panel__outer pa-5 pa-sm-6 pa-md-7 flex-grow-1 d-flex flex-column">
+                      <div class="d-flex align-start justify-space-between gap-3 flex-wrap mb-5">
+                        <div class="d-flex align-start gap-3 min-w-0 flex-grow-1">
+                          <div class="admin-notes-panel__icon-ring flex-shrink-0">
+                            <VIcon icon="tabler-notebook" size="22" class="text-warning" />
+                          </div>
+                          <div class="min-w-0 pt-0">
+                            <div class="d-flex align-center flex-wrap gap-2 mb-1">
+                              <h3 class="admin-notes-panel__heading text-h6 font-weight-bold mb-0">
+                                ملاحظات إدارية
+                              </h3>
+                              <VChip
+                                size="x-small"
+                                variant="tonal"
+                                color="warning"
+                                class="admin-notes-panel__chip font-weight-medium"
+                              >
+                                للفريق الداخلي
+                              </VChip>
+                            </div>
+                            <p class="admin-notes-panel__lead text-caption text-medium-emphasis mb-0 lh-md">
+                              تظهر هنا فقط داخل النظام — استخدمها للمتابعة والتنسيق بين الأقسام.
+                            </p>
+                          </div>
+                        </div>
+                        <VBtn
+                          v-if="hasPermission('clients.edit')"
+                          :href="`/clients/${client.id}/edit#admin-notes-section`"
+                          variant="tonal"
+                          color="primary"
+                          size="small"
+                          prepend-icon="tabler-pencil"
+                          class="admin-notes-panel__edit-btn flex-shrink-0"
+                        >
+                          تعديل
+                        </VBtn>
+                      </div>
+
+                      <div
+                        class="admin-notes-panel__sheet flex-grow-1 d-flex flex-column"
+                        :class="{ 'admin-notes-panel__sheet--empty': !client.notes }"
+                      >
+                        <template v-if="client.notes">
+                          <div class="admin-notes-panel__scroll">
+                            <p class="admin-notes-text mb-0">
+                              {{ client.notes }}
+                            </p>
+                          </div>
+                        </template>
+                        <div
+                          v-else
+                          class="admin-notes-empty flex-grow-1 d-flex flex-column align-center justify-center px-4 py-6 py-md-8"
+                        >
+                          <DsEmptyState
+                            compact
+                            title="لا توجد ملاحظات بعد"
+                            description="سجّل نقاط المتابعة، تفضيلات التواصل، أو أي تفاصيل تساعد الفريق عند التعامل مع العميل."
+                            icon="tabler-notes-off"
+                          >
+                            <VBtn
+                              v-if="hasPermission('clients.edit')"
+                              :href="`/clients/${client.id}/edit#admin-notes-section`"
+                              color="warning"
+                              variant="flat"
+                              size="default"
+                              prepend-icon="tabler-plus"
+                              class="premium-btn admin-notes-empty__cta"
+                            >
+                              إضافة ملاحظات
+                            </VBtn>
+                          </DsEmptyState>
+                        </div>
+                      </div>
+                    </VCardText>
+                  </div>
+                </VCard>
+              </VCol>
+            </VRow>
+          </VCardText>
+        </VWindowItem>
+
+        <!-- Projects -->
+        <VWindowItem value="projects">
+          <VCardText class="client-tab-content pa-4 pa-sm-6 pa-md-8">
+            <DsEmptyState
+              v-if="!projects.length"
+              title="لا توجد ملفات نشطة"
+              description="لم يُنشأ بعد أي ملف عمل لهذا العميل. أنشئ ملفاً رسمياً ثم يمكنك ربط المهام به."
+              icon="tabler-folder-off"
+            >
+              <div class="d-flex flex-column flex-sm-row gap-3 align-stretch align-sm-center justify-center flex-wrap">
+                <VBtn
+                  v-if="hasPermission('work.projects.create')"
+                  :href="projectCreateHref"
+                  color="primary"
+                  size="large"
+                  prepend-icon="tabler-folder-plus"
+                  class="premium-btn"
+                >
+                  إنشاء ملف جديد
+                </VBtn>
+                <VBtn
+                  v-if="canUploadClientDocuments"
+                  color="warning"
+                  variant="tonal"
+                  size="large"
+                  prepend-icon="tabler-cloud-upload"
+                  class="premium-btn"
+                  @click="goToDocumentsAndUpload"
+                >
+                  إضافة ملف للأرشيف
+                </VBtn>
+              </div>
+            </DsEmptyState>
+            <div v-else>
+              <div class="d-flex flex-column flex-sm-row justify-space-between align-stretch align-sm-center gap-3 mb-4 mb-sm-6">
+                <div class="premium-section-header">
+                  <VIcon icon="tabler-folder" class="me-2 text-primary" />
+                  <span class="text-h6 text-sm-h5 font-weight-bold">الملفات المتعاقد عليها</span>
+                </div>
+                <div class="d-flex flex-wrap gap-2 align-self-start align-self-sm-center">
+                  <VBtn
+                    v-if="hasPermission('work.projects.create')"
+                    :href="projectCreateHref"
+                    color="primary"
+                    size="small"
+                    prepend-icon="tabler-folder-plus"
+                    class="premium-btn"
+                  >
+                    إنشاء ملف جديد
+                  </VBtn>
+                  <VBtn
+                    v-if="canUploadClientDocuments"
+                    color="warning"
+                    variant="tonal"
+                    size="small"
+                    prepend-icon="tabler-cloud-upload"
+                    class="premium-btn"
+                    @click="goToDocumentsAndUpload"
+                  >
+                    إضافة ملف
+                  </VBtn>
+                </div>
+              </div>
+
+              <!-- Mobile: card list -->
+              <div class="client-mobile-list d-md-none">
+                <VCard v-for="p in projects" :key="p.id" class="client-list-card mb-3" variant="tonal">
+                  <VCardText class="pa-4">
+                    <div class="d-flex justify-space-between align-start gap-2">
+                      <div class="min-w-0 flex-grow-1">
+                        <div class="text-body-1 font-weight-bold opacity-70 mb-1">
+                          {{ p.code }}
+                        </div>
+                        <div class="text-subtitle-1 font-weight-bold mb-2">
+                          {{ p.name }}
+                        </div>
+                        <VChip :color="getStatusColor(p.status)" size="x-small" variant="elevated" class="mb-2">
+                          {{ p.status_label }}
+                        </VChip>
+                        <VProgressLinear :model-value="p.progress" color="primary" height="6" rounded class="mb-2" />
+                        <span class="text-caption">{{ formatDate(p.start_date) }} – {{ formatDate(p.end_date) }}</span>
+                      </div>
+                      <div class="d-flex flex-column gap-1 flex-shrink-0 touch-actions">
+                        <VBtn :href="p.url" icon size="small" variant="tonal" color="primary" min-width="44" min-height="44">
+                          <VIcon icon="tabler-eye" size="20" />
+                        </VBtn>
+                        <VBtn v-if="hasPermission('work.projects.edit')" :href="p.edit_url" icon size="small" variant="tonal" color="info" min-width="44" min-height="44">
+                          <VIcon icon="tabler-edit" size="20" />
+                        </VBtn>
+                        <VBtn v-if="hasPermission('work.projects.delete')" icon size="small" variant="tonal" color="error" min-width="44" min-height="44" @click="deleteProject(p.id)">
+                          <VIcon icon="tabler-trash" size="20" />
+                        </VBtn>
+                      </div>
+                    </div>
+                  </VCardText>
+                </VCard>
+              </div>
+
+              <div class="premium-table-container client-table-wrap d-none d-md-block">
+                <VTable class="premium-data-table" hover>
+                  <thead>
+                    <tr>
+                      <th>الكود</th>
+                      <th>اسم المشروع</th>
+                      <th>الحالة</th>
+                      <th>التقدم</th>
+                      <th>الجدول الزمني</th>
+                      <th class="text-end">
+                        إجراءات
+                      </th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <tr v-for="p in projects" :key="p.id">
+                      <td class="font-weight-bold opacity-70">
+                        {{ p.code }}
+                      </td>
+                      <td>
+                        <div class="font-weight-bold text-h6">
+                          {{ p.name }}
+                        </div>
+                      </td>
+                      <td>
+                        <VChip :color="getStatusColor(p.status)" size="small" variant="elevated" class="status-chip-bold">
+                          {{ p.status_label }}
+                        </VChip>
+                      </td>
+                      <td class="client-detail-col">
+                        <div class="d-flex align-center gap-3">
+                          <VProgressLinear
+                            :model-value="p.progress"
+                            color="primary"
+                            height="10"
+                            rounded
+                            class="premium-progress"
+                          />
+                          <span class="text-caption font-weight-bold">{{ p.progress }}%</span>
+                        </div>
+                      </td>
+                      <td>
+                        <div class="d-flex flex-column">
+                          <span class="text-caption">من: {{ formatDate(p.start_date) }}</span>
+                          <span class="text-caption">إلى: {{ formatDate(p.end_date) }}</span>
+                        </div>
+                      </td>
+                      <td class="text-end">
+                        <div class="d-flex align-center justify-end gap-1">
+                          <VTooltip text="عرض">
+                            <template #activator="{ props: tProps }">
+                              <VBtn v-bind="tProps" :href="p.url" icon variant="text" color="primary" size="small">
+                                <VIcon icon="tabler-eye" size="20" />
+                              </VBtn>
+                            </template>
+                          </VTooltip>
+                          <VTooltip v-if="hasPermission('work.projects.edit')" text="تعديل">
+                            <template #activator="{ props: tProps }">
+                              <VBtn v-bind="tProps" :href="p.edit_url" icon variant="text" color="info" size="small">
+                                <VIcon icon="tabler-edit" size="20" />
+                              </VBtn>
+                            </template>
+                          </VTooltip>
+                          <VTooltip v-if="hasPermission('work.projects.delete')" text="حذف">
+                            <template #activator="{ props: tProps }">
+                              <VBtn v-bind="tProps" icon variant="text" color="error" size="small" @click="deleteProject(p.id)">
+                                <VIcon icon="tabler-trash" size="20" />
+                              </VBtn>
+                            </template>
+                          </VTooltip>
+                        </div>
+                      </td>
+                    </tr>
+                  </tbody>
+                </VTable>
+              </div>
+            </div>
+          </VCardText>
+        </VWindowItem>
+
+        <!-- Tasks -->
+        <VWindowItem value="tasks">
+          <VCardText class="client-tab-content pa-4 pa-sm-6 pa-md-8">
+            <VAlert
+              v-if="hasPermission('work.tasks.create') && !canCreateTasks"
+              type="warning"
+              variant="tonal"
+              prominent
+              border="start"
+              class="mb-6 client-gate-alert"
+            >
+              <div class="d-flex flex-column flex-sm-row align-start align-sm-center gap-3">
+                <div class="flex-grow-1">
+                  <div class="text-subtitle-1 font-weight-bold mb-1">
+                    أنشئ ملف عمل للعميل أولاً
+                  </div>
+                  <p class="text-body-2 mb-0 opacity-90">
+                    المهام تُربط بملف عمل (مشروع). أنشئ ملفاً من تبويب «الملفات» أو الزر «إضافة ملف عمل» أعلى الصفحة، ثم عد لتبويب المهام.
+                  </p>
+                </div>
+                <div class="d-flex flex-column flex-sm-row gap-2 flex-shrink-0">
+                  <VBtn
+                    v-if="hasPermission('work.projects.create')"
+                    color="primary"
+                    prepend-icon="tabler-folder-plus"
+                    class="text-none"
+                    :href="projectCreateHref"
+                  >
+                    إنشاء ملف عمل
+                  </VBtn>
+                  <VBtn
+                    variant="tonal"
+                    color="secondary"
+                    prepend-icon="tabler-folders"
+                    class="text-none"
+                    @click="goToProjectsTab"
+                  >
+                    تبويب الملفات
+                  </VBtn>
+                </div>
+              </div>
+            </VAlert>
+
+            <DsEmptyState
+              v-if="!tasks.length"
+              title="لا توجد مهام لهذا العميل"
+              description="لم تُسجّل مهام مرتبطة بهذا العميل بعد — أو لا يمكن إنشاء مهام حتى يوجد ملف عمل."
+              icon="tabler-checklist"
+            >
+              <VBtn
+                v-if="canCreateTasks"
+                :href="taskCreateHref"
+                color="error"
+                size="large"
+                prepend-icon="tabler-plus"
+                class="premium-btn"
+              >
+                إنشاء مهمة جديدة
+              </VBtn>
+            </DsEmptyState>
+            <div v-else>
+              <div class="d-flex flex-column flex-sm-row justify-space-between align-stretch align-sm-center gap-3 mb-4 mb-sm-6">
+                <div class="premium-section-header">
+                  <VIcon icon="tabler-checklist" class="me-2 text-error" />
+                  <span class="text-h6 text-sm-h5 font-weight-bold">قائمة المهام والمسؤوليات</span>
+                </div>
+                <VBtn
+                  v-if="canCreateTasks"
+                  :href="taskCreateHref"
+                  color="error"
+                  size="small"
+                  prepend-icon="tabler-plus"
+                  class="premium-btn align-self-start align-self-sm-center"
+                >
+                  إضافة مهمة
+                </VBtn>
+              </div>
+
+              <div class="client-mobile-list d-md-none">
+                <VCard v-for="task in tasks" :key="task.id" class="client-list-card mb-3" variant="tonal">
+                  <VCardText class="pa-4">
+                    <div class="d-flex justify-space-between align-start gap-2">
+                      <div class="min-w-0 flex-grow-1">
+                        <div class="text-subtitle-1 font-weight-bold mb-1">
+                          {{ task.name }}
+                        </div>
+                        <span class="text-caption opacity-70">{{ task.project?.name || '—' }}</span>
+                        <div class="d-flex gap-1 mt-2 flex-wrap">
+                          <VChip :color="getPriorityColor(task.priority)" size="x-small" variant="elevated">
+                            {{ getPriorityLabel(task.priority) }}
+                          </VChip>
+                          <VChip :color="getStatusColor(task.status)" size="x-small" variant="tonal">
+                            {{ task.status_label }}
+                          </VChip>
+                        </div>
+                        <span :class="{ 'text-error font-weight-bold': new Date(task.due_date || '') < new Date() }" class="text-caption d-block mt-1">{{ formatDate(task.due_date) }}</span>
+                      </div>
+                      <div class="d-flex flex-column gap-1 flex-shrink-0 touch-actions">
+                        <VBtn :href="task.url" icon size="small" variant="tonal" color="primary" min-width="44" min-height="44">
+                          <VIcon icon="tabler-eye" size="20" />
+                        </VBtn>
+                        <VBtn v-if="hasPermission('work.tasks.edit')" :href="task.edit_url" icon size="small" variant="tonal" color="info" min-width="44" min-height="44">
+                          <VIcon icon="tabler-edit" size="20" />
+                        </VBtn>
+                        <VBtn v-if="hasPermission('work.tasks.delete')" icon size="small" variant="tonal" color="error" min-width="44" min-height="44" @click="deleteTask(task.id)">
+                          <VIcon icon="tabler-trash" size="20" />
+                        </VBtn>
+                      </div>
+                    </div>
+                  </VCardText>
+                </VCard>
+              </div>
+
+              <div class="premium-table-container client-table-wrap d-none d-md-block">
+                <VTable class="premium-data-table" hover>
+                  <thead>
+                    <tr>
+                      <th>المهمة</th>
+                      <th>المشروع المرتبط</th>
+                      <th>الأولوية</th>
+                      <th>الحالة</th>
+                      <th>الاستحقاق</th>
+                      <th class="text-end">
+                        إجراءات
+                      </th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <tr v-for="task in tasks" :key="task.id">
+                      <td>
+                        <div class="font-weight-bold text-h6">
+                          {{ task.name }}
+                        </div>
+                      </td>
+                      <td>
+                        <span class="opacity-70 text-body-1">{{ task.project?.name || '—' }}</span>
+                      </td>
+                      <td>
+                        <VChip :color="getPriorityColor(task.priority)" size="small" variant="elevated" class="status-chip-bold">
+                          {{ getPriorityLabel(task.priority) }}
+                        </VChip>
+                      </td>
+                      <td>
+                        <VChip :color="getStatusColor(task.status)" size="small" variant="tonal" class="font-weight-bold">
+                          {{ task.status_label }}
+                        </VChip>
+                      </td>
+                      <td>
+                        <span :class="{ 'text-error font-weight-bold': new Date(task.due_date || '') < new Date() }" class="text-body-2">
+                          {{ formatDate(task.due_date) }}
+                        </span>
+                      </td>
+                      <td class="text-end">
+                        <div class="d-flex align-center justify-end gap-1">
+                          <VBtn icon variant="text" color="primary" :href="task.url">
+                            <VIcon icon="tabler-eye" size="20" />
+                          </VBtn>
+                          <VBtn v-if="hasPermission('work.tasks.edit')" icon variant="text" color="info" :href="task.edit_url">
+                            <VIcon icon="tabler-edit" size="20" />
+                          </VBtn>
+                          <VBtn v-if="hasPermission('work.tasks.delete')" icon variant="text" color="error" @click="deleteTask(task.id)">
+                            <VIcon icon="tabler-trash" size="20" />
+                          </VBtn>
+                        </div>
+                      </td>
+                    </tr>
+                  </tbody>
+                </VTable>
+              </div>
+            </div>
+          </VCardText>
+        </VWindowItem>
+
+        <!-- Invoices -->
+        <VWindowItem value="invoices">
+          <VCardText class="client-tab-content pa-4 pa-sm-6 pa-md-8">
+            <DsEmptyState
+              v-if="!invoices.length"
+              title="لا توجد فواتير مالية"
+              description="لم يُصدر بعد أي مطالبة مالية مسجّلة لهذا العميل في النظام."
+              icon="tabler-file-invoice-off"
+            >
+              <VBtn :href="invoiceCreateHref" color="info" size="large" prepend-icon="tabler-plus" class="premium-btn">
+                إنشاء فاتورة جديدة
+              </VBtn>
+            </DsEmptyState>
+            <div v-else>
+              <div class="d-flex flex-column flex-sm-row justify-space-between align-stretch align-sm-center gap-3 mb-4 mb-sm-6">
+                <div class="premium-section-header">
+                  <VIcon icon="tabler-file-invoice" class="me-2 text-info" />
+                  <span class="text-h6 text-sm-h5 font-weight-bold">الفواتير المستحقة والمسددة</span>
+                </div>
+                <VBtn :href="invoiceCreateHref" color="info" size="small" prepend-icon="tabler-plus" class="premium-btn align-self-start align-self-sm-center">
+                  إنشاء فاتورة
+                </VBtn>
+              </div>
+
+              <div class="client-mobile-list d-md-none">
+                <VCard v-for="inv in invoices" :key="inv.id" class="client-list-card mb-3" variant="tonal">
+                  <VCardText class="pa-4">
+                    <div class="d-flex justify-space-between align-start gap-2">
+                      <div class="min-w-0 flex-grow-1">
+                        <div class="text-body-1 font-weight-bold mb-1">
+                          {{ inv.invoice_number }}
+                        </div>
+                        <span class="text-subtitle-1 font-weight-bold text-info">{{ formatMoney(inv.total, inv.currency) }}</span>
+                        <VChip :color="getStatusColor(inv.status)" size="x-small" variant="elevated" class="mt-2 d-block w-fit">
+                          {{ inv.status_label }}
+                        </VChip>
+                        <span class="text-caption d-block mt-1">{{ formatDate(inv.invoice_date) }} – {{ formatDate(inv.due_date) }}</span>
+                      </div>
+                      <div class="d-flex flex-column gap-1 flex-shrink-0 touch-actions">
+                        <VBtn :href="inv.url" icon size="small" variant="tonal" color="primary" min-width="44" min-height="44">
+                          <VIcon icon="tabler-eye" size="20" />
+                        </VBtn>
+                        <VBtn v-if="hasPermission('finance.invoices.edit')" :href="inv.edit_url" icon size="small" variant="tonal" color="info" min-width="44" min-height="44">
+                          <VIcon icon="tabler-edit" size="20" />
+                        </VBtn>
+                        <VBtn v-if="hasPermission('finance.invoices.delete')" icon size="small" variant="tonal" color="error" min-width="44" min-height="44" @click="deleteInvoice(inv.id)">
+                          <VIcon icon="tabler-trash" size="20" />
+                        </VBtn>
+                      </div>
+                    </div>
+                  </VCardText>
+                </VCard>
+              </div>
+
+              <div class="premium-table-container client-table-wrap d-none d-md-block">
+                <VTable class="premium-data-table" hover>
+                  <thead>
+                    <tr>
+                      <th>رقم الفاتورة</th>
+                      <th>المبلغ الإجمالي</th>
+                      <th>الحالة</th>
+                      <th>تاريخ الإصدار</th>
+                      <th>تاريخ الاستحقاق</th>
+                      <th class="text-end">
+                        إجراءات
+                      </th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <tr v-for="inv in invoices" :key="inv.id">
+                      <td class="font-weight-bold">
+                        {{ inv.invoice_number }}
+                      </td>
+                      <td>
+                        <span class="text-h6 font-weight-bold text-info">{{ formatMoney(inv.total, inv.currency) }}</span>
+                      </td>
+                      <td>
+                        <VChip :color="getStatusColor(inv.status)" size="small" variant="elevated" class="status-chip-bold">
+                          {{ inv.status_label }}
+                        </VChip>
+                      </td>
+                      <td>{{ formatDate(inv.invoice_date) }}</td>
+                      <td>{{ formatDate(inv.due_date) }}</td>
+                      <td class="text-end">
+                        <div class="d-flex align-center justify-end gap-1">
+                          <VTooltip text="عرض">
+                            <template #activator="{ props: tProps }">
+                              <VBtn v-bind="tProps" :href="inv.url" icon variant="text" color="primary" size="small">
+                                <VIcon icon="tabler-eye" size="20" />
+                              </VBtn>
+                            </template>
+                          </VTooltip>
+                          <VTooltip v-if="hasPermission('finance.invoices.edit')" text="تعديل">
+                            <template #activator="{ props: tProps }">
+                              <VBtn v-bind="tProps" :href="inv.edit_url" icon variant="text" color="info" size="small">
+                                <VIcon icon="tabler-edit" size="20" />
+                              </VBtn>
+                            </template>
+                          </VTooltip>
+                          <VTooltip v-if="hasPermission('finance.invoices.delete')" text="حذف">
+                            <template #activator="{ props: tProps }">
+                              <VBtn v-bind="tProps" icon variant="text" color="error" size="small" @click="deleteInvoice(inv.id)">
+                                <VIcon icon="tabler-trash" size="20" />
+                              </VBtn>
+                            </template>
+                          </VTooltip>
+                        </div>
+                      </td>
+                    </tr>
+                  </tbody>
+                </VTable>
+              </div>
+            </div>
+          </VCardText>
+        </VWindowItem>
+
+        <!-- Contracts -->
+        <VWindowItem value="contracts">
+          <VCardText class="client-tab-content pa-4 pa-sm-6 pa-md-8">
+            <DsEmptyState
+              v-if="!contracts.length"
+              title="لا توجد عقود مسجّلة"
+              description="لم يُوثّق بعد أي عقد تجاري مع هذا العميل في النظام."
+              icon="tabler-certificate-off"
+            >
+              <VBtn :href="`/work/contracts/create?client_id=${client.id}`" color="success" size="large" prepend-icon="tabler-plus" class="premium-btn">
+                إنشاء عقد جديد
+              </VBtn>
+            </DsEmptyState>
+            <div v-else>
+              <div class="d-flex flex-column flex-sm-row justify-space-between align-stretch align-sm-center gap-3 mb-4 mb-sm-6">
+                <div class="premium-section-header">
+                  <VIcon icon="tabler-certificate" class="me-2 text-success" size="22" />
+                  <span class="text-h6 text-sm-h5 font-weight-bold">العقود والاتفاقات القانونية</span>
+                </div>
+                <VBtn :href="`/work/contracts/create?client_id=${client.id}`" color="success" size="small" prepend-icon="tabler-plus" class="premium-btn align-self-start align-self-sm-center">
+                  إضافة عقد
+                </VBtn>
+              </div>
+
+              <div class="client-mobile-list d-md-none">
+                <VCard v-for="c in contracts" :key="c.id" class="client-list-card mb-3" variant="tonal">
+                  <VCardText class="pa-4">
+                    <div class="d-flex justify-space-between align-start gap-2">
+                      <div class="min-w-0 flex-grow-1">
+                        <div class="text-body-1 font-weight-bold mb-1">
+                          {{ c.contract_number }}
+                        </div>
+                        <div class="text-subtitle-1 font-weight-bold mb-1">
+                          {{ c.subject }}
+                        </div>
+                        <span class="text-body-2 font-weight-bold text-success">{{ formatMoney(c.value, c.currency) }}</span>
+                        <VChip :color="getStatusColor(c.status)" size="x-small" variant="elevated" class="mt-2 d-block w-fit">
+                          {{ c.status_label }}
+                        </VChip>
+                        <span class="text-caption d-block mt-1">{{ formatDate(c.start_date) }} – {{ formatDate(c.end_date) }}</span>
+                      </div>
+                      <div class="d-flex flex-column gap-1 flex-shrink-0 touch-actions">
+                        <VBtn :href="c.url" icon size="small" variant="tonal" color="primary" min-width="44" min-height="44">
+                          <VIcon icon="tabler-eye" size="20" />
+                        </VBtn>
+                        <VBtn v-if="hasPermission('work.contracts.edit')" :href="c.edit_url" icon size="small" variant="tonal" color="info" min-width="44" min-height="44">
+                          <VIcon icon="tabler-edit" size="20" />
+                        </VBtn>
+                        <VBtn v-if="hasPermission('work.contracts.delete')" icon size="small" variant="tonal" color="error" min-width="44" min-height="44" @click="deleteContract(c.id)">
+                          <VIcon icon="tabler-trash" size="20" />
+                        </VBtn>
+                      </div>
+                    </div>
+                  </VCardText>
+                </VCard>
+              </div>
+
+              <div class="premium-table-container client-table-wrap d-none d-md-block">
+                <VTable class="premium-data-table" hover>
+                  <thead>
+                    <tr>
+                      <th>رقم العقد</th>
+                      <th>موضوع التعاقد</th>
+                      <th>القيمة التعاقدية</th>
+                      <th>الحالة</th>
+                      <th>بدء - انتهاء</th>
+                      <th class="text-end">
+                        إجراءات
+                      </th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <tr v-for="c in contracts" :key="c.id">
+                      <td class="font-weight-bold">
+                        {{ c.contract_number }}
+                      </td>
+                      <td>
+                        <div class="font-weight-bold opacity-90">
+                          {{ c.subject }}
+                        </div>
+                      </td>
+                      <td>
+                        <span class="text-h6 font-weight-bold text-success">{{ formatMoney(c.value, c.currency) }}</span>
+                      </td>
+                      <td>
+                        <VChip :color="getStatusColor(c.status)" size="small" variant="elevated" class="status-chip-bold">
+                          {{ c.status_label }}
+                        </VChip>
+                      </td>
+                      <td>
+                        <div class="d-flex flex-column opacity-70">
+                          <span class="text-caption">{{ formatDate(c.start_date) }}</span>
+                          <span class="text-caption">{{ formatDate(c.end_date) }}</span>
+                        </div>
+                      </td>
+                      <td class="text-end">
+                        <div class="d-flex align-center justify-end gap-1">
+                          <VTooltip text="عرض">
+                            <template #activator="{ props: tProps }">
+                              <VBtn v-bind="tProps" :href="c.url" icon variant="text" color="primary" size="small">
+                                <VIcon icon="tabler-eye" size="20" />
+                              </VBtn>
+                            </template>
+                          </VTooltip>
+                          <VTooltip v-if="hasPermission('work.contracts.edit')" text="تعديل">
+                            <template #activator="{ props: tProps }">
+                              <VBtn v-bind="tProps" :href="c.edit_url" icon variant="text" color="info" size="small">
+                                <VIcon icon="tabler-edit" size="20" />
+                              </VBtn>
+                            </template>
+                          </VTooltip>
+                          <VTooltip v-if="hasPermission('work.contracts.delete')" text="حذف">
+                            <template #activator="{ props: tProps }">
+                              <VBtn v-bind="tProps" icon variant="text" color="error" size="small" @click="deleteContract(c.id)">
+                                <VIcon icon="tabler-trash" size="20" />
+                              </VBtn>
+                            </template>
+                          </VTooltip>
+                        </div>
+                      </td>
+                    </tr>
+                  </tbody>
+                </VTable>
+              </div>
+            </div>
+          </VCardText>
+        </VWindowItem>
+
+        <!-- Documents — أرشيف منظم، أولوية للموبايل (لمس كبير، بدون تلميحات تعتمد على hover) -->
+        <VWindowItem value="documents">
+          <VCardText class="client-tab-content client-documents-tab pa-3 pa-sm-6 pa-md-8">
+            <header class="client-documents-hero mb-4 mb-sm-6">
+              <div class="client-documents-hero__titles">
+                <div class="d-flex align-center flex-wrap gap-2 mb-1">
+                  <VIcon icon="tabler-folder-open" class="text-warning" size="26" />
+                  <h2 class="text-h6 text-sm-h5 font-weight-bold mb-0">
+                    أرشيف المستندات
+                  </h2>
+                  <VChip
+                    v-if="stats.documents_count"
+                    size="small"
+                    color="warning"
+                    variant="tonal"
+                    class="font-weight-bold"
+                  >
+                    {{ stats.documents_count }}
+                  </VChip>
+                </div>
+                <p class="text-body-2 text-medium-emphasis mb-0 client-documents-hero__subtitle">
+                  مستندات رسمية ومرفقات العميل — معاينة، تحميل، وتذكير تجديد من مكان واحد.
+                </p>
+              </div>
+              <VBtn
+                v-if="canUploadClientDocuments"
+                color="primary"
+                size="large"
+                block
+                class="premium-btn client-documents-hero__cta d-sm-none mt-3"
+                prepend-icon="tabler-upload"
+                @click="openDocumentUploadDialog"
+              >
+                رفع مستند
+              </VBtn>
+              <VBtn
+                v-if="canUploadClientDocuments"
+                color="primary"
+                size="default"
+                class="premium-btn client-documents-hero__cta d-none d-sm-inline-flex"
+                prepend-icon="tabler-upload"
+                @click="openDocumentUploadDialog"
+              >
+                رفع مستند
+              </VBtn>
+            </header>
+
+            <VCard
+              v-if="canUploadClientDocuments"
+              variant="tonal"
+              class="client-doc-drop-card client-documents-upload-zone mb-4 mb-sm-6 pa-4 pa-sm-6 rounded-xl"
+            >
+              <div class="text-center mb-4">
+                <VAvatar color="primary" variant="tonal" size="52" rounded="lg" class="mb-3">
+                  <VIcon icon="tabler-cloud-upload" size="28" />
+                </VAvatar>
+                <h3 class="text-subtitle-1 font-weight-bold mb-1">
+                  إضافة ملف للأرشيف
+                </h3>
+                <p class="text-body-2 text-medium-emphasis mb-0 px-sm-2">
+                  PDF، Word، Excel، صور، ZIP — حتى 10 ميغابايت. يُرسل إشعاراً عند اكتمال الرفع.
+                </p>
+              </div>
+              <div class="d-flex flex-column align-stretch align-sm-center gap-3">
+                <VFileInput
+                  :model-value="null"
+                  label="اختيار ملف سريع"
+                  prepend-icon="tabler-paperclip"
+                  variant="outlined"
+                  density="comfortable"
+                  hide-details
+                  class="client-doc-quick-input mx-sm-auto"
+                  accept=".pdf,.doc,.docx,.xls,.xlsx,.jpg,.jpeg,.png,.gif,.zip"
+                  @update:model-value="(v: File[] | File | null) => {
+                    const f = Array.isArray(v) ? v[0] : v
+                    if (f) {
+                      documentForm.file = [f]
+                      nextTick(() => openDocumentUploadDialog())
+                    }
+                  }"
+                />
+                <VBtn
+                  color="primary"
+                  variant="flat"
+                  size="large"
+                  block
+                  class="premium-btn"
+                  prepend-icon="tabler-adjustments-horizontal"
+                  @click="openDocumentUploadDialog"
+                >
+                  رفع مع الاسم والتجديد والملاحظات
+                </VBtn>
+              </div>
+            </VCard>
+
+            <div v-if="uploadProgressList.length" class="upload-progress-list mb-4 mb-sm-6">
+              <div
+                v-for="item in uploadProgressList"
+                :key="item.id"
+                class="upload-progress-item rounded-xl pa-4 mb-3"
+                :class="item.status === 'error' ? 'upload-progress-item--error' : item.status === 'success' ? 'upload-progress-item--ok' : 'bg-surface-light'"
+              >
+                <div class="d-flex align-center gap-3 mb-2">
+                  <VIcon
+                    :icon="item.status === 'success' ? 'tabler-circle-check' : item.status === 'error' ? 'tabler-alert-circle' : 'tabler-loader-2'"
+                    size="22"
+                    :class="item.status === 'uploading' ? 'text-primary upload-spin' : item.status === 'success' ? 'text-success' : 'text-error'"
+                  />
+                  <span class="text-body-2 font-weight-medium text-truncate flex-grow-1">{{ item.name }}</span>
+                  <VChip v-if="item.status === 'uploading'" size="x-small" color="primary" variant="tonal">
+                    {{ item.progress }}%
+                  </VChip>
+                  <VChip v-else-if="item.status === 'success'" size="x-small" color="success" variant="tonal">
+                    تم
+                  </VChip>
+                  <VChip v-else size="x-small" color="error" variant="tonal">
+                    فشل
+                  </VChip>
+                </div>
+                <VProgressLinear
+                  :model-value="item.progress"
+                  :color="item.status === 'error' ? 'error' : item.status === 'success' ? 'success' : 'primary'"
+                  height="8"
+                  rounded
+                />
+                <p v-if="item.message" class="text-caption mt-2 mb-0" :class="item.status === 'error' ? 'text-error' : 'text-medium-emphasis'">
+                  {{ item.message }}
+                </p>
+              </div>
+            </div>
+
+            <div v-if="!documents.length && !uploadProgressList.length" class="client-documents-empty">
+              <DsEmptyState
+                title="لا توجد مستندات بعد"
+                description="لم يُرفع بعد أي ملف للأرشيف. ارفع الهوية، العقود، أو أي مرفقات رسمية تخص هذا العميل."
+                icon="tabler-file-off"
+              >
+                <VCard
+                  v-if="canUploadClientDocuments"
+                  variant="tonal"
+                  color="warning"
+                  class="client-archive-empty-upload pa-4 pa-sm-6 rounded-xl mb-4 mx-auto w-100 text-start"
+                >
+                  <div class="text-center mb-3">
+                    <VIcon icon="tabler-upload" size="26" class="text-warning mb-2" />
+                    <p class="text-subtitle-2 font-weight-bold mb-1">
+                      بدء سريع
+                    </p>
+                    <p class="text-caption text-medium-emphasis mb-0">
+                      اختر ملفاً للانتقال إلى نافذة التفاصيل والرفع
+                    </p>
+                  </div>
+                  <VFileInput
+                    :model-value="null"
+                    label="اختر ملفاً"
+                    prepend-icon="tabler-paperclip"
+                    variant="outlined"
+                    density="comfortable"
+                    hide-details
+                    class="client-doc-quick-input"
+                    accept=".pdf,.doc,.docx,.xls,.xlsx,.jpg,.jpeg,.png,.gif,.zip"
+                    @update:model-value="(v: File[] | File | null) => {
+                      const f = Array.isArray(v) ? v[0] : v
+                      if (f) { documentForm.file = [f]; openDocumentUploadDialog(); }
+                    }"
+                  />
+                </VCard>
+                <VBtn
+                  v-if="canUploadClientDocuments"
+                  color="primary"
+                  size="large"
+                  block
+                  prepend-icon="tabler-upload"
+                  class="premium-btn mx-auto"
+                  style="max-width: 360px;"
+                  @click="openDocumentUploadDialog"
+                >
+                  رفع أول مستند
+                </VBtn>
+              </DsEmptyState>
+            </div>
+
+            <div v-else-if="documents.length" class="client-documents-list-wrap">
+              <p class="client-documents-section-label text-caption text-medium-emphasis text-uppercase font-weight-bold mb-3">
+                الملفات المحفوظة
+              </p>
+              <div
+                v-for="document in documents"
+                :key="document.id"
+                class="client-doc-row"
+              >
+                <div class="client-doc-row__top">
+                  <div class="client-doc-row__icon" aria-hidden="true">
+                    <VIcon :icon="getFileIcon(document.mime_type)" size="26" />
+                  </div>
+                  <div class="client-doc-row__body min-w-0">
+                    <p class="client-doc-row__title text-body-1 font-weight-bold mb-1">
+                      {{ document.name }}
+                    </p>
+                    <p class="client-doc-row__meta text-caption text-medium-emphasis mb-0">
+                      {{ document.formatted_file_size }}
+                      <span class="client-doc-row__dot" aria-hidden="true">·</span>
+                      {{ formatDate(document.created_at) }}
+                      <template v-if="document.file_type">
+                        <span class="client-doc-row__dot" aria-hidden="true">·</span>
+                        {{ document.file_type }}
+                      </template>
+                    </p>
+                    <p v-if="document.uploader" class="text-caption text-medium-emphasis mt-1 mb-0">
+                      {{ document.uploader.name }}
+                    </p>
+                  </div>
+                </div>
+
+                <div v-if="document.renew_at || document.has_calendar_reminder" class="client-doc-row__chips">
+                  <VChip v-if="document.renew_at" size="small" color="warning" variant="tonal" class="font-weight-medium">
+                    تجديد: {{ document.renew_at }}
+                  </VChip>
+                  <VChip v-if="document.has_calendar_reminder" size="small" color="info" variant="tonal" prepend-icon="tabler-calendar">
+                    في التقويم
+                  </VChip>
+                  <VBtn
+                    v-if="document.renew_at"
+                    size="small"
+                    variant="text"
+                    color="primary"
+                    class="text-none"
+                    :href="calendarLinkForRenewal(document.renew_at)"
+                  >
+                    فتح التقويم
+                  </VBtn>
+                </div>
+
+                <div class="client-doc-row__actions" role="group" :aria-label="`إجراءات المستند ${document.name}`">
+                  <VBtn
+                    icon
+                    size="small"
+                    variant="tonal"
+                    color="info"
+                    class="client-doc-action-btn"
+                    :href="document.download_url"
+                    target="_blank"
+                    rel="noopener"
+                    :aria-label="`معاينة ${document.name}`"
+                  >
+                    <VIcon icon="tabler-eye" size="20" />
+                  </VBtn>
+                  <VBtn
+                    icon
+                    size="small"
+                    variant="tonal"
+                    color="primary"
+                    class="client-doc-action-btn"
+                    :href="document.download_url"
+                    target="_blank"
+                    download
+                    :aria-label="`تحميل ${document.name}`"
+                  >
+                    <VIcon icon="tabler-download" size="20" />
+                  </VBtn>
+                  <VBtn
+                    v-if="hasPermission('clients.edit')"
+                    icon
+                    size="small"
+                    variant="tonal"
+                    color="warning"
+                    class="client-doc-action-btn"
+                    :aria-label="`تجديد وتذكير — ${document.name}`"
+                    @click="openRenewalDialog(document)"
+                  >
+                    <VIcon icon="tabler-calendar-plus" size="20" />
+                  </VBtn>
+                  <VBtn
+                    v-if="hasPermission('clients.edit')"
+                    icon
+                    size="small"
+                    variant="tonal"
+                    color="error"
+                    class="client-doc-action-btn"
+                    :aria-label="`حذف ${document.name}`"
+                    @click="deleteDocument(document.id)"
+                  >
+                    <VIcon icon="tabler-trash" size="20" />
+                  </VBtn>
+                </div>
+              </div>
+            </div>
+
+            <VCard
+              v-if="canUploadClientDocuments && documents.length"
+              variant="tonal"
+              class="client-doc-drop-card client-archive-footer-upload mt-6 mt-sm-8 pa-4 pa-sm-6 rounded-xl"
+            >
+              <div class="d-flex flex-column gap-4">
+                <div class="d-flex align-start gap-3">
+                  <VAvatar color="primary" variant="tonal" size="44" rounded="lg" class="flex-shrink-0">
+                    <VIcon icon="tabler-folder-plus" size="24" />
+                  </VAvatar>
+                  <div class="min-w-0">
+                    <h3 class="text-subtitle-1 font-weight-bold mb-1">
+                      إضافة المزيد
+                    </h3>
+                    <p class="text-body-2 text-medium-emphasis mb-0">
+                      ارفع ملفات جديدة دون الرجوع لأعلى الصفحة — نفس الأنواع والحد الأقصى للحجم.
+                    </p>
+                  </div>
+                </div>
+                <div class="d-flex flex-column flex-sm-row gap-2 align-stretch">
+                  <VFileInput
+                    :model-value="null"
+                    label="اختيار ملف"
+                    prepend-icon="tabler-paperclip"
+                    variant="outlined"
+                    density="comfortable"
+                    hide-details
+                    class="client-doc-quick-input client-archive-footer-file-input flex-grow-1"
+                    accept=".pdf,.doc,.docx,.xls,.xlsx,.jpg,.jpeg,.png,.gif,.zip"
+                    @update:model-value="(v: File[] | File | null) => {
+                      const f = Array.isArray(v) ? v[0] : v
+                      if (f) {
+                        documentForm.file = [f]
+                        nextTick(() => openDocumentUploadDialog())
+                      }
+                    }"
+                  />
+                  <VBtn
+                    color="primary"
+                    variant="elevated"
+                    size="large"
+                    class="premium-btn text-none flex-shrink-0"
+                    prepend-icon="tabler-adjustments-horizontal"
+                    @click="openDocumentUploadDialog"
+                  >
+                    تفاصيل الرفع
+                  </VBtn>
+                </div>
+              </div>
+            </VCard>
+          </VCardText>
+        </VWindowItem>
+
+        <!-- Activity -->
+        <VWindowItem value="activity">
+          <VCardText class="client-tab-content pa-4 pa-sm-6 pa-md-8 activity-window-content">
+            <div class="activity-log-header mb-4 mb-sm-8">
+              <div class="premium-section-header mb-2">
+                <VIcon icon="tabler-activity" class="me-2 text-primary" size="22" />
+                <span class="text-h6 text-sm-h5 font-weight-bold">سجل العميل</span>
+              </div>
+              <p class="text-body-2 text-medium-emphasis client-label mb-0">
+                أي حدث يخص هذا العميل (ملفات، مهام، فواتير، عقود، مستندات) يظهر هنا تلقائياً.
+              </p>
+            </div>
+
+            <DsEmptyState
+              v-if="!activities.length"
+              title="لا تحركات في السجل"
+              description="سجل الأحداث لهذا العميل فارغ — ستظهر هنا العمليات على الملفات والمهام والفواتير والعقود والمستندات."
+              icon="tabler-history-off"
+            />
+
+            <VTimeline
+              v-else
+              side="end"
+              align="start"
+              density="comfortable"
+              class="premium-timeline client-activity-timeline"
+            >
+              <VTimelineItem
+                v-for="activity in activities"
+                :key="activity.id"
+                dot-color="primary"
+                size="small"
+                elevation="4"
+              >
+                <template #opposite>
+                  <span class="text-caption font-weight-bold client-label app-timeline-opposite-text">{{ formatActivityDate(activity.created_at) }}</span>
+                </template>
+                <div class="premium-activity-card p-4 rounded-xl bg-surface-light shadow-xs">
+                  <div class="d-flex align-center gap-2 mb-2 flex-wrap">
+                    <VChip size="x-small" color="primary" variant="tonal" class="font-weight-bold">
+                      {{ activityActionLabels[activity.action] || activity.action }}
+                    </VChip>
+                  </div>
+                  <p class="text-h6 font-weight-bold mb-1">
+                    {{ activity.description }}
+                  </p>
+                  <div class="d-flex align-center gap-2 client-label">
+                    <VAvatar size="20" class="shadow-sm">
+                      <VIcon icon="tabler-user" size="14" />
+                    </VAvatar>
+                    <span class="text-caption">بواسطة: {{ activity.user?.name ?? 'النظام' }}</span>
+                  </div>
+                </div>
+              </VTimelineItem>
+            </VTimeline>
+          </VCardText>
+        </VWindowItem>
+      </VWindow>
+    </VCard>
+
+    <!-- Upload Document Dialog — responsive -->
+    <!-- موعد تجديد المستند -->
+    <VDialog v-model="isRenewalDialogVisible" max-width="520" persistent content-class="premium-dialog">
+      <VCard class="glass-card overflow-hidden">
+        <VCardTitle class="pa-5 primary-gradient d-flex align-center gap-3">
+          <VIcon icon="tabler-calendar-plus" size="28" />
+          <span class="text-h5 font-weight-bold">موعد تجديد / مراجعة المستند</span>
+        </VCardTitle>
+        <VCardText class="pa-5">
+          <p class="text-body-2 text-medium-emphasis mb-4">
+            حدد تاريخاً لمراجعة أو تجديد الملف (مثلاً بعد 5 سنوات). يُضاف تلقائياً إلى التقويم، ويُرسل إشعار للفريق قبل الموعد وبتاريخه (حسب الإعدادات).
+          </p>
+          <AppDateTimePicker
+            v-model="renewalForm.renew_at"
+            label="تاريخ المراجعة / التجديد"
+            variant="outlined"
+            class="mb-3"
+            clearable
+          />
+          <VTextField
+            v-model="renewalForm.renewal_title"
+            label="عنوان التذكير (اختياري)"
+            placeholder="يظهر في التقويم والإشعار"
+            variant="outlined"
+            class="mb-3"
+          />
+          <VTextarea
+            v-model="renewalForm.renewal_description"
+            label="وصف التذكير (اختياري)"
+            rows="3"
+            variant="outlined"
+            class="mb-3"
+          />
+          <VCheckbox
+            v-model="renewalForm.reset_renewal_notifications"
+            label="إعادة إرسال إشعارات التذكير (بعد تغيير التاريخ)"
+            density="comfortable"
+            hide-details
+            class="mb-2"
+          />
+          <div class="d-flex gap-2 justify-end pt-2">
+            <VBtn variant="tonal" @click="isRenewalDialogVisible = false">
+              إلغاء
+            </VBtn>
+            <VBtn color="primary" :loading="renewalSaving" prepend-icon="tabler-device-floppy" @click="saveRenewalDialog">
+              حفظ
+            </VBtn>
+          </div>
+        </VCardText>
+      </VCard>
+    </VDialog>
+
+    <VDialog
+      v-model="isUploadDialogVisible"
+      max-width="560"
+      :fullscreen="smAndDown"
+      persistent
+      :scrollable="!smAndDown"
+      :transition="uploadDialogTransition"
+      class="client-doc-upload-overlay"
+    >
+      <VCard
+        class="client-doc-upload-card d-flex flex-column"
+        :class="smAndDown ? 'rounded-0 client-doc-upload-card--sheet' : 'rounded-xl'"
+        :elevation="smAndDown ? 0 : 12"
+      >
+        <VCardTitle
+          class="client-doc-upload-title d-flex align-center justify-space-between gap-3 pa-4 pa-sm-5 flex-shrink-0"
+        >
+          <div class="d-flex align-center gap-3 min-w-0 flex-grow-1">
+            <VAvatar color="primary" variant="tonal" size="44" rounded="lg" class="flex-shrink-0">
+              <VIcon icon="tabler-cloud-upload" size="24" />
+            </VAvatar>
+            <div class="min-w-0">
+              <span class="text-h6 text-sm-h5 font-weight-bold d-block text-high-emphasis text-truncate">
+                رفع وثيقة جديدة
+              </span>
+              <span class="text-caption text-medium-emphasis d-block client-doc-upload-subtitle">
+                PDF، Word، Excel، صور، ZIP — بحد أقصى 10 ميغابايت
+              </span>
+            </div>
+          </div>
+          <VBtn
+            icon
+            variant="text"
+            color="medium-emphasis"
+            rounded="lg"
+            :disabled="documentUploading"
+            aria-label="إغلاق النافذة"
+            class="client-doc-upload-close flex-shrink-0"
+            @click="closeUploadDialog"
+          >
+            <VIcon icon="tabler-x" size="22" />
+          </VBtn>
+        </VCardTitle>
+        <VDivider class="flex-shrink-0 opacity-25" />
+        <VCardText class="client-doc-upload-body pa-4 pa-sm-5 flex-grow-1">
+          <VForm id="client-doc-upload-form" @submit.prevent="uploadDocument">
+            <FormFeedbackSummary form-scoped :inertia-form="documentForm" />
+
+            <p class="text-caption text-medium-emphasis mb-3 client-doc-upload-hint">
+              <VIcon icon="tabler-info-circle" size="16" class="me-1 opacity-70" />
+              اختر الملف ثم راجع الاسم قبل الحفظ. يمكنك فتح «تذكير التقويم» عند الحاجة.
+            </p>
+
+            <VFileInput
+              :model-value="documentForm.file"
+              label="الملف"
+              placeholder="انقر لاختيار ملف"
+              persistent-placeholder
+              accept=".pdf,.doc,.docx,.xls,.xlsx,.jpg,.jpeg,.png,.gif,.zip"
+              :error-messages="documentForm.errors.file"
+              prepend-icon="tabler-paperclip"
+              variant="outlined"
+              density="comfortable"
+              show-size
+              hide-details="auto"
+              class="mb-3 client-doc-upload-file"
+              @update:model-value="(v: File[] | File | null) => {
+                documentForm.file = v == null ? null : Array.isArray(v) ? v : [v]
+              }"
+            />
+            <div class="d-flex flex-wrap gap-1 mb-4 client-doc-upload-chips" aria-hidden="true">
+              <VChip size="x-small" variant="tonal" color="primary" class="font-weight-medium">
+                PDF
+              </VChip>
+              <VChip size="x-small" variant="tonal" color="secondary" class="font-weight-medium">
+                Office
+              </VChip>
+              <VChip size="x-small" variant="tonal" color="info" class="font-weight-medium">
+                صور
+              </VChip>
+              <VChip size="x-small" variant="tonal" class="font-weight-medium">
+                ZIP
+              </VChip>
+            </div>
+
+            <VTextField
+              v-model="documentForm.name"
+              label="اسم المستند"
+              placeholder="اسم يظهر في الأرشيف"
+              variant="outlined"
+              density="comfortable"
+              autocomplete="off"
+              class="mb-3"
+              :error-messages="documentForm.errors.name"
+              hide-details="auto"
+            />
+            <VTextField
+              v-model="documentForm.file_type"
+              label="نوع المستند (اختياري)"
+              placeholder="مثال: هوية، عقد، شهادة"
+              variant="outlined"
+              density="comfortable"
+              autocomplete="off"
+              class="mb-3"
+              :error-messages="documentForm.errors.file_type"
+              hide-details="auto"
+            />
+            <VTextarea
+              v-model="documentForm.notes"
+              label="ملاحظات (اختياري)"
+              rows="2"
+              auto-grow
+              :max-rows="smAndDown ? 4 : 5"
+              variant="outlined"
+              density="comfortable"
+              class="mb-2"
+              :error-messages="documentForm.errors.notes"
+              hide-details="auto"
+            />
+
+            <VExpansionPanels
+              v-model="uploadRenewalOpen"
+              variant="accordion"
+              class="client-doc-upload-expansion"
+            >
+              <VExpansionPanel :value="0">
+                <VExpansionPanelTitle class="text-subtitle-2 font-weight-bold px-0">
+                  <VIcon icon="tabler-calendar-plus" size="20" class="me-2" />
+                  تذكير تجديد في التقويم (اختياري)
+                </VExpansionPanelTitle>
+                <VExpansionPanelText class="px-0">
+                  <AppDateTimePicker
+                    v-model="documentForm.renew_at"
+                    label="تاريخ المراجعة / التجديد"
+                    variant="outlined"
+                    density="comfortable"
+                    class="mb-3"
+                    hint="يُضاف للتقويم ويُرسل إشعاراً حسب الإعدادات"
+                    persistent-hint
+                    hide-details="auto"
+                  />
+                  <VTextField
+                    v-model="documentForm.renewal_title"
+                    label="عنوان التذكير"
+                    placeholder="يظهر في التقويم"
+                    variant="outlined"
+                    density="comfortable"
+                    class="mb-3"
+                    hide-details="auto"
+                  />
+                  <VTextarea
+                    v-model="documentForm.renewal_description"
+                    label="وصف التذكير"
+                    rows="2"
+                    variant="outlined"
+                    density="comfortable"
+                    hide-details="auto"
+                  />
+                </VExpansionPanelText>
+              </VExpansionPanel>
+            </VExpansionPanels>
+          </VForm>
+        </VCardText>
+        <VDivider class="flex-shrink-0 opacity-25" />
+        <VCardActions
+          class="client-doc-upload-actions pa-4 pa-sm-5 pt-3 flex-shrink-0 d-flex flex-column flex-sm-row gap-2 gap-sm-3 align-stretch align-sm-center justify-end"
+        >
+          <VBtn
+            variant="tonal"
+            color="secondary"
+            size="large"
+            rounded="lg"
+            class="text-none order-2 order-sm-1"
+            :disabled="documentUploading"
+            @click="closeUploadDialog"
+          >
+            إلغاء
+          </VBtn>
+          <VBtn
+            form="client-doc-upload-form"
+            type="submit"
+            color="primary"
+            size="large"
+            rounded="lg"
+            class="text-none order-1 order-sm-2 client-doc-upload-submit"
+            :loading="documentUploading"
+            prepend-icon="tabler-upload"
+          >
+            رفع وحفظ
+          </VBtn>
+        </VCardActions>
+      </VCard>
+    </VDialog>
+  </div>
+</template>
+
+<style lang="scss" scoped>
+/* ========== Client Profile — Theme-aware (Light & Dark) ========== */
+.client-profile-page {
+  --client-card-bg: rgb(var(--v-theme-surface));
+  --client-border: rgba(var(--v-border-color), 0.2);
+  --client-border-strong: rgba(var(--v-border-color), 0.35);
+  --client-on-surface: rgb(var(--v-theme-on-surface));
+  --client-on-surface-muted: rgba(var(--v-theme-on-surface), 0.7);
+  --client-overlay: rgba(var(--v-theme-on-surface), 0.04);
+  --client-overlay-hover: rgba(var(--v-theme-on-surface), 0.06);
+  --client-shadow: rgba(var(--v-theme-on-surface), 0.06);
+  --client-shadow-lg: rgba(var(--v-theme-on-surface), 0.12);
+}
+
+.premium-page-container {
+  max-width: min(1400px, var(--app-content-max-width, 100%));
+  width: 100%;
+  margin: 0 auto;
+  padding: 1.25rem;
+  animation: clientFadeIn 0.4s ease-out;
+  box-sizing: border-box;
+}
+
+@media (min-width: 960px) {
+  .premium-page-container { padding: 1.5rem 2rem; }
+}
+
+.client-detail-col {
+  min-width: min(150px, 40vw);
+  width: auto;
+}
+
+@keyframes clientFadeIn {
+  from { opacity: 0; transform: translateY(8px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+/* Cards — theme border & shadow */
+.glass-card {
+  background: var(--client-card-bg) !important;
+  border: 1px solid var(--client-border) !important;
+  border-radius: 20px !important;
+  box-shadow: 0 4px 24px var(--client-shadow) !important;
+  transition: border-color 0.2s ease, box-shadow 0.2s ease;
+}
+
+.glass-card:hover {
+  border-color: var(--client-border-strong) !important;
+  box-shadow: 0 8px 32px var(--client-shadow-lg) !important;
+}
+
+.premium-header-card.client-header-card {
+  background: var(--client-card-bg) !important;
+  border-color: var(--client-border) !important;
+}
+
+.client-header-card .client-name,
+.client-header-card .client-company {
+  color: var(--client-on-surface);
+}
+
+.client-header-card .client-company {
+  opacity: 0.85;
+}
+
+/* رأس البطاقة: عمود دائماً + صف أزرار بعرض كامل (لا ازدحام بجانب الاسم) */
+.client-header-layout {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 0;
+}
+
+.client-actions-row {
+  width: 100%;
+  box-sizing: border-box;
+  flex-wrap: wrap;
+  justify-content: flex-start;
+  gap: 0.5rem;
+  row-gap: 0.5rem;
+  margin-top: 0.75rem;
+  padding-top: 0.75rem;
+  border-top: 1px solid var(--client-border);
+}
+
+.client-tab-divider {
+  border-color: var(--client-border) !important;
+  opacity: 1;
+}
+
+/* Profile avatar — theme primary ring */
+.profile-avatar-wrapper {
+  position: relative;
+  border-radius: 20px;
+  padding: 4px;
+  background: linear-gradient(135deg, rgb(var(--v-theme-primary)), rgba(var(--v-theme-primary), 0.4));
+  box-shadow: 0 4px 12px rgba(var(--v-theme-primary), 0.25);
+}
+
+.profile-avatar-wrapper .status-indicator {
+  position: absolute;
+  bottom: 4px;
+  right: 4px;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  border: 2.5px solid var(--client-card-bg);
+  z-index: 2;
+}
+.profile-avatar-wrapper .status-indicator.active {
+  background: rgb(var(--v-theme-success));
+  box-shadow: 0 0 8px rgba(var(--v-theme-success), 0.5);
+}
+.profile-avatar-wrapper .status-indicator.inactive {
+  background: rgb(var(--v-theme-on-surface));
+  opacity: 0.5;
+}
+.profile-avatar-wrapper .status-indicator.pending {
+  background: rgb(var(--v-theme-warning));
+  box-shadow: 0 0 8px rgba(var(--v-theme-warning), 0.4);
+}
+.profile-avatar-wrapper .status-indicator.prospect {
+  background: rgb(var(--v-theme-info));
+  box-shadow: 0 0 8px rgba(var(--v-theme-info), 0.4);
+}
+
+/* Stat cards — theme-based gradients (work in dark & light) */
+.stat-card {
+  overflow: hidden;
+  position: relative;
+  border: 1px solid var(--client-border) !important;
+  background: var(--client-card-bg) !important;
+}
+
+.stat-card::before {
+  content: '';
+  position: absolute;
+  top: -40%;
+  right: -40%;
+  width: 120%;
+  height: 120%;
+  background: radial-gradient(circle, var(--stat-glow) 0%, transparent 65%);
+  pointer-events: none;
+  opacity: 0.5;
+}
+
+.stat-card.primary-gradient::before { --stat-glow: rgba(var(--v-theme-primary), 0.2); }
+.stat-card.info-gradient::before { --stat-glow: rgba(var(--v-theme-info), 0.2); }
+.stat-card.success-gradient::before { --stat-glow: rgba(var(--v-theme-success), 0.2); }
+.stat-card.warning-gradient::before { --stat-glow: rgba(var(--v-theme-warning), 0.2); }
+.stat-card.secondary-gradient::before { --stat-glow: rgba(var(--v-theme-on-surface), 0.08); }
+.stat-card.error-gradient::before { --stat-glow: rgba(var(--v-theme-error), 0.2); }
+
+.primary-gradient {
+  --stat-icon-bg: rgba(var(--v-theme-primary), 0.15);
+  --stat-text: rgb(var(--v-theme-primary));
+}
+.info-gradient {
+  --stat-icon-bg: rgba(var(--v-theme-info), 0.15);
+  --stat-text: rgb(var(--v-theme-info));
+}
+.success-gradient {
+  --stat-icon-bg: rgba(var(--v-theme-success), 0.15);
+  --stat-text: rgb(var(--v-theme-success));
+}
+.warning-gradient {
+  --stat-icon-bg: rgba(var(--v-theme-warning), 0.15);
+  --stat-text: rgb(var(--v-theme-warning));
+}
+.secondary-gradient {
+  --stat-icon-bg: rgba(var(--v-theme-on-surface), 0.08);
+  --stat-text: var(--client-on-surface-muted);
+}
+.error-gradient {
+  --stat-icon-bg: rgba(var(--v-theme-error), 0.15);
+  --stat-text: rgb(var(--v-theme-error));
+}
+
+.stat-card .stat-icon-wrapper {
+  width: 44px;
+  height: 44px;
+  border-radius: 12px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--stat-icon-bg, rgba(var(--v-theme-primary), 0.12));
+  color: var(--stat-text, rgb(var(--v-theme-primary)));
+}
+
+.stat-card .counter-value {
+  color: var(--client-on-surface) !important;
+}
+
+.stat-card .text-overline {
+  color: var(--client-on-surface-muted) !important;
+}
+
+/* Tabs — theme text & slider */
+.premium-tabs {
+  padding: 0 0.75rem;
+}
+
+.premium-tabs :deep(.v-tab) {
+  font-weight: 600;
+  font-size: 0.9375rem;
+  height: 56px;
+  color: var(--client-on-surface-muted);
+  transition: color 0.2s ease;
+}
+
+.premium-tabs :deep(.v-tab--selected) {
+  color: rgb(var(--v-theme-primary)) !important;
+}
+
+.premium-tabs :deep(.v-tab-slider) {
+  background: rgb(var(--v-theme-primary));
+}
+
+/* Section headers */
+.premium-section-header {
+  display: flex;
+  align-items: center;
+  padding-bottom: 0.5rem;
+  border-bottom: 2px solid rgba(var(--v-theme-primary), 0.2);
+  width: fit-content;
+  color: var(--client-on-surface);
+}
+
+/* Info blocks — theme surface variant (light/dark safe) */
+.client-profile-page .bg-surface-light {
+  background: var(--client-overlay) !important;
+  border: 1px solid var(--client-border);
+  border-radius: 14px;
+  color: var(--client-on-surface);
+}
+
+.client-profile-page .info-icon-medium,
+.client-profile-page .info-icon-small {
+  color: var(--client-on-surface);
+}
+
+.client-profile-page .info-icon-medium.primary-gradient { background: rgba(var(--v-theme-primary), 0.12) !important; color: rgb(var(--v-theme-primary)) !important; }
+.client-profile-page .info-icon-small.success-gradient { background: rgba(var(--v-theme-success), 0.12) !important; color: rgb(var(--v-theme-success)) !important; }
+.client-profile-page .info-icon-small.info-gradient { background: rgba(var(--v-theme-info), 0.12) !important; color: rgb(var(--v-theme-info)) !important; }
+.client-profile-page .info-icon-small.warning-gradient { background: rgba(var(--v-theme-warning), 0.12) !important; color: rgb(var(--v-theme-warning)) !important; }
+.client-profile-page .info-icon-small.secondary-gradient { background: rgba(var(--v-theme-on-surface), 0.08) !important; color: var(--client-on-surface-muted) !important; }
+.client-profile-page .info-icon-small.error-gradient { background: rgba(var(--v-theme-error), 0.12) !important; color: rgb(var(--v-theme-error)) !important; }
+
+.client-label {
+  color: var(--client-on-surface-muted) !important;
+  font-size: 0.75rem;
+}
+
+.client-empty-notes {
+  color: var(--client-on-surface-muted);
+}
+
+.info-icon-medium {
+  width: 48px;
+  height: 48px;
+  border-radius: 14px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.info-icon-small {
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+/* ملاحظات إدارية — بطاقة محسّنة */
+.admin-notes-panel {
+  border-radius: 20px !important;
+  overflow: hidden;
+  background: transparent !important;
+}
+
+.admin-notes-panel__shell {
+  position: relative;
+  border-radius: 20px;
+  background: var(--client-overlay);
+  border: 1px solid var(--client-border);
+  box-shadow: 0 4px 24px var(--client-shadow);
+}
+
+.admin-notes-panel__accent {
+  position: absolute;
+  inset-inline-start: 0;
+  top: 0;
+  bottom: 0;
+  width: 4px;
+  border-radius: 20px 0 0 20px;
+  background: linear-gradient(
+    180deg,
+    rgba(var(--v-theme-warning), 0.85) 0%,
+    rgba(var(--v-theme-warning), 0.35) 55%,
+    rgba(var(--v-theme-primary), 0.25) 100%
+  );
+}
+
+html[dir='rtl'] .admin-notes-panel__accent {
+  border-radius: 0 20px 20px 0;
+  inset-inline-start: auto;
+  inset-inline-end: 0;
+}
+
+.admin-notes-panel__outer {
+  position: relative;
+  z-index: 1;
+}
+
+.admin-notes-panel__icon-ring {
+  width: 48px;
+  height: 48px;
+  border-radius: 14px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(var(--v-theme-warning), 0.12);
+  border: 1px solid rgba(var(--v-theme-warning), 0.22);
+}
+
+.admin-notes-panel__heading {
+  color: var(--client-on-surface);
+  letter-spacing: -0.01em;
+}
+
+.admin-notes-panel__lead {
+  max-width: 42ch;
+}
+
+.admin-notes-panel__chip :deep(.v-chip__content) {
+  letter-spacing: 0.02em;
+}
+
+.admin-notes-panel__edit-btn {
+  border-radius: 12px !important;
+}
+
+.admin-notes-panel__sheet {
+  min-height: 200px;
+  border-radius: 16px;
+  padding: 1.25rem 1.35rem;
+  background: rgba(var(--v-theme-surface), 0.45);
+  border: 1px solid var(--client-border);
+}
+
+@media (min-width: 960px) {
+  .admin-notes-panel__sheet {
+    padding: 1.5rem 1.65rem;
+    min-height: 220px;
+  }
+}
+
+.admin-notes-panel__sheet--empty {
+  background: rgba(var(--v-theme-warning), 0.04);
+  border-style: dashed;
+  border-color: rgba(var(--v-theme-warning), 0.28);
+}
+
+.admin-notes-panel__scroll {
+  max-height: min(42vh, 320px);
+  overflow-y: auto;
+  padding-inline-end: 4px;
+  margin-inline-end: -2px;
+}
+
+.admin-notes-panel__scroll::-webkit-scrollbar {
+  width: 6px;
+}
+
+.admin-notes-panel__scroll::-webkit-scrollbar-thumb {
+  background: rgba(var(--v-theme-on-surface), 0.18);
+  border-radius: 6px;
+}
+
+.admin-notes-text {
+  color: var(--client-on-surface);
+  white-space: pre-wrap;
+  word-break: break-word;
+  font-size: 0.9375rem;
+  line-height: 1.75;
+  letter-spacing: 0.01em;
+}
+
+.admin-notes-empty {
+  color: var(--client-on-surface-muted);
+}
+
+.admin-notes-empty__orbit {
+  width: 88px;
+  height: 88px;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(var(--v-theme-on-surface), 0.06);
+  border: 1px dashed rgba(var(--v-theme-on-surface), 0.12);
+  color: var(--client-on-surface-muted);
+}
+
+.admin-notes-empty__hint {
+  max-width: 34ch;
+  line-height: 1.6;
+}
+
+.admin-notes-empty__cta {
+  border-radius: 12px !important;
+  padding-inline: 1.5rem !important;
+}
+
+.lh-md {
+  line-height: 1.5;
+}
+
+/* نوع النشاط التجاري */
+.activity-type-block {
+  min-width: 0;
+}
+
+/* قائمة تقدم الرفع */
+.upload-progress-list {
+  border: 1px solid var(--client-border);
+  border-radius: 16px;
+  padding: 1rem;
+  background: var(--client-overlay);
+}
+
+.upload-progress-item {
+  border: 1px solid var(--client-border);
+}
+.upload-progress-item--ok {
+  border-color: rgba(var(--v-theme-success), 0.45);
+  background: rgba(var(--v-theme-success), 0.06);
+}
+.upload-progress-item--error {
+  border-color: rgba(var(--v-theme-error), 0.45);
+  background: rgba(var(--v-theme-error), 0.06);
+}
+.client-doc-drop-card {
+  border: 2px dashed var(--client-border-strong) !important;
+  background: var(--client-overlay) !important;
+  transition: border-color 0.2s ease, box-shadow 0.2s ease;
+}
+.client-doc-drop-card:hover {
+  border-color: rgba(var(--v-theme-primary), 0.45) !important;
+  box-shadow: 0 4px 20px var(--client-shadow);
+}
+.client-doc-quick-input {
+  max-width: 420px;
+  width: 100%;
+}
+.client-archive-empty-upload {
+  max-width: 480px;
+  width: 100%;
+}
+.client-archive-footer-upload .client-archive-footer-file-input {
+  min-width: min(100%, 220px);
+}
+@media (min-width: 600px) {
+  .client-archive-footer-upload .client-archive-footer-file-input {
+    min-width: 240px;
+  }
+}
+.client-gate-alert {
+  border-radius: 16px !important;
+}
+@keyframes client-upload-spin {
+  to { transform: rotate(360deg); }
+}
+.upload-spin {
+  animation: client-upload-spin 0.9s linear infinite;
+}
+
+/* تبويب المستندات — بطاقات صف كامل للموبايل، إجراءات بمسّة واضحة */
+.client-documents-tab {
+  max-width: 920px;
+  margin-inline: auto;
+}
+
+.client-documents-hero {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+@media (min-width: 600px) {
+  .client-documents-hero {
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+  }
+
+  .client-documents-hero__titles {
+    flex: 1;
+    min-width: 0;
+  }
+
+  .client-documents-hero__titles + .client-documents-hero__cta {
+    flex-shrink: 0;
+  }
+}
+
+.client-documents-hero__subtitle {
+  line-height: 1.5;
+  max-width: 42rem;
+}
+
+.client-documents-section-label {
+  letter-spacing: 0.06em;
+}
+
+.client-documents-upload-zone {
+  border-width: 2px !important;
+}
+
+.client-documents-list-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+}
+
+.client-doc-row {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  padding: 1rem 1rem 1rem 1rem;
+  margin-bottom: 0.75rem;
+  border-radius: 16px;
+  border: 1px solid var(--client-border);
+  background: var(--client-card-bg);
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.04);
+  transition: border-color 0.2s ease, box-shadow 0.2s ease;
+}
+
+.client-doc-row:last-child {
+  margin-bottom: 0;
+}
+
+@media (hover: hover) {
+  .client-doc-row:hover {
+    border-color: var(--client-border-strong);
+    box-shadow: 0 4px 16px var(--client-shadow);
+  }
+}
+
+.client-doc-row__top {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.875rem;
+}
+
+.client-doc-row__icon {
+  flex-shrink: 0;
+  width: 48px;
+  height: 48px;
+  border-radius: 14px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(var(--v-theme-primary), 0.12);
+  color: rgb(var(--v-theme-primary));
+}
+
+.client-doc-row__title {
+  word-break: break-word;
+  line-height: 1.35;
+}
+
+.client-doc-row__meta {
+  line-height: 1.5;
+}
+
+.client-doc-row__dot {
+  opacity: 0.5;
+  padding: 0 0.2em;
+}
+
+.client-doc-row__chips {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.client-doc-row__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  padding-top: 0.25rem;
+  border-top: 1px solid var(--client-border);
+  margin-inline: -0.25rem;
+  padding-inline: 0.25rem;
+  padding-bottom: 0.125rem;
+}
+
+@media (min-width: 600px) {
+  .client-doc-row__actions {
+    justify-content: flex-end;
+  }
+}
+
+.client-doc-action-btn.v-btn {
+  min-width: 44px !important;
+  min-height: 44px !important;
+}
+
+.client-documents-empty .premium-empty-state {
+  padding-top: 2rem;
+  padding-bottom: 2rem;
+}
+
+/* Empty states — theme icons */
+.premium-empty-state {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  padding: 3rem 1rem;
+}
+
+.premium-empty-state .empty-state-visual {
+  width: 88px;
+  height: 88px;
+  border-radius: 24px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: white;
+}
+.premium-empty-state .empty-state-visual.primary-gradient { background: linear-gradient(135deg, rgb(var(--v-theme-primary)), rgba(var(--v-theme-primary), 0.8)) !important; }
+.premium-empty-state .empty-state-visual.info-gradient { background: linear-gradient(135deg, rgb(var(--v-theme-info)), rgba(var(--v-theme-info), 0.8)) !important; }
+.premium-empty-state .empty-state-visual.success-gradient { background: linear-gradient(135deg, rgb(var(--v-theme-success)), rgba(var(--v-theme-success), 0.8)) !important; }
+.premium-empty-state .empty-state-visual.warning-gradient { background: linear-gradient(135deg, rgb(var(--v-theme-warning)), rgba(var(--v-theme-warning), 0.8)) !important; }
+.premium-empty-state .empty-state-visual.error-gradient { background: linear-gradient(135deg, rgb(var(--v-theme-error)), rgba(var(--v-theme-error), 0.8)) !important; }
+
+.premium-empty-state h3 { color: var(--client-on-surface); }
+.premium-empty-state p { color: var(--client-on-surface-muted); }
+
+/* Tables */
+.premium-table-container {
+  background: var(--client-overlay);
+  border: 1px solid var(--client-border);
+  border-radius: 16px;
+  overflow: hidden;
+}
+
+.premium-data-table {
+  background: transparent !important;
+}
+
+.premium-data-table :deep(thead tr) {
+  background: var(--client-overlay);
+}
+
+.premium-data-table :deep(th) {
+  color: var(--client-on-surface-muted) !important;
+  font-weight: 600 !important;
+  font-size: 0.8125rem !important;
+  letter-spacing: 0.02em;
+}
+
+.premium-data-table :deep(tbody td) {
+  color: var(--client-on-surface);
+}
+
+.premium-data-table :deep(tbody tr:hover) {
+  background: var(--client-overlay-hover) !important;
+}
+
+.status-chip-bold {
+  font-weight: 600;
+  letter-spacing: 0.02em;
+}
+
+.premium-progress { transition: all 0.4s ease; }
+
+/* Activity timeline */
+.premium-timeline :deep(.v-timeline-divider__dot) {
+  background: rgb(var(--v-theme-primary)) !important;
+  box-shadow: 0 0 0 4px rgba(var(--v-theme-primary), 0.2);
+}
+
+.premium-activity-card {
+  background: var(--client-overlay) !important;
+  border: 1px solid var(--client-border);
+  border-radius: 14px;
+  color: var(--client-on-surface);
+  transition: background 0.2s ease;
+}
+
+.premium-activity-card:hover {
+  background: var(--client-overlay-hover) !important;
+}
+
+.activity-log-header .client-label {
+  max-width: 560px;
+}
+
+/* Buttons & dialog */
+.premium-btn {
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  text-transform: none;
+  border-radius: 12px;
+}
+
+.premium-back-btn {
+  border: 1px solid var(--client-border);
+}
+
+.premium-dialog :deep(.v-overlay__content) {
+  border-radius: 20px;
+  overflow: hidden;
+  border: 1px solid var(--client-border);
+}
+
+/* Dialog header — theme primary */
+.client-profile-page .primary-gradient.d-flex {
+  background: rgba(var(--v-theme-primary), 0.12) !important;
+  color: rgb(var(--v-theme-primary)) !important;
+  border-bottom: 1px solid var(--client-border);
+}
+
+.premium-input :deep(.v-field) {
+  background: var(--client-overlay);
+  border-radius: 12px;
+}
+
+.premium-input-file :deep(.v-field) {
+  background: var(--client-overlay);
+  border-radius: 12px;
+}
+
+/* ========== Responsive UI/UX — Mobile-first, جميع الشاشات ========== */
+.client-profile-responsive {
+  padding-left: max(1rem, env(safe-area-inset-left));
+  padding-right: max(1rem, env(safe-area-inset-right));
+  padding-bottom: max(1rem, env(safe-area-inset-bottom));
+}
+
+@media (max-width: 599px) {
+  .premium-page-container {
+    padding: 0.75rem 1rem;
+  }
+
+  .client-header-inner {
+    padding: 1rem !important;
+  }
+
+  .client-header-main {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    min-width: 0;
+  }
+
+  .client-back-btn {
+    min-width: 44px;
+    min-height: 44px;
+  }
+
+  .client-actions-row {
+    margin-top: 0.625rem;
+    padding-top: 0.625rem;
+  }
+
+  .client-action-btn {
+    min-height: 44px;
+    flex: 1;
+    min-width: 0;
+  }
+
+  .glass-card {
+    border-radius: 16px !important;
+  }
+
+  .client-stat-card .stat-card-inner {
+    padding: 0.5rem 0.25rem !important;
+  }
+
+  .client-stat-card .stat-icon-wrapper {
+    width: 36px;
+    height: 36px;
+    border-radius: 10px;
+  }
+
+  .premium-empty-state {
+    padding: 2rem 0.75rem;
+  }
+
+  .premium-empty-state .empty-state-visual {
+    width: 72px;
+    height: 72px;
+    border-radius: 20px;
+  }
+
+  .premium-empty-state h3 {
+    font-size: 1.15rem;
+  }
+
+  .client-tab-content .info-item-wide,
+  .client-tab-content .info-item-box {
+    padding: 0.75rem 1rem !important;
+  }
+
+  .client-tab-content .info-icon-medium {
+    width: 40px;
+    height: 40px;
+    border-radius: 12px;
+  }
+
+  .client-tab-content .info-icon-small {
+    width: 32px;
+    height: 32px;
+  }
+
+  .admin-notes-panel__outer {
+    padding: 1rem 1.15rem !important;
+  }
+
+  .admin-notes-panel__sheet {
+    padding: 1rem 1.1rem !important;
+    min-height: 180px;
+  }
+
+  .admin-notes-panel__scroll {
+    max-height: 260px;
+  }
+
+  .premium-activity-card {
+    padding: 0.75rem 1rem !important;
+  }
+
+  .premium-timeline :deep(.v-timeline-item__opposite) {
+    flex: 0 0 auto !important;
+    min-width: 6rem !important;
+    max-width: min(52vw, 11rem);
+    width: max-content !important;
+    padding-bottom: 0.25rem;
+    word-break: normal !important;
+    overflow-wrap: normal;
+  }
+
+  .premium-timeline :deep(.app-timeline-opposite-text) {
+    word-break: normal !important;
+    white-space: nowrap;
+  }
+}
+
+@media (min-width: 600px) {
+  .client-header-main {
+    display: flex;
+    align-items: center;
+    gap: 1rem;
+    flex: 0 1 auto;
+    min-width: 0;
+    width: 100%;
+  }
+
+  .client-actions-row {
+    margin-top: 0.875rem;
+    padding-top: 0.875rem;
+  }
+}
+
+/* Tabs: scroll on small screens so all tabs visible */
+.client-tabs-wrapper {
+  overflow: hidden;
+}
+
+@media (max-width: 959px) {
+  .client-tabs-wrapper :deep(.v-tabs__container) {
+    overflow-x: auto;
+    overflow-y: hidden;
+    flex-wrap: nowrap;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: thin;
+  }
+
+  .client-tabs-wrapper :deep(.v-tab) {
+    flex: 0 0 auto;
+    min-width: max-content;
+    padding-inline: 0.75rem;
+    font-size: 0.8125rem;
+  }
+
+  .client-tabs-card .glass-card {
+    border-radius: 16px 16px 0 0 !important;
+  }
+}
+
+/* Mobile list cards — touch-friendly */
+.client-list-card {
+  border-radius: 14px !important;
+  border: 1px solid var(--client-border);
+}
+
+.client-list-card :deep(.v-card-text) {
+  padding: 1rem !important;
+}
+
+.touch-actions .v-btn {
+  min-width: 44px;
+  min-height: 44px;
+}
+
+/* Table: horizontal scroll on tablet if needed */
+.client-table-wrap {
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+}
+
+.client-table-wrap .premium-data-table {
+  min-width: 600px;
+}
+
+/* نافذة رفع الوثيقة — سطح مكتبي مركز؛ وعلى الموبايل: لsheet من الأسفل + شريط إجراءات مع safe-area */
+.client-doc-upload-overlay :deep(.v-overlay__content) {
+  width: 100%;
+  max-width: min(560px, calc(100vw - 1.5rem));
+  margin-inline: auto;
+}
+
+@media (max-width: 959.98px) {
+  .client-doc-upload-overlay :deep(.v-overlay__content) {
+    max-width: 100%;
+    width: 100%;
+    margin: 0;
+    min-height: 100dvh;
+    align-self: stretch;
+  }
+}
+
+.client-doc-upload-card {
+  background: rgb(var(--v-theme-surface)) !important;
+  border: 1px solid rgba(var(--v-border-color), 0.18);
+  max-height: min(90dvh, 900px);
+  overflow: hidden;
+}
+
+.client-doc-upload-card--sheet {
+  max-height: none;
+  min-height: 100dvh;
+  min-height: 100lvh;
+  border: none;
+  border-radius: 0 !important;
+}
+
+.client-doc-upload-title {
+  background: rgba(var(--v-theme-primary), 0.07);
+  border-block-end: 1px solid rgba(var(--v-border-color), 0.1);
+}
+
+.client-doc-upload-card--sheet .client-doc-upload-title {
+  padding-top: calc(1rem + env(safe-area-inset-top, 0px)) !important;
+}
+
+.client-doc-upload-subtitle {
+  line-height: 1.35;
+  margin-top: 2px;
+}
+
+.client-doc-upload-hint {
+  display: flex;
+  align-items: flex-start;
+  gap: 2px;
+  line-height: 1.45;
+  padding: 0.5rem 0.65rem;
+  border-radius: 10px;
+  background: rgba(var(--v-theme-primary), 0.06);
+  border: 1px solid rgba(var(--v-theme-primary), 0.12);
+}
+
+.client-doc-upload-close {
+  min-width: 44px;
+  min-height: 44px;
+}
+
+.client-doc-upload-body {
+  overflow-y: auto;
+  overflow-x: hidden;
+  -webkit-overflow-scrolling: touch;
+  min-height: 0;
+  overscroll-behavior: contain;
+}
+
+.client-doc-upload-chips {
+  opacity: 0.92;
+}
+
+.client-doc-upload-file :deep(.v-field__input) {
+  flex-wrap: wrap;
+}
+
+.client-doc-upload-expansion {
+  margin-top: 4px;
+  border: 1px solid rgba(var(--v-border-color), 0.2);
+  border-radius: 12px;
+  overflow: hidden;
+}
+
+.client-doc-upload-expansion :deep(.v-expansion-panel-title) {
+  min-height: 52px;
+  padding-inline: 12px !important;
+}
+
+.client-doc-upload-expansion :deep(.v-expansion-panel-text__wrapper) {
+  padding: 8px 12px 16px !important;
+}
+
+.client-doc-upload-actions {
+  background: rgb(var(--v-theme-surface));
+  border-block-start: 1px solid rgba(var(--v-border-color), 0.08);
+  box-shadow: 0 -4px 24px rgba(var(--v-theme-on-surface), 0.06);
+  padding-bottom: calc(0.75rem + env(safe-area-inset-bottom, 0px)) !important;
+  padding-inline: calc(1rem + env(safe-area-inset-left, 0px)) calc(1rem + env(safe-area-inset-right, 0px)) !important;
+}
+
+@media (min-width: 600px) {
+  .client-doc-upload-actions {
+    padding-inline: 1.25rem !important;
+    padding-bottom: 1rem !important;
+  }
+}
+
+@media (max-width: 599.98px) {
+  .client-doc-upload-submit {
+    width: 100%;
+  }
+
+  .client-doc-upload-actions .v-btn {
+    min-height: 48px;
+  }
+}
+</style>

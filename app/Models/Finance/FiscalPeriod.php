@@ -1,0 +1,238 @@
+<?php
+
+namespace App\Models\Finance;
+
+use App\Models\Concerns\BelongsToTenant;
+use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Support\Facades\Cache;
+
+class FiscalPeriod extends Model
+{
+    use BelongsToTenant, HasFactory;
+
+    protected $fillable = [
+        'tenant_id',
+        'period_name',
+        'start_date',
+        'end_date',
+        'fiscal_year',
+        'period_number',
+        'status',
+        'closed_by',
+        'closed_at',
+        'notes',
+    ];
+
+    protected $casts = [
+        'start_date' => 'date',
+        'end_date' => 'date',
+        'closed_at' => 'datetime',
+        'fiscal_year' => 'integer',
+        'period_number' => 'integer',
+    ];
+
+    /**
+     * Get journal entries for this period
+     */
+    public function journalEntries(): HasMany
+    {
+        return $this->hasMany(JournalEntry::class);
+    }
+
+    /**
+     * Get account balances for this period
+     */
+    public function accountBalances(): HasMany
+    {
+        return $this->hasMany(AccountBalance::class);
+    }
+
+    /**
+     * Get invoices for this period
+     */
+    public function invoices(): HasMany
+    {
+        return $this->hasMany(Invoice::class);
+    }
+
+    /**
+     * Get expenses for this period
+     */
+    public function expenses(): HasMany
+    {
+        return $this->hasMany(Expense::class);
+    }
+
+    /**
+     * Get payments for this period
+     */
+    public function payments(): HasMany
+    {
+        return $this->hasMany(Payment::class);
+    }
+
+    /**
+     * Get the user who closed this period
+     */
+    public function closedBy(): BelongsTo
+    {
+        return $this->belongsTo(\App\Models\User::class, 'closed_by');
+    }
+
+    /**
+     * Check if period is closed
+     */
+    public function isClosed(): bool
+    {
+        return $this->status === 'Closed';
+    }
+
+    /**
+     * Check if period is open
+     */
+    public function isOpen(): bool
+    {
+        return $this->status === 'Open';
+    }
+
+    /**
+     * Close the period
+     */
+    public function close(\App\Models\User $user, ?string $notes = null): void
+    {
+        $oldStatus = $this->status;
+
+        $this->update([
+            'status' => 'Closed',
+            'closed_by' => $user->id,
+            'closed_at' => now(),
+            'notes' => $notes ?? $this->notes,
+        ]);
+
+        // Log audit trail
+        \App\Models\AuditLog::log(
+            self::class,
+            $this->id,
+            'closed',
+            $user->id,
+            ['status' => $oldStatus],
+            ['status' => 'Closed', 'closed_by' => $user->id, 'closed_at' => now()],
+            "تم إغلاق الفترة المحاسبية: {$this->period_name}"
+        );
+
+        // Fire event
+        event(new \App\Events\Finance\PeriodClosed($this));
+    }
+
+    /** Base cache key; actual key includes tenant (see periodsListCacheKey). */
+    public const CACHE_KEY_PERIODS_LIST = 'fiscal_periods_list';
+
+    /** TTL in seconds for periods list cache */
+    public const CACHE_TTL_PERIODS_LIST = 3600;
+
+    public static function periodsListCacheKey(): string
+    {
+        $tid = static::currentTenantId();
+
+        return self::CACHE_KEY_PERIODS_LIST.'_'.($tid ?? 'global');
+    }
+
+    /**
+     * Get periods list ordered for dropdowns (cached 1 hour).
+     */
+    public static function getCachedList(): \Illuminate\Database\Eloquent\Collection
+    {
+        return Cache::remember(self::periodsListCacheKey(), self::CACHE_TTL_PERIODS_LIST, function () {
+            return self::orderBy('fiscal_year', 'desc')->orderBy('period_number', 'desc')->get();
+        });
+    }
+
+    /**
+     * Clear the periods list cache for a tenant row, current request tenant, or legacy global key.
+     *
+     * @param  int|null  $tenantId  Explicit tenant (e.g. from saved model); null clears current-context + legacy keys.
+     */
+    public static function clearPeriodsListCache(?int $tenantId = null): void
+    {
+        if ($tenantId !== null) {
+            Cache::forget(self::CACHE_KEY_PERIODS_LIST.'_'.$tenantId);
+        } else {
+            Cache::forget(self::periodsListCacheKey());
+        }
+        Cache::forget(self::CACHE_KEY_PERIODS_LIST);
+    }
+
+    /**
+     * Get current open period
+     */
+    public static function getCurrentPeriod(): ?self
+    {
+        return self::where('status', 'Open')
+            ->where('start_date', '<=', now())
+            ->where('end_date', '>=', now())
+            ->first();
+    }
+
+    /**
+     * Get period for a specific date
+     */
+    public static function getPeriodForDate(\DateTime|string $date): ?self
+    {
+        $date = is_string($date) ? \Carbon\Carbon::parse($date) : \Carbon\Carbon::instance($date);
+
+        return self::where('start_date', '<=', $date)
+            ->where('end_date', '>=', $date)
+            ->first();
+    }
+
+    /**
+     * Create periods for a fiscal year
+     */
+    public static function createPeriodsForYear(int $year): void
+    {
+        $tenantId = static::currentTenantId();
+        for ($month = 1; $month <= 12; $month++) {
+            $startDate = \Carbon\Carbon::create($year, $month, 1)->startOfMonth();
+            $endDate = $startDate->copy()->endOfMonth();
+
+            $periodName = $startDate->format('F Y');
+
+            $match = [
+                'fiscal_year' => $year,
+                'period_number' => $month,
+            ];
+            if ($tenantId !== null) {
+                $match['tenant_id'] = $tenantId;
+            }
+
+            self::firstOrCreate(
+                $match,
+                [
+                    'period_name' => $periodName,
+                    'start_date' => $startDate,
+                    'end_date' => $endDate,
+                    'status' => 'Open',
+                ]
+            );
+        }
+    }
+
+    /**
+     * Scope for open periods
+     */
+    public function scopeOpen($query)
+    {
+        return $query->where('status', 'Open');
+    }
+
+    /**
+     * Scope for closed periods
+     */
+    public function scopeClosed($query)
+    {
+        return $query->where('status', 'Closed');
+    }
+}

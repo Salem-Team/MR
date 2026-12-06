@@ -1,0 +1,54 @@
+// صفحات الخرائط الزمنية — تجاوب وتناسق مع النظام
+.roadmap-show-page {
+  .roadmap-show-hero {
+    .header-icon-box {
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.12);
+    }
+  }
+
+  .roadmap-info-alert {
+    border-inline-start-width: 4px !important;
+  }
+
+  .roadmap-detail-card {
+    border-radius: 14px;
+  }
+
+  .roadmap-empty-card {
+    border-radius: 14px;
+  }
+
+  .roadmap-empty-card__desc {
+    max-width: 420px;
+  }
+
+  .roadmap-subtasks-nest {
+    border-inline-start: 2px solid rgba(var(--v-theme-primary), 0.28);
+    padding-inline-start: 12px;
+  }
+
+  .roadmap-dialog-card {
+    overflow: hidden;
+  }
+
+  @media (max-width: 599px) {
+    .roadmap-hero-progress {
+      margin-top: 1rem !important;
+    }
+
+    :deep(.v-expansion-panel-title) {
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+
+    :deep(.roadmap-readonly-progress) {
+      width: 100%;
+      max-width: 100% !important;
+    }
+  }
+}
+
+.roadmap-index-empty {
+  max-width: 520px;
+  margin-inline: auto;
+}

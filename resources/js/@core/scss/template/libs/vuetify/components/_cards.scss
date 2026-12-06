@@ -1,0 +1,42 @@
+.v-card {
+  border-radius: var(--ds-radius-card);
+  border: 1px solid var(--ds-card-border);
+  transition:
+    box-shadow var(--ds-transition-base) var(--ds-ease-standard, cubic-bezier(0.4, 0, 0.2, 1)),
+    border-color var(--ds-transition-base) var(--ds-ease-standard, cubic-bezier(0.4, 0, 0.2, 1)),
+    transform 0.35s var(--ds-ease-out-expo, cubic-bezier(0.16, 1, 0.3, 1));
+  &:hover {
+    box-shadow: var(--ds-shadow-card-hover);
+    border-color: rgba(var(--v-theme-primary), 0.15);
+  }
+}
+.v-theme--dark .v-card {
+  border-color: var(--ds-card-border);
+  background: rgb(var(--v-theme-surface));
+  box-shadow: var(--ds-shadow-card);
+  /* لمعان علوي خفيف — يميّز حافة البطاقة عن الخلفية */
+  background-image: linear-gradient(
+    180deg,
+    rgba(255, 255, 255, 0.03) 0%,
+    rgba(255, 255, 255, 0) 28%
+  );
+  &:hover {
+    box-shadow: var(--ds-shadow-card-hover), var(--ds-ring-glow, 0 0 24px rgba(var(--brand-accent-rgb), 0.08));
+    border-color: rgba(var(--v-theme-primary), 0.22);
+    transform: translateY(-1px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .v-theme--dark .v-card:hover {
+    transform: none;
+  }
+}
+.v-card-subtitle {
+  color: rgba(var(--v-theme-on-background), 0.55);
+}
+.v-card-title {
+  font-weight: 600;
+  font-size: var(--ds-font-card-title);
+  line-height: var(--ds-line-height-tight);
+}

@@ -1,0 +1,57 @@
+<?php
+
+namespace App\Http\Requests;
+
+class StoreExpenseRequest extends BaseFormRequest
+{
+    /**
+     * Determine if the user is authorized to make this request.
+     */
+    public function authorize(): bool
+    {
+        return true;
+    }
+
+    /**
+     * Get the validation rules that apply to the request.
+     *
+     * @return array<string, \Illuminate\Contracts\Validation\ValidationRule|array<mixed>|string>
+     */
+    public function rules(): array
+    {
+        return [
+            'category' => ['required', 'string', 'max:255'],
+            'description' => ['required', 'string', 'max:5000'],
+            'amount' => ['required', 'numeric', 'min:0'],
+            'currency' => ['required', 'string', 'in:EGP,USD,EUR,GBP'],
+            'expense_date' => ['required', 'date'],
+            'status' => ['required', 'in:draft,pending,approved,rejected,paid'],
+            'receipt_number' => ['nullable', 'string', 'max:255'],
+            'receipt_file' => ['nullable', 'file', 'mimes:pdf,jpg,jpeg,png', 'max:10240'],
+            'notes' => ['nullable', 'string', 'max:5000'],
+            'account_id' => ['nullable', 'exists:chart_of_accounts,id'],
+            'bank_account_id' => ['nullable', 'exists:bank_accounts,id'],
+            'payment_method' => ['nullable', 'in:cash,bank_transfer,credit_card,cheque,online,other'],
+            'project_id' => ['nullable', 'exists:projects,id'],
+            'department_id' => ['nullable', 'exists:departments,id'],
+            'fiscal_period_id' => ['nullable', 'exists:fiscal_periods,id'],
+        ];
+    }
+
+    /**
+     * Get custom messages for validator errors.
+     *
+     * @return array<string, string>
+     */
+    public function messages(): array
+    {
+        return [
+            'category.required' => 'فئة المصروف مطلوبة',
+            'description.required' => 'وصف المصروف مطلوب',
+            'amount.required' => 'المبلغ مطلوب',
+            'amount.numeric' => 'المبلغ يجب أن يكون رقماً',
+            'expense_date.required' => 'تاريخ المصروف مطلوب',
+            'currency.required' => 'العملة مطلوبة',
+        ];
+    }
+}

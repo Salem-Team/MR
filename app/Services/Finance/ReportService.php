@@ -1,0 +1,1252 @@
+<?php
+
+namespace App\Services\Finance;
+
+use App\Models\Client;
+use App\Models\Finance\AccountBalance;
+use App\Models\Finance\ChartOfAccount;
+use App\Models\Finance\CreditNote;
+use App\Models\Finance\Expense;
+use App\Models\Finance\FiscalPeriod;
+use App\Models\Finance\Invoice;
+use App\Models\Finance\JournalEntry;
+use App\Models\Finance\JournalEntryLine;
+use App\Models\Finance\Payment;
+use Carbon\Carbon;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
+
+class ReportService
+{
+    /**
+     * Shared-DB SaaS: when a user/session tenant is present, journal-based reports must not mix other tenants' posted lines.
+     * Console (non-test) returns null so `finance:audit` still scans the full ledger.
+     */
+    protected function currentReportTenantId(): ?int
+    {
+        $tid = request()->attributes->get('tenant_id');
+        if ($tid !== null && $tid !== '') {
+            return (int) $tid;
+        }
+        if (app()->runningInConsole() && ! app()->runningUnitTests()) {
+            return null;
+        }
+        $user = auth()->user();
+        if ($user && isset($user->tenant_id)) {
+            return (int) $user->tenant_id;
+        }
+
+        return null;
+    }
+
+    protected function constrainJournalEntryRelationForReport(Builder $journalEntryQuery): void
+    {
+        $tenantId = $this->currentReportTenantId();
+        if ($tenantId === null) {
+            return;
+        }
+        if (! Schema::hasColumn((new JournalEntry)->getTable(), 'tenant_id')) {
+            return;
+        }
+        $journalEntryQuery->where('tenant_id', $tenantId);
+    }
+
+    protected function applyChartOfAccountTenantScope(Builder $query): void
+    {
+        $tenantId = $this->currentReportTenantId();
+        if ($tenantId === null) {
+            return;
+        }
+        if (! Schema::hasColumn((new ChartOfAccount)->getTable(), 'tenant_id')) {
+            return;
+        }
+        $query->where((new ChartOfAccount)->getTable().'.tenant_id', $tenantId);
+    }
+
+    protected function chartOfAccountsQuery(): Builder
+    {
+        $query = ChartOfAccount::query();
+        $this->applyChartOfAccountTenantScope($query);
+
+        return $query;
+    }
+
+    /**
+     * Generate Trial Balance report
+     */
+    public function getTrialBalance(?FiscalPeriod $period = null, ?Carbon $startDate = null, ?Carbon $endDate = null): array
+    {
+        $period = $period ?? FiscalPeriod::getCurrentPeriod();
+
+        if (! $period && (! $startDate || ! $endDate)) {
+            return [
+                'period' => null,
+                'start_date' => null,
+                'end_date' => null,
+                'accounts' => [],
+                'total_debit' => 0,
+                'total_credit' => 0,
+                'is_balanced' => true,
+            ];
+        }
+
+        $accounts = $this->chartOfAccountsQuery()->active()->get();
+        $trialBalance = [];
+
+        $balanceMap = [];
+        if ($period) {
+            $accountIds = $accounts->pluck('id')->all();
+            $balances = $accountIds === []
+                ? collect()
+                : AccountBalance::where('fiscal_period_id', $period->id)
+                    ->whereIn('account_id', $accountIds)
+                    ->get(['account_id', 'debit_balance', 'credit_balance']);
+            foreach ($balances as $b) {
+                $balanceMap[$b->account_id] = $b;
+            }
+        }
+
+        foreach ($accounts as $account) {
+            if ($period) {
+                $balance = $balanceMap[$account->id] ?? null;
+
+                $debitBalance = $balance?->debit_balance ?? 0;
+                $creditBalance = $balance?->credit_balance ?? 0;
+            } else {
+                // Calculate from journal entries
+                $lines = JournalEntryLine::where('account_id', $account->id)
+                    ->whereHas('journalEntry', function ($q) use ($startDate, $endDate) {
+                        $q->where('status', 'posted')
+                            ->whereBetween('entry_date', [$startDate, $endDate]);
+                        $this->constrainJournalEntryRelationForReport($q);
+                    })
+                    ->get();
+
+                $debitBalance = $lines->sum('debit_amount');
+                $creditBalance = $lines->sum('credit_amount');
+            }
+
+            // Calculate net balance
+            if ($account->normal_balance === 'Debit') {
+                $netBalance = $debitBalance - $creditBalance;
+            } else {
+                $netBalance = $creditBalance - $debitBalance;
+            }
+
+            if (abs($netBalance) > 0.01) { // Only include accounts with balance
+                $trialBalance[] = [
+                    'account_code' => $account->account_code,
+                    'account_name' => $account->account_name,
+                    'account_type' => $account->account_type,
+                    'debit_balance' => $debitBalance,
+                    'credit_balance' => $creditBalance,
+                    'net_balance' => $netBalance,
+                ];
+            }
+        }
+
+        $totalDebit = collect($trialBalance)->sum('debit_balance');
+        $totalCredit = collect($trialBalance)->sum('credit_balance');
+
+        return [
+            'period' => $period,
+            'start_date' => $startDate?->toDateString(),
+            'end_date' => $endDate?->toDateString(),
+            'accounts' => $trialBalance,
+            'total_debit' => $totalDebit,
+            'total_credit' => $totalCredit,
+            'is_balanced' => abs($totalDebit - $totalCredit) < 0.01,
+        ];
+    }
+
+    /**
+     * Generate Balance Sheet
+     */
+    public function getBalanceSheet(?FiscalPeriod $period = null, ?Carbon $date = null): array
+    {
+        $period = $period ?? FiscalPeriod::getCurrentPeriod();
+        $date = $date ?? ($period ? $period->end_date : now());
+
+        // Assets
+        $assets = $this->getAccountsByType('assets', $period, $date);
+        $currentAssets = array_filter($assets, fn ($a) => str_contains(strtolower($a['account_name']), 'نقد') || str_contains(strtolower($a['account_name']), 'بنك'));
+        $fixedAssets = array_filter($assets, fn ($a) => ! in_array($a, $currentAssets));
+
+        // Liabilities
+        $liabilities = $this->getAccountsByType('liabilities', $period, $date);
+        $currentLiabilities = $liabilities; // Simplified
+
+        // Equity
+        $equity = $this->getAccountsByType('equity', $period, $date);
+
+        // Calculate retained earnings (Revenue - Expenses)
+        $revenue = $this->getAccountsByType('revenue', $period, $date);
+        $expenses = $this->getAccountsByType('expenses', $period, $date);
+
+        $totalRevenue = collect($revenue)->sum('net_balance');
+        $totalExpenses = collect($expenses)->sum('net_balance');
+        $netIncome = $totalRevenue - $totalExpenses;
+
+        $totalAssets = collect($assets)->sum('net_balance');
+        $totalLiabilities = collect($liabilities)->sum('net_balance');
+        $totalEquity = collect($equity)->sum('net_balance') + $netIncome;
+
+        return [
+            'date' => $date->toDateString(),
+            'period' => $period,
+            'assets' => [
+                'current' => array_values($currentAssets),
+                'fixed' => array_values($fixedAssets),
+                'total' => $totalAssets,
+            ],
+            'liabilities' => [
+                'current' => array_values($currentLiabilities),
+                'total' => $totalLiabilities,
+            ],
+            'equity' => [
+                'accounts' => $equity,
+                'retained_earnings' => $netIncome,
+                'total' => $totalEquity,
+            ],
+            'total_liabilities_equity' => $totalLiabilities + $totalEquity,
+            'is_balanced' => abs($totalAssets - ($totalLiabilities + $totalEquity)) < 0.01,
+        ];
+    }
+
+    /**
+     * Generate Income Statement
+     */
+    public function getIncomeStatement(?FiscalPeriod $period = null, ?Carbon $startDate = null, ?Carbon $endDate = null): array
+    {
+        $period = $period ?? FiscalPeriod::getCurrentPeriod();
+
+        if ($period) {
+            $startDate = $period->start_date;
+            $endDate = $period->end_date;
+        }
+
+        if (! $startDate || ! $endDate) {
+            throw new \Exception('يجب تحديد فترة محاسبية أو نطاق تاريخ');
+        }
+
+        // Revenue (group OR so `active()` applies to the whole predicate — not `type OR (category AND active)`)
+        $revenueAccounts = $this->chartOfAccountsQuery()
+            ->where(function ($q) {
+                $q->where('account_type', 'revenue')
+                    ->orWhere('category', 'Revenue');
+            })
+            ->active()
+            ->get();
+
+        $revenue = [];
+        $totalRevenue = 0;
+
+        foreach ($revenueAccounts as $account) {
+            $balance = $this->getAccountBalance($account, $period, $startDate, $endDate);
+            if (abs($balance) > 0.01) {
+                $revenue[] = [
+                    'account_code' => $account->account_code,
+                    'account_name' => $account->account_name,
+                    'amount' => $balance,
+                ];
+                $totalRevenue += $balance;
+            }
+        }
+
+        // Expenses
+        $expenseAccounts = $this->chartOfAccountsQuery()
+            ->where(function ($q) {
+                $q->where('account_type', 'expenses')
+                    ->orWhere('category', 'Expense');
+            })
+            ->active()
+            ->get();
+
+        $expenses = [];
+        $totalExpenses = 0;
+
+        foreach ($expenseAccounts as $account) {
+            $balance = $this->getAccountBalance($account, $period, $startDate, $endDate);
+            if (abs($balance) > 0.01) {
+                $expenses[] = [
+                    'account_code' => $account->account_code,
+                    'account_name' => $account->account_name,
+                    'amount' => abs($balance),
+                ];
+                $totalExpenses += abs($balance);
+            }
+        }
+
+        $netIncome = $totalRevenue - $totalExpenses;
+
+        return [
+            'period' => $period,
+            'start_date' => $startDate->toDateString(),
+            'end_date' => $endDate->toDateString(),
+            'revenue' => [
+                'items' => $revenue,
+                'total' => $totalRevenue,
+            ],
+            'expenses' => [
+                'items' => $expenses,
+                'total' => $totalExpenses,
+            ],
+            'net_income' => $netIncome,
+            'gross_profit' => $totalRevenue,
+            'operating_income' => $netIncome,
+            /** Posted journal activity by calendar month (same sign rules as line balances); may differ slightly from period snapshot totals when a fiscal period is used. */
+            'monthly_trend' => $this->buildIncomeStatementMonthlyTrend($revenueAccounts, $expenseAccounts, $startDate->copy(), $endDate->copy()),
+        ];
+    }
+
+    /**
+     * @param  \Illuminate\Support\Collection<int, ChartOfAccount>  $revenueAccounts
+     * @param  \Illuminate\Support\Collection<int, ChartOfAccount>  $expenseAccounts
+     * @return list<array{month: string, label: string, revenue: float, expenses: float, net: float}>
+     */
+    protected function buildIncomeStatementMonthlyTrend($revenueAccounts, $expenseAccounts, Carbon $startDate, Carbon $endDate): array
+    {
+        $revIds = $revenueAccounts->pluck('id')->all();
+        $expIds = $expenseAccounts->pluck('id')->all();
+        $allIds = array_values(array_unique(array_merge($revIds, $expIds)));
+
+        if ($allIds === []) {
+            return [];
+        }
+
+        $revSet = array_fill_keys($revIds, true);
+        $expSet = array_fill_keys($expIds, true);
+        $accounts = $revenueAccounts->concat($expenseAccounts)->unique('id')->keyBy('id');
+
+        // Expect index support: journal_entries (status, entry_date); journal_entry_lines (account_id).
+        $lineQuery = JournalEntryLine::query()
+            ->select([
+                'journal_entry_lines.id',
+                'journal_entry_lines.account_id',
+                'journal_entry_lines.debit_amount',
+                'journal_entry_lines.credit_amount',
+                'journal_entries.entry_date as entry_date',
+            ])
+            ->join('journal_entries', 'journal_entries.id', '=', 'journal_entry_lines.journal_entry_id')
+            ->where('journal_entries.status', 'posted')
+            ->whereBetween('journal_entries.entry_date', [$startDate->toDateString(), $endDate->toDateString()])
+            ->whereIn('journal_entry_lines.account_id', $allIds)
+            ->orderBy('journal_entry_lines.id');
+
+        $tenantId = $this->currentReportTenantId();
+        if ($tenantId !== null && Schema::hasColumn((new JournalEntry)->getTable(), 'tenant_id')) {
+            $lineQuery->where('journal_entries.tenant_id', $tenantId);
+        }
+
+        $buckets = [];
+
+        foreach ($lineQuery->lazy(2000) as $line) {
+            $account = $accounts->get($line->account_id);
+            if ($account === null) {
+                continue;
+            }
+            $ym = Carbon::parse($line->entry_date)->format('Y-m');
+            $net = $this->journalLineNetAmount($account, (float) $line->debit_amount, (float) $line->credit_amount);
+
+            if (isset($revSet[$line->account_id])) {
+                $buckets[$ym]['revenue'] = ($buckets[$ym]['revenue'] ?? 0) + $net;
+            }
+            if (isset($expSet[$line->account_id])) {
+                $buckets[$ym]['expenses'] = ($buckets[$ym]['expenses'] ?? 0) + abs($net);
+            }
+        }
+
+        $trend = [];
+        $cursor = $startDate->copy()->startOfMonth();
+        $endMonth = $endDate->copy()->endOfMonth();
+
+        while ($cursor->lte($endMonth)) {
+            $ym = $cursor->format('Y-m');
+            $rev = round((float) ($buckets[$ym]['revenue'] ?? 0), 2);
+            $exp = round((float) ($buckets[$ym]['expenses'] ?? 0), 2);
+            $trend[] = [
+                'month' => $ym,
+                'label' => $cursor->format('m/Y'),
+                'revenue' => $rev,
+                'expenses' => $exp,
+                'net' => round($rev - $exp, 2),
+            ];
+            $cursor->addMonth();
+        }
+
+        return $trend;
+    }
+
+    protected function journalLineNetAmount(ChartOfAccount $account, float $debit, float $credit): float
+    {
+        if ($account->normal_balance === 'Debit') {
+            return $debit - $credit;
+        }
+
+        return $credit - $debit;
+    }
+
+    /**
+     * Generate Cash Flow Statement
+     */
+    public function getCashFlow(?FiscalPeriod $period = null, ?Carbon $startDate = null, ?Carbon $endDate = null): array
+    {
+        $period = $period ?? FiscalPeriod::getCurrentPeriod();
+
+        if ($period) {
+            $startDate = $period->start_date;
+            $endDate = $period->end_date;
+        }
+
+        if (! $startDate || ! $endDate) {
+            throw new \Exception('يجب تحديد فترة محاسبية أو نطاق تاريخ');
+        }
+
+        // Operating Activities
+        $operatingActivities = $this->getCashFlowOperating($period, $startDate, $endDate);
+
+        // Investing Activities
+        $investingActivities = $this->getCashFlowInvesting($period, $startDate, $endDate);
+
+        // Financing Activities
+        $financingActivities = $this->getCashFlowFinancing($period, $startDate, $endDate);
+
+        // Opening balance
+        $openingBalance = $this->getOpeningCashBalance($startDate);
+
+        // Closing balance
+        $closingBalance = $openingBalance
+            + $operatingActivities['net']
+            + $investingActivities['net']
+            + $financingActivities['net'];
+
+        return [
+            'period' => $period,
+            'start_date' => $startDate->toDateString(),
+            'end_date' => $endDate->toDateString(),
+            'opening_balance' => $openingBalance,
+            'operating_activities' => $operatingActivities,
+            'investing_activities' => $investingActivities,
+            'financing_activities' => $financingActivities,
+            'net_change' => $operatingActivities['net'] + $investingActivities['net'] + $financingActivities['net'],
+            'closing_balance' => $closingBalance,
+        ];
+    }
+
+    /**
+     * Generate Accounts Receivable Aging Report
+     */
+    public function getAccountsReceivableAging(?Carbon $date = null): array
+    {
+        $date = $date ?? now();
+
+        $invoices = Invoice::whereIn('status', ['sent', 'partially_paid', 'overdue'])
+            ->where('due_date', '<=', $date)
+            ->with('client')
+            ->withSum('payments as paid_total', 'amount')
+            ->get();
+
+        $aging = [];
+        $totalByAge = [
+            'current' => 0,      // 0-30 days
+            '31_60' => 0,        // 31-60 days
+            '61_90' => 0,        // 61-90 days
+            'over_90' => 0,      // Over 90 days
+        ];
+
+        foreach ($invoices as $invoice) {
+            $paid = (float) ($invoice->paid_total ?? 0);
+            $remaining = (float) $invoice->total - $paid;
+
+            if ($remaining <= 0) {
+                continue;
+            }
+
+            $daysPastDue = $date->diffInDays($invoice->due_date);
+            $ageCategory = 'current';
+            if ($daysPastDue > 90) {
+                $ageCategory = 'over_90';
+            } elseif ($daysPastDue > 60) {
+                $ageCategory = '61_90';
+            } elseif ($daysPastDue > 30) {
+                $ageCategory = '31_60';
+            }
+
+            $aging[] = [
+                'invoice_number' => $invoice->invoice_number,
+                'client_name' => $invoice->client_name,
+                'invoice_date' => $invoice->invoice_date->toDateString(),
+                'due_date' => $invoice->due_date->toDateString(),
+                'total' => $invoice->total,
+                'paid' => $paid,
+                'remaining' => $remaining,
+                'days_past_due' => $daysPastDue,
+                'age_category' => $ageCategory,
+            ];
+
+            $totalByAge[$ageCategory] += $remaining;
+        }
+
+        return [
+            'date' => $date->toDateString(),
+            'invoices' => $aging,
+            'totals' => $totalByAge,
+            'grand_total' => array_sum($totalByAge),
+        ];
+    }
+
+    /**
+     * Generate Accounts Payable Aging Report
+     */
+    public function getAccountsPayableAging(?Carbon $date = null): array
+    {
+        $date = $date ?? now();
+
+        // Note: We don't handle purchase invoices / products in this system
+        // الملاحظة: لا نتعامل مع فواتير مشتريات/منتجات في هذا النظام، فقط خدمات وعقود
+        $invoices = collect();
+
+        $aging = [];
+        $totalByAge = [
+            'current' => 0,
+            '31_60' => 0,
+            '61_90' => 0,
+            'over_90' => 0,
+        ];
+
+        foreach ($invoices as $invoice) {
+            $daysPastDue = $date->diffInDays($invoice->due_date);
+            $remaining = $invoice->total - ($invoice->paid_amount ?? 0);
+
+            if ($remaining <= 0) {
+                continue;
+            }
+
+            $ageCategory = 'current';
+            if ($daysPastDue > 90) {
+                $ageCategory = 'over_90';
+            } elseif ($daysPastDue > 60) {
+                $ageCategory = '61_90';
+            } elseif ($daysPastDue > 30) {
+                $ageCategory = '31_60';
+            }
+
+            $aging[] = [
+                'invoice_number' => $invoice->invoice_number,
+                'vendor_name' => $invoice->client_name,
+                'invoice_date' => $invoice->invoice_date->toDateString(),
+                'due_date' => $invoice->due_date->toDateString(),
+                'total' => $invoice->total,
+                'paid' => $invoice->paid_amount ?? 0,
+                'remaining' => $remaining,
+                'days_past_due' => $daysPastDue,
+                'age_category' => $ageCategory,
+            ];
+
+            $totalByAge[$ageCategory] += $remaining;
+        }
+
+        return [
+            'date' => $date->toDateString(),
+            'invoices' => $aging,
+            'totals' => $totalByAge,
+            'grand_total' => array_sum($totalByAge),
+        ];
+    }
+
+    /**
+     * كشف حساب العميل: فواتير (مدين)، مدفوعات وائتمانات (دائن)، رصيد متراكم
+     */
+    public function getClientStatement(int $clientId, ?Carbon $startDate = null, ?Carbon $endDate = null): array
+    {
+        $client = Client::find($clientId);
+        if (! $client) {
+            throw new \InvalidArgumentException('العميل غير موجود.');
+        }
+
+        $startDate = $startDate ?? now()->startOfMonth();
+        $endDate = $endDate ?? now()->endOfMonth();
+
+        $transactions = [];
+
+        // فواتير العميل حتى نهاية الفترة (استبعاد الملغاة)
+        $invoices = Invoice::where('client_id', $clientId)
+            ->where('status', '!=', 'cancelled')
+            ->where('invoice_date', '<=', $endDate)
+            ->orderBy('invoice_date')
+            ->orderBy('id')
+            ->get();
+
+        foreach ($invoices as $inv) {
+            $date = $inv->invoice_date?->toDateString() ?? $inv->created_at->toDateString();
+            $transactions[] = [
+                'date' => $date,
+                'type' => 'invoice',
+                'reference' => $inv->invoice_number,
+                'description' => 'فاتورة رقم '.$inv->invoice_number,
+                'debit' => (float) $inv->total,
+                'credit' => 0.0,
+                'balance' => null,
+            ];
+        }
+
+        // مدفوعات العميل (المكتملة فقط)
+        $payments = Payment::where('client_id', $clientId)
+            ->where('status', 'completed')
+            ->where('payment_date', '<=', $endDate)
+            ->orderBy('payment_date')
+            ->orderBy('id')
+            ->get();
+
+        foreach ($payments as $pay) {
+            $date = $pay->payment_date?->toDateString() ?? $pay->created_at->toDateString();
+            $transactions[] = [
+                'date' => $date,
+                'type' => 'payment',
+                'reference' => $pay->payment_number,
+                'description' => 'مدفوعة رقم '.$pay->payment_number.($pay->invoice_number ? ' - فاتورة '.$pay->invoice_number : ''),
+                'debit' => 0.0,
+                'credit' => (float) $pay->amount,
+                'balance' => null,
+            ];
+        }
+
+        // إشعارات ائتمان المعتمدة أو المطبقة
+        $creditNotes = CreditNote::where('client_id', $clientId)
+            ->whereIn('status', ['approved', 'applied'])
+            ->where('issue_date', '<=', $endDate)
+            ->orderBy('issue_date')
+            ->orderBy('id')
+            ->get();
+
+        foreach ($creditNotes as $cn) {
+            $date = $cn->issue_date?->toDateString() ?? $cn->created_at->toDateString();
+            $transactions[] = [
+                'date' => $date,
+                'type' => 'credit_note',
+                'reference' => $cn->credit_note_number,
+                'description' => 'إشعار ائتمان '.$cn->credit_note_number.($cn->reason ? ' - '.$cn->reason : ''),
+                'debit' => 0.0,
+                'credit' => (float) $cn->amount,
+                'balance' => null,
+            ];
+        }
+
+        // ترتيب حسب التاريخ ثم حسب النوع (فاتورة قبل مدفوعة في نفس اليوم)
+        usort($transactions, function ($a, $b) {
+            $c = strcmp($a['date'], $b['date']);
+            if ($c !== 0) {
+                return $c;
+            }
+            $order = ['invoice' => 0, 'payment' => 1, 'credit_note' => 2];
+
+            return ($order[$a['type']] ?? 3) <=> ($order[$b['type']] ?? 3);
+        });
+
+        // رصيد متراكم
+        $runningBalance = 0.0;
+        foreach ($transactions as &$t) {
+            $runningBalance += $t['debit'] - $t['credit'];
+            $t['balance'] = round($runningBalance, 2);
+        }
+        unset($t);
+
+        // الرصيد الافتتاحي = رصيد كل الحركات قبل startDate
+        $openingBalance = 0.0;
+        foreach ($transactions as $t) {
+            if ($t['date'] < $startDate->toDateString()) {
+                $openingBalance = $t['balance'];
+            } else {
+                break;
+            }
+        }
+
+        // الحركات ضمن الفترة فقط للعرض
+        $transactionsInPeriod = array_filter($transactions, function ($t) use ($startDate, $endDate) {
+            return $t['date'] >= $startDate->toDateString() && $t['date'] <= $endDate->toDateString();
+        });
+        $transactionsInPeriod = array_values($transactionsInPeriod);
+
+        $closingBalance = $openingBalance;
+        foreach ($transactionsInPeriod as $t) {
+            $closingBalance += $t['debit'] - $t['credit'];
+        }
+
+        return [
+            'client' => [
+                'id' => $client->id,
+                'name' => $client->name,
+                'company' => $client->company,
+                'email' => $client->email,
+                'phone' => $client->phone,
+                'address' => $client->address,
+            ],
+            'start_date' => $startDate->toDateString(),
+            'end_date' => $endDate->toDateString(),
+            'opening_balance' => round($openingBalance, 2),
+            'transactions' => $transactionsInPeriod,
+            'total_debit' => round(collect($transactionsInPeriod)->sum('debit'), 2),
+            'total_credit' => round(collect($transactionsInPeriod)->sum('credit'), 2),
+            'closing_balance' => round($closingBalance, 2),
+        ];
+    }
+
+    /**
+     * General Ledger: lines for one account with date, description, debit, credit, running balance.
+     */
+    public function getGeneralLedger(
+        int $accountId,
+        ?FiscalPeriod $period = null,
+        ?Carbon $startDate = null,
+        ?Carbon $endDate = null
+    ): array {
+        $account = $this->chartOfAccountsQuery()->whereKey($accountId)->first();
+        if (! $account) {
+            throw new \InvalidArgumentException('الحساب غير موجود.');
+        }
+
+        $period = $period ?? FiscalPeriod::getCurrentPeriod();
+        if ($period) {
+            $startDate = $period->start_date;
+            $endDate = $period->end_date;
+        }
+        if (! $startDate || ! $endDate) {
+            throw new \Exception('يجب تحديد فترة محاسبية أو نطاق تاريخ');
+        }
+
+        $lines = JournalEntryLine::where('account_id', $accountId)
+            ->whereHas('journalEntry', function ($query) use ($startDate, $endDate) {
+                $query->where('status', 'posted')
+                    ->whereBetween('entry_date', [$startDate, $endDate]);
+                $this->constrainJournalEntryRelationForReport($query);
+            })
+            ->with('journalEntry')
+            ->get()
+            ->sortBy(function ($line) {
+                return $line->journalEntry->entry_date?->format('Y-m-d').'-'.str_pad((string) $line->journalEntry->id, 8, '0', STR_PAD_LEFT);
+            })
+            ->values();
+
+        $openingBalance = $this->getAccountBalanceAsOf(
+            $account,
+            $startDate->copy()->subDay(),
+            Carbon::create(2000, 1, 1)
+        );
+
+        $runningBalance = $openingBalance;
+        $entries = [];
+
+        foreach ($lines as $line) {
+            $je = $line->journalEntry;
+            $debit = (float) $line->debit_amount;
+            $credit = (float) $line->credit_amount;
+
+            if ($account->normal_balance === 'Debit') {
+                $runningBalance += $debit - $credit;
+            } else {
+                $runningBalance += $credit - $debit;
+            }
+
+            $entries[] = [
+                'date' => $je->entry_date?->format('Y-m-d'),
+                'entry_number' => $je->entry_number,
+                'description' => $line->description ?: $je->description,
+                'debit' => $debit,
+                'credit' => $credit,
+                'balance' => round($runningBalance, 2),
+            ];
+        }
+
+        return [
+            'account' => [
+                'id' => $account->id,
+                'account_code' => $account->account_code,
+                'account_name' => $account->account_name,
+                'account_type' => $account->account_type,
+                'normal_balance' => $account->normal_balance,
+            ],
+            'period' => $period,
+            'start_date' => $startDate->toDateString(),
+            'end_date' => $endDate->toDateString(),
+            'opening_balance' => round($openingBalance, 2),
+            'entries' => $entries,
+            'total_debit' => round(collect($entries)->sum('debit'), 2),
+            'total_credit' => round(collect($entries)->sum('credit'), 2),
+            'closing_balance' => round($runningBalance, 2),
+        ];
+    }
+
+    /**
+     * Generate Expense Report
+     */
+    public function getExpenseReport(?FiscalPeriod $period = null, ?Carbon $startDate = null, ?Carbon $endDate = null, ?int $projectId = null, ?int $departmentId = null): array
+    {
+        $period = $period ?? FiscalPeriod::getCurrentPeriod();
+
+        if ($period) {
+            $startDate = $period->start_date;
+            $endDate = $period->end_date;
+        }
+
+        if (! $startDate || ! $endDate) {
+            return [
+                'by_category' => [],
+                'by_project' => [],
+                'by_department' => [],
+                'total' => 0,
+            ];
+        }
+
+        $query = Expense::whereBetween('expense_date', [$startDate, $endDate])
+            ->whereIn('status', ['approved', 'paid']);
+
+        if ($projectId) {
+            $query->where('project_id', $projectId);
+        }
+
+        if ($departmentId) {
+            $query->where('department_id', $departmentId);
+        }
+
+        $expenses = $query->with(['account', 'project', 'department'])->get();
+
+        // Group by category
+        $byCategory = $expenses->groupBy('category')->map(function ($group) {
+            return [
+                'category' => $group->first()->category,
+                'count' => $group->count(),
+                'total' => $group->sum('amount'),
+                'expenses' => $group->map(fn ($e) => [
+                    'id' => $e->id,
+                    'expense_number' => $e->expense_number,
+                    'description' => $e->description,
+                    'amount' => $e->amount,
+                    'date' => $e->expense_date?->toDateString() ?? '',
+                ])->values(),
+            ];
+        })->values();
+
+        // Group by project
+        $byProject = $expenses->whereNotNull('project_id')
+            ->groupBy('project_id')
+            ->map(function ($group) {
+                $project = $group->first()->project;
+
+                return [
+                    'project_id' => $project?->id,
+                    'project_name' => $project?->name,
+                    'total' => $group->sum('amount'),
+                    'count' => $group->count(),
+                ];
+            })->values();
+
+        // Group by department
+        $byDepartment = $expenses->whereNotNull('department_id')
+            ->groupBy('department_id')
+            ->map(function ($group) {
+                $department = $group->first()->department;
+
+                return [
+                    'department_id' => $department?->id,
+                    'department_name' => $department?->name,
+                    'total' => $group->sum('amount'),
+                    'count' => $group->count(),
+                ];
+            })->values();
+
+        return [
+            'period' => $period,
+            'start_date' => $startDate->toDateString(),
+            'end_date' => $endDate->toDateString(),
+            'total_expenses' => $expenses->sum('amount'),
+            'total_count' => $expenses->count(),
+            'by_category' => $byCategory,
+            'by_project' => $byProject,
+            'by_department' => $byDepartment,
+        ];
+    }
+
+    /**
+     * تقرير ربحية الملفات — فواتير مدفوعة (تحصيل + ضريبة) مقابل مصروفات معتمدة/مدفوعة.
+     */
+    public function getProjectProfitability(
+        ?FiscalPeriod $period = null,
+        ?Carbon $startDate = null,
+        ?Carbon $endDate = null,
+        ?int $projectId = null,
+    ): array {
+        [$period, $startDate, $endDate] = $this->resolveFinanceReportDateRange($period, $startDate, $endDate);
+
+        $invoiceStats = Invoice::query()
+            ->whereNotNull('project_id')
+            ->whereBetween('invoice_date', [$startDate->toDateString(), $endDate->toDateString()])
+            ->where('status', 'paid')
+            ->when($projectId, fn ($q) => $q->where('project_id', $projectId))
+            ->groupBy('project_id')
+            ->selectRaw('project_id')
+            ->selectRaw('SUM(total) as client_total')
+            ->selectRaw('SUM(COALESCE(tax_amount, 0)) as tax_and_fees')
+            ->selectRaw('SUM(COALESCE(subtotal, total - COALESCE(tax_amount, 0))) as net_revenue')
+            ->selectRaw('COUNT(*) as invoice_count')
+            ->get()
+            ->keyBy('project_id');
+
+        $expenseStats = Expense::query()
+            ->whereNotNull('project_id')
+            ->whereBetween('expense_date', [$startDate->toDateString(), $endDate->toDateString()])
+            ->whereIn('status', ['approved', 'paid'])
+            ->when($projectId, fn ($q) => $q->where('project_id', $projectId))
+            ->groupBy('project_id')
+            ->selectRaw('project_id, SUM(amount) as expenses')
+            ->get()
+            ->keyBy('project_id');
+
+        $activeProjectIds = $invoiceStats->keys()
+            ->merge($expenseStats->keys())
+            ->unique()
+            ->values();
+
+        if ($projectId) {
+            $activeProjectIds = collect([$projectId]);
+        }
+
+        $projectsQuery = \App\Models\Project::query()
+            ->with('client:id,name,company')
+            ->orderBy('name');
+
+        if ($projectId) {
+            $projectsQuery->whereKey($projectId);
+        } elseif ($activeProjectIds->isNotEmpty()) {
+            $projectsQuery->whereIn('id', $activeProjectIds);
+        } else {
+            return $this->emptyProjectProfitabilityPayload($period, $startDate, $endDate);
+        }
+
+        $profitability = [];
+
+        foreach ($projectsQuery->get() as $project) {
+            $inv = $invoiceStats->get($project->id);
+            $exp = $expenseStats->get($project->id);
+
+            $clientTotal = round((float) ($inv->client_total ?? 0), 2);
+            $taxAndFees = round((float) ($inv->tax_and_fees ?? 0), 2);
+            $netRevenue = round((float) ($inv->net_revenue ?? 0), 2);
+            if ($netRevenue <= 0 && $clientTotal > 0) {
+                $netRevenue = round(max(0, $clientTotal - $taxAndFees), 2);
+            }
+            $expenses = round((float) ($exp->expenses ?? 0), 2);
+            $deductions = round($expenses + $taxAndFees, 2);
+            $profit = round($clientTotal - $deductions, 2);
+            $margin = $netRevenue > 0 ? round(($profit / $netRevenue) * 100, 2) : 0;
+
+            if (! $projectId && abs($clientTotal) < 0.01 && abs($expenses) < 0.01) {
+                continue;
+            }
+
+            $clientName = $project->client?->company
+                ? trim($project->client->name.' ('.$project->client->company.')')
+                : ($project->client?->name);
+
+            $profitability[] = [
+                'project_id' => $project->id,
+                'project_name' => $project->name,
+                'client_name' => $clientName,
+                'client_total' => $clientTotal,
+                'tax_and_fees' => $taxAndFees,
+                'net_revenue' => $netRevenue,
+                'expenses' => $expenses,
+                'deductions' => $deductions,
+                'invoice_count' => (int) ($inv->invoice_count ?? 0),
+                'revenue' => $clientTotal,
+                'costs' => $expenses,
+                'profit' => $profit,
+                'margin' => $margin,
+            ];
+        }
+
+        usort($profitability, fn (array $a, array $b) => $b['profit'] <=> $a['profit']);
+
+        $totalClient = round(collect($profitability)->sum('client_total'), 2);
+        $totalTax = round(collect($profitability)->sum('tax_and_fees'), 2);
+        $totalNet = round(collect($profitability)->sum('net_revenue'), 2);
+        $totalExp = round(collect($profitability)->sum('expenses'), 2);
+        $totalDeductions = round($totalExp + $totalTax, 2);
+        $totalProfit = round(collect($profitability)->sum('profit'), 2);
+
+        return [
+            'period' => $period ? ['id' => $period->id, 'name' => $period->name] : null,
+            'start_date' => $startDate->toDateString(),
+            'end_date' => $endDate->toDateString(),
+            'methodology' => 'الربحية = إجمالي التحصيل من العميل (فواتير مدفوعة مرتبطة بالملف) − (مصاريف الملف المعتمدة/المدفوعة + ضريبة ورسوم الفواتير). الهامش = الربح ÷ صافي الإيراد التشغيلي (قبل الضريبة).',
+            'total_client_invoiced' => $totalClient,
+            'total_tax_and_fees' => $totalTax,
+            'total_net_revenue' => $totalNet,
+            'total_expenses' => $totalExp,
+            'total_deductions' => $totalDeductions,
+            'projects' => $profitability,
+            'project_count' => count($profitability),
+            'total_revenue' => $totalClient,
+            'total_costs' => $totalExp,
+            'total_profit' => $totalProfit,
+        ];
+    }
+
+    /**
+     * @return array{0: ?FiscalPeriod, 1: Carbon, 2: Carbon}
+     */
+    private function resolveFinanceReportDateRange(
+        ?FiscalPeriod $period,
+        ?Carbon $startDate,
+        ?Carbon $endDate,
+    ): array {
+        if ($startDate && $endDate) {
+            return [$period, $startDate->copy()->startOfDay(), $endDate->copy()->endOfDay()];
+        }
+
+        $resolvedPeriod = $period ?? FiscalPeriod::getCurrentPeriod();
+        if ($resolvedPeriod) {
+            return [
+                $resolvedPeriod,
+                $resolvedPeriod->start_date->copy()->startOfDay(),
+                $resolvedPeriod->end_date->copy()->endOfDay(),
+            ];
+        }
+
+        throw new \Exception('يجب تحديد فترة محاسبية أو نطاق تاريخ');
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function emptyProjectProfitabilityPayload(
+        ?FiscalPeriod $period,
+        Carbon $startDate,
+        Carbon $endDate,
+    ): array {
+        return [
+            'period' => $period ? ['id' => $period->id, 'name' => $period->name] : null,
+            'start_date' => $startDate->toDateString(),
+            'end_date' => $endDate->toDateString(),
+            'methodology' => 'الربحية = إجمالي التحصيل من العميل (فواتير مدفوعة مرتبطة بالملف) − (مصاريف الملف المعتمدة/المدفوعة + ضريبة ورسوم الفواتير). الهامش = الربح ÷ صافي الإيراد التشغيلي (قبل الضريبة).',
+            'total_client_invoiced' => 0,
+            'total_tax_and_fees' => 0,
+            'total_net_revenue' => 0,
+            'total_expenses' => 0,
+            'total_deductions' => 0,
+            'projects' => [],
+            'project_count' => 0,
+            'total_revenue' => 0,
+            'total_costs' => 0,
+            'total_profit' => 0,
+        ];
+    }
+
+    // Helper methods
+
+    protected function getAccountsByType(string $type, ?FiscalPeriod $period, ?Carbon $date): array
+    {
+        $accounts = $this->chartOfAccountsQuery()
+            ->where(function ($q) use ($type) {
+                $q->where('account_type', $type)
+                    ->orWhere('category', ucfirst($type));
+            })
+            ->active()
+            ->get();
+
+        $result = [];
+        foreach ($accounts as $account) {
+            $balance = $this->getAccountBalance($account, $period, null, $date);
+            if (abs($balance) > 0.01) {
+                $result[] = [
+                    'account_code' => $account->account_code,
+                    'account_name' => $account->account_name,
+                    'net_balance' => $balance,
+                ];
+            }
+        }
+
+        return $result;
+    }
+
+    protected function getAccountBalance(ChartOfAccount $account, ?FiscalPeriod $period, ?Carbon $startDate = null, ?Carbon $endDate = null): float
+    {
+        if ($period) {
+            $balance = AccountBalance::where('account_id', $account->id)
+                ->where('fiscal_period_id', $period->id)
+                ->first();
+
+            return $balance?->net_balance ?? 0;
+        }
+
+        if ($startDate && $endDate) {
+            $lines = JournalEntryLine::where('account_id', $account->id)
+                ->whereHas('journalEntry', function ($q) use ($startDate, $endDate) {
+                    $q->where('status', 'posted')
+                        ->whereBetween('entry_date', [$startDate, $endDate]);
+                    $this->constrainJournalEntryRelationForReport($q);
+                })
+                ->get();
+
+            $debit = $lines->sum('debit_amount');
+            $credit = $lines->sum('credit_amount');
+
+            if ($account->normal_balance === 'Debit') {
+                return $debit - $credit;
+            } else {
+                return $credit - $debit;
+            }
+        }
+
+        return $account->current_balance ?? 0;
+    }
+
+    protected function getCashFlowOperating(?FiscalPeriod $period, Carbon $startDate, Carbon $endDate): array
+    {
+        $netIncome = $this->getIncomeStatement($period, $startDate, $endDate)['net_income'];
+
+        return [
+            'net_income' => $netIncome,
+            'adjustments' => [],
+            'net' => $netIncome,
+        ];
+    }
+
+    protected function getCashFlowInvesting(?FiscalPeriod $period, Carbon $startDate, Carbon $endDate): array
+    {
+        // أصول ثابتة (معدات، أثاث، أصول، استثمارات) من دليل الحسابات
+        $fixedAssetAccounts = $this->chartOfAccountsQuery()
+            ->where('account_type', 'assets')
+            ->where(function ($q) {
+                $q->where('account_name', 'like', '%معدات%')
+                    ->orWhere('account_name', 'like', '%أثاث%')
+                    ->orWhere('account_name', 'like', '%أصول%')
+                    ->orWhere('account_name', 'like', '%استثمار%');
+            })
+            ->active()
+            ->get();
+
+        $openingFixed = 0;
+        $closingFixed = 0;
+        $epoch = Carbon::create(2000, 1, 1);
+        $dayBeforeStart = $startDate->copy()->subDay();
+
+        foreach ($fixedAssetAccounts as $account) {
+            $openingFixed += $this->getAccountBalanceAsOf($account, $dayBeforeStart, $epoch);
+            $closingFixed += $this->getAccountBalanceAsOf($account, $endDate, $epoch);
+        }
+
+        // زيادة الأصول = مشتريات (خروج نقدي)، نقصان = مبيعات (دخول نقدي)
+        $change = $closingFixed - $openingFixed;
+        $purchases = $change > 0 ? (float) $change : 0.0;
+        $sales = $change < 0 ? (float) abs($change) : 0.0;
+        $net = $sales - $purchases;
+
+        return [
+            'purchases' => $purchases,
+            'sales' => $sales,
+            'net' => $net,
+        ];
+    }
+
+    protected function getCashFlowFinancing(?FiscalPeriod $period, Carbon $startDate, Carbon $endDate): array
+    {
+        // خصوم (قروض، التزامات تمويلية) من دليل الحسابات
+        $liabilityAccounts = $this->chartOfAccountsQuery()
+            ->where(function ($q) {
+                $q->where('account_type', 'liabilities')
+                    ->orWhere('category', 'Liability');
+            })
+            ->active()
+            ->get();
+
+        $openingLiab = 0;
+        $closingLiab = 0;
+        $epoch = Carbon::create(2000, 1, 1);
+        $dayBeforeStart = $startDate->copy()->subDay();
+
+        foreach ($liabilityAccounts as $account) {
+            $openingLiab += $this->getAccountBalanceAsOf($account, $dayBeforeStart, $epoch);
+            $closingLiab += $this->getAccountBalanceAsOf($account, $endDate, $epoch);
+        }
+
+        // زيادة الخصوم = قروض جديدة (دخول نقدي)، نقصان = سداد (خروج نقدي)
+        $change = $closingLiab - $openingLiab;
+        $loans = $change > 0 ? (float) $change : 0.0;
+        $repayments = $change < 0 ? (float) abs($change) : 0.0;
+        $net = $loans - $repayments;
+
+        return [
+            'loans' => $loans,
+            'repayments' => $repayments,
+            'equity' => 0,
+            'net' => $net,
+        ];
+    }
+
+    /**
+     * الرصيد الافتتاحي = مجموع أرصدة النقدية والبنوك حتى نهاية اليوم السابق لبداية الفترة
+     */
+    protected function getOpeningCashBalance(Carbon $date): float
+    {
+        $dayBefore = $date->copy()->subDay();
+        $epoch = Carbon::create(2000, 1, 1);
+
+        // كل حسابات النقدية والبنوك (أصول متداولة نقدية)
+        $cashAccounts = $this->chartOfAccountsQuery()
+            ->where('account_type', 'assets')
+            ->where(function ($q) {
+                $q->where('account_code', 'like', '11%')
+                    ->orWhere('account_code', 'like', '12%')
+                    ->orWhere('account_name', 'like', '%نقدية%')
+                    ->orWhere('account_name', 'like', '%صندوق%')
+                    ->orWhere('account_name', 'like', '%بنك%');
+            })
+            ->active()
+            ->get();
+
+        if ($cashAccounts->isEmpty()) {
+            return 0;
+        }
+
+        $total = 0;
+        foreach ($cashAccounts as $account) {
+            $total += $this->getAccountBalanceAsOf($account, $dayBefore, $epoch);
+        }
+
+        return (float) $total;
+    }
+
+    /**
+     * رصيد حساب حتى تاريخ معيّن من قيود اليومية (مع أو بدون فترات محاسبية)
+     */
+    protected function getAccountBalanceAsOf(ChartOfAccount $account, Carbon $asOfDate, Carbon $epoch): float
+    {
+        $period = FiscalPeriod::getPeriodForDate($asOfDate);
+        if ($period && $period->end_date->equalTo($asOfDate)) {
+            $balance = AccountBalance::where('account_id', $account->id)
+                ->where('fiscal_period_id', $period->id)
+                ->first();
+            if ($balance !== null) {
+                return (float) ($balance->net_balance ?? 0);
+            }
+        }
+
+        $lines = JournalEntryLine::where('account_id', $account->id)
+            ->whereHas('journalEntry', function ($q) use ($epoch, $asOfDate) {
+                $q->where('status', 'posted')
+                    ->whereBetween('entry_date', [$epoch, $asOfDate]);
+                $this->constrainJournalEntryRelationForReport($q);
+            })
+            ->get();
+
+        $debit = $lines->sum('debit_amount');
+        $credit = $lines->sum('credit_amount');
+
+        if ($account->normal_balance === 'Debit') {
+            return (float) ($debit - $credit);
+        }
+
+        return (float) ($credit - $debit);
+    }
+}

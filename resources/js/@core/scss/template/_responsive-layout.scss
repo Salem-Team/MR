@@ -1,0 +1,215 @@
+// ─── Enterprise responsive layout system (mobile-first) ────────────────────────
+// Containers, spacing, grid. Target breakpoints:
+// 320, 360, 375, 390, 430, 480, 576, 640, 768, 900, 920, 992, 1024, 1200, 1280, 1300, 1440, 1600, 1920.
+// Compatible with light and dark mode (CSS variables only).
+
+// === CSS custom properties: container & spacing (per breakpoint) ===
+:root {
+  --app-container-max: 100%;
+  --app-content-max-width: 100%;
+  --app-gutter: 12px;
+  --app-gutter-x: 12px;
+  --app-section-gap: 24px;
+  --app-card-gap: 16px;
+  --app-touch-target: 44px;
+  /* Fluid typography (clamp): min, preferred, max */
+  --app-text-h2: clamp(1.25rem, 2.5vw + 0.75rem, 1.75rem);
+  --app-text-h3: clamp(1.125rem, 2vw + 0.5rem, 1.5rem);
+  --app-text-h4: clamp(1rem, 1.5vw + 0.5rem, 1.25rem);
+  --app-text-body: clamp(0.875rem, 0.5vw + 0.8rem, 1rem);
+
+  @media (min-width: 360px) {
+    --app-gutter: 14px;
+    --app-gutter-x: 14px;
+  }
+  @media (min-width: 480px) {
+    --app-gutter: 16px;
+    --app-gutter-x: 16px;
+    --app-section-gap: 28px;
+  }
+  @media (min-width: 576px) {
+    --app-gutter: 18px;
+    --app-gutter-x: 18px;
+  }
+  @media (min-width: 600px) {
+    --app-gutter: 20px;
+    --app-gutter-x: 20px;
+    --app-section-gap: 32px;
+    --app-card-gap: 20px;
+  }
+  @media (min-width: 640px) {
+    --app-gutter: 20px;
+    --app-gutter-x: 20px;
+  }
+  @media (min-width: 768px) {
+    --app-gutter: 22px;
+    --app-gutter-x: 22px;
+  }
+  @media (min-width: 900px) {
+    --app-gutter: 23px;
+    --app-gutter-x: 23px;
+  }
+  @media (min-width: 920px) {
+    --app-gutter: 24px;
+    --app-gutter-x: 24px;
+  }
+  @media (min-width: 992px) {
+    --app-gutter: 24px;
+    --app-gutter-x: 24px;
+  }
+  @media (min-width: 1024px) {
+    --app-gutter: 24px;
+    --app-gutter-x: 24px;
+    --app-container-max: min(100%, 1600px);
+    --app-content-max-width: min(100%, 1600px);
+  }
+  @media (min-width: 1200px) {
+    --app-gutter: 28px;
+    --app-gutter-x: 28px;
+  }
+  @media (min-width: 1280px) {
+    --app-gutter: 32px;
+    --app-gutter-x: 32px;
+  }
+  @media (min-width: 1300px) {
+    --app-content-max-width: min(100%, 1600px);
+  }
+  @media (min-width: 1440px) {
+    --app-container-max: min(100%, 1760px);
+    --app-content-max-width: min(100%, 1760px);
+    --app-gutter: 32px;
+    --app-gutter-x: 40px;
+  }
+  @media (min-width: 1600px) {
+    --app-container-max: min(100%, 1760px);
+    --app-content-max-width: min(100%, 1760px);
+  }
+  @media (min-width: 1920px) {
+    --app-container-max: min(100%, 1920px);
+    --app-content-max-width: min(100%, 1920px);
+    --app-gutter: 40px;
+    --app-gutter-x: 48px;
+  }
+
+  /* ≤359px: مساحة أفقية أوضح للمحتوى مع بقاء هوامش مقروءة */
+  @media (max-width: 359px) {
+    --app-gutter: 10px;
+    --app-gutter-x: 10px;
+    --app-section-gap: 18px;
+    --app-card-gap: 12px;
+  }
+}
+
+// === Base container: centered, max-width, fluid padding ===
+.app-container {
+  width: 100%;
+  max-width: var(--app-container-max);
+  margin-inline: auto;
+  padding-inline: var(--app-gutter-x);
+  box-sizing: border-box;
+}
+
+.app-container--fluid {
+  max-width: 100%;
+}
+
+// === Responsive grid: 4 → 3 → 2 → 1 (Desktop → Laptop → Tablet → Mobile) ===
+.app-grid {
+  display: grid;
+  gap: var(--app-card-gap);
+  width: 100%;
+  min-width: 0;
+  grid-template-columns: 1fr;
+
+  @media (min-width: 768px) {
+    grid-template-columns: repeat(2, 1fr);
+  }
+  @media (min-width: 1024px) {
+    grid-template-columns: repeat(3, 1fr);
+  }
+  @media (min-width: 1280px) {
+    grid-template-columns: repeat(4, 1fr);
+  }
+}
+
+.app-grid--2 {
+  @media (min-width: 768px) {
+    grid-template-columns: repeat(2, 1fr);
+  }
+}
+
+.app-grid--3 {
+  @media (min-width: 768px) {
+    grid-template-columns: repeat(2, 1fr);
+  }
+  @media (min-width: 1024px) {
+    grid-template-columns: repeat(3, 1fr);
+  }
+}
+
+// === Flex row with consistent gutters (no overflow) ===
+.app-grid-row {
+  display: flex;
+  flex-wrap: wrap;
+  margin-inline: calc(var(--app-gutter-x) * -0.5);
+  width: calc(100% + var(--app-gutter-x));
+  max-width: 100%;
+  min-width: 0;
+
+  > .v-col,
+  > [class*="v-col"] {
+    min-width: 0;
+    padding-inline: calc(var(--app-gutter-x) * 0.5);
+  }
+}
+
+.app-overflow-guard {
+  min-width: 0;
+  max-width: 100%;
+  overflow-x: hidden;
+}
+
+// Unified page wrapper: use on any page root for consistent padding and no overflow
+.app-page-container {
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  overflow-x: hidden;
+  padding-inline: var(--app-gutter-x);
+  box-sizing: border-box;
+}
+
+.v3-main-frame,
+.layout-page-content {
+  --app-page-padding: var(--app-gutter-x);
+  min-width: 0;
+}
+
+// VRow inside main content: prevent overflow from fixed column widths
+.v3-main-frame .v-row,
+.layout-page-content .v-row {
+  margin-inline: 0;
+  max-width: 100%;
+}
+.v3-main-frame .v-row > .v-col,
+.layout-page-content .v-row > .v-col {
+  min-width: 0;
+}
+
+// Fluid typography utilities (mobile-first)
+.app-text-fluid-h2 {
+  font-size: var(--app-text-h2);
+  line-height: 1.25;
+}
+.app-text-fluid-h3 {
+  font-size: var(--app-text-h3);
+  line-height: 1.3;
+}
+.app-text-fluid-h4 {
+  font-size: var(--app-text-h4);
+  line-height: 1.35;
+}
+.app-text-fluid-body {
+  font-size: var(--app-text-body);
+  line-height: 1.5;
+}

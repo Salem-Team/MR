@@ -1,0 +1,21 @@
+# DEPRECATED — Production auto-deploy removed in Phase 4 (2026-06-17).
+#
+# Use instead:
+#   deploy-staging.yml    — auto on push to main → staging VPS
+#   deploy-production.yml — manual + GitHub Environment approval → production VPS
+#   release-certification.yml — gates only, no deploy
+#
+# This file intentionally does NOT deploy. Kept to avoid breaking old bookmarks/links.
+name: Deploy production (deprecated)
+
+on:
+  workflow_dispatch:
+
+jobs:
+  blocked:
+    runs-on: [self-hosted, linux, dar-elkhebra-vps]
+    steps:
+      - run: |
+          echo "::error::Auto production deploy from main is disabled."
+          echo "Use: Actions → Deploy staging (on push to main) or Deploy production (manual + approval)."
+          exit 1

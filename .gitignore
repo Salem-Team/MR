@@ -1,0 +1,100 @@
+*.log
+.DS_Store
+.env
+.env.testing
+.env.backup
+.env.production
+.phpactor.json
+.phpunit.result.cache
+/.fleet
+/.idea
+/.nova
+/.phpunit.cache
+/.vscode
+/.zed
+/auth.json
+/node_modules
+vite.config.js.timestamp-*.mjs
+/public/build
+/public/hot
+/public/storage
+# Generated exports / downloads (dev); do not commit
+/public/*.pdf
+/public/*.xlsx
+test-results/
+test-results-pw/
+playwright-report/
+# Local scratch (Lighthouse Chrome profile, ad-hoc)
+/tmp/
+/storage/*.key
+/storage/pail
+/storage/framework/cache/data/*
+/storage/framework/cache/laravel-excel/*
+/storage/framework/sessions/*
+/storage/framework/views/*
+/storage/framework/laravel-excel/*
+/storage/app/loadtest-credentials.json
+/storage/app/private/webpush_vapid.json
+/storage/app/qa-e2e-parameterized-test.json
+# Daily DB backups (deployment/backup/daily-backup.sh) — never commit dumps or clone
+/storage/backups/
+/storage/backups-repo/
+# VPS deploy-root gate backups + off-site git clone (not in app source tree)
+/backups/
+/backups/offsite-git-repo/
+.tmp-routes.json
+/openapi-api-stub.json
+/storage/app/lighthouse-cert.json
+/bootstrap/cache/*.php
+/bootstrap/cache/*.tmp
+!/bootstrap/cache/.gitignore
+/vendor
+Homestead.json
+Homestead.yaml
+Thumbs.db
+tests/run-notification-tests.ps1
+*.md
+!README.md
+!PRODUCTION.md
+!deployment/*.md
+!deployment/backup/*.md
+*.txt
+docs
+!docs/operations/
+!docs/operations/**
+!docs/disaster-recovery/
+!docs/disaster-recovery/**
+!docs/release/
+!docs/release/**
+!docs/final/
+!docs/final/**
+!docs/certification/
+!docs/certification/**
+!docs/security/
+!docs/security/**
+!docs/golive/
+!docs/golive/**
+!docs/infrastructure/
+!docs/infrastructure/**
+!docs/**/*.md
+finance-module
+finance-module-new
+modules
+system modules
+
+# Ad-hoc prod diagnostics / dumps (local only; never commit)
+/prod-*.js
+/prod-*.html
+/prod-manifest.json
+/scripts/probe-prod-*.mjs
+/scripts/diag-prod-*.mjs
+/scripts/verify-prod-*.mjs
+
+# Atomic deploy layout on VPS (releases + shared/.env + current symlink) — not part of app source tree
+/releases/
+/shared/
+/current
+
+# Dompdf font cache (storage/fonts هو font_dir/font_cache): يُولَّد على كل جهاز بمسارات
+# مطلقة وهاشات مختلفة، فتتبّعه كان يُفشل الدمج على السرفرات. الخطوط المصدرية في public/fonts.
+

@@ -1,0 +1,32 @@
+; PHP-FPM pool tuning for high concurrency (1000+ RPS)
+; Merge into /etc/php/8.2/fpm/pool.d/www.conf or your pool file.
+; Restart: sudo systemctl restart php8.2-fpm
+
+[www]
+user = www-data
+group = www-data
+
+listen = /run/php/php8.2-fpm.sock
+listen.owner = www-data
+listen.group = www-data
+listen.mode = 0660
+
+; Process manager: dynamic scales with load (50+ for 600–800 req/s target)
+pm = dynamic
+pm.max_children = 60
+pm.start_servers = 12
+pm.min_spare_servers = 6
+pm.max_spare_servers = 24
+pm.max_requests = 500
+pm.process_idle_timeout = 10s
+
+; Timeouts
+request_terminate_timeout = 120
+
+; Slow log (optional; ensure directory exists: sudo mkdir -p /var/log/php-fpm)
+; slowlog = /var/log/php-fpm/slow.log
+; request_slowlog_timeout = 5s
+
+; Status (optional, for monitoring)
+; pm.status_path = /fpm-status
+; ping.path = /fpm-ping

@@ -1,0 +1,17 @@
+; Phase 7: PHP-FPM smart scaling — merge into /etc/php/8.4/fpm/pool.d/www.conf
+; Restart: sudo systemctl restart php8.4-fpm
+;
+; CPU-based: avoid overload. pm.max_children = (RAM_MB * 0.8) / avg_worker_RSS_MB.
+; Balance latency vs throughput: 2–4 workers per CPU core typical; measure and reduce if CPU 100%.
+; With /ping on Nginx, workers serve only Laravel; target 1000+ req/s on API.
+
+listen.backlog = 65535
+
+pm = dynamic
+pm.max_children = 120
+pm.start_servers = 24
+pm.min_spare_servers = 12
+pm.max_spare_servers = 48
+pm.max_requests = 1000
+pm.process_idle_timeout = 10s
+request_terminate_timeout = 120

@@ -1,0 +1,149 @@
+# Reusable VPS deploy — self-hosted runner executes locally on production VPS.
+# Replaces SSH/SCP (runner IS the VPS). All backup gates preserved.
+#
+# Flow: Pre-deploy health → Backup gate → Off-site verify → Backup verify → Deploy → Smoke test
+on:
+  workflow_call:
+    inputs:
+      deploy_path:
+        description: Application root on VPS (contains deploy.sh, releases/, shared/)
+        required: true
+        type: string
+      healthcheck_url:
+        description: Public base URL for post-deploy smoke (empty = skip)
+        required: false
+        type: string
+        default: ''
+      deploy_git_ref:
+        description: Git ref to fetch on VPS (main, staging)
+        required: false
+        type: string
+        default: main
+      environment_label:
+        description: Label for logs (staging, production)
+        required: false
+        type: string
+        default: deploy
+      require_offsite_backup:
+        description: Require verified off-site replication before deploy (production)
+        required: false
+        type: boolean
+        default: false
+
+jobs:
+  deploy:
+    name: Deploy (${{ inputs.environment_label }})
+    runs-on: [self-hosted, linux, dar-elkhebra-vps]
+    environment: ${{ inputs.environment_label }}
+    steps:
+      - name: Block production deploy during runner migration
+        if: inputs.environment_label == 'production' && vars.RUNNER_MIGRATION_IN_PROGRESS == 'true'
+        run: |
+          echo "::error::Production deploy blocked — RUNNER_MIGRATION_IN_PROGRESS=true"
+          exit 1
+
+      - uses: actions/checkout@v4
+
+      - name: Download frontend tarball
+        uses: actions/download-artifact@v4
+        with:
+          name: public-build-tgz
+
+      - name: Stage build archive on VPS
+        run: |
+          set -euo pipefail
+          f="$(find "$GITHUB_WORKSPACE" -name 'public-build.tgz' -type f | head -1)"
+          [ -n "$f" ] || { echo "::error::public-build.tgz not found"; exit 1; }
+          cp "$f" "/tmp/public-build-${{ github.sha }}.tgz"
+          echo "BUILD_ARCHIVE=/tmp/public-build-${{ github.sha }}.tgz"
+
+      - name: Sync backup gate scripts to deploy tree
+        run: |
+          set -euo pipefail
+          DEPLOY_PATH='${{ inputs.deploy_path }}'
+          mkdir -p "$DEPLOY_PATH/deployment/scripts"
+          for s in backup-gate.sh backup-gate-verify.sh backup-retention.sh emergency-restore.sh offsite-replicate.sh disaster-recovery-drill.sh; do
+            cp "$GITHUB_WORKSPACE/deployment/scripts/$s" "$DEPLOY_PATH/deployment/scripts/"
+          done
+          chmod +x "$DEPLOY_PATH/deployment/scripts/"*.sh
+
+      - name: Pre-deploy health check
+        run: |
+          set -euo pipefail
+          BASE='${{ inputs.healthcheck_url }}'
+          if [ -z "${BASE:-}" ]; then
+            echo "healthcheck_url not set — skipping pre-deploy health"
+            exit 0
+          fi
+          base="${BASE%/}"
+          echo "Pre-deploy health: GET $base/api/health"
+          curl -sfS --max-time 30 "$base/api/health" | grep -q '"status"' || {
+            echo "::error::Pre-deploy health check failed — deployment blocked"
+            exit 1
+          }
+          echo "Pre-deploy health OK"
+
+      - name: Mandatory backup gate
+        run: |
+          set -euo pipefail
+          export DEPLOY_ROOT='${{ inputs.deploy_path }}'
+          export DEPLOY_PATH="$DEPLOY_ROOT"
+          export RELEASE_SHA='${{ github.sha }}'
+          export OFFSITE_REQUIRED='${{ inputs.require_offsite_backup == true && '1' || '0' }}'
+          cd "$DEPLOY_ROOT" || { echo "::error::Deploy path missing"; exit 1; }
+          bash deployment/scripts/backup-gate.sh || {
+            echo "::error::Backup gate failed — deployment aborted"
+            exit 1
+          }
+          echo "Backup gate passed"
+
+      - name: Backup verification gate
+        run: |
+          set -euo pipefail
+          export DEPLOY_ROOT='${{ inputs.deploy_path }}'
+          export BACKUP_ROOT="$DEPLOY_ROOT/backups"
+          export MARKER="$BACKUP_ROOT/.last-gate-success.json"
+          export EXPECTED_SHA='${{ github.sha }}'
+          export MAX_AGE_MINUTES=30
+          export OFFSITE_REQUIRED='${{ inputs.require_offsite_backup == true && '1' || '0' }}'
+          cd "$DEPLOY_ROOT" || exit 1
+          bash deployment/scripts/backup-gate-verify.sh || {
+            echo "::error::Backup verification failed — deployment aborted"
+            exit 1
+          }
+
+      - name: Deploy (atomic, local)
+        run: |
+          set -euo pipefail
+          export DEPLOY_PATH='${{ inputs.deploy_path }}'
+          export DEPLOY_ROOT="${DEPLOY_PATH}"
+          export RELEASE_SHA='${{ github.sha }}'
+          export DEPLOY_GIT_REF='${{ inputs.deploy_git_ref }}'
+          export BUILD_ARCHIVE="/tmp/public-build-${{ github.sha }}.tgz"
+          export DEPLOY_STRICT_HEALTH=1
+          export DEPLOY_ATOMIC=1
+          export BACKUP_GATE_ALREADY_RAN=1
+          cd "$DEPLOY_PATH" || { echo "::error::Deploy path missing: $DEPLOY_PATH"; exit 1; }
+          [ -f deploy.sh ] || { echo "::error::deploy.sh not found"; exit 1; }
+          chmod +x deploy.sh deployment/deploy-atomic.sh deployment/rollback-release.sh 2>/dev/null || true
+          for i in 1 2 3; do
+            if ./deploy.sh; then
+              rm -f "$BUILD_ARCHIVE" 2>/dev/null || true
+              break
+            fi
+            if [ "$i" -eq 3 ]; then echo "::error::Deploy failed after 3 attempts"; exit 1; fi
+            echo "::warning::Deploy attempt $i failed, retrying in 15s..."
+            sleep 15
+          done
+
+      - name: Post-deploy HTTP smoke
+        env:
+          BASE: ${{ inputs.healthcheck_url }}
+        run: |
+          set -euo pipefail
+          if [ -z "${BASE:-}" ]; then echo "healthcheck_url not set; skipping"; exit 0; fi
+          base="${BASE%/}"
+          curl -sfS --max-time 30 "$base/api/health" | grep -q '"status"' || exit 1
+          code=$(curl -sS -o /dev/null -w "%{http_code}" --max-time 30 "$base/login" || echo "000")
+          echo "$code" | grep -qE '^(200|302)$' || exit 1
+          echo "Post-deploy smoke OK for $base"

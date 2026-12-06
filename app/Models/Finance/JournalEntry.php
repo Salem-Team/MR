@@ -1,0 +1,317 @@
+<?php
+
+namespace App\Models\Finance;
+
+use App\Models\Concerns\BelongsToTenant;
+use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
+
+class JournalEntry extends Model
+{
+    use BelongsToTenant, HasFactory;
+
+    protected $fillable = [
+        'tenant_id',
+        'entry_number',
+        'entry_date',
+        'description',
+        'narration',
+        'status',
+        'total_debit',
+        'total_credit',
+        'created_by',
+        'posted_by',
+        'posted_at',
+        'reference_type',
+        'reference_id',
+        'fiscal_period_id',
+        'entry_type',
+        'approved_by',
+        'approved_at',
+    ];
+
+    protected $casts = [
+        'entry_date' => 'date',
+        'total_debit' => 'decimal:2',
+        'total_credit' => 'decimal:2',
+        'posted_at' => 'datetime',
+        'approved_at' => 'datetime',
+    ];
+
+    /**
+     * Get the user who created this entry
+     */
+    public function creator(): BelongsTo
+    {
+        return $this->belongsTo(\App\Models\User::class, 'created_by');
+    }
+
+    /**
+     * Get the user who posted this entry
+     */
+    public function poster(): BelongsTo
+    {
+        return $this->belongsTo(\App\Models\User::class, 'posted_by');
+    }
+
+    /**
+     * Get the fiscal period
+     */
+    public function fiscalPeriod(): BelongsTo
+    {
+        return $this->belongsTo(FiscalPeriod::class);
+    }
+
+    /**
+     * Get the user who approved this entry
+     */
+    public function approver(): BelongsTo
+    {
+        return $this->belongsTo(\App\Models\User::class, 'approved_by');
+    }
+
+    /**
+     * Get the source model (polymorphic)
+     */
+    public function source(): \Illuminate\Database\Eloquent\Relations\MorphTo
+    {
+        return $this->morphTo('reference');
+    }
+
+    /**
+     * Get journal entry lines
+     */
+    public function lines(): HasMany
+    {
+        return $this->hasMany(JournalEntryLine::class)->orderBy('line_order');
+    }
+
+    /**
+     * Scope for draft entries
+     */
+    public function scopeDraft($query)
+    {
+        return $query->where('status', 'draft');
+    }
+
+    /**
+     * Scope for posted entries
+     */
+    public function scopePosted($query)
+    {
+        return $query->where('status', 'posted');
+    }
+
+    /**
+     * Scope for approved entries
+     */
+    public function scopeApproved($query)
+    {
+        return $query->whereNotNull('approved_by');
+    }
+
+    /**
+     * Scope by entry type
+     */
+    public function scopeByType($query, string $type)
+    {
+        return $query->where('entry_type', $type);
+    }
+
+    /**
+     * Approve the journal entry
+     */
+    public function approve(int $userId): bool
+    {
+        if ($this->approved_by) {
+            return false; // Already approved
+        }
+
+        $this->update([
+            'approved_by' => $userId,
+            'approved_at' => now(),
+        ]);
+
+        // Log audit trail
+        \App\Models\AuditLog::log(
+            self::class,
+            $this->id,
+            'approved',
+            $userId,
+            ['approved_by' => null],
+            ['approved_by' => $userId, 'approved_at' => now()],
+            "تمت الموافقة على القيد: {$this->entry_number}"
+        );
+
+        return true;
+    }
+
+    /**
+     * Get status label
+     */
+    public function getStatusLabelAttribute(): string
+    {
+        return match ($this->status) {
+            'draft' => 'مسودة',
+            'posted' => 'مرحل',
+            default => $this->status,
+        };
+    }
+
+    /**
+     * Check if entry is balanced
+     */
+    public function isBalanced(): bool
+    {
+        return abs($this->total_debit - $this->total_credit) < 0.01;
+    }
+
+    /**
+     * Post the journal entry
+     */
+    public function post(int $userId): bool
+    {
+        if ($this->status === 'posted') {
+            return false;
+        }
+
+        if (! $this->isBalanced()) {
+            return false;
+        }
+
+        if ($this->fiscalPeriod && $this->fiscalPeriod->isClosed()) {
+            throw new \Exception('لا يمكن ترحيل قيود في فترة محاسبية مغلقة');
+        }
+
+        // Update account balances using AccountBalanceService
+        $balanceService = new \App\Services\Finance\AccountBalanceService;
+        foreach ($this->lines as $line) {
+            $balanceService->updateBalance(
+                $line->account_id,
+                $this->fiscal_period_id,
+                $line->debit_amount,
+                $line->credit_amount
+            );
+        }
+
+        // Update entry status
+        $this->update([
+            'status' => 'posted',
+            'posted_by' => $userId,
+            'posted_at' => now(),
+        ]);
+
+        return true;
+    }
+
+    /**
+     * Reverse the journal entry (create reversing entry)
+     */
+    public function reverse(int $userId, string $reason = ''): JournalEntry
+    {
+        $reversingEntry = static::create([
+            'entry_number' => $this->generateEntryNumber(),
+            'entry_date' => now()->toDateString(),
+            'description' => 'عكس قيد: '.$this->description,
+            'narration' => $reason ?: 'عكس القيد رقم: '.$this->entry_number,
+            'status' => 'draft',
+            'created_by' => $userId,
+            'reference_type' => 'journal_entry_reversal',
+            'reference_id' => $this->id,
+            'fiscal_period_id' => $this->fiscal_period_id,
+            'tenant_id' => $this->tenant_id,
+        ]);
+
+        // Create reversing lines
+        foreach ($this->lines as $line) {
+            $reversingEntry->lines()->create([
+                'account_id' => $line->account_id,
+                'description' => $line->description,
+                'debit_amount' => $line->credit_amount, // Swap debit and credit
+                'credit_amount' => $line->debit_amount,
+                'notes' => 'عكس: '.$line->notes,
+                'line_order' => $line->line_order,
+            ]);
+        }
+
+        // Recalculate totals
+        $reversingEntry->recalculateTotals();
+
+        return $reversingEntry;
+    }
+
+    /**
+     * Recalculate totals from lines
+     */
+    public function recalculateTotals(): void
+    {
+        $this->total_debit = $this->lines()->sum('debit_amount');
+        $this->total_credit = $this->lines()->sum('credit_amount');
+        $this->save();
+    }
+
+    /**
+     * Boot method to handle model events
+     */
+    protected static function boot()
+    {
+        parent::boot();
+
+        static::creating(function ($entry) {
+            if (empty($entry->entry_number)) {
+                $entry->entry_number = static::generateEntryNumber();
+            }
+        });
+
+        static::saving(function (JournalEntry $entry) {
+            if (filled($entry->tenant_id)) {
+                return;
+            }
+            if (! $entry->fiscal_period_id) {
+                return;
+            }
+            $period = FiscalPeriod::withoutGlobalScope('tenant')->find($entry->fiscal_period_id);
+            if ($period?->tenant_id) {
+                $entry->tenant_id = (int) $period->tenant_id;
+            }
+        });
+
+        static::deleting(function ($entry) {
+            // Can only delete draft entries
+            if ($entry->status === 'posted') {
+                throw new \Exception('لا يمكن حذف القيود المرحلة');
+            }
+
+            // Check if period is closed
+            if ($entry->fiscalPeriod && $entry->fiscalPeriod->isClosed()) {
+                throw new \Exception('لا يمكن حذف قيود فترة مغلقة');
+            }
+        });
+    }
+
+    /**
+     * Generate entry number
+     */
+    public static function generateEntryNumber(): string
+    {
+        $year = date('Y');
+        $month = date('m');
+
+        // entry_number is globally unique — never scope by tenant when allocating the next sequence.
+        $lastEntry = static::withoutGlobalScope('tenant')
+            ->where('entry_number', 'like', "JE-{$year}{$month}-%")
+            ->orderBy('entry_number', 'desc')
+            ->first();
+
+        if ($lastEntry) {
+            $lastNumber = (int) substr($lastEntry->entry_number, -4);
+            $newNumber = $lastNumber + 1;
+        } else {
+            $newNumber = 1;
+        }
+
+        return "JE-{$year}{$month}-".str_pad($newNumber, 4, '0', STR_PAD_LEFT);
+    }
+}

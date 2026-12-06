@@ -1,0 +1,909 @@
+<script setup lang="ts">
+import { Head, Link, router, useForm, usePage } from '@inertiajs/vue3'
+import { computed, ref } from 'vue'
+import { formatDate } from '@/utils/date'
+import ProjectChatPanel from '@/components/work/ProjectChatPanel.vue'
+import DsEmptyState from '@/components/ds/DsEmptyState.vue'
+
+const props = defineProps<{
+  project: {
+    id: number
+    code: string
+    name: string
+    description: string | null
+    client: {
+      id: number
+      name: string
+      company: string | null
+      branch?: { id: number; name: string } | null
+    } | null
+    status: string
+    status_label: string
+    progress: number
+    start_date: string
+    end_date: string | null
+    renewal_reminder_date?: string | null
+    renewal_note?: string | null
+    renewal_reminded_at?: string | null
+    budget: any
+    currency: string
+    project_manager: { id: number; name: string } | null
+    team_members: Array<{ id: number; name: string; role: string | null }>
+    attachments?: Array<{
+      id: number
+      original_filename: string
+      file_size: number
+      formatted_file_size?: string
+      mime_type: string
+      view_url: string
+      download_url: string
+    }>
+    created_at: string
+    updated_at: string
+  }
+  taskStats: {
+    total: number
+    completed: number
+    in_progress: number
+    review: number
+    todo: number
+  }
+  attachmentsAnalysis?: Array<{
+    task_id: number
+    task_name: string
+    attachment_id: number
+    original_filename: string
+    view_count: number
+    is_completed: boolean
+    view_url: string
+    download_url: string
+  }>
+  can?: { edit?: boolean; upload?: boolean }
+}>()
+
+const page = usePage()
+const currentUserId = computed(() => Number((page.props as { auth?: { user?: { id?: number } } }).auth?.user?.id ?? 0))
+
+const canEdit = computed(() => props.can?.edit ?? false)
+const canUpload = computed(() => props.can?.upload ?? false)
+const projectAttachments = computed(() => props.project.attachments ?? [])
+const clientLabel = computed(() => props.project.client?.name || props.project.client?.company || '—')
+
+const isUploadDialogVisible = ref(false)
+const attachmentUploadForm = useForm({
+  file: null as File | null,
+})
+
+function submitAttachment() {
+  let file = attachmentUploadForm.file
+  if (Array.isArray(file))
+    file = file[0]
+  if (!file)
+    return
+  attachmentUploadForm.file = file
+  attachmentUploadForm.post(`/work/projects/${props.project.id}/attachments`, {
+    forceFormData: true,
+    preserveScroll: true,
+    onSuccess: () => {
+      isUploadDialogVisible.value = false
+      attachmentUploadForm.reset()
+      router.reload()
+    },
+  })
+}
+
+function getStatusColor(status: string) {
+  const colors: Record<string, string> = {
+    planning: 'info',
+    in_progress: 'primary',
+    on_hold: 'warning',
+    completed: 'success',
+    cancelled: 'error',
+  }
+  return colors[status] || 'secondary'
+}
+
+const statCards = computed(() => [
+  { key: 'total', label: 'إجمالي المهام', value: props.taskStats.total, icon: 'tabler-checklist', color: 'secondary' },
+  { key: 'completed', label: 'مكتملة', value: props.taskStats.completed, icon: 'tabler-circle-check', color: 'success' },
+  { key: 'in_progress', label: 'قيد التنفيذ', value: props.taskStats.in_progress, icon: 'tabler-progress', color: 'primary' },
+  { key: 'review', label: 'مراجعة', value: props.taskStats.review, icon: 'tabler-eye-check', color: 'info' },
+  { key: 'todo', label: 'قيد الانتظار', value: props.taskStats.todo, icon: 'tabler-clock', color: 'warning' },
+])
+</script>
+
+<template>
+  <Head :title="`${project.name} - تفاصيل الملف`" />
+
+  <div class="show-page-layout project-show-page" dir="rtl">
+    <!-- مسار التنقل + زر الرجوع -->
+    <div class="d-flex align-center flex-wrap gap-2 mb-4 project-breadcrumb">
+      <VBtn
+        variant="tonal"
+        color="primary"
+        size="small"
+        class="back-to-list-btn"
+        @click="router.visit('/work/projects')"
+      >
+        <VIcon icon="tabler-arrow-right" start size="18" />
+        رجوع للقائمة
+      </VBtn>
+      <div class="d-flex align-center gap-1 text-body-2 text-medium-emphasis min-width-0">
+        <Link href="/work/projects" class="breadcrumb-link">
+          الملفات
+        </Link>
+        <VIcon icon="tabler-chevron-left" size="14" class="opacity-50" />
+        <span class="font-weight-bold text-high-emphasis text-truncate">{{ project.code }}</span>
+      </div>
+    </div>
+
+    <!-- Header -->
+    <VCard class="project-header project-surface-card mb-4 mb-md-6" variant="flat" elevation="0">
+      <div class="project-header__accent" />
+      <VCardText class="pa-4 pa-sm-6">
+        <div class="d-flex align-start justify-space-between flex-wrap gap-4">
+          <div class="d-flex align-start gap-3 gap-sm-4 min-width-0">
+            <VAvatar
+              color="primary"
+              variant="tonal"
+              class="project-avatar rounded-xl flex-shrink-0"
+            >
+              <VIcon icon="tabler-folder" class="project-avatar__icon" />
+            </VAvatar>
+            <div class="min-width-0">
+              <span class="project-code-badge mb-2">{{ project.code }}</span>
+              <h1 class="project-title font-weight-bold mb-2">
+                {{ project.name }}
+              </h1>
+              <div class="d-flex align-center flex-wrap gap-2">
+                <VChip
+                  :color="getStatusColor(project.status)"
+                  size="small"
+                  variant="flat"
+                  class="font-weight-bold"
+                >
+                  {{ project.status_label }}
+                </VChip>
+                <BranchChip
+                  v-if="project.client?.branch"
+                  :branch="project.client.branch"
+                />
+                <Link
+                  v-if="project.client"
+                  :href="`/clients/${project.client.id}`"
+                  class="header-client-link text-body-2"
+                >
+                  <VIcon icon="tabler-user" size="14" />
+                  {{ clientLabel }}
+                </Link>
+              </div>
+            </div>
+          </div>
+          <div class="d-flex gap-2 flex-wrap project-header__actions">
+            <VBtn
+              v-if="canEdit"
+              prepend-icon="tabler-edit"
+              color="primary"
+              variant="flat"
+              @click="router.visit(`/work/projects/${project.id}/edit`)"
+            >
+              تعديل الملف
+            </VBtn>
+            <VBtn
+              variant="tonal"
+              color="secondary"
+              prepend-icon="tabler-list"
+              @click="router.visit('/work/projects')"
+            >
+              كل الملفات
+            </VBtn>
+          </div>
+        </div>
+      </VCardText>
+    </VCard>
+
+    <!-- Progress + Task Stats -->
+    <VRow dense class="mb-4 mb-md-6 stats-row">
+      <VCol cols="6" sm="4" md="2">
+        <VCard variant="flat" class="stat-card stat-card--progress fill-height" elevation="0">
+          <VCardText class="pa-3 pa-sm-4 text-center d-flex flex-column align-center justify-center h-100">
+            <VProgressCircular
+              :model-value="project.progress"
+              :size="72"
+              :width="7"
+              :color="project.status === 'completed' ? 'success' : 'primary'"
+              class="mb-2"
+            >
+              <span class="text-body-1 font-weight-bold">{{ project.progress }}%</span>
+            </VProgressCircular>
+            <div class="text-caption font-weight-bold text-primary">
+              نسبة الإنجاز
+            </div>
+          </VCardText>
+        </VCard>
+      </VCol>
+      <VCol
+        v-for="stat in statCards"
+        :key="stat.key"
+        cols="6"
+        sm="4"
+        md="2"
+      >
+        <VCard variant="flat" class="stat-card fill-height" :class="`stat-card--${stat.color}`" elevation="0">
+          <VCardText class="pa-3 pa-sm-4 text-center">
+            <VAvatar :color="stat.color" variant="tonal" size="40" class="mb-2">
+              <VIcon :icon="stat.icon" size="22" />
+            </VAvatar>
+            <div class="stat-card__value font-weight-bold" :class="`text-${stat.color}`">
+              {{ stat.value }}
+            </div>
+            <div class="text-caption text-medium-emphasis">
+              {{ stat.label }}
+            </div>
+          </VCardText>
+        </VCard>
+      </VCol>
+    </VRow>
+
+    <!-- Project chat (same membership rules as project access) — مرساة للوصول من الملف الشخصي › الفريق -->
+    <VRow
+      v-if="currentUserId > 0"
+      id="project-chat"
+      class="mb-2 project-chat-row"
+    >
+      <VCol cols="12" class="overflow-x-hidden min-width-0 px-2 px-sm-3 px-md-4">
+        <ProjectChatPanel
+          :key="`project-chat-${project.id}`"
+          :project-id="project.id"
+          :current-user-id="currentUserId"
+        />
+      </VCol>
+    </VRow>
+
+    <!-- Content -->
+    <VRow>
+      <!-- File Info -->
+      <VCol cols="12" md="6">
+        <VCard class="project-surface-card mb-4 mb-md-6 fill-height" variant="flat" elevation="0">
+          <VCardTitle class="d-flex align-center gap-2 pa-4">
+            <VIcon icon="tabler-info-circle" color="primary" />
+            معلومات الملف
+          </VCardTitle>
+          <VDivider />
+          <VCardText class="pa-4">
+            <div class="info-row d-flex align-center gap-3 py-3">
+              <VAvatar size="40" color="primary" variant="tonal">
+                <VIcon icon="tabler-users" size="20" />
+              </VAvatar>
+              <div class="flex-grow-1 min-width-0">
+                <span class="text-caption text-medium-emphasis d-block">العميل</span>
+                <Link
+                  v-if="project.client"
+                  :href="`/clients/${project.client.id}`"
+                  class="text-body-1 font-weight-medium text-primary text-decoration-none"
+                >
+                  {{ clientLabel }}
+                </Link>
+                <span v-else class="text-body-1 text-medium-emphasis">—</span>
+              </div>
+            </div>
+            <VDivider />
+            <div class="info-row d-flex align-center gap-3 py-3">
+              <VAvatar size="40" color="secondary" variant="tonal">
+                <VIcon icon="tabler-git-branch" size="20" />
+              </VAvatar>
+              <div class="flex-grow-1 min-width-0">
+                <span class="text-caption text-medium-emphasis d-block mb-1">الفرع</span>
+                <BranchChip :branch="project.client?.branch" />
+              </div>
+            </div>
+            <VDivider />
+            <div class="info-row d-flex align-center gap-3 py-3">
+              <VAvatar size="40" color="deep-purple" variant="tonal">
+                <VIcon icon="tabler-building" size="20" />
+              </VAvatar>
+              <div class="flex-grow-1 min-width-0">
+                <span class="text-caption text-medium-emphasis d-block">الجهة</span>
+                <span class="text-body-1 font-weight-medium">{{ project.government_entity || '—' }}</span>
+              </div>
+            </div>
+            <VDivider />
+            <div class="info-row d-flex align-center gap-3 py-3">
+              <VAvatar size="40" color="deep-orange" variant="tonal">
+                <VIcon icon="tabler-map-pin" size="20" />
+              </VAvatar>
+              <div class="flex-grow-1 min-width-0">
+                <span class="text-caption text-medium-emphasis d-block">المدينة</span>
+                <span class="text-body-1 font-weight-medium">{{ project.city || '—' }}</span>
+              </div>
+            </div>
+            <VDivider />
+            <div class="info-row d-flex align-center gap-3 py-3">
+              <VAvatar size="40" color="success" variant="tonal">
+                <VIcon icon="tabler-user-star" size="20" />
+              </VAvatar>
+              <div class="flex-grow-1 min-width-0">
+                <span class="text-caption text-medium-emphasis d-block">مدير الملف</span>
+                <span class="text-body-1 font-weight-medium">{{ project.project_manager?.name || '—' }}</span>
+              </div>
+            </div>
+            <VDivider />
+            <div class="info-row d-flex align-center gap-3 py-3">
+              <VAvatar size="40" color="info" variant="tonal">
+                <VIcon icon="tabler-calendar-event" size="20" />
+              </VAvatar>
+              <div class="flex-grow-1 min-width-0">
+                <span class="text-caption text-medium-emphasis d-block">تاريخ البدء</span>
+                <span class="text-body-1 font-weight-medium">{{ formatDate(project.start_date) }}</span>
+              </div>
+            </div>
+            <VDivider />
+            <div class="info-row d-flex align-center gap-3 py-3">
+              <VAvatar size="40" color="warning" variant="tonal">
+                <VIcon icon="tabler-calendar-due" size="20" />
+              </VAvatar>
+              <div class="flex-grow-1 min-width-0">
+                <span class="text-caption text-medium-emphasis d-block">تاريخ الانتهاء</span>
+                <span class="text-body-1 font-weight-medium">{{ formatDate(project.end_date) }}</span>
+              </div>
+            </div>
+            <VDivider v-if="project.renewal_reminder_date" />
+            <div
+              v-if="project.renewal_reminder_date"
+              class="info-row d-flex align-center gap-3 py-3"
+            >
+              <VAvatar size="40" color="deep-orange" variant="tonal">
+                <VIcon icon="tabler-bell-ringing" size="20" />
+              </VAvatar>
+              <div class="flex-grow-1 min-width-0">
+                <span class="text-caption text-medium-emphasis d-block">تذكير تجديد / مراجعة الملف</span>
+                <span class="text-body-1 font-weight-medium">{{ formatDate(project.renewal_reminder_date) }}</span>
+                <p
+                  v-if="project.renewal_note"
+                  class="text-body-2 text-medium-emphasis mb-0 mt-1"
+                >
+                  {{ project.renewal_note }}
+                </p>
+                <VChip
+                  v-if="project.renewal_reminded_at"
+                  size="x-small"
+                  variant="tonal"
+                  color="success"
+                  class="mt-2"
+                >
+                  تم إرسال الإشعار
+                </VChip>
+              </div>
+            </div>
+          </VCardText>
+        </VCard>
+      </VCol>
+
+      <!-- Description -->
+      <VCol cols="12" md="6">
+        <VCard class="project-surface-card mb-4 mb-md-6 fill-height" variant="flat" elevation="0">
+          <VCardTitle class="d-flex align-center gap-2 pa-4">
+            <VIcon icon="tabler-file-description" color="primary" />
+            الوصف
+          </VCardTitle>
+          <VDivider />
+          <VCardText class="pa-4">
+            <p
+              v-if="project.description"
+              class="text-body-1 mb-0 ws-pre-line"
+            >
+              {{ project.description }}
+            </p>
+            <DsEmptyState
+              v-else
+              compact
+              class="py-4"
+              title="لا وصف للملف"
+              description="لم يُدخل وصف نصي بعد — يمكن إضافته من صفحة تعديل الملف."
+              icon="tabler-file-off"
+            >
+              <VBtn
+                v-if="canEdit"
+                variant="tonal"
+                color="primary"
+                prepend-icon="tabler-edit"
+                @click="router.visit(`/work/projects/${project.id}/edit`)"
+              >
+                تعديل الملف
+              </VBtn>
+            </DsEmptyState>
+          </VCardText>
+        </VCard>
+      </VCol>
+
+      <!-- مرفقات الملف -->
+      <VCol cols="12">
+        <VCard class="project-surface-card mb-4 mb-md-6" variant="flat" elevation="0">
+          <VCardTitle class="d-flex align-center justify-space-between flex-wrap gap-3 pa-4">
+            <div class="d-flex align-center gap-2">
+              <VIcon icon="tabler-paperclip" color="primary" />
+              مرفقات الملف
+              <VChip v-if="projectAttachments.length" size="x-small" variant="tonal" color="primary" class="font-weight-bold">
+                {{ projectAttachments.length }}
+              </VChip>
+            </div>
+            <VBtn
+              v-if="canUpload"
+              color="primary"
+              variant="tonal"
+              size="small"
+              prepend-icon="tabler-upload"
+              @click="isUploadDialogVisible = true"
+            >
+              رفع مرفق
+            </VBtn>
+          </VCardTitle>
+          <VDivider />
+          <VCardText class="pa-3 pa-sm-4">
+            <VList v-if="projectAttachments.length > 0" class="bg-transparent" density="comfortable">
+              <VListItem
+                v-for="att in projectAttachments"
+                :key="att.id"
+                class="attachment-list-item rounded-lg mb-2"
+                rounded="lg"
+              >
+                <template #prepend>
+                  <VAvatar size="44" color="primary" variant="tonal" rounded class="me-3">
+                    <VIcon :icon="att.mime_type?.startsWith('image/') ? 'tabler-photo' : 'tabler-file-text'" size="24" />
+                  </VAvatar>
+                </template>
+                <VListItemTitle class="font-weight-medium attachment-filename">
+                  {{ att.original_filename }}
+                </VListItemTitle>
+                <VListItemSubtitle class="text-caption">
+                  {{ att.formatted_file_size || `${att.file_size} B` }}
+                </VListItemSubtitle>
+                <template #append>
+                  <div class="d-flex gap-2">
+                    <VBtn
+                      size="small"
+                      variant="tonal"
+                      :href="att.view_url"
+                      target="_blank"
+                      rel="noopener"
+                      icon="tabler-eye"
+                      title="عرض"
+                    />
+                    <VBtn
+                      size="small"
+                      variant="tonal"
+                      :href="att.download_url"
+                      icon="tabler-download"
+                      title="تحميل"
+                    />
+                  </div>
+                </template>
+              </VListItem>
+            </VList>
+            <DsEmptyState
+              v-else
+              compact
+              class="py-4"
+              title="لا مرفقات للملف"
+              description="لم يُرفع ملف بعد — استخدم «رفع مرفق» أعلاه أو أضف المرفقات من صفحة تعديل الملف."
+              icon="tabler-paperclip"
+            >
+              <div class="d-flex flex-wrap justify-center gap-2">
+                <VBtn
+                  v-if="canUpload"
+                  color="primary"
+                  variant="tonal"
+                  size="small"
+                  prepend-icon="tabler-upload"
+                  @click="isUploadDialogVisible = true"
+                >
+                  رفع مرفق
+                </VBtn>
+                <VBtn
+                  v-if="canEdit"
+                  variant="tonal"
+                  color="secondary"
+                  size="small"
+                  prepend-icon="tabler-edit"
+                  @click="router.visit(`/work/projects/${project.id}/edit`)"
+                >
+                  تعديل الملف
+                </VBtn>
+              </div>
+            </DsEmptyState>
+          </VCardText>
+        </VCard>
+      </VCol>
+
+      <!-- Upload dialog -->
+      <VDialog
+        v-model="isUploadDialogVisible"
+        max-width="500"
+        persistent
+        content-class="project-upload-dialog"
+      >
+        <VCard>
+          <VCardTitle class="d-flex align-center gap-2">
+            <VIcon icon="tabler-file-upload" />
+            رفع مرفق (PDF / صور / Word / Excel)
+          </VCardTitle>
+          <VDivider />
+          <VCardText>
+            <VFileInput
+              v-model="attachmentUploadForm.file"
+              label="اختر ملف (PDF، JPG، PNG، GIF، WebP، DOC، DOCX، XLS، XLSX)"
+              accept=".pdf,.doc,.docx,.xls,.xlsx,image/jpeg,image/png,image/gif,image/webp"
+              prepend-inner-icon="tabler-file-upload"
+              :error-messages="attachmentUploadForm.errors.file"
+              clearable
+              show-size
+              variant="outlined"
+            />
+          </VCardText>
+          <VCardActions class="pa-4 pt-0">
+            <VSpacer />
+            <VBtn
+              variant="tonal"
+              @click="isUploadDialogVisible = false"
+            >
+              إلغاء
+            </VBtn>
+            <VBtn
+              color="primary"
+              :disabled="!attachmentUploadForm.file"
+              :loading="attachmentUploadForm.processing"
+              @click="submitAttachment"
+            >
+              رفع
+            </VBtn>
+          </VCardActions>
+        </VCard>
+      </VDialog>
+
+      <!-- Task Stats Bar (quick link) -->
+      <VCol cols="12">
+        <VCard variant="tonal" color="primary" class="tasks-cta-card" elevation="0">
+          <VCardText class="pa-4 d-flex align-center justify-space-between flex-wrap gap-3">
+            <div class="d-flex align-center gap-3">
+              <VAvatar color="primary" variant="flat" size="48">
+                <VIcon icon="tabler-checklist" size="28" />
+              </VAvatar>
+              <div>
+                <h3 class="text-h6 font-weight-bold mb-0">
+                  مهام الملف
+                </h3>
+                <p class="text-body-2 text-medium-emphasis mb-0">
+                  {{ taskStats.total }} مهمة • {{ taskStats.completed }} مكتملة • {{ taskStats.in_progress }} قيد التنفيذ
+                </p>
+              </div>
+            </div>
+            <VBtn
+              color="primary"
+              variant="flat"
+              prepend-icon="tabler-arrow-left"
+              @click="router.visit(`/work/tasks?project_id=${project.id}`)"
+            >
+              عرض المهام
+            </VBtn>
+          </VCardText>
+        </VCard>
+      </VCol>
+
+      <!-- تحليل المرفقات -->
+      <VCol cols="12">
+        <VCard class="project-surface-card" variant="flat" elevation="0">
+          <VCardTitle class="d-flex align-center gap-2 pa-4">
+            <VIcon icon="tabler-file-analytics" color="primary" />
+            تحليل المرفقات
+          </VCardTitle>
+          <VCardSubtitle class="px-4 pb-2 text-body-2">
+            نسبة التقدم: {{ project.progress }}% — مرفقات المهام مع عدد الزيارات وحالة "خلص" وعرض سريع / تحميل
+          </VCardSubtitle>
+          <VDivider />
+          <VCardText class="pa-0 pa-sm-2">
+            <div v-if="attachmentsAnalysis?.length" class="analysis-scroll-wrap">
+              <VTable class="attachments-analysis-table">
+                <thead>
+                  <tr>
+                    <th class="text-start text-body-2 font-weight-bold">
+                      المهمة
+                    </th>
+                    <th class="text-start text-body-2 font-weight-bold">
+                      الملف
+                    </th>
+                    <th class="text-center text-body-2 font-weight-bold">
+                      عدد المشاهدات
+                    </th>
+                    <th class="text-center text-body-2 font-weight-bold">
+                      خلص؟
+                    </th>
+                    <th class="text-end text-body-2 font-weight-bold">
+                      عرض / تحميل
+                    </th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr
+                    v-for="row in attachmentsAnalysis"
+                    :key="`${row.task_id}-${row.attachment_id}`"
+                  >
+                    <td class="text-body-2">
+                      <Link
+                        :href="`/work/tasks/${row.task_id}`"
+                        class="text-primary text-decoration-none"
+                      >
+                        {{ row.task_name }}
+                      </Link>
+                    </td>
+                    <td class="text-body-2 attachment-filename">
+                      {{ row.original_filename }}
+                    </td>
+                    <td class="text-center text-body-2">
+                      {{ row.view_count }} مشاهدة
+                    </td>
+                    <td class="text-center">
+                      <VChip
+                        :color="row.is_completed ? 'success' : 'default'"
+                        size="small"
+                        variant="tonal"
+                      >
+                        {{ row.is_completed ? 'نعم' : 'لا' }}
+                      </VChip>
+                    </td>
+                    <td class="text-end">
+                      <div class="d-flex gap-1 justify-end">
+                        <VBtn
+                          size="x-small"
+                          variant="tonal"
+                          :href="row.view_url"
+                          target="_blank"
+                          rel="noopener"
+                          icon="tabler-eye"
+                        />
+                        <VBtn
+                          size="x-small"
+                          variant="tonal"
+                          :href="row.download_url"
+                          icon="tabler-download"
+                        />
+                      </div>
+                    </td>
+                  </tr>
+                </tbody>
+              </VTable>
+            </div>
+            <DsEmptyState
+              v-else
+              compact
+              class="py-4 px-4"
+              title="لا مرفقات في مهام الملف"
+              description="لم تُرفع مرفقات على مهام هذا الملف بعد — أضفها من صفحة كل مهمة."
+              icon="tabler-file-analytics"
+            >
+              <VBtn
+                variant="tonal"
+                color="primary"
+                prepend-icon="tabler-checklist"
+                @click="router.visit(`/work/tasks?project_id=${project.id}`)"
+              >
+                عرض المهام
+              </VBtn>
+            </DsEmptyState>
+          </VCardText>
+        </VCard>
+      </VCol>
+
+      <!-- Team Members -->
+      <VCol v-if="project.team_members?.length" cols="12">
+        <VCard class="project-surface-card" variant="flat" elevation="0">
+          <VCardTitle class="d-flex align-center gap-2 pa-4">
+            <VIcon icon="tabler-users-group" color="primary" />
+            أعضاء الفريق
+            <VChip size="x-small" variant="tonal" color="primary" class="font-weight-bold">
+              {{ project.team_members.length }}
+            </VChip>
+          </VCardTitle>
+          <VDivider />
+          <VCardText class="pa-4">
+            <div class="d-flex flex-wrap gap-3">
+              <VChip
+                v-for="member in project.team_members"
+                :key="member.id"
+                variant="tonal"
+                color="primary"
+                size="large"
+                class="font-weight-medium"
+              >
+                <VIcon icon="tabler-user" start size="18" />
+                {{ member.name }}
+                <span v-if="member.role" class="ms-1 text-caption">({{ member.role }})</span>
+              </VChip>
+            </div>
+          </VCardText>
+        </VCard>
+      </VCol>
+    </VRow>
+  </div>
+</template>
+
+<style scoped>
+.project-show-page {
+  max-width: min(1400px, var(--app-content-max-width, 100%));
+  width: 100%;
+  margin-inline: auto;
+  box-sizing: border-box;
+}
+
+/* مسار التنقل وزر الرجوع */
+.back-to-list-btn {
+  font-weight: 700;
+}
+
+.breadcrumb-link {
+  color: rgba(var(--v-theme-on-surface), 0.6);
+  text-decoration: none;
+  transition: color 0.2s ease;
+}
+.breadcrumb-link:hover {
+  color: rgb(var(--v-theme-primary));
+}
+
+/* بطاقات سطح موحّدة (لايت/دارك) */
+.project-surface-card {
+  border-radius: 16px !important;
+  border: 1px solid rgba(var(--v-theme-on-surface), 0.08);
+  background: rgb(var(--v-theme-surface)) !important;
+  box-shadow:
+    0 1px 2px rgba(0, 0, 0, 0.04),
+    0 8px 24px -12px rgba(0, 0, 0, 0.08);
+  overflow: hidden;
+}
+
+.v-theme--dark .project-surface-card {
+  border-color: rgba(var(--v-theme-on-surface), 0.1);
+  box-shadow: 0 8px 32px -12px rgba(0, 0, 0, 0.45);
+}
+
+/* رأس الصفحة */
+.project-header {
+  position: relative;
+}
+
+.project-header__accent {
+  position: absolute;
+  inset: 0 0 auto 0;
+  height: 4px;
+  background: linear-gradient(90deg, rgb(var(--v-theme-primary)), rgba(var(--v-theme-primary), 0.35));
+}
+
+.project-avatar {
+  width: clamp(52px, 9vw, 72px) !important;
+  height: clamp(52px, 9vw, 72px) !important;
+}
+
+.project-avatar__icon {
+  font-size: clamp(28px, 5vw, 40px);
+}
+
+.project-title {
+  font-size: clamp(1.15rem, 3.4vw, 1.75rem);
+  line-height: 1.3;
+  color: rgb(var(--v-theme-on-surface));
+  word-break: break-word;
+}
+
+.project-code-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 10px;
+  font-size: 0.7rem;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.02em;
+  background: rgba(var(--v-theme-primary), 0.1);
+  color: rgb(var(--v-theme-primary));
+  border-radius: 7px;
+  white-space: nowrap;
+  border: 1px solid rgba(var(--v-theme-primary), 0.18);
+}
+
+.header-client-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: rgba(var(--v-theme-on-surface), 0.65);
+  text-decoration: none;
+  transition: color 0.2s ease;
+}
+.header-client-link:hover {
+  color: rgb(var(--v-theme-primary));
+}
+
+@media (max-width: 599.98px) {
+  .project-header__actions {
+    width: 100%;
+  }
+  .project-header__actions .v-btn {
+    flex: 1 1 auto;
+  }
+}
+
+/* بطاقات الإحصاءات */
+.stat-card {
+  border-radius: 14px;
+  border: 1px solid rgba(var(--v-theme-on-surface), 0.07);
+  background: rgb(var(--v-theme-surface)) !important;
+  transition: transform 0.2s ease, box-shadow 0.2s ease;
+}
+
+.stat-card:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 6px 18px -6px rgba(0, 0, 0, 0.12);
+}
+
+.v-theme--dark .stat-card {
+  border-color: rgba(var(--v-theme-on-surface), 0.1);
+}
+.v-theme--dark .stat-card:hover {
+  box-shadow: 0 8px 24px -6px rgba(0, 0, 0, 0.5);
+}
+
+.stat-card--progress {
+  border-inline-start: 4px solid rgb(var(--v-theme-primary));
+}
+.stat-card--secondary { border-inline-start: 4px solid rgb(var(--v-theme-secondary)); }
+.stat-card--success { border-inline-start: 4px solid rgb(var(--v-theme-success)); }
+.stat-card--primary { border-inline-start: 4px solid rgb(var(--v-theme-primary)); }
+.stat-card--info { border-inline-start: 4px solid rgb(var(--v-theme-info)); }
+.stat-card--warning { border-inline-start: 4px solid rgb(var(--v-theme-warning)); }
+
+.stat-card__value {
+  font-size: clamp(1.35rem, 3vw, 1.85rem);
+  font-variant-numeric: tabular-nums;
+  line-height: 1.2;
+}
+
+/* المرفقات */
+.attachment-list-item {
+  border: 1px solid rgba(var(--v-theme-on-surface), 0.06);
+  transition: border-color 0.2s ease, background 0.2s ease;
+}
+.attachment-list-item:hover {
+  border-color: rgba(var(--v-theme-primary), 0.2);
+  background: rgba(var(--v-theme-primary), 0.03);
+}
+
+.attachment-filename {
+  word-break: break-word;
+}
+
+/* جدول تحليل المرفقات: تمرير أفقي على الموبايل */
+.analysis-scroll-wrap {
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+}
+.attachments-analysis-table {
+  min-width: 560px;
+}
+
+.info-row + .v-divider {
+  margin: 0;
+}
+
+.tasks-cta-card {
+  border-radius: 16px;
+  overflow: hidden;
+}
+
+.project-chat-row {
+  scroll-margin-top: 5rem;
+}
+.project-chat-row :deep(.project-chat-panel) {
+  max-height: min(92dvh, 900px);
+}
+@media (max-width: 600px) {
+  .project-chat-row :deep(.project-chat-panel) {
+    max-height: none;
+  }
+}
+</style>

@@ -1,0 +1,36 @@
+; =============================================================================
+; Production PHP-FPM pool — copy to /etc/php/8.3/fpm/pool.d/www.conf
+; Backup original: sudo cp /etc/php/8.3/fpm/pool.d/www.conf /etc/php/8.3/fpm/pool.d/www.conf.bak
+; Adjust pm.max_children to 100 if RAM allows (~2GB free for PHP). Restart: sudo systemctl restart php8.3-fpm
+; =============================================================================
+
+[www]
+user = www-data
+group = www-data
+listen = /run/php/php8.3-fpm.sock
+listen.owner = www-data
+listen.group = www-data
+listen.mode = 0660
+
+; Process manager — dynamic for variable load
+pm = dynamic
+pm.max_children = 50
+pm.start_servers = 10
+pm.min_spare_servers = 5
+pm.max_spare_servers = 20
+pm.max_requests = 500
+
+; Critical: match system nofile limit
+rlimit_files = 65535
+
+; Timeouts
+request_terminate_timeout = 60
+request_slowlog_timeout = 10s
+slowlog = /var/log/php8.3-fpm-slow.log
+
+; Clear env for security
+clear_env = no
+
+; Status (optional, restrict in production)
+; pm.status_path = /fpm-status
+; ping.path = /fpm-ping

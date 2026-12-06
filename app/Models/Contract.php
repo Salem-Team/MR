@@ -1,0 +1,140 @@
+<?php
+
+namespace App\Models;
+
+use App\Models\Concerns\BelongsToTenant;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\SoftDeletes;
+
+class Contract extends Model
+{
+    use BelongsToTenant, SoftDeletes;
+
+    protected $fillable = [
+        'tenant_id',
+        'contract_number',
+        'subject',
+        'title',
+        'client_id',
+        'party_type',
+        'party_id',
+        'party_name',
+        'type',
+        'value',
+        'currency',
+        'start_date',
+        'end_date',
+        'status',
+        'description',
+        'terms',
+        'location_link',
+        'location_type',
+        'location_id',
+        'created_by',
+    ];
+
+    protected $casts = [
+        'start_date' => 'date',
+        'end_date' => 'date',
+        'value' => 'decimal:2',
+    ];
+
+    protected $appends = ['party_display_name', 'party_context_label'];
+
+    public function client(): BelongsTo
+    {
+        return $this->belongsTo(Client::class);
+    }
+
+    /** الطرف الثاني إذا كان موظفاً (user) */
+    public function partyUser(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'party_id');
+    }
+
+    public function creator(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'created_by');
+    }
+
+    /**
+     * Get invoices for this contract
+     */
+    public function invoices(): HasMany
+    {
+        return $this->hasMany(\App\Models\Finance\Invoice::class);
+    }
+
+    public function attachments(): HasMany
+    {
+        return $this->hasMany(ContractAttachment::class);
+    }
+
+    /** موقع التعاقد إذا كان أحد فروعنا */
+    public function locationBranch(): BelongsTo
+    {
+        return $this->belongsTo(Branch::class, 'location_id');
+    }
+
+    /** موقع التعاقد إذا كان أحد مواقعنا المعلنة على الموقع العام */
+    public function locationSite(): BelongsTo
+    {
+        return $this->belongsTo(SiteContactInfo::class, 'location_id');
+    }
+
+    public function scopeActive($query)
+    {
+        return $query->where('status', 'active');
+    }
+
+    public function getStatusLabelAttribute(): string
+    {
+        return match ($this->status) {
+            'draft' => 'مسودة',
+            'active' => 'نشط',
+            'completed' => 'مكتمل',
+            'cancelled' => 'ملغي',
+            'expired' => 'منتهي',
+            default => $this->status,
+        };
+    }
+
+    /** اسم الطرف الثاني (عميل / موظف / طرف آخر / قالب) */
+    public function getPartyDisplayNameAttribute(): ?string
+    {
+        if ($this->party_type === 'template') {
+            return null;
+        }
+        if ($this->party_type === 'client' && $this->client_id) {
+            return $this->client?->company ?: $this->client?->name;
+        }
+        if ($this->party_type === 'employee' && $this->party_id) {
+            return $this->partyUser?->name;
+        }
+        if ($this->party_type === 'other' && $this->party_name) {
+            return $this->party_name;
+        }
+
+        return $this->client?->company ?: $this->client?->name;
+    }
+
+    /** وسم عربي لمصدر موقع التعاقد */
+    public function getLocationSourceLabelAttribute(): ?string
+    {
+        return app(\App\Services\Work\ContractLocationService::class)->sourceLabel($this->location_type);
+    }
+
+    /** وسم عربي لسياق العقد في الواجهة والطباعة */
+    public function getPartyContextLabelAttribute(): string
+    {
+        return match ($this->party_type) {
+            'template' => 'قالب عقد (بدون طرف محدد)',
+            'employee' => 'عقد مع موظف',
+            'other' => 'عقد مع طرف خارجي',
+            'client' => 'عقد مع عميل',
+            default => $this->client_id ? 'عقد مع عميل' : 'عقد',
+        };
+    }
+}

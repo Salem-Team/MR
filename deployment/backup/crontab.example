@@ -1,0 +1,14 @@
+# Daily MySQL backup at 02:00 server time — adjust APP_ROOT and SSH key path.
+# Install: sudo cp deployment/backup/crontab.example /etc/cron.d/dar-elkhebra-backup && sudo chmod 644 /etc/cron.d/dar-elkhebra-backup
+#
+# Or: crontab -e -u www-data
+#
+# Generic one-liner (replace /var/www/project):
+# 0 2 * * * bash /var/www/project/deployment/backup/daily-backup.sh >> /var/log/backup.log 2>&1
+# (Prefer setting GIT_SSH_COMMAND in cron for a dedicated deploy key — see README.)
+
+SHELL=/bin/bash
+PATH=/usr/local/sbin:/usr/local/bin:/sbin:/bin:/usr/sbin:/usr/bin
+
+# GIT_SSH_COMMAND: deploy key with write access to BACKUPS_GIT_REMOTE only
+0 2 * * * www-data cd /var/www/dar-elkhebra && GIT_SSH_COMMAND='ssh -i /var/www/dar-elkhebra/storage/app/.ssh_backup_deploy_ed25519 -o IdentitiesOnly=yes -o BatchMode=yes -o StrictHostKeyChecking=accept-new' /bin/bash /var/www/dar-elkhebra/deployment/backup/daily-backup.sh >> /var/log/dar-elkhebra-backup.log 2>&1

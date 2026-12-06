@@ -1,0 +1,203 @@
+// Shared layout styles for Index (list/table) and Show (detail) pages
+// Index: use dir="ltr" for consistent layout. Show: use dir="rtl" for Arabic content when needed.
+
+.index-page-layout,
+.show-page-layout {
+  max-width: 1400px;
+  margin-inline: auto;
+  padding: 0 1rem 1.5rem;
+}
+
+@media (min-width: 600px) {
+  .index-page-layout,
+  .show-page-layout {
+    padding: 0 1.5rem 2rem;
+  }
+}
+
+// ----- Index / Show: Page header -----
+.page-header-wrapper {
+  margin-bottom: 1.25rem;
+}
+
+@media (min-width: 600px) {
+  .page-header-wrapper {
+    margin-bottom: 1.5rem;
+  }
+}
+
+.page-header,
+.show-page-header {
+  border-radius: var(--ds-radius-lg, 16px);
+  overflow: hidden;
+  border: 1px solid var(--ds-card-border);
+  box-shadow: var(--ds-shadow-sm, 0 1px 3px rgba(0, 0, 0, 0.08));
+}
+
+.page-header-icon-wrap {
+  width: 56px;
+  height: 56px;
+  border-radius: var(--ds-radius-md, 12px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--ds-primary);
+  color: #fff;
+  flex-shrink: 0;
+}
+
+.page-header-btn {
+  box-shadow: 0 2px 8px rgba(var(--v-theme-primary), 0.35);
+}
+
+// ----- Index: Stats row -----
+.stats-row {
+  margin-bottom: 1.5rem;
+}
+
+.stat-card {
+  border-radius: var(--ds-radius-card, 12px);
+  border: 1px solid var(--ds-card-border);
+  transition: transform var(--ds-transition-base), box-shadow var(--ds-transition-base), border-color var(--ds-transition-base);
+}
+
+.stat-card:hover {
+  transform: translateY(-2px);
+  box-shadow: var(--ds-shadow-card-hover);
+}
+
+.stat-icon-wrap {
+  width: 52px;
+  height: 52px;
+  border-radius: var(--ds-radius-sm, 8px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.stat-icon-primary { background: rgba(var(--v-theme-primary), 0.12); color: rgb(var(--v-theme-primary)); }
+.stat-icon-success { background: rgba(var(--v-theme-success), 0.12); color: rgb(var(--v-theme-success)); }
+.stat-icon-error { background: rgba(var(--v-theme-error), 0.12); color: rgb(var(--v-theme-error)); }
+.stat-icon-info { background: rgba(var(--v-theme-info), 0.12); color: rgb(var(--v-theme-info)); }
+.stat-icon-warning { background: rgba(var(--v-theme-warning), 0.12); color: rgb(var(--v-theme-warning)); }
+
+.stat-number {
+  letter-spacing: -0.02em;
+}
+
+// ----- Index: Table card -----
+.table-card {
+  border-radius: var(--ds-radius-lg, 16px);
+  overflow: hidden;
+  border: 1px solid var(--ds-card-border);
+}
+
+.table-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 1rem;
+  padding: 1rem 1.25rem;
+}
+
+.search-field {
+  max-width: 320px;
+  min-width: 220px;
+}
+
+.search-field :deep(.v-field),
+.filter-select :deep(.v-field) {
+  border-radius: var(--ds-radius-input, 8px);
+}
+
+.per-page-wrap {
+  flex-shrink: 0;
+}
+
+// Enhanced data table (use class on VDataTableServer)
+.data-table-enhanced :deep(thead tr) {
+  background: rgba(var(--v-theme-primary), 0.06);
+}
+
+.data-table-enhanced :deep(thead th) {
+  font-weight: 700;
+  font-size: 0.8125rem;
+  padding-block: 0.875rem;
+}
+
+.data-table-enhanced :deep(tbody tr) {
+  transition: background-color 0.15s ease;
+}
+
+.data-table-enhanced :deep(tbody tr:hover) {
+  background: rgba(var(--v-theme-primary), 0.04);
+}
+
+.data-table-enhanced :deep(tbody td) {
+  padding-block: 0.75rem;
+}
+
+.action-btn {
+  opacity: 0.8;
+}
+
+.action-btn:hover {
+  opacity: 1;
+}
+
+// ----- Empty state (uses .ds-empty-state in styles.scss for full styling) -----
+.empty-state {
+  text-align: center;
+  padding: var(--ds-space-10, 40px) var(--ds-space-6, 24px);
+}
+
+.empty-state-icon {
+  width: 88px;
+  height: 88px;
+  border-radius: 50%;
+  background: var(--ds-info-bg);
+  color: var(--ds-primary);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin: 0 auto var(--ds-space-6, 24px);
+}
+
+.empty-state-desc {
+  max-width: 360px;
+  margin-inline: auto;
+  font-size: var(--app-font-body-sm);
+  line-height: var(--ds-line-height-body);
+  color: var(--ds-text-secondary);
+}
+
+// ----- Show page: content cards -----
+.show-info-card {
+  border-radius: var(--ds-radius-card, 12px);
+  border: 1px solid var(--ds-card-border);
+  box-shadow: var(--ds-shadow-card);
+  overflow: hidden;
+}
+
+.show-section-title {
+  font-size: 1rem;
+  font-weight: 600;
+  margin-bottom: 0.75rem;
+  color: rgba(var(--v-theme-on-surface), 0.9);
+}
+
+.show-section-divider {
+  margin: 1.25rem 0;
+}
+
+// Show page: support RTL
+.show-page-layout[dir="rtl"] .page-header-icon-wrap,
+.show-page-layout[dir="rtl"] .page-header-wrapper {
+  text-align: right;
+}
+
+.show-page-layout[dir="rtl"] .d-flex.gap-2 {
+  flex-direction: row-reverse;
+}

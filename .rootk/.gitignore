@@ -1,0 +1,9 @@
+# Injected by ROOTK at deploy/sync — do not commit tenant-specific runtime
+/branding.json
+/tenant.json
+/tenant.env
+/runtime-config.json
+/deployment.env
+
+# Product template contract — keep in git
+!manifest.json

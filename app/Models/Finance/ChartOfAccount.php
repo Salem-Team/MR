@@ -1,0 +1,303 @@
+<?php
+
+namespace App\Models\Finance;
+
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Support\Facades\Schema;
+use Illuminate\Validation\Rule;
+
+class ChartOfAccount extends Model
+{
+    use HasFactory;
+
+    protected $fillable = [
+        'tenant_id',
+        'account_code',
+        'account_name',
+        'account_type',
+        'parent_account_id',
+        'description',
+        'is_active',
+        'level',
+        'full_path',
+        'opening_balance',
+        'current_balance',
+        'normal_balance',
+        'category',
+    ];
+
+    protected $casts = [
+        'is_active' => 'boolean',
+        'opening_balance' => 'decimal:2',
+        'current_balance' => 'decimal:2',
+        'level' => 'integer',
+    ];
+
+    /**
+     * Get the parent account
+     */
+    public function parent(): BelongsTo
+    {
+        return $this->belongsTo(ChartOfAccount::class, 'parent_account_id');
+    }
+
+    /**
+     * Get child accounts
+     */
+    public function children(): HasMany
+    {
+        return $this->hasMany(ChartOfAccount::class, 'parent_account_id');
+    }
+
+    /**
+     * Get all descendants recursively
+     */
+    public function descendants(): HasMany
+    {
+        return $this->children()->with('descendants');
+    }
+
+    /**
+     * Get journal entry lines for this account
+     */
+    public function journalEntryLines(): HasMany
+    {
+        return $this->hasMany(JournalEntryLine::class, 'account_id');
+    }
+
+    /**
+     * Get account balances
+     */
+    public function balances(): HasMany
+    {
+        return $this->hasMany(AccountBalance::class, 'account_id');
+    }
+
+    /**
+     * Get balance for a specific period
+     */
+    public function getBalance(?FiscalPeriod $period = null): float
+    {
+        $period = $period ?? FiscalPeriod::getCurrentPeriod();
+
+        if (! $period) {
+            return $this->current_balance ?? 0;
+        }
+
+        $balance = $this->balances()
+            ->where('fiscal_period_id', $period->id)
+            ->first();
+
+        return $balance?->net_balance ?? 0;
+    }
+
+    /**
+     * Check account type helpers
+     */
+    public function isAsset(): bool
+    {
+        return $this->account_type === 'assets' || $this->category === 'Asset';
+    }
+
+    public function isLiability(): bool
+    {
+        return $this->account_type === 'liabilities' || $this->category === 'Liability';
+    }
+
+    public function isEquity(): bool
+    {
+        return $this->account_type === 'equity' || $this->category === 'Equity';
+    }
+
+    public function isRevenue(): bool
+    {
+        return $this->account_type === 'revenue' || $this->category === 'Revenue';
+    }
+
+    public function isExpense(): bool
+    {
+        return $this->account_type === 'expenses' || $this->category === 'Expense';
+    }
+
+    /**
+     * Scope for active accounts
+     */
+    public function scopeActive($query)
+    {
+        return $query->where('is_active', true);
+    }
+
+    /**
+     * HTTP / queue worker tenant for finance (matches JournalEntryService / ReportService).
+     * Non-test console returns null (full ledger / maintenance).
+     */
+    public static function financeTenantId(): ?int
+    {
+        if (app()->runningInConsole() && ! app()->runningUnitTests()) {
+            return null;
+        }
+        $user = auth()->user();
+        if ($user && isset($user->tenant_id)) {
+            return (int) $user->tenant_id;
+        }
+        $tid = request()->attributes->get('tenant_id');
+
+        return $tid !== null && $tid !== '' ? (int) $tid : null;
+    }
+
+    /**
+     * Limit COA to this tenant’s rows plus legacy shared rows (tenant_id null).
+     */
+    public function scopeForFinanceContext(Builder $query): void
+    {
+        $tid = static::financeTenantId();
+        $table = $query->getModel()->getTable();
+        if ($tid !== null && Schema::hasColumn($table, 'tenant_id')) {
+            $query->where(function ($w) use ($table, $tid) {
+                $w->where($table.'.tenant_id', $tid)->orWhereNull($table.'.tenant_id');
+            });
+        }
+    }
+
+    /**
+     * Validate chart_of_accounts.id is active and visible in the current finance tenant context.
+     */
+    public static function existsActiveInFinanceContextRule(): \Illuminate\Validation\Rules\Exists
+    {
+        return Rule::exists('chart_of_accounts', 'id')->where(function ($query) {
+            $query->where('is_active', true);
+            $tid = static::financeTenantId();
+            if ($tid !== null && Schema::hasColumn((new static)->getTable(), 'tenant_id')) {
+                $query->where(function ($q) use ($tid) {
+                    $q->where('tenant_id', $tid)->orWhereNull('tenant_id');
+                });
+            }
+        });
+    }
+
+    /**
+     * Scope for accounts by type
+     */
+    public function scopeByType($query, $type)
+    {
+        return $query->where('account_type', $type);
+    }
+
+    /**
+     * Scope for root accounts (no parent)
+     */
+    public function scopeRoots($query)
+    {
+        return $query->whereNull('parent_account_id');
+    }
+
+    /**
+     * Get account type label
+     */
+    public function getAccountTypeLabelAttribute(): string
+    {
+        return match ($this->account_type) {
+            'assets' => 'الأصول',
+            'liabilities' => 'الخصوم',
+            'equity' => 'حقوق الملكية',
+            'revenue' => 'الإيرادات',
+            'expenses' => 'المصروفات',
+            default => $this->account_type,
+        };
+    }
+
+    /**
+     * Get full account path
+     */
+    public function getFullAccountPathAttribute(): string
+    {
+        if ($this->parent) {
+            return $this->parent->full_account_path.' > '.$this->account_name;
+        }
+
+        return $this->account_name;
+    }
+
+    /**
+     * Update account balance
+     */
+    public function updateBalance(float $debitAmount = 0, float $creditAmount = 0): void
+    {
+        $netAmount = $debitAmount - $creditAmount;
+
+        // For asset and expense accounts, debit increases balance
+        // For liability, equity, and revenue accounts, credit increases balance
+        if (in_array($this->account_type, ['assets', 'expenses'])) {
+            $this->current_balance += $netAmount;
+        } else {
+            $this->current_balance -= $netAmount;
+        }
+
+        $this->save();
+    }
+
+    /**
+     * Boot method to handle model events
+     */
+    protected static function boot()
+    {
+        parent::boot();
+
+        static::creating(function ($account) {
+            // Auto-generate account code if not provided
+            if (empty($account->account_code)) {
+                $account->account_code = static::generateAccountCode($account->account_type);
+            }
+
+            // Set level based on parent
+            if ($account->parent_account_id) {
+                $parent = static::find($account->parent_account_id);
+                $account->level = $parent ? $parent->level + 1 : 1;
+            }
+        });
+
+        static::updating(function ($account) {
+            // Update level if parent changed
+            if ($account->isDirty('parent_account_id')) {
+                if ($account->parent_account_id) {
+                    $parent = static::find($account->parent_account_id);
+                    $account->level = $parent ? $parent->level + 1 : 1;
+                } else {
+                    $account->level = 1;
+                }
+            }
+        });
+    }
+
+    /**
+     * Generate account code
+     */
+    private static function generateAccountCode(string $accountType): string
+    {
+        $prefix = match ($accountType) {
+            'assets' => '1',
+            'liabilities' => '2',
+            'equity' => '3',
+            'revenue' => '4',
+            'expenses' => '5',
+            default => '9',
+        };
+
+        $lastAccount = static::where('account_code', 'like', $prefix.'%')
+            ->orderBy('account_code', 'desc')
+            ->first();
+
+        if ($lastAccount) {
+            $lastNumber = (int) substr($lastAccount->account_code, 1);
+            $newNumber = $lastNumber + 1;
+        } else {
+            $newNumber = 1000; // Start from 1000
+        }
+
+        return $prefix.str_pad($newNumber, 4, '0', STR_PAD_LEFT);
+    }
+}

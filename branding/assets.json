@@ -1,0 +1,7 @@
+{
+  "logo_light": "/branding/logo-light.png",
+  "logo_dark": "/branding/logo-dark.png",
+  "favicon": "/branding/favicon.ico",
+  "fallback_logo": "/branding/logo-dark.png",
+  "fallback_favicon": "/branding/favicon.ico"
+}

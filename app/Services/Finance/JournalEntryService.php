@@ -1,0 +1,789 @@
+<?php
+
+namespace App\Services\Finance;
+
+use App\Models\Custody;
+use App\Models\Finance\ChartOfAccount;
+use App\Models\Finance\CreditNote;
+use App\Models\Finance\Expense;
+use App\Models\Finance\Invoice;
+use App\Models\Finance\JournalEntry;
+use App\Models\Finance\Payment;
+use App\Models\Finance\PettyCash;
+use App\Models\Salary;
+use App\Models\SalaryAdvanceRequest;
+use App\Models\Trip;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
+
+class JournalEntryService
+{
+    /**
+     * Create a new journal entry
+     */
+    public function createEntry(array $data, array $lines): JournalEntry
+    {
+        return DB::transaction(function () use ($data, $lines) {
+            $entry = JournalEntry::create($data);
+
+            foreach ($lines as $line) {
+                $entry->lines()->create($line);
+            }
+
+            $entry->recalculateTotals();
+
+            return $entry;
+        });
+    }
+
+    /**
+     * Post a journal entry
+     */
+    public function postEntry(JournalEntry $entry, int $userId): void
+    {
+        if ($entry->status !== 'draft') {
+            throw new \Exception('لا يمكن ترحيل إلا القيود المسودة');
+        }
+
+        if (! $entry->isBalanced()) {
+            throw new \Exception('لا يمكن ترحيل قيد غير متوازن');
+        }
+
+        DB::transaction(function () use ($entry, $userId) {
+            $entry->post($userId);
+        });
+    }
+
+    /**
+     * Same resolution rules as ReportService / BelongsToTenant (HTTP, queue+Auth::login, tests).
+     */
+    protected function resolveFinanceTenantId(): ?int
+    {
+        return ChartOfAccount::financeTenantId();
+    }
+
+    protected function tenantIdFromModel(?object $model): ?int
+    {
+        if (! is_object($model) || ! isset($model->tenant_id)) {
+            return null;
+        }
+        $v = $model->tenant_id;
+
+        return $v === null || $v === '' ? null : (int) $v;
+    }
+
+    protected function coaTable(): string
+    {
+        return (new ChartOfAccount)->getTable();
+    }
+
+    /**
+     * Base query for chart rows visible to a tenant (shared-DB SaaS).
+     * When $tenantId is null, no tenant filter (console, legacy tests, single-ledger).
+     */
+    protected function coaQuery(?int $tenantId): Builder
+    {
+        $q = ChartOfAccount::query();
+        if ($tenantId !== null && Schema::hasColumn($this->coaTable(), 'tenant_id')) {
+            $q->where($this->coaTable().'.tenant_id', $tenantId);
+        }
+
+        return $q;
+    }
+
+    /**
+     * Prefer tenant-scoped COA; if none, fall back to rows with null tenant_id (legacy installs).
+     *
+     * @param  callable(Builder):void  $scope
+     */
+    protected function firstMatchingChartAccount(callable $scope, ?int $tenantId = null): ?ChartOfAccount
+    {
+        $tid = $tenantId ?? $this->resolveFinanceTenantId();
+        $q = $this->coaQuery($tid);
+        $scope($q);
+        $found = $q->first();
+        if ($found) {
+            return $found;
+        }
+        if ($tid !== null && Schema::hasColumn($this->coaTable(), 'tenant_id')) {
+            $q2 = ChartOfAccount::query();
+            $scope($q2);
+            $q2->whereNull($this->coaTable().'.tenant_id');
+
+            return $q2->first();
+        }
+
+        return null;
+    }
+
+    /**
+     * Default cash account in assets: ChartOfAccountsSeeder uses 1100 (النقدية); older DBs may use 10xx.
+     */
+    protected function resolveDefaultCashAccount(?int $tenantId = null): ?ChartOfAccount
+    {
+        return $this->firstMatchingChartAccount(function (Builder $q) {
+            $q->where('account_type', 'assets')
+                ->where(function ($q2) {
+                    $q2->where('account_code', 'like', '1100%')
+                        ->orWhere('account_code', 'like', '1000%');
+                })
+                ->orderByRaw("CASE WHEN account_code LIKE '1100%' THEN 0 ELSE 1 END");
+        }, $tenantId);
+    }
+
+    /**
+     * Create journal entry from an invoice
+     */
+    public function createFromInvoice(Invoice $invoice): JournalEntry
+    {
+        $tid = $this->tenantIdFromModel($invoice);
+        $receivableAccount = $this->firstMatchingChartAccount(function (Builder $q) {
+            $q->where('account_type', 'assets')
+                ->where('account_code', 'like', '1200%');
+        }, $tid);
+        $revenueAccount = $this->firstMatchingChartAccount(function (Builder $q) {
+            $q->where('account_type', 'revenue')
+                ->where('account_code', 'like', '4100%');
+        }, $tid);
+
+        if (! $receivableAccount || ! $revenueAccount) {
+            throw new \Exception('يجب إعداد حسابات الذمم المدينة والإيرادات في دليل الحسابات');
+        }
+
+        $lines = [
+            [
+                'account_id' => $receivableAccount->id,
+                'description' => 'ذمم مدينة - فاتورة '.$invoice->invoice_number,
+                'debit_amount' => $invoice->total,
+                'credit_amount' => 0,
+                'line_order' => 1,
+            ],
+            [
+                'account_id' => $revenueAccount->id,
+                'description' => 'إيرادات - فاتورة '.$invoice->invoice_number,
+                'debit_amount' => 0,
+                'credit_amount' => $invoice->total,
+                'line_order' => 2,
+            ],
+        ];
+
+        return $this->createEntry([
+            'entry_date' => $invoice->invoice_date ?? now(),
+            'description' => 'فاتورة '.$invoice->invoice_number,
+            'narration' => 'قيد تلقائي من الفاتورة',
+            'reference_type' => 'invoice',
+            'reference_id' => $invoice->id,
+            'entry_type' => 'AutoSales',
+            'status' => 'draft',
+            'created_by' => auth()->id() ?? $invoice->created_by ?? 1,
+            'fiscal_period_id' => $invoice->fiscal_period_id,
+        ], $lines);
+    }
+
+    /**
+     * Create journal entry from a payment
+     */
+    public function createFromPayment(Payment $payment): JournalEntry
+    {
+        $tid = $this->tenantIdFromModel($payment);
+        $bankAccount = $payment->bankAccount;
+        $cashAccount = $this->resolveDefaultCashAccount($tid);
+
+        if ($bankAccount && $bankAccount->account_id) {
+            $cashAccountId = $bankAccount->account_id;
+        } elseif ($cashAccount) {
+            $cashAccountId = $cashAccount->id;
+        } else {
+            throw new \Exception('يجب إعداد حساب نقدي/بنكي في دليل الحسابات');
+        }
+
+        $receivableAccount = $this->firstMatchingChartAccount(function (Builder $q) {
+            $q->where('account_type', 'assets')
+                ->where('account_code', 'like', '1200%');
+        }, $tid);
+
+        if (! $receivableAccount) {
+            throw new \Exception('يجب إعداد حساب الذمم المدينة (1200) في دليل الحسابات');
+        }
+
+        $lines = [
+            [
+                'account_id' => $cashAccountId,
+                'description' => 'استلام دفعة - فاتورة '.($payment->invoice_number ?? ''),
+                'debit_amount' => $payment->amount,
+                'credit_amount' => 0,
+                'line_order' => 1,
+            ],
+            [
+                'account_id' => $receivableAccount->id,
+                'description' => 'دفعة - فاتورة '.($payment->invoice_number ?? ''),
+                'debit_amount' => 0,
+                'credit_amount' => $payment->amount,
+                'line_order' => 2,
+            ],
+        ];
+
+        return $this->createEntry([
+            'entry_date' => $payment->payment_date ?? now(),
+            'description' => 'دفعة - '.($payment->payment_number ?? ''),
+            'narration' => 'قيد تلقائي من الدفعة',
+            'reference_type' => 'payment',
+            'reference_id' => $payment->id,
+            'entry_type' => 'AutoPayment',
+            'status' => 'draft',
+            'created_by' => auth()->id() ?? $payment->created_by ?? 1,
+            'fiscal_period_id' => $payment->fiscal_period_id,
+        ], $lines);
+    }
+
+    /**
+     * Create journal entry from an expense
+     */
+    public function createFromExpense(Expense $expense): JournalEntry
+    {
+        $tid = $this->tenantIdFromModel($expense);
+        $expenseAccount = $expense->account;
+        if (! $expenseAccount) {
+            $expenseAccount = $this->firstMatchingChartAccount(function (Builder $q) {
+                $q->where('account_type', 'expenses')
+                    ->where('account_code', 'like', '5200%');
+            }, $tid);
+        }
+
+        if (! $expenseAccount) {
+            throw new \Exception('يجب إعداد حساب مصروف في دليل الحسابات');
+        }
+
+        // Get bank account or cash account
+        $bankAccount = $expense->bankAccount;
+        $cashAccount = $this->resolveDefaultCashAccount($tid);
+
+        if ($bankAccount && $bankAccount->account_id) {
+            $cashAccountId = $bankAccount->account_id;
+        } elseif ($cashAccount) {
+            $cashAccountId = $cashAccount->id;
+        } else {
+            throw new \Exception('يجب إعداد حساب نقدي/بنكي في دليل الحسابات');
+        }
+
+        $lines = [
+            [
+                'account_id' => $expenseAccount->id,
+                'description' => $expense->description,
+                'debit_amount' => $expense->amount,
+                'credit_amount' => 0,
+                'line_order' => 1,
+            ],
+            [
+                'account_id' => $cashAccountId,
+                'description' => 'دفع مصروف: '.$expense->description,
+                'debit_amount' => 0,
+                'credit_amount' => $expense->amount,
+                'line_order' => 2,
+            ],
+        ];
+
+        return $this->createEntry([
+            'entry_date' => $expense->expense_date ?? now(),
+            'description' => 'مصروف - '.($expense->expense_number ?? ''),
+            'narration' => 'قيد تلقائي من المصروف',
+            'reference_type' => 'expense',
+            'reference_id' => $expense->id,
+            'entry_type' => 'AutoExpense',
+            'status' => 'draft',
+            'created_by' => auth()->id() ?? $expense->created_by ?? 1,
+            'fiscal_period_id' => $expense->fiscal_period_id,
+        ], $lines);
+    }
+
+    /**
+     * Create journal entry from payroll
+     */
+    public function createFromPayroll(Salary $salary): JournalEntry
+    {
+        $tid = $this->tenantIdFromModel($salary);
+        $salaryExpenseAccount = $this->firstMatchingChartAccount(function (Builder $q) {
+            $q->where('account_type', 'expenses')
+                ->where('account_code', 'like', '5100%');
+        }, $tid);
+
+        if (! $salaryExpenseAccount) {
+            throw new \Exception('يجب إعداد حساب مصروف الرواتب في دليل الحسابات');
+        }
+
+        $cashAccount = $this->resolveDefaultCashAccount($tid);
+
+        if (! $cashAccount) {
+            throw new \Exception('يجب إعداد حساب نقدي/بنكي في دليل الحسابات');
+        }
+
+        $user = $salary->user ?? \App\Models\User::find($salary->user_id);
+        $userName = $user ? $user->name : 'موظف';
+
+        $lines = [
+            [
+                'account_id' => $salaryExpenseAccount->id,
+                'description' => 'راتب '.$userName.' - '.($salary->year ?? now()->year).'-'.($salary->month ?? now()->month),
+                'debit_amount' => $salary->net_salary ?? $salary->total ?? 0,
+                'credit_amount' => 0,
+                'line_order' => 1,
+            ],
+            [
+                'account_id' => $cashAccount->id,
+                'description' => 'دفع راتب '.$userName,
+                'debit_amount' => 0,
+                'credit_amount' => $salary->net_salary ?? $salary->total ?? 0,
+                'line_order' => 2,
+            ],
+        ];
+
+        return $this->createEntry([
+            'entry_date' => $salary->payment_date ?? now(),
+            'description' => 'راتب - '.($salary->year ?? now()->year).'-'.($salary->month ?? now()->month),
+            'narration' => 'قيد تلقائي من الراتب',
+            'reference_type' => 'salary',
+            'reference_id' => $salary->id,
+            'entry_type' => 'AutoPayroll',
+            'status' => 'draft',
+            'created_by' => auth()->id() ?? $salary->created_by ?? 1,
+            'fiscal_period_id' => $salary->fiscal_period_id ?? null,
+        ], $lines);
+    }
+
+    /**
+     * Create journal entry from a trip
+     */
+    public function createFromTrip(Trip $trip): JournalEntry
+    {
+        $tid = $this->tenantIdFromModel($trip);
+        $transportExpenseAccount = $this->firstMatchingChartAccount(function (Builder $q) {
+            $q->where('account_type', 'expenses')
+                ->where(function ($q2) {
+                    $q2->where('account_code', 'like', '5300%')
+                        ->orWhere('account_name', 'like', '%نقل%')
+                        ->orWhere('account_name', 'like', '%مواصلات%');
+                });
+        }, $tid);
+
+        if (! $transportExpenseAccount) {
+            $transportExpenseAccount = $this->firstMatchingChartAccount(function (Builder $q) {
+                $q->where('account_type', 'expenses')
+                    ->where('account_code', 'like', '5200%');
+            }, $tid);
+        }
+
+        if (! $transportExpenseAccount) {
+            throw new \Exception('يجب إعداد حساب مصروف النقل في دليل الحسابات');
+        }
+
+        $cashAccount = $this->resolveDefaultCashAccount($tid);
+
+        if (! $cashAccount) {
+            throw new \Exception('يجب إعداد حساب نقدي/بنكي في دليل الحسابات');
+        }
+
+        $vehicleName = $trip->vehicle ? $trip->vehicle->name : 'سيارة';
+        $driverName = $trip->driver_type === 'employee' && $trip->driver
+            ? $trip->driver->name
+            : ($trip->external_driver_name ?? 'سائق');
+
+        $lines = [
+            [
+                'account_id' => $transportExpenseAccount->id,
+                'description' => 'تكلفة رحلة: '.$trip->trip_name.' - '.$vehicleName.' - '.$driverName,
+                'debit_amount' => $trip->cost,
+                'credit_amount' => 0,
+                'line_order' => 1,
+            ],
+            [
+                'account_id' => $cashAccount->id,
+                'description' => 'دفع تكلفة رحلة: '.$trip->trip_name,
+                'debit_amount' => 0,
+                'credit_amount' => $trip->cost,
+                'line_order' => 2,
+            ],
+        ];
+
+        // Get fiscal period from trip date
+        $fiscalPeriod = null;
+        if ($trip->trip_date) {
+            $fiscalPeriod = \App\Models\Finance\FiscalPeriod::where('start_date', '<=', $trip->trip_date)
+                ->where('end_date', '>=', $trip->trip_date)
+                ->where('status', 'Open')
+                ->first();
+        }
+
+        return $this->createEntry([
+            'entry_date' => $trip->trip_date ?? now(),
+            'description' => 'رحلة: '.$trip->trip_name,
+            'narration' => 'قيد تلقائي من رحلة النقل',
+            'reference_type' => 'trip',
+            'reference_id' => $trip->id,
+            'entry_type' => 'Adjustment', // Transport expense; enum has no AutoTransport
+            'status' => 'draft',
+            'created_by' => auth()->id() ?? $trip->created_by ?? 1,
+            'fiscal_period_id' => $fiscalPeriod?->id,
+        ], $lines);
+    }
+
+    /**
+     * Create journal entry from custody (employee advance) when approved
+     * Debit: عهدة موظفين (1300), Credit: النقدية (1100)
+     */
+    public function createFromCustody(Custody $custody): JournalEntry
+    {
+        $tid = $this->tenantIdFromModel($custody);
+        $custodyAccount = $this->firstMatchingChartAccount(function (Builder $q) {
+            $q->where('account_type', 'assets')
+                ->where('account_code', 'like', '1300%');
+        }, $tid);
+
+        if (! $custodyAccount) {
+            throw new \Exception('يجب إعداد حساب عهدة موظفين (1300) في دليل الحسابات');
+        }
+
+        $cashAccount = $this->resolveDefaultCashAccount($tid);
+
+        if (! $cashAccount) {
+            throw new \Exception('يجب إعداد حساب نقدي في دليل الحسابات');
+        }
+
+        $employeeName = $custody->employee?->name ?? 'موظف';
+
+        $lines = [
+            [
+                'account_id' => $custodyAccount->id,
+                'description' => 'عهدة '.$custody->code.' - '.$employeeName,
+                'debit_amount' => $custody->amount,
+                'credit_amount' => 0,
+                'line_order' => 1,
+            ],
+            [
+                'account_id' => $cashAccount->id,
+                'description' => 'صرف عهدة '.$custody->code,
+                'debit_amount' => 0,
+                'credit_amount' => $custody->amount,
+                'line_order' => 2,
+            ],
+        ];
+
+        $approvalDate = $custody->admin_approved_at ?? $custody->created_at ?? now();
+        $fiscalPeriod = \App\Models\Finance\FiscalPeriod::where('start_date', '<=', $approvalDate)
+            ->where('end_date', '>=', $approvalDate)
+            ->where('status', 'Open')
+            ->first();
+
+        return $this->createEntry([
+            'entry_date' => $approvalDate,
+            'description' => 'عهدة '.$custody->code.' - '.$employeeName,
+            'narration' => 'قيد تلقائي من اعتماد العهدة',
+            'reference_type' => Custody::class,
+            'reference_id' => $custody->id,
+            'entry_type' => 'Adjustment',
+            'status' => 'draft',
+            'created_by' => auth()->id() ?? $custody->admin_approved_by ?? $custody->created_by ?? 1,
+            'fiscal_period_id' => $fiscalPeriod?->id,
+        ], $lines);
+    }
+
+    /**
+     * Create journal entry for custody settlement (when both accountant and manager approved).
+     * Debit: مصروفات عامة (5200), Credit: عهدة موظفين (1300) — لتصفية المصروفات المستهلكة من العهدة.
+     */
+    public function createCustodySettlementEntry(Custody $custody): ?JournalEntry
+    {
+        $amount = (float) $custody->total_expenses;
+        if ($amount <= 0) {
+            return null;
+        }
+
+        $tid = $this->tenantIdFromModel($custody);
+        $custodyAccount = $this->firstMatchingChartAccount(function (Builder $q) {
+            $q->where('account_type', 'assets')
+                ->where('account_code', 'like', '1300%');
+        }, $tid);
+        if (! $custodyAccount) {
+            throw new \Exception('يجب إعداد حساب عهدة موظفين (1300) في دليل الحسابات');
+        }
+
+        $expenseAccount = $this->firstMatchingChartAccount(function (Builder $q) {
+            $q->where('account_type', 'expenses')
+                ->where('account_code', 'like', '5200%');
+        }, $tid);
+        if (! $expenseAccount) {
+            throw new \Exception('يجب إعداد حساب مصروفات عامة (5200) في دليل الحسابات');
+        }
+
+        $employeeName = $custody->employee?->name ?? 'موظف';
+
+        $lines = [
+            [
+                'account_id' => $expenseAccount->id,
+                'description' => 'تسوية عهدة '.$custody->code.' - مصروفات مستهلكة - '.$employeeName,
+                'debit_amount' => $amount,
+                'credit_amount' => 0,
+                'line_order' => 1,
+            ],
+            [
+                'account_id' => $custodyAccount->id,
+                'description' => 'تسوية عهدة '.$custody->code.' - '.$employeeName,
+                'debit_amount' => 0,
+                'credit_amount' => $amount,
+                'line_order' => 2,
+            ],
+        ];
+
+        $settledAt = $custody->settled_at ?? now();
+        $fiscalPeriod = \App\Models\Finance\FiscalPeriod::where('start_date', '<=', $settledAt)
+            ->where('end_date', '>=', $settledAt)
+            ->where('status', 'Open')
+            ->first();
+
+        return $this->createEntry([
+            'entry_date' => $settledAt,
+            'description' => 'تسوية عهدة '.$custody->code.' - '.$employeeName,
+            'narration' => 'قيد تلقائي من تسوية العهدة',
+            'reference_type' => Custody::class,
+            'reference_id' => $custody->id,
+            'entry_type' => 'Adjustment',
+            'status' => 'draft',
+            'created_by' => auth()->id() ?? $custody->settled_by_manager ?? $custody->settled_by_accountant ?? 1,
+            'fiscal_period_id' => $fiscalPeriod?->id,
+        ], $lines);
+    }
+
+    /**
+     * Create journal entry from credit note when applied (reduce AR and revenue).
+     * Debit: إيرادات (reduction), Credit: الذمم المدينة (reduce receivable).
+     */
+    public function createFromCreditNote(CreditNote $creditNote): JournalEntry
+    {
+        $tid = $this->tenantIdFromModel($creditNote);
+        $revenueAccount = $this->firstMatchingChartAccount(function (Builder $q) {
+            $q->where('account_type', 'revenue')
+                ->where('account_code', 'like', '4100%');
+        }, $tid);
+        if (! $revenueAccount) {
+            throw new \Exception('يجب إعداد حساب إيرادات (4100) في دليل الحسابات');
+        }
+
+        $receivableAccount = $this->firstMatchingChartAccount(function (Builder $q) {
+            $q->where('account_type', 'assets')
+                ->where('account_code', 'like', '1200%');
+        }, $tid);
+        if (! $receivableAccount) {
+            throw new \Exception('يجب إعداد حساب الذمم المدينة (1200) في دليل الحسابات');
+        }
+
+        $amount = (float) $creditNote->amount;
+        $lines = [
+            [
+                'account_id' => $revenueAccount->id,
+                'description' => 'إشعار ائتمان '.$creditNote->credit_note_number.' - تخفيض إيرادات',
+                'debit_amount' => $amount,
+                'credit_amount' => 0,
+                'line_order' => 1,
+            ],
+            [
+                'account_id' => $receivableAccount->id,
+                'description' => 'إشعار ائتمان '.$creditNote->credit_note_number.' - تخفيض ذمم مدينة',
+                'debit_amount' => 0,
+                'credit_amount' => $amount,
+                'line_order' => 2,
+            ],
+        ];
+
+        $issueDate = $creditNote->issue_date ?? now();
+        $fiscalPeriod = \App\Models\Finance\FiscalPeriod::where('start_date', '<=', $issueDate)
+            ->where('end_date', '>=', $issueDate)
+            ->where('status', 'Open')
+            ->first();
+
+        return $this->createEntry([
+            'entry_date' => $issueDate,
+            'description' => 'إشعار ائتمان '.$creditNote->credit_note_number,
+            'narration' => 'قيد تلقائي من تطبيق إشعار الائتمان',
+            'reference_type' => CreditNote::class,
+            'reference_id' => $creditNote->id,
+            'entry_type' => 'Adjustment',
+            'status' => 'draft',
+            'created_by' => auth()->id() ?? $creditNote->approved_by ?? $creditNote->created_by ?? 1,
+            'fiscal_period_id' => $fiscalPeriod?->id,
+        ], $lines);
+    }
+
+    /**
+     * Create journal entry from petty cash when reimbursed (صرف فعلي).
+     * Debit: مصروفات عامة (5200), Credit: النقدية (1100).
+     */
+    public function createFromPettyCash(PettyCash $pettyCash): JournalEntry
+    {
+        $tid = $this->tenantIdFromModel($pettyCash);
+        $expenseAccount = $this->firstMatchingChartAccount(function (Builder $q) {
+            $q->where('account_type', 'expenses')
+                ->where('account_code', 'like', '5200%');
+        }, $tid);
+        if (! $expenseAccount) {
+            throw new \Exception('يجب إعداد حساب مصروفات عامة (5200) في دليل الحسابات');
+        }
+
+        $cashAccount = $this->resolveDefaultCashAccount($tid);
+        if (! $cashAccount) {
+            throw new \Exception('يجب إعداد حساب نقدي في دليل الحسابات');
+        }
+
+        $amount = (float) $pettyCash->amount;
+        $lines = [
+            [
+                'account_id' => $expenseAccount->id,
+                'description' => 'مصروف نثريات '.$pettyCash->expense_number.' - '.($pettyCash->description ?? ''),
+                'debit_amount' => $amount,
+                'credit_amount' => 0,
+                'line_order' => 1,
+            ],
+            [
+                'account_id' => $cashAccount->id,
+                'description' => 'صرف نثريات '.$pettyCash->expense_number,
+                'debit_amount' => 0,
+                'credit_amount' => $amount,
+                'line_order' => 2,
+            ],
+        ];
+
+        $entryDate = $pettyCash->reimbursed_at ?? $pettyCash->expense_date ?? now();
+        $fiscalPeriod = \App\Models\Finance\FiscalPeriod::where('start_date', '<=', $entryDate)
+            ->where('end_date', '>=', $entryDate)
+            ->where('status', 'Open')
+            ->first();
+
+        return $this->createEntry([
+            'entry_date' => $entryDate,
+            'description' => 'مصروف نثريات '.$pettyCash->expense_number,
+            'narration' => 'قيد تلقائي من سداد مصروف النثريات',
+            'reference_type' => 'petty_cash',
+            'reference_id' => $pettyCash->id,
+            'entry_type' => 'AutoExpense',
+            'status' => 'draft',
+            'created_by' => auth()->id() ?? $pettyCash->reimbursed_by ?? $pettyCash->created_by ?? 1,
+            'fiscal_period_id' => $fiscalPeriod?->id,
+        ], $lines);
+    }
+
+    /**
+     * Create journal entry from salary advance when disbursed.
+     * Debit: عهدة موظفين / سلف (1300), Credit: النقدية (1100).
+     */
+    public function createFromSalaryAdvance(SalaryAdvanceRequest $request): JournalEntry
+    {
+        $tid = $this->tenantIdFromModel($request) ?? $this->tenantIdFromModel($request->user);
+        $custodyAccount = $this->firstMatchingChartAccount(function (Builder $q) {
+            $q->where('account_type', 'assets')
+                ->where('account_code', 'like', '1300%');
+        }, $tid);
+        if (! $custodyAccount) {
+            throw new \Exception('يجب إعداد حساب عهدة موظفين (1300) في دليل الحسابات');
+        }
+
+        $cashAccount = $this->resolveDefaultCashAccount($tid);
+        if (! $cashAccount) {
+            throw new \Exception('يجب إعداد حساب نقدي في دليل الحسابات');
+        }
+
+        $amount = (float) $request->amount;
+        $userName = $request->user?->name ?? 'موظف';
+
+        $lines = [
+            [
+                'account_id' => $custodyAccount->id,
+                'description' => 'سلفة راتب - '.$userName.' (طلب #'.$request->id.')',
+                'debit_amount' => $amount,
+                'credit_amount' => 0,
+                'line_order' => 1,
+            ],
+            [
+                'account_id' => $cashAccount->id,
+                'description' => 'صرف سلفة راتب - '.$userName,
+                'debit_amount' => 0,
+                'credit_amount' => $amount,
+                'line_order' => 2,
+            ],
+        ];
+
+        $entryDate = $request->disbursement_date ?? now();
+        $fiscalPeriod = \App\Models\Finance\FiscalPeriod::where('start_date', '<=', $entryDate)
+            ->where('end_date', '>=', $entryDate)
+            ->where('status', 'Open')
+            ->first();
+
+        return $this->createEntry([
+            'entry_date' => $entryDate,
+            'description' => 'سلفة راتب - '.$userName,
+            'narration' => 'قيد تلقائي من صرف السلفة',
+            'reference_type' => 'salary_advance_request',
+            'reference_id' => $request->id,
+            'entry_type' => 'Adjustment',
+            'status' => 'draft',
+            'created_by' => auth()->id() ?? 1,
+            'fiscal_period_id' => $fiscalPeriod?->id,
+        ], $lines);
+    }
+
+    /**
+     * Create journal entry for salary advance repayment (استرداد سلفة).
+     * Debit: النقدية (1100), Credit: عهدة موظفين (1300).
+     */
+    public function createFromSalaryAdvanceRepayment(SalaryAdvanceRequest $request, float $amount): JournalEntry
+    {
+        $tid = $this->tenantIdFromModel($request) ?? $this->tenantIdFromModel($request->user);
+        $custodyAccount = $this->firstMatchingChartAccount(function (Builder $q) {
+            $q->where('account_type', 'assets')
+                ->where('account_code', 'like', '1300%');
+        }, $tid);
+        if (! $custodyAccount) {
+            throw new \Exception('يجب إعداد حساب عهدة موظفين (1300) في دليل الحسابات');
+        }
+
+        $cashAccount = $this->resolveDefaultCashAccount($tid);
+        if (! $cashAccount) {
+            throw new \Exception('يجب إعداد حساب نقدي في دليل الحسابات');
+        }
+
+        $userName = $request->user?->name ?? 'موظف';
+
+        $lines = [
+            [
+                'account_id' => $cashAccount->id,
+                'description' => 'استرداد سلفة راتب - '.$userName.' (طلب #'.$request->id.')',
+                'debit_amount' => $amount,
+                'credit_amount' => 0,
+                'line_order' => 1,
+            ],
+            [
+                'account_id' => $custodyAccount->id,
+                'description' => 'استرداد سلفة - '.$userName,
+                'debit_amount' => 0,
+                'credit_amount' => $amount,
+                'line_order' => 2,
+            ],
+        ];
+
+        $entryDate = now();
+        $fiscalPeriod = \App\Models\Finance\FiscalPeriod::where('start_date', '<=', $entryDate)
+            ->where('end_date', '>=', $entryDate)
+            ->where('status', 'Open')
+            ->first();
+
+        return $this->createEntry([
+            'entry_date' => $entryDate,
+            'description' => 'استرداد سلفة راتب - '.$userName.' (مبلغ '.$amount.')',
+            'narration' => 'قيد تلقائي من استرداد السلفة',
+            'reference_type' => 'salary_advance_repayment',
+            'reference_id' => $request->id,
+            'entry_type' => 'Adjustment',
+            'status' => 'draft',
+            'created_by' => auth()->id() ?? 1,
+            'fiscal_period_id' => $fiscalPeriod?->id,
+        ], $lines);
+    }
+}

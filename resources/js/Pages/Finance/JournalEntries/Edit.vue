@@ -1,0 +1,366 @@
+<script setup lang="ts">
+import { computed, ref } from 'vue'
+import { Head, useForm } from '@inertiajs/vue3'
+import { useI18n } from 'vue-i18n'
+import FormFeedbackSummary from '@/components/FormFeedbackSummary.vue'
+
+import { useDialog } from '@/composables/useDialog'
+
+const props = defineProps<{
+  entry: {
+    id: number
+    entry_number: string
+    entry_date: string
+    description: string
+    narration: string | null
+    status: string
+    lines: Array<{
+      id: number
+      account_id: number
+      account: {
+        account_code: string
+        account_name: string
+      }
+      description: string
+      debit_amount: number
+      credit_amount: number
+      notes: string | null
+      line_order: number
+    }>
+  }
+  accounts: Array<{ id: number; account_code: string; account_name: string; account_type: string }>
+  canLineActions?: boolean
+}>()
+const { t } = useI18n()
+const { showAlert } = useDialog()
+
+const form = useForm({
+  entry_date: props.entry.entry_date,
+  description: props.entry.description,
+  narration: props.entry.narration || '',
+  lines: props.entry.lines.map(line => ({
+    id: line.id,
+    account_id: line.account_id,
+    description: line.description,
+    debit_amount: line.debit_amount,
+    credit_amount: line.credit_amount,
+    notes: line.notes || '',
+    line_order: line.line_order,
+  })),
+})
+
+const calculatedTotalDebit = computed(() => {
+  return form.lines.reduce((sum, line) => sum + (Number.parseFloat(String(line.debit_amount)) || 0), 0)
+})
+
+const calculatedTotalCredit = computed(() => {
+  return form.lines.reduce((sum, line) => sum + (Number.parseFloat(String(line.credit_amount)) || 0), 0)
+})
+
+const isBalanced = computed(() => {
+  return Math.abs(calculatedTotalDebit.value - calculatedTotalCredit.value) < 0.01
+})
+
+function addLine() {
+  form.lines.push({
+    id: 0,
+    account_id: null,
+    description: '',
+    debit_amount: 0,
+    credit_amount: 0,
+    notes: '',
+    line_order: form.lines.length + 1,
+  })
+}
+
+function removeLine(index: number) {
+  form.lines.splice(index, 1)
+  form.lines.forEach((line, idx) => {
+    line.line_order = idx + 1
+  })
+}
+
+function formatNumber(num: number) {
+  return Number.parseFloat(String(num)).toLocaleString('ar-SA', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+}
+
+function submit() {
+  if (!isBalanced.value) {
+    showAlert('يجب أن يكون إجمالي المدين مساوياً لإجمالي الدائن', 'error')
+    return
+  }
+
+  const linesToSubmit = form.lines.map((line, index) => ({
+    id: line.id || null,
+    account_id: line.account_id,
+    description: line.description,
+    debit_amount: Number.parseFloat(String(line.debit_amount)) || 0,
+    credit_amount: Number.parseFloat(String(line.credit_amount)) || 0,
+    notes: line.notes,
+    line_order: index + 1,
+  }))
+
+  form.transform(data => ({
+    ...data,
+    lines: linesToSubmit,
+  })).put(`/finance/journal-entries/${props.entry.id}`, {
+    preserveScroll: true,
+  })
+}
+</script>
+
+<template>
+  <Head :title="t('Edit Journal Entry')" />
+
+  <VRow>
+    <VCol cols="12">
+      <VCard>
+        <VCardTitle class="d-flex align-center justify-space-between">
+          <span class="text-h5">تعديل القيد - {{ entry.entry_number }}</span>
+          <VBtn
+            variant="text"
+            @click="$inertia.visit(`/finance/journal-entries/${entry.id}`)"
+          >
+            <VIcon
+              icon="tabler-arrow-right"
+              start
+            />
+            رجوع
+          </VBtn>
+        </VCardTitle>
+
+        <VDivider />
+
+        <VCardText>
+          <VAlert
+            v-if="entry.status === 'posted'"
+            type="warning"
+            variant="tonal"
+            class="mb-4"
+          >
+            هذا القيد مرحل ولا يمكن تعديله
+          </VAlert>
+
+          <VForm
+            v-else
+            @submit.prevent="submit"
+          >
+            <FormFeedbackSummary :inertia-form="form" />
+
+            <VRow>
+              <VCol
+                cols="12"
+                md="6"
+              >
+                <AppDateTimePicker
+                  v-model="form.entry_date"
+                  label="تاريخ القيد *"
+                  :error-messages="form.errors.entry_date"
+                />
+              </VCol>
+
+              <VCol cols="12">
+                <AppTextField
+                  v-model="form.description"
+                  label="الوصف *"
+                  placeholder="وصف القيد"
+                  :error-messages="form.errors.description"
+                />
+              </VCol>
+
+              <VCol cols="12">
+                <AppTextarea
+                  v-model="form.narration"
+                  label="الشرح"
+                  placeholder="شرح إضافي للقيد"
+                  rows="3"
+                  :error-messages="form.errors.narration"
+                />
+              </VCol>
+            </VRow>
+
+            <VDivider class="my-4" />
+
+            <!-- Journal Entry Lines -->
+            <VRow>
+              <VCol cols="12">
+                <div class="d-flex align-center justify-space-between mb-4">
+                  <h3 class="text-h6">
+                    بنود القيد
+                  </h3>
+                  <VBtn
+                    v-if="props.canLineActions"
+                    color="primary"
+                    prepend-icon="tabler-plus"
+                    @click="addLine"
+                  >
+                    إضافة بند
+                  </VBtn>
+                </div>
+
+                <VTable>
+                  <thead>
+                    <tr>
+                      <th>الحساب *</th>
+                      <th>الوصف</th>
+                      <th>مدين</th>
+                      <th>دائن</th>
+                      <th>ملاحظات</th>
+                      <th v-if="props.canLineActions">
+                        الإجراءات
+                      </th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <tr
+                      v-for="(line, index) in form.lines"
+                      :key="index"
+                    >
+                      <td>
+                        <AppSelect
+                          v-model="line.account_id"
+                          :items="accounts.map(a => ({ title: `${a.account_code} - ${a.account_name}`, value: a.id }))"
+                          density="compact"
+                          hide-details
+                          :error-messages="form.errors[`lines.${index}.account_id`]"
+                        />
+                      </td>
+                      <td>
+                        <AppTextField
+                          v-model="line.description"
+                          density="compact"
+                          hide-details
+                          :error-messages="form.errors[`lines.${index}.description`]"
+                        />
+                      </td>
+                      <td>
+                        <AppTextField
+                          v-model.number="line.debit_amount"
+                          type="number"
+                          step="0.01"
+                          min="0"
+                          density="compact"
+                          hide-details
+                          :error-messages="form.errors[`lines.${index}.debit_amount`]"
+                          @update:model-value="line.credit_amount = 0"
+                        />
+                      </td>
+                      <td>
+                        <AppTextField
+                          v-model.number="line.credit_amount"
+                          type="number"
+                          step="0.01"
+                          min="0"
+                          density="compact"
+                          hide-details
+                          :error-messages="form.errors[`lines.${index}.credit_amount`]"
+                          @update:model-value="line.debit_amount = 0"
+                        />
+                      </td>
+                      <td>
+                        <AppTextField
+                          v-model="line.notes"
+                          density="compact"
+                          hide-details
+                          :error-messages="form.errors[`lines.${index}.notes`]"
+                        />
+                      </td>
+                      <td v-if="props.canLineActions">
+                        <VBtn
+                          v-if="form.lines.length > 2"
+                          icon
+                          size="small"
+                          color="error"
+                          variant="text"
+                          @click="removeLine(index)"
+                        >
+                          <VIcon icon="tabler-trash" />
+                        </VBtn>
+                      </td>
+                    </tr>
+                  </tbody>
+                </VTable>
+              </VCol>
+            </VRow>
+
+            <!-- Totals Summary -->
+            <VRow class="mt-4">
+              <VCol
+                cols="12"
+                md="6"
+                offset-md="6"
+              >
+                <VCard variant="outlined">
+                  <VCardText>
+                    <div class="d-flex justify-space-between mb-2">
+                      <span>إجمالي المدين:</span>
+                      <span class="font-weight-medium text-success">
+                        {{ formatNumber(calculatedTotalDebit) }} EGP
+                      </span>
+                    </div>
+                    <div class="d-flex justify-space-between mb-2">
+                      <span>إجمالي الدائن:</span>
+                      <span class="font-weight-medium text-error">
+                        {{ formatNumber(calculatedTotalCredit) }} EGP
+                      </span>
+                    </div>
+                    <VDivider class="my-2" />
+                    <div class="d-flex justify-space-between">
+                      <span>الفرق:</span>
+                      <span
+                        class="font-weight-bold"
+                        :class="isBalanced ? 'text-success' : 'text-error'"
+                      >
+                        {{ formatNumber(Math.abs(calculatedTotalDebit - calculatedTotalCredit)) }} EGP
+                      </span>
+                    </div>
+                    <VAlert
+                      v-if="!isBalanced"
+                      type="error"
+                      variant="tonal"
+                      class="mt-2"
+                    >
+                      القيد غير متوازن! يجب أن يكون إجمالي المدين مساوياً لإجمالي الدائن
+                    </VAlert>
+                    <VAlert
+                      v-else
+                      type="success"
+                      variant="tonal"
+                      class="mt-2"
+                    >
+                      القيد متوازن ✓
+                    </VAlert>
+                  </VCardText>
+                </VCard>
+              </VCol>
+            </VRow>
+
+            <VDivider class="my-4" />
+
+            <!-- Submit Buttons -->
+            <VRow>
+              <VCol cols="12">
+                <div class="d-flex gap-4">
+                  <VBtn
+                    type="submit"
+                    :loading="form.processing"
+                    :disabled="!isBalanced || form.lines.length < 2"
+                  >
+                    حفظ
+                  </VBtn>
+                  <VBtn
+                    variant="tonal"
+                    color="secondary"
+                    @click="$inertia.visit(`/finance/journal-entries/${entry.id}`)"
+                  >
+                    إلغاء
+                  </VBtn>
+                </div>
+              </VCol>
+            </VRow>
+          </VForm>
+        </VCardText>
+      </VCard>
+    </VCol>
+  </VRow>
+</template>

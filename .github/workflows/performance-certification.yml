@@ -1,0 +1,93 @@
+# Real Docker + MySQL + Redis + Nginx/PHP-FPM + k6 (10 / 50 / 100 VUs, strict business p95).
+# Run manually: Actions → Performance certification (Docker + k6) → Run workflow.
+# Produces verifiable metrics on GitHub Actions (not a substitute for production hardware).
+
+name: Performance certification (Docker + k6)
+
+on:
+  workflow_dispatch:
+
+concurrency:
+  group: perf-cert-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  enterprise-load-cert:
+    runs-on: [self-hosted, linux, dar-elkhebra-vps]
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Write deployment/performance/.env
+        run: |
+          KEY=$(php -r "echo 'base64:'.base64_encode(random_bytes(32));")
+          {
+            echo 'APP_NAME="CI-Perf"'
+            echo "APP_KEY=${KEY}"
+            echo 'APP_URL=http://127.0.0.1:8080'
+            echo 'PERF_MYSQL_ROOT_PASSWORD=ci_perf_mysql'
+            echo 'DB_DATABASE=dar_elkhebra_local'
+          } > deployment/performance/.env
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Start performance stack
+        run: |
+          docker compose --project-directory deployment/performance \
+            -f deployment/performance/docker-compose.yml up -d --build --wait
+
+      - name: Seed roles + QA k6 pool (100 users)
+        run: |
+          docker compose --project-directory deployment/performance \
+            -f deployment/performance/docker-compose.yml exec -T web \
+            php artisan db:seed --class=RolesAndPermissionsSeeder --force
+          docker compose --project-directory deployment/performance \
+            -f deployment/performance/docker-compose.yml exec -T web \
+            php artisan permissions:sync --no-interaction || true
+          docker compose --project-directory deployment/performance \
+            -f deployment/performance/docker-compose.yml exec -T \
+            -e QA_SEED_K6_POOL=true \
+            web php artisan db:seed --class=QaCertificationUsersSeeder --force
+
+      - name: Smoke API (login + employees + dashboard)
+        run: |
+          set -euo pipefail
+          R=$(curl -sS -X POST http://127.0.0.1:8080/api/v1/auth/login \
+            -H "Content-Type: application/json" -H "Accept: application/json" \
+            -d '{"email":"qa.k6.001@dar-elkhebra.local","password":"QaSuper_Cert_2026!"}')
+          echo "$R" | grep -q accessToken || { echo "$R"; exit 1; }
+          TOKEN=$(python3 -c "import json,sys; print(json.loads(sys.argv[1]).get('accessToken',''))" "$R")
+          curl -sS -o /dev/null -w "employees %{http_code}\n" \
+            -H "Authorization: Bearer $TOKEN" -H "Accept: application/json" \
+            "http://127.0.0.1:8080/api/v1/employees?per_page=2" | grep 200
+          curl -sS -o /dev/null -w "dashboard %{http_code}\n" \
+            -H "Authorization: Bearer $TOKEN" -H "Accept: application/json" \
+            http://127.0.0.1:8080/api/v1/crm/dashboard | grep 200
+
+      - name: Install k6
+        uses: grafana/setup-k6-action@v1
+
+      - name: Run k6 certification tiers (strict thresholds)
+        run: |
+          chmod +x deployment/k6/run-cert-all-tiers-performance.sh
+          ./deployment/k6/run-cert-all-tiers-performance.sh http://127.0.0.1:8080 2>&1 | tee k6-cert-output.log
+
+      - name: Upload k6 log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: k6-cert-output
+          path: k6-cert-output.log
+
+      - name: Print Docker logs on failure
+        if: failure()
+        run: |
+          docker compose --project-directory deployment/performance \
+            -f deployment/performance/docker-compose.yml logs --no-color --tail=200 || true
+
+      - name: Tear down
+        if: always()
+        run: |
+          docker compose --project-directory deployment/performance \
+            -f deployment/performance/docker-compose.yml down -v || true

@@ -1,0 +1,145 @@
+# CI for pull requests and develop branch.
+# Push to main triggers deploy-staging.yml (gates + staging VPS) — NOT production.
+name: CI
+
+on:
+  push:
+    branches: [develop]
+  pull_request:
+    branches: [main, master, develop]
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: [self-hosted, linux, dar-elkhebra-vps]
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup PHP
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.2'
+          extensions: pdo, sqlite, mbstring, xml, ctype, json, bcmath
+          coverage: none
+
+      - name: Get Composer cache directory
+        id: composer-cache
+        run: echo "dir=$(composer config cache-files-dir)" >> $GITHUB_OUTPUT
+
+      - name: Cache Composer dependencies
+        uses: actions/cache@v4
+        with:
+          path: ${{ steps.composer-cache.outputs.dir }}
+          key: ${{ runner.os }}-composer-${{ hashFiles('**/composer.lock') }}
+          restore-keys: ${{ runner.os }}-composer-
+
+      - name: Install Composer dependencies
+        run: composer install --no-interaction --prefer-dist --optimize-autoloader
+
+      - name: Prepare Laravel
+        run: |
+          cp .env.example .env
+          php artisan key:generate --no-interaction
+          touch database/database.sqlite
+
+      - name: Run migrations
+        run: php artisan migrate --no-interaction --force
+
+      - name: Sync permissions registry
+        run: php artisan permissions:sync --no-interaction
+
+      - name: Export API OpenAPI stub
+        run: php artisan openapi:export --only-api --output=openapi-api-stub.json
+
+      - name: Upload OpenAPI API stub
+        uses: actions/upload-artifact@v4
+        with:
+          name: openapi-api-stub
+          path: openapi-api-stub.json
+          if-no-files-found: error
+
+      # Note: do not pass --no-interaction here — PHPUnit 11 treats it as an unknown option.
+      - name: Run PHP tests
+        run: php artisan test
+
+  build:
+    runs-on: [self-hosted, linux, dar-elkhebra-vps]
+    needs: [test, integration_smoke, security]
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: 'npm'
+
+      - name: Install npm dependencies
+        run: npm ci
+
+      - name: Build frontend
+        run: npm run build
+        env:
+          VITE_USE_BUILD: true
+          VITE_APP_NAME: Default Company
+
+  security:
+    runs-on: [self-hosted, linux, dar-elkhebra-vps]
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup PHP
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.2'
+          extensions: pdo, sqlite, mbstring, xml, ctype, json, bcmath
+
+      - name: Install Composer dependencies
+        run: composer install --no-interaction --prefer-dist --no-dev
+
+      - name: Composer audit
+        run: composer audit --no-interaction
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version-file: '.nvmrc'
+          cache: 'npm'
+
+      - name: Install npm dependencies
+        run: npm ci
+
+      - name: npm audit — runtime production (blocking)
+        run: node scripts/ci/verify-npm-runtime-audit.mjs
+
+      - name: npm audit — dev/build report (non-blocking)
+        run: |
+          npm audit --json > npm-audit-dev-report.json || true
+          node -e "
+            const fs = require('fs');
+            try {
+              const d = JSON.parse(fs.readFileSync('npm-audit-dev-report.json', 'utf8'));
+              const n = d.metadata?.vulnerabilities?.total ?? 0;
+              if (n > 0) {
+                console.log('::warning::Dev/build npm advisories (non-blocking): ' + n);
+                require('child_process').execSync('npm audit', { stdio: 'inherit' });
+              }
+            } catch (e) { /* empty */ }
+          "
+
+      - name: Upload dev npm audit report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: npm-audit-dev-report-${{ github.run_id }}
+          path: npm-audit-dev-report.json
+          if-no-files-found: ignore
+          retention-days: 30
+
+  integration_smoke:
+    uses: ./.github/workflows/reusable-integration-smoke.yml
+    needs: test

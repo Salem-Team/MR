@@ -1,0 +1,14 @@
+# Phase 6: NGINX tuning — paste into /etc/nginx/nginx.conf
+# Target: ≥1200 req/s, ≤150ms latency, 0% errors under 1000 concurrent.
+#
+# --- Top of nginx.conf (main context) ---
+worker_processes auto;
+#
+# --- Inside events { } ---
+worker_connections 8192;
+multi_accept on;
+#
+# --- Inside http { } ---
+sendfile on;
+keepalive_timeout 65;
+keepalive_requests 10000;

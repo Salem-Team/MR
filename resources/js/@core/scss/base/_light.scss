@@ -1,0 +1,93 @@
+// —————————————————————————————————————————————————————————————————————————————
+// Light Mode — معايير عالمية (WCAG AA, Material Elevation, تباعد واحترافية)
+// يُطبَّق فقط عند تفعيل الثيم الفاتح
+// —————————————————————————————————————————————————————————————————————————————
+
+.v-theme--light {
+  // خلفية الصفحة: رمادي فاتح جداً (لا أبيض كامل) لتمييز المحتوى عن البطاقات
+  .v3-enterprise-layout {
+    background: rgb(var(--v-theme-background)) !important;
+  }
+
+  .v3-main-frame {
+    background: rgb(var(--v-theme-background)) !important;
+  }
+
+  // الشريط العلوي: سطح أبيض مع ظل خفيف (elevation 1) — ‎--app-chrome-bg‎ من ‎applyThemeToDocument‎
+  .v3-master-navbar {
+    background: var(--app-chrome-bg, rgb(var(--v-theme-surface))) !important;
+    box-shadow: 0 1px 3px rgba(15, 23, 42, 0.06), 0 1px 2px rgba(15, 23, 42, 0.04) !important;
+    border-bottom: 1px solid rgba(15, 23, 42, 0.06) !important;
+  }
+
+  // البطاقات والـ KPI: سطح أبيض + ظل خفيف + حدود واضحة
+  .v-card,
+  .glass-morph,
+  .kpi-card,
+  .top-kpi-card {
+    background: rgb(var(--v-theme-surface)) !important;
+    border: 1px solid rgba(15, 23, 42, 0.06) !important;
+    box-shadow: 0 1px 3px rgba(15, 23, 42, 0.05), 0 1px 2px rgba(15, 23, 42, 0.03) !important;
+  }
+
+  .glass-morph:hover,
+  .kpi-card:hover,
+  .top-kpi-card:hover {
+    box-shadow: 0 4px 12px rgba(15, 23, 42, 0.08), 0 2px 4px rgba(15, 23, 42, 0.04) !important;
+    border-color: rgba(var(--v-theme-primary), 0.15) !important;
+  }
+
+  // Hero الداشبورد: ظل أنعم
+  .enterprise-dashboard .dashboard-hero {
+    box-shadow: 0 1px 3px rgba(15, 23, 42, 0.06), 0 2px 8px rgba(15, 23, 42, 0.04) !important;
+    border-color: rgba(15, 23, 42, 0.06) !important;
+  }
+
+  // حقول الإدخال والبحث: خلفية رمادية فاتحة جداً لتمييزها
+  .v-field,
+  .navbar-search,
+  .command-search {
+    background-color: rgba(15, 23, 42, 0.03) !important;
+    border-color: rgba(15, 23, 42, 0.08) !important;
+
+    &:hover,
+    &.navbar-search--focused,
+    &.focused,
+    &:focus-within {
+      background-color: rgba(15, 23, 42, 0.04) !important;
+      border-color: rgba(var(--v-theme-primary), 0.25) !important;
+    }
+  }
+
+  // القوائم المنسدلة والـ overlay
+  .v-overlay__content > .v-card,
+  .v-menu .v-overlay__content,
+  .navbar-search-results,
+  .navbar-search-no-results {
+    box-shadow: 0 10px 40px rgba(15, 23, 42, 0.12), 0 4px 12px rgba(15, 23, 42, 0.08) !important;
+    border: 1px solid rgba(15, 23, 42, 0.08) !important;
+  }
+
+  // الجداول والقوائم
+  .v-table {
+    border-color: rgba(15, 23, 42, 0.06) !important;
+
+    th {
+      background: rgba(15, 23, 42, 0.02) !important;
+    }
+  }
+
+  // تحسين التباين للنص الثانوي (WCAG AA)
+  .text-medium-emphasis,
+  .text-caption {
+    opacity: 1;
+    color: rgba(15, 23, 42, 0.72);
+  }
+
+  // السايدبار: مصدر الألوان من توكنات النظام (enterprise-design-tokens) — .v-theme--light
+  .sidebar {
+    background: var(--ds-sidebar-bg) !important;
+    border-inline-end: 1px solid var(--ds-sidebar-border) !important;
+    box-shadow: 2px 0 8px rgba(15, 23, 42, 0.04) !important;
+  }
+}

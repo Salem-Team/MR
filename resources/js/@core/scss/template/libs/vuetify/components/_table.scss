@@ -1,0 +1,292 @@
+// 👉 Table — Enterprise readability, sorting alignment, RTL
+// عناوين الهيدر دائماً في منتصف الخلية في كل جداول النظام
+.v-table {
+  th {
+    color: rgba(var(--v-theme-on-surface), var(--v-high-emphasis-opacity)) !important;
+    font-size: 0.8125rem;
+    font-weight: 600;
+    letter-spacing: 0.03em;
+    text-transform: none;
+    text-align: center !important;
+    background: rgb(var(--v-theme-grey-100)) !important;
+
+    .v-data-table-header__content {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      width: 100%;
+      [dir="rtl"] & {
+        flex-direction: row-reverse;
+      }
+    }
+  }
+
+  // كلاسات المحاذاة المساعدة على خلايا الهيدر لا تكسر التوسيط (الجسم td يحتفظ بمحاذاته)
+  thead th.text-start,
+  thead th.text-end {
+    text-align: center !important;
+  }
+  tbody tr {
+    transition: background 0.15s ease;
+    &:nth-child(even) {
+      background: rgba(var(--v-theme-on-surface), 0.02) !important;
+    }
+    &:hover {
+      background: rgb(var(--v-theme-grey-50)) !important;
+    }
+  }
+}
+
+.v-theme--dark .v-table th {
+  background: rgba(var(--v-theme-on-surface), 0.06) !important;
+}
+.v-theme--dark .v-table tbody tr:nth-child(even) {
+  background: rgba(var(--v-theme-on-surface), 0.02) !important;
+}
+.v-theme--dark .v-table tbody tr:hover {
+  background: rgba(var(--v-theme-primary), 0.08) !important;
+}
+
+// 👉 Datatable — padding, responsive scroll
+.v-data-table,
+.v-table {
+  table {
+    thead,
+    tbody {
+      tr {
+        th,
+        td {
+          &:first-child:has(.v-checkbox-btn) {
+            padding-inline-start: 13px !important;
+          }
+
+          &:first-child {
+            padding-inline-start: 24px !important;
+          }
+
+          &:last-child {
+            padding-inline-end: 24px !important;
+          }
+        }
+      }
+    }
+
+    tbody {
+      .v-data-table-group-header-row {
+        td {
+          background-color: rgb(var(--v-theme-surface));
+        }
+      }
+    }
+  }
+}
+
+.v-data-table-wrapper,
+.v-table__wrapper {
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+  inline-size: 100%;
+  max-inline-size: 100%;
+  min-inline-size: 0;
+  overscroll-behavior-inline: contain;
+  scroll-behavior: smooth;
+  scrollbar-gutter: stable both-edges;
+}
+.v-data-table .v-table,
+.v-table__wrapper > table {
+  min-width: 560px;
+}
+
+@media (max-width: 959.98px) {
+  .v-data-table-wrapper,
+  .v-table__wrapper,
+  .v-data-table .v-table__wrapper,
+  .v-data-table-server .v-table__wrapper {
+    // Keep enough trailing space so the sticky actions column is never clipped.
+    padding-inline-end: max(0.5rem, env(safe-area-inset-right, 0px));
+    padding-inline-start: max(0.25rem, env(safe-area-inset-left, 0px));
+    scroll-padding-inline-end: max(0.5rem, env(safe-area-inset-right, 0px));
+    touch-action: pan-x pan-y;
+  }
+
+  .v-data-table .v-table,
+  .v-data-table-server .v-table,
+  .v-table__wrapper > table {
+    // On small screens, force full horizontal scrolling instead of shrinking columns.
+    min-width: max(680px, 100%);
+    width: max-content;
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Sticky last column — «الإجراءات» / Actions stays visible when table scrolls
+// horizontally (viewports < ~1300px with many columns). RTL-safe via logical props.
+// ---------------------------------------------------------------------------
+@mixin app-sticky-table-last-col {
+  thead tr th:last-child,
+  tbody tr td:last-child {
+    position: sticky;
+    inset-inline-end: 0;
+    min-width: 7.5rem;
+    vertical-align: middle;
+    background-clip: padding-box !important;
+    // Opaque paint layer: sticky cells must not let horizontal scroll bleed through.
+    background-origin: padding-box !important;
+    // Create a stronger stacking context so content never leaks under actions column.
+    isolation: isolate;
+    // LTR: last col on the right → shadow casts left over scrolling cells
+    box-shadow: -8px 0 14px -10px rgba(0, 0, 0, 0.18);
+  }
+
+  thead tr th:last-child {
+    z-index: 80;
+    background: rgb(var(--v-theme-grey-100)) !important;
+    box-shadow: -8px 0 16px -10px rgba(0, 0, 0, 0.22);
+    white-space: nowrap;
+    text-align: center !important;
+
+    .v-data-table-header__content {
+      justify-content: center !important;
+      width: 100%;
+    }
+  }
+
+  tbody tr td:last-child {
+    z-index: 70;
+    background: rgb(var(--v-theme-surface)) !important;
+  }
+
+  tbody tr:nth-child(even) td:last-child {
+    // Solid zebra (no rgba) so content under the sticky column never shows through.
+    background: rgb(var(--v-theme-grey-50)) !important;
+  }
+
+  tbody tr:hover td:last-child {
+    background: rgb(var(--v-theme-grey-50)) !important;
+  }
+
+  [dir="rtl"] & {
+    thead tr th:last-child,
+    tbody tr td:last-child {
+      box-shadow: 8px 0 14px -10px rgba(0, 0, 0, 0.18);
+    }
+
+    thead tr th:last-child {
+      box-shadow: 8px 0 16px -10px rgba(0, 0, 0, 0.22);
+    }
+  }
+}
+
+.v-data-table .v-table .v-table__wrapper > table,
+.v-data-table > .v-table__wrapper > table,
+.v-table > .v-table__wrapper > table {
+  @include app-sticky-table-last-col;
+}
+
+// When the last column is not actions (e.g. totals), add class on VDataTable/VTable: `no-sticky-actions-col`
+.no-sticky-actions-col.v-data-table .v-table .v-table__wrapper > table,
+.no-sticky-actions-col.v-data-table > .v-table__wrapper > table,
+.no-sticky-actions-col.v-table > .v-table__wrapper > table {
+  thead tr th:last-child,
+  tbody tr td:last-child {
+    position: static;
+    inset-inline-end: auto;
+    min-width: unset;
+    box-shadow: none !important;
+    z-index: auto;
+    background: transparent !important;
+  }
+
+  thead tr th:last-child {
+    text-align: center !important;
+
+    .v-data-table-header__content {
+      justify-content: center !important;
+      width: 100%;
+    }
+  }
+
+  tbody tr:nth-child(even) td:last-child,
+  tbody tr:hover td:last-child {
+    background: transparent !important;
+  }
+}
+
+.v-theme--dark .v-data-table .v-table .v-table__wrapper > table,
+.v-theme--dark .v-data-table > .v-table__wrapper > table,
+.v-theme--dark .v-table > .v-table__wrapper > table {
+  thead tr th:last-child {
+    background: rgb(var(--v-theme-grey-100)) !important;
+  }
+
+  tbody tr td:last-child {
+    background: rgb(var(--v-theme-surface)) !important;
+  }
+
+  tbody tr:nth-child(even) td:last-child {
+    background: color-mix(in srgb, rgb(var(--v-theme-surface)) 96%, rgb(var(--v-theme-on-surface)) 4%) !important;
+  }
+
+  tbody tr:hover td:last-child {
+    background: color-mix(in srgb, rgb(var(--v-theme-surface)) 88%, rgb(var(--v-theme-primary)) 12%) !important;
+  }
+}
+
+// عمود «الإجراءات» وسط العنوان عند استخدام محاذاة العمود `center` في تعريف الأعمدة
+.v-data-table,
+.v-table {
+  th.text-center .v-data-table-header__content {
+    justify-content: center !important;
+    width: 100%;
+  }
+}
+
+// Icon action groups: never wrap into an unreadable stack inside narrow cells
+.actions-cell {
+  display: inline-flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: 0.125rem;
+  justify-content: center;
+  max-width: 100%;
+  position: relative;
+  z-index: 85;
+}
+
+// Tighter padding on the sticky actions column below ~1300px — preserves icon hit area
+@media (max-width: 1299.98px) {
+  .v-data-table,
+  .v-table {
+    table {
+      thead,
+      tbody {
+        tr {
+          th:last-child,
+          td:last-child {
+            padding-inline-end: 10px !important;
+            padding-inline-start: 8px !important;
+          }
+        }
+      }
+    }
+  }
+}
+
+@media (max-width: 639.98px) {
+  .table-toolbar .search-field,
+  .table-toolbar .premium-search,
+  .table-toolbar .employees-filter-search {
+    inline-size: 100% !important;
+    max-inline-size: 100% !important;
+    flex: 1 1 100% !important;
+  }
+
+  .table-toolbar .search-field .v-field,
+  .table-toolbar .premium-search .v-field,
+  .table-toolbar .employees-filter-search .v-field {
+    border-radius: 12px;
+    border-color: rgba(var(--v-theme-primary), 0.18);
+    background: rgba(var(--v-theme-surface), 0.92);
+  }
+}

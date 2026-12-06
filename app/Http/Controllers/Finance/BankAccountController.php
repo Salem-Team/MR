@@ -1,0 +1,189 @@
+<?php
+
+namespace App\Http\Controllers\Finance;
+
+use App\Http\Controllers\Controller;
+use App\Http\Requests\StoreBankAccountRequest;
+use App\Http\Requests\UpdateBankAccountRequest;
+use App\Http\Traits\AuthorizesCrud;
+use App\Models\Finance\BankAccount;
+use App\Models\Finance\Expense;
+use App\Models\Finance\Payment;
+use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
+use Inertia\Inertia;
+use Inertia\Response as InertiaResponse;
+
+class BankAccountController extends Controller
+{
+    use AuthorizesCrud;
+
+    public function index(Request $request): InertiaResponse
+    {
+        $this->authorize('finance.bank_accounts.view');
+        $query = BankAccount::query()->with(['creator:id,name']);
+
+        if ($request->has('search') && $request->get('search') !== '') {
+            $query->search($request->get('search'));
+        }
+
+        if ($request->has('status') && $request->get('status') !== '') {
+            $query->ofStatus($request->get('status'));
+        }
+
+        if ($request->has('currency') && $request->get('currency') !== '') {
+            $query->ofCurrency($request->get('currency'));
+        }
+
+        $sortField = $request->get('sort', 'created_at');
+        $sortDirection = $request->get('direction', 'desc');
+        $query->orderBy($sortField, $sortDirection);
+
+        $bankAccounts = $query->paginate($this->perPage($request, 15))->withQueryString();
+
+        $bankAccounts->getCollection()->transform(function ($bankAccount) {
+            return [
+                'id' => $bankAccount->id,
+                'account_name' => $bankAccount->account_name,
+                'bank_name' => $bankAccount->bank_name,
+                'account_number' => $bankAccount->account_number,
+                'iban' => $bankAccount->iban,
+                'swift_code' => $bankAccount->swift_code,
+                'currency' => $bankAccount->currency,
+                'balance' => (float) $bankAccount->balance,
+                'opening_balance' => (float) $bankAccount->opening_balance,
+                'status' => $bankAccount->status,
+                'status_label' => $bankAccount->status_label,
+                'opening_date' => $bankAccount->opening_date?->format('Y-m-d'),
+                'closing_date' => $bankAccount->closing_date?->format('Y-m-d'),
+                'created_at' => $bankAccount->created_at?->format('Y-m-d') ?? null,
+                'created_at_formatted' => $bankAccount->created_at?->format('d/m/Y') ?? null,
+            ];
+        });
+
+        $stats = [
+            'total' => BankAccount::count(),
+            'active' => BankAccount::active()->count(),
+            'inactive' => BankAccount::inactive()->count(),
+            'closed' => BankAccount::ofStatus('closed')->count(),
+            'total_balance' => BankAccount::active()->sum('balance'),
+        ];
+
+        $can = $this->crudCan($request, [
+            'create' => 'finance.bank_accounts.create',
+            'edit' => 'finance.bank_accounts.edit',
+            'delete' => 'finance.bank_accounts.delete',
+        ]);
+
+        return Inertia::render('Finance/BankAccounts/Index', [
+            'bankAccounts' => $bankAccounts,
+            'stats' => $stats,
+            'filters' => $request->only(['search', 'status', 'currency']),
+            'can' => $can,
+        ]);
+    }
+
+    public function create(): InertiaResponse
+    {
+        $this->authorize('finance.bank_accounts.create');
+
+        return Inertia::render('Finance/BankAccounts/Create');
+    }
+
+    public function store(StoreBankAccountRequest $request): RedirectResponse
+    {
+        $this->authorize('finance.bank_accounts.create');
+        $validated = $request->validated();
+        $validated['created_by'] = auth()->id();
+
+        if (empty($validated['balance']) && ! empty($validated['opening_balance'])) {
+            $validated['balance'] = $validated['opening_balance'];
+        }
+
+        $bankAccount = BankAccount::create($validated);
+
+        return redirect()
+            ->route('finance.bank-accounts.show', $bankAccount)
+            ->with('success', 'تم إنشاء الحساب البنكي بنجاح');
+    }
+
+    public function show(BankAccount $bankAccount): InertiaResponse
+    {
+        $bankAccount->load(['creator:id,name']);
+
+        return Inertia::render('Finance/BankAccounts/Show', [
+            'bankAccount' => [
+                'id' => $bankAccount->id,
+                'account_name' => $bankAccount->account_name,
+                'bank_name' => $bankAccount->bank_name,
+                'account_number' => $bankAccount->account_number,
+                'iban' => $bankAccount->iban,
+                'swift_code' => $bankAccount->swift_code,
+                'currency' => $bankAccount->currency,
+                'balance' => (float) $bankAccount->balance,
+                'opening_balance' => (float) $bankAccount->opening_balance,
+                'status' => $bankAccount->status,
+                'status_label' => $bankAccount->status_label,
+                'opening_date' => $bankAccount->opening_date?->format('Y-m-d'),
+                'closing_date' => $bankAccount->closing_date?->format('Y-m-d'),
+                'notes' => $bankAccount->notes,
+                'created_at' => $bankAccount->created_at?->format('Y-m-d') ?? null,
+                'created_at_formatted' => $bankAccount->created_at?->format('d/m/Y') ?? null,
+            ],
+        ]);
+    }
+
+    public function edit(BankAccount $bankAccount): InertiaResponse
+    {
+        $this->authorize('finance.bank_accounts.edit');
+
+        return Inertia::render('Finance/BankAccounts/Edit', [
+            'bankAccount' => [
+                'id' => $bankAccount->id,
+                'account_name' => $bankAccount->account_name,
+                'bank_name' => $bankAccount->bank_name,
+                'account_number' => $bankAccount->account_number,
+                'iban' => $bankAccount->iban,
+                'swift_code' => $bankAccount->swift_code,
+                'currency' => $bankAccount->currency,
+                'balance' => (float) $bankAccount->balance,
+                'opening_balance' => (float) $bankAccount->opening_balance,
+                'status' => $bankAccount->status,
+                'opening_date' => $bankAccount->opening_date?->format('Y-m-d'),
+                'closing_date' => $bankAccount->closing_date?->format('Y-m-d'),
+                'notes' => $bankAccount->notes,
+            ],
+        ]);
+    }
+
+    public function update(UpdateBankAccountRequest $request, BankAccount $bankAccount): RedirectResponse
+    {
+        $this->authorize('finance.bank_accounts.edit');
+        $bankAccount->update($request->validated());
+
+        return redirect()
+            ->route('finance.bank-accounts.show', $bankAccount)
+            ->with('success', 'تم تحديث الحساب البنكي بنجاح');
+    }
+
+    public function destroy(BankAccount $bankAccount): RedirectResponse
+    {
+        $this->authorize('finance.bank_accounts.delete');
+        if (Payment::where('bank_account_id', $bankAccount->id)->exists()) {
+            return redirect()
+                ->route('finance.bank-accounts.index')
+                ->with('error', 'لا يمكن حذف الحساب البنكي لوجود دفعات مرتبطة به. يرجى إلغاء الربط أو اختيار حساب بنكي آخر للدفعات أولاً.');
+        }
+        if (Expense::where('bank_account_id', $bankAccount->id)->exists()) {
+            return redirect()
+                ->route('finance.bank-accounts.index')
+                ->with('error', 'لا يمكن حذف الحساب البنكي لوجود مصروفات مرتبطة به. حفاظاً على سلامة البيانات يرجى عدم الحذف.');
+        }
+
+        $bankAccount->delete();
+
+        return redirect()
+            ->route('finance.bank-accounts.index')
+            ->with('success', 'تم حذف الحساب البنكي بنجاح');
+    }
+}

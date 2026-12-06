@@ -1,0 +1,6 @@
+# Baseline for manual QA + tooling; Vite build uses build.target in vite.config.js.
+defaults
+last 2 versions
+not dead
+iOS >= 14
+Safari >= 14

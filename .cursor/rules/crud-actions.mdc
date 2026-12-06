@@ -1,0 +1,67 @@
+---
+description: معيار CRUD كامل على مستوى النظام — إنشاء، قراءة، تحديث، حذف مع تأكيد إجباري للحذف
+globs: ["**/Pages/**/Index.vue", "**/pages/**/list/**/*.vue"]
+---
+
+# معيار CRUD: إنشاء | قراءة | تعديل | حذف
+
+## القاعدة الأساسية
+- **كل صفحة قائمة (Index) تعرض بيانات** يجب أن تدعم إدارة كاملة:
+  1. **إنشاء** — زر "إضافة" يفتح نموذج إنشاء (Create)
+  2. **قراءة** — جدول مع بحث، ترقيم، ترتيب، فلاتر + عمود إجراءات
+  3. **تعديل** — زر تعديل (أيقونة قلم) يفتح نموذج التعديل مع بيانات محملة
+  4. **حذف** — زر حذف (أيقونة سلة) **مع نافذة تأكيد إجبارية** قبل التنفيذ
+
+## تأكيد الحذف (إجباري)
+- **لا يجوز تنفيذ الحذف فوراً.** يجب عرض نافذة تأكيد (مودال) قبل أي حذف.
+- استخدم **`useDialog().showConfirmDelete(message)`** ثم `router.delete(url)` عند التأكيد.
+- أو استخدم **`AppCrudActions`** الذي يطبق هذا تلقائياً.
+- رسالة التأكيد يجب أن تتضمن تحذيراً من نوع: "لا يمكن التراجع عن هذا الإجراء."
+
+## المكوّن الموحد
+- **`AppCrudActions`** من `@/components/AppCrudActions.vue`:
+  - `show-url` — رابط العرض (أيقونة عين)
+  - `edit-url` — رابط التعديل (أيقونة قلم)
+  - `delete-url` — رابط الحذف (أيقونة سلة، مع تأكيد عبر GlobalConfirmDialog)
+  - `permission-show` / `permission-edit` / `permission-delete` — لإخفاء الأزرار حسب الصلاحية
+  - `delete-confirm-message` — رسالة التأكيد (يُفضّل أن تتضمن "لا يمكن التراجع عن هذا الإجراء.")
+
+## مثال
+```vue
+<template #item.actions="{ item }">
+  <AppCrudActions
+    :show-url="`/module/${item.id}`"
+    :edit-url="`/module/${item.id}/edit`"
+    :delete-url="`/module/${item.id}`"
+    permission-edit="module.edit"
+    permission-delete="module.delete"
+    delete-confirm-message="هل أنت متأكد من الحذف؟ لا يمكن التراجع عن هذا الإجراء."
+  />
+</template>
+```
+
+## الصفحات ذات CRUD الكامل (أولوية)
+- المشاريع: `/work/projects` — إضافة ملف، جدول، عرض/تعديل/حذف مع تأكيد
+- العملاء: `/clients` — إضافة عميل، جدول، عرض/تعديل/حذف مع تأكيد
+- المهام: `/work/tasks` — مهمة جديدة، جدول، عرض/تعديل/حذف مع تأكيد
+- العقود: `/work/contracts` — إضافة عقد، جدول، عرض/تعديل/حذف مع تأكيد
+- الفروع: `/branches` — إضافة فرع، جدول، عرض/تعديل/حذف مع تأكيد
+- الموظفون: `/hr/employees` — إضافة موظف، جدول، عرض/تعديل/حذف مع تأكيد
+
+## واجهات API للـ CRUD
+- كل كيان من الوحدات الست له مسارات REST تحت `/api/v1/` (مع `auth:sanctum` وصلاحيات مناسبة):
+  - **Projects:** `GET/POST /api/v1/projects`, `GET/PUT/PATCH/DELETE /api/v1/projects/{id}`
+  - **Clients:** `GET/POST /api/v1/clients`, `GET/PUT/PATCH/DELETE /api/v1/clients/{id}`
+  - **Tasks:** `GET/POST /api/v1/tasks`, `GET/PUT/PATCH/DELETE /api/v1/tasks/{id}`
+  - **Contracts:** `GET/POST /api/v1/contracts`, `GET/PUT/PATCH/DELETE /api/v1/contracts/{id}`
+  - **Branches:** `GET/POST /api/v1/branches`, `GET/PUT/PATCH/DELETE /api/v1/branches/{id}`
+  - **Employees:** `GET/POST /api/v1/employees`, `GET/PUT/PATCH/DELETE /api/v1/employees/{id}`
+- وحدات التحكم: `App\Http\Controllers\Api\*ApiController`. الحذف والإنشاء والتحديث محمية بصلاحيات في الـ Backend.
+
+## وحدات بحذف شرطي
+- **طلبات الإجازات القصيرة** و**طلبات السلف**: زر الحذف يظهر فقط عندما الطلب مملوك للمستخدم وحالته «قيد الانتظار» (pending / pending_hr_review)، مع تأكيد حذف إجباري.
+- **التسويات المالية (Reconciliations)**: عرض واعتماد فقط (لا تعديل/حذف من القائمة حسب تصميم الـ Backend).
+
+## استثناءات
+- الصفحات **للقراءة فقط** (مثل سجل التدقيق، سجل النظام): عرض فقط بدون تعديل/حذف.
+- بعض الكيانات قد لا تملك صفحة تعديل منفصلة: استخدم الأزرار المناسبة مع الحفاظ على عرض وحذف مع تأكيد.

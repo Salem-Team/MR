@@ -1,0 +1,61 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<phpunit xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:noNamespaceSchemaLocation="vendor/phpunit/phpunit/phpunit.xsd"
+         bootstrap="tests/bootstrap.php"
+         colors="true"
+         cacheDirectory=".phpunit.cache"
+         cacheResult="false"
+>
+    <testsuites>
+        <!-- Do not duplicate files here: Unit/Feature suites already cover them; a "Critical" copy ran every test twice. -->
+        <testsuite name="Unit">
+            <directory>tests/Unit</directory>
+        </testsuite>
+        <testsuite name="Feature">
+            <directory>tests/Feature</directory>
+        </testsuite>
+        <!-- بوابة شهادة سريعة: API smoke + ويب GET + تصدير مسارات E2E (بدون تشغيل كل Feature) -->
+        <testsuite name="Smoke">
+            <file>tests/Feature/Api/HealthControllerTest.php</file>
+        </testsuite>
+        <testsuite name="Certification">
+            <file>tests/Feature/AllWebEndpointsTest.php</file>
+            <file>tests/Feature/ApiEndpointsTest.php</file>
+            <file>tests/Feature/Api/AllApiRoutesSmokeTest.php</file>
+            <file>tests/Feature/Api/ApiV1ResourceLifecycleSmokeTest.php</file>
+            <file>tests/Feature/Api/ApiSemanticsAndMethodsTest.php</file>
+            <file>tests/Feature/Console/ExportQaE2EParameterizedPathsCommandTest.php</file>
+            <file>tests/Feature/Console/ExportOpenApiFromRoutesCommandTest.php</file>
+        </testsuite>
+    </testsuites>
+    <source>
+        <include>
+            <directory>app</directory>
+        </include>
+    </source>
+    <php>
+        <ini name="memory_limit" value="1024M"/>
+        <ini name="max_execution_time" value="300"/>
+        <env name="APP_KEY" value="base64:2fl+Ktvk6xBhxR1R9+Y4ZEGUlwQpUQ1oQ0nL0nHxHnE="/>
+        <env name="APP_ENV" value="testing"/>
+        <env name="APP_URL" value="http://localhost"/>
+        <env name="APP_MAINTENANCE_DRIVER" value="file"/>
+        <env name="BCRYPT_ROUNDS" value="4"/>
+        <env name="BROADCAST_CONNECTION" value="null"/>
+        <env name="CACHE_STORE" value="array"/>
+        <env name="DB_CONNECTION" value="sqlite"/>
+        <env name="DB_DATABASE" value=":memory:"/>
+        <env name="MAIL_MAILER" value="array"/>
+        <env name="QUEUE_CONNECTION" value="sync"/>
+        <env name="SESSION_DRIVER" value="array"/>
+        <env name="PULSE_ENABLED" value="false"/>
+        <env name="TELESCOPE_ENABLED" value="false"/>
+        <env name="NIGHTWATCH_ENABLED" value="false"/>
+        <!-- اختبارات محلية/CI بدون تشغيل npm run build: لا تفرض manifest الـ build -->
+        <env name="VITE_USE_BUILD" value="false"/>
+        <env name="AUDIT_LOG_ASYNC" value="false"/>
+        <env name="NOTIFICATIONS_PERMISSION_FANOUT_USE_QUEUE" value="true"/>
+        <env name="ALLOW_PUBLIC_REGISTRATION" value="true"/>
+        <env name="LOAD_TEST_RELAX_API_LOGIN" value="false"/>
+    </php>
+</phpunit>

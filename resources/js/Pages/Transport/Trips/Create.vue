@@ -1,0 +1,483 @@
+<script setup lang="ts">
+import { Head, router, useForm } from '@inertiajs/vue3'
+import { computed, ref } from 'vue'
+import FormFeedbackSummary from '@/components/FormFeedbackSummary.vue'
+import DsEmptyState from '@/components/ds/DsEmptyState.vue'
+
+const props = defineProps<{
+  vehicles: Array<{ id: number; name: string; plate_number: string; type: string | null }>
+  employees: Array<{ id: number; name: string; employee_code: string | null }>
+}>()
+
+const form = useForm({
+  vehicle_id: null as number | null,
+  trip_name: '',
+  description: '',
+  trip_date: new Date().toISOString().split('T')[0],
+  start_time: '',
+  end_time: '',
+  origin: '',
+  destination: '',
+  distance_km: null as number | null,
+  cost: 0,
+  driver_type: 'employee' as 'employee' | 'external',
+  driver_id: null as number | null,
+  external_driver_name: '',
+  external_driver_phone: '',
+  external_driver_id_number: '',
+  notes: '',
+  sections: [] as Array<{
+    name: string
+    fields: Array<{ key: string; value: string }>
+  }>,
+})
+
+const vehicleOptions = computed(() => [
+  { title: 'اختر السيارة', value: null },
+  ...props.vehicles.map(v => ({
+    title: `${v.name} (${v.plate_number})${v.type ? ` - ${v.type}` : ''}`,
+    value: v.id,
+  })),
+])
+
+const employeeOptions = computed(() => [
+  { title: 'اختر السائق', value: null },
+  ...props.employees.map(emp => ({
+    title: `${emp.name}${emp.employee_code ? ` (${emp.employee_code})` : ''}`,
+    value: emp.id,
+  })),
+])
+
+const durationMinutes = computed(() => {
+  if (form.start_time && form.end_time && form.trip_date) {
+    const start = new Date(`${form.trip_date}T${form.start_time}`)
+    const end = new Date(`${form.trip_date}T${form.end_time}`)
+    if (end > start)
+      return Math.round((end.getTime() - start.getTime()) / (1000 * 60))
+  }
+  return null
+})
+
+function addSection() {
+  form.sections.push({
+    name: '',
+    fields: [],
+  })
+}
+
+function removeSection(index: number) {
+  form.sections.splice(index, 1)
+}
+
+function addField(sectionIndex: number) {
+  form.sections[sectionIndex].fields.push({
+    key: '',
+    value: '',
+  })
+}
+
+function removeField(sectionIndex: number, fieldIndex: number) {
+  form.sections[sectionIndex].fields.splice(fieldIndex, 1)
+}
+
+function submit() {
+  form.post('/transport/trips', {
+    preserveScroll: true,
+    onSuccess: () => {
+      router.visit('/transport/trips')
+    },
+  })
+}
+</script>
+
+<template>
+  <Head title="إضافة رحلة جديدة" />
+
+  <VRow>
+    <VCol cols="12">
+      <VCard>
+        <VCardTitle>إضافة رحلة جديدة</VCardTitle>
+        <VDivider />
+        <VCardText>
+          <VForm @submit.prevent="submit">
+            <FormFeedbackSummary :inertia-form="form" />
+
+            <VRow>
+              <VCol
+                cols="12"
+                md="6"
+              >
+                <AppSelect
+                  v-model="form.vehicle_id"
+                  :items="vehicleOptions"
+                  label="السيارة"
+                  required
+                  :error-messages="form.errors.vehicle_id"
+                />
+              </VCol>
+
+              <VCol
+                cols="12"
+                md="6"
+              >
+                <AppTextField
+                  v-model="form.trip_name"
+                  label="اسم الرحلة"
+                  required
+                  :error-messages="form.errors.trip_name"
+                />
+              </VCol>
+
+              <VCol cols="12">
+                <AppTextarea
+                  v-model="form.description"
+                  label="وصف الرحلة"
+                  rows="2"
+                  :error-messages="form.errors.description"
+                />
+              </VCol>
+
+              <VCol
+                cols="12"
+                md="4"
+              >
+                <AppDateTimePicker
+                  v-model="form.trip_date"
+                  label="تاريخ الرحلة"
+                  required
+                  :error-messages="form.errors.trip_date"
+                />
+              </VCol>
+
+              <VCol
+                cols="12"
+                md="4"
+              >
+                <AppDateTimePicker
+                  v-model="form.start_time"
+                  :config="{ enableTime: true, noCalendar: true }"
+                  label="وقت البدء"
+                  :error-messages="form.errors.start_time"
+                />
+              </VCol>
+
+              <VCol
+                cols="12"
+                md="4"
+              >
+                <AppDateTimePicker
+                  v-model="form.end_time"
+                  :config="{ enableTime: true, noCalendar: true }"
+                  label="وقت الانتهاء"
+                  :error-messages="form.errors.end_time"
+                />
+              </VCol>
+
+              <VCol
+                v-if="durationMinutes"
+                cols="12"
+              >
+                <VAlert
+                  type="info"
+                  variant="tonal"
+                >
+                  المدة المحسوبة: {{ durationMinutes }} دقيقة ({{ Math.floor(durationMinutes / 60) }} ساعة و {{ durationMinutes % 60 }} دقيقة)
+                </VAlert>
+              </VCol>
+
+              <VCol
+                cols="12"
+                md="6"
+              >
+                <AppTextField
+                  v-model="form.origin"
+                  label="نقطة الانطلاق"
+                  :error-messages="form.errors.origin"
+                />
+              </VCol>
+
+              <VCol
+                cols="12"
+                md="6"
+              >
+                <AppTextField
+                  v-model="form.destination"
+                  label="الوجهة"
+                  :error-messages="form.errors.destination"
+                />
+              </VCol>
+
+              <VCol
+                cols="12"
+                md="6"
+              >
+                <AppTextField
+                  v-model.number="form.distance_km"
+                  label="المسافة (كم)"
+                  type="number"
+                  min="0"
+                  :error-messages="form.errors.distance_km"
+                />
+              </VCol>
+
+              <VCol
+                cols="12"
+                md="6"
+              >
+                <AppTextField
+                  v-model.number="form.cost"
+                  label="التكلفة"
+                  type="number"
+                  required
+                  min="0"
+                  :error-messages="form.errors.cost"
+                />
+              </VCol>
+
+              <!-- Driver Section -->
+              <VCol cols="12">
+                <VDivider class="my-4" />
+                <VCardTitle class="pa-0 mb-4">
+                  معلومات السائق
+                </VCardTitle>
+              </VCol>
+
+              <VCol
+                cols="12"
+                md="6"
+              >
+                <AppSelect
+                  v-model="form.driver_type"
+                  :items="[
+                    { title: 'موظف', value: 'employee' },
+                    { title: 'خارجي', value: 'external' },
+                  ]"
+                  label="نوع السائق"
+                  required
+                  :error-messages="form.errors.driver_type"
+                />
+              </VCol>
+
+              <VCol
+                v-if="form.driver_type === 'employee'"
+                cols="12"
+                md="6"
+              >
+                <AppSelect
+                  v-model="form.driver_id"
+                  :items="employeeOptions"
+                  label="السائق"
+                  required
+                  :error-messages="form.errors.driver_id"
+                />
+              </VCol>
+
+              <template v-if="form.driver_type === 'external'">
+                <VCol
+                  cols="12"
+                  md="4"
+                >
+                  <AppTextField
+                    v-model="form.external_driver_name"
+                    label="اسم السائق الخارجي"
+                    required
+                    :error-messages="form.errors.external_driver_name"
+                  />
+                </VCol>
+                <VCol
+                  cols="12"
+                  md="4"
+                >
+                  <AppTextField
+                    v-model="form.external_driver_phone"
+                    label="رقم الهاتف"
+                    :error-messages="form.errors.external_driver_phone"
+                  />
+                </VCol>
+                <VCol
+                  cols="12"
+                  md="4"
+                >
+                  <AppTextField
+                    v-model="form.external_driver_id_number"
+                    label="رقم الهوية"
+                    :error-messages="form.errors.external_driver_id_number"
+                  />
+                </VCol>
+              </template>
+
+              <!-- Dynamic Sections -->
+              <VCol cols="12">
+                <VDivider class="my-4" />
+                <div class="d-flex align-center justify-space-between mb-4">
+                  <VCardTitle class="pa-0">
+                    أقسام إضافية
+                  </VCardTitle>
+                  <VBtn
+                    variant="tonal"
+                    color="primary"
+                    prepend-icon="tabler-plus"
+                    @click="addSection"
+                  >
+                    إضافة قسم جديد
+                  </VBtn>
+                </div>
+
+                <VExpansionPanels
+                  v-if="form.sections.length > 0"
+                  class="mb-4"
+                >
+                  <VExpansionPanel
+                    v-for="(section, sectionIndex) in form.sections"
+                    :key="sectionIndex"
+                  >
+                    <VExpansionPanelTitle>
+                      <div class="d-flex align-center justify-space-between w-100">
+                        <span>{{ section.name || `قسم ${sectionIndex + 1}` }}</span>
+                        <VBtn
+                          icon
+                          size="small"
+                          color="error"
+                          variant="text"
+                          @click.stop="removeSection(sectionIndex)"
+                        >
+                          <VIcon
+                            size="20"
+                            icon="tabler-trash"
+                          />
+                        </VBtn>
+                      </div>
+                    </VExpansionPanelTitle>
+                    <VExpansionPanelText>
+                      <VRow>
+                        <VCol cols="12">
+                          <AppTextField
+                            v-model="section.name"
+                            label="اسم القسم"
+                            required
+                            placeholder="مثال: تفاصيل الوقود"
+                          />
+                        </VCol>
+                        <VCol cols="12">
+                          <div class="d-flex align-center justify-space-between mb-2">
+                            <span class="text-body-2">الحقول</span>
+                            <VBtn
+                              size="small"
+                              variant="tonal"
+                              prepend-icon="tabler-plus"
+                              @click="addField(sectionIndex)"
+                            >
+                              إضافة حقل
+                            </VBtn>
+                          </div>
+                          <VCard
+                            v-if="section.fields.length > 0"
+                            variant="outlined"
+                          >
+                            <VCardText>
+                              <VList>
+                                <VListItem
+                                  v-for="(field, fieldIndex) in section.fields"
+                                  :key="fieldIndex"
+                                >
+                                  <VRow class="align-center">
+                                    <VCol
+                                      cols="12"
+                                      md="5"
+                                    >
+                                      <AppTextField
+                                        v-model="field.key"
+                                        label="اسم الحقل"
+                                        placeholder="مثال: كمية الوقود"
+                                        required
+                                        density="compact"
+                                      />
+                                    </VCol>
+                                    <VCol
+                                      cols="12"
+                                      md="6"
+                                    >
+                                      <AppTextField
+                                        v-model="field.value"
+                                        label="القيمة"
+                                        placeholder="مثال: 50 لتر"
+                                        density="compact"
+                                      />
+                                    </VCol>
+                                    <VCol
+                                      cols="12"
+                                      md="1"
+                                    >
+                                      <VBtn
+                                        icon
+                                        size="small"
+                                        color="error"
+                                        variant="text"
+                                        @click="removeField(sectionIndex, fieldIndex)"
+                                      >
+                                        <VIcon
+                                          size="20"
+                                          icon="tabler-trash"
+                                        />
+                                      </VBtn>
+                                    </VCol>
+                                  </VRow>
+                                </VListItem>
+                              </VList>
+                            </VCardText>
+                          </VCard>
+                          <DsEmptyState
+                            v-else
+                            compact
+                            title="لا حقول في هذا القسم"
+                            description="اضغط «إضافة حقل» لإدخال أزواج اسم/قيمة (مثل الوقود، العداد، إلخ)."
+                            icon="tabler-forms"
+                          />
+                        </VCol>
+                      </VRow>
+                    </VExpansionPanelText>
+                  </VExpansionPanel>
+                </VExpansionPanels>
+
+                <DsEmptyState
+                  v-else
+                  compact
+                  title="لا أقسام إضافية"
+                  description="يمكنك إضافة أقسام ديناميكية لتسجيل تفاصيل إضافية (وقود، صيانة، إلخ) عبر «إضافة قسم»."
+                  icon="tabler-layout-list"
+                />
+              </VCol>
+
+              <VCol cols="12">
+                <AppTextarea
+                  v-model="form.notes"
+                  label="ملاحظات"
+                  rows="3"
+                  :error-messages="form.errors.notes"
+                />
+              </VCol>
+
+              <VCol cols="12">
+                <div class="d-flex gap-4">
+                  <VBtn
+                    type="submit"
+                    :loading="form.processing"
+                  >
+                    حفظ
+                  </VBtn>
+                  <VBtn
+                    variant="tonal"
+                    color="secondary"
+                    @click="router.visit('/transport/trips')"
+                  >
+                    إلغاء
+                  </VBtn>
+                </div>
+              </VCol>
+            </VRow>
+          </VForm>
+        </VCardText>
+      </VCard>
+    </VCol>
+  </VRow>
+</template>

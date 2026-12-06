@@ -1,0 +1,36 @@
+// ─────────────────────────────────────────────────────────────────────────────
+// Brand — Design System / Color Tokens (مطابق لألوان اللوجو + enterprise-design-tokens)
+// Single source for SCSS; CSS vars in enterprise-design-tokens.scss
+// ─────────────────────────────────────────────────────────────────────────────
+
+// Brand colors (compile-time fallbacks; runtime uses --brand-* / --ds-brand-*)
+$brand-primary: #1180ee;
+$brand-primary-darken: #0B2A6F;
+$brand-secondary: #0B2A6F;
+$brand-secondary-darken: #061a47;
+$brand-accent: #4AA3DF;
+$brand-background: #F8FAFC;
+
+// Text & UI
+$brand-text-primary: #111827;
+$brand-text-secondary: #6B7280;
+$brand-border: #E5E7EB;
+
+// Semantic state (success / warning / error / info)
+$brand-success: #16A34A;
+$brand-success-darken: #15803D;
+$brand-warning: #D97706;
+$brand-warning-darken: #B45309;
+$brand-error: #DC2626;
+$brand-error-darken: #B91C1C;
+$brand-info: #4AA3DF;
+$brand-info-darken: #1180ee;
+
+// Table (from tokens)
+$brand-table-header: #F1F5F9;
+$brand-table-row-hover: #F8FAFC;
+
+// Chart palette
+$chart-primary: #1180ee;
+$chart-secondary: #4AA3DF;
+$chart-neutral: #94A3B8;

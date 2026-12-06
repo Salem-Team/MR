@@ -1,0 +1,8 @@
+#!/bin/sh
+# Blocks accidental commit of environment files (run: git config core.hooksPath .githooks)
+set -e
+blocked=$(git diff --cached --name-only | grep -E '^\.env$|^\.env\.testing$|^\.env\.production$|^\.env\.local$|^\.env\.backup$' || true)
+if [ -n "$blocked" ]; then
+  printf '%s\n' "pre-commit: refused - do not commit these files:" "$blocked"
+  exit 1
+fi

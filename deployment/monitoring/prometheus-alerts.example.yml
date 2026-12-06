@@ -1,0 +1,54 @@
+# Example Prometheus alert rules for dar-elkhebra-crm (copy to your Prometheus rules dir).
+# Wire metrics from nginx log exporter, php-fpm exporter, mysql_exporter, redis_exporter,
+# or blackbox + custom /api/health scrape with OBSERVABILITY_HEALTH_INDEX_EXTENDED=true on private net.
+#
+# Adjust thresholds to your SLA and baseline after k6 (deployment/k6/post-login-bottleneck-ramp.js).
+
+groups:
+  - name: dar-elkhebra-crm-sre
+    rules:
+      - alert: HighHttpLatencyP95
+        expr: histogram_quantile(0.95, sum(rate(http_request_duration_seconds_bucket[5m])) by (le, job)) > 0.5
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "p95 HTTP latency > 500ms (5m)"
+          description: "Tune PHP-FPM pool, DB, or Redis; check slow logs."
+
+      - alert: HighHttpErrorRate
+        expr: sum(rate(http_requests_total{status=~"5.."}[5m])) / sum(rate(http_requests_total[5m])) > 0.01
+        for: 5m
+        labels:
+          severity: critical
+        annotations:
+          summary: "HTTP 5xx rate > 1% (5m)"
+          description: "Rollback candidate; inspect app logs and observability errors."
+
+      - alert: QueueBacklogHigh
+        # If you export queue_depth from health scraper or redis LLEN queues:*
+        expr: queue_depth > 5000
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Queue backlog above limit"
+          description: "Scale workers (Supervisor numprocs) or add queue Redis capacity."
+
+      - alert: MysqlThreadsNearMax
+        expr: mysql_global_status_threads_connected / mysql_global_variables_max_connections > 0.85
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "MySQL connections > 85% of max_connections"
+          description: "Raise max_connections or reduce FPM children; add replicas for reads."
+
+      - alert: RedisMemoryPressure
+        expr: redis_memory_used_bytes / redis_memory_max_bytes > 0.9
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Redis near maxmemory"
+          description: "Review eviction policy (volatile-lru); split cache vs queue instances."

@@ -1,0 +1,27 @@
+// Global cross-browser normalization (layout / typography / motion).
+// Keep rules minimal — page-specific fixes stay in responsive partials.
+
+// WebKit / Chrome: prevent automatic text inflation on orientation change
+html {
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+}
+
+// Root app: Firefox min-width:auto on flex children can clip nested tables/menus
+.v-application {
+  min-inline-size: 0;
+}
+
+// (Overlay z-index: see @core/scss/template/libs/vuetify/overrides.scss — do not duplicate here.)
+
+// Prefer reduced motion when OS requests it (consistent across engines)
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

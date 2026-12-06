@@ -1,0 +1,93 @@
+# Production deploy — MANUAL ONLY with GitHub Environment approval gate.
+# Never triggered automatically on push to main.
+#
+# Runner: self-hosted on production VPS (labels: self-hosted, linux, dar-elkhebra-vps)
+# Deploy executes locally — no SSH/SCP. All backup gates preserved.
+#
+# GitHub setup (required):
+#   Settings → Environments → production (required reviewers)
+#   Variables: DEPLOY_PATH, HEALTHCHECK_URL, RUNNER_MIGRATION_IN_PROGRESS
+#
+# Flow: CI/PR → main → staging auto-deploy → THIS workflow (approved) → production
+#
+name: Deploy production
+
+on:
+  workflow_dispatch:
+    inputs:
+      release_sha:
+        description: Git commit SHA to deploy (default = current branch HEAD)
+        required: false
+        type: string
+      confirm_staging_validated:
+        description: Staging validation checklist completed for this SHA
+        required: true
+        type: boolean
+        default: false
+
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  actions: write
+
+env:
+  DEPLOY_PATH: ${{ vars.DEPLOY_PATH || '/var/www/dar-elkhebra' }}
+  HEALTHCHECK_URL: ${{ vars.HEALTHCHECK_URL || '' }}
+
+jobs:
+  preflight:
+    name: Preflight checks
+    runs-on: [self-hosted, linux, dar-elkhebra-vps]
+    steps:
+      - name: Block during runner migration
+        if: vars.RUNNER_MIGRATION_IN_PROGRESS == 'true'
+        run: |
+          echo "::error::Production deploy blocked — RUNNER_MIGRATION_IN_PROGRESS=true"
+          exit 1
+      - name: Require staging validation confirmation
+        if: inputs.confirm_staging_validated != true
+        run: |
+          echo "::error::You must confirm staging validation (confirm_staging_validated=true)"
+          exit 1
+      - name: Resolve release SHA
+        id: sha
+        run: |
+          SHA="${{ inputs.release_sha }}"
+          if [ -z "$SHA" ]; then SHA="${{ github.sha }}"; fi
+          echo "sha=$SHA" >> "$GITHUB_OUTPUT"
+          echo "Production deploy requested for SHA: $SHA"
+
+  gates:
+    name: Release gates
+    needs: preflight
+    uses: ./.github/workflows/reusable-release-gates.yml
+    with:
+      upload_build_artifact: true
+
+  deploy_production:
+    name: Deploy to production VPS
+    needs: gates
+    uses: ./.github/workflows/reusable-deploy-vps.yml
+    with:
+      deploy_path: ${{ vars.DEPLOY_PATH || '/var/www/dar-elkhebra' }}
+      healthcheck_url: ${{ vars.HEALTHCHECK_URL || '' }}
+      deploy_git_ref: main
+      environment_label: production
+      require_offsite_backup: true
+
+  summary:
+    name: Production deploy summary
+    runs-on: [self-hosted, linux, dar-elkhebra-vps]
+    needs: [gates, deploy_production]
+    if: success()
+    steps:
+      - run: |
+          echo "## Production deploy complete" >> "$GITHUB_STEP_SUMMARY"
+          echo "- **Commit:** \`${{ github.sha }}\`" >> "$GITHUB_STEP_SUMMARY"
+          echo "- **Approved environment:** production" >> "$GITHUB_STEP_SUMMARY"
+          echo "- **Path:** \`${{ env.DEPLOY_PATH }}\`" >> "$GITHUB_STEP_SUMMARY"
+          echo "- **Runner:** self-hosted (dar-elkhebra-vps)" >> "$GITHUB_STEP_SUMMARY"
+          echo "Monitor logs and run production smoke for 15 minutes." >> "$GITHUB_STEP_SUMMARY"

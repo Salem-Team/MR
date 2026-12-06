@@ -1,0 +1,363 @@
+<?php
+
+namespace App\Models\Finance;
+
+use App\Models\Client;
+use App\Models\Concerns\BelongsToTenant;
+use App\Models\User;
+use Carbon\Carbon;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\SoftDeletes;
+use Illuminate\Support\Facades\Schema;
+use Illuminate\Validation\Rule;
+
+class Invoice extends Model
+{
+    use BelongsToTenant, HasFactory, SoftDeletes;
+
+    protected $fillable = [
+        'tenant_id',
+        'invoice_number',
+        'client_id',
+        'client_name',
+        'client_email',
+        'client_phone',
+        'client_address',
+        'contract_id', // العقد المرتبط بالفاتورة
+        'project_id',  // المشروع المرتبط بالفاتورة
+        'items',
+        'subtotal',
+        'tax_rate',
+        'tax_amount',
+        'total',
+        'currency',
+        'status',
+        'invoice_date',
+        'due_date',
+        'paid_date',
+        'description',
+        'notes',
+        'created_by',
+        'sent_at',
+        'fiscal_period_id',
+    ];
+
+    protected function casts(): array
+    {
+        return [
+            'items' => 'array',
+            'subtotal' => 'decimal:2',
+            'tax_rate' => 'decimal:2',
+            'tax_amount' => 'decimal:2',
+            'total' => 'decimal:2',
+            'invoice_date' => 'date',
+            'due_date' => 'date',
+            'paid_date' => 'date',
+            'sent_at' => 'datetime',
+            'created_at' => 'datetime',
+            'updated_at' => 'datetime',
+            'deleted_at' => 'datetime',
+        ];
+    }
+
+    public function scopeForFinanceContext(Builder $query): void
+    {
+        $query->withoutGlobalScope('tenant');
+        $tid = ChartOfAccount::financeTenantId();
+        $table = $query->getModel()->getTable();
+        if ($tid !== null && Schema::hasColumn($table, 'tenant_id')) {
+            $query->where(function ($w) use ($table, $tid) {
+                $w->where($table.'.tenant_id', $tid)->orWhereNull($table.'.tenant_id');
+            });
+        }
+    }
+
+    public static function existsInFinanceContextRule(): \Illuminate\Validation\Rules\Exists
+    {
+        return Rule::exists('invoices', 'id')->where(function ($query) {
+            $query->whereNull('deleted_at');
+            $tid = ChartOfAccount::financeTenantId();
+            if ($tid !== null && Schema::hasColumn('invoices', 'tenant_id')) {
+                $query->where(function ($q) use ($tid) {
+                    $q->where('tenant_id', $tid)->orWhereNull('tenant_id');
+                });
+            }
+        });
+    }
+
+    /**
+     * Get the client that owns the invoice
+     */
+    public function client(): BelongsTo
+    {
+        return $this->belongsTo(\App\Models\Client::class);
+    }
+
+    /**
+     * Get the user who created the invoice
+     */
+    public function creator(): BelongsTo
+    {
+        return $this->belongsTo(\App\Models\User::class, 'created_by');
+    }
+
+    /**
+     * Get the contract related to this invoice
+     * العقد المرتبط بهذه الفاتورة
+     */
+    public function contract(): BelongsTo
+    {
+        return $this->belongsTo(\App\Models\Contract::class);
+    }
+
+    /**
+     * Get the project related to this invoice
+     * المشروع المرتبط بهذه الفاتورة
+     */
+    public function project(): BelongsTo
+    {
+        return $this->belongsTo(\App\Models\Project::class);
+    }
+
+    /**
+     * Get the payments for this invoice
+     */
+    public function payments(): HasMany
+    {
+        return $this->hasMany(Payment::class);
+    }
+
+    /**
+     * Get the attachments (images/PDFs) for this invoice
+     * مرفقات الفاتورة (صور الفواتير - اختياري)
+     */
+    public function attachments(): HasMany
+    {
+        return $this->hasMany(InvoiceAttachment::class);
+    }
+
+    /**
+     * Get the journal entries for this invoice
+     */
+    public function journalEntries(): HasMany
+    {
+        return $this->hasMany(JournalEntry::class, 'reference_id')
+            ->where('reference_type', 'invoice');
+    }
+
+    /**
+     * Get the fiscal period
+     */
+    public function fiscalPeriod(): BelongsTo
+    {
+        return $this->belongsTo(FiscalPeriod::class);
+    }
+
+    protected static function boot(): void
+    {
+        parent::boot();
+
+        static::creating(function ($invoice) {
+            if (empty($invoice->invoice_number)) {
+                $invoice->invoice_number = static::generateInvoiceNumber();
+            }
+            if (empty($invoice->created_by)) {
+                $invoice->created_by = auth()->id() ?? null;
+            }
+            if (empty($invoice->invoice_date)) {
+                $invoice->invoice_date = now();
+            }
+            if (! empty($invoice->items) && empty($invoice->subtotal)) {
+                $invoice->calculateTotals();
+            }
+        });
+
+        static::created(function ($invoice) {
+            // Note: We only deal with service invoices (contracts/services), not purchase invoices or products
+            // ملاحظة: نتعامل فقط مع فواتير الخدمات (العقود/الخدمات)، وليس فواتير المشتريات أو المنتجات
+
+            // Fire event for auto journal entry creation
+            // إطلاق حدث لإنشاء قيد تلقائي
+            if ($invoice->status === 'paid') {
+                event(new \App\Events\Finance\InvoiceCreated($invoice));
+            }
+        });
+
+        static::updated(function ($invoice) {
+            // Fire event when invoice is marked as paid
+            if ($invoice->isDirty('status') && $invoice->status === 'paid') {
+                event(new \App\Events\Finance\InvoiceCreated($invoice));
+            }
+        });
+
+        static::updating(function ($invoice) {
+            if ($invoice->isDirty('items')) {
+                $invoice->calculateTotals();
+            }
+        });
+    }
+
+    /**
+     * Generate unique invoice number (Phase 13: lockForUpdate on MySQL/PgSQL to prevent duplicate under concurrency).
+     * SQLite does not support row locking; unique index on invoice_number is the safeguard.
+     */
+    public static function generateInvoiceNumber(): string
+    {
+        $year = Carbon::now()->format('Y');
+        $query = static::whereYear('created_at', $year)->orderBy('id', 'desc');
+        if (\Illuminate\Support\Facades\DB::getDriverName() !== 'sqlite') {
+            $query->lockForUpdate();
+        }
+        $lastInvoice = $query->first();
+
+        if ($lastInvoice && preg_match('/INV-(\d+)-(\d+)/', $lastInvoice->invoice_number, $matches)) {
+            $sequence = (int) $matches[2] + 1;
+        } else {
+            $sequence = 1;
+        }
+
+        return 'INV-'.$year.'-'.str_pad((string) $sequence, 4, '0', STR_PAD_LEFT);
+    }
+
+    public function calculateTotals(): void
+    {
+        $items = $this->items ?? [];
+        $subtotal = 0;
+
+        foreach ($items as $item) {
+            $quantity = floatval($item['quantity'] ?? 0);
+            $rate = floatval($item['rate'] ?? 0);
+            $amount = $quantity * $rate;
+            $subtotal += $amount;
+            $item['amount'] = $amount;
+        }
+
+        $this->subtotal = $subtotal;
+        $this->tax_amount = ($subtotal * ($this->tax_rate ?? 0)) / 100;
+        $this->total = $subtotal + $this->tax_amount;
+    }
+
+    /**
+     * Note: We don't use inventory items - we only deal with service invoices
+     * ملاحظة: لا نستخدم عناصر المخزون - نتعامل فقط مع فواتير الخدمات
+     * This method is kept for backward compatibility but will always return empty
+     * هذه الطريقة محفوظة للتوافق مع الإصدارات السابقة لكنها ستعيد دائماً فارغة
+     */
+    public function inventoryItems(): HasMany
+    {
+        // Return empty relationship - we don't deal with products/inventory
+        // إرجاع علاقة فارغة - لا نتعامل مع المنتجات/المخزون
+        return $this->hasMany(\App\Models\InventoryItem::class)->whereRaw('1 = 0');
+    }
+
+    public function scopeDraft($query)
+    {
+        return $query->where('status', 'draft');
+    }
+
+    public function scopeSent($query)
+    {
+        return $query->where('status', 'sent');
+    }
+
+    public function scopePaid($query)
+    {
+        return $query->where('status', 'paid');
+    }
+
+    public function scopeOverdue($query)
+    {
+        return $query->where('status', 'overdue')
+            ->orWhere(function ($q) {
+                $q->where('status', 'sent')
+                    ->where('due_date', '<', Carbon::now());
+            });
+    }
+
+    public function scopeOfStatus($query, string $status)
+    {
+        return $query->where('status', $status);
+    }
+
+    public function scopeForClient($query, int $clientId)
+    {
+        return $query->where('client_id', $clientId);
+    }
+
+    public function scopeSearch($query, ?string $search)
+    {
+        if (! $search) {
+            return $query;
+        }
+
+        return $query->where(function ($q) use ($search) {
+            $q->where('invoice_number', 'like', "%{$search}%")
+                ->orWhere('client_name', 'like', "%{$search}%")
+                ->orWhere('client_email', 'like', "%{$search}%");
+        });
+    }
+
+    public function getStatusLabelAttribute(): string
+    {
+        return match ($this->status) {
+            'draft' => 'مسودة',
+            'sent' => 'مرسلة',
+            'paid' => 'مدفوعة',
+            'overdue' => 'متأخرة',
+            'cancelled' => 'ملغاة',
+            'partially_paid' => 'مدفوعة جزئياً',
+            default => 'غير محدد',
+        };
+    }
+
+    public function getStatusColorAttribute(): string
+    {
+        return match ($this->status) {
+            'draft' => 'bg-gray-100 text-gray-800',
+            'sent' => 'bg-blue-100 text-blue-800',
+            'paid' => 'bg-green-100 text-green-800',
+            'overdue' => 'bg-red-100 text-red-800',
+            'cancelled' => 'bg-gray-100 text-gray-800',
+            'partially_paid' => 'bg-yellow-100 text-yellow-800',
+            default => 'bg-gray-100 text-gray-800',
+        };
+    }
+
+    public function getIsOverdueAttribute(): bool
+    {
+        return $this->status === 'sent' && $this->due_date && Carbon::parse($this->due_date)->isPast();
+    }
+
+    /**
+     * Total amount paid (from payments) for this invoice.
+     */
+    public function getPaidAmountAttribute(): float
+    {
+        return (float) $this->payments()->sum('amount');
+    }
+
+    public function markAsPaid(): bool
+    {
+        // Mark invoice as paid and record payment date
+        // تحديد الفاتورة كمدفوعة وتسجيل تاريخ الدفع
+        return $this->update([
+            'status' => 'paid',
+            'paid_date' => now(),
+        ]);
+
+        // Note: No inventory handling - we only deal with service invoices
+        // ملاحظة: لا يوجد معالجة للمخزون - نتعامل فقط مع فواتير الخدمات
+    }
+
+    public function markAsSent(): bool
+    {
+        return $this->update([
+            'status' => 'sent',
+            'sent_at' => now(),
+        ]);
+    }
+}

@@ -1,0 +1,25 @@
+{
+  "runtimeType": "laravel",
+  "domain": "mr.rootk-eg.com",
+  "suggestedDomain": "mr.rootk-eg.com",
+  "database": {
+    "required": true,
+    "engine": "mysql",
+    "name": "rootk_mr"
+  },
+  "branding": {
+    "variables": [
+      { "name": "primary_color", "label": "Primary", "default": "#111111" },
+      { "name": "secondary_color", "label": "Secondary", "default": "#000000" },
+      { "name": "accent_color", "label": "Accent", "default": "#6B6B6B" },
+      { "name": "primary_hover", "label": "Primary Hover", "default": "#2A2A2A" },
+      { "name": "theme_color_light", "label": "Theme Light", "default": "#111111" },
+      { "name": "theme_color_dark", "label": "Theme Dark", "default": "#000000" },
+      { "name": "mobile_splash_color", "label": "Mobile Splash", "default": "#000000" }
+    ]
+  },
+  "languages": ["ar", "en"],
+  "install": {
+    "command": "php artisan rootk:install"
+  }
+}

@@ -1,0 +1,73 @@
+# Staging deploy — runs on every push to main AFTER release gates pass.
+# Production is NEVER deployed from this workflow.
+#
+# Runner: self-hosted on production VPS (labels: self-hosted, linux, dar-elkhebra-vps)
+# Deploy executes locally — no SSH/SCP.
+#
+# Migration: set repo variable RUNNER_MIGRATION_IN_PROGRESS=true to skip staging deploy
+# (gates still run). Production deploy is always manual + blocked during migration.
+#
+# Variables: STAGING_DEPLOY_PATH, STAGING_HEALTHCHECK_URL
+#            RUNNER_MIGRATION_IN_PROGRESS (optional, true during migration)
+#
+name: Deploy staging
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: deploy-staging
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+  actions: write
+
+env:
+  STAGING_DEPLOY_PATH: ${{ vars.STAGING_DEPLOY_PATH || '/var/www/dar-elkhebra-staging' }}
+  STAGING_HEALTHCHECK_URL: ${{ vars.STAGING_HEALTHCHECK_URL || '' }}
+
+jobs:
+  gates:
+    name: Release gates
+    uses: ./.github/workflows/reusable-release-gates.yml
+    with:
+      upload_build_artifact: true
+
+  deploy_staging:
+    name: Deploy to staging VPS
+    needs: gates
+    if: vars.RUNNER_MIGRATION_IN_PROGRESS != 'true'
+    uses: ./.github/workflows/reusable-deploy-vps.yml
+    with:
+      deploy_path: ${{ vars.STAGING_DEPLOY_PATH || '/var/www/dar-elkhebra-staging' }}
+      healthcheck_url: ${{ vars.STAGING_HEALTHCHECK_URL || '' }}
+      deploy_git_ref: main
+      environment_label: staging
+      require_offsite_backup: false
+
+  migration_skip_notice:
+    name: Staging deploy skipped (migration)
+    runs-on: [self-hosted, linux, dar-elkhebra-vps]
+    needs: gates
+    if: vars.RUNNER_MIGRATION_IN_PROGRESS == 'true'
+    steps:
+      - run: |
+          echo "## Staging deploy skipped" >> "$GITHUB_STEP_SUMMARY"
+          echo "RUNNER_MIGRATION_IN_PROGRESS=true — gates passed, deploy skipped." >> "$GITHUB_STEP_SUMMARY"
+          echo "Unset variable after runner certification to resume staging deploys." >> "$GITHUB_STEP_SUMMARY"
+
+  summary:
+    name: Staging deploy summary
+    runs-on: [self-hosted, linux, dar-elkhebra-vps]
+    needs: [gates, deploy_staging]
+    if: success() && vars.RUNNER_MIGRATION_IN_PROGRESS != 'true'
+    steps:
+      - run: |
+          echo "## Staging deploy complete" >> "$GITHUB_STEP_SUMMARY"
+          echo "- **Commit:** \`${{ github.sha }}\`" >> "$GITHUB_STEP_SUMMARY"
+          echo "- **Path:** \`${{ env.STAGING_DEPLOY_PATH }}\`" >> "$GITHUB_STEP_SUMMARY"
+          echo "- **Runner:** self-hosted (dar-elkhebra-vps)" >> "$GITHUB_STEP_SUMMARY"
+          echo "- **Next:** Run staging validation checklist, then approve production deploy workflow." >> "$GITHUB_STEP_SUMMARY"

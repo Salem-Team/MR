@@ -1,0 +1,30 @@
+---
+description: Laravel + Vite runtime stability — single port, cache, no 500s
+globs: [".env", ".env.example", "vite.config.js", "bootstrap/app.php", "config/app.php"]
+---
+
+# Runtime stability (App CRM)
+
+## Single port only
+- **Use only port 8000** for the app. `APP_URL=http://localhost:8000`.
+- Do not use `127.0.0.1` in APP_URL (use `localhost` to avoid CORS with Vite).
+- Do not run multiple PHP servers or mix ports (e.g. 8000 + another backend port).
+
+## Frontend
+- When `VITE_USE_BUILD=true` (production/build mode), serve only via `php artisan serve --port=8000`. No `npm run dev` (port 5173) needed.
+- After changing env or config that affects the build, run `npm run build` and keep `public/build` in sync.
+
+## Cache
+- After any change to `config/*`, `routes/*`, or `.env`: run `php artisan config:cache` and `php artisan route:cache` (or `php artisan optimize:clear` then rebuild).
+- Do not leave the app with stale bootstrap/cache (e.g. missing config.php or routes) — this causes 500s.
+
+## Full reset (when 500s or unstable)
+1. Kill ports 8000, 5173: `npx kill-port 8000 5173`
+2. Full purge: `php artisan optimize:clear` then clear `bootstrap/cache/*`, `storage/framework/cache/*`, `storage/framework/sessions/*`, `storage/framework/views/*`
+3. Rebuild: `php artisan config:cache`, `php artisan route:cache`, `php artisan view:cache`
+4. Start: `php artisan serve --port=8000`
+- Or run: `.\scripts\reset-and-stabilize.ps1` (Windows).
+
+## No mixed environments
+- Do not mix production cache (e.g. route:cache) with local .env.debug=true without clearing cache.
+- Keep one consistent APP_URL and one server process for development.

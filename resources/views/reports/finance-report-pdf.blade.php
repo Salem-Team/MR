@@ -1,0 +1,371 @@
+@php
+    $exportBrand = (function_exists('branding') ? branding()->primaryColor() : '#475569');
+@endphp
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{{ $reportTitle ?? 'تقرير مالي' }}</title>
+    <style nonce="{{ csp_nonce() }}">
+        {!! \App\Support\Pdf\PdfExportHelper::fontFaceCssForDompdf() !!}
+        :root { --brand: {{ $exportBrand }}; --brand-soft: #e8f0fe; }
+        body { font-family: 'Amiri', 'DejaVu Sans', Arial, sans-serif; font-size: 12px; color: #1e293b; padding: 12px 18px 22px; direction: rtl; unicode-bidi: normal; text-align: right; background: #fff; line-height: 1.5; }
+        h1 { font-size: 18px; color: var(--brand); margin: 0 0 6px 0; text-align: right; font-weight: 700; }
+        .period { font-size: 11px; color: #64748b; margin-bottom: 14px; }
+        table { width: 100%; border-collapse: collapse; margin-bottom: 14px; direction: rtl; border: 1px solid #e2e8f0; border-radius: 6px; overflow: hidden; }
+        th, td { padding: 8px 11px; text-align: right; border-bottom: 1px solid #e2e8f0; unicode-bidi: isolate; vertical-align: top; }
+        th { background: linear-gradient(180deg, #f1f5f9 0%, #e8eef4 100%); font-weight: 700; color: #0f172a; font-size: 11px; }
+        tbody tr:nth-child(even) td { background: #f8fafc; }
+        .section-title { font-size: 13px; font-weight: 700; color: var(--brand); margin: 18px 0 8px 0; padding: 6px 10px; background: var(--brand-soft); border-inline-start: 3px solid var(--brand); }
+        .total-row { font-weight: 700; border-top: 2px solid var(--brand); background: #f8fafc; }
+        .positive { color: #047857; }
+        .negative { color: #b91c1c; }
+        .final-section { border-top: 3px solid var(--brand); margin-top: 18px; padding-top: 14px; }
+        .closing-box { background: var(--brand-soft); padding: 14px 16px; border-radius: 8px; margin-top: 10px; font-size: 15px; font-weight: 700; color: #0f172a; border: 1px solid #e2e8f0; border-inline-start: 4px solid var(--brand); }
+        /* كشف حساب عميل — تخطيط واضح لـ DomPDF + RTL (بدون flex المعقّد) */
+        .cs-pdf { direction: rtl; text-align: right; unicode-bidi: embed; }
+        .cs-pdf h1.cs-pdf-title { font-size: 20px; margin: 0 0 8px 0; color: var(--brand); font-weight: 700; letter-spacing: 0; }
+        .cs-pdf .cs-pdf-period { font-size: 12px; color: #64748b; margin: 0 0 14px 0; }
+        .cs-pdf-client { border: 1px solid #e2e8f0; border-radius: 10px; padding: 12px 14px; margin-bottom: 16px; background: #fafbfc; }
+        .cs-pdf-client .name { font-size: 14px; font-weight: 700; color: #0f172a; margin: 0 0 4px 0; }
+        .cs-pdf-client .meta { font-size: 11px; color: #475569; margin: 2px 0; }
+        .cs-pdf-opening { display: table; width: 100%; border-collapse: collapse; margin-bottom: 14px; border: 1px solid #cbd5e1; border-radius: 8px; overflow: hidden; }
+        .cs-pdf-opening tr { background: linear-gradient(180deg, #f1f5f9 0%, #e8eef4 100%); }
+        .cs-pdf-opening td { padding: 10px 12px; font-weight: 700; font-size: 12px; }
+        .cs-pdf-opening td.num { text-align: left; direction: ltr; unicode-bidi: embed; font-variant-numeric: tabular-nums; }
+        .cs-pdf table.cs-pdf-table { width: 100%; border-collapse: collapse; margin-bottom: 12px; direction: rtl; border: 1px solid #e2e8f0; }
+        .cs-pdf table.cs-pdf-table th, .cs-pdf table.cs-pdf-table td { padding: 7px 9px; text-align: right; border-bottom: 1px solid #e2e8f0; font-size: 10.5px; vertical-align: top; }
+        .cs-pdf table.cs-pdf-table th { background: linear-gradient(180deg, rgba(93,135,255,0.12) 0%, rgba(93,135,255,0.06) 100%); color: #0f172a; font-weight: 700; }
+        .cs-pdf table.cs-pdf-table td.cs-amt { text-align: left; direction: ltr; unicode-bidi: embed; font-variant-numeric: tabular-nums; white-space: nowrap; }
+        .cs-pdf-totals { width: 100%; border-collapse: collapse; margin-top: 8px; margin-bottom: 10px; }
+        .cs-pdf-totals td { padding: 8px 10px; font-weight: 700; font-size: 11px; border: 1px solid #e2e8f0; background: #f8fafc; }
+        .cs-pdf-totals td.num { text-align: left; direction: ltr; unicode-bidi: embed; font-variant-numeric: tabular-nums; }
+        .cs-pdf-final { margin-top: 12px; padding: 14px 16px; border-radius: 10px; background: var(--brand-soft); border: 1px solid #e2e8f0; border-inline-start: 4px solid var(--brand); font-size: 14px; font-weight: 700; text-align: right; }
+        .cs-pdf-final .num { direction: ltr; unicode-bidi: embed; display: inline-block; margin-inline-start: 6px; }
+    </style>
+</head>
+<body>
+
+    @include('exports.partials.report-branding', [
+        'generatedAt' => $generatedAt ?? now()->format('Y-m-d H:i'),
+        'companyName' => $office_name ?? (function_exists('branding') ? branding()->displayName() : config('export.company_name', 'Default Company')),
+        'companyTagline' => config('export.company_tagline'),
+        'primaryColor' => $exportBrand,
+        'logoDataUri' => $logo_data_uri ?? null,
+    ])
+
+    @if($reportType === 'client-statement' && isset($data))
+    <div class="cs-pdf">
+        <h1 class="cs-pdf-title">كشف حساب العميل</h1>
+        <p class="cs-pdf-period">من {{ $data['start_date'] }} إلى {{ $data['end_date'] }}</p>
+
+        <div class="cs-pdf-client">
+            <p class="name">{{ $data['client']['name'] ?? '' }}@if(!empty($data['client']['company'])) <span style="color:#64748b;font-weight:600;">— {{ $data['client']['company'] }}</span>@endif</p>
+            @if(!empty($data['client']['email']))<p class="meta">{{ $data['client']['email'] }}</p>@endif
+            @if(!empty($data['client']['phone']))<p class="meta">{{ $data['client']['phone'] }}</p>@endif
+        </div>
+
+        <table class="cs-pdf-opening">
+            <tr>
+                <td>الرصيد الافتتاحي</td>
+                <td class="num">{{ number_format((float) ($data['opening_balance'] ?? 0), 2) }}&nbsp;ج.م</td>
+            </tr>
+        </table>
+
+        <p class="section-title" style="margin-top:4px;">حركات الفترة</p>
+        <table class="cs-pdf-table">
+            <thead>
+                <tr>
+                    <th>التاريخ</th>
+                    <th>النوع</th>
+                    <th>المرجع</th>
+                    <th>البيان</th>
+                    <th>مدين</th>
+                    <th>دائن</th>
+                    <th>الرصيد</th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach($data['transactions'] ?? [] as $row)
+                @php
+                    $t = $row['type'] ?? '';
+                    $typeAr = match ($t) {
+                        'invoice' => 'فاتورة',
+                        'payment' => 'مدفوعة',
+                        'credit_note' => 'إشعار ائتمان',
+                        default => is_string($t) ? $t : '',
+                    };
+                @endphp
+                <tr>
+                    <td style="white-space:nowrap;">{{ $row['date'] }}</td>
+                    <td>{{ $typeAr }}</td>
+                    <td>{{ $row['reference'] ?? '' }}</td>
+                    <td>{{ $row['description'] ?? '' }}</td>
+                    <td class="cs-amt">{{ ($row['debit'] ?? 0) > 0 ? number_format((float) $row['debit'], 2) : '—' }}</td>
+                    <td class="cs-amt">{{ ($row['credit'] ?? 0) > 0 ? number_format((float) $row['credit'], 2) : '—' }}</td>
+                    <td class="cs-amt">{{ number_format((float) ($row['balance'] ?? 0), 2) }}&nbsp;ج.م</td>
+                </tr>
+                @endforeach
+            </tbody>
+        </table>
+
+        <table class="cs-pdf-totals">
+            <tr>
+                <td>إجمالي المدين</td>
+                <td class="num" style="width:28%;">{{ number_format((float) ($data['total_debit'] ?? 0), 2) }}&nbsp;ج.م</td>
+            </tr>
+            <tr>
+                <td>إجمالي الدائن</td>
+                <td class="num">{{ number_format((float) ($data['total_credit'] ?? 0), 2) }}&nbsp;ج.م</td>
+            </tr>
+        </table>
+        <div class="cs-pdf-final">
+            الرصيد النهائي
+            <span class="num">{{ number_format((float) ($data['closing_balance'] ?? 0), 2) }}&nbsp;ج.م</span>
+        </div>
+    </div>
+@elseif($reportType === 'cash-flow' && isset($data))
+    <h1>@arabic('قائمة التدفقات النقدية')</h1>
+    <p class="period">@arabic('من') {{ $data['start_date'] }} @arabic('إلى') {{ $data['end_date'] }}</p>
+
+    <table>
+        <tr><td>@arabic('الرصيد الافتتاحي')</td><td>{{ number_format($data['opening_balance'] ?? 0, 2) }} ج.م</td></tr>
+    </table>
+
+    <p class="section-title">@arabic('أنشطة التشغيل')</p>
+    <table>
+        <tr><td>@arabic('صافي الدخل')</td><td>{{ number_format($data['operating_activities']['net_income'] ?? 0, 2) }} ج.م</td></tr>
+        <tr class="total-row"><td>@arabic('صافي التدفقات التشغيلية')</td><td class="{{ ($data['operating_activities']['net'] ?? 0) >= 0 ? 'positive' : 'negative' }}">{{ number_format($data['operating_activities']['net'] ?? 0, 2) }} ج.م</td></tr>
+    </table>
+
+    <p class="section-title">@arabic('أنشطة الاستثمار')</p>
+    <table>
+        <tr><td>@arabic('المشتريات')</td><td class="negative">({{ number_format($data['investing_activities']['purchases'] ?? 0, 2) }}) ج.م</td></tr>
+        <tr><td>@arabic('المبيعات')</td><td class="positive">{{ number_format($data['investing_activities']['sales'] ?? 0, 2) }} ج.م</td></tr>
+        <tr class="total-row"><td>@arabic('صافي التدفقات الاستثمارية')</td><td class="{{ ($data['investing_activities']['net'] ?? 0) >= 0 ? 'positive' : 'negative' }}">{{ number_format($data['investing_activities']['net'] ?? 0, 2) }} ج.م</td></tr>
+    </table>
+
+    <p class="section-title">@arabic('أنشطة التمويل')</p>
+    <table>
+        <tr><td>@arabic('القروض')</td><td class="positive">{{ number_format($data['financing_activities']['loans'] ?? 0, 2) }} ج.م</td></tr>
+        <tr><td>@arabic('السداد')</td><td class="negative">({{ number_format($data['financing_activities']['repayments'] ?? 0, 2) }}) ج.م</td></tr>
+        <tr class="total-row"><td>@arabic('صافي التدفقات التمويلية')</td><td class="{{ ($data['financing_activities']['net'] ?? 0) >= 0 ? 'positive' : 'negative' }}">{{ number_format($data['financing_activities']['net'] ?? 0, 2) }} ج.م</td></tr>
+    </table>
+
+    <div class="final-section">
+        <table>
+            <tr><td>@arabic('صافي التغير في النقدية')</td><td class="{{ ($data['net_change'] ?? 0) >= 0 ? 'positive' : 'negative' }}">{{ number_format($data['net_change'] ?? 0, 2) }} ج.م</td></tr>
+        </table>
+        <div class="closing-box">
+            @arabic('الرصيد النهائي'): {{ number_format($data['closing_balance'] ?? 0, 2) }} ج.م
+        </div>
+    </div>
+@elseif($reportType === 'general-ledger' && isset($data) && isset($data['account']))
+    <h1>@arabic('دفتر الأستاذ العام')</h1>
+    <p class="period">@arabic('الحساب'): {{ $data['account']['account_code'] ?? '' }} - {{ $data['account']['account_name'] ?? '' }}</p>
+    <p class="period">@arabic('من') {{ $data['start_date'] ?? '' }} @arabic('إلى') {{ $data['end_date'] ?? '' }}</p>
+
+    <table>
+        <tr><td>@arabic('الرصيد الافتتاحي')</td><td>{{ number_format($data['opening_balance'] ?? 0, 2) }} ج.م</td></tr>
+    </table>
+
+    <p class="section-title">@arabic('الحركات')</p>
+    <table>
+        <thead>
+            <tr>
+                <th>@arabic('التاريخ')</th>
+                <th>@arabic('رقم القيد')</th>
+                <th>@arabic('البيان')</th>
+                <th>@arabic('مدين')</th>
+                <th>@arabic('دائن')</th>
+                <th>@arabic('الرصيد')</th>
+            </tr>
+        </thead>
+        <tbody>
+            @foreach($data['entries'] ?? [] as $row)
+            <tr>
+                <td>{{ $row['date'] ?? '' }}</td>
+                <td>{{ $row['entry_number'] ?? '' }}</td>
+                <td>{{ $row['description'] ?? '' }}</td>
+                <td>{{ isset($row['debit']) && $row['debit'] > 0 ? number_format($row['debit'], 2) : '—' }}</td>
+                <td>{{ isset($row['credit']) && $row['credit'] > 0 ? number_format($row['credit'], 2) : '—' }}</td>
+                <td>{{ number_format($row['balance'] ?? 0, 2) }} ج.م</td>
+            </tr>
+            @endforeach
+        </tbody>
+    </table>
+
+    <table>
+        <tr class="total-row"><td>@arabic('إجمالي المدين')</td><td>{{ number_format($data['total_debit'] ?? 0, 2) }} ج.م</td></tr>
+        <tr class="total-row"><td>@arabic('إجمالي الدائن')</td><td>{{ number_format($data['total_credit'] ?? 0, 2) }} ج.م</td></tr>
+    </table>
+    <div class="final-section">
+        <div class="closing-box">
+            @arabic('الرصيد الختامي'): {{ number_format($data['closing_balance'] ?? 0, 2) }} ج.م
+        </div>
+    </div>
+@elseif($reportType === 'expense-report' && isset($data))
+    <h1>@arabic('تقرير المصروفات')</h1>
+    <p class="period">@arabic('من') {{ $data['start_date'] ?? '' }} @arabic('إلى') {{ $data['end_date'] ?? '' }}</p>
+    <table>
+        <tr><td>@arabic('إجمالي المصروفات')</td><td>{{ number_format($data['total_expenses'] ?? 0, 2) }} ج.م</td></tr>
+        <tr><td>@arabic('عدد السجلات')</td><td>{{ $data['total_count'] ?? 0 }}</td></tr>
+    </table>
+    @if(!empty($data['by_category']))
+    <p class="section-title">@arabic('حسب الفئة')</p>
+    <table>
+        <thead><tr><th>@arabic('الفئة')</th><th>@arabic('العدد')</th><th>@arabic('المبلغ')</th></tr></thead>
+        <tbody>
+            @foreach($data['by_category'] as $row)
+            <tr><td>{{ $row['category'] ?? '' }}</td><td>{{ $row['count'] ?? 0 }}</td><td>{{ number_format($row['total'] ?? 0, 2) }} ج.م</td></tr>
+            @endforeach
+        </tbody>
+    </table>
+    @endif
+    @if(!empty($data['by_project']))
+    <p class="section-title">@arabic('حسب المشروع')</p>
+    <table>
+        <thead><tr><th>@arabic('المشروع')</th><th>@arabic('العدد')</th><th>@arabic('المبلغ')</th></tr></thead>
+        <tbody>
+            @foreach($data['by_project'] as $row)
+            <tr><td>{{ $row['project_name'] ?? '' }}</td><td>{{ $row['count'] ?? 0 }}</td><td>{{ number_format($row['total'] ?? 0, 2) }} ج.م</td></tr>
+            @endforeach
+        </tbody>
+    </table>
+    @endif
+    @if(!empty($data['by_department']))
+    <p class="section-title">@arabic('حسب القسم')</p>
+    <table>
+        <thead><tr><th>@arabic('القسم')</th><th>@arabic('العدد')</th><th>@arabic('المبلغ')</th></tr></thead>
+        <tbody>
+            @foreach($data['by_department'] as $row)
+            <tr><td>{{ $row['department_name'] ?? '' }}</td><td>{{ $row['count'] ?? 0 }}</td><td>{{ number_format($row['total'] ?? 0, 2) }} ج.م</td></tr>
+            @endforeach
+        </tbody>
+    </table>
+    @endif
+@elseif($reportType === 'project-profitability' && isset($data))
+    <h1>@arabic('ربحية الملفات')</h1>
+    <p class="period">@arabic('من') {{ $data['start_date'] ?? '' }} @arabic('إلى') {{ $data['end_date'] ?? '' }}</p>
+    @if(!empty($data['methodology']))
+    <p class="note" style="font-size:9px;color:#64748b;margin-bottom:10px;">@arabic($data['methodology'])</p>
+    @endif
+    <table>
+        <tr><td>@arabic('إجمالي التحصيل من العملاء (شامل الضريبة)')</td><td>{{ number_format($data['total_client_invoiced'] ?? ($data['total_revenue'] ?? 0), 2) }} ج.م</td></tr>
+        <tr><td>@arabic('منها ضريبة ورسوم على الفواتير')</td><td>{{ number_format($data['total_tax_and_fees'] ?? 0, 2) }} ج.م</td></tr>
+        <tr><td>@arabic('صافي الإيراد التشغيلي')</td><td>{{ number_format($data['total_net_revenue'] ?? ($data['total_revenue'] ?? 0), 2) }} ج.م</td></tr>
+        <tr><td>@arabic('إجمالي مصاريف الملفات')</td><td>{{ number_format($data['total_expenses'] ?? ($data['total_costs'] ?? 0), 2) }} ج.م</td></tr>
+        <tr><td>@arabic('إجمالي الخصومات (مصاريف + رسوم/ضريبة)')</td><td>{{ number_format($data['total_deductions'] ?? (($data['total_expenses'] ?? 0) + ($data['total_tax_and_fees'] ?? 0)), 2) }} ج.م</td></tr>
+        <tr class="total-row"><td>@arabic('صافي الربحية')</td><td class="{{ ($data['total_profit'] ?? 0) >= 0 ? 'positive' : 'negative' }}">{{ number_format($data['total_profit'] ?? 0, 2) }} ج.م</td></tr>
+    </table>
+    <p class="section-title">@arabic('تفصيل الملفات')</p>
+    <table>
+        <thead>
+            <tr>
+                <th>@arabic('الملف')</th>
+                <th>@arabic('العميل')</th>
+                <th>@arabic('إجمالي التحصيل')</th>
+                <th>@arabic('مصاريف')</th>
+                <th>@arabic('رسوم/ضريبة')</th>
+                <th>@arabic('مصاريف+رسوم')</th>
+                <th>@arabic('صافي إيراد')</th>
+                <th>@arabic('ربحية')</th>
+                <th>@arabic('الهامش %')</th>
+            </tr>
+        </thead>
+        <tbody>
+            @foreach($data['projects'] ?? [] as $row)
+            <tr>
+                <td>{{ $row['project_name'] ?? '' }}</td>
+                <td>{{ $row['client_name'] ?? '—' }}</td>
+                <td>{{ number_format($row['client_total'] ?? ($row['revenue'] ?? 0), 2) }}</td>
+                <td>{{ number_format($row['expenses'] ?? ($row['costs'] ?? 0), 2) }}</td>
+                <td>{{ number_format($row['tax_and_fees'] ?? 0, 2) }}</td>
+                <td>{{ number_format($row['deductions'] ?? (($row['expenses'] ?? ($row['costs'] ?? 0)) + ($row['tax_and_fees'] ?? 0)), 2) }}</td>
+                <td>{{ number_format($row['net_revenue'] ?? ($row['revenue'] ?? 0), 2) }}</td>
+                <td class="{{ ($row['profit'] ?? 0) >= 0 ? 'positive' : 'negative' }}">{{ number_format($row['profit'] ?? 0, 2) }}</td>
+                <td>{{ number_format($row['margin'] ?? 0, 2) }}%</td>
+            </tr>
+            @endforeach
+        </tbody>
+    </table>
+@elseif($reportType === 'accounts-receivable' && isset($data))
+    <h1>@arabic('الذمم المدينة')</h1>
+    <p class="period">@arabic('تاريخ') {{ $data['date'] ?? '' }}</p>
+    <table>
+        <thead>
+            <tr>
+                <th>@arabic('رقم الفاتورة')</th>
+                <th>@arabic('العميل')</th>
+                <th>@arabic('تاريخ الاستحقاق')</th>
+                <th>@arabic('المبلغ')</th>
+                <th>@arabic('المدفوع')</th>
+                <th>@arabic('المتبقي')</th>
+                <th>@arabic('التصنيف')</th>
+            </tr>
+        </thead>
+        <tbody>
+            @foreach($data['invoices'] ?? [] as $row)
+            <tr>
+                <td>{{ $row['invoice_number'] ?? '' }}</td>
+                <td>{{ $row['client_name'] ?? '' }}</td>
+                <td>{{ $row['due_date'] ?? '' }}</td>
+                <td>{{ number_format($row['total'] ?? 0, 2) }}</td>
+                <td>{{ number_format($row['paid'] ?? 0, 2) }}</td>
+                <td>{{ number_format($row['remaining'] ?? 0, 2) }}</td>
+                <td>@php echo $row['age_category'] === 'current' ? '0-30' : ($row['age_category'] === '31_60' ? '31-60' : ($row['age_category'] === '61_90' ? '61-90' : '90+')); @endphp</td>
+            </tr>
+            @endforeach
+        </tbody>
+    </table>
+    <table>
+        <tr class="total-row"><td>@arabic('0-30 يوم')</td><td>{{ number_format($data['totals']['current'] ?? 0, 2) }} ج.م</td></tr>
+        <tr class="total-row"><td>@arabic('31-60 يوم')</td><td>{{ number_format($data['totals']['31_60'] ?? 0, 2) }} ج.م</td></tr>
+        <tr class="total-row"><td>@arabic('61-90 يوم')</td><td>{{ number_format($data['totals']['61_90'] ?? 0, 2) }} ج.م</td></tr>
+        <tr class="total-row"><td>@arabic('أكثر من 90 يوم')</td><td>{{ number_format($data['totals']['over_90'] ?? 0, 2) }} ج.م</td></tr>
+        <tr class="total-row"><td>@arabic('الإجمالي')</td><td>{{ number_format($data['grand_total'] ?? 0, 2) }} ج.م</td></tr>
+    </table>
+@elseif($reportType === 'accounts-payable' && isset($data))
+    <h1>@arabic('الذمم الدائنة')</h1>
+    <p class="period">@arabic('تاريخ') {{ $data['date'] ?? '' }}</p>
+    <table>
+        <thead>
+            <tr>
+                <th>@arabic('رقم الفاتورة')</th>
+                <th>@arabic('المورد')</th>
+                <th>@arabic('تاريخ الاستحقاق')</th>
+                <th>@arabic('المبلغ')</th>
+                <th>@arabic('المدفوع')</th>
+                <th>@arabic('المتبقي')</th>
+                <th>@arabic('التصنيف')</th>
+            </tr>
+        </thead>
+        <tbody>
+            @foreach($data['invoices'] ?? [] as $row)
+            <tr>
+                <td>{{ $row['invoice_number'] ?? '' }}</td>
+                <td>{{ $row['vendor_name'] ?? '' }}</td>
+                <td>{{ $row['due_date'] ?? '' }}</td>
+                <td>{{ number_format($row['total'] ?? 0, 2) }}</td>
+                <td>{{ number_format($row['paid'] ?? 0, 2) }}</td>
+                <td>{{ number_format($row['remaining'] ?? 0, 2) }}</td>
+                <td>@php echo $row['age_category'] === 'current' ? '0-30' : ($row['age_category'] === '31_60' ? '31-60' : ($row['age_category'] === '61_90' ? '61-90' : '90+')); @endphp</td>
+            </tr>
+            @endforeach
+        </tbody>
+    </table>
+    <table>
+        <tr class="total-row"><td>@arabic('0-30 يوم')</td><td>{{ number_format($data['totals']['current'] ?? 0, 2) }} ج.م</td></tr>
+        <tr class="total-row"><td>@arabic('31-60 يوم')</td><td>{{ number_format($data['totals']['31_60'] ?? 0, 2) }} ج.م</td></tr>
+        <tr class="total-row"><td>@arabic('61-90 يوم')</td><td>{{ number_format($data['totals']['61_90'] ?? 0, 2) }} ج.م</td></tr>
+        <tr class="total-row"><td>@arabic('أكثر من 90 يوم')</td><td>{{ number_format($data['totals']['over_90'] ?? 0, 2) }} ج.م</td></tr>
+        <tr class="total-row"><td>@arabic('الإجمالي')</td><td>{{ number_format($data['grand_total'] ?? 0, 2) }} ج.م</td></tr>
+    </table>
+@else
+    <h1>{{ $reportTitle ?? 'تقرير مالي' }}</h1>
+    <p>@arabic('لا توجد بيانات لهذا النوع من التقرير.')</p>
+@endif
+
+</body>
+</html>

@@ -1,0 +1,393 @@
+// ————————————————————————————————————
+// * ——— Perfect Scrollbar (الوضع الداكن)
+// ————————————————————————————————————
+
+body.v-theme--dark {
+  .ps__rail-y,
+  .ps__rail-x {
+    background-color: transparent !important;
+  }
+
+  .ps__thumb-y,
+  .ps__thumb-x {
+    background-color: rgba(248, 250, 252, 0.32) !important;
+  }
+}
+
+// ─── ملاحظة: أزلنا كتلة «Force Dark Mode» القديمة التي كانت تفرض ‎$bg-surface‎ على ‎.v-card‎ وغيرها.
+// كانت تُظهر بطاقات/مخططات بخلفية داكنة بينما النصوص ومكتبات الرسوم لا تزال بألوان الوضع الفاتح → نص غير مقروء.
+// ألوان الوضع الداكن تُدار الآن من ‎Vuetify theme‎ + ‎enterprise-design-tokens‎ + ‎_design-system.scss‎ فقط.
+
+// ─── غلاف التطبيق (الوضع الداكن): يطابق ‎_light.scss‎ — خلفية العمود الرئيسي + لون نص صريح من متغيرات Vuetify
+// يمنع شاشة «أزرق/كحلي موحّد» عندما لا تُورث ‎--v-theme-*‎ بشكل متسق على ‎.v3-main-frame‎.
+.v-application.v-theme--dark {
+  .v3-enterprise-layout {
+    background: rgb(var(--v-theme-background)) !important;
+  }
+
+  .v3-main-frame {
+    background: var(--bg, rgb(var(--v-theme-background))) !important;
+    color: var(--text, rgb(var(--v-theme-on-surface)));
+  }
+
+  .inertia-page-root {
+    color: var(--text, rgb(var(--v-theme-on-surface)));
+  }
+}
+
+// ─── هيدر التطبيق (DefaultLayout): يطابق ‎_light.scss‎ — ألوان صريحة + أزرار وأيقونات مقروءة (WCAG AA)
+// ‎.app-shell-light-tokens‎ على الهيدر يزيد التخصيص؛ يجب تضمينه حتى لا تغلب قواعد التخطيط الأخرى.
+// لا نعتمد فقط على ‎rgb(var(--v-theme-surface))‎ إذا تعطّلت مزامنة Vuetify مع ‎html/data-theme‎.
+.v-application.v-theme--dark .v3-enterprise-layout .v3-master-navbar.app-shell-light-tokens,
+.v-application.v-theme--dark .v3-enterprise-layout .v3-master-navbar,
+html.v-theme--dark .v3-enterprise-layout .v3-master-navbar.app-shell-light-tokens,
+html.v-theme--dark .v3-enterprise-layout .v3-master-navbar,
+html[data-theme='dark'] .v3-enterprise-layout .v3-master-navbar.app-shell-light-tokens,
+html[data-theme='dark'] .v3-enterprise-layout .v3-master-navbar,
+html.dark .v3-enterprise-layout .v3-master-navbar.app-shell-light-tokens,
+html.dark .v3-enterprise-layout .v3-master-navbar {
+  background: var(--app-chrome-bg, #1e293b) !important;
+  background-color: var(--app-chrome-bg, #1e293b) !important;
+  border-bottom: 1px solid rgba(226, 232, 240, 0.14) !important;
+  box-shadow: 0 1px 0 rgba(0, 0, 0, 0.4) !important;
+  color: #f8fafc !important;
+}
+
+.v-application.v-theme--dark .v3-enterprise-layout .v3-master-navbar .command-search,
+html.v-theme--dark .v3-enterprise-layout .v3-master-navbar .command-search,
+html[data-theme='dark'] .v3-enterprise-layout .v3-master-navbar .command-search,
+html.dark .v3-enterprise-layout .v3-master-navbar .command-search {
+  background: rgba(15, 23, 42, 0.55) !important;
+  border: 1px solid rgba(226, 232, 240, 0.14) !important;
+}
+
+.v-application.v-theme--dark .v3-enterprise-layout .v3-master-navbar .command-search .command-input,
+html.v-theme--dark .v3-enterprise-layout .v3-master-navbar .command-search .command-input,
+html[data-theme='dark'] .v3-enterprise-layout .v3-master-navbar .command-search .command-input,
+html.dark .v3-enterprise-layout .v3-master-navbar .command-search .command-input {
+  color: #f8fafc !important;
+}
+
+.v-application.v-theme--dark .v3-enterprise-layout .v3-master-navbar .command-search .command-input::placeholder,
+html.v-theme--dark .v3-enterprise-layout .v3-master-navbar .command-search .command-input::placeholder,
+html[data-theme='dark'] .v3-enterprise-layout .v3-master-navbar .command-search .command-input::placeholder,
+html.dark .v3-enterprise-layout .v3-master-navbar .command-search .command-input::placeholder {
+  color: rgba(248, 250, 252, 0.52) !important;
+}
+
+.v-application.v-theme--dark .v3-enterprise-layout .v3-master-navbar .command-search .search-icon,
+html.v-theme--dark .v3-enterprise-layout .v3-master-navbar .command-search .search-icon,
+html[data-theme='dark'] .v3-enterprise-layout .v3-master-navbar .command-search .search-icon,
+html.dark .v3-enterprise-layout .v3-master-navbar .command-search .search-icon {
+  color: rgba(248, 250, 252, 0.85) !important;
+  opacity: 1 !important;
+}
+
+// IconBtn في الصف الأول — خلفية فاتحة خفيفة + أيقونة فاتحة (لا داكن على داكن)
+.v-application.v-theme--dark .v3-master-navbar .header-left .v-btn,
+.v-application.v-theme--dark .v3-master-navbar .action-group .v-btn,
+html.v-theme--dark .v3-enterprise-layout .v3-master-navbar .header-left .v-btn,
+html.v-theme--dark .v3-enterprise-layout .v3-master-navbar .action-group .v-btn,
+html[data-theme='dark'] .v3-enterprise-layout .v3-master-navbar .header-left .v-btn,
+html[data-theme='dark'] .v3-enterprise-layout .v3-master-navbar .action-group .v-btn,
+html.dark .v3-enterprise-layout .v3-master-navbar .header-left .v-btn,
+html.dark .v3-enterprise-layout .v3-master-navbar .action-group .v-btn {
+  background: rgba(241, 245, 249, 0.1) !important;
+  border: 1px solid rgba(226, 232, 240, 0.16) !important;
+  color: #f8fafc !important;
+}
+
+.v-application.v-theme--dark .v3-master-navbar .header-left .v-btn .v-icon,
+.v-application.v-theme--dark .v3-master-navbar .action-group .v-btn .v-icon,
+html.v-theme--dark .v3-enterprise-layout .v3-master-navbar .header-left .v-btn .v-icon,
+html.v-theme--dark .v3-enterprise-layout .v3-master-navbar .action-group .v-btn .v-icon,
+html[data-theme='dark'] .v3-enterprise-layout .v3-master-navbar .header-left .v-btn .v-icon,
+html[data-theme='dark'] .v3-enterprise-layout .v3-master-navbar .action-group .v-btn .v-icon,
+html.dark .v3-enterprise-layout .v3-master-navbar .header-left .v-btn .v-icon,
+html.dark .v3-enterprise-layout .v3-master-navbar .action-group .v-btn .v-icon {
+  color: #f8fafc !important;
+  opacity: 1 !important;
+}
+
+// مبدّل الثيم (زر HTML) + لفّاف الموبايل
+.v-application.v-theme--dark .v3-master-navbar .theme-switcher-btn,
+html.v-theme--dark .v3-enterprise-layout .v3-master-navbar .theme-switcher-btn,
+html[data-theme='dark'] .v3-enterprise-layout .v3-master-navbar .theme-switcher-btn,
+html.dark .v3-enterprise-layout .v3-master-navbar .theme-switcher-btn {
+  border: 1px solid rgba(226, 232, 240, 0.18) !important;
+  background: rgba(241, 245, 249, 0.08) !important;
+  color: #f8fafc !important;
+}
+
+.v-application.v-theme--dark .v3-master-navbar .app-layout__navbar-theme-mobile :is(button, .v-btn),
+html.v-theme--dark .v3-enterprise-layout .v3-master-navbar .app-layout__navbar-theme-mobile :is(button, .v-btn),
+html[data-theme='dark'] .v3-enterprise-layout .v3-master-navbar .app-layout__navbar-theme-mobile :is(button, .v-btn),
+html.dark .v3-enterprise-layout .v3-master-navbar .app-layout__navbar-theme-mobile :is(button, .v-btn) {
+  background: rgba(241, 245, 249, 0.1) !important;
+  border: 1px solid rgba(226, 232, 240, 0.16) !important;
+  color: #f8fafc !important;
+}
+
+.v-application.v-theme--dark .v3-master-navbar .app-layout__navbar-theme-mobile .v-icon,
+html.v-theme--dark .v3-enterprise-layout .v3-master-navbar .app-layout__navbar-theme-mobile .v-icon,
+html[data-theme='dark'] .v3-enterprise-layout .v3-master-navbar .app-layout__navbar-theme-mobile .v-icon,
+html.dark .v3-enterprise-layout .v3-master-navbar .app-layout__navbar-theme-mobile .v-icon {
+  color: #f8fafc !important;
+  opacity: 1 !important;
+}
+
+.v-application.v-theme--dark .v3-master-navbar .navbar-divider,
+.v-application.v-theme--dark .v3-master-navbar .v3-divider.navbar-divider,
+html.v-theme--dark .v3-enterprise-layout .v3-master-navbar .navbar-divider,
+html[data-theme='dark'] .v3-enterprise-layout .v3-master-navbar .navbar-divider,
+html.dark .v3-enterprise-layout .v3-master-navbar .navbar-divider {
+  background: rgba(226, 232, 240, 0.14) !important;
+}
+
+.v-application.v-theme--dark .v3-master-navbar .search-results .result-title,
+html.v-theme--dark .v3-enterprise-layout .v3-master-navbar .search-results .result-title,
+html[data-theme='dark'] .v3-enterprise-layout .v3-master-navbar .search-results .result-title,
+html.dark .v3-enterprise-layout .v3-master-navbar .search-results .result-title {
+  color: #f8fafc !important;
+}
+
+.v-application.v-theme--dark .v3-master-navbar .search-results .result-category,
+html.v-theme--dark .v3-enterprise-layout .v3-master-navbar .search-results .result-category,
+html[data-theme='dark'] .v3-enterprise-layout .v3-master-navbar .search-results .result-category,
+html.dark .v3-enterprise-layout .v3-master-navbar .search-results .result-category {
+  color: rgba(248, 250, 252, 0.72) !important;
+}
+
+.v-application.v-theme--dark .v3-master-navbar .search-no-results .no-results-text,
+html.v-theme--dark .v3-enterprise-layout .v3-master-navbar .search-no-results .no-results-text,
+html[data-theme='dark'] .v3-enterprise-layout .v3-master-navbar .search-no-results .no-results-text,
+html.dark .v3-enterprise-layout .v3-master-navbar .search-no-results .no-results-text {
+  color: rgba(248, 250, 252, 0.88) !important;
+}
+
+/* عمود المحتوى: تدرّج خفيف يفصل المنطقة عن السايدبار مع الحفاظ على تباين النص */
+.v-application.v-theme--dark .v3-enterprise-layout .v3-main-frame.layout-page-content,
+html.v-theme--dark .v3-enterprise-layout .v3-main-frame.layout-page-content,
+html[data-theme='dark'] .v3-enterprise-layout .v3-main-frame.layout-page-content,
+html.dark .v3-enterprise-layout .v3-main-frame.layout-page-content {
+  background: linear-gradient(
+    165deg,
+    rgba(30, 41, 59, 0.35) 0%,
+    rgb(var(--v-theme-background)) 42%,
+    rgb(var(--v-theme-background)) 100%
+  ) !important;
+}
+
+/* تذييل أوضح: يتكامل مع Footer.vue — حد علوي أوضح */
+.v-application.v-theme--dark .app-layout__footer,
+html.v-theme--dark .app-layout__footer,
+html[data-theme='dark'] .app-layout__footer {
+  flex-shrink: 0;
+}
+
+// ═══════════════════════════════════════════════════════════════════════════════
+// إصلاح جذري — الوضع الداكن: نصوص + أيقونات Tabler/Vuetify + فئات التركيز
+// يعتمد على قنوات ‎--v-theme-*‎ و ‎--text‎ على ‎html‎ (‎_design-system.scss‎ + ‎applyThemeToDocument‎)
+// ═══════════════════════════════════════════════════════════════════════════════
+html.v-theme--dark,
+html[data-theme='dark'],
+html.dark {
+  color-scheme: dark;
+}
+
+html.v-theme--dark #app,
+html[data-theme='dark'] #app,
+html.dark #app {
+  color: var(--text, #f8fafc);
+}
+
+body.v-theme--dark {
+  color: var(--text, #f8fafc);
+}
+
+.v-application.v-theme--dark {
+  color: rgb(var(--v-theme-on-background));
+  caret-color: rgb(var(--v-theme-on-background));
+
+  /* أيقونات: إلغاء تراكم شفافية يجعل الرمز شبه مخفي */
+  .v-icon {
+    opacity: 1 !important;
+    color: rgb(var(--v-theme-on-surface));
+  }
+
+  /* Tabler — العنصر ‎i‎ يرث من ‎.v-icon‎ */
+  .v-icon > i.notranslate {
+    color: inherit;
+  }
+
+  /* ألوان سمات Vuetify على الأيقونة */
+  .text-primary .v-icon,
+  .v-icon.text-primary {
+    color: rgb(var(--v-theme-primary)) !important;
+  }
+  .text-success .v-icon,
+  .v-icon.text-success {
+    color: rgb(var(--v-theme-success)) !important;
+  }
+  .text-warning .v-icon,
+  .v-icon.text-warning {
+    color: rgb(var(--v-theme-warning)) !important;
+  }
+  .text-error .v-icon,
+  .v-icon.text-error {
+    color: rgb(var(--v-theme-error)) !important;
+  }
+  .text-info .v-icon,
+  .v-icon.text-info {
+    color: rgb(var(--v-theme-info)) !important;
+  }
+  .text-secondary .v-icon,
+  .v-icon.text-secondary {
+    color: rgb(var(--v-theme-secondary)) !important;
+  }
+
+  /* سحب/قائمة: لون الرابط هو المرجع — أعلى تحديداً من القاعدة أعلاه */
+  .sidebar .v-icon,
+  .v-navigation-drawer .v-icon {
+    color: currentColor !important;
+  }
+}
+
+// توسيع فئات التركيز — مطابقة ‎_light.scss‎ للنص الثانوي + Vuetify emphasis
+.v-theme--dark {
+  .text-medium-emphasis,
+  .text-caption {
+    opacity: 1;
+    color: rgba(248, 250, 252, 0.87);
+  }
+
+  .text-high-emphasis {
+    color: rgba(248, 250, 252, 0.99) !important;
+    opacity: 1 !important;
+  }
+
+  .text-disabled {
+    color: rgba(248, 250, 252, 0.44) !important;
+    opacity: 1 !important;
+  }
+
+  /* أيقونات داخل نص ثانوي: لا تبدو باهتة جداً */
+  .text-medium-emphasis .v-icon:not(.text-primary):not(.text-success):not(.text-warning):not(.text-error):not(.text-info) {
+    color: rgba(248, 250, 252, 0.88) !important;
+    opacity: 1 !important;
+  }
+}
+
+/* حقول outlined: حدود أوضح من الافتراضي في الدارك */
+.v-application.v-theme--dark .v-field--variant-outlined:not(.v-field--focused):not(.v-field--error) .v-field__outline {
+  --v-field-border-opacity: 0.34;
+}
+
+.v-theme--dark .v-list-item-subtitle {
+  color: rgba(248, 250, 252, 0.85) !important;
+}
+
+/* فواصل أوضح بين الأقسام */
+.v-theme--dark .v-divider {
+  border-color: rgba(248, 250, 252, 0.12) !important;
+  opacity: 1 !important;
+}
+
+/* رؤوس جداول Vuetify 3: تباين خفيف عن صفوف الجسم */
+.v-application.v-theme--dark .v-data-table thead th,
+.v-application.v-theme--dark .v-table > .v-table__wrapper > table > thead > tr > th {
+  background: rgba(248, 250, 252, 0.055) !important;
+}
+
+/* بطاقات مسطّحة: حد خفيف يفصل السطح عن الخلفية (المرتفعة تعتمد على الظل) */
+.v-application.v-theme--dark .v-card--variant-flat {
+  border: 1px solid rgba(248, 250, 252, 0.08);
+}
+
+/* placeholder حقول النماذج: أوضح من شفافية التعطيل الافتراضية */
+.v-application.v-theme--dark .v-field input::placeholder,
+.v-application.v-theme--dark .v-field textarea::placeholder {
+  color: rgba(248, 250, 252, 0.48) !important;
+  opacity: 1 !important;
+}
+
+/* عناوين الصفحات: تباين أعلى قليلاً */
+.v-application.v-theme--dark .text-h4,
+.v-application.v-theme--dark .text-h5,
+.v-application.v-theme--dark .text-h6 {
+  color: rgba(248, 250, 252, 0.98) !important;
+  letter-spacing: -0.015em;
+}
+
+/* عناصر قائمة: عنوان أوضح من النص الثانوي */
+.v-application.v-theme--dark .v-list-item-title {
+  color: rgba(248, 250, 252, 0.96) !important;
+}
+
+/* أزرار مسطّحة / outlined: حد أوضح على الخلفيات الداكنة */
+.v-application.v-theme--dark .v-btn--variant-outlined {
+  border-color: rgba(248, 250, 252, 0.2) !important;
+}
+
+.v-application.v-theme--dark .v-btn--variant-outlined .v-icon {
+  opacity: 1 !important;
+}
+
+/* شرائح (chips) بحدود: تمييز أفضل */
+.v-application.v-theme--dark .v-chip--variant-outlined {
+  border-color: rgba(248, 250, 252, 0.2) !important;
+}
+
+/* تبويبات غير المختارة: مقروءة دون منافسة التبويب النشط */
+.v-application.v-theme--dark .v-tabs .v-tab:not(.v-tab--selected) {
+  color: rgba(248, 250, 252, 0.72) !important;
+  opacity: 1 !important;
+}
+
+/* مسارات التنقل: نص افتراضي أوضح (الروابط تبقى primary من الثيم) */
+.v-application.v-theme--dark .v-breadcrumbs .v-breadcrumbs-item:last-child .v-btn {
+  color: rgba(248, 250, 252, 0.92) !important;
+}
+
+/* روابط داخل المحتوى: تركيز لوحة مفاتيح أوضح (بدون تداخل مع ‎.v-btn‎) */
+.v-application.v-theme--dark .inertia-page-root a:focus-visible:not([class*="v-"]) {
+  outline: 2px solid rgba(var(--brand-accent-rgb), 0.7);
+  outline-offset: 2px;
+  border-radius: 2px;
+}
+
+/* تنبيهات tonal/flat: حد خفيف يفصل السطح عن الخلفية */
+.v-application.v-theme--dark .v-alert--variant-tonal,
+.v-application.v-theme--dark .v-alert--variant-flat {
+  border: 1px solid rgba(248, 250, 252, 0.08);
+}
+
+/* عناوين الأكورديون / التوسعة */
+.v-application.v-theme--dark .v-expansion-panel-title {
+  color: rgba(248, 250, 252, 0.95) !important;
+}
+
+.v-application.v-theme--dark .v-expansion-panel-text {
+  color: rgba(248, 250, 252, 0.86) !important;
+}
+
+/* حوارات: بطاقة الحوار أوضح عن الخلفية */
+.v-application.v-theme--dark .v-dialog > .v-overlay__content > .v-card {
+  border: 1px solid rgba(248, 250, 252, 0.09);
+}
+
+/* قوائم منسدلة (select/menu): حد للقائمة */
+.v-application.v-theme--dark .v-menu > .v-overlay__content > .v-list {
+  border: 1px solid rgba(248, 250, 252, 0.1);
+}
+
+/* إشعارات سفلية (snackbar) */
+.v-application.v-theme--dark .v-snackbar__wrapper {
+  border: 1px solid rgba(248, 250, 252, 0.12);
+  box-shadow: 0 8px 32px rgba(0, 0, 0, 0.45) !important;
+}
+
+/* شريط التقدّم: المسار الخلفي أوضح قليلاً */
+.v-application.v-theme--dark .v-progress-linear__background {
+  opacity: 0.35 !important;
+}

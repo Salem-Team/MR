@@ -1,0 +1,17 @@
+; Supervisor example for Laravel queue workers (Redis) — atomic deploy layout.
+; Copy to /etc/supervisor/conf.d/laravel-worker.conf and:
+;   sudo supervisorctl reread && sudo supervisorctl update && sudo supervisorctl start laravel-worker:*
+
+[program:laravel-worker]
+process_name=%(program_name)s_%(process_num)02d
+directory=/var/www/dar-elkhebra/current
+command=/usr/bin/php8.4 artisan queue:work redis --queue=notifications,broadcasts,default,low --tries=3 --timeout=120 --max-jobs=1000 --sleep=3
+autostart=true
+autorestart=true
+stopasgroup=true
+killasgroup=true
+user=www-data
+numprocs=2
+redirect_stderr=true
+stdout_logfile=/var/www/dar-elkhebra/shared/storage/logs/worker.log
+stopwaitsecs=3600

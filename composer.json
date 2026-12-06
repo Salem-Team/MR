@@ -1,0 +1,165 @@
+{
+    "$schema": "https://getcomposer.org/schema.json",
+    "name": "salem-team/mr",
+    "type": "project",
+    "description": "MR Architecture-Studio CRM",
+    "keywords": [
+        "laravel",
+        "framework"
+    ],
+    "license": "MIT",
+    "require": {
+        "php": "^8.2",
+        "barryvdh/laravel-dompdf": "^3.1",
+        "endroid/qr-code": "^6.0",
+        "inertiajs/inertia-laravel": "*",
+        "khaled.alshamaa/ar-php": "^7.0",
+        "laravel-notification-channels/webpush": "^10.5",
+        "laravel/fortify": "^1.33",
+        "laravel/framework": "^12.0",
+        "laravel/octane": "^2.13",
+        "laravel/reverb": "^1.8",
+        "laravel/sanctum": "^4.0",
+        "laravel/tinker": "^2.10.1",
+        "maatwebsite/excel": "^3.1",
+        "maennchen/zipstream-php": "^3.1.2 <3.2",
+        "tightenco/ziggy": "^2.6"
+    },
+    "require-dev": {
+        "fakerphp/faker": "^1.23",
+        "laravel/boost": "^2.1",
+        "laravel/pail": "^1.2.2",
+        "laravel/pint": "^1.24",
+        "laravel/sail": "^1.41",
+        "mockery/mockery": "^1.6",
+        "nunomaduro/collision": "^8.6",
+        "phpunit/phpunit": "^11.5.3"
+    },
+    "autoload": {
+        "psr-4": {
+            "App\\": "app/",
+            "Database\\Factories\\": "database/factories/",
+            "Database\\Seeders\\": "database/seeders/"
+        },
+        "files": [
+            "app/helpers.php"
+        ]
+    },
+    "autoload-dev": {
+        "psr-4": {
+            "Tests\\": "tests/"
+        }
+    },
+    "scripts": {
+        "setup": [
+            "composer install",
+            "@php -r \"file_exists('.env') || copy('.env.example', '.env');\"",
+            "@php artisan key:generate",
+            "@php artisan migrate --force",
+            "@php artisan permissions:sync --no-interaction",
+            "npm install",
+            "npm run build"
+        ],
+        "dev": [
+            "Composer\\Config::disableProcessTimeout",
+            "npx concurrently -c \"#93c5fd,#c4b5fd,#fb7185,#fdba74\" \"php artisan serve\" \"php artisan queue:listen --tries=1\" \"php artisan pail --timeout=0\" \"npm run dev\" --names=server,queue,logs,vite --kill-others"
+        ],
+        "test": [
+            "@php artisan config:clear --ansi",
+            "@php artisan test"
+        ],
+        "format": [
+            "@php vendor/bin/pint"
+        ],
+        "lint:php": [
+            "@php vendor/bin/pint --test"
+        ],
+        "test:certification": [
+            "@php vendor/bin/phpunit --testsuite=Certification --colors=always"
+        ],
+        "audit:permissions": [
+            "@php artisan permissions:audit-code --ansi"
+        ],
+        "verify:sidebar": [
+            "@php artisan sidebar:verify-routes --ansi"
+        ],
+        "verify:sidebar:http": [
+            "@php artisan sidebar:verify-routes --http --ansi"
+        ],
+        "docs:openapi": [
+            "@php artisan openapi:export --ansi"
+        ],
+        "docs:openapi:api": [
+            "@php artisan openapi:export --only-api --ansi"
+        ],
+        "optimize": [
+            "@php artisan config:cache",
+            "@php artisan route:cache",
+            "@php artisan view:cache"
+        ],
+        "optimize:production": [
+            "@php artisan config:cache",
+            "@php artisan route:cache",
+            "@php artisan view:cache",
+            "@php artisan event:cache"
+        ],
+        "optimize:clear": [
+            "@php artisan config:clear",
+            "@php artisan route:clear",
+            "@php artisan view:clear"
+        ],
+        "smoke": [
+            "@php artisan config:clear --ansi",
+            "@php vendor/bin/phpunit --testsuite=Smoke --colors=always --no-coverage"
+        ],
+        "performance:docker:up": "docker compose --project-directory deployment/performance -f deployment/performance/docker-compose.yml up -d --build",
+        "performance:docker:down": "docker compose --project-directory deployment/performance -f deployment/performance/docker-compose.yml down",
+        "performance:docker:logs": "docker compose --project-directory deployment/performance -f deployment/performance/docker-compose.yml logs -f web",
+        "octane:install": [
+            "Composer\\Config::disableProcessTimeout",
+            "@php artisan octane:install --server=roadrunner --no-interaction"
+        ],
+        "octane:start": [
+            "Composer\\Config::disableProcessTimeout",
+            "@php artisan octane:start --server=roadrunner --host=127.0.0.1 --port=8000"
+        ],
+        "post-autoload-dump": [
+            "Illuminate\\Foundation\\ComposerScripts::postAutoloadDump",
+            "@php artisan package:discover --ansi"
+        ],
+        "post-update-cmd": [
+            "@php artisan vendor:publish --tag=laravel-assets --ansi --force"
+        ],
+        "post-root-package-install": [
+            "@php -r \"file_exists('.env') || copy('.env.example', '.env');\""
+        ],
+        "post-create-project-cmd": [
+            "@php artisan key:generate --ansi",
+            "@php -r \"file_exists('database/database.sqlite') || touch('database/database.sqlite');\"",
+            "@php artisan migrate --graceful --ansi"
+        ],
+        "pre-package-uninstall": [
+            "Illuminate\\Foundation\\ComposerScripts::prePackageUninstall"
+        ]
+    },
+    "extra": {
+        "laravel": {
+            "dont-discover": []
+        }
+    },
+    "config": {
+        "optimize-autoloader": true,
+        "preferred-install": "dist",
+        "sort-packages": true,
+        "allow-plugins": {
+            "pestphp/pest-plugin": true,
+            "php-http/discovery": true
+        }
+    },
+    "suggest": {
+        "sentry/sentry-laravel": "Optional error tracking and performance traces (set SENTRY_LARAVEL_DSN in .env after install).",
+        "ext-sockets": "Required on Linux for `composer run octane:install` (RoadRunner). See deployment/OCTANE-LINUX.md."
+    },
+    "minimum-stability": "stable",
+    "prefer-stable": true
+}

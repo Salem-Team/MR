@@ -1,0 +1,1127 @@
+<?php
+
+namespace App\Http\Controllers;
+
+use App\Http\Requests\StoreClientRequest;
+use App\Http\Requests\UpdateClientRequest;
+use App\Http\Traits\AuthorizesCrud;
+use App\Models\Branch;
+use App\Models\Client;
+use App\Models\ClientActivity;
+use App\Models\ClientDocument;
+use App\Models\Task;
+use App\Models\User;
+use App\Services\ClientDocumentRenewalCalendarService;
+use App\Services\ClientPortalAccountService;
+use App\Services\ClientService;
+use App\Services\NotificationService;
+use App\Support\Exports\CsvExporter;
+use App\Support\Exports\StructuredListExportResponder;
+use App\Support\Pdf\PdfExportHelper;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
+use Inertia\Inertia;
+use Inertia\Response as InertiaResponse;
+
+class ClientController extends Controller
+{
+    use AuthorizesCrud;
+
+    public function __construct(
+        private readonly ClientService $clientService
+    ) {}
+
+    /**
+     * Display a listing of the resource.
+     */
+    public function index(Request $request): InertiaResponse
+    {
+        $this->authorize('viewAny', Client::class);
+        $data = $this->clientService->getIndexData($request);
+        $data['can'] = $this->crudCan($request, [
+            'create' => 'clients.create',
+            'edit' => 'clients.edit',
+            'delete' => 'clients.delete',
+        ]);
+
+        return Inertia::render('Clients/Index', $data);
+    }
+
+    /**
+     * Show the form for creating a new resource.
+     */
+    public function create(): InertiaResponse
+    {
+        $this->authorize('create', Client::class);
+        $user = auth()->user();
+        $branchSelectionLocked = (bool) ($user?->shouldScopeQueriesToBranch() ?? false);
+        $branches = Branch::query()
+            ->select('id', 'name', 'code')
+            ->orderBy('name')
+            ->get();
+
+        return Inertia::render('Clients/Create', [
+            'branches' => $branches,
+            'branch_selection_locked' => $branchSelectionLocked,
+            'locked_branch_id' => $branchSelectionLocked ? $user?->branch_id : null,
+        ]);
+    }
+
+    /**
+     * Store a newly created resource in storage.
+     */
+    public function store(StoreClientRequest $request): RedirectResponse
+    {
+        $this->authorize('create', Client::class);
+
+        [$client, $portalProvisioned, $plainPortalPassword] = DB::transaction(function () use ($request) {
+            $data = $request->validated();
+            $createPortal = ! empty($data['create_portal_account']);
+            $portalPassword = $data['portal_password'] ?? null;
+            $forcePasswordChange = array_key_exists('portal_force_password_change', $data)
+                ? (bool) $data['portal_force_password_change']
+                : true;
+            $portalProvisioned = false;
+
+            unset(
+                $data['create_portal_account'],
+                $data['portal_force_password_change'],
+                $data['portal_password'],
+                $data['portal_password_confirmation'],
+            );
+
+            $authUser = $request->user();
+            if ($authUser && $authUser->shouldScopeQueriesToBranch()) {
+                $data['branch_id'] = $authUser->branch_id;
+            }
+
+            $data = Client::normalizeSettlementFileNumberInput($data);
+
+            $client = Client::create($data);
+            $client->finalizeSettlementNumbering(auth()->id());
+            ClientActivity::log($client->id, auth()->id(), 'client_created', 'تم إنشاء بيانات العميل');
+            if ($client->follow_up_at) {
+                ClientActivity::log(
+                    $client->id,
+                    auth()->id(),
+                    'follow_up_changed',
+                    'موعد متابعة: '.$client->follow_up_at->timezone(config('app.timezone'))->format('Y-m-d H:i')
+                );
+            }
+
+            if ($createPortal && is_string($portalPassword) && $portalPassword !== '') {
+                app(ClientPortalAccountService::class)->provision($client, $portalPassword, auth()->id(), $forcePasswordChange);
+                $portalProvisioned = true;
+                ClientActivity::log(
+                    $client->id,
+                    auth()->id(),
+                    'client_portal_created',
+                    'تم إنشاء حساب دخول للعميل (دور عميل — الصلاحيات من إعدادات الدور ويمكن تعديلها)'
+                );
+            }
+
+            return [$client, $portalProvisioned, $portalProvisioned ? (string) $portalPassword : null];
+        });
+
+        NotificationService::notifyUsersWithPermission(
+            'clients.view',
+            'activity',
+            'عميل جديد',
+            $client->name.($client->company ? ' – '.$client->company : ''),
+            route('clients.show', $client),
+            'عرض العميل'
+        );
+
+        ClientService::forgetIndexStatsCache();
+        Cache::forget('clients_dropdown');
+
+        $success = 'تم إنشاء العميل بنجاح.';
+        if ($request->boolean('create_portal_account')) {
+            $success .= ' تم تفعيل حساب الدخول للبوابة بنفس البريد وكلمة المرور التي أدخلتها.';
+        }
+
+        $redirect = redirect()
+            ->route('clients.show', $client)
+            ->with('success', $success);
+
+        if ($portalProvisioned
+            && is_string($plainPortalPassword)
+            && $plainPortalPassword !== ''
+            && $this->userMayViewClientPortalCredentials($request->user())) {
+            $redirect->with('portal_credentials', [
+                'email' => (string) $client->email,
+                'has_password' => true,
+            ]);
+        }
+
+        return $redirect;
+    }
+
+    /**
+     * Display the specified resource (Client Profile: full data, projects, invoices, contracts, documents, tickets).
+     */
+    public function show(Client $client): InertiaResponse
+    {
+        $this->authorize('view', $client);
+
+        $client->loadCount([
+            'projects',
+            'invoices',
+            'contracts',
+            'tickets',
+            'documents',
+        ]);
+        $tasksCount = Task::whereHas('project', fn ($q) => $q->where('client_id', $client->id))->count();
+
+        $documents = $client->documents()->with('uploader:id,name')->latest()->limit(100)->get()->map(function ($doc) {
+            return [
+                'id' => $doc->id,
+                'name' => $doc->name,
+                'filename' => $doc->filename,
+                'original_filename' => $doc->original_filename,
+                'file_size' => $doc->file_size,
+                'mime_type' => $doc->mime_type,
+                'file_type' => $doc->file_type,
+                'notes' => $doc->notes,
+                'renew_at' => $doc->renew_at?->format('Y-m-d'),
+                'renewal_title' => $doc->renewal_title,
+                'renewal_description' => $doc->renewal_description,
+                'has_calendar_reminder' => $doc->calendar_event_id !== null,
+                'created_at' => $doc->created_at,
+                'download_url' => $doc->download_url,
+                'formatted_file_size' => $doc->formatted_file_size,
+                'uploader' => $doc->uploader ? ['name' => $doc->uploader->name] : null,
+            ];
+        });
+
+        $projects = $client->projects()->latest()->limit(50)->get()->map(function ($p) {
+            return [
+                'id' => $p->id,
+                'code' => $p->code,
+                'name' => $p->name,
+                'status' => $p->status,
+                'status_label' => $p->status_label ?? $p->status,
+                'progress' => $p->progress ?? 0,
+                'start_date' => $p->start_date?->format('Y-m-d'),
+                'end_date' => $p->end_date?->format('Y-m-d'),
+                'url' => '/work/projects/'.$p->id,
+                'edit_url' => '/work/projects/'.$p->id.'/edit',
+            ];
+        });
+
+        $tasks = Task::with('project')
+            ->whereHas('project', function ($q) use ($client) {
+                $q->where('client_id', $client->id);
+            })
+            ->latest()
+            ->limit(50)
+            ->get()
+            ->map(function ($task) {
+                return [
+                    'id' => $task->id,
+                    'name' => $task->name,
+                    'status' => $task->status,
+                    'status_label' => $task->status_label ?? $task->status,
+                    'priority' => $task->priority,
+                    'progress' => $task->calculated_progress,
+                    'due_date' => $task->due_date?->format('Y-m-d'),
+                    'project' => $task->project ? [
+                        'id' => $task->project->id,
+                        'name' => $task->project->name,
+                    ] : null,
+                    'url' => '/work/tasks/'.$task->id,
+                    'edit_url' => '/work/tasks/'.$task->id.'/edit',
+                ];
+            });
+
+        $invoices = $client->invoices()->latest('invoice_date')->limit(50)->get()->map(function ($inv) {
+            return [
+                'id' => $inv->id,
+                'invoice_number' => $inv->invoice_number,
+                'total' => $inv->total,
+                'currency' => $inv->currency ?? 'EGP',
+                'status' => $inv->status,
+                'status_label' => $inv->status_label ?? $inv->status,
+                'invoice_date' => $inv->invoice_date?->format('Y-m-d'),
+                'due_date' => $inv->due_date?->format('Y-m-d'),
+                'url' => '/finance/invoices/'.$inv->id,
+                'edit_url' => '/finance/invoices/'.$inv->id.'/edit',
+            ];
+        });
+
+        $contracts = $client->contracts()->latest()->limit(50)->get()->map(function ($c) {
+            return [
+                'id' => $c->id,
+                'contract_number' => $c->contract_number,
+                'subject' => $c->subject,
+                'value' => $c->value,
+                'currency' => $c->currency ?? 'EGP',
+                'status' => $c->status,
+                'status_label' => $c->status_label ?? $c->status,
+                'start_date' => $c->start_date?->format('Y-m-d'),
+                'end_date' => $c->end_date?->format('Y-m-d'),
+                'url' => '/work/contracts/'.$c->id,
+                'edit_url' => '/work/contracts/'.$c->id.'/edit',
+            ];
+        });
+
+        $tickets = $client->tickets()->latest()->limit(50)->get()->map(function ($t) {
+            return [
+                'id' => $t->id,
+                'ticket_number' => $t->ticket_number,
+                'subject' => $t->subject,
+                'status' => $t->status,
+                'status_label' => $t->status_label ?? $t->status,
+                'priority' => $t->priority,
+                'created_at' => $t->created_at?->toIso8601String(),
+                'url' => '/tickets/'.$t->id,
+            ];
+        });
+
+        $stats = [
+            'projects_count' => $client->projects_count,
+            'tasks_count' => $tasksCount,
+            'invoices_count' => $client->invoices_count,
+            'contracts_count' => $client->contracts_count,
+            'tickets_count' => $client->tickets_count,
+            'documents_count' => $client->documents_count,
+        ];
+
+        $activities = $client->activities()->with('user:id,name')->orderBy('created_at', 'desc')->limit(100)->get()->map(fn ($a) => [
+            'id' => $a->id,
+            'action' => $a->action,
+            'description' => $a->description,
+            'user' => $a->user ? ['id' => $a->user->id, 'name' => $a->user->name] : null,
+            'created_at' => $a->created_at?->toIso8601String(),
+        ]);
+
+        return Inertia::render('Clients/Show', [
+            'client' => [
+                'id' => $client->id,
+                'name' => $client->name,
+                'company' => $client->company,
+                'activity_type' => $client->activity_type,
+                'email' => $client->email,
+                'phone' => $client->phone,
+                'address' => $client->address,
+                'website' => $client->website,
+                'tax_number' => $client->tax_number,
+                'settlement_file_number' => $client->settlement_file_number,
+                'settlement_legal_entity' => $client->settlement_legal_entity,
+                'settlement_ats' => $client->settlement_ats,
+                'settlement_period' => $client->settlement_period,
+                'settlement_work_code' => $client->settlement_work_code,
+                'settlement_qm' => $client->settlement_qm,
+                'settlement_activity' => $client->settlement_activity,
+                'settlement_client_phone' => $client->settlement_client_phone,
+                'settlement_phone_number' => $client->settlement_phone_number,
+                'settlement_funder_name' => $client->settlement_funder_name,
+                'settlement_funder_address' => $client->settlement_funder_address,
+                'settlement_mailing_address' => $client->settlement_mailing_address,
+                'settlement_declaration_signature' => $client->settlement_declaration_signature,
+                'settlement_card_number' => $client->settlement_card_number,
+                'status' => $client->status,
+                'notes' => $client->notes,
+                'follow_up_at' => $client->follow_up_at?->toIso8601String(),
+                'branch' => $client->branch ? ['id' => $client->branch->id, 'name' => $client->branch->name] : null,
+                'initials' => $client->initials,
+                'status_label' => $client->status_label,
+                'status_color' => $client->status_color,
+                'created_at' => $client->created_at,
+                'updated_at' => $client->updated_at,
+            ],
+            'portal_credentials_view' => $this->portalCredentialsViewPayload($client),
+            'documents' => $documents,
+            'projects' => $projects,
+            'tasks' => $tasks,
+            'invoices' => $invoices,
+            'contracts' => $contracts,
+            'tickets' => $tickets,
+            'stats' => $stats,
+            'activities' => $activities,
+        ]);
+    }
+
+    /**
+     * Show the form for editing the specified resource.
+     */
+    public function edit(Client $client): InertiaResponse
+    {
+        $this->authorize('update', $client);
+        $user = auth()->user();
+        $branchSelectionLocked = (bool) ($user?->shouldScopeQueriesToBranch() ?? false);
+        $branches = Branch::query()
+            ->select('id', 'name', 'code')
+            ->orderBy('name')
+            ->get();
+
+        $portalUser = $this->findPortalUserByEmailLower(strtolower(trim((string) $client->email)));
+
+        return Inertia::render('Clients/Edit', [
+            'client' => $client,
+            'branches' => $branches,
+            'branch_selection_locked' => $branchSelectionLocked,
+            'locked_branch_id' => $branchSelectionLocked ? $user?->branch_id : null,
+            'portal_credentials_view' => $this->portalCredentialsViewPayload($client),
+            'has_portal_account' => $portalUser !== null,
+            'portal_force_password_change' => (bool) ($portalUser?->must_change_password ?? false),
+        ]);
+    }
+
+    /**
+     * Update the specified resource in storage.
+     */
+    public function update(UpdateClientRequest $request, Client $client): RedirectResponse
+    {
+        $this->authorize('update', $client);
+
+        $validated = $request->validated();
+        $portalPassword = $validated['portal_password'] ?? null;
+        $portalForcePasswordChange = array_key_exists('portal_force_password_change', $validated)
+            ? (bool) $validated['portal_force_password_change']
+            : null;
+        unset(
+            $validated['portal_password'],
+            $validated['portal_password_confirmation'],
+            $validated['portal_force_password_change'],
+        );
+
+        if ($request->user()?->shouldScopeQueriesToBranch()) {
+            $validated['branch_id'] = $request->user()->branch_id;
+        }
+
+        $validated = Client::normalizeSettlementFileNumberInput($validated);
+
+        $portalUpdated = false;
+        $portalPasswordUpdated = false;
+
+        DB::transaction(function () use ($client, $validated) {
+            $previousEmailLower = strtolower(trim((string) $client->email));
+            $client->update($validated);
+            $client->finalizeSettlementNumbering(auth()->id());
+            if ($client->wasChanged('email')) {
+                $this->syncPortalUserEmailForClient($previousEmailLower, (string) $client->email);
+            }
+            ClientActivity::log($client->id, auth()->id(), 'client_updated', 'تم تحديث بيانات العميل');
+            if ($client->wasChanged('follow_up_at')) {
+                $msg = $client->follow_up_at
+                    ? 'تم تحديد موعد متابعة: '.$client->follow_up_at->timezone(config('app.timezone'))->format('Y-m-d H:i')
+                    : 'تم إلغاء موعد المتابعة';
+                ClientActivity::log($client->id, auth()->id(), 'follow_up_changed', $msg);
+            }
+            $client->refresh();
+        });
+
+        DB::transaction(function () use ($client, $portalPassword, $portalForcePasswordChange, &$portalUpdated, &$portalPasswordUpdated): void {
+            $portalUser = $this->findPortalUserByEmailLower(strtolower(trim((string) $client->email)));
+            if ($portalUser === null) {
+                return;
+            }
+
+            $portalPatch = [];
+            if (is_string($portalPassword) && $portalPassword !== '') {
+                $portalPatch['password'] = Hash::make($portalPassword);
+                $portalPatch['portal_password_recoverable'] = $portalPassword;
+                $portalPasswordUpdated = true;
+            }
+            if ($portalForcePasswordChange !== null) {
+                $portalPatch['must_change_password'] = $portalForcePasswordChange;
+            }
+            if ($portalPatch === []) {
+                return;
+            }
+
+            $portalUser->forceFill($portalPatch)->save();
+            $portalUpdated = true;
+        });
+
+        ClientService::forgetIndexStatsCache();
+        Cache::forget('clients_dropdown');
+
+        $success = 'تم تحديث العميل بنجاح.';
+        if ($portalUpdated && $portalPasswordUpdated) {
+            $success .= ' تم تحديث إعدادات بوابة العميل وكلمة المرور.';
+        } elseif ($portalUpdated) {
+            $success .= ' تم تحديث إعدادات بوابة العميل.';
+        }
+
+        return redirect()
+            ->route('clients.show', $client)
+            ->with('success', $success);
+    }
+
+    /**
+     * Remove the specified resource from storage.
+     */
+    public function destroy(Client $client): RedirectResponse
+    {
+        $this->authorize('delete', $client);
+
+        DB::transaction(function () use ($client) {
+            ClientActivity::log($client->id, auth()->id(), 'client_deleted', 'تم حذف العميل');
+            $client->delete();
+        });
+
+        ClientService::forgetIndexStatsCache();
+        Cache::forget('clients_dropdown');
+
+        return redirect()
+            ->route('clients.index')
+            ->with('success', 'تم حذف العميل بنجاح');
+    }
+
+    /**
+     * Upload a document for a client
+     */
+    public function uploadDocument(Request $request, Client $client): JsonResponse|RedirectResponse
+    {
+        $this->authorize('uploadDocuments', $client);
+        $isAjax = $request->ajax() || $request->wantsJson() || $request->expectsJson();
+        $request->validateForm([
+            'file' => [
+                'required',
+                'file',
+                'mimes:pdf,jpg,jpeg,png,doc,docx,xls,xlsx,zip',
+                'max:10240', // 10MB
+            ],
+            'name' => ['nullable', 'string', 'max:255'],
+            'file_type' => ['nullable', 'string', 'max:50'],
+            'notes' => ['nullable', 'string', 'max:5000'],
+            'renew_at' => ['nullable', 'date'],
+            'renewal_title' => ['nullable', 'string', 'max:255'],
+            'renewal_description' => ['nullable', 'string', 'max:5000'],
+        ]);
+
+        $file = $request->file('file');
+        if (! $file) {
+            return redirect()
+                ->back()
+                ->withErrors(['file' => 'الملف مطلوب']);
+        }
+
+        $originalFilename = $file->getClientOriginalName();
+        $filename = time().'_'.Str::random(10).'.'.$file->getClientOriginalExtension();
+        $filePath = $file->storeAs('clients/documents', $filename, 'public');
+
+        ClientDocument::create([
+            'client_id' => $client->id,
+            'name' => $request->input('name') ?: $originalFilename,
+            'filename' => $filename,
+            'original_filename' => $originalFilename,
+            'file_path' => $filePath,
+            'file_size' => $file->getSize(),
+            'mime_type' => $file->getMimeType(),
+            'file_type' => $request->input('file_type'),
+            'uploaded_by' => Auth::id(),
+            'notes' => $request->input('notes'),
+        ]);
+
+        $docLabel = $request->input('name') ?: $originalFilename;
+
+        ClientActivity::log(
+            $client->id,
+            Auth::id(),
+            'document_uploaded',
+            'تم رفع مستند: '.$docLabel,
+            'ClientDocument',
+            null,
+            null,
+            $originalFilename
+        );
+
+        $user = Auth::user();
+        if ($user) {
+            NotificationService::notify(
+                $user,
+                'success',
+                'تم رفع مستند',
+                $docLabel.' — '.$client->name,
+                route('clients.show', $client),
+                'عرض العميل',
+                [
+                    'category' => 'client',
+                    'event' => 'client_document_uploaded',
+                ],
+            );
+        }
+
+        if ($isAjax) {
+            return response()->json([
+                'ok' => true,
+                'message' => 'تم رفع المستند بنجاح.',
+            ]);
+        }
+
+        return redirect()
+            ->route('clients.show', $client)
+            ->with('success', 'تم رفع المستند بنجاح');
+    }
+
+    /**
+     * تحديث موعد تجديد المستند وعنوان/وصف التذكير (يُزامن مع التقويم).
+     */
+    public function updateDocument(Request $request, Client $client, ClientDocument $document): JsonResponse|RedirectResponse
+    {
+        $this->authorize('update', $client);
+        if ($document->client_id !== $client->id) {
+            abort(403, 'المستند لا ينتمي لهذا العميل.');
+        }
+
+        $validated = $request->validateForm([
+            'renew_at' => ['nullable', 'date'],
+            'renewal_title' => ['nullable', 'string', 'max:255'],
+            'renewal_description' => ['nullable', 'string', 'max:5000'],
+            'reset_renewal_notifications' => ['nullable', 'boolean'],
+        ]);
+
+        $renewRaw = $validated['renew_at'] ?? null;
+        $renewAt = ($renewRaw !== null && $renewRaw !== '') ? $renewRaw : null;
+
+        $updates = [
+            'renew_at' => $renewAt,
+            'renewal_title' => $validated['renewal_title'] ?? null,
+            'renewal_description' => $validated['renewal_description'] ?? null,
+        ];
+        if (! empty($validated['reset_renewal_notifications'])) {
+            $updates['renewal_week_before_notified_at'] = null;
+            $updates['renewal_due_notified_at'] = null;
+        }
+
+        $document->update($updates);
+        $document->loadMissing('client');
+        app(ClientDocumentRenewalCalendarService::class)->sync($document->fresh(['client']));
+
+        if ($request->expectsJson() || $request->ajax()) {
+            return response()->json([
+                'ok' => true,
+                'message' => 'تم حفظ موعد التجديد. يظهر في التقويم عند تعيين تاريخ.',
+            ]);
+        }
+
+        return redirect()
+            ->back()
+            ->with('success', 'تم حفظ موعد التجديد والتذكير في التقويم');
+    }
+
+    /**
+     * Delete a client document
+     */
+    public function deleteDocument(Client $client, ClientDocument $document): RedirectResponse
+    {
+        $this->authorize('update', $client);
+        if ($document->client_id !== $client->id) {
+            abort(403, 'المستند لا ينتمي لهذا العميل.');
+        }
+
+        app(ClientDocumentRenewalCalendarService::class)->deleteLinkedEvent($document->loadMissing('client'));
+
+        // Delete file from storage
+        if (Storage::disk('public')->exists($document->file_path)) {
+            Storage::disk('public')->delete($document->file_path);
+        }
+
+        $documentName = $document->name;
+        ClientActivity::log(
+            $client->id,
+            auth()->id(),
+            'document_deleted',
+            'تم حذف مستند: '.$documentName,
+            'ClientDocument',
+            $document->id,
+            $documentName,
+            null
+        );
+        $document->delete();
+
+        return redirect()
+            ->back()
+            ->with('success', 'تم حذف المستند بنجاح');
+    }
+
+    /**
+     * Restore a soft deleted client
+     */
+    public function restore($id): RedirectResponse
+    {
+        $client = Client::withTrashed()->findOrFail($id);
+        $this->authorize('restore', $client);
+        $client->restore();
+
+        return redirect()
+            ->route('clients.index')
+            ->with('success', 'تم استعادة العميل بنجاح');
+    }
+
+    /**
+     * Force delete a client
+     */
+    public function forceDelete($id): RedirectResponse
+    {
+        $client = Client::withTrashed()->findOrFail($id);
+        $this->authorize('forceDelete', $client);
+        $client->forceDelete();
+
+        return redirect()
+            ->route('clients.index')
+            ->with('success', 'تم حذف العميل نهائياً');
+    }
+
+    /**
+     * Export clients list (PDF/Excel).
+     */
+    public function export(Request $request)
+    {
+        $this->authorize('clients.export');
+
+        return StructuredListExportResponder::respond(
+            $request,
+            'clients',
+            ['search', 'status', 'branch_id', 'government_entity', 'sort', 'direction'],
+            'تقرير العملاء',
+            'جاري إعداد التقرير. ستتلقى إشعاراً عند الجاهزية لتحميله.',
+        );
+    }
+
+    /**
+     * Export single client full data (PDF/Excel).
+     * Limits applied to prevent memory exhaustion on large datasets.
+     */
+    public function exportClient(Request $request, Client $client)
+    {
+        $this->authorize('clients.export');
+        $this->authorize('view', $client);
+
+        try {
+            $maxExport = (int) min(1000, config('performance.max_per_page', 100) * 5);
+            $documents = $client->documents()->with('uploader')->latest()->limit($maxExport)->get();
+            $projects = $client->projects()->with(['projectManager', 'teamMembers'])->latest()->limit($maxExport)->get();
+            $tasks = Task::with(['project', 'assignedUser', 'tags'])
+                ->whereHas('project', fn ($q) => $q->where('client_id', $client->id))
+                ->latest()
+                ->limit($maxExport)
+                ->get();
+            $invoices = $client->invoices()->latest('invoice_date')->limit($maxExport)->get();
+            $contracts = $client->contracts()->latest()->limit($maxExport)->get();
+            $tickets = $client->tickets()->latest()->limit($maxExport)->get();
+            $activities = $client->activities()->with('user')->limit($maxExport)->get();
+
+            $stats = [
+                'projects_count' => $projects->count(),
+                'tasks_count' => $tasks->count(),
+                'invoices_count' => $invoices->count(),
+                'contracts_count' => $contracts->count(),
+                'tickets_count' => $tickets->count(),
+                'documents_count' => $documents->count(),
+            ];
+
+            $format = strtolower((string) $request->get('format', 'pdf'));
+
+            $exportPayload = [
+                'client' => [
+                    'id' => $client->id,
+                    'name' => $client->name,
+                    'company' => $client->company,
+                    'activity_type' => $client->activity_type,
+                    'email' => $client->email,
+                    'phone' => $client->phone,
+                    'address' => $client->address,
+                    'website' => $client->website,
+                    'tax_number' => $client->tax_number,
+                    'settlement_file_number' => $client->settlement_file_number,
+                    'settlement_legal_entity' => $client->settlement_legal_entity,
+                    'settlement_ats' => $client->settlement_ats,
+                    'settlement_period' => $client->settlement_period,
+                    'settlement_work_code' => $client->settlement_work_code,
+                    'settlement_qm' => $client->settlement_qm,
+                    'settlement_activity' => $client->settlement_activity,
+                    'settlement_client_phone' => $client->settlement_client_phone,
+                    'settlement_phone_number' => $client->settlement_phone_number,
+                    'settlement_funder_name' => $client->settlement_funder_name,
+                    'settlement_funder_address' => $client->settlement_funder_address,
+                    'settlement_mailing_address' => $client->settlement_mailing_address,
+                    'settlement_declaration_signature' => $client->settlement_declaration_signature,
+                    'settlement_card_number' => $client->settlement_card_number,
+                    'status' => $client->status,
+                    'status_label' => $client->status_label,
+                    'notes' => $client->notes,
+                ],
+                'stats' => $stats,
+                'projects' => $projects->map(fn ($p) => [
+                    'code' => $p->code,
+                    'name' => $p->name,
+                    'status' => $p->status,
+                    'status_label' => $p->status_label ?? $p->status,
+                    'progress' => $p->calculateProgressFromTasks(),
+                    'project_manager' => $p->projectManager?->name,
+                    'start_date' => $p->start_date?->format('Y-m-d'),
+                    'end_date' => $p->end_date?->format('Y-m-d'),
+                    'budget_total' => $p->budget_total,
+                    'currency' => $p->currency,
+                ])->all(),
+                'tasks' => $tasks->map(fn ($t) => [
+                    'name' => $t->name,
+                    'project' => $t->project?->name,
+                    'assigned_to' => $t->assignedUser?->name,
+                    'status' => $t->status,
+                    'status_label' => $t->status_label ?? $t->status,
+                    'priority' => $t->priority,
+                    'progress' => $t->calculated_progress,
+                    'due_date' => $t->due_date?->format('Y-m-d'),
+                ])->all(),
+                'invoices' => $invoices->map(fn ($inv) => [
+                    'invoice_number' => $inv->invoice_number,
+                    'total' => $inv->total,
+                    'currency' => $inv->currency ?? 'EGP',
+                    'status' => $inv->status,
+                    'status_label' => $inv->status_label ?? $inv->status,
+                    'invoice_date' => $inv->invoice_date?->format('Y-m-d'),
+                    'due_date' => $inv->due_date?->format('Y-m-d'),
+                ])->all(),
+                'contracts' => $contracts->map(fn ($c) => [
+                    'contract_number' => $c->contract_number,
+                    'subject' => $c->subject,
+                    'value' => $c->value,
+                    'currency' => $c->currency ?? 'EGP',
+                    'status' => $c->status,
+                    'status_label' => $c->status_label ?? $c->status,
+                    'start_date' => $c->start_date?->format('Y-m-d'),
+                    'end_date' => $c->end_date?->format('Y-m-d'),
+                ])->all(),
+                'tickets' => $tickets->map(fn ($t) => [
+                    'ticket_number' => $t->ticket_number,
+                    'subject' => $t->subject,
+                    'status' => $t->status,
+                    'status_label' => $t->status_label ?? $t->status,
+                    'priority' => $t->priority,
+                    'created_at' => $t->created_at?->format('Y-m-d H:i'),
+                ])->all(),
+                'documents' => $documents->map(fn ($d) => [
+                    'name' => $d->name,
+                    'file_type' => $d->file_type,
+                    'formatted_file_size' => $d->formatted_file_size,
+                    'uploaded_by' => $d->uploader?->name,
+                    'created_at' => $d->created_at?->format('Y-m-d H:i'),
+                ])->all(),
+                'activities' => $activities->map(fn ($a) => [
+                    'action' => $a->action,
+                    'description' => $a->description,
+                    'user' => $a->user?->name,
+                    'created_at' => $a->created_at?->format('Y-m-d H:i'),
+                ])->all(),
+            ];
+
+            if ($format === 'pdf') {
+                $filename = 'client_'.$client->id.'_'.now()->format('Y-m-d_H-i-s').'.pdf';
+
+                // PDF بجودة الطباعة: قالب الطباعة عبر Chromium (وDomPDF landscape كخطة بديلة)
+                return PdfExportHelper::downloadPrintQualityPdf(
+                    'exports.client-full-print',
+                    $exportPayload,
+                    'exports.client-full-pdf',
+                    $filename,
+                    ['orientation' => 'landscape'],
+                );
+            }
+
+            if ($format === 'html') {
+                $generatedAt = now()->format('Y-m-d H:i');
+                $officeName = (string) branding()->displayName();
+
+                return response()
+                    ->view('exports.client-full-print', array_merge($exportPayload, [
+                        'generatedAt' => $generatedAt,
+                        'office_name' => $officeName,
+                        'logo_data_uri' => PdfExportHelper::logoDataUri(),
+                    ]))
+                    ->header('Content-Type', 'text/html; charset=UTF-8');
+            }
+
+            $sections = [
+                [
+                    'title' => 'بيانات المعلومات الأساسية',
+                    'headers' => ['الحقل', 'القيمة'],
+                    'rows' => [
+                        ['الاسم', $client->name],
+                        ['الشركة', $client->company],
+                        ['البريد الإلكتروني', $client->email],
+                        ['الهاتف', $client->phone],
+                        ['العنوان', $client->address],
+                        ['الموقع الإلكتروني', $client->website],
+                        ['الحالة', $client->status_label],
+                        ['نوع النشاط', $client->activity_type],
+                        ['الرقم الضريبي', $client->tax_number],
+                        ['رقم ملف التسوية', $client->settlement_file_number],
+                        ['الكيان القانوني', $client->settlement_legal_entity],
+                        ['معرّف ATS (النظام)', $client->settlement_ats],
+                        ['الفترة', $client->settlement_period],
+                        ['كود العمل', $client->settlement_work_code],
+                        ['معرّف QM (الجودة)', $client->settlement_qm],
+                        ['نشاط التسوية', $client->settlement_activity],
+                        ['هاتف العميل (تسوية)', $client->settlement_client_phone],
+                        ['رقم الهاتف (تسوية)', $client->settlement_phone_number],
+                        ['اسم الممول', $client->settlement_funder_name],
+                        ['عنوان الممول', $client->settlement_funder_address],
+                        ['عنوان المراسلات', $client->settlement_mailing_address],
+                        ['توقيع الإقرار', $client->settlement_declaration_signature],
+                        ['رقم البطاقة', $client->settlement_card_number],
+                    ],
+                ],
+                [
+                    'title' => 'الملفات',
+                    'headers' => ['الكود', 'الاسم', 'الحالة', 'التقدم', 'المدير', 'تاريخ البدء', 'تاريخ الانتهاء'],
+                    'rows' => $projects->map(fn ($p) => [
+                        $p->code,
+                        $p->name,
+                        $p->status_label ?? $p->status,
+                        $p->calculateProgressFromTasks(),
+                        $p->projectManager?->name,
+                        $p->start_date?->format('Y-m-d'),
+                        $p->end_date?->format('Y-m-d'),
+                    ])->all(),
+                ],
+                [
+                    'title' => 'المهام',
+                    'headers' => ['الاسم', 'المشروع', 'المسؤول', 'الحالة', 'الأولوية', 'التقدم', 'تاريخ الاستحقاق'],
+                    'rows' => $tasks->map(fn ($t) => [
+                        $t->name,
+                        $t->project?->name,
+                        $t->assignedUser?->name,
+                        $t->status_label ?? $t->status,
+                        $t->priority,
+                        $t->calculated_progress,
+                        $t->due_date?->format('Y-m-d'),
+                    ])->all(),
+                ],
+                [
+                    'title' => 'العقود',
+                    'headers' => ['رقم العقد', 'الموضوع', 'القيمة', 'الحالة', 'تاريخ البدء', 'تاريخ الانتهاء'],
+                    'rows' => $contracts->map(fn ($c) => [
+                        $c->contract_number,
+                        $c->subject,
+                        $c->value.' '.($c->currency ?? 'EGP'),
+                        $c->status_label ?? $c->status,
+                        $c->start_date?->format('Y-m-d'),
+                        $c->end_date?->format('Y-m-d'),
+                    ])->all(),
+                ],
+                [
+                    'title' => 'الفواتير',
+                    'headers' => ['رقم الفاتورة', 'الإجمالي', 'الحالة', 'تاريخ الفاتورة', 'تاريخ الاستحقاق'],
+                    'rows' => $invoices->map(fn ($inv) => [
+                        $inv->invoice_number,
+                        $inv->total.' '.($inv->currency ?? 'EGP'),
+                        $inv->status_label ?? $inv->status,
+                        $inv->invoice_date?->format('Y-m-d'),
+                        $inv->due_date?->format('Y-m-d'),
+                    ])->all(),
+                ],
+                [
+                    'title' => 'التذاكر',
+                    'headers' => ['رقم التذكرة', 'الموضوع', 'الحالة', 'الأولوية', 'تاريخ الإنشاء'],
+                    'rows' => $tickets->map(fn ($t) => [
+                        $t->ticket_number,
+                        $t->subject,
+                        $t->status_label ?? $t->status,
+                        $t->priority,
+                        $t->created_at?->format('Y-m-d H:i'),
+                    ])->all(),
+                ],
+                [
+                    'title' => 'المستندات',
+                    'headers' => ['الاسم', 'نوع الملف', 'الحجم', 'الرافع', 'تاريخ الرفع'],
+                    'rows' => $documents->map(fn ($d) => [
+                        $d->name,
+                        $d->file_type,
+                        $d->formatted_file_size,
+                        $d->uploader?->name,
+                        $d->created_at?->format('Y-m-d H:i'),
+                    ])->all(),
+                ],
+                [
+                    'title' => 'سجل النشاط',
+                    'headers' => ['الإجراء', 'الوصف', 'المستخدم', 'التاريخ'],
+                    'rows' => $activities->map(fn ($a) => [
+                        $a->action,
+                        $a->description,
+                        $a->user?->name,
+                        $a->created_at?->format('Y-m-d H:i'),
+                    ])->all(),
+                ],
+            ];
+
+            $csv = CsvExporter::buildWithSections($sections);
+            $filename = branding()->exportFilename(
+                'client_'.$client->id.'_'.now()->format('Y-m-d_H-i-s'),
+                'csv'
+            );
+
+            return CsvExporter::downloadResponse($filename, $csv, 'application/vnd.ms-excel; charset=UTF-8');
+        } catch (\Throwable $e) {
+            \Illuminate\Support\Facades\Log::warning('Client export failed', ['client_id' => $client->id, 'error' => $e->getMessage()]);
+
+            return redirect()->back()->with('error', 'حدث خطأ أثناء تصدير بيانات العميل. يرجى المحاولة لاحقاً.');
+        }
+    }
+
+    /**
+     * Import clients from Excel file
+     */
+    public function import(Request $request): RedirectResponse
+    {
+        $this->authorize('clients.create');
+
+        $request->validateForm([
+            'file' => 'required|file|mimes:xlsx,xls,csv|max:10240',
+        ]);
+
+        $import = new \App\Imports\ClientsImport;
+        \Maatwebsite\Excel\Facades\Excel::import($import, $request->file('file'));
+
+        $errors = $import->getErrors();
+        $importedCount = $import->getImportedCount();
+
+        if (! empty($errors)) {
+            $errorMessage = 'تم استيراد '.$importedCount.' عميل، ولكن هناك '.count($errors).' أخطاء';
+
+            return redirect()
+                ->back()
+                ->with('warning', $errorMessage)
+                ->with('import_errors', $errors);
+        }
+
+        return redirect()
+            ->back()
+            ->with('success', 'تم استيراد '.$importedCount.' عميل بنجاح');
+    }
+
+    /**
+     * Download clients import template
+     */
+    public function downloadTemplate()
+    {
+        return app(\App\Http\Controllers\ImportTemplateController::class)->clientsTemplate();
+    }
+
+    private function syncPortalUserEmailForClient(string $previousEmailLower, string $newEmail): void
+    {
+        if ($previousEmailLower === '' || strtolower(trim($newEmail)) === $previousEmailLower) {
+            return;
+        }
+        $portal = $this->findPortalUserByEmailLower($previousEmailLower);
+        if ($portal !== null) {
+            $portal->update(['email' => strtolower(trim($newEmail))]);
+        }
+    }
+
+    private function findPortalUserByEmailLower(string $emailLower): ?User
+    {
+        if ($emailLower === '') {
+            return null;
+        }
+
+        $user = User::query()
+            ->where('role', 'client')
+            ->whereNull('deleted_at')
+            ->where('email', $emailLower)
+            ->first();
+        if ($user instanceof User) {
+            return $user;
+        }
+
+        return User::query()
+            ->where('role', 'client')
+            ->whereNull('deleted_at')
+            ->whereRaw('LOWER(email) = ?', [$emailLower])
+            ->first();
+    }
+
+    /**
+     * جلب كلمة مرور بوابة العميل (JSON) — لمن يملك clients.copy_portal_credentials فقط؛ لا تُضمَّن في صفحة Inertia.
+     */
+    public function portalPassword(Request $request, Client $client): JsonResponse
+    {
+        $this->authorize('view', $client);
+        if (! $this->userMayViewClientPortalCredentials($request->user())) {
+            abort(403);
+        }
+        $plain = $this->resolvePortalPlainPassword($client);
+        if ($plain === null) {
+            return response()->json(['message' => 'لا توجد كلمة مرور محفوظة لحساب البوابة.'], 404);
+        }
+
+        return response()->json(['password' => $plain]);
+    }
+
+    /**
+     * بيانات بوابة العميل للواجهة: البريد + وجود كلمة مرور قابلة للاسترداد (بدون إرسال كلمة المرور في HTML).
+     */
+    private function portalCredentialsViewPayload(Client $client): ?array
+    {
+        if (! $this->userMayViewClientPortalCredentials()) {
+            return null;
+        }
+        $emailLower = strtolower(trim((string) $client->email));
+        if ($emailLower === '') {
+            return null;
+        }
+        $portalUser = $this->findPortalUserByEmailLower($emailLower);
+        if ($portalUser === null) {
+            return [
+                'email' => (string) $client->email,
+                'has_password' => false,
+                'portal_linked' => false,
+            ];
+        }
+        $plain = $portalUser->portal_password_recoverable;
+        $hasRecoverable = is_string($plain) && $plain !== '';
+
+        return [
+            'email' => (string) $portalUser->email,
+            /** يظهر الشريط في الواجهة؛ النسخ/الكشف يعملان فقط عند true */
+            'has_password' => $hasRecoverable,
+            'portal_linked' => true,
+        ];
+    }
+
+    private function resolvePortalPlainPassword(Client $client): ?string
+    {
+        $emailLower = strtolower(trim((string) $client->email));
+        if ($emailLower === '') {
+            return null;
+        }
+        $portalUser = $this->findPortalUserByEmailLower($emailLower);
+        if ($portalUser === null) {
+            return null;
+        }
+        $plain = $portalUser->portal_password_recoverable;
+        if (! is_string($plain) || $plain === '') {
+            return null;
+        }
+
+        return $plain;
+    }
+
+    /**
+     * سوبر أدمن: دائماً؛ غيره: صلاحية clients.copy_portal_credentials من الأدوار.
+     */
+    private function userMayViewClientPortalCredentials(?User $user = null): bool
+    {
+        $user = $user ?? auth()->user();
+        if (! $user instanceof User) {
+            return false;
+        }
+        if ($user->isSuperAdmin()) {
+            return true;
+        }
+
+        return Gate::forUser($user)->allows('clients.copy_portal_credentials');
+    }
+}

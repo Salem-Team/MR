@@ -1,0 +1,12 @@
+# Install: sudo cp deployment/backup/logrotate-dar-elkhebra-backup.example /etc/logrotate.d/dar-elkhebra-backup
+
+/var/log/dar-elkhebra-backup.log {
+    weekly
+    rotate 12
+    compress
+    delaycompress
+    missingok
+    notifempty
+    create 0640 www-data adm
+    copytruncate
+}

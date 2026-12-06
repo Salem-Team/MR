@@ -1,0 +1,84 @@
+{
+  "compilerOptions": {
+    "target": "esnext",
+    "useDefineForClassFields": true,
+    "module": "esnext",
+    "moduleResolution": "Bundler",
+    "isolatedModules": true,
+    "strict": true,
+    "jsx": "preserve",
+    "jsxFactory": "h",
+    "jsxFragmentFactory": "Fragment",
+    "sourceMap": true,
+    "resolveJsonModule": true,
+    "esModuleInterop": true,
+    "paths": {
+      "@/*": [
+        "./resources/js/*"
+      ],
+      "@themeConfig": [
+        "./themeConfig.ts"
+      ],
+      "@layouts/*": [
+        "./resources/js/@layouts/*"
+      ],
+      "@layouts": [
+        "./resources/js/@layouts"
+      ],
+      "@core/*": [
+        "./resources/js/@core/*"
+      ],
+      "@core": [
+        "./resources/js/@core"
+      ],
+      "@images/*": [
+        "./resources/assets/images/*"
+      ],
+      "@styles/*": [
+        "./resources/assets/styles/*"
+      ],
+      "@validators": [
+        "./resources/js/@core/utils/validators"
+      ],
+      "@db/*": [
+        "./resources/js/plugins/fake-api/handlers/*"
+      ],
+      "@api-utils/*": [
+        "./resources/js/plugins/fake-api/utils/*"
+      ],
+      "vue3-apexcharts": [
+        "./resources/js/shims/vue3-apexcharts-safe.ts"
+      ],
+      "vue3-apexcharts-raw": [
+        "./node_modules/vue3-apexcharts/dist/vue3-apexcharts.js"
+      ]
+    },
+    "lib": [
+      "esnext",
+      "dom",
+      "dom.iterable",
+      "scripthost"
+    ],
+    "skipLibCheck": true,
+    "types": [
+      "vite/client",
+      "vite-plugin-vue-layouts/client"
+    ]
+  },
+  "include": [
+    "./typed-router.d.ts",
+    "./vite.config.*",
+    "./env.d.ts",
+    "./shims.d.ts",
+    "./resources/js/**/*",
+    "./resources/js/**/*.vue",
+    "./themeConfig.ts",
+    "./auto-imports.d.ts",
+    "./components.d.ts",
+    "./resources/js/components.d.ts"
+  ],
+  "exclude": [
+    "./dist",
+    "./node_modules"
+  ]
+}

@@ -1,0 +1,382 @@
+// ═══════════════════════════════════════════════════════════════════════════
+// صفحات العهد — تصميم احترافي ومتجاوب لجميع الشاشات
+// Breakpoints: 320 | 375 | 480 | 600 | 768 | 960 | 1024 | 1280 | 1440
+// ═══════════════════════════════════════════════════════════════════════════
+
+$custody-bp-xs: 374px;
+$custody-bp-sm: 599px;
+$custody-bp-md: 768px;
+$custody-bp-lg: 960px;
+$custody-bp-xl: 1280px;
+$custody-bp-xxl: 1440px;
+
+$custody-radius-sm: 10px;
+$custody-radius: 14px;
+$custody-radius-lg: 18px;
+$custody-shadow: 0 2px 8px rgba(0, 0, 0, 0.06);
+$custody-shadow-md: 0 4px 16px rgba(0, 0, 0, 0.08);
+$custody-shadow-lg: 0 8px 28px rgba(0, 0, 0, 0.1);
+
+// ─── حاوية الصفحات ───
+.custodies-index-page,
+.custody-show-page,
+.custody-create-page,
+.custody-edit-page,
+.custody-employee-file-page,
+.custody-employee-show-page {
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+  padding: 12px 10px;
+  @media (min-width: 375px) { padding: 14px 12px; }
+  @media (min-width: 600px) { padding: 18px 16px; }
+  @media (min-width: 960px) { padding: 22px 20px; }
+  @media (min-width: 1280px) { padding: 24px 24px; max-width: 1400px; margin-inline: auto; }
+  @media (min-width: 1440px) { padding: 28px 28px; }
+}
+
+// ─── أيقونة الهيدر ───
+.custodies-index-page .page-header-icon-wrap {
+  width: 48px;
+  height: 48px;
+  border-radius: 12px;
+  flex-shrink: 0;
+  @media (min-width: 600px) { width: 52px; height: 52px; border-radius: 14px; }
+}
+
+// ─── هيدر الصفحة (إدارة العهد، إلخ) ───
+.custodies-page-header .page-header {
+  border-radius: $custody-radius;
+  box-shadow: $custody-shadow;
+  border: 1px solid rgba(var(--v-border-color), 0.25);
+  @media (min-width: 600px) {
+    border-radius: $custody-radius-lg;
+    box-shadow: $custody-shadow-md;
+  }
+}
+
+.custody-show-page .page-header {
+  border-radius: $custody-radius;
+  padding: 14px 16px !important;
+  box-shadow: $custody-shadow;
+  border: 1px solid rgba(var(--v-border-color), 0.25);
+  @media (min-width: 600px) {
+    border-radius: $custody-radius-lg;
+    padding: 18px 22px !important;
+    box-shadow: $custody-shadow-md;
+  }
+  @media (min-width: 960px) { padding: 20px 24px !important; }
+}
+
+.custody-create-page .custody-create-card .custody-create-header,
+.custody-edit-page .custody-edit-card .custody-edit-header,
+.custody-employee-file-page .custody-employee-file-header,
+.custody-employee-show-page .employee-show-header {
+  border-radius: $custody-radius;
+  padding: 14px 16px !important;
+  box-shadow: $custody-shadow;
+  border: 1px solid rgba(var(--v-border-color), 0.25);
+  @media (min-width: 600px) {
+    padding: 18px 22px !important;
+    box-shadow: $custody-shadow-md;
+  }
+  @media (min-width: 960px) { padding: 20px 24px !important; }
+}
+
+.custodies-title,
+.custody-create-title,
+.custody-edit-title,
+.custody-employee-file-page .header-text .title,
+.custody-employee-show-page .header-text .title {
+  font-size: 1.2rem;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  line-height: 1.3;
+  @media (min-width: 375px) { font-size: 1.25rem; }
+  @media (min-width: 600px) { font-size: 1.4rem; }
+  @media (min-width: 960px) { font-size: 1.5rem; }
+}
+
+.custodies-subtitle,
+.custody-employee-file-subtitle,
+.custody-employee-show-page .employee-show-subtitle {
+  font-size: 0.8rem;
+  opacity: 0.85;
+  @media (min-width: 600px) { font-size: 0.875rem; }
+}
+
+// ─── بطاقات الإحصائيات ───
+.custodies-index-page .custodies-stats-wrap .stats-row .v-col,
+.custody-show-page .stats-grid {
+  padding: 6px;
+  @media (min-width: 480px) { padding: 8px; }
+  @media (min-width: 600px) { padding: 10px; }
+  @media (min-width: 960px) { padding: 12px; }
+}
+
+.custodies-index-page .stat-card,
+.custody-show-page .stat-card {
+  border-radius: $custody-radius-sm;
+  padding: 12px 14px !important;
+  box-shadow: $custody-shadow;
+  border: 1px solid rgba(var(--v-border-color), 0.2);
+  transition: box-shadow 0.2s ease, transform 0.2s ease;
+  min-height: 72px;
+  @media (min-width: 600px) {
+    border-radius: $custody-radius;
+    padding: 16px 18px !important;
+    box-shadow: $custody-shadow-md;
+    min-height: 80px;
+  }
+}
+
+.custodies-index-page .stat-card:hover,
+.custody-show-page .stat-card:hover {
+  box-shadow: $custody-shadow-lg;
+  transform: translateY(-2px);
+}
+
+.custodies-index-page .stat-icon-wrap {
+  flex-shrink: 0;
+  width: 44px;
+  height: 44px;
+  border-radius: 12px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  @media (min-width: 600px) { width: 48px; height: 48px; border-radius: 14px; }
+}
+
+.custodies-index-page .stat-number,
+.custody-show-page .stat-value {
+  font-size: 1.05rem;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  line-height: 1.2;
+  @media (min-width: 480px) { font-size: 1.15rem; }
+  @media (min-width: 600px) { font-size: 1.25rem; }
+  @media (min-width: 960px) { font-size: 1.35rem; }
+}
+
+@media (max-width: #{$custody-bp-sm}) {
+  .custodies-index-page .stat-card .pa-4 { padding: 10px 12px !important; }
+  .custodies-index-page .custodies-stats-wrap .stats-row .v-row { margin: 0 -6px; }
+  .custodies-index-page .custodies-stats-wrap .stats-row .v-col {
+    padding: 6px !important;
+    flex: 0 0 auto;
+    min-width: 140px;
+    max-width: 50%;
+  }
+}
+
+// ─── كارد الجدول (قائمة العهد) ───
+.custodies-table-card,
+.custody-show-page .table-card {
+  border-radius: $custody-radius;
+  overflow: hidden;
+  box-shadow: $custody-shadow;
+  border: 1px solid rgba(var(--v-border-color), 0.25);
+  @media (min-width: 600px) {
+    border-radius: $custody-radius-lg;
+    box-shadow: $custody-shadow-md;
+  }
+}
+
+.custodies-toolbar,
+.custody-show-page .table-card-header {
+  padding: 12px 14px !important;
+  border-bottom: 1px solid rgba(var(--v-border-color), 0.15);
+  @media (min-width: 600px) { padding: 14px 18px !important; }
+  @media (min-width: 960px) { padding: 16px 20px !important; }
+}
+
+.custodies-table-wrapper,
+.custody-show-page .table-wrapper {
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+  margin-inline: -2px;
+  padding-inline: 2px;
+  border-radius: 0 0 $custody-radius $custody-radius;
+  @media (min-width: 600px) { border-radius: 0 0 $custody-radius-lg $custody-radius-lg; }
+}
+
+.custodies-index-page .custodies-table-wrapper :deep(.v-table),
+.custodies-index-page .custodies-table-wrapper :deep(table) {
+  min-width: 720px;
+  @media (max-width: #{$custody-bp-xs}) { min-width: 640px; }
+}
+
+// جدول البيانات: عناوين وصفوف أوضح
+.custodies-index-page .data-table-enhanced :deep(thead th),
+.custody-show-page .table-wrapper :deep(thead th) {
+  font-size: 0.75rem;
+  font-weight: 600;
+  text-transform: none;
+  letter-spacing: 0.02em;
+  padding: 10px 12px;
+  background: rgba(var(--v-theme-surface), 0.6);
+  white-space: nowrap;
+  @media (min-width: 600px) { font-size: 0.8125rem; padding: 12px 14px; }
+}
+
+.custodies-index-page .data-table-enhanced :deep(tbody td),
+.custody-show-page .table-wrapper :deep(tbody td) {
+  padding: 10px 12px;
+  font-size: 0.875rem;
+  vertical-align: middle;
+  @media (min-width: 600px) { padding: 12px 14px; }
+}
+
+.custodies-index-page .data-table-enhanced :deep(tbody tr),
+.custody-show-page .table-wrapper :deep(tbody tr) {
+  transition: background-color 0.15s ease;
+}
+
+.custodies-index-page .data-table-enhanced :deep(tbody tr:hover),
+.custody-show-page .table-wrapper :deep(tbody tr:hover) {
+  background: rgba(var(--v-theme-primary), 0.05);
+}
+
+.custodies-index-page .custodies-data-table :deep(.v-table__wrapper) {
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+}
+
+.custodies-index-page .custody-code-chip,
+.custodies-index-page .custody-status-chip {
+  font-weight: 600;
+  letter-spacing: 0.01em;
+}
+
+.custodies-index-page .custody-amount {
+  font-variant-numeric: tabular-nums;
+}
+
+.custodies-index-page .custody-expenses-cell,
+.custodies-index-page .custody-remaining {
+  font-variant-numeric: tabular-nums;
+}
+
+// ─── أزرار (لمس وتجاوب) ───
+.custody-action-btn,
+.custody-show-page .header-actions .v-btn,
+.custody-create-page .back-btn,
+.custody-edit-page .back-btn,
+.custody-employee-file-page .back-btn,
+.custody-employee-show-page .back-btn {
+  min-height: 44px;
+  min-width: 44px;
+  border-radius: $custody-radius-sm;
+  font-weight: 600;
+  @media (max-width: #{$custody-bp-xs}) {
+    padding-inline: 10px;
+    font-size: 0.8125rem;
+  }
+}
+
+// ─── صفحة التفاصيل (Show): شبكة المعلومات والبطاقات ───
+.custody-show-page .info-grid {
+  gap: 12px;
+  @media (min-width: 600px) { gap: 16px; }
+  @media (min-width: 960px) { gap: 20px; }
+}
+
+.custody-show-page .info-card {
+  border-radius: $custody-radius;
+  padding: 14px 16px;
+  border: 1px solid rgba(var(--v-border-color), 0.2);
+  box-shadow: $custody-shadow;
+  @media (min-width: 600px) {
+    border-radius: $custody-radius-lg;
+    padding: 18px 20px;
+    box-shadow: $custody-shadow-md;
+  }
+}
+
+.custody-show-page .debt-alert {
+  border-radius: $custody-radius-sm;
+  @media (min-width: 600px) { border-radius: $custody-radius; }
+}
+
+// ─── صفحة إنشاء/تعديل ───
+.custody-create-card,
+.custody-edit-card,
+.custody-employee-file-card,
+.custody-employee-show-card {
+  border-radius: $custody-radius;
+  overflow: hidden;
+  box-shadow: $custody-shadow;
+  border: 1px solid rgba(var(--v-border-color), 0.2);
+  @media (min-width: 600px) {
+    border-radius: $custody-radius-lg;
+    box-shadow: $custody-shadow-md;
+  }
+}
+
+.custody-create-page .custody-create-header,
+.custody-edit-page .custody-edit-header {
+  padding: 14px 16px !important;
+  @media (min-width: 600px) { padding: 18px 22px !important; }
+}
+
+// ─── ملف العهدة للموظفين: بطاقات الموظفين (موبايل) ───
+.custody-employee-file-page .employee-card {
+  border-radius: $custody-radius-sm;
+  border: 1px solid rgba(var(--v-border-color), 0.2);
+  box-shadow: $custody-shadow;
+  transition: box-shadow 0.2s ease;
+}
+
+.custody-employee-file-page .employee-card:active,
+.custody-employee-file-page .employee-card:hover {
+  box-shadow: $custody-shadow-md;
+}
+
+// ─── ملف موظف واحد: بطاقات الملخص ───
+.custody-employee-show-page .summary-card {
+  border-radius: $custody-radius-sm;
+  border: 1px solid rgba(var(--v-border-color), 0.2);
+  box-shadow: $custody-shadow;
+  transition: box-shadow 0.2s ease;
+}
+
+.custody-employee-show-page .summary-card .summary-card-inner {
+  padding: 10px 12px !important;
+  @media (min-width: 600px) { padding: 14px 16px !important; }
+}
+
+.custody-employee-show-page .summary-value {
+  font-size: 0.9rem;
+  @media (min-width: 480px) { font-size: 1rem; }
+  @media (min-width: 600px) { font-size: 1.15rem; }
+}
+
+.custody-employee-show-page .custody-detail-card {
+  border-radius: $custody-radius;
+  border: 1px solid rgba(var(--v-border-color), 0.2);
+  box-shadow: $custody-shadow;
+}
+
+// ─── منع تجاوز العرض على الشاشات الصغيرة ───
+@media (max-width: #{$custody-bp-sm}) {
+  .custodies-index-page,
+  .custody-show-page,
+  .custody-create-page,
+  .custody-edit-page,
+  .custody-employee-file-page,
+  .custody-employee-show-page {
+    padding-inline: 10px;
+  }
+}
+
+@media (max-width: #{$custody-bp-xs}) {
+  .custodies-index-page,
+  .custody-show-page,
+  .custody-create-page,
+  .custody-edit-page,
+  .custody-employee-file-page,
+  .custody-employee-show-page {
+    padding-inline: 8px;
+  }
+}

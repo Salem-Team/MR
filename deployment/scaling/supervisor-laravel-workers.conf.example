@@ -1,0 +1,30 @@
+; =============================================================================
+; Supervisor (Ubuntu VPS): multiple Laravel queue workers + optional scheduler
+; Path: /etc/supervisor/conf.d/laravel-workers.conf
+; sudo supervisorctl reread && sudo supervisorctl update
+; =============================================================================
+
+[program:laravel-worker-default]
+process_name=%(program_name)s_%(process_num)02d
+command=php /var/www/dar-elkhebra-crm/artisan queue:work redis --sleep=3 --tries=3 --max-time=3600 --queue=default,notifications,low
+autostart=true
+autorestart=true
+stopasgroup=true
+killasgroup=true
+user=www-data
+numprocs=3
+redirect_stderr=true
+stdout_logfile=/var/www/dar-elkhebra-crm/storage/logs/worker.log
+stopwaitsecs=3600
+
+; Optional: high-throughput second group with different queue weights
+; [program:laravel-worker-notifications]
+; command=php /var/www/dar-elkhebra-crm/artisan queue:work redis --queue=notifications --sleep=1 --tries=3
+; ...
+
+; [program:laravel-scheduler]
+; command=/bin/bash -c "while true; do php /var/www/dar-elkhebra-crm/artisan schedule:run --verbose --no-interaction; sleep 60; done"
+; autostart=true
+; autorestart=true
+; user=www-data
+; stdout_logfile=/var/www/dar-elkhebra-crm/storage/logs/scheduler.log

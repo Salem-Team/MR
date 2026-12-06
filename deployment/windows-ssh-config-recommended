@@ -1,0 +1,21 @@
+# Copy to %USERPROFILE%\.ssh\config (or merge Host blocks)
+#
+# After one-time install of id_ed25519.pub on the server, `ssh my-server` uses no password and no passphrase.
+
+Host github.com
+  HostName github.com
+  User git
+  IdentityFile ~/.ssh/id_ed25519
+  IdentitiesOnly yes
+
+Host my-server
+  HostName 62.72.23.5
+  User root
+  IdentityFile ~/.ssh/id_ed25519
+  IdentitiesOnly yes
+
+Host my-server-secure
+  HostName 62.72.23.5
+  User root
+  IdentityFile ~/.ssh/id_ed25519_server
+  IdentitiesOnly yes

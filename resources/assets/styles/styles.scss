@@ -1,0 +1,980 @@
+// ═══════════════════════════════════════════════════════════════════════════════
+// Global UI/UX — Enterprise SaaS (Project-Wide)
+// Phases 2–10: Responsive, mobile-first, grid, tables, forms, modals, a11y.
+// Cards, Tables, Forms, Dropdowns, Modals, Notifications, RTL, Polish
+//
+// Audit breakpoints: 1440 | 1280 | 1200 | 1024 | 992 | 768 | 576 | 480 | <480
+// Core vars (--app-gutter-x): 360 | 480 | 576 | 600 | 768 | 920 | 992 | 1024 | 1200 | 1280 | 1440
+// • 920px: Sidebar overlay; main full width. • Grid: 1<768 | 2@768 | 3@1024 | 4@1280
+// ═══════════════════════════════════════════════════════════════════════════════
+
+@use "./enterprise-design-tokens";
+
+// ─── Theme consistency: Vuetify theme drives colors; no inline styles (CSP-safe) ───
+html.v-theme--light,
+html[data-theme="light"] {
+  color-scheme: light;
+}
+html.v-theme--dark,
+html[data-theme="dark"] {
+  color-scheme: dark;
+}
+
+/* Base canvas: canonical --bg / --text (synced from JS + design tokens) — fixes invalid rgb(var(--v-theme-*)) cascades */
+html {
+  background-color: var(--bg);
+  color: var(--text);
+}
+body {
+  background-color: var(--bg);
+  color: var(--text);
+}
+
+.v-application {
+  /* ‎--bg/--text‎ أولاً: شفاء ذاتي إذا تعطّلت قيم Vuetify على الحاوية أو خارج ‎.v-application‎ */
+  background: var(--bg, var(--app-bg, rgb(var(--v-theme-background)))) !important;
+  color: var(--text, var(--app-on-surface, rgb(var(--v-theme-on-surface)))) !important;
+}
+
+/* الوضع الداكن: fallback لون نص إذا تعطّل أحد متغيرات Vuetify على الحاوية */
+html.v-theme--dark .v-application,
+html[data-theme="dark"] .v-application {
+  color: var(--text, var(--app-on-surface, rgb(var(--v-theme-on-surface, 249 250 251)))) !important;
+}
+
+// ─── 0. LAYOUT SAFETY (Phases 2–3): Never exceed viewport ───
+html {
+  overflow-x: hidden;
+  max-width: 100vw;
+  width: 100%;
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+}
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+}
+/* Reduce double-tap zoom delay on interactive controls (mobile Safari/Chrome; does not block pinch-zoom on page) */
+a, button, [role="button"], .v-btn {
+  touch-action: manipulation;
+}
+body {
+  overflow-x: hidden;
+  max-width: 100vw;
+  width: 100%;
+  min-width: 0;
+}
+#app,
+.v-application,
+.v-application__wrap {
+  min-width: 0;
+  max-width: 100%;
+  width: 100%;
+  overflow-x: hidden;
+}
+.app-layout,
+.v3-enterprise-layout,
+.app-layout__main,
+.v3-main-frame,
+.layout-page-content {
+  max-width: 100%;
+  min-width: 0;
+  overflow-x: hidden;
+}
+
+/* تخطيط أفقي: مساحة فوق الشريط السفلي للموبايل */
+@media (max-width: 919px) {
+  .layout-wrapper.layout-nav-type-horizontal .layout-page-content {
+    padding-bottom: calc(var(--app-mobile-bottom-nav-height, 60px) + env(safe-area-inset-bottom, 0px) + 12px);
+  }
+  .layout-wrapper.layout-nav-type-horizontal .layout-footer {
+    padding-bottom: calc(var(--app-mobile-bottom-nav-height, 60px) + env(safe-area-inset-bottom, 0px));
+  }
+}
+.v3-main-frame > * {
+  min-width: 0;
+  max-width: 100%;
+}
+// Tables: scroll horizontally inside card instead of breaking page
+.v-table__wrapper,
+.v-data-table .v-table__wrapper,
+.v-data-table-server .v-table__wrapper {
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+  max-width: 100%;
+}
+/* لا تضع min-width:0 على الجدول نفسه — يُفرغ أعمدة العربية إلى عرض حرف واحد مع flex/RTL */
+// من 1300px للموبايل: الجداول والكروت داخل المحتوى لا تكسر العرض
+@media (max-width: 1300px) {
+  .v3-main-frame .v-card,
+  .layout-page-content .v-card,
+  .form-page-layout .v-card,
+  .index-page-layout .v-card,
+  .show-page-layout .v-card,
+  .premium-page-container .v-card,
+  .enterprise-dashboard .v-card {
+    max-width: 100%;
+    min-width: 0;
+    overflow: hidden;
+  }
+  // Fallback (without :has) for older browser engines
+  .v3-main-frame .v-card.v-card--table-scroll,
+  .layout-page-content .v-card.v-card--table-scroll,
+  .form-page-layout .v-card.v-card--table-scroll,
+  .index-page-layout .v-card.v-card--table-scroll,
+  .show-page-layout .v-card.v-card--table-scroll,
+  .premium-page-container .v-card.v-card--table-scroll,
+  .enterprise-dashboard .v-card.v-card--table-scroll {
+    overflow-x: auto;
+    overflow-y: visible;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  @supports selector(:has(*)) {
+    /* كروت تحتوي جداول أو حقول اختيار: نتجنب قصّ المحتوى داخل الفلتر/النماذج */
+    .v3-main-frame .v-card:has(.v-table__wrapper, .v-data-table, .v-data-table-server, .v-select, .v-autocomplete, .v-combobox),
+    .layout-page-content .v-card:has(.v-table__wrapper, .v-data-table, .v-data-table-server, .v-select, .v-autocomplete, .v-combobox),
+    .form-page-layout .v-card:has(.v-table__wrapper, .v-data-table, .v-data-table-server, .v-select, .v-autocomplete, .v-combobox),
+    .index-page-layout .v-card:has(.v-table__wrapper, .v-data-table, .v-data-table-server, .v-select, .v-autocomplete, .v-combobox),
+    .show-page-layout .v-card:has(.v-table__wrapper, .v-data-table, .v-data-table-server, .v-select, .v-autocomplete, .v-combobox),
+    .premium-page-container .v-card:has(.v-table__wrapper, .v-data-table, .v-data-table-server, .v-select, .v-autocomplete, .v-combobox),
+    .enterprise-dashboard .v-card:has(.v-table__wrapper, .v-data-table, .v-data-table-server, .v-select, .v-autocomplete, .v-combobox) {
+      overflow-x: auto;
+      overflow-y: visible;
+      -webkit-overflow-scrolling: touch;
+    }
+  }
+  .v3-main-frame .v-row > .v-col,
+  .form-page-layout .v-row > .v-col,
+  .index-page-layout .v-row > .v-col,
+  .show-page-layout .v-row > .v-col,
+  .premium-page-container .v-row > .v-col,
+  .enterprise-dashboard .v-row > .v-col {
+    min-width: 0;
+  }
+}
+
+// Select visibility baseline: prevent collapsed width and ultra-faint outline in production bundles
+.v3-main-frame .v-select,
+.v3-main-frame .v-autocomplete,
+.v3-main-frame .v-combobox,
+.layout-page-content .v-select,
+.layout-page-content .v-autocomplete,
+.layout-page-content .v-combobox {
+  min-inline-size: 10rem;
+}
+
+.v3-main-frame .v-select .v-field__outline,
+.v3-main-frame .v-autocomplete .v-field__outline,
+.v3-main-frame .v-combobox .v-field__outline,
+.layout-page-content .v-select .v-field__outline,
+.layout-page-content .v-autocomplete .v-field__outline,
+.layout-page-content .v-combobox .v-field__outline {
+  --v-field-border-opacity: 0.24 !important;
+}
+
+// Keep filter toolbars responsive while preserving visible inputs
+.table-toolbar .v-select,
+.table-toolbar .v-autocomplete,
+.table-toolbar .v-combobox,
+.filters-bar .v-select,
+.filters-bar .v-autocomplete,
+.filters-bar .v-combobox {
+  flex: 1 1 12rem;
+  min-inline-size: 10rem;
+}
+
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  [class*="glass"],
+  [class*="frosted"],
+  .glass-list {
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+    background: rgba(var(--v-theme-surface), 0.98) !important;
+  }
+}
+// Mobile: touch targets and readable text
+@media (max-width: 599px) {
+  .v-btn { min-height: var(--app-touch-target, 44px); min-width: var(--app-touch-target, 44px); }
+  .v-list-item { min-height: 48px; }
+  .v-field .v-field__input { font-size: 16px; } // avoids zoom on focus (iOS)
+}
+
+// موبايل/تابلت (مع شريط التنقل 920px): حقول رفع الملفات أسهل لمساً وعرضاً كاملاً
+@media (max-width: 919px) {
+  .v-file-input {
+    width: 100%;
+    max-width: 100%;
+  }
+  .v-file-input .v-field {
+    min-height: 48px;
+  }
+}
+
+// خفيف وسريع: تغذية راجعة عند اللمس (لا يغيّر منطق الأزرار)
+.v-btn:not(:disabled):active,
+.v-list-item:not(.v-list-item--disabled):active {
+  transform: scale(0.98);
+  transition: transform var(--ds-transition-fast, 150ms ease);
+}
+
+// ─── Sidebar: أبداً لا في المنتصف — دائماً على الحافة (يمين RTL / يسار LTR) ───
+.app-layout {
+  justify-content: flex-start !important;
+  align-items: stretch !important;
+}
+.app-layout__sidebar-wrap {
+  margin-inline-start: 0 !important;
+  margin-inline-end: 0 !important;
+  margin-left: 0 !important;
+  margin-right: 0 !important;
+}
+.sidebar {
+  margin-left: 0 !important;
+  margin-right: 0 !important;
+  margin-inline-start: 0 !important;
+  margin-inline-end: 0 !important;
+}
+
+// ─── CRITICAL: 920px breakpoint (sidebar becomes overlay) ───
+@media (max-width: 919px) {
+  .app-layout__main {
+    width: 100% !important;
+    max-width: 100vw !important;
+    min-width: 0 !important;
+  }
+  .v3-main-frame {
+    padding-inline: var(--app-gutter-x, 16px) !important;
+    box-sizing: border-box;
+  }
+  .v3-master-navbar,
+  .v3-master-navbar > *,
+  .navbar-inner,
+  .header-left,
+  .header-center,
+  .header-right {
+    min-width: 0;
+    max-width: 100%;
+  }
+  .header-left,
+  .header-right {
+    overflow: hidden;
+  }
+  .action-group,
+  .navbar-actions {
+    flex-wrap: nowrap;
+    min-width: 0;
+    gap: 6px;
+  }
+  .header-center .command-search,
+  .header-center .command-search input {
+    min-width: 0;
+    max-width: 100%;
+  }
+}
+
+// When sidebar overlay is open on mobile: prevent background scroll
+body.sidebar-overlay-open {
+  overflow: hidden;
+  touch-action: none;
+}
+
+// هدف Teleport للسايدبار: طبقة فوق المحتوى والشريط السفلي دون أكل النقرات خارج الدرج
+.app-sidebar-portal {
+  position: fixed;
+  inset: 0;
+  /* فوق الشريط السفلي (~1002) وتحت الحوارات المعتادة لـ Vuetify (~2400+) */
+  z-index: 2200;
+  pointer-events: none;
+}
+
+.app-sidebar-portal > * {
+  pointer-events: auto;
+}
+
+// ─── 1. Cards (Phase 5) ───
+.v-card {
+  border-radius: var(--ds-radius-card, 12px) !important;
+  border: 1px solid var(--ds-card-border);
+  transition: box-shadow var(--ds-transition-base), border-color var(--ds-transition-base);
+  /* Premium SaaS: lift on hover — !important overrides enterprise `.v-card` base shadow */
+  &:hover {
+    box-shadow: 0 4px 18px rgba(0, 0, 0, 0.05), 0 2px 6px rgba(0, 0, 0, 0.04) !important;
+    border-color: rgba(var(--v-theme-on-surface), 0.1);
+  }
+  &:focus-within {
+    border-color: rgba(var(--v-theme-primary), 0.28);
+    box-shadow: 0 0 0 2px rgba(var(--v-theme-primary), 0.1) !important;
+  }
+}
+.v-theme--dark .v-card:hover {
+  box-shadow: 0 4px 22px rgba(0, 0, 0, 0.28), 0 2px 8px rgba(0, 0, 0, 0.2) !important;
+  border-color: rgba(var(--v-theme-on-surface), 0.14);
+}
+.v-card-text, .v-card-item { color: rgb(var(--v-theme-on-surface)); }
+.v-card-subtitle { color: rgba(var(--v-theme-on-surface), 0.7); }
+.v-card-title { font-weight: 600; font-size: var(--ds-font-card-title, 1.0625rem); line-height: 1.3; }
+
+// ─── 2. Tables (Phase 7) + Arabic typography (system-wide) ───
+// منع overflow-wrap:anywhere الموروث من الحاويات على نص الجدول — يكسر الكلمات العربية حرفاً حرفاً في أعمدة ضيقة
+.v-data-table,
+.v-data-table-server {
+  word-break: normal;
+  overflow-wrap: break-word;
+}
+.v-table,
+.v-data-table .v-table,
+.v-data-table-server .v-table {
+  table-layout: auto;
+  width: 100%;
+}
+.v-table,
+.v-data-table .v-table,
+.v-data-table-server .v-table {
+  th {
+    background: var(--ds-table-header-bg) !important;
+    color: rgba(var(--v-theme-on-surface), var(--v-high-emphasis-opacity)) !important;
+    font-size: 0.8125rem;
+    font-weight: 600;
+    letter-spacing: 0.03em;
+    text-transform: none;
+    padding-block: 14px 12px;
+    padding-inline: 16px 24px;
+    border-bottom: 1px solid rgba(var(--v-theme-on-surface), 0.1);
+    white-space: nowrap;
+    word-break: normal;
+    overflow-wrap: normal;
+  }
+  tbody tr {
+    transition: background var(--ds-transition-fast);
+    &:hover { background: var(--ds-table-row-hover) !important; }
+  }
+  td {
+    padding-block: 12px 14px;
+    padding-inline: 16px 24px;
+    font-size: 0.9375rem;
+    vertical-align: middle;
+    word-break: normal;
+    overflow-wrap: break-word;
+    line-height: 1.5;
+    hyphens: none;
+  }
+}
+[dir="rtl"] .v-table th, [dir="rtl"] .v-table td,
+[dir="rtl"] .v-data-table .v-table th, [dir="rtl"] .v-data-table .v-table td,
+[dir="rtl"] .v-data-table-server .v-table th, [dir="rtl"] .v-data-table-server .v-table td {
+  text-align: right;
+}
+/* خلايا Vuetify 3: منع الكسر الحرفي للعربية؛ العناوين دف واحد + تمرير أفقي للجدول */
+.v-data-table__td,
+.v-data-table__th {
+  font-size: 0.9375rem;
+  word-break: normal !important;
+  line-height: 1.5;
+  hyphens: none;
+  min-width: 3.25rem;
+}
+.v-data-table__td {
+  overflow-wrap: break-word;
+}
+.v-data-table__th {
+  white-space: nowrap;
+  overflow-wrap: normal;
+}
+.v-data-table__td .v-chip,
+.v-data-table__td .v-btn {
+  word-break: normal;
+  flex-shrink: 0;
+}
+
+// ─── 2b. VTimeline — عمود «المقابل» (التاريخ، منذ X…) لا يُضغط بعرض حرف واحد مع RTL / grid
+// يظهر في Clients/Show وأي صفحة تستخدم #opposite على VTimelineItem
+.v-timeline--vertical.v-timeline {
+  .v-timeline-item__opposite {
+    flex: 0 0 auto !important;
+    min-width: 6.75rem !important;
+    width: max-content !important;
+    max-width: min(46vw, 11rem);
+    padding-inline: 6px 10px;
+    box-sizing: border-box;
+    word-break: normal !important;
+    overflow-wrap: normal;
+    line-height: 1.45;
+    align-self: flex-start;
+    hyphens: none;
+  }
+  .v-timeline-item__opposite * {
+    word-break: normal !important;
+    overflow-wrap: normal;
+  }
+  /* تواريخ قصيرة / نسبية: سطر واحد مقروء */
+  .v-timeline-item__opposite .text-caption,
+  .v-timeline-item__opposite .client-label {
+    white-space: nowrap;
+    display: inline-block;
+    max-width: 100%;
+  }
+}
+@media (max-width: 599px) {
+  .v-timeline--vertical.v-timeline .v-timeline-item__opposite {
+    min-width: 5.75rem !important;
+    max-width: min(52vw, 10rem);
+  }
+  .v-timeline--vertical.v-timeline .v-timeline-item__opposite .text-caption,
+  .v-timeline--vertical.v-timeline .v-timeline-item__opposite .client-label {
+    white-space: normal;
+  }
+}
+
+// ─── 3. Buttons (states: hover, active, disabled) ───
+.v-btn:not(.v-btn--disabled) {
+  transition: transform var(--ds-transition-fast), background-color var(--ds-transition-fast), box-shadow var(--ds-transition-fast);
+  &:active { transform: scale(0.98); }
+}
+.v-btn--disabled { opacity: 0.5; cursor: not-allowed; }
+
+// ─── 4. Inputs / Fields (Phase 8) — حدود واضحة Light/Dark، Focus بلون Primary ───
+.v-field--variant-outlined .v-field__outline { border-radius: var(--ds-radius-input, 8px); }
+.v-field--variant-outlined .v-field__outline::before { border-color: var(--ds-border); }
+.v-field--focused .v-field__outline::after { border-color: var(--ds-primary); }
+.v-messages { padding-inline-start: 0; margin-top: 4px; font-size: 0.8125rem; line-height: 1.35; }
+.v-field--error .v-messages { color: rgb(var(--v-theme-error)); }
+.v-input .v-label { font-weight: 500; }
+
+// مسافة مريحة بين التسمية والحقل في كل النظام (احترافي)
+.v-input .v-label { margin-block-end: 0.375rem; }
+.v-field--variant-outlined .v-field__field { padding-block-start: 12px; }
+.app-field-label,
+.label-above-input { margin-block-end: 0.5rem; }
+@media (min-width: 600px) {
+  .app-field-label,
+  .label-above-input { margin-block-end: 0.625rem; }
+}
+
+// ─── 5. Chips / Badges ───
+.v-chip {
+  border-radius: 9999px;
+  font-weight: 500;
+  transition: opacity var(--ds-transition-fast);
+  &:hover:not(.v-chip--disabled) { opacity: 0.92; }
+}
+.v-badge .v-badge__badge { font-weight: 600; font-size: 0.6875rem; }
+
+// ─── 6. Alerts ───
+.v-alert { border-radius: var(--ds-radius-md, 12px); border: 1px solid transparent; }
+.v-alert--variant-tonal { border-color: rgba(var(--v-theme-current), 0.2); }
+
+// ─── 7. Modals / Dialogs ───
+.v-dialog .v-overlay__content {
+  border-radius: var(--ds-radius-lg, 16px);
+  overflow: hidden;
+  box-shadow: var(--ds-shadow-lg);
+}
+
+// ─── 8. Dropdowns / Menus (filters, actions) ───
+.v-overlay__content .v-list {
+  border-radius: var(--ds-radius-md, 12px);
+  padding: var(--ds-space-2, 8px);
+}
+.v-list-item {
+  border-radius: var(--ds-radius-sm, 8px);
+  transition: background var(--ds-transition-fast);
+  min-height: 44px;
+}
+.v-list-item:hover { background: rgba(var(--v-theme-on-surface), var(--ds-state-hover, 0.06)); }
+.v-menu .v-overlay__content { box-shadow: var(--ds-shadow-lg); border: 1px solid var(--ds-card-border); }
+
+// ─── 9. RTL (Phase 10) ───
+[dir="rtl"] {
+  .v-list-item__prepend, .v-list-item__append { margin-inline: 0 16px; }
+  .v-breadcrumbs .v-breadcrumbs-divider { transform: scaleX(-1); }
+  .v-data-table-header__content {
+    flex-direction: row-reverse;
+    flex-wrap: nowrap;
+    gap: 0.35rem;
+    min-width: min-content;
+  }
+  .v-table th .v-data-table-header__content { justify-content: flex-start; }
+}
+html[dir="rtl"] { direction: rtl; text-align: right; }
+html[dir="rtl"] body { direction: rtl; text-align: right; }
+html[dir="rtl"] .v-application { direction: rtl; text-align: right; }
+/* روابط / معرّفات طويلة فقط — لا تُطبَّق على الجدول كله (كانت تكسر العربية في الخلايا) */
+html[dir="rtl"] .layout-page-content a,
+html[dir="rtl"] .v3-main-frame a {
+  overflow-wrap: anywhere;
+  word-break: break-all;
+}
+html[dir="rtl"] .layout-page-content p,
+html[dir="rtl"] .v3-main-frame p,
+html[dir="rtl"] .layout-page-content .text-body-1,
+html[dir="rtl"] .v3-main-frame .text-body-1 {
+  overflow-wrap: break-word;
+  word-break: normal;
+}
+
+// ─── 10. Pagination ───
+.v-pagination .v-pagination__item, .v-pagination__prev, .v-pagination__next {
+  min-width: 40px; min-height: 40px; border-radius: var(--ds-radius-sm, 8px);
+}
+[dir="rtl"] .v-pagination__prev .v-icon, [dir="rtl"] .v-pagination__next .v-icon { transform: rotate(180deg); }
+
+// ─── 11. Tabs ───
+.v-tab { font-weight: 500; text-transform: none; transition: color var(--ds-transition-fast); }
+.v-tab--selected { font-weight: 600; }
+
+// ─── 12. No horizontal overflow ───
+.v-application, .layout-wrapper, .app-layout { max-width: 100%; overflow-x: hidden; }
+
+// ─── 12b. Long monospace / log content — scroll inside card, not the whole page ───
+.v-application pre,
+.v3-main-frame pre,
+.layout-page-content pre {
+  max-width: 100%;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+}
+.v-application :not(pre) > code,
+.v3-main-frame :not(pre) > code {
+  word-break: break-word;
+  overflow-wrap: anywhere;
+}
+
+// ─── 13. Empty state (unified) ───
+.v-data-table-server .v-data-table__empty-wrapper,
+.v-data-table .v-data-table__empty-wrapper,
+.v-list .v-list-item--disabled {
+  padding: var(--ds-space-8, 32px) var(--ds-space-6, 24px);
+  text-align: center;
+  color: var(--ds-text-secondary);
+  font-size: var(--app-font-body-sm, 0.9375rem);
+  line-height: var(--ds-line-height-body, 1.6);
+}
+.ds-empty-state,
+.empty-state {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  padding: var(--ds-space-10, 40px) var(--ds-space-6, 24px);
+  color: var(--ds-text-secondary);
+}
+.ds-empty-state__icon,
+.empty-state-icon {
+  font-size: 3rem;
+  opacity: 0.5;
+  margin-bottom: var(--ds-space-4, 16px);
+}
+.ds-empty-state__title,
+.empty-state-desc:first-child {
+  font-size: var(--ds-font-card-title, 1.0625rem);
+  font-weight: 600;
+  color: var(--ds-text-primary);
+  margin-bottom: var(--ds-space-2, 8px);
+}
+
+// ─── 13b. Error state (cards/tables) ───
+.ds-error-state {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  padding: var(--ds-space-10, 40px) var(--ds-space-6, 24px);
+  color: var(--ds-error);
+}
+.ds-error-state__icon { font-size: 2.5rem; opacity: 0.9; margin-bottom: var(--ds-space-4, 16px); }
+.ds-error-state__title {
+  font-size: var(--ds-font-card-title, 1.0625rem);
+  font-weight: 600;
+  color: var(--ds-text-primary);
+  margin-bottom: var(--ds-space-2, 8px);
+}
+.ds-error-state__text { font-size: var(--app-font-body-sm); color: var(--ds-text-secondary); }
+
+// ─── 13c. Skeleton loaders (consistent with design tokens) ───
+.v-skeleton-loader__bone {
+  background: var(--ds-hover-bg) !important;
+  border-radius: var(--ds-radius-sm, 8px);
+}
+.v-theme--dark .v-skeleton-loader__bone {
+  background: var(--ds-hover-bg) !important;
+}
+.app-skeleton-card {
+  padding: var(--ds-space-6, 24px);
+  border-radius: var(--ds-radius-card, 12px);
+  border: 1px solid var(--ds-card-border);
+}
+.app-skeleton-line { height: 1rem; border-radius: var(--ds-radius-xs, 4px); margin-bottom: var(--ds-space-2, 8px); }
+.app-skeleton-line:last-child { width: 60%; margin-bottom: 0; }
+
+// ─── 13d. Dashboard form/list pages (Create/Edit/Index) — UI/UX موحد ───
+.form-page-layout,
+.index-page-layout {
+  padding: var(--ds-space-4, 16px);
+  min-height: 60vh;
+  max-width: 100%;
+  box-sizing: border-box;
+  background: radial-gradient(ellipse at top right, rgba(var(--v-theme-primary), 0.06) 0%, transparent 50%),
+              radial-gradient(ellipse at bottom left, rgba(var(--v-theme-primary), 0.04) 0%, transparent 50%);
+}
+@media (min-width: 600px) {
+  .form-page-layout,
+  .index-page-layout { padding: var(--ds-space-5, 20px); }
+}
+@media (min-width: 960px) {
+  .form-page-layout,
+  .index-page-layout { padding: var(--ds-space-6, 24px); }
+}
+@media (min-width: 1280px) {
+  .form-page-layout,
+  .index-page-layout { padding: var(--ds-space-8, 32px); }
+}
+
+.page-header-wrapper {
+  margin-bottom: var(--ds-space-6, 24px);
+}
+.page-header-wrapper .hero-card {
+  background: linear-gradient(135deg, rgb(var(--v-theme-primary)) 0%, rgba(var(--v-theme-primary), 0.88) 100%) !important;
+  border-radius: var(--ds-radius-lg, 16px);
+  box-shadow: 0 4px 20px rgba(var(--v-theme-primary), 0.25);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  overflow: hidden;
+  position: relative;
+}
+.page-header-wrapper .hero-card::after {
+  content: '';
+  position: absolute;
+  top: -40px;
+  right: -40px;
+  width: min(160px, 40vmin);
+  height: min(160px, 40vmin);
+  background: rgba(255, 255, 255, 0.08);
+  border-radius: 50%;
+  pointer-events: none;
+}
+.page-header-wrapper .header-icon-box {
+  width: 56px;
+  height: 56px;
+  min-width: 56px;
+  border-radius: var(--ds-radius-md, 12px);
+  background: rgba(255, 255, 255, 0.18);
+  backdrop-filter: blur(8px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+@media (min-width: 600px) {
+  .page-header-wrapper .header-icon-box { width: 64px; height: 64px; min-width: 64px; }
+}
+.page-header-wrapper .header-btn {
+  border-radius: var(--ds-radius-sm, 8px);
+  text-transform: none;
+  font-weight: 600;
+}
+
+.glass-card {
+  background: rgb(var(--v-theme-surface)) !important;
+  border: 1px solid rgba(var(--v-theme-on-surface), 0.08) !important;
+  border-radius: var(--ds-radius-lg, 16px) !important;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04);
+  transition: box-shadow 0.2s ease, border-color 0.2s ease;
+}
+.glass-card:hover {
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.06);
+  border-color: rgba(var(--v-theme-on-surface), 0.12) !important;
+}
+.glass-card.border-primary {
+  border-top: 3px solid rgb(var(--v-theme-primary)) !important;
+}
+
+.form-page-layout .section-title {
+  padding-block-end: var(--ds-space-3, 12px);
+  margin-block-end: var(--ds-space-4, 16px);
+  border-block-end: 1px solid rgba(var(--v-theme-on-surface), 0.08);
+}
+.form-page-layout .section-title .v-icon { flex-shrink: 0; }
+.form-page-layout .section-title h2,
+.form-page-layout .section-title .section-title__heading {
+  margin: 0;
+  font-size: 1.0625rem;
+  font-weight: 700;
+  color: rgb(var(--v-theme-on-surface));
+  letter-spacing: 0;
+}
+
+.form-page-layout .v-card-text {
+  padding: var(--ds-space-5, 20px) !important;
+}
+@media (min-width: 600px) {
+  .form-page-layout .v-card-text { padding: var(--ds-space-6, 24px) !important; }
+}
+@media (min-width: 960px) {
+  .form-page-layout .v-card-text { padding: var(--ds-space-8, 32px) !important; }
+}
+
+.form-page-layout .v-row { --v-row-gutter: 20px; }
+@media (min-width: 960px) {
+  .form-page-layout .v-row { --v-row-gutter: 24px; }
+}
+
+.form-actions-sticky {
+  position: sticky;
+  top: calc(var(--v-toolbar-height, 64px) + 16px);
+  z-index: 2;
+}
+.primary-submit-btn {
+  border-radius: var(--ds-radius-md, 12px);
+  font-weight: 700;
+  text-transform: none;
+  letter-spacing: 0;
+}
+.form-page-layout .v-btn--block { border-radius: var(--ds-radius-sm, 8px); }
+
+// ─── 13b. فروع — قوائم VSelect في portal (شاشات كبيرة + موبايل) ───
+.branches-toolbar-select-overlay.v-overlay__content {
+  min-width: max(var(--v-overlay-anchor-width, 0px), 10rem);
+  max-width: min(22rem, calc(100vw - 1.5rem));
+}
+.branch-form-select-overlay.v-overlay__content {
+  min-width: max(var(--v-overlay-anchor-width, 0px), 100%);
+  max-width: min(28rem, calc(100vw - 1.5rem));
+}
+
+// ─── 14. Snackbar / Notifications ───
+.v-snackbar__content { font-size: 0.9375rem; line-height: 1.45; font-weight: 500; }
+.v-snackbar .v-btn { font-weight: 600; }
+
+// ─── 15. Tooltips ───
+.v-tooltip > .v-overlay__content {
+  font-size: 0.8125rem;
+  padding: 6px 10px;
+  border-radius: var(--ds-radius-sm, 8px);
+}
+
+// ─── 16. Progress ───
+.v-progress-linear, .v-progress-circular { transition: opacity var(--ds-transition-base); }
+
+// ─── 17. Focus visible (accessibility) ───
+*:focus-visible {
+  outline: var(--ds-focus-ring, 2px solid rgb(var(--v-theme-primary)));
+  outline-offset: var(--ds-focus-ring-offset, 2px);
+  border-radius: var(--ds-radius-xs, 4px);
+}
+
+// ─── 17b. Responsive: من 1300px حتى الموبايل — كل صفحات النظام ───
+@media (max-width: 1300px) {
+  .v3-main-frame,
+  .layout-page-content {
+    max-width: 100% !important;
+    min-width: 0 !important;
+    overflow-x: hidden !important;
+  }
+  .v3-main-frame > *,
+  .layout-page-content > * {
+    max-width: 100% !important;
+    min-width: 0 !important;
+  }
+  .form-page-layout,
+  .index-page-layout,
+  .show-page-layout,
+  .premium-page-container,
+  .enterprise-dashboard {
+    max-width: 100% !important;
+    min-width: 0 !important;
+    overflow-x: hidden !important;
+    box-sizing: border-box !important;
+    padding-inline: 24px !important;
+  }
+  .form-page-layout .v-card-text,
+  .glass-card .v-card-text {
+    padding: 20px !important;
+  }
+}
+
+@media (max-width: 1024px) {
+  .v3-main-frame,
+  .form-page-layout,
+  .index-page-layout,
+  .show-page-layout,
+  .premium-page-container,
+  .enterprise-dashboard {
+    padding-inline: 16px !important;
+  }
+  .form-page-layout .v-card-text,
+  .glass-card .v-card-text {
+    padding: 16px !important;
+  }
+}
+
+// ─── 18. CRITICAL: الشاشات الصغيرة (≤919px) — منع التمرير الأفقي نهائياً ───
+@media (max-width: 919px) {
+  html, body, #app, .v-application, .v-application__wrap {
+    overflow-x: hidden !important;
+    max-width: 100vw !important;
+    width: 100% !important;
+    min-width: 0 !important;
+  }
+  .app-layout,
+  .v3-enterprise-layout,
+  .app-layout__main,
+  .v3-main-frame {
+    max-width: 100vw !important;
+    overflow-x: hidden !important;
+    min-width: 0 !important;
+  }
+  .app-layout__sidebar-wrap {
+    width: 0 !important;
+    min-width: 0 !important;
+    max-width: 0 !important;
+    flex: 0 0 0 !important;
+  }
+  .v3-main-frame > * {
+    max-width: 100% !important;
+    min-width: 0 !important;
+    overflow-x: hidden !important;
+  }
+  .v3-main-frame {
+    padding-inline: 0 !important;
+  }
+  .sidebar {
+    width: min(280px, 92vw) !important;
+    max-width: 300px !important;
+    min-width: 0 !important;
+    box-sizing: border-box !important;
+  }
+  .sidebar:not(.sidebar--mobile-open) {
+    visibility: hidden !important;
+    pointer-events: none !important;
+  }
+  .sidebar.sidebar--rtl {
+    left: auto !important;
+    right: 0 !important;
+  }
+  .sidebar:not(.sidebar--rtl) {
+    left: 0 !important;
+    right: auto !important;
+  }
+  .premium-page-container,
+  .index-page-layout,
+  .show-page-layout,
+  .enterprise-dashboard,
+  .form-page-layout {
+    max-width: 100% !important;
+    padding-inline: 12px !important;
+    box-sizing: border-box !important;
+  }
+  .form-page-layout .v-card-text,
+  .glass-card .v-card-text {
+    padding: var(--ds-space-4, 16px) !important;
+  }
+}
+
+/* من 920px: السايدبار fixed — الغلاف يحجز عرضاً فقط */
+@media (min-width: 920px) {
+  .app-layout { justify-content: flex-start !important; }
+  .app-layout__sidebar-wrap {
+    flex: 0 0 var(--app-sidebar-width, 260px) !important;
+    width: var(--app-sidebar-width, 260px) !important;
+    min-width: var(--app-sidebar-width, 260px) !important;
+    max-width: var(--app-sidebar-width, 260px) !important;
+  }
+  .app-layout__main { flex: 1 1 0% !important; min-width: 0 !important; }
+}
+
+@media (max-width: 768px) {
+  .form-page-layout,
+  .index-page-layout,
+  .show-page-layout,
+  .premium-page-container,
+  .enterprise-dashboard {
+    padding-inline: 12px !important;
+  }
+  .page-header-wrapper .hero-card .v-card-text {
+    padding: 20px !important;
+  }
+}
+
+@media (max-width: 599px) {
+  .form-page-layout,
+  .index-page-layout,
+  .show-page-layout,
+  .premium-page-container,
+  .enterprise-dashboard {
+    padding-inline: 10px !important;
+  }
+  .form-page-layout .v-card-text,
+  .glass-card .v-card-text {
+    padding: 16px !important;
+  }
+  .page-header-wrapper .hero-card .v-card-text {
+    padding: 16px !important;
+  }
+  .page-header-wrapper .header-icon-box {
+    width: 48px !important;
+    height: 48px !important;
+    min-width: 48px !important;
+  }
+}
+
+@media (max-width: 480px) {
+  .form-page-layout,
+  .index-page-layout,
+  .show-page-layout,
+  .premium-page-container,
+  .enterprise-dashboard {
+    padding-inline: 10px !important;
+  }
+}
+
+@media (max-width: 374px) {
+  .form-page-layout,
+  .index-page-layout,
+  .show-page-layout,
+  .premium-page-container,
+  .enterprise-dashboard {
+    padding-inline: 8px !important;
+  }
+}
+
+// ─── Phase 10: Responsive visibility utilities (1200 | 768 | 480) ───
+// Use to hide/show by breakpoint and prevent layout breakage.
+.hide-below-1200 { @media (max-width: 1199px) { display: none !important; } }
+.hide-below-768  { @media (max-width: 767px)  { display: none !important; } }
+.hide-below-480  { @media (max-width: 479px)  { display: none !important; } }
+.show-below-1200 { @media (min-width: 1200px) { display: none !important; } }
+.show-below-768  { @media (min-width: 768px)  { display: none !important; } }
+.show-below-480  { @media (min-width: 480px)  { display: none !important; } }
+// 920px: sidebar overlay breakpoint
+.hide-below-920  { @media (max-width: 919px) { display: none !important; } }
+.show-below-920  { @media (min-width: 920px)  { display: none !important; } }
+
+// ─── كروم التطبيق (هيدر + شريط سفلي): ‎--app-chrome-bg‎ يُضبط inline على ‎html‎ من ‎app.blade.php‎ و‎applyThemeToDocument‎
+// يغلب تعارض ‎--v-theme-surface‎ أو ترتيب حزم Vue — مصدر واحد للون.
+.v3-enterprise-layout .v3-master-navbar,
+nav.mobile-bottom-nav {
+  background-color: var(--app-chrome-bg, var(--ds-surface)) !important;
+}
+
+html.v-theme--dark nav.mobile-bottom-nav,
+html[data-theme='dark'] nav.mobile-bottom-nav,
+html.dark nav.mobile-bottom-nav {
+  border-block-start: 1px solid rgba(226, 232, 240, 0.12) !important;
+  box-shadow: 0 -6px 28px rgba(0, 0, 0, 0.45) !important;
+}
+
+// ─── Inertia.js (NProgress): شريط تقدم علوي — هوية branding ───
+#nprogress {
+  pointer-events: none;
+  .bar {
+    background: var(--ds-primary, #1c75bc) !important;
+    height: 3px !important;
+  }
+  .peg {
+    box-shadow:
+      0 0 10px var(--ds-primary, #1c75bc),
+      0 0 5px var(--ds-primary, #1c75bc) !important;
+  }
+}

@@ -1,0 +1,194 @@
+# Reusable release certification gates — PHPUnit, audits, Playwright smoke, build, migration validation.
+# Called by deploy-staging, deploy-production, and release-certification workflows.
+on:
+  workflow_call:
+    inputs:
+      upload_build_artifact:
+        description: Upload public-build.tgz for VPS deploy
+        required: false
+        type: boolean
+        default: true
+    outputs:
+      certification_passed:
+        description: All gate jobs succeeded
+        value: ${{ jobs.certify.outputs.passed }}
+
+jobs:
+  composer_audit:
+    name: Gate — Composer audit
+    runs-on: [self-hosted, linux, dar-elkhebra-vps]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.2'
+          extensions: pdo, sqlite, mbstring, xml, ctype, json, bcmath
+      - run: composer install --no-interaction --prefer-dist --no-dev --optimize-autoloader
+      - run: composer audit --no-interaction
+
+  npm_audit:
+    name: Gate — npm audit (runtime high+)
+    runs-on: [self-hosted, linux, dar-elkhebra-vps]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: '.nvmrc'
+          cache: 'npm'
+      - run: npm ci
+      - name: Runtime production audit (blocking)
+        run: node scripts/ci/verify-npm-runtime-audit.mjs
+      - name: Dev/build advisory report (non-blocking)
+        run: |
+          npm audit --json > npm-audit-dev-report.json || true
+          node -e "
+            const fs = require('fs');
+            const p = 'npm-audit-dev-report.json';
+            try {
+              const d = JSON.parse(fs.readFileSync(p, 'utf8'));
+              const n = d.metadata?.vulnerabilities?.total ?? 0;
+              if (n > 0) {
+                console.log('::warning::Dev/build npm advisories (non-blocking): ' + n);
+                require('child_process').execSync('npm audit', { stdio: 'inherit' });
+              }
+            } catch (e) { /* empty report */ }
+          "
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: npm-audit-dev-report-${{ github.run_id }}
+          path: npm-audit-dev-report.json
+          if-no-files-found: ignore
+          retention-days: 90
+
+  test:
+    name: Gate — PHPUnit
+    runs-on: [self-hosted, linux, dar-elkhebra-vps]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.2'
+          extensions: pdo, sqlite, mbstring, xml, ctype, json, bcmath
+          coverage: none
+      - id: composer-cache
+        run: echo "dir=$(composer config cache-files-dir)" >> $GITHUB_OUTPUT
+      - uses: actions/cache@v4
+        with:
+          path: ${{ steps.composer-cache.outputs.dir }}
+          key: ${{ runner.os }}-composer-${{ hashFiles('**/composer.lock') }}
+          restore-keys: ${{ runner.os }}-composer-
+      - run: composer install --no-interaction --prefer-dist --optimize-autoloader
+      - run: |
+          cp .env.example .env
+          php artisan key:generate --no-interaction
+          touch database/database.sqlite
+      - run: php artisan migrate --no-interaction --force
+      - run: php artisan permissions:sync --no-interaction
+      - run: php artisan test
+
+  migration_validation:
+    name: Gate — Migration validation
+    runs-on: [self-hosted, linux, dar-elkhebra-vps]
+    needs: test
+    steps:
+      - uses: actions/checkout@v4
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.2'
+          extensions: pdo, sqlite, mbstring, xml, ctype, json, bcmath
+      - run: composer install --no-interaction --prefer-dist --optimize-autoloader
+      - run: |
+          cp .env.example .env
+          php artisan key:generate --no-interaction
+          touch database/database.sqlite
+      - name: Validate migrations (forward-only on CI SQLite)
+        run: |
+          php artisan migrate --force --no-interaction
+          php artisan migrate:status --no-interaction | tee migration-status.txt
+          if php artisan migrate:status --no-interaction | grep -q Pending; then
+            echo "::error::Pending migrations detected"
+            exit 1
+          fi
+      - uses: actions/upload-artifact@v4
+        with:
+          name: migration-status-${{ github.run_id }}
+          path: migration-status.txt
+          retention-days: 14
+
+  integration_smoke:
+    name: Gate — Playwright + k6 smoke
+    uses: ./.github/workflows/reusable-integration-smoke.yml
+    needs: test
+
+  build:
+    name: Gate — Vite build
+    runs-on: [self-hosted, linux, dar-elkhebra-vps]
+    needs: [test, integration_smoke, composer_audit, npm_audit]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: '.nvmrc'
+          cache: 'npm'
+      - run: npm ci
+      - run: npm run build
+        env:
+          VITE_USE_BUILD: true
+          VITE_APP_NAME: Default Company
+      - run: node scripts/ci/verify-vite-build.mjs
+      - run: tar czf public-build.tgz -C public build
+      - if: inputs.upload_build_artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: public-build-tgz
+          path: public-build.tgz
+          if-no-files-found: error
+          retention-days: 14
+
+  certify:
+    name: Gate — Certification summary
+    runs-on: [self-hosted, linux, dar-elkhebra-vps]
+    needs: [composer_audit, npm_audit, test, migration_validation, integration_smoke, build]
+    if: always()
+    outputs:
+      passed: ${{ steps.check.outputs.passed }}
+    steps:
+      - id: check
+        run: |
+          if [[ "${{ needs.composer_audit.result }}" != "success" ]] \
+            || [[ "${{ needs.npm_audit.result }}" != "success" ]] \
+            || [[ "${{ needs.test.result }}" != "success" ]] \
+            || [[ "${{ needs.migration_validation.result }}" != "success" ]] \
+            || [[ "${{ needs.integration_smoke.result }}" != "success" ]] \
+            || [[ "${{ needs.build.result }}" != "success" ]]; then
+            echo "::error::One or more release gates failed"
+            echo "passed=false" >> "$GITHUB_OUTPUT"
+            exit 1
+          fi
+          echo "passed=true" >> "$GITHUB_OUTPUT"
+      - name: Write certification record
+        run: |
+          cat > release-certification.json <<EOF
+          {
+            "certified_at": "$(date -u +%Y-%m-%dT%H:%M:%SZ)",
+            "commit": "${{ github.sha }}",
+            "ref": "${{ github.ref }}",
+            "workflow": "${{ github.workflow }}",
+            "run_id": ${{ github.run_id }},
+            "gates": {
+              "composer_audit": "${{ needs.composer_audit.result }}",
+              "npm_audit": "${{ needs.npm_audit.result }}",
+              "phpunit": "${{ needs.test.result }}",
+              "migration_validation": "${{ needs.migration_validation.result }}",
+              "playwright_k6_smoke": "${{ needs.integration_smoke.result }}",
+              "vite_build": "${{ needs.build.result }}"
+            }
+          }
+          EOF
+          cat release-certification.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-certification-${{ github.sha }}
+          path: release-certification.json
+          retention-days: 90

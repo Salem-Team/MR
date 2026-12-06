@@ -1,0 +1,21 @@
+# =============================================================================
+# MySQL 8 — production tuning + slow query log (add under [mysqld] in /etc/mysql/mysql.conf.d/mysqld.cnf)
+# Restart: sudo systemctl restart mysql
+# =============================================================================
+
+[mysqld]
+max_connections = 300
+
+# InnoDB (adjust to ~70% of RAM if MySQL is primary; e.g. 16GB → ~10G for other services, 4G for MySQL)
+innodb_buffer_pool_size = 2G
+innodb_log_file_size = 256M
+innodb_flush_log_at_trx_commit = 2
+innodb_flush_method = O_DIRECT
+
+# Slow query log (for Phase 7 — optimize heavy queries)
+slow_query_log = 1
+slow_query_log_file = /var/log/mysql/mysql-slow.log
+long_query_time = 2
+
+wait_timeout = 300
+interactive_timeout = 300

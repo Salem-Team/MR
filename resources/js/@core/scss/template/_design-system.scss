@@ -1,0 +1,348 @@
+// ═══════════════════════════════════════════════════════════════════════════════
+// DESIGN SYSTEM — Enterprise SaaS (Project-Wide)
+// Phase 2–3: Color tokens, Typography, Spacing, Radius, Shadows, Component states
+// Phase 4: Works with Vuetify theme; dark/light via .v-theme--dark
+// RTL-aware; use semantic tokens (--ds-*) for consistency
+// ═══════════════════════════════════════════════════════════════════════════════
+
+:root {
+  // ─── Brand (overridden at runtime by ROOTK markers / applyBrandingToDom) ───
+  --ds-brand-primary: var(--brand-primary, #1180ee);
+  --ds-brand-primary-dark: var(--brand-secondary, #0B2A6F);
+  --ds-brand-accent: var(--brand-accent, #4AA3DF);
+  --ds-brand-bg-app: var(--brand-surface-warm, #f8fafc);
+  --ds-brand-surface-muted: color-mix(in srgb, var(--brand-surface-warm, #f8fafc) 88%, var(--brand-primary, #1180ee));
+  --ds-brand-text: var(--brand-ink, #111827);
+  --ds-brand-text-muted: var(--brand-muted-ink, #6b7280);
+  --ds-brand-primary-rgb: var(--brand-primary-rgb, 17, 128, 238);
+  --ds-brand-primary-dark-rgb: var(--brand-secondary-rgb, 11, 42, 111);
+  --ds-brand-accent-rgb: var(--brand-accent-rgb, 74, 163, 223);
+  --ds-brand-bg-app-rgb: 248, 250, 252;
+  --ds-brand-text-rgb: 17, 24, 39;
+  --ds-brand-text-muted-rgb: 107, 114, 128;
+
+  // ─── Typography (readability + hierarchy) ───
+  --ds-font-page-title: 1.5rem;
+  --ds-font-section-title: 1.25rem;
+  --ds-font-card-title: 1.0625rem;
+  --ds-font-body: 0.9375rem;
+  --ds-font-body-sm: 0.8125rem;
+  --ds-font-label: 0.8125rem;
+  --ds-font-caption: 0.75rem;
+  --ds-font-number: 1.25rem;
+  --ds-line-height-tight: 1.25;
+  --ds-line-height-body: 1.5;
+  --ds-line-height-relaxed: 1.6;
+  --ds-letter-spacing-tight: -0.02em;
+  --ds-letter-spacing-normal: 0;
+  --ds-letter-spacing-wide: 0.05em;
+
+  // ─── Spacing scale (4px grid @ 16px root: 1→4px, 2→8px, 3→12px, 4→16px, 6→24px, 8→32px) ───
+  --ds-space-0: 0;
+  --ds-space-1: 0.25rem;
+  --ds-space-2: 0.5rem;
+  --ds-space-3: 0.75rem;
+  --ds-space-4: 1rem;
+  --ds-space-5: 1.25rem;
+  --ds-space-6: 1.5rem;
+  --ds-space-8: 2rem;
+  --ds-space-10: 2.5rem;
+  --ds-space-12: 3rem;
+
+  // ─── Border radius ───
+  --ds-radius-xs: 4px;
+  --ds-radius-sm: 8px;
+  --ds-radius-md: 12px;
+  --ds-radius-lg: 16px;
+  --ds-radius-xl: 20px;
+  --ds-radius-card: 12px;
+  --ds-radius-button: 8px;
+  --ds-radius-input: 8px;
+
+  // ─── Shadows (elevation) ───
+  --ds-shadow-xs: 0 1px 2px rgba(0, 0, 0, 0.05);
+  --ds-shadow-sm: 0 1px 3px rgba(0, 0, 0, 0.08);
+  --ds-shadow-md: 0 4px 12px rgba(0, 0, 0, 0.08);
+  --ds-shadow-lg: 0 8px 24px rgba(0, 0, 0, 0.1);
+  --ds-shadow-xl: 0 12px 32px rgba(0, 0, 0, 0.12);
+  --ds-shadow-card-hover: 0 8px 24px rgba(0, 0, 0, 0.08);
+
+  // ─── Transitions ───
+  --ds-transition-fast: 0.15s ease;
+  --ds-transition-base: 0.2s ease;
+  --ds-transition-smooth: 0.25s cubic-bezier(0.4, 0, 0.2, 1);
+
+  // ─── Component states (opacity overlays) ───
+  --ds-state-hover: 0.06;
+  --ds-state-focus: 0.1;
+  --ds-state-active: 0.12;
+  --ds-state-disabled: 0.38;
+}
+
+// توكنات تعتمد على Vuetify: لا تُعرَّف على :root — ‎--v-theme-*‎ تُحقَن على ‎.v-application‎ فقط؛ استخدامها على ‎:root‎ يُنتج ‎rgba(var(...))‎ غير صالح فيضرب الألوان (نص أسود/غير مرئي على خلفية داكنة).
+.v-application {
+  /* ─── Semantic aliases (Vuetify-only; استخدمها في تخطيطات مخصّصة / صفحات جديدة) ─── */
+  --app-bg: var(--bg, rgb(var(--v-theme-background)));
+  --app-on-bg: rgb(var(--v-theme-on-background));
+  --app-surface: rgb(var(--v-theme-surface));
+  --app-on-surface: var(--text, rgb(var(--v-theme-on-surface)));
+  --app-text-muted: rgba(var(--v-theme-on-surface), 0.72);
+  --app-text-subtle: rgba(var(--v-theme-on-surface), 0.55);
+  --app-border: rgba(var(--v-theme-on-surface), 0.12);
+  --app-border-strong: rgba(var(--v-theme-on-surface), 0.2);
+  --app-primary: rgb(var(--v-theme-primary));
+  --app-on-primary: rgb(var(--v-theme-on-primary));
+  --app-elevation-1: 0 1px 2px rgba(var(--v-theme-on-surface), 0.06);
+  --app-elevation-2: 0 4px 12px rgba(var(--v-theme-on-surface), 0.08);
+
+  --ds-card-border: rgba(var(--v-theme-on-surface), 0.08);
+  --ds-card-bg: rgb(var(--v-theme-surface));
+  --ds-table-header-bg: rgba(var(--v-theme-on-surface), 0.04);
+  --ds-table-row-hover: rgba(var(--v-theme-on-surface), 0.04);
+  --ds-input-border: rgba(var(--v-theme-on-surface), 0.2);
+  --ds-input-border-focus: rgb(var(--v-theme-primary));
+  --ds-focus-ring: 2px solid rgb(var(--v-theme-primary));
+  --ds-focus-ring-offset: 2px;
+  --ds-navbar-bg: rgb(var(--v-theme-surface));
+  --ds-navbar-border: rgba(var(--v-theme-on-surface), 0.08);
+}
+
+// عندما يكون ‎html‎ داكناً (محرك الثيم) بينما ‎Vuetify‎ لم يحدّث ‎.v-application‎ بعد أو بقي ثيم «فاتحاً»: تبقى قنوات ‎--v-theme-on-surface‎ داكنة فوق ‎--bg‎ الداكن → لا يظهر نص/بطاقات. نفرض قيم ‎theme.ts‎ الداكنة على الحاوية حيث تُحقَن متغيرات Vuetify.
+html[data-theme="dark"] .v-application,
+html.v-theme--dark .v-application,
+html.dark .v-application {
+  /* مطابقة theme.ts (dark): #0F172A / #1E293B / #F8FAFC */
+  --v-theme-background: 15 23 42 !important;
+  --v-theme-surface: 30 41 59 !important;
+  --v-theme-on-background: 248 250 252 !important;
+  --v-theme-on-surface: 248 250 252 !important;
+  /* تباين ثابت على تدرجات primary (بطاقة AppPageHeader) إذا تأخّر حقن قنوات Vuetify */
+  --v-theme-on-primary: 255 255 255 !important;
+  /* نص ثانوي أوضح على السطوح الداكنة (قريب من WCAG AA) */
+  --app-text-muted: rgba(var(--v-theme-on-surface), 0.86);
+  --app-text-subtle: rgba(var(--v-theme-on-surface), 0.74);
+  --app-border: rgba(var(--v-theme-on-surface), 0.14);
+  --app-border-strong: rgba(var(--v-theme-on-surface), 0.26);
+  --ds-input-border: rgba(var(--v-theme-on-surface), 0.28);
+  --ds-navbar-border: rgba(var(--v-theme-on-surface), 0.12);
+}
+
+// Dark theme overrides (على html فقط — لا تطابق عناصر داخلية بـ data-theme بالخطأ)
+// قنوات Vuetify (قيم RGB مفصولة بمسافات) على ‎html‎ حتى تُحلّ ‎rgba(var(--v-theme-*), …)‎ على ‎body‎ وعناصر خارج ‎.v-application‎ (مثل teleport) — دون rgba() يعتمد على متغير غير معرّف فوق الحاوية.
+html.v-theme--dark,
+html[data-theme="dark"],
+html.dark {
+  /* مطابقة theme.ts — خلفية/سطح slate متباينان، حدود أوضح */
+  --v-theme-background: 15 23 42;
+  --v-theme-surface: 30 41 59;
+  --v-theme-on-background: 248 250 252;
+  --v-theme-on-surface: 248 250 252;
+  --v-theme-on-primary: 255 255 255;
+  --v-border-color: 71 85 105;
+  --v-high-emphasis-opacity: 0.99;
+  --v-medium-emphasis-opacity: 0.88;
+  --v-disabled-opacity: 0.42;
+
+  /* طباعة: قراءة أوضح على الخلفيات الداكنة */
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  text-rendering: optimizeLegibility;
+  --ds-line-height-body: 1.55;
+  --ds-line-height-relaxed: 1.64;
+  --ds-font-body: 0.9375rem;
+  --ds-font-page-title: 1.5625rem;
+  --ds-font-section-title: 1.3125rem;
+  --ds-font-card-title: 1.09375rem;
+
+  --ds-shadow-xs: 0 1px 2px rgba(0, 0, 0, 0.32);
+  --ds-shadow-sm: 0 1px 4px rgba(0, 0, 0, 0.36);
+  --ds-shadow-md: 0 4px 16px rgba(0, 0, 0, 0.38);
+  --ds-shadow-lg: 0 10px 30px rgba(0, 0, 0, 0.42);
+  --ds-shadow-xl: 0 14px 44px rgba(0, 0, 0, 0.46);
+  --ds-shadow-card-hover: 0 10px 36px rgba(0, 0, 0, 0.36);
+  --ds-card-border: rgba(241, 245, 249, 0.12);
+  --ds-table-header-bg: rgba(241, 245, 249, 0.07);
+  --ds-table-row-hover: rgba(241, 245, 249, 0.07);
+  --ds-state-hover: 0.09;
+  --ds-state-focus: 0.14;
+  --ds-state-active: 0.16;
+}
+
+// نفس الفكرة للوضع الفاتح — ‎body‎ وقواعد عامة في ‎_overrides.scss‎ تعتمد على ‎--v-theme-on-background‎
+html.v-theme--light,
+html[data-theme="light"] {
+  --v-theme-background: 248 250 252;
+  --v-theme-surface: 255 255 255;
+  --v-theme-on-background: 17 24 39;
+  --v-theme-on-surface: 17 24 39;
+  --v-theme-on-primary: 255 255 255;
+  --v-border-color: 229 231 235;
+  --v-high-emphasis-opacity: 0.95;
+  --v-medium-emphasis-opacity: 0.72;
+  --v-disabled-opacity: 0.38;
+}
+
+// ─── Typography utility classes ───
+.ds-page-title {
+  font-size: var(--ds-font-page-title);
+  font-weight: 700;
+  line-height: var(--ds-line-height-tight);
+  letter-spacing: var(--ds-letter-spacing-tight);
+}
+.ds-section-title {
+  font-size: var(--ds-font-section-title);
+  font-weight: 700;
+  line-height: var(--ds-line-height-tight);
+}
+.ds-card-title {
+  font-size: var(--ds-font-card-title);
+  font-weight: 600;
+  line-height: var(--ds-line-height-tight);
+}
+.ds-body { font-size: var(--ds-font-body); line-height: var(--ds-line-height-body); }
+.ds-label { font-size: var(--ds-font-label); font-weight: 500; line-height: var(--ds-line-height-body); }
+.ds-caption { font-size: var(--ds-font-caption); line-height: var(--ds-line-height-body); opacity: 0.85; }
+
+html.v-theme--dark .ds-caption,
+html[data-theme="dark"] .ds-caption,
+html.dark .ds-caption {
+  opacity: 0.92;
+}
+
+// ─── Theme surface utilities (داخل .v-application فقط حيث تُعرَّف --app-*) ───
+.app-surface-bg {
+  background: var(--app-surface);
+  color: var(--app-on-surface);
+}
+.app-text-default {
+  color: var(--app-on-surface);
+}
+.app-text-muted {
+  color: var(--app-text-muted);
+}
+.app-border-default {
+  border-color: var(--app-border);
+}
+
+// ─── Page structure ───
+.ds-page-header {
+  margin-bottom: var(--ds-space-6);
+  padding-bottom: var(--ds-space-4);
+  border-bottom: 1px solid var(--ds-card-border);
+}
+.ds-section { margin-bottom: var(--ds-space-8); }
+.ds-section:last-child { margin-bottom: 0; }
+
+// ─── Empty state (قوائم، جداول، أقسام بدون بيانات) ───
+.ds-empty-state {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  padding: var(--ds-space-10) var(--ds-space-6);
+  color: rgba(var(--v-theme-on-surface), 0.72);
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 100%;
+}
+
+html.v-theme--dark .ds-empty-state,
+html[data-theme="dark"] .ds-empty-state,
+html.dark .ds-empty-state {
+  color: rgba(var(--v-theme-on-surface), 0.82);
+}
+
+.ds-empty-state--compact {
+  padding: var(--ds-space-8) var(--ds-space-4);
+}
+
+.ds-empty-state__icon-wrap {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 5.5rem;
+  height: 5.5rem;
+  border-radius: 1.35rem;
+  margin-bottom: var(--ds-space-5);
+  background: linear-gradient(
+    145deg,
+    rgba(var(--v-theme-primary), 0.14) 0%,
+    rgba(var(--v-theme-primary), 0.05) 100%
+  );
+  border: 1px solid rgba(var(--v-theme-primary), 0.12);
+  box-shadow: 0 8px 28px rgba(var(--v-theme-on-surface), 0.06);
+}
+
+.ds-empty-state--compact .ds-empty-state__icon-wrap {
+  width: 4rem;
+  height: 4rem;
+  border-radius: 1rem;
+  margin-bottom: var(--ds-space-4);
+}
+
+.ds-empty-state--premium .ds-empty-state__icon {
+  font-size: 2.5rem;
+  opacity: 1;
+  margin-bottom: 0;
+  color: rgb(var(--v-theme-primary));
+}
+
+.ds-empty-state--compact.ds-empty-state--premium .ds-empty-state__icon {
+  font-size: 1.85rem;
+}
+
+.ds-empty-state__icon--legacy {
+  font-size: 3rem;
+  opacity: 0.45;
+  margin-bottom: var(--ds-space-4);
+  color: rgba(var(--v-theme-on-surface), 0.5);
+}
+
+.ds-empty-state__title {
+  font-size: clamp(1.05rem, 2.5vw, 1.2rem);
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  color: rgb(var(--v-theme-on-surface));
+  margin-bottom: var(--ds-space-2);
+  line-height: var(--ds-line-height-tight);
+}
+
+.ds-empty-state__text {
+  font-size: var(--ds-font-body-sm);
+  max-width: min(26rem, 100%);
+  margin: 0;
+  line-height: 1.55;
+  opacity: 0.88;
+}
+
+.ds-empty-state__action {
+  margin-top: var(--ds-space-5);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: var(--ds-space-2) var(--ds-space-3);
+}
+
+// ─── Numbers / stats ───
+.ds-number { font-variant-numeric: tabular-nums; font-weight: 600; font-size: var(--ds-font-number); }
+.ds-currency { font-variant-numeric: tabular-nums; font-weight: 600; letter-spacing: var(--ds-letter-spacing-tight); }
+
+// ─── Layout primitives (spacing scale; no new deps) ───
+.ds-stack {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ds-space-4, 1rem);
+}
+.ds-stack--sm { gap: var(--ds-space-2, 0.5rem); }
+.ds-stack--lg { gap: var(--ds-space-6, 1.5rem); }
+.ds-cluster {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--ds-space-2, 0.5rem) var(--ds-space-3, 0.75rem);
+}
+.ds-cluster--end {
+  justify-content: flex-end;
+}

@@ -1,0 +1,94 @@
+Dar El-Khebra CRM — FINAL ELITE REPORT (real measured)
+======================================================
+Generated: 2026-03-25
+Target host: production VPS (shared environment)
+Method: authenticated real-user flow only (GET /login + POST /login + /dashboard + /api/v1/projects + /api/v1/clients), 1-3s think time, per-VU independent sessions.
+
+Safety controls used
+--------------------
+- Isolated users: 50 users (`load_test_user_1..50@system.local`)
+- Non-destructive endpoints only (read/login/dashboard/apis)
+- Controlled staged scaling (preflight + progressive caps)
+- Hard stop when risk thresholds crossed
+- No writes to business data during load phase
+
+Pre-flight (mandatory)
+----------------------
+- Smoke result: PASS
+- login_success_rate: 100%
+- session_break_rate: 0%
+- critical flow 401/429: none observed (checks 100%, `http_req_failed{flow:critical}=0`)
+
+Measured capacity points
+------------------------
+Run A - Full-profile cap 5 (run-full script, manually stopped early for shared-host safety):
+- Active max VUs reached: 5
+- Measured at stop point:
+  - `http_reqs`: 1025 total, 6.03 req/s
+  - `http_req_duration` avg: 98.93 ms
+  - `http_req_duration` p95: 447.74 ms
+  - `http_req_failed{flow:critical}`: 0.00%
+  - `login_success_rate`: 100%
+  - `session_break_rate`: 0%
+
+Run B - Controlled staged cap 10:
+- Max concurrent logged-in VUs: 10
+- `http_reqs`: 1593 total, 10.55 req/s
+- `http_req_duration` avg: 96.69 ms
+- `http_req_duration` p95: 451.00 ms
+- `http_req_failed{flow:critical}`: 0.00%
+- `login_success_rate`: 100%
+- `session_break_rate`: 0%
+
+Run C - Controlled staged cap 25:
+- Max concurrent logged-in VUs: 25
+- `http_reqs`: 2862 total, 18.85 req/s
+- `http_req_duration` avg: 118.37 ms
+- `http_req_duration` p95: 487.54 ms
+- `http_req_failed{flow:critical}`: 0.00%
+- `login_success_rate`: 100%
+- `session_break_rate`: 0%
+
+Run D - Controlled staged cap 50:
+- Max concurrent logged-in VUs: 50
+- `http_reqs`: 3240 total, 20.64 req/s
+- `http_req_duration` avg: 247.87 ms
+- `http_req_duration` p95: 807.51 ms
+- `http_req_failed{flow:critical}`: 0.00%
+- `login_success_rate`: 100%
+- `session_break_rate`: 0%
+- Threshold breach: `login_duration p95 = 3.02s` (target <2.5s)
+
+Real-time host observations
+---------------------------
+- Before higher caps: load average ~1.14 / 0.69 / 0.35, memory stable (~2.4 GB used of 16 GB), no swap.
+- After cap 50: load average ~5.89 / 3.03 / 1.43, memory still stable (~2.46 GB used), php-fpm processes visible (~18), no immediate memory pressure.
+- MySQL: low thread count and no slow queries reported in sampled `mysqladmin status`.
+
+True capacity conclusion
+------------------------
+- Real user capacity validated safely up to: **50 concurrent logged-in users** in this controlled production-safe run profile.
+- Sustainable real RPS under this profile: **~20.64 req/s** at cap 50.
+- Breaking/degradation point in this test window: **authentication latency degradation at cap 50** (`login p95` crossing 2.5s), while session stability and critical API/dashboard correctness remained intact.
+
+Bottlenecks identified
+----------------------
+1) Authentication overhead under higher concurrency (login p95 increased sharply).
+2) Overall latency grows with concurrency (avg and p95 rise notably by cap 50).
+3) Non-critical failed requests remain present in aggregate (`http_req_failed`), but critical flow stayed at 0% failures.
+
+Recommended improvements (safe next actions)
+--------------------------------------------
+1) Auth path tuning first:
+   - Profile login path middleware + DB queries.
+   - Cache/optimize permission resolution on login.
+2) PHP-FPM tuning:
+   - Re-check `pm.max_children`, `pm.start_servers`, request queue during cap 50.
+3) DB/queries:
+   - Capture slow-query log during the same scenario at 50 VUs and index any hot paths.
+4) Re-test loop:
+   - Re-run cap 50 after auth tuning; if login p95 < 2.5s and critical failures remain 0, proceed carefully to 60-75 in controlled windows.
+
+Operational note
+----------------
+- Because this is a shared production VPS, tests were deliberately controlled and terminated safely once sufficient real capacity evidence was collected.
