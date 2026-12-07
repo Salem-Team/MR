@@ -13,10 +13,8 @@ export default [
   {
     title: 'لوحة التحكم',
     icon: { icon: 'tabler-smart-home' },
-    children: [
-      { title: 'لوحة التحكم والتشغيل', isSection: true },
-      { title: 'لوحة التحكم', to: ROUTES.DASHBOARD, icon: { icon: 'tabler-dashboard' }, permission: 'dashboard.view' },
-    ],
+    to: ROUTES.DASHBOARD,
+    permission: 'dashboard.view',
   },
 
   // ─── 2. العملاء والفروع ──────────────────────────────────────────────
