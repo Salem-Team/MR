@@ -90,9 +90,9 @@ class CrmSettingsTest extends TestCase
 
         $payload = ['name' => 'مرحلة جديدة', 'name_en' => 'New stage', 'color' => '#0284C7', 'sort_order' => 1, 'is_default' => false, 'is_active' => true,
             'probability' => 30, 'expected_days' => 4, 'pipeline_id' => $pipeline->id];
-        $this->post('/clients/lead-statuses', ['name_en' => '', 'color' => 'blue'] + $payload, $this->headers())
+        $this->post('/leads/lead-statuses', ['name_en' => '', 'color' => 'blue'] + $payload, $this->headers())
             ->assertStatus(422)->assertJsonValidationErrors(['name_en', 'color']);
-        $this->post('/clients/lead-statuses', $payload, $this->headers())->assertRedirect()->assertSessionHasNoErrors();
+        $this->post('/leads/lead-statuses', $payload, $this->headers())->assertRedirect()->assertSessionHasNoErrors();
         $stage = LeadStatus::query()->where('name', 'مرحلة جديدة')->firstOrFail();
         $this->assertNotEmpty($stage->key);
         $this->assertSame([30, 4, $pipeline->id], [$stage->probability, $stage->expected_days, $stage->pipeline_id]);
@@ -115,8 +115,8 @@ class CrmSettingsTest extends TestCase
         $this->post(self::BASE.'/crm-stages/reorder', ['ids' => [$this->stage('lost')->id, $this->stage('done')->id]], $this->headers())->assertRedirect();
         $this->assertSame([1, 2], [$this->stage('lost')->sort_order, $this->stage('done')->sort_order]);
 
-        $this->delete('/clients/lead-statuses/'.$this->stage('done')->id, [], $this->headers())->assertStatus(422);
-        $this->delete("/clients/lead-statuses/{$stage->id}", [], $this->headers())->assertRedirect();
+        $this->delete('/leads/lead-statuses/'.$this->stage('done')->id, [], $this->headers())->assertStatus(422);
+        $this->delete("/leads/lead-statuses/{$stage->id}", [], $this->headers())->assertRedirect();
         $this->delete(self::BASE."/crm-stages/pipelines/{$pipeline->id}", [], $this->headers())->assertRedirect();
         $this->assertSame(1, LeadPipeline::query()->count());
     }

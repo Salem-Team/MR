@@ -17,7 +17,7 @@ watch(() => form.lead_status_id, () => { form.lead_sub_status_id = null })
 const isLost = computed(() => props.statuses.find(s => s.id === form.lead_status_id)?.key === 'lost')
 
 function save() {
-  form.transform(d => ({ ...d, loss_reason: isLost.value ? d.loss_reason : null })).post(`/clients/${props.clientId}/activities`, {
+  form.transform(d => ({ ...d, loss_reason: isLost.value ? d.loss_reason : null })).post(`/leads/${props.clientId}/activities`, {
     preserveScroll: true,
     onSuccess: () => { form.reset(); open.value = false },
   })

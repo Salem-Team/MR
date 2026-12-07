@@ -60,7 +60,7 @@ function goToTask(id: number) {
   router.visit(`/work/tasks/${id}`)
 }
 function goToClient(id: number) {
-  router.visit(`/clients/${id}`)
+  router.visit(`/leads/${id}`)
 }
 </script>
 

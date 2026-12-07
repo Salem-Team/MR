@@ -52,9 +52,9 @@ watch(open, (isOpen) => {
 function save() {
   const options = { preserveScroll: true, onSuccess: () => { open.value = false } }
   if (props.stage)
-    form.transform(({ key, ...data }) => data).put(`/clients/lead-statuses/${props.stage.id}`, options)
+    form.transform(({ key, ...data }) => data).put(`/leads/lead-statuses/${props.stage.id}`, options)
   else
-    form.transform(data => ({ ...data, pipeline_id: props.pipelineId })).post('/clients/lead-statuses', options)
+    form.transform(data => ({ ...data, pipeline_id: props.pipelineId })).post('/leads/lead-statuses', options)
 }
 </script>
 

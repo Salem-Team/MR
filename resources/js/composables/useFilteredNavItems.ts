@@ -212,7 +212,7 @@ function getClientNavItems(clientId: number | null): NavItemWithPermission[] {
     { title: 'التقارير', icon: { icon: 'tabler-file-report' }, href: '/reports' },
   ]
   if (clientId)
-    items.splice(2, 0, { title: 'بروفايلي', icon: { icon: 'tabler-user' }, href: `/clients/${clientId}` })
+    items.splice(2, 0, { title: 'بروفايلي', icon: { icon: 'tabler-user' }, href: `/leads/${clientId}` })
 
   return items
 }

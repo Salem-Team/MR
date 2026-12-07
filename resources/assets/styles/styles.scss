@@ -978,3 +978,21 @@ html.dark nav.mobile-bottom-nav {
       0 0 5px var(--ds-primary, #1c75bc) !important;
   }
 }
+
+// ─── الموبايل: كروت الإحصائيات مضغوطة ───
+@media (max-width: 599px) {
+  .v-card.stat-card .v-card-text {
+    padding: 0.625rem 0.75rem !important;
+  }
+  .v-card.stat-card .stat-icon-wrapper {
+    display: none !important;
+  }
+}
+
+/* الموبايل: الجدول في وضع الكروت لا يُفرض عليه عرض أدنى */
+@media (max-width: 599px) {
+  .v-data-table:has(.v-data-table-headers--mobile, .v-data-table__tr--mobile),
+  .v-data-table:has(.v-data-table-headers--mobile, .v-data-table__tr--mobile) .v-table__wrapper > table {
+    min-width: 0 !important;
+  }
+}

@@ -34,8 +34,8 @@ export const ROUTES = {
   USER_PROFILE: (tab: string) => `/pages/user-profile/${tab}`,
 
   // Clients
-  CLIENTS_INDEX: '/clients',
-  CLIENTS_CREATE: '/clients/create',
+  CLIENTS_INDEX: '/leads',
+  CLIENTS_CREATE: '/leads/create',
 
   // Work
   WORK_PROJECTS_INDEX: '/work/projects',

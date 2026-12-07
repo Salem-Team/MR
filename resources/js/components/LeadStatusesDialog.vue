@@ -19,7 +19,7 @@ function openForm(s: LeadStatusRow | null = null) {
   formOpen.value = true
 }
 function remove(s: LeadStatusRow) {
-  if (confirm(`حذف المرحلة «${s.name}»؟`)) router.delete(`/clients/lead-statuses/${s.id}`, opts)
+  if (confirm(`حذف المرحلة «${s.name}»؟`)) router.delete(`/leads/lead-statuses/${s.id}`, opts)
 }
 </script>
 

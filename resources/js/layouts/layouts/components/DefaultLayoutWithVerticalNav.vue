@@ -382,14 +382,6 @@ $layout-bp: 920px;
   flex-shrink: 0;
 }
 
-/* موبايل: فوتر الائتمان مثبت فوق شريط التنقل السفلي (لا يختفي مع السكرول) */
-.app-layout__main--mobile-tab-bar {
-  /* يُحجز مع padding-bottom لـ .v3-main-frame — رَقِّبه إذا تغيّر ارتفاع الفوتر */
-  /* صف اعتماد ROOTK فوق شريط التبويب — يُراعى في padding المحتوى */
-  /* Footer.vue: min-height 52px على العلامة التجارية — 48px كان يقصّ احتياطياً فيُرصّ المحتوى تحت الشريط المثبت */
-  --app-mobile-sticky-footer-height: 56px;
-}
-
 /* يحافظ على عمود التمرير (main + footer) كما قبل إضافة الغلاف inert */
 .app-layout__main-inert-when-drawer {
   flex: 1 1 auto;
@@ -863,40 +855,10 @@ $layout-bp: 920px;
     }
   }
 
-  /* شريط تنقل سفلي + فوتر مثبت: مساحة تمرير كافية فوق الشريطين */
-  .app-layout__main--mobile-tab-bar .v3-main-frame {
-    @media (max-width: #{$layout-bp - 1}) {
-      padding-bottom: calc(
-        var(--app-mobile-bottom-nav-height, 60px) + var(--app-mobile-sticky-footer-height, 56px) +
-          env(safe-area-inset-bottom, 0px) + 16px
-      );
-    }
-  }
-
-  .app-layout__main--mobile-tab-bar.drawer-open .v3-main-frame {
-    @media (max-width: #{$layout-bp - 1}) {
-      /* شريط التنقل مخفي عند فتح القائمة — يبقى فقط ارتفاع الفوتر المثبت */
-      padding-bottom: calc(var(--app-mobile-sticky-footer-height, 56px) + env(safe-area-inset-bottom, 0px) + 16px);
-    }
-  }
-
+  /* الموبايل: الفوتر ينزل مع المحتوى؛ المسافة تحته تُبقيه فوق شريط التنقل */
   @media (max-width: #{$layout-bp - 1}) {
-    .app-layout__footer--sticky-mobile {
-      position: fixed;
-      inset-inline: 0;
-      /* مباشرة فوق شريط التبويب — نفس طبقة الكروم البصرية */
-      z-index: 1001;
-      width: 100%;
-      max-width: 100%;
-      margin: 0;
-      padding: 0;
-      pointer-events: none;
-      bottom: calc(var(--app-mobile-bottom-nav-height, 60px) + env(safe-area-inset-bottom, 0px));
-      box-sizing: border-box;
-    }
-
-    .app-layout__main.drawer-open .app-layout__footer--sticky-mobile {
-      bottom: env(safe-area-inset-bottom, 0px);
+    .app-layout__main--mobile-tab-bar .app-layout__footer--sticky-mobile {
+      padding-bottom: calc(var(--app-mobile-bottom-nav-height, 60px) + env(safe-area-inset-bottom, 0px));
     }
 
     .app-layout__footer--sticky-mobile :deep(.app-footer) {

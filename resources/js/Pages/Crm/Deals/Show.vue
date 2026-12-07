@@ -163,7 +163,7 @@ async function deleteDeal() {
               variant="text"
               color="primary"
               class="px-0"
-              @click="router.visit(`/clients/${deal.client.id}`)"
+              @click="router.visit(`/leads/${deal.client.id}`)"
             >
               {{ deal.client.name }}
             </VBtn>

@@ -21,7 +21,17 @@ const props = withDefaults(
       inactive_clients: number
       prospect_clients: number
     }
+    overview: {
+      total: number
+      stages: Record<string, number>
+      segments: Record<string, { count: number; months: number[]; trend: number }>
+    }
     filters: {
+      segment?: string
+      assigned_to?: string | number
+      source?: string
+      priority?: string
+      created?: string
       search?: string
       status?: string
       branch_id?: string | number
@@ -39,6 +49,8 @@ const props = withDefaults(
     sales_users?: Array<{ id: number; name: string }>
     activity_types?: string[]
     loss_reasons?: string[]
+    sources?: string[]
+    priorities?: string[]
     /** صلاحيات من الباكند (مصدر الحقيقة — السوبر أدمن يأخذ true من السيرفر) */
     can?: {
       create?: boolean
@@ -54,6 +66,8 @@ const props = withDefaults(
     sales_users: () => [],
     activity_types: () => [],
     loss_reasons: () => [],
+    sources: () => [],
+    priorities: () => [],
   },
 )
 
@@ -78,6 +92,8 @@ interface ClientRow {
   sort_order?: number | null
   assigned_to?: number | null
   assignee?: { id: number; name: string } | null
+  source?: string | null
+  priority?: string | null
 }
 
 /** رقم العميل المعروض (1-based) — نفس الرقم في التصدير وسجل العملاء */
@@ -105,6 +121,10 @@ const actionDialogOpen = ref(false)
 const actionClient = ref<ClientRow | null>(null)
 const actionInitialType = ref<string | null>(null)
 const actionAutoDial = ref(false)
+// الصف المحدّث بعد إعادة تحميل Inertia (إسناد من داخل اللوحة)
+const actionRow = computed<ClientRow | null>(() =>
+  (clientsList.value as ClientRow[]).find(c => c.id === actionClient.value?.id) ?? actionClient.value,
+)
 
 const actionStatuses = computed(() =>
   (props.lead_statuses || []).map(s => ({
@@ -120,7 +140,7 @@ function resolveActivityType(preferred?: string | null) {
   const types = props.activity_types || []
   if (preferred && types.includes(preferred))
     return preferred
-  const callLike = types.find(t => /اتصال|call|phone|هاتف/i.test(t))
+  const callLike = types.find(t => /اتصال|مكالمة|call|phone|هاتف/i.test(t))
   return callLike || types[0] || preferred || null
 }
 
@@ -146,7 +166,7 @@ const lossPrompt = ref<{ id: number; leadStatusId: number } | null>(null)
 const lossReason = ref<string | null>(null)
 
 function setLeadStatus(id: number, leadStatusId: number, reason?: string) {
-  router.patch(`/clients/${id}/lead-status`, { lead_status_id: leadStatusId, loss_reason: reason }, {
+  router.patch(`/leads/${id}/lead-status`, { lead_status_id: leadStatusId, loss_reason: reason }, {
     preserveScroll: true,
     preserveState: true,
     onSuccess: () => { lossPrompt.value = null },
@@ -162,19 +182,32 @@ function setLeadStatus(id: number, leadStatusId: number, reason?: string) {
   })
 }
 const qualifiedOnly = ref(!!props.filters?.qualified)
+const segment = ref(props.filters?.segment || '')
 const dialogs = useDialogStore()
 
 async function toggleQualified(id: number, qualified: boolean) {
   const message = qualified ? 'إلغاء تأهيل هذا العميل؟' : 'تأكيد تأهيل هذا العميل؟'
   if (!await dialogs.showConfirm({ message, variant: qualified ? 'warning' : 'success' }))
     return
-  router.visit(`/clients/${id}/qualify`, { method: qualified ? 'delete' : 'post', preserveScroll: true, preserveState: true })
+  router.visit(`/leads/${id}/qualify`, { method: qualified ? 'delete' : 'post', preserveScroll: true, preserveState: true })
 }
 const filterGovernmentEntity = ref(props.filters?.government_entity || '')
 const selectedBranch = ref(
   props.locked_branch_id
   ?? (props.filters?.branch_id ? Number(props.filters.branch_id) : null),
 )
+const assignedTo = ref(props.filters?.assigned_to ? Number(props.filters.assigned_to) : null)
+const sourceFilter = ref<string | null>(props.filters?.source || null)
+const priorityFilter = ref(props.filters?.priority || '')
+const createdFilter = ref(props.filters?.created || '')
+const createdOptions = [
+  { title: 'كل التواريخ', value: '' },
+  { title: 'اليوم', value: 'today' },
+  { title: 'آخر 7 أيام', value: 'week' },
+  { title: 'هذا الشهر', value: 'month' },
+  { title: 'الشهر السابق', value: 'last_month' },
+]
+const priorityOptions = computed(() => [{ title: 'كل الأولويات', value: '' }, ...props.priorities.map(name => ({ title: name, value: name }))])
 const itemsPerPage = ref(props.clients?.per_page || 15)
 const page = ref((props.clients?.current_page || 1) - 1)
 const sortBy = ref()
@@ -204,8 +237,13 @@ function buildQuery(overrides: Record<string, unknown> = {}) {
     status: selectedStatus.value || undefined,
     lead_status_id: leadStatusFilter.value || undefined,
     qualified: qualifiedOnly.value ? 1 : undefined,
+    segment: segment.value || undefined,
     branch_id: selectedBranch.value || undefined,
     government_entity: filterGovernmentEntity.value?.trim() || undefined,
+    assigned_to: assignedTo.value || undefined,
+    source: sourceFilter.value || undefined,
+    priority: priorityFilter.value || undefined,
+    created: createdFilter.value || undefined,
     page: page.value + 1,
     per_page: itemsPerPage.value,
     sort: sortBy.value,
@@ -215,7 +253,7 @@ function buildQuery(overrides: Record<string, unknown> = {}) {
 }
 
 function navigate(overrides: Record<string, unknown> = {}) {
-  router.get('/clients', buildQuery(overrides), { preserveState: true, preserveScroll: true })
+  router.get('/leads', buildQuery(overrides), { preserveState: true, preserveScroll: true })
 }
 
 function goToClientsPage(oneBased: number) {
@@ -287,7 +325,7 @@ function getClient(row: unknown): ClientRow {
 
 async function deleteClient(clientId: number) {
   if (await showConfirmDelete('هل أنت متأكد من حذف هذا العميل؟ لا يمكن التراجع عن هذا الإجراء.'))
-    router.delete(`/clients/${clientId}`, { preserveScroll: true, onSuccess: () => router.reload() })
+    router.delete(`/leads/${clientId}`, { preserveScroll: true, onSuccess: () => router.reload() })
 }
 
 function applyFilters() {
@@ -297,7 +335,7 @@ function applyFilters() {
 const applyFiltersDebounced = useDebounceFn(applyFilters, 500)
 const applyEntityFilterDebounced = useDebounceFn(applyFilters, 400)
 
-watch([search, selectedStatus, selectedBranch], applyFiltersDebounced)
+watch([search, selectedStatus, selectedBranch, assignedTo, sourceFilter, priorityFilter, createdFilter], applyFiltersDebounced)
 watch(filterGovernmentEntity, applyEntityFilterDebounced)
 
 watch(
@@ -309,11 +347,11 @@ watch(
 )
 
 const perPageItems = [
-  { value: 5, title: '5' },
-  { value: 15, title: '15' },
-  { value: 25, title: '25' },
-  { value: 50, title: '50' },
-  { value: 100, title: '100' },
+  { value: 5, title: '5 صف' },
+  { value: 15, title: '15 صف' },
+  { value: 25, title: '25 صف' },
+  { value: 50, title: '50 صف' },
+  { value: 100, title: '100 صف' },
 ]
 
 function updatePerPage(val: number) {
@@ -322,7 +360,7 @@ function updatePerPage(val: number) {
 }
 
 function exportClients(format: ListExportFormat) {
-  goListExport('/clients/export', format, buildQuery({ page: undefined, per_page: undefined }))
+  goListExport('/leads/export', format, buildQuery({ page: undefined, per_page: undefined }))
 }
 
 const hasClientsFilters = computed(() =>
@@ -330,37 +368,45 @@ const hasClientsFilters = computed(() =>
     String(search.value || '').trim()
     || selectedStatus.value
     || selectedBranch.value
-    || String(filterGovernmentEntity.value || '').trim()
+    || leadStatusFilter.value
+    || segment.value
+    || qualifiedOnly.value
+    || panelFiltersCount.value
   ),
 )
-const activeFiltersCount = computed(() => {
-  let count = 0
-  if (String(search.value || '').trim())
-    count += 1
-  if (selectedStatus.value)
-    count += 1
-  if (selectedBranch.value !== null && selectedBranch.value !== undefined)
-    count += 1
-  if (String(filterGovernmentEntity.value || '').trim())
-    count += 1
-  return count
-})
+const panelFiltersCount = computed(() => [
+  !props.branch_selection_locked && selectedBranch.value,
+  String(filterGovernmentEntity.value || '').trim(),
+  assignedTo.value,
+  sourceFilter.value,
+  priorityFilter.value,
+  createdFilter.value,
+].filter(Boolean).length)
+const showFilters = ref(panelFiltersCount.value > 0)
 const selectedStatusLabel = computed(() => {
   const found = statusOptions.find(item => item.value === selectedStatus.value)
   return found?.title || ''
 })
 const selectedBranchLabel = computed(() => {
   const found = branchOptions.value.find(item => item.value === selectedBranch.value)
-  return found?.title || ''
+  return selectedBranch.value ? found?.title || '' : ''
 })
+const assignedLabel = computed(() => props.sales_users.find(u => u.id === assignedTo.value)?.name || '')
+const createdLabel = computed(() => createdFilter.value ? createdOptions.find(o => o.value === createdFilter.value)?.title : '')
 
 function resetClientsFilters() {
   search.value = ''
   selectedStatus.value = ''
   filterGovernmentEntity.value = ''
   qualifiedOnly.value = false
+  leadStatusFilter.value = null
+  segment.value = ''
   selectedBranch.value = props.locked_branch_id ?? null
-  router.get('/clients', { page: 1, per_page: itemsPerPage.value }, { preserveState: true, preserveScroll: true })
+  assignedTo.value = null
+  sourceFilter.value = null
+  priorityFilter.value = ''
+  createdFilter.value = ''
+  router.get('/leads', { page: 1, per_page: itemsPerPage.value }, { preserveState: true, preserveScroll: true })
 }
 
 function setQuickStatus(value: string) {
@@ -390,13 +436,56 @@ const emptyClientsDescription = computed(() =>
     : 'لم يتم إضافة أي عملاء بعد. أنشئ أول ملف عميل لتتبع التواصل والفواتير والمشاريع من مكان واحد.',
 )
 
-/** بطاقات الإحصاءات — مصدر واحد بدل أربع كتل HTML مكررة */
-const statCards = computed(() => [
-  { key: 'total', label: 'إجمالي العملاء', value: props.stats.total_clients, icon: 'tabler-users', gradient: 'primary-gradient', filter: '' },
-  { key: 'active', label: 'نشطون', value: props.stats.active_clients, icon: 'tabler-user-check', gradient: 'success-gradient', filter: 'active' },
-  { key: 'inactive', label: 'غير نشطين', value: props.stats.inactive_clients, icon: 'tabler-user-x', gradient: 'error-gradient', filter: 'inactive' },
-  { key: 'prospect', label: 'محتملون', value: props.stats.prospect_clients, icon: 'tabler-user-star', gradient: 'info-gradient', filter: 'prospect' },
+/** شرائح المتابعة — مصدر واحد لبطاقات المؤشرات والتبويبات */
+const segmentCards = computed(() => [
+  { key: 'no_action', label: 'بلا إجراء', icon: 'tabler-player-pause', color: 'warning' },
+  { key: 'unassigned', label: 'غير معيّن', icon: 'tabler-user-question', color: 'info' },
+  { key: 'overdue', label: 'متأخر', icon: 'tabler-clock-exclamation', color: 'error' },
+  { key: 'no_contact', label: 'بلا تواصل', icon: 'tabler-phone-off', color: 'secondary' },
+  { key: 'duplicates', label: 'مكررون', icon: 'tabler-copy', color: 'primary' },
+].map(card => ({ ...card, ...props.overview.segments[card.key] })))
+
+const segmentTabs = computed(() =>
+  ['unassigned', 'overdue', 'no_contact', 'no_action', 'duplicates']
+    .map(key => segmentCards.value.find(card => card.key === key)!),
+)
+
+const stageCards = computed(() => [
+  { id: null as number | null, name: 'جميع العملاء', color: 'primary', icon: 'tabler-users', count: props.overview.total },
+  ...activeLeadStatuses.value.map(s => ({
+    id: s.id as number | null,
+    name: s.label || s.name,
+    color: s.color || 'secondary',
+    icon: 'tabler-flag',
+    count: props.overview.stages[s.id] ?? 0,
+  })),
 ])
+
+function percentOfTotal(count: number) {
+  return props.overview.total ? Math.round((count / props.overview.total) * 100) : 0
+}
+
+const selectedStageCount = computed(() =>
+  stageCards.value.find(card => card.id === leadStatusFilter.value)?.count ?? props.overview.total,
+)
+
+function setStage(id: number | null) {
+  leadStatusFilter.value = id
+  page.value = 0
+  navigate({ page: 1 })
+}
+
+function setSegment(value: unknown) {
+  segment.value = String(value || '')
+  page.value = 0
+  navigate({ page: 1 })
+}
+
+function toggleQualifiedOnly() {
+  qualifiedOnly.value = !qualifiedOnly.value
+  page.value = 0
+  navigate({ page: 1 })
+}
 </script>
 
 <template>
@@ -411,7 +500,29 @@ const statCards = computed(() => [
         icon="tabler-users"
       >
         <template #actions>
-          <div class="d-flex gap-2 flex-wrap clients-header-actions">
+          <div class="d-flex gap-2 flex-wrap align-center clients-header-actions">
+            <AppTextField
+              v-model="search"
+              placeholder="ابحث بالاسم، الشركة، أو البريد..."
+              aria-label="بحث في العملاء"
+              prepend-inner-icon="tabler-search"
+              class="clients-header-search"
+              hide-details
+              clearable
+            />
+            <VBadge :model-value="panelFiltersCount > 0" :content="panelFiltersCount" color="error">
+              <VBtn
+                variant="tonal"
+                color="white"
+                class="header-btn"
+                prepend-icon="tabler-filter"
+                :aria-expanded="showFilters"
+                aria-controls="clients-filter-panel"
+                @click="showFilters = !showFilters"
+              >
+                فلاتر
+              </VBtn>
+            </VBadge>
             <VBtn
               v-if="props.can?.manage_lead_statuses"
               variant="tonal"
@@ -468,7 +579,7 @@ const statCards = computed(() => [
               prepend-icon="tabler-plus"
               size="default"
               class="header-btn primary-btn-light"
-              @click="router.visit('/clients/create')"
+              @click="router.visit('/leads/create')"
             >
               إضافة عميل
             </VBtn>
@@ -477,265 +588,172 @@ const statCards = computed(() => [
       </AppPageHeader>
     </div>
 
-    <!-- Stats: بطاقات قابلة للنقر تطبّق فلتر الحالة مباشرة -->
-    <VRow class="match-height mb-4 clients-stats-row">
-      <VCol
-        v-for="card in statCards"
-        :key="card.key"
-        cols="6"
-        md="3"
+    <VExpandTransition>
+      <VCard v-show="showFilters" id="clients-filter-panel" class="mb-4">
+        <VCardText class="pa-3">
+          <div class="clients-filter-row">
+            <AppSelect v-model="selectedBranch" :items="branchOptions" aria-label="الفرع" density="compact" hide-details :disabled="props.branch_selection_locked" />
+            <AppCombobox v-model="filterGovernmentEntity" :items="governmentEntityFilterOptions" aria-label="الجهة (الشركة)" placeholder="الجهة (الشركة)" density="compact" hide-details clearable />
+            <AppSelect v-model="assignedTo" :items="props.sales_users" item-title="name" item-value="id" aria-label="المسؤول" placeholder="المسؤول" density="compact" hide-details clearable />
+            <AppSelect v-model="sourceFilter" :items="props.sources" aria-label="المصدر" placeholder="المصدر" density="compact" hide-details clearable />
+            <AppSelect v-model="priorityFilter" :items="priorityOptions" aria-label="الأولوية" density="compact" hide-details />
+            <AppSelect v-model="createdFilter" :items="createdOptions" aria-label="تاريخ الإنشاء" density="compact" hide-details />
+            <AppSelect :model-value="itemsPerPage" :items="perPageItems" aria-label="عدد الصفوف" density="compact" hide-details @update:model-value="updatePerPage" />
+            <VBtn class="clients-filter-row__reset" variant="tonal" color="secondary" prepend-icon="tabler-filter-off" :disabled="!hasClientsFilters" @click="resetClientsFilters">
+              مسح الفلاتر
+            </VBtn>
+          </div>
+        </VCardText>
+      </VCard>
+    </VExpandTransition>
+    <div v-if="hasClientsFilters" class="active-filters-row mb-4">
+      <span class="active-filters-label">الفلاتر المطبقة:</span>
+      <VChip
+        v-if="String(search || '').trim()"
+        size="small"
+        closable
+        color="primary"
+        variant="tonal"
+        prepend-icon="tabler-search"
+        @click:close="clearSearchFilter"
       >
-        <VCard
-          class="stat-card"
-          :class="[card.gradient, { 'stat-card--active': selectedStatus === card.filter }]"
-          role="button"
-          :aria-label="`تصفية: ${card.label}`"
-          tabindex="0"
-          @click="setQuickStatus(card.filter)"
-          @keydown.enter="setQuickStatus(card.filter)"
-        >
-          <VCardText class="stat-card-body">
-            <div class="d-flex align-center justify-space-between gap-2">
-              <div class="min-w-0">
-                <p class="text-overline mb-1 stat-label">
-                  {{ card.label }}
-                </p>
-                <h3 class="text-h4 font-weight-bold counter-value stat-number">
-                  {{ card.value }}
-                </h3>
-              </div>
-              <div class="stat-icon-wrapper">
-                <VIcon :icon="card.icon" size="32" />
-              </div>
-            </div>
-          </VCardText>
-        </VCard>
-      </VCol>
-    </VRow>
+        بحث: {{ search }}
+      </VChip>
+      <VChip
+        v-if="selectedStatusLabel"
+        size="small"
+        closable
+        color="secondary"
+        variant="tonal"
+        prepend-icon="tabler-filter"
+        @click:close="clearStatusFilter"
+      >
+        الحالة: {{ selectedStatusLabel }}
+      </VChip>
+      <VChip
+        v-if="selectedBranchLabel"
+        size="small"
+        closable
+        color="info"
+        variant="tonal"
+        prepend-icon="tabler-building"
+        @click:close="clearBranchFilter"
+      >
+        الفرع: {{ selectedBranchLabel }}
+      </VChip>
+      <VChip
+        v-if="String(filterGovernmentEntity || '').trim()"
+        size="small"
+        closable
+        color="deep-purple"
+        variant="tonal"
+        prepend-icon="tabler-building-community"
+        @click:close="clearEntityFilter"
+      >
+        الجهة: {{ filterGovernmentEntity }}
+      </VChip>
+      <VChip v-if="assignedLabel" size="small" closable variant="tonal" prepend-icon="tabler-user" @click:close="assignedTo = null">
+        المسؤول: {{ assignedLabel }}
+      </VChip>
+      <VChip v-if="sourceFilter" size="small" closable variant="tonal" prepend-icon="tabler-speakerphone" @click:close="sourceFilter = null">
+        المصدر: {{ sourceFilter }}
+      </VChip>
+      <VChip v-if="priorityFilter" size="small" closable variant="tonal" prepend-icon="tabler-flag" @click:close="priorityFilter = ''">
+        الأولوية: {{ priorityFilter }}
+      </VChip>
+      <VChip v-if="createdLabel" size="small" closable variant="tonal" prepend-icon="tabler-calendar" @click:close="createdFilter = ''">
+        تاريخ الإنشاء: {{ createdLabel }}
+      </VChip>
+    </div>
+
+    <!-- مؤشرات المتابعة: النقر يطبّق الشريحة -->
+    <div class="clients-kpi-grid mb-4">
+      <VCard
+        v-for="card in segmentCards"
+        :key="card.key"
+        tag="button"
+        type="button"
+        class="clients-pick-card pa-4"
+        :class="{ 'clients-pick-card--active': segment === card.key }"
+        :aria-pressed="segment === card.key"
+        @click="setSegment(segment === card.key ? '' : card.key)"
+      >
+        <div class="d-flex align-center gap-3">
+          <VAvatar :color="card.color" variant="tonal" size="42">
+            <VIcon :icon="card.icon" size="22" />
+          </VAvatar>
+          <div>
+            <div class="text-body-2 text-medium-emphasis">{{ card.label }}</div>
+            <div class="text-h5 font-weight-bold">{{ card.count }}</div>
+          </div>
+        </div>
+        <div class="text-caption mt-2" :class="card.trend > 0 ? 'text-error' : card.trend < 0 ? 'text-success' : 'text-medium-emphasis'">
+          <bdi dir="ltr">{{ card.trend > 0 ? '+' : '' }}{{ card.trend }}%</bdi> مقابل الشهر السابق
+        </div>
+        <VSparkline :model-value="card.months" :color="card.color" :line-width="4" :height="50" smooth aria-hidden="true" />
+      </VCard>
+    </div>
+
+    <!-- مراحل المتابعة -->
+    <div class="d-flex align-center gap-3 mb-2">
+      <span class="text-subtitle-2 font-weight-bold text-no-wrap">إجمالي العملاء: {{ props.overview.total }}</span>
+      <VProgressLinear
+        :model-value="percentOfTotal(selectedStageCount)"
+        color="primary"
+        height="4"
+        rounded
+        aria-label="نسبة المرحلة المحددة من الإجمالي"
+      />
+    </div>
+    <div class="clients-stage-strip mb-4">
+      <VCard
+        v-for="card in stageCards"
+        :key="card.id ?? 'all'"
+        tag="button"
+        type="button"
+        class="clients-pick-card clients-stage-card pa-3"
+        :class="{ 'clients-pick-card--active': leadStatusFilter === card.id }"
+        :aria-pressed="leadStatusFilter === card.id"
+        @click="setStage(card.id)"
+      >
+        <VAvatar :color="card.color" variant="tonal" size="34" class="mb-2">
+          <VIcon :icon="card.icon" size="18" />
+        </VAvatar>
+        <div class="text-body-2 text-no-wrap">{{ card.name }}</div>
+        <div class="text-h6 font-weight-bold">{{ card.count }}</div>
+        <div class="text-caption text-medium-emphasis">{{ percentOfTotal(card.count) }}%</div>
+      </VCard>
+    </div>
+
+    <!-- تبويبات الشرائح + فلاتر الحالة والتأهيل -->
+    <div class="d-flex align-center gap-2">
+      <VTabs :model-value="segment || 'all'" show-arrows class="flex-grow-1 min-w-0" @update:model-value="(v: unknown) => setSegment(v === 'all' ? '' : v)">
+        <VTab value="all">كل العملاء ({{ props.overview.total }})</VTab>
+        <VTab v-for="tab in segmentTabs" :key="tab.key" :value="tab.key">{{ tab.label }} ({{ tab.count }})</VTab>
+      </VTabs>
+      <VMenu>
+        <template #activator="{ props: menuProps }">
+          <VBtn v-bind="menuProps" :variant="selectedStatus || qualifiedOnly ? 'tonal' : 'text'" append-icon="tabler-chevron-down">
+            المزيد
+          </VBtn>
+        </template>
+        <VList density="compact" min-width="200">
+          <VListItem
+            v-for="item in quickStatusFilters"
+            :key="item.value || 'all'"
+            :prepend-icon="item.icon"
+            :title="item.title"
+            :active="selectedStatus === item.value"
+            @click="setQuickStatus(item.value)"
+          />
+          <VDivider />
+          <VListItem prepend-icon="tabler-rosette-discount-check" title="المؤهلين فقط" :active="qualifiedOnly" @click="toggleQualifiedOnly" />
+        </VList>
+      </VMenu>
+    </div>
 
     <!-- جدول العملاء: تمرير الصفحة مع عمود التطبيق فقط (نفس نمط صفحات القوائم الأخرى) -->
     <VCard class="glass-card table-wrapper-card clients-index-main-card v-card--table-scroll mt-4" variant="flat">
-      <div class="clients-index-toolbar table-toolbar filter-glass-container pa-4 pa-md-6">
-        <div class="clients-filters-shell">
-        <div class="clients-filters-head mb-4">
-          <div class="filters-head-meta">
-            <div class="filters-title-group">
-              <div class="filters-title-row">
-                <VIcon icon="tabler-adjustments-horizontal" size="20" class="opacity-70" />
-                <span class="text-subtitle-2 font-weight-bold">فلاتر العملاء</span>
-              </div>
-              <div class="filters-head-badges">
-                <VChip size="small" variant="tonal" color="primary">
-                  النتائج: {{ totalClients }}
-                </VChip>
-                <VChip
-                  v-if="activeFiltersCount"
-                  size="small"
-                  variant="tonal"
-                  color="secondary"
-                  prepend-icon="tabler-filter"
-                >
-                  فلاتر فعالة: {{ activeFiltersCount }}
-                </VChip>
-              </div>
-            </div>
-          </div>
-          <VBtn
-            v-if="hasClientsFilters"
-            size="small"
-            variant="tonal"
-            color="secondary"
-            prepend-icon="tabler-filter-off"
-            class="filters-reset-btn"
-            @click="resetClientsFilters"
-          >
-            مسح الفلاتر
-          </VBtn>
-        </div>
-        <p class="filters-subtitle mb-4">
-          بحث وحالة وفرع مع تحديث تلقائي، وتصفية حسب الجهة (الشركة) بنفس تجربة صفحة المهام.
-        </p>
-        <div class="quick-status-wrap mb-4">
-          <div class="quick-status-header">
-            <span class="quick-status-label">تصفية سريعة بالحالة</span>
-          </div>
-          <VSlideGroup class="quick-status-slide" :show-arrows="!showMobileCards">
-            <VSlideGroupItem
-              v-for="item in quickStatusFilters"
-              :key="item.value || 'all'"
-            >
-              <VBtn
-                :color="selectedStatus === item.value ? item.color : 'default'"
-                :variant="selectedStatus === item.value ? 'elevated' : 'outlined'"
-                rounded="xl"
-                size="small"
-                class="quick-status-btn"
-                :prepend-icon="item.icon"
-                @click="setQuickStatus(item.value)"
-              >
-                {{ item.title }}
-              </VBtn>
-            </VSlideGroupItem>
-          </VSlideGroup>
-        </div>
-        <div v-if="hasClientsFilters" class="active-filters-row mb-4">
-          <span class="active-filters-label">الفلاتر المطبقة:</span>
-          <VChip
-            v-if="String(search || '').trim()"
-            size="small"
-            closable
-            color="primary"
-            variant="tonal"
-            prepend-icon="tabler-search"
-            @click:close="clearSearchFilter"
-          >
-            بحث: {{ search }}
-          </VChip>
-          <VChip
-            v-if="selectedStatusLabel"
-            size="small"
-            closable
-            color="secondary"
-            variant="tonal"
-            prepend-icon="tabler-filter"
-            @click:close="clearStatusFilter"
-          >
-            الحالة: {{ selectedStatusLabel }}
-          </VChip>
-          <VChip
-            v-if="selectedBranchLabel"
-            size="small"
-            closable
-            color="info"
-            variant="tonal"
-            prepend-icon="tabler-building"
-            @click:close="clearBranchFilter"
-          >
-            الفرع: {{ selectedBranchLabel }}
-          </VChip>
-          <VChip
-            v-if="String(filterGovernmentEntity || '').trim()"
-            size="small"
-            closable
-            color="deep-purple"
-            variant="tonal"
-            prepend-icon="tabler-building-community"
-            @click:close="clearEntityFilter"
-          >
-            الجهة: {{ filterGovernmentEntity }}
-          </VChip>
-        </div>
-        <div class="filters-controls-grid">
-          <div class="filter-field filter-search">
-            <label class="filter-label">
-              <VIcon icon="tabler-search" size="15" class="filter-label-icon" />
-              <span>بحث سريع</span>
-            </label>
-            <AppTextField
-              v-model="search"
-              placeholder="ابحث بالاسم، الشركة، أو البريد الإلكتروني..."
-              prepend-inner-icon="tabler-search"
-              class="premium-search filter-control"
-              variant="outlined"
-              density="comfortable"
-              hide-details
-              clearable
-            />
-          </div>
-          <div class="filter-field">
-            <label class="filter-label">
-              <VIcon icon="tabler-building" size="15" class="filter-label-icon" />
-              <span>الفرع</span>
-            </label>
-            <AppSelect
-              v-model="selectedBranch"
-              :items="branchOptions"
-              placeholder="كل الفروع"
-              prepend-inner-icon="tabler-building"
-              class="filter-control"
-              variant="outlined"
-              density="comfortable"
-              hide-details
-              :disabled="props.branch_selection_locked"
-            />
-          </div>
-          <div class="filter-field">
-            <label class="filter-label">
-              <VIcon icon="tabler-list-details" size="15" class="filter-label-icon" />
-              <span>مرحلة المتابعة</span>
-            </label>
-            <AppSelect
-              v-model="leadStatusFilter"
-              :items="activeLeadStatuses"
-              item-title="label"
-              item-value="id"
-              placeholder="الكل"
-              class="filter-control"
-              variant="outlined"
-              density="comfortable"
-              hide-details
-              clearable
-              @update:model-value="() => { page = 0; navigate({ page: 1 }) }"
-            />
-          </div>
-          <div class="filter-field">
-            <VSwitch
-              v-model="qualifiedOnly"
-              label="المؤهلين فقط"
-              color="success"
-              hide-details
-              @update:model-value="() => { page = 0; navigate({ page: 1 }) }"
-            />
-          </div>
-          <div class="filter-field">
-            <label class="filter-label">
-              <VIcon icon="tabler-list-details" size="15" class="filter-label-icon" />
-              <span>عدد الصفوف</span>
-            </label>
-            <AppSelect
-              :model-value="itemsPerPage"
-              :items="perPageItems"
-              class="filter-control per-page-select"
-              variant="outlined"
-              density="comfortable"
-              hide-details
-              @update:model-value="updatePerPage"
-            />
-          </div>
-        </div>
-
-        <div class="clients-entity-filter-panel mt-4">
-          <div class="clients-entity-filter-panel__inner">
-            <div class="d-flex flex-wrap align-center gap-3 mb-3">
-              <div class="clients-entity-filter-icon-wrap">
-                <VIcon icon="tabler-building-community" size="22" color="white" />
-              </div>
-              <div class="min-w-0 flex-grow-1">
-                <div class="text-subtitle-1 font-weight-bold">
-                  تصفية حسب الجهة
-                </div>
-                <div class="text-caption text-medium-emphasis">
-                  الاسم التجاري أو الشركة — اكتب جزءاً من الاسم أو اختر قيمة من القائمة.
-                </div>
-              </div>
-            </div>
-            <VCombobox
-              v-model="filterGovernmentEntity"
-              :items="governmentEntityFilterOptions"
-              label="الجهة (الشركة)"
-              variant="outlined"
-              density="comfortable"
-              hide-details
-              clearable
-              prepend-inner-icon="tabler-building"
-              placeholder="اكتب أو اختر من القيم المستخدمة…"
-              class="clients-entity-combobox"
-            />
-          </div>
-        </div>
-        </div>
-      </div>
-
       <!-- موبايل/تابلت: بطاقات بدل الجدول -->
       <div
         v-if="showMobileCards"
@@ -780,7 +798,7 @@ const statCards = computed(() => [
                 </div>
               </div>
               <Link
-                :href="`/clients/${getClient(row).id}`"
+                :href="`/leads/${getClient(row).id}`"
                 class="text-primary font-weight-bold text-h6 text-decoration-none client-mobile-name"
               >
                 {{ getClient(row).name }}
@@ -811,8 +829,8 @@ const statCards = computed(() => [
                   :can-delete="canDelete"
                   :sales-users="props.sales_users"
                   dense
-                  @view="router.visit(`/clients/${getClient(row).id}`)"
-                  @edit="router.visit(`/clients/${getClient(row).id}/edit`)"
+                  @view="router.visit(`/leads/${getClient(row).id}`)"
+                  @edit="router.visit(`/leads/${getClient(row).id}/edit`)"
                   @delete="deleteClient(getClient(row).id)"
                   @add-action="(opts) => openAddAction(getClient(row), opts)"
                 />
@@ -839,7 +857,7 @@ const statCards = computed(() => [
             v-else-if="canCreate"
             color="primary"
             prepend-icon="tabler-plus"
-            @click="router.visit('/clients/create')"
+            @click="router.visit('/leads/create')"
           >
             إضافة عميل
           </VBtn>
@@ -884,7 +902,7 @@ const statCards = computed(() => [
             </VAvatar>
             <div class="d-flex flex-column client-name-text">
               <Link
-                :href="`/clients/${getClient(row).id}`"
+                :href="`/leads/${getClient(row).id}`"
                 class="text-primary font-weight-bold text-body-1 text-decoration-none hover-underline client-name-link"
               >
                 {{ getClient(row).name }}
@@ -1008,8 +1026,8 @@ const statCards = computed(() => [
               :can-edit="canEdit"
               :can-delete="canDelete"
               :sales-users="props.sales_users"
-              @view="router.visit(`/clients/${getClient(row).id}`)"
-              @edit="router.visit(`/clients/${getClient(row).id}/edit`)"
+              @view="router.visit(`/leads/${getClient(row).id}`)"
+              @edit="router.visit(`/leads/${getClient(row).id}/edit`)"
               @delete="deleteClient(getClient(row).id)"
               @add-action="(opts) => openAddAction(getClient(row), opts)"
             />
@@ -1037,7 +1055,7 @@ const statCards = computed(() => [
               color="primary"
               class="premium-btn shadow-primary"
               prepend-icon="tabler-plus"
-              @click="router.visit('/clients/create')"
+              @click="router.visit('/leads/create')"
             >
               إضافة عميل جديد
             </VBtn>
@@ -1072,17 +1090,22 @@ const statCards = computed(() => [
       </VCard>
     </VDialog>
     <ClientAddActionDialog
-      v-if="actionClient"
+      v-if="actionRow"
       v-model="actionDialogOpen"
-      :client-id="actionClient.id"
-      :client-name="actionClient.name"
-      :client-phone="actionClient.phone"
+      :client-id="actionRow.id"
+      :client-name="actionRow.name"
+      :client-phone="actionRow.phone"
       :statuses="actionStatuses"
       :activity-types="props.activity_types"
       :loss-reasons="props.loss_reasons"
-      :current-status-id="actionClient.lead_status_id"
+      :current-status-id="actionRow.lead_status_id"
       :initial-type="actionInitialType"
       :auto-dial="actionAutoDial"
+      :client-status="actionRow.status"
+      :source="actionRow.source"
+      :priority="actionRow.priority"
+      :assigned-to="actionRow.assigned_to"
+      :users="props.sales_users"
     />
   </div>
 </template>
@@ -1114,37 +1137,34 @@ const statCards = computed(() => [
   opacity: 0.85;
 }
 
-.clients-stats-row .stat-card {
+.clients-kpi-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: 0.75rem;
+}
+
+.clients-stage-strip {
+  display: flex;
+  gap: 0.75rem;
+  overflow-x: auto;
+  padding-block: 4px 8px;
+}
+
+.clients-stage-card {
+  flex: 0 0 auto;
+  min-width: 130px;
+}
+
+.clients-pick-card {
+  text-align: start;
   border: 1px solid rgba(var(--v-border-color), 0.2);
-  border-radius: 20px !important;
-  box-shadow: 0 10px 30px rgba(var(--v-theme-on-surface), 0.06);
-  transition: transform 0.2s ease, box-shadow 0.2s ease;
-  height: 100%;
   cursor: pointer;
-  user-select: none;
 }
 
-.clients-stats-row .stat-card:hover {
-  transform: translateY(-3px);
-  box-shadow: 0 14px 34px rgba(var(--v-theme-on-surface), 0.1);
-}
-
-.clients-stats-row .stat-card:focus-visible {
-  outline: 3px solid rgba(var(--v-theme-primary), 0.55);
-  outline-offset: 2px;
-}
-
-/* البطاقة المطابقة للفلتر الحالي تظهر بإطار مضيء */
-.clients-stats-row .stat-card--active {
-  box-shadow:
-    0 0 0 3px rgba(255, 255, 255, 0.65),
-    0 14px 34px rgba(var(--v-theme-on-surface), 0.14) !important;
-}
-
-.v-theme--dark .clients-stats-row .stat-card--active {
-  box-shadow:
-    0 0 0 3px rgba(255, 255, 255, 0.4),
-    0 14px 34px rgba(0, 0, 0, 0.4) !important;
+.clients-pick-card:focus-visible,
+.clients-pick-card--active {
+  border-color: rgb(var(--v-theme-primary));
+  box-shadow: 0 0 0 2px rgba(var(--v-theme-primary), 0.35) !important;
 }
 
 /* شارة رقم العميل: نفس أسلوب كود الملف في صفحة الملفات */
@@ -1170,29 +1190,6 @@ const statCards = computed(() => [
   padding: 2px 8px;
   font-size: 0.72rem;
   border-radius: 6px;
-}
-
-.stat-card-body {
-  padding-block: 1.2rem;
-}
-
-.stat-label {
-  letter-spacing: 0.3px;
-  color: rgba(var(--v-theme-on-surface), 0.68);
-}
-
-.stat-number {
-  line-height: 1.15;
-}
-
-.stat-icon-wrapper {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  border-radius: 14px;
-  padding: 0.55rem;
-  background: rgba(255, 255, 255, 0.22);
-  backdrop-filter: blur(8px);
 }
 
 .clients-mobile-wrap {
@@ -1231,123 +1228,6 @@ const statCards = computed(() => [
   color: rgb(var(--v-theme-primary)) !important;
 }
 
-.clients-index-toolbar {
-  border-bottom: 1px solid rgba(var(--v-border-color), var(--v-border-opacity, 0.12));
-  background: linear-gradient(
-    180deg,
-    rgba(var(--v-theme-surface), 0.94) 0%,
-    rgba(var(--v-theme-surface), 0.74) 100%
-  );
-  width: 100%;
-}
-
-.clients-filters-shell {
-  width: 100%;
-  max-width: 100%;
-  border: 1px solid rgba(var(--v-border-color), 0.16);
-  border-radius: 22px;
-  background:
-    linear-gradient(180deg, rgba(var(--v-theme-surface), 0.94) 0%, rgba(var(--v-theme-surface), 0.82) 100%);
-  box-shadow:
-    0 18px 44px rgba(var(--v-theme-on-surface), 0.06),
-    inset 0 1px 0 rgba(255, 255, 255, 0.35);
-  padding: 1.15rem;
-}
-
-/* دارك مود: خط الإضاءة الأبيض الداخلي يصبح خافتاً بدل حافة ساطعة */
-.v-theme--dark .clients-filters-shell {
-  box-shadow:
-    0 18px 44px rgba(0, 0, 0, 0.3),
-    inset 0 1px 0 rgba(255, 255, 255, 0.06);
-}
-
-.clients-filters-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  gap: 0.65rem;
-  padding-block-end: 0.15rem;
-}
-
-.filters-head-meta {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 0.45rem;
-  min-width: 0;
-}
-
-.filters-title-group {
-  display: flex;
-  flex-direction: column;
-  gap: 0.45rem;
-  min-width: 0;
-}
-
-.filters-title-row {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.45rem;
-  min-width: 0;
-}
-
-.filters-head-badges {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 0.45rem;
-}
-
-.filters-subtitle {
-  margin: 0;
-  font-size: 0.82rem;
-  color: rgba(var(--v-theme-on-surface), 0.62);
-}
-
-.quick-status-wrap {
-  border: 1px solid rgba(var(--v-border-color), 0.16);
-  border-radius: 18px;
-  background: linear-gradient(180deg, rgba(var(--v-theme-surface), 0.96) 0%, rgba(var(--v-theme-surface), 0.82) 100%);
-  padding: 0.5rem;
-}
-
-.quick-status-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  margin-block-end: 0.55rem;
-  padding-inline: 0.2rem;
-}
-
-.quick-status-label {
-  font-size: 0.76rem;
-  font-weight: 700;
-  color: rgba(var(--v-theme-on-surface), 0.68);
-}
-
-.quick-status-slide {
-  width: 100%;
-}
-
-.quick-status-slide :deep(.v-slide-group__content) {
-  gap: 0.45rem;
-}
-
-.quick-status-slide :deep(.v-slide-group__container) {
-  width: 100%;
-}
-
-.quick-status-btn {
-  justify-content: center;
-  font-weight: 700;
-  min-width: 110px;
-  min-height: 40px;
-  white-space: nowrap;
-  border-radius: 14px;
-  letter-spacing: 0.1px;
-}
-
 .active-filters-row {
   display: flex;
   align-items: center;
@@ -1367,162 +1247,6 @@ const statCards = computed(() => [
   font-size: 0.76rem;
   font-weight: 700;
   color: rgba(var(--v-theme-on-surface), 0.72);
-}
-
-.filters-controls-grid {
-  display: grid;
-  grid-template-columns: minmax(0, 2fr) repeat(2, minmax(180px, 1fr));
-  gap: 0.75rem;
-  align-items: end;
-  width: 100%;
-}
-
-.filter-field {
-  display: flex;
-  flex-direction: column;
-  gap: 0.38rem;
-  min-width: 0;
-  width: 100%;
-}
-
-.filter-search {
-  grid-column: span 1;
-}
-
-.clients-entity-filter-panel {
-  border-radius: 18px;
-  padding: 1px;
-  background: linear-gradient(
-    135deg,
-    rgba(var(--v-theme-primary), 0.55),
-    rgba(var(--v-theme-secondary), 0.35),
-    rgba(var(--v-theme-info), 0.4)
-  );
-  box-shadow: 0 12px 36px rgba(var(--v-theme-on-surface), 0.08);
-}
-
-.clients-entity-filter-panel__inner {
-  border-radius: 17px;
-  padding: 1rem 1.1rem 1.15rem;
-  background: rgba(var(--v-theme-surface), 0.94);
-  backdrop-filter: blur(10px);
-}
-
-.clients-entity-filter-icon-wrap {
-  width: 44px;
-  height: 44px;
-  border-radius: 14px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  flex-shrink: 0;
-  background: linear-gradient(135deg, rgb(var(--v-theme-primary)) 0%, rgb(var(--v-theme-primary), 0.82) 100%);
-  box-shadow: 0 8px 20px rgba(var(--v-theme-primary), 0.35);
-}
-
-.clients-entity-combobox :deep(.v-field) {
-  border-radius: 14px;
-  background: rgba(var(--v-theme-surface), 1);
-}
-
-.clients-entity-combobox :deep(.v-field--focused) {
-  box-shadow: 0 0 0 3px rgba(var(--v-theme-primary), 0.12);
-}
-
-.filter-label {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.35rem;
-  font-size: 0.74rem;
-  font-weight: 700;
-  color: rgba(var(--v-theme-on-surface), 0.78);
-  padding-inline: 0.2rem;
-}
-
-.filter-label-icon {
-  color: rgb(var(--v-theme-primary));
-  opacity: 0.9;
-}
-
-.filter-control :deep(.v-field) {
-  border-radius: 16px;
-  background: linear-gradient(180deg, rgba(var(--v-theme-surface), 1) 0%, rgba(var(--v-theme-surface), 0.96) 100%);
-  border: 1px solid rgba(var(--v-border-color), 0.34);
-  min-height: 54px;
-  width: 100%;
-  box-shadow:
-    0 10px 24px rgba(var(--v-theme-on-surface), 0.04),
-    inset 0 1px 0 rgba(255, 255, 255, 0.5);
-  transition:
-    border-color 0.2s ease,
-    box-shadow 0.2s ease,
-    transform 0.2s ease,
-    background-color 0.2s ease;
-}
-
-.v-theme--dark .filter-control :deep(.v-field) {
-  box-shadow:
-    0 10px 24px rgba(0, 0, 0, 0.25),
-    inset 0 1px 0 rgba(255, 255, 255, 0.05);
-}
-
-.filter-control :deep(.v-field:hover) {
-  border-color: rgba(var(--v-theme-primary), 0.42);
-  transform: translateY(-1px);
-}
-
-.filter-control :deep(.v-field--focused) {
-  border-color: rgba(var(--v-theme-primary), 0.62);
-  box-shadow:
-    0 0 0 4px rgba(var(--v-theme-primary), 0.1),
-    0 14px 30px rgba(var(--v-theme-primary), 0.08);
-}
-
-.per-page-select :deep(.v-field) {
-  background: linear-gradient(180deg, rgba(var(--v-theme-primary), 0.06) 0%, rgba(var(--v-theme-surface), 0.98) 100%);
-}
-
-.filter-control :deep(.v-field__input) {
-  color: rgba(var(--v-theme-on-surface), 0.94);
-  font-size: 0.97rem;
-  font-weight: 600;
-  padding-block: 0.9rem;
-}
-
-.filter-control :deep(input),
-.filter-control :deep(textarea) {
-  color: rgba(var(--v-theme-on-surface), 0.96) !important;
-  -webkit-text-fill-color: rgba(var(--v-theme-on-surface), 0.96) !important;
-  caret-color: rgb(var(--v-theme-primary));
-  font-weight: 600;
-}
-
-.filter-control :deep(input::placeholder),
-.filter-control :deep(textarea::placeholder) {
-  color: rgba(var(--v-theme-on-surface), 0.5) !important;
-  -webkit-text-fill-color: rgba(var(--v-theme-on-surface), 0.5) !important;
-  opacity: 1;
-}
-
-.filter-control :deep(.v-field__prepend-inner),
-.filter-control :deep(.v-field__append-inner) {
-  color: rgba(var(--v-theme-on-surface), 0.58);
-}
-
-.filter-control :deep(.v-select__selection-text),
-.filter-control :deep(.v-select__selection),
-.filter-control :deep(.v-field__input > span) {
-  color: rgba(var(--v-theme-on-surface), 0.95) !important;
-  font-weight: 700;
-}
-
-.filter-control :deep(.v-field--variant-outlined .v-field__outline) {
-  --v-field-border-opacity: 0;
-}
-
-.filter-control :deep(.v-field--disabled) {
-  opacity: 0.82;
-  background: rgba(var(--v-theme-surface), 0.9);
 }
 
 /* الجدول يتبع ارتفاع المحتوى؛ التمرير العمودي على `.v3-main-frame` فقط */
@@ -1681,9 +1405,47 @@ const statCards = computed(() => [
   justify-content: center;
 }
 
+.clients-filter-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.clients-filter-row > * {
+  flex: 1 1 150px;
+  min-width: 0;
+}
+
+.clients-filter-row > .clients-filter-row__reset {
+  flex: 0 0 auto;
+}
+
+@media (min-width: 1280px) {
+  .clients-filter-row {
+    flex-wrap: nowrap;
+  }
+
+  .clients-filter-row > * {
+    flex-basis: 0;
+  }
+}
+
+.clients-header-search {
+  inline-size: 220px;
+}
+
+.clients-header-search :deep(.v-field) {
+  background: rgb(var(--v-theme-surface));
+}
+
 @media (max-width: 959px) {
   .clients-header-actions {
     width: 100%;
+  }
+
+  .clients-header-actions > .clients-header-search {
+    flex-basis: 100%;
   }
 
   .clients-header-actions > * {
@@ -1695,55 +1457,8 @@ const statCards = computed(() => [
     width: 100%;
   }
 
-  .clients-filters-head {
-    margin-block-end: 0.35rem !important;
-  }
-
-  .clients-index-toolbar {
-    padding: 1rem !important;
-  }
-
-  .clients-filters-shell {
-    padding: 0.85rem;
-    border-radius: 18px;
-  }
-
-  .filters-head-meta {
-    width: 100%;
-  }
-
-  .filters-title-group {
-    width: 100%;
-  }
-
-  .quick-status-wrap {
-    margin-block-end: 0.85rem !important;
-  }
-
-  .quick-status-slide :deep(.v-slide-group__content) {
-    display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    width: 100%;
-  }
-
-  .quick-status-slide :deep(.v-slide-group-item) {
-    width: 100%;
-  }
-
   .active-filters-row {
     margin-block-end: 0.85rem !important;
-  }
-
-  .filters-controls-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-
-  .filter-search {
-    grid-column: 1 / -1;
-  }
-
-  .clients-stats-row .stat-card {
-    border-radius: 16px !important;
   }
 
   .client-mobile-card {
@@ -1757,70 +1472,6 @@ const statCards = computed(() => [
 }
 
 @media (max-width: 600px) {
-  .clients-stats-row {
-    margin-block-end: 1rem !important;
-  }
-
-  .stat-card-body {
-    padding: 0.9rem !important;
-  }
-
-  .stat-number {
-    font-size: 1.5rem !important;
-  }
-
-  .clients-filters-head .v-chip {
-    font-size: 0.72rem;
-  }
-
-  .clients-filters-head {
-    flex-direction: column;
-    align-items: stretch;
-  }
-
-  .filters-reset-btn {
-    width: 100%;
-  }
-
-  .filters-head-meta {
-    gap: 0.4rem;
-  }
-
-  .filters-title-row {
-    width: 100%;
-  }
-
-  .filters-head-badges {
-    width: 100%;
-  }
-
-  .filters-subtitle {
-    font-size: 0.78rem;
-    line-height: 1.7;
-  }
-
-  .quick-status-wrap {
-    padding: 0.45rem;
-  }
-
-  .quick-status-slide :deep(.v-slide-group__content) {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 0.4rem;
-  }
-
-  .quick-status-btn {
-    width: 100%;
-    min-width: 0;
-    min-height: 42px;
-    padding-inline: 0.55rem;
-    font-size: 0.82rem;
-  }
-
-  .filters-controls-grid {
-    grid-template-columns: 1fr;
-    gap: 0.6rem;
-  }
-
   .active-filters-row {
     flex-direction: column;
     align-items: stretch;
@@ -1830,10 +1481,6 @@ const statCards = computed(() => [
 
   .active-filters-label {
     font-size: 0.74rem;
-  }
-
-  .filter-control :deep(.v-field) {
-    min-height: 50px;
   }
 
   .clients-mobile-wrap {
@@ -1850,23 +1497,6 @@ const statCards = computed(() => [
 }
 
 @media (max-width: 420px) {
-  .clients-index-toolbar {
-    padding: 0.75rem !important;
-  }
-
-  .clients-filters-shell {
-    padding: 0.75rem;
-    border-radius: 16px;
-  }
-
-  .quick-status-slide :deep(.v-slide-group__content) {
-    grid-template-columns: 1fr 1fr;
-  }
-
-  .quick-status-btn {
-    font-size: 0.78rem;
-  }
-
   .active-filters-row {
     align-items: stretch;
   }

@@ -25,7 +25,7 @@ export function getComputedNavLinkToProp(link: NavLink): NavLinkProps {
   else if (link.to) {
     // Convert route name/object to href for Inertia
     if (typeof link.to === 'string') {
-      // Already a path (e.g. '/dashboard', '/clients') — use as-is. Else treat as route name.
+      // Already a path (e.g. '/dashboard', '/leads') — use as-is. Else treat as route name.
       props.href = link.to.startsWith('/') ? link.to : `/${link.to.replace(/-/g, '/')}`
     }
     else if (link.to && typeof link.to === 'object' && 'path' in link.to && typeof (link.to as { path: string }).path === 'string') {

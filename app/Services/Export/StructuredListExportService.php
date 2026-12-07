@@ -1149,6 +1149,11 @@ class StructuredListExportService
             }
         }
 
+        if (! empty($this->params['segment'])) {
+            \App\Services\ClientService::applySegment($query, (string) $this->params['segment']);
+        }
+        \App\Services\ClientService::applyPanelFilters($query, $this->params);
+
         $allowedSort = ['sort_order', 'created_at', 'updated_at', 'name', 'company', 'email', 'status', 'id'];
         $sortField = $this->params['sort'] ?? 'sort_order';
         if (! in_array($sortField, $allowedSort, true)) {

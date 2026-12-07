@@ -429,7 +429,7 @@ function switchTab(tab: string) {
                     <span class="system-log-k">العميل</span>
                     <span class="system-log-v">
                       <template v-if="a.client">
-                        <a :href="`/clients/${a.client.id}`" class="text-primary text-decoration-none font-weight-medium">
+                        <a :href="`/leads/${a.client.id}`" class="text-primary text-decoration-none font-weight-medium">
                           {{ a.client.name }}
                         </a>
                         <span v-if="a.client.company" class="text-caption d-block opacity-70">{{ a.client.company }}</span>
@@ -495,7 +495,7 @@ function switchTab(tab: string) {
                     </td>
                     <td>
                       <template v-if="a.client">
-                        <a :href="`/clients/${a.client.id}`" class="text-primary text-decoration-none font-weight-medium">
+                        <a :href="`/leads/${a.client.id}`" class="text-primary text-decoration-none font-weight-medium">
                           {{ a.client.name }}
                         </a>
                         <span v-if="a.client.company" class="text-caption d-block opacity-70">{{ a.client.company }}</span>

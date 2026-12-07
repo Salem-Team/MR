@@ -413,6 +413,7 @@ declare module 'vue' {
     LeadStatusesDialog: typeof import('./components/LeadStatusesDialog.vue')['default']
     LoginInlineIcon: typeof import('./components/auth/LoginInlineIcon.vue')['default']
     MobileBottomNav: typeof import('./components/MobileBottomNav.vue')['default']
+    MobileFilters: typeof import('./components/MobileFilters.vue')['default']
     MoreBtn: typeof import('./@core/components/MoreBtn.vue')['default']
     NotificationPanel: typeof import('./components/NotificationPanel.vue')['default']
     Notifications: typeof import('./@core/components/Notifications.vue')['default']

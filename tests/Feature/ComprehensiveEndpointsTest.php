@@ -91,7 +91,7 @@ class ComprehensiveEndpointsTest extends TestCase
         ]);
 
         $response->assertRedirect();
-        $this->assertStringContainsString('/clients/', $response->headers->get('Location'));
+        $this->assertStringContainsString('/leads/', $response->headers->get('Location'));
         $this->assertDatabaseHas('clients', ['email' => $payload['email']]);
     }
 

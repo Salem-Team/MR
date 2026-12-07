@@ -173,9 +173,7 @@ function formatMoney(amount: number | null, currency: string) {
               <th>العميل</th>
               <th>القيمة</th>
               <th>المرحلة</th>
-              <th>المالك</th>
-              <th>الإغلاق المتوقع</th>
-            </tr>
+              <th>المالك</th>            </tr>
           </thead>
           <tbody>
             <tr
@@ -199,9 +197,7 @@ function formatMoney(amount: number | null, currency: string) {
                   {{ deal.stage_label }}
                 </VChip>
               </td>
-              <td>{{ deal.owner?.name || '—' }}</td>
-              <td>{{ deal.expected_close_date || '—' }}</td>
-            </tr>
+              <td>{{ deal.owner?.name || '—' }}</td>            </tr>
           </tbody>
         </VTable>
         <div

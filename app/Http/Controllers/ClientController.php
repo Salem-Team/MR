@@ -397,6 +397,7 @@ class ClientController extends Controller
                 'priority' => $client->priority,
                 'assigned_to' => $client->assigned_to,
                 'assignee_name' => $client->assignee?->name,
+                'creator_name' => $client->activities()->where('action', 'client_created')->with('user:id,name')->first()?->user?->name,
                 'created_at' => $client->created_at,
                 'updated_at' => $client->updated_at,
             ],
@@ -916,7 +917,7 @@ class ClientController extends Controller
         return StructuredListExportResponder::respond(
             $request,
             'clients',
-            ['search', 'status', 'branch_id', 'government_entity', 'sort', 'direction'],
+            ['search', 'status', 'branch_id', 'government_entity', 'segment', 'assigned_to', 'source', 'priority', 'created', 'sort', 'direction'],
             'تقرير العملاء',
             'جاري إعداد التقرير. ستتلقى إشعاراً عند الجاهزية لتحميله.',
         );

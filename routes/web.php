@@ -747,7 +747,12 @@ Route::middleware(['auth:web', 'ensure.user.active'])->group(function () {
     });
 
     // Clients
-    Route::prefix('clients')->name('clients.')->middleware('can:clients.view')->group(function () {
+    // Old /clients links (bookmarks, saved notifications).
+    Route::get('clients/{path?}', fn (\Illuminate\Http\Request $request,string $path = '') => redirect()->to(
+        url(rtrim("leads/{$path}", '/')).($request->getQueryString() ? '?'.$request->getQueryString() : '')
+    ))->where('path', '.*');
+
+    Route::prefix('leads')->name('clients.')->middleware('can:clients.view')->group(function () {
         // Main CRUD routes
         Route::get('/', [ClientController::class, 'index'])->name('index');
         Route::get('/export', [ClientController::class, 'export'])->name('export')->middleware('can:clients.export');

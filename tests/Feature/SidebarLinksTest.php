@@ -47,7 +47,7 @@ class SidebarLinksTest extends TestCase
             ['path' => '/roles', 'name' => 'الأدوار والصلاحيات'],
             ['path' => '/system-log', 'name' => 'سجل النظام'],
             ['path' => '/observability', 'name' => 'مراقبة النظام'],
-            ['path' => '/clients', 'name' => 'العملاء'],
+            ['path' => '/leads', 'name' => 'العملاء'],
             ['path' => '/work/projects', 'name' => 'المشاريع'],
             ['path' => '/work/tasks', 'name' => 'المهام'],
             ['path' => '/work/tasks/kanban', 'name' => 'لوحة المهام'],

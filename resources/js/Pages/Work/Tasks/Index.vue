@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import MobileFilters from '@/components/MobileFilters.vue'
 import { computed, ref, watch } from 'vue'
 import { Head, Link, router } from '@inertiajs/vue3'
 import { useBreakpoints } from '@vueuse/core'
@@ -559,6 +560,7 @@ const emptyTasksDescription = computed(() =>
     <!-- Filters & Main Table -->
     <VCard class="glass-card table-wrapper-card mb-8">
       <VCardText class="pa-6 pb-0">
+        <MobileFilters>
         <div class="d-flex align-center justify-space-between flex-wrap gap-3 mb-4 tasks-filters-head">
           <div class="d-flex align-center gap-2">
             <VIcon icon="tabler-adjustments-horizontal" size="20" class="text-primary" />
@@ -661,6 +663,7 @@ const emptyTasksDescription = computed(() =>
             />
           </VCol>
         </VRow>
+        </MobileFilters>
       </VCardText>
 
       <div class="pa-6 pt-8">
@@ -877,7 +880,7 @@ const emptyTasksDescription = computed(() =>
             <template #item.client="{ item }">
               <Link
                 v-if="taskClientName(item) && item.project?.client?.id"
-                :href="`/clients/${item.project.client.id}`"
+                :href="`/leads/${item.project.client.id}`"
                 class="task-context-cell text-decoration-none"
               >
                 <VIcon icon="tabler-user-circle" size="18" class="task-context-cell__icon" />
@@ -1470,10 +1473,28 @@ const emptyTasksDescription = computed(() =>
   border-top: 1px solid rgba(var(--v-border-color), calc(var(--v-border-opacity, 1) * 0.35));
 }
 
-.tasks-header-actions {
-  @media (max-width: 599px) {
+/* نفس شكل AppPageHeader على الموبايل */
+@media (max-width: 599px) {
+  .premium-icon-wrap {
+    display: none;
+  }
+
+  .premium-header-title-wrap h1 {
+    font-size: 1.125rem !important;
+    margin-bottom: 0 !important;
+  }
+
+  .tasks-header-actions {
     width: 100%;
-    .premium-btn { flex: 1 1 auto; min-width: 0; }
+    gap: 0.5rem !important;
+
+    /* !important: قاعدة عامة تفرض زراً بعرض كامل */
+    .premium-btn {
+      flex: 1 1 auto !important;
+      width: auto !important;
+      padding-inline: 0.625rem;
+      font-size: 0.8125rem;
+    }
   }
 }
 

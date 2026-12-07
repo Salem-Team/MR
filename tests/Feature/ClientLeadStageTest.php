@@ -53,6 +53,22 @@ class ClientLeadStageTest extends TestCase
     }
 
     #[Test]
+    public function done_stage_wins_open_deal_or_creates_one(): void
+    {
+        $this->userWith([]);
+        $done = $this->stage('done')->id;
+
+        $fresh = $this->client();
+        $fresh->update(['lead_status_id' => $done]);
+        $this->assertSame(['won'], $fresh->deals()->pluck('stage')->all());
+
+        $withOpen = $this->client();
+        $withOpen->deals()->create(['tenant_id' => $withOpen->tenant_id, 'title' => 'x', 'stage' => 'proposal', 'currency' => 'EGP']);
+        $withOpen->update(['lead_status_id' => $done]);
+        $this->assertSame(['won'], $withOpen->deals()->pluck('stage')->all());
+    }
+
+    #[Test]
     public function default_stages_exist_with_single_default(): void
     {
         $all = LeadStatus::withoutGlobalScopes()->orderBy('sort_order')->pluck('name', 'key')->all();

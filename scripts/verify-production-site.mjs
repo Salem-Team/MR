@@ -227,7 +227,7 @@ async function main() {
     '/hr/shifts',
     '/hr/salaries',
     '/hr/salaries/inventory',
-    '/clients',
+    '/leads',
     '/custodies',
     '/account/settings',
   ];

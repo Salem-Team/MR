@@ -26,7 +26,7 @@ const clientItems = computed(() =>
 
 function openClientEdit() {
   if (selectedClientId.value)
-    router.visit(`/clients/${selectedClientId.value}/edit`)
+    router.visit(`/leads/${selectedClientId.value}/edit`)
 }
 </script>
 
@@ -58,7 +58,7 @@ function openClientEdit() {
                 إن وُجد لديك فقط <strong>finance.client_files.create</strong> دون تعديل العملاء، اطلب من المسؤول ضبط الدور أو إدخال الملف نيابة عنك من صفحة العميل.
               </p>
               <div v-if="can_clients_create" class="mb-4">
-                <VBtn color="primary" variant="tonal" prepend-icon="tabler-user-plus" href="/clients/create">
+                <VBtn color="primary" variant="tonal" prepend-icon="tabler-user-plus" href="/leads/create">
                   إضافة عميل جديد (مع ملف تسوية)
                 </VBtn>
               </div>

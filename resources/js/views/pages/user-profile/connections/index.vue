@@ -64,7 +64,7 @@ function openProject(id: number) {
 }
 
 function openClient(id: number) {
-  router.visit(`/clients/${id}`)
+  router.visit(`/leads/${id}`)
 }
 
 /** نص افتراضي لرسالة واتساب (يمكن تعديله لاحقاً من الإعدادات) */

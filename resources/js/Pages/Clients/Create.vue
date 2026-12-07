@@ -91,7 +91,7 @@ const branchOptions = computed(() => props.branches.map(branch => ({
   })))
 
 function submit() {
-  form.post('/clients', {
+  form.post('/leads', {
     preserveScroll: true,
     onSuccess: () => {
       form.reset()
@@ -105,7 +105,7 @@ function submit() {
   })
 }
 
-const goBack = () => router.visit('/clients')
+const goBack = () => router.visit('/leads')
 </script>
 
 <template>

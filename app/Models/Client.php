@@ -113,6 +113,13 @@ class Client extends Model
             }
         });
 
+        static::saved(function (Client $client) {
+            if (($client->wasRecentlyCreated || $client->wasChanged('lead_status_id')) && $client->lead_status_id
+                && LeadStatus::withoutGlobalScopes()->whereKey($client->lead_status_id)->value('key') === 'done') {
+                $client->winDeal();
+            }
+        });
+
         static::deleted(function () {
             static::resequenceSortOrders();
         });
@@ -160,6 +167,23 @@ class Client extends Model
     public function qualifier(): BelongsTo
     {
         return $this->belongsTo(User::class, 'qualified_by');
+    }
+
+    /** «صفقة مكتملة»: تكسب أحدث صفقة مفتوحة، أو تنشئ صفقة فائزة إن لم توجد صفقة. */
+    private function winDeal(): void
+    {
+        if ($open = $this->deals()->whereNotIn('stage', ['won', 'lost'])->latest('id')->first()) {
+            $open->update(['stage' => 'won']);
+        } elseif (! $this->deals()->where('stage', 'won')->exists()) {
+            $this->deals()->create([
+                'tenant_id' => $this->tenant_id,
+                'title' => 'صفقة '.$this->name,
+                'stage' => 'won',
+                'currency' => (string) ModuleSetting::get('crm.default_currency', 'EGP'),
+                'owner_id' => $this->assigned_to,
+                'created_by' => auth()->id(),
+            ]);
+        }
     }
 
     /** التأهيل علامة مستقلة عن حالة المتابعة — لا تغيّر lead_status_id. */

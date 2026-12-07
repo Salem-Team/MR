@@ -18,7 +18,7 @@ function edit(stage: Stage) {
   editing.value = stage
 }
 function save() {
-  form.put(`/clients/${props.clientId}/journey/${editing.value!.key}`, {
+  form.put(`/leads/${props.clientId}/journey/${editing.value!.key}`, {
     preserveScroll: true,
     preserveState: true,
     onSuccess: () => { editing.value = null },

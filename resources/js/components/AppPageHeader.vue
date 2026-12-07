@@ -221,6 +221,44 @@ const rootClass = computed(() => [
 .app-page-header--gradient .app-page-header__after {
   border-top-color: rgba(var(--v-theme-on-primary), 0.18);
 }
+
+/* الموبايل: رأس مضغوط */
+@media (max-width: 599px) {
+  .app-page-header {
+    margin-bottom: 0.75rem;
+    padding-bottom: 0.75rem;
+  }
+
+  .app-page-header--gradient {
+    padding: 0.875rem;
+  }
+
+  .app-page-header__inner {
+    gap: 0.75rem;
+  }
+
+  .app-page-header__icon-wrap,
+  .app-page-header__subtitle {
+    display: none;
+  }
+
+  .app-page-header__title {
+    font-size: 1.125rem !important;
+  }
+
+  .app-page-header__actions {
+    width: 100%;
+    gap: 0.5rem;
+  }
+
+  /* !important: صفحات وقواعد عامة تفرض زراً بعرض كامل */
+  .app-page-header__actions :deep(.v-btn) {
+    flex: 1 1 auto !important;
+    width: auto !important;
+    padding-inline: 0.625rem;
+    font-size: 0.8125rem;
+  }
+}
 </style>
 
 <!-- بدون scoped: يطابق html.v-theme--dark / data-theme — يمنع نصاً غير مرئي على التدرج إذا تأخّر حقن قنوات Vuetify -->

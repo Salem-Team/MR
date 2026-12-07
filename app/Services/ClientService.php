@@ -4,10 +4,12 @@ namespace App\Services;
 
 use App\Models\Branch;
 use App\Models\Client;
+use App\Models\CrmOption;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 
 /**
@@ -23,6 +25,8 @@ class ClientService
     private const INDEX_STATS_LOCK_KEY = 'clients_index_stats_compute';
 
     private const INDEX_STATS_LOCK_SECONDS = 15;
+
+    public const SEGMENTS = ['unassigned', 'overdue', 'no_action', 'no_contact', 'duplicates'];
 
     /**
      * Data for client index: paginated list, stats (cached), filters.
@@ -57,6 +61,11 @@ class ClientService
                 $query->where('company', 'like', '%'.$ge.'%');
             }
         }
+
+        if ($request->filled('segment')) {
+            self::applySegment($query, (string) $request->get('segment'));
+        }
+        self::applyPanelFilters($query, $request->query());
 
         $sortField = $this->normalizeSortField($request->get('sort', 'sort_order'));
         $sortDirection = strtolower($request->get('direction', 'asc')) === 'desc' ? 'desc' : 'asc';
@@ -104,6 +113,7 @@ class ClientService
         return [
             'clients' => $clients,
             'stats' => $this->getIndexStats($request),
+            'overview' => $this->getIndexOverview($request),
             'lead_statuses' => \App\Models\LeadStatus::ordered(
                 \App\Models\LeadStatus::query()
                     ->withCount('clients')
@@ -111,7 +121,7 @@ class ClientService
             ),
             // shortcut: الكانبان يعرض أول 300 عميل في المراحل؛ ارفع الحد أو فلتر بالبحث عند تجاوزه.
             'kanban_clients' => $kanbanClients,
-            'filters' => $request->only(['search', 'status', 'lead_status_id', 'qualified', 'view', 'branch_id', 'government_entity', 'sort', 'direction']),
+            'filters' => $request->only(['search', 'status', 'lead_status_id', 'qualified', 'view', 'branch_id', 'government_entity', 'segment', 'assigned_to', 'source', 'priority', 'created', 'sort', 'direction']),
             'governmentEntityFilterOptions' => $governmentEntityFilterOptions,
             'branches' => Branch::query()
                 ->select('id', 'name')
@@ -122,6 +132,108 @@ class ClientService
             'sales_users' => \App\Models\User::query()->select('id', 'name')->orderBy('name')->limit(500)->get(),
             'activity_types' => \App\Models\CrmOption::names('activity_type'),
             'loss_reasons' => \App\Models\CrmOption::names('loss_reason'),
+            'sources' => CrmOption::names('lead_source'),
+            'priorities' => CrmOption::names('priority'),
+        ];
+    }
+
+    /** فلاتر لوحة الفهرس (الفهرس والتصدير)؛ القيم غير المعروفة تُتجاهل. */
+    public static function applyPanelFilters(Builder $query, array $params): void
+    {
+        $params = array_filter($params, 'is_scalar');
+
+        if (ctype_digit((string) ($params['assigned_to'] ?? ''))) {
+            $query->where('clients.assigned_to', (int) $params['assigned_to']);
+        }
+
+        foreach (['source' => 'lead_source', 'priority' => 'priority'] as $column => $type) {
+            $value = (string) ($params[$column] ?? '');
+            if ($value !== '' && CrmOption::query()->where('type', $type)->where('name', $value)->exists()) {
+                $query->where('clients.'.$column, $value);
+            }
+        }
+
+        $range = match ($params['created'] ?? null) {
+            'today' => [now()->startOfDay(), now()->endOfDay()],
+            'week' => [now()->subDays(6)->startOfDay(), now()->endOfDay()],
+            'month' => [now()->startOfMonth(), now()->endOfMonth()],
+            'last_month' => [now()->subMonthNoOverflow()->startOfMonth(), now()->subMonthNoOverflow()->endOfMonth()],
+            default => null,
+        };
+        if ($range) {
+            $query->whereBetween('clients.created_at', $range);
+        }
+    }
+
+    /** شرائح المتابعة؛ يستخدمها الفهرس والعدادات والتصدير. */
+    public static function applySegment(Builder $query, string $segment): void
+    {
+        // العملاء المنتهون (مكتمل/خسارة) لا يحتاجون متابعة
+        if (in_array($segment, ['overdue', 'no_action', 'no_contact'], true)) {
+            $query->whereDoesntHave('leadStatus', fn ($q) => $q->withoutGlobalScopes()->whereIn('key', ['done', 'lost']));
+        }
+
+        match ($segment) {
+            'unassigned' => $query->whereNull('clients.assigned_to'),
+            'overdue' => $query->where('clients.follow_up_at', '<', now()),
+            'no_action' => $query->whereNull('clients.follow_up_at'),
+            'no_contact' => $query->where('clients.created_at', '<', now()->subDays(7))
+                ->whereDoesntHave('activities', fn ($q) => $q
+                    ->whereIn('action', CrmOption::query()->where('type', 'activity_type')->pluck('name'))
+                    ->where('created_at', '>=', now()->subDays(7))),
+            'duplicates' => $query->whereExists(fn ($q) => $q
+                ->fromSub(DB::table('clients')->select('tenant_id', 'phone')
+                    ->whereNull('deleted_at')->where('phone', '!=', '')
+                    ->groupBy('tenant_id', 'phone')->havingRaw('COUNT(*) > 1'), 'dup')
+                ->whereColumn('dup.phone', 'clients.phone')
+                ->whereColumn('dup.tenant_id', 'clients.tenant_id')),
+            default => null,
+        };
+    }
+
+    /**
+     * أعداد الشرائح والمراحل بنفس نطاق رؤية القائمة (بدون كاش).
+     * اتجاه الشريحة = عملاؤها حسب شهر الإنشاء لآخر 6 أشهر.
+     */
+    private function getIndexOverview(Request $request): array
+    {
+        $scoped = function () use ($request): Builder {
+            $query = Client::query();
+            $this->applyClientIndexVisibility($query, $request);
+
+            return $query;
+        };
+
+        $columns = ['COUNT(*) as total'];
+        $bindings = [];
+        foreach (range(0, 5) as $i) {
+            $from = now()->startOfMonth()->subMonths(5 - $i);
+            $columns[] = "SUM(CASE WHEN clients.created_at >= ? AND clients.created_at < ? THEN 1 ELSE 0 END) as m{$i}";
+            array_push($bindings, $from, $from->copy()->addMonth());
+        }
+
+        $segments = [];
+        foreach (self::SEGMENTS as $segment) {
+            $query = $scoped();
+            self::applySegment($query, $segment);
+            $row = $query->selectRaw(implode(', ', $columns), $bindings)->toBase()->first();
+            $months = array_map(fn (int $i) => (int) $row->{"m{$i}"}, range(0, 5));
+            [$previous, $current] = array_slice($months, -2);
+
+            $segments[$segment] = [
+                'count' => (int) $row->total,
+                'months' => $months,
+                'trend' => $previous ? (int) round(($current - $previous) / $previous * 100) : ($current ? 100 : 0),
+            ];
+        }
+
+        $stages = $scoped()->selectRaw('lead_status_id, COUNT(*) as aggregate')
+            ->groupBy('lead_status_id')->toBase()->pluck('aggregate', 'lead_status_id');
+
+        return [
+            'total' => (int) $stages->sum(),
+            'stages' => $stages,
+            'segments' => $segments,
         ];
     }
 
@@ -195,7 +307,7 @@ class ClientService
             );
         }
 
-        return Cache::remember(self::INDEX_STATS_CACHE_KEY, self::INDEX_STATS_CACHE_TTL_SECONDS, function () {
+        return Cache::remember(self::statsCacheKey(), self::INDEX_STATS_CACHE_TTL_SECONDS, function () {
             $lock = Cache::lock(self::INDEX_STATS_LOCK_KEY, self::INDEX_STATS_LOCK_SECONDS);
             if ($lock->get()) {
                 try {
@@ -206,7 +318,7 @@ class ClientService
             }
             usleep(300000);
 
-            return Cache::get(self::INDEX_STATS_CACHE_KEY) ?? $this->defaultStats();
+            return Cache::get(self::statsCacheKey()) ?? $this->defaultStats();
         });
     }
 
@@ -249,7 +361,12 @@ class ClientService
 
     public static function forgetIndexStatsCache(): void
     {
-        Cache::forget(self::INDEX_STATS_CACHE_KEY);
+        Cache::forget(self::statsCacheKey());
+    }
+
+    private static function statsCacheKey(): string
+    {
+        return self::INDEX_STATS_CACHE_KEY.':'.auth()->user()?->tenant_id;
     }
 
     /**

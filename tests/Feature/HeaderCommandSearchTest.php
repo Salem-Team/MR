@@ -42,7 +42,7 @@ class HeaderCommandSearchTest extends TestCase
 
         $this->actingAs($user)->get('/dashboard')->assertStatus(200);
         // Routes that appear in search results (sidebar) must be reachable
-        $this->actingAs($user)->get('/clients')->assertStatus(200);
+        $this->actingAs($user)->get('/leads')->assertStatus(200);
         $this->actingAs($user)->get('/hr')->assertStatus(200);
     }
 }

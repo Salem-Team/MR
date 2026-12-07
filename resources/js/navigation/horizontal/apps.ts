@@ -111,9 +111,9 @@ export default [
         title: 'إدارة العملاء',
         icon: { icon: 'tabler-users' },
         children: [
-          { title: 'العملاء', href: '/clients' },
+          { title: 'العملاء', href: '/leads' },
           { title: 'الصفقات', href: '/crm/deals' },
-          { title: 'إضافة جديد', href: '/clients/create' },
+          { title: 'إضافة جديد', href: '/leads/create' },
         ],
       },
       {

@@ -102,7 +102,7 @@ function openEmployee(employeeId: number) {
 }
 
 function openClient(clientId: number) {
-  router.visit(`/clients/${clientId}`)
+  router.visit(`/leads/${clientId}`)
 }
 </script>
 

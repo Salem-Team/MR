@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import MobileFilters from '@/components/MobileFilters.vue'
 import { computed, ref, watch } from 'vue'
 import { Head, Link, router } from '@inertiajs/vue3'
 import { useBreakpoints } from '@vueuse/core'
@@ -347,6 +348,7 @@ function exportInvoicesList(format: ListExportFormat) {
 
           <VCardText class="invoice-card-body pa-3 pa-sm-6 pt-0">
             <div class="filter-glass-container invoice-filters mb-4 mb-sm-6 mt-0 mt-sm-2">
+              <MobileFilters :count="activeFiltersCount">
               <div class="d-flex align-center justify-space-between flex-wrap gap-2 mb-4">
                 <div class="d-flex align-center gap-2">
                   <VIcon icon="tabler-filter" size="18" class="text-medium-emphasis" />
@@ -403,6 +405,7 @@ function exportInvoicesList(format: ListExportFormat) {
                   />
                 </VCol>
               </VRow>
+              </MobileFilters>
             </div>
 
             <div class="d-flex align-center justify-space-between flex-wrap gap-2 mb-4">

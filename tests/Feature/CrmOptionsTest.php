@@ -83,9 +83,9 @@ class CrmOptionsTest extends TestCase
         $this->assertSame('معارف', $client->fresh()->source);
 
         // القيمة الحالية تُقبل حتى لو معطلة أو خارج القائمة
-        $this->admin()->put("/clients/{$client->id}", $payload($client, ['source' => 'معارف', 'priority' => 'عالية']))->assertSessionHasNoErrors();
-        $this->admin()->put("/clients/{$legacy->id}", $payload($legacy, ['source' => 'قيمة قديمة']))->assertSessionHasNoErrors();
-        $this->admin()->put("/clients/{$legacy->id}", $payload($legacy, ['source' => 'معارف']))->assertSessionHasErrors('source');
+        $this->admin()->put("/leads/{$client->id}", $payload($client, ['source' => 'معارف', 'priority' => 'عالية']))->assertSessionHasNoErrors();
+        $this->admin()->put("/leads/{$legacy->id}", $payload($legacy, ['source' => 'قيمة قديمة']))->assertSessionHasNoErrors();
+        $this->admin()->put("/leads/{$legacy->id}", $payload($legacy, ['source' => 'معارف']))->assertSessionHasErrors('source');
 
         $this->assertSame('معارف', $client->fresh()->source);
         $this->assertSame('عالية', $client->fresh()->priority);

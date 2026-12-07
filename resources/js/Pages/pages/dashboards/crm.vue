@@ -444,7 +444,7 @@ const executiveKpiCards = computed<ExecutiveKpiCard[]>(() => {
       caption: monthOverMonthCaption(k.clients.new_this_month, k.clients.new_prev_month, 'عملاء'),
       icon: 'tabler-user-plus',
       color: 'primary',
-      to: '/clients',
+      to: '/leads',
       progress: null,
       critical: false,
     })
@@ -554,7 +554,7 @@ const quickActions = computed(() => {
     actions.push({ title: 'مشروع جديد', icon: 'tabler-plus', color: 'primary', href: '/work/projects/create' })
 
   if (props.canViewClients === true)
-    actions.push({ title: 'إضافة عميل', icon: 'tabler-user-plus', color: 'info', href: '/clients/create' })
+    actions.push({ title: 'إضافة عميل', icon: 'tabler-user-plus', color: 'info', href: '/leads/create' })
 
   if (props.canViewFinance === true)
     actions.push({ title: 'فاتورة', icon: 'tabler-file-invoice', color: 'success', href: '/finance/invoices/create' })
@@ -1088,7 +1088,7 @@ watch(() => [dashboardStore.startDate, dashboardStore.endDate], ([start, end]) =
           </VCol>
         </VRow>
         <div class="d-flex flex-wrap gap-2 mt-3">
-          <VBtn v-if="props.canViewClients === true" variant="tonal" size="small" color="info" @click="router.visit('/clients')">
+          <VBtn v-if="props.canViewClients === true" variant="tonal" size="small" color="info" @click="router.visit('/leads')">
             <VIcon icon="tabler-users" start size="18" />
             العملاء
           </VBtn>

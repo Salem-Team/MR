@@ -39,7 +39,7 @@ return [
         'staff' => [
             ['path' => '/work/tasks', 'boost' => 14, 'permission' => 'work.tasks.view'],
             ['path' => '/work/projects', 'boost' => 12, 'permission' => 'work.projects.view'],
-            ['path' => '/clients', 'boost' => 8, 'permission' => 'clients.view'],
+            ['path' => '/leads', 'boost' => 8, 'permission' => 'clients.view'],
             ['path' => '/calendar', 'boost' => 6, 'permission' => null],
         ],
         'manager' => [
@@ -49,7 +49,7 @@ return [
             ['path' => '/tickets', 'boost' => 6, 'permission' => 'tickets.view'],
         ],
         'admin' => [
-            ['path' => '/clients', 'boost' => 10, 'permission' => 'clients.view'],
+            ['path' => '/leads', 'boost' => 10, 'permission' => 'clients.view'],
             ['path' => '/work/projects', 'boost' => 10, 'permission' => 'work.projects.view'],
             ['path' => '/finance/invoices', 'boost' => 8, 'permission' => 'finance.invoices.view'],
         ],
@@ -76,7 +76,7 @@ return [
         '/work/projects' => 'المشاريع',
         '/work/tasks' => 'المهام',
         '/work/tasks/kanban' => 'لوحة المهام',
-        '/clients' => 'العملاء',
+        '/leads' => 'العملاء',
         '/calendar' => 'التقويم',
         '/notifications/history' => 'سجل الإشعارات',
         '/hr/employees' => 'الموظفون',

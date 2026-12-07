@@ -142,7 +142,7 @@ function getStatusLabel(status: string) {
         <VListItem
           v-for="client in recentClients.slice(0, 5)"
           :key="client.id"
-          @click="router.visit(`/clients/${client.id}`)"
+          @click="router.visit(`/leads/${client.id}`)"
         >
           <template #prepend>
             <VAvatar
@@ -186,7 +186,7 @@ function getStatusLabel(status: string) {
         block
         variant="tonal"
         class="mt-4"
-        @click="router.visit('/clients')"
+        @click="router.visit('/leads')"
       >
         عرض جميع العملاء
       </VBtn>

@@ -40,6 +40,9 @@ export default {
   },
   VDataTable: {
     dir: 'rtl',
+    // الموبايل: كل صف يظهر ككارت بدل التمرير الأفقي
+    mobile: null, // Vuetify 3.6: القيمة الافتراضية false تتجاهل mobileBreakpoint
+    mobileBreakpoint: 'sm',
     itemsPerPageOptions: tablePerPageOptions,
     VPagination: {
       showFirstLastPage: true,
@@ -49,6 +52,9 @@ export default {
   },
   VDataTableServer: {
     dir: 'rtl',
+    // الموبايل: كل صف يظهر ككارت بدل التمرير الأفقي
+    mobile: null, // Vuetify 3.6: القيمة الافتراضية false تتجاهل mobileBreakpoint
+    mobileBreakpoint: 'sm',
     itemsPerPageOptions: tablePerPageOptions,
     VPagination: {
       showFirstLastPage: true,

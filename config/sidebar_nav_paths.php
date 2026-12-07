@@ -7,7 +7,7 @@
 return [
     'get_uris' => [
         '/dashboard',
-        '/clients',
+        '/leads',
         '/crm/deals',
         '/branches',
         '/work/projects',

@@ -188,7 +188,7 @@ const needsSelection = computed(() => !props.filters?.client_id)
 
 /** زر العودة لصفحة العميل — يظهر عند وجود عميل محدد (سواء فتح من صفحة العميل أو من التقارير) */
 const backToClientUrl = computed(() =>
-  clientId.value ? `/clients/${clientId.value}` : '',
+  clientId.value ? `/leads/${clientId.value}` : '',
 )
 const showBackToClient = computed(() => !!clientId.value)
 </script>

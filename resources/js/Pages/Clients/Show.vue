@@ -7,10 +7,10 @@ import axios from 'axios'
 import FormFeedbackSummary from '@/components/FormFeedbackSummary.vue'
 import DsEmptyState from '@/components/ds/DsEmptyState.vue'
 import ClientPortalCredentialsCard from '@/components/ClientPortalCredentialsCard.vue'
-import ClientActivityDialog from '@/components/ClientActivityDialog.vue'
+import ClientAddActionDialog from '@/components/ClientAddActionDialog.vue'
 import ClientJourney from '@/components/ClientJourney.vue'
 
-import { formatDate, formatDateTime } from '@/utils/date'
+import { formatDate, formatDateTime, formatSystemTime12 } from '@/utils/date'
 import { usePermission } from '@/composables/usePermission'
 import { authUserIsSuperAdmin } from '@/utils/permissionShared'
 import { useDialog } from '@/composables/useDialog'
@@ -50,7 +50,9 @@ const props = defineProps<{
     qualifier_name?: string | null
     source?: string | null
     priority?: string | null
+    assigned_to?: number | null
     assignee_name?: string | null
+    creator_name?: string | null
     created_at: string
     updated_at: string
   }
@@ -144,6 +146,14 @@ const props = defineProps<{
   journey?: Array<{ key: string; label: string; completed_at: string | null; note: string | null }>
 }>()
 const isActivityDialogVisible = ref(false)
+const actionInitialType = ref<string | null>(null)
+const actionAutoDial = ref(false)
+
+function openActionDrawer(type: string, autoDial = false) {
+  actionInitialType.value = type
+  actionAutoDial.value = autoDial
+  isActivityDialogVisible.value = true
+}
 const { hasPermission, user: authUser } = usePermission()
 const { showConfirmDelete, showAlert } = useDialog()
 const page = usePage()
@@ -266,7 +276,7 @@ async function fetchPortalPasswordPlain(): Promise<string | null> {
   try {
     portalPasswordLoading.value = true
     const { data } = await axios.get<{ password?: string }>(
-      `/clients/${props.client.id}/portal-password`,
+      `/leads/${props.client.id}/portal-password`,
       { headers: jsonInertiaFetchHeaders() },
     )
     const p = data?.password
@@ -365,7 +375,7 @@ function goToProjectsTab() {
   currentTab.value = 'projects'
 }
 
-const currentTab = ref('overview')
+const currentTab = ref('activity')
 const isUploadDialogVisible = ref(false)
 const isRenewalDialogVisible = ref(false)
 /** فتح لوحة «تذكير التجديد» في نافذة الرفع — مصفوفة لمفاتيح اللوحات المفتوحة (واجهة Vuetify 3) */
@@ -418,7 +428,7 @@ async function saveRenewalDialog() {
   try {
     const xsrfFallback = String((page.props as Record<string, unknown>).csrf_token ?? '')
     await axios.patch(
-      `/clients/${props.client.id}/documents/${renewalTargetId.value}`,
+      `/leads/${props.client.id}/documents/${renewalTargetId.value}`,
       {
         renew_at: renewalForm.value.renew_at || null,
         renewal_title: renewalForm.value.renewal_title || null,
@@ -528,7 +538,7 @@ async function uploadDocument() {
 
   try {
     const xsrfFallback = String((page.props as Record<string, unknown>).csrf_token ?? '')
-    const { data } = await axios.post(`/clients/${props.client.id}/documents`, formData, {
+    const { data } = await axios.post(`/leads/${props.client.id}/documents`, formData, {
       headers: inertiaSameOriginHeaders(xsrfFallback),
       onUploadProgress: (e) => {
         const p = e.total ? Math.round((e.loaded / e.total) * 100) : 0
@@ -563,7 +573,7 @@ async function uploadDocument() {
 
 async function deleteDocument(documentId: number) {
   if (await showConfirmDelete('هل أنت متأكد من حذف هذا المستند؟')) {
-    router.delete(`/clients/${props.client.id}/documents/${documentId}`, {
+    router.delete(`/leads/${props.client.id}/documents/${documentId}`, {
       preserveScroll: true,
       onSuccess: () => {
         router.reload({ only: ['documents', 'stats'] })
@@ -574,7 +584,7 @@ async function deleteDocument(documentId: number) {
 
 async function deleteClientById(clientId: number) {
   if (await showConfirmDelete('هل أنت متأكد من حذف هذا العميل؟ لا يمكن التراجع عن هذا الإجراء.'))
-    router.delete(`/clients/${clientId}`, { preserveScroll: true })
+    router.delete(`/leads/${clientId}`, { preserveScroll: true })
 }
 
 async function deleteTask(taskId: number) {
@@ -637,26 +647,6 @@ function getFileIcon(mimeType: string) {
 
 const formatMoney = (n: number | string, currency: string) => `${Number(n).toLocaleString('ar-EG')} ${currency}`
 
-function formatActivityDate(dateStr: string) {
-  if (!dateStr)
-    return '—'
-  const d = new Date(dateStr)
-  const now = new Date()
-  const diffMs = now.getTime() - d.getTime()
-  const diffMins = Math.floor(diffMs / 60000)
-  const diffHours = Math.floor(diffMs / 3600000)
-  const diffDays = Math.floor(diffMs / 86400000)
-  if (diffMins < 1)
-    return 'الآن'
-  if (diffMins < 60)
-    return `منذ ${diffMins} دقيقة`
-  if (diffHours < 24)
-    return `منذ ${diffHours} ساعة`
-  if (diffDays < 7)
-    return `منذ ${diffDays} يوم`
-  return formatDateTime(dateStr)
-}
-
 function getPriorityColor(priority: string) {
   const colors: Record<string, string> = {
     low: 'success',
@@ -707,11 +697,12 @@ const activityActionLabels: Record<string, string> = {
   follow_up_changed: 'موعد المتابعة',
   journey_updated: 'رحلة العميل',
   transferred_to_sales: 'تحويل للمبيعات',
+  assignment_changed: 'إسناد',
 }
 
 /** تصدير ملف العميل الكامل (نفس مسار السيرفر: PDF أو جدول Excel). */
 function exportClientFull(format: 'pdf' | 'excel') {
-  goListExport(`/clients/${props.client.id}/export`, format, {})
+  goListExport(`/leads/${props.client.id}/export`, format, {})
 }
 
 const dialogs = useDialogStore()
@@ -731,17 +722,112 @@ const isTransferOpen = ref(false)
 const transferForm = useForm({ assigned_to: null as number | null })
 
 function transferToSales() {
-  transferForm.post(`/clients/${props.client.id}/transfer-to-sales`, {
+  transferForm.post(`/leads/${props.client.id}/transfer-to-sales`, {
     preserveScroll: true,
     onSuccess: () => { transferForm.reset(); isTransferOpen.value = false },
   })
 }
 
+const isAssignOpen = ref(false)
+const assignForm = useForm({ assigned_to: null as number | null })
+
+function openAssign() {
+  assignForm.clearErrors()
+  assignForm.assigned_to = props.client.assigned_to ?? null
+  isAssignOpen.value = true
+}
+
+function saveAssign() {
+  assignForm.patch(`/leads/${props.client.id}/assign`, {
+    preserveScroll: true,
+    onSuccess: () => { isAssignOpen.value = false },
+  })
+}
+
+const isStageOpen = ref(false)
+const stageForm = useForm({ lead_status_id: null as number | null, loss_reason: null as string | null })
+const isStageLost = computed(() => (props.lead_statuses as Array<{ id: number; key?: string }> | undefined)?.find(s => s.id === stageForm.lead_status_id)?.key === 'lost')
+
+function openStage() {
+  stageForm.clearErrors()
+  stageForm.lead_status_id = props.client.lead_status?.id ?? null
+  stageForm.loss_reason = props.client.loss_reason ?? null
+  isStageOpen.value = true
+}
+
+function saveStage() {
+  stageForm.patch(`/leads/${props.client.id}/lead-status`, {
+    preserveScroll: true,
+    onSuccess: () => { isStageOpen.value = false },
+  })
+}
+
+const showMoreDetails = ref(false)
+const whatsappLink = computed(() => whatsappHref(props.client.whatsapp || props.client.phone))
+const sourceLabel = computed(() => props.client.source === 'حملة' ? 'حملات إعلانية' : props.client.source)
+
+const moreFields = computed(() => [
+  ['البريد الإلكتروني', props.client.email],
+  ['الشركة', props.client.company],
+  ['نوع النشاط التجاري', props.client.activity_type],
+  ['العنوان', props.client.address],
+  ['الموقع الإلكتروني', props.client.website],
+  ['الرقم الضريبي', props.client.tax_number],
+].filter(([, v]) => v) as Array<[string, string]>)
+
+const detailFields = computed(() => [
+  ['الحالة', props.client.status_label],
+  ['المصدر', sourceLabel.value],
+  ['الأولوية', props.client.priority],
+  ['الفرع', props.client.branch?.name],
+  ['العنوان', props.client.address],
+  ['نوع النشاط', props.client.activity_type],
+].filter(([, v]) => v) as Array<[string, string]>)
+
+/** قيمة الصفقات غير الخاسرة لكل عملة (لا يوجد حقل ميزانية للعميل) */
+const dealsValue = computed(() => {
+  const totals: Record<string, number> = {}
+  for (const d of deals.value) {
+    if (d.stage !== 'lost' && Number(d.value) > 0)
+      totals[d.currency] = (totals[d.currency] ?? 0) + Number(d.value)
+  }
+  return Object.entries(totals).map(([currency, total]) => formatMoney(total, currency)).join(' + ')
+})
+
+const completion = computed(() => {
+  const c = props.client
+  const fields = [c.phone, c.email, c.company, c.activity_type, c.address, c.source, c.priority, c.assigned_to, c.lead_status, c.whatsapp]
+  return Math.round(fields.filter(Boolean).length / fields.length * 100)
+})
+
+// shortcut: computed from the latest 100 activities the page receives, add server counts if clients exceed that
+const contactActivities = computed(() => activities.value.filter(a =>
+  props.activity_types?.includes(a.action) || ['call', 'follow_up', 'meeting'].includes(a.action)))
+const callsCount = computed(() => contactActivities.value.filter(a => ['call', 'مكالمة'].includes(a.action)).length)
+
+const statCards = computed(() => [
+  { label: 'المتابعة التالية', value: props.client.follow_up_at ? formatDateTime(props.client.follow_up_at) : 'لا توجد', icon: 'tabler-calendar-event', color: 'warning' },
+  { label: 'آخر تواصل', value: contactActivities.value[0] ? formatDateTime(contactActivities.value[0].created_at) : 'لا يوجد', icon: 'tabler-phone-check', color: 'info' },
+  canDeals.value
+    ? { label: 'الصفقات', value: stats.value.deals_count ?? 0, icon: 'tabler-handshake', color: 'primary' }
+    : { label: 'المشاريع', value: stats.value.projects_count, icon: 'tabler-folder', color: 'primary' },
+  { label: 'العقود', value: stats.value.contracts_count, icon: 'tabler-certificate', color: 'success' },
+])
+
+const activityDays = computed(() => {
+  const days = new Map<string, typeof activities.value>()
+  for (const a of activities.value) {
+    const day = formatDate(a.created_at)
+    days.set(day, [...(days.get(day) ?? []), a])
+  }
+  return [...days]
+})
+
 async function toggleQualified(qualified: boolean) {
   const message = qualified ? 'إلغاء تأهيل هذا العميل؟' : 'تأكيد تأهيل هذا العميل؟'
   if (!await dialogs.showConfirm({ message, variant: qualified ? 'warning' : 'success' }))
     return
-  router.visit(`/clients/${props.client.id}/qualify`, { method: qualified ? 'delete' : 'post', preserveScroll: true })
+  router.visit(`/leads/${props.client.id}/qualify`, { method: qualified ? 'delete' : 'post', preserveScroll: true })
 }
 </script>
 
@@ -777,314 +863,149 @@ async function toggleQualified(qualified: boolean) {
         </p>
       </template>
     </ClientPortalCredentialsCard>
-    <!-- Profile Header — responsive: stacked on mobile, row on desktop -->
-    <div class="page-header-wrapper mb-4 mb-sm-5">
-      <VCard class="glass-card premium-header-card client-header-card">
-        <VCardText class="client-header-inner pa-4 pa-sm-5 pa-md-6">
-          <div class="client-header-layout">
-            <div class="client-header-main">
-              <VBtn
-                icon
-                variant="tonal"
-                color="secondary"
-                size="default"
-                class="premium-back-btn flex-shrink-0 client-back-btn"
-                @click="router.visit('/clients')"
-              >
-                <VIcon icon="tabler-arrow-right" size="22" />
-              </VBtn>
-              <div class="profile-avatar-wrapper flex-shrink-0">
-                <VAvatar size="56" color="primary" variant="tonal" class="client-avatar text-h5 font-weight-bold d-sm-none">
-                  {{ client.initials }}
-                </VAvatar>
-                <VAvatar size="80" color="primary" variant="tonal" class="text-h3 font-weight-bold d-none d-sm-inline-flex">
-                  {{ client.initials }}
-                </VAvatar>
-                <div class="status-indicator" :class="client.status" />
-              </div>
-              <div class="client-header-info min-w-0 flex-grow-1">
-                <div class="d-flex align-center flex-wrap gap-2 mb-1">
-                  <h1 class="client-name text-h5 text-sm-h4 text-md-h3 font-weight-bold">
-                    {{ client.name }}
-                  </h1>
-                  <VChip
-                    :color="getStatusColor(client.status)"
-                    size="small"
-                    variant="tonal"
-                    class="status-chip-bold flex-shrink-0"
-                  >
-                    {{ client.status_label }}
-                  </VChip>
-                  <BranchChip v-if="client.branch" :branch="client.branch" />
-                  <VChip
-                    v-for="name in client.project_names || []"
-                    :key="name"
-                    size="small"
-                    variant="tonal"
-                    prepend-icon="tabler-building-skyscraper"
-                  >
-                    {{ name }}
-                  </VChip>
-                  <VChip v-if="client.lead_status" size="small" variant="elevated" :color="client.lead_status.color || undefined">
-                    {{ client.lead_status.name }}
-                  </VChip>
-                  <VChip v-if="client.lead_sub_status" size="small" variant="tonal">
-                    {{ client.lead_sub_status }}
-                  </VChip>
-                  <VChip v-if="client.lead_status?.key === 'lost' && client.loss_reason" size="small" color="error" variant="tonal">
-                    سبب الخسارة: {{ client.loss_reason }}
-                  </VChip>
-                  <VChip v-if="client.is_qualified" size="small" color="success" variant="tonal" :closable="hasPermission('clients.edit')" close-label="إلغاء التأهيل" @click:close="toggleQualified(true)">
-                    مؤهل{{ client.qualifier_name ? ` بواسطة ${client.qualifier_name}` : '' }}
-                  </VChip>
-                  <VBtn
-                    v-else-if="hasPermission('clients.edit')"
-                    size="small"
-                    variant="tonal"
-                    color="success"
-                    @click="toggleQualified(false)"
-                  >
-                    تأهيل
-                  </VBtn>
-                  <VBtn
-                    v-if="client.is_qualified && hasPermission('clients.edit')"
-                    size="small"
-                    variant="tonal"
-                    color="primary"
-                    prepend-icon="tabler-send"
-                    @click="isTransferOpen = true"
-                  >
-                    تحويل للمبيعات
-                  </VBtn>
-                  <VChip v-if="client.source" size="small" variant="tonal">{{ client.source === 'حملة' ? 'حملات إعلانية' : client.source }}</VChip>
-                  <VChip v-if="client.priority" size="small" variant="tonal" prepend-icon="tabler-flag">{{ client.priority }}</VChip>
-                  <VChip v-if="client.assignee_name" size="small" variant="tonal" prepend-icon="tabler-user">{{ client.assignee_name }}</VChip>
-                </div>
-                <p v-if="client.company" class="client-company text-body-2 text-sm-body-1 text-medium-emphasis mb-0 d-flex align-center">
-                  <VIcon icon="tabler-building-skyscraper" size="16" class="me-1 me-sm-2 opacity-70 flex-shrink-0" />
-                  <span class="text-truncate">{{ client.company }}</span>
-                </p>
-                <p
-                  v-if="client.follow_up_at"
-                  class="text-body-2 text-sm-body-1 mb-0 d-flex align-center gap-1 mt-2"
-                >
-                  <VIcon
-                    icon="tabler-calendar-event"
-                    size="18"
-                    class="text-primary flex-shrink-0"
-                  />
-                  <span>
-                    موعد المتابعة:
-                    <strong>{{ formatDateTime(client.follow_up_at) }}</strong>
-                  </span>
-                </p>
-              </div>
-            </div>
-            <div class="client-actions-row d-flex flex-wrap align-center">
-              <VBtn
-                v-if="hasPermission('work.projects.create')"
-                :href="projectCreateHref"
-                prepend-icon="tabler-folder-plus"
-                variant="tonal"
-                color="primary"
-                size="small"
-                class="premium-btn client-action-btn text-none"
-              >
-                إضافة مشروع
-              </VBtn>
-              <VBtn
-                v-if="canUploadClientDocuments"
-                prepend-icon="tabler-cloud-upload"
-                variant="elevated"
-                color="warning"
-                size="small"
-                class="premium-btn client-action-btn text-none"
-                @click="goToDocumentsAndUpload"
-              >
-                إضافة ملف
-              </VBtn>
-              <VBtn
-                :href="`/finance/reports/client-statement?client_id=${client.id}`"
-                prepend-icon="tabler-report-money"
-                variant="tonal"
-                color="primary"
-                size="small"
-                class="premium-btn client-action-btn text-none"
-              >
-                كشف حساب
-              </VBtn>
-              <VMenu v-if="hasPermission('clients.export')">
-                <template #activator="{ props: menuProps }">
-                  <VBtn
-                    v-bind="menuProps"
-                    prepend-icon="tabler-download"
-                    variant="tonal"
-                    color="secondary"
-                    size="small"
-                    class="premium-btn client-action-btn text-none"
-                  >
-                    تصدير الملف
-                  </VBtn>
-                </template>
-                <VList density="compact">
-                  <VListItem @click="exportClientFull('pdf')">
-                    <template #prepend>
-                      <VIcon icon="tabler-file-type-pdf" color="error" class="me-2" />
-                    </template>
-                    <VListItemTitle>ملف PDF</VListItemTitle>
-                  </VListItem>
-                  <VListItem
-                    :href="`/clients/${client.id}/export?format=html`"
-                    target="_blank"
-                    rel="noopener"
-                  >
-                    <template #prepend>
-                      <VIcon icon="tabler-printer" color="primary" class="me-2" />
-                    </template>
-                    <VListItemTitle>طباعة / معاينة</VListItemTitle>
-                  </VListItem>
-                  <VListItem @click="exportClientFull('excel')">
-                    <template #prepend>
-                      <VIcon icon="tabler-file-spreadsheet" color="success" class="me-2" />
-                    </template>
-                    <VListItemTitle>جدول Excel</VListItemTitle>
-                  </VListItem>
-                </VList>
-              </VMenu>
-              <VBtn
-                v-if="hasPermission('clients.edit')"
-                prepend-icon="tabler-phone-plus"
-                color="primary"
-                variant="tonal"
-                size="small"
-                class="premium-btn client-action-btn text-none"
-                @click="isActivityDialogVisible = true"
-              >
-                تسجيل نشاط
-              </VBtn>
-              <VBtn
-                v-if="hasPermission('clients.edit')"
-                :href="`/clients/${client.id}/edit`"
-                prepend-icon="tabler-edit"
-                color="primary"
-                variant="elevated"
-                size="small"
-                class="premium-btn client-action-btn text-none"
-              >
-                تعديل
-              </VBtn>
-              <VBtn
-                v-if="hasPermission('clients.delete')"
-                variant="tonal"
-                color="error"
-                prepend-icon="tabler-trash"
-                size="small"
-                class="premium-btn client-action-btn text-none"
-                @click="deleteClientById(client.id)"
-              >
-                حذف
-              </VBtn>
+    <!-- Header -->
+    <VCard class="glass-card mb-4">
+      <VCardText class="pa-4 pa-sm-5">
+        <VBtn variant="text" color="secondary" size="small" prepend-icon="tabler-arrow-right" class="mb-3" @click="router.visit('/leads')">
+          رجوع
+        </VBtn>
+        <div class="d-flex align-center gap-3 mb-4">
+          <VAvatar size="56" color="primary" variant="tonal" class="text-h5 font-weight-bold flex-shrink-0">
+            {{ client.initials }}
+          </VAvatar>
+          <div class="min-w-0 flex-grow-1">
+            <h1 class="text-h5 text-sm-h4 font-weight-bold mb-1">
+              {{ client.name }}
+            </h1>
+            <div class="d-flex align-center flex-wrap gap-2">
+              <VChip v-if="client.company || client.activity_type" size="small" variant="tonal" prepend-icon="tabler-building-skyscraper">
+                {{ client.company || client.activity_type }}
+              </VChip>
+              <VChip size="small" variant="tonal" prepend-icon="tabler-calendar-event" :color="client.follow_up_at ? 'warning' : undefined">
+                موعد المتابعة التالي: {{ client.follow_up_at ? formatDateTime(client.follow_up_at) : 'لا توجد متابعة مجدولة' }}
+              </VChip>
+              <VChip :color="getStatusColor(client.status)" size="small" variant="tonal">
+                {{ client.status_label }}
+              </VChip>
+              <BranchChip v-if="client.branch" :branch="client.branch" />
+              <VChip v-for="name in client.project_names || []" :key="name" size="small" variant="tonal" prepend-icon="tabler-folder">
+                {{ name }}
+              </VChip>
+              <VChip v-if="client.is_qualified" size="small" color="success" variant="tonal" :closable="hasPermission('clients.edit')" close-label="إلغاء التأهيل" @click:close="toggleQualified(true)">
+                مؤهل{{ client.qualifier_name ? ` بواسطة ${client.qualifier_name}` : '' }}
+              </VChip>
             </div>
           </div>
-        </VCardText>
-      </VCard>
-    </div>
+          <VBtn icon variant="tonal" color="secondary" size="small" class="flex-shrink-0" aria-label="تفاصيل أكثر" :aria-expanded="showMoreDetails" @click="showMoreDetails = !showMoreDetails">
+            <VIcon icon="tabler-info-circle" />
+          </VBtn>
+        </div>
 
-    <!-- Stats summary row — compact on mobile -->
-    <VRow class="client-stats-row match-height mb-3 mb-sm-4">
-      <VCol cols="4" sm="4" md="2">
-        <VCard class="glass-card stat-card primary-gradient client-stat-card">
-          <VCardText class="stat-card-inner pa-3 pa-sm-4 text-center">
-            <div class="stat-icon-wrapper mx-auto mb-1 mb-sm-2 shadow-sm">
-              <VIcon icon="tabler-folder" size="20" class="d-sm-none" />
-              <VIcon icon="tabler-folder" size="24" class="d-none d-sm-inline" />
+        <div class="d-flex flex-wrap gap-2">
+          <VBtn v-if="hasPermission('clients.edit')" variant="tonal" color="success" prepend-icon="tabler-phone" @click="openActionDrawer('مكالمة', true)">
+            اتصال
+          </VBtn>
+          <VBtn v-if="whatsappLink" variant="tonal" color="success" prepend-icon="tabler-brand-whatsapp" :href="whatsappLink" target="_blank" rel="noopener">
+            واتساب
+          </VBtn>
+          <template v-if="hasPermission('clients.edit')">
+            <VBtn variant="tonal" color="warning" prepend-icon="tabler-calendar-plus" @click="openActionDrawer('متابعة')">
+              متابعة
+            </VBtn>
+            <VBtn variant="tonal" color="info" prepend-icon="tabler-user-plus" @click="openAssign">
+              إسناد
+            </VBtn>
+            <VBtn variant="tonal" color="primary" prepend-icon="tabler-arrows-exchange" @click="openStage">
+              تغيير المرحلة
+            </VBtn>
+          </template>
+          <VMenu>
+            <template #activator="{ props: menuProps }">
+              <VBtn v-bind="menuProps" variant="tonal" color="secondary" prepend-icon="tabler-dots">
+                المزيد
+              </VBtn>
+            </template>
+            <VList density="compact">
+              <VListItem v-if="hasPermission('clients.edit')" :href="`/leads/${client.id}/edit`" prepend-icon="tabler-edit" title="تعديل" />
+              <VListItem v-if="!client.is_qualified && hasPermission('clients.edit')" prepend-icon="tabler-rosette-discount-check" title="تأهيل" @click="toggleQualified(false)" />
+              <VListItem v-if="client.is_qualified && hasPermission('clients.edit')" prepend-icon="tabler-send" title="تحويل للمبيعات" @click="isTransferOpen = true" />
+              <VListItem v-if="hasPermission('work.projects.create')" :href="projectCreateHref" prepend-icon="tabler-folder-plus" title="إضافة مشروع" />
+              <VListItem v-if="canUploadClientDocuments" prepend-icon="tabler-cloud-upload" title="إضافة ملف" @click="goToDocumentsAndUpload" />
+              <VListItem :href="`/finance/reports/client-statement?client_id=${client.id}`" prepend-icon="tabler-report-money" title="كشف حساب" />
+              <template v-if="hasPermission('clients.export')">
+                <VDivider />
+                <VListItem prepend-icon="tabler-file-type-pdf" title="تصدير ملف PDF" @click="exportClientFull('pdf')" />
+                <VListItem :href="`/leads/${client.id}/export?format=html`" target="_blank" rel="noopener" prepend-icon="tabler-printer" title="طباعة / معاينة" />
+                <VListItem prepend-icon="tabler-file-spreadsheet" title="تصدير جدول Excel" @click="exportClientFull('excel')" />
+              </template>
+              <template v-if="hasPermission('clients.delete')">
+                <VDivider />
+                <VListItem class="text-error" prepend-icon="tabler-trash" title="حذف" @click="deleteClientById(client.id)" />
+              </template>
+            </VList>
+          </VMenu>
+        </div>
+      </VCardText>
+    </VCard>
+
+    <!-- Info strip -->
+    <VCard class="glass-card mb-4">
+      <VCardText class="pa-4">
+        <VRow dense>
+          <VCol cols="6" md="3">
+            <div class="text-caption text-medium-emphasis">الهاتف</div>
+            <div class="font-weight-bold"><bdi dir="ltr">{{ client.phone || '—' }}</bdi></div>
+          </VCol>
+          <VCol cols="6" md="3">
+            <div class="text-caption text-medium-emphasis">المرحلة</div>
+            <div class="d-flex flex-wrap gap-1">
+              <VChip v-if="client.lead_status" size="small" variant="elevated" :color="client.lead_status.color || undefined">
+                {{ client.lead_status.name }}
+              </VChip>
+              <span v-else>—</span>
+              <VChip v-if="client.lead_sub_status" size="small" variant="tonal">
+                {{ client.lead_sub_status }}
+              </VChip>
+              <VChip v-if="client.lead_status?.key === 'lost' && client.loss_reason" size="small" color="error" variant="tonal">
+                سبب الخسارة: {{ client.loss_reason }}
+              </VChip>
             </div>
-            <h3 class="text-h5 text-sm-h4 font-weight-bold counter-value">
-              {{ stats.projects_count }}
-            </h3>
-            <p class="text-caption text-sm-overline mb-0 opacity-70">
-              المشاريع
-            </p>
-          </VCardText>
-        </VCard>
-      </VCol>
-      <VCol cols="4" sm="4" md="2">
-        <VCard class="glass-card stat-card info-gradient client-stat-card">
-          <VCardText class="stat-card-inner pa-3 pa-sm-4 text-center">
-            <div class="stat-icon-wrapper mx-auto mb-1 mb-sm-2 shadow-sm">
-              <VIcon icon="tabler-file-invoice" size="20" class="d-sm-none" />
-              <VIcon icon="tabler-file-invoice" size="24" class="d-none d-sm-inline" />
+          </VCol>
+          <VCol cols="6" md="3">
+            <div class="text-caption text-medium-emphasis">المسؤول</div>
+            <div class="font-weight-bold">{{ client.assignee_name || 'غير مسند' }}</div>
+          </VCol>
+          <VCol v-if="dealsValue" cols="6" md="3">
+            <div class="text-caption text-medium-emphasis">قيمة الصفقات</div>
+            <div class="font-weight-bold">{{ dealsValue }}</div>
+          </VCol>
+        </VRow>
+        <VBtn variant="text" size="small" class="mt-2" :append-icon="showMoreDetails ? 'tabler-chevron-up' : 'tabler-chevron-down'" :aria-expanded="showMoreDetails" @click="showMoreDetails = !showMoreDetails">
+          تفاصيل أكثر
+        </VBtn>
+        <VExpandTransition>
+          <VRow v-show="showMoreDetails" dense class="mt-1">
+            <VCol v-for="[label, value] in moreFields" :key="label" cols="12" sm="6" md="4">
+              <div class="text-caption text-medium-emphasis">{{ label }}</div>
+              <div class="text-break">{{ value }}</div>
+            </VCol>
+          </VRow>
+        </VExpandTransition>
+      </VCardText>
+    </VCard>
+
+    <!-- Stat cards -->
+    <VRow class="match-height">
+      <VCol v-for="card in statCards" :key="card.label" cols="6" md="3">
+        <VCard class="glass-card">
+          <VCardText class="d-flex align-center gap-3 pa-4">
+            <VAvatar :color="card.color" variant="tonal" rounded>
+              <VIcon :icon="card.icon" />
+            </VAvatar>
+            <div class="min-w-0">
+              <div class="text-caption text-medium-emphasis">{{ card.label }}</div>
+              <div class="text-subtitle-1 font-weight-bold">{{ card.value }}</div>
             </div>
-            <h3 class="text-h5 text-sm-h4 font-weight-bold counter-value">
-              {{ stats.invoices_count }}
-            </h3>
-            <p class="text-caption text-sm-overline mb-0 opacity-70">
-              الفواتير
-            </p>
-          </VCardText>
-        </VCard>
-      </VCol>
-      <VCol cols="4" sm="4" md="2">
-        <VCard class="glass-card stat-card success-gradient client-stat-card">
-          <VCardText class="stat-card-inner pa-3 pa-sm-4 text-center">
-            <div class="stat-icon-wrapper mx-auto mb-1 mb-sm-2 shadow-sm">
-              <VIcon icon="tabler-certificate" size="20" class="d-sm-none" />
-              <VIcon icon="tabler-certificate" size="24" class="d-none d-sm-inline" />
-            </div>
-            <h3 class="text-h5 text-sm-h4 font-weight-bold counter-value">
-              {{ stats.contracts_count }}
-            </h3>
-            <p class="text-caption text-sm-overline mb-0 opacity-70">
-              العقود
-            </p>
-          </VCardText>
-        </VCard>
-      </VCol>
-      <VCol cols="4" sm="4" md="2">
-        <VCard class="glass-card stat-card warning-gradient client-stat-card">
-          <VCardText class="stat-card-inner pa-3 pa-sm-4 text-center">
-            <div class="stat-icon-wrapper mx-auto mb-1 mb-sm-2 shadow-sm">
-              <VIcon icon="tabler-file-text" size="20" class="d-sm-none" />
-              <VIcon icon="tabler-file-text" size="24" class="d-none d-sm-inline" />
-            </div>
-            <h3 class="text-h5 text-sm-h4 font-weight-bold counter-value">
-              {{ stats.documents_count }}
-            </h3>
-            <p class="text-caption text-sm-overline mb-0 opacity-70">
-              المستندات
-            </p>
-          </VCardText>
-        </VCard>
-      </VCol>
-      <VCol cols="4" sm="4" md="2">
-        <VCard class="glass-card stat-card secondary-gradient client-stat-card">
-          <VCardText class="stat-card-inner pa-3 pa-sm-4 text-center">
-            <div class="stat-icon-wrapper mx-auto mb-1 mb-sm-2 shadow-sm">
-              <VIcon icon="tabler-ticket" size="20" class="d-sm-none" />
-              <VIcon icon="tabler-ticket" size="24" class="d-none d-sm-inline" />
-            </div>
-            <h3 class="text-h5 text-sm-h4 font-weight-bold counter-value">
-              {{ stats.tickets_count }}
-            </h3>
-            <p class="text-caption text-sm-overline mb-0 opacity-70">
-              الشكاوي
-            </p>
-          </VCardText>
-        </VCard>
-      </VCol>
-      <VCol cols="4" sm="4" md="2">
-        <VCard class="glass-card stat-card error-gradient client-stat-card">
-          <VCardText class="stat-card-inner pa-3 pa-sm-4 text-center">
-            <div class="stat-icon-wrapper mx-auto mb-1 mb-sm-2 shadow-sm">
-              <VIcon icon="tabler-checklist" size="20" class="d-sm-none" />
-              <VIcon icon="tabler-checklist" size="24" class="d-none d-sm-inline" />
-            </div>
-            <h3 class="text-h5 text-sm-h4 font-weight-bold counter-value">
-              {{ stats.tasks_count }}
-            </h3>
-            <p class="text-caption text-sm-overline mb-0 opacity-70">
-              المهام
-            </p>
           </VCardText>
         </VCard>
       </VCol>
@@ -1100,6 +1021,13 @@ async function toggleQualified(qualified: boolean) {
           height="56"
           grow
         >
+          <VTab value="activity" class="premium-tab client-tab-item">
+            <VIcon icon="tabler-activity" class="me-1 me-md-2" size="18" />
+            النشاط
+            <VChip v-if="activities.length" size="x-small" label class="ms-1" color="primary">
+              {{ activities.length }}
+            </VChip>
+          </VTab>
           <VTab value="overview" class="premium-tab client-tab-item">
             <VIcon icon="tabler-info-circle" class="me-1 me-md-2" size="18" />
             <span class="d-none d-sm-inline">نظرة عامة</span>
@@ -1169,13 +1097,6 @@ async function toggleQualified(qualified: boolean) {
             المستندات
             <VChip v-if="stats.documents_count" size="x-small" label class="ms-1" color="warning">
               {{ stats.documents_count }}
-            </VChip>
-          </VTab>
-          <VTab value="activity" class="premium-tab client-tab-item">
-            <VIcon icon="tabler-activity" class="me-1 me-md-2" size="18" />
-            السجل
-            <VChip v-if="activities.length" size="x-small" label class="ms-1" color="primary">
-              {{ activities.length }}
             </VChip>
           </VTab>
         </VTabs>
@@ -1311,7 +1232,7 @@ async function toggleQualified(qualified: boolean) {
                         </div>
                         <VBtn
                           v-if="hasPermission('clients.edit')"
-                          :href="`/clients/${client.id}/edit#admin-notes-section`"
+                          :href="`/leads/${client.id}/edit#admin-notes-section`"
                           variant="tonal"
                           color="primary"
                           size="small"
@@ -1345,7 +1266,7 @@ async function toggleQualified(qualified: boolean) {
                           >
                             <VBtn
                               v-if="hasPermission('clients.edit')"
-                              :href="`/clients/${client.id}/edit#admin-notes-section`"
+                              :href="`/leads/${client.id}/edit#admin-notes-section`"
                               color="warning"
                               variant="flat"
                               size="default"
@@ -2004,9 +1925,7 @@ async function toggleQualified(qualified: boolean) {
                     <th>العنوان</th>
                     <th>المرحلة</th>
                     <th>القيمة</th>
-                    <th>المالك</th>
-                    <th>الإغلاق المتوقع</th>
-                    <th />
+                    <th>المالك</th>                    <th />
                   </tr>
                 </thead>
                 <tbody>
@@ -2018,9 +1937,7 @@ async function toggleQualified(qualified: boolean) {
                       </VChip>
                     </td>
                     <td>{{ formatMoney(row.value, row.currency) }}</td>
-                    <td>{{ row.owner_name || '—' }}</td>
-                    <td>{{ formatDate(row.expected_close_date) }}</td>
-                    <td class="text-end">
+                    <td>{{ row.owner_name || '—' }}</td>                    <td class="text-end">
                       <VBtn :href="row.url" icon variant="text" color="primary" size="small">
                         <VIcon icon="tabler-eye" size="20" />
                       </VBtn>
@@ -2520,55 +2437,117 @@ async function toggleQualified(qualified: boolean) {
               icon="tabler-history-off"
             />
 
-            <VTimeline
-              v-else
-              side="end"
-              align="start"
-              density="comfortable"
-              class="premium-timeline client-activity-timeline"
-            >
-              <VTimelineItem
-                v-for="activity in activities"
-                :key="activity.id"
-                dot-color="primary"
-                size="small"
-                elevation="4"
-              >
-                <template #opposite>
-                  <span class="text-caption font-weight-bold client-label app-timeline-opposite-text">{{ formatActivityDate(activity.created_at) }}</span>
-                </template>
-                <div class="premium-activity-card p-4 rounded-xl bg-surface-light shadow-xs">
-                  <div class="d-flex align-center gap-2 mb-2 flex-wrap">
-                    <VChip size="x-small" color="primary" variant="tonal" class="font-weight-bold">
-                      {{ activityActionLabels[activity.action] || activity.action }}
-                    </VChip>
-                  </div>
-                  <p class="text-h6 font-weight-bold mb-1 text-pre-line">
-                    {{ activity.description }}
-                  </p>
-                  <div class="d-flex align-center gap-2 client-label">
-                    <VAvatar size="20" class="shadow-sm">
-                      <VIcon icon="tabler-user" size="14" />
-                    </VAvatar>
-                    <span class="text-caption">بواسطة: {{ activity.user?.name ?? 'النظام' }}</span>
-                  </div>
-                </div>
-              </VTimelineItem>
-            </VTimeline>
+            <template v-else>
+              <div v-for="[day, items] in activityDays" :key="day" class="mb-4">
+                <VChip size="small" variant="tonal" class="font-weight-bold mb-2">
+                  {{ day }}
+                </VChip>
+                <VTimeline side="end" align="start" density="compact" truncate-line="both" class="premium-timeline">
+                  <VTimelineItem v-for="activity in items" :key="activity.id" dot-color="primary" size="x-small" width="100%">
+                    <div class="premium-activity-card pa-4">
+                      <p class="text-subtitle-1 font-weight-bold mb-1">
+                        {{ activityActionLabels[activity.action] || activity.action }}
+                      </p>
+                      <p class="text-body-2 mb-2 text-pre-line">
+                        {{ activity.description }}
+                      </p>
+                      <span class="text-caption client-label">
+                        {{ formatSystemTime12(activity.created_at) }} · {{ formatDate(activity.created_at) }} · بواسطة: {{ activity.user?.name ?? 'النظام' }}
+                      </span>
+                    </div>
+                  </VTimelineItem>
+                </VTimeline>
+              </div>
+            </template>
           </VCardText>
         </VWindowItem>
       </VWindow>
     </VCard>
 
-    <ClientActivityDialog
-      :loss-reasons="props.loss_reasons"
+    <VRow class="match-height mt-2">
+      <VCol cols="12" md="6">
+        <VCard class="glass-card" title="ملخص العميل">
+          <VCardText>
+            <div class="d-flex align-center gap-4 mb-4">
+              <VProgressCircular :model-value="completion" :size="80" :width="8" color="primary">
+                {{ completion }}%
+              </VProgressCircular>
+              <span class="text-body-2 text-medium-emphasis">اكتمال بيانات العميل</span>
+            </div>
+            <div class="d-flex flex-wrap gap-2 mb-3">
+              <VChip variant="tonal" color="success">مكالمات: {{ callsCount }}</VChip>
+              <VChip variant="tonal" color="info">تواصل آخر: {{ contactActivities.length - callsCount }}</VChip>
+              <VChip variant="tonal" color="error">المهام: {{ stats.tasks_count }}</VChip>
+              <VChip variant="tonal">الشكاوي: {{ stats.tickets_count }}</VChip>
+            </div>
+            <div class="text-body-2">
+              المتابعة التالية:
+              <strong>{{ client.follow_up_at ? formatDateTime(client.follow_up_at) : 'لا توجد متابعة مجدولة' }}</strong>
+            </div>
+          </VCardText>
+        </VCard>
+      </VCol>
+      <VCol cols="12" md="6">
+        <VCard class="glass-card" title="تفاصيل العميل">
+          <VCardText>
+            <div v-for="[label, value] in detailFields" :key="label" class="d-flex justify-space-between gap-3 py-1">
+              <span class="text-medium-emphasis">{{ label }}</span>
+              <span class="font-weight-medium text-end">{{ value }}</span>
+            </div>
+          </VCardText>
+        </VCard>
+      </VCol>
+    </VRow>
+
+    <p class="text-caption text-medium-emphasis text-center mt-4 mb-0">
+      تاريخ الإنشاء: {{ formatDate(client.created_at) }}<template v-if="client.creator_name"> · أنشأه: {{ client.creator_name }}</template>
+    </p>
+
+    <ClientAddActionDialog
       v-if="hasPermission('clients.edit')"
       v-model="isActivityDialogVisible"
       :client-id="client.id"
-      :statuses="lead_statuses ?? []"
+      :client-name="client.name"
+      :client-phone="client.phone"
+      :statuses="(lead_statuses ?? []) as any"
+      :loss-reasons="props.loss_reasons"
       :activity-types="props.activity_types"
       :current-status-id="client.lead_status?.id"
+      :initial-type="actionInitialType"
+      :auto-dial="actionAutoDial"
+      :client-status="client.status"
+      :source="client.source ?? null"
+      :priority="client.priority ?? null"
+      :assigned-to="client.assigned_to ?? null"
+      :users="sales_owners ?? []"
     />
+
+    <VDialog v-model="isAssignOpen" max-width="460">
+      <VCard title="إسناد العميل">
+        <VCardText>
+          <VAutocomplete v-model="assignForm.assigned_to" :items="sales_owners ?? []" item-title="name" item-value="id" label="المسؤول" clearable :error-messages="assignForm.errors.assigned_to" />
+        </VCardText>
+        <VCardActions>
+          <VBtn color="primary" variant="elevated" :loading="assignForm.processing" @click="saveAssign">حفظ</VBtn>
+          <VSpacer />
+          <VBtn variant="text" @click="isAssignOpen = false">إلغاء</VBtn>
+        </VCardActions>
+      </VCard>
+    </VDialog>
+
+    <VDialog v-model="isStageOpen" max-width="460">
+      <VCard title="تغيير المرحلة">
+        <VCardText>
+          <VSelect v-model="stageForm.lead_status_id" :items="lead_statuses ?? []" item-title="label" item-value="id" label="المرحلة *" :error-messages="stageForm.errors.lead_status_id" />
+          <AppCombobox v-if="isStageLost" v-model="stageForm.loss_reason" :items="loss_reasons ?? []" label="سبب الخسارة" class="mt-3" :error-messages="stageForm.errors.loss_reason" />
+        </VCardText>
+        <VCardActions>
+          <VBtn color="primary" variant="elevated" :loading="stageForm.processing" :disabled="!stageForm.lead_status_id" @click="saveStage">حفظ</VBtn>
+          <VSpacer />
+          <VBtn variant="text" @click="isStageOpen = false">إلغاء</VBtn>
+        </VCardActions>
+      </VCard>
+    </VDialog>
 
     <VDialog v-model="isTransferOpen" max-width="460">
       <VCard title="تحويل للمبيعات">

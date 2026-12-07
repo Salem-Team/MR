@@ -32,7 +32,7 @@ const page = usePage()
 const flashSuccess = computed(() => (page.props.flash as { success?: string } | undefined)?.success)
 
 const base = `${ROUTES.SYSTEM_SETTINGS}/crm-stages`
-const stagesBase = '/clients/lead-statuses'
+const stagesBase = '/leads/lead-statuses'
 
 const selectedId = ref(props.pipelines.find(p => p.is_default)?.id ?? props.pipelines[0]?.id)
 const pipeline = computed(() => props.pipelines.find(p => p.id === selectedId.value))

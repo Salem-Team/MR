@@ -107,7 +107,7 @@ async function fetchEditPortalPasswordPlain(): Promise<string | null> {
   try {
     editPortalPwdLoading.value = true
     const { data } = await axios.get<{ password?: string }>(
-      `/clients/${props.client.id}/portal-password`,
+      `/leads/${props.client.id}/portal-password`,
       { headers: jsonInertiaFetchHeaders() },
     )
     const p = data?.password
@@ -202,12 +202,12 @@ const subStatuses = computed(() => props.lead_statuses?.find(s => s.id === form.
 watch(() => form.lead_status_id, () => { form.lead_sub_status_id = null })
 
 function submit() {
-  form.put(`/clients/${props.client.id}`, {
+  form.put(`/leads/${props.client.id}`, {
     preserveScroll: true,
   })
 }
 
-const goBack = () => router.visit(`/clients/${props.client.id}`)
+const goBack = () => router.visit(`/leads/${props.client.id}`)
 </script>
 
 <template>

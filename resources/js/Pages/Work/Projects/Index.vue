@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import MobileFilters from '@/components/MobileFilters.vue'
 import { useBreakpoints, useDebounceFn } from '@vueuse/core'
 import { computed, ref, watch } from 'vue'
 import { Head, Link, router } from '@inertiajs/vue3'
@@ -367,6 +368,7 @@ const kpiStats = computed(() => [
     <!-- فلتر وبحث: عمودي على الموبايل، أفقي من 600px، مريح حتى 1300px -->
     <VCard class="filter-card projects-filter-card mb-4 mb-md-6" variant="flat" elevation="0">
       <VCardText class="pa-3 pa-sm-4 filter-card-inner">
+        <MobileFilters>
         <div class="filter-row">
           <VTextField
             v-model="search"
@@ -457,6 +459,7 @@ const kpiStats = computed(() => [
             </VCol>
           </VRow>
         </div>
+        </MobileFilters>
       </VCardText>
     </VCard>
 

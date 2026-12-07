@@ -170,7 +170,7 @@ const statCards = computed(() => [
                 />
                 <Link
                   v-if="project.client"
-                  :href="`/clients/${project.client.id}`"
+                  :href="`/leads/${project.client.id}`"
                   class="header-client-link text-body-2"
                 >
                   <VIcon icon="tabler-user" size="14" />
@@ -279,7 +279,7 @@ const statCards = computed(() => [
                 <span class="text-caption text-medium-emphasis d-block">العميل</span>
                 <Link
                   v-if="project.client"
-                  :href="`/clients/${project.client.id}`"
+                  :href="`/leads/${project.client.id}`"
                   class="text-body-1 font-weight-medium text-primary text-decoration-none"
                 >
                   {{ clientLabel }}

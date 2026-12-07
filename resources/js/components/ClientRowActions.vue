@@ -26,7 +26,7 @@ const emit = defineEmits<{
 }>()
 
 function assignTo(userId: number | null) {
-  router.patch(`/clients/${props.client.id}/assign`, { assigned_to: userId }, {
+  router.patch(`/leads/${props.client.id}/assign`, { assigned_to: userId }, {
     preserveScroll: true,
     preserveState: true,
   })
