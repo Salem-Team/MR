@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Http\Controllers\Concerns\AuthorizesRbacDefinitionChanges;
+use App\Models\AuditLog;
 use App\Models\Permission;
 use App\Models\Role;
 use App\Models\User;
@@ -82,84 +83,40 @@ class RoleController extends Controller
                 'direct_permissions_count' => is_array($user->permissions) ? count($user->permissions) : 0,
             ]);
 
+        $permissionsByModule = Permission::query()
+            ->where('is_active', true)
+            ->orderBy('module')
+            ->orderBy('slug')
+            ->get(['id', 'name', 'name_ar', 'slug', 'module'])
+            ->groupBy('module');
+
         return Inertia::render('pages/apps/roles/index', [
             'roles' => $roles,
             'users' => $users,
+            'permissionsByModule' => $permissionsByModule,
+            'activity' => request()->user()->can('audit_logs.view') ? $this->roleActivity() : null,
         ]);
     }
 
     /**
-     * Admin Permission Dashboard: overview of roles, users per role, permissions, recently modified.
+     * Latest audit entries about roles (definition, matrix, user assignment).
+     * shortcut: last 200 across all roles, query per role if history gets long.
      */
-    public function dashboard(): InertiaResponse
+    private function roleActivity(): \Illuminate\Support\Collection
     {
-        $roles = Role::withCount(['users', 'permissions'])
-            ->orderBy('is_system', 'desc')
-            ->orderBy('name')
+        return AuditLog::query()
+            ->where(fn ($q) => $q->whereIn('model_type', ['role', 'role_permission'])
+                ->orWhereIn('action', ['role_assigned', 'role_removed']))
+            ->latest('id')
+            ->limit(200)
             ->get()
-            ->map(function (Role $role) {
-                $permCount = $role->slug === 'superadmin'
-                    ? Permission::query()->where('is_active', true)->whereNull('deleted_at')->count()
-                    : $role->permissions_count;
-
-                return [
-                    'id' => $role->id,
-                    'name' => $role->name,
-                    'name_ar' => $role->name_ar,
-                    'slug' => $role->slug,
-                    'description' => $role->description,
-                    'description_ar' => $role->description_ar,
-                    'is_system' => $role->is_system,
-                    'is_active' => $role->is_active,
-                    'users_count' => $role->users_count,
-                    'permissions_count' => $permCount,
-                    'updated_at' => $role->updated_at?->toIso8601String(),
-                ];
-            });
-
-        $recentlyModifiedRoles = Role::withCount('permissions')
-            ->orderByDesc('updated_at')
-            ->limit(10)
-            ->get()
-            ->map(function (Role $r) {
-                $permCount = $r->slug === 'superadmin'
-                    ? Permission::query()->where('is_active', true)->whereNull('deleted_at')->count()
-                    : $r->permissions_count;
-
-                return [
-                    'id' => $r->id,
-                    'name' => $r->name,
-                    'name_ar' => $r->name_ar,
-                    'slug' => $r->slug,
-                    'permissions_count' => $permCount,
-                    'updated_at' => $r->updated_at?->toIso8601String(),
-                ];
-            });
-
-        $rolesWithPermissions = Role::with(['permissions' => fn ($q) => $q->orderBy('module')->orderBy('slug')])
-            ->orderBy('name')
-            ->get()
-            ->map(fn (Role $role) => [
-                'id' => $role->id,
-                'name' => $role->name,
-                'name_ar' => $role->name_ar,
-                'slug' => $role->slug,
-                'permissions' => $role->permissions->groupBy('module')->map(fn ($perms, $module) => $perms->map(fn ($p) => [
-                    'id' => $p->id,
-                    'slug' => $p->slug,
-                    'name' => $p->name,
-                    'name_ar' => $p->name_ar,
-                ])->values()->toArray())->toArray(),
+            ->map(fn (AuditLog $log) => [
+                'id' => $log->id,
+                'role_id' => (int) ($log->model_type === 'user' ? ($log->new_values['role_id'] ?? 0) : $log->model_id),
+                'description' => $log->description,
+                'user_name' => $log->user_name,
+                'created_at' => $log->created_at?->toIso8601String(),
             ]);
-
-        $totalUsersWithRoles = User::whereHas('roles')->count();
-
-        return Inertia::render('pages/apps/roles/dashboard', [
-            'roles' => $roles,
-            'recentlyModifiedRoles' => $recentlyModifiedRoles,
-            'rolesWithPermissions' => $rolesWithPermissions,
-            'totalUsersWithRoles' => $totalUsersWithRoles,
-        ]);
     }
 
     /**

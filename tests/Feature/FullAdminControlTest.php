@@ -318,13 +318,33 @@ class FullAdminControlTest extends TestCase
     // ─── 4) لوحة الصلاحيات ───────────────────────────────────────────────────
 
     #[Test]
-    public function super_admin_can_access_permissions_dashboard_and_gets_counts(): void
+    public function old_permission_overview_urls_redirect_to_the_unified_roles_page(): void
     {
         $this->actingAs($this->superAdmin(), 'web');
-        $response = $this->get(route('permissions.dashboard'), $this->inertiaHeaders());
+
+        foreach (['permissions.dashboard', 'permissions.matrix', 'roles.dashboard'] as $name) {
+            $this->get(route($name))->assertRedirect('/roles');
+        }
+
+        $response = $this->get(route('roles.index'), $this->inertiaHeaders());
+        $response->assertOk();
+        $this->assertInertiaLike($response, 'pages/apps/roles/index', ['roles', 'users', 'permissionsByModule', 'activity']);
+    }
+
+    #[Test]
+    public function role_activity_is_hidden_without_audit_logs_view(): void
+    {
+        $role = Role::create(['name' => 'Roles Viewer', 'slug' => 'roles-viewer', 'is_system' => false, 'is_active' => true]);
+        $role->permissions()->attach(Permission::where('slug', 'settings.roles.view')->value('id'));
+        $user = User::factory()->create(['role' => 'employee', 'status' => 'active']);
+        $user->syncRoles([$role->id]);
+        $user->clearPermissionSlugsCache();
+
+        $this->actingAs($user, 'web');
+        $response = $this->get(route('roles.index'), $this->inertiaHeaders());
 
         $response->assertOk();
-        $this->assertInertiaLike($response, 'pages/apps/permissions/dashboard', ['rolesCount', 'permissionsCount']);
+        $this->assertNull($response->json('props.activity'));
     }
 
     #[Test]

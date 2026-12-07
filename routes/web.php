@@ -576,6 +576,34 @@ Route::prefix('system/settings')->name('system.settings.')->middleware(['auth:we
     Route::put('/', [\App\Http\Controllers\SystemSettingController::class, 'update'])
         ->name('update')
         ->middleware('can:settings.system.edit');
+    Route::prefix('crm-options/{type}')->name('crm-options.')
+        ->whereIn('type', array_keys(\App\Models\CrmOption::TYPES))
+        ->group(function () {
+            Route::get('/', [\App\Http\Controllers\CrmOptionController::class, 'index'])->name('index')->middleware('can:settings.system.view');
+            Route::post('/', [\App\Http\Controllers\CrmOptionController::class, 'store'])->name('store')->middleware('can:settings.system.edit');
+            Route::put('/{crmOption}', [\App\Http\Controllers\CrmOptionController::class, 'update'])->name('update')->middleware('can:settings.system.edit');
+            Route::delete('/{crmOption}', [\App\Http\Controllers\CrmOptionController::class, 'destroy'])->name('destroy')->middleware('can:settings.system.edit');
+            Route::post('/restore-defaults', [\App\Http\Controllers\CrmOptionController::class, 'restoreDefaults'])->name('restore-defaults')->middleware('can:settings.system.edit');
+        });
+    Route::prefix('crm-stages')->name('crm-stages.')->middleware('can:clients.manage_lead_statuses')
+        ->controller(\App\Http\Controllers\LeadStatusController::class)->group(function () {
+            Route::get('/', 'index')->name('index');
+            Route::post('/reorder', 'reorder')->name('reorder');
+            Route::post('/pipelines', 'storePipeline')->name('pipelines.store');
+            Route::put('/pipelines/{leadPipeline}', 'updatePipeline')->name('pipelines.update');
+            Route::delete('/pipelines/{leadPipeline}', 'destroyPipeline')->name('pipelines.destroy');
+            Route::post('/{leadStatus}/sub-statuses', 'storeSubStatus')->name('sub-statuses.store');
+            Route::put('/sub-statuses/{leadSubStatus}', 'updateSubStatus')->name('sub-statuses.update');
+            Route::delete('/sub-statuses/{leadSubStatus}', 'destroySubStatus')->name('sub-statuses.destroy');
+        });
+    Route::prefix('crm-teams')->name('crm-teams.')->controller(\App\Http\Controllers\CrmTeamController::class)->group(function () {
+        Route::get('/', 'index')->name('index')->middleware('can:settings.system.view');
+        Route::post('/', 'store')->name('store')->middleware('can:settings.system.edit');
+        Route::put('/{crmTeam}', 'update')->name('update')->middleware('can:settings.system.edit');
+        Route::delete('/{crmTeam}', 'destroy')->name('destroy')->middleware('can:settings.system.edit');
+    });
+    Route::get('/crm-assignment', [\App\Http\Controllers\CrmAutoAssignmentController::class, 'edit'])->name('crm-assignment.edit')->middleware('can:settings.system.view');
+    Route::put('/crm-assignment', [\App\Http\Controllers\CrmAutoAssignmentController::class, 'update'])->name('crm-assignment.update')->middleware('can:settings.system.edit');
 });
 
 // تحديث كلمة المرور (يجب أن يكون قبل أي route يحتوي /user/{id} حتى لا يُطابق path /user/password)
@@ -629,7 +657,7 @@ Route::middleware(['auth:web', 'ensure.user.active'])->group(function () {
     // Roles and Permissions — single route set (no duplicates); use route('roles.index') or route('roles.show', $role)
     Route::prefix('roles')->name('roles.')->middleware('can:settings.roles.view')->group(function () {
         Route::get('/', [\App\Http\Controllers\RoleController::class, 'index'])->name('index');
-        Route::get('/dashboard', [\App\Http\Controllers\RoleController::class, 'dashboard'])->name('dashboard');
+        Route::redirect('/dashboard', '/roles')->name('dashboard');
         Route::get('/create', [\App\Http\Controllers\RoleController::class, 'create'])->name('create');
         Route::post('/', [\App\Http\Controllers\RoleController::class, 'store'])->name('store')->middleware('can:settings.roles.manage');
         Route::get('/{role}', [\App\Http\Controllers\RoleController::class, 'show'])->name('show');
@@ -642,9 +670,9 @@ Route::middleware(['auth:web', 'ensure.user.active'])->group(function () {
     });
 
     Route::prefix('permissions')->name('permissions.')->middleware('can:settings.permissions.view')->group(function () {
-        Route::get('/dashboard', [\App\Http\Controllers\PermissionController::class, 'dashboard'])->name('dashboard');
-        Route::get('/', [\App\Http\Controllers\PermissionController::class, 'index'])->name('index');
-        Route::get('/matrix', [\App\Http\Controllers\PermissionController::class, 'matrix'])->name('matrix');
+        Route::redirect('/dashboard', '/roles')->name('dashboard');
+        Route::redirect('/', '/roles')->name('index');
+        Route::redirect('/matrix', '/roles')->name('matrix');
         Route::post('/matrix/toggle', [\App\Http\Controllers\PermissionController::class, 'toggleRolePermission'])->name('matrix.toggle')->middleware('can:settings.permissions.manage');
         Route::post('/', [\App\Http\Controllers\PermissionController::class, 'store'])->name('store')->middleware('can:settings.permissions.manage');
         Route::put('/{permission}', [\App\Http\Controllers\PermissionController::class, 'update'])->name('update')->middleware('can:settings.permissions.manage');
@@ -707,6 +735,17 @@ Route::middleware(['auth:web', 'ensure.user.active'])->group(function () {
         ->name('user-invites.store')
         ->middleware('can:settings.roles.edit');
 
+    // CRM Deals — عرض عبر middleware؛ إنشاء/تعديل/حذف عبر authorize في المتحكم
+    Route::prefix('crm')->name('crm.')->middleware('can:crm.deals.view')->group(function () {
+        Route::get('deals', [\App\Http\Controllers\Crm\DealController::class, 'index'])->name('deals.index');
+        Route::get('deals/create', [\App\Http\Controllers\Crm\DealController::class, 'create'])->name('deals.create')->middleware('can:crm.deals.create');
+        Route::post('deals', [\App\Http\Controllers\Crm\DealController::class, 'store'])->name('deals.store')->middleware('can:crm.deals.create');
+        Route::get('deals/{deal}', [\App\Http\Controllers\Crm\DealController::class, 'show'])->name('deals.show');
+        Route::get('deals/{deal}/edit', [\App\Http\Controllers\Crm\DealController::class, 'edit'])->name('deals.edit')->middleware('can:crm.deals.edit');
+        Route::put('deals/{deal}', [\App\Http\Controllers\Crm\DealController::class, 'update'])->name('deals.update')->middleware('can:crm.deals.edit');
+        Route::delete('deals/{deal}', [\App\Http\Controllers\Crm\DealController::class, 'destroy'])->name('deals.destroy')->middleware('can:crm.deals.delete');
+    });
+
     // Clients
     Route::prefix('clients')->name('clients.')->middleware('can:clients.view')->group(function () {
         // Main CRUD routes
@@ -725,8 +764,18 @@ Route::middleware(['auth:web', 'ensure.user.active'])->group(function () {
             ->name('lead-statuses.destroy')->middleware('can:clients.manage_lead_statuses');
         Route::patch('/{client}/lead-status', [ClientController::class, 'updateLeadStatus'])
             ->name('lead-status')->middleware('can:clients.edit');
+        Route::patch('/{client}/assign', [ClientController::class, 'assign'])
+            ->name('assign')->middleware('can:clients.edit');
         Route::post('/{client}/qualify', [ClientController::class, 'qualify'])
             ->name('qualify')->middleware('can:clients.edit');
+        Route::delete('/{client}/qualify', [ClientController::class, 'unqualify'])
+            ->name('unqualify')->middleware('can:clients.edit');
+        Route::post('/{client}/transfer-to-sales', [ClientController::class, 'transferToSales'])
+            ->name('transfer-to-sales')->middleware('can:clients.edit');
+        Route::post('/{client}/activities', [ClientController::class, 'storeActivity'])
+            ->name('activities.store')->middleware('can:clients.edit');
+        Route::put('/{client}/journey/{stage}', [ClientController::class, 'updateJourneyStage'])
+            ->name('journey.update')->middleware('can:clients.edit');
         Route::get('/{client}/export', [ClientController::class, 'exportClient'])->name('export-client')->middleware('can:clients.export');
         Route::get('/{client}', [ClientController::class, 'show'])->name('show');
         Route::get('/{client}/portal-password', [ClientController::class, 'portalPassword'])
@@ -768,6 +817,9 @@ Route::middleware(['auth:web', 'ensure.user.active'])->group(function () {
         Route::get('contracts/{contract}/print', [ContractController::class, 'print'])->name('contracts.print')->middleware('can:work.contracts.view');
         Route::post('contracts/{contract}/send-email', [ContractController::class, 'sendEmail'])->name('contracts.send-email')->middleware('can:work.contracts.edit');
         Route::get('contracts/{contract}/activities', [ContractController::class, 'activities'])->name('contracts.activities')->middleware('can:work.contracts.view');
+        Route::put('contracts/{contract}/payment-schedule', [ContractController::class, 'replacePaymentSchedule'])
+            ->name('contracts.payment-schedule.replace')
+            ->middleware('can:work.contracts.edit');
 
         // Projects
         Route::get('projects/export', [ProjectController::class, 'export'])->name('projects.export')->middleware('can:work.projects.export');
@@ -1157,6 +1209,12 @@ Route::middleware(['auth:web', 'ensure.user.active'])->group(function () {
             Route::get('price-quotes/{price_quote}/export', [App\Http\Controllers\Finance\PriceQuoteController::class, 'export'])
                 ->name('price-quotes.export')
                 ->middleware('can:finance.price_quotes.view');
+            Route::post('price-quotes/{price_quote}/accept', [App\Http\Controllers\Finance\PriceQuoteController::class, 'accept'])
+                ->name('price-quotes.accept')
+                ->middleware('can:finance.price_quotes.edit');
+            Route::post('price-quotes/{price_quote}/convert-to-contract', [App\Http\Controllers\Finance\PriceQuoteController::class, 'convertToContract'])
+                ->name('price-quotes.convert-to-contract')
+                ->middleware('can:work.contracts.create');
             Route::resource('price-quotes', App\Http\Controllers\Finance\PriceQuoteController::class)->middleware('can:finance.price_quotes.view');
 
             Route::get('estimates', [App\Http\Controllers\Finance\LegacyFinanceQuoteRedirectController::class, 'estimatesIndex'])->name('estimates.index');

@@ -17,22 +17,28 @@ const props = withDefaults(
       name: string
       company: string | null
       activity_type: string | null
-      email: string
+      email: string | null
       phone: string | null
       address: string | null
       website: string | null
+      whatsapp?: string | null
+      facebook?: string | null
+      instagram?: string | null
       tax_number: string | null
       status: string
       notes: string | null
       project_names?: string[] | null
       follow_up_at: string | null
       lead_status_id?: number | null
+      lead_sub_status_id?: number | null
       loss_reason?: string | null
       source?: string | null
+      priority?: string | null
       assigned_to?: number | null
     }
-    lead_statuses?: Array<{ id: number; name: string; key?: string }>
+    lead_statuses?: Array<{ id: number; name: string; label: string; key?: string; sub_statuses?: Array<{ id: number; name: string }> }>
     sales_users?: Array<{ id: number; name: string }>
+    crm_options?: Record<'lead_source' | 'loss_reason' | 'priority', string[]>
     portal_credentials_view?: { email: string; has_password: boolean; portal_linked?: boolean } | null
     has_portal_account?: boolean
     portal_force_password_change?: boolean
@@ -43,11 +49,11 @@ const props = withDefaults(
   {},
 )
 
-const sourceOptions = [
-  { title: 'علاقات', value: 'علاقات' },
-  { title: 'سوشيال ميديا', value: 'سوشيال ميديا' },
-  { title: 'حملات إعلانية', value: 'حملة' },
-]
+// القيمة المخزنة 'حملة' تُعرض «حملات إعلانية»؛ وقيمة العميل الحالية تبقى قابلة للاختيار حتى لو عُطلت
+const optionItems = (names: string[] = [], current?: string | null) =>
+  [...new Set([...names, ...(current ? [current] : [])])].map(v => ({ title: v === 'حملة' ? 'حملات إعلانية' : v, value: v }))
+const sourceOptions = optionItems(props.crm_options?.lead_source, props.client.source)
+const priorityOptions = optionItems(props.crm_options?.priority, props.client.priority)
 
 const { showAlert } = useDialog()
 const { hasPermission, user: authUser } = usePermission()
@@ -63,13 +69,18 @@ const form = useForm({
   phone: props.client.phone || '',
   address: props.client.address || '',
   website: props.client.website || '',
+  whatsapp: props.client.whatsapp || '',
+  facebook: props.client.facebook || '',
+  instagram: props.client.instagram || '',
   tax_number: props.client.tax_number || '',
   status: props.client.status,
   notes: props.client.notes || '',
   project_names: (props.client.project_names || []) as string[],
   lead_status_id: props.client.lead_status_id ?? null,
+  lead_sub_status_id: props.client.lead_sub_status_id ?? null,
   loss_reason: props.client.loss_reason ?? '',
   source: props.client.source ?? null,
+  priority: props.client.priority ?? null,
   assigned_to: props.client.assigned_to ?? null,
   follow_up_at: props.client.follow_up_at
     ? props.client.follow_up_at.slice(0, 16)
@@ -187,6 +198,9 @@ const branchOptions = computed(() => [
   })),
 ])
 
+const subStatuses = computed(() => props.lead_statuses?.find(s => s.id === form.lead_status_id)?.sub_statuses ?? [])
+watch(() => form.lead_status_id, () => { form.lead_sub_status_id = null })
+
 function submit() {
   form.put(`/clients/${props.client.id}`, {
     preserveScroll: true,
@@ -248,17 +262,30 @@ const goBack = () => router.visit(`/clients/${props.client.id}`)
                     v-model="form.lead_status_id"
                     label="مرحلة المتابعة"
                     :items="props.lead_statuses"
-                    item-title="name"
+                    item-title="label"
                     item-value="id"
                     clearable
                     :error-messages="form.errors.lead_status_id"
                   />
                 </VCol>
+                <VCol v-if="subStatuses.length" cols="12" md="6">
+                  <AppSelect
+                    v-model="form.lead_sub_status_id"
+                    label="الحالة الفرعية (اختياري)"
+                    :items="subStatuses"
+                    item-title="name"
+                    item-value="id"
+                    clearable
+                    :error-messages="form.errors.lead_sub_status_id"
+                  />
+                </VCol>
                 <VCol v-if="isLostStage" cols="12">
-                  <AppTextarea
+                  <AppCombobox
                     v-model="form.loss_reason"
                     label="سبب الخسارة"
-                    rows="2"
+                    :items="props.crm_options?.loss_reason ?? []"
+                    placeholder="اختر سببًا أو اكتبه"
+                    clearable
                     :error-messages="form.errors.loss_reason"
                   />
                 </VCol>
@@ -269,6 +296,15 @@ const goBack = () => router.visit(`/clients/${props.client.id}`)
                     :items="sourceOptions"
                     clearable
                     :error-messages="form.errors.source"
+                  />
+                </VCol>
+                <VCol cols="12" md="6">
+                  <AppSelect
+                    v-model="form.priority"
+                    label="الأولوية"
+                    :items="priorityOptions"
+                    clearable
+                    :error-messages="form.errors.priority"
                   />
                 </VCol>
                 <VCol cols="12" md="6">
@@ -383,7 +419,7 @@ const goBack = () => router.visit(`/clients/${props.client.id}`)
                 >
                   <AppTextField
                     v-model="form.email"
-                    label="البريد الإلكتروني *"
+                    label="البريد الإلكتروني"
                     type="email"
                     placeholder="example@email.com"
                     :error-messages="form.errors.email"
@@ -467,6 +503,30 @@ const goBack = () => router.visit(`/clients/${props.client.id}`)
                     label="الموقع الإلكتروني"
                     placeholder="example.com أو https://example.com"
                     :error-messages="form.errors.website"
+                  />
+                </VCol>
+                <VCol cols="12" md="4">
+                  <AppTextField
+                    v-model="form.whatsapp"
+                    label="واتساب"
+                    placeholder="01012345678"
+                    :error-messages="form.errors.whatsapp"
+                  />
+                </VCol>
+                <VCol cols="12" md="4">
+                  <AppTextField
+                    v-model="form.facebook"
+                    label="فيسبوك"
+                    placeholder="facebook.com/page"
+                    :error-messages="form.errors.facebook"
+                  />
+                </VCol>
+                <VCol cols="12" md="4">
+                  <AppTextField
+                    v-model="form.instagram"
+                    label="إنستغرام"
+                    placeholder="instagram.com/account"
+                    :error-messages="form.errors.instagram"
                   />
                 </VCol>
 

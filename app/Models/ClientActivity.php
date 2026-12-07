@@ -7,6 +7,39 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class ClientActivity extends Model
 {
+    /** أسماء الأنشطة للتصدير؛ مطابقة لقائمة صفحة العميل */
+    public const LABELS = [
+        'client_created' => 'إنشاء عميل',
+        'client_portal_created' => 'حساب دخول للعميل',
+        'client_updated' => 'تحديث بيانات',
+        'client_deleted' => 'حذف عميل',
+        'document_uploaded' => 'رفع مستند',
+        'document_deleted' => 'حذف مستند',
+        'contract_created' => 'إنشاء عقد',
+        'contract_updated' => 'تحديث عقد',
+        'contract_deleted' => 'حذف عقد',
+        'task_created' => 'إنشاء مهمة',
+        'task_updated' => 'تحديث مهمة',
+        'task_deleted' => 'حذف مهمة',
+        'project_created' => 'إنشاء مشروع',
+        'project_updated' => 'تحديث مشروع',
+        'project_deleted' => 'حذف مشروع',
+        'invoice_created' => 'إنشاء فاتورة',
+        'invoice_updated' => 'تحديث فاتورة',
+        'invoice_deleted' => 'حذف فاتورة',
+        'ticket_created' => 'إنشاء تذكرة',
+        'custody_created' => 'إنشاء عهدة',
+        'custody_updated' => 'تحديث عهدة',
+        'client_file_created' => 'ملف عميل',
+        'client_file_updated' => 'تحديث ملف عميل',
+        'call' => 'مكالمة',
+        'follow_up' => 'متابعة',
+        'meeting' => 'اجتماع',
+        'follow_up_changed' => 'موعد المتابعة',
+        'journey_updated' => 'رحلة العميل',
+        'transferred_to_sales' => 'تحويل للمبيعات',
+    ];
+
     public $timestamps = false;
 
     const UPDATED_AT = null;

@@ -30,7 +30,7 @@ class UserProfileConnectionsTabDataService
             [
                 'key' => 'colleagues',
                 'title' => 'زملاء على المشاريع',
-                'subtitle' => 'من يعمل معك على نفس الملفات',
+                'subtitle' => 'من يعمل معك على نفس المشاريع',
                 'icon' => 'tabler-users-group',
                 'color' => 'primary',
                 'contacts' => $colleagues,
@@ -38,7 +38,7 @@ class UserProfileConnectionsTabDataService
             [
                 'key' => 'clients',
                 'title' => 'عملاء المشاريع',
-                'subtitle' => 'جهات الاتصال الرسمية لعملاء الملفات التي تشارك فيها',
+                'subtitle' => 'جهات الاتصال الرسمية لعملاء المشاريع التي تشارك فيها',
                 'icon' => 'tabler-building-community',
                 'color' => 'success',
                 'contacts' => $clients,

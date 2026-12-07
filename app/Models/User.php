@@ -32,7 +32,7 @@ class User extends Authenticatable
      * يُستثنى منها العميل والشريك وغير الكادر الداخلي.
      */
     /** يشمل superadmin حتى تفتح روابط الإشعارات /hr/employees/{id} دون 404 */
-    public const HR_EMPLOYEES_ROSTER_ROLES = ['superadmin', 'admin', 'manager', 'branch_manager', 'employee', 'staff', 'accountant'];
+    public const HR_EMPLOYEES_ROSTER_ROLES = ['superadmin', 'admin', 'manager', 'branch_manager', 'employee', 'staff', 'accountant', 'moderator'];
 
     /**
      * لا تُفترض لحسابات «واجهة كاملة» (أدمن/مالك…) — تُمنح فقط عبر pivot/تجاوز صريح (يحددها السوبر أدمن).
@@ -111,6 +111,15 @@ class User extends Authenticatable
 
     /** @var list<string> */
     private const PRIVILEGED_MASS_ASSIGN_KEYS = ['role', 'permissions', 'salary', 'tenant_id'];
+
+    public static function generateEmployeeCode(): string
+    {
+        do {
+            $code = 'EMP'.str_pad((string) random_int(1, 9999), 4, '0', STR_PAD_LEFT);
+        } while (static::withTrashed()->where('employee_code', $code)->exists());
+
+        return $code;
+    }
 
     /**
      * Create user with privileged columns (not in $fillable). Use only from trusted server-side code.

@@ -39,7 +39,7 @@ class ProjectInitialInvoiceService
         $items = [];
         if ($fees > 0) {
             $items[] = [
-                'description' => 'رسوم — ملف '.$project->code.' ('.$project->name.')',
+                'description' => 'رسوم — مشروع '.$project->code.' ('.$project->name.')',
                 'quantity' => 1,
                 'rate' => $fees,
                 'amount' => $fees,
@@ -47,7 +47,7 @@ class ProjectInitialInvoiceService
         }
         if ($honorarium > 0) {
             $items[] = [
-                'description' => 'أتعاب — ملف '.$project->code.' ('.$project->name.')',
+                'description' => 'أتعاب — مشروع '.$project->code.' ('.$project->name.')',
                 'quantity' => 1,
                 'rate' => $honorarium,
                 'amount' => $honorarium,
@@ -79,7 +79,7 @@ class ProjectInitialInvoiceService
             'invoice_date' => $invoiceDate,
             'due_date' => $invoiceDate->copy()->addDays(30),
             'tax_rate' => 0,
-            'description' => 'فاتورة تلقائية عند إنشاء ملف العمل: '.$project->code,
+            'description' => 'فاتورة تلقائية عند إنشاء المشروع: '.$project->code,
             'created_by' => $actorUserId,
             'fiscal_period_id' => $fiscalPeriod?->id,
             'sent_at' => $invoiceDate,
@@ -91,7 +91,7 @@ class ProjectInitialInvoiceService
             $client->id,
             $actorUserId,
             'invoice_created',
-            'تم إنشاء فاتورة تلقائية: '.$invoice->invoice_number.' (ملف '.$project->code.')',
+            'تم إنشاء فاتورة تلقائية: '.$invoice->invoice_number.' (مشروع '.$project->code.')',
             'Invoice',
             $invoice->id,
             null,
@@ -105,8 +105,8 @@ class ProjectInitialInvoiceService
         NotificationService::notifyUsersWithPermission(
             'finance.invoices.view',
             'activity',
-            'فاتورة تلقائية من ملف عميل',
-            'فاتورة رقم '.$invoice->invoice_number.' — ملف: '.$project->code,
+            'فاتورة تلقائية من مشروع عميل',
+            'فاتورة رقم '.$invoice->invoice_number.' — مشروع: '.$project->code,
             route('finance.invoices.show', $invoice->id),
             'عرض الفاتورة',
             null,

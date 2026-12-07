@@ -56,7 +56,7 @@ const { canCreate, canEdit, canDelete } = useCrudCan(
 )
 
 const headers = [
-  { title: 'الملف', key: 'name' },
+  { title: 'المشروع', key: 'name' },
   { title: 'العميل', key: 'client' },
   { title: 'الفرع', key: 'branch' },
   { title: 'الحالة', key: 'status' },
@@ -237,8 +237,8 @@ function resetProjectsFilters() {
 
 const emptyProjectsDescription = computed(() =>
   hasProjectsFilters.value
-    ? 'لم نجد ملفات تطابق البحث أو حالة الملف. جرّب مسح الفلاتر.'
-    : 'لا توجد ملفات مشاريع بعد. أنشئ ملفاً جديداً لبدء المتابعة والعمل.',
+    ? 'لم نجد مشاريع تطابق البحث أو حالة المشروع. جرّب مسح الفلاتر.'
+    : 'لا توجد مشاريع بعد. أنشئ مشروعاً جديداً لبدء المتابعة والعمل.',
 )
 
 const perPageItems = [
@@ -267,7 +267,7 @@ function displayProgress(project: ProjectRow): number {
 }
 
 async function deleteProject(projectId: number) {
-  if (await showConfirmDelete('هل أنت متأكد من حذف هذا الملف؟ لا يمكن التراجع عن هذا الإجراء.'))
+  if (await showConfirmDelete('هل أنت متأكد من حذف هذا المشروع؟ لا يمكن التراجع عن هذا الإجراء.'))
     router.delete(`/work/projects/${projectId}`, { preserveScroll: true, onSuccess: () => router.reload() })
 }
 
@@ -277,7 +277,7 @@ function exportProjects(format: ListExportFormat) {
 }
 
 const kpiStats = computed(() => [
-  { key: 'total', title: 'إجمالي الملفات', value: props.stats?.total ?? 0, icon: 'tabler-briefcase' },
+  { key: 'total', title: 'إجمالي المشاريع', value: props.stats?.total ?? 0, icon: 'tabler-briefcase' },
   { key: 'active', title: 'قيد التنفيذ', value: props.stats?.in_progress ?? 0, icon: 'tabler-play' },
   { key: 'completed', title: 'مكتملة', value: props.stats?.completed ?? 0, icon: 'tabler-check' },
   { key: 'planning', title: 'قيد التخطيط', value: props.stats?.planning ?? 0, icon: 'tabler-calendar-event' },
@@ -287,12 +287,12 @@ const kpiStats = computed(() => [
 </script>
 
 <template>
-  <Head title="إدارة الملفات" />
+  <Head title="إدارة المشاريع" />
 
   <div class="enterprise-projects page-content-theme" dir="rtl">
     <AppPageHeader
       variant="gradient"
-      title="إدارة الملفات الاستراتيجية"
+      title="إدارة المشاريع الاستراتيجية"
       icon="tabler-folder"
     >
       <template #actions>
@@ -334,7 +334,7 @@ const kpiStats = computed(() => [
             @click="router.visit('/work/projects/create')"
           >
             <VIcon icon="tabler-plus" start size="18" />
-            إضافة ملف
+            إضافة مشروع
           </VBtn>
         </div>
       </template>
@@ -472,7 +472,7 @@ const kpiStats = computed(() => [
           v-if="projectsList.length"
           class="projects-mobile-stack"
           role="list"
-          aria-label="قائمة الملفات"
+          aria-label="قائمة المشاريع"
         >
           <VCard
             v-for="row in projectsList"
@@ -573,7 +573,7 @@ const kpiStats = computed(() => [
         <DsEmptyState
           v-else
           compact
-          title="لا توجد ملفات"
+          title="لا توجد مشاريع"
           :description="emptyProjectsDescription"
           icon="tabler-folder-off"
         >
@@ -591,7 +591,7 @@ const kpiStats = computed(() => [
             prepend-icon="tabler-plus"
             @click="router.visit('/work/projects/create')"
           >
-            إنشاء ملف جديد
+            إنشاء مشروع جديد
           </VBtn>
         </DsEmptyState>
         <div
@@ -616,7 +616,7 @@ const kpiStats = computed(() => [
       variant="flat"
       elevation="0"
     >
-      <div class="table-scroll-wrap" role="region" aria-label="جدول الملفات">
+      <div class="table-scroll-wrap" role="region" aria-label="جدول المشاريع">
         <VDataTableServer
           v-model:items-per-page="itemsPerPage"
           v-model:page="page"
@@ -750,7 +750,7 @@ const kpiStats = computed(() => [
           <template #no-data>
             <DsEmptyState
               compact
-              title="لا توجد ملفات"
+              title="لا توجد مشاريع"
               :description="emptyProjectsDescription"
               icon="tabler-folder-off"
             >
@@ -768,7 +768,7 @@ const kpiStats = computed(() => [
                 prepend-icon="tabler-plus"
                 @click="router.visit('/work/projects/create')"
               >
-                إنشاء ملف جديد
+                إنشاء مشروع جديد
               </VBtn>
             </DsEmptyState>
           </template>

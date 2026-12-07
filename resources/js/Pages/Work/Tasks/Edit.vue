@@ -198,7 +198,7 @@ function submit() {
                     variant="outlined"
                     class="premium-input"
                     clearable
-                    :hint="selectedProject && (selectedProject.assignable_users?.length ?? 0) === 0 ? 'لا يوجد فريق على الملف المختار' : 'مدير الملف وأعضاء الفريق فقط'"
+                    :hint="selectedProject && (selectedProject.assignable_users?.length ?? 0) === 0 ? 'لا يوجد فريق على المشروع المختار' : 'مدير المشروع وأعضاء الفريق فقط'"
                     persistent-hint
                     :error-messages="form.errors.assigned_to"
                   />

@@ -115,13 +115,13 @@ function formatDate(dateString: string) {
       <VCard>
         <VCardText class="d-flex justify-space-between align-center flex-wrap gap-4">
           <h5 class="text-h5">
-            قائمة الملفات
+            قائمة المشاريع
           </h5>
 
           <div class="max-inline-250">
             <AppTextField
               v-model="searchProjects"
-              placeholder="بحث في الملفات..."
+              placeholder="بحث في المشاريع..."
               prepend-inner-icon="tabler-search"
               clearable
             />

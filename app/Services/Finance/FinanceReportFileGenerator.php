@@ -102,7 +102,7 @@ final class FinanceReportFileGenerator
                 'cash-flow' => 'قائمة التدفقات النقدية',
                 'client-statement' => 'كشف حساب العميل',
                 'expense-report' => 'تقرير المصروفات',
-                'project-profitability' => 'ربحية الملفات',
+                'project-profitability' => 'ربحية المشاريع',
                 'accounts-receivable' => 'الذمم المدينة',
                 'accounts-payable' => 'الذمم الدائنة',
             ];

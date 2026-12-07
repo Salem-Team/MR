@@ -12,6 +12,7 @@ use App\Models\ContractAttachment;
 use App\Models\User;
 use App\Services\NotificationService;
 use App\Services\Work\ContractLocationService;
+use App\Services\Work\ContractPaymentScheduleService;
 use App\Support\Exports\StructuredListExportResponder;
 use App\Support\Money\ArabicAmountWords;
 use App\Support\Pdf\PdfExportHelper;
@@ -275,7 +276,9 @@ class ContractController extends Controller
                 abort(403, 'Unauthorized: You can only view your own contracts.');
             }
         }
-        $contract->load('client', 'partyUser', 'creator', 'attachments');
+        $contract->load('client', 'partyUser', 'creator', 'attachments', 'priceQuote:id,quote_number,status', 'paymentSchedules');
+        $scheduleService = app(ContractPaymentScheduleService::class);
+        $scheduleSum = round((float) $contract->paymentSchedules->sum('amount'), 2);
 
         return Inertia::render('Work/Contracts/Show', [
             'contract' => [
@@ -302,6 +305,23 @@ class ContractController extends Controller
                 'terms' => $contract->terms,
                 'created_at' => $contract->created_at,
                 'updated_at' => $contract->updated_at,
+                'price_quote' => $contract->priceQuote ? [
+                    'id' => $contract->priceQuote->id,
+                    'quote_number' => $contract->priceQuote->quote_number,
+                ] : null,
+                'payment_schedules' => $contract->paymentSchedules->map(fn ($row) => [
+                    'id' => $row->id,
+                    'title' => $row->title,
+                    'percentage' => $row->percentage !== null ? (float) $row->percentage : null,
+                    'amount' => $row->amount !== null ? (float) $row->amount : null,
+                    'due_date' => $row->due_date?->format('Y-m-d'),
+                    'milestone' => $row->milestone,
+                    'status' => $row->status,
+                    'status_label' => $row->status_label,
+                    'sort_order' => $row->sort_order,
+                ])->values(),
+                'payment_schedule_total' => $scheduleSum,
+                'payment_schedule_matches_value' => $scheduleService->scheduleMatchesContractValue($contract),
                 'attachments' => $contract->attachments->map(fn ($a) => [
                     'id' => $a->id,
                     'original_filename' => $a->original_filename,
@@ -311,7 +331,35 @@ class ContractController extends Controller
                     'download_url' => route('work.contracts.attachments.download', ['contract' => $contract->id, 'attachment' => $a->id]),
                 ]),
             ],
+            'can' => [
+                'edit' => (bool) request()->user()?->can('work.contracts.edit'),
+            ],
         ]);
+    }
+
+    public function replacePaymentSchedule(Request $request, Contract $contract): RedirectResponse
+    {
+        $this->authorize('work.contracts.edit');
+        if (auth()->user()->role === 'client') {
+            abort(403, 'Unauthorized: Clients cannot edit contracts.');
+        }
+
+        $validated = $request->validateForm([
+            'rows' => 'present|array',
+            'rows.*.id' => 'nullable|integer',
+            'rows.*.title' => 'nullable|string|max:255',
+            'rows.*.percentage' => 'nullable|numeric',
+            'rows.*.amount' => 'nullable|numeric',
+            'rows.*.due_date' => 'nullable|date',
+            'rows.*.milestone' => 'nullable|string|max:255',
+            'rows.*.status' => 'nullable|string|in:pending,due,paid,cancelled',
+        ]);
+
+        app(ContractPaymentScheduleService::class)->replace($contract, $validated['rows'] ?? []);
+
+        return redirect()
+            ->route('work.contracts.show', $contract)
+            ->with('success', 'تم حفظ جدول الدفعات بنجاح');
     }
 
     public function edit(Contract $contract): InertiaResponse
@@ -562,7 +610,7 @@ class ContractController extends Controller
      */
     private function contractPrintViewData(Contract $contract): array
     {
-        $contract->loadMissing(['client', 'creator', 'partyUser', 'attachments']);
+        $contract->loadMissing(['client', 'creator', 'partyUser', 'attachments', 'paymentSchedules']);
 
         $logoDataUri = PdfExportHelper::logoDataUri() ?? '';
 
@@ -625,6 +673,13 @@ class ContractController extends Controller
             'descriptionBlocks' => PdfExportHelper::legalTextBlocks($contract->description),
             'termsBlocks' => PdfExportHelper::legalTextBlocks($contract->terms),
             'attachmentNames' => $contract->attachments->pluck('original_filename')->filter()->values()->all(),
+            'paymentSchedules' => $contract->paymentSchedules,
+            'paymentScheduleStatusLabels' => [
+                'pending' => 'قيد الانتظار',
+                'due' => 'مستحق',
+                'paid' => 'مدفوع',
+                'cancelled' => 'ملغي',
+            ],
         ];
     }
 

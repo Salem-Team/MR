@@ -166,6 +166,7 @@ declare global {
   const normalizeFieldErrorMessages: typeof import('./resources/js/utils/formFieldErrors')['normalizeFieldErrorMessages']
   const normalizeHtmlDateInputValue: typeof import('./resources/js/utils/date')['normalizeHtmlDateInputValue']
   const normalizeNavIcon: typeof import('./resources/js/utils/nav-icon')['normalizeNavIcon']
+  const normalizePhoneDigits: typeof import('./resources/js/utils/phoneLinks')['normalizePhoneDigits']
   const normalizeRole: typeof import('./resources/js/utils/permissionShared')['normalizeRole']
   const normalizeSearchText: typeof import('./resources/js/utils/selectSearchFilter')['normalizeSearchText']
   const onActivated: typeof import('vue')['onActivated']
@@ -257,6 +258,7 @@ declare global {
   const storeToRefs: typeof import('pinia')['storeToRefs']
   const syncRef: typeof import('@vueuse/core')['syncRef']
   const syncRefs: typeof import('@vueuse/core')['syncRefs']
+  const telHref: typeof import('./resources/js/utils/phoneLinks')['telHref']
   const telUri: typeof import('./resources/js/utils/phone-actions')['telUri']
   const templateRef: typeof import('@vueuse/core')['templateRef']
   const throttledRef: typeof import('@vueuse/core')['throttledRef']
@@ -502,6 +504,7 @@ declare global {
   const watchThrottled: typeof import('@vueuse/core')['watchThrottled']
   const watchTriggerable: typeof import('@vueuse/core')['watchTriggerable']
   const watchWithFilter: typeof import('@vueuse/core')['watchWithFilter']
+  const whatsappHref: typeof import('./resources/js/utils/phoneLinks')['whatsappHref']
   const whatsappUri: typeof import('./resources/js/utils/phone-actions')['whatsappUri']
   const whenever: typeof import('@vueuse/core')['whenever']
   const withExportCompleteMuted: typeof import('./resources/js/utils/notificationPreferences')['withExportCompleteMuted']
@@ -692,6 +695,7 @@ declare module 'vue' {
     readonly normalizeFieldErrorMessages: UnwrapRef<typeof import('./resources/js/utils/formFieldErrors')['normalizeFieldErrorMessages']>
     readonly normalizeHtmlDateInputValue: UnwrapRef<typeof import('./resources/js/utils/date')['normalizeHtmlDateInputValue']>
     readonly normalizeNavIcon: UnwrapRef<typeof import('./resources/js/utils/nav-icon')['normalizeNavIcon']>
+    readonly normalizePhoneDigits: UnwrapRef<typeof import('./resources/js/utils/phoneLinks')['normalizePhoneDigits']>
     readonly normalizeRole: UnwrapRef<typeof import('./resources/js/utils/permissionShared')['normalizeRole']>
     readonly normalizeSearchText: UnwrapRef<typeof import('./resources/js/utils/selectSearchFilter')['normalizeSearchText']>
     readonly onActivated: UnwrapRef<typeof import('vue')['onActivated']>
@@ -783,6 +787,7 @@ declare module 'vue' {
     readonly storeToRefs: UnwrapRef<typeof import('pinia')['storeToRefs']>
     readonly syncRef: UnwrapRef<typeof import('@vueuse/core')['syncRef']>
     readonly syncRefs: UnwrapRef<typeof import('@vueuse/core')['syncRefs']>
+    readonly telHref: UnwrapRef<typeof import('./resources/js/utils/phoneLinks')['telHref']>
     readonly telUri: UnwrapRef<typeof import('./resources/js/utils/phone-actions')['telUri']>
     readonly templateRef: UnwrapRef<typeof import('@vueuse/core')['templateRef']>
     readonly throttledRef: UnwrapRef<typeof import('@vueuse/core')['throttledRef']>
@@ -1028,6 +1033,7 @@ declare module 'vue' {
     readonly watchThrottled: UnwrapRef<typeof import('@vueuse/core')['watchThrottled']>
     readonly watchTriggerable: UnwrapRef<typeof import('@vueuse/core')['watchTriggerable']>
     readonly watchWithFilter: UnwrapRef<typeof import('@vueuse/core')['watchWithFilter']>
+    readonly whatsappHref: UnwrapRef<typeof import('./resources/js/utils/phoneLinks')['whatsappHref']>
     readonly whatsappUri: UnwrapRef<typeof import('./resources/js/utils/phone-actions')['whatsappUri']>
     readonly whenever: UnwrapRef<typeof import('@vueuse/core')['whenever']>
     readonly withExportCompleteMuted: UnwrapRef<typeof import('./resources/js/utils/notificationPreferences')['withExportCompleteMuted']>

@@ -315,10 +315,10 @@ class IntegratedCalendarEventsService
                 $d = $p->start_date;
                 $out[] = $this->row(
                     id: 'project_start_'.$p->id,
-                    title: 'بداية الملف: '.$p->name,
+                    title: 'بداية المشروع: '.$p->name,
                     description: $p->client?->name ? 'العميل: '.$p->client->name : null,
                     type: 'project',
-                    typeLabel: 'بداية ملف',
+                    typeLabel: 'بداية مشروع',
                     start: $d->copy()->setTime(9, 0),
                     end: $d->copy()->setTime(10, 0),
                     color: self::COLOR_PROJECTS,
@@ -334,10 +334,10 @@ class IntegratedCalendarEventsService
                 $d = $p->end_date;
                 $out[] = $this->row(
                     id: 'project_end_'.$p->id,
-                    title: 'موعد انتهاء الملف: '.$p->name,
+                    title: 'موعد انتهاء المشروع: '.$p->name,
                     description: $p->client?->name ? 'العميل: '.$p->client->name : null,
                     type: 'project_deadline',
-                    typeLabel: 'انتهاء ملف',
+                    typeLabel: 'انتهاء مشروع',
                     start: $d->copy()->setTime(16, 0),
                     end: $d->copy()->setTime(17, 0),
                     color: self::COLOR_PROJECTS,
@@ -378,13 +378,13 @@ class IntegratedCalendarEventsService
             if (! $d) {
                 continue;
             }
-            $desc = $p->renewal_note ? (string) $p->renewal_note : 'مراجعة أو تجديد الملف';
+            $desc = $p->renewal_note ? (string) $p->renewal_note : 'مراجعة أو تجديد المشروع';
             $out[] = $this->row(
                 id: 'project_renewal_'.$p->id,
-                title: 'تذكير تجديد الملف: '.$p->name,
+                title: 'تذكير تجديد المشروع: '.$p->name,
                 description: $desc,
                 type: 'project_renewal',
-                typeLabel: 'تجديد ملف',
+                typeLabel: 'تجديد مشروع',
                 start: $d->copy()->setTime(8, 0),
                 end: $d->copy()->setTime(9, 0),
                 color: '#D97706',
@@ -437,7 +437,7 @@ class IntegratedCalendarEventsService
             $out[] = $this->row(
                 id: 'task_'.$t->id,
                 title: 'مهمة: '.$t->name,
-                description: $t->project?->name ? 'ملف: '.$t->project->name : null,
+                description: $t->project?->name ? 'مشروع: '.$t->project->name : null,
                 type: 'task',
                 typeLabel: 'مهمة',
                 start: $start,

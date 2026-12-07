@@ -26,7 +26,7 @@ class ImportTemplateController extends Controller
         // Headers
         $headers = [
             'name' => 'الاسم *',
-            'email' => 'البريد الإلكتروني *',
+            'email' => 'البريد الإلكتروني',
             'phone' => 'الهاتف *',
             'company_name' => 'اسم الشركة',
             'address' => 'العنوان',
@@ -37,6 +37,9 @@ class ImportTemplateController extends Controller
             'industry' => 'مجال الصناعة',
             'notes' => 'ملاحظات',
             'status' => 'الحالة (active/inactive)',
+            'whatsapp' => 'whatsapp',
+            'facebook' => 'facebook',
+            'instagram' => 'instagram',
         ];
 
         // Sample data (عملاء مكاتب محاسبة)
@@ -77,7 +80,7 @@ class ImportTemplateController extends Controller
         $this->addInstructionsSheet($spreadsheet, 'تعليمات استيراد العملاء', [
             ['الحقل', 'الوصف', 'مطلوب/اختياري', 'ملاحظات'],
             ['الاسم', 'اسم العميل أو الشركة', 'مطلوب', 'الحد الأقصى 255 حرف'],
-            ['البريد الإلكتروني', 'بريد العميل الإلكتروني', 'مطلوب', 'يجب أن يكون فريداً'],
+            ['البريد الإلكتروني', 'بريد العميل الإلكتروني', 'اختياري', 'يجب أن يكون فريداً إن وُجد'],
             ['الهاتف', 'رقم هاتف العميل', 'مطلوب', 'يجب أن يكون فريداً'],
             ['اسم الشركة', 'اسم الشركة إن وجد', 'اختياري', ''],
             ['العنوان', 'عنوان العميل', 'اختياري', ''],
@@ -88,6 +91,9 @@ class ImportTemplateController extends Controller
             ['مجال الصناعة', 'مجال عمل الشركة', 'اختياري', ''],
             ['ملاحظات', 'أي ملاحظات إضافية', 'اختياري', ''],
             ['الحالة', 'حالة العميل', 'اختياري', 'active أو inactive (الافتراضي: active)'],
+            ['whatsapp', 'رقم الواتساب', 'اختياري', ''],
+            ['facebook', 'رابط صفحة فيسبوك', 'اختياري', ''],
+            ['instagram', 'رابط حساب إنستغرام', 'اختياري', ''],
         ]);
 
         return $this->downloadExcel($spreadsheet, 'clients_import_template.xlsx');
@@ -105,64 +111,9 @@ class ImportTemplateController extends Controller
         $sheet->setRightToLeft(true);
         $sheet->setTitle('نموذج استيراد الموظفين');
 
-        // Headers
-        $headers = [
-            'first_name' => 'الاسم الأول *',
-            'last_name' => 'اسم العائلة *',
-            'email' => 'البريد الإلكتروني *',
-            'phone' => 'الهاتف',
-            'employee_code' => 'كود الموظف',
-            'department' => 'القسم',
-            'designation' => 'المسمى الوظيفي',
-            'joining_date' => 'تاريخ التعيين (Y-m-d)',
-            'gender' => 'النوع (male/female)',
-            'date_of_birth' => 'تاريخ الميلاد (Y-m-d)',
-            'address' => 'العنوان',
-            'national_id' => 'الرقم القومي',
-            'basic_salary' => 'الراتب الأساسي',
-            'password' => 'كلمة المرور',
-            'status' => 'الحالة (active/inactive/on_leave/terminated)',
-        ];
-
-        // Sample data (موظفو مكتب محاسبة)
-        $sampleData = [
-            [
-                'أحمد',
-                'محمد',
-                'ahmed@mohaseba-office.com',
-                '01234567890',
-                'EMP001',
-                'قسم المحاسبة',
-                'محاسب أول',
-                '2024-01-15',
-                'male',
-                '1990-05-20',
-                'القاهرة، مصر',
-                '12345678901234',
-                '5000',
-                'password123',
-                'active',
-            ],
-            [
-                'سارة',
-                'أحمد',
-                'sara@mohaseba-office.com',
-                '01123456789',
-                'EMP002',
-                'قسم المراجعة',
-                'مراجع قانوني',
-                '2024-02-01',
-                'female',
-                '1992-08-15',
-                'الجيزة، مصر',
-                '98765432109876',
-                '4500',
-                'password123',
-                'active',
-            ],
-        ];
-
-        $this->buildSheet($sheet, $headers, $sampleData);
+        $this->buildSheet($sheet, \App\Imports\EmployeesImport::COLUMNS, []);
+        // Text format keeps the leading zero of phone numbers.
+        $sheet->getStyle('D2:D501')->getNumberFormat()->setFormatCode('@');
 
         // Add instructions sheet
         $this->addInstructionsSheet($spreadsheet, 'تعليمات استيراد الموظفين', [
@@ -178,9 +129,8 @@ class ImportTemplateController extends Controller
             ['النوع', 'جنس الموظف', 'اختياري', 'male أو female (الافتراضي: male)'],
             ['تاريخ الميلاد', 'تاريخ ميلاد الموظف', 'اختياري', 'صيغة: YYYY-MM-DD'],
             ['العنوان', 'عنوان الموظف', 'اختياري', ''],
-            ['الرقم القومي', 'الرقم القومي للموظف', 'اختياري', ''],
             ['الراتب الأساسي', 'الراتب الأساسي للموظف', 'اختياري', 'رقم عشري'],
-            ['كلمة المرور', 'كلمة المرور الافتراضية', 'اختياري', 'الافتراضي: password123'],
+            ['كلمة المرور', 'كلمة المرور', 'اختياري', '8 أحرف على الأقل، وإن تُركت فارغة تُولَّد تلقائياً'],
             ['الحالة', 'حالة الموظف', 'اختياري', 'active/inactive/on_leave/terminated (الافتراضي: active)'],
         ]);
 

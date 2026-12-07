@@ -38,7 +38,7 @@ class StoreClientRequest extends BaseFormRequest
     public function rules(): array
     {
         $emailRules = [
-            'required',
+            $this->boolean('create_portal_account') ? 'required' : 'nullable',
             'email',
             'max:255',
             Rule::unique('clients', 'email'),
@@ -58,14 +58,17 @@ class StoreClientRequest extends BaseFormRequest
             'phone' => array_filter(['nullable', 'string', 'max:20', \App\Models\ModuleSetting::get('crm.unique_phone') ? Rule::unique('clients', 'phone')->whereNull('deleted_at') : null]),
             'address' => ['nullable', 'string', 'max:1000'],
             'website' => ['nullable', 'url', 'max:255'],
+            ...\App\Models\Client::contactRules(),
             'tax_number' => ['nullable', 'string', 'max:50'],
             'status' => ['required', 'in:active,inactive,pending,prospect'],
             'notes' => ['nullable', 'string', 'max:5000'],
             'follow_up_at' => ['nullable', 'date'],
             'lead_status_id' => ['nullable', 'integer', \App\Models\LeadStatus::activeRule()],
+            'lead_sub_status_id' => ['nullable', 'integer', \App\Models\LeadSubStatus::belongsToStageRule($this->integer('lead_status_id') ?: null)],
             'loss_reason' => ['nullable', 'string', 'max:2000', Rule::requiredIf(fn () => \App\Models\LeadStatus::requiresLossReason($this->integer('lead_status_id') ?: null))],
-            'source' => ['nullable', 'string', 'in:علاقات,سوشيال ميديا,حملة'],
-            'assigned_to' => ['nullable', 'exists:users,id'],
+            'source' => ['nullable', 'string', \App\Models\CrmOption::activeRule('lead_source')],
+            'priority' => ['nullable', 'string', \App\Models\CrmOption::activeRule('priority')],
+            'assigned_to' => ['nullable', Rule::exists('users', 'id')->where('tenant_id', $this->user()?->tenant_id)],
             'pipeline' => ['sometimes', 'boolean'],
             'create_portal_account' => ['sometimes', 'boolean'],
             'portal_force_password_change' => ['sometimes', 'boolean'],
@@ -96,6 +99,7 @@ class StoreClientRequest extends BaseFormRequest
             'status.required' => 'حالة العميل مطلوبة',
             'status.in' => 'حالة العميل غير صحيحة',
             'website.url' => 'الموقع الإلكتروني غير صحيح',
+            ...\App\Models\Client::CONTACT_MESSAGES,
         ];
     }
 }

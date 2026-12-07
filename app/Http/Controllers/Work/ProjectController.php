@@ -227,7 +227,7 @@ class ProjectController extends Controller
             $request,
             'projects',
             ['search', 'status', 'government_entity', 'city', 'branch_id', 'sort_by', 'sort_direction'],
-            'تقرير الملفات',
+            'تقرير المشاريع',
             'جاري إعداد التقرير. ستتلقى إشعاراً عند الجاهزية لتحميله.',
         );
     }
@@ -301,7 +301,7 @@ class ProjectController extends Controller
                         $project->client_id,
                         auth()->id(),
                         'project_created',
-                        'تم إنشاء ملف: '.$project->name.' ('.$project->code.')',
+                        'تم إنشاء مشروع: '.$project->name.' ('.$project->code.')',
                         'Project',
                         $project->id,
                         null,
@@ -347,10 +347,10 @@ class ProjectController extends Controller
             NotificationService::notifyUsersWithPermission(
                 'work.projects.view',
                 'activity',
-                'ملف جديد',
+                'مشروع جديد',
                 $project->name.' ('.$project->code.')',
                 route('work.projects.show', $project),
-                'عرض الملف'
+                'عرض المشروع'
             );
         } catch (\Throwable $e) {
             Log::warning('Project store: notification fan-out failed after successful create', [
@@ -361,7 +361,7 @@ class ProjectController extends Controller
 
         return redirect()
             ->route('work.projects.show', $project)
-            ->with('success', 'تم إنشاء الملف بنجاح');
+            ->with('success', 'تم إنشاء المشروع بنجاح');
     }
 
     /**
@@ -402,7 +402,7 @@ class ProjectController extends Controller
         }
 
         return ValidationException::withMessages([
-            '_form' => ['تعذّر حفظ الملف بسبب تعارض في البيانات. راجع الحقول ثم أعد المحاولة.'],
+            '_form' => ['تعذّر حفظ المشروع بسبب تعارض في البيانات. راجع الحقول ثم أعد المحاولة.'],
         ]);
     }
 
@@ -591,7 +591,7 @@ class ProjectController extends Controller
                     $project->client_id,
                     auth()->id(),
                     'project_updated',
-                    'تم تحديث ملف: '.$project->name.' ('.$project->code.')',
+                    'تم تحديث مشروع: '.$project->name.' ('.$project->code.')',
                     'Project',
                     $project->id,
                     null,
@@ -624,17 +624,17 @@ class ProjectController extends Controller
         NotificationService::notifyUsersWithPermission(
             'work.projects.view',
             'activity',
-            'تم تحديث ملف',
+            'تم تحديث مشروع',
             $project->name.' ('.$project->code.')',
             route('work.projects.show', $project),
-            'عرض الملف',
+            'عرض المشروع',
             null,
             auth()->id()
         );
 
         return redirect()
             ->route('work.projects.show', $project)
-            ->with('success', 'تم تحديث الملف بنجاح');
+            ->with('success', 'تم تحديث المشروع بنجاح');
     }
 
     public function uploadAttachment(Request $request, Project $project): RedirectResponse
@@ -704,7 +704,7 @@ class ProjectController extends Controller
                     $clientId,
                     auth()->id(),
                     'project_deleted',
-                    'تم حذف ملف: '.$projectName,
+                    'تم حذف مشروع: '.$projectName,
                     'Project',
                     $project->id,
                     $projectName,
@@ -718,7 +718,7 @@ class ProjectController extends Controller
 
         return redirect()
             ->route('work.projects.index')
-            ->with('success', 'تم حذف الملف بنجاح');
+            ->with('success', 'تم حذف المشروع بنجاح');
     }
 
     private function ensureProjectAccess(Project $project): void

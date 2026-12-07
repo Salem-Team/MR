@@ -21,7 +21,7 @@ return [
             'color' => 'primary',
         ],
         'work_projects' => [
-            'label_ar' => 'الملفات / المشاريع',
+            'label_ar' => 'المشاريع',
             'permissions' => ['work.projects.view'],
             'route' => 'work.projects.index',
             'icon' => 'tabler-folder',

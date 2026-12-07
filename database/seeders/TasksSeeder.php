@@ -16,7 +16,7 @@ class TasksSeeder extends Seeder
         $users = User::whereIn('role', ['admin', 'employee'])->get();
 
         if ($projects->isEmpty() || $users->isEmpty()) {
-            $this->command->warn('لا توجد ملفات أو مستخدمين. يرجى تشغيل ProjectsSeeder أولاً.');
+            $this->command->warn('لا توجد مشاريع أو مستخدمين. يرجى تشغيل ProjectsSeeder أولاً.');
 
             return;
         }

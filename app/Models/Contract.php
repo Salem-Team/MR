@@ -18,6 +18,7 @@ class Contract extends Model
         'subject',
         'title',
         'client_id',
+        'price_quote_id',
         'party_type',
         'party_id',
         'party_name',
@@ -43,9 +44,27 @@ class Contract extends Model
 
     protected $appends = ['party_display_name', 'party_context_label'];
 
+    protected static function booted(): void
+    {
+        // تحرير الربط عند الحذف (بما فيه soft delete) لإعادة تحويل العرض
+        static::deleting(function (Contract $contract): void {
+            if ($contract->price_quote_id === null) {
+                return;
+            }
+
+            $contract->price_quote_id = null;
+            $contract->saveQuietly();
+        });
+    }
+
     public function client(): BelongsTo
     {
         return $this->belongsTo(Client::class);
+    }
+
+    public function priceQuote(): BelongsTo
+    {
+        return $this->belongsTo(\App\Models\Finance\PriceQuote::class, 'price_quote_id');
     }
 
     /** الطرف الثاني إذا كان موظفاً (user) */
@@ -70,6 +89,11 @@ class Contract extends Model
     public function attachments(): HasMany
     {
         return $this->hasMany(ContractAttachment::class);
+    }
+
+    public function paymentSchedules(): HasMany
+    {
+        return $this->hasMany(ContractPaymentSchedule::class)->orderBy('sort_order')->orderBy('id');
     }
 
     /** موقع التعاقد إذا كان أحد فروعنا */

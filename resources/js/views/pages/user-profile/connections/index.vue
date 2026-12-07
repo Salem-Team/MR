@@ -80,7 +80,7 @@ const whatsappGreeting = 'مرحباً، تواصل من لوحة النظام.'
             دفتر الاتصالات
           </h2>
           <p class="connections-hero__sub text-body-2 text-medium-emphasis mb-0">
-            أرقام حقيقية من مشاريعك: الزملاء، عملاء الملفات، وقنوات الإدارة — اتصال أو واتساب بضغطة.
+            أرقام حقيقية من مشاريعك: الزملاء، عملاء المشاريع، وقنوات الإدارة — اتصال أو واتساب بضغطة.
           </p>
         </div>
         <div class="connections-stats mt-4" role="list" aria-label="ملخص الاتصالات">

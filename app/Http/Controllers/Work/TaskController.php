@@ -485,7 +485,7 @@ class TaskController extends Controller
             $client = Client::findOrFail($preselectedClientId);
             $message = $user->hasRestrictedWorkDataScope()
                 ? 'لا توجد لديك مشاريع مرتبطة بهذا العميل ضمن نطاق عملك. اطلب من المسؤول إضافتك لفريق المشروع.'
-                : 'أنشئ ملف عمل للعميل أولاً من تبويب «الملفات» قبل إضافة مهام.';
+                : 'أنشئ مشروعاً للعميل أولاً من تبويب «المشاريع» قبل إضافة مهام.';
 
             return redirect()
                 ->route('clients.show', $client)
@@ -563,7 +563,7 @@ class TaskController extends Controller
         $allowedAssigneeIds = $project->assignableUserIdsForTasks();
         if (! empty($validated['assigned_to']) && ! in_array((int) $validated['assigned_to'], $allowedAssigneeIds, true)) {
             throw ValidationException::withMessages([
-                'assigned_to' => ['المسند إليه يجب أن يكون من مدير الملف أو أحد أعضاء الفريق المضافين على الملف.'],
+                'assigned_to' => ['المسند إليه يجب أن يكون من مدير المشروع أو أحد أعضاء الفريق المضافين على المشروع.'],
             ]);
         }
 
@@ -874,7 +874,7 @@ class TaskController extends Controller
             NotificationService::warning(
                 $projectManager,
                 'تم حذف مهمة',
-                'تم حذف المهمة: '.$taskName.' من ملفك',
+                'تم حذف المهمة: '.$taskName.' من مشروعك',
                 route('work.tasks.index'),
                 'عرض المهام'
             );

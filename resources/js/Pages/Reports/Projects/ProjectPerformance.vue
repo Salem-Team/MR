@@ -198,7 +198,7 @@ const performanceTableHeaders = [
     <VRow>
       <VCol cols="12">
         <VCard class="reports-page-card">
-          <ReportPageToolbar title="تقرير أداء الملفات" />
+          <ReportPageToolbar title="تقرير أداء المشاريع" />
 
           <VDivider />
 
@@ -258,7 +258,7 @@ const performanceTableHeaders = [
                       {{ data.total_projects }}
                     </div>
                     <div class="text-body-2 text-medium-emphasis">
-                      إجمالي الملفات
+                      إجمالي المشاريع
                     </div>
                   </VCardText>
                 </VCard>
@@ -405,7 +405,7 @@ const performanceTableHeaders = [
             <VRow>
               <VCol cols="12">
                 <VCard variant="outlined" class="report-chart-card">
-                  <VCardTitle>أداء الملفات</VCardTitle>
+                  <VCardTitle>أداء المشاريع</VCardTitle>
                   <VDivider />
                   <VCardText class="pa-0 pa-sm-2">
                     <VDataTable

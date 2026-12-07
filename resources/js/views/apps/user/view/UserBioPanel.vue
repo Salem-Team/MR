@@ -131,7 +131,7 @@ function getStatusLabel(status: string) {
                 <h5 class="text-h5">
                   {{ stats.projects.total }}
                 </h5>
-                <span class="text-sm">الملفات</span>
+                <span class="text-sm">المشاريع</span>
               </div>
             </div>
 
@@ -334,7 +334,7 @@ function getStatusLabel(status: string) {
                   <div class="d-flex align-center justify-space-between">
                     <div>
                       <h6 class="text-h6 mb-1">
-                        الملفات
+                        المشاريع
                       </h6>
                       <div class="d-flex align-center gap-2">
                         <h4 class="text-h4">

@@ -1,10 +1,15 @@
 <script setup lang="ts">
+import { useDialogStore } from '@/stores/dialogStore'
 import { useBreakpoints, useDebounceFn } from '@vueuse/core'
 import { computed, ref, watch } from 'vue'
 import { Head, Link, router } from '@inertiajs/vue3'
 import { useCrudCan } from '@/composables/useCrudCan'
 import { useDialog } from '@/composables/useDialog'
 import LeadStatusesDialog from '@/components/LeadStatusesDialog.vue'
+import ClientAddActionDialog from '@/components/ClientAddActionDialog.vue'
+import ClientRowActions from '@/components/ClientRowActions.vue'
+import CrmPagination from '@/components/crm/CrmPagination.vue'
+import { telHref, whatsappHref } from '@/utils/phoneLinks'
 import { type ListExportFormat, goListExport } from '@/utils/listExport'
 
 const props = withDefaults(
@@ -22,14 +27,18 @@ const props = withDefaults(
       branch_id?: string | number
       government_entity?: string
       lead_status_id?: string | number
+      qualified?: string | number
       sort?: string
       direction?: string
     }
     governmentEntityFilterOptions?: string[]
-    lead_statuses?: Array<{ id: number; key: string; name: string; color: string | null; sort_order: number; is_default: boolean; is_active: boolean; clients_count?: number }>
+    lead_statuses?: Array<{ id: number; key: string; name: string; label: string; color: string | null; sort_order: number; is_default: boolean; is_active: boolean; clients_count?: number; sub_statuses?: Array<{ id: number; name: string }> }>
     branches?: Array<{ id: number; name: string }>
     branch_selection_locked?: boolean
     locked_branch_id?: number | null
+    sales_users?: Array<{ id: number; name: string }>
+    activity_types?: string[]
+    loss_reasons?: string[]
     /** صلاحيات من الباكند (مصدر الحقيقة — السوبر أدمن يأخذ true من السيرفر) */
     can?: {
       create?: boolean
@@ -42,6 +51,9 @@ const props = withDefaults(
     can: () => ({ create: false, edit: false, delete: false }),
     governmentEntityFilterOptions: () => [],
     lead_statuses: () => [],
+    sales_users: () => [],
+    activity_types: () => [],
+    loss_reasons: () => [],
   },
 )
 
@@ -64,6 +76,8 @@ interface ClientRow {
   is_qualified?: boolean
   initials?: string
   sort_order?: number | null
+  assigned_to?: number | null
+  assignee?: { id: number; name: string } | null
 }
 
 /** رقم العميل المعروض (1-based) — نفس الرقم في التصدير وسجل العملاء */
@@ -77,27 +91,84 @@ const { canCreate, canEdit, canDelete } = useCrudCan(
 )
 
 const headers = [
-  { title: 'رقم العميل', key: 'client_number', sortable: true, width: '110' },
-  { title: 'العميل', key: 'name', sortable: true },
-  { title: 'الفرع', key: 'branch', sortable: false },
-  { title: 'البريد الإلكتروني', key: 'email', sortable: true },
-  { title: 'الهاتف', key: 'phone', sortable: false },
-  { title: 'الحالة', key: 'status', sortable: true },
-  { title: 'مرحلة المتابعة', key: 'lead_status', sortable: false },
-  { title: 'الإجراءات', key: 'actions', sortable: false, width: '140' },
+  { title: 'رقم العميل', key: 'client_number', sortable: true, width: '110px', minWidth: '110px', maxWidth: '110px', align: 'start' },
+  { title: 'العميل', key: 'name', sortable: true, minWidth: '260px', align: 'start' },
+  { title: 'الفرع', key: 'branch', sortable: false, width: '130px', minWidth: '130px', align: 'start' },
+  { title: 'البريد الإلكتروني', key: 'email', sortable: true, minWidth: '200px', align: 'start' },
+  { title: 'الهاتف', key: 'phone', sortable: false, minWidth: '170px', align: 'start' },
+  { title: 'الحالة', key: 'status', sortable: true, width: '120px', minWidth: '120px', align: 'start' },
+  { title: 'مرحلة المتابعة', key: 'lead_status', sortable: false, minWidth: '230px', align: 'start' },
+  { title: 'الإجراءات', key: 'actions', sortable: false, width: '200px', minWidth: '200px', align: 'start' },
 ]
+
+const actionDialogOpen = ref(false)
+const actionClient = ref<ClientRow | null>(null)
+const actionInitialType = ref<string | null>(null)
+const actionAutoDial = ref(false)
+
+const actionStatuses = computed(() =>
+  (props.lead_statuses || []).map(s => ({
+    id: s.id,
+    key: s.key,
+    name: s.name,
+    label: s.label || s.name,
+    sub_statuses: s.sub_statuses,
+  })),
+)
+
+function resolveActivityType(preferred?: string | null) {
+  const types = props.activity_types || []
+  if (preferred && types.includes(preferred))
+    return preferred
+  const callLike = types.find(t => /اتصال|call|phone|هاتف/i.test(t))
+  return callLike || types[0] || preferred || null
+}
+
+function openAddAction(client: ClientRow, opts?: { initialType?: string; autoDial?: boolean }) {
+  actionClient.value = client
+  actionInitialType.value = resolveActivityType(
+    opts?.autoDial ? (opts.initialType ?? 'اتصال') : (opts?.initialType ?? null),
+  )
+  actionAutoDial.value = !!opts?.autoDial
+  actionDialogOpen.value = true
+}
+
 
 const search = ref(props.filters?.search || '')
 const selectedStatus = ref(props.filters?.status || '')
 const leadStatusFilter = ref(props.filters?.lead_status_id ? Number(props.filters.lead_status_id) : null)
-const showLeadStatuses = ref(false)
+// ?manage=stages من صفحة الإعدادات يفتح نافذة المراحل مباشرة
+const showLeadStatuses = ref(typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('manage') === 'stages')
 const activeLeadStatuses = computed(() => props.lead_statuses.filter(s => s.is_active))
 
-function setLeadStatus(id: number, leadStatusId: number) {
-  router.patch(`/clients/${id}/lead-status`, { lead_status_id: leadStatusId }, { preserveScroll: true, preserveState: true })
+/** يُملأ عندما يطلب الخادم سبب الخسارة (حسب إعدادات إدارة العملاء). */
+const lossPrompt = ref<{ id: number; leadStatusId: number } | null>(null)
+const lossReason = ref<string | null>(null)
+
+function setLeadStatus(id: number, leadStatusId: number, reason?: string) {
+  router.patch(`/clients/${id}/lead-status`, { lead_status_id: leadStatusId, loss_reason: reason }, {
+    preserveScroll: true,
+    preserveState: true,
+    onSuccess: () => { lossPrompt.value = null },
+    onError: (errors) => {
+      if (errors.loss_reason && !reason) {
+        lossReason.value = null
+        lossPrompt.value = { id, leadStatusId }
+      }
+      else {
+        dialogs.showAlert(errors.lead_status_id || errors.loss_reason, 'error')
+      }
+    },
+  })
 }
-function qualifyClient(id: number) {
-  router.post(`/clients/${id}/qualify`, {}, { preserveScroll: true, preserveState: true })
+const qualifiedOnly = ref(!!props.filters?.qualified)
+const dialogs = useDialogStore()
+
+async function toggleQualified(id: number, qualified: boolean) {
+  const message = qualified ? 'إلغاء تأهيل هذا العميل؟' : 'تأكيد تأهيل هذا العميل؟'
+  if (!await dialogs.showConfirm({ message, variant: qualified ? 'warning' : 'success' }))
+    return
+  router.visit(`/clients/${id}/qualify`, { method: qualified ? 'delete' : 'post', preserveScroll: true, preserveState: true })
 }
 const filterGovernmentEntity = ref(props.filters?.government_entity || '')
 const selectedBranch = ref(
@@ -132,6 +203,7 @@ function buildQuery(overrides: Record<string, unknown> = {}) {
     search: search.value || undefined,
     status: selectedStatus.value || undefined,
     lead_status_id: leadStatusFilter.value || undefined,
+    qualified: qualifiedOnly.value ? 1 : undefined,
     branch_id: selectedBranch.value || undefined,
     government_entity: filterGovernmentEntity.value?.trim() || undefined,
     page: page.value + 1,
@@ -286,6 +358,7 @@ function resetClientsFilters() {
   search.value = ''
   selectedStatus.value = ''
   filterGovernmentEntity.value = ''
+  qualifiedOnly.value = false
   selectedBranch.value = props.locked_branch_id ?? null
   router.get('/clients', { page: 1, per_page: itemsPerPage.value }, { preserveState: true, preserveScroll: true })
 }
@@ -594,7 +667,7 @@ const statCards = computed(() => [
             <AppSelect
               v-model="leadStatusFilter"
               :items="activeLeadStatuses"
-              item-title="name"
+              item-title="label"
               item-value="id"
               placeholder="الكل"
               class="filter-control"
@@ -602,6 +675,15 @@ const statCards = computed(() => [
               density="comfortable"
               hide-details
               clearable
+              @update:model-value="() => { page = 0; navigate({ page: 1 }) }"
+            />
+          </div>
+          <div class="filter-field">
+            <VSwitch
+              v-model="qualifiedOnly"
+              label="المؤهلين فقط"
+              color="success"
+              hide-details
               @update:model-value="() => { page = 0; navigate({ page: 1 }) }"
             />
           </div>
@@ -722,36 +804,18 @@ const statCards = computed(() => [
                 <VIcon icon="tabler-phone" size="18" class="opacity-50 flex-shrink-0" />
                 <span>{{ getClient(row).phone || '—' }}</span>
               </div>
-              <div class="d-flex flex-wrap gap-2 mt-4 pt-3 client-mobile-actions">
-                <VBtn
-                  size="small"
-                  variant="tonal"
-                  color="primary"
-                  prepend-icon="tabler-eye"
-                  @click="router.visit(`/clients/${getClient(row).id}`)"
-                >
-                  عرض
-                </VBtn>
-                <VBtn
-                  v-if="canEdit"
-                  size="small"
-                  variant="tonal"
-                  color="info"
-                  prepend-icon="tabler-edit"
-                  @click="router.visit(`/clients/${getClient(row).id}/edit`)"
-                >
-                  تعديل
-                </VBtn>
-                <VBtn
-                  v-if="canDelete"
-                  size="small"
-                  variant="tonal"
-                  color="error"
-                  prepend-icon="tabler-trash"
-                  @click="deleteClient(getClient(row).id)"
-                >
-                  حذف
-                </VBtn>
+              <div class="d-flex flex-wrap gap-2 mt-4 pt-3 client-mobile-actions align-center">
+                <ClientRowActions
+                  :client="getClient(row)"
+                  :can-edit="canEdit"
+                  :can-delete="canDelete"
+                  :sales-users="props.sales_users"
+                  dense
+                  @view="router.visit(`/clients/${getClient(row).id}`)"
+                  @edit="router.visit(`/clients/${getClient(row).id}/edit`)"
+                  @delete="deleteClient(getClient(row).id)"
+                  @add-action="(opts) => openAddAction(getClient(row), opts)"
+                />
               </div>
             </VCardText>
           </VCard>
@@ -782,13 +846,11 @@ const statCards = computed(() => [
         </DsEmptyState>
         <div
           v-if="clientsList.length && clientsTotalPages > 1"
-          class="d-flex justify-center pt-2 pb-2"
+          class="d-flex justify-center pt-3 pb-2"
         >
-          <VPagination
+          <CrmPagination
             :model-value="page + 1"
             :length="clientsTotalPages"
-            :total-visible="5"
-            rounded="circle"
             @update:model-value="goToClientsPage"
           />
         </div>
@@ -802,7 +864,7 @@ const statCards = computed(() => [
         :items="clientsList"
         :items-length="totalClients"
         item-value="id"
-        class="premium-table clients-index-data-table"
+        class="premium-table clients-index-data-table no-sticky-actions-col"
         @update:options="updateOptions"
       >
         <!-- رقم العميل: نفس رقم سجل العملاء المستخدم في التصدير -->
@@ -811,18 +873,23 @@ const statCards = computed(() => [
         </template>
 
         <template #item.name="{ item: row }">
-          <div class="d-flex align-center gap-3 py-3">
-            <VAvatar size="48" :color="getStatusColor(getClient(row).status)" variant="tonal" class="font-weight-bold text-h6">
+          <div class="d-flex align-center gap-3 py-2 client-name-cell">
+            <VAvatar
+              size="40"
+              :color="getStatusColor(getClient(row).status)"
+              variant="tonal"
+              class="font-weight-bold flex-shrink-0"
+            >
               {{ getClient(row).initials || String(getClient(row).name || '').substring(0, 2).toUpperCase() }}
             </VAvatar>
-            <div class="d-flex flex-column">
+            <div class="d-flex flex-column client-name-text">
               <Link
                 :href="`/clients/${getClient(row).id}`"
-                class="text-primary font-weight-bold text-h6 text-decoration-none hover-underline"
+                class="text-primary font-weight-bold text-body-1 text-decoration-none hover-underline client-name-link"
               >
                 {{ getClient(row).name }}
               </Link>
-              <span class="text-caption opacity-70">{{ getClient(row).company || 'بدون شركة' }}</span>
+              <span class="text-caption opacity-70 client-company-line">{{ getClient(row).company || 'بدون شركة' }}</span>
             </div>
           </div>
         </template>
@@ -833,9 +900,16 @@ const statCards = computed(() => [
         </template>
 
         <template #item.email="{ item: row }">
-          <div class="d-flex align-center">
-            <VIcon icon="tabler-mail" size="16" class="me-2 opacity-50" />
-            <a :href="`mailto:${getClient(row).email}`" class="text-body-1 text-primary text-decoration-none hover-underline">
+          <div class="d-flex align-center text-no-wrap">
+            <VIcon
+              icon="tabler-mail"
+              size="16"
+              class="me-2 opacity-50 flex-shrink-0"
+            />
+            <a
+              :href="`mailto:${getClient(row).email}`"
+              class="text-body-1 text-primary text-decoration-none hover-underline text-no-wrap"
+            >
               {{ getClient(row).email }}
             </a>
           </div>
@@ -843,8 +917,53 @@ const statCards = computed(() => [
 
         <template #item.phone="{ item: row }">
           <div class="d-flex align-center">
-            <VIcon icon="tabler-phone" size="16" class="me-2 opacity-50" />
-            <span class="text-body-1">{{ getClient(row).phone || '—' }}</span>
+            <template v-if="getClient(row).phone">
+              <VMenu location="bottom">
+                <template #activator="{ props: menuProps }">
+                  <VBtn
+                    v-bind="menuProps"
+                    size="small"
+                    variant="text"
+                    color="primary"
+                    class="phone-actions-btn px-2"
+                    append-icon="tabler-chevron-down"
+                  >
+                    <VIcon
+                      icon="tabler-phone"
+                      size="16"
+                      class="me-1"
+                    />
+                    <span class="text-body-2 text-no-wrap">{{ getClient(row).phone }}</span>
+                  </VBtn>
+                </template>
+                <VList density="compact" min-width="180">
+                  <VListItem
+                    v-if="telHref(getClient(row).phone)"
+                    prepend-icon="tabler-phone"
+                    title="اتصال"
+                    :href="telHref(getClient(row).phone)!"
+                  />
+                  <VListItem
+                    v-if="whatsappHref(getClient(row).phone)"
+                    prepend-icon="tabler-brand-whatsapp"
+                    title="واتساب"
+                    :href="whatsappHref(getClient(row).phone)!"
+                    target="_blank"
+                    rel="noopener"
+                  />
+                  <VListItem
+                    v-if="canEdit"
+                    prepend-icon="tabler-plus"
+                    title="تسجيل إجراء"
+                    @click="openAddAction(getClient(row), { initialType: 'اتصال' })"
+                  />
+                </VList>
+              </VMenu>
+            </template>
+            <span
+              v-else
+              class="text-body-1 text-medium-emphasis"
+            >—</span>
           </div>
         </template>
 
@@ -865,7 +984,7 @@ const statCards = computed(() => [
               v-if="canEdit"
               :model-value="getClient(row).lead_status_id"
               :items="activeLeadStatuses"
-              item-title="name"
+              item-title="label"
               item-value="id"
               density="compact"
               variant="outlined"
@@ -877,34 +996,23 @@ const statCards = computed(() => [
             <VChip v-else-if="getClient(row).lead_status" size="small" variant="elevated" :color="getClient(row).lead_status?.color || undefined">
               {{ getClient(row).lead_status?.name }}
             </VChip>
-            <VChip v-if="getClient(row).is_qualified" size="small" color="success" variant="tonal">مؤهل</VChip>
-            <VBtn v-else-if="canEdit" size="x-small" variant="tonal" color="success" @click="qualifyClient(getClient(row).id)">تأهيل</VBtn>
+            <VChip v-if="getClient(row).is_qualified" size="small" color="success" variant="tonal" :closable="canEdit" close-label="إلغاء التأهيل" @click:close="toggleQualified(getClient(row).id, true)">مؤهل</VChip>
+            <VBtn v-else-if="canEdit" size="x-small" variant="tonal" color="success" @click="toggleQualified(getClient(row).id, false)">تأهيل</VBtn>
           </div>
         </template>
 
         <template #item.actions="{ item: row }">
-          <div class="actions-cell d-flex gap-1 align-center flex-nowrap">
-            <VTooltip text="عرض الملف">
-              <template #activator="{ props: tProps }">
-                <VBtn icon v-bind="tProps" size="small" variant="tonal" color="primary" @click="router.visit(`/clients/${getClient(row).id}`)">
-                  <VIcon size="20" icon="tabler-eye" />
-                </VBtn>
-              </template>
-            </VTooltip>
-            <VTooltip v-if="canEdit" text="تعديل">
-              <template #activator="{ props: tProps }">
-                <VBtn icon v-bind="tProps" size="small" variant="tonal" color="info" @click="router.visit(`/clients/${getClient(row).id}/edit`)">
-                  <VIcon size="20" icon="tabler-edit" />
-                </VBtn>
-              </template>
-            </VTooltip>
-            <VTooltip v-if="canDelete" text="حذف">
-              <template #activator="{ props: tProps }">
-                <VBtn icon v-bind="tProps" size="small" variant="tonal" color="error" @click="deleteClient(getClient(row).id)">
-                  <VIcon size="20" icon="tabler-trash" />
-                </VBtn>
-              </template>
-            </VTooltip>
+          <div class="actions-cell d-flex align-center justify-end">
+            <ClientRowActions
+              :client="getClient(row)"
+              :can-edit="canEdit"
+              :can-delete="canDelete"
+              :sales-users="props.sales_users"
+              @view="router.visit(`/clients/${getClient(row).id}`)"
+              @edit="router.visit(`/clients/${getClient(row).id}/edit`)"
+              @delete="deleteClient(getClient(row).id)"
+              @add-action="(opts) => openAddAction(getClient(row), opts)"
+            />
           </div>
         </template>
 
@@ -935,9 +1043,47 @@ const statCards = computed(() => [
             </VBtn>
           </DsEmptyState>
         </template>
+
+        <template #bottom>
+          <div
+            v-if="clientsTotalPages > 1"
+            class="d-flex justify-center pa-4"
+          >
+            <CrmPagination
+              :model-value="page + 1"
+              :length="clientsTotalPages"
+              @update:model-value="goToClientsPage"
+            />
+          </div>
+        </template>
       </VDataTableServer>
     </VCard>
     <LeadStatusesDialog v-if="props.can?.manage_lead_statuses" v-model="showLeadStatuses" :statuses="props.lead_statuses" />
+    <VDialog :model-value="!!lossPrompt" max-width="460" @update:model-value="lossPrompt = null">
+      <VCard title="سبب الخسارة">
+        <VCardText>
+          <AppCombobox v-model="lossReason" :items="props.loss_reasons" label="سبب الخسارة *" />
+        </VCardText>
+        <VCardActions>
+          <VBtn color="primary" variant="elevated" :disabled="!lossReason?.trim()" @click="setLeadStatus(lossPrompt!.id, lossPrompt!.leadStatusId, lossReason!)">حفظ</VBtn>
+          <VSpacer />
+          <VBtn variant="text" @click="lossPrompt = null">إلغاء</VBtn>
+        </VCardActions>
+      </VCard>
+    </VDialog>
+    <ClientAddActionDialog
+      v-if="actionClient"
+      v-model="actionDialogOpen"
+      :client-id="actionClient.id"
+      :client-name="actionClient.name"
+      :client-phone="actionClient.phone"
+      :statuses="actionStatuses"
+      :activity-types="props.activity_types"
+      :loss-reasons="props.loss_reasons"
+      :current-status-id="actionClient.lead_status_id"
+      :initial-type="actionInitialType"
+      :auto-dial="actionAutoDial"
+    />
   </div>
 </template>
 
@@ -1391,26 +1537,143 @@ const statCards = computed(() => [
 }
 .clients-index-main-card :deep(.clients-index-data-table .v-table__wrapper) {
   max-height: none !important;
+  overflow-x: auto !important;
   overflow-y: visible !important;
 }
 
+.clients-index-main-card :deep(.clients-index-data-table table) {
+  width: max-content;
+  min-width: 100%;
+  border-collapse: separate;
+  border-spacing: 0;
+}
+
+.clients-index-main-card :deep(.v-data-table thead th),
+.clients-index-main-card :deep(.v-data-table tbody td) {
+  text-align: start !important;
+  vertical-align: middle;
+  box-sizing: border-box;
+}
+
 .clients-index-main-card :deep(.v-data-table thead th) {
-  background: rgba(var(--v-theme-surface), 0.9);
+  background: rgb(var(--v-theme-grey-100));
   font-weight: 700;
   color: rgba(var(--v-theme-on-surface), 0.78);
   white-space: nowrap;
+}
+
+/* العنوان يبدأ من نفس حافة البيانات (الثيم العام يوسّطه ويعكسه في RTL) */
+.clients-index-main-card :deep(.clients-index-data-table.v-data-table > .v-table__wrapper > table thead tr th .v-data-table-header__content) {
+  flex-direction: row;
+  justify-content: flex-start !important;
+}
+
+/* no-sticky-actions-col يجعل خلفية آخر عنوان شفافة */
+.clients-index-main-card :deep(.clients-index-data-table.v-data-table > .v-table__wrapper > table thead tr th:last-child) {
+  background: rgb(var(--v-theme-grey-100)) !important;
 }
 
 .clients-index-main-card :deep(.v-data-table tbody tr) {
   transition: background-color 0.2s ease;
 }
 
-.clients-index-main-card :deep(.v-data-table tbody tr:hover) {
+.clients-index-main-card :deep(.v-data-table tbody tr:hover td:not(:nth-child(1)):not(:nth-child(2)):not(:last-child)) {
   background: rgba(var(--v-theme-primary), 0.045);
 }
 
-.clients-index-main-card :deep(.v-data-table tbody td) {
-  vertical-align: middle;
+/*
+ * تثبيت عمودي رقم العميل + الاسم عند التمرير الأفقي (بداية الجدول منطقياً).
+ * خلفية صلبة حتى لا يظهر المحتوى المتحرك من تحتها.
+ */
+.clients-index-main-card :deep(.clients-index-data-table thead th:nth-child(1)),
+.clients-index-main-card :deep(.clients-index-data-table tbody td:nth-child(1)),
+.clients-index-main-card :deep(.clients-index-data-table thead th:nth-child(2)),
+.clients-index-main-card :deep(.clients-index-data-table tbody td:nth-child(2)) {
+  position: sticky;
+  background-clip: padding-box !important;
+  background-origin: padding-box !important;
+  isolation: isolate;
+}
+
+.clients-index-main-card :deep(.clients-index-data-table thead th:nth-child(1)),
+.clients-index-main-card :deep(.clients-index-data-table tbody td:nth-child(1)) {
+  inset-inline-start: 0;
+  width: 110px;
+  min-width: 110px;
+  max-width: 110px;
+}
+
+.clients-index-main-card :deep(.clients-index-data-table thead th:nth-child(2)),
+.clients-index-main-card :deep(.clients-index-data-table tbody td:nth-child(2)) {
+  inset-inline-start: 110px;
+  min-width: 260px;
+}
+
+.clients-index-main-card :deep(.clients-index-data-table thead th:nth-child(1)) {
+  z-index: 81;
+  background: rgb(var(--v-theme-grey-100)) !important;
+}
+
+.clients-index-main-card :deep(.clients-index-data-table thead th:nth-child(2)) {
+  z-index: 82;
+  background: rgb(var(--v-theme-grey-100)) !important;
+  /* LTR: sticky على اليسار → الظل يمين على المحتوى المتحرك */
+  box-shadow: 8px 0 14px -10px rgba(0, 0, 0, 0.18);
+}
+
+.clients-index-main-card :deep(.clients-index-data-table tbody td:nth-child(1)) {
+  z-index: 71;
+  background: rgb(var(--v-theme-surface)) !important;
+}
+
+.clients-index-main-card :deep(.clients-index-data-table tbody td:nth-child(2)) {
+  z-index: 72;
+  background: rgb(var(--v-theme-surface)) !important;
+  box-shadow: 8px 0 14px -10px rgba(0, 0, 0, 0.18);
+}
+
+.clients-index-main-card :deep(.clients-index-data-table tbody tr:nth-child(even) td:nth-child(1)),
+.clients-index-main-card :deep(.clients-index-data-table tbody tr:nth-child(even) td:nth-child(2)) {
+  background: rgb(var(--v-theme-grey-50)) !important;
+}
+
+.clients-index-main-card :deep(.clients-index-data-table tbody tr:hover td:nth-child(1)),
+.clients-index-main-card :deep(.clients-index-data-table tbody tr:hover td:nth-child(2)) {
+  background: rgb(var(--v-theme-grey-50)) !important;
+}
+
+/* RTL: sticky على اليمين → الظل يسار على المحتوى المتحرك */
+[dir="rtl"] .clients-index-main-card :deep(.clients-index-data-table thead th:nth-child(2)),
+[dir="rtl"] .clients-index-main-card :deep(.clients-index-data-table tbody td:nth-child(2)) {
+  box-shadow: -8px 0 14px -10px rgba(0, 0, 0, 0.18);
+}
+
+.v-theme--dark .clients-index-main-card :deep(.clients-index-data-table tbody td:nth-child(1)),
+.v-theme--dark .clients-index-main-card :deep(.clients-index-data-table tbody td:nth-child(2)) {
+  background: rgb(var(--v-theme-surface)) !important;
+}
+
+.v-theme--dark .clients-index-main-card :deep(.clients-index-data-table tbody tr:nth-child(even) td:nth-child(1)),
+.v-theme--dark .clients-index-main-card :deep(.clients-index-data-table tbody tr:nth-child(even) td:nth-child(2)),
+.v-theme--dark .clients-index-main-card :deep(.clients-index-data-table tbody tr:hover td:nth-child(1)),
+.v-theme--dark .clients-index-main-card :deep(.clients-index-data-table tbody tr:hover td:nth-child(2)) {
+  background: color-mix(in srgb, rgb(var(--v-theme-surface)) 88%, rgb(var(--v-theme-primary)) 12%) !important;
+}
+
+/* الاسم والشركة في سطر واحد لكل منهما؛ عند التكبير يتمرّر الجدول أفقياً */
+.clients-index-main-card :deep(.client-name-cell) {
+  white-space: nowrap;
+}
+
+.clients-index-main-card :deep(.client-name-text) {
+  white-space: nowrap;
+  min-width: 0;
+}
+
+.clients-index-main-card :deep(.client-name-link),
+.clients-index-main-card :deep(.client-company-line) {
+  display: block;
+  white-space: nowrap;
 }
 
 .clients-index-main-card :deep(.status-chip) {

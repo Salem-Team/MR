@@ -149,7 +149,7 @@ const projectCreateHref = computed(() => {
 /** ملخص حي للمهمة — يتحدّث مع كل اختيار */
 const summaryRows = computed(() => [
   { icon: 'tabler-user-circle', label: 'العميل', value: selectedClient.value ? clientLabel(selectedClient.value) : null },
-  { icon: 'tabler-folder', label: 'الملف', value: selectedProject.value ? `${selectedProject.value.name} (${selectedProject.value.code})` : null },
+  { icon: 'tabler-folder', label: 'المشروع', value: selectedProject.value ? `${selectedProject.value.name} (${selectedProject.value.code})` : null },
   { icon: 'tabler-user-check', label: 'المسؤول', value: selectedAssignee.value?.name ?? null },
   { icon: 'tabler-calendar', label: 'البدء', value: form.start_date ? formatDate(form.start_date) : null },
   { icon: 'tabler-calendar-due', label: 'الاستحقاق', value: form.due_date ? formatDate(form.due_date) : null },
@@ -195,8 +195,8 @@ const summaryRows = computed(() => [
       <VCardText class="pa-6">
         <DsEmptyState
           :premium="false"
-          title="لا ملفات عمل لربط المهمة"
-          description="أنشئ ملف عمل (مشروع) أولاً ثم أعد فتح هذه الصفحة لاختيار الملف المناسب."
+          title="لا مشاريع لربط المهمة"
+          description="أنشئ مشروعاً أولاً ثم أعد فتح هذه الصفحة لاختيار المشروع المناسب."
           icon="tabler-folder-off"
         >
           <div class="d-flex flex-wrap gap-2 justify-center">
@@ -249,9 +249,9 @@ const summaryRows = computed(() => [
                     clearable
                     auto-select-first
                     placeholder="ابحث بالاسم أو الشركة أو رقم العميل..."
-                    no-data-text="لا يوجد عملاء لديهم ملفات متاحة"
+                    no-data-text="لا يوجد عملاء لديهم مشاريع متاحة"
                     prepend-inner-icon="tabler-user-circle"
-                    hint="اختيار العميل يعرض ملفاته فقط في حقل الملف"
+                    hint="اختيار العميل يعرض مشاريعه فقط في حقل المشروع"
                     persistent-hint
                   />
                 </VCol>
@@ -260,16 +260,16 @@ const summaryRows = computed(() => [
                   <VAutocomplete
                     v-model="form.project_id"
                     :items="projectItems"
-                    label="الملف المرتبط *"
+                    label="المشروع المرتبط *"
                     variant="outlined"
                     class="premium-input"
                     required
                     clearable
                     auto-select-first
                     placeholder="ابحث بالاسم أو الكود..."
-                    :no-data-text="selectedClientId ? 'لا توجد ملفات لهذا العميل' : 'لا توجد نتائج مطابقة'"
+                    :no-data-text="selectedClientId ? 'لا توجد مشاريع لهذا العميل' : 'لا توجد نتائج مطابقة'"
                     prepend-inner-icon="tabler-folder"
-                    :hint="selectedClient ? `سترتبط المهمة بالعميل: ${clientLabel(selectedClient)}` : 'اختيار الملف يحدد العميل تلقائياً'"
+                    :hint="selectedClient ? `سترتبط المهمة بالعميل: ${clientLabel(selectedClient)}` : 'اختيار المشروع يحدد العميل تلقائياً'"
                     persistent-hint
                     :error-messages="form.errors.project_id"
                   />
@@ -389,7 +389,7 @@ const summaryRows = computed(() => [
                   class="premium-input mb-4"
                   clearable
                   prepend-inner-icon="tabler-user"
-                  :hint="selectedProject && (selectedProject.assignable_users?.length ?? 0) === 0 ? 'لا يوجد مدير أو فريق على الملف — عيّنهم من صفحة المشروع أولاً' : 'مدير الملف وأعضاء الفريق المضافين على الملف فقط'"
+                  :hint="selectedProject && (selectedProject.assignable_users?.length ?? 0) === 0 ? 'لا يوجد مدير أو فريق على المشروع — عيّنهم من صفحة المشروع أولاً' : 'مدير المشروع وأعضاء الفريق المضافين على المشروع فقط'"
                   persistent-hint
                   :error-messages="form.errors.assigned_to"
                 />

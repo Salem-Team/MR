@@ -138,7 +138,7 @@ const periodOptions = computed(() => {
 })
 
 const projectOptions = computed(() => {
-  const options = [{ title: 'كل الملفات', value: '' }]
+  const options = [{ title: 'كل المشاريع', value: '' }]
   props.projects.forEach((project) => {
     const label = project.code ? `${project.code} — ${project.name}` : project.name
     options.push({ title: label, value: project.id.toString() })
@@ -193,7 +193,7 @@ const ppDonutSeries = computed(() => [
 
 const ppDonutOptions = computed(() => ({
   ...getDonutChartConfig(vuetifyTheme.current.value),
-  labels: ['صافي الإيراد التشغيلي', 'مصاريف الملفات', 'ضريبة ورسوم (على الفواتير)'],
+  labels: ['صافي الإيراد التشغيلي', 'مصاريف المشاريع', 'ضريبة ورسوم (على الفواتير)'],
   plotOptions: {
     pie: {
       donut: {
@@ -234,7 +234,7 @@ const profitBarOptions = computed(() => {
 
 const profitBarSeries = computed(() => [
   {
-    name: 'صافي ربحية الملف',
+    name: 'صافي ربحية المشروع',
     data: profitBarTop.value.length ? profitBarTop.value.map(p => Number(p.profit)) : [0],
   },
 ])
@@ -281,7 +281,7 @@ function rowNetRevenue(item: ProjectRow) {
     <VRow>
       <VCol cols="12">
         <VCard class="pp-report-card reports-page-card" rounded="xl">
-          <ReportPageToolbar title="ربحية الملفات" back-to="/finance" back-label="المالية">
+          <ReportPageToolbar title="ربحية المشاريع" back-to="/finance" back-label="المالية">
             <template #actions>
               <VBtn
                 v-if="immediatePdfHref"
@@ -303,7 +303,7 @@ function rowNetRevenue(item: ProjectRow) {
           <div class="pp-hero px-4 px-sm-6 pb-4">
             <p class="text-body-2 text-medium-emphasis mb-2">
               <strong class="text-high-emphasis">معادلة الربحية:</strong>
-              التحصيل من العميل − (مصاريف الملف + ضريبة ورسوم الفواتير)
+              التحصيل من العميل − (مصاريف المشروع + ضريبة ورسوم الفواتير)
             </p>
             <VChip color="primary" variant="tonal" size="small" prepend-icon="tabler-calendar-stats">
               {{ periodSummary }}
@@ -316,7 +316,7 @@ function rowNetRevenue(item: ProjectRow) {
               size="small"
               prepend-icon="tabler-folders"
             >
-              {{ data.project_count ?? data.projects.length }} ملف
+              {{ data.project_count ?? data.projects.length }} مشروع
             </VChip>
           </div>
 
@@ -396,7 +396,7 @@ function rowNetRevenue(item: ProjectRow) {
                       <AppSelect
                         v-model="selectedProject"
                         :items="projectOptions"
-                        label="الملف"
+                        label="المشروع"
                         density="comfortable"
                         hide-details
                         clearable
@@ -413,7 +413,7 @@ function rowNetRevenue(item: ProjectRow) {
             <DsEmptyState
               v-if="!hasReportData"
               title="لا توجد بيانات ربحية"
-              description="لا توجد فواتير مدفوعة أو مصروفات معتمدة للملفات ضمن الفترة المحددة. جرّب توسيع النطاق الزمني أو اختيار ملف آخر."
+              description="لا توجد فواتير مدفوعة أو مصروفات معتمدة للمشاريع ضمن الفترة المحددة. جرّب توسيع النطاق الزمني أو اختيار مشروع آخر."
               icon="tabler-chart-arrows-vertical"
               class="mb-6"
             >
@@ -453,7 +453,7 @@ function rowNetRevenue(item: ProjectRow) {
                   <div class="stat-card__icon-wrap">
                     <VIcon icon="tabler-receipt-off" size="22" />
                   </div>
-                  <div class="stat-card__label">مصاريف الملفات</div>
+                  <div class="stat-card__label">مصاريف المشاريع</div>
                   <div class="stat-card__value text-error">{{ formatCurrency(totalExp) }}</div>
                   <div class="stat-card__hint">معتمدة أو مدفوعة</div>
                 </div>
@@ -520,7 +520,7 @@ function rowNetRevenue(item: ProjectRow) {
                     <VCardItem class="pb-0">
                       <VCardTitle class="text-subtitle-1 font-weight-bold d-flex align-center gap-2">
                         <VIcon icon="tabler-chart-bar" size="20" color="primary" />
-                        أعلى الملفات ربحية (10)
+                        أعلى المشاريع ربحية (10)
                       </VCardTitle>
                     </VCardItem>
                     <VCardText class="pt-2">
@@ -541,7 +541,7 @@ function rowNetRevenue(item: ProjectRow) {
                 <VCardItem class="flex-wrap gap-3">
                   <VCardTitle class="text-subtitle-1 font-weight-bold d-flex align-center gap-2">
                     <VIcon icon="tabler-table" size="20" color="primary" />
-                    تفاصيل الملفات
+                    تفاصيل المشاريع
                   </VCardTitle>
                   <VSpacer />
                   <AppTextField
@@ -550,7 +550,7 @@ function rowNetRevenue(item: ProjectRow) {
                     variant="outlined"
                     hide-details
                     clearable
-                    placeholder="بحث باسم الملف أو العميل…"
+                    placeholder="بحث باسم المشروع أو العميل…"
                     prepend-inner-icon="tabler-search"
                     class="pp-table-search"
                   />
@@ -651,7 +651,7 @@ function rowNetRevenue(item: ProjectRow) {
                     <thead>
                       <tr>
                         <th class="pp-col-project">
-                          الملف
+                          المشروع
                         </th>
                         <th class="pp-col-client">
                           العميل

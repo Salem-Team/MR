@@ -103,10 +103,7 @@ export default [
   {
     title: 'الأدوار والصلاحيات',
     icon: { icon: 'tabler-lock' },
-    children: [
-      { title: 'الأدوار', to: 'apps-roles' },
-      { title: 'الصلاحيات', to: 'apps-permissions' },
-    ],
+    to: 'apps-roles',
   },
 
   {

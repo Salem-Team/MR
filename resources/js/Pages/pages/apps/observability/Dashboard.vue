@@ -515,8 +515,8 @@ async function refreshData() {
                     </tbody>
                   </VTable>
                 </div>
-                <VBtn variant="tonal" color="primary" href="/audit-logs" class="mt-4 text-none">
-                  سجل التدقيق الكامل
+                <VBtn variant="tonal" color="primary" href="/system-log" class="mt-4 text-none">
+                  سجل النظام الكامل
                 </VBtn>
               </VCardText>
             </VCard>

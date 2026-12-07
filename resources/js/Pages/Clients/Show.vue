@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { useDialogStore } from '@/stores/dialogStore'
 import { computed, nextTick, ref } from 'vue'
 import { Head, router, useForm, usePage } from '@inertiajs/vue3'
 import { useDisplay } from 'vuetify'
@@ -6,15 +7,19 @@ import axios from 'axios'
 import FormFeedbackSummary from '@/components/FormFeedbackSummary.vue'
 import DsEmptyState from '@/components/ds/DsEmptyState.vue'
 import ClientPortalCredentialsCard from '@/components/ClientPortalCredentialsCard.vue'
+import ClientActivityDialog from '@/components/ClientActivityDialog.vue'
+import ClientJourney from '@/components/ClientJourney.vue'
 
 import { formatDate, formatDateTime } from '@/utils/date'
 import { usePermission } from '@/composables/usePermission'
 import { authUserIsSuperAdmin } from '@/utils/permissionShared'
 import { useDialog } from '@/composables/useDialog'
 import { goListExport } from '@/utils/listExport'
+import { whatsappHref } from '@/utils/phoneLinks'
 import { inertiaSameOriginHeaders, jsonInertiaFetchHeaders } from '@/utils/xsrfHeaders'
 
 const props = defineProps<{
+  sales_owners?: Array<{ id: number; name: string }>
   /** بريد البوابة + وجود كلمة مرور قابلة للاسترداد (بدون إرسال كلمة المرور في الصفحة) */
   portal_credentials_view?: { email: string; has_password: boolean; portal_linked?: boolean } | null
   client: {
@@ -26,6 +31,9 @@ const props = defineProps<{
     phone: string | null
     address: string | null
     website: string | null
+    whatsapp?: string | null
+    facebook?: string | null
+    instagram?: string | null
     tax_number: string | null
     status: string
     notes: string | null
@@ -36,10 +44,12 @@ const props = defineProps<{
     status_label: string
     status_color: string
     lead_status?: { id: number; key?: string; name: string; color: string | null } | null
+    lead_sub_status?: string | null
     loss_reason?: string | null
     is_qualified?: boolean
     qualifier_name?: string | null
     source?: string | null
+    priority?: string | null
     assignee_name?: string | null
     created_at: string
     updated_at: string
@@ -71,8 +81,10 @@ const props = defineProps<{
   }>
   can_price_quotes?: boolean
   can_estimates?: boolean
+  can_deals?: boolean
   priceQuotes?: Array<{ id: number; quote_number: string; status: string; total: number | string; currency: string | null; created_at: string | null; url: string }>
   estimates?: Array<{ id: number; number: string; status: string; total: number | string; currency: string | null; created_at: string | null; url: string }>
+  deals?: Array<{ id: number; title: string; stage: string; stage_label: string; value: number | string | null; currency: string; owner_name?: string | null; expected_close_date: string | null; url: string }>
   invoices?: Array<{
     id: number
     invoice_number: string
@@ -114,6 +126,7 @@ const props = defineProps<{
     invoices_count: number
     price_quotes_count?: number
     estimates_count?: number
+    deals_count?: number
     contracts_count: number
     tickets_count: number
     documents_count: number
@@ -125,7 +138,12 @@ const props = defineProps<{
     user: { id: number; name: string } | null
     created_at: string
   }>
+  lead_statuses?: Array<{ id: number; name: string; label: string }>
+  activity_types?: string[]
+  loss_reasons?: string[]
+  journey?: Array<{ key: string; label: string; completed_at: string | null; note: string | null }>
 }>()
+const isActivityDialogVisible = ref(false)
 const { hasPermission, user: authUser } = usePermission()
 const { showConfirmDelete, showAlert } = useDialog()
 const page = usePage()
@@ -177,6 +195,8 @@ const invoices = computed(() => props.invoices ?? [])
 const priceQuotes = computed(() => props.priceQuotes ?? [])
 const estimates = computed(() => props.estimates ?? [])
 const contracts = computed(() => props.contracts ?? [])
+const deals = computed(() => props.deals ?? [])
+const canDeals = computed(() => Boolean(props.can_deals))
 const tickets = computed(() => props.tickets ?? [])
 const stats = computed(() => props.stats ?? {
   projects_count: 0,
@@ -569,7 +589,7 @@ async function deleteTask(taskId: number) {
 }
 
 async function deleteProject(projectId: number) {
-  if (await showConfirmDelete('هل أنت متأكد من حذف هذا الملف/المشروع؟')) {
+  if (await showConfirmDelete('هل أنت متأكد من حذف هذا المشروع؟')) {
     router.delete(`/work/projects/${projectId}`, {
       preserveScroll: true,
       onSuccess: () => {
@@ -681,11 +701,47 @@ const activityActionLabels: Record<string, string> = {
   custody_updated: 'تحديث عهدة',
   client_file_created: 'ملف عميل',
   client_file_updated: 'تحديث ملف عميل',
+  call: 'مكالمة',
+  follow_up: 'متابعة',
+  meeting: 'اجتماع',
+  follow_up_changed: 'موعد المتابعة',
+  journey_updated: 'رحلة العميل',
+  transferred_to_sales: 'تحويل للمبيعات',
 }
 
 /** تصدير ملف العميل الكامل (نفس مسار السيرفر: PDF أو جدول Excel). */
 function exportClientFull(format: 'pdf' | 'excel') {
   goListExport(`/clients/${props.client.id}/export`, format, {})
+}
+
+const dialogs = useDialogStore()
+
+const socialLinks = computed(() => {
+  const { whatsapp, facebook, instagram } = props.client
+  const short = (url: string) => url.replace(/^https?:\/\/(www\.)?/, '')
+
+  return [
+    whatsapp && { label: 'واتساب', icon: 'tabler-brand-whatsapp', href: whatsappHref(whatsapp), text: whatsapp },
+    facebook && { label: 'فيسبوك', icon: 'tabler-brand-facebook', href: facebook, text: short(facebook) },
+    instagram && { label: 'إنستغرام', icon: 'tabler-brand-instagram', href: instagram, text: short(instagram) },
+  ].filter(Boolean) as Array<{ label: string; icon: string; href: string; text: string }>
+})
+
+const isTransferOpen = ref(false)
+const transferForm = useForm({ assigned_to: null as number | null })
+
+function transferToSales() {
+  transferForm.post(`/clients/${props.client.id}/transfer-to-sales`, {
+    preserveScroll: true,
+    onSuccess: () => { transferForm.reset(); isTransferOpen.value = false },
+  })
+}
+
+async function toggleQualified(qualified: boolean) {
+  const message = qualified ? 'إلغاء تأهيل هذا العميل؟' : 'تأكيد تأهيل هذا العميل؟'
+  if (!await dialogs.showConfirm({ message, variant: qualified ? 'warning' : 'success' }))
+    return
+  router.visit(`/clients/${props.client.id}/qualify`, { method: qualified ? 'delete' : 'post', preserveScroll: true })
 }
 </script>
 
@@ -772,10 +828,13 @@ function exportClientFull(format: 'pdf' | 'excel') {
                   <VChip v-if="client.lead_status" size="small" variant="elevated" :color="client.lead_status.color || undefined">
                     {{ client.lead_status.name }}
                   </VChip>
+                  <VChip v-if="client.lead_sub_status" size="small" variant="tonal">
+                    {{ client.lead_sub_status }}
+                  </VChip>
                   <VChip v-if="client.lead_status?.key === 'lost' && client.loss_reason" size="small" color="error" variant="tonal">
                     سبب الخسارة: {{ client.loss_reason }}
                   </VChip>
-                  <VChip v-if="client.is_qualified" size="small" color="success" variant="tonal">
+                  <VChip v-if="client.is_qualified" size="small" color="success" variant="tonal" :closable="hasPermission('clients.edit')" close-label="إلغاء التأهيل" @click:close="toggleQualified(true)">
                     مؤهل{{ client.qualifier_name ? ` بواسطة ${client.qualifier_name}` : '' }}
                   </VChip>
                   <VBtn
@@ -783,11 +842,22 @@ function exportClientFull(format: 'pdf' | 'excel') {
                     size="small"
                     variant="tonal"
                     color="success"
-                    @click="router.post(`/clients/${client.id}/qualify`, {}, { preserveScroll: true })"
+                    @click="toggleQualified(false)"
                   >
                     تأهيل
                   </VBtn>
+                  <VBtn
+                    v-if="client.is_qualified && hasPermission('clients.edit')"
+                    size="small"
+                    variant="tonal"
+                    color="primary"
+                    prepend-icon="tabler-send"
+                    @click="isTransferOpen = true"
+                  >
+                    تحويل للمبيعات
+                  </VBtn>
                   <VChip v-if="client.source" size="small" variant="tonal">{{ client.source === 'حملة' ? 'حملات إعلانية' : client.source }}</VChip>
+                  <VChip v-if="client.priority" size="small" variant="tonal" prepend-icon="tabler-flag">{{ client.priority }}</VChip>
                   <VChip v-if="client.assignee_name" size="small" variant="tonal" prepend-icon="tabler-user">{{ client.assignee_name }}</VChip>
                 </div>
                 <p v-if="client.company" class="client-company text-body-2 text-sm-body-1 text-medium-emphasis mb-0 d-flex align-center">
@@ -820,7 +890,7 @@ function exportClientFull(format: 'pdf' | 'excel') {
                 size="small"
                 class="premium-btn client-action-btn text-none"
               >
-                إضافة ملف عمل
+                إضافة مشروع
               </VBtn>
               <VBtn
                 v-if="canUploadClientDocuments"
@@ -883,6 +953,17 @@ function exportClientFull(format: 'pdf' | 'excel') {
               </VMenu>
               <VBtn
                 v-if="hasPermission('clients.edit')"
+                prepend-icon="tabler-phone-plus"
+                color="primary"
+                variant="tonal"
+                size="small"
+                class="premium-btn client-action-btn text-none"
+                @click="isActivityDialogVisible = true"
+              >
+                تسجيل نشاط
+              </VBtn>
+              <VBtn
+                v-if="hasPermission('clients.edit')"
                 :href="`/clients/${client.id}/edit`"
                 prepend-icon="tabler-edit"
                 color="primary"
@@ -922,7 +1003,7 @@ function exportClientFull(format: 'pdf' | 'excel') {
               {{ stats.projects_count }}
             </h3>
             <p class="text-caption text-sm-overline mb-0 opacity-70">
-              الملفات
+              المشاريع
             </p>
           </VCardText>
         </VCard>
@@ -1059,6 +1140,23 @@ function exportClientFull(format: 'pdf' | 'excel') {
               {{ stats.estimates_count }}
             </VChip>
           </VTab>
+          <VTab
+            v-if="canDeals"
+            value="deals"
+            class="premium-tab client-tab-item"
+          >
+            <VIcon icon="tabler-handshake" class="me-1 me-md-2" size="18" />
+            الصفقات
+            <VChip
+              v-if="stats.deals_count"
+              size="x-small"
+              label
+              class="ms-1"
+              color="primary"
+            >
+              {{ stats.deals_count }}
+            </VChip>
+          </VTab>
           <VTab value="contracts" class="premium-tab client-tab-item">
             <VIcon icon="tabler-certificate" class="me-1 me-md-2" size="18" />
             العقود
@@ -1127,6 +1225,18 @@ function exportClientFull(format: 'pdf' | 'excel') {
                         <span class="text-caption client-label">الموقع الإلكتروني</span>
                         <a :href="client.website" target="_blank" class="text-body-1 font-weight-bold text-info text-decoration-none">
                           {{ client.website?.replace(/^https?:\/\//, '') }}
+                        </a>
+                      </div>
+                    </div>
+
+                    <div v-for="social in socialLinks" :key="social.label" class="info-item-box d-flex align-center p-4 rounded-lg bg-surface-light flex-grow-1">
+                      <div class="info-icon-small info-gradient me-3">
+                        <VIcon :icon="social.icon" size="18" />
+                      </div>
+                      <div class="d-flex flex-column min-w-0">
+                        <span class="text-caption client-label">{{ social.label }}</span>
+                        <a :href="social.href" target="_blank" rel="noopener" class="text-body-1 font-weight-bold text-info text-decoration-none text-truncate" dir="ltr">
+                          {{ social.text }}
                         </a>
                       </div>
                     </div>
@@ -1251,6 +1361,13 @@ function exportClientFull(format: 'pdf' | 'excel') {
                   </div>
                 </VCard>
               </VCol>
+              <VCol cols="12">
+                <ClientJourney
+                  :client-id="client.id"
+                  :stages="journey ?? []"
+                  :can-edit="hasPermission('clients.edit')"
+                />
+              </VCol>
             </VRow>
           </VCardText>
         </VWindowItem>
@@ -1260,8 +1377,8 @@ function exportClientFull(format: 'pdf' | 'excel') {
           <VCardText class="client-tab-content pa-4 pa-sm-6 pa-md-8">
             <DsEmptyState
               v-if="!projects.length"
-              title="لا توجد ملفات نشطة"
-              description="لم يُنشأ بعد أي ملف عمل لهذا العميل. أنشئ ملفاً رسمياً ثم يمكنك ربط المهام به."
+              title="لا توجد مشاريع نشطة"
+              description="لم يُنشأ بعد أي مشروع لهذا العميل. أنشئ مشروعاً رسمياً ثم يمكنك ربط المهام به."
               icon="tabler-folder-off"
             >
               <div class="d-flex flex-column flex-sm-row gap-3 align-stretch align-sm-center justify-center flex-wrap">
@@ -1273,7 +1390,7 @@ function exportClientFull(format: 'pdf' | 'excel') {
                   prepend-icon="tabler-folder-plus"
                   class="premium-btn"
                 >
-                  إنشاء ملف جديد
+                  إنشاء مشروع جديد
                 </VBtn>
                 <VBtn
                   v-if="canUploadClientDocuments"
@@ -1292,7 +1409,7 @@ function exportClientFull(format: 'pdf' | 'excel') {
               <div class="d-flex flex-column flex-sm-row justify-space-between align-stretch align-sm-center gap-3 mb-4 mb-sm-6">
                 <div class="premium-section-header">
                   <VIcon icon="tabler-folder" class="me-2 text-primary" />
-                  <span class="text-h6 text-sm-h5 font-weight-bold">الملفات المتعاقد عليها</span>
+                  <span class="text-h6 text-sm-h5 font-weight-bold">المشاريع المتعاقد عليها</span>
                 </div>
                 <div class="d-flex flex-wrap gap-2 align-self-start align-self-sm-center">
                   <VBtn
@@ -1303,7 +1420,7 @@ function exportClientFull(format: 'pdf' | 'excel') {
                     prepend-icon="tabler-folder-plus"
                     class="premium-btn"
                   >
-                    إنشاء ملف جديد
+                    إنشاء مشروع جديد
                   </VBtn>
                   <VBtn
                     v-if="canUploadClientDocuments"
@@ -1447,10 +1564,10 @@ function exportClientFull(format: 'pdf' | 'excel') {
               <div class="d-flex flex-column flex-sm-row align-start align-sm-center gap-3">
                 <div class="flex-grow-1">
                   <div class="text-subtitle-1 font-weight-bold mb-1">
-                    أنشئ ملف عمل للعميل أولاً
+                    أنشئ مشروعاً للعميل أولاً
                   </div>
                   <p class="text-body-2 mb-0 opacity-90">
-                    المهام تُربط بملف عمل (مشروع). أنشئ ملفاً من تبويب «المشاريع» أو الزر «إضافة ملف عمل» أعلى الصفحة، ثم عد لتبويب المهام.
+                    المهام تُربط بمشروع. أنشئ مشروعاً من تبويب «المشاريع» أو الزر «إضافة مشروع» أعلى الصفحة، ثم عد لتبويب المهام.
                   </p>
                 </div>
                 <div class="d-flex flex-column flex-sm-row gap-2 flex-shrink-0">
@@ -1461,7 +1578,7 @@ function exportClientFull(format: 'pdf' | 'excel') {
                     class="text-none"
                     :href="projectCreateHref"
                   >
-                    إنشاء ملف عمل
+                    إنشاء مشروع
                   </VBtn>
                   <VBtn
                     variant="tonal"
@@ -1479,7 +1596,7 @@ function exportClientFull(format: 'pdf' | 'excel') {
             <DsEmptyState
               v-if="!tasks.length"
               title="لا توجد مهام لهذا العميل"
-              description="لم تُسجّل مهام مرتبطة بهذا العميل بعد — أو لا يمكن إنشاء مهام حتى يوجد ملف عمل."
+              description="لم تُسجّل مهام مرتبطة بهذا العميل بعد — أو لا يمكن إنشاء مهام حتى يوجد مشروع."
               icon="tabler-checklist"
             >
               <VBtn
@@ -1841,6 +1958,76 @@ function exportClientFull(format: 'pdf' | 'excel') {
                   </tbody>
                 </VTable>
               </div>
+            </div>
+          </VCardText>
+        </VWindowItem>
+
+        <VWindowItem v-if="canDeals" value="deals">
+          <VCardText class="client-tab-content pa-4 pa-sm-6 pa-md-8">
+            <DsEmptyState
+              v-if="!deals.length"
+              title="لا توجد صفقات"
+              description="لم تُسجّل صفقات لهذا العميل بعد."
+              icon="tabler-handshake"
+            >
+              <VBtn
+                v-if="hasPermission('crm.deals.create')"
+                :href="`/crm/deals/create?client_id=${client.id}`"
+                color="primary"
+                size="large"
+                prepend-icon="tabler-plus"
+                class="premium-btn"
+              >
+                إنشاء صفقة
+              </VBtn>
+            </DsEmptyState>
+            <div v-else>
+              <div class="d-flex flex-column flex-sm-row justify-space-between align-stretch align-sm-center gap-3 mb-4 mb-sm-6">
+                <div class="premium-section-header">
+                  <VIcon icon="tabler-handshake" class="me-2 text-primary" size="22" />
+                  <span class="text-h6 text-sm-h5 font-weight-bold">صفقات العميل</span>
+                </div>
+                <VBtn
+                  v-if="hasPermission('crm.deals.create')"
+                  :href="`/crm/deals/create?client_id=${client.id}`"
+                  color="primary"
+                  size="small"
+                  prepend-icon="tabler-plus"
+                  class="premium-btn"
+                >
+                  إضافة صفقة
+                </VBtn>
+              </div>
+              <VTable class="premium-data-table" hover>
+                <thead>
+                  <tr>
+                    <th>العنوان</th>
+                    <th>المرحلة</th>
+                    <th>القيمة</th>
+                    <th>المالك</th>
+                    <th>الإغلاق المتوقع</th>
+                    <th />
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr v-for="row in deals" :key="row.id">
+                    <td>{{ row.title }}</td>
+                    <td>
+                      <VChip size="x-small" label color="primary" variant="tonal">
+                        {{ row.stage_label }}
+                      </VChip>
+                    </td>
+                    <td>{{ formatMoney(row.value, row.currency) }}</td>
+                    <td>{{ row.owner_name || '—' }}</td>
+                    <td>{{ formatDate(row.expected_close_date) }}</td>
+                    <td class="text-end">
+                      <VBtn :href="row.url" icon variant="text" color="primary" size="small">
+                        <VIcon icon="tabler-eye" size="20" />
+                      </VBtn>
+                    </td>
+                  </tr>
+                </tbody>
+              </VTable>
             </div>
           </VCardText>
         </VWindowItem>
@@ -2322,14 +2509,14 @@ function exportClientFull(format: 'pdf' | 'excel') {
                 <span class="text-h6 text-sm-h5 font-weight-bold">سجل العميل</span>
               </div>
               <p class="text-body-2 text-medium-emphasis client-label mb-0">
-                أي حدث يخص هذا العميل (ملفات، مهام، فواتير، عقود، مستندات) يظهر هنا تلقائياً.
+                أي حدث يخص هذا العميل (مشاريع، مهام، فواتير، عقود، مستندات) يظهر هنا تلقائياً.
               </p>
             </div>
 
             <DsEmptyState
               v-if="!activities.length"
               title="لا تحركات في السجل"
-              description="سجل الأحداث لهذا العميل فارغ — ستظهر هنا العمليات على الملفات والمهام والفواتير والعقود والمستندات."
+              description="سجل الأحداث لهذا العميل فارغ — ستظهر هنا العمليات على المشاريع والمهام والفواتير والعقود والمستندات."
               icon="tabler-history-off"
             />
 
@@ -2356,7 +2543,7 @@ function exportClientFull(format: 'pdf' | 'excel') {
                       {{ activityActionLabels[activity.action] || activity.action }}
                     </VChip>
                   </div>
-                  <p class="text-h6 font-weight-bold mb-1">
+                  <p class="text-h6 font-weight-bold mb-1 text-pre-line">
                     {{ activity.description }}
                   </p>
                   <div class="d-flex align-center gap-2 client-label">
@@ -2372,6 +2559,29 @@ function exportClientFull(format: 'pdf' | 'excel') {
         </VWindowItem>
       </VWindow>
     </VCard>
+
+    <ClientActivityDialog
+      :loss-reasons="props.loss_reasons"
+      v-if="hasPermission('clients.edit')"
+      v-model="isActivityDialogVisible"
+      :client-id="client.id"
+      :statuses="lead_statuses ?? []"
+      :activity-types="props.activity_types"
+      :current-status-id="client.lead_status?.id"
+    />
+
+    <VDialog v-model="isTransferOpen" max-width="460">
+      <VCard title="تحويل للمبيعات">
+        <VCardText>
+          <VAutocomplete v-model="transferForm.assigned_to" :items="sales_owners ?? []" item-title="name" item-value="id" label="مسؤول المبيعات *" :error-messages="transferForm.errors.assigned_to" />
+        </VCardText>
+        <VCardActions>
+          <VBtn color="primary" variant="elevated" :loading="transferForm.processing" :disabled="!transferForm.assigned_to" @click="transferToSales">تحويل</VBtn>
+          <VSpacer />
+          <VBtn variant="text" @click="isTransferOpen = false">إلغاء</VBtn>
+        </VCardActions>
+      </VCard>
+    </VDialog>
 
     <!-- Upload Document Dialog — responsive -->
     <!-- موعد تجديد المستند -->

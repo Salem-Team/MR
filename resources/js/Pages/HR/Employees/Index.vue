@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { useDebounceFn } from '@vueuse/core'
 import { computed, nextTick, onMounted, ref, watch } from 'vue'
-import { Head, Link, router } from '@inertiajs/vue3'
+import { Head, Link, router, useForm } from '@inertiajs/vue3'
 import { useI18n } from 'vue-i18n'
 import AppCrudActions from '@/components/AppCrudActions.vue'
 import AppPageHeader from '@/components/AppPageHeader.vue'
@@ -213,6 +213,19 @@ function exportEmployees(format: ListExportFormat) {
   })
 }
 
+const importDialog = ref(false)
+const importForm = useForm<{ file: File | null }>({ file: null })
+
+function importEmployees() {
+  importForm.post('/hr/employees/import', {
+    preserveScroll: true,
+    onSuccess: () => {
+      importDialog.value = false
+      importForm.reset()
+    },
+  })
+}
+
 function getStatusColor(status: string) {
   const colors: Record<string, string> = {
     active: 'success',
@@ -369,6 +382,18 @@ if (import.meta.env.DEV) {
 
           <VBtn
             v-if="canCreate"
+            variant="tonal"
+            color="secondary"
+            size="large"
+            class="glass-btn-compact"
+            prepend-icon="tabler-upload"
+            @click="importDialog = true"
+          >
+            استيراد Excel
+          </VBtn>
+
+          <VBtn
+            v-if="canCreate"
             color="primary"
             prepend-icon="tabler-plus"
             size="large"
@@ -379,6 +404,51 @@ if (import.meta.env.DEV) {
           </VBtn>
         </template>
       </AppPageHeader>
+
+      <VDialog
+        v-model="importDialog"
+        max-width="520"
+      >
+        <VCard title="استيراد الموظفين من Excel">
+          <VCardText>
+            <p class="mb-4">
+              حمّل النموذج، املأ بيانات الموظفين، ثم ارفع الملف.
+            </p>
+            <VBtn
+              variant="text"
+              prepend-icon="tabler-file-spreadsheet"
+              href="/hr/employees/import/template"
+              class="mb-4"
+            >
+              تحميل النموذج
+            </VBtn>
+            <VFileInput
+              label="ملف الموظفين"
+              accept=".xlsx,.xls,.csv"
+              :error-messages="importForm.errors.file"
+              @update:model-value="(v: File | File[] | null) => importForm.file = Array.isArray(v) ? v[0] ?? null : v"
+            />
+          </VCardText>
+          <VCardActions>
+            <VSpacer />
+            <VBtn
+              variant="text"
+              @click="importDialog = false"
+            >
+              إلغاء
+            </VBtn>
+            <VBtn
+              color="primary"
+              variant="flat"
+              :disabled="!importForm.file"
+              :loading="importForm.processing"
+              @click="importEmployees"
+            >
+              استيراد
+            </VBtn>
+          </VCardActions>
+        </VCard>
+      </VDialog>
 
       <!-- Main Content Card: overflow-hidden يُقصّ مناطق اللمس داخل بطاقات الموبايل — نعرضه فقط مع الجدول -->
       <VCard

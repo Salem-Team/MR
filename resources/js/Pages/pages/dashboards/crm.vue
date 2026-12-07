@@ -178,7 +178,6 @@ const authUser = computed(() => (page.props.auth as any)?.user)
 const { hasPermission } = usePermission()
 /** يمر عبر permission store: السوبر أدمن يُعامل كامتلاك كل slug حتى لو مصفوفة الصلاحيات في الطلب ناقصة */
 const canManageRoles = computed(() => hasPermission('settings.roles.view'))
-const canManagePermissions = computed(() => hasPermission('settings.permissions.view'))
 
 function formatCurrency(amount: number) {
   return new Intl.NumberFormat('ar-EG', {
@@ -253,7 +252,7 @@ const topKpiCards = computed(() => {
   }
   if (props.canViewProjects === true) {
     cards.push({
-      title: 'الملفات النشطة',
+      title: 'المشاريع النشطة',
       subtitle: `إجمالي ${props.projectsStats?.total_projects ?? 0}`,
       value: props.projectsStats?.active_projects ?? 0,
       badge: formatPercentage(props.activeProjectsChange ?? 0),
@@ -373,10 +372,10 @@ const executiveKpiCards = computed<ExecutiveKpiCard[]>(() => {
   if (k.projects) {
     cards.push({
       key: 'nearing-deadline',
-      title: 'ملفات تقترب من النهاية',
+      title: 'مشاريع تقترب من النهاية',
       value: formatNumber(k.projects.nearing_deadline),
       caption: k.projects.past_deadline > 0
-        ? `+ ${formatNumber(k.projects.past_deadline)} ملف تجاوز موعده`
+        ? `+ ${formatNumber(k.projects.past_deadline)} مشروع تجاوز موعده`
         : 'خلال الأيام السبعة القادمة',
       icon: 'tabler-hourglass-high',
       color: k.projects.past_deadline > 0 ? 'error' : 'info',
@@ -387,9 +386,9 @@ const executiveKpiCards = computed<ExecutiveKpiCard[]>(() => {
     if (k.projects.avg_progress !== null) {
       cards.push({
         key: 'avg-progress',
-        title: 'متوسط تقدم الملفات النشطة',
+        title: 'متوسط تقدم المشاريع النشطة',
         value: `${k.projects.avg_progress}%`,
-        caption: 'محسوب من تقدم كل ملف نشط',
+        caption: 'محسوب من تقدم كل مشروع نشط',
         icon: 'tabler-chart-arcs',
         color: 'info',
         to: safeRoute('work.projects.index'),
@@ -481,7 +480,7 @@ const statistics = computed(() => {
   if (props.canViewProjects === true) {
     const ch = props.activeProjectsChange ?? 0
     items.push({
-      title: 'الملفات النشطة',
+      title: 'المشاريع النشطة',
       value: props.projectsStats?.active_projects ?? 0,
       trend: formatPercentage(ch),
       trendDir: trendDirFromChange(ch),
@@ -1043,7 +1042,7 @@ watch(() => [dashboardStore.startDate, dashboardStore.endDate], ([start, end]) =
           </VCol>
           <VCol cols="6" sm="4">
             <VBtn variant="tonal" size="small" color="success" block @click="router.visit('/work/projects')">
-              ملفاتي
+              مشاريعي
             </VBtn>
           </VCol>
         </VRow>
@@ -1072,7 +1071,7 @@ watch(() => [dashboardStore.startDate, dashboardStore.endDate], ([start, end]) =
           <VCol v-if="props.canViewProjects === true" cols="6" sm="3">
             <div class="summary-mini-card success">
               <span class="summary-value">{{ props.projectsStats?.active_projects ?? 0 }}</span>
-              <span class="summary-label">ملفات نشطة</span>
+              <span class="summary-label">مشاريع نشطة</span>
             </div>
           </VCol>
           <VCol v-if="props.canViewContracts === true" cols="6" sm="3">
@@ -1095,7 +1094,7 @@ watch(() => [dashboardStore.startDate, dashboardStore.endDate], ([start, end]) =
           </VBtn>
           <VBtn v-if="props.canViewProjects === true" variant="tonal" size="small" color="success" @click="router.visit(safeRoute('work.projects.index'))">
             <VIcon icon="tabler-folder" start size="18" />
-            الملفات
+            المشاريع
           </VBtn>
           <VBtn v-if="props.canViewFinance === true" variant="tonal" size="small" color="primary" @click="router.visit('/finance/invoices')">
             <VIcon icon="tabler-file-invoice" start size="18" />
@@ -1124,7 +1123,7 @@ watch(() => [dashboardStore.startDate, dashboardStore.endDate], ([start, end]) =
         <div class="d-flex flex-wrap gap-2">
           <VBtn v-if="props.canViewProjects === true" variant="tonal" size="small" color="primary" @click="router.visit(safeRoute('work.projects.index'))">
             <VIcon icon="tabler-folder" start size="18" />
-            الملفات
+            المشاريع
           </VBtn>
           <VBtn v-if="props.canViewContracts === true" variant="tonal" size="small" color="info" @click="router.visit(safeRoute('work.contracts.index'))">
             <VIcon icon="tabler-file-text" start size="18" />
@@ -1432,21 +1431,9 @@ watch(() => [dashboardStore.startDate, dashboardStore.endDate], ([start, end]) =
             </p>
           </div>
           <div class="d-flex flex-wrap gap-2">
-            <VBtn variant="flat" color="primary" size="small" @click="router.visit('/roles/dashboard')">
-              <VIcon icon="tabler-dashboard" start size="18" />
-              لوحة الصلاحيات
-            </VBtn>
             <VBtn variant="flat" color="primary" size="small" @click="router.visit('/roles')">
               <VIcon icon="tabler-shield" start size="18" />
-              إدارة الأدوار
-            </VBtn>
-            <VBtn v-if="canManagePermissions" variant="flat" color="primary" size="small" @click="router.visit('/permissions')">
-              <VIcon icon="tabler-key" start size="18" />
-              إدارة الصلاحيات
-            </VBtn>
-            <VBtn v-if="canManagePermissions" variant="tonal" color="secondary" size="small" @click="router.visit('/permissions/matrix')">
-              <VIcon icon="tabler-grid-dots" start size="18" />
-              مصفوفة الصلاحيات
+              الأدوار والصلاحيات
             </VBtn>
           </div>
         </div>
@@ -1759,7 +1746,7 @@ watch(() => [dashboardStore.startDate, dashboardStore.endDate], ([start, end]) =
                 <VCardItem>
                   <div class="d-flex justify-space-between align-center">
                     <VCardTitle class="text-h6 font-weight-bold">
-                      الملفات الحية
+                      المشاريع الحية
                     </VCardTitle>
                     <VBtn
                       variant="outlined"

@@ -414,7 +414,7 @@ function openPrintView() {
               <VIcon icon="tabler-briefcase" size="24" class="text-info me-2" />
             </template>
             <VCardTitle class="text-h6 font-weight-bold">
-              تفاصيل الملف والارتباطات
+              تفاصيل المشروع والارتباطات
             </VCardTitle>
           </VCardItem>
           <VDivider class="opacity-10" />
@@ -425,7 +425,7 @@ function openPrintView() {
                   <VIcon icon="tabler-folder" size="16" />
                 </div>
                 <div class="d-flex flex-column">
-                  <span class="text-caption opacity-60">الملف المرتبط</span>
+                  <span class="text-caption opacity-60">المشروع المرتبط</span>
                   <a
                     class="text-body-1 font-weight-bold text-info text-decoration-none cursor-pointer"
                     @click.prevent="router.visit(`/work/projects/${invoice.project_id}`)"

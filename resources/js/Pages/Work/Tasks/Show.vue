@@ -936,10 +936,10 @@ function getFileIcon(mimeType: string) {
                   <VIcon icon="tabler-folder" size="18" />
                 </div>
                 <div class="text-caption opacity-60 mb-1">
-                  الملف المرتبط
+                  المشروع المرتبط
                 </div>
                 <div class="text-h6 font-weight-bold">
-                  {{ task.project?.name || 'غير مرتبط بملف' }}
+                  {{ task.project?.name || 'غير مرتبط بمشروع' }}
                 </div>
               </div>
 
@@ -1586,7 +1586,7 @@ function getFileIcon(mimeType: string) {
             variant="outlined"
             class="premium-input mb-4"
             clearable
-            :hint="projectTeamUsers.length === 0 ? 'لا يوجد مدير أو فريق على الملف — أضفهم من إعدادات المشروع' : 'مدير الملف وأعضاء الفريق المضافين على الملف فقط'"
+            :hint="projectTeamUsers.length === 0 ? 'لا يوجد مدير أو فريق على المشروع — أضفهم من إعدادات المشروع' : 'مدير المشروع وأعضاء الفريق المضافين على المشروع فقط'"
             persistent-hint
             :error-messages="subtaskForm.errors.assigned_to"
           />

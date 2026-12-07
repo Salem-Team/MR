@@ -246,7 +246,7 @@
     </table>
     @endif
 @elseif($reportType === 'project-profitability' && isset($data))
-    <h1>@arabic('ربحية الملفات')</h1>
+    <h1>@arabic('ربحية المشاريع')</h1>
     <p class="period">@arabic('من') {{ $data['start_date'] ?? '' }} @arabic('إلى') {{ $data['end_date'] ?? '' }}</p>
     @if(!empty($data['methodology']))
     <p class="note" style="font-size:9px;color:#64748b;margin-bottom:10px;">@arabic($data['methodology'])</p>
@@ -255,15 +255,15 @@
         <tr><td>@arabic('إجمالي التحصيل من العملاء (شامل الضريبة)')</td><td>{{ number_format($data['total_client_invoiced'] ?? ($data['total_revenue'] ?? 0), 2) }} ج.م</td></tr>
         <tr><td>@arabic('منها ضريبة ورسوم على الفواتير')</td><td>{{ number_format($data['total_tax_and_fees'] ?? 0, 2) }} ج.م</td></tr>
         <tr><td>@arabic('صافي الإيراد التشغيلي')</td><td>{{ number_format($data['total_net_revenue'] ?? ($data['total_revenue'] ?? 0), 2) }} ج.م</td></tr>
-        <tr><td>@arabic('إجمالي مصاريف الملفات')</td><td>{{ number_format($data['total_expenses'] ?? ($data['total_costs'] ?? 0), 2) }} ج.م</td></tr>
+        <tr><td>@arabic('إجمالي مصاريف المشاريع')</td><td>{{ number_format($data['total_expenses'] ?? ($data['total_costs'] ?? 0), 2) }} ج.م</td></tr>
         <tr><td>@arabic('إجمالي الخصومات (مصاريف + رسوم/ضريبة)')</td><td>{{ number_format($data['total_deductions'] ?? (($data['total_expenses'] ?? 0) + ($data['total_tax_and_fees'] ?? 0)), 2) }} ج.م</td></tr>
         <tr class="total-row"><td>@arabic('صافي الربحية')</td><td class="{{ ($data['total_profit'] ?? 0) >= 0 ? 'positive' : 'negative' }}">{{ number_format($data['total_profit'] ?? 0, 2) }} ج.م</td></tr>
     </table>
-    <p class="section-title">@arabic('تفصيل الملفات')</p>
+    <p class="section-title">@arabic('تفصيل المشاريع')</p>
     <table>
         <thead>
             <tr>
-                <th>@arabic('الملف')</th>
+                <th>@arabic('المشروع')</th>
                 <th>@arabic('العميل')</th>
                 <th>@arabic('إجمالي التحصيل')</th>
                 <th>@arabic('مصاريف')</th>

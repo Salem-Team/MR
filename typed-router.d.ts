@@ -191,6 +191,34 @@ declare module 'vue-router/auto-routes' {
       Record<never, never>,
       | never
     >,
+    'crm-deals-create': RouteRecordInfo<
+      'crm-deals-create',
+      '/Crm/Deals/Create',
+      Record<never, never>,
+      Record<never, never>,
+      | never
+    >,
+    'crm-deals-edit': RouteRecordInfo<
+      'crm-deals-edit',
+      '/Crm/Deals/Edit',
+      Record<never, never>,
+      Record<never, never>,
+      | never
+    >,
+    'crm-deals-index': RouteRecordInfo<
+      'crm-deals-index',
+      '/Crm/Deals/Index',
+      Record<never, never>,
+      Record<never, never>,
+      | never
+    >,
+    'crm-deals-show': RouteRecordInfo<
+      'crm-deals-show',
+      '/Crm/Deals/Show',
+      Record<never, never>,
+      Record<never, never>,
+      | never
+    >,
     'custodies-create': RouteRecordInfo<
       'custodies-create',
       '/Custodies/Create',
@@ -1395,13 +1423,6 @@ declare module 'vue-router/auto-routes' {
       Record<never, never>,
       | never
     >,
-    'pages-apps-audit-logs-index': RouteRecordInfo<
-      'pages-apps-audit-logs-index',
-      '/pages/apps/audit-logs/Index',
-      Record<never, never>,
-      Record<never, never>,
-      | never
-    >,
     'pages-apps-autonomous-system-index': RouteRecordInfo<
       'pages-apps-autonomous-system-index',
       '/pages/apps/autonomous-system/Index',
@@ -1573,27 +1594,6 @@ declare module 'vue-router/auto-routes' {
     'pages-apps-observability-error-show': RouteRecordInfo<
       'pages-apps-observability-error-show',
       '/pages/apps/observability/ErrorShow',
-      Record<never, never>,
-      Record<never, never>,
-      | never
-    >,
-    'pages-apps-permissions': RouteRecordInfo<
-      'pages-apps-permissions',
-      '/pages/apps/permissions',
-      Record<never, never>,
-      Record<never, never>,
-      | never
-    >,
-    'pages-apps-permissions-dashboard': RouteRecordInfo<
-      'pages-apps-permissions-dashboard',
-      '/pages/apps/permissions/dashboard',
-      Record<never, never>,
-      Record<never, never>,
-      | never
-    >,
-    'pages-apps-permissions-matrix': RouteRecordInfo<
-      'pages-apps-permissions-matrix',
-      '/pages/apps/permissions/matrix',
       Record<never, never>,
       Record<never, never>,
       | never
@@ -2501,6 +2501,34 @@ declare module 'vue-router/auto-routes' {
       Record<never, never>,
       | never
     >,
+    'system-settings-crm-assignment': RouteRecordInfo<
+      'system-settings-crm-assignment',
+      '/SystemSettings/CrmAssignment',
+      Record<never, never>,
+      Record<never, never>,
+      | never
+    >,
+    'system-settings-crm-options': RouteRecordInfo<
+      'system-settings-crm-options',
+      '/SystemSettings/CrmOptions',
+      Record<never, never>,
+      Record<never, never>,
+      | never
+    >,
+    'system-settings-crm-stages': RouteRecordInfo<
+      'system-settings-crm-stages',
+      '/SystemSettings/CrmStages',
+      Record<never, never>,
+      Record<never, never>,
+      | never
+    >,
+    'system-settings-crm-teams': RouteRecordInfo<
+      'system-settings-crm-teams',
+      '/SystemSettings/CrmTeams',
+      Record<never, never>,
+      Record<never, never>,
+      | never
+    >,
     'system-settings-general': RouteRecordInfo<
       'system-settings-general',
       '/SystemSettings/General',
@@ -2972,6 +3000,30 @@ declare module 'vue-router/auto-routes' {
     'resources/js/Pages/Clients/Show.vue': {
       routes:
         | 'clients-show'
+      views:
+        | never
+    }
+    'resources/js/Pages/Crm/Deals/Create.vue': {
+      routes:
+        | 'crm-deals-create'
+      views:
+        | never
+    }
+    'resources/js/Pages/Crm/Deals/Edit.vue': {
+      routes:
+        | 'crm-deals-edit'
+      views:
+        | never
+    }
+    'resources/js/Pages/Crm/Deals/Index.vue': {
+      routes:
+        | 'crm-deals-index'
+      views:
+        | never
+    }
+    'resources/js/Pages/Crm/Deals/Show.vue': {
+      routes:
+        | 'crm-deals-show'
       views:
         | never
     }
@@ -4007,12 +4059,6 @@ declare module 'vue-router/auto-routes' {
       views:
         | never
     }
-    'resources/js/Pages/pages/apps/audit-logs/Index.vue': {
-      routes:
-        | 'pages-apps-audit-logs-index'
-      views:
-        | never
-    }
     'resources/js/Pages/pages/apps/autonomous-system/Index.vue': {
       routes:
         | 'pages-apps-autonomous-system-index'
@@ -4160,24 +4206,6 @@ declare module 'vue-router/auto-routes' {
     'resources/js/Pages/pages/apps/observability/ErrorShow.vue': {
       routes:
         | 'pages-apps-observability-error-show'
-      views:
-        | never
-    }
-    'resources/js/Pages/pages/apps/permissions/index.vue': {
-      routes:
-        | 'pages-apps-permissions'
-      views:
-        | never
-    }
-    'resources/js/Pages/pages/apps/permissions/dashboard.vue': {
-      routes:
-        | 'pages-apps-permissions-dashboard'
-      views:
-        | never
-    }
-    'resources/js/Pages/pages/apps/permissions/matrix.vue': {
-      routes:
-        | 'pages-apps-permissions-matrix'
       views:
         | never
     }
@@ -4952,6 +4980,30 @@ declare module 'vue-router/auto-routes' {
     'resources/js/Pages/SiteServices/Index.vue': {
       routes:
         | 'site-services-index'
+      views:
+        | never
+    }
+    'resources/js/Pages/SystemSettings/CrmAssignment.vue': {
+      routes:
+        | 'system-settings-crm-assignment'
+      views:
+        | never
+    }
+    'resources/js/Pages/SystemSettings/CrmOptions.vue': {
+      routes:
+        | 'system-settings-crm-options'
+      views:
+        | never
+    }
+    'resources/js/Pages/SystemSettings/CrmStages.vue': {
+      routes:
+        | 'system-settings-crm-stages'
+      views:
+        | never
+    }
+    'resources/js/Pages/SystemSettings/CrmTeams.vue': {
+      routes:
+        | 'system-settings-crm-teams'
       views:
         | never
     }

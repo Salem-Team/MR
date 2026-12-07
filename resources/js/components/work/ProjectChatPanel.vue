@@ -840,11 +840,11 @@ function onVis() {
           <VIcon icon="tabler-messages" size="22" />
         </VAvatar>
         <div class="d-flex flex-column min-w-0">
-          <span :class="mobile ? 'text-subtitle-1 font-weight-bold' : 'text-h6'">محادثة الملف</span>
-          <span v-if="!mobile" class="text-caption text-medium-emphasis">ملفات ووسائط مشفّرة بصلاحيات الملف</span>
+          <span :class="mobile ? 'text-subtitle-1 font-weight-bold' : 'text-h6'">محادثة المشروع</span>
+          <span v-if="!mobile" class="text-caption text-medium-emphasis">ملفات ووسائط مشفّرة بصلاحيات المشروع</span>
         </div>
         <VChip size="small" variant="tonal" color="primary" class="ms-sm-2 align-self-start">
-          أعضاء الملف فقط
+          أعضاء المشروع فقط
         </VChip>
       </div>
     </VCardTitle>

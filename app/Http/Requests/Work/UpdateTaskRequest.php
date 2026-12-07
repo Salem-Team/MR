@@ -54,7 +54,7 @@ class UpdateTaskRequest extends BaseFormRequest
             }
             $allowed = $project->assignableUserIdsForTasks();
             if ($allowed === [] || ! in_array((int) $aid, $allowed, true)) {
-                $v->errors()->add('assigned_to', 'المسند إليه يجب أن يكون من مدير الملف أو أحد أعضاء الفريق المضافين على الملف.');
+                $v->errors()->add('assigned_to', 'المسند إليه يجب أن يكون من مدير المشروع أو أحد أعضاء الفريق المضافين على المشروع.');
             }
         });
     }

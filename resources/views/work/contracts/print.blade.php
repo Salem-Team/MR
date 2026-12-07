@@ -331,6 +331,39 @@
     </table>
 </div>
 
+@if(isset($paymentSchedules) && $paymentSchedules->isNotEmpty())
+    <div class="section">
+        <div class="section-title">{{ $p('جدول الدفعات') }}</div>
+        <table class="facts" style="width:100%; border-collapse:collapse;">
+            <thead>
+                <tr>
+                    <th style="text-align:right; padding:4px; border-bottom:1px solid #ccc;">{{ $p('العنوان') }}</th>
+                    <th style="text-align:right; padding:4px; border-bottom:1px solid #ccc;">{{ $p('النسبة') }}</th>
+                    <th style="text-align:right; padding:4px; border-bottom:1px solid #ccc;">{{ $p('المبلغ') }}</th>
+                    <th style="text-align:right; padding:4px; border-bottom:1px solid #ccc;">{{ $p('الاستحقاق / المعلم') }}</th>
+                    <th style="text-align:right; padding:4px; border-bottom:1px solid #ccc;">{{ $p('الحالة') }}</th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach($paymentSchedules as $row)
+                    <tr>
+                        <td style="padding:4px; border-bottom:1px solid #eee;">{{ $p($row->title) }}</td>
+                        <td style="padding:4px; border-bottom:1px solid #eee;">{{ $row->percentage !== null ? number_format((float) $row->percentage, 2).'%' : '—' }}</td>
+                        <td style="padding:4px; border-bottom:1px solid #eee;">{{ $row->amount !== null ? number_format((float) $row->amount, 2).' '.$contract->currency : '—' }}</td>
+                        <td style="padding:4px; border-bottom:1px solid #eee;">
+                            @if($row->due_date){{ $row->due_date->format('Y-m-d') }}@endif
+                            @if($row->due_date && $row->milestone) — @endif
+                            {{ $row->milestone ? $p($row->milestone) : '' }}
+                            @if(! $row->due_date && ! $row->milestone)—@endif
+                        </td>
+                        <td style="padding:4px; border-bottom:1px solid #eee;">{{ $p($paymentScheduleStatusLabels[$row->status] ?? $row->status) }}</td>
+                    </tr>
+                @endforeach
+            </tbody>
+        </table>
+    </div>
+@endif
+
 @if($hasLocation)
     <div class="section">
         <div class="section-title">{{ $p('3 — المقر والموقع') }}</div>

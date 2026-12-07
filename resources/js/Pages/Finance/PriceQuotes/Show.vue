@@ -36,8 +36,9 @@ const props = defineProps<{
     creator: { name: string } | null
     import_source: string | null
     import_legacy_id: number | null
+    contract: { id: number; contract_number: string; subject: string } | null
   }
-  can?: { create?: boolean; edit?: boolean; delete?: boolean }
+  can?: { create?: boolean; edit?: boolean; delete?: boolean; convert_to_contract?: boolean }
 }>()
 
 const { canEdit, canDelete } = useCrudCan(
@@ -49,7 +50,16 @@ const { canEdit, canDelete } = useCrudCan(
   () => props.can,
 )
 
-const { showConfirmDelete } = useDialog()
+const canConvert = computed(() => Boolean(props.can?.convert_to_contract))
+const canAccept = computed(() => canEdit.value && ['draft', 'sent'].includes(props.quote.status))
+const canConvertNow = computed(() =>
+  canConvert.value
+  && props.quote.status === 'accepted'
+  && !props.quote.contract
+  && Boolean(props.quote.client_id),
+)
+
+const { showConfirm, showConfirmDelete } = useDialog()
 
 const legacyMode = computed(() => props.quote.columns === null || (props.quote.columns ?? []).length === 0)
 
@@ -88,6 +98,32 @@ function openPrintView() {
     format: 'print',
     autoprint: 1,
   })
+}
+
+async function acceptQuote() {
+  if (!(await showConfirm({
+    title: 'قبول عرض السعر',
+    message: 'هل تريد قبول هذا العرض؟ سيصبح جاهزاً للتحويل إلى عقد.',
+    confirmText: 'قبول العرض',
+    cancelText: 'إلغاء',
+    variant: 'success',
+  })))
+    return
+
+  router.post(`/finance/price-quotes/${props.quote.id}/accept`, {}, { preserveScroll: true })
+}
+
+async function convertToContract() {
+  if (!(await showConfirm({
+    title: 'تحويل إلى عقد',
+    message: `سيتم إنشاء عقد مسودة للعميل «${props.quote.client_name}» بقيمة ${formatMoney(props.quote.total)} ${props.quote.currency}. لا يمكن تحويل العرض أكثر من مرة.`,
+    confirmText: 'تحويل إلى عقد',
+    cancelText: 'إلغاء',
+    variant: 'success',
+  })))
+    return
+
+  router.post(`/finance/price-quotes/${props.quote.id}/convert-to-contract`)
 }
 
 async function deleteQuote() {
@@ -170,6 +206,36 @@ async function deleteQuote() {
                 @click="openPrintView"
               >
                 طباعة
+              </VBtn>
+              <VBtn
+                v-if="canAccept"
+                color="success"
+                variant="tonal"
+                prepend-icon="tabler-circle-check"
+                class="premium-btn flex-grow-1 flex-sm-grow-0"
+                @click="acceptQuote"
+              >
+                قبول العرض
+              </VBtn>
+              <VBtn
+                v-if="canConvertNow"
+                color="primary"
+                variant="elevated"
+                prepend-icon="tabler-file-handshake"
+                class="premium-btn flex-grow-1 flex-sm-grow-0"
+                @click="convertToContract"
+              >
+                تحويل إلى عقد
+              </VBtn>
+              <VBtn
+                v-if="quote.contract"
+                color="info"
+                variant="tonal"
+                prepend-icon="tabler-link"
+                class="premium-btn flex-grow-1 flex-sm-grow-0"
+                @click="router.visit(`/work/contracts/${quote.contract.id}`)"
+              >
+                عرض العقد
               </VBtn>
               <VBtn
                 v-if="canEdit && ['draft', 'sent'].includes(quote.status)"

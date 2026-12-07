@@ -13,6 +13,7 @@ use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 
 class Client extends Model
 {
@@ -34,13 +35,18 @@ class Client extends Model
         'phone',
         'address',
         'website',
+        'whatsapp',
+        'facebook',
+        'instagram',
         'tax_number',
         'status',
         'notes',
         'follow_up_at',
         'lead_status_id',
+        'lead_sub_status_id',
         'source',
         'loss_reason',
+        'priority',
         'assigned_to',
         'project_names',
     ];
@@ -68,6 +74,37 @@ class Client extends Model
             }
         });
 
+        // التوزيع التلقائي (إن كان مفعلًا) لكل مسارات الإنشاء
+        static::creating(function (Client $client) {
+            $client->assigned_to ??= CrmAutoAssignment::nextAssignee($client->tenant_id);
+        });
+
+        // قواعد الانتقال هنا لتسري على كل مسار يغيّر المرحلة
+        static::updating(function (Client $client) {
+            if ($client->isDirty('lead_status_id') && blank($client->loss_reason)
+                && LeadStatus::requiresLossReason((int) $client->lead_status_id ?: null)) {
+                throw ValidationException::withMessages(['loss_reason' => 'سبب الخسارة مطلوب عند تحويل العميل المحتمل إلى خسارة']);
+            }
+            if (! $client->isDirty('lead_status_id') || ! $client->getOriginal('lead_status_id')) {
+                return;
+            }
+            $from = LeadStatus::withoutGlobalScopes()->whereKey($client->getOriginal('lead_status_id'))->value('key');
+            if ($from === 'lost' && ! ModuleSetting::get('crm.allow_reopen_lost')) {
+                throw ValidationException::withMessages(['lead_status_id' => 'لا يمكن إعادة فتح عميل مفقود (حسب إعدادات إدارة العملاء)']);
+            }
+            if ($from === 'done' && ! ModuleSetting::get('crm.allow_leave_done')) {
+                throw ValidationException::withMessages(['lead_status_id' => 'لا يمكن نقل عميل بعد إتمام الصفقة (حسب إعدادات إدارة العملاء)']);
+            }
+        });
+
+        // الحالة الفرعية لا تبقى بعد الانتقال إلى مرحلة لا تتبعها
+        static::saving(function (Client $client) {
+            if ($client->lead_sub_status_id && $client->isDirty('lead_status_id')
+                && ! LeadSubStatus::withoutGlobalScopes()->whereKey($client->lead_sub_status_id)->where('lead_status_id', $client->lead_status_id)->exists()) {
+                $client->lead_sub_status_id = null;
+            }
+        });
+
         static::updated(function (Client $client) {
             if ($client->wasChanged('lead_status_id')) {
                 AuditLog::log(self::class, $client->id, 'lead_status_changed', null,
@@ -87,9 +124,32 @@ class Client extends Model
         });
     }
 
+    public const CONTACT_MESSAGES = [
+        'whatsapp.regex' => 'رقم الواتساب غير صحيح',
+        'facebook.url' => 'رابط فيسبوك غير صحيح',
+        'facebook.regex' => 'أدخل رابط صفحة فيسبوك (facebook.com/...)',
+        'instagram.url' => 'رابط إنستغرام غير صحيح',
+        'instagram.regex' => 'أدخل رابط حساب إنستغرام (instagram.com/...)',
+    ];
+
+    /** قواعد حقول التواصل — مشتركة بين نموذجي الإنشاء/التعديل والاستيراد. */
+    public static function contactRules(): array
+    {
+        return [
+            'whatsapp' => ['nullable', 'string', 'max:20', 'regex:/^\+?[0-9 ()\-]{6,20}$/'],
+            'facebook' => ['nullable', 'url', 'max:255', 'regex:#^https?://([a-z0-9-]+\.)?(facebook\.com|fb\.com|fb\.me)/#i'],
+            'instagram' => ['nullable', 'url', 'max:255', 'regex:#^https?://(www\.)?instagram\.com/#i'],
+        ];
+    }
+
     public function leadStatus(): BelongsTo
     {
         return $this->belongsTo(LeadStatus::class);
+    }
+
+    public function leadSubStatus(): BelongsTo
+    {
+        return $this->belongsTo(LeadSubStatus::class);
     }
 
     public function assignee(): BelongsTo
@@ -108,6 +168,12 @@ class Client extends Model
         $userId ??= auth()->id();
         $this->forceFill(['is_qualified' => true, 'qualified_at' => now(), 'qualified_by' => $userId])->save();
         AuditLog::log(self::class, $this->id, 'qualified', $userId);
+    }
+
+    public function unqualify(?int $userId = null): void
+    {
+        $this->forceFill(['is_qualified' => false, 'qualified_at' => null, 'qualified_by' => null])->save();
+        AuditLog::log(self::class, $this->id, 'unqualified', $userId ?? auth()->id());
     }
 
     /**
@@ -167,6 +233,11 @@ class Client extends Model
                 });
             }
         });
+    }
+
+    public function journeyStages(): HasMany
+    {
+        return $this->hasMany(ClientJourneyStage::class);
     }
 
     public static function branchIdForClient(?int $clientId): ?int
@@ -233,6 +304,11 @@ class Client extends Model
     public function contracts(): HasMany
     {
         return $this->hasMany(Contract::class);
+    }
+
+    public function deals(): HasMany
+    {
+        return $this->hasMany(Deal::class);
     }
 
     /**

@@ -54,7 +54,7 @@ final class ProjectChatAuthorizationService
         }
 
         if (! self::canAccessProject($user, $project)) {
-            abort(403, 'Unauthorized: لا يمكنك الوصول إلى هذا الملف.');
+            abort(403, 'Unauthorized: لا يمكنك الوصول إلى هذا المشروع.');
         }
     }
 }

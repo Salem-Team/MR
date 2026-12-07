@@ -163,7 +163,7 @@ class PermissionsSeeder extends Seeder
         // Module labels in Arabic
         $moduleLabels = [
             'hr' => 'الموارد البشرية',
-            'work' => 'إدارة الملفات',
+            'work' => 'إدارة المشاريع',
             'finance' => 'المالية',
             'clients' => 'العملاء',
             'inventory' => 'المخزون',
@@ -200,7 +200,7 @@ class PermissionsSeeder extends Seeder
             'reports' => 'التقارير',
 
             // Work
-            'projects' => 'الملفات',
+            'projects' => 'المشاريع',
             'tasks' => 'المهام',
             'subtasks' => 'المهام الفرعية',
             'contracts' => 'العقود',

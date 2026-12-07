@@ -416,6 +416,43 @@
                     </div>
                 </div>
 
+                @if(isset($paymentSchedules) && $paymentSchedules->isNotEmpty())
+                    <div class="section">
+                        <div class="section-head">
+                            <div class="section-index">3</div>
+                            <div class="section-title">جدول الدفعات</div>
+                            <div class="section-line"></div>
+                        </div>
+                        <table class="facts" style="width:100%; border-collapse:collapse;">
+                            <thead>
+                                <tr>
+                                    <th style="text-align:right; padding:6px; border-bottom:1px solid #ccc;">العنوان</th>
+                                    <th style="text-align:right; padding:6px; border-bottom:1px solid #ccc;">النسبة</th>
+                                    <th style="text-align:right; padding:6px; border-bottom:1px solid #ccc;">المبلغ</th>
+                                    <th style="text-align:right; padding:6px; border-bottom:1px solid #ccc;">الاستحقاق / المعلم</th>
+                                    <th style="text-align:right; padding:6px; border-bottom:1px solid #ccc;">الحالة</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @foreach($paymentSchedules as $row)
+                                    <tr>
+                                        <td style="padding:6px; border-bottom:1px solid #eee;">{{ $row->title }}</td>
+                                        <td style="padding:6px; border-bottom:1px solid #eee;">{{ $row->percentage !== null ? number_format((float) $row->percentage, 2).'%' : '—' }}</td>
+                                        <td style="padding:6px; border-bottom:1px solid #eee;">{{ $row->amount !== null ? number_format((float) $row->amount, 2).' '.$contract->currency : '—' }}</td>
+                                        <td style="padding:6px; border-bottom:1px solid #eee;">
+                                            @if($row->due_date){{ $row->due_date->format('Y-m-d') }}@endif
+                                            @if($row->due_date && $row->milestone) — @endif
+                                            {{ $row->milestone ?: '' }}
+                                            @if(! $row->due_date && ! $row->milestone)—@endif
+                                        </td>
+                                        <td style="padding:6px; border-bottom:1px solid #eee;">{{ $paymentScheduleStatusLabels[$row->status] ?? $row->status }}</td>
+                                    </tr>
+                                @endforeach
+                            </tbody>
+                        </table>
+                    </div>
+                @endif
+
                 @if($contract->title || $contract->location_link)
                     <div class="section">
                         <div class="section-head">

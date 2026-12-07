@@ -21,13 +21,15 @@ class ClientsImport implements SkipsOnFailure, ToCollection, WithHeadingRow, Wit
         foreach ($rows as $index => $row) {
             try {
                 // Check if client exists by email or phone
-                $existingClient = Client::where('email', $row['email'])
-                    ->orWhere('phone', $row['phone'])
+                // where('email', null) تتحول إلى whereNull وتطابق عميلاً آخر
+                $existingClient = Client::where('phone', $row['phone'])
+                    ->when($row['email'] ?? null, fn ($q, $email) => $q->orWhere('email', $email))
                     ->first();
 
                 if ($existingClient) {
                     // Update existing client
-                    $existingClient->update([
+                    // الأعمدة الفارغة لا تمسح بيانات التواصل الحالية
+                    $existingClient->update(array_filter($row->only(['whatsapp', 'facebook', 'instagram'])->all()) + [
                         'name' => $row['name'],
                         'company_name' => $row['company_name'] ?? null,
                         'address' => $row['address'] ?? null,
@@ -41,9 +43,9 @@ class ClientsImport implements SkipsOnFailure, ToCollection, WithHeadingRow, Wit
                     ]);
                 } else {
                     // Create new client
-                    Client::create([
+                    Client::create($row->only(['whatsapp', 'facebook', 'instagram'])->all() + [
                         'name' => $row['name'],
-                        'email' => $row['email'],
+                        'email' => $row['email'] ?? null,
                         'phone' => $row['phone'],
                         'company_name' => $row['company_name'] ?? null,
                         'address' => $row['address'] ?? null,
@@ -68,11 +70,25 @@ class ClientsImport implements SkipsOnFailure, ToCollection, WithHeadingRow, Wit
         }
     }
 
+    public function prepareForValidation(array $row, $index): array
+    {
+        if (isset($row['whatsapp'])) {
+            $row['whatsapp'] = (string) $row['whatsapp'];
+        }
+        foreach (['facebook', 'instagram'] as $field) {
+            if (! empty($row[$field]) && ! preg_match('#^https?://#i', (string) $row[$field])) {
+                $row[$field] = 'https://'.ltrim(trim((string) $row[$field]), '/');
+            }
+        }
+
+        return $row;
+    }
+
     public function rules(): array
     {
-        return [
+        return Client::contactRules() + [
             'name' => 'required|string|max:255',
-            'email' => 'required|email|max:255',
+            'email' => 'nullable|email|max:255',
             'phone' => 'required|string|max:50',
             'company_name' => 'nullable|string|max:255',
             'address' => 'nullable|string',

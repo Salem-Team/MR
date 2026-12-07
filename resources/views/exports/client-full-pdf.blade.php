@@ -150,6 +150,18 @@
             <td>{{ $client['website'] ?? '' }}</td>
         </tr>
         <tr>
+            <td class="label">@arabicDompdf('واتساب')</td>
+            <td>{{ $client['whatsapp'] ?? '' }}</td>
+            <td class="label">@arabicDompdf('فيسبوك')</td>
+            <td>{{ $client['facebook'] ?? '' }}</td>
+        </tr>
+        <tr>
+            <td class="label">@arabicDompdf('إنستغرام')</td>
+            <td>{{ $client['instagram'] ?? '' }}</td>
+            <td></td>
+            <td></td>
+        </tr>
+        <tr>
             <td class="label">@arabicDompdf('الرقم الضريبي')</td>
             <td>{{ $client['tax_number'] ?? '' }}</td>
             <td class="label">@arabicDompdf('نوع النشاط')</td>
@@ -165,7 +177,7 @@
     <table class="stats-row">
         <tr>
             <td>
-                <div class="stat-label">@arabicDompdf('عدد الملفات')</div>
+                <div class="stat-label">@arabicDompdf('عدد المشاريع')</div>
                 <div class="stat-value">{{ $stats['projects_count'] ?? 0 }}</div>
             </td>
             <td>
@@ -194,7 +206,7 @@
         </tr>
     </table>
 
-    <h2 class="section-title">@arabicDompdf('الملفات')</h2>
+    <h2 class="section-title">@arabicDompdf('المشاريع')</h2>
     <table class="data-table">
         <thead>
             <tr>

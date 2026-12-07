@@ -270,10 +270,10 @@ class RolesAndPermissionsVerificationTest extends TestCase
         $index->assertStatus(200);
 
         $dashboard = $this->get(route('roles.dashboard'));
-        $dashboard->assertStatus(200);
+        $dashboard->assertRedirect('/roles');
 
         $permissions = $this->get(route('permissions.index'));
-        $permissions->assertStatus(200);
+        $permissions->assertRedirect(route('roles.index'));
     }
 
     #[Test]

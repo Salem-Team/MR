@@ -105,16 +105,14 @@ export default [
       {
         title: 'الأدوار والصلاحيات',
         icon: { icon: 'tabler-settings' },
-        children: [
-          { title: 'الأدوار', to: 'apps-roles' },
-          { title: 'الصلاحيات', to: 'apps-permissions' },
-        ],
+        to: 'apps-roles',
       },
       {
         title: 'إدارة العملاء',
         icon: { icon: 'tabler-users' },
         children: [
           { title: 'العملاء', href: '/clients' },
+          { title: 'الصفقات', href: '/crm/deals' },
           { title: 'إضافة جديد', href: '/clients/create' },
         ],
       },
@@ -122,7 +120,7 @@ export default [
         title: 'إدارة العمل',
         icon: { icon: 'tabler-briefcase' },
         children: [
-          { title: 'الملفات', href: '/work/projects' },
+          { title: 'المشاريع', href: '/work/projects' },
           { title: 'المهام', href: '/work/tasks' },
           { title: 'العقود', href: '/work/contracts' },
           { title: 'سجلات الوقت', href: '/work/timesheet' },

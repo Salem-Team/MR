@@ -4,181 +4,191 @@ namespace App\Imports;
 
 use App\Models\Department;
 use App\Models\Designation;
+use App\Models\Role;
 use App\Models\User;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
-use Maatwebsite\Excel\Concerns\SkipsOnFailure;
+use Illuminate\Support\Facades\Validator;
+use Illuminate\Support\Str;
 use Maatwebsite\Excel\Concerns\ToCollection;
-use Maatwebsite\Excel\Concerns\WithHeadingRow;
-use Maatwebsite\Excel\Concerns\WithValidation;
-use Maatwebsite\Excel\Validators\Failure;
+use Maatwebsite\Excel\Concerns\WithMultipleSheets;
+use PhpOffice\PhpSpreadsheet\Shared\Date;
 
-class EmployeesImport implements SkipsOnFailure, ToCollection, WithHeadingRow, WithValidation
+class EmployeesImport implements ToCollection, WithMultipleSheets
 {
+    /** Column key => header label used by the downloadable template. */
+    public const COLUMNS = [
+        'first_name' => 'الاسم الأول *',
+        'last_name' => 'اسم العائلة *',
+        'email' => 'البريد الإلكتروني *',
+        'phone' => 'الهاتف',
+        'employee_code' => 'كود الموظف',
+        'department' => 'القسم',
+        'designation' => 'المسمى الوظيفي',
+        'joining_date' => 'تاريخ التعيين (Y-m-d)',
+        'gender' => 'النوع (male/female)',
+        'date_of_birth' => 'تاريخ الميلاد (Y-m-d)',
+        'address' => 'العنوان',
+        'basic_salary' => 'الراتب الأساسي',
+        'password' => 'كلمة المرور',
+        'status' => 'الحالة (active/inactive/on_leave/terminated)',
+    ];
+
+    // shortcut: rows are imported inside the web request, move to a queued job if files need more than this.
+    private const MAX_ROWS = 500;
+
     private array $errors = [];
 
     private int $importedCount = 0;
 
-    private array $departmentsCache = [];
+    public function __construct(private ?int $branchId = null) {}
 
-    private array $designationsCache = [];
+    /** First sheet only: the template's second sheet is instructions. */
+    public function sheets(): array
+    {
+        return [0 => $this];
+    }
 
     public function collection(Collection $rows)
     {
-        // Pre-load departments and designations
-        $this->departmentsCache = Department::pluck('id', 'name')->toArray();
-        $this->designationsCache = Designation::pluck('id', 'name')->toArray();
+        $labels = array_flip(self::COLUMNS);
+        $keys = collect($rows->shift())->map(function ($header) use ($labels) {
+            $header = trim((string) $header);
 
-        foreach ($rows as $index => $row) {
+            return $labels[$header] ?? $header;
+        });
+
+        if ($keys->intersect(['first_name', 'last_name', 'email'])->count() < 3) {
+            $this->errors[] = 'أعمدة الملف غير مطابقة، استخدم النموذج المتاح للتحميل';
+
+            return;
+        }
+
+        if ($rows->count() > self::MAX_ROWS) {
+            $this->errors[] = 'الحد الأقصى '.self::MAX_ROWS.' موظف في الملف الواحد';
+
+            return;
+        }
+
+        $role = Role::where('slug', 'employee')->first();
+
+        foreach ($rows as $index => $cells) {
+            $row = [];
+            foreach ($keys as $i => $key) {
+                $value = trim((string) ($cells[$i] ?? ''));
+                $row[$key] = $value === '' ? null : $value;
+            }
+
+            if (array_filter($row) === []) {
+                continue;
+            }
+
+            $line = 'صف '.($index + 2).': ';
+            $row['joining_date'] = $this->parseDate($row['joining_date'] ?? null);
+            $row['date_of_birth'] = $this->parseDate($row['date_of_birth'] ?? null);
+
+            $validator = Validator::make($row, [
+                'first_name' => 'required|max:255',
+                'last_name' => 'required|max:255',
+                'email' => 'required|email|max:255',
+                'phone' => 'nullable|max:20',
+                'employee_code' => 'nullable|max:50',
+                'department' => 'nullable|max:255',
+                'designation' => 'nullable|max:255',
+                'joining_date' => 'nullable|date_format:Y-m-d',
+                'date_of_birth' => 'nullable|date_format:Y-m-d',
+                'gender' => 'nullable|in:male,female',
+                'basic_salary' => 'nullable|numeric|min:0',
+                'password' => 'nullable|min:8',
+                'status' => 'nullable|in:active,inactive,on_leave,terminated',
+            ], validation_short_messages(), self::COLUMNS);
+
+            if ($validator->fails()) {
+                $this->errors[] = $line.implode('، ', $validator->errors()->all());
+
+                continue;
+            }
+
+            // Import only adds: an existing account is never overwritten.
+            $exists = User::withTrashed()
+                ->where('email', $row['email'])
+                ->when($row['employee_code'] ?? null, fn ($q, $code) => $q->orWhere('employee_code', $code))
+                ->exists();
+
+            if ($exists) {
+                $this->errors[] = $line.'البريد أو كود الموظف مسجل بالفعل';
+
+                continue;
+            }
+
             try {
-                // Get or create department
-                $departmentId = $this->getDepartmentId($row['department'] ?? null);
-
-                // Get or create designation
-                $designationId = $this->getDesignationId($row['designation'] ?? null);
-
-                // Check if employee exists by email or employee_code
-                $existingEmployee = User::where('email', $row['email'])
-                    ->orWhere('employee_code', $row['employee_code'] ?? null)
-                    ->first();
-
-                $employeeData = [
-                    'first_name' => $row['first_name'],
-                    'last_name' => $row['last_name'],
-                    'name' => $row['first_name'].' '.$row['last_name'],
-                    'email' => $row['email'],
-                    'phone' => $row['phone'] ?? null,
-                    'employee_code' => $row['employee_code'] ?? null,
-                    'department_id' => $departmentId,
-                    'designation_id' => $designationId,
-                    'joining_date' => $this->parseDate($row['joining_date'] ?? null),
-                    'gender' => $row['gender'] ?? 'male',
-                    'date_of_birth' => $this->parseDate($row['date_of_birth'] ?? null),
-                    'address' => $row['address'] ?? null,
-                    'national_id' => $row['national_id'] ?? null,
-                    'salary' => $row['basic_salary'] ?? 0,
-                    'role' => 'employee',
-                    'status' => $row['status'] ?? 'active',
-                ];
-
-                if ($existingEmployee) {
-                    $salary = $employeeData['salary'];
-                    $role = $employeeData['role'];
-                    unset($employeeData['salary'], $employeeData['role']);
-                    $existingEmployee->fill($employeeData);
-                    $existingEmployee->forceFill(['salary' => $salary, 'role' => $role])->save();
-                } else {
-                    $employeeData['password'] = Hash::make($row['password'] ?? 'password123');
-                    User::createTrusted($employeeData);
-                }
-
+                DB::transaction(fn () => $this->createEmployee($row, $role));
                 $this->importedCount++;
-            } catch (\Exception $e) {
-                $this->errors[] = [
-                    'row' => $index + 2,
-                    'error' => $e->getMessage(),
-                    'data' => $row->toArray(),
-                ];
+            } catch (\Throwable $e) {
+                report($e);
+                $this->errors[] = $line.'تعذر الحفظ';
             }
         }
     }
 
-    private function getDepartmentId(?string $departmentName): ?int
+    private function createEmployee(array $row, ?Role $role): void
     {
-        if (empty($departmentName)) {
-            return null;
+        $password = $row['password'] ?? Str::password(12, symbols: false);
+
+        $user = User::createTrusted([
+            'first_name' => $row['first_name'],
+            'last_name' => $row['last_name'],
+            'name' => $row['first_name'].' '.$row['last_name'],
+            'email' => $row['email'],
+            'phone' => $row['phone'] ?? null,
+            'employee_code' => $row['employee_code'] ?? User::generateEmployeeCode(),
+            'department_id' => ($name = $row['department'] ?? null)
+                ? Department::firstOrCreate(['name' => $name], ['code' => 'DEP-'.Str::upper(Str::random(6)), 'is_active' => true])->id
+                : null,
+            'designation_id' => ($name = $row['designation'] ?? null)
+                ? Designation::firstOrCreate(['name' => $name], ['is_active' => true])->id
+                : null,
+            'branch_id' => $this->branchId,
+            'joining_date' => $row['joining_date'],
+            'date_of_birth' => $row['date_of_birth'],
+            'gender' => $row['gender'] ?? null,
+            'address' => $row['address'] ?? null,
+            'salary' => $row['basic_salary'] ?? 0,
+            'status' => $row['status'] ?? 'active',
+            'role' => 'employee',
+            'password' => Hash::make($password),
+            // Same as manual creation: HR can read the credentials from the employee page.
+            'portal_password_recoverable' => $password,
+        ]);
+
+        if ($role) {
+            $user->syncRoles([$role->id]);
         }
-
-        if (isset($this->departmentsCache[$departmentName])) {
-            return $this->departmentsCache[$departmentName];
+        if (! $user->hasPermission('dashboard.view')) {
+            $user->ensureDirectPermission('dashboard.view');
         }
-
-        $department = Department::firstOrCreate(
-            ['name' => $departmentName],
-            ['name' => $departmentName, 'is_active' => true]
-        );
-
-        $this->departmentsCache[$departmentName] = $department->id;
-
-        return $department->id;
     }
 
-    private function getDesignationId(?string $designationName): ?int
-    {
-        if (empty($designationName)) {
-            return null;
-        }
-
-        if (isset($this->designationsCache[$designationName])) {
-            return $this->designationsCache[$designationName];
-        }
-
-        $designation = Designation::firstOrCreate(
-            ['name' => $designationName],
-            ['name' => $designationName, 'is_active' => true]
-        );
-
-        $this->designationsCache[$designationName] = $designation->id;
-
-        return $designation->id;
-    }
-
+    /** Returns Y-m-d, or the raw value so validation rejects it. */
     private function parseDate(?string $date): ?string
     {
-        if (empty($date)) {
+        if ($date === null) {
             return null;
         }
 
-        // Try different date formats
-        $formats = ['Y-m-d', 'd/m/Y', 'm/d/Y', 'd-m-Y'];
+        if (is_numeric($date)) {
+            return Date::excelToDateTimeObject((float) $date)->format('Y-m-d');
+        }
 
-        foreach ($formats as $format) {
-            $parsed = \DateTime::createFromFormat($format, $date);
-            if ($parsed !== false) {
+        foreach (['Y-m-d', 'd/m/Y', 'd-m-Y'] as $format) {
+            $parsed = \DateTime::createFromFormat('!'.$format, $date);
+            if ($parsed !== false && (\DateTime::getLastErrors()['warning_count'] ?? 0) === 0) {
                 return $parsed->format('Y-m-d');
             }
         }
 
-        // Try strtotime as fallback
-        $timestamp = strtotime($date);
-        if ($timestamp !== false) {
-            return date('Y-m-d', $timestamp);
-        }
-
-        return null;
-    }
-
-    public function rules(): array
-    {
-        return [
-            'first_name' => 'required|string|max:255',
-            'last_name' => 'required|string|max:255',
-            'email' => 'required|email|max:255',
-            'phone' => 'nullable|string|max:50',
-            'employee_code' => 'nullable|string|max:50',
-            'department' => 'nullable|string|max:255',
-            'designation' => 'nullable|string|max:255',
-            'joining_date' => 'nullable',
-            'gender' => 'nullable|in:male,female',
-            'date_of_birth' => 'nullable',
-            'address' => 'nullable|string',
-            'national_id' => 'nullable|string|max:50',
-            'basic_salary' => 'nullable|numeric|min:0',
-            'password' => 'nullable|string|min:6',
-            'status' => 'nullable|in:active,inactive,on_leave,terminated',
-        ];
-    }
-
-    public function onFailure(Failure ...$failures)
-    {
-        foreach ($failures as $failure) {
-            $this->errors[] = [
-                'row' => $failure->row(),
-                'attribute' => $failure->attribute(),
-                'errors' => $failure->errors(),
-                'values' => $failure->values(),
-            ];
-        }
+        return $date;
     }
 
     public function getErrors(): array

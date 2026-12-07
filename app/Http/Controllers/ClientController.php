@@ -9,7 +9,10 @@ use App\Models\Branch;
 use App\Models\Client;
 use App\Models\ClientActivity;
 use App\Models\ClientDocument;
+use App\Models\ClientJourneyStage;
+use App\Models\CrmOption;
 use App\Models\LeadStatus;
+use App\Models\LeadSubStatus;
 use App\Models\Task;
 use App\Models\User;
 use App\Services\ClientDocumentRenewalCalendarService;
@@ -29,6 +32,8 @@ use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
+use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response as InertiaResponse;
 
@@ -51,8 +56,9 @@ class ClientController extends Controller
             'create' => 'clients.create',
             'edit' => 'clients.edit',
             'delete' => 'clients.delete',
-            'manage_lead_statuses' => 'clients.manage_lead_statuses',
         ]);
+        // crudCan يعيد create/edit/delete فقط
+        $data['can']['manage_lead_statuses'] = $request->user()->can('clients.manage_lead_statuses');
 
         return Inertia::render('Clients/Index', $data);
     }
@@ -295,8 +301,24 @@ class ClientController extends Controller
         $user = $request->user();
         $canPriceQuotes = (bool) $user?->can('finance.price_quotes.view');
         $canEstimates = (bool) $user?->can('finance.estimates.view');
-        $extraProps = ['can_price_quotes' => $canPriceQuotes, 'can_estimates' => $canEstimates];
+        $canDeals = (bool) $user?->can('crm.deals.view');
+        $extraProps = ['can_price_quotes' => $canPriceQuotes, 'can_estimates' => $canEstimates, 'can_deals' => $canDeals];
         $extraStats = [];
+
+        if ($canDeals) {
+            $extraStats['deals_count'] = $client->deals()->count();
+            $extraProps['deals'] = $client->deals()->with('owner:id,name')->latest()->limit(50)->get()->map(fn ($d) => [
+                'id' => $d->id,
+                'title' => $d->title,
+                'stage' => $d->stage,
+                'stage_label' => $d->stage_label,
+                'value' => $d->value,
+                'currency' => $d->currency,
+                'owner_name' => $d->owner?->name,
+                'expected_close_date' => $d->expected_close_date?->format('Y-m-d'),
+                'url' => route('crm.deals.show', $d->id),
+            ]);
+        }
 
         if ($canPriceQuotes) {
             $extraStats['price_quotes_count'] = $client->priceQuotes()->count();
@@ -352,6 +374,9 @@ class ClientController extends Controller
                 'phone' => $client->phone,
                 'address' => $client->address,
                 'website' => $client->website,
+                'whatsapp' => $client->whatsapp,
+                'facebook' => $client->facebook,
+                'instagram' => $client->instagram,
                 'tax_number' => $client->tax_number,
                 'status' => $client->status,
                 'notes' => $client->notes,
@@ -363,11 +388,13 @@ class ClientController extends Controller
                 'status_color' => $client->status_color,
                 'lead_status_id' => $client->lead_status_id,
                 'loss_reason' => $client->loss_reason,
+                'lead_sub_status' => $client->leadSubStatus?->name,
                 'lead_status' => $client->leadStatus ? ['id' => $client->leadStatus->id, 'key' => $client->leadStatus->key, 'name' => $client->leadStatus->name, 'color' => $client->leadStatus->color] : null,
                 'is_qualified' => $client->is_qualified,
                 'qualified_at' => $client->qualified_at?->toIso8601String(),
                 'qualifier_name' => $client->qualifier?->name,
                 'source' => $client->source,
+                'priority' => $client->priority,
                 'assigned_to' => $client->assigned_to,
                 'assignee_name' => $client->assignee?->name,
                 'created_at' => $client->created_at,
@@ -382,6 +409,11 @@ class ClientController extends Controller
             'tickets' => $tickets,
             'stats' => $stats,
             'activities' => $activities,
+            'lead_statuses' => LeadStatus::ordered(LeadStatus::query()->where('is_active', true)->with('subStatuses:id,lead_status_id,name')),
+            'activity_types' => CrmOption::names('activity_type'),
+            'loss_reasons' => CrmOption::names('loss_reason'),
+            'journey' => $this->journeyPayload($client),
+            'sales_owners' => Gate::allows('update', $client) ? $this->salesOwners($client) : [],
             ...$extraProps,
         ]);
     }
@@ -493,12 +525,17 @@ class ClientController extends Controller
             ->with('success', $success);
     }
 
-    /** @return array{lead_statuses: mixed, sales_users: mixed} */
+    /** @return array{lead_statuses: mixed, sales_users: mixed, crm_options: array<string, array<int, string>>} */
     private function leadStageFormData(): array
     {
         return [
-            'lead_statuses' => LeadStatus::query()->where('is_active', true)->orderBy('sort_order')->get(['id', 'key', 'name', 'color', 'is_default']),
+            'lead_statuses' => LeadStatus::ordered(LeadStatus::query()->where('is_active', true)->with('subStatuses:id,lead_status_id,name')),
             'sales_users' => User::query()->select('id', 'name')->orderBy('name')->limit(500)->get(),
+            'crm_options' => [
+                'lead_source' => CrmOption::names('lead_source'),
+                'loss_reason' => CrmOption::names('loss_reason'),
+                'priority' => CrmOption::names('priority'),
+            ],
         ];
     }
 
@@ -507,11 +544,134 @@ class ClientController extends Controller
         $this->authorize('update', $client);
         $data = $request->validate([
             'lead_status_id' => ['required', 'integer', LeadStatus::activeRule($client->lead_status_id)],
-        ], ['lead_status_id.required' => 'مرحلة المتابعة مطلوبة']);
-        $client->update($data);
+            'loss_reason' => ['nullable', 'string', 'max:2000', Rule::requiredIf(fn () => $request->integer('lead_status_id') !== (int) $client->lead_status_id
+                && LeadStatus::requiresLossReason($request->integer('lead_status_id') ?: null))],
+        ], ['lead_status_id.required' => 'مرحلة المتابعة مطلوبة', 'loss_reason.required' => 'سبب الخسارة مطلوب عند تحويل العميل المحتمل إلى خسارة']);
+        $client->update(array_filter($data));
         ClientService::forgetIndexStatsCache();
 
         return back()->with('success', 'تم تحديث مرحلة المتابعة');
+    }
+
+    public function assign(Request $request, Client $client): RedirectResponse
+    {
+        $this->authorize('update', $client);
+        $data = $request->validate([
+            'assigned_to' => ['nullable', Rule::exists('users', 'id')->where('tenant_id', $request->user()->tenant_id)],
+        ]);
+
+        $previous = $client->assigned_to;
+        $client->update($data);
+        if ($previous !== $client->assigned_to) {
+            $assigneeName = $client->assigned_to
+                ? (User::query()->whereKey($client->assigned_to)->value('name') ?? '#'.$client->assigned_to)
+                : 'غير مسند';
+            ClientActivity::log(
+                $client->id,
+                auth()->id(),
+                'assignment_changed',
+                'تم إسناد العميل إلى: '.$assigneeName
+            );
+        }
+        ClientService::forgetIndexStatsCache();
+
+        return back()->with('success', 'تم تحديث المسؤول');
+    }
+
+    public function transferToSales(Request $request, Client $client): RedirectResponse
+    {
+        $this->authorize('update', $client);
+        if (! $client->is_qualified) {
+            throw ValidationException::withMessages(['assigned_to' => 'لا يمكن تحويل عميل غير مؤهل إلى المبيعات']);
+        }
+        $data = $request->validate([
+            'assigned_to' => ['required', 'integer', Rule::in($this->salesOwners($client)->pluck('id'))],
+        ], ['assigned_to.required' => 'مسؤول المبيعات مطلوب', 'assigned_to.in' => 'مسؤول المبيعات غير صالح']);
+
+        $owner = User::query()->findOrFail($data['assigned_to']);
+        DB::transaction(function () use ($client, $owner) {
+            $client->update(['assigned_to' => $owner->id]);
+            ClientActivity::log($client->id, auth()->id(), 'transferred_to_sales', 'تم تحويل العميل إلى المبيعات: '.$owner->name);
+        });
+        NotificationService::activity($owner, 'عميل محوّل إليك', $client->name.($client->company ? ' – '.$client->company : ''), route('clients.show', $client), 'عرض العميل');
+        ClientService::forgetIndexStatsCache();
+
+        return back()->with('success', 'تم تحويل العميل إلى المبيعات');
+    }
+
+    /** مستخدمو نفس المستأجر النشطون (دون حسابات بوابة العملاء). */
+    private function salesOwners(Client $client): \Illuminate\Support\Collection
+    {
+        return User::query()->where('tenant_id', $client->tenant_id ?? auth()->user()->tenant_id)
+            ->where('status', 'active')->where('role', '!=', 'client')
+            ->orderBy('name')->get(['id', 'name']);
+    }
+
+    public function storeActivity(Request $request, Client $client): RedirectResponse
+    {
+        $this->authorize('update', $client);
+        $data = $request->validate([
+            'type' => ['required', 'string', CrmOption::activeRule('activity_type')],
+            'note' => ['required', 'string', 'max:2000'],
+            'follow_up_at' => ['nullable', 'date'],
+            'lead_status_id' => ['nullable', 'integer', LeadStatus::activeRule($client->lead_status_id)],
+            'lead_sub_status_id' => ['nullable', 'integer', LeadSubStatus::belongsToStageRule($request->integer('lead_status_id') ?: $client->lead_status_id)],
+            'loss_reason' => ['nullable', 'string', 'max:2000', Rule::requiredIf(fn () => LeadStatus::requiresLossReason($request->integer('lead_status_id') ?: null))],
+        ], ['loss_reason.required' => 'سبب الخسارة مطلوب عند تحويل العميل المحتمل إلى خسارة', 'type.required' => 'نوع النشاط مطلوب', 'note.required' => 'الملاحظة مطلوبة']);
+
+        DB::transaction(function () use ($client, $data) {
+            ClientActivity::log($client->id, auth()->id(), $data['type'], $data['note']);
+            // الحقول الفارغة لا تمسح القيم الحالية
+            $client->update(array_filter([
+                'follow_up_at' => $data['follow_up_at'] ?? null,
+                'lead_status_id' => $data['lead_status_id'] ?? null,
+                'lead_sub_status_id' => $data['lead_sub_status_id'] ?? null,
+                'loss_reason' => $data['loss_reason'] ?? null,
+            ]));
+            if ($client->wasChanged('follow_up_at')) {
+                ClientActivity::log($client->id, auth()->id(), 'follow_up_changed',
+                    'تم تحديد موعد متابعة: '.$client->follow_up_at->timezone(config('app.timezone'))->format('Y-m-d H:i'));
+            }
+        });
+        ClientService::forgetIndexStatsCache();
+
+        return back()->with('success', 'تم تسجيل النشاط');
+    }
+
+    public function updateJourneyStage(Request $request, Client $client, string $stage): RedirectResponse
+    {
+        $this->authorize('update', $client);
+        abort_unless(isset(ClientJourneyStage::STAGES[$stage]), 404);
+        $data = $request->validate([
+            'completed_at' => ['nullable', 'date'],
+            'note' => ['nullable', 'string', 'max:2000'],
+        ]);
+
+        DB::transaction(function () use ($client, $stage, $data) {
+            $row = $client->journeyStages()->updateOrCreate(['stage' => $stage], $data);
+            if (! $row->wasRecentlyCreated && ! $row->wasChanged()) {
+                return;
+            }
+            $description = ClientJourneyStage::STAGES[$stage].': '
+                .($row->completed_at ? 'تم الإنجاز بتاريخ '.$row->completed_at->format('Y-m-d') : 'لم تنجز بعد')
+                .($row->note ? ' — '.$row->note : '');
+            ClientActivity::log($client->id, auth()->id(), 'journey_updated', $description);
+        });
+
+        return back()->with('success', 'تم تحديث رحلة العميل');
+    }
+
+    /** @return array<int, array{key: string, label: string, completed_at: ?string, note: ?string}> */
+    private function journeyPayload(Client $client): array
+    {
+        $rows = $client->journeyStages()->get()->keyBy('stage');
+
+        return collect(ClientJourneyStage::STAGES)->map(fn (string $label, string $key) => [
+            'key' => $key,
+            'label' => $label,
+            'completed_at' => $rows->get($key)?->completed_at?->format('Y-m-d'),
+            'note' => $rows->get($key)?->note,
+        ])->values()->all();
     }
 
     public function qualify(Client $client): RedirectResponse
@@ -520,6 +680,14 @@ class ClientController extends Controller
         $client->qualify(auth()->id());
 
         return back()->with('success', 'تم تأهيل العميل');
+    }
+
+    public function unqualify(Client $client): RedirectResponse
+    {
+        $this->authorize('update', $client);
+        $client->unqualify(auth()->id());
+
+        return back()->with('success', 'تم إلغاء تأهيل العميل');
     }
 
     /**
@@ -798,6 +966,9 @@ class ClientController extends Controller
                     'phone' => $client->phone,
                     'address' => $client->address,
                     'website' => $client->website,
+                    'whatsapp' => $client->whatsapp,
+                    'facebook' => $client->facebook,
+                    'instagram' => $client->instagram,
                     'tax_number' => $client->tax_number,
                     'status' => $client->status,
                     'status_label' => $client->status_label,
@@ -861,7 +1032,7 @@ class ClientController extends Controller
                     'created_at' => $d->created_at?->format('Y-m-d H:i'),
                 ])->all(),
                 'activities' => $activities->map(fn ($a) => [
-                    'action' => $a->action,
+                    'action' => ClientActivity::LABELS[$a->action] ?? $a->action,
                     'description' => $a->description,
                     'user' => $a->user?->name,
                     'created_at' => $a->created_at?->format('Y-m-d H:i'),
@@ -905,13 +1076,16 @@ class ClientController extends Controller
                         ['الهاتف', $client->phone],
                         ['العنوان', $client->address],
                         ['الموقع الإلكتروني', $client->website],
+                        ['واتساب', $client->whatsapp],
+                        ['فيسبوك', $client->facebook],
+                        ['إنستغرام', $client->instagram],
                         ['الحالة', $client->status_label],
                         ['نوع النشاط', $client->activity_type],
                         ['الرقم الضريبي', $client->tax_number],
                     ],
                 ],
                 [
-                    'title' => 'الملفات',
+                    'title' => 'المشاريع',
                     'headers' => ['الكود', 'الاسم', 'الحالة', 'التقدم', 'المدير', 'تاريخ البدء', 'تاريخ الانتهاء'],
                     'rows' => $projects->map(fn ($p) => [
                         $p->code,
@@ -985,7 +1159,7 @@ class ClientController extends Controller
                     'title' => 'سجل النشاط',
                     'headers' => ['الإجراء', 'الوصف', 'المستخدم', 'التاريخ'],
                     'rows' => $activities->map(fn ($a) => [
-                        $a->action,
+                        ClientActivity::LABELS[$a->action] ?? $a->action,
                         $a->description,
                         $a->user?->name,
                         $a->created_at?->format('Y-m-d H:i'),

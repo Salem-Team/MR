@@ -24,6 +24,7 @@ export default [
     children: [
       { title: 'سجلات العملاء والفروع', isSection: true },
       { title: 'العملاء', to: '/clients', icon: { icon: 'tabler-users' }, permission: 'clients.view' },
+      { title: 'الصفقات', to: '/crm/deals', icon: { icon: 'tabler-heart-handshake' }, permission: 'crm.deals.view' },
       { title: 'الفروع', to: '/branches', icon: { icon: 'tabler-building' }, permission: 'branches.view' },
     ],
   },
@@ -34,7 +35,7 @@ export default [
     icon: { icon: 'tabler-briefcase' },
     children: [
       { title: 'المشاريع والمهام', isSection: true },
-      { title: 'الملفات', to: '/work/projects', icon: { icon: 'tabler-folder' }, permission: 'work.projects.view' },
+      { title: 'المشاريع', to: '/work/projects', icon: { icon: 'tabler-folder' }, permission: 'work.projects.view' },
       { title: 'المهام', to: '/work/tasks', icon: { icon: 'tabler-checklist' }, permission: 'work.tasks.view' },
       { title: 'لوحة المهام المرئية', to: ROUTES.WORK_TASKS_KANBAN, icon: { icon: 'tabler-layout-kanban' }, permission: 'work.tasks.view' },
       { title: 'الخرائط الزمنية', to: '/work/roadmap', icon: { icon: 'tabler-map-pins' }, permission: 'work.roadmap.view', showIfHasRoadmapTasks: true },
@@ -109,7 +110,7 @@ export default [
       { title: 'الذمم المدينة', to: '/finance/reports/accounts-receivable', icon: { icon: 'tabler-arrow-back-up' }, permission: 'finance.reports.view' },
       { title: 'الذمم الدائنة', to: '/finance/reports/accounts-payable', icon: { icon: 'tabler-arrow-forward-up' }, permission: 'finance.reports.view' },
       { title: 'تقرير المصروفات', to: '/finance/reports/expense-report', icon: { icon: 'tabler-report-money' }, permission: 'finance.reports.view' },
-      { title: 'ربحية الملفات', to: '/finance/reports/project-profitability', icon: { icon: 'tabler-trending-up' }, permission: 'finance.reports.view' },
+      { title: 'ربحية المشاريع', to: '/finance/reports/project-profitability', icon: { icon: 'tabler-trending-up' }, permission: 'finance.reports.view' },
       { title: 'تقرير مخصص', to: '/finance/reports/custom', icon: { icon: 'tabler-adjustments' }, permission: 'finance.reports.view' },
     ],
   },
@@ -236,14 +237,8 @@ export default [
   {
     title: 'الأدوار والصلاحيات',
     icon: { icon: 'tabler-shield' },
-    children: [
-      { title: 'لوحات وإدارة الوصول', isSection: true },
-      { title: 'لوحة إدارة الصلاحيات', to: '/permissions/dashboard', icon: { icon: 'tabler-dashboard' }, permission: 'settings.permissions.view' },
-      { title: 'لوحة الأدوار', to: '/roles/dashboard', icon: { icon: 'tabler-chart-dots' }, permission: 'settings.roles.view' },
-      { title: 'إدارة الأدوار', to: '/roles', icon: { icon: 'tabler-shield' }, permission: 'settings.roles.view' },
-      { title: 'إدارة الصلاحيات', to: '/permissions', icon: { icon: 'tabler-key' }, permission: 'settings.permissions.view' },
-      { title: 'مصفوفة الصلاحيات', to: '/permissions/matrix', icon: { icon: 'tabler-grid-dots' }, permission: 'settings.permissions.view' },
-    ],
+    to: '/roles',
+    permission: 'settings.roles.view',
   },
 
   // ─── 12. التدقيق والمراقبة ─────────────────────────────────────────
@@ -253,7 +248,6 @@ export default [
     children: [
       { title: 'السجلات والمراقبة', isSection: true },
       { title: 'سجل أحداث النظام', to: '/system-log', icon: { icon: 'tabler-history' }, permission: 'audit_logs.view' },
-      { title: 'سجل تدقيق المستخدمين', to: '/audit-logs', icon: { icon: 'tabler-file-report' }, permission: 'audit_logs.view' },
       { title: 'مراقبة الأداء', to: '/observability', icon: { icon: 'tabler-chart-dots' }, permission: 'audit_logs.view' },
     ],
   },

@@ -247,7 +247,7 @@ class EmployeeController extends Controller
 
         // Auto-generate employee code if not provided
         if (empty($validated['employee_code'])) {
-            $validated['employee_code'] = $this->generateEmployeeCode();
+            $validated['employee_code'] = User::generateEmployeeCode();
         }
 
         if ($request->user()?->shouldScopeQueriesToBranch()) {
@@ -691,18 +691,6 @@ class EmployeeController extends Controller
     }
 
     /**
-     * Generate unique employee code
-     */
-    private function generateEmployeeCode(): string
-    {
-        do {
-            $code = 'EMP'.str_pad(rand(1, 9999), 4, '0', STR_PAD_LEFT);
-        } while (User::where('employee_code', $code)->exists());
-
-        return $code;
-    }
-
-    /**
      * ربط وردية الموظف: يُستخدم عند الإنشاء والتعديل.
      * يغلق التعيينات المفتوحة التي تتقاطع مع تاريخ البداية الجديد، ثم ينشئ سجلاً فعّالاً.
      * الحضور والغياب والتأخير والإضافي يعتمدون على User::currentShift() و Attendance.
@@ -754,24 +742,25 @@ class EmployeeController extends Controller
             'file' => 'required|file|mimes:xlsx,xls,csv|max:10240',
         ]);
 
-        $import = new \App\Imports\EmployeesImport;
+        $role = Role::where('slug', 'employee')->first();
+        if ($role) {
+            RbacEscalationGuard::assertCanAssignRole($request->user(), $role);
+        }
+
+        $import = new \App\Imports\EmployeesImport(
+            $request->user()->shouldScopeQueriesToBranch() ? $request->user()->branch_id : null
+        );
         \Maatwebsite\Excel\Facades\Excel::import($import, $request->file('file'));
 
         $errors = $import->getErrors();
-        $importedCount = $import->getImportedCount();
+        $message = 'تم استيراد '.$import->getImportedCount().' موظف';
 
-        if (! empty($errors)) {
-            $errorMessage = 'تم استيراد '.$importedCount.' موظف، ولكن هناك '.count($errors).' أخطاء';
-
-            return redirect()
-                ->back()
-                ->with('warning', $errorMessage)
-                ->with('import_errors', $errors);
+        if ($errors !== []) {
+            return redirect()->back()->with('error', $message.'. لم يتم استيراد '.count($errors).': '
+                .implode(' | ', array_slice($errors, 0, 5)));
         }
 
-        return redirect()
-            ->back()
-            ->with('success', 'تم استيراد '.$importedCount.' موظف بنجاح');
+        return redirect()->back()->with('success', $message.' بنجاح');
     }
 
     /**

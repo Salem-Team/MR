@@ -8,16 +8,32 @@ $taskStatuses = ['todo' => 'قيد الانتظار', 'in_progress' => 'قيد �
 // Field: key, label, help, type (bool|int|decimal|string|select|multiselect), default, options?, min?, max?, nullable?
 return [
     'crm' => [
+        'group' => 'مسار المبيعات',
         'title' => 'إدارة العملاء',
         'subtitle' => 'العملة الافتراضية وقواعد العملاء المحتملين',
         'icon' => 'tabler-users',
+        'links' => [
+            ['group' => 'التنظيم', 'title' => 'المستخدمون', 'description' => 'حسابات الموظفين وبياناتهم', 'icon' => 'tabler-users', 'href' => '/hr/employees', 'can' => ['hr.employees.view']],
+            ['group' => 'التنظيم', 'title' => 'الأدوار والصلاحيات', 'description' => 'أدوار المستخدمين وصلاحيات كل دور', 'icon' => 'tabler-shield', 'href' => '/roles', 'can' => ['settings.roles.view']],
+            ['group' => 'التنظيم', 'title' => 'الفرق', 'description' => 'فرق المبيعات وأعضاؤها', 'icon' => 'tabler-users-group', 'href' => '/system/settings/crm-teams', 'can' => ['settings.system.view']],
+            ['group' => 'مسار المبيعات', 'title' => 'إدارة المراحل', 'description' => 'مراحل متابعة العملاء المحتملين', 'icon' => 'tabler-git-branch', 'href' => '/system/settings/crm-stages', 'can' => ['clients.manage_lead_statuses']],
+            ['group' => 'مسار المبيعات', 'title' => 'مصادر العملاء', 'description' => 'من أين يصل العملاء إليك', 'icon' => 'tabler-antenna', 'href' => '/system/settings/crm-options/lead_source', 'can' => ['settings.system.view']],
+            ['group' => 'مسار المبيعات', 'title' => 'أسباب الخسارة', 'description' => 'أسباب مقترحة عند خسارة العميل', 'icon' => 'tabler-mood-sad', 'href' => '/system/settings/crm-options/loss_reason', 'can' => ['settings.system.view']],
+            ['group' => 'مسار المبيعات', 'title' => 'الأولويات', 'description' => 'درجات أولوية العملاء', 'icon' => 'tabler-flag', 'href' => '/system/settings/crm-options/priority', 'can' => ['settings.system.view']],
+            ['group' => 'التشغيل', 'title' => 'أنواع الأنشطة', 'description' => 'تصنيف أنشطة المتابعة', 'icon' => 'tabler-activity', 'href' => '/system/settings/crm-options/activity_type', 'can' => ['settings.system.view']],
+            ['group' => 'التشغيل', 'title' => 'أنواع الاجتماعات', 'description' => 'تصنيف الاجتماعات في التقويم', 'icon' => 'tabler-calendar-event', 'href' => '/system/settings/crm-options/meeting_type', 'can' => ['settings.system.view']],
+            ['group' => 'التشغيل', 'title' => 'التوزيع التلقائي', 'description' => 'توزيع العملاء الجدد بالدور', 'icon' => 'tabler-arrows-shuffle', 'href' => '/system/settings/crm-assignment', 'can' => ['settings.system.view']],
+        ],
         'fields' => [
             ['key' => 'crm.default_currency', 'label' => 'العملة الافتراضية', 'help' => 'العملة المستخدمة افتراضيًا للعملاء.', 'type' => 'select', 'default' => 'EGP', 'options' => $currencies],
             ['key' => 'crm.unique_phone', 'label' => 'منع تكرار رقم الهاتف', 'help' => 'عدم السماح بتسجيل عميلين بنفس رقم الهاتف.', 'type' => 'bool', 'default' => false],
             ['key' => 'crm.require_loss_reason', 'label' => 'إلزام سبب الخسارة', 'help' => 'طلب سبب عند تحويل العميل المحتمل إلى خسارة.', 'type' => 'bool', 'default' => false],
+            ['key' => 'crm.allow_reopen_lost', 'label' => 'السماح بإعادة فتح العميل المفقود', 'help' => 'عند الإيقاف لا يمكن نقل العميل من مرحلة الفقد.', 'type' => 'bool', 'default' => true],
+            ['key' => 'crm.allow_leave_done', 'label' => 'السماح بنقل العميل بعد إتمام الصفقة', 'help' => 'عند الإيقاف لا يمكن نقل العميل من مرحلة الصفقة المكتملة.', 'type' => 'bool', 'default' => false],
         ],
     ],
     'projects' => [
+        'group' => 'التشغيل',
         'title' => 'إدارة المشاريع',
         'subtitle' => 'بادئات الترقيم وقواعد التقدم والتأخير',
         'icon' => 'tabler-briefcase',
@@ -30,9 +46,16 @@ return [
         ],
     ],
     'hr' => [
+        'group' => 'التشغيل',
         'title' => 'الموارد البشرية',
         'subtitle' => 'العطلة الأسبوعية والحضور والرواتب',
         'icon' => 'tabler-id-badge-2',
+        'links' => [
+            ['group' => 'التنظيم', 'title' => 'الأقسام', 'description' => 'أقسام الشركة', 'icon' => 'tabler-building', 'href' => '/hr/departments', 'can' => ['hr.departments.view']],
+            ['group' => 'التنظيم', 'title' => 'المسميات الوظيفية', 'description' => 'وظائف الموظفين', 'icon' => 'tabler-briefcase', 'href' => '/hr/designations', 'can' => ['hr.designations.view']],
+            ['group' => 'التشغيل', 'title' => 'الورديات', 'description' => 'مواعيد العمل وتوزيع الموظفين', 'icon' => 'tabler-clock', 'href' => '/hr/shifts', 'can' => ['hr.shifts.view']],
+            ['group' => 'التشغيل', 'title' => 'أنواع المكافآت', 'description' => 'أنواع التقدير والتكريم', 'icon' => 'tabler-award', 'href' => '/hr/award-types', 'can' => ['hr.appreciations.view']],
+        ],
         'fields' => [
             ['key' => 'hr.weekend_days', 'label' => 'أيام العطلة الأسبوعية', 'help' => 'الأيام التي لا تُحتسب أيام عمل.', 'type' => 'multiselect', 'default' => ['fri', 'sat'], 'options' => $days],
             ['key' => 'hr.attendance_edit_days', 'label' => 'مهلة تعديل الحضور (أيام)', 'help' => 'عدد الأيام المسموح فيها بتعديل سجل الحضور.', 'type' => 'int', 'default' => 7, 'min' => 0, 'max' => 365],
@@ -42,18 +65,28 @@ return [
         ],
     ],
     'inventory' => [
+        'group' => 'التشغيل',
         'title' => 'المخزون',
         'subtitle' => 'الرصيد السالب وحد التنبيه',
         'icon' => 'tabler-package',
+        'links' => [
+            ['group' => 'التنظيم', 'title' => 'المخازن', 'description' => 'المخازن ومواقعها', 'icon' => 'tabler-building-warehouse', 'href' => '/warehouses', 'can' => ['warehouses.main.view']],
+            ['group' => 'التنظيم', 'title' => 'إضافة صنف', 'description' => 'تسجيل صنف مخزني جديد', 'icon' => 'tabler-package', 'href' => '/inventory/items/create', 'can' => ['warehouses.main.view', 'warehouses.items.create']],
+        ],
         'fields' => [
             ['key' => 'inventory.allow_negative_stock', 'label' => 'السماح بالرصيد السالب', 'help' => 'السماح بصرف كمية أكبر من الرصيد المتاح.', 'type' => 'bool', 'default' => false],
             ['key' => 'inventory.low_stock_threshold', 'label' => 'حد انخفاض المخزون', 'help' => 'اتركه فارغًا لتعطيل التنبيه.', 'type' => 'int', 'default' => null, 'min' => 0, 'max' => 1000000, 'nullable' => true],
         ],
     ],
     'accounting' => [
+        'group' => 'التشغيل',
         'title' => 'الحسابات',
         'subtitle' => 'العملة والضريبة وبادئات المستندات',
         'icon' => 'tabler-calculator',
+        'links' => [
+            ['group' => 'التنظيم', 'title' => 'دليل الحسابات', 'description' => 'شجرة الحسابات المحاسبية', 'icon' => 'tabler-list-tree', 'href' => '/finance/chart-of-accounts', 'can' => ['finance.dashboard.view', 'finance.chart_of_accounts.view']],
+            ['group' => 'التنظيم', 'title' => 'الحسابات البنكية', 'description' => 'حسابات البنوك والخزائن', 'icon' => 'tabler-building-bank', 'href' => '/finance/bank-accounts', 'can' => ['finance.dashboard.view', 'finance.bank_accounts.view']],
+        ],
         'fields' => [
             ['key' => 'accounting.default_currency', 'label' => 'العملة الافتراضية', 'help' => 'العملة الأساسية للحسابات.', 'type' => 'select', 'default' => 'EGP', 'options' => $currencies],
             ['key' => 'accounting.default_tax_rate', 'label' => 'نسبة الضريبة الافتراضية %', 'help' => 'تُطبق افتراضيًا على المستندات.', 'type' => 'decimal', 'default' => 0, 'min' => 0, 'max' => 100],
@@ -65,6 +98,7 @@ return [
         ],
     ],
     'estimation' => [
+        'group' => 'مسار المبيعات',
         'title' => 'المقايسة',
         'subtitle' => 'بنود المقايسة والأسعار والضريبة',
         'icon' => 'tabler-ruler-measure',

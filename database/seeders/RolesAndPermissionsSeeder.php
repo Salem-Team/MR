@@ -87,7 +87,7 @@ class RolesAndPermissionsSeeder extends Seeder
                 'name' => 'Employee',
                 'name_ar' => 'موظف',
                 'description' => 'Portal employee: assigned work, HR self-service, read-only awards list, no finance admin.',
-                'description_ar' => 'موظف: ملفاته ومهامه ومهام HR الذاتية؛ عرض الجوائز للجميع دون تعديل؛ لا إدارة مالية عامة.',
+                'description_ar' => 'موظف: مشاريعه ومهامه ومهام HR الذاتية؛ عرض الجوائز للجميع دون تعديل؛ لا إدارة مالية عامة.',
                 'is_system' => false,
                 'is_active' => true,
             ]
@@ -99,7 +99,7 @@ class RolesAndPermissionsSeeder extends Seeder
                 'name' => 'Client',
                 'name_ar' => 'عميل',
                 'description' => 'Portal client: own accounts, files, tasks (view), invoices, settlements, complaints.',
-                'description_ar' => 'عميل: حساباته وملفاته ومهامه (عرض) وفواتيره وتسوياته وشكاويه حسب ربط الأدمن.',
+                'description_ar' => 'عميل: حساباته ومشاريعه ومهامه (عرض) وفواتيره وتسوياته وشكاويه حسب ربط الأدمن.',
                 'is_system' => false,
                 'is_active' => true,
             ]
@@ -237,6 +237,22 @@ class RolesAndPermissionsSeeder extends Seeder
         // Assign partner permissions (similar to staff but limited)
         $partnerRole->assignPermissions(array_column($staffPermissions, 'id'));
 
+        // المشرف: يستقبل العملاء المحتملين ويؤهلهم فقط (التأهيل والأنشطة ضمن clients.edit)
+        $moderatorRole = Role::updateOrCreate(
+            ['slug' => 'moderator'],
+            [
+                'name' => 'Moderator',
+                'name_ar' => 'مشرف العملاء المحتملين',
+                'description' => 'Receives and qualifies leads only.',
+                'description_ar' => 'يستقبل العملاء المحتملين ويؤهلهم فقط.',
+                'is_system' => false,
+                'is_active' => true,
+            ]
+        );
+        $moderatorRole->assignPermissions(array_column(array_intersect_key($permissions, array_flip([
+            'dashboard.view', 'notifications.view', 'clients.view', 'clients.create', 'clients.edit',
+        ])), 'id'));
+
         // Sync all users to user_role based on users.role column (so hasPermission works)
         $roleBySlug = [
             'superadmin' => $superadminRole,
@@ -247,6 +263,7 @@ class RolesAndPermissionsSeeder extends Seeder
             'employee' => $employeeRole,
             'client' => $clientRole,
             'partner' => $partnerRole,
+            'moderator' => $moderatorRole,
         ];
         foreach (User::all() as $user) {
             $roleSlug = $user->role;

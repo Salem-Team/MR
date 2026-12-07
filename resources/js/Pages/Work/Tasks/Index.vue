@@ -64,7 +64,7 @@ const headers = [
   { title: 'المهمة', key: 'name', minWidth: '200px' },
   { title: 'العميل', key: 'client', minWidth: '140px' },
   { title: 'الفرع', key: 'branch', minWidth: '120px' },
-  { title: 'الملف', key: 'project', minWidth: '130px' },
+  { title: 'المشروع', key: 'project', minWidth: '130px' },
   { title: 'الأولوية', key: 'priority', width: '110px' },
   { title: 'الحالة', key: 'status', width: '130px' },
   { title: 'التقدم', key: 'progress', width: '150px' },
@@ -204,7 +204,7 @@ const projectFilterItems = computed(() => {
     ? props.projects.filter(p => Number(p.client_id) === Number(selectedClient.value))
     : props.projects
   return [
-    { title: 'كل الملفات', value: '' },
+    { title: 'كل المشاريع', value: '' },
     ...list.map(p => ({ title: p.code ? `${p.name} (${p.code})` : p.name, value: p.id })),
   ]
 })
@@ -579,7 +579,7 @@ const emptyTasksDescription = computed(() =>
           <VCol cols="12" md="4">
             <VTextField
               v-model="search"
-              placeholder="بحث بالمهمة، العميل، الملف، أو المسؤول..."
+              placeholder="بحث بالمهمة، العميل، المشروع، أو المسؤول..."
               prepend-inner-icon="tabler-search"
               variant="outlined"
               class="premium-input"
@@ -626,14 +626,14 @@ const emptyTasksDescription = computed(() =>
             <VAutocomplete
               v-model="selectedProject"
               :items="projectFilterItems"
-              placeholder="تصفية حسب الملف"
+              placeholder="تصفية حسب المشروع"
               variant="outlined"
               class="premium-input"
               hide-details
               clearable
               auto-select-first
               prepend-inner-icon="tabler-folder"
-              no-data-text="لا توجد ملفات مطابقة"
+              no-data-text="لا توجد مشاريع مطابقة"
             />
           </VCol>
           <VCol cols="12" sm="6" md="3">
@@ -738,7 +738,7 @@ const emptyTasksDescription = computed(() =>
                     <VIcon icon="tabler-folder-share" size="18" class="task-meta-icon" />
                     <span class="text-truncate">{{ item.project.name }}</span>
                   </div>
-                  <span v-if="!item.project && !taskClientName(item)" class="text-caption opacity-50 d-block">غير مرتبط بملف</span>
+                  <span v-if="!item.project && !taskClientName(item)" class="text-caption opacity-50 d-block">غير مرتبط بمشروع</span>
                 </div>
                 <div class="d-flex align-center gap-3 mt-3 task-mobile-progress">
                   <VProgressLinear

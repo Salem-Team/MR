@@ -12,7 +12,7 @@ class NotifyProjectRenewalRemindersCommand extends Command
 {
     protected $signature = 'projects:notify-renewals';
 
-    protected $description = 'إشعارات تذكير تجديد/مراجعة الملفات عند تاريخ renewal_reminder_date';
+    protected $description = 'إشعارات تذكير تجديد/مراجعة المشاريع عند تاريخ renewal_reminder_date';
 
     public function handle(): int
     {
@@ -34,8 +34,8 @@ class NotifyProjectRenewalRemindersCommand extends Command
                 ->unique()
                 ->values();
 
-            $title = 'تذكير تجديد الملف';
-            $msg = 'الملف «'.$project->name.'» ('.$project->code.') يحتاج مراجعة/تجديد';
+            $title = 'تذكير تجديد المشروع';
+            $msg = 'المشروع «'.$project->name.'» ('.$project->code.') يحتاج مراجعة/تجديد';
             if ($project->renewal_note) {
                 $msg .= ' — '.$project->renewal_note;
             }
@@ -50,7 +50,7 @@ class NotifyProjectRenewalRemindersCommand extends Command
                         $title,
                         $msg,
                         $url,
-                        'فتح الملف',
+                        'فتح المشروع',
                         ['source' => 'project_renewal', 'project_id' => $project->id],
                         'high',
                         'tabler-calendar-event'

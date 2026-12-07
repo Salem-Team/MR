@@ -296,7 +296,7 @@ class BrandingService
             'websiteDescription' => 'Business management platform.',
             'exportPrefix' => 'EXPORT',
             'mobileAppName' => 'Default Company',
-            'releaseVersion' => 'v1.6.6',
+            'releaseVersion' => $this->normalizeReleaseVersion(''),
             'domain' => null,
         ];
     }

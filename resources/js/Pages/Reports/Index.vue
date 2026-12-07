@@ -64,7 +64,7 @@ const reportCategories = [
         icon: 'tabler-receipt',
       },
       {
-        title: 'ربحية الملفات',
+        title: 'ربحية المشاريع',
         description: 'تحليل الربحية لكل مشروع',
         href: '/finance/reports/project-profitability',
         icon: 'tabler-chart-pie',
@@ -115,13 +115,13 @@ const reportCategories = [
     ],
   },
   {
-    title: 'تقارير الملفات',
+    title: 'تقارير المشاريع',
     icon: 'tabler-folder',
     color: 'info',
     reports: [
       {
-        title: 'أداء الملفات',
-        description: 'تحليل أداء الملفات والربحية',
+        title: 'أداء المشاريع',
+        description: 'تحليل أداء المشاريع والربحية',
         href: '/reports/projects/performance',
         icon: 'tabler-chart-bar',
       },

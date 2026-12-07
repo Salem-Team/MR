@@ -64,7 +64,7 @@ class AuditLogsAccessTest extends TestCase
     }
 
     #[Test]
-    public function user_with_audit_logs_view_can_open_index(): void
+    public function user_with_audit_logs_view_is_redirected_to_system_log(): void
     {
         $adminRole = Role::where('slug', 'admin')->first();
         $this->assertNotNull($adminRole);
@@ -80,6 +80,6 @@ class AuditLogsAccessTest extends TestCase
             'X-Inertia-Version' => 'test',
             'Accept' => 'text/html, application/xhtml+xml',
         ]);
-        $response->assertOk();
+        $response->assertRedirect(route('system-log.index'));
     }
 }

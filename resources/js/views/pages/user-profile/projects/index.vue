@@ -110,7 +110,7 @@ function goToClient(id: number) {
           المشاريع التي أعمل عليها
         </VCardTitle>
         <VCardSubtitle class="text-body-2">
-          بيانات حية من الملفات التي أنت عضواً أو مديراً فيها
+          بيانات حية من المشاريع التي أنت عضواً أو مديراً فيها
         </VCardSubtitle>
       </VCardItem>
       <VDivider class="mx-4" />
@@ -182,7 +182,7 @@ function goToClient(id: number) {
                   <VProgressLinear :model-value="p.progress" color="primary" height="8" rounded />
                 </div>
                 <div class="d-flex align-center justify-end mt-3 text-caption text-primary">
-                  <span>فتح الملف</span>
+                  <span>فتح المشروع</span>
                   <VIcon icon="tabler-arrow-left" size="16" class="ms-1" />
                 </div>
               </VCardText>
@@ -195,7 +195,7 @@ function goToClient(id: number) {
             لا توجد مشاريع
           </div>
           <p class="text-body-2 text-medium-emphasis mb-0">
-            عند إضافتك لفريق ملف سيظهر هنا.
+            عند إضافتك لفريق مشروع سيظهر هنا.
           </p>
         </div>
       </VCardText>
@@ -210,7 +210,7 @@ function goToClient(id: number) {
           </VAvatar>
         </template>
         <VCardTitle class="text-h6 font-weight-bold">
-          ملفاتي (المهام المعينة لي)
+          مشاريعي (المهام المعينة لي)
         </VCardTitle>
         <VCardSubtitle class="text-body-2">
           اضغط للانتقال إلى تفاصيل المهمة
@@ -356,7 +356,7 @@ function goToClient(id: number) {
             لا يوجد زملاء بعد
           </div>
           <p class="text-body-2 text-medium-emphasis mb-0">
-            عند مشاركة ملفات مع فريقك ستظهر جهات الاتصال هنا.
+            عند مشاركة مشاريع مع فريقك ستظهر جهات الاتصال هنا.
           </p>
         </div>
       </VCardText>
@@ -374,7 +374,7 @@ function goToClient(id: number) {
           عملاء المشاريع
         </VCardTitle>
         <VCardSubtitle class="text-body-2">
-          أرقام العملاء المرتبطين بملفاتك
+          أرقام العملاء المرتبطين بمشاريعك
         </VCardSubtitle>
       </VCardItem>
       <VDivider class="mx-4" />
@@ -560,7 +560,7 @@ function goToClient(id: number) {
             لا توجد مستندات
           </div>
           <p class="text-body-2 text-medium-emphasis mb-0">
-            المرفقات المرتبطة بمهامك وملفاتك تظهر هنا.
+            المرفقات المرتبطة بمهامك ومشاريعك تظهر هنا.
           </p>
         </div>
       </VCardText>

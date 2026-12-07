@@ -11,7 +11,7 @@ import { useBranding } from '@/composables/useBranding'
 const { displayName, branding } = useBranding()
 
 const featuresData = [
-  { title: 'تنظيم العمليات', desc: 'إدارة العملاء والملفات والمهام في مكان واحد بوضوح.', icon: laptop },
+  { title: 'تنظيم العمليات', desc: 'إدارة العملاء والمشاريع والمهام في مكان واحد بوضوح.', icon: laptop },
   { title: 'متابعة الالتزامات', desc: 'تذكيرات ومواعيد لتقليل التأخير وتحسين الالتزام.', icon: rocket },
   { title: 'إدارة المستندات', desc: 'حفظ ومشاركة المستندات بأمان مع صلاحيات واضحة.', icon: paper },
   { title: 'فواتير ومتابعة', desc: 'إصدار الفواتير ومتابعة التحصيل بسهولة.', icon: check },
@@ -46,7 +46,7 @@ const featuresHeadline = computed(() =>
           </div>
         </div>
         <p class="text-body-1 mb-0">
-          {{ branding.websiteDescription || 'نظام متكامل لإدارة العملاء والملفات والعمليات اليومية.' }}
+          {{ branding.websiteDescription || 'نظام متكامل لإدارة العملاء والمشاريع والعمليات اليومية.' }}
         </p>
       </div>
       <VRow>

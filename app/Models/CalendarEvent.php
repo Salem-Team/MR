@@ -14,6 +14,7 @@ class CalendarEvent extends Model
 
     protected $fillable = [
         'tenant_id',
+        'meeting_type',
         'title',
         'description',
         'type',
@@ -97,7 +98,7 @@ class CalendarEvent extends Model
     {
         return match ($this->type) {
             'meeting' => 'اجتماع',
-            'project' => 'ملف',
+            'project' => 'مشروع',
             'task' => 'مهمة',
             'reminder' => 'تذكير',
             'holiday' => 'عطلة',

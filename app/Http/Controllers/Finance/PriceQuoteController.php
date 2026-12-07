@@ -5,10 +5,16 @@ namespace App\Http\Controllers\Finance;
 use App\Http\Controllers\Controller;
 use App\Http\Traits\AuthorizesCrud;
 use App\Models\Client;
+use App\Models\ClientActivity;
+use App\Models\Contract;
 use App\Models\Finance\PriceQuote;
 use App\Services\Finance\PriceQuoteCalculationService;
+use App\Services\NotificationService;
 use App\Support\Pdf\PdfExportHelper;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response as InertiaResponse;
@@ -115,18 +121,136 @@ class PriceQuoteController extends Controller
     public function show(Request $request, PriceQuote $priceQuote): InertiaResponse
     {
         $this->authorize('finance.price_quotes.view');
-        $priceQuote->load(['client:id,name,email', 'creator:id,name']);
+        $this->ensureQuoteVisibleToCurrentTenant($priceQuote);
+        $priceQuote->load(['client:id,name,email', 'creator:id,name', 'contract:id,contract_number,subject,price_quote_id']);
 
         $can = $this->crudCan($request, [
             'create' => 'finance.price_quotes.create',
             'edit' => 'finance.price_quotes.edit',
             'delete' => 'finance.price_quotes.delete',
         ]);
+        $user = $request->user();
+        $can['convert_to_contract'] = (bool) ($user && ($user->hasFullUiAccess() || $user->can('work.contracts.create')));
 
         return Inertia::render('Finance/PriceQuotes/Show', [
             'quote' => $this->serializeQuote($priceQuote),
             'can' => $can,
         ]);
+    }
+
+    /**
+     * قبول عرض السعر (مسودة/مرسلة → مقبولة).
+     */
+    public function accept(PriceQuote $priceQuote): RedirectResponse
+    {
+        $this->authorize('finance.price_quotes.edit');
+        $this->ensureQuoteVisibleToCurrentTenant($priceQuote);
+
+        if (! in_array($priceQuote->status, ['draft', 'sent'], true)) {
+            return redirect()
+                ->route('finance.price-quotes.show', $priceQuote)
+                ->with('error', 'لا يمكن قبول عرض سعر في هذه الحالة.');
+        }
+
+        $priceQuote->update(['status' => 'accepted']);
+
+        return redirect()
+            ->route('finance.price-quotes.show', $priceQuote)
+            ->with('success', 'تم قبول عرض السعر بنجاح');
+    }
+
+    /**
+     * تحويل عرض سعر مقبول إلى عقد مرة واحدة فقط.
+     */
+    public function convertToContract(PriceQuote $priceQuote): RedirectResponse
+    {
+        $this->authorize('work.contracts.create');
+        $this->ensureQuoteVisibleToCurrentTenant($priceQuote);
+
+        if (auth()->user()?->role === 'client') {
+            abort(403, 'Unauthorized: Clients cannot create contracts.');
+        }
+
+        if ($priceQuote->status !== 'accepted') {
+            throw ValidationException::withMessages([
+                'status' => 'يمكن تحويل عرض السعر المقبول فقط إلى عقد.',
+            ]);
+        }
+
+        if (! $priceQuote->client_id) {
+            throw ValidationException::withMessages([
+                'client_id' => 'عرض السعر يجب أن يكون مرتبطاً بعميل قبل التحويل إلى عقد.',
+            ]);
+        }
+
+        if ($priceQuote->contract()->exists()) {
+            throw ValidationException::withMessages([
+                'contract' => 'تم تحويل هذا العرض إلى عقد مسبقاً.',
+            ]);
+        }
+
+        $client = Client::forFinanceContext()->find($priceQuote->client_id);
+        if (! $client) {
+            throw ValidationException::withMessages([
+                'client_id' => 'العميل المرتبط بعرض السعر غير متاح.',
+            ]);
+        }
+
+        $currency = strtoupper(substr((string) ($priceQuote->currency ?: 'EGP'), 0, 3)) ?: 'EGP';
+        $subject = 'عقد من عرض سعر '.$priceQuote->quote_number;
+
+        $contract = DB::transaction(function () use ($priceQuote, $client, $currency, $subject) {
+            // Serialize concurrent converts: lock the quote, then re-check.
+            PriceQuote::whereKey($priceQuote->id)->lockForUpdate()->first();
+            if ($priceQuote->contract()->exists()) {
+                throw ValidationException::withMessages([
+                    'contract' => 'تم تحويل هذا العرض إلى عقد مسبقاً.',
+                ]);
+            }
+
+            $contract = Contract::create([
+                'tenant_id' => $client->tenant_id ?? auth()->user()?->tenant_id ?? $priceQuote->tenant_id,
+                'contract_number' => 'CNT-'.now()->format('Ymd').'-'.strtoupper(Str::random(6)),
+                'subject' => $subject,
+                'title' => $priceQuote->description ? Str::limit($priceQuote->description, 500, '') : null,
+                'client_id' => $client->id,
+                'price_quote_id' => $priceQuote->id,
+                'party_type' => 'client',
+                'party_id' => $client->id,
+                'type' => 'service',
+                'value' => $priceQuote->total,
+                'currency' => $currency,
+                'status' => 'draft',
+                'description' => $priceQuote->description,
+                'created_by' => auth()->id(),
+            ]);
+
+            ClientActivity::log(
+                $contract->client_id,
+                auth()->id(),
+                'contract_created',
+                'تم إنشاء عقد من عرض سعر '.$priceQuote->quote_number.': '.$contract->contract_number,
+                'Contract',
+                $contract->id,
+                $priceQuote->quote_number,
+                $contract->contract_number
+            );
+
+            return $contract;
+        });
+
+        NotificationService::notifyUsersWithPermission(
+            'work.contracts.view',
+            'activity',
+            'تم إنشاء عقد من عرض سعر',
+            $contract->subject.' - '.$contract->contract_number,
+            route('work.contracts.show', $contract),
+            'عرض العقد'
+        );
+
+        return redirect()
+            ->route('work.contracts.show', $contract)
+            ->with('success', 'تم تحويل عرض السعر إلى عقد بنجاح');
     }
 
     public function edit(PriceQuote $priceQuote): InertiaResponse
@@ -300,6 +424,8 @@ class PriceQuoteController extends Controller
      */
     private function serializeQuote(PriceQuote $q): array
     {
+        $linked = $q->relationLoaded('contract') ? $q->contract : $q->contract()->first();
+
         return [
             'id' => $q->id,
             'quote_number' => $q->quote_number,
@@ -327,7 +453,20 @@ class PriceQuoteController extends Controller
             'creator' => $q->creator ? ['name' => $q->creator->name] : null,
             'import_source' => $q->import_source,
             'import_legacy_id' => $q->import_legacy_id,
+            'contract' => $linked ? [
+                'id' => $linked->id,
+                'contract_number' => $linked->contract_number,
+                'subject' => $linked->subject,
+            ] : null,
         ];
+    }
+
+    private function ensureQuoteVisibleToCurrentTenant(PriceQuote $priceQuote): void
+    {
+        $userTenant = auth()->user()?->tenant_id;
+        if ($userTenant && $priceQuote->tenant_id && (int) $priceQuote->tenant_id !== (int) $userTenant) {
+            abort(404);
+        }
     }
 
     private function statusLabel(string $status): string

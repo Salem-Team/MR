@@ -83,7 +83,7 @@ const STAFF_CANDIDATES: NavCandidate[] = [
   { id: 'home', perm: 'dashboard.view', to: '/dashboard', label: 'الرئيسية', icon: 'tabler-smart-home' },
   { id: 'profile', perm: '', to: '/pages/user-profile/overview', label: 'حسابي', icon: 'tabler-user-circle' },
   { id: 'tasks', perm: 'work.tasks.view', to: '/work/tasks', label: 'المهام', icon: 'tabler-checklist' },
-  { id: 'projects', perm: 'work.projects.view', to: '/work/projects', label: 'الملفات', icon: 'tabler-folder' },
+  { id: 'projects', perm: 'work.projects.view', to: '/work/projects', label: 'المشاريع', icon: 'tabler-folder' },
   { id: 'attendance', perm: 'hr.attendance.view', to: '/hr/attendance', label: 'الحضور', icon: 'tabler-calendar-check' },
   { id: 'leaves', perm: 'hr.leaves.view', to: '/hr/leaves', label: 'الإجازات', icon: 'tabler-calendar-off' },
   { id: 'calendar', perm: 'calendar.view', to: '/calendar', label: 'التقويم', icon: 'tabler-calendar' },
@@ -99,7 +99,7 @@ interface ClientRow { id: string; perm?: string; to: string; label: string; icon
 const CLIENT_ORDER: ClientRow[] = [
   { id: 'home', to: '/dashboard', label: 'الرئيسية', icon: 'tabler-smart-home' },
   { id: 'profile', to: '/pages/user-profile/overview', label: 'حسابي', icon: 'tabler-user-circle' },
-  { id: 'projects', perm: 'work.projects.view', to: '/work/projects', label: 'الملفات', icon: 'tabler-folder' },
+  { id: 'projects', perm: 'work.projects.view', to: '/work/projects', label: 'المشاريع', icon: 'tabler-folder' },
   { id: 'tickets', perm: 'tickets.view', to: '/tickets', label: 'الشكاوي', icon: 'tabler-ticket' },
   { id: 'reports', perm: 'reports.view', to: '/reports', label: 'التقارير', icon: 'tabler-file-report' },
   { id: 'calendar', perm: 'calendar.view', to: '/calendar', label: 'التقويم', icon: 'tabler-calendar' },

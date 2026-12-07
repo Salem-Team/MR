@@ -90,12 +90,7 @@ class RbacRouteProtectionTest extends TestCase
         $admin->clearPermissionSlugsCache();
 
         $this->actingAs($admin, 'web');
-        $response = $this->get(route('permissions.matrix'), [
-            'X-Inertia' => 'true',
-            'X-Inertia-Version' => 'test',
-            'Accept' => 'text/html, application/xhtml+xml',
-        ]);
-        $response->assertOk();
+        $this->get(route('permissions.matrix'))->assertRedirect('/roles');
     }
 
     #[Test]
@@ -179,8 +174,8 @@ class RbacRouteProtectionTest extends TestCase
 
         $this->get(route('clients.index'), ['X-Inertia' => 'true', 'X-Inertia-Version' => 'test', 'Accept' => 'text/html'])->assertOk();
         $this->get(route('roles.index'), ['X-Inertia' => 'true', 'X-Inertia-Version' => 'test', 'Accept' => 'text/html'])->assertOk();
-        $this->get(route('permissions.index'), ['X-Inertia' => 'true', 'X-Inertia-Version' => 'test', 'Accept' => 'text/html'])->assertOk();
-        $this->get(route('permissions.matrix'), ['X-Inertia' => 'true', 'X-Inertia-Version' => 'test', 'Accept' => 'text/html'])->assertOk();
+        $this->get(route('permissions.index'), ['X-Inertia' => 'true', 'X-Inertia-Version' => 'test', 'Accept' => 'text/html'])->assertRedirect(route('roles.index'));
+        $this->get(route('permissions.matrix'), ['X-Inertia' => 'true', 'X-Inertia-Version' => 'test', 'Accept' => 'text/html'])->assertRedirect('/roles');
         $this->get(route('finance.index'), ['X-Inertia' => 'true', 'X-Inertia-Version' => 'test', 'Accept' => 'text/html'])->assertOk();
         $this->get(route('hr.index'), ['X-Inertia' => 'true', 'X-Inertia-Version' => 'test', 'Accept' => 'text/html'])->assertOk();
     }

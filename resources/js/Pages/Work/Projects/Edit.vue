@@ -336,12 +336,12 @@ function submit() {
                     v-model="form.renewal_note"
                     label="وصف التذكير (اختياري)"
                     rows="2"
-                    placeholder="مثال: مراجعة عقد الملف، تجديد ترخيص، موعد مع العميل…"
+                    placeholder="مثال: مراجعة عقد المشروع، تجديد ترخيص، موعد مع العميل…"
                     class="mt-3"
                     :error-messages="form.errors.renewal_note"
                   />
                   <p class="text-caption text-medium-emphasis mt-2 mb-0">
-                    يظهر الموعد في التقويم ويُرسل إشعار يوم التاريخ (مرة واحدة) لمدير الملف وأعضاء الفريق.
+                    يظهر الموعد في التقويم ويُرسل إشعار يوم التاريخ (مرة واحدة) لمدير المشروع وأعضاء الفريق.
                   </p>
                 </VCardText>
               </VCard>

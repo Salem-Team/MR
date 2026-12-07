@@ -71,7 +71,7 @@ class NotifyTaskDeadlinesCommand extends Command
             $daysLabel = $days === 1 ? 'يوم واحد' : ($days === 2 ? 'يومين' : $days.' أيام');
             $message = 'المهمة «'.$task->name.'» متأخرة منذ '.$daysLabel
                 .' (الاستحقاق: '.$task->due_date?->format('Y-m-d').')'
-                .($task->project ? ' — ملف: '.$task->project->name : '').'.';
+                .($task->project ? ' — مشروع: '.$task->project->name : '').'.';
 
             $recipients = collect([$task->assignedUser, $task->project?->projectManager])
                 ->filter(fn ($u) => $u && $u->status === 'active')

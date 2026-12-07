@@ -53,10 +53,12 @@ class ClientLeadStageTest extends TestCase
     }
 
     #[Test]
-    public function four_default_stages_exist_with_single_default(): void
+    public function default_stages_exist_with_single_default(): void
     {
         $all = LeadStatus::withoutGlobalScopes()->orderBy('sort_order')->pluck('name', 'key')->all();
-        $this->assertSame(['follow_up' => 'متابعة', 'done' => 'صفقة مكتملة', 'lost' => 'خسارة', 'no_answer' => 'لم يرد'], $all);
+        $this->assertCount(14, $all);
+        // أسماء المراحل الموجودة قبل التوسعة تبقى كما هي
+        $this->assertSame(['صفقة مكتملة', 'خسارة', 'لم يرد'], [$all['done'], $all['lost'], $all['no_answer']]);
         $this->assertSame('follow_up', LeadStatus::withoutGlobalScopes()->where('is_default', true)->sole()->key);
     }
 
@@ -113,6 +115,34 @@ class ClientLeadStageTest extends TestCase
     }
 
     #[Test]
+    public function unqualify_clears_qualification_and_requires_edit(): void
+    {
+        $user = $this->userWith(['clients.view', 'clients.edit']);
+        $client = $this->client();
+        $client->qualify($user->id);
+
+        $this->delete(route('clients.unqualify', $client), [], $this->headers())->assertSessionHasNoErrors();
+        $client->refresh();
+        $this->assertFalse($client->is_qualified);
+        $this->assertNull($client->qualified_by);
+
+        $client->qualify($user->id);
+        $this->userWith(['clients.view']);
+        $this->delete(route('clients.unqualify', $client), [], $this->headers())->assertStatus(403);
+        $this->assertTrue($client->refresh()->is_qualified);
+    }
+
+    #[Test]
+    public function index_filters_qualified_only(): void
+    {
+        $this->userWith(['clients.view']);
+        $this->client()->qualify();
+        $this->client();
+
+        $this->get(route('clients.index', ['qualified' => 1]), $this->headers())->assertJsonPath('props.clients.total', 1);
+    }
+
+    #[Test]
     public function stage_crud_requires_manage_permission(): void
     {
         $this->userWith(['clients.view', 'clients.edit']);
@@ -126,7 +156,7 @@ class ClientLeadStageTest extends TestCase
     public function manager_can_add_stage_and_only_one_default_remains(): void
     {
         $this->userWith(['clients.view', 'clients.manage_lead_statuses']);
-        $payload = ['key' => 'hot', 'name' => 'ساخن', 'sort_order' => 9, 'is_default' => true, 'is_active' => true];
+        $payload = ['key' => 'hot', 'name' => 'ساخن', 'name_en' => 'Hot', 'color' => '#0284C7', 'probability' => 20, 'expected_days' => 3, 'sort_order' => 9, 'is_default' => true, 'is_active' => true];
         $this->post(route('clients.lead-statuses.store'), $payload, $this->headers())->assertRedirect()->assertSessionHasNoErrors();
 
         $this->assertSame('hot', LeadStatus::withoutGlobalScopes()->where('is_default', true)->sole()->key);

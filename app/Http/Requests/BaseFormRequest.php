@@ -33,19 +33,16 @@ abstract class BaseFormRequest extends FormRequest
      */
     protected function mergeNormalizedClientWebsite(): void
     {
-        $website = $this->input('website');
-        if (! is_string($website)) {
-            return;
+        foreach (['website', 'facebook', 'instagram'] as $field) {
+            $value = $this->input($field);
+            if (! is_string($value)) {
+                continue;
+            }
+            $w = trim($value);
+            if ($w !== '' && ! preg_match('#^https?://#i', $w)) {
+                $w = 'https://'.ltrim($w, '/');
+            }
+            $this->merge([$field => $w === '' ? null : $w]);
         }
-        $w = trim($website);
-        if ($w === '') {
-            $this->merge(['website' => null]);
-
-            return;
-        }
-        if (! preg_match('#^https?://#i', $w)) {
-            $w = 'https://'.ltrim($w, '/');
-        }
-        $this->merge(['website' => $w]);
     }
 }

@@ -15,6 +15,7 @@ const props = defineProps<{
     title: string
     description?: string
     type: string
+    meeting_type?: string | null
     type_label: string
     start: string
     end: string
@@ -64,6 +65,7 @@ const props = defineProps<{
     }>
     stats: { event_count: number; conflict_count: number }
   }
+  meetingTypes?: string[]
   isReadOnly: boolean
   canCreate?: boolean
   canEdit?: boolean
@@ -158,7 +160,7 @@ onBeforeUnmount(() => {
 
 const eventTypes = [
   { value: 'meeting', label: 'اجتماع' },
-  { value: 'project', label: 'ملف' },
+  { value: 'project', label: 'مشروع' },
   { value: 'task', label: 'مهمة' },
   { value: 'reminder', label: 'تذكير' },
   { value: 'holiday', label: 'عطلة' },
@@ -246,6 +248,7 @@ const form = useForm({
   title: '',
   description: '',
   type: 'meeting',
+  meeting_type: null as string | null,
   start_date: '',
   end_date: '',
   color: '#997B1B',
@@ -298,6 +301,7 @@ function openEventModal(event: any) {
   form.title = event.title
   form.description = event.description || ''
   form.type = event.type
+  form.meeting_type = event.meeting_type ?? null
   form.start_date = formatDateTime(event.start)
   form.end_date = formatDateTime(event.end)
   form.color = event.color
@@ -1367,6 +1371,20 @@ const cursorDayTitle = computed(() => {
                 label="نوع الحدث"
                 required
                 :error-messages="form.errors.type"
+              />
+            </VCol>
+
+            <VCol
+              v-if="form.type === 'meeting' && (props.meetingTypes?.length || form.meeting_type)"
+              cols="12"
+              md="6"
+            >
+              <AppSelect
+                v-model="form.meeting_type"
+                :items="[...new Set([...(props.meetingTypes ?? []), ...(form.meeting_type ? [form.meeting_type] : [])])]"
+                label="نوع الاجتماع"
+                clearable
+                :error-messages="form.errors.meeting_type"
               />
             </VCol>
 

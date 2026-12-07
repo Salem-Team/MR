@@ -71,7 +71,7 @@ export const ROUTES = {
   ROLES_INDEX: '/roles',
   ROLES_DASHBOARD: '/roles/dashboard',
   ROLES_CREATE: '/roles/create',
-  PERMISSIONS_INDEX: '/permissions',
+  PERMISSIONS_INDEX: '/roles',
 
   // Calendar, Tickets, QR, Warehouses, Assets, KPIs, Custodies
   CALENDAR_INDEX: '/calendar',

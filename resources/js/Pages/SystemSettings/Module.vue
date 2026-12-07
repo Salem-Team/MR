@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { Head, Link, useForm, usePage } from '@inertiajs/vue3'
+import SettingsCardGrid from '@/components/SettingsCardGrid.vue'
 import { ROUTES } from '@/routes/app-paths'
 
 type Field = {
@@ -18,9 +19,13 @@ const props = defineProps<{
   module: { slug: string; title: string; subtitle: string }
   fields: Field[]
   canEdit: boolean
+  links: Array<{ group: string; title: string; description: string; icon: string; href: string }>
 }>()
 
 definePage({ meta: { layout: 'default' } })
+
+const sections = computed(() => [...new Set(props.links.map(l => l.group))]
+  .map(title => ({ title, cards: props.links.filter(l => l.group === title) })))
 
 const page = usePage()
 const flashSuccess = computed(() => (page.props.flash as { success?: string } | undefined)?.success)
@@ -62,7 +67,9 @@ const save = () => form.put(`${ROUTES.SYSTEM_SETTINGS}/modules/${props.module.sl
       {{ flashSuccess }}
     </VAlert>
 
-    <VCard :title="module.title">
+    <SettingsCardGrid :sections="sections" />
+
+    <VCard :title="links.length ? 'الإعدادات العامة' : module.title">
       <VCardText>
         <VRow
           v-for="f in fields"

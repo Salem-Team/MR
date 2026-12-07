@@ -376,7 +376,7 @@ class BusinessSimulationSeeder extends Seeder
                 $proj = Project::create([
                     'code' => $code,
                     'name' => ($p === 0 ? 'مراجعة وقوائم — ' : 'إقرار ضريبي — ').$client->name,
-                    'description' => 'ملف عمل مرتبط بعقد خدمات؛ بيانات محاكاة زمنية.',
+                    'description' => 'مشروع مرتبط بعقد خدمات؛ بيانات محاكاة زمنية.',
                     'client_id' => $client->id,
                     'status' => $start->lt(Carbon::now()->subMonth()) ? 'in_progress' : 'planning',
                     'start_date' => $start,
@@ -398,7 +398,7 @@ class BusinessSimulationSeeder extends Seeder
                     'start_date' => $start,
                     'end_date' => $start->copy()->addMonths(5),
                     'status' => 'active',
-                    'description' => 'أتعاب دورية ومستحقات مرتبطة بمراحل الملف.',
+                    'description' => 'أتعاب دورية ومستحقات مرتبطة بمراحل المشروع.',
                     'created_by' => $this->actor->id,
                 ]);
             }
@@ -435,7 +435,7 @@ class BusinessSimulationSeeder extends Seeder
 
                 Task::create([
                     'name' => $tpl[0].' — '.$project->code,
-                    'description' => 'مهمة ضمن ملف '.$project->name,
+                    'description' => 'مهمة ضمن مشروع '.$project->name,
                     'project_id' => $project->id,
                     'assigned_to' => $u[$ti % $u->count()]->id,
                     'priority' => $k === 0 ? 'high' : 'medium',

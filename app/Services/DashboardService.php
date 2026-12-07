@@ -495,7 +495,7 @@ class DashboardService
         $projectStatusData = [
             ['title' => 'العقود النشطة', 'amount' => $projectEarnings, 'lossProfit' => $activeContractsChange],
             [
-                'title' => 'الملفات المكتملة',
+                'title' => 'المشاريع المكتملة',
                 'amount' => (float) $projectPack['completedFilesAtEnd'],
                 'lossProfit' => $calculatePoPChange($projectPack['completedInPeriod'], $projectPack['completedPrevPeriod']),
             ],
@@ -851,7 +851,7 @@ class DashboardService
                 $s = $computedResult['projectsStats'] ?? [];
 
                 return [
-                    ['label' => 'الملفات النشطة', 'value' => $s['active_projects'] ?? 0, 'change' => $computedResult['activeProjectsChange'] ?? 0],
+                    ['label' => 'المشاريع النشطة', 'value' => $s['active_projects'] ?? 0, 'change' => $computedResult['activeProjectsChange'] ?? 0],
                     ['label' => 'إجمالي', 'value' => $s['total_projects'] ?? 0],
                 ];
             case 'work_tasks':

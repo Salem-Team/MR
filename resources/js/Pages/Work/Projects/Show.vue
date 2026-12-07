@@ -113,7 +113,7 @@ const statCards = computed(() => [
 </script>
 
 <template>
-  <Head :title="`${project.name} - تفاصيل الملف`" />
+  <Head :title="`${project.name} - تفاصيل المشروع`" />
 
   <div class="show-page-layout project-show-page" dir="rtl">
     <!-- مسار التنقل + زر الرجوع -->
@@ -130,7 +130,7 @@ const statCards = computed(() => [
       </VBtn>
       <div class="d-flex align-center gap-1 text-body-2 text-medium-emphasis min-width-0">
         <Link href="/work/projects" class="breadcrumb-link">
-          الملفات
+          المشاريع
         </Link>
         <VIcon icon="tabler-chevron-left" size="14" class="opacity-50" />
         <span class="font-weight-bold text-high-emphasis text-truncate">{{ project.code }}</span>
@@ -187,7 +187,7 @@ const statCards = computed(() => [
               variant="flat"
               @click="router.visit(`/work/projects/${project.id}/edit`)"
             >
-              تعديل الملف
+              تعديل المشروع
             </VBtn>
             <VBtn
               variant="tonal"
@@ -195,7 +195,7 @@ const statCards = computed(() => [
               prepend-icon="tabler-list"
               @click="router.visit('/work/projects')"
             >
-              كل الملفات
+              كل المشاريع
             </VBtn>
           </div>
         </div>
@@ -267,7 +267,7 @@ const statCards = computed(() => [
         <VCard class="project-surface-card mb-4 mb-md-6 fill-height" variant="flat" elevation="0">
           <VCardTitle class="d-flex align-center gap-2 pa-4">
             <VIcon icon="tabler-info-circle" color="primary" />
-            معلومات الملف
+            معلومات المشروع
           </VCardTitle>
           <VDivider />
           <VCardText class="pa-4">
@@ -323,7 +323,7 @@ const statCards = computed(() => [
                 <VIcon icon="tabler-user-star" size="20" />
               </VAvatar>
               <div class="flex-grow-1 min-width-0">
-                <span class="text-caption text-medium-emphasis d-block">مدير الملف</span>
+                <span class="text-caption text-medium-emphasis d-block">مدير المشروع</span>
                 <span class="text-body-1 font-weight-medium">{{ project.project_manager?.name || '—' }}</span>
               </div>
             </div>
@@ -356,7 +356,7 @@ const statCards = computed(() => [
                 <VIcon icon="tabler-bell-ringing" size="20" />
               </VAvatar>
               <div class="flex-grow-1 min-width-0">
-                <span class="text-caption text-medium-emphasis d-block">تذكير تجديد / مراجعة الملف</span>
+                <span class="text-caption text-medium-emphasis d-block">تذكير تجديد / مراجعة المشروع</span>
                 <span class="text-body-1 font-weight-medium">{{ formatDate(project.renewal_reminder_date) }}</span>
                 <p
                   v-if="project.renewal_note"
@@ -398,8 +398,8 @@ const statCards = computed(() => [
               v-else
               compact
               class="py-4"
-              title="لا وصف للملف"
-              description="لم يُدخل وصف نصي بعد — يمكن إضافته من صفحة تعديل الملف."
+              title="لا وصف للمشروع"
+              description="لم يُدخل وصف نصي بعد — يمكن إضافته من صفحة تعديل المشروع."
               icon="tabler-file-off"
             >
               <VBtn
@@ -409,7 +409,7 @@ const statCards = computed(() => [
                 prepend-icon="tabler-edit"
                 @click="router.visit(`/work/projects/${project.id}/edit`)"
               >
-                تعديل الملف
+                تعديل المشروع
               </VBtn>
             </DsEmptyState>
           </VCardText>
@@ -422,7 +422,7 @@ const statCards = computed(() => [
           <VCardTitle class="d-flex align-center justify-space-between flex-wrap gap-3 pa-4">
             <div class="d-flex align-center gap-2">
               <VIcon icon="tabler-paperclip" color="primary" />
-              مرفقات الملف
+              مرفقات المشروع
               <VChip v-if="projectAttachments.length" size="x-small" variant="tonal" color="primary" class="font-weight-bold">
                 {{ projectAttachments.length }}
               </VChip>
@@ -484,7 +484,7 @@ const statCards = computed(() => [
               v-else
               compact
               class="py-4"
-              title="لا مرفقات للملف"
+              title="لا مرفقات للمشروع"
               description="لم يُرفع ملف بعد — استخدم «رفع مرفق» أعلاه أو أضف المرفقات من صفحة تعديل الملف."
               icon="tabler-paperclip"
             >
@@ -507,7 +507,7 @@ const statCards = computed(() => [
                   prepend-icon="tabler-edit"
                   @click="router.visit(`/work/projects/${project.id}/edit`)"
                 >
-                  تعديل الملف
+                  تعديل المشروع
                 </VBtn>
               </div>
             </DsEmptyState>
@@ -570,7 +570,7 @@ const statCards = computed(() => [
               </VAvatar>
               <div>
                 <h3 class="text-h6 font-weight-bold mb-0">
-                  مهام الملف
+                  مهام المشروع
                 </h3>
                 <p class="text-body-2 text-medium-emphasis mb-0">
                   {{ taskStats.total }} مهمة • {{ taskStats.completed }} مكتملة • {{ taskStats.in_progress }} قيد التنفيذ
@@ -676,8 +676,8 @@ const statCards = computed(() => [
               v-else
               compact
               class="py-4 px-4"
-              title="لا مرفقات في مهام الملف"
-              description="لم تُرفع مرفقات على مهام هذا الملف بعد — أضفها من صفحة كل مهمة."
+              title="لا مرفقات في مهام المشروع"
+              description="لم تُرفع مرفقات على مهام هذا المشروع بعد — أضفها من صفحة كل مهمة."
               icon="tabler-file-analytics"
             >
               <VBtn

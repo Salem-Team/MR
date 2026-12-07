@@ -92,6 +92,6 @@ export function buildTaskContextLines(task: TaskListItem): string[] {
   if (branch)
     lines.push(`الفرع: ${branch}`)
   if (task.project?.name)
-    lines.push(`الملف: ${task.project.name}`)
+    lines.push(`المشروع: ${task.project.name}`)
   return lines
 }

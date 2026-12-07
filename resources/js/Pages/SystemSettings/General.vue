@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, watch } from 'vue'
-import { Head, useForm, usePage } from '@inertiajs/vue3'
+import { Head, router, useForm, usePage } from '@inertiajs/vue3'
 import { usePermission } from '@/composables/usePermission'
 import { ROUTES } from '@/routes/app-paths'
 
@@ -69,11 +69,19 @@ const modeChip = computed(() =>
 </script>
 
 <template>
-  <Head title="إعدادات النظام — ترقيم الملفات" />
+  <Head title="إعدادات النظام — ترقيم المشاريع وملفات التسوية" />
   <div
     dir="rtl"
     class="system-settings-page"
   >
+    <VBtn
+      variant="text"
+      prepend-icon="tabler-arrow-right"
+      class="mb-2"
+      @click="router.visit(ROUTES.SYSTEM_SETTINGS)"
+    >
+      كل الإعدادات
+    </VBtn>
     <VAlert
       v-if="flashSuccess"
       type="success"
@@ -141,7 +149,7 @@ const modeChip = computed(() =>
               إعدادات النظام
             </h1>
             <p class="text-body-2 text-medium-emphasis mb-0">
-              تحكم في سياسة ترقيم ملفات التسوية وملفات العمل عند وجود أكثر من فرع
+              تحكم في سياسة ترقيم ملفات التسوية والمشاريع عند وجود أكثر من فرع
             </p>
           </div>
         </div>
@@ -174,7 +182,7 @@ const modeChip = computed(() =>
               size="20"
             />
           </VAvatar>
-          ترقيم الملفات والفروع
+          ترقيم المشاريع وملفات التسوية والفروع
         </VCardTitle>
         <VDivider class="mx-4" />
         <VCardText class="d-flex flex-column gap-5 pt-4">
@@ -186,7 +194,7 @@ const modeChip = computed(() =>
               <p class="text-body-2 text-medium-emphasis mb-0">
                 عند التعطيل (الافتراضي): يستمر الترقيم عبر كل الفروع لنفس السنة
                 (مثال: فرع أ → 2026-0001 ثم فرع ب → 2026-0002).
-                عند التفعيل: كل فرع له تسلسل مستقل يبدأ من 0001 من أول ملف لذلك الفرع
+                عند التفعيل: كل فرع له تسلسل مستقل يبدأ من 0001 من أول مشروع أو ملف لذلك الفرع
                 (الفروع الحالية تكمل من آخر رقم لديها — لا يُعاد ضبط الأرقام القديمة).
               </p>
             </div>
@@ -208,9 +216,9 @@ const modeChip = computed(() =>
             density="comfortable"
             class="mb-0"
           >
-            ينطبق على ملفات التسوية (مثل 2026-0001) وملفات العمل (مثل PRJ-2026-0001)
+            ينطبق على ملفات التسوية (مثل 2026-0001) والمشاريع (مثل PRJ-2026-0001)
             عند ترك الرقم فارغاً للإنشاء التلقائي.
-            تغيير الإعداد لا يعدّل الأرقام الحالية — يؤثر فقط على الملفات الجديدة.
+            تغيير الإعداد لا يعدّل الأرقام الحالية — يؤثر فقط على المشاريع والملفات الجديدة.
           </VAlert>
 
           <div

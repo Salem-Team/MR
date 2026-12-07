@@ -2,13 +2,16 @@
 
 namespace App\Models\Finance;
 
+use App\Models\Concerns\BelongsToTenant;
 use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Database\Eloquent\SoftDeletes;
 
 class PriceQuote extends Model
 {
+    use BelongsToTenant;
     use SoftDeletes;
 
     protected $fillable = [
@@ -73,7 +76,9 @@ class PriceQuote extends Model
         $year = Carbon::now()->format('Y');
         $base = (string) \App\Models\ModuleSetting::get('estimation.price_quote_prefix', 'PSQ-');
         $prefix = $base.$year.'-';
-        $last = static::query()
+        // quote_number is unique across all tenants and includes soft-deleted rows
+        $last = static::withTrashed()
+            ->withoutGlobalScope('tenant')
             ->where('quote_number', 'like', $prefix.'%')
             ->orderByDesc('id')
             ->value('quote_number');
@@ -99,6 +104,12 @@ class PriceQuote extends Model
     public function creator(): BelongsTo
     {
         return $this->belongsTo(\App\Models\User::class, 'created_by');
+    }
+
+    /** العقد النشط المرتبط بهذا العرض (إن وُجد ولم يُحذف) */
+    public function contract(): HasOne
+    {
+        return $this->hasOne(\App\Models\Contract::class, 'price_quote_id');
     }
 
     public function scopeSearch($query, ?string $search)

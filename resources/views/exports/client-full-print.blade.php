@@ -209,6 +209,18 @@
                 <td>{{ $client['website'] ?? '' }}</td>
             </tr>
             <tr>
+                <td class="label">واتساب</td>
+                <td>{{ $client['whatsapp'] ?? '' }}</td>
+                <td class="label">فيسبوك</td>
+                <td>{{ $client['facebook'] ?? '' }}</td>
+            </tr>
+            <tr>
+                <td class="label">إنستغرام</td>
+                <td>{{ $client['instagram'] ?? '' }}</td>
+                <td></td>
+                <td></td>
+            </tr>
+            <tr>
                 <td class="label">الرقم الضريبي</td>
                 <td>{{ $client['tax_number'] ?? '' }}</td>
                 <td class="label">نوع النشاط</td>
@@ -224,7 +236,7 @@
         <table class="stats-row">
             <tr>
                 <td>
-                    <div class="stat-label">عدد الملفات</div>
+                    <div class="stat-label">عدد المشاريع</div>
                     <div class="stat-value">{{ $stats['projects_count'] ?? 0 }}</div>
                 </td>
                 <td>
@@ -253,7 +265,7 @@
             </tr>
         </table>
 
-        <h2 class="section-title">الملفات</h2>
+        <h2 class="section-title">المشاريع</h2>
         <table class="data-table">
             <thead>
                 <tr>

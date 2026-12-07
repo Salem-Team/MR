@@ -21,7 +21,7 @@ const ROUTE_FALLBACKS: Record<string, string> = {
   'account.settings': '/account/settings',
   'account.security': '/account/security',
   'roles.index': '/roles',
-  'permissions.index': '/permissions',
+  'permissions.index': '/roles',
   'landing.contacts.index': '/landing/contacts',
   'landing.trust.index': '/landing/trust',
   'landing.content.index': '/landing/content',

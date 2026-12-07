@@ -1,9 +1,23 @@
 <script setup lang="ts">
 import { Head, router, useForm } from '@inertiajs/vue3'
-import { ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 import axios from 'axios'
 import { formatDate } from '@/utils/date'
+import { useDialog } from '@/composables/useDialog'
 import DsEmptyState from '@/components/ds/DsEmptyState.vue'
+
+type ScheduleRow = {
+  id?: number | null
+  title: string
+  percentage: number | null
+  amount: number | null
+  amountFromPct?: boolean
+  due_date: string | null
+  milestone: string | null
+  status: string
+  status_label?: string
+  sort_order?: number
+}
 
 const props = defineProps<{
   contract: {
@@ -30,6 +44,10 @@ const props = defineProps<{
     terms: string | null
     created_at: string
     updated_at: string
+    price_quote?: { id: number; quote_number: string } | null
+    payment_schedules?: ScheduleRow[]
+    payment_schedule_total?: number
+    payment_schedule_matches_value?: boolean
     attachments?: Array<{
       id: number
       original_filename: string
@@ -39,9 +57,114 @@ const props = defineProps<{
       download_url: string
     }>
   }
+  can?: { edit?: boolean }
 }>()
 
 const attachments = () => props.contract.attachments ?? []
+const canEdit = computed(() => Boolean(props.can?.edit))
+const { showConfirm, showAlert } = useDialog()
+
+const scheduleStatusOptions = [
+  { value: 'pending', title: 'قيد الانتظار' },
+  { value: 'due', title: 'مستحق' },
+  { value: 'paid', title: 'مدفوع' },
+  { value: 'cancelled', title: 'ملغي' },
+]
+
+function cloneSchedule(rows?: ScheduleRow[]): ScheduleRow[] {
+  return (rows ?? []).map(r => ({
+    id: r.id ?? null,
+    title: r.title ?? '',
+    percentage: r.percentage ?? null,
+    amount: r.amount ?? null,
+    due_date: r.due_date ?? null,
+    milestone: r.milestone ?? null,
+    status: r.status || 'pending',
+    status_label: r.status_label,
+  }))
+}
+
+const scheduleRows = ref<ScheduleRow[]>(cloneSchedule(props.contract.payment_schedules))
+const isSavingSchedule = ref(false)
+const scheduleErrors = ref<Record<string, string>>({})
+
+watch(() => props.contract.payment_schedules, (rows) => {
+  scheduleRows.value = cloneSchedule(rows)
+}, { deep: true })
+
+const scheduleDraftTotal = computed(() =>
+  Math.round(scheduleRows.value.reduce((sum, row) => sum + (Number(row.amount) || 0), 0) * 100) / 100,
+)
+
+function onPercentageInput(row: ScheduleRow, value: unknown) {
+  const contractValue = Number(props.contract.value)
+  if (value === '' || value === null || !contractValue)
+    return
+  row.amount = Math.round(contractValue * Number(value)) / 100
+  row.amountFromPct = true
+}
+
+function onAmountInput(row: ScheduleRow, value: unknown) {
+  row.amountFromPct = false
+  const contractValue = Number(props.contract.value)
+  if (value === '' || value === null || !contractValue)
+    return
+  row.percentage = Math.round((Number(value) / contractValue) * 1000000) / 10000
+}
+
+function addScheduleRow() {
+  scheduleRows.value.push({
+    id: null,
+    title: '',
+    percentage: null,
+    amount: null,
+    due_date: null,
+    milestone: null,
+    status: 'pending',
+  })
+}
+
+async function removeScheduleRow(index: number) {
+  const row = scheduleRows.value[index]
+  if (row?.status === 'paid') {
+    showAlert('لا يمكن حذف دفعة مدفوعة.', 'warning')
+    return
+  }
+  if (!(await showConfirm({
+    title: 'حذف دفعة',
+    message: 'هل تريد إزالة هذا الصف من جدول الدفعات؟',
+    confirmText: 'حذف',
+    cancelText: 'إلغاء',
+    variant: 'danger',
+  })))
+    return
+  scheduleRows.value.splice(index, 1)
+}
+
+function saveSchedule() {
+  isSavingSchedule.value = true
+  scheduleErrors.value = {}
+  router.put(`/work/contracts/${props.contract.id}/payment-schedule`, {
+    rows: scheduleRows.value.map(row => ({
+      id: row.id || null,
+      title: row.title,
+      percentage: row.percentage,
+      // null lets the server derive it from the percentage and absorb rounding cents
+      amount: row.amountFromPct ? null : row.amount,
+      due_date: row.due_date || null,
+      milestone: row.milestone || null,
+      status: row.status,
+    })),
+  }, {
+    preserveScroll: true,
+    onError: (errors) => {
+      scheduleErrors.value = errors as Record<string, string>
+    },
+    onFinish: () => {
+      isSavingSchedule.value = false
+    },
+  })
+}
 
 const isUploadDialogVisible = ref(false)
 const attachmentUploadForm = useForm({
@@ -415,6 +538,24 @@ function getActivityColor(action: string) {
               </VCol>
             </VRow>
 
+            <div
+              v-if="contract.price_quote"
+              class="mb-8"
+            >
+              <div class="text-caption font-weight-bold opacity-50 mb-4 uppercase tracking-widest">
+                عرض السعر المرتبط
+              </div>
+              <VBtn
+                color="info"
+                variant="tonal"
+                prepend-icon="tabler-file-text"
+                class="premium-btn"
+                @click="router.visit(`/finance/price-quotes/${contract.price_quote.id}`)"
+              >
+                {{ contract.price_quote.quote_number }}
+              </VBtn>
+            </div>
+
             <div class="mb-8">
               <div class="text-caption font-weight-bold opacity-50 mb-4 uppercase tracking-widest">
                 وصف العقد والنطاق
@@ -435,6 +576,190 @@ function getActivityColor(action: string) {
                   {{ contract.terms || 'لا توجد شروط خاصة إضافية مسجلة.' }}
                 </p>
               </VCard>
+            </div>
+          </VCardText>
+        </VCard>
+
+        <!-- Payment schedule -->
+        <VCard class="glass-card mb-8">
+          <VCardText class="pa-8">
+            <div class="d-flex align-center justify-space-between mb-6 flex-wrap gap-4">
+              <div class="premium-section-header">
+                <VIcon icon="tabler-calendar-dollar" class="me-2 text-primary" />
+                <span class="text-h5 font-weight-bold tracking-normal">جدول الدفعات</span>
+              </div>
+              <div
+                v-if="canEdit"
+                class="d-flex flex-wrap gap-2"
+              >
+                <VBtn
+                  color="secondary"
+                  variant="tonal"
+                  prepend-icon="tabler-plus"
+                  class="premium-btn"
+                  @click="addScheduleRow"
+                >
+                  إضافة دفعة
+                </VBtn>
+                <VBtn
+                  color="primary"
+                  prepend-icon="tabler-device-floppy"
+                  class="premium-btn"
+                  :loading="isSavingSchedule"
+                  @click="saveSchedule"
+                >
+                  حفظ الجدول
+                </VBtn>
+              </div>
+            </div>
+
+            <VAlert
+              v-if="contract.payment_schedules?.length && contract.payment_schedule_matches_value === false"
+              type="warning"
+              variant="tonal"
+              class="mb-4"
+              border="start"
+            >
+              تنبيه: مجموع جدول الدفعات لا يطابق قيمة العقد الحالية. راجع الجدول بعد تغيير قيمة العقد.
+            </VAlert>
+
+            <VAlert
+              v-if="scheduleErrors.rows"
+              type="error"
+              variant="tonal"
+              class="mb-4"
+            >
+              {{ scheduleErrors.rows }}
+            </VAlert>
+
+            <div
+              v-if="scheduleRows.length === 0"
+              class="mb-2"
+            >
+              <DsEmptyState
+                title="لا يوجد جدول دفعات"
+                description="أضف دفعات بنسبة أو مبلغ مع تاريخ استحقاق أو معلم."
+              />
+            </div>
+
+            <div
+              v-else
+              class="table-responsive"
+            >
+              <VTable class="schedule-table">
+                <thead>
+                  <tr>
+                    <th>العنوان</th>
+                    <th>النسبة %</th>
+                    <th>المبلغ</th>
+                    <th>تاريخ الاستحقاق</th>
+                    <th>المعلم</th>
+                    <th>الحالة</th>
+                    <th v-if="canEdit" />
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr
+                    v-for="(row, index) in scheduleRows"
+                    :key="row.id ?? `new-${index}`"
+                  >
+                    <td style="min-width: 140px">
+                      <VTextField
+                        v-if="canEdit && row.status !== 'paid'"
+                        v-model="row.title"
+                        density="compact"
+                        hide-details
+                        placeholder="عنوان الدفعة"
+                      />
+                      <span v-else>{{ row.title }}</span>
+                    </td>
+                    <td style="min-width: 100px">
+                      <VTextField
+                        v-if="canEdit && row.status !== 'paid'"
+                        v-model.number="row.percentage"
+                        type="number"
+                        @update:model-value="onPercentageInput(row, $event)"
+                        density="compact"
+                        hide-details
+                      />
+                      <span v-else>{{ row.percentage ?? '—' }}</span>
+                    </td>
+                    <td style="min-width: 120px">
+                      <VTextField
+                        v-if="canEdit && row.status !== 'paid'"
+                        v-model.number="row.amount"
+                        type="number"
+                        @update:model-value="onAmountInput(row, $event)"
+                        density="compact"
+                        hide-details
+                      />
+                      <span v-else>{{ row.amount != null ? new Intl.NumberFormat('ar-SA', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(row.amount) : '—' }}</span>
+                    </td>
+                    <td style="min-width: 140px">
+                      <VTextField
+                        v-if="canEdit && row.status !== 'paid'"
+                        v-model="row.due_date"
+                        type="date"
+                        density="compact"
+                        hide-details
+                      />
+                      <span v-else>{{ row.due_date ? formatDate(row.due_date) : '—' }}</span>
+                    </td>
+                    <td style="min-width: 120px">
+                      <VTextField
+                        v-if="canEdit && row.status !== 'paid'"
+                        v-model="row.milestone"
+                        density="compact"
+                        hide-details
+                        placeholder="معلم"
+                      />
+                      <span v-else>{{ row.milestone || '—' }}</span>
+                    </td>
+                    <td style="min-width: 140px">
+                      <VSelect
+                        v-if="canEdit && row.status !== 'paid'"
+                        v-model="row.status"
+                        :items="scheduleStatusOptions"
+                        item-title="title"
+                        item-value="value"
+                        density="compact"
+                        hide-details
+                        :menu-props="{ maxHeight: 240 }"
+                      >
+                        <template #selection="{ item }">
+                          {{ item.title }}
+                        </template>
+                      </VSelect>
+                      <VChip
+                        v-else
+                        size="small"
+                        label
+                        :color="row.status === 'paid' ? 'success' : row.status === 'due' ? 'warning' : 'secondary'"
+                      >
+                        {{ row.status_label || scheduleStatusOptions.find(s => s.value === row.status)?.title || row.status }}
+                      </VChip>
+                    </td>
+                    <td
+                      v-if="canEdit"
+                      class="text-center"
+                    >
+                      <VBtn
+                        v-if="row.status !== 'paid'"
+                        icon="tabler-trash"
+                        variant="text"
+                        color="error"
+                        size="small"
+                        @click="removeScheduleRow(index)"
+                      />
+                    </td>
+                  </tr>
+                </tbody>
+              </VTable>
+            </div>
+
+            <div class="d-flex justify-space-between flex-wrap gap-2 mt-4 text-body-1">
+              <span>مجموع الجدول: <strong>{{ new Intl.NumberFormat('ar-SA', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(scheduleDraftTotal) }} {{ contract.currency }}</strong></span>
+              <span>قيمة العقد: <strong>{{ contract.value != null ? new Intl.NumberFormat('ar-SA', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(Number(contract.value)) : '—' }} {{ contract.currency }}</strong></span>
             </div>
           </VCardText>
         </VCard>

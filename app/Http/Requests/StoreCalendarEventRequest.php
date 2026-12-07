@@ -14,6 +14,13 @@ class StoreCalendarEventRequest extends BaseFormRequest
         return true;
     }
 
+    protected function prepareForValidation(): void
+    {
+        if ($this->has('type') && $this->input('type') !== 'meeting') {
+            $this->merge(['meeting_type' => null]);
+        }
+    }
+
     /**
      * Get the validation rules that apply to the request.
      *
@@ -26,6 +33,7 @@ class StoreCalendarEventRequest extends BaseFormRequest
             'description' => ['nullable', 'string'],
             'type' => ['required', 'string', Rule::in(['meeting', 'project', 'task', 'reminder', 'holiday', 'other'])],
             'start_date' => ['required', 'date'],
+            'meeting_type' => ['nullable', 'string', \App\Models\CrmOption::activeRule('meeting_type', null)],
             'end_date' => ['required', 'date', 'after:start_date'],
             'color' => ['nullable', 'string', 'max:7'],
             'all_day' => ['boolean'],

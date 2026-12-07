@@ -22,7 +22,7 @@ class SystemSettingController extends Controller
 
         return Inertia::render('SystemSettings/Index', [
             'modules' => collect(config('module_settings'))
-                ->map(fn ($m, $slug) => ['slug' => $slug, 'title' => $m['title'], 'subtitle' => $m['subtitle'], 'icon' => $m['icon']])
+                ->map(fn ($m, $slug) => ['slug' => $slug, 'title' => $m['title'], 'subtitle' => $m['subtitle'], 'icon' => $m['icon'], 'group' => $m['group']])
                 ->values(),
         ]);
     }
@@ -45,6 +45,10 @@ class SystemSettingController extends Controller
                 'value' => ModuleSetting::get($f['key']),
             ])->values(),
             'canEdit' => request()->user()?->can('settings.system.edit') ?? false,
+            'links' => collect($def['links'] ?? [])
+                ->filter(fn ($l) => collect($l['can'])->every(fn ($p) => request()->user()?->can($p)))
+                ->map(fn ($l) => collect($l)->except('can'))
+                ->values(),
         ]);
     }
 

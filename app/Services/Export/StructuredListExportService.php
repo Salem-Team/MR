@@ -512,7 +512,7 @@ class StructuredListExportService
     {
         $user = User::find($this->userId);
         if (! $user) {
-            return ['title' => 'تقرير الملفات', 'columns' => [], 'rows' => [], 'filters' => $this->params, 'filename' => 'projects_'.now()->format('Y-m-d_H-i-s').'.pdf'];
+            return ['title' => 'تقرير المشاريع', 'columns' => [], 'rows' => [], 'filters' => $this->params, 'filename' => 'projects_'.now()->format('Y-m-d_H-i-s').'.pdf'];
         }
 
         $query = Project::with(['client.branch:id,name', 'client', 'projectManager', 'teamMembers'])
@@ -588,7 +588,7 @@ class StructuredListExportService
             ];
         })->all();
 
-        return ['title' => 'تقرير الملفات', 'columns' => $headers, 'rows' => $rows, 'filters' => $this->params, 'filename' => 'projects_'.now()->format('Y-m-d_H-i-s').'.pdf'];
+        return ['title' => 'تقرير المشاريع', 'columns' => $headers, 'rows' => $rows, 'filters' => $this->params, 'filename' => 'projects_'.now()->format('Y-m-d_H-i-s').'.pdf'];
     }
 
     private function getTasksData(int $limit): array
@@ -680,7 +680,7 @@ class StructuredListExportService
                 'المهمة',
                 'العميل',
                 'الفرع',
-                'الملف',
+                'المشروع',
                 'المسؤول',
                 'الحالة',
                 'الأولوية',
@@ -780,7 +780,7 @@ class StructuredListExportService
             'search' => 'بحث',
             'status' => 'الحالة',
             'priority' => 'الأولوية',
-            'project_id' => 'الملف',
+            'project_id' => 'المشروع',
             'client_id' => 'العميل',
             'government_entity' => 'الجهة',
             'city' => 'المدينة',
@@ -1171,8 +1171,11 @@ class StructuredListExportService
             'الحالة',
             'نوع النشاط',
             'الموقع الإلكتروني',
+            'واتساب',
+            'فيسبوك',
+            'إنستغرام',
             'الرقم الضريبي',
-            'الملفات',
+            'المشاريع',
             'العقود',
             'الفواتير',
             'التذاكر',
@@ -1192,6 +1195,9 @@ class StructuredListExportService
                 $client->status_label ?? $client->status,
                 $client->activity_type,
                 $client->website,
+                $client->whatsapp,
+                $client->facebook,
+                $client->instagram,
                 $client->tax_number,
                 $client->projects_count ?? 0,
                 $client->contracts_count ?? 0,
