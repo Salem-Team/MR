@@ -43,7 +43,6 @@ class SidebarLinksTest extends TestCase
             ['path' => '/dashboard', 'name' => 'لوحة التحكم'],
             ['path' => '/site/contact-infos', 'name' => 'معلومات الاتصال للموقع'],
             ['path' => '/site/services', 'name' => 'خدمات اللاندينغ'],
-            ['path' => '/notifications/history', 'name' => 'سجل الإشعارات'],
             ['path' => '/landing/contacts', 'name' => 'رسائل الموقع'],
             ['path' => '/permissions/dashboard', 'name' => 'لوحة إدارة الصلاحيات'],
             ['path' => '/roles/dashboard', 'name' => 'لوحة الصلاحيات'],

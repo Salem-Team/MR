@@ -2,21 +2,20 @@ import { ROUTES } from '@/routes/app-paths'
 
 /**
  * Sidebar — SaaS: موديولات + أقسام (isSection) + صلاحيات لكل رابط.
- * الترتيب: الرئيسية → العملاء والفروع → إدارة العمل → المالية → الموارد البشرية
+ * الترتيب: لوحة التحكم → العملاء والفروع → إدارة العمل → المالية → الموارد البشرية
  * → المخازن والأصول → أدوات يومية (تقويم/شكاوى) → إدارة الموقع → التقارير الشاملة
  * → الأدوار والصلاحيات → التدقيق والمراقبة → الإعدادات الشخصية.
  * العناوين المعروضة للمستخدم: عربي فقط (بدون اختصارات لاتينية في واجهة السايدبار).
  * الأيقونات: Tabler فقط (tabler-*).
  */
 export default [
-  // ─── 1. الرئيسية ─────────────────────────────────────────────────────
+  // ─── 1. لوحة التحكم ──────────────────────────────────────────────────
   {
-    title: 'الرئيسية',
+    title: 'لوحة التحكم',
     icon: { icon: 'tabler-smart-home' },
     children: [
       { title: 'لوحة التحكم والتشغيل', isSection: true },
       { title: 'لوحة التحكم', to: ROUTES.DASHBOARD, icon: { icon: 'tabler-dashboard' }, permission: 'dashboard.view' },
-      { title: 'سجل الإشعارات', to: '/notifications/history', icon: { icon: 'tabler-bell' }, permission: 'notifications.view' },
     ],
   },
 
@@ -41,6 +40,13 @@ export default [
       { title: 'المهام', to: '/work/tasks', icon: { icon: 'tabler-checklist' }, permission: 'work.tasks.view' },
       { title: 'لوحة المهام المرئية', to: ROUTES.WORK_TASKS_KANBAN, icon: { icon: 'tabler-layout-kanban' }, permission: 'work.tasks.view' },
       { title: 'الخرائط الزمنية', to: '/work/roadmap', icon: { icon: 'tabler-map-pins' }, permission: 'work.roadmap.view', showIfHasRoadmapTasks: true },
+      { title: 'المقايسات', isSection: true },
+      {
+        title: 'المقايسات',
+        to: '/finance/price-quotes',
+        icon: { icon: 'tabler-ruler-measure' },
+        permissionsAny: ['finance.price_quotes.view', 'finance.estimates.view', 'finance.proposals.view'],
+      },
       { title: 'التعاقدات', isSection: true },
       { title: 'العقود', to: '/work/contracts', icon: { icon: 'tabler-file-text' }, permission: 'work.contracts.view' },
     ],
@@ -72,9 +78,9 @@ export default [
       { title: 'المستندات التجارية', isSection: true },
       { title: 'الفواتير', to: '/finance/invoices', icon: { icon: 'tabler-file-text' }, permission: 'finance.invoices.view' },
       {
-        title: 'عروض الأسعار',
+        title: 'المقايسات وعروض الأسعار',
         to: '/finance/price-quotes',
-        icon: { icon: 'tabler-file-invoice' },
+        icon: { icon: 'tabler-ruler-measure' },
         permissionsAny: ['finance.price_quotes.view', 'finance.estimates.view', 'finance.proposals.view'],
       },
       { title: 'الفواتير الحكومية', to: '/finance/government-invoices', icon: { icon: 'tabler-building-bank' }, permission: 'finance.government_invoices.view' },
