@@ -221,6 +221,7 @@ function submit() {
           <VCol cols="12">
             <AppTextField
               v-model="form.phone"
+              type="tel"
               label="الهاتف"
               placeholder="+20 123 456 7890"
               :error-messages="form.errors.phone"
@@ -229,6 +230,7 @@ function submit() {
           <VCol cols="12" md="6">
             <AppTextField
               v-model="form.whatsapp"
+              type="tel"
               label="واتساب"
               placeholder="01012345678"
               :error-messages="form.errors.whatsapp"
@@ -480,7 +482,7 @@ function submit() {
               </div>
               <div v-for="[label, value] in section.rows" :key="label" class="d-flex justify-space-between gap-4 py-1">
                 <span class="text-body-2 text-medium-emphasis flex-shrink-0">{{ label }}</span>
-                <span class="text-body-2 font-weight-medium wizard-value">{{ value }}</span>
+                <span class="text-body-2 font-weight-medium wizard-value" dir="auto">{{ value }}</span>
               </div>
               <div v-if="!section.rows.length" class="text-body-2 text-disabled">
                 لم تُضف

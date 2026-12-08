@@ -432,6 +432,7 @@ const goBack = () => router.visit(`/leads/${props.client.id}`)
                 >
                   <AppTextField
                     v-model="form.phone"
+                    type="tel"
                     label="رقم الهاتف"
                     placeholder="+20 123 456 7890"
                     :error-messages="form.errors.phone"
@@ -508,6 +509,7 @@ const goBack = () => router.visit(`/leads/${props.client.id}`)
                 <VCol cols="12" md="4">
                   <AppTextField
                     v-model="form.whatsapp"
+                    type="tel"
                     label="واتساب"
                     placeholder="01012345678"
                     :error-messages="form.errors.whatsapp"

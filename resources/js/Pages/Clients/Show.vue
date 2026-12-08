@@ -1136,7 +1136,7 @@ async function toggleQualified(qualified: boolean) {
                       </div>
                       <div class="d-flex flex-column">
                         <span class="text-caption client-label">رقم الهاتف</span>
-                        <span class="text-body-1 font-weight-bold text-success">{{ client.phone }}</span>
+                        <bdi dir="ltr" class="text-body-1 font-weight-bold text-success">{{ client.phone }}</bdi>
                       </div>
                     </div>
 
@@ -1288,6 +1288,7 @@ async function toggleQualified(qualified: boolean) {
                 <ClientJourney
                   :client-id="client.id"
                   :stages="journey ?? []"
+                  :documents="documents"
                   :can-edit="hasPermission('clients.edit')"
                 />
               </VCol>

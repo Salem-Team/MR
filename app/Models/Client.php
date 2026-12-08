@@ -74,9 +74,14 @@ class Client extends Model
             }
         });
 
-        // التوزيع التلقائي (إن كان مفعلًا) لكل مسارات الإنشاء
+        // العميل الجديد يذهب للمشرف ليوزعه يدويًا؛ التوزيع التلقائي يعمل فقط إن لم يوجد مشرف نشط
         static::creating(function (Client $client) {
-            $client->assigned_to ??= CrmAutoAssignment::nextAssignee($client->tenant_id);
+            // عند تعدد المشرفين: الأقل عملاءً
+            $client->assigned_to ??= User::query()->withoutGlobalScope('tenant')
+                ->where('tenant_id', $client->tenant_id)->where('status', 'active')->where('role', 'moderator')
+                ->orderBy(static::query()->selectRaw('count(*)')->whereColumn('clients.assigned_to', 'users.id'))
+                ->orderBy('id')->value('id')
+                ?? CrmAutoAssignment::nextAssignee($client->tenant_id);
         });
 
         // قواعد الانتقال هنا لتسري على كل مسار يغيّر المرحلة
@@ -401,18 +406,18 @@ class Client extends Model
      */
     public function scopeWhereAccessibleToEmployeeViaProjects(Builder $query, User $user): Builder
     {
-        return $query->whereHas('projects', function ($p) use ($user) {
+        return $query->where(fn ($q) => $q->where('clients.assigned_to', $user->id)->orWhereHas('projects', function ($p) use ($user) {
             $p->where(function ($p2) use ($user) {
                 $p2->where('project_manager_id', $user->id)
                     ->orWhere('created_by', $user->id)
                     ->orWhereHas('teamMembers', fn ($tm) => $tm->where('users.id', $user->id));
             });
-        });
+        }));
     }
 
     public function isAccessibleToEmployeeViaProjects(User $user): bool
     {
-        return $this->projects()
+        return (int) $this->assigned_to === (int) $user->id || $this->projects()
             ->where(function ($p) use ($user) {
                 $p->where('project_manager_id', $user->id)
                     ->orWhere('created_by', $user->id)

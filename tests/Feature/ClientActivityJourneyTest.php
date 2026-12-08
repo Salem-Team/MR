@@ -10,7 +10,9 @@ use App\Models\Permission;
 use App\Models\Role;
 use App\Models\Tenant;
 use App\Models\User;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Storage;
 use PHPUnit\Framework\Attributes\Test;
 use Tests\TestCase;
 
@@ -105,6 +107,26 @@ class ClientActivityJourneyTest extends TestCase
 
         $client->forceDelete();
         $this->assertSame(0, ClientJourneyStage::withoutGlobalScopes()->count());
+    }
+
+    #[Test]
+    public function journey_stages_accept_files_but_not_scripts(): void
+    {
+        Storage::fake('public');
+        $this->userWith(['clients.view', 'clients.edit']);
+        $client = $this->client();
+        $url = route('clients.documents.upload', $client);
+        $type = ClientJourneyStage::STAGES['design'];
+
+        $this->post($url, ['file' => UploadedFile::fake()->create('plan.dwg', 20000), 'file_type' => $type], $this->headers())->assertRedirect()->assertSessionHasNoErrors();
+        $this->post($url, ['file' => UploadedFile::fake()->create('x.html', 1), 'file_type' => $type], $this->headers())->assertJsonValidationErrors('file');
+        foreach (ClientJourneyStage::STAGES as $label) {
+            $this->post($url, ['file' => UploadedFile::fake()->create('boq.xlsx', 15000), 'file_type' => $label], $this->headers())->assertRedirect()->assertSessionHasNoErrors();
+        }
+        // خارج مراحل الرحلة تبقى قيود المستندات كما هي
+        $this->post($url, ['file' => UploadedFile::fake()->create('plan.dwg', 1)], $this->headers())->assertJsonValidationErrors('file');
+
+        $this->assertSame(1 + count(ClientJourneyStage::STAGES), $client->documents()->count());
     }
 
     #[Test]

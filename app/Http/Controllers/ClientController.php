@@ -719,13 +719,16 @@ class ClientController extends Controller
     public function uploadDocument(Request $request, Client $client): JsonResponse|RedirectResponse
     {
         $this->authorize('uploadDocuments', $client);
-        $isAjax = $request->ajax() || $request->wantsJson() || $request->expectsJson();
+        $isAjax = ! $request->header('X-Inertia') && ($request->ajax() || $request->expectsJson());
+        // CAD/3D files have no reliable MIME type, so journey-stage uploads check the extension instead
+        $isStageFile = in_array($request->input('file_type'), ClientJourneyStage::STAGES, true);
         $request->validateForm([
             'file' => [
                 'required',
                 'file',
-                'mimes:pdf,jpg,jpeg,png,doc,docx,xls,xlsx,zip',
-                'max:10240', // 10MB
+                ...($isStageFile
+                    ? ['extensions:pdf,jpg,jpeg,png,webp,doc,docx,xls,xlsx,zip,rar,dwg,dxf,skp,max,3ds,obj,stl,fbx,glb', 'max:51200']
+                    : ['mimes:pdf,jpg,jpeg,png,doc,docx,xls,xlsx,zip', 'max:10240']),
             ],
             'name' => ['nullable', 'string', 'max:255'],
             'file_type' => ['nullable', 'string', 'max:50'],

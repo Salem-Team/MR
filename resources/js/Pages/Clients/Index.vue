@@ -827,7 +827,7 @@ function toggleQualifiedOnly() {
               </div>
               <div class="d-flex align-center gap-2 mt-2 text-body-2 text-medium-emphasis">
                 <VIcon icon="tabler-phone" size="18" class="opacity-50 flex-shrink-0" />
-                <span>{{ getClient(row).phone || '—' }}</span>
+                <bdi dir="ltr">{{ getClient(row).phone || '—' }}</bdi>
               </div>
               <div class="d-flex flex-wrap gap-2 mt-4 pt-3 client-mobile-actions align-center">
                 <ClientRowActions
@@ -889,7 +889,7 @@ function toggleQualifiedOnly() {
         :items="clientsList"
         :items-length="totalClients"
         item-value="id"
-        class="premium-table clients-index-data-table no-sticky-actions-col"
+        class="premium-table clients-index-data-table"
         @update:options="updateOptions"
       >
         <!-- رقم العميل: نفس رقم سجل العملاء المستخدم في التصدير -->
@@ -959,7 +959,7 @@ function toggleQualifiedOnly() {
                       size="16"
                       class="me-1"
                     />
-                    <span class="text-body-2 text-no-wrap">{{ getClient(row).phone }}</span>
+                    <bdi dir="ltr" class="text-body-2 text-no-wrap">{{ getClient(row).phone }}</bdi>
                   </VBtn>
                 </template>
                 <VList density="compact" min-width="180">
@@ -1318,11 +1318,6 @@ function toggleQualifiedOnly() {
 .clients-index-main-card :deep(.clients-index-data-table.v-data-table > .v-table__wrapper > table thead tr th .v-data-table-header__content) {
   flex-direction: row;
   justify-content: flex-start !important;
-}
-
-/* no-sticky-actions-col يجعل خلفية آخر عنوان شفافة */
-.clients-index-main-card :deep(.clients-index-data-table.v-data-table > .v-table__wrapper > table thead tr th:last-child) {
-  background: rgb(var(--v-theme-grey-100)) !important;
 }
 
 .clients-index-main-card :deep(.v-data-table tbody tr) {

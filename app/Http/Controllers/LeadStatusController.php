@@ -156,6 +156,9 @@ class LeadStatusController extends Controller
             'probability.required' => 'الاحتمالية مطلوبة',
             'expected_days.required' => 'الأيام المتوقعة مطلوبة',
         ], ['probability' => 'الاحتمالية', 'expected_days' => 'الأيام المتوقعة']);
+        if ($data['is_default'] && in_array($status?->key ?? $data['key'] ?? null, ['done', 'lost'], true)) {
+            throw ValidationException::withMessages(['is_default' => 'مرحلة الإغلاق (مكتملة أو خسارة) لا تصلح كمرحلة افتراضية للعملاء الجدد']);
+        }
         if ($data['is_default'] && ! $data['is_active']) {
             throw ValidationException::withMessages(['is_active' => 'المرحلة الافتراضية يجب أن تكون مفعلة']);
         }

@@ -60,6 +60,39 @@ class ClientModeratorSalesTest extends TestCase
     }
 
     #[Test]
+    public function new_client_goes_to_moderator_and_employee_sees_it_after_transfer(): void
+    {
+        $this->user('moderator', ['status' => 'inactive']);
+        $moderator = $this->user('moderator');
+        $employee = $this->user('employee');
+        $client = $this->client();
+        $this->assertSame($moderator->id, (int) $client->assigned_to);
+
+        $this->actingAs($employee, 'web');
+        $this->get(route('clients.show', $client), $this->headers())->assertForbidden();
+
+        $this->actingAs($moderator, 'web');
+        $client->qualify();
+        $this->post(route('clients.transfer-to-sales', $client), ['assigned_to' => $employee->id], $this->headers())->assertSessionHasNoErrors();
+
+        $this->actingAs($employee->fresh(), 'web');
+        $this->assertTrue($employee->can('view', $client->fresh()));
+        $this->assertTrue(Client::query()->whereAccessibleToEmployeeViaProjects($employee)->whereKey($client->id)->exists());
+    }
+
+    #[Test]
+    public function lost_or_done_stage_cannot_be_default(): void
+    {
+        $this->actingAs($this->user('superadmin'), 'web');
+        $lost = LeadStatus::withoutGlobalScopes()->where('key', 'lost')->firstOrFail();
+
+        $this->put(route('clients.lead-statuses.update', $lost), [
+            'name' => 'خسارة', 'name_en' => 'Lost', 'color' => 'error', 'sort_order' => 4,
+            'is_default' => true, 'is_active' => true, 'probability' => 0, 'expected_days' => 0,
+        ], $this->headers())->assertStatus(422)->assertJsonValidationErrors('is_default');
+    }
+
+    #[Test]
     public function transfer_requires_qualified_client_and_same_tenant_owner(): void
     {
         Notification::fake();

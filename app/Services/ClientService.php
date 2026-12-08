@@ -129,7 +129,7 @@ class ClientService
                 ->get(),
             'branch_selection_locked' => $branchSelectionLocked,
             'locked_branch_id' => $branchSelectionLocked ? $user?->branch_id : null,
-            'sales_users' => \App\Models\User::query()->select('id', 'name')->orderBy('name')->limit(500)->get(),
+            'sales_users' => \App\Models\User::query()->select('id', 'name')->where('role', '!=', 'client')->orderBy('name')->limit(500)->get(),
             'activity_types' => \App\Models\CrmOption::names('activity_type'),
             'loss_reasons' => \App\Models\CrmOption::names('loss_reason'),
             'sources' => CrmOption::names('lead_source'),

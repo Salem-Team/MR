@@ -996,3 +996,9 @@ html.dark nav.mobile-bottom-nav {
     min-width: 0 !important;
   }
 }
+
+/* أرقام الهاتف تُقرأ من اليسار حتى داخل واجهة RTL، مع إبقاء المحاذاة يمينًا */
+[dir="rtl"] input[type="tel"] {
+  direction: ltr;
+  text-align: right;
+}

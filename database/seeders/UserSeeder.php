@@ -84,6 +84,17 @@ class UserSeeder extends Seeder
             );
 
             User::updateOrCreate(
+                ['email' => 'moderator@demo.com'],
+                array_merge([
+                    'name' => 'مشرف تجريبي',
+                    'password' => Hash::make('moderator'),
+                    'role' => 'moderator',
+                    'status' => 'active',
+                    'email_verified_at' => now(),
+                ], $tenantAttrs)
+            );
+
+            User::updateOrCreate(
                 ['email' => 'partner@demo.com'],
                 array_merge([
                     'name' => 'شريك المكتب المحاسبي',
