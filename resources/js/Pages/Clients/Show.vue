@@ -143,6 +143,8 @@ const props = defineProps<{
   lead_statuses?: Array<{ id: number; name: string; label: string }>
   activity_types?: string[]
   loss_reasons?: string[]
+  sources?: string[]
+  priorities?: string[]
   journey?: Array<{ key: string; label: string; completed_at: string | null; note: string | null }>
 }>()
 const isActivityDialogVisible = ref(false)
@@ -2518,6 +2520,8 @@ async function toggleQualified(qualified: boolean) {
       :client-status="client.status"
       :source="client.source ?? null"
       :priority="client.priority ?? null"
+      :sources="sources"
+      :priorities="priorities"
       :assigned-to="client.assigned_to ?? null"
       :users="sales_owners ?? []"
     />

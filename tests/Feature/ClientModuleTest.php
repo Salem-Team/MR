@@ -114,12 +114,7 @@ class ClientModuleTest extends TestCase
         $admin->clearPermissionSlugsCache();
 
         $this->actingAs($admin, 'web');
-        $response = $this->get(route('clients.create'), $this->inertiaHeaders());
-
-        $this->assertTrue(in_array($response->status(), [200, 302, 409]));
-        if ($response->status() === 200) {
-            $this->assertInertiaLike($response, 'Clients/Create');
-        }
+        $this->get(route('clients.create'))->assertRedirect(route('clients.index', ['new' => 1]));
     }
 
     #[Test]

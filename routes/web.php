@@ -771,6 +771,8 @@ Route::middleware(['auth:web', 'ensure.user.active'])->group(function () {
             ->name('lead-status')->middleware('can:clients.edit');
         Route::patch('/{client}/assign', [ClientController::class, 'assign'])
             ->name('assign')->middleware('can:clients.edit');
+        Route::patch('/{client}/classification', [ClientController::class, 'updateClassification'])
+            ->name('classification')->middleware('can:clients.edit');
         Route::post('/{client}/qualify', [ClientController::class, 'qualify'])
             ->name('qualify')->middleware('can:clients.edit');
         Route::delete('/{client}/qualify', [ClientController::class, 'unqualify'])

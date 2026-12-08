@@ -58,7 +58,6 @@ class ClientController extends Controller
             'delete' => 'clients.delete',
         ]);
         // crudCan يعيد create/edit/delete فقط
-        $data['can']['manage_lead_statuses'] = $request->user()->can('clients.manage_lead_statuses');
 
         return Inertia::render('Clients/Index', $data);
     }
@@ -66,22 +65,11 @@ class ClientController extends Controller
     /**
      * Show the form for creating a new resource.
      */
-    public function create(): InertiaResponse
+    public function create(): RedirectResponse
     {
         $this->authorize('create', Client::class);
-        $user = auth()->user();
-        $branchSelectionLocked = (bool) ($user?->shouldScopeQueriesToBranch() ?? false);
-        $branches = Branch::query()
-            ->select('id', 'name', 'code')
-            ->orderBy('name')
-            ->get();
 
-        return Inertia::render('Clients/Create', [
-            'branches' => $branches,
-            ...$this->leadStageFormData(),
-            'branch_selection_locked' => $branchSelectionLocked,
-            'locked_branch_id' => $branchSelectionLocked ? $user?->branch_id : null,
-        ]);
+        return redirect()->route('clients.index', ['new' => 1]);
     }
 
     /**
@@ -413,6 +401,8 @@ class ClientController extends Controller
             'lead_statuses' => LeadStatus::ordered(LeadStatus::query()->where('is_active', true)->with('subStatuses:id,lead_status_id,name')),
             'activity_types' => CrmOption::names('activity_type'),
             'loss_reasons' => CrmOption::names('loss_reason'),
+            'sources' => CrmOption::names('lead_source'),
+            'priorities' => CrmOption::names('priority'),
             'journey' => $this->journeyPayload($client),
             'sales_owners' => Gate::allows('update', $client) ? $this->salesOwners($client) : [],
             ...$extraProps,
@@ -577,6 +567,18 @@ class ClientController extends Controller
         ClientService::forgetIndexStatsCache();
 
         return back()->with('success', 'تم تحديث المسؤول');
+    }
+
+    public function updateClassification(Request $request, Client $client): RedirectResponse
+    {
+        $this->authorize('update', $client);
+        $client->update($request->validate([
+            'priority' => ['sometimes', 'nullable', 'string', CrmOption::activeRule('priority', $client->priority)],
+            'source' => ['sometimes', 'nullable', 'string', CrmOption::activeRule('lead_source', $client->source)],
+        ]));
+        ClientService::forgetIndexStatsCache();
+
+        return back()->with('success', 'تم تحديث بيانات العميل');
     }
 
     public function transferToSales(Request $request, Client $client): RedirectResponse

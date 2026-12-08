@@ -242,7 +242,7 @@ const sidebarWidth = computed(() => {
     return 'min(300px, 92vw)'
   if (isCollapsed.value && !isHovered.value)
     return '72px'
-  return '260px'
+  return '288px'
 })
 
 function hasActiveChild(children: NavItem['children']): boolean {
@@ -635,9 +635,45 @@ $shadow-sidebar-strong: 0 8px 32px rgba(0, 0, 0, 0.12);
 }
 
 .sidebar {
+  /* ROOTK CRM look: dark navy in both themes, tinted by the tenant brand color */
+  --sb-bg: color-mix(in srgb, var(--brand-secondary, #0B2A6F) 22%, #05080f);
+  /* lift dark brand colors (e.g. black) so the accent stays visible on the dark panel */
+  --sb-accent: oklch(from var(--brand-primary, #1C75BC) max(l, 0.72) c h);
+  --sb-fg: #f4f7fb;
+  --sb-muted: #8fa0b8;
+  --sb-group: color-mix(in srgb, var(--sb-accent) 70%, #f4f7fb);
+  --sb-border: rgba(244, 247, 251, 0.09);
+  --sb-surface-hover: rgba(244, 247, 251, 0.075);
+
+  /* the header, search and footer rules below read these */
+  --ds-sidebar-text: var(--sb-fg);
+  --ds-sidebar-text-muted: var(--sb-muted);
+  --ds-sidebar-border: var(--sb-border);
+  --ds-sidebar-hover: var(--sb-surface-hover);
+  --ds-sidebar-active: var(--sb-accent);
+  --ds-sidebar-on-active: var(--sb-bg);
+  --ds-sidebar-card-bg: rgba(244, 247, 251, 0.035);
+  --ds-sidebar-card-border: var(--sb-border);
+  --ds-sidebar-card-hover-bg: var(--sb-surface-hover);
+  --ds-sidebar-input-bg: rgba(244, 247, 251, 0.05);
+  --ds-sidebar-input-border: var(--sb-border);
+  --ds-sidebar-input-focus-bg: rgba(244, 247, 251, 0.08);
+  --ds-sidebar-input-focus-border: color-mix(in srgb, var(--sb-accent) 48%, transparent);
+  --ds-sidebar-btn-hover: var(--sb-surface-hover);
+  --ds-sidebar-results-bg: rgba(0, 0, 0, 0.2);
+  --ds-sidebar-results-border: var(--sb-border);
+  --ds-sidebar-no-results-bg: rgba(0, 0, 0, 0.15);
+  --ds-sidebar-no-results-text: var(--sb-muted);
+  --ds-sidebar-scrollbar: rgba(244, 247, 251, 0.18);
+  --ds-sidebar-scrollbar-hover: rgba(244, 247, 251, 0.3);
+
+  color: var(--sb-fg);
+  background-color: var(--sb-bg);
+  background-image:
+    radial-gradient(120% 48% at 50% -10%, color-mix(in srgb, var(--sb-accent) 24%, transparent), transparent 58%),
+    radial-gradient(80% 36% at 0% 100%, color-mix(in srgb, var(--sb-accent) 11%, transparent), transparent 55%);
   display: flex;
   flex-direction: column;
-  background: var(--ds-sidebar-bg);
   border-inline-end: 1px solid var(--ds-sidebar-border);
   transition: width 0.25s cubic-bezier(0.4, 0, 0.2, 1), transform 0.35s cubic-bezier(0.32, 0.72, 0, 1);
   flex-shrink: 0;
@@ -1007,7 +1043,7 @@ $shadow-sidebar-strong: 0 8px 32px rgba(0, 0, 0, 0.12);
   min-height: 0;
   overflow-y: auto;
   overflow-x: hidden;
-  padding: 18px 14px;
+  padding: 14px 10px;
   scroll-behavior: smooth;
   overscroll-behavior-y: contain;
   scrollbar-gutter: stable;
@@ -1046,46 +1082,10 @@ $shadow-sidebar-strong: 0 8px 32px rgba(0, 0, 0, 0.12);
 .sidebar__list > li {
   min-width: 0;
 }
-.sidebar__list > li :deep(.sidebar-item__link),
-.sidebar__list > li :deep(.sidebar-dropdown__trigger) {
-  min-height: 44px;
-  border-radius: 10px;
-}
-.sidebar__list > li :deep(.sidebar-dropdown__panel--open .sidebar-dropdown__list) {
-  border-inline-start-color: var(--ds-sidebar-input-focus-border);
-}
-/* سايدبار داكن: نص أبيض وعنصر نشط بلون secondary */
-.sidebar .sidebar__nav :deep(.sidebar-item__link),
-.sidebar .sidebar__nav :deep(.sidebar-dropdown__trigger) {
-  color: var(--ds-sidebar-text);
-}
-.sidebar .sidebar__nav :deep(.sidebar-item__icon-slot),
-.sidebar .sidebar__nav :deep(.sidebar-dropdown--child-active .sidebar-dropdown__trigger) {
-  color: var(--ds-sidebar-text);
-  color: var(--ds-sidebar-text);
-}
-.sidebar .sidebar__nav :deep(.sidebar-item__link:hover),
-.sidebar .sidebar__nav :deep(.sidebar-dropdown__trigger:hover) {
-  background: var(--ds-sidebar-hover);
-  color: var(--ds-sidebar-text);
-}
-.sidebar .sidebar__nav :deep(.sidebar-item--active .sidebar-item__link) {
-  background: var(--ds-sidebar-active);
-  color: var(--ds-sidebar-on-active);
-}
-.sidebar .sidebar__nav :deep(.sidebar-dropdown--active .sidebar-dropdown__trigger) {
-  color: var(--ds-sidebar-active);
-  font-weight: 600;
-}
-.sidebar .sidebar__nav :deep(.sidebar-dropdown__panel--open .sidebar-dropdown__trigger) {
-  background: var(--ds-sidebar-card-bg);
-}
 @media (max-width: #{$bp - 1px}) {
   .sidebar__nav .sidebar__list > li :deep(a),
   .sidebar__nav .sidebar__list > li :deep(button) {
     min-height: 48px;
-    padding-top: 10px;
-    padding-bottom: 10px;
   }
 }
 
@@ -1195,33 +1195,5 @@ $shadow-sidebar-strong: 0 8px 32px rgba(0, 0, 0, 0.12);
     outline: 2px solid rgba(255, 255, 255, 0.5);
     outline-offset: 2px;
   }
-}
-</style>
-
-<!-- دارك مود: أيقونات القائمة أوضح مع إطار خفيف -->
-<style lang="scss">
-html.v-theme--dark .sidebar .sidebar-item__icon-slot,
-html[data-theme='dark'] .sidebar .sidebar-item__icon-slot,
-html.v-theme--dark .sidebar .sidebar-dropdown__icon-slot,
-html[data-theme='dark'] .sidebar .sidebar-dropdown__icon-slot {
-  background: linear-gradient(145deg, rgba(var(--brand-accent-rgb), 0.1) 0%, rgba(var(--v-theme-on-surface), 0.08) 100%);
-  border: 1px solid rgba(148, 163, 184, 0.14);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.04);
-}
-
-html.v-theme--dark .sidebar .sidebar-item:not(.sidebar-item--active) .sidebar-item__link:hover .sidebar-item__icon-slot,
-html[data-theme='dark'] .sidebar .sidebar-item:not(.sidebar-item--active) .sidebar-item__link:hover .sidebar-item__icon-slot,
-html.v-theme--dark .sidebar .sidebar-dropdown__trigger:hover .sidebar-dropdown__icon-slot,
-html[data-theme='dark'] .sidebar .sidebar-dropdown__trigger:hover .sidebar-dropdown__icon-slot {
-  border-color: rgba(var(--brand-primary-rgb), 0.35);
-  background: linear-gradient(145deg, rgba(var(--brand-accent-rgb), 0.14) 0%, rgba(var(--v-theme-on-surface), 0.1) 100%);
-}
-
-html.v-theme--dark .sidebar .sidebar-item__icon,
-html[data-theme='dark'] .sidebar .sidebar-item__icon,
-html.v-theme--dark .sidebar .sidebar-dropdown__icon,
-html[data-theme='dark'] .sidebar .sidebar-dropdown__icon {
-  transform: scale(1.06);
-  filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.35));
 }
 </style>

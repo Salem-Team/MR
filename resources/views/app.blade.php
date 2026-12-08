@@ -364,6 +364,20 @@ $__isRtlLocale = in_array($__appLocale, ['ar', 'he', 'fa', 'ur'], true);
     </head>
     <body class="font-sans antialiased text-start app-body" data-built-at="{{ now()->format('Y-m-d H:i:s') }}" data-vite-mode="{{ !empty($hasHot) ? 'dev' : 'build' }}">
         @inertia
+        {{-- Logo splash on every full page load; hides itself once Vue fills #app (≥0.6s so it is seen). z-index stays under the 9999 error banners. --}}
+        <style nonce="{{ $__cspNonce }}">
+            #app-splash { position: fixed; inset: 0; z-index: 9000; display: flex; align-items: center; justify-content: center; background: #000; }
+            .app-splash-mark { position: relative; width: min(60vw, 13rem); aspect-ratio: 1; }
+            .app-splash-mark img { width: 100%; height: 100%; border-radius: 50%; animation: app-splash-in .7s ease-out both; }
+            .app-splash-mark::before, .app-splash-mark::after { content: ""; position: absolute; inset: -2px; border-radius: 50%; }
+            .app-splash-mark::before { border: 1.5px solid rgb(255 255 255 / .25); box-shadow: 0 0 28px rgb(255 255 255 / .18); }
+            .app-splash-mark::after { background: conic-gradient(transparent 280deg, #fff 350deg, transparent); -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - 3px), #000 calc(100% - 2px)); mask: radial-gradient(farthest-side, transparent calc(100% - 3px), #000 calc(100% - 2px)); animation: app-splash-orbit 2.8s linear infinite; }
+            @keyframes app-splash-in { from { opacity: 0; transform: scale(.92); } }
+            @keyframes app-splash-orbit { to { transform: rotate(360deg); } }
+            @media (prefers-reduced-motion: reduce) { .app-splash-mark img, .app-splash-mark::after { animation: none; } }
+            #app:not(:empty) ~ #app-splash { opacity: 0; visibility: hidden; pointer-events: none; transition: opacity .3s .6s, visibility 0s .9s; }
+        </style>
+        <div id="app-splash"><div class="app-splash-mark"><img src="{{ asset('branding/logo-splash.png') }}" alt="M.R Architecture-Studio" width="1024" height="1024" fetchpriority="high"></div></div>
         {{-- هدف ثابت لـ Vue Teleport (السايدبار) يقلل تعارض إضافات المتصفح مع document.body --}}
         {{-- توكنات سايدبار فاتحة عند الوضع الداكن: المحتوى يُنقل هنا على الموبايل فيجب أن يكون المنفذ يحمل نفس التوكنات --}}
         {{-- لا تستخدم aria-hidden هنا: المحتوى المنقول (السايدبار) تفاعلي ويحتاج أن يكون مرئياً لتقنيات المساعدة عند التركيز --}}

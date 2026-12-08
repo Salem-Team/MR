@@ -8,7 +8,7 @@ const props = defineProps<{
   clientId: number
   clientName?: string
   clientPhone?: string | null
-  statuses: Array<{ id: number; key?: string; name: string; label: string; sub_statuses?: Array<{ id: number; name: string }> }>
+  statuses: Array<{ id: number; key?: string; color?: string; name: string; label: string; sub_statuses?: Array<{ id: number; name: string }> }>
   lossReasons?: string[]
   activityTypes?: string[]
   currentStatusId?: number | null
@@ -19,6 +19,8 @@ const props = defineProps<{
   clientStatus?: string
   source?: string | null
   priority?: string | null
+  sources?: string[]
+  priorities?: string[]
   assignedTo?: number | null
   users?: Array<{ id: number; name: string }>
 }>()
@@ -49,6 +51,10 @@ const typeIcons: Record<string, string> = {
   'اجتماع': 'tabler-users',
   'معاينة': 'tabler-map-pin',
   'متابعة': 'tabler-refresh',
+  'زيارة': 'tabler-map-pin',
+  'إرسال خيارات': 'tabler-send',
+  'متابعة رأي العميل': 'tabler-message-circle',
+  'أخرى': 'tabler-dots',
 }
 
 const clientStatusMeta: Record<string, { label: string; color: string }> = {
@@ -70,12 +76,14 @@ const form = useForm({
 
 const followPreset = ref<string | null>('1d')
 const showMoreTypes = ref(false)
-const assignError = ref('')
-const assigning = ref(false)
+const patchErrors = ref<Record<string, string>>({})
+const patching = ref<string | null>(null)
 
 const typeItems = computed(() => props.activityTypes ?? [])
 const mainTypes = computed(() => typeItems.value.slice(0, 4))
 const extraTypes = computed(() => typeItems.value.slice(4))
+const visibleTypes = computed(() => showMoreTypes.value ? typeItems.value : mainTypes.value)
+const stage = computed(() => props.statuses.find(s => s.id === (form.lead_status_id ?? props.currentStatusId)))
 const subStatuses = computed(() => props.statuses.find(s => s.id === (form.lead_status_id ?? props.currentStatusId))?.sub_statuses ?? [])
 const isLost = computed(() => props.statuses.find(s => s.id === form.lead_status_id)?.key === 'lost')
 const doneStatus = computed(() => props.statuses.find(s => s.key === 'done'))
@@ -101,7 +109,7 @@ watch(open, (isOpen) => {
   form.loss_reason = null
   form.outcome = 'answered'
   form.clearErrors()
-  assignError.value = ''
+  patchErrors.value = {}
   followPreset.value = '1d'
   applyFollowPreset('1d')
 
@@ -144,14 +152,15 @@ function setStage(id: number) {
   form.lead_status_id = id === props.currentStatusId ? null : id
 }
 
-function assignTo(userId: number | null) {
-  assignError.value = ''
-  router.patch(`/leads/${props.clientId}/assign`, { assigned_to: userId }, {
+/** حقول العمود الجانبي تُحفظ فور اختيارها، دون انتظار "حفظ الإجراء" */
+function patchClient(path: 'assign' | 'classification', field: string, value: unknown) {
+  patchErrors.value = {}
+  router.patch(`/leads/${props.clientId}/${path}`, { [field]: value as string | number | null }, {
     preserveScroll: true,
     preserveState: true,
-    onStart: () => { assigning.value = true },
-    onError: (errors) => { assignError.value = errors.assigned_to },
-    onFinish: () => { assigning.value = false },
+    onStart: () => { patching.value = field },
+    onError: (errors) => { patchErrors.value = errors },
+    onFinish: () => { patching.value = null },
   })
 }
 
@@ -183,285 +192,300 @@ function save(completeDeal = false) {
   <VDialog
     v-model="open"
     scrollable
-    transition="client-action-drawer"
-    content-class="client-action-drawer"
+    max-width="900"
+    :transition="false"
   >
-    <VCard class="h-100 rounded-0">
-      <VCardTitle class="d-flex align-center justify-space-between gap-2 pe-2">
-        <div>
-          <div class="text-h6 font-weight-bold">
+    <VCard class="d-flex flex-column">
+      <header class="d-flex align-center justify-space-between gap-2 px-4 py-2">
+        <div class="min-w-0">
+          <h2 class="text-subtitle-1 font-weight-bold">
             إضافة إجراء
-          </div>
+          </h2>
           <div
             v-if="clientName"
-            class="text-body-2 text-medium-emphasis"
+            class="text-caption text-medium-emphasis text-truncate"
           >
             {{ clientName }}
           </div>
         </div>
         <VBtn
-          icon
-          variant="text"
-          size="small"
+          icon="tabler-x"
+          variant="outlined"
+          color="secondary"
+          size="x-small"
+          rounded="lg"
           aria-label="إغلاق"
           @click="open = false"
-        >
-          <VIcon icon="tabler-x" />
-        </VBtn>
-      </VCardTitle>
+        />
+      </header>
 
       <VDivider />
 
-      <VCardText class="pt-4">
-        <VRow>
-          <VCol
-            cols="12"
-            md="8"
-          >
-            <div class="text-subtitle-2 mb-2">
+      <div class="cad-body">
+        <div class="cad-main">
+          <section>
+            <h3 class="cad-label">
               نتيجة التواصل
-            </div>
-            <VBtnToggle
-              v-model="form.outcome"
-              mandatory
-              divided
-              variant="outlined"
-              color="primary"
-              class="d-flex w-100 mb-5"
-            >
-              <VBtn
+            </h3>
+            <div class="cad-segment">
+              <button
                 v-for="opt in outcomeOptions"
                 :key="opt.value"
-                :value="opt.value"
-                :prepend-icon="opt.icon"
-                class="flex-grow-1"
+                type="button"
+                :aria-pressed="form.outcome === opt.value"
+                @click="form.outcome = opt.value as 'answered' | 'no_answer'"
               >
+                <VIcon
+                  :icon="opt.icon"
+                  size="16"
+                />
                 {{ opt.title }}
-              </VBtn>
-            </VBtnToggle>
-
-            <div class="text-subtitle-2 mb-2">
-              نوع الإجراء
+              </button>
             </div>
-            <VRow dense>
-              <VCol
-                v-for="t in mainTypes"
+          </section>
+
+          <section>
+            <h3 class="cad-label">
+              نوع الإجراء
+            </h3>
+            <div class="cad-tiles">
+              <button
+                v-for="t in visibleTypes"
                 :key="t"
-                cols="6"
-                sm="3"
+                type="button"
+                class="cad-tile"
+                :aria-pressed="form.type === t"
+                @click="form.type = t"
               >
-                <VBtn
-                  block
-                  stacked
-                  height="84"
-                  :prepend-icon="typeIcons[t] ?? 'tabler-point'"
-                  :variant="form.type === t ? 'flat' : 'outlined'"
-                  :color="form.type === t ? 'primary' : 'secondary'"
-                  :aria-pressed="form.type === t"
-                  @click="form.type = t"
-                >
-                  {{ t }}
-                </VBtn>
-              </VCol>
-            </VRow>
-            <template v-if="extraTypes.length">
-              <VBtn
-                size="small"
-                variant="text"
-                class="mt-2"
-                :append-icon="showMoreTypes ? 'tabler-chevron-up' : 'tabler-chevron-down'"
-                :aria-expanded="showMoreTypes"
-                @click="showMoreTypes = !showMoreTypes"
-              >
-                أنواع إضافية
-              </VBtn>
-              <div
-                v-show="showMoreTypes"
-                class="d-flex flex-wrap gap-2 mt-2"
-              >
-                <VBtn
-                  v-for="t in extraTypes"
-                  :key="t"
-                  size="small"
-                  :variant="form.type === t ? 'flat' : 'tonal'"
-                  :color="form.type === t ? 'primary' : 'secondary'"
-                  :aria-pressed="form.type === t"
-                  @click="form.type = t"
-                >
-                  {{ t }}
-                </VBtn>
-              </div>
-            </template>
+                <span class="cad-tile-icon">
+                  <VIcon
+                    :icon="typeIcons[t] ?? 'tabler-point'"
+                    size="16"
+                  />
+                </span>
+                {{ t }}
+              </button>
+            </div>
+            <VBtn
+              v-if="extraTypes.length"
+              size="small"
+              variant="text"
+              color="secondary"
+              class="mt-1"
+              :append-icon="showMoreTypes ? 'tabler-chevron-up' : 'tabler-chevron-down'"
+              :aria-expanded="showMoreTypes"
+              @click="showMoreTypes = !showMoreTypes"
+            >
+              أنواع إضافية
+            </VBtn>
             <div
               v-if="form.errors.type"
               class="text-error text-caption mt-1"
             >
               {{ form.errors.type }}
             </div>
+          </section>
 
-            <div class="text-subtitle-2 mt-5 mb-2">
-              الملاحظات <span class="text-error">*</span>
-            </div>
+          <section>
+            <h3 class="cad-label">
+              <span>الملاحظات <span class="text-error">*</span></span>
+              <bdi
+                dir="ltr"
+                class="text-caption text-medium-emphasis"
+              >{{ form.note.length }} / 500</bdi>
+            </h3>
             <VTextarea
               v-model="form.note"
               rows="3"
               maxlength="500"
-              counter
               aria-label="الملاحظات"
               aria-required="true"
               placeholder="اكتب ملاحظاتك أو تعليقك..."
               :error-messages="form.errors.note"
-              class="mb-4"
+              hide-details="auto"
             />
+          </section>
 
-            <div class="text-subtitle-2 mb-2">
+          <section>
+            <h3 class="cad-label">
               موعد المتابعة التالي
-            </div>
-            <div class="d-flex flex-wrap gap-2 mb-3">
+            </h3>
+            <div class="d-flex flex-wrap gap-2">
               <VBtn
-                v-for="p in followPresets"
+                v-for="p in [...followPresets, { key: 'custom', label: 'مخصص' }]"
                 :key="p.key"
                 size="small"
                 rounded="pill"
-                :variant="followPreset === p.key ? 'flat' : 'tonal'"
-                :color="followPreset === p.key ? 'warning' : 'secondary'"
-                @click="applyFollowPreset(p.key)"
+                :variant="followPreset === p.key ? 'flat' : 'outlined'"
+                :color="followPreset === p.key ? 'primary' : 'secondary'"
+                :prepend-icon="p.key === 'custom' ? 'tabler-calendar' : undefined"
+                :aria-pressed="followPreset === p.key"
+                @click="p.key === 'custom' ? followPreset = 'custom' : applyFollowPreset(p.key)"
               >
                 {{ p.label }}
-              </VBtn>
-              <VBtn
-                size="small"
-                rounded="pill"
-                :variant="followPreset === 'custom' ? 'flat' : 'tonal'"
-                :color="followPreset === 'custom' ? 'warning' : 'secondary'"
-                prepend-icon="tabler-calendar"
-                @click="followPreset = 'custom'"
-              >
-                مخصص
               </VBtn>
             </div>
             <AppDateTimePicker
               v-if="followPreset === 'custom' || form.follow_up_at"
               v-model="form.follow_up_at"
-              label="موعد المتابعة"
+              aria-label="موعد المتابعة"
+              placeholder="موعد المتابعة"
+              prepend-inner-icon="tabler-calendar-event"
               clearable
               :error-messages="form.errors.follow_up_at"
-              class="mb-4"
+              class="mt-2"
               @update:model-value="followPreset = 'custom'"
             />
+          </section>
 
-            <VSelect
-              v-if="subStatuses.length"
-              v-model="form.lead_sub_status_id"
-              :items="subStatuses"
-              item-title="name"
-              item-value="id"
-              label="الحالة الفرعية (اختياري)"
-              clearable
-              class="mt-3"
-              :error-messages="form.errors.lead_sub_status_id"
-            />
-            <AppCombobox
-              v-if="isLost"
-              v-model="form.loss_reason"
-              :items="lossReasons ?? []"
-              label="سبب الخسارة"
-              class="mt-3"
-              :error-messages="form.errors.loss_reason"
-            />
-          </VCol>
+          <VSelect
+            v-if="subStatuses.length"
+            v-model="form.lead_sub_status_id"
+            :items="subStatuses"
+            item-title="name"
+            item-value="id"
+            label="الحالة الفرعية (اختياري)"
+            clearable
+            class="flex-grow-0"
+            :error-messages="form.errors.lead_sub_status_id"
+          />
+          <AppCombobox
+            v-if="isLost"
+            v-model="form.loss_reason"
+            :items="lossReasons ?? []"
+            label="سبب الخسارة"
+            class="flex-grow-0"
+            :error-messages="form.errors.loss_reason"
+          />
+        </div>
 
-          <VCol
-            cols="12"
-            md="4"
-          >
-            <div class="d-flex flex-column align-center text-center gap-2 mb-4">
-              <VAvatar
-                size="64"
-                color="primary"
-                variant="tonal"
-                class="text-h6 font-weight-bold"
-              >
-                {{ initials }}
-              </VAvatar>
-              <div class="text-subtitle-1 font-weight-bold">
-                {{ clientName || '—' }}
-              </div>
-              <VChip
-                v-if="clientStatus"
-                size="small"
-                :color="clientStatusMeta[clientStatus]?.color"
-              >
-                {{ clientStatusMeta[clientStatus]?.label ?? clientStatus }}
-              </VChip>
-              <bdi dir="ltr">{{ clientPhone || '—' }}</bdi>
-              <div
-                v-if="clientPhone"
-                class="d-flex flex-wrap justify-center gap-2"
-              >
-                <VBtn
-                  size="small"
-                  variant="tonal"
-                  color="success"
-                  prepend-icon="tabler-phone"
-                  @click="openCall"
-                >
-                  اتصال
-                </VBtn>
-                <VBtn
-                  size="small"
-                  variant="tonal"
-                  color="success"
-                  prepend-icon="tabler-brand-whatsapp"
-                  @click="openWhatsApp"
-                >
-                  واتساب
-                </VBtn>
-              </div>
-            </div>
-
-            <VTimeline
-              side="end"
-              density="compact"
-              align="start"
-              truncate-line="both"
-              class="client-action-timeline"
+        <aside class="cad-side">
+          <div class="d-flex align-center gap-3">
+            <VAvatar
+              size="44"
+              color="primary"
+              class="text-body-2 font-weight-bold"
             >
-              <VTimelineItem
-                dot-color="primary"
-                size="x-small"
-                width="100%"
-              >
+              {{ initials }}
+            </VAvatar>
+            <div class="min-w-0">
+              <div class="d-flex flex-wrap align-center gap-2">
+                <span class="text-body-1 font-weight-bold">{{ clientName || '—' }}</span>
+                <VChip
+                  v-if="clientStatus"
+                  size="x-small"
+                  :color="clientStatusMeta[clientStatus]?.color"
+                >
+                  {{ clientStatusMeta[clientStatus]?.label ?? clientStatus }}
+                </VChip>
+              </div>
+              <bdi
+                dir="ltr"
+                class="text-caption text-medium-emphasis"
+              >{{ clientPhone || '—' }}</bdi>
+            </div>
+          </div>
+
+          <div
+            v-if="clientPhone"
+            class="d-flex gap-2"
+          >
+            <VBtn
+              size="small"
+              variant="tonal"
+              color="success"
+              class="flex-grow-1"
+              prepend-icon="tabler-phone"
+              @click="openCall"
+            >
+              اتصال
+            </VBtn>
+            <VBtn
+              size="small"
+              variant="tonal"
+              color="success"
+              class="flex-grow-1"
+              prepend-icon="tabler-brand-whatsapp"
+              @click="openWhatsApp"
+            >
+              واتساب
+            </VBtn>
+          </div>
+
+          <VDivider />
+
+          <ul class="cad-timeline">
+            <li>
+              <span class="cad-dot"><VIcon
+                icon="tabler-flag"
+                size="14"
+              /></span>
+              <div class="flex-grow-1 min-w-0">
                 <div class="text-caption text-medium-emphasis mb-1">
                   المرحلة
                 </div>
-                <VSelect
-                  :model-value="form.lead_status_id ?? currentStatusId"
-                  :items="statuses"
-                  item-title="label"
-                  item-value="id"
-                  density="compact"
-                  placeholder="—"
-                  aria-label="المرحلة"
-                  :error-messages="form.errors.lead_status_id"
-                  @update:model-value="setStage"
-                />
-              </VTimelineItem>
-              <VTimelineItem
-                dot-color="warning"
-                size="x-small"
-                width="100%"
-              >
+                <VMenu>
+                  <template #activator="{ props: menu }">
+                    <VBtn
+                      v-bind="menu"
+                      size="small"
+                      rounded="pill"
+                      variant="tonal"
+                      :color="stage?.color || 'primary'"
+                      append-icon="tabler-chevron-down"
+                      aria-label="المرحلة"
+                    >
+                      {{ stage?.label ?? '—' }}
+                    </VBtn>
+                  </template>
+                  <VList density="compact">
+                    <VListItem
+                      v-for="s in statuses"
+                      :key="s.id"
+                      :title="s.label"
+                      :active="s.id === stage?.id"
+                      @click="setStage(s.id)"
+                    />
+                  </VList>
+                </VMenu>
+                <div
+                  v-if="form.errors.lead_status_id"
+                  class="text-error text-caption mt-1"
+                >
+                  {{ form.errors.lead_status_id }}
+                </div>
+              </div>
+            </li>
+            <li>
+              <span class="cad-dot"><VIcon
+                icon="tabler-antenna-bars-5"
+                size="14"
+              /></span>
+              <div class="flex-grow-1 min-w-0">
                 <div class="text-caption text-medium-emphasis mb-1">
                   الأولوية
                 </div>
-                <div>{{ priority || '—' }}</div>
-              </VTimelineItem>
-              <VTimelineItem
-                dot-color="info"
-                size="x-small"
-                width="100%"
-              >
+                <VSelect
+                  :model-value="priority"
+                  :items="priorities ?? []"
+                  density="compact"
+                  placeholder="—"
+                  aria-label="الأولوية"
+                  clearable
+                  hide-details="auto"
+                  :loading="patching === 'priority'"
+                  :disabled="!!patching"
+                  :error-messages="patchErrors.priority"
+                  @update:model-value="patchClient('classification', 'priority', $event)"
+                />
+              </div>
+            </li>
+            <li>
+              <span class="cad-dot"><VIcon
+                icon="tabler-users"
+                size="14"
+              /></span>
+              <div class="flex-grow-1 min-w-0">
                 <div class="text-caption text-medium-emphasis mb-1">
                   المسؤول
                 </div>
@@ -475,37 +499,53 @@ function save(completeDeal = false) {
                   placeholder="غير مسند"
                   aria-label="المسؤول"
                   clearable
-                  :loading="assigning"
-                  :disabled="assigning"
-                  :error-messages="assignError"
-                  @update:model-value="assignTo"
+                  hide-details="auto"
+                  :loading="patching === 'assigned_to'"
+                  :disabled="!!patching"
+                  :error-messages="patchErrors.assigned_to"
+                  @update:model-value="patchClient('assign', 'assigned_to', $event)"
                 />
                 <div v-else>
                   —
                 </div>
-              </VTimelineItem>
-              <VTimelineItem
-                dot-color="secondary"
-                size="x-small"
-                width="100%"
-              >
+              </div>
+            </li>
+            <li>
+              <span class="cad-dot"><VIcon
+                icon="tabler-info-circle"
+                size="14"
+              /></span>
+              <div class="flex-grow-1 min-w-0">
                 <div class="text-caption text-medium-emphasis mb-1">
                   المصدر
                 </div>
-                <div>{{ source || '—' }}</div>
-              </VTimelineItem>
-            </VTimeline>
-          </VCol>
-        </VRow>
-      </VCardText>
+                <VSelect
+                  :model-value="source"
+                  :items="sources ?? []"
+                  density="compact"
+                  placeholder="—"
+                  aria-label="المصدر"
+                  clearable
+                  hide-details="auto"
+                  :loading="patching === 'source'"
+                  :disabled="!!patching"
+                  :error-messages="patchErrors.source"
+                  @update:model-value="patchClient('classification', 'source', $event)"
+                />
+              </div>
+            </li>
+          </ul>
+        </aside>
+      </div>
 
       <VDivider />
 
-      <VCardActions class="pa-4 flex-wrap gap-2">
+      <footer class="d-flex flex-wrap align-center gap-2 px-4 py-2">
         <VBtn
           color="primary"
           variant="elevated"
           class="flex-grow-1"
+          prepend-icon="tabler-device-floppy"
           :block="xs"
           :loading="form.processing"
           :disabled="!canSave"
@@ -525,42 +565,185 @@ function save(completeDeal = false) {
         </VBtn>
         <VBtn
           variant="text"
+          color="secondary"
           @click="open = false"
         >
           إلغاء
         </VBtn>
-      </VCardActions>
+      </footer>
     </VCard>
   </VDialog>
 </template>
 
-<style>
-/* غير scoped: محتوى VDialog يُنقل خارج المكوّن */
-.v-dialog > .v-overlay__content.client-action-drawer {
-  block-size: 100%;
-  inline-size: 100%;
-  max-block-size: 100%;
-  max-inline-size: 1200px;
-  margin: 0;
-  margin-inline-start: auto;
+<style scoped>
+.cad-body {
+  display: flex;
+  flex: 1;
+  min-block-size: 0;
 }
 
-.client-action-drawer-enter-active,
-.client-action-drawer-leave-active {
-  transition: transform 0.25s ease !important;
+.cad-main,
+.cad-side {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+  overflow-y: auto;
+  padding: 1rem;
 }
 
-.client-action-drawer-enter-from,
-.client-action-drawer-leave-to {
-  transform: translateX(-100%);
+.cad-main {
+  flex: 1;
+  min-inline-size: 0;
 }
 
-.v-locale--is-ltr .client-action-drawer-enter-from,
-.v-locale--is-ltr .client-action-drawer-leave-to {
-  transform: translateX(100%);
+.cad-side {
+  flex: 0 0 19rem;
+  border-inline-start: 1px solid rgba(var(--v-border-color), var(--v-border-opacity));
+  background: rgba(var(--v-theme-on-surface), 0.03);
 }
 
-.client-action-timeline .v-timeline-item__body {
-  inline-size: 100%;
+/* الأقسام لا تنضغط داخل العمود القابل للتمرير */
+.cad-main > *,
+.cad-side > * {
+  flex-shrink: 0;
+}
+
+.cad-label {
+  display: flex;
+  justify-content: space-between;
+  margin-block-end: 0.375rem;
+  font-size: 0.8125rem;
+  font-weight: 600;
+}
+
+.cad-segment,
+.cad-tiles {
+  display: grid;
+  gap: 0.375rem;
+}
+
+.cad-segment {
+  grid-template-columns: repeat(2, 1fr);
+  border: 1px solid rgba(var(--v-border-color), var(--v-border-opacity));
+  border-radius: 12px;
+  background: rgba(var(--v-theme-on-surface), 0.04);
+  padding: 0.25rem;
+}
+
+.cad-segment button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 8px;
+  font-size: 0.875rem;
+  font-weight: 600;
+  gap: 0.375rem;
+  min-block-size: 2.25rem;
+  opacity: 0.65;
+}
+
+.cad-segment button[aria-pressed="true"] {
+  background: rgb(var(--v-theme-surface));
+  box-shadow: 0 0 0 1px rgba(var(--v-theme-primary), 0.35), 0 1px 3px rgba(0, 0, 0, 12%);
+  opacity: 1;
+}
+
+.cad-tiles {
+  grid-template-columns: repeat(4, 1fr);
+}
+
+.cad-tile {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  border: 1px solid rgba(var(--v-border-color), var(--v-border-opacity));
+  border-radius: 12px;
+  font-size: 0.75rem;
+  font-weight: 600;
+  gap: 0.375rem;
+  line-height: 1.3;
+  padding-block: 0.625rem;
+  padding-inline: 0.25rem;
+  transition: border-color 0.15s, background-color 0.15s;
+}
+
+.cad-tile:hover {
+  border-color: rgba(var(--v-theme-primary), 0.4);
+}
+
+.cad-tile[aria-pressed="true"] {
+  border-color: rgb(var(--v-theme-primary));
+  background: rgba(var(--v-theme-primary), 0.08);
+}
+
+.cad-tile-icon,
+.cad-dot {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  block-size: 1.75rem;
+  inline-size: 1.75rem;
+}
+
+.cad-tile-icon {
+  border-radius: 8px;
+  background: rgba(var(--v-theme-on-surface), 0.06);
+}
+
+.cad-tile[aria-pressed="true"] .cad-tile-icon {
+  background: rgb(var(--v-theme-primary));
+  color: rgb(var(--v-theme-on-primary));
+}
+
+.cad-segment button:focus-visible,
+.cad-tile:focus-visible {
+  outline: 2px solid rgb(var(--v-theme-primary));
+  outline-offset: 2px;
+}
+
+.cad-timeline {
+  padding: 0;
+  list-style: none;
+}
+
+.cad-timeline li {
+  position: relative;
+  display: flex;
+  gap: 0.75rem;
+  padding-block-end: 1rem;
+}
+
+.cad-timeline li:not(:last-child)::before {
+  position: absolute;
+  background: rgba(var(--v-border-color), var(--v-border-opacity));
+  content: "";
+  inline-size: 1px;
+  inset-block: 1.75rem 0;
+  inset-inline-start: 0.875rem;
+}
+
+.cad-dot {
+  border: 1px solid rgba(var(--v-border-color), var(--v-border-opacity));
+  border-radius: 50%;
+  background: rgb(var(--v-theme-surface));
+}
+
+@media (max-width: 599px) {
+  .cad-body {
+    flex-direction: column;
+    overflow-y: auto;
+  }
+
+  .cad-main,
+  .cad-side {
+    flex: 0 0 auto;
+    overflow: visible;
+  }
+
+  .cad-side {
+    border-block-start: 1px solid rgba(var(--v-border-color), var(--v-border-opacity));
+    border-inline-start: 0;
+  }
 }
 </style>

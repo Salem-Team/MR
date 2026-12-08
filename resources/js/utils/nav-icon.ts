@@ -1,7 +1,7 @@
 /**
  * توحيد أيقونات القائمة الجانبية على Tabler (Iconify: tabler-*).
  */
-export const SIDEBAR_ICON_SIZE = 22 as const
+export const SIDEBAR_ICON_SIZE = 16 as const
 
 function toKebabSegment(s: string): string {
   return s

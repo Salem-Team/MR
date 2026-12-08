@@ -41,6 +41,7 @@ declare module 'vue' {
     CardStatisticsVerticalSimple: typeof import('./@core/components/CardStatisticsVerticalSimple.vue')['default']
     ClientActivityDialog: typeof import('./components/ClientActivityDialog.vue')['default']
     ClientAddActionDialog: typeof import('./components/ClientAddActionDialog.vue')['default']
+    ClientCreateDialog: typeof import('./components/ClientCreateDialog.vue')['default']
     ClientJourney: typeof import('./components/ClientJourney.vue')['default']
     ClientPortalCredentialsCard: typeof import('./components/ClientPortalCredentialsCard.vue')['default']
     ClientRowActions: typeof import('./components/ClientRowActions.vue')['default']
@@ -410,7 +411,6 @@ declare module 'vue' {
     GlobalInfoDialog: typeof import('./components/GlobalInfoDialog.vue')['default']
     I18n: typeof import('./@core/components/I18n.vue')['default']
     IncomeStatementMonthlyTrendChart: typeof import('./components/finance/IncomeStatementMonthlyTrendChart.vue')['default']
-    LeadStatusesDialog: typeof import('./components/LeadStatusesDialog.vue')['default']
     LoginInlineIcon: typeof import('./components/auth/LoginInlineIcon.vue')['default']
     MobileBottomNav: typeof import('./components/MobileBottomNav.vue')['default']
     MobileFilters: typeof import('./components/MobileFilters.vue')['default']
@@ -448,5 +448,6 @@ declare module 'vue' {
     UserAccessDialog: typeof import('./components/components/dialogs/UserAccessDialog.vue')['default']
     UserInfoEditDialog: typeof import('./components/components/dialogs/UserInfoEditDialog.vue')['default']
     UserUpgradePlanDialog: typeof import('./components/components/dialogs/UserUpgradePlanDialog.vue')['default']
+    VueApexCharts: typeof import('vue3-apexcharts')['default']
   }
 }

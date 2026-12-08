@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Models\AuditLog;
 use App\Models\Client;
+use App\Models\CrmOption;
 use App\Models\LeadStatus;
 use App\Models\Permission;
 use App\Models\Role;
@@ -53,6 +54,23 @@ class ClientLeadStageTest extends TestCase
     }
 
     #[Test]
+    public function priority_and_source_are_editable_one_at_a_time(): void
+    {
+        $this->userWith(['clients.view', 'clients.edit']);
+        [$priority, $source] = [CrmOption::names('priority')[0], CrmOption::names('lead_source')[0]];
+        $client = $this->client();
+        $url = "/leads/{$client->id}/classification";
+
+        $this->patch($url, ['priority' => $priority])->assertSessionHasNoErrors();
+        $this->patch($url, ['source' => $source])->assertSessionHasNoErrors();
+        $this->assertSame([$priority, $source], [$client->fresh()->priority, $client->fresh()->source]);
+
+        $this->patch($url, ['priority' => 'غير موجود'])->assertSessionHasErrors('priority');
+        $this->patch($url, ['priority' => null])->assertSessionHasNoErrors();
+        $this->assertSame([null, $source], [$client->fresh()->priority, $client->fresh()->source]);
+    }
+
+    #[Test]
     public function done_stage_wins_open_deal_or_creates_one(): void
     {
         $this->userWith([]);
@@ -72,7 +90,7 @@ class ClientLeadStageTest extends TestCase
     public function default_stages_exist_with_single_default(): void
     {
         $all = LeadStatus::withoutGlobalScopes()->orderBy('sort_order')->pluck('name', 'key')->all();
-        $this->assertCount(14, $all);
+        $this->assertCount(4, $all);
         // أسماء المراحل الموجودة قبل التوسعة تبقى كما هي
         $this->assertSame(['صفقة مكتملة', 'خسارة', 'لم يرد'], [$all['done'], $all['lost'], $all['no_answer']]);
         $this->assertSame('follow_up', LeadStatus::withoutGlobalScopes()->where('is_default', true)->sole()->key);

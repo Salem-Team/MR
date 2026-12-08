@@ -29,9 +29,9 @@ function save() {
       variant="text"
       prepend-icon="tabler-arrow-right"
       class="mb-2"
-      @click="router.visit(ROUTES.SYSTEM_SETTINGS)"
+      @click="router.visit(`${ROUTES.SYSTEM_SETTINGS}/modules/crm`)"
     >
-      كل الإعدادات
+      إعدادات CRM
     </VBtn>
 
     <VAlert

@@ -97,13 +97,7 @@ class ClientsSuperadminCanAddEditDeleteTest extends TestCase
     {
         $this->actingAs($this->superAdmin(), 'web');
 
-        $response = $this->get(route('clients.create'), $this->inertiaHeaders());
-
-        $this->assertContains($response->status(), [200, 409], 'Must get 200 OK or 409 (Inertia version)');
-        if ($response->status() === 200) {
-            $parsed = $this->inertiaPageFromTestResponse($response);
-            $this->assertSame('Clients/Create', $parsed['component']);
-        }
+        $this->get(route('clients.create'))->assertRedirect(route('clients.index', ['new' => 1]));
     }
 
     #[Test]

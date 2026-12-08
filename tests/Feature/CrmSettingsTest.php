@@ -69,8 +69,8 @@ class CrmSettingsTest extends TestCase
         $this->actingWith([]);
         $pipeline = LeadPipeline::query()->where('is_default', true)->sole();
         $this->assertSame('مبيعات', $pipeline->name);
-        $this->assertSame(14, $pipeline->stages()->count());
-        $this->assertSame('fresh_lead', LeadStatus::ordered()->first()->key);
+        $this->assertSame(4, $pipeline->stages()->count());
+        $this->assertSame(['follow_up', 'no_answer', 'done', 'lost'], LeadStatus::ordered()->pluck('key')->all());
         $this->assertSame(100, $this->stage('done')->probability);
         // الاسم الذي كان موجودًا يبقى
         $this->assertSame('خسارة', $this->stage('lost')->name);
@@ -125,13 +125,13 @@ class CrmSettingsTest extends TestCase
     public function sub_status_must_belong_to_the_chosen_stage(): void
     {
         $this->actingWith(['clients.view', 'clients.create', 'clients.edit']);
-        $sub = LeadSubStatus::create(['lead_status_id' => $this->stage('potential')->id, 'name' => 'ساخن']);
+        $sub = LeadSubStatus::create(['lead_status_id' => $this->stage('no_answer')->id, 'name' => 'ساخن']);
 
         $this->post(route('clients.store'), ['name' => 'ع', 'email' => 'x@example.com', 'status' => 'prospect',
             'lead_status_id' => $this->stage('follow_up')->id, 'lead_sub_status_id' => $sub->id], $this->headers())
             ->assertStatus(422)->assertJsonValidationErrors('lead_sub_status_id');
 
-        $client = $this->client(['lead_status_id' => $this->stage('potential')->id]);
+        $client = $this->client(['lead_status_id' => $this->stage('no_answer')->id]);
         $this->post(route('clients.activities.store', $client), ['type' => 'مكالمة', 'note' => 'ن', 'lead_sub_status_id' => $sub->id], $this->headers())
             ->assertRedirect()->assertSessionHasNoErrors();
         $this->assertSame($sub->id, $client->fresh()->lead_sub_status_id);

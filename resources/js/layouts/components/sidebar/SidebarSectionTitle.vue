@@ -20,55 +20,43 @@ defineProps<{
 
 <style scoped lang="scss">
 .sidebar-section {
-  margin: 24px 0 12px;
-  padding: 0 14px;
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: 7px;
+  margin-top: 9px;
+  padding: 12px 10px 6px;
+  border-top: 1px solid var(--sb-border);
 
   &:first-child {
-    margin-top: 6px;
+    margin-top: 0;
+    padding-top: 2px;
+    border-top: 0;
   }
 
   &--hidden {
-    margin: 16px 0 8px;
-    padding: 0 14px;
+    justify-content: center;
+    padding-block: 8px 2px;
 
     .sidebar-section__text {
-      opacity: 0;
-      pointer-events: none;
-      width: 0;
-      overflow: hidden;
-    }
-
-    .sidebar-section__line {
-      flex: 1;
-      max-width: 20px;
-      height: 2px;
-      border-radius: 1px;
-      background: rgba(var(--v-theme-on-surface), 0.12);
+      display: none;
     }
   }
 }
 
 .sidebar-section__line {
-  width: 5px;
-  height: 5px;
-  border-radius: 3px;
-  background: rgba(var(--v-theme-primary), 0.55);
+  width: 2.5px;
+  height: 10px;
+  border-radius: 999px;
+  background: var(--sb-group);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--sb-group) 16%, transparent);
   flex-shrink: 0;
-  transition: opacity 0.2s ease;
 }
 
 .sidebar-section__text {
-  display: block;
-  padding: 6px 0;
-  font-size: 0.6875rem;
+  font-size: 10px;
   font-weight: 700;
+  letter-spacing: 0.08em;
   text-transform: uppercase;
-  letter-spacing: 0.1em;
-  color: rgba(var(--v-theme-on-surface), 0.55);
-  transition: opacity 0.2s ease;
-  line-height: 1.2;
+  color: color-mix(in srgb, var(--sb-group) 58%, var(--sb-muted));
 }
 </style>

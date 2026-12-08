@@ -13,7 +13,6 @@
   "Branches/Index.vue",
   "Branches/Show.vue",
   "Calendar.vue",
-  "Clients/Create.vue",
   "Clients/Edit.vue",
   "Clients/Index.vue",
   "Clients/Show.vue",

@@ -1486,6 +1486,7 @@ const emptyTasksDescription = computed(() =>
 
   .tasks-header-actions {
     width: 100%;
+    flex-direction: row !important; /* .premium-header-card .d-flex.flex-wrap العامة تفرض column */
     gap: 0.5rem !important;
 
     /* !important: قاعدة عامة تفرض زراً بعرض كامل */

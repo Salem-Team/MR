@@ -1,11 +1,11 @@
 <script setup lang="ts">
-import { useDialogStore } from '@/stores/dialogStore'
 import { useBreakpoints, useDebounceFn } from '@vueuse/core'
 import { computed, ref, watch } from 'vue'
-import { Head, Link, router } from '@inertiajs/vue3'
+import { Head, Link, router, usePage } from '@inertiajs/vue3'
+import { useDialogStore } from '@/stores/dialogStore'
 import { useCrudCan } from '@/composables/useCrudCan'
 import { useDialog } from '@/composables/useDialog'
-import LeadStatusesDialog from '@/components/LeadStatusesDialog.vue'
+import ClientCreateDialog from '@/components/ClientCreateDialog.vue'
 import ClientAddActionDialog from '@/components/ClientAddActionDialog.vue'
 import ClientRowActions from '@/components/ClientRowActions.vue'
 import CrmPagination from '@/components/crm/CrmPagination.vue'
@@ -73,6 +73,9 @@ const props = withDefaults(
 
 const { showConfirmDelete } = useDialog()
 
+// ‎/leads/create يحوّل إلى ‎/leads?new=1
+const createOpen = ref(Boolean(props.can?.create) && /[?&]new=1/.test(usePage().url))
+
 /** توحيد breakpoint مع السايدبار والشريط السفلي (920px) */
 const layoutBp = useBreakpoints({ nav: 920 })
 const showMobileCards = layoutBp.smaller('nav')
@@ -108,7 +111,7 @@ const { canCreate, canEdit, canDelete } = useCrudCan(
 
 const headers = [
   { title: 'رقم العميل', key: 'client_number', sortable: true, width: '110px', minWidth: '110px', maxWidth: '110px', align: 'start' },
-  { title: 'العميل', key: 'name', sortable: true, minWidth: '260px', align: 'start' },
+  { title: 'العميل', key: 'name', sortable: true, width: '200px', minWidth: '200px', align: 'start' },
   { title: 'الفرع', key: 'branch', sortable: false, width: '130px', minWidth: '130px', align: 'start' },
   { title: 'البريد الإلكتروني', key: 'email', sortable: true, minWidth: '200px', align: 'start' },
   { title: 'الهاتف', key: 'phone', sortable: false, minWidth: '170px', align: 'start' },
@@ -153,12 +156,9 @@ function openAddAction(client: ClientRow, opts?: { initialType?: string; autoDia
   actionDialogOpen.value = true
 }
 
-
 const search = ref(props.filters?.search || '')
 const selectedStatus = ref(props.filters?.status || '')
 const leadStatusFilter = ref(props.filters?.lead_status_id ? Number(props.filters.lead_status_id) : null)
-// ?manage=stages من صفحة الإعدادات يفتح نافذة المراحل مباشرة
-const showLeadStatuses = ref(typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('manage') === 'stages')
 const activeLeadStatuses = computed(() => props.lead_statuses.filter(s => s.is_active))
 
 /** يُملأ عندما يطلب الخادم سبب الخسارة (حسب إعدادات إدارة العملاء). */
@@ -523,16 +523,6 @@ function toggleQualifiedOnly() {
                 فلاتر
               </VBtn>
             </VBadge>
-            <VBtn
-              v-if="props.can?.manage_lead_statuses"
-              variant="tonal"
-              color="white"
-              class="header-btn"
-              prepend-icon="tabler-list-details"
-              @click="showLeadStatuses = true"
-            >
-              مراحل المتابعة
-            </VBtn>
             <VMenu>
               <template #activator="{ props: menuProps }">
                 <VBtn
@@ -579,7 +569,7 @@ function toggleQualifiedOnly() {
               prepend-icon="tabler-plus"
               size="default"
               class="header-btn primary-btn-light"
-              @click="router.visit('/leads/create')"
+              @click="createOpen = true"
             >
               إضافة عميل
             </VBtn>
@@ -588,24 +578,23 @@ function toggleQualifiedOnly() {
       </AppPageHeader>
     </div>
 
-    <VExpandTransition>
-      <VCard v-show="showFilters" id="clients-filter-panel" class="mb-4">
-        <VCardText class="pa-3">
-          <div class="clients-filter-row">
-            <AppSelect v-model="selectedBranch" :items="branchOptions" aria-label="الفرع" density="compact" hide-details :disabled="props.branch_selection_locked" />
-            <AppCombobox v-model="filterGovernmentEntity" :items="governmentEntityFilterOptions" aria-label="الجهة (الشركة)" placeholder="الجهة (الشركة)" density="compact" hide-details clearable />
-            <AppSelect v-model="assignedTo" :items="props.sales_users" item-title="name" item-value="id" aria-label="المسؤول" placeholder="المسؤول" density="compact" hide-details clearable />
-            <AppSelect v-model="sourceFilter" :items="props.sources" aria-label="المصدر" placeholder="المصدر" density="compact" hide-details clearable />
-            <AppSelect v-model="priorityFilter" :items="priorityOptions" aria-label="الأولوية" density="compact" hide-details />
-            <AppSelect v-model="createdFilter" :items="createdOptions" aria-label="تاريخ الإنشاء" density="compact" hide-details />
-            <AppSelect :model-value="itemsPerPage" :items="perPageItems" aria-label="عدد الصفوف" density="compact" hide-details @update:model-value="updatePerPage" />
-            <VBtn class="clients-filter-row__reset" variant="tonal" color="secondary" prepend-icon="tabler-filter-off" :disabled="!hasClientsFilters" @click="resetClientsFilters">
-              مسح الفلاتر
-            </VBtn>
-          </div>
-        </VCardText>
-      </VCard>
-    </VExpandTransition>
+    <VCard v-show="showFilters" id="clients-filter-panel" class="mb-4">
+      <VCardText class="pa-3">
+        <div class="clients-filter-row">
+          <AppSelect v-model="selectedBranch" :items="branchOptions" aria-label="الفرع" density="compact" hide-details :disabled="props.branch_selection_locked" />
+          <!-- VCombobox treats '' as a selected value and hides the placeholder, so pass null -->
+          <AppCombobox :model-value="filterGovernmentEntity || null" :items="governmentEntityFilterOptions" aria-label="الجهة (الشركة)" placeholder="الجهة (الشركة)" density="compact" hide-details clearable @update:model-value="filterGovernmentEntity = $event ?? ''" />
+          <AppSelect v-model="assignedTo" :items="props.sales_users" item-title="name" item-value="id" aria-label="المسؤول" placeholder="المسؤول" density="compact" hide-details clearable />
+          <AppSelect v-model="sourceFilter" :items="props.sources" aria-label="المصدر" placeholder="المصدر" density="compact" hide-details clearable />
+          <AppSelect v-model="priorityFilter" :items="priorityOptions" aria-label="الأولوية" density="compact" hide-details />
+          <AppSelect v-model="createdFilter" :items="createdOptions" aria-label="تاريخ الإنشاء" density="compact" hide-details />
+          <AppSelect :model-value="itemsPerPage" :items="perPageItems" aria-label="عدد الصفوف" density="compact" hide-details @update:model-value="updatePerPage" />
+          <VBtn class="clients-filter-row__reset" variant="tonal" color="secondary" prepend-icon="tabler-filter-off" :disabled="!hasClientsFilters" @click="resetClientsFilters">
+            مسح الفلاتر
+          </VBtn>
+        </div>
+      </VCardText>
+    </VCard>
     <div v-if="hasClientsFilters" class="active-filters-row mb-4">
       <span class="active-filters-label">الفلاتر المطبقة:</span>
       <VChip
@@ -683,8 +672,12 @@ function toggleQualifiedOnly() {
             <VIcon :icon="card.icon" size="22" />
           </VAvatar>
           <div>
-            <div class="text-body-2 text-medium-emphasis">{{ card.label }}</div>
-            <div class="text-h5 font-weight-bold">{{ card.count }}</div>
+            <div class="text-body-2 text-medium-emphasis">
+              {{ card.label }}
+            </div>
+            <div class="text-h5 font-weight-bold">
+              {{ card.count }}
+            </div>
           </div>
         </div>
         <div class="text-caption mt-2" :class="card.trend > 0 ? 'text-error' : card.trend < 0 ? 'text-success' : 'text-medium-emphasis'">
@@ -719,17 +712,27 @@ function toggleQualifiedOnly() {
         <VAvatar :color="card.color" variant="tonal" size="34" class="mb-2">
           <VIcon :icon="card.icon" size="18" />
         </VAvatar>
-        <div class="text-body-2 text-no-wrap">{{ card.name }}</div>
-        <div class="text-h6 font-weight-bold">{{ card.count }}</div>
-        <div class="text-caption text-medium-emphasis">{{ percentOfTotal(card.count) }}%</div>
+        <div class="text-body-2 text-no-wrap">
+          {{ card.name }}
+        </div>
+        <div class="text-h6 font-weight-bold">
+          {{ card.count }}
+        </div>
+        <div class="text-caption text-medium-emphasis">
+          {{ percentOfTotal(card.count) }}%
+        </div>
       </VCard>
     </div>
 
     <!-- تبويبات الشرائح + فلاتر الحالة والتأهيل -->
     <div class="d-flex align-center gap-2">
       <VTabs :model-value="segment || 'all'" show-arrows class="flex-grow-1 min-w-0" @update:model-value="(v: unknown) => setSegment(v === 'all' ? '' : v)">
-        <VTab value="all">كل العملاء ({{ props.overview.total }})</VTab>
-        <VTab v-for="tab in segmentTabs" :key="tab.key" :value="tab.key">{{ tab.label }} ({{ tab.count }})</VTab>
+        <VTab value="all">
+          كل العملاء ({{ props.overview.total }})
+        </VTab>
+        <VTab v-for="tab in segmentTabs" :key="tab.key" :value="tab.key">
+          {{ tab.label }} ({{ tab.count }})
+        </VTab>
       </VTabs>
       <VMenu>
         <template #activator="{ props: menuProps }">
@@ -793,8 +796,12 @@ function toggleQualifiedOnly() {
                   >
                     {{ getStatusLabel(getClient(row).status) }}
                   </VChip>
-                  <VChip v-if="getClient(row).lead_status" size="small" variant="elevated" :color="getClient(row).lead_status?.color || undefined">{{ getClient(row).lead_status?.name }}</VChip>
-                  <VChip v-if="getClient(row).is_qualified" size="small" color="success" variant="tonal">مؤهل</VChip>
+                  <VChip v-if="getClient(row).lead_status" size="small" variant="elevated" :color="getClient(row).lead_status?.color || undefined">
+                    {{ getClient(row).lead_status?.name }}
+                  </VChip>
+                  <VChip v-if="getClient(row).is_qualified" size="small" color="success" variant="tonal">
+                    مؤهل
+                  </VChip>
                 </div>
               </div>
               <Link
@@ -857,7 +864,7 @@ function toggleQualifiedOnly() {
             v-else-if="canCreate"
             color="primary"
             prepend-icon="tabler-plus"
-            @click="router.visit('/leads/create')"
+            @click="createOpen = true"
           >
             إضافة عميل
           </VBtn>
@@ -891,19 +898,20 @@ function toggleQualifiedOnly() {
         </template>
 
         <template #item.name="{ item: row }">
-          <div class="d-flex align-center gap-3 py-2 client-name-cell">
+          <div class="d-flex align-center gap-2 py-2 client-name-cell">
             <VAvatar
-              size="40"
+              size="32"
               :color="getStatusColor(getClient(row).status)"
               variant="tonal"
-              class="font-weight-bold flex-shrink-0"
+              class="font-weight-bold flex-shrink-0 text-caption"
             >
               {{ getClient(row).initials || String(getClient(row).name || '').substring(0, 2).toUpperCase() }}
             </VAvatar>
             <div class="d-flex flex-column client-name-text">
               <Link
                 :href="`/leads/${getClient(row).id}`"
-                class="text-primary font-weight-bold text-body-1 text-decoration-none hover-underline client-name-link"
+                class="text-primary font-weight-bold text-body-2 text-decoration-none hover-underline client-name-link"
+                :title="getClient(row).name"
               >
                 {{ getClient(row).name }}
               </Link>
@@ -1014,8 +1022,12 @@ function toggleQualifiedOnly() {
             <VChip v-else-if="getClient(row).lead_status" size="small" variant="elevated" :color="getClient(row).lead_status?.color || undefined">
               {{ getClient(row).lead_status?.name }}
             </VChip>
-            <VChip v-if="getClient(row).is_qualified" size="small" color="success" variant="tonal" :closable="canEdit" close-label="إلغاء التأهيل" @click:close="toggleQualified(getClient(row).id, true)">مؤهل</VChip>
-            <VBtn v-else-if="canEdit" size="x-small" variant="tonal" color="success" @click="toggleQualified(getClient(row).id, false)">تأهيل</VBtn>
+            <VChip v-if="getClient(row).is_qualified" size="small" color="success" variant="tonal" :closable="canEdit" close-label="إلغاء التأهيل" @click:close="toggleQualified(getClient(row).id, true)">
+              مؤهل
+            </VChip>
+            <VBtn v-else-if="canEdit" size="x-small" variant="tonal" color="success" @click="toggleQualified(getClient(row).id, false)">
+              تأهيل
+            </VBtn>
           </div>
         </template>
 
@@ -1055,7 +1067,7 @@ function toggleQualifiedOnly() {
               color="primary"
               class="premium-btn shadow-primary"
               prepend-icon="tabler-plus"
-              @click="router.visit('/leads/create')"
+              @click="createOpen = true"
             >
               إضافة عميل جديد
             </VBtn>
@@ -1076,16 +1088,30 @@ function toggleQualifiedOnly() {
         </template>
       </VDataTableServer>
     </VCard>
-    <LeadStatusesDialog v-if="props.can?.manage_lead_statuses" v-model="showLeadStatuses" :statuses="props.lead_statuses" />
+    <ClientCreateDialog
+      v-if="createOpen"
+      :branches="branches"
+      :lead_statuses="lead_statuses.filter(s => s.is_active)"
+      :sales_users="sales_users"
+      :crm_options="{ lead_source: sources, priority: priorities, loss_reason: loss_reasons }"
+      :branch_selection_locked="branch_selection_locked"
+      :locked_branch_id="locked_branch_id"
+      @close="createOpen = false"
+    />
+
     <VDialog :model-value="!!lossPrompt" max-width="460" @update:model-value="lossPrompt = null">
       <VCard title="سبب الخسارة">
         <VCardText>
           <AppCombobox v-model="lossReason" :items="props.loss_reasons" label="سبب الخسارة *" />
         </VCardText>
         <VCardActions>
-          <VBtn color="primary" variant="elevated" :disabled="!lossReason?.trim()" @click="setLeadStatus(lossPrompt!.id, lossPrompt!.leadStatusId, lossReason!)">حفظ</VBtn>
+          <VBtn color="primary" variant="elevated" :disabled="!lossReason?.trim()" @click="setLeadStatus(lossPrompt!.id, lossPrompt!.leadStatusId, lossReason!)">
+            حفظ
+          </VBtn>
           <VSpacer />
-          <VBtn variant="text" @click="lossPrompt = null">إلغاء</VBtn>
+          <VBtn variant="text" @click="lossPrompt = null">
+            إلغاء
+          </VBtn>
         </VCardActions>
       </VCard>
     </VDialog>
@@ -1104,6 +1130,8 @@ function toggleQualifiedOnly() {
       :client-status="actionRow.status"
       :source="actionRow.source"
       :priority="actionRow.priority"
+      :sources="props.sources"
+      :priorities="props.priorities"
       :assigned-to="actionRow.assigned_to"
       :users="props.sales_users"
     />
@@ -1330,7 +1358,9 @@ function toggleQualifiedOnly() {
 .clients-index-main-card :deep(.clients-index-data-table thead th:nth-child(2)),
 .clients-index-main-card :deep(.clients-index-data-table tbody td:nth-child(2)) {
   inset-inline-start: 110px;
-  min-width: 260px;
+  width: 200px;
+  min-width: 200px;
+  max-width: 200px;
 }
 
 .clients-index-main-card :deep(.clients-index-data-table thead th:nth-child(1)) {
@@ -1384,7 +1414,7 @@ function toggleQualifiedOnly() {
   background: color-mix(in srgb, rgb(var(--v-theme-surface)) 88%, rgb(var(--v-theme-primary)) 12%) !important;
 }
 
-/* الاسم والشركة في سطر واحد لكل منهما؛ عند التكبير يتمرّر الجدول أفقياً */
+/* الاسم والشركة في سطر واحد لكل منهما؛ الطويل يُقص بـ … */
 .clients-index-main-card :deep(.client-name-cell) {
   white-space: nowrap;
 }
@@ -1397,6 +1427,8 @@ function toggleQualifiedOnly() {
 .clients-index-main-card :deep(.client-name-link),
 .clients-index-main-card :deep(.client-company-line) {
   display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
   white-space: nowrap;
 }
 
@@ -1405,38 +1437,21 @@ function toggleQualifiedOnly() {
   justify-content: center;
 }
 
+/* grid وليس سطرًا واحدًا: لكل قائمة Vuetify حد أدنى 128px فتتداخل عند ضيق الشاشة */
 .clients-filter-row {
-  display: flex;
-  flex-wrap: wrap;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
   align-items: center;
-  gap: 0.5rem;
-}
-
-.clients-filter-row > * {
-  flex: 1 1 150px;
-  min-width: 0;
-}
-
-.clients-filter-row > .clients-filter-row__reset {
-  flex: 0 0 auto;
-}
-
-@media (min-width: 1280px) {
-  .clients-filter-row {
-    flex-wrap: nowrap;
-  }
-
-  .clients-filter-row > * {
-    flex-basis: 0;
-  }
+  gap: 0.75rem;
 }
 
 .clients-header-search {
   inline-size: 220px;
 }
 
+/* !important: الثيم الفاتح يفرض خلفية شبه شفافة على .v-field فتختفي الخانة فوق الهيدر الغامق */
 .clients-header-search :deep(.v-field) {
-  background: rgb(var(--v-theme-surface));
+  background: rgb(var(--v-theme-surface)) !important;
 }
 
 @media (max-width: 959px) {

@@ -35,7 +35,6 @@ const base = `${ROUTES.SYSTEM_SETTINGS}/crm-stages`
 const stagesBase = '/leads/lead-statuses'
 
 const selectedId = ref(props.pipelines.find(p => p.is_default)?.id ?? props.pipelines[0]?.id)
-const pipeline = computed(() => props.pipelines.find(p => p.id === selectedId.value))
 const rows = computed(() => props.stages.filter(s => s.pipeline_id === selectedId.value))
 const errorText = ref('')
 const showError = (errors: Record<string, string>) => { errorText.value = Object.values(errors)[0] }
@@ -62,7 +61,7 @@ function move(index: number, step: number) {
   router.post(`${base}/reorder`, { ids }, { preserveScroll: true, onError: showError })
 }
 
-// اسم المسار أو الحالة الفرعية (نافذة واحدة)
+// اسم الحالة الفرعية
 const nameDialog = ref(false)
 const nameTitle = ref('')
 const nameTarget = ref({ method: 'post' as 'post' | 'put', url: '' })
@@ -81,17 +80,6 @@ function saveName() {
   nameForm[nameTarget.value.method](nameTarget.value.url, { preserveScroll: true, onSuccess: () => { nameDialog.value = false } })
 }
 
-async function removePipeline() {
-  errorText.value = ''
-  if (pipeline.value && await showConfirmDelete(`هل تريد حذف المسار «${pipeline.value.name}»؟`)) {
-    router.delete(`${base}/pipelines/${pipeline.value.id}`, {
-      preserveScroll: true,
-      onSuccess: () => { selectedId.value = props.pipelines[0]?.id },
-      onError: showError,
-    })
-  }
-}
-
 async function removeSub(sub: SubStatus) {
   errorText.value = ''
   if (await showConfirmDelete(`هل تريد حذف الحالة الفرعية «${sub.name}»؟`))
@@ -106,9 +94,9 @@ async function removeSub(sub: SubStatus) {
       variant="text"
       prepend-icon="tabler-arrow-right"
       class="mb-2"
-      @click="router.visit(ROUTES.SYSTEM_SETTINGS)"
+      @click="router.visit(`${ROUTES.SYSTEM_SETTINGS}/modules/crm`)"
     >
-      كل الإعدادات
+      إعدادات CRM
     </VBtn>
 
     <VAlert
@@ -127,41 +115,6 @@ async function removeSub(sub: SubStatus) {
     >
       {{ flashSuccess }}
     </VAlert>
-
-    <VCard class="mb-4">
-      <VCardText class="d-flex align-center flex-wrap gap-2">
-        <AppSelect
-          v-model="selectedId"
-          :items="pipelines"
-          item-title="name"
-          item-value="id"
-          label="مسار المبيعات"
-          style="min-inline-size: 220px; max-inline-size: 320px;"
-        />
-        <VBtn
-          variant="tonal"
-          prepend-icon="tabler-plus"
-          @click="openName('إضافة مسار', 'post', `${base}/pipelines`)"
-        >
-          مسار جديد
-        </VBtn>
-        <VBtn
-          v-if="pipeline"
-          icon="tabler-edit"
-          variant="text"
-          aria-label="إعادة تسمية المسار"
-          @click="openName('إعادة تسمية المسار', 'put', `${base}/pipelines/${pipeline.id}`, pipeline.name)"
-        />
-        <VBtn
-          v-if="pipeline && !pipeline.is_default && !rows.length"
-          icon="tabler-trash"
-          variant="text"
-          color="error"
-          aria-label="حذف المسار"
-          @click="removePipeline"
-        />
-      </VCardText>
-    </VCard>
 
     <VCard>
       <VCardTitle class="d-flex align-center justify-space-between flex-wrap gap-2">
