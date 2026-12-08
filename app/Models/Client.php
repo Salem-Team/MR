@@ -49,6 +49,10 @@ class Client extends Model
         'priority',
         'assigned_to',
         'project_names',
+        'unit_type',
+        'unit_location',
+        'unit_finishing',
+        'unit_area',
     ];
 
     protected function casts(): array
@@ -118,6 +122,25 @@ class Client extends Model
             }
         });
 
+        // notes = آخر ملاحظة؛ سجلها في client_activities يُكتب هنا ليسري على كل مسار حفظ
+        static::updating(function (Client $client) {
+            if ($client->isDirty('notes')) {
+                $client->keepUnloggedNote();
+            }
+        });
+
+        static::created(function (Client $client) {
+            if (filled($client->notes)) {
+                $client->logNote($client->notes, $client->created_at);
+            }
+        });
+
+        static::updated(function (Client $client) {
+            if ($client->wasChanged('notes') && filled($client->notes)) {
+                $client->logNote($client->notes);
+            }
+        });
+
         static::saved(function (Client $client) {
             if (($client->wasRecentlyCreated || $client->wasChanged('lead_status_id')) && $client->lead_status_id
                 && LeadStatus::withoutGlobalScopes()->whereKey($client->lead_status_id)->value('key') === 'done') {
@@ -134,6 +157,43 @@ class Client extends Model
             $client->sort_order = $max === null ? 0 : (int) $max + 1;
             $client->saveQuietly();
         });
+    }
+
+    /** إضافة ملاحظة تصبح هي الأحدث؛ تكرار نفس النص يُسجل مرة أخرى. */
+    public function addNote(string $note): void
+    {
+        if ($note !== $this->notes) {
+            $this->update(['notes' => $note]);
+
+            return;
+        }
+        $this->keepUnloggedNote();
+        $this->logNote($note);
+    }
+
+    /** ملاحظة قديمة بلا سجل تُحفظ فيه قبل استبدالها. */
+    private function keepUnloggedNote(): void
+    {
+        $old = $this->getOriginal('notes');
+        if (filled($old) && ! $this->activities()->where('action', 'note')->where('description', $old)->exists()) {
+            $this->activities()->create(['action' => 'note', 'description' => $old, 'created_at' => $this->getOriginal('updated_at') ?? now()]);
+        }
+    }
+
+    private function logNote(string $note, mixed $at = null): void
+    {
+        $this->activities()->create(['user_id' => auth()->id(), 'action' => 'note', 'description' => $note, 'created_at' => $at ?? now()]);
+    }
+
+    /** قواعد حقول الوحدة — مشتركة بين نموذجي الإنشاء/التعديل والاستيراد. */
+    public static function unitRules(): array
+    {
+        return [
+            'unit_type' => ['nullable', 'string', 'max:255'],
+            'unit_location' => ['nullable', 'string', 'max:255'],
+            'unit_finishing' => ['nullable', 'string', 'max:255'],
+            'unit_area' => ['nullable', 'string', 'max:1000'],
+        ];
     }
 
     public const CONTACT_MESSAGES = [

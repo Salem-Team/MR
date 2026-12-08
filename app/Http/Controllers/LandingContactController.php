@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\LandingContact;
+use App\Services\WebsiteLeadService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Schema;
@@ -116,6 +117,8 @@ class LandingContactController extends Controller
             'phone' => $validated['phone'],
             'message' => $validated['message'],
         ]);
+
+        WebsiteLeadService::capture($validated['name'], $validated['phone'], $validated['message']);
 
         if ($request->wantsJson()) {
             return response()->json(['success' => true, 'message' => 'تم استلام رسالتك بنجاح. سنتواصل معك في أقرب وقت.']);

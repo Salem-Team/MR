@@ -253,6 +253,22 @@ class RolesAndPermissionsSeeder extends Seeder
             'dashboard.view', 'notifications.view', 'clients.view', 'clients.create', 'clients.edit',
         ])), 'id'));
 
+        // المبيعات: يتابع العملاء المسندين إليه فقط
+        $salesRole = Role::updateOrCreate(
+            ['slug' => 'sales'],
+            [
+                'name' => 'Sales',
+                'name_ar' => 'مبيعات',
+                'description' => 'Follows up assigned clients only.',
+                'description_ar' => 'يتابع العملاء المسندين إليه فقط.',
+                'is_system' => false,
+                'is_active' => true,
+            ]
+        );
+        $salesRole->assignPermissions(array_column(array_intersect_key($permissions, array_flip([
+            'dashboard.view', 'notifications.view', 'clients.view', 'clients.edit',
+        ])), 'id'));
+
         // Sync all users to user_role based on users.role column (so hasPermission works)
         $roleBySlug = [
             'superadmin' => $superadminRole,
@@ -264,6 +280,7 @@ class RolesAndPermissionsSeeder extends Seeder
             'client' => $clientRole,
             'partner' => $partnerRole,
             'moderator' => $moderatorRole,
+            'sales' => $salesRole,
         ];
         foreach (User::all() as $user) {
             $roleSlug = $user->role;

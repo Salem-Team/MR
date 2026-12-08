@@ -1,6 +1,7 @@
 <script lang="ts" setup>
-import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { router } from '@inertiajs/vue3'
+import { useMediaQuery } from '@vueuse/core'
 import { safeRouterOn } from '@/utils/inertiaRouterSafe'
 import navItems from '@/navigation/vertical'
 import { useFilteredNavItems } from '@/composables/useFilteredNavItems'
@@ -15,10 +16,12 @@ import MobileBottomNav from '@/components/MobileBottomNav.vue'
 import NavbarThemeSwitcher from '@/layouts/components/NavbarThemeSwitcher.vue'
 
 const filteredNavItems = useFilteredNavItems(navItems as any)
-const isSidebarOverlayOpen = ref(false)
-function toggleSidebarOverlay(value: boolean) {
-  isSidebarOverlayOpen.value = value
-}
+/** تحت 920px لا يوجد سايدبار إطلاقاً — التنقل من MobileBottomNav */
+const isMobile = useMediaQuery('(max-width: 919px)')
+watch(isMobile, (mobile) => {
+  if (mobile)
+    document.documentElement.style.setProperty('--app-sidebar-width', '0px')
+}, { immediate: true })
 
 // Search state
 const searchQuery = ref('')
@@ -86,7 +89,6 @@ function handleSearchBlur() {
 function navigateToResult(item: any) {
   const raw = item?.to ?? item?.href
   const url = typeof raw === 'string' ? raw : resolveRouteToPath(raw)
-  toggleSidebarOverlay(false)
   if (url && url !== '/')
     router.visit(url, { preserveScroll: false })
   else
@@ -114,7 +116,7 @@ function scrollAppShellToTop() {
 let removeInertiaFinish: (() => void) | undefined
 onMounted(() => {
   removeInertiaFinish = safeRouterOn('finish', (event) => {
-    const visit = (event as CustomEvent<{ visit?: { preserveScroll?: boolean, prefetch?: boolean } }>).detail?.visit
+    const visit = (event as CustomEvent<{ visit?: { preserveScroll?: boolean; prefetch?: boolean } }>).detail?.visit
     if (visit?.preserveScroll === true)
       return
     /* hover prefetch يُطلق finish بدون تنقل — كان يصفّر التمرير في .v3-main-frame */
@@ -132,27 +134,16 @@ onBeforeUnmount(() => {
 
 <template>
   <div class="v3-enterprise-layout app-layout" dir="rtl">
-    <div class="app-layout__sidebar-wrap app-shell-light-tokens">
+    <div v-if="!isMobile" class="app-layout__sidebar-wrap app-shell-light-tokens">
       <Sidebar
         :nav-items="filteredNavItems"
-        :is-overlay-nav-active="isSidebarOverlayOpen"
-        :toggle-is-overlay-nav-active="toggleSidebarOverlay"
+        :is-overlay-nav-active="false"
+        :toggle-is-overlay-nav-active="() => {}"
       />
     </div>
-    <div
-      class="app-layout__main app-layout__main--mobile-tab-bar"
-      :class="{ 'drawer-open': isSidebarOverlayOpen }"
-    >
+    <div class="app-layout__main app-layout__main--mobile-tab-bar">
       <div class="v3-master-navbar app-shell-light-tokens">
         <div class="header-left">
-          <IconBtn
-            class="app-layout__mobile-menu-btn"
-            aria-label="فتح القائمة"
-            @click="toggleSidebarOverlay(true)"
-          >
-            <VIcon icon="tabler-menu-2" />
-          </IconBtn>
-
           <IconBtn
             class="app-layout__search-focus-btn"
             type="button"
@@ -229,11 +220,7 @@ onBeforeUnmount(() => {
         </div>
       </div>
 
-      <!-- موبايل: عند فتح السايدبار، نعطل التفاعل مع المحتوى والفوتر (inert) مع إبقاء شريط التنقل قابلاً للاستخدام -->
-      <div
-        class="app-layout__main-inert-when-drawer"
-        :inert="isSidebarOverlayOpen ? true : undefined"
-      >
+      <div class="app-layout__main-column">
         <div class="v3-main-frame layout-page-content app-overflow-guard" role="main">
           <!-- prepend-main: خارج غلاف الصفحة — نميز المحتوى بـ .inertia-page-root بدل :last-child (تعليقات Vue/Teleport قد تكسر :last-child) -->
           <slot name="prepend-main" />
@@ -247,10 +234,7 @@ onBeforeUnmount(() => {
       </div>
 
       <div class="app-shell-light-tokens v3-bottom-nav-host">
-        <MobileBottomNav
-          v-show="!isSidebarOverlayOpen"
-          :open-menu="() => toggleSidebarOverlay(true)"
-        />
+        <MobileBottomNav />
       </div>
     </div>
   </div>
@@ -298,20 +282,6 @@ $layout-bp: 920px;
     min-width: 0 !important;
     max-width: 0 !important;
     overflow: hidden;
-  }
-}
-
-/* زر القائمة للموبايل — يظهر تحت 920px؛ الضغط يفتح السايدبار (drawer) */
-.app-layout__mobile-menu-btn {
-  display: none !important;
-  flex-shrink: 0;
-  min-width: 44px;
-  min-height: 44px;
-  margin-inline-end: 4px;
-  touch-action: manipulation;
-  -webkit-tap-highlight-color: transparent;
-  @media (max-width: #{$layout-bp - 1}) {
-    display: inline-flex !important;
   }
 }
 
@@ -368,22 +338,14 @@ $layout-bp: 920px;
   width: 100%;
   max-width: 100%;
   overflow-x: hidden;
-  transition: margin-inline-start 0.25s ease;
-
-  /* تحت 920px: السايدبار overlay فقط — لا ندفع المحتوى لليمين حتى لا يظهر أي جزء منه */
-  @media (max-width: #{$layout-bp - 1}) {
-    &.drawer-open {
-      /* لا margin: السايدبار يظهر فوق المحتوى (overlay) وليس بجانبه */
-    }
-  }
 }
 
 .app-layout__footer {
   flex-shrink: 0;
 }
 
-/* يحافظ على عمود التمرير (main + footer) كما قبل إضافة الغلاف inert */
-.app-layout__main-inert-when-drawer {
+/* عمود التمرير (main + footer) */
+.app-layout__main-column {
   flex: 1 1 auto;
   min-height: 0;
   min-width: 0;

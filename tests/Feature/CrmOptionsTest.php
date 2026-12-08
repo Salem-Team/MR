@@ -44,7 +44,7 @@ class CrmOptionsTest extends TestCase
     public function crud_with_type_allowlist(): void
     {
         $this->admin()->get(self::BASE)->assertOk()
-            ->assertInertia(fn ($p) => $p->component('SystemSettings/CrmOptions')->has('options', 11));
+            ->assertInertia(fn ($p) => $p->component('SystemSettings/CrmOptions')->has('options', 12));
         $this->admin()->get('/system/settings/crm-options/nope')->assertNotFound();
 
         $this->admin()->post(self::BASE, ['name' => 'معرض', 'sort_order' => 9, 'is_active' => true])->assertSessionHasNoErrors();

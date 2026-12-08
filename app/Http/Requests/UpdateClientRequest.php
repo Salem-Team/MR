@@ -56,6 +56,7 @@ class UpdateClientRequest extends BaseFormRequest
             'address' => ['nullable', 'string', 'max:1000'],
             'website' => ['nullable', 'url', 'max:255'],
             ...\App\Models\Client::contactRules(),
+            ...\App\Models\Client::unitRules(),
             'tax_number' => ['nullable', 'string', 'max:50'],
             'status' => ['required', 'in:active,inactive,pending,prospect'],
             'notes' => ['nullable', 'string', 'max:5000'],

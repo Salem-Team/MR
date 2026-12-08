@@ -227,7 +227,7 @@
                 <td>{{ $client['activity_type'] ?? '' }}</td>
             </tr>
             <tr>
-                <td class="label">ملاحظات</td>
+                <td class="label">الملاحظات</td>
                 <td colspan="3">{{ $client['notes'] ?? '' }}</td>
             </tr>
         </table>

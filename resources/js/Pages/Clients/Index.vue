@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { useBreakpoints, useDebounceFn } from '@vueuse/core'
 import { computed, ref, watch } from 'vue'
-import { Head, Link, router, usePage } from '@inertiajs/vue3'
+import { Head, Link, router, useForm, usePage } from '@inertiajs/vue3'
 import { useDialogStore } from '@/stores/dialogStore'
 import { useCrudCan } from '@/composables/useCrudCan'
 import { useDialog } from '@/composables/useDialog'
@@ -97,6 +97,11 @@ interface ClientRow {
   assignee?: { id: number; name: string } | null
   source?: string | null
   priority?: string | null
+  unit_type?: string | null
+  unit_location?: string | null
+  unit_finishing?: string | null
+  unit_area?: string | null
+  notes?: string | null
 }
 
 /** رقم العميل المعروض (1-based) — نفس الرقم في التصدير وسجل العملاء */
@@ -109,14 +114,41 @@ const { canCreate, canEdit, canDelete } = useCrudCan(
   () => props.can,
 )
 
+const sourceLabel = (source?: string | null) => source === 'حملة' ? 'حملات إعلانية' : source
+
+const importOpen = ref(false)
+const importForm = useForm<{ file: File | null }>({ file: null })
+const importResult = ref<{ created: number; merged: number; errors: string[] } | null>(null)
+
+function openImport() {
+  importForm.reset()
+  importForm.clearErrors()
+  importResult.value = null
+  importOpen.value = true
+}
+
+function importClients() {
+  importForm.post('/leads/import', {
+    forceFormData: true,
+    preserveScroll: true,
+    preserveState: true,
+    onSuccess: (response) => {
+      importResult.value = (response.props.flash as any)?.import_result ?? null
+      importForm.reset()
+    },
+  })
+}
+
 const headers = [
   { title: 'رقم العميل', key: 'client_number', sortable: true, width: '110px', minWidth: '110px', maxWidth: '110px', align: 'start' },
   { title: 'العميل', key: 'name', sortable: true, width: '200px', minWidth: '200px', align: 'start' },
-  { title: 'الفرع', key: 'branch', sortable: false, width: '130px', minWidth: '130px', align: 'start' },
-  { title: 'البريد الإلكتروني', key: 'email', sortable: true, minWidth: '200px', align: 'start' },
   { title: 'الهاتف', key: 'phone', sortable: false, minWidth: '170px', align: 'start' },
-  { title: 'الحالة', key: 'status', sortable: true, width: '120px', minWidth: '120px', align: 'start' },
-  { title: 'مرحلة المتابعة', key: 'lead_status', sortable: false, minWidth: '230px', align: 'start' },
+  { title: 'نوع الوحدة', key: 'unit_type', sortable: false, minWidth: '120px', align: 'start' },
+  { title: 'مكان الوحدة', key: 'unit_location', sortable: false, minWidth: '160px', align: 'start' },
+  { title: 'حالة الوحدة', key: 'unit_finishing', sortable: false, minWidth: '140px', align: 'start' },
+  { title: 'مساحة الوحدة', key: 'unit_area', sortable: false, minWidth: '140px', align: 'start' },
+  { title: 'المصدر', key: 'source', sortable: false, minWidth: '130px', align: 'start' },
+  { title: 'الملاحظات', key: 'notes', sortable: false, minWidth: '220px', align: 'start' },
   { title: 'الإجراءات', key: 'actions', sortable: false, width: '200px', minWidth: '200px', align: 'start' },
 ]
 
@@ -161,36 +193,8 @@ const selectedStatus = ref(props.filters?.status || '')
 const leadStatusFilter = ref(props.filters?.lead_status_id ? Number(props.filters.lead_status_id) : null)
 const activeLeadStatuses = computed(() => props.lead_statuses.filter(s => s.is_active))
 
-/** يُملأ عندما يطلب الخادم سبب الخسارة (حسب إعدادات إدارة العملاء). */
-const lossPrompt = ref<{ id: number; leadStatusId: number } | null>(null)
-const lossReason = ref<string | null>(null)
-
-function setLeadStatus(id: number, leadStatusId: number, reason?: string) {
-  router.patch(`/leads/${id}/lead-status`, { lead_status_id: leadStatusId, loss_reason: reason }, {
-    preserveScroll: true,
-    preserveState: true,
-    onSuccess: () => { lossPrompt.value = null },
-    onError: (errors) => {
-      if (errors.loss_reason && !reason) {
-        lossReason.value = null
-        lossPrompt.value = { id, leadStatusId }
-      }
-      else {
-        dialogs.showAlert(errors.lead_status_id || errors.loss_reason, 'error')
-      }
-    },
-  })
-}
 const qualifiedOnly = ref(!!props.filters?.qualified)
 const segment = ref(props.filters?.segment || '')
-const dialogs = useDialogStore()
-
-async function toggleQualified(id: number, qualified: boolean) {
-  const message = qualified ? 'إلغاء تأهيل هذا العميل؟' : 'تأكيد تأهيل هذا العميل؟'
-  if (!await dialogs.showConfirm({ message, variant: qualified ? 'warning' : 'success' }))
-    return
-  router.visit(`/leads/${id}/qualify`, { method: qualified ? 'delete' : 'post', preserveScroll: true, preserveState: true })
-}
 const filterGovernmentEntity = ref(props.filters?.government_entity || '')
 const selectedBranch = ref(
   props.locked_branch_id
@@ -565,6 +569,17 @@ function toggleQualifiedOnly() {
             </VMenu>
             <VBtn
               v-if="canCreate"
+              variant="tonal"
+              color="white"
+              size="default"
+              class="header-btn"
+              prepend-icon="tabler-upload"
+              @click="openImport"
+            >
+              رفع Excel
+            </VBtn>
+            <VBtn
+              v-if="canCreate"
               color="white"
               prepend-icon="tabler-plus"
               size="default"
@@ -829,6 +844,12 @@ function toggleQualifiedOnly() {
                 <VIcon icon="tabler-phone" size="18" class="opacity-50 flex-shrink-0" />
                 <bdi dir="ltr">{{ getClient(row).phone || '—' }}</bdi>
               </div>
+              <p class="text-body-2 mt-2 mb-0">
+                {{ [getClient(row).unit_type, getClient(row).unit_location, getClient(row).unit_finishing, getClient(row).unit_area, sourceLabel(getClient(row).source)].filter(Boolean).join(' · ') }}
+              </p>
+              <p v-if="getClient(row).notes" class="text-body-2 text-medium-emphasis text-truncate mt-1 mb-0" :title="getClient(row).notes || undefined">
+                الملاحظات: {{ getClient(row).notes }}
+              </p>
               <div class="d-flex flex-wrap gap-2 mt-4 pt-3 client-mobile-actions align-center">
                 <ClientRowActions
                   :client="getClient(row)"
@@ -920,27 +941,6 @@ function toggleQualifiedOnly() {
           </div>
         </template>
 
-        <!-- الفرع: شارة ملونة موحّدة على مستوى النظام -->
-        <template #item.branch="{ item: row }">
-          <BranchChip :branch="getClient(row).branch" />
-        </template>
-
-        <template #item.email="{ item: row }">
-          <div class="d-flex align-center text-no-wrap">
-            <VIcon
-              icon="tabler-mail"
-              size="16"
-              class="me-2 opacity-50 flex-shrink-0"
-            />
-            <a
-              :href="`mailto:${getClient(row).email}`"
-              class="text-body-1 text-primary text-decoration-none hover-underline text-no-wrap"
-            >
-              {{ getClient(row).email }}
-            </a>
-          </div>
-        </template>
-
         <template #item.phone="{ item: row }">
           <div class="d-flex align-center">
             <template v-if="getClient(row).phone">
@@ -993,41 +993,13 @@ function toggleQualifiedOnly() {
           </div>
         </template>
 
-        <template #item.status="{ item: row }">
-          <VChip
-            :color="getStatusColor(getClient(row).status)"
-            size="small"
-            class="status-chip font-weight-bold"
-            variant="elevated"
-          >
-            {{ getStatusLabel(getClient(row).status) }}
-          </VChip>
+        <template #item.source="{ item: row }">
+          {{ sourceLabel(getClient(row).source) }}
         </template>
 
-        <template #item.lead_status="{ item: row }">
-          <div class="d-flex align-center gap-2">
-            <VSelect
-              v-if="canEdit"
-              :model-value="getClient(row).lead_status_id"
-              :items="activeLeadStatuses"
-              item-title="label"
-              item-value="id"
-              density="compact"
-              variant="outlined"
-              hide-details
-              placeholder="—"
-              style="min-inline-size: 150px"
-              @update:model-value="(v: number) => setLeadStatus(getClient(row).id, v)"
-            />
-            <VChip v-else-if="getClient(row).lead_status" size="small" variant="elevated" :color="getClient(row).lead_status?.color || undefined">
-              {{ getClient(row).lead_status?.name }}
-            </VChip>
-            <VChip v-if="getClient(row).is_qualified" size="small" color="success" variant="tonal" :closable="canEdit" close-label="إلغاء التأهيل" @click:close="toggleQualified(getClient(row).id, true)">
-              مؤهل
-            </VChip>
-            <VBtn v-else-if="canEdit" size="x-small" variant="tonal" color="success" @click="toggleQualified(getClient(row).id, false)">
-              تأهيل
-            </VBtn>
+        <template #item.notes="{ item: row }">
+          <div class="text-truncate" style="max-inline-size: 240px" :title="getClient(row).notes || undefined">
+            {{ getClient(row).notes || '—' }}
           </div>
         </template>
 
@@ -1099,22 +1071,45 @@ function toggleQualifiedOnly() {
       @close="createOpen = false"
     />
 
-    <VDialog :model-value="!!lossPrompt" max-width="460" @update:model-value="lossPrompt = null">
-      <VCard title="سبب الخسارة">
+    <VDialog v-model="importOpen" max-width="560" :persistent="importForm.processing">
+      <VCard title="رفع ملف Excel">
         <VCardText>
-          <AppCombobox v-model="lossReason" :items="props.loss_reasons" label="سبب الخسارة *" />
+          <VBtn variant="tonal" size="small" prepend-icon="tabler-download" href="/leads/import/template" class="mb-4">
+            تحميل النموذج
+          </VBtn>
+          <!-- المفتاح يفرغ حقل الملف بعد كل رفع -->
+          <VFileInput
+            :key="importResult ? 'done' : 'new'"
+            label="ملف العملاء"
+            accept=".xlsx,.xls,.csv"
+            :error-messages="importForm.errors.file"
+            @update:model-value="(v: File | File[] | null) => importForm.file = Array.isArray(v) ? v[0] ?? null : v"
+          />
+          <div v-if="importResult" role="status" class="mt-4">
+            <VAlert type="success" variant="tonal" density="compact">
+              تم استيراد {{ importResult.created }} عميل، ودمج {{ importResult.merged }} مكرر
+            </VAlert>
+            <VAlert v-if="importResult.errors.length" type="warning" variant="tonal" density="compact" class="mt-2">
+              <div style="max-block-size: 220px; overflow-y: auto">
+                <div v-for="(error, i) in importResult.errors" :key="i">
+                  {{ error }}
+                </div>
+              </div>
+            </VAlert>
+          </div>
         </VCardText>
         <VCardActions>
-          <VBtn color="primary" variant="elevated" :disabled="!lossReason?.trim()" @click="setLeadStatus(lossPrompt!.id, lossPrompt!.leadStatusId, lossReason!)">
-            حفظ
-          </VBtn>
           <VSpacer />
-          <VBtn variant="text" @click="lossPrompt = null">
-            إلغاء
+          <VBtn variant="text" :disabled="importForm.processing" @click="importOpen = false">
+            إغلاق
+          </VBtn>
+          <VBtn color="primary" variant="flat" :disabled="!importForm.file" :loading="importForm.processing" @click="importClients">
+            استيراد
           </VBtn>
         </VCardActions>
       </VCard>
     </VDialog>
+
     <ClientAddActionDialog
       v-if="actionRow"
       v-model="actionDialogOpen"

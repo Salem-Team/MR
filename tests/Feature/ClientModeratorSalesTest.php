@@ -92,6 +92,22 @@ class ClientModeratorSalesTest extends TestCase
     }
 
     #[Test]
+    public function sales_role_sees_and_edits_only_assigned_clients(): void
+    {
+        $this->user('moderator');
+        $sales = $this->user('sales');
+        $mine = $this->client();
+        $mine->update(['assigned_to' => $sales->id]);
+        $other = $this->client();
+        $this->actingAs($sales, 'web');
+
+        $this->get(route('clients.show', $mine), $this->headers())->assertOk();
+        $this->get(route('clients.show', $other), $this->headers())->assertForbidden();
+        $this->delete(route('clients.destroy', $mine), [], $this->headers())->assertForbidden();
+        $this->post(route('clients.store'), ['name' => 'x', 'status' => 'prospect'], $this->headers())->assertForbidden();
+    }
+
+    #[Test]
     public function lost_or_done_stage_cannot_be_default(): void
     {
         $this->actingAs($this->user('superadmin'), 'web');

@@ -168,7 +168,7 @@
             <td>@arabicDompdf($client['activity_type'] ?? '')</td>
         </tr>
         <tr>
-            <td class="label">@arabicDompdf('ملاحظات')</td>
+            <td class="label">@arabicDompdf('الملاحظات')</td>
             <td colspan="3">@arabicDompdf($client['notes'] ?? '')</td>
         </tr>
     </table>

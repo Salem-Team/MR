@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { UNIT_FINISHING_SUGGESTIONS, UNIT_TYPE_SUGGESTIONS } from '@/utils/unitOptions'
 import { useForm } from '@inertiajs/vue3'
 import { computed, ref, watch } from 'vue'
 import FormFeedbackSummary from '@/components/FormFeedbackSummary.vue'
@@ -43,6 +44,10 @@ const form = useForm({
   tax_number: '',
   status: 'active',
   notes: '',
+  unit_type: '',
+  unit_location: '',
+  unit_finishing: '',
+  unit_area: '',
   follow_up_at: '',
   lead_status_id: props.lead_statuses.find(s => s.is_default)?.id ?? null as number | null,
   lead_sub_status_id: null as number | null,
@@ -100,7 +105,7 @@ const nameMissing = ref('')
 
 // خطوة كل حقل: للرجوع لأول خطأ يرجعه السيرفر
 const stepFields = [
-  ['name', 'phone', 'whatsapp', 'email', 'project_names', 'activity_type', 'lead_status_id', 'lead_sub_status_id', 'loss_reason'],
+  ['name', 'phone', 'whatsapp', 'email', 'project_names', 'activity_type', 'unit_type', 'unit_location', 'unit_finishing', 'unit_area', 'lead_status_id', 'lead_sub_status_id', 'loss_reason'],
   ['source', 'priority', 'branch_id', 'assigned_to', 'status'],
   ['company', 'tax_number', 'website', 'facebook', 'instagram', 'address', 'notes'],
   ['follow_up_at', 'create_portal_account', 'portal_password', 'portal_password_confirmation'],
@@ -115,7 +120,8 @@ const review = computed(() => {
   const rows: Array<Array<[string, unknown]>> = [
     [
       ['اسم العميل', form.name], ['الهاتف', form.phone], ['واتساب', form.whatsapp], ['البريد الإلكتروني', form.email],
-      ['المشاريع', form.project_names.join('، ')], ['نوع النشاط', form.activity_type], ['مرحلة المتابعة', stage?.label],
+      ['المشاريع', form.project_names.join('، ')], ['نوع النشاط', form.activity_type],
+      ['نوع الوحدة', form.unit_type], ['مكان الوحدة', form.unit_location], ['حالة الوحدة', form.unit_finishing], ['مساحة الوحدة', form.unit_area], ['مرحلة المتابعة', stage?.label],
       ['الحالة الفرعية', subStatuses.value.find(s => s.id === form.lead_sub_status_id)?.name],
       ['سبب الخسارة', isLostStage.value ? form.loss_reason : ''],
     ],
@@ -127,7 +133,7 @@ const review = computed(() => {
     ],
     [
       ['الشركة', form.company], ['الرقم الضريبي', form.tax_number], ['الموقع الإلكتروني', form.website],
-      ['فيسبوك', form.facebook], ['إنستغرام', form.instagram], ['العنوان', form.address], ['ملاحظات', form.notes],
+      ['فيسبوك', form.facebook], ['إنستغرام', form.instagram], ['العنوان', form.address], ['الملاحظات', form.notes],
     ],
     [
       ['موعد المتابعة', form.follow_up_at],
@@ -264,6 +270,38 @@ function submit() {
               label="نوع النشاط"
               placeholder="نوع النشاط التجاري"
               :error-messages="form.errors.activity_type"
+            />
+          </VCol>
+          <VCol cols="12" md="6">
+            <AppCombobox
+              v-model="form.unit_type"
+              label="نوع الوحدة"
+              :items="UNIT_TYPE_SUGGESTIONS"
+              clearable
+              :error-messages="form.errors.unit_type"
+            />
+          </VCol>
+          <VCol cols="12" md="6">
+            <AppTextField
+              v-model="form.unit_location"
+              label="مكان الوحدة"
+              :error-messages="form.errors.unit_location"
+            />
+          </VCol>
+          <VCol cols="12" md="6">
+            <AppCombobox
+              v-model="form.unit_finishing"
+              label="حالة الوحدة"
+              :items="UNIT_FINISHING_SUGGESTIONS"
+              clearable
+              :error-messages="form.errors.unit_finishing"
+            />
+          </VCol>
+          <VCol cols="12" md="6">
+            <AppTextField
+              v-model="form.unit_area"
+              label="مساحة الوحدة"
+              :error-messages="form.errors.unit_area"
             />
           </VCol>
           <VCol cols="12">
@@ -403,7 +441,7 @@ function submit() {
           <VCol cols="12">
             <AppTextarea
               v-model="form.notes"
-              label="ملاحظات"
+              label="الملاحظات"
               placeholder="ملاحظات إضافية"
               rows="4"
               :error-messages="form.errors.notes"

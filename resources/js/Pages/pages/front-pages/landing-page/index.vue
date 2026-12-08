@@ -876,6 +876,7 @@ function prefillContactFromUrl() {
   }
 }
 
+const contactSending = ref(false)
 const contactSuccess = computed(() => (page.props.flash as { success?: string })?.success)
 const contactError = computed(() => (page.props.flash as { error?: string })?.error)
 const contactErrors = computed(() => {
@@ -1552,15 +1553,6 @@ function submitContact(e: Event) {
           <div class="landing-contact__card">
             <div class="landing-contact__card-accent" aria-hidden="true" />
 
-            <div v-if="contactSuccess" class="landing-contact__alert landing-contact__alert--success" role="status">
-              <VIcon icon="tabler-circle-check" size="22" class="landing-contact__alert-icon" />
-              <span>{{ contactSuccess }}</span>
-            </div>
-            <div v-if="contactError" class="landing-contact__alert landing-contact__alert--error" role="alert">
-              <VIcon icon="tabler-alert-circle" size="22" class="landing-contact__alert-icon" />
-              <span>{{ contactError }}</span>
-            </div>
-
             <form class="landing-contact__form" aria-labelledby="contact-title" aria-describedby="contact-desc" data-track="form-contact" @submit="submitContact">
               <p class="landing-contact__form-intro">
                 <VIcon icon="tabler-edit-3" size="20" class="landing-contact__form-intro-icon" />
@@ -1608,6 +1600,15 @@ function submitContact(e: Event) {
                   <textarea id="contact-message" v-model="contactForm.message" class="landing-contact__input landing-contact__textarea" placeholder="اكتب رسالتك أو استفسارك هنا..." rows="4" maxlength="2000" required />
                 </div>
                 <span v-if="contactErrors.message" class="landing-contact__error" role="alert">{{ contactErrors.message }}</span>
+              </div>
+
+              <div v-if="contactSuccess" class="landing-contact__alert landing-contact__alert--success" role="status">
+                <VIcon icon="tabler-circle-check" size="22" class="landing-contact__alert-icon" />
+                <span>{{ contactSuccess }}</span>
+              </div>
+              <div v-if="contactError" class="landing-contact__alert landing-contact__alert--error" role="alert">
+                <VIcon icon="tabler-alert-circle" size="22" class="landing-contact__alert-icon" />
+                <span>{{ contactError }}</span>
               </div>
 
               <div class="landing-contact__actions">

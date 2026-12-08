@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\ArticleLead;
 use App\Models\ResourceArticle;
+use App\Services\WebsiteLeadService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -38,6 +39,13 @@ class ArticleLeadController extends Controller
         $validated['source_url'] = $request->header('Referer', request()->url());
 
         ArticleLead::create($validated);
+
+        WebsiteLeadService::capture(
+            $validated['name'],
+            $validated['phone'],
+            ($validated['message'] ?? null) ?: 'طلب من مقال: '.$article->title,
+            $validated['email'] ?? null,
+        );
 
         return response()->json(['success' => true, 'message' => 'تم تسجيل طلبك بنجاح! سنتواصل معك قريباً.']);
     }

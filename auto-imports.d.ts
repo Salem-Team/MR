@@ -24,6 +24,8 @@ declare global {
   const ROADMAP_TASK_COMPLETED_MUTE_KEY: typeof import('./resources/js/utils/notificationPreferences')['ROADMAP_TASK_COMPLETED_MUTE_KEY']
   const SIDEBAR_ICON_SIZE: typeof import('./resources/js/utils/nav-icon')['SIDEBAR_ICON_SIZE']
   const SUPERADMIN_EMAIL_FALLBACK: typeof import('./resources/js/utils/permissionShared')['SUPERADMIN_EMAIL_FALLBACK']
+  const UNIT_FINISHING_SUGGESTIONS: typeof import('./resources/js/utils/unitOptions')['UNIT_FINISHING_SUGGESTIONS']
+  const UNIT_TYPE_SUGGESTIONS: typeof import('./resources/js/utils/unitOptions')['UNIT_TYPE_SUGGESTIONS']
   const acceptHMRUpdate: typeof import('pinia')['acceptHMRUpdate']
   const accuracyQualityLabel: typeof import('./resources/js/utils/geolocation')['accuracyQualityLabel']
   const alphaDashValidator: typeof import('./resources/js/@core/utils/validators')['alphaDashValidator']
@@ -553,6 +555,8 @@ declare module 'vue' {
     readonly ROADMAP_TASK_COMPLETED_MUTE_KEY: UnwrapRef<typeof import('./resources/js/utils/notificationPreferences')['ROADMAP_TASK_COMPLETED_MUTE_KEY']>
     readonly SIDEBAR_ICON_SIZE: UnwrapRef<typeof import('./resources/js/utils/nav-icon')['SIDEBAR_ICON_SIZE']>
     readonly SUPERADMIN_EMAIL_FALLBACK: UnwrapRef<typeof import('./resources/js/utils/permissionShared')['SUPERADMIN_EMAIL_FALLBACK']>
+    readonly UNIT_FINISHING_SUGGESTIONS: UnwrapRef<typeof import('./resources/js/utils/unitOptions')['UNIT_FINISHING_SUGGESTIONS']>
+    readonly UNIT_TYPE_SUGGESTIONS: UnwrapRef<typeof import('./resources/js/utils/unitOptions')['UNIT_TYPE_SUGGESTIONS']>
     readonly acceptHMRUpdate: UnwrapRef<typeof import('pinia')['acceptHMRUpdate']>
     readonly accuracyQualityLabel: UnwrapRef<typeof import('./resources/js/utils/geolocation')['accuracyQualityLabel']>
     readonly alphaDashValidator: UnwrapRef<typeof import('./resources/js/@core/utils/validators')['alphaDashValidator']>
@@ -662,8 +666,6 @@ declare module 'vue' {
     readonly isEmpty: UnwrapRef<typeof import('./resources/js/@core/utils/helpers')['isEmpty']>
     readonly isEmptyArray: UnwrapRef<typeof import('./resources/js/@core/utils/helpers')['isEmptyArray']>
     readonly isExportDownloadAction: UnwrapRef<typeof import('./resources/js/utils/notificationNavigation')['isExportDownloadAction']>
-    readonly isMenuEntry: UnwrapRef<typeof import('./resources/js/composables/useMobileBottomNavItems')['isMenuEntry']>
-    readonly isMobileNavActive: UnwrapRef<typeof import('./resources/js/composables/useMobileBottomNavItems')['isMobileNavActive']>
     readonly isNullOrUndefined: UnwrapRef<typeof import('./resources/js/@core/utils/helpers')['isNullOrUndefined']>
     readonly isObject: UnwrapRef<typeof import('./resources/js/@core/utils/helpers')['isObject']>
     readonly isPersistedNotificationId: UnwrapRef<typeof import('./resources/js/utils/notificationIds')['isPersistedNotificationId']>
@@ -691,7 +693,6 @@ declare module 'vue' {
     readonly navigateExportUrl: UnwrapRef<typeof import('./resources/js/utils/listExport')['navigateExportUrl']>
     readonly nextMuteListForKey: UnwrapRef<typeof import('./resources/js/utils/notificationPreferences')['nextMuteListForKey']>
     readonly nextTick: UnwrapRef<typeof import('vue')['nextTick']>
-    readonly normalizeBottomNavPath: UnwrapRef<typeof import('./resources/js/composables/useMobileBottomNavItems')['normalizeBottomNavPath']>
     readonly normalizeFieldErrorMessages: UnwrapRef<typeof import('./resources/js/utils/formFieldErrors')['normalizeFieldErrorMessages']>
     readonly normalizeHtmlDateInputValue: UnwrapRef<typeof import('./resources/js/utils/date')['normalizeHtmlDateInputValue']>
     readonly normalizeNavIcon: UnwrapRef<typeof import('./resources/js/utils/nav-icon')['normalizeNavIcon']>
@@ -723,7 +724,6 @@ declare module 'vue' {
     readonly parseFinanceReportExportUrl: UnwrapRef<typeof import('./resources/js/utils/listExport')['parseFinanceReportExportUrl']>
     readonly passwordValidator: UnwrapRef<typeof import('./resources/js/@core/utils/validators')['passwordValidator']>
     readonly pausableWatch: UnwrapRef<typeof import('@vueuse/core')['pausableWatch']>
-    readonly pickWinnerBottomNavTo: UnwrapRef<typeof import('./resources/js/composables/useMobileBottomNavItems')['pickWinnerBottomNavTo']>
     readonly plainTextToArticleHtml: UnwrapRef<typeof import('./resources/js/utils/articleContentPlain')['plainTextToArticleHtml']>
     readonly playCriticalNotificationTone: UnwrapRef<typeof import('./resources/js/utils/exportFeedbackSound')['playCriticalNotificationTone']>
     readonly playExportErrorSound: UnwrapRef<typeof import('./resources/js/utils/exportFeedbackSound')['playExportErrorSound']>
@@ -916,7 +916,6 @@ declare module 'vue' {
     readonly useMemoize: UnwrapRef<typeof import('@vueuse/core')['useMemoize']>
     readonly useMemory: UnwrapRef<typeof import('@vueuse/core')['useMemory']>
     readonly useMin: UnwrapRef<typeof import('@vueuse/math')['useMin']>
-    readonly useMobileBottomNavItems: UnwrapRef<typeof import('./resources/js/composables/useMobileBottomNavItems')['useMobileBottomNavItems']>
     readonly useModel: UnwrapRef<typeof import('vue')['useModel']>
     readonly useMounted: UnwrapRef<typeof import('@vueuse/core')['useMounted']>
     readonly useMouse: UnwrapRef<typeof import('@vueuse/core')['useMouse']>

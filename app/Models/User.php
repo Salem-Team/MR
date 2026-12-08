@@ -455,7 +455,7 @@ class User extends Authenticatable
             return false;
         }
 
-        if (($this->role ?? '') === 'employee') {
+        if (in_array($this->role, ['employee', 'sales'], true)) {
             return true;
         }
         if (($this->role ?? '') === 'branch_manager') {

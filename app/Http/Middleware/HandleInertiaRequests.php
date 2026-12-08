@@ -381,6 +381,7 @@ class HandleInertiaRequests extends Middleware
                 'export_feedback' => $request->session()->get('export_feedback'),
                 'export_dialog_title' => $request->session()->get('export_dialog_title'),
                 'portal_credentials' => $request->session()->get('portal_credentials'),
+                'import_result' => $request->session()->get('import_result'),
                 'attendance_checkout_celebration' => $request->session()->get('attendance_checkout_celebration'),
             ],
             'attendance_today_snapshot' => $degraded ? null : $this->buildAttendanceTodaySnapshot($request, $user),

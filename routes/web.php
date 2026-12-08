@@ -309,7 +309,8 @@ Route::middleware(['ensure.user.active'])->get('/', function () {
 })->name('landing');
 
 Route::post('/landing/contact', [\App\Http\Controllers\LandingContactController::class, 'store'])
-    ->name('landing.contact');
+    ->name('landing.contact')
+    ->middleware('throttle:10,1');
 
 // إشعارات: مسارات عامة (بدون auth) — الـ controller يرجع فارغاً إن لم يكن المستخدم مسجلاً لتفادي 500
 // throttle: يحدّ الاستطلاع/التاريخ بدون جلسة ويقلل إساءة الاستخدام
@@ -781,6 +782,8 @@ Route::middleware(['auth:web', 'ensure.user.active'])->group(function () {
             ->name('transfer-to-sales')->middleware('can:clients.edit');
         Route::post('/{client}/activities', [ClientController::class, 'storeActivity'])
             ->name('activities.store')->middleware('can:clients.edit');
+        Route::post('/{client}/notes', [ClientController::class, 'storeNote'])
+            ->name('notes.store')->middleware('can:clients.edit');
         Route::put('/{client}/journey/{stage}', [ClientController::class, 'updateJourneyStage'])
             ->name('journey.update')->middleware('can:clients.edit');
         Route::get('/{client}/export', [ClientController::class, 'exportClient'])->name('export-client')->middleware('can:clients.export');

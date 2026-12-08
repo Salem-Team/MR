@@ -8,6 +8,7 @@ import { useDialog } from '@/composables/useDialog'
 import { usePermission } from '@/composables/usePermission'
 import { jsonInertiaFetchHeaders } from '@/utils/xsrfHeaders'
 import { authUserIsSuperAdmin } from '@/utils/permissionShared'
+import { UNIT_FINISHING_SUGGESTIONS, UNIT_TYPE_SUGGESTIONS } from '@/utils/unitOptions'
 
 const props = withDefaults(
   defineProps<{
@@ -27,6 +28,10 @@ const props = withDefaults(
       tax_number: string | null
       status: string
       notes: string | null
+      unit_type: string | null
+      unit_location: string | null
+      unit_finishing: string | null
+      unit_area: string | null
       project_names?: string[] | null
       follow_up_at: string | null
       lead_status_id?: number | null
@@ -75,6 +80,10 @@ const form = useForm({
   tax_number: props.client.tax_number || '',
   status: props.client.status,
   notes: props.client.notes || '',
+  unit_type: props.client.unit_type || '',
+  unit_location: props.client.unit_location || '',
+  unit_finishing: props.client.unit_finishing || '',
+  unit_area: props.client.unit_area || '',
   project_names: (props.client.project_names || []) as string[],
   lead_status_id: props.client.lead_status_id ?? null,
   lead_sub_status_id: props.client.lead_sub_status_id ?? null,
@@ -450,6 +459,38 @@ const goBack = () => router.visit(`/leads/${props.client.id}`)
                     :error-messages="form.errors.activity_type"
                   />
                 </VCol>
+                <VCol cols="12" md="6">
+                  <AppCombobox
+                    v-model="form.unit_type"
+                    label="نوع الوحدة"
+                    :items="UNIT_TYPE_SUGGESTIONS"
+                    clearable
+                    :error-messages="form.errors.unit_type"
+                  />
+                </VCol>
+                <VCol cols="12" md="6">
+                  <AppTextField
+                    v-model="form.unit_location"
+                    label="مكان الوحدة"
+                    :error-messages="form.errors.unit_location"
+                  />
+                </VCol>
+                <VCol cols="12" md="6">
+                  <AppCombobox
+                    v-model="form.unit_finishing"
+                    label="حالة الوحدة"
+                    :items="UNIT_FINISHING_SUGGESTIONS"
+                    clearable
+                    :error-messages="form.errors.unit_finishing"
+                  />
+                </VCol>
+                <VCol cols="12" md="6">
+                  <AppTextField
+                    v-model="form.unit_area"
+                    label="مساحة الوحدة"
+                    :error-messages="form.errors.unit_area"
+                  />
+                </VCol>
 
                 <VCol
                   cols="12"
@@ -557,7 +598,7 @@ const goBack = () => router.visit(`/leads/${props.client.id}`)
                 <VCol id="admin-notes-section" cols="12">
                   <AppTextarea
                     v-model="form.notes"
-                    label="ملاحظات إدارية"
+                    label="الملاحظات"
                     placeholder="سجل داخلي للفريق (متابعة، تفضيلات، تحذيرات…) — لا يظهر للعميل"
                     rows="5"
                     :error-messages="form.errors.notes"

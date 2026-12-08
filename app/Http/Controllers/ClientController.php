@@ -368,6 +368,10 @@ class ClientController extends Controller
                 'tax_number' => $client->tax_number,
                 'status' => $client->status,
                 'notes' => $client->notes,
+                'unit_type' => $client->unit_type,
+                'unit_location' => $client->unit_location,
+                'unit_finishing' => $client->unit_finishing,
+                'unit_area' => $client->unit_area,
                 'project_names' => $client->project_names ?? [],
                 'follow_up_at' => $client->follow_up_at?->toIso8601String(),
                 'branch' => $client->branch ? ['id' => $client->branch->id, 'name' => $client->branch->name] : null,
@@ -398,6 +402,13 @@ class ClientController extends Controller
             'tickets' => $tickets,
             'stats' => $stats,
             'activities' => $activities,
+            // استعلام مستقل حتى لا تسقط الملاحظات خارج آخر 100 نشاط
+            'note_history' => $client->activities()->where('action', 'note')->with('user:id,name')->orderByDesc('id')->limit(100)->get()->map(fn ($a) => [
+                'id' => $a->id,
+                'note' => $a->description,
+                'user_name' => $a->user?->name,
+                'created_at' => $a->created_at?->toIso8601String(),
+            ]),
             'lead_statuses' => LeadStatus::ordered(LeadStatus::query()->where('is_active', true)->with('subStatuses:id,lead_status_id,name')),
             'activity_types' => CrmOption::names('activity_type'),
             'loss_reasons' => CrmOption::names('loss_reason'),
@@ -639,6 +650,16 @@ class ClientController extends Controller
         ClientService::forgetIndexStatsCache();
 
         return back()->with('success', 'تم تسجيل النشاط');
+    }
+
+    public function storeNote(Request $request, Client $client): RedirectResponse
+    {
+        $this->authorize('update', $client);
+        $data = $request->validate(['note' => ['required', 'string', 'max:5000']], ['note.required' => 'الملاحظة مطلوبة']);
+
+        DB::transaction(fn () => $client->addNote($data['note']));
+
+        return back()->with('success', 'تمت إضافة الملاحظة');
     }
 
     public function updateJourneyStage(Request $request, Client $client, string $stage): RedirectResponse
@@ -1198,24 +1219,24 @@ class ClientController extends Controller
             'file' => 'required|file|mimes:xlsx,xls,csv|max:10240',
         ]);
 
-        $import = new \App\Imports\ClientsImport;
-        \Maatwebsite\Excel\Facades\Excel::import($import, $request->file('file'));
-
-        $errors = $import->getErrors();
-        $importedCount = $import->getImportedCount();
-
-        if (! empty($errors)) {
-            $errorMessage = 'تم استيراد '.$importedCount.' عميل، ولكن هناك '.count($errors).' أخطاء';
-
-            return redirect()
-                ->back()
-                ->with('warning', $errorMessage)
-                ->with('import_errors', $errors);
+        $import = new \App\Imports\ClientsImport($request->user());
+        try {
+            $import->import($request->file('file')->getRealPath());
+        } catch (\PhpOffice\PhpSpreadsheet\Exception $e) {
+            report($e);
+            throw ValidationException::withMessages(['file' => 'تعذرت قراءة الملف']);
         }
+
+        ClientService::forgetIndexStatsCache();
+        Cache::forget('clients_dropdown');
+
+        $result = $import->result();
 
         return redirect()
             ->back()
-            ->with('success', 'تم استيراد '.$importedCount.' عميل بنجاح');
+            ->with('import_result', $result)
+            ->with('success', 'تم استيراد '.$result['created'].' عميل، ودمج '.$result['merged'].' مكرر'
+                .($result['errors'] ? '، وتعذر '.count($result['errors']).' صف' : ''));
     }
 
     /**

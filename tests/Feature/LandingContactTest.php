@@ -64,6 +64,25 @@ class LandingContactTest extends TestCase
         $this->assertNull($row->email);
     }
 
+    public function test_website_form_creates_one_crm_client_per_phone(): void
+    {
+        $this->post(route('landing.contact'), $this->validPayload())->assertRedirect();
+
+        $client = \App\Models\Client::sole();
+        $this->assertSame(['أحمد محمد', '01234567890', 'الموقع الإلكتروني'], [$client->name, $client->phone, $client->source]);
+
+        $this->post(route('landing.contact'), $this->validPayload([
+            'name' => 'اسم آخر',
+            'phone' => '+201234567890',
+            'message' => 'طلب ثان',
+        ]))->assertRedirect();
+
+        $client = \App\Models\Client::sole();
+        $this->assertSame('أحمد محمد', $client->name);
+        $this->assertSame('طلب ثان (الاسم في الفورم: اسم آخر)', $client->notes);
+        $this->assertSame(2, $client->activities()->where('action', 'note')->count());
+    }
+
     public function test_landing_contact_store_validates_required_fields(): void
     {
         $response = $this->post(route('landing.contact'), [

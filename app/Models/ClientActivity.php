@@ -38,6 +38,7 @@ class ClientActivity extends Model
         'follow_up_changed' => 'موعد المتابعة',
         'journey_updated' => 'رحلة العميل',
         'transferred_to_sales' => 'تحويل للمبيعات',
+        'note' => 'ملاحظة',
     ];
 
     public $timestamps = false;

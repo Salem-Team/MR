@@ -37,6 +37,10 @@ const props = defineProps<{
     tax_number: string | null
     status: string
     notes: string | null
+    unit_type: string | null
+    unit_location: string | null
+    unit_finishing: string | null
+    unit_area: string | null
     project_names?: string[] | null
     follow_up_at: string | null
     branch?: { id: number; name: string } | null
@@ -133,6 +137,7 @@ const props = defineProps<{
     tickets_count: number
     documents_count: number
   }
+  note_history?: Array<{ id: number; note: string; user_name: string | null; created_at: string | null }>
   activities?: Array<{
     id: number
     action: string
@@ -219,6 +224,10 @@ const stats = computed(() => props.stats ?? {
   documents_count: 0,
 })
 const activities = computed(() => props.activities ?? [])
+// عميل قديم بملاحظة بلا سجل يظل يعرضها
+const noteEntries = computed(() => props.note_history?.length
+  ? props.note_history
+  : props.client.notes ? [{ id: 0, note: props.client.notes, user_name: null, created_at: null }] : [])
 
 /** بيانات دخول البوابة: مرة بعد الإنشاء (flash) أو دائماً من السيرفر إن وُجدت */
 /** سوبر أدمن حقيقي (ليس مجرد full_ui_access لدور مدير) — يطابق استثناء الباكند */
@@ -700,6 +709,7 @@ const activityActionLabels: Record<string, string> = {
   journey_updated: 'رحلة العميل',
   transferred_to_sales: 'تحويل للمبيعات',
   assignment_changed: 'إسناد',
+  note: 'ملاحظة',
 }
 
 /** تصدير ملف العميل الكامل (نفس مسار السيرفر: PDF أو جدول Excel). */
@@ -764,6 +774,15 @@ function saveStage() {
   })
 }
 
+const noteForm = useForm({ note: '' })
+
+function addNote() {
+  noteForm.post(`/leads/${props.client.id}/notes`, {
+    preserveScroll: true,
+    onSuccess: () => noteForm.reset(),
+  })
+}
+
 const showMoreDetails = ref(false)
 const whatsappLink = computed(() => whatsappHref(props.client.whatsapp || props.client.phone))
 const sourceLabel = computed(() => props.client.source === 'حملة' ? 'حملات إعلانية' : props.client.source)
@@ -781,6 +800,10 @@ const detailFields = computed(() => [
   ['الحالة', props.client.status_label],
   ['المصدر', sourceLabel.value],
   ['الأولوية', props.client.priority],
+  ['نوع الوحدة', props.client.unit_type],
+  ['مكان الوحدة', props.client.unit_location],
+  ['حالة الوحدة', props.client.unit_finishing],
+  ['مساحة الوحدة', props.client.unit_area],
   ['الفرع', props.client.branch?.name],
   ['العنوان', props.client.address],
   ['نوع النشاط', props.client.activity_type],
@@ -1216,7 +1239,7 @@ async function toggleQualified(qualified: boolean) {
                           <div class="min-w-0 pt-0">
                             <div class="d-flex align-center flex-wrap gap-2 mb-1">
                               <h3 class="admin-notes-panel__heading text-h6 font-weight-bold mb-0">
-                                ملاحظات إدارية
+                                الملاحظات
                               </h3>
                               <VChip
                                 size="x-small"
@@ -1232,30 +1255,43 @@ async function toggleQualified(qualified: boolean) {
                             </p>
                           </div>
                         </div>
+                      </div>
+
+                      <form v-if="hasPermission('clients.edit')" class="mb-4" @submit.prevent="addNote">
+                        <AppTextarea
+                          v-model="noteForm.note"
+                          aria-label="ملاحظة جديدة"
+                          placeholder="اكتب ملاحظة جديدة"
+                          rows="3"
+                          :error-messages="noteForm.errors.note"
+                        />
                         <VBtn
-                          v-if="hasPermission('clients.edit')"
-                          :href="`/leads/${client.id}/edit#admin-notes-section`"
-                          variant="tonal"
+                          type="submit"
                           color="primary"
                           size="small"
-                          prepend-icon="tabler-pencil"
-                          class="admin-notes-panel__edit-btn flex-shrink-0"
+                          class="mt-2"
+                          prepend-icon="tabler-plus"
+                          :disabled="!noteForm.note.trim()"
+                          :loading="noteForm.processing"
                         >
-                          تعديل
+                          إضافة ملاحظة
                         </VBtn>
-                      </div>
+                      </form>
 
                       <div
                         class="admin-notes-panel__sheet flex-grow-1 d-flex flex-column"
-                        :class="{ 'admin-notes-panel__sheet--empty': !client.notes }"
+                        :class="{ 'admin-notes-panel__sheet--empty': !noteEntries.length }"
                       >
-                        <template v-if="client.notes">
-                          <div class="admin-notes-panel__scroll">
-                            <p class="admin-notes-text mb-0">
-                              {{ client.notes }}
+                        <div v-if="noteEntries.length" class="admin-notes-panel__scroll">
+                          <div v-for="entry in noteEntries" :key="entry.id" class="mb-3">
+                            <p class="admin-notes-text mb-1">
+                              {{ entry.note }}
                             </p>
+                            <div v-if="entry.created_at" class="text-caption text-medium-emphasis">
+                              {{ entry.user_name || '—' }} · {{ formatDateTime(entry.created_at) }}
+                            </div>
                           </div>
-                        </template>
+                        </div>
                         <div
                           v-else
                           class="admin-notes-empty flex-grow-1 d-flex flex-column align-center justify-center px-4 py-6 py-md-8"
@@ -1265,19 +1301,7 @@ async function toggleQualified(qualified: boolean) {
                             title="لا توجد ملاحظات بعد"
                             description="سجّل نقاط المتابعة، تفضيلات التواصل، أو أي تفاصيل تساعد الفريق عند التعامل مع العميل."
                             icon="tabler-notes-off"
-                          >
-                            <VBtn
-                              v-if="hasPermission('clients.edit')"
-                              :href="`/leads/${client.id}/edit#admin-notes-section`"
-                              color="warning"
-                              variant="flat"
-                              size="default"
-                              prepend-icon="tabler-plus"
-                              class="premium-btn admin-notes-empty__cta"
-                            >
-                              إضافة ملاحظات
-                            </VBtn>
-                          </DsEmptyState>
+                          />
                         </div>
                       </div>
                     </VCardText>
