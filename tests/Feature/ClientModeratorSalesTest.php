@@ -45,6 +45,17 @@ class ClientModeratorSalesTest extends TestCase
     }
 
     #[Test]
+    public function new_user_inherits_creator_tenant_so_he_can_be_assigned(): void
+    {
+        $admin = $this->user('admin');
+        $this->actingAs($admin, 'web');
+
+        $created = User::factory()->create(['role' => 'moderator', 'status' => 'active']);
+
+        $this->assertSame((int) $admin->tenant_id, (int) $created->fresh()->tenant_id);
+    }
+
+    #[Test]
     public function moderator_has_only_lead_permissions(): void
     {
         $this->assertEqualsCanonicalizing(

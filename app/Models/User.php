@@ -188,6 +188,16 @@ class User extends Authenticatable
 
     protected static function booted(): void
     {
+        // مستخدم بلا tenant_id يُرفض عند اختياره مسؤولاً لعميل، فيرث مستأجر من أنشأه أو الافتراضي
+        static::creating(function (User $user) {
+            if (! empty($user->tenant_id) || ! Schema::hasColumn('users', 'tenant_id')) {
+                return;
+            }
+            $user->tenant_id = auth()->user()?->tenant_id
+                ?? Tenant::query()->where('slug', config('tenant.default_slug', 'default'))->value('id')
+                ?? Tenant::query()->orderBy('id')->value('id');
+        });
+
         static::updated(function (User $user) {
             // last_activity_at-only updates must not invalidate shared Inertia auth cache (multi-device stampede).
             $changed = array_keys($user->getChanges());
