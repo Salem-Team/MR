@@ -9,6 +9,7 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
@@ -351,6 +352,23 @@ class Client extends Model
     public function activities(): HasMany
     {
         return $this->hasMany(ClientActivity::class)->orderBy('created_at', 'desc');
+    }
+
+    /** صفوف مراحل رحلة العميل */
+    public function assignments(): HasMany
+    {
+        return $this->hasMany(ClientAssignment::class);
+    }
+
+    /** المرحلة المفتوحة الحالية */
+    public function currentAssignment(): HasOne
+    {
+        return $this->hasOne(ClientAssignment::class)->whereNull('completed_at')->latestOfMany();
+    }
+
+    public function materials(): HasMany
+    {
+        return $this->hasMany(ClientMaterial::class);
     }
 
     /**

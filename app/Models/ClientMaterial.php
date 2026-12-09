@@ -1,0 +1,31 @@
+<?php
+
+namespace App\Models;
+
+use App\Models\Concerns\BelongsToTenant;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+
+class ClientMaterial extends Model
+{
+    use BelongsToTenant;
+
+    protected $fillable = ['tenant_id', 'client_id', 'name', 'spec', 'quantity', 'unit', 'availability', 'available_qty', 'supply_order_id', 'note'];
+
+    protected $casts = ['quantity' => 'decimal:2', 'available_qty' => 'decimal:2'];
+
+    public function client(): BelongsTo
+    {
+        return $this->belongsTo(Client::class);
+    }
+
+    public function supplyOrder(): BelongsTo
+    {
+        return $this->belongsTo(SupplyOrder::class);
+    }
+
+    public function missingQty(): float
+    {
+        return (float) $this->quantity - (float) $this->available_qty;
+    }
+}

@@ -74,6 +74,7 @@ class User extends Authenticatable
      */
     protected $fillable = [
         'name',
+        'areas',
         'first_name',
         'last_name',
         'email',
@@ -156,6 +157,12 @@ class User extends Authenticatable
         return $model->fresh();
     }
 
+    /** مناطق المعاينة المسؤول عنها الموظف؛ فاضية افتراضياً. */
+    protected function areas(): \Illuminate\Database\Eloquent\Casts\Attribute
+    {
+        return \Illuminate\Database\Eloquent\Casts\Attribute::get(fn ($v) => $v === null ? [] : (is_array($v) ? $v : json_decode($v, true) ?? []));
+    }
+
     /**
      * Get the attributes that should be cast.
      *
@@ -176,6 +183,7 @@ class User extends Authenticatable
             'salary' => 'decimal:2',
             'payroll_custom_json' => 'array',
             'notification_preferences' => 'array',
+            'areas' => 'array',
         ];
     }
 
