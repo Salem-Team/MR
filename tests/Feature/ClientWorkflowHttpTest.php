@@ -1,0 +1,201 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Models\Client;
+use App\Models\ClientActivity;
+use App\Models\ClientAssignment;
+use App\Models\ClientDocument;
+use App\Models\LeadStatus;
+use App\Models\Role;
+use App\Models\Tenant;
+use App\Models\User;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Storage;
+use PHPUnit\Framework\Attributes\Test;
+use Tests\TestCase;
+
+class ClientWorkflowHttpTest extends TestCase
+{
+    protected function setUp(): void
+    {
+        parent::setUp();
+        $this->seed(\Database\Seeders\RolesAndPermissionsSeeder::class);
+        Cache::forget('app_permission_slugs');
+        LeadStatus::withoutGlobalScopes()->update(['tenant_id' => Tenant::query()->value('id')]);
+    }
+
+    private function headers(): array
+    {
+        return ['X-Inertia' => 'true', 'X-Inertia-Version' => 'test', 'Accept' => 'application/json', 'X-Requested-With' => 'XMLHttpRequest'];
+    }
+
+    private function user(string $slug): User
+    {
+        $user = User::factory()->create(['role' => $slug, 'status' => 'active', 'tenant_id' => Tenant::query()->value('id')]);
+        $user->syncRoles([Role::where('slug', $slug)->value('id')]);
+        $user->clearPermissionSlugsCache();
+
+        return $user;
+    }
+
+    private function client(): Client
+    {
+        return Client::create(['tenant_id' => Tenant::query()->value('id'), 'name' => 'عميل', 'email' => uniqid().'@example.com', 'status' => 'prospect']);
+    }
+
+    private function open(Client $c, string $stage, ?User $holder): ClientAssignment
+    {
+        $c->forceFill(['assigned_to' => $holder?->id])->saveQuietly();
+
+        return ClientAssignment::create(['tenant_id' => $c->tenant_id, 'client_id' => $c->id, 'stage' => $stage, 'user_id' => $holder?->id, 'assigned_at' => now()]);
+    }
+
+    private function openStages(Client $c): array
+    {
+        return ClientAssignment::where('client_id', $c->id)->whereNull('completed_at')->pluck('stage')->all();
+    }
+
+    private function complete(Client $c, array $data = []): \Illuminate\Testing\TestResponse
+    {
+        return $this->postJson(route('clients.workflow.complete', $c), $data, $this->headers());
+    }
+
+    #[Test]
+    public function owner_can_complete(): void
+    {
+        $sales = $this->user('sales');
+        $c = $this->client();
+        $this->open($c, 'booking', $sales);
+
+        $this->actingAs($sales, 'web');
+        $this->complete($c, ['stage' => 'booking', 'visit_at' => '2027-02-01 10:00'])->assertSessionHasNoErrors()->assertRedirect();
+
+        $this->assertSame(['visit'], $this->openStages($c));
+        $this->assertSame('2027-02-01 10:00', ClientAssignment::where('client_id', $c->id)->where('stage', 'booking')->value('meta')['visit_at']);
+    }
+
+    #[Test]
+    public function non_owner_gets_403(): void
+    {
+        $c = $this->client();
+        $this->open($c, 'booking', $this->user('sales'));
+
+        $this->actingAs($this->user('moderator'), 'web'); // يرى العميل لكنه ليس مسؤول المرحلة
+        $this->complete($c, ['visit_at' => '2027-02-01'])->assertStatus(403);
+
+        $this->assertSame(['booking'], $this->openStages($c));
+        $this->assertNull(ClientAssignment::where('client_id', $c->id)->value('meta'));
+    }
+
+    #[Test]
+    public function incomplete_stage_gets_422_with_message(): void
+    {
+        $engineer = $this->user('site_engineer');
+        $c = $this->client();
+        $this->open($c, 'visit', $engineer);
+
+        $this->actingAs($engineer, 'web');
+        $this->complete($c)->assertStatus(422)->assertJsonValidationErrors(['stage' => 'ارفع ملف تصميم 2D أو 3D واحد على الأقل']);
+        $this->assertSame(['visit'], $this->openStages($c));
+    }
+
+    #[Test]
+    public function booking_complete_requires_visit_at(): void
+    {
+        $sales = $this->user('sales');
+        $c = $this->client();
+        $this->open($c, 'booking', $sales);
+
+        $this->actingAs($sales, 'web');
+        $this->complete($c, ['stage' => 'booking'])->assertStatus(422)->assertJsonValidationErrors(['stage' => 'حدد تاريخ المعاينة أولاً']);
+        $this->complete($c, ['visit_at' => 'ليس تاريخاً'])->assertStatus(422)->assertJsonValidationErrors('visit_at');
+        $this->assertSame(['booking'], $this->openStages($c));
+    }
+
+    #[Test]
+    public function double_post_does_not_duplicate(): void
+    {
+        $sales = $this->user('sales');
+        $c = $this->client();
+        $this->open($c, 'booking', $sales);
+
+        $this->actingAs($sales, 'web');
+        $data = ['stage' => 'booking', 'visit_at' => '2027-02-01'];
+        $this->complete($c, $data)->assertRedirect();
+        $this->complete($c, $data)->assertRedirect();
+
+        $this->assertSame(1, ClientAssignment::where('client_id', $c->id)->where('stage', 'visit')->count());
+        $this->assertSame(['visit'], $this->openStages($c));
+    }
+
+    #[Test]
+    public function only_owner_may_upload_stage_file(): void
+    {
+        Storage::fake('public');
+        $owner = $this->user('site_engineer');
+        $c = $this->client();
+        $this->open($c, 'visit', $owner);
+        $url = route('clients.documents.upload', $c);
+        $file = fn () => UploadedFile::fake()->create('plan.dwg', 20);
+
+        $this->actingAs($this->user('moderator'), 'web');
+        $this->post($url, ['file' => $file(), 'file_type' => '2d'], $this->headers())->assertStatus(403);
+        $this->assertSame(0, ClientDocument::where('client_id', $c->id)->count());
+
+        $this->actingAs($owner, 'web');
+        $this->post($url, ['file' => $file(), 'file_type' => '2d'], $this->headers())->assertSessionHasNoErrors();
+        $this->assertSame(1, ClientDocument::where('client_id', $c->id)->count());
+        $this->complete($c)->assertRedirect();
+        $this->assertSame(['materials'], $this->openStages($c));
+    }
+
+    #[Test]
+    public function everyday_actions_stay_open_to_viewers(): void
+    {
+        $c = $this->client();
+        $this->open($c, 'visit', $this->user('site_engineer'));
+        $moderator = $this->user('moderator');
+        $this->actingAs($moderator, 'web');
+
+        $this->post(route('clients.notes.store', $c), ['note' => 'ملاحظة'], $this->headers())->assertSessionHasNoErrors()->assertRedirect();
+        $this->post(route('clients.activities.store', $c), ['type' => 'مكالمة', 'note' => 'اتصلت'], $this->headers())->assertSessionHasNoErrors()->assertRedirect();
+        $this->patch(route('clients.lead-status', $c), ['lead_status_id' => LeadStatus::withoutGlobalScopes()->value('id')], $this->headers())->assertSessionHasNoErrors();
+        $this->assertSame(1, ClientActivity::where('client_id', $c->id)->where('action', 'مكالمة')->count());
+    }
+
+    #[Test]
+    public function admin_can_reassign_and_rewind_but_others_get_403(): void
+    {
+        $a = $this->user('sales');
+        $b = $this->user('sales');
+        $c = $this->client();
+        $this->open($c, 'booking', $a);
+        $url = fn (string $n) => route("clients.workflow.$n", $c);
+
+        $this->actingAs($a, 'web');
+        $this->postJson($url('reassign'), ['user_id' => $b->id], $this->headers())->assertStatus(403);
+        $this->postJson($url('rewind'), ['stage' => 'data'], $this->headers())->assertStatus(403);
+
+        $this->actingAs($this->user('admin'), 'web');
+        $this->postJson($url('reassign'), ['user_id' => $b->id], $this->headers())->assertRedirect();
+        $this->assertSame($b->id, ClientAssignment::where('client_id', $c->id)->whereNull('completed_at')->value('user_id'));
+        $this->postJson($url('rewind'), ['stage' => 'booking'], $this->headers())->assertStatus(422)->assertJsonValidationErrors('stage');
+        $this->postJson($url('rewind'), ['stage' => 'data'], $this->headers())->assertRedirect();
+        $this->assertSame(['data'], $this->openStages($c));
+    }
+
+    #[Test]
+    public function start_is_for_admin_or_moderator_only(): void
+    {
+        $c = $this->client();
+
+        $this->actingAs($this->user('sales'), 'web');
+        $this->postJson(route('clients.workflow.start', $c), ['stage' => 'data'], $this->headers())->assertStatus(403);
+
+        $this->actingAs($this->user('moderator'), 'web');
+        $this->postJson(route('clients.workflow.start', $c), ['stage' => 'data'], $this->headers())->assertRedirect();
+        $this->assertSame(['data'], $this->openStages($c));
+    }
+}

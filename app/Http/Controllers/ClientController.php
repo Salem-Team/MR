@@ -8,6 +8,7 @@ use App\Http\Traits\AuthorizesCrud;
 use App\Models\Branch;
 use App\Models\Client;
 use App\Models\ClientActivity;
+use App\Models\ClientAssignment;
 use App\Models\ClientDocument;
 use App\Models\ClientJourneyStage;
 use App\Models\CrmOption;
@@ -18,6 +19,7 @@ use App\Models\User;
 use App\Services\ClientDocumentRenewalCalendarService;
 use App\Services\ClientPortalAccountService;
 use App\Services\ClientService;
+use App\Services\ClientWorkflowService;
 use App\Services\NotificationService;
 use App\Support\Exports\CsvExporter;
 use App\Support\Exports\StructuredListExportResponder;
@@ -613,6 +615,72 @@ class ClientController extends Controller
         return back()->with('success', 'تم تحويل العميل إلى المبيعات');
     }
 
+    /** "خلصت": الخدمة تفرض المسؤول والشروط (403/422)؛ stage اختياري لمنع الضغط المكرر. */
+    public function completeStage(Request $request, Client $client, ClientWorkflowService $workflow): RedirectResponse
+    {
+        $this->authorize('view', $client);
+        $data = $request->validate([
+            'stage' => ['nullable', Rule::in(array_keys(ClientWorkflowService::STAGES))],
+            'visit_at' => ['nullable', 'date'],
+        ]);
+
+        DB::transaction(function () use ($client, $data, $workflow) {
+            $open = $client->assignments()->whereNull('completed_at')->latest('id')->first();
+            if ($open && $open->stage === 'booking' && ($data['stage'] ?? 'booking') === 'booking' && ! empty($data['visit_at'])) {
+                // يُرجَع مع أي رفض لاحق (403/422) لأن الاستثناء يلغي المعاملة
+                $open->update(['meta' => [...($open->meta ?? []), 'visit_at' => $data['visit_at']]]);
+            }
+            $workflow->complete($client, auth()->user(), $data['stage'] ?? null);
+        });
+        ClientService::forgetIndexStatsCache();
+
+        return back()->with('success', 'تم إنهاء المرحلة');
+    }
+
+    public function reassignStage(Request $request, Client $client, ClientWorkflowService $workflow): RedirectResponse
+    {
+        $this->authorize('view', $client);
+        $data = $request->validate(['user_id' => ['required', 'integer']]);
+
+        $workflow->reassign($client, User::query()->withoutGlobalScope('tenant')->findOrFail($data['user_id']), auth()->user());
+        ClientService::forgetIndexStatsCache();
+
+        return back()->with('success', 'تم تغيير المسؤول');
+    }
+
+    public function rewindStage(Request $request, Client $client, ClientWorkflowService $workflow): RedirectResponse
+    {
+        $this->authorize('view', $client);
+        $data = $request->validate(['stage' => ['required', 'string']]);
+
+        $workflow->rewind($client, $data['stage'], auth()->user());
+        ClientService::forgetIndexStatsCache();
+
+        return back()->with('success', 'تم إرجاع العميل للمرحلة');
+    }
+
+    /** بدء الرحلة (مرحلة البيانات): للأدمن والمودريتور فقط. */
+    public function startJourney(Request $request, Client $client, ClientWorkflowService $workflow): RedirectResponse
+    {
+        $this->authorize('view', $client);
+        $request->validate(['stage' => ['nullable', Rule::in(['data'])]]);
+        $user = auth()->user();
+        abort_unless($user->isSuperAdminOrAdmin() || $user->role === 'moderator', 403);
+
+        $workflow->start($client);
+        ClientService::forgetIndexStatsCache();
+
+        return back()->with('success', 'تم بدء رحلة العميل');
+    }
+
+    /** مخرجات المرحلة (ملفات التصميم، تواريخها) لمسؤول المرحلة المفتوحة أو الأدمن؛ العميل بلا رحلة كما كان. */
+    private function authorizeStageOutputs(Client $client): void
+    {
+        $user = auth()->user();
+        $open = $client->assignments()->whereNull('completed_at')->latest('id')->first();
+        abort_if($open && ! $user->isSuperAdminOrAdmin() && ! $user->hasPermission('workflow.reassign') && (int) $open->user_id !== (int) $user->id, 403, 'هذه المرحلة ليست مسؤوليتك');
+    }
+
     /** مستخدمو نفس المستأجر النشطون (دون حسابات بوابة العملاء). */
     private function salesOwners(Client $client): \Illuminate\Support\Collection
     {
@@ -666,6 +734,7 @@ class ClientController extends Controller
     {
         $this->authorize('update', $client);
         abort_unless(isset(ClientJourneyStage::STAGES[$stage]), 404);
+        $this->authorizeStageOutputs($client);
         $data = $request->validate([
             'completed_at' => ['nullable', 'date'],
             'note' => ['nullable', 'string', 'max:2000'],
@@ -742,7 +811,10 @@ class ClientController extends Controller
         $this->authorize('uploadDocuments', $client);
         $isAjax = ! $request->header('X-Inertia') && ($request->ajax() || $request->expectsJson());
         // CAD/3D files have no reliable MIME type, so journey-stage uploads check the extension instead
-        $isStageFile = in_array($request->input('file_type'), ClientJourneyStage::STAGES, true);
+        $isStageFile = in_array($request->input('file_type'), [...ClientJourneyStage::STAGES, '2d', '3d'], true);
+        if ($isStageFile) {
+            $this->authorizeStageOutputs($client);
+        }
         $request->validateForm([
             'file' => [
                 'required',
