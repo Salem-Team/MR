@@ -240,4 +240,79 @@ class ClientWorkflowServiceTest extends TestCase
         ClientAssignment::create(['tenant_id' => $c->tenant_id, 'client_id' => $c->id, 'stage' => 'booking', 'assigned_at' => now(), 'completed_at' => now()]);
         $this->assertSame($open->id, $c->currentAssignment?->id);
     }
+
+    #[Test]
+    public function start_twice_yields_single_open_data_row(): void
+    {
+        $c = $this->client();
+        $this->svc->start($c);
+        $this->svc->start($c);
+        $this->assertSame(1, $c->assignments()->whereNull('completed_at')->where('stage', 'data')->count());
+    }
+
+    #[Test]
+    public function reassign_is_admin_only_and_validates_target(): void
+    {
+        $admin = $this->user('admin');
+        $holder = $this->user('sales');
+        $target = $this->user('sales');
+        $c = $this->client();
+        ClientAssignment::create(['tenant_id' => $c->tenant_id, 'client_id' => $c->id, 'stage' => 'booking', 'user_id' => $holder->id, 'assigned_at' => now()]);
+        try {
+            $this->svc->reassign($c, $target, $holder);
+            $this->fail('expected AuthorizationException');
+        } catch (AuthorizationException) {
+        }
+        foreach ([$this->user('moderator'), $this->user('sales', ['status' => 'inactive'])] as $bad) {
+            try {
+                $this->svc->reassign($c, $bad, $admin);
+                $this->fail('expected ValidationException');
+            } catch (ValidationException $e) {
+                $this->assertArrayHasKey('to', $e->errors());
+            }
+        }
+        $this->svc->reassign($c, $target, $admin);
+        $this->assertSame($target->id, $c->assignments()->whereNull('completed_at')->value('user_id'));
+        $this->assertSame($target->id, $c->fresh()->assigned_to);
+    }
+
+    #[Test]
+    public function rewind_is_admin_only_and_needs_an_earlier_stage(): void
+    {
+        $admin = $this->user('admin');
+        $holder = $this->user('sales');
+        $c = $this->client();
+        ClientAssignment::create(['tenant_id' => $c->tenant_id, 'client_id' => $c->id, 'stage' => 'booking', 'user_id' => $holder->id, 'assigned_at' => now()]);
+        try {
+            $this->svc->rewind($c, 'data', $holder);
+            $this->fail('expected AuthorizationException');
+        } catch (AuthorizationException) {
+        }
+        foreach (['booking', 'visit', 'bogus'] as $bad) {
+            try {
+                $this->svc->rewind($c, $bad, $admin);
+                $this->fail('expected ValidationException');
+            } catch (ValidationException $e) {
+                $this->assertArrayHasKey('stage', $e->errors());
+            }
+        }
+        $this->assertSame('data', $this->svc->rewind($c, 'data', $admin)->stage);
+        $this->assertSame(1, $c->assignments()->whereNull('completed_at')->count());
+    }
+
+    #[Test]
+    public function close_open_logs_activity_and_tolerates_no_open_row(): void
+    {
+        $admin = $this->user('admin');
+        $c = $this->client();
+        $this->svc->closeOpen($c, $admin);
+        $this->svc->start($c);
+        $before = $c->activities()->count();
+        $this->svc->closeOpen($c, $admin, 'خسارة');
+        $this->assertSame(0, $c->assignments()->whereNull('completed_at')->count());
+        $act = $c->activities()->where('action', 'journey_updated')->latest('id')->first();
+        $this->assertSame($before + 1, $c->activities()->count());
+        $this->assertSame($admin->id, $act->user_id);
+        $this->assertStringContainsString('خسارة', $act->description);
+    }
 }

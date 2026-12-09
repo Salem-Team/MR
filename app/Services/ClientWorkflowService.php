@@ -21,6 +21,7 @@ class ClientWorkflowService
     public function start(Client $c): ClientAssignment
     {
         return DB::transaction(function () use ($c) {
+            $this->lockClient($c);
             $open = $this->lockOpen($c);
             if ($open) {
                 return $open;
@@ -36,6 +37,7 @@ class ClientWorkflowService
     public function complete(Client $c, User $by, ?string $stage = null): ?ClientAssignment
     {
         return DB::transaction(function () use ($c, $by, $stage) {
+            $this->lockClient($c);
             $open = $this->lockOpen($c);
             if (! $open || ($stage !== null && $open->stage !== $stage)) {
                 return null;
@@ -73,27 +75,32 @@ class ClientWorkflowService
     public function reassign(Client $c, User $to, User $by): void
     {
         DB::transaction(function () use ($c, $to, $by) {
+            $this->assertAdmin($by);
+            $this->lockClient($c);
             $open = $this->lockOpen($c);
             if (! $open) {
                 return;
             }
-            $this->authorize($open, $by);
+            if ((int) $to->tenant_id !== (int) $c->tenant_id || $to->status !== 'active' || $to->role !== self::STAGES[$open->stage]) {
+                throw ValidationException::withMessages(['to' => 'المستخدم غير مناسب لهذه المرحلة']);
+            }
             $open->update(['user_id' => $to->id, 'assigned_at' => now()]);
             $this->sync($c, $open, $by, 'أعاد تعيين المرحلة إلى '.$to->name);
         });
     }
 
-    /** يرجّع العميل لمرحلة سابقة ويفضّل آخر مسؤول عنها. */
+    /** يرجّع العميل لمرحلة سابقة (أدمن فقط) ويفضّل آخر مسؤول عنها. */
     public function rewind(Client $c, string $stage, User $by): ClientAssignment
     {
         return DB::transaction(function () use ($c, $stage, $by) {
+            $this->assertAdmin($by);
+            $this->lockClient($c);
             $open = $this->lockOpen($c);
-            if ($open) {
-                $this->authorize($open, $by);
-                $open->update(['completed_at' => now()]);
-            } elseif (! $by->isSuperAdminOrAdmin()) {
-                throw new AuthorizationException;
+            $keys = array_keys(self::STAGES);
+            if (! in_array($stage, $keys, true) || ($open && array_search($stage, $keys, true) >= array_search($open->stage, $keys, true))) {
+                throw ValidationException::withMessages(['stage' => 'مرحلة غير صالحة للإرجاع']);
             }
+            $open?->update(['completed_at' => now()]);
             $prev = ClientAssignment::query()->where('client_id', $c->id)->where('stage', $stage)->whereNotNull('user_id')->latest('id')->first()?->user;
             $holder = $prev && $prev->status === 'active' ? $prev : null;
 
@@ -101,10 +108,14 @@ class ClientWorkflowService
         });
     }
 
-    public function closeOpen(Client $c): void
+    public function closeOpen(Client $c, ?User $by = null, ?string $reason = null): void
     {
-        DB::transaction(function () use ($c) {
-            $this->lockOpen($c)?->update(['completed_at' => now()]);
+        DB::transaction(function () use ($c, $by, $reason) {
+            $this->lockClient($c);
+            if ($open = $this->lockOpen($c)) {
+                $open->update(['completed_at' => now()]);
+                $this->log($c, $by, 'أغلق مرحلة «'.self::LABELS[$open->stage].'»'.($reason ? ': '.$reason : ''));
+            }
         });
     }
 
@@ -132,6 +143,19 @@ class ClientWorkflowService
         }
         if ($materials->contains(fn ($m) => $m->availability !== 'available' && ! $m->supply_order_id)) {
             $fail('اربط كل خامة ناقصة بأمر توريد');
+        }
+    }
+
+    /** قفل صف العميل (موجود دائماً) يسلسل العمليات حتى لو لا يوجد صف مفتوح. */
+    private function lockClient(Client $c): void
+    {
+        Client::query()->withoutGlobalScopes()->whereKey($c->id)->lockForUpdate()->first();
+    }
+
+    private function assertAdmin(User $by): void
+    {
+        if (! $by->isSuperAdminOrAdmin() && ! $by->hasPermission('workflow.reassign')) {
+            throw new AuthorizationException('للأدمن فقط');
         }
     }
 
