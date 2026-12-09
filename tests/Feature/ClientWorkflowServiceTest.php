@@ -24,6 +24,9 @@ class ClientWorkflowServiceTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
+        // هذه الاختبارات تتحكم في بدء الرحلة بنفسها
+        Client::$skipJourneyStart = true;
+        $this->beforeApplicationDestroyed(fn () => Client::$skipJourneyStart = false);
         $this->seed(\Database\Seeders\RolesAndPermissionsSeeder::class);
         Cache::forget('app_permission_slugs');
         $this->svc = new ClientWorkflowService;

@@ -4,6 +4,7 @@ namespace App\Models;
 
 use App\Models\Concerns\BelongsToTenant;
 use App\Models\Finance\ChartOfAccount;
+use App\Services\ClientWorkflowService;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -25,6 +26,9 @@ class Client extends Model
     public const STATUS_INACTIVE = 'inactive';
 
     public const STATUS_PROSPECT = 'prospect';
+
+    /** الاستيراد يضبطه مؤقتاً لإنشاء عملاء بلا رحلة. */
+    public static bool $skipJourneyStart = false;
 
     protected $fillable = [
         'tenant_id',
@@ -79,14 +83,28 @@ class Client extends Model
             }
         });
 
-        // العميل الجديد يذهب للمشرف ليوزعه يدويًا؛ التوزيع التلقائي يعمل فقط إن لم يوجد مشرف نشط
+        // المودريتور الأقل عملاً يعيّنه ClientWorkflowService::start بعد الإنشاء؛ هنا فقط البديل إن لم يوجد
         static::creating(function (Client $client) {
-            // عند تعدد المشرفين: الأقل عملاءً
-            $client->assigned_to ??= User::query()->withoutGlobalScope('tenant')
-                ->where('tenant_id', $client->tenant_id)->where('status', 'active')->where('role', 'moderator')
-                ->orderBy(static::query()->selectRaw('count(*)')->whereColumn('clients.assigned_to', 'users.id'))
-                ->orderBy('id')->value('id')
-                ?? CrmAutoAssignment::nextAssignee($client->tenant_id);
+            $client->assigned_to ??= CrmAutoAssignment::nextAssignee($client->tenant_id);
+        });
+
+        // كل عميل جديد (يدوي/API/موقع) يبدأ رحلته؛ الاستيراد يتجاوز بـ $skipJourneyStart
+        static::created(function (Client $client) {
+            if (! static::$skipJourneyStart && ! $client->isLost()) {
+                app(ClientWorkflowService::class)->start($client);
+            }
+        });
+
+        // الانتقال إلى «خسارة» يقفل المرحلة المفتوحة ويسجل السبب مرة واحدة مع الموظف
+        static::updated(function (Client $client) {
+            if (! $client->wasChanged('lead_status_id') || ! $client->isLost()) {
+                return;
+            }
+            $hadOpen = $client->assignments()->whereNull('completed_at')->exists();
+            app(ClientWorkflowService::class)->closeOpen($client, auth()->user(), $client->loss_reason);
+            if (! $hadOpen && filled($client->loss_reason)) {
+                ClientActivity::log($client->id, auth()->id(), 'workflow_closed', 'سبب الخسارة: '.$client->loss_reason);
+            }
         });
 
         // قواعد الانتقال هنا لتسري على كل مسار يغيّر المرحلة
@@ -158,6 +176,11 @@ class Client extends Model
             $client->sort_order = $max === null ? 0 : (int) $max + 1;
             $client->saveQuietly();
         });
+    }
+
+    private function isLost(): bool
+    {
+        return $this->lead_status_id && LeadStatus::withoutGlobalScopes()->whereKey($this->lead_status_id)->value('key') === 'lost';
     }
 
     /** إضافة ملاحظة تصبح هي الأحدث؛ تكرار نفس النص يُسجل مرة أخرى. */
