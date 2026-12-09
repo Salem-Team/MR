@@ -75,4 +75,15 @@ class WorkflowRolesTest extends TestCase
         }
         $this->assertFalse(($this->userWithRole('moderator'))->shouldLimitClientsToWorkAssignments());
     }
+
+    #[Test]
+    public function migration_grants_materials_permission_even_before_registry_sync(): void
+    {
+        \App\Models\Permission::withTrashed()->where('slug', 'like', 'workflow.%')->forceDelete();
+        Role::withTrashed()->where('slug', 'technical_office')->forceDelete();
+
+        (require database_path('migrations/2026_12_09_100000_add_workflow_roles.php'))->up();
+
+        $this->assertContains('workflow.materials.manage', $this->slugs('technical_office'));
+    }
 }

@@ -2,6 +2,7 @@
 
 use App\Models\Permission;
 use App\Models\Role;
+use App\Services\PermissionRegistryService;
 use App\Services\RbacCacheService;
 use Illuminate\Database\Migrations\Migration;
 
@@ -10,6 +11,9 @@ return new class extends Migration
 {
     public function up(): void
     {
+        // يضمن وجود صفوف صلاحيات workflow.* قبل ربطها بالأدوار (upsert فقط).
+        PermissionRegistryService::syncDefinitionsToPermissions();
+
         $roles = [
             'site_engineer' => ['Site Engineer', 'مهندس موقع', ['dashboard.view', 'notifications.view', 'clients.view', 'clients.edit']],
             'technical_office' => ['Technical Office', 'مكتب فني', ['dashboard.view', 'notifications.view', 'clients.view', 'clients.edit', 'workflow.materials.manage']],
