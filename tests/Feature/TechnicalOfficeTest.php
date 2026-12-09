@@ -293,6 +293,128 @@ class TechnicalOfficeTest extends TestCase
         $this->assertNull(ClientAssignment::where('client_id', $c->id)->value('completed_at'));
     }
 
+    private function foreignClient(): Client
+    {
+        $foreign = Tenant::create(['name' => 'y', 'slug' => 'y-'.uniqid()]);
+        $fc = Client::withoutGlobalScopes()->create(['tenant_id' => $foreign->id, 'name' => 'غريب', 'email' => uniqid().'@example.com', 'status' => 'prospect']);
+        ClientAssignment::withoutGlobalScopes()->create(['tenant_id' => $foreign->id, 'client_id' => $fc->id, 'stage' => 'materials', 'user_id' => null, 'assigned_at' => now()]);
+
+        return $fc;
+    }
+
+    #[Test]
+    public function index_add_creates_first_material_for_existing_client_and_redirects(): void
+    {
+        $me = $this->user('technical_office');
+        $c = $this->client($me);
+        $clients = Client::count();
+        $assignments = ClientAssignment::count();
+
+        $this->actingAs($me, 'web')->postJson('/technical-office', ['client_id' => $c->id, 'name' => 'جبس', 'quantity' => 75, 'unit' => 'م2', 'availability' => 'partial', 'available_qty' => 30])
+            ->assertRedirect("/technical-office/{$c->id}");
+
+        $m = ClientMaterial::where('client_id', $c->id)->sole();
+        $this->assertSame('partial', $m->availability);
+        $this->assertSame($clients, Client::count());
+        $this->assertSame($assignments, ClientAssignment::count());
+    }
+
+    #[Test]
+    public function index_add_guards_and_validation(): void
+    {
+        $me = $this->user('technical_office');
+        $other = $this->user('technical_office');
+        $c = $this->client($me);
+        $visit = $this->client($me, 'visit');
+        $has = $this->client($me);
+        $this->material($has);
+        $body = ['name' => 'جبس', 'quantity' => 75, 'unit' => 'م2', 'availability' => 'unavailable'];
+
+        $this->actingAs($other, 'web')->postJson('/technical-office', $body + ['client_id' => $c->id])->assertForbidden();
+        $this->actingAs($this->user('sales'), 'web')->postJson('/technical-office', $body + ['client_id' => $c->id])->assertForbidden();
+        $this->actingAs($me, 'web')->postJson('/technical-office', $body + ['client_id' => $visit->id])->assertForbidden();
+        $this->actingAs($me, 'web')->postJson('/technical-office', $body + ['client_id' => $this->foreignClient()->id])->assertNotFound();
+        $this->actingAs($me, 'web')->postJson('/technical-office', $body + ['client_id' => $has->id])->assertStatus(422);
+        $this->actingAs($me, 'web')->postJson('/technical-office', ['client_id' => $c->id, 'quantity' => 0])->assertStatus(422);
+        $this->actingAs($me, 'web')->postJson('/technical-office', [])->assertStatus(422);
+        $this->assertSame(1, ClientMaterial::count());
+
+        $this->actingAs($this->user('admin'), 'web')->postJson('/technical-office', $body + ['client_id' => $c->id])->assertRedirect();
+    }
+
+    #[Test]
+    public function index_and_shortages_expose_only_id_name_for_eligible_clients(): void
+    {
+        $me = $this->user('technical_office');
+        $mine = $this->client($me, name: 'عميلي');
+        $with = $this->client($me, name: 'له خامات');
+        $this->material($with);
+        $this->client($this->user('technical_office'), name: 'غيري');
+        $this->client($me, 'visit', 'معاينة');
+
+        $e = $this->actingAs($me, 'web')->get('/technical-office', $this->headers())->assertOk()->json('props.eligible');
+        $this->assertSame([['id' => $mine->id, 'name' => 'عميلي']], $e);
+        $c = $this->actingAs($me, 'web')->get('/technical-office/shortages', $this->headers())->assertOk()->json('props.clients');
+        $this->assertEqualsCanonicalizing(['عميلي', 'له خامات'], collect($c)->pluck('name')->all());
+        $this->assertSame(['id', 'name'], array_keys($c[0]));
+    }
+
+    #[Test]
+    public function supply_order_from_add_dialog_respects_selection_and_missing_cap(): void
+    {
+        $me = $this->user('technical_office');
+        $c = $this->client($me);
+        $a = $this->material($c);
+        $b = $this->material($c, ['name' => 'سيراميك', 'availability' => 'partial', 'available_qty' => 25]);
+        $done = $this->material($c, ['name' => 'دهان', 'availability' => 'available', 'available_qty' => 75]);
+        $url = "/technical-office/{$c->id}/supply-order";
+
+        $this->actingAs($me, 'web')->postJson($url, ['materials' => [['id' => $a->id, 'qty' => 76]]])->assertStatus(422);
+        $this->actingAs($me, 'web')->postJson($url, ['materials' => [['id' => $a->id, 'qty' => 0]]])->assertStatus(422);
+        $this->actingAs($me, 'web')->postJson($url, ['materials' => [['id' => $b->id, 'qty' => 51]]])->assertStatus(422);
+        $this->actingAs($me, 'web')->postJson($url, ['materials' => [['id' => $done->id, 'qty' => 1]]])->assertStatus(422);
+        $this->assertSame(0, SupplyOrder::count());
+
+        $this->actingAs($me, 'web')->postJson($url, ['materials' => [['id' => $b->id, 'qty' => 20]]])->assertRedirect();
+        $this->assertSame(1, SupplyOrder::count());
+        $this->assertNotNull($b->fresh()->supply_order_id);
+        $this->assertNull($a->fresh()->supply_order_id);
+        $this->actingAs($this->user('technical_office'), 'web')->postJson($url, ['materials' => [['id' => $a->id, 'qty' => 5]]])->assertForbidden();
+    }
+
+    #[Test]
+    public function shortage_add_derives_availability_and_updates_existing(): void
+    {
+        $me = $this->user('technical_office');
+        $c = $this->client($me);
+        $base = ['client_id' => $c->id, 'name' => 'جبس', 'quantity' => 75, 'unit' => 'م2'];
+
+        $this->actingAs($me, 'web')->postJson('/technical-office/shortages', $base + ['available_qty' => 0])->assertRedirect();
+        $this->assertSame('unavailable', ClientMaterial::where('client_id', $c->id)->sole()->availability);
+        $this->actingAs($me, 'web')->postJson('/technical-office/shortages', $base + ['available_qty' => 30])->assertRedirect();
+        $m = ClientMaterial::where('client_id', $c->id)->sole();
+        $this->assertSame('partial', $m->availability);
+        $this->assertEquals(30, $m->available_qty);
+    }
+
+    #[Test]
+    public function shortage_add_guards_and_validation(): void
+    {
+        $me = $this->user('technical_office');
+        $c = $this->client($me);
+        $base = ['client_id' => $c->id, 'name' => 'جبس', 'quantity' => 75, 'unit' => 'م2', 'available_qty' => 10];
+
+        foreach ([75, 80, -1] as $q) {
+            $this->actingAs($me, 'web')->postJson('/technical-office/shortages', ['available_qty' => $q] + $base)->assertStatus(422);
+        }
+        $this->actingAs($me, 'web')->postJson('/technical-office/shortages', ['name' => ''] + $base)->assertStatus(422);
+        $this->actingAs($this->user('technical_office'), 'web')->postJson('/technical-office/shortages', $base)->assertForbidden();
+        $this->actingAs($this->user('sales'), 'web')->postJson('/technical-office/shortages', $base)->assertForbidden();
+        $this->actingAs($me, 'web')->postJson('/technical-office/shortages', ['client_id' => $this->foreignClient()->id] + $base)->assertNotFound();
+        $this->assertSame(0, ClientMaterial::count());
+        $this->actingAs($this->user('admin'), 'web')->postJson('/technical-office/shortages', $base)->assertRedirect();
+    }
+
     #[Test]
     public function other_roles_get_403(): void
     {

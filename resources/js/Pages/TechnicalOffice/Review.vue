@@ -40,6 +40,9 @@ const errors = ref<Record<string, string>>({})
 const blank = () => ({ name: '', spec: '', quantity: 1, unit: '', availability: 'unavailable', available_qty: 0, note: '' })
 const form = ref<Record<string, any>>(blank())
 
+const availQty = computed(() => form.value.availability === 'available' ? form.value.quantity : form.value.availability === 'unavailable' ? 0 : form.value.available_qty)
+const missingQty = computed(() => Math.max(0, Number(form.value.quantity || 0) - Number(availQty.value || 0)))
+
 const openDialog = (m?: Material) => {
   editId.value = m?.id ?? null
   form.value = m ? { ...m } : blank()
@@ -78,7 +81,8 @@ const stageLabel = (s: string) => (s === 'done' ? 'مكتملة' : s === 'curren
             <span v-bind="tip"><VBtn disabled variant="tonal" :prepend-icon="b[1]">{{ b[0] }}</VBtn></span>
           </template>
         </VTooltip>
-        <VBtn color="primary" prepend-icon="tabler-plus" :disabled="!hasShortageWithoutOrder" @click="requestOrder">طلب أمر توريد</VBtn>
+        <VBtn color="primary" variant="tonal" prepend-icon="tabler-truck-delivery" :disabled="!hasShortageWithoutOrder" @click="requestOrder">طلب أمر توريد</VBtn>
+        <VBtn color="primary" prepend-icon="tabler-plus" @click="openDialog()">إضافة خامة</VBtn>
       </div>
     </div>
     <VAlert v-if="orderErrors" type="error" variant="tonal" class="mb-4" closable @click:close="orderErrors = ''">{{ orderErrors }}</VAlert>
@@ -132,7 +136,6 @@ const stageLabel = (s: string) => (s === 'done' ? 'مكتملة' : s === 'curren
                 <VTooltip text="قريباً">
                   <template #activator="{ props: tip }"><span v-bind="tip"><VBtn disabled variant="tonal" prepend-icon="tabler-download">استيراد BOQ</VBtn></span></template>
                 </VTooltip>
-                <VBtn color="primary" prepend-icon="tabler-plus" @click="openDialog()">إضافة خامة</VBtn>
               </div>
             </VCardTitle>
             <VTable>
@@ -223,12 +226,14 @@ const stageLabel = (s: string) => (s === 'done' ? 'مكتملة' : s === 'curren
           <VTextField v-model="form.name" label="الخامة" :error-messages="errors.name" />
           <VTextField v-model="form.spec" label="المواصفات" :error-messages="errors.spec" />
           <div class="d-flex gap-3">
-            <VTextField v-model="form.quantity" type="number" label="الكمية المطلوبة" :error-messages="errors.quantity" />
             <VTextField v-model="form.unit" label="الوحدة" :error-messages="errors.unit" />
+            <VTextField v-model="form.quantity" type="number" label="الكمية المطلوبة" :error-messages="errors.quantity" />
           </div>
           <VSelect v-model="form.availability" label="حالة التوفر" :items="Object.entries(AVAIL).map(([value, v]) => ({ value, title: v.label }))" :error-messages="errors.availability" />
-          <VTextField v-if="form.availability === 'partial'" v-model="form.available_qty" type="number" label="الكمية المتاحة" :error-messages="errors.available_qty" />
-          <VTextField v-model="form.note" label="ملاحظات" :error-messages="errors.note" />
+          <div class="d-flex gap-3">
+            <VTextField type="number" label="الكمية المتاحة" :disabled="form.availability !== 'partial'" :model-value="availQty" :error-messages="errors.available_qty" @update:model-value="form.available_qty = $event" />
+            <VTextField label="الناقص" :model-value="missingQty" readonly />
+          </div>
         </VCardText>
         <VCardActions>
           <VSpacer />

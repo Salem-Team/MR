@@ -49,7 +49,36 @@ class TechnicalOfficeController extends Controller
                 'shortage_count' => $a->client->materials()->where('availability', '!=', 'available')->count(),
             ])->values();
 
-        return Inertia::render('TechnicalOffice/Index', ['requests' => $requests, 'q' => $q]);
+        return Inertia::render('TechnicalOffice/Index', ['requests' => $requests, 'q' => $q, 'eligible' => $this->openClients($user, true)]);
+    }
+
+    /** إضافة طلب دراسة: عميل موجود فعلاً في مرحلة الخامات وبدون خامات (لا يُنشأ عميل ولا تُنقل مرحلة من هنا). */
+    public function storeRequest(Request $request, StockAvailability $stock)
+    {
+        $client = $this->clientFromInput($request);
+        if ($client->materials()->exists()) {
+            throw ValidationException::withMessages(['client_id' => 'العميل لديه خامات بالفعل']);
+        }
+        $client->materials()->create($this->materialData($request, $stock, $client));
+
+        return redirect("/technical-office/{$client->id}");
+    }
+
+    /** إضافة نقص: الحالة مشتقة من الكميات، وخامة بنفس الاسم والوحدة للعميل تُحدَّث بدل التكرار. */
+    public function storeShortage(Request $request, StockAvailability $stock)
+    {
+        $client = $this->clientFromInput($request);
+        $request->validate(['available_qty' => ['required', 'numeric', 'min:0', 'lt:quantity']]);
+        $request->merge(['availability' => (float) $request->input('available_qty') > 0 ? 'partial' : 'unavailable']);
+        $data = $this->materialData($request, $stock, $client);
+        $existing = $client->materials()->where('name', $data['name'])->where('unit', $data['unit'])->first();
+        if ($existing) {
+            $existing->update($data + ($data['availability'] === 'available' ? ['supply_order_id' => null] : []));
+        } else {
+            $client->materials()->create($data);
+        }
+
+        return back();
     }
 
     public function show(Request $request, Client $client): InertiaResponse
@@ -119,10 +148,25 @@ class TechnicalOfficeController extends Controller
     {
         $user = $request->user();
         $this->guard($client, $user);
+        // اختيار اختياري (نافذة الإضافة): خامات محددة وكمية لكل منها ≤ الناقص؛ بدونه تُغطى كل الناقصة.
+        $picked = $request->validate([
+            'materials' => ['sometimes', 'array', 'min:1'],
+            'materials.*.id' => ['required', 'integer'],
+            'materials.*.qty' => ['required', 'numeric', 'gt:0'],
+        ])['materials'] ?? null;
 
-        DB::transaction(function () use ($client, $user) {
+        DB::transaction(function () use ($client, $user, $picked) {
             Client::query()->withoutGlobalScopes()->whereKey($client->id)->lockForUpdate()->first();
             $short = $client->materials()->where('availability', '!=', 'available')->whereNull('supply_order_id')->get();
+            if ($picked) {
+                $short = $short->whereIn('id', array_column($picked, 'id'))->values();
+                foreach ($picked as $p) {
+                    $m = $short->firstWhere('id', (int) $p['id']);
+                    if (! $m || (float) $p['qty'] > $m->missingQty()) {
+                        throw ValidationException::withMessages(['materials' => 'خامة غير صالحة أو كمية أكبر من الناقص']);
+                    }
+                }
+            }
             if ($short->isEmpty()) {
                 throw ValidationException::withMessages(['materials' => 'لا توجد خامات ناقصة بدون أمر توريد']);
             }
@@ -179,7 +223,7 @@ class TechnicalOfficeController extends Controller
         $orders = SupplyOrder::query()->with('client:id,name')->withCount('materials')->latest('id')->limit(200)->get()
             ->map(fn ($o) => ['id' => $o->id, 'number' => $o->number, 'client' => $o->client?->name, 'status' => $o->status, 'materials_count' => $o->materials_count, 'requested_at' => $o->requested_at?->toDateString()]);
 
-        return Inertia::render('TechnicalOffice/Shortages', ['shortages' => $shortages, 'orders' => $orders, 'tab' => $request->query('tab') === 'orders' ? 'orders' : 'shortages']);
+        return Inertia::render('TechnicalOffice/Shortages', ['shortages' => $shortages, 'orders' => $orders, 'clients' => $this->openClients($request->user()), 'tab' => $request->query('tab') === 'orders' ? 'orders' : 'shortages']);
     }
 
     /** رقم SO-{سنة}-{تسلسل} من أكبر تسلسل موجود؛ يعيد المحاولة عند تعارض unique(tenant_id, number). */
@@ -200,6 +244,24 @@ class TechnicalOfficeController extends Controller
                 }
             }
         }
+    }
+
+    /** عملاء مرحلة الخامات المفتوحة المرئيون للمستخدم (id واسم فقط). */
+    private function openClients(User $user, bool $withoutMaterials = false)
+    {
+        return ClientAssignment::query()->with('client:id,name')->whereNull('completed_at')->where('stage', 'materials')
+            ->when(! $user->isSuperAdminOrAdmin(), fn ($b) => $b->where('user_id', $user->id))
+            ->when($withoutMaterials, fn ($b) => $b->whereDoesntHave('client.materials'))
+            ->latest('assigned_at')->limit(200)->get()->filter(fn ($a) => $a->client)
+            ->map(fn ($a) => ['id' => $a->client->id, 'name' => $a->client->name])->unique('id')->values();
+    }
+
+    private function clientFromInput(Request $request): Client
+    {
+        $client = Client::findOrFail($request->validate(['client_id' => ['required', 'integer']])['client_id']);
+        $this->guard($client, $request->user());
+
+        return $client;
     }
 
     /** الأدمن أو مسؤول مرحلة الخامات المفتوحة للعميل فقط. */

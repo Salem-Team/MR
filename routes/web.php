@@ -740,7 +740,9 @@ Route::middleware(['auth:web', 'ensure.user.active'])->group(function () {
     Route::prefix('technical-office')->name('technical-office.')->middleware('can:workflow.materials.manage')->group(function () {
         $c = \App\Http\Controllers\TechnicalOfficeController::class;
         Route::get('/', [$c, 'index'])->name('index');
+        Route::post('/', [$c, 'storeRequest'])->name('store');
         Route::get('shortages', [$c, 'shortages'])->name('shortages');
+        Route::post('shortages', [$c, 'storeShortage'])->name('shortages.store');
         Route::patch('supply-orders/{order}', [$c, 'updateSupplyOrder'])->name('supply-orders.update')->whereNumber('order');
         Route::get('{client}', [$c, 'show'])->name('show')->whereNumber('client');
         Route::post('{client}/materials', [$c, 'storeMaterial'])->name('materials.store')->whereNumber('client');
