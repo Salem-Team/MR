@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Contracts\StockAvailability;
 use App\Models\Client;
+use App\Models\ClientActivity;
 use App\Models\ClientAssignment;
 use App\Models\ClientDocument;
 use App\Models\ClientMaterial;
@@ -199,13 +200,93 @@ class TechnicalOfficeTest extends TestCase
         $me = $this->user('technical_office');
         $c = $this->client($me);
         $this->material($c);
+        foreach (['2d' => 'مخطط-ظاهر', 'contract' => 'عقد-سري', 'pricing' => 'تسعير-سري', 'invoice' => 'فاتورة-سرية', null => 'بلا-نوع'] as $type => $name) {
+            ClientDocument::create(['tenant_id' => $c->tenant_id, 'client_id' => $c->id, 'name' => $name, 'filename' => 'a', 'original_filename' => 'a', 'file_path' => 'a', 'file_size' => 1, 'mime_type' => 'application/pdf', 'file_type' => $type ?: null, 'uploaded_by' => $me->id]);
+        }
+        foreach (['price_quote_sent' => 'عرض سعر 5000 جنيه', 'payment_received' => 'دفعة 2000', 'contract_signed' => 'عقد 90000', 'journey_updated' => 'فتح مرحلة «العرض والعقد» قيمة 7000'] as $action => $d) {
+            ClientActivity::log($c->id, $me->id, $action, $d);
+        }
+        ClientActivity::log($c->id, $me->id, 'journey_updated', 'أنهى مرحلة «المعاينة»');
+
+        $res = $this->actingAs($me, 'web')->get("/technical-office/{$c->id}", $this->headers())->assertOk();
+        $this->assertSame(['مخطط-ظاهر'], collect($res->json('props.documents'))->pluck('name')->all());
+        $descriptions = collect($res->json('props.activities'))->pluck('description')->all();
+        $this->assertContains('أنهى مرحلة «المعاينة»', $descriptions);
+        foreach ($descriptions as $d) {
+            $this->assertDoesNotMatchRegularExpression('/عرض|دفعة|عقد|\d{4,}/u', preg_replace('/«المعاينة»/u', '', $d));
+        }
 
         foreach (['/technical-office', "/technical-office/{$c->id}", '/technical-office/shortages'] as $url) {
-            $body = strtolower(json_encode($this->actingAs($me, 'web')->get($url, $this->headers())->assertOk()->json('props')));
-            foreach (['price', 'contract', 'invoice', 'payment', 'amount', '"offer"'] as $needle) {
+            $body = strtolower(json_encode($this->actingAs($me, 'web')->get($url, $this->headers())->assertOk()->json('props'), JSON_UNESCAPED_UNICODE));
+            foreach (['price', 'contract', 'invoice', 'payment', 'amount', '"offer"', 'سري', 'سرية'] as $needle) {
                 $this->assertStringNotContainsString($needle, $body, "$url leaks $needle");
             }
         }
+    }
+
+    #[Test]
+    public function supply_order_status_is_guarded_by_holder(): void
+    {
+        $me = $this->user('technical_office');
+        $other = $this->user('technical_office');
+        $c = $this->client($me);
+        $this->material($c);
+        $this->actingAs($me, 'web')->postJson("/technical-office/{$c->id}/supply-order")->assertRedirect();
+        $o = SupplyOrder::first();
+
+        $this->actingAs($other, 'web')->patchJson("/technical-office/supply-orders/{$o->id}", ['status' => 'cancelled'])->assertForbidden();
+        $this->assertSame('requested', $o->fresh()->status);
+        $this->actingAs($this->user('admin'), 'web')->patchJson("/technical-office/supply-orders/{$o->id}", ['status' => 'received'])->assertRedirect();
+        $this->assertSame('received', $o->fresh()->status);
+    }
+
+    #[Test]
+    public function supply_order_number_survives_gaps_and_collisions(): void
+    {
+        $me = $this->user('technical_office');
+        $c = $this->client($me);
+        $this->material($c);
+        $year = now()->year;
+        $other = $this->client(null, name: 'آخر');
+        SupplyOrder::create(['tenant_id' => $c->tenant_id, 'client_id' => $other->id, 'number' => "SO-$year-007", 'status' => 'cancelled', 'requested_by' => $me->id, 'requested_at' => now()]);
+
+        $this->actingAs($me, 'web')->postJson("/technical-office/{$c->id}/supply-order")->assertRedirect();
+        $this->assertSame("SO-$year-008", SupplyOrder::where('client_id', $c->id)->value('number'));
+    }
+
+    #[Test]
+    public function partial_must_be_strictly_between_zero_and_quantity(): void
+    {
+        $me = $this->user('technical_office');
+        $c = $this->client($me);
+        $base = ['name' => 'جبس', 'quantity' => 75, 'unit' => 'م2', 'availability' => 'partial'];
+        foreach ([0, 75] as $q) {
+            $this->actingAs($me, 'web')->postJson("/technical-office/{$c->id}/materials", $base + ['available_qty' => $q])->assertStatus(422);
+        }
+        $this->actingAs($me, 'web')->postJson("/technical-office/{$c->id}/materials", $base)->assertStatus(422);
+    }
+
+    #[Test]
+    public function available_and_unavailable_ignore_stale_available_qty(): void
+    {
+        $me = $this->user('technical_office');
+        $c = $this->client($me);
+        $base = ['name' => 'جبس', 'quantity' => 75, 'unit' => 'م2'];
+        $this->actingAs($me, 'web')->postJson("/technical-office/{$c->id}/materials", $base + ['availability' => 'available', 'available_qty' => 5])->assertRedirect();
+        $this->actingAs($me, 'web')->postJson("/technical-office/{$c->id}/materials", $base + ['availability' => 'unavailable', 'available_qty' => 500])->assertRedirect();
+        $m = ClientMaterial::where('client_id', $c->id)->orderBy('id')->get();
+        $this->assertEquals(75, $m[0]->available_qty);
+        $this->assertEquals(0, $m[1]->available_qty);
+    }
+
+    #[Test]
+    public function cannot_complete_without_any_material(): void
+    {
+        $me = $this->user('technical_office');
+        $c = $this->client($me);
+
+        $this->actingAs($me, 'web')->postJson("/technical-office/{$c->id}/complete")->assertStatus(422);
+        $this->assertNull(ClientAssignment::where('client_id', $c->id)->value('completed_at'));
     }
 
     #[Test]

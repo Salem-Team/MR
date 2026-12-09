@@ -12,8 +12,10 @@ use App\Models\SupplyOrder;
 use App\Models\User;
 use App\Services\ClientWorkflowService;
 use App\Services\NotificationService;
+use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response as InertiaResponse;
@@ -21,7 +23,10 @@ use Inertia\Response as InertiaResponse;
 /** المكتب الفني: لا يعرض ولا يقبل أي أسعار أو بيانات مالية. */
 class TechnicalOfficeController extends Controller
 {
-    private const VISIT_FILE_TYPES = ['2d', '3d', 'site_visit', 'design', 'drawings'];
+    /** قوائم بيضاء: أي نوع ملف/نشاط خارجها لا يصل للمكتب الفني (file_type نص حر). */
+    private const FILE_TYPES = ['2d', '3d', 'site_visit', 'design', 'drawings'];
+
+    private const ACTIVITY_ACTIONS = ['journey_updated', 'supply_order_created', 'supply_order_received', 'supply_order_cancelled', 'client_created', 'transferred_to_sales'];
 
     public function index(Request $request): InertiaResponse
     {
@@ -61,18 +66,19 @@ class TechnicalOfficeController extends Controller
         $orders = SupplyOrder::query()->where('client_id', $client->id)->withCount('materials')->latest('id')->get()
             ->map(fn ($o) => ['id' => $o->id, 'number' => $o->number, 'status' => $o->status, 'materials_count' => $o->materials_count, 'requested_at' => $o->requested_at?->toDateString()]);
 
-        $docs = ClientDocument::query()->where('client_id', $client->id)->when($blind, fn ($b) => $b->where(fn ($w) => $w->whereNull('file_type')->orWhere('file_type', '!=', 'pricing')))->latest('id')->get()
+        $docs = ClientDocument::query()->where('client_id', $client->id)->whereIn('file_type', self::FILE_TYPES)->latest('id')->get()
             ->map(fn ($d) => ['id' => $d->id, 'name' => $d->name, 'file_type' => $d->file_type, 'url' => $d->download_url]);
 
         $activities = ClientActivity::query()->where('client_id', $client->id)
-            ->when($blind, fn ($b) => $b->where('description', 'not like', '%العرض والعقد%')->where('action', 'not like', '%quote%')->where('action', 'not like', '%contract%')->where('action', 'not like', '%invoice%')->where('action', 'not like', '%payment%'))
+            ->whereIn('action', self::ACTIVITY_ACTIONS)
+            ->when($blind, fn ($b) => $b->where('description', 'not like', '%العرض والعقد%'))
             ->latest('id')->limit(50)->get()
             ->map(fn ($a) => ['id' => $a->id, 'description' => $a->description, 'created_at' => $a->created_at?->toDateTimeString()]);
 
         return Inertia::render('TechnicalOffice/Review', [
             'client' => $client->only('id', 'name', 'phone', 'unit_type', 'unit_location', 'unit_finishing', 'unit_area'),
             'engineer' => ClientAssignment::query()->where('client_id', $client->id)->where('stage', 'visit')->whereNotNull('user_id')->latest('id')->first()?->user?->name,
-            'visitFiles' => $docs->filter(fn ($d) => in_array($d['file_type'], self::VISIT_FILE_TYPES, true))->values(),
+            'visitFiles' => $docs->values(),
             'documents' => $docs,
             'activities' => $activities,
             'materials' => $materials,
@@ -120,11 +126,7 @@ class TechnicalOfficeController extends Controller
             if ($short->isEmpty()) {
                 throw ValidationException::withMessages(['materials' => 'لا توجد خامات ناقصة بدون أمر توريد']);
             }
-            $order = SupplyOrder::create([
-                'tenant_id' => $client->tenant_id, 'client_id' => $client->id, 'status' => 'requested',
-                'number' => sprintf('SO-%d-%03d', now()->year, SupplyOrder::query()->whereYear('requested_at', now()->year)->count() + 1),
-                'requested_by' => $user->id, 'requested_at' => now(),
-            ]);
+            $order = $this->createOrder($client, $user);
             ClientMaterial::query()->whereKey($short->modelKeys())->update(['supply_order_id' => $order->id]);
             ClientActivity::log($client->id, $user->id, 'supply_order_created', "طلب أمر توريد {$order->number} لعدد {$short->count()} خامة");
 
@@ -140,6 +142,7 @@ class TechnicalOfficeController extends Controller
 
     public function updateSupplyOrder(Request $request, SupplyOrder $order)
     {
+        $this->guard($order->client, $request->user());
         $status = $request->validate(['status' => ['required', 'in:cancelled,received']])['status'];
         $allowed = $status === 'cancelled' ? ['requested'] : ['requested', 'ordered'];
         if (! in_array($order->status, $allowed, true)) {
@@ -179,6 +182,26 @@ class TechnicalOfficeController extends Controller
         return Inertia::render('TechnicalOffice/Shortages', ['shortages' => $shortages, 'orders' => $orders, 'tab' => $request->query('tab') === 'orders' ? 'orders' : 'shortages']);
     }
 
+    /** رقم SO-{سنة}-{تسلسل} من أكبر تسلسل موجود؛ يعيد المحاولة عند تعارض unique(tenant_id, number). */
+    private function createOrder(Client $client, User $user): SupplyOrder
+    {
+        for ($i = 1; ; $i++) {
+            $prefix = 'SO-'.now()->year.'-';
+            $max = SupplyOrder::query()->where('tenant_id', $client->tenant_id)->where('number', 'like', $prefix.'%')->pluck('number')
+                ->map(fn ($n) => (int) substr($n, strlen($prefix)))->max() ?? 0;
+            try {
+                return DB::transaction(fn () => SupplyOrder::create([
+                    'tenant_id' => $client->tenant_id, 'client_id' => $client->id, 'status' => 'requested',
+                    'number' => sprintf('%s%03d', $prefix, $max + $i), 'requested_by' => $user->id, 'requested_at' => now(),
+                ]));
+            } catch (UniqueConstraintViolationException $e) {
+                if ($i >= 5) {
+                    throw $e;
+                }
+            }
+        }
+    }
+
     /** الأدمن أو مسؤول مرحلة الخامات المفتوحة للعميل فقط. */
     private function guard(Client $client, User $user): void
     {
@@ -194,7 +217,7 @@ class TechnicalOfficeController extends Controller
             'quantity' => ['required', 'numeric', 'gt:0'],
             'unit' => ['required', 'string', 'max:50'],
             'availability' => ['required', 'in:available,partial,unavailable'],
-            'available_qty' => ['nullable', 'numeric', 'min:0', 'lte:quantity'],
+            'available_qty' => [Rule::requiredIf($request->input('availability') === 'partial'), 'nullable', 'numeric', ...($request->input('availability') === 'partial' ? ['gt:0', 'lt:quantity'] : [])],
             'note' => ['nullable', 'string', 'max:1000'],
         ]);
 
@@ -205,9 +228,6 @@ class TechnicalOfficeController extends Controller
             $data['availability'] = $data['available_qty'] <= 0 ? 'unavailable' : ($data['available_qty'] >= $data['quantity'] ? 'available' : 'partial');
         }
 
-        if ($data['availability'] === 'partial' && (float) ($data['available_qty'] ?? 0) <= 0) {
-            throw ValidationException::withMessages(['available_qty' => 'الكمية المتاحة يجب أن تكون بين 0 والمطلوبة']);
-        }
         $data['available_qty'] = match ($data['availability']) {
             'available' => $data['quantity'],
             'unavailable' => 0,
