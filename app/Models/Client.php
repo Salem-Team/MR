@@ -363,7 +363,7 @@ class Client extends Model
     /** المرحلة المفتوحة الحالية */
     public function currentAssignment(): HasOne
     {
-        return $this->hasOne(ClientAssignment::class)->whereNull('completed_at')->latestOfMany();
+        return $this->hasOne(ClientAssignment::class)->ofMany(['id' => 'max'], fn ($q) => $q->whereNull('completed_at'));
     }
 
     public function materials(): HasMany

@@ -1,0 +1,181 @@
+<?php
+
+namespace App\Services;
+
+use App\Models\Client;
+use App\Models\ClientActivity;
+use App\Models\ClientAssignment;
+use App\Models\ClientDocument;
+use App\Models\User;
+use Illuminate\Auth\Access\AuthorizationException;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
+
+/** كل قواعد انتقال رحلة العميل والتعيين التلقائي؛ المتحكمات تناديها فقط. */
+class ClientWorkflowService
+{
+    public const STAGES = ['data' => 'moderator', 'booking' => 'sales', 'visit' => 'site_engineer', 'materials' => 'technical_office', 'offer' => 'accountant'];
+
+    public const LABELS = ['data' => 'بيانات', 'booking' => 'اتفاق على معاينة', 'visit' => 'معاينة وتصميم', 'materials' => 'الخامات', 'offer' => 'العرض والعقد'];
+
+    public function start(Client $c): ClientAssignment
+    {
+        return DB::transaction(function () use ($c) {
+            $open = $this->lockOpen($c);
+            if ($open) {
+                return $open;
+            }
+
+            return $this->open($c, 'data', null);
+        });
+    }
+
+    /**
+     * يُنهي المرحلة المفتوحة ويفتح التالية. $stage اختياري: لو المرحلة المفتوحة غيره (ضغطة مكررة) لا يحدث شيء.
+     */
+    public function complete(Client $c, User $by, ?string $stage = null): ?ClientAssignment
+    {
+        return DB::transaction(function () use ($c, $by, $stage) {
+            $open = $this->lockOpen($c);
+            if (! $open || ($stage !== null && $open->stage !== $stage)) {
+                return null;
+            }
+            $this->authorize($open, $by);
+            $this->assertCanComplete($c, $open);
+
+            $open->update(['completed_at' => now()]);
+            $this->log($c, $by, 'أنهى مرحلة «'.self::LABELS[$open->stage].'»');
+
+            $keys = array_keys(self::STAGES);
+            $next = $keys[array_search($open->stage, $keys, true) + 1] ?? null;
+
+            return $next === null ? null : $this->open($c, $next, $by);
+        });
+    }
+
+    /** المسؤول الأقل صفوفاً مفتوحة (الأصغر id عند التعادل)؛ للمعاينة لازم المنطقة ضمن areas. */
+    public function assignee(string $stage, Client $c): ?User
+    {
+        $q = User::query()->withoutGlobalScope('tenant')
+            ->where('tenant_id', $c->tenant_id)->where('status', 'active')->where('role', self::STAGES[$stage])
+            ->orderBy(ClientAssignment::query()->withoutGlobalScopes()->selectRaw('count(*)')
+                ->whereColumn('client_assignments.user_id', 'users.id')->whereNull('completed_at'))
+            ->orderBy('id');
+
+        if ($stage !== 'visit') {
+            return $q->first();
+        }
+        $area = trim((string) $c->unit_area);
+
+        return $area === '' ? null : $q->get()->first(fn (User $u) => in_array($area, $u->areas, true));
+    }
+
+    public function reassign(Client $c, User $to, User $by): void
+    {
+        DB::transaction(function () use ($c, $to, $by) {
+            $open = $this->lockOpen($c);
+            if (! $open) {
+                return;
+            }
+            $this->authorize($open, $by);
+            $open->update(['user_id' => $to->id, 'assigned_at' => now()]);
+            $this->sync($c, $open, $by, 'أعاد تعيين المرحلة إلى '.$to->name);
+        });
+    }
+
+    /** يرجّع العميل لمرحلة سابقة ويفضّل آخر مسؤول عنها. */
+    public function rewind(Client $c, string $stage, User $by): ClientAssignment
+    {
+        return DB::transaction(function () use ($c, $stage, $by) {
+            $open = $this->lockOpen($c);
+            if ($open) {
+                $this->authorize($open, $by);
+                $open->update(['completed_at' => now()]);
+            } elseif (! $by->isSuperAdminOrAdmin()) {
+                throw new AuthorizationException;
+            }
+            $prev = ClientAssignment::query()->where('client_id', $c->id)->where('stage', $stage)->whereNotNull('user_id')->latest('id')->first()?->user;
+            $holder = $prev && $prev->status === 'active' ? $prev : null;
+
+            return $this->open($c, $stage, $by, $holder, 'أرجع العميل إلى مرحلة «'.self::LABELS[$stage].'»');
+        });
+    }
+
+    public function closeOpen(Client $c): void
+    {
+        DB::transaction(function () use ($c) {
+            $this->lockOpen($c)?->update(['completed_at' => now()]);
+        });
+    }
+
+    public function assertCanComplete(Client $c, ClientAssignment $open): void
+    {
+        $fail = fn (string $m) => throw ValidationException::withMessages(['stage' => $m]);
+
+        match ($open->stage) {
+            'data' => (blank($c->name) || blank($c->phone) || blank($c->unit_type) || blank($c->unit_area) || ! $c->is_qualified)
+                && $fail('أكمل الاسم والموبايل ونوع الوحدة والمنطقة وتأهيل العميل أولاً'),
+            'booking' => blank($open->meta['visit_at'] ?? null) && $fail('حدد تاريخ المعاينة أولاً'),
+            'visit' => ! ClientDocument::query()->where('client_id', $c->id)->whereIn('file_type', ['2d', '3d'])->exists()
+                && $fail('ارفع ملف تصميم 2D أو 3D واحد على الأقل'),
+            'materials' => $this->assertMaterials($c, $fail),
+            'offer' => (! $c->priceQuotes()->exists() || ! $c->contracts()->exists() || empty($open->meta['sent_to_client']))
+                && $fail('أضف عرض سعر وعقداً وأكد إرسالهما للعميل'),
+        };
+    }
+
+    private function assertMaterials(Client $c, \Closure $fail): void
+    {
+        $materials = $c->materials()->get();
+        if ($materials->isEmpty()) {
+            $fail('أضف خامة واحدة على الأقل');
+        }
+        if ($materials->contains(fn ($m) => $m->availability !== 'available' && ! $m->supply_order_id)) {
+            $fail('اربط كل خامة ناقصة بأمر توريد');
+        }
+    }
+
+    private function lockOpen(Client $c): ?ClientAssignment
+    {
+        return ClientAssignment::query()->where('client_id', $c->id)->whereNull('completed_at')->orderByDesc('id')->lockForUpdate()->first();
+    }
+
+    /** الأدمن أو مسؤول المرحلة المفتوحة فقط. */
+    private function authorize(ClientAssignment $open, User $by): void
+    {
+        if (! $by->isSuperAdminOrAdmin() && (int) $open->user_id !== (int) $by->id) {
+            throw new AuthorizationException('هذه المرحلة ليست مسؤوليتك');
+        }
+    }
+
+    private function open(Client $c, string $stage, ?User $by, ?User $holder = null, ?string $log = null): ClientAssignment
+    {
+        $holder ??= $this->assignee($stage, $c);
+        $row = ClientAssignment::create([
+            'tenant_id' => $c->tenant_id, 'client_id' => $c->id, 'stage' => $stage,
+            'user_id' => $holder?->id, 'assigned_at' => now(),
+        ]);
+        $this->sync($c, $row, $by, $log ?? 'فتح مرحلة «'.self::LABELS[$stage].'»'.($holder ? ' للمسؤول '.$holder->name : ' بلا مسؤول'));
+
+        if (! $holder) {
+            NotificationService::notifyAuditorsImportantActivity('عميل بلا مسؤول', 'لا يوجد موظف مناسب لمرحلة «'.self::LABELS[$stage].'» للعميل '.$c->name, "/clients/{$c->id}");
+        }
+
+        return $row;
+    }
+
+    /** يحدّث assigned_to ويسجل النشاط ويُشعر المسؤول. */
+    private function sync(Client $c, ClientAssignment $row, ?User $by, string $log): void
+    {
+        $c->forceFill(['assigned_to' => $row->user_id ?? $c->assigned_to])->saveQuietly();
+        $this->log($c, $by, $log);
+        if ($row->user_id && (int) $row->user_id !== (int) $by?->id) {
+            NotificationService::activity(User::query()->withoutGlobalScope('tenant')->find($row->user_id), 'عميل في مرحلتك', 'مرحلة «'.self::LABELS[$row->stage].'» للعميل '.$c->name, "/clients/{$c->id}");
+        }
+    }
+
+    private function log(Client $c, ?User $by, string $description): void
+    {
+        ClientActivity::log($c->id, $by?->id, 'journey_updated', $description);
+    }
+}
