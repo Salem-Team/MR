@@ -269,6 +269,24 @@ class RolesAndPermissionsSeeder extends Seeder
             'dashboard.view', 'notifications.view', 'clients.view', 'clients.edit',
         ])), 'id'));
 
+        // أدوار رحلة العميل: مهندس الموقع والمكتب الفني والمحاسب
+        $workflowRoles = [
+            'site_engineer' => ['Site Engineer', 'مهندس موقع', ['dashboard.view', 'notifications.view', 'clients.view', 'clients.edit']],
+            'technical_office' => ['Technical Office', 'مكتب فني', ['dashboard.view', 'notifications.view', 'clients.view', 'clients.edit', 'workflow.materials.manage']],
+            'accountant' => ['Accountant', 'محاسب', ['dashboard.view', 'notifications.view', 'clients.view',
+                'finance.price_quotes.view', 'finance.price_quotes.create', 'finance.price_quotes.edit', 'finance.price_quotes.delete',
+                'work.contracts.view', 'work.contracts.create', 'work.contracts.edit', 'work.contracts.delete']],
+        ];
+        $workflowRoleModels = [];
+        foreach ($workflowRoles as $slug => [$name, $nameAr, $slugs]) {
+            $workflowRoleModels[$slug] = Role::firstOrCreate(['slug' => $slug], [
+                'name' => $name, 'name_ar' => $nameAr, 'is_system' => false, 'is_active' => true,
+            ]);
+            if ($workflowRoleModels[$slug]->wasRecentlyCreated) {
+                $workflowRoleModels[$slug]->assignPermissions(array_column(array_intersect_key($permissions, array_flip($slugs)), 'id'));
+            }
+        }
+
         // Sync all users to user_role based on users.role column (so hasPermission works)
         $roleBySlug = [
             'superadmin' => $superadminRole,
@@ -281,7 +299,7 @@ class RolesAndPermissionsSeeder extends Seeder
             'partner' => $partnerRole,
             'moderator' => $moderatorRole,
             'sales' => $salesRole,
-        ];
+        ] + $workflowRoleModels;
         foreach (User::all() as $user) {
             $roleSlug = $user->role;
             if ($roleSlug && isset($roleBySlug[$roleSlug])) {

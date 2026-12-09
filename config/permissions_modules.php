@@ -340,4 +340,8 @@ return [
         'view' => ['View Financial Records', 'عرض السجلات المالية'],
         'edit' => ['Edit Financial Records', 'تعديل السجلات المالية'],
     ],
+    'workflow' => [
+        'materials.manage' => ['Manage workflow materials', 'إدارة خامات الدراسة'],
+        'reassign' => ['Reassign workflow stage owner', 'إعادة تعيين مسؤول المرحلة'],
+    ],
 ];

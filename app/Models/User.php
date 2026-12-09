@@ -32,7 +32,16 @@ class User extends Authenticatable
      * يُستثنى منها العميل والشريك وغير الكادر الداخلي.
      */
     /** يشمل superadmin حتى تفتح روابط الإشعارات /hr/employees/{id} دون 404 */
-    public const HR_EMPLOYEES_ROSTER_ROLES = ['superadmin', 'admin', 'manager', 'branch_manager', 'employee', 'staff', 'accountant', 'moderator'];
+    public const HR_EMPLOYEES_ROSTER_ROLES = ['superadmin', 'admin', 'manager', 'branch_manager', 'employee', 'staff', 'accountant', 'moderator', 'sales', 'site_engineer', 'technical_office'];
+
+    /** مراحل رحلة العميل بالترتيب (دور المسؤول عن كل مرحلة). */
+    public const WORKFLOW_ROLES = ['moderator', 'sales', 'site_engineer', 'technical_office', 'accountant'];
+
+    /** أدوار لا ترى أي أرقام مالية. */
+    public function isMoneyBlind(): bool
+    {
+        return in_array($this->role, ['moderator', 'sales', 'site_engineer', 'technical_office'], true);
+    }
 
     /**
      * لا تُفترض لحسابات «واجهة كاملة» (أدمن/مالك…) — تُمنح فقط عبر pivot/تجاوز صريح (يحددها السوبر أدمن).
@@ -455,7 +464,7 @@ class User extends Authenticatable
             return false;
         }
 
-        if (in_array($this->role, ['employee', 'sales'], true)) {
+        if (in_array($this->role, ['employee', 'sales', 'site_engineer', 'technical_office'], true)) {
             return true;
         }
         if (($this->role ?? '') === 'branch_manager') {

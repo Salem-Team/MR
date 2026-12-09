@@ -1,0 +1,78 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Models\Role;
+use App\Models\User;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use PHPUnit\Framework\Attributes\Test;
+use Tests\TestCase;
+
+class WorkflowRolesTest extends TestCase
+{
+    use RefreshDatabase;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        $this->seed(\Database\Seeders\RolesAndPermissionsSeeder::class);
+    }
+
+    private function slugs(string $role): array
+    {
+        return Role::where('slug', $role)->firstOrFail()->permissions()->pluck('slug')->all();
+    }
+
+    private function userWithRole(string $role): User
+    {
+        $u = new User;
+        $u->role = $role;
+
+        return $u;
+    }
+
+    #[Test]
+    public function roles_exist_with_expected_permissions(): void
+    {
+        $tech = $this->slugs('technical_office');
+        $this->assertContains('clients.view', $tech);
+        $this->assertContains('workflow.materials.manage', $tech);
+        $this->assertNotContains('finance.price_quotes.view', $tech);
+
+        $this->assertNotEmpty($this->slugs('site_engineer'));
+
+        $acc = $this->slugs('accountant');
+        foreach (['finance.price_quotes.view', 'finance.price_quotes.create', 'work.contracts.view', 'work.contracts.create'] as $slug) {
+            $this->assertContains($slug, $acc);
+        }
+    }
+
+    #[Test]
+    public function sales_and_new_roles_are_in_hr_roster(): void
+    {
+        foreach (['sales', 'site_engineer', 'technical_office', 'accountant'] as $role) {
+            $this->assertContains($role, User::HR_EMPLOYEES_ROSTER_ROLES);
+        }
+        $this->assertSame(['moderator', 'sales', 'site_engineer', 'technical_office', 'accountant'], User::WORKFLOW_ROLES);
+    }
+
+    #[Test]
+    public function money_blind_roles(): void
+    {
+        foreach (['moderator', 'sales', 'site_engineer', 'technical_office'] as $role) {
+            $this->assertTrue(($this->userWithRole($role))->isMoneyBlind(), $role);
+        }
+        foreach (['accountant', 'admin', 'superadmin'] as $role) {
+            $this->assertFalse(($this->userWithRole($role))->isMoneyBlind(), $role);
+        }
+    }
+
+    #[Test]
+    public function client_visibility_limits(): void
+    {
+        foreach (['sales', 'site_engineer', 'technical_office'] as $role) {
+            $this->assertTrue(($this->userWithRole($role))->shouldLimitClientsToWorkAssignments(), $role);
+        }
+        $this->assertFalse(($this->userWithRole('moderator'))->shouldLimitClientsToWorkAssignments());
+    }
+}
