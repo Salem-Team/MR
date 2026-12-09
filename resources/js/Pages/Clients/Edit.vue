@@ -8,7 +8,6 @@ import { useDialog } from '@/composables/useDialog'
 import { usePermission } from '@/composables/usePermission'
 import { jsonInertiaFetchHeaders } from '@/utils/xsrfHeaders'
 import { authUserIsSuperAdmin } from '@/utils/permissionShared'
-import { UNIT_FINISHING_SUGGESTIONS, UNIT_TYPE_SUGGESTIONS } from '@/utils/unitOptions'
 
 const props = withDefaults(
   defineProps<{
@@ -43,7 +42,7 @@ const props = withDefaults(
     }
     lead_statuses?: Array<{ id: number; name: string; label: string; key?: string; sub_statuses?: Array<{ id: number; name: string }> }>
     sales_users?: Array<{ id: number; name: string }>
-    crm_options?: Record<'lead_source' | 'loss_reason' | 'priority', string[]>
+    crm_options?: Record<'lead_source' | 'loss_reason' | 'priority' | 'area' | 'unit_type' | 'unit_finishing', string[]>
     portal_credentials_view?: { email: string; has_password: boolean; portal_linked?: boolean } | null
     has_portal_account?: boolean
     portal_force_password_change?: boolean
@@ -59,6 +58,7 @@ const optionItems = (names: string[] = [], current?: string | null) =>
   [...new Set([...names, ...(current ? [current] : [])])].map(v => ({ title: v === 'حملة' ? 'حملات إعلانية' : v, value: v }))
 const sourceOptions = optionItems(props.crm_options?.lead_source, props.client.source)
 const priorityOptions = optionItems(props.crm_options?.priority, props.client.priority)
+const locationOptions = optionItems(props.crm_options?.area, props.client.unit_location)
 
 const { showAlert } = useDialog()
 const { hasPermission, user: authUser } = usePermission()
@@ -463,15 +463,19 @@ const goBack = () => router.visit(`/leads/${props.client.id}`)
                   <AppCombobox
                     v-model="form.unit_type"
                     label="نوع الوحدة"
-                    :items="UNIT_TYPE_SUGGESTIONS"
+                    :items="props.crm_options?.unit_type ?? []"
                     clearable
                     :error-messages="form.errors.unit_type"
                   />
                 </VCol>
                 <VCol cols="12" md="6">
-                  <AppTextField
+                  <AppCombobox
                     v-model="form.unit_location"
                     label="مكان الوحدة"
+                    :items="locationOptions"
+                    item-title="title"
+                    item-value="value"
+                    clearable
                     :error-messages="form.errors.unit_location"
                   />
                 </VCol>
@@ -479,7 +483,7 @@ const goBack = () => router.visit(`/leads/${props.client.id}`)
                   <AppCombobox
                     v-model="form.unit_finishing"
                     label="حالة الوحدة"
-                    :items="UNIT_FINISHING_SUGGESTIONS"
+                    :items="props.crm_options?.unit_finishing ?? []"
                     clearable
                     :error-messages="form.errors.unit_finishing"
                   />

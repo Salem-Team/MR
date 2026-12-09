@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import type { Ref } from 'vue'
+import { router } from '@inertiajs/vue3'
 import { computed, inject, ref } from 'vue'
 import SidebarItem from './SidebarItem.vue'
 import { SIDEBAR_ICON_SIZE, normalizeNavIcon } from '@/utils/nav-icon'
@@ -10,6 +11,8 @@ const props = withDefaults(
   defineProps<{
     title: string
     icon?: string
+    /** صفحة تُفتح عند فتح المجموعة (تُتجاهل إن لم تكن ضمن الروابط المسموحة للمستخدم) */
+    to?: string
     children: SidebarDropdownChild[]
     visible?: boolean
     hasActiveChild?: boolean
@@ -39,7 +42,11 @@ const mobileExpandAllRef = inject<Ref<boolean>>('sidebarMobileExpandAll', ref(fa
 const isOpen = computed(() => mobileExpandAllRef.value === true || openKeyRef.value === props.title)
 
 function toggle() {
-  setOpenKeyFn(isOpen.value ? null : props.title)
+  const opening = !isOpen.value
+  setOpenKeyFn(opening ? props.title : null)
+  const target = props.to && panelRows.value.some(r => r.type === 'link' && r.to === props.to) ? props.to : null
+  if (opening && target && !isActiveUrl(target))
+    router.visit(target)
 }
 
 function getItemUrl(item: SidebarDropdownChild): string | null {

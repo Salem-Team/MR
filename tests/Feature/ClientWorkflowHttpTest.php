@@ -217,4 +217,31 @@ class ClientWorkflowHttpTest extends TestCase
         $foreignClient = Client::withoutGlobalScopes()->create(['tenant_id' => $other->id, 'name' => 'غريب', 'email' => uniqid().'@example.com', 'status' => 'prospect']);
         $this->postJson(route('clients.workflow.start', $foreignClient), [], $this->headers())->assertStatus(404);
     }
+
+    #[Test]
+    public function workflow_label_files_need_the_open_stage_assignee(): void
+    {
+        Storage::fake('public');
+        $acc = $this->user('accountant');
+        $c = $this->client();
+        $this->open($c, 'offer', $acc);
+        $url = route('clients.documents.upload', $c);
+        $file = fn () => UploadedFile::fake()->create('plan.dwg', 20);
+
+        $this->actingAs($this->user('accountant'), 'web');
+        $this->post($url, ['file' => $file(), 'file_type' => 'العرض والعقد'], $this->headers())->assertStatus(403);
+        $this->actingAs($this->user('moderator'), 'web');
+        $this->post($url, ['file' => $file(), 'file_type' => 'بيانات'], $this->headers())->assertStatus(403);
+        $this->assertSame(0, ClientDocument::where('client_id', $c->id)->count());
+
+        $this->actingAs($acc, 'web');
+        $this->post($url, ['file' => $file(), 'file_type' => 'العرض والعقد'], $this->headers())->assertSessionHasNoErrors();
+        $doc = ClientDocument::where('client_id', $c->id)->firstOrFail();
+
+        $this->actingAs($this->user('moderator'), 'web');
+        $this->delete(route('clients.documents.delete', [$c, $doc]), [], $this->headers())->assertStatus(403);
+        $this->actingAs($this->user('admin'), 'web'); // المحاسب بلا clients.edit فلا يصل لمسار الحذف
+        $this->delete(route('clients.documents.delete', [$c, $doc]), [], $this->headers())->assertSessionHasNoErrors();
+        $this->assertSame(0, ClientDocument::where('client_id', $c->id)->count());
+    }
 }

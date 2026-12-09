@@ -36,7 +36,9 @@ class WorkflowRolesTest extends TestCase
     {
         $tech = $this->slugs('technical_office');
         $this->assertContains('clients.view', $tech);
-        $this->assertContains('workflow.materials.manage', $tech);
+        foreach (['manage', 'view', 'add', 'export', 'import', 'complete'] as $a) {
+            $this->assertContains("workflow.materials.{$a}", $tech);
+        }
         $this->assertNotContains('finance.price_quotes.view', $tech);
 
         $this->assertNotEmpty($this->slugs('site_engineer'));
@@ -85,5 +87,23 @@ class WorkflowRolesTest extends TestCase
         (require database_path('migrations/2026_12_09_100000_add_workflow_roles.php'))->up();
 
         $this->assertContains('workflow.materials.manage', $this->slugs('technical_office'));
+    }
+
+    #[Test]
+    public function granular_migration_grants_new_permissions_to_manage_holders_and_is_idempotent(): void
+    {
+        $role = Role::where('slug', 'technical_office')->firstOrFail();
+        $ids = \App\Models\Permission::whereIn('slug', ['workflow.materials.view', 'workflow.materials.add', 'workflow.materials.export', 'workflow.materials.import', 'workflow.materials.complete'])->pluck('id');
+        $role->permissions()->detach($ids);
+        $this->assertNotContains('workflow.materials.view', $this->slugs('technical_office'));
+
+        foreach ([1, 2] as $_) {
+            (require database_path('migrations/2026_12_09_120000_grant_granular_technical_office_permissions.php'))->up();
+        }
+
+        $tech = $this->slugs('technical_office');
+        $this->assertContains('workflow.materials.complete', $tech);
+        $this->assertSame(count($tech), count(array_unique($tech)));
+        $this->assertNotContains('workflow.materials.view', $this->slugs('sales'));
     }
 }

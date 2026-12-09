@@ -68,8 +68,9 @@ class ClientService
         self::applyPanelFilters($query, $request->query());
 
         $sortField = $this->normalizeSortField($request->get('sort', 'sort_order'));
-        $sortDirection = strtolower($request->get('direction', 'asc')) === 'desc' ? 'desc' : 'asc';
-        $query->orderBy($sortField, $sortDirection)->orderBy('id', 'asc');
+        // الافتراضي: الأحدث أولًا؛ عند اختيار عمود بلا اتجاه يبقى تصاعديًا
+        $sortDirection = strtolower($request->get('direction', $request->filled('sort') ? 'asc' : 'desc')) === 'desc' ? 'desc' : 'asc';
+        $query->orderBy($sortField, $sortDirection)->orderBy('id', $sortDirection);
 
         $perPage = \App\Support\Pagination::perPage($request, 15);
         $clients = $query->paginate($perPage)->withQueryString();
@@ -134,6 +135,8 @@ class ClientService
             'loss_reasons' => \App\Models\CrmOption::names('loss_reason'),
             'sources' => CrmOption::names('lead_source'),
             'priorities' => CrmOption::names('priority'),
+            'unit_types' => CrmOption::names('unit_type'),
+            'unit_finishings' => CrmOption::names('unit_finishing'),
         ];
     }
 

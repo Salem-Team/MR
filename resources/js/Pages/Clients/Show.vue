@@ -8,7 +8,7 @@ import FormFeedbackSummary from '@/components/FormFeedbackSummary.vue'
 import DsEmptyState from '@/components/ds/DsEmptyState.vue'
 import ClientPortalCredentialsCard from '@/components/ClientPortalCredentialsCard.vue'
 import ClientAddActionDialog from '@/components/ClientAddActionDialog.vue'
-import ClientJourney from '@/components/ClientJourney.vue'
+import ClientAssignmentsTable from '@/components/ClientAssignmentsTable.vue'
 
 import { formatDate, formatDateTime, formatSystemTime12 } from '@/utils/date'
 import { usePermission } from '@/composables/usePermission'
@@ -150,7 +150,11 @@ const props = defineProps<{
   loss_reasons?: string[]
   sources?: string[]
   priorities?: string[]
-  journey?: Array<{ key: string; label: string; completed_at: string | null; note: string | null }>
+  workflow?: { steps: Array<{ key: string; label: string; can_upload?: boolean }>; assignments: Array<{ stage: string; user: string | null; assigned_at: string | null; completed_at: string | null; sent?: boolean }>; offer_ready?: { quote: boolean; contract: boolean } | null }
+  visible_stages?: string[]
+  can_workflow?: boolean
+  can_start_journey?: boolean
+  can_manage_workflow?: boolean
 }>()
 const isActivityDialogVisible = ref(false)
 const actionInitialType = ref<string | null>(null)
@@ -734,16 +738,6 @@ const socialLinks = computed(() => {
   ].filter(Boolean) as Array<{ label: string; icon: string; href: string; text: string }>
 })
 
-const isTransferOpen = ref(false)
-const transferForm = useForm({ assigned_to: null as number | null })
-
-function transferToSales() {
-  transferForm.post(`/leads/${props.client.id}/transfer-to-sales`, {
-    preserveScroll: true,
-    onSuccess: () => { transferForm.reset(); isTransferOpen.value = false },
-  })
-}
-
 const isAssignOpen = ref(false)
 const assignForm = useForm({ assigned_to: null as number | null })
 
@@ -959,7 +953,6 @@ async function toggleQualified(qualified: boolean) {
             <VList density="compact">
               <VListItem v-if="hasPermission('clients.edit')" :href="`/leads/${client.id}/edit`" prepend-icon="tabler-edit" title="تعديل" />
               <VListItem v-if="!client.is_qualified && hasPermission('clients.edit')" prepend-icon="tabler-rosette-discount-check" title="تأهيل" @click="toggleQualified(false)" />
-              <VListItem v-if="client.is_qualified && hasPermission('clients.edit')" prepend-icon="tabler-send" title="تحويل للمبيعات" @click="isTransferOpen = true" />
               <VListItem v-if="hasPermission('work.projects.create')" :href="projectCreateHref" prepend-icon="tabler-folder-plus" title="إضافة مشروع" />
               <VListItem v-if="canUploadClientDocuments" prepend-icon="tabler-cloud-upload" title="إضافة ملف" @click="goToDocumentsAndUpload" />
               <VListItem :href="`/finance/reports/client-statement?client_id=${client.id}`" prepend-icon="tabler-report-money" title="كشف حساب" />
@@ -1315,11 +1308,17 @@ async function toggleQualified(qualified: boolean) {
                 </VCard>
               </VCol>
               <VCol cols="12">
-                <ClientJourney
+                <ClientAssignmentsTable
                   :client-id="client.id"
-                  :stages="journey ?? []"
+                  :steps="workflow?.steps ?? []"
+                  :assignments="workflow?.assignments ?? []"
+                  :visible-stages="visible_stages ?? []"
+                  :can-workflow="can_workflow ?? false"
+                  :can-start-journey="can_start_journey ?? false"
+                  :is-admin="can_manage_workflow ?? false"
+                  :users="sales_owners ?? []"
                   :documents="documents"
-                  :can-edit="hasPermission('clients.edit')"
+                  :offer-ready="workflow?.offer_ready ?? null"
                 />
               </VCol>
             </VRow>
@@ -2580,19 +2579,6 @@ async function toggleQualified(qualified: boolean) {
           <VBtn color="primary" variant="elevated" :loading="stageForm.processing" :disabled="!stageForm.lead_status_id" @click="saveStage">حفظ</VBtn>
           <VSpacer />
           <VBtn variant="text" @click="isStageOpen = false">إلغاء</VBtn>
-        </VCardActions>
-      </VCard>
-    </VDialog>
-
-    <VDialog v-model="isTransferOpen" max-width="460">
-      <VCard title="تحويل للمبيعات">
-        <VCardText>
-          <VAutocomplete v-model="transferForm.assigned_to" :items="sales_owners ?? []" item-title="name" item-value="id" label="مسؤول المبيعات *" :error-messages="transferForm.errors.assigned_to" />
-        </VCardText>
-        <VCardActions>
-          <VBtn color="primary" variant="elevated" :loading="transferForm.processing" :disabled="!transferForm.assigned_to" @click="transferToSales">تحويل</VBtn>
-          <VSpacer />
-          <VBtn variant="text" @click="isTransferOpen = false">إلغاء</VBtn>
         </VCardActions>
       </VCard>
     </VDialog>

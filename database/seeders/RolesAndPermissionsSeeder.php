@@ -272,7 +272,7 @@ class RolesAndPermissionsSeeder extends Seeder
         // أدوار رحلة العميل: مهندس الموقع والمكتب الفني والمحاسب
         $workflowRoles = [
             'site_engineer' => ['Site Engineer', 'مهندس موقع', ['dashboard.view', 'notifications.view', 'clients.view', 'clients.edit']],
-            'technical_office' => ['Technical Office', 'مكتب فني', ['dashboard.view', 'notifications.view', 'clients.view', 'clients.edit', 'workflow.materials.manage']],
+            'technical_office' => ['Technical Office', 'مكتب فني', ['dashboard.view', 'notifications.view', 'clients.view', 'clients.edit', 'workflow.materials.manage', 'workflow.materials.view', 'workflow.materials.add', 'workflow.materials.export', 'workflow.materials.import', 'workflow.materials.complete']],
             'accountant' => ['Accountant', 'محاسب', ['dashboard.view', 'notifications.view', 'clients.view',
                 'finance.price_quotes.view', 'finance.price_quotes.create', 'finance.price_quotes.edit', 'finance.price_quotes.delete',
                 'work.contracts.view', 'work.contracts.create', 'work.contracts.edit', 'work.contracts.delete']],

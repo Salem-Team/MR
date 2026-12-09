@@ -2,8 +2,12 @@
 import { Head, router } from '@inertiajs/vue3'
 import { computed, ref } from 'vue'
 import TechnicalOfficeImportButton from '@/components/TechnicalOfficeImportButton.vue'
+import { usePermission } from '@/composables/usePermission'
 
 type Material = { id: number; name: string; spec: string | null; quantity: number; unit: string; availability: string; available_qty: number; missing: number; supply_order_id: number | null; note: string | null }
+
+const { hasAnyPermission } = usePermission()
+const can = (a: string) => hasAnyPermission(['workflow.materials.manage', `workflow.materials.${a}`])
 
 const props = defineProps<{
   client: { id: number; name: string; phone: string | null; unit_type: string | null; unit_location: string | null; unit_finishing: string | null; unit_area: string | null }
@@ -82,10 +86,10 @@ const stageLabel = (s: string) => (s === 'done' ? 'مكتملة' : s === 'curren
             <span v-bind="tip"><VBtn disabled variant="tonal" :prepend-icon="b[1]">{{ b[0] }}</VBtn></span>
           </template>
         </VTooltip>
-        <VBtn variant="tonal" prepend-icon="tabler-file-export" :href="`${base}/export`">تصدير Excel</VBtn>
-        <TechnicalOfficeImportButton :url="`${base}/import`" :template-url="`${base}/template`" />
-        <VBtn color="primary" variant="tonal" prepend-icon="tabler-truck-delivery" :disabled="!hasShortageWithoutOrder" @click="requestOrder">طلب أمر توريد</VBtn>
-        <VBtn color="primary" prepend-icon="tabler-plus" @click="openDialog()">إضافة خامة</VBtn>
+        <VBtn v-if="can('export')" variant="tonal" prepend-icon="tabler-file-export" :href="`${base}/export`">تصدير Excel</VBtn>
+        <TechnicalOfficeImportButton v-if="can('import')" :url="`${base}/import`" :template-url="`${base}/template`" />
+        <VBtn v-if="can('add')" color="primary" variant="tonal" prepend-icon="tabler-truck-delivery" :disabled="!hasShortageWithoutOrder" @click="requestOrder">طلب أمر توريد</VBtn>
+        <VBtn v-if="can('add')" color="primary" prepend-icon="tabler-plus" @click="openDialog()">إضافة خامة</VBtn>
       </div>
     </div>
     <VAlert v-if="orderErrors" type="error" variant="tonal" class="mb-4" closable @click:close="orderErrors = ''">{{ orderErrors }}</VAlert>
@@ -211,7 +215,7 @@ const stageLabel = (s: string) => (s === 'done' ? 'مكتملة' : s === 'curren
           <VAlert v-if="!canComplete" type="error" variant="tonal" density="compact" class="flex-grow-1">
             {{ materials.length ? 'لا يمكن الاعتماد: يوجد خامات ناقصة بدون أمر توريد' : 'لا يمكن الاعتماد: أضف خامة واحدة على الأقل' }}
           </VAlert>
-          <VBtn color="primary" prepend-icon="tabler-check" :disabled="!canComplete" @click="complete">اعتماد الدراسة الفنية</VBtn>
+          <VBtn v-if="can('complete')" color="primary" prepend-icon="tabler-check" :disabled="!canComplete" @click="complete">اعتماد الدراسة الفنية</VBtn>
         </VCard>
       </VCol>
     </VRow>

@@ -85,6 +85,9 @@ class RoleController extends Controller
 
         $permissionsByModule = Permission::query()
             ->where('is_active', true)
+            // الذكاء الاصطناعي وواجهة البرمجة ليست صلاحيات للعرض في المصفوفة (تبقى في قاعدة البيانات)
+            ->whereNotIn('module', ['ai_brain', 'api'])
+            ->where('slug', 'not like', '%ai_brain%')
             ->orderBy('module')
             ->orderBy('slug')
             ->get(['id', 'name', 'name_ar', 'slug', 'module'])

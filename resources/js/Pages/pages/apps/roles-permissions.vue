@@ -45,6 +45,7 @@ const moduleLabels: Record<string, string> = {
   branches: 'الفروع',
   audit_logs: 'سجل التدقيق',
   financial_records: 'السجلات المالية',
+  workflow: 'المكتب الفني',
 }
 
 function openAddRole() {

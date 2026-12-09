@@ -2,6 +2,7 @@
 import { Head, router } from '@inertiajs/vue3'
 import { ref } from 'vue'
 import TechnicalOfficeImportButton from '@/components/TechnicalOfficeImportButton.vue'
+import { usePermission } from '@/composables/usePermission'
 import DsEmptyState from '@/components/ds/DsEmptyState.vue'
 
 const props = defineProps<{
@@ -9,6 +10,9 @@ const props = defineProps<{
   q: string
   eligible: Array<{ id: number; name: string }>
 }>()
+
+const { hasAnyPermission } = usePermission()
+const can = (a: string) => hasAnyPermission(['workflow.materials.manage', `workflow.materials.${a}`])
 
 const search = ref(props.q)
 const apply = () => router.get('/technical-office', { q: search.value || undefined }, { preserveState: true, replace: true })
@@ -33,9 +37,9 @@ const save = () => router.post('/technical-office', form.value, { onError: (e) =
       </div>
       <div class="d-flex flex-wrap align-center gap-2">
         <VTextField v-model="search" placeholder="بحث عن عميل أو خامة" prepend-inner-icon="tabler-search" density="compact" hide-details style="min-inline-size: 280px" @keyup.enter="apply" />
-        <VBtn variant="tonal" prepend-icon="tabler-file-export" href="/technical-office/export">تصدير Excel</VBtn>
-        <TechnicalOfficeImportButton url="/technical-office/import" template-url="/technical-office/template" />
-        <VBtn color="primary" prepend-icon="tabler-plus" @click="openDialog">إضافة طلب دراسة</VBtn>
+        <VBtn v-if="can('export')" variant="tonal" prepend-icon="tabler-file-export" href="/technical-office/export">تصدير Excel</VBtn>
+        <TechnicalOfficeImportButton v-if="can('import')" url="/technical-office/import" template-url="/technical-office/template" />
+        <VBtn v-if="can('add')" color="primary" prepend-icon="tabler-plus" @click="openDialog">إضافة طلب دراسة</VBtn>
       </div>
     </div>
 

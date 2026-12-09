@@ -555,8 +555,6 @@ declare module 'vue' {
     readonly ROADMAP_TASK_COMPLETED_MUTE_KEY: UnwrapRef<typeof import('./resources/js/utils/notificationPreferences')['ROADMAP_TASK_COMPLETED_MUTE_KEY']>
     readonly SIDEBAR_ICON_SIZE: UnwrapRef<typeof import('./resources/js/utils/nav-icon')['SIDEBAR_ICON_SIZE']>
     readonly SUPERADMIN_EMAIL_FALLBACK: UnwrapRef<typeof import('./resources/js/utils/permissionShared')['SUPERADMIN_EMAIL_FALLBACK']>
-    readonly UNIT_FINISHING_SUGGESTIONS: UnwrapRef<typeof import('./resources/js/utils/unitOptions')['UNIT_FINISHING_SUGGESTIONS']>
-    readonly UNIT_TYPE_SUGGESTIONS: UnwrapRef<typeof import('./resources/js/utils/unitOptions')['UNIT_TYPE_SUGGESTIONS']>
     readonly acceptHMRUpdate: UnwrapRef<typeof import('pinia')['acceptHMRUpdate']>
     readonly accuracyQualityLabel: UnwrapRef<typeof import('./resources/js/utils/geolocation')['accuracyQualityLabel']>
     readonly alphaDashValidator: UnwrapRef<typeof import('./resources/js/@core/utils/validators')['alphaDashValidator']>

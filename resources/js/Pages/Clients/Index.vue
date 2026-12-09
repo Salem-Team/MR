@@ -51,6 +51,8 @@ const props = withDefaults(
     loss_reasons?: string[]
     sources?: string[]
     priorities?: string[]
+    unit_types?: string[]
+    unit_finishings?: string[]
     /** صلاحيات من الباكند (مصدر الحقيقة — السوبر أدمن يأخذ true من السيرفر) */
     can?: {
       create?: boolean
@@ -68,6 +70,8 @@ const props = withDefaults(
     loss_reasons: () => [],
     sources: () => [],
     priorities: () => [],
+    unit_types: () => [],
+    unit_finishings: () => [],
   },
 )
 
@@ -147,6 +151,7 @@ const headers = [
   { title: 'مكان الوحدة', key: 'unit_location', sortable: false, minWidth: '160px', align: 'start' },
   { title: 'حالة الوحدة', key: 'unit_finishing', sortable: false, minWidth: '140px', align: 'start' },
   { title: 'مساحة الوحدة', key: 'unit_area', sortable: false, minWidth: '140px', align: 'start' },
+  { title: 'المسؤول', key: 'responsible', sortable: false, minWidth: '140px', align: 'start' },
   { title: 'المصدر', key: 'source', sortable: false, minWidth: '130px', align: 'start' },
   { title: 'الملاحظات', key: 'notes', sortable: false, minWidth: '220px', align: 'start' },
   { title: 'الإجراءات', key: 'actions', sortable: false, width: '200px', minWidth: '200px', align: 'start' },
@@ -213,13 +218,13 @@ const createdOptions = [
 ]
 const priorityOptions = computed(() => [{ title: 'كل الأولويات', value: '' }, ...props.priorities.map(name => ({ title: name, value: name }))])
 const itemsPerPage = ref(props.clients?.per_page || 15)
-const page = ref((props.clients?.current_page || 1) - 1)
+const page = ref(props.clients?.current_page || 1)
 const sortBy = ref()
 const orderBy = ref()
 
 watch(() => props.clients?.current_page, (newPage) => {
   if (newPage)
-    page.value = newPage - 1
+    page.value = newPage
 })
 
 watch(() => props.clients?.per_page, (newPerPage) => {
@@ -248,7 +253,7 @@ function buildQuery(overrides: Record<string, unknown> = {}) {
     source: sourceFilter.value || undefined,
     priority: priorityFilter.value || undefined,
     created: createdFilter.value || undefined,
-    page: page.value + 1,
+    page: page.value,
     per_page: itemsPerPage.value,
     sort: sortBy.value,
     direction: orderBy.value,
@@ -261,9 +266,9 @@ function navigate(overrides: Record<string, unknown> = {}) {
 }
 
 function goToClientsPage(oneBased: number) {
-  if (oneBased < 1 || oneBased === page.value + 1)
+  if (oneBased < 1 || oneBased === page.value)
     return
-  page.value = oneBased - 1
+  page.value = oneBased
   navigate({ page: oneBased })
 }
 
@@ -276,7 +281,7 @@ function updateOptions(options: any) {
   }
   page.value = options.page
   itemsPerPage.value = options.itemsPerPage
-  navigate({ page: options.page + 1, per_page: options.itemsPerPage })
+  navigate({ page: options.page, per_page: options.itemsPerPage })
 }
 
 const statusOptions = [
@@ -475,19 +480,19 @@ const selectedStageCount = computed(() =>
 
 function setStage(id: number | null) {
   leadStatusFilter.value = id
-  page.value = 0
+  page.value = 1
   navigate({ page: 1 })
 }
 
 function setSegment(value: unknown) {
   segment.value = String(value || '')
-  page.value = 0
+  page.value = 1
   navigate({ page: 1 })
 }
 
 function toggleQualifiedOnly() {
   qualifiedOnly.value = !qualifiedOnly.value
-  page.value = 0
+  page.value = 1
   navigate({ page: 1 })
 }
 </script>
@@ -749,6 +754,7 @@ function toggleQualifiedOnly() {
           {{ tab.label }} ({{ tab.count }})
         </VTab>
       </VTabs>
+      <AppSelect v-model="assignedTo" :items="[{ id: null, name: 'الكل' }, ...props.sales_users]" item-title="name" item-value="id" aria-label="المسؤول" placeholder="الكل" density="compact" hide-details style="min-inline-size: 180px; max-inline-size: 220px;" />
       <VMenu>
         <template #activator="{ props: menuProps }">
           <VBtn v-bind="menuProps" :variant="selectedStatus || qualifiedOnly ? 'tonal' : 'text'" append-icon="tabler-chevron-down">
@@ -895,7 +901,7 @@ function toggleQualifiedOnly() {
           class="d-flex justify-center pt-3 pb-2"
         >
           <CrmPagination
-            :model-value="page + 1"
+            :model-value="page"
             :length="clientsTotalPages"
             @update:model-value="goToClientsPage"
           />
@@ -993,6 +999,10 @@ function toggleQualifiedOnly() {
           </div>
         </template>
 
+        <template #item.responsible="{ item: row }">
+          {{ row.assignee?.name ?? '—' }}
+        </template>
+
         <template #item.source="{ item: row }">
           {{ sourceLabel(getClient(row).source) }}
         </template>
@@ -1052,7 +1062,7 @@ function toggleQualifiedOnly() {
             class="d-flex justify-center pa-4"
           >
             <CrmPagination
-              :model-value="page + 1"
+              :model-value="page"
               :length="clientsTotalPages"
               @update:model-value="goToClientsPage"
             />
@@ -1065,7 +1075,7 @@ function toggleQualifiedOnly() {
       :branches="branches"
       :lead_statuses="lead_statuses.filter(s => s.is_active)"
       :sales_users="sales_users"
-      :crm_options="{ lead_source: sources, priority: priorities, loss_reason: loss_reasons }"
+      :crm_options="{ lead_source: sources, priority: priorities, loss_reason: loss_reasons, unit_type: unit_types, unit_finishing: unit_finishings }"
       :branch_selection_locked="branch_selection_locked"
       :locked_branch_id="locked_branch_id"
       @close="createOpen = false"

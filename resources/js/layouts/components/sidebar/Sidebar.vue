@@ -557,6 +557,7 @@ const userInitials = computed(() => {
                 v-else-if="item.children && item.children.length > 0"
                 :title="item.title!"
                 :icon="getItemIcon(item)"
+                :to="typeof item.to === 'string' ? item.to : undefined"
                 :children="item.children"
                 :visible="showLabels"
                 :has-active-child="hasActiveChild(item.children)"

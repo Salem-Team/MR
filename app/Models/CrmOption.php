@@ -19,7 +19,12 @@ class CrmOption extends Model
         'meeting_type' => 'أنواع الاجتماعات',
         'priority' => 'الأولويات',
         'area' => 'المناطق',
+        'unit_type' => 'أنواع الوحدات',
+        'unit_finishing' => 'حالات الوحدات',
     ];
+
+    /** أنواع إعدادات الوحدات: صلاحيتها clients.manage_unit_options بدل صلاحيات إعدادات النظام. */
+    public const UNIT_TYPES = ['unit_type', 'unit_finishing'];
 
     /** القيم الافتراضية (مصدر واحد للترحيل وزر «استعادة الافتراضي»). */
     public const DEFAULTS = [
@@ -30,6 +35,8 @@ class CrmOption extends Model
         'meeting_type' => ['اجتماع بالمكتب', 'اجتماع أونلاين', 'معاينة موقع', 'أخرى'],
         'priority' => ['منخفضة', 'متوسطة', 'عالية', 'عاجلة'],
         'area' => [],
+        'unit_type' => ['شقة', 'فيلا', 'دوبلكس', 'شاليه'],
+        'unit_finishing' => ['طوب أحمر', 'محارة', 'نصف تشطيب', 'متشطبة', 'تشطيب شركة', 'رفع كفاءة', 'تصميم', 'تنفيذ'],
     ];
 
     /** يضيف الناقص من القيم الافتراضية دون حذف أو تعديل. */
@@ -50,6 +57,8 @@ class CrmOption extends Model
     private const USAGE = [
         'lead_source' => [Client::class, 'source'],
         'priority' => [Client::class, 'priority'],
+        'unit_type' => [Client::class, 'unit_type'],
+        'unit_finishing' => [Client::class, 'unit_finishing'],
         'meeting_type' => [CalendarEvent::class, 'meeting_type'],
     ];
 

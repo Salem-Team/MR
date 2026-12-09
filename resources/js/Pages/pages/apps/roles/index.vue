@@ -38,6 +38,7 @@ const moduleLabels: Record<string, string> = {
   dashboard: 'لوحة التحكم',
   finance: 'المالية',
   financial_records: 'السجلات المالية',
+  workflow: 'المكتب الفني',
   hr: 'الموارد البشرية',
   inventory: 'المخزون',
   kpis: 'مؤشرات الأداء',
@@ -215,10 +216,6 @@ async function saveMatrix() {
 const tab = ref('overview')
 const roleActivity = computed(() => (props.activity || []).filter(a => a.role_id === role.value?.id))
 const formatDate = (value: string) => new Date(value).toLocaleString('ar-EG')
-const grantedGroups = computed(() => Object.entries(props.permissionsByModule || {})
-  .map(([key, perms]) => ({ key, label: moduleLabels[key] || key, perms: perms.filter(p => savedIds.value.includes(p.id)) }))
-  .filter(g => g.perms.length))
-
 // ─── Users ───
 const userToAdd = ref<number | null>(null)
 const userForAccess = ref<any>(null)
@@ -367,12 +364,14 @@ safeRouterOn('finish', () => showFlashIfAny())
             :aria-pressed="r.id === role?.id"
             @click="selectRole(r.id)"
           >
-            <span class="d-flex align-center justify-space-between gap-2">
-              <span class="font-weight-bold">{{ r.label }}</span>
-              <VChip size="x-small" :color="r.is_system ? 'info' : 'success'">{{ r.is_system ? 'مدمج' : 'مخصص' }}</VChip>
+            <VAvatar size="34" rounded="lg" variant="tonal" color="primary" class="flex-shrink-0" :title="r.is_system ? 'مدمج' : 'مخصص'">
+              <VIcon :icon="r.is_system ? 'tabler-shield' : 'tabler-user-cog'" size="20" />
+            </VAvatar>
+            <span class="rp-role__body">
+              <span class="d-block font-weight-bold">{{ r.label }}</span>
+              <span v-if="r.about" class="d-block text-caption text-medium-emphasis">{{ r.about }}</span>
+              <span class="d-block text-caption text-medium-emphasis">{{ r.usersCount }} المستخدمون</span>
             </span>
-            <span v-if="r.about" class="d-block text-caption text-medium-emphasis">{{ r.about }}</span>
-            <span class="d-block text-caption text-medium-emphasis">{{ r.usersCount }} المستخدمون</span>
           </button>
           <p v-if="!visibleRoles.length" class="text-center text-medium-emphasis py-4">
             لا توجد أدوار
@@ -461,13 +460,10 @@ safeRouterOn('finish', () => showFlashIfAny())
 
         <VTabs v-model="tab" class="mb-4">
           <VTab value="overview">
-            معلومات عامة
+            الصلاحيات
           </VTab>
           <VTab value="users">
             المستخدمون ({{ roleUsers.length }})
-          </VTab>
-          <VTab value="permissions">
-            الصلاحيات
           </VTab>
           <VTab value="info">
             معلومات
@@ -482,7 +478,7 @@ safeRouterOn('finish', () => showFlashIfAny())
           <VAlert v-if="!canEditMatrix" type="info" variant="tonal" density="compact" class="mb-3">
             {{ isSuperRole ? 'المدير العام يملك كل الصلاحيات دائماً ولا يمكن تعديلها.' : 'للعرض فقط: تعديل الصلاحيات متاح للمدير العام.' }}
           </VAlert>
-          <div class="d-flex flex-wrap align-center gap-2 mb-3">
+          <div class="rp-toolbar d-flex flex-wrap align-center gap-3 mb-3">
             <VBtnToggle v-model="viewMode" mandatory density="compact" color="primary" @update:model-value="openGroups = []">
               <VBtn value="module" prepend-icon="tabler-layout-grid">
                 عرض الموديولات
@@ -509,11 +505,12 @@ safeRouterOn('finish', () => showFlashIfAny())
                 <div class="w-100 pe-3">
                   <div class="d-flex align-center justify-space-between gap-2 mb-2">
                     <span class="font-weight-medium">{{ g.label }}</span>
+                    <span class="text-caption text-medium-emphasis text-no-wrap rp-ratio ms-auto" dir="ltr">{{ countIn(g.perms) }}/{{ g.perms.length }}</span>
                     <VBtn
                       v-if="canEditMatrix"
                       tag="span"
                       size="x-small"
-                      variant="tonal"
+                      variant="outlined"
                       tabindex="0"
                       @click.stop="setPerms(g.visible, !allGranted(g.visible))"
                       @keydown.enter.stop.prevent="setPerms(g.visible, !allGranted(g.visible))"
@@ -521,17 +518,14 @@ safeRouterOn('finish', () => showFlashIfAny())
                       {{ allGranted(g.visible) ? 'إلغاء التحديد' : 'تحديد الكل' }}
                     </VBtn>
                   </div>
-                  <div class="d-flex align-center gap-2">
-                    <span class="text-caption font-weight-medium text-no-wrap rp-ratio" dir="ltr">{{ countIn(g.perms) }}/{{ g.perms.length }}</span>
-                    <VProgressLinear
-                      class="rp-module-progress flex-grow-1"
-                      :model-value="countIn(g.perms) / g.perms.length * 100"
-                      color="primary"
-                      bg-color="rgba(var(--v-theme-on-surface), 0.08)"
-                      rounded
-                      height="9"
-                    />
-                  </div>
+                  <VProgressLinear
+                    class="rp-module-progress"
+                    :model-value="countIn(g.perms) / g.perms.length * 100"
+                    color="primary"
+                    bg-color="rgba(var(--v-theme-on-surface), 0.08)"
+                    rounded
+                    height="4"
+                  />
                 </div>
               </VExpansionPanelTitle>
               <VExpansionPanelText>
@@ -598,23 +592,6 @@ safeRouterOn('finish', () => showFlashIfAny())
           </VList>
           <p v-if="!roleUsers.length" class="text-center text-medium-emphasis py-6">
             لا يوجد مستخدمون في هذا الدور.
-          </p>
-        </div>
-
-        <!-- Granted permissions -->
-        <div v-else-if="tab === 'permissions'">
-          <div v-for="g in grantedGroups" :key="g.key" class="mb-4">
-            <h3 class="text-subtitle-1 font-weight-bold mb-2">
-              {{ g.label }}
-            </h3>
-            <div class="d-flex flex-wrap gap-2">
-              <VChip v-for="p in g.perms" :key="p.id" size="small" color="success">
-                {{ p.name_ar || p.name }}
-              </VChip>
-            </div>
-          </div>
-          <p v-if="!grantedGroups.length" class="text-center text-medium-emphasis py-6">
-            لا توجد صلاحيات.
           </p>
         </div>
 
@@ -733,7 +710,9 @@ safeRouterOn('finish', () => showFlashIfAny())
 }
 
 .rp-role {
-  display: block;
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
   border: 1px solid rgba(var(--v-border-color), var(--v-border-opacity));
   border-radius: 8px;
   inline-size: 100%;
@@ -744,6 +723,12 @@ safeRouterOn('finish', () => showFlashIfAny())
   &--active {
     border-color: rgb(var(--v-theme-primary));
     background: rgba(var(--v-theme-primary), 0.08);
+    box-shadow: inset 3px 0 0 rgb(var(--v-theme-primary));
+  }
+
+  &__body {
+    flex: 1;
+    min-inline-size: 0;
   }
 }
 
@@ -760,7 +745,44 @@ safeRouterOn('finish', () => showFlashIfAny())
 }
 
 .rp-search {
+  flex: 1 1 220px;
   min-inline-size: 200px;
+}
+
+.rp-toolbar {
+  align-items: center;
+}
+
+.rp-toolbar > * {
+  flex-shrink: 0;
+}
+
+.rp-toolbar > .rp-search {
+  flex: 1 1 140px;
+  min-inline-size: 120px;
+  flex-shrink: 1;
+}
+
+.rp-toolbar .v-btn-toggle {
+  flex: none;
+  inline-size: auto;
+  overflow: visible;
+  block-size: 40px;
+}
+
+// القالب يفرض عرض 36px على أزرار toggle المضغوطة، فنزيد الـ specificity
+.rp-toolbar .v-btn-group.v-btn-toggle .v-btn.v-btn--density-compact {
+  flex: none;
+  inline-size: auto !important;
+  min-inline-size: 0 !important;
+  padding-inline: 14px !important;
+  white-space: nowrap;
+}
+
+.rp-toolbar .v-selection-control {
+  inline-size: auto;
+  white-space: nowrap;
+  flex: none;
 }
 
 .rp-ratio {

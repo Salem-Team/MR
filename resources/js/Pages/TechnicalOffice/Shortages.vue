@@ -2,6 +2,10 @@
 import { Head, router } from '@inertiajs/vue3'
 import { computed, ref } from 'vue'
 import TechnicalOfficeImportButton from '@/components/TechnicalOfficeImportButton.vue'
+import { usePermission } from '@/composables/usePermission'
+
+const { hasAnyPermission } = usePermission()
+const can = (a: string) => hasAnyPermission(['workflow.materials.manage', `workflow.materials.${a}`])
 
 const props = defineProps<{
   shortages: Array<{ id: number; client_id: number; client: string | null; name: string; unit: string; quantity: number; missing: number; order_number: string | null; order_status: string | null }>
@@ -60,9 +64,9 @@ const saveOrder = () => router.post(`/technical-office/${orderClient.value}/supp
 
     <VCard v-if="current === 'shortages'">
       <VCardTitle class="d-flex justify-end gap-2">
-        <VBtn variant="tonal" prepend-icon="tabler-file-export" href="/technical-office/shortages/export">تصدير Excel</VBtn>
-        <TechnicalOfficeImportButton url="/technical-office/shortages/import" template-url="/technical-office/shortages/template" />
-        <VBtn color="primary" prepend-icon="tabler-plus" @click="openShort">إضافة نقص</VBtn>
+        <VBtn v-if="can('export')" variant="tonal" prepend-icon="tabler-file-export" href="/technical-office/shortages/export">تصدير Excel</VBtn>
+        <TechnicalOfficeImportButton v-if="can('import')" url="/technical-office/shortages/import" template-url="/technical-office/shortages/template" />
+        <VBtn v-if="can('add')" color="primary" prepend-icon="tabler-plus" @click="openShort">إضافة نقص</VBtn>
       </VCardTitle>
       <VTable>
         <thead>
@@ -82,9 +86,9 @@ const saveOrder = () => router.post(`/technical-office/${orderClient.value}/supp
 
     <VCard v-else>
       <VCardTitle class="d-flex justify-end gap-2">
-        <VBtn variant="tonal" prepend-icon="tabler-file-export" href="/technical-office/supply-orders/export">تصدير Excel</VBtn>
-        <TechnicalOfficeImportButton url="/technical-office/supply-orders/import" template-url="/technical-office/supply-orders/template" />
-        <VBtn color="primary" prepend-icon="tabler-plus" @click="openOrder">إضافة أمر توريد</VBtn>
+        <VBtn v-if="can('export')" variant="tonal" prepend-icon="tabler-file-export" href="/technical-office/supply-orders/export">تصدير Excel</VBtn>
+        <TechnicalOfficeImportButton v-if="can('import')" url="/technical-office/supply-orders/import" template-url="/technical-office/supply-orders/template" />
+        <VBtn v-if="can('add')" color="primary" prepend-icon="tabler-plus" @click="openOrder">إضافة أمر توريد</VBtn>
       </VCardTitle>
       <VTable>
         <thead>

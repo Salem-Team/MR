@@ -577,14 +577,16 @@ Route::prefix('system/settings')->name('system.settings.')->middleware(['auth:we
     Route::put('/', [\App\Http\Controllers\SystemSettingController::class, 'update'])
         ->name('update')
         ->middleware('can:settings.system.edit');
+    // الصلاحية داخل CrmOptionController حسب النوع (أنواع الوحدات: clients.manage_unit_options)
     Route::prefix('crm-options/{type}')->name('crm-options.')
         ->whereIn('type', array_keys(\App\Models\CrmOption::TYPES))
+        ->controller(\App\Http\Controllers\CrmOptionController::class)
         ->group(function () {
-            Route::get('/', [\App\Http\Controllers\CrmOptionController::class, 'index'])->name('index')->middleware('can:settings.system.view');
-            Route::post('/', [\App\Http\Controllers\CrmOptionController::class, 'store'])->name('store')->middleware('can:settings.system.edit');
-            Route::put('/{crmOption}', [\App\Http\Controllers\CrmOptionController::class, 'update'])->name('update')->middleware('can:settings.system.edit');
-            Route::delete('/{crmOption}', [\App\Http\Controllers\CrmOptionController::class, 'destroy'])->name('destroy')->middleware('can:settings.system.edit');
-            Route::post('/restore-defaults', [\App\Http\Controllers\CrmOptionController::class, 'restoreDefaults'])->name('restore-defaults')->middleware('can:settings.system.edit');
+            Route::get('/', 'index')->name('index');
+            Route::post('/', 'store')->name('store');
+            Route::put('/{crmOption}', 'update')->name('update');
+            Route::delete('/{crmOption}', 'destroy')->name('destroy');
+            Route::post('/restore-defaults', 'restoreDefaults')->name('restore-defaults');
         });
     Route::prefix('crm-stages')->name('crm-stages.')->middleware('can:clients.manage_lead_statuses')
         ->controller(\App\Http\Controllers\LeadStatusController::class)->group(function () {
@@ -737,34 +739,35 @@ Route::middleware(['auth:web', 'ensure.user.active'])->group(function () {
         ->middleware('can:settings.roles.edit');
 
     // المكتب الفني — موديول مستقل؛ الحماية الدقيقة (مسؤول المرحلة) داخل المتحكم
-    Route::prefix('technical-office')->name('technical-office.')->middleware('can:workflow.materials.manage')->group(function () {
+    Route::prefix('technical-office')->name('technical-office.')->group(function () {
         $c = \App\Http\Controllers\TechnicalOfficeController::class;
-        Route::get('/', [$c, 'index'])->name('index');
-        Route::post('/', [$c, 'storeRequest'])->name('store');
-        Route::get('export', [$c, 'exportRequests'])->name('export');
-        Route::get('template', [$c, 'requestsTemplate'])->name('template');
-        Route::post('import', [$c, 'importRequests'])->name('import');
-        Route::get('shortages', [$c, 'shortages'])->name('shortages');
-        Route::get('shortages/export', [$c, 'exportShortages'])->name('shortages.export');
-        Route::get('shortages/template', [$c, 'shortagesTemplate'])->name('shortages.template');
-        Route::post('shortages/import', [$c, 'importShortages'])->name('shortages.import');
-        Route::get('supply-orders/export', [$c, 'exportSupplyOrders'])->name('supply-orders.export');
-        Route::get('supply-orders/template', [$c, 'supplyOrdersTemplate'])->name('supply-orders.template');
-        Route::post('supply-orders/import', [$c, 'importSupplyOrders'])->name('supply-orders.import');
-        Route::get('{client}/export', [$c, 'exportReview'])->name('review.export')->whereNumber('client');
-        Route::get('{client}/template', [$c, 'reviewTemplate'])->name('review.template')->whereNumber('client');
-        Route::post('{client}/import', [$c, 'importReview'])->name('review.import')->whereNumber('client');
-        Route::post('shortages', [$c, 'storeShortage'])->name('shortages.store');
-        Route::patch('supply-orders/{order}', [$c, 'updateSupplyOrder'])->name('supply-orders.update')->whereNumber('order');
-        Route::get('{client}', [$c, 'show'])->name('show')->whereNumber('client');
-        Route::post('{client}/materials', [$c, 'storeMaterial'])->name('materials.store')->whereNumber('client');
-        Route::patch('{client}/materials/{material}', [$c, 'updateMaterial'])->name('materials.update')->whereNumber(['client', 'material']);
-        Route::post('{client}/supply-order', [$c, 'supplyOrder'])->name('supply-order')->whereNumber('client');
-        Route::post('{client}/complete', [$c, 'complete'])->name('complete')->whereNumber('client');
+        Route::get('/', [$c, 'index'])->name('index')->middleware('permission.any:workflow.materials.manage,workflow.materials.view');
+        Route::post('/', [$c, 'storeRequest'])->name('store')->middleware('permission.any:workflow.materials.manage,workflow.materials.add');
+        Route::get('export', [$c, 'exportRequests'])->name('export')->middleware('permission.any:workflow.materials.manage,workflow.materials.export');
+        Route::get('template', [$c, 'requestsTemplate'])->name('template')->middleware('permission.any:workflow.materials.manage,workflow.materials.import');
+        Route::post('import', [$c, 'importRequests'])->name('import')->middleware('permission.any:workflow.materials.manage,workflow.materials.import');
+        Route::get('shortages', [$c, 'shortages'])->name('shortages')->middleware('permission.any:workflow.materials.manage,workflow.materials.view');
+        Route::get('shortages/export', [$c, 'exportShortages'])->name('shortages.export')->middleware('permission.any:workflow.materials.manage,workflow.materials.export');
+        Route::get('shortages/template', [$c, 'shortagesTemplate'])->name('shortages.template')->middleware('permission.any:workflow.materials.manage,workflow.materials.import');
+        Route::post('shortages/import', [$c, 'importShortages'])->name('shortages.import')->middleware('permission.any:workflow.materials.manage,workflow.materials.import');
+        Route::get('supply-orders/export', [$c, 'exportSupplyOrders'])->name('supply-orders.export')->middleware('permission.any:workflow.materials.manage,workflow.materials.export');
+        Route::get('supply-orders/template', [$c, 'supplyOrdersTemplate'])->name('supply-orders.template')->middleware('permission.any:workflow.materials.manage,workflow.materials.import');
+        Route::post('supply-orders/import', [$c, 'importSupplyOrders'])->name('supply-orders.import')->middleware('permission.any:workflow.materials.manage,workflow.materials.import');
+        Route::get('{client}/export', [$c, 'exportReview'])->name('review.export')->whereNumber('client')->middleware('permission.any:workflow.materials.manage,workflow.materials.export');
+        Route::get('{client}/template', [$c, 'reviewTemplate'])->name('review.template')->whereNumber('client')->middleware('permission.any:workflow.materials.manage,workflow.materials.import');
+        Route::post('{client}/import', [$c, 'importReview'])->name('review.import')->whereNumber('client')->middleware('permission.any:workflow.materials.manage,workflow.materials.import');
+        Route::post('shortages', [$c, 'storeShortage'])->name('shortages.store')->middleware('permission.any:workflow.materials.manage,workflow.materials.add');
+        Route::patch('supply-orders/{order}', [$c, 'updateSupplyOrder'])->name('supply-orders.update')->whereNumber('order')->middleware('permission.any:workflow.materials.manage,workflow.materials.add');
+        Route::get('{client}', [$c, 'show'])->name('show')->whereNumber('client')->middleware('permission.any:workflow.materials.manage,workflow.materials.view');
+        Route::post('{client}/materials', [$c, 'storeMaterial'])->name('materials.store')->whereNumber('client')->middleware('permission.any:workflow.materials.manage,workflow.materials.add');
+        Route::patch('{client}/materials/{material}', [$c, 'updateMaterial'])->name('materials.update')->whereNumber(['client', 'material'])->middleware('permission.any:workflow.materials.manage,workflow.materials.add');
+        Route::post('{client}/supply-order', [$c, 'supplyOrder'])->name('supply-order')->whereNumber('client')->middleware('permission.any:workflow.materials.manage,workflow.materials.add');
+        Route::post('{client}/complete', [$c, 'complete'])->name('complete')->whereNumber('client')->middleware('permission.any:workflow.materials.manage,workflow.materials.complete');
     });
 
     // CRM Deals — عرض عبر middleware؛ إنشاء/تعديل/حذف عبر authorize في المتحكم
     Route::prefix('crm')->name('crm.')->middleware('can:crm.deals.view')->group(function () {
+        Route::get('dashboard', [\App\Http\Controllers\Crm\CrmDashboardController::class, 'index'])->name('dashboard');
         Route::get('deals', [\App\Http\Controllers\Crm\DealController::class, 'index'])->name('deals.index');
         Route::get('deals/create', [\App\Http\Controllers\Crm\DealController::class, 'create'])->name('deals.create')->middleware('can:crm.deals.create');
         Route::post('deals', [\App\Http\Controllers\Crm\DealController::class, 'store'])->name('deals.store')->middleware('can:crm.deals.create');
@@ -809,6 +812,8 @@ Route::middleware(['auth:web', 'ensure.user.active'])->group(function () {
             ->name('transfer-to-sales')->middleware('can:clients.edit');
         Route::post('/{client}/workflow/complete', [ClientController::class, 'completeStage'])
             ->name('workflow.complete')->middleware('can:clients.view');
+        Route::post('/{client}/workflow/offer-sent', [ClientController::class, 'offerSent'])
+            ->name('workflow.offer-sent')->middleware('can:clients.view');
         Route::post('/{client}/workflow/reassign', [ClientController::class, 'reassignStage'])
             ->name('workflow.reassign')->middleware('can:clients.view');
         Route::post('/{client}/workflow/rewind', [ClientController::class, 'rewindStage'])
@@ -1313,13 +1318,13 @@ Route::middleware(['auth:web', 'ensure.user.active'])->group(function () {
             });
         });
 
-        // عروض الأسعار: صلاحية العرض تكفي دون finance.dashboard.view (دور المحاسب).
         // طابور المالية لرحلة العميل (أوامر التوريد بدون أرقام مالية)
         Route::middleware('can:finance.price_quotes.view')->group(function () {
             Route::get('workflow-queue', [App\Http\Controllers\Finance\WorkflowQueueController::class, 'index'])->name('workflow-queue');
             Route::patch('supply-orders/{order}/order', [App\Http\Controllers\Finance\WorkflowQueueController::class, 'order'])->name('supply-orders.order')->whereNumber('order');
             Route::patch('supply-orders/{order}/receive', [App\Http\Controllers\Finance\WorkflowQueueController::class, 'receive'])->name('supply-orders.receive')->whereNumber('order');
         });
+        // عروض الأسعار: صلاحية العرض تكفي دون finance.dashboard.view (دور المحاسب).
         Route::get('price-quotes/{price_quote}/export', [App\Http\Controllers\Finance\PriceQuoteController::class, 'export'])
             ->name('price-quotes.export')
             ->middleware('can:finance.price_quotes.view');

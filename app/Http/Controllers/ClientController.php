@@ -60,6 +60,7 @@ class ClientController extends Controller
             'delete' => 'clients.delete',
         ]);
         // crudCan يعيد create/edit/delete فقط
+        $data['areas'] = CrmOption::names('area');
 
         return Inertia::render('Clients/Index', $data);
     }
@@ -176,20 +177,18 @@ class ClientController extends Controller
         $user = $request->user();
         $blind = (bool) $user?->isMoneyBlind(); // الأدوار العمياء مالياً: لا أرقام ولا مفاتيح مالية في الـprops
 
+        $hiddenFileTypes = $this->hiddenFileTypes($user);
         $client->loadCount([
             'projects',
             ...($blind ? [] : ['invoices', 'contracts']),
             'tickets',
-            'documents',
+            'documents' => fn ($q) => $q->where(fn ($q) => $q->whereNull('file_type')->orWhereNotIn('file_type', $hiddenFileTypes)),
         ]);
         $client->loadMissing(['leadStatus', 'qualifier:id,name', 'assignee:id,name']);
         $tasksCount = Task::whereHas('project', fn ($q) => $q->where('client_id', $client->id))->count();
 
         $documents = $client->documents()->with('uploader:id,name')
-            ->when($blind, fn ($q) => $q->where(function ($q) {
-                $financeFiles = [ClientJourneyStage::STAGES['pricing'], ClientJourneyStage::STAGES['boq']];
-                $q->whereNull('file_type')->orWhereNotIn('file_type', $financeFiles);
-            }))
+            ->when($blind, fn ($q) => $q->where(fn ($q) => $q->whereNull('file_type')->orWhereNotIn('file_type', $hiddenFileTypes)))
             ->latest()->limit(100)->get()->map(function ($doc) {
             return [
                 'id' => $doc->id,
@@ -422,6 +421,10 @@ class ClientController extends Controller
             'priorities' => CrmOption::names('priority'),
             'journey' => $this->journeyPayload($client, $blind),
             'workflow' => $this->workflowPayload($client, $user),
+            'visible_stages' => app(ClientWorkflowService::class)->visibleStages($user),
+            'can_workflow' => $user->isSuperAdminOrAdmin() || $client->assignments()->whereNull('completed_at')->where('user_id', $user->id)->exists(),
+            'can_manage_workflow' => (bool) $user->isSuperAdminOrAdmin(),
+            'can_start_journey' => $user->isSuperAdminOrAdmin() && ! $client->assignments()->exists(),
             'sales_owners' => Gate::allows('update', $client) ? $this->salesOwners($client) : [],
             ...$extraProps,
         ]);
@@ -544,6 +547,9 @@ class ClientController extends Controller
                 'lead_source' => CrmOption::names('lead_source'),
                 'loss_reason' => CrmOption::names('loss_reason'),
                 'priority' => CrmOption::names('priority'),
+                'area' => CrmOption::names('area'),
+                'unit_type' => CrmOption::names('unit_type'),
+                'unit_finishing' => CrmOption::names('unit_finishing'),
             ],
         ];
     }
@@ -629,11 +635,22 @@ class ClientController extends Controller
             'visit_at' => ['nullable', 'date'],
         ]);
 
+        $openStage = $data['stage'] ?? \App\Models\ClientAssignment::query()->where('client_id', $client->id)->whereNull('completed_at')->value('stage');
+        abort_if($openStage === 'materials' && ! $request->user()->canAny(['workflow.materials.manage', 'workflow.materials.complete']), 403);
+
         $meta = ($data['stage'] ?? 'booking') === 'booking' && ! empty($data['visit_at']) ? ['visit_at' => $data['visit_at']] : [];
         $workflow->complete($client, auth()->user(), $data['stage'] ?? null, $meta);
         ClientService::forgetIndexStatsCache();
 
         return back()->with('success', 'تم إنهاء المرحلة');
+    }
+
+    public function offerSent(Client $client, ClientWorkflowService $workflow): RedirectResponse
+    {
+        $this->authorize('view', $client);
+        $workflow->markOfferSent($client, auth()->user());
+
+        return back()->with('success', 'تم تأكيد الإرسال للعميل');
     }
 
     public function reassignStage(Request $request, Client $client, ClientWorkflowService $workflow): RedirectResponse
@@ -673,10 +690,31 @@ class ClientController extends Controller
     }
 
     /** مخرجات المرحلة (ملفات التصميم، تواريخها) لمسؤول المرحلة المفتوحة أو الأدمن؛ العميل بلا رحلة كما كان. */
-    private function authorizeStageOutputs(Client $client): void
+    /** أنواع ملفات تُحجب عن الأدوار العمياء مالياً: تسعير/مقايسة + تسميات المراحل المخفية (من visibleStages). */
+    private function hiddenFileTypes(?User $user): array
+    {
+        if (! $user?->isMoneyBlind()) {
+            return [];
+        }
+        $hidden = array_diff(array_keys(ClientWorkflowService::STAGES), app(ClientWorkflowService::class)->visibleStages($user));
+
+        return [ClientJourneyStage::STAGES['pricing'], ClientJourneyStage::STAGES['boq'], ...array_map(fn ($k) => ClientWorkflowService::LABELS[$k], $hidden)];
+    }
+
+    /** ملف مرحلة: تسمية مرحلة من الرحلة أو سير العمل أو 2d/3d. */
+    private function isStageFileType(?string $type): bool
+    {
+        return in_array($type, [...ClientJourneyStage::STAGES, ...ClientWorkflowService::LABELS, '2d', '3d'], true);
+    }
+
+    private function authorizeStageOutputs(Client $client, ?string $fileType = null): void
     {
         $user = auth()->user();
+        abort_if(in_array($fileType, $this->hiddenFileTypes($user), true), 403);
         $open = $client->assignments()->whereNull('completed_at')->latest('id')->first();
+        // ملف مرحلة سير العمل يخص المرحلة المفتوحة فقط (الأدمن مستثنى)
+        $stage = array_search($fileType, ClientWorkflowService::LABELS, true) ?: null;
+        abort_if($stage && $open && $open->stage !== $stage && ! $user->isSuperAdminOrAdmin() && ! $user->hasPermission('workflow.reassign'), 403, 'هذه المرحلة ليست مفتوحة');
         abort_if($open && ! $user->isSuperAdminOrAdmin() && ! $user->hasPermission('workflow.reassign') && (int) $open->user_id !== (int) $user->id, 403, 'هذه المرحلة ليست مسؤوليتك');
     }
 
@@ -757,15 +795,19 @@ class ClientController extends Controller
     private function workflowPayload(Client $client, User $user): array
     {
         $visible = app(ClientWorkflowService::class)->visibleStages($user);
+        $open = $client->assignments()->whereNull('completed_at')->latest('id')->first();
+        $privileged = $user->isSuperAdminOrAdmin() || $user->hasPermission('workflow.reassign');
 
         return [
-            'steps' => array_map(fn (string $k) => ['key' => $k, 'label' => ClientWorkflowService::LABELS[$k]], $visible),
+            'steps' => array_map(fn (string $k) => ['key' => $k, 'label' => ClientWorkflowService::LABELS[$k], 'can_upload' => $privileged || ($open && $open->stage === $k && (int) $open->user_id === (int) $user->id)], $visible),
             'assignments' => $client->assignments()->whereIn('stage', $visible)->with('user:id,name')->orderBy('id')->get()->map(fn ($a) => [
                 'stage' => $a->stage,
                 'user' => $a->user?->name,
                 'assigned_at' => $a->assigned_at?->toIso8601String(),
                 'completed_at' => $a->completed_at?->toIso8601String(),
+                'sent' => ! empty($a->meta['sent_to_client']),
             ])->all(),
+            'offer_ready' => in_array('offer', $visible, true) ? ['quote' => $client->priceQuotes()->exists(), 'contract' => $client->contracts()->exists()] : null,
         ];
     }
 
@@ -829,9 +871,9 @@ class ClientController extends Controller
         $this->authorize('uploadDocuments', $client);
         $isAjax = ! $request->header('X-Inertia') && ($request->ajax() || $request->expectsJson());
         // CAD/3D files have no reliable MIME type, so journey-stage uploads check the extension instead
-        $isStageFile = in_array($request->input('file_type'), [...ClientJourneyStage::STAGES, '2d', '3d'], true);
+        $isStageFile = $this->isStageFileType($request->input('file_type'));
         if ($isStageFile) {
-            $this->authorizeStageOutputs($client);
+            $this->authorizeStageOutputs($client, $request->input('file_type'));
         }
         $request->validateForm([
             'file' => [
@@ -968,6 +1010,10 @@ class ClientController extends Controller
         $this->authorize('update', $client);
         if ($document->client_id !== $client->id) {
             abort(403, 'المستند لا ينتمي لهذا العميل.');
+        }
+
+        if ($this->isStageFileType($document->file_type)) {
+            $this->authorizeStageOutputs($client, $document->file_type);
         }
 
         app(ClientDocumentRenewalCalendarService::class)->deleteLinkedEvent($document->loadMissing('client'));

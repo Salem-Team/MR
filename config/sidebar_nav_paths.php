@@ -8,6 +8,7 @@ return [
     'get_uris' => [
         '/dashboard',
         '/leads',
+        '/crm/dashboard',
         '/crm/deals',
         '/branches',
         '/technical-office',

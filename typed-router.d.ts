@@ -184,6 +184,13 @@ declare module 'vue-router/auto-routes' {
       Record<never, never>,
       | never
     >,
+    'crm-dashboard': RouteRecordInfo<
+      'crm-dashboard',
+      '/Crm/Dashboard',
+      Record<never, never>,
+      Record<never, never>,
+      | never
+    >,
     'crm-deals-create': RouteRecordInfo<
       'crm-deals-create',
       '/Crm/Deals/Create',
@@ -803,6 +810,13 @@ declare module 'vue-router/auto-routes' {
     'finance-reports-trial-balance': RouteRecordInfo<
       'finance-reports-trial-balance',
       '/Finance/Reports/TrialBalance',
+      Record<never, never>,
+      Record<never, never>,
+      | never
+    >,
+    'finance-workflow-queue': RouteRecordInfo<
+      'finance-workflow-queue',
+      '/Finance/WorkflowQueue',
       Record<never, never>,
       Record<never, never>,
       | never
@@ -2543,6 +2557,27 @@ declare module 'vue-router/auto-routes' {
       Record<never, never>,
       | never
     >,
+    'technical-office-index': RouteRecordInfo<
+      'technical-office-index',
+      '/TechnicalOffice/Index',
+      Record<never, never>,
+      Record<never, never>,
+      | never
+    >,
+    'technical-office-review': RouteRecordInfo<
+      'technical-office-review',
+      '/TechnicalOffice/Review',
+      Record<never, never>,
+      Record<never, never>,
+      | never
+    >,
+    'technical-office-shortages': RouteRecordInfo<
+      'technical-office-shortages',
+      '/TechnicalOffice/Shortages',
+      Record<never, never>,
+      Record<never, never>,
+      | never
+    >,
     'tickets-create': RouteRecordInfo<
       'tickets-create',
       '/Tickets/Create',
@@ -2987,6 +3022,12 @@ declare module 'vue-router/auto-routes' {
     'resources/js/Pages/Clients/Show.vue': {
       routes:
         | 'clients-show'
+      views:
+        | never
+    }
+    'resources/js/Pages/Crm/Dashboard.vue': {
+      routes:
+        | 'crm-dashboard'
       views:
         | never
     }
@@ -3521,6 +3562,12 @@ declare module 'vue-router/auto-routes' {
     'resources/js/Pages/Finance/Reports/TrialBalance.vue': {
       routes:
         | 'finance-reports-trial-balance'
+      views:
+        | never
+    }
+    'resources/js/Pages/Finance/WorkflowQueue.vue': {
+      routes:
+        | 'finance-workflow-queue'
       views:
         | never
     }
@@ -5009,6 +5056,24 @@ declare module 'vue-router/auto-routes' {
     'resources/js/Pages/SystemSettings/Module.vue': {
       routes:
         | 'system-settings-module'
+      views:
+        | never
+    }
+    'resources/js/Pages/TechnicalOffice/Index.vue': {
+      routes:
+        | 'technical-office-index'
+      views:
+        | never
+    }
+    'resources/js/Pages/TechnicalOffice/Review.vue': {
+      routes:
+        | 'technical-office-review'
+      views:
+        | never
+    }
+    'resources/js/Pages/TechnicalOffice/Shortages.vue': {
+      routes:
+        | 'technical-office-shortages'
       views:
         | never
     }

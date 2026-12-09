@@ -12,6 +12,7 @@ return [
         /** كشف/نسخ كلمة مرور بوابة العميل عبر الطلب الآمن — حساس؛ لا تُمنح لمدير/موظف افتراضياً؛ يمنحها السوبر أدمن من إدارة الأدوار */
         'copy_portal_credentials' => ['Reveal/copy client portal password', 'كشف ونسخ كلمة مرور بوابة العميل'],
         'manage_lead_statuses' => ['Manage client lead stages', 'إدارة مراحل متابعة العملاء'],
+        'manage_unit_options' => ['Manage client unit settings', 'إدارة إعدادات الوحدات (أنواع وحالات الوحدات)'],
     ],
     'crm' => [
         'deals.view' => ['View Deals', 'عرض الصفقات'],
@@ -342,6 +343,11 @@ return [
     ],
     'workflow' => [
         'materials.manage' => ['Manage workflow materials', 'إدارة خامات الدراسة'],
+        'materials.view' => ['View technical office', 'عرض المكتب الفني'],
+        'materials.add' => ['Add requests, shortages and supply orders', 'إضافة طلب/نقص/أمر توريد'],
+        'materials.export' => ['Export technical office Excel', 'تصدير Excel'],
+        'materials.import' => ['Import technical office Excel', 'استيراد Excel'],
+        'materials.complete' => ['Approve technical study', 'اعتماد الدراسة الفنية'],
         'reassign' => ['Reassign workflow stage owner', 'إعادة تعيين مسؤول المرحلة'],
     ],
 ];

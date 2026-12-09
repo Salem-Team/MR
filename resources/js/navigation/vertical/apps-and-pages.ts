@@ -20,9 +20,11 @@ export default [
   // ─── 2. العملاء والفروع ──────────────────────────────────────────────
   {
     title: 'العملاء والفروع',
+    to: '/crm/dashboard',
     icon: { icon: 'tabler-users' },
     children: [
       { title: 'سجلات العملاء والفروع', isSection: true },
+      { title: 'نظرة عامة', to: '/crm/dashboard', icon: { icon: 'tabler-layout-dashboard' }, permission: 'crm.deals.view' },
       { title: 'العملاء', to: '/leads', icon: { icon: 'tabler-users' }, permission: 'clients.view' },
       { title: 'الصفقات', to: '/crm/deals', icon: { icon: 'tabler-heart-handshake' }, permission: 'crm.deals.view' },
       { title: 'الفروع', to: '/branches', icon: { icon: 'tabler-building' }, permission: 'branches.view' },
@@ -34,9 +36,9 @@ export default [
     title: 'المكتب الفني',
     icon: { icon: 'tabler-building-factory-2' },
     children: [
-      { title: 'طلبات الدراسة', to: '/technical-office', icon: { icon: 'tabler-clipboard-list' }, permission: 'workflow.materials.manage' },
-      { title: 'طلبات أمر التوريد', to: '/technical-office/shortages?tab=orders', icon: { icon: 'tabler-truck-delivery' }, permission: 'workflow.materials.manage' },
-      { title: 'النواقص', to: '/technical-office/shortages', icon: { icon: 'tabler-alert-triangle' }, permission: 'workflow.materials.manage' },
+      { title: 'طلبات الدراسة', to: '/technical-office', icon: { icon: 'tabler-clipboard-list' }, permission: 'workflow.materials.view' },
+      { title: 'النواقص', to: '/technical-office/shortages', icon: { icon: 'tabler-alert-triangle' }, permission: 'workflow.materials.view' },
+      { title: 'طلبات أمر التوريد', to: '/technical-office/shortages?tab=orders', icon: { icon: 'tabler-truck-delivery' }, permission: 'workflow.materials.view' },
     ],
   },
 
@@ -93,9 +95,9 @@ export default [
         icon: { icon: 'tabler-ruler-measure' },
         permissionsAny: ['finance.price_quotes.view', 'finance.estimates.view', 'finance.proposals.view'],
       },
+      { title: 'طلبات المالية', to: '/finance/workflow-queue', icon: { icon: 'tabler-truck-delivery' }, permission: 'finance.price_quotes.view' },
       { title: 'الفواتير الحكومية', to: '/finance/government-invoices', icon: { icon: 'tabler-building-bank' }, permission: 'finance.government_invoices.view' },
       { title: 'إشعارات الائتمان', to: '/finance/credit-notes', icon: { icon: 'tabler-receipt-refund' }, permission: 'finance.credit_notes.view' },
-      { title: 'طلبات المالية', to: '/finance/workflow-queue', icon: { icon: 'tabler-truck-delivery' }, permission: 'finance.price_quotes.view' },
       { title: 'ملفات العملاء', to: '/finance/client-files', icon: { icon: 'tabler-folder-open' }, permission: 'finance.client_files.view' },
       { title: 'التحصيل والبنوك', isSection: true },
       { title: 'المدفوعات', to: '/finance/payments', icon: { icon: 'tabler-cash' }, permission: 'finance.payments.view' },

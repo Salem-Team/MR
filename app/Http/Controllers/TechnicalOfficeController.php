@@ -33,6 +33,8 @@ class TechnicalOfficeController extends Controller
 
     private const ORDER_STATUS = ['requested' => 'مطلوب', 'ordered' => 'تم الطلب من المورد', 'received' => 'تم الاستلام', 'cancelled' => 'ملغي'];
 
+    private const IMPORT_MAX_ROWS = 500;
+
     private const AVAIL_LABEL = ['available' => 'متوفر', 'partial' => 'متوفر جزئياً', 'unavailable' => 'غير متوفر'];
 
     private const ACTIVITY_ACTIONS = ['workflow_updated', 'supply_order_created', 'supply_order_received', 'supply_order_cancelled', 'client_created', 'transferred_to_sales'];
@@ -201,10 +203,17 @@ class TechnicalOfficeController extends Controller
     private function importSheet(Request $request, int $width, callable $handle)
     {
         $request->validate(['file' => ['required', 'file', 'mimes:xlsx,xls,csv', 'max:10240']]);
-        $rows = Excel::toArray(new class implements ToArray
-        {
-            public function array(array $array): void {}
-        }, $request->file('file'))[0] ?? [];
+        try {
+            $rows = Excel::toArray(new class implements ToArray
+            {
+                public function array(array $array): void {}
+            }, $request->file('file'))[0] ?? [];
+        } catch (\Throwable) {
+            throw ValidationException::withMessages(['file' => 'الملف غير صالح أو تالف']);
+        }
+        if (count($rows) - 1 > self::IMPORT_MAX_ROWS) {
+            throw ValidationException::withMessages(['file' => 'الحد الأقصى للاستيراد '.self::IMPORT_MAX_ROWS.' صف في الملف الواحد']);
+        }
         array_shift($rows); // سطر العناوين
 
         $lines = [];
@@ -223,7 +232,11 @@ class TechnicalOfficeController extends Controller
                 $errors[] = 'الملف لا يحتوي على صفوف';
             }
             if ($errors) {
-                throw ValidationException::withMessages(['file' => implode("\n", $errors)]);
+                $shown = array_slice($errors, 0, 20);
+                if (count($errors) > 20) {
+                    $shown[] = 'و '.(count($errors) - 20).' أخطاء أخرى';
+                }
+                throw ValidationException::withMessages(['file' => implode("\n", $shown)]);
             }
         });
 

@@ -306,4 +306,39 @@ class TechnicalOfficeExcelTest extends TestCase
             $this->actingAs($sales, 'web')->getJson($url)->assertForbidden();
         }
     }
+
+    #[Test]
+    public function import_rejects_corrupt_workbook_with_validation_error_not_500(): void
+    {
+        $me = $this->user('technical_office');
+        $path = tempnam(sys_get_temp_dir(), 'bad').'.xlsx';
+        file_put_contents($path, 'not a real workbook');
+
+        $this->actingAs($me, 'web')->post('/technical-office/shortages/import', ['file' => new UploadedFile($path, 'bad.xlsx', null, null, true)])
+            ->assertSessionHasErrors('file');
+    }
+
+    #[Test]
+    public function import_caps_rows_at_500(): void
+    {
+        $me = $this->user('technical_office');
+        $rows = array_fill(0, 501, ['x', 'جبس', 'م2', 1, 0]);
+
+        $this->actingAs($me, 'web')->post('/technical-office/shortages/import', ['file' => $this->upload($rows)])
+            ->assertSessionHasErrors('file');
+        $this->assertStringContainsString('500', session('errors')->first('file'));
+    }
+
+    #[Test]
+    public function import_error_message_lists_first_20_and_counts_rest(): void
+    {
+        $me = $this->user('technical_office');
+        $rows = array_fill(0, 30, ['لا أحد', 'جبس', 'م2', 1, 0]);
+
+        $this->actingAs($me, 'web')->post('/technical-office/shortages/import', ['file' => $this->upload($rows)])
+            ->assertSessionHasErrors('file');
+        $msg = session('errors')->first('file');
+        $this->assertCount(21, preg_split('/\R/u', $msg));
+        $this->assertStringContainsString('و 10 أخطاء أخرى', $msg);
+    }
 }

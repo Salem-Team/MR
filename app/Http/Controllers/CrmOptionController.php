@@ -16,19 +16,27 @@ class CrmOptionController extends Controller
 {
     public function index(string $type): Response
     {
-        $this->authorize('settings.system.view');
+        $this->authorize($this->ability($type, 'view'));
 
         return Inertia::render('SystemSettings/CrmOptions', [
             'type' => $type,
             'title' => CrmOption::TYPES[$type],
             'options' => CrmOption::query()->where('type', $type)->orderBy('sort_order')->orderBy('id')->get(['id', 'name', 'sort_order', 'is_active']),
-            'canEdit' => request()->user()?->can('settings.system.edit') ?? false,
+            'canEdit' => request()->user()?->can($this->ability($type, 'edit')) ?? false,
+            'tabs' => in_array($type, CrmOption::UNIT_TYPES, true)
+                ? array_map(fn ($t) => ['type' => $t, 'title' => CrmOption::TYPES[$t]], CrmOption::UNIT_TYPES)
+                : [],
         ]);
+    }
+
+    private function ability(string $type, string $action): string
+    {
+        return in_array($type, CrmOption::UNIT_TYPES, true) ? 'clients.manage_unit_options' : "settings.system.{$action}";
     }
 
     public function store(Request $request, string $type): RedirectResponse
     {
-        $this->authorize('settings.system.edit');
+        $this->authorize($this->ability($type, 'edit'));
         CrmOption::create(['type' => $type] + $this->validated($request, $type));
 
         return back()->with('success', 'تمت الإضافة بنجاح');
@@ -36,7 +44,7 @@ class CrmOptionController extends Controller
 
     public function update(Request $request, string $type, CrmOption $crmOption): RedirectResponse
     {
-        $this->authorize('settings.system.edit');
+        $this->authorize($this->ability($type, 'edit'));
         abort_unless($crmOption->type === $type, 404);
         $data = $this->validated($request, $type, $crmOption);
 
@@ -53,7 +61,7 @@ class CrmOptionController extends Controller
 
     public function destroy(string $type, CrmOption $crmOption): RedirectResponse
     {
-        $this->authorize('settings.system.edit');
+        $this->authorize($this->ability($type, 'edit'));
         abort_unless($crmOption->type === $type, 404);
         if ($crmOption->usageQuery()?->exists()) {
             throw ValidationException::withMessages(['name' => 'لا يمكن حذف خيار مستخدم؛ يمكنك تعطيله بدلاً من ذلك']);
@@ -65,7 +73,7 @@ class CrmOptionController extends Controller
 
     public function restoreDefaults(Request $request, string $type): RedirectResponse
     {
-        $this->authorize('settings.system.edit');
+        $this->authorize($this->ability($type, 'edit'));
         CrmOption::restoreDefaults($type, $request->user()->tenant_id);
 
         return back()->with('success', 'تمت استعادة القيم الافتراضية');

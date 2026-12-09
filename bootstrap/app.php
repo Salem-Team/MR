@@ -82,6 +82,7 @@ return Application::configure(basePath: dirname(__DIR__))
             'internal.sync' => \App\Http\Middleware\EnsureInternalSyncToken::class,
             'role' => \App\Http\Middleware\RoleMiddleware::class,
             'permission' => \App\Http\Middleware\RequirePermission::class,
+            'permission.any' => \App\Http\Middleware\RequireAnyPermission::class,
             'api.crud' => \App\Http\Middleware\EnforceApiCrudPermission::class,
             'api.health.policy' => \App\Http\Middleware\ResolveSensitiveApiHealthAccess::class,
             'ensure.user.active' => \App\Http\Middleware\EnsureUserIsActive::class,

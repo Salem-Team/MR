@@ -1,6 +1,5 @@
 <script setup lang="ts">
-import { UNIT_FINISHING_SUGGESTIONS, UNIT_TYPE_SUGGESTIONS } from '@/utils/unitOptions'
-import { useForm } from '@inertiajs/vue3'
+import { useForm, usePage } from '@inertiajs/vue3'
 import { computed, ref, watch } from 'vue'
 import FormFeedbackSummary from '@/components/FormFeedbackSummary.vue'
 import FormFieldInlineErrors from '@/components/FormFieldInlineErrors.vue'
@@ -11,7 +10,7 @@ const props = withDefaults(defineProps<{
   branches?: Array<{ id: number; name: string; code?: string | null }>
   lead_statuses?: Array<{ id: number; name: string; label: string; is_default?: boolean; key?: string; sub_statuses?: Array<{ id: number; name: string }> }>
   sales_users?: Array<{ id: number; name: string }>
-  crm_options?: Record<'lead_source' | 'loss_reason' | 'priority', string[]>
+  crm_options?: Record<'lead_source' | 'loss_reason' | 'priority' | 'unit_type' | 'unit_finishing', string[]>
   branch_selection_locked?: boolean
   locked_branch_id?: number | null
 }>(), {
@@ -85,6 +84,8 @@ function optionItems(names: string[] = [], current?: string | null) {
 }
 const sourceOptions = optionItems(props.crm_options?.lead_source)
 const priorityOptions = optionItems(props.crm_options?.priority)
+const page = usePage<{ areas?: string[] }>()
+const locationOptions = computed(() => optionItems(page.props.areas ?? [], form.unit_location || null))
 
 const statusOptions = [
   { title: 'نشط', value: 'active' },
@@ -276,15 +277,19 @@ function submit() {
             <AppCombobox
               v-model="form.unit_type"
               label="نوع الوحدة"
-              :items="UNIT_TYPE_SUGGESTIONS"
+              :items="props.crm_options?.unit_type ?? []"
               clearable
               :error-messages="form.errors.unit_type"
             />
           </VCol>
           <VCol cols="12" md="6">
-            <AppTextField
+            <AppCombobox
               v-model="form.unit_location"
               label="مكان الوحدة"
+              :items="locationOptions"
+              item-title="title"
+              item-value="value"
+              clearable
               :error-messages="form.errors.unit_location"
             />
           </VCol>
@@ -292,7 +297,7 @@ function submit() {
             <AppCombobox
               v-model="form.unit_finishing"
               label="حالة الوحدة"
-              :items="UNIT_FINISHING_SUGGESTIONS"
+              :items="props.crm_options?.unit_finishing ?? []"
               clearable
               :error-messages="form.errors.unit_finishing"
             />

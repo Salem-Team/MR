@@ -66,6 +66,29 @@ class ClientWorkflowService
         });
     }
 
+    /** تأكيد إرسال العرض والعقد للعميل: مسؤول مرحلة العرض المفتوحة أو الأدمن فقط. */
+    public function markOfferSent(Client $c, User $by): ClientAssignment
+    {
+        return DB::transaction(function () use ($c, $by) {
+            $this->lockClient($c);
+            $open = $this->lockOpen($c);
+            if (! $open || $open->stage !== 'offer') {
+                throw ValidationException::withMessages(['stage' => 'العميل ليس في مرحلة العرض والعقد']);
+            }
+            $this->authorize($open, $by);
+            if (! empty($open->meta['sent_to_client'])) {
+                return $open;
+            }
+            if (! $c->priceQuotes()->exists() || ! $c->contracts()->exists()) {
+                throw ValidationException::withMessages(['stage' => 'أضف عرض سعر وعقداً أولاً']);
+            }
+            $open->update(['meta' => [...($open->meta ?? []), 'sent_to_client' => true, 'quote_sent_at' => now()->toIso8601String(), 'sent_by' => $by->id]]);
+            $this->log($c, $by, 'أكد إرسال العرض والعقد للعميل');
+
+            return $open;
+        });
+    }
+
     /** المسؤول الأقل صفوفاً مفتوحة (الأصغر id عند التعادل)؛ للمعاينة لازم المنطقة ضمن areas. */
     public function assignee(string $stage, Client $c): ?User
     {

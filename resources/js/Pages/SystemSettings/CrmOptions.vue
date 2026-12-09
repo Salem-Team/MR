@@ -11,6 +11,7 @@ const props = defineProps<{
   title: string
   options: Option[]
   canEdit: boolean
+  tabs?: Array<{ type: string; title: string }>
 }>()
 
 definePage({ meta: { layout: 'default' } })
@@ -57,9 +58,9 @@ async function remove(option: Option) {
       variant="text"
       prepend-icon="tabler-arrow-right"
       class="mb-2"
-      @click="router.visit(`${ROUTES.SYSTEM_SETTINGS}/modules/crm`)"
+      @click="router.visit(`${ROUTES.SYSTEM_SETTINGS}/modules/${tabs?.length ? 'inventory' : 'crm'}`)"
     >
-      إعدادات CRM
+      {{ tabs?.length ? 'إعدادات المخزون' : 'إعدادات CRM' }}
     </VBtn>
 
     <VAlert
@@ -78,6 +79,21 @@ async function remove(option: Option) {
     >
       {{ flashSuccess }}
     </VAlert>
+
+    <VTabs
+      v-if="tabs?.length"
+      :model-value="type"
+      class="mb-4"
+    >
+      <VTab
+        v-for="t in tabs"
+        :key="t.type"
+        :value="t.type"
+        @click="router.visit(`${ROUTES.SYSTEM_SETTINGS}/crm-options/${t.type}`)"
+      >
+        {{ t.title }}
+      </VTab>
+    </VTabs>
 
     <VCard>
       <VCardTitle class="d-flex align-center justify-space-between flex-wrap gap-2">
