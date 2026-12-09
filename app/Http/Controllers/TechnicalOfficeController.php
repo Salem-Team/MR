@@ -95,49 +95,156 @@ class TechnicalOfficeController extends Controller
     /** استيراد نواقص من Excel: كل الصفوف في معاملة واحدة، وأي صف خاطئ يلغي الاستيراد كله. */
     public function importShortages(Request $request, StockAvailability $stock)
     {
-        $request->validate(['file' => ['required', 'file', 'mimes:xlsx,xls,csv', 'max:10240']]);
+        $clients = $this->openClients($request->user());
+
+        return $this->importSheet($request, 5, fn ($lines, &$errors) => $this->eachRow($lines, $errors, function ($r) use ($clients, $stock) {
+            $client = $this->pickClient($clients, $r[0]);
+            $this->upsertShortage($client, ['name' => $r[1], 'unit' => $r[2], 'quantity' => $r[3], 'available_qty' => $r[4] ?? 0], $stock);
+        }));
+    }
+
+    /** استيراد طلبات دراسة: صف لكل خامة، والعميل في مرحلة الخامات وبدون خامات (نفس شرط نافذة الإضافة). */
+    public function importRequests(Request $request, StockAvailability $stock)
+    {
+        $clients = $this->openClients($request->user(), true);
+
+        return $this->importSheet($request, 6, fn ($lines, &$errors) => $this->eachRow($lines, $errors, function ($r) use ($clients, $stock) {
+            $client = $this->pickClient($clients, $r[0], 'عميل غير موجود ضمن عملائك في مرحلة الخامات أو لديه خامات بالفعل');
+            $client->materials()->create($this->materialDataFrom($this->boqInput($r[1], $r[2], $r[3], $r[5], $r[4]), $stock, $client));
+        }));
+    }
+
+    /** استيراد حصر خامات عميل واحد (أعمدة التصدير): خامة بنفس الاسم والوحدة تُحدَّث، وغيرها تُضاف. */
+    public function importReview(Request $request, Client $client, StockAvailability $stock)
+    {
+        $this->guard($client, $request->user());
+
+        return $this->importSheet($request, 7, fn ($lines, &$errors) => $this->eachRow($lines, $errors, function ($r) use ($client, $stock) {
+            $data = $this->materialDataFrom($this->boqInput($r[1], $r[2], $r[3], $r[4], $r[6]), $stock, $client);
+            $existing = $client->materials()->where('name', $data['name'])->where('unit', $data['unit'])->first();
+            if ($existing && $data['availability'] === 'available') {
+                $data['supply_order_id'] = null;
+            }
+            $existing ? $existing->update($data) : $client->materials()->create($data);
+        }));
+    }
+
+    /**
+     * استيراد أوامر توريد: صف لكل خامة (العميل | الخامة برقمها أو اسمها | الوحدة اختياري)،
+     * وكل عميل في الملف يحصل على أمر واحد بنفس قواعد نافذة الإضافة (ناقصة وبدون أمر).
+     */
+    public function importSupplyOrders(Request $request)
+    {
         $user = $request->user();
         $clients = $this->openClients($user);
+
+        return $this->importSheet($request, 3, function ($lines, &$errors) use ($clients, $user) {
+            $groups = [];
+            $count = $this->eachRow($lines, $errors, function ($r, $line) use ($clients, &$groups) {
+                $client = $this->pickClient($clients, $r[0]);
+                $all = $client->materials()->get();
+                $found = is_numeric($r[1]) && $all->contains('id', (int) $r[1])
+                    ? $all->where('id', (int) $r[1])
+                    : $all->where('name', (string) $r[1])->when($r[2] !== null, fn ($c) => $c->where('unit', (string) $r[2]));
+                if ($found->count() !== 1) {
+                    throw ValidationException::withMessages(['material' => $found->isEmpty() ? 'خامة غير موجودة للعميل' : 'اسم الخامة مكرر، استخدم رقم الخامة']);
+                }
+                $groups[$client->id]['client'] = $client;
+                $groups[$client->id]['line'] ??= $line;
+                $groups[$client->id]['ids'][] = $found->first()->id;
+            });
+            foreach ($groups as $g) {
+                try {
+                    $this->placeSupplyOrder($g['client'], $user, array_values(array_unique($g['ids'])));
+                } catch (ValidationException $e) {
+                    $errors[] = "الصف {$g['line']}: ".collect($e->errors())->flatten()->first();
+                }
+            }
+
+            return $count;
+        });
+    }
+
+    public function requestsTemplate()
+    {
+        return Excel::download(new SimpleTableExport(['العميل', 'الخامة', 'الوحدة', 'الكمية المطلوبة', 'حالة التوفر', 'الكمية المتاحة'], [['اسم العميل أو رقمه', 'جبس', 'م2', 100, 'متوفر جزئياً', 40]], 'طلبات الدراسة'), 'study-requests-template.xlsx');
+    }
+
+    public function supplyOrdersTemplate()
+    {
+        return Excel::download(new SimpleTableExport(['العميل (اسم أو رقم)', 'الخامة (رقم أو اسم)', 'الوحدة (اختياري)'], [['اسم العميل', 'جبس', 'م2']], 'أوامر التوريد'), 'supply-orders-template.xlsx');
+    }
+
+    public function reviewTemplate(Request $request, Client $client)
+    {
+        $this->guard($client, $request->user());
+
+        return Excel::download(new SimpleTableExport(['#', 'الخامة', 'الوحدة', 'الكمية المطلوبة', 'الكمية المتاحة', 'الناقص', 'حالة التوفر'], [[1, 'جبس', 'م2', 100, 40, 60, 'متوفر جزئياً']], 'حصر الخامات'), "study-{$client->id}-template.xlsx");
+    }
+
+    private function boqInput($name, $unit, $quantity, $availableQty, $availability): array
+    {
+        return ['name' => $name, 'unit' => $unit, 'quantity' => $quantity, 'available_qty' => $availableQty, 'availability' => array_flip(self::AVAIL_LABEL)[$availability] ?? $availability];
+    }
+
+    /** يقرأ ملف Excel ويمرر الصفوف غير الفارغة [رقم الصف => خلايا] للمعالج داخل معاملة واحدة؛ أي خطأ يلغي الكل. */
+    private function importSheet(Request $request, int $width, callable $handle)
+    {
+        $request->validate(['file' => ['required', 'file', 'mimes:xlsx,xls,csv', 'max:10240']]);
         $rows = Excel::toArray(new class implements ToArray
         {
             public function array(array $array): void {}
         }, $request->file('file'))[0] ?? [];
         array_shift($rows); // سطر العناوين
 
+        $lines = [];
+        foreach ($rows as $i => $r) {
+            $r = array_map(fn ($v) => is_string($v) ? (trim($v) === '' ? null : trim($v)) : $v, array_pad($r, $width, null));
+            if (collect($r)->contains(fn ($v) => $v !== null)) {
+                $lines[$i + 2] = $r;
+            }
+        }
+
         $errors = [];
         $count = 0;
-        DB::transaction(function () use ($rows, $clients, $stock, &$errors, &$count) {
-            foreach ($rows as $i => $r) {
-                $r = array_map(fn ($v) => is_string($v) ? trim($v) : $v, array_pad($r, 5, null));
-                if (collect($r)->every(fn ($v) => $v === null || $v === '')) {
-                    continue;
-                }
-                $line = $i + 2;
-                $key = (string) $r[0];
-                $matches = $clients->filter(fn ($c) => (string) $c['id'] === $key || $c['name'] === $key)->values();
-                if ($matches->count() !== 1) {
-                    $errors[] = "الصف {$line}: ".($matches->isEmpty() ? 'عميل غير موجود ضمن عملائك في مرحلة الخامات' : 'اسم العميل مكرر، استخدم رقم العميل');
-
-                    continue;
-                }
-                $client = Client::findOrFail($matches[0]['id']);
-                try {
-                    $this->upsertShortage($client, ['name' => $r[1], 'unit' => $r[2], 'quantity' => $r[3], 'available_qty' => $r[4] ?? 0], $stock);
-                    $count++;
-                } catch (ValidationException $e) {
-                    $errors[] = "الصف {$line}: ".collect($e->errors())->flatten()->first();
-                }
-            }
+        DB::transaction(function () use ($lines, $handle, &$errors, &$count) {
+            $count = $handle($lines, $errors);
             if ($count === 0 && ! $errors) {
                 $errors[] = 'الملف لا يحتوي على صفوف';
             }
             if ($errors) {
-                throw ValidationException::withMessages(['file' => implode("
-", $errors)]);
+                throw ValidationException::withMessages(['file' => implode("\n", $errors)]);
             }
         });
 
         return back()->with('success', "تم استيراد {$count} صف");
+    }
+
+    /** ينفذ المعالج لكل صف ويجمع أخطاء التحقق مع رقم الصف؛ يعيد عدد الصفوف الناجحة. */
+    private function eachRow(array $lines, array &$errors, callable $fn): int
+    {
+        $count = 0;
+        foreach ($lines as $line => $r) {
+            try {
+                $fn($r, $line);
+                $count++;
+            } catch (ValidationException $e) {
+                $errors[] = "الصف {$line}: ".collect($e->errors())->flatten()->first();
+            }
+        }
+
+        return $count;
+    }
+
+    /** العميل بالرقم أو الاسم من القائمة المسموحة فقط (عملاء المستخدم/المستأجر)؛ غير ذلك يرفض الصف. */
+    private function pickClient($clients, $key, string $notFound = 'عميل غير موجود ضمن عملائك في مرحلة الخامات'): Client
+    {
+        $matches = $clients->filter(fn ($c) => (string) $c['id'] === (string) $key || $c['name'] === (string) $key)->values();
+        if ($matches->count() !== 1) {
+            throw ValidationException::withMessages(['client' => $matches->isEmpty() ? $notFound : 'اسم العميل مكرر، استخدم رقم العميل']);
+        }
+
+        return Client::findOrFail($matches[0]['id']);
     }
 
     public function shortagesTemplate()
@@ -254,6 +361,14 @@ class TechnicalOfficeController extends Controller
         // اختيار اختياري (نافذة الإضافة): معرفات خامات ناقصة بدون أمر؛ بدونه تُغطى كل الناقصة. الأمر يغطي كامل الناقص.
         $picked = $request->validate(['materials' => ['sometimes', 'array', 'min:1'], 'materials.*' => ['integer']])['materials'] ?? null;
 
+        $this->placeSupplyOrder($client, $user, $picked);
+
+        return back();
+    }
+
+    /** أمر توريد واحد لخامات ناقصة بدون أمر (المختارة أو كلها)؛ الأمر يغطي كامل الناقص. */
+    private function placeSupplyOrder(Client $client, User $user, ?array $picked): void
+    {
         DB::transaction(function () use ($client, $user, $picked) {
             Client::query()->withoutGlobalScopes()->whereKey($client->id)->lockForUpdate()->first();
             $short = $client->materials()->where('availability', '!=', 'available')->whereNull('supply_order_id')->get();
@@ -276,8 +391,6 @@ class TechnicalOfficeController extends Controller
                 NotificationService::activity($u, 'أمر توريد جديد', "أمر التوريد {$order->number} للعميل {$client->name}", '/technical-office/shortages?tab=orders');
             }
         });
-
-        return back();
     }
 
     public function updateSupplyOrder(Request $request, SupplyOrder $order)

@@ -742,12 +742,18 @@ Route::middleware(['auth:web', 'ensure.user.active'])->group(function () {
         Route::get('/', [$c, 'index'])->name('index');
         Route::post('/', [$c, 'storeRequest'])->name('store');
         Route::get('export', [$c, 'exportRequests'])->name('export');
+        Route::get('template', [$c, 'requestsTemplate'])->name('template');
+        Route::post('import', [$c, 'importRequests'])->name('import');
         Route::get('shortages', [$c, 'shortages'])->name('shortages');
         Route::get('shortages/export', [$c, 'exportShortages'])->name('shortages.export');
         Route::get('shortages/template', [$c, 'shortagesTemplate'])->name('shortages.template');
         Route::post('shortages/import', [$c, 'importShortages'])->name('shortages.import');
         Route::get('supply-orders/export', [$c, 'exportSupplyOrders'])->name('supply-orders.export');
+        Route::get('supply-orders/template', [$c, 'supplyOrdersTemplate'])->name('supply-orders.template');
+        Route::post('supply-orders/import', [$c, 'importSupplyOrders'])->name('supply-orders.import');
         Route::get('{client}/export', [$c, 'exportReview'])->name('review.export')->whereNumber('client');
+        Route::get('{client}/template', [$c, 'reviewTemplate'])->name('review.template')->whereNumber('client');
+        Route::post('{client}/import', [$c, 'importReview'])->name('review.import')->whereNumber('client');
         Route::post('shortages', [$c, 'storeShortage'])->name('shortages.store');
         Route::patch('supply-orders/{order}', [$c, 'updateSupplyOrder'])->name('supply-orders.update')->whereNumber('order');
         Route::get('{client}', [$c, 'show'])->name('show')->whereNumber('client');

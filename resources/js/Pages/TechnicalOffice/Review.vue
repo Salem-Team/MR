@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { Head, router } from '@inertiajs/vue3'
 import { computed, ref } from 'vue'
+import TechnicalOfficeImportButton from '@/components/TechnicalOfficeImportButton.vue'
 
 type Material = { id: number; name: string; spec: string | null; quantity: number; unit: string; availability: string; available_qty: number; missing: number; supply_order_id: number | null; note: string | null }
 
@@ -82,6 +83,7 @@ const stageLabel = (s: string) => (s === 'done' ? 'مكتملة' : s === 'curren
           </template>
         </VTooltip>
         <VBtn variant="tonal" prepend-icon="tabler-file-export" :href="`${base}/export`">تصدير Excel</VBtn>
+        <TechnicalOfficeImportButton :url="`${base}/import`" :template-url="`${base}/template`" />
         <VBtn color="primary" variant="tonal" prepend-icon="tabler-truck-delivery" :disabled="!hasShortageWithoutOrder" @click="requestOrder">طلب أمر توريد</VBtn>
         <VBtn color="primary" prepend-icon="tabler-plus" @click="openDialog()">إضافة خامة</VBtn>
       </div>
@@ -131,14 +133,7 @@ const stageLabel = (s: string) => (s === 'done' ? 'مكتملة' : s === 'curren
 
         <template v-if="tab === 'stock'">
           <VCard class="mb-4">
-            <VCardTitle class="d-flex justify-space-between align-center">
-              <span>حصر الخامات المطلوبة (BOQ)</span>
-              <div class="d-flex gap-2">
-                <VTooltip text="قريباً">
-                  <template #activator="{ props: tip }"><span v-bind="tip"><VBtn disabled variant="tonal" prepend-icon="tabler-download">استيراد BOQ</VBtn></span></template>
-                </VTooltip>
-              </div>
-            </VCardTitle>
+            <VCardTitle>حصر الخامات المطلوبة (BOQ)</VCardTitle>
             <VTable>
               <thead>
                 <tr><th>#</th><th>الخامة</th><th>الوحدة</th><th>الكمية المطلوبة</th><th>الكمية المتاحة</th><th>الناقص</th><th>حالة التوفر</th><th /></tr>

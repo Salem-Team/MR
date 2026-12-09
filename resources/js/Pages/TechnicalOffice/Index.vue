@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { Head, router } from '@inertiajs/vue3'
 import { ref } from 'vue'
+import TechnicalOfficeImportButton from '@/components/TechnicalOfficeImportButton.vue'
 import DsEmptyState from '@/components/ds/DsEmptyState.vue'
 
 const props = defineProps<{
@@ -33,6 +34,7 @@ const save = () => router.post('/technical-office', form.value, { onError: (e) =
       <div class="d-flex flex-wrap align-center gap-2">
         <VTextField v-model="search" placeholder="بحث عن عميل أو خامة" prepend-inner-icon="tabler-search" density="compact" hide-details style="min-inline-size: 280px" @keyup.enter="apply" />
         <VBtn variant="tonal" prepend-icon="tabler-file-export" href="/technical-office/export">تصدير Excel</VBtn>
+        <TechnicalOfficeImportButton url="/technical-office/import" template-url="/technical-office/template" />
         <VBtn color="primary" prepend-icon="tabler-plus" @click="openDialog">إضافة طلب دراسة</VBtn>
       </div>
     </div>

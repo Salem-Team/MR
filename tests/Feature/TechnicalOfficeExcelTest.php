@@ -151,4 +151,142 @@ class TechnicalOfficeExcelTest extends TestCase
         $this->assertSame(1, ClientMaterial::withoutGlobalScopes()->count());
         $this->assertSame(0, ClientMaterial::withoutGlobalScopes()->where("client_id", $other->id)->count());
     }
+
+    private function foreignClient(): Client
+    {
+        $other = Tenant::create(['name' => 'آخر', 'slug' => 'o'.uniqid(), 'status' => 'active']);
+        $c = Client::withoutGlobalScopes()->create(['tenant_id' => $other->id, 'name' => 'غريب', 'email' => uniqid().'@example.com', 'status' => 'prospect']);
+        ClientAssignment::withoutGlobalScopes()->create(['tenant_id' => $other->id, 'client_id' => $c->id, 'stage' => 'materials', 'user_id' => null, 'assigned_at' => now()]);
+
+        return $c;
+    }
+
+    #[Test]
+    public function study_requests_import_happy_path_and_template(): void
+    {
+        $me = $this->user('technical_office');
+        $c = $this->client($me, 'عميلي');
+
+        $this->actingAs($me, 'web')->post('/technical-office/import', ['file' => $this->upload([
+            ['عميلي', 'جبس', 'م2', 100, 'متوفر جزئياً', 40], [$c->id, 'سيراميك', 'م2', 10, 'غير متوفر', null],
+        ])])->assertSessionHasNoErrors();
+
+        $this->assertSame('partial', ClientMaterial::where('name', 'جبس')->value('availability'));
+        $this->assertEquals(40, ClientMaterial::where('name', 'جبس')->value('available_qty'));
+        $this->assertSame('unavailable', ClientMaterial::where('name', 'سيراميك')->value('availability'));
+
+        $t = $this->sheet($this->actingAs($me, 'web')->get('/technical-office/template'));
+        $this->assertSame(['العميل', 'الخامة', 'الوحدة', 'الكمية المطلوبة', 'حالة التوفر', 'الكمية المتاحة'], $t[0]);
+    }
+
+    #[Test]
+    public function study_requests_import_rejects_foreign_client_and_client_with_materials_and_bad_rows(): void
+    {
+        $me = $this->user('technical_office');
+        $c = $this->client($me, 'عميلي');
+        $has = $this->client($me, 'عنده خامات');
+        $this->material($has);
+        $foreign = $this->foreignClient();
+
+        $this->actingAs($me, 'web')->post('/technical-office/import', ['file' => $this->upload([
+            ['عميلي', 'جبس', 'م2', 100, 'متوفر', null], [$foreign->id, 'x', 'م2', 5, 'متوفر', null],
+            ['عنده خامات', 'y', 'م2', 5, 'متوفر', null], ['عميلي', 'z', 'م2', -1, 'متوفر', null], ['عميلي', 'w', 'م2', 5, 'غلط', null],
+        ])]);
+
+        $err = session('errors')->first('file');
+        foreach ([3, 4, 5, 6] as $line) {
+            $this->assertStringContainsString("الصف {$line}", $err);
+        }
+        $this->assertStringNotContainsString('الصف 2', $err);
+        $this->assertSame(0, ClientMaterial::where('client_id', $c->id)->count());
+        $this->assertSame(0, ClientMaterial::withoutGlobalScopes()->where('client_id', $foreign->id)->count());
+    }
+
+    #[Test]
+    public function supply_orders_import_groups_rows_per_client_and_numbers_orders(): void
+    {
+        $me = $this->user('technical_office');
+        $a = $this->client($me, 'أ');
+        $b = $this->client($me, 'ب');
+        $m1 = $this->material($a);
+        $m2 = $this->material($a, ['name' => 'سيراميك']);
+        $m3 = $this->material($b);
+
+        $this->actingAs($me, 'web')->post('/technical-office/supply-orders/import', ['file' => $this->upload([
+            ['أ', $m1->id, null], ['أ', 'سيراميك', 'م2'], [$b->id, $m3->id, null],
+        ])])->assertSessionHasNoErrors();
+
+        $this->assertSame(2, SupplyOrder::count());
+        $this->assertSame($m1->fresh()->supply_order_id, $m2->fresh()->supply_order_id);
+        $this->assertNotSame($m1->fresh()->supply_order_id, $m3->fresh()->supply_order_id);
+        $this->assertEqualsCanonicalizing(['SO-'.now()->year.'-001', 'SO-'.now()->year.'-002'], SupplyOrder::pluck('number')->all());
+
+        $t = $this->sheet($this->actingAs($me, 'web')->get('/technical-office/supply-orders/template'));
+        $this->assertSame('العميل (اسم أو رقم)', $t[0][0]);
+    }
+
+    #[Test]
+    public function supply_orders_import_rejects_foreign_ordered_and_other_clients_materials(): void
+    {
+        $me = $this->user('technical_office');
+        $a = $this->client($me, 'أ');
+        $b = $this->client($me, 'ب');
+        $ok = $this->material($a);
+        $ordered = $this->material($a, ['name' => 'مطلوب', 'supply_order_id' => SupplyOrder::create(['tenant_id' => $a->tenant_id, 'client_id' => $a->id, 'status' => 'requested', 'number' => 'SO-1', 'requested_by' => $me->id, 'requested_at' => now()])->id]);
+        $bm = $this->material($b);
+        $foreign = $this->foreignClient();
+
+        $this->actingAs($me, 'web')->post('/technical-office/supply-orders/import', ['file' => $this->upload([
+            ['أ', $ok->id, null], [$foreign->id, 1, null], ['أ', $bm->id, null], ['ب', 'غير موجودة', null], ['أ', $ordered->id, null],
+        ])]);
+
+        $err = session('errors')->first('file');
+        foreach ([3, 4, 5] as $line) {
+            $this->assertStringContainsString("الصف {$line}", $err);
+        }
+        $this->assertSame(1, SupplyOrder::withoutGlobalScopes()->count());
+        $this->assertNull($ok->fresh()->supply_order_id);
+    }
+
+    #[Test]
+    public function review_import_creates_and_updates_materials_and_enforces_guard(): void
+    {
+        $me = $this->user('technical_office');
+        $c = $this->client($me, 'عميلي');
+        $this->material($c, ['name' => 'جبس', 'quantity' => 10]);
+
+        $this->actingAs($me, 'web')->post("/technical-office/{$c->id}/import", ['file' => $this->upload([
+            [1, 'جبس', 'م2', 100, 40, 60, 'متوفر جزئياً'], [2, 'دهان', 'لتر', 5, 5, 0, 'متوفر'],
+        ])])->assertSessionHasNoErrors();
+
+        $this->assertSame(2, ClientMaterial::where('client_id', $c->id)->count());
+        $this->assertEquals(100, ClientMaterial::where('name', 'جبس')->value('quantity'));
+        $this->assertSame('available', ClientMaterial::where('name', 'دهان')->value('availability'));
+
+        $this->actingAs($me, 'web')->post("/technical-office/{$c->id}/import", ['file' => $this->upload([
+            [1, 'ok', 'م2', 1, 1, 0, 'متوفر'], [2, 'bad', 'م2', 5, 9, 0, 'متوفر جزئياً'],
+        ])]);
+        $this->assertStringContainsString('الصف 3', session('errors')->first('file'));
+        $this->assertSame(0, ClientMaterial::where('name', 'ok')->count());
+
+        $this->actingAs($this->user('technical_office'), 'web')->postJson("/technical-office/{$c->id}/import", ['file' => $this->upload([])])->assertForbidden();
+        $foreign = $this->foreignClient();
+        $this->actingAs($me, 'web')->postJson("/technical-office/{$foreign->id}/import", ['file' => $this->upload([])])->assertNotFound();
+
+        $t = $this->sheet($this->actingAs($me, 'web')->get("/technical-office/{$c->id}/template"));
+        $this->assertSame('حالة التوفر', $t[0][6]);
+    }
+
+    #[Test]
+    public function new_imports_and_templates_forbidden_without_permission(): void
+    {
+        $sales = $this->user('sales');
+        $c = $this->client($this->user('technical_office'));
+        foreach (['/technical-office/import', '/technical-office/supply-orders/import', "/technical-office/{$c->id}/import"] as $url) {
+            $this->actingAs($sales, 'web')->postJson($url, ['file' => $this->upload([])])->assertForbidden();
+        }
+        foreach (['/technical-office/template', '/technical-office/supply-orders/template', "/technical-office/{$c->id}/template"] as $url) {
+            $this->actingAs($sales, 'web')->getJson($url)->assertForbidden();
+        }
+    }
 }
