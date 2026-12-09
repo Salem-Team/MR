@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Services\ClientWorkflowService;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
@@ -46,9 +47,10 @@ class ClientActivity extends Model
 
     /** أنواع أنشطة مالية تُخفى عن الأدوار العمياء مالياً (User::isMoneyBlind). */
     public const FINANCE_ACTIONS = [
-        'contract_created', 'contract_updated', 'contract_deleted', 'contract_emailed',
+        'contract_created', 'contract_updated', 'contract_deleted', 'contract_emailed', 'contract_signed',
         'invoice_created', 'invoice_updated', 'invoice_deleted',
         'client_file_created', 'client_file_updated',
+        'price_quote_sent', 'payment_received',
     ];
 
     public $timestamps = false;
@@ -104,11 +106,24 @@ class ClientActivity extends Model
         ]);
     }
 
-    /** يحذف الأنشطة المالية وصفوف مرحلة «العرض والعقد» (تسمّى بالوصف لأن workflow_* لا تحمل المرحلة). */
-    public function scopeWithoutFinance($query)
+    /**
+     * يحذف الأنشطة المالية، وصفوف مرحلة «العرض والعقد»، وملاحظات تسعير/مقايسة
+     * (تُكتب «تسعير: …» / «مقايسة: …» لأن journey_updated لا يحمل مفتاح المرحلة).
+     */
+    public function scopeWithoutFinance(Builder $query): Builder
     {
+        $pricing = ClientJourneyStage::STAGES['pricing'].':%';
+        $boq = ClientJourneyStage::STAGES['boq'].':%';
+
         return $query->whereNotIn('action', self::FINANCE_ACTIONS)
-            ->where('description', 'not like', '%«'.ClientWorkflowService::LABELS['offer'].'»%');
+            ->where('description', 'not like', '%«'.ClientWorkflowService::LABELS['offer'].'»%')
+            ->where(function (Builder $q) use ($pricing, $boq) {
+                $q->where('action', '!=', 'journey_updated')
+                    ->orWhere(function (Builder $q) use ($pricing, $boq) {
+                        $q->where('description', 'not like', $pricing)
+                            ->where('description', 'not like', $boq);
+                    });
+            });
     }
 
     public function scopeReverseChronological($query)

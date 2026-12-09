@@ -119,16 +119,38 @@ class WorkflowVisibilityTest extends TestCase
         ClientActivity::log($c->id, $tech->id, 'workflow_updated', 'أنهى مرحلة «الخامات»');
         ClientActivity::log($c->id, $tech->id, 'contract_created', 'إنشاء عقد 5000');
         ClientActivity::log($c->id, $tech->id, 'invoice_created', 'إنشاء فاتورة 5000');
+        ClientActivity::log($c->id, $tech->id, 'price_quote_sent', 'عرض سعر 5000 جنيه');
+        ClientActivity::log($c->id, $tech->id, 'payment_received', 'دفعة 2000');
+        ClientActivity::log($c->id, $tech->id, 'contract_signed', 'عقد 90000');
+        ClientActivity::log($c->id, $tech->id, 'journey_updated', 'تسعير: تم الإنجاز — إجمالي 120000');
+        ClientActivity::log($c->id, $tech->id, 'journey_updated', 'مقايسة: تم الإنجاز — 4500');
+        ClientActivity::log($c->id, $tech->id, 'journey_updated', 'معاينة: تم الإنجاز');
+        foreach (['site_visit' => 'تمت المعاينة', 'pricing' => 'إجمالي 120000', 'boq' => '4500'] as $stage => $note) {
+            \App\Models\ClientJourneyStage::create(['tenant_id' => $c->tenant_id, 'client_id' => $c->id, 'stage' => $stage, 'note' => $note]);
+        }
 
         $props = $this->show($tech, $c)->assertOk()->json('props');
         $this->assertSame(['materials'], array_column($props['workflow']['assignments'], 'stage'));
         $this->assertNotContains('offer', array_column($props['workflow']['steps'], 'key'));
-        $this->assertSame(['أنهى مرحلة «الخامات»'], array_column($props['activities'], 'description'));
+        $this->assertEqualsCanonicalizing(['أنهى مرحلة «الخامات»', 'معاينة: تم الإنجاز'], array_column($props['activities'], 'description'));
+        $this->assertNotContains('pricing', array_column($props['journey'], 'key'));
+        $this->assertNotContains('boq', array_column($props['journey'], 'key'));
+        $this->assertNotContains('إجمالي 120000', array_column($props['journey'], 'note'));
+        $this->assertContains('site_visit', array_column($props['journey'], 'key'));
 
         $acc = $this->user('accountant');
         $props = $this->show($acc, $c)->assertOk()->json('props');
         $this->assertContains('offer', array_column($props['workflow']['steps'], 'key'));
-        $this->assertCount(4, $props['activities']);
+        $descriptions = array_column($props['activities'], 'description');
+        $this->assertContains('عرض سعر 5000 جنيه', $descriptions);
+        $this->assertContains('دفعة 2000', $descriptions);
+        $this->assertContains('عقد 90000', $descriptions);
+        $this->assertContains('تسعير: تم الإنجاز — إجمالي 120000', $descriptions);
+        $this->assertContains('مقايسة: تم الإنجاز — 4500', $descriptions);
+        $this->assertCount(10, $descriptions);
+        $this->assertContains('pricing', array_column($props['journey'], 'key'));
+        $this->assertContains('boq', array_column($props['journey'], 'key'));
+        $this->assertContains('إجمالي 120000', array_column($props['journey'], 'note'));
     }
 
     #[Test]

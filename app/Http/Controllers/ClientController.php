@@ -185,7 +185,12 @@ class ClientController extends Controller
         $client->loadMissing(['leadStatus', 'qualifier:id,name', 'assignee:id,name']);
         $tasksCount = Task::whereHas('project', fn ($q) => $q->where('client_id', $client->id))->count();
 
-        $documents = $client->documents()->with('uploader:id,name')->latest()->limit(100)->get()->map(function ($doc) {
+        $documents = $client->documents()->with('uploader:id,name')
+            ->when($blind, fn ($q) => $q->where(function ($q) {
+                $financeFiles = [ClientJourneyStage::STAGES['pricing'], ClientJourneyStage::STAGES['boq']];
+                $q->whereNull('file_type')->orWhereNotIn('file_type', $financeFiles);
+            }))
+            ->latest()->limit(100)->get()->map(function ($doc) {
             return [
                 'id' => $doc->id,
                 'name' => $doc->name,
@@ -415,7 +420,7 @@ class ClientController extends Controller
             'loss_reasons' => CrmOption::names('loss_reason'),
             'sources' => CrmOption::names('lead_source'),
             'priorities' => CrmOption::names('priority'),
-            'journey' => $this->journeyPayload($client),
+            'journey' => $this->journeyPayload($client, $blind),
             'workflow' => $this->workflowPayload($client, $user),
             'sales_owners' => Gate::allows('update', $client) ? $this->salesOwners($client) : [],
             ...$extraProps,
@@ -764,11 +769,15 @@ class ClientController extends Controller
         ];
     }
 
-    private function journeyPayload(Client $client): array
+    private function journeyPayload(Client $client, bool $blind = false): array
     {
         $rows = $client->journeyStages()->get()->keyBy('stage');
+        $stages = ClientJourneyStage::STAGES;
+        if ($blind) {
+            unset($stages['pricing'], $stages['boq']);
+        }
 
-        return collect(ClientJourneyStage::STAGES)->map(fn (string $label, string $key) => [
+        return collect($stages)->map(fn (string $label, string $key) => [
             'key' => $key,
             'label' => $label,
             'completed_at' => $rows->get($key)?->completed_at?->format('Y-m-d'),
