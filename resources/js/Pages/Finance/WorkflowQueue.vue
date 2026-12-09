@@ -1,0 +1,72 @@
+<script setup lang="ts">
+import { Head, router } from '@inertiajs/vue3'
+
+defineProps<{
+  clients: Array<{
+    id: number
+    name: string
+    received_at: string | null
+    officer: string | null
+    materials: Array<{ id: number; name: string; unit: string; quantity: number; availability: string }>
+    supply_orders: Array<{ id: number; number: string; status: string }>
+  }>
+  orders: Array<{ id: number; number: string; client: string | null; status: string }>
+}>()
+
+const STATUS: Record<string, { label: string; color: string }> = {
+  requested: { label: 'مطلوب', color: 'warning' },
+  ordered: { label: 'تم الطلب من المورد', color: 'info' },
+  received: { label: 'تم الاستلام', color: 'success' },
+}
+
+const move = (id: number, action: 'order' | 'receive') =>
+  router.patch(`/finance/supply-orders/${id}/${action}`, {}, { preserveScroll: true })
+</script>
+
+<template>
+  <Head title="طلبات المالية" />
+
+  <div class="premium-page-container" dir="rtl">
+    <h1 class="text-h4 font-weight-bold mb-6">طلبات المالية</h1>
+
+    <VCard title="أوامر التوريد" class="mb-6">
+      <VTable>
+        <thead>
+          <tr><th>رقم الأمر</th><th>العميل</th><th>الحالة</th><th /></tr>
+        </thead>
+        <tbody>
+          <tr v-for="o in orders" :key="o.id">
+            <td>{{ o.number }}</td>
+            <td>{{ o.client }}</td>
+            <td><VChip :color="STATUS[o.status]?.color" size="small">{{ STATUS[o.status]?.label }}</VChip></td>
+            <td class="text-end">
+              <VBtn v-if="o.status === 'requested'" size="small" color="primary" variant="tonal" @click="move(o.id, 'order')">بدء الشراء</VBtn>
+              <VBtn v-if="o.status === 'ordered'" size="small" color="success" variant="tonal" @click="move(o.id, 'receive')">تم الاستلام</VBtn>
+            </td>
+          </tr>
+          <tr v-if="!orders.length"><td colspan="4" class="text-center text-medium-emphasis pa-6">لا توجد أوامر توريد مفتوحة</td></tr>
+        </tbody>
+      </VTable>
+    </VCard>
+
+    <VCard title="عملاء مرحلة العرض والعقد">
+      <VTable>
+        <thead>
+          <tr><th>العميل</th><th>تاريخ الاستلام</th><th>المكتب الفني</th><th>الخامات</th><th>أوامر التوريد</th></tr>
+        </thead>
+        <tbody>
+          <tr v-for="c in clients" :key="c.id">
+            <td><a :href="`/clients/${c.id}`">{{ c.name }}</a></td>
+            <td>{{ c.received_at }}</td>
+            <td>{{ c.officer }}</td>
+            <td>{{ c.materials.map((m) => `${m.name} (${m.quantity} ${m.unit})`).join('، ') }}</td>
+            <td>
+              <VChip v-for="o in c.supply_orders" :key="o.id" :color="STATUS[o.status]?.color" size="small" class="me-1">{{ o.number }} - {{ STATUS[o.status]?.label }}</VChip>
+            </td>
+          </tr>
+          <tr v-if="!clients.length"><td colspan="5" class="text-center text-medium-emphasis pa-6">لا يوجد عملاء في مرحلتك</td></tr>
+        </tbody>
+      </VTable>
+    </VCard>
+  </div>
+</template>

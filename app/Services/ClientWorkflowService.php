@@ -205,7 +205,8 @@ class ClientWorkflowService
         $c->forceFill(['assigned_to' => $row->user_id ?? $c->assigned_to])->saveQuietly();
         $this->log($c, $by, $log);
         if ($row->user_id && (int) $row->user_id !== (int) $by?->id) {
-            NotificationService::activity(User::query()->withoutGlobalScope('tenant')->find($row->user_id), 'عميل في مرحلتك', 'مرحلة «'.self::LABELS[$row->stage].'» للعميل '.$c->name, "/clients/{$c->id}");
+            $msg = $row->stage === 'offer' ? 'وصلك عميل من المكتب الفني: '.$c->name : 'مرحلة «'.self::LABELS[$row->stage].'» للعميل '.$c->name;
+            NotificationService::activity(User::query()->withoutGlobalScope('tenant')->find($row->user_id), 'عميل في مرحلتك', $msg, $row->stage === 'offer' ? '/finance/workflow-queue' : "/clients/{$c->id}");
         }
     }
 

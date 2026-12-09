@@ -395,6 +395,11 @@ class Client extends Model
         return $this->hasOne(ClientAssignment::class)->ofMany(['id' => 'max'], fn ($q) => $q->whereNull('completed_at'));
     }
 
+    public function supplyOrders(): HasMany
+    {
+        return $this->hasMany(SupplyOrder::class);
+    }
+
     public function materials(): HasMany
     {
         return $this->hasMany(ClientMaterial::class);

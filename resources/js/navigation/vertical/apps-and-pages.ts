@@ -95,6 +95,7 @@ export default [
       },
       { title: 'الفواتير الحكومية', to: '/finance/government-invoices', icon: { icon: 'tabler-building-bank' }, permission: 'finance.government_invoices.view' },
       { title: 'إشعارات الائتمان', to: '/finance/credit-notes', icon: { icon: 'tabler-receipt-refund' }, permission: 'finance.credit_notes.view' },
+      { title: 'طلبات المالية', to: '/finance/workflow-queue', icon: { icon: 'tabler-truck-delivery' }, permission: 'finance.price_quotes.view' },
       { title: 'ملفات العملاء', to: '/finance/client-files', icon: { icon: 'tabler-folder-open' }, permission: 'finance.client_files.view' },
       { title: 'التحصيل والبنوك', isSection: true },
       { title: 'المدفوعات', to: '/finance/payments', icon: { icon: 'tabler-cash' }, permission: 'finance.payments.view' },

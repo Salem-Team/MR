@@ -1314,6 +1314,12 @@ Route::middleware(['auth:web', 'ensure.user.active'])->group(function () {
         });
 
         // عروض الأسعار: صلاحية العرض تكفي دون finance.dashboard.view (دور المحاسب).
+        // طابور المالية لرحلة العميل (أوامر التوريد بدون أرقام مالية)
+        Route::middleware('can:finance.price_quotes.view')->group(function () {
+            Route::get('workflow-queue', [App\Http\Controllers\Finance\WorkflowQueueController::class, 'index'])->name('workflow-queue');
+            Route::patch('supply-orders/{order}/order', [App\Http\Controllers\Finance\WorkflowQueueController::class, 'order'])->name('supply-orders.order')->whereNumber('order');
+            Route::patch('supply-orders/{order}/receive', [App\Http\Controllers\Finance\WorkflowQueueController::class, 'receive'])->name('supply-orders.receive')->whereNumber('order');
+        });
         Route::get('price-quotes/{price_quote}/export', [App\Http\Controllers\Finance\PriceQuoteController::class, 'export'])
             ->name('price-quotes.export')
             ->middleware('can:finance.price_quotes.view');
