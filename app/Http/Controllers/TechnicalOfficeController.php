@@ -68,15 +68,14 @@ class TechnicalOfficeController extends Controller
     public function storeShortage(Request $request, StockAvailability $stock)
     {
         $client = $this->clientFromInput($request);
-        $request->validate(['available_qty' => ['required', 'numeric', 'min:0', 'lt:quantity']]);
-        $request->merge(['availability' => (float) $request->input('available_qty') > 0 ? 'partial' : 'unavailable']);
+        $qty = $request->input('available_qty');
+        $request->merge(['availability' => is_numeric($qty) && $qty <= 0 ? 'unavailable' : 'partial']);
         $data = $this->materialData($request, $stock, $client);
         $existing = $client->materials()->where('name', $data['name'])->where('unit', $data['unit'])->first();
-        if ($existing) {
-            $existing->update($data + ($data['availability'] === 'available' ? ['supply_order_id' => null] : []));
-        } else {
-            $client->materials()->create($data);
+        if ($existing?->supply_order_id) {
+            throw ValidationException::withMessages(['name' => 'الخامة عليها أمر توريد بالفعل ولا يمكن تعديل كمياتها']);
         }
+        $existing ? $existing->update($data) : $client->materials()->create($data);
 
         return back();
     }
@@ -148,23 +147,16 @@ class TechnicalOfficeController extends Controller
     {
         $user = $request->user();
         $this->guard($client, $user);
-        // اختيار اختياري (نافذة الإضافة): خامات محددة وكمية لكل منها ≤ الناقص؛ بدونه تُغطى كل الناقصة.
-        $picked = $request->validate([
-            'materials' => ['sometimes', 'array', 'min:1'],
-            'materials.*.id' => ['required', 'integer'],
-            'materials.*.qty' => ['required', 'numeric', 'gt:0'],
-        ])['materials'] ?? null;
+        // اختيار اختياري (نافذة الإضافة): معرفات خامات ناقصة بدون أمر؛ بدونه تُغطى كل الناقصة. الأمر يغطي كامل الناقص.
+        $picked = $request->validate(['materials' => ['sometimes', 'array', 'min:1'], 'materials.*' => ['integer']])['materials'] ?? null;
 
         DB::transaction(function () use ($client, $user, $picked) {
             Client::query()->withoutGlobalScopes()->whereKey($client->id)->lockForUpdate()->first();
             $short = $client->materials()->where('availability', '!=', 'available')->whereNull('supply_order_id')->get();
             if ($picked) {
-                $short = $short->whereIn('id', array_column($picked, 'id'))->values();
-                foreach ($picked as $p) {
-                    $m = $short->firstWhere('id', (int) $p['id']);
-                    if (! $m || (float) $p['qty'] > $m->missingQty()) {
-                        throw ValidationException::withMessages(['materials' => 'خامة غير صالحة أو كمية أكبر من الناقص']);
-                    }
+                $short = $short->whereIn('id', $picked)->values();
+                if ($short->count() !== count(array_unique($picked))) {
+                    throw ValidationException::withMessages(['materials' => 'خامة غير ناقصة أو عليها أمر توريد بالفعل']);
                 }
             }
             if ($short->isEmpty()) {
@@ -279,7 +271,7 @@ class TechnicalOfficeController extends Controller
             'quantity' => ['required', 'numeric', 'gt:0'],
             'unit' => ['required', 'string', 'max:50'],
             'availability' => ['required', 'in:available,partial,unavailable'],
-            'available_qty' => [Rule::requiredIf($request->input('availability') === 'partial'), 'nullable', 'numeric', ...($request->input('availability') === 'partial' ? ['gt:0', 'lt:quantity'] : [])],
+            'available_qty' => [Rule::requiredIf($request->input('availability') === 'partial'), 'nullable', 'numeric', 'min:0', ...($request->input('availability') === 'partial' ? ['gt:0', 'lt:quantity'] : [])],
             'note' => ['nullable', 'string', 'max:1000'],
         ]);
 

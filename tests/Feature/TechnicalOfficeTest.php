@@ -360,7 +360,7 @@ class TechnicalOfficeTest extends TestCase
     }
 
     #[Test]
-    public function supply_order_from_add_dialog_respects_selection_and_missing_cap(): void
+    public function supply_order_from_add_dialog_covers_only_selected_short_unordered_ids(): void
     {
         $me = $this->user('technical_office');
         $c = $this->client($me);
@@ -369,17 +369,16 @@ class TechnicalOfficeTest extends TestCase
         $done = $this->material($c, ['name' => 'دهان', 'availability' => 'available', 'available_qty' => 75]);
         $url = "/technical-office/{$c->id}/supply-order";
 
-        $this->actingAs($me, 'web')->postJson($url, ['materials' => [['id' => $a->id, 'qty' => 76]]])->assertStatus(422);
-        $this->actingAs($me, 'web')->postJson($url, ['materials' => [['id' => $a->id, 'qty' => 0]]])->assertStatus(422);
-        $this->actingAs($me, 'web')->postJson($url, ['materials' => [['id' => $b->id, 'qty' => 51]]])->assertStatus(422);
-        $this->actingAs($me, 'web')->postJson($url, ['materials' => [['id' => $done->id, 'qty' => 1]]])->assertStatus(422);
+        $this->actingAs($me, 'web')->postJson($url, ['materials' => [$done->id]])->assertStatus(422);
+        $this->actingAs($me, 'web')->postJson($url, ['materials' => [$b->id, 99999]])->assertStatus(422);
         $this->assertSame(0, SupplyOrder::count());
 
-        $this->actingAs($me, 'web')->postJson($url, ['materials' => [['id' => $b->id, 'qty' => 20]]])->assertRedirect();
+        $this->actingAs($me, 'web')->postJson($url, ['materials' => [$b->id]])->assertRedirect();
         $this->assertSame(1, SupplyOrder::count());
         $this->assertNotNull($b->fresh()->supply_order_id);
         $this->assertNull($a->fresh()->supply_order_id);
-        $this->actingAs($this->user('technical_office'), 'web')->postJson($url, ['materials' => [['id' => $a->id, 'qty' => 5]]])->assertForbidden();
+        $this->actingAs($this->user('technical_office'), 'web')->postJson($url, ['materials' => [$a->id]])->assertForbidden();
+        $this->actingAs($me, 'web')->postJson($url, ['materials' => [$b->id]])->assertStatus(422);
     }
 
     #[Test]
@@ -413,6 +412,30 @@ class TechnicalOfficeTest extends TestCase
         $this->actingAs($me, 'web')->postJson('/technical-office/shortages', ['client_id' => $this->foreignClient()->id] + $base)->assertNotFound();
         $this->assertSame(0, ClientMaterial::count());
         $this->actingAs($this->user('admin'), 'web')->postJson('/technical-office/shortages', $base)->assertRedirect();
+    }
+
+    #[Test]
+    public function shortage_add_rejects_material_already_on_supply_order(): void
+    {
+        $me = $this->user('technical_office');
+        $c = $this->client($me);
+        $this->material($c);
+        $this->actingAs($me, 'web')->postJson("/technical-office/{$c->id}/supply-order")->assertRedirect();
+
+        $this->actingAs($me, 'web')->postJson('/technical-office/shortages', ['client_id' => $c->id, 'name' => 'جبس', 'quantity' => 100, 'unit' => 'م2', 'available_qty' => 10])->assertStatus(422);
+        $this->assertEquals(75, ClientMaterial::where('client_id', $c->id)->sole()->quantity);
+    }
+
+    #[Test]
+    public function update_without_note_key_keeps_existing_note(): void
+    {
+        $me = $this->user('technical_office');
+        $c = $this->client($me);
+        $m = $this->material($c, ['note' => 'مهم']);
+
+        $this->actingAs($me, 'web')->patchJson("/technical-office/{$c->id}/materials/{$m->id}", ['name' => 'جبس', 'quantity' => 80, 'unit' => 'م2', 'availability' => 'unavailable'])->assertRedirect();
+        $this->assertSame('مهم', $m->fresh()->note);
+        $this->assertEquals(80, $m->fresh()->quantity);
     }
 
     #[Test]

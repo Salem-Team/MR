@@ -30,19 +30,19 @@ const missing = computed(() => Math.max(0, Number(form.value.quantity || 0) - Nu
 const openShort = () => { form.value = blank(); errors.value = {}; shortDialog.value = true }
 const saveShort = () => router.post('/technical-office/shortages', form.value, { preserveScroll: true, onError: (e) => { errors.value = e }, onSuccess: () => { shortDialog.value = false } })
 
-// إضافة أمر توريد: خامات العميل الناقصة بدون أمر، والكمية ≤ الناقص
+// إضافة أمر توريد: خامات العميل الناقصة بدون أمر (الأمر يغطي كامل الناقص)
 const orderDialog = ref(false)
 const orderClient = ref<number | null>(null)
-const picked = ref<Record<number, { on: boolean; qty: number }>>({})
+const picked = ref<Record<number, boolean>>({})
 const orderErrors = ref('')
 const clientShortages = computed(() => props.shortages.filter(s => s.client_id === orderClient.value && !s.order_number))
 const openOrder = () => { orderClient.value = null; picked.value = {}; orderErrors.value = ''; orderDialog.value = true }
 const pickClient = (id: number) => {
   orderClient.value = id
-  picked.value = Object.fromEntries(props.shortages.filter(s => s.client_id === id && !s.order_number).map(s => [s.id, { on: true, qty: s.missing }]))
+  picked.value = Object.fromEntries(props.shortages.filter(s => s.client_id === id && !s.order_number).map(s => [s.id, true]))
 }
 const saveOrder = () => router.post(`/technical-office/${orderClient.value}/supply-order`, {
-  materials: clientShortages.value.filter(s => picked.value[s.id]?.on).map(s => ({ id: s.id, qty: picked.value[s.id].qty })),
+  materials: clientShortages.value.filter(s => picked.value[s.id]).map(s => s.id),
 }, { preserveScroll: true, onError: (e) => { orderErrors.value = Object.values(e)[0] as string }, onSuccess: () => { orderDialog.value = false } })
 </script>
 
@@ -121,15 +121,15 @@ const saveOrder = () => router.post(`/technical-office/${orderClient.value}/supp
           <VSelect :model-value="orderClient" label="العميل" :items="clients" item-title="name" item-value="id" no-data-text="لا يوجد عملاء في مرحلة الخامات" @update:model-value="pickClient" />
           <VAlert v-if="orderErrors" type="error" variant="tonal" density="compact">{{ orderErrors }}</VAlert>
           <div v-for="s in clientShortages" :key="s.id" class="d-flex align-center gap-3">
-            <VCheckbox v-model="picked[s.id].on" :label="`${s.name} (${s.unit}) — الناقص ${s.missing}`" hide-details class="flex-grow-1" />
-            <VTextField v-model="picked[s.id].qty" type="number" label="الكمية" density="compact" hide-details :disabled="!picked[s.id].on" :max="s.missing" style="max-inline-size: 120px" />
+            <VCheckbox v-model="picked[s.id]" :label="`${s.name} (${s.unit})`" hide-details class="flex-grow-1" />
+            <VTextField label="الناقص" :model-value="s.missing" readonly density="compact" hide-details style="max-inline-size: 120px" />
           </div>
           <div v-if="orderClient && !clientShortages.length" class="text-medium-emphasis">لا توجد خامات ناقصة بدون أمر توريد لهذا العميل</div>
         </VCardText>
         <VCardActions>
           <VSpacer />
           <VBtn @click="orderDialog = false">إلغاء</VBtn>
-          <VBtn color="primary" variant="flat" :disabled="!clientShortages.some(s => picked[s.id]?.on)" @click="saveOrder">حفظ</VBtn>
+          <VBtn color="primary" variant="flat" :disabled="!clientShortages.some(s => picked[s.id])" @click="saveOrder">حفظ</VBtn>
         </VCardActions>
       </VCard>
     </VDialog>
