@@ -82,6 +82,7 @@ class ClientWorkflowLifecycleTest extends TestCase
         (new ClientsImport($user))->import($path);
 
         $c = Client::where('name', 'مستورد')->firstOrFail();
+        $this->assertSame($user->id, $c->assigned_to);
         $this->assertSame(0, ClientAssignment::where('client_id', $c->id)->count());
 
         // العميل الذي لم يبدأ لا يتأثر بالاستيراد التالي: الإنشاء اليدوي بعده يبدأ عادي
@@ -117,5 +118,20 @@ class ClientWorkflowLifecycleTest extends TestCase
         $logs = ClientActivity::where('client_id', $c->id)->where('description', 'like', '%غير جاد%')->get();
         $this->assertCount(1, $logs);
         $this->assertSame($mod->id, $logs[0]->user_id);
+    }
+
+    #[Test]
+    public function failing_start_does_not_abort_client_creation(): void
+    {
+        $this->app->bind(\App\Services\ClientWorkflowService::class, fn () => new class extends \App\Services\ClientWorkflowService {
+            public function start(Client $c): ClientAssignment
+            {
+                throw new \RuntimeException('boom');
+            }
+        });
+
+        $c = $this->client(['name' => 'باقٍ']);
+
+        $this->assertTrue(Client::where('name', 'باقٍ')->whereKey($c->id)->exists());
     }
 }

@@ -85,13 +85,19 @@ class Client extends Model
 
         // المودريتور الأقل عملاً يعيّنه ClientWorkflowService::start بعد الإنشاء؛ هنا فقط البديل إن لم يوجد
         static::creating(function (Client $client) {
-            $client->assigned_to ??= CrmAutoAssignment::nextAssignee($client->tenant_id);
+            // بلا رحلة (استيراد) لا يمر عبر start()، فنعيّن المودريتور الأقل عملاً هنا بنفس القاعدة
+            $client->assigned_to ??= (static::$skipJourneyStart ? app(ClientWorkflowService::class)->assignee('data', $client)?->id : null)
+                ?? CrmAutoAssignment::nextAssignee($client->tenant_id);
         });
 
         // كل عميل جديد (يدوي/API/موقع) يبدأ رحلته؛ الاستيراد يتجاوز بـ $skipJourneyStart
         static::created(function (Client $client) {
             if (! static::$skipJourneyStart && ! $client->isLost()) {
-                app(ClientWorkflowService::class)->start($client);
+                try {
+                    app(ClientWorkflowService::class)->start($client);
+                } catch (\Throwable $e) {
+                    report($e); // فشل بدء الرحلة لا يُسقط إنشاء العميل
+                }
             }
         });
 

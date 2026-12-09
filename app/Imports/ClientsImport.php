@@ -205,11 +205,12 @@ class ClientsImport
         if ($date) {
             $client->created_at = $date;
         }
+        $prev = Client::$skipJourneyStart;
         Client::$skipJourneyStart = true;
         try {
             $client->save();
         } finally {
-            Client::$skipJourneyStart = false;
+            Client::$skipJourneyStart = $prev;
         }
         ClientActivity::log($client->id, $this->user->id, 'client_created', 'تم استيراد العميل من ملف');
 
