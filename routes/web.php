@@ -1251,17 +1251,6 @@ Route::middleware(['auth:web', 'ensure.user.active'])->group(function () {
                 ->name('credit-notes.notify-client')->middleware('can:finance.credit_notes.edit');
             Route::post('credit-notes/{creditNote}/apply', [App\Http\Controllers\Finance\CreditNoteController::class, 'apply'])
                 ->name('credit-notes.apply')->middleware('can:finance.credit_notes.edit');
-            Route::get('price-quotes/{price_quote}/export', [App\Http\Controllers\Finance\PriceQuoteController::class, 'export'])
-                ->name('price-quotes.export')
-                ->middleware('can:finance.price_quotes.view');
-            Route::post('price-quotes/{price_quote}/accept', [App\Http\Controllers\Finance\PriceQuoteController::class, 'accept'])
-                ->name('price-quotes.accept')
-                ->middleware('can:finance.price_quotes.edit');
-            Route::post('price-quotes/{price_quote}/convert-to-contract', [App\Http\Controllers\Finance\PriceQuoteController::class, 'convertToContract'])
-                ->name('price-quotes.convert-to-contract')
-                ->middleware('can:work.contracts.create');
-            Route::resource('price-quotes', App\Http\Controllers\Finance\PriceQuoteController::class)->middleware('can:finance.price_quotes.view');
-
             Route::get('estimates', [App\Http\Controllers\Finance\LegacyFinanceQuoteRedirectController::class, 'estimatesIndex'])->name('estimates.index');
             Route::get('estimates/create', [App\Http\Controllers\Finance\LegacyFinanceQuoteRedirectController::class, 'estimatesCreate'])->name('estimates.create');
             Route::get('estimates/{estimate}', [App\Http\Controllers\Finance\LegacyFinanceQuoteRedirectController::class, 'estimatesShow'])->name('estimates.show');
@@ -1323,6 +1312,18 @@ Route::middleware(['auth:web', 'ensure.user.active'])->group(function () {
                 Route::post('export-queue/{reportType}', [App\Http\Controllers\Finance\ReportController::class, 'exportQueue'])->name('export.queue');
             });
         });
+
+        // عروض الأسعار: صلاحية العرض تكفي دون finance.dashboard.view (دور المحاسب).
+        Route::get('price-quotes/{price_quote}/export', [App\Http\Controllers\Finance\PriceQuoteController::class, 'export'])
+            ->name('price-quotes.export')
+            ->middleware('can:finance.price_quotes.view');
+        Route::post('price-quotes/{price_quote}/accept', [App\Http\Controllers\Finance\PriceQuoteController::class, 'accept'])
+            ->name('price-quotes.accept')
+            ->middleware('can:finance.price_quotes.edit');
+        Route::post('price-quotes/{price_quote}/convert-to-contract', [App\Http\Controllers\Finance\PriceQuoteController::class, 'convertToContract'])
+            ->name('price-quotes.convert-to-contract')
+            ->middleware('can:work.contracts.create');
+        Route::resource('price-quotes', App\Http\Controllers\Finance\PriceQuoteController::class)->middleware('can:finance.price_quotes.view');
     });
 
     // Bind calendar event route parameter (must be before calendar routes that use it)

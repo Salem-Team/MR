@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Services\ClientWorkflowService;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
@@ -41,6 +42,13 @@ class ClientActivity extends Model
         'workflow_closed' => 'رحلة العميل',
         'transferred_to_sales' => 'تحويل للمبيعات',
         'note' => 'ملاحظة',
+    ];
+
+    /** أنواع أنشطة مالية تُخفى عن الأدوار العمياء مالياً (User::isMoneyBlind). */
+    public const FINANCE_ACTIONS = [
+        'contract_created', 'contract_updated', 'contract_deleted', 'contract_emailed',
+        'invoice_created', 'invoice_updated', 'invoice_deleted',
+        'client_file_created', 'client_file_updated',
     ];
 
     public $timestamps = false;
@@ -94,6 +102,13 @@ class ClientActivity extends Model
             'new_value' => $newValue,
             'created_at' => now(),
         ]);
+    }
+
+    /** يحذف الأنشطة المالية وصفوف مرحلة «العرض والعقد» (تسمّى بالوصف لأن workflow_* لا تحمل المرحلة). */
+    public function scopeWithoutFinance($query)
+    {
+        return $query->whereNotIn('action', self::FINANCE_ACTIONS)
+            ->where('description', 'not like', '%«'.ClientWorkflowService::LABELS['offer'].'»%');
     }
 
     public function scopeReverseChronological($query)

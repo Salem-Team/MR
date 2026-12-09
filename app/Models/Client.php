@@ -513,7 +513,7 @@ class Client extends Model
      */
     public function scopeWhereAccessibleToEmployeeViaProjects(Builder $query, User $user): Builder
     {
-        return $query->where(fn ($q) => $q->where('clients.assigned_to', $user->id)->orWhereHas('projects', function ($p) use ($user) {
+        return $query->where(fn ($q) => $q->where('clients.assigned_to', $user->id)->orWhereHas('assignments', fn ($a) => $a->where('user_id', $user->id))->orWhereHas('projects', function ($p) use ($user) {
             $p->where(function ($p2) use ($user) {
                 $p2->where('project_manager_id', $user->id)
                     ->orWhere('created_by', $user->id)
@@ -524,7 +524,7 @@ class Client extends Model
 
     public function isAccessibleToEmployeeViaProjects(User $user): bool
     {
-        return (int) $this->assigned_to === (int) $user->id || $this->projects()
+        return (int) $this->assigned_to === (int) $user->id || $this->assignments()->where('user_id', $user->id)->exists() || $this->projects()
             ->where(function ($p) use ($user) {
                 $p->where('project_manager_id', $user->id)
                     ->orWhere('created_by', $user->id)

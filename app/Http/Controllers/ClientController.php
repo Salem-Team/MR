@@ -173,10 +173,12 @@ class ClientController extends Controller
     {
         $this->authorize('view', $client);
 
+        $user = $request->user();
+        $blind = (bool) $user?->isMoneyBlind(); // الأدوار العمياء مالياً: لا أرقام ولا مفاتيح مالية في الـprops
+
         $client->loadCount([
             'projects',
-            'invoices',
-            'contracts',
+            ...($blind ? [] : ['invoices', 'contracts']),
             'tickets',
             'documents',
         ]);
@@ -244,7 +246,7 @@ class ClientController extends Controller
                 ];
             });
 
-        $invoices = $client->invoices()->latest('invoice_date')->limit(50)->get()->map(function ($inv) {
+        $invoices = $blind ? null : $client->invoices()->latest('invoice_date')->limit(50)->get()->map(function ($inv) {
             return [
                 'id' => $inv->id,
                 'invoice_number' => $inv->invoice_number,
@@ -259,7 +261,7 @@ class ClientController extends Controller
             ];
         });
 
-        $contracts = $client->contracts()->latest()->limit(50)->get()->map(function ($c) {
+        $contracts = $blind ? null : $client->contracts()->latest()->limit(50)->get()->map(function ($c) {
             return [
                 'id' => $c->id,
                 'contract_number' => $c->contract_number,
@@ -288,11 +290,10 @@ class ClientController extends Controller
             ];
         });
 
-        $user = $request->user();
-        $canPriceQuotes = (bool) $user?->can('finance.price_quotes.view');
-        $canEstimates = (bool) $user?->can('finance.estimates.view');
-        $canDeals = (bool) $user?->can('crm.deals.view');
-        $extraProps = ['can_price_quotes' => $canPriceQuotes, 'can_estimates' => $canEstimates, 'can_deals' => $canDeals];
+        $canPriceQuotes = ! $blind && $user?->can('finance.price_quotes.view');
+        $canEstimates = ! $blind && $user?->can('finance.estimates.view');
+        $canDeals = ! $blind && $user?->can('crm.deals.view');
+        $extraProps = $blind ? [] : ['can_price_quotes' => (bool) $canPriceQuotes, 'can_estimates' => (bool) $canEstimates, 'can_deals' => (bool) $canDeals];
         $extraStats = [];
 
         if ($canDeals) {
@@ -340,13 +341,12 @@ class ClientController extends Controller
             ...$extraStats,
             'projects_count' => $client->projects_count,
             'tasks_count' => $tasksCount,
-            'invoices_count' => $client->invoices_count,
-            'contracts_count' => $client->contracts_count,
+            ...($blind ? [] : ['invoices_count' => $client->invoices_count, 'contracts_count' => $client->contracts_count]),
             'tickets_count' => $client->tickets_count,
             'documents_count' => $client->documents_count,
         ];
 
-        $activities = $client->activities()->with('user:id,name')->orderBy('created_at', 'desc')->limit(100)->get()->map(fn ($a) => [
+        $activities = $client->activities()->when($blind, fn ($q) => $q->withoutFinance())->with('user:id,name')->orderBy('created_at', 'desc')->limit(100)->get()->map(fn ($a) => [
             'id' => $a->id,
             'action' => $a->action,
             'description' => $a->description,
@@ -399,8 +399,7 @@ class ClientController extends Controller
             'documents' => $documents,
             'projects' => $projects,
             'tasks' => $tasks,
-            'invoices' => $invoices,
-            'contracts' => $contracts,
+            ...($blind ? [] : ['invoices' => $invoices, 'contracts' => $contracts]),
             'tickets' => $tickets,
             'stats' => $stats,
             'activities' => $activities,
@@ -417,6 +416,7 @@ class ClientController extends Controller
             'sources' => CrmOption::names('lead_source'),
             'priorities' => CrmOption::names('priority'),
             'journey' => $this->journeyPayload($client),
+            'workflow' => $this->workflowPayload($client, $user),
             'sales_owners' => Gate::allows('update', $client) ? $this->salesOwners($client) : [],
             ...$extraProps,
         ]);
@@ -749,6 +749,21 @@ class ClientController extends Controller
     }
 
     /** @return array<int, array{key: string, label: string, completed_at: ?string, note: ?string}> */
+    private function workflowPayload(Client $client, User $user): array
+    {
+        $visible = app(ClientWorkflowService::class)->visibleStages($user);
+
+        return [
+            'steps' => array_map(fn (string $k) => ['key' => $k, 'label' => ClientWorkflowService::LABELS[$k]], $visible),
+            'assignments' => $client->assignments()->whereIn('stage', $visible)->with('user:id,name')->orderBy('id')->get()->map(fn ($a) => [
+                'stage' => $a->stage,
+                'user' => $a->user?->name,
+                'assigned_at' => $a->assigned_at?->toIso8601String(),
+                'completed_at' => $a->completed_at?->toIso8601String(),
+            ])->all(),
+        ];
+    }
+
     private function journeyPayload(Client $client): array
     {
         $rows = $client->journeyStages()->get()->keyBy('stage');

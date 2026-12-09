@@ -18,6 +18,14 @@ class ClientWorkflowService
 
     public const LABELS = ['data' => 'بيانات', 'booking' => 'اتفاق على معاينة', 'visit' => 'معاينة وتصميم', 'materials' => 'الخامات', 'offer' => 'العرض والعقد'];
 
+    /** المراحل التي يراها المستخدم؛ مرحلة العرض والعقد مالية فتُحجب عن الأدوار العمياء مالياً. */
+    public function visibleStages(User $u): array
+    {
+        $keys = array_keys(self::STAGES);
+
+        return $u->isMoneyBlind() ? array_values(array_diff($keys, ['offer'])) : $keys;
+    }
+
     public function start(Client $c): ClientAssignment
     {
         return DB::transaction(function () use ($c) {

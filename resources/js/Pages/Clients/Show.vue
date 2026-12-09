@@ -208,6 +208,8 @@ const documentUploading = ref(false)
 
 const projects = computed(() => props.projects ?? [])
 const tasks = computed(() => props.tasks ?? [])
+const showInvoices = computed(() => props.invoices !== undefined)
+const showContracts = computed(() => props.contracts !== undefined)
 const invoices = computed(() => props.invoices ?? [])
 const priceQuotes = computed(() => props.priceQuotes ?? [])
 const estimates = computed(() => props.estimates ?? [])
@@ -838,7 +840,9 @@ const statCards = computed(() => [
   canDeals.value
     ? { label: 'الصفقات', value: stats.value.deals_count ?? 0, icon: 'tabler-handshake', color: 'primary' }
     : { label: 'المشاريع', value: stats.value.projects_count, icon: 'tabler-folder', color: 'primary' },
-  { label: 'العقود', value: stats.value.contracts_count, icon: 'tabler-certificate', color: 'success' },
+  ...(showContracts.value
+    ? [{ label: 'العقود', value: stats.value.contracts_count, icon: 'tabler-certificate', color: 'success' }]
+    : []),
 ])
 
 const activityDays = computed(() => {
@@ -1074,7 +1078,7 @@ async function toggleQualified(qualified: boolean) {
               {{ stats.tasks_count }}
             </VChip>
           </VTab>
-          <VTab value="invoices" class="premium-tab client-tab-item">
+          <VTab v-if="showInvoices" value="invoices" class="premium-tab client-tab-item">
             <VIcon icon="tabler-file-invoice" class="me-1 me-md-2" size="18" />
             الفواتير
             <VChip v-if="stats.invoices_count" size="x-small" label class="ms-1" color="info">
@@ -1112,7 +1116,7 @@ async function toggleQualified(qualified: boolean) {
               {{ stats.deals_count }}
             </VChip>
           </VTab>
-          <VTab value="contracts" class="premium-tab client-tab-item">
+          <VTab v-if="showContracts" value="contracts" class="premium-tab client-tab-item">
             <VIcon icon="tabler-certificate" class="me-1 me-md-2" size="18" />
             العقود
             <VChip v-if="stats.contracts_count" size="x-small" label class="ms-1" color="success">
@@ -1674,7 +1678,7 @@ async function toggleQualified(qualified: boolean) {
         </VWindowItem>
 
         <!-- Invoices -->
-        <VWindowItem value="invoices">
+        <VWindowItem v-if="showInvoices" value="invoices">
           <VCardText class="client-tab-content pa-4 pa-sm-6 pa-md-8">
             <DsEmptyState
               v-if="!invoices.length"
@@ -1978,7 +1982,7 @@ async function toggleQualified(qualified: boolean) {
           </VCardText>
         </VWindowItem>
 
-        <VWindowItem value="contracts">
+        <VWindowItem v-if="showContracts" value="contracts">
           <VCardText class="client-tab-content pa-4 pa-sm-6 pa-md-8">
             <DsEmptyState
               v-if="!contracts.length"

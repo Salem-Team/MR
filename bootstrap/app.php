@@ -40,6 +40,7 @@ return Application::configure(basePath: dirname(__DIR__))
             \App\Http\Middleware\CacheUpResponse::class,
         ]);
         $middleware->web(append: [
+            \App\Http\Middleware\DenyMoneyBlindFinance::class,
             \App\Http\Middleware\InitializeTenant::class,
             \App\Http\Middleware\SecurityRequestHardening::class,
             \App\Http\Middleware\ThrottleWeb::class,
