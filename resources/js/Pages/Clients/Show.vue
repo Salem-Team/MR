@@ -707,6 +707,8 @@ const activityActionLabels: Record<string, string> = {
   meeting: 'اجتماع',
   follow_up_changed: 'موعد المتابعة',
   journey_updated: 'رحلة العميل',
+  workflow_updated: 'رحلة العميل',
+  workflow_closed: 'رحلة العميل',
   transferred_to_sales: 'تحويل للمبيعات',
   assignment_changed: 'إسناد',
   note: 'ملاحظة',

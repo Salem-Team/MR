@@ -203,15 +203,19 @@ class TechnicalOfficeTest extends TestCase
         foreach (['2d' => 'مخطط-ظاهر', 'contract' => 'عقد-سري', 'pricing' => 'تسعير-سري', 'invoice' => 'فاتورة-سرية', null => 'بلا-نوع'] as $type => $name) {
             ClientDocument::create(['tenant_id' => $c->tenant_id, 'client_id' => $c->id, 'name' => $name, 'filename' => 'a', 'original_filename' => 'a', 'file_path' => 'a', 'file_size' => 1, 'mime_type' => 'application/pdf', 'file_type' => $type ?: null, 'uploaded_by' => $me->id]);
         }
-        foreach (['price_quote_sent' => 'عرض سعر 5000 جنيه', 'payment_received' => 'دفعة 2000', 'contract_signed' => 'عقد 90000', 'journey_updated' => 'فتح مرحلة «العرض والعقد» قيمة 7000'] as $action => $d) {
+        foreach (['price_quote_sent' => 'عرض سعر 5000 جنيه', 'payment_received' => 'دفعة 2000', 'contract_signed' => 'عقد 90000', 'workflow_updated' => 'فتح مرحلة «العرض والعقد» قيمة 7000'] as $action => $d) {
             ClientActivity::log($c->id, $me->id, $action, $d);
         }
-        ClientActivity::log($c->id, $me->id, 'journey_updated', 'أنهى مرحلة «المعاينة»');
+        ClientActivity::log($c->id, $me->id, 'journey_updated', 'تسعير: تم الإنجاز — إجمالي 120000');
+        ClientActivity::log($c->id, $me->id, 'journey_updated', 'مقايسة: تم الإنجاز — 4500');
+        ClientActivity::log($c->id, $me->id, 'workflow_closed', 'أغلق مرحلة «الخامات»: خسارة');
+        ClientActivity::log($c->id, $me->id, 'workflow_updated', 'أعاد تعيين مرحلة «العرض والعقد» إلى المحاسب سامي');
+        ClientActivity::log($c->id, $me->id, 'workflow_updated', 'أنهى مرحلة «المعاينة»');
 
         $res = $this->actingAs($me, 'web')->get("/technical-office/{$c->id}", $this->headers())->assertOk();
         $this->assertSame(['مخطط-ظاهر'], collect($res->json('props.documents'))->pluck('name')->all());
         $descriptions = collect($res->json('props.activities'))->pluck('description')->all();
-        $this->assertContains('أنهى مرحلة «المعاينة»', $descriptions);
+        $this->assertSame(['أنهى مرحلة «المعاينة»'], $descriptions);
         foreach ($descriptions as $d) {
             $this->assertDoesNotMatchRegularExpression('/عرض|دفعة|عقد|\d{4,}/u', preg_replace('/«المعاينة»/u', '', $d));
         }

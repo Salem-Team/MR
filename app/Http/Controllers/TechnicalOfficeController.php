@@ -26,7 +26,7 @@ class TechnicalOfficeController extends Controller
     /** قوائم بيضاء: أي نوع ملف/نشاط خارجها لا يصل للمكتب الفني (file_type نص حر). */
     private const FILE_TYPES = ['2d', '3d', 'site_visit', 'design', 'drawings'];
 
-    private const ACTIVITY_ACTIONS = ['journey_updated', 'supply_order_created', 'supply_order_received', 'supply_order_cancelled', 'client_created', 'transferred_to_sales'];
+    private const ACTIVITY_ACTIONS = ['workflow_updated', 'supply_order_created', 'supply_order_received', 'supply_order_cancelled', 'client_created', 'transferred_to_sales'];
 
     public function index(Request $request): InertiaResponse
     {

@@ -37,6 +37,8 @@ class ClientActivity extends Model
         'meeting' => 'اجتماع',
         'follow_up_changed' => 'موعد المتابعة',
         'journey_updated' => 'رحلة العميل',
+        'workflow_updated' => 'رحلة العميل',
+        'workflow_closed' => 'رحلة العميل',
         'transferred_to_sales' => 'تحويل للمبيعات',
         'note' => 'ملاحظة',
     ];

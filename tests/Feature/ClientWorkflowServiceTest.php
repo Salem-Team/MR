@@ -310,7 +310,7 @@ class ClientWorkflowServiceTest extends TestCase
         $before = $c->activities()->count();
         $this->svc->closeOpen($c, $admin, 'خسارة');
         $this->assertSame(0, $c->assignments()->whereNull('completed_at')->count());
-        $act = $c->activities()->where('action', 'journey_updated')->latest('id')->first();
+        $act = $c->activities()->where('action', 'workflow_closed')->latest('id')->first();
         $this->assertSame($before + 1, $c->activities()->count());
         $this->assertSame($admin->id, $act->user_id);
         $this->assertStringContainsString('خسارة', $act->description);

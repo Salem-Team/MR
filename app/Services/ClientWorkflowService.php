@@ -85,7 +85,7 @@ class ClientWorkflowService
                 throw ValidationException::withMessages(['to' => 'المستخدم غير مناسب لهذه المرحلة']);
             }
             $open->update(['user_id' => $to->id, 'assigned_at' => now()]);
-            $this->sync($c, $open, $by, 'أعاد تعيين المرحلة إلى '.$to->name);
+            $this->sync($c, $open, $by, 'أعاد تعيين مرحلة «'.self::LABELS[$open->stage].'» إلى '.$to->name);
         });
     }
 
@@ -114,7 +114,7 @@ class ClientWorkflowService
             $this->lockClient($c);
             if ($open = $this->lockOpen($c)) {
                 $open->update(['completed_at' => now()]);
-                $this->log($c, $by, 'أغلق مرحلة «'.self::LABELS[$open->stage].'»'.($reason ? ': '.$reason : ''));
+                $this->log($c, $by, 'أغلق مرحلة «'.self::LABELS[$open->stage].'»'.($reason ? ': '.$reason : ''), 'workflow_closed');
             }
         });
     }
@@ -198,8 +198,8 @@ class ClientWorkflowService
         }
     }
 
-    private function log(Client $c, ?User $by, string $description): void
+    private function log(Client $c, ?User $by, string $description, string $action = 'workflow_updated'): void
     {
-        ClientActivity::log($c->id, $by?->id, 'journey_updated', $description);
+        ClientActivity::log($c->id, $by?->id, $action, $description);
     }
 }
