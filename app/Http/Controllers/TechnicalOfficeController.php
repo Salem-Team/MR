@@ -13,6 +13,7 @@ use App\Models\SupplyOrder;
 use App\Models\User;
 use App\Services\ClientWorkflowService;
 use App\Services\NotificationService;
+use App\Support\Exports\CsvFormulaSafe;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -95,7 +96,7 @@ class TechnicalOfficeController extends Controller
     /** استيراد نواقص من Excel: كل الصفوف في معاملة واحدة، وأي صف خاطئ يلغي الاستيراد كله. */
     public function importShortages(Request $request, StockAvailability $stock)
     {
-        $clients = $this->openClients($request->user());
+        $clients = $this->openClientsForScope($request->user());
 
         return $this->importSheet($request, 5, fn ($lines, &$errors) => $this->eachRow($lines, $errors, function ($r) use ($clients, $stock) {
             $client = $this->pickClient($clients, $r[0]);
@@ -106,7 +107,7 @@ class TechnicalOfficeController extends Controller
     /** استيراد طلبات دراسة: صف لكل خامة، والعميل في مرحلة الخامات وبدون خامات (نفس شرط نافذة الإضافة). */
     public function importRequests(Request $request, StockAvailability $stock)
     {
-        $clients = $this->openClients($request->user(), true);
+        $clients = $this->openClientsForScope($request->user(), true);
 
         return $this->importSheet($request, 6, fn ($lines, &$errors) => $this->eachRow($lines, $errors, function ($r) use ($clients, $stock) {
             $client = $this->pickClient($clients, $r[0], 'عميل غير موجود ضمن عملائك في مرحلة الخامات أو لديه خامات بالفعل');
@@ -136,7 +137,7 @@ class TechnicalOfficeController extends Controller
     public function importSupplyOrders(Request $request)
     {
         $user = $request->user();
-        $clients = $this->openClients($user);
+        $clients = $this->openClientsForScope($user);
 
         return $this->importSheet($request, 3, function ($lines, &$errors) use ($clients, $user) {
             $groups = [];
@@ -149,15 +150,24 @@ class TechnicalOfficeController extends Controller
                 if ($found->count() !== 1) {
                     throw ValidationException::withMessages(['material' => $found->isEmpty() ? 'خامة غير موجودة للعميل' : 'اسم الخامة مكرر، استخدم رقم الخامة']);
                 }
+                $material = $found->first();
+                if ($material->availability === 'available' || $material->supply_order_id !== null) {
+                    throw ValidationException::withMessages(['material' => 'خامة غير ناقصة أو عليها أمر توريد بالفعل']);
+                }
                 $groups[$client->id]['client'] = $client;
-                $groups[$client->id]['line'] ??= $line;
-                $groups[$client->id]['ids'][] = $found->first()->id;
+                $groups[$client->id]['lines'][$line] = $material->id;
             });
+            if ($errors) {
+                return $count;
+            }
             foreach ($groups as $g) {
                 try {
-                    $this->placeSupplyOrder($g['client'], $user, array_values(array_unique($g['ids'])));
+                    $this->placeSupplyOrder($g['client'], $user, array_values(array_unique(array_values($g['lines']))));
                 } catch (ValidationException $e) {
-                    $errors[] = "الصف {$g['line']}: ".collect($e->errors())->flatten()->first();
+                    $msg = collect($e->errors())->flatten()->first();
+                    foreach (array_keys($g['lines']) as $line) {
+                        $errors[] = "الصف {$line}: {$msg}";
+                    }
                 }
             }
 
@@ -255,7 +265,7 @@ class TechnicalOfficeController extends Controller
     public function exportShortages(Request $request)
     {
         $rows = $this->shortageQuery($request->user())->with(['client:id,name', 'supplyOrder:id,number,status'])->latest('id')->get()
-            ->map(fn (ClientMaterial $m) => [$m->client?->name, $m->name, $m->unit, (float) $m->quantity, (float) $m->available_qty, max(0, $m->missingQty()), $m->supplyOrder?->number ?? '—', self::ORDER_STATUS[$m->supplyOrder?->status] ?? 'بدون أمر'])->all();
+            ->map(fn (ClientMaterial $m) => $this->safeExportRow([$m->client?->name, $m->name, $m->unit, (float) $m->quantity, (float) $m->available_qty, max(0, $m->missingQty()), $m->supplyOrder?->number ?? '—', self::ORDER_STATUS[$m->supplyOrder?->status] ?? 'بدون أمر']))->all();
 
         return Excel::download(new SimpleTableExport(['العميل', 'الخامة', 'الوحدة', 'المطلوب', 'المتاح', 'الناقص', 'أمر التوريد', 'الحالة'], $rows, 'النواقص'), 'shortages.xlsx');
     }
@@ -263,7 +273,7 @@ class TechnicalOfficeController extends Controller
     public function exportSupplyOrders(Request $request)
     {
         $rows = $this->ordersQuery($request->user())->with('client:id,name')->withCount('materials')->latest('id')->get()
-            ->map(fn ($o) => [$o->number, $o->client?->name, $o->materials_count, $o->requested_at?->toDateString(), self::ORDER_STATUS[$o->status] ?? $o->status])->all();
+            ->map(fn ($o) => $this->safeExportRow([$o->number, $o->client?->name, $o->materials_count, $o->requested_at?->toDateString(), self::ORDER_STATUS[$o->status] ?? $o->status]))->all();
 
         return Excel::download(new SimpleTableExport(['رقم الأمر', 'العميل', 'عدد الخامات', 'تاريخ الطلب', 'الحالة'], $rows, 'أوامر التوريد'), 'supply-orders.xlsx');
     }
@@ -274,10 +284,10 @@ class TechnicalOfficeController extends Controller
         $rows = ClientAssignment::query()->with('client')->whereNull('completed_at')->where('stage', 'materials')
             ->when(! $user->isSuperAdminOrAdmin(), fn ($b) => $b->where('user_id', $user->id))
             ->latest('assigned_at')->get()->filter(fn ($a) => $a->client)
-            ->map(fn ($a) => [
+            ->map(fn ($a) => $this->safeExportRow([
                 $a->client->name, $a->client->phone, implode(' · ', array_filter([$a->client->unit_type, $a->client->unit_area])),
                 $a->assigned_at?->toDateString(), $a->client->materials()->count(), $a->client->materials()->where('availability', '!=', 'available')->count(),
-            ])->values()->all();
+            ]))->values()->all();
 
         return Excel::download(new SimpleTableExport(['العميل', 'الموبايل', 'الوحدة', 'تاريخ الاستلام', 'الخامات', 'النواقص'], $rows, 'طلبات الدراسة'), 'study-requests.xlsx');
     }
@@ -286,7 +296,7 @@ class TechnicalOfficeController extends Controller
     {
         $this->guard($client, $request->user());
         $rows = $client->materials()->orderBy('id')->get()->values()
-            ->map(fn (ClientMaterial $m, $i) => [$i + 1, $m->name, $m->unit, (float) $m->quantity, (float) $m->available_qty, max(0, $m->missingQty()), self::AVAIL_LABEL[$m->availability] ?? $m->availability])->all();
+            ->map(fn (ClientMaterial $m, $i) => $this->safeExportRow([$i + 1, $m->name, $m->unit, (float) $m->quantity, (float) $m->available_qty, max(0, $m->missingQty()), self::AVAIL_LABEL[$m->availability] ?? $m->availability]))->all();
 
         return Excel::download(new SimpleTableExport(['#', 'الخامة', 'الوحدة', 'الكمية المطلوبة', 'الكمية المتاحة', 'الناقص', 'حالة التوفر'], $rows, 'حصر الخامات'), "study-{$client->id}.xlsx");
     }
@@ -439,13 +449,13 @@ class TechnicalOfficeController extends Controller
     private function shortageQuery(User $user)
     {
         return ClientMaterial::query()->where('availability', '!=', 'available')
-            ->when(! $user->isSuperAdminOrAdmin(), fn ($b) => $b->whereIn('client_id', $this->openClients($user)->pluck('id')));
+            ->when(! $user->isSuperAdminOrAdmin(), fn ($b) => $b->whereIn('client_id', $this->openClientsForScope($user)->pluck('id')));
     }
 
     private function ordersQuery(User $user)
     {
         return SupplyOrder::query()
-            ->when(! $user->isSuperAdminOrAdmin(), fn ($b) => $b->whereIn('client_id', $this->openClients($user)->pluck('id')));
+            ->when(! $user->isSuperAdminOrAdmin(), fn ($b) => $b->whereIn('client_id', $this->openClientsForScope($user)->pluck('id')));
     }
 
     /** رقم SO-{سنة}-{تسلسل} من أكبر تسلسل موجود؛ يعيد المحاولة عند تعارض unique(tenant_id, number). */
@@ -468,14 +478,32 @@ class TechnicalOfficeController extends Controller
         }
     }
 
-    /** عملاء مرحلة الخامات المفتوحة المرئيون للمستخدم (id واسم فقط). */
-    private function openClients(User $user, bool $withoutMaterials = false)
+    private function openClientsQuery(User $user, bool $withoutMaterials = false)
     {
         return ClientAssignment::query()->with('client:id,name')->whereNull('completed_at')->where('stage', 'materials')
             ->when(! $user->isSuperAdminOrAdmin(), fn ($b) => $b->where('user_id', $user->id))
             ->when($withoutMaterials, fn ($b) => $b->whereDoesntHave('client.materials'))
-            ->latest('assigned_at')->limit(200)->get()->filter(fn ($a) => $a->client)
+            ->latest('assigned_at');
+    }
+
+    /** عملاء مرحلة الخامات للقوائم (حد ٢٠٠). */
+    private function openClients(User $user, bool $withoutMaterials = false)
+    {
+        return $this->openClientsQuery($user, $withoutMaterials)->limit(200)->get()->filter(fn ($a) => $a->client)
             ->map(fn ($a) => ['id' => $a->client->id, 'name' => $a->client->name])->unique('id')->values();
+    }
+
+    /** كل العملاء المفتوحين في المرحلة — للاستيراد والتصدير (بدون حد). */
+    private function openClientsForScope(User $user, bool $withoutMaterials = false)
+    {
+        return $this->openClientsQuery($user, $withoutMaterials)->get()->filter(fn ($a) => $a->client)
+            ->map(fn ($a) => ['id' => $a->client->id, 'name' => $a->client->name])->unique('id')->values();
+    }
+
+    /** @param  array<int, mixed>  $row */
+    private function safeExportRow(array $row): array
+    {
+        return array_map(fn ($v) => is_string($v) ? CsvFormulaSafe::neutralize($v) : $v, $row);
     }
 
     private function clientFromInput(Request $request): Client

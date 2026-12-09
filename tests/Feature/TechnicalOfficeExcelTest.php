@@ -241,11 +241,28 @@ class TechnicalOfficeExcelTest extends TestCase
         ])]);
 
         $err = session('errors')->first('file');
-        foreach ([3, 4, 5] as $line) {
+        foreach ([3, 4, 5, 6] as $line) {
             $this->assertStringContainsString("الصف {$line}", $err);
         }
+        $this->assertStringNotContainsString('الصف 2', $err);
         $this->assertSame(1, SupplyOrder::withoutGlobalScopes()->count());
         $this->assertNull($ok->fresh()->supply_order_id);
+    }
+
+    #[Test]
+    public function export_scopes_all_open_clients_and_neutralizes_formula_cells(): void
+    {
+        $me = $this->user('technical_office');
+        for ($i = 0; $i < 200; $i++) {
+            $this->client($me, "bulk{$i}");
+        }
+        $beyond = $this->client($me, 'العميل-٢٠١');
+        $this->material($beyond, ['name' => '=1+1']);
+
+        $rows = $this->sheet($this->actingAs($me, 'web')->get('/technical-office/shortages/export'));
+        $this->assertContains('العميل-٢٠١', array_column(array_slice($rows, 1), 0));
+        $formulaRow = collect(array_slice($rows, 1))->first(fn ($r) => ($r[0] ?? null) === 'العميل-٢٠١');
+        $this->assertSame("'=1+1", $formulaRow[1]);
     }
 
     #[Test]
