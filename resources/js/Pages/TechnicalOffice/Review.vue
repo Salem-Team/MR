@@ -76,11 +76,12 @@ const stageLabel = (s: string) => (s === 'done' ? 'مكتملة' : s === 'curren
       </div>
       <div class="d-flex flex-wrap align-center gap-2">
         <VTextField v-model="search" placeholder="بحث داخل الدراسة" prepend-inner-icon="tabler-search" density="compact" hide-details style="min-inline-size: 220px" />
-        <VTooltip v-for="b in [['Excel', 'tabler-file-spreadsheet'], ['طباعة', 'tabler-printer'], ['تصدير', 'tabler-download']]" :key="b[0]" text="قريباً">
+        <VTooltip v-for="b in [['طباعة', 'tabler-printer'], ['تصدير', 'tabler-download']]" :key="b[0]" text="قريباً">
           <template #activator="{ props: tip }">
             <span v-bind="tip"><VBtn disabled variant="tonal" :prepend-icon="b[1]">{{ b[0] }}</VBtn></span>
           </template>
         </VTooltip>
+        <VBtn variant="tonal" prepend-icon="tabler-file-export" :href="`${base}/export`">تصدير Excel</VBtn>
         <VBtn color="primary" variant="tonal" prepend-icon="tabler-truck-delivery" :disabled="!hasShortageWithoutOrder" @click="requestOrder">طلب أمر توريد</VBtn>
         <VBtn color="primary" prepend-icon="tabler-plus" @click="openDialog()">إضافة خامة</VBtn>
       </div>

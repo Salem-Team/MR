@@ -30,6 +30,16 @@ const missing = computed(() => Math.max(0, Number(form.value.quantity || 0) - Nu
 const openShort = () => { form.value = blank(); errors.value = {}; shortDialog.value = true }
 const saveShort = () => router.post('/technical-office/shortages', form.value, { preserveScroll: true, onError: (e) => { errors.value = e }, onSuccess: () => { shortDialog.value = false } })
 
+// استيراد Excel: أي صف خاطئ يلغي الاستيراد كله ويُعرض رقم الصف
+const fileInput = ref<HTMLInputElement | null>(null)
+const importErrors = ref('')
+const importFile = (e: Event) => {
+  const file = (e.target as HTMLInputElement).files?.[0]
+  if (!file) return
+  importErrors.value = ''
+  router.post('/technical-office/shortages/import', { file }, { forceFormData: true, preserveScroll: true, onError: (err) => { importErrors.value = Object.values(err)[0] as string }, onFinish: () => { if (fileInput.value) fileInput.value.value = '' } })
+}
+
 // إضافة أمر توريد: خامات العميل الناقصة بدون أمر (الأمر يغطي كامل الناقص)
 const orderDialog = ref(false)
 const orderClient = ref<number | null>(null)
@@ -58,7 +68,14 @@ const saveOrder = () => router.post(`/technical-office/${orderClient.value}/supp
     </VTabs>
 
     <VCard v-if="current === 'shortages'">
-      <VCardTitle class="d-flex justify-end"><VBtn color="primary" prepend-icon="tabler-plus" @click="openShort">إضافة نقص</VBtn></VCardTitle>
+      <VCardTitle class="d-flex justify-end gap-2">
+        <VBtn variant="tonal" prepend-icon="tabler-file-export" href="/technical-office/shortages/export">تصدير Excel</VBtn>
+        <VBtn variant="tonal" prepend-icon="tabler-file-import" @click="fileInput?.click()">استيراد Excel</VBtn>
+        <VBtn variant="text" prepend-icon="tabler-download" href="/technical-office/shortages/template">نموذج الاستيراد</VBtn>
+        <input ref="fileInput" type="file" accept=".xlsx,.xls,.csv" hidden @change="importFile">
+        <VBtn color="primary" prepend-icon="tabler-plus" @click="openShort">إضافة نقص</VBtn>
+      </VCardTitle>
+      <VAlert v-if="importErrors" type="error" variant="tonal" class="ma-4" closable style="white-space: pre-line" @click:close="importErrors = ''">{{ importErrors }}</VAlert>
       <VTable>
         <thead>
           <tr><th>العميل</th><th>الخامة</th><th>الوحدة</th><th>المطلوب</th><th>الناقص</th><th>أمر التوريد</th><th>الحالة</th></tr>
@@ -76,7 +93,10 @@ const saveOrder = () => router.post(`/technical-office/${orderClient.value}/supp
     </VCard>
 
     <VCard v-else>
-      <VCardTitle class="d-flex justify-end"><VBtn color="primary" prepend-icon="tabler-plus" @click="openOrder">إضافة أمر توريد</VBtn></VCardTitle>
+      <VCardTitle class="d-flex justify-end gap-2">
+        <VBtn variant="tonal" prepend-icon="tabler-file-export" href="/technical-office/supply-orders/export">تصدير Excel</VBtn>
+        <VBtn color="primary" prepend-icon="tabler-plus" @click="openOrder">إضافة أمر توريد</VBtn>
+      </VCardTitle>
       <VTable>
         <thead>
           <tr><th>رقم الأمر</th><th>العميل</th><th>عدد الخامات</th><th>تاريخ الطلب</th><th>الحالة</th><th /></tr>

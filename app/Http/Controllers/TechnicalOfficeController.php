@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Contracts\StockAvailability;
+use App\Exports\SimpleTableExport;
 use App\Models\Client;
 use App\Models\ClientActivity;
 use App\Models\ClientAssignment;
@@ -15,16 +16,23 @@ use App\Services\NotificationService;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response as InertiaResponse;
+use Maatwebsite\Excel\Concerns\ToArray;
+use Maatwebsite\Excel\Facades\Excel;
 
 /** المكتب الفني: لا يعرض ولا يقبل أي أسعار أو بيانات مالية. */
 class TechnicalOfficeController extends Controller
 {
     /** قوائم بيضاء: أي نوع ملف/نشاط خارجها لا يصل للمكتب الفني (file_type نص حر). */
     private const FILE_TYPES = ['2d', '3d', 'site_visit', 'design', 'drawings'];
+
+    private const ORDER_STATUS = ['requested' => 'مطلوب', 'ordered' => 'تم الطلب من المورد', 'received' => 'تم الاستلام', 'cancelled' => 'ملغي'];
+
+    private const AVAIL_LABEL = ['available' => 'متوفر', 'partial' => 'متوفر جزئياً', 'unavailable' => 'غير متوفر'];
 
     private const ACTIVITY_ACTIONS = ['workflow_updated', 'supply_order_created', 'supply_order_received', 'supply_order_cancelled', 'client_created', 'transferred_to_sales'];
 
@@ -67,17 +75,113 @@ class TechnicalOfficeController extends Controller
     /** إضافة نقص: الحالة مشتقة من الكميات، وخامة بنفس الاسم والوحدة للعميل تُحدَّث بدل التكرار. */
     public function storeShortage(Request $request, StockAvailability $stock)
     {
-        $client = $this->clientFromInput($request);
-        $qty = $request->input('available_qty');
-        $request->merge(['availability' => is_numeric($qty) && $qty <= 0 ? 'unavailable' : 'partial']);
-        $data = $this->materialData($request, $stock, $client);
+        $this->upsertShortage($this->clientFromInput($request), $request->all(), $stock);
+
+        return back();
+    }
+
+    private function upsertShortage(Client $client, array $input, StockAvailability $stock): void
+    {
+        $qty = $input['available_qty'] ?? null;
+        $input['availability'] = is_numeric($qty) && $qty <= 0 ? 'unavailable' : 'partial';
+        $data = $this->materialDataFrom($input, $stock, $client);
         $existing = $client->materials()->where('name', $data['name'])->where('unit', $data['unit'])->first();
         if ($existing?->supply_order_id) {
             throw ValidationException::withMessages(['name' => 'الخامة عليها أمر توريد بالفعل ولا يمكن تعديل كمياتها']);
         }
         $existing ? $existing->update($data) : $client->materials()->create($data);
+    }
 
-        return back();
+    /** استيراد نواقص من Excel: كل الصفوف في معاملة واحدة، وأي صف خاطئ يلغي الاستيراد كله. */
+    public function importShortages(Request $request, StockAvailability $stock)
+    {
+        $request->validate(['file' => ['required', 'file', 'mimes:xlsx,xls,csv', 'max:10240']]);
+        $user = $request->user();
+        $clients = $this->openClients($user);
+        $rows = Excel::toArray(new class implements ToArray
+        {
+            public function array(array $array): void {}
+        }, $request->file('file'))[0] ?? [];
+        array_shift($rows); // سطر العناوين
+
+        $errors = [];
+        $count = 0;
+        DB::transaction(function () use ($rows, $clients, $stock, &$errors, &$count) {
+            foreach ($rows as $i => $r) {
+                $r = array_map(fn ($v) => is_string($v) ? trim($v) : $v, array_pad($r, 5, null));
+                if (collect($r)->every(fn ($v) => $v === null || $v === '')) {
+                    continue;
+                }
+                $line = $i + 2;
+                $key = (string) $r[0];
+                $matches = $clients->filter(fn ($c) => (string) $c['id'] === $key || $c['name'] === $key)->values();
+                if ($matches->count() !== 1) {
+                    $errors[] = "الصف {$line}: ".($matches->isEmpty() ? 'عميل غير موجود ضمن عملائك في مرحلة الخامات' : 'اسم العميل مكرر، استخدم رقم العميل');
+
+                    continue;
+                }
+                $client = Client::findOrFail($matches[0]['id']);
+                try {
+                    $this->upsertShortage($client, ['name' => $r[1], 'unit' => $r[2], 'quantity' => $r[3], 'available_qty' => $r[4] ?? 0], $stock);
+                    $count++;
+                } catch (ValidationException $e) {
+                    $errors[] = "الصف {$line}: ".collect($e->errors())->flatten()->first();
+                }
+            }
+            if ($count === 0 && ! $errors) {
+                $errors[] = 'الملف لا يحتوي على صفوف';
+            }
+            if ($errors) {
+                throw ValidationException::withMessages(['file' => implode("
+", $errors)]);
+            }
+        });
+
+        return back()->with('success', "تم استيراد {$count} صف");
+    }
+
+    public function shortagesTemplate()
+    {
+        return Excel::download(new SimpleTableExport(['العميل', 'الخامة', 'الوحدة', 'المطلوب', 'المتاح'], [['اسم العميل', 'جبس', 'م2', 100, 40]], 'نواقص'), 'shortages-template.xlsx');
+    }
+
+    public function exportShortages(Request $request)
+    {
+        $rows = $this->shortageQuery($request->user())->with(['client:id,name', 'supplyOrder:id,number,status'])->latest('id')->get()
+            ->map(fn (ClientMaterial $m) => [$m->client?->name, $m->name, $m->unit, (float) $m->quantity, (float) $m->available_qty, max(0, $m->missingQty()), $m->supplyOrder?->number ?? '—', self::ORDER_STATUS[$m->supplyOrder?->status] ?? 'بدون أمر'])->all();
+
+        return Excel::download(new SimpleTableExport(['العميل', 'الخامة', 'الوحدة', 'المطلوب', 'المتاح', 'الناقص', 'أمر التوريد', 'الحالة'], $rows, 'النواقص'), 'shortages.xlsx');
+    }
+
+    public function exportSupplyOrders(Request $request)
+    {
+        $rows = $this->ordersQuery($request->user())->with('client:id,name')->withCount('materials')->latest('id')->get()
+            ->map(fn ($o) => [$o->number, $o->client?->name, $o->materials_count, $o->requested_at?->toDateString(), self::ORDER_STATUS[$o->status] ?? $o->status])->all();
+
+        return Excel::download(new SimpleTableExport(['رقم الأمر', 'العميل', 'عدد الخامات', 'تاريخ الطلب', 'الحالة'], $rows, 'أوامر التوريد'), 'supply-orders.xlsx');
+    }
+
+    public function exportRequests(Request $request)
+    {
+        $user = $request->user();
+        $rows = ClientAssignment::query()->with('client')->whereNull('completed_at')->where('stage', 'materials')
+            ->when(! $user->isSuperAdminOrAdmin(), fn ($b) => $b->where('user_id', $user->id))
+            ->latest('assigned_at')->get()->filter(fn ($a) => $a->client)
+            ->map(fn ($a) => [
+                $a->client->name, $a->client->phone, implode(' · ', array_filter([$a->client->unit_type, $a->client->unit_area])),
+                $a->assigned_at?->toDateString(), $a->client->materials()->count(), $a->client->materials()->where('availability', '!=', 'available')->count(),
+            ])->values()->all();
+
+        return Excel::download(new SimpleTableExport(['العميل', 'الموبايل', 'الوحدة', 'تاريخ الاستلام', 'الخامات', 'النواقص'], $rows, 'طلبات الدراسة'), 'study-requests.xlsx');
+    }
+
+    public function exportReview(Request $request, Client $client)
+    {
+        $this->guard($client, $request->user());
+        $rows = $client->materials()->orderBy('id')->get()->values()
+            ->map(fn (ClientMaterial $m, $i) => [$i + 1, $m->name, $m->unit, (float) $m->quantity, (float) $m->available_qty, max(0, $m->missingQty()), self::AVAIL_LABEL[$m->availability] ?? $m->availability])->all();
+
+        return Excel::download(new SimpleTableExport(['#', 'الخامة', 'الوحدة', 'الكمية المطلوبة', 'الكمية المتاحة', 'الناقص', 'حالة التوفر'], $rows, 'حصر الخامات'), "study-{$client->id}.xlsx");
     }
 
     public function show(Request $request, Client $client): InertiaResponse
@@ -218,6 +322,19 @@ class TechnicalOfficeController extends Controller
         return Inertia::render('TechnicalOffice/Shortages', ['shortages' => $shortages, 'orders' => $orders, 'clients' => $this->openClients($request->user()), 'tab' => $request->query('tab') === 'orders' ? 'orders' : 'shortages']);
     }
 
+    /** نواقص يراها المستخدم: الأدمن الكل، وغيره عملاؤه المفتوحون فقط (التصدير لا يوسع ما تعرضه الصفحة). */
+    private function shortageQuery(User $user)
+    {
+        return ClientMaterial::query()->where('availability', '!=', 'available')
+            ->when(! $user->isSuperAdminOrAdmin(), fn ($b) => $b->whereIn('client_id', $this->openClients($user)->pluck('id')));
+    }
+
+    private function ordersQuery(User $user)
+    {
+        return SupplyOrder::query()
+            ->when(! $user->isSuperAdminOrAdmin(), fn ($b) => $b->whereIn('client_id', $this->openClients($user)->pluck('id')));
+    }
+
     /** رقم SO-{سنة}-{تسلسل} من أكبر تسلسل موجود؛ يعيد المحاولة عند تعارض unique(tenant_id, number). */
     private function createOrder(Client $client, User $user): SupplyOrder
     {
@@ -265,15 +382,21 @@ class TechnicalOfficeController extends Controller
 
     private function materialData(Request $request, StockAvailability $stock, Client $client): array
     {
-        $data = $request->validate([
+        return $this->materialDataFrom($request->all(), $stock, $client);
+    }
+
+    private function materialDataFrom(array $input, StockAvailability $stock, Client $client): array
+    {
+        $partial = ($input['availability'] ?? null) === 'partial';
+        $data = Validator::make($input, [
             'name' => ['required', 'string', 'max:255'],
             'spec' => ['nullable', 'string', 'max:255'],
             'quantity' => ['required', 'numeric', 'gt:0'],
             'unit' => ['required', 'string', 'max:50'],
             'availability' => ['required', 'in:available,partial,unavailable'],
-            'available_qty' => [Rule::requiredIf($request->input('availability') === 'partial'), 'nullable', 'numeric', 'min:0', ...($request->input('availability') === 'partial' ? ['gt:0', 'lt:quantity'] : [])],
+            'available_qty' => [Rule::requiredIf($partial), 'nullable', 'numeric', 'min:0', ...($partial ? ['gt:0', 'lt:quantity'] : [])],
             'note' => ['nullable', 'string', 'max:1000'],
-        ]);
+        ])->validate();
 
         // المخزون لو مربوط يحدد الكمية المتاحة والحالة، وإلا تُدخل يدوياً.
         $qty = $stock->availableQty($data['name'], $data['unit'], (int) $client->tenant_id);
