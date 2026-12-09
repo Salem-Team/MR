@@ -76,6 +76,8 @@ class AppServiceProvider extends ServiceProvider
         $this->app->singleton(FortifyLoginResponseContract::class, \App\Http\Responses\Fortify\LoginResponse::class);
         $this->app->singleton(FortifyTwoFactorLoginResponseContract::class, \App\Http\Responses\Fortify\TwoFactorLoginResponse::class);
 
+        $this->app->bind(\App\Contracts\StockAvailability::class, \App\Services\NullStockAvailability::class);
+
         // Register Finance Services
         $this->app->singleton(\App\Services\Finance\JournalEntryService::class);
         $this->app->singleton(\App\Services\Finance\AutoEntryService::class);

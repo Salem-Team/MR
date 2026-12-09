@@ -736,6 +736,19 @@ Route::middleware(['auth:web', 'ensure.user.active'])->group(function () {
         ->name('user-invites.store')
         ->middleware('can:settings.roles.edit');
 
+    // المكتب الفني — موديول مستقل؛ الحماية الدقيقة (مسؤول المرحلة) داخل المتحكم
+    Route::prefix('technical-office')->name('technical-office.')->middleware('can:workflow.materials.manage')->group(function () {
+        $c = \App\Http\Controllers\TechnicalOfficeController::class;
+        Route::get('/', [$c, 'index'])->name('index');
+        Route::get('shortages', [$c, 'shortages'])->name('shortages');
+        Route::patch('supply-orders/{order}', [$c, 'updateSupplyOrder'])->name('supply-orders.update')->whereNumber('order');
+        Route::get('{client}', [$c, 'show'])->name('show')->whereNumber('client');
+        Route::post('{client}/materials', [$c, 'storeMaterial'])->name('materials.store')->whereNumber('client');
+        Route::patch('{client}/materials/{material}', [$c, 'updateMaterial'])->name('materials.update')->whereNumber(['client', 'material']);
+        Route::post('{client}/supply-order', [$c, 'supplyOrder'])->name('supply-order')->whereNumber('client');
+        Route::post('{client}/complete', [$c, 'complete'])->name('complete')->whereNumber('client');
+    });
+
     // CRM Deals — عرض عبر middleware؛ إنشاء/تعديل/حذف عبر authorize في المتحكم
     Route::prefix('crm')->name('crm.')->middleware('can:crm.deals.view')->group(function () {
         Route::get('deals', [\App\Http\Controllers\Crm\DealController::class, 'index'])->name('deals.index');

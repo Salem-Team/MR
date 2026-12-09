@@ -29,6 +29,17 @@ export default [
     ],
   },
 
+  // ─── المكتب الفني (موديول مستقل) ─────────────────────────────────────
+  {
+    title: 'المكتب الفني',
+    icon: { icon: 'tabler-building-factory-2' },
+    children: [
+      { title: 'طلبات الدراسة', to: '/technical-office', icon: { icon: 'tabler-clipboard-list' }, permission: 'workflow.materials.manage' },
+      { title: 'طلبات أمر التوريد', to: '/technical-office/shortages?tab=orders', icon: { icon: 'tabler-truck-delivery' }, permission: 'workflow.materials.manage' },
+      { title: 'النواقص', to: '/technical-office/shortages', icon: { icon: 'tabler-alert-triangle' }, permission: 'workflow.materials.manage' },
+    ],
+  },
+
   // ─── 3. إدارة العمل ─────────────────────────────────────────────────
   {
     title: 'إدارة العمل',
