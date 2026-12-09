@@ -113,6 +113,20 @@ class TechnicalOfficeTest extends TestCase
     }
 
     #[Test]
+    public function technical_office_completes_materials_via_workflow_route_with_same_shortage_guard(): void
+    {
+        $me = $this->user('technical_office');
+        $c = $this->client($me);
+        $this->material($c);
+
+        $this->actingAs($me, 'web')->postJson("/leads/{$c->id}/workflow/complete", ['stage' => 'materials'])->assertStatus(422);
+        $this->actingAs($me, 'web')->postJson("/technical-office/{$c->id}/supply-order")->assertRedirect();
+        $this->actingAs($me, 'web')->postJson("/leads/{$c->id}/workflow/complete", ['stage' => 'materials'])->assertRedirect();
+
+        $this->assertNotNull(ClientAssignment::where('client_id', $c->id)->where('stage', 'materials')->value('completed_at'));
+    }
+
+    #[Test]
     public function supply_order_covers_only_short_items_once(): void
     {
         $me = $this->user('technical_office');

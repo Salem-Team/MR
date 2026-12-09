@@ -60,7 +60,7 @@ const save = () => {
 
 const orderErrors = ref('')
 const requestOrder = () => router.post(`${base}/supply-order`, {}, { preserveScroll: true, onError: (e) => { orderErrors.value = Object.values(e)[0] as string } })
-const complete = () => router.post(`${base}/complete`)
+const complete = () => router.post(`/leads/${props.client.id}/workflow/complete`, { stage: 'materials' }, { onSuccess: () => router.visit('/technical-office') })
 const hasShortageWithoutOrder = computed(() => props.materials.some(m => m.availability !== 'available' && !m.supply_order_id))
 const stageColor = (s: string) => (s === 'done' ? 'success' : s === 'current' ? 'primary' : 'secondary')
 const stageLabel = (s: string) => (s === 'done' ? 'مكتملة' : s === 'current' ? 'جاري العمل' : 'قادم')
