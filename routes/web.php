@@ -793,7 +793,6 @@ Route::middleware(['auth:web', 'ensure.user.active'])->group(function () {
             ->name('unqualify')->middleware('can:clients.edit');
         Route::post('/{client}/transfer-to-sales', [ClientController::class, 'transferToSales'])
             ->name('transfer-to-sales')->middleware('can:clients.edit');
-        Route::post('/{client}/activities', [ClientController::class, 'storeActivity'])
         Route::post('/{client}/workflow/complete', [ClientController::class, 'completeStage'])
             ->name('workflow.complete')->middleware('can:clients.view');
         Route::post('/{client}/workflow/reassign', [ClientController::class, 'reassignStage'])
@@ -802,6 +801,7 @@ Route::middleware(['auth:web', 'ensure.user.active'])->group(function () {
             ->name('workflow.rewind')->middleware('can:clients.view');
         Route::post('/{client}/workflow/start', [ClientController::class, 'startJourney'])
             ->name('workflow.start')->middleware('can:clients.view');
+        Route::post('/{client}/activities', [ClientController::class, 'storeActivity'])
             ->name('activities.store')->middleware('can:clients.edit');
         Route::post('/{client}/notes', [ClientController::class, 'storeNote'])
             ->name('notes.store')->middleware('can:clients.edit');

@@ -624,14 +624,8 @@ class ClientController extends Controller
             'visit_at' => ['nullable', 'date'],
         ]);
 
-        DB::transaction(function () use ($client, $data, $workflow) {
-            $open = $client->assignments()->whereNull('completed_at')->latest('id')->first();
-            if ($open && $open->stage === 'booking' && ($data['stage'] ?? 'booking') === 'booking' && ! empty($data['visit_at'])) {
-                // يُرجَع مع أي رفض لاحق (403/422) لأن الاستثناء يلغي المعاملة
-                $open->update(['meta' => [...($open->meta ?? []), 'visit_at' => $data['visit_at']]]);
-            }
-            $workflow->complete($client, auth()->user(), $data['stage'] ?? null);
-        });
+        $meta = ($data['stage'] ?? 'booking') === 'booking' && ! empty($data['visit_at']) ? ['visit_at' => $data['visit_at']] : [];
+        $workflow->complete($client, auth()->user(), $data['stage'] ?? null, $meta);
         ClientService::forgetIndexStatsCache();
 
         return back()->with('success', 'تم إنهاء المرحلة');
@@ -642,7 +636,7 @@ class ClientController extends Controller
         $this->authorize('view', $client);
         $data = $request->validate(['user_id' => ['required', 'integer']]);
 
-        $workflow->reassign($client, User::query()->withoutGlobalScope('tenant')->findOrFail($data['user_id']), auth()->user());
+        $workflow->reassign($client, User::query()->withoutGlobalScope('tenant')->where('tenant_id', $client->tenant_id)->findOrFail($data['user_id']), auth()->user());
         ClientService::forgetIndexStatsCache();
 
         return back()->with('success', 'تم تغيير المسؤول');
@@ -651,7 +645,7 @@ class ClientController extends Controller
     public function rewindStage(Request $request, Client $client, ClientWorkflowService $workflow): RedirectResponse
     {
         $this->authorize('view', $client);
-        $data = $request->validate(['stage' => ['required', 'string']]);
+        $data = $request->validate(['stage' => ['required', Rule::in(array_keys(ClientWorkflowService::STAGES))]]);
 
         $workflow->rewind($client, $data['stage'], auth()->user());
         ClientService::forgetIndexStatsCache();
@@ -659,13 +653,13 @@ class ClientController extends Controller
         return back()->with('success', 'تم إرجاع العميل للمرحلة');
     }
 
-    /** بدء الرحلة (مرحلة البيانات): للأدمن والمودريتور فقط. */
+    /** بدء الرحلة (مرحلة البيانات): للأدمن ومن يملك clients.create (المودريتور). */
     public function startJourney(Request $request, Client $client, ClientWorkflowService $workflow): RedirectResponse
     {
         $this->authorize('view', $client);
         $request->validate(['stage' => ['nullable', Rule::in(['data'])]]);
         $user = auth()->user();
-        abort_unless($user->isSuperAdminOrAdmin() || $user->role === 'moderator', 403);
+        abort_unless($user->isSuperAdminOrAdmin() || $user->can('clients.create'), 403);
 
         $workflow->start($client);
         ClientService::forgetIndexStatsCache();

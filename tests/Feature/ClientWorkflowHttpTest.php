@@ -198,4 +198,20 @@ class ClientWorkflowHttpTest extends TestCase
         $this->postJson(route('clients.workflow.start', $c), ['stage' => 'data'], $this->headers())->assertRedirect();
         $this->assertSame(['data'], $this->openStages($c));
     }
+
+    #[Test]
+    public function cross_tenant_reassign_target_and_client_are_rejected(): void
+    {
+        $other = Tenant::create(['name' => 'آخر', 'slug' => 'o'.uniqid(), 'status' => 'active']);
+        $foreign = User::factory()->create(['role' => 'sales', 'status' => 'active', 'tenant_id' => $other->id]);
+        $c = $this->client();
+        $this->open($c, 'booking', $this->user('sales'));
+        $admin = $this->user('admin');
+        $this->actingAs($admin, 'web');
+
+        $this->postJson(route('clients.workflow.reassign', $c), ['user_id' => $foreign->id], $this->headers())->assertStatus(404);
+
+        $foreignClient = Client::withoutGlobalScopes()->create(['tenant_id' => $other->id, 'name' => 'غريب', 'email' => uniqid().'@example.com', 'status' => 'prospect']);
+        $this->postJson(route('clients.workflow.start', $foreignClient), [], $this->headers())->assertStatus(404);
+    }
 }

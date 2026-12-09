@@ -32,17 +32,20 @@ class ClientWorkflowService
     }
 
     /**
-     * يُنهي المرحلة المفتوحة ويفتح التالية. $stage اختياري: لو المرحلة المفتوحة غيره (ضغطة مكررة) لا يحدث شيء.
+     * يُنهي المرحلة المفتوحة ويفتح التالية. $stage اختياري: لو المرحلة المفتوحة غيره (ضغطة مكررة) لا يحدث شيء. $meta تُدمج في الصف المفتوح قبل فحص الشروط.
      */
-    public function complete(Client $c, User $by, ?string $stage = null): ?ClientAssignment
+    public function complete(Client $c, User $by, ?string $stage = null, array $meta = []): ?ClientAssignment
     {
-        return DB::transaction(function () use ($c, $by, $stage) {
+        return DB::transaction(function () use ($c, $by, $stage, $meta) {
             $this->lockClient($c);
             $open = $this->lockOpen($c);
             if (! $open || ($stage !== null && $open->stage !== $stage)) {
                 return null;
             }
             $this->authorize($open, $by);
+            if ($meta) {
+                $open->update(['meta' => [...($open->meta ?? []), ...$meta]]); // تحت القفل؛ يُلغى مع أي رفض لاحق
+            }
             $this->assertCanComplete($c, $open);
 
             $open->update(['completed_at' => now()]);
