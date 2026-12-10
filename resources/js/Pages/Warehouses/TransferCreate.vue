@@ -33,7 +33,7 @@ const itemOptions = (props.items || []).filter(i => i.quantity > 0).map(i => ({
           </VCardTitle>
           <VDivider />
           <VCardText>
-            <form class="d-flex flex-column gap-4" @submit.prevent="form.post('/warehouses/transfers')">
+            <form class="d-flex flex-column gap-4" @submit.prevent="form.post('/inventory/warehouses/transfers')">
               <AppSelect v-model="form.item_id" :items="itemOptions" label="العنصر" required />
               <AppSelect v-model="form.from_warehouse_id" :items="warehouseOptions" label="من مخزن" required />
               <AppSelect v-model="form.to_warehouse_id" :items="warehouseOptions" label="إلى مخزن" required />
@@ -43,7 +43,7 @@ const itemOptions = (props.items || []).filter(i => i.quantity > 0).map(i => ({
                 <VBtn type="submit" :loading="form.processing">
                   تنفيذ التحويل
                 </VBtn>
-                <VBtn variant="tonal" type="button" @click="router.visit('/warehouses/transfers')">
+                <VBtn variant="tonal" type="button" @click="router.visit('/inventory/warehouses/transfers')">
                   إلغاء
                 </VBtn>
               </div>

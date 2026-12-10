@@ -18,10 +18,10 @@ class WarehouseMovementsRouteSmokeTest extends TestCase
         $this->assertNotNull($u);
         $this->actingAs($u, 'web');
 
-        $matched = $this->app['router']->getRoutes()->match(Request::create('/warehouses/movements', 'GET'));
+        $matched = $this->app['router']->getRoutes()->match(Request::create('/inventory/warehouses/movements', 'GET'));
         $this->assertSame('warehouses.movements.index', $matched->getName(), 'Router must match movements index before {warehouse}');
 
-        $response = $this->get('/warehouses/movements', [
+        $response = $this->get('/inventory/warehouses/movements', [
             'X-Inertia' => 'true',
             'X-Inertia-Version' => 'test',
             'Accept' => 'application/json',

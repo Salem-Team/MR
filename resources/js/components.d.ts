@@ -412,6 +412,7 @@ declare module 'vue' {
     GlobalInfoDialog: typeof import('./components/GlobalInfoDialog.vue')['default']
     I18n: typeof import('./@core/components/I18n.vue')['default']
     IncomeStatementMonthlyTrendChart: typeof import('./components/finance/IncomeStatementMonthlyTrendChart.vue')['default']
+    InventoryPagination: typeof import('./components/inventory/InventoryPagination.vue')['default']
     LoginInlineIcon: typeof import('./components/auth/LoginInlineIcon.vue')['default']
     MobileBottomNav: typeof import('./components/MobileBottomNav.vue')['default']
     MobileFilters: typeof import('./components/MobileFilters.vue')['default']

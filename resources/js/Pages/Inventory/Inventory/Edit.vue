@@ -12,7 +12,7 @@ const props = defineProps<{
     description: string | null
     brand: string | null
     model: string | null
-    purchase_price: number | null
+    purchase_price?: number | null
     depreciation_rate: number | null
     image: string | null
   }
@@ -26,7 +26,7 @@ const form = useForm({
   description: props.item.description || '',
   brand: props.item.brand || '',
   model: props.item.model || '',
-  purchase_price: props.item.purchase_price,
+  purchase_price: props.item.purchase_price ?? null,
   depreciation_rate: props.item.depreciation_rate,
   image: null as File | null,
 })
@@ -177,6 +177,7 @@ function submit() {
 
                 <!-- 👉 سعر الشراء -->
                 <VCol
+                  v-if="'purchase_price' in item"
                   cols="12"
                   md="6"
                 >

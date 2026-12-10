@@ -62,10 +62,12 @@ return [
         '/hr/appreciations',
         '/hr/award-types',
         '/kpis',
-        '/warehouses',
-        '/warehouses/movements',
-        '/warehouses/transfers',
-        '/warehouses/damage',
+        '/inventory',
+        '/inventory/items',
+        '/inventory/reports',
+        '/inventory/warehouses',
+        '/inventory/warehouses/movements',
+        '/inventory/supply',
         '/assets',
         '/assets/create',
         '/calendar',
@@ -90,8 +92,6 @@ return [
         '/account/settings',
         '/account/security',
         '/system/settings',
-        // رابط الجرد في السايدبار (?type=adjustment)
-        '/warehouses/movements?type=adjustment',
     ],
 
     /** بريد مستخدم (يفضّل سوبر أدمن) لـ php artisan sidebar:verify-routes --http و production:verify --sidebar-http */

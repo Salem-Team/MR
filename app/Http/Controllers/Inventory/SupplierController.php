@@ -1,0 +1,49 @@
+<?php
+
+namespace App\Http\Controllers\Inventory;
+
+use App\Http\Controllers\Controller;
+use App\Models\Supplier;
+use Illuminate\Http\Request;
+use Illuminate\Validation\ValidationException;
+
+class SupplierController extends Controller
+{
+    private function rules(): array
+    {
+        return [
+            'name' => 'required|string|max:255',
+            'phone' => 'nullable|string|max:50',
+            'email' => 'nullable|email|max:255',
+            'contact_person' => 'nullable|string|max:255',
+            'category' => 'nullable|string|max:255',
+            'address' => 'nullable|string|max:255',
+            'notes' => 'nullable|string',
+            'status' => 'required|in:active,inactive',
+        ];
+    }
+
+    public function store(Request $request)
+    {
+        Supplier::create($request->validateForm($this->rules()));
+
+        return back()->with('success', 'تم إضافة المورد بنجاح');
+    }
+
+    public function update(Request $request, Supplier $supplier)
+    {
+        $supplier->update($request->validateForm($this->rules()));
+
+        return back()->with('success', 'تم تحديث المورد بنجاح');
+    }
+
+    public function destroy(Supplier $supplier)
+    {
+        if ($supplier->supplyOrders()->exists()) {
+            throw ValidationException::withMessages(['supplier' => 'لا يمكن حذف مورد لديه أوامر توريد']);
+        }
+        $supplier->delete();
+
+        return back()->with('success', 'تم حذف المورد');
+    }
+}

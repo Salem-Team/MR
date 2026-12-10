@@ -1,6 +1,8 @@
 <script setup lang="ts">
-import { Head, router } from '@inertiajs/vue3'
+import { Head, router, useForm } from '@inertiajs/vue3'
 import { useDialog } from '@/composables/useDialog'
+import { ref } from 'vue'
+import { usePermission } from '@/composables/usePermission'
 import DsEmptyState from '@/components/ds/DsEmptyState.vue'
 
 const props = defineProps<{
@@ -13,7 +15,7 @@ const props = defineProps<{
     description: string | null
     brand: string | null
     model: string | null
-    purchase_price: number | null
+    purchase_price?: number | null
     depreciation_rate: number | null
     image: string | null
     assets: any[]
@@ -31,6 +33,25 @@ function formatCurrency(amount: number | null) {
 }
 
 const { showConfirmDelete } = useDialog()
+const { hasPermission } = usePermission()
+
+const adjustOpen = ref(false)
+const adjust = useForm({ mode: 'add', quantity: 1 as number | null, reason: '' })
+const adjustModes = [
+  { title: 'إضافة كمية', value: 'add' },
+  { title: 'سحب كمية', value: 'remove' },
+  { title: 'ضبط على الكمية المجرودة', value: 'set' },
+]
+
+function submitAdjust() {
+  adjust.post(`/inventory/items/${props.item.id}/adjust-stock`, {
+    preserveScroll: true,
+    onSuccess: () => {
+      adjustOpen.value = false
+      adjust.reset()
+    },
+  })
+}
 
 async function deleteItem() {
   if (await showConfirmDelete('هل أنت متأكد من حذف هذا العنصر؟')) {
@@ -93,6 +114,15 @@ async function deleteItem() {
                 </div>
               </div>
               <div class="d-flex gap-2 flex-wrap">
+                <VBtn
+                  v-if="hasPermission('warehouses.movements.create')"
+                  prepend-icon="tabler-arrows-up-down"
+                  variant="tonal"
+                  color="success"
+                  @click="adjustOpen = true"
+                >
+                  تعديل الكمية
+                </VBtn>
                 <VBtn
                   prepend-icon="tabler-edit"
                   variant="tonal"
@@ -218,6 +248,7 @@ async function deleteItem() {
               </VCol>
 
               <VCol
+                v-if="item.purchase_price !== undefined"
                 cols="12"
                 md="6"
               >
@@ -446,4 +477,27 @@ async function deleteItem() {
       </VCol>
     </VRow>
   </div>
+
+  <VDialog v-model="adjustOpen" max-width="440" dir="rtl">
+    <VCard title="تعديل كمية المخزون">
+      <VCardText>
+        <p class="text-body-2 mb-4">الكمية الحالية: {{ item.quantity }}</p>
+        <AppSelect v-model="adjust.mode" :items="adjustModes" label="نوع التعديل" class="mb-3" />
+        <AppTextField
+          v-model.number="adjust.quantity"
+          type="number"
+          min="0"
+          :label="adjust.mode === 'set' ? 'الكمية المجرودة' : 'الكمية'"
+          :error-messages="adjust.errors.quantity"
+          class="mb-3"
+        />
+        <AppTextField v-model="adjust.reason" label="السبب" :error-messages="adjust.errors.reason" />
+      </VCardText>
+      <VCardActions>
+        <VSpacer />
+        <VBtn variant="text" @click="adjustOpen = false">إلغاء</VBtn>
+        <VBtn color="primary" :loading="adjust.processing" @click="submitAdjust">حفظ</VBtn>
+      </VCardActions>
+    </VCard>
+  </VDialog>
 </template>

@@ -26,6 +26,7 @@ class FinanceQueueTest extends TestCase
         $this->beforeApplicationDestroyed(fn () => Client::$skipJourneyStart = false);
         $this->seed(\Database\Seeders\RolesAndPermissionsSeeder::class);
         Cache::forget('app_permission_slugs');
+        \App\Models\Warehouse::create(['tenant_id' => Tenant::query()->value('id'), 'name' => 'رئيسي', 'code' => 'W1', 'is_active' => true]);
     }
 
     private function user(string $slug): User

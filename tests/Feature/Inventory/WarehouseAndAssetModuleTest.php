@@ -53,6 +53,17 @@ class WarehouseAndAssetModuleTest extends TestCase
         $this->actingAs($this->superadmin, 'web');
         $r = $this->get(route('warehouses.index'), $this->inertiaHeaders());
         $this->assertOkOrRedirectOrConflict($r->status());
+
+        if ($r->status() === 200) {
+            $this->assertInertiaLike($r, 'Warehouses/Index', [
+                'warehouses.data',
+                'stats',
+                'stats.total',
+                'stats.main',
+                'stats.site',
+                'stats.inactive',
+            ]);
+        }
     }
 
     #[Test]
@@ -157,11 +168,10 @@ class WarehouseAndAssetModuleTest extends TestCase
     }
 
     #[Test]
-    public function inventory_redirects_to_warehouses(): void
+    public function inventory_index_is_dashboard(): void
     {
         $this->actingAs($this->superadmin, 'web');
         $r = $this->get(route('inventory.index'), $this->inertiaHeaders());
-        $this->assertSame(302, $r->status());
-        $this->assertStringContainsString('warehouses', $r->headers->get('Location'));
+        $this->assertSame(200, $r->status());
     }
 }

@@ -8,6 +8,9 @@ defineProps<{
     name: string
     code: string
     location: string
+    type_label: string
+    capacity: number | null
+    client: { id: number; name: string } | null
     description: string
     is_active: boolean
     inventory_items_count: number
@@ -20,7 +23,7 @@ const { hasPermission } = usePermission()
 
 <template>
   <Head title="تفاصيل المخزن" />
-  <div class="index-page-layout" dir="rtl">
+  <div class="index-page-layout inv-ui" dir="rtl">
     <VRow>
       <VCol cols="12">
         <VCard>
@@ -30,7 +33,7 @@ const { hasPermission } = usePermission()
                 <VIcon icon="tabler-building-warehouse" size="24" />
                 {{ warehouse.name }}
               </VCardTitle>
-              <VBtn v-if="hasPermission('warehouses.main.edit')" variant="tonal" @click="router.visit(`/warehouses/${warehouse.id}/edit`)">
+              <VBtn v-if="hasPermission('warehouses.main.edit')" variant="tonal" @click="router.visit(`/inventory/warehouses/${warehouse.id}/edit`)">
                 تعديل
               </VBtn>
             </div>
@@ -40,6 +43,9 @@ const { hasPermission } = usePermission()
             <VRow>
               <VCol cols="12" md="6">
                 <p><strong>الكود:</strong> {{ warehouse.code || '-' }}</p>
+                <p><strong>النوع:</strong> {{ warehouse.type_label }}</p>
+                <p><strong>العميل / المشروع:</strong> {{ warehouse.client?.name || '-' }}</p>
+                <p><strong>السعة:</strong> {{ warehouse.capacity ?? '-' }}</p>
                 <p><strong>الموقع:</strong> {{ warehouse.location || '-' }}</p>
                 <p>
                   <strong>الحالة:</strong> <VChip :color="warehouse.is_active ? 'success' : 'secondary'" size="small">

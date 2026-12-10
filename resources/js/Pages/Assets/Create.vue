@@ -9,6 +9,7 @@ const props = defineProps<{
   selectedInventoryItem?: number
   generatedAssetTag: string
   generatedSerialNumber: string
+  canSeePrice?: boolean
 }>()
 
 const form = useForm({
@@ -341,6 +342,7 @@ function submit() {
               />
             </VCol>
             <VCol
+              v-if="canSeePrice !== false"
               cols="12"
               md="6"
             >

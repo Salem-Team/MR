@@ -1,0 +1,93 @@
+/* Inventory module look: black/white, soft cards, tinted KPI squares, pill status chips. */
+.inv-ui {
+  --inv-ink: #0b0b0c;
+  --inv-line: #e7e8ec;
+  --inv-soft: #f6f7f9;
+
+  /* KPI cards */
+  .inv-kpi,
+  .warehouses-kpi,
+  .assets-kpi {
+    border: 1px solid var(--inv-line) !important;
+    border-radius: 16px !important;
+    box-shadow: none !important;
+    background: #fff;
+  }
+  .inv-kpi .v-avatar,
+  .warehouses-kpi .v-avatar,
+  .assets-kpi .v-avatar {
+    border-radius: 12px !important;
+  }
+  .warehouses-kpi--active,
+  .assets-kpi--active {
+    border-color: var(--inv-ink) !important;
+  }
+
+  /* table cards */
+  .warehouses-table-card,
+  .assets-table-card,
+  .items-table-card,
+  .inv-card {
+    border: 1px solid var(--inv-line) !important;
+    border-radius: 16px !important;
+    box-shadow: none !important;
+  }
+  .v-table thead th,
+  .v-data-table thead th {
+    background: var(--inv-soft) !important;
+    color: #3f4350 !important;
+    font-weight: 700 !important;
+    font-size: 0.8125rem !important;
+    border-bottom: 1px solid var(--inv-line) !important;
+  }
+  /* أزرار وفلاتر الهيدر في صف واحد بنفس الارتفاع */
+  .app-page-header__actions,
+  .app-page-header__after {
+    --v-input-control-height: 40px;
+    align-items: center;
+    .d-flex { align-items: center; }
+    .v-btn:not(.v-btn--icon) { block-size: 40px; min-block-size: 40px; }
+    .v-input__details { display: none; }
+    .v-field { block-size: 40px; min-block-size: 40px; --v-field-padding-top: 0px; --v-field-padding-bottom: 0px; --v-input-control-height: 40px; }
+    .v-field .v-field__field, .v-field .v-field__input { min-block-size: 40px; }
+    .v-field__input { min-block-size: 40px; padding-block: 0; align-items: center; }
+  }
+  /* الخلايا تحت العناوين (العناوين متوسطة عالميًا) */
+  .v-table tbody td,
+  .v-data-table tbody td {
+    text-align: center !important;
+  }
+  .v-table tbody td > .d-flex,
+  .v-data-table tbody td > .d-flex {
+    justify-content: center;
+  }
+  .v-table tbody tr:hover > td {
+    background: var(--inv-soft) !important;
+  }
+
+  /* pill status chips (success / warning / error / info) */
+  .v-chip {
+    border-radius: 999px !important;
+    font-weight: 600;
+  }
+
+  /* primary actions are black like the mockups */
+  .inv-primary-btn,
+  .app-page-header__actions .v-btn.bg-primary {
+    background: var(--inv-ink) !important;
+    color: #fff !important;
+    border-radius: 12px;
+    box-shadow: none;
+  }
+}
+
+.v-theme--dark .inv-ui {
+  --inv-line: rgba(255, 255, 255, 0.12);
+  --inv-soft: rgba(255, 255, 255, 0.05);
+  .inv-kpi, .warehouses-kpi, .assets-kpi { background: transparent; }
+  .v-table thead th, .v-data-table thead th { color: rgba(255, 255, 255, 0.8) !important; }
+  .inv-primary-btn, .app-page-header__actions .v-btn.bg-primary {
+    background: #fff !important;
+    color: #000 !important;
+  }
+}

@@ -1199,6 +1199,13 @@ declare module 'vue-router/auto-routes' {
       Record<never, never>,
       | never
     >,
+    'inventory-dashboard': RouteRecordInfo<
+      'inventory-dashboard',
+      '/Inventory/Dashboard',
+      Record<never, never>,
+      Record<never, never>,
+      | never
+    >,
     'inventory-index': RouteRecordInfo<
       'inventory-index',
       '/Inventory/Index',
@@ -1223,6 +1230,20 @@ declare module 'vue-router/auto-routes' {
     'inventory-inventory-show': RouteRecordInfo<
       'inventory-inventory-show',
       '/Inventory/Inventory/Show',
+      Record<never, never>,
+      Record<never, never>,
+      | never
+    >,
+    'inventory-reports-index': RouteRecordInfo<
+      'inventory-reports-index',
+      '/Inventory/Reports/Index',
+      Record<never, never>,
+      Record<never, never>,
+      | never
+    >,
+    'inventory-supply-index': RouteRecordInfo<
+      'inventory-supply-index',
+      '/Inventory/Supply/Index',
       Record<never, never>,
       Record<never, never>,
       | never
@@ -2711,6 +2732,13 @@ declare module 'vue-router/auto-routes' {
       Record<never, never>,
       | never
     >,
+    'warehouses-movement-tabs': RouteRecordInfo<
+      'warehouses-movement-tabs',
+      '/Warehouses/MovementTabs',
+      Record<never, never>,
+      Record<never, never>,
+      | never
+    >,
     'warehouses-show': RouteRecordInfo<
       'warehouses-show',
       '/Warehouses/Show',
@@ -3895,6 +3923,12 @@ declare module 'vue-router/auto-routes' {
       views:
         | never
     }
+    'resources/js/Pages/Inventory/Dashboard.vue': {
+      routes:
+        | 'inventory-dashboard'
+      views:
+        | never
+    }
     'resources/js/Pages/Inventory/Index.vue': {
       routes:
         | 'inventory-index'
@@ -3916,6 +3950,18 @@ declare module 'vue-router/auto-routes' {
     'resources/js/Pages/Inventory/Inventory/Show.vue': {
       routes:
         | 'inventory-inventory-show'
+      views:
+        | never
+    }
+    'resources/js/Pages/Inventory/Reports/Index.vue': {
+      routes:
+        | 'inventory-reports-index'
+      views:
+        | never
+    }
+    'resources/js/Pages/Inventory/Supply/Index.vue': {
+      routes:
+        | 'inventory-supply-index'
       views:
         | never
     }
@@ -5188,6 +5234,12 @@ declare module 'vue-router/auto-routes' {
     'resources/js/Pages/Warehouses/Movements.vue': {
       routes:
         | 'warehouses-movements'
+      views:
+        | never
+    }
+    'resources/js/Pages/Warehouses/MovementTabs.vue': {
+      routes:
+        | 'warehouses-movement-tabs'
       views:
         | never
     }

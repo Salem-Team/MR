@@ -5,13 +5,15 @@ const props = defineProps<{
   warehouses: Array<{ id: number; name: string; code: string }>
   items: Array<{ id: number; name: string; category: string; quantity: number; warehouse_id: number | null }>
   typeLabels: Record<string, string>
+  clients: Array<{ id: number; name: string }>
 }>()
 
 const form = useForm({
-  type: 'in',
+  type: ['in', 'out'].includes(new URLSearchParams(window.location.search).get('type') || '') ? new URLSearchParams(window.location.search).get('type')! : 'in',
   item_id: null as number | null,
   quantity: 1,
   warehouse_id: null as number | null,
+  client_id: null as number | null,
   notes: '',
 })
 
@@ -21,6 +23,7 @@ const itemOptions = (props.items || []).map(i => ({
   value: i.id,
 }))
 const warehouseOptions = [{ title: '-- اختر --', value: null }, ...(props.warehouses || []).map(w => ({ title: w.name, value: w.id }))]
+const clientOptions = (props.clients || []).map(c => ({ title: c.name, value: c.id }))
 </script>
 
 <template>
@@ -35,17 +38,25 @@ const warehouseOptions = [{ title: '-- اختر --', value: null }, ...(props.wa
           </VCardTitle>
           <VDivider />
           <VCardText>
-            <form class="d-flex flex-column gap-4" @submit.prevent="form.post('/warehouses/movements')">
+            <form class="d-flex flex-column gap-4" @submit.prevent="form.post('/inventory/warehouses/movements')">
               <AppSelect v-model="form.type" :items="typeOptions" label="نوع الحركة" />
               <AppSelect v-model="form.item_id" :items="itemOptions" label="العنصر" required />
               <AppTextField v-model.number="form.quantity" label="الكمية" type="number" min="1" required :error-messages="form.errors.quantity" />
               <AppSelect v-model="form.warehouse_id" :items="warehouseOptions" label="المخزن (اختياري)" />
+              <AppSelect
+                v-if="form.type === 'out'"
+                v-model="form.client_id"
+                :items="clientOptions"
+                label="صرف إلى عميل / مشروع (اختياري)"
+                clearable
+                :error-messages="form.errors.client_id"
+              />
               <AppTextField v-model="form.notes" label="ملاحظات" type="textarea" :error-messages="form.errors.notes" />
               <div class="d-flex gap-2">
                 <VBtn type="submit" :loading="form.processing">
                   حفظ
                 </VBtn>
-                <VBtn variant="tonal" type="button" @click="router.visit('/warehouses/movements')">
+                <VBtn variant="tonal" type="button" @click="router.visit('/inventory/warehouses/movements')">
                   إلغاء
                 </VBtn>
               </div>

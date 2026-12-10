@@ -1,36 +1,39 @@
 <script setup lang="ts">
 import { Head, router } from '@inertiajs/vue3'
 import DsEmptyState from '@/components/ds/DsEmptyState.vue'
+import MovementTabs from './MovementTabs.vue'
+import InventoryPagination from '@/components/inventory/InventoryPagination.vue'
 
 defineProps<{
-  transfers: { data: any[] }
+  transfers: { data: any[]; current_page?: number; last_page?: number }
   warehouses: Array<{ id: number; name: string; code: string }>
 }>()
+function goToPage(page: number) {
+  router.get(location.pathname, { ...Object.fromEntries(new URLSearchParams(location.search)), page }, { preserveState: true, preserveScroll: true })
+}
 </script>
 
 <template>
   <Head title="التحويلات" />
-  <div class="index-page-layout" dir="rtl">
+  <div class="index-page-layout inv-ui" dir="rtl">
+    <div class="d-flex align-center gap-2 text-body-2 text-medium-emphasis mb-4">
+      <a href="/inventory/warehouses" class="text-primary text-decoration-none">المخازن</a>
+      <VIcon icon="tabler-chevron-left" size="18" />
+      <span>التحويلات</span>
+    </div>
+    <AppPageHeader variant="ink" title="تحويلات المخزون" icon="tabler-transfer">
+      <template #actions>
+        <VBtn class="inv-primary-btn" prepend-icon="tabler-plus" @click="router.visit('/inventory/warehouses/transfers/create')">
+          تحويل جديد
+        </VBtn>
+      </template>
+      <template #after>
+        <MovementTabs />
+      </template>
+    </AppPageHeader>
     <VRow>
       <VCol cols="12">
-        <div class="d-flex align-center gap-2 text-body-2 text-medium-emphasis mb-4">
-          <a href="/warehouses" class="text-primary text-decoration-none">المخازن</a>
-          <VIcon icon="tabler-chevron-left" size="18" />
-          <span>التحويلات</span>
-        </div>
         <VCard>
-          <VCardItem>
-            <div class="d-flex align-center justify-space-between flex-wrap gap-4">
-              <VCardTitle class="d-flex align-center gap-2">
-                <VIcon icon="tabler-transfer" size="24" />
-                تحويلات المخزون
-              </VCardTitle>
-              <VBtn prepend-icon="tabler-plus" @click="router.visit('/warehouses/transfers/create')">
-                تحويل جديد
-              </VBtn>
-            </div>
-          </VCardItem>
-          <VDivider />
           <VCardText>
             <DsEmptyState
               v-if="!(transfers?.data?.length)"
@@ -39,7 +42,7 @@ defineProps<{
               description="لم يُسجّل أي تحويل بين المخازن بعد. أنشئ تحويلاً لتتبع حركة الأصناف."
               icon="tabler-transfer"
             >
-              <VBtn color="primary" prepend-icon="tabler-plus" @click="router.visit('/warehouses/transfers/create')">
+              <VBtn color="primary" prepend-icon="tabler-plus" @click="router.visit('/inventory/warehouses/transfers/create')">
                 تحويل جديد
               </VBtn>
             </DsEmptyState>
@@ -65,6 +68,13 @@ defineProps<{
                 </tr>
               </tbody>
             </VTable>
+            <div class="d-flex justify-center pa-4 pt-2">
+              <InventoryPagination
+                :model-value="transfers?.current_page || 1"
+                :length="transfers?.last_page || 1"
+                @update:model-value="goToPage"
+              />
+            </div>
           </VCardText>
         </VCard>
       </VCol>

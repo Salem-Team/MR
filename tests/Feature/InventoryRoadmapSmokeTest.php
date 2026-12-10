@@ -36,7 +36,7 @@ class InventoryRoadmapSmokeTest extends TestCase
         $user = User::where('email', 'superadmin@admin.com')->first()
             ?? User::where('status', 'active')->whereHas('roles')->first();
         $this->actingAs($user);
-        // inventory.index redirects to warehouses.index; follow redirect and expect 200
+        // inventory.index renders the inventory dashboard
         $response = $this->followingRedirects()->get(route('inventory.index'));
         $response->assertStatus(200);
     }

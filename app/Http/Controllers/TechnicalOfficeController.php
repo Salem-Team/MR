@@ -368,11 +368,14 @@ class TechnicalOfficeController extends Controller
     {
         $this->guard($client, $request->user());
         abort_unless($material->client_id === $client->id, 404);
-        $data = $this->materialData($request, $stock, $client);
-        if ($data['availability'] === 'available') {
-            $data['supply_order_id'] = null;
-        }
-        $material->update($data);
+        DB::transaction(function () use ($request, $stock, $client, $material) {
+            app(\App\Services\Inventory\ReservationService::class)->releaseMaterial($material); // كي لا يخصم حجزه القديم من متاحه
+            $data = $this->materialData($request, $stock, $client);
+            if ($data['availability'] === 'available') {
+                $data['supply_order_id'] = null;
+            }
+            $material->update($data);
+        });
 
         return back();
     }
@@ -542,31 +545,7 @@ class TechnicalOfficeController extends Controller
 
     private function materialDataFrom(array $input, StockAvailability $stock, Client $client): array
     {
-        $partial = ($input['availability'] ?? null) === 'partial';
-        $data = Validator::make($input, [
-            'name' => ['required', 'string', 'max:255'],
-            'spec' => ['nullable', 'string', 'max:255'],
-            'quantity' => ['required', 'numeric', 'gt:0'],
-            'unit' => ['required', 'string', 'max:50'],
-            'availability' => ['required', 'in:available,partial,unavailable'],
-            'available_qty' => [Rule::requiredIf($partial), 'nullable', 'numeric', 'min:0', ...($partial ? ['gt:0', 'lt:quantity'] : [])],
-            'note' => ['nullable', 'string', 'max:1000'],
-        ])->validate();
-
-        // المخزون لو مربوط يحدد الكمية المتاحة والحالة، وإلا تُدخل يدوياً.
-        $qty = $stock->availableQty($data['name'], $data['unit'], (int) $client->tenant_id);
-        if ($qty !== null) {
-            $data['available_qty'] = min($qty, (float) $data['quantity']);
-            $data['availability'] = $data['available_qty'] <= 0 ? 'unavailable' : ($data['available_qty'] >= $data['quantity'] ? 'available' : 'partial');
-        }
-
-        $data['available_qty'] = match ($data['availability']) {
-            'available' => $data['quantity'],
-            'unavailable' => 0,
-            default => $data['available_qty'],
-        };
-
-        return $data;
+        return app(\App\Services\ClientMaterialService::class)->dataFrom($input, $stock, $client);
     }
 
     /** 3 مراحل لغير المالية/الأدمن؛ الخامسة والرابعة تُحسبان من الصفوف الموجودة. */

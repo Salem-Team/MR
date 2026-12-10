@@ -19,6 +19,8 @@ class InventoryItem extends Model
         'description',
         'category',
         'quantity',
+        'reserved_quantity',
+        'unit',
         'brand',
         'model',
         'purchase_date',

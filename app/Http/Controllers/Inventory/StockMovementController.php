@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Inventory;
 
 use App\Http\Controllers\Controller;
+use App\Models\Client;
 use App\Models\InventoryItem;
 use App\Models\StockMovement;
 use App\Models\Warehouse;
@@ -26,12 +27,16 @@ class StockMovementController extends Controller
             'fromWarehouse:id,name',
             'toWarehouse:id,name',
             'user:id,name',
+            'client:id,name',
         ])
             ->orderByDesc('movement_date')
             ->orderByDesc('id');
 
         if ($request->filled('warehouse_id')) {
             $query->where('warehouse_id', $request->warehouse_id);
+        }
+        if ($request->filled('client_id')) {
+            $query->where('client_id', $request->client_id);
         }
         if ($request->filled('item_id')) {
             $query->where('item_id', $request->item_id);
@@ -46,10 +51,13 @@ class StockMovementController extends Controller
             $query->whereDate('movement_date', '<=', $request->to_date);
         }
 
-        $movements = $query->paginate($this->perPage($request, 20))
-            ->withQueryString()
-            ->through(fn ($m) => [
+        $movements = $query->paginate($this->perPage($request, 20))->withQueryString();
+        $reversed = StockMovement::where('reference_type', 'stock_movement')
+            ->whereIn('reference_id', $movements->pluck('id'))->pluck('reference_id');
+        $movements->through(fn ($m) => [
                 'id' => $m->id,
+                'number' => $m->number,
+                'client' => $m->client ? ['id' => $m->client->id, 'name' => $m->client->name] : null,
                 'type' => $m->type,
                 'type_label' => StockMovement::typeLabels()[$m->type] ?? $m->type,
                 'quantity' => $m->quantity,
@@ -57,6 +65,7 @@ class StockMovementController extends Controller
                 'new_quantity' => $m->new_quantity,
                 'movement_date' => $m->movement_date?->toISOString(),
                 'notes' => $m->notes,
+                'can_reverse' => $m->reference_type === null && in_array($m->type, ['in', 'out', 'adjustment'], true) && ! $reversed->contains($m->id),
                 'item' => $m->item ? ['id' => $m->item->id, 'name' => $m->item->name, 'category' => $m->item->category] : null,
                 'warehouse' => $m->warehouse ? ['id' => $m->warehouse->id, 'name' => $m->warehouse->name] : null,
                 'from_warehouse' => $m->fromWarehouse ? ['id' => $m->fromWarehouse->id, 'name' => $m->fromWarehouse->name] : null,
@@ -70,7 +79,8 @@ class StockMovementController extends Controller
             'movements' => $movements,
             'warehouses' => $warehouses,
             'typeLabels' => StockMovement::typeLabels(),
-            'filters' => $request->only(['warehouse_id', 'item_id', 'type', 'from_date', 'to_date']),
+            'clients' => Client::orderBy('name')->get(['id', 'name']),
+            'filters' => $request->only(['client_id', 'warehouse_id', 'item_id', 'type', 'from_date', 'to_date']),
         ]);
     }
 
@@ -82,6 +92,7 @@ class StockMovementController extends Controller
         return Inertia::render('Warehouses/MovementCreate', [
             'warehouses' => $warehouses,
             'items' => $items,
+            'clients' => Client::orderBy('name')->get(['id', 'name']),
             'typeLabels' => StockMovement::typeLabels(),
         ]);
     }
@@ -93,7 +104,16 @@ class StockMovementController extends Controller
             'item_id' => 'required|exists:inventory_items,id',
             'quantity' => 'required|integer|min:1',
             'warehouse_id' => 'nullable|exists:warehouses,id',
+            'client_id' => ['nullable', 'integer', fn ($a, $v, $fail) => Client::whereKey($v)->exists() ?: $fail('العميل/المشروع غير موجود.')],
             'notes' => 'nullable|string',
+        ], [
+            'type.required' => 'نوع الحركة مطلوب.',
+            'type.in' => 'نوع الحركة غير صالح.',
+            'item_id.required' => 'العنصر مطلوب.',
+            'item_id.exists' => 'العنصر غير موجود.',
+            'quantity.required' => 'الكمية مطلوبة.',
+            'quantity.min' => 'الكمية يجب أن تكون 1 على الأقل.',
+            'warehouse_id.exists' => 'المخزن غير موجود.',
         ]);
 
         $item = InventoryItem::findOrFail($validated['item_id']);
@@ -103,12 +123,34 @@ class StockMovementController extends Controller
         if ($validated['type'] === 'in') {
             $this->warehouseService->addStock($item, (int) $validated['quantity'], $warehouseId, $notes);
         } elseif ($validated['type'] === 'out') {
-            $this->warehouseService->removeStock($item, (int) $validated['quantity'], $warehouseId, $notes);
+            $this->warehouseService->removeStock($item, (int) $validated['quantity'], $warehouseId, $notes, $validated['client_id'] ?? null);
         } elseif ($validated['type'] === 'adjustment') {
             $newQty = (int) $validated['quantity'];
             $this->warehouseService->adjustStock($item, $newQty, $warehouseId, $notes);
         }
 
         return redirect()->route('warehouses.movements.index')->with('success', 'تم تسجيل الحركة بنجاح');
+    }
+
+    /** عكس حركة: تُكتب حركة معاكسة (الحركة الأصلية لا تُعدَّل ولا تُحذف) ولا يمكن عكسها مرتين. */
+    public function reverse(Request $request, StockMovement $movement): \Illuminate\Http\RedirectResponse
+    {
+        $already = StockMovement::where('reference_type', 'stock_movement')->where('reference_id', $movement->id)->exists();
+        $item = $movement->item;
+        if ($already || $movement->reference_type !== null || ! $item || ! in_array($movement->type, ['in', 'out', 'adjustment'], true)) {
+            return back()->withErrors(['error' => 'لا يمكن عكس هذه الحركة (معكوسة مسبقاً أو غير قابلة للعكس).']);
+        }
+
+        $note = "عكس الحركة رقم #{$movement->id}";
+        try {
+            $reverse = $movement->quantity > 0
+                ? $this->warehouseService->removeStock($item, $movement->quantity, $movement->warehouse_id, $note)
+                : $this->warehouseService->addStock($item, abs($movement->quantity), $movement->warehouse_id, $note);
+        } catch (\InvalidArgumentException $e) {
+            return back()->withErrors(['error' => $e->getMessage()]);
+        }
+        $reverse->update(['reference_type' => 'stock_movement', 'reference_id' => $movement->id]);
+
+        return back()->with('success', 'تم عكس الحركة بنجاح');
     }
 }

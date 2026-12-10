@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Inventory;
 use App\Http\Controllers\Controller;
 use App\Models\InventoryItem;
 use App\Models\User;
+use App\Services\Inventory\WarehouseService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Storage;
 use Inertia\Inertia;
@@ -12,54 +13,67 @@ use Inertia\Response as InertiaResponse;
 
 class InventoryController extends Controller
 {
+    public function __construct(protected WarehouseService $warehouseService) {}
+
     /**
      * Display main inventory page with tabs for inventory and assets
      */
     public function index(Request $request): InertiaResponse
     {
         $activeTab = $request->get('tab', 'inventory'); // 'inventory' or 'assets'
+        $blind = (bool) $request->user()?->isMoneyBlind(); // الأدوار العمياء مالياً: لا أسعار
+        $threshold = InventoryItem::lowStockThreshold();
 
         // Get inventory items for inventory tab
         $inventoryQuery = InventoryItem::query();
-        if ($request->has('search') && $request->search !== '') {
-            $search = $request->search;
+        if ($request->filled('search')) {
+            $search = $request->string('search')->toString();
             $inventoryQuery->where(function ($q) use ($search) {
                 $q->where('name', 'like', "%{$search}%")
-                    ->orWhere('category', 'like', "%{$search}%");
+                    ->orWhere('category', 'like', "%{$search}%")
+                    ->orWhere('brand', 'like', "%{$search}%")
+                    ->orWhere('model', 'like', "%{$search}%")
+                    ->orWhere('asset_tag', 'like', "%{$search}%")
+                    ->orWhere('description', 'like', "%{$search}%");
             });
         }
-        if ($request->has('category') && $request->category !== '') {
+        if ($request->filled('category')) {
             $inventoryQuery->where('category', $request->category);
         }
+        if ($request->filled('stock_status')) {
+            $this->applyStockStatusFilter($inventoryQuery, $request->string('stock_status')->toString(), $threshold);
+        }
+
         $inventoryItems = $inventoryQuery->orderBy('created_at', 'desc')
-            ->paginate(15)
+            ->paginate($this->perPage($request, 10))
             ->withQueryString()
-            ->through(function ($item) {
-                $imageUrl = null;
-                if ($item->image) {
-                    $imageUrl = Storage::disk('public')->url($item->image);
-                }
+            ->through(function ($item) use ($blind, $threshold) {
+                $qty = (int) $item->quantity;
+                $stockStatus = $this->resolveStockStatus($qty, $threshold);
 
                 return [
                     'id' => $item->id,
+                    'code' => $item->asset_tag ?: sprintf('IT-%05d', $item->id),
                     'name' => $item->name,
                     'category' => $item->category,
-                    'quantity' => $item->quantity,
+                    'unit' => $item->unit,
+                    'quantity' => $qty,
+                    'min_level' => $threshold,
+                    'stock_status' => $stockStatus,
                     'is_low_stock' => $item->is_low_stock,
                     'brand' => $item->brand,
                     'model' => $item->model,
-                    'purchase_price' => $item->purchase_price,
                     'depreciation_rate' => $item->depreciation_rate,
                     'description' => $item->description,
-                    'image' => $imageUrl,
+                    'image' => $item->image ? Storage::disk('public')->url($item->image) : null,
                     'created_at' => $item->created_at,
-                ];
+                ] + ($blind ? [] : ['purchase_price' => $item->purchase_price]);
             });
 
         // Get assets for assets tab
         $assetsQuery = \App\Models\Asset::with(['inventoryItem', 'assignedUser']);
-        if ($request->has('asset_search') && $request->asset_search !== '') {
-            $search = $request->asset_search;
+        if ($request->filled('asset_search')) {
+            $search = $request->string('asset_search')->toString();
             $assetsQuery->where(function ($q) use ($search) {
                 $q->where('asset_tag', 'like', "%{$search}%")
                     ->orWhere('serial_number', 'like', "%{$search}%")
@@ -72,11 +86,11 @@ class InventoryController extends Controller
                     });
             });
         }
-        if ($request->has('asset_status') && $request->asset_status !== '') {
+        if ($request->filled('asset_status')) {
             $assetsQuery->where('status', $request->asset_status);
         }
         $assets = $assetsQuery->orderBy('created_at', 'desc')
-            ->paginate(15)
+            ->paginate($this->perPage($request, 10))
             ->withQueryString()
             ->through(function ($asset) {
                 return [
@@ -100,13 +114,23 @@ class InventoryController extends Controller
                 ];
             });
 
-        // Get statistics
+        $totalItems = InventoryItem::count();
+        $outOfStock = InventoryItem::where('quantity', '<=', 0)->count();
+        $partial = $threshold === null
+            ? 0
+            : InventoryItem::where('quantity', '>', 0)->where('quantity', '<=', $threshold)->count();
+        $available = max($totalItems - $outOfStock - $partial, 0);
+
         $inventoryStats = [
-            'total_items' => InventoryItem::count(),
+            'total_items' => $totalItems,
+            'available' => $available,
+            'partial' => $partial,
+            'out_of_stock' => $outOfStock,
             'total_quantity' => InventoryItem::sum('quantity'),
             'categories_count' => InventoryItem::distinct('category')->count('category'),
             'low_stock_count' => InventoryItem::lowStock()->count(),
-            'low_stock_enabled' => InventoryItem::lowStockThreshold() !== null,
+            'low_stock_enabled' => $threshold !== null,
+            'min_level' => $threshold,
         ];
 
         $assetStats = [
@@ -119,10 +143,19 @@ class InventoryController extends Controller
             'retired' => \App\Models\Asset::where('status', 'retired')->count(),
         ];
 
-        // Get categories
-        $categories = InventoryItem::distinct('category')->pluck('category')->filter();
+        $categoryRows = InventoryItem::query()
+            ->selectRaw('category, COUNT(*) as items_count')
+            ->whereNotNull('category')
+            ->where('category', '!=', '')
+            ->groupBy('category')
+            ->orderByDesc('items_count')
+            ->get();
 
-        // Get users for assignment
+        $categories = $categoryRows->map(fn ($row) => [
+            'name' => $row->category,
+            'count' => (int) $row->items_count,
+        ])->values();
+
         $users = User::where('status', 'active')->select('id', 'name', 'email')->orderBy('name')->get();
 
         return Inertia::render('Inventory/Index', [
@@ -133,8 +166,35 @@ class InventoryController extends Controller
             'assetStats' => $assetStats,
             'categories' => $categories,
             'users' => $users,
-            'filters' => $request->only(['search', 'category', 'asset_search', 'asset_status']),
+            'filters' => $request->only(['search', 'category', 'stock_status', 'asset_search', 'asset_status', 'per_page']),
         ]);
+    }
+
+    private function resolveStockStatus(int $quantity, ?int $threshold): string
+    {
+        if ($quantity <= 0) {
+            return 'unavailable';
+        }
+
+        if ($threshold !== null && $quantity <= $threshold) {
+            return 'partial';
+        }
+
+        return 'available';
+    }
+
+    private function applyStockStatusFilter($query, string $status, ?int $threshold): void
+    {
+        match ($status) {
+            'unavailable' => $query->where('quantity', '<=', 0),
+            'partial' => $threshold === null
+                ? $query->whereRaw('1 = 0')
+                : $query->where('quantity', '>', 0)->where('quantity', '<=', $threshold),
+            'available' => $threshold === null
+                ? $query->where('quantity', '>', 0)
+                : $query->where('quantity', '>', $threshold),
+            default => null,
+        };
     }
 
     /**
@@ -188,12 +248,13 @@ class InventoryController extends Controller
     /**
      * Show the form for creating a new inventory item
      */
-    public function create(): InertiaResponse
+    public function create(Request $request): InertiaResponse
     {
         $categories = InventoryItem::distinct('category')->pluck('category')->filter();
 
         return Inertia::render('Inventory/Inventory/Create', [
             'categories' => $categories,
+            'canSeePrice' => ! $request->user()?->isMoneyBlind(),
         ]);
     }
 
@@ -209,7 +270,7 @@ class InventoryController extends Controller
             'description' => 'nullable|string',
             'brand' => 'nullable|string|max:255',
             'model' => 'nullable|string|max:255',
-            'purchase_price' => 'nullable|numeric|min:0',
+            'purchase_price' => $request->user()?->isMoneyBlind() ? 'prohibited' : 'nullable|numeric|min:0',
             'depreciation_rate' => 'nullable|numeric|min:0|max:100',
             'image' => 'nullable|image|mimes:jpeg,png,jpg,gif,svg,webp|max:10240',
         ]);
@@ -228,7 +289,11 @@ class InventoryController extends Controller
             }
 
             // Create the inventory item
-            $inventoryItem = InventoryItem::create($validated);
+            $initial = (int) $validated['quantity'];
+            $inventoryItem = InventoryItem::create(['quantity' => 0] + $validated);
+            if ($initial > 0) {
+                $this->warehouseService->addStock($inventoryItem, $initial, null, 'رصيد افتتاحي');
+            }
 
             // إذا كان الطلب من صفحة إضافة أصل، نعيد إلى نفس الصفحة مع العنصر الجديد
             $referer = $request->header('referer');
@@ -254,7 +319,7 @@ class InventoryController extends Controller
     /**
      * Display the specified inventory item
      */
-    public function show(InventoryItem $inventory): InertiaResponse
+    public function show(Request $request, InventoryItem $inventory): InertiaResponse
     {
         $inventory->load('assets.assignedUser');
 
@@ -273,18 +338,17 @@ class InventoryController extends Controller
                 'description' => $inventory->description,
                 'brand' => $inventory->brand,
                 'model' => $inventory->model,
-                'purchase_price' => $inventory->purchase_price,
                 'depreciation_rate' => $inventory->depreciation_rate,
                 'image' => $imageUrl,
                 'assets' => $inventory->assets,
-            ],
+            ] + ($request->user()?->isMoneyBlind() ? [] : ['purchase_price' => $inventory->purchase_price]),
         ]);
     }
 
     /**
      * Show the form for editing the specified inventory item
      */
-    public function edit(InventoryItem $inventory): InertiaResponse
+    public function edit(Request $request, InventoryItem $inventory): InertiaResponse
     {
         $categories = InventoryItem::distinct('category')->pluck('category')->filter();
 
@@ -302,10 +366,9 @@ class InventoryController extends Controller
                 'description' => $inventory->description,
                 'brand' => $inventory->brand,
                 'model' => $inventory->model,
-                'purchase_price' => $inventory->purchase_price,
                 'depreciation_rate' => $inventory->depreciation_rate,
                 'image' => $imageUrl,
-            ],
+            ] + ($request->user()?->isMoneyBlind() ? [] : ['purchase_price' => $inventory->purchase_price]),
             'categories' => $categories,
         ]);
     }
@@ -322,7 +385,7 @@ class InventoryController extends Controller
             'description' => 'nullable|string',
             'brand' => 'nullable|string|max:255',
             'model' => 'nullable|string|max:255',
-            'purchase_price' => 'nullable|numeric|min:0',
+            'purchase_price' => $request->user()?->isMoneyBlind() ? 'prohibited' : 'nullable|numeric|min:0',
             'depreciation_rate' => 'nullable|numeric|min:0|max:100',
             'image' => 'nullable|image|mimes:jpeg,png,jpg,gif,svg|max:2048',
         ]);
@@ -337,7 +400,16 @@ class InventoryController extends Controller
             $validated['image'] = $request->file('image')->store('inventory', 'public');
         }
 
+        $newQty = (int) $validated['quantity'];
+        unset($validated['quantity']);
         $inventory->update($validated);
+        if ($newQty !== (int) $inventory->quantity) { // تغيير الكمية يمر عبر حركة مخزون موثّقة
+            try {
+                $this->warehouseService->adjustStock($inventory, $newQty, null, 'تعديل من بطاقة الصنف');
+            } catch (\InvalidArgumentException $e) {
+                return back()->withErrors(['quantity' => $e->getMessage()]);
+            }
+        }
 
         return redirect()->route('warehouses.index')
             ->with('success', 'تم تحديث العنصر بنجاح');
@@ -357,5 +429,30 @@ class InventoryController extends Controller
 
         return redirect()->route('warehouses.index')
             ->with('success', 'تم حذف العنصر بنجاح');
+    }
+
+    /**
+     * Quick stock change: add, remove, or set to counted quantity. Always writes a StockMovement.
+     */
+    public function adjustStock(Request $request, InventoryItem $inventory): \Illuminate\Http\RedirectResponse
+    {
+        $v = $request->validateForm([
+            'mode' => 'required|in:add,remove,set',
+            'quantity' => 'required|integer|min:0',
+            'reason' => 'required|string|max:500',
+        ]);
+        $qty = (int) $v['quantity'];
+
+        try {
+            match ($v['mode']) {
+                'add' => $this->warehouseService->addStock($inventory, $qty, null, $v['reason']),
+                'remove' => $this->warehouseService->removeStock($inventory, $qty, null, $v['reason']),
+                'set' => $this->warehouseService->adjustStock($inventory, $qty, null, $v['reason']),
+            };
+        } catch (\InvalidArgumentException $e) {
+            return back()->withErrors(['quantity' => $e->getMessage()]);
+        }
+
+        return back()->with('success', 'تم تعديل الكمية بنجاح');
     }
 }

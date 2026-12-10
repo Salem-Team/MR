@@ -10,9 +10,16 @@ class ClientMaterial extends Model
 {
     use BelongsToTenant;
 
-    protected $fillable = ['tenant_id', 'client_id', 'name', 'spec', 'quantity', 'unit', 'availability', 'available_qty', 'supply_order_id', 'note'];
+    protected $fillable = ['tenant_id', 'client_id', 'name', 'spec', 'quantity', 'unit', 'availability', 'available_qty', 'reserved_qty', 'supply_order_id', 'note'];
 
     protected $casts = ['quantity' => 'decimal:2', 'available_qty' => 'decimal:2'];
+
+    protected static function booted(): void
+    {
+        $rs = fn () => app(\App\Services\Inventory\ReservationService::class);
+        static::saved(fn (self $m) => $rs()->syncMaterial($m));
+        static::deleted(fn (self $m) => $rs()->releaseMaterial($m));
+    }
 
     public function client(): BelongsTo
     {

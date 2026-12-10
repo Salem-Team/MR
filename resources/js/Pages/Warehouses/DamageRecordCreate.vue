@@ -37,7 +37,7 @@ const warehouseOptions = [{ title: '-- اختياري --', value: null }, ...(pr
           </VCardTitle>
           <VDivider />
           <VCardText>
-            <form class="d-flex flex-column gap-4" @submit.prevent="form.post('/warehouses/damage')">
+            <form class="d-flex flex-column gap-4" @submit.prevent="form.post('/inventory/warehouses/damage')">
               <AppSelect v-model="form.item_id" :items="itemOptions" label="العنصر" required />
               <AppTextField v-model.number="form.quantity" label="الكمية" type="number" min="1" required />
               <AppSelect v-model="form.reason" :items="reasonOptions" label="السبب" />
@@ -48,7 +48,7 @@ const warehouseOptions = [{ title: '-- اختياري --', value: null }, ...(pr
                 <VBtn type="submit" :loading="form.processing">
                   تسجيل
                 </VBtn>
-                <VBtn variant="tonal" type="button" @click="router.visit('/warehouses/damage')">
+                <VBtn variant="tonal" type="button" @click="router.visit('/inventory/warehouses/damage')">
                   إلغاء
                 </VBtn>
               </div>

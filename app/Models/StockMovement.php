@@ -23,6 +23,8 @@ class StockMovement extends Model
 
     protected $fillable = [
         'tenant_id',
+        'number',
+        'client_id',
         'warehouse_id',
         'item_id',
         'type',
@@ -44,6 +46,27 @@ class StockMovement extends Model
         'new_quantity' => 'integer',
         'movement_date' => 'datetime',
     ];
+
+    protected static function booted(): void
+    {
+        // رقم الحركة يُعيَّن هنا فقط ليغطي كل مسارات الإنشاء. shortcut: MAX+1 بلا قفل صف؛ داخل معاملة قاعدة بيانات تعمل بالتسلسل كفاية، والفهرس الفريد يمنع التكرار، رقّه لعدّاد مخصص عند تزامن عالٍ.
+        static::creating(function (self $m) {
+            if ($m->number) {
+                return;
+            }
+            $year = ($m->movement_date ?? now())->format('Y');
+            $prefix = "MV-{$year}-";
+            $last = static::withoutGlobalScopes()->where('tenant_id', $m->tenant_id)
+                ->where('number', 'like', $prefix.'%')
+                ->orderByRaw('length(number) desc')->orderByDesc('number')->value('number');
+            $m->number = $prefix.str_pad((string) (($last ? (int) substr($last, strlen($prefix)) : 0) + 1), 4, '0', STR_PAD_LEFT);
+        });
+    }
+
+    public function client(): BelongsTo
+    {
+        return $this->belongsTo(Client::class);
+    }
 
     public function warehouse(): BelongsTo
     {

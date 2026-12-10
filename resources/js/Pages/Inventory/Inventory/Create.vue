@@ -5,6 +5,7 @@ import FormFeedbackSummary from '@/components/FormFeedbackSummary.vue'
 
 const props = defineProps<{
   categories: string[]
+  canSeePrice?: boolean
 }>()
 
 const form = useForm({
@@ -146,6 +147,7 @@ function submit() {
 
                 <!-- 👉 سعر الشراء -->
                 <VCol
+                  v-if="canSeePrice !== false"
                   cols="12"
                   md="6"
                 >

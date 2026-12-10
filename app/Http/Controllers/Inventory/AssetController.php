@@ -214,6 +214,7 @@ class AssetController extends Controller
             'selectedInventoryItem' => $inventoryItemId,
             'generatedAssetTag' => $generatedAssetTag,
             'generatedSerialNumber' => $generatedSerialNumber,
+            'canSeePrice' => ! $request->user()?->isMoneyBlind(),
         ]);
     }
 

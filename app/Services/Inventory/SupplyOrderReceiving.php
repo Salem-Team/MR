@@ -1,0 +1,71 @@
+<?php
+
+namespace App\Services\Inventory;
+
+use App\Contracts\StockAvailability;
+use App\Models\ClientMaterial;
+use App\Models\InventoryItem;
+use App\Models\ModuleSetting;
+use App\Models\StockMovement;
+use App\Models\SupplyOrder;
+use App\Models\Warehouse;
+use App\Services\ClientMaterialService;
+use App\Services\InventoryStockAvailability;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
+
+/** استلام أمر توريد: يدخل خاماته المخزن (مرة واحدة) ثم يعيد حساب توفر خامات العميل. */
+class SupplyOrderReceiving
+{
+    public function __construct(
+        private WarehouseService $warehouses,
+        private InventoryStockAvailability $stock,
+        private ReservationService $reservations,
+        private ClientMaterialService $materials,
+    ) {}
+
+    public function receive(SupplyOrder $order): void
+    {
+        DB::transaction(function () use ($order) {
+            if (StockMovement::withoutGlobalScopes()->where('reference_type', SupplyOrder::class)->where('reference_id', $order->id)->exists()) {
+                return; // سبق الإدخال
+            }
+            $warehouse = $this->warehouse((int) $order->tenant_id);
+
+            foreach ($order->materials()->get() as $m) {
+                $qty = (int) ceil((float) $m->quantity); // المخزون أعداد صحيحة
+                $item = $this->stock->items($m->name, $m->unit, (int) $order->tenant_id, $warehouse->id)->first()
+                    ?? InventoryItem::create(['warehouse_id' => $warehouse->id, 'name' => trim($m->name), 'unit' => trim($m->unit), 'quantity' => 0]);
+                $movement = $this->warehouses->addStock($item, $qty, $warehouse->id, "استلام أمر التوريد {$order->number}");
+                $movement->forceFill(['reference_type' => SupplyOrder::class, 'reference_id' => $order->id, 'tenant_id' => $movement->tenant_id ?? $order->tenant_id])->save();
+            }
+
+            $this->refreshClientMaterials($order);
+        });
+    }
+
+    private function warehouse(int $tenantId): Warehouse
+    {
+        $q = Warehouse::withoutGlobalScopes()->where('tenant_id', $tenantId)->where('is_active', true)->orderBy('id');
+        $id = ModuleSetting::get('inventory.receiving_warehouse_id');
+        $w = ($id ? (clone $q)->whereKey($id)->first() : null) ?? $q->first();
+
+        return $w ?? throw ValidationException::withMessages(['status' => 'لا يوجد مخزن نشط لاستلام أمر التوريد. أنشئ مخزناً أولاً']);
+    }
+
+    /** بعد وصول المخزون: يعاد حساب خامات العميل غير المتوفرة بنفس منطق الفني، فتزول النواقص. */
+    private function refreshClientMaterials(SupplyOrder $order): void
+    {
+        $client = $order->client()->withoutGlobalScopes()->first();
+        $stock = app(StockAvailability::class);
+        foreach (ClientMaterial::withoutGlobalScopes()->where('client_id', $order->client_id)->where('availability', '!=', 'available')->get() as $m) {
+            $this->reservations->releaseMaterial($m); // لا يخصم حجزه القديم من متاحه
+            try {
+                $d = $this->materials->dataFrom($m->only(['name', 'spec', 'quantity', 'unit', 'availability', 'available_qty', 'note']), $stock, $client);
+            } catch (ValidationException) {
+                $d = null; // بيانات قديمة غير صالحة: تُترك كما هي
+            }
+            $d ? $m->update(['availability' => $d['availability'], 'available_qty' => $d['available_qty']]) : $this->reservations->syncMaterial($m);
+        }
+    }
+}

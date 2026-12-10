@@ -1445,10 +1445,10 @@ Route::middleware(['auth:web', 'ensure.user.active'])->group(function () {
 Route::get('/qr/{qr}/scan', [App\Http\Controllers\QrCodeController::class, 'scan'])->name('qr.scan.public');
 
 Route::middleware(['auth:web', 'ensure.user.active'])->group(function () {
-    // Inventory (legacy): redirect to warehouses
-    Route::get('/inventory', function () {
-        return redirect()->route('warehouses.index');
-    })->name('inventory.index')->middleware('can:warehouses.main.view');
+    // لوحة المخزون + التقارير: مسارات ثابتة، وكل المسارات الأخرى تحت inventory/{prefix} لذا لا تعارض
+    Route::get('/inventory', [App\Http\Controllers\Inventory\InventoryDashboardController::class, 'index'])->name('inventory.index')->middleware('can:warehouses.main.view');
+    Route::get('/inventory/reports', [App\Http\Controllers\Inventory\InventoryReportController::class, 'index'])->name('inventory.reports.index')->middleware('can:warehouses.main.view');
+    Route::get('/inventory/reports/export', [App\Http\Controllers\Inventory\InventoryReportController::class, 'export'])->name('inventory.reports.export')->middleware('can:warehouses.main.view');
 
     Route::bind('inventory', function (string $value) {
         return \App\Models\InventoryItem::findOrFail($value);
@@ -1462,13 +1462,17 @@ Route::middleware(['auth:web', 'ensure.user.active'])->group(function () {
         return \App\Models\Warehouse::findOrFail($value);
     });
 
+    Route::bind('movement', function (string $value) {
+        return \App\Models\StockMovement::findOrFail($value);
+    });
+
     Route::bind('damage', function (string $value) {
         return \App\Models\DamageRecord::findOrFail($value);
     });
 
     // Warehouses Module (المخازن)
     // مسارات ثابتة (movements/transfers/damage) قبل /{warehouse} وإلا يُفسَّر الاسم كمعرّف مخزن فيُرجع 404.
-    Route::prefix('warehouses')->name('warehouses.')->middleware('can:warehouses.main.view')->group(function () {
+    Route::prefix('inventory/warehouses')->name('warehouses.')->middleware('can:warehouses.main.view')->group(function () {
         Route::get('/', [App\Http\Controllers\Inventory\WarehouseController::class, 'index'])->name('index');
         Route::get('/create', [App\Http\Controllers\Inventory\WarehouseController::class, 'create'])->name('create')->middleware('can:warehouses.main.create');
         Route::post('/', [App\Http\Controllers\Inventory\WarehouseController::class, 'store'])->name('store')->middleware('can:warehouses.main.create');
@@ -1476,6 +1480,7 @@ Route::middleware(['auth:web', 'ensure.user.active'])->group(function () {
         Route::get('/movements', [App\Http\Controllers\Inventory\StockMovementController::class, 'index'])->name('movements.index');
         Route::get('/movements/create', [App\Http\Controllers\Inventory\StockMovementController::class, 'create'])->name('movements.create')->middleware('can:warehouses.movements.create');
         Route::post('/movements', [App\Http\Controllers\Inventory\StockMovementController::class, 'store'])->name('movements.store')->middleware('can:warehouses.movements.create');
+        Route::post('/movements/{movement}/reverse', [App\Http\Controllers\Inventory\StockMovementController::class, 'reverse'])->name('movements.reverse')->middleware('can:warehouses.movements.create')->whereNumber('movement');
 
         Route::get('/transfers', [App\Http\Controllers\Inventory\StockTransferController::class, 'index'])->name('transfers.index');
         Route::get('/transfers/create', [App\Http\Controllers\Inventory\StockTransferController::class, 'create'])->name('transfers.create')->middleware('can:warehouses.transfers.create');
@@ -1492,14 +1497,27 @@ Route::middleware(['auth:web', 'ensure.user.active'])->group(function () {
         Route::delete('/{warehouse}', [App\Http\Controllers\Inventory\WarehouseController::class, 'destroy'])->name('destroy')->middleware('can:warehouses.main.delete')->whereNumber('warehouse');
     });
 
+    // التوريد والموردون: بادئة ثابتة inventory/supply لا تتعارض مع /inventory/items/{inventory}
+    Route::prefix('inventory/supply')->name('inventory.supply.')->middleware('can:warehouses.main.view')->group(function () {
+        Route::get('/', [App\Http\Controllers\Inventory\SupplyOrderController::class, 'index'])->name('index');
+        Route::post('/suppliers', [App\Http\Controllers\Inventory\SupplierController::class, 'store'])->name('suppliers.store')->middleware('can:warehouses.main.create');
+        Route::put('/suppliers/{supplier}', [App\Http\Controllers\Inventory\SupplierController::class, 'update'])->name('suppliers.update')->middleware('can:warehouses.main.edit')->whereNumber('supplier');
+        Route::delete('/suppliers/{supplier}', [App\Http\Controllers\Inventory\SupplierController::class, 'destroy'])->name('suppliers.destroy')->middleware('can:warehouses.main.delete')->whereNumber('supplier');
+        Route::put('/orders/{supplyOrder}', [App\Http\Controllers\Inventory\SupplyOrderController::class, 'update'])->name('orders.update')->middleware('can:warehouses.main.edit')->whereNumber('supplyOrder');
+        Route::post('/orders/{supplyOrder}/cancel', [App\Http\Controllers\Inventory\SupplyOrderController::class, 'cancel'])->name('orders.cancel')->middleware('can:warehouses.main.edit')->whereNumber('supplyOrder');
+        Route::delete('/orders/{supplyOrder}', [App\Http\Controllers\Inventory\SupplyOrderController::class, 'destroy'])->name('orders.destroy')->middleware('can:warehouses.main.delete')->whereNumber('supplyOrder');
+    });
+
     // Inventory items (stock) — backward compat
     Route::prefix('inventory/items')->name('inventory.items.')->middleware('can:warehouses.main.view')->group(function () {
+        Route::get('/', [App\Http\Controllers\Inventory\InventoryController::class, 'index'])->name('index');
         Route::get('/create', [App\Http\Controllers\Inventory\InventoryController::class, 'create'])->name('create')->middleware('can:warehouses.items.create');
         Route::post('/', [App\Http\Controllers\Inventory\InventoryController::class, 'store'])->name('store')->middleware('can:warehouses.items.create');
         Route::get('/{inventory}', [App\Http\Controllers\Inventory\InventoryController::class, 'show'])->name('show');
         Route::get('/{inventory}/edit', [App\Http\Controllers\Inventory\InventoryController::class, 'edit'])->name('edit')->middleware('can:warehouses.items.edit');
         Route::put('/{inventory}', [App\Http\Controllers\Inventory\InventoryController::class, 'update'])->name('update')->middleware('can:warehouses.items.edit');
         Route::delete('/{inventory}', [App\Http\Controllers\Inventory\InventoryController::class, 'destroy'])->name('destroy')->middleware('can:warehouses.items.delete');
+        Route::post('/{inventory}/adjust-stock', [App\Http\Controllers\Inventory\InventoryController::class, 'adjustStock'])->name('adjust-stock')->middleware('can:warehouses.movements.create');
     });
 
     // Assets Module (الأصول)

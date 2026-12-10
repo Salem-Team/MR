@@ -1,0 +1,109 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Models\Asset;
+use App\Models\Client;
+use App\Models\InventoryItem;
+use App\Models\Role;
+use App\Models\StockMovement;
+use App\Models\Supplier;
+use App\Models\SupplyOrder;
+use App\Models\Tenant;
+use App\Models\User;
+use App\Models\Warehouse;
+use Illuminate\Support\Facades\Cache;
+use PHPUnit\Framework\Attributes\Test;
+use Tests\TestCase;
+
+class InventoryReportsTest extends TestCase
+{
+    private int $tid;
+
+    private Warehouse $wh;
+
+    private InventoryItem $item;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        $this->seed(\Database\Seeders\RolesAndPermissionsSeeder::class);
+        Cache::forget('app_permission_slugs');
+        $this->tid = Tenant::query()->value('id');
+        $this->wh = Warehouse::create(['tenant_id' => $this->tid, 'name' => 'رئيسي', 'code' => 'W1', 'type' => 'main']);
+        $this->item = InventoryItem::create(['warehouse_id' => $this->wh->id, 'name' => '=cmd|calc', 'quantity' => 3, 'reserved_quantity' => 1, 'unit' => 'م', 'purchase_price' => 10]);
+    }
+
+    private function user(string $role = 'superadmin'): User
+    {
+        $u = User::factory()->create(['role' => $role, 'status' => 'active', 'tenant_id' => $this->tid]);
+        $u->syncRoles([Role::where('slug', 'superadmin')->value('id')]);
+        $u->clearPermissionSlugsCache();
+
+        return $u;
+    }
+
+    private function props(User $u, string $qs): array
+    {
+        return $this->actingAs($u)->get('/inventory/reports?'.$qs)->assertOk()->viewData('page')['props'];
+    }
+
+    #[Test]
+    public function all_six_reports_return_data(): void
+    {
+        $u = $this->user();
+        $client = Client::create(['tenant_id' => $this->tid, 'name' => 'عميل', 'email' => 'a@b.test', 'status' => 'prospect']);
+        $sup = Supplier::create(['tenant_id' => $this->tid, 'name' => 'مورد']);
+        SupplyOrder::create(['tenant_id' => $this->tid, 'client_id' => $client->id, 'supplier_id' => $sup->id, 'number' => 'SO-1', 'status' => 'requested', 'requested_at' => now()]);
+        StockMovement::create(['tenant_id' => $this->tid, 'warehouse_id' => $this->wh->id, 'item_id' => $this->item->id, 'client_id' => $client->id, 'type' => 'out', 'quantity' => 2, 'previous_quantity' => 5, 'new_quantity' => 3, 'movement_date' => now()]);
+        Asset::create(['inventory_item_id' => $this->item->id, 'asset_tag' => 'A1', 'status' => 'assigned', 'assigned_to' => $u->id, 'assigned_at' => now()]);
+
+        $this->assertSame(1, $this->props($u, 'report=balances')['rows']['total']);
+        $this->assertSame(1, $this->props($u, "report=movement&item_id={$this->item->id}")['rows']['total']);
+        $this->assertSame(1, $this->props($u, 'report=supply&status=requested')['rows']['total']);
+        $this->assertSame(2, $this->props($u, 'report=consumption')['rows']['data'][0]['total_qty']);
+        $this->assertSame(1, $this->props($u, "report=assets&assigned_to={$u->id}")['rows']['total']);
+        $short = $this->props($u, 'report=shortage'); // available=2 > 0 and no threshold → not short
+        $this->assertSame(0, $short['rows']['total']);
+        $this->item->update(['quantity' => 1]);
+        $this->assertSame(0, $this->props($u, 'report=shortage')['rows']['data'][0]['available']);
+    }
+
+    #[Test]
+    public function hub_mode_without_report_query(): void
+    {
+        $props = $this->actingAs($this->user())->get('/inventory/reports')->assertOk()->viewData('page')['props'];
+        $this->assertSame('hub', $props['mode']);
+        $this->assertNull($props['report']);
+        $this->assertSame(0, $props['rows']['total']);
+        $this->assertArrayHasKey('balances', $props['reports']);
+    }
+
+    #[Test]
+    public function other_tenant_data_is_hidden(): void
+    {
+        $other = Tenant::create(['name' => 'other', 'slug' => 'o'.uniqid()]);
+        $w = Warehouse::create(['tenant_id' => $other->id, 'name' => 'غريب', 'code' => 'X1', 'type' => 'main']);
+        InventoryItem::create(['warehouse_id' => $w->id, 'name' => 'غريب', 'quantity' => 9]);
+        $rows = $this->props($this->user(), 'report=balances')['rows']['data'];
+        $this->assertSame([$this->item->id], array_column($rows, 'id'));
+    }
+
+    #[Test]
+    public function money_blind_gets_no_value(): void
+    {
+        $blind = $this->user('sales');
+        $this->assertArrayNotHasKey('value', $this->props($blind, 'report=balances')['rows']['data'][0]);
+        $csv = $this->actingAs($blind)->get('/inventory/reports/export?report=balances')->assertOk()->getContent();
+        $this->assertStringNotContainsString('القيمة', $csv);
+        $this->assertArrayHasKey('value', $this->props($this->user(), 'report=balances')['rows']['data'][0]);
+    }
+
+    #[Test]
+    public function csv_has_bom_and_neutralizes_formulas(): void
+    {
+        $csv = $this->actingAs($this->user())->get('/inventory/reports/export?report=balances')->assertOk()->getContent();
+        $this->assertStringStartsWith("\xEF\xBB\xBF", $csv);
+        $this->assertStringContainsString("'=cmd|calc", $csv);
+    }
+}

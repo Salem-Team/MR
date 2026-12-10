@@ -9,6 +9,7 @@
 // ═══════════════════════════════════════════════════════════════════════════════
 
 @use "./enterprise-design-tokens";
+@use "./inventory-ui";
 
 // ─── Theme consistency: Vuetify theme drives colors; no inline styles (CSP-safe) ───
 html.v-theme--light,
@@ -490,7 +491,8 @@ body.sidebar-overlay-open {
   .v-list-item__prepend, .v-list-item__append { margin-inline: 0 16px; }
   .v-breadcrumbs .v-breadcrumbs-divider { transform: scaleX(-1); }
   .v-data-table-header__content {
-    flex-direction: row-reverse;
+    // لا نعكس الاتجاه: RTL يبدأ من اليمين أصلاً، والعكس كان يدفع العنوان لليسار بعيداً عن بيانات العمود
+    flex-direction: row;
     flex-wrap: nowrap;
     gap: 0.35rem;
     min-width: min-content;

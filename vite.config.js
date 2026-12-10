@@ -468,6 +468,17 @@ export default defineConfig(({ command }) => {
         },
       },
     },
+    // تحذيرات Sass من Vuetify (if-function / legacy-js-api) — ضوضاء وليست فشل بناء
+    css: {
+      preprocessorOptions: {
+        scss: {
+          silenceDeprecations: ['legacy-js-api', 'if-function', 'global-builtin', 'import'],
+        },
+        sass: {
+          silenceDeprecations: ['legacy-js-api', 'if-function', 'global-builtin', 'import'],
+        },
+      },
+    },
     optimizeDeps: {
       esbuildOptions: {
         // esbuild pre-bundles deps WITHOUT running Vite plugin `transform` hooks,

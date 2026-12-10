@@ -70,7 +70,7 @@ return [
         'subtitle' => 'الرصيد السالب وحد التنبيه',
         'icon' => 'tabler-package',
         'links' => [
-            ['group' => 'التنظيم', 'title' => 'المخازن', 'description' => 'المخازن ومواقعها', 'icon' => 'tabler-building-warehouse', 'href' => '/warehouses', 'can' => ['warehouses.main.view']],
+            ['group' => 'التنظيم', 'title' => 'المخازن', 'description' => 'المخازن ومواقعها', 'icon' => 'tabler-building-warehouse', 'href' => '/inventory/warehouses', 'can' => ['warehouses.main.view']],
             ['group' => 'التنظيم', 'title' => 'إضافة صنف', 'description' => 'تسجيل صنف مخزني جديد', 'icon' => 'tabler-package', 'href' => '/inventory/items/create', 'can' => ['warehouses.main.view', 'warehouses.items.create']],
             ['group' => 'التنظيم', 'title' => 'إعدادات الوحدات', 'description' => 'أنواع الوحدات وحالاتها في بيانات العميل', 'icon' => 'tabler-building', 'href' => '/system/settings/crm-options/unit_type', 'can' => ['clients.manage_unit_options']],
         ],

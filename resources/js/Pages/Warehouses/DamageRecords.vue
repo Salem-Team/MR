@@ -1,15 +1,17 @@
 <script setup lang="ts">
 import { Head, router } from '@inertiajs/vue3'
 import DsEmptyState from '@/components/ds/DsEmptyState.vue'
+import MovementTabs from './MovementTabs.vue'
+import InventoryPagination from '@/components/inventory/InventoryPagination.vue'
 
 const props = defineProps<{
-  records: { data: any[] }
+  records: { data: any[]; current_page?: number; last_page?: number }
   reasonLabels: Record<string, string>
   filters: Record<string, string>
 }>()
 
 function applyFilters() {
-  router.get('/warehouses/damage', {
+  router.get('/inventory/warehouses/damage', {
     item_id: props.filters?.item_id,
     reason: props.filters?.reason,
     pending: props.filters?.pending,
@@ -17,33 +19,34 @@ function applyFilters() {
 }
 
 function approve(id: number) {
-  router.post(`/warehouses/damage/${id}/approve`, {}, { preserveScroll: true })
+  router.post(`/inventory/warehouses/damage/${id}/approve`, {}, { preserveScroll: true })
+}
+function goToPage(page: number) {
+  router.get(location.pathname, { ...Object.fromEntries(new URLSearchParams(location.search)), page }, { preserveState: true, preserveScroll: true })
 }
 </script>
 
 <template>
   <Head title="سجلات التالف" />
-  <div class="index-page-layout" dir="rtl">
+  <div class="index-page-layout inv-ui" dir="rtl">
+    <div class="d-flex align-center gap-2 text-body-2 text-medium-emphasis mb-4">
+      <a href="/inventory/warehouses" class="text-primary text-decoration-none">المخازن</a>
+      <VIcon icon="tabler-chevron-left" size="18" />
+      <span>التالف</span>
+    </div>
+    <AppPageHeader variant="ink" title="التالف / المنتهي الصلاحية" icon="tabler-alert-triangle">
+      <template #actions>
+        <VBtn class="inv-primary-btn" prepend-icon="tabler-plus" @click="router.visit('/inventory/warehouses/damage/create')">
+          تسجيل تالف
+        </VBtn>
+      </template>
+      <template #after>
+        <MovementTabs />
+      </template>
+    </AppPageHeader>
     <VRow>
       <VCol cols="12">
-        <div class="d-flex align-center gap-2 text-body-2 text-medium-emphasis mb-4">
-          <a href="/warehouses" class="text-primary text-decoration-none">المخازن</a>
-          <VIcon icon="tabler-chevron-left" size="18" />
-          <span>التالف</span>
-        </div>
         <VCard>
-          <VCardItem>
-            <div class="d-flex align-center justify-space-between flex-wrap gap-4">
-              <VCardTitle class="d-flex align-center gap-2">
-                <VIcon icon="tabler-alert-triangle" size="24" />
-                التالف / المنتهي الصلاحية
-              </VCardTitle>
-              <VBtn prepend-icon="tabler-plus" @click="router.visit('/warehouses/damage/create')">
-                تسجيل تالف
-              </VBtn>
-            </div>
-          </VCardItem>
-          <VDivider />
           <VCardText>
             <DsEmptyState
               v-if="!(records?.data?.length)"
@@ -52,7 +55,7 @@ function approve(id: number) {
               description="سجّل أول حالة تالف أو منتهي الصلاحية لمتابعة الاعتماد والمخزون."
               icon="tabler-alert-triangle"
             >
-              <VBtn prepend-icon="tabler-plus" color="primary" @click="router.visit('/warehouses/damage/create')">
+              <VBtn prepend-icon="tabler-plus" color="primary" @click="router.visit('/inventory/warehouses/damage/create')">
                 تسجيل تالف
               </VBtn>
             </DsEmptyState>
@@ -95,6 +98,13 @@ function approve(id: number) {
                 </tr>
               </tbody>
             </VTable>
+            <div class="d-flex justify-center pa-4 pt-2">
+              <InventoryPagination
+                :model-value="records?.current_page || 1"
+                :length="records?.last_page || 1"
+                @update:model-value="goToPage"
+              />
+            </div>
           </VCardText>
         </VCard>
       </VCol>

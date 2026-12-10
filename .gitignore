@@ -98,3 +98,6 @@ system modules
 # Dompdf font cache (storage/fonts هو font_dir/font_cache): يُولَّد على كل جهاز بمسارات
 # مطلقة وهاشات مختلفة، فتتبّعه كان يُفشل الدمج على السرفرات. الخطوط المصدرية في public/fonts.
 
+
+# Cursor hook runtime state (build flags/locks)
+.cursor/hooks/state/

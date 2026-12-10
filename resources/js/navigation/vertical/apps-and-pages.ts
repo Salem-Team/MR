@@ -168,25 +168,20 @@ export default [
     ],
   },
 
-  // ─── 6. المخازن ─────────────────────────────────────────────────────
+  // ─── 6. المخزون ─────────────────────────────────────────────────────
   {
-    title: 'المخازن',
+    title: 'المخزون',
+    to: '/inventory',
     icon: { icon: 'tabler-package' },
     children: [
-      { title: 'عرض المخازن', to: '/warehouses', icon: { icon: 'tabler-building-warehouse' }, permission: 'warehouses.main.view' },
-      { title: 'حركة المخزون', to: '/warehouses/movements', icon: { icon: 'tabler-arrow-left-right' }, permission: 'warehouses.movements.view' },
-      { title: 'التحويلات', to: '/warehouses/transfers', icon: { icon: 'tabler-transfer' }, permission: 'warehouses.transfers.view' },
-      { title: 'الجرد', to: '/warehouses/movements?type=adjustment', icon: { icon: 'tabler-clipboard-list' }, permission: 'warehouses.count.view' },
-      { title: 'التالف', to: '/warehouses/damage', icon: { icon: 'tabler-alert-triangle' }, permission: 'warehouses.damage.view' },
-    ],
-  },
-
-  // ─── 7. الأصول ──────────────────────────────────────────────────────
-  {
-    title: 'الأصول',
-    icon: { icon: 'tabler-device-desktop' },
-    children: [
-      { title: 'عرض الأصول', to: '/assets', icon: { icon: 'tabler-device-desktop' }, permission: 'assets.main.view' },
+      { title: 'نظرة عامة', to: '/inventory', icon: { icon: 'tabler-layout-dashboard' }, permission: 'warehouses.main.view' },
+      { title: 'الأصناف والخامات', to: '/inventory/items', icon: { icon: 'tabler-package' }, permission: 'warehouses.main.view' },
+      { title: 'المخازن', to: '/inventory/warehouses', icon: { icon: 'tabler-building-warehouse' }, permission: 'warehouses.main.view' },
+      { title: 'حركات المخزون', to: '/inventory/warehouses/movements', icon: { icon: 'tabler-arrow-left-right' }, permission: 'warehouses.movements.view' },
+      { title: 'أوامر التوريد', to: '/inventory/supply?tab=orders', icon: { icon: 'tabler-truck-delivery' }, permission: 'warehouses.main.view' },
+      { title: 'الأصول والعهد', to: '/assets', icon: { icon: 'tabler-device-desktop' }, permission: 'assets.main.view' },
+      { title: 'الموردون', to: '/inventory/supply?tab=suppliers', icon: { icon: 'tabler-building-store' }, permission: 'warehouses.main.view' },
+      { title: 'التقارير', to: '/inventory/reports', icon: { icon: 'tabler-report-analytics' }, permission: 'warehouses.main.view' },
     ],
   },
 

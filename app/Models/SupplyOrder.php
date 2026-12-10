@@ -11,13 +11,33 @@ class SupplyOrder extends Model
 {
     use BelongsToTenant;
 
-    protected $fillable = ['tenant_id', 'client_id', 'number', 'status', 'requested_by', 'requested_at', 'received_at'];
+    protected $fillable = ['tenant_id', 'client_id', 'supplier_id', 'notes', 'number', 'status', 'requested_by', 'requested_at', 'received_at'];
 
     protected $casts = ['requested_at' => 'datetime', 'received_at' => 'datetime'];
+
+    /** كل مسار يغيّر الحالة يمر من هنا فلا يمكن تخطي إدخال المخزون أو تحرير الحجز. */
+    protected static function booted(): void
+    {
+        static::updated(function (self $o) {
+            if (! $o->wasChanged('status')) {
+                return;
+            }
+            if ($o->status === 'received') {
+                app(\App\Services\Inventory\SupplyOrderReceiving::class)->receive($o);
+            } elseif ($o->status === 'cancelled') {
+                $o->materials->each(fn (ClientMaterial $m) => app(\App\Services\Inventory\ReservationService::class)->releaseMaterial($m));
+            }
+        });
+    }
 
     public function client(): BelongsTo
     {
         return $this->belongsTo(Client::class);
+    }
+
+    public function supplier(): BelongsTo
+    {
+        return $this->belongsTo(Supplier::class);
     }
 
     public function requester(): BelongsTo

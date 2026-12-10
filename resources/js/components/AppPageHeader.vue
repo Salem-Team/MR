@@ -11,7 +11,7 @@ const props = withDefaults(
     subtitle?: string
     icon?: string
     iconColor?: string
-    variant?: 'default' | 'gradient'
+    variant?: 'default' | 'gradient' | 'ink'
   }>(),
   {
     iconColor: 'primary',
@@ -20,12 +20,13 @@ const props = withDefaults(
 )
 
 const resolvedIconColor = computed(() =>
-  props.variant === 'gradient' ? 'white' : props.iconColor,
+  props.variant === 'gradient' || props.variant === 'ink' ? 'white' : props.iconColor,
 )
 
 const rootClass = computed(() => [
   'app-page-header',
   props.variant === 'gradient' && 'app-page-header--gradient',
+  props.variant === 'ink' && 'app-page-header--ink',
 ])
 </script>
 
@@ -148,6 +149,45 @@ const rootClass = computed(() => [
   flex-wrap: wrap;
   align-items: center;
   gap: var(--ds-space-3, 0.75rem);
+}
+
+/* ─── Ink: white bordered box. Title on the start side, actions on the far
+   opposite side, then tabs / search / filters in the `after` slot (inventory) ─── */
+.app-page-header--ink {
+  padding: 1rem 1.25rem;
+  background: rgb(var(--v-theme-surface));
+  border: 1px solid var(--inv-line, #e7e8ec);
+  border-radius: 16px;
+}
+
+.app-page-header--ink .app-page-header__inner {
+  align-items: center;
+}
+
+.app-page-header--ink .app-page-header__actions {
+  margin-inline-start: auto;
+}
+
+.app-page-header--ink .app-page-header__after {
+  border-top: 1px solid var(--inv-line, #e7e8ec);
+  margin-top: 1rem;
+  padding-top: 1rem;
+}
+
+.app-page-header--ink .app-page-header__icon-wrap {
+  width: 2.75rem;
+  height: 2.75rem;
+  border-radius: 12px;
+  background: #0b0b0c;
+  border: none;
+}
+
+.v-theme--dark .app-page-header--ink .app-page-header__icon-wrap {
+  background: #fff;
+}
+
+.v-theme--dark .app-page-header--ink .app-page-header__icon-wrap .v-icon {
+  color: #0b0b0c !important;
 }
 
 /* ─── Gradient (علامة تجارية) ─── */
