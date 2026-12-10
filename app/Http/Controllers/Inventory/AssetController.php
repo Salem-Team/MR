@@ -53,8 +53,8 @@ class AssetController extends Controller
         }
 
         // Sort
-        $sortBy = $request->get('sort_by', 'created_at');
-        $sortDirection = $request->get('sort_direction', 'desc');
+        $sortBy = in_array($request->get('sort_by'), ['name', 'asset_tag', 'category', 'status', 'created_at'], true) ? $request->get('sort_by') : 'created_at';
+        $sortDirection = $request->get('sort_direction') === 'asc' ? 'asc' : 'desc';
         $query->orderBy($sortBy, $sortDirection);
 
         $assets = $query->paginate($this->perPage($request, 15))->withQueryString();
@@ -235,6 +235,7 @@ class AssetController extends Controller
         ]);
 
         // Set default status if not provided
+        $validated['assigned_to'] ??= null;
         if (! isset($validated['status'])) {
             $validated['status'] = $validated['assigned_to'] ? 'assigned' : 'available';
         }
@@ -256,8 +257,6 @@ class AssetController extends Controller
             $validated['serial_number'] = $this->generateSerialNumber();
         }
 
-        // Set status based on assignment
-        $validated['status'] = $validated['assigned_to'] ? 'assigned' : 'available';
         if ($validated['assigned_to']) {
             $validated['assigned_at'] = now();
         }
@@ -315,6 +314,7 @@ class AssetController extends Controller
         ]);
 
         // Handle assignment changes
+        $validated['assigned_to'] ??= null;
         if ($validated['assigned_to'] && ! $asset->assigned_to) {
             // New assignment
             $validated['assigned_at'] = now();

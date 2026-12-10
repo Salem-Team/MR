@@ -34,10 +34,10 @@ const itemOptions = (props.items || []).filter(i => i.quantity > 0).map(i => ({
           <VDivider />
           <VCardText>
             <form class="d-flex flex-column gap-4" @submit.prevent="form.post('/inventory/warehouses/transfers')">
-              <AppSelect v-model="form.item_id" :items="itemOptions" label="العنصر" required />
-              <AppSelect v-model="form.from_warehouse_id" :items="warehouseOptions" label="من مخزن" required />
-              <AppSelect v-model="form.to_warehouse_id" :items="warehouseOptions" label="إلى مخزن" required />
-              <AppTextField v-model.number="form.quantity" label="الكمية" type="number" min="1" required />
+              <AppSelect v-model="form.item_id" :items="itemOptions" label="العنصر" required :error-messages="form.errors.item_id" />
+              <AppSelect v-model="form.from_warehouse_id" :items="warehouseOptions" label="من مخزن" required :error-messages="form.errors.from_warehouse_id" />
+              <AppSelect v-model="form.to_warehouse_id" :items="warehouseOptions" label="إلى مخزن" required :error-messages="form.errors.to_warehouse_id" />
+              <AppTextField v-model.number="form.quantity" label="الكمية" type="number" min="1" required :error-messages="form.errors.quantity || form.errors.error" />
               <AppTextField v-model="form.notes" label="ملاحظات" type="textarea" />
               <div class="d-flex gap-2">
                 <VBtn type="submit" :loading="form.processing">

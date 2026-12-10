@@ -120,13 +120,16 @@ class StockMovementController extends Controller
         $warehouseId = $validated['warehouse_id'] ?? $item->warehouse_id;
         $notes = $validated['notes'] ?? '';
 
-        if ($validated['type'] === 'in') {
-            $this->warehouseService->addStock($item, (int) $validated['quantity'], $warehouseId, $notes);
-        } elseif ($validated['type'] === 'out') {
-            $this->warehouseService->removeStock($item, (int) $validated['quantity'], $warehouseId, $notes, $validated['client_id'] ?? null);
-        } elseif ($validated['type'] === 'adjustment') {
-            $newQty = (int) $validated['quantity'];
-            $this->warehouseService->adjustStock($item, $newQty, $warehouseId, $notes);
+        try {
+            if ($validated['type'] === 'in') {
+                $this->warehouseService->addStock($item, (int) $validated['quantity'], $warehouseId, $notes);
+            } elseif ($validated['type'] === 'out') {
+                $this->warehouseService->removeStock($item, (int) $validated['quantity'], $warehouseId, $notes, $validated['client_id'] ?? null);
+            } elseif ($validated['type'] === 'adjustment') {
+                $this->warehouseService->adjustStock($item, (int) $validated['quantity'], $warehouseId, $notes);
+            }
+        } catch (\InvalidArgumentException $e) {
+            return back()->withInput()->withErrors(['quantity' => $e->getMessage()]);
         }
 
         return redirect()->route('warehouses.movements.index')->with('success', 'تم تسجيل الحركة بنجاح');

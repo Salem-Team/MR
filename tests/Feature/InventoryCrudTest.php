@@ -36,6 +36,15 @@ class InventoryCrudTest extends TestCase
     }
 
     #[Test]
+    public function out_movement_exceeding_stock_returns_validation_error(): void
+    {
+        $item = $this->item(['quantity' => 2]);
+        $this->actingAs($this->user())
+            ->post('/inventory/warehouses/movements', ['type' => 'out', 'item_id' => $item->id, 'quantity' => 5])
+            ->assertSessionHasErrors('quantity');
+    }
+
+    #[Test]
     public function adjust_stock_writes_movements(): void
     {
         $u = $this->user();

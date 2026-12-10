@@ -44,7 +44,9 @@ class InventoryController extends Controller
             $this->applyStockStatusFilter($inventoryQuery, $request->string('stock_status')->toString(), $threshold);
         }
 
-        $inventoryItems = $inventoryQuery->orderBy('created_at', 'desc')
+        $sortBy = in_array($request->get('sort_by'), ['name', 'category', 'quantity', 'created_at'], true) ? $request->get('sort_by') : 'created_at';
+        $sortDir = $request->get('sort_direction') === 'asc' ? 'asc' : 'desc';
+        $inventoryItems = $inventoryQuery->orderBy($sortBy, $sortDir)
             ->paginate($this->perPage($request, 10))
             ->withQueryString()
             ->through(function ($item) use ($blind, $threshold) {
@@ -166,7 +168,7 @@ class InventoryController extends Controller
             'assetStats' => $assetStats,
             'categories' => $categories,
             'users' => $users,
-            'filters' => $request->only(['search', 'category', 'stock_status', 'asset_search', 'asset_status', 'per_page']),
+            'filters' => $request->only(['search', 'category', 'sort_by', 'sort_direction', 'stock_status', 'asset_search', 'asset_status', 'per_page']),
         ]);
     }
 
@@ -186,8 +188,8 @@ class InventoryController extends Controller
     private function applyStockStatusFilter($query, string $status, ?int $threshold): void
     {
         match ($status) {
-            'unavailable' => $query->where('quantity', '<=', 0),
-            'partial' => $threshold === null
+            'unavailable', 'out' => $query->where('quantity', '<=', 0),
+            'partial', 'low' => $threshold === null
                 ? $query->whereRaw('1 = 0')
                 : $query->where('quantity', '>', 0)->where('quantity', '<=', $threshold),
             'available' => $threshold === null
@@ -303,7 +305,7 @@ class InventoryController extends Controller
                 ])->with('success', 'تم إضافة العنصر بنجاح. يمكنك الآن اختياره من القائمة.');
             }
 
-            return redirect()->route('warehouses.index')->with('success', 'تم إضافة العنصر بنجاح');
+            return redirect()->route('inventory.items.index')->with('success', 'تم إضافة العنصر بنجاح');
 
         } catch (\Illuminate\Validation\ValidationException $e) {
             return back()
@@ -411,7 +413,7 @@ class InventoryController extends Controller
             }
         }
 
-        return redirect()->route('warehouses.index')
+        return redirect()->route('inventory.items.index')
             ->with('success', 'تم تحديث العنصر بنجاح');
     }
 
@@ -427,7 +429,7 @@ class InventoryController extends Controller
 
         $inventory->delete();
 
-        return redirect()->route('warehouses.index')
+        return redirect()->route('inventory.items.index')
             ->with('success', 'تم حذف العنصر بنجاح');
     }
 

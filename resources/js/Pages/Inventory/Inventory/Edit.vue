@@ -43,7 +43,7 @@ function handleImageUpload(event: Event) {
 }
 
 function submit() {
-  form.put(`/inventory/items/${props.item.id}`, {
+  form.transform(data => ({ ...data, _method: 'put' })).post(`/inventory/items/${props.item.id}`, {
     preserveScroll: true,
     forceFormData: true,
   })
