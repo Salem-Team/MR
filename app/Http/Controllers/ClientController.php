@@ -571,6 +571,7 @@ class ClientController extends Controller
     public function assign(Request $request, Client $client): RedirectResponse
     {
         $this->authorize('update', $client);
+        abort_unless($request->user()->isSuperAdminOrAdmin() || $request->user()->hasPermission('workflow.reassign'), 403); // نفس قيد إعادة تعيين الرحلة
         $data = $request->validate([
             'assigned_to' => ['nullable', Rule::exists('users', 'id')->where('tenant_id', $request->user()->tenant_id)],
         ]);
@@ -603,27 +604,6 @@ class ClientController extends Controller
         ClientService::forgetIndexStatsCache();
 
         return back()->with('success', 'تم تحديث بيانات العميل');
-    }
-
-    public function transferToSales(Request $request, Client $client): RedirectResponse
-    {
-        $this->authorize('update', $client);
-        if (! $client->is_qualified) {
-            throw ValidationException::withMessages(['assigned_to' => 'لا يمكن تحويل عميل غير مؤهل إلى المبيعات']);
-        }
-        $data = $request->validate([
-            'assigned_to' => ['required', 'integer', Rule::in($this->salesOwners($client)->pluck('id'))],
-        ], ['assigned_to.required' => 'مسؤول المبيعات مطلوب', 'assigned_to.in' => 'مسؤول المبيعات غير صالح']);
-
-        $owner = User::query()->findOrFail($data['assigned_to']);
-        DB::transaction(function () use ($client, $owner) {
-            $client->update(['assigned_to' => $owner->id]);
-            ClientActivity::log($client->id, auth()->id(), 'transferred_to_sales', 'تم تحويل العميل إلى المبيعات: '.$owner->name);
-        });
-        NotificationService::activity($owner, 'عميل محوّل إليك', $client->name.($client->company ? ' – '.$client->company : ''), route('clients.show', $client), 'عرض العميل');
-        ClientService::forgetIndexStatsCache();
-
-        return back()->with('success', 'تم تحويل العميل إلى المبيعات');
     }
 
     /** "خلصت": الخدمة تفرض المسؤول والشروط (403/422)؛ stage اختياري لمنع الضغط المكرر. */
@@ -1092,6 +1072,7 @@ class ClientController extends Controller
     public function exportClient(Request $request, Client $client)
     {
         $this->authorize('clients.export');
+        abort_if($request->user()->isMoneyBlind(), 403); // التصدير يشمل الفواتير والعقود
         $this->authorize('view', $client);
 
         try {

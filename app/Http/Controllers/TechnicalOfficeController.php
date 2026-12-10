@@ -421,10 +421,11 @@ class TechnicalOfficeController extends Controller
         $this->guard($order->client, $request->user());
         $status = $request->validate(['status' => ['required', 'in:cancelled,received']])['status'];
         $allowed = $status === 'cancelled' ? ['requested'] : ['requested', 'ordered'];
-        if (! in_array($order->status, $allowed, true)) {
-            throw ValidationException::withMessages(['status' => 'لا يمكن تغيير حالة الأمر']);
-        }
-        DB::transaction(function () use ($order, $status, $request) {
+        DB::transaction(function () use ($order, $status, $request, $allowed) {
+            $order = SupplyOrder::query()->whereKey($order->id)->lockForUpdate()->firstOrFail(); // المالية قد تكون حرّكته
+            if (! in_array($order->status, $allowed, true)) {
+                throw ValidationException::withMessages(['status' => 'لا يمكن تغيير حالة الأمر']);
+            }
             $order->update(['status' => $status, 'received_at' => $status === 'received' ? now() : null]);
             if ($status === 'cancelled') {
                 $order->materials()->update(['supply_order_id' => null]);

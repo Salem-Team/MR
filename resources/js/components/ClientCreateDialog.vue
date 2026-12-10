@@ -4,8 +4,6 @@ import { computed, ref, watch } from 'vue'
 import FormFeedbackSummary from '@/components/FormFeedbackSummary.vue'
 import FormFieldInlineErrors from '@/components/FormFieldInlineErrors.vue'
 
-import { usePermission } from '@/composables/usePermission'
-
 const props = withDefaults(defineProps<{
   branches?: Array<{ id: number; name: string; code?: string | null }>
   lead_statuses?: Array<{ id: number; name: string; label: string; is_default?: boolean; key?: string; sub_statuses?: Array<{ id: number; name: string }> }>
@@ -23,24 +21,12 @@ const props = withDefaults(defineProps<{
 
 const emit = defineEmits<{ close: [] }>()
 
-const { hasPermission } = usePermission()
-
 const isLostStage = computed(() => props.lead_statuses?.find(s => s.id === form.lead_status_id)?.key === 'lost')
 
 const form = useForm({
   branch_id: props.locked_branch_id ?? props.branches[0]?.id ?? null as number | null,
-  project_names: [] as string[],
   name: '',
-  company: '',
-  activity_type: '',
-  email: '',
   phone: '',
-  address: '',
-  website: '',
-  whatsapp: '',
-  facebook: '',
-  instagram: '',
-  tax_number: '',
   status: 'active',
   notes: '',
   unit_type: '',
@@ -54,29 +40,10 @@ const form = useForm({
   source: null as string | null,
   priority: null as string | null,
   assigned_to: null as number | null,
-  create_portal_account: false,
-  portal_force_password_change: true,
-  portal_password: '',
-  portal_password_confirmation: '',
 })
 
 const subStatuses = computed(() => props.lead_statuses?.find(s => s.id === form.lead_status_id)?.sub_statuses ?? [])
 watch(() => form.lead_status_id, () => { form.lead_sub_status_id = null })
-
-const portalEnabled = computed({
-  get: () => form.create_portal_account,
-  set: (v: boolean) => {
-    form.create_portal_account = v
-  },
-})
-
-watch(portalEnabled, (on) => {
-  if (!on) {
-    form.portal_force_password_change = true
-    form.portal_password = ''
-    form.portal_password_confirmation = ''
-  }
-})
 
 // القيمة المخزنة 'حملة' تُعرض «حملات إعلانية»؛ وقيمة العميل الحالية تبقى قابلة للاختيار حتى لو عُطلت
 function optionItems(names: string[] = [], current?: string | null) {
@@ -85,7 +52,7 @@ function optionItems(names: string[] = [], current?: string | null) {
 const sourceOptions = optionItems(props.crm_options?.lead_source)
 const priorityOptions = optionItems(props.crm_options?.priority)
 const page = usePage<{ areas?: string[] }>()
-const locationOptions = computed(() => optionItems(page.props.areas ?? [], form.unit_location || null))
+const locationOptions = computed(() => optionItems(page.props.areas ?? [], form.unit_location || null).map(o => o.value))
 
 const statusOptions = [
   { title: 'نشط', value: 'active' },
@@ -106,10 +73,10 @@ const nameMissing = ref('')
 
 // خطوة كل حقل: للرجوع لأول خطأ يرجعه السيرفر
 const stepFields = [
-  ['name', 'phone', 'whatsapp', 'email', 'project_names', 'activity_type', 'unit_type', 'unit_location', 'unit_finishing', 'unit_area', 'lead_status_id', 'lead_sub_status_id', 'loss_reason'],
+  ['name', 'phone', 'unit_type', 'unit_location', 'unit_finishing', 'unit_area', 'lead_status_id', 'lead_sub_status_id', 'loss_reason'],
   ['source', 'priority', 'branch_id', 'assigned_to', 'status'],
-  ['company', 'tax_number', 'website', 'facebook', 'instagram', 'address', 'notes'],
-  ['follow_up_at', 'create_portal_account', 'portal_password', 'portal_password_confirmation'],
+  ['notes'],
+  ['follow_up_at'],
 ]
 
 function titleOf(items: Array<{ title: string; value: unknown }>, value: unknown) {
@@ -120,8 +87,7 @@ const review = computed(() => {
   const stage = props.lead_statuses.find(s => s.id === form.lead_status_id)
   const rows: Array<Array<[string, unknown]>> = [
     [
-      ['اسم العميل', form.name], ['الهاتف', form.phone], ['واتساب', form.whatsapp], ['البريد الإلكتروني', form.email],
-      ['المشاريع', form.project_names.join('، ')], ['نوع النشاط', form.activity_type],
+      ['اسم العميل', form.name], ['الهاتف', form.phone],
       ['نوع الوحدة', form.unit_type], ['مكان الوحدة', form.unit_location], ['حالة الوحدة', form.unit_finishing], ['مساحة الوحدة', form.unit_area], ['مرحلة المتابعة', stage?.label],
       ['الحالة الفرعية', subStatuses.value.find(s => s.id === form.lead_sub_status_id)?.name],
       ['سبب الخسارة', isLostStage.value ? form.loss_reason : ''],
@@ -132,15 +98,8 @@ const review = computed(() => {
       ['مسؤول المبيعات', props.sales_users.find(u => u.id === form.assigned_to)?.name],
       ['الحالة', titleOf(statusOptions, form.status)],
     ],
-    [
-      ['الشركة', form.company], ['الرقم الضريبي', form.tax_number], ['الموقع الإلكتروني', form.website],
-      ['فيسبوك', form.facebook], ['إنستغرام', form.instagram], ['العنوان', form.address], ['الملاحظات', form.notes],
-    ],
-    [
-      ['موعد المتابعة', form.follow_up_at],
-      ['حساب دخول للعميل', form.create_portal_account ? 'مفعّل' : ''],
-      ['تغيير كلمة المرور عند أول دخول', form.create_portal_account ? (form.portal_force_password_change ? 'نعم' : 'لا') : ''],
-    ],
+    [['الملاحظات', form.notes]],
+    [['موعد المتابعة', form.follow_up_at]],
   ]
 
   return rows.map((r, i) => ({ step: i, title: steps[i], rows: r.filter(([, v]) => v) }))
@@ -235,45 +194,6 @@ function submit() {
             />
           </VCol>
           <VCol cols="12" md="6">
-            <AppTextField
-              v-model="form.whatsapp"
-              type="tel"
-              label="واتساب"
-              placeholder="01012345678"
-              :error-messages="form.errors.whatsapp"
-            />
-          </VCol>
-          <VCol cols="12" md="6">
-            <AppTextField
-              v-model="form.email"
-              label="البريد الإلكتروني"
-              type="email"
-              placeholder="example@email.com"
-              :error-messages="form.errors.email"
-            />
-          </VCol>
-          <VCol cols="12" md="6">
-            <AppCombobox
-              v-model="form.project_names"
-              label="المشاريع التابعة للعميل"
-              placeholder="اكتب اسم المشروع واضغط Enter"
-              multiple
-              chips
-              closable-chips
-              clearable
-              hide-no-data
-              :error-messages="form.errors.project_names"
-            />
-          </VCol>
-          <VCol cols="12" md="6">
-            <AppTextField
-              v-model="form.activity_type"
-              label="نوع النشاط"
-              placeholder="نوع النشاط التجاري"
-              :error-messages="form.errors.activity_type"
-            />
-          </VCol>
-          <VCol cols="12" md="6">
             <AppCombobox
               v-model="form.unit_type"
               label="نوع الوحدة"
@@ -287,8 +207,6 @@ function submit() {
               v-model="form.unit_location"
               label="مكان الوحدة"
               :items="locationOptions"
-              item-title="title"
-              item-value="value"
               clearable
               :error-messages="form.errors.unit_location"
             />
@@ -394,55 +312,6 @@ function submit() {
           </VCol>
         </VRow>
         <VRow v-show="step === 2" dense>
-          <VCol cols="12" md="6">
-            <AppTextField
-              v-model="form.company"
-              label="اسم الشركة"
-              placeholder="أدخل اسم الشركة"
-              :error-messages="form.errors.company"
-            />
-          </VCol>
-          <VCol cols="12" md="6">
-            <AppTextField
-              v-model="form.tax_number"
-              label="الرقم الضريبي"
-              placeholder="الرقم الضريبي"
-              :error-messages="form.errors.tax_number"
-            />
-          </VCol>
-          <VCol cols="12">
-            <AppTextField
-              v-model="form.website"
-              label="الموقع الإلكتروني"
-              placeholder="example.com أو https://example.com"
-              :error-messages="form.errors.website"
-            />
-          </VCol>
-          <VCol cols="12" md="6">
-            <AppTextField
-              v-model="form.facebook"
-              label="فيسبوك"
-              placeholder="facebook.com/page"
-              :error-messages="form.errors.facebook"
-            />
-          </VCol>
-          <VCol cols="12" md="6">
-            <AppTextField
-              v-model="form.instagram"
-              label="إنستغرام"
-              placeholder="instagram.com/account"
-              :error-messages="form.errors.instagram"
-            />
-          </VCol>
-          <VCol cols="12">
-            <AppTextarea
-              v-model="form.address"
-              label="العنوان"
-              placeholder="أدخل العنوان الكامل"
-              rows="3"
-              :error-messages="form.errors.address"
-            />
-          </VCol>
           <VCol cols="12">
             <AppTextarea
               v-model="form.notes"
@@ -468,50 +337,6 @@ function submit() {
               اختياري — يظهر للفريق في التقويم الموحد.
             </div>
           </VCol>
-          <VCol cols="12">
-            <VSwitch
-              v-model="portalEnabled"
-              color="primary"
-              label="تفعيل حساب دخول للعميل"
-              hint="يُنشأ مستخدم بدور «عميل» بنفس البريد المُدخل في خطوة التواصل"
-              persistent-hint
-            />
-          </VCol>
-          <template v-if="form.create_portal_account">
-            <VCol cols="12">
-              <VSwitch
-                v-model="form.portal_force_password_change"
-                color="primary"
-                label="إجبار العميل على تغيير كلمة المرور عند أول تسجيل دخول"
-                hint="مفعّل افتراضياً لرفع الأمان"
-                persistent-hint
-              />
-            </VCol>
-            <VCol cols="12" md="6">
-              <AppTextField
-                v-model="form.portal_password"
-                label="كلمة المرور *"
-                type="password"
-                autocomplete="new-password"
-                placeholder="8 أحرف على الأقل، حرف كبير وصغير ورقم"
-                :error-messages="form.errors.portal_password"
-              />
-            </VCol>
-            <VCol cols="12" md="6">
-              <AppTextField
-                v-model="form.portal_password_confirmation"
-                label="تأكيد كلمة المرور *"
-                type="password"
-                autocomplete="new-password"
-                :error-messages="form.errors.portal_password_confirmation"
-              />
-            </VCol>
-            <VCol v-if="hasPermission('clients.copy_portal_credentials')" cols="12">
-              <VAlert type="info" variant="tonal" density="compact" class="mb-0">
-                بعد حفظ العميل يمكن في صفحة بروفايله <strong>نسخ البريد وكلمة المرور</strong> في أي وقت (صلاحية حساسة). تُخزَّن كلمة المرور مشفّرة وتُحدَّث عند تغيير العميل لها من البوابة.
-              </VAlert>
-            </VCol>
-          </template>
         </VRow>
 
         <div v-if="step === REVIEW" class="d-flex flex-column gap-3">

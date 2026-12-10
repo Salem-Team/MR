@@ -317,7 +317,7 @@ export default defineConfig(({ command }) => {
               : process.env.VITE_DEV_SERVER_HOST === '0.0.0.0'
                 ? true
                 : process.env.VITE_DEV_SERVER_HOST || '127.0.0.1',
-      port: 5173,
+      port: Number(process.env.VITE_PORT) || 5173,
       strictPort: true,
       ...(isDev && {
         /** يحمّل الـ entry قبل أول طلب متصفح — يقلّل 504 Outdated Optimize Dep عند البارد */
@@ -327,8 +327,8 @@ export default defineConfig(({ command }) => {
         hmr: {
           protocol: 'ws',
           host: process.env.VITE_HMR_HOST || undefined,
-          port: 5173,
-          clientPort: 5173,
+          port: Number(process.env.VITE_PORT) || 5173,
+          clientPort: Number(process.env.VITE_PORT) || 5173,
           overlay: true,
         },
         watch: {

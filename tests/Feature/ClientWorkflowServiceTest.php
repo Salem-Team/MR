@@ -43,7 +43,7 @@ class ClientWorkflowServiceTest extends TestCase
 
     private function client(array $attrs = []): Client
     {
-        $c = Client::create(array_diff_key($attrs, ['is_qualified' => 1]) + ['tenant_id' => Tenant::query()->value('id'), 'name' => 'عميل', 'phone' => '01000000000', 'unit_type' => 'شقة', 'unit_area' => 'التجمع', 'email' => uniqid().'@example.com', 'status' => 'prospect']);
+        $c = Client::create(array_diff_key($attrs, ['is_qualified' => 1]) + ['tenant_id' => Tenant::query()->value('id'), 'name' => 'عميل', 'phone' => '01000000000', 'unit_type' => 'شقة', 'unit_location' => 'التجمع', 'email' => uniqid().'@example.com', 'status' => 'prospect']);
         $c->forceFill(['is_qualified' => $attrs['is_qualified'] ?? true])->save();
 
         return $c;
@@ -79,8 +79,24 @@ class ClientWorkflowServiceTest extends TestCase
         $this->user('site_engineer', ['areas' => ['الشيخ زايد']]);
         $match = $this->user('site_engineer', ['areas' => ['التجمع']]);
         $this->assertSame($match->id, $this->svc->assignee('visit', $this->client())->id);
-        $this->assertNull($this->svc->assignee('visit', $this->client(['unit_area' => 'نص حر غريب'])));
-        $this->assertNull($this->svc->assignee('visit', $this->client(['unit_area' => null])));
+        $this->assertNull($this->svc->assignee('visit', $this->client(['unit_location' => 'نص حر غريب'])));
+        $this->assertNull($this->svc->assignee('visit', $this->client(['unit_location' => null])));
+    }
+
+    #[Test]
+    public function area_comes_from_unit_location_not_unit_size(): void
+    {
+        $this->user('site_engineer', ['areas' => ['100']]);
+        $match = $this->user('site_engineer', ['areas' => ['التجمع']]);
+        $this->assertSame($match->id, $this->svc->assignee('visit', $this->client(['unit_area' => '100']))->id);
+
+        $admin = $this->user('admin');
+        $c = $this->client(['unit_location' => null, 'unit_area' => '100']);
+        $c->qualify($admin->id);
+        $this->svc->start($c);
+        $this->expectException(ValidationException::class);
+        $this->expectExceptionMessage('المنطقة');
+        $this->svc->complete($c, $admin);
     }
 
     #[Test]

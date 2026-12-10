@@ -9,7 +9,7 @@ use Symfony\Component\HttpFoundation\Response;
 /** يحجب عروض الأسعار والعقود والفواتير والمدفوعات عن الأدوار العمياء مالياً (User::isMoneyBlind) بغض النظر عن صلاحياتها. */
 class DenyMoneyBlindFinance
 {
-    private const ROUTE_PATTERN = ['finance.price-quotes.*', 'finance.estimates.*', 'finance.invoices.*', 'finance.payments.*', 'finance.client-files.*', 'finance.government-invoices.*', 'work.contracts.*'];
+    private const ROUTE_PATTERN = ['finance.price-quotes.*', 'finance.estimates.*', 'finance.invoices.*', 'finance.payments.*', 'finance.client-files.*', 'finance.government-invoices.*', 'work.contracts.*', 'finance.reports.client-statement'];
 
     public function handle(Request $request, Closure $next): Response
     {

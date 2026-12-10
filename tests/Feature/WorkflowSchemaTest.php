@@ -13,6 +13,13 @@ use Tests\TestCase;
 
 class WorkflowSchemaTest extends TestCase
 {
+    protected function setUp(): void
+    {
+        parent::setUp();
+        Client::$skipJourneyStart = true;
+        $this->beforeApplicationDestroyed(fn () => Client::$skipJourneyStart = false);
+    }
+
     private function client(?int $tenantId = null): Client
     {
         return Client::create(['tenant_id' => $tenantId ?? Tenant::query()->value('id'), 'name' => 'عميل', 'email' => uniqid().'@example.com', 'status' => 'prospect']);

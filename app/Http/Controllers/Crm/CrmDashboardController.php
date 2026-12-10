@@ -19,8 +19,14 @@ class CrmDashboardController extends Controller
 
         $branchId = $request->integer('branch_id') ?: null;
         $monthsBack = in_array($request->integer('months'), [1, 3, 6, 12], true) ? $request->integer('months') : 6;
-        $clientsQ = fn () => Client::query()->when($branchId, fn ($q) => $q->where('branch_id', $branchId));
-        $dealsQ = fn () => Deal::query()->when($branchId, fn ($q) => $q->whereIn('client_id', Client::where('branch_id', $branchId)->select('id')));
+        $user = $request->user();
+        $blind = $user->isMoneyBlind(); // لا قيم صفقات للأدوار العمياء مالياً
+        // نفس نطاق رؤية العملاء في قائمة العملاء
+        $visible = fn ($q) => $q
+            ->when($user->shouldLimitClientsToWorkAssignments(), fn ($q) => $q->whereAccessibleToEmployeeViaProjects($user))
+            ->when(! $user->shouldLimitClientsToWorkAssignments() && $user->shouldScopeQueriesToBranch(), fn ($q) => $q->where('clients.branch_id', $user->branch_id));
+        $clientsQ = fn () => $visible(Client::query())->when($branchId, fn ($q) => $q->where('clients.branch_id', $branchId));
+        $dealsQ = fn () => Deal::query()->whereIn('client_id', $clientsQ()->select('clients.id'));
 
         $open = ['qualification', 'proposal', 'negotiation'];
         $monthStart = now()->startOfMonth();
@@ -73,9 +79,10 @@ class CrmDashboardController extends Controller
             ->groupBy('lead_statuses.name', 'lead_statuses.color')->orderByDesc('cnt')->get();
 
         // الفروع: عملاء + صفقات + قيمة الفوز
-        $clientsPerBranch = Client::select('branch_id', DB::raw('count(*) as cnt'))->groupBy('branch_id')->pluck('cnt', 'branch_id');
+        $clientsPerBranch = $visible(Client::query())->select('clients.branch_id', DB::raw('count(*) as cnt'))->groupBy('clients.branch_id')->pluck('cnt', 'branch_id');
         $dealsPerBranch = Deal::query()
             ->join('clients', 'clients.id', '=', 'deals.client_id')
+            ->whereIn('clients.id', $visible(Client::query())->select('clients.id'))
             ->whereNull('clients.deleted_at')->whereNull('deals.deleted_at')
             ->select('clients.branch_id',
                 DB::raw('count(*) as cnt'),
@@ -97,6 +104,13 @@ class CrmDashboardController extends Controller
             'clients' => $perMonth($clientsQ()->where('created_at', '>=', $since)->pluck('created_at')),
             'deals' => $perMonth($dealsQ()->where('created_at', '>=', $since)->pluck('created_at')),
         ];
+
+        if ($blind) {
+            $deals = array_merge($deals, ['open_value' => null, 'won_value' => null, 'won_month_value' => null]);
+            $stages = $stages->map(fn ($s) => array_merge($s, ['value' => null]));
+            $closingSoon = $closingSoon->map(fn ($d) => array_merge($d, ['value' => null]));
+            $branches = $branches->map(fn ($b) => array_merge($b, ['won_value' => null]));
+        }
 
         return Inertia::render('Crm/Dashboard', array_merge(compact('deals', 'clients', 'stages', 'byLeadStatus', 'branches', 'trend', 'closingSoon'), [
             'filters' => ['branch_id' => $branchId, 'months' => $monthsBack],

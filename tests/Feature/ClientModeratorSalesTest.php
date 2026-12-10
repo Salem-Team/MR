@@ -84,7 +84,7 @@ class ClientModeratorSalesTest extends TestCase
 
         $this->actingAs($moderator, 'web');
         $client->qualify();
-        $this->post(route('clients.transfer-to-sales', $client), ['assigned_to' => $employee->id], $this->headers())->assertSessionHasNoErrors();
+        $client->update(['assigned_to' => $employee->id]);
 
         $this->actingAs($employee->fresh(), 'web');
         $this->assertTrue($employee->can('view', $client->fresh()));
@@ -117,30 +117,6 @@ class ClientModeratorSalesTest extends TestCase
             'name' => 'خسارة', 'name_en' => 'Lost', 'color' => 'error', 'sort_order' => 4,
             'is_default' => true, 'is_active' => true, 'probability' => 0, 'expected_days' => 0,
         ], $this->headers())->assertStatus(422)->assertJsonValidationErrors('is_default');
-    }
-
-    #[Test]
-    public function transfer_requires_qualified_client_and_same_tenant_owner(): void
-    {
-        Notification::fake();
-        $client = $this->client();
-        $owner = $this->user('staff');
-        $foreign = $this->user('staff', ['tenant_id' => Tenant::create(['name' => 'آخر', 'slug' => 'other'])->id]);
-        $this->actingAs($this->user('moderator'), 'web');
-        $url = route('clients.transfer-to-sales', $client);
-
-        $this->post($url, ['assigned_to' => $owner->id], $this->headers())->assertStatus(422)->assertJsonValidationErrors('assigned_to');
-        $client->qualify();
-        $this->post($url, ['assigned_to' => $foreign->id], $this->headers())->assertStatus(422)->assertJsonValidationErrors('assigned_to');
-        Notification::assertNothingSent();
-
-        $this->post($url, ['assigned_to' => $owner->id], $this->headers())->assertRedirect()->assertSessionHasNoErrors();
-        $this->assertSame($owner->id, (int) $client->fresh()->assigned_to);
-        $this->assertTrue(ClientActivity::where('client_id', $client->id)->where('action', 'transferred_to_sales')->exists());
-        Notification::assertSentTo($owner, SystemNotification::class);
-
-        $this->actingAs($this->user('employee'), 'web');
-        $this->post($url, ['assigned_to' => $owner->id], $this->headers())->assertForbidden();
     }
 
     #[Test]

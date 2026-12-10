@@ -101,7 +101,7 @@ class ClientWorkflowService
         if ($stage !== 'visit') {
             return $q->first();
         }
-        $area = trim((string) $c->unit_area);
+        $area = trim((string) $c->unit_location);
 
         return $area === '' ? null : $q->get()->first(fn (User $u) => in_array($area, $u->areas, true));
     }
@@ -158,7 +158,7 @@ class ClientWorkflowService
         $fail = fn (string $m) => throw ValidationException::withMessages(['stage' => $m]);
 
         match ($open->stage) {
-            'data' => (blank($c->name) || blank($c->phone) || blank($c->unit_type) || blank($c->unit_area) || ! $c->is_qualified)
+            'data' => (blank($c->name) || blank($c->phone) || blank($c->unit_type) || blank($c->unit_location) || ! $c->is_qualified)
                 && $fail('أكمل الاسم والموبايل ونوع الوحدة والمنطقة وتأهيل العميل أولاً'),
             'booking' => blank($open->meta['visit_at'] ?? null) && $fail('حدد تاريخ المعاينة أولاً'),
             'visit' => ! ClientDocument::query()->where('client_id', $c->id)->whereIn('file_type', ['2d', '3d'])->exists()

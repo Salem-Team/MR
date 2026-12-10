@@ -21,6 +21,8 @@ class ClientActivityJourneyTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
+        Client::$skipJourneyStart = true;
+        $this->beforeApplicationDestroyed(fn () => Client::$skipJourneyStart = false);
         $this->seed(\Database\Seeders\RolesAndPermissionsSeeder::class);
         Cache::forget('app_permission_slugs');
         // مراحل الترحيل تُزرع بلا مستأجر في بيئة الاختبار؛ نربطها بالمستأجر الافتراضي كما في الإنتاج

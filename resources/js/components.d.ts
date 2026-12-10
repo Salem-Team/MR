@@ -450,6 +450,5 @@ declare module 'vue' {
     UserAccessDialog: typeof import('./components/components/dialogs/UserAccessDialog.vue')['default']
     UserInfoEditDialog: typeof import('./components/components/dialogs/UserInfoEditDialog.vue')['default']
     UserUpgradePlanDialog: typeof import('./components/components/dialogs/UserUpgradePlanDialog.vue')['default']
-    VueApexCharts: typeof import('vue3-apexcharts')['default']
   }
 }

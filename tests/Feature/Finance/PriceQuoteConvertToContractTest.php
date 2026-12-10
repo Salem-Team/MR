@@ -282,7 +282,7 @@ class PriceQuoteConvertToContractTest extends TestCase
         $outsider = $this->userWith([], $other->id);
         $foreign = $this->quote($this->client($other->id));
 
-        $this->userWith(['finance.price-quotes.view', 'finance.price-quotes.edit', 'clients.edit']);
+        $this->userWith(['finance.price-quotes.view', 'finance.price-quotes.edit', 'clients.edit'])->forceFill(['role' => 'admin'])->save(); // assign صار للأدمن فقط
         $client = $this->client();
 
         $this->assertNull(PriceQuote::find($foreign->id));

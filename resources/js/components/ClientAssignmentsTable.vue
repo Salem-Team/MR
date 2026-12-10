@@ -41,11 +41,14 @@ const statusMeta: Record<string, { text: string; color: string }> = {
 }
 
 const busy = ref(false)
+const error = ref('')
 const post = (name: string, data: Record<string, unknown> = {}, done?: () => void) => {
   busy.value = true
+  error.value = ''
   router.post(`/leads/${props.clientId}/workflow/${name}`, data, {
     preserveScroll: true,
     onSuccess: done,
+    onError: (e) => { error.value = Object.values(e)[0] as string },
     onFinish: () => { busy.value = false },
   })
 }
@@ -83,7 +86,8 @@ function removeDoc(doc: Doc) {
     upload.delete(`/leads/${props.clientId}/documents/${doc.id}`, { preserveScroll: true, preserveState: true })
 }
 
-const complete = () => post('complete', { stage: openRow.value?.key }, () => { confirmOpen.value = false })
+const visitAt = ref('')
+const complete = () => post('complete', { stage: openRow.value?.key, ...(openRow.value?.key === 'booking' ? { visit_at: visitAt.value } : {}) },() => { confirmOpen.value = false })
 const reassign = () => post('reassign', { user_id: newUser.value }, () => { reassignOpen.value = false; newUser.value = null })
 const rewind = () => post('rewind', { stage: prevStage.value?.key }, () => { rewindOpen.value = false })
 </script>
@@ -97,13 +101,13 @@ const rewind = () => post('rewind', { stage: prevStage.value?.key }, () => { rew
             ابدأ الرحلة
           </VBtn>
           <template v-if="openRow">
-            <VBtn v-if="canWorkflow" color="success" size="small" prepend-icon="tabler-check" @click="confirmOpen = true">
+            <VBtn v-if="canWorkflow" color="success" size="small" prepend-icon="tabler-check" @click="confirmOpen = true; error = ''">
               خلصت
             </VBtn>
-            <VBtn v-if="isAdmin" variant="tonal" size="small" prepend-icon="tabler-user-edit" @click="reassignOpen = true">
+            <VBtn v-if="isAdmin" variant="tonal" size="small" prepend-icon="tabler-user-edit" @click="reassignOpen = true; error = ''">
               تغيير المسؤول
             </VBtn>
-            <VBtn v-if="isAdmin && prevStage" variant="tonal" color="warning" size="small" prepend-icon="tabler-arrow-back-up" @click="rewindOpen = true">
+            <VBtn v-if="isAdmin && prevStage" variant="tonal" color="warning" size="small" prepend-icon="tabler-arrow-back-up" @click="rewindOpen = true; error = ''">
               رجوع للمرحلة السابقة
             </VBtn>
           </template>
@@ -202,6 +206,14 @@ const rewind = () => post('rewind', { stage: prevStage.value?.key }, () => { rew
     <VDialog v-model="confirmOpen" max-width="420">
       <VCard title="تأكيد إنهاء المرحلة">
         <VCardText>هل خلصت مرحلة «{{ openRow?.label }}»؟ سيتم نقل العميل للمرحلة التالية.</VCardText>
+        <VCardText v-if="openRow?.key === 'booking'" class="pt-0">
+          <AppDateTimePicker v-model="visitAt" aria-label="موعد المعاينة" placeholder="موعد المعاينة" prepend-inner-icon="tabler-calendar-event" />
+        </VCardText>
+        <VCardText v-if="error" class="pt-0">
+          <VAlert type="error" variant="tonal" density="compact">
+            {{ error }}
+          </VAlert>
+        </VCardText>
         <VCardActions>
           <VBtn color="success" variant="elevated" :loading="busy" @click="complete">
             تأكيد
@@ -219,6 +231,11 @@ const rewind = () => post('rewind', { stage: prevStage.value?.key }, () => { rew
         <VCardText>
           <VAutocomplete v-model="newUser" :items="users" item-title="name" item-value="id" label="المسؤول الجديد *" />
         </VCardText>
+        <VCardText v-if="error" class="pt-0">
+          <VAlert type="error" variant="tonal" density="compact">
+            {{ error }}
+          </VAlert>
+        </VCardText>
         <VCardActions>
           <VBtn color="primary" variant="elevated" :loading="busy" :disabled="!newUser" @click="reassign">
             حفظ
@@ -234,6 +251,11 @@ const rewind = () => post('rewind', { stage: prevStage.value?.key }, () => { rew
     <VDialog v-model="rewindOpen" max-width="420">
       <VCard title="رجوع للمرحلة السابقة">
         <VCardText>إرجاع العميل إلى مرحلة «{{ prevStage?.label }}»؟</VCardText>
+        <VCardText v-if="error" class="pt-0">
+          <VAlert type="error" variant="tonal" density="compact">
+            {{ error }}
+          </VAlert>
+        </VCardText>
         <VCardActions>
           <VBtn color="warning" variant="elevated" :loading="busy" @click="rewind">
             تأكيد

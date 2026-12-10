@@ -808,8 +808,6 @@ Route::middleware(['auth:web', 'ensure.user.active'])->group(function () {
             ->name('qualify')->middleware('can:clients.edit');
         Route::delete('/{client}/qualify', [ClientController::class, 'unqualify'])
             ->name('unqualify')->middleware('can:clients.edit');
-        Route::post('/{client}/transfer-to-sales', [ClientController::class, 'transferToSales'])
-            ->name('transfer-to-sales')->middleware('can:clients.edit');
         Route::post('/{client}/workflow/complete', [ClientController::class, 'completeStage'])
             ->name('workflow.complete')->middleware('can:clients.view');
         Route::post('/{client}/workflow/offer-sent', [ClientController::class, 'offerSent'])
