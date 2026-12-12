@@ -2585,6 +2585,13 @@ declare module 'vue-router/auto-routes' {
       Record<never, never>,
       | never
     >,
+    'technical-office-overview': RouteRecordInfo<
+      'technical-office-overview',
+      '/TechnicalOffice/Overview',
+      Record<never, never>,
+      Record<never, never>,
+      | never
+    >,
     'technical-office-review': RouteRecordInfo<
       'technical-office-review',
       '/TechnicalOffice/Review',
@@ -5108,6 +5115,12 @@ declare module 'vue-router/auto-routes' {
     'resources/js/Pages/TechnicalOffice/Index.vue': {
       routes:
         | 'technical-office-index'
+      views:
+        | never
+    }
+    'resources/js/Pages/TechnicalOffice/Overview.vue': {
+      routes:
+        | 'technical-office-overview'
       views:
         | never
     }

@@ -40,6 +40,7 @@ import { applyBrandingToDom } from '@/utils/applyBrandingToDom'
 
 import '@core/scss/template/index.scss'
 import '@styles/styles.scss'
+import mobileCards from './directives/mobileCards'
 
 // definePage is used by page components for meta; unplugin-vue-router may not inject it when using Inertia
 if (typeof globalThis.definePage === 'undefined')
@@ -980,6 +981,7 @@ createInertiaApp({
       })
 
       const mountAndWireReporting = () => {
+        app.directive('mobile-cards', mobileCards)
         app.mount(el)
         appHasMounted = true
 

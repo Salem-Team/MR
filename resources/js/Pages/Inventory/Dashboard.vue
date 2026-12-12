@@ -1,7 +1,10 @@
 <script setup lang="ts">
-import { computed, reactive, ref } from 'vue'
+import { computed, reactive, ref, watch } from 'vue'
 import { Head, Link, router } from '@inertiajs/vue3'
+import { useDebounceFn } from '@vueuse/core'
+import { usePermission } from '@/composables/usePermission'
 
+const { hasPermission } = usePermission()
 const props = defineProps<{
   kpis: {
     items: number
@@ -25,8 +28,8 @@ const props = defineProps<{
   warehouseTypes: Record<string, string>
 }>()
 
-const nf = new Intl.NumberFormat('ar-EG')
-const money = (v: number) => new Intl.NumberFormat('ar-SA', { style: 'currency', currency: 'EGP', minimumFractionDigits: 0 }).format(v)
+const nf = new Intl.NumberFormat('en-US')
+const money = (v: number) => `${new Intl.NumberFormat('en-US', { maximumFractionDigits: 0 }).format(v)} ج.م`
 
 const search = ref('')
 const f = reactive({
@@ -44,6 +47,8 @@ function refresh() {
     to: f.to || undefined,
   }, { preserveState: true, preserveScroll: true })
 }
+
+watch(f, useDebounceFn(refresh, 400))
 
 function goSearch() {
   const q = search.value.trim()
@@ -143,13 +148,13 @@ function materialInitial(name: string) {
 </script>
 
 <template>
-  <Head title="لوحة المخزون" />
+  <Head title="نظرة عامة على المخزون" />
 
   <div class="inventory-dash premium-page-container inv-ui" dir="rtl">
     <!-- العنوان + البحث -->
     <AppPageHeader
       variant="ink"
-      title="لوحة المخزون"
+      title="نظرة عامة على المخزون"
       subtitle="متابعة أرصدة الأصناف، حركات المخازن، وطلبات المكتب الفني"
       icon="tabler-layout-dashboard"
     >
@@ -159,61 +164,33 @@ function materialInitial(name: string) {
         </VBtn>
       </template>
       <template #after>
-        <div class="d-flex flex-wrap align-center gap-2">
-          <VTextField
-            v-model="search"
-            placeholder="بحث عن صنف، مشروع، أو مورد..."
-            prepend-inner-icon="tabler-search"
-            hide-details
-            density="compact"
-            variant="outlined"
-            rounded="lg"
-            class="inventory-dash__search"
-            clearable
-            @keyup.enter="goSearch"
-          />
-          <VTextField
-            v-model="f.from"
-            type="date"
-            density="compact"
-            hide-details
-            variant="outlined"
-            prepend-inner-icon="tabler-calendar"
-            class="inventory-dash__filter-field"
-          />
-          <VTextField
-            v-model="f.to"
-            type="date"
-            density="compact"
-            hide-details
-            variant="outlined"
-            class="inventory-dash__filter-field"
-          />
-          <VSelect
-            v-model="f.client_id"
-            :items="clientOptions"
-            item-title="name"
-            item-value="id"
-            placeholder="كل المشاريع"
-            clearable
-            density="compact"
-            hide-details
-            variant="outlined"
-            class="inventory-dash__filter-field"
-          />
-          <VSelect
-            v-model="f.warehouse_id"
-            :items="warehouseOptions"
-            item-title="name"
-            item-value="id"
-            placeholder="كل المخازن"
-            clearable
-            density="compact"
-            hide-details
-            variant="outlined"
-            class="inventory-dash__filter-field"
-          />
-        </div>
+        <VRow dense>
+          <VCol cols="12" lg="4">
+            <VTextField
+              v-model="search"
+              placeholder="بحث عن صنف، مشروع، أو مورد..."
+              prepend-inner-icon="tabler-search"
+              hide-details
+              density="compact"
+              variant="outlined"
+              rounded="lg"
+              clearable
+              @keyup.enter="goSearch"
+            />
+          </VCol>
+          <VCol cols="12" sm="6" lg="2">
+            <VTextField v-model="f.from" type="date" prefix="من" aria-label="من تاريخ" density="compact" hide-details variant="outlined" rounded="lg" />
+          </VCol>
+          <VCol cols="12" sm="6" lg="2">
+            <VTextField v-model="f.to" type="date" prefix="إلى" aria-label="إلى تاريخ" density="compact" hide-details variant="outlined" rounded="lg" />
+          </VCol>
+          <VCol cols="12" sm="6" lg="2">
+            <VSelect v-model="f.client_id" :items="clientOptions" item-title="name" item-value="id" placeholder="كل المشاريع" aria-label="المشروع" clearable density="compact" hide-details variant="outlined" rounded="lg" />
+          </VCol>
+          <VCol cols="12" sm="6" lg="2">
+            <VSelect v-model="f.warehouse_id" :items="warehouseOptions" item-title="name" item-value="id" placeholder="كل المخازن" aria-label="المخزن" clearable density="compact" hide-details variant="outlined" rounded="lg" />
+          </VCol>
+        </VRow>
       </template>
     </AppPageHeader>
 
@@ -223,38 +200,21 @@ function materialInitial(name: string) {
         v-for="c in cards"
         :key="c.title"
         cols="12"
-        sm="6"
-        md="4"
+        sm="4"
       >
         <VCard
           class="inventory-dash__kpi h-100"
           :class="c.to ? 'inventory-dash__kpi--link' : ''"
           @click="c.to && router.visit(c.to)"
         >
-          <VCardText class="d-flex align-center justify-space-between gap-3 pa-5">
+          <VCardText class="d-flex align-center justify-space-between gap-2 pa-4">
             <div>
-              <div class="text-body-1 text-medium-emphasis mb-1">
-                {{ c.title }}
-              </div>
-              <div class="text-h4 font-weight-bold mb-3">
-                {{ c.value }}
-              </div>
-              <VChip
-                :color="c.chipColor"
-                variant="tonal"
-                size="small"
-                :prepend-icon="c.chipIcon"
-              >
-                {{ c.chip }}
-              </VChip>
+              <div class="text-body-2 text-medium-emphasis">{{ c.title }}</div>
+              <div class="text-h5 font-weight-bold my-1">{{ c.value }}</div>
+              <div class="text-caption" :class="`text-${c.chipColor}`">{{ c.chip }}</div>
             </div>
-            <VAvatar
-              :color="c.color"
-              variant="tonal"
-              size="56"
-              rounded="lg"
-            >
-              <VIcon :icon="c.icon" size="28" />
+            <VAvatar :color="c.color" variant="tonal" size="40" rounded="lg" class="d-none d-lg-flex">
+              <VIcon :icon="c.icon" size="20" />
             </VAvatar>
           </VCardText>
         </VCard>
@@ -278,7 +238,7 @@ function materialInitial(name: string) {
           </VChip>
         </template>
       </VCardItem>
-      <VTable density="comfortable" class="inventory-dash__table">
+      <VTable v-mobile-cards density="comfortable" class="inventory-dash__table">
         <thead>
           <tr>
             <th>المشروع / العميل</th>
@@ -338,6 +298,7 @@ function materialInitial(name: string) {
             </td>
             <td>
               <VBtn
+                v-if="hasPermission('workflow.materials.view')"
                 icon
                 variant="text"
                 size="small"
@@ -372,6 +333,7 @@ function materialInitial(name: string) {
         </VCardTitle>
         <template #append>
           <Link
+            v-if="hasPermission('warehouses.movements.view')"
             href="/inventory/warehouses/movements"
             class="text-primary text-body-2 font-weight-medium text-decoration-none"
           >
@@ -379,7 +341,7 @@ function materialInitial(name: string) {
           </Link>
         </template>
       </VCardItem>
-      <VTable density="comfortable" class="inventory-dash__table">
+      <VTable v-mobile-cards density="comfortable" class="inventory-dash__table">
         <thead>
           <tr>
             <th>نوع الحركة</th>
@@ -442,16 +404,6 @@ function materialInitial(name: string) {
 </template>
 
 <style scoped>
-.inventory-dash__search {
-  min-inline-size: min(360px, 100%);
-  max-inline-size: 420px;
-}
-
-.inventory-dash__filter-field {
-  min-inline-size: 150px;
-  max-inline-size: 200px;
-}
-
 .inventory-dash__kpi {
   border-radius: 14px;
   box-shadow: 0 2px 12px rgb(0 0 0 / 6%);
@@ -480,19 +432,4 @@ function materialInitial(name: string) {
   white-space: nowrap;
 }
 
-.inventory-dash__filters :deep(.v-field) {
-  background: rgb(255 255 255 / 8%);
-}
-
-@media (max-width: 600px) {
-  .inventory-dash__search {
-    max-inline-size: none;
-    inline-size: 100%;
-  }
-
-  .inventory-dash__filter-field {
-    max-inline-size: none;
-    flex: 1 1 140px;
-  }
-}
 </style>

@@ -2,9 +2,11 @@
 
 namespace App\Models;
 
+use App\Contracts\StockAvailability;
 use App\Models\Concerns\BelongsToTenant;
 use App\Models\Finance\ChartOfAccount;
 use App\Services\ClientWorkflowService;
+use App\Services\Inventory\ReservationService;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -88,6 +90,21 @@ class Client extends Model
             // بلا رحلة (استيراد) لا يمر عبر start()، فنعيّن المودريتور الأقل عملاً هنا بنفس القاعدة
             $client->assigned_to ??= (static::$skipJourneyStart ? app(ClientWorkflowService::class)->assignee('data', $client)?->id : null)
                 ?? CrmAutoAssignment::nextAssignee($client->tenant_id);
+        });
+
+        // المحذوف لا يحجز مخزوناً؛ والمستعاد يحجز ما بقي متاحاً فقط.
+        static::deleted(function (Client $client) {
+            $client->materials()->withoutGlobalScopes()->get()
+                ->each(fn (ClientMaterial $m) => app(ReservationService::class)->releaseMaterial($m));
+        });
+        static::restored(function (Client $client) {
+            $r = app(ReservationService::class);
+            foreach ($client->materials()->withoutGlobalScopes()->get() as $m) {
+                $r->syncMaterial($m);
+                if ($m->reserved_qty < ceil((float) $m->available_qty) && app(StockAvailability::class)->availableQty($m->name, $m->unit, (int) $m->tenant_id) !== null) {
+                    $r->hold($m, (int) $m->reserved_qty);
+                }
+            }
         });
 
         // كل عميل جديد (يدوي/API/موقع) يبدأ رحلته؛ الاستيراد يتجاوز بـ $skipJourneyStart

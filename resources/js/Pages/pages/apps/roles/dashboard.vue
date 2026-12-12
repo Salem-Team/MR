@@ -2,6 +2,7 @@
 import { Head, router } from '@inertiajs/vue3'
 import { computed } from 'vue'
 import DsEmptyState from '@/components/ds/DsEmptyState.vue'
+import { moduleLabels } from '@/views/apps/roles/moduleLabels'
 
 const props = defineProps<{
   roles: Array<{
@@ -39,24 +40,6 @@ const totalRoles = computed(() => props.roles?.length ?? 0)
 const totalPermissionsAcrossRoles = computed(() =>
   props.roles?.reduce((sum, r) => sum + (r.permissions_count || 0), 0) ?? 0,
 )
-
-const moduleLabels: Record<string, string> = {
-  clients: 'العملاء',
-  hr: 'الموارد البشرية',
-  inventory: 'المخزون',
-  work: 'العمل',
-  finance: 'المالية',
-  reports: 'التقارير',
-  settings: 'الإعدادات',
-  calendar: 'التقويم',
-  tickets: 'التذاكر',
-  qr: 'رموز QR',
-  kpis: 'مؤشرات الأداء',
-  users: 'المستخدمين',
-  roles: 'الأدوار',
-  permissions: 'الصلاحيات',
-  branches: 'الفروع',
-}
 
 function formatDate(iso: string | null | undefined): string {
   if (!iso)

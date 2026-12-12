@@ -53,9 +53,8 @@ defineProps<{
 }
 
 .sidebar-section__text {
-  font-size: 10px;
+  font-size: 11px;
   font-weight: 700;
-  letter-spacing: 0.08em;
   text-transform: uppercase;
   color: color-mix(in srgb, var(--sb-group) 58%, var(--sb-muted));
 }

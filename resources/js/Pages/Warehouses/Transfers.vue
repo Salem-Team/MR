@@ -46,7 +46,7 @@ function goToPage(page: number) {
                 تحويل جديد
               </VBtn>
             </DsEmptyState>
-            <VTable v-else>
+            <VTable v-mobile-cards v-else>
               <thead>
                 <tr>
                   <th>التاريخ</th>

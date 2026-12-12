@@ -856,7 +856,7 @@ function toggleQualifiedOnly() {
               <p v-if="getClient(row).notes" class="text-body-2 text-medium-emphasis text-truncate mt-1 mb-0" :title="getClient(row).notes || undefined">
                 الملاحظات: {{ getClient(row).notes }}
               </p>
-              <div class="d-flex flex-wrap gap-2 mt-4 pt-3 client-mobile-actions align-center">
+              <div class="d-flex flex-wrap mt-4 pt-3 client-mobile-actions align-center">
                 <ClientRowActions
                   :client="getClient(row)"
                   :can-edit="canEdit"
@@ -1014,7 +1014,7 @@ function toggleQualifiedOnly() {
         </template>
 
         <template #item.actions="{ item: row }">
-          <div class="actions-cell d-flex align-center justify-end">
+          <div class="actions-cell d-flex align-center justify-center">
             <ClientRowActions
               :client="getClient(row)"
               :can-edit="canEdit"
@@ -1257,6 +1257,8 @@ function toggleQualifiedOnly() {
   padding-top: 0.2rem;
 }
 
+/* لون الهوية مُفتَّح في الوضع الداكن، والزر أبيض */
+:global(html.dark-brand-fix .v-theme--dark .primary-btn-light) { color: rgb(var(--v-theme-on-primary)) !important; }
 .primary-btn-light {
   color: rgb(var(--v-theme-primary)) !important;
 }
@@ -1307,7 +1309,6 @@ function toggleQualifiedOnly() {
 
 .clients-index-main-card :deep(.v-data-table thead th),
 .clients-index-main-card :deep(.v-data-table tbody td) {
-  text-align: start !important;
   vertical-align: middle;
   box-sizing: border-box;
 }
@@ -1317,12 +1318,6 @@ function toggleQualifiedOnly() {
   font-weight: 700;
   color: rgba(var(--v-theme-on-surface), 0.78);
   white-space: nowrap;
-}
-
-/* العنوان يبدأ من نفس حافة البيانات (الثيم العام يوسّطه ويعكسه في RTL) */
-.clients-index-main-card :deep(.clients-index-data-table.v-data-table > .v-table__wrapper > table thead tr th .v-data-table-header__content) {
-  flex-direction: row;
-  justify-content: flex-start !important;
 }
 
 .clients-index-main-card :deep(.v-data-table tbody tr) {
@@ -1500,10 +1495,6 @@ function toggleQualifiedOnly() {
 
   .clients-mobile-wrap {
     padding-inline: 0.85rem !important;
-  }
-
-  .client-mobile-card :deep(.v-btn) {
-    width: 100%;
   }
 
   .client-mobile-card :deep(.v-card-text) {

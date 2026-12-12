@@ -163,7 +163,7 @@ function formatMoney(amount: number | null, currency: string) {
             </VBtn>
           </div>
         </div>
-        <VTable
+        <VTable v-mobile-cards
           v-else
           hover
         >

@@ -20,7 +20,8 @@ class InventoryController extends Controller
      */
     public function index(Request $request): InertiaResponse
     {
-        $activeTab = $request->get('tab', 'inventory'); // 'inventory' or 'assets'
+        $canAssets = (bool) $request->user()?->can('assets.main.view');
+        $activeTab = $canAssets ? $request->get('tab', 'inventory') : 'inventory'; // 'inventory' or 'assets'
         $blind = (bool) $request->user()?->isMoneyBlind(); // الأدوار العمياء مالياً: لا أسعار
         $threshold = InventoryItem::lowStockThreshold();
 
@@ -51,7 +52,7 @@ class InventoryController extends Controller
             ->withQueryString()
             ->through(function ($item) use ($blind, $threshold) {
                 $qty = (int) $item->quantity;
-                $stockStatus = $this->resolveStockStatus($qty, $threshold);
+                $stockStatus = $this->resolveStockStatus($item->free_quantity, $threshold);
 
                 return [
                     'id' => $item->id,
@@ -60,6 +61,7 @@ class InventoryController extends Controller
                     'category' => $item->category,
                     'unit' => $item->unit,
                     'quantity' => $qty,
+                    'reserved' => (int) $item->reserved_quantity,
                     'min_level' => $threshold,
                     'stock_status' => $stockStatus,
                     'is_low_stock' => $item->is_low_stock,
@@ -117,10 +119,10 @@ class InventoryController extends Controller
             });
 
         $totalItems = InventoryItem::count();
-        $outOfStock = InventoryItem::where('quantity', '<=', 0)->count();
+        $outOfStock = InventoryItem::whereRaw(InventoryItem::FREE_SQL.' <= 0')->count();
         $partial = $threshold === null
             ? 0
-            : InventoryItem::where('quantity', '>', 0)->where('quantity', '<=', $threshold)->count();
+            : InventoryItem::whereRaw(InventoryItem::FREE_SQL.' > 0')->whereRaw(InventoryItem::FREE_SQL.' <= ?', [$threshold])->count();
         $available = max($totalItems - $outOfStock - $partial, 0);
 
         $inventoryStats = [
@@ -163,9 +165,9 @@ class InventoryController extends Controller
         return Inertia::render('Inventory/Index', [
             'activeTab' => $activeTab,
             'inventoryItems' => $inventoryItems,
-            'assets' => $assets,
+            'assets' => $canAssets ? $assets : new \Illuminate\Pagination\LengthAwarePaginator([], 0, 15),
             'inventoryStats' => $inventoryStats,
-            'assetStats' => $assetStats,
+            'assetStats' => $canAssets ? $assetStats : array_fill_keys(array_keys($assetStats), 0),
             'categories' => $categories,
             'users' => $users,
             'filters' => $request->only(['search', 'category', 'sort_by', 'sort_direction', 'stock_status', 'asset_search', 'asset_status', 'per_page']),
@@ -187,14 +189,13 @@ class InventoryController extends Controller
 
     private function applyStockStatusFilter($query, string $status, ?int $threshold): void
     {
+        $free = InventoryItem::FREE_SQL;
         match ($status) {
-            'unavailable', 'out' => $query->where('quantity', '<=', 0),
+            'unavailable', 'out' => $query->whereRaw("$free <= 0"),
             'partial', 'low' => $threshold === null
                 ? $query->whereRaw('1 = 0')
-                : $query->where('quantity', '>', 0)->where('quantity', '<=', $threshold),
-            'available' => $threshold === null
-                ? $query->where('quantity', '>', 0)
-                : $query->where('quantity', '>', $threshold),
+                : $query->whereRaw("$free > 0")->whereRaw("$free <= ?", [$threshold]),
+            'available' => $query->whereRaw("$free > ?", [max($threshold ?? 0, 0)]),
             default => null,
         };
     }
@@ -336,6 +337,7 @@ class InventoryController extends Controller
                 'name' => $inventory->name,
                 'category' => $inventory->category,
                 'quantity' => $inventory->quantity,
+                'reserved' => (int) $inventory->reserved_quantity,
                 'is_low_stock' => $inventory->is_low_stock,
                 'description' => $inventory->description,
                 'brand' => $inventory->brand,

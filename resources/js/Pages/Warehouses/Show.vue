@@ -63,7 +63,7 @@ const { hasPermission } = usePermission()
                 <h4 class="mb-3">
                   أصناف في المخزن
                 </h4>
-                <VTable>
+                <VTable v-mobile-cards>
                   <thead>
                     <tr>
                       <th>الاسم</th>

@@ -5,6 +5,7 @@ import { router } from '@inertiajs/vue3'
 import { useDialog } from '@/composables/useDialog'
 import UserList from '@/views/apps/roles/UserList.vue'
 import UserAccessDialog from '@/components/components/dialogs/UserAccessDialog.vue'
+import { moduleLabels } from '@/views/apps/roles/moduleLabels'
 
 const props = defineProps<{
   role: any
@@ -143,27 +144,6 @@ const groupedPermissions = computed(() => {
 })
 
 // تسميات الوحدات بالعربية
-const moduleLabels: Record<string, string> = {
-  clients: 'العملاء',
-  hr: 'الموارد البشرية',
-  inventory: 'المخزون',
-  work: 'العمل',
-  finance: 'المالية',
-  reports: 'التقارير',
-  settings: 'الإعدادات',
-  calendar: 'التقويم',
-  tickets: 'الشكاوي',
-  qr: 'رموز QR',
-  kpis: 'مؤشرات الأداء',
-  users: 'المستخدمين',
-  roles: 'الأدوار',
-  permissions: 'الصلاحيات',
-  branches: 'الفروع',
-  audit_logs: 'سجل التدقيق',
-  financial_records: 'السجلات المالية',
-  workflow: 'المكتب الفني',
-}
-
 // مستوى الصلاحية (بالعربية)
 const roleStrength = computed(() => {
   const count = props.role.permissionsCount || 0

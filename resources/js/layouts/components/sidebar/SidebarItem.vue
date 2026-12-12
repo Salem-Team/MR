@@ -11,6 +11,8 @@ const props = withDefaults(
     to: string
     icon?: string
     badge?: string
+    /** اسم المجموعة — يظهر في نتائج البحث للتمييز بين العناوين المتشابهة */
+    hint?: string
     visible?: boolean
     active?: boolean
   }>(),
@@ -98,7 +100,10 @@ function onLinkClick() {
           :size="SIDEBAR_ICON_SIZE"
         />
       </span>
-      <span class="sidebar-item__label">{{ title }}</span>
+      <span class="sidebar-item__label">
+        {{ title }}
+        <small v-if="hint" class="sidebar-item__hint">{{ hint }}</small>
+      </span>
       <span
         v-if="badge"
         class="sidebar-item__badge"
@@ -182,6 +187,13 @@ function onLinkClick() {
   flex: 1;
   min-width: 0;
   overflow-wrap: break-word;
+}
+
+.sidebar-item__hint {
+  display: block;
+  font-size: 11px;
+  font-weight: 400;
+  opacity: 0.75;
 }
 
 .sidebar-item__badge {

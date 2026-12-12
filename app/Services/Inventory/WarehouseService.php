@@ -68,6 +68,13 @@ class WarehouseService
                 'movement_date' => now(),
             ]);
 
+            // shortcut: صرف للعميل صاحب الحجز لا يمس الحجز (استهلاك الحجز عند التسليم قرار منتج مفتوح).
+            $reservations = app(ReservationService::class);
+            $tenantId = (int) $item->warehouse?->tenant_id;
+            if (! $clientId || ! $reservations->materialsHolding($tenantId, $item->name, $item->unit)->contains('client_id', $clientId)) {
+                $reservations->trim($item);
+            }
+
             return $movement;
         });
     }
@@ -113,6 +120,7 @@ class WarehouseService
                     'warehouse_id' => $toWarehouseId,
                     'name' => $item->name,
                     'category' => $item->category,
+                    'unit' => $item->unit,
                 ],
                 [
                     'quantity' => 0,
@@ -142,6 +150,8 @@ class WarehouseService
                 'notes' => $notes,
                 'movement_date' => now(),
             ]);
+
+            app(ReservationService::class)->trim($item); // بعد الإضافة للهدف كي ينتقل الحجز إليه
 
             return ['out' => $outMovement, 'in' => $inMovement];
         });

@@ -649,8 +649,8 @@ class DashboardService
                 $monthStart = $today->copy()->startOfMonth();
                 $prevMonthStart = $monthStart->copy()->subMonth();
                 $kpis['clients'] = [
-                    'new_this_month' => (int) \App\Models\Client::query()->where('created_at', '>=', $monthStart)->count(),
-                    'new_prev_month' => (int) \App\Models\Client::query()->whereBetween('created_at', [$prevMonthStart, $monthStart->copy()->subSecond()])->count(),
+                    'new_this_month' => (int) $this->visibleClients($user)->where('created_at', '>=', $monthStart)->count(),
+                    'new_prev_month' => (int) $this->visibleClients($user)->whereBetween('created_at', [$prevMonthStart, $monthStart->copy()->subSecond()])->count(),
                 ];
             } catch (\Throwable $e) {
                 Log::channel('single')->warning('Executive KPIs (clients) failed', ['message' => $e->getMessage()]);
@@ -1070,6 +1070,18 @@ class DashboardService
         return [['label' => 'الفروع', 'value' => $count]];
     }
 
+    /** نفس نطاق قائمة العملاء حتى لا تعرض المؤشرات أرقاماً لا يراها المستخدم */
+    private function visibleClients(User $user): \Illuminate\Database\Eloquent\Builder
+    {
+        $query = \App\Models\Client::query();
+
+        return match (true) {
+            $user->shouldLimitClientsToWorkAssignments() => $query->whereAccessibleToEmployeeViaProjects($user),
+            $user->shouldScopeQueriesToBranch() => $query->where('branch_id', $user->branch_id),
+            default => $query,
+        };
+    }
+
     private function roleLabel(string $role): string
     {
         return match ($role) {
@@ -1079,6 +1091,11 @@ class DashboardService
             'employee' => 'موظف',
             'client' => 'عميل',
             'partner' => 'شريك',
+            'sales' => 'مبيعات',
+            'moderator' => 'مشرف تسويق',
+            'technical_office' => 'مكتب فني',
+            'site_engineer' => 'مهندس موقع',
+            'accountant' => 'محاسب',
             default => 'مستخدم',
         };
     }

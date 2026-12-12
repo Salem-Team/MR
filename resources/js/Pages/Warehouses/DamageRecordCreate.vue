@@ -18,7 +18,7 @@ const form = useForm({
 })
 
 const itemOptions = (props.items || []).filter(i => i.quantity > 0).map(i => ({
-  title: `${i.name} (${i.category}) - متاح: ${i.quantity}`,
+  title: `${i.name} (${i.category}) - متاح: ${i.quantity - (i.reserved_quantity || 0)}${i.reserved_quantity ? ` (محجوز ${i.reserved_quantity})` : ''}`,
   value: i.id,
 }))
 const reasonOptions = Object.entries(props.reasonLabels || {}).map(([value, title]) => ({ title, value }))

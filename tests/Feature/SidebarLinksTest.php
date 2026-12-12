@@ -72,7 +72,7 @@ class SidebarLinksTest extends TestCase
             ['path' => '/calendar', 'name' => 'التقويم'],
             ['path' => '/tickets', 'name' => 'الشكاوي'],
             ['path' => '/qr', 'name' => 'رموز QR'],
-            ['path' => '/inventory', 'name' => 'نظرة عامة'],
+            ['path' => '/inventory', 'name' => 'نظرة عامة على المخزون'],
             ['path' => '/inventory/items', 'name' => 'الأصناف والخامات'],
             ['path' => '/inventory/reports', 'name' => 'التقارير'],
             ['path' => '/inventory/warehouses', 'name' => 'المخازن'],

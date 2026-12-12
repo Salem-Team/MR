@@ -6,6 +6,7 @@ import AddEditRoleDialog from '@/components/components/dialogs/AddEditRoleDialog
 import UserAccessDialog from '@/components/components/dialogs/UserAccessDialog.vue'
 import { useDialog } from '@/composables/useDialog'
 import { usePermission } from '@/composables/usePermission'
+import { moduleLabels } from '@/views/apps/roles/moduleLabels'
 
 interface Perm { id: number; name: string; name_ar: string | null; slug: string; module: string }
 
@@ -27,33 +28,6 @@ const isSuperAdmin = computed(() => {
 })
 const canAssign = computed(() => isSuperAdmin.value || hasPermission('settings.roles.edit'))
 
-const moduleLabels: Record<string, string> = {
-  ai_brain: 'العقل الذكي',
-  api: 'واجهة البرمجة',
-  assets: 'الأصول',
-  audit_logs: 'سجل التدقيق',
-  branches: 'الفروع',
-  calendar: 'التقويم',
-  clients: 'العملاء',
-  dashboard: 'لوحة التحكم',
-  finance: 'المالية',
-  financial_records: 'السجلات المالية',
-  workflow: 'المكتب الفني',
-  hr: 'الموارد البشرية',
-  inventory: 'المخزون',
-  kpis: 'مؤشرات الأداء',
-  landing: 'الموقع الإلكتروني',
-  notifications: 'الإشعارات',
-  qr: 'رموز QR',
-  reports: 'التقارير',
-  settings: 'الإعدادات',
-  site: 'إدارة الموقع',
-  tickets: 'الشكاوى',
-  transport: 'النقل',
-  users: 'المستخدمين',
-  warehouses: 'المخازن',
-  work: 'العمل',
-}
 const actionLabels: Record<string, string> = {
   view: 'عرض',
   view_all: 'عرض الكل',

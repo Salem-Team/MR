@@ -84,6 +84,9 @@ class PermissionsSeeder extends Seeder
                 'transfers' => ['view', 'create'],
                 'damage' => ['view', 'create', 'approve'],
                 'count' => ['view'],
+                'suppliers' => ['view', 'create', 'edit', 'delete'],
+                'supply_orders' => ['view', 'edit', 'delete'],
+                'reports' => ['view', 'export'],
             ],
 
             // Assets Module - الأصول (standalone)
@@ -236,6 +239,7 @@ class PermissionsSeeder extends Seeder
             'transfers' => 'التحويلات',
             'damage' => 'التالف',
             'count' => 'الجرد',
+            'supply_orders' => 'أوامر التوريد',
 
             // Transport
             'vehicles' => 'المركبات',

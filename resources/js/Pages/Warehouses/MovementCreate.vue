@@ -19,7 +19,7 @@ const form = useForm({
 
 const typeOptions = Object.entries(props.typeLabels || {}).map(([value, title]) => ({ title, value }))
 const itemOptions = (props.items || []).map(i => ({
-  title: `${i.name} (${i.category}) - متاح: ${i.quantity}`,
+  title: `${i.name} (${i.category}) - متاح: ${i.quantity - (i.reserved_quantity || 0)}${i.reserved_quantity ? ` (محجوز ${i.reserved_quantity})` : ''}`,
   value: i.id,
 }))
 const warehouseOptions = [{ title: '-- اختر --', value: null }, ...(props.warehouses || []).map(w => ({ title: w.name, value: w.id }))]

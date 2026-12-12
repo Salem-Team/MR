@@ -35,7 +35,7 @@ const newInventoryItemForm = useForm({
 })
 
 const inventoryItemOptions = props.inventoryItems.map(item => ({
-  title: `${item.name} (${item.category}) - متاح: ${item.quantity}`,
+  title: `${item.name} (${item.category}) - متاح: ${item.quantity - (item.reserved_quantity || 0)}${item.reserved_quantity ? ` (محجوز ${item.reserved_quantity})` : ''}`,
   value: item.id,
 }))
 

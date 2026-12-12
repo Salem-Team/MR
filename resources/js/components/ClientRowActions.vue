@@ -208,6 +208,17 @@ function callClient() {
   opacity: 0.88;
 }
 
+/* dense = كارت الموبايل: كل الإجراءات في صف واحد بمساحة لمس 44px */
+.client-row-actions--dense {
+  display: flex;
+  justify-content: space-around;
+}
+
+.client-row-actions--dense .action-btn {
+  width: 44px;
+  height: 44px;
+}
+
 .action-btn:hover {
   opacity: 1;
   background: rgba(var(--v-theme-primary), 0.08) !important;

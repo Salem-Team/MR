@@ -2,6 +2,7 @@
 import { computed, reactive, ref, watch } from 'vue'
 import { Head, router } from '@inertiajs/vue3'
 import InventoryPagination from '@/components/inventory/InventoryPagination.vue'
+import { usePermission } from '@/composables/usePermission'
 
 type ReportCard = {
   key: string
@@ -47,6 +48,8 @@ watch(() => props.report, (r) => {
     tab.value = r
 })
 
+const { hasPermission } = usePermission()
+
 const reportCards: ReportCard[] = [
   { key: 'balances', title: 'أرصدة المخزون', icon: 'tabler-cubes', report: 'balances' },
   { key: 'movement', title: 'حركة الأصناف', icon: 'tabler-arrows-exchange-2', report: 'movement' },
@@ -68,10 +71,11 @@ const mostUsed = [
 
 const filteredCards = computed(() => {
   const q = hubSearch.value.trim()
+  const cards = reportCards.filter(c => c.key !== 'suppliers' || hasPermission('warehouses.suppliers.view'))
   if (!q)
-    return reportCards
+    return cards
 
-  return reportCards.filter(c => c.title.includes(q))
+  return cards.filter(c => c.title.includes(q))
 })
 
 const filteredMostUsed = computed(() => {
@@ -165,6 +169,7 @@ const toItems = (m: Record<string, string>) => Object.entries(m).map(([value, ti
             التقارير
           </div>
           <VBtn
+            v-if="hasPermission('warehouses.suppliers.view') && hasPermission('warehouses.suppliers.create')"
             class="inv-reports-add-btn"
             rounded="lg"
             prepend-icon="tabler-plus"
@@ -431,6 +436,7 @@ const toItems = (m: Record<string, string>) => Object.entries(m).map(([value, ti
               عرض
             </VBtn>
             <VBtn
+              v-if="hasPermission('warehouses.reports.export')"
               variant="tonal"
               prepend-icon="tabler-download"
               @click="exportCsv"
@@ -739,4 +745,19 @@ const toItems = (m: Record<string, string>) => Object.entries(m).map(([value, ti
     min-height: 120px;
   }
 }
+
+/* الوضع الداكن: الصفحة كانت تستخدم ألواناً فاتحة ثابتة */
+:global(.v-theme--dark .inv-reports-page) {
+  --inv-ink: #f1f5f9;
+  --inv-muted: #94a3b8;
+  --inv-border: rgba(255, 255, 255, 0.12);
+  --inv-border-strong: #f1f5f9;
+  --inv-surface: rgb(var(--v-theme-surface));
+}
+
+:global(.v-theme--dark .inv-reports-badge),
+:global(.v-theme--dark .inv-reports-hero__icon) { color: #0f172a; }
+:global(.v-theme--dark .inv-reports-add-btn) { color: #0f172a !important; }
+:global(.v-theme--dark .inv-reports-most-used__item:hover),
+:global(.v-theme--dark .inv-reports-most-used__item:focus-visible) { background: rgba(255, 255, 255, 0.06); }
 </style>

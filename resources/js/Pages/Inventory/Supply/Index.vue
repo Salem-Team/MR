@@ -260,7 +260,7 @@ function receiveOrder(o: any) {
           إضافة أمر توريد
         </VBtn>
         <VBtn
-          v-if="tab === 'suppliers' && hasPermission('warehouses.main.create')"
+          v-if="tab === 'suppliers' && hasPermission('warehouses.suppliers.create')"
           class="inv-primary-btn"
           prepend-icon="tabler-plus"
           @click="openSupplier()"
@@ -276,12 +276,14 @@ function receiveOrder(o: any) {
           @update:model-value="(v: unknown) => switchTab(String(v))"
         >
           <VTab
+            v-if="hasPermission('warehouses.supply_orders.view')"
             value="orders"
             prepend-icon="tabler-truck-delivery"
           >
             أوامر التوريد
           </VTab>
           <VTab
+            v-if="hasPermission('warehouses.suppliers.view')"
             value="suppliers"
             prepend-icon="tabler-truck"
           >
@@ -485,7 +487,7 @@ function receiveOrder(o: any) {
                   <VIcon icon="tabler-package-import" size="20" />
                 </VBtn>
                 <VBtn
-                  v-if="item.status === 'requested' && hasPermission('warehouses.main.edit')"
+                  v-if="item.status === 'requested' && hasPermission('warehouses.supply_orders.edit')"
                   icon
                   size="small"
                   variant="text"
@@ -496,7 +498,7 @@ function receiveOrder(o: any) {
                   <VIcon icon="tabler-ban" size="20" />
                 </VBtn>
                 <VBtn
-                  v-if="item.status === 'cancelled' && hasPermission('warehouses.main.delete')"
+                  v-if="item.status === 'cancelled' && hasPermission('warehouses.supply_orders.delete')"
                   icon
                   size="small"
                   variant="text"
@@ -603,7 +605,7 @@ function receiveOrder(o: any) {
             <template #item.actions="{ item }">
               <div class="d-flex align-center justify-center gap-1">
                 <VBtn
-                  v-if="hasPermission('warehouses.main.edit')"
+                  v-if="hasPermission('warehouses.suppliers.edit')"
                   icon
                   size="small"
                   variant="text"
@@ -614,7 +616,7 @@ function receiveOrder(o: any) {
                   <VIcon icon="tabler-edit" size="20" />
                 </VBtn>
                 <VBtn
-                  v-if="hasPermission('warehouses.main.delete')"
+                  v-if="hasPermission('warehouses.suppliers.delete')"
                   icon
                   size="small"
                   variant="text"
@@ -635,7 +637,7 @@ function receiveOrder(o: any) {
                 icon="tabler-truck"
               >
                 <VBtn
-                  v-if="hasPermission('warehouses.main.create')"
+                  v-if="hasPermission('warehouses.suppliers.create')"
                   color="grey-darken-4"
                   prepend-icon="tabler-plus"
                   @click="openSupplier()"
@@ -741,7 +743,7 @@ function receiveOrder(o: any) {
         :subtitle="`العميل: ${current.client || '-'}`"
       >
         <VCardText>
-          <VTable
+          <VTable v-mobile-cards
             density="compact"
             class="mb-4"
           >
@@ -772,7 +774,7 @@ function receiveOrder(o: any) {
             </tbody>
           </VTable>
           <form
-            v-if="hasPermission('warehouses.main.edit')"
+            v-if="hasPermission('warehouses.supply_orders.edit')"
             class="d-flex flex-column gap-4"
             @submit.prevent="saveOrder"
           >

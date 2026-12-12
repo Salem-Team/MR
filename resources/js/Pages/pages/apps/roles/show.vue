@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { Head, router } from '@inertiajs/vue3'
 import DsEmptyState from '@/components/ds/DsEmptyState.vue'
+import { moduleLabels } from '@/views/apps/roles/moduleLabels'
 
 const props = defineProps<{
   role: {
@@ -26,15 +27,6 @@ const props = defineProps<{
   }>>
 }>()
 
-const moduleLabels: Record<string, string> = {
-  clients: 'العملاء',
-  hr: 'الموارد البشرية',
-  inventory: 'المخزون',
-  work: 'العمل',
-  finance: 'المالية',
-  reports: 'التقارير',
-  settings: 'الإعدادات',
-}
 </script>
 
 <template>

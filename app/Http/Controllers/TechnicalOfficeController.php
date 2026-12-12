@@ -63,6 +63,35 @@ class TechnicalOfficeController extends Controller
         return Inertia::render('TechnicalOffice/Index', ['requests' => $requests, 'q' => $q, 'eligible' => $this->openClients($user, true)]);
     }
 
+    /** نظرة عامة: نفس نطاق رؤية المستخدم في صفحتي الطلبات والنواقص. */
+    public function overview(Request $request): InertiaResponse
+    {
+        $user = $request->user();
+        $requests = $this->openClientsQuery($user)->reorder('assigned_at')
+            ->with(['client' => fn ($c) => $c->withCount(['materials', 'materials as shortage_count' => fn ($m) => $m->where('availability', '!=', 'available')])])
+            ->get()->filter(fn ($a) => $a->client)->unique('client_id')
+            ->map(fn ($a) => [
+                'id' => $a->client->id, 'name' => $a->client->name, 'assigned_at' => $a->assigned_at?->toDateString(),
+                'materials_count' => $a->client->materials_count, 'shortage_count' => $a->client->shortage_count,
+            ])->values();
+        $shortages = $this->shortageQuery($user)->get();
+
+        return Inertia::render('TechnicalOffice/Overview', [
+            'kpis' => [
+                'requests' => $requests->count(),
+                'not_started' => $requests->where('materials_count', 0)->count(),
+                'shortages' => $shortages->count(),
+                'open_orders' => $this->ordersQuery($user)->whereIn('status', ['requested', 'ordered'])->count(),
+            ],
+            // الأقدم أولاً: الأطول انتظاراً
+            'waiting' => $requests->take(8)->values(),
+            'topMissing' => $shortages->groupBy(fn ($m) => $m->name.'|'.$m->unit)->map(fn ($g) => [
+                'name' => $g->first()->name, 'unit' => $g->first()->unit,
+                'missing' => $g->sum(fn ($m) => max(0, $m->missingQty())), 'clients' => $g->unique('client_id')->count(),
+            ])->sortByDesc('clients')->take(8)->values(),
+        ]);
+    }
+
     /** إضافة طلب دراسة: عميل موجود فعلاً في مرحلة الخامات وبدون خامات (لا يُنشأ عميل ولا تُنقل مرحلة من هنا). */
     public function storeRequest(Request $request, StockAvailability $stock)
     {
@@ -87,12 +116,25 @@ class TechnicalOfficeController extends Controller
     {
         $qty = $input['available_qty'] ?? null;
         $input['availability'] = is_numeric($qty) && $qty <= 0 ? 'unavailable' : 'partial';
-        $data = $this->materialDataFrom($input, $stock, $client);
-        $existing = $client->materials()->where('name', $data['name'])->where('unit', $data['unit'])->first();
-        if ($existing?->supply_order_id) {
-            throw ValidationException::withMessages(['name' => 'الخامة عليها أمر توريد بالفعل ولا يمكن تعديل كمياتها']);
+        DB::transaction(function () use ($client, $input, $stock) {
+            $existing = $this->releaseExisting($client, $input);
+            if ($existing?->supply_order_id) {
+                throw ValidationException::withMessages(['name' => 'الخامة عليها أمر توريد بالفعل ولا يمكن تعديل كمياتها']);
+            }
+            $data = $this->materialDataFrom($input, $stock, $client);
+            $existing ? $existing->update($data) : $client->materials()->create($data);
+        });
+    }
+
+    /** خامة العميل بنفس الاسم والوحدة، محرَّرة الحجز كي لا يخصم من متاحها عند إعادة الحساب (داخل معاملة). */
+    private function releaseExisting(Client $client, array $input): ?ClientMaterial
+    {
+        $m = $client->materials()->where('name', $input['name'] ?? null)->where('unit', $input['unit'] ?? null)->first();
+        if ($m) {
+            app(\App\Services\Inventory\ReservationService::class)->releaseMaterial($m);
         }
-        $existing ? $existing->update($data) : $client->materials()->create($data);
+
+        return $m;
     }
 
     /** استيراد نواقص من Excel: كل الصفوف في معاملة واحدة، وأي صف خاطئ يلغي الاستيراد كله. */
@@ -123,8 +165,8 @@ class TechnicalOfficeController extends Controller
         $this->guard($client, $request->user());
 
         return $this->importSheet($request, 7, fn ($lines, &$errors) => $this->eachRow($lines, $errors, function ($r) use ($client, $stock) {
+            $existing = $this->releaseExisting($client, ['name' => $r[1], 'unit' => $r[2]]); // importSheet داخل معاملة
             $data = $this->materialDataFrom($this->boqInput($r[1], $r[2], $r[3], $r[4], $r[6]), $stock, $client);
-            $existing = $client->materials()->where('name', $data['name'])->where('unit', $data['unit'])->first();
             if ($existing && $data['availability'] === 'available') {
                 $data['supply_order_id'] = null;
             }

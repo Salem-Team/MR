@@ -165,7 +165,7 @@ onBeforeUnmount(() => {
             </div>
             <Link :href="homeTo ?? '/dashboard'" class="more__brand">
               <img :src="logoUrl" alt="" width="24" height="24">
-              <span>{{ displayName }}</span>
+              <span dir="auto">{{ displayName }}</span>
             </Link>
             <div class="more__header-end">
               <button ref="closeBtn" type="button" class="more__close" aria-label="إغلاق القائمة" @click="open = false">
@@ -438,6 +438,15 @@ button {
       overflow: hidden;
       text-overflow: ellipsis;
       white-space: nowrap;
+    }
+
+    @media (max-width: 399px) {
+      max-width: none;
+      font-size: 0.8125rem;
+
+      img {
+        max-width: 44px;
+      }
     }
   }
 

@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import { Head, router } from '@inertiajs/vue3'
-import { ref } from 'vue'
+import { computed, ref, watch } from 'vue'
+import { useDebounceFn } from '@vueuse/core'
+import AppPageHeader from '@/components/AppPageHeader.vue'
 import TechnicalOfficeImportButton from '@/components/TechnicalOfficeImportButton.vue'
 import { usePermission } from '@/composables/usePermission'
 import DsEmptyState from '@/components/ds/DsEmptyState.vue'
@@ -16,6 +18,20 @@ const can = (a: string) => hasAnyPermission(['workflow.materials.manage', `workf
 
 const search = ref(props.q)
 const apply = () => router.get('/technical-office', { q: search.value || undefined }, { preserveState: true, replace: true })
+watch(search, useDebounceFn(apply, 400))
+
+const STATUS = {
+  new: { title: 'لم تبدأ', color: 'secondary', icon: 'tabler-circle-dashed' },
+  short: { title: 'بها نواقص', color: 'error', icon: 'tabler-alert-triangle' },
+  ready: { title: 'الخامات متوفرة', color: 'success', icon: 'tabler-circle-check' },
+}
+const statusOf = (r: { materials_count: number; shortage_count: number }) => !r.materials_count ? 'new' : r.shortage_count ? 'short' : 'ready'
+const filter = ref<'all' | keyof typeof STATUS>('all')
+const tabs = computed(() => [
+  { value: 'all', title: 'الكل', count: props.requests.length },
+  ...Object.entries(STATUS).map(([value, s]) => ({ value, title: s.title, count: props.requests.filter(r => statusOf(r) === value).length })),
+])
+const rows = computed(() => props.requests.filter(r => filter.value === 'all' || statusOf(r) === filter.value))
 
 const AVAIL = [{ value: 'available', title: 'متوفر' }, { value: 'partial', title: 'متوفر جزئياً' }, { value: 'unavailable', title: 'غير متوفر' }]
 const dialog = ref(false)
@@ -30,39 +46,56 @@ const save = () => router.post('/technical-office', form.value, { onError: (e) =
   <Head title="طلبات الدراسة" />
 
   <div class="premium-page-container" dir="rtl">
-    <div class="d-flex flex-wrap align-center justify-space-between gap-4 mb-6">
-      <div>
-        <h1 class="text-h4 font-weight-bold mb-1">المكتب الفني</h1>
-        <p class="text-medium-emphasis mb-0">حصر الخامات ومطابقة التوفر وإعداد الدراسة الفنية للتنفيذ</p>
-      </div>
-      <div class="d-flex flex-wrap align-center gap-2">
-        <VTextField v-model="search" placeholder="بحث عن عميل أو خامة" prepend-inner-icon="tabler-search" density="compact" hide-details style="min-inline-size: 280px" @keyup.enter="apply" />
-        <VBtn v-if="can('export')" variant="tonal" prepend-icon="tabler-file-export" href="/technical-office/export">تصدير Excel</VBtn>
+    <AppPageHeader variant="ink" icon="tabler-clipboard-list" title="المكتب الفني" subtitle="حصر الخامات ومطابقة التوفر وإعداد الدراسة الفنية للتنفيذ">
+      <template #actions>
+        <VBtn v-if="can('export')" variant="outlined" prepend-icon="tabler-file-export" href="/technical-office/export">تصدير Excel</VBtn>
         <TechnicalOfficeImportButton v-if="can('import')" url="/technical-office/import" template-url="/technical-office/template" />
         <VBtn v-if="can('add')" color="primary" prepend-icon="tabler-plus" @click="openDialog">إضافة طلب دراسة</VBtn>
-      </div>
-    </div>
+      </template>
+      <template #after>
+        <div class="d-flex flex-wrap align-center gap-3">
+          <VTextField v-model="search" placeholder="بحث بالعميل أو الموبايل أو الخامة" prepend-inner-icon="tabler-search" density="compact" hide-details clearable style="min-inline-size: 260px" />
+          <VChipGroup v-model="filter" mandatory selected-class="text-primary" aria-label="تصفية حسب الحالة">
+            <VChip v-for="t in tabs" :key="t.value" :value="t.value" filter>{{ t.title }} ({{ t.count }})</VChip>
+          </VChipGroup>
+        </div>
+      </template>
+    </AppPageHeader>
 
     <VCard>
-      <VTable v-if="requests.length">
+      <VTable v-mobile-cards v-if="rows.length">
         <thead>
           <tr>
-            <th>العميل</th><th>الموبايل</th><th>الوحدة</th><th>تاريخ الاستلام</th><th>الخامات</th><th>النواقص</th><th />
+            <th>العميل</th><th>الموبايل</th><th>الوحدة</th><th>تاريخ الاستلام</th><th>الحالة</th><th>الخامات</th><th>الإجراء</th>
           </tr>
         </thead>
         <tbody>
-          <tr v-for="r in requests" :key="r.id">
+          <tr v-for="r in rows" :key="r.id">
             <td class="font-weight-medium">{{ r.name }}</td>
-            <td dir="ltr" class="text-end">{{ r.phone || '—' }}</td>
+            <td><span dir="ltr">{{ r.phone || '—' }}</span></td>
             <td>{{ [r.unit_type, r.unit_area].filter(Boolean).join(' · ') || '—' }}</td>
-            <td>{{ r.assigned_at || '—' }}</td>
-            <td>{{ r.materials_count }}</td>
-            <td><VChip :color="r.shortage_count ? 'error' : 'success'" size="small">{{ r.shortage_count }}</VChip></td>
-            <td><VBtn size="small" color="primary" @click="router.visit(`/technical-office/${r.id}`)">فتح الدراسة</VBtn></td>
+            <td class="text-no-wrap">{{ r.assigned_at || '—' }}</td>
+            <td class="text-no-wrap">
+              <VChip :color="STATUS[statusOf(r)].color" :prepend-icon="STATUS[statusOf(r)].icon" size="small">{{ STATUS[statusOf(r)].title }}</VChip>
+            </td>
+            <td class="text-no-wrap">
+              <template v-if="r.shortage_count">{{ r.shortage_count }} ناقص من {{ r.materials_count }}</template>
+              <template v-else>{{ r.materials_count || '—' }}</template>
+            </td>
+            <td class="text-no-wrap">
+              <VBtn size="small" :variant="r.materials_count ? 'outlined' : 'flat'" color="primary" @click="router.visit(`/technical-office/${r.id}`)">
+                {{ r.materials_count ? 'فتح الدراسة' : 'بدء الدراسة' }}
+              </VBtn>
+            </td>
           </tr>
         </tbody>
       </VTable>
-      <DsEmptyState v-else title="لا توجد طلبات دراسة حالياً" />
+      <DsEmptyState v-else-if="search || filter !== 'all'" icon="tabler-search-off" title="لا توجد نتائج مطابقة">
+        <VBtn variant="outlined" @click="search = ''; filter = 'all'">مسح البحث والفلتر</VBtn>
+      </DsEmptyState>
+      <DsEmptyState v-else title="لا توجد طلبات دراسة حالياً" description="تظهر هنا طلبات العملاء الذين وصلوا إلى مرحلة الخامات">
+        <VBtn v-if="can('add')" color="primary" prepend-icon="tabler-plus" @click="openDialog">إضافة طلب دراسة</VBtn>
+      </DsEmptyState>
     </VCard>
 
     <VDialog v-model="dialog" max-width="520">

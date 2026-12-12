@@ -154,9 +154,9 @@ async function deleteAsset() {
     <VRow>
       <VCol cols="12">
         <VCard>
-          <VCardTitle class="d-flex align-center justify-space-between">
+          <VCardTitle class="d-flex flex-wrap align-center justify-space-between ga-2">
             <span>الأصل: {{ asset.asset_tag }}</span>
-            <div class="d-flex gap-2">
+            <div class="d-flex flex-wrap gap-2">
               <VBtn
                 v-if="asset.status === 'available'"
                 color="primary"

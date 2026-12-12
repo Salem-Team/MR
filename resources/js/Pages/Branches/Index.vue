@@ -595,6 +595,8 @@ const emptyBranchesDescription = computed(() =>
   justify-content: center;
 }
 
+/* لون الهوية مُفتَّح في الوضع الداكن، والزر أبيض */
+:global(html.dark-brand-fix .v-theme--dark .primary-btn-light) { color: rgb(var(--v-theme-on-primary)) !important; }
 .primary-btn-light {
   color: rgb(var(--v-theme-primary)) !important;
 }

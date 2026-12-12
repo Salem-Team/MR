@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
+import { useDebounceFn } from '@vueuse/core'
 import { Head, router } from '@inertiajs/vue3'
 import { usePermission } from '@/composables/usePermission'
 import { useDialog } from '@/composables/useDialog'
@@ -44,7 +45,7 @@ const props = defineProps<{
   }
 }>()
 
-const { hasAnyPermission } = usePermission()
+const { hasPermission, hasAnyPermission } = usePermission()
 const { showConfirmDelete } = useDialog()
 
 const canCreateItem = computed(() => hasAnyPermission(['warehouses.items.create', 'inventory.items.create']))
@@ -61,7 +62,6 @@ const itemsPerPage = ref(Number(props.filters?.per_page) || props.inventoryItems
 
 watch(() => props.activeTab, v => { activeTab.value = v || 'inventory' })
 watch(() => props.filters, f => {
-  search.value = f?.search || ''
   categoryFilter.value = f?.category || ''
   stockStatusFilter.value = f?.stock_status || ''
   assetSearch.value = f?.asset_search || ''
@@ -70,17 +70,17 @@ watch(() => props.filters, f => {
     itemsPerPage.value = Number(f.per_page)
 }, { deep: true })
 
-const nf = new Intl.NumberFormat('ar-EG')
+const nf = new Intl.NumberFormat('en-US')
 
 const inventoryHeaders = [
   { title: '#', key: 'index', sortable: false, width: '56px' },
   { title: 'كود الصنف', key: 'code', width: '120px' },
   { title: 'اسم الصنف', key: 'name' },
+  { title: 'الحالة', key: 'stock_status', width: '150px' },
   { title: 'التصنيف', key: 'category' },
   { title: 'الوحدة', key: 'unit', width: '90px' },
   { title: 'الرصيد الحالي', key: 'quantity', width: '120px' },
   { title: 'الحد الأدنى', key: 'min_level', width: '110px' },
-  { title: 'الحالة', key: 'stock_status', width: '150px' },
   { title: 'الإجراءات', key: 'actions', sortable: false, width: '90px', align: 'center' as const },
 ]
 
@@ -104,7 +104,10 @@ const categoryList = computed<CategoryRow[]>(() => {
   return raw as CategoryRow[]
 })
 
-const categoryTotal = computed(() => props.inventoryStats.total_items)
+const categoryOptions = computed(() => [
+  { title: `كل التصنيفات (${props.inventoryStats.total_items})`, value: '' },
+  ...categoryList.value.map(c => ({ title: c.count ? `${c.name} (${c.count})` : c.name, value: c.name })),
+])
 
 const assetStatusOptions = [
   { title: 'الكل', value: '' },
@@ -160,23 +163,6 @@ const perPageItems = [
   { title: '50 صف', value: 50 },
 ]
 
-function categoryIcon(name: string) {
-  const n = (name || '').toLowerCase()
-  if (/بناء|خرسان|طوب|أسمنت|اسمنت/.test(n))
-    return 'tabler-building'
-  if (/تشطيب|ديكور|أرضي|ارضيات|سيرام|بورسل/.test(n))
-    return 'tabler-paint'
-  if (/كهرب|إضاء|اضاء|لمبة|ليد|إنارة|انارة/.test(n))
-    return 'tabler-bulb'
-  if (/سباك|مواسير|صرف|مياه/.test(n))
-    return 'tabler-droplet'
-  if (/دهان|طلاء|كيما|صبغ/.test(n))
-    return 'tabler-flask'
-  if (/سقف|جبس|جبسم|ألواح|الواح/.test(n))
-    return 'tabler-layout'
-  return 'tabler-box'
-}
-
 function switchTab(tab: 'inventory' | 'assets') {
   activeTab.value = tab
   router.get('/inventory/items', { tab }, {
@@ -206,10 +192,7 @@ function applyInventoryFilters(page?: number) {
   })
 }
 
-function selectCategory(name: string) {
-  categoryFilter.value = name
-  applyInventoryFilters(1)
-}
+const searchSoon = useDebounceFn(() => applyInventoryFilters(1), 400)
 
 function selectStockStatus(status: string) {
   stockStatusFilter.value = stockStatusFilter.value === status ? '' : status
@@ -383,6 +366,7 @@ function getConditionLabel(condition: string) {
             طباعة
           </VBtn>
           <VBtn
+            v-if="hasPermission('warehouses.reports.export')"
             variant="outlined"
             color="secondary"
             prepend-icon="tabler-file-spreadsheet"
@@ -441,7 +425,11 @@ function getConditionLabel(condition: string) {
           <VTab value="inventory" prepend-icon="tabler-package">
             الأصناف
           </VTab>
-          <VTab value="assets" prepend-icon="tabler-device-desktop">
+          <VTab
+            v-if="hasPermission('assets.main.view')"
+            value="assets"
+            prepend-icon="tabler-device-desktop"
+          >
             الأصول
           </VTab>
         </VTabs>
@@ -470,13 +458,12 @@ function getConditionLabel(condition: string) {
 
     <template v-if="activeTab === 'inventory'">
       <!-- بطاقات الإحصائيات -->
-      <VRow class="mb-4">
+      <VRow dense class="mb-3">
         <VCol
           v-for="card in kpiCards"
           :key="card.key || 'total'"
-          cols="12"
-          sm="6"
-          md="3"
+          cols="6"
+          sm="3"
         >
           <VCard
             class="items-kpi h-100"
@@ -484,24 +471,26 @@ function getConditionLabel(condition: string) {
               `items-kpi--${card.color}`,
               stockStatusFilter === card.key || (!card.key && !stockStatusFilter) ? 'items-kpi--active' : '',
             ]"
+            :aria-pressed="card.key ? stockStatusFilter === card.key : !stockStatusFilter"
             @click="card.key ? selectStockStatus(card.key) : clearStockStatusFilter()"
           >
-            <VCardText class="d-flex align-center justify-space-between gap-3 pa-5">
+            <VCardText class="d-flex align-center justify-space-between gap-2 pa-3">
               <div>
-                <div class="text-body-2 text-medium-emphasis mb-1">
+                <div class="text-caption text-medium-emphasis">
                   {{ card.title }}
                 </div>
-                <div class="text-h4 font-weight-bold">
+                <div class="text-h6 font-weight-bold">
                   {{ nf.format(card.value) }}
                 </div>
               </div>
               <VAvatar
                 :color="card.color === 'default' ? 'secondary' : card.color"
                 variant="tonal"
-                size="48"
+                size="32"
                 rounded="lg"
+                class="d-none d-md-flex"
               >
-                <VIcon :icon="card.icon" size="24" />
+                <VIcon :icon="card.icon" size="18" />
               </VAvatar>
             </VCardText>
           </VCard>
@@ -509,18 +498,8 @@ function getConditionLabel(condition: string) {
       </VRow>
 
       <VRow>
-        <!-- الجدول + شريط الأدوات (يمين في RTL بجانب القائمة) -->
-        <VCol cols="12" md="9" lg="9">
+        <VCol cols="12">
           <div class="items-table-card__tools d-flex flex-wrap align-center gap-2 mb-3">
-            <VBtn
-              variant="outlined"
-              color="secondary"
-              prepend-icon="tabler-filter"
-              rounded="lg"
-              @click="applyInventoryFilters(1)"
-            >
-              تصفية
-            </VBtn>
             <VTextField
               v-model="search"
               placeholder="بحث في الأصناف..."
@@ -531,8 +510,19 @@ function getConditionLabel(condition: string) {
               rounded="lg"
               class="items-table-card__search"
               clearable
+              @update:model-value="searchSoon"
               @keyup.enter="applyInventoryFilters(1)"
-              @click:clear="search = ''; applyInventoryFilters(1)"
+            />
+            <VSelect
+              v-model="categoryFilter"
+              :items="categoryOptions"
+              aria-label="التصنيف"
+              hide-details
+              density="compact"
+              variant="outlined"
+              rounded="lg"
+              style="max-inline-size: 240px; min-inline-size: 180px"
+              @update:model-value="applyInventoryFilters(1)"
             />
             <VBtn
               v-if="hasInventoryItemsFilters"
@@ -597,6 +587,7 @@ function getConditionLabel(condition: string) {
 
                 <template #item.quantity="{ item }">
                   <span class="text-body-2 font-weight-medium">{{ nf.format(item.quantity ?? 0) }}</span>
+                  <div v-if="item.reserved > 0" class="text-caption text-medium-emphasis">محجوز {{ nf.format(item.reserved) }}</div>
                 </template>
 
                 <template #item.min_level="{ item }">
@@ -694,59 +685,6 @@ function getConditionLabel(condition: string) {
           </VCard>
         </VCol>
 
-        <!-- تصنيفات الأصناف: شمال الشاشة في RTL (العمود الثاني) -->
-        <VCol cols="12" md="3" lg="3">
-          <VCard class="items-categories h-100">
-            <VCardItem class="pb-2">
-              <VCardTitle class="text-body-1 font-weight-bold">
-                تصنيفات الأصناف
-              </VCardTitle>
-            </VCardItem>
-            <VCardText class="pt-0">
-              <VList density="comfortable" class="items-categories__list pa-0" nav>
-                <VListItem
-                  :active="!categoryFilter"
-                  rounded="lg"
-                  class="mb-1"
-                  @click="selectCategory('')"
-                >
-                  <template #prepend>
-                    <VAvatar size="32" color="secondary" variant="tonal" rounded="lg" class="me-2">
-                      <VIcon icon="tabler-layout-grid" size="18" />
-                    </VAvatar>
-                  </template>
-                  <VListItemTitle class="text-body-2">
-                    كل التصنيفات
-                  </VListItemTitle>
-                  <template #append>
-                    <span class="text-caption text-medium-emphasis">({{ nf.format(categoryTotal) }})</span>
-                  </template>
-                </VListItem>
-
-                <VListItem
-                  v-for="cat in categoryList"
-                  :key="cat.name"
-                  :active="categoryFilter === cat.name"
-                  rounded="lg"
-                  class="mb-1"
-                  @click="selectCategory(cat.name)"
-                >
-                  <template #prepend>
-                    <VAvatar size="32" color="secondary" variant="tonal" rounded="lg" class="me-2">
-                      <VIcon :icon="categoryIcon(cat.name)" size="18" />
-                    </VAvatar>
-                  </template>
-                  <VListItemTitle class="text-body-2 text-truncate">
-                    {{ cat.name }}
-                  </VListItemTitle>
-                  <template #append>
-                    <span class="text-caption text-medium-emphasis">({{ nf.format(cat.count) }})</span>
-                  </template>
-                </VListItem>
-              </VList>
-            </VCardText>
-          </VCard>
-        </VCol>
       </VRow>
     </template>
 
@@ -991,25 +929,9 @@ function getConditionLabel(condition: string) {
   box-shadow: 0 0 0 1px rgba(var(--v-theme-error), 0.2) !important;
 }
 
-.items-categories,
 .items-table-card {
   border-radius: 14px !important;
   box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04) !important;
-}
-
-.items-categories__list :deep(.v-list-item--active) {
-  background: #0b0b0c !important;
-  color: #fff !important;
-}
-
-.items-categories__list :deep(.v-list-item--active .v-list-item-title),
-.items-categories__list :deep(.v-list-item--active .text-caption) {
-  color: #fff !important;
-}
-
-.items-categories__list :deep(.v-list-item--active .v-avatar) {
-  background: rgba(255, 255, 255, 0.12) !important;
-  color: #fff !important;
 }
 
 .items-table-card__tools {

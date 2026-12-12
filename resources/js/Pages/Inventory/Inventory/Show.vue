@@ -12,6 +12,7 @@ const props = defineProps<{
     category: string
     quantity: number
     is_low_stock?: boolean
+    reserved?: number
     description: string | null
     brand: string | null
     model: string | null
@@ -232,7 +233,8 @@ async function deleteItem() {
                       الكمية المتاحة
                     </p>
                     <p class="text-body-1 font-weight-medium mb-0">
-                      {{ item.quantity }}
+                      {{ item.quantity - (item.reserved ?? 0) }}
+                      <span v-if="item.reserved" class="text-caption text-medium-emphasis">(الإجمالي {{ item.quantity }}، محجوز {{ item.reserved }})</span>
                       <VChip
                         v-if="item.is_low_stock"
                         size="x-small"
@@ -401,7 +403,7 @@ async function deleteItem() {
           <VDivider />
 
           <VCardText>
-            <VTable
+            <VTable v-mobile-cards
               v-if="item.assets && item.assets.length > 0"
               class="text-no-wrap"
             >

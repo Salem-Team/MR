@@ -15,6 +15,18 @@ class DenyMoneyBlindFinance
     {
         abort_if($request->user()?->isMoneyBlind() && $request->routeIs(self::ROUTE_PATTERN), 403);
 
+        // المكتب الفني لا يدخل صفحات العملاء (مرفقاتها قد تضم عقوداً): يرى المعاينة والخامات من صفحته فقط
+        if ($request->user()?->role === 'technical_office' && $request->routeIs('clients.*')
+            && ! $request->routeIs('clients.workflow.start', 'clients.workflow.complete')) {
+            abort_unless($request->isMethod('GET') && $request->routeIs('clients.index', 'clients.show'), 403);
+            $client = $request->route('client');
+            $id = $client instanceof \App\Models\Client ? $client->id : $client;
+
+            return redirect($id ? "/technical-office/{$id}" : '/technical-office');
+        }
+
+        abort_if($request->user()?->role === 'technical_office' && $request->routeIs('custodies.*'), 403);
+
         return $next($request);
     }
 }

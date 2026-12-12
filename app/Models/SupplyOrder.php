@@ -25,7 +25,12 @@ class SupplyOrder extends Model
             if ($o->status === 'received') {
                 app(\App\Services\Inventory\SupplyOrderReceiving::class)->receive($o);
             } elseif ($o->status === 'cancelled') {
-                $o->materials->each(fn (ClientMaterial $m) => app(\App\Services\Inventory\ReservationService::class)->releaseMaterial($m));
+                // ما حُرر من المخزون لا يظل معروضاً كمتاح للخامة (وإلا طالب به سطران).
+                $o->materials->where('reserved_qty', '>', 0)->each(function (ClientMaterial $m) {
+                    $r = app(\App\Services\Inventory\ReservationService::class);
+                    $r->releaseMaterial($m);
+                    $r->hold($m, 0);
+                });
             }
         });
     }

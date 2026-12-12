@@ -87,7 +87,7 @@ class StockMovementController extends Controller
     public function create(Request $request): InertiaResponse
     {
         $warehouses = Cache::remember('warehouses_active_list', 300, fn () => Warehouse::active()->orderBy('name')->get(['id', 'name', 'code']));
-        $items = InventoryItem::orderBy('name')->get(['id', 'name', 'category', 'quantity', 'warehouse_id']);
+        $items = InventoryItem::orderBy('name')->get(['id', 'name', 'category', 'quantity', 'reserved_quantity', 'warehouse_id']);
 
         return Inertia::render('Warehouses/MovementCreate', [
             'warehouses' => $warehouses,

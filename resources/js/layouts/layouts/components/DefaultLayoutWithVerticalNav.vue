@@ -1,7 +1,8 @@
 <script lang="ts" setup>
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import { router } from '@inertiajs/vue3'
+import { computed, onBeforeUnmount, onMounted, ref, watch, watchEffect } from 'vue'
+import { router, usePage } from '@inertiajs/vue3'
 import { useMediaQuery } from '@vueuse/core'
+import { useBranding } from '@/composables/useBranding'
 import { safeRouterOn } from '@/utils/inertiaRouterSafe'
 import navItems from '@/navigation/vertical'
 import { useFilteredNavItems } from '@/composables/useFilteredNavItems'
@@ -23,17 +24,24 @@ watch(isMobile, (mobile) => {
     document.documentElement.style.setProperty('--app-sidebar-width', '0px')
 }, { immediate: true })
 
+// الوضع الداكن: لون هوية شبه أسود يختفي على الخلفية، فيُفتَّح في أقسام CRM والمكتب الفني والمخزون فقط
+const { primaryColor } = useBranding()
+const inertiaPage = usePage()
+watchEffect(() => {
+  const n = Number.parseInt(primaryColor.value.slice(1), 16)
+  const nearBlack = (0.2126 * (n >> 16) + 0.7152 * ((n >> 8) & 255) + 0.0722 * (n & 255)) / 255 < 0.25
+  const inScope = /^(Crm|Clients|Branches|TechnicalOffice|Inventory|Warehouses|Assets)\//.test(inertiaPage.component)
+
+  document.documentElement.classList.toggle('dark-brand-fix', nearBlack && inScope)
+  document.documentElement.classList.toggle('module-fields', inScope)
+})
+onBeforeUnmount(() => document.documentElement.classList.remove('dark-brand-fix', 'module-fields'))
+
 // Search state
 const searchQuery = ref('')
 const showSearch = ref(false)
 const showSearchResults = ref(false)
 const searchInputRef = ref<HTMLInputElement | null>(null)
-
-async function focusCommandSearch() {
-  await nextTick()
-  handleSearchFocus()
-  searchInputRef.value?.focus()
-}
 
 // Search functionality
 const searchableItems = computed(() => {
@@ -144,14 +152,6 @@ onBeforeUnmount(() => {
     <div class="app-layout__main app-layout__main--mobile-tab-bar">
       <div class="v3-master-navbar app-shell-light-tokens">
         <div class="header-left">
-          <IconBtn
-            class="app-layout__search-focus-btn"
-            type="button"
-            aria-label="البحث في القوائم"
-            @click="focusCommandSearch"
-          >
-            <VIcon icon="tabler-search" />
-          </IconBtn>
         </div>
 
         <div class="header-center">
@@ -241,6 +241,28 @@ onBeforeUnmount(() => {
 </template>
 
 <style lang="scss">
+/* غير scoped: يشمل الحوارات والقوائم المنقولة إلى body */
+
+/* نص الحقول في منتصفها: محتوى الحقل أقصر منه فيلتصق بأعلاه */
+html.module-fields .v-input:not(.v-textarea) .v-field__field { align-items: center; }
+html.module-fields :is(.v-select, .v-autocomplete, .v-combobox) .v-field__input > input { align-self: center; }
+
+html.dark-brand-fix.v-theme--dark,
+html.dark-brand-fix .v-theme--dark {
+  --v-theme-primary: 226, 232, 240;
+  --v-theme-on-primary: 15, 23, 42;
+  --v-theme-primary-darken-1: 203, 213, 225;
+  --v-theme-secondary: 203, 213, 225;
+  --v-theme-on-secondary: 15, 23, 42;
+}
+
+/* قاعدة الوضع الداكن العامة تلوّن الأيقونات بالأبيض، فتختفي داخل الأزرار الفاتحة */
+html.dark-brand-fix .v-theme--dark :is(.v-btn.bg-primary, .v-btn.bg-secondary, .v-btn.bg-white, .primary-btn-light, .inv-primary-btn, .inv-reports-add-btn, .inv-reports-badge, .inv-reports-hero__icon) .v-icon {
+  color: inherit !important;
+}
+</style>
+
+<style lang="scss">
 $layout-bp: 920px;
 
 /* السايدبار دائماً على الحافة (يمين في RTL، يسار في LTR) — أبداً لا في المنتصف */
@@ -282,20 +304,6 @@ $layout-bp: 920px;
     min-width: 0 !important;
     max-width: 0 !important;
     overflow: hidden;
-  }
-}
-
-/* تركيز حقل البحث بنقرة واحدة (موبايل/تابلت تحت 920px) */
-.app-layout__search-focus-btn {
-  display: none !important;
-  flex-shrink: 0;
-  min-width: 44px;
-  min-height: 44px;
-  margin-inline-end: 2px;
-  touch-action: manipulation;
-  -webkit-tap-highlight-color: transparent;
-  @media (max-width: #{$layout-bp - 1}) {
-    display: inline-flex !important;
   }
 }
 

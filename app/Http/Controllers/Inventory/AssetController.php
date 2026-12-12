@@ -197,7 +197,7 @@ class AssetController extends Controller
         $inventoryItemId = $request->input('inventory_item_id');
 
         // جلب جميع عناصر المخزن (يمكن إضافة فلتر لسيارات فقط إذا لزم الأمر)
-        $inventoryItems = InventoryItem::select('id', 'name', 'category', 'quantity')
+        $inventoryItems = InventoryItem::select('id', 'name', 'category', 'quantity', 'reserved_quantity')
             ->where('quantity', '>', 0)
             ->orderBy('name')
             ->get();
@@ -266,6 +266,7 @@ class AssetController extends Controller
 
         // Decrease inventory quantity
         $inventoryItem->decrement('quantity');
+        app(\App\Services\Inventory\ReservationService::class)->trim($inventoryItem);
 
         return redirect()->route('assets.index')
             ->with('success', 'تم إنشاء الأصل بنجاح');

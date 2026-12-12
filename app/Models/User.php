@@ -697,6 +697,9 @@ class User extends Authenticatable
             if (($this->role ?? '') === 'employee' && ! $this->isSuperAdmin()) {
                 return '/hr/attendance';
             }
+            if (($this->role ?? '') === 'technical_office') {
+                return '/technical-office/overview';
+            }
         } catch (\Throwable) {
             // fall through
         }

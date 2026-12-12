@@ -68,7 +68,7 @@ const saveOrder = () => router.post(`/technical-office/${orderClient.value}/supp
         <TechnicalOfficeImportButton v-if="can('import')" url="/technical-office/shortages/import" template-url="/technical-office/shortages/template" />
         <VBtn v-if="can('add')" color="primary" prepend-icon="tabler-plus" @click="openShort">إضافة نقص</VBtn>
       </VCardTitle>
-      <VTable>
+      <VTable v-mobile-cards>
         <thead>
           <tr><th>العميل</th><th>الخامة</th><th>الوحدة</th><th>المطلوب</th><th>الناقص</th><th>أمر التوريد</th><th>الحالة</th></tr>
         </thead>
@@ -90,7 +90,7 @@ const saveOrder = () => router.post(`/technical-office/${orderClient.value}/supp
         <TechnicalOfficeImportButton v-if="can('import')" url="/technical-office/supply-orders/import" template-url="/technical-office/supply-orders/template" />
         <VBtn v-if="can('add')" color="primary" prepend-icon="tabler-plus" @click="openOrder">إضافة أمر توريد</VBtn>
       </VCardTitle>
-      <VTable>
+      <VTable v-mobile-cards>
         <thead>
           <tr><th>رقم الأمر</th><th>العميل</th><th>عدد الخامات</th><th>تاريخ الطلب</th><th>الحالة</th><th /></tr>
         </thead>

@@ -553,7 +553,7 @@ const quickActions = computed(() => {
   if (props.canViewProjects === true)
     actions.push({ title: 'مشروع جديد', icon: 'tabler-plus', color: 'primary', href: '/work/projects/create' })
 
-  if (props.canViewClients === true)
+  if (props.canViewClients === true && hasPermission('clients.create'))
     actions.push({ title: 'إضافة عميل', icon: 'tabler-user-plus', color: 'info', href: '/leads/create' })
 
   if (props.canViewFinance === true)

@@ -44,6 +44,26 @@ class InventoryItem extends Model
         'quantity' => 'integer',
     ];
 
+    /** صنف حُذف أو تغير اسمه/وحدته لا يبقى حاملاً لحجز خامات العملاء. */
+    protected static function booted(): void
+    {
+        $drop = function (self $item, string $name, ?string $unit) {
+            if (($held = (int) $item->reserved_quantity) > 0) {
+                $item->newQuery()->withTrashed()->whereKey($item->id)->update(['reserved_quantity' => 0]);
+                $item->reserved_quantity = 0;
+                app(\App\Services\Inventory\ReservationService::class)->rehome($item->warehouse_id, $name, $unit, $held);
+            }
+        };
+        static::updated(function (self $item) use ($drop) {
+            $norm = [\App\Services\InventoryStockAvailability::class, 'normalize'];
+            if ($item->wasChanged(['name', 'unit'])
+                && ($norm($item->name) !== $norm($item->getOriginal('name')) || $norm($item->unit) !== $norm($item->getOriginal('unit')))) {
+                $drop($item, $item->getOriginal('name'), $item->getOriginal('unit'));
+            }
+        });
+        static::deleted(fn (self $item) => $drop($item, $item->name, $item->unit));
+    }
+
     /**
      * Get transactions for this item
      */
@@ -112,14 +132,22 @@ class InventoryItem extends Model
     {
         $t = static::lowStockThreshold();
 
-        return $t !== null && $this->quantity <= $t;
+        return $t !== null && $this->free_quantity <= $t;
     }
 
     public function scopeLowStock($query)
     {
         $t = static::lowStockThreshold();
 
-        return $t === null ? $query->whereRaw('1 = 0') : $query->where('quantity', '<=', $t);
+        return $t === null ? $query->whereRaw('1 = 0') : $query->whereRaw(self::FREE_SQL.' <= ?', [$t]);
+    }
+
+    public const FREE_SQL = '(quantity - COALESCE(reserved_quantity, 0))';
+
+    /** المتاح للاستخدام = الكمية - المحجوز لخامات العملاء. */
+    public function getFreeQuantityAttribute(): int
+    {
+        return (int) $this->quantity - (int) $this->reserved_quantity;
     }
 
     /**

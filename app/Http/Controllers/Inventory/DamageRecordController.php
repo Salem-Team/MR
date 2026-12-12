@@ -58,7 +58,7 @@ class DamageRecordController extends Controller
 
     public function create(Request $request): InertiaResponse
     {
-        $items = InventoryItem::where('quantity', '>', 0)->orderBy('name')->get(['id', 'name', 'category', 'quantity', 'warehouse_id']);
+        $items = InventoryItem::where('quantity', '>', 0)->orderBy('name')->get(['id', 'name', 'category', 'quantity', 'reserved_quantity', 'warehouse_id']);
         $warehouses = Cache::remember('warehouses_active_list', 300, fn () => \App\Models\Warehouse::active()->orderBy('name')->get(['id', 'name', 'code']));
 
         return Inertia::render('Warehouses/DamageRecordCreate', [

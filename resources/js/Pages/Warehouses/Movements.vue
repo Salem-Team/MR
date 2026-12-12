@@ -149,7 +149,7 @@ const emptyMovementsDescription = computed(() =>
               </VBtn>
             </DsEmptyState>
             <template v-else>
-              <VTable>
+              <VTable v-mobile-cards>
                 <thead>
                   <tr>
                     <th>رقم الحركة</th>

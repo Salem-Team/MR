@@ -140,7 +140,7 @@ const panelRows = computed((): PanelRow[] => {
           <span v-show="visible" class="sidebar-dropdown__label">{{ title }}</span>
           <span v-show="visible" class="sidebar-dropdown__arrow-slot">
             <VIcon
-              :icon="isOpen ? 'tabler-chevron-down' : 'tabler-chevron-left'"
+              icon="tabler-chevron-down"
               class="sidebar-dropdown__arrow"
               size="18"
             />
@@ -167,7 +167,7 @@ const panelRows = computed((): PanelRow[] => {
       <span class="sidebar-dropdown__label">{{ title }}</span>
       <span class="sidebar-dropdown__arrow-slot">
         <VIcon
-          :icon="isOpen ? 'tabler-chevron-down' : 'tabler-chevron-left'"
+          icon="tabler-chevron-down"
           class="sidebar-dropdown__arrow"
           size="18"
         />
@@ -180,6 +180,7 @@ const panelRows = computed((): PanelRow[] => {
       :class="{ 'sidebar-dropdown__panel--open': isOpen && visible }"
       :aria-hidden="!(isOpen && visible)"
     >
+      <div class="sidebar-dropdown__clip">
       <ul class="sidebar-dropdown__list">
         <template v-for="(row, idx) in panelRows" :key="row.type === 'section' ? `sec-${row.title}-${idx}` : `lnk-${row.to}-${idx}`">
           <li
@@ -199,6 +200,7 @@ const panelRows = computed((): PanelRow[] => {
           />
         </template>
       </ul>
+      </div>
     </div>
   </li>
 </template>
@@ -242,6 +244,11 @@ const panelRows = computed((): PanelRow[] => {
   font-weight: 600;
 }
 
+.sidebar-dropdown--icon-only.sidebar-dropdown--child-active .sidebar-dropdown__trigger {
+  background: color-mix(in srgb, var(--sb-accent) 16%, transparent);
+  color: var(--sb-accent);
+}
+
 .sidebar-dropdown--icon-only {
   .sidebar-dropdown__trigger {
     justify-content: center;
@@ -271,25 +278,31 @@ const panelRows = computed((): PanelRow[] => {
 }
 
 .sidebar-dropdown__arrow {
-  [dir='rtl'] & {
+  transition: transform 0.2s ease;
+
+  .sidebar-dropdown--open & {
     transform: rotate(180deg);
   }
 }
 
 /* CSS-only expand/collapse — no Vue Transition */
 .sidebar-dropdown__panel {
-  overflow: hidden;
-  max-height: 0;
+  display: grid;
+  grid-template-rows: 0fr;
   opacity: 0;
   visibility: hidden;
-  transition: max-height 0.35s cubic-bezier(0.4, 0, 0.2, 1), opacity 0.2s ease, visibility 0.2s;
+  transition: grid-template-rows 0.25s cubic-bezier(0.4, 0, 0.2, 1), opacity 0.2s ease, visibility 0.25s;
 
   &--open {
-    max-height: 70vh;
+    grid-template-rows: 1fr;
     opacity: 1;
     visibility: visible;
-    overflow: visible;
   }
+}
+
+.sidebar-dropdown__clip {
+  min-height: 0;
+  overflow: hidden;
 }
 
 .sidebar-dropdown__list {
@@ -302,9 +315,6 @@ const panelRows = computed((): PanelRow[] => {
   display: flex;
   flex-direction: column;
   gap: 2px;
-  max-height: 65vh;
-  overflow-y: auto;
-  overflow-x: hidden;
 }
 
 .sidebar-dropdown__section {
@@ -315,7 +325,7 @@ const panelRows = computed((): PanelRow[] => {
 
 .sidebar-dropdown__section-text {
   display: block;
-  font-size: 10px;
+  font-size: 11px;
   font-weight: 700;
   color: var(--sb-group);
 }

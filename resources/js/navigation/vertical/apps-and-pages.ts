@@ -36,6 +36,7 @@ export default [
     title: 'المكتب الفني',
     icon: { icon: 'tabler-building-factory-2' },
     children: [
+      { title: 'نظرة عامة', to: '/technical-office/overview', icon: { icon: 'tabler-layout-dashboard' }, permission: 'workflow.materials.view' },
       { title: 'طلبات الدراسة', to: '/technical-office', icon: { icon: 'tabler-clipboard-list' }, permission: 'workflow.materials.view' },
       { title: 'النواقص', to: '/technical-office/shortages', icon: { icon: 'tabler-alert-triangle' }, permission: 'workflow.materials.view' },
       { title: 'طلبات أمر التوريد', to: '/technical-office/shortages?tab=orders', icon: { icon: 'tabler-truck-delivery' }, permission: 'workflow.materials.view' },
@@ -174,14 +175,14 @@ export default [
     to: '/inventory',
     icon: { icon: 'tabler-package' },
     children: [
-      { title: 'نظرة عامة', to: '/inventory', icon: { icon: 'tabler-layout-dashboard' }, permission: 'warehouses.main.view' },
+      { title: 'نظرة عامة على المخزون', to: '/inventory', icon: { icon: 'tabler-layout-dashboard' }, permission: 'warehouses.main.view' },
       { title: 'الأصناف والخامات', to: '/inventory/items', icon: { icon: 'tabler-package' }, permission: 'warehouses.main.view' },
       { title: 'المخازن', to: '/inventory/warehouses', icon: { icon: 'tabler-building-warehouse' }, permission: 'warehouses.main.view' },
       { title: 'حركات المخزون', to: '/inventory/warehouses/movements', icon: { icon: 'tabler-arrow-left-right' }, permission: 'warehouses.movements.view' },
-      { title: 'أوامر التوريد', to: '/inventory/supply?tab=orders', icon: { icon: 'tabler-truck-delivery' }, permission: 'warehouses.main.view' },
+      { title: 'أوامر التوريد', to: '/inventory/supply?tab=orders', icon: { icon: 'tabler-truck-delivery' }, permission: 'warehouses.supply_orders.view' },
       { title: 'الأصول والعهد', to: '/assets', icon: { icon: 'tabler-device-desktop' }, permission: 'assets.main.view' },
-      { title: 'الموردون', to: '/inventory/supply?tab=suppliers', icon: { icon: 'tabler-building-store' }, permission: 'warehouses.main.view' },
-      { title: 'التقارير', to: '/inventory/reports', icon: { icon: 'tabler-report-analytics' }, permission: 'warehouses.main.view' },
+      { title: 'الموردون', to: '/inventory/supply?tab=suppliers', icon: { icon: 'tabler-building-store' }, permission: 'warehouses.suppliers.view' },
+      { title: 'التقارير', to: '/inventory/reports', icon: { icon: 'tabler-report-analytics' }, permission: 'warehouses.reports.view' },
     ],
   },
 

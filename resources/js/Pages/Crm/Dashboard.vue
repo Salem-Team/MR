@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { Head, Link, router } from '@inertiajs/vue3'
 import { computed, ref } from 'vue'
+import { useTheme } from 'vuetify'
 import VueApexCharts from 'vue3-apexcharts'
 import DsEmptyState from '@/components/ds/DsEmptyState.vue'
 
@@ -19,6 +20,8 @@ const props = defineProps<{
 const branchId = ref<number | null>(props.filters.branch_id)
 const months = ref(props.filters.months)
 const periods = [{ title: 'آخر شهر', value: 1 }, { title: 'آخر 3 شهور', value: 3 }, { title: 'آخر 6 شهور', value: 6 }, { title: 'آخر 12 شهر', value: 12 }]
+const theme = useTheme()
+const isDark = computed(() => theme.global.current.value.dark)
 const branchItems = computed(() => [{ id: null, name: 'كل الفروع' }, ...props.branchOptions])
 const apply = () => router.get('/crm/dashboard', { branch_id: branchId.value || undefined, months: months.value }, { preserveState: true, preserveScroll: true })
 const refresh = () => router.reload()
@@ -55,24 +58,25 @@ const funnel = computed(() => {
 const statusTotal = computed(() => props.byLeadStatus.reduce((a, s) => a + Number(s.cnt), 0))
 const pct = (n: number) => (statusTotal.value ? ((n / statusTotal.value) * 100).toFixed(1) : '0')
 const statusOptions = computed(() => ({
-  chart: { type: 'donut', fontFamily: 'inherit' },
+  chart: { type: 'donut', fontFamily: 'inherit', foreColor: isDark.value ? '#cbd5e1' : '#373d3f' },
   labels: props.byLeadStatus.map(s => s.name),
   colors: props.byLeadStatus.map(s => s.color || '#9e9e9e'),
   legend: { show: false },
   dataLabels: { enabled: false },
   stroke: { width: 2 },
-  plotOptions: { pie: { donut: { size: '72%', labels: { show: true, name: { offsetY: 22 }, value: { offsetY: -18, fontSize: '28px', fontWeight: 700 }, total: { show: true, label: 'عميل', formatter: () => num(statusTotal.value) } } } } },
+  plotOptions: { pie: { donut: { size: '72%', labels: { show: true, name: { offsetY: 22 }, value: { offsetY: -18, fontSize: '28px', fontWeight: 700, color: isDark.value ? '#f1f5f9' : '#373d3f' }, total: { show: true, label: 'عميل', color: isDark.value ? '#cbd5e1' : '#373d3f', formatter: () => num(statusTotal.value) } } } } },
 }))
 const statusSeries = computed(() => props.byLeadStatus.map(s => Number(s.cnt)))
 
 const trendOptions = computed(() => ({
-  chart: { type: 'area', toolbar: { show: false }, fontFamily: 'inherit', zoom: { enabled: false } },
+  chart: { type: 'area', toolbar: { show: false }, fontFamily: 'inherit', zoom: { enabled: false }, foreColor: isDark.value ? '#cbd5e1' : '#373d3f' },
   stroke: { curve: 'smooth', width: 3 },
   fill: { type: 'gradient', gradient: { opacityFrom: 0.18, opacityTo: 0.02 } },
   markers: { size: 4, strokeWidth: 0 },
-  colors: ['#111111', '#b0b0b0'],
-  grid: { borderColor: '#eee', strokeDashArray: 4 },
-  xaxis: { categories: props.trend.labels, labels: { rotate: 0, hideOverlapping: true, formatter: (v: string) => v.slice(5) } },
+  dataLabels: { enabled: false },
+  colors: isDark.value ? ['#f1f5f9', '#64748b'] : ['#111111', '#b0b0b0'],
+  grid: { borderColor: isDark.value ? '#334155' : '#eee', strokeDashArray: 4 },
+  xaxis: { categories: props.trend.labels, labels: { rotate: 0, hideOverlapping: true, formatter: (v?: string) => v?.slice(5) ?? '' } },
   yaxis: { opposite: true, labels: { formatter: (v: number) => String(Math.round(v)) } },
   legend: { position: 'top', horizontalAlign: 'right', markers: { size: 5 } },
 }))
@@ -89,33 +93,35 @@ const dateColor = (d: string) => (new Date(d).getTime() - Date.now() < 7 * 864e5
   <Head title="لوحة الـ CRM" />
 
   <div class="crm-dash premium-page-container" dir="rtl">
-    <div class="d-flex flex-wrap align-center justify-space-between gap-4 mb-6">
-      <div class="d-flex align-center gap-3">
-        <VAvatar color="#111" rounded="lg" size="48"><VIcon icon="tabler-chart-bar" color="white" size="26" /></VAvatar>
-        <div>
-          <h1 class="text-h4 font-weight-bold mb-0">لوحة الـ CRM</h1>
-          <p class="text-medium-emphasis mb-0 text-body-2">نظرة عامة على العملاء، الصفقات، والأداء البيعي</p>
-        </div>
-      </div>
-      <div class="d-flex flex-wrap align-center gap-3">
-        <VSelect v-model="branchId" :items="branchItems" item-title="name" item-value="id" prepend-inner-icon="tabler-building" variant="outlined" density="comfortable" rounded="lg" hide-details class="bg-surface rounded-lg" style="min-inline-size: 190px" @update:model-value="apply" />
-        <VSelect v-model="months" :items="periods" prepend-inner-icon="tabler-calendar" variant="outlined" density="comfortable" rounded="lg" hide-details class="bg-surface rounded-lg" style="min-inline-size: 170px" @update:model-value="apply" />
-        <VBtn color="#111" rounded="lg" height="48" prepend-icon="tabler-refresh" @click="refresh">تحديث البيانات</VBtn>
-      </div>
-    </div>
+    <AppPageHeader variant="ink" title="لوحة الـ CRM" subtitle="نظرة عامة على العملاء، الصفقات، والأداء البيعي" icon="tabler-chart-bar">
+      <template #actions>
+        <VBtn variant="outlined" rounded="lg" prepend-icon="tabler-refresh" @click="refresh">تحديث البيانات</VBtn>
+      </template>
+      <template #after>
+        <VRow dense>
+          <VCol cols="12" sm="6" lg="3">
+            <VSelect v-model="branchId" :items="branchItems" item-title="name" item-value="id" aria-label="الفرع" prepend-inner-icon="tabler-building" variant="outlined" density="compact" rounded="lg" hide-details @update:model-value="apply" />
+          </VCol>
+          <VCol cols="12" sm="6" lg="3">
+            <VSelect v-model="months" :items="periods" aria-label="الفترة" prepend-inner-icon="tabler-calendar" variant="outlined" density="compact" rounded="lg" hide-details @update:model-value="apply" />
+          </VCol>
+        </VRow>
+      </template>
+    </AppPageHeader>
 
     <VRow class="mb-1">
-      <VCol v-for="k in kpis" :key="k.label" cols="12" sm="6" md="3">
+      <VCol v-for="k in kpis" :key="k.label" cols="12" sm="6" lg="3">
         <Link :href="k.href" class="text-decoration-none text-high-emphasis d-block h-100">
         <VCard class="dash-card dash-card--link h-100">
-          <VCardText class="d-flex align-center justify-space-between gap-3 pa-5">
+          <VCardText class="d-flex align-center justify-space-between gap-2 pa-4">
             <div>
-              <div class="text-body-1 font-weight-medium mb-1">{{ k.label }}</div>
-              <div class="text-h4 font-weight-bold mb-3">{{ k.value }}</div>
-              <VChip v-if="k.chip" :color="k.chipColor" variant="tonal" size="small" :prepend-icon="k.chipIcon">{{ k.chip }}</VChip>
-              <div v-else class="text-body-2 text-medium-emphasis">{{ k.text }}</div>
+              <div class="text-body-2 text-medium-emphasis">{{ k.label }}</div>
+              <div class="text-h5 font-weight-bold my-1">{{ k.value }}</div>
+              <div class="text-caption" :class="k.chip ? `text-${k.chipColor}` : 'text-medium-emphasis'">{{ k.chip || k.text }}</div>
             </div>
-            <VAvatar :color="k.iconColor" variant="tonal" size="60"><VIcon :icon="k.icon" size="30" /></VAvatar>
+            <VAvatar :color="k.iconColor" variant="tonal" size="40" rounded="lg" class="d-none d-lg-flex">
+              <VIcon :icon="k.icon" size="20" />
+            </VAvatar>
           </VCardText>
         </VCard>
         </Link>
@@ -140,7 +146,7 @@ const dateColor = (d: string) => (new Date(d).getTime() - Date.now() < 7 * 864e5
     </VCard>
 
     <VRow>
-      <VCol cols="12" md="4">
+      <VCol cols="12" md="6" lg="4">
         <VCard class="dash-card h-100">
           <VCardText class="pa-5">
             <div class="text-h6 font-weight-bold mb-4">مسار الصفقات حسب المرحلة</div>
@@ -161,7 +167,7 @@ const dateColor = (d: string) => (new Date(d).getTime() - Date.now() < 7 * 864e5
         </VCard>
       </VCol>
 
-      <VCol cols="12" md="4">
+      <VCol cols="12" md="6" lg="4">
         <VCard class="dash-card h-100">
           <VCardText class="pa-5">
             <div class="text-h6 font-weight-bold mb-4">العملاء حسب الحالة</div>
@@ -179,7 +185,7 @@ const dateColor = (d: string) => (new Date(d).getTime() - Date.now() < 7 * 864e5
         </VCard>
       </VCol>
 
-      <VCol cols="12" md="4">
+      <VCol cols="12" lg="4">
         <VCard class="dash-card h-100">
           <VCardText class="pa-5">
             <div class="text-h6 font-weight-bold mb-2">العملاء والصفقات الجدد <span class="text-body-2 text-medium-emphasis">(آخر {{ months }} شهور)</span></div>
@@ -192,7 +198,7 @@ const dateColor = (d: string) => (new Date(d).getTime() - Date.now() < 7 * 864e5
         <VCard class="dash-card h-100">
           <VCardText class="pa-5">
             <div class="d-flex align-center gap-2 mb-3"><VIcon icon="tabler-calendar" size="24" /><span class="text-h6 font-weight-bold">صفقات ستُقفل خلال 30 يوم</span></div>
-            <VTable v-if="closingSoon.length" class="dash-table">
+            <VTable v-mobile-cards v-if="closingSoon.length" class="dash-table">
               <thead><tr><th>#</th><th>اسم الصفقة</th><th>العميل</th><th>المرحلة</th><th>المبلغ المتوقع</th><th>موعد الإغلاق</th></tr></thead>
               <tbody>
                 <tr v-for="(d, i) in closingSoon" :key="d.id">
@@ -214,7 +220,7 @@ const dateColor = (d: string) => (new Date(d).getTime() - Date.now() < 7 * 864e5
         <VCard class="dash-card h-100">
           <VCardText class="pa-5">
             <div class="d-flex align-center gap-2 mb-3"><VIcon icon="tabler-building" size="24" /><span class="text-h6 font-weight-bold">أداء الفروع</span></div>
-            <VTable class="dash-table">
+            <VTable v-mobile-cards class="dash-table">
               <thead><tr><th>#</th><th>الفرع</th><th>عدد العملاء</th><th>عدد الصفقات</th><th>قيمة المكسوب</th><th /></tr></thead>
               <tbody>
                 <tr v-for="(b, i) in branches" :key="b.id">
@@ -245,6 +251,9 @@ const dateColor = (d: string) => (new Date(d).getTime() - Date.now() < 7 * 864e5
 .alert-bar--error { background: #fdecec; color: #b3261e; border-color: #f6caca; }
 .alert-bar--warning { background: #fff4e0; color: #9a5b00; border-color: #fadcae; }
 .alert-bar--success { background: #f3f5f4; color: #5f6b66; border-color: #e3e8e5; }
+:global(.v-theme--dark .alert-bar--error) { background: rgba(248, 113, 113, 0.14); color: #fca5a5; border-color: rgba(248, 113, 113, 0.3); }
+:global(.v-theme--dark .alert-bar--warning) { background: rgba(251, 191, 36, 0.14); color: #fcd34d; border-color: rgba(251, 191, 36, 0.3); }
+:global(.v-theme--dark .alert-bar--success) { background: rgba(255, 255, 255, 0.06); color: #cbd5e1; border-color: rgba(255, 255, 255, 0.14); }
 .dash-table :deep(thead th) { background: #f5f6f7; font-weight: 700; white-space: nowrap; }
 .dash-table :deep(th), .dash-table :deep(td) { text-align: start; }
 </style>

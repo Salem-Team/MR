@@ -1,0 +1,133 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Models\Client;
+use App\Models\ClientAssignment;
+use App\Models\ClientDocument;
+use App\Models\ClientMaterial;
+use App\Models\InventoryItem;
+use App\Models\Role;
+use App\Models\StockMovement;
+use App\Models\SupplyOrder;
+use App\Models\Tenant;
+use App\Models\User;
+use App\Models\Warehouse;
+use App\Services\ClientWorkflowService;
+use Illuminate\Support\Facades\Cache;
+use PHPUnit\Framework\Attributes\Test;
+use Tests\TestCase;
+
+/** رحلة العميل كاملة من الخامات (المكتب الفني) إلى المخزون والمالية حتى العرض والعقد. */
+class ClientLifecycleInventoryTest extends TestCase
+{
+    private int $tenant;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        Client::$skipJourneyStart = true;
+        $this->beforeApplicationDestroyed(fn () => Client::$skipJourneyStart = false);
+        $this->seed(\Database\Seeders\RolesAndPermissionsSeeder::class);
+        Cache::forget('app_permission_slugs');
+        $this->tenant = Tenant::query()->value('id');
+    }
+
+    private function user(string $slug): User
+    {
+        $u = User::factory()->create(['role' => $slug, 'status' => 'active', 'tenant_id' => $this->tenant]);
+        $u->syncRoles([Role::where('slug', $slug)->value('id')]);
+        $u->clearPermissionSlugsCache();
+
+        return $u;
+    }
+
+    private function mat(string $name, float $qty, string $unit = 'م2'): array
+    {
+        return ['name' => $name, 'quantity' => $qty, 'unit' => $unit, 'availability' => 'unavailable', 'available_qty' => 0];
+    }
+
+    #[Test]
+    public function full_lifecycle_with_technical_office_and_inventory(): void
+    {
+        $wh = Warehouse::create(['tenant_id' => $this->tenant, 'name' => 'رئيسي', 'code' => 'W1', 'is_active' => true]);
+        $stocked = InventoryItem::create(['warehouse_id' => $wh->id, 'name' => 'جبس', 'unit' => 'م2', 'quantity' => 50]);
+        $admin = $this->user('admin');
+        $mod = $this->user('moderator');
+        $sales = $this->user('sales');
+        $eng = $this->user('site_engineer'); $eng->forceFill(['areas' => ['التجمع']])->save();
+        $tech = $this->user('technical_office');
+        $fin = $this->user('accountant');
+        $wf = app(ClientWorkflowService::class);
+
+        // 1) ليد جديد -> بيانات (gate: التأهيل والبيانات)
+        $c = Client::create(['tenant_id' => $this->tenant, 'name' => 'ليد', 'phone' => '01000000000', 'email' => uniqid().'@e.com', 'status' => 'prospect']);
+        $wf->start($c);
+        $this->actingAs($mod, 'web')->postJson(route('clients.workflow.complete', $c), ['stage' => 'data'])->assertStatus(422);
+        $c->forceFill(['unit_type' => 'شقة', 'unit_location' => 'التجمع'])->save();
+        $c->qualify($admin->id);
+        $this->actingAs($mod, 'web')->postJson(route('clients.workflow.complete', $c), ['stage' => 'data'])->assertSessionHasNoErrors();
+
+        // 2) حجز معاينة (gate: تاريخ المعاينة)
+        $this->actingAs($sales, 'web')->postJson(route('clients.workflow.complete', $c), ['stage' => 'booking'])->assertStatus(422);
+        $this->actingAs($sales, 'web')->postJson(route('clients.workflow.complete', $c), ['stage' => 'booking', 'visit_at' => '2027-02-01 10:00'])->assertSessionHasNoErrors();
+
+        // 3) معاينة وتصميم (gate: ملف 2D/3D)
+        $this->actingAs($eng, 'web')->postJson(route('clients.workflow.complete', $c), ['stage' => 'visit'])->assertStatus(422);
+        ClientDocument::create(['client_id' => $c->id, 'tenant_id' => $this->tenant, 'name' => 'x', 'filename' => 'x', 'original_filename' => 'x', 'file_path' => 'x', 'file_size' => 1, 'mime_type' => 'image/png', 'file_type' => '3d', 'uploaded_by' => $eng->id]);
+        $this->actingAs($eng, 'web')->postJson(route('clients.workflow.complete', $c), ['stage' => 'visit'])->assertSessionHasNoErrors();
+
+        // 4) الخامات: المكتب الفني (gate: خامة واحدة على الأقل ثم ربط الناقص بأمر)
+        $this->actingAs($tech, 'web')->post("/technical-office/{$c->id}/complete")->assertSessionHasErrors('stage');
+        $this->actingAs($tech, 'web')->post("/technical-office/{$c->id}/materials", $this->mat('جبس', 20))->assertSessionHasNoErrors();
+        $this->actingAs($tech, 'web')->post("/technical-office/{$c->id}/materials", $this->mat('بلاط', 30))->assertSessionHasNoErrors();
+        $this->actingAs($tech, 'web')->post("/technical-office/{$c->id}/materials", ['name' => 'x'])->assertSessionHasErrors(['quantity', 'unit']);
+
+        $gypsum = ClientMaterial::where('name', 'جبس')->first();
+        $tile = ClientMaterial::where('name', 'بلاط')->first();
+        $this->assertSame('available', $gypsum->availability); // المخزون يحدد التوفر
+        $this->assertSame(20, (int) $gypsum->reserved_qty);
+        $this->assertSame(20, $stocked->fresh()->reserved_quantity);
+        $this->assertSame('unavailable', $tile->availability); // لا صنف مطابق
+        $this->assertSame(0, StockMovement::count()); // الحجز لا يولّد حركة
+
+        $this->actingAs($tech, 'web')->post("/technical-office/{$c->id}/complete")->assertSessionHasErrors('stage'); // ناقص بدون أمر
+
+        $this->actingAs($tech, 'web')->post("/technical-office/{$c->id}/supply-order")->assertSessionHasNoErrors();
+        $order = SupplyOrder::firstOrFail();
+        $this->assertSame($order->id, $tile->fresh()->supply_order_id);
+        $this->assertNull($gypsum->fresh()->supply_order_id);
+        $this->actingAs($tech, 'web')->post("/technical-office/{$c->id}/supply-order")->assertSessionHasErrors('materials'); // لا ناقص بلا أمر
+
+        // المكتب الفني يكمل المرحلة (الأمر مربوط) فتنتقل للعرض والعقد
+        $this->actingAs($tech, 'web')->post("/technical-office/{$c->id}/complete")->assertRedirect('/technical-office');
+        $this->assertSame(['offer'], ClientAssignment::where('client_id', $c->id)->whereNull('completed_at')->pluck('stage')->all());
+
+        // 5) المالية: بدء الشراء ثم الاستلام (لا استلام قبل الشراء، ولا للمكتب الفني)
+        $this->actingAs($tech, 'web')->patchJson("/finance/supply-orders/{$order->id}/order")->assertForbidden();
+        $this->actingAs($fin, 'web')->patch("/finance/supply-orders/{$order->id}/receive")->assertSessionHasErrors('status');
+        $this->actingAs($fin, 'web')->patch("/finance/supply-orders/{$order->id}/order")->assertSessionHasNoErrors();
+        $this->assertSame(0, StockMovement::count());
+        $this->actingAs($fin, 'web')->patch("/finance/supply-orders/{$order->id}/receive")->assertSessionHasNoErrors();
+
+        // 6) المخزون بعد الاستلام: صنف جديد بالكمية، حركة واحدة، الخامة متوفرة ومحجوزة
+        $new = InventoryItem::where('name', 'بلاط')->firstOrFail();
+        $this->assertSame(30, $new->quantity);
+        $this->assertSame(30, $new->reserved_quantity);
+        $this->assertSame(1, StockMovement::count());
+        $this->assertSame('available', $tile->fresh()->availability);
+        $this->assertSame(50, $stocked->fresh()->quantity);
+        $this->actingAs($fin, 'web')->patch("/finance/supply-orders/{$order->id}/receive")->assertSessionHasErrors('status');
+        $this->assertSame(1, StockMovement::count()); // لا إدخال مكرر
+
+        // 7) العرض والعقد (gate: عرض سعر وعقد وتأكيد إرسال)
+        $this->actingAs($admin, 'web')->postJson(route('clients.workflow.complete', $c), ['stage' => 'offer'])->assertStatus(422);
+        \Illuminate\Support\Facades\DB::table('price_quotes')->insert(['tenant_id' => $this->tenant, 'quote_number' => 'Q-1', 'client_id' => $c->id, 'client_name' => 'x', 'quote_date' => now(), 'created_at' => now(), 'updated_at' => now()]);
+        \Illuminate\Support\Facades\DB::table('contracts')->insert(['tenant_id' => $this->tenant, 'contract_number' => 'C-1', 'subject' => 'x', 'client_id' => $c->id, 'value' => 1, 'start_date' => now(), 'created_at' => now(), 'updated_at' => now()]);
+        $this->actingAs($admin, 'web')->postJson(route('clients.workflow.complete', $c), ['stage' => 'offer'])->assertStatus(422); // لم يؤكد الإرسال
+        $this->actingAs($admin, 'web')->post(route('clients.workflow.offer-sent', $c))->assertSessionHasNoErrors();
+        $this->actingAs($admin, 'web')->postJson(route('clients.workflow.complete', $c), ['stage' => 'offer'])->assertSessionHasNoErrors();
+        $this->assertSame(0, ClientAssignment::where('client_id', $c->id)->whereNull('completed_at')->count());
+        $this->assertSame(1, StockMovement::count()); // لا خصم مخزون في أي مرحلة (قرار منتج مفتوح)
+    }
+}

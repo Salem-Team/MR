@@ -19,7 +19,9 @@ class SupplyOrderController extends Controller
 
     public function index(Request $request): InertiaResponse
     {
-        $tab = $request->query('tab') === 'suppliers' ? 'suppliers' : 'orders';
+        $canOrders = $request->user()->can('warehouses.supply_orders.view');
+        $canSuppliers = $request->user()->can('warehouses.suppliers.view');
+        $tab = ! $canOrders || ($canSuppliers && $request->query('tab') === 'suppliers') ? 'suppliers' : 'orders';
         $delayedBefore = now()->subDays(self::DELAYED_AFTER_DAYS);
 
         $orders = SupplyOrder::query()->with(['client:id,name', 'supplier:id,name', 'materials:id,supply_order_id,name,quantity,unit,availability'])
@@ -66,15 +68,17 @@ class SupplyOrderController extends Controller
 
         return Inertia::render('Inventory/Supply/Index', [
             'tab' => $tab,
-            'orders' => $orders,
-            'suppliers' => $suppliers,
-            'supplierOptions' => Supplier::query()->where('status', 'active')->orderBy('name')->get(['id', 'name']),
-            'orderStats' => [
+            'orders' => $canOrders ? $orders : ['data' => [], 'total' => 0],
+            'suppliers' => $canSuppliers ? $suppliers : ['data' => [], 'total' => 0],
+            // قائمة اختيار المورد في نافذة الأمر: يحتاجها معدّل الأوامر حتى دون صلاحية عرض الموردين
+            'supplierOptions' => $request->user()->can('warehouses.supply_orders.edit')
+                ? Supplier::query()->where('status', 'active')->orderBy('name')->get(['id', 'name']) : [],
+            'orderStats' => $canOrders ? [
                 'total' => $received + $inProgress + $delayed,
                 'received' => $received,
                 'in_progress' => $inProgress,
                 'delayed' => $delayed,
-            ],
+            ] : null,
             'filters' => $request->only(['search', 'status', 's_search', 's_status']),
         ]);
     }

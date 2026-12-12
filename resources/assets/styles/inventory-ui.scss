@@ -52,15 +52,6 @@
     .v-field .v-field__field, .v-field .v-field__input { min-block-size: 40px; }
     .v-field__input { min-block-size: 40px; padding-block: 0; align-items: center; }
   }
-  /* الخلايا تحت العناوين (العناوين متوسطة عالميًا) */
-  .v-table tbody td,
-  .v-data-table tbody td {
-    text-align: center !important;
-  }
-  .v-table tbody td > .d-flex,
-  .v-data-table tbody td > .d-flex {
-    justify-content: center;
-  }
   .v-table tbody tr:hover > td {
     background: var(--inv-soft) !important;
   }

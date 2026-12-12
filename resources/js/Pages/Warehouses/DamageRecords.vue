@@ -59,7 +59,7 @@ function goToPage(page: number) {
                 تسجيل تالف
               </VBtn>
             </DsEmptyState>
-            <VTable v-else>
+            <VTable v-mobile-cards v-else>
               <thead>
                 <tr>
                   <th>التاريخ</th>

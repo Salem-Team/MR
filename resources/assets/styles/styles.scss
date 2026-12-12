@@ -365,8 +365,16 @@ body.sidebar-overlay-open {
 [dir="rtl"] .v-table th, [dir="rtl"] .v-table td,
 [dir="rtl"] .v-data-table .v-table th, [dir="rtl"] .v-data-table .v-table td,
 [dir="rtl"] .v-data-table-server .v-table th, [dir="rtl"] .v-data-table-server .v-table td {
-  text-align: right;
+  text-align: center; // العناوين متوسطة، فالخلايا تحتها
 }
+// العنوان والبيانات في منتصف العمود في كل الجداول (أعمدة align=start كانت تنزاح)
+.v-table .v-table__wrapper th,
+.v-table .v-table__wrapper td { text-align: center !important; }
+.v-table tbody td > .d-flex,
+.v-table .v-data-table-header__content { justify-content: center !important; }
+// أيقونة الفرز المخفية لا تزيح العنوان عن منتصف العمود
+.v-data-table-header__content { position: relative; }
+.v-data-table-header__content .v-data-table-header__sort-icon { position: absolute; inset-inline-end: -14px; }
 /* خلايا Vuetify 3: منع الكسر الحرفي للعربية؛ العناوين دف واحد + تمرير أفقي للجدول */
 .v-data-table__td,
 .v-data-table__th {
@@ -444,9 +452,7 @@ body.sidebar-overlay-open {
 .v-input .v-label { font-weight: 500; }
 
 // مسافة مريحة بين التسمية والحقل في كل النظام (احترافي)
-.v-input .v-label { margin-block-end: 0.375rem; }
-.v-field--variant-outlined .v-field__field { padding-block-start: 12px; }
-.app-field-label,
+.v-input .v-label { margin-block-end: 0.375rem; }.app-field-label,
 .label-above-input { margin-block-end: 0.5rem; }
 @media (min-width: 600px) {
   .app-field-label,
@@ -497,7 +503,7 @@ body.sidebar-overlay-open {
     gap: 0.35rem;
     min-width: min-content;
   }
-  .v-table th .v-data-table-header__content { justify-content: flex-start; }
+  .v-table th .v-data-table-header__content { justify-content: center; }
 }
 html[dir="rtl"] { direction: rtl; text-align: right; }
 html[dir="rtl"] body { direction: rtl; text-align: right; }
@@ -1003,4 +1009,53 @@ html.dark nav.mobile-bottom-nav {
 [dir="rtl"] input[type="tel"] {
   direction: ltr;
   text-align: right;
+}
+
+// ─── الموبايل: جداول VTable ككروت (v-mobile-cards) فلا تختبئ أعمدة خارج الشاشة ───
+@media (max-width: 599px) {
+  // inventory-ui يفرض min-width: 640px على الجدول
+  [data-mobile-cards][data-mobile-cards] {
+    min-width: 0 !important;
+
+    td { box-sizing: border-box; }
+
+    thead { display: none; }
+
+    .v-table__wrapper > table,
+    tbody, tr, td {
+      display: block;
+      width: 100% !important;
+      min-width: 0 !important;
+      max-width: none !important;
+      height: auto !important;
+    }
+
+    tbody tr {
+      padding-block: 8px;
+      border-bottom: 1px solid rgba(var(--v-border-color), var(--v-border-opacity));
+    }
+
+    .v-table__wrapper tbody td {
+      display: grid;
+      grid-template-columns: minmax(90px, 35%) minmax(0, 1fr);
+      align-items: center;
+      gap: 4px 12px;
+      padding: 4px 12px !important;
+      border: 0 !important;
+      text-align: start !important;
+      white-space: normal !important;
+
+      &::before {
+        content: attr(data-label);
+        grid-column: 1;
+        font-weight: 600;
+        opacity: 0.65;
+      }
+
+      > * { grid-column: 2; justify-self: start; max-width: 100%; justify-content: flex-start !important; flex-wrap: wrap; }
+
+      // صف "لا توجد بيانات"
+      &[colspan] { display: block; text-align: center !important; &::before { content: none; } }
+    }
+  }
 }

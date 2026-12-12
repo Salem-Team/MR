@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, provide, ref, watch } from 'vue'
-import { Link, usePage } from '@inertiajs/vue3'
+import { Link, router, usePage } from '@inertiajs/vue3'
 import { useLayoutConfigStore } from '@layouts/stores/config'
 import SidebarSectionTitle from './SidebarSectionTitle.vue'
 import SidebarItem from './SidebarItem.vue'
@@ -43,6 +43,7 @@ interface FlatNavLink {
   title: string
   path: string
   icon: string
+  group?: string
 }
 
 const page = usePage()
@@ -70,7 +71,6 @@ const currentPath = computed(() => {
 })
 
 const sidebarSearchQuery = ref('')
-const showSearchResults = ref(false)
 
 const openDropdownKey = ref<string | null>(null)
 function setOpenDropdownKey(key: string | null) {
@@ -267,7 +267,7 @@ const flatNavLinks = computed((): FlatNavLink[] => {
       for (const ch of childrenWithUrl(item.children)) {
         const url = getItemUrl(ch)
         if (url)
-          out.push({ title: ch.title, path: url, icon: getItemIcon(ch) })
+          out.push({ title: ch.title, path: url, icon: getItemIcon(ch), group: item.title })
       }
     }
     else {
@@ -279,14 +279,34 @@ const flatNavLinks = computed((): FlatNavLink[] => {
   return out
 })
 
+/** يساوي بين أ/إ/آ/ا و ة/ه و ى/ي حتى لا يفشل البحث بسبب الهمزات */
+function normalizeSearch(s: string): string {
+  return s.toLowerCase().replace(/[أإآ]/g, 'ا').replace(/ة/g, 'ه').replace(/ى/g, 'ي').replace(/[\u064B-\u0652]/g, '')
+}
+
 const searchResults = computed(() => {
-  const q = sidebarSearchQuery.value.trim().toLowerCase()
+  const q = normalizeSearch(sidebarSearchQuery.value.trim())
   if (!q)
     return []
   return flatNavLinks.value.filter(
-    link => link.title.toLowerCase().includes(q) || link.path.toLowerCase().includes(q),
-  ).slice(0, 12)
+    link => normalizeSearch(`${link.title} ${link.group ?? ''} ${link.path}`).includes(q),
+  )
 })
+
+function openFirstResult(e: KeyboardEvent) {
+  const first = searchResults.value[0]
+  if (!first || e.isComposing)
+    return
+  sidebarSearchQuery.value = ''
+  router.visit(first.path)
+}
+
+/** يُظهر رابط الصفحة الحالية داخل القائمة (بعد انتهاء حركة فتح المجموعة) */
+function revealActiveLink() {
+  setTimeout(() => {
+    sidebarNavRef.value?.querySelector('[aria-current="page"]')?.scrollIntoView({ block: 'nearest' })
+  }, 300)
+}
 
 const hasSearchQuery = computed(() => sidebarSearchQuery.value.trim().length > 0)
 
@@ -302,6 +322,7 @@ watch(
         break
       }
     }
+    revealActiveLink()
   },
   { immediate: true },
 )
@@ -348,6 +369,7 @@ onMounted(() => {
       break
     }
   }
+  revealActiveLink()
 })
 onBeforeUnmount(() => {
   if (typeof document !== 'undefined') {
@@ -497,7 +519,7 @@ const userInitials = computed(() => {
         مبدّل الثيم في الشريط العلوي فقط تحت 920px (app-layout__navbar-theme-mobile).
         لا نُكرّر NavbarThemeSwitcher هنا — يقلّل العناصر المخفية في DOM وأي سلوك مرتبط بها.
       -->
-        <div v-else-if="!isDrawerMode" class="sidebar__header-theme">
+        <div v-else-if="!isDrawerMode" class="sidebar__header-theme" v-show="showLabels">
           <NavbarThemeSwitcher />
         </div>
       </div>
@@ -512,8 +534,10 @@ const userInitials = computed(() => {
             type="text"
             class="sidebar__search-input"
             placeholder="بحث في القوائم..."
-            @focus="showSearchResults = true"
-            @blur="setTimeout(() => { showSearchResults = false }, 180)"
+            aria-label="بحث في القوائم"
+            enterkeyhint="go"
+            @keydown.enter="openFirstResult"
+            @keydown.esc="sidebarSearchQuery = ''"
           >
           <button
             v-if="sidebarSearchQuery"
@@ -524,22 +548,6 @@ const userInitials = computed(() => {
           >
             <VIcon icon="tabler-x" size="16" />
           </button>
-        </div>
-        <Transition name="sidebar-search-results">
-          <div v-if="hasSearchQuery && searchResults.length > 0" class="sidebar__search-results">
-            <SidebarItem
-              v-for="(link, idx) in searchResults"
-              :key="`search-${link.path}-${idx}`"
-              :title="link.title"
-              :to="link.path"
-              :icon="link.icon"
-              :visible="true"
-              :active="isActive(link.path)"
-            />
-          </div>
-        </Transition>
-        <div v-if="hasSearchQuery && searchResults.length === 0" class="sidebar__search-no-results">
-          <span>لا توجد نتائج</span>
         </div>
       </div>
 
@@ -573,6 +581,24 @@ const userInitials = computed(() => {
               />
             </template>
           </ul>
+        </template>
+
+        <template v-else>
+          <ul v-if="searchResults.length > 0" class="sidebar__list">
+            <SidebarItem
+              v-for="(link, idx) in searchResults"
+              :key="`search-${link.path}-${idx}`"
+              :title="link.title"
+              :hint="link.group"
+              :to="link.path"
+              :icon="link.icon"
+              :visible="true"
+              :active="isActive(link.path)"
+            />
+          </ul>
+          <div v-else class="sidebar__search-no-results" role="status">
+            لا توجد نتائج لـ «{{ sidebarSearchQuery.trim() }}»
+          </div>
         </template>
       </nav>
 
@@ -988,36 +1014,6 @@ $shadow-sidebar-strong: 0 8px 32px rgba(0, 0, 0, 0.12);
   }
 }
 
-.sidebar__search-results {
-  margin-top: 10px;
-  padding: 8px 0;
-  max-height: min(280px, 40dvh);
-  overflow-y: auto;
-  overflow-x: hidden;
-  border-radius: $radius-sm;
-  background: var(--ds-sidebar-results-bg);
-  border: 1px solid var(--ds-sidebar-results-border);
-  scroll-behavior: smooth;
-  overscroll-behavior-y: contain;
-  scrollbar-gutter: stable;
-  scrollbar-width: thin;
-  scrollbar-color: var(--ds-sidebar-scrollbar) transparent;
-  -webkit-overflow-scrolling: touch;
-  &::-webkit-scrollbar {
-    width: 6px;
-  }
-  &::-webkit-scrollbar-track {
-    background: transparent;
-  }
-  &::-webkit-scrollbar-thumb {
-    background: var(--ds-sidebar-scrollbar);
-    border-radius: 3px;
-  }
-  &::-webkit-scrollbar-thumb:hover {
-    background: var(--ds-sidebar-scrollbar-hover);
-  }
-}
-
 .sidebar__search-no-results {
   margin-top: 10px;
   padding: 14px;
@@ -1026,16 +1022,6 @@ $shadow-sidebar-strong: 0 8px 32px rgba(0, 0, 0, 0.12);
   text-align: center;
   border-radius: $radius-sm;
   background: var(--ds-sidebar-no-results-bg);
-}
-
-.sidebar-search-results-enter-active,
-.sidebar-search-results-leave-active {
-  transition: opacity 0.2s ease, transform 0.15s ease;
-}
-.sidebar-search-results-enter-from,
-.sidebar-search-results-leave-to {
-  opacity: 0;
-  transform: translateY(-6px);
 }
 
 /* منطقة التمرير الرئيسية للقائمة (المواصفات: overflow-y عند تجاوز 100vh — الهيدر/الفوتر ثابتان، التمرير هنا) */
@@ -1195,6 +1181,29 @@ $shadow-sidebar-strong: 0 8px 32px rgba(0, 0, 0, 0.12);
   &:focus-visible {
     outline: 2px solid rgba(255, 255, 255, 0.5);
     outline-offset: 2px;
+  }
+}
+
+// وضع الطي (72px): اللوجو والصورة فقط في المنتصف
+.sidebar--collapsed {
+  .sidebar__header,
+  .sidebar__footer {
+    padding-inline: 8px;
+  }
+  .sidebar__brand,
+  .sidebar__user {
+    justify-content: center;
+  }
+  .sidebar__user {
+    padding-inline: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sidebar,
+  .sidebar :deep(*) {
+    transition: none !important;
+    scroll-behavior: auto !important;
   }
 }
 </style>

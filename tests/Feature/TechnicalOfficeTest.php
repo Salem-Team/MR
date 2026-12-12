@@ -57,6 +57,36 @@ class TechnicalOfficeTest extends TestCase
     }
 
     #[Test]
+    public function overview_counts_only_my_clients(): void
+    {
+        $me = $this->user('technical_office');
+        $mine = $this->client($me);
+        $this->material($mine);
+        $this->client($me, 'materials', 'لم يبدأ');
+        $this->material($this->client($this->user('technical_office'), 'materials', 'غيري'));
+
+        $props = $this->actingAs($me)->get('/technical-office/overview', $this->headers())->assertOk()->json('props');
+
+        $this->assertSame(['requests' => 2, 'not_started' => 1, 'shortages' => 1, 'open_orders' => 0], $props['kpis']);
+        $this->assertCount(2, $props['waiting']);
+        $this->assertEquals(75, $props['topMissing'][0]['missing']);
+    }
+
+    #[Test]
+    public function technical_office_cannot_open_crm_client_pages(): void
+    {
+        $me = $this->user('technical_office');
+        $client = $this->client($me);
+
+        $this->actingAs($me)->get('/leads')->assertRedirect('/technical-office');
+        $this->actingAs($me)->get('/dashboard')->assertRedirect('/technical-office/overview');
+        $this->actingAs($me)->get('/custodies/mine')->assertForbidden();
+        $this->actingAs($me)->get("/leads/{$client->id}")->assertRedirect("/technical-office/{$client->id}");
+        $this->actingAs($me)->get("/leads/{$client->id}/edit")->assertForbidden();
+        $this->actingAs($me)->put("/leads/{$client->id}", ['name' => 'x'])->assertForbidden();
+    }
+
+    #[Test]
     public function index_lists_only_my_materials_stage_clients(): void
     {
         $me = $this->user('technical_office');

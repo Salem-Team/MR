@@ -4,6 +4,7 @@ import { Head, router, useForm } from '@inertiajs/vue3'
 import { computed, ref, watch } from 'vue'
 import { requiredValidator } from '@core/utils/validators'
 import FormFeedbackSummary from '@/components/FormFeedbackSummary.vue'
+import { moduleLabels } from '@/views/apps/roles/moduleLabels'
 
 interface Permission {
   id: number
@@ -29,16 +30,6 @@ const form = useForm({
   is_active: true,
   permissions: [] as number[],
 })
-
-const moduleLabels: Record<string, string> = {
-  clients: 'العملاء',
-  hr: 'الموارد البشرية',
-  inventory: 'المخزون',
-  work: 'العمل',
-  finance: 'المالية',
-  reports: 'التقارير',
-  settings: 'الإعدادات',
-}
 
 const permissions = computed(() => props.permissions || {})
 
