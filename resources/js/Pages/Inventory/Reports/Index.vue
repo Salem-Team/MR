@@ -471,7 +471,7 @@ const toItems = (m: Record<string, string>) => Object.entries(m).map(([value, ti
       <VDivider />
       <VCardText>
 
-        <VDataTableServer
+        <VDataTableServer v-mobile-cards
           :headers="columns"
           :items="rows.data"
           :items-length="rows.total"

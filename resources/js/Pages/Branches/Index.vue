@@ -315,7 +315,7 @@ const emptyBranchesDescription = computed(() =>
         </div>
       </div>
 
-      <VDataTableServer
+      <VDataTableServer v-mobile-cards
         v-model:page="page"
         v-model:items-per-page="itemsPerPage"
         :headers="headers"

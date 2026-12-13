@@ -273,7 +273,7 @@ const emptyWarehousesDescription = computed(() =>
       variant="flat"
     >
       <VCardText>
-        <VDataTableServer
+        <VDataTableServer v-mobile-cards
           :headers="headers"
           :items="warehouses?.data || []"
           :items-length="warehouses?.total || 0"

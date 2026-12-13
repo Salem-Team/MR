@@ -304,9 +304,8 @@ function goToRole(role: { id: number }) {
                         size="x-small"
                         variant="tonal"
                         color="default"
-                        class="font-mono"
                       >
-                        {{ p.slug }}
+                        {{ p.name_ar || p.slug }}
                       </VChip>
                     </div>
                   </div>

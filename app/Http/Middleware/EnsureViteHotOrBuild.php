@@ -50,6 +50,11 @@ class EnsureViteHotOrBuild
             return $next($request);
         }
 
+        // الاختبارات بتشتغل على نفس المجلد: ما تمسحش hot بتاع سيرفر التطوير الشغال.
+        if (app()->runningUnitTests()) {
+            return $next($request);
+        }
+
         // الإنتاج: دائماً استخدم الـ build ولا نترك ملف hot قديماً
         if (! app()->environment('local')) {
             if (is_file($hotPath)) {
@@ -198,7 +203,8 @@ class EnsureViteHotOrBuild
 
             return $code === 200 || $code === 304;
         } catch (\Throwable) {
-            return false;
+            // المنفذ مفتوح (اتفحص قبلها) وما ردش في الوقت: Vite بيجهّز مش عطلان، فلا نمسح hot.
+            return true;
         }
     }
 

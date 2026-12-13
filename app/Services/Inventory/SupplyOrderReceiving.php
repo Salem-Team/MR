@@ -30,10 +30,13 @@ class SupplyOrderReceiving
             if (StockMovement::withoutGlobalScopes()->where('reference_type', SupplyOrder::class)->where('reference_id', $order->id)->exists()) {
                 return; // سبق الإدخال
             }
-            $warehouse = $this->warehouse((int) $order->tenant_id);
+            $default = null;
 
             foreach ($order->materials()->get() as $m) {
-                $qty = (int) ceil((float) $m->quantity); // المخزون أعداد صحيحة
+                // تدخل مخزن الخامة المختار، وإلا مخزن الاستلام الافتراضي.
+                $warehouse = ($m->warehouse_id ? Warehouse::withoutGlobalScopes()->where('tenant_id', $order->tenant_id)->where('is_active', true)->find($m->warehouse_id) : null)
+                    ?? ($default ??= $this->warehouse((int) $order->tenant_id));
+                $qty = (int) ceil($m->orderQty()); // المخزون أعداد صحيحة
                 $item = $this->stock->items($m->name, $m->unit, (int) $order->tenant_id, $warehouse->id)->first()
                     ?? InventoryItem::create(['warehouse_id' => $warehouse->id, 'name' => trim($m->name), 'unit' => trim($m->unit), 'quantity' => 0]);
                 $movement = $this->warehouses->addStock($item, $qty, $warehouse->id, "استلام أمر التوريد {$order->number}");
@@ -61,7 +64,7 @@ class SupplyOrderReceiving
         foreach (ClientMaterial::withoutGlobalScopes()->where('client_id', $order->client_id)->where('availability', '!=', 'available')->get() as $m) {
             $this->reservations->releaseMaterial($m); // لا يخصم حجزه القديم من متاحه
             try {
-                $d = $this->materials->dataFrom($m->only(['name', 'spec', 'quantity', 'unit', 'availability', 'available_qty', 'note']), $stock, $client);
+                $d = $this->materials->dataFrom($m->only(['name', 'spec', 'quantity', 'unit', 'availability', 'available_qty', 'note', 'warehouse_id']), $stock, $client);
             } catch (ValidationException) {
                 $d = null; // بيانات قديمة غير صالحة: تُترك كما هي
             }

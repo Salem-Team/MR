@@ -1,8 +1,13 @@
 <script setup lang="ts">
 import { Head, router, useForm } from '@inertiajs/vue3'
-import { ref } from 'vue'
+import { usePermission } from '@/composables/usePermission'
+import { computed, ref } from 'vue'
 import { useDialog } from '@/composables/useDialog'
 import FormFeedbackSummary from '@/components/FormFeedbackSummary.vue'
+import AppPageHeader from '@/components/AppPageHeader.vue'
+import DsFieldList from '@/components/ds/DsFieldList.vue'
+
+const { hasPermission } = usePermission()
 
 const props = defineProps<{
   asset: {
@@ -100,6 +105,15 @@ function getConditionLabel(condition: string) {
   return labels[condition] || condition
 }
 
+const details = computed(() => [
+  { key: 'serial', label: 'الرقم التسلسلي', value: props.asset.serial_number, ltr: true },
+  { key: 'item', label: 'عنصر المخزون', value: `${props.asset.inventory_item.name} (${props.asset.inventory_item.category})` },
+  { key: 'location', label: 'الموقع/العنوان', value: props.asset.location },
+  { key: 'assignee', label: 'المعين إلى', value: props.asset.assigned_user?.name },
+  { key: 'assigned_at', label: 'تم التعيين في', value: props.asset.assigned_at },
+  { key: 'notes', label: 'ملاحظات', value: props.asset.notes, wide: true },
+])
+
 function assignAsset() {
   assignForm.post(`/assets/${props.asset.id}/assign`, {
     preserveScroll: true,
@@ -151,196 +165,101 @@ async function deleteAsset() {
   <Head :title="asset.asset_tag" />
 
   <div class="show-page-layout" dir="rtl">
-    <VRow>
-      <VCol cols="12">
-        <VCard>
-          <VCardTitle class="d-flex flex-wrap align-center justify-space-between ga-2">
-            <span>الأصل: {{ asset.asset_tag }}</span>
-            <div class="d-flex flex-wrap gap-2">
-              <VBtn
-                v-if="asset.status === 'available'"
-                color="primary"
-                variant="tonal"
-                @click="isAssignDialogVisible = true"
-              >
-                تعيين
-              </VBtn>
-              <VBtn
-                v-if="asset.status === 'assigned'"
-                color="warning"
-                variant="tonal"
-                @click="isUnassignDialogVisible = true"
-              >
-                إلغاء التعيين
-              </VBtn>
-              <VBtn
-                v-if="asset.status === 'assigned'"
-                color="info"
-                variant="tonal"
-                @click="isTransferDialogVisible = true"
-              >
-                نقل
-              </VBtn>
-              <VBtn
-                variant="tonal"
-                @click="router.visit(`/assets/${asset.id}/edit`)"
-              >
-                تعديل
-              </VBtn>
-              <VBtn
-                color="error"
-                variant="tonal"
-                @click="deleteAsset"
-              >
-                حذف
-              </VBtn>
-              <VBtn
-                variant="tonal"
-                @click="router.visit('/assets')"
-              >
-                رجوع
-              </VBtn>
-            </div>
-          </VCardTitle>
-          <VDivider />
-          <VCardText>
-            <VRow>
-              <VCol
-                v-if="asset.inventory_item.image"
-                cols="12"
-                md="4"
-              >
-                <VAvatar
-                  size="200"
-                  :image="asset.inventory_item.image"
-                  class="mb-4"
-                />
-              </VCol>
+    <AppPageHeader
+      variant="ink"
+      :title="`الأصل: ${asset.asset_tag}`"
+      icon="tabler-device-desktop"
+    >
+      <template #title-append>
+        <VChip :color="getStatusColor(asset.status)" size="small" variant="tonal">
+          {{ getStatusLabel(asset.status) }}
+        </VChip>
+        <VChip :color="getConditionColor(asset.condition)" size="small" variant="tonal">
+          الحالة الفنية: {{ getConditionLabel(asset.condition) }}
+        </VChip>
+      </template>
+      <template #actions>
+        <VBtn
+          v-if="asset.status === 'available' && hasPermission('assets.main.assign')"
+          color="primary"
+          prepend-icon="tabler-user-plus"
+          @click="isAssignDialogVisible = true"
+        >
+          تعيين
+        </VBtn>
+        <VBtn
+          v-if="asset.status === 'assigned' && hasPermission('assets.main.assign')"
+          color="primary"
+          prepend-icon="tabler-transfer"
+          @click="isTransferDialogVisible = true"
+        >
+          نقل
+        </VBtn>
+        <VBtn
+          v-if="asset.status === 'assigned' && hasPermission('assets.main.assign')"
+          color="warning"
+          variant="tonal"
+          @click="isUnassignDialogVisible = true"
+        >
+          إلغاء التعيين
+        </VBtn>
+        <VBtn
+          v-if="hasPermission('assets.main.edit')"
+          variant="tonal"
+          prepend-icon="tabler-edit"
+          @click="router.visit(`/assets/${asset.id}/edit`)"
+        >
+          تعديل
+        </VBtn>
+        <VMenu v-if="hasPermission('assets.main.delete')">
+          <template #activator="{ props: menu }">
+            <VBtn v-bind="menu" variant="tonal" color="secondary" prepend-icon="tabler-dots-vertical">
+              المزيد
+            </VBtn>
+          </template>
+          <VList>
+            <VListItem class="text-error" prepend-icon="tabler-trash" title="حذف" @click="deleteAsset" />
+          </VList>
+        </VMenu>
+        <VBtn
+          prepend-icon="tabler-arrow-right"
+          variant="text"
+          color="secondary"
+          @click="router.visit('/assets')"
+        >
+          رجوع
+        </VBtn>
+      </template>
+    </AppPageHeader>
 
-              <VCol
-                cols="12"
-                :md="asset.inventory_item.image ? 8 : 12"
-              >
-                <VRow>
-                  <VCol
-                    cols="12"
-                    md="6"
-                  >
-                    <p class="text-body-2 mb-1">
-                      رقم الأصل
-                    </p>
-                    <p class="text-body-1 font-weight-medium">
-                      {{ asset.asset_tag }}
-                    </p>
-                  </VCol>
-
-                  <VCol
-                    cols="12"
-                    md="6"
-                  >
-                    <p class="text-body-2 mb-1">
-                      الرقم التسلسلي
-                    </p>
-                    <p class="text-body-1 font-weight-medium">
-                      {{ asset.serial_number }}
-                    </p>
-                  </VCol>
-
-                  <VCol
-                    cols="12"
-                    md="6"
-                  >
-                    <p class="text-body-2 mb-1">
-                      عنصر المخزون
-                    </p>
-                    <p class="text-body-1 font-weight-medium">
-                      {{ asset.inventory_item.name }} ({{ asset.inventory_item.category }})
-                    </p>
-                  </VCol>
-
-                  <VCol
-                    cols="12"
-                    md="6"
-                  >
-                    <p class="text-body-2 mb-1">
-                      الحالة الفنية
-                    </p>
-                    <VChip
-                      :color="getConditionColor(asset.condition)"
-                      size="small"
-                      variant="tonal"
-                    >
-                      {{ getConditionLabel(asset.condition) }}
-                    </VChip>
-                  </VCol>
-
-                  <VCol
-                    cols="12"
-                    md="6"
-                  >
-                    <p class="text-body-2 mb-1">
-                      حالة الأصل
-                    </p>
-                    <VChip
-                      :color="getStatusColor(asset.status)"
-                      size="small"
-                      variant="tonal"
-                    >
-                      {{ getStatusLabel(asset.status) }}
-                    </VChip>
-                  </VCol>
-
-                  <VCol cols="12">
-                    <p class="text-body-2 mb-1">
-                      الموقع/العنوان
-                    </p>
-                    <p class="text-body-1 font-weight-medium">
-                      {{ asset.location || '-' }}
-                    </p>
-                  </VCol>
-
-                  <VCol
-                    v-if="asset.assigned_user"
-                    cols="12"
-                    md="6"
-                  >
-                    <p class="text-body-2 mb-1">
-                      المعين إلى
-                    </p>
-                    <div>
-                      <p class="text-body-1 font-weight-medium">
-                        {{ asset.assigned_user.name }}
-                      </p>
-                      <p class="text-caption text-medium-emphasis">
-                        {{ asset.assigned_user.email }}
-                      </p>
-                      <p
-                        v-if="asset.assigned_at"
-                        class="text-caption text-medium-emphasis"
-                      >
-                        تم التعيين في: {{ asset.assigned_at }}
-                      </p>
-                    </div>
-                  </VCol>
-
-                  <VCol
-                    v-if="asset.notes"
-                    cols="12"
-                  >
-                    <p class="text-body-2 mb-1">
-                      ملاحظات
-                    </p>
-                    <p class="text-body-1">
-                      {{ asset.notes }}
-                    </p>
-                  </VCol>
-                </VRow>
-              </VCol>
-            </VRow>
-          </VCardText>
-        </VCard>
-      </VCol>
-    </VRow>
+    <VCard>
+      <VCardTitle class="pa-4">
+        تفاصيل الأصل
+      </VCardTitle>
+      <VDivider />
+      <VCardText>
+        <VAvatar
+          v-if="asset.inventory_item.image"
+          size="160"
+          :image="asset.inventory_item.image"
+          rounded
+          class="mb-4"
+        />
+        <DsFieldList :items="details">
+          <template #assignee>
+            <template v-if="asset.assigned_user">
+              {{ asset.assigned_user.name }}
+              <div class="text-caption text-medium-emphasis">
+                {{ asset.assigned_user.email }}
+              </div>
+            </template>
+            <template v-else>
+              —
+            </template>
+          </template>
+        </DsFieldList>
+      </VCardText>
+    </VCard>
 
     <!-- Assign Dialog -->
     <VDialog
@@ -489,3 +408,12 @@ async function deleteAsset() {
     </VDialog>
   </div>
 </template>
+
+<style scoped>
+@media (max-width: 599px) {
+  .show-page-layout :deep(.v-btn) {
+    min-block-size: 44px;
+    min-inline-size: 44px;
+  }
+}
+</style>

@@ -71,7 +71,7 @@ class InventoryPermissionsTest extends TestCase
     #[Test]
     public function assets_tab_data_needs_assets_permission(): void
     {
-        $this->actingAs($this->userWith(['warehouses.main.view']), 'web')
+        $this->actingAs($this->userWith(['warehouses.main.view', 'warehouses.items.view']), 'web')
             ->get('/inventory/items?tab=assets')
             ->assertInertia(fn (AssertableInertia $p) => $p->where('activeTab', 'inventory')->has('assets.data', 0));
     }
@@ -92,5 +92,15 @@ class InventoryPermissionsTest extends TestCase
         $this->assertTrue($holder->fresh()->can('warehouses.movements.view'));
         $this->assertFalse($holder->fresh()->can('warehouses.suppliers.delete'));
         $this->assertFalse($denied->fresh()->can('warehouses.suppliers.view'));
+    }
+
+    #[Test]
+    public function items_pages_need_items_view(): void
+    {
+        $this->actingAs($this->userWith(['warehouses.main.view']), 'web');
+        $this->getJson('/inventory/items')->assertForbidden();
+
+        $this->actingAs($this->userWith(['warehouses.main.view', 'warehouses.items.view']), 'web');
+        $this->get('/inventory/items')->assertOk();
     }
 }

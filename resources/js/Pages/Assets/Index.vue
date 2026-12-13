@@ -369,7 +369,7 @@ function assigneeLocation(item: any) {
           </div>
         </div>
 
-        <VDataTableServer
+        <VDataTableServer v-mobile-cards
           v-model:page="currentPage"
           v-model:items-per-page="itemsPerPage"
           :headers="assetHeaders"

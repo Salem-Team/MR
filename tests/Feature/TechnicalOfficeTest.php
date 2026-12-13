@@ -57,6 +57,45 @@ class TechnicalOfficeTest extends TestCase
     }
 
     #[Test]
+    public function review_offers_stock_items_for_material_selection(): void
+    {
+        $me = $this->user('technical_office');
+        $client = $this->client($me);
+        $warehouse = \App\Models\Warehouse::query()->value('id');
+        foreach ([[10, 2], [5, 0]] as [$qty, $reserved]) {
+            \App\Models\InventoryItem::create(['warehouse_id' => $warehouse, 'name' => 'أسمنت', 'unit' => 'شيكارة', 'brand' => 'السويس', 'quantity' => $qty, 'reserved_quantity' => $reserved]);
+        }
+
+        $items = $this->actingAs($me)->get("/technical-office/{$client->id}", $this->headers())->assertOk()->json('props.stockItems');
+
+        $this->assertEquals([['name' => 'أسمنت', 'unit' => 'شيكارة', 'free' => 13, 'spec' => 'السويس', 'warehouses' => [['id' => $warehouse, 'name' => 'رئيسي', 'free' => 13]]]], $items);
+    }
+
+    #[Test]
+    public function material_is_checked_and_reserved_in_the_chosen_warehouse_only(): void
+    {
+        $me = $this->user('technical_office');
+        $client = $this->client($me);
+        $main = \App\Models\Warehouse::query()->value('id');
+        $second = \App\Models\Warehouse::create(['tenant_id' => Tenant::query()->value('id'), 'name' => 'فرعي', 'code' => 'W2', 'is_active' => true])->id;
+        $a = \App\Models\InventoryItem::create(['warehouse_id' => $main, 'name' => 'أسمنت', 'unit' => 'شيكارة', 'quantity' => 50]);
+        $b = \App\Models\InventoryItem::create(['warehouse_id' => $second, 'name' => 'أسمنت', 'unit' => 'شيكارة', 'quantity' => 4]);
+        $data = ['warehouse_id' => $second, 'name' => 'أسمنت', 'unit' => 'شيكارة', 'quantity' => 10, 'availability' => 'unavailable'];
+
+        $this->actingAs($me)->post("/technical-office/{$client->id}/materials", $data)->assertSessionHasNoErrors();
+
+        $m = $client->materials()->firstOrFail();
+        $this->assertSame(['partial', 4.0, 4.0], [$m->availability, (float) $m->available_qty, (float) $m->reserved_qty]);
+        $this->assertSame([0, 4], [(int) $a->fresh()->reserved_quantity, (int) $b->fresh()->reserved_quantity]);
+
+        // تغيير المخزن ينقل الحجز من القديم للجديد
+        $this->actingAs($me)->patch("/technical-office/{$client->id}/materials/{$m->id}", ['warehouse_id' => $main] + $data)->assertSessionHasNoErrors();
+
+        $this->assertSame([10, 0], [(int) $a->fresh()->reserved_quantity, (int) $b->fresh()->reserved_quantity]);
+        $this->assertSame('available', $m->fresh()->availability);
+    }
+
+    #[Test]
     public function overview_counts_only_my_clients(): void
     {
         $me = $this->user('technical_office');
@@ -191,7 +230,7 @@ class TechnicalOfficeTest extends TestCase
     public function uses_stock_availability_when_bound(): void
     {
         $this->app->bind(StockAvailability::class, fn () => new class implements StockAvailability {
-            public function availableQty(string $name, ?string $unit, int $tenantId): ?float
+            public function availableQty(string $name, ?string $unit, int $tenantId, ?int $warehouseId = null): ?float
             {
                 return 30.0;
             }

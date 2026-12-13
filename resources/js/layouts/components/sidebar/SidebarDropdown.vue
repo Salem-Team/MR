@@ -42,11 +42,12 @@ const mobileExpandAllRef = inject<Ref<boolean>>('sidebarMobileExpandAll', ref(fa
 const isOpen = computed(() => mobileExpandAllRef.value === true || openKeyRef.value === props.title)
 
 function toggle() {
-  const opening = !isOpen.value
-  setOpenKeyFn(opening ? props.title : null)
   const target = props.to && panelRows.value.some(r => r.type === 'link' && r.to === props.to) ? props.to : null
-  if (opening && target && !isActiveUrl(target))
-    router.visit(target)
+  const go = Boolean(target) && !isActiveUrl(target!)
+  // الضغط على الموديول من صفحة داخلية يفتح النظرة العامة ولا يطوي المجموعة
+  setOpenKeyFn(go || !isOpen.value ? props.title : null)
+  if (go)
+    router.visit(target!)
 }
 
 function getItemUrl(item: SidebarDropdownChild): string | null {

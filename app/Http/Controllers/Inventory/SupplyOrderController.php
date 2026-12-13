@@ -24,7 +24,7 @@ class SupplyOrderController extends Controller
         $tab = ! $canOrders || ($canSuppliers && $request->query('tab') === 'suppliers') ? 'suppliers' : 'orders';
         $delayedBefore = now()->subDays(self::DELAYED_AFTER_DAYS);
 
-        $orders = SupplyOrder::query()->with(['client:id,name', 'supplier:id,name', 'materials:id,supply_order_id,name,quantity,unit,availability'])
+        $orders = SupplyOrder::query()->with(['client:id,name', 'supplier:id,name', 'materials:id,supply_order_id,name,quantity,unit,availability,available_qty,ordered_qty'])
             ->withCount('materials')
             ->when($request->filled('status'), function ($q) use ($request, $delayedBefore) {
                 $status = $request->status;
@@ -49,7 +49,7 @@ class SupplyOrderController extends Controller
                 'materials_count' => $o->materials_count, 'requested_at' => $o->requested_at?->toDateString(),
                 'is_delayed' => in_array($o->status, ['requested', 'ordered'], true)
                     && $o->requested_at && $o->requested_at->lt($delayedBefore),
-                'materials' => $o->materials->map(fn ($m) => ['id' => $m->id, 'name' => $m->name, 'quantity' => (float) $m->quantity, 'unit' => $m->unit, 'availability' => $m->availability]),
+                'materials' => $o->materials->map(fn ($m) => ['id' => $m->id, 'name' => $m->name, 'quantity' => $m->orderQty(), 'unit' => $m->unit, 'availability' => $m->availability]),
             ]);
 
         $suppliers = Supplier::query()->withCount('supplyOrders')

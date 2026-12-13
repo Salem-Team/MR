@@ -12,11 +12,11 @@ class ReservationService
 {
     public function __construct(private InventoryStockAvailability $stock) {}
 
-    /** يحجز حتى $qty من الأصناف المطابقة ويرجع المحجوز فعلاً. */
-    public function reserve(string $name, ?string $unit, int $tenantId, int $qty): int
+    /** يحجز حتى $qty من الأصناف المطابقة (في مخزن بعينه إن حُدد) ويرجع المحجوز فعلاً. */
+    public function reserve(string $name, ?string $unit, int $tenantId, int $qty, ?int $warehouseId = null): int
     {
         $left = $qty;
-        foreach ($this->stock->items($name, $unit, $tenantId) as $item) {
+        foreach ($this->stock->items($name, $unit, $tenantId, $warehouseId) as $item) {
             $take = min($left, max(0, $item->quantity - $item->reserved_quantity));
             if ($take > 0) {
                 $item->increment('reserved_quantity', $take);
@@ -27,11 +27,18 @@ class ReservationService
         return $qty - $left;
     }
 
-    public function release(string $name, ?string $unit, int $tenantId, int $qty): void
+    public function release(string $name, ?string $unit, int $tenantId, int $qty, ?int $warehouseId = null): void
     {
         $left = $qty;
-        foreach ($this->stock->items($name, $unit, $tenantId) as $item) {
-            $give = min($left, $item->reserved_quantity);
+        // فك حجز خامة بلا مخزن لا يأخذ من حصة الخامات المرتبطة بمخزن بعينه.
+        $keep = $warehouseId ? [] : $this->materialsHolding($tenantId, $name, $unit)->whereNotNull('warehouse_id')
+            ->groupBy('warehouse_id')->map(fn ($g) => (int) $g->sum('reserved_qty'))->all();
+        foreach ($this->stock->items($name, $unit, $tenantId, $warehouseId) as $item) {
+            $kept = min((int) $item->reserved_quantity, $keep[$item->warehouse_id] ?? 0);
+            if ($kept > 0) {
+                $keep[$item->warehouse_id] -= $kept;
+            }
+            $give = min($left, $item->reserved_quantity - $kept);
             if ($give > 0) {
                 $item->decrement('reserved_quantity', $give);
                 $left -= $give;
@@ -42,7 +49,8 @@ class ReservationService
     public function releaseMaterial(ClientMaterial $m): void
     {
         if ($m->reserved_qty > 0) {
-            $this->release($m->name, $m->unit, (int) $m->tenant_id, (int) $m->reserved_qty);
+            // المخزن الأصلي: عند الحفظ قد يكون المخزن تغيّر.
+            $this->release($m->name, $m->unit, (int) $m->tenant_id, (int) $m->reserved_qty, $m->getOriginal('warehouse_id'));
             $m->newQuery()->whereKey($m->id)->update(['reserved_qty' => 0]);
             $m->reserved_qty = 0;
         }
@@ -62,16 +70,30 @@ class ReservationService
     public function rehome(?int $warehouseId, string $name, ?string $unit, int $lost): void
     {
         $tenantId = (int) Warehouse::withoutGlobalScopes()->whereKey($warehouseId)->value('tenant_id');
-        $lost -= $this->reserve($name, $unit, $tenantId, $lost);
+        $lost -= $this->reserve($name, $unit, $tenantId, $lost, $warehouseId);
         if ($lost <= 0) {
             return;
         }
-        foreach ($this->materialsHolding($tenantId, $name, $unit) as $m) {
-            $cut = min($lost, (int) $m->reserved_qty);
-            $this->hold($m, (int) $m->reserved_qty - $cut);
-            if (($lost -= $cut) <= 0) {
+        $holding = $this->materialsHolding($tenantId, $name, $unit);
+        // المحجوز باسم هذا المخزن لا يُعوَّض من مخزن آخر.
+        $bound = $holding->where('warehouse_id', $warehouseId);
+        $covered = (int) $this->stock->items($name, $unit, $tenantId, $warehouseId)->sum('reserved_quantity');
+        $short = min($lost, max(0, (int) $bound->sum('reserved_qty') - $covered));
+        $this->cut($bound, $short);
+        if (($lost -= $short) > 0) {
+            $this->cut($holding->whereNull('warehouse_id'), $lost - $this->reserve($name, $unit, $tenantId, $lost));
+        }
+    }
+
+    private function cut(\Illuminate\Support\Collection $materials, int $lost): void
+    {
+        foreach ($materials as $m) {
+            if ($lost <= 0) {
                 return;
             }
+            $cut = min($lost, (int) $m->reserved_qty);
+            $this->hold($m, (int) $m->reserved_qty - $cut);
+            $lost -= $cut;
         }
     }
 
@@ -98,7 +120,7 @@ class ReservationService
     public function syncMaterial(ClientMaterial $m): void
     {
         $this->releaseMaterial($m);
-        $got = (float) $m->available_qty > 0 ? $this->reserve($m->name, $m->unit, (int) $m->tenant_id, (int) ceil((float) $m->available_qty)) : 0;
+        $got = (float) $m->available_qty > 0 ? $this->reserve($m->name, $m->unit, (int) $m->tenant_id, (int) ceil((float) $m->available_qty), $m->warehouse_id) : 0;
         $m->newQuery()->whereKey($m->id)->update(['reserved_qty' => $got]);
         $m->reserved_qty = $got;
     }

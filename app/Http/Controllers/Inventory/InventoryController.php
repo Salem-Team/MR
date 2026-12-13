@@ -4,6 +4,9 @@ namespace App\Http\Controllers\Inventory;
 
 use App\Http\Controllers\Controller;
 use App\Models\InventoryItem;
+use Illuminate\Validation\Rule;
+use Illuminate\Support\Facades\DB;
+use App\Models\Warehouse;
 use App\Models\User;
 use App\Services\Inventory\WarehouseService;
 use Illuminate\Http\Request;
@@ -47,7 +50,7 @@ class InventoryController extends Controller
 
         $sortBy = in_array($request->get('sort_by'), ['name', 'category', 'quantity', 'created_at'], true) ? $request->get('sort_by') : 'created_at';
         $sortDir = $request->get('sort_direction') === 'asc' ? 'asc' : 'desc';
-        $inventoryItems = $inventoryQuery->orderBy($sortBy, $sortDir)
+        $inventoryItems = $inventoryQuery->with('warehouse:id,name')->orderBy($sortBy, $sortDir)
             ->paginate($this->perPage($request, 10))
             ->withQueryString()
             ->through(function ($item) use ($blind, $threshold) {
@@ -60,6 +63,7 @@ class InventoryController extends Controller
                     'name' => $item->name,
                     'category' => $item->category,
                     'unit' => $item->unit,
+                    'warehouse' => $item->warehouse?->name,
                     'quantity' => $qty,
                     'reserved' => (int) $item->reserved_quantity,
                     'min_level' => $threshold,
@@ -257,6 +261,8 @@ class InventoryController extends Controller
 
         return Inertia::render('Inventory/Inventory/Create', [
             'categories' => $categories,
+            'warehouses' => $this->activeWarehouses(),
+            'units' => InventoryItem::whereNotNull('unit')->distinct()->pluck('unit'),
             'canSeePrice' => ! $request->user()?->isMoneyBlind(),
         ]);
     }
@@ -276,7 +282,18 @@ class InventoryController extends Controller
             'purchase_price' => $request->user()?->isMoneyBlind() ? 'prohibited' : 'nullable|numeric|min:0',
             'depreciation_rate' => 'nullable|numeric|min:0|max:100',
             'image' => 'nullable|image|mimes:jpeg,png,jpg,gif,svg,webp|max:10240',
+            'unit' => 'nullable|string|max:50',
+            'stock' => 'nullable|array',
+            'stock.*.warehouse_id' => ['required', 'distinct', Rule::in($this->activeWarehouses()->pluck('id'))],
+            'stock.*.quantity' => 'required|integer|min:0',
+        ], [
+            'stock.*.warehouse_id.required' => 'اختر المخزن.',
+            'stock.*.warehouse_id.distinct' => 'المخزن مكرر.',
+            'stock.*.warehouse_id.in' => 'المخزن غير موجود.',
+            'stock.*.quantity.required' => 'اكتب الكمية.',
         ]);
+        $stock = $validated['stock'] ?? [];
+        unset($validated['stock']);
 
         try {
             // Ensure the inventory directory exists
@@ -292,11 +309,38 @@ class InventoryController extends Controller
             }
 
             // Create the inventory item
-            $initial = (int) $validated['quantity'];
-            $inventoryItem = InventoryItem::create(['quantity' => 0] + $validated);
-            if ($initial > 0) {
-                $this->warehouseService->addStock($inventoryItem, $initial, null, 'رصيد افتتاحي');
-            }
+            // صف لكل مخزن مختار؛ بدون مخازن (صفحة إضافة أصل) صف واحد كالسابق
+            $allocations = $stock ?: [['warehouse_id' => null, 'quantity' => $validated['quantity']]];
+            $existed = false;
+            $inventoryItem = DB::transaction(function () use ($validated, $allocations, &$existed) {
+                // نفس المنتج (اسم/فئة/وحدة) في المخزن يُضاف رصيده على صفه بدل صف مكرر.
+                $first = $allocations[0]['warehouse_id'] ? InventoryItem::query()
+                    ->where('warehouse_id', $allocations[0]['warehouse_id'])
+                    ->where('name', $validated['name'])->where('category', $validated['category'])->where('unit', $validated['unit'] ?? null)
+                    ->orderBy('id')->first() : null;
+                if ($first) {
+                    $existed = true;
+                    // تُملأ البيانات الفارغة فقط؛ لا نغيّر بيانات مسجلة.
+                    $fill = array_filter(
+                        \Illuminate\Support\Arr::only($validated, ['brand', 'model', 'description', 'purchase_price', 'depreciation_rate', 'image']),
+                        fn ($v, $k) => $v !== null && blank($first->{$k}), ARRAY_FILTER_USE_BOTH
+                    );
+                    $first->update($fill);
+                    if (isset($validated['image']) && ! isset($fill['image'])) {
+                        Storage::disk('public')->delete($validated['image']);
+                    }
+                } else {
+                    $first = InventoryItem::create(['quantity' => 0, 'warehouse_id' => $allocations[0]['warehouse_id']] + $validated);
+                }
+                foreach ($allocations as $i => $allocation) {
+                    $row = $i === 0 ? $first : $this->warehouseService->rowIn($first, (int) $allocation['warehouse_id']);
+                    if ((int) $allocation['quantity'] > 0) {
+                        $this->warehouseService->addStock($row, (int) $allocation['quantity'], null, 'رصيد افتتاحي');
+                    }
+                }
+
+                return $first;
+            });
 
             // إذا كان الطلب من صفحة إضافة أصل، نعيد إلى نفس الصفحة مع العنصر الجديد
             $referer = $request->header('referer');
@@ -306,7 +350,7 @@ class InventoryController extends Controller
                 ])->with('success', 'تم إضافة العنصر بنجاح. يمكنك الآن اختياره من القائمة.');
             }
 
-            return redirect()->route('inventory.items.index')->with('success', 'تم إضافة العنصر بنجاح');
+            return redirect()->route('inventory.items.index')->with('success', $existed ? 'الصنف موجود بالفعل، تمت إضافة الكمية على رصيده' : 'تم إضافة العنصر بنجاح');
 
         } catch (\Illuminate\Validation\ValidationException $e) {
             return back()
@@ -345,7 +389,17 @@ class InventoryController extends Controller
                 'depreciation_rate' => $inventory->depreciation_rate,
                 'image' => $imageUrl,
                 'assets' => $inventory->assets,
+                'unit' => $inventory->unit,
+                'warehouse_id' => $inventory->warehouse_id,
+                'stock' => $inventory->sameProduct()->with('warehouse:id,name')->orderBy('id')->get()
+                    ->map(fn (InventoryItem $row) => [
+                        'id' => $row->id,
+                        'warehouse' => $row->warehouse?->name,
+                        'quantity' => (int) $row->quantity,
+                        'reserved' => (int) $row->reserved_quantity,
+                    ]),
             ] + ($request->user()?->isMoneyBlind() ? [] : ['purchase_price' => $inventory->purchase_price]),
+            'warehouses' => $this->activeWarehouses(),
         ]);
     }
 
@@ -372,8 +426,12 @@ class InventoryController extends Controller
                 'model' => $inventory->model,
                 'depreciation_rate' => $inventory->depreciation_rate,
                 'image' => $imageUrl,
+                'unit' => $inventory->unit,
+                'warehouse_id' => $inventory->warehouse_id,
             ] + ($request->user()?->isMoneyBlind() ? [] : ['purchase_price' => $inventory->purchase_price]),
             'categories' => $categories,
+            'warehouses' => $this->activeWarehouses(),
+            'units' => InventoryItem::whereNotNull('unit')->distinct()->pluck('unit'),
         ]);
     }
 
@@ -392,14 +450,19 @@ class InventoryController extends Controller
             'purchase_price' => $request->user()?->isMoneyBlind() ? 'prohibited' : 'nullable|numeric|min:0',
             'depreciation_rate' => 'nullable|numeric|min:0|max:100',
             'image' => 'nullable|image|mimes:jpeg,png,jpg,gif,svg|max:2048',
+            'unit' => 'nullable|string|max:50',
+            'warehouse_id' => ['nullable', Rule::in($this->activeWarehouses()->pluck('id'))],
         ]);
+
+        // المخزن يُحدد هنا لصنف بلا مخزن فقط؛ النقل بعد ذلك يمر عبر التحويل
+        if ($inventory->warehouse_id !== null || empty($validated['warehouse_id'])) {
+            unset($validated['warehouse_id']);
+        }
 
         // Handle image upload
         if ($request->hasFile('image')) {
             // Delete old image
-            if ($inventory->image) {
-                Storage::disk('public')->delete($inventory->image);
-            }
+            $inventory->deleteImageIfUnshared();
 
             $validated['image'] = $request->file('image')->store('inventory', 'public');
         }
@@ -424,15 +487,46 @@ class InventoryController extends Controller
      */
     public function destroy(InventoryItem $inventory): \Illuminate\Http\RedirectResponse
     {
-        // Delete image
-        if ($inventory->image) {
-            Storage::disk('public')->delete($inventory->image);
-        }
+        $inventory->deleteImageIfUnshared();
 
         $inventory->delete();
 
         return redirect()->route('inventory.items.index')
             ->with('success', 'تم حذف العنصر بنجاح');
+    }
+
+    /**
+     * توزيع كمية من مخزن الصنف على عدة مخازن في خطوة واحدة.
+     */
+    public function distribute(Request $request, InventoryItem $inventory): \Illuminate\Http\RedirectResponse
+    {
+        abort_if($inventory->warehouse_id === null, 422, 'حدد مخزن الصنف أولاً.');
+        $validated = $request->validateForm([
+            'rows' => 'required|array|min:1',
+            'rows.*.warehouse_id' => ['required', 'distinct', Rule::in($this->activeWarehouses()->pluck('id')->reject(fn ($id) => $id === (int) $inventory->warehouse_id))],
+            'rows.*.quantity' => 'required|integer|min:1',
+        ], [
+            'rows.required' => 'اكتب كمية لمخزن واحد على الأقل.',
+            'rows.*.warehouse_id.in' => 'المخزن غير صالح.',
+        ]);
+
+        $total = array_sum(array_column($validated['rows'], 'quantity'));
+        if ($total > $inventory->quantity) {
+            return back()->withErrors(['rows' => "المطلوب {$total} أكبر من الموجود {$inventory->quantity}."]);
+        }
+
+        DB::transaction(function () use ($inventory, $validated) {
+            foreach ($validated['rows'] as $row) {
+                $this->warehouseService->transfer($inventory->id, (int) $inventory->warehouse_id, (int) $row['warehouse_id'], (int) $row['quantity'], 'توزيع على المخازن');
+            }
+        });
+
+        return back()->with('success', 'تم التوزيع بنجاح');
+    }
+
+    private function activeWarehouses(): \Illuminate\Support\Collection
+    {
+        return Warehouse::active()->orderBy('name')->get(['id', 'name']);
     }
 
     /**

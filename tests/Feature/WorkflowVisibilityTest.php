@@ -113,7 +113,7 @@ class WorkflowVisibilityTest extends TestCase
     {
         $tech = $this->user('technical_office');
         $c = $this->client($tech);
-        $this->row($c, 'materials', $tech, true);
+        $this->row($c, 'materials', $tech);
         $this->row($c, 'offer', null);
         ClientActivity::log($c->id, $tech->id, 'workflow_updated', 'فتح مرحلة «العرض والعقد» بلا مسؤول');
         ClientActivity::log($c->id, $tech->id, 'workflow_updated', 'أنهى مرحلة «الخامات»');
@@ -129,14 +129,14 @@ class WorkflowVisibilityTest extends TestCase
             \App\Models\ClientJourneyStage::create(['tenant_id' => $c->tenant_id, 'client_id' => $c->id, 'stage' => $stage, 'note' => $note]);
         }
 
-        $props = $this->show($tech, $c)->assertOk()->json('props');
-        $this->assertSame(['materials'], array_column($props['workflow']['assignments'], 'stage'));
-        $this->assertNotContains('offer', array_column($props['workflow']['steps'], 'key'));
-        $this->assertEqualsCanonicalizing(['أنهى مرحلة «الخامات»', 'معاينة: تم الإنجاز'], array_column($props['activities'], 'description'));
-        $this->assertNotContains('pricing', array_column($props['journey'], 'key'));
-        $this->assertNotContains('boq', array_column($props['journey'], 'key'));
-        $this->assertNotContains('إجمالي 120000', array_column($props['journey'], 'note'));
-        $this->assertContains('site_visit', array_column($props['journey'], 'key'));
+        // المكتب الفني يتحول من صفحة العميل إلى صفحته، ولا تحمل صفحته أي مبالغ أو مستندات مالية
+        $this->show($tech, $c)->assertRedirect("/technical-office/{$c->id}");
+        $props = $this->actingAs($tech, 'web')->getJson("/technical-office/{$c->id}", $this->headers())->assertOk()->json('props');
+        $this->assertSame(['أنهى مرحلة «الخامات»'], array_column($props['activities'], 'description'));
+        $page = json_encode(array_intersect_key($props, array_flip(['client', 'activities', 'documents', 'visitFiles', 'materials', 'supplyOrders', 'stages'])), JSON_UNESCAPED_UNICODE);
+        foreach (['عرض سعر', 'دفعة', 'عقد', 'فاتورة', 'إجمالي', '120000', '90000', '4500'] as $money) {
+            $this->assertStringNotContainsString($money, $page, $money);
+        }
 
         $acc = $this->user('accountant');
         $props = $this->show($acc, $c)->assertOk()->json('props');

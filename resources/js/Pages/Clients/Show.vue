@@ -6,6 +6,7 @@ import { useDisplay } from 'vuetify'
 import axios from 'axios'
 import FormFeedbackSummary from '@/components/FormFeedbackSummary.vue'
 import DsEmptyState from '@/components/ds/DsEmptyState.vue'
+import DsFieldList from '@/components/ds/DsFieldList.vue'
 import ClientPortalCredentialsCard from '@/components/ClientPortalCredentialsCard.vue'
 import ClientAddActionDialog from '@/components/ClientAddActionDialog.vue'
 import ClientAssignmentsTable from '@/components/ClientAssignmentsTable.vue'
@@ -15,7 +16,7 @@ import { usePermission } from '@/composables/usePermission'
 import { authUserIsSuperAdmin } from '@/utils/permissionShared'
 import { useDialog } from '@/composables/useDialog'
 import { goListExport } from '@/utils/listExport'
-import { whatsappHref } from '@/utils/phoneLinks'
+import { telHref, whatsappHref } from '@/utils/phoneLinks'
 import { inertiaSameOriginHeaders, jsonInertiaFetchHeaders } from '@/utils/xsrfHeaders'
 
 const props = defineProps<{
@@ -718,6 +719,14 @@ const activityActionLabels: Record<string, string> = {
   transferred_to_sales: 'تحويل للمبيعات',
   assignment_changed: 'إسناد',
   note: 'ملاحظة',
+  supply_order_created: 'طلب أمر توريد',
+  supply_order_ordered: 'بدء شراء أمر التوريد',
+  supply_order_received: 'استلام أمر التوريد',
+  supply_order_cancelled: 'إلغاء أمر التوريد',
+  contract_emailed: 'إرسال العقد بالبريد',
+  contract_signed: 'توقيع العقد',
+  price_quote_sent: 'إرسال عرض السعر',
+  payment_received: 'استلام دفعة',
 }
 
 /** تصدير ملف العميل الكامل (نفس مسار السيرفر: PDF أو جدول Excel). */
@@ -781,18 +790,8 @@ function addNote() {
   })
 }
 
-const showMoreDetails = ref(false)
 const whatsappLink = computed(() => whatsappHref(props.client.whatsapp || props.client.phone))
 const sourceLabel = computed(() => props.client.source === 'حملة' ? 'حملات إعلانية' : props.client.source)
-
-const moreFields = computed(() => [
-  ['البريد الإلكتروني', props.client.email],
-  ['الشركة', props.client.company],
-  ['نوع النشاط التجاري', props.client.activity_type],
-  ['العنوان', props.client.address],
-  ['الموقع الإلكتروني', props.client.website],
-  ['الرقم الضريبي', props.client.tax_number],
-].filter(([, v]) => v) as Array<[string, string]>)
 
 const detailFields = computed(() => [
   ['الحالة', props.client.status_label],
@@ -805,7 +804,22 @@ const detailFields = computed(() => [
   ['الفرع', props.client.branch?.name],
   ['العنوان', props.client.address],
   ['نوع النشاط', props.client.activity_type],
-].filter(([, v]) => v) as Array<[string, string]>)
+].filter(([, v]) => v).map(([label, value]) => ({ key: label as string, label: label as string, value })))
+
+// الهاتف والبريد ونوع النشاط تظهر دائماً، والباقي فقط عند وجود قيمة
+const contactFields = computed(() => {
+  const c = props.client
+
+  return [
+    { key: 'email', label: 'البريد الإلكتروني', value: c.email, ltr: true },
+    { key: 'phone', label: 'رقم الهاتف', value: c.phone, ltr: true },
+    c.website && { key: 'website', label: 'الموقع الإلكتروني', value: c.website },
+    ...socialLinks.value.map(social => ({ key: social.label, label: social.label, value: social.text })),
+    c.address && { key: 'address', label: 'العنوان الجغرافي', value: c.address, wide: true },
+    { key: 'activity_type', label: 'نوع النشاط التجاري', value: c.activity_type || 'غير محدد' },
+    c.tax_number && { key: 'tax_number', label: 'الرقم الضريبي', value: c.tax_number },
+  ].filter(Boolean) as Array<{ key: string; label: string; value?: string | null; wide?: boolean; ltr?: boolean }>
+})
 
 /** قيمة الصفقات غير الخاسرة لكل عملة (لا يوجد حقل ميزانية للعميل) */
 const dealsValue = computed(() => {
@@ -906,7 +920,7 @@ async function toggleQualified(qualified: boolean) {
               <VChip v-if="client.company || client.activity_type" size="small" variant="tonal" prepend-icon="tabler-building-skyscraper">
                 {{ client.company || client.activity_type }}
               </VChip>
-              <VChip size="small" variant="tonal" prepend-icon="tabler-calendar-event" :color="client.follow_up_at ? 'warning' : undefined">
+              <VChip class="chip-wrap" size="small" variant="tonal" prepend-icon="tabler-calendar-event" :color="client.follow_up_at ? 'warning' : undefined">
                 موعد المتابعة التالي: {{ client.follow_up_at ? formatDateTime(client.follow_up_at) : 'لا توجد متابعة مجدولة' }}
               </VChip>
               <VChip :color="getStatusColor(client.status)" size="small" variant="tonal">
@@ -921,9 +935,6 @@ async function toggleQualified(qualified: boolean) {
               </VChip>
             </div>
           </div>
-          <VBtn icon variant="tonal" color="secondary" size="small" class="flex-shrink-0" aria-label="تفاصيل أكثر" :aria-expanded="showMoreDetails" @click="showMoreDetails = !showMoreDetails">
-            <VIcon icon="tabler-info-circle" />
-          </VBtn>
         </div>
 
         <div class="d-flex flex-wrap gap-2">
@@ -978,7 +989,10 @@ async function toggleQualified(qualified: boolean) {
         <VRow dense>
           <VCol cols="6" md="3">
             <div class="text-caption text-medium-emphasis">الهاتف</div>
-            <div class="font-weight-bold"><bdi dir="ltr">{{ client.phone || '—' }}</bdi></div>
+            <div class="font-weight-bold">
+              <a v-if="telHref(client.phone)" :href="telHref(client.phone)!" class="d-inline-block py-3 py-sm-0 text-primary text-decoration-none"><bdi dir="ltr">{{ client.phone }}</bdi></a>
+              <bdi v-else dir="ltr">{{ client.phone || '—' }}</bdi>
+            </div>
           </VCol>
           <VCol cols="6" md="3">
             <div class="text-caption text-medium-emphasis">المرحلة</div>
@@ -1004,17 +1018,6 @@ async function toggleQualified(qualified: boolean) {
             <div class="font-weight-bold">{{ dealsValue }}</div>
           </VCol>
         </VRow>
-        <VBtn variant="text" size="small" class="mt-2" :append-icon="showMoreDetails ? 'tabler-chevron-up' : 'tabler-chevron-down'" :aria-expanded="showMoreDetails" @click="showMoreDetails = !showMoreDetails">
-          تفاصيل أكثر
-        </VBtn>
-        <VExpandTransition>
-          <VRow v-show="showMoreDetails" dense class="mt-1">
-            <VCol v-for="[label, value] in moreFields" :key="label" cols="12" sm="6" md="4">
-              <div class="text-caption text-medium-emphasis">{{ label }}</div>
-              <div class="text-break">{{ value }}</div>
-            </VCol>
-          </VRow>
-        </VExpandTransition>
       </VCardText>
     </VCard>
 
@@ -1138,87 +1141,20 @@ async function toggleQualified(qualified: boolean) {
                   <span class="text-h6 font-weight-bold text-primary">تفاصيل التواصل والبيانات الأساسية</span>
                 </div>
 
-                <div class="premium-info-grid">
-                  <div class="info-item-wide d-flex align-center p-4 rounded-lg bg-surface-light mb-4">
-                    <div class="info-icon-medium primary-gradient me-4">
-                      <VIcon icon="tabler-mail" size="24" />
-                    </div>
-                    <div class="d-flex flex-column">
-                      <span class="text-caption client-label">البريد الإلكتروني</span>
-                      <a :href="`mailto:${client.email}`" class="text-h6 text-primary text-decoration-none font-weight-bold">
-                        {{ client.email }}
-                      </a>
-                    </div>
-                  </div>
-
-                  <div class="d-flex flex-wrap gap-4">
-                    <div v-if="client.phone" class="info-item-box d-flex align-center p-4 rounded-lg bg-surface-light flex-grow-1">
-                      <div class="info-icon-small success-gradient me-3">
-                        <VIcon icon="tabler-phone" size="18" />
-                      </div>
-                      <div class="d-flex flex-column">
-                        <span class="text-caption client-label">رقم الهاتف</span>
-                        <bdi dir="ltr" class="text-body-1 font-weight-bold text-success">{{ client.phone }}</bdi>
-                      </div>
-                    </div>
-
-                    <div v-if="client.website" class="info-item-box d-flex align-center p-4 rounded-lg bg-surface-light flex-grow-1">
-                      <div class="info-icon-small info-gradient me-3">
-                        <VIcon icon="tabler-world" size="18" />
-                      </div>
-                      <div class="d-flex flex-column">
-                        <span class="text-caption client-label">الموقع الإلكتروني</span>
-                        <a :href="client.website" target="_blank" class="text-body-1 font-weight-bold text-info text-decoration-none">
-                          {{ client.website?.replace(/^https?:\/\//, '') }}
-                        </a>
-                      </div>
-                    </div>
-
-                    <div v-for="social in socialLinks" :key="social.label" class="info-item-box d-flex align-center p-4 rounded-lg bg-surface-light flex-grow-1">
-                      <div class="info-icon-small info-gradient me-3">
-                        <VIcon :icon="social.icon" size="18" />
-                      </div>
-                      <div class="d-flex flex-column min-w-0">
-                        <span class="text-caption client-label">{{ social.label }}</span>
-                        <a :href="social.href" target="_blank" rel="noopener" class="text-body-1 font-weight-bold text-info text-decoration-none text-truncate" dir="ltr">
-                          {{ social.text }}
-                        </a>
-                      </div>
-                    </div>
-                  </div>
-
-                  <div v-if="client.address" class="info-item-wide d-flex align-center p-4 rounded-lg bg-surface-light mt-4 mb-4">
-                    <div class="info-icon-small warning-gradient me-3">
-                      <VIcon icon="tabler-map-pin" size="18" />
-                    </div>
-                    <div class="d-flex flex-column">
-                      <span class="text-caption client-label">العنوان الجغرافي</span>
-                      <span class="text-body-1 font-weight-medium">{{ client.address }}</span>
-                    </div>
-                  </div>
-
-                  <div class="d-flex flex-wrap gap-4 mt-2">
-                    <div class="info-item-box d-flex align-center p-4 rounded-lg bg-surface-light flex-grow-1 activity-type-block">
-                      <div class="info-icon-small secondary-gradient me-3">
-                        <VIcon icon="tabler-briefcase" size="20" />
-                      </div>
-                      <div class="d-flex flex-column min-w-0">
-                        <span class="text-caption client-label mb-1">نوع النشاط التجاري</span>
-                        <span class="text-body-1 font-weight-bold">{{ client.activity_type || 'غير محدد' }}</span>
-                      </div>
-                    </div>
-
-                    <div v-if="client.tax_number" class="info-item-box d-flex align-center p-4 rounded-lg bg-surface-light flex-grow-1">
-                      <div class="info-icon-small error-gradient me-3">
-                        <VIcon icon="tabler-receipt" size="18" />
-                      </div>
-                      <div class="d-flex flex-column">
-                        <span class="text-caption client-label">الرقم الضريبي</span>
-                        <span class="text-body-1 font-weight-bold text-error">{{ client.tax_number }}</span>
-                      </div>
-                    </div>
-                  </div>
-                </div>
+                <DsFieldList :items="contactFields">
+                  <template v-if="client.email" #email>
+                    <a :href="`mailto:${client.email}`" class="d-inline-block py-3 py-sm-0 text-primary text-decoration-none"><bdi dir="ltr">{{ client.email }}</bdi></a>
+                  </template>
+                  <template v-if="telHref(client.phone)" #phone>
+                    <a :href="telHref(client.phone)!" class="d-inline-block py-3 py-sm-0 text-primary text-decoration-none"><bdi dir="ltr">{{ client.phone }}</bdi></a>
+                  </template>
+                  <template v-if="client.website" #website>
+                    <a :href="client.website" target="_blank" rel="noopener" class="d-inline-block py-3 py-sm-0 text-primary text-decoration-none"><bdi dir="ltr">{{ client.website.replace(/^https?:\/\//, '') }}</bdi></a>
+                  </template>
+                  <template v-for="social in socialLinks" :key="social.label" #[social.label]>
+                    <a :href="social.href ?? undefined" target="_blank" rel="noopener" class="d-inline-block py-3 py-sm-0 text-primary text-decoration-none"><bdi dir="ltr">{{ social.text }}</bdi></a>
+                  </template>
+                </DsFieldList>
               </VCol>
 
               <VCol cols="12" md="5">
@@ -2522,10 +2458,7 @@ async function toggleQualified(qualified: boolean) {
       <VCol cols="12" md="6">
         <VCard class="glass-card" title="تفاصيل العميل">
           <VCardText>
-            <div v-for="[label, value] in detailFields" :key="label" class="d-flex justify-space-between gap-3 py-1">
-              <span class="text-medium-emphasis">{{ label }}</span>
-              <span class="font-weight-medium text-end">{{ value }}</span>
-            </div>
+            <DsFieldList :items="detailFields" />
           </VCardText>
         </VCard>
       </VCol>
@@ -2988,27 +2921,6 @@ async function toggleQualified(qualified: boolean) {
   --stat-icon-bg: rgba(var(--v-theme-primary), 0.15);
   --stat-text: rgb(var(--v-theme-primary));
 }
-.info-gradient {
-  --stat-icon-bg: rgba(var(--v-theme-info), 0.15);
-  --stat-text: rgb(var(--v-theme-info));
-}
-.success-gradient {
-  --stat-icon-bg: rgba(var(--v-theme-success), 0.15);
-  --stat-text: rgb(var(--v-theme-success));
-}
-.warning-gradient {
-  --stat-icon-bg: rgba(var(--v-theme-warning), 0.15);
-  --stat-text: rgb(var(--v-theme-warning));
-}
-.secondary-gradient {
-  --stat-icon-bg: rgba(var(--v-theme-on-surface), 0.08);
-  --stat-text: var(--client-on-surface-muted);
-}
-.error-gradient {
-  --stat-icon-bg: rgba(var(--v-theme-error), 0.15);
-  --stat-text: rgb(var(--v-theme-error));
-}
-
 .stat-card .stat-icon-wrapper {
   width: 44px;
   height: 44px;
@@ -3067,18 +2979,6 @@ async function toggleQualified(qualified: boolean) {
   color: var(--client-on-surface);
 }
 
-.client-profile-page .info-icon-medium,
-.client-profile-page .info-icon-small {
-  color: var(--client-on-surface);
-}
-
-.client-profile-page .info-icon-medium.primary-gradient { background: rgba(var(--v-theme-primary), 0.12) !important; color: rgb(var(--v-theme-primary)) !important; }
-.client-profile-page .info-icon-small.success-gradient { background: rgba(var(--v-theme-success), 0.12) !important; color: rgb(var(--v-theme-success)) !important; }
-.client-profile-page .info-icon-small.info-gradient { background: rgba(var(--v-theme-info), 0.12) !important; color: rgb(var(--v-theme-info)) !important; }
-.client-profile-page .info-icon-small.warning-gradient { background: rgba(var(--v-theme-warning), 0.12) !important; color: rgb(var(--v-theme-warning)) !important; }
-.client-profile-page .info-icon-small.secondary-gradient { background: rgba(var(--v-theme-on-surface), 0.08) !important; color: var(--client-on-surface-muted) !important; }
-.client-profile-page .info-icon-small.error-gradient { background: rgba(var(--v-theme-error), 0.12) !important; color: rgb(var(--v-theme-error)) !important; }
-
 .client-label {
   color: var(--client-on-surface-muted) !important;
   font-size: 0.75rem;
@@ -3086,24 +2986,6 @@ async function toggleQualified(qualified: boolean) {
 
 .client-empty-notes {
   color: var(--client-on-surface-muted);
-}
-
-.info-icon-medium {
-  width: 48px;
-  height: 48px;
-  border-radius: 14px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-}
-
-.info-icon-small {
-  width: 36px;
-  height: 36px;
-  border-radius: 10px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
 }
 
 /* ملاحظات إدارية — بطاقة محسّنة */
@@ -3212,6 +3094,12 @@ html[dir='rtl'] .admin-notes-panel__accent {
   border-radius: 6px;
 }
 
+.v-chip.chip-wrap {
+  block-size: auto;
+  padding-block: 4px;
+  white-space: normal;
+}
+
 .admin-notes-text {
   color: var(--client-on-surface);
   white-space: pre-wrap;
@@ -3249,11 +3137,6 @@ html[dir='rtl'] .admin-notes-panel__accent {
 
 .lh-md {
   line-height: 1.5;
-}
-
-/* نوع النشاط التجاري */
-.activity-type-block {
-  min-width: 0;
 }
 
 /* قائمة تقدم الرفع */
@@ -3638,22 +3521,6 @@ html[dir='rtl'] .admin-notes-panel__accent {
 
   .premium-empty-state h3 {
     font-size: 1.15rem;
-  }
-
-  .client-tab-content .info-item-wide,
-  .client-tab-content .info-item-box {
-    padding: 0.75rem 1rem !important;
-  }
-
-  .client-tab-content .info-icon-medium {
-    width: 40px;
-    height: 40px;
-    border-radius: 12px;
-  }
-
-  .client-tab-content .info-icon-small {
-    width: 32px;
-    height: 32px;
   }
 
   .admin-notes-panel__outer {

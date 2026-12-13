@@ -2,7 +2,7 @@
 const label = el => {
   const heads = [...el.querySelectorAll('thead th')].map(th => th.textContent.trim())
 
-  el.querySelectorAll('tbody tr').forEach(tr => [...tr.children].forEach((td, i) => td.setAttribute('data-label', heads[i] ?? '')))
+  el.querySelectorAll('tbody tr').forEach(tr => [...tr.children].forEach((td, i) => td.setAttribute('data-label', td.querySelector('.v-data-table__td-title')?.textContent.trim() || (heads[i] ?? ''))))
 }
 
 export default {

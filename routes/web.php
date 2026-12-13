@@ -1511,13 +1511,14 @@ Route::middleware(['auth:web', 'ensure.user.active'])->group(function () {
 
     // Inventory items (stock) — backward compat
     Route::prefix('inventory/items')->name('inventory.items.')->middleware('can:warehouses.main.view')->group(function () {
-        Route::get('/', [App\Http\Controllers\Inventory\InventoryController::class, 'index'])->name('index');
+        Route::get('/', [App\Http\Controllers\Inventory\InventoryController::class, 'index'])->name('index')->middleware('can:warehouses.items.view');
         Route::get('/create', [App\Http\Controllers\Inventory\InventoryController::class, 'create'])->name('create')->middleware('can:warehouses.items.create');
         Route::post('/', [App\Http\Controllers\Inventory\InventoryController::class, 'store'])->name('store')->middleware('can:warehouses.items.create');
-        Route::get('/{inventory}', [App\Http\Controllers\Inventory\InventoryController::class, 'show'])->name('show');
+        Route::get('/{inventory}', [App\Http\Controllers\Inventory\InventoryController::class, 'show'])->name('show')->middleware('can:warehouses.items.view');
         Route::get('/{inventory}/edit', [App\Http\Controllers\Inventory\InventoryController::class, 'edit'])->name('edit')->middleware('can:warehouses.items.edit');
         Route::put('/{inventory}', [App\Http\Controllers\Inventory\InventoryController::class, 'update'])->name('update')->middleware('can:warehouses.items.edit');
         Route::delete('/{inventory}', [App\Http\Controllers\Inventory\InventoryController::class, 'destroy'])->name('destroy')->middleware('can:warehouses.items.delete');
+        Route::post('/{inventory}/distribute', [App\Http\Controllers\Inventory\InventoryController::class, 'distribute'])->name('distribute')->middleware('can:warehouses.transfers.create');
         Route::post('/{inventory}/adjust-stock', [App\Http\Controllers\Inventory\InventoryController::class, 'adjustStock'])->name('adjust-stock')->middleware('can:warehouses.movements.create');
     });
 

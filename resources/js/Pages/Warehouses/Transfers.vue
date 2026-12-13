@@ -1,5 +1,7 @@
 <script setup lang="ts">
+import { formatDate } from '@/utils/date'
 import { Head, router } from '@inertiajs/vue3'
+import { usePermission } from '@/composables/usePermission'
 import DsEmptyState from '@/components/ds/DsEmptyState.vue'
 import MovementTabs from './MovementTabs.vue'
 import InventoryPagination from '@/components/inventory/InventoryPagination.vue'
@@ -8,6 +10,8 @@ defineProps<{
   transfers: { data: any[]; current_page?: number; last_page?: number }
   warehouses: Array<{ id: number; name: string; code: string }>
 }>()
+const { hasPermission } = usePermission()
+
 function goToPage(page: number) {
   router.get(location.pathname, { ...Object.fromEntries(new URLSearchParams(location.search)), page }, { preserveState: true, preserveScroll: true })
 }
@@ -23,7 +27,7 @@ function goToPage(page: number) {
     </div>
     <AppPageHeader variant="ink" title="تحويلات المخزون" icon="tabler-transfer">
       <template #actions>
-        <VBtn class="inv-primary-btn" prepend-icon="tabler-plus" @click="router.visit('/inventory/warehouses/transfers/create')">
+        <VBtn v-if="hasPermission('warehouses.transfers.create')" class="inv-primary-btn" prepend-icon="tabler-plus" @click="router.visit('/inventory/warehouses/transfers/create')">
           تحويل جديد
         </VBtn>
       </template>
@@ -42,7 +46,7 @@ function goToPage(page: number) {
               description="لم يُسجّل أي تحويل بين المخازن بعد. أنشئ تحويلاً لتتبع حركة الأصناف."
               icon="tabler-transfer"
             >
-              <VBtn color="primary" prepend-icon="tabler-plus" @click="router.visit('/inventory/warehouses/transfers/create')">
+              <VBtn v-if="hasPermission('warehouses.transfers.create')" color="primary" prepend-icon="tabler-plus" @click="router.visit('/inventory/warehouses/transfers/create')">
                 تحويل جديد
               </VBtn>
             </DsEmptyState>
@@ -59,7 +63,7 @@ function goToPage(page: number) {
               </thead>
               <tbody>
                 <tr v-for="t in transfers?.data || []" :key="t.id">
-                  <td>{{ t.movement_date ? new Date(t.movement_date).toLocaleDateString('ar-SA') : '-' }}</td>
+                  <td>{{ formatDate(t.movement_date) }}</td>
                   <td>{{ t.item?.name ?? '-' }}</td>
                   <td>{{ t.from_warehouse?.name ?? '-' }}</td>
                   <td>{{ t.to_warehouse?.name ?? '-' }}</td>

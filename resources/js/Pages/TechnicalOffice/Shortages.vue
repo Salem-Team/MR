@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import MaterialPicker, { type StockOption, type WarehouseOption, findStock } from '@/components/MaterialPicker.vue'
 import { Head, router } from '@inertiajs/vue3'
 import { computed, ref } from 'vue'
 import TechnicalOfficeImportButton from '@/components/TechnicalOfficeImportButton.vue'
@@ -12,6 +13,8 @@ const props = defineProps<{
   orders: Array<{ id: number; number: string; client: string | null; status: string; materials_count: number; requested_at: string | null }>
   tab: 'shortages' | 'orders'
   clients: Array<{ id: number; name: string }>
+  stockItems: StockOption[]
+  warehouses: WarehouseOption[]
 }>()
 
 const current = ref(props.tab)
@@ -29,9 +32,15 @@ const setStatus = (id: number, status: 'cancelled' | 'received') =>
 // إضافة نقص: الحالة تُشتق من الكميات
 const shortDialog = ref(false)
 const errors = ref<Record<string, string>>({})
-const blank = () => ({ client_id: null as number | null, name: '', quantity: 1, available_qty: 0, unit: '' })
+const blank = () => ({ client_id: null as number | null, name: '', warehouse_id: null as number | null, quantity: 1, available_qty: 0, unit: '' })
 const form = ref<Record<string, any>>(blank())
 const missing = computed(() => Math.max(0, Number(form.value.quantity || 0) - Number(form.value.available_qty || 0)))
+const pickStock = (o: StockOption | null) => Object.assign(form.value, { name: o?.name ?? '', unit: o?.unit ?? '' })
+const fromStock = computed(() => form.value.unit ? findStock(props.stockItems, form.value.name, form.value.unit, form.value.warehouse_id) : null)
+watchEffect(() => {
+  if (fromStock.value)
+    form.value.available_qty = Math.min(Number(form.value.quantity || 0), fromStock.value.free)
+})
 const openShort = () => { form.value = blank(); errors.value = {}; shortDialog.value = true }
 const saveShort = () => router.post('/technical-office/shortages', form.value, { preserveScroll: true, onError: (e) => { errors.value = e }, onSuccess: () => { shortDialog.value = false } })
 
@@ -112,11 +121,11 @@ const saveOrder = () => router.post(`/technical-office/${orderClient.value}/supp
       <VCard title="إضافة نقص">
         <VCardText class="d-flex flex-column gap-3">
           <VSelect v-model="form.client_id" label="العميل" :items="clients" item-title="name" item-value="id" no-data-text="لا يوجد عملاء في مرحلة الخامات" :error-messages="errors.client_id" />
-          <VTextField v-model="form.name" label="الخامة" :error-messages="errors.name" />
+          <MaterialPicker v-model:warehouse-id="form.warehouse_id" :options="stockItems" :warehouses="warehouses" :warehouse-error="errors.warehouse_id" :name="form.name" :unit="form.unit" :error="errors.name" @select="pickStock" />
           <VTextField v-model="form.unit" label="الوحدة" :error-messages="errors.unit" />
           <div class="d-flex gap-3">
             <VTextField v-model="form.quantity" type="number" label="المطلوب" :error-messages="errors.quantity" />
-            <VTextField v-model="form.available_qty" type="number" label="المتاح" :error-messages="errors.available_qty" />
+            <VTextField v-model="form.available_qty" type="number" :readonly="!!fromStock" label="المتاح" :error-messages="errors.available_qty" />
             <VTextField label="الناقص" :model-value="missing" readonly />
           </div>
         </VCardText>

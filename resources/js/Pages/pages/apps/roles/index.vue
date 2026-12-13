@@ -37,6 +37,7 @@ const actionLabels: Record<string, string> = {
   approve: 'موافقة',
   export: 'تصدير',
   manage: 'إدارة',
+  special: 'إجراءات خاصة',
 }
 const actionOf = (slug: string) => slug.slice(slug.lastIndexOf('.') + 1)
 
@@ -108,7 +109,7 @@ const openGroups = ref<string[]>([])
 const groups = computed(() => {
   const byKey: Record<string, Perm[]> = {}
   for (const p of allPerms.value) {
-    const key = viewMode.value === 'module' ? p.module : actionOf(p.slug)
+    const key = viewMode.value === 'module' ? p.module : actionOf(p.slug) in actionLabels ? actionOf(p.slug) : 'special'
     ;(byKey[key] ||= []).push(p)
   }
   const labels = viewMode.value === 'module' ? moduleLabels : actionLabels
@@ -528,7 +529,6 @@ safeRouterOn('finish', () => showFlashIfAny())
                     <template #label>
                       <span>
                         {{ p.name_ar || p.name }}
-                        <small class="d-block text-medium-emphasis" dir="ltr">{{ p.slug }}</small>
                       </span>
                     </template>
                   </VCheckbox>

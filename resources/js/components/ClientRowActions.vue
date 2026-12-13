@@ -42,7 +42,10 @@ function callClient() {
     class="client-row-actions"
     :class="{ 'client-row-actions--dense': dense }"
   >
-    <VTooltip text="عرض">
+    <VTooltip
+      v-if="!dense"
+      text="عرض"
+    >
       <template #activator="{ props: tip }">
         <VBtn
           v-bind="tip"
@@ -106,8 +109,23 @@ function callClient() {
       </template>
     </VTooltip>
 
+    <VBtn
+      v-if="dense"
+      icon
+      variant="text"
+      class="action-btn action-btn--whatsapp"
+      color="success"
+      aria-label="واتساب"
+      :disabled="!whatsappHref(client.phone)"
+      :href="whatsappHref(client.phone) ?? undefined"
+      target="_blank"
+      rel="noopener"
+    >
+      <VIcon size="22" icon="tabler-brand-whatsapp" />
+    </VBtn>
+
     <VMenu
-      v-if="canEdit"
+      v-if="canEdit && !dense"
       location="bottom"
     >
       <template #activator="{ props: menuProps }">
@@ -167,7 +185,13 @@ function callClient() {
       </template>
       <VList density="compact" min-width="180">
         <VListItem
-          v-if="client.phone && whatsappHref(client.phone)"
+          v-if="dense"
+          prepend-icon="tabler-eye"
+          title="عرض"
+          @click="emit('view')"
+        />
+        <VListItem
+          v-if="!dense && client.phone && whatsappHref(client.phone)"
           prepend-icon="tabler-brand-whatsapp"
           title="واتساب"
           :href="whatsappHref(client.phone)!"
@@ -208,15 +232,27 @@ function callClient() {
   opacity: 0.88;
 }
 
-/* dense = كارت الموبايل: كل الإجراءات في صف واحد بمساحة لمس 44px */
+/* dense = كارت الموبايل: أزرار متساوية بعرض الكارت */
 .client-row-actions--dense {
   display: flex;
-  justify-content: space-around;
+  gap: 8px;
+  padding: 0;
+  border: 0;
+  background: none;
+  box-shadow: none;
 }
 
 .client-row-actions--dense .action-btn {
-  width: 44px;
-  height: 44px;
+  flex: 1;
+  width: auto;
+  height: 52px;
+  border: 1px solid rgba(var(--v-border-color), var(--v-border-opacity));
+  border-radius: 14px;
+}
+
+.client-row-actions--dense .action-btn--whatsapp {
+  color: rgb(var(--v-theme-success));
+  border-color: rgba(var(--v-theme-success), 0.5);
 }
 
 .action-btn:hover {

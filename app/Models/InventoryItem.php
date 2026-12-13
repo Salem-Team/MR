@@ -91,6 +91,20 @@ class InventoryItem extends Model
     /**
      * Get the warehouse this item belongs to (optional)
      */
+    /** نفس المنتج في كل المخازن: صف لكل مخزن بنفس الاسم والتصنيف والوحدة. */
+    public function sameProduct(): \Illuminate\Database\Eloquent\Builder
+    {
+        return static::query()->where('name', $this->name)->where('category', $this->category)->where('unit', $this->unit);
+    }
+
+    /** صفوف المنتج تشترك في ملف الصورة، فلا يُحذف ما يستخدمه صف آخر. */
+    public function deleteImageIfUnshared(): void
+    {
+        if ($this->image && ! static::withTrashed()->where('image', $this->image)->whereKeyNot($this->id)->exists()) {
+            \Illuminate\Support\Facades\Storage::disk('public')->delete($this->image);
+        }
+    }
+
     public function warehouse()
     {
         return $this->belongsTo(Warehouse::class);

@@ -1,9 +1,11 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from 'vue'
 import { Head, router, useForm } from '@inertiajs/vue3'
+import { useDisplay } from 'vuetify'
 import { usePermission } from '@/composables/usePermission'
 import { useDialog } from '@/composables/useDialog'
 import InventoryPagination from '@/components/inventory/InventoryPagination.vue'
+import DsFieldList from '@/components/ds/DsFieldList.vue'
 
 const props = defineProps<{
   tab: string
@@ -209,9 +211,21 @@ async function deleteSupplier(id: number) {
 
 // ── الأوامر ──
 const orderDialog = ref(false)
+const { xs } = useDisplay()
 const current = ref<any>(null)
 const oForm = useForm({ supplier_id: null as number | null, notes: '' })
 const canEditSupplier = computed(() => ['requested', 'ordered'].includes(current.value?.status))
+
+// المورد والملاحظات حقول في النموذج عند صلاحية التعديل، فلا تتكرر هنا
+const orderFields = computed(() => [
+  { key: 'requested_at', label: 'التاريخ', value: current.value?.requested_at },
+  ...(hasPermission('warehouses.supply_orders.edit')
+    ? []
+    : [
+        { key: 'supplier', label: 'المورد', value: current.value?.supplier },
+        { key: 'notes', label: 'ملاحظات', value: current.value?.notes, wide: true },
+      ]),
+])
 
 function openOrder(o: any) {
   current.value = o
@@ -417,7 +431,7 @@ function receiveOrder(o: any) {
         variant="flat"
       >
         <VCardText class="pa-4 pb-2">
-          <VDataTableServer
+          <VDataTableServer v-mobile-cards
             :headers="orderHeaders"
             :items="orders?.data || []"
             :items-length="orders?.total || 0"
@@ -557,7 +571,7 @@ function receiveOrder(o: any) {
         variant="flat"
       >
         <VCardText class="pa-4 pb-2">
-          <VDataTableServer
+          <VDataTableServer v-mobile-cards
             :headers="supplierHeaders"
             :items="suppliers?.data || []"
             :items-length="suppliers?.total || 0"
@@ -736,14 +750,47 @@ function receiveOrder(o: any) {
     <VDialog
       v-model="orderDialog"
       max-width="640"
+      :fullscreen="xs"
+      scrollable
     >
       <VCard
         v-if="current"
-        :title="`أمر التوريد ${current.number}`"
-        :subtitle="`العميل: ${current.client || '-'}`"
+        class="supply-order-dialog"
+        dir="rtl"
       >
+        <VCardItem>
+          <VCardTitle class="d-flex flex-wrap align-center gap-2">
+            أمر التوريد {{ current.number }}
+            <VChip
+              :color="orderStatusMeta(current).color"
+              :prepend-icon="orderStatusMeta(current).icon"
+              size="small"
+              variant="tonal"
+            >
+              {{ orderStatusMeta(current).title }}
+            </VChip>
+          </VCardTitle>
+          <VCardSubtitle>العميل: {{ current.client || '—' }}</VCardSubtitle>
+          <template #append>
+            <VBtn
+              icon
+              variant="text"
+              aria-label="إغلاق"
+              @click="orderDialog = false"
+            >
+              <VIcon icon="tabler-x" />
+            </VBtn>
+          </template>
+        </VCardItem>
+        <VDivider />
         <VCardText>
-          <VTable v-mobile-cards
+          <DsFieldList
+            :items="orderFields"
+            class="mb-4"
+          />
+          <VTable
+            v-if="current.materials?.length"
+            v-mobile-cards
             density="compact"
             class="mb-4"
           >
@@ -761,20 +808,19 @@ function receiveOrder(o: any) {
               >
                 <td>{{ m.name }}</td>
                 <td>{{ m.quantity }}</td>
-                <td>{{ m.unit || '-' }}</td>
-              </tr>
-              <tr v-if="!current.materials?.length">
-                <td
-                  colspan="3"
-                  class="text-center text-medium-emphasis"
-                >
-                  لا توجد خامات
-                </td>
+                <td>{{ m.unit || '—' }}</td>
               </tr>
             </tbody>
           </VTable>
+          <DsEmptyState
+            v-else
+            compact
+            title="لا توجد خامات"
+            icon="tabler-packages"
+          />
           <form
             v-if="hasPermission('warehouses.supply_orders.edit')"
+            id="supply-order-form"
             class="d-flex flex-column gap-4"
             @submit.prevent="saveOrder"
           >
@@ -793,23 +839,28 @@ function receiveOrder(o: any) {
               label="ملاحظات"
               :error-messages="oForm.errors.notes"
             />
-            <div class="d-flex gap-2">
-              <VBtn
-                type="submit"
-                :loading="oForm.processing"
-              >
-                حفظ
-              </VBtn>
-              <VBtn
-                variant="tonal"
-                type="button"
-                @click="orderDialog = false"
-              >
-                إغلاق
-              </VBtn>
-            </div>
           </form>
         </VCardText>
+        <VDivider />
+        <VCardActions class="pa-4">
+          <VSpacer />
+          <VBtn
+            variant="tonal"
+            @click="orderDialog = false"
+          >
+            إغلاق
+          </VBtn>
+          <VBtn
+            v-if="hasPermission('warehouses.supply_orders.edit')"
+            type="submit"
+            form="supply-order-form"
+            variant="flat"
+            color="primary"
+            :loading="oForm.processing"
+          >
+            حفظ
+          </VBtn>
+        </VCardActions>
       </VCard>
     </VDialog>
   </div>
@@ -878,6 +929,13 @@ function receiveOrder(o: any) {
 .supply-table :deep(th) {
   font-weight: 600 !important;
   white-space: nowrap;
+}
+
+@media (max-width: 599px) {
+  .supply-order-dialog :deep(.v-btn) {
+    min-block-size: 44px;
+    min-inline-size: 44px;
+  }
 }
 
 @media (max-width: 960px) {

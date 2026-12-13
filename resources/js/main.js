@@ -6,7 +6,7 @@ import './bootstrap.js'
 
 // تخطيطات في الحزمة الرئيسية: تجنّب import() الديناميكي (طلب منفصل قد يفشل: 404، كاش قديم، CSP)
 
-import { computed, createApp, h, ref } from 'vue'
+import { computed, createApp, h, reactive, ref } from 'vue'
 import { createInertiaApp, router as inertiaRouter, router } from '@inertiajs/vue3'
 import { resolvePageComponent } from 'laravel-vite-plugin/inertia-helpers'
 import { ZiggyVue } from 'ziggy-js'
@@ -479,7 +479,7 @@ function ensureGlobalIconsCss() {
   return globalIconsCssPromise
 }
 
-const currentRoute = computed(() => ({
+const routeSnapshot = () => ({
   path: window.location.pathname,
   name: 'home',
   meta: {},
@@ -488,7 +488,13 @@ const currentRoute = computed(() => ({
   fullPath: window.location.pathname,
   hash: window.location.hash,
   matched: [],
-}))
+})
+
+const currentRoute = computed(routeSnapshot)
+
+// useRoute()/$route expect the route object itself, not a ref to it.
+const routeLocation = reactive(routeSnapshot())
+safeRouterOn('navigate', () => Object.assign(routeLocation, routeSnapshot()))
 
 // Mock router: uses central resolveRouteToPath (no forced redirect to /dashboard)
 const mockRouter = {
@@ -814,12 +820,12 @@ createInertiaApp({
       const legacyRouteKey = Symbol.for('vue-router:route-location')
 
       app.provide(routerKey, mockRouter)
-      app.provide(routeLocationKey, currentRoute)
+      app.provide(routeLocationKey, routeLocation)
       app.provide(legacyRouterKey, mockRouter)
-      app.provide(legacyRouteKey, currentRoute)
+      app.provide(legacyRouteKey, routeLocation)
 
       app.config.globalProperties.$router = mockRouter
-      app.config.globalProperties.$route = currentRoute
+      app.config.globalProperties.$route = routeLocation
 
       // Initialize i18n before other plugins that depend on it (like Vuetify)
       const i18n = getI18n()

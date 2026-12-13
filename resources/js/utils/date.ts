@@ -4,7 +4,13 @@ function parseDate(value: string | Date | null | undefined): Date | null {
   if (!value)
     return null
 
-  const date = value instanceof Date ? value : new Date(value)
+  // صيغة NormalizeSystemDateTimeResponse التي لا يفهمها new Date
+  const m = typeof value === 'string' && /^(\d{4})\/(\d{1,2})\/(\d{1,2}) (\d{1,2}):(\d{2}) (ص|م)$/.exec(value)
+  const date = value instanceof Date
+    ? value
+    : m
+      ? new Date(+m[1], +m[2] - 1, +m[3], (+m[4] % 12) + (m[6] === 'م' ? 12 : 0), +m[5])
+      : new Date(value)
   if (Number.isNaN(date.getTime()))
     return null
 

@@ -235,7 +235,6 @@ async function submit() {
                               />
                             </template>
                             <VListItemTitle>{{ perm.name_ar || perm.name }}</VListItemTitle>
-                            <VListItemSubtitle>{{ perm.slug }}</VListItemSubtitle>
                           </VListItem>
                         </VList>
                       </VExpansionPanelText>

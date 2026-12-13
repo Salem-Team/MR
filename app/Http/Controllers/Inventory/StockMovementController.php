@@ -120,6 +120,18 @@ class StockMovementController extends Controller
         $warehouseId = $validated['warehouse_id'] ?? $item->warehouse_id;
         $notes = $validated['notes'] ?? '';
 
+        // مخزن مختلف عن مخزن الصنف: الحركة تقع على صف المنتج في ذلك المخزن
+        if ($warehouseId && (int) $warehouseId !== (int) $item->warehouse_id) {
+            if ($validated['type'] === 'in') {
+                $item = $this->warehouseService->rowIn($item, (int) $warehouseId);
+            } elseif ($item->warehouse_id !== null) {
+                $item = $item->sameProduct()->where('warehouse_id', $warehouseId)->first();
+                if (! $item) {
+                    return back()->withInput()->withErrors(['warehouse_id' => 'الصنف غير موجود في هذا المخزن.']);
+                }
+            }
+        }
+
         try {
             if ($validated['type'] === 'in') {
                 $this->warehouseService->addStock($item, (int) $validated['quantity'], $warehouseId, $notes);

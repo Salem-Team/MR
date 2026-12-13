@@ -34,6 +34,7 @@ export default [
   // ─── المكتب الفني (موديول مستقل) ─────────────────────────────────────
   {
     title: 'المكتب الفني',
+    to: '/technical-office/overview',
     icon: { icon: 'tabler-building-factory-2' },
     children: [
       { title: 'نظرة عامة', to: '/technical-office/overview', icon: { icon: 'tabler-layout-dashboard' }, permission: 'workflow.materials.view' },
@@ -176,7 +177,7 @@ export default [
     icon: { icon: 'tabler-package' },
     children: [
       { title: 'نظرة عامة على المخزون', to: '/inventory', icon: { icon: 'tabler-layout-dashboard' }, permission: 'warehouses.main.view' },
-      { title: 'الأصناف والخامات', to: '/inventory/items', icon: { icon: 'tabler-package' }, permission: 'warehouses.main.view' },
+      { title: 'الأصناف والخامات', to: '/inventory/items', icon: { icon: 'tabler-package' }, permission: 'warehouses.items.view' },
       { title: 'المخازن', to: '/inventory/warehouses', icon: { icon: 'tabler-building-warehouse' }, permission: 'warehouses.main.view' },
       { title: 'حركات المخزون', to: '/inventory/warehouses/movements', icon: { icon: 'tabler-arrow-left-right' }, permission: 'warehouses.movements.view' },
       { title: 'أوامر التوريد', to: '/inventory/supply?tab=orders', icon: { icon: 'tabler-truck-delivery' }, permission: 'warehouses.supply_orders.view' },

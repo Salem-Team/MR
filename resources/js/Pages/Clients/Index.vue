@@ -9,7 +9,7 @@ import ClientCreateDialog from '@/components/ClientCreateDialog.vue'
 import ClientAddActionDialog from '@/components/ClientAddActionDialog.vue'
 import ClientRowActions from '@/components/ClientRowActions.vue'
 import CrmPagination from '@/components/crm/CrmPagination.vue'
-import { telHref, whatsappHref } from '@/utils/phoneLinks'
+import { normalizePhoneDigits, telHref, whatsappHref } from '@/utils/phoneLinks'
 import { type ListExportFormat, goListExport } from '@/utils/listExport'
 
 const props = withDefaults(
@@ -106,6 +106,7 @@ interface ClientRow {
   unit_finishing?: string | null
   unit_area?: string | null
   notes?: string | null
+  follow_up_at?: string | null
 }
 
 /** رقم العميل المعروض (1-based) — نفس الرقم في التصدير وسجل العملاء */
@@ -326,6 +327,14 @@ function getStatusLabel(status: string) {
     prospect: 'عميل محتمل',
   }
   return labels[status] || 'غير محدد'
+}
+
+function formatFollowUp(value: string) {
+  return new Date(value).toLocaleString('ar-EG', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' })
+}
+
+function assignClient(clientId: number, userId: number | null) {
+  router.patch(`/leads/${clientId}/assign`, { assigned_to: userId }, { preserveScroll: true, preserveState: true })
 }
 
 function getClient(row: unknown): ClientRow {
@@ -798,70 +807,71 @@ function toggleQualifiedOnly() {
             role="listitem"
           >
             <VCardText class="pa-4">
-              <div class="d-flex justify-space-between align-start gap-3 mb-3">
-                <VAvatar
-                  size="52"
-                  :color="getStatusColor(getClient(row).status)"
-                  variant="tonal"
-                  class="font-weight-bold text-h6 flex-shrink-0"
-                >
-                  {{ getClient(row).initials || String(getClient(row).name || '').substring(0, 2).toUpperCase() }}
-                </VAvatar>
-                <div class="d-flex align-center gap-2 flex-shrink-0">
-                  <span class="client-number-badge client-number-badge--sm">{{ clientNumber(row) }}</span>
-                  <VChip
-                    :color="getStatusColor(getClient(row).status)"
-                    size="small"
-                    class="font-weight-bold flex-shrink-0"
-                    variant="elevated"
+              <div class="d-flex justify-space-between align-start gap-3">
+                <div class="min-w-0">
+                  <Link
+                    :href="`/leads/${getClient(row).id}`"
+                    class="text-high-emphasis font-weight-bold text-h6 text-decoration-none client-mobile-name"
                   >
-                    {{ getStatusLabel(getClient(row).status) }}
-                  </VChip>
-                  <VChip v-if="getClient(row).lead_status" size="small" variant="elevated" :color="getClient(row).lead_status?.color || undefined">
-                    {{ getClient(row).lead_status?.name }}
-                  </VChip>
-                  <VChip v-if="getClient(row).is_qualified" size="small" color="success" variant="tonal">
-                    مؤهل
-                  </VChip>
+                    {{ getClient(row).name }}
+                  </Link>
+                  <div v-if="getClient(row).phone" class="d-flex align-center gap-2 mt-1 text-body-2 text-medium-emphasis">
+                    <span v-if="normalizePhoneDigits(getClient(row).phone)?.startsWith('20')" class="flag-eg" role="img" aria-label="مصر" />
+                    <bdi dir="ltr">{{ getClient(row).phone }}</bdi>
+                  </div>
                 </div>
+                <span v-if="!getClient(row).assigned_to" class="d-flex align-center gap-1 flex-shrink-0 text-body-2 text-warning">
+                  <VIcon icon="tabler-point-filled" size="16" /> غير مسند
+                </span>
               </div>
-              <Link
-                :href="`/leads/${getClient(row).id}`"
-                class="text-primary font-weight-bold text-h6 text-decoration-none client-mobile-name"
-              >
-                {{ getClient(row).name }}
-              </Link>
-              <p class="text-body-2 text-medium-emphasis mt-1 mb-0">
-                {{ getClient(row).company || 'بدون شركة' }}
-              </p>
-              <div class="mt-2">
-                <BranchChip :branch="getClient(row).branch" sm fallback="بدون فرع" />
+              <div class="d-flex flex-wrap gap-2 mt-3">
+                <VChip variant="tonal" color="info" class="font-weight-bold">
+                  {{ getClient(row).lead_status?.name || getStatusLabel(getClient(row).status) }}
+                </VChip>
+                <VChip v-if="getClient(row).priority" variant="tonal" color="warning" prepend-icon="tabler-antenna-bars-3">
+                  {{ getClient(row).priority }}
+                </VChip>
+                <VChip v-if="getClient(row).is_qualified" variant="tonal" color="success">
+                  مؤهل
+                </VChip>
               </div>
-              <div class="d-flex align-center gap-2 mt-3 text-body-2">
-                <VIcon icon="tabler-mail" size="18" class="opacity-50 flex-shrink-0" />
-                <a
-                  :href="`mailto:${getClient(row).email}`"
-                  class="text-primary text-decoration-none text-truncate client-mobile-mail"
-                >
-                  {{ getClient(row).email }}
-                </a>
+
+              <VMenu location="bottom" :disabled="!canEdit">
+                <template #activator="{ props: menuProps }">
+                  <button v-bind="menuProps" type="button" class="client-mobile-box mt-3">
+                    <VIcon icon="tabler-user" size="20" class="opacity-70" />
+                    <span class="text-medium-emphasis">المسؤول</span>
+                    <span class="font-weight-bold text-truncate">{{ getClient(row).assignee?.name || 'غير معيّن' }}</span>
+                    <VIcon v-if="canEdit" icon="tabler-chevron-left" size="20" class="ms-auto opacity-70" />
+                  </button>
+                </template>
+                <VList density="compact" min-width="200">
+                  <VListItem title="غير مسند" :active="!getClient(row).assigned_to" @click="assignClient(getClient(row).id, null)" />
+                  <VListItem
+                    v-for="u in props.sales_users"
+                    :key="u.id"
+                    :title="u.name"
+                    :active="getClient(row).assigned_to === u.id"
+                    @click="assignClient(getClient(row).id, u.id)"
+                  />
+                </VList>
+              </VMenu>
+
+              <div v-if="getClient(row).source" class="text-body-2 text-medium-emphasis mt-3">
+                {{ sourceLabel(getClient(row).source) }}
               </div>
-              <div class="d-flex align-center gap-2 mt-2 text-body-2 text-medium-emphasis">
-                <VIcon icon="tabler-phone" size="18" class="opacity-50 flex-shrink-0" />
-                <bdi dir="ltr">{{ getClient(row).phone || '—' }}</bdi>
+
+              <div class="client-mobile-box mt-2">
+                <span class="text-medium-emphasis">التالي</span>
+                <VIcon :icon="getClient(row).follow_up_at ? 'tabler-calendar-event' : 'tabler-alert-circle'" size="18" :color="getClient(row).follow_up_at ? 'primary' : 'warning'" />
+                <span>{{ getClient(row).follow_up_at ? formatFollowUp(getClient(row).follow_up_at!) : '—' }}</span>
               </div>
-              <p class="text-body-2 mt-2 mb-0">
-                {{ [getClient(row).unit_type, getClient(row).unit_location, getClient(row).unit_finishing, getClient(row).unit_area, sourceLabel(getClient(row).source)].filter(Boolean).join(' · ') }}
-              </p>
-              <p v-if="getClient(row).notes" class="text-body-2 text-medium-emphasis text-truncate mt-1 mb-0" :title="getClient(row).notes || undefined">
-                الملاحظات: {{ getClient(row).notes }}
-              </p>
-              <div class="d-flex flex-wrap mt-4 pt-3 client-mobile-actions align-center">
+
+              <div class="mt-3 pt-3 client-mobile-actions">
                 <ClientRowActions
                   :client="getClient(row)"
                   :can-edit="canEdit"
                   :can-delete="canDelete"
-                  :sales-users="props.sales_users"
                   dense
                   @view="router.visit(`/leads/${getClient(row).id}`)"
                   @edit="router.visit(`/leads/${getClient(row).id}/edit`)"
@@ -1249,12 +1259,25 @@ function toggleQualifiedOnly() {
   word-break: break-word;
   line-height: 1.45;
 }
-.client-mobile-mail {
-  min-width: 0;
+.client-mobile-box {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 48px;
+  padding: 8px 12px;
+  border: 1px solid rgba(var(--v-border-color), var(--v-border-opacity));
+  border-radius: 14px;
+  text-align: start;
 }
 .client-mobile-actions {
-  border-top: 1px solid rgba(var(--v-border-color), 0.35);
-  padding-top: 0.2rem;
+  border-top: 1px solid rgba(var(--v-border-color), var(--v-border-opacity));
+}
+.flag-eg {
+  width: 20px;
+  height: 14px;
+  border-radius: 3px;
+  background: radial-gradient(circle, #c09300 2px, transparent 2.5px), linear-gradient(#ce1126 33%, #fff 33% 66%, #000 66%);
 }
 
 /* لون الهوية مُفتَّح في الوضع الداكن، والزر أبيض */
@@ -1475,10 +1498,6 @@ function toggleQualifiedOnly() {
     border-radius: 16px !important;
     border-color: rgba(var(--v-border-color), 0.24) !important;
   }
-
-  .client-mobile-actions > * {
-    flex: 1 1 calc(50% - 0.5rem);
-  }
 }
 
 @media (max-width: 600px) {
@@ -1511,10 +1530,6 @@ function toggleQualifiedOnly() {
     max-width: 100%;
     width: 100%;
     justify-content: space-between;
-  }
-
-  .client-mobile-actions > * {
-    flex-basis: 100%;
   }
 }
 </style>

@@ -15,14 +15,20 @@ const props = defineProps<{
     purchase_price?: number | null
     depreciation_rate: number | null
     image: string | null
+    unit: string | null
+    warehouse_id: number | null
   }
   categories: string[]
+  warehouses: Array<{ id: number; name: string }>
+  units: string[]
 }>()
 
 const form = useForm({
   name: props.item.name,
   category: props.item.category,
   quantity: props.item.quantity,
+  unit: props.item.unit,
+  warehouse_id: props.item.warehouse_id,
   description: props.item.description || '',
   brand: props.item.brand || '',
   model: props.item.model || '',
@@ -30,11 +36,6 @@ const form = useForm({
   depreciation_rate: props.item.depreciation_rate,
   image: null as File | null,
 })
-
-const categoryOptions = [
-  { title: 'اختر الفئة', value: '' },
-  ...props.categories.map(cat => ({ title: cat, value: cat })),
-]
 
 function handleImageUpload(event: Event) {
   const target = event.target as HTMLInputElement
@@ -119,14 +120,45 @@ function submit() {
                   cols="12"
                   md="6"
                 >
-                  <AppSelect
+                  <AppCombobox
                     v-model="form.category"
-                    :items="categoryOptions"
+                    :items="categories"
                     label="الفئة"
-                    placeholder="اختر فئة العنصر"
+                    placeholder="اختر من القائمة أو اكتب فئة جديدة"
                     prepend-inner-icon="tabler-category"
                     required
                     :error-messages="form.errors.category"
+                  />
+                </VCol>
+
+                <!-- 👉 الوحدة -->
+                <VCol
+                  cols="12"
+                  md="6"
+                >
+                  <AppCombobox
+                    v-model="form.unit"
+                    :items="units"
+                    label="الوحدة"
+                    placeholder="قطعة، متر، كيلو..."
+                    :error-messages="form.errors.unit"
+                  />
+                </VCol>
+
+                <!-- 👉 المخزن: لصنف بلا مخزن فقط -->
+                <VCol
+                  v-if="item.warehouse_id === null"
+                  cols="12"
+                  md="6"
+                >
+                  <AppSelect
+                    v-model="form.warehouse_id"
+                    :items="warehouses"
+                    item-title="name"
+                    item-value="id"
+                    label="المخزن"
+                    placeholder="الصنف غير محدد له مخزن"
+                    :error-messages="form.errors.warehouse_id"
                   />
                 </VCol>
 

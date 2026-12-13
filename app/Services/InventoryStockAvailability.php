@@ -29,10 +29,29 @@ class InventoryStockAvailability implements StockAvailability
         return $q->get()->filter(fn (InventoryItem $i) => self::normalize($i->name) === $want)->values();
     }
 
-    public function availableQty(string $name, ?string $unit, int $tenantId): ?float
+    /** أصناف مخازن المستأجر النشطة لاختيار الخامة، مجمّعة بالاسم والوحدة مع المتاح في كل مخزن. */
+    public function options(int $tenantId): Collection
     {
-        $items = $this->items($name, $unit, $tenantId);
+        $names = Warehouse::withoutGlobalScopes()->where('tenant_id', $tenantId)->where('is_active', true)->pluck('name', 'id');
+        $free = fn (Collection $items) => (float) max(0, $items->sum(fn ($i) => max(0, $i->quantity - $i->reserved_quantity)));
 
-        return $items->isEmpty() ? null : (float) max(0, $items->sum(fn ($i) => max(0, $i->quantity - $i->reserved_quantity)));
+        return InventoryItem::query()->whereIn('warehouse_id', $names->keys())
+            ->orderBy('name')->get(['warehouse_id', 'name', 'unit', 'quantity', 'reserved_quantity', 'brand', 'model', 'description'])
+            ->groupBy(fn (InventoryItem $i) => self::normalize($i->name).'|'.self::normalize($i->unit))
+            ->map(fn (Collection $g) => [
+                'name' => $g->first()->name,
+                'unit' => $g->first()->unit,
+                'free' => $free($g),
+                'spec' => mb_substr((string) $g->map(fn ($i) => implode(' - ', array_filter([$i->brand, $i->model, $i->description])))->first(fn ($s) => $s !== ''), 0, 255),
+                'warehouses' => $g->groupBy('warehouse_id')->map(fn (Collection $w, $id) => ['id' => (int) $id, 'name' => $names[$id], 'free' => $free($w)])->values(),
+            ])->values();
+    }
+
+    public function availableQty(string $name, ?string $unit, int $tenantId, ?int $warehouseId = null): ?float
+    {
+        $items = $this->items($name, $unit, $tenantId, $warehouseId);
+
+        // صنف معروف في مخزن آخر = صفر في المخزن المختار، لا "غير معروف".
+        return $items->isEmpty() && (! $warehouseId || $this->items($name, $unit, $tenantId)->isEmpty()) ? null : (float) max(0, $items->sum(fn ($i) => max(0, $i->quantity - $i->reserved_quantity)));
     }
 }

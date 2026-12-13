@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import MaterialPicker, { type StockOption, type WarehouseOption, findStock } from '@/components/MaterialPicker.vue'
 import { Head, router } from '@inertiajs/vue3'
 import { computed, ref, watch } from 'vue'
 import { useDebounceFn } from '@vueuse/core'
@@ -11,6 +12,8 @@ const props = defineProps<{
   requests: Array<{ id: number; name: string; phone: string | null; unit_type: string | null; unit_area: string | null; assigned_at: string | null; materials_count: number; shortage_count: number }>
   q: string
   eligible: Array<{ id: number; name: string }>
+  stockItems: StockOption[]
+  warehouses: WarehouseOption[]
 }>()
 
 const { hasAnyPermission } = usePermission()
@@ -36,8 +39,10 @@ const rows = computed(() => props.requests.filter(r => filter.value === 'all' ||
 const AVAIL = [{ value: 'available', title: 'متوفر' }, { value: 'partial', title: 'متوفر جزئياً' }, { value: 'unavailable', title: 'غير متوفر' }]
 const dialog = ref(false)
 const errors = ref<Record<string, string>>({})
-const blank = () => ({ client_id: null as number | null, name: '', quantity: 1, unit: '', availability: 'unavailable', available_qty: 0 })
+const blank = () => ({ client_id: null as number | null, name: '', warehouse_id: null as number | null, quantity: 1, unit: '', availability: 'unavailable', available_qty: 0 })
 const form = ref<Record<string, any>>(blank())
+const pickStock = (o: StockOption | null) => Object.assign(form.value, { name: o?.name ?? '', unit: o?.unit ?? '' })
+const fromStock = computed(() => form.value.unit ? findStock(props.stockItems, form.value.name, form.value.unit, form.value.warehouse_id) : null)
 const openDialog = () => { form.value = blank(); errors.value = {}; dialog.value = true }
 const save = () => router.post('/technical-office', form.value, { onError: (e) => { errors.value = e } })
 </script>
@@ -102,13 +107,13 @@ const save = () => router.post('/technical-office', form.value, { onError: (e) =
       <VCard title="إضافة طلب دراسة">
         <VCardText class="d-flex flex-column gap-3">
           <VSelect v-model="form.client_id" label="العميل" :items="eligible" item-title="name" item-value="id" :no-data-text="'لا يوجد عملاء في مرحلة الخامات بدون خامات'" :error-messages="errors.client_id || errors.materials" />
-          <VTextField v-model="form.name" label="الخامة" :error-messages="errors.name" />
+          <MaterialPicker v-model:warehouse-id="form.warehouse_id" :options="stockItems" :warehouses="warehouses" :warehouse-error="errors.warehouse_id" :name="form.name" :unit="form.unit" :error="errors.name" @select="pickStock" />
           <div class="d-flex gap-3">
             <VTextField v-model="form.unit" label="الوحدة" :error-messages="errors.unit" />
             <VTextField v-model="form.quantity" type="number" label="الكمية المطلوبة" :error-messages="errors.quantity" />
           </div>
-          <VSelect v-model="form.availability" label="حالة التوفر" :items="AVAIL" :error-messages="errors.availability" />
-          <VTextField v-if="form.availability === 'partial'" v-model="form.available_qty" type="number" label="الكمية المتاحة" :error-messages="errors.available_qty" />
+          <VSelect v-if="!fromStock" v-model="form.availability" label="حالة التوفر" :items="AVAIL" :error-messages="errors.availability" />
+          <VTextField v-if="!fromStock && form.availability === 'partial'" v-model="form.available_qty" type="number" label="الكمية المتاحة" :error-messages="errors.available_qty" />
         </VCardText>
         <VCardActions>
           <VSpacer />

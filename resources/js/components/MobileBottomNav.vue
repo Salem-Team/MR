@@ -34,15 +34,19 @@ function toPath(item: NavItemWithPermission): string | undefined {
 }
 
 function tile(item: NavItemWithPermission, accent: string, parent = ''): Tile {
+  const children = (item.children ?? [])
+    .filter(child => !child.isSection && toPath(child))
+    .map(child => tile(child, accent, item.title))
+  const to = toPath(item)
+
   return {
     key: `${parent}/${item.title}`,
     title: item.title!,
     icon: normalizeNavIcon(item.icon),
     accent,
-    to: toPath(item),
-    children: (item.children ?? [])
-      .filter(child => !child.isSection && toPath(child))
-      .map(child => tile(child, accent, item.title)),
+    // صفحة الموديول تُتجاهل إن لم تكن ضمن الروابط المسموحة للمستخدم
+    to: children.length && !children.some(c => c.to === to) ? undefined : to,
+    children,
   }
 }
 
@@ -118,6 +122,11 @@ function isTileActive(t: Tile) {
     : t.to === activeTo.value
 }
 
+/** موديول بلا صفحة رئيسية يعرض صفحاته، وزر رأس القائمة المفتوحة يغلقها */
+function drills(t: Tile) {
+  return t.children.length > 0 && (!t.to || Boolean(drilled.value))
+}
+
 function toggleDrill(t: Tile) {
   drillKey.value = drilled.value ? null : t.key
   body.value?.scrollTo({ top: 0 })
@@ -129,7 +138,8 @@ function setScrollLock(locked: boolean) {
 
 watch(open, async (value) => {
   setScrollLock(value)
-  drillKey.value = null
+  // داخل موديول له نظرة عامة: القائمة تفتح على صفحاته مباشرة
+  drillKey.value = modules.value.find(m => m.to && m.children.some(c => c.to === activeTo.value))?.key ?? null
   if (value) {
     await nextTick()
     closeBtn.value?.focus()
@@ -181,15 +191,15 @@ onBeforeUnmount(() => {
             <TransitionGroup tag="ul" name="tile" class="more__grid" :class="{ 'more__grid--drilled': drilled }">
               <li v-for="(t, i) in tiles" :key="t.key" :style="{ '--i': i, '--accent': `var(--v-theme-${t.accent})` }">
                 <Component
-                  :is="t.children.length ? 'button' : Link"
-                  v-bind="t.children.length
+                  :is="drills(t) ? 'button' : Link"
+                  v-bind="drills(t)
                     ? { 'type': 'button', 'aria-expanded': Boolean(drilled) }
                     : { 'href': t.to, 'aria-current': isTileActive(t) ? 'page' : undefined }"
                   class="more-tile"
                   :class="{ 'more-tile--active': isTileActive(t) || t.key === drillKey }"
-                  @click="t.children.length ? toggleDrill(t) : (open = false)"
+                  @click="drills(t) ? toggleDrill(t) : (open = false)"
                 >
-                  <span v-if="t.children.length" class="more-tile__count">{{ t.children.length }}</span>
+                  <span v-if="drills(t)" class="more-tile__count">{{ t.children.length }}</span>
                   <span class="more-tile__icon"><VIcon :icon="t.icon" size="22" /></span>
                   <span class="more-tile__label">{{ t.title }}</span>
                 </Component>

@@ -115,24 +115,7 @@ class WarehouseService
                 'movement_date' => now(),
             ]);
 
-            $toItem = InventoryItem::firstOrCreate(
-                [
-                    'warehouse_id' => $toWarehouseId,
-                    'name' => $item->name,
-                    'category' => $item->category,
-                    'unit' => $item->unit,
-                ],
-                [
-                    'quantity' => 0,
-                    'brand' => $item->brand,
-                    'model' => $item->model,
-                    'description' => $item->description,
-                ]
-            );
-            if ($toItem->wasRecentlyCreated) {
-                $toItem->quantity = 0;
-                $toItem->save();
-            }
+            $toItem = $this->rowIn($item, $toWarehouseId);
             $prevTo = $toItem->quantity;
             $toItem->increment('quantity', $quantity);
             $toItem->refresh();
@@ -155,6 +138,26 @@ class WarehouseService
 
             return ['out' => $outMovement, 'in' => $inMovement];
         });
+    }
+
+    /**
+     * The row of this product (name + category + unit) in a warehouse. A row with no warehouse yet is assigned to it.
+     */
+    public function rowIn(InventoryItem $item, int $warehouseId): InventoryItem
+    {
+        if ($item->warehouse_id === null) {
+            $item->update(['warehouse_id' => $warehouseId]);
+        }
+        if ((int) $item->warehouse_id === $warehouseId) {
+            return $item;
+        }
+
+        $row = InventoryItem::firstOrCreate(
+            ['warehouse_id' => $warehouseId] + $item->only(['name', 'category', 'unit']),
+            ['quantity' => 0] + $item->only(['brand', 'model', 'description', 'purchase_price', 'depreciation_rate', 'image']),
+        );
+
+        return $row->refresh();
     }
 
     /**

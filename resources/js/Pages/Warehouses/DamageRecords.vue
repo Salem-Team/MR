@@ -1,5 +1,7 @@
 <script setup lang="ts">
+import { formatDate } from '@/utils/date'
 import { Head, router } from '@inertiajs/vue3'
+import { usePermission } from '@/composables/usePermission'
 import DsEmptyState from '@/components/ds/DsEmptyState.vue'
 import MovementTabs from './MovementTabs.vue'
 import InventoryPagination from '@/components/inventory/InventoryPagination.vue'
@@ -9,6 +11,8 @@ const props = defineProps<{
   reasonLabels: Record<string, string>
   filters: Record<string, string>
 }>()
+
+const { hasPermission } = usePermission()
 
 function applyFilters() {
   router.get('/inventory/warehouses/damage', {
@@ -36,7 +40,7 @@ function goToPage(page: number) {
     </div>
     <AppPageHeader variant="ink" title="التالف / المنتهي الصلاحية" icon="tabler-alert-triangle">
       <template #actions>
-        <VBtn class="inv-primary-btn" prepend-icon="tabler-plus" @click="router.visit('/inventory/warehouses/damage/create')">
+        <VBtn v-if="hasPermission('warehouses.damage.create')" class="inv-primary-btn" prepend-icon="tabler-plus" @click="router.visit('/inventory/warehouses/damage/create')">
           تسجيل تالف
         </VBtn>
       </template>
@@ -55,7 +59,7 @@ function goToPage(page: number) {
               description="سجّل أول حالة تالف أو منتهي الصلاحية لمتابعة الاعتماد والمخزون."
               icon="tabler-alert-triangle"
             >
-              <VBtn prepend-icon="tabler-plus" color="primary" @click="router.visit('/inventory/warehouses/damage/create')">
+              <VBtn v-if="hasPermission('warehouses.damage.create')" prepend-icon="tabler-plus" color="primary" @click="router.visit('/inventory/warehouses/damage/create')">
                 تسجيل تالف
               </VBtn>
             </DsEmptyState>
@@ -73,7 +77,7 @@ function goToPage(page: number) {
               </thead>
               <tbody>
                 <tr v-for="r in records?.data || []" :key="r.id">
-                  <td>{{ r.created_at ? new Date(r.created_at).toLocaleDateString('ar-SA') : '-' }}</td>
+                  <td>{{ formatDate(r.created_at) }}</td>
                   <td>{{ r.item?.name ?? '-' }}</td>
                   <td>{{ r.quantity }}</td>
                   <td>
@@ -91,7 +95,7 @@ function goToPage(page: number) {
                   </td>
                   <td>{{ r.user?.name ?? '-' }}</td>
                   <td>
-                    <VBtn v-if="!r.approved_at && r.requires_approval" size="small" color="success" variant="tonal" @click="approve(r.id)">
+                    <VBtn v-if="!r.approved_at && r.requires_approval && hasPermission('warehouses.damage.approve')" size="small" color="success" variant="tonal" @click="approve(r.id)">
                       اعتماد
                     </VBtn>
                   </td>

@@ -1,10 +1,15 @@
 <script setup lang="ts">
+import MaterialPicker, { type StockOption, type WarehouseOption, findStock } from '@/components/MaterialPicker.vue'
 import { Head, router } from '@inertiajs/vue3'
 import { computed, ref } from 'vue'
+import AppPageHeader from '@/components/AppPageHeader.vue'
+import DsEmptyState from '@/components/ds/DsEmptyState.vue'
+import DsFieldList from '@/components/ds/DsFieldList.vue'
 import TechnicalOfficeImportButton from '@/components/TechnicalOfficeImportButton.vue'
 import { usePermission } from '@/composables/usePermission'
+import { telHref } from '@/utils/phoneLinks'
 
-type Material = { id: number; name: string; spec: string | null; quantity: number; unit: string; availability: string; available_qty: number; missing: number; supply_order_id: number | null; note: string | null }
+type Material = { id: number; name: string; spec: string | null; quantity: number; unit: string; availability: string; available_qty: number; missing: number; supply_order_id: number | null; note: string | null; warehouse_id?: number | null; warehouse?: string | null }
 
 const { hasAnyPermission } = usePermission()
 const can = (a: string) => hasAnyPermission(['workflow.materials.manage', `workflow.materials.${a}`])
@@ -16,6 +21,8 @@ const props = defineProps<{
   documents: Array<{ id: number; name: string; file_type: string | null; url: string }>
   activities: Array<{ id: number; description: string; created_at: string }>
   materials: Material[]
+  stockItems: StockOption[]
+  warehouses: WarehouseOption[]
   summary: { total: number; available: number; partial: number; unavailable: number }
   supplyOrders: Array<{ id: number; number: string; status: string; materials_count: number; requested_at: string | null }>
   canComplete: boolean
@@ -42,8 +49,27 @@ const ORDER: Record<string, { label: string; color: string }> = {
 const dialog = ref(false)
 const editId = ref<number | null>(null)
 const errors = ref<Record<string, string>>({})
-const blank = () => ({ name: '', spec: '', quantity: 1, unit: '', availability: 'unavailable', available_qty: 0, note: '' })
+const blank = () => ({ warehouse_id: null as number | null, name: '', spec: '', quantity: 1, unit: '', availability: 'unavailable', available_qty: 0, note: '' })
 const form = ref<Record<string, any>>(blank())
+
+// الخامة المختارة من المخزن تحدد الوحدة والمتاح؛ الخادم يعيد الحساب عند الحفظ
+// صنف بلا وحدة لا يطابقه الخادم فيبقى التوفر يدوياً
+const stock = computed(() => form.value.unit ? findStock(props.stockItems, form.value.name, form.value.unit, form.value.warehouse_id) : null)
+const pickStock = (o: StockOption | null) => {
+  form.value.name = o?.name ?? ''
+  form.value.unit = o?.unit ?? ''
+  form.value.spec = o?.spec ?? ''
+}
+watchEffect(() => {
+  if (!stock.value)
+    return
+  const saved = props.materials.find(m => m.id === editId.value)
+  const own = saved && saved.name === stock.value.name && (saved as any).warehouse_id === form.value.warehouse_id ? Number((saved as any).reserved_qty || 0) : 0
+  const qty = Number(form.value.quantity || 0)
+  const free = Math.min(qty, stock.value.free + own)
+  form.value.available_qty = free
+  form.value.availability = free <= 0 ? 'unavailable' : free >= qty ? 'available' : 'partial'
+})
 
 const availQty = computed(() => form.value.availability === 'available' ? form.value.quantity : form.value.availability === 'unavailable' ? 0 : form.value.available_qty)
 const missingQty = computed(() => Math.max(0, Number(form.value.quantity || 0) - Number(availQty.value || 0)))
@@ -68,62 +94,64 @@ const complete = () => router.post(`${base}/complete`) // يعيد التوجي�
 const hasShortageWithoutOrder = computed(() => props.materials.some(m => m.availability !== 'available' && !m.supply_order_id))
 const stageColor = (s: string) => (s === 'done' ? 'success' : s === 'current' ? 'primary' : 'secondary')
 const stageLabel = (s: string) => (s === 'done' ? 'مكتملة' : s === 'current' ? 'جاري العمل' : 'قادم')
+const stageIcon = (s: string) => (s === 'done' ? 'tabler-circle-check' : s === 'current' ? 'tabler-progress' : 'tabler-circle-dashed')
+
+const clientFields = computed(() => [
+  { key: 'phone', label: 'الهاتف', value: props.client.phone, ltr: true },
+  { key: 'location', label: 'الموقع', value: props.client.unit_location },
+  { key: 'area', label: 'المساحة', value: props.client.unit_area },
+  { key: 'type', label: 'نوع الوحدة', value: props.client.unit_type },
+  { key: 'finishing', label: 'حالة الوحدة', value: props.client.unit_finishing },
+])
+const figures = computed(() => [
+  { label: 'إجمالي الخامات', value: props.summary.total, color: '' },
+  { label: 'متوفر', value: props.summary.available, color: 'text-success' },
+  { label: 'متوفر جزئياً', value: props.summary.partial, color: 'text-warning' },
+  { label: 'غير متوفر', value: props.summary.unavailable, color: 'text-error' },
+])
 </script>
 
 <template>
   <Head :title="`الدراسة الفنية - ${client.name}`" />
 
   <div class="premium-page-container" dir="rtl">
-    <div class="d-flex flex-wrap align-center justify-space-between gap-4 mb-4">
-      <div>
-        <h1 class="text-h4 font-weight-bold mb-1">المكتب الفني</h1>
-        <p class="text-medium-emphasis mb-0">حصر الخامات ومطابقة التوفر وإعداد الدراسة الفنية للتنفيذ</p>
-      </div>
-      <div class="d-flex flex-wrap align-center gap-2">
-        <VTextField v-model="search" placeholder="بحث داخل الدراسة" prepend-inner-icon="tabler-search" density="compact" hide-details style="min-inline-size: 220px" />
-        <VTooltip v-for="b in [['طباعة', 'tabler-printer'], ['تصدير', 'tabler-download']]" :key="b[0]" text="قريباً">
-          <template #activator="{ props: tip }">
-            <span v-bind="tip"><VBtn disabled variant="tonal" :prepend-icon="b[1]">{{ b[0] }}</VBtn></span>
-          </template>
-        </VTooltip>
-        <VBtn v-if="can('export')" variant="tonal" prepend-icon="tabler-file-export" :href="`${base}/export`">تصدير Excel</VBtn>
-        <TechnicalOfficeImportButton v-if="can('import')" :url="`${base}/import`" :template-url="`${base}/template`" />
+    <AppPageHeader variant="ink" :title="client.name" subtitle="الدراسة الفنية">
+      <template #actions>
+        <VBtn variant="text" color="secondary" prepend-icon="tabler-arrow-right" @click="router.visit('/technical-office')">رجوع</VBtn>
         <VBtn v-if="can('add')" color="primary" variant="tonal" prepend-icon="tabler-truck-delivery" :disabled="!hasShortageWithoutOrder" @click="requestOrder">طلب أمر توريد</VBtn>
         <VBtn v-if="can('add')" color="primary" prepend-icon="tabler-plus" @click="openDialog()">إضافة خامة</VBtn>
-      </div>
-    </div>
+      </template>
+      <template v-if="can('export') || can('import')" #after>
+        <div class="d-flex flex-wrap align-center justify-end gap-2">
+          <VBtn v-if="can('export')" variant="tonal" color="secondary" prepend-icon="tabler-file-export" :href="`${base}/export`">تصدير Excel</VBtn>
+          <TechnicalOfficeImportButton v-if="can('import')" :url="`${base}/import`" :template-url="`${base}/template`" />
+        </div>
+      </template>
+    </AppPageHeader>
     <VAlert v-if="orderErrors" type="error" variant="tonal" class="mb-4" closable @click:close="orderErrors = ''">{{ orderErrors }}</VAlert>
 
     <VCard class="mb-4 pa-4">
-      <div class="d-flex justify-space-between">
-        <div v-for="s in stages" :key="s.key" class="text-center flex-grow-1">
-          <VAvatar :color="stageColor(s.status)" size="32" variant="tonal">{{ stages.indexOf(s) + 1 }}</VAvatar>
-          <div class="font-weight-medium mt-1">{{ s.label }}</div>
-          <VChip :color="stageColor(s.status)" size="x-small" variant="tonal">{{ stageLabel(s.status) }}</VChip>
-        </div>
-      </div>
+      <ol class="d-flex flex-wrap gap-4 pa-0 ma-0" style="list-style: none" aria-label="مراحل سير العمل">
+        <li v-for="s in stages" :key="s.key" class="d-flex align-center gap-2 flex-grow-1" :aria-current="s.status === 'current' ? 'step' : undefined">
+          <VIcon :icon="stageIcon(s.status)" :color="stageColor(s.status)" size="28" />
+          <div>
+            <div class="font-weight-medium">{{ s.label }}</div>
+            <div class="text-caption text-medium-emphasis">{{ stageLabel(s.status) }}</div>
+          </div>
+        </li>
+      </ol>
     </VCard>
 
     <VRow>
       <VCol cols="12" md="3">
-        <VCard class="mb-4">
-          <VCardTitle>بيانات العميل</VCardTitle>
+        <VCard title="بيانات العميل">
           <VCardText>
-            <div class="font-weight-bold mb-2">{{ client.name }}</div>
-            <div dir="ltr" class="text-end mb-1">{{ client.phone || '—' }}</div>
-            <div class="mb-1">الموقع: {{ client.unit_location || '—' }}</div>
-            <div class="mb-1">المساحة: {{ client.unit_area || '—' }}</div>
-            <div class="mb-1">نوع الوحدة: {{ client.unit_type || '—' }}</div>
-            <div>حالة الوحدة: {{ client.unit_finishing || '—' }}</div>
+            <DsFieldList :items="clientFields">
+              <template v-if="telHref(client.phone)" #phone>
+                <a :href="telHref(client.phone)!" class="d-inline-block py-3 py-md-0 text-primary text-decoration-none"><bdi dir="ltr">{{ client.phone }}</bdi></a>
+              </template>
+            </DsFieldList>
           </VCardText>
-        </VCard>
-        <VCard>
-          <VCardTitle>سير العمل</VCardTitle>
-          <VList density="compact">
-            <VListItem v-for="s in stages" :key="s.key" :title="s.label">
-              <template #prepend><VIcon :color="stageColor(s.status)" :icon="s.status === 'done' ? 'tabler-circle-check' : 'tabler-circle'" /></template>
-            </VListItem>
-          </VList>
         </VCard>
       </VCol>
 
@@ -136,39 +164,45 @@ const stageLabel = (s: string) => (s === 'done' ? 'مكتملة' : s === 'curren
         </VTabs>
 
         <template v-if="tab === 'stock'">
+          <VRow dense class="mb-2">
+            <VCol v-for="f in figures" :key="f.label" cols="6" sm="3">
+              <VCard class="pa-3">
+                <div class="text-caption text-medium-emphasis">{{ f.label }}</div>
+                <div class="text-h5 font-weight-bold" :class="f.color">{{ f.value }}</div>
+              </VCard>
+            </VCol>
+          </VRow>
+
           <VCard class="mb-4">
             <VCardTitle>حصر الخامات المطلوبة (BOQ)</VCardTitle>
-            <VTable v-mobile-cards>
+            <VCardText v-if="materials.length" class="pb-2">
+              <VTextField v-model="search" placeholder="بحث داخل الدراسة" aria-label="بحث داخل الدراسة" prepend-inner-icon="tabler-search" density="compact" hide-details clearable @click:clear="search = ''" />
+            </VCardText>
+            <VTable v-if="shown.length" v-mobile-cards>
               <thead>
                 <tr><th>#</th><th>الخامة</th><th>الوحدة</th><th>الكمية المطلوبة</th><th>الكمية المتاحة</th><th>الناقص</th><th>حالة التوفر</th><th /></tr>
               </thead>
               <tbody>
                 <tr v-for="(m, i) in shown" :key="m.id">
                   <td>{{ i + 1 }}</td>
-                  <td>{{ m.name }}<div v-if="m.spec" class="text-caption text-medium-emphasis">{{ m.spec }}</div></td>
+                  <td>{{ m.name }}<div v-if="m.spec" class="text-caption text-medium-emphasis">{{ m.spec }}</div><div v-if="m.warehouse" class="text-caption text-medium-emphasis">{{ m.warehouse }}</div></td>
                   <td>{{ m.unit }}</td><td>{{ m.quantity }}</td><td>{{ m.available_qty }}</td>
                   <td><VChip :color="m.missing ? 'error' : 'success'" size="small" variant="tonal">{{ m.missing }}</VChip></td>
                   <td><VChip :color="AVAIL[m.availability]?.color" size="small">{{ AVAIL[m.availability]?.label }}</VChip></td>
                   <td><VBtn icon="tabler-edit" size="small" variant="text" aria-label="تعديل" @click="openDialog(m)" /></td>
                 </tr>
-                <tr v-if="!shown.length"><td colspan="8" class="text-center text-medium-emphasis pa-6">لا توجد خامات</td></tr>
               </tbody>
             </VTable>
+            <DsEmptyState v-else-if="materials.length" compact title="لا توجد نتائج مطابقة للبحث" icon="tabler-search-off">
+              <VBtn variant="tonal" @click="search = ''">مسح البحث</VBtn>
+            </DsEmptyState>
+            <DsEmptyState v-else compact title="لا توجد خامات بعد" icon="tabler-package-off">
+              <VBtn v-if="can('add')" color="primary" prepend-icon="tabler-plus" @click="openDialog()">إضافة خامة</VBtn>
+            </DsEmptyState>
           </VCard>
 
           <VRow>
-            <VCol cols="12" md="6">
-              <VCard>
-                <VCardTitle>ملخص الدراسة</VCardTitle>
-                <VCardText class="d-flex gap-2">
-                  <VChip size="large">إجمالي الخامات: {{ summary.total }}</VChip>
-                  <VChip size="large" color="success">متوفر: {{ summary.available }}</VChip>
-                  <VChip size="large" color="warning">جزئي: {{ summary.partial }}</VChip>
-                  <VChip size="large" color="error">غير متوفر: {{ summary.unavailable }}</VChip>
-                </VCardText>
-              </VCard>
-            </VCol>
-            <VCol cols="12" md="6">
+            <VCol cols="12">
               <VCard>
                 <VCardTitle>أوامر التوريد للعميل</VCardTitle>
                 <VTable v-mobile-cards v-if="supplyOrders.length">
@@ -212,10 +246,13 @@ const stageLabel = (s: string) => (s === 'done' ? 'مكتملة' : s === 'curren
 
         <VCard class="mt-4 pa-4 d-flex flex-wrap align-center justify-space-between gap-3">
           <VBtn variant="outlined" prepend-icon="tabler-device-floppy" @click="router.visit('/technical-office')">حفظ كمسودة</VBtn>
-          <VAlert v-if="!canComplete" type="error" variant="tonal" density="compact" class="flex-grow-1">
-            {{ materials.length ? 'لا يمكن الاعتماد: يوجد خامات ناقصة بدون أمر توريد' : 'لا يمكن الاعتماد: أضف خامة واحدة على الأقل' }}
-          </VAlert>
-          <VBtn v-if="can('complete')" color="primary" prepend-icon="tabler-check" :disabled="!canComplete" @click="complete">اعتماد الدراسة الفنية</VBtn>
+          <div class="d-flex flex-wrap align-center justify-end gap-3">
+            <div v-if="!canComplete" id="approve-blocked-reason" class="d-flex align-center gap-2 text-body-2 text-error">
+              <VIcon icon="tabler-alert-circle" size="20" />
+              {{ materials.length ? 'لا يمكن الاعتماد: يوجد خامات ناقصة بدون أمر توريد' : 'لا يمكن الاعتماد: أضف خامة واحدة على الأقل' }}
+            </div>
+            <VBtn v-if="can('complete')" color="primary" prepend-icon="tabler-check" :disabled="!canComplete" :aria-describedby="canComplete ? undefined : 'approve-blocked-reason'" @click="complete">اعتماد الدراسة الفنية</VBtn>
+          </div>
         </VCard>
       </VCol>
     </VRow>
@@ -223,15 +260,15 @@ const stageLabel = (s: string) => (s === 'done' ? 'مكتملة' : s === 'curren
     <VDialog v-model="dialog" max-width="520">
       <VCard :title="editId ? 'تعديل خامة' : 'إضافة خامة'">
         <VCardText class="d-flex flex-column gap-3">
-          <VTextField v-model="form.name" label="الخامة" :error-messages="errors.name" />
-          <VTextField v-model="form.spec" label="المواصفات" :error-messages="errors.spec" />
+          <MaterialPicker v-model:warehouse-id="form.warehouse_id" :options="stockItems" :warehouses="warehouses" :warehouse-error="errors.warehouse_id" :name="form.name" :unit="form.unit" :error="errors.name" @select="pickStock" />
+          <VTextField v-model="form.spec" label="المواصفات (اختياري)" placeholder="اللون، المقاس، الماركة" :error-messages="errors.spec" />
           <div class="d-flex gap-3">
-            <VTextField v-model="form.unit" label="الوحدة" :error-messages="errors.unit" />
+            <VTextField v-model="form.unit" label="الوحدة" :readonly="!!stock?.unit" :error-messages="errors.unit" />
             <VTextField v-model="form.quantity" type="number" label="الكمية المطلوبة" :error-messages="errors.quantity" />
           </div>
-          <VSelect v-model="form.availability" label="حالة التوفر" :items="Object.entries(AVAIL).map(([value, v]) => ({ value, title: v.label }))" :error-messages="errors.availability" />
+          <VSelect v-model="form.availability" :readonly="!!stock" label="حالة التوفر" :items="Object.entries(AVAIL).map(([value, v]) => ({ value, title: v.label }))" :error-messages="errors.availability" />
           <div class="d-flex gap-3">
-            <VTextField type="number" label="الكمية المتاحة" :disabled="form.availability !== 'partial'" :model-value="availQty" :error-messages="errors.available_qty" @update:model-value="form.available_qty = $event" />
+            <VTextField type="number" label="الكمية المتاحة" :disabled="!!stock || form.availability !== 'partial'" :model-value="availQty" :error-messages="errors.available_qty" @update:model-value="form.available_qty = $event" />
             <VTextField label="الناقص" :model-value="missingQty" readonly />
           </div>
         </VCardText>

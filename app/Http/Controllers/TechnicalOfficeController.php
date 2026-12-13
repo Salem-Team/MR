@@ -60,7 +60,7 @@ class TechnicalOfficeController extends Controller
                 'shortage_count' => $a->client->materials()->where('availability', '!=', 'available')->count(),
             ])->values();
 
-        return Inertia::render('TechnicalOffice/Index', ['requests' => $requests, 'q' => $q, 'eligible' => $this->openClients($user, true)]);
+        return Inertia::render('TechnicalOffice/Index', ['requests' => $requests, 'q' => $q, 'eligible' => $this->openClients($user, true), 'stockItems' => $this->stockItems((int) $user->tenant_id), 'warehouses' => $this->warehouseOptions((int) $user->tenant_id)]);
     }
 
     /** نظرة عامة: نفس نطاق رؤية المستخدم في صفحتي الطلبات والنواقص. */
@@ -121,6 +121,7 @@ class TechnicalOfficeController extends Controller
             if ($existing?->supply_order_id) {
                 throw ValidationException::withMessages(['name' => 'الخامة عليها أمر توريد بالفعل ولا يمكن تعديل كمياتها']);
             }
+            $input += ['warehouse_id' => $existing?->warehouse_id];
             $data = $this->materialDataFrom($input, $stock, $client);
             $existing ? $existing->update($data) : $client->materials()->create($data);
         });
@@ -166,7 +167,7 @@ class TechnicalOfficeController extends Controller
 
         return $this->importSheet($request, 7, fn ($lines, &$errors) => $this->eachRow($lines, $errors, function ($r) use ($client, $stock) {
             $existing = $this->releaseExisting($client, ['name' => $r[1], 'unit' => $r[2]]); // importSheet داخل معاملة
-            $data = $this->materialDataFrom($this->boqInput($r[1], $r[2], $r[3], $r[4], $r[6]), $stock, $client);
+            $data = $this->materialDataFrom($this->boqInput($r[1], $r[2], $r[3], $r[4], $r[6]) + ['warehouse_id' => $existing?->warehouse_id], $stock, $client);
             if ($existing && $data['availability'] === 'available') {
                 $data['supply_order_id'] = null;
             }
@@ -362,10 +363,10 @@ class TechnicalOfficeController extends Controller
         $this->guard($client, $user);
         $blind = $user->isMoneyBlind();
 
-        $materials = $client->materials()->orderBy('id')->get()->map(fn (ClientMaterial $m) => [
+        $materials = $client->materials()->with('warehouse:id,name')->orderBy('id')->get()->map(fn (ClientMaterial $m) => [
             'id' => $m->id, 'name' => $m->name, 'spec' => $m->spec, 'quantity' => (float) $m->quantity, 'unit' => $m->unit,
             'availability' => $m->availability, 'available_qty' => (float) $m->available_qty, 'missing' => max(0, $m->missingQty()),
-            'supply_order_id' => $m->supply_order_id, 'note' => $m->note,
+            'supply_order_id' => $m->supply_order_id, 'note' => $m->note, 'reserved_qty' => (float) $m->reserved_qty, 'warehouse_id' => $m->warehouse_id, 'warehouse' => $m->warehouse?->name,
         ]);
         $orders = SupplyOrder::query()->where('client_id', $client->id)->withCount('materials')->latest('id')->get()
             ->map(fn ($o) => ['id' => $o->id, 'number' => $o->number, 'status' => $o->status, 'materials_count' => $o->materials_count, 'requested_at' => $o->requested_at?->toDateString()]);
@@ -386,6 +387,8 @@ class TechnicalOfficeController extends Controller
             'documents' => $docs,
             'activities' => $activities,
             'materials' => $materials,
+            'stockItems' => $this->stockItems((int) $client->tenant_id),
+            'warehouses' => $this->warehouseOptions((int) $client->tenant_id),
             'summary' => [
                 'total' => $materials->count(),
                 'available' => $materials->where('availability', 'available')->count(),
@@ -450,7 +453,7 @@ class TechnicalOfficeController extends Controller
                 throw ValidationException::withMessages(['materials' => 'لا توجد خامات ناقصة بدون أمر توريد']);
             }
             $order = $this->createOrder($client, $user);
-            ClientMaterial::query()->whereKey($short->modelKeys())->update(['supply_order_id' => $order->id]);
+            ClientMaterial::query()->whereKey($short->modelKeys())->update(['supply_order_id' => $order->id, 'ordered_qty' => DB::raw('quantity - available_qty')]);
             ClientActivity::log($client->id, $user->id, 'supply_order_created', "طلب أمر توريد {$order->number} لعدد {$short->count()} خامة");
 
             $finance = User::query()->withoutGlobalScope('tenant')->where('tenant_id', $client->tenant_id)->where('status', 'active');
@@ -501,7 +504,7 @@ class TechnicalOfficeController extends Controller
         $orders = SupplyOrder::query()->with('client:id,name')->withCount('materials')->latest('id')->limit(200)->get()
             ->map(fn ($o) => ['id' => $o->id, 'number' => $o->number, 'client' => $o->client?->name, 'status' => $o->status, 'materials_count' => $o->materials_count, 'requested_at' => $o->requested_at?->toDateString()]);
 
-        return Inertia::render('TechnicalOffice/Shortages', ['shortages' => $shortages, 'orders' => $orders, 'clients' => $this->openClients($request->user()), 'tab' => $request->query('tab') === 'orders' ? 'orders' : 'shortages']);
+        return Inertia::render('TechnicalOffice/Shortages', ['shortages' => $shortages, 'orders' => $orders, 'clients' => $this->openClients($request->user()), 'stockItems' => $this->stockItems((int) $request->user()->tenant_id), 'warehouses' => $this->warehouseOptions((int) $request->user()->tenant_id), 'tab' => $request->query('tab') === 'orders' ? 'orders' : 'shortages']);
     }
 
     /** نواقص يراها المستخدم: الأدمن الكل، وغيره عملاؤه المفتوحون فقط (التصدير لا يوسع ما تعرضه الصفحة). */
@@ -574,6 +577,16 @@ class TechnicalOfficeController extends Controller
     }
 
     /** الأدمن أو مسؤول مرحلة الخامات المفتوحة للعميل فقط. */
+    private function stockItems(int $tenantId): \Illuminate\Support\Collection
+    {
+        return app(\App\Services\InventoryStockAvailability::class)->options($tenantId);
+    }
+
+    private function warehouseOptions(int $tenantId): \Illuminate\Support\Collection
+    {
+        return \App\Models\Warehouse::withoutGlobalScopes()->where('tenant_id', $tenantId)->where('is_active', true)->orderBy('id')->get(['id', 'name']);
+    }
+
     private function guard(Client $client, User $user): void
     {
         $open = ClientAssignment::query()->where('client_id', $client->id)->whereNull('completed_at')->where('stage', 'materials')->first();

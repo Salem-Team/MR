@@ -79,6 +79,7 @@ const inventoryHeaders = [
   { title: 'الحالة', key: 'stock_status', width: '150px' },
   { title: 'التصنيف', key: 'category' },
   { title: 'الوحدة', key: 'unit', width: '90px' },
+  { title: 'المخزن', key: 'warehouse', sortable: false },
   { title: 'الرصيد الحالي', key: 'quantity', width: '120px' },
   { title: 'الحد الأدنى', key: 'min_level', width: '110px' },
   { title: 'الإجراءات', key: 'actions', sortable: false, width: '90px', align: 'center' as const },
@@ -538,7 +539,7 @@ function getConditionLabel(condition: string) {
 
           <VCard class="items-table-card">
             <VCardText class="pa-4 pb-2">
-              <VDataTableServer
+              <VDataTableServer v-mobile-cards
                 :headers="inventoryHeaders"
                 :items="inventoryItems?.data || []"
                 :items-length="inventoryItems?.total || 0"
@@ -583,6 +584,10 @@ function getConditionLabel(condition: string) {
 
                 <template #item.unit="{ item }">
                   <span class="text-body-2">{{ item.unit || '—' }}</span>
+                </template>
+
+                <template #item.warehouse="{ item }">
+                  <span class="text-body-2" :class="{ 'text-warning': !item.warehouse }">{{ item.warehouse ?? 'غير محدد' }}</span>
                 </template>
 
                 <template #item.quantity="{ item }">
@@ -749,7 +754,7 @@ function getConditionLabel(condition: string) {
 
       <VCard>
         <VCardText>
-          <VDataTableServer
+          <VDataTableServer v-mobile-cards
             :headers="assetHeaders"
             :items="assets?.data || []"
             :items-length="assets?.total || 0"

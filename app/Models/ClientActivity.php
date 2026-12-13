@@ -43,6 +43,14 @@ class ClientActivity extends Model
         'workflow_closed' => 'رحلة العميل',
         'transferred_to_sales' => 'تحويل للمبيعات',
         'note' => 'ملاحظة',
+        'supply_order_created' => 'طلب أمر توريد',
+        'supply_order_ordered' => 'بدء شراء أمر التوريد',
+        'supply_order_received' => 'استلام أمر التوريد',
+        'supply_order_cancelled' => 'إلغاء أمر التوريد',
+        'contract_emailed' => 'إرسال العقد بالبريد',
+        'contract_signed' => 'توقيع العقد',
+        'price_quote_sent' => 'إرسال عرض السعر',
+        'payment_received' => 'استلام دفعة',
     ];
 
     /** أنواع أنشطة مالية تُخفى عن الأدوار العمياء مالياً (User::isMoneyBlind). */

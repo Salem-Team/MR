@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { formatDate } from '@/utils/date'
 import { computed, ref } from 'vue'
 import { Head, router } from '@inertiajs/vue3'
 import { useDialog } from '@/composables/useDialog'
@@ -168,7 +169,7 @@ const emptyMovementsDescription = computed(() =>
                 <tbody>
                   <tr v-for="m in movements?.data || []" :key="m.id">
                     <td class="text-no-wrap">{{ m.number ?? '-' }}</td>
-                    <td>{{ m.movement_date ? new Date(m.movement_date).toLocaleDateString('ar-SA') : '-' }}</td>
+                    <td>{{ formatDate(m.movement_date) }}</td>
                     <td>
                       <VChip :color="getTypeColor(m.type)" size="small" variant="tonal">
                         {{ m.type_label ?? typeLabels?.[m.type] ?? m.type }}

@@ -101,7 +101,7 @@ class Client extends Model
             $r = app(ReservationService::class);
             foreach ($client->materials()->withoutGlobalScopes()->get() as $m) {
                 $r->syncMaterial($m);
-                if ($m->reserved_qty < ceil((float) $m->available_qty) && app(StockAvailability::class)->availableQty($m->name, $m->unit, (int) $m->tenant_id) !== null) {
+                if ($m->reserved_qty < ceil((float) $m->available_qty) && app(StockAvailability::class)->availableQty($m->name, $m->unit, (int) $m->tenant_id, $m->warehouse_id) !== null) {
                     $r->hold($m, (int) $m->reserved_qty);
                 }
             }

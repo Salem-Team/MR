@@ -1,17 +1,21 @@
 <script setup lang="ts">
 import { Head, useForm } from '@inertiajs/vue3'
-import { ref } from 'vue'
+import { computed } from 'vue'
 import FormFeedbackSummary from '@/components/FormFeedbackSummary.vue'
 
 const props = defineProps<{
   categories: string[]
   canSeePrice?: boolean
+  warehouses: Array<{ id: number; name: string }>
+  units: string[]
 }>()
 
 const form = useForm({
   name: '',
   category: '',
   quantity: 0,
+  unit: null as string | null,
+  stock: [] as Array<{ warehouse_id: number | null; quantity: number }>,
   description: '',
   brand: '',
   model: '',
@@ -20,10 +24,28 @@ const form = useForm({
   image: null as File | null,
 })
 
-const categoryOptions = [
-  { title: 'اختر الفئة', value: '' },
-  ...props.categories.map(cat => ({ title: cat, value: cat })),
-]
+const hasWarehouses = props.warehouses.length > 0
+const newRow = (warehouse_id: number | null = null) => ({ warehouse_id, quantity: 0 })
+if (hasWarehouses)
+  form.stock = [newRow(props.warehouses.length === 1 ? props.warehouses[0].id : null)]
+
+const total = computed(() => form.stock.reduce((sum, row) => sum + (Number(row.quantity) || 0), 0))
+const missingWarehouse = computed(() => form.stock.some(row => !row.warehouse_id))
+
+function optionsFor(current: number | null) {
+  const taken = new Set(form.stock.map(row => row.warehouse_id))
+
+  return props.warehouses.filter(w => w.id === current || !taken.has(w.id))
+}
+
+function addAllWarehouses() {
+  const rows = form.stock.filter(row => row.warehouse_id)
+  const taken = new Set(rows.map(row => row.warehouse_id))
+
+  form.stock = [...rows, ...props.warehouses.filter(w => !taken.has(w.id)).map(w => newRow(w.id))]
+}
+
+const stockError = (i: number, field: string) => (form.errors as Record<string, string>)[`stock.${i}.${field}`]
 
 function handleImageUpload(event: Event) {
   const target = event.target as HTMLInputElement
@@ -32,7 +54,10 @@ function handleImageUpload(event: Event) {
 }
 
 function submit() {
-  form.post('/inventory/items', {
+  if (missingWarehouse.value)
+    return
+
+  form.transform(data => ({ ...data, quantity: hasWarehouses ? total.value : data.quantity })).post('/inventory/items', {
     preserveScroll: true,
     forceFormData: true,
     onSuccess: () => {
@@ -89,19 +114,96 @@ function submit() {
                   cols="12"
                   md="6"
                 >
-                  <AppSelect
+                  <AppCombobox
                     v-model="form.category"
-                    :items="categoryOptions"
+                    :items="categories"
                     label="الفئة"
-                    placeholder="اختر فئة العنصر"
+                    placeholder="اختر من القائمة أو اكتب فئة جديدة"
                     prepend-inner-icon="tabler-category"
                     required
                     :error-messages="form.errors.category"
                   />
                 </VCol>
 
-                <!-- 👉 الكمية -->
+                <!-- 👉 الوحدة -->
                 <VCol
+                  cols="12"
+                  md="6"
+                >
+                  <AppCombobox
+                    v-model="form.unit"
+                    :items="units"
+                    label="الوحدة"
+                    placeholder="قطعة، متر، كيلو..."
+                    :error-messages="form.errors.unit"
+                  />
+                </VCol>
+
+                <!-- 👉 الكمية لكل مخزن -->
+                <VCol
+                  v-if="hasWarehouses"
+                  cols="12"
+                >
+                  <p class="text-subtitle-1 font-weight-medium mb-2">
+                    الكمية في كل مخزن — الإجمالي: <bdi>{{ total }}</bdi>
+                  </p>
+                  <VRow
+                    v-for="(row, i) in form.stock"
+                    :key="i"
+                    dense
+                  >
+                    <VCol cols="12" sm="7">
+                      <AppSelect
+                        v-model="row.warehouse_id"
+                        :items="optionsFor(row.warehouse_id)"
+                        item-title="name"
+                        item-value="id"
+                        label="المخزن"
+                        placeholder="اختر المخزن"
+                        :error-messages="stockError(i, 'warehouse_id')"
+                      />
+                    </VCol>
+                    <VCol cols="10" sm="4">
+                      <AppTextField
+                        v-model.number="row.quantity"
+                        label="الكمية"
+                        type="number"
+                        min="0"
+                        :error-messages="stockError(i, 'quantity')"
+                      />
+                    </VCol>
+                    <VCol cols="2" sm="1" class="d-flex align-end">
+                      <VBtn
+                        icon="tabler-trash"
+                        variant="text"
+                        color="error"
+                        aria-label="حذف المخزن"
+                        :disabled="form.stock.length === 1"
+                        @click="form.stock.splice(i, 1)"
+                      />
+                    </VCol>
+                  </VRow>
+                  <div class="d-flex gap-2 flex-wrap mt-2">
+                    <VBtn
+                      variant="tonal"
+                      prepend-icon="tabler-plus"
+                      :disabled="form.stock.length >= warehouses.length"
+                      @click="form.stock.push(newRow())"
+                    >
+                      إضافة مخزن
+                    </VBtn>
+                    <VBtn
+                      variant="text"
+                      :disabled="form.stock.length >= warehouses.length"
+                      @click="addAllWarehouses"
+                    >
+                      كل المخازن
+                    </VBtn>
+                  </div>
+                </VCol>
+
+                <VCol
+                  v-else
                   cols="12"
                   md="6"
                 >
@@ -110,8 +212,6 @@ function submit() {
                     label="الكمية"
                     type="number"
                     placeholder="0"
-                    prepend-inner-icon="tabler-hash"
-                    required
                     min="0"
                     :error-messages="form.errors.quantity"
                   />
@@ -231,6 +331,7 @@ function submit() {
                     <VBtn
                       type="submit"
                       :loading="form.processing"
+                      :disabled="missingWarehouse"
                       prepend-icon="tabler-check"
                     >
                       حفظ العنصر

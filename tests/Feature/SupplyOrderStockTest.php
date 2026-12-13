@@ -107,6 +107,24 @@ class SupplyOrderStockTest extends TestCase
     }
 
     #[Test]
+    public function order_receives_only_the_shortage(): void
+    {
+        $w = $this->wh();
+        $c = $this->client();
+        $item = InventoryItem::create(['warehouse_id' => $w->id, 'name' => 'جبس', 'unit' => 'م2', 'quantity' => 100]);
+        $o = SupplyOrder::create(['tenant_id' => $this->tenant, 'client_id' => $c->id, 'number' => 'SO-S', 'status' => 'ordered', 'requested_at' => now()]);
+        $m = ClientMaterial::create(['tenant_id' => $this->tenant, 'client_id' => $c->id, 'name' => 'جبس', 'quantity' => 150, 'unit' => 'م2', 'availability' => 'partial', 'available_qty' => 100, 'supply_order_id' => $o->id]);
+        $this->assertSame(50.0, $m->fresh()->orderQty());
+
+        $o->update(['status' => 'received']);
+
+        $this->assertSame(150, $item->fresh()->quantity);
+        $this->assertSame(150, $item->fresh()->reserved_quantity);
+        $this->assertSame('available', $m->fresh()->availability);
+        $this->assertSame(50.0, $m->fresh()->orderQty()); // أمر التوريد يحتفظ بكميته بعد الاستلام
+    }
+
+    #[Test]
     public function cancelling_order_releases_reservation(): void
     {
         $w = $this->wh();
