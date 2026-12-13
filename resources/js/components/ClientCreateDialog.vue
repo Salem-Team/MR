@@ -27,6 +27,7 @@ const form = useForm({
   branch_id: props.locked_branch_id ?? props.branches[0]?.id ?? null as number | null,
   name: '',
   phone: '',
+  email: '',
   status: 'active',
   notes: '',
   unit_type: '',
@@ -73,7 +74,7 @@ const nameMissing = ref('')
 
 // خطوة كل حقل: للرجوع لأول خطأ يرجعه السيرفر
 const stepFields = [
-  ['name', 'phone', 'unit_type', 'unit_location', 'unit_finishing', 'unit_area', 'lead_status_id', 'lead_sub_status_id', 'loss_reason'],
+  ['name', 'phone', 'email', 'unit_type', 'unit_location', 'unit_finishing', 'unit_area', 'lead_status_id', 'lead_sub_status_id', 'loss_reason'],
   ['source', 'priority', 'branch_id', 'assigned_to', 'status'],
   ['notes'],
   ['follow_up_at'],
@@ -87,7 +88,7 @@ const review = computed(() => {
   const stage = props.lead_statuses.find(s => s.id === form.lead_status_id)
   const rows: Array<Array<[string, unknown]>> = [
     [
-      ['اسم العميل', form.name], ['الهاتف', form.phone],
+      ['اسم العميل', form.name], ['الهاتف', form.phone], ['البريد الإلكتروني', form.email],
       ['نوع الوحدة', form.unit_type], ['مكان الوحدة', form.unit_location], ['حالة الوحدة', form.unit_finishing], ['مساحة الوحدة', form.unit_area], ['مرحلة المتابعة', stage?.label],
       ['الحالة الفرعية', subStatuses.value.find(s => s.id === form.lead_sub_status_id)?.name],
       ['سبب الخسارة', isLostStage.value ? form.loss_reason : ''],
@@ -191,6 +192,16 @@ function submit() {
               label="الهاتف"
               placeholder="+20 123 456 7890"
               :error-messages="form.errors.phone"
+            />
+          </VCol>
+          <VCol cols="12">
+            <AppTextField
+              v-model="form.email"
+              type="email"
+              dir="ltr"
+              label="البريد الإلكتروني"
+              placeholder="name@example.com"
+              :error-messages="form.errors.email"
             />
           </VCol>
           <VCol cols="12" md="6">

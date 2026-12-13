@@ -488,7 +488,6 @@ function formatCurrency(amount: number) {
   padding: 24px;
   background-color: transparent;
   min-height: 100vh;
-  font-family: 'IBM Plex Sans Arabic', sans-serif;
 
   // Hero Section
   .dashboard-hero {

@@ -10,6 +10,7 @@ const props = withDefaults(
       branch_id?: number | null
       name: string
       phone: string | null
+      email?: string | null
       status: string
       notes: string | null
       unit_type: string | null
@@ -48,6 +49,7 @@ const form = useForm({
   branch_id: props.locked_branch_id ?? props.client.branch_id ?? null as number | null,
   name: props.client.name,
   phone: props.client.phone || '',
+  email: props.client.email || '',
   status: props.client.status,
   notes: props.client.notes || '',
   unit_type: props.client.unit_type || '',
@@ -203,6 +205,17 @@ const goBack = () => router.visit(`/leads/${props.client.id}`)
                     label="رقم الهاتف"
                     placeholder="+20 123 456 7890"
                     :error-messages="form.errors.phone"
+                  />
+                </VCol>
+
+                <VCol cols="12" md="6">
+                  <AppTextField
+                    v-model="form.email"
+                    type="email"
+                    dir="ltr"
+                    label="البريد الإلكتروني"
+                    placeholder="name@example.com"
+                    :error-messages="form.errors.email"
                   />
                 </VCol>
 

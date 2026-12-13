@@ -106,7 +106,7 @@ const save = () => router.post('/technical-office', form.value, { onError: (e) =
     <VDialog v-model="dialog" max-width="520">
       <VCard title="إضافة طلب دراسة">
         <VCardText class="d-flex flex-column gap-3">
-          <VSelect v-model="form.client_id" label="العميل" :items="eligible" item-title="name" item-value="id" :no-data-text="'لا يوجد عملاء في مرحلة الخامات بدون خامات'" :error-messages="errors.client_id || errors.materials" />
+          <VSelect v-model="form.client_id" label="العميل" :items="eligible" item-title="name" item-value="id" no-data-text="لا يوجد" :error-messages="errors.client_id || errors.materials" />
           <MaterialPicker v-model:warehouse-id="form.warehouse_id" :options="stockItems" :warehouses="warehouses" :warehouse-error="errors.warehouse_id" :name="form.name" :unit="form.unit" :error="errors.name" @select="pickStock" />
           <div class="d-flex gap-3">
             <VTextField v-model="form.unit" label="الوحدة" :error-messages="errors.unit" />

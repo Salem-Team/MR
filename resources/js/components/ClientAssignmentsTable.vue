@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { router, useForm } from '@inertiajs/vue3'
 import { computed, ref } from 'vue'
-import { formatDateTime } from '@/utils/date'
+import { formatDateTime, formatDateTimeSmart } from '@/utils/date'
+import { whatsappHref } from '@/utils/phoneLinks'
 
 interface Step { key: string; label: string; can_upload?: boolean }
 interface Assignment { stage: string; user: string | null; assigned_at: string | null; completed_at: string | null; sent?: boolean }
@@ -18,6 +19,8 @@ const props = defineProps<{
   users: Array<{ id: number; name: string }>
   documents?: Doc[]
   offerReady?: { quote: boolean; contract: boolean } | null
+  visitAt?: string | null
+  clientPhone?: string | null
 }>()
 
 // المراحل المعروضة هي visible_stages فقط؛ آخر صف لكل مرحلة هو الحالي
@@ -58,7 +61,10 @@ const reassignOpen = ref(false)
 const rewindOpen = ref(false)
 const newUser = ref<number | null>(null)
 
-const offerSent = () => post('offer-sent')
+const offerSent = () => {
+  if (confirm('سيتم إرسال عرض السعر والعقد إلى بريد العميل. متابعة؟'))
+    post('offer-sent')
+}
 const offerMissing = computed(() => !props.offerReady?.quote || !props.offerReady?.contract)
 
 // ملفات المرحلة: مستندات العميل المصنّفة باسمها (المعاينة: 2d/3d كما يشترط الخادم)؛ الخادم يحجب الملفات المالية
@@ -86,8 +92,8 @@ function removeDoc(doc: Doc) {
     upload.delete(`/leads/${props.clientId}/documents/${doc.id}`, { preserveScroll: true, preserveState: true })
 }
 
-const visitAt = ref('')
-const complete = () => post('complete', { stage: openRow.value?.key, ...(openRow.value?.key === 'booking' ? { visit_at: visitAt.value } : {}) },() => { confirmOpen.value = false })
+const visitInput = ref('')
+const complete = () => post('complete', { stage: openRow.value?.key, ...(openRow.value?.key === 'booking' ? { visit_at: visitInput.value } : {}) },() => { confirmOpen.value = false })
 const reassign = () => post('reassign', { user_id: newUser.value }, () => { reassignOpen.value = false; newUser.value = null })
 const rewind = () => post('rewind', { stage: prevStage.value?.key }, () => { rewindOpen.value = false })
 </script>
@@ -122,6 +128,10 @@ const rewind = () => post('rewind', { stage: prevStage.value?.key }, () => { rew
         </VChip>
       </div>
 
+      <VAlert v-if="error && !confirmOpen && !reassignOpen && !rewindOpen" type="error" variant="tonal" density="compact" class="mb-3" role="alert">
+        {{ error }}
+      </VAlert>
+
       <VTable density="comfortable">
         <thead>
           <tr>
@@ -137,6 +147,9 @@ const rewind = () => post('rewind', { stage: prevStage.value?.key }, () => { rew
           <tr v-for="r in rows" :key="r.key">
             <td class="font-weight-medium">
               {{ r.label }}
+              <div v-if="visitAt && (r.key === 'booking' || r.key === 'visit')" class="text-caption text-primary">
+                موعد المعاينة: {{ formatDateTimeSmart(visitAt) }}
+              </div>
             </td>
             <td>{{ r.a?.user ?? '—' }}</td>
             <td>{{ r.a?.assigned_at ? formatDateTime(r.a.assigned_at) : '—' }}</td>
@@ -147,13 +160,16 @@ const rewind = () => post('rewind', { stage: prevStage.value?.key }, () => { rew
               </VChip>
               <template v-if="r.key === 'offer' && r.status === 'open' && canWorkflow">
                 <VBtn v-if="!r.a?.sent" size="x-small" color="primary" variant="tonal" class="ms-2" :disabled="offerMissing" :loading="busy" @click="offerSent">
-                  تم الإرسال للعميل
+                  إرسال للعميل بالبريد
                 </VBtn>
                 <VChip v-else size="x-small" color="success" variant="tonal" class="ms-2">
                   تم الإرسال
                 </VChip>
+                <VBtn v-if="whatsappHref(clientPhone)" :href="whatsappHref(clientPhone) ?? undefined" target="_blank" rel="noopener" size="x-small" color="success" variant="text" prepend-icon="tabler-brand-whatsapp" class="ms-2">
+                  واتساب
+                </VBtn>
                 <div v-if="offerMissing && !r.a?.sent" class="text-caption text-medium-emphasis">
-                  أضف عرض سعر وعقداً أولاً
+                  أضف عرض سعر بإجمالي أكبر من صفر وعقداً أولاً
                 </div>
               </template>
             </td>
@@ -207,7 +223,7 @@ const rewind = () => post('rewind', { stage: prevStage.value?.key }, () => { rew
       <VCard title="تأكيد إنهاء المرحلة">
         <VCardText>هل خلصت مرحلة «{{ openRow?.label }}»؟ سيتم نقل العميل للمرحلة التالية.</VCardText>
         <VCardText v-if="openRow?.key === 'booking'" class="pt-0">
-          <AppDateTimePicker v-model="visitAt" aria-label="موعد المعاينة" placeholder="موعد المعاينة" prepend-inner-icon="tabler-calendar-event" />
+          <AppDateTimePicker v-model="visitInput" :config="{ enableTime: true, dateFormat: 'Y-m-d H:i' }" aria-label="موعد المعاينة" placeholder="موعد المعاينة" prepend-inner-icon="tabler-calendar-event" />
         </VCardText>
         <VCardText v-if="error" class="pt-0">
           <VAlert type="error" variant="tonal" density="compact">

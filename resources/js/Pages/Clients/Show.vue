@@ -151,11 +151,12 @@ const props = defineProps<{
   loss_reasons?: string[]
   sources?: string[]
   priorities?: string[]
-  workflow?: { steps: Array<{ key: string; label: string; can_upload?: boolean }>; assignments: Array<{ stage: string; user: string | null; assigned_at: string | null; completed_at: string | null; sent?: boolean }>; offer_ready?: { quote: boolean; contract: boolean } | null }
+  workflow?: { steps: Array<{ key: string; label: string; can_upload?: boolean }>; assignments: Array<{ stage: string; user: string | null; assigned_at: string | null; completed_at: string | null; sent?: boolean }>; offer_ready?: { quote: boolean; contract: boolean } | null; current_stage_label?: string | null; visit_at?: string | null }
   visible_stages?: string[]
   can_workflow?: boolean
   can_start_journey?: boolean
   can_manage_workflow?: boolean
+  can_assign?: boolean
 }>()
 const isActivityDialogVisible = ref(false)
 const actionInitialType = ref<string | null>(null)
@@ -926,6 +927,9 @@ async function toggleQualified(qualified: boolean) {
               <VChip :color="getStatusColor(client.status)" size="small" variant="tonal">
                 {{ client.status_label }}
               </VChip>
+              <VChip v-if="workflow?.current_stage_label" size="small" variant="tonal" prepend-icon="tabler-route" :color="workflow.current_stage_label === 'مكتمل' ? 'success' : 'primary'">
+                رحلة العميل: {{ workflow.current_stage_label }}
+              </VChip>
               <BranchChip v-if="client.branch" :branch="client.branch" />
               <VChip v-for="name in client.project_names || []" :key="name" size="small" variant="tonal" prepend-icon="tabler-folder">
                 {{ name }}
@@ -948,7 +952,7 @@ async function toggleQualified(qualified: boolean) {
             <VBtn variant="tonal" color="warning" prepend-icon="tabler-calendar-plus" @click="openActionDrawer('متابعة')">
               متابعة
             </VBtn>
-            <VBtn variant="tonal" color="info" prepend-icon="tabler-user-plus" @click="openAssign">
+            <VBtn v-if="can_assign" variant="tonal" color="info" prepend-icon="tabler-user-plus" @click="openAssign">
               إسناد
             </VBtn>
             <VBtn variant="tonal" color="primary" prepend-icon="tabler-arrows-exchange" @click="openStage">
@@ -1256,6 +1260,8 @@ async function toggleQualified(qualified: boolean) {
         <VWindowItem value="journey">
           <VCardText class="client-tab-content pa-4 pa-sm-6 pa-md-8">
             <ClientAssignmentsTable
+              :visit-at="workflow?.visit_at"
+              :client-phone="client.phone"
               :client-id="client.id"
               :steps="workflow?.steps ?? []"
               :assignments="workflow?.assignments ?? []"
@@ -2496,6 +2502,7 @@ async function toggleQualified(qualified: boolean) {
       :priorities="priorities"
       :assigned-to="client.assigned_to ?? null"
       :users="sales_owners ?? []"
+      :can-assign="can_assign"
     />
 
     <VDialog v-model="isAssignOpen" max-width="460">

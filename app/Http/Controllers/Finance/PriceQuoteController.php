@@ -344,6 +344,24 @@ class PriceQuoteController extends Controller
         );
     }
 
+    /** بايتات PDF للعرض (نفس قالب التصدير) لإرفاقها بالبريد. */
+    public function pdfBytes(PriceQuote $priceQuote): string
+    {
+        $data = $this->buildPriceQuoteExportPayload($priceQuote) + [
+            'office_name' => (string) branding()->displayName(),
+            'generatedAt' => now()->format('Y-m-d H:i'),
+            'logo_data_uri' => $this->exportLogoDataUri(),
+            'autoprint' => false,
+            'doc_context_label' => 'وثيقة PDF',
+        ];
+
+        return PdfExportHelper::printQualityBytes(
+            'exports.price-quote-print',
+            $data,
+            static fn (): string => PdfExportHelper::generatePdf('exports.price-quote-pdf', $data)->output(),
+        );
+    }
+
     public function destroy(PriceQuote $priceQuote)
     {
         $this->authorize('finance.price_quotes.delete');
@@ -403,14 +421,27 @@ class PriceQuoteController extends Controller
             }
         }
 
+        $items = array_values($validated['items']);
+        $columnList = collect($columns ?? []);
+        $descriptionKey = ($columnList->firstWhere('key', 'description') ?? $columnList->firstWhere('kind', 'text'))['key'] ?? 'description';
+        foreach ($items as $item) {
+            if (! is_scalar($item[$descriptionKey] ?? null) || trim((string) $item[$descriptionKey]) === '') {
+                throw ValidationException::withMessages(['items' => 'أدخل وصف البند لكل سطر في الجدول.']);
+            }
+        }
+        $documentTaxRate = (float) ($validated['document_tax_rate'] ?? \App\Models\ModuleSetting::get('estimation.default_tax_rate', 0));
+        if (app(PriceQuoteCalculationService::class)->compute($columns, $items, $taxEnabled, $taxMode, $documentTaxRate)['total'] <= 0) {
+            throw ValidationException::withMessages(['items' => 'إجمالي عرض السعر يجب أن يكون أكبر من صفر.']);
+        }
+
         return [
             'client_id' => (int) $validated['client_id'],
             'currency' => $validated['currency'],
             'columns' => $columns,
-            'items' => array_values($validated['items']),
+            'items' => $items,
             'tax_enabled' => $taxEnabled,
             'tax_mode' => $taxMode,
-            'document_tax_rate' => (float) ($validated['document_tax_rate'] ?? \App\Models\ModuleSetting::get('estimation.default_tax_rate', 0)),
+            'document_tax_rate' => $documentTaxRate,
             'status' => $validated['status'] ?? 'draft',
             'quote_date' => $validated['quote_date'],
             'expiry_date' => $validated['expiry_date'] ?? null,

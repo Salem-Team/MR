@@ -94,7 +94,7 @@ class UserSeeder extends Seeder
                 ], $tenantAttrs)
             );
 
-            foreach (['sales' => ['qa.sales@demo.com', 'sales', 'مبيعات تجريبي'], 'technical_office' => ['qa.tech@demo.com', 'tech-office', 'مكتب فني تجريبي']] as $role => [$email, $password, $name]) {
+            foreach (['sales' => ['qa.sales@demo.com', 'sales', 'مبيعات تجريبي'], 'technical_office' => ['qa.tech@demo.com', 'tech-office', 'مكتب فني تجريبي'], 'site_engineer' => ['qa.engineer@demo.com', 'engineer', 'مهندس معاينة تجريبي'], 'accountant' => ['qa.finance@demo.com', 'finance', 'مالية تجريبي']] as $role => [$email, $password, $name]) {
                 User::updateOrCreate(['email' => $email], array_merge([
                     'name' => $name, 'password' => Hash::make($password), 'role' => $role, 'status' => 'active', 'email_verified_at' => now(),
                 ], $tenantAttrs));

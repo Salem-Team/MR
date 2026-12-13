@@ -65,7 +65,7 @@ const shipmentConfig = {
       vertical: 0,
     },
     fontSize: '15px',
-    fontFamily: 'Open Sans',
+    fontFamily: 'inherit',
     fontWeight: 400,
     labels: {
       colors: headingColor,

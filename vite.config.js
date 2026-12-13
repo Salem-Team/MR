@@ -355,7 +355,7 @@ export default defineConfig(({ command }) => {
         '@validators': fileURLToPath(new URL('./resources/js/@core/utils/validators.ts', import.meta.url)),
         // Explicit full build: unplugin-vue-i18n may still set alias; this matches `runtimeOnly: false` above.
         'vue-i18n': fileURLToPath(new URL('./node_modules/vue-i18n/dist/vue-i18n.esm-bundler.js', import.meta.url)),
-        'vuetify/styles': fileURLToPath(new URL('./node_modules/vuetify/lib/styles/main.sass', import.meta.url)),
+        'vuetify/styles': fileURLToPath(new URL('./resources/assets/styles/vuetify-base.scss', import.meta.url)),
         // كل VSelect في المشروع يدعم البحث — الاستيراد الأصلي من vuetify/components/VSelect/VSelect
         'vuetify/components/VSelect': fileURLToPath(new URL('./resources/js/shims/VSelect.ts', import.meta.url)),
         // ApexCharts crashes on invalid color strings; all `vue3-apexcharts` imports use SafeVueApexCharts

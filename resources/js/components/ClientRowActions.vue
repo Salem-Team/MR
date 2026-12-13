@@ -13,6 +13,7 @@ export interface ClientRowActionsClient {
 const props = defineProps<{
   client: ClientRowActionsClient
   canEdit?: boolean
+  canAssign?: boolean
   canDelete?: boolean
   salesUsers?: Array<{ id: number; name: string }>
   dense?: boolean
@@ -125,7 +126,7 @@ function callClient() {
     </VBtn>
 
     <VMenu
-      v-if="canEdit && !dense"
+      v-if="canAssign && !dense"
       location="bottom"
     >
       <template #activator="{ props: menuProps }">

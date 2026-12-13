@@ -7,10 +7,6 @@ const show = ref(false)
 const message = ref('')
 const isError = ref(false)
 
-let lastFlashFingerprint = ''
-let lastFlashAt = 0
-const FLASH_DEDUPE_MS = 2500
-
 watch(
   () => page.props.flash as { success?: string; error?: string; export_feedback?: boolean | null },
   (flash) => {
@@ -21,15 +17,7 @@ watch(
     }
     const val = flash?.success ?? flash?.error
     if (val) {
-      const text = String(val).trim()
-      const kind = flash?.error ? 'e' : 's'
-      const fp = `${kind}:${text}`
-      const now = Date.now()
-      if (fp === lastFlashFingerprint && now - lastFlashAt < FLASH_DEDUPE_MS)
-        return
-      lastFlashFingerprint = fp
-      lastFlashAt = now
-      message.value = text
+      message.value = String(val).trim()
       isError.value = !!flash?.error
       show.value = true
     }
@@ -37,7 +25,8 @@ watch(
       show.value = false
     }
   },
-  { immediate: true, deep: true },
+  // لا deep: التحديث الجزئي يبقي نفس كائن flash، ومع deep كان يعيد عرض نفس الرسالة
+  { immediate: true },
 )
 
 watch(show, (visible) => {

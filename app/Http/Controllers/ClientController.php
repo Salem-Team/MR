@@ -60,7 +60,8 @@ class ClientController extends Controller
             'delete' => 'clients.delete',
         ]);
         // crudCan يعيد create/edit/delete فقط
-        $data['areas'] = CrmOption::names('area');
+        $data['can']['assign'] = $data['can']['edit'] && $this->mayReassign($request->user());
+        $data['areas'] = $this->clientService->areaOptions();
 
         return Inertia::render('Clients/Index', $data);
     }
@@ -423,6 +424,7 @@ class ClientController extends Controller
             'workflow' => $this->workflowPayload($client, $user),
             'visible_stages' => app(ClientWorkflowService::class)->visibleStages($user),
             'can_workflow' => $user->isSuperAdminOrAdmin() || $client->assignments()->whereNull('completed_at')->where('user_id', $user->id)->exists(),
+            'can_assign' => Gate::allows('update', $client) && $this->mayReassign($user),
             'can_manage_workflow' => (bool) $user->isSuperAdminOrAdmin(),
             'can_start_journey' => $user->isSuperAdminOrAdmin() && ! $client->assignments()->exists(),
             'sales_owners' => Gate::allows('update', $client) ? $this->salesOwners($client) : [],
@@ -538,6 +540,12 @@ class ClientController extends Controller
     }
 
     /** @return array{lead_statuses: mixed, sales_users: mixed, crm_options: array<string, array<int, string>>} */
+    /** نفس شرط مسار الإسناد؛ يُستخدم لإظهار الزر ولحماية الطلب. */
+    private function mayReassign(User $user): bool
+    {
+        return $user->isSuperAdminOrAdmin() || $user->hasPermission('workflow.reassign');
+    }
+
     private function leadStageFormData(): array
     {
         return [
@@ -547,7 +555,7 @@ class ClientController extends Controller
                 'lead_source' => CrmOption::names('lead_source'),
                 'loss_reason' => CrmOption::names('loss_reason'),
                 'priority' => CrmOption::names('priority'),
-                'area' => CrmOption::names('area'),
+                'area' => $this->clientService->areaOptions(),
                 'unit_type' => CrmOption::names('unit_type'),
                 'unit_finishing' => CrmOption::names('unit_finishing'),
             ],
@@ -571,7 +579,7 @@ class ClientController extends Controller
     public function assign(Request $request, Client $client): RedirectResponse
     {
         $this->authorize('update', $client);
-        abort_unless($request->user()->isSuperAdminOrAdmin() || $request->user()->hasPermission('workflow.reassign'), 403); // نفس قيد إعادة تعيين الرحلة
+        abort_unless($this->mayReassign($request->user()), 403); // نفس قيد إعادة تعيين الرحلة
         $data = $request->validate([
             'assigned_to' => ['nullable', Rule::exists('users', 'id')->where('tenant_id', $request->user()->tenant_id)],
         ]);
@@ -612,7 +620,7 @@ class ClientController extends Controller
         $this->authorize('view', $client);
         $data = $request->validate([
             'stage' => ['nullable', Rule::in(array_keys(ClientWorkflowService::STAGES))],
-            'visit_at' => ['nullable', 'date'],
+            'visit_at' => ['nullable', 'date_format:Y-m-d H:i'],
         ]);
 
         $openStage = $data['stage'] ?? \App\Models\ClientAssignment::query()->where('client_id', $client->id)->whereNull('completed_at')->value('stage');
@@ -787,7 +795,10 @@ class ClientController extends Controller
                 'completed_at' => $a->completed_at?->toIso8601String(),
                 'sent' => ! empty($a->meta['sent_to_client']),
             ])->all(),
-            'offer_ready' => in_array('offer', $visible, true) ? ['quote' => $client->priceQuotes()->exists(), 'contract' => $client->contracts()->exists()] : null,
+            'current_stage' => $stage = ClientWorkflowService::currentStage($client->assignments()->get()),
+            'current_stage_label' => $stage === 'done' ? 'مكتمل' : (ClientWorkflowService::LABELS[$stage] ?? null),
+            'visit_at' => $client->assignments()->where('stage', 'booking')->latest('id')->first()?->meta['visit_at'] ?? null,
+            'offer_ready' => in_array('offer', $visible, true) ? ['quote' => app(ClientWorkflowService::class)->offerQuote($client) !== null, 'contract' => $client->contracts()->exists()] : null,
         ];
     }
 

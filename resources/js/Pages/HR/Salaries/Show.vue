@@ -316,7 +316,6 @@ const totalDeductionsTotal = props.salary.deductions + (props.salary.breakdown?.
   padding: 24px;
   background-color: transparent;
   min-height: 100vh;
-  font-family: 'IBM Plex Sans Arabic', sans-serif;
 
   // Hero Section
   .dashboard-hero {

@@ -83,7 +83,7 @@ const chartConfigs = computed(() => {
             fontSize: '15px',
             colors: [legendColor],
             fontWeight: '600',
-            fontFamily: 'Public Sans',
+            fontFamily: 'inherit',
           },
         },
         legend: {
@@ -105,7 +105,7 @@ const chartConfigs = computed(() => {
             style: {
               colors: labelColor,
               fontSize: '13px',
-              fontFamily: 'Public Sans',
+              fontFamily: 'inherit',
             },
           },
         },
@@ -118,7 +118,7 @@ const chartConfigs = computed(() => {
             style: {
               fontSize: '13px',
               colors: labelColor,
-              fontFamily: 'Public Sans',
+              fontFamily: 'inherit',
             },
             min: 0,
             max: maxValue,
@@ -215,7 +215,7 @@ const chartConfigs = computed(() => {
             fontSize: '15px',
             colors: [legendColor],
             fontWeight: '600',
-            fontFamily: 'Public Sans',
+            fontFamily: 'inherit',
           },
         },
         legend: {
@@ -237,7 +237,7 @@ const chartConfigs = computed(() => {
             style: {
               colors: labelColor,
               fontSize: '13px',
-              fontFamily: 'Public Sans',
+              fontFamily: 'inherit',
             },
           },
         },
@@ -250,7 +250,7 @@ const chartConfigs = computed(() => {
             style: {
               fontSize: '13px',
               colors: labelColor,
-              fontFamily: 'Public Sans',
+              fontFamily: 'inherit',
             },
             min: 0,
             max: maxValue,
@@ -346,7 +346,7 @@ const chartConfigs = computed(() => {
             fontSize: '15px',
             colors: [legendColor],
             fontWeight: '600',
-            fontFamily: 'Public Sans',
+            fontFamily: 'inherit',
           },
         },
         legend: {
@@ -368,7 +368,7 @@ const chartConfigs = computed(() => {
             style: {
               colors: labelColor,
               fontSize: '13px',
-              fontFamily: 'Public Sans',
+              fontFamily: 'inherit',
             },
           },
         },
@@ -381,7 +381,7 @@ const chartConfigs = computed(() => {
             style: {
               fontSize: '13px',
               colors: labelColor,
-              fontFamily: 'Public Sans',
+              fontFamily: 'inherit',
             },
             min: 0,
             max: maxValue,
@@ -477,7 +477,7 @@ const chartConfigs = computed(() => {
             fontSize: '15px',
             colors: [legendColor],
             fontWeight: '600',
-            fontFamily: 'Public Sans',
+            fontFamily: 'inherit',
           },
         },
         legend: {
@@ -499,7 +499,7 @@ const chartConfigs = computed(() => {
             style: {
               colors: labelColor,
               fontSize: '13px',
-              fontFamily: 'Public Sans',
+              fontFamily: 'inherit',
             },
           },
         },
@@ -512,7 +512,7 @@ const chartConfigs = computed(() => {
             style: {
               fontSize: '13px',
               colors: labelColor,
-              fontFamily: 'Public Sans',
+              fontFamily: 'inherit',
             },
             min: 0,
             max: maxValue,

@@ -1,0 +1,2 @@
+// vuetify/styles bypasses the plugin's configFile, so pass the app font here (else typography classes get Roboto).
+@use '../../../node_modules/vuetify/lib/styles/main.sass' with ($body-font-family: var(--ds-font-family));

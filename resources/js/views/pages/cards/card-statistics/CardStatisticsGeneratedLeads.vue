@@ -71,7 +71,7 @@ const chartOptions = computed(() => {
             show: true,
             value: {
               fontSize: '1.375rem',
-              fontFamily: 'Public Sans',
+              fontFamily: 'inherit',
               color: headingColor,
               fontWeight: 600,
               offsetY: -15,
@@ -81,7 +81,7 @@ const chartOptions = computed(() => {
             },
             name: {
               offsetY: 20,
-              fontFamily: 'Public Sans',
+              fontFamily: 'inherit',
             },
             total: {
               show: true,
@@ -89,7 +89,7 @@ const chartOptions = computed(() => {
               color: currentTheme.success,
               fontSize: '.8125rem',
               label: 'Total',
-              fontFamily: 'Public Sans',
+              fontFamily: 'inherit',
               formatter() {
                 return '184'
               },

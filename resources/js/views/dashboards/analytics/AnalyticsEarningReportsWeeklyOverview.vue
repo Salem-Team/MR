@@ -68,7 +68,7 @@ const chartOptions = computed(() => {
         style: {
           colors: `rgba(${hexToRgb(currentTheme['on-surface'])},${variableTheme['disabled-opacity']})`,
           fontSize: '13px',
-          fontFamily: 'Public Sans',
+          fontFamily: 'inherit',
         },
       },
     },

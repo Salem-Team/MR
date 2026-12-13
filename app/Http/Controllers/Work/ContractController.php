@@ -768,7 +768,7 @@ class ContractController extends Controller
     /**
      * PDF العقد بجودة الطباعة (Chromium) مع تراجع مضمون إلى DomPDF.
      */
-    private function contractPdfBytes(Contract $contract): string
+    public function contractPdfBytes(Contract $contract): string
     {
         $p = static function ($text) {
             if ($text === null || $text === '') {

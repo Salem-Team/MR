@@ -2,6 +2,10 @@
 
 namespace App\Services;
 
+use App\Http\Controllers\Finance\PriceQuoteController;
+use App\Http\Controllers\Work\ContractController;
+use App\Mail\ClientOfferMail;
+use App\Models\Finance\PriceQuote;
 use App\Models\Client;
 use App\Models\ClientActivity;
 use App\Models\ClientAssignment;
@@ -9,6 +13,7 @@ use App\Models\ClientDocument;
 use App\Models\User;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Mail;
 use Illuminate\Validation\ValidationException;
 
 /** كل قواعد انتقال رحلة العميل والتعيين التلقائي؛ المتحكمات تناديها فقط. */
@@ -79,11 +84,31 @@ class ClientWorkflowService
             if (! empty($open->meta['sent_to_client'])) {
                 return $open;
             }
-            if (! $c->priceQuotes()->exists() || ! $c->contracts()->exists()) {
-                throw ValidationException::withMessages(['stage' => 'أضف عرض سعر وعقداً أولاً']);
+            $quote = $this->offerQuote($c);
+            $contract = $c->contracts()->latest('id')->first();
+            if (! $quote || ! $contract) {
+                throw ValidationException::withMessages(['stage' => 'أضف عرض سعر بإجمالي أكبر من صفر وعقداً أولاً']);
+            }
+            if (blank($c->email)) {
+                throw ValidationException::withMessages(['stage' => 'لا يوجد بريد إلكتروني للعميل. أضف البريد من «تعديل» ثم أعد الإرسال']);
+            }
+            // shortcut: يولّد الـ PDF ويرسل داخل المعاملة (قفل العميل ثوانٍ)؛ انقله لطابور عند ضغط الاستخدام.
+            try {
+                Mail::to($c->email)->send(new ClientOfferMail(
+                    $quote,
+                    $contract,
+                    app(PriceQuoteController::class)->pdfBytes($quote),
+                    app(ContractController::class)->contractPdfBytes($contract),
+                ));
+            } catch (\Throwable $e) {
+                report($e);
+                throw ValidationException::withMessages(['stage' => 'تعذّر إرسال البريد للعميل، لم يتم تأكيد الإرسال. حاول مرة أخرى']);
+            }
+            if ($quote->status === 'draft') {
+                $quote->update(['status' => 'sent']);
             }
             $open->update(['meta' => [...($open->meta ?? []), 'sent_to_client' => true, 'quote_sent_at' => now()->toIso8601String(), 'sent_by' => $by->id]]);
-            $this->log($c, $by, 'أكد إرسال العرض والعقد للعميل');
+            $this->log($c, $by, 'أرسل عرض السعر والعقد بالبريد إلى '.$c->email);
 
             return $open;
         });
@@ -103,7 +128,7 @@ class ClientWorkflowService
         }
         $area = trim((string) $c->unit_location);
 
-        return $area === '' ? null : $q->get()->first(fn (User $u) => in_array($area, $u->areas, true));
+        return $area === '' ? null : $q->get()->first(fn (User $u) => in_array($area, array_map('trim', $u->areas), true));
     }
 
     public function reassign(Client $c, User $to, User $by): void
@@ -153,6 +178,33 @@ class ClientWorkflowService
         });
     }
 
+    /** أحدث عرض سعر للعميل بشرط أن يكون إجماليه أكبر من صفر. */
+    public function offerQuote(Client $c): ?PriceQuote
+    {
+        $quote = $c->priceQuotes()->latest('id')->first();
+
+        return $quote && (float) $quote->total > 0 ? $quote : null;
+    }
+
+    /**
+     * مرحلة الرحلة الحالية من صفوف العميل: مفتاح المرحلة، أو done عند اكتمالها، أو null.
+     *
+     * @param  \Illuminate\Support\Collection<int, ClientAssignment>  $assignments
+     */
+    public static function currentStage($assignments): ?string
+    {
+        $last = $assignments->sortBy('id')->last();
+        if (! $last) {
+            return null;
+        }
+        if (! $last->completed_at) {
+            return $last->stage;
+        }
+
+        // صف «العرض» المغلق بلا إرسال يعني إغلاقاً بالخسارة لا اكتمالاً
+        return $last->stage === 'offer' && ! empty($last->meta['sent_to_client']) ? 'done' : null;
+    }
+
     public function assertCanComplete(Client $c, ClientAssignment $open): void
     {
         $fail = fn (string $m) => throw ValidationException::withMessages(['stage' => $m]);
@@ -164,8 +216,8 @@ class ClientWorkflowService
             'visit' => ! ClientDocument::query()->where('client_id', $c->id)->whereIn('file_type', ['2d', '3d'])->exists()
                 && $fail('ارفع ملف تصميم 2D أو 3D واحد على الأقل'),
             'materials' => $this->assertMaterials($c, $fail),
-            'offer' => (! $c->priceQuotes()->exists() || ! $c->contracts()->exists() || empty($open->meta['sent_to_client']))
-                && $fail('أضف عرض سعر وعقداً وأكد إرسالهما للعميل'),
+            'offer' => (! $this->offerQuote($c) || ! $c->contracts()->exists() || empty($open->meta['sent_to_client']))
+                && $fail('أضف عرض سعر بإجمالي أكبر من صفر وعقداً وأكد إرسالهما للعميل'),
         };
     }
 

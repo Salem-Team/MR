@@ -87,7 +87,7 @@ const chartOptions = computed(() => {
           colors: labelColor,
           fontSize: '11px',
           fontWeight: 600,
-          fontFamily: 'Public Sans',
+          fontFamily: 'inherit',
         },
         offsetY: 4,
       },

@@ -22,6 +22,7 @@ const props = defineProps<{
   sources?: string[]
   priorities?: string[]
   assignedTo?: number | null
+  canAssign?: boolean
   users?: Array<{ id: number; name: string }>
 }>()
 
@@ -501,7 +502,7 @@ function save(completeDeal = false) {
                   clearable
                   hide-details="auto"
                   :loading="patching === 'assigned_to'"
-                  :disabled="!!patching"
+                  :disabled="!!patching || !canAssign"
                   :error-messages="patchErrors.assigned_to"
                   @update:model-value="patchClient('assign', 'assigned_to', $event)"
                 />

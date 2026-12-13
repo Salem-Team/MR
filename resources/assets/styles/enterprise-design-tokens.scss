@@ -60,10 +60,11 @@
   --ds-sidebar-avatar-gradient-end: rgba(var(--brand-primary-rgb, 28, 117, 188), 0.85);
 
   // ─── Typography hierarchy (H1 / H2 / H3 / Body / Caption) ───
-  --ds-font-heading: "Poppins", "Cairo", sans-serif;
+  --ds-font-family: "Cairo", system-ui, sans-serif; /* the one app font — change it here */
+  --ds-font-heading: var(--ds-font-family);
   /* Family stack — NOT `--ds-font-body` (reserved for body *font size* in @core design-system) */
-  --ds-font-family-body: "Inter", "Cairo", sans-serif;
-  --ds-font-arabic: "Cairo", sans-serif;
+  --ds-font-family-body: var(--ds-font-family);
+  --ds-font-arabic: var(--ds-font-family);
   --ds-line-height-body: 1.6;
   --ds-line-height-tight: 1.25;
   --ds-line-height-normal: 1.5;
@@ -370,7 +371,12 @@ html[dir="rtl"],
   line-height: var(--ds-line-height-body);
 }
 body {
+  font-family: var(--ds-font-family);
   line-height: var(--ds-line-height-body);
+}
+// Letter-spacing distorts joined Arabic letters and makes the same font look like several.
+[dir="rtl"] * {
+  letter-spacing: normal !important;
 }
 .v-application {
   font-family: var(--ds-font-family-body), sans-serif;

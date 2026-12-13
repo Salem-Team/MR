@@ -173,7 +173,7 @@ function submit() {
               v-if="form.hasErrors"
               class="text-error text-caption mt-2"
             >
-              {{ form.errors.columns?.[0] || form.errors.items?.[0] || form.errors.tax_mode || '' }}
+              {{ form.errors.columns || form.errors.items || form.errors.tax_mode || '' }}
             </div>
 
             <div class="d-flex flex-wrap gap-3 mt-6">

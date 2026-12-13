@@ -185,7 +185,7 @@ const chartOptions = computed(() => {
           colors: labelColor,
           fontSize: '11px',
           fontWeight: 700,
-          fontFamily: 'Public Sans',
+          fontFamily: 'inherit',
         },
         offsetY: 2,
       },
@@ -209,7 +209,7 @@ const chartOptions = computed(() => {
       theme: 'dark',
       style: {
         fontSize: '12px',
-        fontFamily: 'Public Sans',
+        fontFamily: 'inherit',
       },
       x: {
         show: true,

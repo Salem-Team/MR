@@ -37,6 +37,7 @@ class ClientService
             'branch:id,name',
             'leadStatus:id,name,color',
             'assignee:id,name',
+            'assignments:id,client_id,stage,completed_at,meta',
         ]);
 
         $user = $request->user();
@@ -82,6 +83,13 @@ class ClientService
                 $client->initials = '';
             }
 
+            $stage = ClientWorkflowService::currentStage($client->assignments);
+            $client->setAttribute('workflow_stage_label', $stage === 'done' ? 'مكتمل' : (ClientWorkflowService::LABELS[$stage] ?? null));
+            $client->setAttribute('visit_at', $stage === 'visit'
+                ? ($client->assignments->where('stage', 'booking')->sortBy('id')->last()?->meta['visit_at'] ?? null)
+                : null);
+            $client->unsetRelation('assignments');
+
             return $client;
         });
 
@@ -122,7 +130,7 @@ class ClientService
             ),
             // shortcut: الكانبان يعرض أول 300 عميل في المراحل؛ ارفع الحد أو فلتر بالبحث عند تجاوزه.
             'kanban_clients' => $kanbanClients,
-            'filters' => $request->only(['search', 'status', 'lead_status_id', 'qualified', 'view', 'branch_id', 'government_entity', 'segment', 'assigned_to', 'source', 'priority', 'created', 'sort', 'direction']),
+            'filters' => $request->only(['search', 'status', 'lead_status_id', 'qualified', 'view', 'branch_id', 'government_entity', 'segment', 'assigned_to', 'source', 'priority', 'created', 'area', 'stage', 'sort', 'direction']),
             'governmentEntityFilterOptions' => $governmentEntityFilterOptions,
             'branches' => Branch::query()
                 ->select('id', 'name')
@@ -140,6 +148,19 @@ class ClientService
         ];
     }
 
+    /** مناطق القائمة مع مناطق مهندسي الموقع، حتى يطابق الاختيار إسناد المعاينة. */
+    public function areaOptions(): array
+    {
+        $engineerAreas = \App\Models\User::query()
+            ->where('tenant_id', auth()->user()?->tenant_id)
+            ->where('role', ClientWorkflowService::STAGES['visit'])
+            ->where('status', 'active')
+            ->get(['id', 'areas'])
+            ->flatMap(fn ($u) => array_map('trim', $u->areas));
+
+        return collect(CrmOption::names('area'))->merge($engineerAreas)->filter()->unique()->values()->all();
+    }
+
     /** فلاتر لوحة الفهرس (الفهرس والتصدير)؛ القيم غير المعروفة تُتجاهل. */
     public static function applyPanelFilters(Builder $query, array $params): void
     {
@@ -154,6 +175,18 @@ class ClientService
             if ($value !== '' && CrmOption::query()->where('type', $type)->where('name', $value)->exists()) {
                 $query->where('clients.'.$column, $value);
             }
+        }
+
+        if (($area = trim((string) ($params['area'] ?? ''))) !== '') {
+            $query->where('clients.unit_location', $area);
+        }
+
+        $stage = (string) ($params['stage'] ?? '');
+        if (isset(ClientWorkflowService::STAGES[$stage])) {
+            $query->whereHas('assignments', fn ($q) => $q->whereNull('completed_at')->where('stage', $stage));
+        } elseif ($stage === 'done') {
+            $query->whereDoesntHave('assignments', fn ($q) => $q->whereNull('completed_at'))
+                ->whereHas('assignments', fn ($q) => $q->where('stage', 'offer')->where('meta->sent_to_client', true));
         }
 
         $range = match ($params['created'] ?? null) {

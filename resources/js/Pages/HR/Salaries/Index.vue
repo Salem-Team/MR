@@ -1017,7 +1017,6 @@ watch(
   padding-inline: clamp(0.75rem, 2.5vw, 1.5rem);
   padding-block: clamp(0.5rem, 1.5vw, 1.25rem);
   background-color: transparent;
-  font-family: 'IBM Plex Sans Arabic', sans-serif;
 
   .status-badge-inline {
     display: inline-flex;

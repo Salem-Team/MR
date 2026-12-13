@@ -609,7 +609,6 @@ function getTransactionColor(type: string) {
   padding: 16px;
   background-color: transparent;
   min-height: 100vh;
-  font-family: 'IBM Plex Sans Arabic', sans-serif;
 }
 
 @media (min-width: 600px) {

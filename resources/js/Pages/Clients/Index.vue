@@ -11,6 +11,7 @@ import ClientRowActions from '@/components/ClientRowActions.vue'
 import CrmPagination from '@/components/crm/CrmPagination.vue'
 import { normalizePhoneDigits, telHref, whatsappHref } from '@/utils/phoneLinks'
 import { type ListExportFormat, goListExport } from '@/utils/listExport'
+import { formatDateTimeSmart } from '@/utils/date'
 
 const props = withDefaults(
   defineProps<{
@@ -38,6 +39,8 @@ const props = withDefaults(
       government_entity?: string
       lead_status_id?: string | number
       qualified?: string | number
+      area?: string
+      stage?: string
       sort?: string
       direction?: string
     }
@@ -53,12 +56,14 @@ const props = withDefaults(
     priorities?: string[]
     unit_types?: string[]
     unit_finishings?: string[]
+    areas?: string[]
     /** صلاحيات من الباكند (مصدر الحقيقة — السوبر أدمن يأخذ true من السيرفر) */
     can?: {
       create?: boolean
       edit?: boolean
       delete?: boolean
       manage_lead_statuses?: boolean
+      assign?: boolean
     }
   }>(),
   {
@@ -107,6 +112,8 @@ interface ClientRow {
   unit_area?: string | null
   notes?: string | null
   follow_up_at?: string | null
+  workflow_stage_label?: string | null
+  visit_at?: string | null
 }
 
 /** رقم العميل المعروض (1-based) — نفس الرقم في التصدير وسجل العملاء */
@@ -118,6 +125,8 @@ const { canCreate, canEdit, canDelete } = useCrudCan(
   { create: 'clients.create', edit: 'clients.edit', delete: 'clients.delete' },
   () => props.can,
 )
+// نفس شرط الخادم على مسار الإسناد
+const canAssign = computed(() => !!props.can?.assign)
 
 const sourceLabel = (source?: string | null) => source === 'حملة' ? 'حملات إعلانية' : source
 
@@ -146,12 +155,12 @@ function importClients() {
 
 const headers = [
   { title: 'رقم العميل', key: 'client_number', sortable: true, width: '110px', minWidth: '110px', maxWidth: '110px', align: 'start' },
-  { title: 'العميل', key: 'name', sortable: true, width: '200px', minWidth: '200px', align: 'start' },
-  { title: 'الهاتف', key: 'phone', sortable: false, minWidth: '170px', align: 'start' },
+  { title: 'العميل', key: 'name', sortable: true, width: '220px', minWidth: '220px', align: 'start' },
   { title: 'نوع الوحدة', key: 'unit_type', sortable: false, minWidth: '120px', align: 'start' },
   { title: 'مكان الوحدة', key: 'unit_location', sortable: false, minWidth: '160px', align: 'start' },
   { title: 'حالة الوحدة', key: 'unit_finishing', sortable: false, minWidth: '140px', align: 'start' },
   { title: 'مساحة الوحدة', key: 'unit_area', sortable: false, minWidth: '140px', align: 'start' },
+  { title: 'مرحلة الرحلة', key: 'workflow_stage', sortable: false, minWidth: '170px', align: 'start' },
   { title: 'المسؤول', key: 'responsible', sortable: false, minWidth: '140px', align: 'start' },
   { title: 'المصدر', key: 'source', sortable: false, minWidth: '130px', align: 'start' },
   { title: 'الملاحظات', key: 'notes', sortable: false, minWidth: '220px', align: 'start' },
@@ -217,6 +226,18 @@ const createdOptions = [
   { title: 'هذا الشهر', value: 'month' },
   { title: 'الشهر السابق', value: 'last_month' },
 ]
+const areaFilter = ref<string | null>(props.filters?.area || null)
+const stageFilter = ref(props.filters?.stage || '')
+const stageOptions = [
+  { title: 'كل المراحل', value: '' },
+  { title: 'بيانات', value: 'data' },
+  { title: 'اتفاق على معاينة', value: 'booking' },
+  { title: 'معاينة وتصميم', value: 'visit' },
+  { title: 'الخامات', value: 'materials' },
+  { title: 'العرض والعقد', value: 'offer' },
+  { title: 'مكتمل', value: 'done' },
+]
+const stageLabel = computed(() => stageFilter.value ? stageOptions.find(o => o.value === stageFilter.value)?.title : '')
 const priorityOptions = computed(() => [{ title: 'كل الأولويات', value: '' }, ...props.priorities.map(name => ({ title: name, value: name }))])
 const itemsPerPage = ref(props.clients?.per_page || 15)
 const page = ref(props.clients?.current_page || 1)
@@ -254,6 +275,8 @@ function buildQuery(overrides: Record<string, unknown> = {}) {
     source: sourceFilter.value || undefined,
     priority: priorityFilter.value || undefined,
     created: createdFilter.value || undefined,
+    area: areaFilter.value || undefined,
+    stage: stageFilter.value || undefined,
     page: page.value,
     per_page: itemsPerPage.value,
     sort: sortBy.value,
@@ -353,7 +376,7 @@ function applyFilters() {
 const applyFiltersDebounced = useDebounceFn(applyFilters, 500)
 const applyEntityFilterDebounced = useDebounceFn(applyFilters, 400)
 
-watch([search, selectedStatus, selectedBranch, assignedTo, sourceFilter, priorityFilter, createdFilter], applyFiltersDebounced)
+watch([search, selectedStatus, selectedBranch, assignedTo, sourceFilter, priorityFilter, createdFilter, areaFilter, stageFilter], applyFiltersDebounced)
 watch(filterGovernmentEntity, applyEntityFilterDebounced)
 
 watch(
@@ -399,6 +422,8 @@ const panelFiltersCount = computed(() => [
   sourceFilter.value,
   priorityFilter.value,
   createdFilter.value,
+  areaFilter.value,
+  stageFilter.value,
 ].filter(Boolean).length)
 const showFilters = ref(panelFiltersCount.value > 0)
 const selectedStatusLabel = computed(() => {
@@ -424,6 +449,8 @@ function resetClientsFilters() {
   sourceFilter.value = null
   priorityFilter.value = ''
   createdFilter.value = ''
+  areaFilter.value = null
+  stageFilter.value = ''
   router.get('/leads', { page: 1, per_page: itemsPerPage.value }, { preserveState: true, preserveScroll: true })
 }
 
@@ -617,6 +644,8 @@ function toggleQualifiedOnly() {
           <AppSelect v-model="sourceFilter" :items="props.sources" aria-label="المصدر" placeholder="المصدر" density="compact" hide-details clearable />
           <AppSelect v-model="priorityFilter" :items="priorityOptions" aria-label="الأولوية" density="compact" hide-details />
           <AppSelect v-model="createdFilter" :items="createdOptions" aria-label="تاريخ الإنشاء" density="compact" hide-details />
+          <AppSelect v-model="areaFilter" :items="props.areas ?? []" aria-label="المنطقة" placeholder="المنطقة" density="compact" hide-details clearable />
+          <AppSelect v-model="stageFilter" :items="stageOptions" aria-label="مرحلة الرحلة" density="compact" hide-details />
           <AppSelect :model-value="itemsPerPage" :items="perPageItems" aria-label="عدد الصفوف" density="compact" hide-details @update:model-value="updatePerPage" />
           <VBtn class="clients-filter-row__reset" variant="tonal" color="secondary" prepend-icon="tabler-filter-off" :disabled="!hasClientsFilters" @click="resetClientsFilters">
             مسح الفلاتر
@@ -681,6 +710,12 @@ function toggleQualifiedOnly() {
       </VChip>
       <VChip v-if="createdLabel" size="small" closable variant="tonal" prepend-icon="tabler-calendar" @click:close="createdFilter = ''">
         تاريخ الإنشاء: {{ createdLabel }}
+      </VChip>
+      <VChip v-if="areaFilter" size="small" closable variant="tonal" prepend-icon="tabler-map-pin" @click:close="areaFilter = null">
+        المنطقة: {{ areaFilter }}
+      </VChip>
+      <VChip v-if="stageLabel" size="small" closable variant="tonal" prepend-icon="tabler-route" @click:close="stageFilter = ''">
+        المرحلة: {{ stageLabel }}
       </VChip>
     </div>
 
@@ -828,6 +863,12 @@ function toggleQualifiedOnly() {
                 <VChip variant="tonal" color="info" class="font-weight-bold">
                   {{ getClient(row).lead_status?.name || getStatusLabel(getClient(row).status) }}
                 </VChip>
+                <VChip v-if="getClient(row).workflow_stage_label" variant="tonal" color="primary" prepend-icon="tabler-route">
+                  {{ getClient(row).workflow_stage_label }}
+                </VChip>
+                <VChip v-if="getClient(row).visit_at" variant="tonal" color="warning" prepend-icon="tabler-calendar-event">
+                  المعاينة: {{ formatDateTimeSmart(getClient(row).visit_at) }}
+                </VChip>
                 <VChip v-if="getClient(row).priority" variant="tonal" color="warning" prepend-icon="tabler-antenna-bars-3">
                   {{ getClient(row).priority }}
                 </VChip>
@@ -836,13 +877,13 @@ function toggleQualifiedOnly() {
                 </VChip>
               </div>
 
-              <VMenu location="bottom" :disabled="!canEdit">
+              <VMenu location="bottom" :disabled="!canAssign">
                 <template #activator="{ props: menuProps }">
                   <button v-bind="menuProps" type="button" class="client-mobile-box mt-3">
                     <VIcon icon="tabler-user" size="20" class="opacity-70" />
                     <span class="text-medium-emphasis">المسؤول</span>
                     <span class="font-weight-bold text-truncate">{{ getClient(row).assignee?.name || 'غير معيّن' }}</span>
-                    <VIcon v-if="canEdit" icon="tabler-chevron-left" size="20" class="ms-auto opacity-70" />
+                    <VIcon v-if="canAssign" icon="tabler-chevron-left" size="20" class="ms-auto opacity-70" />
                   </button>
                 </template>
                 <VList density="compact" min-width="200">
@@ -953,59 +994,57 @@ function toggleQualifiedOnly() {
                 {{ getClient(row).name }}
               </Link>
               <span class="text-caption opacity-70 client-company-line">{{ getClient(row).company || 'بدون شركة' }}</span>
+              <template v-if="getClient(row).phone">
+                <VMenu location="bottom">
+                  <template #activator="{ props: menuProps }">
+                    <VBtn
+                      v-bind="menuProps"
+                      size="x-small"
+                      variant="text"
+                      color="primary"
+                      class="phone-actions-btn px-1 align-self-start"
+                      append-icon="tabler-chevron-down"
+                    >
+                      <VIcon
+                        icon="tabler-phone"
+                        size="16"
+                        class="me-1"
+                      />
+                      <bdi dir="ltr" class="text-body-2 text-no-wrap">{{ getClient(row).phone }}</bdi>
+                    </VBtn>
+                  </template>
+                  <VList density="compact" min-width="180">
+                    <VListItem
+                      v-if="telHref(getClient(row).phone)"
+                      prepend-icon="tabler-phone"
+                      title="اتصال"
+                      :href="telHref(getClient(row).phone)!"
+                    />
+                    <VListItem
+                      v-if="whatsappHref(getClient(row).phone)"
+                      prepend-icon="tabler-brand-whatsapp"
+                      title="واتساب"
+                      :href="whatsappHref(getClient(row).phone)!"
+                      target="_blank"
+                      rel="noopener"
+                    />
+                    <VListItem
+                      v-if="canEdit"
+                      prepend-icon="tabler-plus"
+                      title="تسجيل إجراء"
+                      @click="openAddAction(getClient(row), { initialType: 'اتصال' })"
+                    />
+                  </VList>
+                </VMenu>
+              </template>
             </div>
           </div>
         </template>
 
-        <template #item.phone="{ item: row }">
-          <div class="d-flex align-center">
-            <template v-if="getClient(row).phone">
-              <VMenu location="bottom">
-                <template #activator="{ props: menuProps }">
-                  <VBtn
-                    v-bind="menuProps"
-                    size="small"
-                    variant="text"
-                    color="primary"
-                    class="phone-actions-btn px-2"
-                    append-icon="tabler-chevron-down"
-                  >
-                    <VIcon
-                      icon="tabler-phone"
-                      size="16"
-                      class="me-1"
-                    />
-                    <bdi dir="ltr" class="text-body-2 text-no-wrap">{{ getClient(row).phone }}</bdi>
-                  </VBtn>
-                </template>
-                <VList density="compact" min-width="180">
-                  <VListItem
-                    v-if="telHref(getClient(row).phone)"
-                    prepend-icon="tabler-phone"
-                    title="اتصال"
-                    :href="telHref(getClient(row).phone)!"
-                  />
-                  <VListItem
-                    v-if="whatsappHref(getClient(row).phone)"
-                    prepend-icon="tabler-brand-whatsapp"
-                    title="واتساب"
-                    :href="whatsappHref(getClient(row).phone)!"
-                    target="_blank"
-                    rel="noopener"
-                  />
-                  <VListItem
-                    v-if="canEdit"
-                    prepend-icon="tabler-plus"
-                    title="تسجيل إجراء"
-                    @click="openAddAction(getClient(row), { initialType: 'اتصال' })"
-                  />
-                </VList>
-              </VMenu>
-            </template>
-            <span
-              v-else
-              class="text-body-1 text-medium-emphasis"
-            >—</span>
+        <template #item.workflow_stage="{ item: row }">
+          <div>{{ getClient(row).workflow_stage_label ?? '—' }}</div>
+          <div v-if="getClient(row).visit_at" class="text-caption text-primary">
+            المعاينة: {{ formatDateTimeSmart(getClient(row).visit_at) }}
           </div>
         </template>
 
@@ -1030,6 +1069,7 @@ function toggleQualifiedOnly() {
               :can-edit="canEdit"
               :can-delete="canDelete"
               :sales-users="props.sales_users"
+              :can-assign="canAssign"
               @view="router.visit(`/leads/${getClient(row).id}`)"
               @edit="router.visit(`/leads/${getClient(row).id}/edit`)"
               @delete="deleteClient(getClient(row).id)"
@@ -1149,6 +1189,7 @@ function toggleQualifiedOnly() {
       :priorities="props.priorities"
       :assigned-to="actionRow.assigned_to"
       :users="props.sales_users"
+      :can-assign="canAssign"
     />
   </div>
 </template>
@@ -1181,9 +1222,13 @@ function toggleQualifiedOnly() {
 }
 
 .clients-kpi-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  display: flex;
+  flex-wrap: wrap;
   gap: 0.75rem;
+}
+
+.clients-kpi-grid > * {
+  flex: 1 1 140px;
 }
 
 .clients-stage-strip {
@@ -1376,9 +1421,9 @@ function toggleQualifiedOnly() {
 .clients-index-main-card :deep(.clients-index-data-table thead th:nth-child(2)),
 .clients-index-main-card :deep(.clients-index-data-table tbody td:nth-child(2)) {
   inset-inline-start: 110px;
-  width: 200px;
-  min-width: 200px;
-  max-width: 200px;
+  width: 220px;
+  min-width: 220px;
+  max-width: 220px;
 }
 
 .clients-index-main-card :deep(.clients-index-data-table thead th:nth-child(1)) {
@@ -1464,7 +1509,7 @@ function toggleQualifiedOnly() {
 }
 
 .clients-header-search {
-  inline-size: 220px;
+  flex: 1 1 220px;
 }
 
 /* !important: الثيم الفاتح يفرض خلفية شبه شفافة على .v-field فتختفي الخانة فوق الهيدر الغامق */

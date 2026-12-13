@@ -75,7 +75,7 @@ const chartOptions = computed(() => {
       show: true,
       fontSize: '13px',
       position: 'bottom',
-      fontFamily: 'Public Sans',
+      fontFamily: 'inherit',
       fontWeight: 600,
       labels: {
         colors: legendColor,
@@ -126,7 +126,7 @@ const chartOptions = computed(() => {
           colors: [labelColor, labelColor, labelColor, labelColor, labelColor, labelColor],
           fontSize: '11px',
           fontWeight: 700,
-          fontFamily: 'Public Sans',
+          fontFamily: 'inherit',
         },
       },
     },
