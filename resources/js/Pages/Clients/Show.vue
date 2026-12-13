@@ -1060,6 +1060,11 @@ async function toggleQualified(qualified: boolean) {
             <span class="d-none d-sm-inline">نظرة عامة</span>
             <span class="d-inline d-sm-none">النظرة</span>
           </VTab>
+          <VTab value="journey" class="premium-tab client-tab-item">
+            <VIcon icon="tabler-route" class="me-1 me-md-2" size="18" />
+            <span class="d-none d-sm-inline">رحلة العميل</span>
+            <span class="d-inline d-sm-none">الرحلة</span>
+          </VTab>
           <VTab value="projects" class="premium-tab client-tab-item">
             <VIcon icon="tabler-folder" class="me-1 me-md-2" size="18" />
             المشاريع
@@ -1243,21 +1248,25 @@ async function toggleQualified(qualified: boolean) {
                   </div>
                 </VCard>
               </VCol>
-              <VCol cols="12">
-                <ClientAssignmentsTable
-                  :client-id="client.id"
-                  :steps="workflow?.steps ?? []"
-                  :assignments="workflow?.assignments ?? []"
-                  :visible-stages="visible_stages ?? []"
-                  :can-workflow="can_workflow ?? false"
-                  :can-start-journey="can_start_journey ?? false"
-                  :is-admin="can_manage_workflow ?? false"
-                  :users="sales_owners ?? []"
-                  :documents="documents"
-                  :offer-ready="workflow?.offer_ready ?? null"
-                />
-              </VCol>
             </VRow>
+          </VCardText>
+        </VWindowItem>
+
+        <!-- Customer journey -->
+        <VWindowItem value="journey">
+          <VCardText class="client-tab-content pa-4 pa-sm-6 pa-md-8">
+            <ClientAssignmentsTable
+              :client-id="client.id"
+              :steps="workflow?.steps ?? []"
+              :assignments="workflow?.assignments ?? []"
+              :visible-stages="visible_stages ?? []"
+              :can-workflow="can_workflow ?? false"
+              :can-start-journey="can_start_journey ?? false"
+              :is-admin="can_manage_workflow ?? false"
+              :users="sales_owners ?? []"
+              :documents="documents"
+              :offer-ready="workflow?.offer_ready ?? null"
+            />
           </VCardText>
         </VWindowItem>
 
