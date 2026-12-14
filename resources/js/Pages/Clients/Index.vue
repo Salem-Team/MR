@@ -170,6 +170,17 @@ const headers = [
 const selectedIds = ref<number[]>([])
 const clearSelection = () => { selectedIds.value = [] }
 
+// كل نتائج الفلاتر الحالية عبر كل الصفحات
+const selectingAll = ref(false)
+function selectAllClients() {
+  selectingAll.value = true
+  router.reload({
+    only: ['all_ids'],
+    onSuccess: (p) => { selectedIds.value = p.props.all_ids as number[] },
+    onFinish: () => { selectingAll.value = false },
+  })
+}
+
 function bulkAssign(userId: number | null) {
   router.patch('/leads/bulk/assign', { ids: selectedIds.value, assigned_to: userId }, { preserveScroll: true, preserveState: true, onSuccess: clearSelection })
 }
@@ -774,6 +785,9 @@ function toggleQualifiedOnly() {
         <VSpacer />
         <div v-if="!showMobileCards && selectedIds.length" class="d-flex flex-wrap align-center gap-2">
           <span class="text-body-2 font-weight-bold">محدد: {{ selectedIds.length }}</span>
+          <VBtn v-if="selectedIds.length < Math.min(totalClients, 500)" size="small" variant="tonal" prepend-icon="tabler-checks" :loading="selectingAll" @click="selectAllClients">
+            تحديد كل العملاء ({{ Math.min(totalClients, 500) }})
+          </VBtn>
           <VMenu v-if="canAssign">
             <template #activator="{ props: menuProps }">
               <VBtn v-bind="menuProps" size="small" variant="tonal" prepend-icon="tabler-user-plus">
@@ -966,6 +980,10 @@ function toggleQualifiedOnly() {
         @update:options="updateOptions"
         @click:row="(event: Event, { item }: { item: unknown }) => openClient(event, getClient(item).id)"
       >
+        <!-- بدون حالة «−» عند التحديد الجزئي: المربع يتعلّم فقط لو كل صفوف الصفحة محددة -->
+        <template #header.data-table-select="{ allSelected, selectAll }">
+          <VCheckboxBtn :model-value="allSelected" @update:model-value="selectAll(!allSelected)" />
+        </template>
         <template #item.name="{ item: row }">
           <div class="d-flex align-center gap-2 py-2 client-name-cell">
             <VAvatar

@@ -55,6 +55,19 @@ class ClientBulkActionsTest extends TestCase
     }
 
     #[Test]
+    public function select_all_returns_every_filtered_client_across_pages(): void
+    {
+        $this->actingAs($this->user('admin'), 'web');
+        $ids = [$this->client()->id, $this->client()->id, $this->client()->id];
+
+        $request = \Illuminate\Http\Request::create('/leads', 'GET', ['per_page' => 1, 'page' => 2]);
+        $request->setUserResolver(fn () => auth()->user());
+        $data = app(\App\Services\ClientService::class)->getIndexData($request);
+
+        $this->assertEqualsCanonicalizing($ids, $data['all_ids']()->all());
+    }
+
+    #[Test]
     public function moderator_cannot_bulk_assign_or_delete(): void
     {
         $mod = $this->user('moderator');

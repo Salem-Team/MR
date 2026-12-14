@@ -11,6 +11,7 @@ use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
+use Inertia\Inertia;
 
 /**
  * Business logic for client listing and stats.
@@ -73,6 +74,7 @@ class ClientService
         $sortDirection = strtolower($request->get('direction', $request->filled('sort') ? 'asc' : 'desc')) === 'desc' ? 'desc' : 'asc';
         $query->orderBy($sortField, $sortDirection)->orderBy('id', $sortDirection);
 
+        $allQuery = clone $query;
         $perPage = \App\Support\Pagination::perPage($request, 15);
         $clients = $query->paginate($perPage)->withQueryString();
 
@@ -121,6 +123,8 @@ class ClientService
 
         return [
             'clients' => $clients,
+            // لزر «تحديد الكل»: تُحمّل عند الطلب فقط، وبنفس حد الإجراءات الجماعية (500).
+            'all_ids' => Inertia::lazy(fn () => $allQuery->limit(500)->pluck('id')),
             'stats' => $this->getIndexStats($request),
             'overview' => $this->getIndexOverview($request),
             'lead_statuses' => \App\Models\LeadStatus::ordered(
