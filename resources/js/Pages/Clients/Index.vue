@@ -772,6 +772,26 @@ function toggleQualifiedOnly() {
           {{ tab.label }} ({{ tab.count }})
         </VChip>
         <VSpacer />
+        <div v-if="!showMobileCards && selectedIds.length" class="d-flex flex-wrap align-center gap-2">
+          <span class="text-body-2 font-weight-bold">محدد: {{ selectedIds.length }}</span>
+          <VMenu v-if="canAssign">
+            <template #activator="{ props: menuProps }">
+              <VBtn v-bind="menuProps" size="small" variant="tonal" prepend-icon="tabler-user-plus">
+                تعيين مسؤول
+              </VBtn>
+            </template>
+            <VList density="compact" max-height="320">
+              <VListItem title="غير مسند" @click="bulkAssign(null)" />
+              <VListItem v-for="u in props.sales_users" :key="u.id" :title="u.name" @click="bulkAssign(u.id)" />
+            </VList>
+          </VMenu>
+          <VBtn v-if="canDelete" size="small" variant="tonal" color="error" prepend-icon="tabler-trash" @click="bulkDelete">
+            حذف
+          </VBtn>
+          <VBtn size="small" variant="text" color="secondary" @click="clearSelection">
+            إلغاء التحديد
+          </VBtn>
+        </div>
         <VMenu>
           <template #activator="{ props: menuProps }">
             <VBtn v-bind="menuProps" :variant="selectedStatus || qualifiedOnly ? 'tonal' : 'text'" append-icon="tabler-chevron-down">
@@ -933,27 +953,6 @@ function toggleQualifiedOnly() {
       </div>
 
       <template v-else>
-      <div v-if="selectedIds.length" class="d-flex flex-wrap align-center gap-2 px-4 py-2">
-        <span class="text-body-2 font-weight-bold">محدد: {{ selectedIds.length }}</span>
-        <VMenu v-if="canAssign">
-          <template #activator="{ props: menuProps }">
-            <VBtn v-bind="menuProps" size="small" variant="tonal" prepend-icon="tabler-user-plus">
-              تعيين مسؤول
-            </VBtn>
-          </template>
-          <VList density="compact" max-height="320">
-            <VListItem title="غير مسند" @click="bulkAssign(null)" />
-            <VListItem v-for="u in props.sales_users" :key="u.id" :title="u.name" @click="bulkAssign(u.id)" />
-          </VList>
-        </VMenu>
-        <VBtn v-if="canDelete" size="small" variant="tonal" color="error" prepend-icon="tabler-trash" @click="bulkDelete">
-          حذف
-        </VBtn>
-        <VBtn size="small" variant="text" color="secondary" @click="clearSelection">
-          إلغاء التحديد
-        </VBtn>
-      </div>
-
       <VDataTableServer
         v-model:items-per-page="itemsPerPage"
         v-model:page="page"
