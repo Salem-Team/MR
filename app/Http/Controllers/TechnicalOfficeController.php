@@ -485,6 +485,51 @@ class TechnicalOfficeController extends Controller
         return back();
     }
 
+    /** تعديل الأمر قبل بدء الشراء: خاماته وكمياتها وملاحظاته. */
+    public function editSupplyOrder(Request $request, SupplyOrder $order)
+    {
+        // يعدّله الأدمن ومن طلبه حتى بعد اعتماد الدراسة؛ غيرهما بنفس شرط المرحلة المفتوحة
+        $user = $request->user();
+        if (! $user->isSuperAdminOrAdmin() && (int) $order->requested_by !== (int) $user->id) {
+            $this->guard($order->client, $user);
+        }
+        $data = $request->validate([
+            'notes' => ['nullable', 'string', 'max:1000'],
+            'materials' => ['required', 'array', 'min:1'],
+            'materials.*.id' => ['required', 'integer', 'distinct'],
+            'materials.*.ordered_qty' => ['required', 'numeric', 'gt:0', 'max:99999999'],
+        ], ['materials.required' => 'اختر خامة واحدة على الأقل', 'materials.*.ordered_qty.gt' => 'الكمية يجب أن تكون أكبر من صفر']);
+
+        DB::transaction(function () use ($order, $data, $request) {
+            $order = SupplyOrder::query()->whereKey($order->id)->lockForUpdate()->firstOrFail();
+            if ($order->status !== 'requested') {
+                throw ValidationException::withMessages(['status' => 'لا يمكن تعديل الأمر بعد بدء الشراء']);
+            }
+            $lines = collect($data['materials'])->pluck('ordered_qty', 'id');
+            // المسموح: خامات الأمر نفسه أو ناقص نفس العميل بدون أمر
+            $allowed = ClientMaterial::query()->where('client_id', $order->client_id)->whereKey($lines->keys()->all())
+                ->where(fn ($q) => $q->where('supply_order_id', $order->id)
+                    ->orWhere(fn ($q) => $q->whereNull('supply_order_id')->where('availability', '!=', 'available')))
+                ->pluck('id');
+            if ($allowed->count() !== $lines->count()) {
+                throw ValidationException::withMessages(['materials' => 'خامة غير ناقصة أو عليها أمر توريد آخر']);
+            }
+            // بعد اعتماد الدراسة لا يمكن طلب أمر جديد، فإزالة خامة تتركها ناقصة بلا أمر
+            if ($order->materials()->whereNotIn('id', $allowed)->exists()
+                && ! ClientAssignment::query()->where('client_id', $order->client_id)->where('stage', 'materials')->whereNull('completed_at')->exists()) {
+                throw ValidationException::withMessages(['materials' => 'لا يمكن إزالة خامة بعد اعتماد الدراسة']);
+            }
+            $order->materials()->whereNotIn('id', $allowed)->update(['supply_order_id' => null, 'ordered_qty' => null]);
+            foreach ($lines as $id => $qty) {
+                ClientMaterial::query()->whereKey($id)->update(['supply_order_id' => $order->id, 'ordered_qty' => $qty]);
+            }
+            $order->update(['notes' => $data['notes'] ?? null]);
+            ClientActivity::log($order->client_id, $request->user()->id, 'supply_order_updated', "تعديل أمر التوريد {$order->number}");
+        });
+
+        return back();
+    }
+
     public function complete(Request $request, Client $client, ClientWorkflowService $workflow)
     {
         $this->guard($client, $request->user());
@@ -504,8 +549,9 @@ class TechnicalOfficeController extends Controller
             ]);
         // نفس شرط guard(): بعد اعتماد الدراسة يرفض الخادم تغيير حالة الأمر، فلا نعرض أزراره
         $openIds = $this->openClientsForScope($request->user())->pluck('id')->flip();
-        $orders = SupplyOrder::query()->with('client:id,name')->withCount('materials')->latest('id')->limit(200)->get()
-            ->map(fn ($o) => ['can_act' => $openIds->has($o->client_id), 'id' => $o->id, 'number' => $o->number, 'client' => $o->client?->name, 'status' => $o->status, 'materials_count' => $o->materials_count, 'requested_at' => $o->requested_at?->toDateString()]);
+        $orders = SupplyOrder::query()->with(['client:id,name', 'materials'])->withCount('materials')->latest('id')->limit(200)->get()
+            ->map(fn ($o) => ['can_act' => $openIds->has($o->client_id), 'can_edit' => $o->status === 'requested' && ($openIds->has($o->client_id) || $request->user()->isSuperAdminOrAdmin() || (int) $o->requested_by === (int) $request->user()->id), 'id' => $o->id, 'number' => $o->number, 'client' => $o->client?->name, 'status' => $o->status, 'materials_count' => $o->materials_count, 'requested_at' => $o->requested_at?->toDateString(), 'received_at' => $o->received_at?->toDateString(), 'client_id' => $o->client_id, 'notes' => $o->notes,
+                'materials' => $o->materials->map(fn (ClientMaterial $m) => ['id' => $m->id, 'name' => $m->name, 'unit' => $m->unit, 'qty' => $m->orderQty()])->values()]);
 
         return Inertia::render('TechnicalOffice/Shortages', ['shortages' => $shortages, 'orders' => $orders, 'clients' => $this->openClients($request->user()), 'stockItems' => $this->stockItems((int) $request->user()->tenant_id), 'warehouses' => $this->warehouseOptions((int) $request->user()->tenant_id), 'tab' => $request->query('tab') === 'orders' ? 'orders' : 'shortages']);
     }

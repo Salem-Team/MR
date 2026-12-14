@@ -192,6 +192,6 @@ class ClientNotesAndImportTest extends TestCase
         $client = Client::where('phone', '01000000007')->sole();
         $client->update(['follow_up_at' => '2026-12-13 20:00:00']);
         // XHR يمر على NormalizeSystemDateTimeResponse: يجب أن يبقى بساعة السيرفر
-        $this->assertSame('2026/12/13 08:00 م', $this->get(route('clients.edit', $client), $this->headers())->json('props.client.follow_up_at'));
+        $this->assertSame('2026/12/13 08:00 م', $this->get(route('clients.show', ['client' => $client, 'edit' => 1]), $this->headers())->json('props.edit_form.client.follow_up_at'));
     }
 }

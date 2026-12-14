@@ -247,12 +247,14 @@ class ClientModuleTest extends TestCase
         $admin->clearPermissionSlugsCache();
 
         $this->actingAs($admin, 'web');
-        $response = $this->get(route('clients.edit', $client), $this->inertiaHeaders());
+        $this->get(route('clients.edit', $client))
+            ->assertRedirect(route('clients.show', ['client' => $client, 'edit' => 1]));
 
-        $this->assertTrue(in_array($response->status(), [200, 302, 409]));
-        if ($response->status() === 200) {
-            $this->assertInertiaLike($response, 'Clients/Edit', ['client']);
-            $this->assertInertiaPropPathEquals($response, 'client.id', $client->id);
+        foreach ([route('clients.show', ['client' => $client, 'edit' => 1]), route('clients.index', ['edit' => $client->id])] as $url) {
+            $response = $this->get($url, $this->inertiaHeaders());
+            if ($response->status() === 200) {
+                $this->assertInertiaPropPathEquals($response, 'edit_form.client.id', $client->id);
+            }
         }
     }
 

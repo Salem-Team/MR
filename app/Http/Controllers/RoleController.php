@@ -412,6 +412,13 @@ class RoleController extends Controller
                 ->with('error', 'لا يمكن حذف الدور لأنه مرتبط بمستخدمين');
         }
 
+        $title = $role->designation;
+        if ($title && ! $title->canBeDeleted()) {
+            return redirect()
+                ->back()
+                ->with('error', 'لا يمكن حذف الدور لأن المسمى الوظيفي المرتبط به مرتبط بموظفين أو مسميات فرعية');
+        }
+
         DB::beginTransaction();
         try {
             $roleName = $role->name;
@@ -499,11 +506,7 @@ class RoleController extends Controller
                 ->withErrors(['error' => 'المستخدم لديه هذا الدور بالفعل']);
         }
 
-        $user->roles()->attach($role->id, [
-            'assigned_by' => auth()->id(),
-            'assigned_at' => now(),
-        ]);
-        $user->clearPermissionSlugsCache();
+        $user->assignRole($role->id);
         \App\Http\Middleware\HandleInertiaRequests::forgetAuthUserCache($user->id);
         AuditService::logRoleAssigned($user, $role->id, $role->name);
 
@@ -532,8 +535,7 @@ class RoleController extends Controller
                 ->withErrors(['error' => 'لا يمكن إزالة الدور النظامي الوحيد للمستخدم']);
         }
 
-        $user->roles()->detach($role->id);
-        $user->clearPermissionSlugsCache();
+        $user->removeRole($role->id);
         \App\Http\Middleware\HandleInertiaRequests::forgetAuthUserCache($user->id);
         AuditService::logRoleRemoved($user, $role->id, $role->name);
 

@@ -6,6 +6,8 @@ use App\Models\Department;
 use App\Models\Designation;
 use App\Models\Role;
 use App\Models\User;
+use App\Services\JobTitleSync;
+use App\Services\Security\RbacEscalationGuard;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
@@ -136,6 +138,14 @@ class EmployeesImport implements ToCollection, WithMultipleSheets
     {
         $password = $row['password'] ?? Str::password(12, symbols: false);
 
+        $designationId = ($name = $row['designation'] ?? null)
+            ? Designation::firstOrCreate(['name' => $name], ['is_active' => true])->id
+            : null;
+        $titleRole = JobTitleSync::roleFor($designationId);
+        if ($titleRole && auth()->user()) {
+            RbacEscalationGuard::assertCanAssignRole(auth()->user(), $titleRole);
+        }
+
         $user = User::createTrusted([
             'first_name' => $row['first_name'],
             'last_name' => $row['last_name'],
@@ -146,9 +156,7 @@ class EmployeesImport implements ToCollection, WithMultipleSheets
             'department_id' => ($name = $row['department'] ?? null)
                 ? Department::firstOrCreate(['name' => $name], ['code' => 'DEP-'.Str::upper(Str::random(6)), 'is_active' => true])->id
                 : null,
-            'designation_id' => ($name = $row['designation'] ?? null)
-                ? Designation::firstOrCreate(['name' => $name], ['is_active' => true])->id
-                : null,
+            'designation_id' => $designationId,
             'branch_id' => $this->branchId,
             'joining_date' => $row['joining_date'],
             'date_of_birth' => $row['date_of_birth'],
@@ -163,7 +171,7 @@ class EmployeesImport implements ToCollection, WithMultipleSheets
         ]);
 
         if ($role) {
-            $user->syncRoles([$role->id]);
+            $user->assignRole($role->id);
         }
         if (! $user->hasPermission('dashboard.view')) {
             $user->ensureDirectPermission('dashboard.view');

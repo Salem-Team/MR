@@ -1,47 +1,73 @@
 <script setup lang="ts">
-import { useForm, usePage } from '@inertiajs/vue3'
+import { router, useForm, usePage } from '@inertiajs/vue3'
 import { computed, ref, watch } from 'vue'
 import FormFeedbackSummary from '@/components/FormFeedbackSummary.vue'
 import FormFieldInlineErrors from '@/components/FormFieldInlineErrors.vue'
+import { toPickerDateTime } from '@/utils/date'
+import { dialCountries, fullPhone, splitPhone } from '@/utils/dialCodes'
 
 const props = withDefaults(defineProps<{
+  /** وجوده يحوّل الفورم إلى وضع التعديل */
+  client?: Record<string, any> | null
   branches?: Array<{ id: number; name: string; code?: string | null }>
   lead_statuses?: Array<{ id: number; name: string; label: string; is_default?: boolean; key?: string; sub_statuses?: Array<{ id: number; name: string }> }>
   sales_users?: Array<{ id: number; name: string }>
-  crm_options?: Record<'lead_source' | 'loss_reason' | 'priority' | 'unit_type' | 'unit_finishing', string[]>
+  crm_options?: Record<'lead_source' | 'loss_reason' | 'priority' | 'unit_type' | 'unit_finishing', string[]> & { area?: string[] }
   branch_selection_locked?: boolean
   locked_branch_id?: number | null
+  default_assignee_id?: number | null
 }>(), {
+  client: null,
   branches: () => [],
   lead_statuses: () => [],
   sales_users: () => [],
   branch_selection_locked: false,
   locked_branch_id: null,
+  default_assignee_id: null,
 })
 
 const emit = defineEmits<{ close: [] }>()
 
+const client = props.client
+
+function close() {
+  if (!client)
+    return emit('close')
+
+  // إزالة ?edit من الرابط تُغلق الفورم وتبقي الصفحة كما هي
+  const url = new URL(window.location.href)
+
+  url.searchParams.delete('edit')
+  router.visit(url, { only: ['edit_form'], preserveState: true, preserveScroll: true, replace: true })
+}
+
 const isLostStage = computed(() => props.lead_statuses?.find(s => s.id === form.lead_status_id)?.key === 'lost')
 
 const form = useForm({
-  branch_id: props.locked_branch_id ?? props.branches[0]?.id ?? null as number | null,
-  name: '',
-  phone: '',
-  email: '',
-  status: 'active',
-  notes: '',
-  unit_type: '',
-  unit_location: '',
-  unit_finishing: '',
-  unit_area: '',
-  follow_up_at: '',
-  lead_status_id: props.lead_statuses.find(s => s.is_default)?.id ?? null as number | null,
-  lead_sub_status_id: null as number | null,
-  loss_reason: '',
-  source: null as string | null,
-  priority: null as string | null,
-  assigned_to: null as number | null,
+  branch_id: props.locked_branch_id ?? (client ? client.branch_id : props.branches[0]?.id) ?? null as number | null,
+  name: client?.name ?? '',
+  phone: client?.phone ?? '',
+  email: client?.email ?? '',
+  status: client?.status ?? 'active',
+  notes: client?.notes ?? '',
+  unit_type: client?.unit_type ?? '',
+  unit_location: client?.unit_location ?? '',
+  unit_finishing: client?.unit_finishing ?? '',
+  unit_area: client?.unit_area ?? '',
+  lead_status_id: (client ? client.lead_status_id : props.lead_statuses.find(s => s.is_default)?.id) ?? null as number | null,
+  lead_sub_status_id: client?.lead_sub_status_id ?? null as number | null,
+  loss_reason: client?.loss_reason ?? '',
+  source: client?.source ?? null as string | null,
+  priority: client?.priority ?? null as string | null,
+  assigned_to: client ? client.assigned_to : props.default_assignee_id,
+  // يُرسل في التعديل فقط: غيابه من طلب التحديث يمسح الموعد
+  ...(client ? { follow_up_at: toPickerDateTime(client.follow_up_at) } : {}),
 })
+
+const savedPhone = splitPhone(client?.phone)
+const dialCode = ref(savedPhone.code)
+const localPhone = ref(savedPhone.local)
+watch([dialCode, localPhone], () => { form.phone = fullPhone(dialCode.value, localPhone.value) })
 
 const subStatuses = computed(() => props.lead_statuses?.find(s => s.id === form.lead_status_id)?.sub_statuses ?? [])
 watch(() => form.lead_status_id, () => { form.lead_sub_status_id = null })
@@ -50,10 +76,10 @@ watch(() => form.lead_status_id, () => { form.lead_sub_status_id = null })
 function optionItems(names: string[] = [], current?: string | null) {
   return [...new Set([...names, ...(current ? [current] : [])])].map(v => ({ title: v === 'حملة' ? 'حملات إعلانية' : v, value: v }))
 }
-const sourceOptions = optionItems(props.crm_options?.lead_source)
-const priorityOptions = optionItems(props.crm_options?.priority)
+const sourceOptions = optionItems(props.crm_options?.lead_source, client?.source)
+const priorityOptions = optionItems(props.crm_options?.priority, client?.priority)
 const page = usePage<{ areas?: string[] }>()
-const locationOptions = computed(() => optionItems(page.props.areas ?? [], form.unit_location || null).map(o => o.value))
+const locationOptions = computed(() => optionItems(props.crm_options?.area ?? page.props.areas ?? [], form.unit_location || null).map(o => o.value))
 
 const statusOptions = [
   { title: 'نشط', value: 'active' },
@@ -67,7 +93,7 @@ const branchOptions = computed(() => props.branches.map(branch => ({
   value: branch.id,
 })))
 
-const steps = ['التواصل', 'المصدر والإسناد', 'تفاصيل العميل', 'الإجراء التالي', 'المراجعة']
+const steps = ['التواصل', 'المصدر والإسناد', 'تفاصيل العميل', 'المراجعة']
 const REVIEW = steps.length - 1
 const step = ref(0)
 const nameMissing = ref('')
@@ -76,8 +102,7 @@ const nameMissing = ref('')
 const stepFields = [
   ['name', 'phone', 'email', 'unit_type', 'unit_location', 'unit_finishing', 'unit_area', 'lead_status_id', 'lead_sub_status_id', 'loss_reason'],
   ['source', 'priority', 'branch_id', 'assigned_to', 'status'],
-  ['notes'],
-  ['follow_up_at'],
+  ['notes', 'follow_up_at'],
 ]
 
 function titleOf(items: Array<{ title: string; value: unknown }>, value: unknown) {
@@ -99,18 +124,11 @@ const review = computed(() => {
       ['مسؤول المبيعات', props.sales_users.find(u => u.id === form.assigned_to)?.name],
       ['الحالة', titleOf(statusOptions, form.status)],
     ],
-    [['الملاحظات', form.notes]],
-    [['موعد المتابعة', form.follow_up_at]],
+    [['الملاحظات', form.notes], ['موعد المتابعة', (form as any).follow_up_at]],
   ]
 
   return rows.map((r, i) => ({ step: i, title: steps[i], rows: r.filter(([, v]) => v) }))
 })
-
-// تقويم التاريخ يُلحق بالـ body فيُحسب ضغطًا خارج النافذة
-function onOutside(e: MouseEvent) {
-  if (!(e.target as Element).closest('.flatpickr-calendar'))
-    emit('close')
-}
 
 function next() {
   nameMissing.value = form.name.trim() ? '' : 'اسم العميل مطلوب'
@@ -123,7 +141,7 @@ function submit() {
   if (step.value < REVIEW)
     return next()
 
-  form.post('/leads', {
+  form.submit(client ? 'put' : 'post', client ? `/leads/${client.id}` : '/leads', {
     preserveScroll: true,
     onError: (errors) => {
       const keys = Object.keys(errors).map(k => k.split('.')[0])
@@ -136,18 +154,18 @@ function submit() {
 </script>
 
 <template>
-  <VDialog :model-value="true" max-width="720" scrollable persistent no-click-animation class="client-wizard-overlay" @click:outside="onOutside" @keydown.esc="emit('close')">
+  <VDialog :model-value="true" max-width="720" scrollable persistent no-click-animation class="client-wizard-overlay" @click:outside="close" @keydown.esc="close">
     <VCard tag="form" class="client-wizard" dir="rtl" novalidate @submit.prevent="submit">
       <div class="d-flex align-start gap-3 pa-4 pa-sm-6">
         <div class="flex-grow-1">
           <h2 class="text-h6 font-weight-bold mb-1">
-            عميل جديد
+            {{ client ? 'تعديل العميل' : 'عميل جديد' }}
           </h2>
           <p class="text-body-2 text-medium-emphasis mb-0">
-            جهّز العميل لفريق المبيعات.
+            {{ client ? client.name : 'جهّز العميل لفريق المبيعات.' }}
           </p>
         </div>
-        <VBtn icon="tabler-x" variant="outlined" color="secondary" size="small" rounded="lg" aria-label="إغلاق" @click="emit('close')" />
+        <VBtn icon="tabler-x" variant="outlined" color="secondary" size="small" rounded="lg" aria-label="إغلاق" @click="close" />
       </div>
       <VDivider />
 
@@ -159,7 +177,7 @@ function submit() {
             type="button"
             class="wizard-step"
             :class="{ 'wizard-step--active': i === step }"
-            :disabled="i > step"
+            :disabled="!client && i > step"
             :aria-current="i === step ? 'step' : undefined"
             @click="step = i"
           >
@@ -185,12 +203,20 @@ function submit() {
               :error-messages="form.errors.name || nameMissing"
             />
           </VCol>
-          <VCol cols="12">
+          <VCol cols="12" sm="5">
+            <AppAutocomplete
+              v-model="dialCode"
+              label="الدولة"
+              :items="dialCountries"
+            />
+          </VCol>
+          <VCol cols="12" sm="7">
             <AppTextField
-              v-model="form.phone"
+              v-model="localPhone"
               type="tel"
+              dir="ltr"
               label="الهاتف"
-              placeholder="+20 123 456 7890"
+              placeholder="100 123 4567"
               :error-messages="form.errors.phone"
             />
           </VCol>
@@ -323,6 +349,15 @@ function submit() {
           </VCol>
         </VRow>
         <VRow v-show="step === 2" dense>
+          <VCol v-if="client" cols="12">
+            <AppDateTimePicker
+              v-model="(form as any).follow_up_at"
+              label="موعد المتابعة (التقويم)"
+              :config="{ enableTime: true }"
+              clearable
+              :error-messages="(form.errors as any).follow_up_at"
+            />
+          </VCol>
           <VCol cols="12">
             <AppTextarea
               v-model="form.notes"
@@ -333,23 +368,6 @@ function submit() {
             />
           </VCol>
         </VRow>
-        <VRow v-show="step === 3" dense>
-          <VCol cols="12" md="6">
-            <div>
-              <AppDateTimePicker
-                v-model="form.follow_up_at"
-                label="موعد المتابعة (التقويم)"
-                clearable
-                :error-messages="form.errors.follow_up_at"
-              />
-              <FormFieldInlineErrors :messages="form.errors.follow_up_at" />
-            </div>
-            <div class="text-caption text-medium-emphasis mt-1">
-              اختياري — يظهر للفريق في التقويم الموحد.
-            </div>
-          </VCol>
-        </VRow>
-
         <div v-if="step === REVIEW" class="d-flex flex-column gap-3">
           <VCard v-for="section in review" :key="section.step" variant="outlined">
             <VCardText>
@@ -376,12 +394,12 @@ function submit() {
         <VBtn v-if="step" variant="text" color="secondary" @click="step--">
           رجوع
         </VBtn>
-        <VBtn v-else variant="text" color="secondary" @click="emit('close')">
+        <VBtn v-else variant="text" color="secondary" @click="close">
           إلغاء
         </VBtn>
         <VSpacer />
         <VBtn type="submit" color="primary" :loading="form.processing">
-          {{ step === REVIEW ? 'حفظ العميل' : 'متابعة' }}
+          {{ step === REVIEW ? (client ? 'حفظ التغييرات' : 'حفظ العميل') : 'متابعة' }}
         </VBtn>
       </div>
     </VCard>

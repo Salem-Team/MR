@@ -4,6 +4,7 @@ namespace App\Observers;
 
 use App\Models\Designation;
 use App\Models\User;
+use App\Services\JobTitleSync;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Str;
 
@@ -30,6 +31,9 @@ class UserObserver
     {
         $this->forgetLoginUserCache($user->email);
         $this->updateDesignationEmployeeCount($user->designation_id);
+        if ($user->designation_id) {
+            JobTitleSync::applyDesignation($user, null);
+        }
     }
 
     /**
@@ -55,6 +59,9 @@ class UserObserver
 
             // Update count for new designation
             $this->updateDesignationEmployeeCount($newDesignationId);
+
+            // Last: it may save the user again, which resets the dirty state.
+            JobTitleSync::applyDesignation($user, $originalDesignationId);
         }
     }
 

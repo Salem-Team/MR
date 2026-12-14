@@ -5,8 +5,13 @@ namespace App\Http\Controllers\Crm;
 use App\Http\Controllers\Controller;
 use App\Models\Branch;
 use App\Models\Client;
+use App\Models\CrmOption;
 use App\Models\Deal;
+use App\Models\LeadStatus;
+use App\Models\User;
+use App\Services\ClientService;
 use Illuminate\Http\Request;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Inertia\Inertia;
 use Inertia\Response as InertiaResponse;
@@ -18,14 +23,23 @@ class CrmDashboardController extends Controller
         $this->authorize('crm.deals.view');
 
         $branchId = $request->integer('branch_id') ?: null;
-        $monthsBack = in_array($request->integer('months'), [1, 3, 6, 12], true) ? $request->integer('months') : 6;
+        $grain = in_array($request->query('grain'), ['day', 'week'], true) ? $request->query('grain') : 'month';
+        $source = in_array($request->query('source'), CrmOption::names('lead_source'), true) ? $request->query('source') : null;
+        $created = in_array($request->query('created'), ['today', 'week', 'month', 'last_month'], true) ? $request->query('created') : null;
+        $statusId = $request->integer('lead_status_id') ?: null;
         $user = $request->user();
         $blind = $user->isMoneyBlind(); // لا قيم صفقات للأدوار العمياء مالياً
         // نفس نطاق رؤية العملاء في قائمة العملاء
         $visible = fn ($q) => $q
             ->when($user->shouldLimitClientsToWorkAssignments(), fn ($q) => $q->whereAccessibleToEmployeeViaProjects($user))
             ->when(! $user->shouldLimitClientsToWorkAssignments() && $user->shouldScopeQueriesToBranch(), fn ($q) => $q->where('clients.branch_id', $user->branch_id));
-        $clientsQ = fn () => $visible(Client::query())->when($branchId, fn ($q) => $q->where('clients.branch_id', $branchId));
+        // فلاتر اللوحة (ما عدا الفرع) بنفس تعريف قائمة العملاء
+        $narrow = fn ($q, ?string $period) => $q
+            ->when($statusId, fn ($q) => $q->where('clients.lead_status_id', $statusId))
+            ->tap(fn ($q) => ClientService::applyPanelFilters($q, ['source' => $source, 'created' => $period]));
+        // baseQ بدون فلتر الفترة: الرسم البياني له محوره الزمني
+        $baseQ = fn () => $narrow($visible(Client::query()), null)->when($branchId, fn ($q) => $q->where('clients.branch_id', $branchId));
+        $clientsQ = fn () => $narrow($baseQ(), $created);
         $dealsQ = fn () => Deal::query()->whereIn('client_id', $clientsQ()->select('clients.id'));
 
         $open = ['qualification', 'proposal', 'negotiation'];
@@ -65,24 +79,54 @@ class CrmDashboardController extends Controller
             ]);
 
         // العملاء
+        // نفس تعريف شريحة "متأخر" في قائمة العملاء ليطابق العدد ما يظهر بعد الضغط
+        $overdueClients = $clientsQ();
+        ClientService::applySegment($overdueClients, 'overdue');
+
         $clients = [
             'total' => $clientsQ()->count(),
             'new_month' => $clientsQ()->where('created_at', '>=', $monthStart)->count(),
             'no_assignee' => $clientsQ()->whereNull('assigned_to')->count(),
-            'follow_up_due' => $clientsQ()->whereNotNull('follow_up_at')->where('follow_up_at', '<=', now())->count(),
+            'follow_up_due' => $overdueClients->count(),
         ];
 
-        $byLeadStatus = $clientsQ()
-            ->leftJoin('lead_statuses', 'lead_statuses.id', '=', 'clients.lead_status_id')
-            ->whereNull('clients.deleted_at')
-            ->select(DB::raw("coalesce(lead_statuses.name, 'بدون حالة') as name"), 'lead_statuses.color', DB::raw('count(*) as cnt'))
-            ->groupBy('lead_statuses.name', 'lead_statuses.color')->orderByDesc('cnt')->get();
+        $perStatus = $clientsQ()->select('clients.lead_status_id', DB::raw('count(*) as cnt'))
+            ->groupBy('clients.lead_status_id')->pluck('cnt', 'lead_status_id');
+        $statuses = LeadStatus::ordered();
+        // كل المراحل المفعلة حتى الصفرية، والموقوفة فقط إن بقي فيها عملاء
+        $byLeadStatus = $statuses->filter(fn (LeadStatus $s) => $s->is_active || isset($perStatus[$s->id]))
+            ->map(fn (LeadStatus $s) => ['id' => $s->id, 'key' => $s->key, 'name' => $s->label, 'color' => $s->color, 'cnt' => (int) ($perStatus[$s->id] ?? 0)])
+            ->values();
+        if (($none = $clients['total'] - $byLeadStatus->sum('cnt')) > 0) {
+            $byLeadStatus->push(['id' => null, 'key' => null, 'name' => 'بدون حالة', 'color' => null, 'cnt' => $none]);
+        }
+
+        $bySource = $clientsQ()->select('clients.source', DB::raw('count(*) as cnt'))
+            ->groupBy('clients.source')->orderByDesc('cnt')->get()
+            ->groupBy(fn ($r) => $r->source ?: 'غير محدد')
+            ->map(fn ($rows, $name) => ['name' => $name, 'cnt' => (int) $rows->sum('cnt')])
+            ->values();
+
+        // أداء الفريق: أعلى 8 مسؤولين حسب عدد العملاء
+        $perAssignee = fn ($q) => $q->whereNotNull('clients.assigned_to')
+            ->select('clients.assigned_to', DB::raw('count(*) as cnt'))
+            ->groupBy('clients.assigned_to')->pluck('cnt', 'assigned_to');
+        $lateQ = $clientsQ();
+        ClientService::applySegment($lateQ, 'overdue');
+        $late = $perAssignee($lateQ);
+        $done = $perAssignee($clientsQ()->whereIn('clients.lead_status_id', $statuses->where('key', 'done')->pluck('id')));
+        $top = $perAssignee($clientsQ())->sortDesc()->take(8);
+        $names = User::whereIn('id', $top->keys())->pluck('name', 'id');
+        $team = $top->map(fn ($cnt, $id) => [
+            'id' => $id, 'name' => $names[$id] ?? '—', 'clients' => (int) $cnt,
+            'done' => (int) ($done[$id] ?? 0), 'overdue' => (int) ($late[$id] ?? 0),
+        ])->values();
 
         // الفروع: عملاء + صفقات + قيمة الفوز
-        $clientsPerBranch = $visible(Client::query())->select('clients.branch_id', DB::raw('count(*) as cnt'))->groupBy('clients.branch_id')->pluck('cnt', 'branch_id');
+        $clientsPerBranch = $narrow($visible(Client::query()), $created)->select('clients.branch_id', DB::raw('count(*) as cnt'))->groupBy('clients.branch_id')->pluck('cnt', 'branch_id');
         $dealsPerBranch = Deal::query()
             ->join('clients', 'clients.id', '=', 'deals.client_id')
-            ->whereIn('clients.id', $visible(Client::query())->select('clients.id'))
+            ->whereIn('clients.id', $narrow($visible(Client::query()), $created)->select('clients.id'))
             ->whereNull('clients.deleted_at')->whereNull('deals.deleted_at')
             ->select('clients.branch_id',
                 DB::raw('count(*) as cnt'),
@@ -95,14 +139,27 @@ class CrmDashboardController extends Controller
             'won_value' => (float) ($dealsPerBranch[$b->id]->won ?? 0),
         ])->sortByDesc('clients')->values();
 
-        // اتجاه آخر 6 شهور
-        $months = collect(range($monthsBack - 1, 0))->map(fn ($i) => now()->subMonths($i)->startOfMonth());
-        $since = $months->first();
-        $perMonth = fn ($dates) => $months->map(fn ($m) => $dates->filter(fn ($d) => $d->format('Y-m') === $m->format('Y-m'))->count())->all();
+        // اتجاه العملاء والصفقات الجديدة: 30 يوم / 12 أسبوع (من السبت) / 12 شهر
+        $bucket = fn ($d) => match ($grain) {
+            'day' => $d->format('Y-m-d'),
+            'week' => $d->copy()->startOfWeek(Carbon::SATURDAY)->format('Y-m-d'),
+            default => $d->format('Y-m-01'),
+        };
+        $starts = collect(range($grain === 'day' ? 29 : 11, 0))->map(fn ($i) => match ($grain) {
+            'day' => now()->subDays($i)->startOfDay(),
+            'week' => now()->subWeeks($i)->startOfWeek(Carbon::SATURDAY),
+            default => now()->subMonthsNoOverflow($i)->startOfMonth(),
+        });
+        $since = $starts->first();
+        $perBucket = function ($dates) use ($starts, $bucket) {
+            $counts = $dates->countBy($bucket);
+
+            return $starts->map(fn ($s) => $counts[$bucket($s)] ?? 0)->all();
+        };
         $trend = [
-            'labels' => $months->map(fn ($m) => $m->format('Y-m'))->all(),
-            'clients' => $perMonth($clientsQ()->where('created_at', '>=', $since)->pluck('created_at')),
-            'deals' => $perMonth($dealsQ()->where('created_at', '>=', $since)->pluck('created_at')),
+            'labels' => $starts->map($bucket)->all(),
+            'clients' => $perBucket($baseQ()->where('clients.created_at', '>=', $since)->pluck('created_at')),
+            'deals' => $perBucket(Deal::query()->whereIn('client_id', $baseQ()->select('clients.id'))->where('created_at', '>=', $since)->pluck('created_at')),
         ];
 
         if ($blind) {
@@ -112,8 +169,10 @@ class CrmDashboardController extends Controller
             $branches = $branches->map(fn ($b) => array_merge($b, ['won_value' => null]));
         }
 
-        return Inertia::render('Crm/Dashboard', array_merge(compact('deals', 'clients', 'stages', 'byLeadStatus', 'branches', 'trend', 'closingSoon'), [
-            'filters' => ['branch_id' => $branchId, 'months' => $monthsBack],
+        return Inertia::render('Crm/Dashboard', array_merge(compact('deals', 'clients', 'stages', 'byLeadStatus', 'bySource', 'team', 'branches', 'trend', 'closingSoon'), [
+            'filters' => ['branch_id' => $branchId, 'created' => $created, 'source' => $source, 'lead_status_id' => $statusId, 'grain' => $grain],
+            'sourceOptions' => CrmOption::names('lead_source'),
+            'statusOptions' => $statuses->where('is_active', true)->map(fn (LeadStatus $s) => ['id' => $s->id, 'name' => $s->label])->values(),
             'branchOptions' => Branch::orderBy('name')->get(['id', 'name']),
         ]));
     }

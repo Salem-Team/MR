@@ -50,6 +50,8 @@ const props = withDefaults(
     branch_selection_locked?: boolean
     locked_branch_id?: number | null
     sales_users?: Array<{ id: number; name: string }>
+    default_assignee_id?: number | null
+    edit_form?: any
     activity_types?: string[]
     loss_reasons?: string[]
     sources?: string[]
@@ -85,6 +87,10 @@ const { showConfirmDelete } = useDialog()
 // ‎/leads/create يحوّل إلى ‎/leads?new=1
 const createOpen = ref(Boolean(props.can?.create) && /[?&]new=1/.test(usePage().url))
 
+function openEdit(id: number) {
+  router.reload({ data: { edit: id }, only: ['edit_form'] })
+}
+
 /** توحيد breakpoint مع السايدبار والشريط السفلي (920px) */
 const layoutBp = useBreakpoints({ nav: 920 })
 const showMobileCards = layoutBp.smaller('nav')
@@ -114,11 +120,6 @@ interface ClientRow {
   follow_up_at?: string | null
   workflow_stage_label?: string | null
   visit_at?: string | null
-}
-
-/** رقم العميل المعروض (1-based) — نفس الرقم في التصدير وسجل العملاء */
-function clientNumber(row: unknown): number {
-  return Number(getClient(row).sort_order ?? 0) + 1
 }
 
 const { canCreate, canEdit, canDelete } = useCrudCan(
@@ -154,18 +155,29 @@ function importClients() {
 }
 
 const headers = [
-  { title: 'رقم العميل', key: 'client_number', sortable: true, width: '110px', minWidth: '110px', maxWidth: '110px', align: 'start' },
   { title: 'العميل', key: 'name', sortable: true, width: '220px', minWidth: '220px', align: 'start' },
+  { title: 'المرحلة', key: 'workflow_stage', sortable: false, width: '150px', minWidth: '150px', align: 'start' },
   { title: 'نوع الوحدة', key: 'unit_type', sortable: false, minWidth: '120px', align: 'start' },
   { title: 'مكان الوحدة', key: 'unit_location', sortable: false, minWidth: '160px', align: 'start' },
   { title: 'حالة الوحدة', key: 'unit_finishing', sortable: false, minWidth: '140px', align: 'start' },
   { title: 'مساحة الوحدة', key: 'unit_area', sortable: false, minWidth: '140px', align: 'start' },
-  { title: 'مرحلة الرحلة', key: 'workflow_stage', sortable: false, minWidth: '170px', align: 'start' },
   { title: 'المسؤول', key: 'responsible', sortable: false, minWidth: '140px', align: 'start' },
   { title: 'المصدر', key: 'source', sortable: false, minWidth: '130px', align: 'start' },
   { title: 'الملاحظات', key: 'notes', sortable: false, minWidth: '220px', align: 'start' },
   { title: 'الإجراءات', key: 'actions', sortable: false, width: '200px', minWidth: '200px', align: 'start' },
 ]
+
+const selectedIds = ref<number[]>([])
+const clearSelection = () => { selectedIds.value = [] }
+
+function bulkAssign(userId: number | null) {
+  router.patch('/leads/bulk/assign', { ids: selectedIds.value, assigned_to: userId }, { preserveScroll: true, preserveState: true, onSuccess: clearSelection })
+}
+
+async function bulkDelete() {
+  if (await showConfirmDelete(`هل أنت متأكد من حذف ${selectedIds.value.length} عميل؟ لا يمكن التراجع عن هذا الإجراء.`))
+    router.delete('/leads/bulk', { data: { ids: selectedIds.value }, preserveScroll: true, preserveState: true, onSuccess: clearSelection })
+}
 
 const actionDialogOpen = ref(false)
 const actionClient = ref<ClientRow | null>(null)
@@ -298,9 +310,7 @@ function goToClientsPage(oneBased: number) {
 
 function updateOptions(options: any) {
   if (options.sortBy?.length) {
-    const key = options.sortBy[0]?.key
-    // عمود «رقم العميل» يفرز على عمود sort_order الفعلي في القاعدة
-    sortBy.value = key === 'client_number' ? 'sort_order' : key
+    sortBy.value = options.sortBy[0]?.key
     orderBy.value = options.sortBy[0]?.order
   }
   page.value = options.page
@@ -364,10 +374,20 @@ function getClient(row: unknown): ClientRow {
   return row as ClientRow
 }
 
+// الضغط في أي مكان بالصف أو الكارت يفتح التفاصيل، عدا الأزرار والروابط والتحديد
+function openClient(event: Event, id: number) {
+  if ((event.target as Element).closest('a, button, input, label, .v-selection-control, td:has(.v-selection-control), td:has(.actions-cell)') || window.getSelection()?.toString())
+    return
+  router.visit(`/leads/${id}`)
+}
+
 async function deleteClient(clientId: number) {
   if (await showConfirmDelete('هل أنت متأكد من حذف هذا العميل؟ لا يمكن التراجع عن هذا الإجراء.'))
     router.delete(`/leads/${clientId}`, { preserveScroll: true, onSuccess: () => router.reload() })
 }
+
+// تغيير البحث أو الفلاتر يلغي التحديد حتى لا تُنفَّذ عملية على صفوف مخفية
+watch(() => JSON.stringify(buildQuery({ page: 0, per_page: 0, sort: 0, direction: 0 })), clearSelection)
 
 function applyFilters() {
   navigate({ page: 1 })
@@ -645,7 +665,7 @@ function toggleQualifiedOnly() {
             <AppSelect v-model="priorityFilter" :items="priorityOptions" aria-label="الأولوية" density="compact" hide-details />
             <AppSelect v-model="createdFilter" :items="createdOptions" aria-label="تاريخ الإنشاء" density="compact" hide-details />
             <AppSelect v-model="areaFilter" :items="props.areas ?? []" aria-label="المنطقة" placeholder="المنطقة" density="compact" hide-details clearable />
-            <AppSelect v-model="stageFilter" :items="stageOptions" aria-label="مرحلة الرحلة" density="compact" hide-details />
+            <AppSelect v-model="stageFilter" :items="stageOptions" aria-label="المرحلة" density="compact" hide-details />
             <AppSelect :model-value="itemsPerPage" :items="perPageItems" aria-label="عدد الصفوف" density="compact" hide-details @update:model-value="updatePerPage" />
             <VBtn class="clients-filter-row__reset" variant="tonal" color="secondary" prepend-icon="tabler-filter-off" :disabled="!hasClientsFilters" @click="resetClientsFilters">
               مسح الفلاتر
@@ -792,6 +812,7 @@ function toggleQualifiedOnly() {
             variant="outlined"
             elevation="0"
             role="listitem"
+            @click="(event: Event) => openClient(event, getClient(row).id)"
           >
             <VCardText class="pa-4">
               <div class="d-flex justify-space-between align-start gap-3">
@@ -867,7 +888,7 @@ function toggleQualifiedOnly() {
                   :can-delete="canDelete"
                   dense
                   @view="router.visit(`/leads/${getClient(row).id}`)"
-                  @edit="router.visit(`/leads/${getClient(row).id}/edit`)"
+                  @edit="openEdit(getClient(row).id)"
                   @delete="deleteClient(getClient(row).id)"
                   @add-action="(opts) => openAddAction(getClient(row), opts)"
                 />
@@ -911,22 +932,41 @@ function toggleQualifiedOnly() {
         </div>
       </div>
 
+      <template v-else>
+      <div v-if="selectedIds.length" class="d-flex flex-wrap align-center gap-2 px-4 py-2">
+        <span class="text-body-2 font-weight-bold">محدد: {{ selectedIds.length }}</span>
+        <VMenu v-if="canAssign">
+          <template #activator="{ props: menuProps }">
+            <VBtn v-bind="menuProps" size="small" variant="tonal" prepend-icon="tabler-user-plus">
+              تعيين مسؤول
+            </VBtn>
+          </template>
+          <VList density="compact" max-height="320">
+            <VListItem title="غير مسند" @click="bulkAssign(null)" />
+            <VListItem v-for="u in props.sales_users" :key="u.id" :title="u.name" @click="bulkAssign(u.id)" />
+          </VList>
+        </VMenu>
+        <VBtn v-if="canDelete" size="small" variant="tonal" color="error" prepend-icon="tabler-trash" @click="bulkDelete">
+          حذف
+        </VBtn>
+        <VBtn size="small" variant="text" color="secondary" @click="clearSelection">
+          إلغاء التحديد
+        </VBtn>
+      </div>
+
       <VDataTableServer
-        v-else
         v-model:items-per-page="itemsPerPage"
         v-model:page="page"
         :headers="headers"
         :items="clientsList"
         :items-length="totalClients"
         item-value="id"
+        v-model="selectedIds"
+        show-select
         class="premium-table clients-index-data-table"
         @update:options="updateOptions"
+        @click:row="(event: Event, { item }: { item: unknown }) => openClient(event, getClient(item).id)"
       >
-        <!-- رقم العميل: نفس رقم سجل العملاء المستخدم في التصدير -->
-        <template #item.client_number="{ item: row }">
-          <span class="client-number-badge">{{ clientNumber(row) }}</span>
-        </template>
-
         <template #item.name="{ item: row }">
           <div class="d-flex align-center gap-2 py-2 client-name-cell">
             <VAvatar
@@ -1023,7 +1063,7 @@ function toggleQualifiedOnly() {
               :sales-users="props.sales_users"
               :can-assign="canAssign"
               @view="router.visit(`/leads/${getClient(row).id}`)"
-              @edit="router.visit(`/leads/${getClient(row).id}/edit`)"
+              @edit="openEdit(getClient(row).id)"
               @delete="deleteClient(getClient(row).id)"
               @add-action="(opts) => openAddAction(getClient(row), opts)"
             />
@@ -1071,6 +1111,7 @@ function toggleQualifiedOnly() {
           </div>
         </template>
       </VDataTableServer>
+      </template>
     </VCard>
     <ClientCreateDialog
       v-if="createOpen"
@@ -1080,8 +1121,11 @@ function toggleQualifiedOnly() {
       :crm_options="{ lead_source: sources, priority: priorities, loss_reason: loss_reasons, unit_type: unit_types, unit_finishing: unit_finishings }"
       :branch_selection_locked="branch_selection_locked"
       :locked_branch_id="locked_branch_id"
+      :default_assignee_id="default_assignee_id"
       @close="createOpen = false"
     />
+
+    <ClientCreateDialog v-if="edit_form" :key="edit_form.client.id" v-bind="edit_form" />
 
     <VDialog v-model="importOpen" max-width="560" :persistent="importForm.processing">
       <VCard title="رفع ملف Excel">
@@ -1147,6 +1191,11 @@ function toggleQualifiedOnly() {
 </template>
 
 <style scoped>
+.clients-index-data-table :deep(tbody tr),
+.client-mobile-card {
+  cursor: pointer;
+}
+
 .client-name-link {
   font-weight: 600;
   color: rgb(var(--v-theme-primary));
@@ -1171,31 +1220,6 @@ function toggleQualifiedOnly() {
 
 .actions-cell {
   opacity: 0.85;
-}
-
-/* شارة رقم العميل: نفس أسلوب كود الملف في صفحة الملفات */
-.client-number-badge {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  min-width: 44px;
-  padding: 4px 11px;
-  font-size: 0.8rem;
-  font-weight: 800;
-  font-variant-numeric: tabular-nums;
-  letter-spacing: 0.02em;
-  background: rgba(var(--v-theme-primary), 0.1);
-  color: rgb(var(--v-theme-primary));
-  border-radius: 8px;
-  white-space: nowrap;
-  border: 1px solid rgba(var(--v-theme-primary), 0.18);
-}
-
-.client-number-badge--sm {
-  min-width: 36px;
-  padding: 2px 8px;
-  font-size: 0.72rem;
-  border-radius: 6px;
 }
 
 .clients-mobile-wrap {
@@ -1310,18 +1334,18 @@ function toggleQualifiedOnly() {
   transition: background-color 0.2s ease;
 }
 
-.clients-index-main-card :deep(.v-data-table tbody tr:hover td:not(:nth-child(1)):not(:nth-child(2)):not(:last-child)) {
+.clients-index-main-card :deep(.v-data-table tbody tr:hover td:not(:nth-child(-n+3)):not(:last-child)) {
   background: rgba(var(--v-theme-primary), 0.045);
 }
 
 /*
- * تثبيت عمودي رقم العميل + الاسم عند التمرير الأفقي (بداية الجدول منطقياً).
+ * تثبيت أعمدة الاختيار + المرحلة + الاسم عند التمرير الأفقي (بداية الجدول منطقياً).
  * خلفية صلبة حتى لا يظهر المحتوى المتحرك من تحتها.
  */
 .clients-index-main-card :deep(.clients-index-data-table thead th:nth-child(1)),
 .clients-index-main-card :deep(.clients-index-data-table tbody td:nth-child(1)),
-.clients-index-main-card :deep(.clients-index-data-table thead th:nth-child(2)),
-.clients-index-main-card :deep(.clients-index-data-table tbody td:nth-child(2)) {
+.clients-index-main-card :deep(.clients-index-data-table thead th:nth-child(n+2):nth-child(-n+3)),
+.clients-index-main-card :deep(.clients-index-data-table tbody td:nth-child(n+2):nth-child(-n+3)) {
   position: sticky;
   background-clip: padding-box !important;
   background-origin: padding-box !important;
@@ -1331,17 +1355,26 @@ function toggleQualifiedOnly() {
 .clients-index-main-card :deep(.clients-index-data-table thead th:nth-child(1)),
 .clients-index-main-card :deep(.clients-index-data-table tbody td:nth-child(1)) {
   inset-inline-start: 0;
-  width: 110px;
-  min-width: 110px;
-  max-width: 110px;
+  width: 48px;
+  min-width: 48px;
+  max-width: 48px;
+  padding-inline: 8px !important;
 }
 
 .clients-index-main-card :deep(.clients-index-data-table thead th:nth-child(2)),
 .clients-index-main-card :deep(.clients-index-data-table tbody td:nth-child(2)) {
-  inset-inline-start: 110px;
+  inset-inline-start: 48px;
   width: 220px;
   min-width: 220px;
   max-width: 220px;
+}
+
+.clients-index-main-card :deep(.clients-index-data-table thead th:nth-child(3)),
+.clients-index-main-card :deep(.clients-index-data-table tbody td:nth-child(3)) {
+  inset-inline-start: 268px;
+  width: 150px;
+  min-width: 150px;
+  max-width: 150px;
 }
 
 .clients-index-main-card :deep(.clients-index-data-table thead th:nth-child(1)) {
@@ -1349,7 +1382,7 @@ function toggleQualifiedOnly() {
   background: rgb(var(--v-theme-grey-100)) !important;
 }
 
-.clients-index-main-card :deep(.clients-index-data-table thead th:nth-child(2)) {
+.clients-index-main-card :deep(.clients-index-data-table thead th:nth-child(n+2):nth-child(-n+3)) {
   z-index: 82;
   background: rgb(var(--v-theme-grey-100)) !important;
   /* LTR: sticky على اليسار → الظل يمين على المحتوى المتحرك */
@@ -1361,37 +1394,37 @@ function toggleQualifiedOnly() {
   background: rgb(var(--v-theme-surface)) !important;
 }
 
-.clients-index-main-card :deep(.clients-index-data-table tbody td:nth-child(2)) {
+.clients-index-main-card :deep(.clients-index-data-table tbody td:nth-child(n+2):nth-child(-n+3)) {
   z-index: 72;
   background: rgb(var(--v-theme-surface)) !important;
   box-shadow: 8px 0 14px -10px rgba(0, 0, 0, 0.18);
 }
 
 .clients-index-main-card :deep(.clients-index-data-table tbody tr:nth-child(even) td:nth-child(1)),
-.clients-index-main-card :deep(.clients-index-data-table tbody tr:nth-child(even) td:nth-child(2)) {
+.clients-index-main-card :deep(.clients-index-data-table tbody tr:nth-child(even) td:nth-child(n+2):nth-child(-n+3)) {
   background: rgb(var(--v-theme-grey-50)) !important;
 }
 
 .clients-index-main-card :deep(.clients-index-data-table tbody tr:hover td:nth-child(1)),
-.clients-index-main-card :deep(.clients-index-data-table tbody tr:hover td:nth-child(2)) {
+.clients-index-main-card :deep(.clients-index-data-table tbody tr:hover td:nth-child(n+2):nth-child(-n+3)) {
   background: rgb(var(--v-theme-grey-50)) !important;
 }
 
 /* RTL: sticky على اليمين → الظل يسار على المحتوى المتحرك */
-[dir="rtl"] .clients-index-main-card :deep(.clients-index-data-table thead th:nth-child(2)),
-[dir="rtl"] .clients-index-main-card :deep(.clients-index-data-table tbody td:nth-child(2)) {
+[dir="rtl"] .clients-index-main-card :deep(.clients-index-data-table thead th:nth-child(n+2):nth-child(-n+3)),
+[dir="rtl"] .clients-index-main-card :deep(.clients-index-data-table tbody td:nth-child(n+2):nth-child(-n+3)) {
   box-shadow: -8px 0 14px -10px rgba(0, 0, 0, 0.18);
 }
 
 .v-theme--dark .clients-index-main-card :deep(.clients-index-data-table tbody td:nth-child(1)),
-.v-theme--dark .clients-index-main-card :deep(.clients-index-data-table tbody td:nth-child(2)) {
+.v-theme--dark .clients-index-main-card :deep(.clients-index-data-table tbody td:nth-child(n+2):nth-child(-n+3)) {
   background: rgb(var(--v-theme-surface)) !important;
 }
 
 .v-theme--dark .clients-index-main-card :deep(.clients-index-data-table tbody tr:nth-child(even) td:nth-child(1)),
-.v-theme--dark .clients-index-main-card :deep(.clients-index-data-table tbody tr:nth-child(even) td:nth-child(2)),
+.v-theme--dark .clients-index-main-card :deep(.clients-index-data-table tbody tr:nth-child(even) td:nth-child(n+2):nth-child(-n+3)),
 .v-theme--dark .clients-index-main-card :deep(.clients-index-data-table tbody tr:hover td:nth-child(1)),
-.v-theme--dark .clients-index-main-card :deep(.clients-index-data-table tbody tr:hover td:nth-child(2)) {
+.v-theme--dark .clients-index-main-card :deep(.clients-index-data-table tbody tr:hover td:nth-child(n+2):nth-child(-n+3)) {
   background: color-mix(in srgb, rgb(var(--v-theme-surface)) 88%, rgb(var(--v-theme-primary)) 12%) !important;
 }
 

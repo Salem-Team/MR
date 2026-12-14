@@ -31,16 +31,18 @@ class ClientWorkflowService
         return $u->isMoneyBlind() ? array_values(array_diff($keys, ['offer'])) : $keys;
     }
 
-    public function start(Client $c): ClientAssignment
+    public function start(Client $c, ?int $holderId = null): ClientAssignment
     {
-        return DB::transaction(function () use ($c) {
+        return DB::transaction(function () use ($c, $holderId) {
             $this->lockClient($c);
             $open = $this->lockOpen($c);
             if ($open) {
                 return $open;
             }
 
-            return $this->open($c, 'data', null);
+            $holder = $holderId ? User::query()->withoutGlobalScope('tenant')->where('tenant_id', $c->tenant_id)->find($holderId) : null;
+
+            return $this->open($c, 'data', null, $holder);
         });
     }
 

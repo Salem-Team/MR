@@ -282,6 +282,35 @@ class TechnicalOfficeTest extends TestCase
     }
 
     #[Test]
+    public function supply_order_can_be_edited_only_while_requested(): void
+    {
+        $me = $this->user('technical_office');
+        $c = $this->client($me);
+        $m = $this->material($c);
+        $this->actingAs($me, 'web')->postJson("/technical-office/{$c->id}/supply-order")->assertRedirect();
+        $o = SupplyOrder::first();
+        $url = "/technical-office/supply-orders/{$o->id}";
+        $foreign = $this->material($this->client($me));
+
+        $this->actingAs($me, 'web')->putJson($url, ['materials' => [['id' => $foreign->id, 'ordered_qty' => 1]]])->assertStatus(422);
+        $this->actingAs($me, 'web')->putJson($url, ['materials' => []])->assertStatus(422);
+        $this->actingAs($me, 'web')->putJson($url, ['notes' => 'عاجل', 'materials' => [['id' => $m->id, 'ordered_qty' => 7]]])->assertRedirect();
+        $this->assertSame(7.0, $m->fresh()->orderQty());
+        $this->assertSame('عاجل', $o->fresh()->notes);
+
+        // بعد اعتماد الدراسة: صاحب الطلب يعدّل الكمية، ولا يزيل خامة، وغيره ممنوع
+        ClientAssignment::query()->where('client_id', $c->id)->update(['completed_at' => now()]);
+        $this->actingAs($me, 'web')->putJson($url, ['notes' => 'عاجل', 'materials' => [['id' => $m->id, 'ordered_qty' => 7]]])->assertRedirect();
+        $extra = $this->material($c, ['name' => 'أسمنت']);
+        $this->actingAs($me, 'web')->putJson($url, ['materials' => [['id' => $extra->id, 'ordered_qty' => 1]]])->assertStatus(422);
+        $this->actingAs($this->user('technical_office'), 'web')->putJson($url, ['materials' => [['id' => $m->id, 'ordered_qty' => 1]]])->assertForbidden();
+
+        $o->update(['status' => 'ordered']);
+        $this->actingAs($me, 'web')->putJson($url, ['materials' => [['id' => $m->id, 'ordered_qty' => 9]]])->assertStatus(422);
+        $this->assertSame(7.0, $m->fresh()->orderQty());
+    }
+
+    #[Test]
     public function technical_office_response_has_no_prices(): void
     {
         $me = $this->user('technical_office');

@@ -124,7 +124,7 @@ class ClientWorkflowLifecycleTest extends TestCase
     public function failing_start_does_not_abort_client_creation(): void
     {
         $this->app->bind(\App\Services\ClientWorkflowService::class, fn () => new class extends \App\Services\ClientWorkflowService {
-            public function start(Client $c): ClientAssignment
+            public function start(Client $c, ?int $holderId = null): ClientAssignment
             {
                 throw new \RuntimeException('boom');
             }

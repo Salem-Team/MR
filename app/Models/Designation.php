@@ -42,6 +42,11 @@ class Designation extends Model
         return $this->belongsTo(Designation::class, 'parent_id');
     }
 
+    public function role(): BelongsTo
+    {
+        return $this->belongsTo(Role::class);
+    }
+
     public function children(): HasMany
     {
         return $this->hasMany(Designation::class, 'parent_id');
@@ -130,6 +135,7 @@ class Designation extends Model
      */
     public function canBeDeleted(): bool
     {
-        return $this->employees()->count() === 0 && $this->children()->count() === 0;
+        return $this->employees()->count() === 0 && $this->children()->count() === 0
+            && ! $this->role?->users()->exists();
     }
 }

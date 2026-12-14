@@ -21,6 +21,7 @@ const props = defineProps<{
   offerReady?: { quote: boolean; contract: boolean } | null
   visitAt?: string | null
   clientPhone?: string | null
+  needsQualify?: boolean
 }>()
 
 // المراحل المعروضة هي visible_stages فقط؛ آخر صف لكل مرحلة هو الحالي
@@ -56,6 +57,17 @@ const post = (name: string, data: Record<string, unknown> = {}, done?: () => voi
   })
 }
 
+// التأهيل من نفس النافذة: المسار يرجع back() فالمستخدم يفضل على رحلة العميل
+const qualify = () => {
+  busy.value = true
+  router.post(`/leads/${props.clientId}/qualify`, {}, {
+    preserveScroll: true,
+    onSuccess: () => { error.value = '' },
+    onError: (e) => { error.value = Object.values(e)[0] as string },
+    onFinish: () => { busy.value = false },
+  })
+}
+
 const confirmOpen = ref(false)
 const reassignOpen = ref(false)
 const rewindOpen = ref(false)
@@ -84,6 +96,7 @@ function uploadFile(event: Event) {
   upload.post(`/leads/${props.clientId}/documents`, {
     preserveScroll: true,
     preserveState: true,
+    onSuccess: () => { error.value = '' },
     onFinish: () => { input.value = '' },
   })
 }
@@ -229,6 +242,16 @@ const rewind = () => post('rewind', { stage: prevStage.value?.key }, () => { rew
           <VAlert type="error" variant="tonal" density="compact">
             {{ error }}
           </VAlert>
+        </VCardText>
+        <VCardText v-if="openRow?.key === 'visit' && openRow.can_upload" class="pt-0">
+          <VBtn block variant="tonal" color="primary" prepend-icon="tabler-upload" @click="filesFor = 'visit'">
+            رفع ملف 2D أو 3D ({{ filesOf('visit').length }})
+          </VBtn>
+        </VCardText>
+        <VCardText v-if="openRow?.key === 'data' && needsQualify" class="pt-0">
+          <VBtn block variant="tonal" color="primary" prepend-icon="tabler-rosette-discount-check" :loading="busy" @click="qualify">
+            تأهيل العميل
+          </VBtn>
         </VCardText>
         <VCardActions>
           <VBtn color="success" variant="elevated" :loading="busy" @click="complete">

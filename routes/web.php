@@ -759,6 +759,7 @@ Route::middleware(['auth:web', 'ensure.user.active'])->group(function () {
         Route::post('{client}/import', [$c, 'importReview'])->name('review.import')->whereNumber('client')->middleware('permission.any:workflow.materials.manage,workflow.materials.import');
         Route::post('shortages', [$c, 'storeShortage'])->name('shortages.store')->middleware('permission.any:workflow.materials.manage,workflow.materials.add');
         Route::patch('supply-orders/{order}', [$c, 'updateSupplyOrder'])->name('supply-orders.update')->whereNumber('order')->middleware('permission.any:workflow.materials.manage,workflow.materials.add');
+        Route::put('supply-orders/{order}', [$c, 'editSupplyOrder'])->name('supply-orders.edit')->whereNumber('order')->middleware('permission.any:workflow.materials.manage,workflow.materials.add');
         Route::get('{client}', [$c, 'show'])->name('show')->whereNumber('client')->middleware('permission.any:workflow.materials.manage,workflow.materials.view');
         Route::post('{client}/materials', [$c, 'storeMaterial'])->name('materials.store')->whereNumber('client')->middleware('permission.any:workflow.materials.manage,workflow.materials.add');
         Route::patch('{client}/materials/{material}', [$c, 'updateMaterial'])->name('materials.update')->whereNumber(['client', 'material'])->middleware('permission.any:workflow.materials.manage,workflow.materials.add');
@@ -801,6 +802,9 @@ Route::middleware(['auth:web', 'ensure.user.active'])->group(function () {
             ->name('lead-statuses.destroy')->middleware('can:clients.manage_lead_statuses');
         Route::patch('/{client}/lead-status', [ClientController::class, 'updateLeadStatus'])
             ->name('lead-status')->middleware('can:clients.edit');
+        // قبل مسارات {client} حتى لا تُقرأ bulk كمعرّف
+        Route::patch('/bulk/assign', [ClientController::class, 'bulkAssign'])->name('bulk-assign')->middleware('can:clients.edit');
+        Route::delete('/bulk', [ClientController::class, 'bulkDestroy'])->name('bulk-destroy')->middleware('can:clients.delete');
         Route::patch('/{client}/assign', [ClientController::class, 'assign'])
             ->name('assign')->middleware('can:clients.edit');
         Route::patch('/{client}/classification', [ClientController::class, 'updateClassification'])

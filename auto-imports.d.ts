@@ -80,6 +80,7 @@ declare global {
   const defineAsyncComponent: typeof import('vue')['defineAsyncComponent']
   const defineComponent: typeof import('vue')['defineComponent']
   const defineStore: typeof import('pinia')['defineStore']
+  const dialCountries: typeof import('./resources/js/utils/dialCodes')['dialCountries']
   const digitsOnly: typeof import('./resources/js/utils/phone-actions')['digitsOnly']
   const disableWebPushFromBrowser: typeof import('./resources/js/utils/webPush')['disableWebPushFromBrowser']
   const eagerComputed: typeof import('@vueuse/core')['eagerComputed']
@@ -101,6 +102,7 @@ declare global {
   const formatTime: typeof import('./resources/js/utils/date')['formatTime']
   const formatTimeOnly: typeof import('./resources/js/utils/date')['formatTimeOnly']
   const formatTimeOnlyWithSeconds: typeof import('./resources/js/utils/date')['formatTimeOnlyWithSeconds']
+  const fullPhone: typeof import('./resources/js/utils/dialCodes')['fullPhone']
   const geoFailureMessage: typeof import('./resources/js/utils/geolocation')['geoFailureMessage']
   const getAccuratePosition: typeof import('./resources/js/utils/geolocation')['getAccuratePosition']
   const getActivePinia: typeof import('pinia')['getActivePinia']
@@ -251,6 +253,7 @@ declare global {
   const shallowRef: typeof import('vue')['shallowRef']
   const showExportFeedbackAlert: typeof import('./resources/js/utils/listExport')['showExportFeedbackAlert']
   const soundPresetFromPrefs: typeof import('./resources/js/utils/notificationPreferences')['soundPresetFromPrefs']
+  const splitPhone: typeof import('./resources/js/utils/dialCodes')['splitPhone']
   const storeToRefs: typeof import('pinia')['storeToRefs']
   const syncRef: typeof import('@vueuse/core')['syncRef']
   const syncRefs: typeof import('@vueuse/core')['syncRefs']
@@ -606,6 +609,7 @@ declare module 'vue' {
     readonly defineAsyncComponent: UnwrapRef<typeof import('vue')['defineAsyncComponent']>
     readonly defineComponent: UnwrapRef<typeof import('vue')['defineComponent']>
     readonly defineStore: UnwrapRef<typeof import('pinia')['defineStore']>
+    readonly dialCountries: UnwrapRef<typeof import('./resources/js/utils/dialCodes')['dialCountries']>
     readonly digitsOnly: UnwrapRef<typeof import('./resources/js/utils/phone-actions')['digitsOnly']>
     readonly disableWebPushFromBrowser: UnwrapRef<typeof import('./resources/js/utils/webPush')['disableWebPushFromBrowser']>
     readonly eagerComputed: UnwrapRef<typeof import('@vueuse/core')['eagerComputed']>
@@ -627,6 +631,7 @@ declare module 'vue' {
     readonly formatTime: UnwrapRef<typeof import('./resources/js/utils/date')['formatTime']>
     readonly formatTimeOnly: UnwrapRef<typeof import('./resources/js/utils/date')['formatTimeOnly']>
     readonly formatTimeOnlyWithSeconds: UnwrapRef<typeof import('./resources/js/utils/date')['formatTimeOnlyWithSeconds']>
+    readonly fullPhone: UnwrapRef<typeof import('./resources/js/utils/dialCodes')['fullPhone']>
     readonly geoFailureMessage: UnwrapRef<typeof import('./resources/js/utils/geolocation')['geoFailureMessage']>
     readonly getAccuratePosition: UnwrapRef<typeof import('./resources/js/utils/geolocation')['getAccuratePosition']>
     readonly getActivePinia: UnwrapRef<typeof import('pinia')['getActivePinia']>
@@ -777,6 +782,7 @@ declare module 'vue' {
     readonly shallowRef: UnwrapRef<typeof import('vue')['shallowRef']>
     readonly showExportFeedbackAlert: UnwrapRef<typeof import('./resources/js/utils/listExport')['showExportFeedbackAlert']>
     readonly soundPresetFromPrefs: UnwrapRef<typeof import('./resources/js/utils/notificationPreferences')['soundPresetFromPrefs']>
+    readonly splitPhone: UnwrapRef<typeof import('./resources/js/utils/dialCodes')['splitPhone']>
     readonly storeToRefs: UnwrapRef<typeof import('pinia')['storeToRefs']>
     readonly syncRef: UnwrapRef<typeof import('@vueuse/core')['syncRef']>
     readonly syncRefs: UnwrapRef<typeof import('@vueuse/core')['syncRefs']>

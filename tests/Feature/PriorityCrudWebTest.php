@@ -98,7 +98,7 @@ class PriorityCrudWebTest extends TestCase
 
         $client = Client::where('email', $email)->first();
         $this->get(route('clients.show', $client), $this->inertiaHeaders())->assertSuccessful();
-        $this->get(route('clients.edit', $client), $this->inertiaHeaders())->assertSuccessful();
+        $this->get(route('clients.show', ['client' => $client, 'edit' => 1]), $this->inertiaHeaders())->assertSuccessful();
 
         $this->put(route('clients.update', $client), [
             'name' => 'عميل محدث',

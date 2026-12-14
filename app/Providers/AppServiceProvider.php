@@ -188,6 +188,8 @@ class AppServiceProvider extends ServiceProvider
 
         // HR Module Observers
         \App\Models\User::observe(\App\Observers\UserObserver::class);
+        \App\Models\Designation::observe(\App\Observers\DesignationObserver::class);
+        \App\Models\Role::observe(\App\Observers\RoleObserver::class);
 
         // Finance Module Observers
         JournalEntry::observe(JournalEntryObserver::class);

@@ -1268,6 +1268,7 @@ class User extends Authenticatable
                 'assigned_by' => $assignedBy ?? auth()->id(),
             ]);
             $this->clearPermissionSlugsCache();
+            \App\Services\JobTitleSync::followRoles($this, [$roleId], []);
         }
     }
 
@@ -1276,8 +1277,9 @@ class User extends Authenticatable
      */
     public function removeRole(int $roleId): void
     {
-        $this->roles()->detach($roleId);
+        $removed = $this->roles()->detach($roleId);
         $this->clearPermissionSlugsCache();
+        \App\Services\JobTitleSync::followRoles($this, [], $removed ? [$roleId] : []);
     }
 
     /**
@@ -1285,11 +1287,12 @@ class User extends Authenticatable
      */
     public function syncRoles(array $roleIds, ?int $assignedBy = null): void
     {
-        $this->roles()->syncWithPivotValues($roleIds, [
+        $changes = $this->roles()->syncWithPivotValues($roleIds, [
             'assigned_at' => now(),
             'assigned_by' => $assignedBy ?? auth()->id(),
         ]);
         $this->clearPermissionSlugsCache();
+        \App\Services\JobTitleSync::followRoles($this, $changes['attached'], $changes['detached']);
     }
 
     /**

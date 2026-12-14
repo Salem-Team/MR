@@ -62,6 +62,13 @@ class ClientController extends Controller
         // crudCan يعيد create/edit/delete فقط
         $data['can']['assign'] = $data['can']['edit'] && $this->mayReassign($request->user());
         $data['areas'] = $this->clientService->areaOptions();
+        // نفس قاعدة التوزيع عند الحفظ، ليظهر المودريتور محدداً في فورم العميل الجديد
+        $data['default_assignee_id'] = app(ClientWorkflowService::class)
+            ->assignee('data', new Client(['tenant_id' => $request->user()->tenant_id]))?->id;
+
+        $data['edit_form'] = $request->filled('edit')
+            ? $this->editFormPayload(Client::findOrFail($request->integer('edit')))
+            : null;
 
         return Inertia::render('Clients/Index', $data);
     }
@@ -401,6 +408,7 @@ class ClientController extends Controller
                 'updated_at' => $client->updated_at,
             ],
             'portal_credentials_view' => $this->portalCredentialsViewPayload($client),
+            'edit_form' => $request->boolean('edit') && Gate::allows('update', $client) ? $this->editFormPayload($client) : null,
             'documents' => $documents,
             'projects' => $projects,
             'tasks' => $tasks,
@@ -432,32 +440,29 @@ class ClientController extends Controller
         ]);
     }
 
-    /**
-     * Show the form for editing the specified resource.
-     */
-    public function edit(Client $client): InertiaResponse
+    /** التعديل يتم في فورم العميل نفسه فوق صفحة العميل. */
+    public function edit(Client $client): RedirectResponse
+    {
+        $this->authorize('update', $client);
+
+        return redirect()->route('clients.show', ['client' => $client, 'edit' => 1]);
+    }
+
+    /** بيانات فورم تعديل العميل (نفس أسماء خصائص ClientCreateDialog). */
+    private function editFormPayload(Client $client): array
     {
         $this->authorize('update', $client);
         $user = auth()->user();
-        $branchSelectionLocked = (bool) ($user?->shouldScopeQueriesToBranch() ?? false);
-        $branches = Branch::query()
-            ->select('id', 'name', 'code')
-            ->orderBy('name')
-            ->get();
+        $locked = (bool) ($user?->shouldScopeQueriesToBranch() ?? false);
 
-        $portalUser = $this->findPortalUserByEmailLower(strtolower(trim((string) $client->email)));
-
-        return Inertia::render('Clients/Edit', [
+        return [
             // بتوقيت التطبيق لا UTC: الفورم يعيد إرسال الوقت بدون منطقة زمنية
             'client' => [...$client->toArray(), 'follow_up_at' => $client->follow_up_at?->toIso8601String()],
-            'branches' => $branches,
+            'branches' => Branch::query()->select('id', 'name', 'code')->orderBy('name')->get(),
             ...$this->leadStageFormData(),
-            'branch_selection_locked' => $branchSelectionLocked,
-            'locked_branch_id' => $branchSelectionLocked ? $user?->branch_id : null,
-            'portal_credentials_view' => $this->portalCredentialsViewPayload($client),
-            'has_portal_account' => $portalUser !== null,
-            'portal_force_password_change' => (bool) ($portalUser?->must_change_password ?? false),
-        ]);
+            'branch_selection_locked' => $locked,
+            'locked_branch_id' => $locked ? $user?->branch_id : null,
+        ];
     }
 
     /**
@@ -581,10 +586,52 @@ class ClientController extends Controller
     {
         $this->authorize('update', $client);
         abort_unless($this->mayReassign($request->user()), 403); // نفس قيد إعادة تعيين الرحلة
-        $data = $request->validate([
-            'assigned_to' => ['nullable', Rule::exists('users', 'id')->where('tenant_id', $request->user()->tenant_id)],
-        ]);
+        $this->applyAssignee($client, $request->validate($this->assigneeRules($request)));
+        ClientService::forgetIndexStatsCache();
 
+        return back()->with('success', 'تم تحديث المسؤول');
+    }
+
+    public function bulkAssign(Request $request): RedirectResponse
+    {
+        abort_unless($this->mayReassign($request->user()), 403);
+        $data = $request->validate(['assigned_to' => ['present', ...$this->assigneeRules($request)['assigned_to']]]);
+        $clients = $this->bulkClients($request, 'update');
+
+        DB::transaction(fn () => $clients->each(fn (Client $client) => $this->applyAssignee($client, $data)));
+        ClientService::forgetIndexStatsCache();
+
+        return back()->with('success', 'تم تحديث المسؤول لـ '.$clients->count().' عميل');
+    }
+
+    public function bulkDestroy(Request $request): RedirectResponse
+    {
+        $clients = $this->bulkClients($request, 'delete');
+
+        DB::transaction(fn () => $clients->each(fn (Client $client) => $this->softDelete($client)));
+        ClientService::forgetIndexStatsCache();
+        Cache::forget('clients_dropdown');
+
+        return back()->with('success', 'تم حذف '.$clients->count().' عميل');
+    }
+
+    /** العملاء المحددون؛ أي عميل خارج صلاحية المستخدم يرفض العملية كلها. */
+    private function bulkClients(Request $request, string $ability): \Illuminate\Support\Collection
+    {
+        $ids = $request->validate(['ids' => ['required', 'array', 'max:500'], 'ids.*' => ['integer']])['ids'];
+        $clients = Client::query()->whereIn('id', $ids)->get();
+        $clients->each(fn (Client $client) => $this->authorize($ability, $client));
+
+        return $clients;
+    }
+
+    private function assigneeRules(Request $request): array
+    {
+        return ['assigned_to' => ['nullable', Rule::exists('users', 'id')->where('tenant_id', $request->user()->tenant_id)]];
+    }
+
+    private function applyAssignee(Client $client, array $data): void
+    {
         $previous = $client->assigned_to;
         $client->update($data);
         if ($previous !== $client->assigned_to) {
@@ -598,9 +645,6 @@ class ClientController extends Controller
                 'تم إسناد العميل إلى: '.$assigneeName
             );
         }
-        ClientService::forgetIndexStatsCache();
-
-        return back()->with('success', 'تم تحديث المسؤول');
     }
 
     public function updateClassification(Request $request, Client $client): RedirectResponse
@@ -842,10 +886,7 @@ class ClientController extends Controller
     {
         $this->authorize('delete', $client);
 
-        DB::transaction(function () use ($client) {
-            ClientActivity::log($client->id, auth()->id(), 'client_deleted', 'تم حذف العميل');
-            $client->delete();
-        });
+        DB::transaction(fn () => $this->softDelete($client));
 
         ClientService::forgetIndexStatsCache();
         Cache::forget('clients_dropdown');
@@ -853,6 +894,12 @@ class ClientController extends Controller
         return redirect()
             ->route('clients.index')
             ->with('success', 'تم حذف العميل بنجاح');
+    }
+
+    private function softDelete(Client $client): void
+    {
+        ClientActivity::log($client->id, auth()->id(), 'client_deleted', 'تم حذف العميل');
+        $client->delete();
     }
 
     /**
@@ -1071,7 +1118,7 @@ class ClientController extends Controller
         return StructuredListExportResponder::respond(
             $request,
             'clients',
-            ['search', 'status', 'branch_id', 'government_entity', 'segment', 'assigned_to', 'source', 'priority', 'created', 'sort', 'direction'],
+            ['search', 'status', 'lead_status_id', 'branch_id', 'government_entity', 'segment', 'assigned_to', 'source', 'priority', 'created', 'sort', 'direction'],
             'تقرير العملاء',
             'جاري إعداد التقرير. ستتلقى إشعاراً عند الجاهزية لتحميله.',
         );

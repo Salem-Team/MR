@@ -75,8 +75,8 @@ class ClientUnitLocationOptionsTest extends TestCase
             'unit_location' => 'عنوان قديم غير مدرج',
         ]);
 
-        $edit = $this->get(route('clients.edit', $client), $this->headers())->assertOk();
-        $editAreas = $edit->json('props.crm_options.area');
+        $edit = $this->get(route('clients.show', ['client' => $client, 'edit' => 1]), $this->headers())->assertOk();
+        $editAreas = $edit->json('props.edit_form.crm_options.area');
         $this->assertIsArray($editAreas);
         $this->assertContains($area, $editAreas);
         $this->assertNotContains('منطقة معطلة', $editAreas);

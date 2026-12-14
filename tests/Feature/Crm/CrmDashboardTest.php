@@ -45,8 +45,18 @@ class CrmDashboardTest extends TestCase
 ->assertJsonPath('component', 'Crm/Dashboard')
             ->assertJsonStructure(['props' => ['deals', 'clients', 'stages', 'branches', 'trend']]);
 
-        $this->get('/crm/dashboard?branch_id=999999&months=3', $h)
-            ->assertJsonPath('props.deals.open_count', 0)->assertJsonPath('props.filters.months', 3);
+        $this->get('/crm/dashboard?branch_id=999999&grain=week', $h)
+            ->assertJsonPath('props.deals.open_count', 0)->assertJsonPath('props.filters.grain', 'week')
+            ->assertJsonCount(12, 'props.trend.labels')->assertJsonPath('props.clients.total', 0);
+        $this->get('/crm/dashboard?grain=day&created=today', $h)
+            ->assertJsonCount(30, 'props.trend.labels')->assertJsonPath('props.trend.clients.29', 1)
+            ->assertJsonPath('props.bySource.0.cnt', 1)->assertJsonPath('props.filters.created', 'today');
+
+        // المتابعة المتأخرة تستثني العملاء المنتهين، مثل قائمة العملاء
+        $lost = \App\Models\LeadStatus::query()->firstOrCreate(['tenant_id' => $tenantId, 'key' => 'lost'], ['name' => 'خسارة']);
+        $client->update(['follow_up_at' => now()->subDay()]);
+        \App\Models\Client::create(['tenant_id' => $tenantId, 'branch_id' => $branch->id, 'name' => 'خاسر', 'email' => uniqid().'@x.com', 'status' => 'active', 'lead_status_id' => $lost->id, 'follow_up_at' => now()->subDay()]);
+        $this->actingAs($mk(['crm.deals.view']))->get('/crm/dashboard', $h)->assertJsonPath('props.clients.follow_up_due', 1);
 
         $this->actingAs($mk([]))->get('/crm/dashboard', $h)->assertForbidden();
     }

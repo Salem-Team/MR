@@ -37,7 +37,7 @@ const bindAttrs = computed(() => ({
     <label
       v-if="label"
       :id="labelId"
-      class="mb-1 text-body-2 d-block"
+      class="app-field-label text-body-2"
     >{{ label }}</label>
     <VAutocomplete
       v-bind="bindAttrs"
@@ -77,3 +77,17 @@ const bindAttrs = computed(() => ({
     </VAutocomplete>
   </div>
 </template>
+
+<style lang="scss" scoped>
+/* نفس مسافة تسمية AppTextField حتى تتحاذى الحقول المتجاورة */
+.app-field-label {
+  display: block;
+  line-height: 1.4;
+  margin-block-end: 0.5rem;
+}
+@media (min-width: 600px) {
+  .app-field-label {
+    margin-block-end: 0.625rem;
+  }
+}
+</style>

@@ -76,6 +76,9 @@ class Client extends Model
         ];
     }
 
+    /** المسؤول الذي اختاره منشئ العميل صراحةً؛ لا يغيّره التوزيع التلقائي. */
+    public ?int $chosenAssignee = null;
+
     protected static function booted(): void
     {
         static::creating(function (Client $client) {
@@ -87,6 +90,7 @@ class Client extends Model
 
         // المودريتور الأقل عملاً يعيّنه ClientWorkflowService::start بعد الإنشاء؛ هنا فقط البديل إن لم يوجد
         static::creating(function (Client $client) {
+            $client->chosenAssignee = $client->assigned_to ? (int) $client->assigned_to : null;
             // بلا رحلة (استيراد) لا يمر عبر start()، فنعيّن المودريتور الأقل عملاً هنا بنفس القاعدة
             $client->assigned_to ??= (static::$skipJourneyStart ? app(ClientWorkflowService::class)->assignee('data', $client)?->id : null)
                 ?? CrmAutoAssignment::nextAssignee($client->tenant_id);
@@ -111,7 +115,7 @@ class Client extends Model
         static::created(function (Client $client) {
             if (! static::$skipJourneyStart && ! $client->isLost()) {
                 try {
-                    app(ClientWorkflowService::class)->start($client);
+                    app(ClientWorkflowService::class)->start($client, $client->chosenAssignee);
                 } catch (\Throwable $e) {
                     report($e); // فشل بدء الرحلة لا يُسقط إنشاء العميل
                 }
@@ -528,11 +532,14 @@ class Client extends Model
      */
     public function scopeSearch($query, string $search)
     {
-        return $query->where(function ($q) use ($search) {
+        // رقم محلي (0100...) لازم يلاقي المحفوظ بكود الدولة (+20100...)
+        $phone = ctype_digit($search) ? (ltrim($search, '0') ?: $search) : $search;
+
+        return $query->where(function ($q) use ($search, $phone) {
             $q->where('name', 'like', "%{$search}%")
                 ->orWhere('company', 'like', "%{$search}%")
                 ->orWhere('email', 'like', "%{$search}%")
-                ->orWhere('phone', 'like', "%{$search}%");
+                ->orWhere('phone', 'like', "%{$phone}%");
         });
     }
 

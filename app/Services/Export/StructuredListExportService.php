@@ -1149,6 +1149,9 @@ class StructuredListExportService
             }
         }
 
+        if (! empty($this->params['lead_status_id'])) {
+            $query->where('lead_status_id', (int) $this->params['lead_status_id']);
+        }
         if (! empty($this->params['segment'])) {
             \App\Services\ClientService::applySegment($query, (string) $this->params['segment']);
         }

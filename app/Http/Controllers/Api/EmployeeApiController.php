@@ -4,6 +4,8 @@ namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
 use App\Models\User;
+use App\Services\JobTitleSync;
+use App\Services\Security\RbacEscalationGuard;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Hash;
@@ -66,6 +68,7 @@ class EmployeeApiController extends Controller
                 'phone' => 'nullable|string|max:50',
                 'status' => 'nullable|in:active,inactive,on_leave,terminated',
             ]);
+            $this->assertCanAssignDesignation($request, $validated);
             $validated['password'] = Hash::make($validated['password']);
             $validated['role'] = 'employee';
             $validated['status'] = $validated['status'] ?? 'active';
@@ -122,6 +125,7 @@ class EmployeeApiController extends Controller
             } else {
                 unset($validated['password']);
             }
+            $this->assertCanAssignDesignation($request, $validated);
             $employee->update($validated);
             $employee->load(['department:id,name', 'designation:id,name,name_ar']);
 
@@ -157,5 +161,13 @@ class EmployeeApiController extends Controller
         }
 
         return response()->json(null, 204);
+    }
+
+    private function assertCanAssignDesignation(Request $request, array $validated): void
+    {
+        $role = JobTitleSync::roleFor($validated['designation_id'] ?? null);
+        if ($role) {
+            RbacEscalationGuard::assertCanAssignRole($request->user(), $role);
+        }
     }
 }

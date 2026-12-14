@@ -16,6 +16,7 @@ use App\Models\Shift;
 use App\Models\User;
 use App\Services\HR\PayrollCalculationService;
 use App\Services\NotificationService;
+use App\Services\JobTitleSync;
 use App\Services\Security\RbacEscalationGuard;
 use App\Support\Exports\StructuredListExportResponder;
 use App\Support\HrTenantScopedCache;
@@ -274,12 +275,13 @@ class EmployeeController extends Controller
         if ($roleModel) {
             RbacEscalationGuard::assertCanAssignRole($request->user(), $roleModel);
         }
+        $this->assertCanAssignDesignation($request, $validated);
 
         $user = DB::transaction(function () use ($validated, $directPermissions, $shiftId, $shiftEffectiveFrom) {
             $user = User::createTrusted($validated);
             $role = Role::where('slug', $validated['role'])->first();
             if ($role) {
-                $user->syncRoles([$role->id]);
+                $this->syncEmployeeRole($user, $role, ! empty($validated['designation_id']));
             }
             if ($directPermissions !== null) {
                 $user->forceFill(['permissions' => array_values($directPermissions)])->save();
@@ -535,6 +537,7 @@ class EmployeeController extends Controller
         if ($newRoleModel) {
             RbacEscalationGuard::assertCanAssignRole($request->user(), $newRoleModel);
         }
+        $this->assertCanAssignDesignation($request, $validated);
         if ($directPermissions !== null) {
             RbacEscalationGuard::assertCanGrantPermissionSlugs($request->user(), array_values($directPermissions));
         }
@@ -548,6 +551,8 @@ class EmployeeController extends Controller
 
         DB::transaction(function () use ($employee, $validated, $directPermissions, $shiftId, $shiftEffectiveFrom) {
             $roleSlug = $validated['role'];
+            $designationChanged = array_key_exists('designation_id', $validated)
+                && (int) $validated['designation_id'] !== (int) $employee->designation_id;
             $safe = Arr::except($validated, ['role', 'salary']);
             $employee->update($safe);
             $privileged = ['role' => $roleSlug];
@@ -557,7 +562,7 @@ class EmployeeController extends Controller
             $employee->forceFill($privileged)->save();
             $role = Role::where('slug', $validated['role'])->first();
             if ($role) {
-                $employee->syncRoles([$role->id]);
+                $this->syncEmployeeRole($employee, $role, $designationChanged);
             }
             if ($directPermissions !== null) {
                 $employee->forceFill(['permissions' => array_values($directPermissions)])->save();
@@ -729,6 +734,33 @@ class EmployeeController extends Controller
             'effective_to' => null,
             'is_active' => true,
         ]);
+    }
+
+    /** A job title carries a role, so choosing one is an RBAC grant. */
+    private function assertCanAssignDesignation(Request $request, array $validated): void
+    {
+        $role = JobTitleSync::roleFor($validated['designation_id'] ?? null);
+        if ($role) {
+            RbacEscalationGuard::assertCanAssignRole($request->user(), $role);
+        }
+    }
+
+    /** A changed job title wins over the role field; otherwise a chosen job role moves the title. */
+    private function syncEmployeeRole(User $user, Role $chosen, bool $designationChanged): void
+    {
+        $chosenIsJob = JobTitleSync::isJobRole($chosen);
+        if ($chosenIsJob && ! $designationChanged) {
+            $user->syncRoles([$chosen->id]);
+
+            return;
+        }
+
+        $titleRole = JobTitleSync::roleFor($user->designation_id);
+        $keep = $titleRole && $user->roles()->where('roles.id', $titleRole->id)->exists() ? [$titleRole->id] : [];
+        $user->syncRoles($chosenIsJob ? $keep : [$chosen->id, ...$keep]);
+        if ($chosenIsJob) {
+            $user->forceFill(['role' => $titleRole?->slug ?? 'employee'])->save();
+        }
     }
 
     /**

@@ -117,25 +117,29 @@ const figures = computed(() => [
 
   <div class="premium-page-container" dir="rtl">
     <div class="page-header-wrapper">
-      <AppPageHeader variant="gradient" :title="client.name" subtitle="الدراسة الفنية" icon="tabler-clipboard-list" class="review-hero">
+      <AppPageHeader variant="gradient" :title="client.name" subtitle="الدراسة الفنية" class="review-hero">
         <template #eyebrow>
-          <VBtn variant="text" color="white" prepend-icon="tabler-arrow-right" class="review-hero__back" @click="router.visit('/technical-office')">رجوع</VBtn>
-        </template>
-        <template #meta>
-          <ul class="review-hero__facts" aria-label="بيانات العميل">
-            <li v-for="f in clientFields" :key="f.key">
-              <VIcon :icon="f.icon" size="16" aria-hidden="true" />
-              {{ f.label }}:
-              <a v-if="f.key === 'phone' && telHref(client.phone)" :href="telHref(client.phone)!" class="review-hero__tel"><bdi dir="ltr">{{ f.value }}</bdi></a>
-              <bdi v-else :dir="f.ltr ? 'ltr' : undefined">{{ f.value }}</bdi>
-            </li>
-          </ul>
+          <VBtn variant="text" color="white" size="small" prepend-icon="tabler-arrow-right" class="review-hero__back" @click="router.visit('/technical-office')">رجوع</VBtn>
         </template>
         <template v-if="can('add') || can('export') || can('import')" #actions>
-          <VBtn v-if="can('add')" variant="flat" color="white" prepend-icon="tabler-plus" @click="openDialog()">إضافة خامة</VBtn>
-          <VBtn v-if="can('add')" variant="outlined" color="white" prepend-icon="tabler-truck-delivery" :disabled="!hasShortageWithoutOrder || busy" @click="requestOrder">طلب أمر توريد</VBtn>
-          <VBtn v-if="can('export')" variant="outlined" color="white" prepend-icon="tabler-file-export" :href="`${base}/export`">تصدير Excel</VBtn>
           <TechnicalOfficeImportButton v-if="can('import')" :url="`${base}/import`" :template-url="`${base}/template`" />
+          <VBtn v-if="can('export')" variant="tonal" color="white" prepend-icon="tabler-file-export" :href="`${base}/export`">تصدير Excel</VBtn>
+          <VBtn v-if="can('add')" variant="outlined" color="white" prepend-icon="tabler-truck-delivery" :disabled="!hasShortageWithoutOrder || busy" @click="requestOrder">طلب أمر توريد</VBtn>
+          <VBtn v-if="can('add')" variant="flat" color="white" prepend-icon="tabler-plus" @click="openDialog()">إضافة خامة</VBtn>
+        </template>
+        <template v-if="clientFields.length" #after>
+          <dl class="review-hero__facts" aria-label="بيانات العميل">
+            <div v-for="f in clientFields" :key="f.key">
+              <dt>
+                <VIcon :icon="f.icon" size="14" aria-hidden="true" />
+                {{ f.label }}
+              </dt>
+              <dd>
+                <a v-if="f.key === 'phone' && telHref(client.phone)" :href="telHref(client.phone)!" class="review-hero__tel"><bdi dir="ltr">{{ f.value }}</bdi></a>
+                <bdi v-else :dir="f.ltr ? 'ltr' : undefined">{{ f.value }}</bdi>
+              </dd>
+            </div>
+          </dl>
         </template>
       </AppPageHeader>
     </div>
@@ -283,41 +287,45 @@ const figures = computed(() => [
 
 <style scoped>
 .review-hero__facts {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.375rem 1.25rem;
-  margin: 0.5rem 0 0;
-  padding: 0;
-  list-style: none;
-  color: rgba(255, 255, 255, 0.82);
-  font-size: 0.875rem;
-}
-
-.review-hero__facts li {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.375rem;
-}
-
-.review-hero__tel {
-  display: inline-flex;
-  align-items: center;
-  min-block-size: 44px;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr));
+  gap: 0.75rem 1.5rem;
+  margin: 0;
   color: #fff;
 }
 
+.review-hero__facts dt {
+  display: flex;
+  align-items: center;
+  gap: 0.375rem;
+  color: rgba(255, 255, 255, 0.65);
+  font-size: 0.75rem;
+}
+
+.review-hero__facts dd {
+  margin: 0.25rem 0 0;
+  font-size: 0.9375rem;
+  font-weight: 600;
+}
+
+.review-hero__tel {
+  color: inherit;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
 .review-hero__back {
-  margin-inline-start: -0.5rem;
+  margin-block-end: 0.25rem;
+  margin-inline-start: -0.625rem;
 }
 
-.review-hero :deep(.app-page-header__lead) {
-  width: 100%;
+/* العنوان والأزرار على صف واحد، محاذاة لأسفل */
+.review-hero :deep(.app-page-header__inner) {
+  align-items: flex-end;
 }
 
-.review-hero :deep(.app-page-header__actions) {
-  width: 100%;
-  padding-block-start: 1rem;
-  border-top: 1px solid rgba(255, 255, 255, 0.14);
+.review-hero::after {
+  display: none;
 }
 
 /* زر الاستيراد مكوّن متعدد الجذور فلا يقبل color من الخارج */
