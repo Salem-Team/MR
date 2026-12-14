@@ -41,9 +41,9 @@ const clientOptions = (props.clients || []).map(c => ({ title: c.name, value: c.
           <VCardText>
             <form class="d-flex flex-column gap-4" @submit.prevent="form.post('/inventory/warehouses/movements')">
               <AppSelect v-model="form.type" :items="typeOptions" label="نوع الحركة" />
-              <AppSelect v-model="form.item_id" :items="itemOptions" label="العنصر" required />
+              <AppSelect v-model="form.item_id" :items="itemOptions" label="العنصر" required :error-messages="form.errors.item_id" />
               <AppTextField v-model.number="form.quantity" label="الكمية" type="number" min="1" required :error-messages="form.errors.quantity" />
-              <AppSelect v-model="form.warehouse_id" :items="warehouseOptions" label="المخزن (اختياري)" />
+              <AppSelect v-model="form.warehouse_id" :items="warehouseOptions" label="المخزن (اختياري)" :error-messages="form.errors.warehouse_id" />
               <AppSelect
                 v-if="form.type === 'out'"
                 v-model="form.client_id"

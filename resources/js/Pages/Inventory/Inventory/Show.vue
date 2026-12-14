@@ -114,7 +114,7 @@ async function deleteItem() {
     router.delete(`/inventory/items/${props.item.id}`, {
       preserveScroll: true,
       onSuccess: () => {
-        router.visit('/inventory?tab=inventory')
+        router.visit('/inventory/items')
       },
     })
   }
@@ -126,35 +126,53 @@ async function deleteItem() {
 
   <div class="show-page-layout" dir="rtl">
     <AppPageHeader
-      variant="ink"
+      variant="gradient"
+      class="inv-hero"
       :title="item.name"
       subtitle="صنف مخزني"
       icon="tabler-package"
     >
-      <template #title-append>
-        <VChip size="small" variant="tonal" color="primary">
-          {{ item.category }}
-        </VChip>
+      <template #eyebrow>
+        <VBtn variant="text" color="white" size="small" prepend-icon="tabler-arrow-right" class="inv-hero__back" @click="router.visit('/inventory/items')">
+          رجوع
+        </VBtn>
+      </template>
+      <template #meta>
+        <ul class="inv-hero__facts" aria-label="بيانات الصنف">
+          <li v-if="item.category">
+            <VIcon icon="tabler-category" size="16" />
+            {{ item.category }}
+          </li>
+          <li v-if="currentWarehouse">
+            <VIcon icon="tabler-building-warehouse" size="16" />
+            {{ currentWarehouse }}
+          </li>
+          <li v-if="item.unit">
+            <VIcon icon="tabler-ruler-measure" size="16" />
+            {{ item.unit }}
+          </li>
+        </ul>
       </template>
       <template #actions>
         <VBtn
           v-if="hasPermission('warehouses.movements.create')"
           prepend-icon="tabler-arrows-up-down"
-          color="primary"
+          color="white"
           @click="adjustOpen = true"
         >
           تعديل الكمية
         </VBtn>
         <VBtn
           prepend-icon="tabler-edit"
-          variant="tonal"
+          variant="outlined"
+          color="white"
           @click="router.visit(`/inventory/items/${item.id}/edit`)"
         >
           تعديل
         </VBtn>
         <VMenu v-if="hasPermission('warehouses.items.delete')">
           <template #activator="{ props: menu }">
-            <VBtn v-bind="menu" variant="tonal" color="secondary" prepend-icon="tabler-dots-vertical">
+            <VBtn v-bind="menu" variant="text" color="white" class="inv-hero__end" prepend-icon="tabler-dots">
               المزيد
             </VBtn>
           </template>
@@ -162,14 +180,6 @@ async function deleteItem() {
             <VListItem class="text-error" prepend-icon="tabler-trash" title="حذف" @click="deleteItem" />
           </VList>
         </VMenu>
-        <VBtn
-          prepend-icon="tabler-arrow-right"
-          variant="text"
-          color="secondary"
-          @click="router.visit('/inventory?tab=inventory')"
-        >
-          رجوع
-        </VBtn>
       </template>
     </AppPageHeader>
 
@@ -417,6 +427,45 @@ async function deleteItem() {
 </template>
 
 <style scoped>
+/* الأزرار شريط مستقل تحت الهوية، مثل رأس صفحة العميل */
+.inv-hero :deep(.app-page-header__lead),
+.inv-hero :deep(.app-page-header__actions) {
+  width: 100%;
+}
+
+.inv-hero :deep(.app-page-header__actions) {
+  padding-block-start: 1rem;
+  border-top: 1px solid rgba(255, 255, 255, 0.14);
+}
+
+.inv-hero__back {
+  margin-block-end: 0.25rem;
+  margin-inline-start: -0.5rem;
+}
+
+.inv-hero__facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.375rem 1.25rem;
+  margin: 0.5rem 0 0;
+  padding: 0;
+  list-style: none;
+  color: rgba(255, 255, 255, 0.82);
+  font-size: 0.875rem;
+}
+
+.inv-hero__facts li {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+}
+
+@media (min-width: 960px) {
+  .inv-hero :deep(.inv-hero__end) {
+    margin-inline-start: auto;
+  }
+}
+
 @media (max-width: 599px) {
   .show-page-layout :deep(.v-btn) {
     min-block-size: 44px;

@@ -1538,7 +1538,7 @@ Route::middleware(['auth:web', 'ensure.user.active'])->group(function () {
         Route::delete('/{asset}', [App\Http\Controllers\Inventory\AssetController::class, 'destroy'])->name('destroy')->middleware('can:assets.main.delete');
     });
 
-    Route::get('/inventory/assets/create', fn () => redirect()->route('assets.create'))->name('inventory.assets.create');
+    Route::get('/inventory/assets/create', fn (\Illuminate\Http\Request $request) => redirect()->route('assets.create', $request->query()))->name('inventory.assets.create');
     Route::get('/inventory/assets/{asset}', fn ($asset) => redirect()->route('assets.show', $asset))->name('inventory.assets.show');
     Route::get('/inventory/assets/{asset}/edit', fn ($asset) => redirect()->route('assets.edit', $asset))->name('inventory.assets.edit');
 

@@ -51,7 +51,7 @@ watch(() => props.report, (r) => {
 const { hasPermission } = usePermission()
 
 const reportCards: ReportCard[] = [
-  { key: 'balances', title: 'أرصدة المخزون', icon: 'tabler-cubes', report: 'balances' },
+  { key: 'balances', title: 'أرصدة المخزون', icon: 'tabler-packages', report: 'balances' },
   { key: 'movement', title: 'حركة الأصناف', icon: 'tabler-arrows-exchange-2', report: 'movement' },
   { key: 'shortage', title: 'نواقص المخزون', icon: 'tabler-alert-triangle', report: 'shortage' },
   { key: 'supply', title: 'أوامر التوريد', icon: 'tabler-shopping-cart', report: 'supply' },
@@ -148,53 +148,39 @@ const toItems = (m: Record<string, string>) => Object.entries(m).map(([value, ti
   >
     <!-- Hub: شبكة التقارير -->
     <template v-if="mode === 'hub'">
+      <div class="page-header-wrapper">
+        <AppPageHeader
+          variant="gradient"
+          title="تقارير المخزون"
+          subtitle="تقارير تفصيلية وتحليلية عن الأرصدة والحركات والأداء"
+          icon="tabler-stack-2"
+        >
+          <template #actions>
+            <VBtn
+              v-if="hasPermission('warehouses.suppliers.view') && hasPermission('warehouses.suppliers.create')"
+              color="white"
+              class="header-btn"
+              prepend-icon="tabler-plus"
+              @click="router.visit('/inventory/supply?tab=suppliers')"
+            >
+              إضافة مورد
+            </VBtn>
+          </template>
+        </AppPageHeader>
+      </div>
+
       <div class="inv-reports-toolbar">
         <VTextField
           v-model="hubSearch"
           class="inv-reports-search"
           placeholder="بحث عن تقرير..."
+          aria-label="بحث عن تقرير"
           prepend-inner-icon="tabler-search"
           hide-details
           density="comfortable"
           variant="outlined"
           rounded="lg"
         />
-
-        <div class="inv-reports-toolbar__actions">
-          <div class="inv-reports-badge">
-            <VIcon
-              icon="tabler-chart-bar"
-              size="16"
-            />
-            التقارير
-          </div>
-          <VBtn
-            v-if="hasPermission('warehouses.suppliers.view') && hasPermission('warehouses.suppliers.create')"
-            class="inv-reports-add-btn"
-            rounded="lg"
-            prepend-icon="tabler-plus"
-            @click="router.visit('/inventory/supply?tab=suppliers')"
-          >
-            إضافة مورد
-          </VBtn>
-        </div>
-      </div>
-
-      <div class="inv-reports-hero">
-        <div class="inv-reports-hero__icon">
-          <VIcon
-            icon="tabler-stack-2"
-            size="22"
-          />
-        </div>
-        <div>
-          <h1 class="inv-reports-hero__title">
-            تقارير المخزون
-          </h1>
-          <p class="inv-reports-hero__subtitle">
-            تقارير تفصيلية وتحليلية عن الأرصدة والحركات والأداء
-          </p>
-        </div>
       </div>
 
       <div class="inv-reports-body">
@@ -264,234 +250,229 @@ const toItems = (m: Record<string, string>) => Object.entries(m).map(([value, ti
     </template>
 
     <!-- Report detail: فلاتر + جدول -->
-    <VCard
-      v-else
-      class="inv-reports-detail"
-    >
-      <VCardItem>
-        <div class="d-flex flex-wrap align-center justify-space-between gap-3 w-100">
-          <div class="d-flex align-center gap-2">
-            <VBtn
-              icon="tabler-arrow-right"
-              variant="text"
-              size="small"
-              aria-label="العودة لتقارير المخزون"
-              @click="backToHub"
-            />
-            <VCardTitle class="d-flex align-center gap-2 pa-0">
-              <VIcon
-                icon="tabler-report-analytics"
-                size="24"
-              />
-              {{ activeReportTitle }}
-            </VCardTitle>
-          </div>
-        <VRow
-          dense
-          class="flex-grow-1 flex-1-1"
-          align="center"
+    <template v-else>
+      <div class="page-header-wrapper">
+        <AppPageHeader
+          variant="gradient"
+          :title="activeReportTitle"
+          subtitle="تقارير المخزون"
+          icon="tabler-report-analytics"
         >
-          <VCol
-            v-if="['balances', 'shortage', 'consumption'].includes(tab)"
-            cols="12"
-            md="3"
-          >
-            <VSelect
-              v-model="f.warehouse_id"
-              :items="options.warehouses"
-              item-title="name"
-              item-value="id"
-              label="المخزن"
-              clearable
-              hide-details
-            />
-          </VCol>
-          <VCol
-            v-if="['balances', 'shortage', 'assets'].includes(tab)"
-            cols="12"
-            md="3"
-          >
-            <VTextField
-              v-model="f.search"
-              label="بحث"
-              clearable
-              hide-details
-              @keyup.enter="go()"
-            />
-          </VCol>
-          <VCol
-            v-if="tab === 'balances'"
-            cols="12"
-            md="2"
-          >
-            <VCheckbox
-              v-model="f.low_only"
-              label="النواقص فقط"
-              hide-details
-            />
-          </VCol>
-          <VCol
-            v-if="tab === 'movement'"
-            cols="12"
-            md="4"
-          >
-            <VAutocomplete
-              v-model="f.item_id"
-              :items="options.items"
-              item-title="name"
-              item-value="id"
-              label="الصنف"
-              clearable
-              hide-details
-            />
-          </VCol>
-          <VCol
-            v-if="['movement', 'supply', 'consumption'].includes(tab)"
-            cols="6"
-            md="2"
-          >
-            <VTextField
-              v-model="f.from"
-              type="date"
-              label="من"
-              hide-details
-            />
-          </VCol>
-          <VCol
-            v-if="['movement', 'supply', 'consumption'].includes(tab)"
-            cols="6"
-            md="2"
-          >
-            <VTextField
-              v-model="f.to"
-              type="date"
-              label="إلى"
-              hide-details
-            />
-          </VCol>
-          <VCol
-            v-if="tab === 'supply'"
-            cols="12"
-            md="2"
-          >
-            <VSelect
-              v-model="f.status"
-              :items="toItems(options.supplyStatuses)"
-              label="الحالة"
-              clearable
-              hide-details
-            />
-          </VCol>
-          <VCol
-            v-if="tab === 'supply'"
-            cols="12"
-            md="3"
-          >
-            <VSelect
-              v-model="f.supplier_id"
-              :items="options.suppliers"
-              item-title="name"
-              item-value="id"
-              label="المورد"
-              clearable
-              hide-details
-            />
-          </VCol>
-          <VCol
-            v-if="tab === 'assets'"
-            cols="12"
-            md="2"
-          >
-            <VSelect
-              v-model="f.status"
-              :items="toItems(options.assetStatuses)"
-              label="الحالة"
-              clearable
-              hide-details
-            />
-          </VCol>
-          <VCol
-            v-if="tab === 'assets'"
-            cols="12"
-            md="3"
-          >
-            <VSelect
-              v-model="f.assigned_to"
-              :items="options.employees"
-              item-title="name"
-              item-value="id"
-              label="الموظف"
-              clearable
-              hide-details
-            />
-          </VCol>
-          <VCol
-            cols="auto"
-            class="d-flex gap-2"
-          >
+          <template #actions>
             <VBtn
-              color="primary"
-              @click="go()"
-            >
-              عرض
-            </VBtn>
-            <VBtn
-              v-if="hasPermission('warehouses.reports.export')"
               variant="tonal"
-              prepend-icon="tabler-download"
-              @click="exportCsv"
+              color="white"
+              class="header-btn"
+              prepend-icon="tabler-arrow-right"
+              @click="backToHub"
             >
-              تصدير CSV
+              كل التقارير
             </VBtn>
-          </VCol>
-        </VRow>
-          <VBtn
-            variant="tonal"
-            size="small"
-            @click="backToHub"
-          >
-            كل التقارير
-          </VBtn>
-        </div>
-      </VCardItem>
-
-      <VTabs
-        :model-value="tab"
-        show-arrows
-        @update:model-value="(v: unknown) => openReport(String(v))"
-      >
-        <VTab
-          v-for="(title, key) in reports"
-          :key="key"
-          :value="key"
-        >
-          {{ title }}
-        </VTab>
-      </VTabs>
-      <VDivider />
-      <VCardText>
-
-        <VDataTableServer v-mobile-cards
-          :headers="columns"
-          :items="rows.data"
-          :items-length="rows.total"
-          :items-per-page="rows.per_page"
-          :page="rows.current_page"
-          no-data-text="لا توجد بيانات"
-          @update:page="go"
-        >
-          <template #bottom>
-            <div class="d-flex justify-center pa-4 pt-2">
-<InventoryPagination
-                :model-value="rows.current_page || 1"
-                :length="reportLastPage"
-                @update:model-value="go"
-              />
-</div>
           </template>
-        </VDataTableServer>
-      </VCardText>
-    </VCard>
+        </AppPageHeader>
+      </div>
+
+      <VCard class="inv-reports-detail">
+        <VCardText>
+          <VRow
+            dense
+            class="flex-grow-1 flex-1-1"
+            align="center"
+          >
+            <VCol
+              v-if="['balances', 'shortage', 'consumption'].includes(tab)"
+              cols="12"
+              md="3"
+            >
+              <VSelect
+                v-model="f.warehouse_id"
+                :items="options.warehouses"
+                item-title="name"
+                item-value="id"
+                label="المخزن"
+                clearable
+                hide-details
+              />
+            </VCol>
+            <VCol
+              v-if="['balances', 'shortage', 'assets'].includes(tab)"
+              cols="12"
+              md="3"
+            >
+              <VTextField
+                v-model="f.search"
+                label="بحث"
+                clearable
+                hide-details
+                @keyup.enter="go()"
+              />
+            </VCol>
+            <VCol
+              v-if="tab === 'balances'"
+              cols="12"
+              md="2"
+            >
+              <VCheckbox
+                v-model="f.low_only"
+                label="النواقص فقط"
+                hide-details
+              />
+            </VCol>
+            <VCol
+              v-if="tab === 'movement'"
+              cols="12"
+              md="4"
+            >
+              <VAutocomplete
+                v-model="f.item_id"
+                :items="options.items"
+                item-title="name"
+                item-value="id"
+                label="الصنف"
+                clearable
+                hide-details
+              />
+            </VCol>
+            <VCol
+              v-if="['movement', 'supply', 'consumption'].includes(tab)"
+              cols="6"
+              md="2"
+            >
+              <VTextField
+                v-model="f.from"
+                type="date"
+                label="من"
+                hide-details
+              />
+            </VCol>
+            <VCol
+              v-if="['movement', 'supply', 'consumption'].includes(tab)"
+              cols="6"
+              md="2"
+            >
+              <VTextField
+                v-model="f.to"
+                type="date"
+                label="إلى"
+                hide-details
+              />
+            </VCol>
+            <VCol
+              v-if="tab === 'supply'"
+              cols="12"
+              md="2"
+            >
+              <VSelect
+                v-model="f.status"
+                :items="toItems(options.supplyStatuses)"
+                label="الحالة"
+                clearable
+                hide-details
+              />
+            </VCol>
+            <VCol
+              v-if="tab === 'supply'"
+              cols="12"
+              md="3"
+            >
+              <VSelect
+                v-model="f.supplier_id"
+                :items="options.suppliers"
+                item-title="name"
+                item-value="id"
+                label="المورد"
+                clearable
+                hide-details
+              />
+            </VCol>
+            <VCol
+              v-if="tab === 'assets'"
+              cols="12"
+              md="2"
+            >
+              <VSelect
+                v-model="f.status"
+                :items="toItems(options.assetStatuses)"
+                label="الحالة"
+                clearable
+                hide-details
+              />
+            </VCol>
+            <VCol
+              v-if="tab === 'assets'"
+              cols="12"
+              md="3"
+            >
+              <VSelect
+                v-model="f.assigned_to"
+                :items="options.employees"
+                item-title="name"
+                item-value="id"
+                label="الموظف"
+                clearable
+                hide-details
+              />
+            </VCol>
+            <VCol
+              cols="auto"
+              class="d-flex gap-2"
+            >
+              <VBtn
+                color="primary"
+                @click="go()"
+              >
+                عرض
+              </VBtn>
+              <VBtn
+                v-if="hasPermission('warehouses.reports.export')"
+                variant="tonal"
+                prepend-icon="tabler-download"
+                @click="exportCsv"
+              >
+                تصدير CSV
+              </VBtn>
+            </VCol>
+          </VRow>
+        </VCardText>
+
+        <VTabs
+          :model-value="tab"
+          show-arrows
+          @update:model-value="(v: unknown) => openReport(String(v))"
+        >
+          <VTab
+            v-for="(title, key) in reports"
+            :key="key"
+            :value="key"
+          >
+            {{ title }}
+          </VTab>
+        </VTabs>
+        <VDivider />
+        <VCardText>
+
+          <VDataTableServer v-mobile-cards
+            :headers="columns"
+            :items="rows.data"
+            :items-length="rows.total"
+            :items-per-page="rows.per_page"
+            :page="rows.current_page"
+            no-data-text="لا توجد بيانات"
+            @update:page="go"
+          >
+            <template #bottom>
+              <div class="d-flex justify-center pa-4 pt-2">
+  <InventoryPagination
+                  :model-value="rows.current_page || 1"
+                  :length="reportLastPage"
+                  @update:model-value="go"
+                />
+  </div>
+            </template>
+          </VDataTableServer>
+        </VCardText>
+      </VCard>
+    </template>
   </div>
 </template>
 
@@ -507,74 +488,11 @@ const toItems = (m: Record<string, string>) => Object.entries(m).map(([value, ti
 }
 
 .inv-reports-toolbar {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 1rem;
-  margin-bottom: 1.75rem;
+  margin-bottom: 1.25rem;
 }
 
 .inv-reports-search {
-  flex: 1 1 240px;
   max-width: 360px;
-}
-
-.inv-reports-toolbar__actions {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0.75rem;
-}
-
-.inv-reports-badge {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.4rem;
-  padding: 0.45rem 0.9rem;
-  border-radius: 999px;
-  background: var(--inv-ink);
-  color: #fff;
-  font-size: 0.875rem;
-  font-weight: 600;
-}
-
-.inv-reports-add-btn {
-  background: var(--inv-ink) !important;
-  color: #fff !important;
-  font-weight: 600;
-}
-
-.inv-reports-hero {
-  display: flex;
-  align-items: flex-start;
-  gap: 0.85rem;
-  margin-bottom: 1.5rem;
-}
-
-.inv-reports-hero__icon {
-  display: grid;
-  place-items: center;
-  width: 44px;
-  height: 44px;
-  border-radius: 12px;
-  background: var(--inv-ink);
-  color: #fff;
-  flex-shrink: 0;
-}
-
-.inv-reports-hero__title {
-  margin: 0;
-  font-size: 1.5rem;
-  font-weight: 800;
-  color: var(--inv-ink);
-  line-height: 1.3;
-}
-
-.inv-reports-hero__subtitle {
-  margin: 0.25rem 0 0;
-  color: var(--inv-muted);
-  font-size: 0.95rem;
 }
 
 .inv-reports-body {
@@ -729,12 +647,6 @@ const toItems = (m: Record<string, string>) => Object.entries(m).map(([value, ti
 @media (max-width: 599px) {
   .inv-reports-search {
     max-width: none;
-    flex-basis: 100%;
-  }
-
-  .inv-reports-toolbar__actions {
-    width: 100%;
-    justify-content: space-between;
   }
 
   .inv-reports-grid {
@@ -755,9 +667,6 @@ const toItems = (m: Record<string, string>) => Object.entries(m).map(([value, ti
   --inv-surface: rgb(var(--v-theme-surface));
 }
 
-:global(.v-theme--dark .inv-reports-badge),
-:global(.v-theme--dark .inv-reports-hero__icon) { color: #0f172a; }
-:global(.v-theme--dark .inv-reports-add-btn) { color: #0f172a !important; }
 :global(.v-theme--dark .inv-reports-most-used__item:hover),
 :global(.v-theme--dark .inv-reports-most-used__item:focus-visible) { background: rgba(255, 255, 255, 0.06); }
 </style>

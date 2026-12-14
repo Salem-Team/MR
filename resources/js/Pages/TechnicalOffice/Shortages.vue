@@ -2,7 +2,9 @@
 import MaterialPicker, { type StockOption, type WarehouseOption, findStock } from '@/components/MaterialPicker.vue'
 import { Head, router } from '@inertiajs/vue3'
 import { computed, ref } from 'vue'
+import AppPageHeader from '@/components/AppPageHeader.vue'
 import TechnicalOfficeImportButton from '@/components/TechnicalOfficeImportButton.vue'
+import { useBusy } from '@/composables/useBusy'
 import { usePermission } from '@/composables/usePermission'
 
 const { hasAnyPermission } = usePermission()
@@ -10,7 +12,7 @@ const can = (a: string) => hasAnyPermission(['workflow.materials.manage', `workf
 
 const props = defineProps<{
   shortages: Array<{ id: number; client_id: number; client: string | null; name: string; unit: string; quantity: number; missing: number; order_number: string | null; order_status: string | null }>
-  orders: Array<{ id: number; number: string; client: string | null; status: string; materials_count: number; requested_at: string | null }>
+  orders: Array<{ id: number; number: string; client: string | null; status: string; can_act: boolean; materials_count: number; requested_at: string | null }>
   tab: 'shortages' | 'orders'
   clients: Array<{ id: number; name: string }>
   stockItems: StockOption[]
@@ -26,8 +28,9 @@ const STATUS: Record<string, { label: string; color: string }> = {
   cancelled: { label: 'ملغي', color: 'secondary' },
 }
 
+const { busy, once } = useBusy()
 const setStatus = (id: number, status: 'cancelled' | 'received') =>
-  router.patch(`/technical-office/supply-orders/${id}`, { status }, { preserveScroll: true })
+  once(done => router.patch(`/technical-office/supply-orders/${id}`, { status }, { ...done, preserveScroll: true }))
 
 // إضافة نقص: الحالة تُشتق من الكميات
 const shortDialog = ref(false)
@@ -42,7 +45,7 @@ watchEffect(() => {
     form.value.available_qty = Math.min(Number(form.value.quantity || 0), fromStock.value.free)
 })
 const openShort = () => { form.value = blank(); errors.value = {}; shortDialog.value = true }
-const saveShort = () => router.post('/technical-office/shortages', form.value, { preserveScroll: true, onError: (e) => { errors.value = e }, onSuccess: () => { shortDialog.value = false } })
+const saveShort = () => once(done => router.post('/technical-office/shortages', form.value, { ...done, preserveScroll: true, onError: (e) => { errors.value = e }, onSuccess: () => { shortDialog.value = false } }))
 
 // إضافة أمر توريد: خامات العميل الناقصة بدون أمر (الأمر يغطي كامل الناقص)
 const orderDialog = ref(false)
@@ -55,16 +58,23 @@ const pickClient = (id: number) => {
   orderClient.value = id
   picked.value = Object.fromEntries(props.shortages.filter(s => s.client_id === id && !s.order_number).map(s => [s.id, true]))
 }
-const saveOrder = () => router.post(`/technical-office/${orderClient.value}/supply-order`, {
+const saveOrder = () => once(done => router.post(`/technical-office/${orderClient.value}/supply-order`, {
   materials: clientShortages.value.filter(s => picked.value[s.id]).map(s => s.id),
-}, { preserveScroll: true, onError: (e) => { orderErrors.value = Object.values(e)[0] as string }, onSuccess: () => { orderDialog.value = false } })
+}, { ...done, preserveScroll: true, onError: (e) => { orderErrors.value = Object.values(e)[0] as string }, onSuccess: () => { orderDialog.value = false } }))
 </script>
 
 <template>
   <Head title="النواقص" />
 
   <div class="premium-page-container" dir="rtl">
-    <h1 class="text-h4 font-weight-bold mb-6">النواقص وأوامر التوريد</h1>
+    <div class="page-header-wrapper">
+      <AppPageHeader variant="gradient" title="النواقص وأوامر التوريد" icon="tabler-alert-triangle">
+        <template v-if="can('add')" #actions>
+          <VBtn v-if="current === 'shortages'" variant="flat" color="white" prepend-icon="tabler-plus" @click="openShort">إضافة نقص</VBtn>
+          <VBtn v-else variant="flat" color="white" prepend-icon="tabler-plus" @click="openOrder">إضافة أمر توريد</VBtn>
+        </template>
+      </AppPageHeader>
+    </div>
 
     <VTabs v-model="current" class="mb-4">
       <VTab value="shortages">النواقص</VTab>
@@ -72,11 +82,15 @@ const saveOrder = () => router.post(`/technical-office/${orderClient.value}/supp
     </VTabs>
 
     <VCard v-if="current === 'shortages'">
-      <VCardTitle class="d-flex justify-end gap-2">
-        <VBtn v-if="can('export')" variant="tonal" prepend-icon="tabler-file-export" href="/technical-office/shortages/export">تصدير Excel</VBtn>
+      <div class="d-flex flex-wrap align-center gap-3 pa-3">
+        <div class="d-flex align-center gap-2 me-auto">
+          <VIcon icon="tabler-table" color="primary" />
+          <h2 class="text-h6 font-weight-bold mb-0">النواقص</h2>
+        </div>
+        <VBtn v-if="can('export')" variant="outlined" color="secondary" prepend-icon="tabler-file-export" href="/technical-office/shortages/export">تصدير Excel</VBtn>
         <TechnicalOfficeImportButton v-if="can('import')" url="/technical-office/shortages/import" template-url="/technical-office/shortages/template" />
-        <VBtn v-if="can('add')" color="primary" prepend-icon="tabler-plus" @click="openShort">إضافة نقص</VBtn>
-      </VCardTitle>
+      </div>
+      <VDivider />
       <VTable v-mobile-cards>
         <thead>
           <tr><th>العميل</th><th>الخامة</th><th>الوحدة</th><th>المطلوب</th><th>الناقص</th><th>أمر التوريد</th><th>الحالة</th></tr>
@@ -94,11 +108,15 @@ const saveOrder = () => router.post(`/technical-office/${orderClient.value}/supp
     </VCard>
 
     <VCard v-else>
-      <VCardTitle class="d-flex justify-end gap-2">
-        <VBtn v-if="can('export')" variant="tonal" prepend-icon="tabler-file-export" href="/technical-office/supply-orders/export">تصدير Excel</VBtn>
+      <div class="d-flex flex-wrap align-center gap-3 pa-3">
+        <div class="d-flex align-center gap-2 me-auto">
+          <VIcon icon="tabler-table" color="primary" />
+          <h2 class="text-h6 font-weight-bold mb-0">أوامر التوريد</h2>
+        </div>
+        <VBtn v-if="can('export')" variant="outlined" color="secondary" prepend-icon="tabler-file-export" href="/technical-office/supply-orders/export">تصدير Excel</VBtn>
         <TechnicalOfficeImportButton v-if="can('import')" url="/technical-office/supply-orders/import" template-url="/technical-office/supply-orders/template" />
-        <VBtn v-if="can('add')" color="primary" prepend-icon="tabler-plus" @click="openOrder">إضافة أمر توريد</VBtn>
-      </VCardTitle>
+      </div>
+      <VDivider />
       <VTable v-mobile-cards>
         <thead>
           <tr><th>رقم الأمر</th><th>العميل</th><th>عدد الخامات</th><th>تاريخ الطلب</th><th>الحالة</th><th /></tr>
@@ -108,8 +126,8 @@ const saveOrder = () => router.post(`/technical-office/${orderClient.value}/supp
             <td>{{ o.number }}</td><td>{{ o.client }}</td><td>{{ o.materials_count }}</td><td>{{ o.requested_at }}</td>
             <td><VChip :color="STATUS[o.status]?.color" size="small">{{ STATUS[o.status]?.label }}</VChip></td>
             <td class="text-end">
-              <VBtn v-if="['requested', 'ordered'].includes(o.status)" size="small" color="success" variant="tonal" class="me-2" @click="setStatus(o.id, 'received')">تم الاستلام</VBtn>
-              <VBtn v-if="o.status === 'requested'" size="small" color="error" variant="tonal" @click="setStatus(o.id, 'cancelled')">إلغاء</VBtn>
+              <VBtn v-if="o.can_act && ['requested', 'ordered'].includes(o.status)" size="small" color="success" variant="tonal" class="me-2" :disabled="busy" @click="setStatus(o.id, 'received')">تم الاستلام</VBtn>
+              <VBtn v-if="o.can_act && o.status === 'requested'" size="small" color="error" variant="tonal" :disabled="busy" @click="setStatus(o.id, 'cancelled')">إلغاء</VBtn>
             </td>
           </tr>
           <tr v-if="!orders.length"><td colspan="6" class="text-center text-medium-emphasis pa-6">لا توجد أوامر توريد</td></tr>
@@ -132,7 +150,7 @@ const saveOrder = () => router.post(`/technical-office/${orderClient.value}/supp
         <VCardActions>
           <VSpacer />
           <VBtn @click="shortDialog = false">إلغاء</VBtn>
-          <VBtn color="primary" variant="flat" @click="saveShort">حفظ</VBtn>
+          <VBtn color="primary" variant="flat" :loading="busy" @click="saveShort">حفظ</VBtn>
         </VCardActions>
       </VCard>
     </VDialog>
@@ -151,7 +169,7 @@ const saveOrder = () => router.post(`/technical-office/${orderClient.value}/supp
         <VCardActions>
           <VSpacer />
           <VBtn @click="orderDialog = false">إلغاء</VBtn>
-          <VBtn color="primary" variant="flat" :disabled="!clientShortages.some(s => picked[s.id])" @click="saveOrder">حفظ</VBtn>
+          <VBtn color="primary" variant="flat" :disabled="!clientShortages.some(s => picked[s.id])" :loading="busy" @click="saveOrder">حفظ</VBtn>
         </VCardActions>
       </VCard>
     </VDialog>

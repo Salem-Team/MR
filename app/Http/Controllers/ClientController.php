@@ -448,7 +448,8 @@ class ClientController extends Controller
         $portalUser = $this->findPortalUserByEmailLower(strtolower(trim((string) $client->email)));
 
         return Inertia::render('Clients/Edit', [
-            'client' => $client,
+            // بتوقيت التطبيق لا UTC: الفورم يعيد إرسال الوقت بدون منطقة زمنية
+            'client' => [...$client->toArray(), 'follow_up_at' => $client->follow_up_at?->toIso8601String()],
             'branches' => $branches,
             ...$this->leadStageFormData(),
             'branch_selection_locked' => $branchSelectionLocked,
@@ -1344,7 +1345,8 @@ class ClientController extends Controller
         $this->authorize('clients.create');
 
         $request->validateForm([
-            'file' => 'required|file|mimes:xlsx,xls,csv|max:10240',
+            // CSV بعناوين عربية يُكتشف كـ text/plain
+            'file' => 'required|file|extensions:xlsx,xls,csv|mimes:xlsx,xls,csv,txt|max:10240',
         ]);
 
         $import = new \App\Imports\ClientsImport($request->user());

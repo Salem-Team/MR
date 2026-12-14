@@ -735,7 +735,7 @@ const emptyContractsDescription = computed(() =>
 .contract-code-badge {
   background: rgba(var(--v-theme-primary), 0.1);
   color: rgb(var(--v-theme-primary));
-  font-family: 'JetBrains Mono', monospace;
+  font-family: var(--ds-font-family);
   font-weight: 800;
   padding: 4px 10px;
   border-radius: 8px;

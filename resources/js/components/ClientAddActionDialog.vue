@@ -331,6 +331,7 @@ function save(completeDeal = false) {
               v-model="form.follow_up_at"
               aria-label="موعد المتابعة"
               placeholder="موعد المتابعة"
+              :config="{ enableTime: true }"
               prepend-inner-icon="tabler-calendar-event"
               clearable
               :error-messages="form.errors.follow_up_at"

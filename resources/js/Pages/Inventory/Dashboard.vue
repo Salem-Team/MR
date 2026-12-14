@@ -151,48 +151,53 @@ function materialInitial(name: string) {
   <Head title="نظرة عامة على المخزون" />
 
   <div class="inventory-dash premium-page-container inv-ui" dir="rtl">
-    <!-- العنوان + البحث -->
-    <AppPageHeader
-      variant="ink"
-      title="نظرة عامة على المخزون"
-      subtitle="متابعة أرصدة الأصناف، حركات المخازن، وطلبات المكتب الفني"
-      icon="tabler-layout-dashboard"
-    >
-      <template #actions>
-        <VBtn variant="outlined" rounded="lg" prepend-icon="tabler-refresh" @click="refresh">
-          تحديث البيانات
-        </VBtn>
-      </template>
-      <template #after>
-        <VRow dense>
-          <VCol cols="12" lg="4">
-            <VTextField
-              v-model="search"
-              placeholder="بحث عن صنف، مشروع، أو مورد..."
-              prepend-inner-icon="tabler-search"
-              hide-details
-              density="compact"
-              variant="outlined"
-              rounded="lg"
-              clearable
-              @keyup.enter="goSearch"
-            />
-          </VCol>
-          <VCol cols="12" sm="6" lg="2">
-            <VTextField v-model="f.from" type="date" prefix="من" aria-label="من تاريخ" density="compact" hide-details variant="outlined" rounded="lg" />
-          </VCol>
-          <VCol cols="12" sm="6" lg="2">
-            <VTextField v-model="f.to" type="date" prefix="إلى" aria-label="إلى تاريخ" density="compact" hide-details variant="outlined" rounded="lg" />
-          </VCol>
-          <VCol cols="12" sm="6" lg="2">
-            <VSelect v-model="f.client_id" :items="clientOptions" item-title="name" item-value="id" placeholder="كل المشاريع" aria-label="المشروع" clearable density="compact" hide-details variant="outlined" rounded="lg" />
-          </VCol>
-          <VCol cols="12" sm="6" lg="2">
-            <VSelect v-model="f.warehouse_id" :items="warehouseOptions" item-title="name" item-value="id" placeholder="كل المخازن" aria-label="المخزن" clearable density="compact" hide-details variant="outlined" rounded="lg" />
-          </VCol>
-        </VRow>
-      </template>
-    </AppPageHeader>
+    <!-- العنوان -->
+    <div class="page-header-wrapper">
+      <AppPageHeader
+        variant="gradient"
+        title="نظرة عامة على المخزون"
+        subtitle="متابعة أرصدة الأصناف، حركات المخازن، وطلبات المكتب الفني"
+        icon="tabler-layout-dashboard"
+      >
+        <template #actions>
+          <VBtn variant="tonal" color="white" class="header-btn" prepend-icon="tabler-refresh" @click="refresh">
+            تحديث البيانات
+          </VBtn>
+        </template>
+      </AppPageHeader>
+    </div>
+
+    <!-- البحث والفلاتر -->
+    <VCard class="inventory-dash__panel pa-3 mb-4">
+      <VRow dense>
+        <VCol cols="12" lg="4">
+          <VTextField
+            v-model="search"
+            placeholder="بحث عن صنف، مشروع، أو مورد..."
+            prepend-inner-icon="tabler-search"
+            hide-details
+            density="compact"
+            variant="outlined"
+            rounded="lg"
+            clearable
+            aria-label="بحث عن صنف، مشروع، أو مورد"
+            @keyup.enter="goSearch"
+          />
+        </VCol>
+        <VCol cols="12" sm="6" lg="2">
+          <VTextField v-model="f.from" type="date" prefix="من" aria-label="من تاريخ" density="compact" hide-details variant="outlined" rounded="lg" />
+        </VCol>
+        <VCol cols="12" sm="6" lg="2">
+          <VTextField v-model="f.to" type="date" prefix="إلى" aria-label="إلى تاريخ" density="compact" hide-details variant="outlined" rounded="lg" />
+        </VCol>
+        <VCol cols="12" sm="6" lg="2">
+          <VSelect v-model="f.client_id" :items="clientOptions" item-title="name" item-value="id" placeholder="كل المشاريع" aria-label="المشروع" clearable density="compact" hide-details variant="outlined" rounded="lg" />
+        </VCol>
+        <VCol cols="12" sm="6" lg="2">
+          <VSelect v-model="f.warehouse_id" :items="warehouseOptions" item-title="name" item-value="id" placeholder="كل المخازن" aria-label="المخزن" clearable density="compact" hide-details variant="outlined" rounded="lg" />
+        </VCol>
+      </VRow>
+    </VCard>
 
     <!-- بطاقات المؤشرات -->
     <VRow class="mb-2">

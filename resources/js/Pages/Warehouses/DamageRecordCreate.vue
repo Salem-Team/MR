@@ -38,11 +38,11 @@ const warehouseOptions = [{ title: '-- اختياري --', value: null }, ...(pr
           <VDivider />
           <VCardText>
             <form class="d-flex flex-column gap-4" @submit.prevent="form.post('/inventory/warehouses/damage')">
-              <AppSelect v-model="form.item_id" :items="itemOptions" label="العنصر" required />
-              <AppTextField v-model.number="form.quantity" label="الكمية" type="number" min="1" required />
-              <AppSelect v-model="form.reason" :items="reasonOptions" label="السبب" />
+              <AppSelect v-model="form.item_id" :items="itemOptions" label="العنصر" required :error-messages="form.errors.item_id" />
+              <AppTextField v-model.number="form.quantity" label="الكمية" type="number" min="1" required :error-messages="form.errors.quantity" />
+              <AppSelect v-model="form.reason" :items="reasonOptions" label="السبب" :error-messages="form.errors.reason" />
               <AppTextField v-model="form.notes" label="ملاحظات" type="textarea" />
-              <AppSelect v-model="form.warehouse_id" :items="warehouseOptions" label="المخزن (اختياري)" />
+              <AppSelect v-model="form.warehouse_id" :items="warehouseOptions" label="المخزن (اختياري)" :error-messages="form.errors.warehouse_id" />
               <VSwitch v-model="form.requires_approval" label="يحتاج اعتماد قبل خصم الكمية" color="primary" />
               <div class="d-flex gap-2">
                 <VBtn type="submit" :loading="form.processing">

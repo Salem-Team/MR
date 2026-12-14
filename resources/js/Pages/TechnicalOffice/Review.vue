@@ -4,8 +4,8 @@ import { Head, router } from '@inertiajs/vue3'
 import { computed, ref } from 'vue'
 import AppPageHeader from '@/components/AppPageHeader.vue'
 import DsEmptyState from '@/components/ds/DsEmptyState.vue'
-import DsFieldList from '@/components/ds/DsFieldList.vue'
 import TechnicalOfficeImportButton from '@/components/TechnicalOfficeImportButton.vue'
+import { useBusy } from '@/composables/useBusy'
 import { usePermission } from '@/composables/usePermission'
 import { telHref } from '@/utils/phoneLinks'
 
@@ -80,29 +80,30 @@ const openDialog = (m?: Material) => {
   errors.value = {}
   dialog.value = true
 }
-const save = () => {
-  const opts = { preserveScroll: true, onError: (e: Record<string, string>) => { errors.value = e }, onSuccess: () => { dialog.value = false } }
+const { busy, once } = useBusy()
+const save = () => once((done) => {
+  const opts = { ...done, preserveScroll: true, onError: (e: Record<string, string>) => { errors.value = e }, onSuccess: () => { dialog.value = false } }
   if (editId.value)
     router.patch(`${base}/materials/${editId.value}`, form.value, opts)
   else
     router.post(`${base}/materials`, form.value, opts)
-}
+})
 
 const orderErrors = ref('')
-const requestOrder = () => router.post(`${base}/supply-order`, {}, { preserveScroll: true, onError: (e) => { orderErrors.value = Object.values(e)[0] as string } })
-const complete = () => router.post(`${base}/complete`) // يعيد التوجيه للقائمة؛ back() كان يعيد لصفحة لم تعد متاحة (403) بعد إغلاق المرحلة
+const requestOrder = () => once(done => router.post(`${base}/supply-order`, {}, { ...done, preserveScroll: true, onError: (e) => { orderErrors.value = Object.values(e)[0] as string } }))
+const complete = () => once(done => router.post(`${base}/complete`, {}, done)) //يعيد التوجيه للقائمة؛ back() كان يعيد لصفحة لم تعد متاحة (403) بعد إغلاق المرحلة
 const hasShortageWithoutOrder = computed(() => props.materials.some(m => m.availability !== 'available' && !m.supply_order_id))
 const stageColor = (s: string) => (s === 'done' ? 'success' : s === 'current' ? 'primary' : 'secondary')
 const stageLabel = (s: string) => (s === 'done' ? 'مكتملة' : s === 'current' ? 'جاري العمل' : 'قادم')
 const stageIcon = (s: string) => (s === 'done' ? 'tabler-circle-check' : s === 'current' ? 'tabler-progress' : 'tabler-circle-dashed')
 
 const clientFields = computed(() => [
-  { key: 'phone', label: 'الهاتف', value: props.client.phone, ltr: true },
-  { key: 'location', label: 'الموقع', value: props.client.unit_location },
-  { key: 'area', label: 'المساحة', value: props.client.unit_area },
-  { key: 'type', label: 'نوع الوحدة', value: props.client.unit_type },
-  { key: 'finishing', label: 'حالة الوحدة', value: props.client.unit_finishing },
-])
+  { key: 'phone', label: 'الهاتف', value: props.client.phone, icon: 'tabler-phone', ltr: true },
+  { key: 'location', label: 'الموقع', value: props.client.unit_location, icon: 'tabler-map-pin' },
+  { key: 'area', label: 'المساحة', value: props.client.unit_area, icon: 'tabler-ruler-2' },
+  { key: 'type', label: 'نوع الوحدة', value: props.client.unit_type, icon: 'tabler-home' },
+  { key: 'finishing', label: 'حالة الوحدة', value: props.client.unit_finishing, icon: 'tabler-paint' },
+].filter(f => f.value))
 const figures = computed(() => [
   { label: 'إجمالي الخامات', value: props.summary.total, color: '' },
   { label: 'متوفر', value: props.summary.available, color: 'text-success' },
@@ -115,19 +116,29 @@ const figures = computed(() => [
   <Head :title="`الدراسة الفنية - ${client.name}`" />
 
   <div class="premium-page-container" dir="rtl">
-    <AppPageHeader variant="ink" :title="client.name" subtitle="الدراسة الفنية">
-      <template #actions>
-        <VBtn variant="text" color="secondary" prepend-icon="tabler-arrow-right" @click="router.visit('/technical-office')">رجوع</VBtn>
-        <VBtn v-if="can('add')" color="primary" variant="tonal" prepend-icon="tabler-truck-delivery" :disabled="!hasShortageWithoutOrder" @click="requestOrder">طلب أمر توريد</VBtn>
-        <VBtn v-if="can('add')" color="primary" prepend-icon="tabler-plus" @click="openDialog()">إضافة خامة</VBtn>
-      </template>
-      <template v-if="can('export') || can('import')" #after>
-        <div class="d-flex flex-wrap align-center justify-end gap-2">
-          <VBtn v-if="can('export')" variant="tonal" color="secondary" prepend-icon="tabler-file-export" :href="`${base}/export`">تصدير Excel</VBtn>
+    <div class="page-header-wrapper">
+      <AppPageHeader variant="gradient" :title="client.name" subtitle="الدراسة الفنية" icon="tabler-clipboard-list" class="review-hero">
+        <template #eyebrow>
+          <VBtn variant="text" color="white" prepend-icon="tabler-arrow-right" class="review-hero__back" @click="router.visit('/technical-office')">رجوع</VBtn>
+        </template>
+        <template #meta>
+          <ul class="review-hero__facts" aria-label="بيانات العميل">
+            <li v-for="f in clientFields" :key="f.key">
+              <VIcon :icon="f.icon" size="16" aria-hidden="true" />
+              {{ f.label }}:
+              <a v-if="f.key === 'phone' && telHref(client.phone)" :href="telHref(client.phone)!" class="review-hero__tel"><bdi dir="ltr">{{ f.value }}</bdi></a>
+              <bdi v-else :dir="f.ltr ? 'ltr' : undefined">{{ f.value }}</bdi>
+            </li>
+          </ul>
+        </template>
+        <template v-if="can('add') || can('export') || can('import')" #actions>
+          <VBtn v-if="can('add')" variant="flat" color="white" prepend-icon="tabler-plus" @click="openDialog()">إضافة خامة</VBtn>
+          <VBtn v-if="can('add')" variant="outlined" color="white" prepend-icon="tabler-truck-delivery" :disabled="!hasShortageWithoutOrder || busy" @click="requestOrder">طلب أمر توريد</VBtn>
+          <VBtn v-if="can('export')" variant="outlined" color="white" prepend-icon="tabler-file-export" :href="`${base}/export`">تصدير Excel</VBtn>
           <TechnicalOfficeImportButton v-if="can('import')" :url="`${base}/import`" :template-url="`${base}/template`" />
-        </div>
-      </template>
-    </AppPageHeader>
+        </template>
+      </AppPageHeader>
+    </div>
     <VAlert v-if="orderErrors" type="error" variant="tonal" class="mb-4" closable @click:close="orderErrors = ''">{{ orderErrors }}</VAlert>
 
     <VCard class="mb-4 pa-4">
@@ -143,19 +154,7 @@ const figures = computed(() => [
     </VCard>
 
     <VRow>
-      <VCol cols="12" md="3">
-        <VCard title="بيانات العميل">
-          <VCardText>
-            <DsFieldList :items="clientFields">
-              <template v-if="telHref(client.phone)" #phone>
-                <a :href="telHref(client.phone)!" class="d-inline-block py-3 py-md-0 text-primary text-decoration-none"><bdi dir="ltr">{{ client.phone }}</bdi></a>
-              </template>
-            </DsFieldList>
-          </VCardText>
-        </VCard>
-      </VCol>
-
-      <VCol cols="12" md="9">
+      <VCol cols="12">
         <VTabs v-model="tab" class="mb-4">
           <VTab value="stock">مطابقة المخزون</VTab>
           <VTab value="visit">تفاصيل المعاينة</VTab>
@@ -189,7 +188,7 @@ const figures = computed(() => [
                   <td>{{ m.unit }}</td><td>{{ m.quantity }}</td><td>{{ m.available_qty }}</td>
                   <td><VChip :color="m.missing ? 'error' : 'success'" size="small" variant="tonal">{{ m.missing }}</VChip></td>
                   <td><VChip :color="AVAIL[m.availability]?.color" size="small">{{ AVAIL[m.availability]?.label }}</VChip></td>
-                  <td><VBtn icon="tabler-edit" size="small" variant="text" aria-label="تعديل" @click="openDialog(m)" /></td>
+                  <td><VBtn v-if="can('add')" icon="tabler-edit" size="small" variant="text" aria-label="تعديل"@click="openDialog(m)" /></td>
                 </tr>
               </tbody>
             </VTable>
@@ -251,7 +250,7 @@ const figures = computed(() => [
               <VIcon icon="tabler-alert-circle" size="20" />
               {{ materials.length ? 'لا يمكن الاعتماد: يوجد خامات ناقصة بدون أمر توريد' : 'لا يمكن الاعتماد: أضف خامة واحدة على الأقل' }}
             </div>
-            <VBtn v-if="can('complete')" color="primary" prepend-icon="tabler-check" :disabled="!canComplete" :aria-describedby="canComplete ? undefined : 'approve-blocked-reason'" @click="complete">اعتماد الدراسة الفنية</VBtn>
+            <VBtn v-if="can('complete')" color="primary" prepend-icon="tabler-check" :disabled="!canComplete || busy" :aria-describedby="canComplete ? undefined : 'approve-blocked-reason'" @click="complete">اعتماد الدراسة الفنية</VBtn>
           </div>
         </VCard>
       </VCol>
@@ -275,9 +274,54 @@ const figures = computed(() => [
         <VCardActions>
           <VSpacer />
           <VBtn @click="dialog = false">إلغاء</VBtn>
-          <VBtn color="primary" variant="flat" @click="save">حفظ</VBtn>
+          <VBtn color="primary" variant="flat" :loading="busy" @click="save">حفظ</VBtn>
         </VCardActions>
       </VCard>
     </VDialog>
   </div>
 </template>
+
+<style scoped>
+.review-hero__facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.375rem 1.25rem;
+  margin: 0.5rem 0 0;
+  padding: 0;
+  list-style: none;
+  color: rgba(255, 255, 255, 0.82);
+  font-size: 0.875rem;
+}
+
+.review-hero__facts li {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+}
+
+.review-hero__tel {
+  display: inline-flex;
+  align-items: center;
+  min-block-size: 44px;
+  color: #fff;
+}
+
+.review-hero__back {
+  margin-inline-start: -0.5rem;
+}
+
+.review-hero :deep(.app-page-header__lead) {
+  width: 100%;
+}
+
+.review-hero :deep(.app-page-header__actions) {
+  width: 100%;
+  padding-block-start: 1rem;
+  border-top: 1px solid rgba(255, 255, 255, 0.14);
+}
+
+/* زر الاستيراد مكوّن متعدد الجذور فلا يقبل color من الخارج */
+.review-hero :deep(.app-page-header__actions .v-btn--variant-tonal) {
+  color: #fff !important; /* يغلب .text-primary */
+}
+</style>

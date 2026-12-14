@@ -106,4 +106,22 @@ class TechnicalOfficePermissionsTest extends TestCase
         $sales->clearPermissionSlugsCache();
         $this->actingAs($sales, 'web')->get('/technical-office')->assertForbidden();
     }
+
+    #[Test]
+    public function order_actions_are_offered_only_while_the_materials_stage_is_open(): void
+    {
+        $u = $this->userWith(['workflow.materials.manage', 'clients.view']);
+        $u->forceFill(['role' => 'admin'])->save();
+        $open = $this->client($u);
+        $closed = $this->client($u);
+        foreach ([$open, $closed] as $i => $c) {
+            \App\Models\SupplyOrder::create(['tenant_id' => $c->tenant_id, 'client_id' => $c->id, 'status' => 'requested', 'number' => "SO-{$i}", 'requested_by' => $u->id, 'requested_at' => now()]);
+        }
+        ClientAssignment::where('client_id', $closed->id)->update(['completed_at' => now()]);
+
+        $this->actingAs($u, 'web')->get('/technical-office/shortages')->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->where('orders.0.can_act', false)
+                ->where('orders.1.can_act', true));
+    }
 }

@@ -43,14 +43,14 @@
   /* أزرار وفلاتر الهيدر في صف واحد بنفس الارتفاع */
   .app-page-header__actions,
   .app-page-header__after {
-    --v-input-control-height: 40px;
+    --v-input-control-height: 44px;
     align-items: center;
     .d-flex { align-items: center; }
-    .v-btn:not(.v-btn--icon) { block-size: 40px; min-block-size: 40px; }
+    .v-btn:not(.v-btn--icon) { block-size: 44px; min-block-size: 44px; }
     .v-input__details { display: none; }
-    .v-field { block-size: 40px; min-block-size: 40px; --v-field-padding-top: 0px; --v-field-padding-bottom: 0px; --v-input-control-height: 40px; }
-    .v-field .v-field__field, .v-field .v-field__input { min-block-size: 40px; }
-    .v-field__input { min-block-size: 40px; padding-block: 0; align-items: center; }
+    .v-field { block-size: 44px; min-block-size: 44px; --v-field-padding-top: 0px; --v-field-padding-bottom: 0px; --v-input-control-height: 44px; }
+    .v-field .v-field__field, .v-field .v-field__input { min-block-size: 44px; }
+    .v-field__input { min-block-size: 44px; padding-block: 0; align-items: center; }
   }
   .v-table tbody tr:hover > td {
     background: var(--inv-soft) !important;

@@ -78,6 +78,24 @@ class ClientActivityJourneyTest extends TestCase
     }
 
     #[Test]
+    public function changing_the_stage_is_logged_once_with_who_and_from_to(): void
+    {
+        $user = $this->userWith(['clients.view', 'clients.edit']);
+        $client = $this->client();
+        $client->update(['lead_status_id' => $this->stage('follow_up')->id]);
+        ClientActivity::where('client_id', $client->id)->delete();
+        $done = $this->stage('done');
+
+        $url = route('clients.lead-status', $client);
+        $this->patch($url, ['lead_status_id' => $done->id], $this->headers())->assertSessionHasNoErrors();
+        $this->patch($url, ['lead_status_id' => $done->id], $this->headers())->assertSessionHasNoErrors();
+
+        $log = ClientActivity::where('client_id', $client->id)->where('action', 'lead_status_changed')->sole();
+        $this->assertSame($user->id, $log->user_id);
+        $this->assertSame('تم تغيير المرحلة من '.$this->stage('follow_up')->name.' إلى '.$done->name, $log->description);
+    }
+
+    #[Test]
     public function invalid_type_status_or_empty_note_is_rejected(): void
     {
         $this->userWith(['clients.view', 'clients.edit']);

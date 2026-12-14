@@ -80,6 +80,23 @@ class FinanceEndpointsTest extends TestCase
     }
 
     #[Test]
+    public function price_quotes_store_rejects_blank_item_and_zero_total(): void
+    {
+        $this->actingAs($this->superadmin, 'web');
+        $before = \App\Models\Finance\PriceQuote::withoutGlobalScopes()->count();
+        $base = ['client_id' => $this->client->id, 'currency' => 'EGP', 'status' => 'draft', 'tax_mode' => 'none', 'quote_date' => now()->format('Y-m-d')];
+
+        foreach ([
+            ['description' => '  ', 'quantity' => 1, 'rate' => 100, 'amount' => 100],
+            ['description' => 'Item', 'quantity' => 1, 'rate' => 0, 'amount' => 0],
+        ] as $item) {
+            $this->post(route('finance.price-quotes.store'), [...$base, 'items' => [$item]])->assertSessionHasErrors('items');
+        }
+
+        $this->assertSame($before, \App\Models\Finance\PriceQuote::withoutGlobalScopes()->count());
+    }
+
+    #[Test]
     public function price_quotes_store_redirects_to_show(): void
     {
         $this->actingAs($this->superadmin, 'web');

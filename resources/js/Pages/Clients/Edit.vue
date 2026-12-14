@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { Head, router, useForm } from '@inertiajs/vue3'
 import { computed } from 'vue'
+import { toPickerDateTime } from '@/utils/date'
 import FormFeedbackSummary from '@/components/FormFeedbackSummary.vue'
 
 const props = withDefaults(
@@ -62,9 +63,7 @@ const form = useForm({
   source: props.client.source ?? null,
   priority: props.client.priority ?? null,
   assigned_to: props.client.assigned_to ?? null,
-  follow_up_at: props.client.follow_up_at
-    ? props.client.follow_up_at.slice(0, 16)
-    : '',
+  follow_up_at: toPickerDateTime(props.client.follow_up_at),
 })
 
 const statusOptions = [
@@ -273,6 +272,7 @@ const goBack = () => router.visit(`/leads/${props.client.id}`)
                   <AppDateTimePicker
                     v-model="form.follow_up_at"
                     label="موعد المتابعة (التقويم)"
+                    :config="{ enableTime: true }"
                     clearable
                     :error-messages="form.errors.follow_up_at"
                   />

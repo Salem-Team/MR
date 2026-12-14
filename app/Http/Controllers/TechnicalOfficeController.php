@@ -245,7 +245,8 @@ class TechnicalOfficeController extends Controller
     /** يقرأ ملف Excel ويمرر الصفوف غير الفارغة [رقم الصف => خلايا] للمعالج داخل معاملة واحدة؛ أي خطأ يلغي الكل. */
     private function importSheet(Request $request, int $width, callable $handle)
     {
-        $request->validate(['file' => ['required', 'file', 'mimes:xlsx,xls,csv', 'max:10240']]);
+        // CSV العربي يُكتشف محتواه text/plain، فنقبل txt ونقيّد الامتداد
+        $request->validate(['file' => ['required', 'file', 'mimes:xlsx,xls,csv,txt', 'extensions:xlsx,xls,csv', 'max:10240']]);
         try {
             $rows = Excel::toArray(new class implements ToArray
             {
@@ -501,8 +502,10 @@ class TechnicalOfficeController extends Controller
                 'quantity' => (float) $m->quantity, 'missing' => $m->missingQty(),
                 'order_number' => $m->supplyOrder?->number, 'order_status' => $m->supplyOrder?->status,
             ]);
+        // نفس شرط guard(): بعد اعتماد الدراسة يرفض الخادم تغيير حالة الأمر، فلا نعرض أزراره
+        $openIds = $this->openClientsForScope($request->user())->pluck('id')->flip();
         $orders = SupplyOrder::query()->with('client:id,name')->withCount('materials')->latest('id')->limit(200)->get()
-            ->map(fn ($o) => ['id' => $o->id, 'number' => $o->number, 'client' => $o->client?->name, 'status' => $o->status, 'materials_count' => $o->materials_count, 'requested_at' => $o->requested_at?->toDateString()]);
+            ->map(fn ($o) => ['can_act' => $openIds->has($o->client_id), 'id' => $o->id, 'number' => $o->number, 'client' => $o->client?->name, 'status' => $o->status, 'materials_count' => $o->materials_count, 'requested_at' => $o->requested_at?->toDateString()]);
 
         return Inertia::render('TechnicalOffice/Shortages', ['shortages' => $shortages, 'orders' => $orders, 'clients' => $this->openClients($request->user()), 'stockItems' => $this->stockItems((int) $request->user()->tenant_id), 'warehouses' => $this->warehouseOptions((int) $request->user()->tenant_id), 'tab' => $request->query('tab') === 'orders' ? 'orders' : 'shortages']);
     }

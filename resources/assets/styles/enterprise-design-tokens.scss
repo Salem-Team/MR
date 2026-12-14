@@ -372,7 +372,23 @@ html[dir="rtl"],
 }
 body {
   font-family: var(--ds-font-family);
+  font-variant-numeric: lining-nums tabular-nums;
   line-height: var(--ds-line-height-body);
+}
+// Regular (400) Cairo looks thin next to our headings: running text is Medium (500).
+body,
+.v-application .v-table,
+.v-application .v-field,
+.v-application .v-card-text,
+.v-application .v-card-subtitle,
+.v-application .v-list-item-title,
+.v-application :is(.text-body-1, .text-body-2, .text-caption):not([class*="font-weight-"]) {
+  font-weight: 500 !important;
+}
+// Codes and "monospace" text use the app font too (digits still align via tabular-nums).
+code, kbd, samp, pre,
+.font-mono, .font-monospace, .font-family-monospace, .text-family-monospace {
+  font-family: var(--ds-font-family) !important;
 }
 // Letter-spacing distorts joined Arabic letters and makes the same font look like several.
 [dir="rtl"] * {

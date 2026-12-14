@@ -7,11 +7,13 @@ use App\Models\ClientAssignment;
 use App\Models\Contract;
 use App\Models\LeadStatus;
 use App\Models\Finance\PriceQuote;
+use App\Mail\ClientOfferMail;
 use App\Models\Role;
 use App\Models\Tenant;
 use App\Models\User;
 use App\Services\ClientWorkflowService;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Mail;
 use Illuminate\Validation\ValidationException;
 use PHPUnit\Framework\Attributes\Test;
 use Tests\TestCase;
@@ -21,6 +23,7 @@ class OfferStageTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
+        config(['export.chromium_pdf_enabled' => false]);
         Client::$skipJourneyStart = true;
         $this->beforeApplicationDestroyed(fn () => Client::$skipJourneyStart = false);
         $this->seed(\Database\Seeders\RolesAndPermissionsSeeder::class);
@@ -136,5 +139,54 @@ class OfferStageTest extends TestCase
 
         $this->assertContains($this->sent($foreign, $this->user('admin'))->status(), [403, 404]);
         $this->assertNull(ClientAssignment::withoutGlobalScopes()->where('client_id', $foreign->id)->first());
+    }
+
+    #[Test]
+    public function sent_emails_quote_and_contract_pdfs_and_marks_quote_sent(): void
+    {
+        Mail::fake();
+        $acc = $this->user('accountant');
+        $c = $this->offer($acc);
+        $this->addQuoteAndContract($c, $acc);
+
+        $this->sent($c, $acc)->assertRedirect();
+
+        Mail::assertSent(ClientOfferMail::class, fn (ClientOfferMail $mail) => $mail->hasTo($c->email) && count($mail->attachments()) === 2);
+        $this->assertSame('sent', PriceQuote::where('client_id', $c->id)->value('status'));
+    }
+
+    #[Test]
+    public function not_marked_sent_without_email_or_when_sending_fails(): void
+    {
+        $acc = $this->user('accountant');
+        $c = $this->offer($acc);
+        $this->addQuoteAndContract($c, $acc);
+        $email = $c->email;
+        $notSent = function () use ($c) {
+            $this->assertEmpty(ClientAssignment::where('client_id', $c->id)->first()->meta['sent_to_client'] ?? null);
+            $this->assertSame('draft', PriceQuote::where('client_id', $c->id)->value('status'));
+        };
+
+        $c->forceFill(['email' => null])->saveQuietly();
+        $this->sent($c, $acc)->assertStatus(422)->assertJsonValidationErrors('stage');
+        $notSent();
+
+        $c->forceFill(['email' => $email])->saveQuietly();
+        Mail::shouldReceive('to')->andThrow(new \RuntimeException('smtp down'));
+        $this->sent($c, $acc)->assertStatus(422)->assertJsonValidationErrors('stage');
+        $notSent();
+    }
+
+    #[Test]
+    public function zero_total_quote_does_not_satisfy_offer_gate(): void
+    {
+        Mail::fake();
+        $acc = $this->user('accountant');
+        $c = $this->offer($acc);
+        $this->addQuoteAndContract($c, $acc);
+        PriceQuote::where('client_id', $c->id)->update(['total' => 0]);
+
+        $this->sent($c, $acc)->assertStatus(422);
+        Mail::assertNothingSent();
     }
 }

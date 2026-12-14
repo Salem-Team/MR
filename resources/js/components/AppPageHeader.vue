@@ -35,17 +35,20 @@ const rootClass = computed(() => [
     <div class="app-page-header__inner">
       <div class="app-page-header__lead">
         <div
-          v-if="icon"
+          v-if="icon || $slots.icon"
           class="app-page-header__icon-wrap"
           aria-hidden="true"
         >
-          <VIcon
-            :icon="icon"
-            size="32"
-            :color="resolvedIconColor"
-          />
+          <slot name="icon">
+            <VIcon
+              :icon="icon"
+              size="32"
+              :color="resolvedIconColor"
+            />
+          </slot>
         </div>
         <div class="app-page-header__titles">
+          <slot name="eyebrow" />
           <div class="app-page-header__title-row">
             <h1 class="app-page-header__title">
               {{ title }}
@@ -58,6 +61,7 @@ const rootClass = computed(() => [
           >
             {{ subtitle }}
           </p>
+          <slot name="meta" />
         </div>
       </div>
       <div
@@ -193,7 +197,8 @@ const rootClass = computed(() => [
 /* ─── Gradient (علامة تجارية) ─── */
 .app-page-header--gradient {
   position: relative;
-  overflow: hidden;
+  /* clip لا hidden: دائرة الزينة تخرج عن الحافة، ومع hidden يتزحلق المحتوى عند التركيز */
+  overflow: clip;
   padding: clamp(1rem, 2.5vw, 2rem);
   padding-bottom: clamp(1rem, 2.5vw, 2rem);
   border-bottom: none;
@@ -322,9 +327,8 @@ html.dark .app-page-header--gradient .app-page-header__icon-wrap .v-icon {
   opacity: 1 !important;
 }
 
-/* تدرج الهيرو: ظل أهدأ على الخلفية الداكنة الجديدة
-   + تدرج أعمق: primary في الدارك أزرق فاتح، والنص الأبيض عليه ضعيف التباين —
-   نمزجه بلون الخلفية الداكنة ليبقى hero بعلامة تجارية مع تباين WCAG مريح */
+/* تدرج الهيرو: ظل أهدأ على الخلفية الداكنة
+   + primary في الدارك لون فاتح جداً، فنمزج منه نسبة صغيرة فقط ليبقى النص الأبيض واضحاً */
 html.v-theme--dark .app-page-header--gradient,
 html[data-theme='dark'] .app-page-header--gradient,
 html.dark .app-page-header--gradient {
@@ -334,8 +338,8 @@ html.dark .app-page-header--gradient {
   border-color: rgba(255, 255, 255, 0.1) !important;
   background: linear-gradient(
     135deg,
-    color-mix(in srgb, rgb(var(--v-theme-primary)) 52%, #0f172a) 0%,
-    color-mix(in srgb, rgb(var(--v-theme-primary)) 30%, #0f172a) 100%
+    color-mix(in srgb, rgb(var(--v-theme-primary)) 18%, #0f172a) 0%,
+    color-mix(in srgb, rgb(var(--v-theme-primary)) 6%, #0f172a) 100%
   ) !important;
 }
 </style>

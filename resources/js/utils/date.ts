@@ -17,6 +17,15 @@ function parseDate(value: string | Date | null | undefined): Date | null {
   return date
 }
 
+/** قيمة `Y-m-d H:i` لمنتقي التاريخ والوقت، بنفس ساعة السيرفر (تُهمل الإزاحة). */
+export function toPickerDateTime(value: string | null | undefined): string {
+  const date = parseDate(value?.replace(/([+-]\d{2}:\d{2}|Z)$/, ''))
+  if (!date)
+    return ''
+  const pad = (n: number) => String(n).padStart(2, '0')
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())} ${pad(date.getHours())}:${pad(date.getMinutes())}`
+}
+
 /** قيمة مناسبة لـ `<input type="date">` و Vuetify (يجب أن تكون yyyy-MM-dd). */
 export function normalizeHtmlDateInputValue(value: unknown): string {
   if (value == null || value === '')
@@ -89,7 +98,7 @@ export function formatTimeOnly(value: string | null | undefined): string {
 export const formatDateTime = (value: string | Date | null | undefined) => formatSystemDateTime(value)
 
 export function formatDateTimeSmart(value: string | Date | null | undefined) {
-  if (typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value))
+  if (typeof value === 'string' && /^\d{4}[-/]\d{2}[-/]\d{2}$/.test(value))
     return formatDate(value)
 
   return formatDateTime(value)

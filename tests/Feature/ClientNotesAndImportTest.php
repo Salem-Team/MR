@@ -179,4 +179,19 @@ class ClientNotesAndImportTest extends TestCase
         $this->assertSame([1, []], [$result['created'], $result['errors']]);
         $this->assertSame('Fake Co', Client::where('email', 'fake@example.com')->sole()->company);
     }
+
+    #[Test]
+    public function arabic_csv_imports_and_edit_keeps_follow_up_offset(): void
+    {
+        config(['app.timezone' => 'Africa/Cairo']);
+        $this->actingAs($this->user('admin'), 'web');
+
+        $file = UploadedFile::fake()->createWithContent('leads.csv', "اسم العميل,رقم التليفون\nتجربة عربية,01000000007\n");
+        $this->post(route('clients.import'), ['file' => $file], $this->headers())->assertSessionHasNoErrors();
+
+        $client = Client::where('phone', '01000000007')->sole();
+        $client->update(['follow_up_at' => '2026-12-13 20:00:00']);
+        // XHR يمر على NormalizeSystemDateTimeResponse: يجب أن يبقى بساعة السيرفر
+        $this->assertSame('2026/12/13 08:00 م', $this->get(route('clients.edit', $client), $this->headers())->json('props.client.follow_up_at'));
+    }
 }

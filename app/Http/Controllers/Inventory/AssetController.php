@@ -194,7 +194,7 @@ class AssetController extends Controller
      */
     public function create(Request $request): InertiaResponse
     {
-        $inventoryItemId = $request->input('inventory_item_id');
+        $inventoryItemId = $request->integer('inventory_item_id') ?: null;
 
         // جلب جميع عناصر المخزن (يمكن إضافة فلتر لسيارات فقط إذا لزم الأمر)
         $inventoryItems = InventoryItem::select('id', 'name', 'category', 'quantity', 'reserved_quantity')
@@ -414,9 +414,6 @@ class AssetController extends Controller
         try {
             $asset->unassign($validated['notes'] ?? null);
 
-            // Return asset to inventory quantity
-            $asset->inventoryItem->increment('quantity');
-
             return back()->with('success', 'تم إرجاع الأصل بنجاح');
         } catch (\Exception $e) {
             return back()->withErrors(['error' => $e->getMessage()]);
@@ -447,8 +444,8 @@ class AssetController extends Controller
      */
     public function destroy(Asset $asset): \Illuminate\Http\RedirectResponse
     {
-        // Return to inventory quantity if not assigned
-        if ($asset->status === 'available') {
+        // الأصل يخصم وحدة عند الإنشاء ويعيدها هنا فقط؛ التالف والمتقاعد لا يعودان للمخزون.
+        if (! in_array($asset->status, ['broken', 'retired'], true)) {
             $asset->inventoryItem->increment('quantity');
         }
 

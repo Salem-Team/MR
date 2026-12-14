@@ -21,6 +21,7 @@ class StockTransferController extends Controller
     {
         $movements = \App\Models\StockMovement::with(['item:id,name,category', 'fromWarehouse:id,name', 'toWarehouse:id,name', 'user:id,name'])
             ->where('type', 'transfer')
+            ->where('quantity', '<', 0) // كل تحويل يُسجَّل حركتين (خارج + داخل)؛ نعرض الخارجة فقط
             ->orderByDesc('movement_date')
             ->paginate($this->perPage($request, 20))
             ->withQueryString()

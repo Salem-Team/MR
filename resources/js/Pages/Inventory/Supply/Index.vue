@@ -57,35 +57,15 @@ const orderStats = computed(() => props.orderStats ?? {
 })
 
 const kpiCards = computed(() => [
-  {
-    key: '',
-    title: 'إجمالي الأوامر',
-    value: orderStats.value.total,
-    color: 'default',
-    icon: 'tabler-file-text',
-  },
-  {
-    key: 'received',
-    title: 'تم الاستلام',
-    value: orderStats.value.received,
-    color: 'success',
-    icon: 'tabler-circle-check',
-  },
-  {
-    key: 'in_progress',
-    title: 'قيد التوريد',
-    value: orderStats.value.in_progress,
-    color: 'warning',
-    icon: 'tabler-truck-delivery',
-  },
-  {
-    key: 'delayed',
-    title: 'متأخرة',
-    value: orderStats.value.delayed,
-    color: 'error',
-    icon: 'tabler-clock-exclamation',
-  },
+  { key: '', title: 'إجمالي الأوامر', value: orderStats.value.total },
+  { key: 'received', title: 'تم الاستلام', value: orderStats.value.received },
+  { key: 'in_progress', title: 'قيد التوريد', value: orderStats.value.in_progress },
+  { key: 'delayed', title: 'متأخرة', value: orderStats.value.delayed },
 ])
+
+const panelFiltersCount = computed(() => (tab.value === 'orders' ? status.value : sStatus.value) ? 1 : 0)
+const showFilters = ref(panelFiltersCount.value > 0)
+const supplierStatusItems = [{ title: 'الكل', value: '' }, { title: 'نشط', value: 'active' }, { title: 'غير نشط', value: 'inactive' }]
 
 const orderHeaders = [
   { title: '#', key: 'index', sortable: false, width: '56px' },
@@ -258,118 +238,57 @@ function receiveOrder(o: any) {
 
   <div class="supply-page premium-page-container inv-ui" dir="rtl">
     <!-- العنوان + التبويبات -->
-    <AppPageHeader
-      variant="ink"
-      :title="pageTitle"
-      subtitle="إدارة أوامر التوريد والموردين ومتابعة حالة الاستلام"
-      icon="tabler-shopping-cart"
+    <div class="page-header-wrapper">
+      <AppPageHeader
+        variant="gradient"
+        :title="pageTitle"
+        subtitle="إدارة أوامر التوريد والموردين ومتابعة حالة الاستلام"
+        icon="tabler-shopping-cart"
+      >
+        <template #actions>
+          <VBtn
+            v-if="tab === 'orders' && canOpenShortages"
+            color="white"
+            class="header-btn"
+            prepend-icon="tabler-plus"
+            @click="router.visit('/technical-office/shortages')"
+          >
+            إضافة أمر توريد
+          </VBtn>
+          <VBtn
+            v-if="tab === 'suppliers' && hasPermission('warehouses.suppliers.create')"
+            color="white"
+            class="header-btn"
+            prepend-icon="tabler-plus"
+            @click="openSupplier()"
+          >
+            إضافة مورد
+          </VBtn>
+        </template>
+      </AppPageHeader>
+    </div>
+
+    <VTabs
+      :model-value="tab"
+      class="supply-page__tabs mb-4"
+      density="comfortable"
+      @update:model-value="(v: unknown) => switchTab(String(v))"
     >
-      <template #actions>
-        <VBtn
-          v-if="tab === 'orders' && canOpenShortages"
-          class="inv-primary-btn"
-          prepend-icon="tabler-plus"
-          @click="router.visit('/technical-office/shortages')"
-        >
-          إضافة أمر توريد
-        </VBtn>
-        <VBtn
-          v-if="tab === 'suppliers' && hasPermission('warehouses.suppliers.create')"
-          class="inv-primary-btn"
-          prepend-icon="tabler-plus"
-          @click="openSupplier()"
-        >
-          إضافة مورد
-        </VBtn>
-      </template>
-      <template #after>
-        <VTabs
-          :model-value="tab"
-          class="supply-page__tabs mb-3"
-          density="comfortable"
-          @update:model-value="(v: unknown) => switchTab(String(v))"
-        >
-          <VTab
-            v-if="hasPermission('warehouses.supply_orders.view')"
-            value="orders"
-            prepend-icon="tabler-truck-delivery"
-          >
-            أوامر التوريد
-          </VTab>
-          <VTab
-            v-if="hasPermission('warehouses.suppliers.view')"
-            value="suppliers"
-            prepend-icon="tabler-truck"
-          >
-            الموردون
-          </VTab>
-        </VTabs>
-        <div class="d-flex flex-wrap align-center gap-3">
-          <template v-if="tab === 'orders'">
-            <VTextField
-              v-model="search"
-              placeholder="بحث عن أمر توريد، مورد، أو صنف..."
-              prepend-inner-icon="tabler-search"
-              hide-details
-              density="comfortable"
-              variant="outlined"
-              rounded="lg"
-              class="supply-table-card__search"
-              clearable
-              @keyup.enter="visit()"
-              @click:clear="search = ''; visit()"
-            />
-            <VSelect
-              v-model="status"
-              :items="statusFilterItems"
-              hide-details
-              density="comfortable"
-              variant="outlined"
-              rounded="lg"
-              placeholder="الحالة"
-              style="min-inline-size: 160px; max-inline-size: 200px"
-              @update:model-value="visit()"
-            />
-            <VBtn
-              v-if="hasOrderFilters"
-              variant="outlined"
-              color="secondary"
-              prepend-icon="tabler-filter-off"
-              rounded="lg"
-              @click="resetOrderFilters"
-            >
-              مسح الفلاتر
-            </VBtn>
-          </template>
-          <template v-else>
-            <VTextField
-              v-model="sSearch"
-              placeholder="بحث (اسم، هاتف، تصنيف)"
-              prepend-inner-icon="tabler-search"
-              hide-details
-              density="comfortable"
-              variant="outlined"
-              rounded="lg"
-              class="supply-table-card__search"
-              clearable
-              @keyup.enter="visit()"
-              @click:clear="sSearch = ''; visit()"
-            />
-            <VSelect
-              v-model="sStatus"
-              :items="[{ title: 'الكل', value: '' }, { title: 'نشط', value: 'active' }, { title: 'غير نشط', value: 'inactive' }]"
-              hide-details
-              density="comfortable"
-              variant="outlined"
-              rounded="lg"
-              placeholder="الحالة"
-              style="min-inline-size: 140px; max-inline-size: 200px"
-              @update:model-value="visit()"
-            />
-          </template>
-        </div>
-      </template>
-    </AppPageHeader>
+      <VTab
+        v-if="hasPermission('warehouses.supply_orders.view')"
+        value="orders"
+        prepend-icon="tabler-truck-delivery"
+      >
+        أوامر التوريد
+      </VTab>
+      <VTab
+        v-if="hasPermission('warehouses.suppliers.view')"
+        value="suppliers"
+        prepend-icon="tabler-truck"
+      >
+        الموردون
+      </VTab>
+    </VTabs>
 
     <VAlert
       v-if="error"
@@ -383,53 +302,90 @@ function receiveOrder(o: any) {
     </VAlert>
 
     <template v-if="tab === 'orders'">
-      <!-- بطاقات الإحصائيات -->
-      <VRow class="mb-4">
-        <VCol
-          v-for="card in kpiCards"
-          :key="card.key || 'total'"
-          cols="12"
-          sm="6"
-          md="3"
-        >
-          <VCard
-            class="supply-kpi h-100"
-            :class="[
-              `supply-kpi--${card.color}`,
-              status === card.key || (!card.key && !status) ? 'supply-kpi--active' : '',
-            ]"
-            variant="flat"
-            @click="selectKpi(card.key)"
-          >
-            <VCardText class="d-flex align-center justify-space-between gap-3 pa-5">
-              <div>
-                <div class="text-body-2 text-medium-emphasis mb-1">
-                  {{ card.title }}
-                </div>
-                <div class="text-h4 font-weight-bold">
-                  {{ nf.format(card.value) }}
-                </div>
-              </div>
-              <VAvatar
-                :color="card.color === 'default' ? 'secondary' : card.color"
-                variant="tonal"
-                size="48"
-                rounded="lg"
-              >
-                <VIcon
-                  :icon="card.icon"
-                  size="24"
-                />
-              </VAvatar>
-            </VCardText>
-          </VCard>
-        </VCol>
-      </VRow>
-
       <VCard
         class="supply-table-card"
         variant="flat"
       >
+        <div class="inv-toolbar d-flex flex-wrap align-center gap-3 pa-3">
+          <div class="d-flex align-center gap-2 me-auto">
+            <VIcon icon="tabler-table" color="primary" />
+            <h2 class="text-h6 font-weight-bold mb-0">
+              قائمة أوامر التوريد
+            </h2>
+          </div>
+          <VTextField
+            v-model="search"
+            placeholder="بحث عن أمر توريد، مورد، أو صنف..."
+            aria-label="بحث عن أمر توريد، مورد، أو صنف..."
+            prepend-inner-icon="tabler-search"
+            hide-details
+            density="compact"
+            variant="outlined"
+            rounded="lg"
+            class="inv-toolbar__search"
+            clearable
+            @keyup.enter="visit()"
+            @click:clear="search = ''; visit()"
+          />
+
+          <VBadge :model-value="panelFiltersCount > 0" :content="panelFiltersCount" color="error">
+            <VBtn
+              variant="tonal"
+              color="secondary"
+              prepend-icon="tabler-filter"
+              :aria-expanded="showFilters"
+              aria-controls="supply-filter-panel"
+              @click="showFilters = !showFilters"
+            >
+              فلاتر
+            </VBtn>
+          </VBadge>
+        </div>
+        <VDivider />
+        <div v-show="showFilters" id="supply-filter-panel">
+          <div class="d-flex flex-wrap align-center gap-3 pa-3">
+            <VSelect
+              v-model="status"
+              :items="statusFilterItems"
+              aria-label="الحالة"
+              hide-details
+              density="compact"
+              variant="outlined"
+              rounded="lg"
+              placeholder="الحالة"
+              style="min-inline-size: 160px; max-inline-size: 200px"
+              @update:model-value="visit()"
+            />
+          </div>
+          <VDivider />
+        </div>
+        <div v-if="hasOrderFilters" class="d-flex flex-wrap align-center gap-2 ma-3 pa-2 border border-dashed rounded-lg">
+          <span class="text-caption font-weight-bold">الفلاتر المطبقة:</span>
+          <VChip v-if="String(search || '').trim()" size="small" closable color="primary" variant="tonal" prepend-icon="tabler-search" @click:close="search = ''; visit()">
+            بحث: {{ search }}
+          </VChip>
+          <VChip v-if="status" size="small" closable color="primary" variant="tonal" prepend-icon="tabler-filter" @click:close="status = ''; visit()">
+            الحالة: {{ statusFilterItems.find(i => i.value === status)?.title }}
+          </VChip>
+          <VBtn variant="text" color="secondary" size="small" prepend-icon="tabler-filter-off" @click="resetOrderFilters">
+            مسح الفلاتر
+          </VBtn>
+        </div>
+        <div class="inv-toolbar d-flex flex-wrap align-center gap-2 pa-3">
+          <VChip
+            v-for="card in kpiCards"
+            :key="card.key || 'total'"
+            color="primary"
+            role="button"
+            :variant="(card.key ? status === card.key : !status) ? 'flat' : 'outlined'"
+            :prepend-icon="(card.key ? status === card.key : !status) ? 'tabler-check' : undefined"
+            :aria-pressed="(card.key ? status === card.key : !status)"
+            @click="selectKpi(card.key)"
+          >
+            {{ card.title }} ({{ nf.format(card.value) }})
+          </VChip>
+        </div>
+        <VDivider />
         <VCardText class="pa-4 pb-2">
           <VDataTableServer v-mobile-cards
             :headers="orderHeaders"
@@ -570,6 +526,68 @@ function receiveOrder(o: any) {
         class="supply-table-card"
         variant="flat"
       >
+        <div class="inv-toolbar d-flex flex-wrap align-center gap-3 pa-3">
+          <div class="d-flex align-center gap-2 me-auto">
+            <VIcon icon="tabler-table" color="primary" />
+            <h2 class="text-h6 font-weight-bold mb-0">
+              قائمة الموردين
+            </h2>
+          </div>
+          <VTextField
+            v-model="sSearch"
+            placeholder="بحث (اسم، هاتف، تصنيف)"
+            aria-label="بحث (اسم، هاتف، تصنيف)"
+            prepend-inner-icon="tabler-search"
+            hide-details
+            density="compact"
+            variant="outlined"
+            rounded="lg"
+            class="inv-toolbar__search"
+            clearable
+            @keyup.enter="visit()"
+            @click:clear="sSearch = ''; visit()"
+          />
+
+          <VBadge :model-value="panelFiltersCount > 0" :content="panelFiltersCount" color="error">
+            <VBtn
+              variant="tonal"
+              color="secondary"
+              prepend-icon="tabler-filter"
+              :aria-expanded="showFilters"
+              aria-controls="supply-filter-panel"
+              @click="showFilters = !showFilters"
+            >
+              فلاتر
+            </VBtn>
+          </VBadge>
+        </div>
+        <VDivider />
+        <div v-show="showFilters" id="supply-filter-panel">
+          <div class="d-flex flex-wrap align-center gap-3 pa-3">
+            <VSelect
+              v-model="sStatus"
+              :items="supplierStatusItems"
+              aria-label="الحالة"
+              hide-details
+              density="compact"
+              variant="outlined"
+              rounded="lg"
+              placeholder="الحالة"
+              style="min-inline-size: 160px; max-inline-size: 200px"
+              @update:model-value="visit()"
+            />
+          </div>
+          <VDivider />
+        </div>
+        <div v-if="String(sSearch || '').trim() || sStatus" class="d-flex flex-wrap align-center gap-2 ma-3 pa-2 border border-dashed rounded-lg">
+          <span class="text-caption font-weight-bold">الفلاتر المطبقة:</span>
+          <VChip v-if="String(sSearch || '').trim()" size="small" closable color="primary" variant="tonal" prepend-icon="tabler-search" @click:close="sSearch = ''; visit()">
+            بحث: {{ sSearch }}
+          </VChip>
+          <VChip v-if="sStatus" size="small" closable color="primary" variant="tonal" prepend-icon="tabler-filter" @click:close="sStatus = ''; visit()">
+            الحالة: {{ supplierStatusItems.find(i => i.value === sStatus)?.title }}
+          </VChip>
+        </div>
         <VCardText class="pa-4 pb-2">
           <VDataTableServer v-mobile-cards
             :headers="supplierHeaders"
@@ -871,59 +889,10 @@ function receiveOrder(o: any) {
   min-block-size: 100%;
 }
 
-.supply-kpi {
-  cursor: pointer;
-  border: 1px solid rgba(var(--v-border-color), var(--v-border-opacity));
-  border-radius: 14px !important;
-  box-shadow: none !important;
-  transition: border-color 0.15s ease, box-shadow 0.15s ease, transform 0.15s ease;
-}
-
-.supply-kpi:hover {
-  transform: translateY(-1px);
-  box-shadow: 0 8px 24px rgba(15, 23, 42, 0.06) !important;
-}
-
-.supply-kpi--active.supply-kpi--default,
-.supply-kpi--default.supply-kpi--active {
-  border-color: rgba(15, 23, 42, 0.35);
-}
-
-.supply-kpi--success {
-  border-color: rgba(var(--v-theme-success), 0.28);
-}
-
-.supply-kpi--warning {
-  border-color: rgba(var(--v-theme-warning), 0.35);
-}
-
-.supply-kpi--error {
-  border-color: rgba(var(--v-theme-error), 0.28);
-}
-
-.supply-kpi--active.supply-kpi--success {
-  border-color: rgb(var(--v-theme-success));
-  box-shadow: 0 0 0 1px rgba(var(--v-theme-success), 0.2) !important;
-}
-
-.supply-kpi--active.supply-kpi--warning {
-  border-color: rgb(var(--v-theme-warning));
-  box-shadow: 0 0 0 1px rgba(var(--v-theme-warning), 0.2) !important;
-}
-
-.supply-kpi--active.supply-kpi--error {
-  border-color: rgb(var(--v-theme-error));
-  box-shadow: 0 0 0 1px rgba(var(--v-theme-error), 0.2) !important;
-}
-
 .supply-table-card {
   border: 1px solid rgba(var(--v-border-color), 0.14);
   border-radius: 16px !important;
   box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04) !important;
-}
-
-.supply-table-card__search {
-  min-inline-size: min(280px, 100%);
 }
 
 .supply-table :deep(th) {
@@ -938,13 +907,18 @@ function receiveOrder(o: any) {
   }
 }
 
-@media (max-width: 960px) {
-  .supply-table-card__tools {
-    inline-size: 100%;
+.inv-toolbar__search {
+  flex: 0 1 320px;
+}
+
+@media (max-width: 599px) {
+  .inv-toolbar__search {
+    flex-basis: 100%;
   }
 
-  .supply-table-card__search {
-    flex: 1 1 100%;
+  .inv-toolbar :deep(.v-btn),
+  .inv-toolbar :deep(.v-chip) {
+    min-block-size: 44px;
   }
 }
 </style>

@@ -54,8 +54,8 @@ html {
   -webkit-text-size-adjust: 100%;
   scroll-behavior: smooth;
   text-rendering: optimizeLegibility;
-  /* مقياس خط النظام: 80% = تصغير 20% (أساس rem لـ Vuetify ومكوّنات التطبيق) */
-  font-size: 80%;
+  /* مقياس خط النظام (أساس rem لـ Vuetify ومكوّنات التطبيق) */
+  font-size: 100%;
 }
 .app-body {
   min-height: 100vh;

@@ -86,10 +86,22 @@ class ClientWorkflowHttpTest extends TestCase
         $this->open($c, 'booking', $this->user('sales'));
 
         $this->actingAs($this->user('moderator'), 'web'); // يرى العميل لكنه ليس مسؤول المرحلة
-        $this->complete($c, ['visit_at' => '2027-02-01'])->assertStatus(403);
+        $this->complete($c, ['visit_at' => '2027-02-01 10:00'])->assertStatus(403);
 
         $this->assertSame(['booking'], $this->openStages($c));
         $this->assertNull(ClientAssignment::where('client_id', $c->id)->value('meta'));
+    }
+
+    #[Test]
+    public function assign_is_offered_only_to_users_the_server_accepts(): void
+    {
+        $c = $this->client();
+        foreach (['moderator' => false, 'admin' => true] as $role => $allowed) {
+            $this->actingAs($this->user($role), 'web');
+            $this->get(route('clients.show', $c), $this->headers())->assertOk()->assertJsonPath('props.can_assign', $allowed);
+            $status = $this->patchJson(route('clients.assign', $c), ['assigned_to' => null], $this->headers())->status();
+            $this->assertSame($allowed, $status !== 403);
+        }
     }
 
     #[Test]
@@ -114,6 +126,7 @@ class ClientWorkflowHttpTest extends TestCase
         $this->actingAs($sales, 'web');
         $this->complete($c, ['stage' => 'booking'])->assertStatus(422)->assertJsonValidationErrors(['stage' => 'حدد تاريخ المعاينة أولاً']);
         $this->complete($c, ['visit_at' => 'ليس تاريخاً'])->assertStatus(422)->assertJsonValidationErrors('visit_at');
+        $this->complete($c, ['visit_at' => '2027-02-01'])->assertStatus(422)->assertJsonValidationErrors('visit_at'); // الوقت مطلوب
         $this->assertSame(['booking'], $this->openStages($c));
     }
 
@@ -125,7 +138,7 @@ class ClientWorkflowHttpTest extends TestCase
         $this->open($c, 'booking', $sales);
 
         $this->actingAs($sales, 'web');
-        $data = ['stage' => 'booking', 'visit_at' => '2027-02-01'];
+        $data = ['stage' => 'booking', 'visit_at' => '2027-02-01 10:00'];
         $this->complete($c, $data)->assertRedirect();
         $this->complete($c, $data)->assertRedirect();
 

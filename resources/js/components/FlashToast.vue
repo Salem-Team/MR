@@ -29,6 +29,16 @@ watch(
   { immediate: true },
 )
 
+// أخطاء العمليات (errors.error) في صفحات المخزون فقط؛ باقي الوحدات تعرضها بنفسها.
+watch(() => page.props.errors, (errors) => {
+  const val = (errors as { error?: string } | undefined)?.error
+  if (val && /^(Inventory|Warehouses|Assets)\//.test(page.component)) {
+    message.value = val
+    isError.value = true
+    show.value = true
+  }
+}, { immediate: true })
+
 watch(show, (visible) => {
   if (visible) {
     const t = setTimeout(() => {

@@ -10,12 +10,16 @@ const props = defineProps<{
   units: string[]
 }>()
 
+const hasWarehouses = props.warehouses.length > 0
+const newRow = (warehouse_id: number | null = null) => ({ warehouse_id, quantity: 0 })
+
 const form = useForm({
   name: '',
   category: '',
   quantity: 0,
   unit: null as string | null,
-  stock: [] as Array<{ warehouse_id: number | null; quantity: number }>,
+  // الصف الأول ضمن القيم الافتراضية كي تُبقيه «إعادة تعيين»
+  stock: (hasWarehouses ? [newRow(props.warehouses.length === 1 ? props.warehouses[0].id : null)] : []) as Array<{ warehouse_id: number | null; quantity: number }>,
   description: '',
   brand: '',
   model: '',
@@ -23,11 +27,6 @@ const form = useForm({
   depreciation_rate: null as number | null,
   image: null as File | null,
 })
-
-const hasWarehouses = props.warehouses.length > 0
-const newRow = (warehouse_id: number | null = null) => ({ warehouse_id, quantity: 0 })
-if (hasWarehouses)
-  form.stock = [newRow(props.warehouses.length === 1 ? props.warehouses[0].id : null)]
 
 const total = computed(() => form.stock.reduce((sum, row) => sum + (Number(row.quantity) || 0), 0))
 const missingWarehouse = computed(() => form.stock.some(row => !row.warehouse_id))
@@ -340,7 +339,7 @@ function submit() {
                       variant="tonal"
                       color="secondary"
                       prepend-icon="tabler-x"
-                      @click="$inertia.visit('/inventory?tab=inventory')"
+                      @click="$inertia.visit('/inventory/items')"
                     >
                       إلغاء
                     </VBtn>

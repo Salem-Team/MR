@@ -127,35 +127,14 @@ const stockMeta: Record<StockStatus, { title: string; color: string; icon: strin
 }
 
 const kpiCards = computed(() => [
-  {
-    key: '',
-    title: 'إجمالي الأصناف',
-    value: props.inventoryStats.total_items,
-    color: 'default',
-    icon: 'tabler-package',
-  },
-  {
-    key: 'available',
-    title: 'أصناف متوفرة',
-    value: props.inventoryStats.available,
-    color: 'success',
-    icon: 'tabler-circle-check',
-  },
-  {
-    key: 'partial',
-    title: 'أصناف متوفرة جزئياً',
-    value: props.inventoryStats.partial,
-    color: 'warning',
-    icon: 'tabler-alert-triangle',
-  },
-  {
-    key: 'unavailable',
-    title: 'أصناف غير متوفرة',
-    value: props.inventoryStats.out_of_stock,
-    color: 'error',
-    icon: 'tabler-circle-x',
-  },
+  { key: '', title: 'إجمالي الأصناف', value: props.inventoryStats.total_items },
+  { key: 'available', title: 'أصناف متوفرة', value: props.inventoryStats.available },
+  { key: 'partial', title: 'أصناف متوفرة جزئياً', value: props.inventoryStats.partial },
+  { key: 'unavailable', title: 'أصناف غير متوفرة', value: props.inventoryStats.out_of_stock },
 ])
+
+const panelFiltersCount = computed(() => (activeTab.value === 'assets' ? assetStatusFilter.value : categoryFilter.value) ? 1 : 0)
+const showFilters = ref(panelFiltersCount.value > 0)
 
 const perPageItems = [
   { title: '10 صفوف', value: 10 },
@@ -290,7 +269,7 @@ async function deleteInventoryItem(id: number) {
 
 async function deleteAsset(id: number) {
   if (await showConfirmDelete('هل أنت متأكد من حذف هذا الأصل؟')) {
-    router.delete(`/inventory/assets/${id}`, {
+    router.delete(`/assets/${id}`, {
       preserveScroll: true,
       onSuccess: () => router.reload(),
     })
@@ -349,171 +328,126 @@ function getConditionLabel(condition: string) {
 
   <div class="items-page premium-page-container inv-ui" dir="rtl">
     <!-- عنوان الصفحة -->
-    <AppPageHeader
-      variant="ink"
-      title="الأصناف والخامات"
-      subtitle="إدارة أرصدة الأصناف، التصنيفات، وحالة التوفر في المخزون"
-      icon="tabler-package"
+    <div class="page-header-wrapper">
+      <AppPageHeader
+        variant="gradient"
+        title="الأصناف والخامات"
+        subtitle="إدارة أرصدة الأصناف، التصنيفات، وحالة التوفر في المخزون"
+        icon="tabler-package"
+      >
+        <template #actions>
+          <template v-if="activeTab === 'inventory'">
+            <VBtn
+              variant="tonal"
+              color="white"
+              class="header-btn"
+              prepend-icon="tabler-printer"
+              @click="printItems"
+            >
+              طباعة
+            </VBtn>
+            <VBtn
+              v-if="hasPermission('warehouses.reports.export')"
+              variant="tonal"
+              color="white"
+              class="header-btn"
+              prepend-icon="tabler-file-spreadsheet"
+              @click="exportItems"
+            >
+              تصدير
+            </VBtn>
+            <VBtn
+              v-if="canCreateItem"
+              color="white"
+              class="header-btn"
+              prepend-icon="tabler-plus"
+              @click="router.visit('/inventory/items/create')"
+            >
+              إضافة صنف
+            </VBtn>
+          </template>
+          <template v-else>
+            <VBtn
+              variant="tonal"
+              color="white"
+              class="header-btn"
+              prepend-icon="tabler-external-link"
+              @click="router.visit('/assets')"
+            >
+              صفحة الأصول
+            </VBtn>
+            <VBtn
+              v-if="canCreateItem"
+              color="white"
+              class="header-btn"
+              prepend-icon="tabler-plus"
+              @click="router.visit('/inventory/assets/create')"
+            >
+              إضافة أصل
+            </VBtn>
+          </template>
+        </template>
+      </AppPageHeader>
+    </div>
+
+    <VTabs
+      :model-value="activeTab"
+      class="items-page__tabs mb-4"
+      density="comfortable"
+      @update:model-value="(v: unknown) => switchTab(String(v) as 'inventory' | 'assets')"
     >
-      <template #actions>
-        <template v-if="activeTab === 'inventory'">
-          <VBtn
-            variant="outlined"
-            color="secondary"
-            prepend-icon="tabler-printer"
-            rounded="lg"
-            @click="printItems"
-          >
-            طباعة
-          </VBtn>
-          <VBtn
-            v-if="hasPermission('warehouses.reports.export')"
-            variant="outlined"
-            color="secondary"
-            prepend-icon="tabler-file-spreadsheet"
-            rounded="lg"
-            @click="exportItems"
-          >
-            تصدير
-          </VBtn>
-          <VBtn
-            v-if="canCreateItem"
-            variant="outlined"
-            color="secondary"
-            prepend-icon="tabler-file-import"
-            rounded="lg"
-          >
-            استيراد
-          </VBtn>
-          <VBtn
-            v-if="canCreateItem"
-            class="inv-primary-btn"
-            prepend-icon="tabler-plus"
-            rounded="lg"
-            @click="router.visit('/inventory/items/create')"
-          >
-            إضافة صنف
-          </VBtn>
-        </template>
-        <template v-else>
-          <VBtn
-            variant="outlined"
-            color="secondary"
-            rounded="lg"
-            prepend-icon="tabler-external-link"
-            @click="router.visit('/assets')"
-          >
-            صفحة الأصول
-          </VBtn>
-          <VBtn
-            v-if="canCreateItem"
-            class="inv-primary-btn"
-            prepend-icon="tabler-plus"
-            rounded="lg"
-            @click="router.visit('/inventory/assets/create')"
-          >
-            إضافة أصل
-          </VBtn>
-        </template>
-      </template>
-      <template #after>
-        <VTabs
-          :model-value="activeTab"
-          class="items-page__tabs mb-3"
-          density="comfortable"
-          @update:model-value="(v: unknown) => switchTab(String(v) as 'inventory' | 'assets')"
-        >
-          <VTab value="inventory" prepend-icon="tabler-package">
-            الأصناف
-          </VTab>
-          <VTab
-            v-if="hasPermission('assets.main.view')"
-            value="assets"
-            prepend-icon="tabler-device-desktop"
-          >
-            الأصول
-          </VTab>
-        </VTabs>
-        <div v-if="activeTab === 'assets'" class="d-flex flex-wrap align-center gap-2">
-          <AppTextField
-            v-model="assetSearch"
-            placeholder="ابحث عن أصل، رقم تسلسلي، موقع..."
-            prepend-inner-icon="tabler-search"
-            density="compact"
-            hide-details
-            class="items-table-card__search"
-            @keyup.enter="applyAssetFilters(1)"
-          />
-          <AppSelect
-            v-model="assetStatusFilter"
-            :items="assetStatusOptions"
-            placeholder="حالة الأصل"
-            density="compact"
-            hide-details
-            style="min-inline-size: 160px"
-            @update:model-value="applyAssetFilters(1)"
-          />
-        </div>
-      </template>
-    </AppPageHeader>
+      <VTab value="inventory" prepend-icon="tabler-package">
+        الأصناف
+      </VTab>
+      <VTab
+        v-if="hasPermission('assets.main.view')"
+        value="assets"
+        prepend-icon="tabler-device-desktop"
+      >
+        الأصول
+      </VTab>
+    </VTabs>
 
     <template v-if="activeTab === 'inventory'">
-      <!-- بطاقات الإحصائيات -->
-      <VRow dense class="mb-3">
-        <VCol
-          v-for="card in kpiCards"
-          :key="card.key || 'total'"
-          cols="6"
-          sm="3"
-        >
-          <VCard
-            class="items-kpi h-100"
-            :class="[
-              `items-kpi--${card.color}`,
-              stockStatusFilter === card.key || (!card.key && !stockStatusFilter) ? 'items-kpi--active' : '',
-            ]"
-            :aria-pressed="card.key ? stockStatusFilter === card.key : !stockStatusFilter"
-            @click="card.key ? selectStockStatus(card.key) : clearStockStatusFilter()"
-          >
-            <VCardText class="d-flex align-center justify-space-between gap-2 pa-3">
-              <div>
-                <div class="text-caption text-medium-emphasis">
-                  {{ card.title }}
-                </div>
-                <div class="text-h6 font-weight-bold">
-                  {{ nf.format(card.value) }}
-                </div>
-              </div>
-              <VAvatar
-                :color="card.color === 'default' ? 'secondary' : card.color"
-                variant="tonal"
-                size="32"
-                rounded="lg"
-                class="d-none d-md-flex"
-              >
-                <VIcon :icon="card.icon" size="18" />
-              </VAvatar>
-            </VCardText>
-          </VCard>
-        </VCol>
-      </VRow>
+      <VCard class="items-table-card">
+        <div class="inv-toolbar items-table-card__tools d-flex flex-wrap align-center gap-3 pa-3">
+          <div class="d-flex align-center gap-2 me-auto">
+            <VIcon icon="tabler-table" color="primary" />
+            <h2 class="text-h6 font-weight-bold mb-0">
+              قائمة الأصناف
+            </h2>
+          </div>
+          <VTextField
+            v-model="search"
+            placeholder="بحث في الأصناف..."
+            aria-label="بحث في الأصناف"
+            prepend-inner-icon="tabler-search"
+            hide-details
+            density="compact"
+            variant="outlined"
+            rounded="lg"
+            class="inv-toolbar__search"
+            clearable
+            @update:model-value="searchSoon"
+            @keyup.enter="applyInventoryFilters(1)"
+          />
 
-      <VRow>
-        <VCol cols="12">
-          <div class="items-table-card__tools d-flex flex-wrap align-center gap-2 mb-3">
-            <VTextField
-              v-model="search"
-              placeholder="بحث في الأصناف..."
-              prepend-inner-icon="tabler-search"
-              hide-details
-              density="compact"
-              variant="outlined"
-              rounded="lg"
-              class="items-table-card__search"
-              clearable
-              @update:model-value="searchSoon"
-              @keyup.enter="applyInventoryFilters(1)"
-            />
+          <VBadge :model-value="panelFiltersCount > 0" :content="panelFiltersCount" color="error">
+            <VBtn
+              variant="tonal"
+              color="secondary"
+              prepend-icon="tabler-filter"
+              :aria-expanded="showFilters"
+              aria-controls="items-filter-panel"
+              @click="showFilters = !showFilters"
+            >
+              فلاتر
+            </VBtn>
+          </VBadge>
+        </div>
+        <VDivider />
+        <div v-show="showFilters" id="items-filter-panel" class="items-table-card__tools">
+          <div class="d-flex flex-wrap align-center gap-3 pa-3">
             <VSelect
               v-model="categoryFilter"
               :items="categoryOptions"
@@ -525,20 +459,40 @@ function getConditionLabel(condition: string) {
               style="max-inline-size: 240px; min-inline-size: 180px"
               @update:model-value="applyInventoryFilters(1)"
             />
-            <VBtn
-              v-if="hasInventoryItemsFilters"
-              variant="text"
-              color="secondary"
-              prepend-icon="tabler-filter-off"
-              rounded="lg"
-              @click="resetInventoryItemsFilters"
-            >
-              مسح
-            </VBtn>
           </div>
-
-          <VCard class="items-table-card">
-            <VCardText class="pa-4 pb-2">
+          <VDivider />
+        </div>
+        <div v-if="hasInventoryItemsFilters" class="items-table-card__tools d-flex flex-wrap align-center gap-2 ma-3 pa-2 border border-dashed rounded-lg">
+          <span class="text-caption font-weight-bold">الفلاتر المطبقة:</span>
+          <VChip v-if="String(search || '').trim()" size="small" closable color="primary" variant="tonal" prepend-icon="tabler-search" @click:close="search = ''; applyInventoryFilters(1)">
+            بحث: {{ search }}
+          </VChip>
+          <VChip v-if="categoryFilter" size="small" closable color="primary" variant="tonal" prepend-icon="tabler-category" @click:close="categoryFilter = ''; applyInventoryFilters(1)">
+            التصنيف: {{ categoryFilter }}
+          </VChip>
+          <VChip v-if="stockStatusFilter" size="small" closable color="primary" variant="tonal" prepend-icon="tabler-filter" @click:close="clearStockStatusFilter">
+            الحالة: {{ stockMeta[stockStatusFilter as StockStatus]?.title }}
+          </VChip>
+          <VBtn variant="text" color="secondary" size="small" prepend-icon="tabler-filter-off" @click="resetInventoryItemsFilters">
+            مسح
+          </VBtn>
+        </div>
+        <div class="inv-toolbar items-table-card__tools d-flex flex-wrap align-center gap-2 pa-3">
+          <VChip
+            v-for="card in kpiCards"
+            :key="card.key || 'total'"
+            color="primary"
+            role="button"
+            :variant="(card.key ? stockStatusFilter === card.key : !stockStatusFilter) ? 'flat' : 'outlined'"
+            :prepend-icon="(card.key ? stockStatusFilter === card.key : !stockStatusFilter) ? 'tabler-check' : undefined"
+            :aria-pressed="(card.key ? stockStatusFilter === card.key : !stockStatusFilter)"
+            @click="card.key ? selectStockStatus(card.key) : clearStockStatusFilter()"
+          >
+            {{ card.title }} ({{ nf.format(card.value) }})
+          </VChip>
+        </div>
+        <VDivider />
+        <VCardText class="pa-4 pb-2">
               <VDataTableServer v-mobile-cards
                 :headers="inventoryHeaders"
                 :items="inventoryItems?.data || []"
@@ -687,10 +641,7 @@ function getConditionLabel(condition: string) {
                 </template>
               </VDataTableServer>
             </VCardText>
-          </VCard>
-        </VCol>
-
-      </VRow>
+      </VCard>
     </template>
 
     <!-- تبويب الأصول (موجود مسبقاً) -->
@@ -753,6 +704,62 @@ function getConditionLabel(condition: string) {
       </VRow>
 
       <VCard>
+        <div class="inv-toolbar d-flex flex-wrap align-center gap-3 pa-3">
+          <div class="d-flex align-center gap-2 me-auto">
+            <VIcon icon="tabler-table" color="primary" />
+            <h2 class="text-h6 font-weight-bold mb-0">
+              قائمة الأصول
+            </h2>
+          </div>
+          <AppTextField
+            v-model="assetSearch"
+            placeholder="ابحث عن أصل، رقم تسلسلي، موقع..."
+            aria-label="بحث في الأصول"
+            prepend-inner-icon="tabler-search"
+            density="compact"
+            hide-details
+            class="inv-toolbar__search"
+            @keyup.enter="applyAssetFilters(1)"
+          />
+
+          <VBadge :model-value="panelFiltersCount > 0" :content="panelFiltersCount" color="error">
+            <VBtn
+              variant="tonal"
+              color="secondary"
+              prepend-icon="tabler-filter"
+              :aria-expanded="showFilters"
+              aria-controls="assets-filter-panel"
+              @click="showFilters = !showFilters"
+            >
+              فلاتر
+            </VBtn>
+          </VBadge>
+        </div>
+        <VDivider />
+        <div v-show="showFilters" id="assets-filter-panel">
+          <div class="d-flex flex-wrap align-center gap-3 pa-3">
+            <AppSelect
+              v-model="assetStatusFilter"
+              :items="assetStatusOptions"
+              aria-label="حالة الأصل"
+              placeholder="حالة الأصل"
+              density="compact"
+              hide-details
+              style="max-inline-size: 240px; min-inline-size: 160px"
+              @update:model-value="applyAssetFilters(1)"
+            />
+          </div>
+          <VDivider />
+        </div>
+        <div v-if="hasInventoryAssetsFilters" class="d-flex flex-wrap align-center gap-2 ma-3 pa-2 border border-dashed rounded-lg">
+          <span class="text-caption font-weight-bold">الفلاتر المطبقة:</span>
+          <VChip v-if="String(assetSearch || '').trim()" size="small" closable color="primary" variant="tonal" prepend-icon="tabler-search" @click:close="assetSearch = ''; applyAssetFilters(1)">
+            بحث: {{ assetSearch }}
+          </VChip>
+          <VChip v-if="assetStatusFilter" size="small" closable color="primary" variant="tonal" prepend-icon="tabler-filter" @click:close="assetStatusFilter = ''; applyAssetFilters(1)">
+            حالة الأصل: {{ getStatusLabel(assetStatusFilter) }}
+          </VChip>
+        </div>
         <VCardText>
           <VDataTableServer v-mobile-cards
             :headers="assetHeaders"
@@ -889,51 +896,6 @@ function getConditionLabel(condition: string) {
   min-block-size: 100%;
 }
 
-.items-kpi {
-  cursor: pointer;
-  border: 1px solid rgba(var(--v-border-color), var(--v-border-opacity));
-  border-radius: 14px !important;
-  box-shadow: none !important;
-  transition: border-color 0.15s ease, box-shadow 0.15s ease, transform 0.15s ease;
-}
-
-.items-kpi:hover {
-  transform: translateY(-1px);
-  box-shadow: 0 8px 24px rgba(15, 23, 42, 0.06) !important;
-}
-
-.items-kpi--active.items-kpi--default,
-.items-kpi--default.items-kpi--active {
-  border-color: rgba(15, 23, 42, 0.35);
-}
-
-.items-kpi--success {
-  border-color: rgba(var(--v-theme-success), 0.28);
-}
-
-.items-kpi--warning {
-  border-color: rgba(var(--v-theme-warning), 0.35);
-}
-
-.items-kpi--error {
-  border-color: rgba(var(--v-theme-error), 0.28);
-}
-
-.items-kpi--active.items-kpi--success {
-  border-color: rgb(var(--v-theme-success));
-  box-shadow: 0 0 0 1px rgba(var(--v-theme-success), 0.2) !important;
-}
-
-.items-kpi--active.items-kpi--warning {
-  border-color: rgb(var(--v-theme-warning));
-  box-shadow: 0 0 0 1px rgba(var(--v-theme-warning), 0.2) !important;
-}
-
-.items-kpi--active.items-kpi--error {
-  border-color: rgb(var(--v-theme-error));
-  box-shadow: 0 0 0 1px rgba(var(--v-theme-error), 0.2) !important;
-}
-
 .items-table-card {
   border-radius: 14px !important;
   box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04) !important;
@@ -943,25 +905,23 @@ function getConditionLabel(condition: string) {
   width: 100%;
 }
 
-.items-table-card__search {
-  min-inline-size: min(280px, 100%);
-  flex: 1 1 220px;
-  max-inline-size: 420px;
-}
-
 .items-table :deep(th) {
   font-weight: 600 !important;
   white-space: nowrap;
 }
 
-@media (max-width: 960px) {
-  .items-table-card__tools {
-    inline-size: 100%;
+.inv-toolbar__search {
+  flex: 0 1 320px;
+}
+
+@media (max-width: 599px) {
+  .inv-toolbar__search {
+    flex-basis: 100%;
   }
 
-  .items-table-card__search {
-    flex: 1 1 100%;
-    max-inline-size: none;
+  .inv-toolbar :deep(.v-btn),
+  .inv-toolbar :deep(.v-chip) {
+    min-block-size: 44px;
   }
 }
 

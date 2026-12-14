@@ -1910,7 +1910,7 @@ width: 100%;
   direction: ltr;
   padding: 0.15rem 0.5rem;
   border-radius: 6px;
-  font-family: 'SF Mono', 'Cascadia Code', Consolas, monospace;
+  font-family: var(--ds-font-family);
   font-size: 0.72rem;
   font-weight: 700;
   letter-spacing: 0.04em;

@@ -17,10 +17,10 @@ const props = defineProps<{
 }>()
 
 const { hasPermission } = usePermission()
-const { showConfirmDelete } = useDialog()
+const { showConfirm } = useDialog()
 
 async function reverseMovement(id: number) {
-  if (await showConfirmDelete('سيتم تسجيل حركة معاكسة لهذه الحركة. هل تريد المتابعة؟'))
+  if (await showConfirm({ title: 'تأكيد عكس الحركة', message: 'سيتم تسجيل حركة معاكسة لهذه الحركة. هل تريد المتابعة؟', confirmText: 'عكس الحركة', variant: 'warning' }))
     router.post(`/inventory/warehouses/movements/${id}/reverse`, {}, { preserveScroll: true })
 }
 
@@ -62,6 +62,9 @@ function resetMovementFilters() {
   applyFilters(1)
 }
 
+const panelFiltersCount = computed(() => [warehouseId.value, typeFilter.value, clientId.value].filter(Boolean).length)
+const showFilters = ref(panelFiltersCount.value > 0)
+
 const emptyMovementsDescription = computed(() =>
   hasMovementFilters.value
     ? 'لم نجد حركات تطابق المخزن أو نوع الحركة. جرّب مسح المرشحات.'
@@ -77,53 +80,97 @@ const emptyMovementsDescription = computed(() =>
       <VIcon icon="tabler-chevron-left" size="18" />
       <span>حركة المخزون</span>
     </div>
-    <AppPageHeader variant="ink" title="حركة المخزون" icon="tabler-arrow-left-right">
-      <template #actions>
-        <div class="d-flex align-center gap-3 flex-wrap">
-          <AppSelect
-            v-model="warehouseId"
-            :items="[{ title: 'كل المخازن', value: '' }, ...(warehouses || []).map(w => ({ title: w.name, value: String(w.id) }))]"
-            class="filter-inline-14"
-            placeholder="المخزن"
-            @update:model-value="applyFilters(1)"
-          />
-          <AppSelect
-            v-model="typeFilter"
-            :items="[{ title: 'الكل', value: '' }, ...Object.entries(typeLabels || {}).map(([k, v]) => ({ title: v, value: k }))]"
-            class="filter-inline-12"
-            placeholder="نوع الحركة"
-            @update:model-value="applyFilters(1)"
-          />
-          <AppSelect
-            v-model="clientId"
-            :items="[{ title: 'كل العملاء', value: '' }, ...(clients || []).map(c => ({ title: c.name, value: String(c.id) }))]"
-            class="filter-inline-14"
-            placeholder="العميل / المشروع"
-            @update:model-value="applyFilters(1)"
-          />
-          <VBtn prepend-icon="tabler-filter" variant="outlined" @click="applyFilters(1)">
-            تطبيق
+    <div class="page-header-wrapper">
+      <AppPageHeader
+        variant="gradient"
+        title="حركة المخزون"
+        icon="tabler-arrow-left-right"
+      >
+        <template #actions>
+          <VBtn
+            v-if="hasPermission('warehouses.movements.create')"
+            color="white"
+            class="header-btn"
+            prepend-icon="tabler-plus"
+            @click="router.visit('/inventory/warehouses/movements/create')"
+          >
+            تسجيل حركة
           </VBtn>
-          <VBtn v-if="hasMovementFilters" variant="outlined" @click="resetMovementFilters">
-            إعادة تعيين
-          </VBtn>
-        <VBtn
-          v-if="hasPermission('warehouses.movements.create')"
-          class="inv-primary-btn"
-          prepend-icon="tabler-plus"
-          @click="router.visit('/inventory/warehouses/movements/create')"
-        >
-          تسجيل حركة
-        </VBtn>
-        </div>
-      </template>
-      <template #after>
-        <MovementTabs />
-      </template>
-    </AppPageHeader>
+        </template>
+      </AppPageHeader>
+    </div>
+    <MovementTabs />
     <VRow>
       <VCol cols="12">
         <VCard>
+          <div class="inv-toolbar d-flex flex-wrap align-center gap-3 pa-3">
+            <div class="d-flex align-center gap-2 me-auto">
+              <VIcon icon="tabler-table" color="primary" />
+              <h2 class="text-h6 font-weight-bold mb-0">
+                سجل الحركات
+              </h2>
+            </div>
+            <VBadge :model-value="panelFiltersCount > 0" :content="panelFiltersCount" color="error">
+              <VBtn
+                variant="tonal"
+                color="secondary"
+                prepend-icon="tabler-filter"
+                :aria-expanded="showFilters"
+                aria-controls="movements-filter-panel"
+                @click="showFilters = !showFilters"
+              >
+                فلاتر
+              </VBtn>
+            </VBadge>
+          </div>
+          <VDivider />
+          <div v-show="showFilters" id="movements-filter-panel">
+            <div class="d-flex flex-wrap align-center gap-3 pa-3">
+              <AppSelect
+                v-model="warehouseId"
+                :items="[{ title: 'كل المخازن', value: '' }, ...(warehouses || []).map(w => ({ title: w.name, value: String(w.id) }))]"
+                class="filter-inline-14"
+                aria-label="المخزن"
+                placeholder="المخزن"
+                @update:model-value="applyFilters(1)"
+              />
+              <AppSelect
+                v-model="typeFilter"
+                :items="[{ title: 'الكل', value: '' }, ...Object.entries(typeLabels || {}).map(([k, v]) => ({ title: v, value: k }))]"
+                class="filter-inline-12"
+                aria-label="نوع الحركة"
+                placeholder="نوع الحركة"
+                @update:model-value="applyFilters(1)"
+              />
+              <AppSelect
+                v-model="clientId"
+                :items="[{ title: 'كل العملاء', value: '' }, ...(clients || []).map(c => ({ title: c.name, value: String(c.id) }))]"
+                class="filter-inline-14"
+                aria-label="العميل / المشروع"
+                placeholder="العميل / المشروع"
+                @update:model-value="applyFilters(1)"
+              />
+              <VBtn prepend-icon="tabler-filter" variant="outlined" @click="applyFilters(1)">
+                تطبيق
+              </VBtn>
+            </div>
+            <VDivider />
+          </div>
+          <div v-if="hasMovementFilters" class="d-flex flex-wrap align-center gap-2 ma-3 pa-2 border border-dashed rounded-lg">
+            <span class="text-caption font-weight-bold">الفلاتر المطبقة:</span>
+            <VChip v-if="warehouseId" size="small" closable color="primary" variant="tonal" prepend-icon="tabler-building-warehouse" @click:close="warehouseId = ''; applyFilters(1)">
+              المخزن: {{ warehouses?.find(w => String(w.id) === warehouseId)?.name }}
+            </VChip>
+            <VChip v-if="typeFilter" size="small" closable color="primary" variant="tonal" prepend-icon="tabler-filter" @click:close="typeFilter = ''; applyFilters(1)">
+              النوع: {{ typeLabels?.[typeFilter] ?? typeFilter }}
+            </VChip>
+            <VChip v-if="clientId" size="small" closable color="primary" variant="tonal" prepend-icon="tabler-user" @click:close="clientId = ''; applyFilters(1)">
+              العميل / المشروع: {{ clients?.find(c => String(c.id) === clientId)?.name }}
+            </VChip>
+            <VBtn variant="text" color="secondary" size="small" prepend-icon="tabler-filter-off" @click="resetMovementFilters">
+              إعادة تعيين
+            </VBtn>
+          </div>
           <VCardText>
             <DsEmptyState
               v-if="!(movements?.data?.length)"
@@ -204,3 +251,11 @@ const emptyMovementsDescription = computed(() =>
     </VRow>
   </div>
 </template>
+
+<style scoped>
+@media (max-width: 599px) {
+  .inv-toolbar :deep(.v-btn) {
+    min-block-size: 44px;
+  }
+}
+</style>

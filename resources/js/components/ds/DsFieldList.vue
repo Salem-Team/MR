@@ -4,7 +4,7 @@
  * لقيمة مخصّصة (chip / رابط): slot باسم مفتاح الحقل.
  */
 defineProps<{
-  items: Array<{ key: string; label: string; value?: string | number | null; wide?: boolean; ltr?: boolean }>
+  items: Array<{ key: string; label: string; value?: string | number | null; wide?: boolean; ltr?: boolean; icon?: string }>
 }>()
 </script>
 
@@ -14,8 +14,22 @@ defineProps<{
       v-for="f in items"
       :key="f.key"
       class="ds-fields__item"
-      :class="{ 'ds-fields__item--wide': f.wide }"
+      :class="{ 'ds-fields__item--wide': f.wide, 'ds-fields__item--icon': f.icon }"
     >
+      <VAvatar
+        v-if="f.icon"
+        class="ds-fields__icon"
+        color="primary"
+        variant="tonal"
+        rounded
+        size="34"
+        aria-hidden="true"
+      >
+        <VIcon
+          :icon="f.icon"
+          size="18"
+        />
+      </VAvatar>
       <dt class="text-body-2 text-medium-emphasis mb-1">
         {{ f.label }}
       </dt>
@@ -38,6 +52,17 @@ defineProps<{
 
 .ds-fields__item {
   min-inline-size: 0;
+}
+
+.ds-fields__item--icon {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  column-gap: 0.75rem;
+  align-content: start;
+}
+
+.ds-fields__icon {
+  grid-row: span 2;
 }
 
 .ds-fields__item--wide {

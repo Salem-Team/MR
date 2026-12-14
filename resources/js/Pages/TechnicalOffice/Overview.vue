@@ -28,11 +28,13 @@ const statusOf = (r: { materials_count: number; shortage_count: number }) => !r.
   <Head title="نظرة عامة - المكتب الفني" />
 
   <div class="to-overview premium-page-container" dir="rtl">
-    <AppPageHeader variant="ink" title="نظرة عامة على المكتب الفني" subtitle="الطلبات المنتظرة، الخامات الناقصة، وأوامر التوريد" icon="tabler-layout-dashboard">
-      <template #actions>
-        <VBtn color="#111" rounded="lg" prepend-icon="tabler-clipboard-list" @click="router.visit('/technical-office')">طلبات الدراسة</VBtn>
-      </template>
-    </AppPageHeader>
+    <div class="page-header-wrapper">
+      <AppPageHeader variant="gradient" title="نظرة عامة على المكتب الفني" subtitle="الطلبات المنتظرة، الخامات الناقصة، وأوامر التوريد" icon="tabler-layout-dashboard">
+        <template #actions>
+          <VBtn variant="flat" color="white" prepend-icon="tabler-clipboard-list" @click="router.visit('/technical-office')">طلبات الدراسة</VBtn>
+        </template>
+      </AppPageHeader>
+    </div>
 
     <VRow dense class="mb-3">
       <VCol v-for="c in cards" :key="c.label" cols="6" lg="3">

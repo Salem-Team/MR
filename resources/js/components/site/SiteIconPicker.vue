@@ -361,7 +361,7 @@ watch(dialogOpen, open => {
 .sip__selected-code {
   font-size: 0.75rem;
   color: rgba(var(--v-theme-on-surface), 0.45);
-  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-family: var(--ds-font-family);
 }
 
 .sip__toolbar {

@@ -41,35 +41,36 @@ const details = computed(() => [
   <Head title="تفاصيل المخزن" />
   <div class="show-page-layout inv-ui" dir="rtl">
     <AppPageHeader
-      variant="ink"
+      variant="gradient"
+      class="inv-hero"
       :title="warehouse.name"
       subtitle="تفاصيل المخزن"
       icon="tabler-building-warehouse"
     >
-      <template #title-append>
-        <VChip size="small" variant="tonal" color="primary">
-          {{ warehouse.type_label }}
-        </VChip>
-        <VChip :color="warehouse.is_active ? 'success' : 'secondary'" size="small" variant="tonal">
-          {{ warehouse.is_active ? 'نشط' : 'غير نشط' }}
-        </VChip>
+      <template #eyebrow>
+        <VBtn variant="text" color="white" size="small" prepend-icon="tabler-arrow-right" class="inv-hero__back" @click="router.visit('/inventory/warehouses')">
+          رجوع
+        </VBtn>
       </template>
-      <template #actions>
+      <template #meta>
+        <ul class="inv-hero__facts" aria-label="بيانات المخزن">
+          <li>
+            <VIcon :icon="warehouse.is_active ? 'tabler-circle-check' : 'tabler-circle-x'" size="16" />
+            {{ warehouse.is_active ? 'نشط' : 'غير نشط' }}
+          </li>
+          <li v-if="warehouse.type_label">
+            <VIcon icon="tabler-building-warehouse" size="16" />
+            {{ warehouse.type_label }}
+          </li>
+        </ul>
+      </template>
+      <template v-if="hasPermission('warehouses.main.edit')" #actions>
         <VBtn
-          v-if="hasPermission('warehouses.main.edit')"
-          color="primary"
+          color="white"
           prepend-icon="tabler-edit"
           @click="router.visit(`/inventory/warehouses/${warehouse.id}/edit`)"
         >
           تعديل
-        </VBtn>
-        <VBtn
-          prepend-icon="tabler-arrow-right"
-          variant="text"
-          color="secondary"
-          @click="router.visit('/inventory/warehouses')"
-        >
-          رجوع
         </VBtn>
       </template>
     </AppPageHeader>
@@ -147,6 +148,39 @@ const details = computed(() => [
 </template>
 
 <style scoped>
+/* الأزرار شريط مستقل تحت الهوية، مثل رأس صفحة العميل */
+.inv-hero :deep(.app-page-header__lead),
+.inv-hero :deep(.app-page-header__actions) {
+  width: 100%;
+}
+
+.inv-hero :deep(.app-page-header__actions) {
+  padding-block-start: 1rem;
+  border-top: 1px solid rgba(255, 255, 255, 0.14);
+}
+
+.inv-hero__back {
+  margin-block-end: 0.25rem;
+  margin-inline-start: -0.5rem;
+}
+
+.inv-hero__facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.375rem 1.25rem;
+  margin: 0.5rem 0 0;
+  padding: 0;
+  list-style: none;
+  color: rgba(255, 255, 255, 0.82);
+  font-size: 0.875rem;
+}
+
+.inv-hero__facts li {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+}
+
 @media (max-width: 599px) {
   .show-page-layout :deep(.v-btn) {
     min-block-size: 44px;

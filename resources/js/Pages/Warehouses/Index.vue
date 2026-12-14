@@ -39,39 +39,19 @@ const stats = computed(() => props.stats ?? {
 })
 
 const kpiCards = computed(() => [
-  {
-    key: 'total',
-    title: 'إجمالي المخازن',
-    value: stats.value.total,
-    icon: 'tabler-building-warehouse',
-    color: 'secondary',
-    filter: { type: '', active: '' },
-  },
-  {
-    key: 'main',
-    title: 'المخزن الرئيسي',
-    value: stats.value.main,
-    icon: 'tabler-building-warehouse',
-    color: 'success',
-    filter: { type: 'main', active: '' },
-  },
-  {
-    key: 'site',
-    title: 'مخازن مواقع',
-    value: stats.value.site,
-    icon: 'tabler-map-pin',
-    color: 'warning',
-    filter: { type: 'site', active: '' },
-  },
-  {
-    key: 'inactive',
-    title: 'مخازن غير فعالة',
-    value: stats.value.inactive,
-    icon: 'tabler-user-off',
-    color: 'error',
-    filter: { type: '', active: '0' },
-  },
+  { key: 'total', title: 'إجمالي المخازن', value: stats.value.total, filter: { type: '', active: '' } },
+  { key: 'main', title: 'المخزن الرئيسي', value: stats.value.main, filter: { type: 'main', active: '' } },
+  { key: 'site', title: 'مخازن مواقع', value: stats.value.site, filter: { type: 'site', active: '' } },
+  { key: 'inactive', title: 'مخازن غير فعالة', value: stats.value.inactive, filter: { type: '', active: '0' } },
 ])
+
+const activeOptions = [
+  { title: 'الكل', value: '' },
+  { title: 'فعال', value: '1' },
+  { title: 'غير فعال', value: '0' },
+]
+const panelFiltersCount = computed(() => [activeFilter.value, typeFilter.value].filter(Boolean).length)
+const showFilters = ref(panelFiltersCount.value > 0)
 
 const headers = [
   { title: '#', key: 'index', sortable: false, width: '56px' },
@@ -165,22 +145,70 @@ const emptyWarehousesDescription = computed(() =>
   <Head title="المخازن" />
 
   <div class="warehouses-index index-page-layout inv-ui" dir="rtl">
-    <AppPageHeader
-      variant="ink"
-      title="المخازن"
-      subtitle="إدارة المخازن ومواقع التخزين والأرصدة داخل كل مخزن"
-      icon="tabler-building-warehouse"
+    <div class="page-header-wrapper">
+      <AppPageHeader
+        variant="gradient"
+        title="المخازن"
+        subtitle="إدارة المخازن ومواقع التخزين والأرصدة داخل كل مخزن"
+        icon="tabler-building-warehouse"
+      >
+        <template #actions>
+          <VBtn
+            v-if="hasPermission('warehouses.main.create')"
+            color="white"
+            class="header-btn"
+            prepend-icon="tabler-plus"
+            @click="router.visit('/inventory/warehouses/create')"
+          >
+            إضافة مخزن
+          </VBtn>
+        </template>
+      </AppPageHeader>
+    </div>
+
+    <VCard
+      class="warehouses-table-card"
+      variant="flat"
     >
-      <template #actions>
-        <div class="d-flex align-center gap-3 flex-wrap">
+      <div class="inv-toolbar d-flex flex-wrap align-center gap-3 pa-3">
+        <div class="d-flex align-center gap-2 me-auto">
+          <VIcon icon="tabler-table" color="primary" />
+          <h2 class="text-h6 font-weight-bold mb-0">
+            قائمة المخازن
+          </h2>
+        </div>
+        <AppTextField
+          v-model="search"
+          placeholder="بحث عن مخزن، موقع، أو مشروع..."
+          aria-label="بحث في المخازن"
+          class="inv-toolbar__search"
+          prepend-inner-icon="tabler-search"
+          density="compact"
+          hide-details
+          @keyup.enter="applyFilters()"
+        />
+
+        <VBadge :model-value="panelFiltersCount > 0" :content="panelFiltersCount" color="error">
+          <VBtn
+            variant="tonal"
+            color="secondary"
+            prepend-icon="tabler-filter"
+            :aria-expanded="showFilters"
+            aria-controls="warehouses-filter-panel"
+            @click="showFilters = !showFilters"
+          >
+            فلاتر
+          </VBtn>
+        </VBadge>
+      </div>
+      <VDivider />
+      <div v-show="showFilters" id="warehouses-filter-panel">
+        <div class="d-flex flex-wrap align-center gap-3 pa-3">
           <AppSelect
             v-model="activeFilter"
-            :items="[
-              { title: 'الكل', value: '' },
-              { title: 'فعال', value: '1' },
-              { title: 'غير فعال', value: '0' },
-            ]"
+            :items="activeOptions"
             class="filter-inline-12"
+            aria-label="الحالة"
             placeholder="الحالة"
             @update:model-value="applyFilters()"
           />
@@ -188,6 +216,7 @@ const emptyWarehousesDescription = computed(() =>
             v-model="typeFilter"
             :items="[{ title: 'كل الأنواع', value: '' }, ...Object.entries(types || {}).map(([value, title]) => ({ title, value }))]"
             class="filter-inline-12"
+            aria-label="النوع"
             placeholder="النوع"
             @update:model-value="applyFilters()"
           />
@@ -198,80 +227,39 @@ const emptyWarehousesDescription = computed(() =>
           >
             تطبيق
           </VBtn>
-          <VBtn
-            v-if="hasWarehousesFilters"
-            variant="outlined"
-            @click="resetWarehousesFilters"
-          >
-            إعادة تعيين
-          </VBtn>
-        <VBtn
-          v-if="hasPermission('warehouses.main.create')"
-          class="inv-primary-btn"
-          prepend-icon="tabler-plus"
-          @click="router.visit('/inventory/warehouses/create')"
-        >
-          إضافة مخزن
+        </div>
+        <VDivider />
+      </div>
+      <div v-if="hasWarehousesFilters" class="d-flex flex-wrap align-center gap-2 ma-3 pa-2 border border-dashed rounded-lg">
+        <span class="text-caption font-weight-bold">الفلاتر المطبقة:</span>
+        <VChip v-if="String(search || '').trim()" size="small" closable color="primary" variant="tonal" prepend-icon="tabler-search" @click:close="applyFilters({ search: '' }); search = ''">
+          بحث: {{ search }}
+        </VChip>
+        <VChip v-if="activeFilter" size="small" closable color="primary" variant="tonal" prepend-icon="tabler-filter" @click:close="applyFilters({ active: '' })">
+          الحالة: {{ activeOptions.find(i => i.value === activeFilter)?.title }}
+        </VChip>
+        <VChip v-if="typeFilter" size="small" closable color="primary" variant="tonal" prepend-icon="tabler-building-warehouse" @click:close="applyFilters({ type: '' })">
+          النوع: {{ types?.[typeFilter] ?? typeFilter }}
+        </VChip>
+        <VBtn variant="text" color="secondary" size="small" prepend-icon="tabler-filter-off" @click="resetWarehousesFilters">
+          إعادة تعيين
         </VBtn>
-        </div>
-      </template>
-      <template #after>
-        <div class="d-flex align-center gap-4 flex-wrap">
-          <AppTextField
-            v-model="search"
-            placeholder="بحث عن مخزن، موقع، أو مشروع..."
-            class="filter-inline-20"
-            prepend-inner-icon="tabler-search"
-            @keyup.enter="applyFilters()"
-          />
-        </div>
-      </template>
-    </AppPageHeader>
-
-    <!-- بطاقات الإحصائيات -->
-    <VRow class="mb-4">
-      <VCol
-        v-for="card in kpiCards"
-        :key="card.key"
-        cols="12"
-        sm="6"
-        md="3"
-      >
-        <VCard
-          class="warehouses-kpi h-100"
-          :class="{ 'warehouses-kpi--active': isKpiActive(card) }"
-          variant="flat"
+      </div>
+      <div class="inv-toolbar d-flex flex-wrap align-center gap-2 pa-3">
+        <VChip
+          v-for="card in kpiCards"
+          :key="card.key"
+          color="primary"
+          role="button"
+          :variant="isKpiActive(card) ? 'flat' : 'outlined'"
+          :prepend-icon="isKpiActive(card) ? 'tabler-check' : undefined"
+          :aria-pressed="isKpiActive(card)"
           @click="selectKpi(card)"
         >
-          <VCardText class="d-flex align-center justify-space-between gap-3 pa-4">
-            <div>
-              <p class="text-body-2 text-medium-emphasis mb-1">
-                {{ card.title }}
-              </p>
-              <h3 class="text-h4 font-weight-bold mb-0">
-                {{ nf.format(card.value) }}
-              </h3>
-            </div>
-            <VAvatar
-              :color="card.color"
-              variant="tonal"
-              size="48"
-              rounded="lg"
-            >
-              <VIcon
-                :icon="card.icon"
-                size="24"
-              />
-            </VAvatar>
-          </VCardText>
-        </VCard>
-      </VCol>
-    </VRow>
-
-    <VCard
-      class="warehouses-table-card"
-      variant="flat"
-    >
+          {{ card.title }} ({{ nf.format(card.value) }})
+        </VChip>
+      </div>
+      <VDivider />
       <VCardText>
         <VDataTableServer v-mobile-cards
           :headers="headers"
@@ -406,24 +394,6 @@ const emptyWarehousesDescription = computed(() =>
 </template>
 
 <style scoped lang="scss">
-.warehouses-kpi {
-  border: 1px solid rgba(var(--v-border-color), 0.16);
-  border-radius: 14px;
-  cursor: pointer;
-  transition: border-color 0.15s ease, box-shadow 0.15s ease, transform 0.15s ease;
-}
-
-.warehouses-kpi:hover {
-  border-color: rgba(var(--v-theme-primary), 0.35);
-  box-shadow: 0 6px 18px rgba(15, 23, 42, 0.06);
-  transform: translateY(-1px);
-}
-
-.warehouses-kpi--active {
-  border-color: rgba(var(--v-theme-primary), 0.55);
-  box-shadow: 0 0 0 1px rgba(var(--v-theme-primary), 0.2);
-}
-
 .warehouses-table-card {
   border: 1px solid rgba(var(--v-border-color), 0.14);
   border-radius: 16px;
@@ -432,5 +402,20 @@ const emptyWarehousesDescription = computed(() =>
 .warehouses-table :deep(th) {
   font-weight: 600;
   white-space: nowrap;
+}
+
+.inv-toolbar__search {
+  flex: 0 1 320px;
+}
+
+@media (max-width: 599px) {
+  .inv-toolbar__search {
+    flex-basis: 100%;
+  }
+
+  .inv-toolbar :deep(.v-btn),
+  .inv-toolbar :deep(.v-chip) {
+    min-block-size: 44px;
+  }
 }
 </style>

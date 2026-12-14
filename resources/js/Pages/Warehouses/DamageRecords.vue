@@ -38,19 +38,32 @@ function goToPage(page: number) {
       <VIcon icon="tabler-chevron-left" size="18" />
       <span>التالف</span>
     </div>
-    <AppPageHeader variant="ink" title="التالف / المنتهي الصلاحية" icon="tabler-alert-triangle">
-      <template #actions>
-        <VBtn v-if="hasPermission('warehouses.damage.create')" class="inv-primary-btn" prepend-icon="tabler-plus" @click="router.visit('/inventory/warehouses/damage/create')">
-          تسجيل تالف
-        </VBtn>
-      </template>
-      <template #after>
-        <MovementTabs />
-      </template>
-    </AppPageHeader>
+    <div class="page-header-wrapper">
+      <AppPageHeader
+        variant="gradient"
+        title="التالف / المنتهي الصلاحية"
+        icon="tabler-alert-triangle"
+      >
+        <template #actions>
+          <VBtn v-if="hasPermission('warehouses.damage.create')" color="white" class="header-btn" prepend-icon="tabler-plus" @click="router.visit('/inventory/warehouses/damage/create')">
+            تسجيل تالف
+          </VBtn>
+        </template>
+      </AppPageHeader>
+    </div>
+    <MovementTabs />
     <VRow>
       <VCol cols="12">
         <VCard>
+          <div class="inv-toolbar d-flex flex-wrap align-center gap-3 pa-3">
+            <div class="d-flex align-center gap-2 me-auto">
+              <VIcon icon="tabler-table" color="primary" />
+              <h2 class="text-h6 font-weight-bold mb-0">
+                سجلات التالف
+              </h2>
+            </div>
+          </div>
+          <VDivider />
           <VCardText>
             <DsEmptyState
               v-if="!(records?.data?.length)"

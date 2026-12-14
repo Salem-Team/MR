@@ -812,7 +812,7 @@ $rds:  10px;
     min-height: 400px;
     line-height: 1.75;
     font-size: 0.87rem;
-    font-family: 'Courier New', monospace;
+    font-family: var(--ds-font-family);
   }
 
   &--sm-area {
@@ -873,7 +873,7 @@ $rds:  10px;
 .slug-input {
   flex: 1; border: none; background: transparent;
   padding: 10px 12px;
-  font-size: 0.87rem; font-family: monospace; color: $tx;
+  font-size: 0.87rem; font-family: var(--ds-font-family); color: $tx;
   outline: none;
   direction: ltr;
 }

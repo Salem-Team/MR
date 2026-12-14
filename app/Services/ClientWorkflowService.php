@@ -90,7 +90,7 @@ class ClientWorkflowService
                 throw ValidationException::withMessages(['stage' => 'أضف عرض سعر بإجمالي أكبر من صفر وعقداً أولاً']);
             }
             if (blank($c->email)) {
-                throw ValidationException::withMessages(['stage' => 'لا يوجد بريد إلكتروني للعميل. أضف البريد من «تعديل» ثم أعد الإرسال']);
+                throw ValidationException::withMessages(['stage' => 'لا يوجد بريد إلكتروني للعميل. اطلب من المشرف أو الأدمن إضافته ثم أعد الإرسال']);
             }
             // shortcut: يولّد الـ PDF ويرسل داخل المعاملة (قفل العميل ثوانٍ)؛ انقله لطابور عند ضغط الاستخدام.
             try {

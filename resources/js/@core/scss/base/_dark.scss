@@ -220,6 +220,11 @@ body.v-theme--dark {
     color: inherit;
   }
 
+  /* داخل الشريحة: لون نصها، وإلا اختفت الأيقونة على خلفية فاتحة */
+  .v-chip .v-icon {
+    color: inherit;
+  }
+
   /* ألوان سمات Vuetify على الأيقونة */
   .text-primary .v-icon,
   .v-icon.text-primary {

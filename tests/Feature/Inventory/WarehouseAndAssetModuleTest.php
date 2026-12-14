@@ -2,6 +2,7 @@
 
 namespace Tests\Feature\Inventory;
 
+use App\Models\Asset;
 use App\Models\InventoryItem;
 use App\Models\User;
 use App\Models\Warehouse;
@@ -173,5 +174,73 @@ class WarehouseAndAssetModuleTest extends TestCase
         $this->actingAs($this->superadmin, 'web');
         $r = $this->get(route('inventory.index'), $this->inertiaHeaders());
         $this->assertSame(200, $r->status());
+    }
+
+    private function stockedItem(): InventoryItem
+    {
+        $warehouse = Warehouse::create(['name' => 'مخزن 1', 'code' => 'W1', 'is_active' => true]);
+
+        return InventoryItem::create(['name' => 'صنف', 'category' => 'فئة', 'quantity' => 8, 'warehouse_id' => $warehouse->id]);
+    }
+
+    private function createAsset(InventoryItem $item, array $data = []): Asset
+    {
+        $this->actingAs($this->superadmin, 'web');
+        $this->post(route('assets.store'), ['inventory_item_id' => $item->id, 'condition' => 'new'] + $data)->assertSessionHasNoErrors();
+
+        return Asset::latest('id')->firstOrFail();
+    }
+
+    #[Test]
+    public function asset_takes_and_returns_stock_exactly_once(): void
+    {
+        $item = $this->stockedItem();
+
+        $asset = $this->createAsset($item);
+        $this->assertSame(7, $item->refresh()->quantity);
+
+        $this->post(route('assets.assign', $asset), ['user_id' => $this->superadmin->id])->assertSessionHasNoErrors();
+        $this->post(route('assets.transfer', $asset), ['user_id' => $this->superadmin->id])->assertSessionHasNoErrors();
+        $this->post(route('assets.unassign', $asset))->assertSessionHasNoErrors();
+        $this->assertSame(7, $item->refresh()->quantity);
+
+        $this->delete(route('assets.destroy', $asset))->assertRedirect(route('assets.index'));
+        $this->assertSame(8, $item->refresh()->quantity);
+    }
+
+    #[Test]
+    public function deleting_an_asset_returns_stock_unless_written_off(): void
+    {
+        $item = $this->stockedItem();
+
+        foreach ([[[], 8], [['assigned_to' => $this->superadmin->id], 8], [['status' => 'broken'], 7]] as [$data, $expected]) {
+            $this->delete(route('assets.destroy', $this->createAsset($item, $data)));
+            $this->assertSame($expected, $item->refresh()->quantity);
+        }
+    }
+
+    #[Test]
+    public function legacy_new_asset_url_keeps_the_selected_item(): void
+    {
+        $item = $this->stockedItem();
+        $this->actingAs($this->superadmin, 'web');
+
+        $this->get('/inventory/assets/create?inventory_item_id='.$item->id)
+            ->assertRedirect(route('assets.create', ['inventory_item_id' => $item->id]));
+        $this->get(route('assets.create', ['inventory_item_id' => $item->id]), $this->inertiaHeaders())
+            ->assertJsonPath('props.selectedInventoryItem', $item->id);
+    }
+
+    #[Test]
+    public function transfers_list_shows_one_row_per_transfer(): void
+    {
+        $item = $this->stockedItem();
+        $to = Warehouse::create(['name' => 'مخزن 2', 'code' => 'W2', 'is_active' => true]);
+        $this->actingAs($this->superadmin, 'web');
+        app(WarehouseService::class)->transfer($item->id, $item->warehouse_id, $to->id, 3);
+
+        $this->get(route('warehouses.transfers.index'), $this->inertiaHeaders())
+            ->assertJsonCount(1, 'props.transfers.data')
+            ->assertJsonPath('props.transfers.data.0.quantity', 3);
     }
 }

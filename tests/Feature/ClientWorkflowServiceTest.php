@@ -169,7 +169,7 @@ class ClientWorkflowServiceTest extends TestCase
         $offer = $c->assignments()->whereNull('completed_at')->first();
         $this->assertSame('offer', $offer->stage);
         $offer->update(['meta' => ['sent_to_client' => true]]);
-        \Illuminate\Support\Facades\DB::table('price_quotes')->insert(['tenant_id' => $c->tenant_id, 'quote_number' => 'Q-1', 'client_id' => $c->id, 'client_name' => 'x', 'quote_date' => now(), 'created_at' => now(), 'updated_at' => now()]);
+        \Illuminate\Support\Facades\DB::table('price_quotes')->insert(['tenant_id' => $c->tenant_id, 'quote_number' => 'Q-1', 'client_id' => $c->id, 'client_name' => 'x', 'total' => 100, 'quote_date' => now(), 'created_at' => now(), 'updated_at' => now()]);
         \Illuminate\Support\Facades\DB::table('contracts')->insert(['contract_number' => 'C-1', 'subject' => 'x', 'client_id' => $c->id, 'value' => 1, 'start_date' => now(), 'created_at' => now(), 'updated_at' => now()]);
 
         $this->assertNull($this->svc->complete($c, $admin));

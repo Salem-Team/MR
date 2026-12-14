@@ -161,6 +161,12 @@ class Client extends Model
                 AuditLog::log(self::class, $client->id, 'lead_status_changed', null,
                     ['lead_status_id' => $client->getOriginal('lead_status_id')],
                     ['lead_status_id' => $client->lead_status_id]);
+
+                $from = $client->getOriginal('lead_status_id');
+                $labels = LeadStatus::withoutGlobalScopes()->whereKey(array_filter([$from, $client->lead_status_id]))->pluck('name', 'id');
+                ClientActivity::log($client->id, auth()->id(), 'lead_status_changed',
+                    'تم تغيير المرحلة'.($from ? ' من '.($labels[$from] ?? '—') : '').' إلى '.($labels[$client->lead_status_id] ?? '—'),
+                    oldValue: $labels[$from] ?? null, newValue: $labels[$client->lead_status_id] ?? null);
             }
         });
 

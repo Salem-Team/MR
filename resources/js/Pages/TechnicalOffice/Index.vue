@@ -5,6 +5,7 @@ import { computed, ref, watch } from 'vue'
 import { useDebounceFn } from '@vueuse/core'
 import AppPageHeader from '@/components/AppPageHeader.vue'
 import TechnicalOfficeImportButton from '@/components/TechnicalOfficeImportButton.vue'
+import { useBusy } from '@/composables/useBusy'
 import { usePermission } from '@/composables/usePermission'
 import DsEmptyState from '@/components/ds/DsEmptyState.vue'
 
@@ -44,30 +45,47 @@ const form = ref<Record<string, any>>(blank())
 const pickStock = (o: StockOption | null) => Object.assign(form.value, { name: o?.name ?? '', unit: o?.unit ?? '' })
 const fromStock = computed(() => form.value.unit ? findStock(props.stockItems, form.value.name, form.value.unit, form.value.warehouse_id) : null)
 const openDialog = () => { form.value = blank(); errors.value = {}; dialog.value = true }
-const save = () => router.post('/technical-office', form.value, { onError: (e) => { errors.value = e } })
+const { busy, once } = useBusy()
+const save = () => once(done => router.post('/technical-office', form.value, { ...done, onError: (e) => { errors.value = e } }))
 </script>
 
 <template>
   <Head title="طلبات الدراسة" />
 
   <div class="premium-page-container" dir="rtl">
-    <AppPageHeader variant="ink" icon="tabler-clipboard-list" title="المكتب الفني" subtitle="حصر الخامات ومطابقة التوفر وإعداد الدراسة الفنية للتنفيذ">
-      <template #actions>
-        <VBtn v-if="can('export')" variant="outlined" prepend-icon="tabler-file-export" href="/technical-office/export">تصدير Excel</VBtn>
-        <TechnicalOfficeImportButton v-if="can('import')" url="/technical-office/import" template-url="/technical-office/template" />
-        <VBtn v-if="can('add')" color="primary" prepend-icon="tabler-plus" @click="openDialog">إضافة طلب دراسة</VBtn>
-      </template>
-      <template #after>
-        <div class="d-flex flex-wrap align-center gap-3">
-          <VTextField v-model="search" placeholder="بحث بالعميل أو الموبايل أو الخامة" prepend-inner-icon="tabler-search" density="compact" hide-details clearable style="min-inline-size: 260px" />
-          <VChipGroup v-model="filter" mandatory selected-class="text-primary" aria-label="تصفية حسب الحالة">
-            <VChip v-for="t in tabs" :key="t.value" :value="t.value" filter>{{ t.title }} ({{ t.count }})</VChip>
-          </VChipGroup>
-        </div>
-      </template>
-    </AppPageHeader>
+    <div class="page-header-wrapper">
+      <AppPageHeader variant="gradient" icon="tabler-clipboard-list" title="المكتب الفني" subtitle="حصر الخامات ومطابقة التوفر وإعداد الدراسة الفنية للتنفيذ">
+        <template v-if="can('add')" #actions>
+          <VBtn variant="flat" color="white" prepend-icon="tabler-plus" @click="openDialog">إضافة طلب دراسة</VBtn>
+        </template>
+      </AppPageHeader>
+    </div>
 
     <VCard>
+      <div class="d-flex flex-wrap align-center gap-3 pa-3">
+        <div class="d-flex align-center gap-2 me-auto">
+          <VIcon icon="tabler-table" color="primary" />
+          <h2 class="text-h6 font-weight-bold mb-0">طلبات الدراسة</h2>
+        </div>
+        <VTextField v-model="search" placeholder="بحث بالعميل أو الموبايل أو الخامة" aria-label="بحث بالعميل أو الموبايل أو الخامة" prepend-inner-icon="tabler-search" density="compact" hide-details clearable style="flex: 1 1 260px; max-inline-size: 360px" />
+        <VBtn v-if="can('export')" variant="outlined" color="secondary" prepend-icon="tabler-file-export" href="/technical-office/export">تصدير Excel</VBtn>
+        <TechnicalOfficeImportButton v-if="can('import')" url="/technical-office/import" template-url="/technical-office/template" />
+      </div>
+      <VDivider />
+      <div class="d-flex flex-wrap align-center gap-2 pa-3" role="group" aria-label="تصفية حسب الحالة">
+        <VChip
+          v-for="t in tabs"
+          :key="t.value"
+          color="primary"
+          :variant="filter === t.value ? 'flat' : 'outlined'"
+          :prepend-icon="filter === t.value ? 'tabler-check' : undefined"
+          :aria-pressed="filter === t.value"
+          @click="filter = t.value as typeof filter"
+        >
+          {{ t.title }} ({{ t.count }})
+        </VChip>
+      </div>
+      <VDivider />
       <VTable v-mobile-cards v-if="rows.length">
         <thead>
           <tr>
@@ -118,7 +136,7 @@ const save = () => router.post('/technical-office', form.value, { onError: (e) =
         <VCardActions>
           <VSpacer />
           <VBtn @click="dialog = false">إلغاء</VBtn>
-          <VBtn color="primary" variant="flat" @click="save">حفظ</VBtn>
+          <VBtn color="primary" variant="flat" :loading="busy" @click="save">حفظ</VBtn>
         </VCardActions>
       </VCard>
     </VDialog>

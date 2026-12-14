@@ -134,6 +134,19 @@ class TechnicalOfficeExcelTest extends TestCase
     }
 
     #[Test]
+    public function arabic_csv_is_accepted_and_text_files_are_rejected(): void
+    {
+        $me = $this->user('technical_office');
+        $c = $this->client($me, 'عميلي');
+        $body = "العميل,الخامة,الوحدة,المطلوب,المتاح\nعميلي,جبس,م2,100,40\n";
+
+        $this->actingAs($me, 'web')->post('/technical-office/shortages/import', ['file' => UploadedFile::fake()->createWithContent('a.csv', $body)])->assertSessionHasNoErrors();
+        $this->assertSame(1, ClientMaterial::where('client_id', $c->id)->count());
+
+        $this->post('/technical-office/shortages/import', ['file' => UploadedFile::fake()->createWithContent('a.txt', $body)])->assertSessionHasErrors('file');
+    }
+
+    #[Test]
     public function import_with_bad_row_imports_nothing_and_reports_row(): void
     {
         $me = $this->user('technical_office');
