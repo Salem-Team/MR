@@ -43,6 +43,12 @@ class TechnicalOfficeExcelTest extends TestCase
         return $c;
     }
 
+    private function stock(string $name, int $qty, string $unit = 'م2'): void
+    {
+        $w = \App\Models\Warehouse::firstOrCreate(['tenant_id' => Tenant::query()->value('id'), 'code' => 'T1'], ['name' => 'مخزن', 'is_active' => true]);
+        \App\Models\InventoryItem::create(['warehouse_id' => $w->id, 'name' => $name, 'unit' => $unit, 'quantity' => $qty]);
+    }
+
     private function material(Client $c, array $a = []): ClientMaterial
     {
         return ClientMaterial::create($a + ['tenant_id' => $c->tenant_id, 'client_id' => $c->id, 'name' => 'جبس', 'quantity' => 75, 'unit' => 'م2', 'availability' => 'unavailable', 'available_qty' => 0]);
@@ -122,6 +128,7 @@ class TechnicalOfficeExcelTest extends TestCase
     {
         $me = $this->user('technical_office');
         $c = $this->client($me, 'عميلي');
+        $this->stock('جبس', 40);
 
         $this->actingAs($me, 'web')->post('/technical-office/shortages/import', ['file' => $this->upload([
             ['عميلي', 'جبس', 'م2', 100, 40], [$c->id, 'سيراميك', 'م2', 10, 0],
@@ -179,6 +186,7 @@ class TechnicalOfficeExcelTest extends TestCase
     {
         $me = $this->user('technical_office');
         $c = $this->client($me, 'عميلي');
+        $this->stock('جبس', 40);
 
         $this->actingAs($me, 'web')->post('/technical-office/import', ['file' => $this->upload([
             ['عميلي', 'جبس', 'م2', 100, 'متوفر جزئياً', 40], [$c->id, 'سيراميك', 'م2', 10, 'غير متوفر', null],
@@ -189,7 +197,7 @@ class TechnicalOfficeExcelTest extends TestCase
         $this->assertSame('unavailable', ClientMaterial::where('name', 'سيراميك')->value('availability'));
 
         $t = $this->sheet($this->actingAs($me, 'web')->get('/technical-office/template'));
-        $this->assertSame(['العميل', 'الخامة', 'الوحدة', 'الكمية المطلوبة', 'حالة التوفر', 'الكمية المتاحة'], $t[0]);
+        $this->assertSame(['العميل', 'الخامة', 'الوحدة', 'الكمية المطلوبة'], $t[0]);
     }
 
     #[Test]
@@ -203,7 +211,7 @@ class TechnicalOfficeExcelTest extends TestCase
 
         $this->actingAs($me, 'web')->post('/technical-office/import', ['file' => $this->upload([
             ['عميلي', 'جبس', 'م2', 100, 'متوفر', null], [$foreign->id, 'x', 'م2', 5, 'متوفر', null],
-            ['عنده خامات', 'y', 'م2', 5, 'متوفر', null], ['عميلي', 'z', 'م2', -1, 'متوفر', null], ['عميلي', 'w', 'م2', 5, 'غلط', null],
+            ['عنده خامات', 'y', 'م2', 5, 'متوفر', null], ['عميلي', 'z', 'م2', -1, 'متوفر', null], ['عميلي', 'w', 'م2', 'غلط', null, null],
         ])]);
 
         $err = session('errors')->first('file');
@@ -284,6 +292,7 @@ class TechnicalOfficeExcelTest extends TestCase
         $me = $this->user('technical_office');
         $c = $this->client($me, 'عميلي');
         $this->material($c, ['name' => 'جبس', 'quantity' => 10]);
+        $this->stock('دهان', 5, 'لتر');
 
         $this->actingAs($me, 'web')->post("/technical-office/{$c->id}/import", ['file' => $this->upload([
             [1, 'جبس', 'م2', 100, 40, 60, 'متوفر جزئياً'], [2, 'دهان', 'لتر', 5, 5, 0, 'متوفر'],
@@ -294,7 +303,7 @@ class TechnicalOfficeExcelTest extends TestCase
         $this->assertSame('available', ClientMaterial::where('name', 'دهان')->value('availability'));
 
         $this->actingAs($me, 'web')->post("/technical-office/{$c->id}/import", ['file' => $this->upload([
-            [1, 'ok', 'م2', 1, 1, 0, 'متوفر'], [2, 'bad', 'م2', 5, 9, 0, 'متوفر جزئياً'],
+            [1, 'ok', 'م2', 1, 1, 0, 'متوفر'], [2, 'bad', 'م2', -5],
         ])]);
         $this->assertStringContainsString('الصف 3', session('errors')->first('file'));
         $this->assertSame(0, ClientMaterial::where('name', 'ok')->count());
@@ -304,7 +313,7 @@ class TechnicalOfficeExcelTest extends TestCase
         $this->actingAs($me, 'web')->postJson("/technical-office/{$foreign->id}/import", ['file' => $this->upload([])])->assertNotFound();
 
         $t = $this->sheet($this->actingAs($me, 'web')->get("/technical-office/{$c->id}/template"));
-        $this->assertSame('حالة التوفر', $t[0][6]);
+        $this->assertSame(['#', 'الخامة', 'الوحدة', 'الكمية المطلوبة'], $t[0]);
     }
 
     #[Test]

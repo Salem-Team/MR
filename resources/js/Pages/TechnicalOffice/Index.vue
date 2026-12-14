@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import MaterialPicker, { type StockOption, type WarehouseOption, findStock } from '@/components/MaterialPicker.vue'
+import MaterialPicker, { type StockOption, type WarehouseOption } from '@/components/MaterialPicker.vue'
 import { Head, router } from '@inertiajs/vue3'
 import { computed, ref, watch } from 'vue'
 import { useDebounceFn } from '@vueuse/core'
@@ -37,13 +37,11 @@ const tabs = computed(() => [
 ])
 const rows = computed(() => props.requests.filter(r => filter.value === 'all' || statusOf(r) === filter.value))
 
-const AVAIL = [{ value: 'available', title: 'متوفر' }, { value: 'partial', title: 'متوفر جزئياً' }, { value: 'unavailable', title: 'غير متوفر' }]
 const dialog = ref(false)
 const errors = ref<Record<string, string>>({})
-const blank = () => ({ client_id: null as number | null, name: '', warehouse_id: null as number | null, quantity: 1, unit: '', availability: 'unavailable', available_qty: 0 })
+const blank = () => ({ client_id: null as number | null, name: '', warehouse_id: null as number | null, quantity: 1, unit: '' })
 const form = ref<Record<string, any>>(blank())
 const pickStock = (o: StockOption | null) => Object.assign(form.value, { name: o?.name ?? '', unit: o?.unit ?? '' })
-const fromStock = computed(() => form.value.unit ? findStock(props.stockItems, form.value.name, form.value.unit, form.value.warehouse_id) : null)
 const openDialog = () => { form.value = blank(); errors.value = {}; dialog.value = true }
 const { busy, once } = useBusy()
 const save = () => once(done => router.post('/technical-office', form.value, { ...done, onError: (e) => { errors.value = e } }))
@@ -130,8 +128,6 @@ const save = () => once(done => router.post('/technical-office', form.value, { .
             <VTextField v-model="form.unit" label="الوحدة" :error-messages="errors.unit" />
             <VTextField v-model="form.quantity" type="number" label="الكمية المطلوبة" :error-messages="errors.quantity" />
           </div>
-          <VSelect v-if="!fromStock" v-model="form.availability" label="حالة التوفر" :items="AVAIL" :error-messages="errors.availability" />
-          <VTextField v-if="!fromStock && form.availability === 'partial'" v-model="form.available_qty" type="number" label="الكمية المتاحة" :error-messages="errors.available_qty" />
         </VCardText>
         <VCardActions>
           <VSpacer />

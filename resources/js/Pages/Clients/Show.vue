@@ -286,7 +286,7 @@ function goToProjectsTab() {
   currentTab.value = 'projects'
 }
 
-const currentTab = ref('overview')
+const currentTab = ref(usePage().url.includes('tab=journey') ? 'journey' : 'overview')
 const isUploadDialogVisible = ref(false)
 const isRenewalDialogVisible = ref(false)
 /** فتح لوحة «تذكير التجديد» في نافذة الرفع — مصفوفة لمفاتيح اللوحات المفتوحة (واجهة Vuetify 3) */
@@ -1055,11 +1055,11 @@ async function toggleQualified(qualified: boolean) {
 
             <VCol cols="12" lg="4">
                 <VCard
-                  class="admin-notes-panel glass-card h-100"
+                  class="admin-notes-panel glass-card"
                   elevation="0"
                   variant="flat"
                 >
-                  <div class="admin-notes-panel__shell h-100 d-flex flex-column">
+                  <div class="admin-notes-panel__shell d-flex flex-column">
                     <div class="admin-notes-panel__accent" aria-hidden="true" />
                     <VCardText class="admin-notes-panel__outer pa-5 pa-sm-6 pa-md-7 flex-grow-1 d-flex flex-column">
                       <div class="d-flex align-start justify-space-between gap-3 flex-wrap mb-5">
@@ -1150,6 +1150,7 @@ async function toggleQualified(qualified: boolean) {
               :client-phone="client.phone"
               :client-id="client.id"
               :needs-qualify="!client.is_qualified && hasPermission('clients.edit')"
+              :needs-data="(!client.name || !client.phone || !client.unit_type || !client.unit_location) && hasPermission('clients.edit')"
               :steps="workflow?.steps ?? []"
               :assignments="workflow?.assignments ?? []"
               :visible-stages="visible_stages ?? []"
@@ -1159,6 +1160,11 @@ async function toggleQualified(qualified: boolean) {
               :users="sales_owners ?? []"
               :documents="documents"
               :offer-ready="workflow?.offer_ready ?? null"
+              :offer-tabs="[
+                ...(can_price_quotes ? [{ value: 'price_quotes', label: 'عرض السعر', icon: 'tabler-file-invoice' }] : []),
+                ...(showContracts ? [{ value: 'contracts', label: 'العقد', icon: 'tabler-file-certificate' }] : []),
+              ]"
+              @open-tab="currentTab = $event"
             />
           </VCardText>
         </VWindowItem>
@@ -2652,7 +2658,7 @@ async function toggleQualified(qualified: boolean) {
 }
 
 .premium-page-container {
-  max-width: min(1400px, var(--app-content-max-width, 100%));
+  max-width: var(--app-content-max-width, 100%);
   width: 100%;
   margin: 0 auto;
   padding: 1.25rem;
@@ -2997,6 +3003,14 @@ async function toggleQualified(qualified: boolean) {
 
 .premium-tabs :deep(.v-tab-slider) {
   background: rgb(var(--v-theme-primary));
+}
+
+/* ديسكتوب: التابات تنزل على سطرين بدل ما تستخبى ورا أسهم */
+@media (min-width: 960px) {
+  .premium-tabs { height: auto !important; }
+  .premium-tabs :deep(.v-slide-group__content) { flex-wrap: wrap; row-gap: 0.25rem; }
+  .premium-tabs :deep(.v-slide-group__prev),
+  .premium-tabs :deep(.v-slide-group__next) { display: none; }
 }
 
 /* Section headers */

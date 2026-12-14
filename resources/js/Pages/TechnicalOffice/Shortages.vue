@@ -36,15 +36,13 @@ const setStatus = (id: number, status: 'cancelled' | 'received') =>
 // إضافة نقص: الحالة تُشتق من الكميات
 const shortDialog = ref(false)
 const errors = ref<Record<string, string>>({})
-const blank = () => ({ client_id: null as number | null, name: '', warehouse_id: null as number | null, quantity: 1, available_qty: 0, unit: '' })
+const blank = () => ({ client_id: null as number | null, name: '', warehouse_id: null as number | null, quantity: 1, unit: '' })
 const form = ref<Record<string, any>>(blank())
-const missing = computed(() => Math.max(0, Number(form.value.quantity || 0) - Number(form.value.available_qty || 0)))
 const pickStock = (o: StockOption | null) => Object.assign(form.value, { name: o?.name ?? '', unit: o?.unit ?? '' })
 const fromStock = computed(() => form.value.unit ? findStock(props.stockItems, form.value.name, form.value.unit, form.value.warehouse_id) : null)
-watchEffect(() => {
-  if (fromStock.value)
-    form.value.available_qty = Math.min(Number(form.value.quantity || 0), fromStock.value.free)
-})
+// عرض فقط: الخادم يحسب من المخزون، وغير الموجود = صفر
+const available = computed(() => Math.min(Number(form.value.quantity || 0), fromStock.value?.free ?? 0))
+const missing = computed(() => Math.max(0, Number(form.value.quantity || 0) - available.value))
 const openShort = () => { form.value = blank(); errors.value = {}; shortDialog.value = true }
 const saveShort = () => once(done => router.post('/technical-office/shortages', form.value, { ...done, preserveScroll: true, onError: (e) => { errors.value = e }, onSuccess: () => { shortDialog.value = false } }))
 
@@ -192,7 +190,7 @@ const saveEdit = () => once(done => router.put(`/technical-office/supply-orders/
           <VTextField v-model="form.unit" label="الوحدة" :error-messages="errors.unit" />
           <div class="d-flex gap-3">
             <VTextField v-model="form.quantity" type="number" label="المطلوب" :error-messages="errors.quantity" />
-            <VTextField v-model="form.available_qty" type="number" :readonly="!!fromStock" label="المتاح" :error-messages="errors.available_qty" />
+            <VTextField :model-value="available" label="المتاح" readonly />
             <VTextField label="الناقص" :model-value="missing" readonly />
           </div>
         </VCardText>

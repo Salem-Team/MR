@@ -51,6 +51,11 @@ class TechnicalOfficeTest extends TestCase
         return $c;
     }
 
+    private function stock(string $name, int $qty, string $unit = 'م2'): void
+    {
+        \App\Models\InventoryItem::create(['warehouse_id' => \App\Models\Warehouse::query()->value('id'), 'name' => $name, 'unit' => $unit, 'quantity' => $qty]);
+    }
+
     private function material(Client $c, array $a = []): ClientMaterial
     {
         return ClientMaterial::create($a + ['tenant_id' => $c->tenant_id, 'client_id' => $c->id, 'name' => 'جبس', 'quantity' => 75, 'unit' => 'م2', 'availability' => 'unavailable', 'available_qty' => 0]);
@@ -170,6 +175,18 @@ class TechnicalOfficeTest extends TestCase
     }
 
     #[Test]
+    public function completing_from_the_client_journey_returns_to_it(): void
+    {
+        $me = $this->user('technical_office');
+        $c = $this->client($me);
+        $this->material($c);
+
+        $this->actingAs($me, 'web')->postJson("/technical-office/{$c->id}/supply-order")->assertRedirect();
+        $this->actingAs($me, 'web')->postJson("/technical-office/{$c->id}/complete", ['return' => 'journey'])
+            ->assertRedirect("/leads/{$c->id}?tab=journey");
+    }
+
+    #[Test]
     public function can_complete_after_supply_order_created(): void
     {
         $me = $this->user('technical_office');
@@ -177,7 +194,7 @@ class TechnicalOfficeTest extends TestCase
         $this->material($c);
 
         $this->actingAs($me, 'web')->postJson("/technical-office/{$c->id}/supply-order")->assertRedirect();
-        $this->actingAs($me, 'web')->postJson("/technical-office/{$c->id}/complete")->assertRedirect();
+        $this->actingAs($me, 'web')->postJson("/technical-office/{$c->id}/complete")->assertRedirect("/technical-office");
 
         $this->assertNotNull(ClientAssignment::where('client_id', $c->id)->where('stage', 'materials')->value('completed_at'));
     }
@@ -214,16 +231,15 @@ class TechnicalOfficeTest extends TestCase
     }
 
     #[Test]
-    public function partial_qty_out_of_range_rejected(): void
+    public function manual_availability_is_ignored_without_stock(): void
     {
         $me = $this->user('technical_office');
         $c = $this->client($me);
-        $base = ['name' => 'جبس', 'quantity' => 75, 'unit' => 'م2', 'availability' => 'partial'];
 
-        $this->actingAs($me, 'web')->postJson("/technical-office/{$c->id}/materials", $base + ['available_qty' => 80])->assertStatus(422);
-        $this->actingAs($me, 'web')->postJson("/technical-office/{$c->id}/materials", $base + ['available_qty' => -1])->assertStatus(422);
-        $this->actingAs($me, 'web')->postJson("/technical-office/{$c->id}/materials", $base + ['available_qty' => 40])->assertRedirect();
-        $this->assertSame(1, ClientMaterial::where('client_id', $c->id)->count());
+        $this->actingAs($me, 'web')->postJson("/technical-office/{$c->id}/materials", ['name' => 'جبس', 'quantity' => 75, 'unit' => 'م2', 'availability' => 'available', 'available_qty' => 75])->assertRedirect();
+
+        $m = ClientMaterial::where('client_id', $c->id)->sole();
+        $this->assertSame(['unavailable', 0.0], [$m->availability, (float) $m->available_qty]);
     }
 
     #[Test]
@@ -375,31 +391,6 @@ class TechnicalOfficeTest extends TestCase
     }
 
     #[Test]
-    public function partial_must_be_strictly_between_zero_and_quantity(): void
-    {
-        $me = $this->user('technical_office');
-        $c = $this->client($me);
-        $base = ['name' => 'جبس', 'quantity' => 75, 'unit' => 'م2', 'availability' => 'partial'];
-        foreach ([0, 75] as $q) {
-            $this->actingAs($me, 'web')->postJson("/technical-office/{$c->id}/materials", $base + ['available_qty' => $q])->assertStatus(422);
-        }
-        $this->actingAs($me, 'web')->postJson("/technical-office/{$c->id}/materials", $base)->assertStatus(422);
-    }
-
-    #[Test]
-    public function available_and_unavailable_ignore_stale_available_qty(): void
-    {
-        $me = $this->user('technical_office');
-        $c = $this->client($me);
-        $base = ['name' => 'جبس', 'quantity' => 75, 'unit' => 'م2'];
-        $this->actingAs($me, 'web')->postJson("/technical-office/{$c->id}/materials", $base + ['availability' => 'available', 'available_qty' => 5])->assertRedirect();
-        $this->actingAs($me, 'web')->postJson("/technical-office/{$c->id}/materials", $base + ['availability' => 'unavailable', 'available_qty' => 500])->assertRedirect();
-        $m = ClientMaterial::where('client_id', $c->id)->orderBy('id')->get();
-        $this->assertEquals(75, $m[0]->available_qty);
-        $this->assertEquals(0, $m[1]->available_qty);
-    }
-
-    #[Test]
     public function cannot_complete_without_any_material(): void
     {
         $me = $this->user('technical_office');
@@ -425,6 +416,8 @@ class TechnicalOfficeTest extends TestCase
         $c = $this->client($me);
         $clients = Client::count();
         $assignments = ClientAssignment::count();
+
+        $this->stock('جبس', 30);
 
         $this->actingAs($me, 'web')->postJson('/technical-office', ['client_id' => $c->id, 'name' => 'جبس', 'quantity' => 75, 'unit' => 'م2', 'availability' => 'partial', 'available_qty' => 30])
             ->assertRedirect("/technical-office/{$c->id}");
@@ -506,6 +499,7 @@ class TechnicalOfficeTest extends TestCase
 
         $this->actingAs($me, 'web')->postJson('/technical-office/shortages', $base + ['available_qty' => 0])->assertRedirect();
         $this->assertSame('unavailable', ClientMaterial::where('client_id', $c->id)->sole()->availability);
+        $this->stock('جبس', 30);
         $this->actingAs($me, 'web')->postJson('/technical-office/shortages', $base + ['available_qty' => 30])->assertRedirect();
         $m = ClientMaterial::where('client_id', $c->id)->sole();
         $this->assertSame('partial', $m->availability);
@@ -519,9 +513,6 @@ class TechnicalOfficeTest extends TestCase
         $c = $this->client($me);
         $base = ['client_id' => $c->id, 'name' => 'جبس', 'quantity' => 75, 'unit' => 'م2', 'available_qty' => 10];
 
-        foreach ([75, 80, -1] as $q) {
-            $this->actingAs($me, 'web')->postJson('/technical-office/shortages', ['available_qty' => $q] + $base)->assertStatus(422);
-        }
         $this->actingAs($me, 'web')->postJson('/technical-office/shortages', ['name' => ''] + $base)->assertStatus(422);
         $this->actingAs($this->user('technical_office'), 'web')->postJson('/technical-office/shortages', $base)->assertForbidden();
         $this->actingAs($this->user('sales'), 'web')->postJson('/technical-office/shortages', $base)->assertForbidden();

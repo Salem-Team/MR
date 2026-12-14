@@ -282,7 +282,7 @@ class ClientWorkflowServiceTest extends TestCase
             $this->fail('expected AuthorizationException');
         } catch (AuthorizationException) {
         }
-        foreach ([$this->user('moderator'), $this->user('sales', ['status' => 'inactive'])] as $bad) {
+        foreach ([$this->user('client'), $this->user('sales', ['status' => 'inactive'])] as $bad) {
             try {
                 $this->svc->reassign($c, $bad, $admin);
                 $this->fail('expected ValidationException');
@@ -293,6 +293,21 @@ class ClientWorkflowServiceTest extends TestCase
         $this->svc->reassign($c, $target, $admin);
         $this->assertSame($target->id, $c->assignments()->whereNull('completed_at')->value('user_id'));
         $this->assertSame($target->id, $c->fresh()->assigned_to);
+
+        // أي دور يقدر يمسك المرحلة، مش دور المرحلة بس
+        $other = $this->user('staff');
+        $this->svc->reassign($c, $other, $admin);
+        $this->assertSame($other->id, $c->fresh()->assigned_to);
+    }
+
+    #[Test]
+    public function money_blind_user_cannot_hold_the_offer_stage(): void
+    {
+        $c = $this->client();
+        ClientAssignment::create(['tenant_id' => $c->tenant_id, 'client_id' => $c->id, 'stage' => 'offer', 'user_id' => null, 'assigned_at' => now()]);
+
+        $this->expectException(ValidationException::class);
+        $this->svc->reassign($c, $this->user('sales'), $this->user('admin'));
     }
 
     #[Test]

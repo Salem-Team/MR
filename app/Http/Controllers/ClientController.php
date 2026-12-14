@@ -358,7 +358,7 @@ class ClientController extends Controller
             'documents_count' => $client->documents_count,
         ];
 
-        $activities = $client->activities()->when($blind, fn ($q) => $q->withoutFinance())->with('user:id,name')->orderBy('created_at', 'desc')->limit(100)->get()->map(fn ($a) => [
+        $activities = $client->activities()->where('action', '!=', 'note')->when($blind, fn ($q) => $q->withoutFinance())->with('user:id,name')->orderBy('created_at', 'desc')->limit(100)->get()->map(fn ($a) => [
             'id' => $a->id,
             'action' => $a->action,
             'description' => $a->description,
@@ -417,7 +417,7 @@ class ClientController extends Controller
             'stats' => $stats,
             'activities' => $activities,
             // استعلام مستقل حتى لا تسقط الملاحظات خارج آخر 100 نشاط
-            'note_history' => $client->activities()->where('action', 'note')->with('user:id,name')->orderByDesc('id')->limit(100)->get()->map(fn ($a) => [
+            'note_history' => $client->activities()->where('action', 'note')->with('user:id,name')->orderByDesc('created_at')->orderByDesc('id')->limit(100)->get()->map(fn ($a) => [
                 'id' => $a->id,
                 'note' => $a->description,
                 'user_name' => $a->user?->name,
@@ -756,7 +756,8 @@ class ClientController extends Controller
     {
         return User::query()->where('tenant_id', $client->tenant_id ?? auth()->user()->tenant_id)
             ->where('status', 'active')->where('role', '!=', 'client')
-            ->orderBy('name')->get(['id', 'name']);
+            ->with('roles:roles.id,name,name_ar')->orderBy('name')->get(['id', 'name'])
+            ->map(fn (User $u) => ['id' => $u->id, 'name' => $u->roles->isEmpty() ? $u->name : $u->name.' — '.$u->roles->map(fn ($r) => $r->name_ar ?: $r->name)->join('، ')]);
     }
 
     public function storeActivity(Request $request, Client $client): RedirectResponse
@@ -772,7 +773,9 @@ class ClientController extends Controller
         ], ['loss_reason.required' => 'سبب الخسارة مطلوب عند تحويل العميل المحتمل إلى خسارة', 'type.required' => 'نوع النشاط مطلوب', 'note.required' => 'الملاحظة مطلوبة']);
 
         DB::transaction(function () use ($client, $data) {
-            ClientActivity::log($client->id, auth()->id(), $data['type'], $data['note']);
+            // النص يُحفظ في الملاحظات؛ النشاط يسجل الإجراء فقط
+            ClientActivity::log($client->id, auth()->id(), $data['type'], '');
+            $client->addNote($data['note']);
             // الحقول الفارغة لا تمسح القيم الحالية
             $client->update(array_filter([
                 'follow_up_at' => $data['follow_up_at'] ?? null,

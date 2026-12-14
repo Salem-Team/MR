@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { router, useForm } from '@inertiajs/vue3'
 import { computed, ref } from 'vue'
+import { usePermission } from '@/composables/usePermission'
 import { formatDateTime, formatDateTimeSmart } from '@/utils/date'
 import { whatsappHref } from '@/utils/phoneLinks'
 
@@ -22,7 +23,16 @@ const props = defineProps<{
   visitAt?: string | null
   clientPhone?: string | null
   needsQualify?: boolean
+  needsData?: boolean
+  offerTabs?: Array<{ value: string; label: string; icon: string }>
 }>()
+
+const emit = defineEmits<{ openTab: [tab: string] }>()
+
+const openTab = (tab: string) => {
+  confirmOpen.value = false
+  emit('openTab', tab)
+}
 
 // المراحل المعروضة هي visible_stages فقط؛ آخر صف لكل مرحلة هو الحالي
 const rows = computed(() => props.steps.filter(s => props.visibleStages.includes(s.key)).map((s) => {
@@ -67,6 +77,16 @@ const qualify = () => {
     onFinish: () => { busy.value = false },
   })
 }
+
+// الفورم يُفتح فوق نفس الصفحة، والحفظ يحافظ على حالتها فيرجع المستخدم لرحلة العميل
+const completeData = () => {
+  confirmOpen.value = false
+  error.value = ''
+  router.reload({ data: { edit: 1 }, only: ['edit_form'] })
+}
+
+const { hasAnyPermission } = usePermission()
+const canOpenTechnicalOffice = computed(() => hasAnyPermission(['workflow.materials.manage', 'workflow.materials.view']))
 
 const confirmOpen = ref(false)
 const reassignOpen = ref(false)
@@ -248,9 +268,24 @@ const rewind = () => post('rewind', { stage: prevStage.value?.key }, () => { rew
             رفع ملف 2D أو 3D ({{ filesOf('visit').length }})
           </VBtn>
         </VCardText>
+        <VCardText v-if="openRow?.key === 'materials' && canOpenTechnicalOffice" class="pt-0">
+          <VBtn block variant="tonal" color="primary" prepend-icon="tabler-package" @click="router.visit(`/technical-office/${clientId}?return=journey`)">
+            إضافة الخامات في المكتب الفني
+          </VBtn>
+        </VCardText>
+        <VCardText v-if="openRow?.key === 'data' && needsData" class="pt-0">
+          <VBtn block variant="tonal" color="primary" prepend-icon="tabler-edit" @click="completeData">
+            استكمال البيانات الناقصة
+          </VBtn>
+        </VCardText>
         <VCardText v-if="openRow?.key === 'data' && needsQualify" class="pt-0">
           <VBtn block variant="tonal" color="primary" prepend-icon="tabler-rosette-discount-check" :loading="busy" @click="qualify">
             تأهيل العميل
+          </VBtn>
+        </VCardText>
+        <VCardText v-if="openRow?.key === 'offer' && offerTabs?.length" class="pt-0 d-flex gap-2">
+          <VBtn v-for="t in offerTabs" :key="t.value" class="flex-grow-1" variant="tonal" color="primary" :prepend-icon="t.icon" @click="openTab(t.value)">
+            {{ t.label }}
           </VBtn>
         </VCardText>
         <VCardActions>

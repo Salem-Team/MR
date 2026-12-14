@@ -142,7 +142,8 @@ class ClientWorkflowService
             if (! $open) {
                 return;
             }
-            if ((int) $to->tenant_id !== (int) $c->tenant_id || $to->status !== 'active' || $to->role !== self::STAGES[$open->stage]) {
+            // أي دور يمسك أي مرحلة؛ عدا العرض المالي فلا يمسكه من لا يرى الأرقام
+            if ((int) $to->tenant_id !== (int) $c->tenant_id || $to->status !== 'active' || $to->role === 'client' || ($open->stage === 'offer' && $to->isMoneyBlind())) {
                 throw ValidationException::withMessages(['to' => 'المستخدم غير مناسب لهذه المرحلة']);
             }
             $open->update(['user_id' => $to->id, 'assigned_at' => now()]);

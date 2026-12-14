@@ -68,6 +68,7 @@ const savedPhone = splitPhone(client?.phone)
 const dialCode = ref(savedPhone.code)
 const localPhone = ref(savedPhone.local)
 watch([dialCode, localPhone], () => { form.phone = fullPhone(dialCode.value, localPhone.value) })
+const country = computed(() => dialCountries.find(c => c.value === dialCode.value))
 
 const subStatuses = computed(() => props.lead_statuses?.find(s => s.id === form.lead_status_id)?.sub_statuses ?? [])
 watch(() => form.lead_status_id, () => { form.lead_sub_status_id = null })
@@ -203,22 +204,34 @@ function submit() {
               :error-messages="form.errors.name || nameMissing"
             />
           </VCol>
-          <VCol cols="12" sm="5">
-            <AppAutocomplete
-              v-model="dialCode"
-              label="الدولة"
-              :items="dialCountries"
-            />
-          </VCol>
-          <VCol cols="12" sm="7">
+          <VCol cols="12">
             <AppTextField
               v-model="localPhone"
+              class="phone-field"
               type="tel"
-              dir="ltr"
               label="الهاتف"
-              placeholder="100 123 4567"
+              placeholder="10 1234 5678"
               :error-messages="form.errors.phone"
-            />
+            >
+              <template #prepend-inner>
+                <VMenu max-height="320">
+                  <template #activator="{ props: menu }">
+                    <button v-bind="menu" type="button" class="phone-country" :aria-label="`كود الدولة: ${country?.title}`" @click.stop @mousedown.stop>
+                      <img :src="country?.flag" alt="" width="24" height="16">
+                      <VIcon icon="tabler-chevron-down" size="16" />
+                    </button>
+                  </template>
+                  <VList density="compact">
+                    <VListItem v-for="c in dialCountries" :key="c.value" :title="c.title" :active="c.value === dialCode" @click="dialCode = c.value">
+                      <template #prepend>
+                        <img :src="c.flag" alt="" width="24" height="16" class="me-3">
+                      </template>
+                    </VListItem>
+                  </VList>
+                </VMenu>
+                <span class="text-body-2 text-medium-emphasis" dir="ltr">{{ dialCode }}</span>
+              </template>
+            </AppTextField>
           </VCol>
           <VCol cols="12">
             <AppTextField
@@ -433,6 +446,21 @@ function submit() {
     color: rgb(var(--v-theme-primary));
     font-weight: 700;
   }
+}
+
+.phone-field :deep(input) {
+  direction: ltr;
+  text-align: left;
+}
+
+.phone-country {
+  display: flex;
+  align-items: center;
+  border-inline-end: 1px solid rgba(var(--v-border-color), var(--v-border-opacity));
+  cursor: pointer;
+  gap: 6px;
+  margin-inline-end: 10px;
+  padding-inline-end: 10px;
 }
 
 .wizard-footer {

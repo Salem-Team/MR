@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import MaterialPicker, { type StockOption, type WarehouseOption, findStock } from '@/components/MaterialPicker.vue'
-import { Head, router } from '@inertiajs/vue3'
+import { Head, router, usePage } from '@inertiajs/vue3'
 import { computed, ref } from 'vue'
 import AppPageHeader from '@/components/AppPageHeader.vue'
 import DsEmptyState from '@/components/ds/DsEmptyState.vue'
@@ -30,6 +30,9 @@ const props = defineProps<{
 }>()
 
 const base = `/technical-office/${props.client.id}`
+// جاي من رحلة العميل: الرجوع والاعتماد يعيدانه إليها (back() يحافظ على الـ query بعد كل حفظ)
+const fromJourney = usePage().url.includes('return=journey')
+const leave = () => router.visit(fromJourney ? `/leads/${props.client.id}?tab=journey` : '/technical-office')
 const tab = ref('stock')
 const search = ref('')
 const shown = computed(() => props.materials.filter(m => !search.value || `${m.name} ${m.spec ?? ''}`.includes(search.value)))
@@ -49,30 +52,27 @@ const ORDER: Record<string, { label: string; color: string }> = {
 const dialog = ref(false)
 const editId = ref<number | null>(null)
 const errors = ref<Record<string, string>>({})
-const blank = () => ({ warehouse_id: null as number | null, name: '', spec: '', quantity: 1, unit: '', availability: 'unavailable', available_qty: 0, note: '' })
+const blank = () => ({ warehouse_id: null as number | null, name: '', spec: '', quantity: 1, unit: '', note: '' })
 const form = ref<Record<string, any>>(blank())
 
 // الخامة المختارة من المخزن تحدد الوحدة والمتاح؛ الخادم يعيد الحساب عند الحفظ
-// صنف بلا وحدة لا يطابقه الخادم فيبقى التوفر يدوياً
 const stock = computed(() => form.value.unit ? findStock(props.stockItems, form.value.name, form.value.unit, form.value.warehouse_id) : null)
 const pickStock = (o: StockOption | null) => {
   form.value.name = o?.name ?? ''
   form.value.unit = o?.unit ?? ''
   form.value.spec = o?.spec ?? ''
 }
-watchEffect(() => {
+// عرض فقط: غير موجود بالمخزن = صفر؛ عند التعديل يُضاف حجز الخامة نفسها للمتاح
+const availQty = computed(() => {
   if (!stock.value)
-    return
-  const saved = props.materials.find(m => m.id === editId.value)
-  const own = saved && saved.name === stock.value.name && (saved as any).warehouse_id === form.value.warehouse_id ? Number((saved as any).reserved_qty || 0) : 0
-  const qty = Number(form.value.quantity || 0)
-  const free = Math.min(qty, stock.value.free + own)
-  form.value.available_qty = free
-  form.value.availability = free <= 0 ? 'unavailable' : free >= qty ? 'available' : 'partial'
-})
+    return 0
+  const saved = props.materials.find(m => m.id === editId.value) as any
+  const own = saved && saved.name === stock.value.name && saved.warehouse_id === form.value.warehouse_id ? Number(saved.reserved_qty || 0) : 0
 
-const availQty = computed(() => form.value.availability === 'available' ? form.value.quantity : form.value.availability === 'unavailable' ? 0 : form.value.available_qty)
-const missingQty = computed(() => Math.max(0, Number(form.value.quantity || 0) - Number(availQty.value || 0)))
+  return Math.min(Number(form.value.quantity || 0), stock.value.free + own)
+})
+const missingQty = computed(() => Math.max(0, Number(form.value.quantity || 0) - availQty.value))
+const formStatus = computed(() => availQty.value <= 0 ? 'unavailable' : missingQty.value ? 'partial' : 'available')
 
 const openDialog = (m?: Material) => {
   editId.value = m?.id ?? null
@@ -91,7 +91,7 @@ const save = () => once((done) => {
 
 const orderErrors = ref('')
 const requestOrder = () => once(done => router.post(`${base}/supply-order`, {}, { ...done, preserveScroll: true, onError: (e) => { orderErrors.value = Object.values(e)[0] as string } }))
-const complete = () => once(done => router.post(`${base}/complete`, {}, done)) //يعيد التوجيه للقائمة؛ back() كان يعيد لصفحة لم تعد متاحة (403) بعد إغلاق المرحلة
+const complete = () => once(done => router.post(`${base}/complete`, fromJourney ? { return: 'journey' } : {}, done)) //يعيد التوجيه للقائمة؛ back() كان يعيد لصفحة لم تعد متاحة (403) بعد إغلاق المرحلة
 const hasShortageWithoutOrder = computed(() => props.materials.some(m => m.availability !== 'available' && !m.supply_order_id))
 const stageColor = (s: string) => (s === 'done' ? 'success' : s === 'current' ? 'primary' : 'secondary')
 const stageLabel = (s: string) => (s === 'done' ? 'مكتملة' : s === 'current' ? 'جاري العمل' : 'قادم')
@@ -119,7 +119,7 @@ const figures = computed(() => [
     <div class="page-header-wrapper">
       <AppPageHeader variant="gradient" :title="client.name" subtitle="الدراسة الفنية" class="review-hero">
         <template #eyebrow>
-          <VBtn variant="text" color="white" size="small" prepend-icon="tabler-arrow-right" class="review-hero__back" @click="router.visit('/technical-office')">رجوع</VBtn>
+          <VBtn variant="text" color="white" size="small" prepend-icon="tabler-arrow-right" class="review-hero__back" @click="leave">{{ fromJourney ? 'رجوع لرحلة العميل' : 'رجوع' }}</VBtn>
         </template>
         <template v-if="can('add') || can('export') || can('import')" #actions>
           <TechnicalOfficeImportButton v-if="can('import')" :url="`${base}/import`" :template-url="`${base}/template`" />
@@ -248,7 +248,7 @@ const figures = computed(() => [
         </VCard>
 
         <VCard class="mt-4 pa-4 d-flex flex-wrap align-center justify-space-between gap-3">
-          <VBtn variant="outlined" prepend-icon="tabler-device-floppy" @click="router.visit('/technical-office')">حفظ كمسودة</VBtn>
+          <VBtn variant="outlined" prepend-icon="tabler-device-floppy" @click="leave">حفظ كمسودة</VBtn>
           <div class="d-flex flex-wrap align-center justify-end gap-3">
             <div v-if="!canComplete" id="approve-blocked-reason" class="d-flex align-center gap-2 text-body-2 text-error">
               <VIcon icon="tabler-alert-circle" size="20" />
@@ -269,10 +269,10 @@ const figures = computed(() => [
             <VTextField v-model="form.unit" label="الوحدة" :readonly="!!stock?.unit" :error-messages="errors.unit" />
             <VTextField v-model="form.quantity" type="number" label="الكمية المطلوبة" :error-messages="errors.quantity" />
           </div>
-          <VSelect v-model="form.availability" :readonly="!!stock" label="حالة التوفر" :items="Object.entries(AVAIL).map(([value, v]) => ({ value, title: v.label }))" :error-messages="errors.availability" />
-          <div class="d-flex gap-3">
-            <VTextField type="number" label="الكمية المتاحة" :disabled="!!stock || form.availability !== 'partial'" :model-value="availQty" :error-messages="errors.available_qty" @update:model-value="form.available_qty = $event" />
-            <VTextField label="الناقص" :model-value="missingQty" readonly />
+          <div v-if="form.name" class="d-flex flex-wrap align-center gap-3 text-body-2" role="status">
+            <VChip :color="AVAIL[formStatus].color" size="small">{{ AVAIL[formStatus].label }}</VChip>
+            <span>المتاح: {{ availQty }}</span>
+            <span>الناقص: {{ missingQty }}</span>
           </div>
         </VCardText>
         <VCardActions>

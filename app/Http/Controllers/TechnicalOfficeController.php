@@ -104,7 +104,7 @@ class TechnicalOfficeController extends Controller
         return redirect("/technical-office/{$client->id}");
     }
 
-    /** إضافة نقص: الحالة مشتقة من الكميات، وخامة بنفس الاسم والوحدة للعميل تُحدَّث بدل التكرار. */
+    /** إضافة نقص: الحالة من المخزون، وخامة بنفس الاسم والوحدة للعميل تُحدَّث بدل التكرار. */
     public function storeShortage(Request $request, StockAvailability $stock)
     {
         $this->upsertShortage($this->clientFromInput($request), $request->all(), $stock);
@@ -114,8 +114,6 @@ class TechnicalOfficeController extends Controller
 
     private function upsertShortage(Client $client, array $input, StockAvailability $stock): void
     {
-        $qty = $input['available_qty'] ?? null;
-        $input['availability'] = is_numeric($qty) && $qty <= 0 ? 'unavailable' : 'partial';
         DB::transaction(function () use ($client, $input, $stock) {
             $existing = $this->releaseExisting($client, $input);
             if ($existing?->supply_order_id) {
@@ -143,9 +141,9 @@ class TechnicalOfficeController extends Controller
     {
         $clients = $this->openClientsForScope($request->user());
 
-        return $this->importSheet($request, 5, fn ($lines, &$errors) => $this->eachRow($lines, $errors, function ($r) use ($clients, $stock) {
+        return $this->importSheet($request, 4, fn ($lines, &$errors) => $this->eachRow($lines, $errors, function ($r) use ($clients, $stock) {
             $client = $this->pickClient($clients, $r[0]);
-            $this->upsertShortage($client, ['name' => $r[1], 'unit' => $r[2], 'quantity' => $r[3], 'available_qty' => $r[4] ?? 0], $stock);
+            $this->upsertShortage($client, ['name' => $r[1], 'unit' => $r[2], 'quantity' => $r[3]], $stock);
         }));
     }
 
@@ -154,9 +152,9 @@ class TechnicalOfficeController extends Controller
     {
         $clients = $this->openClientsForScope($request->user(), true);
 
-        return $this->importSheet($request, 6, fn ($lines, &$errors) => $this->eachRow($lines, $errors, function ($r) use ($clients, $stock) {
+        return $this->importSheet($request, 4, fn ($lines, &$errors) => $this->eachRow($lines, $errors, function ($r) use ($clients, $stock) {
             $client = $this->pickClient($clients, $r[0], 'عميل غير موجود ضمن عملائك في مرحلة الخامات أو لديه خامات بالفعل');
-            $client->materials()->create($this->materialDataFrom($this->boqInput($r[1], $r[2], $r[3], $r[5], $r[4]), $stock, $client));
+            $client->materials()->create($this->materialDataFrom(['name' => $r[1], 'unit' => $r[2], 'quantity' => $r[3]], $stock, $client));
         }));
     }
 
@@ -165,9 +163,9 @@ class TechnicalOfficeController extends Controller
     {
         $this->guard($client, $request->user());
 
-        return $this->importSheet($request, 7, fn ($lines, &$errors) => $this->eachRow($lines, $errors, function ($r) use ($client, $stock) {
+        return $this->importSheet($request, 4, fn ($lines, &$errors) => $this->eachRow($lines, $errors, function ($r) use ($client, $stock) {
             $existing = $this->releaseExisting($client, ['name' => $r[1], 'unit' => $r[2]]); // importSheet داخل معاملة
-            $data = $this->materialDataFrom($this->boqInput($r[1], $r[2], $r[3], $r[4], $r[6]) + ['warehouse_id' => $existing?->warehouse_id], $stock, $client);
+            $data = $this->materialDataFrom(['name' => $r[1], 'unit' => $r[2], 'quantity' => $r[3], 'warehouse_id' => $existing?->warehouse_id], $stock, $client);
             if ($existing && $data['availability'] === 'available') {
                 $data['supply_order_id'] = null;
             }
@@ -222,7 +220,7 @@ class TechnicalOfficeController extends Controller
 
     public function requestsTemplate()
     {
-        return Excel::download(new SimpleTableExport(['العميل', 'الخامة', 'الوحدة', 'الكمية المطلوبة', 'حالة التوفر', 'الكمية المتاحة'], [['اسم العميل أو رقمه', 'جبس', 'م2', 100, 'متوفر جزئياً', 40]], 'طلبات الدراسة'), 'study-requests-template.xlsx');
+        return Excel::download(new SimpleTableExport(['العميل', 'الخامة', 'الوحدة', 'الكمية المطلوبة'], [['اسم العميل أو رقمه', 'جبس', 'م2', 100]], 'طلبات الدراسة'), 'study-requests-template.xlsx');
     }
 
     public function supplyOrdersTemplate()
@@ -234,12 +232,7 @@ class TechnicalOfficeController extends Controller
     {
         $this->guard($client, $request->user());
 
-        return Excel::download(new SimpleTableExport(['#', 'الخامة', 'الوحدة', 'الكمية المطلوبة', 'الكمية المتاحة', 'الناقص', 'حالة التوفر'], [[1, 'جبس', 'م2', 100, 40, 60, 'متوفر جزئياً']], 'حصر الخامات'), "study-{$client->id}-template.xlsx");
-    }
-
-    private function boqInput($name, $unit, $quantity, $availableQty, $availability): array
-    {
-        return ['name' => $name, 'unit' => $unit, 'quantity' => $quantity, 'available_qty' => $availableQty, 'availability' => array_flip(self::AVAIL_LABEL)[$availability] ?? $availability];
+        return Excel::download(new SimpleTableExport(['#', 'الخامة', 'الوحدة', 'الكمية المطلوبة'], [[1, 'جبس', 'م2', 100]], 'حصر الخامات'), "study-{$client->id}-template.xlsx");
     }
 
     /** يقرأ ملف Excel ويمرر الصفوف غير الفارغة [رقم الصف => خلايا] للمعالج داخل معاملة واحدة؛ أي خطأ يلغي الكل. */
@@ -316,7 +309,7 @@ class TechnicalOfficeController extends Controller
 
     public function shortagesTemplate()
     {
-        return Excel::download(new SimpleTableExport(['العميل', 'الخامة', 'الوحدة', 'المطلوب', 'المتاح'], [['اسم العميل', 'جبس', 'م2', 100, 40]], 'نواقص'), 'shortages-template.xlsx');
+        return Excel::download(new SimpleTableExport(['العميل', 'الخامة', 'الوحدة', 'المطلوب'], [['اسم العميل', 'جبس', 'م2', 100]], 'نواقص'), 'shortages-template.xlsx');
     }
 
     public function exportShortages(Request $request)
@@ -535,7 +528,8 @@ class TechnicalOfficeController extends Controller
         $this->guard($client, $request->user());
         $workflow->complete($client, $request->user(), 'materials');
 
-        return redirect('/technical-office');
+        // وجهة ثابتة لا رابط من المستخدم (لا open redirect)
+        return redirect($request->input('return') === 'journey' ? "/leads/{$client->id}?tab=journey" : '/technical-office');
     }
 
     public function shortages(Request $request): InertiaResponse

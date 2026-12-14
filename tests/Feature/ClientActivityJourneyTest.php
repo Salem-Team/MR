@@ -72,9 +72,30 @@ class ClientActivityJourneyTest extends TestCase
         $client->refresh();
         $this->assertSame('2027-01-15', $client->follow_up_at->format('Y-m-d'));
         $this->assertSame($this->stage('done')->id, $client->lead_status_id);
-        $this->assertSame('اتصلنا', ClientActivity::where('client_id', $client->id)->where('action', 'مكالمة')->sole()->description);
+        $this->assertSame('', ClientActivity::where('client_id', $client->id)->where('action', 'مكالمة')->sole()->description);
+        $props = $this->get(route('clients.show', $client), $this->headers())->assertOk()->json('props');
+        $this->assertSame(['اجتمعنا', 'اتصلنا'], array_column($props['note_history'], 'note'));
+        $this->assertNotContains('note', array_column($props['activities'], 'action'));
         $this->assertSame(1, ClientActivity::where('client_id', $client->id)->where('action', 'اجتماع')->count());
         $this->assertSame(1, ClientActivity::where('client_id', $client->id)->where('action', 'follow_up_changed')->count());
+    }
+
+    #[Test]
+    public function old_activity_text_is_moved_to_notes_once(): void
+    {
+        $this->userWith(['clients.view', 'clients.edit']);
+        $client = $this->client();
+        $old = $client->activities()->create(['action' => 'مكالمة', 'description' => 'قديمة', 'created_at' => now()->subDays(2)]);
+        $client->addNote('أحدث');
+        $migration = require database_path('migrations/2026_12_14_120000_move_activity_notes_to_client_notes.php');
+
+        $migration->up();
+        $migration->up();
+
+        $this->assertSame('', $old->fresh()->description);
+        $this->assertSame('أحدث', $client->fresh()->notes);
+        $props = $this->get(route('clients.show', $client), $this->headers())->assertOk()->json('props');
+        $this->assertSame(['أحدث', 'قديمة'], array_column($props['note_history'], 'note'));
     }
 
     #[Test]
