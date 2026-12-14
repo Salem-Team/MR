@@ -6,6 +6,7 @@ use App\Contracts\StockAvailability;
 use App\Models\Concerns\BelongsToTenant;
 use App\Models\Finance\ChartOfAccount;
 use App\Services\ClientWorkflowService;
+use App\Services\NotificationService;
 use App\Services\Inventory\ReservationService;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -119,6 +120,17 @@ class Client extends Model
                 } catch (\Throwable $e) {
                     report($e); // فشل بدء الرحلة لا يُسقط إنشاء العميل
                 }
+            }
+        });
+
+        // تغيير المسؤول يدوياً (فردي/جماعي/تعديل) يُشعره؛ انتقال المراحل يحفظ بهدوء ويُشعر من ClientWorkflowService::sync
+        // shortcut: إشعار لكل عميل (حتى 500 في الإسناد الجماعي)؛ اجمعها في إشعار واحد لو أزعجت الموظفين
+        static::updated(function (Client $client) {
+            if (! $client->wasChanged('assigned_to') || ! $client->assigned_to || (int) $client->assigned_to === (int) auth()->id()) {
+                return;
+            }
+            if ($user = User::query()->withoutGlobalScope('tenant')->find($client->assigned_to)) {
+                NotificationService::activity($user, 'عميل مسند إليك', 'تم إسناد العميل '.$client->name.' إليك', "/clients/{$client->id}");
             }
         });
 

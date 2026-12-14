@@ -1054,39 +1054,12 @@ async function toggleQualified(qualified: boolean) {
             </VCol>
 
             <VCol cols="12" lg="4">
-                <VCard
-                  class="admin-notes-panel glass-card"
-                  elevation="0"
-                  variant="flat"
-                >
-                  <div class="admin-notes-panel__shell d-flex flex-column">
-                    <div class="admin-notes-panel__accent" aria-hidden="true" />
-                    <VCardText class="admin-notes-panel__outer pa-5 pa-sm-6 pa-md-7 flex-grow-1 d-flex flex-column">
-                      <div class="d-flex align-start justify-space-between gap-3 flex-wrap mb-5">
-                        <div class="d-flex align-start gap-3 min-w-0 flex-grow-1">
-                          <div class="admin-notes-panel__icon-ring flex-shrink-0">
-                            <VIcon icon="tabler-notebook" size="22" class="text-warning" />
-                          </div>
-                          <div class="min-w-0 pt-0">
-                            <div class="d-flex align-center flex-wrap gap-2 mb-1">
-                              <h3 class="admin-notes-panel__heading text-h6 font-weight-bold mb-0">
-                                الملاحظات
-                              </h3>
-                              <VChip
-                                size="x-small"
-                                variant="tonal"
-                                color="warning"
-                                class="admin-notes-panel__chip font-weight-medium"
-                              >
-                                للفريق الداخلي
-                              </VChip>
-                            </div>
-                            <p class="admin-notes-panel__lead text-caption text-medium-emphasis mb-0 lh-md">
-                              تظهر هنا فقط داخل النظام — استخدمها للمتابعة والتنسيق بين الأقسام.
-                            </p>
-                          </div>
-                        </div>
-                      </div>
+                <section class="client-box glass-card" aria-labelledby="client-box-notes">
+                  <h2 id="client-box-notes" class="client-box__title">الملاحظات</h2>
+                    <div class="client-box__body d-flex flex-column">
+                      <p class="text-caption text-medium-emphasis mb-4">
+                        تظهر هنا فقط داخل النظام — استخدمها للمتابعة والتنسيق بين الأقسام.
+                      </p>
 
                       <form v-if="hasPermission('clients.edit')" class="mb-4" @submit.prevent="addNote">
                         <AppTextarea
@@ -1135,9 +1108,8 @@ async function toggleQualified(qualified: boolean) {
                           />
                         </div>
                       </div>
-                    </VCardText>
-                  </div>
-                </VCard>
+                    </div>
+                </section>
             </VCol>
           </VRow>
         </VWindowItem>
@@ -3041,74 +3013,6 @@ async function toggleQualified(qualified: boolean) {
 }
 
 /* ملاحظات إدارية — بطاقة محسّنة */
-.admin-notes-panel {
-  border-radius: 20px !important;
-  overflow: hidden;
-  background: transparent !important;
-}
-
-.admin-notes-panel__shell {
-  position: relative;
-  border-radius: 20px;
-  background: var(--client-overlay);
-  border: 1px solid var(--client-border);
-  box-shadow: 0 4px 24px var(--client-shadow);
-}
-
-.admin-notes-panel__accent {
-  position: absolute;
-  inset-inline-start: 0;
-  top: 0;
-  bottom: 0;
-  width: 4px;
-  border-radius: 20px 0 0 20px;
-  background: linear-gradient(
-    180deg,
-    rgba(var(--v-theme-warning), 0.85) 0%,
-    rgba(var(--v-theme-warning), 0.35) 55%,
-    rgba(var(--v-theme-primary), 0.25) 100%
-  );
-}
-
-html[dir='rtl'] .admin-notes-panel__accent {
-  border-radius: 0 20px 20px 0;
-  inset-inline-start: auto;
-  inset-inline-end: 0;
-}
-
-.admin-notes-panel__outer {
-  position: relative;
-  z-index: 1;
-}
-
-.admin-notes-panel__icon-ring {
-  width: 48px;
-  height: 48px;
-  border-radius: 14px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  background: rgba(var(--v-theme-warning), 0.12);
-  border: 1px solid rgba(var(--v-theme-warning), 0.22);
-}
-
-.admin-notes-panel__heading {
-  color: var(--client-on-surface);
-  letter-spacing: -0.01em;
-}
-
-.admin-notes-panel__lead {
-  max-width: 42ch;
-}
-
-.admin-notes-panel__chip :deep(.v-chip__content) {
-  letter-spacing: 0.02em;
-}
-
-.admin-notes-panel__edit-btn {
-  border-radius: 12px !important;
-}
-
 .admin-notes-panel__sheet {
   min-height: 200px;
   border-radius: 16px;
@@ -3125,9 +3029,7 @@ html[dir='rtl'] .admin-notes-panel__accent {
 }
 
 .admin-notes-panel__sheet--empty {
-  background: rgba(var(--v-theme-warning), 0.04);
   border-style: dashed;
-  border-color: rgba(var(--v-theme-warning), 0.28);
 }
 
 .admin-notes-panel__scroll {
@@ -3573,10 +3475,6 @@ html[dir='rtl'] .admin-notes-panel__accent {
 
   .premium-empty-state h3 {
     font-size: 1.15rem;
-  }
-
-  .admin-notes-panel__outer {
-    padding: 1rem 1.15rem !important;
   }
 
   .admin-notes-panel__sheet {

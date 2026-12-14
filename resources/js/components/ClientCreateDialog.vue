@@ -210,7 +210,7 @@ function submit() {
               class="phone-field"
               type="tel"
               label="الهاتف"
-              placeholder="10 1234 5678"
+              :placeholder="country?.example"
               :error-messages="form.errors.phone"
             >
               <template #prepend-inner>
@@ -229,7 +229,7 @@ function submit() {
                     </VListItem>
                   </VList>
                 </VMenu>
-                <span class="text-body-2 text-medium-emphasis" dir="ltr">{{ dialCode }}</span>
+                <span class="phone-code text-body-2 text-medium-emphasis"><bdi dir="ltr">{{ dialCode }}</bdi></span>
               </template>
             </AppTextField>
           </VCol>
@@ -453,14 +453,33 @@ function submit() {
   text-align: left;
 }
 
+/* ثلاثة أجزاء منفصلة: العلم ثم كود الدولة ثم الرقم */
+.phone-field :deep(.v-field) {
+  overflow: hidden;
+  padding-inline-start: 0;
+}
+
+.phone-field :deep(.v-field__prepend-inner) {
+  align-items: stretch;
+  align-self: stretch;
+  padding-block: 0;
+}
+
 .phone-country {
   display: flex;
   align-items: center;
+  background: rgba(var(--v-theme-on-surface), 0.08);
   border-inline-end: 1px solid rgba(var(--v-border-color), var(--v-border-opacity));
   cursor: pointer;
   gap: 6px;
-  margin-inline-end: 10px;
-  padding-inline-end: 10px;
+  padding-inline: 12px;
+}
+
+.phone-code {
+  display: flex;
+  align-items: center;
+  border-inline-end: 1px solid rgba(var(--v-theme-on-surface), 0.24);
+  padding-inline: 12px;
 }
 
 .wizard-footer {
