@@ -238,6 +238,11 @@ class AllWebEndpointsTest extends TestCase
     #[Test]
     public function login_page_does_not_use_vite_dev_server_5173(): void
     {
+        // سيرفر التطوير الشغال (public/hot) يغيّر الأصول عمداً؛ لا نمسح ملفه من التيست.
+        if (is_file(public_path('hot'))) {
+            $this->markTestSkipped('Vite dev server is running (public/hot).');
+        }
+
         $response = $this->get(route('login'));
         $response->assertStatus(200);
 

@@ -75,7 +75,8 @@ class FinanceDocumentsCollectionBankSmokeTest extends TestCase
         if ($create->status() === 302) {
             $loc = (string) $create->headers->get('Location');
             $this->assertTrue(
-                str_contains($loc, 'clients/create') || str_contains($loc, 'clients/'),
+                // صفحات العملاء مساراتها تحت /leads
+                str_contains($loc, '/leads/'),
                 'finance.client-files.create should redirect to clients create/edit: '.$loc
             );
         }

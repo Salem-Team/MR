@@ -43,6 +43,19 @@ final class EnsureStorageLinkCommandTest extends TestCase
         File::deleteDirectory(dirname($this->link));
     }
 
+    /** ويندوز بدون Developer Mode يمنع إنشاء الروابط. */
+    private function requireSymlinks(): void
+    {
+        $probe = storage_path('framework/testing/symlink-probe');
+        @unlink($probe);
+
+        if (! @symlink(__FILE__, $probe)) {
+            $this->markTestSkipped('This machine cannot create symlinks.');
+        }
+
+        @unlink($probe);
+    }
+
     public function test_check_fails_when_link_is_missing(): void
     {
         $this->artisan('storage:ensure-link --check')->assertFailed();
@@ -51,6 +64,8 @@ final class EnsureStorageLinkCommandTest extends TestCase
 
     public function test_it_creates_the_link_and_target_directory(): void
     {
+        $this->requireSymlinks();
+
         $this->artisan('storage:ensure-link')->assertSuccessful();
 
         $this->assertDirectoryExists($this->target);
@@ -64,6 +79,8 @@ final class EnsureStorageLinkCommandTest extends TestCase
 
     public function test_it_repairs_a_link_pointing_elsewhere(): void
     {
+        $this->requireSymlinks();
+
         File::ensureDirectoryExists($this->target);
         File::ensureDirectoryExists(dirname($this->link));
         symlink($this->target.'-stale', $this->link);

@@ -16,12 +16,20 @@ class RootkWhiteLabelAcceptanceTest extends TestCase
 
     private string $runtimeConfigPath;
 
+    /** @var array<string, string> محتوى ملفات .rootk الحقيقية قبل التيست */
+    private array $originals = [];
+
     protected function setUp(): void
     {
         parent::setUp();
         $this->brandingJsonPath = base_path('.rootk/branding.json');
         $this->tenantEnvPath = base_path('.rootk/tenant.env');
         $this->runtimeConfigPath = base_path('.rootk/runtime-config.json');
+        foreach ([$this->brandingJsonPath, $this->tenantEnvPath, $this->runtimeConfigPath] as $path) {
+            if (is_file($path)) {
+                $this->originals[$path] = (string) file_get_contents($path);
+            }
+        }
     }
 
     protected function tearDown(): void
@@ -29,6 +37,9 @@ class RootkWhiteLabelAcceptanceTest extends TestCase
         foreach ([$this->brandingJsonPath, $this->tenantEnvPath, $this->runtimeConfigPath] as $path) {
             if (is_file($path)) {
                 @unlink($path);
+            }
+            if (isset($this->originals[$path])) {
+                file_put_contents($path, $this->originals[$path]);
             }
         }
         // Clear injected env leftovers from hydrate
@@ -112,7 +123,8 @@ class RootkWhiteLabelAcceptanceTest extends TestCase
         putenv('APP_NAME=Stale Local Name');
         $_ENV['APP_NAME'] = 'Stale Local Name';
         $_SERVER['APP_NAME'] = 'Stale Local Name';
-        foreach (['ROOTK_TENANT_DISPLAY_NAME', 'BRAND_WEBSITE_TITLE'] as $key) {
+        // .env المحلي للمطوّر يحدد لوجو/عنوان وله أولوية على branding.json
+        foreach (['ROOTK_TENANT_DISPLAY_NAME', 'BRAND_WEBSITE_TITLE', 'BRAND_LOGO_LIGHT', 'BRAND_LOGO_DARK'] as $key) {
             putenv($key);
             unset($_ENV[$key], $_SERVER[$key]);
         }

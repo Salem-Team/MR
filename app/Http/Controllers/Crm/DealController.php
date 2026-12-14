@@ -197,7 +197,13 @@ class DealController extends Controller
         }
 
         if (! empty($validated['price_quote_id'])) {
-            $quote = PriceQuote::findOrFail((int) $validated['price_quote_id']);
+            // Tenant-scoped: a foreign quote is simply not found.
+            $quote = PriceQuote::find((int) $validated['price_quote_id']);
+            if (! $quote) {
+                throw \Illuminate\Validation\ValidationException::withMessages([
+                    'price_quote_id' => 'عرض السعر غير متاح لهذا المستأجر.',
+                ]);
+            }
             if ((int) $quote->client_id !== $clientId) {
                 throw \Illuminate\Validation\ValidationException::withMessages([
                     'price_quote_id' => 'عرض السعر يجب أن يخص نفس العميل.',

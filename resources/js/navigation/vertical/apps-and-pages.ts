@@ -23,7 +23,6 @@ export default [
     to: '/crm/dashboard',
     icon: { icon: 'tabler-users' },
     children: [
-      { title: 'سجلات العملاء والفروع', isSection: true },
       { title: 'نظرة عامة', to: '/crm/dashboard', icon: { icon: 'tabler-layout-dashboard' }, permission: 'crm.deals.view' },
       { title: 'العملاء', to: '/leads', icon: { icon: 'tabler-users' }, permission: 'clients.view' },
       { title: 'الصفقات', to: '/crm/deals', icon: { icon: 'tabler-heart-handshake' }, permission: 'crm.deals.view' },
