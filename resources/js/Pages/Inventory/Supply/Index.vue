@@ -5,6 +5,7 @@ import { useDisplay } from 'vuetify'
 import { usePermission } from '@/composables/usePermission'
 import { useDialog } from '@/composables/useDialog'
 import InventoryPagination from '@/components/inventory/InventoryPagination.vue'
+import FormDialogShell from '@/components/FormDialogShell.vue'
 import DsFieldList from '@/components/ds/DsFieldList.vue'
 
 const props = defineProps<{
@@ -28,7 +29,7 @@ const canOpenShortages = computed(() =>
 )
 
 const tab = ref(props.tab)
-watch(() => props.tab, v => { tab.value = v })
+watch(() => props.tab, (v) => { tab.value = v })
 onMounted(() => {
   if (!new URLSearchParams(window.location.search).has('tab'))
     router.get('/inventory/supply', { ...Object.fromEntries(new URLSearchParams(window.location.search)), tab: props.tab }, { replace: true, preserveState: true, preserveScroll: true })
@@ -110,23 +111,25 @@ function visit(extra: Record<string, unknown> = {}) {
 }
 
 function switchTab(next: string) {
+  if (next === 'shortages')
+    return router.visit('/inventory/shortages')
   tab.value = next
   visit({ tab: next })
 }
 
 function selectKpi(key: string) {
-  if (tab.value !== 'orders') {
+  if (tab.value !== 'orders')
     tab.value = 'orders'
-  }
-  if (!key) {
+
+  if (!key)
     status.value = ''
-  }
-  else if (status.value === key) {
+
+  else if (status.value === key)
     status.value = ''
-  }
-  else {
+
+  else
     status.value = key
-  }
+
   visit({ tab: 'orders', status: status.value || undefined })
 }
 
@@ -250,7 +253,7 @@ function receiveOrder(o: any) {
             color="white"
             class="header-btn"
             prepend-icon="tabler-plus"
-            @click="router.visit('/technical-office/shortages')"
+            @click="router.visit('/inventory/shortages')"
           >
             إضافة أمر توريد
           </VBtn>
@@ -274,6 +277,13 @@ function receiveOrder(o: any) {
       @update:model-value="(v: unknown) => switchTab(String(v))"
     >
       <VTab
+        v-if="canOpenShortages"
+        value="shortages"
+        prepend-icon="tabler-alert-triangle"
+      >
+        النواقص
+      </VTab>
+      <VTab
         v-if="hasPermission('warehouses.supply_orders.view')"
         value="orders"
         prepend-icon="tabler-truck-delivery"
@@ -281,7 +291,7 @@ function receiveOrder(o: any) {
         أوامر التوريد
       </VTab>
       <VTab
-        v-if="hasPermission('warehouses.suppliers.view')"
+        v-if="tab === 'suppliers' && hasPermission('warehouses.suppliers.view')"
         value="suppliers"
         prepend-icon="tabler-truck"
       >
@@ -342,7 +352,7 @@ function receiveOrder(o: any) {
         </div>
         <VDivider />
         <div v-show="showFilters" id="supply-filter-panel">
-          <div class="d-flex flex-wrap align-center gap-3 pa-3">
+          <div class="d-flex flex-wrap flex-sm-nowrap align-center gap-3 pa-3">
             <VSelect
               v-model="status"
               :items="statusFilterItems"
@@ -378,7 +388,7 @@ function receiveOrder(o: any) {
             role="button"
             :variant="(card.key ? status === card.key : !status) ? 'flat' : 'outlined'"
             :prepend-icon="(card.key ? status === card.key : !status) ? 'tabler-check' : undefined"
-            :aria-pressed="(card.key ? status === card.key : !status)"
+            :aria-pressed="card.key ? status === card.key : !status"
             @click="selectKpi(card.key)"
           >
             {{ card.title }} ({{ nf.format(card.value) }})
@@ -386,7 +396,8 @@ function receiveOrder(o: any) {
         </div>
         <VDivider />
         <VCardText class="pa-4 pb-2">
-          <VDataTableServer v-mobile-cards
+          <VDataTableServer
+            v-mobile-cards
             :headers="orderHeaders"
             :items="orders?.data || []"
             :items-length="orders?.total || 0"
@@ -460,11 +471,11 @@ function receiveOrder(o: any) {
                   icon
                   size="small"
                   variant="text"
-                  color="secondary"
+                  color="warning"
                   aria-label="إلغاء"
                   @click="cancelOrder(item)"
                 >
-                  <VIcon icon="tabler-ban" size="20" />
+                  <VIcon icon="tabler-circle-x" size="20" />
                 </VBtn>
                 <VBtn
                   v-if="item.status === 'cancelled' && hasPermission('warehouses.supply_orders.delete')"
@@ -499,7 +510,7 @@ function receiveOrder(o: any) {
                   v-else-if="canOpenShortages"
                   color="grey-darken-4"
                   prepend-icon="tabler-plus"
-                  @click="router.visit('/technical-office/shortages')"
+                  @click="router.visit('/inventory/shortages')"
                 >
                   من النواقص
                 </VBtn>
@@ -508,12 +519,12 @@ function receiveOrder(o: any) {
 
             <template #bottom>
               <div class="d-flex justify-center pa-4 pt-2">
-<InventoryPagination
+                <InventoryPagination
                   :model-value="orders?.current_page || 1"
                   :length="orders?.last_page || 1"
                   @update:model-value="(p: number) => visit({ orders_page: p })"
                 />
-</div>
+              </div>
             </template>
           </VDataTableServer>
         </VCardText>
@@ -588,7 +599,8 @@ function receiveOrder(o: any) {
           </VChip>
         </div>
         <VCardText class="pa-4 pb-2">
-          <VDataTableServer v-mobile-cards
+          <VDataTableServer
+            v-mobile-cards
             :headers="supplierHeaders"
             :items="suppliers?.data || []"
             :items-length="suppliers?.total || 0"
@@ -680,89 +692,71 @@ function receiveOrder(o: any) {
 
             <template #bottom>
               <div class="d-flex justify-center pa-4 pt-2">
-<InventoryPagination
+                <InventoryPagination
                   :model-value="suppliers?.current_page || 1"
                   :length="suppliers?.last_page || 1"
                   @update:model-value="(p: number) => visit({ suppliers_page: p })"
                 />
-</div>
+              </div>
             </template>
           </VDataTableServer>
         </VCardText>
       </VCard>
     </template>
 
-    <VDialog
-      v-model="supplierDialog"
+    <FormDialogShell
+      v-if="supplierDialog"
+      :title="editingSupplier ? 'تعديل مورد' : 'إضافة مورد'"
+      :loading="sForm.processing"
       max-width="560"
+      @close="supplierDialog = false"
+      @submit="saveSupplier"
     >
-      <VCard :title="editingSupplier ? 'تعديل مورد' : 'إضافة مورد'">
-        <VCardText>
-          <form
-            class="d-flex flex-column gap-4"
-            @submit.prevent="saveSupplier"
-          >
-            <AppTextField
-              v-model="sForm.name"
-              label="اسم المورد"
-              required
-              :error-messages="sForm.errors.name"
-            />
-            <AppTextField
-              v-model="sForm.contact_person"
-              label="جهة الاتصال"
-              :error-messages="sForm.errors.contact_person"
-            />
-            <AppTextField
-              v-model="sForm.phone"
-              label="الهاتف"
-              :error-messages="sForm.errors.phone"
-            />
-            <AppTextField
-              v-model="sForm.email"
-              label="البريد الإلكتروني"
-              :error-messages="sForm.errors.email"
-            />
-            <AppTextField
-              v-model="sForm.category"
-              label="التصنيف"
-              :error-messages="sForm.errors.category"
-            />
-            <AppTextField
-              v-model="sForm.address"
-              label="العنوان"
-              :error-messages="sForm.errors.address"
-            />
-            <AppTextField
-              v-model="sForm.notes"
-              label="ملاحظات"
-              :error-messages="sForm.errors.notes"
-            />
-            <AppSelect
-              v-model="sForm.status"
-              label="الحالة"
-              :items="[{ title: 'نشط', value: 'active' }, { title: 'غير نشط', value: 'inactive' }]"
-              :error-messages="sForm.errors.status"
-            />
-            <div class="d-flex gap-2">
-              <VBtn
-                type="submit"
-                :loading="sForm.processing"
-              >
-                حفظ
-              </VBtn>
-              <VBtn
-                variant="tonal"
-                type="button"
-                @click="supplierDialog = false"
-              >
-                إلغاء
-              </VBtn>
-            </div>
-          </form>
-        </VCardText>
-      </VCard>
-    </VDialog>
+      <div class="d-flex flex-column gap-4">
+        <AppTextField
+          v-model="sForm.name"
+          label="اسم المورد"
+          required
+          :error-messages="sForm.errors.name"
+        />
+        <AppTextField
+          v-model="sForm.contact_person"
+          label="جهة الاتصال"
+          :error-messages="sForm.errors.contact_person"
+        />
+        <AppTextField
+          v-model="sForm.phone"
+          label="الهاتف"
+          :error-messages="sForm.errors.phone"
+        />
+        <AppTextField
+          v-model="sForm.email"
+          label="البريد الإلكتروني"
+          :error-messages="sForm.errors.email"
+        />
+        <AppTextField
+          v-model="sForm.category"
+          label="التصنيف"
+          :error-messages="sForm.errors.category"
+        />
+        <AppTextField
+          v-model="sForm.address"
+          label="العنوان"
+          :error-messages="sForm.errors.address"
+        />
+        <AppTextField
+          v-model="sForm.notes"
+          label="ملاحظات"
+          :error-messages="sForm.errors.notes"
+        />
+        <AppSelect
+          v-model="sForm.status"
+          label="الحالة"
+          :items="[{ title: 'نشط', value: 'active' }, { title: 'غير نشط', value: 'inactive' }]"
+          :error-messages="sForm.errors.status"
+        />
+      </div>
+    </FormDialogShell>
 
     <VDialog
       v-model="orderDialog"

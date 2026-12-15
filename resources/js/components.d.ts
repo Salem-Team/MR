@@ -403,6 +403,7 @@ declare module 'vue' {
     ErrorPageContent: typeof import('./components/ErrorPageContent.vue')['default']
     ExportFlashFeedback: typeof import('./components/ExportFlashFeedback.vue')['default']
     FlashToast: typeof import('./components/FlashToast.vue')['default']
+    FormDialogShell: typeof import('./components/FormDialogShell.vue')['default']
     FormFeedbackSummary: typeof import('./components/FormFeedbackSummary.vue')['default']
     FormFieldInlineErrors: typeof import('./components/FormFieldInlineErrors.vue')['default']
     GlobalAlertSnackbar: typeof import('./components/GlobalAlertSnackbar.vue')['default']

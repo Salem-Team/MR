@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { Head, router, useForm } from '@inertiajs/vue3'
+import FormDialogShell from '@/components/FormDialogShell.vue'
 import FormFeedbackSummary from '@/components/FormFeedbackSummary.vue'
 
 const props = defineProps<{
@@ -62,130 +63,102 @@ function submit() {
 <template>
   <Head title="تعديل أصل" />
 
-  <VRow>
-    <VCol cols="12">
-      <VCard>
-        <VCardTitle>تعديل أصل</VCardTitle>
-        <VDivider />
-        <VCardText>
-          <VForm @submit.prevent="submit">
-            <FormFeedbackSummary :inertia-form="form" />
+  <FormDialogShell title="تعديل أصل" submit-label="حفظ" :loading="form.processing" @close="router.visit(`/assets/${asset.id}`)" @submit="submit">
+    <FormFeedbackSummary :inertia-form="form" />
 
-            <VRow>
-              <VCol
-                cols="12"
-                md="6"
-              >
-                <p class="text-body-2 mb-1">
-                  عنصر المخزون
-                </p>
-                <p class="text-body-1 font-weight-medium">
-                  {{ asset.inventory_item.name }} ({{ asset.inventory_item.category }})
-                </p>
-              </VCol>
+    <VRow>
+      <VCol
+        cols="12"
+        md="6"
+      >
+        <p class="text-body-2 mb-1">
+          عنصر المخزون
+        </p>
+        <p class="text-body-1 font-weight-medium">
+          {{ asset.inventory_item.name }} ({{ asset.inventory_item.category }})
+        </p>
+      </VCol>
 
-              <VCol
-                cols="12"
-                md="6"
-              >
-                <p class="text-body-2 mb-1">
-                  رقم الأصل
-                </p>
-                <p class="text-body-1 font-weight-medium">
-                  {{ asset.asset_tag }}
-                </p>
-              </VCol>
+      <VCol
+        cols="12"
+        md="6"
+      >
+        <p class="text-body-2 mb-1">
+          رقم الأصل
+        </p>
+        <p class="text-body-1 font-weight-medium">
+          {{ asset.asset_tag }}
+        </p>
+      </VCol>
 
-              <VCol
-                cols="12"
-                md="6"
-              >
-                <p class="text-body-2 mb-1">
-                  الرقم التسلسلي
-                </p>
-                <p class="text-body-1 font-weight-medium">
-                  {{ asset.serial_number }}
-                </p>
-              </VCol>
+      <VCol
+        cols="12"
+        md="6"
+      >
+        <p class="text-body-2 mb-1">
+          الرقم التسلسلي
+        </p>
+        <p class="text-body-1 font-weight-medium">
+          {{ asset.serial_number }}
+        </p>
+      </VCol>
 
-              <VCol
-                cols="12"
-                md="6"
-              >
-                <AppSelect
-                  v-model="form.condition"
-                  :items="conditionOptions"
-                  label="الحالة الفنية"
-                  required
-                  :error-messages="form.errors.condition"
-                />
-              </VCol>
+      <VCol
+        cols="12"
+        md="6"
+      >
+        <AppSelect
+          v-model="form.condition"
+          :items="conditionOptions"
+          label="الحالة الفنية"
+          required
+          :error-messages="form.errors.condition"
+        />
+      </VCol>
 
-              <VCol
-                cols="12"
-                md="6"
-              >
-                <AppSelect
-                  v-model="form.status"
-                  :items="statusOptions"
-                  label="حالة الأصل"
-                  required
-                  :error-messages="form.errors.status"
-                />
-              </VCol>
+      <VCol
+        cols="12"
+        md="6"
+      >
+        <AppSelect
+          v-model="form.status"
+          :items="statusOptions"
+          label="حالة الأصل"
+          required
+          :error-messages="form.errors.status"
+        />
+      </VCol>
 
-              <VCol
-                cols="12"
-                md="6"
-              >
-                <AppSelect
-                  v-model="form.assigned_to"
-                  :items="userOptions"
-                  label="المعين إلى"
-                  :error-messages="form.errors.assigned_to"
-                />
-              </VCol>
+      <VCol
+        cols="12"
+        md="6"
+      >
+        <AppSelect
+          v-model="form.assigned_to"
+          :items="userOptions"
+          label="المعين إلى"
+          :error-messages="form.errors.assigned_to"
+        />
+      </VCol>
 
-              <VCol cols="12">
-                <AppTextarea
-                  v-model="form.location"
-                  label="الموقع/العنوان"
-                  rows="2"
-                  placeholder="مثال: شقة 5، الدور الثالث، شارع النصر، القاهرة"
-                  :error-messages="form.errors.location"
-                />
-              </VCol>
+      <VCol cols="12">
+        <AppTextarea
+          v-model="form.location"
+          label="الموقع/العنوان"
+          rows="2"
+          placeholder="مثال: شقة 5، الدور الثالث، شارع النصر، القاهرة"
+          :error-messages="form.errors.location"
+        />
+      </VCol>
 
-              <VCol cols="12">
-                <AppTextarea
-                  v-model="form.notes"
-                  label="ملاحظات"
-                  rows="4"
-                  :error-messages="form.errors.notes"
-                />
-              </VCol>
-
-              <VCol cols="12">
-                <div class="d-flex gap-4">
-                  <VBtn
-                    type="submit"
-                    :loading="form.processing"
-                  >
-                    حفظ
-                  </VBtn>
-                  <VBtn
-                    variant="tonal"
-                    color="secondary"
-                    @click="router.visit(`/assets/${asset.id}`)"
-                  >
-                    إلغاء
-                  </VBtn>
-                </div>
-              </VCol>
-            </VRow>
-          </VForm>
-        </VCardText>
-      </VCard>
-    </VCol>
-  </VRow>
+      <VCol cols="12">
+        <AppTextarea
+          v-model="form.notes"
+          label="ملاحظات"
+          rows="4"
+          :error-messages="form.errors.notes"
+        />
+      </VCol>
+    </VRow>
+  </FormDialogShell>
 </template>

@@ -53,6 +53,7 @@ class InventoryReportController extends Controller
                 ],
                 'canSeePrice' => ! $request->user()->isMoneyBlind(),
                 'stats' => $this->stats($request),
+                'dash' => $this->dash($request),
             ]);
         }
 
@@ -106,6 +107,66 @@ class InventoryReportController extends Controller
             'assets' => (clone $assets)->count(),
             'assets_assigned' => (clone $assets)->where('status', 'assigned')->count(),
             'suppliers' => Supplier::query()->count(),
+        ];
+    }
+
+    /** بيانات لوحة التقارير: توزيع الفئات، قيمة آخر 6 شهور، أكثر الأصناف حركة، آخر الحركات، والمقارنة بالشهر السابق. */
+    private function dash(Request $request): array
+    {
+        $blind = (bool) $request->user()->isMoneyBlind();
+        $val = $blind ? 'quantity' : 'purchase_price * quantity';
+        $labels = StockMovement::typeLabels();
+
+        $cats = $this->items()->selectRaw("COALESCE(NULLIF(category, ''), 'أخرى') as cat, SUM($val) as v")
+            ->groupBy('cat')->orderByDesc('v')->get();
+        $total = (float) $cats->sum('v');
+        $top = $cats->take(4)->map(fn ($c) => ['name' => $c->cat, 'value' => (float) $c->v])->values();
+        $rest = $total - (float) $top->sum('value');
+        if ($rest > 0) {
+            $top->push(['name' => 'أخرى', 'value' => $rest]);
+        }
+        $categories = $top->map(fn ($c) => $c + ['pct' => $total > 0 ? round($c['value'] / $total * 100) : 0])->all();
+
+        // قيمة نهاية كل شهر = القيمة الحالية ناقص أثر الحركات اللاحقة (new - previous). shortcut: يُجمَّع في PHP، حوّله لـ SQL إن كبرت الحركات.
+        $start = now()->subMonths(5)->startOfMonth();
+        $delta = [];
+        StockMovement::query()->join('inventory_items as ii', 'ii.id', '=', 'stock_movements.item_id')
+            ->where('movement_date', '>=', $start)->whereIn('item_id', $this->items()->select('id'))
+            ->get(['movement_date', 'new_quantity', 'previous_quantity', 'ii.purchase_price as price'])
+            ->each(function ($m) use (&$delta, $blind) {
+                $k = \Illuminate\Support\Carbon::parse($m->movement_date)->format('Y-m');
+                $delta[$k] = ($delta[$k] ?? 0) + ((int) $m->new_quantity - (int) $m->previous_quantity) * ($blind ? 1 : (float) $m->price);
+            });
+        $running = (float) $total;
+        $months = [];
+        for ($i = 0; $i < 6; $i++) {
+            $m = now()->subMonths($i)->startOfMonth();
+            $months[] = ['label' => $m->translatedFormat('F'), 'value' => round(max($running, 0)), 'from' => $m->toDateString(), 'to' => $m->copy()->endOfMonth()->toDateString()];
+            $running -= $delta[$m->format('Y-m')] ?? 0;
+        }
+
+        $since = now()->subDays(30)->startOfDay();
+        $mostMoved = StockMovement::query()->whereIn('item_id', $this->items()->select('id'))->where('movement_date', '>=', $since)
+            ->selectRaw('item_id, COUNT(*) as c')->groupBy('item_id')->orderByDesc('c')->limit(4)->get();
+        $its = InventoryItem::query()->whereIn('id', $mostMoved->pluck('item_id'))->get(['id', 'name', 'image'])->keyBy('id');
+        $mostMovedOut = $mostMoved->map(fn ($r) => ['id' => $r->item_id, 'name' => $its[$r->item_id]->name ?? '-', 'image' => $its[$r->item_id]->image ?? null, 'count' => (int) $r->c])->all();
+
+        $latest = StockMovement::query()->with(['item:id,name', 'warehouse:id,name', 'client:id,name', 'user:id,name'])
+            ->whereIn('item_id', $this->items()->select('id'))->orderByDesc('movement_date')->orderByDesc('id')->limit(5)->get()
+            ->map(fn (StockMovement $m) => ['id' => $m->id, 'item_id' => $m->item_id, 'date' => $m->movement_date?->format('Y/m/d H:i'), 'type' => $m->type, 'type_label' => $labels[$m->type] ?? $m->type,
+                'item' => $m->item?->name, 'qty' => abs((int) $m->quantity), 'warehouse' => $m->warehouse?->name, 'project' => $m->client?->name, 'user' => $m->user?->name])->all();
+
+        $prevStart = now()->subDays(60)->startOfDay();
+        $cur = StockMovement::query()->whereIn('item_id', $this->items()->select('id'))->where('movement_date', '>=', $since)->count();
+        $prev = StockMovement::query()->whereIn('item_id', $this->items()->select('id'))->whereBetween('movement_date', [$prevStart, $since])->count();
+
+        return [
+            'warehouses' => Warehouse::query()->count(),
+            'categories' => $categories,
+            'months' => array_reverse($months),
+            'most_moved' => $mostMovedOut,
+            'latest' => $latest,
+            'moves_trend' => $prev > 0 ? round(($cur - $prev) / $prev * 100) : null,
         ];
     }
 

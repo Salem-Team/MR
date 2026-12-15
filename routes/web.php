@@ -1502,6 +1502,9 @@ Route::middleware(['auth:web', 'ensure.user.active'])->group(function () {
         Route::delete('/{warehouse}', [App\Http\Controllers\Inventory\WarehouseController::class, 'destroy'])->name('destroy')->middleware('can:warehouses.main.delete')->whereNumber('warehouse');
     });
 
+    // نفس صفحة النواقص/طلبات التوريد لكن تحت المخزون كي لا ينتقل المستخدم لموديول المكتب الفني
+    Route::get('inventory/shortages', [\App\Http\Controllers\TechnicalOfficeController::class, 'shortages'])->name('inventory.shortages')->middleware('permission.any:workflow.materials.manage,workflow.materials.view');
+
     // التوريد والموردون: بادئة ثابتة inventory/supply لا تتعارض مع /inventory/items/{inventory}
     Route::prefix('inventory/supply')->name('inventory.supply.')->group(function () {
         Route::get('/', [App\Http\Controllers\Inventory\SupplyOrderController::class, 'index'])->name('index')->middleware('permission.any:warehouses.supply_orders.view,warehouses.suppliers.view');

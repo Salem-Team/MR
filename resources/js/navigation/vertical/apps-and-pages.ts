@@ -179,6 +179,7 @@ export default [
       { title: 'الأصناف والخامات', to: '/inventory/items', icon: { icon: 'tabler-package' }, permission: 'warehouses.items.view' },
       { title: 'المخازن', to: '/inventory/warehouses', icon: { icon: 'tabler-building-warehouse' }, permission: 'warehouses.main.view' },
       { title: 'حركات المخزون', to: '/inventory/warehouses/movements', icon: { icon: 'tabler-arrow-left-right' }, permission: 'warehouses.movements.view' },
+      { title: 'النواقص', to: '/inventory/shortages', icon: { icon: 'tabler-alert-triangle' }, permission: 'workflow.materials.view' },
       { title: 'أوامر التوريد', to: '/inventory/supply?tab=orders', icon: { icon: 'tabler-truck-delivery' }, permission: 'warehouses.supply_orders.view' },
       { title: 'الأصول والعهد', to: '/assets', icon: { icon: 'tabler-device-desktop' }, permission: 'assets.main.view' },
       { title: 'الموردون', to: '/inventory/supply?tab=suppliers', icon: { icon: 'tabler-building-store' }, permission: 'warehouses.suppliers.view' },

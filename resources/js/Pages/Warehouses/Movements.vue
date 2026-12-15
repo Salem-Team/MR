@@ -125,7 +125,7 @@ const emptyMovementsDescription = computed(() =>
           </div>
           <VDivider />
           <div v-show="showFilters" id="movements-filter-panel">
-            <div class="d-flex flex-wrap align-center gap-3 pa-3">
+            <div class="d-flex flex-wrap flex-sm-nowrap align-center gap-3 pa-3">
               <AppSelect
                 v-model="warehouseId"
                 :items="[{ title: 'كل المخازن', value: '' }, ...(warehouses || []).map(w => ({ title: w.name, value: String(w.id) }))]"

@@ -308,7 +308,7 @@ function materialInitial(name: string) {
                 size="small"
                 color="medium-emphasis"
                 aria-label="تفاصيل الطلب"
-                @click="router.visit('/technical-office/shortages')"
+                @click="router.visit('/inventory/shortages')"
               >
                 <VIcon
                   icon="tabler-eye"
