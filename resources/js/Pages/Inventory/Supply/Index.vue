@@ -110,13 +110,6 @@ function visit(extra: Record<string, unknown> = {}) {
   }, { preserveState: true, preserveScroll: true })
 }
 
-function switchTab(next: string) {
-  if (next === 'shortages')
-    return router.visit('/inventory/shortages')
-  tab.value = next
-  visit({ tab: next })
-}
-
 function selectKpi(key: string) {
   if (tab.value !== 'orders')
     tab.value = 'orders'
@@ -240,7 +233,7 @@ function receiveOrder(o: any) {
   <Head :title="pageTitle" />
 
   <div class="supply-page premium-page-container inv-ui" dir="rtl">
-    <!-- العنوان + التبويبات -->
+    <!-- العنوان -->
     <div class="page-header-wrapper">
       <AppPageHeader
         variant="gradient"
@@ -269,35 +262,6 @@ function receiveOrder(o: any) {
         </template>
       </AppPageHeader>
     </div>
-
-    <VTabs
-      :model-value="tab"
-      class="supply-page__tabs mb-4"
-      density="comfortable"
-      @update:model-value="(v: unknown) => switchTab(String(v))"
-    >
-      <VTab
-        v-if="canOpenShortages"
-        value="shortages"
-        prepend-icon="tabler-alert-triangle"
-      >
-        النواقص
-      </VTab>
-      <VTab
-        v-if="hasPermission('warehouses.supply_orders.view')"
-        value="orders"
-        prepend-icon="tabler-truck-delivery"
-      >
-        أوامر التوريد
-      </VTab>
-      <VTab
-        v-if="tab === 'suppliers' && hasPermission('warehouses.suppliers.view')"
-        value="suppliers"
-        prepend-icon="tabler-truck"
-      >
-        الموردون
-      </VTab>
-    </VTabs>
 
     <VAlert
       v-if="error"

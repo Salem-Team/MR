@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import MaterialPicker, { type StockOption, type WarehouseOption, findStock } from '@/components/MaterialPicker.vue'
 import { Head, router } from '@inertiajs/vue3'
-import { computed, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 import AppPageHeader from '@/components/AppPageHeader.vue'
 import TechnicalOfficeImportButton from '@/components/TechnicalOfficeImportButton.vue'
 import { useBusy } from '@/composables/useBusy'
@@ -21,6 +21,7 @@ const props = defineProps<{
 }>()
 
 const current = ref(props.tab)
+watch(() => props.tab, v => { current.value = v })
 
 const STATUS: Record<string, { label: string; color: string }> = {
   requested: { label: 'مطلوب', color: 'warning' },
@@ -103,22 +104,17 @@ const saveEdit = () => once(done => router.put(`/technical-office/supply-orders/
 </script>
 
 <template>
-  <Head title="النواقص" />
+  <Head :title="current === 'orders' ? 'أوامر التوريد' : 'النواقص'" />
 
   <div class="premium-page-container" dir="rtl">
     <div class="page-header-wrapper">
-      <AppPageHeader variant="gradient" title="النواقص وأوامر التوريد" icon="tabler-alert-triangle">
+      <AppPageHeader variant="gradient" :title="current === 'orders' ? 'أوامر التوريد' : 'النواقص'" icon="tabler-alert-triangle">
         <template v-if="can('add')" #actions>
           <VBtn v-if="current === 'shortages'" variant="flat" color="white" prepend-icon="tabler-plus" @click="openShort">إضافة نقص</VBtn>
           <VBtn v-else variant="flat" color="white" prepend-icon="tabler-plus" @click="openOrder">إضافة أمر توريد</VBtn>
         </template>
       </AppPageHeader>
     </div>
-
-    <VTabs v-model="current" class="mb-4">
-      <VTab value="shortages">النواقص</VTab>
-      <VTab value="orders">أوامر التوريد</VTab>
-    </VTabs>
 
     <VCard v-if="current === 'shortages'">
       <div class="d-flex flex-wrap align-center gap-3 pa-3">
