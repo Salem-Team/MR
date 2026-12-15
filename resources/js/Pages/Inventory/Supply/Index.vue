@@ -99,6 +99,9 @@ const statusFilterItems = [
   { title: 'ملغي', value: 'cancelled' },
 ]
 
+let searchTimer: ReturnType<typeof setTimeout>
+watch(sSearch, () => { clearTimeout(searchTimer); searchTimer = setTimeout(() => visit(), 400) })
+
 function visit(extra: Record<string, unknown> = {}) {
   router.get('/inventory/supply', {
     tab: tab.value,

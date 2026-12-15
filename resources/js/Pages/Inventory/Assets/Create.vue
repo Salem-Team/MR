@@ -91,22 +91,14 @@ const statusOptions = [
 ]
 
 function generateTag() {
-  router.post('/inventory/assets/generate-tag', {}, {
-    preserveScroll: true,
-    onSuccess: (page: any) => {
-      const generatedTag = page.props?.generatedTag
-      form.asset_tag = (typeof generatedTag === 'string' ? generatedTag : '') || props.generatedAssetTag
-    },
+  window.axios.post('/inventory/assets/generate-tag').then(({ data }) => {
+    form.asset_tag = data?.generatedTag || props.generatedAssetTag
   })
 }
 
 function generateSerial() {
-  router.post('/inventory/assets/generate-serial', {}, {
-    preserveScroll: true,
-    onSuccess: (page: any) => {
-      const generatedSerial = page.props?.generatedSerial
-      form.serial_number = (typeof generatedSerial === 'string' ? generatedSerial : '') || props.generatedSerialNumber
-    },
+  window.axios.post('/inventory/assets/generate-serial').then(({ data }) => {
+    form.serial_number = data?.generatedSerial || props.generatedSerialNumber
   })
 }
 

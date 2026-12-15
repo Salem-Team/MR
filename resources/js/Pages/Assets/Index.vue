@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import InventoryPagination from '@/components/inventory/InventoryPagination.vue'
-import { computed, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { Head, router, usePage } from '@inertiajs/vue3'
 import { usePermission } from '@/composables/usePermission'
 import { useDialog } from '@/composables/useDialog'
@@ -105,6 +105,9 @@ const kpiCards = computed(() => [
     color: 'info' as const,
   },
 ])
+
+let searchTimer: ReturnType<typeof setTimeout>
+watch(search, () => { clearTimeout(searchTimer); searchTimer = setTimeout(() => applyFilters(1), 400) })
 
 function applyFilters(pageNum = 1) {
   router.get('/assets', {
