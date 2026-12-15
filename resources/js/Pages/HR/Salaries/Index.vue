@@ -334,7 +334,6 @@ watch(
       <AppPageHeader
         variant="gradient"
         title="إدارة الرواتب"
-        subtitle="إدارة ومتابعة رواتب الموظفين · فلترة بالفرع أو الموظف"
         icon="tabler-wallet"
       >
         <template #title-append>

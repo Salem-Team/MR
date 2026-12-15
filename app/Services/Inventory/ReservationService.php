@@ -56,6 +56,50 @@ class ReservationService
         }
     }
 
+    /** صرف للعميل: يستهلك حجزه (خامات مخزن الصرف أولاً) ويرجع المستهلك. المتاح والحالة كما هما لأن الخامة وصلت. */
+    public function consume(InventoryItem $item, int $tenantId, int $clientId, int $qty): int
+    {
+        $left = $qty;
+        $mine = $this->materialsHolding($tenantId, $item->name, $item->unit)->where('client_id', $clientId)
+            ->sortBy(fn (ClientMaterial $m) => $m->warehouse_id == $item->warehouse_id ? 0 : ($m->warehouse_id ? 2 : 1));
+        foreach ($mine as $m) {
+            if (($take = min($left, (int) $m->reserved_qty)) <= 0) {
+                continue;
+            }
+            $data = ['reserved_qty' => (int) $m->reserved_qty - $take, 'delivered_qty' => (int) $m->delivered_qty + $take];
+            $m->newQuery()->withoutGlobalScopes()->whereKey($m->id)->update($data);
+            $m->forceFill($data)->syncOriginal();
+            $here = $m->warehouse_id && $m->warehouse_id != $item->warehouse_id ? 0 : min($take, (int) $item->reserved_quantity);
+            if ($here > 0) {
+                $item->decrement('reserved_quantity', $here);
+            }
+            if ($take > $here) {
+                $this->release($item->name, $item->unit, $tenantId, $take - $here, $m->warehouse_id);
+            }
+            $left -= $take;
+        }
+        $item->refresh();
+
+        return $qty - $left;
+    }
+
+    /** عكس صرف: المسلَّم يرجع حجزاً (بعد عودة الكمية للمخزن). */
+    public function restore(InventoryItem $item, int $tenantId, int $clientId, int $qty): void
+    {
+        $key = fn ($m) => InventoryStockAvailability::normalize($m->name).'|'.InventoryStockAvailability::normalize($m->unit);
+        $mine = ClientMaterial::withoutGlobalScopes()->where('tenant_id', $tenantId)->where('client_id', $clientId)
+            ->where('delivered_qty', '>', 0)->orderByDesc('id')->get()->filter(fn ($m) => $key($m) === $key($item));
+        foreach ($mine as $m) {
+            if (($give = min($qty, (int) $m->delivered_qty)) <= 0) {
+                return;
+            }
+            $m->newQuery()->withoutGlobalScopes()->whereKey($m->id)->update(['delivered_qty' => (int) $m->delivered_qty - $give]);
+            $m->delivered_qty = (int) $m->delivered_qty - $give;
+            $this->syncMaterial($m);
+            $qty -= $give;
+        }
+    }
+
     /** بعد نقص كمية صنف: الحجز الزائد عن الكمية الفعلية ينتقل لصنف مطابق أو يُسحب من الخامات. */
     public function trim(InventoryItem $item): void
     {
@@ -109,7 +153,7 @@ class ReservationService
     /** يضبط المحجوز للخامة ويشتق منه المتاح والحالة (بدون أحداث الحفظ كي لا يُعاد الحجز). */
     public function hold(ClientMaterial $m, int $reserved): void
     {
-        $qty = min((float) $m->available_qty, (float) $reserved);
+        $qty = min((float) $m->available_qty, (float) $reserved + (int) $m->delivered_qty);
         $data = ['reserved_qty' => $reserved, 'available_qty' => $qty,
             'availability' => $qty <= 0 ? 'unavailable' : ($qty >= (float) $m->quantity ? 'available' : 'partial')];
         $m->newQuery()->withoutGlobalScopes()->whereKey($m->id)->update($data);
@@ -120,7 +164,8 @@ class ReservationService
     public function syncMaterial(ClientMaterial $m): void
     {
         $this->releaseMaterial($m);
-        $got = (float) $m->available_qty > 0 ? $this->reserve($m->name, $m->unit, (int) $m->tenant_id, (int) ceil((float) $m->available_qty), $m->warehouse_id) : 0;
+        $want = (int) ceil((float) $m->available_qty) - (int) $m->delivered_qty; // المسلَّم لا يُحجز ثانية
+        $got = $want > 0 ? $this->reserve($m->name, $m->unit, (int) $m->tenant_id, $want, $m->warehouse_id) : 0;
         $m->newQuery()->whereKey($m->id)->update(['reserved_qty' => $got]);
         $m->reserved_qty = $got;
     }

@@ -16,6 +16,7 @@ const props = defineProps<{
     depreciation_rate: number | null
     image: string | null
     unit: string | null
+    is_asset: boolean
     warehouse_id: number | null
   }
   categories: string[]
@@ -28,6 +29,7 @@ const form = useForm({
   category: props.item.category,
   quantity: props.item.quantity,
   unit: props.item.unit,
+  is_asset: !!props.item.is_asset,
   warehouse_id: props.item.warehouse_id,
   description: props.item.description || '',
   brand: props.item.brand || '',
@@ -176,6 +178,18 @@ function submit() {
                     required
                     min="0"
                     :error-messages="form.errors.quantity"
+                  />
+                </VCol>
+
+                <!-- 👉 هذا الصنف أصل -->
+                <VCol cols="12">
+                  <VSwitch
+                    v-model="form.is_asset"
+                    label="هذا الصنف أصل (جهاز أو معدة تُسلَّم لموظف)"
+                    hint="فعّله للأجهزة والمعدات اللي تتسلّم لموظف وتتسجل عليه كعهدة. اتركه مغلقاً للخامات والمستهلكات."
+                    persistent-hint
+                    color="primary"
+                    :error-messages="form.errors.is_asset"
                   />
                 </VCol>
 

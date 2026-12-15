@@ -242,7 +242,7 @@ class InventoryController extends Controller
         ];
 
         // Get categories for filter
-        $categories = InventoryItem::distinct('category')->pluck('category')->filter();
+        $categories = InventoryItem::distinct('category')->pluck('category')->filter()->values();
 
         return Inertia::render('Inventory/Inventory/Index', [
             'items' => $items,
@@ -257,7 +257,7 @@ class InventoryController extends Controller
      */
     public function create(Request $request): InertiaResponse
     {
-        $categories = InventoryItem::distinct('category')->pluck('category')->filter();
+        $categories = InventoryItem::distinct('category')->pluck('category')->filter()->values();
 
         return Inertia::render('Inventory/Inventory/Create', [
             'categories' => $categories,
@@ -283,6 +283,7 @@ class InventoryController extends Controller
             'depreciation_rate' => 'nullable|numeric|min:0|max:100',
             'image' => 'nullable|image|mimes:jpeg,png,jpg,gif,svg,webp|max:10240',
             'unit' => 'nullable|string|max:50',
+            'is_asset' => 'boolean',
             'stock' => 'nullable|array',
             'stock.*.warehouse_id' => ['required', 'distinct', Rule::in($this->activeWarehouses()->pluck('id'))],
             'stock.*.quantity' => 'required|integer|min:0',
@@ -390,6 +391,7 @@ class InventoryController extends Controller
                 'image' => $imageUrl,
                 'assets' => $inventory->assets,
                 'unit' => $inventory->unit,
+                'is_asset' => (bool) $inventory->is_asset,
                 'warehouse_id' => $inventory->warehouse_id,
                 'stock' => $inventory->sameProduct()->with('warehouse:id,name')->orderBy('id')->get()
                     ->map(fn (InventoryItem $row) => [
@@ -408,7 +410,7 @@ class InventoryController extends Controller
      */
     public function edit(Request $request, InventoryItem $inventory): InertiaResponse
     {
-        $categories = InventoryItem::distinct('category')->pluck('category')->filter();
+        $categories = InventoryItem::distinct('category')->pluck('category')->filter()->values();
 
         $imageUrl = null;
         if ($inventory->image) {
@@ -427,6 +429,7 @@ class InventoryController extends Controller
                 'depreciation_rate' => $inventory->depreciation_rate,
                 'image' => $imageUrl,
                 'unit' => $inventory->unit,
+                'is_asset' => (bool) $inventory->is_asset,
                 'warehouse_id' => $inventory->warehouse_id,
             ] + ($request->user()?->isMoneyBlind() ? [] : ['purchase_price' => $inventory->purchase_price]),
             'categories' => $categories,
@@ -451,6 +454,7 @@ class InventoryController extends Controller
             'depreciation_rate' => 'nullable|numeric|min:0|max:100',
             'image' => 'nullable|image|mimes:jpeg,png,jpg,gif,svg|max:2048',
             'unit' => 'nullable|string|max:50',
+            'is_asset' => 'boolean',
             'warehouse_id' => ['nullable', Rule::in($this->activeWarehouses()->pluck('id'))],
         ]);
 

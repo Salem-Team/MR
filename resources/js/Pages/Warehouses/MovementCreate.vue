@@ -14,6 +14,7 @@ const form = useForm({
   quantity: 1,
   warehouse_id: null as number | null,
   client_id: null as number | null,
+  cost_center: '',
   notes: '',
 })
 
@@ -51,6 +52,16 @@ const clientOptions = (props.clients || []).map(c => ({ title: c.name, value: c.
                 label="صرف إلى عميل / مشروع (اختياري)"
                 clearable
                 :error-messages="form.errors.client_id"
+              />
+              <AppTextField
+                v-model="form.cost_center"
+                label="مركز التكلفة (اختياري)"
+                placeholder="مثال: مشروع الفيلا / قسم الصيانة"
+                hint="اكتبه لو عايز تعرف الصرف ده يتحمّل على مين في التقارير"
+                persistent-hint
+                maxlength="150"
+                prepend-inner-icon="tabler-building-bank"
+                :error-messages="form.errors.cost_center"
               />
               <AppTextField v-model="form.notes" label="ملاحظات" type="textarea" :error-messages="form.errors.notes" />
               <div class="d-flex gap-2">

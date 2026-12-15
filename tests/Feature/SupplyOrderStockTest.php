@@ -142,4 +142,35 @@ class SupplyOrderStockTest extends TestCase
         $m->fresh()->delete(); // الحذف يحرر أيضاً (لا حجز متبقٍ ولا سالب)
         $this->assertSame(0, $item->fresh()->reserved_quantity);
     }
+
+    #[Test]
+    public function dispensing_to_the_client_consumes_the_reservation_and_reversal_restores_it(): void
+    {
+        $this->wh();
+        $c = $this->client();
+        $this->order($c)->update(['status' => 'received']);
+        $item = InventoryItem::firstOrFail();
+        $this->seed(\Database\Seeders\RolesAndPermissionsSeeder::class);
+        $user = \App\Models\User::factory()->create(['role' => 'superadmin', 'status' => 'active', 'tenant_id' => $this->tenant]);
+        $user->syncRoles([\App\Models\Role::where('slug', 'superadmin')->value('id')]);
+        $user->clearPermissionSlugsCache();
+
+        $movement = app(\App\Services\Inventory\WarehouseService::class)->removeStock($item, 4, null, '', $c->id);
+
+        $this->assertSame([6, 6], [$item->fresh()->quantity, $item->fresh()->reserved_quantity]);
+        $m = ClientMaterial::firstOrFail();
+        $this->assertSame([6, 4], [(int) $m->reserved_qty, (int) $m->delivered_qty]);
+
+        // إعادة حفظ الخامة لا تعيد حجز المسلَّم ولا تحوله لنقص.
+        $this->actingAs($user)->patch(route('technical-office.materials.update', [$c, $m]), ['name' => $m->name, 'unit' => $m->unit, 'quantity' => 10])->assertSessionHasNoErrors();
+        $m->refresh();
+        $this->assertSame(['available', 6, 4], [$m->availability, (int) $m->reserved_qty, (int) $m->delivered_qty]);
+        $this->assertSame(6, $item->fresh()->reserved_quantity);
+
+        $this->actingAs($user)->post(route('warehouses.movements.reverse', $movement))->assertSessionHasNoErrors();
+
+        $this->assertSame([10, 10], [$item->fresh()->quantity, $item->fresh()->reserved_quantity]);
+        $m->refresh();
+        $this->assertSame([10, 0], [(int) $m->reserved_qty, (int) $m->delivered_qty]);
+    }
 }

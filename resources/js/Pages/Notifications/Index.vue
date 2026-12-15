@@ -241,7 +241,6 @@ onMounted(() => {
       <AppPageHeader
         variant="gradient"
         title="سجل الإشعارات"
-        :subtitle="pageSubtitle"
         icon="tabler-bell"
       >
         <template #actions>

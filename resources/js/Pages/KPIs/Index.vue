@@ -269,7 +269,6 @@ const showFilters = ref(true)
     <AppPageHeader
       variant="gradient"
       title="مؤشرات الأداء"
-      subtitle="إدارة ومتابعة مؤشرات الأداء الرئيسية للمؤسسة"
       icon="tabler-chart-line"
     >
       <template #actions>

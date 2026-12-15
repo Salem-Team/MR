@@ -129,7 +129,6 @@ async function deleteItem() {
       variant="gradient"
       class="inv-hero"
       :title="item.name"
-      subtitle="صنف مخزني"
       icon="tabler-package"
     >
       <template #eyebrow>

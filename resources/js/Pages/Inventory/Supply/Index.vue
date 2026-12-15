@@ -242,7 +242,6 @@ function receiveOrder(o: any) {
       <AppPageHeader
         variant="gradient"
         :title="pageTitle"
-        subtitle="إدارة أوامر التوريد والموردين ومتابعة حالة الاستلام"
         icon="tabler-shopping-cart"
       >
         <template #actions>

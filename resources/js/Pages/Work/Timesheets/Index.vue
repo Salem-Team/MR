@@ -189,7 +189,6 @@ const viewTimesheet = (id: number) => router.visit(`/work/timesheet/${id}`)
     <div class="page-header-wrapper">
       <AppPageHeader
         title="سجلات الأوقات"
-        subtitle="تعيين المسند إليه ومتابعة الانجاز والتأخير"
         icon="tabler-clock"
       >
         <template #actions>

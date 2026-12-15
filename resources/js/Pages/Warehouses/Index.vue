@@ -149,7 +149,6 @@ const emptyWarehousesDescription = computed(() =>
       <AppPageHeader
         variant="gradient"
         title="المخازن"
-        subtitle="إدارة المخازن ومواقع التخزين والأرصدة داخل كل مخزن"
         icon="tabler-building-warehouse"
       >
         <template #actions>

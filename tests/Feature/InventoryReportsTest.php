@@ -55,11 +55,14 @@ class InventoryReportsTest extends TestCase
         $client = Client::create(['tenant_id' => $this->tid, 'name' => 'عميل', 'email' => 'a@b.test', 'status' => 'prospect']);
         $sup = Supplier::create(['tenant_id' => $this->tid, 'name' => 'مورد']);
         SupplyOrder::create(['tenant_id' => $this->tid, 'client_id' => $client->id, 'supplier_id' => $sup->id, 'number' => 'SO-1', 'status' => 'requested', 'requested_at' => now()]);
-        StockMovement::create(['tenant_id' => $this->tid, 'warehouse_id' => $this->wh->id, 'item_id' => $this->item->id, 'client_id' => $client->id, 'type' => 'out', 'quantity' => 2, 'previous_quantity' => 5, 'new_quantity' => 3, 'movement_date' => now()]);
+        StockMovement::create(['tenant_id' => $this->tid, 'warehouse_id' => $this->wh->id, 'item_id' => $this->item->id, 'client_id' => $client->id, 'type' => 'out', 'quantity' => -2, 'previous_quantity' => 5, 'new_quantity' => 3, 'movement_date' => now()]);
+        // صرف معكوس لا يُحسب استهلاكاً، ولا حركة العكس نفسها.
+        $undone = StockMovement::create(['tenant_id' => $this->tid, 'warehouse_id' => $this->wh->id, 'item_id' => $this->item->id, 'client_id' => $client->id, 'type' => 'out', 'quantity' => -7, 'previous_quantity' => 10, 'new_quantity' => 3, 'movement_date' => now()]);
+        StockMovement::create(['tenant_id' => $this->tid, 'warehouse_id' => $this->wh->id, 'item_id' => $this->item->id, 'type' => 'in', 'quantity' => 7, 'previous_quantity' => 3, 'new_quantity' => 10, 'reference_type' => 'stock_movement', 'reference_id' => $undone->id, 'movement_date' => now()]);
         Asset::create(['inventory_item_id' => $this->item->id, 'asset_tag' => 'A1', 'status' => 'assigned', 'assigned_to' => $u->id, 'assigned_at' => now()]);
 
         $this->assertSame(1, $this->props($u, 'report=balances')['rows']['total']);
-        $this->assertSame(1, $this->props($u, "report=movement&item_id={$this->item->id}")['rows']['total']);
+        $this->assertSame(3, $this->props($u, "report=movement&item_id={$this->item->id}")['rows']['total']);
         $this->assertSame(1, $this->props($u, 'report=supply&status=requested')['rows']['total']);
         $this->assertSame(2, $this->props($u, 'report=consumption')['rows']['data'][0]['total_qty']);
         $this->assertSame(1, $this->props($u, "report=assets&assigned_to={$u->id}")['rows']['total']);
@@ -105,5 +108,38 @@ class InventoryReportsTest extends TestCase
         $csv = $this->actingAs($this->user())->get('/inventory/reports/export?report=balances')->assertOk()->getContent();
         $this->assertStringStartsWith("\xEF\xBB\xBF", $csv);
         $this->assertStringContainsString("'=cmd|calc", $csv);
+    }
+
+    #[Test]
+    public function item_forms_get_categories_as_a_list_even_with_blank_ones(): void
+    {
+        $u = $this->user();
+        InventoryItem::create(['warehouse_id' => $this->wh->id, 'name' => 'بلا فئة', 'quantity' => 1]);
+        InventoryItem::create(['warehouse_id' => $this->wh->id, 'name' => 'بفئة', 'category' => 'سباكة', 'quantity' => 1]);
+
+        foreach (['/inventory/items/create', "/inventory/items/{$this->item->id}/edit"] as $url) {
+            $categories = $this->actingAs($u)->get($url)->assertOk()->viewData('page')['props']['categories'];
+            $this->assertTrue(array_is_list($categories), $url);
+        }
+    }
+
+    #[Test]
+    public function custody_changes_are_logged_and_item_asset_flag_and_cost_center_are_saved(): void
+    {
+        $u = $this->user();
+        $asset = Asset::create(['inventory_item_id' => $this->item->id, 'asset_tag' => 'A9', 'status' => 'available']);
+        $asset->assignTo($u->id, 'تسليم أول');
+        $asset->transferTo($u->id, 'نقل');
+        $asset->unassign('رجوع');
+        $this->assertSame(['returned', 'transferred', 'assigned'], $asset->custodyLogs()->pluck('action')->all());
+
+        $logs = $this->actingAs($u)->get("/assets/{$asset->id}")->assertOk()->viewData('page')['props']['custody_logs'];
+        $this->assertCount(3, $logs);
+
+        $this->actingAs($u)->put("/inventory/items/{$this->item->id}", ['name' => 'س', 'category' => 'ك', 'quantity' => 3, 'is_asset' => true])->assertSessionHasNoErrors();
+        $this->assertTrue((bool) $this->item->fresh()->is_asset);
+
+        $this->actingAs($u)->post('/inventory/warehouses/movements', ['type' => 'out', 'item_id' => $this->item->id, 'quantity' => 1, 'cost_center' => ' مشروع أ '])->assertSessionHasNoErrors();
+        $this->assertSame('مشروع أ', StockMovement::latest('id')->first()->cost_center);
     }
 }

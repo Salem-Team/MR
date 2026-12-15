@@ -117,7 +117,7 @@ const figures = computed(() => [
 
   <div class="premium-page-container" dir="rtl">
     <div class="page-header-wrapper">
-      <AppPageHeader variant="gradient" :title="client.name" subtitle="الدراسة الفنية" class="review-hero">
+      <AppPageHeader variant="gradient" :title="client.name" class="review-hero">
         <template #eyebrow>
           <VBtn variant="text" color="white" size="small" prepend-icon="tabler-arrow-right" class="review-hero__back" @click="leave">{{ fromJourney ? 'رجوع لرحلة العميل' : 'رجوع' }}</VBtn>
         </template>

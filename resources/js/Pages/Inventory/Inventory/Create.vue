@@ -18,6 +18,7 @@ const form = useForm({
   category: '',
   quantity: 0,
   unit: null as string | null,
+  is_asset: false,
   // الصف الأول ضمن القيم الافتراضية كي تُبقيه «إعادة تعيين»
   stock: (hasWarehouses ? [newRow(props.warehouses.length === 1 ? props.warehouses[0].id : null)] : []) as Array<{ warehouse_id: number | null; quantity: number }>,
   description: '',
@@ -213,6 +214,18 @@ function submit() {
                     placeholder="0"
                     min="0"
                     :error-messages="form.errors.quantity"
+                  />
+                </VCol>
+
+                <!-- 👉 هذا الصنف أصل -->
+                <VCol cols="12">
+                  <VSwitch
+                    v-model="form.is_asset"
+                    label="هذا الصنف أصل (جهاز أو معدة تُسلَّم لموظف)"
+                    hint="فعّله للأجهزة والمعدات اللي تتسلّم لموظف وتتسجل عليه كعهدة. اتركه مغلقاً للخامات والمستهلكات."
+                    persistent-hint
+                    color="primary"
+                    :error-messages="form.errors.is_asset"
                   />
                 </VCol>
 

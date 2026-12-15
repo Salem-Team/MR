@@ -64,7 +64,7 @@ class SupplyOrderReceiving
         foreach (ClientMaterial::withoutGlobalScopes()->where('client_id', $order->client_id)->where('availability', '!=', 'available')->get() as $m) {
             $this->reservations->releaseMaterial($m); // لا يخصم حجزه القديم من متاحه
             try {
-                $d = $this->materials->dataFrom($m->only(['name', 'spec', 'quantity', 'unit', 'availability', 'available_qty', 'note', 'warehouse_id']), $stock, $client);
+                $d = $this->materials->dataFrom($m->only(['name', 'spec', 'quantity', 'unit', 'availability', 'available_qty', 'note', 'warehouse_id']), $stock, $client, (int) $m->delivered_qty);
             } catch (ValidationException) {
                 $d = null; // بيانات قديمة غير صالحة: تُترك كما هي
             }

@@ -393,7 +393,6 @@ function sessionDurationSeconds(log: TodayLogItem): number | null {
     <AppPageHeader
       variant="gradient"
       :title="pageHeadingTitle"
-      :subtitle="pageHeadingSubtitle"
       icon="tabler-clock"
       class="mb-4 mb-md-5"
     >

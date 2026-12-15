@@ -120,7 +120,7 @@ class TechnicalOfficeController extends Controller
                 throw ValidationException::withMessages(['name' => 'الخامة عليها أمر توريد بالفعل ولا يمكن تعديل كمياتها']);
             }
             $input += ['warehouse_id' => $existing?->warehouse_id];
-            $data = $this->materialDataFrom($input, $stock, $client);
+            $data = $this->materialDataFrom($input, $stock, $client, (int) $existing?->delivered_qty);
             $existing ? $existing->update($data) : $client->materials()->create($data);
         });
     }
@@ -165,7 +165,7 @@ class TechnicalOfficeController extends Controller
 
         return $this->importSheet($request, 4, fn ($lines, &$errors) => $this->eachRow($lines, $errors, function ($r) use ($client, $stock) {
             $existing = $this->releaseExisting($client, ['name' => $r[1], 'unit' => $r[2]]); // importSheet داخل معاملة
-            $data = $this->materialDataFrom(['name' => $r[1], 'unit' => $r[2], 'quantity' => $r[3], 'warehouse_id' => $existing?->warehouse_id], $stock, $client);
+            $data = $this->materialDataFrom(['name' => $r[1], 'unit' => $r[2], 'quantity' => $r[3], 'warehouse_id' => $existing?->warehouse_id], $stock, $client, (int) $existing?->delivered_qty);
             if ($existing && $data['availability'] === 'available') {
                 $data['supply_order_id'] = null;
             }
@@ -409,7 +409,7 @@ class TechnicalOfficeController extends Controller
         abort_unless($material->client_id === $client->id, 404);
         DB::transaction(function () use ($request, $stock, $client, $material) {
             app(\App\Services\Inventory\ReservationService::class)->releaseMaterial($material); // كي لا يخصم حجزه القديم من متاحه
-            $data = $this->materialData($request, $stock, $client);
+            $data = $this->materialData($request, $stock, $client, (int) $material->delivered_qty);
             if ($data['availability'] === 'available') {
                 $data['supply_order_id'] = null;
             }
@@ -636,14 +636,14 @@ class TechnicalOfficeController extends Controller
         abort_unless($open && ($user->isSuperAdminOrAdmin() || (int) $open->user_id === (int) $user->id), 403);
     }
 
-    private function materialData(Request $request, StockAvailability $stock, Client $client): array
+    private function materialData(Request $request, StockAvailability $stock, Client $client, int $delivered = 0): array
     {
-        return $this->materialDataFrom($request->all(), $stock, $client);
+        return $this->materialDataFrom($request->all(), $stock, $client, $delivered);
     }
 
-    private function materialDataFrom(array $input, StockAvailability $stock, Client $client): array
+    private function materialDataFrom(array $input, StockAvailability $stock, Client $client, int $delivered = 0): array
     {
-        return app(\App\Services\ClientMaterialService::class)->dataFrom($input, $stock, $client);
+        return app(\App\Services\ClientMaterialService::class)->dataFrom($input, $stock, $client, $delivered);
     }
 
     /** 3 مراحل لغير المالية/الأدمن؛ الخامسة والرابعة تُحسبان من الصفوف الموجودة. */

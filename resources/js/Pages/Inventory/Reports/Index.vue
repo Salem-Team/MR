@@ -10,6 +10,16 @@ type ReportCard = {
   icon: string
   href?: string
   report?: string
+  value: string
+  sub: string
+  tone?: string
+}
+
+type Stats = {
+  items: number; units: number; value: number | null; low: number
+  moves_30d: number; in_30d: number; out_30d: number
+  supply_open: number; supply_total: number
+  assets: number; assets_assigned: number; suppliers: number
 }
 
 const props = defineProps<{
@@ -19,6 +29,7 @@ const props = defineProps<{
   columns: { title: string; key: string }[]
   rows: { data: any[]; total: number; current_page: number; per_page: number }
   filters: Record<string, any>
+  stats?: Stats
   options: {
     warehouses: { id: number; name: string }[]
     items: { id: number; name: string }[]
@@ -50,16 +61,23 @@ watch(() => props.report, (r) => {
 
 const { hasPermission } = usePermission()
 
-const reportCards: ReportCard[] = [
-  { key: 'balances', title: 'أرصدة المخزون', icon: 'tabler-packages', report: 'balances' },
-  { key: 'movement', title: 'حركة الأصناف', icon: 'tabler-arrows-exchange-2', report: 'movement' },
-  { key: 'shortage', title: 'نواقص المخزون', icon: 'tabler-alert-triangle', report: 'shortage' },
-  { key: 'supply', title: 'أوامر التوريد', icon: 'tabler-shopping-cart', report: 'supply' },
-  { key: 'summary', title: 'تقرير شامل', icon: 'tabler-chart-bar', href: '/reports/inventory/summary' },
-  { key: 'assets', title: 'الأصول والعهد', icon: 'tabler-device-desktop', report: 'assets' },
-  { key: 'suppliers', title: 'تقرير الموردين', icon: 'tabler-truck', href: '/inventory/supply?tab=suppliers' },
-  { key: 'consumption', title: 'صرف حسب المشروع', icon: 'tabler-building-warehouse', report: 'consumption' },
-]
+const n = (v: number | undefined) => Number(v ?? 0).toLocaleString('en')
+
+const reportCards = computed<ReportCard[]>(() => {
+  const st = props.stats
+  const money = st?.value == null ? '' : ` · ${n(st.value)} ج.م`
+
+  return [
+    { key: 'balances', title: 'أرصدة المخزون', icon: 'tabler-packages', report: 'balances', value: n(st?.items), sub: `${n(st?.units)} وحدة${money}` },
+    { key: 'movement', title: 'حركة الأصناف', icon: 'tabler-arrows-exchange-2', report: 'movement', value: n(st?.moves_30d), sub: `آخر 30 يوم · وارد ${n(st?.in_30d)} / منصرف ${n(st?.out_30d)}` },
+    { key: 'shortage', title: 'نواقص المخزون', icon: 'tabler-alert-triangle', report: 'shortage', value: n(st?.low), sub: 'صنف عند الحد الأدنى أو أقل', tone: st?.low ? 'danger' : '' },
+    { key: 'supply', title: 'أوامر التوريد', icon: 'tabler-shopping-cart', report: 'supply', value: n(st?.supply_open), sub: `مفتوح من ${n(st?.supply_total)} أمر` },
+    { key: 'summary', title: 'تقرير شامل', icon: 'tabler-chart-bar', href: '/reports/inventory/summary', value: n(st?.items), sub: 'ملخص كامل للمخزون' },
+    { key: 'assets', title: 'الأصول والعهد', icon: 'tabler-device-desktop', report: 'assets', value: n(st?.assets), sub: `${n(st?.assets_assigned)} مسلّم للموظفين` },
+    { key: 'suppliers', title: 'تقرير الموردين', icon: 'tabler-truck', href: '/inventory/supply?tab=suppliers', value: n(st?.suppliers), sub: 'مورد مسجّل' },
+    { key: 'consumption', title: 'صرف حسب المشروع', icon: 'tabler-building-warehouse', report: 'consumption', value: n(st?.out_30d), sub: 'وحدة منصرفة آخر 30 يوم' },
+  ]
+})
 
 const mostUsed = [
   { title: 'تقرير أرصدة الأصناف', report: 'balances', icon: 'tabler-file-text' },
@@ -71,7 +89,7 @@ const mostUsed = [
 
 const filteredCards = computed(() => {
   const q = hubSearch.value.trim()
-  const cards = reportCards.filter(c => c.key !== 'suppliers' || hasPermission('warehouses.suppliers.view'))
+  const cards = reportCards.value.filter(c => c.key !== 'suppliers' || hasPermission('warehouses.suppliers.view'))
   if (!q)
     return cards
 
@@ -152,7 +170,6 @@ const toItems = (m: Record<string, string>) => Object.entries(m).map(([value, ti
         <AppPageHeader
           variant="gradient"
           title="تقارير المخزون"
-          subtitle="تقارير تفصيلية وتحليلية عن الأرصدة والحركات والأداء"
           icon="tabler-stack-2"
         >
           <template #actions>
@@ -195,10 +212,15 @@ const toItems = (m: Record<string, string>) => Object.entries(m).map(([value, ti
             <span class="inv-report-card__icon">
               <VIcon
                 :icon="card.icon"
-                size="36"
+                size="28"
               />
             </span>
             <span class="inv-report-card__title">{{ card.title }}</span>
+            <span
+              class="inv-report-card__value"
+              :class="{ 'inv-report-card__value--danger': card.tone === 'danger' }"
+            >{{ card.value }}</span>
+            <span class="inv-report-card__sub">{{ card.sub }}</span>
           </button>
 
           <div
@@ -255,7 +277,6 @@ const toItems = (m: Record<string, string>) => Object.entries(m).map(([value, ti
         <AppPageHeader
           variant="gradient"
           :title="activeReportTitle"
-          subtitle="تقارير المخزون"
           icon="tabler-report-analytics"
         >
           <template #actions>
@@ -514,7 +535,7 @@ const toItems = (m: Record<string, string>) => Object.entries(m).map(([value, ti
   align-items: center;
   justify-content: center;
   gap: 0.85rem;
-  min-height: 140px;
+  min-height: 170px;
   padding: 1.25rem 1rem;
   border: 1.5px solid var(--inv-border);
   border-radius: var(--inv-radius);
@@ -546,6 +567,21 @@ const toItems = (m: Record<string, string>) => Object.entries(m).map(([value, ti
 .inv-report-card__title {
   font-size: 0.95rem;
   font-weight: 700;
+}
+
+.inv-report-card__value {
+  font-size: 1.75rem;
+  font-weight: 800;
+  line-height: 1;
+}
+
+.inv-report-card__value--danger {
+  color: #dc2626;
+}
+
+.inv-report-card__sub {
+  font-size: 0.75rem;
+  color: var(--inv-muted);
 }
 
 .inv-reports-empty {

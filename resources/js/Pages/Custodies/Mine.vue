@@ -56,7 +56,6 @@ function goPage(page: number, perPage: number) {
     <AppPageHeader
       variant="gradient"
       title="عهودي المالية"
-      subtitle="العهود المسندة إليك. بعد اعتماد العهدة يمكنك تسجيل الأتعاب والمصروفات وإرفاق المستندات من صفحة كل عهدة."
       icon="tabler-user-dollar"
     />
 

@@ -156,7 +156,6 @@ function materialInitial(name: string) {
       <AppPageHeader
         variant="gradient"
         title="نظرة عامة على المخزون"
-        subtitle="متابعة أرصدة الأصناف، حركات المخازن، وطلبات المكتب الفني"
         icon="tabler-layout-dashboard"
       >
         <template #actions>

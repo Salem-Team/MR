@@ -233,48 +233,29 @@ function assigneeLocation(item: any) {
   <Head title="الأصول والعهد" />
 
   <div class="assets-page premium-page-container inv-ui" dir="rtl">
-    <AppPageHeader
-      variant="ink"
-      title="الأصول والعهد"
-      icon="tabler-device-desktop"
-    >
-      <template #title-append>
-        <div
-          v-if="authUser"
-          class="assets-page__user d-none d-md-flex align-center gap-3"
-        >
-          <VAvatar
-            size="40"
-            rounded="circle"
-            color="secondary"
-            variant="tonal"
-            :image="userAvatarUrl"
+    <div class="page-header-wrapper">
+      <AppPageHeader
+        variant="gradient"
+        title="الأصول والعهد"
+        icon="tabler-device-desktop"
+      >
+        <template #actions>
+          <VBtn
+            v-if="hasPermission('assets.main.create')"
+            color="white"
+            prepend-icon="tabler-plus"
+            size="default"
+            class="header-btn primary-btn-light"
+            @click="router.visit('/assets/create')"
           >
-            <span v-if="!userAvatarUrl" class="text-body-2 font-weight-bold">
-              {{ (authUser.name || '?').charAt(0) }}
-            </span>
-          </VAvatar>
-          <div class="lh-sm">
-            <div class="text-body-2 font-weight-bold">
-              {{ authUser.name }}
-            </div>
-            <div class="text-caption text-medium-emphasis">
-              {{ userRoleLabel }}
-            </div>
-          </div>
-        </div>
-      </template>
-      <template #actions>
-        <VBtn
-          v-if="hasPermission('assets.main.create')"
-          class="inv-primary-btn"
-          prepend-icon="tabler-plus"
-          @click="router.visit('/assets/create')"
-        >
-          إضافة أصل
-        </VBtn>
-      </template>
-      <template #after>
+            إضافة أصل
+          </VBtn>
+        </template>
+      </AppPageHeader>
+    </div>
+
+    <VCard class="glass-card mb-4">
+      <VCardText class="pa-4">
         <div class="d-flex flex-wrap align-center gap-3">
           <VTextField
             v-model="search"
@@ -318,8 +299,8 @@ function assigneeLocation(item: any) {
             مسح الفلاتر
           </VBtn>
         </div>
-      </template>
-    </AppPageHeader>
+      </VCardText>
+    </VCard>
 
     <!-- بطاقات الإحصائيات -->
     <VRow class="mb-4">

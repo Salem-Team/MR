@@ -135,6 +135,7 @@ class Asset extends Model
         $this->assigned_at = now();
         $this->status = 'assigned';
         $this->save();
+        $this->logCustody('assigned', $userId, $notes);
 
         return $this;
     }
@@ -144,10 +145,12 @@ class Asset extends Model
      */
     public function unassign($notes = null)
     {
+        $previous = $this->assigned_to;
         $this->assigned_to = null;
         $this->assigned_at = null;
         $this->status = 'available';
         $this->save();
+        $this->logCustody('returned', $previous, $notes);
 
         return $this;
     }
@@ -161,7 +164,18 @@ class Asset extends Model
         $this->assigned_at = now();
         $this->status = 'assigned';
         $this->save();
+        $this->logCustody('transferred', $newUserId, $notes);
 
         return $this;
+    }
+
+    public function custodyLogs(): \Illuminate\Database\Eloquent\Relations\HasMany
+    {
+        return $this->hasMany(AssetCustodyLog::class)->latest('id');
+    }
+
+    private function logCustody(string $action, $userId, $notes): void
+    {
+        $this->custodyLogs()->create(['action' => $action, 'user_id' => $userId, 'performed_by' => auth()->id(), 'notes' => $notes]);
     }
 }

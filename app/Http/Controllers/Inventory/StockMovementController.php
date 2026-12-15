@@ -106,6 +106,7 @@ class StockMovementController extends Controller
             'warehouse_id' => 'nullable|exists:warehouses,id',
             'client_id' => ['nullable', 'integer', fn ($a, $v, $fail) => Client::whereKey($v)->exists() ?: $fail('العميل/المشروع غير موجود.')],
             'notes' => 'nullable|string',
+            'cost_center' => 'nullable|string|max:150',
         ], [
             'type.required' => 'نوع الحركة مطلوب.',
             'type.in' => 'نوع الحركة غير صالح.',
@@ -134,11 +135,14 @@ class StockMovementController extends Controller
 
         try {
             if ($validated['type'] === 'in') {
-                $this->warehouseService->addStock($item, (int) $validated['quantity'], $warehouseId, $notes);
+                $movement = $this->warehouseService->addStock($item, (int) $validated['quantity'], $warehouseId, $notes);
             } elseif ($validated['type'] === 'out') {
-                $this->warehouseService->removeStock($item, (int) $validated['quantity'], $warehouseId, $notes, $validated['client_id'] ?? null);
-            } elseif ($validated['type'] === 'adjustment') {
-                $this->warehouseService->adjustStock($item, (int) $validated['quantity'], $warehouseId, $notes);
+                $movement = $this->warehouseService->removeStock($item, (int) $validated['quantity'], $warehouseId, $notes, $validated['client_id'] ?? null);
+            } else {
+                $movement = $this->warehouseService->adjustStock($item, (int) $validated['quantity'], $warehouseId, $notes);
+            }
+            if (filled($validated['cost_center'] ?? null)) {
+                $movement->update(['cost_center' => trim($validated['cost_center'])]);
             }
         } catch (\InvalidArgumentException $e) {
             return back()->withInput()->withErrors(['quantity' => $e->getMessage()]);
@@ -165,6 +169,9 @@ class StockMovementController extends Controller
             return back()->withErrors(['error' => $e->getMessage()]);
         }
         $reverse->update(['reference_type' => 'stock_movement', 'reference_id' => $movement->id]);
+        if ($movement->reserved_consumed > 0 && $movement->client_id) {
+            app(\App\Services\Inventory\ReservationService::class)->restore($item->refresh(), (int) $item->warehouse?->tenant_id, $movement->client_id, (int) $movement->reserved_consumed);
+        }
 
         return back()->with('success', 'تم عكس الحركة بنجاح');
     }

@@ -125,7 +125,6 @@ function exportCsv() {
     <AppPageHeader
       variant="gradient"
       :title="`العملاء المحتملين من «${sectionDisplay}»`"
-      :subtitle="`الزوار الذين سجّلوا عبر زر «سجل معانا» في ${sectionDisplay}`"
       icon="tabler-user-plus"
     >
       <template #actions>

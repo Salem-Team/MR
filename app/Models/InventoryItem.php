@@ -12,6 +12,7 @@ class InventoryItem extends Model
 
     protected $fillable = [
         'warehouse_id',
+        'is_asset',
         'invoice_id',
         'name',
         'asset_tag',

@@ -97,7 +97,6 @@ const hasSearchNoHits = computed(() =>
       <AppPageHeader
         variant="gradient"
         title="ملف العهدة حسب الموظف"
-        subtitle="ملخص مالي موحّد لكل موظف: ما أُعيد وما صُرف والمتبقي — اختر موظفاً للتفصيل الكامل والمصروفات."
         icon="tabler-report-money"
       >
         <template #actions>

@@ -350,7 +350,6 @@ function switchTab(tab: string) {
     <div class="page-header-wrapper mb-2">
       <AppPageHeader
         title="سجل النظام والمراجعة"
-        subtitle="متابعة نشاط العملاء وسجل المراجعة، وسجل المصادقة (تفاصيل تسجيل الدخول عبر API: عنوان IP، المتصفح، الجلسات، والتنبيهات الأمنية)."
         icon="tabler-history"
       />
     </div>

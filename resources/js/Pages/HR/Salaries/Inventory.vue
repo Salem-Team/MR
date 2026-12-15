@@ -183,7 +183,6 @@ function deltaClass(n: number) {
     <AppPageHeader
       variant="gradient"
       title="جرد المرتبات"
-      :subtitle="`إجمالي المرتبات والاستحقاقات والخصومات لشهر ${periodLabel}`"
       icon="tabler-report-money"
       class="mb-5"
     >

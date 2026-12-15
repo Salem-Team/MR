@@ -44,7 +44,6 @@ const details = computed(() => [
       variant="gradient"
       class="inv-hero"
       :title="warehouse.name"
-      subtitle="تفاصيل المخزن"
       icon="tabler-building-warehouse"
     >
       <template #eyebrow>

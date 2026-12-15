@@ -68,12 +68,11 @@ class WarehouseService
                 'movement_date' => now(),
             ]);
 
-            // shortcut: صرف للعميل صاحب الحجز لا يمس الحجز (استهلاك الحجز عند التسليم قرار منتج مفتوح).
             $reservations = app(ReservationService::class);
-            $tenantId = (int) $item->warehouse?->tenant_id;
-            if (! $clientId || ! $reservations->materialsHolding($tenantId, $item->name, $item->unit)->contains('client_id', $clientId)) {
-                $reservations->trim($item);
+            if ($clientId && ($taken = $reservations->consume($item, (int) $item->warehouse?->tenant_id, $clientId, $quantity))) {
+                $movement->forceFill(['reserved_consumed' => $taken])->save();
             }
+            $reservations->trim($item);
 
             return $movement;
         });

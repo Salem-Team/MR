@@ -152,7 +152,7 @@ const dateColor = (d: string) => (new Date(d).getTime() - Date.now() < 7 * 864e5
   <Head title="نظرة عامة على العملاء" />
 
   <div class="crm-dash premium-page-container" dir="rtl">
-    <AppPageHeader variant="ink" title="نظرة عامة على العملاء" subtitle="أرقام العملاء والمتابعة في مكان واحد" icon="tabler-chart-bar">
+    <AppPageHeader variant="ink" title="نظرة عامة على العملاء" icon="tabler-chart-bar">
       <template #actions>
         <VBtn v-for="a in alerts" :key="a.label" :color="a.color" rounded="lg" :prepend-icon="a.icon" :href="a.href">
           {{ a.label }} {{ num(a.value) }}

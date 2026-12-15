@@ -52,7 +52,7 @@ const save = () => once(done => router.post('/technical-office', form.value, { .
 
   <div class="premium-page-container" dir="rtl">
     <div class="page-header-wrapper">
-      <AppPageHeader variant="gradient" icon="tabler-clipboard-list" title="المكتب الفني" subtitle="حصر الخامات ومطابقة التوفر وإعداد الدراسة الفنية للتنفيذ">
+      <AppPageHeader variant="gradient" icon="tabler-clipboard-list" title="المكتب الفني">
         <template v-if="can('add')" #actions>
           <VBtn variant="flat" color="white" prepend-icon="tabler-plus" @click="openDialog">إضافة طلب دراسة</VBtn>
         </template>

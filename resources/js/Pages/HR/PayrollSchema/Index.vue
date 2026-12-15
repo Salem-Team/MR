@@ -139,7 +139,6 @@ const emptyPayrollSchemaDescription = computed(() =>
     <AppPageHeader
       variant="gradient"
       title="قوالب سكيما المرتبات"
-      subtitle="عرّف عدة قوالب (بدلات، حوافز شهرية ثابتة، بنود تشجيعية، وقواعد خصم). الموظف يُربط بقالب أو بإعداد مخصص من شاشة إضافة/تعديل الموظف."
       icon="tabler-calculator"
     >
       <template #actions>

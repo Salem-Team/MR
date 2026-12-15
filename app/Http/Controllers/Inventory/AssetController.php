@@ -380,6 +380,13 @@ class AssetController extends Controller
                 ] : null,
             ],
             'users' => $users,
+            'custody_logs' => $asset->custodyLogs()->with('user:id,name')->limit(50)->get()->map(fn ($l) => [
+                'id' => $l->id,
+                'action' => $l->action,
+                'user' => $l->user?->name,
+                'notes' => $l->notes,
+                'at' => $l->created_at->format('Y-m-d H:i'),
+            ]),
         ]);
     }
 

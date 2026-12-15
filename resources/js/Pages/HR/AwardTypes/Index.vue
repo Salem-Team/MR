@@ -179,7 +179,6 @@ const headers = [
       <AppPageHeader
         variant="gradient"
         title="أنواع التقدير"
-        subtitle="تعرّف أنواع التقدير والمكافآت المستخدمة في الفلاتر ونماذج التقدير للموظفين."
         icon="tabler-rosette"
       >
         <template #actions>

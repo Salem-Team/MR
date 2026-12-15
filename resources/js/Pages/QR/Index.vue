@@ -144,7 +144,6 @@ function toggleStatus(qrId: number) {
     <AppPageHeader
       variant="gradient"
       title="رموز QR"
-      subtitle="إنشاء وإدارة رموز الاستجابة السريعة ومتابعة إحصائيات المسح"
       icon="tabler-qrcode"
     >
       <template #actions>

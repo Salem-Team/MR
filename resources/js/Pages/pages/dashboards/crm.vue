@@ -923,7 +923,6 @@ watch(() => [dashboardStore.startDate, dashboardStore.endDate], ([start, end]) =
       variant="gradient"
       class="mb-5 mb-sm-7 crm-page-hero crm-dashboard-hero"
       title="لوحة التحكم"
-      :subtitle="crmDashboardSubtitle"
       icon="tabler-layout-dashboard"
     >
       <template #title-append>

@@ -52,6 +52,7 @@ class InventoryReportController extends Controller
                     'assetStatuses' => [],
                 ],
                 'canSeePrice' => ! $request->user()->isMoneyBlind(),
+                'stats' => $this->stats($request),
             ]);
         }
 
@@ -78,6 +79,34 @@ class InventoryReportController extends Controller
             ],
             'canSeePrice' => ! $request->user()->isMoneyBlind(),
         ]);
+    }
+
+    /** ملخص أرقام المخزون لبطاقات الصفحة الرئيسية للتقارير. */
+    private function stats(Request $request): array
+    {
+        $user = $request->user();
+        $th = max(InventoryItem::lowStockThreshold() ?? 0, 0);
+        $since = now()->subDays(30)->startOfDay();
+        $items = $this->items();
+        $moves = StockMovement::query()->whereIn('item_id', $this->items()->select('id'))->where('movement_date', '>=', $since);
+        $assets = Asset::query()
+            ->whereHas('inventoryItem', fn ($i) => $i->where(fn ($w) => $w->whereNull('warehouse_id')->orWhereHas('warehouse')))
+            ->when($user->shouldLimitAssetsToAssignedOnly(), fn ($q) => $q->where('assigned_to', $user->id));
+
+        return [
+            'items' => (clone $items)->count(),
+            'units' => (int) (clone $items)->sum('quantity'),
+            'value' => $user->isMoneyBlind() ? null : round((float) (clone $items)->sum(\DB::raw('purchase_price * quantity')), 2),
+            'low' => (clone $items)->whereRaw('(quantity - COALESCE(reserved_quantity, 0)) <= ?', [$th])->count(),
+            'moves_30d' => (clone $moves)->count(),
+            'in_30d' => (int) (clone $moves)->where('type', StockMovement::TYPE_IN)->sum(\DB::raw('ABS(quantity)')),
+            'out_30d' => (int) (clone $moves)->where('type', StockMovement::TYPE_OUT)->sum(\DB::raw('ABS(quantity)')),
+            'supply_open' => SupplyOrder::query()->whereIn('status', ['requested', 'ordered'])->count(),
+            'supply_total' => SupplyOrder::query()->count(),
+            'assets' => (clone $assets)->count(),
+            'assets_assigned' => (clone $assets)->where('status', 'assigned')->count(),
+            'suppliers' => Supplier::query()->count(),
+        ];
     }
 
     public function export(Request $request)
@@ -182,11 +211,14 @@ class InventoryReportController extends Controller
 
     private function consumption(Request $request): array
     {
+        // الصرف المعكوس وحركات العكس ليست استهلاكاً.
         $q = StockMovement::query()->where('type', StockMovement::TYPE_OUT)
+            ->where(fn ($w) => $w->whereNull('reference_type')->orWhere('reference_type', '!=', 'stock_movement'))
+            ->whereNotExists(fn ($s) => $s->from('stock_movements as r')->where('r.reference_type', 'stock_movement')->whereColumn('r.reference_id', 'stock_movements.id'))
             ->when($request->filled('from'), fn ($q) => $q->whereDate('movement_date', '>=', $request->from))
             ->when($request->filled('to'), fn ($q) => $q->whereDate('movement_date', '<=', $request->to))
             ->when($request->filled('warehouse_id'), fn ($q) => $q->where('warehouse_id', (int) $request->warehouse_id))
-            ->selectRaw('client_id, item_id, SUM(quantity) as total_qty, COUNT(*) as moves')
+            ->selectRaw('client_id, item_id, SUM(ABS(quantity)) as total_qty, COUNT(*) as moves')
             ->groupBy('client_id', 'item_id')->orderBy('client_id')->orderBy('item_id');
         $cols = ['client' => 'المشروع/العميل', 'item' => 'الصنف', 'total_qty' => 'الكمية المصروفة', 'moves' => 'عدد الحركات'];
         $map = function (Collection $c) {

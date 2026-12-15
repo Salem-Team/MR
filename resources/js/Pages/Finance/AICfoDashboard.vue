@@ -133,7 +133,6 @@ function visitAlertAction(url: string) {
       variant="gradient"
       class="mb-4 mb-sm-6"
       title="الذكاء المالي"
-      subtitle="تحليل مالي مستمر، مراجعة تلقائية، وتوقعات وإشعارات استراتيجية."
       icon="tabler-brain"
     >
       <template #actions>

@@ -172,7 +172,6 @@ const emptyRoadmapsDescription = computed(() =>
       <AppPageHeader
         variant="gradient"
         title="الخرائط الزمنية"
-        subtitle="إدارة خرائط المشاريع والشركة، المراحل والمهام والتقدم."
         icon="tabler-map-2"
       >
         <template #actions>

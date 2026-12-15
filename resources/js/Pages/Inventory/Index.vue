@@ -332,7 +332,6 @@ function getConditionLabel(condition: string) {
       <AppPageHeader
         variant="gradient"
         title="الأصناف والخامات"
-        subtitle="إدارة أرصدة الأصناف، التصنيفات، وحالة التوفر في المخزون"
         icon="tabler-package"
       >
         <template #actions>

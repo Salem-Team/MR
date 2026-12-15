@@ -116,7 +116,6 @@ const emptyClientFilesDescription = computed(() =>
       <AppPageHeader
         variant="gradient"
         title="التسويات"
-        subtitle="ملفات العملاء وكشف الحساب (أتعاب + رسوم - الدفعة)"
         icon="tabler-file-report"
       >
         <template #actions>

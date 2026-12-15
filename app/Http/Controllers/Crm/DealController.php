@@ -51,12 +51,11 @@ class DealController extends Controller
             'delete' => 'crm.deals.delete',
         ]);
 
+        // formOptions يغذي نافذة «صفقة جديدة» داخل صفحة القائمة
         return Inertia::render('Crm/Deals/Index', [
+            ...$this->formOptions(),
             'deals' => $deals->through(fn (Deal $deal) => $this->serializeDeal($deal)),
             'filters' => $request->only(['search', 'stage', 'owner_id', 'client_id', 'sort', 'direction']),
-            'stages' => Deal::STAGES,
-            'owners' => $this->ownerQuery()->select('id', 'name')->orderBy('name')->get(),
-            'clients' => Client::select('id', 'name', 'company', 'sort_order')->registryOrdered()->limit(500)->get(),
             'can' => $can,
         ]);
     }

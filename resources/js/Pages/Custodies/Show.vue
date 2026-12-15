@@ -608,7 +608,6 @@ async function closeCustody() {
         variant="gradient"
         class="custody-show-app-header mb-1"
         :title="displayName"
-        :subtitle="custody.purpose || 'عهدة مالية'"
         icon="tabler-wallet"
       >
         <template #title-append>

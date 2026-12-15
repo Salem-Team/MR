@@ -34,7 +34,15 @@ const props = defineProps<{
     } | null
   }
   users: Array<{ id: number; name: string; email: string }>
+  custody_logs: Array<{ id: number; action: string; user: string | null; notes: string | null; at: string }>
 }>()
+
+// الإجراء يظهر بنص وأيقونة معاً (اللون وحده لا يكفي)
+const custodyMeta: Record<string, { label: string; icon: string; color: string }> = {
+  assigned: { label: 'تم التسليم', icon: 'tabler-user-plus', color: 'primary' },
+  returned: { label: 'تم الإرجاع', icon: 'tabler-arrow-back-up', color: 'success' },
+  transferred: { label: 'تم النقل', icon: 'tabler-arrows-exchange', color: 'warning' },
+}
 
 const assignForm = useForm({
   user_id: '',
@@ -166,7 +174,6 @@ async function deleteAsset() {
 
   <div class="show-page-layout" dir="rtl">
     <AppPageHeader
-      variant="ink"
       :title="`الأصل: ${asset.asset_tag}`"
       icon="tabler-device-desktop"
     >
@@ -260,6 +267,57 @@ async function deleteAsset() {
         </DsFieldList>
       </VCardText>
     </VCard>
+
+    <VCard class="mt-6">
+          <VCardItem title="سجل العهدة" subtitle="من استلم الأصل ومن سلّمه ومتى" />
+          <VCardText>
+            <p
+              v-if="!custody_logs.length"
+              class="text-body-1 text-medium-emphasis mb-0"
+            >
+              لا توجد حركات بعد. أول تسليم لموظف سيظهر هنا.
+            </p>
+            <VTimeline
+              v-else
+              side="end"
+              density="compact"
+              align="start"
+              truncate-line="both"
+            >
+              <VTimelineItem
+                v-for="log in custody_logs"
+                :key="log.id"
+                :dot-color="(custodyMeta[log.action] || custodyMeta.assigned).color"
+                size="small"
+              >
+                <template #icon>
+                  <VIcon
+                    :icon="(custodyMeta[log.action] || custodyMeta.assigned).icon"
+                    size="16"
+                  />
+                </template>
+                <div class="d-flex flex-wrap align-center gap-2">
+                  <span class="text-body-1 font-weight-medium">
+                    {{ (custodyMeta[log.action] || custodyMeta.assigned).label }}
+                  </span>
+                  <span
+                    v-if="log.user"
+                    class="text-body-1"
+                  >{{ log.action === 'returned' ? 'من' : 'إلى' }} {{ log.user }}</span>
+                </div>
+                <p class="text-caption text-medium-emphasis mb-0">
+                  {{ log.at }}
+                </p>
+                <p
+                  v-if="log.notes"
+                  class="text-body-2 mb-0 mt-1"
+                >
+                  {{ log.notes }}
+                </p>
+              </VTimelineItem>
+            </VTimeline>
+          </VCardText>
+        </VCard>
 
     <!-- Assign Dialog -->
     <VDialog

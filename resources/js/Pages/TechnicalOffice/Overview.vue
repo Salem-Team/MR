@@ -29,7 +29,7 @@ const statusOf = (r: { materials_count: number; shortage_count: number }) => !r.
 
   <div class="to-overview premium-page-container" dir="rtl">
     <div class="page-header-wrapper">
-      <AppPageHeader variant="gradient" title="نظرة عامة على المكتب الفني" subtitle="الطلبات المنتظرة، الخامات الناقصة، وأوامر التوريد" icon="tabler-layout-dashboard">
+      <AppPageHeader variant="gradient" title="نظرة عامة على المكتب الفني" icon="tabler-layout-dashboard">
         <template #actions>
           <VBtn variant="flat" color="white" prepend-icon="tabler-clipboard-list" @click="router.visit('/technical-office')">طلبات الدراسة</VBtn>
         </template>

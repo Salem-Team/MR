@@ -120,7 +120,6 @@ const emptyAppreciationsDescription = computed(() =>
   <div class="enterprise-dashboard" dir="rtl">
     <AppPageHeader
       title="الحوافز والتقدير"
-      subtitle="عرض وإدارة التقدير والحوافز للموظفين."
       icon="tabler-award"
     >
       <template #actions>

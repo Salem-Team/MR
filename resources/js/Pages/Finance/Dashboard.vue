@@ -182,7 +182,6 @@ function getTransactionColor(type: string) {
       variant="gradient"
       class="finance-dashboard-header mb-4 mb-sm-6"
       title="المركز المالي الاستراتيجي"
-      :subtitle="`${greeting} — إليك ملخص حي للنقدية والعمليات.`"
       icon="tabler-building-bank"
     >
       <template #title-append>

@@ -561,7 +561,6 @@ function toggleQualifiedOnly() {
       <AppPageHeader
         variant="gradient"
         title="إدارة العملاء"
-        subtitle="عرض وإدارة قاعدة بيانات العملاء والشركات"
         icon="tabler-users"
       >
         <template #actions>

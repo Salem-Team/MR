@@ -9,7 +9,7 @@ use Illuminate\Validation\Rule;
 
 class ClientMaterialService
 {
-    public function dataFrom(array $input, StockAvailability $stock, Client $client): array
+    public function dataFrom(array $input, StockAvailability $stock, Client $client, int $delivered = 0): array
     {
         $data = Validator::make($input, [
             'name' => ['required', 'string', 'max:255'],
@@ -22,7 +22,7 @@ class ClientMaterialService
 
         // المخزون وحده يحدد المتاح والحالة؛ صنف غير موجود = غير متوفر.
         $qty = $stock->availableQty($data['name'], $data['unit'], (int) $client->tenant_id, isset($data['warehouse_id']) ? (int) $data['warehouse_id'] : null) ?? 0;
-        $data['available_qty'] = min($qty, (float) $data['quantity']);
+        $data['available_qty'] = min($qty + $delivered, (float) $data['quantity']); // المسلَّم للعميل متوفر له
         $data['availability'] = $data['available_qty'] <= 0 ? 'unavailable' : ($data['available_qty'] >= $data['quantity'] ? 'available' : 'partial');
 
         return $data;

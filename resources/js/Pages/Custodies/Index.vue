@@ -306,7 +306,6 @@ function custodyMetaLine(item: any): string {
       <AppPageHeader
         variant="gradient"
         title="إدارة العهد المالية"
-        subtitle="عرض عهد الموظفين: المبلغ، المصروف، المتبقي، تاريخ الإعطاء والتجديد"
         icon="tabler-wallet"
       >
         <template #actions>

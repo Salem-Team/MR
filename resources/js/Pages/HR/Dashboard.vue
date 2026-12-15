@@ -176,7 +176,6 @@ const rankColors = ['warning', 'secondary', 'primary', 'primary', 'primary']
     <AppPageHeader
       variant="gradient"
       title="لوحة الموارد البشرية"
-      subtitle="نظرة شاملة على الموظفين، الحضور، الإجازات والأداء"
       icon="tabler-users"
       class="mb-4 mb-md-6"
     >
