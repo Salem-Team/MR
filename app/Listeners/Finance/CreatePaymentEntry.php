@@ -11,6 +11,9 @@ class CreatePaymentEntry implements ShouldQueue
 {
     use InteractsWithQueue;
 
+    /** لا يعمل العامل قبل حفظ الدفعة المسجلة داخل معاملة. */
+    public $afterCommit = true;
+
     protected AutoEntryService $autoEntryService;
 
     /**

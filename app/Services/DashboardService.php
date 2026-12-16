@@ -1095,6 +1095,8 @@ class DashboardService
             'moderator' => 'مشرف تسويق',
             'technical_office' => 'مكتب فني',
             'site_engineer' => 'مهندس موقع',
+            'owner_secretary' => 'سكرتيرة المالك',
+            'designer_3d' => 'مصمم 3D',
             'accountant' => 'محاسب',
             default => 'مستخدم',
         };

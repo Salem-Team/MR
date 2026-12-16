@@ -60,7 +60,7 @@ class ClientShowAssignmentsTest extends TestCase
 
         $p = $this->props($admin, $c);
 
-        $this->assertSame(['data', 'booking', 'visit', 'materials', 'offer'], $p['visible_stages']);
+        $this->assertSame(['data', 'booking', 'visit', 'meeting', 'price3d', 'design3d', 'materials', 'offer'], $p['visible_stages']);
         $this->assertSame(['data', 'booking'], array_column($p['workflow']['assignments'], 'stage'));
         $this->assertSame($sales->name, $p['workflow']['assignments'][1]['user']);
         $this->assertNotNull($p['workflow']['assignments'][0]['completed_at']);

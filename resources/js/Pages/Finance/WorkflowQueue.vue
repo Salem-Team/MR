@@ -2,11 +2,13 @@
 import { Head, router } from '@inertiajs/vue3'
 
 defineProps<{
+  visitFees: Array<{ id: number; client: string; amount: number; engineer: string | null }>
   clients: Array<{
     id: number
     name: string
     received_at: string | null
     officer: string | null
+    cost_type: string | null
     materials: Array<{ id: number; name: string; unit: string; quantity: number; availability: string }>
     supply_orders: Array<{ id: number; number: string; status: string }>
   }>
@@ -21,6 +23,11 @@ const STATUS: Record<string, { label: string; color: string }> = {
 
 const move = (id: number, action: 'order' | 'receive') =>
   router.patch(`/finance/supply-orders/${id}/${action}`, {}, { preserveScroll: true })
+
+const confirmFee = (f: { id: number; client: string; amount: number }) => {
+  if (confirm(`استلمت ${f.amount} ج.م رسوم معاينة العميل «${f.client}»؟`))
+    router.post(`/finance/visit-fees/${f.id}/confirm`, { amount: f.amount }, { preserveScroll: true, onError: e => alert(Object.values(e)[0]) })
+}
 </script>
 
 <template>
@@ -28,6 +35,24 @@ const move = (id: number, action: 'order' | 'receive') =>
 
   <div class="premium-page-container" dir="rtl">
     <h1 class="text-h4 font-weight-bold mb-6">طلبات المالية</h1>
+
+    <VCard v-if="visitFees.length" title="رسوم معاينة بانتظار الاستلام" class="mb-6">
+      <VTable>
+        <thead>
+          <tr><th>العميل</th><th>المبلغ مع المهندس</th><th>المبلغ (ج.م)</th><th /></tr>
+        </thead>
+        <tbody>
+          <tr v-for="f in visitFees" :key="f.id">
+            <td>{{ f.client }}</td>
+            <td>{{ f.engineer ?? '—' }}</td>
+            <td>{{ f.amount }}</td>
+            <td class="text-end">
+              <VBtn size="small" color="success" variant="tonal" @click="confirmFee(f)">استلمت المبلغ</VBtn>
+            </td>
+          </tr>
+        </tbody>
+      </VTable>
+    </VCard>
 
     <VCard title="أوامر التوريد" class="mb-6">
       <VTable>
@@ -52,19 +77,20 @@ const move = (id: number, action: 'order' | 'receive') =>
     <VCard title="عملاء مرحلة العرض والعقد">
       <VTable>
         <thead>
-          <tr><th>العميل</th><th>تاريخ الاستلام</th><th>المكتب الفني</th><th>الخامات</th><th>أوامر التوريد</th></tr>
+          <tr><th>العميل</th><th>تاريخ الاستلام</th><th>المكتب الفني</th><th>طريقة التسعير</th><th>الخامات</th><th>أوامر التوريد</th></tr>
         </thead>
         <tbody>
           <tr v-for="c in clients" :key="c.id">
             <td><a :href="`/clients/${c.id}`">{{ c.name }}</a></td>
             <td>{{ c.received_at }}</td>
             <td>{{ c.officer }}</td>
+            <td>{{ c.cost_type ?? '—' }}</td>
             <td>{{ c.materials.map((m) => `${m.name} (${m.quantity} ${m.unit})`).join('، ') }}</td>
             <td>
               <VChip v-for="o in c.supply_orders" :key="o.id" :color="STATUS[o.status]?.color" size="small" class="me-1">{{ o.number }} - {{ STATUS[o.status]?.label }}</VChip>
             </td>
           </tr>
-          <tr v-if="!clients.length"><td colspan="5" class="text-center text-medium-emphasis pa-6">لا يوجد عملاء في مرحلتك</td></tr>
+          <tr v-if="!clients.length"><td colspan="6" class="text-center text-medium-emphasis pa-6">لا يوجد عملاء في مرحلتك</td></tr>
         </tbody>
       </VTable>
     </VCard>

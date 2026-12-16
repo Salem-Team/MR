@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Models\Asset;
 use App\Models\Client;
+use App\Models\ClientMaterialReturn;
 use App\Models\InventoryItem;
 use App\Models\Role;
 use App\Models\StockMovement;
@@ -73,6 +74,37 @@ class InventoryReportsTest extends TestCase
     }
 
     #[Test]
+    public function returns_appear_in_report_and_dashboard(): void
+    {
+        $u = $this->user();
+        $client = Client::create(['tenant_id' => $this->tid, 'name' => 'عميل', 'email' => 'r@b.test', 'status' => 'prospect']);
+        $base = ['tenant_id' => $this->tid, 'client_id' => $client->id, 'name' => 'خشب', 'unit' => 'م'];
+        ClientMaterialReturn::create($base + ['type' => 'returned', 'quantity' => 4, 'warehouse_id' => $this->wh->id]);
+        ClientMaterialReturn::create($base + ['type' => 'external', 'quantity' => 9]);
+
+        $this->assertSame(2, $this->props($u, 'report=returns')['rows']['total']);
+        $this->assertSame(4, $this->props($u, 'report=returns&status=returned')['rows']['data'][0]['quantity']);
+
+        $dash = $this->actingAs($u)->get('/inventory')->assertOk()->viewData('page')['props'];
+        $this->assertSame(2, $dash['kpis']['returns']);
+        $this->assertSame(4, $dash['kpis']['returned_qty']);
+        $this->assertCount(2, $dash['recentReturns']);
+    }
+
+    #[Test]
+    public function deleted_item_keeps_its_name_in_recent_movements(): void
+    {
+        $u = $this->user();
+        StockMovement::create(['tenant_id' => $this->tid, 'warehouse_id' => $this->wh->id, 'item_id' => $this->item->id, 'type' => 'out', 'quantity' => -1, 'previous_quantity' => 4, 'new_quantity' => 3, 'movement_date' => now()]);
+        $this->item->delete();
+        $this->wh->delete();
+
+        $dash = $this->actingAs($u)->get('/inventory')->assertOk()->viewData('page')['props'];
+        $this->assertSame('=cmd|calc', $dash['recentMovements'][0]['item']);
+        $this->assertSame($this->wh->name, $dash['recentMovements'][0]['warehouse']);
+    }
+
+    #[Test]
     public function hub_mode_without_report_query(): void
     {
         $props = $this->actingAs($this->user())->get('/inventory/reports')->assertOk()->viewData('page')['props'];
@@ -139,7 +171,7 @@ class InventoryReportsTest extends TestCase
         $this->actingAs($u)->put("/inventory/items/{$this->item->id}", ['name' => 'س', 'category' => 'ك', 'quantity' => 3, 'is_asset' => true])->assertSessionHasNoErrors();
         $this->assertTrue((bool) $this->item->fresh()->is_asset);
 
-        $this->actingAs($u)->post('/inventory/warehouses/movements', ['type' => 'out', 'item_id' => $this->item->id, 'quantity' => 1, 'cost_center' => ' مشروع أ '])->assertSessionHasNoErrors();
+        $this->actingAs($u)->post('/inventory/warehouses/movements', ['type' => 'out', 'item_id' => $this->item->id, 'quantity' => 1, 'cost_center' => ' مشروع أ ', 'client_id' => \App\Models\Client::create(['name' => 'عميل', 'phone' => '0100'])->id])->assertSessionHasNoErrors();
         $this->assertSame('مشروع أ', StockMovement::latest('id')->first()->cost_center);
     }
 }

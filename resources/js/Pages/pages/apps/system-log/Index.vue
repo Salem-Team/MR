@@ -100,6 +100,7 @@ const activityActionLabels: Record<string, string> = {
   client_updated: 'تحديث عميل',
   client_deleted: 'حذف عميل',
   document_uploaded: 'رفع مستند',
+  document_reviewed: 'رد العميل على التصميم',
   document_deleted: 'حذف مستند',
   contract_created: 'إنشاء عقد',
   contract_updated: 'تحديث عقد',

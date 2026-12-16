@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Inventory;
 use App\Http\Controllers\Controller;
 use App\Models\Asset;
 use App\Models\Client;
+use App\Models\ClientMaterialReturn;
 use App\Models\InventoryItem;
 use App\Models\StockMovement;
 use App\Models\Supplier;
@@ -18,7 +19,7 @@ use Illuminate\Support\Collection;
 use Inertia\Inertia;
 use Inertia\Response as InertiaResponse;
 
-/** صفحة تقارير المخزون: ستة تقارير بنفس المرشحات في العرض والتصدير. */
+/** صفحة تقارير المخزون: سبعة تقارير بنفس المرشحات في العرض والتصدير. */
 class InventoryReportController extends Controller
 {
     public const REPORTS = [
@@ -28,6 +29,7 @@ class InventoryReportController extends Controller
         'supply' => 'أوامر التوريد',
         'consumption' => 'استهلاك المشاريع',
         'assets' => 'الأصول والعهد',
+        'returns' => 'المرتجعات',
     ];
 
     private const EXPORT_LIMIT = 10000; // shortcut: سقف صفوف التصدير، حوّله لتدفق chunked عند الحاجة لأكثر
@@ -50,6 +52,7 @@ class InventoryReportController extends Controller
                     'employees' => [],
                     'supplyStatuses' => [],
                     'assetStatuses' => [],
+                    'returnTypes' => [],
                 ],
                 'canSeePrice' => ! $request->user()->isMoneyBlind(),
                 'stats' => $this->stats($request),
@@ -77,6 +80,7 @@ class InventoryReportController extends Controller
                 'employees' => $report === 'assets' ? User::query()->where('tenant_id', $tid)->orderBy('name')->get(['id', 'name']) : [],
                 'supplyStatuses' => ['requested' => 'مطلوب', 'ordered' => 'تم الطلب', 'received' => 'تم الاستلام', 'cancelled' => 'ملغي'],
                 'assetStatuses' => ['available' => 'متاح', 'assigned' => 'مسلّم', 'maintenance' => 'صيانة', 'out_of_order' => 'خارج الخدمة', 'broken' => 'تالف', 'retired' => 'مُخرج'],
+                'returnTypes' => ClientMaterialReturn::TYPES,
             ],
             'canSeePrice' => ! $request->user()->isMoneyBlind(),
         ]);
@@ -151,7 +155,7 @@ class InventoryReportController extends Controller
         $its = InventoryItem::query()->whereIn('id', $mostMoved->pluck('item_id'))->get(['id', 'name', 'image'])->keyBy('id');
         $mostMovedOut = $mostMoved->map(fn ($r) => ['id' => $r->item_id, 'name' => $its[$r->item_id]->name ?? '-', 'image' => $its[$r->item_id]->image ?? null, 'count' => (int) $r->c])->all();
 
-        $latest = StockMovement::query()->with(['item:id,name', 'warehouse:id,name', 'client:id,name', 'user:id,name'])
+        $latest = StockMovement::query()->with(['item' => fn ($q) => $q->withTrashed()->select('id', 'name'), 'warehouse:id,name', 'client:id,name', 'user:id,name'])
             ->whereIn('item_id', $this->items()->select('id'))->orderByDesc('movement_date')->orderByDesc('id')->limit(5)->get()
             ->map(fn (StockMovement $m) => ['id' => $m->id, 'item_id' => $m->item_id, 'date' => $m->movement_date?->format('Y/m/d H:i'), 'type' => $m->type, 'type_label' => $labels[$m->type] ?? $m->type,
                 'item' => $m->item?->name, 'qty' => abs((int) $m->quantity), 'warehouse' => $m->warehouse?->name, 'project' => $m->client?->name, 'user' => $m->user?->name])->all();
@@ -201,6 +205,7 @@ class InventoryReportController extends Controller
             'supply' => $this->supply($request),
             'consumption' => $this->consumption($request),
             'assets' => $this->assets($request),
+            'returns' => $this->returns($request),
         };
     }
 
@@ -288,6 +293,22 @@ class InventoryReportController extends Controller
 
             return $c->map(fn ($m) => ['client' => $clients[$m->client_id] ?? 'بدون عميل', 'item' => $items[$m->item_id] ?? '-', 'total_qty' => (int) $m->total_qty, 'moves' => (int) $m->moves]);
         };
+
+        return [$q, $cols, $map];
+    }
+
+    private function returns(Request $request): array
+    {
+        $types = ClientMaterialReturn::TYPES;
+        $q = ClientMaterialReturn::query()->with(['client:id,name', 'warehouse:id,name', 'user:id,name'])
+            ->when(isset($types[$request->status]), fn ($q) => $q->where('type', $request->status))
+            ->when($request->filled('warehouse_id'), fn ($q) => $q->where('warehouse_id', (int) $request->warehouse_id))
+            ->when($request->filled('from'), fn ($q) => $q->whereDate('created_at', '>=', $request->from))
+            ->when($request->filled('to'), fn ($q) => $q->whereDate('created_at', '<=', $request->to))
+            ->orderByDesc('id');
+        $cols = ['date' => 'التاريخ', 'client' => 'العميل', 'item' => 'الخامة', 'quantity' => 'الكمية', 'unit' => 'الوحدة', 'type' => 'النوع', 'warehouse' => 'المخزن', 'user' => 'المستخدم', 'note' => 'ملاحظة'];
+        $map = fn (Collection $c) => $c->map(fn (ClientMaterialReturn $r) => ['id' => $r->id, 'date' => $r->created_at?->format('Y-m-d'), 'client' => $r->client?->name, 'item' => $r->name,
+            'quantity' => $r->quantity, 'unit' => $r->unit, 'type' => $types[$r->type] ?? $r->type, 'warehouse' => $r->warehouse?->name, 'user' => $r->user?->name, 'note' => $r->note]);
 
         return [$q, $cols, $map];
     }

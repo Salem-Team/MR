@@ -15,7 +15,7 @@ use Inertia\Response as InertiaResponse;
 class SupplyOrderController extends Controller
 {
     /** أوامر مفتوحة أقدم من هذا تُحسب «متأخرة» في لوحة أوامر التوريد. */
-    private const DELAYED_AFTER_DAYS = 7;
+    public const DELAYED_AFTER_DAYS = 7;
 
     public function index(Request $request): InertiaResponse
     {

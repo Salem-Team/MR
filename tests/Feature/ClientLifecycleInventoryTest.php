@@ -72,10 +72,23 @@ class ClientLifecycleInventoryTest extends TestCase
         $this->actingAs($sales, 'web')->postJson(route('clients.workflow.complete', $c), ['stage' => 'booking'])->assertStatus(422);
         $this->actingAs($sales, 'web')->postJson(route('clients.workflow.complete', $c), ['stage' => 'booking', 'visit_at' => '2027-02-01 10:00'])->assertSessionHasNoErrors();
 
-        // 3) معاينة وتصميم (gate: ملف 2D/3D)
+        // 3) معاينة وتصميم (gate: موافقة العميل على 2D)
         $this->actingAs($eng, 'web')->postJson(route('clients.workflow.complete', $c), ['stage' => 'visit'])->assertStatus(422);
-        ClientDocument::create(['client_id' => $c->id, 'tenant_id' => $this->tenant, 'name' => 'x', 'filename' => 'x', 'original_filename' => 'x', 'file_path' => 'x', 'file_size' => 1, 'mime_type' => 'image/png', 'file_type' => '3d', 'uploaded_by' => $eng->id]);
+        ClientDocument::create(['client_id' => $c->id, 'tenant_id' => $this->tenant, 'name' => 'x', 'filename' => 'x', 'original_filename' => 'x', 'file_path' => 'x', 'file_size' => 1, 'mime_type' => 'image/png', 'file_type' => '2d', 'review_status' => 'approved', 'uploaded_by' => $eng->id]);
+        $wf->waiveVisitFee($c, $admin);
         $this->actingAs($eng, 'web')->postJson(route('clients.workflow.complete', $c), ['stage' => 'visit'])->assertSessionHasNoErrors();
+
+        // اجتماع المالك (gate: الموعد وطريقة التسعير)
+        $this->actingAs($admin, 'web')->post("/leads/{$c->id}/workflow/meeting", ['meeting_at' => '2027-02-05 10:00', 'cost_type' => 'boq'])->assertSessionHasNoErrors();
+        $this->actingAs($admin, 'web')->postJson(route('clients.workflow.complete', $c), ['stage' => 'meeting'])->assertSessionHasNoErrors();
+
+        // سعر 3D ثم تصميمه (gate: الدفع ثم موافقة العميل)
+        \App\Models\Finance\FiscalPeriod::create(['tenant_id' => $c->tenant_id, 'period_name' => 'now', 'start_date' => now()->startOfMonth(), 'end_date' => now()->endOfMonth(), 'fiscal_year' => now()->year, 'period_number' => now()->month, 'status' => 'Open']);
+        $wf->recordPrice3d($c, 100, $admin);
+        $wf->payPrice3d($c, 100, $admin);
+        $this->actingAs($admin, 'web')->postJson(route('clients.workflow.complete', $c), ['stage' => 'price3d'])->assertSessionHasNoErrors();
+        ClientDocument::create(['client_id' => $c->id, 'tenant_id' => $c->tenant_id, 'name' => 'x', 'filename' => 'x', 'original_filename' => 'x', 'file_path' => 'x', 'file_size' => 1, 'mime_type' => 'image/png', 'file_type' => 'تصميم 3D', 'review_status' => 'approved', 'uploaded_by' => $eng->id]);
+        $this->actingAs($admin, 'web')->postJson(route('clients.workflow.complete', $c), ['stage' => 'design3d'])->assertSessionHasNoErrors();
 
         // 4) الخامات: المكتب الفني (gate: خامة واحدة على الأقل ثم ربط الناقص بأمر)
         $this->actingAs($tech, 'web')->post("/technical-office/{$c->id}/complete")->assertSessionHasErrors('stage');

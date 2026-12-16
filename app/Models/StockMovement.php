@@ -71,7 +71,7 @@ class StockMovement extends Model
 
     public function warehouse(): BelongsTo
     {
-        return $this->belongsTo(Warehouse::class);
+        return $this->belongsTo(Warehouse::class)->withTrashed(); // history keeps the name of a deleted warehouse
     }
 
     public function item(): BelongsTo

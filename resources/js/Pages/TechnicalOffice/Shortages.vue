@@ -4,6 +4,7 @@ import { Head, router } from '@inertiajs/vue3'
 import { computed, ref, watch } from 'vue'
 import AppPageHeader from '@/components/AppPageHeader.vue'
 import TechnicalOfficeImportButton from '@/components/TechnicalOfficeImportButton.vue'
+import InventoryPagination from '@/components/inventory/InventoryPagination.vue'
 import { useBusy } from '@/composables/useBusy'
 import { useDialog } from '@/composables/useDialog'
 import { usePermission } from '@/composables/usePermission'
@@ -13,7 +14,7 @@ const can = (a: string) => hasAnyPermission(['workflow.materials.manage', `workf
 
 const props = defineProps<{
   shortages: Array<{ id: number; client_id: number; client: string | null; name: string; unit: string; quantity: number; missing: number; order_number: string | null; order_status: string | null }>
-  orders: Array<{ id: number; number: string; client_id: number; client: string | null; status: string; can_act: boolean; can_edit: boolean; materials_count: number; requested_at: string | null; received_at: string | null; notes: string | null; materials: Array<{ id: number; name: string; unit: string; qty: number }> }>
+  orders: Array<{ id: number; number: string; client_id: number; client: string | null; status: string; supplier: string | null; is_delayed: boolean; can_act: boolean; can_edit: boolean; materials_count: number; requested_at: string | null; received_at: string | null; notes: string | null; materials: Array<{ id: number; name: string; unit: string; qty: number }> }>
   tab: 'shortages' | 'orders'
   clients: Array<{ id: number; name: string }>
   stockItems: StockOption[]
@@ -29,6 +30,54 @@ const STATUS: Record<string, { label: string; color: string }> = {
   received: { label: 'تم الاستلام', color: 'success' },
   cancelled: { label: 'ملغي', color: 'secondary' },
 }
+
+// قائمة أوامر التوريد: نفس شكل صفحة المخزون، والفلترة على المتصفح
+// shortcut: الخادم يرسل أحدث ٢٠٠ أمر فقط فالبحث والعدادات عليها؛ عند تجاوزها ننقلها للخادم
+const nf = new Intl.NumberFormat('ar-EG')
+const ORDER_ICON: Record<string, string> = { requested: 'tabler-clock', ordered: 'tabler-truck-delivery', received: 'tabler-circle-check', cancelled: 'tabler-x' }
+const orderMeta = (o: { status: string; is_delayed: boolean }) => o.is_delayed
+  ? { label: 'متأخر', color: 'error', icon: 'tabler-clock-exclamation' }
+  : { label: o.status === 'ordered' ? 'قيد التوريد' : STATUS[o.status]?.label, color: STATUS[o.status]?.color, icon: ORDER_ICON[o.status] }
+const isOpenStatus = (s: string) => ['requested', 'ordered'].includes(s)
+const matchStatus = (o: (typeof props.orders)[number], f: string) =>
+  f === 'delayed' ? o.is_delayed : f === 'in_progress' ? isOpenStatus(o.status) && !o.is_delayed : o.status === f
+const search = ref<string | null>('')
+const statusFilter = ref('')
+const showFilters = ref(false)
+const page = ref(1)
+watch([search, statusFilter], () => { page.value = 1 })
+const statusItems = [
+  { title: 'الكل', value: '' }, { title: 'مطلوب', value: 'requested' }, { title: 'قيد التوريد', value: 'in_progress' },
+  { title: 'تم الطلب', value: 'ordered' }, { title: 'تم الاستلام', value: 'received' }, { title: 'متأخرة', value: 'delayed' }, { title: 'ملغي', value: 'cancelled' },
+]
+const kpis = computed(() => {
+  const count = (f: string) => props.orders.filter(o => matchStatus(o, f)).length
+  return [
+    { key: '', title: 'إجمالي الأوامر', value: props.orders.filter(o => o.status !== 'cancelled').length },
+    { key: 'received', title: 'تم الاستلام', value: count('received') },
+    { key: 'in_progress', title: 'قيد التوريد', value: count('in_progress') },
+    { key: 'delayed', title: 'متأخرة', value: count('delayed') },
+  ]
+})
+const hasFilters = computed(() => !!(search.value?.trim() || statusFilter.value))
+const resetFilters = () => { search.value = ''; statusFilter.value = '' }
+const filteredOrders = computed(() => {
+  const q = search.value?.trim().toLowerCase()
+  return props.orders.filter(o => (!statusFilter.value || matchStatus(o, statusFilter.value))
+    && (!q || [o.number, o.client, o.supplier, ...o.materials.map(m => m.name)].some(t => t?.toLowerCase().includes(q))))
+})
+const pages = computed(() => Math.max(1, Math.ceil(filteredOrders.value.length / 15)))
+watch(pages, v => { if (page.value > v) page.value = v })
+const orderHeaders = [
+  { title: '#', key: 'index', sortable: false, width: '56px' },
+  { title: 'رقم الأمر', key: 'number' },
+  { title: 'التاريخ', key: 'requested_at' },
+  { title: 'عدد الأصناف', key: 'materials_count' },
+  { title: 'المورد', key: 'supplier' },
+  { title: 'العميل', key: 'client' },
+  { title: 'الحالة', key: 'status' },
+  { title: 'الإجراءات', key: 'actions', sortable: false, align: 'center' as const },
+]
 
 const { busy, once } = useBusy()
 const setStatus = (id: number, status: 'cancelled' | 'received') =>
@@ -143,39 +192,80 @@ const saveEdit = () => once(done => router.put(`/technical-office/supply-orders/
     </VCard>
 
     <VCard v-else>
-      <div class="d-flex flex-wrap align-center gap-3 pa-3">
+      <div class="orders-toolbar d-flex flex-wrap align-center gap-3 pa-3">
         <div class="d-flex align-center gap-2 me-auto">
           <VIcon icon="tabler-table" color="primary" />
-          <h2 class="text-h6 font-weight-bold mb-0">أوامر التوريد</h2>
+          <h2 class="text-h6 font-weight-bold mb-0">قائمة أوامر التوريد</h2>
         </div>
+        <VTextField v-model="search" placeholder="بحث برقم الأمر أو العميل أو المورد أو الصنف..." aria-label="بحث في أوامر التوريد" prepend-inner-icon="tabler-search" hide-details density="compact" variant="outlined" rounded="lg" class="orders-toolbar__search" clearable />
+        <VBadge :model-value="!!statusFilter" :content="1" color="error">
+          <VBtn variant="tonal" color="secondary" prepend-icon="tabler-filter" :aria-expanded="showFilters" aria-controls="orders-filter-panel" @click="showFilters = !showFilters">فلاتر</VBtn>
+        </VBadge>
         <VBtn v-if="can('export')" variant="outlined" color="secondary" prepend-icon="tabler-file-export" href="/technical-office/supply-orders/export">تصدير Excel</VBtn>
         <TechnicalOfficeImportButton v-if="can('import')" url="/technical-office/supply-orders/import" template-url="/technical-office/supply-orders/template" />
       </div>
       <VDivider />
-      <VTable v-mobile-cards>
-        <thead>
-          <tr><th>رقم الأمر</th><th>العميل</th><th>عدد الخامات</th><th>تاريخ الطلب</th><th>الحالة</th><th>الإجراء</th></tr>
-        </thead>
-        <tbody>
-          <tr v-for="o in orders" :key="o.id">
-            <td>{{ o.number }}</td><td>{{ o.client }}</td><td>{{ o.materials_count }}</td><td>{{ o.requested_at }}</td>
-            <td>
-              <VChip :color="STATUS[o.status]?.color" size="small">{{ STATUS[o.status]?.label }}</VChip>
-              <div v-if="o.received_at" class="text-caption text-medium-emphasis">{{ o.received_at }}</div>
-            </td>
-            <td>
-              <!-- نفس الأيقونات في كل صف؛ غير المتاح باهت والسبب في التلميح (على span لأن الزر المعطل لا يظهره) -->
-              <div class="d-flex flex-nowrap justify-center gap-1">
-                <span title="عرض"><VBtn icon="tabler-eye" size="small" variant="text" :aria-label="`عرض ${o.number}`" @click="viewing = o" /></span>
-                <span :title="o.can_edit && can('add') ? 'تعديل' : 'لا يمكن التعديل'"><VBtn icon="tabler-edit" size="small" variant="text" :disabled="!(o.can_edit && can('add'))" :aria-label="`تعديل ${o.number}`" @click="openEdit(o)" /></span>
-                <span :title="receiveTitle(o)"><VBtn icon="tabler-package-import" size="small" variant="text" color="success" :disabled="busy || !receiveMode(o)" :aria-label="`${receiveTitle(o)} ${o.number}`" @click="receive(o)" /></span>
-                <span :title="canCancel(o) ? 'إلغاء الأمر' : 'لا يمكن الإلغاء'"><VBtn icon="tabler-x" size="small" variant="text" color="error" :disabled="busy || !canCancel(o)" :aria-label="`إلغاء ${o.number}`" @click="cancel(o)" /></span>
-              </div>
-            </td>
-          </tr>
-          <tr v-if="!orders.length"><td colspan="6" class="text-center text-medium-emphasis pa-6">لا توجد أوامر توريد</td></tr>
-        </tbody>
-      </VTable>
+      <div v-show="showFilters" id="orders-filter-panel">
+        <div class="pa-3">
+          <VSelect v-model="statusFilter" :items="statusItems" aria-label="الحالة" hide-details density="compact" variant="outlined" rounded="lg" style="max-inline-size: 200px" />
+        </div>
+        <VDivider />
+      </div>
+      <div v-if="hasFilters" class="d-flex flex-wrap align-center gap-2 ma-3 pa-2 border border-dashed rounded-lg">
+        <span class="text-caption font-weight-bold">الفلاتر المطبقة:</span>
+        <VChip v-if="search?.trim()" size="small" closable color="primary" variant="tonal" prepend-icon="tabler-search" @click:close="search = ''">بحث: {{ search }}</VChip>
+        <VChip v-if="statusFilter" size="small" closable color="primary" variant="tonal" prepend-icon="tabler-filter" @click:close="statusFilter = ''">الحالة: {{ statusItems.find(i => i.value === statusFilter)?.title }}</VChip>
+        <VBtn variant="text" color="secondary" size="small" prepend-icon="tabler-filter-off" @click="resetFilters">مسح الفلاتر</VBtn>
+      </div>
+      <div class="orders-toolbar d-flex flex-wrap align-center gap-2 pa-3">
+        <VChip
+          v-for="k in kpis"
+          :key="k.key || 'total'"
+          color="primary"
+          role="button"
+          :variant="statusFilter === k.key ? 'flat' : 'outlined'"
+          :prepend-icon="statusFilter === k.key ? 'tabler-check' : undefined"
+          :aria-pressed="statusFilter === k.key"
+          @click="statusFilter = statusFilter === k.key ? '' : k.key"
+        >
+          {{ k.title }} ({{ nf.format(k.value) }})
+        </VChip>
+      </div>
+      <VDivider />
+      <VCardText class="pa-4 pb-2">
+        <VDataTable v-mobile-cards v-model:page="page" :headers="orderHeaders" :items="filteredOrders" :items-per-page="15" item-value="id" class="text-no-wrap" dir="rtl">
+          <template #item.index="{ index }"><span class="text-medium-emphasis">{{ (page - 1) * 15 + index + 1 }}</span></template>
+          <template #item.number="{ item }"><span class="font-weight-medium">{{ item.number }}</span></template>
+          <template #item.requested_at="{ item }">{{ item.requested_at || '—' }}</template>
+          <template #item.materials_count="{ item }">{{ nf.format(item.materials_count) }}</template>
+          <template #item.supplier="{ item }">{{ item.supplier || '—' }}</template>
+          <template #item.client="{ item }">{{ item.client || '—' }}</template>
+          <template #item.status="{ item }">
+            <VChip :color="orderMeta(item).color" :prepend-icon="orderMeta(item).icon" size="small" variant="tonal" label>{{ orderMeta(item).label }}</VChip>
+            <div v-if="item.received_at" class="text-caption text-medium-emphasis">{{ item.received_at }}</div>
+          </template>
+          <template #item.actions="{ item: o }">
+            <!-- نفس الأيقونات في كل صف؛ غير المتاح باهت والسبب في التلميح (على span لأن الزر المعطل لا يظهره) -->
+            <div class="d-flex flex-nowrap justify-center gap-1">
+              <span title="عرض"><VBtn icon="tabler-eye" size="small" variant="text" :aria-label="`عرض ${o.number}`" @click="viewing = o" /></span>
+              <span :title="o.can_edit && can('add') ? 'تعديل' : 'لا يمكن التعديل'"><VBtn icon="tabler-edit" size="small" variant="text" :disabled="!(o.can_edit && can('add'))" :aria-label="`تعديل ${o.number}`" @click="openEdit(o)" /></span>
+              <span :title="receiveTitle(o)"><VBtn icon="tabler-package-import" size="small" variant="text" color="success" :disabled="busy || !receiveMode(o)" :aria-label="`${receiveTitle(o)} ${o.number}`" @click="receive(o)" /></span>
+              <span :title="canCancel(o) ? 'إلغاء الأمر' : 'لا يمكن الإلغاء'"><VBtn icon="tabler-x" size="small" variant="text" color="error" :disabled="busy || !canCancel(o)" :aria-label="`إلغاء ${o.number}`" @click="cancel(o)" /></span>
+            </div>
+          </template>
+          <template #no-data>
+            <DsEmptyState compact title="لا توجد أوامر توريد" :description="hasFilters ? 'لا توجد نتائج تطابق المرشحات الحالية.' : 'تُنشأ الأوامر من الخامات الناقصة.'" icon="tabler-truck-delivery">
+              <VBtn v-if="hasFilters" variant="tonal" color="secondary" @click="resetFilters">مسح المرشحات</VBtn>
+              <VBtn v-else-if="can('add')" color="grey-darken-4" prepend-icon="tabler-plus" @click="openOrder">إضافة أمر توريد</VBtn>
+            </DsEmptyState>
+          </template>
+          <template #bottom>
+            <div class="d-flex justify-center pa-4 pt-2">
+              <InventoryPagination v-model="page" :length="pages" />
+            </div>
+          </template>
+        </VDataTable>
+      </VCardText>
     </VCard>
 
     <VDialog v-model="shortDialog" max-width="520">
@@ -259,3 +349,20 @@ const saveEdit = () => once(done => router.put(`/technical-office/supply-orders/
     </VDialog>
   </div>
 </template>
+
+<style scoped>
+.orders-toolbar__search {
+  flex: 0 1 320px;
+}
+
+@media (max-width: 599px) {
+  .orders-toolbar__search {
+    flex-basis: 100%;
+  }
+
+  .orders-toolbar :deep(.v-btn),
+  .orders-toolbar :deep(.v-chip) {
+    min-block-size: 44px;
+  }
+}
+</style>

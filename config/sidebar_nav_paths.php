@@ -65,6 +65,7 @@ return [
         '/inventory',
         '/inventory/items',
         '/inventory/reports',
+        '/inventory/returns',
         '/inventory/warehouses',
         '/inventory/warehouses/movements',
         '/inventory/supply',

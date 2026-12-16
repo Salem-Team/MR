@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Services\ClientWorkflowService;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -10,6 +11,20 @@ use Illuminate\Support\Facades\Storage;
 class ClientDocument extends Model
 {
     use HasFactory;
+
+    /** أنواع تبويب «متطلبات العميل» — مطابقة لـ requirementKinds في Clients/Show.vue */
+    public const REQUIREMENT_TYPES = ['2d', '3d', 'فيديو', 'رسم كروكي', 'صور'];
+
+    /** أنواع الملفات المالية المخفية عن الأدوار العمياء مالياً. */
+    public static function hiddenTypesFor(?User $user): array
+    {
+        if (! $user?->isMoneyBlind()) {
+            return [];
+        }
+        $hidden = array_diff(array_keys(ClientWorkflowService::STAGES), app(ClientWorkflowService::class)->visibleStages($user));
+
+        return [ClientJourneyStage::STAGES['pricing'], ClientJourneyStage::STAGES['boq'], ...array_map(fn ($k) => ClientWorkflowService::LABELS[$k], $hidden)];
+    }
 
     // Allowed MIME types
     public const ALLOWED_MIME_TYPES = [
@@ -45,6 +60,10 @@ class ClientDocument extends Model
         'calendar_event_id',
         'renewal_week_before_notified_at',
         'renewal_due_notified_at',
+        'review_status',
+        'review_note',
+        'reviewed_by',
+        'reviewed_at',
     ];
 
     protected function casts(): array
@@ -55,6 +74,7 @@ class ClientDocument extends Model
             'renew_at' => 'date',
             'renewal_week_before_notified_at' => 'datetime',
             'renewal_due_notified_at' => 'datetime',
+            'reviewed_at' => 'datetime',
         ];
     }
 

@@ -115,13 +115,8 @@ function onClickAppendInner(event: Event) {
 /* مسافة مريحة بين التسمية والحقل في كل النظام */
 .app-field-label {
   display: block;
-  line-height: 1.4;
-  margin-block-end: 0.5rem; /* 8px */
+  line-height: 15px;
+  margin-block-end: 0.25rem; /* نفس AppSelect و AppDateTimePicker ليصطف الحقلان */
   color: rgba(var(--v-theme-on-surface), 0.85);
-}
-@media (min-width: 600px) {
-  .app-field-label {
-    margin-block-end: 0.625rem; /* 10px — مريح للعين */
-  }
 }
 </style>

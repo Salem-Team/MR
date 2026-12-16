@@ -38,6 +38,7 @@ class ClientService
             'branch:id,name',
             'leadStatus:id,name,color',
             'assignee:id,name',
+            'helpers:users.id',
             'assignments:id,client_id,stage,completed_at,meta',
         ]);
 
@@ -91,6 +92,8 @@ class ClientService
                 ? ($client->assignments->where('stage', 'booking')->sortBy('id')->last()?->meta['visit_at'] ?? null)
                 : null);
             $client->unsetRelation('assignments');
+            $client->setAttribute('helper_ids', $client->helperIds());
+            $client->unsetRelation('helpers');
 
             return $client;
         });
@@ -118,7 +121,9 @@ class ClientService
                 $kq->where('is_qualified', true);
             }
             $kanbanClients = $kq->orderBy('sort_order')->limit(300)
-                ->get(['id', 'name', 'company', 'phone', 'lead_status_id', 'is_qualified', 'source', 'assigned_to']);
+                ->get(['id', 'name', 'company', 'phone', 'lead_status_id', 'is_qualified', 'source', 'assigned_to'])
+                ->load('helpers:users.id')
+                ->each(fn (Client $client) => $client->setAttribute('helper_ids', $client->helperIds())->unsetRelation('helpers'));
         }
 
         return [
@@ -171,7 +176,8 @@ class ClientService
         $params = array_filter($params, 'is_scalar');
 
         if (ctype_digit((string) ($params['assigned_to'] ?? ''))) {
-            $query->where('clients.assigned_to', (int) $params['assigned_to']);
+            $id = (int) $params['assigned_to'];
+            $query->where(fn ($q) => $q->where('clients.assigned_to', $id)->orWhereHas('helpers', fn ($h) => $h->where('users.id', $id)));
         }
 
         foreach (['source' => 'lead_source', 'priority' => 'priority'] as $column => $type) {

@@ -365,8 +365,11 @@ class TechnicalOfficeController extends Controller
         $orders = SupplyOrder::query()->where('client_id', $client->id)->withCount('materials')->latest('id')->get()
             ->map(fn ($o) => ['id' => $o->id, 'number' => $o->number, 'status' => $o->status, 'materials_count' => $o->materials_count, 'requested_at' => $o->requested_at?->toDateString()]);
 
+        // بعد اعتماد العميل: المكتب الفني يرى نسخة 2D المعتمدة فقط (العملاء القدامى بلا اعتماد يرون الكل)
+        $approved = ClientDocument::query()->where('client_id', $client->id)->where('file_type', '2d')->where('review_status', 'approved')->max('id');
         $docs = ClientDocument::query()->where('client_id', $client->id)->whereIn('file_type', self::FILE_TYPES)->latest('id')->get()
-            ->map(fn ($d) => ['id' => $d->id, 'name' => $d->name, 'file_type' => $d->file_type, 'url' => $d->download_url]);
+            ->reject(fn ($d) => $approved && $d->file_type === '2d' && $d->id !== (int) $approved)
+            ->map(fn ($d) => ['id' => $d->id, 'name' => $d->name, 'file_type' => $d->id === (int) $approved ? '2D معتمد' : $d->file_type, 'url' => $d->download_url]);
 
         $activities = ClientActivity::query()->where('client_id', $client->id)
             ->whereIn('action', self::ACTIVITY_ACTIONS)
@@ -376,6 +379,7 @@ class TechnicalOfficeController extends Controller
 
         return Inertia::render('TechnicalOffice/Review', [
             'client' => $client->only('id', 'name', 'phone', 'unit_type', 'unit_location', 'unit_finishing', 'unit_area'),
+            'costType' => ClientWorkflowService::COST_TYPES[app(ClientWorkflowService::class)->meetingMeta($client)['cost_type'] ?? ''] ?? null,
             'engineer' => ClientAssignment::query()->where('client_id', $client->id)->where('stage', 'visit')->whereNotNull('user_id')->latest('id')->first()?->user?->name,
             'visitFiles' => $docs->values(),
             'documents' => $docs,
@@ -543,8 +547,10 @@ class TechnicalOfficeController extends Controller
             ]);
         // نفس شرط guard(): بعد اعتماد الدراسة يرفض الخادم تغيير حالة الأمر، فلا نعرض أزراره
         $openIds = $this->openClientsForScope($request->user())->pluck('id')->flip();
-        $orders = SupplyOrder::query()->with(['client:id,name', 'materials'])->withCount('materials')->latest('id')->limit(200)->get()
+        $delayedBefore = now()->subDays(Inventory\SupplyOrderController::DELAYED_AFTER_DAYS);
+        $orders = SupplyOrder::query()->with(['client:id,name', 'supplier:id,name', 'materials'])->withCount('materials')->latest('id')->limit(200)->get()
             ->map(fn ($o) => ['can_act' => $openIds->has($o->client_id), 'can_edit' => $o->status === 'requested' && ($openIds->has($o->client_id) || $request->user()->isSuperAdminOrAdmin() || (int) $o->requested_by === (int) $request->user()->id), 'id' => $o->id, 'number' => $o->number, 'client' => $o->client?->name, 'status' => $o->status, 'materials_count' => $o->materials_count, 'requested_at' => $o->requested_at?->toDateString(), 'received_at' => $o->received_at?->toDateString(), 'client_id' => $o->client_id, 'notes' => $o->notes,
+                'supplier' => $o->supplier?->name, 'is_delayed' => in_array($o->status, ['requested', 'ordered'], true) && $o->requested_at?->lt($delayedBefore),
                 'materials' => $o->materials->map(fn (ClientMaterial $m) => ['id' => $m->id, 'name' => $m->name, 'unit' => $m->unit, 'qty' => $m->orderQty()])->values()]);
 
         return Inertia::render('TechnicalOffice/Shortages', ['shortages' => $shortages, 'orders' => $orders, 'clients' => $this->openClients($request->user()), 'stockItems' => $this->stockItems((int) $request->user()->tenant_id), 'warehouses' => $this->warehouseOptions((int) $request->user()->tenant_id), 'tab' => $request->query('tab') === 'orders' ? 'orders' : 'shortages']);

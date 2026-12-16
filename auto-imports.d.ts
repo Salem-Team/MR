@@ -31,6 +31,8 @@ declare global {
   const apexSafeCssColor: typeof import('./resources/js/@core/utils/apexChartColorSanitize')['apexSafeCssColor']
   const applyBrandingToDom: typeof import('./resources/js/utils/applyBrandingToDom')['applyBrandingToDom']
   const articleHtmlToPlain: typeof import('./resources/js/utils/articleContentPlain')['articleHtmlToPlain']
+  const assigneeIds: typeof import('./resources/js/utils/assignees')['assigneeIds']
+  const assigneePayload: typeof import('./resources/js/utils/assignees')['assigneePayload']
   const asyncComputed: typeof import('@vueuse/core')['asyncComputed']
   const authUserHasFullUiPayload: typeof import('./resources/js/utils/permissionShared')['authUserHasFullUiPayload']
   const authUserIsSuperAdmin: typeof import('./resources/js/utils/permissionShared')['authUserIsSuperAdmin']
@@ -560,6 +562,8 @@ declare module 'vue' {
     readonly apexSafeCssColor: UnwrapRef<typeof import('./resources/js/@core/utils/apexChartColorSanitize')['apexSafeCssColor']>
     readonly applyBrandingToDom: UnwrapRef<typeof import('./resources/js/utils/applyBrandingToDom')['applyBrandingToDom']>
     readonly articleHtmlToPlain: UnwrapRef<typeof import('./resources/js/utils/articleContentPlain')['articleHtmlToPlain']>
+    readonly assigneeIds: UnwrapRef<typeof import('./resources/js/utils/assignees')['assigneeIds']>
+    readonly assigneePayload: UnwrapRef<typeof import('./resources/js/utils/assignees')['assigneePayload']>
     readonly asyncComputed: UnwrapRef<typeof import('@vueuse/core')['asyncComputed']>
     readonly authUserHasFullUiPayload: UnwrapRef<typeof import('./resources/js/utils/permissionShared')['authUserHasFullUiPayload']>
     readonly authUserIsSuperAdmin: UnwrapRef<typeof import('./resources/js/utils/permissionShared')['authUserIsSuperAdmin']>

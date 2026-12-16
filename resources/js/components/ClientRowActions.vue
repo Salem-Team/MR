@@ -1,5 +1,7 @@
 <script setup lang="ts">
 import { router } from '@inertiajs/vue3'
+import AssigneePicker from '@/components/AssigneePicker.vue'
+import { assigneeIds, assigneePayload } from '@/utils/assignees'
 import { telHref, whatsappHref } from '@/utils/phoneLinks'
 
 export interface ClientRowActionsClient {
@@ -8,6 +10,7 @@ export interface ClientRowActionsClient {
   phone?: string | null
   assigned_to?: number | null
   assignee?: { id: number; name: string } | null
+  helper_ids?: number[]
 }
 
 const props = defineProps<{
@@ -26,8 +29,8 @@ const emit = defineEmits<{
   addAction: [payload?: { initialType?: string; autoDial?: boolean }]
 }>()
 
-function assignTo(userId: number | null) {
-  router.patch(`/leads/${props.client.id}/assign`, { assigned_to: userId }, {
+function assignTo(ids: number[]) {
+  router.patch(`/leads/${props.client.id}/assign`, assigneePayload(ids), {
     preserveScroll: true,
     preserveState: true,
   })
@@ -128,6 +131,7 @@ function callClient() {
     <VMenu
       v-if="canAssign && !dense"
       location="bottom"
+      :close-on-content-click="false"
     >
       <template #activator="{ props: menuProps }">
         <VTooltip text="إسناد">
@@ -148,20 +152,13 @@ function callClient() {
           </template>
         </VTooltip>
       </template>
-      <VList density="compact" min-width="200">
-        <VListItem
-          title="غير مسند"
-          :active="!client.assigned_to"
-          @click="assignTo(null)"
+      <template #default="{ isActive }">
+        <AssigneePicker
+          :users="salesUsers ?? []"
+          :model-value="assigneeIds(client.assigned_to, client.helper_ids)"
+          @save="(ids) => { isActive.value = false; assignTo(ids) }"
         />
-        <VListItem
-          v-for="u in (salesUsers ?? [])"
-          :key="u.id"
-          :title="u.name"
-          :active="client.assigned_to === u.id"
-          @click="assignTo(u.id)"
-        />
-      </VList>
+      </template>
     </VMenu>
 
     <VMenu location="bottom end">

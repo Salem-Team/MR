@@ -12,6 +12,7 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Database\Eloquent\SoftDeletes;
@@ -126,11 +127,8 @@ class Client extends Model
         // تغيير المسؤول يدوياً (فردي/جماعي/تعديل) يُشعره؛ انتقال المراحل يحفظ بهدوء ويُشعر من ClientWorkflowService::sync
         // shortcut: إشعار لكل عميل (حتى 500 في الإسناد الجماعي)؛ اجمعها في إشعار واحد لو أزعجت الموظفين
         static::updated(function (Client $client) {
-            if (! $client->wasChanged('assigned_to') || ! $client->assigned_to || (int) $client->assigned_to === (int) auth()->id()) {
-                return;
-            }
-            if ($user = User::query()->withoutGlobalScope('tenant')->find($client->assigned_to)) {
-                NotificationService::activity($user, 'عميل مسند إليك', 'تم إسناد العميل '.$client->name.' إليك', "/clients/{$client->id}");
+            if ($client->wasChanged('assigned_to') && $client->assigned_to) {
+                $client->notifyAssigned((int) $client->assigned_to);
             }
         });
 
@@ -296,6 +294,45 @@ class Client extends Model
     public function assignee(): BelongsTo
     {
         return $this->belongsTo(User::class, 'assigned_to');
+    }
+
+    /** موظفون إضافيون على العميل؛ المسؤول الأساسي يبقى assigned_to. */
+    public function helpers(): BelongsToMany
+    {
+        return $this->belongsToMany(User::class, 'client_helpers');
+    }
+
+    /** المساعدون بدون الأساسي (قد ينقله مسار العمل تلقائياً إلى أحدهم). */
+    public function helperIds(): array
+    {
+        return $this->helpers->pluck('id')->reject(fn ($id) => (int) $id === (int) $this->assigned_to)->values()->all();
+    }
+
+    /**
+     * $helperIds = null يعني بلا تغيير، إلا إزالة الأساسي الجديد (أو الكل إن صار بلا أساسي).
+     * يعيد true إن تغيّرت القائمة.
+     */
+    public function syncHelpers(?array $helperIds, bool $primaryChanged): bool
+    {
+        if ($helperIds === null && ! $primaryChanged) {
+            return false;
+        }
+        $helperIds ??= $this->helpers()->pluck('users.id')->all();
+        $ids = $this->assigned_to ? array_diff(array_unique(array_map('intval', $helperIds)), [(int) $this->assigned_to]) : [];
+        $changes = $this->helpers()->sync($ids);
+        $this->unsetRelation('helpers');
+        foreach ($changes['attached'] as $id) {
+            $this->notifyAssigned((int) $id);
+        }
+
+        return $changes['attached'] !== [] || $changes['detached'] !== [];
+    }
+
+    private function notifyAssigned(int $userId): void
+    {
+        if ($userId !== (int) auth()->id() && $user = User::query()->withoutGlobalScope('tenant')->find($userId)) {
+            NotificationService::activity($user, 'عميل مسند إليك', 'تم إسناد العميل '.$this->name.' إليك', "/clients/{$this->id}");
+        }
     }
 
     public function qualifier(): BelongsTo
@@ -560,7 +597,7 @@ class Client extends Model
      */
     public function scopeWhereAccessibleToEmployeeViaProjects(Builder $query, User $user): Builder
     {
-        return $query->where(fn ($q) => $q->where('clients.assigned_to', $user->id)->orWhereHas('assignments', fn ($a) => $a->where('user_id', $user->id))->orWhereHas('projects', function ($p) use ($user) {
+        return $query->where(fn ($q) => $q->where('clients.assigned_to', $user->id)->orWhereHas('helpers', fn ($h) => $h->where('users.id', $user->id))->orWhereHas('assignments', fn ($a) => $a->where('user_id', $user->id))->orWhereHas('projects', function ($p) use ($user) {
             $p->where(function ($p2) use ($user) {
                 $p2->where('project_manager_id', $user->id)
                     ->orWhere('created_by', $user->id)
@@ -571,7 +608,7 @@ class Client extends Model
 
     public function isAccessibleToEmployeeViaProjects(User $user): bool
     {
-        return (int) $this->assigned_to === (int) $user->id || $this->assignments()->where('user_id', $user->id)->exists() || $this->projects()
+        return (int) $this->assigned_to === (int) $user->id || $this->helpers()->whereKey($user->id)->exists() || $this->assignments()->where('user_id', $user->id)->exists() || $this->projects()
             ->where(function ($p) use ($user) {
                 $p->where('project_manager_id', $user->id)
                     ->orWhere('created_by', $user->id)

@@ -87,6 +87,9 @@ class WarehouseTypesAndMovementNumberTest extends TestCase
 
         $this->post('/inventory/warehouses/movements', ['type' => 'out', 'item_id' => $item->id, 'quantity' => 1, 'client_id' => 999999])
             ->assertSessionHasErrors('client_id');
+        $this->post('/inventory/warehouses/movements', ['type' => 'out', 'item_id' => $item->id, 'quantity' => 1])
+            ->assertSessionHasErrors('client_id');
+        $this->assertSame(6, $item->fresh()->quantity);
     }
 
     #[Test]

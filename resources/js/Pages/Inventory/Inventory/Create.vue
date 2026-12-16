@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Head, useForm } from '@inertiajs/vue3'
+import { Head, Link, useForm } from '@inertiajs/vue3'
 import { computed } from 'vue'
 import FormDialogShell from '@/components/FormDialogShell.vue'
 import FormFeedbackSummary from '@/components/FormFeedbackSummary.vue'
@@ -189,6 +189,16 @@ function submit() {
         cols="12"
         md="6"
       >
+        <VAlert
+          type="warning"
+          variant="tonal"
+          class="mb-3"
+        >
+          لا يوجد مخزن نشط، لذلك سيُحفظ العنصر «غير محدد».
+          <Link href="/inventory/warehouses/create">
+            أضف مخزناً أولاً
+          </Link>
+        </VAlert>
         <AppTextField
           v-model.number="form.quantity"
           label="الكمية"

@@ -36,6 +36,7 @@ const props = defineProps<{
     employees: { id: number; name: string }[]
     supplyStatuses: Record<string, string>
     assetStatuses: Record<string, string>
+    returnTypes: Record<string, string>
   }
 }>()
 
@@ -69,6 +70,7 @@ const tabs = [
   { key: 'supply', title: 'أوامر التوريد' },
   { key: 'consumption', title: 'استهلاك المشاريع' },
   { key: 'assets', title: 'الأصول والعهد' },
+  { key: 'returns', title: 'المرتجعات' },
 ]
 
 const activeTab = computed(() => (props.mode === 'hub' ? 'hub' : tab.value))
@@ -99,6 +101,7 @@ const mostUsed = [
   { title: 'تقرير أوامر التوريد', report: 'supply' },
   { title: 'تقرير استهلاك المشاريع', report: 'consumption' },
   { title: 'تقرير النواقص', report: 'shortage' },
+  { title: 'تقرير المرتجعات', report: 'returns' },
 ]
 
 const kpis = computed(() => {
@@ -496,7 +499,7 @@ const toItems = (m: Record<string, string>) => Object.entries(m).map(([value, ti
             align="center"
           >
             <VCol
-              v-if="['balances', 'shortage', 'consumption'].includes(tab)"
+              v-if="['balances', 'shortage', 'consumption', 'returns'].includes(tab)"
               cols="6"
               md="3"
             >
@@ -550,7 +553,7 @@ const toItems = (m: Record<string, string>) => Object.entries(m).map(([value, ti
               />
             </VCol>
             <VCol
-              v-if="['movement', 'supply', 'consumption'].includes(tab)"
+              v-if="['movement', 'supply', 'consumption', 'returns'].includes(tab)"
               cols="6"
               md="2"
             >
@@ -562,7 +565,7 @@ const toItems = (m: Record<string, string>) => Object.entries(m).map(([value, ti
               />
             </VCol>
             <VCol
-              v-if="['movement', 'supply', 'consumption'].includes(tab)"
+              v-if="['movement', 'supply', 'consumption', 'returns'].includes(tab)"
               cols="6"
               md="2"
             >
@@ -570,6 +573,19 @@ const toItems = (m: Record<string, string>) => Object.entries(m).map(([value, ti
                 v-model="f.to"
                 type="date"
                 label="إلى"
+                hide-details
+              />
+            </VCol>
+            <VCol
+              v-if="tab === 'returns'"
+              cols="6"
+              md="2"
+            >
+              <VSelect
+                v-model="f.status"
+                :items="toItems(options.returnTypes)"
+                label="النوع"
+                clearable
                 hide-details
               />
             </VCol>
@@ -695,7 +711,7 @@ button { font: inherit; color: inherit; cursor: pointer; }
 button:focus-visible { outline: 2px solid var(--inv-gold); outline-offset: 2px; }
 
 .inv-tabs {
-  display: flex; gap: .35rem; padding: .35rem; margin-bottom: 1.1rem; overflow-x: auto;
+  display: flex; gap: .35rem; padding: .35rem; margin-bottom: 1.1rem; flex-wrap: wrap;
   background: var(--inv-soft); border-radius: 14px; width: fit-content; max-width: 100%;
 }
 .inv-tabs__tab {

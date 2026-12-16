@@ -2,6 +2,8 @@
 import { router, useForm } from '@inertiajs/vue3'
 import { computed, ref, watch } from 'vue'
 import { useDisplay } from 'vuetify'
+import { assigneeIds, assigneePayload } from '@/utils/assignees'
+import AssigneePicker from '@/components/AssigneePicker.vue'
 import { telHref, whatsappHref } from '@/utils/phoneLinks'
 
 const props = defineProps<{
@@ -22,6 +24,7 @@ const props = defineProps<{
   sources?: string[]
   priorities?: string[]
   assignedTo?: number | null
+  helperIds?: number[]
   canAssign?: boolean
   users?: Array<{ id: number; name: string }>
 }>()
@@ -30,10 +33,16 @@ const open = defineModel<boolean>({ default: false })
 
 const { xs } = useDisplay()
 
-const outcomeOptions = [
-  { value: 'no_answer', title: 'لم يرد', icon: 'tabler-phone-off' },
-  { value: 'answered', title: 'تم الرد', icon: 'tabler-phone-check' },
-]
+// «تم الرد» تحمل قناتين؛ اختيار القناة يضبط نوع الإجراء معها
+const channels = ['مكالمة', 'واتساب']
+const channelOutcomes = [
+  { value: 'no_answer', channel: null, title: 'لم يرد', icon: 'tabler-phone-off' },
+  { value: 'answered', channel: 'مكالمة', title: 'رد مكالمة', icon: 'tabler-phone-check' },
+  { value: 'answered', channel: 'واتساب', title: 'رد واتساب', icon: 'tabler-brand-whatsapp' },
+] as const
+// لباقي الأنواع (زيارة، بريد...) حتى لا يُحفظ «تم الرد» دون زر محدد
+const plainAnswered = { value: 'answered', channel: null, title: 'تم الرد', icon: 'tabler-check' } as const
+type Outcome = typeof channelOutcomes[number] | typeof plainAnswered
 
 const followPresets = [
   { key: '1h', label: 'ساعة', hours: 1 },
@@ -72,10 +81,13 @@ const form = useForm({
   lead_status_id: null as number | null,
   lead_sub_status_id: null as number | null,
   loss_reason: null as string | null,
-  outcome: 'answered' as 'answered' | 'no_answer',
+  outcome: null as 'answered' | 'no_answer' | null,
 })
 
 const followPreset = ref<string | null>('1d')
+// طالما لم يختر المستخدم موعداً، الافتراضي يتبع المرحلة
+const followTouched = ref(false)
+let presetValue: string | null = null
 const showMoreTypes = ref(false)
 const patchErrors = ref<Record<string, string>>({})
 const patching = ref<string | null>(null)
@@ -83,12 +95,29 @@ const patching = ref<string | null>(null)
 const typeItems = computed(() => props.activityTypes ?? [])
 const mainTypes = computed(() => typeItems.value.slice(0, 4))
 const extraTypes = computed(() => typeItems.value.slice(4))
-const visibleTypes = computed(() => showMoreTypes.value ? typeItems.value : mainTypes.value)
+const visibleTypes = computed(() => showMoreTypes.value
+  ? typeItems.value
+  : [...mainTypes.value, ...extraTypes.value.filter(t => t === form.type)])
+const outcomeOptions = computed<Outcome[]>(() => {
+  const [noAnswer, ...answered] = channelOutcomes
+  return channels.includes(form.type) ? [...channelOutcomes] : [noAnswer, plainAnswered, ...answered]
+})
+const isOutcome = (opt: Outcome) => form.outcome === opt.value && (!opt.channel || form.type === opt.channel)
+
+function setOutcome(opt: Outcome) {
+  form.outcome = opt.value
+  if (opt.channel && typeItems.value.includes(opt.channel))
+    form.type = opt.channel
+}
+
 const stage = computed(() => props.statuses.find(s => s.id === (form.lead_status_id ?? props.currentStatusId)))
 const subStatuses = computed(() => props.statuses.find(s => s.id === (form.lead_status_id ?? props.currentStatusId))?.sub_statuses ?? [])
 const isLost = computed(() => props.statuses.find(s => s.id === form.lead_status_id)?.key === 'lost')
 const doneStatus = computed(() => props.statuses.find(s => s.key === 'done'))
-const canSave = computed(() => !!form.note.trim() && !!form.type)
+// العميل الخاسر أو المكتمل لا يأخذ موعد متابعة تلقائياً
+const defaultPreset = () => ['lost', 'done'].includes(stage.value?.key ?? '') ? 'none' : '1d'
+// بلا اختيار افتراضي: حتى لا يُسجَّل «تم الرد» على عميل لم يرد
+const canSave = computed(() => !!form.outcome && !!form.note.trim() && !!form.type)
 const initials = computed(() => (props.clientName ?? '').trim().split(/\s+/).slice(0, 2).map(w => w.charAt(0)).join('').toUpperCase())
 
 watch(() => form.lead_status_id, () => { form.lead_sub_status_id = null })
@@ -108,11 +137,11 @@ watch(open, (isOpen) => {
   form.lead_status_id = null
   form.lead_sub_status_id = null
   form.loss_reason = null
-  form.outcome = 'answered'
+  form.outcome = null
   form.clearErrors()
   patchErrors.value = {}
-  followPreset.value = '1d'
-  applyFollowPreset('1d')
+  followTouched.value = false
+  applyFollowPreset(defaultPreset())
 
   if (props.autoDial) {
     const href = telHref(props.clientPhone)
@@ -121,9 +150,31 @@ watch(open, (isOpen) => {
   }
 }, { immediate: true })
 
+watch(() => stage.value?.id, () => {
+  if (!followTouched.value)
+    applyFollowPreset(defaultPreset())
+})
+
+function pickFollowPreset(key: string) {
+  followTouched.value = true
+  if (key === 'custom')
+    followPreset.value = 'custom'
+  else
+    applyFollowPreset(key)
+}
+
+// الـ picker يطلق الحدث أيضاً عند التغيير من الأزرار؛ المختلف فقط هو اختيار المستخدم
+function onFollowPicked(value: string | null) {
+  if (value === presetValue)
+    return
+  followTouched.value = true
+  followPreset.value = 'custom'
+}
+
 function applyFollowPreset(key: string | null) {
   followPreset.value = key
-  if (!key) {
+  presetValue = null
+  if (!key || key === 'none') {
     form.follow_up_at = null
     return
   }
@@ -134,7 +185,8 @@ function applyFollowPreset(key: string | null) {
   }
   const d = new Date(Date.now() + preset.hours * 3600_000)
   const pad = (n: number) => String(n).padStart(2, '0')
-  form.follow_up_at = `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`
+  presetValue = `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`
+  form.follow_up_at = presetValue
 }
 
 function openWhatsApp() {
@@ -156,7 +208,8 @@ function setStage(id: number) {
 /** حقول العمود الجانبي تُحفظ فور اختيارها، دون انتظار "حفظ الإجراء" */
 function patchClient(path: 'assign' | 'classification', field: string, value: unknown) {
   patchErrors.value = {}
-  router.patch(`/leads/${props.clientId}/${path}`, { [field]: value as string | number | null }, {
+  const data = path === 'assign' ? assigneePayload(value as number[]) : { [field]: value as string | number | null }
+  router.patch(`/leads/${props.clientId}/${path}`, data, {
     preserveScroll: true,
     preserveState: true,
     onStart: () => { patching.value = field },
@@ -166,14 +219,20 @@ function patchClient(path: 'assign' | 'classification', field: string, value: un
 }
 
 function save(completeDeal = false) {
-  const outcomeLabel = form.outcome === 'answered' ? 'تم الرد' : 'لم يرد'
+  // «مخصص» بتاريخ ممسوح = لم يحدد؛ و«صفقة مكتملة» لا ترث موعد «غداً» الافتراضي
+  const noFollowUp = followPreset.value === 'none'
+    || (followPreset.value === 'custom' && !form.follow_up_at)
+    || (completeDeal && !followTouched.value)
+  const channel = channels.includes(form.type) ? ` - ${form.type}` : ''
+  const outcomeLabel = form.outcome === 'answered' ? `تم الرد${channel}` : 'لم يرد'
   const note = `[${outcomeLabel}] ${form.note.trim()}`.trim()
   form.transform((d) => {
     const statusId = completeDeal ? doneStatus.value!.id : d.lead_status_id
     return {
       type: d.type,
       note,
-      follow_up_at: d.follow_up_at || null,
+      follow_up_at: noFollowUp ? null : d.follow_up_at || null,
+      no_follow_up: noFollowUp,
       lead_status_id: statusId,
       // الحالة الفرعية تخص المرحلة المعروضة؛ لا تُرسل عند استبدالها بمرحلة الإتمام
       lead_sub_status_id: statusId === d.lead_status_id ? d.lead_sub_status_id : null,
@@ -226,15 +285,15 @@ function save(completeDeal = false) {
         <div class="cad-main">
           <section>
             <h3 class="cad-label">
-              نتيجة التواصل
+              <span>نتيجة التواصل <span class="text-error">*</span></span>
             </h3>
             <div class="cad-segment">
               <button
                 v-for="opt in outcomeOptions"
-                :key="opt.value"
+                :key="opt.title"
                 type="button"
-                :aria-pressed="form.outcome === opt.value"
-                @click="form.outcome = opt.value as 'answered' | 'no_answer'"
+                :aria-pressed="isOutcome(opt)"
+                @click="setOutcome(opt)"
               >
                 <VIcon
                   :icon="opt.icon"
@@ -313,7 +372,7 @@ function save(completeDeal = false) {
             </h3>
             <div class="d-flex flex-wrap gap-2">
               <VBtn
-                v-for="p in [...followPresets, { key: 'custom', label: 'مخصص' }]"
+                v-for="p in [...followPresets, { key: 'custom', label: 'مخصص' }, { key: 'none', label: 'لم يحدد' }]"
                 :key="p.key"
                 size="small"
                 rounded="pill"
@@ -321,7 +380,7 @@ function save(completeDeal = false) {
                 :color="followPreset === p.key ? 'primary' : 'secondary'"
                 :prepend-icon="p.key === 'custom' ? 'tabler-calendar' : undefined"
                 :aria-pressed="followPreset === p.key"
-                @click="p.key === 'custom' ? followPreset = 'custom' : applyFollowPreset(p.key)"
+                @click="pickFollowPreset(p.key)"
               >
                 {{ p.label }}
               </VBtn>
@@ -336,7 +395,7 @@ function save(completeDeal = false) {
               clearable
               :error-messages="form.errors.follow_up_at"
               class="mt-2"
-              @update:model-value="followPreset = 'custom'"
+              @update:model-value="onFollowPicked"
             />
           </section>
 
@@ -491,23 +550,34 @@ function save(completeDeal = false) {
                 <div class="text-caption text-medium-emphasis mb-1">
                   المسؤول
                 </div>
-                <VSelect
-                  v-if="users?.length"
-                  :model-value="assignedTo"
-                  :items="users"
-                  item-title="name"
-                  item-value="id"
-                  density="compact"
-                  placeholder="غير مسند"
-                  aria-label="المسؤول"
-                  clearable
-                  hide-details="auto"
-                  :loading="patching === 'assigned_to'"
-                  :disabled="!!patching || !canAssign"
-                  :error-messages="patchErrors.assigned_to"
-                  @update:model-value="patchClient('assign', 'assigned_to', $event)"
-                />
-                <div v-else>
+                <VMenu v-if="users?.length" location="bottom" :close-on-content-click="false">
+                  <template #activator="{ props: menuProps }">
+                    <VBtn
+                      v-bind="menuProps"
+                      block
+                      variant="outlined"
+                      color="secondary"
+                      class="justify-space-between"
+                      append-icon="tabler-chevron-down"
+                      aria-label="المسؤول"
+                      :loading="patching === 'assigned_to'"
+                      :disabled="!!patching || !canAssign"
+                    >
+                      <span class="text-truncate">{{ users.find(u => u.id === assignedTo)?.name || 'غير مسند' }}<template v-if="helperIds?.length"> <bdi dir="ltr">+{{ helperIds.length }}</bdi></template></span>
+                    </VBtn>
+                  </template>
+                  <template #default="{ isActive }">
+                    <AssigneePicker
+                      :users="users"
+                      :model-value="assigneeIds(assignedTo, helperIds)"
+                      @save="(ids) => { isActive.value = false; patchClient('assign', 'assigned_to', ids) }"
+                    />
+                  </template>
+                </VMenu>
+                <div v-if="patchErrors.assigned_to || patchErrors.helper_ids" class="text-caption text-error" role="alert">
+                  {{ patchErrors.assigned_to || patchErrors.helper_ids }}
+                </div>
+                <div v-if="!users?.length">
                   —
                 </div>
               </div>
@@ -625,7 +695,8 @@ function save(completeDeal = false) {
 }
 
 .cad-segment {
-  grid-template-columns: repeat(2, 1fr);
+  grid-auto-columns: 1fr;
+  grid-auto-flow: column;
   border: 1px solid rgba(var(--v-border-color), var(--v-border-opacity));
   border-radius: 12px;
   background: rgba(var(--v-theme-on-surface), 0.04);

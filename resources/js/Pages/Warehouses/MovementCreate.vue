@@ -41,8 +41,8 @@ const clientOptions = (props.clients || []).map(c => ({ title: c.name, value: c.
         v-if="form.type === 'out'"
         v-model="form.client_id"
         :items="clientOptions"
-        label="صرف إلى عميل / مشروع (اختياري)"
-        clearable
+        label="صرف إلى عميل / مشروع"
+        required
         :error-messages="form.errors.client_id"
       />
       <AppTextField

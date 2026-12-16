@@ -7,13 +7,15 @@ use App\Models\Client;
 use App\Models\ClientActivity;
 use App\Models\ClientAssignment;
 use App\Models\SupplyOrder;
+use App\Models\User;
+use App\Services\ClientWorkflowService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
 
-/** طابور المالية: عملاء مرحلة العرض وأوامر التوريد (بدء الشراء / تم الاستلام). بدون أي أرقام مالية. */
+/** طابور المالية: عملاء مرحلة العرض وأوامر التوريد (بدون أرقام)، ورسوم المعاينة لمن يؤكد استلامها فقط. */
 class WorkflowQueueController extends Controller
 {
     public function index(Request $request): Response
@@ -27,18 +29,40 @@ class WorkflowQueueController extends Controller
         $officers = ClientAssignment::query()->whereIn('client_id', $assignments->pluck('client_id'))->where('stage', 'materials')
             ->whereNotNull('user_id')->with('user:id,name')->orderBy('id')->get()->keyBy('client_id');
 
+        $meetings = ClientAssignment::query()->whereIn('client_id', $assignments->pluck('client_id'))->where('stage', 'meeting')
+            ->orderBy('id')->get()->keyBy('client_id');
+
         $orders = SupplyOrder::query()->whereIn('status', ['requested', 'ordered'])->with('client:id,name')->oldest('id')->get()
             ->map(fn (SupplyOrder $o) => ['id' => $o->id, 'number' => $o->number, 'status' => $o->status, 'client' => $o->client?->name]);
 
+        $fees = app(ClientWorkflowService::class)->mayConfirmVisitFee($user)
+            ? ClientAssignment::query()->where('stage', 'visit')->whereNotNull('meta->fee_amount')->whereNull('meta->fee_confirmed_at')
+                ->with('client:id,name')->orderBy('id')->get()->filter(fn ($a) => $a->client)
+            : collect();
+        $holders = User::query()->withoutGlobalScope('tenant')->whereIn('id', $fees->map(fn ($a) => $a->meta['fee_holder'] ?? null)->filter())->pluck('name', 'id');
+
         return Inertia::render('Finance/WorkflowQueue', [
+            'visitFees' => $fees->map(fn ($a) => [
+                'id' => $a->id, 'client' => $a->client->name, 'amount' => (float) $a->meta['fee_amount'],
+                'engineer' => $holders[$a->meta['fee_holder'] ?? null] ?? null,
+            ])->values(),
             'clients' => $assignments->map(fn ($a) => [
                 'id' => $a->client_id, 'name' => $a->client->name, 'received_at' => $a->assigned_at?->toDateString(),
                 'officer' => $officers[$a->client_id]->user?->name ?? null,
+                'cost_type' => ClientWorkflowService::COST_TYPES[$meetings->get($a->client_id)?->meta['cost_type'] ?? ''] ?? null,
                 'materials' => $a->client->materials->map(fn ($m) => ['id' => $m->id, 'name' => $m->name, 'unit' => $m->unit, 'quantity' => (float) $m->quantity, 'availability' => $m->availability])->values(),
                 'supply_orders' => $a->client->supplyOrders->map(fn ($o) => ['id' => $o->id, 'number' => $o->number, 'status' => $o->status])->values(),
             ])->values(),
             'orders' => $orders,
         ]);
+    }
+
+    public function confirmVisitFee(Request $request, ClientAssignment $assignment, ClientWorkflowService $workflow)
+    {
+        $data = $request->validate(['amount' => ['required', 'numeric']]);
+        $workflow->confirmVisitFee($assignment, (float) $data['amount'], $request->user());
+
+        return back()->with('success', 'تم تأكيد استلام المبلغ');
     }
 
     public function order(Request $request, SupplyOrder $order)

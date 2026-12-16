@@ -169,6 +169,15 @@ defineProps<{
   color: #0b0b0c !important;
 }
 
+/* تكرار .v-btn لرفع الأولوية فوق قاعدة التغميق عند التمرير في _button.scss (وإلا الزر الأبيض يصير أسود بنص أسود) */
+.app-page-header__actions :deep(.v-btn.v-btn.v-btn.v-btn:is(:hover, :focus, :active)) {
+  background: rgba(255, 255, 255, 0.22) !important;
+}
+
+.app-page-header__actions :deep(.v-btn.v-btn.v-btn:is(.bg-white, .bg-primary, .primary-btn-light, .inv-primary-btn):is(:hover, :focus, :active)) {
+  background: #e4e4e7 !important;
+}
+
 .app-page-header__after {
   margin-top: var(--ds-space-4, 1rem);
   padding: var(--ds-space-4, 1rem);

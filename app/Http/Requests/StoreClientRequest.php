@@ -70,6 +70,8 @@ class StoreClientRequest extends BaseFormRequest
             'source' => ['nullable', 'string', \App\Models\CrmOption::activeRule('lead_source')],
             'priority' => ['nullable', 'string', \App\Models\CrmOption::activeRule('priority')],
             'assigned_to' => ['nullable', Rule::exists('users', 'id')->where('tenant_id', $this->user()?->tenant_id)],
+            'helper_ids' => ['sometimes', 'array'],
+            'helper_ids.*' => ['integer', Rule::exists('users', 'id')->where('tenant_id', $this->user()?->tenant_id)],
             'pipeline' => ['sometimes', 'boolean'],
             'create_portal_account' => ['sometimes', 'boolean'],
             'portal_force_password_change' => ['sometimes', 'boolean'],

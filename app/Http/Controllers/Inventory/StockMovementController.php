@@ -104,7 +104,7 @@ class StockMovementController extends Controller
             'item_id' => 'required|exists:inventory_items,id',
             'quantity' => 'required|integer|min:1',
             'warehouse_id' => 'nullable|exists:warehouses,id',
-            'client_id' => ['nullable', 'integer', fn ($a, $v, $fail) => Client::whereKey($v)->exists() ?: $fail('العميل/المشروع غير موجود.')],
+            'client_id' => ['required_if:type,out', 'nullable', 'integer', fn ($a, $v, $fail) => Client::whereKey($v)->exists() ?: $fail('العميل/المشروع غير موجود.')],
             'notes' => 'nullable|string',
             'cost_center' => 'nullable|string|max:150',
         ], [
@@ -115,6 +115,7 @@ class StockMovementController extends Controller
             'quantity.required' => 'الكمية مطلوبة.',
             'quantity.min' => 'الكمية يجب أن تكون 1 على الأقل.',
             'warehouse_id.exists' => 'المخزن غير موجود.',
+            'client_id.required_if' => 'اختيار العميل/المشروع مطلوب في الصرف.',
         ]);
 
         $item = InventoryItem::findOrFail($validated['item_id']);
@@ -158,6 +159,15 @@ class StockMovementController extends Controller
         $item = $movement->item;
         if ($already || $movement->reference_type !== null || ! $item || ! in_array($movement->type, ['in', 'out', 'adjustment'], true)) {
             return back()->withErrors(['error' => 'لا يمكن عكس هذه الحركة (معكوسة مسبقاً أو غير قابلة للعكس).']);
+        }
+
+        // لو العميل رجّع جزء من الصرف ده، عكسه هيدخّل نفس الكمية المخزن مرتين
+        if ($movement->type === 'out' && $movement->client_id) {
+            $returns = app(\App\Services\Inventory\MaterialReturnService::class);
+            $left = $returns->dispensed($movement->client_id)[$returns::key($movement->client_id, $item->name, $item->unit)]['qty'] ?? 0;
+            if ($left < abs((int) $movement->quantity)) {
+                return back()->withErrors(['error' => 'لا يمكن عكس الحركة: العميل رجّع من الكمية دي. عدّل المرتجع أولاً.']);
+            }
         }
 
         $note = "عكس الحركة رقم #{$movement->id}";

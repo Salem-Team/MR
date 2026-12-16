@@ -815,6 +815,16 @@ Route::middleware(['auth:web', 'ensure.user.active'])->group(function () {
             ->name('unqualify')->middleware('can:clients.edit');
         Route::post('/{client}/workflow/complete', [ClientController::class, 'completeStage'])
             ->name('workflow.complete')->middleware('can:clients.view');
+        Route::post('/{client}/workflow/visit-fee', [ClientController::class, 'recordVisitFee'])
+            ->name('workflow.visit-fee')->middleware('can:clients.view');
+        Route::post('/{client}/workflow/price3d', [ClientController::class, 'recordPrice3d'])
+            ->name('workflow.price3d')->middleware('can:clients.view');
+        Route::post('/{client}/workflow/price3d-paid', [ClientController::class, 'payPrice3d'])
+            ->name('workflow.price3d-paid')->middleware('can:clients.view');
+        Route::post('/{client}/workflow/meeting', [ClientController::class, 'recordMeeting'])
+            ->name('workflow.meeting')->middleware('can:clients.view');
+        Route::post('/{client}/workflow/visit-free', [ClientController::class, 'waiveVisitFee'])
+            ->name('workflow.visit-free')->middleware('can:clients.view');
         Route::post('/{client}/workflow/offer-sent', [ClientController::class, 'offerSent'])
             ->name('workflow.offer-sent')->middleware('can:clients.view');
         Route::post('/{client}/workflow/reassign', [ClientController::class, 'reassignStage'])
@@ -843,6 +853,8 @@ Route::middleware(['auth:web', 'ensure.user.active'])->group(function () {
             ->name('documents.upload')->middleware('can:uploadDocuments,client');
         Route::patch('/{client}/documents/{document}', [ClientController::class, 'updateDocument'])
             ->name('documents.update')->middleware('can:clients.edit');
+        Route::post('/{client}/documents/{document}/review', [ClientController::class, 'reviewDocument'])
+            ->name('documents.review')->middleware('can:clients.view');
         Route::delete('/{client}/documents/{document}', [ClientController::class, 'deleteDocument'])
             ->name('documents.delete')->middleware('can:clients.edit');
 
@@ -1324,6 +1336,7 @@ Route::middleware(['auth:web', 'ensure.user.active'])->group(function () {
         // طابور المالية لرحلة العميل (أوامر التوريد بدون أرقام مالية)
         Route::middleware('can:finance.price_quotes.view')->group(function () {
             Route::get('workflow-queue', [App\Http\Controllers\Finance\WorkflowQueueController::class, 'index'])->name('workflow-queue');
+            Route::post('visit-fees/{assignment}/confirm', [App\Http\Controllers\Finance\WorkflowQueueController::class, 'confirmVisitFee'])->name('visit-fees.confirm')->whereNumber('assignment');
             Route::patch('supply-orders/{order}/order', [App\Http\Controllers\Finance\WorkflowQueueController::class, 'order'])->name('supply-orders.order')->whereNumber('order');
             Route::patch('supply-orders/{order}/receive', [App\Http\Controllers\Finance\WorkflowQueueController::class, 'receive'])->name('supply-orders.receive')->whereNumber('order');
         });
@@ -1504,6 +1517,13 @@ Route::middleware(['auth:web', 'ensure.user.active'])->group(function () {
 
     // نفس صفحة النواقص/طلبات التوريد لكن تحت المخزون كي لا ينتقل المستخدم لموديول المكتب الفني
     Route::get('inventory/shortages', [\App\Http\Controllers\TechnicalOfficeController::class, 'shortages'])->name('inventory.shortages')->middleware('permission.any:workflow.materials.manage,workflow.materials.view');
+
+    // المرتجع: خامة رجعت لمخزوننا أو العميل اشتراها من بره
+    Route::controller(\App\Http\Controllers\Inventory\MaterialReturnController::class)->prefix('inventory/returns')->name('inventory.returns')->group(function () {
+        Route::get('/', 'index')->middleware('permission.any:workflow.materials.manage,workflow.materials.view');
+        Route::post('/', 'store')->name('.store')->middleware('permission.any:workflow.materials.manage,workflow.materials.add');
+        Route::put('{materialReturn}', 'update')->name('.update')->whereNumber('materialReturn')->middleware('permission.any:workflow.materials.manage,workflow.materials.add');
+    });
 
     // التوريد والموردون: بادئة ثابتة inventory/supply لا تتعارض مع /inventory/items/{inventory}
     Route::prefix('inventory/supply')->name('inventory.supply.')->group(function () {

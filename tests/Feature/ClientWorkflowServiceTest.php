@@ -143,8 +143,21 @@ class ClientWorkflowServiceTest extends TestCase
         $this->assertSame($eng->id, $this->svc->complete($c, $sales)->user_id);
 
         $fails();
-        ClientDocument::create(['client_id' => $c->id, 'tenant_id' => $c->tenant_id, 'name' => 'x', 'filename' => 'x', 'original_filename' => 'x', 'file_path' => 'x', 'file_size' => 1, 'mime_type' => 'image/png', 'file_type' => '3d', 'uploaded_by' => $eng->id]);
-        $this->assertSame($tech->id, $this->svc->complete($c, $eng)->user_id);
+        ClientDocument::create(['client_id' => $c->id, 'tenant_id' => $c->tenant_id, 'name' => 'x', 'filename' => 'x', 'original_filename' => 'x', 'file_path' => 'x', 'file_size' => 1, 'mime_type' => 'image/png', 'file_type' => '2d', 'review_status' => 'approved', 'uploaded_by' => $eng->id]);
+        $this->svc->waiveVisitFee($c, $admin);
+        $this->assertSame('meeting', $this->svc->complete($c, $eng)->stage);
+
+        $fails();
+        $this->svc->recordMeeting($c, ['meeting_at' => '2026-12-22 10:00', 'cost_type' => 'cost_plus'], $admin);
+        $this->assertSame('price3d', $this->svc->complete($c, $admin)->stage);
+
+        $fails();
+        $c->assignments()->whereNull('completed_at')->first()->update(['meta' => ['price_amount' => 100, 'paid_at' => now()->toIso8601String()]]);
+        $this->assertSame('design3d', $this->svc->complete($c, $admin)->stage);
+
+        $fails();
+        ClientDocument::create(['client_id' => $c->id, 'tenant_id' => $c->tenant_id, 'name' => 'x', 'filename' => 'x', 'original_filename' => 'x', 'file_path' => 'x', 'file_size' => 1, 'mime_type' => 'image/png', 'file_type' => ClientWorkflowService::LABELS['design3d'], 'review_status' => 'approved', 'uploaded_by' => $eng->id]);
+        $this->assertSame($tech->id, $this->svc->complete($c, $admin)->user_id);
 
         $fails();
         ClientMaterial::create(['tenant_id' => $c->tenant_id, 'client_id' => $c->id, 'name' => 'رخام', 'quantity' => 1, 'unit' => 'م2', 'availability' => 'available']);
@@ -160,7 +173,7 @@ class ClientWorkflowServiceTest extends TestCase
         $admin = $this->user('admin');
         $c = $this->client();
         $this->svc->start($c);
-        foreach (['data', 'booking', 'visit', 'materials'] as $stage) {
+        foreach (['data', 'booking', 'visit', 'meeting', 'price3d', 'design3d', 'materials'] as $stage) {
             $row = $c->assignments()->whereNull('completed_at')->first();
             $this->assertSame($stage, $row->stage);
             $row->update(['completed_at' => now()]);

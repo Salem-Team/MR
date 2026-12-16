@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { useDialogStore } from '@/stores/dialogStore'
-import { computed, nextTick, ref } from 'vue'
+import { computed, nextTick, ref, watch } from 'vue'
 import { Head, router, useForm, usePage } from '@inertiajs/vue3'
 import { useDisplay } from 'vuetify'
 import axios from 'axios'
@@ -9,6 +9,9 @@ import DsEmptyState from '@/components/ds/DsEmptyState.vue'
 import DsFieldList from '@/components/ds/DsFieldList.vue'
 import ClientAddActionDialog from '@/components/ClientAddActionDialog.vue'
 import ClientAssignmentsTable from '@/components/ClientAssignmentsTable.vue'
+import DesignReviewChip from '@/components/DesignReviewChip.vue'
+import AssigneePicker from '@/components/AssigneePicker.vue'
+import { assigneeIds, assigneePayload } from '@/utils/assignees'
 
 import { formatDate, formatDateTime, formatSystemTime12, normalizeHtmlDateInputValue } from '@/utils/date'
 import { usePermission } from '@/composables/usePermission'
@@ -54,6 +57,8 @@ const props = defineProps<{
     priority?: string | null
     assigned_to?: number | null
     assignee_name?: string | null
+    helper_ids?: number[]
+    helper_names?: string[]
     creator_name?: string | null
     created_at: string
     updated_at: string
@@ -148,7 +153,7 @@ const props = defineProps<{
   loss_reasons?: string[]
   sources?: string[]
   priorities?: string[]
-  workflow?: { steps: Array<{ key: string; label: string; can_upload?: boolean }>; assignments: Array<{ stage: string; user: string | null; assigned_at: string | null; completed_at: string | null; sent?: boolean }>; offer_ready?: { quote: boolean; contract: boolean } | null; current_stage_label?: string | null; visit_at?: string | null }
+  workflow?: { steps: Array<{ key: string; label: string; can_upload?: boolean }>; assignments: Array<{ stage: string; user: string | null; assigned_at: string | null; completed_at: string | null; sent?: boolean }>; offer_ready?: { quote: boolean; contract: boolean } | null; current_stage_label?: string | null; visit_at?: string | null; meeting?: { meeting_at?: string | null; cost_type?: string | null; notes?: string | null; can_record: boolean }; price3d?: { recorded: boolean; paid: boolean; amount: number | null; can_record: boolean }; visit_fee?: { recorded: boolean; confirmed: boolean; free: boolean; amount: number | null; can_record: boolean; can_waive: boolean } }
   visible_stages?: string[]
   can_workflow?: boolean
   can_start_journey?: boolean
@@ -182,6 +187,10 @@ interface ClientArchiveDocument {
   file_size: number
   mime_type: string
   file_type: string | null
+  version: number | null
+  review_status: 'approved' | 'revision' | null
+  review_note: string | null
+  can_review: boolean
   notes: string | null
   renew_at: string | null
   renewal_title: string | null
@@ -276,6 +285,38 @@ function closeUploadDialog() {
   documentForm.clearErrors()
 }
 
+/** أنواع متطلبات العميل — القيم مطابقة لـ ClientDocument::REQUIREMENT_TYPES */
+const requirementKinds = [
+  { value: '2d', title: 'مخططات 2D' },
+  { value: '3d', title: 'تصاميم 3D' },
+  { value: 'فيديو', title: 'فيديو' },
+  { value: 'رسم كروكي', title: 'رسم كروكي' },
+  { value: 'صور', title: 'صور' },
+]
+const requirementFilter = ref('')
+const requirementFiles = computed(() => (props.documents ?? []).filter(d => requirementKinds.some(k => k.value === d.file_type)))
+const filteredRequirementFiles = computed(() => requirementFiles.value.filter(d => !requirementFilter.value || d.file_type === requirementFilter.value))
+const fileTypeLabel = (type: string) => requirementKinds.find(k => k.value === type)?.title ?? type
+
+const uploadAccept = computed(() => requirementKinds.some(k => k.value === documentForm.file_type)
+  ? '.pdf,.doc,.docx,.xls,.xlsx,.jpg,.jpeg,.png,.gif,.webp,.zip,.rar,.dwg,.dxf,.skp,.max,.3ds,.obj,.stl,.fbx,.glb,.mp4,.mov,.webm,.m4v'
+  : '.pdf,.doc,.docx,.xls,.xlsx,.jpg,.jpeg,.png,.gif,.zip')
+
+function openRequirementUpload() {
+  openDocumentUploadDialog()
+  documentForm.file_type = requirementFilter.value || '2d'
+}
+
+/** معاينة الصور والفيديو داخل نافذة؛ غير ذلك يُفتح في تبويب جديد. بالامتداد لأن mime ملفات dwg قد يبدأ بـ image/ */
+const previewFile = ref<{ name: string; url: string; video: boolean } | null>(null)
+function openDocument(doc: ClientArchiveDocument) {
+  const video = /\.(mp4|webm|mov|m4v)$/i.test(doc.filename)
+  if (video || /\.(jpe?g|png|gif|webp)$/i.test(doc.filename))
+    previewFile.value = { name: doc.name, url: doc.download_url, video }
+  else
+    window.open(doc.download_url, '_blank', 'noopener')
+}
+
 /** الانتقال لتبويب المستندات وفتح نافذة الرفع (كان مفقوداً في السكربت فالأزرار لا تعمل) */
 function goToDocumentsAndUpload() {
   currentTab.value = 'documents'
@@ -308,6 +349,11 @@ const documentForm = useForm({
   renew_at: '',
   renewal_title: '',
   renewal_description: '',
+})
+// حتى لا ينتقل نوع المتطلب إلى رفع لاحق من تبويب المستندات
+watch(isUploadDialogVisible, visible => {
+  if (!visible)
+    documentForm.file_type = ''
 })
 
 function calendarLinkForRenewal(isoDate: string | null | undefined): string {
@@ -543,6 +589,8 @@ async function deleteInvoice(invoiceId: number) {
 }
 
 function getFileIcon(mimeType: string) {
+  if (mimeType.startsWith('video/'))
+    return 'tabler-video'
   if (mimeType.includes('pdf'))
     return 'tabler-file-type-pdf'
   if (mimeType.includes('word') || mimeType.includes('document'))
@@ -584,6 +632,7 @@ const activityActionLabels: Record<string, string> = {
   client_updated: 'تحديث بيانات',
   client_deleted: 'حذف عميل',
   document_uploaded: 'رفع مستند',
+  document_reviewed: 'رد العميل على التصميم',
   document_deleted: 'حذف مستند',
   contract_created: 'إنشاء عقد',
   contract_updated: 'تحديث عقد',
@@ -642,15 +691,15 @@ const socialLinks = computed(() => {
 })
 
 const isAssignOpen = ref(false)
-const assignForm = useForm({ assigned_to: null as number | null })
+const assignForm = useForm({ assigned_to: null as number | null, helper_ids: [] as number[] })
 
 function openAssign() {
   assignForm.clearErrors()
-  assignForm.assigned_to = props.client.assigned_to ?? null
   isAssignOpen.value = true
 }
 
-function saveAssign() {
+function saveAssign(ids: number[]) {
+  Object.assign(assignForm, assigneePayload(ids))
   assignForm.patch(`/leads/${props.client.id}/assign`, {
     preserveScroll: true,
     onSuccess: () => { isAssignOpen.value = false },
@@ -758,7 +807,7 @@ const statCards = computed(() => {
 
   return [
     { label: 'المرحلة', value: c.lead_status?.name ?? '—', hint: lost ? `سبب الخسارة: ${c.loss_reason}` : c.lead_sub_status || ' ', icon: 'tabler-route', color: 'primary', alert: Boolean(lost) },
-    { label: 'المسؤول', value: c.assignee_name || 'غير مسند', hint: c.branch?.name || ' ', icon: 'tabler-user', color: 'secondary' },
+    { label: 'المسؤول', value: [c.assignee_name, ...(c.helper_names ?? [])].filter(Boolean).join('، ') || 'غير مسند', hint: c.branch?.name || ' ', icon: 'tabler-user', color: 'secondary' },
     { label: 'المتابعة التالية', value: followUp ? formatDateTime(followUp) : 'لا توجد', hint: overdue ? 'متأخرة' : followUp ? 'مجدولة' : 'لم تُجدول بعد', icon: 'tabler-calendar-event', color: 'warning', alert: overdue },
     { label: 'آخر تواصل', value: contactActivities.value[0] ? formatDateTime(contactActivities.value[0].created_at) : 'لا يوجد', hint: `${contactActivities.value.length} تواصل مسجل`, icon: 'tabler-phone-check', color: 'info' },
     canDeals.value
@@ -983,6 +1032,13 @@ async function toggleQualified(qualified: boolean) {
               {{ stats.documents_count }}
             </VChip>
           </VTab>
+          <VTab value="requirements" class="premium-tab client-tab-item">
+            <VIcon icon="tabler-ruler-2" class="me-1 me-md-2" size="18" />
+            متطلبات العميل
+            <VChip v-if="requirementFiles.length" size="x-small" label class="ms-1" color="info">
+              {{ requirementFiles.length }}
+            </VChip>
+          </VTab>
         </VTabs>
       </div>
 
@@ -1119,8 +1175,13 @@ async function toggleQualified(qualified: boolean) {
           <VCardText class="client-tab-content pa-4 pa-sm-6 pa-md-8">
             <ClientAssignmentsTable
               :visit-at="workflow?.visit_at"
+              :meeting="workflow?.meeting ?? null"
+              :visit-fee="workflow?.visit_fee ?? null"
+              :price3d="workflow?.price3d ?? null"
               :client-phone="client.phone"
               :client-id="client.id"
+              :assignee-id="client.assigned_to"
+              :helper-ids="client.helper_ids"
               :needs-qualify="!client.is_qualified && hasPermission('clients.edit')"
               :needs-data="(!client.name || !client.phone || !client.unit_type || !client.unit_location) && hasPermission('clients.edit')"
               :steps="workflow?.steps ?? []"
@@ -1925,6 +1986,65 @@ async function toggleQualified(qualified: boolean) {
         </VWindowItem>
 
         <!-- Documents — أرشيف منظم، أولوية للموبايل (لمس كبير، بدون تلميحات تعتمد على hover) -->
+        <VWindowItem value="requirements">
+          <VCardText class="client-tab-content pa-3 pa-sm-6 pa-md-8">
+            <div class="d-flex flex-wrap align-center justify-space-between gap-3 mb-4">
+              <VChipGroup v-model="requirementFilter" mandatory selected-class="text-primary" aria-label="تصفية حسب نوع الملف">
+                <VChip value="" filter>الكل</VChip>
+                <VChip v-for="kind in requirementKinds" :key="kind.value" :value="kind.value" filter>
+                  {{ kind.title }}
+                </VChip>
+              </VChipGroup>
+              <VBtn v-if="canUploadClientDocuments" prepend-icon="tabler-upload" @click="openRequirementUpload">
+                رفع ملف
+              </VBtn>
+            </div>
+
+            <DsEmptyState
+              v-if="!filteredRequirementFiles.length"
+              title="لا توجد ملفات"
+              description="ارفع مخططات 2D أو تصاميم 3D أو فيديو أو الرسم الكروكي أو صور العميل."
+              icon="tabler-file-off"
+            />
+            <VList v-else lines="two">
+              <VListItem
+                v-for="document in filteredRequirementFiles"
+                :key="document.id"
+                :title="document.name"
+                :subtitle="`${fileTypeLabel(document.file_type!)} · ${document.formatted_file_size} · ${formatDate(document.created_at)}`"
+                :prepend-icon="getFileIcon(document.mime_type)"
+                @click="openDocument(document)"
+              >
+                <DesignReviewChip v-if="document.version" :version="document.version" :status="document.review_status" :note="document.review_note" />
+                <template #append>
+                  <VBtn
+                    icon
+                    size="small"
+                    variant="text"
+                    :href="document.download_url"
+                    download
+                    :aria-label="`تحميل ${document.name}`"
+                    @click.stop
+                  >
+                    <VIcon icon="tabler-download" size="20" />
+                  </VBtn>
+                  <VBtn
+                    v-if="hasPermission('clients.edit')"
+                    icon
+                    size="small"
+                    variant="text"
+                    color="error"
+                    :aria-label="`حذف ${document.name}`"
+                    @click.stop="deleteDocument(document.id)"
+                  >
+                    <VIcon icon="tabler-trash" size="20" />
+                  </VBtn>
+                </template>
+              </VListItem>
+            </VList>
+          </VCardText>
+        </VWindowItem>
+
         <VWindowItem value="documents">
           <VCardText class="client-tab-content client-documents-tab pa-3 pa-sm-6 pa-md-8">
             <header class="client-documents-hero mb-4 mb-sm-6">
@@ -2115,7 +2235,14 @@ async function toggleQualified(qualified: boolean) {
                 :key="document.id"
                 class="client-doc-row"
               >
-                <div class="client-doc-row__top">
+                <div
+                  class="client-doc-row__top cursor-pointer"
+                  role="button"
+                  tabindex="0"
+                  :aria-label="`فتح ${document.name}`"
+                  @click="openDocument(document)"
+                  @keydown.enter="openDocument(document)"
+                >
                   <div class="client-doc-row__icon" aria-hidden="true">
                     <VIcon :icon="getFileIcon(document.mime_type)" size="26" />
                   </div>
@@ -2129,12 +2256,13 @@ async function toggleQualified(qualified: boolean) {
                       {{ formatDate(document.created_at) }}
                       <template v-if="document.file_type">
                         <span class="client-doc-row__dot" aria-hidden="true">·</span>
-                        {{ document.file_type }}
+                        {{ fileTypeLabel(document.file_type) }}
                       </template>
                     </p>
                     <p v-if="document.uploader" class="text-caption text-medium-emphasis mt-1 mb-0">
                       {{ document.uploader.name }}
                     </p>
+                    <DesignReviewChip v-if="document.version" :version="document.version" :status="document.review_status" :note="document.review_note" />
                   </div>
                 </div>
 
@@ -2164,10 +2292,8 @@ async function toggleQualified(qualified: boolean) {
                     variant="tonal"
                     color="info"
                     class="client-doc-action-btn"
-                    :href="document.download_url"
-                    target="_blank"
-                    rel="noopener"
                     :aria-label="`معاينة ${document.name}`"
+                    @click="openDocument(document)"
                   >
                     <VIcon icon="tabler-eye" size="20" />
                   </VBtn>
@@ -2334,6 +2460,7 @@ async function toggleQualified(qualified: boolean) {
       :sources="sources"
       :priorities="priorities"
       :assigned-to="client.assigned_to ?? null"
+      :helper-ids="client.helper_ids"
       :users="sales_owners ?? []"
       :can-assign="can_assign"
     />
@@ -2341,16 +2468,14 @@ async function toggleQualified(qualified: boolean) {
     <ClientCreateDialog v-if="edit_form" :key="edit_form.client.id" v-bind="edit_form" />
 
     <VDialog v-model="isAssignOpen" max-width="460">
-      <VCard title="إسناد العميل">
-        <VCardText>
-          <VAutocomplete v-model="assignForm.assigned_to" :items="sales_owners ?? []" item-title="name" item-value="id" label="المسؤول" clearable :error-messages="assignForm.errors.assigned_to" />
-        </VCardText>
-        <VCardActions>
-          <VBtn color="primary" variant="elevated" :loading="assignForm.processing" @click="saveAssign">حفظ</VBtn>
-          <VSpacer />
-          <VBtn variant="text" @click="isAssignOpen = false">إلغاء</VBtn>
-        </VCardActions>
-      </VCard>
+      <AssigneePicker
+        :users="sales_owners ?? []"
+        :model-value="assigneeIds(client.assigned_to, client.helper_ids)"
+        @save="saveAssign"
+      />
+      <VAlert v-if="assignForm.hasErrors" type="error" density="compact">
+        {{ Object.values(assignForm.errors)[0] }}
+      </VAlert>
     </VDialog>
 
     <VDialog v-model="isStageOpen" max-width="460">
@@ -2445,7 +2570,9 @@ async function toggleQualified(qualified: boolean) {
                 رفع وثيقة جديدة
               </span>
               <span class="text-caption text-medium-emphasis d-block client-doc-upload-subtitle">
-                PDF، Word، Excel، صور، ZIP — بحد أقصى 10 ميغابايت
+                {{ requirementKinds.some(k => k.value === documentForm.file_type)
+                  ? 'فيديو، صور، مخططات 2D/3D، PDF، ZIP — بحد أقصى 60 ميغابايت'
+                  : 'PDF، Word، Excel، صور، ZIP — بحد أقصى 10 ميغابايت' }}
               </span>
             </div>
           </div>
@@ -2477,7 +2604,7 @@ async function toggleQualified(qualified: boolean) {
               label="الملف"
               placeholder="انقر لاختيار ملف"
               persistent-placeholder
-              accept=".pdf,.doc,.docx,.xls,.xlsx,.jpg,.jpeg,.png,.gif,.zip"
+              :accept="uploadAccept"
               :error-messages="documentForm.errors.file"
               prepend-icon="tabler-paperclip"
               variant="outlined"
@@ -2515,7 +2642,19 @@ async function toggleQualified(qualified: boolean) {
               :error-messages="documentForm.errors.name"
               hide-details="auto"
             />
+            <VSelect
+              v-if="currentTab === 'requirements'"
+              v-model="documentForm.file_type"
+              :items="requirementKinds"
+              label="نوع الملف"
+              variant="outlined"
+              density="comfortable"
+              class="mb-3"
+              :error-messages="documentForm.errors.file_type"
+              hide-details="auto"
+            />
             <VTextField
+              v-else
               v-model="documentForm.file_type"
               label="نوع المستند (اختياري)"
               placeholder="مثال: هوية، عقد، شهادة"
@@ -2612,12 +2751,31 @@ async function toggleQualified(qualified: boolean) {
         </VCardActions>
       </VCard>
     </VDialog>
+
+    <VDialog :model-value="!!previewFile" max-width="960" @update:model-value="previewFile = null">
+      <VCard v-if="previewFile" :title="previewFile.name">
+        <VCardText>
+          <video v-if="previewFile.video" :src="previewFile.url" controls autoplay playsinline class="w-100" style="max-height: 70vh;" />
+          <img v-else :src="previewFile.url" :alt="previewFile.name" class="d-block mx-auto" style="max-width: 100%; max-height: 70vh;">
+        </VCardText>
+        <VCardActions class="justify-end">
+          <VBtn :href="previewFile.url" target="_blank" rel="noopener">
+            فتح في تبويب جديد
+          </VBtn>
+          <VBtn @click="previewFile = null">
+            إغلاق
+          </VBtn>
+        </VCardActions>
+      </VCard>
+    </VDialog>
   </div>
 </template>
 
 <style lang="scss" scoped>
 /* ========== Client Profile — Theme-aware (Light & Dark) ========== */
-.client-profile-page {
+/* النوافذ المنبثقة تُنقل خارج الصفحة، فلازم تأخذ نفس المتغيرات وإلا خلفيتها تطلع شفافة */
+.client-profile-page,
+.v-overlay .glass-card {
   --client-card-bg: rgb(var(--v-theme-surface));
   --client-border: rgba(var(--v-border-color), 0.2);
   --client-border-strong: rgba(var(--v-border-color), 0.35);

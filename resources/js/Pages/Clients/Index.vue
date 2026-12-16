@@ -8,6 +8,8 @@ import { useDialog } from '@/composables/useDialog'
 import ClientCreateDialog from '@/components/ClientCreateDialog.vue'
 import ClientAddActionDialog from '@/components/ClientAddActionDialog.vue'
 import ClientRowActions from '@/components/ClientRowActions.vue'
+import AssigneePicker from '@/components/AssigneePicker.vue'
+import { assigneeIds, assigneePayload } from '@/utils/assignees'
 import CrmPagination from '@/components/crm/CrmPagination.vue'
 import { normalizePhoneDigits, telHref, whatsappHref } from '@/utils/phoneLinks'
 import { type ListExportFormat, goListExport } from '@/utils/listExport'
@@ -66,6 +68,7 @@ const props = withDefaults(
       delete?: boolean
       manage_lead_statuses?: boolean
       assign?: boolean
+      helpers?: boolean
     }
   }>(),
   {
@@ -110,6 +113,7 @@ interface ClientRow {
   sort_order?: number | null
   assigned_to?: number | null
   assignee?: { id: number; name: string } | null
+  helper_ids?: number[]
   source?: string | null
   priority?: string | null
   unit_type?: string | null
@@ -131,7 +135,8 @@ const canAssign = computed(() => !!props.can?.assign)
 
 const sourceLabel = (source?: string | null) => source === 'حملة' ? 'حملات إعلانية' : source
 
-const importOpen = ref(false)
+// ‎/leads?import=1 (من لوحة العملاء) يفتح نافذة الرفع مباشرة
+const importOpen = ref(Boolean(props.can?.create) && /[?&]import=1/.test(usePage().url))
 const importForm = useForm<{ file: File | null }>({ file: null })
 const importResult = ref<{ created: number; merged: number; errors: string[] } | null>(null)
 
@@ -181,8 +186,9 @@ function selectAllClients() {
   })
 }
 
-function bulkAssign(userId: number | null) {
-  router.patch('/leads/bulk/assign', { ids: selectedIds.value, assigned_to: userId }, { preserveScroll: true, preserveState: true, onSuccess: clearSelection })
+function bulkAssign(userIds: number[], mode: 'all' | 'distribute') {
+  const assignment = mode === 'distribute' && userIds.length > 1 ? { user_ids: userIds, mode } : assigneePayload(userIds)
+  router.patch('/leads/bulk/assign', { ids: selectedIds.value, ...assignment }, { preserveScroll: true, preserveState: true, onSuccess: clearSelection })
 }
 
 async function bulkDelete() {
@@ -256,6 +262,9 @@ const stageOptions = [
   { title: 'بيانات', value: 'data' },
   { title: 'اتفاق على معاينة', value: 'booking' },
   { title: 'معاينة وتصميم', value: 'visit' },
+  { title: 'اجتماع المالك', value: 'meeting' },
+  { title: 'عرض سعر 3D', value: 'price3d' },
+  { title: 'تصميم 3D', value: 'design3d' },
   { title: 'الخامات', value: 'materials' },
   { title: 'العرض والعقد', value: 'offer' },
   { title: 'مكتمل', value: 'done' },
@@ -377,8 +386,8 @@ function formatFollowUp(value: string) {
   return new Date(value).toLocaleString('ar-EG', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' })
 }
 
-function assignClient(clientId: number, userId: number | null) {
-  router.patch(`/leads/${clientId}/assign`, { assigned_to: userId }, { preserveScroll: true, preserveState: true })
+function assignClient(clientId: number, userIds: number[]) {
+  router.patch(`/leads/${clientId}/assign`, assigneePayload(userIds), { preserveScroll: true, preserveState: true })
 }
 
 function getClient(row: unknown): ClientRow {
@@ -669,12 +678,12 @@ function toggleQualifiedOnly() {
           <div class="clients-filter-row">
             <AppSelect v-model="selectedBranch" :items="branchOptions" aria-label="الفرع" density="compact" hide-details :disabled="props.branch_selection_locked" />
             <!-- VCombobox treats '' as a selected value and hides the placeholder, so pass null -->
-            <AppCombobox :model-value="filterGovernmentEntity || null" :items="governmentEntityFilterOptions" aria-label="الجهة (الشركة)" placeholder="الجهة (الشركة)" density="compact" hide-details clearable @update:model-value="filterGovernmentEntity = $event ?? ''" />
-            <AppSelect v-model="assignedTo" :items="props.sales_users" item-title="name" item-value="id" aria-label="المسؤول" placeholder="المسؤول" density="compact" hide-details clearable />
-            <AppSelect v-model="sourceFilter" :items="props.sources" aria-label="المصدر" placeholder="المصدر" density="compact" hide-details clearable />
+            <AppCombobox :model-value="filterGovernmentEntity || null" :items="governmentEntityFilterOptions" aria-label="الجهة (الشركة)" placeholder="كل الجهات" density="compact" hide-details clearable @update:model-value="filterGovernmentEntity = $event ?? ''" />
+            <AppSelect v-model="assignedTo" :items="props.sales_users" item-title="name" item-value="id" aria-label="المسؤول" placeholder="كل المسؤولين" density="compact" hide-details clearable />
+            <AppSelect v-model="sourceFilter" :items="props.sources" aria-label="المصدر" placeholder="كل المصادر" density="compact" hide-details clearable />
             <AppSelect v-model="priorityFilter" :items="priorityOptions" aria-label="الأولوية" density="compact" hide-details />
             <AppSelect v-model="createdFilter" :items="createdOptions" aria-label="تاريخ الإنشاء" density="compact" hide-details />
-            <AppSelect v-model="areaFilter" :items="props.areas ?? []" aria-label="المنطقة" placeholder="المنطقة" density="compact" hide-details clearable />
+            <AppSelect v-model="areaFilter" :items="props.areas ?? []" aria-label="المنطقة" placeholder="كل المناطق" density="compact" hide-details clearable />
             <AppSelect v-model="stageFilter" :items="stageOptions" aria-label="المرحلة" density="compact" hide-details />
             <AppSelect :model-value="itemsPerPage" :items="perPageItems" aria-label="عدد الصفوف" density="compact" hide-details @update:model-value="updatePerPage" />
             <VBtn class="clients-filter-row__reset" variant="tonal" color="secondary" prepend-icon="tabler-filter-off" :disabled="!hasClientsFilters" @click="resetClientsFilters">
@@ -787,16 +796,15 @@ function toggleQualifiedOnly() {
           <VBtn v-if="selectedIds.length < Math.min(totalClients, 500)" size="small" variant="tonal" prepend-icon="tabler-checks" :loading="selectingAll" @click="selectAllClients">
             تحديد كل العملاء ({{ Math.min(totalClients, 500) }})
           </VBtn>
-          <VMenu v-if="canAssign">
+          <VMenu v-if="canAssign" :close-on-content-click="false">
             <template #activator="{ props: menuProps }">
               <VBtn v-bind="menuProps" size="small" variant="tonal" prepend-icon="tabler-user-plus">
                 تعيين مسؤول
               </VBtn>
             </template>
-            <VList density="compact" max-height="320">
-              <VListItem title="غير مسند" @click="bulkAssign(null)" />
-              <VListItem v-for="u in props.sales_users" :key="u.id" :title="u.name" @click="bulkAssign(u.id)" />
-            </VList>
+            <template #default="{ isActive }">
+              <AssigneePicker bulk :users="props.sales_users ?? []" :model-value="[]" @save="(ids, mode) => { isActive.value = false; bulkAssign(ids, mode) }" />
+            </template>
           </VMenu>
           <VBtn v-if="canDelete" size="small" variant="tonal" color="error" prepend-icon="tabler-trash" @click="bulkDelete">
             حذف
@@ -883,25 +891,22 @@ function toggleQualifiedOnly() {
                 </VChip>
               </div>
 
-              <VMenu location="bottom" :disabled="!canAssign">
+              <VMenu location="bottom" :disabled="!canAssign" :close-on-content-click="false">
                 <template #activator="{ props: menuProps }">
                   <button v-bind="menuProps" type="button" class="client-mobile-box mt-3">
                     <VIcon icon="tabler-user" size="20" class="opacity-70" />
                     <span class="text-medium-emphasis">المسؤول</span>
-                    <span class="font-weight-bold text-truncate">{{ getClient(row).assignee?.name || 'غير معيّن' }}</span>
+                    <span class="font-weight-bold text-truncate">{{ getClient(row).assignee?.name || 'غير معيّن' }}<template v-if="getClient(row).helper_ids?.length"> <bdi dir="ltr">+{{ getClient(row).helper_ids!.length }}</bdi></template></span>
                     <VIcon v-if="canAssign" icon="tabler-chevron-left" size="20" class="ms-auto opacity-70" />
                   </button>
                 </template>
-                <VList density="compact" min-width="200">
-                  <VListItem title="غير مسند" :active="!getClient(row).assigned_to" @click="assignClient(getClient(row).id, null)" />
-                  <VListItem
-                    v-for="u in props.sales_users"
-                    :key="u.id"
-                    :title="u.name"
-                    :active="getClient(row).assigned_to === u.id"
-                    @click="assignClient(getClient(row).id, u.id)"
+                <template #default="{ isActive }">
+                  <AssigneePicker
+                    :users="props.sales_users ?? []"
+                    :model-value="assigneeIds(getClient(row).assigned_to, getClient(row).helper_ids)"
+                    @save="(ids) => { isActive.value = false; assignClient(getClient(row).id, ids) }"
                   />
-                </VList>
+                </template>
               </VMenu>
 
               <div v-if="getClient(row).source" class="text-body-2 text-medium-emphasis mt-3">
@@ -1058,6 +1063,7 @@ function toggleQualifiedOnly() {
 
         <template #item.responsible="{ item: row }">
           {{ row.assignee?.name ?? '—' }}
+          <bdi v-if="getClient(row).helper_ids?.length" dir="ltr" class="text-medium-emphasis">+{{ getClient(row).helper_ids!.length }}</bdi>
         </template>
 
         <template #item.source="{ item: row }">
@@ -1138,6 +1144,7 @@ function toggleQualifiedOnly() {
       :branch_selection_locked="branch_selection_locked"
       :locked_branch_id="locked_branch_id"
       :default_assignee_id="default_assignee_id"
+      :can_helpers="!!can?.helpers"
       @close="createOpen = false"
     />
 
@@ -1200,6 +1207,7 @@ function toggleQualifiedOnly() {
       :sources="props.sources"
       :priorities="props.priorities"
       :assigned-to="actionRow.assigned_to"
+      :helper-ids="actionRow.helper_ids"
       :users="props.sales_users"
       :can-assign="canAssign"
     />
@@ -1473,6 +1481,12 @@ function toggleQualifiedOnly() {
   grid-template-columns: repeat(auto-fill, minmax(min(190px, calc(50% - 0.375rem)), 1fr));
   align-items: center;
   gap: 0.75rem;
+}
+
+/* Empty filters read as "كل ..." in the same ink as the chosen ones */
+.clients-filter-row :deep(input::placeholder) {
+  color: rgba(var(--v-theme-on-surface), var(--v-high-emphasis-opacity)) !important;
+  opacity: 1 !important;
 }
 
 .page-header-wrapper :deep(.app-page-header__actions) {

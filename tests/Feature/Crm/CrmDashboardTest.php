@@ -58,6 +58,12 @@ class CrmDashboardTest extends TestCase
         \App\Models\Client::create(['tenant_id' => $tenantId, 'branch_id' => $branch->id, 'name' => 'خاسر', 'email' => uniqid().'@x.com', 'status' => 'active', 'lead_status_id' => $lost->id, 'follow_up_at' => now()->subDay()]);
         $this->actingAs($mk(['crm.deals.view']))->get('/crm/dashboard', $h)->assertJsonPath('props.clients.follow_up_due', 1);
 
+        // آخر المستندات: معها اسم العميل، ولا تظهر بدون صلاحية عرض العملاء
+        \App\Models\ClientDocument::create(['tenant_id' => $tenantId, 'client_id' => $client->id, 'name' => 'مخطط', 'filename' => 'p.pdf', 'original_filename' => 'p.pdf', 'file_path' => 'client-documents/p.pdf', 'file_size' => 10, 'mime_type' => 'application/pdf', 'file_type' => '2d', 'uploaded_by' => User::factory()->create(['tenant_id' => $tenantId])->id]);
+        $this->get('/crm/dashboard', $h)->assertJsonCount(0, 'props.latestDocuments');
+        $this->actingAs($mk(['crm.deals.view', 'clients.view']))->get('/crm/dashboard', $h)
+            ->assertJsonPath('props.latestDocuments.0.name', 'مخطط')->assertJsonPath('props.latestDocuments.0.client', 'عميل');
+
         $this->actingAs($mk([]))->get('/crm/dashboard', $h)->assertForbidden();
     }
 }

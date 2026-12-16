@@ -3,6 +3,8 @@ import { router, useForm, usePage } from '@inertiajs/vue3'
 import { computed, ref, watch } from 'vue'
 import FormFeedbackSummary from '@/components/FormFeedbackSummary.vue'
 import FormFieldInlineErrors from '@/components/FormFieldInlineErrors.vue'
+import AssigneePicker from '@/components/AssigneePicker.vue'
+import { assigneeIds, assigneePayload } from '@/utils/assignees'
 import { toPickerDateTime } from '@/utils/date'
 import { dialCountries, fullPhone, splitPhone } from '@/utils/dialCodes'
 
@@ -16,6 +18,7 @@ const props = withDefaults(defineProps<{
   branch_selection_locked?: boolean
   locked_branch_id?: number | null
   default_assignee_id?: number | null
+  can_helpers?: boolean
 }>(), {
   client: null,
   branches: () => [],
@@ -24,6 +27,7 @@ const props = withDefaults(defineProps<{
   branch_selection_locked: false,
   locked_branch_id: null,
   default_assignee_id: null,
+  can_helpers: false,
 })
 
 const emit = defineEmits<{ close: [] }>()
@@ -60,6 +64,7 @@ const form = useForm({
   source: client?.source ?? null as string | null,
   priority: client?.priority ?? null as string | null,
   assigned_to: client ? client.assigned_to : props.default_assignee_id,
+  helper_ids: (client?.helper_ids ?? []) as number[],
   // يُرسل في التعديل فقط: غيابه من طلب التحديث يمسح الموعد
   ...(client ? { follow_up_at: toPickerDateTime(client.follow_up_at) } : {}),
 })
@@ -94,6 +99,9 @@ const branchOptions = computed(() => props.branches.map(branch => ({
   value: branch.id,
 })))
 
+const assigneeNames = computed(() => assigneeIds(form.assigned_to, form.helper_ids)
+  .map(id => props.sales_users.find(u => u.id === id)?.name ?? `موظف #${id}`).join('، '))
+
 const steps = ['التواصل', 'المصدر والإسناد', 'تفاصيل العميل', 'المراجعة']
 const REVIEW = steps.length - 1
 const step = ref(0)
@@ -102,7 +110,7 @@ const nameMissing = ref('')
 // خطوة كل حقل: للرجوع لأول خطأ يرجعه السيرفر
 const stepFields = [
   ['name', 'phone', 'email', 'unit_type', 'unit_location', 'unit_finishing', 'unit_area', 'lead_status_id', 'lead_sub_status_id', 'loss_reason'],
-  ['source', 'priority', 'branch_id', 'assigned_to', 'status'],
+  ['source', 'priority', 'branch_id', 'assigned_to', 'helper_ids', 'status'],
   ['notes', 'follow_up_at'],
 ]
 
@@ -122,7 +130,7 @@ const review = computed(() => {
     [
       ['المصدر', titleOf(sourceOptions, form.source)], ['الأولوية', titleOf(priorityOptions, form.priority)],
       ['الفرع', titleOf(branchOptions.value, form.branch_id)],
-      ['مسؤول المبيعات', props.sales_users.find(u => u.id === form.assigned_to)?.name],
+      ['مسؤول المبيعات', assigneeNames.value],
       ['الحالة', titleOf(statusOptions, form.status)],
     ],
     [['الملاحظات', form.notes], ['موعد المتابعة', (form as any).follow_up_at]],
@@ -342,15 +350,27 @@ function submit() {
             />
           </VCol>
           <VCol cols="12" md="6">
-            <AppSelect
-              v-model="form.assigned_to"
-              label="مسؤول المبيعات"
-              :items="props.sales_users"
-              item-title="name"
-              item-value="id"
-              clearable
-              :error-messages="form.errors.assigned_to"
-            />
+            <VMenu location="bottom" :close-on-content-click="false">
+              <template #activator="{ props: menuProps }">
+                <AppTextField
+                  v-bind="menuProps"
+                  :model-value="assigneeNames"
+                  label="مسؤول المبيعات"
+                  placeholder="غير مسند"
+                  append-inner-icon="tabler-chevron-down"
+                  readonly
+                  :error-messages="form.errors.assigned_to || Object.entries(form.errors).find(([k]) => k.startsWith('helper_ids'))?.[1]"
+                />
+              </template>
+              <template #default="{ isActive }">
+                <AssigneePicker
+                  :users="props.sales_users"
+                  :model-value="assigneeIds(form.assigned_to, props.can_helpers ? form.helper_ids : [])"
+                  :single="!props.can_helpers"
+                  @save="(ids) => { isActive.value = false; Object.assign(form, assigneePayload(ids)) }"
+                />
+              </template>
+            </VMenu>
           </VCol>
           <VCol cols="12">
             <AppSelect

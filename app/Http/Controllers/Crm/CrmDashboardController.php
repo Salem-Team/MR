@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Crm;
 use App\Http\Controllers\Controller;
 use App\Models\Branch;
 use App\Models\Client;
+use App\Models\ClientDocument;
 use App\Models\CrmOption;
 use App\Models\Deal;
 use App\Models\LeadStatus;
@@ -162,6 +163,19 @@ class CrmDashboardController extends Controller
             'deals' => $perBucket(Deal::query()->whereIn('client_id', $baseQ()->select('clients.id'))->where('created_at', '>=', $since)->pluck('created_at')),
         ];
 
+        // آخر ملفات العملاء (مستندات + متطلبات): تتطلب صلاحية عرض العملاء، لا الصفقات فقط
+        $hiddenTypes = ClientDocument::hiddenTypesFor($user);
+        $latestDocuments = ! $user->can('clients.view') ? collect() : ClientDocument::query()
+            ->with('client:id,name', 'uploader:id,name')
+            ->whereIn('client_id', $clientsQ()->select('clients.id'))
+            ->when($hiddenTypes, fn ($q) => $q->where(fn ($q) => $q->whereNull('file_type')->orWhereNotIn('file_type', $hiddenTypes)))
+            ->latest()->latest('id')->limit(10)->get()
+            ->map(fn (ClientDocument $d) => [
+                'id' => $d->id, 'name' => $d->name, 'file_type' => $d->file_type, 'url' => $d->download_url,
+                'client_id' => $d->client_id, 'client' => $d->client?->name, 'uploader' => $d->uploader?->name,
+                'date' => $d->created_at?->toDateString(),
+            ]);
+
         if ($blind) {
             $deals = array_merge($deals, ['open_value' => null, 'won_value' => null, 'won_month_value' => null]);
             $stages = $stages->map(fn ($s) => array_merge($s, ['value' => null]));
@@ -169,7 +183,7 @@ class CrmDashboardController extends Controller
             $branches = $branches->map(fn ($b) => array_merge($b, ['won_value' => null]));
         }
 
-        return Inertia::render('Crm/Dashboard', array_merge(compact('deals', 'clients', 'stages', 'byLeadStatus', 'bySource', 'team', 'branches', 'trend', 'closingSoon'), [
+        return Inertia::render('Crm/Dashboard', array_merge(compact('deals', 'clients', 'stages', 'byLeadStatus', 'bySource', 'team', 'branches', 'trend', 'closingSoon', 'latestDocuments'), [
             'filters' => ['branch_id' => $branchId, 'created' => $created, 'source' => $source, 'lead_status_id' => $statusId, 'grain' => $grain],
             'sourceOptions' => CrmOption::names('lead_source'),
             'statusOptions' => $statuses->where('is_active', true)->map(fn (LeadStatus $s) => ['id' => $s->id, 'name' => $s->label])->values(),

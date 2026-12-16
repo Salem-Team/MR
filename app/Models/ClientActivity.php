@@ -16,6 +16,7 @@ class ClientActivity extends Model
         'client_updated' => 'تحديث بيانات',
         'client_deleted' => 'حذف عميل',
         'document_uploaded' => 'رفع مستند',
+        'document_reviewed' => 'رد العميل على التصميم',
         'document_deleted' => 'حذف مستند',
         'contract_created' => 'إنشاء عقد',
         'contract_updated' => 'تحديث عقد',

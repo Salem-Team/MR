@@ -11,7 +11,7 @@ class ClientAssignment extends Model
 {
     use BelongsToTenant;
 
-    public const STAGES = ['data', 'booking', 'visit', 'materials', 'offer'];
+    public const STAGES = ['data', 'booking', 'visit', 'meeting', 'price3d', 'design3d', 'materials', 'offer'];
 
     protected $fillable = ['tenant_id', 'client_id', 'stage', 'user_id', 'assigned_at', 'completed_at', 'meta'];
 

@@ -14,6 +14,8 @@ const props = defineProps<{
     open_supply_orders: number
     new_supply_orders: number
     movements_today: number
+    returns: number
+    returned_qty: number
     stock_value?: number
   }
   filters: { warehouse_id: number | null; client_id: number | null; from: string; to: string }
@@ -23,6 +25,7 @@ const props = defineProps<{
   recentMovements: { id: number; number: string; type: string; quantity: number; item: string | null; unit: string | null; warehouse: string | null; client: string | null; user: string | null; date: string | null }[]
   techRequests: { id: number; client: string | null; name: string; unit: string | null; quantity: number; available_qty: number; shortage: number; availability: string }[]
   techRequestsCount: number
+  recentReturns: { id: number; date: string | null; client: string | null; name: string; unit: string | null; quantity: number; type: string; warehouse: string | null; user: string | null }[]
   supply: { suppliers: number; open_orders: number }
   stockByWarehouse: { id: number; name: string; type: string; is_active: boolean; items_count: number; quantity: number }[]
   warehouseTypes: Record<string, string>
@@ -89,6 +92,14 @@ const filteredMovements = computed(() => {
   )
 })
 
+const filteredReturns = computed(() => {
+  if (!q.value)
+    return props.recentReturns
+  return props.recentReturns.filter(r =>
+    [r.name, r.warehouse, r.client, r.user].some(v => (v || '').toLowerCase().includes(q.value)),
+  )
+})
+
 const cards = computed(() => {
   const list = [
     {
@@ -137,6 +148,17 @@ const cards = computed(() => {
     icon: 'tabler-alert-triangle',
     color: 'warning',
     to: '/inventory/items',
+  })
+
+  list.push({
+    title: 'المرتجعات',
+    value: nf.format(props.kpis.returns),
+    chip: `${nf.format(props.kpis.returned_qty)} وحدة رجعت للمخزن`,
+    chipColor: 'info',
+    chipIcon: 'tabler-arrow-back-up',
+    icon: 'tabler-arrow-back-up',
+    color: 'info',
+    to: hasPermission('workflow.materials.view') || hasPermission('workflow.materials.manage') ? '/inventory/returns' : '',
   })
 
   return list
@@ -204,7 +226,8 @@ function materialInitial(name: string) {
         v-for="c in cards"
         :key="c.title"
         cols="12"
-        sm="4"
+        sm="6"
+        md="3"
       >
         <VCard
           class="inventory-dash__kpi h-100"
@@ -329,6 +352,53 @@ function materialInitial(name: string) {
       </VTable>
     </VCard>
 
+    <!-- أحدث المرتجعات -->
+    <VCard class="inventory-dash__panel mb-6">
+      <VCardItem class="pb-2">
+        <VCardTitle class="text-h6 font-weight-bold">
+          أحدث المرتجعات
+        </VCardTitle>
+        <template #append>
+          <Link
+            v-if="hasPermission('warehouses.reports.view')"
+            href="/inventory/reports?report=returns"
+            class="text-primary text-body-2 font-weight-medium text-decoration-none"
+          >
+            عرض الكل
+          </Link>
+        </template>
+      </VCardItem>
+      <VTable v-mobile-cards density="comfortable" class="inventory-dash__table">
+        <thead>
+          <tr>
+            <th>المشروع / العميل</th>
+            <th>الخامة</th>
+            <th>الكمية</th>
+            <th>النوع</th>
+            <th>المخزن</th>
+            <th>التاريخ</th>
+            <th>المستخدم</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr v-for="r in filteredReturns" :key="r.id">
+            <td class="font-weight-medium">{{ r.client || '-' }}</td>
+            <td>{{ r.name }}</td>
+            <td>{{ nf.format(r.quantity) }} {{ r.unit || '' }}</td>
+            <td>{{ r.type }}</td>
+            <td>{{ r.warehouse || '-' }}</td>
+            <td>{{ r.date || '-' }}</td>
+            <td>{{ r.user || '-' }}</td>
+          </tr>
+          <tr v-if="!filteredReturns.length">
+            <td colspan="7" class="text-center text-medium-emphasis py-6">
+              لا توجد مرتجعات في هذه الفترة
+            </td>
+          </tr>
+        </tbody>
+      </VTable>
+    </VCard>
+
     <!-- أحدث حركات المخزون -->
     <VCard class="inventory-dash__panel">
       <VCardItem class="pb-2">
@@ -382,7 +452,7 @@ function materialInitial(name: string) {
                 :class="`text-${typeMap[m.type]?.color || 'secondary'}`"
                 dir="ltr"
               >
-                {{ typeMap[m.type]?.sign }}{{ nf.format(m.quantity) }}
+                {{ typeMap[m.type]?.sign }}{{ nf.format(typeMap[m.type]?.sign ? Math.abs(m.quantity) : m.quantity) }}
               </span>
               <span
                 v-if="m.unit"

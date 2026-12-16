@@ -61,6 +61,7 @@ class ClientController extends Controller
         ]);
         // crudCan يعيد create/edit/delete فقط
         $data['can']['assign'] = $data['can']['edit'] && $this->mayReassign($request->user());
+        $data['can']['helpers'] = $this->mayReassign($request->user());
         $data['areas'] = $this->clientService->areaOptions();
         // نفس قاعدة التوزيع عند الحفظ، ليظهر المودريتور محدداً في فورم العميل الجديد
         $data['default_assignee_id'] = app(ClientWorkflowService::class)
@@ -114,10 +115,12 @@ class ClientController extends Controller
             if (! empty($data['pipeline']) && empty($data['lead_status_id'])) {
                 $data['lead_status_id'] = LeadStatus::query()->where('is_default', true)->value('id');
             }
-            unset($data['pipeline']);
+            $helperIds = $this->mayReassign($request->user()) ? ($data['helper_ids'] ?? null) : null;
+            unset($data['pipeline'], $data['helper_ids']);
 
             $client = Client::create($data);
             ClientActivity::log($client->id, auth()->id(), 'client_created', 'تم إنشاء بيانات العميل');
+            $this->syncAssignees($client, $helperIds, $client->assigned_to);
             if ($client->follow_up_at) {
                 ClientActivity::log(
                     $client->id,
@@ -185,19 +188,29 @@ class ClientController extends Controller
         $user = $request->user();
         $blind = (bool) $user?->isMoneyBlind(); // الأدوار العمياء مالياً: لا أرقام ولا مفاتيح مالية في الـprops
 
-        $hiddenFileTypes = $this->hiddenFileTypes($user);
+        $hiddenFileTypes = ClientDocument::hiddenTypesFor($user);
         $client->loadCount([
             'projects',
             ...($blind ? [] : ['invoices', 'contracts']),
             'tickets',
             'documents' => fn ($q) => $q->where(fn ($q) => $q->whereNull('file_type')->orWhereNotIn('file_type', $hiddenFileTypes)),
         ]);
-        $client->loadMissing(['leadStatus', 'qualifier:id,name', 'assignee:id,name']);
+        $client->loadMissing(['leadStatus', 'qualifier:id,name', 'assignee:id,name', 'helpers:users.id,users.name']);
         $tasksCount = Task::whereHas('project', fn ($q) => $q->where('client_id', $client->id))->count();
+
+        // رقم النسخة = ترتيب ملف التصميم بين ملفات نوعه (id)؛ آخر نسخة وحدها تقبل رد العميل
+        $designs = [];
+        foreach (['2d' => 'visit', ClientWorkflowService::LABELS['design3d'] => 'design3d'] as $type => $stage) {
+            $ids = $client->documents()->where('file_type', $type)->reorder('id')->pluck('id');
+            $can = app(ClientWorkflowService::class)->mayReviewDesign($client, $user, $stage);
+            foreach ($ids as $i => $id) {
+                $designs[$id] = ['version' => $i + 1, 'can_review' => $can && $i === $ids->count() - 1];
+            }
+        }
 
         $documents = $client->documents()->with('uploader:id,name')
             ->when($blind, fn ($q) => $q->where(fn ($q) => $q->whereNull('file_type')->orWhereNotIn('file_type', $hiddenFileTypes)))
-            ->latest()->limit(100)->get()->map(function ($doc) {
+            ->latest()->limit(100)->get()->map(function ($doc) use ($designs) {
             return [
                 'id' => $doc->id,
                 'name' => $doc->name,
@@ -206,6 +219,10 @@ class ClientController extends Controller
                 'file_size' => $doc->file_size,
                 'mime_type' => $doc->mime_type,
                 'file_type' => $doc->file_type,
+                'version' => $designs[$doc->id]['version'] ?? null,
+                'review_status' => $doc->review_status,
+                'review_note' => $doc->review_note,
+                'can_review' => $designs[$doc->id]['can_review'] ?? false,
                 'notes' => $doc->notes,
                 'renew_at' => $doc->renew_at?->format('Y-m-d'),
                 'renewal_title' => $doc->renewal_title,
@@ -403,6 +420,8 @@ class ClientController extends Controller
                 'priority' => $client->priority,
                 'assigned_to' => $client->assigned_to,
                 'assignee_name' => $client->assignee?->name,
+                'helper_ids' => $client->helperIds(),
+                'helper_names' => $client->helpers->whereIn('id', $client->helperIds())->pluck('name')->values(),
                 'creator_name' => $client->activities()->where('action', 'client_created')->with('user:id,name')->first()?->user?->name,
                 'created_at' => $client->created_at,
                 'updated_at' => $client->updated_at,
@@ -457,11 +476,12 @@ class ClientController extends Controller
 
         return [
             // بتوقيت التطبيق لا UTC: الفورم يعيد إرسال الوقت بدون منطقة زمنية
-            'client' => [...$client->toArray(), 'follow_up_at' => $client->follow_up_at?->toIso8601String()],
+            'client' => [...$client->toArray(), 'helper_ids' => $client->helperIds(), 'follow_up_at' => $client->follow_up_at?->toIso8601String()],
             'branches' => Branch::query()->select('id', 'name', 'code')->orderBy('name')->get(),
             ...$this->leadStageFormData(),
             'branch_selection_locked' => $locked,
             'locked_branch_id' => $locked ? $user?->branch_id : null,
+            'can_helpers' => $this->mayReassign($user),
         ];
     }
 
@@ -491,9 +511,14 @@ class ClientController extends Controller
         $portalUpdated = false;
         $portalPasswordUpdated = false;
 
-        DB::transaction(function () use ($client, $validated) {
+        $helperIds = $this->mayReassign($request->user()) ? ($validated['helper_ids'] ?? null) : null;
+        unset($validated['helper_ids']);
+
+        DB::transaction(function () use ($client, $validated, $helperIds) {
             $previousEmailLower = strtolower(trim((string) $client->email));
+            $previousAssignee = $client->assigned_to;
             $client->update($validated);
+            $this->syncAssignees($client, $helperIds, $previousAssignee);
             if ($client->wasChanged('email')) {
                 $this->syncPortalUserEmailForClient($previousEmailLower, (string) $client->email);
             }
@@ -595,10 +620,17 @@ class ClientController extends Controller
     public function bulkAssign(Request $request): RedirectResponse
     {
         abort_unless($this->mayReassign($request->user()), 403);
-        $data = $request->validate(['assigned_to' => ['present', ...$this->assigneeRules($request)['assigned_to']]]);
-        $clients = $this->bulkClients($request, 'update');
+        $rules = $this->assigneeRules($request);
+        $data = $request->validate($request->input('mode') === 'distribute'
+            ? ['user_ids' => ['required', 'array', 'min:1'], 'user_ids.*' => ['integer', 'distinct', ...$rules['helper_ids.*']]]
+            : [...$rules, 'assigned_to' => ['present', ...$rules['assigned_to']]]);
+        // التوزيع بالدور يتبع ترتيب ids كما أُرسلت
+        $order = array_flip(array_map('intval', (array) $request->input('ids')));
+        $clients = $this->bulkClients($request, 'update')->sortBy(fn (Client $client) => $order[$client->id])->values();
 
-        DB::transaction(fn () => $clients->each(fn (Client $client) => $this->applyAssignee($client, $data)));
+        DB::transaction(fn () => $clients->each(fn (Client $client, int $i) => $this->applyAssignee($client, isset($data['user_ids'])
+            ? ['assigned_to' => (int) $data['user_ids'][$i % count($data['user_ids'])], 'helper_ids' => []]
+            : $data)));
         ClientService::forgetIndexStatsCache();
 
         return back()->with('success', 'تم تحديث المسؤول لـ '.$clients->count().' عميل');
@@ -627,24 +659,40 @@ class ClientController extends Controller
 
     private function assigneeRules(Request $request): array
     {
-        return ['assigned_to' => ['nullable', Rule::exists('users', 'id')->where('tenant_id', $request->user()->tenant_id)]];
+        $exists = Rule::exists('users', 'id')->where('tenant_id', $request->user()->tenant_id);
+
+        return [
+            'assigned_to' => ['nullable', $exists],
+            'helper_ids' => ['sometimes', 'array'],
+            'helper_ids.*' => ['integer', $exists],
+        ];
     }
 
     private function applyAssignee(Client $client, array $data): void
     {
         $previous = $client->assigned_to;
-        $client->update($data);
-        if ($previous !== $client->assigned_to) {
-            $assigneeName = $client->assigned_to
-                ? (User::query()->whereKey($client->assigned_to)->value('name') ?? '#'.$client->assigned_to)
-                : 'غير مسند';
-            ClientActivity::log(
-                $client->id,
-                auth()->id(),
-                'assignment_changed',
-                'تم إسناد العميل إلى: '.$assigneeName
-            );
+        $client->update(\Illuminate\Support\Arr::except($data, 'helper_ids'));
+        $this->syncAssignees($client, $data['helper_ids'] ?? null, $previous);
+    }
+
+    /** يزامن المساعدين بعد حفظ العميل ويسجل أي تغيير في الإسناد. */
+    private function syncAssignees(Client $client, ?array $helperIds, int|string|null $previous): void
+    {
+        $primaryChanged = (int) $previous !== (int) $client->assigned_to;
+        if (! $client->syncHelpers($helperIds, $primaryChanged) && ! $primaryChanged) {
+            return;
         }
+
+        $assigneeName = $client->assigned_to
+            ? (User::query()->whereKey($client->assigned_to)->value('name') ?? '#'.$client->assigned_to)
+            : 'غير مسند';
+        $helpers = $client->helpers()->whereKeyNot($client->assigned_to ?? 0)->pluck('name')->implode('، ');
+        ClientActivity::log(
+            $client->id,
+            auth()->id(),
+            'assignment_changed',
+            'تم إسناد العميل إلى: '.$assigneeName.($helpers !== '' ? " (مساعدين: {$helpers})" : '')
+        );
     }
 
     public function updateClassification(Request $request, Client $client): RedirectResponse
@@ -678,6 +726,53 @@ class ClientController extends Controller
         return back()->with('success', 'تم إنهاء المرحلة');
     }
 
+    public function recordVisitFee(Request $request, Client $client, ClientWorkflowService $workflow): RedirectResponse
+    {
+        $this->authorize('view', $client);
+        $data = $request->validate(['amount' => ['required', 'numeric', 'decimal:0,2', 'gt:0', 'max:99999999']]);
+        $workflow->recordVisitFee($client, (float) $data['amount'], $request->user());
+
+        return back()->with('success', 'تم تسجيل رسوم المعاينة');
+    }
+
+    public function recordMeeting(Request $request, Client $client, ClientWorkflowService $workflow): RedirectResponse
+    {
+        $this->authorize('view', $client);
+        $workflow->recordMeeting($client, $request->validate([
+            'meeting_at' => ['sometimes', 'nullable', 'date_format:Y-m-d H:i'],
+            'cost_type' => ['sometimes', 'nullable', Rule::in(array_keys(ClientWorkflowService::COST_TYPES))],
+            'notes' => ['sometimes', 'nullable', 'string', 'max:2000'],
+        ]), $request->user());
+
+        return back()->with('success', 'تم حفظ بيانات الاجتماع');
+    }
+
+    public function recordPrice3d(Request $request, Client $client, ClientWorkflowService $workflow): RedirectResponse
+    {
+        $this->authorize('view', $client);
+        $data = $request->validate(['amount' => ['required', 'numeric', 'decimal:0,2', 'gt:0', 'max:99999999']]);
+        $workflow->recordPrice3d($client, (float) $data['amount'], $request->user());
+
+        return back()->with('success', 'تم تسجيل عرض سعر 3D');
+    }
+
+    public function payPrice3d(Request $request, Client $client, ClientWorkflowService $workflow): RedirectResponse
+    {
+        $this->authorize('view', $client);
+        $data = $request->validate(['amount' => ['required', 'numeric']]);
+        $workflow->payPrice3d($client, (float) $data['amount'], $request->user());
+
+        return back()->with('success', 'تم تأكيد استلام المبلغ');
+    }
+
+    public function waiveVisitFee(Request $request, Client $client, ClientWorkflowService $workflow): RedirectResponse
+    {
+        $this->authorize('view', $client);
+        $workflow->waiveVisitFee($client, $request->user());
+
+        return back()->with('success', 'تم تسجيل المعاينة مجانية');
+    }
+
     public function offerSent(Client $client, ClientWorkflowService $workflow): RedirectResponse
     {
         $this->authorize('view', $client);
@@ -689,9 +784,12 @@ class ClientController extends Controller
     public function reassignStage(Request $request, Client $client, ClientWorkflowService $workflow): RedirectResponse
     {
         $this->authorize('view', $client);
-        $data = $request->validate(['user_id' => ['required', 'integer']]);
+        $data = $request->validate(['user_id' => ['required', 'integer']] + \Illuminate\Support\Arr::except($this->assigneeRules($request), 'assigned_to'));
+        $previous = $client->assigned_to;
 
         $workflow->reassign($client, User::query()->withoutGlobalScope('tenant')->where('tenant_id', $client->tenant_id)->findOrFail($data['user_id']), auth()->user());
+        // المسار للأدمن فقط (assertAdmin داخل reassign)
+        $this->syncAssignees($client->refresh(), $data['helper_ids'] ?? null, $previous);
         ClientService::forgetIndexStatsCache();
 
         return back()->with('success', 'تم تغيير المسؤول');
@@ -723,17 +821,6 @@ class ClientController extends Controller
     }
 
     /** مخرجات المرحلة (ملفات التصميم، تواريخها) لمسؤول المرحلة المفتوحة أو الأدمن؛ العميل بلا رحلة كما كان. */
-    /** أنواع ملفات تُحجب عن الأدوار العمياء مالياً: تسعير/مقايسة + تسميات المراحل المخفية (من visibleStages). */
-    private function hiddenFileTypes(?User $user): array
-    {
-        if (! $user?->isMoneyBlind()) {
-            return [];
-        }
-        $hidden = array_diff(array_keys(ClientWorkflowService::STAGES), app(ClientWorkflowService::class)->visibleStages($user));
-
-        return [ClientJourneyStage::STAGES['pricing'], ClientJourneyStage::STAGES['boq'], ...array_map(fn ($k) => ClientWorkflowService::LABELS[$k], $hidden)];
-    }
-
     /** ملف مرحلة: تسمية مرحلة من الرحلة أو سير العمل أو 2d/3d. */
     private function isStageFileType(?string $type): bool
     {
@@ -743,7 +830,7 @@ class ClientController extends Controller
     private function authorizeStageOutputs(Client $client, ?string $fileType = null): void
     {
         $user = auth()->user();
-        abort_if(in_array($fileType, $this->hiddenFileTypes($user), true), 403);
+        abort_if(in_array($fileType, ClientDocument::hiddenTypesFor($user), true), 403);
         $open = $client->assignments()->whereNull('completed_at')->latest('id')->first();
         // ملف مرحلة سير العمل يخص المرحلة المفتوحة فقط (الأدمن مستثنى)
         $stage = array_search($fileType, ClientWorkflowService::LABELS, true) ?: null;
@@ -767,6 +854,7 @@ class ClientController extends Controller
             'type' => ['required', 'string', CrmOption::activeRule('activity_type')],
             'note' => ['required', 'string', 'max:2000'],
             'follow_up_at' => ['nullable', 'date'],
+            'no_follow_up' => ['boolean'],
             'lead_status_id' => ['nullable', 'integer', LeadStatus::activeRule($client->lead_status_id)],
             'lead_sub_status_id' => ['nullable', 'integer', LeadSubStatus::belongsToStageRule($request->integer('lead_status_id') ?: $client->lead_status_id)],
             'loss_reason' => ['nullable', 'string', 'max:2000', Rule::requiredIf(fn () => LeadStatus::requiresLossReason($request->integer('lead_status_id') ?: null))],
@@ -783,9 +871,14 @@ class ClientController extends Controller
                 'lead_sub_status_id' => $data['lead_sub_status_id'] ?? null,
                 'loss_reason' => $data['loss_reason'] ?? null,
             ]));
+            // «لم يحدد» اختيار صريح: يمسح الموعد السابق حتى لا يظهر العميل كمتأخر
+            if ($data['no_follow_up'] ?? false) {
+                $client->update(['follow_up_at' => null]);
+            }
             if ($client->wasChanged('follow_up_at')) {
-                ClientActivity::log($client->id, auth()->id(), 'follow_up_changed',
-                    'تم تحديد موعد متابعة: '.$client->follow_up_at->timezone(config('app.timezone'))->format('Y-m-d H:i'));
+                ClientActivity::log($client->id, auth()->id(), 'follow_up_changed', $client->follow_up_at
+                    ? 'تم تحديد موعد متابعة: '.$client->follow_up_at->timezone(config('app.timezone'))->format('Y-m-d H:i')
+                    : 'تم إلغاء موعد المتابعة');
             }
         });
         ClientService::forgetIndexStatsCache();
@@ -846,7 +939,43 @@ class ClientController extends Controller
             'current_stage' => $stage = ClientWorkflowService::currentStage($client->assignments()->get()),
             'current_stage_label' => $stage === 'done' ? 'مكتمل' : (ClientWorkflowService::LABELS[$stage] ?? null),
             'visit_at' => $client->assignments()->where('stage', 'booking')->latest('id')->first()?->meta['visit_at'] ?? null,
+            'visit_fee' => $this->visitFeePayload($client, $user),
+            'price3d' => $this->price3dPayload($client, $user, $open?->stage === 'price3d'),
+            'meeting' => app(ClientWorkflowService::class)->meetingMeta($client) + [
+                'can_record' => $open?->stage === 'meeting' && ($privileged || (int) $open->user_id === (int) $user->id),
+            ],
             'offer_ready' => in_array('offer', $visible, true) ? ['quote' => app(ClientWorkflowService::class)->offerQuote($client) !== null, 'contract' => $client->contracts()->exists()] : null,
+        ];
+    }
+
+    /** المبلغ لا يصل لمن لا يرى الأرقام. */
+    private function price3dPayload(Client $client, User $user, bool $isOpen): array
+    {
+        $workflow = app(ClientWorkflowService::class);
+        $m = $workflow->price3dRow($client)?->meta ?? [];
+
+        return [
+            'recorded' => isset($m['price_amount']),
+            'paid' => ! empty($m['paid_at']),
+            'amount' => ! $user->isMoneyBlind() && isset($m['price_amount']) ? (float) $m['price_amount'] : null,
+            'can_record' => $isOpen && empty($m['paid_at']) && $workflow->mayConfirmVisitFee($user),
+        ];
+    }
+
+    /** المبلغ لا يصل لمن لا يرى الأرقام إلا المهندس الذي حصّله أو سجّله. */
+    private function visitFeePayload(Client $client, User $user): array
+    {
+        $workflow = app(ClientWorkflowService::class);
+        $m = $workflow->visitFeeRow($client)?->meta ?? [];
+        $seesAmount = ! $user->isMoneyBlind() || in_array($user->id, [$m['fee_holder'] ?? null, $m['fee_by'] ?? null], true);
+
+        return [
+            'recorded' => isset($m['fee_amount']),
+            'confirmed' => ! empty($m['fee_confirmed_at']),
+            'free' => ! empty($m['fee_free']),
+            'amount' => $seesAmount && isset($m['fee_amount']) ? (float) $m['fee_amount'] : null,
+            'can_record' => empty($m['fee_confirmed_at']) && (empty($m['fee_free']) || $user->isSuperAdminOrAdmin()) && $workflow->mayReviewDesign($client, $user),
+            'can_waive' => empty($m['fee_confirmed_at']) && empty($m['fee_free']) && $user->isSuperAdminOrAdmin(),
         ];
     }
 
@@ -917,13 +1046,18 @@ class ClientController extends Controller
         if ($isStageFile) {
             $this->authorizeStageOutputs($client, $request->input('file_type'));
         }
+        // ملفات تبويب «متطلبات العميل» (فيديو/كروكي/صور/2d/3d)
+        $isRequirement = in_array($request->input('file_type'), ClientDocument::REQUIREMENT_TYPES, true);
+        $stageExtensions = 'pdf,jpg,jpeg,png,webp,doc,docx,xls,xlsx,zip,rar,dwg,dxf,skp,max,3ds,obj,stl,fbx,glb';
         $request->validateForm([
             'file' => [
                 'required',
                 'file',
-                ...($isStageFile
-                    ? ['extensions:pdf,jpg,jpeg,png,webp,doc,docx,xls,xlsx,zip,rar,dwg,dxf,skp,max,3ds,obj,stl,fbx,glb', 'max:51200']
-                    : ['mimes:pdf,jpg,jpeg,png,doc,docx,xls,xlsx,zip', 'max:10240']),
+                ...match (true) {
+                    $isRequirement => ['extensions:'.$stageExtensions.',gif,mp4,mov,webm,m4v', 'max:'.config('uploads.max_file_kb')],
+                    $isStageFile => ['extensions:'.$stageExtensions, 'max:51200'],
+                    default => ['mimes:pdf,jpg,jpeg,png,doc,docx,xls,xlsx,zip', 'max:10240'],
+                },
             ],
             'name' => ['nullable', 'string', 'max:255'],
             'file_type' => ['nullable', 'string', 'max:50'],
@@ -1042,6 +1176,31 @@ class ClientController extends Controller
         return redirect()
             ->back()
             ->with('success', 'تم حفظ موعد التجديد والتذكير في التقويم');
+    }
+
+    /** رد العميل على آخر نسخة من تصميم 2D أو 3D. */
+    public function reviewDocument(Request $request, Client $client, ClientDocument $document, ClientWorkflowService $workflow): RedirectResponse
+    {
+        $this->authorize('view', $client);
+        abort_if($document->client_id !== $client->id, 403, 'المستند لا ينتمي لهذا العميل.');
+        $is3d = $document->file_type === ClientWorkflowService::LABELS['design3d'];
+        abort_unless($workflow->mayReviewDesign($client, $request->user(), $is3d ? 'design3d' : 'visit'), 403, 'هذه المرحلة ليست مسؤوليتك');
+        $data = $request->validate([
+            'status' => ['required', Rule::in(['approved', 'revision'])],
+            'note' => ['nullable', 'required_if:status,revision', 'string', 'max:2000'],
+        ], ['note.required_if' => 'اكتب التعديل المطلوب']);
+
+        $kind = $is3d ? '3D' : '2D';
+        $versions = $client->documents()->where('file_type', $is3d ? $document->file_type : '2d')->reorder('id')->pluck('id');
+        if ($versions->last() !== $document->id) {
+            throw ValidationException::withMessages(['status' => 'يمكن تسجيل الرد على آخر نسخة '.$kind.' فقط']);
+        }
+
+        $note = $data['status'] === 'revision' ? $data['note'] : null;
+        $document->update(['review_status' => $data['status'], 'review_note' => $note, 'reviewed_by' => $request->user()->id, 'reviewed_at' => now()]);
+        ClientActivity::log($client->id, $request->user()->id, 'document_reviewed', ($note ? 'العميل طلب تعديل' : 'العميل وافق').' على تصميم '.$kind.' v'.$versions->count().($note ? ' — '.$note : ''), 'ClientDocument', $document->id);
+
+        return back()->with('success', 'تم تسجيل رد العميل');
     }
 
     /**

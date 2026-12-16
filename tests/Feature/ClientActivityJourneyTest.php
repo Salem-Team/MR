@@ -78,6 +78,11 @@ class ClientActivityJourneyTest extends TestCase
         $this->assertNotContains('note', array_column($props['activities'], 'action'));
         $this->assertSame(1, ClientActivity::where('client_id', $client->id)->where('action', 'اجتماع')->count());
         $this->assertSame(1, ClientActivity::where('client_id', $client->id)->where('action', 'follow_up_changed')->count());
+
+        // «لم يحدد» يمسح الموعد صراحةً
+        $this->post($url, ['type' => 'مكالمة', 'note' => 'بدون موعد', 'follow_up_at' => null, 'no_follow_up' => true], $this->headers())
+            ->assertRedirect()->assertSessionHasNoErrors();
+        $this->assertNull($client->refresh()->follow_up_at);
     }
 
     #[Test]

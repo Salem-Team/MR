@@ -17,6 +17,7 @@ const props = defineProps<{
   branches: Array<{ id: number; name: string; active: boolean; clients: number; deals: number; won_value: number | null }>
   trend: { labels: string[]; clients: number[]; deals: number[] }
   closingSoon: Array<{ id: number; stage: string; title: string; value: number | null; currency: string; stage_label: string; date: string; client: string | null; owner: string | null }>
+  latestDocuments: Array<{ id: number; name: string; file_type: string | null; url: string; client_id: number; client: string | null; uploader: string | null; date: string | null }>
   filters: { branch_id: number | null; created: string | null; source: string | null; lead_status_id: number | null; grain: string }
   branchOptions: Array<{ id: number; name: string }>
   sourceOptions: string[]
@@ -127,7 +128,8 @@ const stageRows = computed(() => {
 })
 
 const grains = [{ title: 'يومي', value: 'day' }, { title: 'أسبوعي', value: 'week' }, { title: 'شهري', value: 'month' }]
-const trendLabel = (d: string) => new Intl.DateTimeFormat('ar-EG', props.filters.grain === 'month' ? { month: 'long' } : { day: 'numeric', month: 'short' }).format(new Date(`${d}T00:00:00`))
+// التنقل الداخلي يوصّل التاريخ 2026/1/1 (NormalizeSystemDateTimeResponse) والتحميل المباشر 2026-01-01
+const trendLabel = (d: string) => new Intl.DateTimeFormat('ar-EG', props.filters.grain === 'month' ? { month: 'long' } : { day: 'numeric', month: 'short' }).format(new Date(d.replaceAll('-', '/')))
 const trendOptions = computed(() => ({
   chart: { type: 'area', toolbar: { show: false }, fontFamily: 'inherit', zoom: { enabled: false }, foreColor: isDark.value ? '#cbd5e1' : '#373d3f' },
   stroke: { curve: 'smooth', width: 3 },
@@ -172,6 +174,9 @@ const dateColor = (d: string) => (new Date(d).getTime() - Date.now() < 7 * 864e5
             <VListItem title="CSV" @click="exportClients('csv')" />
           </VList>
         </VMenu>
+        <VBtn v-if="hasPermission('clients.create')" variant="outlined" rounded="lg" prepend-icon="tabler-upload" href="/leads?import=1">
+          رفع Excel
+        </VBtn>
         <VBtn v-if="hasPermission('clients.create')" color="primary" rounded="lg" prepend-icon="tabler-plus" href="/leads?new=1">
           إضافة عميل
         </VBtn>
@@ -357,6 +362,37 @@ const dateColor = (d: string) => (new Date(d).getTime() - Date.now() < 7 * 864e5
           </VCard>
         </VCol>
       </template>
+
+      <VCol v-if="hasPermission('clients.view')" cols="12">
+        <VCard border flat>
+          <VCardText class="pa-5">
+            <h2 class="text-h6 font-weight-bold mb-3">
+              آخر المستندات والمتطلبات المرفوعة
+            </h2>
+            <VTable v-if="latestDocuments.length" v-mobile-cards class="dash-table">
+              <thead><tr><th>الملف</th><th>النوع</th><th>العميل</th><th>رفعه</th><th>التاريخ</th></tr></thead>
+              <tbody>
+                <tr v-for="f in latestDocuments" :key="f.id">
+                  <td>
+                    <a :href="f.url" target="_blank" rel="noopener" class="text-primary">{{ f.name }}</a>
+                  </td>
+                  <td>{{ f.file_type?.toUpperCase() ?? '—' }}</td>
+                  <td>
+                    <Link :href="`/leads/${f.client_id}`" class="text-high-emphasis">
+                      {{ f.client ?? '—' }}
+                    </Link>
+                  </td>
+                  <td>{{ f.uploader ?? '—' }}</td>
+                  <td class="text-no-wrap">
+                    {{ f.date ?? '—' }}
+                  </td>
+                </tr>
+              </tbody>
+            </VTable>
+            <DsEmptyState v-else compact title="لا توجد مستندات مرفوعة" icon="tabler-files" />
+          </VCardText>
+        </VCard>
+      </VCol>
 
       <VCol v-if="branches.length" cols="12">
         <VCard class="h-100" border flat>

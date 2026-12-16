@@ -102,4 +102,19 @@ class FixWave1Test extends TestCase
             ->assertStatus(422)->assertJsonValidationErrors(['status' => 'لا يمكن تغيير حالة الأمر']);
         $this->assertSame('ordered', $o->fresh()->status);
     }
+
+    #[Test]
+    public function technical_office_orders_flag_only_old_open_orders_as_delayed(): void
+    {
+        $admin = $this->user('admin');
+        $c = $this->client();
+        foreach (['old' => ['requested', 8], 'new' => ['ordered', 1], 'done' => ['received', 30]] as $number => [$status, $days]) {
+            SupplyOrder::create(['tenant_id' => $c->tenant_id, 'client_id' => $c->id, 'number' => $number, 'status' => $status, 'requested_at' => now()->subDays($days)]);
+        }
+        $h = ['X-Inertia' => 'true', 'X-Inertia-Version' => 'test', 'Accept' => 'application/json', 'X-Requested-With' => 'XMLHttpRequest'];
+
+        $orders = $this->actingAs($admin, 'web')->get('/technical-office/shortages?tab=orders', $h)->assertOk()->json('props.orders');
+
+        $this->assertSame(['done' => false, 'new' => false, 'old' => true], array_column($orders, 'is_delayed', 'number'));
+    }
 }

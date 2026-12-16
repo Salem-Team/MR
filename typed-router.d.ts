@@ -1234,6 +1234,13 @@ declare module 'vue-router/auto-routes' {
       Record<never, never>,
       | never
     >,
+    'inventory-returns': RouteRecordInfo<
+      'inventory-returns',
+      '/Inventory/Returns',
+      Record<never, never>,
+      Record<never, never>,
+      | never
+    >,
     'inventory-supply-index': RouteRecordInfo<
       'inventory-supply-index',
       '/Inventory/Supply/Index',
@@ -3950,6 +3957,12 @@ declare module 'vue-router/auto-routes' {
     'resources/js/Pages/Inventory/Reports/Index.vue': {
       routes:
         | 'inventory-reports-index'
+      views:
+        | never
+    }
+    'resources/js/Pages/Inventory/Returns.vue': {
+      routes:
+        | 'inventory-returns'
       views:
         | never
     }

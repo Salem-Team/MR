@@ -5,6 +5,8 @@ namespace App\Services;
 use App\Http\Controllers\Finance\PriceQuoteController;
 use App\Http\Controllers\Work\ContractController;
 use App\Mail\ClientOfferMail;
+use App\Models\Finance\FiscalPeriod;
+use App\Models\Finance\Payment;
 use App\Models\Finance\PriceQuote;
 use App\Models\Client;
 use App\Models\ClientActivity;
@@ -19,9 +21,11 @@ use Illuminate\Validation\ValidationException;
 /** كل قواعد انتقال رحلة العميل والتعيين التلقائي؛ المتحكمات تناديها فقط. */
 class ClientWorkflowService
 {
-    public const STAGES = ['data' => 'moderator', 'booking' => 'sales', 'visit' => 'site_engineer', 'materials' => 'technical_office', 'offer' => 'accountant'];
+    public const STAGES = ['data' => 'moderator', 'booking' => 'sales', 'visit' => 'site_engineer', 'meeting' => 'owner_secretary', 'price3d' => 'accountant', 'design3d' => 'designer_3d', 'materials' => 'technical_office', 'offer' => 'accountant'];
 
-    public const LABELS = ['data' => 'بيانات', 'booking' => 'اتفاق على معاينة', 'visit' => 'معاينة وتصميم', 'materials' => 'الخامات', 'offer' => 'العرض والعقد'];
+    public const LABELS = ['data' => 'بيانات', 'booking' => 'اتفاق على معاينة', 'visit' => 'معاينة وتصميم', 'meeting' => 'اجتماع المالك', 'price3d' => 'عرض سعر 3D', 'design3d' => 'تصميم 3D', 'materials' => 'الخامات', 'offer' => 'العرض والعقد'];
+
+    public const COST_TYPES = ['cost_plus' => 'Cost Plus', 'boq' => 'BOQ'];
 
     /** المراحل التي يراها المستخدم؛ مرحلة العرض والعقد مالية فتُحجب عن الأدوار العمياء مالياً. */
     public function visibleStages(User $u): array
@@ -143,7 +147,7 @@ class ClientWorkflowService
                 return;
             }
             // أي دور يمسك أي مرحلة؛ عدا العرض المالي فلا يمسكه من لا يرى الأرقام
-            if ((int) $to->tenant_id !== (int) $c->tenant_id || $to->status !== 'active' || $to->role === 'client' || ($open->stage === 'offer' && $to->isMoneyBlind())) {
+            if ((int) $to->tenant_id !== (int) $c->tenant_id || $to->status !== 'active' || $to->role === 'client' || (in_array($open->stage, ['price3d', 'offer'], true) && $to->isMoneyBlind())) {
                 throw ValidationException::withMessages(['to' => 'المستخدم غير مناسب لهذه المرحلة']);
             }
             $open->update(['user_id' => $to->id, 'assigned_at' => now()]);
@@ -208,6 +212,13 @@ class ClientWorkflowService
         return $last->stage === 'offer' && ! empty($last->meta['sent_to_client']) ? 'done' : null;
     }
 
+    /** تسجيل رد العميل على تصميم: مسؤول مرحلة التصميم المفتوحة (معاينة 2D أو تصميم 3D) أو الأدمن. */
+    public function mayReviewDesign(Client $c, User $by, string $stage = 'visit'): bool
+    {
+        return $by->isSuperAdminOrAdmin() || $by->hasPermission('workflow.reassign')
+            || $c->assignments()->whereNull('completed_at')->where('stage', $stage)->where('user_id', $by->id)->exists();
+    }
+
     public function assertCanComplete(Client $c, ClientAssignment $open): void
     {
         $fail = fn (string $m) => throw ValidationException::withMessages(['stage' => $m]);
@@ -216,12 +227,213 @@ class ClientWorkflowService
             'data' => (blank($c->name) || blank($c->phone) || blank($c->unit_type) || blank($c->unit_location) || ! $c->is_qualified)
                 && $fail('أكمل الاسم والموبايل ونوع الوحدة والمنطقة وتأهيل العميل أولاً'),
             'booking' => blank($open->meta['visit_at'] ?? null) && $fail('حدد تاريخ المعاينة أولاً'),
-            'visit' => ! ClientDocument::query()->where('client_id', $c->id)->whereIn('file_type', ['2d', '3d'])->exists()
-                && $fail('ارفع ملف تصميم 2D أو 3D واحد على الأقل'),
+            'visit' => $this->assertVisit($c, $fail),
+            'meeting' => (blank($open->meta['meeting_at'] ?? null) || blank($open->meta['cost_type'] ?? null))
+                && $fail('سجّل موعد الاجتماع وطريقة التسعير أولاً'),
+            'price3d' => empty($this->price3dRow($c)?->meta['paid_at']) && $fail('لازم يدفع الأول: سجّل مبلغ عرض سعر 3D واستلامه من العميل'),
+            'design3d' => ! $this->latestApproved($c, self::LABELS['design3d']) && $fail('لا يمكن إنهاء التصميم قبل موافقة العميل على آخر نسخة من تصميم 3D'),
             'materials' => $this->assertMaterials($c, $fail),
             'offer' => (! $this->offerQuote($c) || ! $c->contracts()->exists() || empty($open->meta['sent_to_client']))
                 && $fail('أضف عرض سعر بإجمالي أكبر من صفر وعقداً وأكد إرسالهما للعميل'),
         };
+    }
+
+    /** المسؤول (أو الأدمن) يسجل موعد الاجتماع ثم طريقة التسعير؛ المفاتيح المرسلة فقط تتغير. */
+    public function recordMeeting(Client $c, array $data, User $by): void
+    {
+        DB::transaction(function () use ($c, $data, $by) {
+            $this->lockClient($c);
+            $open = $this->lockOpen($c);
+            if (! $open || $open->stage !== 'meeting') {
+                throw ValidationException::withMessages(['meeting_at' => 'العميل ليس في مرحلة اجتماع المالك']);
+            }
+            if (! $by->isSuperAdminOrAdmin() && ! $by->hasPermission('workflow.reassign') && (int) $open->user_id !== (int) $by->id) {
+                throw new AuthorizationException('هذه المرحلة ليست مسؤوليتك');
+            }
+            $open->update(['meta' => [...($open->meta ?? []), ...$data]]);
+            $this->log($c, $by, 'سجّل بيانات اجتماع المالك');
+        });
+    }
+
+    /** بيانات آخر صف اجتماع؛ فارغة للعملاء الذين تخطوا المرحلة قبل إضافتها. */
+    public function meetingMeta(Client $c): array
+    {
+        return ClientAssignment::query()->where('client_id', $c->id)->where('stage', 'meeting')->latest('id')->first()?->meta ?? [];
+    }
+
+    private function assertVisit(Client $c, \Closure $fail): void
+    {
+        if (! $this->latestApproved($c, '2d')) {
+            $fail('لا يمكن إنهاء المعاينة قبل موافقة العميل على آخر نسخة من تصميم 2D');
+        }
+        $fee = $this->visitFeeRow($c)?->meta;
+        // تأكيد المحاسب اختياري ولا يوقف العميل
+        if (empty($fee['fee_free']) && empty($fee['fee_amount'])) {
+            $fail('سجّل رسوم المعاينة المحصّلة من العميل أولاً');
+        }
+    }
+
+    private function latestApproved(Client $c, string $fileType): bool
+    {
+        return ClientDocument::query()->where('client_id', $c->id)->where('file_type', $fileType)->latest('id')->first()?->review_status === 'approved';
+    }
+
+    /** صف مرحلة سعر 3D الحامل للمبلغ؛ مبلغ واحد للعميل يبقى بعد الإرجاع. */
+    public function price3dRow(Client $c): ?ClientAssignment
+    {
+        return ClientAssignment::query()->where('client_id', $c->id)->where('stage', 'price3d')->orderByDesc('id')->get()
+            ->first(fn (ClientAssignment $a) => isset($a->meta['price_amount']));
+    }
+
+    /** المحاسب يحدد المبلغ ويصححه حتى يستلمه. */
+    public function recordPrice3d(Client $c, float $amount, User $by): void
+    {
+        DB::transaction(function () use ($c, $amount, $by) {
+            $row = $this->price3dForMoney($c, $by);
+            if (! empty($row->meta['paid_at'])) {
+                throw ValidationException::withMessages(['amount' => 'تم استلام المبلغ ولا يمكن تعديله']);
+            }
+            $row->update(['meta' => [...($row->meta ?? []), 'price_amount' => $amount, 'price_by' => $by->id]]);
+            $this->log($c, $by, 'سجّل عرض سعر 3D'); // بلا مبلغ: السجل يراه من لا يرى الأرقام
+        });
+    }
+
+    /** العميل دفع المبلغ كاملاً: دفعة مكتملة مرة واحدة فقط. $amount هو ما رآه المحاسب على الشاشة. */
+    public function payPrice3d(Client $c, float $amount, User $by): void
+    {
+        DB::transaction(function () use ($c, $amount, $by) {
+            $row = $this->price3dForMoney($c, $by);
+            $meta = $row->meta ?? [];
+            if (! empty($meta['paid_at'])) {
+                return;
+            }
+            if (! isset($meta['price_amount']) || round((float) $meta['price_amount'], 2) !== round($amount, 2)) {
+                throw ValidationException::withMessages(['amount' => 'تغيّر المبلغ المسجل، حدّث الصفحة وراجعه']);
+            }
+            $payment = $this->receiveCash($c, $meta['price_amount'], 'عرض سعر 3D', 'price-3d-'.$row->id, $by);
+            $row->update(['meta' => [...$meta, 'paid_at' => now()->toIso8601String(), 'paid_by' => $by->id, 'payment_id' => $payment->id]]);
+            $this->log($c, $by, 'أكد استلام مبلغ عرض سعر 3D');
+        });
+    }
+
+    /** يُستدعى داخل معاملة: يقفل العميل ويتحقق من الصلاحية والمرحلة ويرجع صف المبلغ. */
+    private function price3dForMoney(Client $c, User $by): ClientAssignment
+    {
+        if (! $this->mayConfirmVisitFee($by)) {
+            throw new AuthorizationException('للمحاسب فقط');
+        }
+        $this->lockClient($c);
+        $open = $this->lockOpen($c);
+        if (! $open || $open->stage !== 'price3d') {
+            throw ValidationException::withMessages(['amount' => 'العميل ليس في مرحلة عرض سعر 3D']);
+        }
+
+        return $this->price3dRow($c) ?? $open;
+    }
+
+    /** دفعة نقدية مكتملة في المالية. */
+    private function receiveCash(Client $c, float|string $amount, string $description, string $key, User $by): Payment
+    {
+        // ترحيل القيد ينهار بدون فترة مالية، فنرفض قبل تسجيل أي شيء
+        $period = FiscalPeriod::getPeriodForDate(now());
+        if (! $period) {
+            throw ValidationException::withMessages(['amount' => 'لا توجد فترة مالية لتاريخ اليوم، أنشئها من «الفترات المالية» أولاً']);
+        }
+
+        return Payment::create([
+            'tenant_id' => $c->tenant_id, 'client_id' => $c->id, 'client_name' => $c->name,
+            'amount' => $amount, 'currency' => 'EGP', 'payment_method' => 'cash', 'status' => 'completed',
+            'payment_date' => now(), 'processed_at' => now(), 'description' => $description,
+            'fiscal_period_id' => $period->id,
+            'idempotency_key' => $key, 'created_by' => $by->id,
+        ]);
+    }
+
+    /** صف المعاينة الحامل للرسوم؛ رسم واحد للعميل يبقى بعد الإرجاع للمعاينة. */
+    public function visitFeeRow(Client $c): ?ClientAssignment
+    {
+        return ClientAssignment::query()->where('client_id', $c->id)->where('stage', 'visit')->orderByDesc('id')->get()
+            ->first(fn (ClientAssignment $a) => isset($a->meta['fee_amount']) || ! empty($a->meta['fee_free']));
+    }
+
+    /** المهندس المسؤول (أو الأدمن) يسجل المبلغ المحصّل، ويصححه حتى يؤكده المحاسب. */
+    public function recordVisitFee(Client $c, float $amount, User $by): void
+    {
+        DB::transaction(function () use ($c, $amount, $by) {
+            $this->lockClient($c);
+            $open = $this->lockOpen($c);
+            if (! $this->mayReviewDesign($c, $by)) {
+                throw new AuthorizationException('هذه المرحلة ليست مسؤوليتك');
+            }
+            if (! $open || $open->stage !== 'visit') {
+                throw ValidationException::withMessages(['amount' => 'العميل ليس في مرحلة المعاينة']);
+            }
+            $row = $this->visitFeeRow($c) ?? $open;
+            $meta = $row->meta ?? [];
+            if (! empty($meta['fee_confirmed_at'])) {
+                throw ValidationException::withMessages(['amount' => 'أكد المحاسب استلام المبلغ ولا يمكن تعديله']);
+            }
+            if (! empty($meta['fee_free']) && ! $by->isSuperAdminOrAdmin()) {
+                throw ValidationException::withMessages(['amount' => 'المعاينة مسجلة مجانية']);
+            }
+            unset($meta['fee_free']);
+            $holder = (int) $open->user_id === (int) $by->id ? $by->id : ($meta['fee_holder'] ?? $open->user_id ?? $by->id);
+            $row->update(['meta' => [...$meta, 'fee_amount' => $amount, 'fee_holder' => $holder, 'fee_by' => $by->id]]);
+            $this->log($c, $by, 'سجّل تحصيل رسوم المعاينة'); // بلا مبلغ: السجل يراه من لا يرى الأرقام
+
+            User::query()->withoutGlobalScope('tenant')->where('tenant_id', $c->tenant_id)->where('status', 'active')->where('role', 'accountant')->get()
+                ->each(fn (User $u) => NotificationService::activity($u, 'رسوم معاينة بانتظار الاستلام', 'رسوم معاينة العميل '.$c->name.' بانتظار تأكيد استلامك', '/finance/workflow-queue'));
+        });
+    }
+
+    /** معاينة مجانية: أدمن فقط، ويلغي أي مبلغ لم يؤكد. */
+    public function waiveVisitFee(Client $c, User $by): void
+    {
+        DB::transaction(function () use ($c, $by) {
+            if (! $by->isSuperAdminOrAdmin()) {
+                throw new AuthorizationException('للأدمن فقط');
+            }
+            $this->lockClient($c);
+            $open = $this->lockOpen($c);
+            if (! $open || $open->stage !== 'visit') {
+                throw ValidationException::withMessages(['stage' => 'العميل ليس في مرحلة المعاينة']);
+            }
+            $row = $this->visitFeeRow($c) ?? $open;
+            if (! empty($row->meta['fee_confirmed_at'])) {
+                throw ValidationException::withMessages(['stage' => 'تم استلام رسوم المعاينة بالفعل']);
+            }
+            $meta = array_diff_key($row->meta ?? [], array_flip(['fee_amount', 'fee_holder', 'fee_by']));
+            $row->update(['meta' => [...$meta, 'fee_free' => true]]);
+            $this->log($c, $by, 'سجّل المعاينة مجانية');
+        });
+    }
+
+    public function mayConfirmVisitFee(User $u): bool
+    {
+        return ! $u->isMoneyBlind() && ($u->role === 'accountant' || $u->isSuperAdminOrAdmin() || $u->can('finance.payments.create'));
+    }
+
+    /** المحاسب استلم المبلغ: دفعة مكتملة مرة واحدة فقط. $amount هو ما رآه على الشاشة. */
+    public function confirmVisitFee(ClientAssignment $assignment, float $amount, User $by): void
+    {
+        DB::transaction(function () use ($assignment, $amount, $by) {
+            if (! $this->mayConfirmVisitFee($by)) {
+                throw new AuthorizationException('للمحاسب فقط');
+            }
+            $c = Client::query()->withoutGlobalScopes()->findOrFail($assignment->client_id);
+            $this->lockClient($c);
+            $row = ClientAssignment::query()->whereKey($assignment->id)->lockForUpdate()->firstOrFail();
+            $meta = $row->meta ?? [];
+            if (! empty($meta['fee_confirmed_at'])) {
+                return;
+            }
+            if ($row->stage !== 'visit' || ! isset($meta['fee_amount']) || round((float) $meta['fee_amount'], 2) !== round($amount, 2)) {
+                throw ValidationException::withMessages(['amount' => 'تغيّر المبلغ المسجل، حدّث الصفحة وراجعه']);
+            }
+            $payment = $this->receiveCash($c, $meta['fee_amount'], 'رسوم معاينة', 'visit-fee-'.$row->id, $by);
+            $row->update(['meta' => [...$meta, 'fee_confirmed_at' => now()->toIso8601String(), 'fee_confirmed_by' => $by->id, 'fee_payment_id' => $payment->id]]);
+            $this->log($c, $by, 'أكد استلام رسوم المعاينة');
+        });
     }
 
     private function assertMaterials(Client $c, \Closure $fail): void

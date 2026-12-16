@@ -1,5 +1,6 @@
 <script lang="ts" setup>
-import { onMounted } from 'vue'
+import { computed, onMounted } from 'vue'
+import { router, usePage } from '@inertiajs/vue3'
 import { initConfigStore, useConfigStore } from '@core/stores/config'
 import { AppContentLayoutNav } from '@layouts/enums'
 import { switchToVerticalNavOnLtOverlayNavBreakpoint } from '@layouts/utils'
@@ -40,6 +41,15 @@ const { layoutAttrs, injectSkinClasses } = useSkins()
 
 injectSkinClasses()
 
+// صفحات الإنشاء/التعديل تظهر كنافذة في منتصف الشاشة مثل «عميل جديد».
+// المستثنى (Assets/Inventory/Warehouses) يستخدم FormDialogShell أصلاً.
+const page = usePage()
+const isFormPage = computed(() =>
+  /\/(Create|Edit|CreateCorrectionRequest)$/.test(page.component)
+  && !/^(Assets|Inventory|Warehouses)\//.test(page.component))
+
+const closeForm = () => window.history.length > 1 ? window.history.back() : router.visit('/dashboard')
+
 // SECTION: Loading Indicator - Disabled for instant navigation
 // const isFallbackStateActive = ref(false)
 // const refLoadingIndicator = ref<any>(null)
@@ -66,7 +76,22 @@ injectSkinClasses()
         <GlobalFormFeedback />
         <GlobalFinanceExportQueuedSnackbar />
       </template>
-      <slot />
+      <VDialog
+        v-if="isFormPage"
+        :model-value="true"
+        max-width="960"
+        persistent
+        no-click-animation
+        class="page-form-overlay"
+      >
+        <div class="page-form-dialog" dir="rtl">
+          <div class="d-flex justify-end pa-2">
+            <VBtn icon="tabler-x" variant="outlined" color="secondary" size="small" rounded="lg" aria-label="إغلاق" @click="closeForm" />
+          </div>
+          <slot />
+        </div>
+      </VDialog>
+      <slot v-else />
     </Component>
     <FlashToast />
     <ExportFlashFeedback />
@@ -77,6 +102,20 @@ injectSkinClasses()
 </template>
 
 <style lang="scss">
+
 // As we are using `layouts` plugin we need its styles to be imported
 @use "@layouts/styles/default-layout";
+
+.page-form-dialog {
+  overflow-y: auto;
+  border-radius: 12px;
+  background: rgb(var(--v-theme-background));
+  max-block-size: 100%;
+  padding-block-end: 12px;
+  padding-inline: 12px;
+}
+
+.page-form-overlay > .v-overlay__scrim {
+  backdrop-filter: blur(6px);
+}
 </style>

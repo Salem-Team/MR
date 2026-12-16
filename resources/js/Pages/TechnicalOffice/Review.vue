@@ -17,6 +17,7 @@ const can = (a: string) => hasAnyPermission(['workflow.materials.manage', `workf
 const props = defineProps<{
   client: { id: number; name: string; phone: string | null; unit_type: string | null; unit_location: string | null; unit_finishing: string | null; unit_area: string | null }
   engineer: string | null
+  costType?: string | null
   visitFiles: Array<{ id: number; name: string; file_type: string | null; url: string }>
   documents: Array<{ id: number; name: string; file_type: string | null; url: string }>
   activities: Array<{ id: number; description: string; created_at: string }>
@@ -103,6 +104,7 @@ const clientFields = computed(() => [
   { key: 'area', label: 'المساحة', value: props.client.unit_area, icon: 'tabler-ruler-2' },
   { key: 'type', label: 'نوع الوحدة', value: props.client.unit_type, icon: 'tabler-home' },
   { key: 'finishing', label: 'حالة الوحدة', value: props.client.unit_finishing, icon: 'tabler-paint' },
+  { key: 'cost', label: 'طريقة التسعير', value: props.costType, icon: 'tabler-calculator' },
 ].filter(f => f.value))
 const figures = computed(() => [
   { label: 'إجمالي الخامات', value: props.summary.total, color: '' },

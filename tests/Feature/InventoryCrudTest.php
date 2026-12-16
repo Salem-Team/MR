@@ -40,7 +40,7 @@ class InventoryCrudTest extends TestCase
     {
         $item = $this->item(['quantity' => 2]);
         $this->actingAs($this->user())
-            ->post('/inventory/warehouses/movements', ['type' => 'out', 'item_id' => $item->id, 'quantity' => 5])
+            ->post('/inventory/warehouses/movements', ['type' => 'out', 'item_id' => $item->id, 'quantity' => 5, 'client_id' => \App\Models\Client::create(['name' => 'عميل', 'phone' => '0100'])->id])
             ->assertSessionHasErrors('quantity');
     }
 

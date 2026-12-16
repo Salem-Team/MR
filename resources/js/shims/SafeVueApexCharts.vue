@@ -13,13 +13,14 @@ const ApexInner = defineAsyncComponent(() => import('vue3-apexcharts-raw'))
 
 const attrs = useAttrs()
 
-const safeAttrs = computed(() => {
+// دالة وليست computed: ‏attrs غير reactive، فالـ computed كان يثبّت أول قيمة ولا يتحدّث الرسم
+function safeAttrs() {
   const a = { ...attrs } as Record<string, unknown>
   const raw = a.options
   if (raw != null && typeof raw === 'object')
     a.options = deepSanitizeApexChartOptions(raw)
   return a
-})
+}
 
 /** ارتفاع منطقي لمطابقة الـ skeleton مع الـ chart */
 const skeletonMinHeight = computed(() => {
@@ -38,7 +39,7 @@ const skeletonMinHeight = computed(() => {
   <div class="safe-apex-wrap">
     <Suspense>
       <template #default>
-        <ApexInner v-bind="safeAttrs" />
+        <ApexInner v-bind="safeAttrs()" />
       </template>
       <template #fallback>
         <VSkeletonLoader

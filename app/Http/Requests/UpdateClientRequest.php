@@ -67,6 +67,8 @@ class UpdateClientRequest extends BaseFormRequest
             'source' => ['nullable', 'string', \App\Models\CrmOption::activeRule('lead_source', $clientId ? \App\Models\Client::query()->whereKey($clientId)->value('source') : null)],
             'priority' => ['nullable', 'string', \App\Models\CrmOption::activeRule('priority', $clientId ? \App\Models\Client::query()->whereKey($clientId)->value('priority') : null)],
             'assigned_to' => ['nullable', Rule::exists('users', 'id')->where('tenant_id', $this->user()?->tenant_id)],
+            'helper_ids' => ['sometimes', 'array'],
+            'helper_ids.*' => ['integer', Rule::exists('users', 'id')->where('tenant_id', $this->user()?->tenant_id)],
             'portal_force_password_change' => ['sometimes', 'boolean'],
             'portal_password' => [
                 'nullable',
