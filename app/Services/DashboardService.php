@@ -1096,6 +1096,7 @@ class DashboardService
             'technical_office' => 'مكتب فني',
             'site_engineer' => 'مهندس موقع',
             'owner_secretary' => 'سكرتيرة المالك',
+            'designer_2d' => 'مصمم 2D',
             'designer_3d' => 'مصمم 3D',
             'accountant' => 'محاسب',
             default => 'مستخدم',

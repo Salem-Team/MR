@@ -156,8 +156,8 @@ class WorkflowVisibilityTest extends TestCase
     #[Test]
     public function technical_office_sees_stages_up_to_materials_only(): void
     {
-        $this->assertSame(['data', 'booking', 'visit', 'meeting', 'price3d', 'design3d', 'materials'], app(ClientWorkflowService::class)->visibleStages($this->user('technical_office')));
-        $this->assertSame(['data', 'booking', 'visit', 'meeting', 'price3d', 'design3d', 'materials', 'offer'], app(ClientWorkflowService::class)->visibleStages($this->user('accountant')));
+        $this->assertSame(['data', 'booking', 'visit', 'design2d', 'meeting', 'price3d', 'design3d', 'materials'], app(ClientWorkflowService::class)->visibleStages($this->user('technical_office')));
+        $this->assertSame(['data', 'booking', 'visit', 'design2d', 'meeting', 'price3d', 'design3d', 'materials', 'offer'], app(ClientWorkflowService::class)->visibleStages($this->user('accountant')));
     }
 
     #[Test]

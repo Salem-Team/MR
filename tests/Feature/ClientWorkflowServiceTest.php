@@ -143,8 +143,13 @@ class ClientWorkflowServiceTest extends TestCase
         $this->assertSame($eng->id, $this->svc->complete($c, $sales)->user_id);
 
         $fails();
-        ClientDocument::create(['client_id' => $c->id, 'tenant_id' => $c->tenant_id, 'name' => 'x', 'filename' => 'x', 'original_filename' => 'x', 'file_path' => 'x', 'file_size' => 1, 'mime_type' => 'image/png', 'file_type' => '2d', 'review_status' => 'approved', 'uploaded_by' => $eng->id]);
         $this->svc->waiveVisitFee($c, $admin);
+        $design = $this->svc->complete($c, $eng);
+        // لا يوجد مصمم 2D: المهندس يكمل
+        $this->assertSame(['design2d', $eng->id], [$design->stage, $design->user_id]);
+
+        $fails();
+        ClientDocument::create(['client_id' => $c->id, 'tenant_id' => $c->tenant_id, 'name' => 'x', 'filename' => 'x', 'original_filename' => 'x', 'file_path' => 'x', 'file_size' => 1, 'mime_type' => 'image/png', 'file_type' => '2d', 'review_status' => 'approved', 'uploaded_by' => $eng->id]);
         $this->assertSame('meeting', $this->svc->complete($c, $eng)->stage);
 
         $fails();
@@ -173,7 +178,7 @@ class ClientWorkflowServiceTest extends TestCase
         $admin = $this->user('admin');
         $c = $this->client();
         $this->svc->start($c);
-        foreach (['data', 'booking', 'visit', 'meeting', 'price3d', 'design3d', 'materials'] as $stage) {
+        foreach (['data', 'booking', 'visit', 'design2d', 'meeting', 'price3d', 'design3d', 'materials'] as $stage) {
             $row = $c->assignments()->whereNull('completed_at')->first();
             $this->assertSame($stage, $row->stage);
             $row->update(['completed_at' => now()]);

@@ -13,7 +13,7 @@ const props = withDefaults(defineProps<{
   client?: Record<string, any> | null
   branches?: Array<{ id: number; name: string; code?: string | null }>
   lead_statuses?: Array<{ id: number; name: string; label: string; is_default?: boolean; key?: string; sub_statuses?: Array<{ id: number; name: string }> }>
-  sales_users?: Array<{ id: number; name: string }>
+  sales_users?: Array<{ id: number; name: string; is_sales?: boolean }>
   crm_options?: Record<'lead_source' | 'loss_reason' | 'priority' | 'unit_type' | 'unit_finishing', string[]> & { area?: string[] }
   branch_selection_locked?: boolean
   locked_branch_id?: number | null
@@ -101,6 +101,15 @@ const branchOptions = computed(() => props.branches.map(branch => ({
 
 const assigneeNames = computed(() => assigneeIds(form.assigned_to, form.helper_ids)
   .map(id => props.sales_users.find(u => u.id === id)?.name ?? `موظف #${id}`).join('، '))
+
+// اختيار «مسؤول المبيعات» من المبيعات فقط (مع المسند حالياً)؛ وبدون أي دور مبيعات تبقى القائمة كاملة
+const salesOptions = computed(() => {
+  if (!props.sales_users.some(u => u.is_sales))
+    return props.sales_users
+  const chosen = assigneeIds(form.assigned_to, form.helper_ids)
+
+  return props.sales_users.filter(u => u.is_sales || chosen.includes(u.id))
+})
 
 const steps = ['التواصل', 'المصدر والإسناد', 'تفاصيل العميل', 'المراجعة']
 const REVIEW = steps.length - 1
@@ -364,7 +373,7 @@ function submit() {
               </template>
               <template #default="{ isActive }">
                 <AssigneePicker
-                  :users="props.sales_users"
+                  :users="salesOptions"
                   :model-value="assigneeIds(form.assigned_to, props.can_helpers ? form.helper_ids : [])"
                   :single="!props.can_helpers"
                   @save="(ids) => { isActive.value = false; Object.assign(form, assigneePayload(ids)) }"

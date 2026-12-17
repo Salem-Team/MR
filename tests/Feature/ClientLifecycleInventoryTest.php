@@ -72,11 +72,13 @@ class ClientLifecycleInventoryTest extends TestCase
         $this->actingAs($sales, 'web')->postJson(route('clients.workflow.complete', $c), ['stage' => 'booking'])->assertStatus(422);
         $this->actingAs($sales, 'web')->postJson(route('clients.workflow.complete', $c), ['stage' => 'booking', 'visit_at' => '2027-02-01 10:00'])->assertSessionHasNoErrors();
 
-        // 3) معاينة وتصميم (gate: موافقة العميل على 2D)
+        // 3) المعاينة (gate: الرسوم) ثم تصميم 2D (gate: موافقة العميل)
         $this->actingAs($eng, 'web')->postJson(route('clients.workflow.complete', $c), ['stage' => 'visit'])->assertStatus(422);
-        ClientDocument::create(['client_id' => $c->id, 'tenant_id' => $this->tenant, 'name' => 'x', 'filename' => 'x', 'original_filename' => 'x', 'file_path' => 'x', 'file_size' => 1, 'mime_type' => 'image/png', 'file_type' => '2d', 'review_status' => 'approved', 'uploaded_by' => $eng->id]);
         $wf->waiveVisitFee($c, $admin);
         $this->actingAs($eng, 'web')->postJson(route('clients.workflow.complete', $c), ['stage' => 'visit'])->assertSessionHasNoErrors();
+        $this->actingAs($eng, 'web')->postJson(route('clients.workflow.complete', $c), ['stage' => 'design2d'])->assertStatus(422);
+        ClientDocument::create(['client_id' => $c->id, 'tenant_id' => $this->tenant, 'name' => 'x', 'filename' => 'x', 'original_filename' => 'x', 'file_path' => 'x', 'file_size' => 1, 'mime_type' => 'image/png', 'file_type' => '2d', 'review_status' => 'approved', 'uploaded_by' => $eng->id]);
+        $this->actingAs($eng, 'web')->postJson(route('clients.workflow.complete', $c), ['stage' => 'design2d'])->assertSessionHasNoErrors();
 
         // اجتماع المالك (gate: الموعد وطريقة التسعير)
         $this->actingAs($admin, 'web')->post("/leads/{$c->id}/workflow/meeting", ['meeting_at' => '2027-02-05 10:00', 'cost_type' => 'boq'])->assertSessionHasNoErrors();

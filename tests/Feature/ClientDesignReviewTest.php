@@ -51,12 +51,12 @@ class ClientDesignReviewTest extends TestCase
     {
         $eng = $this->user('site_engineer');
         $c = Client::create(['tenant_id' => $this->tenant, 'name' => 'ع', 'phone' => '01000000000', 'email' => uniqid().'@e.com', 'status' => 'prospect']);
-        ClientAssignment::create(['tenant_id' => $this->tenant, 'client_id' => $c->id, 'stage' => 'visit', 'user_id' => $eng->id, 'assigned_at' => now(), 'meta' => ['fee_free' => true]]);
+        ClientAssignment::create(['tenant_id' => $this->tenant, 'client_id' => $c->id, 'stage' => 'design2d', 'user_id' => $eng->id, 'assigned_at' => now(), 'meta' => ['fee_free' => true]]);
         $v1 = $this->doc($c, $eng);
         $this->doc($c, $eng, '3d');
         $v2 = $this->doc($c, $eng);
         $review = fn (ClientDocument $d, array $data) => $this->postJson(route('clients.documents.review', [$c, $d]), $data);
-        $complete = fn () => $this->postJson(route('clients.workflow.complete', $c), ['stage' => 'visit']);
+        $complete = fn () => $this->postJson(route('clients.workflow.complete', $c), ['stage' => 'design2d']);
 
         $this->actingAs($this->user('moderator'), 'web');
         $review($v2, ['status' => 'approved'])->assertStatus(403);
@@ -83,7 +83,7 @@ class ClientDesignReviewTest extends TestCase
         $complete()->assertSessionHasNoErrors();
         $this->assertSame('meeting', $c->assignments()->whereNull('completed_at')->value('stage'));
 
-        // بعد خروج العميل من المعاينة لم يعد المهندس يسجل رداً
+        // بعد خروج العميل من تصميم 2D لم يعد المهندس يسجل رداً
         $review($v3, ['status' => 'approved'])->assertStatus(403);
 
         // المكتب الفني يرى نسخة 2D المعتمدة فقط

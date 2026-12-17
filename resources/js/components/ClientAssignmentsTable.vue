@@ -46,7 +46,7 @@ const openTab = (tab: string) => {
 const rows = computed(() => props.steps.filter(s => props.visibleStages.includes(s.key)).map((s, i, steps) => {
   const a = [...props.assignments].reverse().find(x => x.stage === s.key) ?? null
   // عملاء تجاوزوا مرحلة قبل إضافتها (الاجتماع و3D): لا تُعرض كمرحلة منتظرة ولا يرجع إليها زر «السابقة»
-  const skipped = !a && ['meeting', 'price3d', 'design3d'].includes(s.key) && steps.slice(i + 1).some(n => props.assignments.some(x => x.stage === n.key))
+  const skipped = !a && ['design2d', 'meeting', 'price3d', 'design3d'].includes(s.key) && steps.slice(i + 1).some(n => props.assignments.some(x => x.stage === n.key))
   const status = skipped ? 'skipped' : !a ? 'pending' : a.completed_at ? 'done' : 'open'
 
   return { ...s, a, status }
@@ -134,12 +134,14 @@ const offerSent = () => {
 }
 const offerMissing = computed(() => !props.offerReady?.quote || !props.offerReady?.contract)
 
-// ملفات المرحلة: مستندات العميل المصنّفة باسمها (المعاينة: 2d/3d كما يشترط الخادم)؛ الخادم يحجب الملفات المالية
-const filesOf = (stage: string) => (props.documents ?? []).filter(d => stage === 'visit' ? ['2d', '3d'].includes(d.file_type ?? '') : d.file_type === (props.steps.find(s => s.key === stage)?.label))
+// ملفات المرحلة: المعاينة فيديو/كروكي، 2D نوعه '2d' (كما يشترط الخادم)، والباقي باسم المرحلة؛ الخادم يحجب الملفات المالية
+const visitTypes = ['فيديو', 'رسم كروكي']
+const stageTypes = (stage: string) => stage === 'visit' ? visitTypes : stage === 'design2d' ? ['2d'] : [props.steps.find(s => s.key === stage)?.label ?? '']
+const filesOf = (stage: string) => (props.documents ?? []).filter(d => stageTypes(stage).includes(d.file_type ?? ''))
 const filesFor = ref<string | null>(null)
 const canUpload = computed(() => !!props.steps.find(s => s.key === filesFor.value)?.can_upload)
 const stageFiles = computed(() => filesFor.value ? filesOf(filesFor.value) : [])
-const visitType = ref('2d')
+const visitType = ref(visitTypes[0])
 const upload = useForm({ file: null as File | null, file_type: '' })
 
 function uploadFile(event: Event) {
@@ -147,7 +149,7 @@ function uploadFile(event: Event) {
   if (!input.files?.[0] || !filesFor.value)
     return
   upload.file = input.files[0]
-  upload.file_type = filesFor.value === 'visit' ? visitType.value : (props.steps.find(s => s.key === filesFor.value)?.label ?? '')
+  upload.file_type = filesFor.value === 'visit' ? visitType.value : stageTypes(filesFor.value)[0]
   upload.post(`/leads/${props.clientId}/documents`, {
     preserveScroll: true,
     preserveState: true,
@@ -161,7 +163,7 @@ function removeDoc(doc: Doc) {
 }
 
 // رد العميل على آخر نسخة تصميم (2D أو 3D)؛ can_review من الخادم
-const reviewDoc = computed(() => ['visit', 'design3d'].includes(filesFor.value ?? '') ? stageFiles.value.find(d => d.can_review) ?? null : null)
+const reviewDoc = computed(() => ['design2d', 'design3d'].includes(filesFor.value ?? '') ? stageFiles.value.find(d => d.can_review) ?? null : null)
 const revisionOpen = ref(false)
 const revisionNote = ref('')
 const reviewError = ref('')
@@ -398,12 +400,11 @@ const rewind = () => post('rewind', { stage: prevStage.value?.key }, () => { rew
           </div>
           <template v-if="canUpload">
             <VBtnToggle v-if="filesFor === 'visit'" v-model="visitType" mandatory density="compact" class="mb-2 d-flex">
-              <VBtn value="2d">2D</VBtn>
-              <VBtn value="3d">3D</VBtn>
+              <VBtn v-for="type in visitTypes" :key="type" :value="type">{{ type }}</VBtn>
             </VBtnToggle>
             <VBtn tag="label" variant="tonal" prepend-icon="tabler-upload" :loading="upload.processing">
               رفع ملف
-              <input type="file" class="d-sr-only" accept=".pdf,.jpg,.jpeg,.png,.webp,.doc,.docx,.xls,.xlsx,.zip,.rar,.dwg,.dxf,.skp,.max,.3ds,.obj,.stl,.fbx,.glb" @change="uploadFile">
+              <input type="file" class="d-sr-only" :accept="filesFor === 'visit' ? 'image/*,video/*,.pdf' : '.pdf,.jpg,.jpeg,.png,.webp,.doc,.docx,.xls,.xlsx,.zip,.rar,.dwg,.dxf,.skp,.max,.3ds,.obj,.stl,.fbx,.glb'" @change="uploadFile">
             </VBtn>
             <div v-if="upload.errors.file" class="text-error text-caption mt-2">
               {{ upload.errors.file }}
@@ -455,7 +456,12 @@ const rewind = () => post('rewind', { stage: prevStage.value?.key }, () => { rew
         </VCardText>
         <VCardText v-if="confirmRow?.key === 'visit' && confirmRow.can_upload" class="pt-0">
           <VBtn block variant="tonal" color="primary" prepend-icon="tabler-upload" @click="filesFor = 'visit'">
-            رفع ملف 2D أو 3D ({{ filesOf('visit').length }})
+            رفع فيديو أو رسم كروكي ({{ filesOf('visit').length }})
+          </VBtn>
+        </VCardText>
+        <VCardText v-if="confirmRow?.key === 'design2d' && confirmRow.can_upload" class="pt-0">
+          <VBtn block variant="tonal" color="primary" prepend-icon="tabler-upload" @click="filesFor = 'design2d'">
+            رفع تصميم 2D ({{ filesOf('design2d').length }})
           </VBtn>
         </VCardText>
         <VCardText v-if="confirmRow?.key === 'visit' && visitFee && !visitFee.confirmed && !visitFee.free" class="pt-0">

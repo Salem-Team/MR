@@ -112,7 +112,7 @@ class ClientWorkflowHttpTest extends TestCase
         $this->open($c, 'visit', $engineer);
 
         $this->actingAs($engineer, 'web');
-        $this->complete($c)->assertStatus(422)->assertJsonValidationErrors(['stage' => 'لا يمكن إنهاء المعاينة قبل موافقة العميل على آخر نسخة من تصميم 2D']);
+        $this->complete($c)->assertStatus(422)->assertJsonValidationErrors(['stage' => 'سجّل رسوم المعاينة المحصّلة من العميل أولاً']);
         $this->assertSame(['visit'], $this->openStages($c));
     }
 
@@ -152,7 +152,7 @@ class ClientWorkflowHttpTest extends TestCase
         Storage::fake('public');
         $owner = $this->user('site_engineer');
         $c = $this->client();
-        $this->open($c, 'visit', $owner);
+        $this->open($c, 'design2d', $owner);
         $url = route('clients.documents.upload', $c);
         $file = fn () => UploadedFile::fake()->create('plan.dwg', 20);
 
@@ -165,7 +165,6 @@ class ClientWorkflowHttpTest extends TestCase
         $this->assertSame(1, ClientDocument::where('client_id', $c->id)->count());
         $doc = ClientDocument::where('client_id', $c->id)->firstOrFail();
         $this->post(route('clients.documents.review', [$c, $doc]), ['status' => 'approved'], $this->headers())->assertSessionHasNoErrors();
-        $c->assignments()->whereNull('completed_at')->first()->update(['meta' => ['fee_free' => true]]);
         $this->complete($c)->assertRedirect();
         $this->assertSame(['meeting'], $this->openStages($c));
     }

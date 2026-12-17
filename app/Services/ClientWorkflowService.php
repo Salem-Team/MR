@@ -22,9 +22,9 @@ use Illuminate\Validation\ValidationException;
 /** كل قواعد انتقال رحلة العميل والتعيين التلقائي؛ المتحكمات تناديها فقط. */
 class ClientWorkflowService
 {
-    public const STAGES = ['data' => 'moderator', 'booking' => 'sales', 'visit' => 'site_engineer', 'meeting' => 'owner_secretary', 'price3d' => 'accountant', 'design3d' => 'designer_3d', 'materials' => 'technical_office', 'offer' => 'accountant'];
+    public const STAGES = ['data' => 'moderator', 'booking' => 'sales', 'visit' => 'site_engineer', 'design2d' => 'designer_2d', 'meeting' => 'owner_secretary', 'price3d' => 'accountant', 'design3d' => 'designer_3d', 'materials' => 'technical_office', 'offer' => 'accountant'];
 
-    public const LABELS = ['data' => 'بيانات', 'booking' => 'اتفاق على معاينة', 'visit' => 'معاينة وتصميم', 'meeting' => 'اجتماع المالك', 'price3d' => 'عرض سعر 3D', 'design3d' => 'تصميم 3D', 'materials' => 'الخامات', 'offer' => 'العرض والعقد'];
+    public const LABELS = ['data' => 'بيانات', 'booking' => 'اتفاق على معاينة', 'visit' => 'معاينة', 'design2d' => 'تصميم 2D', 'meeting' => 'اجتماع المالك', 'price3d' => 'عرض سعر 3D', 'design3d' => 'تصميم 3D', 'materials' => 'الخامات', 'offer' => 'العرض والعقد'];
 
     public const COST_TYPES = ['cost_plus' => 'Cost Plus', 'boq' => 'BOQ'];
 
@@ -160,6 +160,12 @@ class ClientWorkflowService
         if ($paid && ($same = (clone $q)->whereKey($paid)->first())) {
             return $same;
         }
+        // لا يوجد مصمم 2D مسجل: مهندس المعاينة يكمل التصميم
+        if ($stage === 'design2d' && ! (clone $q)->exists()) {
+            $engineer = ClientAssignment::query()->withoutGlobalScopes()->where('client_id', $c->id)->where('stage', 'visit')->latest('id')->value('user_id');
+
+            return User::query()->withoutGlobalScope('tenant')->where('tenant_id', $c->tenant_id)->where('status', 'active')->find($engineer);
+        }
         if ($stage !== 'visit') {
             return $q->first();
         }
@@ -243,7 +249,7 @@ class ClientWorkflowService
         return $last->stage === 'offer' && ! empty($last->meta['sent_to_client']) ? 'done' : null;
     }
 
-    /** تسجيل رد العميل على تصميم: مسؤول مرحلة التصميم المفتوحة (معاينة 2D أو تصميم 3D) أو الأدمن. */
+    /** مسؤول المرحلة المفتوحة ($stage) أو الأدمن: رد العميل على تصميم 2D/3D، وتسجيل رسوم المعاينة. */
     public function mayReviewDesign(Client $c, User $by, string $stage = 'visit'): bool
     {
         return $by->isSuperAdminOrAdmin() || $by->hasPermission('workflow.reassign')
@@ -259,6 +265,7 @@ class ClientWorkflowService
                 && $fail('أكمل الاسم والموبايل ونوع الوحدة والمنطقة وتأهيل العميل أولاً'),
             'booking' => blank($open->meta['visit_at'] ?? null) && $fail('حدد تاريخ المعاينة أولاً'),
             'visit' => $this->assertVisit($c, $fail),
+            'design2d' => ! $this->latestApproved($c, '2d') && $fail('لا يمكن إنهاء تصميم 2D قبل موافقة العميل على آخر نسخة منه'),
             'meeting' => (blank($open->meta['meeting_at'] ?? null) || blank($open->meta['cost_type'] ?? null))
                 && $fail('سجّل موعد الاجتماع وطريقة التسعير أولاً'),
             'price3d' => empty($this->price3dRow($c)?->meta['paid_at']) && $fail('لازم يدفع الأول: سجّل مبلغ عرض سعر 3D واستلامه من العميل'),
@@ -294,9 +301,6 @@ class ClientWorkflowService
 
     private function assertVisit(Client $c, \Closure $fail): void
     {
-        if (! $this->latestApproved($c, '2d')) {
-            $fail('لا يمكن إنهاء المعاينة قبل موافقة العميل على آخر نسخة من تصميم 2D');
-        }
         $fee = $this->visitFeeRow($c)?->meta;
         // تأكيد المحاسب اختياري ولا يوقف العميل
         if (empty($fee['fee_free']) && empty($fee['fee_amount'])) {

@@ -55,7 +55,7 @@ class WorkflowRolesTest extends TestCase
         foreach (['sales', 'site_engineer', 'technical_office', 'accountant'] as $role) {
             $this->assertContains($role, User::HR_EMPLOYEES_ROSTER_ROLES);
         }
-        $this->assertSame(['moderator', 'sales', 'site_engineer', 'owner_secretary', 'designer_3d', 'technical_office', 'accountant'], User::WORKFLOW_ROLES);
+        $this->assertSame(['moderator', 'sales', 'site_engineer', 'owner_secretary', 'designer_2d', 'designer_3d', 'technical_office', 'accountant'], User::WORKFLOW_ROLES);
     }
 
     #[Test]

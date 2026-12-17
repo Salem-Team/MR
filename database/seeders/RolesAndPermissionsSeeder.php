@@ -273,6 +273,7 @@ class RolesAndPermissionsSeeder extends Seeder
         $workflowRoles = [
             'site_engineer' => ['Site Engineer', 'مهندس موقع', ['dashboard.view', 'notifications.view', 'clients.view', 'clients.edit']],
             'owner_secretary' => ['Owner Secretary', 'سكرتيرة المالك', ['dashboard.view', 'notifications.view', 'clients.view']],
+            'designer_2d' => ['2D Designer', 'مصمم 2D', ['dashboard.view', 'notifications.view', 'clients.view']],
             'designer_3d' => ['3D Designer', 'مصمم 3D', ['dashboard.view', 'notifications.view', 'clients.view']],
             'technical_office' => ['Technical Office', 'مكتب فني', ['dashboard.view', 'notifications.view', 'clients.view', 'clients.edit', 'workflow.materials.manage', 'workflow.materials.view', 'workflow.materials.add', 'workflow.materials.export', 'workflow.materials.import', 'workflow.materials.complete']],
             'accountant' => ['Accountant', 'محاسب', ['dashboard.view', 'notifications.view', 'clients.view',

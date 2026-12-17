@@ -2047,97 +2047,16 @@ async function toggleQualified(qualified: boolean) {
 
         <VWindowItem value="documents">
           <VCardText class="client-tab-content client-documents-tab pa-3 pa-sm-6 pa-md-8">
-            <header class="client-documents-hero mb-4 mb-sm-6">
-              <div class="client-documents-hero__titles">
-                <div class="d-flex align-center flex-wrap gap-2 mb-1">
-                  <VIcon icon="tabler-folder-open" class="text-warning" size="26" />
-                  <h2 class="text-h6 text-sm-h5 font-weight-bold mb-0">
-                    أرشيف المستندات
-                  </h2>
-                  <VChip
-                    v-if="stats.documents_count"
-                    size="small"
-                    color="warning"
-                    variant="tonal"
-                    class="font-weight-bold"
-                  >
-                    {{ stats.documents_count }}
-                  </VChip>
-                </div>
-                <p class="text-body-2 text-medium-emphasis mb-0 client-documents-hero__subtitle">
-                  مستندات رسمية ومرفقات العميل — معاينة، تحميل، وتذكير تجديد من مكان واحد.
-                </p>
-              </div>
+            <header v-if="canUploadClientDocuments" class="client-documents-hero mb-4 mb-sm-6">
               <VBtn
-                v-if="canUploadClientDocuments"
                 color="primary"
-                size="large"
-                block
-                class="premium-btn client-documents-hero__cta d-sm-none mt-3"
-                prepend-icon="tabler-upload"
-                @click="openDocumentUploadDialog"
-              >
-                رفع مستند
-              </VBtn>
-              <VBtn
-                v-if="canUploadClientDocuments"
-                color="primary"
-                size="default"
-                class="premium-btn client-documents-hero__cta d-none d-sm-inline-flex"
+                class="premium-btn"
                 prepend-icon="tabler-upload"
                 @click="openDocumentUploadDialog"
               >
                 رفع مستند
               </VBtn>
             </header>
-
-            <VCard
-              v-if="canUploadClientDocuments"
-              variant="tonal"
-              class="client-doc-drop-card client-documents-upload-zone mb-4 mb-sm-6 pa-4 pa-sm-6 rounded-xl"
-            >
-              <div class="text-center mb-4">
-                <VAvatar color="primary" variant="tonal" size="52" rounded="lg" class="mb-3">
-                  <VIcon icon="tabler-cloud-upload" size="28" />
-                </VAvatar>
-                <h3 class="text-subtitle-1 font-weight-bold mb-1">
-                  إضافة ملف للأرشيف
-                </h3>
-                <p class="text-body-2 text-medium-emphasis mb-0 px-sm-2">
-                  PDF، Word، Excel، صور، ZIP — حتى 10 ميغابايت. يُرسل إشعاراً عند اكتمال الرفع.
-                </p>
-              </div>
-              <div class="d-flex flex-column align-stretch align-sm-center gap-3">
-                <VFileInput
-                  :model-value="null"
-                  label="اختيار ملف سريع"
-                  prepend-icon="tabler-paperclip"
-                  variant="outlined"
-                  density="comfortable"
-                  hide-details
-                  class="client-doc-quick-input mx-sm-auto"
-                  accept=".pdf,.doc,.docx,.xls,.xlsx,.jpg,.jpeg,.png,.gif,.zip"
-                  @update:model-value="(v: File[] | File | null) => {
-                    const f = Array.isArray(v) ? v[0] : v
-                    if (f) {
-                      documentForm.file = [f]
-                      nextTick(() => openDocumentUploadDialog())
-                    }
-                  }"
-                />
-                <VBtn
-                  color="primary"
-                  variant="flat"
-                  size="large"
-                  block
-                  class="premium-btn"
-                  prepend-icon="tabler-adjustments-horizontal"
-                  @click="openDocumentUploadDialog"
-                >
-                  رفع مع الاسم والتجديد والملاحظات
-                </VBtn>
-              </div>
-            </VCard>
 
             <div v-if="uploadProgressList.length" class="upload-progress-list mb-4 mb-sm-6">
               <div
@@ -2178,52 +2097,8 @@ async function toggleQualified(qualified: boolean) {
             <div v-if="!documents.length && !uploadProgressList.length" class="client-documents-empty">
               <DsEmptyState
                 title="لا توجد مستندات بعد"
-                description="لم يُرفع بعد أي ملف للأرشيف. ارفع الهوية، العقود، أو أي مرفقات رسمية تخص هذا العميل."
                 icon="tabler-file-off"
-              >
-                <VCard
-                  v-if="canUploadClientDocuments"
-                  variant="tonal"
-                  color="warning"
-                  class="client-archive-empty-upload pa-4 pa-sm-6 rounded-xl mb-4 mx-auto w-100 text-start"
-                >
-                  <div class="text-center mb-3">
-                    <VIcon icon="tabler-upload" size="26" class="text-warning mb-2" />
-                    <p class="text-subtitle-2 font-weight-bold mb-1">
-                      بدء سريع
-                    </p>
-                    <p class="text-caption text-medium-emphasis mb-0">
-                      اختر ملفاً للانتقال إلى نافذة التفاصيل والرفع
-                    </p>
-                  </div>
-                  <VFileInput
-                    :model-value="null"
-                    label="اختر ملفاً"
-                    prepend-icon="tabler-paperclip"
-                    variant="outlined"
-                    density="comfortable"
-                    hide-details
-                    class="client-doc-quick-input"
-                    accept=".pdf,.doc,.docx,.xls,.xlsx,.jpg,.jpeg,.png,.gif,.zip"
-                    @update:model-value="(v: File[] | File | null) => {
-                      const f = Array.isArray(v) ? v[0] : v
-                      if (f) { documentForm.file = [f]; openDocumentUploadDialog(); }
-                    }"
-                  />
-                </VCard>
-                <VBtn
-                  v-if="canUploadClientDocuments"
-                  color="primary"
-                  size="large"
-                  block
-                  prepend-icon="tabler-upload"
-                  class="premium-btn mx-auto"
-                  style="max-width: 360px;"
-                  @click="openDocumentUploadDialog"
-                >
-                  رفع أول مستند
-                </VBtn>
-              </DsEmptyState>
+              />
             </div>
 
             <div v-else-if="documents.length" class="client-documents-list-wrap">
@@ -2338,56 +2213,6 @@ async function toggleQualified(qualified: boolean) {
               </div>
             </div>
 
-            <VCard
-              v-if="canUploadClientDocuments && documents.length"
-              variant="tonal"
-              class="client-doc-drop-card client-archive-footer-upload mt-6 mt-sm-8 pa-4 pa-sm-6 rounded-xl"
-            >
-              <div class="d-flex flex-column gap-4">
-                <div class="d-flex align-start gap-3">
-                  <VAvatar color="primary" variant="tonal" size="44" rounded="lg" class="flex-shrink-0">
-                    <VIcon icon="tabler-folder-plus" size="24" />
-                  </VAvatar>
-                  <div class="min-w-0">
-                    <h3 class="text-subtitle-1 font-weight-bold mb-1">
-                      إضافة المزيد
-                    </h3>
-                    <p class="text-body-2 text-medium-emphasis mb-0">
-                      ارفع ملفات جديدة دون الرجوع لأعلى الصفحة — نفس الأنواع والحد الأقصى للحجم.
-                    </p>
-                  </div>
-                </div>
-                <div class="d-flex flex-column flex-sm-row gap-2 align-stretch">
-                  <VFileInput
-                    :model-value="null"
-                    label="اختيار ملف"
-                    prepend-icon="tabler-paperclip"
-                    variant="outlined"
-                    density="comfortable"
-                    hide-details
-                    class="client-doc-quick-input client-archive-footer-file-input flex-grow-1"
-                    accept=".pdf,.doc,.docx,.xls,.xlsx,.jpg,.jpeg,.png,.gif,.zip"
-                    @update:model-value="(v: File[] | File | null) => {
-                      const f = Array.isArray(v) ? v[0] : v
-                      if (f) {
-                        documentForm.file = [f]
-                        nextTick(() => openDocumentUploadDialog())
-                      }
-                    }"
-                  />
-                  <VBtn
-                    color="primary"
-                    variant="elevated"
-                    size="large"
-                    class="premium-btn text-none flex-shrink-0"
-                    prepend-icon="tabler-adjustments-horizontal"
-                    @click="openDocumentUploadDialog"
-                  >
-                    تفاصيل الرفع
-                  </VBtn>
-                </div>
-              </div>
-            </VCard>
           </VCardText>
         </VWindowItem>
 
@@ -3270,31 +3095,6 @@ async function toggleQualified(qualified: boolean) {
   border-color: rgba(var(--v-theme-error), 0.45);
   background: rgba(var(--v-theme-error), 0.06);
 }
-.client-doc-drop-card {
-  border: 2px dashed var(--client-border-strong) !important;
-  background: var(--client-overlay) !important;
-  transition: border-color 0.2s ease, box-shadow 0.2s ease;
-}
-.client-doc-drop-card:hover {
-  border-color: rgba(var(--v-theme-primary), 0.45) !important;
-  box-shadow: 0 4px 20px var(--client-shadow);
-}
-.client-doc-quick-input {
-  max-width: 420px;
-  width: 100%;
-}
-.client-archive-empty-upload {
-  max-width: 480px;
-  width: 100%;
-}
-.client-archive-footer-upload .client-archive-footer-file-input {
-  min-width: min(100%, 220px);
-}
-@media (min-width: 600px) {
-  .client-archive-footer-upload .client-archive-footer-file-input {
-    min-width: 240px;
-  }
-}
 .client-gate-alert {
   border-radius: 16px !important;
 }
@@ -3313,39 +3113,11 @@ async function toggleQualified(qualified: boolean) {
 
 .client-documents-hero {
   display: flex;
-  flex-direction: column;
-  gap: 0.5rem;
-}
-
-@media (min-width: 600px) {
-  .client-documents-hero {
-    flex-direction: row;
-    align-items: center;
-    justify-content: space-between;
-    gap: 1rem;
-  }
-
-  .client-documents-hero__titles {
-    flex: 1;
-    min-width: 0;
-  }
-
-  .client-documents-hero__titles + .client-documents-hero__cta {
-    flex-shrink: 0;
-  }
-}
-
-.client-documents-hero__subtitle {
-  line-height: 1.5;
-  max-width: 42rem;
+  justify-content: flex-end;
 }
 
 .client-documents-section-label {
   letter-spacing: 0.06em;
-}
-
-.client-documents-upload-zone {
-  border-width: 2px !important;
 }
 
 .client-documents-list-wrap {

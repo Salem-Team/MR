@@ -82,7 +82,7 @@ class ClientVisitFeeTest extends TestCase
         // المرحلة تنتهي بالمبلغ المسجل دون انتظار المحاسب، ويؤكده لاحقاً
         $this->actingAs($eng, 'web');
         $complete()->assertSessionHasNoErrors();
-        $this->assertSame('meeting', $c->assignments()->whereNull('completed_at')->value('stage'));
+        $this->assertSame('design2d', $c->assignments()->whereNull('completed_at')->value('stage'));
 
         $this->actingAs($acc, 'web');
         $pending = $this->props(route('finance.workflow-queue'))['visitFees'];

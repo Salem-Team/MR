@@ -200,7 +200,7 @@ class ClientController extends Controller
 
         // رقم النسخة = ترتيب ملف التصميم بين ملفات نوعه (id)؛ آخر نسخة وحدها تقبل رد العميل
         $designs = [];
-        foreach (['2d' => 'visit', ClientWorkflowService::LABELS['design3d'] => 'design3d'] as $type => $stage) {
+        foreach (['2d' => 'design2d', ClientWorkflowService::LABELS['design3d'] => 'design3d'] as $type => $stage) {
             $ids = $client->documents()->where('file_type', $type)->reorder('id')->pluck('id');
             $can = app(ClientWorkflowService::class)->mayReviewDesign($client, $user, $stage);
             foreach ($ids as $i => $id) {
@@ -581,7 +581,7 @@ class ClientController extends Controller
     {
         return [
             'lead_statuses' => LeadStatus::ordered(LeadStatus::query()->where('is_active', true)->with('subStatuses:id,lead_status_id,name')),
-            'sales_users' => User::query()->select('id', 'name')->orderBy('name')->limit(500)->get(),
+            'sales_users' => User::flagSales(User::query()->select('id', 'name')->orderBy('name')->limit(500)->get()),
             'crm_options' => [
                 'lead_source' => CrmOption::names('lead_source'),
                 'loss_reason' => CrmOption::names('loss_reason'),
@@ -1184,7 +1184,7 @@ class ClientController extends Controller
         $this->authorize('view', $client);
         abort_if($document->client_id !== $client->id, 403, 'المستند لا ينتمي لهذا العميل.');
         $is3d = $document->file_type === ClientWorkflowService::LABELS['design3d'];
-        abort_unless($workflow->mayReviewDesign($client, $request->user(), $is3d ? 'design3d' : 'visit'), 403, 'هذه المرحلة ليست مسؤوليتك');
+        abort_unless($workflow->mayReviewDesign($client, $request->user(), $is3d ? 'design3d' : 'design2d'), 403, 'هذه المرحلة ليست مسؤوليتك');
         $data = $request->validate([
             'status' => ['required', Rule::in(['approved', 'revision'])],
             'note' => ['nullable', 'required_if:status,revision', 'string', 'max:2000'],

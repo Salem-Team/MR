@@ -45,6 +45,15 @@ class ClientJourneyRolesTest extends TestCase
     }
 
     #[Test]
+    public function design2d_goes_to_the_2d_designer_when_one_exists(): void
+    {
+        $designer = $this->user('designer_2d');
+        $client = Client::create(['tenant_id' => $designer->tenant_id, 'name' => 'عميل', 'phone' => '01000000009']);
+
+        $this->assertSame($designer->id, app(ClientWorkflowService::class)->assignee('design2d', $client)?->id);
+    }
+
+    #[Test]
     public function the_moderator_who_enters_the_lead_holds_the_data_stage(): void
     {
         $this->user('moderator');
@@ -77,5 +86,17 @@ class ClientJourneyRolesTest extends TestCase
         $svc->complete($client, $admin, 'booking');
 
         $this->assertSame($chosen->id, (int) $client->fresh()->assigned_to);
+    }
+
+    #[Test]
+    public function only_sales_role_holders_are_flagged_for_sales_owner(): void
+    {
+        $sales = $this->user('sales');
+        $moderator = $this->user('moderator');
+
+        $flags = User::flagSales(User::query()->get())->pluck('is_sales', 'id');
+
+        $this->assertTrue($flags[$sales->id]);
+        $this->assertFalse($flags[$moderator->id]);
     }
 }

@@ -32,15 +32,15 @@ class User extends Authenticatable
      * يُستثنى منها العميل والشريك وغير الكادر الداخلي.
      */
     /** يشمل superadmin حتى تفتح روابط الإشعارات /hr/employees/{id} دون 404 */
-    public const HR_EMPLOYEES_ROSTER_ROLES = ['superadmin', 'admin', 'manager', 'branch_manager', 'employee', 'staff', 'accountant', 'moderator', 'sales', 'site_engineer', 'owner_secretary', 'designer_3d', 'technical_office'];
+    public const HR_EMPLOYEES_ROSTER_ROLES = ['superadmin', 'admin', 'manager', 'branch_manager', 'employee', 'staff', 'accountant', 'moderator', 'sales', 'site_engineer', 'owner_secretary', 'designer_2d', 'designer_3d', 'technical_office'];
 
     /** مراحل رحلة العميل بالترتيب (دور المسؤول عن كل مرحلة). */
-    public const WORKFLOW_ROLES = ['moderator', 'sales', 'site_engineer', 'owner_secretary', 'designer_3d', 'technical_office', 'accountant'];
+    public const WORKFLOW_ROLES = ['moderator', 'sales', 'site_engineer', 'owner_secretary', 'designer_2d', 'designer_3d', 'technical_office', 'accountant'];
 
     /** أدوار لا ترى أي أرقام مالية. */
     public function isMoneyBlind(): bool
     {
-        $blind = ['moderator', 'sales', 'site_engineer', 'owner_secretary', 'designer_3d', 'technical_office'];
+        $blind = ['moderator', 'sales', 'site_engineer', 'owner_secretary', 'designer_2d', 'designer_3d', 'technical_office'];
         if (in_array($this->role, $blind, true)) {
             return true;
         }
@@ -54,6 +54,14 @@ class User extends Authenticatable
     }
 
     /** الدور من users.role أو من الأدوار المضافة (user_role). */
+    /** يعلّم حاملي دور المبيعات ليقتصر عليهم اختيار «مسؤول المبيعات». */
+    public static function flagSales(\Illuminate\Support\Collection $users): \Illuminate\Support\Collection
+    {
+        $sales = static::query()->holdingRole('sales')->pluck('id')->flip();
+
+        return $users->each(fn (self $u) => $u->setAttribute('is_sales', $sales->has($u->id)));
+    }
+
     public function scopeHoldingRole($query, string $slug)
     {
         return $query->where(fn ($q) => $q->where('users.role', $slug)->orWhereHas('roles', fn ($r) => $r->where('slug', $slug)));
@@ -488,7 +496,7 @@ class User extends Authenticatable
             return false;
         }
 
-        if (in_array($this->role, ['employee', 'sales', 'site_engineer', 'owner_secretary', 'designer_3d', 'technical_office'], true)) {
+        if (in_array($this->role, ['employee', 'sales', 'site_engineer', 'owner_secretary', 'designer_2d', 'designer_3d', 'technical_office'], true)) {
             return true;
         }
         if (($this->role ?? '') === 'branch_manager') {
