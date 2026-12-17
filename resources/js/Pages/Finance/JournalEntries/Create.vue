@@ -15,7 +15,7 @@ const { t } = useI18n()
 const { showAlert } = useDialog()
 
 const form = useForm({
-  entry_date: new Date().toISOString().split('T')[0],
+  entry_date: new Date().toLocaleDateString('en-CA'),
   description: '',
   narration: '',
   lines: [

@@ -14,7 +14,7 @@ const form = useForm({
   items: [] as Array<{ description: string; quantity: number; rate: number; amount: number }>,
   tax_rate: 0,
   status: 'draft',
-  invoice_date: new Date().toISOString().split('T')[0],
+  invoice_date: new Date().toLocaleDateString('en-CA'),
   due_date: '',
   description: '',
   notes: '',

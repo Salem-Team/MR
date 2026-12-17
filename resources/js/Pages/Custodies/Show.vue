@@ -359,7 +359,7 @@ const expenseForm = useForm({
   expense_category: 'other' as 'fees' | 'transportation' | 'other',
   amount: '' as string,
   description: '',
-  expense_date: new Date().toISOString().split('T')[0],
+  expense_date: new Date().toLocaleDateString('en-CA'),
   notes: '',
   documents: null as File[] | File | null,
   // حقول الفاتورة الحكومية
@@ -369,7 +369,7 @@ const expenseForm = useForm({
   gov_currency: 'EGP',
   gov_tax_rate: 0,
   gov_status: 'draft' as 'draft' | 'submitted',
-  gov_invoice_date: new Date().toISOString().split('T')[0],
+  gov_invoice_date: new Date().toLocaleDateString('en-CA'),
   gov_due_date: '',
   gov_description: '',
   gov_notes: '',
@@ -450,8 +450,8 @@ function addExpense() {
       expenseForm.reset()
       expenseForm.type = 'expenses'
       expenseForm.expense_category = 'other'
-      expenseForm.expense_date = new Date().toISOString().split('T')[0]
-      expenseForm.gov_invoice_date = new Date().toISOString().split('T')[0]
+      expenseForm.expense_date = new Date().toLocaleDateString('en-CA')
+      expenseForm.gov_invoice_date = new Date().toLocaleDateString('en-CA')
       expenseForm.gov_items = []
     },
     onError: (errors) => {

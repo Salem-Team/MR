@@ -18,7 +18,7 @@ const form = useForm({
   amount: 0,
   currency: 'EGP',
   status: 'draft',
-  issue_date: new Date().toISOString().split('T')[0],
+  issue_date: new Date().toLocaleDateString('en-CA'),
   reason: '',
   description: '',
   notes: '',

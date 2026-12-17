@@ -77,8 +77,8 @@ function generatePeriods() {
       form.periods.push({
         name: `شهر ${i}`,
         period_type: 'month',
-        start_date: startDate.toISOString().split('T')[0],
-        end_date: endDate.toISOString().split('T')[0],
+        start_date: startDate.toLocaleDateString('en-CA'),
+        end_date: endDate.toLocaleDateString('en-CA'),
         target_value: form.target_value,
       })
     }
@@ -93,8 +93,8 @@ function generatePeriods() {
       form.periods.push({
         name: `ربع ${i + 1}`,
         period_type: 'quarter',
-        start_date: startDate.toISOString().split('T')[0],
-        end_date: endDate.toISOString().split('T')[0],
+        start_date: startDate.toLocaleDateString('en-CA'),
+        end_date: endDate.toLocaleDateString('en-CA'),
         target_value: form.target_value,
       })
     }

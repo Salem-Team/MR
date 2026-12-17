@@ -53,7 +53,7 @@ const clientName = computed(() => {
 const form = useForm({
   fees_total: props.suggestedFeesTotal,
   honorarium_total: props.suggestedHonorariumTotal,
-  invoice_date: new Date().toISOString().split('T')[0],
+  invoice_date: new Date().toLocaleDateString('en-CA'),
   due_date: '',
   notes: '',
   status: 'draft' as 'draft' | 'sent' | 'paid' | 'cancelled',

@@ -293,14 +293,13 @@ const figures = computed(() => [
   grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr));
   gap: 0.75rem 1.5rem;
   margin: 0;
-  color: #fff;
 }
 
 .review-hero__facts dt {
   display: flex;
   align-items: center;
   gap: 0.375rem;
-  color: rgba(255, 255, 255, 0.65);
+  color: rgba(var(--v-theme-on-surface), 0.65);
   font-size: 0.75rem;
 }
 

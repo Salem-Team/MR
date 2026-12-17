@@ -455,7 +455,7 @@ class TechnicalOfficeController extends Controller
             ClientActivity::log($client->id, $user->id, 'supply_order_created', "طلب أمر توريد {$order->number} لعدد {$short->count()} خامة");
 
             $finance = User::query()->withoutGlobalScope('tenant')->where('tenant_id', $client->tenant_id)->where('status', 'active');
-            $staff = (clone $finance)->where('role', 'accountant')->get();
+            $staff = (clone $finance)->holdingRole('accountant')->get();
             foreach ($staff->isEmpty() ? $finance->where('role', 'admin')->get() : $staff as $u) {
                 NotificationService::activity($u, 'أمر توريد جديد', "أمر التوريد {$order->number} للعميل {$client->name}", '/technical-office/shortages?tab=orders');
             }

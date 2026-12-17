@@ -15,7 +15,7 @@ const form = useForm({
   balance: 0,
   opening_balance: 0,
   status: 'active',
-  opening_date: new Date().toISOString().split('T')[0],
+  opening_date: new Date().toLocaleDateString('en-CA'),
   closing_date: '',
   notes: '',
   account_id: null as number | null,

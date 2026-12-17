@@ -183,9 +183,11 @@ class FiscalPeriod extends Model
     {
         $date = is_string($date) ? \Carbon\Carbon::parse($date) : \Carbon\Carbon::instance($date);
 
-        return self::where('start_date', '<=', $date)
-            ->where('end_date', '>=', $date)
-            ->first();
+        $covering = fn ($q) => $q->where('start_date', '<=', $date)->where('end_date', '>=', $date)->first();
+
+        // فترات أُنشئت من الكونسول بلا tenant_id تبقى صالحة كبديل
+        return $covering(self::query())
+            ?? $covering(self::withoutGlobalScope('tenant')->whereNull('tenant_id'));
     }
 
     /**

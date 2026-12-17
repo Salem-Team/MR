@@ -29,7 +29,7 @@ const form = useForm({
   award_name: '',
   description: '',
   value: null as number | null,
-  award_date: new Date().toISOString().slice(0, 10),
+  award_date: new Date().toLocaleDateString('en-CA'),
   achievement: '',
   notes: '',
   is_public: true,

@@ -98,8 +98,8 @@ function itemPassesPermission(
   if (authUser && userHasUnrestrictedUiAccess(authUser))
     return true
 
-  if (item.showIfHasAssignedCustodies && authUser?.has_assigned_custodies === true)
-    return true
+  if (item.showIfHasAssignedCustodies)
+    return authUser?.has_assigned_custodies === true
 
   if (
     item.showIfHasRoadmapTasks

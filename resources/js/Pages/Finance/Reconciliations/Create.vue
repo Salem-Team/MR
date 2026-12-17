@@ -13,7 +13,7 @@ const { t } = useI18n()
 
 const form = useForm({
   reconciliation_type: props.type,
-  reconciliation_date: new Date().toISOString().split('T')[0],
+  reconciliation_date: new Date().toLocaleDateString('en-CA'),
   entity_type: '',
   entity_id: null as number | null,
   account_id: null as number | null,

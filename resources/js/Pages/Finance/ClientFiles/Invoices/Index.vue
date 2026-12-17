@@ -103,7 +103,7 @@ const deletingInvoiceId = ref<number | null>(null)
 
 const paymentForm = useForm({
   amount: '' as string,
-  payment_date: new Date().toISOString().split('T')[0],
+  payment_date: new Date().toLocaleDateString('en-CA'),
   payment_method: 'cash' as string,
   reference_number: '',
   notes: '',
@@ -112,7 +112,7 @@ const paymentForm = useForm({
 function openPaymentDialog(inv: InvoiceItem) {
   activeInvoice.value = inv
   paymentForm.reset()
-  paymentForm.payment_date = new Date().toISOString().split('T')[0]
+  paymentForm.payment_date = new Date().toLocaleDateString('en-CA')
   paymentForm.amount = String(inv.remaining_amount)
   paymentDialog.value = true
 }

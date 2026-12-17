@@ -78,8 +78,12 @@ class ClientThreeDStagesTest extends TestCase
         $pay(900)->assertJsonValidationErrors('amount'); // لا فترة مالية
         $this->assertSame(0, Payment::where('client_id', $c->id)->count());
         FiscalPeriod::create(['tenant_id' => $this->tenant, 'period_name' => 'now', 'start_date' => now()->startOfMonth(), 'end_date' => now()->endOfMonth(), 'fiscal_year' => now()->year, 'period_number' => now()->month, 'status' => 'Open']);
+        $collector = $this->user('accountant');
+        $this->actingAs($collector, 'web');
         $pay(900)->assertRedirect();
         $pay(900)->assertRedirect();
+        // المحاسب الذي استلم المبلغ هو الذي ينهي المرحلة
+        $this->assertSame($collector->id, (int) $c->assignments()->whereNull('completed_at')->value('user_id'));
         $this->assertSame([900.0], Payment::where('client_id', $c->id)->pluck('amount')->map(fn ($a) => (float) $a)->all());
         $record(950)->assertJsonValidationErrors('amount');
         $this->assertSame(0, ClientActivity::where('client_id', $c->id)->where('description', 'like', '%900%')->count());
@@ -110,5 +114,7 @@ class ClientThreeDStagesTest extends TestCase
         $review($latest, 'approved')->assertSessionHasNoErrors();
         $complete('design3d')->assertSessionHasNoErrors();
         $this->assertSame('materials', $c->assignments()->whereNull('completed_at')->value('stage'));
+        // العرض المالي يرجع لنفس المحاسب الذي استلم رسوم الـ3D
+        $this->assertSame($collector->id, app(\App\Services\ClientWorkflowService::class)->assignee('offer', $c->fresh())?->id);
     }
 }

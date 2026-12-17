@@ -416,8 +416,8 @@ input[altinputclass="inlinePicker"] {
   }
 
   &.open {
-    // Open calendar above overlay
-    z-index: 2401;
+    // Open calendar above overlay (.v-overlay-container is 4500 in overrides.scss)
+    z-index: 4501;
   }
 
   &.hasTime.open {

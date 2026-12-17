@@ -128,7 +128,7 @@ const formatCurrency = (n: number) => new Intl.NumberFormat('ar-EG', { style: 'c
 // ── Settlement entries ────────────────────────────────────────────────
 const showAddEntry = ref(false)
 const entryForm = useForm({
-  entry_date: new Date().toISOString().split('T')[0],
+  entry_date: new Date().toLocaleDateString('en-CA'),
   description: '',
   fees: 0,
   charges: 0,
@@ -146,7 +146,7 @@ function submitEntry() {
     onSuccess: () => {
       showAddEntry.value = false
       entryForm.reset()
-      entryForm.entry_date = new Date().toISOString().split('T')[0]
+      entryForm.entry_date = new Date().toLocaleDateString('en-CA')
     },
   })
 }
@@ -1248,7 +1248,7 @@ const renewalStatus = computed(() => {
               <AppDateTimePicker
                 v-model="renewalForm.renewal_date"
                 label="تاريخ التجديد *"
-                :min="new Date().toISOString().split('T')[0]"
+                :min="new Date().toLocaleDateString('en-CA')"
                 :error-messages="renewalForm.errors.renewal_date"
               />
             </VCol>

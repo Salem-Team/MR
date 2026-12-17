@@ -21,7 +21,7 @@ const form = useForm({
   amount: 0,
   currency: 'EGP',
   payment_method: 'bank_transfer',
-  payment_date: new Date().toISOString().split('T')[0],
+  payment_date: new Date().toLocaleDateString('en-CA'),
   status: 'pending',
   reference_number: '',
   transaction_id: '',

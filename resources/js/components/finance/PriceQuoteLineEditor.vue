@@ -291,6 +291,7 @@ const totalPreview = computed(() => Math.round((subtotal.value + taxAmountPrevie
               v-for="c in activeColumns"
               :key="c.key"
               class="pq-td"
+              :class="{ 'pq-td--text': c.kind === 'text' }"
             >
               <template v-if="c.role === 'line_total' || (legacyMode && c.key === 'amount')">
                 <span class="font-weight-medium">{{ Number(row[c.key] ?? 0).toFixed(2) }}</span>
@@ -474,5 +475,15 @@ const totalPreview = computed(() => Math.round((subtotal.value + taxAmountPrevie
 }
 .pq-td :deep(.v-field) {
   min-width: 88px;
+}
+.pq-td--text {
+  min-width: 260px;
+  width: 45%;
+}
+
+/* عمود الوصف الأول فقط هو العريض */
+.pq-td--text ~ .pq-td--text {
+  min-width: 110px;
+  width: auto;
 }
 </style>

@@ -40,7 +40,23 @@ class User extends Authenticatable
     /** أدوار لا ترى أي أرقام مالية. */
     public function isMoneyBlind(): bool
     {
-        return in_array($this->role, ['moderator', 'sales', 'site_engineer', 'owner_secretary', 'designer_3d', 'technical_office'], true);
+        $blind = ['moderator', 'sales', 'site_engineer', 'owner_secretary', 'designer_3d', 'technical_office'];
+        if (in_array($this->role, $blind, true)) {
+            return true;
+        }
+        // دور الرحلة المضاف من صفحة الأدوار يبقى users.role = employee/staff
+        if (! in_array($this->role, ['employee', 'staff'], true)) {
+            return false;
+        }
+        $lookup = $this->getRoleSlugLookup();
+
+        return ! isset($lookup['accountant']) && array_intersect_key($lookup, array_flip($blind)) !== [];
+    }
+
+    /** الدور من users.role أو من الأدوار المضافة (user_role). */
+    public function scopeHoldingRole($query, string $slug)
+    {
+        return $query->where(fn ($q) => $q->where('users.role', $slug)->orWhereHas('roles', fn ($r) => $r->where('slug', $slug)));
     }
 
     /**

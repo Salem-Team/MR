@@ -35,7 +35,7 @@ const form = useForm({
   tax_mode: (props.defaultTaxMode ?? 'document') as 'none' | 'document' | 'per_line',
   document_tax_rate: props.defaultTaxRate ?? 0,
   status: 'draft',
-  quote_date: new Date().toISOString().split('T')[0],
+  quote_date: new Date().toLocaleDateString('en-CA'),
   expiry_date: '',
   description: '',
   notes: '',

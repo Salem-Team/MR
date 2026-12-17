@@ -14,7 +14,7 @@ const props = defineProps<{
 
 const form = useForm({
   attendance_id: null as number | null,
-  date: new Date().toISOString().split('T')[0],
+  date: new Date().toLocaleDateString('en-CA'),
   request_type: 'correction',
   requested_check_in: '',
   requested_check_out: '',

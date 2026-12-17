@@ -13,7 +13,7 @@ const form = useForm({
   vehicle_id: null as number | null,
   trip_name: '',
   description: '',
-  trip_date: new Date().toISOString().split('T')[0],
+  trip_date: new Date().toLocaleDateString('en-CA'),
   start_time: '',
   end_time: '',
   origin: '',

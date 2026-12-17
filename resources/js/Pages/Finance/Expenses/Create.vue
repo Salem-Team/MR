@@ -18,7 +18,7 @@ const form = useForm({
   description: '',
   amount: 0,
   currency: 'EGP',
-  expense_date: new Date().toISOString().split('T')[0],
+  expense_date: new Date().toLocaleDateString('en-CA'),
   status: 'draft',
   receipt_number: '',
   receipt_file: null as File[] | null,

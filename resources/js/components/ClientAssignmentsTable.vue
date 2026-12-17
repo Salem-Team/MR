@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { router, useForm } from '@inertiajs/vue3'
-import { computed, ref } from 'vue'
+import { computed, nextTick, ref, watch } from 'vue'
 import AssigneePicker from '@/components/AssigneePicker.vue'
 import DesignReviewChip from '@/components/DesignReviewChip.vue'
 import { usePermission } from '@/composables/usePermission'
@@ -81,6 +81,9 @@ const shownRows = computed(() => {
 
 const busy = ref(false)
 const error = ref('')
+// التنبيه أعلى البطاقة وقد يكون الزر المضغوط أسفلها
+const errorAlert = ref()
+watch(error, value => value && nextTick(() => errorAlert.value?.$el?.scrollIntoView({ behavior: 'smooth', block: 'center' })))
 const post = (name: string, data: Record<string, unknown> = {}, done?: () => void) => {
   busy.value = true
   error.value = ''
@@ -266,7 +269,7 @@ const rewind = () => post('rewind', { stage: prevStage.value?.key }, () => { rew
         </VChip>
       </VChipGroup>
 
-      <VAlert v-if="error && !confirmOpen && !reassignOpen && !rewindOpen && !feeOpen && !meetingOpen && !priceOpen" type="error" variant="tonal" density="compact" class="mb-3" role="alert">
+      <VAlert ref="errorAlert" v-if="error && !confirmOpen && !reassignOpen && !rewindOpen && !feeOpen && !meetingOpen && !priceOpen" type="error" variant="tonal" density="compact" class="mb-3" role="alert">
         {{ error }}
       </VAlert>
 
@@ -416,7 +419,8 @@ const rewind = () => post('rewind', { stage: prevStage.value?.key }, () => { rew
       </VCard>
     </VDialog>
 
-    <VDialog v-model="meetingOpen" max-width="420">
+    <!-- persistent: the date picker renders outside the dialog, so picking a day counts as an outside click -->
+    <VDialog v-model="meetingOpen" max-width="420" persistent>
       <VCard title="اجتماع المالك">
         <VCardText class="d-flex flex-column gap-3">
           <AppDateTimePicker v-model="meetingForm.meeting_at" :config="{ enableTime: true, dateFormat: 'Y-m-d H:i' }" aria-label="موعد الاجتماع" placeholder="موعد الاجتماع" prepend-inner-icon="tabler-calendar-event" />
@@ -438,9 +442,9 @@ const rewind = () => post('rewind', { stage: prevStage.value?.key }, () => { rew
       </VCard>
     </VDialog>
 
-    <VDialog v-model="confirmOpen" max-width="420">
+    <VDialog v-model="confirmOpen" max-width="420" persistent>
       <VCard title="تأكيد إنهاء المرحلة">
-        <VCardText>هل خلصت مرحلة «{{ confirmRow?.label }}»؟ سيتم نقل العميل للمرحلة التالية.</VCardText>
+        <VCardText>هل خلصت مرحلة «{{ confirmRow?.label }}»؟ {{ confirmRow?.key === 'offer' ? 'دي آخر مرحلة في رحلة العميل.' : 'سيتم نقل العميل للمرحلة التالية.' }}</VCardText>
         <VCardText v-if="confirmRow?.key === 'booking'" class="pt-0">
           <AppDateTimePicker v-model="visitInput" :config="{ enableTime: true, dateFormat: 'Y-m-d H:i' }" aria-label="موعد المعاينة" placeholder="موعد المعاينة" prepend-inner-icon="tabler-calendar-event" />
         </VCardText>

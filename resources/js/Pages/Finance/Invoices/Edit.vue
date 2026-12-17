@@ -53,7 +53,7 @@ const form = useForm({
     : []) as Array<{ description: string; quantity: number; rate: number; amount: number }>,
   tax_rate: Number(props.invoice.tax_rate) || 0,
   status: props.invoice.status,
-  invoice_date: props.invoice.invoice_date || new Date().toISOString().split('T')[0],
+  invoice_date: props.invoice.invoice_date || new Date().toLocaleDateString('en-CA'),
   due_date: props.invoice.due_date || '',
   description: props.invoice.description || '',
   notes: props.invoice.notes || '',

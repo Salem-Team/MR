@@ -9,7 +9,7 @@ const props = defineProps<{
 
 const form = useForm({
   user_id: props.canSelectUser ? null as number | null : (props.users.length > 0 ? props.users[0].id : null),
-  date: new Date().toISOString().split('T')[0],
+  date: new Date().toLocaleDateString('en-CA'),
   check_in: '',
   check_out: '',
   work_from: 'office',

@@ -4,7 +4,7 @@ import { computed } from 'vue'
 import FormFeedbackSummary from '@/components/FormFeedbackSummary.vue'
 
 const form = useForm({
-  date: new Date().toISOString().split('T')[0],
+  date: new Date().toLocaleDateString('en-CA'),
   start_time: '',
   end_time: '',
   /** يجب أن تطابق قيم enum في DB وقواعد التحقق في ShortLeaveRequestController */

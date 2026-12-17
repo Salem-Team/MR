@@ -76,7 +76,7 @@ const selectedPeriodId = ref<number | null>(null)
 
 const measurementForm = useForm({
   measured_value: null as number | null,
-  measured_at: new Date().toISOString().split('T')[0],
+  measured_at: new Date().toLocaleDateString('en-CA'),
   notes: '',
   kpi_period_id: null as number | null,
 })
@@ -122,7 +122,7 @@ function saveMeasurement() {
     preserveScroll: true,
     onSuccess: () => {
       measurementForm.reset()
-      measurementForm.measured_at = new Date().toISOString().split('T')[0]
+      measurementForm.measured_at = new Date().toLocaleDateString('en-CA')
       showMeasurementDialog.value = false
       router.reload({ only: ['kpi', 'measurements'] })
     },
@@ -166,7 +166,7 @@ function addTask() {
 function updateTask(kpiTask: any, isCompleted: boolean) {
   router.put(`/kpis/${props.kpi.id}/tasks/${kpiTask.id}`, {
     is_completed: isCompleted,
-    completed_at: isCompleted ? new Date().toISOString().split('T')[0] : null,
+    completed_at: isCompleted ? new Date().toLocaleDateString('en-CA') : null,
   }, {
     preserveScroll: true,
     onSuccess: () => {

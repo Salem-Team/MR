@@ -10,7 +10,7 @@ const props = defineProps<{
 const { t } = useI18n()
 
 const form = useForm({
-  expense_date: new Date().toISOString().split('T')[0],
+  expense_date: new Date().toLocaleDateString('en-CA'),
   description: '',
   amount: 0,
   currency: 'EGP',

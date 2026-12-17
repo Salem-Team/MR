@@ -20,7 +20,7 @@ const form = useForm({
   items: [] as Array<{ description: string; quantity: number; rate: number; amount: number }>,
   tax_rate: 0,
   status: 'draft',
-  proposal_date: new Date().toISOString().split('T')[0],
+  proposal_date: new Date().toLocaleDateString('en-CA'),
   expiry_date: '',
   description: '',
   notes: '',

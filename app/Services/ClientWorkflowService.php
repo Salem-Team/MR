@@ -12,6 +12,7 @@ use App\Models\Client;
 use App\Models\ClientActivity;
 use App\Models\ClientAssignment;
 use App\Models\ClientDocument;
+use App\Models\LeadStatus;
 use App\Models\User;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Support\Facades\DB;
@@ -46,6 +47,12 @@ class ClientWorkflowService
 
             $holder = $holderId ? User::query()->withoutGlobalScope('tenant')->where('tenant_id', $c->tenant_id)->find($holderId) : null;
 
+            // مسؤول المبيعات المختار يمسك «الاتفاق على معاينة»؛ البيانات للمودريتور إن وُجد
+            if ($holder && $holder->hasRole('sales') && ! $holder->isSuperAdmin()) {
+                $by = auth()->user();
+                $holder = ($by && $by->hasRole('moderator') && ! $by->isSuperAdmin() ? $by : $this->assignee('data', $c)) ?? $holder;
+            }
+
             return $this->open($c, 'data', null, $holder);
         });
     }
@@ -73,8 +80,24 @@ class ClientWorkflowService
             $keys = array_keys(self::STAGES);
             $next = $keys[array_search($open->stage, $keys, true) + 1] ?? null;
 
-            return $next === null ? null : $this->open($c, $next, $by);
+            if ($next !== null) {
+                return $this->open($c, $next, $by);
+            }
+            $this->followUpAfterOffer($c);
+
+            return null;
         });
+    }
+
+    /** اكتملت الرحلة: العرض عند العميل، فيخرج من المرحلة الافتراضية «جديد» إلى «متابعة»؛ «تمت» قرار المبيعات. */
+    private function followUpAfterOffer(Client $c): void
+    {
+        $default = LeadStatus::withoutGlobalScopes()->where('tenant_id', $c->tenant_id)->where('is_default', true)->value('id');
+        $next = LeadStatus::withoutGlobalScopes()->where('tenant_id', $c->tenant_id)->where('key', 'follow_up')->where('is_active', true)->value('id');
+        $fresh = Client::query()->withoutGlobalScopes()->findOrFail($c->id);
+        if ($next && (! $fresh->lead_status_id || (int) $fresh->lead_status_id === (int) $default)) {
+            $fresh->update(['lead_status_id' => $next]);
+        }
     }
 
     /** تأكيد إرسال العرض والعقد للعميل: مسؤول مرحلة العرض المفتوحة أو الأدمن فقط. */
@@ -124,11 +147,19 @@ class ClientWorkflowService
     public function assignee(string $stage, Client $c): ?User
     {
         $q = User::query()->withoutGlobalScope('tenant')
-            ->where('tenant_id', $c->tenant_id)->where('status', 'active')->where('role', self::STAGES[$stage])
+            ->where('tenant_id', $c->tenant_id)->where('status', 'active')->holdingRole(self::STAGES[$stage])
             ->orderBy(ClientAssignment::query()->withoutGlobalScopes()->selectRaw('count(*)')
                 ->whereColumn('client_assignments.user_id', 'users.id')->whereNull('completed_at'))
             ->orderBy('id');
 
+        if ($stage === 'booking' && $c->assigned_to && ($own = (clone $q)->whereKey($c->assigned_to)->first())) {
+            return $own;
+        }
+        // نفس محاسب رسوم الـ3D يكمل العرض المالي
+        $paid = $stage === 'offer' ? ClientAssignment::query()->withoutGlobalScopes()->where('client_id', $c->id)->where('stage', 'price3d')->latest('id')->value('user_id') : null;
+        if ($paid && ($same = (clone $q)->whereKey($paid)->first())) {
+            return $same;
+        }
         if ($stage !== 'visit') {
             return $q->first();
         }
@@ -311,7 +342,9 @@ class ClientWorkflowService
                 throw ValidationException::withMessages(['amount' => 'تغيّر المبلغ المسجل، حدّث الصفحة وراجعه']);
             }
             $payment = $this->receiveCash($c, $meta['price_amount'], 'عرض سعر 3D', 'price-3d-'.$row->id, $by);
-            $row->update(['meta' => [...$meta, 'paid_at' => now()->toIso8601String(), 'paid_by' => $by->id, 'payment_id' => $payment->id]]);
+            // المحاسب الذي استلم المبلغ هو الذي ينهي المرحلة
+            $holder = $by->hasRole('accountant') && ! $by->isSuperAdmin() ? $by->id : $row->user_id;
+            $row->update(['user_id' => $holder, 'meta' => [...$meta, 'paid_at' => now()->toIso8601String(), 'paid_by' => $by->id, 'payment_id' => $payment->id]]);
             $this->log($c, $by, 'أكد استلام مبلغ عرض سعر 3D');
         });
     }
@@ -381,7 +414,7 @@ class ClientWorkflowService
             $row->update(['meta' => [...$meta, 'fee_amount' => $amount, 'fee_holder' => $holder, 'fee_by' => $by->id]]);
             $this->log($c, $by, 'سجّل تحصيل رسوم المعاينة'); // بلا مبلغ: السجل يراه من لا يرى الأرقام
 
-            User::query()->withoutGlobalScope('tenant')->where('tenant_id', $c->tenant_id)->where('status', 'active')->where('role', 'accountant')->get()
+            User::query()->withoutGlobalScope('tenant')->where('tenant_id', $c->tenant_id)->where('status', 'active')->holdingRole('accountant')->get()
                 ->each(fn (User $u) => NotificationService::activity($u, 'رسوم معاينة بانتظار الاستلام', 'رسوم معاينة العميل '.$c->name.' بانتظار تأكيد استلامك', '/finance/workflow-queue'));
         });
     }
@@ -410,7 +443,7 @@ class ClientWorkflowService
 
     public function mayConfirmVisitFee(User $u): bool
     {
-        return ! $u->isMoneyBlind() && ($u->role === 'accountant' || $u->isSuperAdminOrAdmin() || $u->can('finance.payments.create'));
+        return ! $u->isMoneyBlind() && ($u->hasRole('accountant') || $u->isSuperAdminOrAdmin() || $u->can('finance.payments.create'));
     }
 
     /** المحاسب استلم المبلغ: دفعة مكتملة مرة واحدة فقط. $amount هو ما رآه على الشاشة. */
@@ -492,7 +525,12 @@ class ClientWorkflowService
     /** يحدّث assigned_to ويسجل النشاط ويُشعر المسؤول. */
     private function sync(Client $c, ClientAssignment $row, ?User $by, string $log): void
     {
-        $c->forceFill(['assigned_to' => $row->user_id ?? $c->assigned_to])->saveQuietly();
+        // «مسؤول المبيعات» يثبت على المبيعات ولا يأخذه مسؤولو المراحل التالية
+        $keep = $row->stage !== 'booking' && $c->assigned_to
+            && User::query()->withoutGlobalScope('tenant')->whereKey($c->assigned_to)->where('status', 'active')->holdingRole('sales')->exists();
+        if (! $keep && $row->user_id) {
+            $c->forceFill(['assigned_to' => $row->user_id])->saveQuietly();
+        }
         $this->log($c, $by, $log);
         if ($row->user_id && (int) $row->user_id !== (int) $by?->id) {
             $msg = $row->stage === 'offer' ? 'وصلك عميل من المكتب الفني: '.$c->name : 'مرحلة «'.self::LABELS[$row->stage].'» للعميل '.$c->name;
