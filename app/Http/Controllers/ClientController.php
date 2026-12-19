@@ -16,6 +16,7 @@ use App\Models\LeadStatus;
 use App\Models\LeadSubStatus;
 use App\Models\Task;
 use App\Models\User;
+use App\Models\WorkflowStage;
 use App\Services\ClientDocumentRenewalCalendarService;
 use App\Services\ClientPortalAccountService;
 use App\Services\ClientService;
@@ -53,6 +54,7 @@ class ClientController extends Controller
     public function index(Request $request): InertiaResponse
     {
         $this->authorize('viewAny', Client::class);
+        abort_if($request->filled('potential') && ! $request->user()->can('clients.potential.view'), 403);
         $data = $this->clientService->getIndexData($request);
         $data['can'] = $this->crudCan($request, [
             'create' => 'clients.create',
@@ -70,6 +72,8 @@ class ClientController extends Controller
         $data['edit_form'] = $request->filled('edit')
             ? $this->editFormPayload(Client::findOrFail($request->integer('edit')))
             : null;
+
+        $data['stage_options'] = collect(WorkflowStage::flow($request->user()->tenant_id))->map(fn (array $s, string $k) => ['title' => $s['name'], 'value' => $k])->values()->all();
 
         return Inertia::render('Clients/Index', $data);
     }
@@ -375,7 +379,8 @@ class ClientController extends Controller
             'documents_count' => $client->documents_count,
         ];
 
-        $activities = $client->activities()->where('action', '!=', 'note')->when($blind, fn ($q) => $q->withoutFinance())->with('user:id,name')->orderBy('created_at', 'desc')->limit(100)->get()->map(fn ($a) => [
+        $canHistory = $request->user()->isSuperAdminOrAdmin() || $request->user()->hasPermission('clients.history.view');
+        $activities = ! $canHistory ? [] : $client->activities()->where('action', '!=', 'note')->when($blind, fn ($q) => $q->withoutFinance())->with('user:id,name')->orderBy('created_at', 'desc')->limit(100)->get()->map(fn ($a) => [
             'id' => $a->id,
             'action' => $a->action,
             'description' => $a->description,
@@ -384,6 +389,7 @@ class ClientController extends Controller
         ]);
 
         return Inertia::render('Clients/Show', [
+            'can_history' => $canHistory,
             'client' => [
                 'id' => $client->id,
                 'name' => $client->name,
@@ -425,6 +431,8 @@ class ClientController extends Controller
                 'creator_name' => $client->activities()->where('action', 'client_created')->with('user:id,name')->first()?->user?->name,
                 'created_at' => $client->created_at,
                 'updated_at' => $client->updated_at,
+                'signed' => $client->isSigned(),
+                'read_only' => $client->isReadOnlyFor($request->user()),
             ],
             'portal_credentials_view' => $this->portalCredentialsViewPayload($client),
             'edit_form' => $request->boolean('edit') && Gate::allows('update', $client) ? $this->editFormPayload($client) : null,
@@ -449,7 +457,7 @@ class ClientController extends Controller
             'priorities' => CrmOption::names('priority'),
             'journey' => $this->journeyPayload($client, $blind),
             'workflow' => $this->workflowPayload($client, $user),
-            'visible_stages' => app(ClientWorkflowService::class)->visibleStages($user),
+            'visible_stages' => app(ClientWorkflowService::class)->visibleStages($user, $client->tenant_id),
             'can_workflow' => $user->isSuperAdminOrAdmin() || $client->assignments()->whereNull('completed_at')->where('user_id', $user->id)->exists(),
             'can_assign' => Gate::allows('update', $client) && $this->mayReassign($user),
             'can_manage_workflow' => (bool) $user->isSuperAdminOrAdmin(),
@@ -712,8 +720,9 @@ class ClientController extends Controller
     {
         $this->authorize('view', $client);
         $data = $request->validate([
-            'stage' => ['nullable', Rule::in(array_keys(ClientWorkflowService::STAGES))],
+            'stage' => ['nullable', Rule::in(array_keys(WorkflowStage::allFor($client->tenant_id)))],
             'visit_at' => ['nullable', 'date_format:Y-m-d H:i'],
+            'visit_location' => ['nullable', 'string', 'max:2048'],
         ]);
 
         $openStage = $data['stage'] ?? \App\Models\ClientAssignment::query()->where('client_id', $client->id)->whereNull('completed_at')->value('stage');
@@ -721,9 +730,38 @@ class ClientController extends Controller
 
         $meta = ($data['stage'] ?? 'booking') === 'booking' && ! empty($data['visit_at']) ? ['visit_at' => $data['visit_at']] : [];
         $workflow->complete($client, auth()->user(), $data['stage'] ?? null, $meta);
+        if ($openStage === 'booking' && ! empty($data['visit_location'])) {
+            $client->update(['visit_location' => $data['visit_location']]);
+        }
         ClientService::forgetIndexStatsCache();
 
-        return back()->with('success', 'تم إنهاء المرحلة');
+        // لا نعيده لصفحة لم تعد متاحة له (مبيعات بعد الاتفاق، المكتب الفني بعد مرحلته)
+        $done = match (true) {
+            ! $client->isVisibleTo($request->user()) => redirect()->route('clients.index'),
+            $request->user()->role === 'technical_office' => redirect('/technical-office'),
+            default => back(),
+        };
+
+        return $done->with('success', 'تم إنهاء المرحلة');
+    }
+
+    public function updateVisitLocation(Request $request, Client $client): RedirectResponse
+    {
+        $this->authorize('view', $client);
+        abort_unless($this->maySetVisitLocation($client, $request->user()), 403);
+        $data = $request->validate(['visit_location' => ['required', 'string', 'max:2048']], ['visit_location.required' => 'اللوكيشن مطلوب']);
+
+        $client->update($data);
+        ClientActivity::log($client->id, $request->user()->id, 'workflow_updated', 'لوكيشن المعاينة: '.$data['visit_location']);
+
+        return back()->with('success', 'تم حفظ اللوكيشن');
+    }
+
+    /** الإدارة دائماً، أو صاحب مرحلة الاتفاق/المعاينة المفتوحة. */
+    private function maySetVisitLocation(Client $client, User $user): bool
+    {
+        return $user->isSuperAdminOrAdmin() || $user->hasPermission('workflow.reassign')
+            || $client->assignments()->whereNull('completed_at')->whereIn('stage', ['booking', 'visit'])->where('user_id', $user->id)->exists();
     }
 
     public function recordVisitFee(Request $request, Client $client, ClientWorkflowService $workflow): RedirectResponse
@@ -798,7 +836,7 @@ class ClientController extends Controller
     public function rewindStage(Request $request, Client $client, ClientWorkflowService $workflow): RedirectResponse
     {
         $this->authorize('view', $client);
-        $data = $request->validate(['stage' => ['required', Rule::in(array_keys(ClientWorkflowService::STAGES))]]);
+        $data = $request->validate(['stage' => ['required', Rule::in(array_keys(WorkflowStage::allFor($client->tenant_id)))]]);
 
         $workflow->rewind($client, $data['stage'], auth()->user());
         ClientService::forgetIndexStatsCache();
@@ -834,7 +872,8 @@ class ClientController extends Controller
         $open = $client->assignments()->whereNull('completed_at')->latest('id')->first();
         // ملف مرحلة سير العمل يخص المرحلة المفتوحة فقط (الأدمن مستثنى)
         $stage = array_search($fileType, ClientWorkflowService::LABELS, true) ?: null;
-        abort_if($stage && $open && $open->stage !== $stage && ! $user->isSuperAdminOrAdmin() && ! $user->hasPermission('workflow.reassign'), 403, 'هذه المرحلة ليست مفتوحة');
+        abort_if($stage && $open && $open->stage !== $stage
+            && ! in_array($stage, \App\Models\WorkflowStage::mergedKeys($client->tenant_id, $open->stage), true) && ! $user->isSuperAdminOrAdmin() && ! $user->hasPermission('workflow.reassign'), 403, 'هذه المرحلة ليست مفتوحة');
         abort_if($open && ! $user->isSuperAdminOrAdmin() && ! $user->hasPermission('workflow.reassign') && (int) $open->user_id !== (int) $user->id, 403, 'هذه المرحلة ليست مسؤوليتك');
     }
 
@@ -896,6 +935,23 @@ class ClientController extends Controller
         return back()->with('success', 'تمت إضافة الملاحظة');
     }
 
+    /** ملاحظة أي موظف على مرحلة في رحلة العميل؛ سجل لا يُستبدل. */
+    public function storeStageNote(Request $request, Client $client, ClientWorkflowService $workflow): RedirectResponse
+    {
+        $this->authorize('view', $client);
+        $data = $request->validate([
+            'stage' => ['required', \Illuminate\Validation\Rule::in($workflow->visibleStages($request->user(), $client->tenant_id))],
+            'note' => ['required', 'string', 'max:2000'],
+        ], ['note.required' => 'الملاحظة مطلوبة']);
+        if ($request->user()->role === 'technical_office') {
+            abort_unless(in_array($data['stage'], $workflow->heldStages($client, $request->user()), true), 403, 'هذه المرحلة ليست مسؤوليتك');
+        }
+
+        ClientActivity::log($client->id, $request->user()->id, 'stage_note', '«'.ClientWorkflowService::logLabel($client->tenant_id, $data['stage']).'»: '.$data['note'], oldValue: $data['note'], newValue: $data['stage']);
+
+        return back()->with('success', 'تمت إضافة الملاحظة');
+    }
+
     public function updateJourneyStage(Request $request, Client $client, string $stage): RedirectResponse
     {
         $this->authorize('update', $client);
@@ -923,28 +979,68 @@ class ClientController extends Controller
     /** @return array<int, array{key: string, label: string, completed_at: ?string, note: ?string}> */
     private function workflowPayload(Client $client, User $user): array
     {
-        $visible = app(ClientWorkflowService::class)->visibleStages($user);
+        $visible = app(ClientWorkflowService::class)->visibleStages($user, $client->tenant_id);
+        $all = WorkflowStage::allFor($client->tenant_id);
+        $last = array_key_last(WorkflowStage::flow($client->tenant_id));
         $open = $client->assignments()->whereNull('completed_at')->latest('id')->first();
         $privileged = $user->isSuperAdminOrAdmin() || $user->hasPermission('workflow.reassign');
+        // الرجوع والإنجاز يعلّمان meta.returned؛ الصفوف الأقدم من العلامة تُستنتج من ترتيب المراحل الأصلي (لا يتأثر بإعادة الترتيب)
+        $rows = $client->assignments()->with('user:id,name')->orderBy('id')->get();
+        $order = array_flip(array_keys(ClientWorkflowService::STAGES));
+        $returned = $rows->filter(fn ($a, $i) => empty($a->meta['sent_to_client']) && ($a->meta['returned']
+            ?? (isset($rows[$i + 1]) && ($order[$rows[$i + 1]->stage] ?? 99) < ($order[$a->stage] ?? 0))))->pluck('id')->flip();
+
+        // المدمج يتبع هدفه في الرؤية، و«العرض» يبقى محجوباً عمّن لا يرى الأرقام
+        $merged = collect($visible)->mapWithKeys(fn (string $k) => [$k => array_values(array_diff(
+            WorkflowStage::mergedKeys($client->tenant_id, $k), $user->isMoneyBlind() ? ['offer'] : []
+        ))]);
+        // مفاتيح ملفات المرحلة: المعاينة و2D ترفع بأنواع غير اسمها
+        $fileTypes = fn (string $k) => isset(ClientWorkflowService::LABELS[$k])
+            ? [ClientWorkflowService::LABELS[$k], ...match ($k) { 'visit' => ['فيديو', 'رسم كروكي'], 'design2d' => ['2d'], default => [] }]
+            : [];
+        $can = WorkflowStageController::abilities($user);
 
         return [
-            'steps' => array_map(fn (string $k) => ['key' => $k, 'label' => ClientWorkflowService::LABELS[$k], 'can_upload' => $privileged || ($open && $open->stage === $k && (int) $open->user_id === (int) $user->id)], $visible),
-            'assignments' => $client->assignments()->whereIn('stage', $visible)->with('user:id,name')->orderBy('id')->get()->map(fn ($a) => [
+            // label للعرض؛ file_type ثابت للمراحل الأساسية (null للمضافة: بلا ملفات)
+            'steps' => array_map(fn (string $k) => [
+                'key' => $k, 'label' => $all[$k]['name'], 'role' => $all[$k]['role'], 'last' => $k === $last,
+                'file_type' => ClientWorkflowService::LABELS[$k] ?? null,
+                'merged_keys' => $merged[$k],
+                'file_types' => collect([$k, ...$merged[$k]])->flatMap($fileTypes)->all(),
+                'can_upload' => isset(ClientWorkflowService::LABELS[$k]) && ($privileged || ($open && $open->stage === $k && (int) $open->user_id === (int) $user->id)),
+            ], $visible),
+            'stage_admin' => in_array(true, $can, true) ? [
+                'can' => $can,
+                'roles' => \App\Models\Role::query()->where('is_active', true)->where('slug', '!=', 'client')->orderBy('id')->get(['slug', 'name', 'name_ar'])
+                    ->map(fn ($r) => ['value' => $r->slug, 'title' => $r->name_ar ?: $r->name])->all(),
+                'removed' => collect($all)->reject(fn (array $s) => $s['active'])->map(fn (array $s, string $k) => ['key' => $k, 'label' => $s['name']])->values()->all(),
+            ] : null,
+            'assignments' => $rows->whereIn('stage', $visible)->values()->map(fn ($a) => [
                 'stage' => $a->stage,
                 'user' => $a->user?->name,
                 'assigned_at' => $a->assigned_at?->toIso8601String(),
                 'completed_at' => $a->completed_at?->toIso8601String(),
                 'sent' => ! empty($a->meta['sent_to_client']),
+                'returned' => $returned->has($a->id),
+            ])->all(),
+            'stage_notes' => $client->activities()->where('action', 'stage_note')->whereIn('new_value', [...$visible, ...$merged->flatten()->all()])->with('user:id,name')->orderByDesc('id')->get()->map(fn ($a) => [
+                'id' => $a->id,
+                'stage' => $a->new_value,
+                'note' => $a->old_value,
+                'user' => $a->user?->name,
+                'created_at' => $a->created_at?->toIso8601String(),
             ])->all(),
             'current_stage' => $stage = ClientWorkflowService::currentStage($client->assignments()->get()),
-            'current_stage_label' => $stage === 'done' ? 'مكتمل' : (ClientWorkflowService::LABELS[$stage] ?? null),
+            'current_stage_label' => $stage === 'done' ? 'مكتمل' : ($all[$stage]['name'] ?? null),
             'visit_at' => $client->assignments()->where('stage', 'booking')->latest('id')->first()?->meta['visit_at'] ?? null,
+            'visit_location' => $client->visit_location,
+            'can_set_location' => $this->maySetVisitLocation($client, $user),
             'visit_fee' => $this->visitFeePayload($client, $user),
             'price3d' => $this->price3dPayload($client, $user, $open?->stage === 'price3d'),
             'meeting' => app(ClientWorkflowService::class)->meetingMeta($client) + [
                 'can_record' => $open?->stage === 'meeting' && ($privileged || (int) $open->user_id === (int) $user->id),
             ],
-            'offer_ready' => in_array('offer', $visible, true) ? ['quote' => app(ClientWorkflowService::class)->offerQuote($client) !== null, 'contract' => $client->contracts()->exists()] : null,
+            'offer_ready' => in_array('offer', $visible, true) ? ['quote' => app(ClientWorkflowService::class)->offerQuote($client) !== null] : null,
         ];
     }
 
@@ -1043,6 +1139,12 @@ class ClientController extends Controller
         $isAjax = ! $request->header('X-Inertia') && ($request->ajax() || $request->expectsJson());
         // CAD/3D files have no reliable MIME type, so journey-stage uploads check the extension instead
         $isStageFile = $this->isStageFileType($request->input('file_type'));
+        if ($request->user()->role === 'technical_office') {
+            // يرفع على المرحلة التي يمسكها (وما دُمج فيها) فقط
+            $types = app(ClientWorkflowService::class)->heldFileTypes($client, $request->user());
+            abort_unless(in_array($request->input('file_type'), $types, true), 403, 'هذه المرحلة ليست مسؤوليتك');
+            $isStageFile = true;
+        }
         if ($isStageFile) {
             $this->authorizeStageOutputs($client, $request->input('file_type'));
         }
@@ -1276,11 +1378,12 @@ class ClientController extends Controller
     public function export(Request $request)
     {
         $this->authorize('clients.export');
+        abort_if($request->filled('potential') && ! $request->user()->can('clients.potential.view'), 403);
 
         return StructuredListExportResponder::respond(
             $request,
             'clients',
-            ['search', 'status', 'lead_status_id', 'branch_id', 'government_entity', 'segment', 'assigned_to', 'source', 'priority', 'created', 'sort', 'direction'],
+            ['search', 'status', 'lead_status_id', 'branch_id', 'government_entity', 'segment', 'assigned_to', 'source', 'priority', 'created', 'sort', 'direction', 'potential'],
             'تقرير العملاء',
             'جاري إعداد التقرير. ستتلقى إشعاراً عند الجاهزية لتحميله.',
         );

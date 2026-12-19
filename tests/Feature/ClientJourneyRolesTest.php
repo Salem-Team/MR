@@ -99,4 +99,50 @@ class ClientJourneyRolesTest extends TestCase
         $this->assertTrue($flags[$sales->id]);
         $this->assertFalse($flags[$moderator->id]);
     }
+
+    #[Test]
+    public function any_employee_who_sees_the_client_can_add_a_stage_note(): void
+    {
+        $designer = $this->user('employee', ['employee', 'designer_3d']);
+        $client = Client::create(['tenant_id' => $designer->tenant_id, 'name' => 'عميل', 'phone' => '01000000021', 'assigned_to' => $designer->id]);
+        $this->assertFalse($designer->can('clients.edit'));
+
+        $this->actingAs($designer)->post("/leads/{$client->id}/workflow/note", ['stage' => 'visit', 'note' => 'المقاس محتاج مراجعة'])
+            ->assertSessionHasNoErrors()->assertRedirect();
+        $this->assertDatabaseHas('client_activities', ['client_id' => $client->id, 'user_id' => $designer->id, 'action' => 'stage_note', 'new_value' => 'visit', 'old_value' => 'المقاس محتاج مراجعة']);
+
+        // مرحلة العرض مخفية عن الأعمى مالياً
+        $this->actingAs($designer)->post("/leads/{$client->id}/workflow/note", ['stage' => 'offer', 'note' => 'x'])->assertSessionHasErrors('stage');
+    }
+
+    #[Test]
+    public function only_the_stage_holder_sets_the_visit_location(): void
+    {
+        $engineer = $this->user('employee');
+        $other = $this->user('employee');
+        $client = Client::create(['tenant_id' => $engineer->tenant_id, 'name' => 'عميل', 'phone' => '01000000022', 'assigned_to' => $other->id]);
+        $client->assignments()->create(['tenant_id' => $engineer->tenant_id, 'stage' => 'visit', 'user_id' => $engineer->id, 'assigned_at' => now()]);
+        $url = "/leads/{$client->id}/workflow/visit-location";
+
+        $this->actingAs($other)->post($url, ['visit_location' => 'x'])->assertForbidden();
+        $this->actingAs($engineer)->post($url, ['visit_location' => 'https://maps.app.goo.gl/abc'])->assertSessionHasNoErrors()->assertRedirect();
+        $this->assertSame('https://maps.app.goo.gl/abc', $client->fresh()->visit_location);
+    }
+
+    #[Test]
+    public function client_history_is_sent_only_with_the_history_permission(): void
+    {
+        $engineer = $this->user('site_engineer');
+        $client = Client::create(['tenant_id' => $engineer->tenant_id, 'name' => 'عميل', 'phone' => '01000000023', 'assigned_to' => $engineer->id]);
+
+        $this->actingAs($engineer)->get(route("clients.show", $client))->assertOk()->assertInertia(fn ($p) => $p->where('can_history', true));
+
+        $role = Role::where('slug', 'site_engineer')->first();
+        $role->permissions()->detach(\App\Models\Permission::where('slug', 'clients.history.view')->value('id'));
+        \App\Services\RbacCacheService::bumpVersion();
+        $engineer->clearPermissionSlugsCache();
+
+        $this->actingAs($engineer->fresh())->get(route("clients.show", $client))
+            ->assertInertia(fn ($p) => $p->where('can_history', false)->where('activities', []));
+    }
 }

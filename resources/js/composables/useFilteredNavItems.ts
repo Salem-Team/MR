@@ -68,6 +68,31 @@ export interface NavItemWithPermission {
   /** عنوان مجموعة داخل قائمة منسدلة (بدون رابط) */
   isSection?: boolean
   children?: NavItemWithPermission[]
+  /** صفحات مجمّعة تحت عنصر واحد وتظهر كتبويبات أعلى الصفحة */
+  tabs?: NavItemWithPermission[]
+}
+
+/** التبويب المطابق للرابط الحالي (أطول مسار)؛ `/finance` تطابق حرفياً فقط */
+export function matchTab(tabs: NavItemWithPermission[], url: string): NavItemWithPermission | undefined {
+  const current = url.split('?')[0]
+  const pathOf = (t: NavItemWithPermission) => String(t.to).split('?')[0]
+  return tabs
+    .filter(t => current === pathOf(t) || (pathOf(t) !== '/finance' && current.startsWith(`${pathOf(t)}/`)))
+    .sort((a, b) => pathOf(b).length - pathOf(a).length)[0]
+}
+
+/** رابط العنصر المجمّع = التبويب المفتوح (ليظل مُبرَزاً)، وإلا أول تبويب مسموح */
+function resolveTabs(items: NavItemWithPermission[], url: string): NavItemWithPermission[] {
+  return items.map((item) => {
+    if (item.tabs)
+      return { ...item, to: (matchTab(item.tabs, url) ?? item.tabs[0]).to }
+    return item.children ? { ...item, children: resolveTabs(item.children, url) } : item
+  })
+}
+
+/** للبحث: كل تبويب يُعامل كرابط مستقل */
+export function expandTabs<T extends { tabs?: any[] }>(items: T[]): T[] {
+  return items.flatMap(item => item.tabs ? item.tabs.map(t => ({ ...item, ...t, tabs: undefined })) : [item])
 }
 
 function hasPermission(userPermissions: string[] | undefined, required: string | undefined): boolean {
@@ -166,7 +191,17 @@ function filterNavItems(
     }
 
     let visible = false
-    if (item.children) {
+    if (item.tabs) {
+      const tabs = item.tabs.filter(t => itemPassesPermission(userPermissions, t, authUser))
+      if (tabs.length > 0) {
+        if (pendingHeading) {
+          result.push(pendingHeading)
+          pendingHeading = null
+        }
+        result.push({ ...item, tabs })
+      }
+    }
+    else if (item.children) {
       const filteredChildren = pruneNavSections(filterNavItems(item.children, userPermissions, authUser))
       if (filteredChildren.length > 0) {
         visible = itemPassesPermission(userPermissions, item, authUser)
@@ -199,6 +234,7 @@ function withoutTechOfficeHidden(items: NavItemWithPermission[]): NavItemWithPer
   return items
     .filter(item => !(typeof item.to === 'string' && /^\/(leads|custodies)\b/.test(item.to)))
     .map(item => item.children ? { ...item, children: withoutTechOfficeHidden(item.children) } : item)
+    .map(item => item.tabs ? { ...item, tabs: withoutTechOfficeHidden(item.tabs) } : item)
 }
 
 /** سايد بار مخصص للعميل: لوحة التحكم، بروفايلي، ملفاته، عقوده، فواتيره، كشف الحساب، التقويم، الشكاوي، التقارير */
@@ -266,7 +302,7 @@ export function useFilteredNavItems(allNavItems: NavItemWithPermission[]) {
 
     // Super Admin / Admin: كل الموديولات (بدون إخفاء عنصر)
     if (isFullAccessUser(authUser.value))
-      return withBlogSectionSidebarTitle(allNavItems, label)
+      return withBlogSectionSidebarTitle(resolveTabs(allNavItems, page.url), label)
 
     // Client: Show only client-specific navigation
     if (isClient.value)
@@ -278,6 +314,6 @@ export function useFilteredNavItems(allNavItems: NavItemWithPermission[]) {
     const homePath = authUser.value?.default_home_path ?? ROUTES.DASHBOARD
     filtered = rewriteDashboardHomeLinks(filtered, homePath)
 
-    return withBlogSectionSidebarTitle(filtered, label)
+    return withBlogSectionSidebarTitle(resolveTabs(filtered, page.url), label)
   })
 }

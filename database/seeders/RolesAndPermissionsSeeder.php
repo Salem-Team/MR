@@ -141,6 +141,10 @@ class RolesAndPermissionsSeeder extends Seeder
             if (str_starts_with($key, 'landing.')) {
                 return false;
             }
+            // إدارة مراحل الرحلة تُمنح صراحةً من صفحة الأدوار
+            if (str_starts_with($key, 'clients.stages.')) {
+                return false;
+            }
             if (str_starts_with($key, 'site.')) {
                 return false;
             }
@@ -313,5 +317,7 @@ class RolesAndPermissionsSeeder extends Seeder
             }
         }
         Cache::forget('app_permission_slugs');
+        (require database_path('migrations/2026_12_17_120000_add_client_history_permission.php'))->up();
+        (require database_path('migrations/2026_12_17_130000_add_potential_clients_permission.php'))->up();
     }
 }

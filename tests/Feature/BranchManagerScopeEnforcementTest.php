@@ -105,7 +105,8 @@ class BranchManagerScopeEnforcementTest extends TestCase
 
         $this->actingAs($branchManager, 'web');
 
-        $clients = $this->get(route('clients.index'), $this->inertiaHeaders());
+        // new clients are potential (lead) clients, listed only with the potential filter
+        $clients = $this->get(route('clients.index', ['potential' => 'all']), $this->inertiaHeaders());
         $clients->assertOk();
         $clients->assertJsonPath('component', 'Clients/Index');
         $clientIds = collect($clients->json('props.clients.data'))->pluck('id')->map(fn ($v) => (int) $v)->all();

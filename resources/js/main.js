@@ -576,7 +576,12 @@ createInertiaApp({
       if (name === 'errors/UnifiedErrorPage' || name === 'errors/OfflinePage') {
         const module = await import(`./Pages/errors/${name.split('/')[1]}.vue`)
         const page = { default: module.default }
-        page.default.layout = (h, pageContent) => h(BlankLayout, null, { default: () => pageContent })
+        // «غير مسموح» للمستخدم المسجَّل تظهر داخل القائمة الجانبية؛ باقي الأخطاء صفحة مستقلة.
+        page.default.layout = (h, pageContent) => {
+          const props = pageContent?.props
+          const Layout = props?.type === 'permission_denied' && props?.auth?.user ? DefaultLayout : BlankLayout
+          return h(Layout, null, { default: () => pageContent })
+        }
         return page
       }
 

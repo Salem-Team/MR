@@ -1127,6 +1127,9 @@ class StructuredListExportService
             ->withCount(['projects', 'contracts', 'invoices', 'tickets', 'documents']);
 
         $actor = User::query()->find($this->userId);
+        if ($actor) {
+            $query->visibleTo($actor);
+        }
         if ($actor && $actor->shouldLimitClientsToWorkAssignments()) {
             $query->whereAccessibleToEmployeeViaProjects($actor);
         } elseif ($actor && $actor->shouldScopeQueriesToBranch()) {
@@ -1156,6 +1159,7 @@ class StructuredListExportService
             \App\Services\ClientService::applySegment($query, (string) $this->params['segment']);
         }
         \App\Services\ClientService::applyPanelFilters($query, $this->params);
+        \App\Services\ClientService::applyBucket($query, $this->params['potential'] ?? null);
 
         $allowedSort = ['sort_order', 'created_at', 'updated_at', 'name', 'company', 'email', 'status', 'id'];
         $sortField = $this->params['sort'] ?? 'sort_order';

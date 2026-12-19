@@ -60,6 +60,7 @@ class Client extends Model
         'project_names',
         'unit_type',
         'unit_location',
+        'visit_location',
         'unit_finishing',
         'unit_area',
     ];
@@ -83,9 +84,16 @@ class Client extends Model
 
     protected static function booted(): void
     {
+        // كل استعلام عن العملاء (قوائم، عدادات، تصدير، روابط مباشرة، API) يلتزم بما يراه المستخدم
+        static::addGlobalScope('visibility', function (Builder $query) {
+            if ($user = auth()->user()) {
+                $query->visibleTo($user);
+            }
+        });
+
         static::creating(function (Client $client) {
             if ($client->sort_order === null || (int) $client->sort_order === 0) {
-                $max = static::query()->max('sort_order');
+                $max = static::query()->withoutGlobalScope('visibility')->max('sort_order');
                 $client->sort_order = $max === null ? 0 : (int) $max + 1;
             }
         });
@@ -215,7 +223,7 @@ class Client extends Model
         });
 
         static::restored(function (Client $client) {
-            $max = static::query()->max('sort_order');
+            $max = static::query()->withoutGlobalScope('visibility')->max('sort_order');
             $client->sort_order = $max === null ? 0 : (int) $max + 1;
             $client->saveQuietly();
         });
@@ -331,6 +339,9 @@ class Client extends Model
     private function notifyAssigned(int $userId): void
     {
         if ($userId !== (int) auth()->id() && $user = User::query()->withoutGlobalScope('tenant')->find($userId)) {
+            if (! $this->isVisibleTo($user)) {
+                return;
+            }
             NotificationService::activity($user, 'عميل مسند إليك', 'تم إسناد العميل '.$this->name.' إليك', "/clients/{$this->id}");
         }
     }
@@ -376,7 +387,7 @@ class Client extends Model
      */
     public static function resequenceSortOrders(): void
     {
-        $ids = static::query()->orderBy('sort_order')->orderBy('id')->pluck('id');
+        $ids = static::query()->withoutGlobalScope('visibility')->orderBy('sort_order')->orderBy('id')->pluck('id');
         $ord = 0;
         DB::transaction(function () use ($ids, &$ord) {
             foreach ($ids as $id) {
@@ -441,7 +452,7 @@ class Client extends Model
             return null;
         }
 
-        $branchId = static::query()->whereKey($clientId)->value('branch_id');
+        $branchId = static::query()->withoutGlobalScope('visibility')->whereKey($clientId)->value('branch_id');
 
         return $branchId !== null ? (int) $branchId : null;
     }
@@ -590,6 +601,61 @@ class Client extends Model
                 ->orWhere('email', 'like', "%{$search}%")
                 ->orWhere('phone', 'like', "%{$phone}%");
         });
+    }
+
+    public function scopeVisibleTo(Builder $query, User $user): Builder
+    {
+        if ($user->isPortalClient()) {
+            $email = mb_strtolower(trim((string) $user->email));
+
+            return $email === '' ? $query->whereRaw('1 = 0') : $query->whereRaw('LOWER(clients.email) = ?', [$email]);
+        }
+        if (! $user->isSalesOnly()) {
+            return $query;
+        }
+
+        // المبيعات: ما قبل نهاية «الاتفاق على معاينة»، أو عميله الذي تعاقد
+        return $query->where(fn ($q) => $q
+            ->whereNot(fn ($w) => self::wherePastSales($w, $user))
+            ->orWhere(fn ($w) => $w
+                ->where(fn ($s) => $s->whereHas('contracts', fn ($c) => $c->whereIn('status', Contract::SIGNED_STATUSES))
+                    ->orWhereHas('leadStatus', fn ($l) => $l->where('key', 'done')))
+                ->where(fn ($o) => $o->where('clients.assigned_to', $user->id)
+                    ->orWhereHas('helpers', fn ($h) => $h->where('users.id', $user->id))
+                    ->orWhereHas('assignments', fn ($a) => $a->where('stage', 'booking')->where('user_id', $user->id)))));
+    }
+
+    /** تجاوز الاتفاق على معاينة، وليس له مرحلة مفتوحة قبلها ولا مرحلة مفتوحة يمسكها هذا المستخدم. */
+    private static function wherePastSales(Builder $query, User $user): void
+    {
+        $keys = array_keys(WorkflowStage::allFor($user->tenant_id));
+        $early = array_slice($keys, 0, array_search('booking', $keys, true) + 1);
+
+        $query->whereHas('assignments', fn ($a) => $a->whereNotIn('stage', $early))
+            ->whereDoesntHave('assignments', fn ($a) => $a->whereNull('completed_at')
+                ->where(fn ($w) => $w->whereIn('stage', $early)->orWhere('user_id', $user->id)));
+    }
+
+    public function isVisibleTo(User $user): bool
+    {
+        if (! $user->isPortalClient() && ! $user->isSalesOnly()) {
+            return true;
+        }
+
+        return static::withTrashed()->withoutGlobalScope('visibility')->whereKey($this->id)->visibleTo($user)->exists();
+    }
+
+    /** المبيعات بعد المعاينة: يعرض العميل المتعاقد فقط ولا يعدّل عليه. */
+    public function isReadOnlyFor(User $user): bool
+    {
+        return $user->isSalesOnly() && static::withTrashed()->withoutGlobalScope('visibility')->whereKey($this->id)
+            ->where(fn ($q) => self::wherePastSales($q, $user))->exists();
+    }
+
+    /** «تم التعاقد»: عقد سارٍ أو مكتمل، أو مرحلة المتابعة «صفقة مكتملة». */
+    public function isSigned(): bool
+    {
+        return $this->contracts()->whereIn('status', Contract::SIGNED_STATUSES)->exists() || $this->leadStatus?->key === 'done';
     }
 
     /**

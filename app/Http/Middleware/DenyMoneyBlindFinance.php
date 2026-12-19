@@ -15,9 +15,17 @@ class DenyMoneyBlindFinance
     {
         abort_if($request->user()?->isMoneyBlind() && $request->routeIs(self::ROUTE_PATTERN), 403);
 
+        // المبيعات بعد المعاينة: العميل المتعاقد للعرض فقط
+        if (! $request->isMethodSafe() && $request->routeIs('clients.*') && $request->user()?->isSalesOnly()) {
+            $client = $request->route('client');
+            $client = $client instanceof \App\Models\Client || ! $client ? $client : \App\Models\Client::find($client);
+            abort_if($client && $client->isReadOnlyFor($request->user()), 403);
+        }
+
         // المكتب الفني لا يدخل صفحات العملاء (مرفقاتها قد تضم عقوداً): يرى المعاينة والخامات من صفحته فقط
         if ($request->user()?->role === 'technical_office' && $request->routeIs('clients.*')
-            && ! $request->routeIs('clients.workflow.start', 'clients.workflow.complete')) {
+            // الرفع والملاحظة: الكنترولر يقصرهما على المرحلة التي يمسكها
+            && ! $request->routeIs('clients.workflow.start', 'clients.workflow.complete', 'clients.documents.upload', 'clients.workflow.note')) {
             abort_unless($request->isMethod('GET') && $request->routeIs('clients.index', 'clients.show'), 403);
             $client = $request->route('client');
             $id = $client instanceof \App\Models\Client ? $client->id : $client;

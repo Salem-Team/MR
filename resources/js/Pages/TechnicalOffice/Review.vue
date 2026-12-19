@@ -27,6 +27,8 @@ const props = defineProps<{
   summary: { total: number; available: number; partial: number; unavailable: number }
   supplyOrders: Array<{ id: number; number: string; status: string; materials_count: number; requested_at: string | null }>
   canComplete: boolean
+  heldStages?: Array<{ key: string; label: string }>
+  canFinishStage?: boolean
   stages: Array<{ key: string; label: string; status: 'done' | 'current' | 'upcoming' }>
 }>()
 
@@ -34,6 +36,23 @@ const base = `/technical-office/${props.client.id}`
 // جاي من رحلة العميل: الرجوع والاعتماد يعيدانه إليها (back() يحافظ على الـ query بعد كل حفظ)
 const fromJourney = usePage().url.includes('return=journey')
 const leave = () => router.visit(fromJourney ? `/leads/${props.client.id}?tab=journey` : '/technical-office')
+// رفع وملاحظة على المرحلة التي يمسكها المستخدم
+const stageKey = ref(props.heldStages?.[0]?.key ?? '')
+const stageFile = ref<File | null>(null)
+const stageNote = ref('')
+const stageErrors = ref<Record<string, string>>({})
+const stageBusy = ref(false)
+const post = (url: string, data: Record<string, any>, done: () => void) => router.post(url, data, {
+  forceFormData: data.file instanceof File,
+  preserveScroll: true,
+  onStart: () => { stageBusy.value = true; stageErrors.value = {} },
+  onSuccess: done,
+  onError: (e: Record<string, string>) => { stageErrors.value = e },
+  onFinish: () => { stageBusy.value = false },
+})
+const uploadStageFile = () => post(`/leads/${props.client.id}/documents`, { file: stageFile.value, file_type: props.heldStages?.find(s => s.key === stageKey.value)?.label }, () => { stageFile.value = null })
+const saveStageNote = () => post(`/leads/${props.client.id}/workflow/note`, { stage: stageKey.value, note: stageNote.value }, () => { stageNote.value = '' })
+const finishStage = () => router.post(`/leads/${props.client.id}/workflow/complete`)
 const tab = ref('stock')
 const search = ref('')
 const shown = computed(() => props.materials.filter(m => !search.value || `${m.name} ${m.spec ?? ''}`.includes(search.value)))
@@ -157,6 +176,25 @@ const figures = computed(() => [
           </div>
         </li>
       </ol>
+    </VCard>
+
+    <VCard v-if="heldStages?.length" class="mb-4" title="ملفات وملاحظات المرحلة">
+      <VCardText>
+        <VRow dense>
+          <VCol v-if="heldStages.length > 1" cols="12">
+            <VSelect v-model="stageKey" label="المرحلة" :items="heldStages" item-title="label" item-value="key" />
+          </VCol>
+          <VCol cols="12" md="6">
+            <VFileInput v-model="stageFile" label="ملف" :error-messages="stageErrors.file" />
+            <VBtn class="mt-2" prepend-icon="tabler-upload" :disabled="!stageFile || stageBusy" @click="uploadStageFile">رفع الملف</VBtn>
+          </VCol>
+          <VCol cols="12" md="6">
+            <VTextarea v-model="stageNote" label="ملاحظة" rows="2" :error-messages="stageErrors.note" />
+            <VBtn class="mt-2" variant="outlined" prepend-icon="tabler-note" :disabled="!stageNote.trim() || stageBusy" @click="saveStageNote">حفظ الملاحظة</VBtn>
+          </VCol>
+        </VRow>
+        <VBtn v-if="canFinishStage" class="mt-4" color="primary" prepend-icon="tabler-check" @click="finishStage">إنهاء المرحلة</VBtn>
+      </VCardText>
     </VCard>
 
     <VRow>

@@ -5,7 +5,8 @@ import { useMediaQuery } from '@vueuse/core'
 import { useBranding } from '@/composables/useBranding'
 import { safeRouterOn } from '@/utils/inertiaRouterSafe'
 import navItems from '@/navigation/vertical'
-import { useFilteredNavItems } from '@/composables/useFilteredNavItems'
+import { expandTabs, useFilteredNavItems } from '@/composables/useFilteredNavItems'
+import ModuleTabs from '@/components/ModuleTabs.vue'
 import { resolveRouteToPath } from '@/routes/app-paths'
 
 // Components — layout بدون VerticalNavLayout
@@ -48,7 +49,7 @@ const searchableItems = computed(() => {
   const items: Array<{ title: string; to: string; icon: string; category: string }> = []
 
   const flattenItems = (navs: any[], category = '') => {
-    navs.forEach((item) => {
+    expandTabs(navs).forEach((item) => {
       if ('heading' in item) {
         category = item.heading
       }
@@ -224,6 +225,7 @@ onBeforeUnmount(() => {
         <div class="v3-main-frame layout-page-content app-overflow-guard" role="main">
           <!-- prepend-main: خارج غلاف الصفحة — نميز المحتوى بـ .inertia-page-root بدل :last-child (تعليقات Vue/Teleport قد تكسر :last-child) -->
           <slot name="prepend-main" />
+          <ModuleTabs :nav-items="filteredNavItems" />
           <div class="inertia-page-root">
             <slot />
           </div>

@@ -85,7 +85,7 @@ final class DashboardEventFeedService
             $types[] = 'contract';
         }
 
-        $clientId = $user->role === 'client' ? $user->resolveLinkedClientId() : null;
+        $clientId = $user->role === 'client' ? (int) $user->resolveLinkedClientId() : null; // 0 = بلا ربط: لا شيء
 
         $ver = $this->feedCacheVersion($tid);
         $cacheKey = $this->feedCacheKey('act', $ver, $tid, $start, $end, $clientId, implode(',', $types), $limit);
@@ -99,7 +99,7 @@ final class DashboardEventFeedService
                 ->orderByDesc('created_at')
                 ->limit($limit);
 
-            if ($user->role === 'client' && $clientId) {
+            if ($clientId !== null) {
                 $q->where('client_id', $clientId);
             }
 
@@ -121,7 +121,7 @@ final class DashboardEventFeedService
             return [];
         }
 
-        $clientId = $user->role === 'client' ? $user->resolveLinkedClientId() : null;
+        $clientId = $user->role === 'client' ? (int) $user->resolveLinkedClientId() : null; // 0 = بلا ربط: لا شيء
 
         $ver = $this->feedCacheVersion($tid);
         $cacheKey = $this->feedCacheKey('pay', $ver, $tid, $start, $end, $clientId, 'payment', $limit);
@@ -135,7 +135,7 @@ final class DashboardEventFeedService
                 ->orderByDesc('created_at')
                 ->limit($limit);
 
-            if ($user->role === 'client' && $clientId) {
+            if ($clientId !== null) {
                 $q->where('client_id', $clientId);
             }
 
@@ -146,7 +146,7 @@ final class DashboardEventFeedService
                     ->where('type', 'payment')
                     ->orderByDesc('created_at')
                     ->limit($limit);
-                if ($user->role === 'client' && $clientId) {
+                if ($clientId !== null) {
                     $q2->where('client_id', $clientId);
                 }
                 $rows = $q2->get();

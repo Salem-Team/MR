@@ -24,6 +24,8 @@ const props = defineProps<{
   edit_form?: any
   sales_owners?: Array<{ id: number; name: string }>
   client: {
+    signed?: boolean
+    read_only?: boolean
     id: number
     name: string
     company: string | null
@@ -150,10 +152,11 @@ const props = defineProps<{
   }>
   lead_statuses?: Array<{ id: number; name: string; label: string }>
   activity_types?: string[]
+  can_history?: boolean
   loss_reasons?: string[]
   sources?: string[]
   priorities?: string[]
-  workflow?: { steps: Array<{ key: string; label: string; can_upload?: boolean }>; assignments: Array<{ stage: string; user: string | null; assigned_at: string | null; completed_at: string | null; sent?: boolean }>; offer_ready?: { quote: boolean; contract: boolean } | null; current_stage_label?: string | null; visit_at?: string | null; meeting?: { meeting_at?: string | null; cost_type?: string | null; notes?: string | null; can_record: boolean }; price3d?: { recorded: boolean; paid: boolean; amount: number | null; can_record: boolean }; visit_fee?: { recorded: boolean; confirmed: boolean; free: boolean; amount: number | null; can_record: boolean; can_waive: boolean } }
+  workflow?: { steps: Array<{ key: string; label: string; role: string; last: boolean; file_type: string | null; can_upload?: boolean }>; stage_admin?: { roles: Array<{ value: string; title: string }>; removed: Array<{ key: string; label: string }> } | null; assignments: Array<{ stage: string; user: string | null; assigned_at: string | null; completed_at: string | null; sent?: boolean }>; offer_ready?: { quote: boolean; contract: boolean } | null; current_stage_label?: string | null; visit_at?: string | null; meeting?: { meeting_at?: string | null; cost_type?: string | null; notes?: string | null; can_record: boolean }; price3d?: { recorded: boolean; paid: boolean; amount: number | null; can_record: boolean }; visit_fee?: { recorded: boolean; confirmed: boolean; free: boolean; amount: number | null; can_record: boolean; can_waive: boolean } }
   visible_stages?: string[]
   can_workflow?: boolean
   can_start_journey?: boolean
@@ -169,7 +172,9 @@ function openActionDrawer(type: string, autoDial = false) {
   actionAutoDial.value = autoDial
   isActivityDialogVisible.value = true
 }
-const { hasPermission } = usePermission()
+const { hasPermission: userCan } = usePermission()
+// مبيعات بعد التعاقد: عرض فقط (الخادم يمنع أيضاً)
+const hasPermission = (p: string) => (!props.client.read_only || p === 'clients.view' || !p.startsWith('clients.')) && userCan(p)
 const { showConfirmDelete, showAlert } = useDialog()
 const page = usePage()
 const { smAndDown } = useDisplay()
@@ -204,7 +209,7 @@ interface ClientArchiveDocument {
 
 /** رفع مستندات للأرشيف: عرض العميل أو تعديله (يتوافق مع ClientPolicy::uploadDocuments) */
 const canUploadClientDocuments = computed(
-  () => hasPermission('clients.view') || hasPermission('clients.edit'),
+  () => !props.client.read_only && (hasPermission('clients.view') || hasPermission('clients.edit')),
 )
 
 /** قائمة الملفات قيد الرفع مع نسبة التقدم وحالة الإكمال */
@@ -658,6 +663,7 @@ const activityActionLabels: Record<string, string> = {
   journey_updated: 'رحلة العميل',
   workflow_updated: 'رحلة العميل',
   workflow_closed: 'رحلة العميل',
+  stage_note: 'ملاحظة على الرحلة',
   transferred_to_sales: 'تحويل للمبيعات',
   assignment_changed: 'إسناد',
   lead_status_changed: 'تغيير المرحلة',
@@ -774,16 +780,9 @@ const dealsValue = computed(() => {
   return Object.entries(totals).map(([currency, total]) => formatMoney(total, currency)).join(' + ')
 })
 
-const completion = computed(() => {
-  const c = props.client
-  const fields = [c.phone, c.email, c.company, c.activity_type, c.address, c.source, c.priority, c.assigned_to, c.lead_status, c.whatsapp]
-  return Math.round(fields.filter(Boolean).length / fields.length * 100)
-})
-
 // shortcut: computed from the latest 100 activities the page receives, add server counts if clients exceed that
 const contactActivities = computed(() => activities.value.filter(a =>
   props.activity_types?.includes(a.action) || ['call', 'follow_up', 'meeting'].includes(a.action)))
-const callsCount = computed(() => contactActivities.value.filter(a => ['call', 'مكالمة'].includes(a.action)).length)
 
 const profileIcons: Record<string, string> = {
   email: 'tabler-mail', phone: 'tabler-phone', website: 'tabler-world', address: 'tabler-map-pin',
@@ -819,6 +818,13 @@ const statCards = computed(() => {
   ]
 })
 
+const stageHistory = computed(() => activities.value.map(a => ({
+  id: a.id,
+  title: activityActionLabels[a.action] || a.action,
+  description: a.description,
+  meta: `${formatDateTime(a.created_at)} · ${a.user?.name ?? 'النظام'}`,
+})))
+
 const activityDays = computed(() => {
   const days = new Map<string, typeof activities.value>()
   for (const a of activities.value) {
@@ -852,6 +858,9 @@ async function toggleQualified(qualified: boolean) {
       </template>
       <template #meta>
         <ul class="client-hero__facts" aria-label="بيانات العميل">
+          <li v-if="client.signed">
+            <VChip color="success" variant="flat" size="small" prepend-icon="tabler-rosette-discount-check">تم التعاقد</VChip>
+          </li>
           <li>
             <span class="client-hero__dot" :class="`bg-${getStatusColor(client.status)}`" aria-hidden="true" />
             {{ client.status_label }}
@@ -954,7 +963,7 @@ async function toggleQualified(qualified: boolean) {
             <span class="d-none d-sm-inline">نظرة عامة</span>
             <span class="d-inline d-sm-none">النظرة</span>
           </VTab>
-          <VTab value="activity" class="premium-tab client-tab-item">
+          <VTab v-if="can_history" value="activity" class="premium-tab client-tab-item">
             <VIcon icon="tabler-activity" class="me-1 me-md-2" size="18" />
             النشاط
             <VChip v-if="activities.length" size="x-small" label class="ms-1" color="primary">
@@ -1071,24 +1080,6 @@ async function toggleQualified(qualified: boolean) {
             </VCol>
 
             <VCol cols="12" md="6" lg="4">
-              <section class="client-box glass-card mb-6" aria-labelledby="client-box-summary">
-                <h2 id="client-box-summary" class="client-box__title">ملخص العميل</h2>
-                <div class="client-box__body">
-                  <div class="d-flex justify-space-between text-body-2 mb-2">
-                    <span>اكتمال بيانات العميل</span>
-                    <strong>{{ completion }}%</strong>
-                  </div>
-                  <VProgressLinear :model-value="completion" color="primary" height="8" rounded aria-label="اكتمال بيانات العميل" />
-                  <dl class="client-counts">
-                    <div><dt>مكالمات</dt><dd>{{ callsCount }}</dd></div>
-                    <div><dt>تواصل آخر</dt><dd>{{ contactActivities.length - callsCount }}</dd></div>
-                    <div><dt>المهام</dt><dd>{{ stats.tasks_count }}</dd></div>
-                    <div><dt>الشكاوي</dt><dd>{{ stats.tickets_count }}</dd></div>
-                    <div><dt>المستندات</dt><dd>{{ stats.documents_count }}</dd></div>
-                  </dl>
-                </div>
-              </section>
-
               <section class="client-box glass-card" aria-labelledby="client-box-recent">
                 <h2 id="client-box-recent" class="client-box__title">آخر النشاط</h2>
                 <div class="client-box__body">
@@ -1174,7 +1165,12 @@ async function toggleQualified(qualified: boolean) {
         <VWindowItem value="journey">
           <VCardText class="client-tab-content pa-4 pa-sm-6 pa-md-8">
             <ClientAssignmentsTable
+              :stage-admin="workflow?.stage_admin ?? null"
               :visit-at="workflow?.visit_at"
+              :visit-location="workflow?.visit_location ?? null"
+              :can-set-location="workflow?.can_set_location ?? false"
+              :history="can_history ? stageHistory : null"
+                :stage-notes="workflow?.stage_notes ?? []"
               :meeting="workflow?.meeting ?? null"
               :visit-fee="workflow?.visit_fee ?? null"
               :price3d="workflow?.price3d ?? null"
@@ -1195,7 +1191,6 @@ async function toggleQualified(qualified: boolean) {
               :offer-ready="workflow?.offer_ready ?? null"
               :offer-tabs="[
                 ...(can_price_quotes ? [{ value: 'price_quotes', label: 'عرض السعر', icon: 'tabler-file-invoice' }] : []),
-                ...(showContracts ? [{ value: 'contracts', label: 'العقد', icon: 'tabler-file-certificate' }] : []),
               ]"
               @open-tab="currentTab = $event"
             />
@@ -2755,21 +2750,8 @@ async function toggleQualified(qualified: boolean) {
   padding: 1rem 1.25rem 1.25rem;
 }
 
-.client-counts {
-  margin: 1rem 0 0;
-}
 
-.client-counts > div {
-  display: flex;
-  justify-content: space-between;
-  padding: 0.5rem 0;
-  border-bottom: 1px solid var(--client-border);
-}
 
-.client-counts dd {
-  margin: 0;
-  font-weight: 700;
-}
 
 .client-recent {
   padding: 0;

@@ -42,6 +42,7 @@ class ClientActivity extends Model
         'journey_updated' => 'رحلة العميل',
         'workflow_updated' => 'رحلة العميل',
         'workflow_closed' => 'رحلة العميل',
+        'stage_note' => 'ملاحظة على الرحلة',
         'transferred_to_sales' => 'تحويل للمبيعات',
         'note' => 'ملاحظة',
         'supply_order_created' => 'طلب أمر توريد',

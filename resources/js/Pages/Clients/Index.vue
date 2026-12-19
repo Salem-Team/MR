@@ -36,6 +36,7 @@ const props = withDefaults(
       priority?: string
       created?: string
       search?: string
+      potential?: string
       status?: string
       branch_id?: string | number
       government_entity?: string
@@ -58,6 +59,7 @@ const props = withDefaults(
     loss_reasons?: string[]
     sources?: string[]
     priorities?: string[]
+    stage_options?: Array<{ title: string; value: string }>
     unit_types?: string[]
     unit_finishings?: string[]
     areas?: string[]
@@ -80,6 +82,7 @@ const props = withDefaults(
     loss_reasons: () => [],
     sources: () => [],
     priorities: () => [],
+    stage_options: () => [],
     unit_types: () => [],
     unit_finishings: () => [],
   },
@@ -109,6 +112,7 @@ interface ClientRow {
   lead_status_id?: number | null
   lead_status?: { id: number; name: string; color: string | null } | null
   is_qualified?: boolean
+  signed?: boolean
   initials?: string
   sort_order?: number | null
   assigned_to?: number | null
@@ -259,15 +263,7 @@ const areaFilter = ref<string | null>(props.filters?.area || null)
 const stageFilter = ref(props.filters?.stage || '')
 const stageOptions = [
   { title: 'كل المراحل', value: '' },
-  { title: 'بيانات', value: 'data' },
-  { title: 'اتفاق على معاينة', value: 'booking' },
-  { title: 'معاينة', value: 'visit' },
-  { title: 'تصميم 2D', value: 'design2d' },
-  { title: 'اجتماع المالك', value: 'meeting' },
-  { title: 'عرض سعر 3D', value: 'price3d' },
-  { title: 'تصميم 3D', value: 'design3d' },
-  { title: 'الخامات', value: 'materials' },
-  { title: 'العرض والعقد', value: 'offer' },
+  ...(props.stage_options ?? []),
   { title: 'مكتمل', value: 'done' },
 ]
 const stageLabel = computed(() => stageFilter.value ? stageOptions.find(o => o.value === stageFilter.value)?.title : '')
@@ -297,6 +293,7 @@ const clientsTotalPages = computed(() => {
 /** معاملات الاستعلام الموحدة لكل التنقلات والتصدير — مصدر واحد للحقيقة */
 function buildQuery(overrides: Record<string, unknown> = {}) {
   return {
+    potential: props.filters.potential || undefined,
     search: search.value || undefined,
     status: selectedStatus.value || undefined,
     lead_status_id: leadStatusFilter.value || undefined,
@@ -492,7 +489,7 @@ function resetClientsFilters() {
   createdFilter.value = ''
   areaFilter.value = null
   stageFilter.value = ''
-  router.get('/leads', { page: 1, per_page: itemsPerPage.value }, { preserveState: true, preserveScroll: true })
+  router.get('/leads', { potential: props.filters.potential || undefined, page: 1, per_page: itemsPerPage.value }, { preserveState: true, preserveScroll: true })
 }
 
 function setQuickStatus(value: string) {
@@ -515,6 +512,8 @@ function clearBranchFilter() {
 function clearEntityFilter() {
   filterGovernmentEntity.value = ''
 }
+
+const isPotential = String(props.filters.potential ?? '') === '1'
 
 const emptyClientsDescription = computed(() =>
   hasClientsFilters.value
@@ -564,13 +563,13 @@ function toggleQualifiedOnly() {
 </script>
 
 <template>
-  <Head title="العملاء" />
+  <Head :title="isPotential ? 'عميل محتمل' : 'العملاء'" />
 
   <div class="index-page-layout" dir="rtl">
     <div class="page-header-wrapper">
       <AppPageHeader
         variant="gradient"
-        title="إدارة العملاء"
+        :title="isPotential ? 'العملاء المحتملين' : 'إدارة العملاء'"
         icon="tabler-users"
       >
         <template #actions>
@@ -1007,6 +1006,7 @@ function toggleQualifiedOnly() {
               >
                 {{ getClient(row).name }}
               </Link>
+              <VChip v-if="getClient(row).signed" color="success" size="x-small" class="align-self-start">تم التعاقد</VChip>
               <span class="text-caption opacity-70 client-company-line">{{ getClient(row).company || 'بدون شركة' }}</span>
               <template v-if="getClient(row).phone">
                 <VMenu location="bottom">

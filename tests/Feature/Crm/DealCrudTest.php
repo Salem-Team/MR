@@ -71,6 +71,7 @@ class DealCrudTest extends TestCase
             'crm.deals.view',
             'crm.deals.create',
             'clients.view',
+            'clients.potential.view',
         ]);
         $client = $this->client();
 

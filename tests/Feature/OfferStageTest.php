@@ -151,7 +151,7 @@ class OfferStageTest extends TestCase
 
         $this->sent($c, $acc)->assertRedirect();
 
-        Mail::assertSent(ClientOfferMail::class, fn (ClientOfferMail $mail) => $mail->hasTo($c->email) && count($mail->attachments()) === 2);
+        Mail::assertSent(ClientOfferMail::class, fn (ClientOfferMail $mail) => $mail->hasTo($c->email) && count($mail->attachments()) === 1);
         $this->assertSame('sent', PriceQuote::where('client_id', $c->id)->value('status'));
     }
 

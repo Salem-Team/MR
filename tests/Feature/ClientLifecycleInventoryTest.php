@@ -135,10 +135,9 @@ class ClientLifecycleInventoryTest extends TestCase
         $this->actingAs($fin, 'web')->patch("/finance/supply-orders/{$order->id}/receive")->assertSessionHasErrors('status');
         $this->assertSame(1, StockMovement::count()); // لا إدخال مكرر
 
-        // 7) العرض والعقد (gate: عرض سعر وعقد وتأكيد إرسال)
+        // 7) العرض والعقد (gate: عرض سعر وتأكيد إرسال)
         $this->actingAs($admin, 'web')->postJson(route('clients.workflow.complete', $c), ['stage' => 'offer'])->assertStatus(422);
         \Illuminate\Support\Facades\DB::table('price_quotes')->insert(['tenant_id' => $this->tenant, 'quote_number' => 'Q-1', 'client_id' => $c->id, 'client_name' => 'x', 'total' => 100, 'quote_date' => now(), 'created_at' => now(), 'updated_at' => now()]);
-        \Illuminate\Support\Facades\DB::table('contracts')->insert(['tenant_id' => $this->tenant, 'contract_number' => 'C-1', 'subject' => 'x', 'client_id' => $c->id, 'value' => 1, 'start_date' => now(), 'created_at' => now(), 'updated_at' => now()]);
         $this->actingAs($admin, 'web')->postJson(route('clients.workflow.complete', $c), ['stage' => 'offer'])->assertStatus(422); // لم يؤكد الإرسال
         $this->actingAs($admin, 'web')->post(route('clients.workflow.offer-sent', $c))->assertSessionHasNoErrors();
         $this->actingAs($admin, 'web')->postJson(route('clients.workflow.complete', $c), ['stage' => 'offer'])->assertSessionHasNoErrors();

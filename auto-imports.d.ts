@@ -89,6 +89,7 @@ declare global {
   const effectScope: typeof import('vue')['effectScope']
   const emailValidator: typeof import('./resources/js/@core/utils/validators')['emailValidator']
   const enableWebPushFromBrowser: typeof import('./resources/js/utils/webPush')['enableWebPushFromBrowser']
+  const expandTabs: typeof import('./resources/js/composables/useFilteredNavItems')['expandTabs']
   const extendRef: typeof import('@vueuse/core')['extendRef']
   const formatClockHMSFromSeconds: typeof import('./resources/js/utils/date')['formatClockHMSFromSeconds']
   const formatDate: typeof import('./resources/js/utils/date')['formatDate']
@@ -159,6 +160,7 @@ declare global {
   const mapStores: typeof import('pinia')['mapStores']
   const mapWritableState: typeof import('pinia')['mapWritableState']
   const markRaw: typeof import('vue')['markRaw']
+  const matchTab: typeof import('./resources/js/composables/useFilteredNavItems')['matchTab']
   const missingRequiredKeys: typeof import('./resources/js/composables/useFormClientHints')['missingRequiredKeys']
   const muteListFromPrefs: typeof import('./resources/js/utils/notificationPreferences')['muteListFromPrefs']
   const navigateExportUrl: typeof import('./resources/js/utils/listExport')['navigateExportUrl']
@@ -620,6 +622,7 @@ declare module 'vue' {
     readonly effectScope: UnwrapRef<typeof import('vue')['effectScope']>
     readonly emailValidator: UnwrapRef<typeof import('./resources/js/@core/utils/validators')['emailValidator']>
     readonly enableWebPushFromBrowser: UnwrapRef<typeof import('./resources/js/utils/webPush')['enableWebPushFromBrowser']>
+    readonly expandTabs: UnwrapRef<typeof import('./resources/js/composables/useFilteredNavItems')['expandTabs']>
     readonly extendRef: UnwrapRef<typeof import('@vueuse/core')['extendRef']>
     readonly formatClockHMSFromSeconds: UnwrapRef<typeof import('./resources/js/utils/date')['formatClockHMSFromSeconds']>
     readonly formatDate: UnwrapRef<typeof import('./resources/js/utils/date')['formatDate']>
@@ -690,6 +693,7 @@ declare module 'vue' {
     readonly mapStores: UnwrapRef<typeof import('pinia')['mapStores']>
     readonly mapWritableState: UnwrapRef<typeof import('pinia')['mapWritableState']>
     readonly markRaw: UnwrapRef<typeof import('vue')['markRaw']>
+    readonly matchTab: UnwrapRef<typeof import('./resources/js/composables/useFilteredNavItems')['matchTab']>
     readonly missingRequiredKeys: UnwrapRef<typeof import('./resources/js/composables/useFormClientHints')['missingRequiredKeys']>
     readonly muteListFromPrefs: UnwrapRef<typeof import('./resources/js/utils/notificationPreferences')['muteListFromPrefs']>
     readonly navigateExportUrl: UnwrapRef<typeof import('./resources/js/utils/listExport')['navigateExportUrl']>

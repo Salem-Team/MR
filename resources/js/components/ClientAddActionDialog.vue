@@ -33,16 +33,11 @@ const open = defineModel<boolean>({ default: false })
 
 const { xs } = useDisplay()
 
-// «تم الرد» تحمل قناتين؛ اختيار القناة يضبط نوع الإجراء معها
-const channels = ['مكالمة', 'واتساب']
-const channelOutcomes = [
-  { value: 'no_answer', channel: null, title: 'لم يرد', icon: 'tabler-phone-off' },
-  { value: 'answered', channel: 'مكالمة', title: 'رد مكالمة', icon: 'tabler-phone-check' },
-  { value: 'answered', channel: 'واتساب', title: 'رد واتساب', icon: 'tabler-brand-whatsapp' },
+// نتيجة التواصل تخص المكالمة فقط
+const outcomeOptions = [
+  { value: 'no_answer', title: 'لم يرد', icon: 'tabler-phone-off' },
+  { value: 'answered', title: 'رد مكالمة', icon: 'tabler-phone-check' },
 ] as const
-// لباقي الأنواع (زيارة، بريد...) حتى لا يُحفظ «تم الرد» دون زر محدد
-const plainAnswered = { value: 'answered', channel: null, title: 'تم الرد', icon: 'tabler-check' } as const
-type Outcome = typeof channelOutcomes[number] | typeof plainAnswered
 
 const followPresets = [
   { key: '1h', label: 'ساعة', hours: 1 },
@@ -98,17 +93,7 @@ const extraTypes = computed(() => typeItems.value.slice(4))
 const visibleTypes = computed(() => showMoreTypes.value
   ? typeItems.value
   : [...mainTypes.value, ...extraTypes.value.filter(t => t === form.type)])
-const outcomeOptions = computed<Outcome[]>(() => {
-  const [noAnswer, ...answered] = channelOutcomes
-  return channels.includes(form.type) ? [...channelOutcomes] : [noAnswer, plainAnswered, ...answered]
-})
-const isOutcome = (opt: Outcome) => form.outcome === opt.value && (!opt.channel || form.type === opt.channel)
-
-function setOutcome(opt: Outcome) {
-  form.outcome = opt.value
-  if (opt.channel && typeItems.value.includes(opt.channel))
-    form.type = opt.channel
-}
+const isCall = computed(() => form.type === 'مكالمة')
 
 const stage = computed(() => props.statuses.find(s => s.id === (form.lead_status_id ?? props.currentStatusId)))
 const subStatuses = computed(() => props.statuses.find(s => s.id === (form.lead_status_id ?? props.currentStatusId))?.sub_statuses ?? [])
@@ -117,7 +102,7 @@ const doneStatus = computed(() => props.statuses.find(s => s.key === 'done'))
 // العميل الخاسر أو المكتمل لا يأخذ موعد متابعة تلقائياً
 const defaultPreset = () => ['lost', 'done'].includes(stage.value?.key ?? '') ? 'none' : '1d'
 // بلا اختيار افتراضي: حتى لا يُسجَّل «تم الرد» على عميل لم يرد
-const canSave = computed(() => !!form.outcome && !!form.note.trim() && !!form.type)
+const canSave = computed(() => (!isCall.value || !!form.outcome) && !!form.note.trim() && !!form.type)
 const initials = computed(() => (props.clientName ?? '').trim().split(/\s+/).slice(0, 2).map(w => w.charAt(0)).join('').toUpperCase())
 
 watch(() => form.lead_status_id, () => { form.lead_sub_status_id = null })
@@ -223,9 +208,8 @@ function save(completeDeal = false) {
   const noFollowUp = followPreset.value === 'none'
     || (followPreset.value === 'custom' && !form.follow_up_at)
     || (completeDeal && !followTouched.value)
-  const channel = channels.includes(form.type) ? ` - ${form.type}` : ''
-  const outcomeLabel = form.outcome === 'answered' ? `تم الرد${channel}` : 'لم يرد'
-  const note = `[${outcomeLabel}] ${form.note.trim()}`.trim()
+  const outcomeLabel = form.outcome === 'answered' ? 'تم الرد - مكالمة' : 'لم يرد'
+  const note = isCall.value ? `[${outcomeLabel}] ${form.note.trim()}` : form.note.trim()
   form.transform((d) => {
     const statusId = completeDeal ? doneStatus.value!.id : d.lead_status_id
     return {
@@ -283,7 +267,7 @@ function save(completeDeal = false) {
 
       <div class="cad-body">
         <div class="cad-main">
-          <section>
+          <section v-if="isCall">
             <h3 class="cad-label">
               <span>نتيجة التواصل <span class="text-error">*</span></span>
             </h3>
@@ -292,8 +276,8 @@ function save(completeDeal = false) {
                 v-for="opt in outcomeOptions"
                 :key="opt.title"
                 type="button"
-                :aria-pressed="isOutcome(opt)"
-                @click="setOutcome(opt)"
+                :aria-pressed="form.outcome === opt.value"
+                @click="form.outcome = opt.value"
               >
                 <VIcon
                   :icon="opt.icon"
@@ -431,7 +415,7 @@ function save(completeDeal = false) {
             </VAvatar>
             <div class="min-w-0">
               <div class="d-flex flex-wrap align-center gap-2">
-                <span class="text-body-1 font-weight-bold">{{ clientName || '—' }}</span>
+                <span class="text-body-1 font-weight-bold cad-name">{{ clientName || '—' }}</span>
                 <VChip
                   v-if="clientStatus"
                   size="x-small"
@@ -669,9 +653,21 @@ function save(completeDeal = false) {
 }
 
 .cad-side {
+  overflow-x: hidden;
   flex: 0 0 19rem;
   border-inline-start: 1px solid rgba(var(--v-border-color), var(--v-border-opacity));
   background: rgba(var(--v-theme-on-surface), 0.03);
+}
+
+/* Vuetify لا يعرّف min-w-0: بدونها الاسم الطويل يوسّع العمود */
+.min-w-0 {
+  min-inline-size: 0;
+}
+
+/* يلف الاسم الطويل رغم قاعدة RTL العامة التي تمنع كسر الكلمات */
+.cad-side .cad-name {
+  min-inline-size: 0;
+  overflow-wrap: anywhere !important;
 }
 
 /* الأقسام لا تنضغط داخل العمود القابل للتمرير */

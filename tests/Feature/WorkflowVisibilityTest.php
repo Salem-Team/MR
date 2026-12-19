@@ -115,7 +115,7 @@ class WorkflowVisibilityTest extends TestCase
         $c = $this->client($tech);
         $this->row($c, 'materials', $tech);
         $this->row($c, 'offer', null);
-        ClientActivity::log($c->id, $tech->id, 'workflow_updated', 'فتح مرحلة «العرض والعقد» بلا مسؤول');
+        ClientActivity::log($c->id, $tech->id, 'workflow_updated', 'فتح مرحلة «العرض» بلا مسؤول');
         ClientActivity::log($c->id, $tech->id, 'workflow_updated', 'أنهى مرحلة «الخامات»');
         ClientActivity::log($c->id, $tech->id, 'contract_created', 'إنشاء عقد 5000');
         ClientActivity::log($c->id, $tech->id, 'invoice_created', 'إنشاء فاتورة 5000');

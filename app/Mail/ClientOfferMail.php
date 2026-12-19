@@ -2,7 +2,6 @@
 
 namespace App\Mail;
 
-use App\Models\Contract;
 use App\Models\Finance\PriceQuote;
 use Illuminate\Bus\Queueable;
 use Illuminate\Mail\Mailable;
@@ -11,21 +10,19 @@ use Illuminate\Mail\Mailables\Content;
 use Illuminate\Mail\Mailables\Envelope;
 use Illuminate\Queue\SerializesModels;
 
-/** عرض السعر والعقد معاً للعميل (PDF مرفقان). */
+/** عرض السعر للعميل (PDF مرفق). */
 class ClientOfferMail extends Mailable
 {
     use Queueable, SerializesModels;
 
     public function __construct(
         public PriceQuote $quote,
-        public Contract $contract,
         private string $quotePdf,
-        private string $contractPdf,
     ) {}
 
     public function envelope(): Envelope
     {
-        return new Envelope(subject: '['.branding()->displayName().'] عرض السعر والعقد');
+        return new Envelope(subject: '['.branding()->displayName().'] عرض السعر');
     }
 
     public function content(): Content
@@ -38,8 +35,6 @@ class ClientOfferMail extends Mailable
     {
         return [
             Attachment::fromData(fn () => $this->quotePdf, branding()->exportFilename('price_quote_'.$this->quote->quote_number, 'pdf'))
-                ->withMime('application/pdf'),
-            Attachment::fromData(fn () => $this->contractPdf, branding()->exportFilename('contract_'.$this->contract->contract_number, 'pdf'))
                 ->withMime('application/pdf'),
         ];
     }

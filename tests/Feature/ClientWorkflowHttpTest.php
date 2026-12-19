@@ -140,7 +140,7 @@ class ClientWorkflowHttpTest extends TestCase
         $this->actingAs($sales, 'web');
         $data = ['stage' => 'booking', 'visit_at' => '2027-02-01 10:00'];
         $this->complete($c, $data)->assertRedirect();
-        $this->complete($c, $data)->assertRedirect();
+        $this->complete($c, $data)->assertNotFound(); // العميل اختفى عن المبيعات بعد إتمام الموعد
 
         $this->assertSame(1, ClientAssignment::where('client_id', $c->id)->where('stage', 'visit')->count());
         $this->assertSame(['visit'], $this->openStages($c));
@@ -244,13 +244,13 @@ class ClientWorkflowHttpTest extends TestCase
         $file = fn () => UploadedFile::fake()->create('plan.dwg', 20);
 
         $this->actingAs($this->user('accountant'), 'web');
-        $this->post($url, ['file' => $file(), 'file_type' => 'العرض والعقد'], $this->headers())->assertStatus(403);
+        $this->post($url, ['file' => $file(), 'file_type' => 'العرض'], $this->headers())->assertStatus(403);
         $this->actingAs($this->user('moderator'), 'web');
         $this->post($url, ['file' => $file(), 'file_type' => 'بيانات'], $this->headers())->assertStatus(403);
         $this->assertSame(0, ClientDocument::where('client_id', $c->id)->count());
 
         $this->actingAs($acc, 'web');
-        $this->post($url, ['file' => $file(), 'file_type' => 'العرض والعقد'], $this->headers())->assertSessionHasNoErrors();
+        $this->post($url, ['file' => $file(), 'file_type' => 'العرض'], $this->headers())->assertSessionHasNoErrors();
         $doc = ClientDocument::where('client_id', $c->id)->firstOrFail();
 
         $this->actingAs($this->user('moderator'), 'web');

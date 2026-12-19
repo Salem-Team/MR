@@ -21,9 +21,7 @@ class ClientDocument extends Model
         if (! $user?->isMoneyBlind()) {
             return [];
         }
-        $hidden = array_diff(array_keys(ClientWorkflowService::STAGES), app(ClientWorkflowService::class)->visibleStages($user));
-
-        return [ClientJourneyStage::STAGES['pricing'], ClientJourneyStage::STAGES['boq'], ...array_map(fn ($k) => ClientWorkflowService::LABELS[$k], $hidden)];
+        return [ClientJourneyStage::STAGES['pricing'], ClientJourneyStage::STAGES['boq'], ClientWorkflowService::LABELS['offer']];
     }
 
     // Allowed MIME types

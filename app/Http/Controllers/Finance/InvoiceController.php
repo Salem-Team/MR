@@ -120,7 +120,7 @@ class InvoiceController extends Controller
             ];
         });
 
-        $clients = $user->role === 'client' ? [] : Cache::remember('clients_dropdown', 180, fn () => Client::select('id', 'name', 'email', 'company', 'sort_order')->registryOrdered()->get());
+        $clients = $user->role === 'client' ? [] : Client::select('id', 'name', 'email', 'company', 'sort_order')->registryOrdered()->get();
 
         $can = $this->crudCan($request, [
             'create' => 'finance.invoices.create',
@@ -404,7 +404,7 @@ class InvoiceController extends Controller
         }
         $this->authorize('finance.invoices.edit');
 
-        $clients = Cache::remember('clients_dropdown', 180, fn () => Client::select('id', 'name', 'email', 'company', 'phone', 'address', 'sort_order')->registryOrdered()->get());
+        $clients = Client::select('id', 'name', 'email', 'company', 'phone', 'address', 'sort_order')->registryOrdered()->get();
         $contracts = \App\Models\Contract::select('id', 'contract_number', 'subject', 'client_id', 'status')
             ->orderBy('contract_number')
             ->get();

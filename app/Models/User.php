@@ -326,6 +326,19 @@ class User extends Authenticatable
      * True if user is superadmin (any source) or has admin via role column or user_role pivot.
      * Replaces fragile in_array($user->role, ['superadmin', 'admin']).
      */
+    /** حساب بوابة العميل: يرى سجله (بنفس بريده) فقط. */
+    public function isPortalClient(): bool
+    {
+        return ! $this->isSuperAdminOrAdmin() && $this->hasRole('client');
+    }
+
+    /** مبيعات بلا دور إداري: يختفي عنه العميل بعد الاتفاق على المعاينة حتى يتعاقد. */
+    public function isSalesOnly(): bool
+    {
+        return ! $this->isSuperAdminOrAdmin() && ! $this->isBranchManager() && $this->hasRole('sales')
+            && ! $this->hasRole('manager') && ! $this->hasRole('moderator');
+    }
+
     public function isSuperAdminOrAdmin(): bool
     {
         if ($this->isSuperAdmin()) {

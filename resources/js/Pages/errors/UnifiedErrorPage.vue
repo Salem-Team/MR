@@ -4,7 +4,7 @@
  * Used for 403, 404, 500 and client-side errors.
  */
 import { computed } from 'vue'
-import { Head, Link } from '@inertiajs/vue3'
+import { Head, Link, router } from '@inertiajs/vue3'
 import ErrorPageContent from '@/components/ErrorPageContent.vue'
 import type { ErrorType } from '@/offline/errorTypes'
 import { ERROR_TYPES, getErrorMeta } from '@/offline/errorTypes'
@@ -72,12 +72,57 @@ const errorChipColor = computed(() => {
   return 'warning'
 })
 
+const goBack = () => window.history.length > 1 ? window.history.back() : router.visit('/dashboard')
+
 const pageTitle = computed(() => `${meta.value?.title ?? 'خطأ'} | ${displayName.value}`)
 </script>
 
 <template>
   <Head :title="pageTitle" />
-  <div class="error-page auth-wrapper bg-surface" dir="rtl">
+
+  <!-- «غير مسموح» — تظهر داخل هيكل النظام للمستخدم المسجَّل -->
+  <div v-if="errorType === 'permission_denied'" class="denied" dir="rtl">
+    <VCard class="denied__card" elevation="2">
+      <svg class="denied__art" viewBox="0 0 240 150" aria-hidden="true">
+        <g fill="rgb(var(--v-theme-info))">
+          <path d="M70 18c22-16 46-4 66-8s46 4 52 30 20 30 8 54-34 30-64 30-86 6-90-26 10-28 8-48 6-22 20-32Z" opacity=".10" />
+          <path d="M42 134C22 118 14 92 22 76c14 8 20 22 20 34 2-16 12-24 20-24-2 22-6 38-14 48Z" opacity=".35" />
+          <path d="M198 134c-8-12-10-28-6-42 6 6 9 14 9 22 3-10 9-16 17-16-1 18-8 30-20 36Z" opacity=".35" />
+          <ellipse cx="120" cy="136" rx="96" ry="5" opacity=".15" />
+        </g>
+        <g fill="rgb(var(--v-theme-error))">
+          <path d="M120 18c16 9 30 13 48 15v42c0 30-20 48-48 61-28-13-48-31-48-61V33c18-2 32-6 48-15Z" />
+          <path d="m178 22 7-13m-1 24 14-9m-9 20 15 1" stroke="rgb(var(--v-theme-error))" stroke-width="3" stroke-linecap="round" />
+        </g>
+        <path d="M107 68V58a13 13 0 0 1 26 0v10" fill="none" stroke="#fff" stroke-width="7" />
+        <rect x="99" y="66" width="42" height="34" rx="4" fill="#fff" />
+        <path d="M120 75a5 5 0 0 1 2.5 9.3V91h-5v-6.7A5 5 0 0 1 120 75Z" fill="rgb(var(--v-theme-error))" />
+        <circle cx="166" cy="102" r="22" fill="rgb(var(--v-theme-error))" stroke="rgb(var(--v-theme-surface))" stroke-width="4" />
+        <rect x="154" y="99" width="24" height="6" rx="3" fill="#fff" />
+      </svg>
+
+      <h1 class="text-h4 font-weight-bold mb-3">عذراً، لا تملك صلاحية الوصول</h1>
+      <p class="text-body-1 text-medium-emphasis mb-4">
+        ليس لديك الأذونات اللازمة للوصول إلى هذه الصفحة أو تنفيذ هذا الإجراء.
+      </p>
+      <p v-if="props.message" class="text-body-2 mb-4">{{ props.message }}</p>
+      <VChip color="error" variant="tonal" size="large" prepend-icon="tabler-alert-triangle" dir="ltr">
+        Access Denied · 403
+      </VChip>
+
+      <VDivider class="my-6" />
+
+      <VBtn variant="outlined" color="info" size="large" class="denied__back" append-icon="tabler-arrow-left" @click="goBack">
+        العودة للصفحة السابقة
+      </VBtn>
+      <p class="text-body-2 text-medium-emphasis mt-4 mb-0">
+        <VIcon icon="tabler-headset" size="18" class="me-1" />
+        إذا كنت تعتقد أن هذا خطأ، يُرجى التواصل مع مسؤول النظام
+      </p>
+    </VCard>
+  </div>
+
+  <div v-else class="error-page auth-wrapper bg-surface" dir="rtl">
     <!-- Background orbs -->
     <div class="error-page__bg" aria-hidden="true">
       <div class="error-page__orb error-page__orb--1" />
@@ -148,6 +193,28 @@ const pageTitle = computed(() => `${meta.value?.title ?? 'خطأ'} | ${displayNa
 </template>
 
 <style scoped>
+.denied {
+  display: flex;
+  justify-content: center;
+  padding: 1.5rem 0.5rem;
+}
+
+.denied__card {
+  width: 100%;
+  max-width: 720px;
+  padding: 2rem clamp(1rem, 6vw, 4rem);
+  text-align: center;
+}
+
+.denied__art {
+  width: min(280px, 80%);
+  margin-bottom: 1rem;
+}
+
+.denied__back {
+  min-width: min(320px, 100%);
+}
+
 .error-page {
   position: relative;
   min-height: 100dvh;

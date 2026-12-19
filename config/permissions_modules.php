@@ -11,6 +11,12 @@ return [
         'export' => ['Export Clients', 'تصدير العملاء'],
         /** كشف/نسخ كلمة مرور بوابة العميل عبر الطلب الآمن — حساس؛ لا تُمنح لمدير/موظف افتراضياً؛ يمنحها السوبر أدمن من إدارة الأدوار */
         'copy_portal_credentials' => ['Reveal/copy client portal password', 'كشف ونسخ كلمة مرور بوابة العميل'],
+        'history.view' => ['View client action history', 'عرض سجل إجراءات العميل'],
+        'potential.view' => ['View potential clients', 'عرض العملاء المحتملين'],
+        'stages.add' => ['Add/restore journey stages', 'إضافة واستعادة مراحل رحلة العميل'],
+        'stages.edit' => ['Edit/reorder journey stages', 'تعديل وترتيب مراحل رحلة العميل'],
+        'stages.delete' => ['Delete journey stages', 'حذف مراحل رحلة العميل'],
+        'stages.merge' => ['Merge journey stages (needs delete)', 'دمج مراحل رحلة العميل (مع صلاحية الحذف)'],
         'manage_lead_statuses' => ['Manage client lead stages', 'إدارة مراحل متابعة العملاء'],
         'manage_unit_options' => ['Manage client unit settings', 'إدارة إعدادات الوحدات (أنواع وحالات الوحدات)'],
     ],

@@ -24,7 +24,7 @@ class ClientSegmentFilterTest extends TestCase
         LeadStatus::withoutGlobalScopes()->update(['tenant_id' => $tenantId]);
 
         $role = Role::create(['name' => 'seg', 'slug' => 'seg', 'is_system' => false, 'is_active' => true]);
-        $role->permissions()->attach(Permission::where('slug', 'clients.view')->pluck('id'));
+        $role->permissions()->attach(Permission::whereIn('slug', ['clients.view', 'clients.potential.view'])->pluck('id'));
         $user = User::factory()->create(['role' => 'manager', 'status' => 'active', 'tenant_id' => $tenantId]);
         $user->syncRoles([$role->id]);
         $user->clearPermissionSlugsCache();
@@ -62,7 +62,7 @@ class ClientSegmentFilterTest extends TestCase
         ];
 
         foreach ($expected as $segment => $names) {
-            $props = $this->get('/leads?segment='.$segment, [
+            $props = $this->get('/leads?potential=all&segment='.$segment, [
                 'X-Inertia' => 'true', 'X-Inertia-Version' => 'test', 'X-Requested-With' => 'XMLHttpRequest',
             ])->assertOk()->json('props');
 
@@ -74,7 +74,7 @@ class ClientSegmentFilterTest extends TestCase
         $this->assertSame(9, array_sum($props['overview']['stages']));
 
         $make('panel', ['source' => 'إحالة', 'priority' => 'عالية', 'created_at' => now()->subMonthNoOverflow()->startOfMonth()]);
-        $names = fn (array $query) => array_column($this->get('/leads?per_page=50&'.http_build_query($query), [
+        $names = fn (array $query) => array_column($this->get('/leads?potential=all&per_page=50&'.http_build_query($query), [
             'X-Inertia' => 'true', 'X-Inertia-Version' => 'test', 'X-Requested-With' => 'XMLHttpRequest',
         ])->assertOk()->json('props.clients.data'), 'name');
 

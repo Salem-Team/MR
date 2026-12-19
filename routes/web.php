@@ -618,7 +618,6 @@ Route::put('/user/password', [\Laravel\Fortify\Http\Controllers\PasswordControll
 Route::get('/unauthorized', function () {
     return Inertia::render('errors/UnifiedErrorPage', [
         'type' => 'permission_denied',
-        'message' => 'عذراً، ليس لديك الصلاحية للوصول إلى هذه الصفحة.',
         'intended' => request()->query('intended', '/dashboard'),
     ]);
 })->name('unauthorized')->middleware(['auth:web', 'ensure.user.active']);
@@ -815,6 +814,8 @@ Route::middleware(['auth:web', 'ensure.user.active'])->group(function () {
             ->name('unqualify')->middleware('can:clients.edit');
         Route::post('/{client}/workflow/complete', [ClientController::class, 'completeStage'])
             ->name('workflow.complete')->middleware('can:clients.view');
+        Route::post('/{client}/workflow/visit-location', [ClientController::class, 'updateVisitLocation'])
+            ->name('workflow.visit-location')->middleware('can:clients.view');
         Route::post('/{client}/workflow/visit-fee', [ClientController::class, 'recordVisitFee'])
             ->name('workflow.visit-fee')->middleware('can:clients.view');
         Route::post('/{client}/workflow/price3d', [ClientController::class, 'recordPrice3d'])
@@ -833,6 +834,14 @@ Route::middleware(['auth:web', 'ensure.user.active'])->group(function () {
             ->name('workflow.rewind')->middleware('can:clients.view');
         Route::post('/{client}/workflow/start', [ClientController::class, 'startJourney'])
             ->name('workflow.start')->middleware('can:clients.view');
+        Route::middleware('can:clients.view')->controller(\App\Http\Controllers\WorkflowStageController::class)->group(function () {
+            Route::post('/{client}/workflow/stages', 'store')->name('workflow.stages.store');
+            Route::post('/{client}/workflow/stages/order', 'reorder')->name('workflow.stages.order');
+            Route::put('/{client}/workflow/stages/{key}', 'update')->name('workflow.stages.update');
+            Route::delete('/{client}/workflow/stages/{key}', 'destroy')->name('workflow.stages.destroy');
+        });
+        Route::post('/{client}/workflow/note', [ClientController::class, 'storeStageNote'])
+            ->name('workflow.note')->middleware('can:clients.view');
         Route::post('/{client}/activities', [ClientController::class, 'storeActivity'])
             ->name('activities.store')->middleware('can:clients.edit');
         Route::post('/{client}/notes', [ClientController::class, 'storeNote'])

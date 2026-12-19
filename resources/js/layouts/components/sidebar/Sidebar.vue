@@ -5,6 +5,7 @@ import { useLayoutConfigStore } from '@layouts/stores/config'
 import SidebarSectionTitle from './SidebarSectionTitle.vue'
 import SidebarItem from './SidebarItem.vue'
 import SidebarDropdown from './SidebarDropdown.vue'
+import { expandTabs } from '@/composables/useFilteredNavItems'
 import { useCurrentUrl } from '@/composables/useCurrentUrl'
 import NavbarThemeSwitcher from '@/layouts/components/NavbarThemeSwitcher.vue'
 import { normalizeNavIcon } from '@/utils/nav-icon'
@@ -204,7 +205,7 @@ function isActive(url: string): boolean {
       return lp.length * 1000 + 100
     }
     if (lp !== '/' && curPath.startsWith(`${lp}/`))
-      return lp.length * 1000
+      return u.includes('?') ? lp.length * 1000 - 1 : lp.length * 1000 // صفحة التفاصيل تبرز الرابط الأساسي
     return -1
   }
 
@@ -264,7 +265,7 @@ const flatNavLinks = computed((): FlatNavLink[] => {
     if (item.heading)
       continue
     if (item.children?.length) {
-      for (const ch of childrenWithUrl(item.children)) {
+      for (const ch of expandTabs(childrenWithUrl(item.children))) {
         const url = getItemUrl(ch)
         if (url)
           out.push({ title: ch.title, path: url, icon: getItemIcon(ch), group: item.title })

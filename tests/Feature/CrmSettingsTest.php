@@ -37,7 +37,7 @@ class CrmSettingsTest extends TestCase
     private function user(array $slugs = []): User
     {
         $role = Role::create(['name' => 'r'.uniqid(), 'slug' => 'r'.uniqid(), 'is_system' => false, 'is_active' => true]);
-        $role->permissions()->attach(Permission::whereIn('slug', $slugs)->pluck('id'));
+        $role->permissions()->attach(Permission::whereIn('slug', [...$slugs, 'clients.potential.view'])->pluck('id'));
         $user = User::factory()->create(['role' => 'manager', 'status' => 'active', 'tenant_id' => Tenant::query()->value('id')]);
         $user->syncRoles([$role->id]);
         $user->clearPermissionSlugsCache();
@@ -69,8 +69,8 @@ class CrmSettingsTest extends TestCase
         $this->actingWith([]);
         $pipeline = LeadPipeline::query()->where('is_default', true)->sole();
         $this->assertSame('مبيعات', $pipeline->name);
-        $this->assertSame(4, $pipeline->stages()->count());
-        $this->assertSame(['follow_up', 'no_answer', 'done', 'lost'], LeadStatus::ordered()->pluck('key')->all());
+        $this->assertSame(5, $pipeline->stages()->count());
+        $this->assertSame(['new', 'follow_up', 'no_answer', 'done', 'lost'], LeadStatus::ordered()->pluck('key')->all());
         $this->assertSame(100, $this->stage('done')->probability);
         // الاسم الذي كان موجودًا يبقى
         $this->assertSame('خسارة', $this->stage('lost')->name);

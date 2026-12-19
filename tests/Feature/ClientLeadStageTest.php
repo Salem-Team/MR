@@ -33,7 +33,7 @@ class ClientLeadStageTest extends TestCase
     private function userWith(array $slugs): User
     {
         $role = Role::create(['name' => 'r'.uniqid(), 'slug' => 'r'.uniqid(), 'is_system' => false, 'is_active' => true]);
-        $role->permissions()->attach(Permission::whereIn('slug', $slugs)->pluck('id'));
+        $role->permissions()->attach(Permission::whereIn('slug', [...$slugs, 'clients.potential.view'])->pluck('id'));
         $user = User::factory()->create(['role' => 'manager', 'status' => 'active', 'tenant_id' => Tenant::query()->value('id')]);
         $user->syncRoles([$role->id]);
         $user->clearPermissionSlugsCache();
@@ -90,10 +90,10 @@ class ClientLeadStageTest extends TestCase
     public function default_stages_exist_with_single_default(): void
     {
         $all = LeadStatus::withoutGlobalScopes()->orderBy('sort_order')->pluck('name', 'key')->all();
-        $this->assertCount(4, $all);
+        $this->assertCount(5, $all);
         // أسماء المراحل الموجودة قبل التوسعة تبقى كما هي
         $this->assertSame(['صفقة مكتملة', 'خسارة', 'لم يرد'], [$all['done'], $all['lost'], $all['no_answer']]);
-        $this->assertSame('follow_up', LeadStatus::withoutGlobalScopes()->where('is_default', true)->sole()->key);
+        $this->assertSame('new', LeadStatus::withoutGlobalScopes()->where('is_default', true)->sole()->key);
     }
 
     #[Test]
@@ -103,7 +103,7 @@ class ClientLeadStageTest extends TestCase
         $base = ['name' => 'عميل', 'email' => 'a@example.com', 'status' => 'prospect'];
 
         $this->post(route('clients.store'), $base + ['pipeline' => true], $this->headers())->assertRedirect();
-        $this->assertSame($this->stage('follow_up')->id, Client::where('email', 'a@example.com')->value('lead_status_id'));
+        $this->assertSame($this->stage('new')->id, Client::where('email', 'a@example.com')->value('lead_status_id'));
 
         $this->post(route('clients.store'), ['email' => 'b@example.com'] + $base, $this->headers())->assertRedirect();
         $this->assertNull(Client::where('email', 'b@example.com')->value('lead_status_id'));
@@ -173,7 +173,7 @@ class ClientLeadStageTest extends TestCase
         $this->client()->qualify();
         $this->client();
 
-        $this->get(route('clients.index', ['qualified' => 1]), $this->headers())->assertJsonPath('props.clients.total', 1);
+        $this->get(route('clients.index', ['qualified' => 1, 'potential' => 'all']), $this->headers())->assertJsonPath('props.clients.total', 1);
     }
 
     #[Test]

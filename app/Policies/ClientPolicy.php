@@ -4,6 +4,7 @@ namespace App\Policies;
 
 use App\Models\Client;
 use App\Models\User;
+use App\Services\ClientService;
 use App\Support\Security\TenantResourceAccess;
 
 class ClientPolicy
@@ -28,7 +29,7 @@ class ClientPolicy
             return false;
         }
 
-        return TenantResourceAccess::userMayAccessClient($user, $client);
+        return TenantResourceAccess::userMayAccessClient($user, $client) && $this->mayOpenPotential($user, $client);
     }
 
     public function create(User $user): bool
@@ -42,7 +43,7 @@ class ClientPolicy
             return false;
         }
 
-        return TenantResourceAccess::userMayAccessClient($user, $client);
+        return TenantResourceAccess::userMayAccessClient($user, $client) && $this->mayOpenPotential($user, $client) && ! $client->isReadOnlyFor($user);
     }
 
     public function delete(User $user, Client $client): bool
@@ -51,7 +52,7 @@ class ClientPolicy
             return false;
         }
 
-        return TenantResourceAccess::userMayAccessClient($user, $client);
+        return TenantResourceAccess::userMayAccessClient($user, $client) && $this->mayOpenPotential($user, $client) && ! $client->isReadOnlyFor($user);
     }
 
     public function restore(User $user, Client $client): bool
@@ -79,6 +80,18 @@ class ClientPolicy
             return false;
         }
 
-        return TenantResourceAccess::userMayAccessClient($user, $client);
+        return TenantResourceAccess::userMayAccessClient($user, $client) && $this->mayOpenPotential($user, $client) && ! $client->isReadOnlyFor($user);
+    }
+
+    /** «عميل محتمل» يحتاج صلاحيته حتى بالرابط المباشر؛ صاحب المرحلة المفتوحة وحساب البوابة (سجله) مستثنيان. */
+    private function mayOpenPotential(User $user, Client $client): bool
+    {
+        if ($user->isSuperAdminOrAdmin() || $user->isPortalClient() || $user->can('clients.potential.view')) {
+            return true;
+        }
+        $potential = Client::query()->whereKey($client->id);
+        ClientService::applyBucket($potential, '1');
+
+        return ! $potential->exists() || $client->assignments()->whereNull('completed_at')->where('user_id', $user->id)->exists();
     }
 }

@@ -10,6 +10,9 @@ use Illuminate\Database\Eloquent\SoftDeletes;
 
 class Contract extends Model
 {
+    /** عقد موقّع من العميل. */
+    public const SIGNED_STATUSES = ['active', 'completed'];
+
     use BelongsToTenant, SoftDeletes;
 
     protected $fillable = [

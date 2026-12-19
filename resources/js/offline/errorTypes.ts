@@ -94,8 +94,8 @@ export const ERROR_TYPE_META: Record<ErrorType, ErrorTypeMeta> = {
     ],
   },
   [ERROR_TYPES.PERMISSION_DENIED]: {
-    title: 'غير مصرح لك بهذا الإجراء',
-    description: 'ليس لديك صلاحية الوصول إلى هذا المورد.',
+    title: 'لا تملك صلاحية الوصول',
+    description: 'هذه الصفحة أو العملية غير متاحة لحسابك. إذا كنت تحتاجها لأداء عملك، تواصل مع مدير النظام لتفعيل الصلاحية.',
     icon: 'tabler-lock-off',
     steps: [STEPS.checkPermissions, STEPS.contactAdmin].map((s, i) => ({ ...s, order: i + 1 })),
     actions: [

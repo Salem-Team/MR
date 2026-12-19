@@ -707,6 +707,28 @@ return Application::configure(basePath: dirname(__DIR__))
                     }
                 }
 
+                // ——— abort(403): نفس شاشة «غير مسموح» الموحّدة (مع بقاء الحالة 403) ———
+                if (! $wantsJson && $exception instanceof \Symfony\Component\HttpKernel\Exception\HttpException
+                    && $exception->getStatusCode() === 403
+                    && ! $exception instanceof \Symfony\Component\HttpKernel\Exception\AccessDeniedHttpException) {
+                    // رسالة abort العربية تشرح السبب؛ غيرها يُستبدل بالنص الموحّد.
+                    $reason = preg_match('/\p{Arabic}/u', $msg) ? $msg : null;
+                    try {
+                        if ($method !== 'GET' && $request->header('X-Inertia')) {
+                            // لا نرمي ما كتبه المستخدم في النموذج: نرجعه برسالة.
+                            return redirect()->back(303)->with('error', $reason ?? 'ليس لديك صلاحية تنفيذ هذا الإجراء.');
+                        }
+
+                        return \Inertia\Inertia::render('errors/UnifiedErrorPage', array_filter([
+                            'type' => 'permission_denied',
+                            'message' => $reason,
+                            'statusCode' => 403,
+                        ]))->toResponse($request)->setStatusCode(403);
+                    } catch (\Throwable $e) {
+                        return $response;
+                    }
+                }
+
                 // ——— 403: NO $request->user() — Inertia يحصل على 403 موحّد؛ غير ذلك JSON أو إعادة توجيه ———
                 if ($exception instanceof \Illuminate\Auth\Access\AuthorizationException
                     || $exception instanceof \Symfony\Component\HttpKernel\Exception\AccessDeniedHttpException) {
@@ -720,7 +742,6 @@ return Application::configure(basePath: dirname(__DIR__))
                         if ($request->header('X-Inertia')) {
                             return \Inertia\Inertia::render('errors/UnifiedErrorPage', [
                                 'type' => 'permission_denied',
-                                'message' => 'عذراً، ليس لديك الصلاحية للوصول إلى هذه الصفحة.',
                                 'statusCode' => 403,
                             ])->toResponse($request)->setStatusCode(403);
                         }

@@ -71,6 +71,21 @@ class ClientShowAssignmentsTest extends TestCase
     }
 
     #[Test]
+    public function rows_closed_by_rewind_are_flagged_returned(): void
+    {
+        $c = $this->client();
+        $this->row($c, 'data', null, true);
+        $this->row($c, 'booking', null, true);
+        $this->row($c, 'data', null, true);
+        $this->row($c, 'offer', null, true)->update(['meta' => ['sent_to_client' => true]]);
+        $this->row($c, 'booking', null);
+
+        $p = $this->props($this->user('admin'), $c);
+
+        $this->assertSame([false, true, false, false, false], array_column($p['workflow']['assignments'], 'returned'));
+    }
+
+    #[Test]
     public function old_client_exposes_can_start_journey_for_admin_only(): void
     {
         $c = $this->client();
@@ -108,7 +123,7 @@ class ClientShowAssignmentsTest extends TestCase
     public function show_documents_hide_finance_files_from_money_blind_role(): void
     {
         $c = $this->client();
-        foreach (['2d' => 'تصميم', 'تسعير' => 'عرض', 'العرض والعقد' => 'عقد'] as $type => $name) {
+        foreach (['2d' => 'تصميم', 'تسعير' => 'عرض', 'العرض' => 'عقد'] as $type => $name) {
             \App\Models\ClientDocument::create(['tenant_id' => $c->tenant_id, 'client_id' => $c->id, 'name' => $name, 'filename' => $name.'.pdf', 'original_filename' => $name.'.pdf', 'file_path' => 'x/'.$name.'.pdf', 'file_size' => 1, 'mime_type' => 'application/pdf', 'file_type' => $type, 'uploaded_by' => $this->user('admin')->id]);
         }
 

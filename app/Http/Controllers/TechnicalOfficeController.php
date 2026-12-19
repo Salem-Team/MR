@@ -45,8 +45,10 @@ class TechnicalOfficeController extends Controller
         $q = trim((string) $request->query('q'));
 
         $requests = ClientAssignment::query()->with('client')
-            ->whereNull('completed_at')->where('stage', 'materials')
-            ->when(! $user->isSuperAdminOrAdmin(), fn ($b) => $b->where('user_id', $user->id))
+            ->whereNull('completed_at')
+            // غير الأدمن: الخامات، ومعها أي مرحلة مضافة (غير أساسية) يمسكها
+            ->when($user->isSuperAdminOrAdmin(), fn ($b) => $b->where('stage', 'materials'), fn ($b) => $b->where('user_id', $user->id)
+                ->whereNotIn('stage', array_diff(array_keys(ClientWorkflowService::STAGES), ['materials'])))
             ->when($q !== '', fn ($b) => $b->where(fn ($w) => $w
                 ->whereHas('client', fn ($c) => $c->where('name', 'like', "%{$q}%")->orWhere('phone', 'like', "%{$q}%"))
                 ->orWhereHas('client.materials', fn ($m) => $m->where('name', 'like', "%{$q}%"))))
@@ -354,8 +356,15 @@ class TechnicalOfficeController extends Controller
     public function show(Request $request, Client $client): InertiaResponse
     {
         $user = $request->user();
-        $this->guard($client, $user);
+        // يفتح الصفحة أيضاً من يمسك مرحلة أخرى (للرفع والملاحظة)؛ الخامات تبقى خلف guard()
+        $workflow = app(ClientWorkflowService::class);
+        $held = $workflow->heldStages($client, $user);
+        if ($held === []) {
+            $this->guard($client, $user);
+        }
         $blind = $user->isMoneyBlind();
+        $heldStages = array_map(fn (string $k) => ['key' => $k, 'label' => ClientWorkflowService::logLabel($client->tenant_id, $k)], $held);
+        $openStage = $client->assignments()->whereNull('completed_at')->latest('id')->value('stage');
 
         $materials = $client->materials()->with('warehouse:id,name')->orderBy('id')->get()->map(fn (ClientMaterial $m) => [
             'id' => $m->id, 'name' => $m->name, 'spec' => $m->spec, 'quantity' => (float) $m->quantity, 'unit' => $m->unit,
@@ -367,15 +376,16 @@ class TechnicalOfficeController extends Controller
 
         // بعد اعتماد العميل: المكتب الفني يرى نسخة 2D المعتمدة فقط (العملاء القدامى بلا اعتماد يرون الكل)
         $approved = ClientDocument::query()->where('client_id', $client->id)->where('file_type', '2d')->where('review_status', 'approved')->max('id');
-        $docs = ClientDocument::query()->where('client_id', $client->id)->whereIn('file_type', self::FILE_TYPES)->latest('id')->get()
+        $docs = ClientDocument::query()->where('client_id', $client->id)->whereIn('file_type', [...self::FILE_TYPES, ...array_column($heldStages, 'label')])->latest('id')->get()
             ->reject(fn ($d) => $approved && $d->file_type === '2d' && $d->id !== (int) $approved)
             ->map(fn ($d) => ['id' => $d->id, 'name' => $d->name, 'file_type' => $d->id === (int) $approved ? '2D معتمد' : $d->file_type, 'url' => $d->download_url]);
 
         $activities = ClientActivity::query()->where('client_id', $client->id)
-            ->whereIn('action', self::ACTIVITY_ACTIONS)
-            ->when($blind, fn ($b) => $b->where('description', 'not like', '%العرض والعقد%'))
+            ->where(fn ($b) => $b->whereIn('action', self::ACTIVITY_ACTIONS)
+                ->orWhere(fn ($n) => $n->where('action', 'stage_note')->whereIn('new_value', $held)))
+            ->when($blind, fn ($b) => $b->where('description', 'not like', '%«'.ClientWorkflowService::LABELS['offer'].'»%'))
             ->latest('id')->limit(50)->get()
-            ->map(fn ($a) => ['id' => $a->id, 'description' => $a->description, 'created_at' => $a->created_at?->toDateTimeString()]);
+            ->map(fn ($a) => ['id' => $a->id, 'description' => $a->action === 'stage_note' ? $a->old_value : $a->description, 'created_at' => $a->created_at?->toDateTimeString()]);
 
         return Inertia::render('TechnicalOffice/Review', [
             'client' => $client->only('id', 'name', 'phone', 'unit_type', 'unit_location', 'unit_finishing', 'unit_area'),
@@ -394,7 +404,9 @@ class TechnicalOfficeController extends Controller
                 'unavailable' => $materials->where('availability', 'unavailable')->count(),
             ],
             'supplyOrders' => $orders,
-            'canComplete' => $materials->isNotEmpty() && ! $materials->contains(fn ($m) => $m['availability'] !== 'available' && ! $m['supply_order_id']),
+            'heldStages' => $heldStages,
+            'canFinishStage' => $openStage !== 'materials' && in_array($openStage, $held, true),
+            'canComplete' => $openStage === 'materials' && $materials->isNotEmpty() && ! $materials->contains(fn ($m) => $m['availability'] !== 'available' && ! $m['supply_order_id']),
             'stages' => $this->stages($client, $blind),
         ]);
     }
@@ -666,8 +678,8 @@ class TechnicalOfficeController extends Controller
         ];
         if (! $blind) {
             $offer = $status('offer');
-            $stages[] = ['key' => 'offer', 'label' => 'العرض المالي', 'status' => $offer];
-            $stages[] = ['key' => 'contract', 'label' => 'العقد والتنفيذ', 'status' => $offer === 'done' ? 'current' : 'upcoming'];
+            $stages[] = ['key' => 'offer', 'label' => 'العرض', 'status' => $offer];
+            $stages[] = ['key' => 'contract', 'label' => 'التنفيذ', 'status' => $offer === 'done' ? 'current' : 'upcoming'];
         }
 
         return $stages;

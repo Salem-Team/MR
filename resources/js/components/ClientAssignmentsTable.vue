@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { router, useForm } from '@inertiajs/vue3'
-import { computed, nextTick, ref, watch } from 'vue'
+import { computed, nextTick, onMounted, ref, watch } from 'vue'
 import AssigneePicker from '@/components/AssigneePicker.vue'
 import DesignReviewChip from '@/components/DesignReviewChip.vue'
 import { usePermission } from '@/composables/usePermission'
@@ -8,11 +8,13 @@ import { assigneeIds } from '@/utils/assignees'
 import { formatDateTime, formatDateTimeSmart, toPickerDateTime } from '@/utils/date'
 import { whatsappHref } from '@/utils/phoneLinks'
 
-interface Step { key: string; label: string; can_upload?: boolean }
-interface Assignment { stage: string; user: string | null; assigned_at: string | null; completed_at: string | null; sent?: boolean }
+interface Step { key: string; label: string; role: string; last: boolean; file_type: string | null; file_types?: string[]; merged_keys?: string[]; can_upload?: boolean }
+interface Assignment { stage: string; user: string | null; assigned_at: string | null; completed_at: string | null; sent?: boolean; returned?: boolean }
 interface Doc { id: number; name: string; file_type: string | null; mime_type: string | null; download_url: string; formatted_file_size: string; version?: number | null; review_status?: 'approved' | 'revision' | null; review_note?: string | null; can_review?: boolean }
 
 const props = defineProps<{
+  stageAdmin?: { roles: Array<{ value: string; title: string }>; removed: Array<{ key: string; label: string }>; can?: { add?: boolean; edit?: boolean; delete?: boolean; merge?: boolean } } | null
+  history?: Array<{ id: number; title: string; description?: string | null; meta: string }> | null
   clientId: number
   steps: Step[]
   assignments: Assignment[]
@@ -24,8 +26,11 @@ const props = defineProps<{
   assigneeId?: number | null
   helperIds?: number[]
   documents?: Doc[]
-  offerReady?: { quote: boolean; contract: boolean } | null
+  offerReady?: { quote: boolean } | null
   visitAt?: string | null
+  visitLocation?: string | null
+  canSetLocation?: boolean
+  stageNotes?: Array<{ id: number; stage: string; note: string; user: string | null; created_at: string | null }>
   meeting?: { meeting_at?: string | null; cost_type?: string | null; notes?: string | null; can_record: boolean } | null
   visitFee?: { recorded: boolean; confirmed: boolean; free: boolean; amount: number | null; can_record: boolean; can_waive: boolean } | null
   price3d?: { recorded: boolean; paid: boolean; amount: number | null; can_record: boolean } | null
@@ -43,14 +48,24 @@ const openTab = (tab: string) => {
 }
 
 // المراحل المعروضة هي visible_stages فقط؛ آخر صف لكل مرحلة هو الحالي
-const rows = computed(() => props.steps.filter(s => props.visibleStages.includes(s.key)).map((s, i, steps) => {
-  const a = [...props.assignments].reverse().find(x => x.stage === s.key) ?? null
-  // عملاء تجاوزوا مرحلة قبل إضافتها (الاجتماع و3D): لا تُعرض كمرحلة منتظرة ولا يرجع إليها زر «السابقة»
-  const skipped = !a && ['design2d', 'meeting', 'price3d', 'design3d'].includes(s.key) && steps.slice(i + 1).some(n => props.assignments.some(x => x.stage === n.key))
-  const status = skipped ? 'skipped' : !a ? 'pending' : a.completed_at ? 'done' : 'open'
+const rows = computed(() => {
+  const steps = props.steps.filter(s => props.visibleStages.includes(s.key))
+  const lastOf = (key: string) => [...props.assignments].reverse().find(x => x.stage === key) ?? null
+  const openIndex = steps.findIndex((s) => {
+    const a = lastOf(s.key)
 
-  return { ...s, a, status }
-}))
+    return a && !a.completed_at
+  })
+
+  return steps.map((s, i) => {
+    const a = lastOf(s.key)
+    // مرحلة مرّ العميل من مكانها دون صف (أضيفت أو نُقلت بعده): لا تُعرض منتظرة ولا يرجع إليها زر «السابقة»
+    const skipped = !a && (openIndex >= 0 ? i < openIndex : steps.slice(i + 1).some(n => lastOf(n.key)))
+    const status = skipped ? 'skipped' : !a ? 'pending' : a.returned ? 'returned' : a.completed_at ? 'done' : 'open'
+
+    return { ...s, a, status }
+  })
+})
 const openRow = computed(() => rows.value.find(r => r.status === 'open') ?? null)
 const prevStage = computed(() => {
   const i = rows.value.findIndex(r => r.status === 'open')
@@ -58,36 +73,45 @@ const prevStage = computed(() => {
   return i > 0 ? rows.value.slice(0, i).reverse().find(r => r.status !== 'skipped') ?? null : null
 })
 
-const statusMeta: Record<string, { text: string; color: string }> = {
-  pending: { text: 'لم تبدأ', color: 'secondary' },
-  open: { text: 'جارية', color: 'warning' },
-  done: { text: 'منتهية', color: 'success' },
-  skipped: { text: 'لم تمر بها', color: 'secondary' },
+const statusMeta: Record<string, { text: string; color: string; icon: string }> = {
+  pending: { text: 'لم تبدأ', color: 'secondary', icon: 'tabler-clock' },
+  open: { text: 'جارية', color: 'warning', icon: 'tabler-progress' },
+  done: { text: 'مكتملة', color: 'success', icon: 'tabler-circle-check' },
+  skipped: { text: 'لم تمر بها', color: 'secondary', icon: 'tabler-player-skip-forward' },
+  returned: { text: 'اترجّعت', color: 'error', icon: 'tabler-arrow-back-up' },
 }
+const stageIcons: Record<string, string> = { data: 'tabler-id', booking: 'tabler-calendar-event', visit: 'tabler-helmet', design2d: 'tabler-ruler-2', meeting: 'tabler-users', price3d: 'tabler-stack-2', design3d: 'tabler-cube', materials: 'tabler-calculator', offer: 'tabler-file-text' }
 
-// فلتر المرحلة: «الكل» يعرض الصف الحالي لكل مرحلة، واختيار مرحلة يعرض كل خطواتها بالترتيب
-const stageFilter = ref('all')
-const stepsCount = (stage: string) => props.assignments.filter(a => a.stage === stage).length
-const shownRows = computed(() => {
-  const r = rows.value.find(x => x.key === stageFilter.value)
-  if (!r)
-    return rows.value.map(x => ({ ...x, latest: true }))
-  const history = props.assignments.filter(a => a.stage === r.key)
-  if (!history.length)
-    return [{ ...r, latest: true }]
+const counted = computed(() => rows.value.filter(r => r.status !== 'skipped'))
+const doneCount = computed(() => counted.value.filter(r => r.status === 'done').length)
+const percent = computed(() => counted.value.length ? Math.round(doneCount.value / counted.value.length * 100) : 0)
 
-  return history.map((a, i) => ({ ...r, a, status: a.completed_at ? 'done' : 'open', latest: i === history.length - 1 }))
-})
+// البطاقة المختارة؛ الافتراضي المرحلة المفتوحة، ويعود إليها عند تغيرها
+const picked = ref<string | null>(null)
+watch(() => openRow.value?.key, () => { picked.value = null })
+const current = computed(() => rows.value.find(r => r.key === picked.value)
+  ?? openRow.value
+  ?? [...rows.value].reverse().find(r => r.status === 'done')
+  ?? rows.value[0]
+  ?? null)
+// صفوف المرحلة كلها (تتعدد بعد الإرجاع)
+const attempts = computed(() => props.assignments.filter(a => a.stage === current.value?.key))
+
+const showAllHistory = ref(false)
+const shownHistory = computed(() => showAllHistory.value ? props.history ?? [] : (props.history ?? []).slice(0, 4))
 
 const busy = ref(false)
 const error = ref('')
 // التنبيه أعلى البطاقة وقد يكون الزر المضغوط أسفلها
 const errorAlert = ref()
 watch(error, value => value && nextTick(() => errorAlert.value?.$el?.scrollIntoView({ behavior: 'smooth', block: 'center' })))
-const post = (name: string, data: Record<string, unknown> = {}, done?: () => void) => {
+const post = (name: string, data: Record<string, unknown> = {}, done?: () => void, method: 'post' | 'put' | 'delete' = 'post') => {
   busy.value = true
   error.value = ''
-  router.post(`/leads/${props.clientId}/workflow/${name}`, data, {
+  router.visit(`/leads/${props.clientId}/workflow/${name}`, {
+    method,
+    data: data as any,
+    preserveState: true,
     preserveScroll: true,
     onSuccess: done,
     onError: (e) => { error.value = Object.values(e)[0] as string },
@@ -129,15 +153,21 @@ const openReassign = () => {
 }
 
 const offerSent = () => {
-  if (confirm('سيتم إرسال عرض السعر والعقد إلى بريد العميل. متابعة؟'))
+  if (confirm('سيتم إرسال عرض السعر إلى بريد العميل. متابعة؟'))
     post('offer-sent')
 }
-const offerMissing = computed(() => !props.offerReady?.quote || !props.offerReady?.contract)
+const offerMissing = computed(() => !props.offerReady?.quote)
 
 // ملفات المرحلة: المعاينة فيديو/كروكي، 2D نوعه '2d' (كما يشترط الخادم)، والباقي باسم المرحلة؛ الخادم يحجب الملفات المالية
 const visitTypes = ['فيديو', 'رسم كروكي']
-const stageTypes = (stage: string) => stage === 'visit' ? visitTypes : stage === 'design2d' ? ['2d'] : [props.steps.find(s => s.key === stage)?.label ?? '']
-const filesOf = (stage: string) => (props.documents ?? []).filter(d => stageTypes(stage).includes(d.file_type ?? ''))
+const stageTypes = (stage: string) => stage === 'visit' ? visitTypes : stage === 'design2d' ? ['2d'] : [props.steps.find(s => s.key === stage)?.file_type ?? '-']
+// المرحلة وما اندمج فيها: ملفاتها وملاحظاتها تظهر معاً
+const mergedInto = (stage: string) => [stage, ...props.steps.find(s => s.key === stage)?.merged_keys ?? []]
+const filesOf = (stage: string) => {
+  const types = [...props.steps.find(s => s.key === stage)?.file_types ?? [], ...mergedInto(stage).flatMap(stageTypes)]
+
+  return (props.documents ?? []).filter(d => types.includes(d.file_type ?? ''))
+}
 const filesFor = ref<string | null>(null)
 const canUpload = computed(() => !!props.steps.find(s => s.key === filesFor.value)?.can_upload)
 const stageFiles = computed(() => filesFor.value ? filesOf(filesFor.value) : [])
@@ -163,6 +193,8 @@ function removeDoc(doc: Doc) {
 }
 
 // رد العميل على آخر نسخة تصميم (2D أو 3D)؛ can_review من الخادم
+const isImage = (d: Doc) => !!d.mime_type?.startsWith('image/')
+const docIcon = (d: Doc) => d.mime_type?.startsWith('video/') ? 'tabler-video' : d.mime_type === 'application/pdf' ? 'tabler-file-type-pdf' : 'tabler-file'
 const reviewDoc = computed(() => ['design2d', 'design3d'].includes(filesFor.value ?? '') ? stageFiles.value.find(d => d.can_review) ?? null : null)
 const revisionOpen = ref(false)
 const revisionNote = ref('')
@@ -178,6 +210,17 @@ function sendReview(status: 'approved' | 'revision') {
     onFinish: () => { busy.value = false },
   })
 }
+
+// ملاحظات المرحلة: الأحدث أولاً
+const notesFor = ref<string | null>(null)
+const newNote = ref('')
+const notesOf = (stage: string) => {
+  const keys = mergedInto(stage)
+
+  return (props.stageNotes ?? []).filter(n => keys.includes(n.stage))
+}
+const openNotes = (stage: string) => { notesFor.value = stage; newNote.value = ''; error.value = '' }
+const saveNote = () => post('note', { stage: notesFor.value, note: newNote.value }, () => { newNote.value = '' })
 
 const feeOpen = ref(false)
 const feeAmount = ref<number | string>('')
@@ -229,142 +272,443 @@ const openMeeting = () => {
 const saveMeeting = () => post('meeting', meetingForm.value, () => { meetingOpen.value = false })
 
 const visitInput = ref('')
+const locationInput = ref('')
+const locationOpen = ref(false)
+const openLocation = () => { locationInput.value = props.visitLocation ?? ''; error.value = ''; locationOpen.value = true }
+const saveLocation = () => post('visit-location', { visit_location: locationInput.value }, () => { locationOpen.value = false })
+// رابط الخريطة كما هو، وأي نص آخر يُبحث عنه؛ لا يُفتح إلا http/https
+const locationHref = computed(() => {
+  const v = props.visitLocation?.trim() ?? ''
+
+  return /^https?:\/\//i.test(v) ? v : `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(v)}`
+})
 // لقطة للمرحلة وقت الفتح: بعد الحفظ تتغير openRow والنافذة لسه بتقفل
 const confirmRow = ref<typeof openRow.value>(null)
-const openConfirm = () => { confirmRow.value = openRow.value; error.value = ''; confirmOpen.value = true }
-const complete = () => post('complete', { stage: confirmRow.value?.key, ...(confirmRow.value?.key === 'booking' ? { visit_at: visitInput.value } : {}) },() => { confirmOpen.value = false })
+const openConfirm = () => { confirmRow.value = openRow.value; locationInput.value = props.visitLocation ?? ''; error.value = ''; confirmOpen.value = true }
+const complete = () => post('complete', { stage: confirmRow.value?.key, ...(confirmRow.value?.key === 'booking' ? { visit_at: visitInput.value, visit_location: locationInput.value } : {}) },() => { confirmOpen.value = false })
 const reassign = () => post('reassign', { user_id: newUsers.value[0], helper_ids: newUsers.value.slice(1) }, () => { reassignOpen.value = false })
 const rewind = () => post('rewind', { stage: prevStage.value?.key }, () => { rewindOpen.value = false })
+
+// إدارة المراحل: الخادم يحدد المسموح في stageAdmin.can (التعديل يشمل الترتيب)
+const can = computed(() => props.stageAdmin?.can ?? {})
+const stageActions = [
+  { mode: 'add', title: 'إضافة مرحلة جديدة', icon: 'tabler-plus' },
+  { mode: 'edit', title: 'تعديل المرحلة', icon: 'tabler-pencil' },
+  { mode: 'order', title: 'تغيير ترتيب المراحل', icon: 'tabler-arrows-sort' },
+  { mode: 'merge', title: 'دمج مرحلة', icon: 'tabler-arrows-join' },
+  { mode: 'delete', title: 'حذف مرحلة', icon: 'tabler-trash' },
+] as const
+type StageMode = typeof stageActions[number]['mode']
+const menuActions = computed(() => stageActions.filter(a => ({
+  add: false,
+  edit: can.value.edit,
+  order: can.value.edit,
+  merge: can.value.delete && can.value.merge,
+  delete: can.value.delete,
+})[a.mode]))
+const stageDialog = ref<StageMode | null>(null)
+const removing = computed(() => stageDialog.value === 'delete' || stageDialog.value === 'merge')
+const stageTitle = computed(() => stageActions.find(a => a.mode === stageDialog.value)?.title ?? '')
+const stageForm = ref({ key: '', name: '', role: null as string | null, merge_into: null as string | null })
+const order = ref<string[]>([])
+const stageName = (key: string) => props.steps.find(s => s.key === key)?.label ?? ''
+const isCustom = (key: string) => !props.steps.find(s => s.key === key)?.file_type
+const pickStage = (key: string) => {
+  const s = props.steps.find(x => x.key === key)
+
+  stageForm.value = { key, name: s?.label ?? '', role: s?.role ?? null, merge_into: null }
+  error.value = ''
+}
+const openStageDialog = (mode: StageMode) => {
+  const selected = current.value?.key ?? 'data'
+  if (mode === 'add')
+    stageForm.value = { key: '', name: '', role: null, merge_into: null }
+  else
+    pickStage(mode === 'delete' || mode === 'merge' ? '' : selected) // لا يُحذف شيء دون اختيار صريح
+  order.value = props.steps.map(s => s.key)
+  error.value = ''
+  stageDialog.value = mode
+}
+const stageChoices = computed(() => props.steps.filter(s => !removing.value || s.key !== 'data').map(s => ({ value: s.key, title: s.label })))
+const mergeChoices = computed(() => props.steps.filter(s => s.key !== stageForm.value.key).map(s => ({ value: s.key, title: s.label })))
+// البيانات ثابتة في المقدمة
+const move = (from: number, to: number) => {
+  if (from < 1 || to < 1 || to >= order.value.length || from === to)
+    return
+  order.value.splice(to, 0, ...order.value.splice(from, 1))
+}
+const dragFrom = ref(0)
+// سحب كارت المرحلة في الشريط يحفظ الترتيب مباشرة
+const dragKey = ref('')
+const dropStage = (key: string) => {
+  order.value = props.steps.map(s => s.key)
+  const from = order.value.indexOf(dragKey.value)
+  const to = order.value.indexOf(key)
+
+  dragKey.value = ''
+  if (from < 1 || to < 1 || from === to || busy.value)
+    return
+  move(from, to)
+  post('stages/order', { keys: order.value }, closeStage)
+}
+const closeStage = () => { stageDialog.value = null }
+const saveStage = () => {
+  const { key, name, role, merge_into } = stageForm.value
+  if (stageDialog.value === 'add')
+    post('stages', { name, role }, closeStage)
+  else if (stageDialog.value === 'edit')
+    post(`stages/${key}`, { name, role }, closeStage, 'put')
+  else if (removing.value)
+    post(`stages/${key}`, merge_into ? { merge_into } : {}, closeStage, 'delete')
+  else
+    post('stages/order', { keys: order.value }, closeStage)
+}
+const restoreStage = (key: string) => post('stages', { key }, closeStage)
+
+// الشريط قد يفيض: نمرره أفقياً فقط حتى تظهر المرحلة الحالية دون تحريك الصفحة
+const strip = ref<HTMLElement>()
+const revealOpen = () => nextTick(() => {
+  const card = strip.value?.querySelector('[aria-current="step"]')
+  if (!card)
+    return
+  const a = card.getBoundingClientRect()
+  const b = strip.value!.getBoundingClientRect()
+
+  strip.value!.scrollBy({ left: a.left + a.width / 2 - b.left - b.width / 2 })
+})
+onMounted(revealOpen)
+watch(() => openRow.value?.key, revealOpen)
 </script>
 
 <template>
-  <VCard>
-    <VCardItem title="رحلة العميل">
-      <template #append>
-        <div class="d-flex flex-wrap gap-2">
-          <VBtn v-if="canStartJourney" color="primary" size="small" prepend-icon="tabler-player-play" :loading="busy" @click="post('start')">
-            ابدأ الرحلة
-          </VBtn>
-          <template v-if="openRow">
-            <VBtn v-if="canWorkflow" color="success" size="small" prepend-icon="tabler-check" @click="openConfirm">
-              خلصت
+  <div class="journey d-flex flex-column gap-4">
+    <VCard variant="outlined" class="panel">
+      <VCardText>
+        <div class="d-flex flex-wrap align-center justify-space-between gap-2 mb-2">
+          <div>
+            <h3 class="text-h6 text-primary font-weight-bold">
+              تقدم الرحلة
+            </h3>
+            <span class="text-body-2 text-medium-emphasis">{{ doneCount }} من {{ counted.length }} مراحل مكتملة</span>
+          </div>
+          <div class="d-flex align-center gap-3">
+            <VBtn v-if="canStartJourney" color="primary" prepend-icon="tabler-player-play" :loading="busy" @click="post('start')">
+              ابدأ الرحلة
             </VBtn>
-            <VBtn v-if="isAdmin" variant="tonal" size="small" prepend-icon="tabler-user-edit" @click="openReassign">
-              تغيير المسؤول
-            </VBtn>
-            <VBtn v-if="isAdmin && prevStage" variant="tonal" color="warning" size="small" prepend-icon="tabler-arrow-back-up" @click="rewindOpen = true; error = ''">
-              رجوع للمرحلة السابقة
-            </VBtn>
-          </template>
+            <span class="text-h4 font-weight-bold text-primary">{{ percent }}%</span>
+          </div>
         </div>
-      </template>
-    </VCardItem>
+        <VProgressLinear :model-value="percent" color="primary" class="progress" height="10" rounded aria-label="تقدم الرحلة" />
+      </VCardText>
+    </VCard>
 
-    <VCardText>
-      <VChipGroup v-model="stageFilter" mandatory column class="mb-3" aria-label="فلترة حسب المرحلة">
-        <VChip value="all" size="small" filter color="primary">
-          الكل
-        </VChip>
-        <VChip v-for="r in rows" :key="r.key" :value="r.key" size="small" filter :color="statusMeta[r.status].color" :variant="stageFilter === r.key ? 'elevated' : 'tonal'">
-          {{ r.label }}
-          <VBadge v-if="stepsCount(r.key)" inline :color="statusMeta[r.status].color" :content="stepsCount(r.key)" />
-        </VChip>
-      </VChipGroup>
+    <div v-if="can.add || menuActions.length" class="toolbar d-flex flex-wrap justify-space-between gap-2">
+      <VMenu v-if="menuActions.length" content-class="journey-overlay">
+        <template #activator="{ props: menuProps }">
+          <VBtn v-bind="menuProps" variant="outlined" color="primary" prepend-icon="tabler-settings" append-icon="tabler-chevron-down">
+            إدارة المراحل
+          </VBtn>
+        </template>
+        <VList>
+          <VListItem v-for="a in menuActions" :key="a.mode" :title="a.title" :prepend-icon="a.icon" :base-color="a.mode === 'delete' ? 'error' : undefined" @click="openStageDialog(a.mode)" />
+        </VList>
+      </VMenu>
+      <VBtn v-if="can.add" color="primary" prepend-icon="tabler-plus" class="ms-auto" @click="openStageDialog('add')">
+        إضافة مرحلة
+      </VBtn>
+    </div>
 
-      <VAlert ref="errorAlert" v-if="error && !confirmOpen && !reassignOpen && !rewindOpen && !feeOpen && !meetingOpen && !priceOpen" type="error" variant="tonal" density="compact" class="mb-3" role="alert">
-        {{ error }}
-      </VAlert>
+    <VAlert ref="errorAlert" v-if="error && !confirmOpen && !reassignOpen && !rewindOpen && !feeOpen && !meetingOpen && !priceOpen && !stageDialog" type="error" variant="tonal" density="compact" role="alert">
+      {{ error }}
+    </VAlert>
 
-      <VTable density="comfortable" class="no-sticky-actions-col">
-        <thead>
-          <tr>
-            <th>المرحلة</th>
-            <th>المسؤول</th>
-            <th>تاريخ الإسناد</th>
-            <th>تاريخ الإنجاز</th>
-            <th>الحالة</th>
-            <th>الملفات</th>
-          </tr>
-        </thead>
-        <tbody>
-          <tr v-for="(r, i) in shownRows" :key="`${r.key}-${i}`">
-            <td class="font-weight-medium">
-              {{ r.label }}
-              <div v-if="visitAt && (r.key === 'booking' || r.key === 'visit')" class="text-caption text-primary">
-                موعد المعاينة: {{ formatDateTimeSmart(visitAt) }}
+    <ol ref="strip" class="stages" aria-label="مراحل الرحلة">
+      <li
+        v-for="(r, i) in rows"
+        :key="r.key"
+        :class="{ 'is-done': r.status === 'done' }"
+        :draggable="!!can.edit && r.key !== 'data'"
+        @dragstart="dragKey = r.key"
+        @dragend="dragKey = ''"
+        @dragover="can.edit && dragKey && $event.preventDefault()"
+        @drop.prevent="dropStage(r.key)"
+      >
+        <button
+          type="button"
+          class="stage"
+          :class="[`stage--${r.status}`, { 'stage--selected': current?.key === r.key }]"
+          :aria-pressed="current?.key === r.key"
+          :aria-current="r.status === 'open' ? 'step' : undefined"
+          @click="picked = r.key"
+        >
+          <VAvatar size="28" class="stage__num" :color="r.status === 'done' ? 'success' : 'surface'">
+            <VIcon v-if="r.status === 'done'" icon="tabler-check" size="16" />
+            <span v-else class="text-caption font-weight-bold">{{ i + 1 }}</span>
+          </VAvatar>
+          <VIcon v-if="can.edit && r.key !== 'data'" icon="tabler-grip-vertical" size="16" class="stage__grip" />
+          <VIcon :icon="stageIcons[r.key] ?? 'tabler-flag'" size="22" class="stage__icon" />
+          <span class="stage__label text-body-2 font-weight-bold">{{ r.label }}</span>
+          <span class="stage__status text-caption" :class="`text-${statusMeta[r.status].color}`">{{ statusMeta[r.status].text }}</span>
+        </button>
+      </li>
+    </ol>
+
+    <VRow>
+      <VCol cols="12" :xl="history ? 8 : 12">
+        <VCard v-if="current" variant="outlined" class="panel">
+          <VCardText class="d-flex flex-column gap-5">
+            <div class="d-flex flex-wrap align-center gap-2">
+              <VChip :color="statusMeta[current.status].color" :prepend-icon="statusMeta[current.status].icon" variant="tonal" size="small">
+                {{ current.status === 'open' ? 'المرحلة الحالية' : statusMeta[current.status].text }}
+              </VChip>
+              <h3 class="text-h6">
+                {{ current.label }}
+              </h3>
+            </div>
+
+            <div class="tiles">
+              <div v-if="visitAt && (current.key === 'booking' || current.key === 'visit')" class="tile">
+                <span class="tile__label text-caption">موعد المعاينة</span>
+                <strong>{{ formatDateTimeSmart(visitAt) }}</strong>
               </div>
-              <div v-if="meeting?.meeting_at && r.key === 'meeting' && r.latest" class="text-caption text-primary">
-                موعد الاجتماع: {{ formatDateTimeSmart(meeting.meeting_at) }}
+              <div v-if="meeting?.meeting_at && current.key === 'meeting'" class="tile">
+                <span class="tile__label text-caption">موعد الاجتماع</span>
+                <strong>{{ formatDateTimeSmart(meeting.meeting_at) }}</strong>
               </div>
-              <div v-if="meeting?.cost_type && ['meeting', 'materials', 'offer'].includes(r.key) && r.latest" class="text-caption text-primary">
-                طريقة التسعير: {{ costTypes[meeting.cost_type] }}
+              <div v-if="meeting?.cost_type && ['meeting', 'materials', 'offer'].includes(current.key)" class="tile">
+                <span class="tile__label text-caption">طريقة التسعير</span>
+                <strong>{{ costTypes[meeting.cost_type] }}</strong>
               </div>
-              <div v-if="meeting?.notes && r.key === 'meeting' && r.latest" class="text-caption text-medium-emphasis">
+              <div class="tile">
+                <span class="tile__label text-caption">المسؤول</span>
+                <strong>{{ current.a?.user ?? '—' }}</strong>
+              </div>
+              <div class="tile">
+                <span class="tile__label text-caption">تاريخ الإسناد</span>
+                <strong>{{ current.a?.assigned_at ? formatDateTime(current.a.assigned_at) : '—' }}</strong>
+              </div>
+              <div v-if="current.a?.completed_at" class="tile">
+                <span class="tile__label text-caption">تاريخ الإنجاز</span>
+                <strong>{{ formatDateTime(current.a.completed_at) }}</strong>
+              </div>
+            </div>
+
+            <div v-if="current.key === 'visit' && (visitLocation || canSetLocation)" class="d-flex flex-wrap gap-2">
+              <VBtn v-if="visitLocation" :href="locationHref" target="_blank" rel="noopener" size="small" variant="text" color="primary" prepend-icon="tabler-map-pin">
+                لوكيشن المعاينة
+              </VBtn>
+              <VBtn v-if="canSetLocation" size="small" variant="tonal" color="primary" @click="openLocation">
+                {{ visitLocation ? 'تعديل اللوكيشن' : 'إضافة لوكيشن' }}
+              </VBtn>
+            </div>
+
+            <div v-if="current.key === 'meeting' && (meeting?.notes || meeting?.can_record)">
+              <p v-if="meeting.notes" class="text-body-2 mb-2">
                 {{ meeting.notes }}
-              </div>
-              <VBtn v-if="meeting?.can_record && r.key === 'meeting' && r.latest" size="x-small" color="primary" variant="tonal" @click="openMeeting">
+              </p>
+              <VBtn v-if="meeting.can_record" size="small" color="primary" variant="tonal" @click="openMeeting">
                 بيانات الاجتماع
               </VBtn>
-              <template v-if="r.key === 'price3d' && r.latest && price3d && (r.status === 'open' || price3d.recorded)">
-                <div class="text-caption text-medium-emphasis">
-                  {{ priceText }}
-                </div>
-                <template v-if="price3d.can_record">
-                  <VBtn size="x-small" color="primary" variant="tonal" class="me-2" @click="openPrice">
-                    {{ price3d.recorded ? 'تصحيح المبلغ' : 'تسجيل المبلغ' }}
-                  </VBtn>
-                  <VBtn v-if="price3d.recorded" size="x-small" color="success" variant="tonal" :loading="busy" @click="payPrice">
-                    استلمت المبلغ
-                  </VBtn>
-                </template>
-              </template>
-              <template v-if="r.key === 'visit' && r.latest && visitFee && (r.status === 'open' || visitFee.recorded || visitFee.free)">
-                <div class="text-caption text-medium-emphasis">
-                  {{ feeText }}
-                </div>
-                <template v-if="r.status === 'open'">
-                  <VBtn v-if="visitFee.can_record" size="x-small" color="primary" variant="tonal" class="me-2" @click="openFee">
-                    {{ visitFee.recorded ? 'تصحيح المبلغ' : 'تسجيل رسوم المعاينة' }}
-                  </VBtn>
-                  <VBtn v-if="visitFee.can_waive" size="x-small" variant="text" :loading="busy" @click="waiveFee">
-                    معاينة مجانية
-                  </VBtn>
-                </template>
-              </template>
-            </td>
-            <td>{{ r.a?.user ?? '—' }}</td>
-            <td>{{ r.a?.assigned_at ? formatDateTime(r.a.assigned_at) : '—' }}</td>
-            <td>{{ r.a?.completed_at ? formatDateTime(r.a.completed_at) : '—' }}</td>
-            <td>
-              <VChip size="x-small" :color="statusMeta[r.status].color" variant="tonal">
-                {{ statusMeta[r.status].text }}
-              </VChip>
-              <template v-if="r.key === 'offer' && r.status === 'open' && r.latest && canWorkflow">
-                <VBtn v-if="!r.a?.sent" size="x-small" color="primary" variant="tonal" class="ms-2" :disabled="offerMissing" :loading="busy" @click="offerSent">
-                  إرسال للعميل بالبريد
-                </VBtn>
-                <VChip v-else size="x-small" color="success" variant="tonal" class="ms-2">
-                  تم الإرسال
-                </VChip>
-                <VBtn v-if="whatsappHref(clientPhone)" :href="whatsappHref(clientPhone) ?? undefined" target="_blank" rel="noopener" size="x-small" color="success" variant="text" prepend-icon="tabler-brand-whatsapp" class="ms-2">
-                  واتساب
-                </VBtn>
-                <div v-if="offerMissing && !r.a?.sent" class="text-caption text-medium-emphasis">
-                  أضف عرض سعر بإجمالي أكبر من صفر وعقداً أولاً
-                </div>
-              </template>
-            </td>
-            <td>
-              <VBtn size="small" variant="text" prepend-icon="tabler-paperclip" :aria-label="`ملفات مرحلة ${r.label}`" @click="filesFor = r.key">
-                {{ filesOf(r.key).length }}
-              </VBtn>
-            </td>
-          </tr>
-        </tbody>
-      </VTable>
-    </VCardText>
+            </div>
 
-    <VDialog :model-value="!!filesFor" max-width="480" @update:model-value="filesFor = null">
+            <div v-if="current.key === 'price3d' && price3d && (current.status === 'open' || price3d.recorded)">
+              <div class="text-body-2 mb-2">
+                {{ priceText }}
+              </div>
+              <template v-if="price3d.can_record">
+                <VBtn size="small" color="primary" variant="tonal" class="me-2" @click="openPrice">
+                  {{ price3d.recorded ? 'تصحيح المبلغ' : 'تسجيل المبلغ' }}
+                </VBtn>
+                <VBtn v-if="price3d.recorded" size="small" color="success" variant="tonal" :loading="busy" @click="payPrice">
+                  استلمت المبلغ
+                </VBtn>
+              </template>
+            </div>
+
+            <div v-if="current.key === 'visit' && visitFee && (current.status === 'open' || visitFee.recorded || visitFee.free)">
+              <div class="text-body-2 mb-2">
+                {{ feeText }}
+              </div>
+              <template v-if="current.status === 'open'">
+                <VBtn v-if="visitFee.can_record" size="small" color="primary" variant="tonal" class="me-2" @click="openFee">
+                  {{ visitFee.recorded ? 'تصحيح المبلغ' : 'تسجيل رسوم المعاينة' }}
+                </VBtn>
+                <VBtn v-if="visitFee.can_waive" size="small" variant="text" :loading="busy" @click="waiveFee">
+                  معاينة مجانية
+                </VBtn>
+              </template>
+            </div>
+
+            <div v-if="current.key === 'offer' && current.status === 'open' && canWorkflow">
+              <VBtn v-if="!current.a?.sent" size="small" color="primary" variant="tonal" :disabled="offerMissing" :loading="busy" @click="offerSent">
+                إرسال للعميل بالبريد
+              </VBtn>
+              <VChip v-else size="small" color="success" variant="tonal">
+                تم الإرسال
+              </VChip>
+              <VBtn v-if="whatsappHref(clientPhone)" :href="whatsappHref(clientPhone) ?? undefined" target="_blank" rel="noopener" size="small" color="success" variant="text" prepend-icon="tabler-brand-whatsapp" class="ms-2">
+                واتساب
+              </VBtn>
+              <div v-if="offerMissing && !current.a?.sent" class="text-caption text-medium-emphasis">
+                أضف عرض سعر بإجمالي أكبر من صفر أولاً
+              </div>
+            </div>
+
+            <VRow class="section">
+              <VCol cols="12" :sm="current.file_type || filesOf(current.key).length ? 6 : 12">
+                <h4 class="text-subtitle-2 mb-2">
+                  <VIcon icon="tabler-notes" size="18" class="me-1" />
+                  ملاحظات المرحلة
+                </h4>
+                <p v-if="!notesOf(current.key).length" class="text-body-2 text-medium-emphasis">
+                  لا توجد ملاحظات بعد
+                </p>
+                <div v-for="n in notesOf(current.key).slice(0, 3)" :key="n.id" class="text-body-2 mb-1">
+                  <strong>{{ n.user ?? '—' }}:</strong> {{ n.note }}
+                </div>
+                <VBtn size="small" variant="text" prepend-icon="tabler-message-plus" :aria-label="`ملاحظات مرحلة ${current.label}`" @click="openNotes(current.key)">
+                  {{ notesOf(current.key).length ? `كل الملاحظات (${notesOf(current.key).length})` : 'إضافة' }}
+                </VBtn>
+              </VCol>
+              <VCol v-if="current.file_type || filesOf(current.key).length" cols="12" sm="6">
+                <h4 class="text-subtitle-2 mb-2">
+                  <VIcon icon="tabler-paperclip" size="18" class="me-1" />
+                  المرفقات ({{ filesOf(current.key).length }})
+                </h4>
+                <div class="d-flex flex-wrap gap-2 mb-2">
+                  <a v-for="doc in filesOf(current.key).slice(0, 3)" :key="doc.id" :href="doc.download_url" target="_blank" rel="noopener" class="thumb" :title="doc.name" :aria-label="doc.name">
+                    <img v-if="isImage(doc)" :src="doc.download_url" alt="" loading="lazy">
+                    <VIcon v-else :icon="docIcon(doc)" size="28" />
+                  </a>
+                  <button v-if="filesOf(current.key).length > 3" type="button" class="thumb" aria-label="عرض كل الملفات" @click="filesFor = current.key">
+                    +{{ filesOf(current.key).length - 3 }}
+                  </button>
+                </div>
+                <VBtn size="small" variant="text" prepend-icon="tabler-folder-open" :aria-label="`ملفات مرحلة ${current.label}`" @click="filesFor = current.key">
+                  {{ ['design2d', 'design3d'].includes(current.key) && filesOf(current.key).some(d => d.can_review) ? 'الملفات ورد العميل' : 'إدارة الملفات' }}
+                </VBtn>
+              </VCol>
+            </VRow>
+
+            <div v-if="attempts.length > 1" class="section">
+              <h4 class="text-subtitle-2 mb-1">
+                خطوات المرحلة
+              </h4>
+              <div v-for="(a, i) in attempts" :key="i" class="text-caption text-medium-emphasis">
+                {{ a.user ?? '—' }} · {{ a.assigned_at ? formatDateTime(a.assigned_at) : '—' }} · {{ a.completed_at ? `${a.returned ? 'اترجّعت' : 'أُنجزت'} ${formatDateTime(a.completed_at)}` : 'جارية' }}
+              </div>
+            </div>
+
+            <div v-if="openRow && (canWorkflow || isAdmin)" class="section d-flex flex-wrap gap-2">
+              <VBtn v-if="canWorkflow" color="primary" size="large" class="actions__main flex-grow-1" prepend-icon="tabler-check" @click="openConfirm">
+                إكمال {{ openRow.label }}
+              </VBtn>
+              <VBtn v-if="isAdmin && prevStage" variant="outlined" color="primary" size="large" class="flex-grow-1 flex-sm-grow-0" prepend-icon="tabler-arrow-back-up" @click="rewindOpen = true; error = ''">
+                رجوع للمرحلة السابقة
+              </VBtn>
+              <VBtn v-if="isAdmin" variant="outlined" color="primary" size="large" class="flex-grow-1 flex-sm-grow-0" prepend-icon="tabler-user-edit" @click="openReassign">
+                تغيير المسؤول
+              </VBtn>
+            </div>
+          </VCardText>
+        </VCard>
+      </VCol>
+
+      <VCol v-if="history" cols="12" xl="4">
+        <VCard variant="outlined" class="panel">
+          <VCardText>
+            <h3 class="text-subtitle-1 font-weight-bold mb-3">
+              <VIcon icon="tabler-history" size="20" class="me-1" />
+              سجل الإجراءات
+            </h3>
+            <p v-if="!history.length" class="text-body-2 text-medium-emphasis">
+              لا توجد إجراءات بعد
+            </p>
+            <VTimeline v-else side="end" align="start" density="compact" truncate-line="both" :class="{ 'history-all': showAllHistory }">
+              <VTimelineItem v-for="h in shownHistory" :key="h.id" dot-color="primary" size="x-small">
+                <div class="text-body-2 font-weight-bold">{{ h.title }}</div>
+                <div v-if="h.description" class="text-body-2">{{ h.description }}</div>
+                <div class="text-caption text-medium-emphasis">{{ h.meta }}</div>
+              </VTimelineItem>
+            </VTimeline>
+            <VBtn v-if="history.length > 4" variant="text" block :append-icon="showAllHistory ? 'tabler-chevron-up' : 'tabler-chevron-down'" :aria-expanded="showAllHistory" @click="showAllHistory = !showAllHistory">
+              {{ showAllHistory ? 'عرض أقل' : 'عرض الكل' }}
+            </VBtn>
+          </VCardText>
+        </VCard>
+      </VCol>
+    </VRow>
+
+    <VDialog :model-value="!!stageDialog" content-class="journey-overlay" max-width="480" @update:model-value="closeStage">
+      <VCard :title="stageTitle">
+        <VCardText class="d-flex flex-column gap-3">
+          <template v-if="stageDialog === 'order'">
+            <p class="text-body-2 text-medium-emphasis">
+              اسحب المرحلة أو استخدم الأسهم. البيانات تبقى الأولى.
+            </p>
+            <ol class="order">
+              <li
+                v-for="(key, i) in order"
+                :key="key"
+                :draggable="i > 0"
+                class="d-flex align-center gap-2 border rounded pa-1 ps-2"
+                @dragstart="dragFrom = i"
+                @dragover.prevent
+                @drop.prevent="move(dragFrom, i)"
+              >
+                <VIcon :icon="i > 0 ? 'tabler-grip-vertical' : 'tabler-lock'" size="18" />
+                <span class="flex-grow-1">{{ i + 1 }}. {{ stageName(key) }}</span>
+                <VBtn icon="tabler-arrow-up" size="x-small" variant="text" :disabled="i < 2" :aria-label="`تقديم ${stageName(key)}`" @click="move(i, i - 1)" />
+                <VBtn icon="tabler-arrow-down" size="x-small" variant="text" :disabled="i === 0 || i === order.length - 1" :aria-label="`تأخير ${stageName(key)}`" @click="move(i, i + 1)" />
+              </li>
+            </ol>
+          </template>
+          <template v-else>
+            <VSelect v-if="stageDialog !== 'add'" :model-value="stageForm.key || null" :items="stageChoices" :label="removing ? 'المرحلة *' : 'المرحلة'" @update:model-value="pickStage" />
+            <template v-if="!removing">
+              <VTextField v-model="stageForm.name" label="اسم المرحلة *" :maxlength="60" />
+              <VSelect v-if="stageDialog === 'add' || isCustom(stageForm.key)" v-model="stageForm.role" :items="stageAdmin?.roles ?? []" label="الدور المسؤول *" />
+            </template>
+            <template v-else>
+              <p class="text-body-2">
+                حذف «{{ stageName(stageForm.key) }}» من رحلة كل العملاء؟ يبقى سجلها السابق.
+              </p>
+              <VSelect
+                v-if="can.merge"
+                v-model="stageForm.merge_into"
+                :items="mergeChoices"
+                :label="stageDialog === 'merge' ? 'دمج مع مرحلة *' : 'دمج مع مرحلة (اختياري)'"
+                :clearable="stageDialog === 'delete'"
+                hint="العملاء الواقفين فيها ينتقلوا للمرحلة المختارة، وملاحظاتها وملفاتها تظهر تحتها"
+                persistent-hint
+              />
+            </template>
+            <div v-if="stageDialog === 'add' && stageAdmin?.removed.length">
+              <div class="text-body-2 mb-2">
+                أو استعد مرحلة محذوفة:
+              </div>
+              <VChip v-for="s in stageAdmin.removed" :key="s.key" class="me-2 mb-2" prepend-icon="tabler-restore" :disabled="busy" @click="restoreStage(s.key)">
+                {{ s.label }}
+              </VChip>
+            </div>
+          </template>
+          <VAlert v-if="error" type="error" variant="tonal" density="compact" role="alert">
+            {{ error }}
+          </VAlert>
+        </VCardText>
+        <VCardActions>
+          <VBtn :color="removing ? 'error' : 'primary'" variant="elevated" :loading="busy" :disabled="(stageDialog === 'add' && (!stageForm.name.trim() || !stageForm.role)) || (stageDialog === 'edit' && !stageForm.name.trim()) || (stageDialog === 'merge' && !stageForm.merge_into) || (removing && !stageForm.key)" @click="saveStage">
+            {{ stageDialog === 'delete' ? 'حذف' : stageDialog === 'merge' ? 'دمج' : 'حفظ' }}
+          </VBtn>
+          <VSpacer />
+          <VBtn variant="text" @click="closeStage">
+            إلغاء
+          </VBtn>
+        </VCardActions>
+      </VCard>
+    </VDialog>
+
+    <VDialog :model-value="!!filesFor" content-class="journey-overlay" max-width="480" @update:model-value="filesFor = null">
       <VCard :title="`ملفات: ${steps.find(x => x.key === filesFor)?.label ?? ''}`">
         <VCardText>
           <p v-if="!stageFiles.length" class="text-body-2 text-medium-emphasis">
@@ -421,7 +765,7 @@ const rewind = () => post('rewind', { stage: prevStage.value?.key }, () => { rew
     </VDialog>
 
     <!-- persistent: the date picker renders outside the dialog, so picking a day counts as an outside click -->
-    <VDialog v-model="meetingOpen" max-width="420" persistent>
+    <VDialog v-model="meetingOpen" content-class="journey-overlay" max-width="420" persistent>
       <VCard title="اجتماع المالك">
         <VCardText class="d-flex flex-column gap-3">
           <AppDateTimePicker v-model="meetingForm.meeting_at" :config="{ enableTime: true, dateFormat: 'Y-m-d H:i' }" aria-label="موعد الاجتماع" placeholder="موعد الاجتماع" prepend-inner-icon="tabler-calendar-event" />
@@ -443,11 +787,12 @@ const rewind = () => post('rewind', { stage: prevStage.value?.key }, () => { rew
       </VCard>
     </VDialog>
 
-    <VDialog v-model="confirmOpen" max-width="420" persistent>
+    <VDialog v-model="confirmOpen" content-class="journey-overlay" max-width="420" persistent>
       <VCard title="تأكيد إنهاء المرحلة">
-        <VCardText>هل خلصت مرحلة «{{ confirmRow?.label }}»؟ {{ confirmRow?.key === 'offer' ? 'دي آخر مرحلة في رحلة العميل.' : 'سيتم نقل العميل للمرحلة التالية.' }}</VCardText>
+        <VCardText>هل خلصت مرحلة «{{ confirmRow?.label }}»؟ {{ confirmRow?.last ? 'دي آخر مرحلة في رحلة العميل.' : 'سيتم نقل العميل للمرحلة التالية.' }}</VCardText>
         <VCardText v-if="confirmRow?.key === 'booking'" class="pt-0">
           <AppDateTimePicker v-model="visitInput" :config="{ enableTime: true, dateFormat: 'Y-m-d H:i' }" aria-label="موعد المعاينة" placeholder="موعد المعاينة" prepend-inner-icon="tabler-calendar-event" />
+          <VTextField v-model="locationInput" label="لوكيشن المعاينة (رابط خرائط أو عنوان)" :maxlength="2048" prepend-inner-icon="tabler-map-pin" class="mt-3" />
         </VCardText>
         <VCardText v-if="error" class="pt-0">
           <VAlert type="error" variant="tonal" density="compact">
@@ -510,7 +855,7 @@ const rewind = () => post('rewind', { stage: prevStage.value?.key }, () => { rew
           </VBtn>
         </VCardText>
         <VCardActions>
-          <VBtn color="success" variant="elevated" :loading="busy" @click="complete">
+          <VBtn color="primary" variant="elevated" :loading="busy" @click="complete">
             تأكيد
           </VBtn>
           <VSpacer />
@@ -521,7 +866,7 @@ const rewind = () => post('rewind', { stage: prevStage.value?.key }, () => { rew
       </VCard>
     </VDialog>
 
-    <VDialog v-model="feeOpen" max-width="420">
+    <VDialog v-model="feeOpen" content-class="journey-overlay" max-width="420">
       <VCard title="رسوم المعاينة">
         <VCardText>
           <VTextField v-model="feeAmount" type="number" min="0.01" step="0.01" label="المبلغ المحصّل من العميل (ج.م) *" autofocus @keyup.enter="saveFee" />
@@ -543,7 +888,7 @@ const rewind = () => post('rewind', { stage: prevStage.value?.key }, () => { rew
       </VCard>
     </VDialog>
 
-    <VDialog v-model="priceOpen" max-width="420">
+    <VDialog v-model="priceOpen" content-class="journey-overlay" max-width="420">
       <VCard title="عرض سعر 3D">
         <VCardText>
           <VTextField v-model="priceAmount" type="number" min="0.01" step="0.01" label="المبلغ (ج.م) *" autofocus @keyup.enter="savePrice" />
@@ -565,10 +910,59 @@ const rewind = () => post('rewind', { stage: prevStage.value?.key }, () => { rew
       </VCard>
     </VDialog>
 
-    <VDialog v-model="reassignOpen" max-width="460">
+    <VDialog v-model="locationOpen" content-class="journey-overlay" max-width="480">
+      <VCard title="لوكيشن المعاينة">
+        <VCardText class="d-flex flex-column gap-3">
+          <VTextField v-model="locationInput" label="رابط خرائط أو عنوان *" :maxlength="2048" autofocus @keyup.enter="saveLocation" />
+          <VAlert v-if="error" type="error" variant="tonal" density="compact" role="alert">
+            {{ error }}
+          </VAlert>
+        </VCardText>
+        <VCardActions>
+          <VBtn color="primary" variant="elevated" :loading="busy" :disabled="!locationInput.trim()" @click="saveLocation">
+            حفظ
+          </VBtn>
+          <VSpacer />
+          <VBtn variant="text" @click="locationOpen = false">
+            إلغاء
+          </VBtn>
+        </VCardActions>
+      </VCard>
+    </VDialog>
+
+    <VDialog :model-value="!!notesFor" content-class="journey-overlay" max-width="480" @update:model-value="notesFor = null">
+      <VCard :title="`ملاحظات: ${steps.find(x => x.key === notesFor)?.label ?? ''}`">
+        <VCardText class="d-flex flex-column gap-3">
+          <VTextarea v-model="newNote" label="ملاحظة جديدة" rows="2" auto-grow :maxlength="2000" />
+          <VAlert v-if="error" type="error" variant="tonal" density="compact" role="alert">
+            {{ error }}
+          </VAlert>
+          <p v-if="!notesOf(notesFor ?? '').length" class="text-body-2 text-medium-emphasis">
+            لا توجد ملاحظات بعد
+          </p>
+          <div v-for="n in notesOf(notesFor ?? '')" :key="n.id" class="border rounded pa-2">
+            <div class="text-caption text-medium-emphasis">
+              {{ n.user ?? '—' }} · {{ n.created_at ? formatDateTime(n.created_at) : '—' }}
+            </div>
+            <div class="text-body-2" style="white-space: pre-wrap;">{{ n.note }}</div>
+          </div>
+        </VCardText>
+        <VCardActions>
+          <VBtn color="primary" variant="elevated" :loading="busy" :disabled="!newNote.trim()" @click="saveNote">
+            حفظ
+          </VBtn>
+          <VSpacer />
+          <VBtn variant="text" @click="notesFor = null">
+            إغلاق
+          </VBtn>
+        </VCardActions>
+      </VCard>
+    </VDialog>
+
+    <VDialog v-model="reassignOpen" content-class="journey-overlay" max-width="460">
       <VCard title="تغيير المسؤول">
         <VCardText>
-          <VMenu :close-on-content-click="false" location="bottom">
+          <VMenu content-class="journey-overlay" :close-on-content-click="false" location="bottom">
             <template #activator="{ props: menuProps }">
               <VTextField
                 v-bind="menuProps"
@@ -604,7 +998,7 @@ const rewind = () => post('rewind', { stage: prevStage.value?.key }, () => { rew
       </VCard>
     </VDialog>
 
-    <VDialog v-model="rewindOpen" max-width="420">
+    <VDialog v-model="rewindOpen" content-class="journey-overlay" max-width="420">
       <VCard title="رجوع للمرحلة السابقة">
         <VCardText>إرجاع العميل إلى مرحلة «{{ prevStage?.label }}»؟</VCardText>
         <VCardText v-if="error" class="pt-0">
@@ -623,5 +1017,273 @@ const rewind = () => post('rewind', { stage: prevStage.value?.key }, () => { rew
         </VCardActions>
       </VCard>
     </VDialog>
-  </VCard>
+  </div>
 </template>
+
+<style>
+/* ألوان الرحلة فقط: نعيد تعريف متغيرات Vuetify داخل المكوّن ونوافذه المنقولة خارجه */
+.journey,
+.journey [class*="v-theme--"],
+.journey-overlay,
+.journey-overlay [class*="v-theme--"] {
+  --v-theme-primary: 29, 58, 102;
+  --v-theme-on-primary: 255, 255, 255;
+  --v-theme-secondary: 100, 116, 139;
+  --v-theme-on-secondary: 255, 255, 255;
+  --v-theme-success: 21, 128, 61;
+  --v-theme-on-success: 255, 255, 255;
+  --v-theme-warning: 180, 83, 9;
+  --v-theme-on-warning: 255, 255, 255;
+  --v-theme-error: 180, 35, 24;
+  --v-theme-on-error: 255, 255, 255;
+  --j-primary-hover: #16305a;
+  --j-fill: #1d3a66;
+  --j-navy-tint: #eef3fb;
+  --j-success-tint: #ecfdf3;
+  --j-amber-tint: #fff7e6;
+  --j-border: #e3e8f0;
+  --j-muted: #64748b;
+  --j-page: #f7f9fc;
+}
+
+.v-theme--dark .journey,
+.v-theme--dark .journey [class*="v-theme--"],
+.v-theme--dark .journey-overlay,
+.v-theme--dark .journey-overlay [class*="v-theme--"] {
+  --v-theme-primary: 147, 180, 235;
+  --v-theme-on-primary: 12, 24, 46;
+  --v-theme-secondary: 165, 178, 199;
+  --v-theme-on-secondary: 12, 24, 46;
+  --v-theme-success: 74, 222, 128;
+  --v-theme-on-success: 5, 46, 22;
+  --v-theme-warning: 251, 191, 36;
+  --v-theme-on-warning: 45, 26, 3;
+  --v-theme-error: 248, 150, 140;
+  --v-theme-on-error: 50, 10, 8;
+  --j-primary-hover: #b3caf1;
+  --j-fill: #2a4d88;
+  --j-navy-tint: #1f2c47;
+  --j-success-tint: #14301f;
+  --j-amber-tint: #33270f;
+  --j-border: #3b445a;
+  --j-muted: #a5b2c7;
+  --j-page: #232a3b;
+}
+
+.journey .v-btn.bg-primary:hover,
+.journey-overlay .v-btn.bg-primary:hover {
+  background-color: var(--j-primary-hover) !important;
+}
+
+.journey .v-btn--variant-outlined {
+  border-color: var(--j-border);
+}
+</style>
+
+<style scoped>
+.panel {
+  border-color: var(--j-border);
+  border-radius: 12px;
+}
+
+.toolbar {
+  padding: 0.625rem;
+  border: 1px solid var(--j-border);
+  border-radius: 12px;
+  background: var(--j-page);
+}
+
+.progress :deep(.v-progress-linear__determinate) {
+  background: linear-gradient(to left, var(--j-fill), rgb(var(--v-theme-success))) !important;
+}
+
+.v-locale--is-ltr .progress :deep(.v-progress-linear__determinate) {
+  background: linear-gradient(to right, var(--j-fill), rgb(var(--v-theme-success))) !important;
+}
+
+.stages {
+  display: flex;
+  gap: 0.75rem;
+  overflow-x: auto;
+  padding-block: 1.125rem 0.5rem;
+  padding-inline: 0.25rem;
+  list-style: none;
+}
+
+.stages > li {
+  position: relative;
+  display: flex;
+  flex: 1 0 8.25rem;
+}
+
+/* خط الوصل بين الكارت والتالي */
+.stages > li:not(:last-child)::after {
+  position: absolute;
+  background: var(--j-border);
+  block-size: 2px;
+  content: "";
+  inline-size: 0.75rem;
+  inset-block-start: 50%;
+  inset-inline-start: 100%;
+}
+
+.stages > li.is-done:not(:last-child)::after {
+  background: rgb(var(--v-theme-success));
+}
+
+.stage {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 0.375rem;
+  inline-size: 100%;
+  padding-block: 1.25rem 0.75rem;
+  padding-inline: 1.125rem;
+  border: 1px solid var(--j-border);
+  border-radius: 12px;
+  background: rgb(var(--v-theme-surface));
+  cursor: pointer;
+  text-align: center;
+  transition: border-color 0.2s, box-shadow 0.2s;
+}
+
+.stage:hover {
+  border-color: rgb(var(--v-theme-primary));
+}
+
+.stage__icon {
+  color: rgb(var(--v-theme-primary));
+}
+
+.stage__label {
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+
+.stage__status {
+  margin-block-start: auto;
+}
+
+.stage--done {
+  border-color: rgba(var(--v-theme-success), 0.45);
+  background: var(--j-success-tint);
+}
+
+.stage--open,
+.stage--open:hover {
+  border-color: var(--j-fill);
+  background: var(--j-fill);
+  box-shadow: 0 6px 16px rgba(29, 58, 102, 25%);
+}
+
+/* كلاسات الخط تفرض لوناً داكناً على الكارت المتعبّي */
+.stage--open .stage__label,
+.stage--open .stage__icon,
+.stage--open .stage__grip {
+  color: #fff !important;
+}
+
+.stage--open .stage__status {
+  color: #fcd34d !important;
+}
+
+.stage__num {
+  position: absolute;
+  border: 2px solid var(--j-border);
+  inset-block-start: -14px;
+}
+
+.stage--open .stage__num {
+  border-color: var(--j-fill);
+  color: rgb(var(--v-theme-primary));
+}
+
+.stage--done .stage__num {
+  border-color: rgb(var(--v-theme-surface));
+}
+
+.stage__grip {
+  position: absolute;
+  cursor: grab;
+  inset-block-start: 50%;
+  inset-inline-start: 2px;
+  opacity: 0.5;
+}
+
+.stage--selected {
+  box-shadow: 0 0 0 3px rgba(var(--v-theme-primary), 0.35);
+}
+
+.stage:focus-visible {
+  outline: 3px solid rgb(var(--v-theme-primary));
+  outline-offset: 2px;
+}
+
+.tiles {
+  display: grid;
+  gap: 0.75rem;
+  grid-template-columns: repeat(auto-fit, minmax(min(11rem, 100%), 1fr));
+}
+
+.tile {
+  display: flex;
+  flex-direction: column;
+  padding-block: 0.625rem;
+  padding-inline: 0.875rem;
+  border: 1px solid var(--j-border);
+  border-radius: 10px;
+  background: var(--j-page);
+}
+
+.tile__label {
+  color: var(--j-muted);
+}
+
+.section {
+  border-block-start: 1px solid var(--j-border);
+  padding-block-start: 1.25rem;
+}
+
+/* VRow له هامش سالب؛ نبقي الخط الفاصل بعرض المحتوى */
+.section.v-row {
+  margin-block: 0;
+  padding-block-start: 0.5rem;
+}
+
+@media (max-width: 599px) {
+  .actions__main {
+    flex-basis: 100%;
+  }
+}
+
+.thumb {
+  display: flex;
+  overflow: hidden;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid var(--j-border);
+  border-radius: 8px;
+  block-size: 56px;
+  inline-size: 72px;
+}
+
+.thumb img {
+  block-size: 100%;
+  inline-size: 100%;
+  object-fit: cover;
+}
+
+.history-all {
+  max-block-size: 480px;
+  overflow-y: auto;
+}
+
+.order {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  list-style: none;
+}
+</style>

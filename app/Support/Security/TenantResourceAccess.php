@@ -26,6 +26,10 @@ final class TenantResourceAccess
      */
     public static function userMayAccessClient(User $user, Client $client): bool
     {
+        if (! $client->isVisibleTo($user)) {
+            return false;
+        }
+
         if ($user->isBranchManager()) {
             $ub = $user->branch_id;
             $cb = $client->branch_id ?? null;

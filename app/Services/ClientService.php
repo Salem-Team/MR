@@ -36,15 +36,17 @@ class ClientService
     {
         $query = Client::query()->with([
             'branch:id,name',
-            'leadStatus:id,name,color',
+            'leadStatus:id,key,name,color',
             'assignee:id,name',
             'helpers:users.id',
             'assignments:id,client_id,stage,completed_at,meta',
-        ]);
+        ])->withExists(['contracts as has_signed_contract' => fn ($q) => $q->whereIn('status', \App\Models\Contract::SIGNED_STATUSES)]);
 
         $user = $request->user();
         $branchSelectionLocked = (bool) ($user?->shouldScopeQueriesToBranch() ?? false);
         $this->applyClientIndexVisibility($query, $request);
+        $bucket = $request->query('potential');
+        self::applyBucket($query, $bucket);
 
         if ($request->filled('search')) {
             $query->search($request->get('search'));
@@ -87,11 +89,12 @@ class ClientService
             }
 
             $stage = ClientWorkflowService::currentStage($client->assignments);
-            $client->setAttribute('workflow_stage_label', $stage === 'done' ? 'مكتمل' : (ClientWorkflowService::LABELS[$stage] ?? null));
+            $client->setAttribute('workflow_stage_label', $stage === 'done' ? 'مكتمل' : ($stage ? \App\Models\WorkflowStage::label($client->tenant_id, $stage) : null));
             $client->setAttribute('visit_at', $stage === 'visit'
                 ? ($client->assignments->where('stage', 'booking')->sortBy('id')->last()?->meta['visit_at'] ?? null)
                 : null);
             $client->unsetRelation('assignments');
+            $client->setAttribute('signed', $client->has_signed_contract || $client->leadStatus?->key === 'done');
             $client->setAttribute('helper_ids', $client->helperIds());
             $client->unsetRelation('helpers');
 
@@ -100,6 +103,7 @@ class ClientService
 
         $filterBase = Client::query();
         $this->applyClientIndexVisibility($filterBase, $request);
+        self::applyBucket($filterBase, $bucket);
         $governmentEntityFilterOptions = $filterBase
             ->whereNotNull('company')
             ->where('company', '!=', '')
@@ -114,6 +118,7 @@ class ClientService
         if ($request->get('view') === 'kanban') {
             $kq = Client::query()->whereNotNull('lead_status_id');
             $this->applyClientIndexVisibility($kq, $request);
+            self::applyBucket($kq, $bucket);
             if ($request->filled('search')) {
                 $kq->search($request->get('search'));
             }
@@ -139,7 +144,7 @@ class ClientService
             ),
             // shortcut: الكانبان يعرض أول 300 عميل في المراحل؛ ارفع الحد أو فلتر بالبحث عند تجاوزه.
             'kanban_clients' => $kanbanClients,
-            'filters' => $request->only(['search', 'status', 'lead_status_id', 'qualified', 'view', 'branch_id', 'government_entity', 'segment', 'assigned_to', 'source', 'priority', 'created', 'area', 'stage', 'sort', 'direction']),
+            'filters' => $request->only(['search', 'status', 'lead_status_id', 'qualified', 'view', 'branch_id', 'government_entity', 'segment', 'assigned_to', 'source', 'priority', 'created', 'area', 'stage', 'sort', 'direction', 'potential']),
             'governmentEntityFilterOptions' => $governmentEntityFilterOptions,
             'branches' => Branch::query()
                 ->select('id', 'name')
@@ -170,6 +175,25 @@ class ClientService
         return collect(CrmOption::names('area'))->merge($engineerAreas)->filter()->unique()->values()->all();
     }
 
+    /**
+     * العميل «محتمل» حتى تصل رحلته للمعاينة؛ عملاء بلا رحلة (استيراد) عملاء عاديون.
+     * '1' = المحتملون فقط، 'all' = الجميع (روابط لوحة العملاء)، وغير ذلك = بدون المحتملين.
+     */
+    public static function applyBucket(Builder $query, mixed $bucket): void
+    {
+        if ($bucket === 'all') {
+            return;
+        }
+
+        // المحتمل = لم يتجاوز «الاتفاق على معاينة» حسب ترتيب مراحل المستأجر
+        $keys = array_keys(\App\Models\WorkflowStage::allFor(auth()->user()?->tenant_id));
+        $early = array_slice($keys, 0, array_search('booking', $keys, true) + 1);
+        $potential = fn (Builder $q) => $q->whereHas('assignments')
+            ->whereDoesntHave('assignments', fn ($a) => $a->whereNotIn('stage', $early));
+
+        (string) $bucket === '1' ? $query->where($potential) : $query->whereNot($potential);
+    }
+
     /** فلاتر لوحة الفهرس (الفهرس والتصدير)؛ القيم غير المعروفة تُتجاهل. */
     public static function applyPanelFilters(Builder $query, array $params): void
     {
@@ -192,11 +216,12 @@ class ClientService
         }
 
         $stage = (string) ($params['stage'] ?? '');
-        if (isset(ClientWorkflowService::STAGES[$stage])) {
+        if (isset(\App\Models\WorkflowStage::allFor(auth()->user()?->tenant_id)[$stage])) {
             $query->whereHas('assignments', fn ($q) => $q->whereNull('completed_at')->where('stage', $stage));
         } elseif ($stage === 'done') {
             $query->whereDoesntHave('assignments', fn ($q) => $q->whereNull('completed_at'))
-                ->whereHas('assignments', fn ($q) => $q->where('stage', 'offer')->where('meta->sent_to_client', true));
+                ->whereHas('assignments', fn ($q) => $q->where('meta->finished', true)
+                    ->orWhere(fn ($q) => $q->where('stage', 'offer')->where('meta->sent_to_client', true)));
         }
 
         $range = match ($params['created'] ?? null) {
@@ -246,6 +271,7 @@ class ClientService
         $scoped = function () use ($request): Builder {
             $query = Client::query();
             $this->applyClientIndexVisibility($query, $request);
+            self::applyBucket($query, $request->query('potential'));
 
             return $query;
         };
@@ -331,6 +357,11 @@ class ClientService
     public function getIndexStats(?Request $request = null): array
     {
         $user = $request?->user();
+
+        // حساب البوابة لا يقرأ ولا يملأ الكاش العام
+        if ($user?->isPortalClient()) {
+            return $this->computeStats(Client::query(), 'portal');
+        }
 
         if ($user && $user->shouldLimitClientsToWorkAssignments()) {
             return $this->computeStats(

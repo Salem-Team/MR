@@ -74,7 +74,7 @@ const confirmFee = (f: { id: number; client: string; amount: number }) => {
       </VTable>
     </VCard>
 
-    <VCard title="عملاء مرحلة العرض والعقد">
+    <VCard title="عملاء مرحلة العرض">
       <VTable>
         <thead>
           <tr><th>العميل</th><th>تاريخ الاستلام</th><th>المكتب الفني</th><th>طريقة التسعير</th><th>الخامات</th><th>أوامر التوريد</th></tr>

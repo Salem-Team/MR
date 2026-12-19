@@ -53,9 +53,11 @@ const money = (v: number, c = 'ج.م') => `${num(v)} ${c}`
 const share = (n: number, total: number) => (total ? Math.round((n / total) * 100) : 0)
 
 /** فلاتر اللوحة كما تفهمها قائمة العملاء، ليطابق العدد ما يراه المستخدم بعد الضغط */
-const listQuery = computed(() => Object.fromEntries(
-  Object.entries(props.filters).filter(([k, v]) => k !== 'grain' && v).map(([k, v]) => [k, String(v)]),
-))
+// أرقام اللوحة تشمل العملاء المحتملين
+const listQuery = computed(() => Object.fromEntries([
+  ...(hasPermission('clients.potential.view') ? [['potential', 'all']] : []),
+  ...Object.entries(props.filters).filter(([k, v]) => k !== 'grain' && v).map(([k, v]) => [k, String(v)]),
+]))
 function leadsHref(params: Record<string, string | number> = {}) {
   const q = new URLSearchParams({ ...listQuery.value, ...Object.fromEntries(Object.entries(params).map(([k, v]) => [k, String(v)])) })
 

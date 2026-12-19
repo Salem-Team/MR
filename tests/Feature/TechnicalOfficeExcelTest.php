@@ -322,10 +322,10 @@ class TechnicalOfficeExcelTest extends TestCase
         $sales = $this->user('sales');
         $c = $this->client($this->user('technical_office'));
         foreach (['/technical-office/import', '/technical-office/supply-orders/import', "/technical-office/{$c->id}/import"] as $url) {
-            $this->actingAs($sales, 'web')->postJson($url, ['file' => $this->upload([])])->assertForbidden();
+            $this->actingAs($sales, 'web')->postJson($url, ['file' => $this->upload([])])->assertStatus(str_contains($url, (string) $c->id) ? 404 : 403); // العميل بعد الحجز مخفي عن السيلز
         }
         foreach (['/technical-office/template', '/technical-office/supply-orders/template', "/technical-office/{$c->id}/template"] as $url) {
-            $this->actingAs($sales, 'web')->getJson($url)->assertForbidden();
+            $this->actingAs($sales, 'web')->getJson($url)->assertStatus(str_contains($url, (string) $c->id) ? 404 : 403);
         }
     }
 
