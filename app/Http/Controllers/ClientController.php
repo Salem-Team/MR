@@ -735,14 +735,17 @@ class ClientController extends Controller
         }
         ClientService::forgetIndexStatsCache();
 
-        // لا نعيده لصفحة لم تعد متاحة له (مبيعات بعد الاتفاق، المكتب الفني بعد مرحلته)
-        $done = match (true) {
+        return $this->afterStageMove($request, $client)->with('success', 'تم إنهاء المرحلة');
+    }
+
+    /** لا نعيده لصفحة لم تعد متاحة له (مبيعات بعد الاتفاق، المكتب الفني بعد مرحلته). */
+    private function afterStageMove(Request $request, Client $client): RedirectResponse
+    {
+        return match (true) {
             ! $client->isVisibleTo($request->user()) => redirect()->route('clients.index'),
             $request->user()->role === 'technical_office' => redirect('/technical-office'),
             default => back(),
         };
-
-        return $done->with('success', 'تم إنهاء المرحلة');
     }
 
     public function updateVisitLocation(Request $request, Client $client): RedirectResponse
@@ -841,7 +844,7 @@ class ClientController extends Controller
         $workflow->rewind($client, $data['stage'], auth()->user());
         ClientService::forgetIndexStatsCache();
 
-        return back()->with('success', 'تم إرجاع العميل للمرحلة');
+        return $this->afterStageMove($request, $client)->with('success', 'تم إرجاع العميل للمرحلة');
     }
 
     /** بدء الرحلة (مرحلة البيانات): للأدمن ومن يملك clients.create (المودريتور). */
@@ -999,11 +1002,12 @@ class ClientController extends Controller
             ? [ClientWorkflowService::LABELS[$k], ...match ($k) { 'visit' => ['فيديو', 'رسم كروكي'], 'design2d' => ['2d'], default => [] }]
             : [];
         $can = WorkflowStageController::abilities($user);
+        $roleTitles = \App\Models\Role::query()->get(['slug', 'name', 'name_ar'])->mapWithKeys(fn ($r) => [$r->slug => $r->name_ar ?: $r->name]);
 
         return [
             // label للعرض؛ file_type ثابت للمراحل الأساسية (null للمضافة: بلا ملفات)
             'steps' => array_map(fn (string $k) => [
-                'key' => $k, 'label' => $all[$k]['name'], 'role' => $all[$k]['role'], 'last' => $k === $last,
+                'key' => $k, 'label' => $all[$k]['name'], 'role' => $all[$k]['role'], 'role_title' => $roleTitles[$all[$k]['role']] ?? null, 'last' => $k === $last,
                 'file_type' => ClientWorkflowService::LABELS[$k] ?? null,
                 'merged_keys' => $merged[$k],
                 'file_types' => collect([$k, ...$merged[$k]])->flatMap($fileTypes)->all(),

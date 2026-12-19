@@ -8,7 +8,7 @@ import { assigneeIds } from '@/utils/assignees'
 import { formatDateTime, formatDateTimeSmart, toPickerDateTime } from '@/utils/date'
 import { whatsappHref } from '@/utils/phoneLinks'
 
-interface Step { key: string; label: string; role: string; last: boolean; file_type: string | null; file_types?: string[]; merged_keys?: string[]; can_upload?: boolean }
+interface Step { key: string; label: string; role: string; last: boolean; file_type: string | null; file_types?: string[]; merged_keys?: string[]; can_upload?: boolean; role_title?: string | null }
 interface Assignment { stage: string; user: string | null; assigned_at: string | null; completed_at: string | null; sent?: boolean; returned?: boolean }
 interface Doc { id: number; name: string; file_type: string | null; mime_type: string | null; download_url: string; formatted_file_size: string; version?: number | null; review_status?: 'approved' | 'revision' | null; review_note?: string | null; can_review?: boolean }
 
@@ -41,11 +41,6 @@ const props = defineProps<{
 }>()
 
 const emit = defineEmits<{ openTab: [tab: string] }>()
-
-const openTab = (tab: string) => {
-  confirmOpen.value = false
-  emit('openTab', tab)
-}
 
 // المراحل المعروضة هي visible_stages فقط؛ آخر صف لكل مرحلة هو الحالي
 const rows = computed(() => {
@@ -94,6 +89,14 @@ const current = computed(() => rows.value.find(r => r.key === picked.value)
   ?? [...rows.value].reverse().find(r => r.status === 'done')
   ?? rows.value[0]
   ?? null)
+// الأدمن يعيد فتح مرحلة سابقة للمفتوحة ليعيد إجراءها، ثم تسير الرحلة بالترتيب من عندها
+const canReopen = computed(() => {
+  const r = current.value
+  if (!props.isAdmin || !r || r.status === 'open' || r.status === 'pending')
+    return false
+
+  return !openRow.value || rows.value.indexOf(r) < rows.value.indexOf(openRow.value)
+})
 // صفوف المرحلة كلها (تتعدد بعد الإرجاع)
 const attempts = computed(() => props.assignments.filter(a => a.stage === current.value?.key))
 
@@ -105,34 +108,36 @@ const error = ref('')
 // التنبيه أعلى البطاقة وقد يكون الزر المضغوط أسفلها
 const errorAlert = ref()
 watch(error, value => value && nextTick(() => errorAlert.value?.$el?.scrollIntoView({ behavior: 'smooth', block: 'center' })))
-const post = (name: string, data: Record<string, unknown> = {}, done?: () => void, method: 'post' | 'put' | 'delete' = 'post') => {
+// طلب واحد يرجع هل نجح، حتى نسلسل «حفظ ثم إنهاء» على المسارات الحالية
+const send = (url: string, data: Record<string, unknown> = {}, method: 'post' | 'put' | 'delete' = 'post', fail = (m: string) => { error.value = m }) => new Promise<boolean>((resolve) => {
+  let ok = false
   busy.value = true
-  error.value = ''
-  router.visit(`/leads/${props.clientId}/workflow/${name}`, {
+  router.visit(url, {
     method,
     data: data as any,
     preserveState: true,
     preserveScroll: true,
-    onSuccess: done,
-    onError: (e) => { error.value = Object.values(e)[0] as string },
-    onFinish: () => { busy.value = false },
+    onSuccess: () => { ok = true },
+    onError: e => fail(Object.values(e)[0] as string),
+    onFinish: () => { busy.value = false; resolve(ok) },
   })
+})
+const workflow = (name: string, data: Record<string, unknown> = {}) => send(`/leads/${props.clientId}/workflow/${name}`, data)
+const post = (name: string, data: Record<string, unknown> = {}, done?: () => void, method: 'post' | 'put' | 'delete' = 'post') => {
+  error.value = ''
+  send(`/leads/${props.clientId}/workflow/${name}`, data, method).then(ok => ok && done?.())
 }
-
-// التأهيل من نفس النافذة: المسار يرجع back() فالمستخدم يفضل على رحلة العميل
-const qualify = () => {
-  busy.value = true
-  router.post(`/leads/${props.clientId}/qualify`, {}, {
-    preserveScroll: true,
-    onSuccess: () => { error.value = '' },
-    onError: (e) => { error.value = Object.values(e)[0] as string },
-    onFinish: () => { busy.value = false },
-  })
+// يتوقف عند أول خطوة تفشل، ورسالتها تظهر على الكارت
+const chain = async (...steps: Array<(() => Promise<boolean>) | false>) => {
+  error.value = ''
+  for (const step of steps) {
+    if (step && !await step())
+      return
+  }
 }
 
 // الفورم يُفتح فوق نفس الصفحة، والحفظ يحافظ على حالتها فيرجع المستخدم لرحلة العميل
 const completeData = () => {
-  confirmOpen.value = false
   error.value = ''
   router.reload({ data: { edit: 1 }, only: ['edit_form'] })
 }
@@ -140,9 +145,14 @@ const completeData = () => {
 const { hasAnyPermission } = usePermission()
 const canOpenTechnicalOffice = computed(() => hasAnyPermission(['workflow.materials.manage', 'workflow.materials.view']))
 
-const confirmOpen = ref(false)
 const reassignOpen = ref(false)
 const rewindOpen = ref(false)
+const rewindTarget = ref<{ key: string; label: string } | null>(null)
+const askRewind = (stage: { key: string; label: string } | null) => {
+  rewindTarget.value = stage
+  error.value = ''
+  rewindOpen.value = true
+}
 // أول عنصر مسؤول المرحلة والباقي مساعدين
 const newUsers = ref<number[]>([])
 const newUserNames = computed(() => newUsers.value.map(id => props.users.find(u => u.id === id)?.name ?? `موظف #${id}`).join('، '))
@@ -152,10 +162,6 @@ const openReassign = () => {
   reassignOpen.value = true
 }
 
-const offerSent = () => {
-  if (confirm('سيتم إرسال عرض السعر إلى بريد العميل. متابعة؟'))
-    post('offer-sent')
-}
 const offerMissing = computed(() => !props.offerReady?.quote)
 
 // ملفات المرحلة: المعاينة فيديو/كروكي، 2D نوعه '2d' (كما يشترط الخادم)، والباقي باسم المرحلة؛ الخادم يحجب الملفات المالية
@@ -174,12 +180,13 @@ const stageFiles = computed(() => filesFor.value ? filesOf(filesFor.value) : [])
 const visitType = ref(visitTypes[0])
 const upload = useForm({ file: null as File | null, file_type: '' })
 
-function uploadFile(event: Event) {
+const fileAccept = (stage: string) => stage === 'visit' ? 'image/*,video/*,.pdf' : '.pdf,.jpg,.jpeg,.png,.webp,.doc,.docx,.xls,.xlsx,.zip,.rar,.dwg,.dxf,.skp,.max,.3ds,.obj,.stl,.fbx,.glb'
+function uploadFile(event: Event, stage = filesFor.value) {
   const input = event.target as HTMLInputElement
-  if (!input.files?.[0] || !filesFor.value)
+  if (!input.files?.[0] || !stage)
     return
   upload.file = input.files[0]
-  upload.file_type = filesFor.value === 'visit' ? visitType.value : stageTypes(filesFor.value)[0]
+  upload.file_type = stage === 'visit' ? visitType.value : stageTypes(stage)[0]
   upload.post(`/leads/${props.clientId}/documents`, {
     preserveScroll: true,
     preserveState: true,
@@ -199,15 +206,16 @@ const reviewDoc = computed(() => ['design2d', 'design3d'].includes(filesFor.valu
 const revisionOpen = ref(false)
 const revisionNote = ref('')
 const reviewError = ref('')
+const review = (id: number | undefined, status: 'approved' | 'revision', fail?: (m: string) => void) =>
+  send(`/leads/${props.clientId}/documents/${id}/review`, { status, note: revisionNote.value }, 'post', fail)
 function sendReview(status: 'approved' | 'revision') {
-  busy.value = true
   reviewError.value = ''
-  router.post(`/leads/${props.clientId}/documents/${reviewDoc.value?.id}/review`, { status, note: revisionNote.value }, {
-    preserveScroll: true,
-    preserveState: true,
-    onSuccess: () => { revisionOpen.value = false; revisionNote.value = ''; error.value = '' },
-    onError: (e) => { reviewError.value = Object.values(e)[0] as string },
-    onFinish: () => { busy.value = false },
+  review(reviewDoc.value?.id, status, (m) => { reviewError.value = m }).then((ok) => {
+    if (ok) {
+      revisionOpen.value = false
+      revisionNote.value = ''
+      error.value = ''
+    }
   })
 }
 
@@ -222,10 +230,6 @@ const notesOf = (stage: string) => {
 const openNotes = (stage: string) => { notesFor.value = stage; newNote.value = ''; error.value = '' }
 const saveNote = () => post('note', { stage: notesFor.value, note: newNote.value }, () => { newNote.value = '' })
 
-const feeOpen = ref(false)
-const feeAmount = ref<number | string>('')
-const openFee = () => { feeAmount.value = props.visitFee?.amount ?? ''; error.value = ''; confirmOpen.value = false; feeOpen.value = true }
-const saveFee = () => post('visit-fee', { amount: feeAmount.value }, () => { feeOpen.value = false })
 const waiveFee = () => {
   if (confirm('تسجيل المعاينة مجانية؟ سيُلغى أي مبلغ مسجل لم يؤكده المحاسب.'))
     post('visit-free')
@@ -243,14 +247,6 @@ const feeText = computed(() => {
   return `رسوم المعاينة${amount}: ${f.confirmed ? 'استلمها المحاسب' : 'بانتظار تأكيد المحاسب'}`
 })
 
-const priceOpen = ref(false)
-const priceAmount = ref<number | string>('')
-const openPrice = () => { priceAmount.value = props.price3d?.amount ?? ''; error.value = ''; confirmOpen.value = false; priceOpen.value = true }
-const savePrice = () => post('price3d', { amount: priceAmount.value }, () => { priceOpen.value = false })
-const payPrice = () => {
-  if (confirm(`استلمت ${props.price3d?.amount} ج.م من العميل مقابل عرض سعر 3D؟`))
-    post('price3d-paid', { amount: props.price3d?.amount })
-}
 const priceText = computed(() => {
   const p = props.price3d
   if (!p?.recorded)
@@ -261,16 +257,6 @@ const priceText = computed(() => {
 })
 
 const costTypes: Record<string, string> = { cost_plus: 'Cost Plus', boq: 'BOQ' }
-const meetingOpen = ref(false)
-const meetingForm = ref({ meeting_at: '', cost_type: null as string | null, notes: '' })
-const openMeeting = () => {
-  meetingForm.value = { meeting_at: toPickerDateTime(props.meeting?.meeting_at), cost_type: props.meeting?.cost_type ?? null, notes: props.meeting?.notes ?? '' }
-  error.value = ''
-  confirmOpen.value = false
-  meetingOpen.value = true
-}
-const saveMeeting = () => post('meeting', meetingForm.value, () => { meetingOpen.value = false })
-
 const visitInput = ref('')
 const locationInput = ref('')
 const locationOpen = ref(false)
@@ -282,12 +268,152 @@ const locationHref = computed(() => {
 
   return /^https?:\/\//i.test(v) ? v : `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(v)}`
 })
-// لقطة للمرحلة وقت الفتح: بعد الحفظ تتغير openRow والنافذة لسه بتقفل
-const confirmRow = ref<typeof openRow.value>(null)
-const openConfirm = () => { confirmRow.value = openRow.value; locationInput.value = props.visitLocation ?? ''; error.value = ''; confirmOpen.value = true }
-const complete = () => post('complete', { stage: confirmRow.value?.key, ...(confirmRow.value?.key === 'booking' ? { visit_at: visitInput.value, visit_location: locationInput.value } : {}) },() => { confirmOpen.value = false })
 const reassign = () => post('reassign', { user_id: newUsers.value[0], helper_ids: newUsers.value.slice(1) }, () => { reassignOpen.value = false })
-const rewind = () => post('rewind', { stage: prevStage.value?.key }, () => { rewindOpen.value = false })
+const rewind = () => post('rewind', { stage: rewindTarget.value?.key }, () => { rewindOpen.value = false; picked.value = null })
+
+// ---- كارت المرحلة المفتوحة: الحقول فيه وزر واحد يحفظ ثم ينقل العميل
+const feeAmount = ref<number | string>('')
+const priceAmount = ref<number | string>('')
+const priceNote = ref('')
+const meetingForm = ref({ meeting_at: '', cost_type: null as string | null, notes: '' })
+watch([() => props.clientId, () => openRow.value?.key], () => {
+  error.value = ''
+  visitInput.value = toPickerDateTime(props.visitAt)
+  locationInput.value = props.visitLocation ?? ''
+  feeAmount.value = props.visitFee?.amount ?? ''
+  priceAmount.value = props.price3d?.amount ?? ''
+  priceNote.value = ''
+  revisionNote.value = ''
+  revisionOpen.value = false
+  meetingForm.value = { meeting_at: toPickerDateTime(props.meeting?.meeting_at), cost_type: props.meeting?.cost_type ?? null, notes: props.meeting?.notes ?? '' }
+}, { immediate: true })
+
+// يطابق الخادم: الأدمن أو مسؤول المرحلة، والمقايسة تحتاج صلاحيتها أيضاً
+const canComplete = computed(() => props.canWorkflow && (openRow.value?.key !== 'materials' || hasAnyPermission(['workflow.materials.manage', 'workflow.materials.complete'])))
+const designDoc = computed(() => {
+  const key = openRow.value?.key
+  if (key !== 'design2d' && key !== 'design3d')
+    return null
+
+  return filesOf(key).filter(d => d.file_type === stageTypes(key)[0]).sort((a, b) => (b.version ?? 0) - (a.version ?? 0))[0] ?? null
+})
+
+const finish = (extra: Record<string, unknown> = {}) => {
+  const stage = openRow.value?.key
+
+  return () => workflow('complete', { stage, ...extra })
+}
+
+interface Action { label: string; run: () => void; disabled?: boolean }
+const actions = computed<{ main?: Action; save?: Action }>(() => {
+  const stage = openRow.value
+  const can = canComplete.value
+  if (!stage)
+    return {}
+  const move = (label: string, run = () => { chain(finish()) }, disabled = false): Action | undefined => can ? { label, run, disabled } : undefined
+
+  switch (stage.key) {
+    case 'data': {
+      if (props.needsData)
+        return can ? { main: { label: 'استكمال البيانات الناقصة', run: completeData } } : {}
+
+      return { main: props.needsQualify ? move('أهّل وانتقل', () => { chain(() => send(`/leads/${props.clientId}/qualify`), finish()) }) : move('انتقل') }
+    }
+    case 'booking': {
+      if (can)
+        return { main: move('حفظ وانتقل', () => { chain(finish({ visit_at: visitInput.value, visit_location: locationInput.value })) }, !visitInput.value) }
+
+      return props.canSetLocation ? { save: { label: 'حفظ فقط', disabled: !locationInput.value.trim(), run: () => { chain(() => workflow('visit-location', { visit_location: locationInput.value })) } } } : {}
+    }
+    case 'visit': {
+      const fee = props.visitFee
+      const changed = !!fee?.can_record && Number(feeAmount.value) > 0 && (!fee.recorded || Number(feeAmount.value) !== fee.amount)
+      const record = changed && (() => workflow('visit-fee', { amount: feeAmount.value }))
+      const settled = !!fee && (fee.recorded || fee.free)
+
+      return {
+        main: move(changed || !settled ? 'تسجيل وانتقل' : 'انتقل', () => { chain(record, finish()) }, !changed && !settled),
+        save: fee?.can_record ? { label: 'حفظ فقط', disabled: !changed, run: () => { chain(record) } } : undefined,
+      }
+    }
+    case 'design2d':
+    case 'design3d': {
+      const doc = designDoc.value
+      const approved = doc?.review_status === 'approved'
+      const approve = !approved && (() => review(doc?.id, 'approved'))
+
+      return {
+        main: move(approved ? 'انتقل' : 'العميل وافق وانتقل', () => { chain(approve, finish()) }, !approved && !doc?.can_review),
+        save: !can && !approved && doc?.can_review ? { label: 'العميل وافق', run: () => { chain(approve) } } : undefined,
+      }
+    }
+    case 'meeting': {
+      const record = !!props.meeting?.can_record && (() => workflow('meeting', meetingForm.value))
+
+      return {
+        main: move('حفظ وانتقل', () => { chain(record, finish()) }, !meetingForm.value.meeting_at || !meetingForm.value.cost_type),
+        save: record ? { label: 'حفظ فقط', run: () => { chain(record) } } : undefined,
+      }
+    }
+    case 'price3d': {
+      const price = props.price3d
+      if (price?.paid)
+        return { main: move('انتقل') }
+      if (!price?.can_record)
+        return {}
+      const amount = Number(priceAmount.value)
+      const changed = amount > 0 && (!price.recorded || amount !== price.amount)
+      const note = !!priceNote.value.trim() && (async () => {
+        const ok = await workflow('note', { stage: stage.key, note: priceNote.value })
+        if (ok)
+          priceNote.value = ''
+
+        return ok
+      })
+      const record = changed && (() => workflow('price3d', { amount }))
+
+      return {
+        main: {
+          label: can ? 'استلمت وانتقل' : 'استلمت المبلغ',
+          disabled: !(amount > 0),
+          // تأكيد واحد: ينشئ دفعة حقيقية في المالية
+          run: () => {
+            if (confirm(`استلمت ${amount} ج.م من العميل مقابل عرض سعر 3D؟`))
+              chain(note, record, () => workflow('price3d-paid', { amount }), can && finish())
+          },
+        },
+        save: { label: 'حفظ فقط', disabled: !changed && !note, run: () => { chain(note, record) } },
+      }
+    }
+    case 'materials':
+      return { main: move('انتهيت وانتقل') }
+    case 'offer': {
+      if (stage.a?.sent)
+        return { main: move('إنهاء وانتقل') }
+
+      return {
+        main: move('إرسال للعميل وإنهاء', () => {
+          if (confirm('سيتم إرسال عرض السعر إلى بريد العميل وإنهاء المرحلة. متابعة؟'))
+            chain(() => workflow('offer-sent'), finish())
+        }, offerMissing.value),
+      }
+    }
+    default:
+      return { main: move('إنهاء وانتقل') }
+  }
+})
+const showAction = computed(() => {
+  const key = openRow.value?.key
+  if (!key || current.value?.key !== key)
+    return false
+
+  return canComplete.value || !!actions.value.main || !!actions.value.save
+    || (key === 'materials' && props.canWorkflow)
+    || (['visit', 'design2d', 'design3d'].includes(key) && (!!openRow.value?.can_upload || !!designDoc.value?.can_review))
+})
+
+// سجل الرحلة من صفوف المراحل (بلا مبالغ)، الأحدث أولاً
+const journeyLog = computed(() => [...props.assignments].reverse().map(a => ({ ...a, label: props.steps.find(s => s.key === a.stage)?.label ?? a.stage })))
 
 // إدارة المراحل: الخادم يحدد المسموح في stageAdmin.can (التعديل يشمل الترتيب)
 const can = computed(() => props.stageAdmin?.can ?? {})
@@ -418,10 +544,6 @@ watch(() => openRow.value?.key, revealOpen)
       </VBtn>
     </div>
 
-    <VAlert ref="errorAlert" v-if="error && !confirmOpen && !reassignOpen && !rewindOpen && !feeOpen && !meetingOpen && !priceOpen && !stageDialog" type="error" variant="tonal" density="compact" role="alert">
-      {{ error }}
-    </VAlert>
-
     <ol ref="strip" class="stages" aria-label="مراحل الرحلة">
       <li
         v-for="(r, i) in rows"
@@ -454,7 +576,7 @@ watch(() => openRow.value?.key, revealOpen)
     </ol>
 
     <VRow>
-      <VCol cols="12" :xl="history ? 8 : 12">
+      <VCol cols="12" lg="8">
         <VCard v-if="current" variant="outlined" class="panel">
           <VCardText class="d-flex flex-column gap-5">
             <div class="d-flex flex-wrap align-center gap-2">
@@ -464,6 +586,120 @@ watch(() => openRow.value?.key, revealOpen)
               <h3 class="text-h6">
                 {{ current.label }}
               </h3>
+              <span class="ms-auto text-body-2">
+                <VIcon icon="tabler-user" size="16" class="me-1" />المسؤول: <strong>{{ [current.a?.user, current.role_title].filter(Boolean).join(' · ') || '—' }}</strong>
+              </span>
+            </div>
+
+            <VAlert v-if="error && !reassignOpen && !rewindOpen && !stageDialog && !notesFor && !locationOpen" ref="errorAlert" type="error" variant="tonal" density="compact" role="alert">
+              {{ error }}
+            </VAlert>
+
+            <div v-if="showAction && openRow" class="action d-flex flex-column gap-3">
+              <template v-if="openRow.key === 'data' && canComplete">
+                <p class="text-body-2">
+                  {{ needsData ? 'أكمل بيانات العميل الناقصة أولاً.' : needsQualify ? 'البيانات مكتملة، باقي تأهيل العميل.' : 'البيانات مكتملة.' }}
+                </p>
+              </template>
+
+              <template v-else-if="openRow.key === 'booking' && (canComplete || canSetLocation)">
+                <AppDateTimePicker v-if="canComplete" v-model="visitInput" :config="{ enableTime: true, dateFormat: 'Y-m-d H:i' }" aria-label="موعد المعاينة" placeholder="موعد المعاينة *" prepend-inner-icon="tabler-calendar-event" />
+                <VTextField v-model="locationInput" label="لوكيشن المعاينة (رابط خرائط أو عنوان)" :maxlength="2048" prepend-inner-icon="tabler-map-pin" hide-details />
+              </template>
+
+              <template v-else-if="openRow.key === 'visit'">
+                <VTextField v-if="visitFee?.can_record" v-model="feeAmount" type="number" min="0.01" step="0.01" label="رسوم المعاينة المحصّلة من العميل (ج.م)" hide-details />
+                <div v-if="visitFee?.can_waive">
+                  <VBtn size="small" variant="text" color="primary" :loading="busy" @click="waiveFee">
+                    معاينة مجانية
+                  </VBtn>
+                </div>
+              </template>
+
+              <template v-else-if="openRow.key === 'design2d' || openRow.key === 'design3d'">
+                <div v-if="designDoc">
+                  <a :href="designDoc.download_url" target="_blank" rel="noopener" class="text-body-2">{{ designDoc.name }}</a>
+                  <DesignReviewChip v-if="designDoc.version" :version="designDoc.version" :status="designDoc.review_status" :note="designDoc.review_note" />
+                </div>
+                <p v-else class="text-body-2 text-medium-emphasis">
+                  لا يوجد تصميم مرفوع بعد
+                </p>
+              </template>
+
+              <template v-else-if="openRow.key === 'meeting' && meeting?.can_record">
+                <AppDateTimePicker v-model="meetingForm.meeting_at" :config="{ enableTime: true, dateFormat: 'Y-m-d H:i' }" aria-label="موعد الاجتماع" placeholder="موعد الاجتماع" prepend-inner-icon="tabler-calendar-event" />
+                <VSelect v-model="meetingForm.cost_type" :items="Object.entries(costTypes).map(([value, title]) => ({ value, title }))" label="طريقة التسعير" clearable hide-details />
+                <VTextarea v-model="meetingForm.notes" label="ملاحظات (اختياري)" rows="2" auto-grow hide-details />
+              </template>
+
+              <template v-else-if="openRow.key === 'price3d' && price3d && !price3d.paid">
+                <template v-if="price3d.can_record">
+                  <VTextField v-model="priceAmount" type="number" min="0.01" step="0.01" label="مبلغ عرض سعر 3D (ج.م) *" hide-details />
+                  <VTextarea v-model="priceNote" label="ملاحظات (اختياري)" rows="2" auto-grow :maxlength="2000" hide-details />
+                </template>
+                <p v-else class="text-body-2">
+                  بانتظار استلام المبلغ من المحاسب
+                </p>
+              </template>
+
+              <div v-else-if="openRow.key === 'materials' && canOpenTechnicalOffice">
+                <VBtn variant="tonal" color="primary" prepend-icon="tabler-package" @click="router.visit(`/technical-office/${clientId}?return=journey`)">
+                  إضافة الخامات في المكتب الفني
+                </VBtn>
+              </div>
+
+              <template v-else-if="openRow.key === 'offer' && canWorkflow">
+                <div class="d-flex flex-wrap align-center gap-2">
+                  <VBtn v-for="t in offerTabs" :key="t.value" variant="tonal" color="primary" :prepend-icon="t.icon" @click="emit('openTab', t.value)">
+                    {{ t.label }}
+                  </VBtn>
+                  <VBtn v-if="whatsappHref(clientPhone)" :href="whatsappHref(clientPhone) ?? undefined" target="_blank" rel="noopener" color="success" variant="text" prepend-icon="tabler-brand-whatsapp">
+                    واتساب
+                  </VBtn>
+                  <VChip v-if="openRow.a?.sent" size="small" color="success" variant="tonal">
+                    تم الإرسال
+                  </VChip>
+                </div>
+                <div v-if="offerMissing && !openRow.a?.sent" class="text-caption text-medium-emphasis">
+                  أضف عرض سعر بإجمالي أكبر من صفر أولاً
+                </div>
+              </template>
+
+              <div v-if="openRow.can_upload && ['visit', 'design2d', 'design3d'].includes(openRow.key)" class="d-flex flex-wrap align-center gap-2">
+                <VBtnToggle v-if="openRow.key === 'visit'" v-model="visitType" mandatory density="compact">
+                  <VBtn v-for="type in visitTypes" :key="type" :value="type">
+                    {{ type }}
+                  </VBtn>
+                </VBtnToggle>
+                <VBtn tag="label" variant="tonal" prepend-icon="tabler-upload" :loading="upload.processing">
+                  {{ openRow.key === 'visit' ? 'رفع (اختياري)' : 'رفع نسخة تصميم' }}
+                  <input type="file" class="d-sr-only" :accept="fileAccept(openRow.key)" @change="uploadFile($event, openRow.key)">
+                </VBtn>
+                <div v-if="upload.errors.file" class="text-error text-caption" role="alert">
+                  {{ upload.errors.file }}
+                </div>
+              </div>
+
+              <div v-if="actions.main || actions.save || designDoc?.can_review" class="d-flex flex-wrap gap-2">
+                <VBtn v-if="actions.main" color="primary" size="large" class="flex-grow-1" prepend-icon="tabler-check" :loading="busy" :disabled="actions.main.disabled" @click="actions.main.run">
+                  {{ actions.main.label }}
+                </VBtn>
+                <VBtn v-if="actions.save" variant="outlined" color="primary" size="large" :disabled="actions.save.disabled || busy" @click="actions.save.run">
+                  {{ actions.save.label }}
+                </VBtn>
+                <VBtn v-if="designDoc?.can_review" variant="outlined" color="warning" size="large" :aria-expanded="revisionOpen" @click="revisionOpen = !revisionOpen">
+                  طلب تعديل
+                </VBtn>
+              </div>
+
+              <template v-if="designDoc?.can_review && revisionOpen">
+                <VTextarea v-model="revisionNote" label="التعديل المطلوب *" rows="2" auto-grow hide-details />
+                <div>
+                  <VBtn size="small" color="warning" :disabled="!revisionNote.trim()" :loading="busy" @click="chain(() => review(designDoc?.id, 'revision')).then(() => { if (!error) revisionOpen = false })">
+                    حفظ طلب التعديل
+                  </VBtn>
+                </div>
+              </template>
             </div>
 
             <div class="tiles">
@@ -478,10 +714,6 @@ watch(() => openRow.value?.key, revealOpen)
               <div v-if="meeting?.cost_type && ['meeting', 'materials', 'offer'].includes(current.key)" class="tile">
                 <span class="tile__label text-caption">طريقة التسعير</span>
                 <strong>{{ costTypes[meeting.cost_type] }}</strong>
-              </div>
-              <div class="tile">
-                <span class="tile__label text-caption">المسؤول</span>
-                <strong>{{ current.a?.user ?? '—' }}</strong>
               </div>
               <div class="tile">
                 <span class="tile__label text-caption">تاريخ الإسناد</span>
@@ -502,55 +734,25 @@ watch(() => openRow.value?.key, revealOpen)
               </VBtn>
             </div>
 
-            <div v-if="current.key === 'meeting' && (meeting?.notes || meeting?.can_record)">
-              <p v-if="meeting.notes" class="text-body-2 mb-2">
-                {{ meeting.notes }}
-              </p>
-              <VBtn v-if="meeting.can_record" size="small" color="primary" variant="tonal" @click="openMeeting">
-                بيانات الاجتماع
-              </VBtn>
+            <p v-if="current.key === 'meeting' && meeting?.notes" class="text-body-2">
+              {{ meeting.notes }}
+            </p>
+
+            <div v-if="current.key === 'price3d' && price3d && (current.status === 'open' || price3d.recorded)" class="text-body-2">
+              {{ priceText }}
             </div>
 
-            <div v-if="current.key === 'price3d' && price3d && (current.status === 'open' || price3d.recorded)">
-              <div class="text-body-2 mb-2">
-                {{ priceText }}
-              </div>
-              <template v-if="price3d.can_record">
-                <VBtn size="small" color="primary" variant="tonal" class="me-2" @click="openPrice">
-                  {{ price3d.recorded ? 'تصحيح المبلغ' : 'تسجيل المبلغ' }}
+            <div v-if="current.key === 'visit' && visitFee && (current.status === 'open' || visitFee.recorded || visitFee.free)" class="text-body-2">
+              {{ feeText }}
+              <!-- تصحيح الرسوم بعد انتهاء المعاينة (قبل تأكيد المحاسب)؛ وهي مفتوحة يتم من الكارت أعلاه -->
+              <div v-if="openRow?.key !== 'visit' && visitFee.can_record" class="d-flex flex-wrap align-center gap-2 mt-2">
+                <VTextField v-model="feeAmount" type="number" min="0.01" step="0.01" label="رسوم المعاينة (ج.م)" density="compact" hide-details />
+                <VBtn size="small" variant="tonal" color="primary" :loading="busy" :disabled="!(Number(feeAmount) > 0)" @click="post('visit-fee', { amount: feeAmount })">
+                  {{ visitFee.recorded ? 'تصحيح المبلغ' : 'تسجيل المبلغ' }}
                 </VBtn>
-                <VBtn v-if="price3d.recorded" size="small" color="success" variant="tonal" :loading="busy" @click="payPrice">
-                  استلمت المبلغ
-                </VBtn>
-              </template>
-            </div>
-
-            <div v-if="current.key === 'visit' && visitFee && (current.status === 'open' || visitFee.recorded || visitFee.free)">
-              <div class="text-body-2 mb-2">
-                {{ feeText }}
-              </div>
-              <template v-if="current.status === 'open'">
-                <VBtn v-if="visitFee.can_record" size="small" color="primary" variant="tonal" class="me-2" @click="openFee">
-                  {{ visitFee.recorded ? 'تصحيح المبلغ' : 'تسجيل رسوم المعاينة' }}
-                </VBtn>
-                <VBtn v-if="visitFee.can_waive" size="small" variant="text" :loading="busy" @click="waiveFee">
+                <VBtn v-if="visitFee.can_waive" size="small" variant="text" color="primary" :loading="busy" @click="waiveFee">
                   معاينة مجانية
                 </VBtn>
-              </template>
-            </div>
-
-            <div v-if="current.key === 'offer' && current.status === 'open' && canWorkflow">
-              <VBtn v-if="!current.a?.sent" size="small" color="primary" variant="tonal" :disabled="offerMissing" :loading="busy" @click="offerSent">
-                إرسال للعميل بالبريد
-              </VBtn>
-              <VChip v-else size="small" color="success" variant="tonal">
-                تم الإرسال
-              </VChip>
-              <VBtn v-if="whatsappHref(clientPhone)" :href="whatsappHref(clientPhone) ?? undefined" target="_blank" rel="noopener" size="small" color="success" variant="text" prepend-icon="tabler-brand-whatsapp" class="ms-2">
-                واتساب
-              </VBtn>
-              <div v-if="offerMissing && !current.a?.sent" class="text-caption text-medium-emphasis">
-                أضف عرض سعر بإجمالي أكبر من صفر أولاً
               </div>
             </div>
 
@@ -599,11 +801,14 @@ watch(() => openRow.value?.key, revealOpen)
               </div>
             </div>
 
-            <div v-if="openRow && (canWorkflow || isAdmin)" class="section d-flex flex-wrap gap-2">
-              <VBtn v-if="canWorkflow" color="primary" size="large" class="actions__main flex-grow-1" prepend-icon="tabler-check" @click="openConfirm">
-                إكمال {{ openRow.label }}
+            <div v-if="canReopen" class="section d-flex flex-wrap gap-2">
+              <VBtn color="primary" size="large" class="flex-grow-1" prepend-icon="tabler-rotate-clockwise" @click="askRewind(current)">
+                إعادة فتح {{ current.label }}
               </VBtn>
-              <VBtn v-if="isAdmin && prevStage" variant="outlined" color="primary" size="large" class="flex-grow-1 flex-sm-grow-0" prepend-icon="tabler-arrow-back-up" @click="rewindOpen = true; error = ''">
+            </div>
+
+            <div v-if="openRow && current.key === openRow.key && (canWorkflow || isAdmin)" class="section d-flex flex-wrap gap-2">
+              <VBtn v-if="canWorkflow && prevStage" variant="outlined" color="primary" size="large" class="flex-grow-1 flex-sm-grow-0" prepend-icon="tabler-arrow-back-up" @click="askRewind(prevStage)">
                 رجوع للمرحلة السابقة
               </VBtn>
               <VBtn v-if="isAdmin" variant="outlined" color="primary" size="large" class="flex-grow-1 flex-sm-grow-0" prepend-icon="tabler-user-edit" @click="openReassign">
@@ -614,8 +819,31 @@ watch(() => openRow.value?.key, revealOpen)
         </VCard>
       </VCol>
 
-      <VCol v-if="history" cols="12" xl="4">
+      <VCol cols="12" lg="4" class="d-flex flex-column gap-4">
         <VCard variant="outlined" class="panel">
+          <VCardText>
+            <h3 class="text-subtitle-1 font-weight-bold mb-3">
+              <VIcon icon="tabler-route" size="20" class="me-1" />
+              سجل الرحلة
+            </h3>
+            <p v-if="!journeyLog.length" class="text-body-2 text-medium-emphasis">
+              لم تبدأ الرحلة بعد
+            </p>
+            <VTimeline v-else side="end" align="start" density="compact" truncate-line="both">
+              <VTimelineItem v-for="(e, i) in journeyLog" :key="i" :dot-color="e.returned ? 'error' : e.completed_at ? 'success' : 'warning'" size="x-small">
+                <div class="text-body-2 font-weight-bold">{{ e.label }}</div>
+                <div class="text-caption text-medium-emphasis">
+                  {{ e.user ?? '—' }} · بدأت {{ e.assigned_at ? formatDateTime(e.assigned_at) : '—' }}
+                </div>
+                <div v-if="e.completed_at" class="text-caption text-medium-emphasis">
+                  {{ e.returned ? 'اترجّعت' : 'أُنجزت' }} {{ formatDateTime(e.completed_at) }}
+                </div>
+              </VTimelineItem>
+            </VTimeline>
+          </VCardText>
+        </VCard>
+
+        <VCard v-if="history" variant="outlined" class="panel">
           <VCardText>
             <h3 class="text-subtitle-1 font-weight-bold mb-3">
               <VIcon icon="tabler-history" size="20" class="me-1" />
@@ -748,7 +976,7 @@ watch(() => openRow.value?.key, revealOpen)
             </VBtnToggle>
             <VBtn tag="label" variant="tonal" prepend-icon="tabler-upload" :loading="upload.processing">
               رفع ملف
-              <input type="file" class="d-sr-only" :accept="filesFor === 'visit' ? 'image/*,video/*,.pdf' : '.pdf,.jpg,.jpeg,.png,.webp,.doc,.docx,.xls,.xlsx,.zip,.rar,.dwg,.dxf,.skp,.max,.3ds,.obj,.stl,.fbx,.glb'" @change="uploadFile">
+              <input type="file" class="d-sr-only" :accept="fileAccept(filesFor ?? '')" @change="uploadFile($event)">
             </VBtn>
             <div v-if="upload.errors.file" class="text-error text-caption mt-2">
               {{ upload.errors.file }}
@@ -759,152 +987,6 @@ watch(() => openRow.value?.key, revealOpen)
           <VSpacer />
           <VBtn variant="text" @click="filesFor = null">
             إغلاق
-          </VBtn>
-        </VCardActions>
-      </VCard>
-    </VDialog>
-
-    <!-- persistent: the date picker renders outside the dialog, so picking a day counts as an outside click -->
-    <VDialog v-model="meetingOpen" content-class="journey-overlay" max-width="420" persistent>
-      <VCard title="اجتماع المالك">
-        <VCardText class="d-flex flex-column gap-3">
-          <AppDateTimePicker v-model="meetingForm.meeting_at" :config="{ enableTime: true, dateFormat: 'Y-m-d H:i' }" aria-label="موعد الاجتماع" placeholder="موعد الاجتماع" prepend-inner-icon="tabler-calendar-event" />
-          <VSelect v-model="meetingForm.cost_type" :items="Object.entries(costTypes).map(([value, title]) => ({ value, title }))" label="طريقة التسعير" clearable />
-          <VTextarea v-model="meetingForm.notes" label="ملاحظات (اختياري)" rows="2" auto-grow />
-          <VAlert v-if="error" type="error" variant="tonal" density="compact" role="alert">
-            {{ error }}
-          </VAlert>
-        </VCardText>
-        <VCardActions>
-          <VBtn color="primary" variant="elevated" :loading="busy" @click="saveMeeting">
-            حفظ
-          </VBtn>
-          <VSpacer />
-          <VBtn variant="text" @click="meetingOpen = false">
-            إلغاء
-          </VBtn>
-        </VCardActions>
-      </VCard>
-    </VDialog>
-
-    <VDialog v-model="confirmOpen" content-class="journey-overlay" max-width="420" persistent>
-      <VCard title="تأكيد إنهاء المرحلة">
-        <VCardText>هل خلصت مرحلة «{{ confirmRow?.label }}»؟ {{ confirmRow?.last ? 'دي آخر مرحلة في رحلة العميل.' : 'سيتم نقل العميل للمرحلة التالية.' }}</VCardText>
-        <VCardText v-if="confirmRow?.key === 'booking'" class="pt-0">
-          <AppDateTimePicker v-model="visitInput" :config="{ enableTime: true, dateFormat: 'Y-m-d H:i' }" aria-label="موعد المعاينة" placeholder="موعد المعاينة" prepend-inner-icon="tabler-calendar-event" />
-          <VTextField v-model="locationInput" label="لوكيشن المعاينة (رابط خرائط أو عنوان)" :maxlength="2048" prepend-inner-icon="tabler-map-pin" class="mt-3" />
-        </VCardText>
-        <VCardText v-if="error" class="pt-0">
-          <VAlert type="error" variant="tonal" density="compact">
-            {{ error }}
-          </VAlert>
-        </VCardText>
-        <VCardText v-if="confirmRow?.key === 'visit' && confirmRow.can_upload" class="pt-0">
-          <VBtn block variant="tonal" color="primary" prepend-icon="tabler-upload" @click="filesFor = 'visit'">
-            رفع فيديو أو رسم كروكي ({{ filesOf('visit').length }})
-          </VBtn>
-        </VCardText>
-        <VCardText v-if="confirmRow?.key === 'design2d' && confirmRow.can_upload" class="pt-0">
-          <VBtn block variant="tonal" color="primary" prepend-icon="tabler-upload" @click="filesFor = 'design2d'">
-            رفع تصميم 2D ({{ filesOf('design2d').length }})
-          </VBtn>
-        </VCardText>
-        <VCardText v-if="confirmRow?.key === 'visit' && visitFee && !visitFee.confirmed && !visitFee.free" class="pt-0">
-          <div class="text-body-2 mb-2">{{ feeText }}</div>
-          <VBtn v-if="visitFee.can_record" block variant="tonal" color="primary" prepend-icon="tabler-cash" @click="openFee">
-            {{ visitFee.recorded ? 'تصحيح المبلغ' : 'تسجيل رسوم المعاينة' }}
-          </VBtn>
-        </VCardText>
-        <VCardText v-if="confirmRow?.key === 'price3d' && price3d && !price3d.paid" class="pt-0">
-          <div class="text-body-2 mb-2">{{ priceText }}</div>
-          <VBtn v-if="price3d.can_record" block variant="tonal" color="primary" prepend-icon="tabler-cash" @click="openPrice">
-            {{ price3d.recorded ? 'تصحيح المبلغ' : 'تسجيل المبلغ' }}
-          </VBtn>
-          <VBtn v-if="price3d.can_record && price3d.recorded" block variant="tonal" color="success" class="mt-2" :loading="busy" @click="payPrice">
-            استلمت المبلغ
-          </VBtn>
-        </VCardText>
-        <VCardText v-if="confirmRow?.key === 'design3d' && confirmRow.can_upload" class="pt-0">
-          <VBtn block variant="tonal" color="primary" prepend-icon="tabler-upload" @click="filesFor = 'design3d'">
-            رفع تصميم 3D ({{ filesOf('design3d').length }})
-          </VBtn>
-        </VCardText>
-        <VCardText v-if="confirmRow?.key === 'meeting' && meeting?.can_record" class="pt-0">
-          <VBtn block variant="tonal" color="primary" prepend-icon="tabler-calendar-event" @click="openMeeting">
-            بيانات الاجتماع
-          </VBtn>
-        </VCardText>
-        <VCardText v-if="confirmRow?.key === 'materials' && canOpenTechnicalOffice" class="pt-0">
-          <VBtn block variant="tonal" color="primary" prepend-icon="tabler-package" @click="router.visit(`/technical-office/${clientId}?return=journey`)">
-            إضافة الخامات في المكتب الفني
-          </VBtn>
-        </VCardText>
-        <VCardText v-if="confirmRow?.key === 'data' && needsData" class="pt-0">
-          <VBtn block variant="tonal" color="primary" prepend-icon="tabler-edit" @click="completeData">
-            استكمال البيانات الناقصة
-          </VBtn>
-        </VCardText>
-        <VCardText v-if="confirmRow?.key === 'data' && needsQualify" class="pt-0">
-          <VBtn block variant="tonal" color="primary" prepend-icon="tabler-rosette-discount-check" :loading="busy" @click="qualify">
-            تأهيل العميل
-          </VBtn>
-        </VCardText>
-        <VCardText v-if="confirmRow?.key === 'offer' && offerTabs?.length" class="pt-0 d-flex gap-2">
-          <VBtn v-for="t in offerTabs" :key="t.value" class="flex-grow-1" variant="tonal" color="primary" :prepend-icon="t.icon" @click="openTab(t.value)">
-            {{ t.label }}
-          </VBtn>
-        </VCardText>
-        <VCardActions>
-          <VBtn color="primary" variant="elevated" :loading="busy" @click="complete">
-            تأكيد
-          </VBtn>
-          <VSpacer />
-          <VBtn variant="text" @click="confirmOpen = false">
-            إلغاء
-          </VBtn>
-        </VCardActions>
-      </VCard>
-    </VDialog>
-
-    <VDialog v-model="feeOpen" content-class="journey-overlay" max-width="420">
-      <VCard title="رسوم المعاينة">
-        <VCardText>
-          <VTextField v-model="feeAmount" type="number" min="0.01" step="0.01" label="المبلغ المحصّل من العميل (ج.م) *" autofocus @keyup.enter="saveFee" />
-        </VCardText>
-        <VCardText v-if="error" class="pt-0">
-          <VAlert type="error" variant="tonal" density="compact">
-            {{ error }}
-          </VAlert>
-        </VCardText>
-        <VCardActions>
-          <VBtn color="primary" variant="elevated" :loading="busy" :disabled="!(Number(feeAmount) > 0)" @click="saveFee">
-            حفظ
-          </VBtn>
-          <VSpacer />
-          <VBtn variant="text" @click="feeOpen = false">
-            إلغاء
-          </VBtn>
-        </VCardActions>
-      </VCard>
-    </VDialog>
-
-    <VDialog v-model="priceOpen" content-class="journey-overlay" max-width="420">
-      <VCard title="عرض سعر 3D">
-        <VCardText>
-          <VTextField v-model="priceAmount" type="number" min="0.01" step="0.01" label="المبلغ (ج.م) *" autofocus @keyup.enter="savePrice" />
-        </VCardText>
-        <VCardText v-if="error" class="pt-0">
-          <VAlert type="error" variant="tonal" density="compact">
-            {{ error }}
-          </VAlert>
-        </VCardText>
-        <VCardActions>
-          <VBtn color="primary" variant="elevated" :loading="busy" :disabled="!(Number(priceAmount) > 0)" @click="savePrice">
-            حفظ
-          </VBtn>
-          <VSpacer />
-          <VBtn variant="text" @click="priceOpen = false">
-            إلغاء
           </VBtn>
         </VCardActions>
       </VCard>
@@ -999,8 +1081,8 @@ watch(() => openRow.value?.key, revealOpen)
     </VDialog>
 
     <VDialog v-model="rewindOpen" content-class="journey-overlay" max-width="420">
-      <VCard title="رجوع للمرحلة السابقة">
-        <VCardText>إرجاع العميل إلى مرحلة «{{ prevStage?.label }}»؟</VCardText>
+      <VCard title="رجوع إلى مرحلة سابقة">
+        <VCardText>إرجاع العميل إلى مرحلة «{{ rewindTarget?.label }}»؟ المراحل التي بعدها تُنفَّذ من جديد بالترتيب.</VCardText>
         <VCardText v-if="error" class="pt-0">
           <VAlert type="error" variant="tonal" density="compact">
             {{ error }}
@@ -1021,58 +1103,14 @@ watch(() => openRow.value?.key, revealOpen)
 </template>
 
 <style>
-/* ألوان الرحلة فقط: نعيد تعريف متغيرات Vuetify داخل المكوّن ونوافذه المنقولة خارجه */
+/* ألوان الرحلة من ثيم المشروع؛ هنا فقط أسماء مختصرة للدرجات */
 .journey,
-.journey [class*="v-theme--"],
-.journey-overlay,
-.journey-overlay [class*="v-theme--"] {
-  --v-theme-primary: 29, 58, 102;
-  --v-theme-on-primary: 255, 255, 255;
-  --v-theme-secondary: 100, 116, 139;
-  --v-theme-on-secondary: 255, 255, 255;
-  --v-theme-success: 21, 128, 61;
-  --v-theme-on-success: 255, 255, 255;
-  --v-theme-warning: 180, 83, 9;
-  --v-theme-on-warning: 255, 255, 255;
-  --v-theme-error: 180, 35, 24;
-  --v-theme-on-error: 255, 255, 255;
-  --j-primary-hover: #16305a;
-  --j-fill: #1d3a66;
-  --j-navy-tint: #eef3fb;
-  --j-success-tint: #ecfdf3;
-  --j-amber-tint: #fff7e6;
-  --j-border: #e3e8f0;
-  --j-muted: #64748b;
-  --j-page: #f7f9fc;
-}
-
-.v-theme--dark .journey,
-.v-theme--dark .journey [class*="v-theme--"],
-.v-theme--dark .journey-overlay,
-.v-theme--dark .journey-overlay [class*="v-theme--"] {
-  --v-theme-primary: 147, 180, 235;
-  --v-theme-on-primary: 12, 24, 46;
-  --v-theme-secondary: 165, 178, 199;
-  --v-theme-on-secondary: 12, 24, 46;
-  --v-theme-success: 74, 222, 128;
-  --v-theme-on-success: 5, 46, 22;
-  --v-theme-warning: 251, 191, 36;
-  --v-theme-on-warning: 45, 26, 3;
-  --v-theme-error: 248, 150, 140;
-  --v-theme-on-error: 50, 10, 8;
-  --j-primary-hover: #b3caf1;
-  --j-fill: #2a4d88;
-  --j-navy-tint: #1f2c47;
-  --j-success-tint: #14301f;
-  --j-amber-tint: #33270f;
-  --j-border: #3b445a;
-  --j-muted: #a5b2c7;
-  --j-page: #232a3b;
-}
-
-.journey .v-btn.bg-primary:hover,
-.journey-overlay .v-btn.bg-primary:hover {
-  background-color: var(--j-primary-hover) !important;
+.journey-overlay {
+  --j-fill: rgb(var(--v-theme-primary));
+  --j-success-tint: rgba(var(--v-theme-success), 8%);
+  --j-border: rgba(var(--v-border-color), var(--v-border-opacity));
+  --j-muted: rgba(var(--v-theme-on-surface), var(--v-medium-emphasis-opacity));
+  --j-page: rgba(var(--v-theme-on-surface), 3%);
 }
 
 .journey .v-btn--variant-outlined {
@@ -1084,6 +1122,13 @@ watch(() => openRow.value?.key, revealOpen)
 .panel {
   border-color: var(--j-border);
   border-radius: 12px;
+}
+
+.action {
+  padding: 1rem;
+  border: 1px solid var(--j-fill);
+  border-radius: 12px;
+  background: var(--j-page);
 }
 
 .toolbar {
@@ -1175,14 +1220,14 @@ watch(() => openRow.value?.key, revealOpen)
 .stage--open:hover {
   border-color: var(--j-fill);
   background: var(--j-fill);
-  box-shadow: 0 6px 16px rgba(29, 58, 102, 25%);
+  box-shadow: 0 6px 16px rgba(var(--v-theme-primary), 25%);
 }
 
 /* كلاسات الخط تفرض لوناً داكناً على الكارت المتعبّي */
 .stage--open .stage__label,
 .stage--open .stage__icon,
 .stage--open .stage__grip {
-  color: #fff !important;
+  color: rgb(var(--v-theme-on-primary)) !important;
 }
 
 .stage--open .stage__status {

@@ -184,6 +184,26 @@ class ClientWorkflowHttpTest extends TestCase
     }
 
     #[Test]
+    public function holder_can_step_back_only_to_the_previous_stage(): void
+    {
+        $sales = $this->user('sales');
+        $engineer = $this->user('site_engineer');
+        $c = $this->client();
+        $this->open($c, 'data', $sales)->update(['completed_at' => now()]);
+        $this->open($c, 'booking', $sales)->update(['completed_at' => now()]);
+        $this->open($c, 'visit', $engineer);
+        $url = route('clients.workflow.rewind', $c);
+
+        $this->actingAs($this->user('site_engineer'), 'web');
+        $this->postJson($url, ['stage' => 'booking'], $this->headers())->assertStatus(403);
+
+        $this->actingAs($engineer, 'web');
+        $this->postJson($url, ['stage' => 'data'], $this->headers())->assertStatus(403);
+        $this->postJson($url, ['stage' => 'booking'], $this->headers())->assertRedirect();
+        $this->assertSame(['booking'], $this->openStages($c));
+    }
+
+    #[Test]
     public function admin_can_reassign_and_rewind_but_others_get_403(): void
     {
         $a = $this->user('sales');
@@ -258,5 +278,18 @@ class ClientWorkflowHttpTest extends TestCase
         $this->actingAs($this->user('admin'), 'web'); // المحاسب بلا clients.edit فلا يصل لمسار الحذف
         $this->delete(route('clients.documents.delete', [$c, $doc]), [], $this->headers())->assertSessionHasNoErrors();
         $this->assertSame(0, ClientDocument::where('client_id', $c->id)->count());
+    }
+
+    #[Test]
+    public function journey_step_carries_the_role_title(): void
+    {
+        $admin = $this->user('admin');
+        $c = $this->client();
+        $this->open($c, 'booking', $admin);
+        $role = Role::where('slug', \App\Models\WorkflowStage::allFor($c->tenant_id)['booking']['role'])->firstOrFail();
+
+        $steps = $this->actingAs($admin, 'web')->getJson(route('clients.show', $c), $this->headers())->assertOk()->json('props.workflow.steps');
+
+        $this->assertSame($role->name_ar ?: $role->name, collect($steps)->firstWhere('key', 'booking')['role_title']);
     }
 }

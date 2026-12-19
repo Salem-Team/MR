@@ -294,7 +294,7 @@ const figures = computed(() => [
               <VIcon icon="tabler-alert-circle" size="20" />
               {{ materials.length ? 'لا يمكن الاعتماد: يوجد خامات ناقصة بدون أمر توريد' : 'لا يمكن الاعتماد: أضف خامة واحدة على الأقل' }}
             </div>
-            <VBtn v-if="can('complete')" color="primary" prepend-icon="tabler-check" :disabled="!canComplete || busy" :aria-describedby="canComplete ? undefined : 'approve-blocked-reason'" @click="complete">اعتماد الدراسة الفنية</VBtn>
+            <VBtn v-if="can('complete')" color="primary" prepend-icon="tabler-check" :disabled="!canComplete || busy" :aria-describedby="canComplete ? undefined : 'approve-blocked-reason'" @click="complete">{{ fromJourney ? 'إنهاء المرحلة والرجوع للرحلة' : 'اعتماد الدراسة الفنية' }}</VBtn>
           </div>
         </VCard>
       </VCol>

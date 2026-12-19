@@ -207,13 +207,15 @@ class ClientWorkflowService
         });
     }
 
-    /** يرجّع العميل لمرحلة سابقة (أدمن فقط) ويفضّل آخر مسؤول عنها. */
+    /** يرجّع العميل لمرحلة سابقة (الأدمن لأي مرحلة، ومسؤول المرحلة المفتوحة للسابقة فقط) ويفضّل آخر مسؤول عنها. */
     public function rewind(Client $c, string $stage, User $by): ClientAssignment
     {
         return DB::transaction(function () use ($c, $stage, $by) {
-            $this->assertAdmin($by);
             $this->lockClient($c);
             $open = $this->lockOpen($c);
+            if (! $by->isSuperAdminOrAdmin() && ! $by->hasPermission('workflow.reassign') && ! ($open && (int) $open->user_id === (int) $by->id && $stage === $this->previousStage($c, $open->stage))) {
+                throw new AuthorizationException('يمكنك الرجوع من مرحلتك الحالية للمرحلة السابقة فقط');
+            }
             $keys = array_keys(WorkflowStage::allFor($c->tenant_id));
             if (! isset(WorkflowStage::flow($c->tenant_id)[$stage]) || ($open && array_search($stage, $keys, true) >= array_search($open->stage, $keys, true))) {
                 throw ValidationException::withMessages(['stage' => 'مرحلة غير صالحة للإرجاع']);
@@ -224,6 +226,16 @@ class ClientWorkflowService
 
             return $this->open($c, $stage, $by, $holder, 'أرجع العميل إلى مرحلة «'.self::logLabel($c->tenant_id, $stage).'»');
         });
+    }
+
+    /** آخر مرحلة عاملة قبل $stage مر بها العميل (نفس ما يعرضه زر «المرحلة السابقة»). */
+    private function previousStage(Client $c, string $stage): ?string
+    {
+        $flow = array_keys(WorkflowStage::flow($c->tenant_id));
+        $before = array_slice($flow, 0, (int) array_search($stage, $flow, true));
+        $visited = ClientAssignment::query()->where('client_id', $c->id)->pluck('stage')->all();
+
+        return collect($before)->intersect($visited)->last();
     }
 
     /** دمج مرحلة: ينقل كل عميل مفتوح عليها إلى $to. المسؤول يبقى إن كان يحمل دور $to. */
