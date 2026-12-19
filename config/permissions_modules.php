@@ -13,6 +13,7 @@ return [
         'copy_portal_credentials' => ['Reveal/copy client portal password', 'كشف ونسخ كلمة مرور بوابة العميل'],
         'history.view' => ['View client action history', 'عرض سجل إجراءات العميل'],
         'potential.view' => ['View potential clients', 'عرض العملاء المحتملين'],
+        'list.view' => ['View clients page (sales)', 'عرض صفحة العملاء (للمبيعات)'],
         'stages.add' => ['Add/restore journey stages', 'إضافة واستعادة مراحل رحلة العميل'],
         'stages.edit' => ['Edit/reorder journey stages', 'تعديل وترتيب مراحل رحلة العميل'],
         'stages.delete' => ['Delete journey stages', 'حذف مراحل رحلة العميل'],

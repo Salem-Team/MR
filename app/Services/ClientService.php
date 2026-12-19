@@ -177,21 +177,32 @@ class ClientService
 
     /**
      * العميل «محتمل» حتى تصل رحلته للمعاينة؛ عملاء بلا رحلة (استيراد) عملاء عاديون.
-     * '1' = المحتملون فقط، 'all' = الجميع (روابط لوحة العملاء)، وغير ذلك = بدون المحتملين.
+     * '1' = صفحة «عميل محتمل»، وغير ذلك = صفحة «العملاء» وتعرض الجميع (المحتملون لمن يملك صلاحيتهم).
+     * السيلز (عملاؤه فقط) يختفي عنه العميل من «المحتمل» بعد الاتفاق على معاينة، ويعود إليها بعد التعاقد.
      */
     public static function applyBucket(Builder $query, mixed $bucket): void
     {
-        if ($bucket === 'all') {
+        $user = auth()->user();
+        $onlyPotential = (string) $bucket === '1';
+        if (! $onlyPotential && (! $user || $user->isSuperAdminOrAdmin() || $user->isPortalClient() || $user->can('clients.potential.view'))) {
             return;
         }
 
         // المحتمل = لم يتجاوز «الاتفاق على معاينة» حسب ترتيب مراحل المستأجر
-        $keys = array_keys(\App\Models\WorkflowStage::allFor(auth()->user()?->tenant_id));
+        $keys = array_keys(\App\Models\WorkflowStage::allFor($user?->tenant_id));
         $early = array_slice($keys, 0, array_search('booking', $keys, true) + 1);
         $potential = fn (Builder $q) => $q->whereHas('assignments')
             ->whereDoesntHave('assignments', fn ($a) => $a->whereNotIn('stage', $early));
 
-        (string) $bucket === '1' ? $query->where($potential) : $query->whereNot($potential);
+        if (! $onlyPotential) {
+            $query->whereNot($potential);
+        } elseif (! $user?->isSalesOnly()) {
+            $query->where($potential);
+        } else {
+            $query->where(fn ($q) => $q
+                ->where(fn ($w) => $w->where($potential)->whereNot(fn ($x) => Client::wherePastSales($x, $user)))
+                ->orWhere(fn ($w) => Client::whereSigned($w)));
+        }
     }
 
     /** فلاتر لوحة الفهرس (الفهرس والتصدير)؛ القيم غير المعروفة تُتجاهل. */

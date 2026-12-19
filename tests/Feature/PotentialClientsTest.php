@@ -19,7 +19,7 @@ class PotentialClientsTest extends TestCase
         $list = fn (mixed $bucket) => tap(Client::query(), fn ($q) => ClientService::applyBucket($q, $bucket))->whereKey($client->id)->exists();
 
         $this->assertTrue($list('1'));
-        $this->assertFalse($list(null));
+        $this->assertTrue($list(null), 'بلا مستخدم مقيد: صفحة العملاء تعرض الجميع');
         $this->assertTrue($list('all'));
 
         ClientAssignment::query()->where('client_id', $client->id)->update(['completed_at' => now()]);

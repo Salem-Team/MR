@@ -88,40 +88,81 @@ class ClientVisibilityRulesTest extends TestCase
         }
     }
 
+    /** معرفات ما تعرضه الصفحة للمستخدم. */
+    private function page(User $u, string $url): array
+    {
+        return collect($this->actingAs($u, 'web')->get($url)->assertOk()->viewData('page')['props']['clients']['data'])->pluck('id')->sort()->values()->all();
+    }
+
     #[Test]
-    public function sales_loses_the_client_after_booking_and_gets_it_back_on_contract_or_rewind(): void
+    public function sales_sees_only_own_clients_and_loses_them_between_visit_and_contract(): void
     {
         $sales = $this->user('sales');
+        $colleague = $this->user('sales');
         $engineer = $this->user('site_engineer');
         $admin = $this->user('admin');
         $client = $this->client(['assigned_to' => $sales->id]);
-        $old = $this->client(['assigned_to' => $sales->id]);
-        $this->row($client, 'data', $admin, true);
+        $theirs = $this->client(['assigned_to' => $colleague->id]);
+        $this->row($client, 'data', null, true);
         $this->row($client, 'booking', $sales);
+        $this->row($theirs, 'booking', $colleague);
 
-        $this->assertSame([$client->id, $old->id], $this->listed($sales));
+        $this->assertSame([$client->id], $this->page($sales, '/leads?potential=1'));
+        $this->assertFalse($this->menuShowsClientsPage($sales));
+        $this->actingAs($sales, 'web')->get('/leads')->assertRedirect(route('clients.index', ['potential' => 1]));
+        $this->actingAs($sales, 'web')->get('/leads?potential=all')->assertRedirect(route('clients.index', ['potential' => 1]));
+        $this->actingAs($sales, 'web')->get("/leads/{$theirs->id}")->assertNotFound();
+        $this->actingAs($sales)->getJson("/api/v1/clients/{$theirs->id}")->assertNotFound();
 
         ClientAssignment::where('client_id', $client->id)->where('stage', 'booking')->update(['completed_at' => now()]);
-        $visit = $this->row($client, 'visit', $engineer);
+        $this->row($client, 'visit', $engineer);
 
-        $this->assertSame([$old->id], $this->listed($sales));
+        $this->assertSame([], $this->page($sales, '/leads?potential=1'));
         $this->actingAs($sales, 'web')->get("/leads/{$client->id}")->assertNotFound();
-        $this->actingAs($sales)->getJson("/api/v1/clients/{$client->id}")->assertNotFound();
-        $this->assertSame([$client->id, $old->id], $this->listed($admin));
+        $this->assertSame([$client->id, $theirs->id], $this->page($admin, '/leads'));
 
         $contract = Contract::create(['tenant_id' => $this->tenant(), 'client_id' => $client->id, 'subject' => 'عقد', 'title' => 'عقد', 'status' => 'active', 'start_date' => now(), 'value' => 1]);
-        $this->assertSame([$client->id, $old->id], $this->listed($sales));
-        $page = $this->actingAs($sales, 'web')->get("/leads/{$client->id}")->assertOk()->viewData('page')['props'];
-        $this->assertTrue($page['client']['signed']);
-        $this->assertTrue($page['client']['read_only']);
+        $this->assertSame([$client->id], $this->page($sales, '/leads?potential=1'));
+        $show = $this->actingAs($sales, 'web')->get("/leads/{$client->id}")->assertOk()->viewData('page')['props']['client'];
+        $this->assertTrue($show['signed']);
+        $this->assertTrue($show['read_only']);
         $this->actingAs($sales, 'web')->post("/leads/{$client->id}/notes", ['note' => 'x'])->assertForbidden();
         $this->actingAs($sales, 'web')->delete("/leads/{$client->id}")->assertForbidden();
-
-        // إرجاع الرحلة إلى الموعد
         $contract->delete();
-        $visit->delete();
-        ClientAssignment::where('client_id', $client->id)->where('stage', 'booking')->update(['completed_at' => null]);
-        $this->assertSame([$client->id, $old->id], $this->listed($sales));
+
+        // بصلاحية صفحة العملاء: يرى عملاءه فيها (عرض فقط بعد المعاينة) دون عملاء زملائه
+        $this->grantClientsPage($sales);
+        $this->assertTrue($this->menuShowsClientsPage($sales));
+        $this->assertSame([$client->id], $this->page($sales, '/leads'));
+        $this->assertSame([], $this->page($sales, '/leads?potential=1'));
+        $this->actingAs($sales, 'web')->post("/leads/{$client->id}/workflow/complete")->assertForbidden();
+    }
+
+    /** القائمة الجانبية تظهر «العملاء» بهذه الصلاحية المشتركة. */
+    private function menuShowsClientsPage(User $u): bool
+    {
+        $props = $this->actingAs($u, 'web')->get('/leads?potential=1')->assertOk()->viewData('page')['props'];
+
+        return in_array('clients.list.view', $props['auth']['user']['permissions'], true);
+    }
+
+    private function grantClientsPage(User $u): void
+    {
+        Role::where('slug', 'sales')->firstOrFail()->permissions()->syncWithoutDetaching(Permission::where('slug', 'clients.list.view')->pluck('id'));
+        Cache::forget('app_permission_slugs');
+        $u->clearPermissionSlugsCache();
+        $u->unsetRelations();
+        \App\Http\Middleware\HandleInertiaRequests::forgetAuthUserCache($u->id); // صفحة الأدوار تفعلها عند الحفظ
+        $this->assertTrue($u->can('clients.list.view'));
+    }
+
+    #[Test]
+    public function a_client_added_by_sales_is_recorded_as_theirs(): void
+    {
+        $sales = $this->user('sales');
+        $this->actingAs($sales);
+
+        $this->assertSame($sales->id, (int) $this->client()->assigned_to);
     }
 
     #[Test]

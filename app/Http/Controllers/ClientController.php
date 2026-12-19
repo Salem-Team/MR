@@ -51,10 +51,16 @@ class ClientController extends Controller
     /**
      * Display a listing of the resource.
      */
-    public function index(Request $request): InertiaResponse
+    public function index(Request $request): InertiaResponse|RedirectResponse
     {
         $this->authorize('viewAny', Client::class);
         abort_if($request->filled('potential') && ! $request->user()->can('clients.potential.view'), 403);
+        if ($request->query('potential') !== '1' && ! $request->user()->seesClientsPage()) {
+            abort_unless($request->user()->can('clients.potential.view'), 403);
+            $request->session()->reflash();
+
+            return redirect()->route('clients.index', [...$request->query(), 'potential' => 1]);
+        }
         $data = $this->clientService->getIndexData($request);
         $data['can'] = $this->crudCan($request, [
             'create' => 'clients.create',
@@ -742,7 +748,7 @@ class ClientController extends Controller
     private function afterStageMove(Request $request, Client $client): RedirectResponse
     {
         return match (true) {
-            ! $client->isVisibleTo($request->user()) => redirect()->route('clients.index'),
+            ! $client->isVisibleTo($request->user()), $client->isReadOnlyFor($request->user()) => redirect()->route('clients.index'),
             $request->user()->role === 'technical_office' => redirect('/technical-office'),
             default => back(),
         };
@@ -1383,6 +1389,7 @@ class ClientController extends Controller
     {
         $this->authorize('clients.export');
         abort_if($request->filled('potential') && ! $request->user()->can('clients.potential.view'), 403);
+        abort_if($request->query('potential') !== '1' && ! $request->user()->seesClientsPage(), 403);
 
         return StructuredListExportResponder::respond(
             $request,

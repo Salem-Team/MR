@@ -100,6 +100,10 @@ class Client extends Model
 
         // المودريتور الأقل عملاً يعيّنه ClientWorkflowService::start بعد الإنشاء؛ هنا فقط البديل إن لم يوجد
         static::creating(function (Client $client) {
+            // السيلز يرى عملاءه فقط، فما يضيفه بلا مسؤول يُسجَّل باسمه
+            if (! $client->assigned_to && auth()->user()?->isSalesOnly()) {
+                $client->assigned_to = auth()->id();
+            }
             $client->chosenAssignee = $client->assigned_to ? (int) $client->assigned_to : null;
             // بلا رحلة (استيراد) لا يمر عبر start()، فنعيّن المودريتور الأقل عملاً هنا بنفس القاعدة
             $client->assigned_to ??= (static::$skipJourneyStart ? app(ClientWorkflowService::class)->assignee('data', $client)?->id : null)
@@ -614,19 +618,24 @@ class Client extends Model
             return $query;
         }
 
-        // المبيعات: ما قبل نهاية «الاتفاق على معاينة»، أو عميله الذي تعاقد
-        return $query->where(fn ($q) => $q
+        // المبيعات: عملاؤه فقط؛ وبلا صلاحية صفحة العملاء يختفي بعد «الاتفاق على معاينة» حتى يتعاقد
+        $query->where(fn ($o) => $o->where('clients.assigned_to', $user->id)
+            ->orWhereHas('helpers', fn ($h) => $h->where('users.id', $user->id))
+            ->orWhereHas('assignments', fn ($a) => $a->where('user_id', $user->id)));
+
+        return $user->seesClientsPage() ? $query : $query->where(fn ($q) => $q
             ->whereNot(fn ($w) => self::wherePastSales($w, $user))
-            ->orWhere(fn ($w) => $w
-                ->where(fn ($s) => $s->whereHas('contracts', fn ($c) => $c->whereIn('status', Contract::SIGNED_STATUSES))
-                    ->orWhereHas('leadStatus', fn ($l) => $l->where('key', 'done')))
-                ->where(fn ($o) => $o->where('clients.assigned_to', $user->id)
-                    ->orWhereHas('helpers', fn ($h) => $h->where('users.id', $user->id))
-                    ->orWhereHas('assignments', fn ($a) => $a->where('stage', 'booking')->where('user_id', $user->id)))));
+            ->orWhere(fn ($w) => self::whereSigned($w)));
+    }
+
+    public static function whereSigned(Builder $query): void
+    {
+        $query->whereHas('contracts', fn ($c) => $c->whereIn('status', Contract::SIGNED_STATUSES))
+            ->orWhereHas('leadStatus', fn ($l) => $l->where('key', 'done'));
     }
 
     /** تجاوز الاتفاق على معاينة، وليس له مرحلة مفتوحة قبلها ولا مرحلة مفتوحة يمسكها هذا المستخدم. */
-    private static function wherePastSales(Builder $query, User $user): void
+    public static function wherePastSales(Builder $query, User $user): void
     {
         $keys = array_keys(WorkflowStage::allFor($user->tenant_id));
         $early = array_slice($keys, 0, array_search('booking', $keys, true) + 1);
@@ -645,7 +654,7 @@ class Client extends Model
         return static::withTrashed()->withoutGlobalScope('visibility')->whereKey($this->id)->visibleTo($user)->exists();
     }
 
-    /** المبيعات بعد المعاينة: يعرض العميل المتعاقد فقط ولا يعدّل عليه. */
+    /** المبيعات بعد الاتفاق على معاينة: عرض فقط بلا تعديل. */
     public function isReadOnlyFor(User $user): bool
     {
         return $user->isSalesOnly() && static::withTrashed()->withoutGlobalScope('visibility')->whereKey($this->id)

@@ -615,6 +615,13 @@ class HandleInertiaRequests extends Middleware
             }
         }
 
+        try {
+            if ($user->seesClientsPage()) {
+                $permissions[] = 'clients.list.view';
+            }
+        } catch (\Throwable) {
+        }
+
         $fullUiAccess = $isSuper;
         if (! $fullUiAccess) {
             try {
@@ -736,6 +743,9 @@ class HandleInertiaRequests extends Middleware
                 } else {
                     $payload['permissions'] = [];
                 }
+            }
+            if ($user->seesClientsPage()) {
+                $payload['permissions'][] = 'clients.list.view'; // القائمة الجانبية: الصلاحية تقيد المبيعات فقط
             }
             $payload['role'] = (string) ($payload['role'] ?? '');
             try {

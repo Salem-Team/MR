@@ -104,7 +104,7 @@ class ClientModeratorSalesTest extends TestCase
         $this->actingAs($sales, 'web');
 
         $this->get(route('clients.show', $mine), $this->headers())->assertOk();
-        $this->get(route('clients.show', $other), $this->headers())->assertForbidden();
+        $this->get(route('clients.show', $other), $this->headers())->assertNotFound();
         $this->delete(route('clients.destroy', $mine), [], $this->headers())->assertForbidden();
         $this->post(route('clients.store'), ['name' => 'x', 'status' => 'prospect'], $this->headers())->assertForbidden();
     }

@@ -104,7 +104,9 @@ class WorkflowStageManagementTest extends TestCase
         $other = Tenant::create(['name' => 'آخر', 'slug' => 'o'.uniqid(), 'status' => 'active'])->id;
 
         $headers = ['X-Inertia' => 'true', 'X-Inertia-Version' => 'test', 'Accept' => 'application/json', 'X-Requested-With' => 'XMLHttpRequest'];
-        $this->actingAs($this->user('sales'))->post($this->url($client), ['name' => 'مراجعة', 'role' => 'sales'], $headers)->assertForbidden();
+        $sales = $this->user('sales');
+        $client->forceFill(['assigned_to' => $sales->id])->saveQuietly();
+        $this->actingAs($sales)->post($this->url($client), ['name' => 'مراجعة', 'role' => 'sales'], $headers)->assertForbidden();
         $response = $this->actingAs($this->user('admin', $other))->delete($this->url($client, '/offer'), [], $headers);
         $this->assertContains($response->status(), [403, 404]);
         $this->assertSame(0, WorkflowStage::query()->count());

@@ -229,8 +229,12 @@ class ClientWorkflowHttpTest extends TestCase
     {
         $c = $this->client();
 
-        $this->actingAs($this->user('sales'), 'web');
+        $sales = $this->user('sales');
+        $this->actingAs($sales, 'web');
+        $this->postJson(route('clients.workflow.start', $c), ['stage' => 'data'], $this->headers())->assertNotFound(); // ليس عميله
+        $c->forceFill(['assigned_to' => $sales->id])->saveQuietly();
         $this->postJson(route('clients.workflow.start', $c), ['stage' => 'data'], $this->headers())->assertStatus(403);
+        $c->forceFill(['assigned_to' => null])->saveQuietly();
 
         $this->actingAs($this->user('moderator'), 'web');
         $this->postJson(route('clients.workflow.start', $c), ['stage' => 'data'], $this->headers())->assertRedirect();

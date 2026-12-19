@@ -25,7 +25,7 @@ export default [
     children: [
       { title: 'نظرة عامة', to: '/crm/dashboard', icon: { icon: 'tabler-layout-dashboard' }, permission: 'crm.deals.view' },
       { title: 'عميل محتمل', to: '/leads?potential=1', icon: { icon: 'tabler-user-plus' }, permission: 'clients.potential.view' },
-      { title: 'العملاء', to: '/leads', icon: { icon: 'tabler-users' }, permission: 'clients.view' },
+      { title: 'العملاء', to: '/leads', icon: { icon: 'tabler-users' }, permission: 'clients.list.view' },
       { title: 'الصفقات', to: '/crm/deals', icon: { icon: 'tabler-heart-handshake' }, permission: 'crm.deals.view' },
       { title: 'الفروع', to: '/branches', icon: { icon: 'tabler-building' }, permission: 'branches.view' },
     ],

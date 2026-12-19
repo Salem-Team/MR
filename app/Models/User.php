@@ -339,6 +339,12 @@ class User extends Authenticatable
             && ! $this->hasRole('manager') && ! $this->hasRole('moderator');
     }
 
+    /** صفحة «العملاء»: مفتوحة للجميع عدا المبيعات، فتحتاج صلاحيتها. */
+    public function seesClientsPage(): bool
+    {
+        return ! $this->isSalesOnly() || $this->can('clients.list.view');
+    }
+
     public function isSuperAdminOrAdmin(): bool
     {
         if ($this->isSuperAdmin()) {
