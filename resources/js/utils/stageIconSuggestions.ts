@@ -1,4 +1,4 @@
-// كلمات اسم المرحلة (بعد التطبيع) ← الأيقونات المناسبة لها؛ الأولى هي الأنسب
+// كلمات اسم المرحلة (بعد التطبيع) ← الأيقونات المناسبة لها؛ الأولى هي الأنسب، والاسم غير المعروف يأخذ مجموعة عامة
 const rules: Array<[string[], string[]]> = [
   [['عقد', 'تعاقد', 'امضا', 'توقيع', 'contract'], ['signature', 'file-text', 'heart-handshake', 'clipboard-check', 'pencil']],
   [['عرض', 'سعر', 'اسعار', 'offer', 'quot'], ['file-invoice', 'file-text', 'receipt', 'cash']],
@@ -12,7 +12,18 @@ const rules: Array<[string[], string[]]> = [
   [['اجتماع', 'مقابل', 'meeting'], ['users', 'calendar-event', 'message', 'heart-handshake']],
   [['حجز', 'موعد', 'ميعاد', 'جدول'], ['calendar-event', 'clipboard-check']],
   [['مكالم', 'اتصال', 'تليفون', 'متابع'], ['phone', 'brand-whatsapp', 'message', 'mail']],
-  [['بيانات', 'عميل', 'تسجيل'], ['id', 'user', 'file-text']],
+  [['عميل', 'عملا', 'زبون', 'زباين', 'client', 'customer'], ['users', 'user', 'id', 'heart-handshake', 'phone']],
+  [['بيانات', 'معلومات', 'تسجيل', 'استماره', 'ملف', 'مستند', 'ورق'], ['id', 'file-text', 'clipboard-check', 'user']],
+  [['تصوير', 'صور', 'فيديو', 'كاميرا', 'photo', 'video'], ['camera', 'eye', 'file-text']],
+  [['فريق', 'موظف', 'عمال', 'صنايعي', 'فني', 'مهندس', 'مقاول'], ['users', 'helmet', 'user', 'tools']],
+  [['رساله', 'رسايل', 'واتس', 'ايميل', 'تواصل', 'استفسار', 'شكوي'], ['message', 'brand-whatsapp', 'mail', 'phone']],
+  [['تسويق', 'اعلان', 'دعايه', 'مبيعات'], ['star', 'message', 'users', 'cash']],
+  [['ضمان', 'خدمه', 'ما بعد البيع'], ['rosette-discount-check', 'tools', 'heart-handshake']],
+  [['نجار', 'المونيوم', 'سباك', 'كهربا', 'محاره', 'سيراميك', 'رخام', 'بلاط', 'جبس', 'هدم', 'تكسير', 'تاسيس'], ['hammer', 'tools', 'ruler-measure', 'helmet']],
+  [['اناره', 'اضاءه', 'نجف'], ['lamp', 'palette']],
+  [['مطبخ', 'غرف', 'اوض', 'ستاير', 'سجاد'], ['sofa', 'armchair', 'ruler-measure', 'lamp']],
+  [['شقه', 'فيلا', 'مبني', 'عماره', 'مشروع', 'محل', 'مكتب'], ['home', 'building', 'map-pin']],
+  [['انهاء', 'ختام', 'نهائي', 'اغلاق', 'قفل'], ['rosette-discount-check', 'clipboard-check', 'star']],
   [['خامات', 'مواد', 'مشتريات', 'شراء', 'توريد', 'مخزن'], ['shopping-cart', 'package', 'truck', 'calculator']],
   [['توصيل', 'شحن', 'نقل'], ['truck', 'package', 'map-pin']],
   [['تنفيذ', 'تشطيب', 'تركيب', 'تصنيع', 'ورشه', 'صيان'], ['hammer', 'tools', 'helmet', 'paint']],
@@ -33,5 +44,5 @@ export function suggestStageIcons(name: string): string[] {
   const text = normalize(name)
   const icons = rules.filter(([words]) => words.some(w => text.includes(w))).flatMap(([, list]) => list)
 
-  return [...new Set(icons)].map(icon => `tabler-${icon}`)
+  return [...new Set(icons.length || !text.trim() ? icons : ['flag', 'clipboard-check', 'file-text', 'calendar-event', 'star', 'users'])].map(icon => `tabler-${icon}`)
 }
