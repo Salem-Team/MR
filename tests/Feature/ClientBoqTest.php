@@ -69,5 +69,25 @@ class ClientBoqTest extends TestCase
         $blind = $this->user('owner_secretary');
         $this->actingAs($blind, 'web')->get(route('clients.boq.export', ['client' => $c, 'format' => 'excel']))->assertForbidden();
         $this->actingAs($blind, 'web')->get(route('clients.boq.show', $c))->assertForbidden();
+
+        // بالصلاحية لا بالدور: المكتب الفني يدخل بعد منحها فقط
+        $tech = $this->user('technical_office');
+        $this->actingAs($tech, 'web')->get(route('clients.boq.show', $c))->assertForbidden();
+        $role = Role::where('slug', 'technical_office')->first();
+        $role->permissions()->syncWithoutDetaching(\App\Models\Permission::where('slug', 'clients.boq.view')->pluck('id'));
+        Cache::flush();
+        $tech = User::find($tech->id);
+        $this->assertTrue($tech->canBoq());
+        $this->assertFalse($tech->canBoq('edit'));
+        $this->assertFalse($this->user('accountant')->canBoq());
+        $this->save($tech, $c)->assertForbidden();
+
+        // عرض السعر كذلك
+        $this->actingAs($tech, 'web')->get(route('finance.price-quotes.index'))->assertRedirect();
+        $role->permissions()->syncWithoutDetaching(\App\Models\Permission::where('slug', 'finance.price_quotes.view')->pluck('id'));
+        Cache::flush();
+        $tech = User::find($tech->id);
+        $this->assertTrue($tech->seesOffer());
+        $this->actingAs($tech, 'web')->get(route('finance.price-quotes.index'))->assertOk();
     }
 }

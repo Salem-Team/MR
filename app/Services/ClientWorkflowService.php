@@ -33,7 +33,7 @@ class ClientWorkflowService
     {
         $keys = array_keys(WorkflowStage::flow($tenantId ?? $u->tenant_id));
 
-        return $u->isMoneyBlind() ? array_values(array_diff($keys, ['offer'])) : $keys;
+        return $u->seesOffer() ? $keys : array_values(array_diff($keys, ['offer']));
     }
 
     /** اسم المرحلة داخل السجل والإشعارات: الأساسية تبقى باسمها الأصلي (الحجب المالي يعتمد عليه) حتى لو تغير اسمها المعروض. */
@@ -47,7 +47,7 @@ class ClientWorkflowService
     {
         $stage = $c->assignments()->whereNull('completed_at')->heldBy($u)->latest('id')->value('stage');
 
-        return $stage ? array_values(array_diff([$stage, ...WorkflowStage::mergedKeys($c->tenant_id, $stage)], $u->isMoneyBlind() ? ['offer'] : [])) : [];
+        return $stage ? array_values(array_diff([$stage, ...WorkflowStage::mergedKeys($c->tenant_id, $stage)], $u->seesOffer() ? [] : ['offer'])) : [];
     }
 
     /** أنواع ملفات تلك المراحل؛ المرحلة المضافة ملفاتها باسمها. */
@@ -199,7 +199,7 @@ class ClientWorkflowService
                 return;
             }
             // أي دور يمسك أي مرحلة؛ عدا العرض المالي فلا يمسكه من لا يرى الأرقام
-            if ((int) $to->tenant_id !== (int) $c->tenant_id || $to->status !== 'active' || $to->role === 'client' || (in_array($open->stage, ['price3d', 'offer'], true) && $to->isMoneyBlind())) {
+            if ((int) $to->tenant_id !== (int) $c->tenant_id || $to->status !== 'active' || $to->role === 'client' || (in_array($open->stage, ['price3d', 'offer'], true) && ! $to->seesOffer())) {
                 throw ValidationException::withMessages(['to' => 'المستخدم غير مناسب لهذه المرحلة']);
             }
             $open->update(['user_id' => $to->id, 'assigned_at' => now()]);
@@ -254,7 +254,7 @@ class ClientWorkflowService
                 }
                 $holder = User::query()->withoutGlobalScope('tenant')->where('tenant_id', $tenantId)->where('status', 'active')
                     ->holdingRole($role)->find($open->first()->user_id);
-                if ($holder && in_array($to, ['price3d', 'offer'], true) && $holder->isMoneyBlind()) {
+                if ($holder && in_array($to, ['price3d', 'offer'], true) && ! $holder->seesOffer()) {
                     $holder = null;
                 }
                 // لا تبقى مرحلة مفتوحة بلا مسؤول بعد الدمج (مثلاً معاينة بلا مهندس لمنطقة العميل)

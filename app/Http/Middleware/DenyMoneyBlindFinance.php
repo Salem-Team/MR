@@ -6,10 +6,10 @@ use Closure;
 use Illuminate\Http\Request;
 use Symfony\Component\HttpFoundation\Response;
 
-/** يحجب عروض الأسعار والعقود والفواتير والمدفوعات عن الأدوار العمياء مالياً (User::isMoneyBlind) بغض النظر عن صلاحياتها. */
+/** عروض الأسعار بالصلاحية وحدها. يحجب العقود والفواتير والمدفوعات عن الأدوار العمياء مالياً (User::isMoneyBlind) بغض النظر عن صلاحياتها. */
 class DenyMoneyBlindFinance
 {
-    private const ROUTE_PATTERN = ['finance.price-quotes.*', 'finance.estimates.*', 'finance.invoices.*', 'finance.payments.*', 'finance.client-files.*', 'finance.government-invoices.*', 'work.contracts.*', 'finance.reports.client-statement'];
+    private const ROUTE_PATTERN = ['finance.estimates.*', 'finance.invoices.*', 'finance.payments.*', 'finance.client-files.*', 'finance.government-invoices.*', 'work.contracts.*', 'finance.reports.client-statement'];
 
     public function handle(Request $request, Closure $next): Response
     {
@@ -25,7 +25,7 @@ class DenyMoneyBlindFinance
         // المكتب الفني لا يدخل صفحات العملاء (مرفقاتها قد تضم عقوداً): يرى المعاينة والخامات من صفحته فقط
         if ($request->user()?->role === 'technical_office' && $request->routeIs('clients.*')
             // الرفع والملاحظة: الكنترولر يقصرهما على المرحلة التي يمسكها
-            && ! $request->routeIs('clients.workflow.start', 'clients.workflow.complete', 'clients.documents.upload', 'clients.workflow.note')) {
+            && ! $request->routeIs('clients.workflow.start', 'clients.workflow.complete', 'clients.documents.upload', 'clients.workflow.note', 'clients.boq.*')) {
             abort_unless($request->isMethod('GET') && $request->routeIs('clients.index', 'clients.show'), 403);
             $client = $request->route('client');
             $id = $client instanceof \App\Models\Client ? $client->id : $client;

@@ -22,7 +22,7 @@ class ClientBoqController extends Controller
 
     private function guard(Request $request, Client $client): void
     {
-        abort_if($request->user()?->isMoneyBlind(), 403);
+        abort_unless($request->user()?->canBoq($request->isMethodSafe() ? 'view' : 'edit'), 403);
         $this->authorize('view', $client);
     }
 
@@ -93,7 +93,7 @@ class ClientBoqController extends Controller
             'client' => $this->clientPayload($client),
             'boq' => $this->boqPayload($this->boqFor($client)),
             'trades' => array_keys($this->tradeMap()),
-            'canEdit' => (bool) $request->user()->can('clients.edit'),
+            'canEdit' => $request->user()->canBoq('edit'),
         ]);
     }
 

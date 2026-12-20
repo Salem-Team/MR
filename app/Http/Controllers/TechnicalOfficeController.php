@@ -342,6 +342,7 @@ class TechnicalOfficeController extends Controller
                 'unavailable' => $materials->where('availability', 'unavailable')->count(),
             ],
             'supplyOrders' => $orders,
+            'boqUrl' => $user->canBoq() ? route('clients.boq.show', $client) : null,
             'heldStages' => $heldStages,
             'canFinishStage' => $openStage !== 'materials' && in_array($openStage, $held, true),
             'canComplete' => $openStage === 'materials' && $materials->isNotEmpty() && ! $materials->contains(fn ($m) => $m['availability'] !== 'available' && ! $m['supply_order_id']),

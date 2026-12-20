@@ -141,6 +141,10 @@ class RolesAndPermissionsSeeder extends Seeder
             if (str_starts_with($key, 'landing.')) {
                 return false;
             }
+            // المقايسة فيها أسعار: تُمنح صراحةً من صفحة الأدوار
+            if (str_starts_with($key, 'clients.boq.')) {
+                return false;
+            }
             // إدارة مراحل الرحلة تُمنح صراحةً من صفحة الأدوار
             if (str_starts_with($key, 'clients.stages.')) {
                 return false;

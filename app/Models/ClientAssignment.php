@@ -29,7 +29,7 @@ class ClientAssignment extends Model
         return $query->where(fn (Builder $w) => $w->where('client_assignments.user_id', $user->id)
             ->when($user->hasPermission('workflow.helpers.act'), fn (Builder $w) => $w->orWhere(fn (Builder $h) => $h
                 ->whereHas('client.helpers', fn (Builder $u) => $u->whereKey($user->id))
-                ->when($user->isMoneyBlind(), fn (Builder $h) => $h->where('client_assignments.stage', '!=', 'offer')))));
+                ->when(! $user->seesOffer(), fn (Builder $h) => $h->where('client_assignments.stage', '!=', 'offer')))));
     }
 
     public function user(): BelongsTo

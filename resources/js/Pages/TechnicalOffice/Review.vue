@@ -27,6 +27,7 @@ const props = defineProps<{
   summary: { total: number; available: number; partial: number; unavailable: number }
   supplyOrders: Array<{ id: number; number: string; status: string; materials_count: number; requested_at: string | null }>
   canComplete: boolean
+  boqUrl?: string | null
   heldStages?: Array<{ key: string; label: string }>
   canFinishStage?: boolean
   stages: Array<{ key: string; label: string; status: 'done' | 'current' | 'upcoming' }>
@@ -144,6 +145,7 @@ const figures = computed(() => [
         </template>
         <template v-if="can('add') || can('export') || can('import')" #actions>
           <TechnicalOfficeImportButton v-if="can('import')" :url="`${base}/import`" :template-url="`${base}/template`" />
+          <VBtn v-if="boqUrl" variant="tonal" color="white" prepend-icon="tabler-file-invoice" :href="boqUrl">المقايسة</VBtn>
           <VBtn v-if="can('export')" variant="tonal" color="white" prepend-icon="tabler-file-export" :href="`${base}/export`">تصدير Excel</VBtn>
           <VBtn v-if="can('add')" variant="outlined" color="white" prepend-icon="tabler-truck-delivery" :disabled="!hasShortageWithoutOrder || busy" @click="requestOrder">طلب أمر توريد</VBtn>
           <VBtn v-if="can('add')" variant="flat" color="white" prepend-icon="tabler-plus" @click="openDialog()">إضافة خامة</VBtn>

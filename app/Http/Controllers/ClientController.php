@@ -329,10 +329,12 @@ class ClientController extends Controller
             ];
         });
 
-        $canPriceQuotes = ! $blind && $user?->can('finance.price_quotes.view');
+        $canPriceQuotes = (bool) $user?->can('finance.price_quotes.view');
         $canEstimates = ! $blind && $user?->can('finance.estimates.view');
         $canDeals = ! $blind && $user?->can('crm.deals.view');
-        $extraProps = $blind ? [] : ['can_price_quotes' => (bool) $canPriceQuotes, 'can_estimates' => (bool) $canEstimates, 'can_deals' => (bool) $canDeals];
+        $extraProps = $blind
+            ? ($canPriceQuotes ? ['can_price_quotes' => true] : [])
+            : ['can_price_quotes' => $canPriceQuotes, 'can_estimates' => (bool) $canEstimates, 'can_deals' => (bool) $canDeals];
         $extraStats = [];
 
         if ($canDeals) {
@@ -1001,7 +1003,7 @@ class ClientController extends Controller
 
         // المدمج يتبع هدفه في الرؤية، و«العرض» يبقى محجوباً عمّن لا يرى الأرقام
         $merged = collect($visible)->mapWithKeys(fn (string $k) => [$k => array_values(array_diff(
-            WorkflowStage::mergedKeys($client->tenant_id, $k), $user->isMoneyBlind() ? ['offer'] : []
+            WorkflowStage::mergedKeys($client->tenant_id, $k), $user->seesOffer() ? [] : ['offer']
         ))]);
         // مفاتيح ملفات المرحلة: المعاينة و2D ترفع بأنواع غير اسمها
         $fileTypes = fn (string $k) => isset(ClientWorkflowService::LABELS[$k])
@@ -1089,8 +1091,12 @@ class ClientController extends Controller
     {
         $rows = $client->journeyStages()->get()->keyBy('stage');
         $stages = ClientJourneyStage::STAGES;
-        if ($blind) {
-            unset($stages['pricing'], $stages['boq']);
+        if (! (request()->user()?->seesOffer() ?? true)) {
+            unset($stages['pricing']);
+        }
+        $canBoq = (bool) request()->user()?->canBoq();
+        if ($blind && ! $canBoq) {
+            unset($stages['boq']);
         }
 
         return collect($stages)->map(fn (string $label, string $key) => [
@@ -1098,6 +1104,7 @@ class ClientController extends Controller
             'label' => $label,
             'completed_at' => $rows->get($key)?->completed_at?->format('Y-m-d'),
             'note' => $rows->get($key)?->note,
+            'boq_url' => $key === 'boq' && $canBoq ? route('clients.boq.show', $client) : null,
         ])->values()->all();
     }
 

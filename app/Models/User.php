@@ -37,6 +37,18 @@ class User extends Authenticatable
     /** مراحل رحلة العميل بالترتيب (دور المسؤول عن كل مرحلة). */
     public const WORKFLOW_ROLES = ['moderator', 'sales', 'site_engineer', 'owner_secretary', 'designer_2d', 'designer_3d', 'technical_office', 'accountant'];
 
+    /** المقايسة بالصلاحية لا بالدور؛ التعديل يشمل العرض. */
+    public function canBoq(string $action = 'view'): bool
+    {
+        return $this->hasPermission('clients.boq.edit') || ($action === 'view' && $this->hasPermission('clients.boq.view'));
+    }
+
+    /** عرض السعر بالصلاحية: من يملكها يراه ويمسك مراحله ولو كان دوره محجوباً مالياً. */
+    public function seesOffer(): bool
+    {
+        return ! $this->isMoneyBlind() || $this->hasPermission('finance.price_quotes.view');
+    }
+
     /** أدوار لا ترى أي أرقام مالية. */
     public function isMoneyBlind(): bool
     {
