@@ -494,11 +494,6 @@ class InvoiceController extends Controller
         // Note: We only deal with service invoices (contracts/services), not purchase invoices
         // ملاحظة: نتعامل فقط مع فواتير الخدمات (العقود/الخدمات)، وليس فواتير المشتريات
 
-        // Fire event for auto journal entry creation if invoice is marked as paid
-        if ($invoice->wasChanged('status') && $invoice->status === 'paid') {
-            event(new \App\Events\Finance\InvoiceCreated($invoice));
-        }
-
         return redirect()
             ->route('finance.invoices.show', $invoice)
             ->with('success', 'تم تحديث الفاتورة بنجاح');
@@ -512,9 +507,9 @@ class InvoiceController extends Controller
         }
         $this->authorize('finance.invoices.delete');
 
-        // لا يمكن حذف فاتورة لها قيود مرحّلة (سلامة المحاسبة)
-        if ($invoice->journalEntries()->where('status', 'posted')->exists()) {
-            return back()->withErrors(['error' => 'لا يمكن حذف الفاتورة لأن لها قيوداً مرحّلة في الدفاتر. يرجى عكس القيود أولاً إن لزم.']);
+        // فاتورة عليها تحصيل لا تُحذف؛ غير ذلك يُعكس قيدها تلقائياً عند الحذف
+        if ($invoice->status === 'paid' || $invoice->payments()->exists()) {
+            return back()->withErrors(['error' => 'لا يمكن حذف فاتورة عليها تحصيل.']);
         }
 
         $clientId = $invoice->client_id;

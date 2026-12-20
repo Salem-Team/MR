@@ -59,7 +59,7 @@ class ClientModeratorSalesTest extends TestCase
     public function moderator_has_only_lead_permissions(): void
     {
         $this->assertEqualsCanonicalizing(
-            ['dashboard.view', 'notifications.view', 'clients.view', 'clients.create', 'clients.edit', 'clients.history.view', 'clients.potential.view'],
+            ['dashboard.view', 'notifications.view', 'clients.view', 'clients.create', 'clients.edit', 'clients.history.view', 'leads.view'],
             Role::where('slug', 'moderator')->firstOrFail()->permissions()->pluck('slug')->all()
         );
         $client = $this->client();
@@ -87,7 +87,7 @@ class ClientModeratorSalesTest extends TestCase
         $client->update(['assigned_to' => $employee->id]);
 
         $this->actingAs($employee->fresh(), 'web');
-        $employee->roles()->first()->permissions()->syncWithoutDetaching(\App\Models\Permission::where('slug', 'clients.potential.view')->pluck('id'));
+        $employee->roles()->first()->permissions()->syncWithoutDetaching(\App\Models\Permission::where('slug', 'leads.view')->pluck('id'));
         $employee->clearPermissionSlugsCache();
         $this->assertTrue($employee->can('view', $client->fresh()));
         $this->assertTrue(Client::query()->whereAccessibleToEmployeeViaProjects($employee)->whereKey($client->id)->exists());

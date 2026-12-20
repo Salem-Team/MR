@@ -8,7 +8,7 @@ import { assigneeIds } from '@/utils/assignees'
 import { formatDateTime, formatDateTimeSmart, toPickerDateTime } from '@/utils/date'
 import { whatsappHref } from '@/utils/phoneLinks'
 
-interface Step { key: string; label: string; role: string; last: boolean; file_type: string | null; file_types?: string[]; merged_keys?: string[]; can_upload?: boolean; role_title?: string | null }
+interface Step { key: string; label: string; icon?: string | null; role: string; last: boolean; file_type: string | null; file_types?: string[]; merged_keys?: string[]; can_upload?: boolean; role_title?: string | null }
 interface Assignment { stage: string; user: string | null; assigned_at: string | null; completed_at: string | null; sent?: boolean; returned?: boolean }
 interface Doc { id: number; name: string; file_type: string | null; mime_type: string | null; download_url: string; formatted_file_size: string; version?: number | null; review_status?: 'approved' | 'revision' | null; review_note?: string | null; can_review?: boolean }
 
@@ -76,6 +76,8 @@ const statusMeta: Record<string, { text: string; color: string; icon: string }> 
   returned: { text: 'اترجّعت', color: 'error', icon: 'tabler-arrow-back-up' },
 }
 const stageIcons: Record<string, string> = { data: 'tabler-id', booking: 'tabler-calendar-event', visit: 'tabler-helmet', design2d: 'tabler-ruler-2', meeting: 'tabler-users', price3d: 'tabler-stack-2', design3d: 'tabler-cube', materials: 'tabler-calculator', offer: 'tabler-file-text' }
+const iconOf = (key: string, icon?: string | null) => icon || stageIcons[key] || 'tabler-flag'
+const iconChoices = [...new Set([...Object.values(stageIcons), 'tabler-flag', 'tabler-user', 'tabler-phone', 'tabler-message', 'tabler-brand-whatsapp', 'tabler-mail', 'tabler-map-pin', 'tabler-home', 'tabler-building', 'tabler-eye', 'tabler-camera', 'tabler-pencil', 'tabler-palette', 'tabler-ruler-measure', 'tabler-armchair', 'tabler-sofa', 'tabler-lamp', 'tabler-paint', 'tabler-hammer', 'tabler-tools', 'tabler-truck', 'tabler-package', 'tabler-shopping-cart', 'tabler-cash', 'tabler-receipt', 'tabler-file-invoice', 'tabler-clipboard-check', 'tabler-signature', 'tabler-heart-handshake', 'tabler-rosette-discount-check', 'tabler-key', 'tabler-star'])]
 
 const counted = computed(() => rows.value.filter(r => r.status !== 'skipped'))
 const doneCount = computed(() => counted.value.filter(r => r.status === 'done').length)
@@ -435,20 +437,20 @@ const menuActions = computed(() => stageActions.filter(a => ({
 const stageDialog = ref<StageMode | null>(null)
 const removing = computed(() => stageDialog.value === 'delete' || stageDialog.value === 'merge')
 const stageTitle = computed(() => stageActions.find(a => a.mode === stageDialog.value)?.title ?? '')
-const stageForm = ref({ key: '', name: '', role: null as string | null, merge_into: null as string | null })
+const stageForm = ref({ key: '', name: '', role: null as string | null, icon: '', merge_into: null as string | null })
 const order = ref<string[]>([])
 const stageName = (key: string) => props.steps.find(s => s.key === key)?.label ?? ''
 const isCustom = (key: string) => !props.steps.find(s => s.key === key)?.file_type
 const pickStage = (key: string) => {
   const s = props.steps.find(x => x.key === key)
 
-  stageForm.value = { key, name: s?.label ?? '', role: s?.role ?? null, merge_into: null }
+  stageForm.value = { key, name: s?.label ?? '', role: s?.role ?? null, icon: iconOf(key, s?.icon), merge_into: null }
   error.value = ''
 }
 const openStageDialog = (mode: StageMode) => {
   const selected = current.value?.key ?? 'data'
   if (mode === 'add')
-    stageForm.value = { key: '', name: '', role: null, merge_into: null }
+    stageForm.value = { key: '', name: '', role: null, icon: 'tabler-flag', merge_into: null }
   else
     pickStage(mode === 'delete' || mode === 'merge' ? '' : selected) // لا يُحذف شيء دون اختيار صريح
   order.value = props.steps.map(s => s.key)
@@ -479,11 +481,11 @@ const dropStage = (key: string) => {
 }
 const closeStage = () => { stageDialog.value = null }
 const saveStage = () => {
-  const { key, name, role, merge_into } = stageForm.value
+  const { key, name, role, icon, merge_into } = stageForm.value
   if (stageDialog.value === 'add')
-    post('stages', { name, role }, closeStage)
+    post('stages', { name, role, icon }, closeStage)
   else if (stageDialog.value === 'edit')
-    post(`stages/${key}`, { name, role }, closeStage, 'put')
+    post(`stages/${key}`, { name, role, icon }, closeStage, 'put')
   else if (removing.value)
     post(`stages/${key}`, merge_into ? { merge_into } : {}, closeStage, 'delete')
   else
@@ -568,7 +570,7 @@ watch(() => openRow.value?.key, revealOpen)
             <span v-else class="text-caption font-weight-bold">{{ i + 1 }}</span>
           </VAvatar>
           <VIcon v-if="can.edit && r.key !== 'data'" icon="tabler-grip-vertical" size="16" class="stage__grip" />
-          <VIcon :icon="stageIcons[r.key] ?? 'tabler-flag'" size="22" class="stage__icon" />
+          <VIcon :icon="iconOf(r.key, r.icon)" size="22" class="stage__icon" />
           <span class="stage__label text-body-2 font-weight-bold">{{ r.label }}</span>
           <span class="stage__status text-caption" :class="`text-${statusMeta[r.status].color}`">{{ statusMeta[r.status].text }}</span>
         </button>
@@ -896,6 +898,24 @@ watch(() => openRow.value?.key, revealOpen)
             <template v-if="!removing">
               <VTextField v-model="stageForm.name" label="اسم المرحلة *" :maxlength="60" />
               <VSelect v-if="stageDialog === 'add' || isCustom(stageForm.key)" v-model="stageForm.role" :items="stageAdmin?.roles ?? []" label="الدور المسؤول *" />
+              <div>
+                <div class="text-body-2 mb-2">
+                  أيقونة المرحلة
+                </div>
+                <div class="d-flex flex-wrap gap-1" role="group" aria-label="أيقونة المرحلة">
+                  <VBtn
+                    v-for="ic in iconChoices"
+                    :key="ic"
+                    :icon="ic"
+                    size="small"
+                    :variant="stageForm.icon === ic ? 'flat' : 'text'"
+                    :color="stageForm.icon === ic ? 'primary' : undefined"
+                    :aria-label="ic.replace('tabler-', '')"
+                    :aria-pressed="stageForm.icon === ic"
+                    @click="stageForm.icon = ic"
+                  />
+                </div>
+              </div>
             </template>
             <template v-else>
               <p class="text-body-2">

@@ -24,7 +24,7 @@ class ClientSegmentFilterTest extends TestCase
         LeadStatus::withoutGlobalScopes()->update(['tenant_id' => $tenantId]);
 
         $role = Role::create(['name' => 'seg', 'slug' => 'seg', 'is_system' => false, 'is_active' => true]);
-        $role->permissions()->attach(Permission::whereIn('slug', ['clients.view', 'clients.potential.view'])->pluck('id'));
+        $role->permissions()->attach(Permission::whereIn('slug', ['clients.view', 'leads.view'])->pluck('id'));
         $user = User::factory()->create(['role' => 'manager', 'status' => 'active', 'tenant_id' => $tenantId]);
         $user->syncRoles([$role->id]);
         $user->clearPermissionSlugsCache();

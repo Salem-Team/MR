@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import TechnicalOfficeImportButton from '@/components/TechnicalOfficeImportButton.vue'
 import InventoryPagination from '@/components/inventory/InventoryPagination.vue'
 import { computed, ref, watch } from 'vue'
 import { Head, router, usePage } from '@inertiajs/vue3'
@@ -243,6 +244,13 @@ function assigneeLocation(item: any) {
         icon="tabler-device-desktop"
       >
         <template #actions>
+          <VBtn variant="tonal" color="white" class="header-btn" prepend-icon="tabler-file-export" href="/assets/export">
+            تصدير Excel
+          </VBtn>
+          <TechnicalOfficeImportButton
+            v-if="hasPermission('assets.main.create')" color="white" class="header-btn"
+            url="/assets/import" template-url="/assets/template"
+          />
           <VBtn
             v-if="hasPermission('assets.main.create')"
             color="white"

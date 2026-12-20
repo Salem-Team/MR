@@ -252,7 +252,7 @@ class CalendarSmartLayerService
             }
         }
 
-        if ($user->can('clients.view')) {
+        if ($user->can('viewAny', \App\Models\Client::class)) {
             $stale = $this->countStaleClients();
             if ($stale > 0) {
                 $out[] = [

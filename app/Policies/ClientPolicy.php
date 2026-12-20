@@ -20,12 +20,12 @@ class ClientPolicy
 
     public function viewAny(User $user): bool
     {
-        return $user->can('clients.view');
+        return $user->can('clients.view') || $user->can('leads.view');
     }
 
     public function view(User $user, Client $client): bool
     {
-        if (! $user->can('clients.view')) {
+        if (! $this->viewAny($user)) {
             return false;
         }
 
@@ -76,7 +76,7 @@ class ClientPolicy
     /** رفع مستندات للأرشيف: من يستطيع عرض العميل أو تعديله */
     public function uploadDocuments(User $user, Client $client): bool
     {
-        if (! ($user->can('clients.view') || $user->can('clients.edit'))) {
+        if (! ($this->viewAny($user) || $user->can('clients.edit'))) {
             return false;
         }
 
@@ -86,12 +86,12 @@ class ClientPolicy
     /** «عميل محتمل» يحتاج صلاحيته حتى بالرابط المباشر؛ صاحب المرحلة المفتوحة وحساب البوابة (سجله) مستثنيان. */
     private function mayOpenPotential(User $user, Client $client): bool
     {
-        if ($user->isSuperAdminOrAdmin() || $user->isPortalClient() || $user->can('clients.potential.view')) {
+        if ($user->isSuperAdminOrAdmin() || $user->isPortalClient() || $user->can('leads.view')) {
             return true;
         }
         $potential = Client::query()->whereKey($client->id);
         ClientService::applyBucket($potential, '1');
 
-        return ! $potential->exists() || $client->assignments()->whereNull('completed_at')->where('user_id', $user->id)->exists();
+        return ! $potential->exists() || $client->assignments()->whereNull('completed_at')->heldBy($user)->exists();
     }
 }

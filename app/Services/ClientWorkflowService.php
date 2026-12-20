@@ -45,7 +45,7 @@ class ClientWorkflowService
     /** المرحلة المفتوحة التي يمسكها المستخدم وما دُمج فيها (العرض المالي محجوب عمّن لا يرى الأرقام). */
     public function heldStages(Client $c, User $u): array
     {
-        $stage = $c->assignments()->whereNull('completed_at')->where('user_id', $u->id)->latest('id')->value('stage');
+        $stage = $c->assignments()->whereNull('completed_at')->heldBy($u)->latest('id')->value('stage');
 
         return $stage ? array_values(array_diff([$stage, ...WorkflowStage::mergedKeys($c->tenant_id, $stage)], $u->isMoneyBlind() ? ['offer'] : [])) : [];
     }
@@ -213,7 +213,7 @@ class ClientWorkflowService
         return DB::transaction(function () use ($c, $stage, $by) {
             $this->lockClient($c);
             $open = $this->lockOpen($c);
-            if (! $by->isSuperAdminOrAdmin() && ! $by->hasPermission('workflow.reassign') && ! ($open && (int) $open->user_id === (int) $by->id && $stage === $this->previousStage($c, $open->stage))) {
+            if (! $by->isSuperAdminOrAdmin() && ! $by->hasPermission('workflow.reassign') && ! ($open && $this->holds($open, $by) && $stage === $this->previousStage($c, $open->stage))) {
                 throw new AuthorizationException('يمكنك الرجوع من مرحلتك الحالية للمرحلة السابقة فقط');
             }
             $keys = array_keys(WorkflowStage::allFor($c->tenant_id));
@@ -309,7 +309,7 @@ class ClientWorkflowService
     public function mayReviewDesign(Client $c, User $by, string $stage = 'visit'): bool
     {
         return $by->isSuperAdminOrAdmin() || $by->hasPermission('workflow.reassign')
-            || $c->assignments()->whereNull('completed_at')->where('stage', $stage)->where('user_id', $by->id)->exists();
+            || $c->assignments()->whereNull('completed_at')->where('stage', $stage)->heldBy($by)->exists();
     }
 
     public function assertCanComplete(Client $c, ClientAssignment $open): void
@@ -342,7 +342,7 @@ class ClientWorkflowService
             if (! $open || $open->stage !== 'meeting') {
                 throw ValidationException::withMessages(['meeting_at' => 'العميل ليس في مرحلة اجتماع المالك']);
             }
-            if (! $by->isSuperAdminOrAdmin() && ! $by->hasPermission('workflow.reassign') && (int) $open->user_id !== (int) $by->id) {
+            if (! $by->isSuperAdminOrAdmin() && ! $by->hasPermission('workflow.reassign') && ! $this->holds($open, $by)) {
                 throw new AuthorizationException('هذه المرحلة ليست مسؤوليتك');
             }
             $open->update(['meta' => [...($open->meta ?? []), ...$data]]);
@@ -471,7 +471,7 @@ class ClientWorkflowService
                 throw ValidationException::withMessages(['amount' => 'المعاينة مسجلة مجانية']);
             }
             unset($meta['fee_free']);
-            $holder = (int) $open->user_id === (int) $by->id ? $by->id : ($meta['fee_holder'] ?? $open->user_id ?? $by->id);
+            $holder = $this->holds($open, $by) ? $by->id : ($meta['fee_holder'] ?? $open->user_id ?? $by->id);
             $row->update(['meta' => [...$meta, 'fee_amount' => $amount, 'fee_holder' => $holder, 'fee_by' => $by->id]]);
             $this->log($c, $by, 'سجّل تحصيل رسوم المعاينة'); // بلا مبلغ: السجل يراه من لا يرى الأرقام
 
@@ -559,10 +559,17 @@ class ClientWorkflowService
         return ClientAssignment::query()->where('client_id', $c->id)->whereNull('completed_at')->orderByDesc('id')->lockForUpdate()->first();
     }
 
-    /** الأدمن أو مسؤول المرحلة المفتوحة فقط. */
+    /** مسؤول المرحلة المفتوحة، أو مساعد العميل ومعه صلاحية «المساعد ينهي المرحلة». */
+    public function holds(?ClientAssignment $open, User $u): bool
+    {
+        return $open && ((int) $open->user_id === (int) $u->id
+            || ClientAssignment::query()->withoutGlobalScopes()->whereKey($open->id)->heldBy($u)->exists());
+    }
+
+    /** الأدمن أو من يمسك المرحلة المفتوحة فقط. */
     private function authorize(ClientAssignment $open, User $by): void
     {
-        if (! $by->isSuperAdminOrAdmin() && (int) $open->user_id !== (int) $by->id) {
+        if (! $by->isSuperAdminOrAdmin() && ! $this->holds($open, $by)) {
             throw new AuthorizationException('هذه المرحلة ليست مسؤوليتك');
         }
     }

@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Models\Concerns\BelongsToTenant;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
@@ -20,6 +21,15 @@ class ClientAssignment extends Model
     public function client(): BelongsTo
     {
         return $this->belongsTo(Client::class);
+    }
+
+    /** للمراحل المفتوحة فقط: مسؤولها، أو مساعد العميل بصلاحية workflow.helpers.act (العرض مالي فيُحجب عمّن لا يرى الأرقام). */
+    public function scopeHeldBy(Builder $query, User $user): Builder
+    {
+        return $query->where(fn (Builder $w) => $w->where('client_assignments.user_id', $user->id)
+            ->when($user->hasPermission('workflow.helpers.act'), fn (Builder $w) => $w->orWhere(fn (Builder $h) => $h
+                ->whereHas('client.helpers', fn (Builder $u) => $u->whereKey($user->id))
+                ->when($user->isMoneyBlind(), fn (Builder $h) => $h->where('client_assignments.stage', '!=', 'offer')))));
     }
 
     public function user(): BelongsTo

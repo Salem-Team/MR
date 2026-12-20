@@ -13,7 +13,7 @@ return new class extends Migration
     {
         PermissionRegistryService::syncDefinitionsToPermissions();
 
-        $potential = Permission::withoutGlobalScopes()->where('slug', 'clients.potential.view')->value('id');
+        $potential = Permission::withoutGlobalScopes()->where('slug', 'leads.view')->value('id');
         if (! $potential) {
             return;
         }

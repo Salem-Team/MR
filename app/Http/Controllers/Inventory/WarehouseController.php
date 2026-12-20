@@ -11,6 +11,28 @@ use Inertia\Response as InertiaResponse;
 
 class WarehouseController extends Controller
 {
+    public const MESSAGES = [
+        'name.required' => 'اسم المخزن مطلوب.',
+        'type.in' => 'نوع المخزن غير صالح.',
+        'code.unique' => 'كود المخزن مستخدم من قبل.',
+        'capacity.integer' => 'السعة يجب أن تكون رقماً صحيحاً.',
+        'capacity.min' => 'السعة لا يمكن أن تكون سالبة.',
+    ];
+
+    public static function rules(?int $ignoreId = null): array
+    {
+        return [
+            'name' => 'required|string|max:255',
+            'type' => 'sometimes|in:main,site,sub',
+            'client_id' => ['nullable', 'integer', fn ($a, $v, $fail) => Client::whereKey($v)->exists() ?: $fail('العميل/المشروع غير موجود.')],
+            'capacity' => 'nullable|integer|min:0',
+            'code' => 'nullable|string|max:50|unique:warehouses,code'.($ignoreId ? ','.$ignoreId : ''),
+            'location' => 'nullable|string|max:255',
+            'description' => 'nullable|string',
+            'is_active' => 'boolean',
+        ];
+    }
+
     public function index(Request $request): InertiaResponse
     {
         $query = Warehouse::query()
@@ -79,22 +101,7 @@ class WarehouseController extends Controller
 
     public function store(Request $request): \Illuminate\Http\RedirectResponse
     {
-        $validated = $request->validateForm([
-            'name' => 'required|string|max:255',
-            'type' => 'sometimes|in:main,site,sub',
-            'client_id' => ['nullable', 'integer', fn ($a, $v, $fail) => Client::whereKey($v)->exists() ?: $fail('العميل/المشروع غير موجود.')],
-            'capacity' => 'nullable|integer|min:0',
-            'code' => 'nullable|string|max:50|unique:warehouses,code',
-            'location' => 'nullable|string|max:255',
-            'description' => 'nullable|string',
-            'is_active' => 'boolean',
-        ], [
-            'name.required' => 'اسم المخزن مطلوب.',
-            'type.in' => 'نوع المخزن غير صالح.',
-            'code.unique' => 'كود المخزن مستخدم من قبل.',
-            'capacity.integer' => 'السعة يجب أن تكون رقماً صحيحاً.',
-            'capacity.min' => 'السعة لا يمكن أن تكون سالبة.',
-        ]);
+        $validated = $request->validateForm(self::rules(), self::MESSAGES);
         $validated['is_active'] = $request->boolean('is_active', true);
 
         Warehouse::create($validated);
@@ -154,22 +161,7 @@ class WarehouseController extends Controller
 
     public function update(Request $request, Warehouse $warehouse): \Illuminate\Http\RedirectResponse
     {
-        $validated = $request->validateForm([
-            'name' => 'required|string|max:255',
-            'type' => 'sometimes|in:main,site,sub',
-            'client_id' => ['nullable', 'integer', fn ($a, $v, $fail) => Client::whereKey($v)->exists() ?: $fail('العميل/المشروع غير موجود.')],
-            'capacity' => 'nullable|integer|min:0',
-            'code' => 'nullable|string|max:50|unique:warehouses,code,'.$warehouse->id,
-            'location' => 'nullable|string|max:255',
-            'description' => 'nullable|string',
-            'is_active' => 'boolean',
-        ], [
-            'name.required' => 'اسم المخزن مطلوب.',
-            'type.in' => 'نوع المخزن غير صالح.',
-            'code.unique' => 'كود المخزن مستخدم من قبل.',
-            'capacity.integer' => 'السعة يجب أن تكون رقماً صحيحاً.',
-            'capacity.min' => 'السعة لا يمكن أن تكون سالبة.',
-        ]);
+        $validated = $request->validateForm(self::rules($warehouse->id), self::MESSAGES);
         $validated['is_active'] = $request->boolean('is_active', true);
 
         $warehouse->update($validated);

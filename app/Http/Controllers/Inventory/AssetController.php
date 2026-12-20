@@ -218,12 +218,9 @@ class AssetController extends Controller
         ]);
     }
 
-    /**
-     * Store a newly created asset
-     */
-    public function store(Request $request): \Illuminate\Http\RedirectResponse
+    public static function storeRules(): array
     {
-        $validated = $request->validateForm([
+        return [
             'inventory_item_id' => 'required|exists:inventory_items,id',
             'asset_tag' => 'nullable|string|unique:assets,asset_tag',
             'serial_number' => 'nullable|string|max:255',
@@ -232,7 +229,23 @@ class AssetController extends Controller
             'assigned_to' => 'nullable|exists:users,id',
             'location' => 'nullable|string',
             'notes' => 'nullable|string',
-        ]);
+        ];
+    }
+
+    public static function updateRules(): array
+    {
+        return [
+            'condition' => 'required|in:new,good,fair,damaged,retired',
+            'status' => 'required|in:available,assigned,maintenance,out_of_order,broken,retired',
+            'assigned_to' => 'nullable|exists:users,id',
+            'location' => 'nullable|string',
+            'notes' => 'nullable|string',
+        ];
+    }
+
+    /** إنشاء أصل بعد التحقق (الإدخال اليدوي واستيراد Excel): يخصم وحدة من رصيد الصنف. */
+    public function register(array $validated): Asset
+    {
 
         // Set default status if not provided
         $validated['assigned_to'] ??= null;
@@ -244,7 +257,7 @@ class AssetController extends Controller
 
         // Check if inventory has available quantity
         if ($inventoryItem->quantity <= 0) {
-            return back()->withErrors(['inventory_item_id' => 'لا يوجد مخزون متاح لهذا العنصر']);
+            throw \Illuminate\Validation\ValidationException::withMessages(['inventory_item_id' => 'لا يوجد مخزون متاح لهذا العنصر']);
         }
 
         // Generate asset_tag if not provided
@@ -267,6 +280,35 @@ class AssetController extends Controller
         // Decrease inventory quantity
         $inventoryItem->decrement('quantity');
         app(\App\Services\Inventory\ReservationService::class)->trim($inventoryItem);
+
+        return $asset;
+    }
+
+    public function applyUpdate(Asset $asset, array $validated): void
+    {
+
+        // Handle assignment changes
+        $validated['assigned_to'] ??= null;
+        if ($validated['assigned_to'] && ! $asset->assigned_to) {
+            // New assignment
+            $validated['assigned_at'] = now();
+        } elseif (! $validated['assigned_to'] && $asset->assigned_to) {
+            // Unassignment
+            $validated['assigned_at'] = null;
+        } elseif ($validated['assigned_to'] && $validated['assigned_to'] != $asset->assigned_to) {
+            // Transfer
+            $validated['assigned_at'] = now();
+        }
+
+        $asset->update($validated);
+    }
+
+    /**
+     * Store a newly created asset
+     */
+    public function store(Request $request): \Illuminate\Http\RedirectResponse
+    {
+        $this->register($request->validateForm(self::storeRules()));
 
         return redirect()->route('assets.index')
             ->with('success', 'تم إنشاء الأصل بنجاح');
@@ -306,28 +348,7 @@ class AssetController extends Controller
      */
     public function update(Request $request, Asset $asset): \Illuminate\Http\RedirectResponse
     {
-        $validated = $request->validateForm([
-            'condition' => 'required|in:new,good,fair,damaged,retired',
-            'status' => 'required|in:available,assigned,maintenance,out_of_order,broken,retired',
-            'assigned_to' => 'nullable|exists:users,id',
-            'location' => 'nullable|string',
-            'notes' => 'nullable|string',
-        ]);
-
-        // Handle assignment changes
-        $validated['assigned_to'] ??= null;
-        if ($validated['assigned_to'] && ! $asset->assigned_to) {
-            // New assignment
-            $validated['assigned_at'] = now();
-        } elseif (! $validated['assigned_to'] && $asset->assigned_to) {
-            // Unassignment
-            $validated['assigned_at'] = null;
-        } elseif ($validated['assigned_to'] && $validated['assigned_to'] != $asset->assigned_to) {
-            // Transfer
-            $validated['assigned_at'] = now();
-        }
-
-        $asset->update($validated);
+        $this->applyUpdate($asset, $request->validateForm(self::updateRules()));
 
         return redirect()->route('inventory.assets.show', $asset)
             ->with('success', 'تم تحديث الأصل بنجاح');

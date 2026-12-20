@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import TechnicalOfficeImportButton from '@/components/TechnicalOfficeImportButton.vue'
 import { computed, ref } from 'vue'
 import { Head, router } from '@inertiajs/vue3'
 import { usePermission } from '@/composables/usePermission'
@@ -152,6 +153,13 @@ const emptyWarehousesDescription = computed(() =>
         icon="tabler-building-warehouse"
       >
         <template #actions>
+          <VBtn variant="tonal" color="white" class="header-btn" prepend-icon="tabler-file-export" href="/inventory/warehouses/export">
+            تصدير Excel
+          </VBtn>
+          <TechnicalOfficeImportButton
+            v-if="hasPermission('warehouses.main.create')" color="white" class="header-btn"
+            url="/inventory/warehouses/import" template-url="/inventory/warehouses/template"
+          />
           <VBtn
             v-if="hasPermission('warehouses.main.create')"
             color="white"

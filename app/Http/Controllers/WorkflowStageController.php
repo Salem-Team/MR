@@ -37,6 +37,18 @@ class WorkflowStageController extends Controller
 
                 return;
             }
+            // إضافة باسم مرحلة محذوفة = استعادتها (وإلا يُرفض الاسم كمحجوز أو مكرر)
+            $name = $request->input('name');
+            $removed = WorkflowStage::query()->where('tenant_id', $tenant)->where('active', false)->get()
+                ->first(fn (WorkflowStage $s) => $name === $s->name || $name === (ClientWorkflowService::LABELS[$s->key] ?? null));
+            if ($removed) {
+                if (! isset(ClientWorkflowService::STAGES[$removed->key])) {
+                    $removed->fill($request->validate(['role' => $this->rules($tenant)['role']], $this->messages()));
+                }
+                $removed->fill(['active' => true, 'merged_into' => null])->save();
+
+                return;
+            }
             $data = $request->validate($this->rules($tenant), $this->messages());
             WorkflowStage::create($data + [
                 'tenant_id' => $tenant,
@@ -139,6 +151,7 @@ class WorkflowStageController extends Controller
             'name' => ['required', 'string', 'max:60', 'not_regex:/[«»]/u', Rule::notIn($reserved),
                 Rule::unique('workflow_stages', 'name')->where('tenant_id', $tenant)->whereNot('key', (string) $key)],
             'role' => ['required', 'string', Rule::in(Role::query()->where('is_active', true)->where('slug', '!=', 'client')->pluck('slug'))],
+            'icon' => ['nullable', 'string', 'max:60', 'regex:/^tabler-[a-z0-9-]+$/'],
         ];
     }
 

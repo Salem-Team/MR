@@ -28,7 +28,7 @@
 | 12 | Full validation | `tests/**`, `VERIFY-UNTIL-TARGET.md`, [`SAFE-CHAOS-AND-STABILITY-TESTING-RUNBOOK.md`](./SAFE-CHAOS-AND-STABILITY-TESTING-RUNBOOK.md) (staging-first, light chaos) |
 | 13 | Security hardening | `SecurityHeaders`, Fortify limits, `ThrottleWeb`, `resilience` config, CSRF/Inertia |
 | 14 | Future scale | Redis cache/queue/session, horizontal PHP, modular boundaries — **not** a forced microservice split today |
-| 15 | **Governance layer** | CI (`.github/workflows/ci.yml`), `composer audit`, Cursor rules (`.cursor/rules`), optional Pint — **resists drift** via automation + conventions |
+| 15 | **Governance layer** | CI (`.github/workflows/ci.yml`), `composer audit`, Cursor rules (`docs/ai-rules`), optional Pint — **resists drift** via automation + conventions |
 
 **فهرس ملفات `deployment/`:** [`README.md`](./README.md)
 
@@ -230,7 +230,7 @@
 | **Formatting / static analysis** | **Local/dev** — Laravel Pint in `composer.json`; **not** enforced as a required CI gate in the workflow file — **recommended** addition. |
 | **PHPStan / strict static rules** | **Not** in repo as standard gate — **roadmap** if team wants stronger typing enforcement. |
 | **Permission registry drift** | **Manual / artisan** — `permissions:sync`; optional **CI** step on ephemeral DB to fail if registry and migrations diverge — **roadmap**. |
-| **Human + AI conventions** | **Partial** — `.cursor/rules/*.mdc` (e.g. CRUD, runtime stability) guide contributors and agents. |
+| **Human + AI conventions** | **Partial** — `docs/ai-rules/*.mdc` (e.g. CRUD, runtime stability) guide contributors and agents. |
 
 **Honest limit:** Governance **reduces** weak merges; it does **not** replace architecture reviews, load tests, or production SLO dashboards.
 

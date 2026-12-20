@@ -270,7 +270,7 @@ class RolesAndPermissionsSeeder extends Seeder
             ]
         );
         $salesRole->assignPermissions(array_column(array_intersect_key($permissions, array_flip([
-            'dashboard.view', 'notifications.view', 'clients.view', 'clients.edit',
+            'dashboard.view', 'notifications.view', 'leads.view', 'clients.edit',
         ])), 'id'));
 
         // أدوار رحلة العميل: مهندس الموقع والمكتب الفني والمحاسب

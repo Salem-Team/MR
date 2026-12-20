@@ -8,14 +8,14 @@ use Illuminate\Database\Eloquent\Model;
 /** مرحلة رحلة مخصصة لمستأجر. المحذوفة تبقى (active=false) ليظل اسمها في السجل. المستأجر صريح دائماً: هو مستأجر العميل. */
 class WorkflowStage extends Model
 {
-    protected $fillable = ['tenant_id', 'key', 'name', 'role', 'position', 'active', 'merged_into'];
+    protected $fillable = ['tenant_id', 'key', 'name', 'role', 'position', 'active', 'merged_into', 'icon'];
 
     protected $casts = ['active' => 'boolean'];
 
     /**
      * كل المراحل بالترتيب، ومنها المحذوفة. المراحل الأساسية دورها ثابت من الكود.
      *
-     * @return array<string, array{name: string, role: string, active: bool, merged_into: ?string}>
+     * @return array<string, array{name: string, role: string, active: bool, merged_into: ?string, icon: ?string}>
      */
     public static function allFor(?int $tenantId): array
     {
@@ -24,7 +24,7 @@ class WorkflowStage extends Model
             return app($slot);
         }
         $stages = static::query()->where('tenant_id', $tenantId)->orderBy('position')->get()
-            ->mapWithKeys(fn (self $s) => [$s->key => ['name' => $s->name, 'role' => ClientWorkflowService::STAGES[$s->key] ?? $s->role, 'active' => $s->active, 'merged_into' => $s->merged_into]])
+            ->mapWithKeys(fn (self $s) => [$s->key => ['name' => $s->name, 'role' => ClientWorkflowService::STAGES[$s->key] ?? $s->role, 'active' => $s->active, 'merged_into' => $s->merged_into, 'icon' => $s->icon]])
             ->all() ?: self::defaults();
         app()->instance($slot, $stages);
 
@@ -79,7 +79,7 @@ class WorkflowStage extends Model
     {
         $out = [];
         foreach (ClientWorkflowService::STAGES as $key => $role) {
-            $out[$key] = ['name' => ClientWorkflowService::LABELS[$key], 'role' => $role, 'active' => true, 'merged_into' => null];
+            $out[$key] = ['name' => ClientWorkflowService::LABELS[$key], 'role' => $role, 'active' => true, 'merged_into' => null, 'icon' => null];
         }
 
         return $out;

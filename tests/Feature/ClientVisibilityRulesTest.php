@@ -32,7 +32,7 @@ class ClientVisibilityRulesTest extends TestCase
         $this->beforeApplicationDestroyed(fn () => Client::$skipJourneyStart = false);
         $this->seed(RolesAndPermissionsSeeder::class);
         // كما تمنحها هجرة الإنتاج للمبيعات
-        Role::where('slug', 'sales')->firstOrFail()->permissions()->syncWithoutDetaching(Permission::where('slug', 'clients.potential.view')->pluck('id'));
+        Role::where('slug', 'sales')->firstOrFail()->permissions()->syncWithoutDetaching(Permission::where('slug', 'leads.view')->pluck('id'));
         Cache::forget('app_permission_slugs');
         LeadStatus::withoutGlobalScopes()->update(['tenant_id' => $this->tenant()]);
     }
@@ -65,7 +65,7 @@ class ClientVisibilityRulesTest extends TestCase
     private function listed(User $u): array
     {
         $ids = fn (string $url) => collect($this->actingAs($u, 'web')->get($url)->assertOk()->viewData('page')['props']['clients']['data'])->pluck('id');
-        $web = $ids('/leads')->merge($u->can('clients.potential.view') ? $ids('/leads?potential=1') : [])->sort()->values()->all();
+        $web = $ids('/leads')->merge($u->can('leads.view') ? $ids('/leads?potential=1') : [])->sort()->values()->all();
         $this->assertSame($web, Client::query()->orderBy('id')->pluck('id')->all());
 
         return $web;
@@ -143,17 +143,36 @@ class ClientVisibilityRulesTest extends TestCase
     {
         $props = $this->actingAs($u, 'web')->get('/leads?potential=1')->assertOk()->viewData('page')['props'];
 
-        return in_array('clients.list.view', $props['auth']['user']['permissions'], true);
+        return in_array('clients.view', $props['auth']['user']['permissions'], true);
     }
 
     private function grantClientsPage(User $u): void
     {
-        Role::where('slug', 'sales')->firstOrFail()->permissions()->syncWithoutDetaching(Permission::where('slug', 'clients.list.view')->pluck('id'));
+        Role::where('slug', 'sales')->firstOrFail()->permissions()->syncWithoutDetaching(Permission::where('slug', 'clients.view')->pluck('id'));
         Cache::forget('app_permission_slugs');
         $u->clearPermissionSlugsCache();
         $u->unsetRelations();
         \App\Http\Middleware\HandleInertiaRequests::forgetAuthUserCache($u->id); // صفحة الأدوار تفعلها عند الحفظ
-        $this->assertTrue($u->can('clients.list.view'));
+        $this->assertTrue($u->can('clients.view'));
+    }
+
+    #[Test]
+    public function clients_and_leads_permissions_are_separate(): void
+    {
+        $sales = $this->user('sales');
+
+        $this->assertTrue($sales->can('leads.view'));
+        $this->assertFalse($sales->can('clients.view'));
+        $this->assertFalse($this->menuShowsClientsPage($sales));
+        $this->actingAs($sales, 'web')->get('/leads')->assertRedirect(route('clients.index', ['potential' => 1]));
+
+        $role = Role::where('slug', 'sales')->firstOrFail();
+        $role->permissions()->detach(Permission::where('slug', 'leads.view')->value('id'));
+        $this->grantClientsPage($sales);
+        $sales->refresh();
+
+        $this->actingAs($sales, 'web')->get('/leads')->assertOk();
+        $this->actingAs($sales, 'web')->get('/leads?potential=1')->assertForbidden();
     }
 
     #[Test]

@@ -267,12 +267,10 @@ class InventoryController extends Controller
         ]);
     }
 
-    /**
-     * Store a newly created inventory item
-     */
-    public function store(Request $request): \Illuminate\Http\RedirectResponse
+    /** قواعد بيانات الصنف، مشتركة مع استيراد Excel. */
+    public static function itemRules(Request $request): array
     {
-        $validated = $request->validateForm([
+        return [
             'name' => 'required|string|max:255',
             'category' => 'required|string|max:100',
             'quantity' => 'required|integer|min:0',
@@ -284,6 +282,15 @@ class InventoryController extends Controller
             'image' => 'nullable|image|mimes:jpeg,png,jpg,gif,svg,webp|max:10240',
             'unit' => 'nullable|string|max:50',
             'is_asset' => 'boolean',
+        ];
+    }
+
+    /**
+     * Store a newly created inventory item
+     */
+    public function store(Request $request): \Illuminate\Http\RedirectResponse
+    {
+        $validated = $request->validateForm(self::itemRules($request) + [
             'stock' => 'nullable|array',
             'stock.*.warehouse_id' => ['required', 'distinct', Rule::in($this->activeWarehouses()->pluck('id'))],
             'stock.*.quantity' => 'required|integer|min:0',
@@ -313,35 +320,7 @@ class InventoryController extends Controller
             // صف لكل مخزن مختار؛ بدون مخازن (صفحة إضافة أصل) صف واحد كالسابق
             $allocations = $stock ?: [['warehouse_id' => null, 'quantity' => $validated['quantity']]];
             $existed = false;
-            $inventoryItem = DB::transaction(function () use ($validated, $allocations, &$existed) {
-                // نفس المنتج (اسم/فئة/وحدة) في المخزن يُضاف رصيده على صفه بدل صف مكرر.
-                $first = $allocations[0]['warehouse_id'] ? InventoryItem::query()
-                    ->where('warehouse_id', $allocations[0]['warehouse_id'])
-                    ->where('name', $validated['name'])->where('category', $validated['category'])->where('unit', $validated['unit'] ?? null)
-                    ->orderBy('id')->first() : null;
-                if ($first) {
-                    $existed = true;
-                    // تُملأ البيانات الفارغة فقط؛ لا نغيّر بيانات مسجلة.
-                    $fill = array_filter(
-                        \Illuminate\Support\Arr::only($validated, ['brand', 'model', 'description', 'purchase_price', 'depreciation_rate', 'image']),
-                        fn ($v, $k) => $v !== null && blank($first->{$k}), ARRAY_FILTER_USE_BOTH
-                    );
-                    $first->update($fill);
-                    if (isset($validated['image']) && ! isset($fill['image'])) {
-                        Storage::disk('public')->delete($validated['image']);
-                    }
-                } else {
-                    $first = InventoryItem::create(['quantity' => 0, 'warehouse_id' => $allocations[0]['warehouse_id']] + $validated);
-                }
-                foreach ($allocations as $i => $allocation) {
-                    $row = $i === 0 ? $first : $this->warehouseService->rowIn($first, (int) $allocation['warehouse_id']);
-                    if ((int) $allocation['quantity'] > 0) {
-                        $this->warehouseService->addStock($row, (int) $allocation['quantity'], null, 'رصيد افتتاحي');
-                    }
-                }
-
-                return $first;
-            });
+            $inventoryItem = $this->warehouseService->createItem($validated, $allocations, $existed);
 
             // إذا كان الطلب من صفحة إضافة أصل، نعيد إلى نفس الصفحة مع العنصر الجديد
             $referer = $request->header('referer');

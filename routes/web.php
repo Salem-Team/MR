@@ -784,7 +784,7 @@ Route::middleware(['auth:web', 'ensure.user.active'])->group(function () {
         url(rtrim("leads/{$path}", '/')).($request->getQueryString() ? '?'.$request->getQueryString() : '')
     ))->where('path', '.*');
 
-    Route::prefix('leads')->name('clients.')->middleware('can:clients.view')->group(function () {
+    Route::prefix('leads')->name('clients.')->middleware('can:viewAny,App\Models\Client')->group(function () {
         // Main CRUD routes
         Route::get('/', [ClientController::class, 'index'])->name('index');
         Route::get('/export', [ClientController::class, 'export'])->name('export')->middleware('can:clients.export');
@@ -813,35 +813,35 @@ Route::middleware(['auth:web', 'ensure.user.active'])->group(function () {
         Route::delete('/{client}/qualify', [ClientController::class, 'unqualify'])
             ->name('unqualify')->middleware('can:clients.edit');
         Route::post('/{client}/workflow/complete', [ClientController::class, 'completeStage'])
-            ->name('workflow.complete')->middleware('can:clients.view');
+            ->name('workflow.complete')->middleware('can:viewAny,App\Models\Client');
         Route::post('/{client}/workflow/visit-location', [ClientController::class, 'updateVisitLocation'])
-            ->name('workflow.visit-location')->middleware('can:clients.view');
+            ->name('workflow.visit-location')->middleware('can:viewAny,App\Models\Client');
         Route::post('/{client}/workflow/visit-fee', [ClientController::class, 'recordVisitFee'])
-            ->name('workflow.visit-fee')->middleware('can:clients.view');
+            ->name('workflow.visit-fee')->middleware('can:viewAny,App\Models\Client');
         Route::post('/{client}/workflow/price3d', [ClientController::class, 'recordPrice3d'])
-            ->name('workflow.price3d')->middleware('can:clients.view');
+            ->name('workflow.price3d')->middleware('can:viewAny,App\Models\Client');
         Route::post('/{client}/workflow/price3d-paid', [ClientController::class, 'payPrice3d'])
-            ->name('workflow.price3d-paid')->middleware('can:clients.view');
+            ->name('workflow.price3d-paid')->middleware('can:viewAny,App\Models\Client');
         Route::post('/{client}/workflow/meeting', [ClientController::class, 'recordMeeting'])
-            ->name('workflow.meeting')->middleware('can:clients.view');
+            ->name('workflow.meeting')->middleware('can:viewAny,App\Models\Client');
         Route::post('/{client}/workflow/visit-free', [ClientController::class, 'waiveVisitFee'])
-            ->name('workflow.visit-free')->middleware('can:clients.view');
+            ->name('workflow.visit-free')->middleware('can:viewAny,App\Models\Client');
         Route::post('/{client}/workflow/offer-sent', [ClientController::class, 'offerSent'])
-            ->name('workflow.offer-sent')->middleware('can:clients.view');
+            ->name('workflow.offer-sent')->middleware('can:viewAny,App\Models\Client');
         Route::post('/{client}/workflow/reassign', [ClientController::class, 'reassignStage'])
-            ->name('workflow.reassign')->middleware('can:clients.view');
+            ->name('workflow.reassign')->middleware('can:viewAny,App\Models\Client');
         Route::post('/{client}/workflow/rewind', [ClientController::class, 'rewindStage'])
-            ->name('workflow.rewind')->middleware('can:clients.view');
+            ->name('workflow.rewind')->middleware('can:viewAny,App\Models\Client');
         Route::post('/{client}/workflow/start', [ClientController::class, 'startJourney'])
-            ->name('workflow.start')->middleware('can:clients.view');
-        Route::middleware('can:clients.view')->controller(\App\Http\Controllers\WorkflowStageController::class)->group(function () {
+            ->name('workflow.start')->middleware('can:viewAny,App\Models\Client');
+        Route::middleware('can:viewAny,App\Models\Client')->controller(\App\Http\Controllers\WorkflowStageController::class)->group(function () {
             Route::post('/{client}/workflow/stages', 'store')->name('workflow.stages.store');
             Route::post('/{client}/workflow/stages/order', 'reorder')->name('workflow.stages.order');
             Route::put('/{client}/workflow/stages/{key}', 'update')->name('workflow.stages.update');
             Route::delete('/{client}/workflow/stages/{key}', 'destroy')->name('workflow.stages.destroy');
         });
         Route::post('/{client}/workflow/note', [ClientController::class, 'storeStageNote'])
-            ->name('workflow.note')->middleware('can:clients.view');
+            ->name('workflow.note')->middleware('can:viewAny,App\Models\Client');
         Route::post('/{client}/activities', [ClientController::class, 'storeActivity'])
             ->name('activities.store')->middleware('can:clients.edit');
         Route::post('/{client}/notes', [ClientController::class, 'storeNote'])
@@ -863,7 +863,7 @@ Route::middleware(['auth:web', 'ensure.user.active'])->group(function () {
         Route::patch('/{client}/documents/{document}', [ClientController::class, 'updateDocument'])
             ->name('documents.update')->middleware('can:clients.edit');
         Route::post('/{client}/documents/{document}/review', [ClientController::class, 'reviewDocument'])
-            ->name('documents.review')->middleware('can:clients.view');
+            ->name('documents.review')->middleware('can:viewAny,App\Models\Client');
         Route::delete('/{client}/documents/{document}', [ClientController::class, 'deleteDocument'])
             ->name('documents.delete')->middleware('can:clients.edit');
 
@@ -1504,6 +1504,12 @@ Route::middleware(['auth:web', 'ensure.user.active'])->group(function () {
         Route::get('/create', [App\Http\Controllers\Inventory\WarehouseController::class, 'create'])->name('create')->middleware('can:warehouses.main.create');
         Route::post('/', [App\Http\Controllers\Inventory\WarehouseController::class, 'store'])->name('store')->middleware('can:warehouses.main.create');
 
+        Route::get('/export', [App\Http\Controllers\Inventory\SheetController::class, 'warehousesExport'])->name('export')->middleware('can:warehouses.main.view');
+        Route::get('/template', [App\Http\Controllers\Inventory\SheetController::class, 'warehousesTemplate'])->name('template')->middleware('can:warehouses.main.create');
+        Route::post('/import', [App\Http\Controllers\Inventory\SheetController::class, 'warehousesImport'])->name('import')->middleware('can:warehouses.main.create');
+        Route::get('/movements/export', [App\Http\Controllers\Inventory\SheetController::class, 'movementsExport'])->name('movements.export')->middleware('can:warehouses.movements.view');
+        Route::get('/movements/template', [App\Http\Controllers\Inventory\SheetController::class, 'movementsTemplate'])->name('movements.template')->middleware('can:warehouses.movements.create');
+        Route::post('/movements/import', [App\Http\Controllers\Inventory\SheetController::class, 'movementsImport'])->name('movements.import')->middleware('can:warehouses.movements.create');
         Route::get('/movements', [App\Http\Controllers\Inventory\StockMovementController::class, 'index'])->name('movements.index')->middleware('can:warehouses.movements.view');
         Route::get('/movements/create', [App\Http\Controllers\Inventory\StockMovementController::class, 'create'])->name('movements.create')->middleware('can:warehouses.movements.create');
         Route::post('/movements', [App\Http\Controllers\Inventory\StockMovementController::class, 'store'])->name('movements.store')->middleware('can:warehouses.movements.create');
@@ -1528,6 +1534,10 @@ Route::middleware(['auth:web', 'ensure.user.active'])->group(function () {
     Route::get('inventory/shortages', [\App\Http\Controllers\TechnicalOfficeController::class, 'shortages'])->name('inventory.shortages')->middleware('permission.any:workflow.materials.manage,workflow.materials.view');
 
     // المرتجع: خامة رجعت لمخزوننا أو العميل اشتراها من بره
+    Route::get('inventory/returns/export', [App\Http\Controllers\Inventory\SheetController::class, 'returnsExport'])->name('inventory.returns.export')->middleware('permission.any:workflow.materials.manage,workflow.materials.view');
+    Route::get('inventory/returns/template', [App\Http\Controllers\Inventory\SheetController::class, 'returnsTemplate'])->name('inventory.returns.template')->middleware('permission.any:workflow.materials.manage,workflow.materials.add');
+    Route::post('inventory/returns/import', [App\Http\Controllers\Inventory\SheetController::class, 'returnsImport'])->name('inventory.returns.import')->middleware('permission.any:workflow.materials.manage,workflow.materials.add');
+
     Route::controller(\App\Http\Controllers\Inventory\MaterialReturnController::class)->prefix('inventory/returns')->name('inventory.returns')->group(function () {
         Route::get('/', 'index')->middleware('permission.any:workflow.materials.manage,workflow.materials.view');
         Route::post('/', 'store')->name('.store')->middleware('permission.any:workflow.materials.manage,workflow.materials.add');
@@ -1537,6 +1547,9 @@ Route::middleware(['auth:web', 'ensure.user.active'])->group(function () {
     // التوريد والموردون: بادئة ثابتة inventory/supply لا تتعارض مع /inventory/items/{inventory}
     Route::prefix('inventory/supply')->name('inventory.supply.')->group(function () {
         Route::get('/', [App\Http\Controllers\Inventory\SupplyOrderController::class, 'index'])->name('index')->middleware('permission.any:warehouses.supply_orders.view,warehouses.suppliers.view');
+        Route::get('/suppliers/export', [App\Http\Controllers\Inventory\SheetController::class, 'suppliersExport'])->name('suppliers.export')->middleware('can:warehouses.suppliers.view');
+        Route::get('/suppliers/template', [App\Http\Controllers\Inventory\SheetController::class, 'suppliersTemplate'])->name('suppliers.template')->middleware('can:warehouses.suppliers.create');
+        Route::post('/suppliers/import', [App\Http\Controllers\Inventory\SheetController::class, 'suppliersImport'])->name('suppliers.import')->middleware('can:warehouses.suppliers.create');
         Route::post('/suppliers', [App\Http\Controllers\Inventory\SupplierController::class, 'store'])->name('suppliers.store')->middleware('can:warehouses.suppliers.create');
         Route::put('/suppliers/{supplier}', [App\Http\Controllers\Inventory\SupplierController::class, 'update'])->name('suppliers.update')->middleware('can:warehouses.suppliers.edit')->whereNumber('supplier');
         Route::delete('/suppliers/{supplier}', [App\Http\Controllers\Inventory\SupplierController::class, 'destroy'])->name('suppliers.destroy')->middleware('can:warehouses.suppliers.delete')->whereNumber('supplier');
@@ -1550,6 +1563,9 @@ Route::middleware(['auth:web', 'ensure.user.active'])->group(function () {
         Route::get('/', [App\Http\Controllers\Inventory\InventoryController::class, 'index'])->name('index')->middleware('can:warehouses.items.view');
         Route::get('/create', [App\Http\Controllers\Inventory\InventoryController::class, 'create'])->name('create')->middleware('can:warehouses.items.create');
         Route::post('/', [App\Http\Controllers\Inventory\InventoryController::class, 'store'])->name('store')->middleware('can:warehouses.items.create');
+        Route::get('/export', [App\Http\Controllers\Inventory\SheetController::class, 'itemsExport'])->name('export')->middleware('can:warehouses.items.view');
+        Route::get('/template', [App\Http\Controllers\Inventory\SheetController::class, 'itemsTemplate'])->name('template')->middleware('can:warehouses.items.create');
+        Route::post('/import', [App\Http\Controllers\Inventory\SheetController::class, 'itemsImport'])->name('import')->middleware('can:warehouses.items.create');
         Route::get('/{inventory}', [App\Http\Controllers\Inventory\InventoryController::class, 'show'])->name('show')->middleware('can:warehouses.items.view');
         Route::get('/{inventory}/edit', [App\Http\Controllers\Inventory\InventoryController::class, 'edit'])->name('edit')->middleware('can:warehouses.items.edit');
         Route::put('/{inventory}', [App\Http\Controllers\Inventory\InventoryController::class, 'update'])->name('update')->middleware('can:warehouses.items.edit');
@@ -1565,6 +1581,9 @@ Route::middleware(['auth:web', 'ensure.user.active'])->group(function () {
         Route::post('/', [App\Http\Controllers\Inventory\AssetController::class, 'store'])->name('store')->middleware('can:assets.main.create');
         Route::post('/generate-tag', [App\Http\Controllers\Inventory\AssetController::class, 'generateTag'])->name('generate-tag');
         Route::post('/generate-serial', [App\Http\Controllers\Inventory\AssetController::class, 'generateSerial'])->name('generate-serial');
+        Route::get('/export', [App\Http\Controllers\Inventory\SheetController::class, 'assetsExport'])->name('export')->middleware('can:assets.main.view');
+        Route::get('/template', [App\Http\Controllers\Inventory\SheetController::class, 'assetsTemplate'])->name('template')->middleware('can:assets.main.create');
+        Route::post('/import', [App\Http\Controllers\Inventory\SheetController::class, 'assetsImport'])->name('import')->middleware('can:assets.main.create');
         Route::get('/{asset}', [App\Http\Controllers\Inventory\AssetController::class, 'show'])->name('show');
         Route::get('/{asset}/edit', [App\Http\Controllers\Inventory\AssetController::class, 'edit'])->name('edit')->middleware('can:assets.main.edit');
         Route::put('/{asset}', [App\Http\Controllers\Inventory\AssetController::class, 'update'])->name('update')->middleware('can:assets.main.edit');

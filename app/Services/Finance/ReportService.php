@@ -165,24 +165,25 @@ class ReportService
      */
     public function getBalanceSheet(?FiscalPeriod $period = null, ?Carbon $date = null): array
     {
-        $period = $period ?? FiscalPeriod::getCurrentPeriod();
+        $period = $period ?? ($date ? null : FiscalPeriod::getCurrentPeriod());
         $date = $date ?? ($period ? $period->end_date : now());
 
+        // الميزانية تراكمية: كل القيود المرحّلة حتى التاريخ
         // Assets
-        $assets = $this->getAccountsByType('assets', $period, $date);
-        $currentAssets = array_filter($assets, fn ($a) => str_contains(strtolower($a['account_name']), 'نقد') || str_contains(strtolower($a['account_name']), 'بنك'));
+        $assets = $this->getAccountsByType('assets', $date);
+        $currentAssets = array_filter($assets, fn ($a) => preg_match('/^1[1-4]|^10|نقد|بنك|صندوق|عملاء|ذمم|عهد|سلف|مخزون/u', $a['account_code'].' ') || preg_match('/نقد|بنك|صندوق|عملاء|ذمم|عهد|سلف|مخزون/u', $a['account_name']));
         $fixedAssets = array_filter($assets, fn ($a) => ! in_array($a, $currentAssets));
 
         // Liabilities
-        $liabilities = $this->getAccountsByType('liabilities', $period, $date);
+        $liabilities = $this->getAccountsByType('liabilities', $date);
         $currentLiabilities = $liabilities; // Simplified
 
         // Equity
-        $equity = $this->getAccountsByType('equity', $period, $date);
+        $equity = $this->getAccountsByType('equity', $date);
 
         // Calculate retained earnings (Revenue - Expenses)
-        $revenue = $this->getAccountsByType('revenue', $period, $date);
-        $expenses = $this->getAccountsByType('expenses', $period, $date);
+        $revenue = $this->getAccountsByType('revenue', $date);
+        $expenses = $this->getAccountsByType('expenses', $date);
 
         $totalRevenue = collect($revenue)->sum('net_balance');
         $totalExpenses = collect($expenses)->sum('net_balance');
@@ -219,11 +220,11 @@ class ReportService
      */
     public function getIncomeStatement(?FiscalPeriod $period = null, ?Carbon $startDate = null, ?Carbon $endDate = null): array
     {
-        $period = $period ?? FiscalPeriod::getCurrentPeriod();
-
-        if ($period) {
-            $startDate = $period->start_date;
-            $endDate = $period->end_date;
+        // تاريخان صريحان لهما الأولوية على الفترة
+        if (! $startDate || ! $endDate) {
+            $period = $period ?? FiscalPeriod::getCurrentPeriod();
+            $startDate = $period?->start_date;
+            $endDate = $period?->end_date;
         }
 
         if (! $startDate || ! $endDate) {
@@ -243,7 +244,7 @@ class ReportService
         $totalRevenue = 0;
 
         foreach ($revenueAccounts as $account) {
-            $balance = $this->getAccountBalance($account, $period, $startDate, $endDate);
+            $balance = $this->getAccountBalance($account, $startDate, $endDate);
             if (abs($balance) > 0.01) {
                 $revenue[] = [
                     'account_code' => $account->account_code,
@@ -267,7 +268,7 @@ class ReportService
         $totalExpenses = 0;
 
         foreach ($expenseAccounts as $account) {
-            $balance = $this->getAccountBalance($account, $period, $startDate, $endDate);
+            $balance = $this->getAccountBalance($account, $startDate, $endDate);
             if (abs($balance) > 0.01) {
                 $expenses[] = [
                     'account_code' => $account->account_code,
@@ -392,19 +393,16 @@ class ReportService
      */
     public function getCashFlow(?FiscalPeriod $period = null, ?Carbon $startDate = null, ?Carbon $endDate = null): array
     {
-        $period = $period ?? FiscalPeriod::getCurrentPeriod();
-
-        if ($period) {
-            $startDate = $period->start_date;
-            $endDate = $period->end_date;
+        // تاريخان صريحان لهما الأولوية على الفترة
+        if (! $startDate || ! $endDate) {
+            $period = $period ?? FiscalPeriod::getCurrentPeriod();
+            $startDate = $period?->start_date;
+            $endDate = $period?->end_date;
         }
 
         if (! $startDate || ! $endDate) {
             throw new \Exception('يجب تحديد فترة محاسبية أو نطاق تاريخ');
         }
-
-        // Operating Activities
-        $operatingActivities = $this->getCashFlowOperating($period, $startDate, $endDate);
 
         // Investing Activities
         $investingActivities = $this->getCashFlowInvesting($period, $startDate, $endDate);
@@ -415,11 +413,15 @@ class ReportService
         // Opening balance
         $openingBalance = $this->getOpeningCashBalance($startDate);
 
-        // Closing balance
-        $closingBalance = $openingBalance
-            + $operatingActivities['net']
-            + $investingActivities['net']
-            + $financingActivities['net'];
+        // الختامي = رصيد النقدية الفعلي، والتشغيل = التغير ناقص الاستثمار والتمويل
+        $closingBalance = $this->getOpeningCashBalance($endDate->copy()->addDay());
+        $netIncome = $this->getIncomeStatement($period, $startDate, $endDate)['net_income'];
+        $operating = $closingBalance - $openingBalance - $investingActivities['net'] - $financingActivities['net'];
+        $operatingActivities = [
+            'net_income' => $netIncome,
+            'adjustments' => [],
+            'net' => $operating,
+        ];
 
         return [
             'period' => $period,
@@ -782,11 +784,11 @@ class ReportService
      */
     public function getExpenseReport(?FiscalPeriod $period = null, ?Carbon $startDate = null, ?Carbon $endDate = null, ?int $projectId = null, ?int $departmentId = null): array
     {
-        $period = $period ?? FiscalPeriod::getCurrentPeriod();
-
-        if ($period) {
-            $startDate = $period->start_date;
-            $endDate = $period->end_date;
+        // تاريخان صريحان لهما الأولوية على الفترة
+        if (! $startDate || ! $endDate) {
+            $period = $period ?? FiscalPeriod::getCurrentPeriod();
+            $startDate = $period?->start_date;
+            $endDate = $period?->end_date;
         }
 
         if (! $startDate || ! $endDate) {
@@ -1044,7 +1046,7 @@ class ReportService
 
     // Helper methods
 
-    protected function getAccountsByType(string $type, ?FiscalPeriod $period, ?Carbon $date): array
+    protected function getAccountsByType(string $type, Carbon $asOf): array
     {
         $accounts = $this->chartOfAccountsQuery()
             ->where(function ($q) use ($type) {
@@ -1056,7 +1058,7 @@ class ReportService
 
         $result = [];
         foreach ($accounts as $account) {
-            $balance = $this->getAccountBalance($account, $period, null, $date);
+            $balance = $this->getAccountBalanceAsOf($account, $asOf);
             if (abs($balance) > 0.01) {
                 $result[] = [
                     'account_code' => $account->account_code,
@@ -1069,47 +1071,21 @@ class ReportService
         return $result;
     }
 
-    protected function getAccountBalance(ChartOfAccount $account, ?FiscalPeriod $period, ?Carbon $startDate = null, ?Carbon $endDate = null): float
+    /** حركة الحساب من القيود المرحّلة بين تاريخين. */
+    protected function getAccountBalance(ChartOfAccount $account, Carbon $startDate, Carbon $endDate): float
     {
-        if ($period) {
-            $balance = AccountBalance::where('account_id', $account->id)
-                ->where('fiscal_period_id', $period->id)
-                ->first();
+        $lines = JournalEntryLine::where('account_id', $account->id)
+            ->whereHas('journalEntry', function ($q) use ($startDate, $endDate) {
+                $q->where('status', 'posted')
+                    ->whereBetween('entry_date', [$startDate->copy()->startOfDay(), $endDate->copy()->endOfDay()]);
+                $this->constrainJournalEntryRelationForReport($q);
+            })
+            ->get();
 
-            return $balance?->net_balance ?? 0;
-        }
+        $debit = $lines->sum('debit_amount');
+        $credit = $lines->sum('credit_amount');
 
-        if ($startDate && $endDate) {
-            $lines = JournalEntryLine::where('account_id', $account->id)
-                ->whereHas('journalEntry', function ($q) use ($startDate, $endDate) {
-                    $q->where('status', 'posted')
-                        ->whereBetween('entry_date', [$startDate, $endDate]);
-                    $this->constrainJournalEntryRelationForReport($q);
-                })
-                ->get();
-
-            $debit = $lines->sum('debit_amount');
-            $credit = $lines->sum('credit_amount');
-
-            if ($account->normal_balance === 'Debit') {
-                return $debit - $credit;
-            } else {
-                return $credit - $debit;
-            }
-        }
-
-        return $account->current_balance ?? 0;
-    }
-
-    protected function getCashFlowOperating(?FiscalPeriod $period, Carbon $startDate, Carbon $endDate): array
-    {
-        $netIncome = $this->getIncomeStatement($period, $startDate, $endDate)['net_income'];
-
-        return [
-            'net_income' => $netIncome,
-            'adjustments' => [],
-            'net' => $netIncome,
-        ];
+        return (float) ($account->normal_balance === 'Debit' ? $debit - $credit : $credit - $debit);
     }
 
     protected function getCashFlowInvesting(?FiscalPeriod $period, Carbon $startDate, Carbon $endDate): array
@@ -1128,12 +1104,11 @@ class ReportService
 
         $openingFixed = 0;
         $closingFixed = 0;
-        $epoch = Carbon::create(2000, 1, 1);
         $dayBeforeStart = $startDate->copy()->subDay();
 
         foreach ($fixedAssetAccounts as $account) {
-            $openingFixed += $this->getAccountBalanceAsOf($account, $dayBeforeStart, $epoch);
-            $closingFixed += $this->getAccountBalanceAsOf($account, $endDate, $epoch);
+            $openingFixed += $this->getAccountBalanceAsOf($account, $dayBeforeStart);
+            $closingFixed += $this->getAccountBalanceAsOf($account, $endDate);
         }
 
         // زيادة الأصول = مشتريات (خروج نقدي)، نقصان = مبيعات (دخول نقدي)
@@ -1162,12 +1137,11 @@ class ReportService
 
         $openingLiab = 0;
         $closingLiab = 0;
-        $epoch = Carbon::create(2000, 1, 1);
         $dayBeforeStart = $startDate->copy()->subDay();
 
         foreach ($liabilityAccounts as $account) {
-            $openingLiab += $this->getAccountBalanceAsOf($account, $dayBeforeStart, $epoch);
-            $closingLiab += $this->getAccountBalanceAsOf($account, $endDate, $epoch);
+            $openingLiab += $this->getAccountBalanceAsOf($account, $dayBeforeStart);
+            $closingLiab += $this->getAccountBalanceAsOf($account, $endDate);
         }
 
         // زيادة الخصوم = قروض جديدة (دخول نقدي)، نقصان = سداد (خروج نقدي)
@@ -1190,14 +1164,12 @@ class ReportService
     protected function getOpeningCashBalance(Carbon $date): float
     {
         $dayBefore = $date->copy()->subDay();
-        $epoch = Carbon::create(2000, 1, 1);
 
         // كل حسابات النقدية والبنوك (أصول متداولة نقدية)
         $cashAccounts = $this->chartOfAccountsQuery()
             ->where('account_type', 'assets')
             ->where(function ($q) {
                 $q->where('account_code', 'like', '11%')
-                    ->orWhere('account_code', 'like', '12%')
                     ->orWhere('account_name', 'like', '%نقدية%')
                     ->orWhere('account_name', 'like', '%صندوق%')
                     ->orWhere('account_name', 'like', '%بنك%');
@@ -1211,7 +1183,7 @@ class ReportService
 
         $total = 0;
         foreach ($cashAccounts as $account) {
-            $total += $this->getAccountBalanceAsOf($account, $dayBefore, $epoch);
+            $total += $this->getAccountBalanceAsOf($account, $dayBefore);
         }
 
         return (float) $total;
@@ -1220,33 +1192,8 @@ class ReportService
     /**
      * رصيد حساب حتى تاريخ معيّن من قيود اليومية (مع أو بدون فترات محاسبية)
      */
-    protected function getAccountBalanceAsOf(ChartOfAccount $account, Carbon $asOfDate, Carbon $epoch): float
+    protected function getAccountBalanceAsOf(ChartOfAccount $account, Carbon $asOfDate): float
     {
-        $period = FiscalPeriod::getPeriodForDate($asOfDate);
-        if ($period && $period->end_date->equalTo($asOfDate)) {
-            $balance = AccountBalance::where('account_id', $account->id)
-                ->where('fiscal_period_id', $period->id)
-                ->first();
-            if ($balance !== null) {
-                return (float) ($balance->net_balance ?? 0);
-            }
-        }
-
-        $lines = JournalEntryLine::where('account_id', $account->id)
-            ->whereHas('journalEntry', function ($q) use ($epoch, $asOfDate) {
-                $q->where('status', 'posted')
-                    ->whereBetween('entry_date', [$epoch, $asOfDate]);
-                $this->constrainJournalEntryRelationForReport($q);
-            })
-            ->get();
-
-        $debit = $lines->sum('debit_amount');
-        $credit = $lines->sum('credit_amount');
-
-        if ($account->normal_balance === 'Debit') {
-            return (float) ($debit - $credit);
-        }
-
-        return (float) ($credit - $debit);
+        return $this->getAccountBalance($account, Carbon::create(2000, 1, 1), $asOfDate);
     }
 }

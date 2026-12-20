@@ -165,7 +165,7 @@ class CrmDashboardController extends Controller
 
         // آخر ملفات العملاء (مستندات + متطلبات): تتطلب صلاحية عرض العملاء، لا الصفقات فقط
         $hiddenTypes = ClientDocument::hiddenTypesFor($user);
-        $latestDocuments = ! $user->can('clients.view') ? collect() : ClientDocument::query()
+        $latestDocuments = ! $user->can('viewAny', \App\Models\Client::class) ? collect() : ClientDocument::query()
             ->with('client:id,name', 'uploader:id,name')
             ->whereIn('client_id', $clientsQ()->select('clients.id'))
             ->when($hiddenTypes, fn ($q) => $q->where(fn ($q) => $q->whereNull('file_type')->orWhereNotIn('file_type', $hiddenTypes)))

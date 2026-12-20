@@ -16,7 +16,7 @@ class ImportTemplateController extends Controller
      */
     public function clientsTemplate(): Response
     {
-        $this->authorize('clients.view');
+        $this->authorize('viewAny', \App\Models\Client::class);
 
         $spreadsheet = new Spreadsheet;
         $sheet = $spreadsheet->getActiveSheet();

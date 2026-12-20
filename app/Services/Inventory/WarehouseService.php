@@ -160,6 +160,44 @@ class WarehouseService
     }
 
     /**
+     * إضافة صنف (الإدخال اليدوي واستيراد Excel): صف لكل مخزن، والرصيد الافتتاحي بحركة موثقة.
+     *
+     * @param  array<int, array{warehouse_id: ?int, quantity: int|string}>  $allocations
+     */
+    public function createItem(array $data, array $allocations, bool &$existed = false): InventoryItem
+    {
+        return DB::transaction(function () use ($data, $allocations, &$existed) {
+            // نفس المنتج (اسم/فئة/وحدة) في المخزن يُضاف رصيده على صفه بدل صف مكرر.
+            $first = $allocations[0]['warehouse_id'] ? InventoryItem::query()
+                ->where('warehouse_id', $allocations[0]['warehouse_id'])
+                ->where('name', $data['name'])->where('category', $data['category'])->where('unit', $data['unit'] ?? null)
+                ->orderBy('id')->first() : null;
+            if ($first) {
+                $existed = true;
+                // تُملأ البيانات الفارغة فقط؛ لا نغيّر بيانات مسجلة.
+                $fill = array_filter(
+                    \Illuminate\Support\Arr::only($data, ['brand', 'model', 'description', 'purchase_price', 'depreciation_rate', 'image']),
+                    fn ($v, $k) => $v !== null && blank($first->{$k}), ARRAY_FILTER_USE_BOTH
+                );
+                $first->update($fill);
+                if (isset($data['image']) && ! isset($fill['image'])) {
+                    \Illuminate\Support\Facades\Storage::disk('public')->delete($data['image']);
+                }
+            } else {
+                $first = InventoryItem::create(['quantity' => 0, 'warehouse_id' => $allocations[0]['warehouse_id']] + $data);
+            }
+            foreach ($allocations as $i => $allocation) {
+                $row = $i === 0 ? $first : $this->rowIn($first, (int) $allocation['warehouse_id']);
+                if ((int) $allocation['quantity'] > 0) {
+                    $this->addStock($row, (int) $allocation['quantity'], null, 'رصيد افتتاحي');
+                }
+            }
+
+            return $first;
+        });
+    }
+
+    /**
      * Adjust quantity (plus or minus). Use for stock count corrections.
      */
     public function adjustStock(InventoryItem $item, int $newQuantity, ?int $warehouseId = null, string $notes = ''): StockMovement

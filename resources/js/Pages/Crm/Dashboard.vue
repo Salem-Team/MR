@@ -55,7 +55,7 @@ const share = (n: number, total: number) => (total ? Math.round((n / total) * 10
 /** فلاتر اللوحة كما تفهمها قائمة العملاء، ليطابق العدد ما يراه المستخدم بعد الضغط */
 // أرقام اللوحة تشمل العملاء المحتملين
 const listQuery = computed(() => Object.fromEntries([
-  ...(hasPermission('clients.potential.view') ? [['potential', 'all']] : []),
+  ...(hasPermission('leads.view') ? [['potential', 'all']] : []),
   ...Object.entries(props.filters).filter(([k, v]) => k !== 'grain' && v).map(([k, v]) => [k, String(v)]),
 ]))
 function leadsHref(params: Record<string, string | number> = {}) {

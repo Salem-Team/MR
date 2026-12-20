@@ -9,7 +9,7 @@ use Illuminate\Validation\ValidationException;
 
 class SupplierController extends Controller
 {
-    private function rules(): array
+    public static function rules(): array
     {
         return [
             'name' => 'required|string|max:255',
@@ -25,14 +25,14 @@ class SupplierController extends Controller
 
     public function store(Request $request)
     {
-        Supplier::create($request->validateForm($this->rules()));
+        Supplier::create($request->validateForm(self::rules()));
 
         return back()->with('success', 'تم إضافة المورد بنجاح');
     }
 
     public function update(Request $request, Supplier $supplier)
     {
-        $supplier->update($request->validateForm($this->rules()));
+        $supplier->update($request->validateForm(self::rules()));
 
         return back()->with('success', 'تم تحديث المورد بنجاح');
     }

@@ -22,7 +22,7 @@ class WorkflowQueueController extends Controller
     {
         $user = $request->user();
         $assignments = ClientAssignment::query()->where('stage', 'offer')->whereNull('completed_at')
-            ->when(! $user->isSuperAdminOrAdmin(), fn ($q) => $q->where('user_id', $user->id))
+            ->when(! $user->isSuperAdminOrAdmin(), fn ($q) => $q->heldBy($user))
             ->with(['client.materials:id,client_id,name,unit,quantity,availability,supply_order_id', 'client.supplyOrders:id,client_id,number,status'])
             ->orderBy('assigned_at')->get()->filter(fn ($a) => $a->client);
 
