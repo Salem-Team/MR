@@ -259,6 +259,7 @@ declare global {
   const soundPresetFromPrefs: typeof import('./resources/js/utils/notificationPreferences')['soundPresetFromPrefs']
   const splitPhone: typeof import('./resources/js/utils/dialCodes')['splitPhone']
   const storeToRefs: typeof import('pinia')['storeToRefs']
+  const suggestStageIcons: typeof import('./resources/js/utils/stageIconSuggestions')['suggestStageIcons']
   const syncRef: typeof import('@vueuse/core')['syncRef']
   const syncRefs: typeof import('@vueuse/core')['syncRefs']
   const telHref: typeof import('./resources/js/utils/phoneLinks')['telHref']
@@ -792,6 +793,7 @@ declare module 'vue' {
     readonly soundPresetFromPrefs: UnwrapRef<typeof import('./resources/js/utils/notificationPreferences')['soundPresetFromPrefs']>
     readonly splitPhone: UnwrapRef<typeof import('./resources/js/utils/dialCodes')['splitPhone']>
     readonly storeToRefs: UnwrapRef<typeof import('pinia')['storeToRefs']>
+    readonly suggestStageIcons: UnwrapRef<typeof import('./resources/js/utils/stageIconSuggestions')['suggestStageIcons']>
     readonly syncRef: UnwrapRef<typeof import('@vueuse/core')['syncRef']>
     readonly syncRefs: UnwrapRef<typeof import('@vueuse/core')['syncRefs']>
     readonly telHref: UnwrapRef<typeof import('./resources/js/utils/phoneLinks')['telHref']>

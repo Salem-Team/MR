@@ -7,6 +7,7 @@ import { usePermission } from '@/composables/usePermission'
 import { assigneeIds } from '@/utils/assignees'
 import { formatDateTime, formatDateTimeSmart, toPickerDateTime } from '@/utils/date'
 import { whatsappHref } from '@/utils/phoneLinks'
+import { suggestStageIcons } from '@/utils/stageIconSuggestions'
 
 interface Step { key: string; label: string; icon?: string | null; role: string; last: boolean; file_type: string | null; file_types?: string[]; merged_keys?: string[]; can_upload?: boolean; role_title?: string | null }
 interface Assignment { stage: string; user: string | null; assigned_at: string | null; completed_at: string | null; sent?: boolean; returned?: boolean }
@@ -439,6 +440,22 @@ const removing = computed(() => stageDialog.value === 'delete' || stageDialog.va
 const stageTitle = computed(() => stageActions.find(a => a.mode === stageDialog.value)?.title ?? '')
 const stageForm = ref({ key: '', name: '', role: null as string | null, icon: '', merge_into: null as string | null })
 const order = ref<string[]>([])
+// أيقونات تناسب اسم المرحلة؛ بلا تطابق (أو بطلب المستخدم) تظهر القائمة كلها
+const showAllIcons = ref(false)
+const iconPicked = ref(false)
+const suggestedIcons = computed(() => suggestStageIcons(stageForm.value.name))
+const shownIcons = computed(() => showAllIcons.value || !suggestedIcons.value.length
+  ? iconChoices
+  : [...new Set([...suggestedIcons.value, stageForm.value.icon])])
+const pickIcon = (icon: string) => {
+  stageForm.value.icon = icon
+  iconPicked.value = true
+}
+// في الإضافة تُختار الأنسب تلقائياً ما دام المستخدم لم يختر بنفسه
+watch(suggestedIcons, ([best]) => {
+  if (stageDialog.value === 'add' && !iconPicked.value)
+    stageForm.value.icon = best ?? 'tabler-flag'
+})
 const stageName = (key: string) => props.steps.find(s => s.key === key)?.label ?? ''
 const isCustom = (key: string) => !props.steps.find(s => s.key === key)?.file_type
 const pickStage = (key: string) => {
@@ -449,6 +466,8 @@ const pickStage = (key: string) => {
 }
 const openStageDialog = (mode: StageMode) => {
   const selected = current.value?.key ?? 'data'
+  showAllIcons.value = false
+  iconPicked.value = false
   if (mode === 'add')
     stageForm.value = { key: '', name: '', role: null, icon: 'tabler-flag', merge_into: null }
   else
@@ -904,7 +923,7 @@ watch(() => openRow.value?.key, revealOpen)
                 </div>
                 <div class="d-flex flex-wrap gap-1" role="group" aria-label="أيقونة المرحلة">
                   <VBtn
-                    v-for="ic in iconChoices"
+                    v-for="ic in shownIcons"
                     :key="ic"
                     :icon="ic"
                     size="small"
@@ -912,9 +931,12 @@ watch(() => openRow.value?.key, revealOpen)
                     :color="stageForm.icon === ic ? 'primary' : undefined"
                     :aria-label="ic.replace('tabler-', '')"
                     :aria-pressed="stageForm.icon === ic"
-                    @click="stageForm.icon = ic"
+                    @click="pickIcon(ic)"
                   />
                 </div>
+                <VBtn v-if="suggestedIcons.length" variant="text" size="small" class="mt-1" @click="showAllIcons = !showAllIcons">
+                  {{ showAllIcons ? 'المناسبة للمرحلة فقط' : 'كل الأيقونات' }}
+                </VBtn>
               </div>
             </template>
             <template v-else>
