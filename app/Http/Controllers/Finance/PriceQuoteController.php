@@ -109,6 +109,7 @@ class PriceQuoteController extends Controller
             'expiry_date' => $validated['expiry_date'] ?? null,
             'description' => $validated['description'] ?? null,
             'notes' => $validated['notes'] ?? null,
+            'offer' => $validated['offer'] ?? null,
             'created_by' => auth()->id(),
             'import_source' => null,
             'import_legacy_id' => null,
@@ -309,6 +310,7 @@ class PriceQuoteController extends Controller
             'expiry_date' => $validated['expiry_date'] ?? null,
             'description' => $validated['description'] ?? null,
             'notes' => $validated['notes'] ?? null,
+            'offer' => $validated['offer'] ?? null,
         ]);
 
         return redirect()->route('finance.price-quotes.show', $priceQuote)
@@ -399,6 +401,17 @@ class PriceQuoteController extends Controller
             'expiry_date' => 'nullable|date',
             'description' => 'nullable|string|max:2000',
             'notes' => 'nullable|string|max:2000',
+            'offer' => 'nullable|array',
+            'offer.subtitle' => 'nullable|string|max:200',
+            'offer.city' => 'nullable|string|max:200',
+            'offer.project' => 'nullable|string|max:200',
+            'offer.owner' => 'nullable|string|max:200',
+            'offer.area' => 'nullable|string|max:200',
+            'offer.duration' => 'nullable|string|max:200',
+            'offer.works_3d' => 'nullable|string|max:3000',
+            'offer.works_interior' => 'nullable|string|max:3000',
+            'offer.scope' => 'nullable|string|max:3000',
+            'offer.payment' => 'nullable|string|max:3000',
         ]);
 
         $columns = $validated['columns'] ?? null;
@@ -447,6 +460,7 @@ class PriceQuoteController extends Controller
             'expiry_date' => $validated['expiry_date'] ?? null,
             'description' => $validated['description'] ?? null,
             'notes' => $validated['notes'] ?? null,
+            'offer' => $validated['offer'] ?? null,
         ];
     }
 
@@ -480,6 +494,7 @@ class PriceQuoteController extends Controller
             'expiry_date' => $q->expiry_date?->format('Y-m-d'),
             'description' => $q->description,
             'notes' => $q->notes,
+            'offer' => $q->offer,
             'created_at' => $q->created_at?->format('Y-m-d H:i'),
             'creator' => $q->creator ? ['name' => $q->creator->name] : null,
             'import_source' => $q->import_source,
@@ -543,6 +558,9 @@ class PriceQuoteController extends Controller
             'client_address' => $q->client_address,
             'description' => $q->description,
             'notes' => $q->notes,
+            'offer' => $q->offer ?? [],
+            'offer_view' => $this->offerView($q),
+            'qt' => $this->quoteTexts(),
             'quote_date' => $q->quote_date?->format('Y-m-d'),
             'expiry_date' => $q->expiry_date?->format('Y-m-d'),
             'status' => $q->status,
@@ -557,6 +575,44 @@ class PriceQuoteController extends Controller
             'export_date' => now()->format('Y-m-d'),
             'export_columns' => $columns,
             'items' => $q->items ?? [],
+        ];
+    }
+
+    /** النصوص الثابتة لعرض السعر 3D (من إعدادات النظام، مفاتيح quote3d.*). */
+    private function quoteTexts(): array
+    {
+        $t = [];
+        foreach (['title', 'project_label', 'owner_label', 'area_label', 'description_title', 'works_3d_title', 'works_interior_title', 'scope_title', 'financial_title', 'cost_label', 'duration_prefix', 'duration_suffix', 'payment_title', 'notes_title', 'thanks', 'sign_left', 'sign_right'] as $k) {
+            $t[$k] = (string) \App\Models\ModuleSetting::get('quote3d.'.$k, '');
+        }
+
+        return $t;
+    }
+
+    /** بيانات جاهزة للعرض في قالب العرض الفني (قوائم مقسّمة بالأسطر، تاريخ عربي، إجمالي منسّق). */
+    private function offerView(PriceQuote $q): array
+    {
+        $o = $q->offer ?? [];
+        $lines = fn (?string $t): array => array_values(array_filter(array_map('trim', preg_split('/\R/u', (string) $t) ?: []), fn ($l) => $l !== ''));
+        $months = ['يناير', 'فبراير', 'مارس', 'أبريل', 'مايو', 'يونيو', 'يوليو', 'أغسطس', 'سبتمبر', 'أكتوبر', 'نوفمبر', 'ديسمبر'];
+        $d = $q->quote_date;
+        $total = (float) $q->total;
+        $cur = $q->currency ?? 'EGP';
+
+        return [
+            'subtitle' => trim((string) ($o['subtitle'] ?? '')),
+            'city' => trim((string) ($o['city'] ?? '')),
+            'date' => $d ? $d->day.' '.$months[$d->month - 1].' '.$d->year : '',
+            'project' => trim((string) ($o['project'] ?? '')),
+            'owner' => trim((string) ($o['owner'] ?? '')) ?: (string) $q->client_name,
+            'area' => trim((string) ($o['area'] ?? '')),
+            'duration' => trim((string) ($o['duration'] ?? '')),
+            'works_3d' => $lines($o['works_3d'] ?? null),
+            'works_interior' => $lines($o['works_interior'] ?? null),
+            'scope' => $lines($o['scope'] ?? null),
+            'payment' => $lines($o['payment'] ?? null),
+            'notes' => $lines($q->notes),
+            'total' => number_format($total, floor($total) == $total ? 0 : 2).' '.($cur === 'EGP' ? 'ج.م' : $cur),
         ];
     }
 

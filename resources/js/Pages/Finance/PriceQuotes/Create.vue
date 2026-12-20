@@ -38,7 +38,19 @@ const form = useForm({
   quote_date: new Date().toLocaleDateString('en-CA'),
   expiry_date: '',
   description: '',
-  notes: '',
+  notes: ['العرض لا يشمل ضريبة القيمة المضافة (14%) ويتم إضافتها.', 'العرض ساري لمدة 14 يوماً من تاريخ تقديمه.', 'الأعمال تشمل فقط الأعمال المذكورة في العرض الفني.', 'يتم تقديم جميع الملفات بصيغة PDF للوحات المعتمدة لكل ذكر من قبل.'].join('\n'),
+  offer: {
+    subtitle: 'أعمال التصميمات الوحدة السكنية',
+    city: 'القاهرة',
+    project: 'تشطيب وحدة سكنية',
+    owner: '',
+    area: '',
+    duration: '45 يوم عمل (شهر ونصف)',
+    works_3d: ['لقطات الريسيشن.', 'لقطات المطبخ.', 'لقطات من الرأس.', 'لقطات من المطبخ.', 'لقطات من غرفة الماستر شامل الدريسنج والحمام.', 'لقطات من الحمام الرئيسي.', 'لقطات من غرف.'].join('\n'),
+    works_interior: ['لوحات الأعمال الصحية.', 'لوحات الأسقف.', 'لوحات تجاليد وديكورات الحوائط.', 'لوحات الكهرباء.', 'لوحات الإضاءة.', 'لوحات التكييفات.'].join('\n'),
+    scope: ['مراجعة الرفع المساحي للوحدة وعمل معاينة على الطبيعة من فريق المهندسين المختصين وضبط اللوحات المعمارية للوحدة بالمقاسات الحقيقية من الواقع لتقديم لوحات As Built.', 'دراسة متطلبات العميل واحتياجاته والعمل على الوصول إلى تصميم معماري متكامل مع مراعاة جميع الفراغات لتقديم أفضل الحلول للمساحات وتوزيع الفرش والإضاءة طبقاً للطراز المعماري المتفق عليه.', 'تقديم اقتراحات للطراز المعماري المختار ( Mood board ) مع عرض الاقتراحات للألوان وأشكال الديكورات والفرش ووحدات الحمام والخلاطات والاكسسوارات وأدوات الزينة وأنواع الأرضيات.'].join('\n'),
+    payment: ['85% دفعة مقدمة بقيمة ...... ج.م.', '15% عند تقديم الباكج متكامل.'].join('\n'),
+  },
 })
 
 function submit() {
@@ -162,10 +174,48 @@ function submit() {
               @update:document-tax-rate="form.document_tax_rate = $event"
             />
 
+            <VDivider class="my-6" />
+
+            <h6 class="text-subtitle-1 font-weight-bold mb-4">
+              بيانات العرض الفني
+            </h6>
+            <VRow>
+              <VCol cols="12" md="6">
+                <AppTextField v-model="form.offer.subtitle" label="العنوان الفرعي" />
+              </VCol>
+              <VCol cols="12" md="6">
+                <AppTextField v-model="form.offer.project" label="المشروع" />
+              </VCol>
+              <VCol cols="12" md="3">
+                <AppTextField v-model="form.offer.city" label="المدينة" />
+              </VCol>
+              <VCol cols="12" md="3">
+                <AppTextField v-model="form.offer.owner" label="المالك (الافتراضي اسم العميل)" />
+              </VCol>
+              <VCol cols="12" md="3">
+                <AppTextField v-model="form.offer.area" label="مساحة الوحدة (م²)" />
+              </VCol>
+              <VCol cols="12" md="3">
+                <AppTextField v-model="form.offer.duration" label="مدة التنفيذ" />
+              </VCol>
+              <VCol cols="12" md="6">
+                <AppTextarea v-model="form.offer.works_3d" label="أعمال التصميمات ثلاثية الأبعاد (3D)" hint="كل سطر بند" persistent-hint rows="5" />
+              </VCol>
+              <VCol cols="12" md="6">
+                <AppTextarea v-model="form.offer.works_interior" label="أعمال التصميم الداخلي" hint="كل سطر بند" persistent-hint rows="5" />
+              </VCol>
+              <VCol cols="12" md="6">
+                <AppTextarea v-model="form.offer.scope" label="نطاق الأعمال" hint="كل سطر بند" persistent-hint rows="5" />
+              </VCol>
+              <VCol cols="12" md="6">
+                <AppTextarea v-model="form.offer.payment" label="طريقة السداد" hint="كل سطر بند" persistent-hint rows="5" />
+              </VCol>
+            </VRow>
+
             <AppTextarea
               v-model="form.notes"
               class="mt-6"
-              label="ملاحظات داخلية"
+              label="ملاحظات (كل سطر بند)"
               rows="3"
             />
 

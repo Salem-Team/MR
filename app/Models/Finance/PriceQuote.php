@@ -36,6 +36,7 @@ class PriceQuote extends Model
         'expiry_date',
         'description',
         'notes',
+        'offer',
         'created_by',
         'import_source',
         'import_legacy_id',
@@ -46,6 +47,7 @@ class PriceQuote extends Model
         return [
             'columns' => 'array',
             'items' => 'array',
+            'offer' => 'array',
             'tax_enabled' => 'boolean',
             'document_tax_rate' => 'decimal:2',
             'subtotal' => 'decimal:2',

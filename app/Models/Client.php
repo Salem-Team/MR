@@ -445,6 +445,11 @@ class Client extends Model
         });
     }
 
+    public function boq(): HasOne
+    {
+        return $this->hasOne(ClientBoq::class);
+    }
+
     public function journeyStages(): HasMany
     {
         return $this->hasMany(ClientJourneyStage::class);

@@ -1,0 +1,73 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Models\Client;
+use App\Models\LeadStatus;
+use App\Models\Role;
+use App\Models\Tenant;
+use App\Models\User;
+use Illuminate\Support\Facades\Cache;
+use PHPUnit\Framework\Attributes\Test;
+use Tests\TestCase;
+
+class ClientBoqTest extends TestCase
+{
+    protected function setUp(): void
+    {
+        parent::setUp();
+        Client::$skipJourneyStart = true;
+        $this->beforeApplicationDestroyed(fn () => Client::$skipJourneyStart = false);
+        $this->seed(\Database\Seeders\RolesAndPermissionsSeeder::class);
+        Cache::forget('app_permission_slugs');
+        LeadStatus::withoutGlobalScopes()->update(['tenant_id' => Tenant::query()->value('id')]);
+    }
+
+    private function user(string $role): User
+    {
+        $u = User::factory()->create(['role' => $role, 'status' => 'active', 'tenant_id' => Tenant::query()->value('id')]);
+        $u->syncRoles([Role::where('slug', $role)->value('id')]);
+        $u->clearPermissionSlugsCache();
+
+        return $u;
+    }
+
+    private function client(): Client
+    {
+        return Client::create(['tenant_id' => Tenant::query()->value('id'), 'name' => 'عميل', 'email' => uniqid().'@example.com', 'status' => 'prospect']);
+    }
+
+    private function save(User $u, Client $c)
+    {
+        return $this->actingAs($u, 'web')->put(route('clients.boq.update', $c), [
+            'status' => 'draft', 'admin_pct' => 10, 'vat_pct' => 14, 'discount' => 0,
+            'items' => [['group_no' => 1, 'group_name' => 'اعمال تكسير وإزالة', 'description' => 'بند', 'unit' => 'م2', 'qty' => 1000, 'unit_price' => 2436.5]],
+        ]);
+    }
+
+    #[Test]
+    public function save_totals_exports_and_blind_403(): void
+    {
+        $admin = $this->user('admin');
+        $c = $this->client();
+        $this->save($admin, $c)->assertSessionHasNoErrors();
+
+        $boq = $c->fresh()->boq;
+        $this->assertStringStartsWith('Q-', $boq->number);
+        $t = $boq->load('items')->totals();
+        $this->assertSame(2436500.0, $t['subtotal']);
+        $this->assertSame(243650.0, $t['admin']);
+        $this->assertSame(375221.0, $t['vat']);
+        $this->assertSame(3055371.0, $t['total']);
+
+        $this->actingAs($admin, 'web')->get(route('clients.boq.export', ['client' => $c, 'format' => 'excel']))->assertOk();
+        $this->actingAs($admin, 'web')->get(route('clients.boq.guide', ['client' => $c, 'format' => 'excel']))->assertOk();
+        $this->actingAs($admin, 'web')->get(route('clients.boq.export', ['client' => $c, 'format' => 'pdf']))->assertOk();
+        $this->actingAs($admin, 'web')->get(route('clients.boq.guide', ['client' => $c, 'format' => 'pdf']))->assertOk();
+        $this->actingAs($admin, 'web')->get(route('clients.boq.show', $c))->assertOk();
+
+        $blind = $this->user('owner_secretary');
+        $this->actingAs($blind, 'web')->get(route('clients.boq.export', ['client' => $c, 'format' => 'excel']))->assertForbidden();
+        $this->actingAs($blind, 'web')->get(route('clients.boq.show', $c))->assertForbidden();
+    }
+}

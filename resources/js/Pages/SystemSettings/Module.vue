@@ -108,10 +108,18 @@ const save = () => form.put(`${ROUTES.SYSTEM_SETTINGS}/modules/${props.module.sl
               :disabled="!canEdit"
               :error-messages="form.errors[f.name]"
             />
+            <AppTextarea
+              v-else-if="f.type === 'textarea'"
+              v-model="form[f.name]"
+              rows="4"
+              auto-grow
+              :disabled="!canEdit"
+              :error-messages="form.errors[f.name]"
+            />
             <AppTextField
               v-else
               v-model="form[f.name]"
-              :type="f.type === 'string' ? 'text' : 'number'"
+              :type="['string', 'text'].includes(f.type) ? 'text' : 'number'"
               :min="f.min ?? undefined"
               :max="f.max ?? undefined"
               :step="f.type === 'decimal' ? 0.01 : 1"

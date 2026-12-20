@@ -1,5 +1,6 @@
 @php
-    $exportBrand = (function_exists('branding') ? branding()->primaryColor() : '#475569');
+    $navy = '#1f2d4d';
+    $v = $offer_view ?? [];
     $logo_data_uri = $logo_data_uri ?? \App\Support\Pdf\PdfExportHelper::logoDataUri();
 @endphp
 <!DOCTYPE html>
@@ -10,237 +11,81 @@
     <style nonce="{{ csp_nonce() }}">
         {!! \App\Support\Pdf\PdfExportHelper::fontFaceCssForDompdf() !!}
         * { box-sizing: border-box; }
-        body {
-            font-family: 'Amiri', 'DejaVu Sans', sans-serif;
-            margin: 0;
-            padding: 32px 40px;
-            color: #1a1a1a;
-            line-height: 1.55;
-            direction: rtl;
-            font-size: 13px;
-        }
-        th, td { unicode-bidi: isolate; }
-        .doc-header {
-            display: table;
-            width: 100%;
-            margin-bottom: 28px;
-            padding-bottom: 20px;
-            border-bottom: 3px solid {{ $exportBrand }};
-        }
-        .doc-header-row { display: table-row; }
-        .doc-header-cell {
-            display: table-cell;
-            vertical-align: middle;
-        }
-        .brand-block { text-align: right; }
-        .brand-logo {
-            max-height: 56px;
-            max-width: 180px;
-            margin-bottom: 8px;
-        }
-        .office-name {
-            font-size: 15px;
-            font-weight: bold;
-            color: {{ $exportBrand }};
-        }
-        .doc-title-block { text-align: left; }
-        .doc-title {
-            font-size: 22px;
-            font-weight: bold;
-            color: #333;
-            margin: 0 0 6px 0;
-        }
-        .doc-sub {
-            font-size: 13px;
-            color: #666;
-        }
-        .meta-grid {
-            width: 100%;
-            border-collapse: collapse;
-            margin-bottom: 24px;
-        }
-        .meta-grid td {
-            vertical-align: top;
-            width: 50%;
-            padding: 10px 12px;
-            background: #faf9f6;
-            border: 1px solid #ebe8e0;
-        }
-        .section-label {
-            font-weight: bold;
-            color: {{ $exportBrand }};
-            font-size: 12px;
-            margin-bottom: 8px;
-            border-bottom: 1px solid #e0dcd0;
-            padding-bottom: 4px;
-        }
-        .meta-line { margin-bottom: 4px; }
-        .status-pill {
-            display: inline-block;
-            margin-top: 8px;
-            padding: 4px 14px;
-            border-radius: 999px;
-            font-size: 11px;
-            font-weight: bold;
-            background: #f0ebe3;
-            color: #6b5420;
-        }
-        .items-table {
-            width: 100%;
-            border-collapse: collapse;
-            margin-bottom: 24px;
-            font-size: 12px;
-        }
-        .items-table th {
-            background: {{ $exportBrand }};
-            color: #fff;
-            padding: 10px 8px;
-            text-align: right;
-            font-weight: bold;
-        }
-        .items-table td {
-            padding: 10px 8px;
-            border-bottom: 1px solid #e8e4dc;
-            text-align: right;
-            vertical-align: top;
-        }
-        .items-table tr:nth-child(even) td { background: #fcfbfa; }
-        .totals-wrap { width: 100%; margin-top: 8px; }
-        .totals-table {
-            width: 320px;
-            margin-right: 0;
-            margin-left: auto;
-            border-collapse: collapse;
-        }
-        .totals-table td {
-            padding: 8px 12px;
-            text-align: right;
-        }
-        .totals-label { color: #555; font-weight: bold; }
-        .totals-grand {
-            background: #e8f0fe;
-            font-size: 15px;
-            font-weight: bold;
-            color: {{ $exportBrand }};
-            border-top: 2px solid {{ $exportBrand }};
-        }
-        .notes-block, .desc-block {
-            margin-top: 20px;
-            padding: 12px 14px;
-            background: #faf9f6;
-            border: 1px solid #ebe8e0;
-            border-radius: 4px;
-        }
-        .footer {
-            margin-top: 36px;
-            text-align: center;
-            font-size: 11px;
-            color: #888;
-            border-top: 1px solid #e0dcd0;
-            padding-top: 16px;
-        }
+        body { font-family: 'Amiri', 'DejaVu Sans', sans-serif; margin: 0; padding: 24px 30px; color: {{ $navy }}; direction: rtl; font-size: 12px; line-height: 1.5; }
+        table { width: 100%; border-collapse: collapse; }
+        td { vertical-align: top; text-align: right; }
+        .title { text-align: center; font-size: 26px; font-weight: bold; margin: 6px 0; }
+        .pill { text-align: center; margin-bottom: 10px; }
+        .pill span { background: #dfe5ee; padding: 4px 24px; font-size: 15px; font-weight: bold; }
+        .info td { background: #fff; border: 1px solid #dde3ec; padding: 7px 8px; font-weight: bold; font-size: 11px; }
+        .card { width: 100%; border: 1px solid #dde3ec; margin-top: 10px; }
+        .card-h { background: #eef2f7; padding: 6px 10px; font-size: 14px; font-weight: bold; }
+        .card-b { padding: 6px 12px 8px; }
+        .gap { width: 10px; }
+        .total { background: {{ $navy }}; color: #fff; text-align: center; font-size: 24px; font-weight: bold; padding: 8px 16px; }
+        .sign td { width: 40%; border-top: 1px solid {{ $navy }}; text-align: center; font-weight: bold; padding-top: 4px; }
+        .num { background: #e3e8f0; text-align: center; font-weight: bold; width: 24px; }
     </style>
 </head>
 <body>
+@if(!empty($logo_data_uri))<img src="{{ $logo_data_uri }}" alt="" style="max-height:52px;max-width:170px;" />@endif
+<div class="title">@arabic($qt['title'])</div>
+@if(!empty($v['subtitle']))<div class="pill"><span>{{ $v['subtitle'] }}</span></div>@endif
 
-<div class="doc-header">
-    <div class="doc-header-row">
-        <div class="doc-header-cell brand-block">
-            @if(!empty($logo_data_uri))
-                <img src="{{ $logo_data_uri }}" alt="" class="brand-logo" />
-            @endif
-            <div class="office-name">{{ $office_name }}</div>
-        </div>
-        <div class="doc-header-cell doc-title-block">
-            <div class="doc-title">@arabic('عرض سعر')</div>
-            <div class="doc-sub">{{ $quote_number }}</div>
-            <div class="doc-sub">@arabic('تاريخ التصدير'): {{ $export_date }}</div>
-        </div>
-    </div>
-</div>
-
-<table class="meta-grid">
-    <tr>
-        <td>
-            <div class="section-label">@arabic('العميل')</div>
-            <div class="meta-line"><strong>{{ $client_name }}</strong></div>
-            @if($client_address)<div class="meta-line">{{ $client_address }}</div>@endif
-            @if($client_email)<div class="meta-line">{{ $client_email }}</div>@endif
-            @if($client_phone)<div class="meta-line">{{ $client_phone }}</div>@endif
-        </td>
-        <td>
-            <div class="section-label">@arabic('بيانات العرض')</div>
-            <div class="meta-line">@arabic('تاريخ العرض'): {{ $quote_date ?? '—' }}</div>
-            <div class="meta-line">@arabic('صالح حتى'): {{ $expiry_date ?? '—' }}</div>
-            <div class="meta-line">@arabic('العملة'): {{ $currency }}</div>
-            <span class="status-pill">{{ $status_label }}</span>
-        </td>
-    </tr>
-</table>
+<table class="info"><tr>
+    <td>@if(!empty($v['city'])){{ $v['city'] }} : @endif{{ $v['date'] ?? '' }}</td>
+    @if(!empty($v['project']))<td>@arabic($qt['project_label']) : {{ $v['project'] }}</td>@endif
+    <td>@arabic($qt['owner_label']) : {{ $v['owner'] ?? $client_name }}</td>
+    @if(!empty($v['area']))<td>@arabic($qt['area_label']) : {{ $v['area'] }} @arabic('م²')</td>@endif
+</tr></table>
 
 @if(!empty($description))
-<div class="desc-block">
-    <div class="section-label">@arabic('الوصف')</div>
-    <div>{{ $description }}</div>
-</div>
+<table class="card"><tr><td class="card-h">@arabic($qt['description_title'])</td></tr><tr><td class="card-b">{{ $description }}</td></tr></table>
 @endif
 
-<table class="items-table">
-    <thead>
-        <tr>
-            @foreach($export_columns as $col)
-                <th>{{ $col['label'] }}</th>
-            @endforeach
-        </tr>
-    </thead>
-    <tbody>
-        @foreach($items as $row)
-            @if(is_array($row))
-            <tr>
-                @foreach($export_columns as $col)
-                    <td>@include('exports.partials.price-quote-cell', ['val' => $row[$col['key']] ?? null, 'kind' => $col['kind']])</td>
-                @endforeach
-            </tr>
-            @endif
-        @endforeach
-    </tbody>
-</table>
-
-<div class="totals-wrap">
-    <table class="totals-table">
-        <tr>
-            <td class="totals-label">@arabic('المجموع الفرعي')</td>
-            <td>{{ number_format($subtotal, 2) }} {{ $currency }}</td>
-        </tr>
-        @if($tax_enabled && $tax_mode !== 'none' && $tax_amount > 0)
-        <tr>
-            <td class="totals-label">
-                @arabic('الضريبة')
-                @if($tax_mode === 'document')
-                    ({{ number_format($document_tax_rate, 2) }}%)
-                @endif
-            </td>
-            <td>{{ number_format($tax_amount, 2) }} {{ $currency }}</td>
-        </tr>
-        @endif
-        <tr class="totals-grand">
-            <td class="totals-label" style="color:{{ $exportBrand }};">@arabic('الإجمالي')</td>
-            <td>{{ number_format($total, 2) }} {{ $currency }}</td>
-        </tr>
-    </table>
-</div>
-
-@if(!empty($notes))
-<div class="notes-block">
-    <div class="section-label">@arabic('ملاحظات')</div>
-    <div>{{ $notes }}</div>
-</div>
+@if(!empty($v['works_3d']) || !empty($v['works_interior']))
+<table style="margin-top:0"><tr>
+    @if(!empty($v['works_3d']))
+    <td style="width:50%"><table class="card"><tr><td class="card-h">@arabic($qt['works_3d_title'])</td></tr>
+        <tr><td class="card-b">@foreach($v['works_3d'] as $l)<div>&bull; {{ $l }}</div>@endforeach</td></tr></table></td>
+    <td class="gap"></td>
+    @endif
+    @if(!empty($v['works_interior']))
+    <td style="width:50%"><table class="card"><tr><td class="card-h">@arabic($qt['works_interior_title'])</td></tr>
+        <tr><td class="card-b">@foreach($v['works_interior'] as $l)<div>&bull; {{ $l }}</div>@endforeach</td></tr></table></td>
+    @endif
+</tr></table>
 @endif
 
-<div class="footer">
-    @arabic('وثيقة مُنشأة آلياً') — {{ $generatedAt ?? '' }}<br>
-    {{ $office_name }}
-</div>
+@if(!empty($v['scope']))
+<table class="card"><tr><td class="card-h">@arabic($qt['scope_title'])</td></tr>
+<tr><td class="card-b"><table>@foreach($v['scope'] as $n => $l)<tr><td style="padding:4px 0;border-bottom:1px solid #e6ebf2">{{ $l }}</td><td class="num">{{ $n + 1 }}</td></tr>@endforeach</table></td></tr></table>
+@endif
 
+<table class="card"><tr><td class="card-h">@arabic($qt['financial_title'])</td></tr>
+<tr><td class="card-b"><table><tr>
+    <td>
+        <div style="font-size:13px;margin-bottom:4px">@arabic($qt['cost_label'])</div>
+        @if(!empty($v['duration']))<div>@arabic($qt['duration_prefix']) {{ $v['duration'] }} @arabic($qt['duration_suffix'])</div>@endif
+    </td>
+    <td style="width:170px"><div class="total">{{ $v['total'] ?? number_format($total) }}</div></td>
+</tr></table></td></tr></table>
+
+@if(!empty($v['payment']) || !empty($v['notes']))
+<table style="margin-top:0"><tr>
+    @if(!empty($v['payment']))
+    <td style="width:50%"><table class="card"><tr><td class="card-h">@arabic($qt['payment_title'])</td></tr>
+        <tr><td class="card-b">@foreach($v['payment'] as $l)<div>&bull; {{ $l }}</div>@endforeach</td></tr></table></td>
+    <td class="gap"></td>
+    @endif
+    @if(!empty($v['notes']))
+    <td style="width:50%"><table class="card"><tr><td class="card-h">@arabic($qt['notes_title'])</td></tr>
+        <tr><td class="card-b" style="font-size:11px">@foreach($v['notes'] as $l)<div>&bull; {{ $l }}</div>@endforeach</td></tr></table></td>
+    @endif
+</tr></table>
+@endif
+
+<div style="text-align:center;font-weight:bold;font-size:14px;margin:18px 0 26px">@arabic($qt['thanks'])</div>
+<table class="sign"><tr><td>@arabic($qt['sign_left'])</td><td style="width:20%;border:0"></td><td>@arabic($qt['sign_right'])</td></tr></table>
 </body>
 </html>

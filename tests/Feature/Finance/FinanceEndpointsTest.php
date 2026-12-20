@@ -127,6 +127,32 @@ class FinanceEndpointsTest extends TestCase
     }
 
     #[Test]
+    public function price_quotes_store_persists_offer_and_print_view_shows_it(): void
+    {
+        $this->actingAs($this->superadmin, 'web');
+
+        $this->post(route('finance.price-quotes.store'), [
+            'client_id' => $this->client->id,
+            'currency' => 'EGP',
+            'columns' => null,
+            'items' => [['description' => 'Item 1', 'quantity' => 1, 'rate' => 85000, 'amount' => 85000]],
+            'tax_enabled' => false,
+            'tax_mode' => 'none',
+            'status' => 'draft',
+            'quote_date' => '2026-11-23',
+            'offer' => ['owner' => 'الدكتور أحمد', 'works_3d' => "لقطات الريسيشن.\nلقطات المطبخ."],
+        ], $this->inertiaHeaders())->assertRedirect();
+
+        $quote = PriceQuote::latest('id')->first();
+        $this->assertSame('الدكتور أحمد', $quote->offer['owner']);
+
+        $html = $this->get(route('finance.price-quotes.export', [$quote, 'format' => 'print']))->assertOk()->getContent();
+        $this->assertStringContainsString('الدكتور أحمد', $html);
+        $this->assertStringContainsString('لقطات المطبخ.', $html);
+        $this->assertStringContainsString('85,000 ج.م', $html);
+    }
+
+    #[Test]
     public function price_quotes_show_and_edit_respond_ok(): void
     {
         $this->actingAs($this->superadmin, 'web');

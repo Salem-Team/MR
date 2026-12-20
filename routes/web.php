@@ -848,6 +848,12 @@ Route::middleware(['auth:web', 'ensure.user.active'])->group(function () {
             ->name('notes.store')->middleware('can:clients.edit');
         Route::put('/{client}/journey/{stage}', [ClientController::class, 'updateJourneyStage'])
             ->name('journey.update')->middleware('can:clients.edit');
+        Route::controller(\App\Http\Controllers\ClientBoqController::class)->group(function () {
+            Route::get('/{client}/boq', 'show')->name('boq.show')->middleware('can:viewAny,App\Models\Client');
+            Route::put('/{client}/boq', 'update')->name('boq.update')->middleware('can:clients.edit');
+            Route::get('/{client}/boq/export', 'export')->name('boq.export')->middleware('can:viewAny,App\Models\Client');
+            Route::get('/{client}/boq/guide', 'guide')->name('boq.guide')->middleware('can:viewAny,App\Models\Client');
+        });
         Route::get('/{client}/export', [ClientController::class, 'exportClient'])->name('export-client')->middleware('can:clients.export');
         Route::get('/{client}', [ClientController::class, 'show'])->name('show');
         Route::get('/{client}/portal-password', [ClientController::class, 'portalPassword'])

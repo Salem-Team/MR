@@ -66,8 +66,9 @@ function save() {
       <VListItemSubtitle>
         {{ stage.completed_at ? `تم الإنجاز: ${stage.completed_at}` : 'لم تنجز بعد' }}<template v-if="stage.note"> — {{ stage.note }}</template><template v-if="filesOf(stage).length"> — الملفات: {{ filesOf(stage).length }}</template>
       </VListItemSubtitle>
-      <template v-if="canEdit" #append>
-        <VBtn icon="tabler-edit" size="small" variant="text" :aria-label="`تعديل مرحلة ${stage.label}`" @click.stop="edit(stage)" />
+      <template #append>
+        <VBtn v-if="stage.key === 'boq'" :href="route('clients.boq.show', clientId)" size="small" color="primary" variant="tonal" prepend-icon="tabler-file-invoice" class="me-2" @click.stop>فتح المقايسة</VBtn>
+        <VBtn v-if="canEdit" icon="tabler-edit" size="small" variant="text" :aria-label="`تعديل مرحلة ${stage.label}`" @click.stop="edit(stage)" />
       </template>
     </VListItem>
   </VList>

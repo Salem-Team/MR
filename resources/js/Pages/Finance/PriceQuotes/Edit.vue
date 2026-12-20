@@ -21,6 +21,7 @@ const props = defineProps<{
     expiry_date: string | null
     description: string | null
     notes: string | null
+    offer: Record<string, string | null> | null
   }
   clients?: Array<{ id: number; name: string; email: string; phone: string | null; address: string | null }>
   defaultColumns: PQColumn[]
@@ -71,6 +72,10 @@ const form = useForm({
   expiry_date: props.quote.expiry_date ?? '',
   description: props.quote.description ?? '',
   notes: props.quote.notes ?? '',
+  offer: Object.fromEntries(
+    ['subtitle', 'city', 'project', 'owner', 'area', 'duration', 'works_3d', 'works_interior', 'scope', 'payment']
+      .map(k => [k, props.quote.offer?.[k] ?? '']),
+  ) as Record<string, string>,
 })
 
 function upgradeToStructured() {
@@ -220,10 +225,48 @@ function submit() {
               @update:document-tax-rate="form.document_tax_rate = $event"
             />
 
+            <VDivider class="my-6" />
+
+            <h6 class="text-subtitle-1 font-weight-bold mb-4">
+              بيانات العرض الفني
+            </h6>
+            <VRow>
+              <VCol cols="12" md="6">
+                <AppTextField v-model="form.offer.subtitle" label="العنوان الفرعي" />
+              </VCol>
+              <VCol cols="12" md="6">
+                <AppTextField v-model="form.offer.project" label="المشروع" />
+              </VCol>
+              <VCol cols="12" md="3">
+                <AppTextField v-model="form.offer.city" label="المدينة" />
+              </VCol>
+              <VCol cols="12" md="3">
+                <AppTextField v-model="form.offer.owner" label="المالك (الافتراضي اسم العميل)" />
+              </VCol>
+              <VCol cols="12" md="3">
+                <AppTextField v-model="form.offer.area" label="مساحة الوحدة (م²)" />
+              </VCol>
+              <VCol cols="12" md="3">
+                <AppTextField v-model="form.offer.duration" label="مدة التنفيذ" />
+              </VCol>
+              <VCol cols="12" md="6">
+                <AppTextarea v-model="form.offer.works_3d" label="أعمال التصميمات ثلاثية الأبعاد (3D)" hint="كل سطر بند" persistent-hint rows="5" />
+              </VCol>
+              <VCol cols="12" md="6">
+                <AppTextarea v-model="form.offer.works_interior" label="أعمال التصميم الداخلي" hint="كل سطر بند" persistent-hint rows="5" />
+              </VCol>
+              <VCol cols="12" md="6">
+                <AppTextarea v-model="form.offer.scope" label="نطاق الأعمال" hint="كل سطر بند" persistent-hint rows="5" />
+              </VCol>
+              <VCol cols="12" md="6">
+                <AppTextarea v-model="form.offer.payment" label="طريقة السداد" hint="كل سطر بند" persistent-hint rows="5" />
+              </VCol>
+            </VRow>
+
             <AppTextarea
               v-model="form.notes"
               class="mt-6"
-              label="ملاحظات"
+              label="ملاحظات (كل سطر بند)"
               rows="3"
             />
 
