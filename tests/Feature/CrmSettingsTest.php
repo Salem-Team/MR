@@ -37,7 +37,7 @@ class CrmSettingsTest extends TestCase
     private function user(array $slugs = []): User
     {
         $role = Role::create(['name' => 'r'.uniqid(), 'slug' => 'r'.uniqid(), 'is_system' => false, 'is_active' => true]);
-        $role->permissions()->attach(Permission::whereIn('slug', [...$slugs, 'clients.potential.view'])->pluck('id'));
+        $role->permissions()->attach(Permission::whereIn('slug', [...$slugs, 'leads.view'])->pluck('id'));
         $user = User::factory()->create(['role' => 'manager', 'status' => 'active', 'tenant_id' => Tenant::query()->value('id')]);
         $user->syncRoles([$role->id]);
         $user->clearPermissionSlugsCache();

@@ -100,4 +100,4 @@ system modules
 
 
 # Cursor hook runtime state (build flags/locks)
-scripts/ai-hooks/state/
+.cursor/hooks/state/

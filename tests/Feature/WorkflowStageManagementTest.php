@@ -137,6 +137,21 @@ class WorkflowStageManagementTest extends TestCase
         $this->assertArrayHasKey('offer', WorkflowStage::flow($other));
     }
 
+    public function test_stage_icon_is_chosen_saved_and_validated(): void
+    {
+        $c = $this->client();
+        $admin = $this->user('superadmin');
+        $role = ClientWorkflowService::STAGES['visit'];
+        $name = ClientWorkflowService::LABELS['visit'];
+
+        $this->actingAs($admin)->put($this->url($c, '/visit'), ['name' => $name, 'role' => $role, 'icon' => 'tabler-camera'])
+            ->assertSessionHasNoErrors();
+        $this->assertSame('tabler-camera', collect($this->payload($c, $admin)['steps'])->firstWhere('key', 'visit')['icon']);
+
+        $this->actingAs($admin)->put($this->url($c, '/visit'), ['name' => $name, 'icon' => '<svg>'])
+            ->assertSessionHasErrors('icon');
+    }
+
     private function grant(string $role, string ...$actions): void
     {
         Role::where('slug', $role)->firstOrFail()->permissions()->sync(

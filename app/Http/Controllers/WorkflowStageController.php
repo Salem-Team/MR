@@ -151,6 +151,7 @@ class WorkflowStageController extends Controller
             'name' => ['required', 'string', 'max:60', 'not_regex:/[«»]/u', Rule::notIn($reserved),
                 Rule::unique('workflow_stages', 'name')->where('tenant_id', $tenant)->whereNot('key', (string) $key)],
             'role' => ['required', 'string', Rule::in(Role::query()->where('is_active', true)->where('slug', '!=', 'client')->pluck('slug'))],
+            'icon' => ['nullable', 'string', 'max:60', 'regex:/^tabler-[a-z0-9-]+$/'],
         ];
     }
 

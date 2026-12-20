@@ -54,9 +54,9 @@ class ClientController extends Controller
     public function index(Request $request): InertiaResponse|RedirectResponse
     {
         $this->authorize('viewAny', Client::class);
-        abort_if($request->filled('potential') && ! $request->user()->can('clients.potential.view'), 403);
+        abort_if($request->filled('potential') && ! $request->user()->can('leads.view'), 403);
         if ($request->query('potential') !== '1' && ! $request->user()->seesClientsPage()) {
-            abort_unless($request->user()->can('clients.potential.view'), 403);
+            abort_unless($request->user()->can('leads.view'), 403);
             $request->session()->reflash();
 
             return redirect()->route('clients.index', [...$request->query(), 'potential' => 1]);
@@ -155,7 +155,7 @@ class ClientController extends Controller
         });
 
         NotificationService::notifyUsersWithPermission(
-            'clients.view',
+            'leads.view',
             'activity',
             'عميل جديد',
             $client->name.($client->company ? ' – '.$client->company : ''),
@@ -1013,7 +1013,7 @@ class ClientController extends Controller
         return [
             // label للعرض؛ file_type ثابت للمراحل الأساسية (null للمضافة: بلا ملفات)
             'steps' => array_map(fn (string $k) => [
-                'key' => $k, 'label' => $all[$k]['name'], 'role' => $all[$k]['role'], 'role_title' => $roleTitles[$all[$k]['role']] ?? null, 'last' => $k === $last,
+                'key' => $k, 'label' => $all[$k]['name'], 'icon' => $all[$k]['icon'], 'role' => $all[$k]['role'], 'role_title' => $roleTitles[$all[$k]['role']] ?? null, 'last' => $k === $last,
                 'file_type' => ClientWorkflowService::LABELS[$k] ?? null,
                 'merged_keys' => $merged[$k],
                 'file_types' => collect([$k, ...$merged[$k]])->flatMap($fileTypes)->all(),
@@ -1388,7 +1388,7 @@ class ClientController extends Controller
     public function export(Request $request)
     {
         $this->authorize('clients.export');
-        abort_if($request->filled('potential') && ! $request->user()->can('clients.potential.view'), 403);
+        abort_if($request->filled('potential') && ! $request->user()->can('leads.view'), 403);
         abort_if($request->query('potential') !== '1' && ! $request->user()->seesClientsPage(), 403);
 
         return StructuredListExportResponder::respond(

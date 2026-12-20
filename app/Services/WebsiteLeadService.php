@@ -45,7 +45,7 @@ class WebsiteLeadService
             });
 
             NotificationService::notifyUsersWithPermission(
-                'clients.view',
+                'leads.view',
                 'activity',
                 $isNew ? 'عميل جديد من الموقع' : 'طلب جديد من عميل مسجل',
                 $client->name,

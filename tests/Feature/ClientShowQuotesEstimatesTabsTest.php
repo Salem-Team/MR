@@ -52,7 +52,7 @@ class ClientShowQuotesEstimatesTabsTest extends TestCase
         $this->assertSame(1, $props['stats']['price_quotes_count']);
 
         $role = Role::create(['name' => 'Clients Only', 'slug' => 'clients-only-test', 'is_system' => false, 'is_active' => true]);
-        $role->permissions()->sync(\App\Models\Permission::whereIn('slug', ['clients.view', 'clients.potential.view'])->pluck('id'));
+        $role->permissions()->sync(\App\Models\Permission::whereIn('slug', ['clients.view', 'leads.view'])->pluck('id'));
         $limited = User::factory()->create(['role' => 'manager', 'status' => 'active']);
         $limited->syncRoles([$role->id]);
         $limited->clearPermissionSlugsCache();

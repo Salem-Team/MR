@@ -724,7 +724,7 @@ class IntegratedCalendarEventsService
      */
     private function appendCrmClientFollowUps(User $user, ?array $projectIds, Carbon $rs, Carbon $re, array &$out): void
     {
-        if (! $user->can('clients.view')) {
+        if (! $user->can('viewAny', \App\Models\Client::class)) {
             return;
         }
 

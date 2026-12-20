@@ -784,7 +784,7 @@ Route::middleware(['auth:web', 'ensure.user.active'])->group(function () {
         url(rtrim("leads/{$path}", '/')).($request->getQueryString() ? '?'.$request->getQueryString() : '')
     ))->where('path', '.*');
 
-    Route::prefix('leads')->name('clients.')->middleware('can:clients.view')->group(function () {
+    Route::prefix('leads')->name('clients.')->middleware('can:viewAny,App\Models\Client')->group(function () {
         // Main CRUD routes
         Route::get('/', [ClientController::class, 'index'])->name('index');
         Route::get('/export', [ClientController::class, 'export'])->name('export')->middleware('can:clients.export');
@@ -813,35 +813,35 @@ Route::middleware(['auth:web', 'ensure.user.active'])->group(function () {
         Route::delete('/{client}/qualify', [ClientController::class, 'unqualify'])
             ->name('unqualify')->middleware('can:clients.edit');
         Route::post('/{client}/workflow/complete', [ClientController::class, 'completeStage'])
-            ->name('workflow.complete')->middleware('can:clients.view');
+            ->name('workflow.complete')->middleware('can:viewAny,App\Models\Client');
         Route::post('/{client}/workflow/visit-location', [ClientController::class, 'updateVisitLocation'])
-            ->name('workflow.visit-location')->middleware('can:clients.view');
+            ->name('workflow.visit-location')->middleware('can:viewAny,App\Models\Client');
         Route::post('/{client}/workflow/visit-fee', [ClientController::class, 'recordVisitFee'])
-            ->name('workflow.visit-fee')->middleware('can:clients.view');
+            ->name('workflow.visit-fee')->middleware('can:viewAny,App\Models\Client');
         Route::post('/{client}/workflow/price3d', [ClientController::class, 'recordPrice3d'])
-            ->name('workflow.price3d')->middleware('can:clients.view');
+            ->name('workflow.price3d')->middleware('can:viewAny,App\Models\Client');
         Route::post('/{client}/workflow/price3d-paid', [ClientController::class, 'payPrice3d'])
-            ->name('workflow.price3d-paid')->middleware('can:clients.view');
+            ->name('workflow.price3d-paid')->middleware('can:viewAny,App\Models\Client');
         Route::post('/{client}/workflow/meeting', [ClientController::class, 'recordMeeting'])
-            ->name('workflow.meeting')->middleware('can:clients.view');
+            ->name('workflow.meeting')->middleware('can:viewAny,App\Models\Client');
         Route::post('/{client}/workflow/visit-free', [ClientController::class, 'waiveVisitFee'])
-            ->name('workflow.visit-free')->middleware('can:clients.view');
+            ->name('workflow.visit-free')->middleware('can:viewAny,App\Models\Client');
         Route::post('/{client}/workflow/offer-sent', [ClientController::class, 'offerSent'])
-            ->name('workflow.offer-sent')->middleware('can:clients.view');
+            ->name('workflow.offer-sent')->middleware('can:viewAny,App\Models\Client');
         Route::post('/{client}/workflow/reassign', [ClientController::class, 'reassignStage'])
-            ->name('workflow.reassign')->middleware('can:clients.view');
+            ->name('workflow.reassign')->middleware('can:viewAny,App\Models\Client');
         Route::post('/{client}/workflow/rewind', [ClientController::class, 'rewindStage'])
-            ->name('workflow.rewind')->middleware('can:clients.view');
+            ->name('workflow.rewind')->middleware('can:viewAny,App\Models\Client');
         Route::post('/{client}/workflow/start', [ClientController::class, 'startJourney'])
-            ->name('workflow.start')->middleware('can:clients.view');
-        Route::middleware('can:clients.view')->controller(\App\Http\Controllers\WorkflowStageController::class)->group(function () {
+            ->name('workflow.start')->middleware('can:viewAny,App\Models\Client');
+        Route::middleware('can:viewAny,App\Models\Client')->controller(\App\Http\Controllers\WorkflowStageController::class)->group(function () {
             Route::post('/{client}/workflow/stages', 'store')->name('workflow.stages.store');
             Route::post('/{client}/workflow/stages/order', 'reorder')->name('workflow.stages.order');
             Route::put('/{client}/workflow/stages/{key}', 'update')->name('workflow.stages.update');
             Route::delete('/{client}/workflow/stages/{key}', 'destroy')->name('workflow.stages.destroy');
         });
         Route::post('/{client}/workflow/note', [ClientController::class, 'storeStageNote'])
-            ->name('workflow.note')->middleware('can:clients.view');
+            ->name('workflow.note')->middleware('can:viewAny,App\Models\Client');
         Route::post('/{client}/activities', [ClientController::class, 'storeActivity'])
             ->name('activities.store')->middleware('can:clients.edit');
         Route::post('/{client}/notes', [ClientController::class, 'storeNote'])
@@ -863,7 +863,7 @@ Route::middleware(['auth:web', 'ensure.user.active'])->group(function () {
         Route::patch('/{client}/documents/{document}', [ClientController::class, 'updateDocument'])
             ->name('documents.update')->middleware('can:clients.edit');
         Route::post('/{client}/documents/{document}/review', [ClientController::class, 'reviewDocument'])
-            ->name('documents.review')->middleware('can:clients.view');
+            ->name('documents.review')->middleware('can:viewAny,App\Models\Client');
         Route::delete('/{client}/documents/{document}', [ClientController::class, 'deleteDocument'])
             ->name('documents.delete')->middleware('can:clients.edit');
 

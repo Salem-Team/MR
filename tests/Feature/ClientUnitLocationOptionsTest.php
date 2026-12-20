@@ -50,7 +50,7 @@ class ClientUnitLocationOptionsTest extends TestCase
     #[Test]
     public function edit_and_index_expose_the_tenant_area_options(): void
     {
-        $user = $this->userWith(['clients.view', 'clients.edit', 'clients.potential.view']);
+        $user = $this->userWith(['clients.view', 'clients.edit', 'leads.view']);
         $area = 'التجمع الخامس '.uniqid();
         CrmOption::create([
             'tenant_id' => $user->tenant_id,

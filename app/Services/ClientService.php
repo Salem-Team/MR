@@ -184,7 +184,7 @@ class ClientService
     {
         $user = auth()->user();
         $onlyPotential = (string) $bucket === '1';
-        if (! $onlyPotential && (! $user || $user->isSuperAdminOrAdmin() || $user->isPortalClient() || $user->can('clients.potential.view'))) {
+        if (! $onlyPotential && (! $user || $user->isSuperAdminOrAdmin() || $user->isPortalClient() || $user->can('leads.view'))) {
             return;
         }
 

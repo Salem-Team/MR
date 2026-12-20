@@ -15,7 +15,6 @@ use Database\Seeders\RolesAndPermissionsSeeder;
 use Database\Seeders\UserSeeder;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Cache;
-use Illuminate\Support\Facades\Gate;
 use PHPUnit\Framework\Attributes\Test;
 use Tests\TestCase;
 
@@ -142,7 +141,11 @@ class InventoryExcelTest extends TestCase
         $item = $this->item(['purchase_price' => 5]);
         $blind = $this->user('technical_office');
         $this->assertTrue($blind->isMoneyBlind());
-        Gate::before(fn () => true);
+        \App\Models\Role::where('slug', 'technical_office')->firstOrFail()->permissions()->syncWithoutDetaching(
+            \App\Models\Permission::whereIn('slug', ['warehouses.main.view', 'warehouses.items.view', 'warehouses.items.create', 'warehouses.items.edit'])->pluck('id')
+        );
+        $blind->syncRoles([\App\Models\Role::where('slug', 'technical_office')->value('id')]);
+        $blind->clearPermissionSlugsCache();
         $this->actingAs($blind, 'web');
 
         $rows = $this->sheet($this->get('/inventory/items/export'));
@@ -176,7 +179,7 @@ class InventoryExcelTest extends TestCase
 
         Supplier::create(['name' => 'مورد', 'status' => 'active']);
         $this->import('/inventory/supply/suppliers', [
-            ['مورد', '+201000'], ['جديد', 1000, '', '', '', '', '', 'غير نشط'],
+            ['مورد', "'+201000"], ['جديد', 1000, '', '', '', '', '', 'غير نشط'],
         ])->assertSessionHasNoErrors();
         $this->assertSame('+201000', Supplier::where('name', 'مورد')->value('phone'));
         $this->assertSame('inactive', Supplier::where('name', 'جديد')->value('status'));
