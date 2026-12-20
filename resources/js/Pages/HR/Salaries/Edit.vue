@@ -19,6 +19,7 @@ const props = defineProps<{
     net_salary: number
     status: string
     notes: string | null
+    payment_method?: string | null
     breakdown: Array<{ key: string; label?: string; value: number; type: 'income' | 'deduction' }> | null
   }
 }>()
@@ -29,6 +30,7 @@ const form = useForm({
   deductions: props.salary.deductions,
   overtime: props.salary.overtime,
   notes: props.salary.notes || '',
+  payment_method: (props.salary.payment_method ?? null) as string | null,
   breakdown: (props.salary.breakdown || []).map(b => ({
     key: (b as any).label || b.key,
     value: b.value,
@@ -385,6 +387,12 @@ function formatCurrency(amount: number) {
             </VCardItem>
             <VDivider class="mx-4 my-2 opacity-20" />
             <VCardText>
+              <PaymentMethodSelect
+                v-model="form.payment_method"
+                class="mb-4"
+                clearable
+                :error-messages="form.errors.payment_method"
+              />
               <AppTextarea
                 v-model="form.notes"
                 label="ملاحظات إضافية"

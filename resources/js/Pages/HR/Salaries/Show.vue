@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { Head, router } from '@inertiajs/vue3'
+import { paymentMethodLabel } from '@/constants/paymentMethods'
 
 const props = defineProps<{
   salary: {
@@ -17,6 +18,7 @@ const props = defineProps<{
     status_label: string
     payment_date: string | null
     notes: string | null
+    payment_method?: string | null
     breakdown: Array<{ key: string; value: number; type: 'income' | 'deduction' }> | null
     processor: { id: number; name: string } | null
     created_at: string
@@ -285,6 +287,13 @@ const totalDeductionsTotal = props.salary.deductions + (props.salary.breakdown?.
                   </div>
                 </VListItem>
               </VList>
+            </VCardText>
+          </VCard>
+
+          <VCard class="glass-morph" elevation="0">
+            <VCardText>
+              <span class="text-caption text-medium-emphasis d-block mb-1">طريقة الدفع</span>
+              <p class="text-body-1 mb-0">{{ paymentMethodLabel(salary.payment_method) }}</p>
             </VCardText>
           </VCard>
 

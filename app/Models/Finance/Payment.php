@@ -34,6 +34,7 @@ class Payment extends Model
         'processed_at',
         'fiscal_period_id',
         'bank_account_id',
+        'custody_id',
     ];
 
     protected $casts = [
@@ -103,7 +104,12 @@ class Payment extends Model
             }
         });
 
+        // تحصيل على العهدة: رصيد العهدة يتبع الدفعات المكتملة فقط
+        static::saved(fn ($payment) => \App\Models\Custody::syncCollected($payment->custody_id, $payment->getOriginal('custody_id')));
+        static::restored(fn ($payment) => \App\Models\Custody::syncCollected($payment->custody_id));
+
         static::deleted(function ($payment) {
+            \App\Models\Custody::syncCollected($payment->custody_id);
             if ($payment->invoice) {
                 $totalPaid = $payment->invoice->payments()->where('id', '!=', $payment->id)->sum('amount');
                 if ($totalPaid == 0) {
@@ -167,6 +173,11 @@ class Payment extends Model
         return $this->belongsTo(BankAccount::class);
     }
 
+    public function custody(): BelongsTo
+    {
+        return $this->belongsTo(\App\Models\Custody::class);
+    }
+
     /**
      * Get the journal entries for this payment
      */
@@ -184,6 +195,7 @@ class Payment extends Model
             'credit_card' => 'بطاقة ائتمانية',
             'cheque' => 'شيك',
             'online' => 'دفع إلكتروني',
+            'custody' => 'على العهدة',
             'other' => 'أخرى',
             default => 'غير محدد',
         };

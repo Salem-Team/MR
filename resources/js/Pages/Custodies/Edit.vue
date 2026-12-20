@@ -30,6 +30,7 @@ const props = defineProps<{
     client_file_id: number | null
     cost_center_id: number | null
     purpose: string | null
+    payment_method?: string | null
     notes: string | null
   }
   employees: Array<{ id: number; name: string; email: string }>
@@ -45,6 +46,7 @@ const form = useForm({
   client_file_id: props.custody.client_file_id ?? null,
   cost_center_id: props.custody.cost_center_id ?? null,
   purpose: props.custody.purpose ?? '',
+  payment_method: (props.custody.payment_method ?? null) as string | null,
   notes: props.custody.notes ?? '',
 })
 
@@ -244,6 +246,15 @@ export default {
                         label="مركز التكلفة (اختياري)"
                         clearable
                         :error-messages="form.errors.cost_center_id"
+                      />
+                    </VCol>
+
+                    <VCol cols="12" md="6">
+                      <PaymentMethodSelect
+                        v-model="form.payment_method"
+                        label="طريقة الدفع"
+                        clearable
+                        :error-messages="form.errors.payment_method"
                       />
                     </VCol>
 

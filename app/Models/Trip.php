@@ -13,6 +13,7 @@ class Trip extends Model
     use HasFactory, SoftDeletes;
 
     protected $fillable = [
+        'payment_method',
         'vehicle_id',
         'trip_name',
         'description',

@@ -14,6 +14,7 @@ class SalaryAdvanceRequest extends Model
     use HasFactory, SoftDeletes;
 
     protected $fillable = [
+        'payment_method',
         'user_id',
         'amount',
         'reason',

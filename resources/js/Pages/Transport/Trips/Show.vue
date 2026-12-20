@@ -3,6 +3,7 @@ import { Head, router } from '@inertiajs/vue3'
 import { formatDate, formatDateTime } from '@/utils/date'
 import { useDialog } from '@/composables/useDialog'
 import { usePermission } from '@/composables/usePermission'
+import { paymentMethodLabel } from '@/constants/paymentMethods'
 
 const props = defineProps<{
   trip: {
@@ -24,6 +25,7 @@ const props = defineProps<{
     external_driver_phone: string | null
     external_driver_id_number: string | null
     notes: string | null
+    payment_method?: string | null
     sections: Array<{
       id: number
       name: string
@@ -364,6 +366,15 @@ async function confirmDelete() {
                     </VExpansionPanelText>
                   </VExpansionPanel>
                 </VExpansionPanels>
+              </VCol>
+
+              <VCol cols="12">
+                <p class="text-body-2 mb-1">
+                  طريقة الدفع
+                </p>
+                <p class="text-body-1">
+                  {{ paymentMethodLabel(trip.payment_method) }}
+                </p>
               </VCol>
 
               <!-- Notes -->

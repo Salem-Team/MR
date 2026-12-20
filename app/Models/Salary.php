@@ -13,6 +13,7 @@ class Salary extends Model
     use BelongsToTenant, HasFactory;
 
     protected $fillable = [
+        'payment_method',
         'tenant_id',
         'user_id',
         'year',

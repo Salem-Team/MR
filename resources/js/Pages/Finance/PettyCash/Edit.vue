@@ -13,6 +13,7 @@ const props = defineProps<{
     currency: string
     employee_name: string
     category: string | null
+    payment_method?: string | null
     receipt_notes: string | null
     receipt_file: string | null
     receipt_file_url: string | null
@@ -29,6 +30,7 @@ const form = useForm({
   currency: props.expense.currency,
   employee_name: props.expense.employee_name,
   category: props.expense.category || '',
+  payment_method: (props.expense.payment_method ?? null) as string | null,
   receipt_notes: props.expense.receipt_notes || '',
   receipt_file: null as File[] | null,
   remove_receipt: false,
@@ -186,6 +188,14 @@ function submit() {
                   v-model="form.remove_receipt"
                   label="حذف ملف الإيصال الموجود"
                   class="mt-2"
+                />
+              </VCol>
+
+              <VCol cols="12" md="6">
+                <PaymentMethodSelect
+                  v-model="form.payment_method"
+                  clearable
+                  :error-messages="form.errors.payment_method"
                 />
               </VCol>
 

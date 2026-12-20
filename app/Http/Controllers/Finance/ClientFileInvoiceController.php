@@ -41,6 +41,7 @@ class ClientFileInvoiceController extends Controller
             'employeeSummary' => $employeeSummary,
             'totals'          => $totals,
             'profitability'   => $profitability,
+            'collectableCustodies' => Custody::collectableOptions(),
         ]);
     }
 
@@ -117,7 +118,8 @@ class ClientFileInvoiceController extends Controller
         $validated = $request->validate([
             'amount'           => "required|numeric|min:0.01|max:{$remaining}",
             'payment_date'     => 'required|date',
-            'payment_method'   => 'required|in:cash,bank_transfer,cheque,online,other',
+            'payment_method'   => 'required|in:cash,bank_transfer,cheque,online,custody,other',
+            'custody_id'       => ['required_if:payment_method,custody', 'nullable', 'integer', Custody::collectableRule()],
             'reference_number' => 'nullable|string|max:100',
             'notes'            => 'nullable|string|max:500',
         ]);
@@ -130,6 +132,7 @@ class ClientFileInvoiceController extends Controller
                 'amount'                 => $validated['amount'],
                 'payment_date'           => $validated['payment_date'],
                 'payment_method'         => $validated['payment_method'],
+                'custody_id'             => $validated['payment_method'] === 'custody' ? $validated['custody_id'] : null,
                 'reference_number'       => $validated['reference_number'] ?? null,
                 'notes'                  => $validated['notes'] ?? null,
                 'created_by'             => Auth::id(),
@@ -160,6 +163,10 @@ class ClientFileInvoiceController extends Controller
 
         if ($invoice->client_file_id !== $clientFile->id || $payment->client_file_invoice_id !== $invoice->id) {
             abort(404);
+        }
+
+        if ($payment->custody?->status === Custody::STATUS_SETTLED) {
+            return back()->withErrors(['error' => 'لا يمكن حذف تحصيل على عهدة مسواة.']);
         }
 
         DB::beginTransaction();
@@ -335,6 +342,9 @@ class ClientFileInvoiceController extends Controller
 
             return $entry->id;
         } catch (\Throwable $e) {
+            if ($payment->custody_id) {
+                throw $e; // التحصيل على العهدة بلا قيد يُفسد رصيدها، فنُلغي العملية
+            }
             // القيد اختياري — لا يوقف العملية
             \Illuminate\Support\Facades\Log::warning('ClientFileInvoice journal entry failed', ['error' => $e->getMessage()]);
 

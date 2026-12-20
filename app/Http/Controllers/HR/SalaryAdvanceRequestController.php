@@ -126,6 +126,7 @@ class SalaryAdvanceRequestController extends Controller
         $validated = $request->validateForm([
             'amount' => 'required|numeric|min:1|max:50000', // Max advance limit
             'reason' => 'required|string|max:1000',
+            'payment_method' => 'nullable|in:cash,bank_transfer,credit_card,cheque,online,other',
             'repayment_type' => ['required', Rule::in(['single', 'installments'])],
             'installment_months' => 'nullable|integer|min:1|max:12|required_if:repayment_type,installments',
             'expected_repayment_date' => 'nullable|date|after:today|required_if:repayment_type,single',
@@ -200,6 +201,7 @@ class SalaryAdvanceRequestController extends Controller
         $validated = $request->validateForm([
             'amount' => 'required|numeric|min:1|max:50000',
             'reason' => 'required|string|max:1000',
+            'payment_method' => 'nullable|in:cash,bank_transfer,credit_card,cheque,online,other',
             'repayment_type' => ['required', Rule::in(['single', 'installments'])],
             'installment_months' => 'nullable|integer|min:1|max:12|required_if:repayment_type,installments',
             'expected_repayment_date' => 'nullable|date|after:today|required_if:repayment_type,single',

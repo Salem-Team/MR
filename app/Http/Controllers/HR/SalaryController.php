@@ -259,6 +259,7 @@ class SalaryController extends Controller
             'deductions' => 'nullable|numeric|min:0|max:999999.99',
             'overtime' => 'nullable|numeric|min:0|max:999999.99',
             'notes' => 'nullable|string|max:1000',
+            'payment_method' => 'nullable|in:cash,bank_transfer,credit_card,cheque,online,other',
             'breakdown' => 'nullable|array',
             'breakdown.*.key' => 'required_with:breakdown|string|max:255',
             'breakdown.*.value' => 'required_with:breakdown|numeric',
@@ -280,7 +281,7 @@ class SalaryController extends Controller
 
         DB::beginTransaction();
         try {
-            $salaryData = $request->only(['user_id', 'year', 'month', 'base_salary', 'bonuses', 'deductions', 'overtime', 'notes']);
+            $salaryData = $request->only(['user_id', 'year', 'month', 'base_salary', 'bonuses', 'deductions', 'overtime', 'notes', 'payment_method']);
             $salaryData['status'] = 'pending';
             $salaryData['processed_by'] = $user->id;
             if ($request->has('breakdown') && is_array($request->breakdown)) {
@@ -379,6 +380,7 @@ class SalaryController extends Controller
                 'status_label' => $salary->status_label,
                 'payment_date' => $salary->payment_date?->format('Y-m-d'),
                 'notes' => $salary->notes,
+                'payment_method' => $salary->payment_method,
                 'breakdown' => $salary->breakdown ?? [],
                 'processor' => $salary->processor ? [
                     'id' => $salary->processor->id,
@@ -426,6 +428,7 @@ class SalaryController extends Controller
                 'net_salary' => (float) $salary->net_salary,
                 'status' => $salary->status,
                 'notes' => $salary->notes,
+                'payment_method' => $salary->payment_method,
                 'breakdown' => $salary->breakdown ?? [],
             ],
         ]);
@@ -451,6 +454,7 @@ class SalaryController extends Controller
             'deductions' => 'nullable|numeric|min:0|max:999999.99',
             'overtime' => 'nullable|numeric|min:0|max:999999.99',
             'notes' => 'nullable|string|max:1000',
+            'payment_method' => 'nullable|in:cash,bank_transfer,credit_card,cheque,online,other',
             'breakdown' => 'nullable|array',
             'breakdown.*.key' => 'required_with:breakdown|string|max:255',
             'breakdown.*.value' => 'required_with:breakdown|numeric',
@@ -478,9 +482,10 @@ class SalaryController extends Controller
                 $salary->net_salary = $calculated['net_salary'];
                 $salary->processed_by = $user->id;
                 $salary->notes = $request->notes ?? $salary->notes;
+                $salary->payment_method = $request->payment_method ?? $salary->payment_method;
                 $salary->save();
             } else {
-                $updateData = $request->only(['base_salary', 'bonuses', 'deductions', 'overtime', 'notes', 'breakdown']);
+                $updateData = $request->only(['base_salary', 'bonuses', 'deductions', 'overtime', 'notes', 'breakdown', 'payment_method']);
                 $baseSalary = $request->base_salary ?? 0;
                 $bonuses = $request->bonuses ?? 0;
                 $deductions = $request->deductions ?? 0;
@@ -750,6 +755,7 @@ class SalaryController extends Controller
             'status' => 'paid',
             'processed_by' => $user->id,
             'payment_date' => $paymentDate,
+            'payment_method' => $request->payment_method ?? $salary->payment_method,
             'fiscal_period_id' => $fiscalPeriod?->id,
         ]);
 
@@ -769,6 +775,7 @@ class SalaryController extends Controller
 
         $request->validateForm([
             'payment_date' => 'nullable|date|before_or_equal:today',
+            'payment_method' => 'nullable|in:cash,bank_transfer,credit_card,cheque,online,other',
         ]);
 
         if (! in_array($salary->status, ['pending', 'paid'])) {

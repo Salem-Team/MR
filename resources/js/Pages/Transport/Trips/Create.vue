@@ -26,6 +26,7 @@ const form = useForm({
   external_driver_phone: '',
   external_driver_id_number: '',
   notes: '',
+  payment_method: null as string | null,
   sections: [] as Array<{
     name: string
     fields: Array<{ key: string; value: string }>
@@ -445,6 +446,14 @@ function submit() {
                   title="لا أقسام إضافية"
                   description="يمكنك إضافة أقسام ديناميكية لتسجيل تفاصيل إضافية (وقود، صيانة، إلخ) عبر «إضافة قسم»."
                   icon="tabler-layout-list"
+                />
+              </VCol>
+
+              <VCol cols="12" md="6">
+                <PaymentMethodSelect
+                  v-model="form.payment_method"
+                  clearable
+                  :error-messages="form.errors.payment_method"
                 />
               </VCol>
 

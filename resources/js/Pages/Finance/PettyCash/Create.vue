@@ -16,6 +16,7 @@ const form = useForm({
   currency: 'EGP',
   employee_name: '',
   category: '',
+  payment_method: null as string | null,
   receipt_notes: '',
   receipt_file: null as File[] | null,
 })
@@ -152,6 +153,14 @@ function submit() {
                   accept="image/*,application/pdf"
                   prepend-icon="tabler-file"
                   :error-messages="form.errors.receipt_file"
+                />
+              </VCol>
+
+              <VCol cols="12" md="6">
+                <PaymentMethodSelect
+                  v-model="form.payment_method"
+                  clearable
+                  :error-messages="form.errors.payment_method"
                 />
               </VCol>
 

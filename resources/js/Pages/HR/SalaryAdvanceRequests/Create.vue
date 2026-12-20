@@ -6,6 +6,7 @@ import FormFeedbackSummary from '@/components/FormFeedbackSummary.vue'
 const form = useForm({
   amount: null as number | null,
   reason: '',
+  payment_method: null as string | null,
   repayment_type: 'single',
   installment_months: null as number | null,
   expected_repayment_date: '',
@@ -119,6 +120,14 @@ function submit() {
                   label="تاريخ السداد المتوقع"
                   required
                   :error-messages="form.errors.expected_repayment_date"
+                />
+              </VCol>
+
+              <VCol cols="12" md="6">
+                <PaymentMethodSelect
+                  v-model="form.payment_method"
+                  clearable
+                  :error-messages="form.errors.payment_method"
                 />
               </VCol>
 

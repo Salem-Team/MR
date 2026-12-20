@@ -10,6 +10,7 @@ const props = defineProps<{
   bankAccounts: Array<{ id: number; account_name: string; bank_name: string; account_number: string; balance: number; currency: string }>
   /** Server-generated UUID per visit — prevents duplicate payment rows on double-submit / network retry. */
   idempotencyKey: string
+  collectableCustodies: { value: number; title: string }[]
 }>()
 
 const { t } = useI18n()
@@ -21,6 +22,7 @@ const form = useForm({
   amount: 0,
   currency: 'EGP',
   payment_method: 'bank_transfer',
+  custody_id: null as number | null,
   payment_date: new Date().toLocaleDateString('en-CA'),
   status: 'pending',
   reference_number: '',
@@ -60,15 +62,6 @@ const currencyOptions = [
   { title: 'دولار أمريكي (USD)', value: 'USD' },
   { title: 'يورو (EUR)', value: 'EUR' },
   { title: 'جنيه إسترليني (GBP)', value: 'GBP' },
-]
-
-const paymentMethodOptions = [
-  { title: 'تحويل بنكي', value: 'bank_transfer' },
-  { title: 'نقدي', value: 'cash' },
-  { title: 'بطاقة ائتمانية', value: 'credit_card' },
-  { title: 'شيك', value: 'cheque' },
-  { title: 'دفع إلكتروني', value: 'online' },
-  { title: 'أخرى', value: 'other' },
 ]
 
 const statusOptions = [
@@ -189,11 +182,13 @@ function submit() {
                 cols="12"
                 md="6"
               >
-                <AppSelect
+                <PaymentMethodSelect
                   v-model="form.payment_method"
-                  :items="paymentMethodOptions"
+                  v-model:custody-id="form.custody_id"
+                  :custodies="collectableCustodies"
                   label="طريقة الدفع *"
                   :error-messages="form.errors.payment_method"
+                  :custody-error-messages="form.errors.custody_id"
                 />
               </VCol>
 

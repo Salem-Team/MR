@@ -154,6 +154,14 @@ class JournalEntryService
         }, $tenantId);
     }
 
+    /** حساب العهد (1300): يُدين به التحصيل المستلم على عهدة موظف بدل النقدية/البنك. */
+    protected function resolveCustodyAccount(?int $tenantId): ChartOfAccount
+    {
+        return $this->firstMatchingChartAccount(function (Builder $q) {
+            $q->where('account_type', 'assets')->where('account_code', 'like', '1300%');
+        }, $tenantId) ?? throw new \Exception('يجب إعداد حساب عهدة موظفين (1300) في دليل الحسابات');
+    }
+
     /**
      * Create journal entry from an invoice
      */
@@ -207,7 +215,7 @@ class JournalEntryService
     public function createFromClientFilePayment(ClientFileInvoice $invoice, ClientFileInvoicePayment $payment): JournalEntry
     {
         $tid = $this->tenantIdFromModel($invoice);
-        $cash = $this->resolveDefaultCashAccount($tid);
+        $cash = $payment->custody_id ? $this->resolveCustodyAccount($tid) : $this->resolveDefaultCashAccount($tid);
         $revenue = $this->firstMatchingChartAccount(fn (Builder $q) => $q->where('account_type', 'revenue')->where('account_code', 'like', '4100%'), $tid);
 
         if (! $cash || ! $revenue) {
@@ -258,7 +266,9 @@ class JournalEntryService
         $bankAccount = $payment->bankAccount;
         $cashAccount = $this->resolveDefaultCashAccount($tid);
 
-        if ($bankAccount && $bankAccount->account_id) {
+        if ($payment->custody_id) {
+            $cashAccountId = $this->resolveCustodyAccount($tid)->id;
+        } elseif ($bankAccount && $bankAccount->account_id) {
             $cashAccountId = $bankAccount->account_id;
         } elseif ($cashAccount) {
             $cashAccountId = $cashAccount->id;

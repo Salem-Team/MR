@@ -2,6 +2,7 @@
 import { ref } from 'vue'
 import { Head, router } from '@inertiajs/vue3'
 import DsEmptyState from '@/components/ds/DsEmptyState.vue'
+import { paymentMethodLabel } from '@/constants/paymentMethods'
 
 const props = defineProps<{
   request: {
@@ -9,6 +10,7 @@ const props = defineProps<{
     user: { id: number; name: string; employee_code: string | null } | null
     amount: number
     reason: string
+    payment_method?: string | null
     repayment_type: string
     installment_months: number | null
     monthly_deduction: number | null
@@ -211,6 +213,13 @@ function submitRejection() {
                     <VIcon :icon="request.repayment_type === 'installments' ? 'tabler-calendar-stats' : 'tabler-cash-banknote'" size="20" class="text-primary" />
                     <span class="text-body-1 font-weight-medium">{{ request.repayment_type === 'single' ? 'دفعة واحدة' : 'أقساط' }}</span>
                   </div>
+                </div>
+              </VCol>
+
+              <VCol cols="12" sm="4">
+                <div class="detail-item">
+                  <span class="text-caption text-medium-emphasis d-block mb-1">طريقة الدفع</span>
+                  <p class="text-body-1">{{ paymentMethodLabel(request.payment_method) }}</p>
                 </div>
               </VCol>
 

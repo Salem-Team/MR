@@ -15,6 +15,7 @@ const props = defineProps<{
     amount: number
     currency: string
     payment_method: string
+    custody_id: number | null
     status: string
     payment_date: string
     reference_number: string | null
@@ -26,6 +27,7 @@ const props = defineProps<{
   clients: Array<{ id: number; name: string; email: string; phone: string | null }>
   invoices: Array<{ id: number; invoice_number: string; client_id: number; client_name: string; total: number; currency: string }>
   bankAccounts: Array<{ id: number; account_name: string; bank_name: string; account_number: string; balance: number; currency: string }>
+  collectableCustodies: { value: number; title: string }[]
 }>()
 
 const { t } = useI18n()
@@ -37,6 +39,7 @@ const form = useForm({
   amount: props.payment.amount,
   currency: props.payment.currency,
   payment_method: props.payment.payment_method,
+  custody_id: props.payment.custody_id as number | null,
   payment_date: props.payment.payment_date,
   status: props.payment.status,
   reference_number: props.payment.reference_number || '',
@@ -74,15 +77,6 @@ const currencyOptions = [
   { title: 'دولار أمريكي (USD)', value: 'USD' },
   { title: 'يورو (EUR)', value: 'EUR' },
   { title: 'جنيه إسترليني (GBP)', value: 'GBP' },
-]
-
-const paymentMethodOptions = [
-  { title: 'تحويل بنكي', value: 'bank_transfer' },
-  { title: 'نقدي', value: 'cash' },
-  { title: 'بطاقة ائتمانية', value: 'credit_card' },
-  { title: 'شيك', value: 'cheque' },
-  { title: 'دفع إلكتروني', value: 'online' },
-  { title: 'أخرى', value: 'other' },
 ]
 
 const statusOptions = [
@@ -202,11 +196,13 @@ function submit() {
                 cols="12"
                 md="6"
               >
-                <AppSelect
+                <PaymentMethodSelect
                   v-model="form.payment_method"
-                  :items="paymentMethodOptions"
+                  v-model:custody-id="form.custody_id"
+                  :custodies="collectableCustodies"
                   label="طريقة الدفع *"
                   :error-messages="form.errors.payment_method"
+                  :custody-error-messages="form.errors.custody_id"
                 />
               </VCol>
 

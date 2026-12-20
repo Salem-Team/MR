@@ -122,6 +122,7 @@ class TripController extends Controller
             'external_driver_phone' => 'nullable|string|max:20',
             'external_driver_id_number' => 'nullable|string|max:50',
             'notes' => 'nullable|string',
+            'payment_method' => 'nullable|in:cash,bank_transfer,credit_card,cheque,online,other',
             'sections' => 'nullable|array',
             'sections.*.name' => 'required|string|max:255',
             'sections.*.fields' => 'nullable|array',
@@ -157,6 +158,7 @@ class TripController extends Controller
                 'external_driver_phone' => $validated['external_driver_phone'] ?? null,
                 'external_driver_id_number' => $validated['external_driver_id_number'] ?? null,
                 'notes' => $validated['notes'] ?? null,
+                'payment_method' => $validated['payment_method'] ?? null,
                 'created_by' => Auth::id(),
             ]);
 
@@ -240,6 +242,7 @@ class TripController extends Controller
                 'external_driver_phone' => $trip->external_driver_phone,
                 'external_driver_id_number' => $trip->external_driver_id_number,
                 'notes' => $trip->notes,
+                'payment_method' => $trip->payment_method,
                 'sections' => $trip->sections->map(function ($section) {
                     return [
                         'id' => $section->id,
@@ -290,6 +293,7 @@ class TripController extends Controller
                 'external_driver_phone' => $trip->external_driver_phone,
                 'external_driver_id_number' => $trip->external_driver_id_number,
                 'notes' => $trip->notes,
+                'payment_method' => $trip->payment_method,
                 'sections' => $trip->sections->map(function ($section) {
                     return [
                         'id' => $section->id,
@@ -333,6 +337,7 @@ class TripController extends Controller
             'external_driver_phone' => 'nullable|string|max:20',
             'external_driver_id_number' => 'nullable|string|max:50',
             'notes' => 'nullable|string',
+            'payment_method' => 'nullable|in:cash,bank_transfer,credit_card,cheque,online,other',
             'sections' => 'nullable|array',
             'sections.*.name' => 'required|string|max:255',
             'sections.*.fields' => 'nullable|array',
@@ -368,6 +373,7 @@ class TripController extends Controller
                 'external_driver_phone' => $validated['external_driver_phone'] ?? null,
                 'external_driver_id_number' => $validated['external_driver_id_number'] ?? null,
                 'notes' => $validated['notes'] ?? null,
+                'payment_method' => $validated['payment_method'] ?? null,
             ]);
 
             // Delete old sections and create new ones

@@ -18,6 +18,7 @@ const props = defineProps<{
     currency: string
     payment_method: string
     payment_method_label: string
+    custody_code?: string | null
     status: string
     status_label: string
     payment_date: string
@@ -168,7 +169,7 @@ async function deletePayment() {
                       <strong>العملة:</strong> {{ payment.currency }}
                     </div>
                     <div class="mb-2">
-                      <strong>طريقة الدفع:</strong> {{ payment.payment_method_label }}
+                      <strong>طريقة الدفع:</strong> {{ payment.payment_method_label }}<span v-if="payment.custody_code"> ({{ payment.custody_code }})</span>
                     </div>
                     <div class="mb-2">
                       <strong>تاريخ الدفع:</strong> {{ formatDate(payment.payment_date) }}

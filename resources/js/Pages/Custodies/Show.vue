@@ -7,6 +7,7 @@ import { useDialog } from '@/composables/useDialog'
 import { authUserIsSuperAdmin, usePermissionStore } from '@/stores/permissionStore'
 import { ROUTES } from '@/routes/app-paths'
 import DsEmptyState from '@/components/ds/DsEmptyState.vue'
+import { paymentMethodLabel } from '@/constants/paymentMethods'
 
 const props = defineProps<{
   costCenters?: Array<{ id: number; code: string; name: string; project_id: number | null }>
@@ -17,6 +18,10 @@ const props = defineProps<{
     amount: number
     total_expenses: number
     remaining_amount: number
+    collected_amount?: number
+    payment_method?: string | null
+    collected_payments?: Array<{ id: number; payment_number: string; client_name: string; amount: number; payment_date: string | null }>
+    collected_file_payments?: Array<{ id: number; payment_number: string | null; amount: number; payment_date: string | null; invoice?: { invoice_number: string } | null }>
     total_fees?: number
     total_expenses_operating?: number
     company_percentage?: number
@@ -49,6 +54,7 @@ const props = defineProps<{
       documents: Array<{ id: number; file_name: string; file_path: string; file_url?: string }>
       expense_category?: string
       expense_category_label?: string
+      payment_method?: string | null
     }>
     documents: Array<{ id: number; file_name: string; file_path: string; type: string }>
     created_at: string
@@ -363,6 +369,7 @@ const expenseForm = useForm({
   expense_date: new Date().toLocaleDateString('en-CA'),
   cost_center_id: null as number | null,
   notes: '',
+  payment_method: null as string | null,
   documents: null as File[] | File | null,
   // حقول الفاتورة الحكومية
   create_gov_invoice: false,
@@ -411,6 +418,7 @@ function addExpense() {
   formData.set('description', expenseForm.description)
   formData.set('expense_date', expenseForm.expense_date)
   if (expenseForm.notes) formData.set('notes', expenseForm.notes)
+  if (expenseForm.payment_method) formData.set('payment_method', expenseForm.payment_method)
   if (expenseForm.cost_center_id) formData.set('cost_center_id', String(expenseForm.cost_center_id))
 
   // حقول الفاتورة الحكومية
@@ -772,6 +780,15 @@ async function closeCustody() {
             {{ formatCurrency(custody.company_amount || 0) }}
           </div>
         </div>
+        <div class="stat-card stat-card--info">
+          <div class="stat-header">
+            <span class="stat-title">المحصّل على العهدة</span>
+            <span class="stat-icon"><VIcon icon="tabler-cash" size="20" /></span>
+          </div>
+          <div class="stat-value">
+            {{ formatCurrency(custody.collected_amount ?? 0) }}
+          </div>
+        </div>
         <div class="stat-card stat-card--remaining">
           <div class="stat-header">
             <span class="stat-title">المتبقي من العهدة</span>
@@ -794,6 +811,10 @@ async function closeCustody() {
             <div class="info-item">
               <span class="info-label">الموظف</span>
               <span class="info-value">{{ custody.employee?.name || '—' }}</span>
+            </div>
+            <div class="info-item">
+              <span class="info-label">طريقة الدفع</span>
+              <span class="info-value">{{ paymentMethodLabel(custody.payment_method) }}</span>
             </div>
             <div class="info-item">
               <span class="info-label">الفرع</span>
@@ -893,6 +914,27 @@ async function closeCustody() {
         </div>
       </section>
 
+      <!-- التحصيلات على العهدة -->
+      <section v-if="(custody.collected_payments?.length ?? 0) + (custody.collected_file_payments?.length ?? 0) > 0" class="table-card">
+        <div class="table-card-header">
+          <h3>التحصيلات على العهدة</h3>
+        </div>
+        <VTable>
+          <tbody>
+            <tr v-for="p in custody.collected_payments" :key="`p${p.id}`">
+              <td>{{ p.payment_number }} — {{ p.client_name }}</td>
+              <td>{{ p.payment_date ? formatDate(p.payment_date) : '—' }}</td>
+              <td class="amount-cell">{{ formatCurrency(p.amount) }}</td>
+            </tr>
+            <tr v-for="p in custody.collected_file_payments" :key="`f${p.id}`">
+              <td>{{ p.payment_number || '—' }} — فاتورة {{ p.invoice?.invoice_number || '—' }}</td>
+              <td>{{ p.payment_date ? formatDate(p.payment_date) : '—' }}</td>
+              <td class="amount-cell">{{ formatCurrency(p.amount) }}</td>
+            </tr>
+          </tbody>
+        </VTable>
+      </section>
+
       <!-- المصروفات والمستندات -->
       <section class="table-card">
         <div class="table-card-header">
@@ -947,6 +989,9 @@ async function closeCustody() {
                 <td>
                   <VChip :color="row.expense.type === 'fees' ? 'primary' : 'info'" variant="tonal" size="small" class="me-1">
                     {{ row.expense.type_label ?? typeLabel(row.expense.type ?? 'expenses') }}
+                  </VChip>
+                  <VChip v-if="row.expense.payment_method" variant="outlined" size="x-small" color="info" class="me-1">
+                    {{ paymentMethodLabel(row.expense.payment_method) }}
                   </VChip>
                   <VChip v-if="row.expense.expense_category_label" variant="outlined" size="x-small" color="secondary">
                     {{ row.expense.expense_category_label }}
@@ -1083,6 +1128,9 @@ async function closeCustody() {
             </VCol>
             <VCol cols="12">
               <AppTextField v-model="expenseForm.description" label="الوصف *" placeholder="مثال: رسوم استشارة، مواصلات، إلخ" />
+            </VCol>
+            <VCol cols="12" md="6">
+              <PaymentMethodSelect v-model="expenseForm.payment_method" clearable />
             </VCol>
             <VCol cols="12">
               <AppTextarea v-model="expenseForm.notes" label="ملاحظات" rows="2" />

@@ -51,6 +51,7 @@ const form = useForm({
   client_file_id: null as number | null,
   cost_center_id: null as number | null,
   purpose: '',
+  payment_method: null as string | null,
   notes: '',
   given_at: '' as string,
 })
@@ -294,6 +295,15 @@ export default {
                         label="مركز التكلفة (اختياري)"
                         clearable
                         :error-messages="form.errors.cost_center_id"
+                      />
+                    </VCol>
+
+                    <VCol cols="12" md="6">
+                      <PaymentMethodSelect
+                        v-model="form.payment_method"
+                        label="طريقة الدفع"
+                        clearable
+                        :error-messages="form.errors.payment_method"
                       />
                     </VCol>
 

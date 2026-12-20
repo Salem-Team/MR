@@ -55,6 +55,7 @@ interface EmployeeSummary {
 
 const props = defineProps<{
   clientFile: ClientFileType
+  collectableCustodies: { value: number; title: string }[]
   invoices: InvoiceItem[]
   employeeSummary: EmployeeSummary[]
   totals: {
@@ -105,6 +106,7 @@ const paymentForm = useForm({
   amount: '' as string,
   payment_date: new Date().toLocaleDateString('en-CA'),
   payment_method: 'cash' as string,
+  custody_id: null as number | null,
   reference_number: '',
   notes: '',
 })
@@ -154,6 +156,7 @@ const methodIcons: Record<string, string> = {
   bank_transfer: 'tabler-building-bank',
   cheque: 'tabler-writing',
   online: 'tabler-credit-card',
+  custody: 'tabler-briefcase',
   other: 'tabler-dots',
 }
 
@@ -656,17 +659,13 @@ const expandedEmployee = ref<number | null>(null)
               <AppDateTimePicker v-model="paymentForm.payment_date" label="تاريخ الدفعة *" :error-messages="paymentForm.errors.payment_date" />
             </VCol>
             <VCol cols="12">
-              <AppSelect
+              <PaymentMethodSelect
                 v-model="paymentForm.payment_method"
-                :items="[
-                  { title: 'نقدي', value: 'cash' },
-                  { title: 'تحويل بنكي', value: 'bank_transfer' },
-                  { title: 'شيك', value: 'cheque' },
-                  { title: 'دفع إلكتروني', value: 'online' },
-                  { title: 'أخرى', value: 'other' },
-                ]"
+                v-model:custody-id="paymentForm.custody_id"
+                :custodies="collectableCustodies"
                 label="طريقة الدفع *"
                 :error-messages="paymentForm.errors.payment_method"
+                :custody-error-messages="paymentForm.errors.custody_id"
               />
             </VCol>
             <VCol cols="12">

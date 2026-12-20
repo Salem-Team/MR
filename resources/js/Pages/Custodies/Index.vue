@@ -5,6 +5,7 @@ import { useBreakpoints } from '@vueuse/core'
 import { useCrudCan } from '@/composables/useCrudCan'
 import { useDialog } from '@/composables/useDialog'
 import { formatDateTime } from '@/utils/date'
+import { paymentMethodLabel } from '@/constants/paymentMethods'
 
 const props = defineProps<{
   custodies: any
@@ -70,6 +71,7 @@ const headers = [
   { title: 'الكود', key: 'code', sortable: false },
   { title: 'الموظف', key: 'employee', sortable: false },
   { title: 'المبلغ', key: 'amount', sortable: false },
+  { title: 'طريقة الدفع', key: 'payment_method', sortable: false },
   { title: 'المصروفات', key: 'expenses', sortable: false },
   { title: 'المتبقي', key: 'remaining_amount', sortable: false },
   { title: 'تاريخ الإعطاء', key: 'given_at', sortable: false },
@@ -796,6 +798,10 @@ function custodyMetaLine(item: any): string {
                   رسوم: {{ formatCurrency(item.total_fees || 0) }} | أتعاب: {{ formatCurrency(item.total_expenses_operating || 0) }}
                 </span>
               </div>
+            </template>
+
+            <template #item.payment_method="{ item }">
+              {{ paymentMethodLabel(item.payment_method) }}
             </template>
 
             <template #item.remaining_amount="{ item }">

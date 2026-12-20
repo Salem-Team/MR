@@ -13,6 +13,7 @@ class PettyCash extends Model
     use HasFactory, SoftDeletes;
 
     protected $fillable = [
+        'payment_method',
         'expense_number',
         'expense_date',
         'description',

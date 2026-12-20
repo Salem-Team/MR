@@ -13,6 +13,7 @@ class CustodyExpense extends Model
     use HasFactory, SoftDeletes;
 
     protected $fillable = [
+        'payment_method',
         'custody_id',
         'type',
         'expense_category',

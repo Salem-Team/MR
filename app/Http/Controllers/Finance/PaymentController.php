@@ -135,6 +135,7 @@ class PaymentController extends Controller
             'clients' => $clients,
             'invoices' => $invoices,
             'bankAccounts' => $bankAccounts,
+            'collectableCustodies' => \App\Models\Custody::collectableOptions(),
             'idempotencyKey' => (string) Str::uuid(),
         ]);
     }
@@ -150,6 +151,11 @@ class PaymentController extends Controller
         unset($validated['idempotency_key']);
 
         $validated['created_by'] = auth()->id();
+        if ($validated['payment_method'] !== 'custody') {
+            $validated['custody_id'] = null;
+        } else {
+            $validated['bank_account_id'] = null;
+        }
 
         if (! empty($validated['invoice_id'])) {
             $invoice = Invoice::find($validated['invoice_id']);
@@ -237,7 +243,7 @@ class PaymentController extends Controller
     public function show(Payment $payment): InertiaResponse
     {
         $this->authorize('finance.payments.view');
-        $payment->load(['client:id,name,email,phone', 'invoice:id,invoice_number,total', 'creator:id,name']);
+        $payment->load(['client:id,name,email,phone', 'invoice:id,invoice_number,total', 'creator:id,name', 'custody:id,code']);
 
         return Inertia::render('Finance/Payments/Show', [
             'payment' => [
@@ -251,6 +257,8 @@ class PaymentController extends Controller
                 'currency' => $payment->currency,
                 'payment_method' => $payment->payment_method,
                 'payment_method_label' => $payment->payment_method_label,
+                'custody_id' => $payment->custody_id,
+                'custody_code' => $payment->custody?->code,
                 'status' => $payment->status,
                 'status_label' => $payment->status_label,
                 'payment_date' => $payment->payment_date?->format('Y-m-d'),
@@ -284,6 +292,7 @@ class PaymentController extends Controller
                 'amount' => (float) $payment->amount,
                 'currency' => $payment->currency,
                 'payment_method' => $payment->payment_method,
+                'custody_id' => $payment->custody_id,
                 'status' => $payment->status,
                 'payment_date' => $payment->payment_date?->format('Y-m-d'),
                 'reference_number' => $payment->reference_number,
@@ -292,6 +301,7 @@ class PaymentController extends Controller
             ],
             'clients' => $clients,
             'invoices' => $invoices,
+            'collectableCustodies' => \App\Models\Custody::collectableOptions(),
         ]);
     }
 
@@ -324,7 +334,35 @@ class PaymentController extends Controller
             $validated['fiscal_period_id'] = $fiscalPeriod->id;
         }
 
+        if (($validated['payment_method'] ?? null) !== 'custody') {
+            $validated['custody_id'] = null;
+        } else {
+            $validated['bank_account_id'] = null;
+        }
+
+        // تحصيل على عهدة (قبل أو بعد التعديل): نمنع لمس عهدة مسواة، وبعد الحفظ نعكس القيد ونعيد إنشاءه بالقيم الجديدة
+        $custodyInvolved = $payment->custody_id || $validated['custody_id'];
+        if ($custodyInvolved) {
+            $blocked = \App\Models\Custody::whereIn('id', array_filter([$payment->custody_id, $validated['custody_id']]))
+                ->where('status', '!=', \App\Models\Custody::STATUS_APPROVED)->exists();
+            if ($blocked) {
+                return back()->withErrors(['error' => 'لا يمكن تعديل تحصيل مرتبط بعهدة غير مفتوحة (مسواة أو مغلقة).']);
+            }
+        }
+
+        $jes = app(\App\Services\Finance\JournalEntryService::class);
+        $hadLive = $custodyInvolved ? $jes->liveEntries('payment', $payment->id) : collect();
+
         $payment->update($validated);
+
+        if ($custodyInvolved) {
+            foreach ($hadLive as $entry) {
+                $jes->reversePosted($entry, auth()->id() ?? 1);
+            }
+            if ($payment->status === 'completed' && $jes->liveEntries('payment', $payment->id)->isEmpty()) {
+                $jes->postEntry($jes->createFromPayment($payment->fresh()), auth()->id() ?? 1);
+            }
+        }
 
         // Fire event for auto journal entry creation if payment is marked as completed
         if ($payment->isDirty('status') && $payment->status === 'completed') {
@@ -339,6 +377,20 @@ class PaymentController extends Controller
     public function destroy(Payment $payment): RedirectResponse
     {
         $this->authorize('finance.payments.delete');
+        // تحصيل على عهدة: نعكس قيده ثم نحذف (العهدة المسواة مقفلة)
+        if ($payment->custody_id) {
+            if ($payment->custody?->status !== \App\Models\Custody::STATUS_APPROVED) {
+                return back()->withErrors(['error' => 'لا يمكن حذف تحصيل مرتبط بعهدة غير مفتوحة (مسواة أو مغلقة).']);
+            }
+            $jes = app(\App\Services\Finance\JournalEntryService::class);
+            foreach ($jes->liveEntries('payment', $payment->id) as $entry) {
+                $jes->reversePosted($entry, auth()->id() ?? 1);
+            }
+            $payment->delete();
+
+            return redirect()->route('finance.payments.index')->with('success', 'تم حذف الدفعة وعكس قيدها');
+        }
+
         // لا يمكن حذف دفعة لها قيد مرحّل (سلامة المحاسبة)
         if ($payment->journalEntries()->where('status', 'posted')->exists()) {
             return back()->withErrors(['error' => 'لا يمكن حذف الدفعة لأن لها قيداً مرحّلاً في الدفاتر. يرجى عكس القيد أولاً إن لزم.']);

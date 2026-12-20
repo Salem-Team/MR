@@ -29,6 +29,7 @@ class Custody extends Model
     public const STATUS_REJECTED = 'rejected';
 
     protected $fillable = [
+        'payment_method',
         'tenant_id',
         'code',
         'amount',
@@ -66,12 +67,14 @@ class Custody extends Model
         'renewed_at',
         'assigned_approver_id',
         'cost_center_id',
+        'collected_amount',
     ];
 
     protected $casts = [
         'amount' => 'decimal:2',
         'total_expenses' => 'decimal:2',
         'remaining_amount' => 'decimal:2',
+        'collected_amount' => 'decimal:2',
         'deduct_from_project' => 'boolean',
         'company_percentage' => 'decimal:2',
         'total_projects_amount' => 'decimal:2',
@@ -103,7 +106,7 @@ class Custody extends Model
 
         static::saving(function ($custody) {
             // تحديث المبلغ المتبقي
-            $custody->remaining_amount = $custody->amount - $custody->total_expenses;
+            $custody->remaining_amount = $custody->amount + $custody->collected_amount - $custody->total_expenses;
         });
     }
 
@@ -292,8 +295,64 @@ class Custody extends Model
     public function updateTotalExpenses(): void
     {
         $this->total_expenses = $this->expenses()->sum('amount');
-        $this->remaining_amount = $this->amount - $this->total_expenses;
+        $this->remaining_amount = $this->amount + $this->collected_amount - $this->total_expenses;
         $this->save();
+    }
+
+    /** المتاح للصرف: المصروف بالعهدة + ما حصّله الموظف من العملاء. */
+    public function availableAmount(): float
+    {
+        return (float) $this->amount + (float) $this->collected_amount;
+    }
+
+    /** تحصيلات العملاء المستلمة على هذه العهدة (دفعات مالية مكتملة ودفعات ملفات العملاء). */
+    public function collectedPayments(): HasMany
+    {
+        return $this->hasMany(\App\Models\Finance\Payment::class)->where('status', 'completed');
+    }
+
+    public function collectedFilePayments(): HasMany
+    {
+        return $this->hasMany(ClientFileInvoicePayment::class);
+    }
+
+    /** يعيد حساب المحصّل (والرصيد المتبقي) من الدفعات الفعلية للعُهد المذكورة. */
+    public static function syncCollected(?int ...$ids): void
+    {
+        foreach (array_unique(array_filter($ids)) as $id) {
+            $custody = static::withoutGlobalScopes()->find($id);
+            if ($custody) {
+                $custody->collected_amount = $custody->collectedPayments()->withoutGlobalScopes()->whereNull('deleted_at')->sum('amount')
+                    + $custody->collectedFilePayments()->withoutGlobalScopes()->whereNull('deleted_at')->sum('amount');
+                $custody->save();
+            }
+        }
+    }
+
+    /** العهد المفتوحة للتحصيل عليها (لقائمة الاختيار)؛ التقييد بالمستأجر عبر النطاق العام وبالفرع هنا. */
+    public static function collectableOptions(): \Illuminate\Support\Collection
+    {
+        $user = auth()->user();
+
+        return static::where('status', self::STATUS_APPROVED)
+            ->when($user && $user->shouldScopeQueriesToBranch(), fn ($q) => $q->whereIn('employee_id', User::where('branch_id', (int) $user->branch_id)->select('id')))
+            ->with('employee:id,name')->orderBy('code')->get()
+            ->map(fn ($c) => ['value' => $c->id, 'title' => $c->code.' — '.($c->employee?->name ?? '—')]);
+    }
+
+    /** قاعدة تحقق: عهدة معتمدة (غير مغلقة/مسواة/معلّقة) في نفس المستأجر، وفرع المستخدم إن كان مقيداً بفرع. */
+    public static function collectableRule(): \Illuminate\Validation\Rules\Exists
+    {
+        return \Illuminate\Validation\Rule::exists('custodies', 'id')->where(function ($query) {
+            $query->where('status', self::STATUS_APPROVED)->whereNull('deleted_at');
+            if (($tid = static::currentTenantId()) !== null) {
+                $query->where('tenant_id', $tid);
+            }
+            $user = auth()->user();
+            if ($user && $user->shouldScopeQueriesToBranch()) {
+                $query->whereIn('employee_id', User::where('branch_id', (int) $user->branch_id)->select('id'));
+            }
+        });
     }
 
     /**

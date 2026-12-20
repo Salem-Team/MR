@@ -24,6 +24,7 @@ class ClientFileInvoicePayment extends Model
         'notes',
         'created_by',
         'journal_entry_id',
+        'custody_id',
     ];
 
     protected $casts = [
@@ -47,7 +48,10 @@ class ClientFileInvoicePayment extends Model
 
         static::deleted(function (self $payment) {
             $payment->invoice?->recalculatePaidAmount();
+            Custody::syncCollected($payment->custody_id);
         });
+
+        static::saved(fn (self $payment) => Custody::syncCollected($payment->custody_id, $payment->getOriginal('custody_id')));
 
         // Soft-delete restore must also re-sync totals
         static::restored(function (self $payment) {
@@ -82,6 +86,11 @@ class ClientFileInvoicePayment extends Model
         return $this->belongsTo(ClientFile::class, 'client_file_id');
     }
 
+    public function custody(): BelongsTo
+    {
+        return $this->belongsTo(Custody::class);
+    }
+
     public function creator(): BelongsTo
     {
         return $this->belongsTo(User::class, 'created_by');
@@ -94,6 +103,7 @@ class ClientFileInvoicePayment extends Model
             'bank_transfer' => 'تحويل بنكي',
             'cheque'        => 'شيك',
             'online'        => 'دفع إلكتروني',
+            'custody'       => 'على العهدة',
             default         => 'أخرى',
         };
     }

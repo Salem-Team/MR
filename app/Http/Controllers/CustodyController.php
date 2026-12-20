@@ -226,6 +226,7 @@ class CustodyController extends Controller
             'client_file_id' => 'nullable|integer|exists:client_files,id',
             'cost_center_id' => ['nullable', 'integer', CostCenter::existsRule()],
             'company_percentage' => 'nullable|numeric|min:0|max:100',
+            'payment_method' => 'nullable|in:cash,bank_transfer,credit_card,cheque,online,other',
             'purpose' => 'nullable|string',
             'notes' => 'nullable|string',
             'given_at' => 'nullable|date',
@@ -322,6 +323,8 @@ class CustodyController extends Controller
                 'documents',
                 'creator',
                 'client',
+                'collectedPayments:id,custody_id,payment_number,client_name,amount,payment_date',
+                'collectedFilePayments.invoice:id,invoice_number',
             ];
 
             if (Schema::hasColumn('custodies', 'assigned_approver_id')) {
@@ -463,13 +466,14 @@ class CustodyController extends Controller
             'client_id' => 'nullable|integer|exists:clients,id',
             'client_file_id' => 'nullable|integer|exists:client_files,id',
             'cost_center_id' => ['nullable', 'integer', CostCenter::existsRule()],
+            'payment_method' => 'nullable|in:cash,bank_transfer,credit_card,cheque,online,other',
             'purpose' => 'nullable|string',
             'notes' => 'nullable|string',
         ]);
         $this->ensureBranchScopedEmployee($actor, (int) $validated['employee_id']);
         $validated['branch_id'] = User::query()->whereKey((int) $validated['employee_id'])->value('branch_id');
 
-        if ($custody->total_expenses > (float) $validated['amount']) {
+        if ($custody->total_expenses > (float) $validated['amount'] + (float) $custody->collected_amount) {
             return back()->withErrors(['amount' => 'المبلغ الجديد أقل من إجمالي المصروفات الحالية.']);
         }
 
@@ -752,6 +756,7 @@ class CustodyController extends Controller
             'description' => 'required|string|max:1000',
             'expense_date' => 'required|date',
             'notes' => 'nullable|string',
+            'payment_method' => 'nullable|in:cash,bank_transfer,credit_card,cheque,online,other',
             'cost_center_id' => ['nullable', 'integer', CostCenter::existsRule()],
             'documents' => 'nullable|array',
             'documents.*' => 'nullable|file|max:'.$maxKb,
@@ -774,13 +779,14 @@ class CustodyController extends Controller
 
         // Check if total expenses exceed custody amount
         $newTotal = $custody->total_expenses + $validated['amount'];
-        if ($newTotal > $custody->amount) {
+        if ($newTotal > $custody->availableAmount()) {
             return back()->withErrors(['error' => 'المبلغ يتجاوز المبلغ المتبقي في العهدة']);
         }
 
         DB::beginTransaction();
         try {
             $expense = CustodyExpense::create([
+                'payment_method' => $validated['payment_method'] ?? null,
                 'custody_id' => $custody->id,
                 'type' => $validated['type'],
                 'expense_category' => $validated['expense_category'],
@@ -922,10 +928,11 @@ class CustodyController extends Controller
             'description' => 'required|string|max:1000',
             'expense_date' => 'required|date',
             'notes' => 'nullable|string',
+            'payment_method' => 'nullable|in:cash,bank_transfer,credit_card,cheque,online,other',
         ]);
 
         $newTotal = ($custody->total_expenses - $expense->amount) + $validated['amount'];
-        if ($newTotal > $custody->amount) {
+        if ($newTotal > $custody->availableAmount()) {
             return back()->withErrors(['error' => 'المبلغ يتجاوز المبلغ المتبقي في العهدة']);
         }
 
@@ -1149,6 +1156,9 @@ class CustodyController extends Controller
             ->withSum(['custodies as total_custody_amount' => function ($q) {
                 $q->whereNotIn('status', [Custody::STATUS_REJECTED]);
             }], 'amount')
+            ->withSum(['custodies as total_custody_collected' => function ($q) {
+                $q->whereNotIn('status', [Custody::STATUS_REJECTED]);
+            }], 'collected_amount')
             ->withSum(['custodies as total_custody_spent' => function ($q) {
                 $q->whereNotIn('status', [Custody::STATUS_REJECTED]);
             }], 'total_expenses')
@@ -1158,7 +1168,7 @@ class CustodyController extends Controller
         }
         $employees = $employeesQuery->get()
             ->map(function ($user) {
-                $totalGiven = (float) ($user->total_custody_amount ?? 0);
+                $totalGiven = (float) ($user->total_custody_amount ?? 0) + (float) ($user->total_custody_collected ?? 0);
                 $totalSpent = (float) ($user->total_custody_spent ?? 0);
 
                 return [
@@ -1199,7 +1209,7 @@ class CustodyController extends Controller
             ->orderByDesc('created_at')
             ->get();
 
-        $totalGiven = $custodies->sum('amount');
+        $totalGiven = $custodies->sum('amount') + $custodies->sum('collected_amount');
         $totalSpent = $custodies->sum('total_expenses');
         $totalRemaining = $totalGiven - $totalSpent;
 
@@ -1208,6 +1218,7 @@ class CustodyController extends Controller
                 'id' => $c->id,
                 'code' => $c->code,
                 'amount' => (float) $c->amount,
+                'collected_amount' => (float) $c->collected_amount,
                 'total_expenses' => (float) $c->total_expenses,
                 'remaining_amount' => (float) $c->remaining_amount,
                 'status' => $c->status,

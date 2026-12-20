@@ -2,6 +2,7 @@
 import { Head, router } from '@inertiajs/vue3'
 import { formatDate, formatDateTime } from '@/utils/date'
 import { useDialog } from '@/composables/useDialog'
+import { paymentMethodLabel } from '@/constants/paymentMethods'
 
 const props = defineProps<{
   expense: {
@@ -13,6 +14,7 @@ const props = defineProps<{
     currency: string
     employee_name: string
     category: string | null
+    payment_method?: string | null
     category_label: string | null
     receipt_notes: string | null
     receipt_file: string | null
@@ -246,6 +248,13 @@ async function deleteExpense() {
                     </VBtn>
                   </VCardText>
                 </VCard>
+              </VCol>
+            </VRow>
+
+            <VRow>
+              <VCol cols="12" md="6">
+                <span class="text-caption text-medium-emphasis d-block mb-1">طريقة الدفع</span>
+                <p class="text-body-1">{{ paymentMethodLabel(expense.payment_method) }}</p>
               </VCol>
             </VRow>
 

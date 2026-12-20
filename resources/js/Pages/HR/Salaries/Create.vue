@@ -20,6 +20,7 @@ const form = useForm({
   deductions: 0,
   overtime: 0,
   notes: '',
+  payment_method: null as string | null,
   breakdown: [] as Array<{ key: string; label?: string; value: number; type: 'income' | 'deduction' }>,
   use_calculation_from_schema: false,
 })
@@ -443,6 +444,14 @@ function submit() {
                     </VRow>
                   </VCardText>
                 </VCard>
+              </VCol>
+
+              <VCol cols="12" md="6">
+                <PaymentMethodSelect
+                  v-model="form.payment_method"
+                  clearable
+                  :error-messages="form.errors.payment_method"
+                />
               </VCol>
 
               <VCol cols="12">

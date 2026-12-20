@@ -22,6 +22,7 @@ const props = defineProps<{
     external_driver_phone: string | null
     external_driver_id_number: string | null
     notes: string | null
+    payment_method?: string | null
     sections: Array<{
       name: string
       fields: Array<{ key: string; value: string }>
@@ -48,6 +49,7 @@ const form = useForm({
   external_driver_phone: props.trip.external_driver_phone || '',
   external_driver_id_number: props.trip.external_driver_id_number || '',
   notes: props.trip.notes || '',
+  payment_method: (props.trip.payment_method ?? null) as string | null,
   sections: props.trip.sections || [] as Array<{
     name: string
     fields: Array<{ key: string; value: string }>
@@ -467,6 +469,14 @@ function submit() {
                 >
                   يمكنك إضافة أقسام ديناميكية لتسجيل معلومات إضافية
                 </VAlert>
+              </VCol>
+
+              <VCol cols="12" md="6">
+                <PaymentMethodSelect
+                  v-model="form.payment_method"
+                  clearable
+                  :error-messages="form.errors.payment_method"
+                />
               </VCol>
 
               <VCol cols="12">
