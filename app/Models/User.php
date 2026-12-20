@@ -107,6 +107,7 @@ class User extends Authenticatable
         'must_change_password',
         'department_id',
         'branch_id',
+        'default_cost_center_id',
         'designation_id',
         'employee_code',
         'phone',

@@ -483,6 +483,7 @@ class EmployeeController extends Controller
             'permissions' => $permissions,
             'payrollSchemas' => $payrollSchemas,
             'shifts' => $shifts,
+            'costCenters' => \App\Models\Finance\CostCenter::options([$employee->default_cost_center_id]),
         ]);
     }
 
@@ -498,6 +499,7 @@ class EmployeeController extends Controller
             'department_id' => 'nullable|exists:departments,id',
             'designation_id' => 'nullable|exists:designations,id',
             'branch_id' => 'nullable|exists:branches,id',
+            'default_cost_center_id' => ['nullable', \App\Models\Finance\CostCenter::existsRule()],
             'employee_code' => 'nullable|string|unique:users,employee_code,'.$employee->id,
             'phone' => 'nullable|string|max:20',
             'date_of_birth' => 'nullable|date',

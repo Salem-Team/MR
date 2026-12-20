@@ -16,6 +16,7 @@ const props = defineProps<{
     department_id: number | null
     designation_id: number | null
     branch_id: number | null
+    default_cost_center_id?: number | null
     employee_code: string | null
     phone: string | null
     date_of_birth: string | null
@@ -34,6 +35,7 @@ const props = defineProps<{
   departments: Array<{ id: number; name: string }>
   designations: Array<{ id: number; name: string; name_ar: string | null }>
   branches: Array<{ id: number; name: string; code?: string }>
+  costCenters?: Array<{ id: number; code: string; name: string }>
   custody_summary?: { total_disbursed: number; custodies_count: number; total_remaining: number }
   roles?: Array<{ id: number; name: string; name_ar: string | null; slug: string }>
   permissions?: Array<{ id: number; name: string; name_ar: string | null; slug: string; module: string }>
@@ -98,6 +100,7 @@ const form = useForm({
   department_id: props.employee.department_id,
   designation_id: props.employee.designation_id,
   branch_id: props.employee.branch_id ?? null as number | null,
+  default_cost_center_id: props.employee.default_cost_center_id ?? null as number | null,
   employee_code: props.employee.employee_code || '',
   phone: props.employee.phone || '',
   date_of_birth: props.employee.date_of_birth || '',
@@ -412,6 +415,19 @@ function submit() {
                   density="comfortable"
                   prepend-inner-icon="tabler-building-store"
                   :error-messages="form.errors.branch_id"
+                />
+                <VSelect
+                  v-model="form.default_cost_center_id"
+                  :items="[{ title: '— غير محدد —', value: null }, ...(props.costCenters ?? []).map(c => ({ title: `${c.name} (${c.code})`, value: c.id }))]"
+                  item-title="title"
+                  item-value="value"
+                  label="مركز تكلفة الراتب الافتراضي"
+                  hint="يُحمَّل عليه راتب الموظف إن لم تتوفر ساعات عمل معتمدة على مشاريع"
+                  persistent-hint
+                  variant="outlined"
+                  density="comfortable"
+                  prepend-inner-icon="tabler-chart-pie"
+                  :error-messages="form.errors.default_cost_center_id"
                 />
                 <VCard
                   v-if="props.custody_summary && (props.custody_summary.custodies_count > 0 || props.custody_summary.total_disbursed > 0)"

@@ -401,21 +401,26 @@ class JournalEntryService
         $user = $salary->user ?? \App\Models\User::find($salary->user_id);
         $userName = $user ? $user->name : 'موظف';
 
-        $lines = [
-            [
+        $net = round((float) ($salary->net_salary ?? $salary->total ?? 0), 2);
+        $period = ($salary->year ?? now()->year).'-'.($salary->month ?? now()->month);
+
+        $lines = [];
+        foreach ($this->salaryCostSplit($salary, $net) as $centerId => $part) {
+            $lines[] = [
                 'account_id' => $salaryExpenseAccount->id,
-                'description' => 'راتب '.$userName.' - '.($salary->year ?? now()->year).'-'.($salary->month ?? now()->month),
-                'debit_amount' => $salary->net_salary ?? $salary->total ?? 0,
+                'description' => 'راتب '.$userName.' - '.$period,
+                'debit_amount' => $part,
                 'credit_amount' => 0,
-                'line_order' => 1,
-            ],
-            [
-                'account_id' => $cashAccount->id,
-                'description' => 'دفع راتب '.$userName,
-                'debit_amount' => 0,
-                'credit_amount' => $salary->net_salary ?? $salary->total ?? 0,
-                'line_order' => 2,
-            ],
+                'line_order' => count($lines) + 1,
+                'cost_center_id' => $centerId ?: null,
+            ];
+        }
+        $lines[] = [
+            'account_id' => $cashAccount->id,
+            'description' => 'دفع راتب '.$userName,
+            'debit_amount' => 0,
+            'credit_amount' => $net,
+            'line_order' => count($lines) + 1,
         ];
 
         return $this->createEntry([
@@ -429,6 +434,42 @@ class JournalEntryService
             'created_by' => auth()->id() ?? $salary->created_by ?? 1,
             'fiscal_period_id' => $salary->fiscal_period_id ?? null,
         ], $lines);
+    }
+
+    /**
+     * توزيع تكلفة الراتب على مراكز التكلفة: بنسبة ساعات الجداول الزمنية المعتمدة في شهر الراتب لكل مشروع،
+     * وساعات بلا مشروع (أو بلا ساعات أصلاً) على مركز الموظف الافتراضي، وإلا بلا مركز (0). آخر سطر يأخذ الباقي.
+     *
+     * @return array<int, float> [مركز => مبلغ]
+     */
+    protected function salaryCostSplit(Salary $salary, float $net): array
+    {
+        $default = (int) \App\Models\User::withoutGlobalScopes()->whereKey($salary->user_id)->value('default_cost_center_id');
+        $hours = [];
+        if ($salary->year && $salary->month) {
+            $rows = \App\Models\Timesheet::withoutGlobalScopes()
+                ->where('user_id', $salary->user_id)->where('status', 'approved')
+                ->whereYear('date', $salary->year)->whereMonth('date', $salary->month)
+                ->selectRaw('project_id, SUM(hours) as h')->groupBy('project_id')->get();
+            foreach ($rows as $r) {
+                $key = (int) (CostCenter::idForProject($r->project_id) ?? $default);
+                $hours[$key] = ($hours[$key] ?? 0) + (float) $r->h;
+            }
+        }
+        $total = array_sum($hours);
+        if ($total <= 0) {
+            return [$default => $net];
+        }
+
+        $split = [];
+        $left = $net;
+        $last = array_key_last($hours);
+        foreach ($hours as $key => $h) {
+            $split[$key] = $key === $last ? round($left, 2) : round($net * $h / $total, 2);
+            $left -= $split[$key];
+        }
+
+        return $split;
     }
 
     /**

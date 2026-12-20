@@ -629,9 +629,11 @@ class SalaryController extends Controller
                 ]);
                 $service->applyToSalary($salary, $calculated);
                 $salary->save();
+                $created = true;
             }
             $salary->load(['user', 'processor']);
             DB::commit();
+            $this->notifyFinancePayrollReady((int) $request->year, (int) $request->month, (int) ($created ?? false));
 
             return response()->json([
                 'message' => 'تم حساب الراتب بنجاح',
@@ -643,6 +645,24 @@ class SalaryController extends Controller
 
             return response()->json(['error' => 'فشل في حساب الراتب: '.$e->getMessage()], 500);
         }
+    }
+
+    /** تنبيه من يملك صلاحية صرف الرواتب بأن رواتب شهر جديدة جاهزة (للجديد فقط، فلا تكرار عند إعادة الحساب). */
+    private function notifyFinancePayrollReady(int $year, int $month, int $newCount): void
+    {
+        if ($newCount < 1) {
+            return;
+        }
+        \App\Services\NotificationService::notifyUsersWithPermission(
+            'hr.salaries.approve',
+            'payroll_ready',
+            'رواتب جاهزة للصرف',
+            "تم حساب {$newCount} راتب لشهر {$month}/{$year} وهي بانتظار الاعتماد والصرف",
+            route('hr.salaries.index', ['status' => 'pending', 'year' => $year, 'month' => $month]),
+            'فتح الرواتب',
+            ['year' => $year, 'month' => $month],
+            Auth::id(),
+        );
     }
 
     /**
@@ -687,6 +707,7 @@ class SalaryController extends Controller
             }
 
             $calculatedCount = 0;
+            $createdCount = 0;
             $skippedCount = 0;
             $service = app(PayrollCalculationService::class);
 
@@ -717,9 +738,11 @@ class SalaryController extends Controller
                 $service->applyToSalary($salary, $calculated);
                 $salary->save();
                 $calculatedCount++;
+                $createdCount++;
             }
 
             DB::commit();
+            $this->notifyFinancePayrollReady((int) $request->year, (int) $request->month, $createdCount);
 
             $message = "تم حساب {$calculatedCount} راتب بنجاح";
             if ($skippedCount > 0) {
@@ -1250,6 +1273,8 @@ class SalaryController extends Controller
             ]);
             $created++;
         }
+
+        $this->notifyFinancePayrollReady($year, $month, $created);
 
         return redirect()->route('hr.salaries.inventory', ['year' => $year, 'month' => $month])
             ->with('success', "تم إنشاء {$created} سجل راتب بنجاح.");
