@@ -28,12 +28,14 @@ const props = defineProps<{
     employee_id: number | null
     client_id: number | null
     client_file_id: number | null
+    cost_center_id: number | null
     purpose: string | null
     notes: string | null
   }
   employees: Array<{ id: number; name: string; email: string }>
   clients?: Array<{ id: number; name: string; company: string | null; phone: string | null }>
   clientFiles?: ClientFileOption[]
+  costCenters?: Array<{ id: number; code: string; name: string; project_id: number | null }>
 }>()
 
 const form = useForm({
@@ -41,6 +43,7 @@ const form = useForm({
   employee_id: props.custody.employee_id ?? null,
   client_id: props.custody.client_id ?? null,
   client_file_id: props.custody.client_file_id ?? null,
+  cost_center_id: props.custody.cost_center_id ?? null,
   purpose: props.custody.purpose ?? '',
   notes: props.custody.notes ?? '',
 })
@@ -232,6 +235,16 @@ export default {
                       <p class="text-caption text-success font-weight-medium mt-1 mb-0">
                         {{ formatCurrency(Number(form.amount) || 0) }}
                       </p>
+                    </VCol>
+
+                    <VCol cols="12">
+                      <AppSelect
+                        v-model="form.cost_center_id"
+                        :items="(costCenters ?? []).map(c => ({ title: `${c.code} - ${c.name}`, value: c.id }))"
+                        label="مركز التكلفة (اختياري)"
+                        clearable
+                        :error-messages="form.errors.cost_center_id"
+                      />
                     </VCol>
 
                     <VCol cols="12">

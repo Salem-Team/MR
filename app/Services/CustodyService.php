@@ -95,6 +95,7 @@ class CustodyService
         return [
             'employees' => $employees,
             'clientFiles' => $clientFiles,
+            'costCenters' => \App\Models\Finance\CostCenter::options(),
             'clients' => Client::select('id', 'name', 'company', 'phone')
                 ->orderBy('name')
                 ->get(),

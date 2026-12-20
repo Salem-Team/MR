@@ -133,6 +133,10 @@ return [
     ],
     'finance' => [
         'dashboard.view' => ['View Finance Dashboard', 'عرض لوحة المالية'],
+        'cost_centers.view' => ['View Cost Centers', 'عرض مراكز التكلفة'],
+        'cost_centers.create' => ['Create Cost Centers', 'إنشاء مركز تكلفة'],
+        'cost_centers.edit' => ['Edit Cost Centers', 'تعديل مراكز التكلفة'],
+        'cost_centers.delete' => ['Delete Cost Centers', 'حذف مركز تكلفة'],
         'chart_of_accounts.view' => ['View Chart of Accounts', 'عرض دليل الحسابات'],
         'chart_of_accounts.create' => ['Create Chart of Accounts', 'إنشاء حساب'],
         'chart_of_accounts.edit' => ['Edit Chart of Accounts', 'تعديل دليل الحسابات'],

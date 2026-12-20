@@ -18,6 +18,7 @@ class JournalEntryLine extends Model
         'credit_amount',
         'notes',
         'line_order',
+        'cost_center_id',
     ];
 
     protected $casts = [

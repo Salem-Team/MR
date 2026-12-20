@@ -30,6 +30,7 @@ const props = defineProps<{
   }
   accounts: Array<{ id: number; account_code: string; account_name: string; account_type: string }>
   canLineActions?: boolean
+  costCenters?: Array<{ id: number; code: string; name: string; project_id: number | null }>
 }>()
 const { t } = useI18n()
 const { showAlert } = useDialog()
@@ -70,6 +71,7 @@ function addLine() {
     credit_amount: 0,
     notes: '',
     line_order: form.lines.length + 1,
+    cost_center_id: null,
   })
 }
 
@@ -98,6 +100,7 @@ function submit() {
     credit_amount: Number.parseFloat(String(line.credit_amount)) || 0,
     notes: line.notes,
     line_order: index + 1,
+    cost_center_id: line.cost_center_id,
   }))
 
   form.transform(data => ({
@@ -206,6 +209,7 @@ function submit() {
                       <th>مدين</th>
                       <th>دائن</th>
                       <th>ملاحظات</th>
+                      <th>مركز التكلفة</th>
                       <th v-if="props.canLineActions">
                         الإجراءات
                       </th>
@@ -263,6 +267,17 @@ function submit() {
                           density="compact"
                           hide-details
                           :error-messages="form.errors[`lines.${index}.notes`]"
+                        />
+                      </td>
+                      <td style="min-inline-size: 180px;">
+                        <AppSelect
+                          v-model="line.cost_center_id"
+                          :items="(costCenters ?? []).map(c => ({ title: `${c.code} - ${c.name}`, value: c.id }))"
+                          density="compact"
+                          clearable
+                          hide-details
+                          aria-label="مركز التكلفة"
+                          :error-messages="form.errors[`lines.${index}.cost_center_id`]"
                         />
                       </td>
                       <td v-if="props.canLineActions">

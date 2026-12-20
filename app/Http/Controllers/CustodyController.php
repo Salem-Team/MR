@@ -10,6 +10,7 @@ use App\Models\Custody;
 use App\Models\CustodyDocument;
 use App\Models\CustodyExpense;
 use App\Models\CustodyRenewal;
+use App\Models\Finance\CostCenter;
 use App\Models\Finance\JournalEntry;
 use App\Models\User;
 use App\Services\CustodyService;
@@ -215,6 +216,7 @@ class CustodyController extends Controller
             'employee_id' => $normalizeFk($request->input('employee_id')),
             'client_id' => $normalizeFk($request->input('client_id')),
             'client_file_id' => $normalizeFk($request->input('client_file_id')),
+            'cost_center_id' => $normalizeFk($request->input('cost_center_id')),
         ]);
 
         $validated = $request->validateForm([
@@ -222,6 +224,7 @@ class CustodyController extends Controller
             'employee_id' => ['required', 'integer', $this->custodyEmployeeExistsRule()],
             'client_id' => 'nullable|integer|exists:clients,id',
             'client_file_id' => 'nullable|integer|exists:client_files,id',
+            'cost_center_id' => ['nullable', 'integer', CostCenter::existsRule()],
             'company_percentage' => 'nullable|numeric|min:0|max:100',
             'purpose' => 'nullable|string',
             'notes' => 'nullable|string',
@@ -362,6 +365,7 @@ class CustodyController extends Controller
 
             return Inertia::render('Custodies/Show', [
                 'custody' => $custody,
+                'costCenters' => CostCenter::options(),
             ]);
         } catch (\Illuminate\Auth\Access\AuthorizationException $e) {
             throw $e;
@@ -415,6 +419,7 @@ class CustodyController extends Controller
             'custody' => $custody,
             'employees' => $employees,
             'clientFiles' => $clientFiles,
+            'costCenters' => CostCenter::options([$custody->cost_center_id]),
             'clients' => \App\Models\Client::select('id', 'name', 'company', 'phone', 'sort_order')
                 ->registryOrdered()
                 ->get(),
@@ -449,6 +454,7 @@ class CustodyController extends Controller
             'employee_id' => $normalizeFk($request->input('employee_id')),
             'client_id' => $normalizeFk($request->input('client_id')),
             'client_file_id' => $normalizeFk($request->input('client_file_id')),
+            'cost_center_id' => $normalizeFk($request->input('cost_center_id')),
         ]);
 
         $validated = $request->validateForm([
@@ -456,6 +462,7 @@ class CustodyController extends Controller
             'employee_id' => ['required', 'integer', $this->custodyEmployeeExistsRule()],
             'client_id' => 'nullable|integer|exists:clients,id',
             'client_file_id' => 'nullable|integer|exists:client_files,id',
+            'cost_center_id' => ['nullable', 'integer', CostCenter::existsRule()],
             'purpose' => 'nullable|string',
             'notes' => 'nullable|string',
         ]);
@@ -745,6 +752,7 @@ class CustodyController extends Controller
             'description' => 'required|string|max:1000',
             'expense_date' => 'required|date',
             'notes' => 'nullable|string',
+            'cost_center_id' => ['nullable', 'integer', CostCenter::existsRule()],
             'documents' => 'nullable|array',
             'documents.*' => 'nullable|file|max:'.$maxKb,
             // حقول الفاتورة الحكومية (اختياري)
@@ -783,6 +791,7 @@ class CustodyController extends Controller
                 'task_id' => $validated['task_id'] ?? null,
                 'project_id' => $validated['project_id'] ?? null,
                 'notes' => $validated['notes'] ?? null,
+                'cost_center_id' => $validated['cost_center_id'] ?? null,
                 'created_by' => Auth::id(),
             ]);
 

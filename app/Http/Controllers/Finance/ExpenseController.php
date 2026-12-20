@@ -16,6 +16,29 @@ class ExpenseController extends Controller
 {
     use AuthorizesCrud;
 
+    private function formOptions(?int $costCenterId = null): array
+    {
+        return [
+            'bankAccounts' => \App\Models\Finance\BankAccount::where('status', 'active')
+                ->select('id', 'account_name', 'bank_name', 'account_number', 'balance', 'currency')
+                ->orderBy('account_name')
+                ->get(),
+            'accounts' => \App\Models\Finance\ChartOfAccount::where('account_type', 'expenses')
+                ->orWhere('category', 'Expense')
+                ->active()
+                ->select('id', 'account_code', 'account_name')
+                ->orderBy('account_code')
+                ->get(),
+            'projects' => \App\Models\Project::select('id', 'name', 'client_id')
+                ->orderBy('name')
+                ->get(),
+            'departments' => \App\Models\Department::select('id', 'name')
+                ->orderBy('name')
+                ->get(),
+            'costCenters' => \App\Models\Finance\CostCenter::options([$costCenterId]),
+        ];
+    }
+
     public function index(Request $request): InertiaResponse
     {
         $this->authorize('finance.expenses.view');
@@ -95,32 +118,7 @@ class ExpenseController extends Controller
     public function create(): InertiaResponse
     {
         $this->authorize('finance.expenses.create');
-        $bankAccounts = \App\Models\Finance\BankAccount::where('status', 'active')
-            ->select('id', 'account_name', 'bank_name', 'account_number', 'balance', 'currency')
-            ->orderBy('account_name')
-            ->get();
-
-        $accounts = \App\Models\Finance\ChartOfAccount::where('account_type', 'expenses')
-            ->orWhere('category', 'Expense')
-            ->active()
-            ->select('id', 'account_code', 'account_name')
-            ->orderBy('account_code')
-            ->get();
-
-        $projects = \App\Models\Project::select('id', 'name', 'client_id')
-            ->orderBy('name')
-            ->get();
-
-        $departments = \App\Models\Department::select('id', 'name')
-            ->orderBy('name')
-            ->get();
-
-        return Inertia::render('Finance/Expenses/Create', [
-            'bankAccounts' => $bankAccounts,
-            'accounts' => $accounts,
-            'projects' => $projects,
-            'departments' => $departments,
-        ]);
+        return Inertia::render('Finance/Expenses/Create', $this->formOptions());
     }
 
     public function store(StoreExpenseRequest $request): RedirectResponse
@@ -193,8 +191,14 @@ class ExpenseController extends Controller
                 'receipt_number' => $expense->receipt_number,
                 'receipt_file' => $expense->receipt_file,
                 'notes' => $expense->notes,
+                'account_id' => $expense->account_id,
+                'bank_account_id' => $expense->bank_account_id,
+                'payment_method' => $expense->payment_method,
+                'project_id' => $expense->project_id,
+                'department_id' => $expense->department_id,
+                'cost_center_id' => $expense->cost_center_id,
             ],
-        ]);
+        ] + $this->formOptions($expense->cost_center_id));
     }
 
     public function update(UpdateExpenseRequest $request, Expense $expense): RedirectResponse

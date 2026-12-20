@@ -9,6 +9,7 @@ import { ROUTES } from '@/routes/app-paths'
 import DsEmptyState from '@/components/ds/DsEmptyState.vue'
 
 const props = defineProps<{
+  costCenters?: Array<{ id: number; code: string; name: string; project_id: number | null }>
   custody: {
     id: number
     employee_id?: number
@@ -360,6 +361,7 @@ const expenseForm = useForm({
   amount: '' as string,
   description: '',
   expense_date: new Date().toLocaleDateString('en-CA'),
+  cost_center_id: null as number | null,
   notes: '',
   documents: null as File[] | File | null,
   // حقول الفاتورة الحكومية
@@ -409,6 +411,7 @@ function addExpense() {
   formData.set('description', expenseForm.description)
   formData.set('expense_date', expenseForm.expense_date)
   if (expenseForm.notes) formData.set('notes', expenseForm.notes)
+  if (expenseForm.cost_center_id) formData.set('cost_center_id', String(expenseForm.cost_center_id))
 
   // حقول الفاتورة الحكومية
   formData.set('create_gov_invoice', expenseForm.create_gov_invoice ? '1' : '0')
@@ -1083,6 +1086,14 @@ async function closeCustody() {
             </VCol>
             <VCol cols="12">
               <AppTextarea v-model="expenseForm.notes" label="ملاحظات" rows="2" />
+            </VCol>
+            <VCol cols="12">
+              <AppSelect
+                v-model="expenseForm.cost_center_id"
+                :items="(costCenters ?? []).map(c => ({ title: `${c.code} - ${c.name}`, value: c.id }))"
+                label="مركز التكلفة (اختياري، الافتراضي مركز العهدة)"
+                clearable
+              />
             </VCol>
             <VCol cols="12">
               <VFileInput

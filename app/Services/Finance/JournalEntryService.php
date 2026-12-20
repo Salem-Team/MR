@@ -7,6 +7,7 @@ use App\Models\ClientFileInvoicePayment;
 use App\Models\Finance\FiscalPeriod;
 use App\Models\Custody;
 use App\Models\Finance\ChartOfAccount;
+use App\Models\Finance\CostCenter;
 use App\Models\Finance\CreditNote;
 use App\Models\Finance\Expense;
 use App\Models\Finance\Invoice;
@@ -17,6 +18,7 @@ use App\Models\Salary;
 use App\Models\SalaryAdvanceRequest;
 use App\Models\Trip;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 
@@ -25,23 +27,36 @@ class JournalEntryService
     /**
      * Create a new journal entry
      */
-    public function createEntry(array $data, array $lines): JournalEntry
+    public function createEntry(array $data, array $lines, ?int $costCenterId = null): JournalEntry
     {
         if (empty($data['fiscal_period_id'])) {
             $data['fiscal_period_id'] = FiscalPeriod::getPeriodForDate(\Carbon\Carbon::parse($data['entry_date']))?->id;
         }
 
-        return DB::transaction(function () use ($data, $lines) {
+        return DB::transaction(function () use ($data, $lines, $costCenterId) {
             $entry = JournalEntry::create($data);
 
             foreach ($lines as $line) {
-                $entry->lines()->create($line);
+                $entry->lines()->create($line + ['cost_center_id' => $costCenterId]);
             }
 
             $entry->recalculateTotals();
 
             return $entry;
         });
+    }
+
+    /** مركز تكلفة المستند: المحدد صراحة، وإلا مركز مشروعه (مباشرة أو عبر فاتورته). */
+    public function costCenterFor(?Model $source): ?int
+    {
+        if (! $source) {
+            return null;
+        }
+        $attributes = $source->getAttributes();
+
+        return $attributes['cost_center_id']
+            ?? CostCenter::idForProject($attributes['project_id'] ?? null)
+            ?? ($source instanceof Payment || $source instanceof CreditNote ? $this->costCenterFor($source->invoice) : null);
     }
 
     /**
@@ -185,7 +200,7 @@ class JournalEntryService
             'status' => 'draft',
             'created_by' => auth()->id() ?? $invoice->created_by ?? 1,
             'fiscal_period_id' => $invoice->fiscal_period_id,
-        ], $lines);
+        ], $lines, $this->costCenterFor($invoice));
     }
 
     /** قيد تحصيل مباشر على ملف عميل: من النقدية إلى الإيرادات. */
@@ -289,7 +304,7 @@ class JournalEntryService
             'status' => 'draft',
             'created_by' => auth()->id() ?? $payment->created_by ?? 1,
             'fiscal_period_id' => $payment->fiscal_period_id,
-        ], $lines);
+        ], $lines, $this->costCenterFor($payment));
     }
 
     /**
@@ -349,7 +364,7 @@ class JournalEntryService
             'status' => 'draft',
             'created_by' => auth()->id() ?? $expense->created_by ?? 1,
             'fiscal_period_id' => $expense->fiscal_period_id,
-        ], $lines);
+        ], $lines, $this->costCenterFor($expense));
     }
 
     /**
@@ -539,7 +554,7 @@ class JournalEntryService
             'status' => 'draft',
             'created_by' => auth()->id() ?? $custody->admin_approved_by ?? $custody->created_by ?? 1,
             'fiscal_period_id' => $fiscalPeriod?->id,
-        ], $lines);
+        ], $lines, $this->costCenterFor($custody));
     }
 
     /**
@@ -572,21 +587,35 @@ class JournalEntryService
 
         $employeeName = $custody->employee?->name ?? 'موظف';
 
-        $lines = [
-            [
+        // سطر مصروف لكل مركز تكلفة: مركز المصروف وإلا مركز العهدة
+        $custodyCenter = $this->costCenterFor($custody);
+        $byCenter = [];
+        foreach ($custody->expenses()->get() as $item) {
+            $key = (int) ($this->costCenterFor($item) ?? $custodyCenter);
+            $byCenter[$key] = ($byCenter[$key] ?? 0) + (float) $item->amount;
+        }
+        $rest = round($amount - array_sum($byCenter), 2);
+        if ($rest != 0.0) {
+            $byCenter[(int) $custodyCenter] = ($byCenter[(int) $custodyCenter] ?? 0) + $rest;
+        }
+
+        $lines = [];
+        foreach ($byCenter as $centerId => $debit) {
+            $lines[] = [
                 'account_id' => $expenseAccount->id,
                 'description' => 'تسوية عهدة '.$custody->code.' - مصروفات مستهلكة - '.$employeeName,
-                'debit_amount' => $amount,
+                'debit_amount' => round($debit, 2),
                 'credit_amount' => 0,
-                'line_order' => 1,
-            ],
-            [
-                'account_id' => $custodyAccount->id,
-                'description' => 'تسوية عهدة '.$custody->code.' - '.$employeeName,
-                'debit_amount' => 0,
-                'credit_amount' => $amount,
-                'line_order' => 2,
-            ],
+                'line_order' => count($lines) + 1,
+                'cost_center_id' => $centerId ?: null,
+            ];
+        }
+        $lines[] = [
+            'account_id' => $custodyAccount->id,
+            'description' => 'تسوية عهدة '.$custody->code.' - '.$employeeName,
+            'debit_amount' => 0,
+            'credit_amount' => $amount,
+            'line_order' => count($lines) + 1,
         ];
 
         $settledAt = $custody->settled_at ?? now();
@@ -605,7 +634,7 @@ class JournalEntryService
             'status' => 'draft',
             'created_by' => auth()->id() ?? $custody->settled_by_manager ?? $custody->settled_by_accountant ?? 1,
             'fiscal_period_id' => $fiscalPeriod?->id,
-        ], $lines);
+        ], $lines, $custodyCenter);
     }
 
     /**
@@ -665,7 +694,7 @@ class JournalEntryService
             'status' => 'draft',
             'created_by' => auth()->id() ?? $creditNote->approved_by ?? $creditNote->created_by ?? 1,
             'fiscal_period_id' => $fiscalPeriod?->id,
-        ], $lines);
+        ], $lines, $this->costCenterFor($creditNote));
     }
 
     /**

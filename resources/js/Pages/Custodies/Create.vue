@@ -26,6 +26,7 @@ interface ClientOption {
 const props = defineProps<{
   employees: Array<{ id: number; name: string; email: string }>
   clientFiles?: ClientFileOption[]
+  costCenters?: Array<{ id: number; code: string; name: string; project_id: number | null }>
   clients?: Array<{ id: number; name: string; company: string | null; phone: string | null }>
 }>()
 
@@ -48,6 +49,7 @@ const form = useForm({
   employee_id: null as number | null,
   client_id: null as number | null,
   client_file_id: null as number | null,
+  cost_center_id: null as number | null,
   purpose: '',
   notes: '',
   given_at: '' as string,
@@ -282,6 +284,16 @@ export default {
                         hint="اختياري — إن تُرك فارغاً يُستخدم وقت الإنشاء"
                         persistent-hint
                         :error-messages="form.errors.given_at"
+                      />
+                    </VCol>
+
+                    <VCol cols="12">
+                      <AppSelect
+                        v-model="form.cost_center_id"
+                        :items="(costCenters ?? []).map(c => ({ title: `${c.code} - ${c.name}`, value: c.id }))"
+                        label="مركز التكلفة (اختياري)"
+                        clearable
+                        :error-messages="form.errors.cost_center_id"
                       />
                     </VCol>
 

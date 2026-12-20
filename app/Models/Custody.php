@@ -65,6 +65,7 @@ class Custody extends Model
         'given_at',
         'renewed_at',
         'assigned_approver_id',
+        'cost_center_id',
     ];
 
     protected $casts = [

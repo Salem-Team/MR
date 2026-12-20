@@ -1321,7 +1321,14 @@ Route::middleware(['auth:web', 'ensure.user.active'])->group(function () {
             Route::post('reconciliations/{reconciliation}/reconcile', [App\Http\Controllers\Finance\ReconciliationController::class, 'reconcile'])->name('reconciliations.reconcile')->middleware('can:finance.reconciliations.create');
             Route::get('reconciliations/bank/{bankAccount}/statement', [App\Http\Controllers\Finance\ReconciliationController::class, 'getBankStatement'])->name('reconciliations.bank-statement')->middleware('can:finance.reconciliations.view');
 
+            Route::resource('cost-centers', App\Http\Controllers\Finance\CostCenterController::class)->except('show')
+                ->middleware('can:finance.cost_centers.view')
+                ->middlewareFor(['create', 'store'], 'can:finance.cost_centers.create')
+                ->middlewareFor(['edit', 'update'], 'can:finance.cost_centers.edit')
+                ->middlewareFor('destroy', 'can:finance.cost_centers.delete');
+
             Route::prefix('reports')->name('reports.')->middleware('can:finance.reports.view')->group(function () {
+                Route::get('cost-centers', [App\Http\Controllers\Finance\CostCenterController::class, 'report'])->name('cost-centers');
                 Route::get('trial-balance', [App\Http\Controllers\Finance\ReportController::class, 'trialBalance'])->name('trial-balance');
                 Route::get('general-ledger', [App\Http\Controllers\Finance\ReportController::class, 'generalLedger'])->name('general-ledger');
                 Route::get('balance-sheet', [App\Http\Controllers\Finance\ReportController::class, 'balanceSheet'])->name('balance-sheet');

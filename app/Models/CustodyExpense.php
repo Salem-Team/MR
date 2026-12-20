@@ -25,6 +25,7 @@ class CustodyExpense extends Model
         'documents',
         'created_by',
         'government_invoice_id',
+        'cost_center_id',
     ];
 
     protected $casts = [

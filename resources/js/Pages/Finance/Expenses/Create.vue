@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { Head, useForm } from '@inertiajs/vue3'
 import { useI18n } from 'vue-i18n'
 import FormFeedbackSummary from '@/components/FormFeedbackSummary.vue'
@@ -9,6 +9,7 @@ const props = defineProps<{
   accounts: Array<{ id: number; account_code: string; account_name: string }>
   projects: Array<{ id: number; name: string; client_id: number }>
   departments: Array<{ id: number; name: string }>
+  costCenters?: Array<{ id: number; code: string; name: string; project_id: number | null }>
 }>()
 
 const { t } = useI18n()
@@ -28,6 +29,14 @@ const form = useForm({
   payment_method: 'cash',
   project_id: null as number | null,
   department_id: null as number | null,
+  cost_center_id: null as number | null,
+})
+
+// مركز التكلفة الافتراضي هو مركز المشروع المختار
+watch(() => form.project_id, (projectId) => {
+  const center = props.costCenters?.find(c => projectId && c.project_id === projectId)
+  if (center)
+    form.cost_center_id = center.id
 })
 
 const currencyOptions = [
@@ -223,6 +232,19 @@ function submit() {
                   label="المشروع (اختياري)"
                   clearable
                   :error-messages="form.errors.project_id"
+                />
+              </VCol>
+
+              <VCol
+                cols="12"
+                md="6"
+              >
+                <AppSelect
+                  v-model="form.cost_center_id"
+                  :items="(costCenters ?? []).map(c => ({ title: `${c.code} - ${c.name}`, value: c.id }))"
+                  label="مركز التكلفة (اختياري)"
+                  clearable
+                  :error-messages="form.errors.cost_center_id"
                 />
               </VCol>
 

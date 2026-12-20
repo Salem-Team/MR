@@ -39,6 +39,7 @@ class Expense extends Model
         'payment_method', // طريقة الدفع (نقد، تحويل بنكي، إلخ)
         'project_id',
         'department_id',
+        'cost_center_id',
     ];
 
     protected function casts(): array

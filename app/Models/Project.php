@@ -53,6 +53,12 @@ class Project extends Model
 
     protected static function booted(): void
     {
+        static::saved(function (Project $project) {
+            if ($project->wasRecentlyCreated || $project->wasChanged(['name', 'code'])) {
+                \App\Models\Finance\CostCenter::syncForProject($project);
+            }
+        });
+
         static::saving(function (Project $project) {
             if ($project->progress === null) {
                 $project->progress = 0;

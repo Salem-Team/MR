@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Finance;
 use App\Http\Controllers\Controller;
 use App\Http\Traits\AuthorizesCrud;
 use App\Models\Finance\ChartOfAccount;
+use App\Models\Finance\CostCenter;
 use App\Models\Finance\JournalEntry;
 use App\Models\Finance\JournalEntryLine;
 use App\Services\Finance\AutoEntryService;
@@ -108,6 +109,7 @@ class JournalEntryController extends Controller
 
         return Inertia::render('Finance/JournalEntries/Create', [
             'accounts' => $accounts,
+            'costCenters' => CostCenter::options(),
             'entryNumber' => JournalEntry::generateEntryNumber(),
             'canLineActions' => $user?->isSuperAdmin() || $user?->can('finance.journal_entries.line_actions'),
         ]);
@@ -129,6 +131,7 @@ class JournalEntryController extends Controller
             'lines.*.debit_amount' => 'nullable|numeric|min:0',
             'lines.*.credit_amount' => 'nullable|numeric|min:0',
             'lines.*.notes' => 'nullable|string|max:500',
+            'lines.*.cost_center_id' => ['nullable', CostCenter::existsRule()],
         ]);
 
         // Validate that each line has either debit or credit (not both, not neither)
@@ -171,6 +174,7 @@ class JournalEntryController extends Controller
                 'credit_amount' => $line['credit_amount'] ?? 0,
                 'notes' => $line['notes'] ?? '',
                 'line_order' => $index + 1,
+                'cost_center_id' => $line['cost_center_id'] ?? null,
             ];
         }, $validated['lines'], array_keys($validated['lines']));
 
@@ -180,6 +184,7 @@ class JournalEntryController extends Controller
             'narration' => $validated['narration'],
             'entry_type' => 'Manual',
             'fiscal_period_id' => $period->id,
+            'created_by' => $request->user()->id,
         ], $lines);
 
         return redirect()->route('finance.journal-entries.index')
@@ -268,10 +273,12 @@ class JournalEntryController extends Controller
                         'credit_amount' => (float) $line->credit_amount,
                         'notes' => $line->notes,
                         'line_order' => $line->line_order,
+                        'cost_center_id' => $line->cost_center_id,
                     ];
                 }),
             ],
             'accounts' => $accounts,
+            'costCenters' => CostCenter::options($journalEntry->lines->pluck('cost_center_id')->all()),
             'canLineActions' => $user?->isSuperAdmin() || $user?->can('finance.journal_entries.line_actions'),
         ]);
     }
@@ -301,6 +308,7 @@ class JournalEntryController extends Controller
             'lines.*.debit_amount' => 'nullable|numeric|min:0',
             'lines.*.credit_amount' => 'nullable|numeric|min:0',
             'lines.*.notes' => 'nullable|string|max:500',
+            'lines.*.cost_center_id' => ['nullable', CostCenter::existsRule()],
         ]);
 
         // Validate that each line has either debit or credit (not both, not neither)
@@ -349,6 +357,7 @@ class JournalEntryController extends Controller
                     'credit_amount' => $lineData['credit_amount'] ?? 0,
                     'notes' => $lineData['notes'],
                     'line_order' => $index + 1,
+                    'cost_center_id' => $lineData['cost_center_id'] ?? null,
                 ]);
             }
         });

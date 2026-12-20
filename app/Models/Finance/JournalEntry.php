@@ -233,6 +233,7 @@ class JournalEntry extends Model
                 'credit_amount' => $line->debit_amount,
                 'notes' => 'عكس: '.$line->notes,
                 'line_order' => $line->line_order,
+                'cost_center_id' => $line->cost_center_id,
             ]);
         }
 

@@ -129,6 +129,7 @@ export default [
           { title: 'دليل الحسابات', to: '/finance/chart-of-accounts', permission: 'finance.chart_of_accounts.view' },
           { title: 'قيود اليومية', to: '/finance/journal-entries', permission: 'finance.journal_entries.view' },
           { title: 'الفترات المالية', to: '/finance/fiscal-periods', permission: 'finance.fiscal_periods.view' },
+          { title: 'مراكز التكلفة', to: '/finance/cost-centers', permission: 'finance.cost_centers.view' },
         ],
       },
       {
@@ -146,6 +147,7 @@ export default [
           { title: 'الذمم الدائنة', to: '/finance/reports/accounts-payable', permission: 'finance.reports.view' },
           { title: 'تقرير المصروفات', to: '/finance/reports/expense-report', permission: 'finance.reports.view' },
           { title: 'ربحية المشاريع', to: '/finance/reports/project-profitability', permission: 'finance.reports.view' },
+          { title: 'تقرير مراكز التكلفة', to: '/finance/reports/cost-centers', permission: 'finance.reports.view' },
           { title: 'تقرير مخصص', to: '/finance/reports/custom', permission: 'finance.reports.view' },
         ],
       },
