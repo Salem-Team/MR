@@ -180,18 +180,17 @@ class Invoice extends Model
             // Note: We only deal with service invoices (contracts/services), not purchase invoices or products
             // ملاحظة: نتعامل فقط مع فواتير الخدمات (العقود/الخدمات)، وليس فواتير المشتريات أو المنتجات
 
-            // Fire event for auto journal entry creation
-            // إطلاق حدث لإنشاء قيد تلقائي
-            if ($invoice->status === 'paid') {
+        });
+
+        // القيد يتبع الحالة والإجمالي من أي مسار (إنشاء، تعديل، دفعة، حذف)
+        static::saved(function ($invoice) {
+            if ($invoice->wasRecentlyCreated || $invoice->wasChanged(['status', 'total'])) {
                 event(new \App\Events\Finance\InvoiceCreated($invoice));
             }
         });
 
-        static::updated(function ($invoice) {
-            // Fire event when invoice is marked as paid
-            if ($invoice->isDirty('status') && $invoice->status === 'paid') {
-                event(new \App\Events\Finance\InvoiceCreated($invoice));
-            }
+        static::deleted(function ($invoice) {
+            event(new \App\Events\Finance\InvoiceCreated($invoice));
         });
 
         static::updating(function ($invoice) {

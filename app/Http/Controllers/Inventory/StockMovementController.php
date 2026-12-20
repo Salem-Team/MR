@@ -9,6 +9,7 @@ use App\Models\StockMovement;
 use App\Models\Warehouse;
 use App\Services\Inventory\WarehouseService;
 use Illuminate\Http\Request;
+use Illuminate\Validation\ValidationException;
 use Illuminate\Support\Facades\Cache;
 use Inertia\Inertia;
 use Inertia\Response as InertiaResponse;
@@ -32,24 +33,7 @@ class StockMovementController extends Controller
             ->orderByDesc('movement_date')
             ->orderByDesc('id');
 
-        if ($request->filled('warehouse_id')) {
-            $query->where('warehouse_id', $request->warehouse_id);
-        }
-        if ($request->filled('client_id')) {
-            $query->where('client_id', $request->client_id);
-        }
-        if ($request->filled('item_id')) {
-            $query->where('item_id', $request->item_id);
-        }
-        if ($request->filled('type')) {
-            $query->where('type', $request->type);
-        }
-        if ($request->filled('from_date')) {
-            $query->whereDate('movement_date', '>=', $request->from_date);
-        }
-        if ($request->filled('to_date')) {
-            $query->whereDate('movement_date', '<=', $request->to_date);
-        }
+        self::applyFilters($query, $request);
 
         $movements = $query->paginate($this->perPage($request, 20))->withQueryString();
         $reversed = StockMovement::where('reference_type', 'stock_movement')
@@ -84,6 +68,29 @@ class StockMovementController extends Controller
         ]);
     }
 
+    /** فلاتر القائمة، مشتركة مع التصدير. */
+    public static function applyFilters(\Illuminate\Database\Eloquent\Builder $query, Request $request): void
+    {
+        if ($request->filled('warehouse_id')) {
+            $query->where('warehouse_id', $request->warehouse_id);
+        }
+        if ($request->filled('client_id')) {
+            $query->where('client_id', $request->client_id);
+        }
+        if ($request->filled('item_id')) {
+            $query->where('item_id', $request->item_id);
+        }
+        if ($request->filled('type')) {
+            $query->where('type', $request->type);
+        }
+        if ($request->filled('from_date')) {
+            $query->whereDate('movement_date', '>=', $request->from_date);
+        }
+        if ($request->filled('to_date')) {
+            $query->whereDate('movement_date', '<=', $request->to_date);
+        }
+    }
+
     public function create(Request $request): InertiaResponse
     {
         $warehouses = Cache::remember('warehouses_active_list', 300, fn () => Warehouse::active()->orderBy('name')->get(['id', 'name', 'code']));
@@ -97,9 +104,20 @@ class StockMovementController extends Controller
         ]);
     }
 
-    public function store(Request $request): \Illuminate\Http\RedirectResponse
+    public const MESSAGES = [
+        'type.required' => 'نوع الحركة مطلوب.',
+        'type.in' => 'نوع الحركة غير صالح.',
+        'item_id.required' => 'العنصر مطلوب.',
+        'item_id.exists' => 'العنصر غير موجود.',
+        'quantity.required' => 'الكمية مطلوبة.',
+        'quantity.min' => 'الكمية يجب أن تكون 1 على الأقل.',
+        'warehouse_id.exists' => 'المخزن غير موجود.',
+        'client_id.required_if' => 'اختيار العميل/المشروع مطلوب في الصرف.',
+    ];
+
+    public static function rules(): array
     {
-        $validated = $request->validateForm([
+        return [
             'type' => 'required|in:in,out,adjustment',
             'item_id' => 'required|exists:inventory_items,id',
             'quantity' => 'required|integer|min:1',
@@ -107,17 +125,12 @@ class StockMovementController extends Controller
             'client_id' => ['required_if:type,out', 'nullable', 'integer', fn ($a, $v, $fail) => Client::whereKey($v)->exists() ?: $fail('العميل/المشروع غير موجود.')],
             'notes' => 'nullable|string',
             'cost_center' => 'nullable|string|max:150',
-        ], [
-            'type.required' => 'نوع الحركة مطلوب.',
-            'type.in' => 'نوع الحركة غير صالح.',
-            'item_id.required' => 'العنصر مطلوب.',
-            'item_id.exists' => 'العنصر غير موجود.',
-            'quantity.required' => 'الكمية مطلوبة.',
-            'quantity.min' => 'الكمية يجب أن تكون 1 على الأقل.',
-            'warehouse_id.exists' => 'المخزن غير موجود.',
-            'client_id.required_if' => 'اختيار العميل/المشروع مطلوب في الصرف.',
-        ]);
+        ];
+    }
 
+    /** تسجيل حركة بعد التحقق (الإدخال اليدوي واستيراد Excel). */
+    public function record(array $validated): StockMovement
+    {
         $item = InventoryItem::findOrFail($validated['item_id']);
         $warehouseId = $validated['warehouse_id'] ?? $item->warehouse_id;
         $notes = $validated['notes'] ?? '';
@@ -129,7 +142,7 @@ class StockMovementController extends Controller
             } elseif ($item->warehouse_id !== null) {
                 $item = $item->sameProduct()->where('warehouse_id', $warehouseId)->first();
                 if (! $item) {
-                    return back()->withInput()->withErrors(['warehouse_id' => 'الصنف غير موجود في هذا المخزن.']);
+                    throw ValidationException::withMessages(['warehouse_id' => 'الصنف غير موجود في هذا المخزن.']);
                 }
             }
         }
@@ -146,8 +159,15 @@ class StockMovementController extends Controller
                 $movement->update(['cost_center' => trim($validated['cost_center'])]);
             }
         } catch (\InvalidArgumentException $e) {
-            return back()->withInput()->withErrors(['quantity' => $e->getMessage()]);
+            throw ValidationException::withMessages(['quantity' => $e->getMessage()]);
         }
+
+        return $movement;
+    }
+
+    public function store(Request $request): \Illuminate\Http\RedirectResponse
+    {
+        $this->record($request->validateForm(self::rules(), self::MESSAGES));
 
         return redirect()->route('warehouses.movements.index')->with('success', 'تم تسجيل الحركة بنجاح');
     }

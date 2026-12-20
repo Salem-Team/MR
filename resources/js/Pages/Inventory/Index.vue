@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import TechnicalOfficeImportButton from '@/components/TechnicalOfficeImportButton.vue'
 import { computed, ref, watch } from 'vue'
 import { useDebounceFn } from '@vueuse/core'
 import { Head, router } from '@inertiajs/vue3'
@@ -244,10 +245,6 @@ function changePerPage(per: number) {
     applyInventoryFilters(1)
 }
 
-function exportItems() {
-  window.location.href = '/inventory/reports/export?report=balances'
-}
-
 function printItems() {
   window.print()
 }
@@ -345,16 +342,13 @@ function getConditionLabel(condition: string) {
             >
               طباعة
             </VBtn>
-            <VBtn
-              v-if="hasPermission('warehouses.reports.export')"
-              variant="tonal"
-              color="white"
-              class="header-btn"
-              prepend-icon="tabler-file-spreadsheet"
-              @click="exportItems"
-            >
-              تصدير
+            <VBtn variant="tonal" color="white" class="header-btn" prepend-icon="tabler-file-export" href="/inventory/items/export">
+              تصدير Excel
             </VBtn>
+            <TechnicalOfficeImportButton
+              v-if="canCreateItem" color="white" class="header-btn"
+              url="/inventory/items/import" template-url="/inventory/items/template"
+            />
             <VBtn
               v-if="canCreateItem"
               color="white"

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import TechnicalOfficeImportButton from '@/components/TechnicalOfficeImportButton.vue'
 import { formatDate } from '@/utils/date'
 import { computed, ref } from 'vue'
 import { Head, router } from '@inertiajs/vue3'
@@ -50,6 +51,8 @@ function getTypeColor(type: string) {
   return map[type] || 'secondary'
 }
 
+const exportUrl = computed(() => `/inventory/warehouses/movements/export?${new URLSearchParams(Object.entries(props.filters ?? {}).filter(([, v]) => v) as [string, string][])}`)
+
 const currentPage = computed(() => props.movements?.current_page ?? 1)
 const lastPage = computed(() => props.movements?.last_page ?? 1)
 
@@ -87,6 +90,13 @@ const emptyMovementsDescription = computed(() =>
         icon="tabler-arrow-left-right"
       >
         <template #actions>
+          <VBtn variant="tonal" color="white" class="header-btn" prepend-icon="tabler-file-export" :href="exportUrl">
+            تصدير Excel
+          </VBtn>
+          <TechnicalOfficeImportButton
+            v-if="hasPermission('warehouses.movements.create')" color="white" class="header-btn"
+            url="/inventory/warehouses/movements/import" template-url="/inventory/warehouses/movements/template"
+          />
           <VBtn
             v-if="hasPermission('warehouses.movements.create')"
             color="white"

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import TechnicalOfficeImportButton from '@/components/TechnicalOfficeImportButton.vue'
 import { Head, router } from '@inertiajs/vue3'
 import { computed, ref } from 'vue'
 import AppPageHeader from '@/components/AppPageHeader.vue'
@@ -73,8 +74,15 @@ const save = () => once(done => {
   <div class="premium-page-container" dir="rtl">
     <div class="page-header-wrapper">
       <AppPageHeader variant="gradient" title="المرتجع" icon="tabler-arrow-back-up">
-        <template v-if="canAdd" #actions>
-          <VBtn variant="flat" color="white" prepend-icon="tabler-plus" @click="openAdd">إضافة مرتجع</VBtn>
+        <template #actions>
+          <VBtn variant="tonal" color="white" class="header-btn" prepend-icon="tabler-file-export" href="/inventory/returns/export">
+            تصدير Excel
+          </VBtn>
+          <TechnicalOfficeImportButton
+            v-if="canAdd" color="white" class="header-btn"
+            url="/inventory/returns/import" template-url="/inventory/returns/template"
+          />
+          <VBtn v-if="canAdd" variant="flat" color="white" prepend-icon="tabler-plus" @click="openAdd">إضافة مرتجع</VBtn>
         </template>
       </AppPageHeader>
     </div>

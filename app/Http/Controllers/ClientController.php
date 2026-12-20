@@ -464,7 +464,7 @@ class ClientController extends Controller
             'journey' => $this->journeyPayload($client, $blind),
             'workflow' => $this->workflowPayload($client, $user),
             'visible_stages' => app(ClientWorkflowService::class)->visibleStages($user, $client->tenant_id),
-            'can_workflow' => $user->isSuperAdminOrAdmin() || $client->assignments()->whereNull('completed_at')->where('user_id', $user->id)->exists(),
+            'can_workflow' => $user->isSuperAdminOrAdmin() || $client->assignments()->whereNull('completed_at')->heldBy($user)->exists(),
             'can_assign' => Gate::allows('update', $client) && $this->mayReassign($user),
             'can_manage_workflow' => (bool) $user->isSuperAdminOrAdmin(),
             'can_start_journey' => $user->isSuperAdminOrAdmin() && ! $client->assignments()->exists(),
@@ -770,7 +770,7 @@ class ClientController extends Controller
     private function maySetVisitLocation(Client $client, User $user): bool
     {
         return $user->isSuperAdminOrAdmin() || $user->hasPermission('workflow.reassign')
-            || $client->assignments()->whereNull('completed_at')->whereIn('stage', ['booking', 'visit'])->where('user_id', $user->id)->exists();
+            || $client->assignments()->whereNull('completed_at')->whereIn('stage', ['booking', 'visit'])->heldBy($user)->exists();
     }
 
     public function recordVisitFee(Request $request, Client $client, ClientWorkflowService $workflow): RedirectResponse
@@ -883,7 +883,7 @@ class ClientController extends Controller
         $stage = array_search($fileType, ClientWorkflowService::LABELS, true) ?: null;
         abort_if($stage && $open && $open->stage !== $stage
             && ! in_array($stage, \App\Models\WorkflowStage::mergedKeys($client->tenant_id, $open->stage), true) && ! $user->isSuperAdminOrAdmin() && ! $user->hasPermission('workflow.reassign'), 403, 'هذه المرحلة ليست مفتوحة');
-        abort_if($open && ! $user->isSuperAdminOrAdmin() && ! $user->hasPermission('workflow.reassign') && (int) $open->user_id !== (int) $user->id, 403, 'هذه المرحلة ليست مسؤوليتك');
+        abort_if($open && ! $user->isSuperAdminOrAdmin() && ! $user->hasPermission('workflow.reassign') && ! app(ClientWorkflowService::class)->holds($open, $user), 403, 'هذه المرحلة ليست مسؤوليتك');
     }
 
     /** مستخدمو نفس المستأجر النشطون (دون حسابات بوابة العملاء). */
@@ -1017,7 +1017,7 @@ class ClientController extends Controller
                 'file_type' => ClientWorkflowService::LABELS[$k] ?? null,
                 'merged_keys' => $merged[$k],
                 'file_types' => collect([$k, ...$merged[$k]])->flatMap($fileTypes)->all(),
-                'can_upload' => isset(ClientWorkflowService::LABELS[$k]) && ($privileged || ($open && $open->stage === $k && (int) $open->user_id === (int) $user->id)),
+                'can_upload' => isset(ClientWorkflowService::LABELS[$k]) && ($privileged || ($open && $open->stage === $k && app(ClientWorkflowService::class)->holds($open, $user))),
             ], $visible),
             'stage_admin' => in_array(true, $can, true) ? [
                 'can' => $can,
@@ -1048,7 +1048,7 @@ class ClientController extends Controller
             'visit_fee' => $this->visitFeePayload($client, $user),
             'price3d' => $this->price3dPayload($client, $user, $open?->stage === 'price3d'),
             'meeting' => app(ClientWorkflowService::class)->meetingMeta($client) + [
-                'can_record' => $open?->stage === 'meeting' && ($privileged || (int) $open->user_id === (int) $user->id),
+                'can_record' => $open?->stage === 'meeting' && ($privileged || app(ClientWorkflowService::class)->holds($open, $user)),
             ],
             'offer_ready' => in_array('offer', $visible, true) ? ['quote' => app(ClientWorkflowService::class)->offerQuote($client) !== null] : null,
         ];

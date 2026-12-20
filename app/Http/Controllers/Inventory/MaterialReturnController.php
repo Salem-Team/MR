@@ -47,11 +47,7 @@ class MaterialReturnController extends Controller
 
     public function store(Request $request, MaterialReturnService $service)
     {
-        $data = $this->data($request, [
-            'client_id' => ['required', 'integer', Rule::exists('clients', 'id')->where('tenant_id', $request->user()->tenant_id)],
-            'name' => ['required', 'string', 'max:255'],
-            'unit' => ['nullable', 'string', 'max:50'],
-        ]);
+        $data = $request->validate(self::storeRules($request->user()->tenant_id));
         $service->record((int) $data['client_id'], $data['name'], (string) ($data['unit'] ?? ''), $data['type'], (int) $data['quantity'], $data['warehouse_id'] ?? null, $data['note'] ?? null);
 
         return back();
@@ -60,19 +56,28 @@ class MaterialReturnController extends Controller
     public function update(Request $request, ClientMaterialReturn $materialReturn, MaterialReturnService $service)
     {
         abort_unless((int) $materialReturn->tenant_id === (int) $request->user()->tenant_id, 404);
-        $data = $this->data($request);
+        $data = $request->validate(self::rules($request->user()->tenant_id));
         $service->update($materialReturn, $data['type'], (int) $data['quantity'], $data['warehouse_id'] ?? null, $data['note'] ?? null);
 
         return back();
     }
 
-    private function data(Request $request, array $extra = []): array
+    public static function storeRules(int $tenantId): array
     {
-        return $request->validate($extra + [
+        return [
+            'client_id' => ['required', 'integer', Rule::exists('clients', 'id')->where('tenant_id', $tenantId)],
+            'name' => ['required', 'string', 'max:255'],
+            'unit' => ['nullable', 'string', 'max:50'],
+        ] + self::rules($tenantId);
+    }
+
+    private static function rules(int $tenantId): array
+    {
+        return [
             'type' => ['required', 'in:returned,external'],
             'quantity' => ['required', 'integer', 'min:1'],
-            'warehouse_id' => ['nullable', 'required_if:type,returned', 'integer', Rule::exists('warehouses', 'id')->where('tenant_id', $request->user()->tenant_id)->where('is_active', true)],
+            'warehouse_id' => ['nullable', 'required_if:type,returned', 'integer', Rule::exists('warehouses', 'id')->where('tenant_id', $tenantId)->where('is_active', true)],
             'note' => ['nullable', 'string', 'max:1000'],
-        ]);
+        ];
     }
 }

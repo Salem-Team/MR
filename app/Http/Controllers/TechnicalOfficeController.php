@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Contracts\StockAvailability;
 use App\Exports\SimpleTableExport;
+use App\Http\Controllers\Concerns\ImportsSheet;
 use App\Models\Client;
 use App\Models\ClientActivity;
 use App\Models\ClientAssignment;
@@ -13,7 +14,6 @@ use App\Models\SupplyOrder;
 use App\Models\User;
 use App\Services\ClientWorkflowService;
 use App\Services\NotificationService;
-use App\Support\Exports\CsvFormulaSafe;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -22,18 +22,17 @@ use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response as InertiaResponse;
-use Maatwebsite\Excel\Concerns\ToArray;
 use Maatwebsite\Excel\Facades\Excel;
 
 /** المكتب الفني: لا يعرض ولا يقبل أي أسعار أو بيانات مالية. */
 class TechnicalOfficeController extends Controller
 {
+    use ImportsSheet;
+
     /** قوائم بيضاء: أي نوع ملف/نشاط خارجها لا يصل للمكتب الفني (file_type نص حر). */
     private const FILE_TYPES = ['2d', '3d', 'site_visit', 'design', 'drawings'];
 
     private const ORDER_STATUS = ['requested' => 'مطلوب', 'ordered' => 'تم الطلب من المورد', 'received' => 'تم الاستلام', 'cancelled' => 'ملغي'];
-
-    private const IMPORT_MAX_ROWS = 500;
 
     private const AVAIL_LABEL = ['available' => 'متوفر', 'partial' => 'متوفر جزئياً', 'unavailable' => 'غير متوفر'];
 
@@ -47,7 +46,7 @@ class TechnicalOfficeController extends Controller
         $requests = ClientAssignment::query()->with('client')
             ->whereNull('completed_at')
             // غير الأدمن: الخامات، ومعها أي مرحلة مضافة (غير أساسية) يمسكها
-            ->when($user->isSuperAdminOrAdmin(), fn ($b) => $b->where('stage', 'materials'), fn ($b) => $b->where('user_id', $user->id)
+            ->when($user->isSuperAdminOrAdmin(), fn ($b) => $b->where('stage', 'materials'), fn ($b) => $b->heldBy($user)
                 ->whereNotIn('stage', array_diff(array_keys(ClientWorkflowService::STAGES), ['materials'])))
             ->when($q !== '', fn ($b) => $b->where(fn ($w) => $w
                 ->whereHas('client', fn ($c) => $c->where('name', 'like', "%{$q}%")->orWhere('phone', 'like', "%{$q}%"))
@@ -237,67 +236,6 @@ class TechnicalOfficeController extends Controller
         return Excel::download(new SimpleTableExport(['#', 'الخامة', 'الوحدة', 'الكمية المطلوبة'], [[1, 'جبس', 'م2', 100]], 'حصر الخامات'), "study-{$client->id}-template.xlsx");
     }
 
-    /** يقرأ ملف Excel ويمرر الصفوف غير الفارغة [رقم الصف => خلايا] للمعالج داخل معاملة واحدة؛ أي خطأ يلغي الكل. */
-    private function importSheet(Request $request, int $width, callable $handle)
-    {
-        // CSV العربي يُكتشف محتواه text/plain، فنقبل txt ونقيّد الامتداد
-        $request->validate(['file' => ['required', 'file', 'mimes:xlsx,xls,csv,txt', 'extensions:xlsx,xls,csv', 'max:10240']]);
-        try {
-            $rows = Excel::toArray(new class implements ToArray
-            {
-                public function array(array $array): void {}
-            }, $request->file('file'))[0] ?? [];
-        } catch (\Throwable) {
-            throw ValidationException::withMessages(['file' => 'الملف غير صالح أو تالف']);
-        }
-        if (count($rows) - 1 > self::IMPORT_MAX_ROWS) {
-            throw ValidationException::withMessages(['file' => 'الحد الأقصى للاستيراد '.self::IMPORT_MAX_ROWS.' صف في الملف الواحد']);
-        }
-        array_shift($rows); // سطر العناوين
-
-        $lines = [];
-        foreach ($rows as $i => $r) {
-            $r = array_map(fn ($v) => is_string($v) ? (trim($v) === '' ? null : trim($v)) : $v, array_pad($r, $width, null));
-            if (collect($r)->contains(fn ($v) => $v !== null)) {
-                $lines[$i + 2] = $r;
-            }
-        }
-
-        $errors = [];
-        $count = 0;
-        DB::transaction(function () use ($lines, $handle, &$errors, &$count) {
-            $count = $handle($lines, $errors);
-            if ($count === 0 && ! $errors) {
-                $errors[] = 'الملف لا يحتوي على صفوف';
-            }
-            if ($errors) {
-                $shown = array_slice($errors, 0, 20);
-                if (count($errors) > 20) {
-                    $shown[] = 'و '.(count($errors) - 20).' أخطاء أخرى';
-                }
-                throw ValidationException::withMessages(['file' => implode("\n", $shown)]);
-            }
-        });
-
-        return back()->with('success', "تم استيراد {$count} صف");
-    }
-
-    /** ينفذ المعالج لكل صف ويجمع أخطاء التحقق مع رقم الصف؛ يعيد عدد الصفوف الناجحة. */
-    private function eachRow(array $lines, array &$errors, callable $fn): int
-    {
-        $count = 0;
-        foreach ($lines as $line => $r) {
-            try {
-                $fn($r, $line);
-                $count++;
-            } catch (ValidationException $e) {
-                $errors[] = "الصف {$line}: ".collect($e->errors())->flatten()->first();
-            }
-        }
-
-        return $count;
-    }
-
     /** العميل بالرقم أو الاسم من القائمة المسموحة فقط (عملاء المستخدم/المستأجر)؛ غير ذلك يرفض الصف. */
     private function pickClient($clients, $key, string $notFound = 'عميل غير موجود ضمن عملائك في مرحلة الخامات'): Client
     {
@@ -334,7 +272,7 @@ class TechnicalOfficeController extends Controller
     {
         $user = $request->user();
         $rows = ClientAssignment::query()->with('client')->whereNull('completed_at')->where('stage', 'materials')
-            ->when(! $user->isSuperAdminOrAdmin(), fn ($b) => $b->where('user_id', $user->id))
+            ->when(! $user->isSuperAdminOrAdmin(), fn ($b) => $b->heldBy($user))
             ->latest('assigned_at')->get()->filter(fn ($a) => $a->client)
             ->map(fn ($a) => $this->safeExportRow([
                 $a->client->name, $a->client->phone, implode(' · ', array_filter([$a->client->unit_type, $a->client->unit_area])),
@@ -604,7 +542,7 @@ class TechnicalOfficeController extends Controller
     private function openClientsQuery(User $user, bool $withoutMaterials = false)
     {
         return ClientAssignment::query()->with('client:id,name')->whereNull('completed_at')->where('stage', 'materials')
-            ->when(! $user->isSuperAdminOrAdmin(), fn ($b) => $b->where('user_id', $user->id))
+            ->when(! $user->isSuperAdminOrAdmin(), fn ($b) => $b->heldBy($user))
             ->when($withoutMaterials, fn ($b) => $b->whereDoesntHave('client.materials'))
             ->latest('assigned_at');
     }
@@ -624,11 +562,6 @@ class TechnicalOfficeController extends Controller
     }
 
     /** @param  array<int, mixed>  $row */
-    private function safeExportRow(array $row): array
-    {
-        return array_map(fn ($v) => is_string($v) ? CsvFormulaSafe::neutralize($v) : $v, $row);
-    }
-
     private function clientFromInput(Request $request): Client
     {
         $client = Client::findOrFail($request->validate(['client_id' => ['required', 'integer']])['client_id']);
@@ -651,7 +584,7 @@ class TechnicalOfficeController extends Controller
     private function guard(Client $client, User $user): void
     {
         $open = ClientAssignment::query()->where('client_id', $client->id)->whereNull('completed_at')->where('stage', 'materials')->first();
-        abort_unless($open && ($user->isSuperAdminOrAdmin() || (int) $open->user_id === (int) $user->id), 403);
+        abort_unless($open && ($user->isSuperAdminOrAdmin() || app(ClientWorkflowService::class)->holds($open, $user)), 403);
     }
 
     private function materialData(Request $request, StockAvailability $stock, Client $client, int $delivered = 0): array

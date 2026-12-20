@@ -92,6 +92,6 @@ class ClientPolicy
         $potential = Client::query()->whereKey($client->id);
         ClientService::applyBucket($potential, '1');
 
-        return ! $potential->exists() || $client->assignments()->whereNull('completed_at')->where('user_id', $user->id)->exists();
+        return ! $potential->exists() || $client->assignments()->whereNull('completed_at')->heldBy($user)->exists();
     }
 }

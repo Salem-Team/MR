@@ -98,6 +98,28 @@ class WorkflowStageManagementTest extends TestCase
     }
 
     #[Test]
+    public function adding_the_name_of_a_removed_stage_restores_it(): void
+    {
+        $admin = $this->user('admin');
+        $client = $this->client();
+
+        $this->actingAs($admin)->post($this->url($client), ['name' => 'مراجعة', 'role' => 'sales'])->assertSessionHasNoErrors();
+        $custom = WorkflowStage::query()->where('name', 'مراجعة')->value('key');
+        $this->actingAs($admin)->delete($this->url($client, "/{$custom}"))->assertSessionHasNoErrors();
+        $this->actingAs($admin)->delete($this->url($client, '/materials'))->assertSessionHasNoErrors();
+        $count = WorkflowStage::query()->count();
+
+        $this->actingAs($admin)->post($this->url($client), ['name' => 'المقايسة', 'role' => 'sales'])->assertSessionHasNoErrors();
+        $this->actingAs($admin)->post($this->url($client), ['name' => 'مراجعة', 'role' => 'accountant'])->assertSessionHasNoErrors();
+
+        WorkflowStage::forgetCache($this->tenant());
+        $flow = WorkflowStage::flow($this->tenant());
+        $this->assertSame('technical_office', $flow['materials']['role']); // دور الأساسية ثابت
+        $this->assertSame('accountant', $flow[$custom]['role']);
+        $this->assertSame($count, WorkflowStage::query()->count());
+    }
+
+    #[Test]
     public function only_the_admin_of_the_clients_tenant_manages_stages(): void
     {
         $client = $this->client();

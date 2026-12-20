@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import TechnicalOfficeImportButton from '@/components/TechnicalOfficeImportButton.vue'
 import { computed, onMounted, ref, watch } from 'vue'
 import { Head, router, useForm } from '@inertiajs/vue3'
 import { useDisplay } from 'vuetify'
@@ -244,6 +245,13 @@ function receiveOrder(o: any) {
         icon="tabler-shopping-cart"
       >
         <template #actions>
+          <VBtn v-if="tab === 'suppliers'" variant="tonal" color="white" class="header-btn" prepend-icon="tabler-file-export" href="/inventory/supply/suppliers/export">
+            تصدير Excel
+          </VBtn>
+          <TechnicalOfficeImportButton
+            v-if="tab === 'suppliers' && hasPermission('warehouses.suppliers.create')" color="white" class="header-btn"
+            url="/inventory/supply/suppliers/import" template-url="/inventory/supply/suppliers/template"
+          />
           <VBtn
             v-if="tab === 'orders' && canOpenShortages"
             color="white"

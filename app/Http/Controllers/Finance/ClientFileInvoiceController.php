@@ -164,6 +164,7 @@ class ClientFileInvoiceController extends Controller
 
         DB::beginTransaction();
         try {
+            $this->reversePaymentEntries($payment);
             $payment->delete();
             DB::commit();
         } catch (\Exception $e) {
@@ -211,7 +212,10 @@ class ClientFileInvoiceController extends Controller
             abort(404);
         }
 
-        $invoice->delete();
+        DB::transaction(function () use ($invoice) {
+            $invoice->payments->each(fn ($p) => $this->reversePaymentEntries($p));
+            $invoice->delete();
+        });
 
         return back()->with('success', 'تم حذف الفاتورة.');
     }
@@ -312,6 +316,13 @@ class ClientFileInvoiceController extends Controller
         ];
     }
 
+    private function reversePaymentEntries(ClientFileInvoicePayment $payment): void
+    {
+        $service = app(\App\Services\Finance\JournalEntryService::class);
+        $service->liveEntries('client_file_invoice_payment', $payment->id)
+            ->each(fn ($entry) => $service->reversePosted($entry, Auth::id()));
+    }
+
     /**
      * إنشاء قيد محاسبي بسيط عند تسجيل الدفعة.
      */
@@ -319,30 +330,10 @@ class ClientFileInvoiceController extends Controller
     {
         try {
             $service = app(\App\Services\Finance\JournalEntryService::class);
-            $entry = $service->createEntry([
-                'entry_date'     => $payment->payment_date,
-                'description'    => 'دفعة على فاتورة ملف عميل '.$invoice->invoice_number,
-                'status'         => 'draft',
-                'reference_type' => 'client_file_invoice_payment',
-                'reference_id'   => $payment->id,
-                'entry_type'     => 'receipt',
-                'created_by'     => $payment->created_by ?? Auth::id(),
-            ], [
-                [
-                    'account_type' => 'asset',
-                    'description'  => 'استلام دفعة — '.$invoice->invoice_number,
-                    'debit'        => $payment->amount,
-                    'credit'       => 0,
-                ],
-                [
-                    'account_type' => 'revenue',
-                    'description'  => 'إيراد من ملف عميل — '.$invoice->invoice_number,
-                    'debit'        => 0,
-                    'credit'       => $payment->amount,
-                ],
-            ]);
+            $entry = $service->createFromClientFilePayment($invoice, $payment);
+            $service->postEntry($entry, $payment->created_by ?? Auth::id());
 
-            return $entry?->id;
+            return $entry->id;
         } catch (\Throwable $e) {
             // القيد اختياري — لا يوقف العملية
             \Illuminate\Support\Facades\Log::warning('ClientFileInvoice journal entry failed', ['error' => $e->getMessage()]);

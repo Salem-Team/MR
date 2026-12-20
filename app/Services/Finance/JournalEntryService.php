@@ -2,6 +2,9 @@
 
 namespace App\Services\Finance;
 
+use App\Models\ClientFileInvoice;
+use App\Models\ClientFileInvoicePayment;
+use App\Models\Finance\FiscalPeriod;
 use App\Models\Custody;
 use App\Models\Finance\ChartOfAccount;
 use App\Models\Finance\CreditNote;
@@ -24,6 +27,10 @@ class JournalEntryService
      */
     public function createEntry(array $data, array $lines): JournalEntry
     {
+        if (empty($data['fiscal_period_id'])) {
+            $data['fiscal_period_id'] = FiscalPeriod::getPeriodForDate(\Carbon\Carbon::parse($data['entry_date']))?->id;
+        }
+
         return DB::transaction(function () use ($data, $lines) {
             $entry = JournalEntry::create($data);
 
@@ -181,6 +188,52 @@ class JournalEntryService
         ], $lines);
     }
 
+    /** قيد تحصيل مباشر على ملف عميل: من النقدية إلى الإيرادات. */
+    public function createFromClientFilePayment(ClientFileInvoice $invoice, ClientFileInvoicePayment $payment): JournalEntry
+    {
+        $tid = $this->tenantIdFromModel($invoice);
+        $cash = $this->resolveDefaultCashAccount($tid);
+        $revenue = $this->firstMatchingChartAccount(fn (Builder $q) => $q->where('account_type', 'revenue')->where('account_code', 'like', '4100%'), $tid);
+
+        if (! $cash || ! $revenue) {
+            throw new \Exception('يجب إعداد حسابي النقدية والإيرادات في دليل الحسابات');
+        }
+
+        return $this->createEntry([
+            'entry_date' => $payment->payment_date ?? now(),
+            'description' => 'دفعة على فاتورة ملف عميل '.$invoice->invoice_number,
+            'status' => 'draft',
+            'reference_type' => 'client_file_invoice_payment',
+            'reference_id' => $payment->id,
+            'entry_type' => 'AutoPayment',
+            'created_by' => $payment->created_by ?? auth()->id() ?? 1,
+            'tenant_id' => $tid,
+        ], [
+            ['account_id' => $cash->id, 'description' => 'استلام دفعة — '.$invoice->invoice_number, 'debit_amount' => $payment->amount, 'credit_amount' => 0, 'line_order' => 1],
+            ['account_id' => $revenue->id, 'description' => 'إيراد ملف عميل — '.$invoice->invoice_number, 'debit_amount' => 0, 'credit_amount' => $payment->amount, 'line_order' => 2],
+        ]);
+    }
+
+    /** القيود المرحّلة لمرجع معيّن ولم تُعكس بعد. */
+    public function liveEntries(string $type, int $id): \Illuminate\Support\Collection
+    {
+        $entries = JournalEntry::where('reference_type', $type)->where('reference_id', $id)->where('status', 'posted')->get();
+        $reversed = JournalEntry::where('reference_type', 'journal_entry_reversal')->where('status', 'posted')
+            ->whereIn('reference_id', $entries->pluck('id'))->pluck('reference_id');
+
+        return $entries->whereNotIn('id', $reversed)->values();
+    }
+
+    /** يعكس قيداً مرحّلاً بقيد جديد في فترة اليوم. */
+    public function reversePosted(JournalEntry $entry, int $userId): void
+    {
+        DB::transaction(function () use ($entry, $userId) {
+            $reversal = $entry->reverse($userId);
+            $reversal->update(['fiscal_period_id' => FiscalPeriod::getPeriodForDate(now())?->id ?? $entry->fiscal_period_id]);
+            $this->postEntry($reversal->load('lines', 'fiscalPeriod'), $userId);
+        });
+    }
+
     /**
      * Create journal entry from a payment
      */
@@ -198,13 +251,15 @@ class JournalEntryService
             throw new \Exception('يجب إعداد حساب نقدي/بنكي في دليل الحسابات');
         }
 
-        $receivableAccount = $this->firstMatchingChartAccount(function (Builder $q) {
-            $q->where('account_type', 'assets')
-                ->where('account_code', 'like', '1200%');
+        // دفعة على فاتورة تسوّي الذمة، ودفعة بدون فاتورة (معاينة، عرض 3D) إيراد مباشر
+        [$type, $code] = $payment->invoice_id ? ['assets', '1200%'] : ['revenue', '4100%'];
+        $creditAccount = $this->firstMatchingChartAccount(function (Builder $q) use ($type, $code) {
+            $q->where('account_type', $type)
+                ->where('account_code', 'like', $code);
         }, $tid);
 
-        if (! $receivableAccount) {
-            throw new \Exception('يجب إعداد حساب الذمم المدينة (1200) في دليل الحسابات');
+        if (! $creditAccount) {
+            throw new \Exception('يجب إعداد حسابي الذمم المدينة (1200) والإيرادات (4100) في دليل الحسابات');
         }
 
         $lines = [
@@ -216,7 +271,7 @@ class JournalEntryService
                 'line_order' => 1,
             ],
             [
-                'account_id' => $receivableAccount->id,
+                'account_id' => $creditAccount->id,
                 'description' => 'دفعة - فاتورة '.($payment->invoice_number ?? ''),
                 'debit_amount' => 0,
                 'credit_amount' => $payment->amount,

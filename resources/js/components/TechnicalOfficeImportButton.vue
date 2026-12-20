@@ -3,6 +3,8 @@ import { router } from '@inertiajs/vue3'
 import { ref } from 'vue'
 
 // زر "استيراد Excel" واحد: القائمة تحتوي اختيار الملف وتنزيل النموذج. أي صف خاطئ يلغي الاستيراد كله ويُعرض رقم الصف.
+defineOptions({ inheritAttrs: false })
+
 const props = defineProps<{ url: string; templateUrl: string }>()
 
 const fileInput = ref<HTMLInputElement | null>(null)
@@ -22,7 +24,7 @@ const pick = (e: Event) => {
 </script>
 
 <template>
-  <VBtn variant="tonal" prepend-icon="tabler-file-import" append-icon="tabler-chevron-down">
+  <VBtn variant="tonal" v-bind="$attrs" prepend-icon="tabler-file-import" append-icon="tabler-chevron-down">
     استيراد Excel
     <VMenu activator="parent">
       <VList density="compact">

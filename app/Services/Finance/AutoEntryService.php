@@ -18,30 +18,25 @@ class AutoEntryService
     }
 
     /**
-     * Create and post journal entry from invoice
-     * إنشاء وترحيل قيد تلقائي من الفاتورة
+     * مزامنة قيد الفاتورة مع حالتها: الفاتورة المصدَرة إيراد، وتعديلها أو إلغاؤها يعكس القيد القديم.
      */
     public function createEntryFromInvoice(Invoice $invoice): void
     {
-        // Only create entry for paid invoices
-        // إنشاء القيد فقط للفواتير المدفوعة
-        if ($invoice->status !== 'paid') {
-            return;
-        }
-
-        // Check if entry already exists
-        // التحقق من وجود قيد مسبق
-        if ($invoice->journalEntries()->exists()) {
-            return;
-        }
+        $issued = ! $invoice->trashed() && (float) $invoice->total > 0
+            && in_array($invoice->status, ['sent', 'paid', 'partially_paid', 'overdue'], true);
 
         try {
-            $entry = $this->journalEntryService->createFromInvoice($invoice);
-
-            // ترحيل القيد تلقائياً
-            // Auto-post the entry
             $userId = auth()->id() ?? $invoice->created_by ?? 1;
-            $this->journalEntryService->postEntry($entry, $userId);
+            $live = $this->journalEntryService->liveEntries('invoice', $invoice->id);
+
+            if ($issued && $live->count() === 1 && abs((float) $live->first()->total_debit - (float) $invoice->total) < 0.01) {
+                return;
+            }
+            $live->each(fn ($entry) => $this->journalEntryService->reversePosted($entry, $userId));
+
+            if ($issued) {
+                $this->journalEntryService->postEntry($this->journalEntryService->createFromInvoice($invoice), $userId);
+            }
         } catch (\Exception $e) {
             \Log::error('Failed to create journal entry from invoice: '.$e->getMessage(), [
                 'invoice_id' => $invoice->id,
@@ -65,6 +60,11 @@ class AutoEntryService
         // التحقق من وجود قيد مسبق
         if ($payment->journalEntries()->exists()) {
             return;
+        }
+
+        // الفاتورة لازم تكون مرحّلة قبل تسوية ذمتها
+        if ($payment->invoice) {
+            $this->createEntryFromInvoice($payment->invoice);
         }
 
         try {
