@@ -185,8 +185,8 @@ function onFilesChange(event: File[] | File | null) {
 const existingAttachments = () => props.contract.attachments ?? []
 
 function submit() {
-  form.post(`/work/contracts/${props.contract.id}`, {
-    _method: 'put',
+  // _method must travel in the payload (not the options) or Laravel sees a bare POST → 405
+  form.transform(data => ({ ...data, _method: 'put' })).post(`/work/contracts/${props.contract.id}`, {
     forceFormData: true,
     preserveScroll: true,
   })

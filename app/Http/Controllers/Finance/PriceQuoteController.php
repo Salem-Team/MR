@@ -71,6 +71,9 @@ class PriceQuoteController extends Controller
             'defaultColumns' => PriceQuoteCalculationService::defaultColumns(),
             'defaultTaxRate' => (float) \App\Models\ModuleSetting::get('estimation.default_tax_rate', 0),
             'defaultTaxMode' => (string) \App\Models\ModuleSetting::get('estimation.tax_mode', 'document'),
+            'offerDefaults' => collect(['subtitle', 'city', 'project', 'duration', 'works_3d', 'works_interior', 'scope', 'payment', 'notes'])
+                ->mapWithKeys(fn ($k) => [$k => (string) \App\Models\ModuleSetting::get('quote3d.default_'.$k, '')])
+                ->all(),
         ]);
     }
 
