@@ -59,7 +59,7 @@ class ClientModeratorSalesTest extends TestCase
     public function moderator_has_only_lead_permissions(): void
     {
         $this->assertEqualsCanonicalizing(
-            ['dashboard.view', 'notifications.view', 'clients.view', 'clients.create', 'clients.edit', 'clients.history.view', 'leads.view'],
+            ['dashboard.view', 'notifications.view', 'clients.view', 'clients.create', 'clients.edit', 'clients.history.view', 'leads.view', 'finance.figures.hidden'],
             Role::where('slug', 'moderator')->firstOrFail()->permissions()->pluck('slug')->all()
         );
         $client = $this->client();

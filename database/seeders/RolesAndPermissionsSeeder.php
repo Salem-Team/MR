@@ -125,6 +125,7 @@ class RolesAndPermissionsSeeder extends Seeder
                 && ! str_starts_with($key, 'landing.trusted.')
                 && ! str_starts_with($key, 'landing.footer.')
                 && $key !== 'finance.custodies.approve'
+                && ! in_array($key, ['finance.figures.hidden', 'clients.own_only', 'clients.profile.hidden'], true) // قيود لا امتيازات
                 && $key !== 'clients.copy_portal_credentials'
                 && $key !== 'hr.employees.copy_credentials'
                 && $key !== 'settings.permissions.manage'
@@ -323,5 +324,6 @@ class RolesAndPermissionsSeeder extends Seeder
         Cache::forget('app_permission_slugs');
         (require database_path('migrations/2026_12_17_120000_add_client_history_permission.php'))->up();
         (require database_path('migrations/2026_12_17_130000_add_potential_clients_permission.php'))->up();
+        (require database_path('migrations/2026_12_20_150000_role_restrictions_to_permissions.php'))->up();
     }
 }

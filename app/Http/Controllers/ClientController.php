@@ -751,7 +751,7 @@ class ClientController extends Controller
     {
         return match (true) {
             ! $client->isVisibleTo($request->user()), $client->isReadOnlyFor($request->user()) => redirect()->route('clients.index'),
-            $request->user()->role === 'technical_office' => redirect('/technical-office'),
+            $request->user()->hasRestriction('clients.profile.hidden') => redirect('/technical-office'),
             default => back(),
         };
     }
@@ -954,7 +954,7 @@ class ClientController extends Controller
             'stage' => ['required', \Illuminate\Validation\Rule::in($workflow->visibleStages($request->user(), $client->tenant_id))],
             'note' => ['required', 'string', 'max:2000'],
         ], ['note.required' => 'الملاحظة مطلوبة']);
-        if ($request->user()->role === 'technical_office') {
+        if ($request->user()->hasRestriction('clients.profile.hidden')) {
             abort_unless(in_array($data['stage'], $workflow->heldStages($client, $request->user()), true), 403, 'هذه المرحلة ليست مسؤوليتك');
         }
 
@@ -1156,7 +1156,7 @@ class ClientController extends Controller
         $isAjax = ! $request->header('X-Inertia') && ($request->ajax() || $request->expectsJson());
         // CAD/3D files have no reliable MIME type, so journey-stage uploads check the extension instead
         $isStageFile = $this->isStageFileType($request->input('file_type'));
-        if ($request->user()->role === 'technical_office') {
+        if ($request->user()->hasRestriction('clients.profile.hidden')) {
             // يرفع على المرحلة التي يمسكها (وما دُمج فيها) فقط
             $types = app(ClientWorkflowService::class)->heldFileTypes($client, $request->user());
             abort_unless(in_array($request->input('file_type'), $types, true), 403, 'هذه المرحلة ليست مسؤوليتك');

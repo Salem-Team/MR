@@ -22,8 +22,8 @@ class DenyMoneyBlindFinance
             abort_if($client && $client->isReadOnlyFor($request->user()), 403);
         }
 
-        // المكتب الفني لا يدخل صفحات العملاء (مرفقاتها قد تضم عقوداً): يرى المعاينة والخامات من صفحته فقط
-        if ($request->user()?->role === 'technical_office' && $request->routeIs('clients.*')
+        // من لا يملك «فتح صفحة العميل» لا يدخل صفحات العملاء (مرفقاتها قد تضم عقوداً): يرى المعاينة والخامات من صفحته فقط
+        if ($request->user() && $request->user()->hasRestriction('clients.profile.hidden') && $request->routeIs('clients.*')
             // الرفع والملاحظة: الكنترولر يقصرهما على المرحلة التي يمسكها
             && ! $request->routeIs('clients.workflow.start', 'clients.workflow.complete', 'clients.documents.upload', 'clients.workflow.note', 'clients.boq.*')) {
             abort_unless($request->isMethod('GET') && $request->routeIs('clients.index', 'clients.show'), 403);
@@ -33,7 +33,8 @@ class DenyMoneyBlindFinance
             return redirect($id ? "/technical-office/{$id}" : '/technical-office');
         }
 
-        abort_if($request->user()?->role === 'technical_office' && $request->routeIs('custodies.*'), 403);
+        // العهد كذلك: من قُيّد عن صفحة العميل لا يدخل صفحاتها
+        abort_if($request->user()?->hasRestriction('clients.profile.hidden') && $request->routeIs('custodies.*'), 403);
 
         return $next($request);
     }

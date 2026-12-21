@@ -88,7 +88,8 @@ class WorkflowVisibilityTest extends TestCase
         foreach (['moderator', 'sales', 'site_engineer', 'technical_office'] as $role) {
             // صلاحيات المحاسب مع دور أعمى مالياً: الحجب لا يعتمد على غياب الصلاحية
             $u = $this->user($role, 'accountant');
-            foreach (['finance.price-quotes.index', 'finance.invoices.index', 'finance.payments.index', 'work.contracts.index'] as $name) {
+            // عرض السعر بصلاحيته (finance.price_quotes.view) فيفتح مع صلاحيات المحاسب؛ الباقي محجوب
+            foreach (['finance.invoices.index', 'finance.payments.index', 'work.contracts.index'] as $name) {
                 $this->actingAs($u, 'web')->get(route($name))->assertForbidden();
             }
         }
@@ -102,10 +103,9 @@ class WorkflowVisibilityTest extends TestCase
         $this->row($c, 'booking', $u);
 
         $props = $this->show($u, $c)->assertOk()->json('props');
-        foreach (['priceQuotes', 'estimates', 'deals', 'contracts', 'invoices', 'payments'] as $key) {
+        foreach (['estimates', 'deals', 'contracts', 'invoices', 'payments'] as $key) {
             $this->assertArrayNotHasKey($key, $props, $key);
         }
-        $this->assertArrayNotHasKey('price_quotes_count', $props['stats']);
     }
 
     #[Test]

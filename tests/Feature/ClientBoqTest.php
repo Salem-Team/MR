@@ -89,5 +89,14 @@ class ClientBoqTest extends TestCase
         $tech = User::find($tech->id);
         $this->assertTrue($tech->seesOffer());
         $this->actingAs($tech, 'web')->get(route('finance.price-quotes.index'))->assertOk();
+
+        // لا شيء مثبت على الدور: الأرقام وصفحة العميل بقيود تُرفع من صفحة الأدوار
+        $this->assertTrue($tech->isMoneyBlind());
+        $role->permissions()->detach(\App\Models\Permission::whereIn('slug', ['finance.figures.hidden', 'clients.profile.hidden'])->pluck('id'));
+        Cache::flush();
+        $tech = User::find($tech->id);
+        $this->assertFalse($tech->isMoneyBlind());
+        // لم يعد يُحوَّل لصفحة المكتب الفني (قد يُحوَّل لصفحة العملاء المحتملين لأن هذا العميل محتمل)
+        $this->assertStringNotContainsString('technical-office', (string) $this->actingAs($tech, 'web')->get(route('clients.show', $c))->headers->get('Location'));
     }
 }

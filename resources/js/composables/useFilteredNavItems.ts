@@ -229,14 +229,6 @@ function filterNavItems(
   return result
 }
 
-/** المكتب الفني لا يرى صفحات العملاء ولا العهود المالية (الحجب الفعلي في DenyMoneyBlindFinance) */
-function withoutTechOfficeHidden(items: NavItemWithPermission[]): NavItemWithPermission[] {
-  return items
-    .filter(item => !(typeof item.to === 'string' && /^\/(leads|custodies)\b/.test(item.to)))
-    .map(item => item.children ? { ...item, children: withoutTechOfficeHidden(item.children) } : item)
-    .map(item => item.tabs ? { ...item, tabs: withoutTechOfficeHidden(item.tabs) } : item)
-}
-
 /** سايد بار مخصص للعميل: لوحة التحكم، بروفايلي، ملفاته، عقوده، فواتيره، كشف الحساب، التقويم، الشكاوي، التقارير */
 function getClientNavItems(clientId: number | null): NavItemWithPermission[] {
   const items: NavItemWithPermission[] = [
@@ -309,8 +301,7 @@ export function useFilteredNavItems(allNavItems: NavItemWithPermission[]) {
       return getClientNavItems(clientId.value)
 
     // For other roles (employee, staff, etc.), filter based on permissions
-    const items = authUser.value?.role === 'technical_office' ? withoutTechOfficeHidden(allNavItems) : allNavItems
-    let filtered = filterNavItems(items, userPermissions.value, authUser.value)
+    let filtered = filterNavItems(allNavItems, userPermissions.value, authUser.value)
     const homePath = authUser.value?.default_home_path ?? ROUTES.DASHBOARD
     filtered = rewriteDashboardHomeLinks(filtered, homePath)
 

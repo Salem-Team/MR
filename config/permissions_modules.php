@@ -15,6 +15,8 @@ return [
         /** كشف/نسخ كلمة مرور بوابة العميل عبر الطلب الآمن — حساس؛ لا تُمنح لمدير/موظف افتراضياً؛ يمنحها السوبر أدمن من إدارة الأدوار */
         'copy_portal_credentials' => ['Reveal/copy client portal password', 'كشف ونسخ كلمة مرور بوابة العميل'],
         'history.view' => ['View client action history', 'عرض سجل إجراءات العميل'],
+        'own_only' => ['Restrict to own clients only', 'قيد: عملاؤه المسندون إليه فقط'],
+        'profile.hidden' => ['Restriction: cannot open client profile page', 'قيد: لا يفتح صفحة العميل'],
         'boq.view' => ['View client BOQ (prices included)', 'عرض مقايسة العميل (بالأسعار)'],
         'boq.edit' => ['Edit client BOQ', 'تعديل مقايسة العميل'],
         'stages.add' => ['Add/restore journey stages', 'إضافة واستعادة مراحل رحلة العميل'],
@@ -135,6 +137,7 @@ return [
         'manage' => ['Manage KPIs', 'إدارة مؤشرات الأداء'],
     ],
     'finance' => [
+        'figures.hidden' => ['Restriction: hide financial amounts', 'قيد: إخفاء الأرقام المالية'],
         'dashboard.view' => ['View Finance Dashboard', 'عرض لوحة المالية'],
         'chart_of_accounts.view' => ['View Chart of Accounts', 'عرض دليل الحسابات'],
         'chart_of_accounts.create' => ['Create Chart of Accounts', 'إنشاء حساب'],

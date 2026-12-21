@@ -40,7 +40,7 @@ class ModuleSettingsTest extends TestCase
     public function hub_and_every_module_page_open(): void
     {
         $this->admin()->get('/system/settings')->assertOk()
-            ->assertInertia(fn ($p) => $p->component('SystemSettings/Index')->has('modules', 6));
+            ->assertInertia(fn ($p) => $p->component('SystemSettings/Index')->has('modules', 9));
 
         foreach (array_keys(config('module_settings')) as $slug) {
             $this->admin()->get("/system/settings/modules/$slug")->assertOk()

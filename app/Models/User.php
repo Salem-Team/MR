@@ -49,20 +49,22 @@ class User extends Authenticatable
         return ! $this->isMoneyBlind() || $this->hasPermission('finance.price_quotes.view');
     }
 
-    /** أدوار لا ترى أي أرقام مالية. */
-    public function isMoneyBlind(): bool
+    /** قيود تُمنح من صفحة الأدوار (صلاحية سلبية): تسري إن حملها أي دور للمستخدم، ولا تسري على الأدمن. */
+    public function hasRestriction(string $slug): bool
     {
-        $blind = ['moderator', 'sales', 'site_engineer', 'owner_secretary', 'designer_2d', 'designer_3d', 'technical_office'];
-        if (in_array($this->role, $blind, true)) {
+        // دور العمود users.role: قيده يسري حتى مع ربط آخر (كما كان قبل الصلاحيات)
+        if (! in_array($this->role, ['superadmin', 'admin'], true) && Role::withoutGlobalScopes()->where('slug', $this->role)
+            ->whereHas('permissions', fn ($q) => $q->where('slug', $slug))->exists()) {
             return true;
         }
-        // دور الرحلة المضاف من صفحة الأدوار يبقى users.role = employee/staff
-        if (! in_array($this->role, ['employee', 'staff'], true)) {
-            return false;
-        }
-        $lookup = $this->getRoleSlugLookup();
 
-        return ! isset($lookup['accountant']) && array_intersect_key($lookup, array_flip($blind)) !== [];
+        return $this->id !== null && ! $this->hasFullUiAccess() && in_array($slug, $this->getPermissionSlugs(), true);
+    }
+
+    /** لا يرى الأرقام المالية: من حمل قيد «إخفاء الأرقام». */
+    public function isMoneyBlind(): bool
+    {
+        return $this->hasRestriction('finance.figures.hidden');
     }
 
     /** الدور من users.role أو من الأدوار المضافة (user_role). */
@@ -347,8 +349,7 @@ class User extends Authenticatable
     /** مبيعات بلا دور إداري: يختفي عنه العميل بعد الاتفاق على المعاينة حتى يتعاقد. */
     public function isSalesOnly(): bool
     {
-        return ! $this->isSuperAdminOrAdmin() && ! $this->isBranchManager() && $this->hasRole('sales')
-            && ! $this->hasRole('manager') && ! $this->hasRole('moderator');
+        return ! $this->isPortalClient() && $this->hasRestriction('clients.own_only');
     }
 
     /** صفحة «العملاء» بصلاحيتها؛ صفحة «عميل محتمل» بصلاحية leads.view. */
