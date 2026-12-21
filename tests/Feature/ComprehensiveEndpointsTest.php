@@ -80,6 +80,10 @@ class ComprehensiveEndpointsTest extends TestCase
             'name' => 'عميل اختبار API',
             'email' => 'api-test-'.uniqid().'@test.com',
             'phone' => '+201000000000',
+            'unit_type' => 'شقة',
+            'unit_location' => 'التجمع',
+            'unit_finishing' => 'محارة',
+            'unit_area' => '150',
             'status' => 'active',
         ];
 
@@ -109,6 +113,10 @@ class ComprehensiveEndpointsTest extends TestCase
             'name' => 'عميل محدث',
             'email' => $client->email,
             'phone' => '+201111111111',
+            'unit_type' => 'شقة',
+            'unit_location' => 'التجمع',
+            'unit_finishing' => 'محارة',
+            'unit_area' => '150',
             'status' => 'inactive',
         ];
 

@@ -262,6 +262,18 @@ const priceText = computed(() => {
 const costTypes: Record<string, string> = { cost_plus: 'Cost Plus', boq: 'BOQ' }
 const visitInput = ref('')
 const locationInput = ref('')
+// يفتح جوجل مابس؛ بعد اختيار المكان ونسخ رابط المشاركة، يُلصق الرابط تلقائياً عند الرجوع للصفحة
+function pickOnMaps() {
+  window.open('https://www.google.com/maps', '_blank', 'noopener')
+  const onBack = async () => {
+    window.removeEventListener('focus', onBack)
+    try {
+      const t = (await navigator.clipboard.readText()).trim()
+      if (/^https?:\/\/(www\.)?(google\.[a-z.]+\/maps|maps\.app\.goo\.gl|goo\.gl\/maps)/i.test(t)) locationInput.value = t
+    } catch { /* clipboard denied: user pastes manually */ }
+  }
+  window.addEventListener('focus', onBack)
+}
 const locationOpen = ref(false)
 const openLocation = () => { locationInput.value = props.visitLocation ?? ''; error.value = ''; locationOpen.value = true }
 const saveLocation = () => post('visit-location', { visit_location: locationInput.value }, () => { locationOpen.value = false })
@@ -626,6 +638,7 @@ watch(() => openRow.value?.key, revealOpen)
               <template v-else-if="openRow.key === 'booking' && (canComplete || canSetLocation)">
                 <AppDateTimePicker v-if="canComplete" v-model="visitInput" :config="{ enableTime: true, dateFormat: 'Y-m-d H:i' }" aria-label="موعد المعاينة" placeholder="موعد المعاينة *" prepend-inner-icon="tabler-calendar-event" />
                 <VTextField v-model="locationInput" label="لوكيشن المعاينة (رابط خرائط أو عنوان)" :maxlength="2048" prepend-inner-icon="tabler-map-pin" hide-details />
+                <VBtn variant="tonal" size="small" prepend-icon="tabler-brand-google-maps" @click="pickOnMaps">اختيار من جوجل مابس</VBtn>
               </template>
 
               <template v-else-if="openRow.key === 'visit'">
@@ -1038,6 +1051,7 @@ watch(() => openRow.value?.key, revealOpen)
       <VCard title="لوكيشن المعاينة">
         <VCardText class="d-flex flex-column gap-3">
           <VTextField v-model="locationInput" label="رابط خرائط أو عنوان *" :maxlength="2048" autofocus @keyup.enter="saveLocation" />
+          <VBtn variant="tonal" size="small" prepend-icon="tabler-brand-google-maps" @click="pickOnMaps">اختيار من جوجل مابس</VBtn>
           <VAlert v-if="error" type="error" variant="tonal" density="compact" role="alert">
             {{ error }}
           </VAlert>

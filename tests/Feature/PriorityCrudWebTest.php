@@ -91,6 +91,11 @@ class PriorityCrudWebTest extends TestCase
         $create = $this->post(route('clients.store'), [
             'name' => 'عميل اختبار',
             'email' => $email,
+            'phone' => '+201000000090',
+            'unit_type' => 'شقة',
+            'unit_location' => 'التجمع',
+            'unit_finishing' => 'محارة',
+            'unit_area' => '150',
             'status' => 'active',
         ], $this->inertiaHeaders());
         $create->assertRedirect();
@@ -103,6 +108,11 @@ class PriorityCrudWebTest extends TestCase
         $this->put(route('clients.update', $client), [
             'name' => 'عميل محدث',
             'email' => $email,
+            'phone' => '+201000000091',
+            'unit_type' => 'شقة',
+            'unit_location' => 'التجمع',
+            'unit_finishing' => 'محارة',
+            'unit_area' => '150',
             'status' => 'active',
         ], $this->inertiaHeaders())->assertRedirect();
         $this->assertDatabaseHas('clients', ['id' => $client->id, 'name' => 'عميل محدث']);

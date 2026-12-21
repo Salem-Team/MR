@@ -140,7 +140,7 @@ class ClientModeratorSalesTest extends TestCase
     public function contact_fields_are_validated_and_normalized(): void
     {
         $this->actingAs($this->user('moderator'), 'web');
-        $base = ['name' => 'عميل', 'email' => 'c@example.com', 'status' => 'prospect'];
+        $base = ['name' => 'عميل', 'email' => 'c@example.com', 'status' => 'prospect', 'phone' => '+201000000030', 'unit_type' => 'شقة', 'unit_location' => 'التجمع', 'unit_finishing' => 'محارة', 'unit_area' => '150'];
 
         $this->post(route('clients.store'), $base + ['whatsapp' => 'abc', 'facebook' => 'javascript:alert(1)', 'instagram' => 'https://evil.test/x'], $this->headers())
             ->assertStatus(422)->assertJsonValidationErrors(['whatsapp', 'facebook', 'instagram']);

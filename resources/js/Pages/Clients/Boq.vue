@@ -56,18 +56,23 @@ function save() {
 }
 
 const sectionOptions = [
-  { key: 'company', label: 'بيانات الشركة' },
-  { key: 'project', label: 'بيانات المشروع' },
-  { key: 'items', label: 'تفاصيل بنود الأعمال' },
-  { key: 'group_totals', label: 'إجماليات المجموعات' },
-  { key: 'taxes', label: 'الضرائب' },
-  { key: 'discount', label: 'الخصومات' },
+  { key: 'company', label: 'بيانات الشركة', hint: 'الشعار واسم الشركة', icon: 'tabler-building' },
+  { key: 'project', label: 'بيانات المشروع', hint: 'اسم المشروع، العميل، الموقع', icon: 'tabler-folder' },
+  { key: 'items', label: 'تفاصيل بنود الأعمال', hint: 'الكود، الوصف، الوحدة، الكمية، السعر', icon: 'tabler-list-details' },
+  { key: 'group_totals', label: 'إجماليات المجموعات', hint: 'إجمالي كل مجموعة أعمال', icon: 'tabler-stack-2' },
+  { key: 'taxes', label: 'الضرائب', hint: 'المصاريف الإدارية وضريبة القيمة المضافة', icon: 'tabler-percentage' },
+  { key: 'discount', label: 'الخصومات', hint: 'إظهار قيمة الخصم إن وجد', icon: 'tabler-tag' },
+]
+const formatOptions = [
+  { value: 'pdf', label: 'PDF', hint: 'ملف جاهز للطباعة', icon: 'tabler-file-type-pdf' },
+  { value: 'excel', label: 'Excel', hint: 'ملف قابل للتعديل', icon: 'tabler-file-spreadsheet' },
 ]
 const exportOpen = ref(false)
 const guideOpen = ref(false)
 const format = ref<'pdf' | 'excel'>('pdf')
 const sections = ref(sectionOptions.map((s) => s.key))
 
+function toggleSection(k: string) { sections.value = sections.value.includes(k) ? sections.value.filter((s) => s !== k) : [...sections.value, k] }
 function download(url: string) { window.location.href = url }
 function doExport() {
   const q = new URLSearchParams({ format: format.value })
@@ -88,6 +93,7 @@ function doGuide() {
       <template #eyebrow>
         <VBtn variant="text" color="white" size="small" prepend-icon="tabler-arrow-right" @click="router.visit(`/leads/${client.id}?tab=journey`)">العميل</VBtn>
       </template>
+
     </AppPageHeader>
 
     <VRow class="mt-2">
@@ -139,7 +145,8 @@ function doGuide() {
         <VBtn v-if="canEdit" variant="outlined" color="primary" prepend-icon="tabler-plus" @click="addGroup">إضافة مجموعة</VBtn>
       </VCol>
 
-      <VCol cols="12" md="4">
+      <VCol cols="12" md="4" class="order-first order-md-last">
+        <div class="boq-summary">
         <VCard class="pa-4 mb-4">
           <div class="text-h6 font-weight-bold text-primary mb-3">ملخص المقايسة</div>
           <div class="d-flex justify-space-between mb-2"><span>إجمالي البنود</span><b>{{ money(subtotal) }}</b></div>
@@ -173,31 +180,70 @@ function doGuide() {
           <VBtn variant="outlined" color="primary" prepend-icon="tabler-file-export" @click="exportOpen = true">تصدير المقايسة</VBtn>
           <VBtn variant="text" color="warning" prepend-icon="tabler-lock" @click="guideOpen = true">دليل الحسابات (داخلي)</VBtn>
         </div>
+        </div>
       </VCol>
     </VRow>
 
-    <VDialog v-model="exportOpen" max-width="480">
-      <VCard title="تصدير المقايسة" class="pa-2">
+    <VDialog v-model="exportOpen" max-width="520">
+      <VCard>
+        <VCardItem prepend-icon="tabler-download">
+          <VCardTitle class="font-weight-bold">تصدير المقايسة</VCardTitle>
+          <template #append><VBtn icon="tabler-x" variant="text" size="small" aria-label="إغلاق" @click="exportOpen = false" /></template>
+        </VCardItem>
+        <VDivider />
         <VCardText>
-          <VRadioGroup v-model="format" inline hide-details class="mb-2">
-            <VRadio label="PDF" value="pdf" /><VRadio label="Excel" value="excel" />
+          <div class="text-subtitle-2 font-weight-bold mb-2">صيغة التصدير</div>
+          <VRadioGroup v-model="format" hide-details class="mb-4">
+            <div class="d-flex ga-3">
+              <VCard v-for="f in formatOptions" :key="f.value" :color="format === f.value ? 'primary' : undefined" :variant="format === f.value ? 'tonal' : 'outlined'" class="flex-1-1 pa-3 cursor-pointer" @click="format = f.value as 'pdf' | 'excel'">
+                <div class="d-flex align-center ga-2"><VIcon :icon="f.icon" size="28" /><div><div class="font-weight-bold">{{ f.label }}</div><div class="text-caption text-medium-emphasis">{{ f.hint }}</div></div><VSpacer /><VRadio :value="f.value" hide-details /></div>
+              </VCard>
+            </div>
           </VRadioGroup>
-          <VCheckbox v-for="s in sectionOptions" :key="s.key" v-model="sections" :value="s.key" :label="s.label" density="compact" hide-details />
+          <div class="text-subtitle-2 font-weight-bold mb-2">محتوى الملف</div>
+          <VList density="compact" lines="two" class="pa-0">
+            <VListItem v-for="s in sectionOptions" :key="s.key" :prepend-icon="s.icon" :title="s.label" :subtitle="s.hint" rounded @click="toggleSection(s.key)">
+              <template #append><VCheckbox :model-value="sections.includes(s.key)" hide-details density="compact" readonly /></template>
+            </VListItem>
+          </VList>
         </VCardText>
-        <VCardActions><VSpacer /><VBtn @click="exportOpen = false">إلغاء</VBtn><VBtn color="primary" variant="flat" @click="doExport">تصدير الملف</VBtn></VCardActions>
+        <VCardActions class="pa-4 pt-0">
+          <VBtn variant="outlined" @click="exportOpen = false">إلغاء</VBtn>
+          <VBtn class="flex-grow-1" size="large" color="primary" variant="flat" append-icon="tabler-download" @click="doExport">تصدير الملف</VBtn>
+        </VCardActions>
       </VCard>
     </VDialog>
 
-    <VDialog v-model="guideOpen" max-width="440">
-      <VCard title="دليل الحسابات (داخلي)" class="pa-2">
+    <VDialog v-model="guideOpen" max-width="480">
+      <VCard>
+        <VCardItem prepend-icon="tabler-download">
+          <VCardTitle class="font-weight-bold">تصدير دليل الحسابات</VCardTitle>
+          <template #append><VBtn icon="tabler-x" variant="text" size="small" aria-label="إغلاق" @click="guideOpen = false" /></template>
+        </VCardItem>
+        <VDivider />
         <VCardText>
-          <VAlert type="warning" variant="tonal" density="compact" class="mb-3">للاستخدام الداخلي فقط، لا يُرسل للعميل.</VAlert>
-          <VRadioGroup v-model="format" inline hide-details>
-            <VRadio label="PDF" value="pdf" /><VRadio label="Excel" value="excel" />
+          <VAlert type="warning" variant="tonal" density="compact" class="mb-4">للاستخدام الداخلي فقط، لا يُرسل للعميل.</VAlert>
+          <div class="text-subtitle-2 font-weight-bold mb-2">صيغة التصدير</div>
+          <VRadioGroup v-model="format" hide-details>
+            <div class="d-flex ga-3">
+              <VCard v-for="f in formatOptions" :key="f.value" :color="format === f.value ? 'primary' : undefined" :variant="format === f.value ? 'tonal' : 'outlined'" class="flex-1-1 pa-3 cursor-pointer" @click="format = f.value as 'pdf' | 'excel'">
+                <div class="d-flex align-center ga-2"><VIcon :icon="f.icon" size="28" /><div><div class="font-weight-bold">{{ f.label }}</div><div class="text-caption text-medium-emphasis">{{ f.hint }}</div></div><VSpacer /><VRadio :value="f.value" hide-details /></div>
+              </VCard>
+            </div>
           </VRadioGroup>
         </VCardText>
-        <VCardActions><VSpacer /><VBtn @click="guideOpen = false">إلغاء</VBtn><VBtn color="primary" variant="flat" @click="doGuide">تنزيل الدليل</VBtn></VCardActions>
+        <VCardActions class="pa-4 pt-0">
+          <VBtn variant="outlined" @click="guideOpen = false">إلغاء</VBtn>
+          <VBtn class="flex-grow-1" size="large" color="primary" variant="flat" append-icon="tabler-download" @click="doGuide">تصدير الملف</VBtn>
+        </VCardActions>
       </VCard>
     </VDialog>
   </div>
 </template>
+
+<style scoped>
+/* sticky beside the items on desktop; stacked above them on small screens */
+@media (min-width: 960px) {
+  .boq-summary { position: sticky; top: 80px; max-height: calc(100vh - 100px); overflow-y: auto; }
+}
+</style>

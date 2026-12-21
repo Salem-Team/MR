@@ -40,7 +40,7 @@ class ClientAreaOptionsTest extends TestCase
 
         $email = 'area-'.uniqid().'@example.com';
         $this->post(route('clients.store'), [
-            'name' => 'عميل', 'email' => $email, 'status' => 'active', 'unit_location' => 'نص حر خارج القائمة',
+            'name' => 'عميل', 'email' => $email, 'status' => 'active', 'phone' => '+201000000001', 'unit_type' => 'شقة', 'unit_finishing' => 'محارة', 'unit_area' => '150', 'unit_location' => 'نص حر خارج القائمة',
         ], $this->headers())->assertRedirect();
         $this->assertDatabaseHas('clients', ['email' => $email, 'unit_location' => 'نص حر خارج القائمة']);
     }

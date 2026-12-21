@@ -41,6 +41,11 @@ class ClientCreatePortalAccountTest extends TestCase
         $payload = [
             'name' => 'عميل بوابة',
             'email' => $email,
+            'phone' => '+201000000101',
+            'unit_type' => 'شقة',
+            'unit_location' => 'التجمع',
+            'unit_finishing' => 'محارة',
+            'unit_area' => '150',
             'status' => 'active',
             'create_portal_account' => true,
             'portal_password' => 'SecureP1ss',
@@ -77,6 +82,11 @@ class ClientCreatePortalAccountTest extends TestCase
         $payload = [
             'name' => 'عميل بوابة',
             'email' => $email,
+            'phone' => '+201000000102',
+            'unit_type' => 'شقة',
+            'unit_location' => 'التجمع',
+            'unit_finishing' => 'محارة',
+            'unit_area' => '150',
             'status' => 'active',
             'create_portal_account' => true,
             'portal_password' => 'SecureP1ss',
@@ -98,6 +108,11 @@ class ClientCreatePortalAccountTest extends TestCase
         $payload = [
             'name' => 'عميل بدون بوابة',
             'email' => $email,
+            'phone' => '+201000000103',
+            'unit_type' => 'شقة',
+            'unit_location' => 'التجمع',
+            'unit_finishing' => 'محارة',
+            'unit_area' => '150',
             'status' => 'active',
             'create_portal_account' => false,
         ];
@@ -118,6 +133,11 @@ class ClientCreatePortalAccountTest extends TestCase
         $payload = [
             'name' => 'عميل',
             'email' => $email,
+            'phone' => '+201000000104',
+            'unit_type' => 'شقة',
+            'unit_location' => 'التجمع',
+            'unit_finishing' => 'محارة',
+            'unit_area' => '150',
             'status' => 'active',
             'create_portal_account' => true,
             'portal_password' => 'password',
@@ -143,6 +163,11 @@ class ClientCreatePortalAccountTest extends TestCase
         $client = Client::create([
             'name' => 'عميل عرض',
             'email' => $email,
+            'phone' => '+201000000105',
+            'unit_type' => 'شقة',
+            'unit_location' => 'التجمع',
+            'unit_finishing' => 'محارة',
+            'unit_area' => '150',
             'status' => 'active',
             'tenant_id' => 1,
         ]);

@@ -1,5 +1,6 @@
 @php
-    $brand = '#0f5c4c';
+    $brand = branding()->secondaryColor();
+    $accent = branding()->primaryColor();
     $has = fn ($s) => in_array($s, $sections, true);
     $m = fn ($n) => number_format((float) $n, 2).' ج.م';
     $groups = collect($boq['items'])->groupBy('group_no');
@@ -17,35 +18,42 @@
     .hdr td { background: {{ $brand }}; color: #fff; padding: 12px 16px; }
     .hdr .name { font-size: 16px; font-weight: bold; }
     .hdr img { max-height: 54px; }
+    .hdr .logo { background: #fff; width: 28%; text-align: center; border-bottom: 4px solid {{ $accent }}; }
+    .hdr .conf { font-size: 9px; opacity: .85; margin-top: 3px; }
+    .info th { background: #f1f5f9; color: {{ $brand }}; text-align: right; padding: 5px 8px; border: 1px solid #d5dedb; width: 14%; }
+    .info td { width: 36%; }
+    .gtot td { border-top: 2px solid {{ $brand }}; }
+    .tot td:last-child { text-align: left; font-weight: bold; }
     .title { text-align: center; margin: 14px 0 8px; }
     .title h1 { font-size: 20px; color: {{ $brand }}; margin: 0; }
     .title div { color: #555; font-size: 12px; }
-    .info td { border: 1px solid #d5dedb; padding: 5px 8px; width: 50%; vertical-align: top; }
+    .info td { border: 1px solid #d5dedb; padding: 5px 8px; vertical-align: top; }
     .items th { background: {{ $brand }}; color: #fff; padding: 6px 4px; border: 1px solid #fff; }
     .items td { border: 1px solid #d5dedb; padding: 5px 4px; text-align: center; }
     .items td.desc { text-align: right; }
     .items tr { page-break-inside: avoid; }
-    .grp td { background: #dcebe6; font-weight: bold; text-align: right; color: {{ $brand }}; }
-    .gtot td { background: #e6f4ea; font-weight: bold; }
+    .grp td { background: #e2e8f0; font-weight: bold; text-align: right; color: {{ $brand }}; }
+    .gtot td { background: #f1f5f9; font-weight: bold; }
     .tot td { padding: 5px 8px; border: 1px solid #d5dedb; }
     .tot .final td { background: {{ $brand }}; color: #fff; font-weight: bold; font-size: 13px; }
     .notes { border: 1px solid #d5dedb; padding: 8px 12px; vertical-align: top; }
-    .foot { margin-top: 16px; border-top: 3px solid {{ $brand }}; padding-top: 6px; text-align: center; color: #555; font-size: 10px; }
+    .foot { background: #f1f5f9; margin-top: 16px; border-top: 3px solid {{ $brand }}; padding-top: 6px; text-align: center; color: #555; font-size: 10px; }
 </style>
 </head>
 <body>
 @if($has('company'))
 <table class="hdr"><tr>
-    <td style="width:30%">@if(!empty($logo_data_uri))<img src="{{ $logo_data_uri }}" alt="">@endif</td>
-    <td style="text-align:left"><div class="name">{{ $texts['company_name'] }}</div><div>{{ $texts['company_tagline'] }}</div></td>
+    <td class="logo">@if(!empty($logo_data_uri))<img src="{{ $logo_data_uri }}" alt="">@endif</td>
+    <td style="text-align:right"><div class="name">{{ $texts['company_name'] }}</div><div>{{ $texts['company_tagline'] }}</div></td>
 </tr></table>
 @endif
 <div class="title"><h1>{{ $texts['title'] }}</h1><div>{{ $texts['subtitle'] }}</div>@if(trim($texts['intro']) !== '')<p>{{ $texts['intro'] }}</p>@endif</div>
 @if($has('project'))
-<table class="info"><tr>
-    <td>رقم المقايسة: {{ $boq['number'] }}<br>تاريخ المقايسة: {{ $boq['issued_at'] }}<br>حالة المقايسة: {{ $boq['status'] === 'issued' ? 'نهائية' : 'مبدئية' }}</td>
-    <td>اسم المشروع: {{ $client['project_name'] }}<br>العميل: {{ $client['name'] }}<br>الموقع: {{ $client['site'] }}</td>
-</tr></table>
+<table class="info">
+<tr><th>اسم المشروع</th><td>{{ $client['project_name'] }}</td><th>رقم المقايسة</th><td>{{ $boq['number'] }}</td></tr>
+<tr><th>العميل</th><td>{{ $client['name'] }}</td><th>تاريخ المقايسة</th><td>{{ $boq['issued_at'] }}</td></tr>
+<tr><th>الموقع</th><td>{{ $client['site'] }}</td><th>حالة المقايسة</th><td>{{ $boq['status'] === 'issued' ? 'نهائية' : 'مبدئية' }}</td></tr>
+</table>
 <br>
 @endif
 @if($has('items'))

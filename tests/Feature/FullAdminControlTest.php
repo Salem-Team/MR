@@ -92,6 +92,10 @@ class FullAdminControlTest extends TestCase
             'company' => 'شركة تيست',
             'email' => 'superadmin-client@test.com',
             'phone' => '+966500111222',
+            'unit_type' => 'شقة',
+            'unit_location' => 'التجمع',
+            'unit_finishing' => 'محارة',
+            'unit_area' => '150',
             'address' => 'عنوان',
             'status' => 'active',
         ];
@@ -143,6 +147,11 @@ class FullAdminControlTest extends TestCase
             'name' => 'بعد التحديث',
             'company' => 'شركة محدثة',
             'email' => 'update-sa@test.com',
+            'phone' => '+966500111223',
+            'unit_type' => 'شقة',
+            'unit_location' => 'التجمع',
+            'unit_finishing' => 'محارة',
+            'unit_area' => '150',
             'status' => 'active',
         ], $this->inertiaHeaders());
 

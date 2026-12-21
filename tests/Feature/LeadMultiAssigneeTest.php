@@ -121,7 +121,7 @@ class LeadMultiAssigneeTest extends TestCase
         $c = $this->client();
         $c->helpers()->attach($h->id);
 
-        $this->actingAs($admin, 'web')->put(route('clients.update', $c), ['name' => 'جديد', 'status' => 'prospect', 'email' => $c->email])->assertSessionHasNoErrors();
+        $this->actingAs($admin, 'web')->put(route('clients.update', $c), ['name' => 'جديد', 'status' => 'prospect', 'email' => $c->email, 'phone' => '+201000000080', 'unit_type' => 'شقة', 'unit_location' => 'التجمع', 'unit_finishing' => 'محارة', 'unit_area' => '150'])->assertSessionHasNoErrors();
 
         $this->assertSame([$h->id], $this->helpers($c));
     }
@@ -136,7 +136,7 @@ class LeadMultiAssigneeTest extends TestCase
         $c->helpers()->attach($h->id);
         $this->assertFalse($sales->hasPermission('workflow.reassign'));
 
-        $this->actingAs($sales, 'web')->put(route('clients.update', $c), ['name' => 'جديد', 'status' => 'prospect', 'email' => $c->email, 'helper_ids' => [$new->id]])->assertSessionHasNoErrors();
+        $this->actingAs($sales, 'web')->put(route('clients.update', $c), ['name' => 'جديد', 'status' => 'prospect', 'email' => $c->email, 'phone' => '+201000000080', 'unit_type' => 'شقة', 'unit_location' => 'التجمع', 'unit_finishing' => 'محارة', 'unit_area' => '150', 'helper_ids' => [$new->id]])->assertSessionHasNoErrors();
 
         $this->assertSame('جديد', $c->fresh()->name);
         $this->assertSame([$h->id], $this->helpers($c));

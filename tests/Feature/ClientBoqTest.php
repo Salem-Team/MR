@@ -64,6 +64,9 @@ class ClientBoqTest extends TestCase
         $this->actingAs($admin, 'web')->get(route('clients.boq.guide', ['client' => $c, 'format' => 'excel']))->assertOk();
         $this->actingAs($admin, 'web')->get(route('clients.boq.export', ['client' => $c, 'format' => 'pdf']))->assertOk();
         $this->actingAs($admin, 'web')->get(route('clients.boq.guide', ['client' => $c, 'format' => 'pdf']))->assertOk();
+        foreach (['pdf', 'excel'] as $f) {
+            $this->actingAs($admin, 'web')->get(route('clients.boq.export', ['client' => $c, 'format' => $f, 'sections' => ['items', 'taxes']]))->assertOk();
+        }
         $this->actingAs($admin, 'web')->get(route('clients.boq.show', $c))->assertOk();
 
         $blind = $this->user('owner_secretary');
