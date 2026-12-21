@@ -31,7 +31,7 @@ class ClientWorkflowService
     /** المراحل التي يراها المستخدم؛ مرحلة العرض مالية فتُحجب عن الأدوار العمياء مالياً. */
     public function visibleStages(User $u, ?int $tenantId = null): array
     {
-        $keys = array_keys(WorkflowStage::flow($tenantId ?? $u->tenant_id));
+        $keys = array_values(array_filter(array_keys(WorkflowStage::flow($tenantId ?? $u->tenant_id)), fn (string $k) => $u->canStage($k, 'view')));
 
         return $u->seesOffer() ? $keys : array_values(array_diff($keys, ['offer']));
     }
@@ -158,11 +158,18 @@ class ClientWorkflowService
         });
     }
 
+    /** مستخدمو المرحلة النشطون: الأساسية بصلاحية تنفيذها؛ shortcut: المضافة (يدوياً) ما زالت بعمود role، تُنقل للصلاحيات إن احتاجت. */
+    private function holders(int $tenantId, string $stage): \Illuminate\Database\Eloquent\Builder
+    {
+        $q = User::query()->withoutGlobalScope('tenant')->where('tenant_id', $tenantId)->where('status', 'active');
+
+        return isset(self::STAGES[$stage]) ? $q->holdingStagePermission($stage) : $q->holdingRole(WorkflowStage::allFor($tenantId)[$stage]['role']);
+    }
+
     /** المسؤول الأقل صفوفاً مفتوحة (الأصغر id عند التعادل)؛ للمعاينة لازم المنطقة ضمن areas. */
     public function assignee(string $stage, Client $c): ?User
     {
-        $q = User::query()->withoutGlobalScope('tenant')
-            ->where('tenant_id', $c->tenant_id)->where('status', 'active')->holdingRole(WorkflowStage::allFor($c->tenant_id)[$stage]['role'])
+        $q = $this->holders($c->tenant_id, $stage)
             ->orderBy(ClientAssignment::query()->withoutGlobalScopes()->selectRaw('count(*)')
                 ->whereColumn('client_assignments.user_id', 'users.id')->whereNull('completed_at'))
             ->orderBy('id');
@@ -192,9 +199,11 @@ class ClientWorkflowService
     public function reassign(Client $c, User $to, User $by): void
     {
         DB::transaction(function () use ($c, $to, $by) {
-            $this->assertAdmin($by);
             $this->lockClient($c);
             $open = $this->lockOpen($c);
+            if (! ($open && $by->canStage($open->stage, 'reassign') && isset(self::STAGES[$open->stage]))) {
+                $this->assertAdmin($by);
+            }
             if (! $open) {
                 return;
             }
@@ -213,7 +222,8 @@ class ClientWorkflowService
         return DB::transaction(function () use ($c, $stage, $by) {
             $this->lockClient($c);
             $open = $this->lockOpen($c);
-            if (! $by->isSuperAdminOrAdmin() && ! $by->hasPermission('workflow.reassign') && ! ($open && $this->holds($open, $by) && $stage === $this->previousStage($c, $open->stage))) {
+            if (! $by->isSuperAdminOrAdmin() && ! $by->hasPermission('workflow.reassign') && ! (isset(self::STAGES[$stage]) && $by->canStage($stage, 'rewind'))
+                && ! ($open && $this->holds($open, $by) && $by->canStage($open->stage, 'rewind') && $stage === $this->previousStage($c, $open->stage))) {
                 throw new AuthorizationException('يمكنك الرجوع من مرحلتك الحالية للمرحلة السابقة فقط');
             }
             $keys = array_keys(WorkflowStage::allFor($c->tenant_id));
@@ -243,7 +253,6 @@ class ClientWorkflowService
     {
         DB::transaction(function () use ($tenantId, $from, $to, $by) {
             $rows = fn () => ClientAssignment::query()->withoutGlobalScopes()->where('tenant_id', $tenantId)->whereNull('completed_at');
-            $role = WorkflowStage::allFor($tenantId)[$to]['role'];
 
             foreach ($rows()->where('stage', $from)->orderBy('client_id')->pluck('client_id')->unique() as $clientId) {
                 $c = Client::query()->withoutGlobalScopes()->findOrFail($clientId);
@@ -252,8 +261,7 @@ class ClientWorkflowService
                 if ($open->first()?->stage !== $from) {
                     continue;
                 }
-                $holder = User::query()->withoutGlobalScope('tenant')->where('tenant_id', $tenantId)->where('status', 'active')
-                    ->holdingRole($role)->find($open->first()->user_id);
+                $holder = $this->holders($tenantId, $to)->find($open->first()->user_id);
                 if ($holder && in_array($to, ['price3d', 'offer'], true) && ! $holder->seesOffer()) {
                     $holder = null;
                 }

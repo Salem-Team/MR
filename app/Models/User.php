@@ -43,6 +43,49 @@ class User extends Authenticatable
         return $this->hasPermission('clients.boq.edit') || ($action === 'view' && $this->hasPermission('clients.boq.view'));
     }
 
+    /** إجراء على مرحلة من رحلة العميل بالصلاحية؛ المراحل المضافة (غير الأساسية) تبقى بدورها فلا قيد هنا. */
+    public function canStage(string $key, string $action): bool
+    {
+        return ! isset(\App\Services\ClientWorkflowService::STAGES[$key]) || $this->hasPermission("clients.stage.$key.$action");
+    }
+
+    /** من يمسك المرحلة الأساسية: يملك صلاحية تنفيذها عبر دور أو تجاوز (الأدمن بصلاحية الواجهة الكاملة لا يدخل التوزيع التلقائي). */
+    public function scopeHoldingStagePermission($query, string $key)
+    {
+        $slug = "clients.stage.$key.act";
+        $override = fn ($granted) => fn ($q) => $q->selectRaw('1')->from('user_permission_overrides as upo')->join('permissions as pp', 'pp.id', '=', 'upo.permission_id')
+            ->whereColumn('upo.user_id', 'users.id')->where('pp.slug', $slug)->where('upo.granted', $granted);
+
+        return $query->where(fn ($q) => $q->whereExists(fn ($e) => $e->selectRaw('1')->from('user_role as ur')
+            ->join('role_permission as rp', 'rp.role_id', '=', 'ur.role_id')->join('permissions as pm', 'pm.id', '=', 'rp.permission_id')
+            ->whereColumn('ur.user_id', 'users.id')->where('pm.slug', $slug)->where('pm.is_active', true)->whereNull('pm.deleted_at'))
+            ->orWhereExists($override(true)))->whereNotExists($override(false))
+            // الأدمن يملك كل الصلاحيات لكن لا يدخل التوزيع التلقائي (كما كان بالدور)
+            ->whereNotIn('users.role', ['superadmin', 'admin'])->whereDoesntHave('roles', fn ($r) => $r->whereIn('slug', ['superadmin', 'admin']));
+    }
+
+    /** دليل الحسابات الداخلي بالصلاحية. */
+    public function canBoqGuide(): bool
+    {
+        return $this->hasPermission('clients.boq.guide');
+    }
+
+    /** إدارة أعمدة المقايسة/الدليل أو أقسام عرض 3D بالصلاحية (add|edit|delete). $scope: boq|boq_guide|offer3d */
+    public function canManageColumns(string $scope, string $action): bool
+    {
+        return $this->hasPermission([
+            'boq' => "clients.boq.columns.$action",
+            'boq_guide' => "clients.boq.guide.columns.$action",
+            'offer3d' => "finance.price_quotes.offer3d.sections.$action",
+        ][$scope]);
+    }
+
+    /** تصميم عرض السعر 3D بالصلاحية. */
+    public function canOffer3d(): bool
+    {
+        return $this->hasPermission('finance.price_quotes.offer3d');
+    }
+
     /** عرض السعر بالصلاحية: من يملكها يراه ويمسك مراحله ولو كان دوره محجوباً مالياً. */
     public function seesOffer(): bool
     {

@@ -2,6 +2,16 @@
 
 declare(strict_types=1);
 
+// صلاحيات كل مرحلة من رحلة العميل بإجراءاتها: clients.stage.<key>.<view|act|note|reassign|rewind>
+$stagePermissions = [];
+foreach (['data' => ['Data', 'بيانات'], 'booking' => ['Visit booking', 'اتفاق على معاينة'], 'visit' => ['Visit', 'معاينة'], 'design2d' => ['2D design', 'تصميم 2D'], 'meeting' => ['Owner meeting', 'اجتماع المالك'], 'price3d' => ['3D price offer', 'عرض سعر 3D'], 'design3d' => ['3D design', 'تصميم 3D'], 'materials' => ['BOQ (materials)', 'المقايسة'], 'offer' => ['Offer', 'العرض']] as $key => [$en, $ar]) {
+    $stagePermissions["stage.$key.view"] = ["View stage: $en", "عرض مرحلة $ar وبياناتها"];
+    $stagePermissions["stage.$key.act"] = ["Act on stage: $en (record, upload, complete)", "تنفيذ إجراءات مرحلة $ar (تسجيل، رفع ملفات، إنهاء)"];
+    $stagePermissions["stage.$key.note"] = ["Add notes on stage: $en", "إضافة ملاحظات على مرحلة $ar"];
+    $stagePermissions["stage.$key.reassign"] = ["Reassign stage: $en", "تغيير مسؤول مرحلة $ar"];
+    $stagePermissions["stage.$key.rewind"] = ["Send client back to stage: $en", "إرجاع العميل إلى مرحلة $ar"];
+}
+
 return [
     'leads' => [
         'view' => ['View potential clients', 'عرض العملاء المحتملين'],
@@ -19,6 +29,14 @@ return [
         'profile.hidden' => ['Restriction: cannot open client profile page', 'قيد: لا يفتح صفحة العميل'],
         'boq.view' => ['View client BOQ (prices included)', 'عرض مقايسة العميل (بالأسعار)'],
         'boq.edit' => ['Edit client BOQ', 'تعديل مقايسة العميل'],
+        'boq.guide' => ['View client account guide (internal)', 'عرض دليل الحسابات (داخلي)'],
+        'boq.columns.add' => ['Add BOQ column', 'إضافة عمود في المقايسة'],
+        'boq.columns.edit' => ['Edit BOQ columns (label, visibility, order)', 'تعديل أعمدة المقايسة'],
+        'boq.columns.delete' => ['Delete BOQ column', 'حذف عمود من المقايسة'],
+        'boq.guide.columns.add' => ['Add account guide column', 'إضافة عمود في دليل الحسابات'],
+        'boq.guide.columns.edit' => ['Edit account guide columns', 'تعديل أعمدة دليل الحسابات'],
+        'boq.guide.columns.delete' => ['Delete account guide column', 'حذف عمود من دليل الحسابات'],
+        ...$stagePermissions,
         'stages.add' => ['Add/restore journey stages', 'إضافة واستعادة مراحل رحلة العميل'],
         'stages.edit' => ['Edit/reorder journey stages', 'تعديل وترتيب مراحل رحلة العميل'],
         'stages.delete' => ['Delete journey stages', 'حذف مراحل رحلة العميل'],
@@ -170,6 +188,10 @@ return [
         'price_quotes.create' => ['Create Price Quotes', 'إنشاء عرض سعر'],
         'price_quotes.edit' => ['Edit Price Quotes', 'تعديل عروض الأسعار'],
         'price_quotes.delete' => ['Delete Price Quotes', 'حذف عرض سعر'],
+        'price_quotes.offer3d' => ['Use 3D offer design', 'استخدام تصميم عرض 3D'],
+        'price_quotes.offer3d.sections.add' => ['Add 3D offer section', 'إضافة بند/قسم في عرض 3D'],
+        'price_quotes.offer3d.sections.edit' => ['Edit 3D offer sections', 'تعديل أقسام عرض 3D'],
+        'price_quotes.offer3d.sections.delete' => ['Delete 3D offer section', 'حذف قسم من عرض 3D'],
         'government_invoices.view' => ['View Government Invoices', 'عرض الفواتير الحكومية'],
         'government_invoices.create' => ['Create Government Invoices', 'إنشاء فاتورة حكومية'],
         'government_invoices.edit' => ['Edit Government Invoices', 'تعديل الفواتير الحكومية'],

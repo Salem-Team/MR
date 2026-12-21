@@ -3,7 +3,7 @@
     $accent = branding()->primaryColor();
     $has = fn ($s) => in_array($s, $sections, true);
     $m = fn ($n) => number_format((float) $n, 2).' ج.م';
-    $groups = collect($boq['items'])->groupBy('group_no');
+    $fmt = fn ($c, $v) => match ($c['type']) { 'money' => $v === '' ? '' : number_format((float) $v, 2), 'number' => $v === '' ? '' : rtrim(rtrim(number_format((float) $v, 3), '0'), '.'), default => $v };
     $t = $boq['totals'];
 @endphp
 <!DOCTYPE html>
@@ -50,24 +50,19 @@
 <div class="title"><h1>{{ $texts['title'] }}</h1><div>{{ $texts['subtitle'] }}</div>@if(trim($texts['intro']) !== '')<p>{{ $texts['intro'] }}</p>@endif</div>
 @if($has('project'))
 <table class="info">
-<tr><th>اسم المشروع</th><td>{{ $client['project_name'] }}</td><th>رقم المقايسة</th><td>{{ $boq['number'] }}</td></tr>
-<tr><th>العميل</th><td>{{ $client['name'] }}</td><th>تاريخ المقايسة</th><td>{{ $boq['issued_at'] }}</td></tr>
-<tr><th>الموقع</th><td>{{ $client['site'] }}</td><th>حالة المقايسة</th><td>{{ $boq['status'] === 'issued' ? 'نهائية' : 'مبدئية' }}</td></tr>
+<tr><th>كود العميل</th><td>{{ $client['code'] }}</td><th>رقم المقايسة</th><td>{{ $boq['number'] }}</td></tr>
+<tr><th>اسم العميل</th><td>{{ $client['name'] }}</td><th>التاريخ</th><td>{{ $boq['issued_at'] }}</td></tr>
+<tr><th>نوع العمل</th><td>{{ $client['work_type'] }}</td><th>اسم المشروع</th><td>{{ $client['project_name'] }}</td></tr>
+<tr><th>اسم الموقع</th><td>{{ $client['site'] }}</td><th>المساحة</th><td>{{ $client['area'] }}</td></tr>
 </table>
 <br>
 @endif
 @if($has('items'))
 <table class="items">
-<thead><tr><th style="width:6%">م</th><th style="width:12%">كود البند</th><th>وصف الأعمال</th><th style="width:8%">الوحدة</th><th style="width:9%">الكمية</th><th style="width:14%">سعر الوحدة</th><th style="width:15%">الإجمالي</th></tr></thead>
+<thead><tr>@foreach($cols as $c)<th>{{ $c['label'] }}</th>@endforeach</tr></thead>
 <tbody>
-@foreach($groups as $no => $items)
-<tr class="grp"><td colspan="7">{{ $no }}. {{ $items[0]['group_name'] }}</td></tr>
-@foreach($items as $n => $i)
-<tr><td>{{ $no }}.{{ $n + 1 }}</td><td>{{ $i['code'] }}</td><td class="desc">{{ $i['description'] }}</td><td>{{ $i['unit'] }}</td><td>{{ rtrim(rtrim(number_format($i['qty'], 3), '0'), '.') }}</td><td>{{ number_format($i['unit_price'], 2) }}</td><td>{{ number_format($i['qty'] * $i['unit_price'], 2) }}</td></tr>
-@endforeach
-@if($has('group_totals'))
-<tr class="gtot"><td colspan="6" style="text-align:right">إجمالي {{ $items[0]['group_name'] }}</td><td>{{ number_format($items->sum(fn ($i) => $i['qty'] * $i['unit_price']), 2) }}</td></tr>
-@endif
+@foreach($item_rows as $r)
+<tr class="{{ $r['kind'] === 'gtot' ? 'gtot' : '' }}">@foreach($cols as $k => $c)<td class="{{ in_array($c['key'], ['description', 'sub_statement', 'notes', 'account'], true) ? 'desc' : '' }}">{{ $fmt($c, $r['cells'][$k]) }}</td>@endforeach</tr>
 @endforeach
 </tbody></table>
 <br>

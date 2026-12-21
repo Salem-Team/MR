@@ -8,6 +8,7 @@ use App\Models\ClientAssignment;
 use App\Models\ClientBoq;
 use App\Models\ModuleSetting;
 use App\Support\Boq\BoqAccountGuide;
+use App\Support\Boq\BoqColumns;
 use App\Support\Pdf\PdfExportHelper;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -66,6 +67,7 @@ class ClientBoqController extends Controller
             'notes' => $boq->notes,
             'items' => $boq->items->map(fn ($i) => [
                 'id' => $i->id, 'group_no' => (int) $i->group_no, 'group_name' => $i->group_name, 'code' => $i->code,
+                'sub_statement' => $i->sub_statement, 'notes' => $i->notes, 'extra' => $i->extra ?? (object) [],
                 'description' => $i->description, 'unit' => $i->unit, 'qty' => (float) $i->qty, 'unit_price' => (float) $i->unit_price,
             ])->values()->all(),
             'totals' => $boq->totals(),
@@ -82,7 +84,59 @@ class ClientBoqController extends Controller
             'site' => $client->unit_location ?: $client->address,
             'project_name' => collect($client->project_names ?? [])->filter()->first(),
             'cost_type' => $this->costType($client),
+            'code' => $client->id,
+            'work_type' => $client->activity_type,
+            'area' => $client->unit_area,
         ];
+    }
+
+    private function columnPerms($user): array
+    {
+        return collect(['boq', 'boq_guide'])->mapWithKeys(fn ($s) => [$s => collect(['add', 'edit', 'delete'])->mapWithKeys(fn ($a) => [$a => $user->canManageColumns($s, $a)])->all()])->all();
+    }
+
+    public function columns(Request $request, Client $client)
+    {
+        abort_unless($request->user()?->canBoq('view'), 403); // الإجراء نفسه يُفحص بصلاحيته في BoqColumns::save
+        $this->authorize('view', $client);
+        $v = $request->validate(['scope' => 'required|in:boq,boq_guide', 'columns' => 'required|array|min:1|max:40']);
+        abort_if($v['scope'] === 'boq_guide' && ! $request->user()->canBoqGuide(), 403);
+        $cols = BoqColumns::save($v['scope'], $v['columns'], $request->user());
+
+        return response()->json(['columns' => $cols]);
+    }
+
+    /**
+     * صفوف جدول المقايسة بحسب الأعمدة الظاهرة (مشتركة بين PDF وExcel).
+     *
+     * @return list<array{kind:string,cells:list<mixed>}>
+     */
+    private function boqRows(array $data, array $cols, bool $groupTotals): array
+    {
+        $rows = [];
+        foreach (collect($data['items'])->groupBy('group_no') as $no => $items) {
+            foreach ($items as $n => $i) {
+                $rows[] = ['kind' => 'item', 'cells' => array_map(fn ($c) => match ($c['key']) {
+                    'seq' => $no.'.'.($n + 1),
+                    'account' => $n === 0 ? $items[0]['group_name'] : '',
+                    'sub_statement' => $i['sub_statement'], 'description' => $i['description'], 'unit' => $i['unit'], 'qty' => $i['qty'],
+                    'rate' => $i['unit_price'], 'notes' => $i['notes'], 'total' => round($i['qty'] * $i['unit_price'], 2),
+                    default => ((array) $i['extra'])[$c['key']] ?? $c['default'],
+                }, $cols)];
+            }
+            if ($groupTotals) {
+                $label = array_search('description', array_column($cols, 'key'), true);
+                $label = $label === false ? 0 : $label;
+                $cells = array_fill(0, count($cols), '');
+                $cells[$label] = 'إجمالي '.$items[0]['group_name'];
+                if (($t = array_search('total', array_column($cols, 'key'), true)) !== false) {
+                    $cells[$t] = round($items->sum(fn ($i) => $i['qty'] * $i['unit_price']), 2);
+                }
+                $rows[] = ['kind' => 'gtot', 'cells' => $cells];
+            }
+        }
+
+        return $rows;
     }
 
     public function show(Request $request, Client $client)
@@ -94,6 +148,10 @@ class ClientBoqController extends Controller
             'boq' => $this->boqPayload($this->boqFor($client)),
             'trades' => array_keys($this->tradeMap()),
             'canEdit' => $request->user()->canBoq('edit'),
+            'canGuide' => $request->user()->canBoqGuide(),
+            'columns' => BoqColumns::all('boq'),
+            'guideColumns' => $request->user()->canBoqGuide() ? BoqColumns::all('boq_guide') : [],
+            'columnPerms' => $this->columnPerms($request->user()),
         ]);
     }
 
@@ -118,6 +176,10 @@ class ClientBoqController extends Controller
             'items.*.unit' => 'required|string|max:30',
             'items.*.qty' => 'required|numeric|min:0',
             'items.*.unit_price' => 'required|numeric|min:0',
+            'items.*.sub_statement' => 'nullable|string|max:255',
+            'items.*.notes' => 'nullable|string|max:2000',
+            'items.*.extra' => 'nullable|array',
+            'items.*.extra.*' => 'nullable|string|max:1000',
         ]);
 
         DB::transaction(function () use ($client, $v) {
@@ -141,7 +203,8 @@ class ClientBoqController extends Controller
                 $boq->items()->create([
                     'group_no' => $row['group_no'], 'group_name' => $row['group_name'], 'code' => $row['code'] ?? null,
                     'description' => $row['description'], 'unit' => $row['unit'], 'qty' => $row['qty'],
-                    'unit_price' => $row['unit_price'], 'sort' => $i,
+                    'unit_price' => $row['unit_price'], 'sort' => $i, 'sub_statement' => $row['sub_statement'] ?? null, 'notes' => $row['notes'] ?? null,
+                    'extra' => collect($row['extra'] ?? [])->only(collect(BoqColumns::all('boq'))->where('system', false)->pluck('key'))->filter(fn ($x) => filled($x))->all() ?: null,
                 ]);
             }
         });
@@ -160,45 +223,44 @@ class ClientBoqController extends Controller
         $data = $this->boqPayload($boq);
 
         if (strtolower((string) $request->query('format', 'pdf')) === 'excel') {
+            $cols = BoqColumns::visible('boq');
+            $nc = count($cols);
+            $pad = fn (string $label, mixed $v) => [...array_fill(0, max(0, $nc - 2), ''), $label, $v];
             $rows = [[ModuleSetting::get('boq.company_name', '').' - '.ModuleSetting::get('boq.company_tagline', '')], [ModuleSetting::get('boq.title', '').' '.ModuleSetting::get('boq.subtitle', '')]];
             if ($intro = trim((string) ModuleSetting::get('boq.intro', ''))) {
                 $rows[] = [$intro];
             }
             $rows[] = [];
             if ($has('project')) {
-                $rows[] = ['رقم المقايسة', $data['number'], 'التاريخ', $data['issued_at'], 'العميل', $client->name, 'الموقع', $client->unit_location ?: $client->address];
+                $cp = $this->clientPayload($client);
+                foreach ([['كود العميل', $cp['code']], ['اسم العميل', $cp['name']], ['نوع العمل', $cp['work_type']], ['اسم الموقع', $cp['site']], ['المساحة', $cp['area']], ['رقم المقايسة', $data['number']], ['التاريخ', $data['issued_at']]] as $r) {
+                    $rows[] = $r;
+                }
                 $rows[] = [];
             }
             if ($has('items')) {
-                $byGroup = collect($data['items'])->groupBy('group_no');
-                foreach ($byGroup as $no => $items) {
-                    $rows[] = [$no.'. '.$items[0]['group_name']];
-                    foreach ($items as $n => $i) {
-                        $rows[] = [$no.'.'.($n + 1), $i['code'], $i['description'], $i['unit'], $i['qty'], $i['unit_price'], round($i['qty'] * $i['unit_price'], 2)];
-                    }
-                    if ($has('group_totals')) {
-                        $rows[] = ['', '', 'إجمالي '.$items[0]['group_name'], '', '', '', round($items->sum(fn ($i) => $i['qty'] * $i['unit_price']), 2)];
-                    }
+                foreach ($this->boqRows($data, $cols, $has('group_totals')) as $r) {
+                    $rows[] = $r['cells'];
                 }
             }
             $t = $data['totals'];
-            $rows[] = ['', '', 'إجمالي الأعمال', '', '', '', $t['subtotal']];
+            $rows[] = $pad('إجمالي الأعمال', $t['subtotal']);
             if ($has('taxes')) {
-                $rows[] = ['', '', 'المصاريف الإدارية ('.$data['admin_pct'].'%)', '', '', '', $t['admin']];
-                $rows[] = ['', '', 'ضريبة القيمة المضافة ('.$data['vat_pct'].'%)', '', '', '', $t['vat']];
+                $rows[] = $pad('المصاريف الإدارية ('.$data['admin_pct'].'%)', $t['admin']);
+                $rows[] = $pad('ضريبة القيمة المضافة ('.$data['vat_pct'].'%)', $t['vat']);
             }
             if ($has('discount')) {
-                $rows[] = ['', '', 'الخصم', '', '', '', $t['discount']];
+                $rows[] = $pad('الخصم', $t['discount']);
             }
-            $rows[] = ['', '', 'الإجمالي النهائي', '', '', '', $t['total']];
+            $rows[] = $pad('الإجمالي النهائي', $t['total']);
 
             foreach (preg_split('/\R/u', (string) ModuleSetting::get('boq.notes', '')) as $l) {
                 if (trim($l) !== '') {
-                    $rows[] = ['', '', '- '.trim($l)];
+                    $rows[] = ['- '.trim($l)];
                 }
             }
             if (filled($data['notes'])) {
-                $rows[] = ['', '', 'ملاحظات إضافية: '.$data['notes']];
+                $rows[] = ['ملاحظات إضافية: '.$data['notes']];
             }
             $foot = array_filter(array_map(fn ($k) => trim((string) ModuleSetting::get('boq.'.$k, '')), ['footer_address', 'footer_email', 'footer_phone', 'footer_website']));
             if ($foot) {
@@ -206,7 +268,7 @@ class ClientBoqController extends Controller
             }
 
             return Excel::download(
-                new SimpleTableExport(['م', 'كود البند', 'وصف الأعمال', 'الوحدة', 'الكمية', 'سعر الوحدة', 'الإجمالي'], $rows, 'مقايسة'),
+                new SimpleTableExport(array_column($cols, 'label'), $rows, 'مقايسة'),
                 'boq-'.$client->id.'.xlsx'
             );
         }
@@ -215,6 +277,8 @@ class ClientBoqController extends Controller
         $payload = [
             'texts' => collect(['company_name', 'company_tagline', 'title', 'subtitle', 'intro', 'notes', 'footer_address', 'footer_email', 'footer_phone', 'footer_website'])->mapWithKeys(fn ($k) => [$k => $txt($k)])->all(),
             'boq' => $data,
+            'cols' => BoqColumns::visible('boq'),
+            'item_rows' => $this->boqRows($data, BoqColumns::visible('boq'), $has('group_totals')),
             'client' => $this->clientPayload($client),
             'sections' => $sections,
             'office_name' => (string) branding()->displayName(),
@@ -227,26 +291,30 @@ class ClientBoqController extends Controller
 
     public function guide(Request $request, Client $client)
     {
+        abort_unless($request->user()?->canBoqGuide(), 403);
         $this->guard($request, $client);
         $boq = $this->boqFor($client);
         $norm = fn (string $s) => preg_replace('/\s+/u', ' ', trim($s));
         $trades = $this->tradeMap();
         $costPlus = $this->costType($client) === 'cost_plus';
         $center = 'موقع '.$client->name;
+        $cols = BoqColumns::visible('boq_guide');
+        $heads = array_column($cols, 'label');
         $rows = [];
         $seq = 1;
         foreach ($boq->items->groupBy('group_no') as $no => $items) {
             $name = $items[0]->group_name;
-            $subs = $trades[$norm($name)] ?? [''];
-            foreach ($subs as $sub) {
-                $rows[] = [$seq++, $name, $center, $sub, '', '', $costPlus ? 'كوست بلس' : 'مقايسة', $boq->supervision_pct !== null ? (float) $boq->supervision_pct : '', $no, $name];
+            foreach ($trades[$norm($name)] ?? [''] as $sub) {
+                $vals = ['seq' => $seq++, 'account' => $name, 'cost_center' => $center, 'sub_statement' => $sub, 'expense_type' => '', 'source' => '', 'project_type' => $costPlus ? 'كوست بلس' : 'مقايسة',
+                    'supervision_pct' => $boq->supervision_pct !== null ? (float) $boq->supervision_pct : '', 'boq_no' => $no, 'boq_name' => $name];
+                $rows[] = array_map(fn ($c) => $vals[$c['key']] ?? $c['default'], $cols);
             }
         }
-        $heads = ['التسلسل', 'الحساب', 'مركز التكلفة', 'البيان الفرعي', 'نوع الصرف', 'جهة الصرف', 'نوع المشروع', 'نسبة الإشراف', 'رقم البند في المقايسة', 'اسم البند في المقايسة'];
+        $keys = array_column($cols, 'key');
 
         if (strtolower((string) $request->query('format', 'pdf')) === 'excel') {
-            $export = new class($heads, $rows, 'دليل الحسابات', BoqAccountGuide::expenseTypes(), BoqAccountGuide::sources()) extends SimpleTableExport {
-                public function __construct(array $h, array $r, string $t, private array $types, private array $srcs)
+            $export = new class($heads, $rows, 'دليل الحسابات', [$keys, BoqAccountGuide::expenseTypes(), BoqAccountGuide::sources()]) extends SimpleTableExport {
+                public function __construct(array $h, array $r, string $t, private array $lists)
                 {
                     parent::__construct($h, $r, $t);
                 }
@@ -259,13 +327,16 @@ class ClientBoqController extends Controller
                         $base($e);
                         $sheet = $e->sheet->getDelegate();
                         $last = max(2, count($this->rows) + 1);
-                        foreach ([['E', $this->types], ['F', $this->srcs]] as [$col, $list]) {
-                            if (! $list) {
+                        [$keys, $types, $srcs] = $this->lists;
+                        foreach (['expense_type' => $types, 'source' => $srcs] as $key => $list) {
+                            $idx = array_search($key, $keys, true);
+                            if (! $list || $idx === false) {
                                 continue;
                             }
                             $dv = new DataValidation;
                             $dv->setType(DataValidation::TYPE_LIST)->setAllowBlank(true)->setShowDropDown(false);
                             $dv->setFormula1('"'.str_replace('"', '""', implode(',', $list)).'"');
+                            $col = \PhpOffice\PhpSpreadsheet\Cell\Coordinate::stringFromColumnIndex($idx + 1);
                             for ($r = 2; $r <= $last; $r++) {
                                 $sheet->getCell($col.$r)->setDataValidation(clone $dv);
                             }
@@ -277,9 +348,16 @@ class ClientBoqController extends Controller
             return Excel::download($export, 'boq-guide-'.$client->id.'.xlsx');
         }
 
+        $data = ['heads' => $heads, 'rows' => $rows, 'client' => $this->clientPayload($client), 'office_name' => (string) branding()->displayName(), 'logo_data_uri' => PdfExportHelper::logoDataUri()];
+
+        // عرض الدليل داخل السيستم (نفس تصميم ملف PDF) بدون تنزيل.
+        if (strtolower((string) $request->query('format')) === 'view') {
+            return view('exports.client-boq-guide', $data);
+        }
+
         return PdfExportHelper::downloadPrintQualityPdf(
             'exports.client-boq-guide',
-            ['heads' => $heads, 'rows' => $rows, 'client' => $this->clientPayload($client), 'office_name' => (string) branding()->displayName(), 'logo_data_uri' => PdfExportHelper::logoDataUri()],
+            $data,
             'exports.client-boq-guide',
             'boq-guide-'.$client->id.'.pdf',
             ['orientation' => 'landscape', 'landscape' => true],

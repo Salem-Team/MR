@@ -3,14 +3,21 @@ import { Head, useForm } from '@inertiajs/vue3'
 import type { PQColumn } from '@/components/finance/PriceQuoteLineEditor.vue'
 import PriceQuoteLineEditor from '@/components/finance/PriceQuoteLineEditor.vue'
 import FormFeedbackSummary from '@/components/FormFeedbackSummary.vue'
+import OfferSectionsEditor from '@/components/finance/OfferSectionsEditor.vue'
+import { ref } from 'vue'
 
 const props = defineProps<{
+  canOffer3d?: boolean
   clients?: Array<{ id: number; name: string; email: string; phone: string | null; address: string | null }>
   defaultColumns: PQColumn[]
   defaultTaxRate?: number
   defaultTaxMode?: 'none' | 'document' | 'per_line'
   offerDefaults?: Record<string, string>
+  offerSections?: Array<{ key: string; title: string; default_lines: string }>
+  sectionPerms?: { add: boolean; edit: boolean; delete: boolean }
 }>()
+const sectionDefs = ref(props.offerSections ?? [])
+const sectionPerms = props.sectionPerms ?? { add: false, edit: false, delete: false }
 
 function emptyStructuredRow(cols: PQColumn[]): Record<string, unknown> {
   const row: Record<string, unknown> = {}
@@ -51,6 +58,7 @@ const form = useForm({
     works_interior: props.offerDefaults?.works_interior ?? '',
     scope: props.offerDefaults?.scope ?? '',
     payment: props.offerDefaults?.payment ?? '',
+    sections: Object.fromEntries((props.offerSections ?? []).map(d => [d.key, d.default_lines])) as Record<string, string>,
   },
 })
 
@@ -175,6 +183,7 @@ function submit() {
               @update:document-tax-rate="form.document_tax_rate = $event"
             />
 
+            <template v-if="canOffer3d">
             <VDivider class="my-6" />
 
             <h6 class="text-subtitle-1 font-weight-bold mb-4">
@@ -212,6 +221,8 @@ function submit() {
                 <AppTextarea v-model="form.offer.payment" label="طريقة السداد" hint="كل سطر بند" persistent-hint rows="5" />
               </VCol>
             </VRow>
+            <OfferSectionsEditor v-model="form.offer.sections" v-model:defs="sectionDefs" :perms="sectionPerms" class="mt-2" />
+            </template>
 
             <AppTextarea
               v-model="form.notes"

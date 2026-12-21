@@ -101,6 +101,11 @@
         </div>
         @endif
 
+        @foreach($v['sections'] ?? [] as $s)
+        <div class="card"><div class="card-h"><span>{{ $s['title'] }}</span></div>
+            <div class="card-b"><ul class="bul">@foreach($s['lines'] as $l)<li>{{ $l }}</li>@endforeach</ul></div></div>
+        @endforeach
+
         @if(!empty($v['scope']))
         <div class="card"><div class="card-h"><span>{{ $qt['scope_title'] }}</span><span class="badge">{{ $i('layers') }}</span></div>
             <div class="card-b">@foreach($v['scope'] as $n => $l)<div class="row"><span>{{ $l }}</span><span class="num">{{ $n + 1 }}</span></div>@endforeach</div></div>

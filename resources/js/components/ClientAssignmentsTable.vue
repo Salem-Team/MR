@@ -21,6 +21,7 @@ const props = defineProps<{
   assignments: Assignment[]
   visibleStages: string[]
   canWorkflow: boolean
+  stagePermissions?: Record<string, string[]>
   canStartJourney: boolean
   isAdmin: boolean
   users: Array<{ id: number; name: string }>
@@ -146,6 +147,8 @@ const completeData = () => {
 }
 
 const { hasAnyPermission } = usePermission()
+// المراحل المضافة لا صلاحيات لها فلا تُقيَّد
+const stageCan = (key: string, action: string) => !props.stagePermissions?.[key] || props.stagePermissions[key].includes(action)
 const canOpenTechnicalOffice = computed(() => hasAnyPermission(['workflow.materials.manage', 'workflow.materials.view']))
 
 const reassignOpen = ref(false)
@@ -841,11 +844,11 @@ watch(() => openRow.value?.key, revealOpen)
               </VBtn>
             </div>
 
-            <div v-if="openRow && current.key === openRow.key && (canWorkflow || isAdmin)" class="section d-flex flex-wrap gap-2">
-              <VBtn v-if="canWorkflow && prevStage" variant="outlined" color="primary" size="large" class="flex-grow-1 flex-sm-grow-0" prepend-icon="tabler-arrow-back-up" @click="askRewind(prevStage)">
+            <div v-if="openRow && current.key === openRow.key && (canWorkflow || isAdmin || !!stagePermissions?.[current.key]?.includes('reassign'))" class="section d-flex flex-wrap gap-2">
+              <VBtn v-if="canWorkflow && prevStage && stageCan(current.key, 'rewind')" variant="outlined" color="primary" size="large" class="flex-grow-1 flex-sm-grow-0" prepend-icon="tabler-arrow-back-up" @click="askRewind(prevStage)">
                 رجوع للمرحلة السابقة
               </VBtn>
-              <VBtn v-if="isAdmin" variant="outlined" color="primary" size="large" class="flex-grow-1 flex-sm-grow-0" prepend-icon="tabler-user-edit" @click="openReassign">
+              <VBtn v-if="isAdmin || !!stagePermissions?.[current.key]?.includes('reassign')" variant="outlined" color="primary" size="large" class="flex-grow-1 flex-sm-grow-0" prepend-icon="tabler-user-edit" @click="openReassign">
                 تغيير المسؤول
               </VBtn>
             </div>
@@ -1071,7 +1074,7 @@ watch(() => openRow.value?.key, revealOpen)
     <VDialog :model-value="!!notesFor" content-class="journey-overlay" max-width="480" @update:model-value="notesFor = null">
       <VCard :title="`ملاحظات: ${steps.find(x => x.key === notesFor)?.label ?? ''}`">
         <VCardText class="d-flex flex-column gap-3">
-          <VTextarea v-model="newNote" label="ملاحظة جديدة" rows="2" auto-grow :maxlength="2000" />
+          <VTextarea v-if="stageCan(notesFor ?? '', 'note')" v-model="newNote" label="ملاحظة جديدة" rows="2" auto-grow :maxlength="2000" />
           <VAlert v-if="error" type="error" variant="tonal" density="compact" role="alert">
             {{ error }}
           </VAlert>
@@ -1086,7 +1089,7 @@ watch(() => openRow.value?.key, revealOpen)
           </div>
         </VCardText>
         <VCardActions>
-          <VBtn color="primary" variant="elevated" :loading="busy" :disabled="!newNote.trim()" @click="saveNote">
+          <VBtn v-if="stageCan(notesFor ?? '', 'note')" color="primary" variant="elevated" :loading="busy" :disabled="!newNote.trim()" @click="saveNote">
             حفظ
           </VBtn>
           <VSpacer />

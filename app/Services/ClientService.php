@@ -167,7 +167,7 @@ class ClientService
     {
         $engineerAreas = \App\Models\User::query()
             ->where('tenant_id', auth()->user()?->tenant_id)
-            ->where('role', ClientWorkflowService::STAGES['visit'])
+            ->holdingStagePermission('visit')
             ->where('status', 'active')
             ->get(['id', 'areas'])
             ->flatMap(fn ($u) => array_map('trim', $u->areas));

@@ -146,6 +146,10 @@ class RolesAndPermissionsSeeder extends Seeder
             if (str_starts_with($key, 'clients.boq.')) {
                 return false;
             }
+            // أقسام عرض 3D تُمنح صراحةً من صفحة الأدوار
+            if (str_starts_with($key, 'finance.price_quotes.offer3d.')) {
+                return false;
+            }
             // إدارة مراحل الرحلة تُمنح صراحةً من صفحة الأدوار
             if (str_starts_with($key, 'clients.stages.')) {
                 return false;
@@ -325,5 +329,6 @@ class RolesAndPermissionsSeeder extends Seeder
         (require database_path('migrations/2026_12_17_120000_add_client_history_permission.php'))->up();
         (require database_path('migrations/2026_12_17_130000_add_potential_clients_permission.php'))->up();
         (require database_path('migrations/2026_12_20_150000_role_restrictions_to_permissions.php'))->up();
+        (require database_path('migrations/2026_12_21_100000_add_client_stage_permissions.php'))->up();
     }
 }

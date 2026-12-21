@@ -57,6 +57,10 @@
 </tr></table>
 @endif
 
+@foreach($v['sections'] ?? [] as $s)
+<table class="card"><tr><td class="card-h">@arabic($s['title'])</td></tr><tr><td class="card-b">@foreach($s['lines'] as $l)<div>&bull; {{ $l }}</div>@endforeach</td></tr></table>
+@endforeach
+
 @if(!empty($v['scope']))
 <table class="card"><tr><td class="card-h">@arabic($qt['scope_title'])</td></tr>
 <tr><td class="card-b"><table>@foreach($v['scope'] as $n => $l)<tr><td style="padding:4px 0;border-bottom:1px solid #e6ebf2">{{ $l }}</td><td class="num">{{ $n + 1 }}</td></tr>@endforeach</table></td></tr></table>

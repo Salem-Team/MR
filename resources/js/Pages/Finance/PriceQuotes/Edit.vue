@@ -4,8 +4,12 @@ import { ref } from 'vue'
 import type { PQColumn } from '@/components/finance/PriceQuoteLineEditor.vue'
 import PriceQuoteLineEditor from '@/components/finance/PriceQuoteLineEditor.vue'
 import FormFeedbackSummary from '@/components/FormFeedbackSummary.vue'
+import OfferSectionsEditor from '@/components/finance/OfferSectionsEditor.vue'
 
 const props = defineProps<{
+  canOffer3d?: boolean
+  offerSections?: Array<{ key: string; title: string; default_lines: string }>
+  sectionPerms?: { add: boolean; edit: boolean; delete: boolean }
   quote: {
     id: number
     quote_number: string
@@ -72,11 +76,16 @@ const form = useForm({
   expiry_date: props.quote.expiry_date ?? '',
   description: props.quote.description ?? '',
   notes: props.quote.notes ?? '',
-  offer: Object.fromEntries(
+  offer: {
+    ...Object.fromEntries(
     ['subtitle', 'city', 'project', 'owner', 'area', 'duration', 'works_3d', 'works_interior', 'scope', 'payment']
       .map(k => [k, props.quote.offer?.[k] ?? '']),
   ) as Record<string, string>,
+    sections: Object.fromEntries((props.offerSections ?? []).map(d => [d.key, ((props.quote.offer as any)?.sections?.[d.key] ?? '') as string])) as Record<string, string>,
+  },
 })
+const sectionDefs = ref(props.offerSections ?? [])
+const sectionPerms = props.sectionPerms ?? { add: false, edit: false, delete: false }
 
 function upgradeToStructured() {
   const def = JSON.parse(JSON.stringify(props.defaultColumns)) as PQColumn[]
@@ -225,6 +234,7 @@ function submit() {
               @update:document-tax-rate="form.document_tax_rate = $event"
             />
 
+            <template v-if="canOffer3d">
             <VDivider class="my-6" />
 
             <h6 class="text-subtitle-1 font-weight-bold mb-4">
@@ -262,6 +272,8 @@ function submit() {
                 <AppTextarea v-model="form.offer.payment" label="طريقة السداد" hint="كل سطر بند" persistent-hint rows="5" />
               </VCol>
             </VRow>
+            <OfferSectionsEditor v-model="form.offer.sections" v-model:defs="sectionDefs" :perms="sectionPerms" class="mt-2" />
+            </template>
 
             <AppTextarea
               v-model="form.notes"
