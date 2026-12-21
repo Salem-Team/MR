@@ -95,6 +95,7 @@ const formatOptions = [
 const exportOpen = ref(false)
 const guideOpen = ref(false)
 const guideViewOpen = ref(false)
+const guideViewUrl = computed(() => `${route('clients.boq.guide', props.client.id)}?format=view`)
 const format = ref<'pdf' | 'excel'>('pdf')
 const sections = ref(sectionOptions.map((s) => s.key))
 
@@ -278,7 +279,7 @@ function doGuide() {
           <template #append><VBtn icon="tabler-x" variant="text" size="small" aria-label="إغلاق" @click="guideViewOpen = false" /></template>
         </VCardItem>
         <VDivider />
-        <iframe v-if="guideViewOpen" :src="`${route('clients.boq.guide', client.id)}?format=view`" style="width:100%;height:75vh;border:0" />
+        <iframe v-if="guideViewOpen" :src="guideViewUrl" style="width:100%;height:75vh;border:0" />
       </VCard>
     </VDialog>
 
