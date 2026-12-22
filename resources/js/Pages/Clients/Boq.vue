@@ -9,7 +9,7 @@ type Perms = Record<'add' | 'edit' | 'delete', boolean>
 interface Group { name: string; items: Item[] }
 
 const props = defineProps<{
-  client: { id: number; name: string; phone?: string; address?: string; project_name?: string; cost_type?: string }
+  client: { id: number; name: string; phone?: string; address?: string; project_name?: string; work_type?: string; cost_type?: string }
   boq: any | null
   trades: string[]
   canEdit: boolean
@@ -38,6 +38,8 @@ const header = useForm({
   discount: Number(b.discount ?? 0),
   supervision_pct: Number(b.supervision_pct ?? 0),
   notes: b.notes ?? '',
+  work_type: props.client.work_type ?? '',
+  project_name: props.client.project_name ?? '',
 })
 
 const n = (v: unknown) => Number(v) || 0
@@ -131,6 +133,8 @@ function doGuide() {
             <VCol cols="12" sm="3"><VTextField v-model="header.issued_at" type="date" label="التاريخ" :readonly="!canEdit" :error-messages="header.errors.issued_at" /></VCol>
             <VCol cols="12" sm="3"><VSelect v-model="header.status" label="الحالة" :items="[{ title: 'مبدئية', value: 'draft' }, { title: 'نهائية', value: 'issued' }]" :readonly="!canEdit" /></VCol>
             <VCol cols="12" sm="3"><VTextField v-model.number="header.supervision_pct" type="number" min="0" label="نسبة الإشراف %" :readonly="!canEdit" /></VCol>
+            <VCol cols="12" sm="6"><VTextField v-model="header.work_type" label="نوع العمل" :readonly="!canEdit" /></VCol>
+            <VCol cols="12" sm="6"><VTextField v-model="header.project_name" label="اسم المشروع" :readonly="!canEdit" /></VCol>
           </VRow>
         </VCard>
 
