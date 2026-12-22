@@ -180,6 +180,10 @@ class ClientBoqController extends Controller
             'items.*.notes' => 'nullable|string|max:2000',
             'items.*.extra' => 'nullable|array',
             'items.*.extra.*' => 'nullable|string|max:1000',
+        ], [
+            'items.*.group_name.required' => 'اكتب اسم المجموعة قبل الحفظ',
+            'items.*.description.required' => 'اكتب بيان الأعمال لكل بند',
+            'items.*.unit.required' => 'اكتب الوحدة لكل بند',
         ]);
 
         DB::transaction(function () use ($client, $v) {

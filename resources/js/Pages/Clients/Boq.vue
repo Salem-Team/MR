@@ -139,7 +139,7 @@ function doGuide() {
         <VCard v-for="(g, gi) in groups" :key="gi" class="pa-4 mb-4">
           <div class="d-flex align-center ga-2 mb-3">
             <span class="text-h6 font-weight-bold text-primary">{{ gi + 1 }}.</span>
-            <VTextField v-model="g.name" list="boq-trades" density="compact" hide-details label="اسم المجموعة" :readonly="!canEdit" />
+            <VTextField v-model="g.name" list="boq-trades" density="compact" hide-details label="اسم المجموعة" :readonly="!canEdit" :error="!!Object.keys(header.errors).length && !g.name" />
             <VBtn v-if="canEdit" icon="tabler-trash" variant="text" color="error" size="small" aria-label="حذف المجموعة" @click="removeGroup(gi)" />
           </div>
           <div class="overflow-x-auto">
@@ -205,6 +205,7 @@ function doGuide() {
         </VCard>
 
         <div class="d-flex flex-column ga-2">
+          <VAlert v-if="Object.keys(header.errors).length" type="error" variant="tonal" density="compact">لم تُحفظ المقايسة: {{ Object.values(header.errors)[0] }}</VAlert>
           <VBtn v-if="canEdit" color="primary" :loading="header.processing" prepend-icon="tabler-device-floppy" @click="save">حفظ</VBtn>
           <VBtn variant="outlined" color="primary" prepend-icon="tabler-file-export" @click="exportOpen = true">تصدير المقايسة</VBtn>
           <VBtn v-if="canGuide" variant="text" color="warning" prepend-icon="tabler-eye" @click="guideViewOpen = true">عرض دليل الحسابات</VBtn>
