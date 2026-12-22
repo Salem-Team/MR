@@ -503,58 +503,7 @@ class ReportService
      */
     public function getAccountsPayableAging(?Carbon $date = null): array
     {
-        $date = $date ?? now();
-
-        // Note: We don't handle purchase invoices / products in this system
-        // الملاحظة: لا نتعامل مع فواتير مشتريات/منتجات في هذا النظام، فقط خدمات وعقود
-        $invoices = collect();
-
-        $aging = [];
-        $totalByAge = [
-            'current' => 0,
-            '31_60' => 0,
-            '61_90' => 0,
-            'over_90' => 0,
-        ];
-
-        foreach ($invoices as $invoice) {
-            $daysPastDue = $date->diffInDays($invoice->due_date);
-            $remaining = $invoice->total - ($invoice->paid_amount ?? 0);
-
-            if ($remaining <= 0) {
-                continue;
-            }
-
-            $ageCategory = 'current';
-            if ($daysPastDue > 90) {
-                $ageCategory = 'over_90';
-            } elseif ($daysPastDue > 60) {
-                $ageCategory = '61_90';
-            } elseif ($daysPastDue > 30) {
-                $ageCategory = '31_60';
-            }
-
-            $aging[] = [
-                'invoice_number' => $invoice->invoice_number,
-                'vendor_name' => $invoice->client_name,
-                'invoice_date' => $invoice->invoice_date->toDateString(),
-                'due_date' => $invoice->due_date->toDateString(),
-                'total' => $invoice->total,
-                'paid' => $invoice->paid_amount ?? 0,
-                'remaining' => $remaining,
-                'days_past_due' => $daysPastDue,
-                'age_category' => $ageCategory,
-            ];
-
-            $totalByAge[$ageCategory] += $remaining;
-        }
-
-        return [
-            'date' => $date->toDateString(),
-            'invoices' => $aging,
-            'totals' => $totalByAge,
-            'grand_total' => array_sum($totalByAge),
-        ];
+        return app(InventoryPostingService::class)->payableAging($date ?? now());
     }
 
     /**

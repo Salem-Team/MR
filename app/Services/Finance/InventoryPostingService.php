@@ -1,0 +1,243 @@
+<?php
+
+namespace App\Services\Finance;
+
+use App\Models\ClientMaterialReturn;
+use App\Models\Finance\ChartOfAccount;
+use App\Models\Finance\CostCenter;
+use App\Models\Finance\JournalEntry;
+use App\Models\Finance\JournalEntryLine;
+use App\Models\InventoryItem;
+use App\Models\Project;
+use App\Models\StockMovement;
+use App\Models\Supplier;
+use App\Models\SupplierPayment;
+use App\Models\SupplyOrder;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Carbon;
+
+/**
+ * قيود الموردين والمخزون: استلام (مخزون/موردين)، مرتجع مورد، دفعة مورد، صرف لمشروع (تكلفة مشروع/مخزون).
+ * أي حساب ناقص يرمي استثناءً بالعربية فيتراجع الإجراء كله بدل أن يمر بلا قيد.
+ */
+class InventoryPostingService extends JournalEntryService
+{
+    private const RETURN = 'supplier_return';
+
+    private const PAYMENT = 'supplier_payment';
+
+    private const ISSUE = 'stock_issue';
+
+    private const ISSUE_RETURN = 'stock_issue_return';
+
+    private function account(?int $tid, string $type, string $code, string $label): ChartOfAccount
+    {
+        return $this->firstMatchingChartAccount(
+            fn (Builder $q) => $q->where('account_type', $type)->where('account_code', 'like', $code.'%'), $tid
+        ) ?? throw new \Exception("يجب إعداد حساب {$label} ({$code}) في دليل الحسابات");
+    }
+
+    private function inventory(?int $tid): ChartOfAccount
+    {
+        return $this->account($tid, 'assets', '1400', 'المخزون');
+    }
+
+    private function payable(?int $tid): ChartOfAccount
+    {
+        return $this->account($tid, 'liabilities', '2100', 'الموردين / الذمم الدائنة');
+    }
+
+    /** يُنشئ القيد ويرحّله؛ الصفر لا يُرحَّل. */
+    private function book(array $data, array $lines, ?int $center = null): ?JournalEntry
+    {
+        $data += ['entry_date' => now(), 'entry_type' => 'Adjustment', 'status' => 'draft', 'created_by' => auth()->id() ?? 1];
+        $entry = $this->createEntry($data, $lines, $center);
+        $this->postEntry($entry, (int) $data['created_by']);
+
+        return $entry;
+    }
+
+    private function reverseLive(string $type, int $id): void
+    {
+        $this->liveEntries($type, $id)->each(fn ($e) => $this->reversePosted($e, auth()->id() ?? 1));
+    }
+
+    /** قيمة الصنف بسعر الشراء (صفر إن لم يُسجَّل سعر: لا قيد لما لا قيمة له). */
+    public function value(?InventoryItem $item, int $qty): float
+    {
+        return round(abs($qty) * (float) $item?->purchase_price, 2);
+    }
+
+    /** استلام أمر توريد: Dr مخزون / Cr موردين (المورد على سطر الذمة). مرة واحدة لكل أمر. */
+    public function postReceipt(SupplyOrder $order, float $amount): ?JournalEntry
+    {
+        if ($amount <= 0 || $this->liveEntries(SupplyOrder::class, $order->id)->isNotEmpty()) {
+            return null;
+        }
+        $tid = $this->tenantIdFromModel($order);
+        $inventory = $this->inventory($tid);
+        $payable = $this->payable($tid);
+
+        return $this->book([
+            'tenant_id' => $order->tenant_id, 'entry_date' => $order->received_at ?? now(),
+            'description' => 'استلام أمر التوريد '.$order->number, 'narration' => 'قيد تلقائي من استلام أمر توريد',
+            'reference_type' => SupplyOrder::class, 'reference_id' => $order->id,
+        ], [
+            ['account_id' => $inventory->id, 'description' => 'مخزون - '.$order->number, 'debit_amount' => $amount, 'credit_amount' => 0, 'line_order' => 1],
+            ['account_id' => $payable->id, 'description' => 'مورد - '.$order->number, 'debit_amount' => 0, 'credit_amount' => $amount, 'line_order' => 2, 'supplier_id' => $order->supplier_id],
+        ]);
+    }
+
+    /** مرتجع للمورد بنسبة من المستلم: Dr موردين / Cr مخزون، وبحد أقصى المتبقي من قيد الاستلام. */
+    public function returnToSupplier(SupplyOrder $order, float $ratio): JournalEntry
+    {
+        $receipt = $this->liveEntries(SupplyOrder::class, $order->id)->first()
+            ?? throw new \Exception('لا يوجد قيد استلام لأمر التوريد هذا');
+        $returned = (float) $this->liveEntries(self::RETURN, $order->id)->sum('total_debit');
+        $amount = round((float) $receipt->total_debit * $ratio, 2);
+        if ($ratio <= 0 || $amount <= 0 || $amount > round((float) $receipt->total_debit - $returned, 2)) {
+            throw new \Exception('قيمة المرتجع أكبر من المتبقي من المستلم');
+        }
+        $tid = $this->tenantIdFromModel($order);
+
+        return $this->book([
+            'tenant_id' => $order->tenant_id, 'description' => 'مرتجع مورد - '.$order->number, 'narration' => 'قيد تلقائي من مرتجع مورد',
+            'reference_type' => self::RETURN, 'reference_id' => $order->id,
+        ], [
+            ['account_id' => $this->payable($tid)->id, 'description' => 'مرتجع مورد - '.$order->number, 'debit_amount' => $amount, 'credit_amount' => 0, 'line_order' => 1, 'supplier_id' => $order->supplier_id],
+            ['account_id' => $this->inventory($tid)->id, 'description' => 'مخزون - مرتجع '.$order->number, 'debit_amount' => 0, 'credit_amount' => $amount, 'line_order' => 2],
+        ]);
+    }
+
+    /** دفعة مورد: Dr موردين / Cr بنك (إن حُدد حساب بنكي) أو النقدية. التعديل والحذف يعكسان القيد القديم. */
+    public function syncSupplierPayment(SupplierPayment $payment, bool $gone = false): void
+    {
+        $live = $this->liveEntries(self::PAYMENT, $payment->id);
+        $amount = (float) $payment->amount;
+        $same = ! $gone && $live->count() === 1 && abs((float) $live->first()->total_debit - $amount) < 0.01 && ! $payment->wasChanged(['payment_method', 'bank_account_id']);
+        if ($same) {
+            return;
+        }
+        $live->each(fn ($e) => $this->reversePosted($e, auth()->id() ?? 1));
+        if ($gone || $amount <= 0) {
+            return;
+        }
+
+        $tid = $this->tenantIdFromModel($payment);
+        $cash = $payment->payment_method !== 'cash' ? $payment->bankAccount?->account_id : null;
+        $cash ??= $this->resolveDefaultCashAccount($tid)?->id ?? throw new \Exception('يجب إعداد حساب نقدي/بنكي في دليل الحسابات');
+        $name = Supplier::withTrashed()->whereKey($payment->supplier_id)->value('name');
+
+        $this->book([
+            'tenant_id' => $payment->tenant_id, 'entry_date' => $payment->payment_date, 'created_by' => $payment->created_by ?? auth()->id() ?? 1,
+            'description' => 'دفعة مورد - '.$name, 'narration' => 'قيد تلقائي من دفعة مورد',
+            'reference_type' => self::PAYMENT, 'reference_id' => $payment->id,
+        ], [
+            ['account_id' => $this->payable($tid)->id, 'description' => 'سداد مورد - '.$name, 'debit_amount' => $amount, 'credit_amount' => 0, 'line_order' => 1, 'supplier_id' => $payment->supplier_id],
+            ['account_id' => $cash, 'description' => 'دفعة مورد - '.$name, 'debit_amount' => 0, 'credit_amount' => $amount, 'line_order' => 2],
+        ]);
+    }
+
+    /** مركز تكلفة العميل: مركز مشروعه الوحيد؛ بلا مشروع أو بأكثر من مشروع بلا مركز (لا تخمين). */
+    private function centerForClient(?int $clientId): ?int
+    {
+        $ids = $clientId ? Project::query()->where('client_id', $clientId)->limit(2)->pluck('id') : collect();
+
+        return $ids->count() === 1 ? CostCenter::idForProject($ids->first()) : null;
+    }
+
+    /** صرف مخزون لعميل/مشروع: Dr تكلفة مشروع (بمركزه) / Cr مخزون بسعر الشراء. */
+    public function postIssue(StockMovement $movement, InventoryItem $item): ?JournalEntry
+    {
+        return $this->bookIssue(self::ISSUE, $movement->id, $item, (int) $movement->quantity, $movement->client_id, true, "صرف مخزون {$item->name}", $movement->tenant_id);
+    }
+
+    public function reverseIssue(StockMovement $movement): void
+    {
+        $this->reverseLive(self::ISSUE, $movement->id);
+    }
+
+    /** مرتجع عميل إلى المخزن يعكس التكلفة: Dr مخزون / Cr تكلفة المشروع. */
+    public function postIssueReturn(ClientMaterialReturn $return, InventoryItem $item, int $qty): ?JournalEntry
+    {
+        return $this->bookIssue(self::ISSUE_RETURN, $return->id, $item, $qty, $return->client_id, false, "مرتجع خامة {$item->name}", $return->tenant_id);
+    }
+
+    public function reverseIssueReturn(ClientMaterialReturn $return): void
+    {
+        $this->reverseLive(self::ISSUE_RETURN, $return->id);
+    }
+
+    private function bookIssue(string $type, int $id, InventoryItem $item, int $qty, ?int $clientId, bool $out, string $label, ?int $tenantId): ?JournalEntry
+    {
+        $amount = $this->value($item, $qty);
+        if ($amount <= 0 || $this->liveEntries($type, $id)->isNotEmpty()) {
+            return null;
+        }
+        $cost = $this->account($tenantId, 'expenses', '5400', 'تكلفة مواد المشاريع');
+        $stock = $this->inventory($tenantId);
+        $center = $this->centerForClient($clientId);
+        $lines = [
+            ['account_id' => $cost->id, 'description' => $label, 'debit_amount' => $out ? $amount : 0, 'credit_amount' => $out ? 0 : $amount, 'line_order' => 1, 'cost_center_id' => $center],
+            ['account_id' => $stock->id, 'description' => $label, 'debit_amount' => $out ? 0 : $amount, 'credit_amount' => $out ? $amount : 0, 'line_order' => 2],
+        ];
+
+        return $this->book(['tenant_id' => $tenantId, 'description' => $label, 'narration' => 'قيد تلقائي من حركة مخزون', 'reference_type' => $type, 'reference_id' => $id], $lines);
+    }
+
+    /** أرصدة الموردين المستحقة (دائن − مدين) من القيود المرحّلة حتى تاريخ معين. */
+    public function supplierBalances(?Carbon $date = null): array
+    {
+        $balances = [];
+        foreach ($this->payableLines($date ?? now()) as $line) {
+            $balances[(int) $line->supplier_id] = ($balances[(int) $line->supplier_id] ?? 0) + (float) $line->credit_amount - (float) $line->debit_amount;
+        }
+
+        return $balances;
+    }
+
+    private function payableLines(Carbon $date)
+    {
+        $account = $this->firstMatchingChartAccount(fn (Builder $q) => $q->where('account_type', 'liabilities')->where('account_code', 'like', '2100%'));
+        if (! $account) {
+            return collect();
+        }
+
+        return JournalEntryLine::query()->where('account_id', $account->id)
+            ->whereHas('journalEntry', fn ($q) => $q->where('status', 'posted')->whereDate('entry_date', '<=', $date))
+            ->with('journalEntry:id,entry_number,entry_date')->get()
+            ->sortBy(fn ($l) => Carbon::parse($l->journalEntry->entry_date)->format('Y-m-d').str_pad($l->id, 12, '0', STR_PAD_LEFT));
+    }
+
+    /** أعمار الذمم الدائنة: دفعات المورد (المدين) تُسدَّد من أقدم القيود الدائنة، والباقي يُوزَّع بحسب عمر القيد. */
+    public function payableAging(Carbon $date): array
+    {
+        $names = Supplier::withTrashed()->pluck('name', 'id');
+        $rows = [];
+        $totals = ['current' => 0, '31_60' => 0, '61_90' => 0, 'over_90' => 0];
+
+        foreach ($this->payableLines($date)->groupBy(fn ($l) => (int) $l->supplier_id) as $supplierId => $lines) {
+            $paid = (float) $lines->sum('debit_amount');
+            foreach ($lines->where('credit_amount', '>', 0) as $line) {
+                $total = (float) $line->credit_amount;
+                $applied = min($paid, $total);
+                $paid -= $applied;
+                $remaining = round($total - $applied, 2);
+                if ($remaining <= 0) {
+                    continue;
+                }
+                $age = (int) Carbon::parse($line->journalEntry->entry_date)->startOfDay()->diffInDays($date->copy()->startOfDay());
+                $bucket = $age > 90 ? 'over_90' : ($age > 60 ? '61_90' : ($age > 30 ? '31_60' : 'current'));
+                $rows[] = [
+                    'invoice_number' => $line->journalEntry->entry_number, 'vendor_name' => $names[$supplierId] ?? 'بدون مورد',
+                    'supplier_id' => $supplierId ?: null, 'invoice_date' => Carbon::parse($line->journalEntry->entry_date)->toDateString(),
+                    'due_date' => Carbon::parse($line->journalEntry->entry_date)->toDateString(), 'total' => $total, 'paid' => $applied,
+                    'remaining' => $remaining, 'days_past_due' => $age, 'age_category' => $bucket,
+                ];
+                $totals[$bucket] += $remaining;
+            }
+        }
+
+        return ['date' => $date->toDateString(), 'invoices' => $rows, 'totals' => $totals, 'grand_total' => array_sum($totals)];
+    }
+}

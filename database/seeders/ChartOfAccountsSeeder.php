@@ -19,11 +19,13 @@ class ChartOfAccountsSeeder extends Seeder
             ['account_code' => '1100', 'account_name' => 'النقدية', 'account_type' => 'assets', 'normal_balance' => 'Debit'],
             ['account_code' => '1200', 'account_name' => 'العملاء / الذمم المدينة', 'account_type' => 'assets', 'normal_balance' => 'Debit'],
             ['account_code' => '1300', 'account_name' => 'عهدة موظفين / سلف', 'account_type' => 'assets', 'normal_balance' => 'Debit'],
+            ['account_code' => '1400', 'account_name' => 'المخزون', 'account_type' => 'assets', 'normal_balance' => 'Debit'],
             ['account_code' => '2100', 'account_name' => 'الموردين / الذمم الدائنة', 'account_type' => 'liabilities', 'normal_balance' => 'Credit'],
             ['account_code' => '3100', 'account_name' => 'حقوق الملكية', 'account_type' => 'equity', 'normal_balance' => 'Credit'],
             ['account_code' => '4100', 'account_name' => 'إيرادات المبيعات', 'account_type' => 'revenue', 'normal_balance' => 'Credit'],
             ['account_code' => '5100', 'account_name' => 'مصروف الرواتب', 'account_type' => 'expenses', 'normal_balance' => 'Debit'],
             ['account_code' => '5200', 'account_name' => 'مصروفات عامة', 'account_type' => 'expenses', 'normal_balance' => 'Debit'],
+            ['account_code' => '5400', 'account_name' => 'تكلفة مواد المشاريع', 'account_type' => 'expenses', 'normal_balance' => 'Debit'],
             ['account_code' => '5300', 'account_name' => 'مصروف النقل والمواصلات', 'account_type' => 'expenses', 'normal_balance' => 'Debit'],
         ];
 

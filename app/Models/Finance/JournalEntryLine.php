@@ -19,6 +19,7 @@ class JournalEntryLine extends Model
         'notes',
         'line_order',
         'cost_center_id',
+        'supplier_id',
     ];
 
     protected $casts = [

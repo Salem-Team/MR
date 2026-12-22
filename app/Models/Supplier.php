@@ -13,6 +13,11 @@ class Supplier extends Model
 
     protected $fillable = ['tenant_id', 'name', 'phone', 'email', 'contact_person', 'category', 'address', 'notes', 'status'];
 
+    public function payments(): HasMany
+    {
+        return $this->hasMany(SupplierPayment::class);
+    }
+
     public function supplyOrders(): HasMany
     {
         return $this->hasMany(SupplyOrder::class);

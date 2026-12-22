@@ -192,9 +192,16 @@ class StockMovementController extends Controller
 
         $note = "عكس الحركة رقم #{$movement->id}";
         try {
-            $reverse = $movement->quantity > 0
-                ? $this->warehouseService->removeStock($item, $movement->quantity, $movement->warehouse_id, $note)
-                : $this->warehouseService->addStock($item, abs($movement->quantity), $movement->warehouse_id, $note);
+            $reverse = \Illuminate\Support\Facades\DB::transaction(function () use ($movement, $item, $note) {
+                $reverse = $movement->quantity > 0
+                    ? $this->warehouseService->removeStock($item, $movement->quantity, $movement->warehouse_id, $note)
+                    : $this->warehouseService->addStock($item, abs($movement->quantity), $movement->warehouse_id, $note);
+                if ($movement->type === 'out' && $movement->client_id) {
+                    app(\App\Services\Finance\InventoryPostingService::class)->reverseIssue($movement); // يرمي لو القيد تعذر عكسه
+                }
+
+                return $reverse;
+            });
         } catch (\InvalidArgumentException $e) {
             return back()->withErrors(['error' => $e->getMessage()]);
         }

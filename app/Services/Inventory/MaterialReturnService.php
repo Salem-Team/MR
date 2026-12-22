@@ -183,6 +183,9 @@ class MaterialReturnService
         }
         // reference_type يمنع عكس الحركة من صفحة الحركات بدون تعديل طلب العميل
         $movement->update(['reference_type' => ClientMaterialReturn::class, 'reference_id' => $return->id]);
+        // المرتجع يعكس تكلفة المشروع بنفس سعر الشراء؛ وسحبه (تعديل) يعكس قيده
+        $posting = app(\App\Services\Finance\InventoryPostingService::class);
+        $qty > 0 ? $posting->postIssueReturn($return, $item, $qty) : $posting->reverseIssueReturn($return);
     }
 
     private function setAvailability(ClientMaterial $m): void

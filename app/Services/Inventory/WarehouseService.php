@@ -73,6 +73,9 @@ class WarehouseService
                 $movement->forceFill(['reserved_consumed' => $taken])->save();
             }
             $reservations->trim($item);
+            if ($clientId) {
+                app(\App\Services\Finance\InventoryPostingService::class)->postIssue($movement, $item);
+            }
 
             return $movement;
         });

@@ -10,6 +10,7 @@ use App\Models\StockMovement;
 use App\Models\SupplyOrder;
 use App\Models\Warehouse;
 use App\Services\ClientMaterialService;
+use App\Services\Finance\InventoryPostingService;
 use App\Services\InventoryStockAvailability;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -31,6 +32,7 @@ class SupplyOrderReceiving
                 return; // سبق الإدخال
             }
             $default = null;
+            $amount = 0.0;
 
             foreach ($order->materials()->get() as $m) {
                 // تدخل مخزن الخامة المختار، وإلا مخزن الاستلام الافتراضي.
@@ -40,9 +42,11 @@ class SupplyOrderReceiving
                 $item = $this->stock->items($m->name, $m->unit, (int) $order->tenant_id, $warehouse->id)->first()
                     ?? InventoryItem::create(['warehouse_id' => $warehouse->id, 'name' => trim($m->name), 'unit' => trim($m->unit), 'quantity' => 0]);
                 $movement = $this->warehouses->addStock($item, $qty, $warehouse->id, "استلام أمر التوريد {$order->number}");
+                $amount += app(InventoryPostingService::class)->value($item, $qty);
                 $movement->forceFill(['reference_type' => SupplyOrder::class, 'reference_id' => $order->id, 'tenant_id' => $movement->tenant_id ?? $order->tenant_id])->save();
             }
 
+            app(InventoryPostingService::class)->postReceipt($order, $amount); // يرمي لو حساب المخزون/الموردين ناقص فيتراجع الاستلام كله
             $this->refreshClientMaterials($order);
         });
     }

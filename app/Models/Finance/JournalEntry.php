@@ -234,6 +234,7 @@ class JournalEntry extends Model
                 'notes' => 'عكس: '.$line->notes,
                 'line_order' => $line->line_order,
                 'cost_center_id' => $line->cost_center_id,
+                'supplier_id' => $line->supplier_id,
             ]);
         }
 
