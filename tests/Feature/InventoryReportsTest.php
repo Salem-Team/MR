@@ -171,7 +171,13 @@ class InventoryReportsTest extends TestCase
         $this->actingAs($u)->put("/inventory/items/{$this->item->id}", ['name' => 'س', 'category' => 'ك', 'quantity' => 3, 'is_asset' => true])->assertSessionHasNoErrors();
         $this->assertTrue((bool) $this->item->fresh()->is_asset);
 
-        $this->actingAs($u)->post('/inventory/warehouses/movements', ['type' => 'out', 'item_id' => $this->item->id, 'quantity' => 1, 'cost_center' => ' مشروع أ ', 'client_id' => \App\Models\Client::create(['name' => 'عميل', 'phone' => '0100'])->id])->assertSessionHasNoErrors();
+        $client = \App\Models\Client::create(['name' => 'عميل', 'phone' => '0100']);
+        $issue = fn () => $this->actingAs($u)->post('/inventory/warehouses/movements', ['type' => 'out', 'item_id' => $this->item->id, 'quantity' => 1, 'cost_center' => ' مشروع أ ', 'client_id' => $client->id]);
+        $issue()->assertSessionHasErrors('quantity'); // دليل الحسابات ناقص: رسالة لا 500 ولا حركة
+        $this->assertSame(0, StockMovement::where('type', 'out')->count());
+        $this->seed(\Database\Seeders\ChartOfAccountsSeeder::class);
+        \App\Models\Finance\FiscalPeriod::create(['tenant_id' => $this->tid, 'period_name' => (string) now()->year, 'start_date' => now()->startOfYear(), 'end_date' => now()->endOfYear(), 'fiscal_year' => now()->year, 'period_number' => 1, 'status' => 'Open']);
+        $issue()->assertSessionHasNoErrors();
         $this->assertSame('مشروع أ', StockMovement::latest('id')->first()->cost_center);
     }
 }

@@ -34,7 +34,7 @@ class InventoryPostingService extends JournalEntryService
     {
         return $this->firstMatchingChartAccount(
             fn (Builder $q) => $q->where('account_type', $type)->where('account_code', 'like', $code.'%'), $tid
-        ) ?? throw new \Exception("يجب إعداد حساب {$label} ({$code}) في دليل الحسابات");
+        ) ?? throw new \InvalidArgumentException("يجب إعداد حساب {$label} ({$code}) في دليل الحسابات");
     }
 
     private function inventory(?int $tid): ChartOfAccount
@@ -52,6 +52,9 @@ class InventoryPostingService extends JournalEntryService
     {
         $data += ['entry_date' => now(), 'entry_type' => 'Adjustment', 'status' => 'draft', 'created_by' => auth()->id() ?? 1];
         $entry = $this->createEntry($data, $lines, $center);
+        if (! $entry->fiscal_period_id) { // بدون فترة لا تُحدَّث الأرصدة (كان يسقط 500)
+            throw new \InvalidArgumentException('لا توجد فترة محاسبية تغطي تاريخ القيد');
+        }
         $this->postEntry($entry, (int) $data['created_by']);
 
         return $entry;
