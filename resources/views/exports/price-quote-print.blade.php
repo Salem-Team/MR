@@ -1,5 +1,20 @@
 @php
-    $exportBrand = (function_exists('branding') ? branding()->primaryColor() : '#475569');
+    $v = $offer_view ?? [];
+    $navy = '#1f2d4d';
+    $ic = fn (string $paths) => '<svg viewBox="0 0 24 24" width="100%" height="100%" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">'.$paths.'</svg>';
+    $icons = [
+        'calendar' => '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M8 3v4M16 3v4M3 10h18M8 14h2M12 14h2M16 14h2M8 17h2M12 17h2"/>',
+        'layers' => '<path d="M12 3 3 8l9 5 9-5-9-5Z"/><path d="m3 13 9 5 9-5"/><path d="m3 17.5 9 5 9-5" opacity=".6"/>',
+        'user' => '<circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 3.6-6 8-6s8 2 8 6"/>',
+        'area' => '<rect x="3" y="3" width="18" height="18" rx="2"/><path d="m8 16 1-4 7-7 3 3-7 7-4 1Z"/>',
+        'doc' => '<rect x="5" y="3" width="14" height="18" rx="2"/><path d="M9 8h6M9 12h6M9 16h4"/>',
+        'cube' => '<path d="m12 3 8 4.5v9L12 21l-8-4.5v-9L12 3Z"/><path d="m4 7.5 8 4.5 8-4.5M12 12v9"/>',
+        'sofa' => '<path d="M5 11V8a3 3 0 0 1 3-3h8a3 3 0 0 1 3 3v3"/><path d="M3 13a2 2 0 0 1 4 0v1h10v-1a2 2 0 0 1 4 0v5H3v-5Z"/><path d="M6 18v2M18 18v2"/>',
+        'coins' => '<ellipse cx="10" cy="6" rx="6" ry="3"/><path d="M4 6v4c0 1.7 2.7 3 6 3s6-1.3 6-3V6"/><path d="M4 10v4c0 1.7 2.7 3 6 3 1 0 2-.1 2.800-.4"/><path d="M14 11.500c3 0 6 1 6 2.500v4c0 1.700-2.700 3-6 3s-6-1.300-6-3v-4"/>',
+        'wallet' => '<path d="M4 7a2 2 0 0 1 2-2h11v4"/><path d="M4 7v11a2 2 0 0 0 2 2h13a1 1 0 0 0 1-1v-9a1 1 0 0 0-1-1H6a2 2 0 0 1-2-2Z"/><circle cx="16" cy="14.500" r="1"/>',
+        'info' => '<circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/>',
+    ];
+    $i = fn (string $k) => new \Illuminate\Support\HtmlString($ic($icons[$k]));
 @endphp
 <!DOCTYPE html>
 <html lang="ar" dir="rtl">
@@ -8,305 +23,120 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>عرض سعر {{ $quote_number }}</title>
     <style>
+        @page { size: A4; margin: 0; }
         * { box-sizing: border-box; }
-        th, td { unicode-bidi: isolate; }
-        body {
-            font-family: 'Segoe UI', Tahoma, Arial, sans-serif;
-            margin: 0;
-            padding: 24px 16px 48px;
-            color: #1a1a1a;
-            line-height: 1.55;
-            direction: rtl;
-            font-size: 14px;
-            background: #f3f5f9;
-        }
-        .sheet {
-            max-width: 960px;
-            margin: 0 auto;
-            background: #fff;
-            padding: 28px 32px;
-            border-radius: 16px;
-            box-shadow: 0 8px 32px rgba(17,24,39,0.08);
-        }
-        .glass-card {
-            background: #fff;
-            border: 1px solid #e8ecf2;
-            border-radius: 14px;
-            box-shadow: 0 2px 8px rgba(17,24,39,0.04);
-        }
-        .doc-header {
-            display: flex;
-            flex-wrap: wrap;
-            align-items: flex-start;
-            justify-content: space-between;
-            gap: 20px;
-            margin-bottom: 24px;
-            padding-bottom: 20px;
-            border-bottom: 3px solid {{ $exportBrand }};
-        }
-        .brand-block { text-align: right; flex: 1 1 200px; }
-        .brand-logo { max-height: 56px; max-width: 180px; margin-bottom: 8px; }
-        .office-name { font-size: 16px; font-weight: 700; color: {{ $exportBrand }}; }
-        .doc-title-block { text-align: left; flex: 1 1 200px; }
-        .doc-title { font-size: 24px; font-weight: 800; margin: 0 0 6px; color: #222; }
-        .doc-sub { font-size: 13px; color: #666; }
-        .kpi-grid {
-            display: grid;
-            grid-template-columns: 1fr;
-            gap: 12px;
-            margin-bottom: 16px;
-        }
-        .kpi {
-            color: #fff;
-            padding: 14px 16px;
-            border-radius: 12px;
-        }
-        .kpi .kpi-label {
-            font-size: 12px;
-            opacity: 0.85;
-            margin-bottom: 4px;
-        }
-        .kpi .kpi-value {
-            font-size: 18px;
-            font-weight: 800;
-            line-height: 1.25;
-        }
-        .kpi-primary { background: linear-gradient(135deg, {{ function_exists('branding') ? branding()->primaryColor() : '#475569' }} 0%, {{ function_exists('branding') ? branding()->secondaryColor() : '#334155' }} 100%); }
-        .kpi-info { background: linear-gradient(135deg, {{ function_exists('branding') ? branding()->accentColor() : '#64748b' }} 0%, {{ function_exists('branding') ? branding()->primaryColor() : '#475569' }} 100%); }
-        .kpi-success { background: linear-gradient(135deg, #10b981 0%, #047857 100%); }
-        .kpi-error { background: linear-gradient(135deg, #f43f5e 0%, #e11d48 100%); }
-
-        .meta-grid {
-            display: grid;
-            grid-template-columns: 1fr;
-            gap: 12px;
-            margin-bottom: 20px;
-        }
-        @media (min-width: 640px) {
-            .meta-grid { grid-template-columns: 1fr 1fr; }
-        }
-        .meta-card {
-            padding: 14px 16px;
-            background: #fff;
-            border: 1px solid #e8ecf2;
-            border-radius: 12px;
-        }
-        .section-label {
-            font-weight: 700;
-            color: {{ $exportBrand }};
-            font-size: 12px;
-            margin-bottom: 10px;
-            padding-bottom: 6px;
-            border-bottom: 1px solid #e8ecf2;
-        }
-        .meta-line { margin-bottom: 6px; }
-        .status-pill {
-            display: inline-block;
-            margin-top: 8px;
-            padding: 6px 16px;
-            border-radius: 999px;
-            font-size: 12px;
-            font-weight: 700;
-            background: #eef2ff;
-            color: #3730a3;
-        }
-        .table-scroll {
-            width: 100%;
-            overflow-x: auto;
-            -webkit-overflow-scrolling: touch;
-            margin-bottom: 20px;
-            border-radius: 8px;
-            border: 1px solid #e8ecf2;
-        }
-        .items-table {
-            width: 100%;
-            min-width: 480px;
-            border-collapse: collapse;
-            font-size: 13px;
-            direction: rtl;
-        }
-        .items-table th {
-            background: {{ $exportBrand }};
-            color: #fff;
-            padding: 12px 10px;
-            text-align: right;
-            white-space: nowrap;
-        }
-        .items-table td {
-            padding: 10px;
-            border-bottom: 1px solid #e8ecf2;
-            text-align: right;
-            vertical-align: top;
-        }
-        .items-table tr:nth-child(even) td { background: #fafcff; }
-        .totals-table {
-            width: 100%;
-            max-width: 380px;
-            margin-right: 0;
-            margin-left: auto;
-            border-collapse: collapse;
-            font-size: 14px;
-            border: 1px solid #e3e8f5;
-            border-radius: 12px;
-            overflow: hidden;
-            background: #fff;
-        }
-        .totals-table td { padding: 10px 12px; text-align: right; }
-        .totals-label { color: #555; font-weight: 700; }
-        .totals-grand {
-            background: #eef2ff;
-            font-size: 16px;
-            font-weight: 800;
-            color: {{ $exportBrand }};
-            border-top: 2px solid {{ $exportBrand }};
-        }
-        .notes-block, .desc-block {
-            margin-top: 16px;
-            padding: 14px 16px;
-            background: #fff;
-            border: 1px solid #e8ecf2;
-            border-radius: 12px;
-        }
-        .footer {
-            margin-top: 28px;
-            text-align: center;
-            font-size: 12px;
-            color: #888;
-            border-top: 1px solid #e0dcd0;
-            padding-top: 16px;
-        }
-        @media print {
-            body { background: #fff; padding: 0; }
-            .sheet { box-shadow: none; border-radius: 0; max-width: none; padding: 16px; }
-            .table-scroll { border: none; overflow: visible; }
-            .items-table { min-width: 0; font-size: 11px; }
-            .items-table th, .items-table td { padding: 6px 4px; }
-        }
-        @media (min-width: 640px) {
-            .kpi-grid { grid-template-columns: repeat(2, 1fr); }
-        }
+        html { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+        body { margin: 0; background: #e9edf3; font-family: 'Segoe UI', Tahoma, Arial, sans-serif; color: {{ $navy }}; direction: rtl; font-size: 11.5px; line-height: 1.4; }
+        .page { position: relative; width: 210mm; min-height: 297mm; margin: 0 auto; background: #f6f8fb; overflow: hidden; padding: 6mm 8mm 14mm; }
+        @media screen { body { padding: 16px 0; } .page { box-shadow: 0 8px 32px rgba(17,24,39,.12); } }
+        .corner { position: absolute; top: 0; right: 0; width: 46mm; height: 22mm; }
+        .band { position: absolute; bottom: 0; left: 0; right: 0; height: 9mm; background: {{ $navy }}; }
+        .band::before { content: ''; position: absolute; top: 0; bottom: 0; left: 40mm; width: 14mm; background: repeating-linear-gradient(115deg, #fff 0 1.2mm, transparent 1.2mm 3mm); opacity: .85; }
+        .wm { position: absolute; top: 50%; left: 50%; width: 120mm; transform: translate(-50%, -50%); opacity: .06; z-index: 0; }
+        .content { position: relative; z-index: 1; }
+        .logo { height: 13mm; display: block; margin-right: auto; }
+        .title { text-align: center; font-size: 27px; font-weight: 800; margin: -3mm 0 1.5mm; }
+        .subrow { display: flex; align-items: center; gap: 4mm; justify-content: center; margin-bottom: 3mm; }
+        .subrow i { flex: 0 0 26mm; height: 1.5px; background: {{ $navy }}; }
+        .pill { background: #dfe5ee; border-radius: 999px; padding: 1.5mm 10mm; font-size: 16px; font-weight: 800; }
+        .info { display: flex; justify-content: space-between; background: #fff; border: 1px solid #dde3ec; border-radius: 3mm; padding: 2mm 4mm; margin-bottom: 3mm; font-weight: 700; font-size: 11.5px; }
+        .info div { display: flex; align-items: center; gap: 2mm; }
+        .info svg { width: 6mm; height: 6mm; }
+        .card { background: #fff; border: 1px solid #dde3ec; border-radius: 3mm; margin-bottom: 3mm; break-inside: avoid; page-break-inside: avoid; overflow: hidden; }
+        .card-h { display: flex; align-items: center; justify-content: flex-start; gap: 3mm; padding: 1.5mm 4mm; background: #eef2f7; font-size: 15px; font-weight: 800; }
+        .card-h.sm { font-size: 14px; }
+        .card-h > :last-child { order: -1; }
+        .badge { width: 8.5mm; height: 8.5mm; border-radius: 3mm; background: {{ $navy }}; color: #fff; padding: 2.2mm; flex: none; }
+        .ico { width: 7mm; height: 7mm; flex: none; }
+        .card-b { padding: 2mm 5mm 2.5mm; }
+        .cols { display: flex; gap: 4mm; }
+        .cols .card { flex: 1 1 0; }
+        ul.bul { margin: 0; padding: 0 5mm 0 0; list-style: disc; }
+        ul.bul li { margin-bottom: .6mm; }
+        .row { display: flex; align-items: center; justify-content: space-between; gap: 4mm; padding: 1.2mm 0; border-bottom: 1px solid #e6ebf2; }
+        .row:last-child { border-bottom: 0; }
+        .num { width: 8mm; height: 8mm; border-radius: 50%; background: #e3e8f0; font-weight: 800; display: flex; align-items: center; justify-content: center; flex: none; }
+        .fin { display: flex; align-items: center; justify-content: space-between; gap: 6mm; }
+        .total { background: {{ $navy }}; color: #fff; border-radius: 2.5mm; padding: 2.5mm 9mm; font-size: 28px; font-weight: 800; white-space: nowrap; direction: rtl; }
+        .sign { display: flex; justify-content: space-between; margin: 3mm 14mm 0; break-inside: avoid; }
+        .sign div { width: 58mm; border-top: 1px solid {{ $navy }}; padding-top: 2mm; text-align: center; font-weight: 800; }
+        .thanks { text-align: center; font-weight: 800; font-size: 15px; margin: 2mm 0 5mm; }
     </style>
 </head>
 <body>
-<div class="sheet">
-    <div class="doc-header glass-card" style="padding:16px 18px;">
-        <div class="brand-block">
-            @if(!empty($logo_data_uri))
-                <img src="{{ $logo_data_uri }}" alt="" class="brand-logo" />
-            @endif
-            <div class="office-name">{{ $office_name }}</div>
-        </div>
-        <div class="doc-title-block">
-            <h1 class="doc-title">عرض سعر</h1>
-            <div class="doc-sub">{{ $quote_number }}</div>
-            <div class="doc-sub">تاريخ التصدير: <span style="direction:ltr;unicode-bidi:embed;">{{ $export_date }}</span></div>
-        </div>
-    </div>
+<div class="page">
+    <svg class="corner" viewBox="0 0 46 26" preserveAspectRatio="none"><polygon points="18,0 22,0 10,26 6,26" fill="{{ $navy }}"/><polygon points="27,0 46,0 46,26 15,26" fill="{{ $navy }}"/></svg>
+    <div class="band"></div>
+    @if(!empty($logo_data_uri))<img class="wm" src="{{ $logo_data_uri }}" alt="">@endif
 
-    <div class="kpi-grid">
-        <div class="kpi kpi-primary">
-            <div class="kpi-label">إجمالي العرض</div>
-            <div class="kpi-value">{{ number_format($total, 2) }} {{ $currency }}</div>
-        </div>
-        <div class="kpi kpi-info">
-            <div class="kpi-label">الضريبة</div>
-            <div class="kpi-value">
-                @if($tax_enabled && $tax_mode !== 'none')
-                    {{ number_format($tax_amount, 2) }} {{ $currency }}
-                @else
-                    —
-                @endif
-            </div>
-        </div>
-        <div class="kpi kpi-success">
-            <div class="kpi-label">تاريخ العرض</div>
-            <div class="kpi-value">{{ $quote_date ?? '—' }}</div>
-        </div>
-        <div class="kpi kpi-error">
-            <div class="kpi-label">صالح حتى</div>
-            <div class="kpi-value">{{ $expiry_date ?? '—' }}</div>
-        </div>
-    </div>
-
-    <div class="meta-grid">
-        <div class="meta-card">
-            <div class="section-label">العميل</div>
-            <div class="meta-line"><strong>{{ $client_name }}</strong></div>
-            @if($client_address)<div class="meta-line">{{ $client_address }}</div>@endif
-            @if($client_email)<div class="meta-line">{{ $client_email }}</div>@endif
-            @if($client_phone)<div class="meta-line">{{ $client_phone }}</div>@endif
-        </div>
-        <div class="meta-card">
-            <div class="section-label">بيانات العرض</div>
-            <div class="meta-line">تاريخ العرض: {{ $quote_date ?? '—' }}</div>
-            <div class="meta-line">صالح حتى: {{ $expiry_date ?? '—' }}</div>
-            <div class="meta-line">العملة: {{ $currency }}</div>
-            <span class="status-pill">{{ $status_label }}</span>
-        </div>
-    </div>
-
-    @if(!empty($description))
-    <div class="desc-block glass-card">
-        <div class="section-label">الوصف</div>
-        <div>{{ $description }}</div>
-    </div>
-    @endif
-
-    <div class="table-scroll">
-        <table class="items-table">
-            <thead>
-                <tr>
-                    @foreach($export_columns as $col)
-                        <th>{{ $col['label'] }}</th>
-                    @endforeach
-                </tr>
-            </thead>
-            <tbody>
-                @foreach($items as $row)
-                    @if(is_array($row))
-                    <tr>
-                        @foreach($export_columns as $col)
-                            <td>@include('exports.partials.price-quote-cell', ['val' => $row[$col['key']] ?? null, 'kind' => $col['kind']])</td>
-                        @endforeach
-                    </tr>
-                    @endif
-                @endforeach
-            </tbody>
-        </table>
-    </div>
-
-    <table class="totals-table">
-        <tr>
-            <td class="totals-label">المجموع الفرعي</td>
-            <td>{{ number_format($subtotal, 2) }} {{ $currency }}</td>
-        </tr>
-        @if($tax_enabled && $tax_mode !== 'none' && $tax_amount > 0)
-        <tr>
-            <td class="totals-label">
-                الضريبة
-                @if($tax_mode === 'document')
-                    ({{ number_format($document_tax_rate, 2) }}%)
-                @endif
-            </td>
-            <td>{{ number_format($tax_amount, 2) }} {{ $currency }}</td>
-        </tr>
+    <div class="content">
+        @if(!empty($logo_data_uri))<img class="logo" src="{{ $logo_data_uri }}" alt="">@endif
+        <div class="title">{{ $qt['title'] }}</div>
+        @if(!empty($v['subtitle']))
+        <div class="subrow"><i></i><div class="pill">{{ $v['subtitle'] }}</div><i></i></div>
         @endif
-        <tr class="totals-grand">
-            <td class="totals-label" style="color:{{ $exportBrand }};">الإجمالي</td>
-            <td>{{ number_format($total, 2) }} {{ $currency }}</td>
-        </tr>
-    </table>
 
-    @if(!empty($notes))
-    <div class="notes-block glass-card">
-        <div class="section-label">ملاحظات</div>
-        <div>{{ $notes }}</div>
-    </div>
-    @endif
+        <div class="info">
+            <div>{{ $i('calendar') }}<span>@if(!empty($v['city'])){{ $v['city'] }} : @endif{{ $v['date'] ?? '' }}</span></div>
+            @if(!empty($v['project']))<div>{{ $i('layers') }}<span>{{ $qt['project_label'] }} : {{ $v['project'] }}</span></div>@endif
+            <div>{{ $i('user') }}<span>{{ $qt['owner_label'] }} : {{ $v['owner'] ?? $client_name }}</span></div>
+            @if(!empty($v['area']))<div>{{ $i('area') }}<span>{{ $qt['area_label'] }} : {{ $v['area'] }} م²</span></div>@endif
+        </div>
 
-    <div class="footer">
-        {{ $doc_context_label ?? 'وثيقة للطباعة' }} — <span style="direction:ltr;unicode-bidi:embed;">{{ $generatedAt ?? '' }}</span><br>
-        {{ $office_name }}
+        @if(!empty($description))
+        <div class="card"><div class="card-h"><span>{{ $qt['description_title'] }}</span><span class="badge">{{ $i('doc') }}</span></div>
+            <div class="card-b">{{ $description }}</div></div>
+        @endif
+
+        @if(!empty($v['works_3d']) || !empty($v['works_interior']))
+        <div class="cols">
+            @if(!empty($v['works_3d']))
+            <div class="card"><div class="card-h sm"><span>{{ $qt['works_3d_title'] }}</span><span class="ico">{{ $i('cube') }}</span></div>
+                <div class="card-b"><ul class="bul">@foreach($v['works_3d'] as $l)<li>{{ $l }}</li>@endforeach</ul></div></div>
+            @endif
+            @if(!empty($v['works_interior']))
+            <div class="card"><div class="card-h sm"><span>{{ $qt['works_interior_title'] }}</span><span class="ico">{{ $i('sofa') }}</span></div>
+                <div class="card-b"><ul class="bul">@foreach($v['works_interior'] as $l)<li>{{ $l }}</li>@endforeach</ul></div></div>
+            @endif
+        </div>
+        @endif
+
+        @foreach($v['sections'] ?? [] as $s)
+        <div class="card"><div class="card-h"><span>{{ $s['title'] }}</span></div>
+            <div class="card-b"><ul class="bul">@foreach($s['lines'] as $l)<li>{{ $l }}</li>@endforeach</ul></div></div>
+        @endforeach
+
+        @if(!empty($v['scope']))
+        <div class="card"><div class="card-h"><span>{{ $qt['scope_title'] }}</span><span class="badge">{{ $i('layers') }}</span></div>
+            <div class="card-b">@foreach($v['scope'] as $n => $l)<div class="row"><span>{{ $l }}</span><span class="num">{{ $n + 1 }}</span></div>@endforeach</div></div>
+        @endif
+
+        <div class="card"><div class="card-h"><span>{{ $qt['financial_title'] }}</span><span class="badge">{{ $i('coins') }}</span></div>
+            <div class="card-b">
+                <div class="fin">
+                    <div>
+                        <div style="font-size:14px;margin-bottom:2mm">{{ $qt['cost_label'] }}</div>
+                        @if(!empty($v['duration']))<div>{{ $qt['duration_prefix'] }} {{ $v['duration'] }} {{ $qt['duration_suffix'] }}</div>@endif
+                    </div>
+                    <div class="total">{{ $v['total'] ?? number_format($total) }}</div>
+                </div>
+            </div></div>
+
+        @if(!empty($v['payment']) || !empty($v['notes']))
+        <div class="cols">
+            @if(!empty($v['notes']))
+            <div class="card"><div class="card-h sm"><span>{{ $qt['notes_title'] }}</span><span class="ico">{{ $i('info') }}</span></div>
+                <div class="card-b" style="font-size:11px"><ul class="bul">@foreach($v['notes'] as $l)<li>{{ $l }}</li>@endforeach</ul></div></div>
+            @endif
+            @if(!empty($v['payment']))
+            <div class="card"><div class="card-h sm"><span>{{ $qt['payment_title'] }}</span><span class="ico">{{ $i('wallet') }}</span></div>
+                <div class="card-b"><ul class="bul">@foreach($v['payment'] as $l)<li>{{ $l }}</li>@endforeach</ul></div></div>
+            @endif
+        </div>
+        @endif
+
+        <div class="thanks">{{ $qt['thanks'] }}</div>
+        <div class="sign"><div>{{ $qt['sign_left'] }}</div><div>{{ $qt['sign_right'] }}</div></div>
     </div>
 </div>
 @if(!empty($autoprint))

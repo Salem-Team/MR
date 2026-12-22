@@ -20,7 +20,7 @@ class NormalizeSystemDateTimeResponse
         try {
             $data = $response->getData(true);
             if (is_array($data)) {
-                $response->setData(system_format_payload_dates($data));
+                $response->setData(system_format_payload_dates($data, $request->hasHeader('X-Inertia')));
             }
         } catch (\Throwable) {
             // Never break response due to normalization issues.

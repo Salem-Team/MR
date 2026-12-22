@@ -329,10 +329,12 @@ class ClientController extends Controller
             ];
         });
 
-        $canPriceQuotes = ! $blind && $user?->can('finance.price_quotes.view');
+        $canPriceQuotes = (bool) $user?->can('finance.price_quotes.view');
         $canEstimates = ! $blind && $user?->can('finance.estimates.view');
         $canDeals = ! $blind && $user?->can('crm.deals.view');
-        $extraProps = $blind ? [] : ['can_price_quotes' => (bool) $canPriceQuotes, 'can_estimates' => (bool) $canEstimates, 'can_deals' => (bool) $canDeals];
+        $extraProps = $blind
+            ? ($canPriceQuotes ? ['can_price_quotes' => true] : [])
+            : ['can_price_quotes' => $canPriceQuotes, 'can_estimates' => (bool) $canEstimates, 'can_deals' => (bool) $canDeals];
         $extraStats = [];
 
         if ($canDeals) {
@@ -464,7 +466,8 @@ class ClientController extends Controller
             'journey' => $this->journeyPayload($client, $blind),
             'workflow' => $this->workflowPayload($client, $user),
             'visible_stages' => app(ClientWorkflowService::class)->visibleStages($user, $client->tenant_id),
-            'can_workflow' => $user->isSuperAdminOrAdmin() || $client->assignments()->whereNull('completed_at')->heldBy($user)->exists(),
+            'can_workflow' => $user->isSuperAdminOrAdmin() || $client->assignments()->whereNull('completed_at')->heldBy($user)->get()->contains(fn ($a) => $user->canStage($a->stage, 'act')),
+            'stage_permissions' => collect(WorkflowStage::allFor($client->tenant_id))->mapWithKeys(fn ($v, $k) => [$k => array_values(array_filter(['view', 'act', 'note', 'reassign', 'rewind'], fn ($a) => $user->canStage($k, $a)))])->all(),
             'can_assign' => Gate::allows('update', $client) && $this->mayReassign($user),
             'can_manage_workflow' => (bool) $user->isSuperAdminOrAdmin(),
             'can_start_journey' => $user->isSuperAdminOrAdmin() && ! $client->assignments()->exists(),
@@ -732,6 +735,7 @@ class ClientController extends Controller
         ]);
 
         $openStage = $data['stage'] ?? \App\Models\ClientAssignment::query()->where('client_id', $client->id)->whereNull('completed_at')->value('stage');
+        $this->authorizeStage($openStage, 'act');
         abort_if($openStage === 'materials' && ! $request->user()->canAny(['workflow.materials.manage', 'workflow.materials.complete']), 403);
 
         $meta = ($data['stage'] ?? 'booking') === 'booking' && ! empty($data['visit_at']) ? ['visit_at' => $data['visit_at']] : [];
@@ -744,12 +748,18 @@ class ClientController extends Controller
         return $this->afterStageMove($request, $client)->with('success', 'تم إنهاء المرحلة');
     }
 
+    /** إجراء على مرحلة بصلاحيتها (clients.stage.<key>.<action>). */
+    private function authorizeStage(?string $stage, string $action): void
+    {
+        abort_if($stage && ! auth()->user()->canStage($stage, $action), 403, 'لا تملك صلاحية هذا الإجراء في المرحلة');
+    }
+
     /** لا نعيده لصفحة لم تعد متاحة له (مبيعات بعد الاتفاق، المكتب الفني بعد مرحلته). */
     private function afterStageMove(Request $request, Client $client): RedirectResponse
     {
         return match (true) {
             ! $client->isVisibleTo($request->user()), $client->isReadOnlyFor($request->user()) => redirect()->route('clients.index'),
-            $request->user()->role === 'technical_office' => redirect('/technical-office'),
+            $request->user()->hasRestriction('clients.profile.hidden') => redirect('/technical-office'),
             default => back(),
         };
     }
@@ -776,6 +786,7 @@ class ClientController extends Controller
     public function recordVisitFee(Request $request, Client $client, ClientWorkflowService $workflow): RedirectResponse
     {
         $this->authorize('view', $client);
+        $this->authorizeStage('visit', 'act');
         $data = $request->validate(['amount' => ['required', 'numeric', 'decimal:0,2', 'gt:0', 'max:99999999']]);
         $workflow->recordVisitFee($client, (float) $data['amount'], $request->user());
 
@@ -785,6 +796,7 @@ class ClientController extends Controller
     public function recordMeeting(Request $request, Client $client, ClientWorkflowService $workflow): RedirectResponse
     {
         $this->authorize('view', $client);
+        $this->authorizeStage('meeting', 'act');
         $workflow->recordMeeting($client, $request->validate([
             'meeting_at' => ['sometimes', 'nullable', 'date_format:Y-m-d H:i'],
             'cost_type' => ['sometimes', 'nullable', Rule::in(array_keys(ClientWorkflowService::COST_TYPES))],
@@ -797,6 +809,7 @@ class ClientController extends Controller
     public function recordPrice3d(Request $request, Client $client, ClientWorkflowService $workflow): RedirectResponse
     {
         $this->authorize('view', $client);
+        $this->authorizeStage('price3d', 'act');
         $data = $request->validate(['amount' => ['required', 'numeric', 'decimal:0,2', 'gt:0', 'max:99999999']]);
         $workflow->recordPrice3d($client, (float) $data['amount'], $request->user());
 
@@ -806,6 +819,7 @@ class ClientController extends Controller
     public function payPrice3d(Request $request, Client $client, ClientWorkflowService $workflow): RedirectResponse
     {
         $this->authorize('view', $client);
+        $this->authorizeStage('price3d', 'act');
         $data = $request->validate(['amount' => ['required', 'numeric']]);
         $workflow->payPrice3d($client, (float) $data['amount'], $request->user());
 
@@ -815,6 +829,7 @@ class ClientController extends Controller
     public function waiveVisitFee(Request $request, Client $client, ClientWorkflowService $workflow): RedirectResponse
     {
         $this->authorize('view', $client);
+        $this->authorizeStage('visit', 'act');
         $workflow->waiveVisitFee($client, $request->user());
 
         return back()->with('success', 'تم تسجيل المعاينة مجانية');
@@ -823,6 +838,7 @@ class ClientController extends Controller
     public function offerSent(Client $client, ClientWorkflowService $workflow): RedirectResponse
     {
         $this->authorize('view', $client);
+        $this->authorizeStage('offer', 'act');
         $workflow->markOfferSent($client, auth()->user());
 
         return back()->with('success', 'تم تأكيد الإرسال للعميل');
@@ -952,7 +968,8 @@ class ClientController extends Controller
             'stage' => ['required', \Illuminate\Validation\Rule::in($workflow->visibleStages($request->user(), $client->tenant_id))],
             'note' => ['required', 'string', 'max:2000'],
         ], ['note.required' => 'الملاحظة مطلوبة']);
-        if ($request->user()->role === 'technical_office') {
+        $this->authorizeStage($data['stage'], 'note');
+        if ($request->user()->hasRestriction('clients.profile.hidden')) {
             abort_unless(in_array($data['stage'], $workflow->heldStages($client, $request->user()), true), 403, 'هذه المرحلة ليست مسؤوليتك');
         }
 
@@ -965,6 +982,8 @@ class ClientController extends Controller
     {
         $this->authorize('update', $client);
         abort_unless(isset(ClientJourneyStage::STAGES[$stage]), 404);
+        // المراحل الثابتة القديمة تقابل مراحل سير العمل
+        $this->authorizeStage(['site_visit' => 'visit', 'design' => 'design2d', 'drawings' => 'design3d', 'pricing' => 'price3d', 'boq' => 'materials'][$stage] ?? null, 'act');
         $this->authorizeStageOutputs($client);
         $data = $request->validate([
             'completed_at' => ['nullable', 'date'],
@@ -1001,7 +1020,7 @@ class ClientController extends Controller
 
         // المدمج يتبع هدفه في الرؤية، و«العرض» يبقى محجوباً عمّن لا يرى الأرقام
         $merged = collect($visible)->mapWithKeys(fn (string $k) => [$k => array_values(array_diff(
-            WorkflowStage::mergedKeys($client->tenant_id, $k), $user->isMoneyBlind() ? ['offer'] : []
+            WorkflowStage::mergedKeys($client->tenant_id, $k), $user->seesOffer() ? [] : ['offer']
         ))]);
         // مفاتيح ملفات المرحلة: المعاينة و2D ترفع بأنواع غير اسمها
         $fileTypes = fn (string $k) => isset(ClientWorkflowService::LABELS[$k])
@@ -1089,8 +1108,12 @@ class ClientController extends Controller
     {
         $rows = $client->journeyStages()->get()->keyBy('stage');
         $stages = ClientJourneyStage::STAGES;
-        if ($blind) {
-            unset($stages['pricing'], $stages['boq']);
+        if (! (request()->user()?->seesOffer() ?? true)) {
+            unset($stages['pricing']);
+        }
+        $canBoq = (bool) request()->user()?->canBoq();
+        if ($blind && ! $canBoq) {
+            unset($stages['boq']);
         }
 
         return collect($stages)->map(fn (string $label, string $key) => [
@@ -1098,6 +1121,7 @@ class ClientController extends Controller
             'label' => $label,
             'completed_at' => $rows->get($key)?->completed_at?->format('Y-m-d'),
             'note' => $rows->get($key)?->note,
+            'boq_url' => $key === 'boq' && $canBoq ? route('clients.boq.show', $client) : null,
         ])->values()->all();
     }
 
@@ -1149,13 +1173,14 @@ class ClientController extends Controller
         $isAjax = ! $request->header('X-Inertia') && ($request->ajax() || $request->expectsJson());
         // CAD/3D files have no reliable MIME type, so journey-stage uploads check the extension instead
         $isStageFile = $this->isStageFileType($request->input('file_type'));
-        if ($request->user()->role === 'technical_office') {
+        if ($request->user()->hasRestriction('clients.profile.hidden')) {
             // يرفع على المرحلة التي يمسكها (وما دُمج فيها) فقط
             $types = app(ClientWorkflowService::class)->heldFileTypes($client, $request->user());
             abort_unless(in_array($request->input('file_type'), $types, true), 403, 'هذه المرحلة ليست مسؤوليتك');
             $isStageFile = true;
         }
         if ($isStageFile) {
+            $this->authorizeStage(array_search($request->input('file_type'), ClientWorkflowService::LABELS, true) ?: null, 'act');
             $this->authorizeStageOutputs($client, $request->input('file_type'));
         }
         // ملفات تبويب «متطلبات العميل» (فيديو/كروكي/صور/2d/3d)

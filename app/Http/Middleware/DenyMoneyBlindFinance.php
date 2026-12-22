@@ -6,10 +6,10 @@ use Closure;
 use Illuminate\Http\Request;
 use Symfony\Component\HttpFoundation\Response;
 
-/** يحجب عروض الأسعار والعقود والفواتير والمدفوعات عن الأدوار العمياء مالياً (User::isMoneyBlind) بغض النظر عن صلاحياتها. */
+/** عروض الأسعار بالصلاحية وحدها. يحجب العقود والفواتير والمدفوعات عن الأدوار العمياء مالياً (User::isMoneyBlind) بغض النظر عن صلاحياتها. */
 class DenyMoneyBlindFinance
 {
-    private const ROUTE_PATTERN = ['finance.price-quotes.*', 'finance.estimates.*', 'finance.invoices.*', 'finance.payments.*', 'finance.client-files.*', 'finance.government-invoices.*', 'work.contracts.*', 'finance.reports.client-statement'];
+    private const ROUTE_PATTERN = ['finance.estimates.*', 'finance.invoices.*', 'finance.payments.*', 'finance.client-files.*', 'finance.government-invoices.*', 'work.contracts.*', 'finance.reports.client-statement'];
 
     public function handle(Request $request, Closure $next): Response
     {
@@ -22,10 +22,10 @@ class DenyMoneyBlindFinance
             abort_if($client && $client->isReadOnlyFor($request->user()), 403);
         }
 
-        // المكتب الفني لا يدخل صفحات العملاء (مرفقاتها قد تضم عقوداً): يرى المعاينة والخامات من صفحته فقط
-        if ($request->user()?->role === 'technical_office' && $request->routeIs('clients.*')
+        // من لا يملك «فتح صفحة العميل» لا يدخل صفحات العملاء (مرفقاتها قد تضم عقوداً): يرى المعاينة والخامات من صفحته فقط
+        if ($request->user() && $request->user()->hasRestriction('clients.profile.hidden') && $request->routeIs('clients.*')
             // الرفع والملاحظة: الكنترولر يقصرهما على المرحلة التي يمسكها
-            && ! $request->routeIs('clients.workflow.start', 'clients.workflow.complete', 'clients.documents.upload', 'clients.workflow.note')) {
+            && ! $request->routeIs('clients.workflow.start', 'clients.workflow.complete', 'clients.documents.upload', 'clients.workflow.note', 'clients.boq.*')) {
             abort_unless($request->isMethod('GET') && $request->routeIs('clients.index', 'clients.show'), 403);
             $client = $request->route('client');
             $id = $client instanceof \App\Models\Client ? $client->id : $client;
@@ -33,7 +33,8 @@ class DenyMoneyBlindFinance
             return redirect($id ? "/technical-office/{$id}" : '/technical-office');
         }
 
-        abort_if($request->user()?->role === 'technical_office' && $request->routeIs('custodies.*'), 403);
+        // العهد كذلك: من قُيّد عن صفحة العميل لا يدخل صفحاتها
+        abort_if($request->user()?->hasRestriction('clients.profile.hidden') && $request->routeIs('custodies.*'), 403);
 
         return $next($request);
     }

@@ -71,6 +71,11 @@ class PriceQuoteController extends Controller
             'defaultColumns' => PriceQuoteCalculationService::defaultColumns(),
             'defaultTaxRate' => (float) \App\Models\ModuleSetting::get('estimation.default_tax_rate', 0),
             'defaultTaxMode' => (string) \App\Models\ModuleSetting::get('estimation.tax_mode', 'document'),
+            'canOffer3d' => (bool) auth()->user()?->canOffer3d(),
+            ...$this->sectionProps(),
+            'offerDefaults' => ! auth()->user()?->canOffer3d() ? [] : collect(['subtitle', 'city', 'project', 'duration', 'works_3d', 'works_interior', 'scope', 'payment', 'notes'])
+                ->mapWithKeys(fn ($k) => [$k => (string) \App\Models\ModuleSetting::get('quote3d.default_'.$k, '')])
+                ->all(),
         ]);
     }
 
@@ -109,6 +114,7 @@ class PriceQuoteController extends Controller
             'expiry_date' => $validated['expiry_date'] ?? null,
             'description' => $validated['description'] ?? null,
             'notes' => $validated['notes'] ?? null,
+            'offer' => auth()->user()?->canOffer3d() ? ($validated['offer'] ?? null) : null,
             'created_by' => auth()->id(),
             'import_source' => null,
             'import_legacy_id' => null,
@@ -267,6 +273,8 @@ class PriceQuoteController extends Controller
             'quote' => $this->serializeQuote($priceQuote),
             'clients' => $clients,
             'defaultColumns' => PriceQuoteCalculationService::defaultColumns(),
+            'canOffer3d' => (bool) auth()->user()?->canOffer3d(),
+            ...$this->sectionProps(),
         ]);
     }
 
@@ -309,6 +317,7 @@ class PriceQuoteController extends Controller
             'expiry_date' => $validated['expiry_date'] ?? null,
             'description' => $validated['description'] ?? null,
             'notes' => $validated['notes'] ?? null,
+            'offer' => auth()->user()?->canOffer3d() ? ($validated['offer'] ?? null) : $priceQuote->offer,
         ]);
 
         return redirect()->route('finance.price-quotes.show', $priceQuote)
@@ -399,6 +408,19 @@ class PriceQuoteController extends Controller
             'expiry_date' => 'nullable|date',
             'description' => 'nullable|string|max:2000',
             'notes' => 'nullable|string|max:2000',
+            'offer' => 'nullable|array',
+            'offer.subtitle' => 'nullable|string|max:200',
+            'offer.city' => 'nullable|string|max:200',
+            'offer.project' => 'nullable|string|max:200',
+            'offer.owner' => 'nullable|string|max:200',
+            'offer.area' => 'nullable|string|max:200',
+            'offer.duration' => 'nullable|string|max:200',
+            'offer.works_3d' => 'nullable|string|max:3000',
+            'offer.works_interior' => 'nullable|string|max:3000',
+            'offer.scope' => 'nullable|string|max:3000',
+            'offer.payment' => 'nullable|string|max:3000',
+            'offer.sections' => 'nullable|array',
+            'offer.sections.*' => 'nullable|string|max:3000',
         ]);
 
         $columns = $validated['columns'] ?? null;
@@ -447,6 +469,7 @@ class PriceQuoteController extends Controller
             'expiry_date' => $validated['expiry_date'] ?? null,
             'description' => $validated['description'] ?? null,
             'notes' => $validated['notes'] ?? null,
+            'offer' => $validated['offer'] ?? null,
         ];
     }
 
@@ -480,6 +503,7 @@ class PriceQuoteController extends Controller
             'expiry_date' => $q->expiry_date?->format('Y-m-d'),
             'description' => $q->description,
             'notes' => $q->notes,
+            'offer' => $q->offer,
             'created_at' => $q->created_at?->format('Y-m-d H:i'),
             'creator' => $q->creator ? ['name' => $q->creator->name] : null,
             'import_source' => $q->import_source,
@@ -517,6 +541,10 @@ class PriceQuoteController extends Controller
      */
     private function buildPriceQuoteExportPayload(PriceQuote $q): array
     {
+        // بدون صلاحية تصميم 3D يُعرض القالب العادي (دون مستخدم مسجّل كالبريد الآلي يبقى السلوك كما هو)
+        if (auth()->check() && ! auth()->user()->canOffer3d()) {
+            $q = $q->replicate()->forceFill(['offer' => null]);
+        }
         $columns = $q->columns;
         if ($columns === null || $columns === []) {
             $columns = $this->legacyExportColumns($q);
@@ -543,6 +571,9 @@ class PriceQuoteController extends Controller
             'client_address' => $q->client_address,
             'description' => $q->description,
             'notes' => $q->notes,
+            'offer' => $q->offer ?? [],
+            'offer_view' => $this->offerView($q),
+            'qt' => $this->quoteTexts(),
             'quote_date' => $q->quote_date?->format('Y-m-d'),
             'expiry_date' => $q->expiry_date?->format('Y-m-d'),
             'status' => $q->status,
@@ -557,6 +588,81 @@ class PriceQuoteController extends Controller
             'export_date' => now()->format('Y-m-d'),
             'export_columns' => $columns,
             'items' => $q->items ?? [],
+        ];
+    }
+
+    /** @return list<array{key:string,title:string,default_lines:string}> */
+    private function sectionDefs(): array
+    {
+        return array_values(array_filter((array) \App\Models\ModuleSetting::get('quote3d.custom_sections', []), fn ($d) => is_array($d) && isset($d['key'], $d['title'])));
+    }
+
+    private function sectionProps(): array
+    {
+        $u = auth()->user();
+
+        return ! $u?->canOffer3d() ? ['offerSections' => [], 'sectionPerms' => ['add' => false, 'edit' => false, 'delete' => false]] : [
+            'offerSections' => $this->sectionDefs(),
+            'sectionPerms' => collect(['add', 'edit', 'delete'])->mapWithKeys(fn ($a) => [$a => $u->canManageColumns('offer3d', $a)])->all(),
+        ];
+    }
+
+    /** يحفظ تعريف أقسام عرض 3D؛ كل إجراء (إضافة/تعديل/حذف) بصلاحيته. */
+    public function sections(Request $request)
+    {
+        abort_unless($request->user()?->canOffer3d(), 403);
+        $v = $request->validate([
+            'sections' => 'present|array|max:20',
+            'sections.*.key' => ['required', 'regex:/^s_[a-z0-9]{1,30}$/'],
+            'sections.*.title' => 'required|string|max:120',
+            'sections.*.default_lines' => 'nullable|string|max:3000',
+        ]);
+        $new = collect($v['sections'])->unique('key')->map(fn ($s) => ['key' => $s['key'], 'title' => trim($s['title']), 'default_lines' => (string) ($s['default_lines'] ?? '')])->values()->all();
+        foreach (\App\Support\Boq\BoqColumns::actions($this->sectionDefs(), $new, ['title', 'default_lines']) as $a) {
+            abort_unless($request->user()->canManageColumns('offer3d', $a), 403);
+        }
+        \App\Models\ModuleSetting::set('quote3d.custom_sections', $new);
+        \App\Models\ModuleSetting::forgetCache();
+
+        return response()->json(['sections' => $new]);
+    }
+
+    /** النصوص الثابتة لعرض السعر 3D (من إعدادات النظام، مفاتيح quote3d.*). */
+    private function quoteTexts(): array
+    {
+        $t = [];
+        foreach (['title', 'project_label', 'owner_label', 'area_label', 'description_title', 'works_3d_title', 'works_interior_title', 'scope_title', 'financial_title', 'cost_label', 'duration_prefix', 'duration_suffix', 'payment_title', 'notes_title', 'thanks', 'sign_left', 'sign_right'] as $k) {
+            $t[$k] = (string) \App\Models\ModuleSetting::get('quote3d.'.$k, '');
+        }
+
+        return $t;
+    }
+
+    /** بيانات جاهزة للعرض في قالب العرض الفني (قوائم مقسّمة بالأسطر، تاريخ عربي، إجمالي منسّق). */
+    private function offerView(PriceQuote $q): array
+    {
+        $o = $q->offer ?? [];
+        $lines = fn (?string $t): array => array_values(array_filter(array_map('trim', preg_split('/\R/u', (string) $t) ?: []), fn ($l) => $l !== ''));
+        $months = ['يناير', 'فبراير', 'مارس', 'أبريل', 'مايو', 'يونيو', 'يوليو', 'أغسطس', 'سبتمبر', 'أكتوبر', 'نوفمبر', 'ديسمبر'];
+        $d = $q->quote_date;
+        $total = (float) $q->total;
+        $cur = $q->currency ?? 'EGP';
+
+        return [
+            'subtitle' => trim((string) ($o['subtitle'] ?? '')),
+            'city' => trim((string) ($o['city'] ?? '')),
+            'date' => $d ? $d->day.' '.$months[$d->month - 1].' '.$d->year : '',
+            'project' => trim((string) ($o['project'] ?? '')),
+            'owner' => trim((string) ($o['owner'] ?? '')) ?: (string) $q->client_name,
+            'area' => trim((string) ($o['area'] ?? '')),
+            'duration' => trim((string) ($o['duration'] ?? '')),
+            'works_3d' => $lines($o['works_3d'] ?? null),
+            'works_interior' => $lines($o['works_interior'] ?? null),
+            'sections' => collect($this->sectionDefs())->map(fn ($d) => ['title' => $d['title'], 'lines' => $lines($o['sections'][$d['key']] ?? null)])->filter(fn ($s) => $s['lines'])->values()->all(),
+            'scope' => $lines($o['scope'] ?? null),
+            'payment' => $lines($o['payment'] ?? null),
+            'notes' => $lines($q->notes),
+            'total' => number_format($total, floor($total) == $total ? 0 : 2).' '.($cur === 'EGP' ? 'ج.م' : $cur),
         ];
     }
 

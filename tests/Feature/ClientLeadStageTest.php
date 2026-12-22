@@ -100,7 +100,7 @@ class ClientLeadStageTest extends TestCase
     public function pipeline_client_gets_default_status_and_plain_client_gets_none(): void
     {
         $this->userWith(['clients.view', 'clients.create']);
-        $base = ['name' => 'عميل', 'email' => 'a@example.com', 'status' => 'prospect'];
+        $base = ['name' => 'عميل', 'email' => 'a@example.com', 'status' => 'prospect', 'phone' => '+201000000020', 'unit_type' => 'شقة', 'unit_location' => 'التجمع', 'unit_finishing' => 'محارة', 'unit_area' => '150'];
 
         $this->post(route('clients.store'), $base + ['pipeline' => true], $this->headers())->assertRedirect();
         $this->assertSame($this->stage('new')->id, Client::where('email', 'a@example.com')->value('lead_status_id'));

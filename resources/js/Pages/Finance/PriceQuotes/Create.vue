@@ -3,13 +3,21 @@ import { Head, useForm } from '@inertiajs/vue3'
 import type { PQColumn } from '@/components/finance/PriceQuoteLineEditor.vue'
 import PriceQuoteLineEditor from '@/components/finance/PriceQuoteLineEditor.vue'
 import FormFeedbackSummary from '@/components/FormFeedbackSummary.vue'
+import OfferSectionsEditor from '@/components/finance/OfferSectionsEditor.vue'
+import { ref } from 'vue'
 
 const props = defineProps<{
+  canOffer3d?: boolean
   clients?: Array<{ id: number; name: string; email: string; phone: string | null; address: string | null }>
   defaultColumns: PQColumn[]
   defaultTaxRate?: number
   defaultTaxMode?: 'none' | 'document' | 'per_line'
+  offerDefaults?: Record<string, string>
+  offerSections?: Array<{ key: string; title: string; default_lines: string }>
+  sectionPerms?: { add: boolean; edit: boolean; delete: boolean }
 }>()
+const sectionDefs = ref(props.offerSections ?? [])
+const sectionPerms = props.sectionPerms ?? { add: false, edit: false, delete: false }
 
 function emptyStructuredRow(cols: PQColumn[]): Record<string, unknown> {
   const row: Record<string, unknown> = {}
@@ -38,7 +46,20 @@ const form = useForm({
   quote_date: new Date().toLocaleDateString('en-CA'),
   expiry_date: '',
   description: '',
-  notes: '',
+  notes: props.offerDefaults?.notes ?? '',
+  offer: {
+    subtitle: props.offerDefaults?.subtitle ?? '',
+    city: props.offerDefaults?.city ?? '',
+    project: props.offerDefaults?.project ?? '',
+    owner: '',
+    area: '',
+    duration: props.offerDefaults?.duration ?? '',
+    works_3d: props.offerDefaults?.works_3d ?? '',
+    works_interior: props.offerDefaults?.works_interior ?? '',
+    scope: props.offerDefaults?.scope ?? '',
+    payment: props.offerDefaults?.payment ?? '',
+    sections: Object.fromEntries((props.offerSections ?? []).map(d => [d.key, d.default_lines])) as Record<string, string>,
+  },
 })
 
 function submit() {
@@ -162,10 +183,51 @@ function submit() {
               @update:document-tax-rate="form.document_tax_rate = $event"
             />
 
+            <template v-if="canOffer3d">
+            <VDivider class="my-6" />
+
+            <h6 class="text-subtitle-1 font-weight-bold mb-4">
+              بيانات العرض الفني
+            </h6>
+            <VRow>
+              <VCol cols="12" md="6">
+                <AppTextField v-model="form.offer.subtitle" label="العنوان الفرعي" />
+              </VCol>
+              <VCol cols="12" md="6">
+                <AppTextField v-model="form.offer.project" label="المشروع" />
+              </VCol>
+              <VCol cols="12" md="3">
+                <AppTextField v-model="form.offer.city" label="المدينة" />
+              </VCol>
+              <VCol cols="12" md="3">
+                <AppTextField v-model="form.offer.owner" label="المالك (الافتراضي اسم العميل)" />
+              </VCol>
+              <VCol cols="12" md="3">
+                <AppTextField v-model="form.offer.area" label="مساحة الوحدة (م²)" />
+              </VCol>
+              <VCol cols="12" md="3">
+                <AppTextField v-model="form.offer.duration" label="مدة التنفيذ" />
+              </VCol>
+              <VCol cols="12" md="6">
+                <AppTextarea v-model="form.offer.works_3d" label="أعمال التصميمات ثلاثية الأبعاد (3D)" hint="كل سطر بند" persistent-hint rows="5" />
+              </VCol>
+              <VCol cols="12" md="6">
+                <AppTextarea v-model="form.offer.works_interior" label="أعمال التصميم الداخلي" hint="كل سطر بند" persistent-hint rows="5" />
+              </VCol>
+              <VCol cols="12" md="6">
+                <AppTextarea v-model="form.offer.scope" label="نطاق الأعمال" hint="كل سطر بند" persistent-hint rows="5" />
+              </VCol>
+              <VCol cols="12" md="6">
+                <AppTextarea v-model="form.offer.payment" label="طريقة السداد" hint="كل سطر بند" persistent-hint rows="5" />
+              </VCol>
+            </VRow>
+            <OfferSectionsEditor v-model="form.offer.sections" v-model:defs="sectionDefs" :perms="sectionPerms" class="mt-2" />
+            </template>
+
             <AppTextarea
               v-model="form.notes"
               class="mt-6"
-              label="ملاحظات داخلية"
+              label="ملاحظات (كل سطر بند)"
               rows="3"
             />
 

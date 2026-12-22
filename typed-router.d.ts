@@ -163,6 +163,13 @@ declare module 'vue-router/auto-routes' {
       Record<never, never>,
       | never
     >,
+    'clients-boq': RouteRecordInfo<
+      'clients-boq',
+      '/Clients/Boq',
+      Record<never, never>,
+      Record<never, never>,
+      | never
+    >,
     'clients-index': RouteRecordInfo<
       'clients-index',
       '/Clients/Index',
@@ -3039,6 +3046,12 @@ declare module 'vue-router/auto-routes' {
     'resources/js/Pages/Calendar.vue': {
       routes:
         | 'calendar'
+      views:
+        | never
+    }
+    'resources/js/Pages/Clients/Boq.vue': {
+      routes:
+        | 'clients-boq'
       views:
         | never
     }

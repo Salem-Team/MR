@@ -150,7 +150,7 @@ class ClientWorkflowHttpTest extends TestCase
     public function only_owner_may_upload_stage_file(): void
     {
         Storage::fake('public');
-        $owner = $this->user('site_engineer');
+        $owner = $this->user('designer_2d');
         $c = $this->client();
         $this->open($c, 'design2d', $owner);
         $url = route('clients.documents.upload', $c);

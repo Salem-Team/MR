@@ -31,13 +31,13 @@ class ClientOptionalEmailTest extends TestCase
     public function leads_can_be_saved_without_email(): void
     {
         foreach (['أ', 'ب'] as $name) {
-            $this->post(route('clients.store'), ['name' => $name, 'email' => '', 'status' => 'prospect'])
+            $this->post(route('clients.store'), ['name' => $name, 'email' => '', 'status' => 'prospect', 'phone' => '+201000000040', 'unit_type' => 'شقة', 'unit_location' => 'التجمع', 'unit_finishing' => 'محارة', 'unit_area' => '150'])
                 ->assertSessionHasNoErrors();
         }
         $this->assertSame(2, Client::query()->whereNull('email')->count());
 
         $client = Client::query()->whereNull('email')->first();
-        $this->put(route('clients.update', $client), ['name' => 'ج', 'email' => '', 'status' => 'prospect'])
+        $this->put(route('clients.update', $client), ['name' => 'ج', 'email' => '', 'status' => 'prospect', 'phone' => '+201000000040', 'unit_type' => 'شقة', 'unit_location' => 'التجمع', 'unit_finishing' => 'محارة', 'unit_area' => '150'])
             ->assertSessionHasNoErrors();
         $this->assertSame('ج', $client->refresh()->name);
     }
@@ -45,12 +45,12 @@ class ClientOptionalEmailTest extends TestCase
     #[Test]
     public function email_stays_required_for_portal_accounts(): void
     {
-        $this->post(route('clients.store'), ['name' => 'أ', 'status' => 'prospect', 'create_portal_account' => true])
+        $this->post(route('clients.store'), ['name' => 'أ', 'status' => 'prospect', 'phone' => '+201000000041', 'unit_type' => 'شقة', 'unit_location' => 'التجمع', 'unit_finishing' => 'محارة', 'unit_area' => '150', 'create_portal_account' => true])
             ->assertSessionHasErrors('email');
 
         $client = Client::create(['tenant_id' => auth()->user()->tenant_id, 'name' => 'ب', 'email' => 'portal@example.com', 'status' => 'active']);
         User::factory()->create(['role' => 'client', 'email' => 'portal@example.com', 'tenant_id' => $client->tenant_id]);
-        $this->put(route('clients.update', $client), ['name' => 'ب', 'email' => '', 'status' => 'active'])
+        $this->put(route('clients.update', $client), ['name' => 'ب', 'email' => '', 'status' => 'active', 'phone' => '+201000000042', 'unit_type' => 'شقة', 'unit_location' => 'التجمع', 'unit_finishing' => 'محارة', 'unit_area' => '150'])
             ->assertSessionHasErrors('email');
     }
 }

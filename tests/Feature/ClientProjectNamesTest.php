@@ -26,7 +26,7 @@ class ClientProjectNamesTest extends TestCase
         $this->actingAs($user, 'web');
 
         $this->post(route('clients.store'), [
-            'name' => 'عميل', 'email' => 'p@example.com', 'status' => 'prospect',
+            'name' => 'عميل', 'email' => 'p@example.com', 'status' => 'prospect', 'phone' => '+201000000050', 'unit_type' => 'شقة', 'unit_location' => 'التجمع', 'unit_finishing' => 'محارة', 'unit_area' => '150',
             'project_names' => ['A', 'B', ' A '],
         ], ['X-Inertia' => 'true', 'X-Inertia-Version' => 'test', 'Accept' => 'application/json', 'X-Requested-With' => 'XMLHttpRequest'])->assertRedirect();
 

@@ -67,7 +67,7 @@ class SystemSettingController extends Controller
 
             if ($f['type'] === 'bool') {
                 $normalized[$name] = $request->boolean($name);
-            } elseif ($f['type'] === 'string') {
+            } elseif (in_array($f['type'], ['string', 'text', 'textarea'], true)) {
                 $normalized[$name] = is_string($raw) ? trim($raw) : $raw;
             } else {
                 $normalized[$name] = ($nullable && $raw === '') ? null : $raw;
@@ -78,6 +78,8 @@ class SystemSettingController extends Controller
                 'int' => [$nullable ? 'nullable' : 'required', 'integer', ...$range],
                 'decimal' => [$nullable ? 'nullable' : 'required', 'numeric', ...$range],
                 'string' => ['required', 'string', 'max:20'],
+                'text' => [$nullable ? 'nullable' : 'required', 'string', 'max:255'],
+                'textarea' => [$nullable ? 'nullable' : 'required', 'string', 'max:20000'],
                 'select' => ['required', Rule::in(array_keys($f['options']))],
                 'multiselect' => ['present', 'array'],
             };

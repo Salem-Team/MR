@@ -79,6 +79,10 @@ class ClientsSuperadminCanAddEditDeleteTest extends TestCase
             'company' => 'شركة تيست',
             'email' => 'test-add-client@example.com',
             'phone' => '+966500000000',
+            'unit_type' => 'شقة',
+            'unit_location' => 'التجمع',
+            'unit_finishing' => 'محارة',
+            'unit_area' => '150',
             'address' => 'عنوان',
             'status' => 'active',
         ];
@@ -117,6 +121,11 @@ class ClientsSuperadminCanAddEditDeleteTest extends TestCase
             'name' => 'بعد التعديل',
             'company' => 'شركة محدثة',
             'email' => 'update-test@example.com',
+            'phone' => '+966500000009',
+            'unit_type' => 'شقة',
+            'unit_location' => 'التجمع',
+            'unit_finishing' => 'محارة',
+            'unit_area' => '150',
             'status' => 'active',
         ], $this->inertiaHeaders());
 

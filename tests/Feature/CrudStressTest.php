@@ -60,6 +60,10 @@ class CrudStressTest extends TestCase
                 'company' => "شركة {$i}",
                 'email' => "stress-{$i}@bulk-test.com",
                 'phone' => '+966500000000',
+                'unit_type' => 'شقة',
+                'unit_location' => 'التجمع',
+                'unit_finishing' => 'محارة',
+                'unit_area' => '150',
                 'address' => 'عنوان',
                 'status' => 'active',
             ], $this->inertiaHeaders());
@@ -110,7 +114,11 @@ class CrudStressTest extends TestCase
             $r = $this->post(route('clients.store'), [
                 'name' => "رابيد {$i}",
                 'email' => "rapid-{$i}@test.com",
-                'phone' => '+1',
+                'phone' => '+201000000070',
+                'unit_type' => 'شقة',
+                'unit_location' => 'التجمع',
+                'unit_finishing' => 'محارة',
+                'unit_area' => '150',
                 'address' => 'A',
                 'status' => 'active',
             ], $this->inertiaHeaders());
@@ -124,6 +132,11 @@ class CrudStressTest extends TestCase
             $updateResponse = $this->put(route('clients.update', $id), [
                 'name' => "رابيد محدث {$i}",
                 'email' => "rapid-{$i}@test.com",
+                'phone' => '+201000000071',
+                'unit_type' => 'شقة',
+                'unit_location' => 'التجمع',
+                'unit_finishing' => 'محارة',
+                'unit_area' => '150',
                 'status' => 'active',
             ], $this->inertiaHeaders());
             $this->assertTrue(in_array($updateResponse->status(), [200, 201, 302, 303], true), 'Update must return 2xx or redirect');

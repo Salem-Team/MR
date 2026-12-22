@@ -130,6 +130,11 @@ class ClientModuleTest extends TestCase
             'email' => 'newclient@test.com',
             'phone' => '+966500000000',
             'address' => 'عنوان تجريبي',
+            'phone' => '+966500000000',
+            'unit_type' => 'شقة',
+            'unit_location' => 'التجمع',
+            'unit_finishing' => 'محارة',
+            'unit_area' => '150',
             'status' => 'active',
         ];
 
@@ -138,6 +143,20 @@ class ClientModuleTest extends TestCase
 
         $response->assertRedirect();
         $this->assertDatabaseHas('clients', ['email' => 'newclient@test.com', 'name' => 'عميل تجريبي']);
+    }
+
+    #[Test]
+    public function store_client_requires_phone_and_unit_fields(): void
+    {
+        $admin = User::where('email', 'admin@demo.com')->first();
+        $admin->syncRoles([Role::where('slug', 'admin')->first()->id]);
+        $admin->clearPermissionSlugsCache();
+
+        $this->actingAs($admin, 'web');
+        $response = $this->post(route('clients.store'), ['name' => 'بدون بيانات', 'status' => 'active'], $this->inertiaHeaders());
+
+        $response->assertStatus(422);
+        $response->assertJsonValidationErrors(['phone', 'unit_type', 'unit_location', 'unit_finishing', 'unit_area']);
     }
 
     #[Test]
@@ -277,6 +296,11 @@ class ClientModuleTest extends TestCase
             'name' => 'Updated Name',
             'company' => 'Updated Company',
             'email' => 'original@test.com',
+            'phone' => '+966500000001',
+            'unit_type' => 'شقة',
+            'unit_location' => 'التجمع',
+            'unit_finishing' => 'محارة',
+            'unit_area' => '150',
             'status' => 'active',
         ];
 

@@ -209,12 +209,12 @@ if (! function_exists('system_format_payload_dates')) {
     /**
      * Recursively normalize ISO/date-like strings in payload to system datetime/date format.
      */
-    function system_format_payload_dates(mixed $data): mixed
+    function system_format_payload_dates(mixed $data, bool $keepDateOnly = false): mixed
     {
         if (is_array($data)) {
             $out = [];
             foreach ($data as $k => $v) {
-                $out[$k] = system_format_payload_dates($v);
+                $out[$k] = system_format_payload_dates($v, $keepDateOnly);
             }
 
             return $out;
@@ -229,8 +229,8 @@ if (! function_exists('system_format_payload_dates')) {
             return system_datetime($data);
         }
 
-        // Date only
-        if (preg_match('/^\d{4}-\d{2}-\d{2}$/', $data)) {
+        // Date only (kept as Y-m-d for Inertia props: <input type="date"> shows blank otherwise)
+        if (! $keepDateOnly && preg_match('/^\d{4}-\d{2}-\d{2}$/', $data)) {
             return system_date($data);
         }
 

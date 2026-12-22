@@ -75,6 +75,18 @@ const localPhone = ref(savedPhone.local)
 watch([dialCode, localPhone], () => { form.phone = fullPhone(dialCode.value, localPhone.value) })
 const country = computed(() => dialCountries.find(c => c.value === dialCode.value))
 
+// الرقم لا يتجاوز عدد أرقام الدولة (طول المثال بدون صفر البداية، +1 لو كُتب الصفر). المكتوب بـ + أو 00 دولي فلا يُقيّد.
+watch([localPhone, dialCode], () => {
+  const raw = localPhone.value.replace(/[٠-٩]/g, d => String(d.charCodeAt(0) - 0x0660))
+  if (/^\s*(\+|00)/.test(raw))
+    return
+  const digits = raw.replace(/\D/g, '')
+  const max = (country.value?.example.replace(/\D/g, '').length ?? 15) + (digits.startsWith('0') ? 1 : 0)
+  const limited = digits.slice(0, max)
+  if (limited !== localPhone.value)
+    localPhone.value = limited
+})
+
 const subStatuses = computed(() => props.lead_statuses?.find(s => s.id === form.lead_status_id)?.sub_statuses ?? [])
 watch(() => form.lead_status_id, () => { form.lead_sub_status_id = null })
 
@@ -114,7 +126,6 @@ const salesOptions = computed(() => {
 const steps = ['التواصل', 'المصدر والإسناد', 'تفاصيل العميل', 'المراجعة']
 const REVIEW = steps.length - 1
 const step = ref(0)
-const nameMissing = ref('')
 
 // خطوة كل حقل: للرجوع لأول خطأ يرجعه السيرفر
 const stepFields = [
@@ -148,9 +159,18 @@ const review = computed(() => {
   return rows.map((r, i) => ({ step: i, title: steps[i], rows: r.filter(([, v]) => v) }))
 })
 
+// حقول الخطوة الأولى الإجبارية: الاسم والهاتف وبيانات الوحدة الأربعة
+const requiredLabels: Record<string, string> = {
+  name: 'اسم العميل', phone: 'الهاتف', unit_type: 'نوع الوحدة', unit_location: 'مكان الوحدة', unit_finishing: 'حالة الوحدة', unit_area: 'مساحة الوحدة',
+}
+const missing = ref<Record<string, string>>({})
+
 function next() {
-  nameMissing.value = form.name.trim() ? '' : 'اسم العميل مطلوب'
-  if (step.value === 0 && nameMissing.value)
+  const f = form as any
+  missing.value = Object.fromEntries(Object.entries(requiredLabels)
+    .filter(([k]) => !String(f[k] ?? '').trim())
+    .map(([k, l]) => [k, `${l} مطلوب`]))
+  if (step.value === 0 && Object.keys(missing.value).length)
     return
   step.value++
 }
@@ -218,7 +238,7 @@ function submit() {
               v-model="form.name"
               label="اسم العميل *"
               placeholder="أدخل اسم العميل"
-              :error-messages="form.errors.name || nameMissing"
+              :error-messages="form.errors.name || missing.name"
             />
           </VCol>
           <VCol cols="12">
@@ -226,9 +246,9 @@ function submit() {
               v-model="localPhone"
               class="phone-field"
               type="tel"
-              label="الهاتف"
+              label="الهاتف *"
               :placeholder="country?.example"
-              :error-messages="form.errors.phone"
+              :error-messages="form.errors.phone || missing.phone"
             >
               <template #prepend-inner>
                 <VMenu max-height="320">
@@ -263,35 +283,35 @@ function submit() {
           <VCol cols="12" md="6">
             <AppCombobox
               v-model="form.unit_type"
-              label="نوع الوحدة"
+              label="نوع الوحدة *"
               :items="props.crm_options?.unit_type ?? []"
               clearable
-              :error-messages="form.errors.unit_type"
+              :error-messages="form.errors.unit_type || missing.unit_type"
             />
           </VCol>
           <VCol cols="12" md="6">
             <AppCombobox
               v-model="form.unit_location"
-              label="مكان الوحدة"
+              label="مكان الوحدة *"
               :items="locationOptions"
               clearable
-              :error-messages="form.errors.unit_location"
+              :error-messages="form.errors.unit_location || missing.unit_location"
             />
           </VCol>
           <VCol cols="12" md="6">
             <AppCombobox
               v-model="form.unit_finishing"
-              label="حالة الوحدة"
+              label="حالة الوحدة *"
               :items="props.crm_options?.unit_finishing ?? []"
               clearable
-              :error-messages="form.errors.unit_finishing"
+              :error-messages="form.errors.unit_finishing || missing.unit_finishing"
             />
           </VCol>
           <VCol cols="12" md="6">
             <AppTextField
               v-model="form.unit_area"
-              label="مساحة الوحدة"
-              :error-messages="form.errors.unit_area"
+              label="مساحة الوحدة *"
+              :error-messages="form.errors.unit_area || missing.unit_area"
             />
           </VCol>
           <VCol cols="12">
@@ -349,7 +369,7 @@ function submit() {
           <VCol cols="12" md="6">
             <AppSelect
               v-model="form.branch_id"
-              label="الفرع التابع له العميل *"
+              label="الفرع التابع له العميل"
               placeholder="اختر الفرع التابع له العميل"
               :items="branchOptions"
               :disabled="props.branch_selection_locked"

@@ -45,6 +45,7 @@ final class ApiV1ResourceLifecycleSmokeTest extends TestCase
         $client = $this->postJson('/api/v1/clients', [
             'name' => 'LC Client '.$suffix,
             'email' => 'lc-'.$suffix.'@example.test',
+            'phone' => '+201000000001', 'unit_type' => 'شقة', 'unit_location' => 'التجمع', 'unit_finishing' => 'محارة', 'unit_area' => '150',
             'status' => 'active',
         ]);
         $this->assertLessThan(500, $client->getStatusCode(), $client->getContent());

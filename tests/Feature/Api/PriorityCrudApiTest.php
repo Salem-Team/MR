@@ -120,6 +120,7 @@ class PriorityCrudApiTest extends TestCase
         $store = $this->postJson('/api/v1/clients', [
             'name' => 'API Client',
             'email' => 'api-client@test.com',
+            'phone' => '+201000000001', 'unit_type' => 'شقة', 'unit_location' => 'التجمع', 'unit_finishing' => 'محارة', 'unit_area' => '150',
             'status' => 'active',
         ]);
         $store->assertStatus(201);
@@ -131,6 +132,7 @@ class PriorityCrudApiTest extends TestCase
         $this->putJson("/api/v1/clients/{$clientId}", [
             'name' => 'API Client Updated',
             'email' => 'api-client@test.com',
+            'phone' => '+201000000001', 'unit_type' => 'شقة', 'unit_location' => 'التجمع', 'unit_finishing' => 'محارة', 'unit_area' => '150',
             'status' => 'active',
         ])->assertOk();
 

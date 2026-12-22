@@ -76,7 +76,7 @@ class CrmOptionsTest extends TestCase
         $client = $this->client('علاقات');
         $legacy = $this->client('قيمة قديمة');
         $option = CrmOption::where('type', 'lead_source')->where('name', 'علاقات')->firstOrFail();
-        $payload = fn (Client $c, array $extra) => $extra + ['name' => $c->name, 'email' => $c->email, 'status' => 'active'];
+        $payload = fn (Client $c, array $extra) => $extra + ['name' => $c->name, 'email' => $c->email, 'status' => 'active', 'phone' => '+201000000060', 'unit_type' => 'شقة', 'unit_location' => 'التجمع', 'unit_finishing' => 'محارة', 'unit_area' => '150'];
 
         $this->admin()->delete(self::BASE."/{$option->id}")->assertSessionHasErrors('name');
         $this->admin()->put(self::BASE."/{$option->id}", ['name' => 'معارف', 'sort_order' => 1, 'is_active' => false])->assertSessionHasNoErrors();

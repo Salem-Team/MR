@@ -848,6 +848,13 @@ Route::middleware(['auth:web', 'ensure.user.active'])->group(function () {
             ->name('notes.store')->middleware('can:clients.edit');
         Route::put('/{client}/journey/{stage}', [ClientController::class, 'updateJourneyStage'])
             ->name('journey.update')->middleware('can:clients.edit');
+        Route::controller(\App\Http\Controllers\ClientBoqController::class)->group(function () {
+            Route::get('/{client}/boq', 'show')->name('boq.show')->middleware('can:viewAny,App\Models\Client');
+            Route::put('/{client}/boq', 'update')->name('boq.update')->middleware('can:viewAny,App\Models\Client');
+            Route::get('/{client}/boq/export', 'export')->name('boq.export')->middleware('can:viewAny,App\Models\Client');
+            Route::put('/{client}/boq/columns', 'columns')->name('boq.columns')->middleware('can:viewAny,App\Models\Client');
+            Route::get('/{client}/boq/guide', 'guide')->name('boq.guide')->middleware('can:viewAny,App\Models\Client');
+        });
         Route::get('/{client}/export', [ClientController::class, 'exportClient'])->name('export-client')->middleware('can:clients.export');
         Route::get('/{client}', [ClientController::class, 'show'])->name('show');
         Route::get('/{client}/portal-password', [ClientController::class, 'portalPassword'])
@@ -1366,6 +1373,7 @@ Route::middleware(['auth:web', 'ensure.user.active'])->group(function () {
         Route::post('price-quotes/{price_quote}/convert-to-contract', [App\Http\Controllers\Finance\PriceQuoteController::class, 'convertToContract'])
             ->name('price-quotes.convert-to-contract')
             ->middleware('can:work.contracts.create');
+        Route::put('price-quote-sections', [App\Http\Controllers\Finance\PriceQuoteController::class, 'sections'])->name('price-quote-sections')->middleware('can:finance.price_quotes.view');
         Route::resource('price-quotes', App\Http\Controllers\Finance\PriceQuoteController::class)->middleware('can:finance.price_quotes.view');
     });
 

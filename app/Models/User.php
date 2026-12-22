@@ -37,20 +37,77 @@ class User extends Authenticatable
     /** مراحل رحلة العميل بالترتيب (دور المسؤول عن كل مرحلة). */
     public const WORKFLOW_ROLES = ['moderator', 'sales', 'site_engineer', 'owner_secretary', 'designer_2d', 'designer_3d', 'technical_office', 'accountant'];
 
-    /** أدوار لا ترى أي أرقام مالية. */
-    public function isMoneyBlind(): bool
+    /** المقايسة بالصلاحية لا بالدور؛ التعديل يشمل العرض. */
+    public function canBoq(string $action = 'view'): bool
     {
-        $blind = ['moderator', 'sales', 'site_engineer', 'owner_secretary', 'designer_2d', 'designer_3d', 'technical_office'];
-        if (in_array($this->role, $blind, true)) {
+        return $this->hasPermission('clients.boq.edit') || ($action === 'view' && $this->hasPermission('clients.boq.view'));
+    }
+
+    /** إجراء على مرحلة من رحلة العميل بالصلاحية؛ المراحل المضافة (غير الأساسية) تبقى بدورها فلا قيد هنا. */
+    public function canStage(string $key, string $action): bool
+    {
+        return ! isset(\App\Services\ClientWorkflowService::STAGES[$key]) || $this->hasPermission("clients.stage.$key.$action");
+    }
+
+    /** من يمسك المرحلة الأساسية: يملك صلاحية تنفيذها عبر دور أو تجاوز (الأدمن بصلاحية الواجهة الكاملة لا يدخل التوزيع التلقائي). */
+    public function scopeHoldingStagePermission($query, string $key)
+    {
+        $slug = "clients.stage.$key.act";
+        $override = fn ($granted) => fn ($q) => $q->selectRaw('1')->from('user_permission_overrides as upo')->join('permissions as pp', 'pp.id', '=', 'upo.permission_id')
+            ->whereColumn('upo.user_id', 'users.id')->where('pp.slug', $slug)->where('upo.granted', $granted);
+
+        return $query->where(fn ($q) => $q->whereExists(fn ($e) => $e->selectRaw('1')->from('user_role as ur')
+            ->join('role_permission as rp', 'rp.role_id', '=', 'ur.role_id')->join('permissions as pm', 'pm.id', '=', 'rp.permission_id')
+            ->whereColumn('ur.user_id', 'users.id')->where('pm.slug', $slug)->where('pm.is_active', true)->whereNull('pm.deleted_at'))
+            ->orWhereExists($override(true)))->whereNotExists($override(false))
+            // الأدمن يملك كل الصلاحيات لكن لا يدخل التوزيع التلقائي (كما كان بالدور)
+            ->whereNotIn('users.role', ['superadmin', 'admin'])->whereDoesntHave('roles', fn ($r) => $r->whereIn('slug', ['superadmin', 'admin']));
+    }
+
+    /** دليل الحسابات الداخلي بالصلاحية. */
+    public function canBoqGuide(): bool
+    {
+        return $this->hasPermission('clients.boq.guide');
+    }
+
+    /** إدارة أعمدة المقايسة/الدليل أو أقسام عرض 3D بالصلاحية (add|edit|delete). $scope: boq|boq_guide|offer3d */
+    public function canManageColumns(string $scope, string $action): bool
+    {
+        return $this->hasPermission([
+            'boq' => "clients.boq.columns.$action",
+            'boq_guide' => "clients.boq.guide.columns.$action",
+            'offer3d' => "finance.price_quotes.offer3d.sections.$action",
+        ][$scope]);
+    }
+
+    /** تصميم عرض السعر 3D بالصلاحية. */
+    public function canOffer3d(): bool
+    {
+        return $this->hasPermission('finance.price_quotes.offer3d');
+    }
+
+    /** عرض السعر بالصلاحية: من يملكها يراه ويمسك مراحله ولو كان دوره محجوباً مالياً. */
+    public function seesOffer(): bool
+    {
+        return ! $this->isMoneyBlind() || $this->hasPermission('finance.price_quotes.view');
+    }
+
+    /** قيود تُمنح من صفحة الأدوار (صلاحية سلبية): تسري إن حملها أي دور للمستخدم، ولا تسري على الأدمن. */
+    public function hasRestriction(string $slug): bool
+    {
+        // دور العمود users.role: قيده يسري حتى مع ربط آخر (كما كان قبل الصلاحيات)
+        if (! in_array($this->role, ['superadmin', 'admin'], true) && Role::withoutGlobalScopes()->where('slug', $this->role)
+            ->whereHas('permissions', fn ($q) => $q->where('slug', $slug))->exists()) {
             return true;
         }
-        // دور الرحلة المضاف من صفحة الأدوار يبقى users.role = employee/staff
-        if (! in_array($this->role, ['employee', 'staff'], true)) {
-            return false;
-        }
-        $lookup = $this->getRoleSlugLookup();
 
-        return ! isset($lookup['accountant']) && array_intersect_key($lookup, array_flip($blind)) !== [];
+        return $this->id !== null && ! $this->hasFullUiAccess() && in_array($slug, $this->getPermissionSlugs(), true);
+    }
+
+    /** لا يرى الأرقام المالية: من حمل قيد «إخفاء الأرقام». */
+    public function isMoneyBlind(): bool
+    {
+        return $this->hasRestriction('finance.figures.hidden');
     }
 
     /** الدور من users.role أو من الأدوار المضافة (user_role). */
@@ -336,8 +393,7 @@ class User extends Authenticatable
     /** مبيعات بلا دور إداري: يختفي عنه العميل بعد الاتفاق على المعاينة حتى يتعاقد. */
     public function isSalesOnly(): bool
     {
-        return ! $this->isSuperAdminOrAdmin() && ! $this->isBranchManager() && $this->hasRole('sales')
-            && ! $this->hasRole('manager') && ! $this->hasRole('moderator');
+        return ! $this->isPortalClient() && $this->hasRestriction('clients.own_only');
     }
 
     /** صفحة «العملاء» بصلاحيتها؛ صفحة «عميل محتمل» بصلاحية leads.view. */

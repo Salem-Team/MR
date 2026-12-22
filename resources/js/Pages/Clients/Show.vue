@@ -159,6 +159,7 @@ const props = defineProps<{
   workflow?: { steps: Array<{ key: string; label: string; role: string; last: boolean; file_type: string | null; can_upload?: boolean }>; stage_admin?: { roles: Array<{ value: string; title: string }>; removed: Array<{ key: string; label: string }> } | null; assignments: Array<{ stage: string; user: string | null; assigned_at: string | null; completed_at: string | null; sent?: boolean }>; offer_ready?: { quote: boolean; contract: boolean } | null; current_stage_label?: string | null; visit_at?: string | null; meeting?: { meeting_at?: string | null; cost_type?: string | null; notes?: string | null; can_record: boolean }; price3d?: { recorded: boolean; paid: boolean; amount: number | null; can_record: boolean }; visit_fee?: { recorded: boolean; confirmed: boolean; free: boolean; amount: number | null; can_record: boolean; can_waive: boolean } }
   visible_stages?: string[]
   can_workflow?: boolean
+  stage_permissions?: Record<string, string[]>
   can_start_journey?: boolean
   can_manage_workflow?: boolean
   can_assign?: boolean
@@ -1184,6 +1185,7 @@ async function toggleQualified(qualified: boolean) {
               :assignments="workflow?.assignments ?? []"
               :visible-stages="visible_stages ?? []"
               :can-workflow="can_workflow ?? false"
+              :stage-permissions="stage_permissions ?? {}"
               :can-start-journey="can_start_journey ?? false"
               :is-admin="can_manage_workflow ?? false"
               :users="sales_owners ?? []"

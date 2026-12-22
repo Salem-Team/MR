@@ -7,6 +7,7 @@ import { usePermission } from '@/composables/usePermission'
 import { assigneeIds } from '@/utils/assignees'
 import { formatDateTime, formatDateTimeSmart, toPickerDateTime } from '@/utils/date'
 import { whatsappHref } from '@/utils/phoneLinks'
+import { suggestStageIcons } from '@/utils/stageIconSuggestions'
 
 interface Step { key: string; label: string; icon?: string | null; role: string; last: boolean; file_type: string | null; file_types?: string[]; merged_keys?: string[]; can_upload?: boolean; role_title?: string | null }
 interface Assignment { stage: string; user: string | null; assigned_at: string | null; completed_at: string | null; sent?: boolean; returned?: boolean }
@@ -20,6 +21,7 @@ const props = defineProps<{
   assignments: Assignment[]
   visibleStages: string[]
   canWorkflow: boolean
+  stagePermissions?: Record<string, string[]>
   canStartJourney: boolean
   isAdmin: boolean
   users: Array<{ id: number; name: string }>
@@ -145,6 +147,10 @@ const completeData = () => {
 }
 
 const { hasAnyPermission } = usePermission()
+const canViewBoq = computed(() => hasAnyPermission(['clients.boq.view', 'clients.boq.edit']))
+const canViewGuide = computed(() => canViewBoq.value && hasAnyPermission(['clients.boq.guide']))
+// المراحل المضافة لا صلاحيات لها فلا تُقيَّد
+const stageCan = (key: string, action: string) => !props.stagePermissions?.[key] || props.stagePermissions[key].includes(action)
 const canOpenTechnicalOffice = computed(() => hasAnyPermission(['workflow.materials.manage', 'workflow.materials.view']))
 
 const reassignOpen = ref(false)
@@ -261,6 +267,18 @@ const priceText = computed(() => {
 const costTypes: Record<string, string> = { cost_plus: 'Cost Plus', boq: 'BOQ' }
 const visitInput = ref('')
 const locationInput = ref('')
+// يفتح جوجل مابس؛ بعد اختيار المكان ونسخ رابط المشاركة، يُلصق الرابط تلقائياً عند الرجوع للصفحة
+function pickOnMaps() {
+  window.open('https://www.google.com/maps', '_blank', 'noopener')
+  const onBack = async () => {
+    window.removeEventListener('focus', onBack)
+    try {
+      const t = (await navigator.clipboard.readText()).trim()
+      if (/^https?:\/\/(www\.)?(google\.[a-z.]+\/maps|maps\.app\.goo\.gl|goo\.gl\/maps)/i.test(t)) locationInput.value = t
+    } catch { /* clipboard denied: user pastes manually */ }
+  }
+  window.addEventListener('focus', onBack)
+}
 const locationOpen = ref(false)
 const openLocation = () => { locationInput.value = props.visitLocation ?? ''; error.value = ''; locationOpen.value = true }
 const saveLocation = () => post('visit-location', { visit_location: locationInput.value }, () => { locationOpen.value = false })
@@ -439,6 +457,22 @@ const removing = computed(() => stageDialog.value === 'delete' || stageDialog.va
 const stageTitle = computed(() => stageActions.find(a => a.mode === stageDialog.value)?.title ?? '')
 const stageForm = ref({ key: '', name: '', role: null as string | null, icon: '', merge_into: null as string | null })
 const order = ref<string[]>([])
+// أيقونات تناسب اسم المرحلة؛ بلا تطابق (أو بطلب المستخدم) تظهر القائمة كلها
+const showAllIcons = ref(false)
+const iconPicked = ref(false)
+const suggestedIcons = computed(() => suggestStageIcons(stageForm.value.name))
+const shownIcons = computed(() => showAllIcons.value || !suggestedIcons.value.length
+  ? iconChoices
+  : [...new Set([...suggestedIcons.value, stageForm.value.icon])])
+const pickIcon = (icon: string) => {
+  stageForm.value.icon = icon
+  iconPicked.value = true
+}
+// في الإضافة تُختار الأنسب تلقائياً ما دام المستخدم لم يختر بنفسه
+watch(suggestedIcons, ([best]) => {
+  if (stageDialog.value === 'add' && !iconPicked.value)
+    stageForm.value.icon = best ?? 'tabler-flag'
+})
 const stageName = (key: string) => props.steps.find(s => s.key === key)?.label ?? ''
 const isCustom = (key: string) => !props.steps.find(s => s.key === key)?.file_type
 const pickStage = (key: string) => {
@@ -449,6 +483,8 @@ const pickStage = (key: string) => {
 }
 const openStageDialog = (mode: StageMode) => {
   const selected = current.value?.key ?? 'data'
+  showAllIcons.value = false
+  iconPicked.value = false
   if (mode === 'add')
     stageForm.value = { key: '', name: '', role: null, icon: 'tabler-flag', merge_into: null }
   else
@@ -546,6 +582,19 @@ watch(() => openRow.value?.key, revealOpen)
       </VBtn>
     </div>
 
+    <!-- اختصارات ظاهرة في كل المراحل، وكل زر بصلاحيته -->
+    <div v-if="canViewBoq || canViewGuide || offerTabs?.length" class="d-flex flex-wrap gap-2">
+      <VBtn v-if="canViewBoq" variant="tonal" color="primary" prepend-icon="tabler-ruler-measure" @click="router.visit(`/leads/${clientId}/boq`)">
+        فتح المقايسة
+      </VBtn>
+      <VBtn v-if="canViewGuide" :href="`/leads/${clientId}/boq/guide?format=view`" target="_blank" rel="noopener" variant="tonal" color="warning" prepend-icon="tabler-lock">
+        دليل الحسابات
+      </VBtn>
+      <VBtn v-for="t in offerTabs" :key="t.value" variant="tonal" color="primary" :prepend-icon="t.icon" @click="emit('openTab', t.value)">
+        {{ t.label }}
+      </VBtn>
+    </div>
+
     <ol ref="strip" class="stages" aria-label="مراحل الرحلة">
       <li
         v-for="(r, i) in rows"
@@ -607,6 +656,7 @@ watch(() => openRow.value?.key, revealOpen)
               <template v-else-if="openRow.key === 'booking' && (canComplete || canSetLocation)">
                 <AppDateTimePicker v-if="canComplete" v-model="visitInput" :config="{ enableTime: true, dateFormat: 'Y-m-d H:i' }" aria-label="موعد المعاينة" placeholder="موعد المعاينة *" prepend-inner-icon="tabler-calendar-event" />
                 <VTextField v-model="locationInput" label="لوكيشن المعاينة (رابط خرائط أو عنوان)" :maxlength="2048" prepend-inner-icon="tabler-map-pin" hide-details />
+                <VBtn variant="tonal" size="small" prepend-icon="tabler-brand-google-maps" @click="pickOnMaps">اختيار من جوجل مابس</VBtn>
               </template>
 
               <template v-else-if="openRow.key === 'visit'">
@@ -809,11 +859,11 @@ watch(() => openRow.value?.key, revealOpen)
               </VBtn>
             </div>
 
-            <div v-if="openRow && current.key === openRow.key && (canWorkflow || isAdmin)" class="section d-flex flex-wrap gap-2">
-              <VBtn v-if="canWorkflow && prevStage" variant="outlined" color="primary" size="large" class="flex-grow-1 flex-sm-grow-0" prepend-icon="tabler-arrow-back-up" @click="askRewind(prevStage)">
+            <div v-if="openRow && current.key === openRow.key && (canWorkflow || isAdmin || !!stagePermissions?.[current.key]?.includes('reassign'))" class="section d-flex flex-wrap gap-2">
+              <VBtn v-if="canWorkflow && prevStage && stageCan(current.key, 'rewind')" variant="outlined" color="primary" size="large" class="flex-grow-1 flex-sm-grow-0" prepend-icon="tabler-arrow-back-up" @click="askRewind(prevStage)">
                 رجوع للمرحلة السابقة
               </VBtn>
-              <VBtn v-if="isAdmin" variant="outlined" color="primary" size="large" class="flex-grow-1 flex-sm-grow-0" prepend-icon="tabler-user-edit" @click="openReassign">
+              <VBtn v-if="isAdmin || !!stagePermissions?.[current.key]?.includes('reassign')" variant="outlined" color="primary" size="large" class="flex-grow-1 flex-sm-grow-0" prepend-icon="tabler-user-edit" @click="openReassign">
                 تغيير المسؤول
               </VBtn>
             </div>
@@ -904,7 +954,7 @@ watch(() => openRow.value?.key, revealOpen)
                 </div>
                 <div class="d-flex flex-wrap gap-1" role="group" aria-label="أيقونة المرحلة">
                   <VBtn
-                    v-for="ic in iconChoices"
+                    v-for="ic in shownIcons"
                     :key="ic"
                     :icon="ic"
                     size="small"
@@ -912,9 +962,12 @@ watch(() => openRow.value?.key, revealOpen)
                     :color="stageForm.icon === ic ? 'primary' : undefined"
                     :aria-label="ic.replace('tabler-', '')"
                     :aria-pressed="stageForm.icon === ic"
-                    @click="stageForm.icon = ic"
+                    @click="pickIcon(ic)"
                   />
                 </div>
+                <VBtn v-if="suggestedIcons.length" variant="text" size="small" class="mt-1" @click="showAllIcons = !showAllIcons">
+                  {{ showAllIcons ? 'المناسبة للمرحلة فقط' : 'كل الأيقونات' }}
+                </VBtn>
               </div>
             </template>
             <template v-else>
@@ -1016,6 +1069,7 @@ watch(() => openRow.value?.key, revealOpen)
       <VCard title="لوكيشن المعاينة">
         <VCardText class="d-flex flex-column gap-3">
           <VTextField v-model="locationInput" label="رابط خرائط أو عنوان *" :maxlength="2048" autofocus @keyup.enter="saveLocation" />
+          <VBtn variant="tonal" size="small" prepend-icon="tabler-brand-google-maps" @click="pickOnMaps">اختيار من جوجل مابس</VBtn>
           <VAlert v-if="error" type="error" variant="tonal" density="compact" role="alert">
             {{ error }}
           </VAlert>
@@ -1035,7 +1089,7 @@ watch(() => openRow.value?.key, revealOpen)
     <VDialog :model-value="!!notesFor" content-class="journey-overlay" max-width="480" @update:model-value="notesFor = null">
       <VCard :title="`ملاحظات: ${steps.find(x => x.key === notesFor)?.label ?? ''}`">
         <VCardText class="d-flex flex-column gap-3">
-          <VTextarea v-model="newNote" label="ملاحظة جديدة" rows="2" auto-grow :maxlength="2000" />
+          <VTextarea v-if="stageCan(notesFor ?? '', 'note')" v-model="newNote" label="ملاحظة جديدة" rows="2" auto-grow :maxlength="2000" />
           <VAlert v-if="error" type="error" variant="tonal" density="compact" role="alert">
             {{ error }}
           </VAlert>
@@ -1050,7 +1104,7 @@ watch(() => openRow.value?.key, revealOpen)
           </div>
         </VCardText>
         <VCardActions>
-          <VBtn color="primary" variant="elevated" :loading="busy" :disabled="!newNote.trim()" @click="saveNote">
+          <VBtn v-if="stageCan(notesFor ?? '', 'note')" color="primary" variant="elevated" :loading="busy" :disabled="!newNote.trim()" @click="saveNote">
             حفظ
           </VBtn>
           <VSpacer />

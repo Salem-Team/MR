@@ -21,7 +21,12 @@ class ClientDocument extends Model
         if (! $user?->isMoneyBlind()) {
             return [];
         }
-        return [ClientJourneyStage::STAGES['pricing'], ClientJourneyStage::STAGES['boq'], ClientWorkflowService::LABELS['offer']];
+
+        return array_values(array_filter([
+            $user->seesOffer() ? null : ClientJourneyStage::STAGES['pricing'],
+            $user->canBoq() ? null : ClientJourneyStage::STAGES['boq'],
+            $user->seesOffer() ? null : ClientWorkflowService::LABELS['offer'],
+        ]));
     }
 
     // Allowed MIME types

@@ -41,7 +41,8 @@ class ClientJourneyRolesTest extends TestCase
 
         $this->assertSame($designer->id, app(ClientWorkflowService::class)->assignee('design3d', $client)?->id);
         $this->assertTrue($designer->isMoneyBlind());
-        $this->assertFalse($this->user('employee', ['employee', 'designer_3d', 'accountant'])->isMoneyBlind());
+        // القيد يسري إن حمله أي دور (المحاسب لم يعد يلغيه)
+        $this->assertTrue($this->user('employee', ['employee', 'designer_3d', 'accountant'])->isMoneyBlind());
     }
 
     #[Test]
