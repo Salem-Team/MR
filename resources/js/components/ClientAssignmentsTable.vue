@@ -147,6 +147,8 @@ const completeData = () => {
 }
 
 const { hasAnyPermission } = usePermission()
+const canViewBoq = computed(() => hasAnyPermission(['clients.boq.view', 'clients.boq.edit']))
+const canViewGuide = computed(() => canViewBoq.value && hasAnyPermission(['clients.boq.guide']))
 // المراحل المضافة لا صلاحيات لها فلا تُقيَّد
 const stageCan = (key: string, action: string) => !props.stagePermissions?.[key] || props.stagePermissions[key].includes(action)
 const canOpenTechnicalOffice = computed(() => hasAnyPermission(['workflow.materials.manage', 'workflow.materials.view']))
@@ -577,6 +579,19 @@ watch(() => openRow.value?.key, revealOpen)
       </VMenu>
       <VBtn v-if="can.add" color="primary" prepend-icon="tabler-plus" class="ms-auto" @click="openStageDialog('add')">
         إضافة مرحلة
+      </VBtn>
+    </div>
+
+    <!-- اختصارات ظاهرة في كل المراحل، وكل زر بصلاحيته -->
+    <div v-if="canViewBoq || canViewGuide || offerTabs?.length" class="d-flex flex-wrap gap-2">
+      <VBtn v-if="canViewBoq" variant="tonal" color="primary" prepend-icon="tabler-ruler-measure" @click="router.visit(`/leads/${clientId}/boq`)">
+        فتح المقايسة
+      </VBtn>
+      <VBtn v-if="canViewGuide" :href="`/leads/${clientId}/boq/guide?format=view`" target="_blank" rel="noopener" variant="tonal" color="warning" prepend-icon="tabler-lock">
+        دليل الحسابات
+      </VBtn>
+      <VBtn v-for="t in offerTabs" :key="t.value" variant="tonal" color="primary" :prepend-icon="t.icon" @click="emit('openTab', t.value)">
+        {{ t.label }}
       </VBtn>
     </div>
 
