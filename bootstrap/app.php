@@ -76,6 +76,8 @@ return Application::configure(basePath: dirname(__DIR__))
 
         $middleware->validateCsrfTokens(except: [
             'api/*',
+            // An expired session (user still remembered) must not block logout with a 419; SameSite=Lax already stops cross-site POSTs.
+            'logout',
         ]);
 
         $middleware->alias([

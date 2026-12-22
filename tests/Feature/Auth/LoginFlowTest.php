@@ -124,6 +124,24 @@ final class LoginFlowTest extends TestCase
     }
 
     #[Test]
+    public function logout_works_with_stale_csrf_token_while_other_posts_stay_protected(): void
+    {
+        $this->postLogin('admin@demo.com', 'admin');
+        $this->assertAuthenticated();
+
+        // CSRF checks are skipped when env is "testing".
+        $this->app['env'] = 'production';
+
+        $this->from('/dashboard')->post('/login', ['_token' => 'stale'])
+            ->assertRedirect('/dashboard')
+            ->assertSessionHas('error');
+        $this->assertAuthenticated();
+
+        $this->from('/dashboard')->post('/logout', ['_token' => 'stale'])->assertRedirect('/login');
+        $this->assertGuest();
+    }
+
+    #[Test]
     #[DataProvider('roleLoginExpectedHomeProvider')]
     public function each_role_can_login_and_redirects_to_role_home(string $email, string $password, string $expectedPath): void
     {
