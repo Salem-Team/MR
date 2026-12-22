@@ -9,6 +9,7 @@ use App\Http\Traits\AuthorizesCrud;
 use App\Models\Branch;
 use App\Models\Client;
 use App\Models\ClientActivity;
+use App\Models\Contract;
 use App\Models\Project;
 use App\Models\ProjectAttachment;
 use App\Models\User;
@@ -21,6 +22,7 @@ use App\Support\Work\ProjectTeamHelper;
 use Illuminate\Database\QueryException;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
@@ -40,19 +42,7 @@ class ProjectController extends Controller
      */
     private function applyVisibilityScope($query, User $user): void
     {
-        if ($user->role === 'client') {
-            $clientId = $user->resolveLinkedClientId();
-            if (! $clientId) {
-                $query->whereRaw('1 = 0'); // no projects if no client record
-            } else {
-                $query->where('client_id', $clientId);
-            }
-        } elseif ($user->hasRestrictedWorkDataScope()) {
-            $query->where(function ($q) use ($user) {
-                $q->where('project_manager_id', $user->id)
-                    ->orWhereHas('teamMembers', fn ($q2) => $q2->where('user_id', $user->id));
-            });
-        }
+        $query->visibleTo($user);
     }
 
     public function index(Request $request): InertiaResponse
@@ -143,7 +133,10 @@ class ProjectController extends Controller
             $query->orderBy($sortable[$sortField], $sortDirection);
         }
 
-        $projects = $query->paginate($this->perPage($request, 15))->withQueryString();
+        // لـ«تحديد الكل» في القائمة (كسولة، حتى 500) قبل الترقيم
+        $filtered = clone $query;
+
+        $projects = $query->withExists('contracts')->paginate($this->perPage($request, 15))->withQueryString();
         $projects->through(function (Project $project) {
             $project->progress = $project->progressFromLoadedTasks();
 
@@ -209,6 +202,8 @@ class ProjectController extends Controller
             ->all();
 
         return Inertia::render('Work/Projects/Index', [
+            'all_ids' => Inertia::lazy(fn () => $filtered->limit(500)->pluck('projects.id')),
+            'canExport' => $user->can('work.projects.export'),
             'projects' => $projects,
             'stats' => $stats,
             'filters' => $request->only(['search', 'status', 'government_entity', 'city', 'branch_id', 'sort_by', 'sort_direction']),
@@ -226,7 +221,7 @@ class ProjectController extends Controller
         return StructuredListExportResponder::respond(
             $request,
             'projects',
-            ['search', 'status', 'government_entity', 'city', 'branch_id', 'sort_by', 'sort_direction'],
+            ['search', 'status', 'government_entity', 'city', 'branch_id', 'sort_by', 'sort_direction', 'ids'],
             'تقرير المشاريع',
             'جاري إعداد التقرير. ستتلقى إشعاراً عند الجاهزية لتحميله.',
         );
@@ -442,6 +437,14 @@ class ProjectController extends Controller
             ? 100
             : $project->progressFromLoadedTasks();
 
+        // مبالغ العقد (ومنها ميزانية المشروع) لمن له عرض العقود ويرى الأرقام
+        $user = auth()->user();
+        $seesMoney = $user->can('work.contracts.view') && ! $user->isMoneyBlind();
+        $contractQuery = $project->contracts()
+            ->when($user->role === 'client', fn ($q) => $q->where('client_id', $user->resolveLinkedClientId()));
+        $isContractProject = (clone $contractQuery)->exists();
+        $contract = $seesMoney ? $contractQuery->with('paymentSchedules', 'priceQuote:id', 'client:id')->latest('id')->first() : null;
+
         // تحليل المرفقات: كل مرفقات مهام المشروع مع عدد الزيارات وحالة "خلص"
         $attachmentsAnalysis = [];
         foreach ($project->tasks as $task) {
@@ -481,7 +484,7 @@ class ProjectController extends Controller
                 'renewal_reminder_date' => $project->renewal_reminder_date,
                 'renewal_note' => $project->renewal_note,
                 'renewal_reminded_at' => $project->renewal_reminded_at,
-                'budget' => $project->budget,
+                'budget' => $project->hidesBudgetFrom($user) ? null : $project->budget,
                 'currency' => $project->currency,
                 'project_manager' => $project->projectManager ? ['id' => $project->projectManager->id, 'name' => $project->projectManager->name] : null,
                 'team_members' => $project->teamMembers->map(fn ($u) => ['id' => $u->id, 'name' => $u->name, 'role' => $u->pivot->role]),
@@ -497,6 +500,10 @@ class ProjectController extends Controller
                 'created_at' => $project->created_at,
                 'updated_at' => $project->updated_at,
             ],
+            'isContractProject' => $isContractProject,
+            'contract' => $contract ? $this->contractPayload($contract, $user) : null,
+            // أسعار المقايسة لا تُرسل أصلاً لمن لا يملك عرضها
+            ...($isContractProject && $user->canBoq('view') ? ['projectBoq' => $this->boqPayload($project, $user)] : []),
             'taskStats' => $taskStats,
             'attachmentsAnalysis' => $attachmentsAnalysis,
             'can' => [
@@ -520,6 +527,8 @@ class ProjectController extends Controller
             ->get();
         $project->load(['teamMembers', 'attachments']);
 
+        $hideBudget = $project->hidesBudgetFrom($request->user());
+
         $projectData = [
             'id' => $project->id,
             'code' => $project->code,
@@ -531,7 +540,7 @@ class ProjectController extends Controller
             'status' => $project->status,
             'start_date' => $project->start_date,
             'end_date' => $project->end_date,
-            'budget' => $project->budget,
+            'budget' => $hideBudget ? null : $project->budget,
             'currency' => $project->currency,
             'project_manager_id' => $project->project_manager_id,
             'attachments' => $project->attachments->map(fn ($a) => [
@@ -574,6 +583,11 @@ class ProjectController extends Controller
         );
         unset($validated['attachments']);
         unset($validated['team_members']);
+
+        // مشروع العقد ميزانيته الإجمالية = قيمة العقد بلا رسوم/أتعاب؛ الفورم يحسبها صفراً
+        if (empty($validated['budget']['fees']) && empty($validated['budget']['honorarium']) && $project->contracts()->exists()) {
+            unset($validated['budget']);
+        }
 
         if (array_key_exists('renewal_reminder_date', $validated)) {
             $oldRenewal = $project->renewal_reminder_date?->toDateString();
@@ -719,6 +733,117 @@ class ProjectController extends Controller
         return redirect()
             ->route('work.projects.index')
             ->with('success', 'تم حذف المشروع بنجاح');
+    }
+
+    public function freezeBoq(Request $request, Project $project)
+    {
+        $this->ensureBoqAccess($project);
+
+        $boq = $project->client?->boq()->with('items')->first();
+        if (! $boq || $boq->items->isEmpty()) {
+            throw ValidationException::withMessages([
+                'boq' => $boq ? 'مقايسة العميل بلا بنود: أضف البنود ثم جمّد.' : 'لا توجد مقايسة للعميل: أنشئ المقايسة ثم جمّد.',
+            ]);
+        }
+
+        $project->boqs()->create([
+            'tenant_id' => $project->tenant_id,
+            'number' => $boq->number,
+            'issued_at' => $boq->issued_at,
+            'admin_pct' => $boq->admin_pct,
+            'vat_pct' => $boq->vat_pct,
+            'discount' => $boq->discount,
+            'total' => $boq->totals()['total'],
+            'items' => $boq->items->map->only(['group_no', 'group_name', 'code', 'sub_statement', 'description', 'unit', 'qty', 'unit_price', 'notes', 'extra'])->all(),
+            // التكلفة التقديرية للمشروع: تنتقل للنسخة الجديدة
+            'estimated_cost' => $project->boqs()->latest('id')->first()?->estimated_cost,
+            'frozen_by' => $request->user()->id,
+            'frozen_at' => now(),
+        ]);
+        $this->logBoq($project, 'تم تجميد المقايسة لمشروع: ');
+
+        return back()->with('success', 'تم تجميد المقايسة');
+    }
+
+    public function updateBoqCost(Request $request, Project $project)
+    {
+        $this->ensureBoqAccess($project);
+        $validated = $request->validate(['estimated_cost' => 'present|nullable|numeric|min:0|max:9999999999999']);
+
+        $snapshot = $project->boqs()->latest('id')->first();
+        if (! $snapshot) {
+            throw ValidationException::withMessages(['boq' => 'جمّد المقايسة أولاً.']);
+        }
+        $snapshot->update($validated);
+        $this->logBoq($project, 'تم تعديل التكلفة التقديرية لمشروع: ');
+
+        return back()->with('success', 'تم حفظ التكلفة التقديرية');
+    }
+
+    private function ensureBoqAccess(Project $project): void
+    {
+        $this->ensureProjectAccess($project);
+        abort_unless(auth()->user()->canBoq('view'), 403);
+        abort_unless($project->contracts()->exists(), 404);
+    }
+
+    private function logBoq(Project $project, string $message): void
+    {
+        // بلا مبالغ: سجل العميل يراه من لا يملك عرض المقايسة
+        if ($project->client_id) {
+            ClientActivity::log($project->client_id, auth()->id(), 'project_updated', $message.$project->name.' ('.$project->code.')', 'Project', $project->id);
+        }
+    }
+
+    /** @return array<string, mixed> */
+    private function boqPayload(Project $project, User $user): array
+    {
+        $snapshot = $project->boqs()->with('frozenBy:id,name')->latest('id')->first();
+
+        return [
+            'canFreeze' => $user->can('work.projects.boq_freeze'),
+            'snapshot' => $snapshot ? [
+                'number' => $snapshot->number,
+                'issued_at' => $snapshot->issued_at?->format('Y-m-d'),
+                'total' => $snapshot->total,
+                'estimated_cost' => $snapshot->estimated_cost,
+                'currency' => $project->currency,
+                'frozen_by' => $snapshot->frozenBy?->name,
+                'frozen_at' => $snapshot->frozen_at->format('Y-m-d'),
+                // الأعمدة المضافة محفوظة في النسخة ولا تُعرض
+                'items' => collect($snapshot->items)->map(fn ($item) => Arr::except($item, 'extra'))->values(),
+            ] : null,
+        ];
+    }
+
+    /** @return array<string, mixed> */
+    private function contractPayload(Contract $contract, User $user): array
+    {
+        $clientId = $contract->client_id;
+        $seesClient = $clientId && $user->can('viewAny', Client::class);
+
+        return [
+            'number' => $contract->contract_number,
+            'execution_type' => $contract->execution_type,
+            'fee_percent' => $contract->fee_percent !== null ? (float) $contract->fee_percent : null,
+            'value' => (float) $contract->value,
+            'currency' => $contract->currency,
+            'payment_schedules' => $contract->paymentSchedules->map(fn ($row) => [
+                'id' => $row->id,
+                'title' => $row->title,
+                'amount' => $row->amount !== null ? (float) $row->amount : null,
+                'due_date' => $row->due_date?->format('Y-m-d'),
+                'status' => $row->status,
+                'status_label' => $row->status_label,
+            ])->values(),
+            'links' => [
+                'contract' => route('work.contracts.show', $contract->id),
+                'price_quote' => $contract->priceQuote && $user->can('finance.price_quotes.view')
+                    ? route('finance.price-quotes.show', $contract->priceQuote->id) : null,
+                'boq' => $seesClient ? route('clients.boq.show', $clientId) : null,
+                'client' => $seesClient ? route('clients.show', $clientId) : null,
+            ],
+        ];
     }
 
     private function ensureProjectAccess(Project $project): void

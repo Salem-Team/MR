@@ -159,6 +159,7 @@ class SystemSettingController extends Controller
         return Inertia::render('SystemSettings/General', [
             'setting' => [
                 'reset_file_numbering_per_branch' => $perBranch,
+                'auto_create_project_from_contract' => (bool) $setting->auto_create_project_from_contract,
             ],
             'canEdit' => request()->user()?->can('settings.system.edit') ?? false,
             'tablesReady' => $tablesReady,
@@ -186,10 +187,14 @@ class SystemSettingController extends Controller
             'reset_file_numbering_per_branch.required' => 'قيمة إعداد الترقيم مطلوبة.',
         ]);
 
+        $values = ['reset_file_numbering_per_branch' => (bool) $validated['reset_file_numbering_per_branch']];
+        // طلب لا يحمل المفتاح لا يمسحه
+        if ($request->has('auto_create_project_from_contract')) {
+            $values['auto_create_project_from_contract'] = $request->boolean('auto_create_project_from_contract');
+        }
+
         $setting = SystemSetting::instance();
-        $setting->update([
-            'reset_file_numbering_per_branch' => (bool) $validated['reset_file_numbering_per_branch'],
-        ]);
+        $setting->update($values);
         SystemSetting::forgetCache();
 
         return back()->with('success', 'تم حفظ إعدادات النظام بنجاح.');

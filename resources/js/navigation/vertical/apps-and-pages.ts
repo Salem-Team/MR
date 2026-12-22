@@ -49,8 +49,7 @@ export default [
     title: 'إدارة العمل',
     icon: { icon: 'tabler-briefcase' },
     children: [
-      { title: 'المشاريع والمهام', isSection: true },
-      { title: 'المشاريع', to: '/work/projects', icon: { icon: 'tabler-folder' }, permission: 'work.projects.view' },
+      { title: 'المهام', isSection: true },
       { title: 'المهام', to: '/work/tasks', icon: { icon: 'tabler-checklist' }, permission: 'work.tasks.view' },
       { title: 'لوحة المهام المرئية', to: ROUTES.WORK_TASKS_KANBAN, icon: { icon: 'tabler-layout-kanban' }, permission: 'work.tasks.view' },
       { title: 'الخرائط الزمنية', to: '/work/roadmap', icon: { icon: 'tabler-map-pins' }, permission: 'work.roadmap.view', showIfHasRoadmapTasks: true },
@@ -207,6 +206,19 @@ export default [
       { title: 'الأصول والعهد', to: '/assets', icon: { icon: 'tabler-device-desktop' }, permission: 'assets.main.view' },
       { title: 'الموردون', to: '/inventory/supply?tab=suppliers', icon: { icon: 'tabler-building-store' }, permission: 'warehouses.suppliers.view' },
       { title: 'التقارير', to: '/inventory/reports', icon: { icon: 'tabler-report-analytics' }, permission: 'warehouses.reports.view' },
+    ],
+  },
+
+  // ─── 7. إدارة المشاريع ───────────────────────────────────────────────
+  {
+    title: 'إدارة المشاريع',
+    icon: { icon: 'tabler-building-skyscraper' },
+    children: [
+      { title: 'نظرة عامة', to: '/work/pm', icon: { icon: 'tabler-layout-dashboard' }, permission: 'work.projects.view' },
+      { title: 'المشاريع', to: '/work/projects', icon: { icon: 'tabler-folder' }, permission: 'work.projects.view' },
+      { title: 'التنفيذ والموارد', to: '/work/pm/execution', icon: { icon: 'tabler-tools' }, permission: 'work.projects.view' },
+      { title: 'التكاليف والمستندات', to: '/work/pm/costs', icon: { icon: 'tabler-report-money' }, permission: 'work.projects.view' },
+      { title: 'التقارير', to: '/work/pm/reports', icon: { icon: 'tabler-report-analytics' }, permission: 'work.projects.view' },
     ],
   },
 

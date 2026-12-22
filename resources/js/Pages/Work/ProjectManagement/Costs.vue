@@ -1,0 +1,205 @@
+<script setup lang="ts">
+import { ref } from 'vue'
+import { Head, Link } from '@inertiajs/vue3'
+import PmFormDialog from '@/components/work/PmFormDialog.vue'
+import type { PmField } from '@/components/work/PmFormDialog.vue'
+import PmPager from '@/components/work/PmPager.vue'
+import PmSelectionBar from '@/components/work/PmSelectionBar.vue'
+import { pmVisit, usePmSelection } from '@/components/work/usePmList'
+import type { Paged } from '@/components/work/usePmList'
+import DsEmptyState from '@/components/ds/DsEmptyState.vue'
+import PmTabs from '@/components/work/PmTabs.vue'
+import { formatAmount, openRow } from '@/components/work/projectStatus'
+import { formatDate } from '@/utils/date'
+
+const props = defineProps<{
+  tab: string
+  tabs: string[]
+  projectId: number | null
+  projectOptions: { id: number; name: string }[]
+  showActual?: boolean
+  showEstimate?: boolean
+  rows?: Paged<{ id: number; code: string; name: string; currency: string | null; contract: number | null; actual: number | null; estimate?: number | null; remaining?: number | null; spend_pct?: number | null }>
+  contracts?: Paged<{ id: number; number: string | null; subject: string | null; project: string | null; value: number; currency: string | null; status: string; end_date: string | null }>
+  documents?: Paged<{ id: number; name: string; size: string; project: string | null; uploader: string | null; date: string | null; view_url: string; download_url: string }>
+  canCreateExpense?: boolean
+  canCreateContract?: boolean
+  canExport?: boolean
+  canUpload?: boolean
+}>()
+
+const loading = ref(false)
+
+const filterProject = (id: number | null) => pmVisit({ project_id: id, page: null }, loading)
+const goTo = (page: number) => pmVisit({ page }, loading)
+const setPerPage = (perPage: number) => pmVisit({ per_page: perPage, page: null }, loading)
+
+const contractSelection = usePmSelection(() => props.contracts?.data.map(c => c.id) ?? [], () => `${props.tab}|${props.projectId}`)
+
+type Dialog = { title: string; url: string | ((d: Record<string, any>) => string); fields: PmField[]; initial: Record<string, any> }
+const dialog = ref<Dialog | null>(null)
+
+// القيم نفسها في نموذج المصروفات الأصلي
+const options = (map: Record<string, string>) => Object.entries(map).map(([id, name]) => ({ id, name }))
+const categories = options({ operating: 'مصروفات تشغيلية', administrative: 'مصروفات إدارية', marketing: 'مصروفات تسويقية', maintenance: 'مصروفات صيانة', travel: 'مصروفات سفر', other: 'مصروفات أخرى' })
+const currencies = options({ EGP: 'جنيه مصري (EGP)', USD: 'دولار أمريكي (USD)', EUR: 'يورو (EUR)', GBP: 'جنيه إسترليني (GBP)' })
+const expenseStatuses = options({ draft: 'مسودة', pending: 'قيد المراجعة', approved: 'موافق عليه', paid: 'مدفوعة', rejected: 'مرفوض' })
+
+const projectField = (): PmField => ({ key: 'project_id', label: 'المشروع', type: 'select', required: true, items: props.projectOptions })
+
+function addExpense() {
+  dialog.value = {
+    title: 'مصروف جديد',
+    url: '/finance/expenses',
+    fields: [
+      projectField(),
+      { key: 'category', label: 'الفئة', type: 'select', required: true, items: categories },
+      { key: 'description', label: 'الوصف', required: true, full: true },
+      { key: 'amount', label: 'المبلغ', type: 'number', required: true },
+      { key: 'currency', label: 'العملة', type: 'select', required: true, items: currencies },
+      { key: 'expense_date', label: 'تاريخ المصروف', type: 'date', required: true },
+      { key: 'status', label: 'الحالة', type: 'select', required: true, items: expenseStatuses },
+    ],
+    initial: { project_id: props.projectId, category: null, description: '', amount: null, currency: 'EGP', expense_date: new Date().toLocaleDateString('en-CA'), status: 'draft' },
+  }
+}
+
+function uploadDocument() {
+  dialog.value = {
+    title: 'رفع مستند',
+    url: d => `/work/projects/${d.project_id}/attachments`,
+    fields: [
+      projectField(),
+      { key: 'file', label: 'الملف', type: 'file', required: true, hint: 'PDF أو صورة أو Word أو Excel حتى 10 ميجابايت' },
+    ],
+    initial: { project_id: props.projectId, file: null },
+  }
+}
+</script>
+
+<template>
+  <Head title="التكاليف والمستندات" />
+  <div class="page-content-theme" dir="rtl">
+    <AppPageHeader title="التكاليف والمستندات" icon="tabler-report-money" />
+    <PmTabs group="costs" :active="tab" :only="tabs" />
+
+    <div class="d-flex flex-wrap align-center gap-3 mb-4">
+      <VAutocomplete
+        :model-value="projectId"
+        :items="projectOptions"
+        item-title="name"
+        item-value="id"
+        label="المشروع"
+        clearable
+        :loading="loading"
+        hide-details
+        class="flex-grow-1"
+        style="max-inline-size: 360px;"
+        @update:model-value="filterProject"
+      />
+      <VSpacer />
+      <VBtn v-if="tab === 'costs' && canCreateExpense" prepend-icon="tabler-plus" min-height="44" @click="addExpense">
+        مصروف جديد
+      </VBtn>
+      <VBtn v-if="tab === 'contracts' && canCreateContract" href="/work/contracts/create" prepend-icon="tabler-plus" min-height="44">
+        عقد جديد
+      </VBtn>
+      <VBtn v-if="tab === 'documents' && canUpload && projectOptions.length" prepend-icon="tabler-upload" min-height="44" @click="uploadDocument">
+        رفع مستند
+      </VBtn>
+    </div>
+
+    <VCard v-if="tab === 'costs'">
+      <VTable v-if="rows?.data.length" v-mobile-cards>
+        <thead>
+          <tr>
+            <th>المشروع</th>
+            <th v-if="showEstimate">التكلفة التقديرية</th>
+            <th>قيمة العقد / الميزانية</th>
+            <th v-if="showActual">الفعلي</th>
+            <template v-if="showEstimate && showActual"><th>الفرق</th><th>نسبة الصرف</th></template>
+          </tr>
+        </thead>
+        <tbody>
+          <tr v-for="r in rows.data" :key="r.id" class="cursor-pointer" @click="openRow($event, `/work/projects/${r.id}`)">
+            <td class="py-2">
+              <Link :href="`/work/projects/${r.id}`" class="font-weight-medium">{{ r.name }}</Link>
+              <div class="text-body-2 text-medium-emphasis">{{ r.code }}</div>
+            </td>
+            <td v-if="showEstimate" class="ds-currency text-no-wrap">
+              <span v-if="r.estimate === null" class="text-medium-emphasis">لم تُحدد</span>
+              <bdi v-else dir="ltr">{{ formatAmount(r.estimate ?? null, r.currency) }}</bdi>
+            </td>
+            <td class="ds-currency text-no-wrap"><bdi dir="ltr">{{ formatAmount(r.contract, r.currency) }}</bdi></td>
+            <td v-if="showActual" class="ds-currency text-no-wrap"><bdi dir="ltr">{{ formatAmount(r.actual, r.currency) }}</bdi></td>
+            <template v-if="showEstimate && showActual">
+              <td class="ds-currency text-no-wrap" :class="{ 'text-error': (r.remaining ?? 0) < 0 }">
+                <VIcon v-if="(r.remaining ?? 0) < 0" icon="tabler-alert-triangle" size="16" aria-label="تجاوز" />
+                <bdi dir="ltr">{{ formatAmount(r.remaining ?? null, r.currency) }}</bdi>
+              </td>
+              <td>
+                <VChip v-if="r.spend_pct != null" size="small" variant="tonal" :color="r.spend_pct > 100 ? 'error' : 'primary'" :prepend-icon="r.spend_pct > 100 ? 'tabler-alert-triangle' : 'tabler-percentage'">{{ r.spend_pct }}%{{ r.spend_pct > 100 ? ' · تجاوز' : '' }}</VChip>
+                <span v-else>—</span>
+              </td>
+            </template>
+          </tr>
+        </tbody>
+      </VTable>
+      <DsEmptyState v-else icon="tabler-folder-off" title="لا توجد مشاريع لعرضها" description="يُفتح المشروع عند توقيع العقد. امسح فلتر المشروع إن كان محدداً." />
+      <PmPager v-if="rows" :page="rows.current_page" :last-page="rows.last_page" :per-page="rows.per_page" :total="rows.total" @page="goTo" @per-page="setPerPage" />
+    </VCard>
+
+    <VCard v-else-if="tab === 'contracts'">
+      <PmSelectionBar
+        v-if="canExport && contracts"
+        :selected="contractSelection.selected.value"
+        :total="contracts.total"
+        export-url="/work/contracts/export"
+        :formats="[{ value: 'excel', title: 'تصدير Excel' }, { value: 'pdf', title: 'تصدير PDF' }]"
+        @select-all="contractSelection.selectAllMatching"
+        @clear="contractSelection.selected.value = []"
+      />
+      <VTable v-if="contracts?.data.length" v-mobile-cards>
+        <thead><tr><th v-if="canExport"><VCheckboxBtn :model-value="contractSelection.allSelected.value" aria-label="تحديد الصفحة" @update:model-value="contractSelection.togglePage" /></th><th>العقد</th><th>المشروع</th><th>القيمة</th><th>الحالة</th><th>ينتهي</th></tr></thead>
+        <tbody>
+          <tr v-for="c in contracts.data" :key="c.id" class="cursor-pointer" @click="openRow($event, `/work/contracts/${c.id}`)">
+            <td v-if="canExport" @click.stop><VCheckboxBtn :model-value="contractSelection.selected.value.includes(c.id)" :aria-label="`تحديد العقد ${c.number || c.id}`" @update:model-value="contractSelection.toggle(c.id)" /></td>
+            <td class="py-2">
+              <Link :href="`/work/contracts/${c.id}`" class="font-weight-medium">{{ c.number || `#${c.id}` }}</Link>
+              <div class="text-body-2 text-medium-emphasis">{{ c.subject }}</div>
+            </td>
+            <td>{{ c.project || '—' }}</td>
+            <td class="ds-currency text-no-wrap"><bdi dir="ltr">{{ formatAmount(c.value, c.currency) }}</bdi></td>
+            <td>{{ c.status }}</td>
+            <td class="text-no-wrap">{{ c.end_date ? formatDate(c.end_date) : '—' }}</td>
+          </tr>
+        </tbody>
+      </VTable>
+      <DsEmptyState v-else icon="tabler-file-off" title="لا توجد عقود مرتبطة بمشاريع" description="يظهر العقد هنا بعد ربطه بمشروع. امسح فلتر المشروع إن كان محدداً." />
+      <PmPager v-if="contracts" :page="contracts.current_page" :last-page="contracts.last_page" :per-page="contracts.per_page" :total="contracts.total" @page="goTo" @per-page="setPerPage" />
+    </VCard>
+
+    <VCard v-else>
+      <VTable v-if="documents?.data.length" v-mobile-cards>
+        <thead><tr><th>الملف</th><th>المشروع</th><th>الحجم</th><th>رفعه</th><th>التاريخ</th><th>الإجراءات</th></tr></thead>
+        <tbody>
+          <tr v-for="d in documents.data" :key="d.id">
+            <td class="text-break">{{ d.name }}</td>
+            <td>{{ d.project || '—' }}</td>
+            <td class="ds-number text-no-wrap"><bdi dir="ltr">{{ d.size }}</bdi></td>
+            <td>{{ d.uploader || '—' }}</td>
+            <td class="text-no-wrap">{{ d.date ? formatDate(d.date) : '—' }}</td>
+            <td>
+              <VBtn icon variant="text" size="44" :href="d.view_url" target="_blank" aria-label="عرض الملف"><VIcon icon="tabler-eye" /></VBtn>
+              <VBtn icon variant="text" size="44" :href="d.download_url" aria-label="تنزيل الملف"><VIcon icon="tabler-download" /></VBtn>
+            </td>
+          </tr>
+        </tbody>
+      </VTable>
+      <DsEmptyState v-else icon="tabler-files-off" title="لا توجد مستندات مرفقة بالمشاريع" description="ارفع الملفات من هنا أو من صفحة المشروع." />
+      <PmPager v-if="documents" :page="documents.current_page" :last-page="documents.last_page" :per-page="documents.per_page" :total="documents.total" @page="goTo" @per-page="setPerPage" />
+    </VCard>
+
+    <PmFormDialog v-if="dialog" v-bind="dialog" @close="dialog = null" />
+  </div>
+</template>

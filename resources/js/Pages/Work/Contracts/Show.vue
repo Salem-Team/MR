@@ -45,6 +45,7 @@ const props = defineProps<{
     created_at: string
     updated_at: string
     price_quote?: { id: number; quote_number: string } | null
+    project?: { id: number; code: string } | null
     payment_schedules?: ScheduleRow[]
     payment_schedule_total?: number
     payment_schedule_matches_value?: boolean
@@ -57,7 +58,7 @@ const props = defineProps<{
       download_url: string
     }>
   }
-  can?: { edit?: boolean }
+  can?: { activate?: boolean; open_project?: boolean; edit?: boolean }
 }>()
 
 const attachments = () => props.contract.attachments ?? []
@@ -304,6 +305,32 @@ function getActivityColor(action: string) {
   }
   return colors[action] || colors[action.split('_')[1]] || 'secondary'
 }
+
+const openingProject = ref(false)
+
+function openProject() {
+  router.post(`/work/contracts/${props.contract.id}/open-project`, {}, {
+    onStart: () => { openingProject.value = true },
+    onFinish: () => { openingProject.value = false },
+  })
+}
+
+const activating = ref(false)
+
+async function activateContract() {
+  if (!(await showConfirm({
+    title: 'تفعيل العقد',
+    message: 'هل تريد تفعيل هذا العقد؟',
+    confirmText: 'تفعيل',
+    cancelText: 'إلغاء',
+  })))
+    return
+  router.post(`/work/contracts/${props.contract.id}/activate`, {}, {
+    preserveScroll: true,
+    onStart: () => { activating.value = true },
+    onFinish: () => { activating.value = false },
+  })
+}
 </script>
 
 <template>
@@ -342,6 +369,43 @@ function getActivityColor(action: string) {
             </div>
           </div>
           <div class="d-flex gap-3 flex-wrap">
+            <VBtn
+              v-if="can?.activate"
+              variant="flat"
+              color="primary"
+              size="large"
+              prepend-icon="tabler-circle-check"
+              class="premium-btn"
+              :loading="activating"
+              :disabled="activating"
+              @click="activateContract"
+            >
+              تفعيل العقد
+            </VBtn>
+            <VBtn
+              v-if="can?.open_project"
+              variant="flat"
+              color="primary"
+              size="large"
+              prepend-icon="tabler-folder-plus"
+              class="premium-btn"
+              :loading="openingProject"
+              :disabled="openingProject"
+              @click="openProject"
+            >
+              فتح مشروع
+            </VBtn>
+            <VBtn
+              v-else-if="contract.project"
+              variant="tonal"
+              color="primary"
+              size="large"
+              prepend-icon="tabler-folder"
+              class="premium-btn"
+              @click="router.visit(`/work/projects/${contract.project.id}`)"
+            >
+              المشروع {{ contract.project.code }}
+            </VBtn>
             <VBtn
               variant="tonal"
               color="secondary"

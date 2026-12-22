@@ -57,8 +57,16 @@ const form = useForm({
   status: 'draft',
   description: '',
   terms: '',
+  execution_type: null as string | null,
+  fee_percent: null as number | null,
   attachments: [] as File[],
 })
+
+const executionTypeOptions = [
+  { value: null, title: 'بدون' },
+  { value: 'cost_plus', title: 'Cost Plus' },
+  { value: 'lump_sum', title: 'Lump Sum' },
+]
 
 const purposeOptions = [
   { value: 'template' as const, title: 'قالب داخلي', subtitle: 'بدون طرف محدد — للنسخ والتعديل لاحقاً', icon: 'tabler-template' },
@@ -395,6 +403,29 @@ function submit() {
                       variant="outlined"
                       class="premium-input"
                       :error-messages="form.errors.type"
+                    />
+                  </VCol>
+                  <VCol cols="12" md="4">
+                    <VSelect
+                      v-model="form.execution_type"
+                      :items="executionTypeOptions"
+                      label="نوع التنفيذ"
+                      variant="outlined"
+                      class="premium-input"
+                      :error-messages="form.errors.execution_type"
+                    />
+                  </VCol>
+                  <VCol v-if="form.execution_type === 'cost_plus'" cols="12" md="4">
+                    <VTextField
+                      v-model="form.fee_percent"
+                      type="number"
+                      min="0"
+                      max="100"
+                      step="0.01"
+                      label="نسبة الأتعاب %"
+                      variant="outlined"
+                      class="premium-input"
+                      :error-messages="form.errors.fee_percent"
                     />
                   </VCol>
                 </VRow>

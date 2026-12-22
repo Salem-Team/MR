@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { computed, watch } from 'vue'
 import { Head, router, useForm } from '@inertiajs/vue3'
 import FormDialogShell from '@/components/FormDialogShell.vue'
 
@@ -7,6 +8,7 @@ const props = defineProps<{
   items: Array<{ id: number; name: string; category: string; quantity: number; warehouse_id: number | null }>
   typeLabels: Record<string, string>
   clients: Array<{ id: number; name: string }>
+  projects: Array<{ id: number; name: string; client_id: number | null }>
 }>()
 
 const form = useForm({
@@ -15,6 +17,7 @@ const form = useForm({
   quantity: 1,
   warehouse_id: null as number | null,
   client_id: null as number | null,
+  project_id: null as number | null,
   cost_center: '',
   notes: '',
 })
@@ -27,6 +30,14 @@ const itemOptions = (props.items || []).map(i => ({
 }))
 const warehouseOptions = [{ title: '-- اختر --', value: null }, ...(props.warehouses || []).map(w => ({ title: w.name, value: w.id }))]
 const clientOptions = (props.clients || []).map(c => ({ title: c.name, value: c.id }))
+const projectOptions = computed(() => (props.projects || [])
+  .filter(p => !form.client_id || p.client_id === form.client_id)
+  .map(p => ({ title: p.name, value: p.id })))
+
+watch(() => form.client_id, () => {
+  if (!projectOptions.value.some(p => p.value === form.project_id))
+    form.project_id = null
+})
 </script>
 
 <template>
@@ -44,6 +55,14 @@ const clientOptions = (props.clients || []).map(c => ({ title: c.name, value: c.
         label="صرف إلى عميل / مشروع"
         required
         :error-messages="form.errors.client_id"
+      />
+      <AppSelect
+        v-if="form.type === 'out' && projects?.length"
+        v-model="form.project_id"
+        :items="projectOptions"
+        label="المشروع (اختياري)"
+        clearable
+        :error-messages="form.errors.project_id"
       />
       <AppTextField
         v-model="form.cost_center"

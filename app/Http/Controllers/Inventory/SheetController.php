@@ -166,9 +166,11 @@ class SheetController extends Controller
 
     // ───── الموردون ─────
 
-    public function suppliersExport()
+    public function suppliersExport(Request $request)
     {
-        $rows = Supplier::query()->orderBy('name')->get()->map(fn (Supplier $s) => [
+        $rows = Supplier::query()->orderBy('name')
+            ->when($request->filled('ids'), fn ($q) => $q->whereKey(array_map('intval', explode(',', (string) $request->query('ids')))))
+            ->get()->map(fn (Supplier $s) => [
             $s->name, $s->phone, $s->email, $s->contact_person, $s->category, $s->address, $s->notes, self::SUPPLIER_STATUS[$s->status] ?? $s->status,
         ])->all();
 
@@ -267,6 +269,7 @@ class SheetController extends Controller
         $query = StockMovement::query()->with(['item' => fn ($q) => $q->withTrashed(), 'warehouse:id,name', 'client:id,name', 'user:id,name'])
             ->orderByDesc('movement_date')->orderByDesc('id');
         StockMovementController::applyFilters($query, $request);
+        $query->when($request->filled('ids'), fn ($q) => $q->whereKey(array_map('intval', explode(',', (string) $request->query('ids')))));
         $labels = StockMovement::typeLabels();
         $rows = $query->get()->map(fn (StockMovement $m) => [
             $m->number, $m->movement_date?->format('Y-m-d H:i'), $m->item?->name, $m->warehouse?->name, $labels[$m->type] ?? $m->type,
