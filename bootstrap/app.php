@@ -39,6 +39,9 @@ return Application::configure(basePath: dirname(__DIR__))
             \App\Http\Middleware\SkipSessionForLightRoutes::class,
             \App\Http\Middleware\CacheUpResponse::class,
         ]);
+        $middleware->web(replace: [
+            \Illuminate\Foundation\Http\Middleware\ValidateCsrfToken::class => \App\Http\Middleware\VerifyCsrfToken::class,
+        ]);
         $middleware->web(append: [
             \App\Http\Middleware\DenyMoneyBlindFinance::class,
             \App\Http\Middleware\InitializeTenant::class,

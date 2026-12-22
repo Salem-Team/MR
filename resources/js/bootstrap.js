@@ -1,5 +1,6 @@
 // تقليل ضجيج الكونسول: إخفاء رسائل معروفة غير ضارة (Suspense، إضافات المتصفح، runtime.lastError)
 import axios from 'axios';
+import { XSRF_COOKIE_NAME, readXsrfTokenFromCookie } from '@/utils/xsrfHeaders'
 
 (function () {
   const origLog = console.log
@@ -61,19 +62,16 @@ import axios from 'axios';
 window.axios = axios
 
 window.axios.defaults.headers.common['X-Requested-With'] = 'XMLHttpRequest'
-// ضروري لإرسال كوكي الجلسة و XSRF-TOKEN مع كل طلب (تجنب 419)
+// ضروري لإرسال كوكي الجلسة وكوكي CSRF مع كل طلب (تجنب 419)
 window.axios.defaults.withCredentials = true
-// Axios يقرأ كوكي XSRF-TOKEN ويرسلها في هيدر X-XSRF-TOKEN تلقائياً
+// Axios (ومعه Inertia) يقرأ كوكي CSRF ويرسلها في هيدر X-XSRF-TOKEN تلقائياً
 window.axios.defaults.withXSRFToken = true
+window.axios.defaults.xsrfCookieName = XSRF_COOKIE_NAME
 
 // إرسال توكن CSRF من الكوكي إن لم يضفّه Axios (بعض الإصدارات)
-function getCsrf() {
-  const m = document.cookie.match(/XSRF-TOKEN=([^;]+)/)
-  return m ? decodeURIComponent(m[1]) : ''
-}
 window.axios.interceptors.request.use((config) => {
   if (typeof window !== 'undefined' && !config.headers['X-XSRF-TOKEN'])
-    config.headers['X-XSRF-TOKEN'] = getCsrf()
+    config.headers['X-XSRF-TOKEN'] = readXsrfTokenFromCookie()
 
   return config
 })
@@ -100,7 +98,7 @@ window.axios.interceptors.response.use(
     try {
       cfg.headers = cfg.headers || {}
       if (!cfg.headers['X-XSRF-TOKEN'])
-        cfg.headers['X-XSRF-TOKEN'] = getCsrf()
+        cfg.headers['X-XSRF-TOKEN'] = readXsrfTokenFromCookie()
     }
     catch (_) {}
     return window.axios.request(cfg)

@@ -32,7 +32,7 @@ function baseUrl() {
 }
 
 function xsrfFromResponse(res) {
-  const list = res.cookies && res.cookies['XSRF-TOKEN'];
+  const list = res.cookies && res.cookies['MR-XSRF-TOKEN'];
   if (!list || !list[0]) {
     return '';
   }
