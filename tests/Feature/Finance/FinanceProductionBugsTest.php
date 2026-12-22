@@ -2,13 +2,18 @@
 
 namespace Tests\Feature\Finance;
 
+use App\Models\Department;
+use App\Models\Finance\BankAccount;
 use App\Models\Finance\ChartOfAccount;
+use App\Models\Finance\Expense;
 use App\Models\Finance\FiscalPeriod;
 use App\Models\Finance\JournalEntry;
+use App\Models\Project;
 use App\Models\Role;
 use App\Models\Tenant;
 use App\Models\User;
 use Illuminate\Support\Facades\Cache;
+use Inertia\Testing\AssertableInertia as Assert;
 use PHPUnit\Framework\Attributes\Test;
 use Tests\TestCase;
 
@@ -50,5 +55,43 @@ class FinanceProductionBugsTest extends TestCase
         ])->assertRedirect(route('finance.journal-entries.index'))->assertSessionHasNoErrors();
 
         $this->assertSame($this->admin->id, JournalEntry::where('description', 'قيد يدوي')->sole()->created_by);
+    }
+
+    #[Test]
+    public function editing_an_expense_keeps_its_links_and_receipt(): void
+    {
+        $links = [
+            'account_id' => ChartOfAccount::where('account_code', '5200')->value('id'),
+            'bank_account_id' => BankAccount::create([
+                'tenant_id' => $this->tenant, 'account_name' => 'الأهلي', 'bank_name' => 'NBE',
+                'account_number' => '1', 'currency' => 'EGP', 'status' => 'active',
+            ])->id,
+            'project_id' => Project::create(['tenant_id' => $this->tenant, 'name' => 'برج', 'code' => 'PRJ-B-1', 'start_date' => now()])->id,
+            'department_id' => Department::create(['tenant_id' => $this->tenant, 'name' => 'الإدارة', 'code' => 'ADM'])->id,
+        ];
+        $base = [
+            'category' => 'operating', 'description' => 'مصروف', 'amount' => 50, 'currency' => 'EGP',
+            'expense_date' => now()->toDateString(), 'status' => 'draft', 'payment_method' => 'bank_transfer',
+        ];
+        $expense = Expense::create($base + $links + [
+            'tenant_id' => $this->tenant, 'created_by' => $this->admin->id, 'receipt_file' => 'receipts/a.pdf',
+        ]);
+
+        $this->get("/finance/expenses/{$expense->id}/edit")->assertOk()
+            ->assertInertia(function (Assert $page) use ($links) {
+                $page->component('Finance/Expenses/Edit', false)
+                    ->has('accounts')->has('bankAccounts', 1)->has('projects', 1)->has('departments', 1);
+                foreach ($links as $key => $id) {
+                    $page->where("expense.{$key}", $id);
+                }
+            });
+
+        // نفس ما ترسله صفحة التعديل دون اختيار ملف جديد
+        $this->put("/finance/expenses/{$expense->id}", $links + $base + ['receipt_file' => null])
+            ->assertSessionHasNoErrors();
+
+        $expense->refresh();
+        $this->assertSame($links, array_map('intval', $expense->only(array_keys($links))));
+        $this->assertSame('receipts/a.pdf', $expense->receipt_file);
     }
 }

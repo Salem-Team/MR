@@ -205,6 +205,10 @@ class ExpenseController extends Controller
     {
         $this->authorize('finance.expenses.edit');
         $validated = $request->validated();
+        // صفحة التعديل ترسل receipt_file فارغاً عند عدم اختيار ملف جديد
+        if (empty($validated['receipt_file'])) {
+            unset($validated['receipt_file']);
+        }
 
         // Get current fiscal period
         $fiscalPeriod = \App\Models\Finance\FiscalPeriod::getPeriodForDate($validated['expense_date'] ?? $expense->expense_date ?? now());
