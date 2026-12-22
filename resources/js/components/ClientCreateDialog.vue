@@ -369,7 +369,7 @@ function submit() {
           <VCol cols="12" md="6">
             <AppSelect
               v-model="form.branch_id"
-              label="الفرع التابع له العميل *"
+              label="الفرع التابع له العميل"
               placeholder="اختر الفرع التابع له العميل"
               :items="branchOptions"
               :disabled="props.branch_selection_locked"
