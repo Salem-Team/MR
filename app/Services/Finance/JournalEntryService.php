@@ -529,8 +529,7 @@ class JournalEntryService
         // Get fiscal period from trip date
         $fiscalPeriod = null;
         if ($trip->trip_date) {
-            $fiscalPeriod = \App\Models\Finance\FiscalPeriod::where('start_date', '<=', $trip->trip_date)
-                ->where('end_date', '>=', $trip->trip_date)
+            $fiscalPeriod = \App\Models\Finance\FiscalPeriod::covering($trip->trip_date)
                 ->where('status', 'Open')
                 ->first();
         }
@@ -590,8 +589,7 @@ class JournalEntryService
         ];
 
         $approvalDate = $custody->admin_approved_at ?? $custody->created_at ?? now();
-        $fiscalPeriod = \App\Models\Finance\FiscalPeriod::where('start_date', '<=', $approvalDate)
-            ->where('end_date', '>=', $approvalDate)
+        $fiscalPeriod = \App\Models\Finance\FiscalPeriod::covering($approvalDate)
             ->where('status', 'Open')
             ->first();
 
@@ -670,8 +668,7 @@ class JournalEntryService
         ];
 
         $settledAt = $custody->settled_at ?? now();
-        $fiscalPeriod = \App\Models\Finance\FiscalPeriod::where('start_date', '<=', $settledAt)
-            ->where('end_date', '>=', $settledAt)
+        $fiscalPeriod = \App\Models\Finance\FiscalPeriod::covering($settledAt)
             ->where('status', 'Open')
             ->first();
 
@@ -730,8 +727,7 @@ class JournalEntryService
         ];
 
         $issueDate = $creditNote->issue_date ?? now();
-        $fiscalPeriod = \App\Models\Finance\FiscalPeriod::where('start_date', '<=', $issueDate)
-            ->where('end_date', '>=', $issueDate)
+        $fiscalPeriod = \App\Models\Finance\FiscalPeriod::covering($issueDate)
             ->where('status', 'Open')
             ->first();
 
@@ -787,8 +783,7 @@ class JournalEntryService
         ];
 
         $entryDate = $pettyCash->reimbursed_at ?? $pettyCash->expense_date ?? now();
-        $fiscalPeriod = \App\Models\Finance\FiscalPeriod::where('start_date', '<=', $entryDate)
-            ->where('end_date', '>=', $entryDate)
+        $fiscalPeriod = \App\Models\Finance\FiscalPeriod::covering($entryDate)
             ->where('status', 'Open')
             ->first();
 
@@ -846,8 +841,7 @@ class JournalEntryService
         ];
 
         $entryDate = $request->disbursement_date ?? now();
-        $fiscalPeriod = \App\Models\Finance\FiscalPeriod::where('start_date', '<=', $entryDate)
-            ->where('end_date', '>=', $entryDate)
+        $fiscalPeriod = \App\Models\Finance\FiscalPeriod::covering($entryDate)
             ->where('status', 'Open')
             ->first();
 
@@ -904,8 +898,7 @@ class JournalEntryService
         ];
 
         $entryDate = now();
-        $fiscalPeriod = \App\Models\Finance\FiscalPeriod::where('start_date', '<=', $entryDate)
-            ->where('end_date', '>=', $entryDate)
+        $fiscalPeriod = \App\Models\Finance\FiscalPeriod::covering($entryDate)
             ->where('status', 'Open')
             ->first();
 

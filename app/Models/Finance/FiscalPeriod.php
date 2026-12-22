@@ -165,15 +165,20 @@ class FiscalPeriod extends Model
         Cache::forget(self::CACHE_KEY_PERIODS_LIST);
     }
 
+    /** مقارنة بالتاريخ فقط: وقت من اليوم الأخير للفترة يظل داخلها. */
+    public function scopeCovering($query, \DateTimeInterface|string $date)
+    {
+        $day = \Carbon\Carbon::parse($date)->toDateString();
+
+        return $query->whereDate('start_date', '<=', $day)->whereDate('end_date', '>=', $day);
+    }
+
     /**
      * Get current open period
      */
     public static function getCurrentPeriod(): ?self
     {
-        return self::where('status', 'Open')
-            ->where('start_date', '<=', now())
-            ->where('end_date', '>=', now())
-            ->first();
+        return self::where('status', 'Open')->covering(now())->first();
     }
 
     /**
@@ -183,7 +188,7 @@ class FiscalPeriod extends Model
     {
         $date = is_string($date) ? \Carbon\Carbon::parse($date) : \Carbon\Carbon::instance($date);
 
-        $covering = fn ($q) => $q->where('start_date', '<=', $date)->where('end_date', '>=', $date)->first();
+        $covering = fn ($q) => $q->covering($date)->first();
 
         // فترات أُنشئت من الكونسول بلا tenant_id تبقى صالحة كبديل
         return $covering(self::query())

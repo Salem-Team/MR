@@ -94,4 +94,14 @@ class FinanceProductionBugsTest extends TestCase
         $this->assertSame($links, array_map('intval', $expense->only(array_keys($links))));
         $this->assertSame('receipts/a.pdf', $expense->receipt_file);
     }
+
+    #[Test]
+    public function period_covers_its_last_day_at_any_time(): void
+    {
+        $this->travelTo(now()->endOfMonth()->setTime(15, 30));
+
+        $this->assertNotNull(FiscalPeriod::getPeriodForDate(now()));
+        $this->assertNotNull(FiscalPeriod::getCurrentPeriod());
+        $this->assertNull(FiscalPeriod::getPeriodForDate(now()->addDay()));
+    }
 }
