@@ -181,7 +181,7 @@ class JournalEntryController extends Controller
         $entry = $this->journalEntryService->createEntry([
             'entry_date' => $validated['entry_date'],
             'description' => $validated['description'],
-            'narration' => $validated['narration'],
+            'narration' => $validated['narration'] ?? null,
             'entry_type' => 'Manual',
             'fiscal_period_id' => $period->id,
             'created_by' => $request->user()->id,
@@ -339,7 +339,7 @@ class JournalEntryController extends Controller
             $journalEntry->update([
                 'entry_date' => $validated['entry_date'],
                 'description' => $validated['description'],
-                'narration' => $validated['narration'],
+                'narration' => $validated['narration'] ?? null,
                 'total_debit' => $totalDebit,
                 'total_credit' => $totalCredit,
             ]);
