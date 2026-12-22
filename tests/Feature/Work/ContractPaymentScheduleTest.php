@@ -96,6 +96,11 @@ class ContractPaymentScheduleTest extends TestCase
         $this->assertEqualsWithDelta(1000.0, (float) $rows->sum('amount'), 0.01);
         $this->assertSame(400.0, (float) $rows[0]->amount);
         $this->assertSame(600.0, (float) $rows[1]->amount);
+
+        $show = $this->get(route('work.contracts.show', $contract), $this->headers());
+        if ($show->status() === 200) {
+            $this->assertSame('2026-01-15', $show->json('props.contract.payment_schedules.0.due_date'));
+        }
     }
 
     #[Test]

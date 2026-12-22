@@ -304,7 +304,8 @@ class ClientBoqController extends Controller
         $seq = 1;
         foreach ($boq->items->groupBy('group_no') as $no => $items) {
             $name = $items[0]->group_name;
-            foreach ($trades[$norm($name)] ?? [''] as $sub) {
+            // unknown trade: fall back to the sub-statements typed on the BOQ rows
+            foreach ($trades[$norm($name)] ?? ($items->pluck('sub_statement')->filter()->unique()->values()->all() ?: ['']) as $sub) {
                 $vals = ['seq' => $seq++, 'account' => $name, 'cost_center' => $center, 'sub_statement' => $sub, 'expense_type' => '', 'source' => '', 'project_type' => $costPlus ? 'كوست بلس' : 'مقايسة',
                     'supervision_pct' => $boq->supervision_pct !== null ? (float) $boq->supervision_pct : '', 'boq_no' => $no, 'boq_name' => $name];
                 $rows[] = array_map(fn ($c) => $vals[$c['key']] ?? $c['default'], $cols);
