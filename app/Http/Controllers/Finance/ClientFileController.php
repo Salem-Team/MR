@@ -438,6 +438,7 @@ class ClientFileController extends Controller
 
         $costs = (float) \App\Models\CustodyExpense::whereHas('custody', fn ($q) => $q->where('client_file_id', $file->id))
             ->whereNull('custody_expenses.deleted_at')
+            ->where('custody_expenses.status', 'approved')
             ->sum('amount');
 
         return [

@@ -7,6 +7,7 @@ use App\Models\Client;
 use App\Models\Finance\BankAccount;
 use App\Models\Finance\ChartOfAccount;
 use App\Models\Finance\Reconciliation;
+use App\Services\Finance\BankMatchingService;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
 use Inertia\Response as InertiaResponse;
@@ -133,7 +134,35 @@ class ReconciliationController extends Controller
 
         $reconciliation->load(['reconciledBy', 'account', 'entity']);
 
+        $matching = app(BankMatchingService::class);
+        $statement = null;
+        if ($matching->accountId($reconciliation)) {
+            $lines = $matching->lines($reconciliation);
+            $movements = $matching->unmatchedMovements($reconciliation);
+            $unmatched = round((float) $lines->whereNull('journal_entry_line_id')->sum('amount'), 2);
+            $book = round((float) $movements->sum('amount'), 2);
+            $statement = [
+                'lines' => $lines->map(fn ($l) => [
+                    'id' => $l->id,
+                    'line_date' => $l->line_date->toDateString(),
+                    'description' => $l->description,
+                    'reference' => $l->reference,
+                    'amount' => (float) $l->amount,
+                    'matched' => $l->movement ? [
+                        'date' => $l->movement->journalEntry->entry_date->toDateString(),
+                        'entry_number' => $l->movement->journalEntry->entry_number,
+                        'description' => $l->movement->journalEntry->description,
+                    ] : null,
+                ])->values(),
+                'movements' => $movements,
+                'unmatched_statement' => $unmatched,
+                'unmatched_book' => $book,
+                'difference' => round($unmatched - $book, 2),
+            ];
+        }
+
         return Inertia::render('Finance/Reconciliations/Show', [
+            'statement' => $statement,
             'reconciliation' => [
                 'id' => $reconciliation->id,
                 'reconciliation_type' => $reconciliation->reconciliation_type,

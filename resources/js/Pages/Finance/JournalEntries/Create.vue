@@ -20,22 +20,28 @@ const form = useForm({
   description: '',
   narration: '',
   lines: [
-    { account_id: null, description: '', debit_amount: 0, credit_amount: 0, notes: '', line_order: 1, cost_center_id: null },
-    { account_id: null, description: '', debit_amount: 0, credit_amount: 0, notes: '', line_order: 2, cost_center_id: null },
-  ] as Array<{ account_id: number | null; description: string; debit_amount: number; credit_amount: number; notes: string; line_order: number; cost_center_id: number | null }>,
+    { account_id: null, description: '', debit_amount: 0, credit_amount: 0, notes: '', line_order: 1, cost_center_id: null, tax_rate: null, tax_amount: null },
+    { account_id: null, description: '', debit_amount: 0, credit_amount: 0, notes: '', line_order: 2, cost_center_id: null, tax_rate: null, tax_amount: null },
+  ] as Array<{ account_id: number | null; description: string; debit_amount: number; credit_amount: number; notes: string; line_order: number; cost_center_id: number | null; tax_rate: number | null; tax_amount: number | null }>,
 })
 
 const calculatedTotalDebit = computed(() => {
-  return form.lines.reduce((sum, line) => sum + (Number.parseFloat(String(line.debit_amount)) || 0), 0)
+  return form.lines.reduce((sum, line) => sum + (Number(line.debit_amount) || 0) + (Number(line.debit_amount) > 0 ? Number(line.tax_amount) || 0 : 0), 0)
 })
 
 const calculatedTotalCredit = computed(() => {
-  return form.lines.reduce((sum, line) => sum + (Number.parseFloat(String(line.credit_amount)) || 0), 0)
+  return form.lines.reduce((sum, line) => sum + (Number(line.credit_amount) || 0) + (Number(line.credit_amount) > 0 ? Number(line.tax_amount) || 0 : 0), 0)
 })
 
 const isBalanced = computed(() => {
   return Math.abs(calculatedTotalDebit.value - calculatedTotalCredit.value) < 0.01
 })
+
+// مبلغ السطر صافٍ، والضريبة تُضاف كسطر مستقل على حساب الضريبة عند الحفظ
+function applyTaxRate(line: any) {
+  if (line.tax_rate !== null && line.tax_rate !== '' && line.tax_rate !== undefined)
+    line.tax_amount = Math.round(((Number(line.debit_amount) || Number(line.credit_amount) || 0) * Number(line.tax_rate))) / 100
+}
 
 function addLine() {
   form.lines.push({
@@ -46,6 +52,8 @@ function addLine() {
     notes: '',
     line_order: form.lines.length + 1,
     cost_center_id: null,
+    tax_rate: null,
+    tax_amount: null,
   })
 }
 
@@ -75,6 +83,8 @@ function submit() {
     notes: line.notes,
     line_order: index + 1,
     cost_center_id: line.cost_center_id,
+    tax_rate: line.tax_rate || null,
+    tax_amount: line.tax_amount || null,
   }))
 
   form.transform(data => ({
@@ -170,6 +180,8 @@ function submit() {
                       <th>الوصف</th>
                       <th>مدين</th>
                       <th>دائن</th>
+                      <th>ضريبة %</th>
+                      <th>قيمة الضريبة</th>
                       <th>ملاحظات</th>
                       <th>مركز التكلفة</th>
                       <th v-if="props.canLineActions">
@@ -208,7 +220,7 @@ function submit() {
                           density="compact"
                           hide-details
                           :error-messages="form.errors[`lines.${index}.debit_amount`]"
-                          @update:model-value="line.credit_amount = 0"
+                          @update:model-value="line.credit_amount = 0; applyTaxRate(line)"
                         />
                       </td>
                       <td>
@@ -220,7 +232,33 @@ function submit() {
                           density="compact"
                           hide-details
                           :error-messages="form.errors[`lines.${index}.credit_amount`]"
-                          @update:model-value="line.debit_amount = 0"
+                          @update:model-value="line.debit_amount = 0; applyTaxRate(line)"
+                        />
+                      </td>
+                      <td style="min-inline-size: 90px;">
+                        <AppTextField
+                          v-model="line.tax_rate"
+                          type="number"
+                          step="0.01"
+                          min="0"
+                          max="100"
+                          density="compact"
+                          hide-details
+                          aria-label="ضريبة %"
+                          :error-messages="form.errors[`lines.${index}.tax_rate`]"
+                          @update:model-value="applyTaxRate(line)"
+                        />
+                      </td>
+                      <td style="min-inline-size: 110px;">
+                        <AppTextField
+                          v-model="line.tax_amount"
+                          type="number"
+                          step="0.01"
+                          min="0"
+                          density="compact"
+                          hide-details
+                          aria-label="قيمة الضريبة"
+                          :error-messages="form.errors[`lines.${index}.tax_amount`]"
                         />
                       </td>
                       <td>

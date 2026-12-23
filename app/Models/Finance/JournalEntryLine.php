@@ -20,12 +20,18 @@ class JournalEntryLine extends Model
         'line_order',
         'cost_center_id',
         'supplier_id',
+        'tax_rate',
+        'tax_amount',
+        'is_tax_line',
     ];
 
     protected $casts = [
         'debit_amount' => 'decimal:2',
         'credit_amount' => 'decimal:2',
         'line_order' => 'integer',
+        'tax_rate' => 'decimal:2',
+        'tax_amount' => 'decimal:2',
+        'is_tax_line' => 'boolean',
     ];
 
     /**
@@ -73,12 +79,38 @@ class JournalEntryLine extends Model
         return $this->credit_amount > 0;
     }
 
+    /** سياسة مركز التكلفة للحساب. قيود العكس تنسخ الأصل كما هو فلا تُفحص. */
+    private function assertCostCenterPolicy(): void
+    {
+        if ($this->exists && ! $this->isDirty(['account_id', 'cost_center_id'])) {
+            return;
+        }
+        $account = ChartOfAccount::find($this->account_id);
+        if (! $account || $this->journalEntry?->reference_type === 'journal_entry_reversal') {
+            return;
+        }
+        $error = match (true) {
+            $account->cost_center_policy === 'required' && ! $this->cost_center_id => 'مركز التكلفة إلزامي',
+            $account->cost_center_policy === 'not_accepted' && (bool) $this->cost_center_id => 'لا يقبل مركز تكلفة',
+            default => null,
+        };
+        if ($error) {
+            throw \Illuminate\Validation\ValidationException::withMessages([
+                'lines' => "الحساب {$account->account_code} - {$account->account_name}: {$error}",
+            ]);
+        }
+    }
+
     /**
      * Boot method to handle model events
      */
     protected static function boot()
     {
         parent::boot();
+
+        static::saving(function (self $line) {
+            $line->assertCostCenterPolicy();
+        });
 
         static::saved(function ($line) {
             // Recalculate journal entry totals when line is saved

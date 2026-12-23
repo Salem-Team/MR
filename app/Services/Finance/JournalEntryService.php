@@ -6,6 +6,7 @@ use App\Models\ClientFileInvoice;
 use App\Models\ClientFileInvoicePayment;
 use App\Models\Finance\FiscalPeriod;
 use App\Models\Custody;
+use App\Models\CustodyExpense;
 use App\Models\Finance\ChartOfAccount;
 use App\Models\Finance\CostCenter;
 use App\Models\Finance\CreditNote;
@@ -36,8 +37,13 @@ class JournalEntryService
         return DB::transaction(function () use ($data, $lines, $costCenterId) {
             $entry = JournalEntry::create($data);
 
+            // مركز المستند لا يُورَّث لحساب لا يقبل مراكز التكلفة
+            $noCenter = $costCenterId
+                ? ChartOfAccount::whereIn('id', array_column($lines, 'account_id'))->where('cost_center_policy', 'not_accepted')->pluck('id')->all()
+                : [];
+
             foreach ($lines as $line) {
-                $entry->lines()->create($line + ['cost_center_id' => $costCenterId]);
+                $entry->lines()->create($line + ['cost_center_id' => in_array($line['account_id'], $noCenter) ? null : $costCenterId]);
             }
 
             $entry->recalculateTotals();
@@ -552,8 +558,9 @@ class JournalEntryService
      * Create journal entry from custody (employee advance) when approved
      * Debit: عهدة موظفين (1300), Credit: النقدية (1100)
      */
-    public function createFromCustody(Custody $custody): JournalEntry
+    public function createFromCustody(Custody $custody, ?float $amount = null): JournalEntry
     {
+        $amount ??= (float) $custody->amount;
         $tid = $this->tenantIdFromModel($custody);
         $custodyAccount = $this->firstMatchingChartAccount(function (Builder $q) {
             $q->where('account_type', 'assets')
@@ -576,7 +583,7 @@ class JournalEntryService
             [
                 'account_id' => $custodyAccount->id,
                 'description' => 'عهدة '.$custody->code.' - '.$employeeName,
-                'debit_amount' => $custody->amount,
+                'debit_amount' => $amount,
                 'credit_amount' => 0,
                 'line_order' => 1,
             ],
@@ -584,7 +591,7 @@ class JournalEntryService
                 'account_id' => $cashAccount->id,
                 'description' => 'صرف عهدة '.$custody->code,
                 'debit_amount' => 0,
-                'credit_amount' => $custody->amount,
+                'credit_amount' => $amount,
                 'line_order' => 2,
             ],
         ];
@@ -613,7 +620,8 @@ class JournalEntryService
      */
     public function createCustodySettlementEntry(Custody $custody): ?JournalEntry
     {
-        $amount = (float) $custody->total_expenses;
+        // المعتمد فردياً رُحّل وقت اعتماده؛ يبقى القديم غير المرحّل
+        $amount = round((float) $custody->total_expenses - (float) $custody->approvedExpenses()->whereNotNull('journal_entry_id')->sum('amount'), 2);
         if ($amount <= 0) {
             return null;
         }
@@ -640,7 +648,7 @@ class JournalEntryService
         // سطر مصروف لكل مركز تكلفة: مركز المصروف وإلا مركز العهدة
         $custodyCenter = $this->costCenterFor($custody);
         $byCenter = [];
-        foreach ($custody->expenses()->get() as $item) {
+        foreach ($custody->approvedExpenses()->whereNull('journal_entry_id')->get() as $item) {
             $key = (int) ($this->costCenterFor($item) ?? $custodyCenter);
             $byCenter[$key] = ($byCenter[$key] ?? 0) + (float) $item->amount;
         }
@@ -684,6 +692,82 @@ class JournalEntryService
             'created_by' => auth()->id() ?? $custody->settled_by_manager ?? $custody->settled_by_accountant ?? 1,
             'fiscal_period_id' => $fiscalPeriod?->id,
         ], $lines, $custodyCenter);
+    }
+
+    /** مصروف عهدة معتمد: مدين المصروفات (5200) / دائن عهد الموظفين (1300). */
+    public function createCustodyExpenseEntry(CustodyExpense $expense): JournalEntry
+    {
+        $custody = $expense->custody;
+        $tid = $this->tenantIdFromModel($custody);
+        $custodyAccount = $this->resolveCustodyAccount($tid);
+        $expenseAccount = $this->firstMatchingChartAccount(function (Builder $q) {
+            $q->where('account_type', 'expenses')->where('account_code', 'like', '5200%');
+        }, $tid);
+        if (! $custodyAccount || ! $expenseAccount) {
+            throw new \Exception('يجب إعداد حسابي عهدة الموظفين (1300) والمصروفات العامة (5200) في دليل الحسابات');
+        }
+        $description = 'مصروف عهدة '.$custody->code.' - '.$expense->description;
+
+        return $this->createEntry([
+            'entry_date' => $expense->expense_date,
+            'description' => $description,
+            'narration' => 'قيد تلقائي من اعتماد مصروف العهدة',
+            'reference_type' => CustodyExpense::class,
+            'reference_id' => $expense->id,
+            'entry_type' => 'Adjustment',
+            'status' => 'draft',
+            'created_by' => auth()->id() ?? $expense->created_by ?? 1,
+            'fiscal_period_id' => \App\Models\Finance\FiscalPeriod::covering($expense->expense_date)->where('status', 'Open')->value('id'),
+        ], [
+            ['account_id' => $expenseAccount->id, 'description' => $description, 'debit_amount' => $expense->amount, 'credit_amount' => 0, 'line_order' => 1,
+                'cost_center_id' => $this->costCenterFor($expense) ?? $this->costCenterFor($custody)],
+            ['account_id' => $custodyAccount->id, 'description' => $description, 'debit_amount' => 0, 'credit_amount' => $expense->amount, 'line_order' => 2,
+                'cost_center_id' => null],
+        ]);
+    }
+
+    /**
+     * رد متبقي العهدة للخزينة/البنك الذي صُرفت منه عند التسوية.
+     * المتبقي دفترياً = المصروف للموظف بقيود مرحّلة + المحصّل من العملاء - المصروفات المعتمدة.
+     */
+    public function createCustodyReturnEntry(Custody $custody): ?JournalEntry
+    {
+        $disbursements = JournalEntry::where('reference_type', Custody::class)
+            ->where('reference_id', $custody->id)
+            ->where('status', 'posted')
+            ->where('narration', 'قيد تلقائي من اعتماد العهدة')
+            ->with('lines')
+            ->orderBy('id')
+            ->get();
+        $leftover = round((float) $disbursements->sum('total_debit') + (float) $custody->collected_amount - (float) $custody->total_expenses, 2);
+        if ($leftover <= 0) {
+            return null;
+        }
+
+        $tid = $this->tenantIdFromModel($custody);
+        $custodyAccount = $this->resolveCustodyAccount($tid);
+        $cashAccountId = $disbursements->last()?->lines->firstWhere('credit_amount', '>', 0)?->account_id
+            ?? $this->resolveDefaultCashAccount($tid)?->id;
+        if (! $custodyAccount || ! $cashAccountId) {
+            throw new \Exception('يجب إعداد حساب عهدة موظفين (1300) وحساب نقدي في دليل الحسابات');
+        }
+        $description = 'رد متبقي العهدة '.$custody->code;
+        $settledAt = $custody->settled_at ?? now();
+
+        return $this->createEntry([
+            'entry_date' => $settledAt,
+            'description' => $description,
+            'narration' => 'قيد تلقائي من رد متبقي العهدة',
+            'reference_type' => Custody::class,
+            'reference_id' => $custody->id,
+            'entry_type' => 'Adjustment',
+            'status' => 'draft',
+            'created_by' => auth()->id() ?? $custody->settled_by_manager ?? 1,
+            'fiscal_period_id' => \App\Models\Finance\FiscalPeriod::covering($settledAt)->where('status', 'Open')->value('id'),
+        ], [
+            ['account_id' => $cashAccountId, 'description' => $description, 'debit_amount' => $leftover, 'credit_amount' => 0, 'line_order' => 1],
+            ['account_id' => $custodyAccount->id, 'description' => $description, 'debit_amount' => 0, 'credit_amount' => $leftover, 'line_order' => 2],
+        ]);
     }
 
     /**

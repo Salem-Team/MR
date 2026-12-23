@@ -27,11 +27,17 @@ class CustodyExpense extends Model
         'created_by',
         'government_invoice_id',
         'cost_center_id',
+        'status',
+        'rejection_reason',
+        'approved_by',
+        'approved_at',
+        'journal_entry_id',
     ];
 
     protected $casts = [
         'amount' => 'decimal:2',
-        'expense_date' => 'date',
+        'expense_date' => 'date:Y-m-d',
+        'approved_at' => 'datetime',
         'billed_to_client' => 'boolean',
         'invoice_item_index' => 'integer',
         'documents' => 'array', // JSON array of document paths

@@ -159,6 +159,32 @@ class Project extends Model
         return $this->hasMany(ProjectBoq::class);
     }
 
+    public const BOQ_CATEGORY_PREFIX = 'مقايسة: ';
+
+    /** بنود مقايسة المشروع كأنواع مصروف: أحدث نسخة مجمدة، وإلا مقايسة العميل الحالية. */
+    public function boqCategories(): array
+    {
+        $items = $this->boqs->sortByDesc('id')->first()?->items
+            ?? $this->client?->boq?->items->toArray()
+            ?? [];
+
+        return array_values(array_unique(array_map(
+            fn (array $i) => mb_substr(self::BOQ_CATEGORY_PREFIX.trim(($i['code'] ?? '').' '.($i['description'] ?? '')), 0, 255),
+            $items,
+        )));
+    }
+
+    /** يقبل فئة المقايسة فقط إذا كانت من بنود المشروع المختار. */
+    public static function boqCategoryRule(mixed $projectId): \Closure
+    {
+        return function (string $attribute, mixed $value, \Closure $fail) use ($projectId): void {
+            if (str_starts_with((string) $value, self::BOQ_CATEGORY_PREFIX)
+                && ! in_array($value, self::find((int) $projectId)?->boqCategories() ?? [], true)) {
+                $fail('بند المقايسة المختار لا يتبع هذا المشروع.');
+            }
+        };
+    }
+
     public function client(): BelongsTo
     {
         return $this->belongsTo(Client::class);

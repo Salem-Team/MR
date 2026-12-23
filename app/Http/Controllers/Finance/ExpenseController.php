@@ -18,7 +18,10 @@ class ExpenseController extends Controller
 
     private function formOptions(?int $costCenterId = null): array
     {
+        $projects = \App\Models\Project::with(['boqs', 'client.boq.items'])->orderBy('name')->get();
+
         return [
+            'boqCategories' => $projects->mapWithKeys(fn ($p) => [$p->id => $p->boqCategories()])->filter(),
             'bankAccounts' => \App\Models\Finance\BankAccount::where('status', 'active')
                 ->select('id', 'account_name', 'bank_name', 'account_number', 'balance', 'currency')
                 ->orderBy('account_name')
@@ -29,9 +32,7 @@ class ExpenseController extends Controller
                 ->select('id', 'account_code', 'account_name')
                 ->orderBy('account_code')
                 ->get(),
-            'projects' => \App\Models\Project::select('id', 'name', 'client_id')
-                ->orderBy('name')
-                ->get(),
+            'projects' => $projects->map->only(['id', 'name', 'client_id'])->values(),
             'departments' => \App\Models\Department::select('id', 'name')
                 ->orderBy('name')
                 ->get(),

@@ -273,6 +273,12 @@ class Custody extends Model
         return $this->hasMany(CustodyExpense::class);
     }
 
+    /** المصروفات التي تخصم من العهدة: المعلّقة والمرفوضة لا تُحسب. */
+    public function approvedExpenses(): HasMany
+    {
+        return $this->expenses()->where('status', 'approved');
+    }
+
     /**
      * Get documents
      */
@@ -294,7 +300,7 @@ class Custody extends Model
      */
     public function updateTotalExpenses(): void
     {
-        $this->total_expenses = $this->expenses()->sum('amount');
+        $this->total_expenses = $this->approvedExpenses()->sum('amount');
         $this->remaining_amount = $this->amount + $this->collected_amount - $this->total_expenses;
         $this->save();
     }
@@ -397,7 +403,7 @@ class Custody extends Model
      */
     public function getTotalFeesAttribute(): float
     {
-        return (float) $this->expenses()->where('type', 'fees')->sum('amount');
+        return (float) $this->approvedExpenses()->where('type', 'fees')->sum('amount');
     }
 
     /**
@@ -405,7 +411,7 @@ class Custody extends Model
      */
     public function getTotalExpensesOperatingAttribute(): float
     {
-        return (float) $this->expenses()->where('type', 'expenses')->sum('amount');
+        return (float) $this->approvedExpenses()->where('type', 'expenses')->sum('amount');
     }
 
     /**

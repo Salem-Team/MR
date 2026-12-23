@@ -1345,6 +1345,14 @@ Route::middleware(['auth:web', 'ensure.user.active'])->group(function () {
             Route::resource('reconciliations', App\Http\Controllers\Finance\ReconciliationController::class)->middleware('can:finance.reconciliations.view');
             Route::post('reconciliations/{reconciliation}/reconcile', [App\Http\Controllers\Finance\ReconciliationController::class, 'reconcile'])->name('reconciliations.reconcile')->middleware('can:finance.reconciliations.create');
             Route::get('reconciliations/bank/{bankAccount}/statement', [App\Http\Controllers\Finance\ReconciliationController::class, 'getBankStatement'])->name('reconciliations.bank-statement')->middleware('can:finance.reconciliations.view');
+            Route::controller(App\Http\Controllers\Finance\BankStatementLineController::class)->prefix('reconciliations/{reconciliation}')->name('reconciliations.')->middleware('can:finance.reconciliations.create')->group(function () {
+                Route::post('lines', 'store')->name('lines.store');
+                Route::post('lines/import', 'import')->name('lines.import');
+                Route::post('auto-match', 'autoMatch')->name('auto-match');
+                Route::post('lines/{line}/match', 'match')->name('lines.match');
+                Route::post('lines/{line}/unmatch', 'unmatch')->name('lines.unmatch');
+                Route::delete('lines/{line}', 'destroy')->name('lines.destroy');
+            });
 
             Route::resource('cost-centers', App\Http\Controllers\Finance\CostCenterController::class)->except('show')
                 ->middleware('can:finance.cost_centers.view')
@@ -1719,6 +1727,8 @@ Route::middleware(['auth:web', 'ensure.user.active'])->group(function () {
 
         Route::post('/{custody}/add-expense', [CustodyController::class, 'addExpense'])->name('add-expense');
         Route::put('/{custody}/expenses/{expense}', [CustodyController::class, 'updateExpense'])->name('expenses.update');
+        Route::post('/{custody}/expenses/{expense}/approve', [CustodyController::class, 'approveExpense'])->name('expenses.approve');
+        Route::post('/{custody}/expenses/{expense}/reject', [CustodyController::class, 'rejectExpense'])->name('expenses.reject');
         Route::delete('/{custody}/expenses/{expense}', [CustodyController::class, 'destroyExpense'])->name('expenses.destroy');
         Route::get('/{custody}', [CustodyController::class, 'show'])->name('show');
     });

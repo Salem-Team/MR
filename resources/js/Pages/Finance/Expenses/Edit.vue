@@ -28,6 +28,7 @@ const props = defineProps<{
   accounts: Array<{ id: number; account_code: string; account_name: string }>
   projects: Array<{ id: number; name: string; client_id: number }>
   departments: Array<{ id: number; name: string }>
+  boqCategories?: Record<number, string[]>
   costCenters?: Array<{ id: number; code: string; name: string; project_id: number | null }>
 }>()
 
@@ -92,6 +93,12 @@ const categoryOptions = [
   { title: 'مصروفات أخرى', value: 'other' },
 ]
 
+// مع اختيار مشروع تظهر بنود مقايسته ضمن أنواع المصروف
+const categoryItems = computed(() => [
+  ...categoryOptions,
+  ...(props.boqCategories?.[form.project_id ?? 0] ?? []).map(value => ({ title: value, value })),
+])
+
 const filteredBankAccounts = computed(() => {
   if (!form.currency)
     return props.bankAccounts
@@ -138,7 +145,8 @@ function submit() {
               >
                 <AppSelect
                   v-model="form.category"
-                  :items="categoryOptions"
+                  :items="categoryItems"
+                  hint="بنود المقايسة تظهر بعد اختيار المشروع"
                   label="الفئة *"
                   :error-messages="form.errors.category"
                 />

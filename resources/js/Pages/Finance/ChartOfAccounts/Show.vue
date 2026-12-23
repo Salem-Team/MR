@@ -6,6 +6,8 @@ import { onMounted, onUnmounted } from 'vue'
 import { formatDate } from '@/utils/date'
 import { useDialog } from '@/composables/useDialog'
 
+import { activityTypeOptions, analysisTypeOptions, attributeLabel, costCenterPolicyOptions, statementImpactOptions } from '@/utils/accountAttributes'
+
 const props = defineProps<{
   account: {
     id: number
@@ -20,6 +22,11 @@ const props = defineProps<{
     current_balance: number
     is_active: boolean
     normal_balance: string | null
+    accepts_costs: boolean
+    activity_type: string
+    cost_center_policy: string
+    analysis_type: string
+    statement_impact: string | null
   }
   balanceSummary: {
     opening_balance: number
@@ -190,6 +197,21 @@ async function deleteAccount() {
                       class="mb-2"
                     >
                       <strong>الرصيد الطبيعي:</strong> {{ account.normal_balance === 'Debit' ? 'مدين' : 'دائن' }}
+                    </div>
+                    <div class="mb-2">
+                      <strong>يقبل ترحيل التكاليف:</strong> {{ account.accepts_costs ? 'نعم' : 'لا' }}
+                    </div>
+                    <div class="mb-2">
+                      <strong>نوع النشاط:</strong> {{ attributeLabel(activityTypeOptions, account.activity_type) }}
+                    </div>
+                    <div class="mb-2">
+                      <strong>مركز التكلفة:</strong> {{ attributeLabel(costCenterPolicyOptions, account.cost_center_policy) }}
+                    </div>
+                    <div class="mb-2">
+                      <strong>نوع التحليل:</strong> {{ attributeLabel(analysisTypeOptions, account.analysis_type) }}
+                    </div>
+                    <div class="mb-2">
+                      <strong>أثره على القوائم المالية:</strong> {{ attributeLabel(statementImpactOptions, account.statement_impact) }}
                     </div>
                   </VCardText>
                 </VCard>

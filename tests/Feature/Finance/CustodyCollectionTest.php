@@ -128,6 +128,7 @@ class CustodyCollectionTest extends TestCase
             'expense_date' => now()->toDateString(), 'payment_method' => 'cash',
         ])->assertSessionHasNoErrors();
         $this->assertSame('cash', CustodyExpense::first()->payment_method);
+        $this->post(route('custodies.expenses.approve', [$custody, CustodyExpense::first()]))->assertSessionHasNoErrors();
         $this->assertSame(50.0, (float) $custody->fresh()->remaining_amount);
 
         $this->post(route('custodies.add-expense', $custody), [
@@ -135,8 +136,8 @@ class CustodyCollectionTest extends TestCase
             'expense_date' => now()->toDateString(),
         ])->assertSessionHasErrors('error');
 
-        $entry = app(JournalEntryService::class)->createCustodySettlementEntry($custody->fresh());
-        app(JournalEntryService::class)->postEntry($entry, $this->admin->id);
+        // المعتمد رُحّل وقت اعتماده فلا يتكرر في التسوية
+        $this->assertNull(app(JournalEntryService::class)->createCustodySettlementEntry($custody->fresh()));
         $this->assertSame(400.0 - 450.0, $this->balance('1300'));
     }
 

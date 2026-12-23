@@ -27,7 +27,7 @@ class Reconciliation extends Model
     ];
 
     protected $casts = [
-        'reconciliation_date' => 'date',
+        'reconciliation_date' => 'date:Y-m-d',
         'reconciled_at' => 'datetime',
         'system_balance' => 'decimal:2',
         'actual_balance' => 'decimal:2',

@@ -1,8 +1,10 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, watch } from 'vue'
 import { Head, useForm } from '@inertiajs/vue3'
 import { useI18n } from 'vue-i18n'
 import FormFeedbackSummary from '@/components/FormFeedbackSummary.vue'
+import AccountAttributeFields from '@/components/finance/AccountAttributeFields.vue'
+import { defaultStatementImpact } from '@/utils/accountAttributes'
 
 const props = defineProps<{
   parentAccounts: Array<{ id: number; account_code: string; account_name: string; account_type: string; level: number }>
@@ -19,6 +21,17 @@ const form = useForm({
   opening_balance: 0,
   is_active: true,
   normal_balance: 'Debit',
+  accepts_costs: false,
+  activity_type: 'operating',
+  cost_center_policy: 'optional',
+  analysis_type: 'general',
+  statement_impact: 'balance_sheet',
+})
+
+// الافتراضي يتبع نوع الحساب عند الإنشاء
+watch(() => form.account_type, type => {
+  form.statement_impact = defaultStatementImpact(type)
+  form.accepts_costs = type === 'expenses'
 })
 
 const accountTypeOptions = [
@@ -149,6 +162,8 @@ function submit() {
                   :error-messages="form.errors.opening_balance"
                 />
               </VCol>
+
+              <AccountAttributeFields :form="form" />
 
               <VCol cols="12">
                 <AppTextarea

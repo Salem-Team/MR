@@ -11,6 +11,7 @@ use App\Models\Finance\JournalEntryLine;
 use App\Services\Finance\AutoEntryService;
 use App\Services\Finance\JournalEntryService;
 use Illuminate\Http\Request;
+use Illuminate\Validation\ValidationException;
 use Illuminate\Support\Facades\DB;
 use Inertia\Inertia;
 use Inertia\Response as InertiaResponse;
@@ -132,6 +133,8 @@ class JournalEntryController extends Controller
             'lines.*.credit_amount' => 'nullable|numeric|min:0',
             'lines.*.notes' => 'nullable|string|max:500',
             'lines.*.cost_center_id' => ['nullable', CostCenter::existsRule()],
+            'lines.*.tax_rate' => 'nullable|numeric|min:0|max:100',
+            'lines.*.tax_amount' => 'nullable|numeric|min:0',
         ]);
 
         // Validate that each line has either debit or credit (not both, not neither)
@@ -147,6 +150,8 @@ class JournalEntryController extends Controller
                 return back()->withErrors(["lines.{$index}" => 'يجب أن يحتوي السطر على مبلغ مدين أو دائن']);
             }
         }
+
+        $validated['lines'] = $this->withTaxLines($validated['lines']);
 
         // Calculate totals
         $totalDebit = collect($validated['lines'])->sum('debit_amount');
@@ -175,6 +180,9 @@ class JournalEntryController extends Controller
                 'notes' => $line['notes'] ?? '',
                 'line_order' => $index + 1,
                 'cost_center_id' => $line['cost_center_id'] ?? null,
+                'tax_rate' => $line['tax_rate'] ?? null,
+                'tax_amount' => $line['tax_amount'] ?? null,
+                'is_tax_line' => $line['is_tax_line'] ?? false,
             ];
         }, $validated['lines'], array_keys($validated['lines']));
 
@@ -261,7 +269,7 @@ class JournalEntryController extends Controller
                 'description' => $journalEntry->description,
                 'narration' => $journalEntry->narration,
                 'status' => $journalEntry->status,
-                'lines' => $journalEntry->lines->map(function ($line) {
+                'lines' => $journalEntry->lines->where('is_tax_line', false)->values()->map(function ($line) {
                     return [
                         'id' => $line->id,
                         'account_id' => $line->account_id,
@@ -275,6 +283,8 @@ class JournalEntryController extends Controller
                         'notes' => $line->notes,
                         'line_order' => $line->line_order,
                         'cost_center_id' => $line->cost_center_id,
+                        'tax_rate' => $line->tax_rate === null ? null : (float) $line->tax_rate,
+                        'tax_amount' => $line->tax_amount === null ? null : (float) $line->tax_amount,
                     ];
                 }),
             ],
@@ -310,6 +320,8 @@ class JournalEntryController extends Controller
             'lines.*.credit_amount' => 'nullable|numeric|min:0',
             'lines.*.notes' => 'nullable|string|max:500',
             'lines.*.cost_center_id' => ['nullable', CostCenter::existsRule()],
+            'lines.*.tax_rate' => 'nullable|numeric|min:0|max:100',
+            'lines.*.tax_amount' => 'nullable|numeric|min:0',
         ]);
 
         // Validate that each line has either debit or credit (not both, not neither)
@@ -325,6 +337,8 @@ class JournalEntryController extends Controller
                 return back()->withErrors(["lines.{$index}" => 'يجب أن يحتوي السطر على مبلغ مدين أو دائن']);
             }
         }
+
+        $validated['lines'] = $this->withTaxLines($validated['lines']);
 
         // Calculate totals
         $totalDebit = collect($validated['lines'])->sum('debit_amount');
@@ -359,6 +373,9 @@ class JournalEntryController extends Controller
                     'notes' => $lineData['notes'],
                     'line_order' => $index + 1,
                     'cost_center_id' => $lineData['cost_center_id'] ?? null,
+                    'tax_rate' => $lineData['tax_rate'] ?? null,
+                    'tax_amount' => $lineData['tax_amount'] ?? null,
+                    'is_tax_line' => $lineData['is_tax_line'] ?? false,
                 ]);
             }
         });
@@ -454,6 +471,53 @@ class JournalEntryController extends Controller
     /**
      * Get count of transactions that can be auto-converted to journal entries
      */
+    /**
+     * يضيف لكل سطر عليه ضريبة سطراً بنفس الجانب على حساب الضريبة (مبلغ السطر صافٍ).
+     */
+    private function withTaxLines(array $lines): array
+    {
+        $taxLines = [];
+        foreach ($lines as $i => $line) {
+            $side = (float) ($line['debit_amount'] ?? 0) > 0 ? 'debit_amount' : 'credit_amount';
+            $rate = (float) ($line['tax_rate'] ?? 0);
+            $amount = round((float) ($line['tax_amount'] ?? 0) ?: (float) ($line[$side] ?? 0) * $rate / 100, 2);
+            $lines[$i]['tax_rate'] = $rate ?: null;
+            $lines[$i]['tax_amount'] = $amount ?: null;
+            if ($amount <= 0) {
+                continue;
+            }
+            $account = $this->taxAccount($side === 'debit_amount') ?? throw ValidationException::withMessages([
+                'lines' => 'لا يوجد حساب ضريبة في دليل الحسابات. أضف حساب أصول أو خصوم يحتوي اسمه على "ضريبة".',
+            ]);
+            $taxLines[] = [
+                'account_id' => $account->id,
+                'description' => 'ضريبة - '.($line['description'] ?? ''),
+                'debit_amount' => 0,
+                'credit_amount' => 0,
+                $side => $amount,
+                'notes' => null,
+                'cost_center_id' => $account->cost_center_policy === 'not_accepted' ? null : ($line['cost_center_id'] ?? null),
+                'is_tax_line' => true,
+            ];
+        }
+
+        return array_merge(array_values($lines), $taxLines);
+    }
+
+    /** shortcut: حساب الضريبة يُعرف من اسمه (مدخلات للمدين، مخرجات للدائن)؛ أضف إعداداً صريحاً إن تعددت الأنواع. */
+    private function taxAccount(bool $isDebit): ?ChartOfAccount
+    {
+        $side = $isDebit ? 'مدخلات' : 'مخرجات';
+
+        return ChartOfAccount::active()
+            ->whereIn('account_type', ['assets', 'liabilities'])
+            ->where('account_name', 'like', '%ضريب%')
+            ->orderBy('account_code')
+            ->get()
+            ->sortBy(fn (ChartOfAccount $a) => (str_contains($a->account_name, $side) ? 0 : 2) + (str_contains($a->account_name, 'القيمة المضافة') ? 0 : 1))
+            ->first();
+    }
+
     private function getAutoEntriesCount()
     {
         $invoicesCount = \App\Models\Finance\Invoice::where('status', 'paid')
@@ -521,7 +585,7 @@ class JournalEntryController extends Controller
                 'title' => "قيد مصروف #{$expense->expense_number}",
                 'description' => $expense->description,
                 'amount' => $expense->amount,
-                'date' => $expense->expense_date,
+                'date' => $expense->expense_date?->format('Y-m-d'),
                 'suggested_lines' => [
                     [
                         'account_name' => 'مصروفات عامة',
