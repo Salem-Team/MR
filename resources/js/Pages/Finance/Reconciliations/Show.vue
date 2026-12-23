@@ -3,8 +3,10 @@ import { Head, router } from '@inertiajs/vue3'
 import { useI18n } from 'vue-i18n'
 import { formatDate, formatDateTime } from '@/utils/date'
 import { useDialog } from '@/composables/useDialog'
+import BankStatementMatching from '@/components/finance/BankStatementMatching.vue'
 
 const props = defineProps<{
+  statement: any
   reconciliation: {
     id: number
     reconciliation_type: string
@@ -199,6 +201,14 @@ function reconcile() {
                 </VCard>
               </VCol>
             </VRow>
+
+            <BankStatementMatching
+              v-if="statement"
+              :reconciliation-id="reconciliation.id"
+              :editable="reconciliation.status !== 'Reconciled'"
+              :statement="statement"
+              class="mb-4"
+            />
 
             <!-- Notes -->
             <VRow
