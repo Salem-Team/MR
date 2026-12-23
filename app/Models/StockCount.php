@@ -13,7 +13,7 @@ class StockCount extends Model
 
     protected $fillable = ['tenant_id', 'warehouse_id', 'count_date', 'status', 'notes', 'created_by', 'approved_by', 'approved_at'];
 
-    protected $casts = ['count_date' => 'date', 'approved_at' => 'datetime'];
+    protected $casts = ['count_date' => 'date:Y-m-d', 'approved_at' => 'datetime'];
 
     public function warehouse(): BelongsTo
     {

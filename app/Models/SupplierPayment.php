@@ -17,7 +17,7 @@ class SupplierPayment extends Model
 
     protected $fillable = ['tenant_id', 'supplier_id', 'amount', 'payment_date', 'payment_method', 'bank_account_id', 'notes', 'created_by'];
 
-    protected $casts = ['amount' => 'decimal:2', 'payment_date' => 'date'];
+    protected $casts = ['amount' => 'decimal:2', 'payment_date' => 'date:Y-m-d'];
 
     protected static function booted(): void
     {

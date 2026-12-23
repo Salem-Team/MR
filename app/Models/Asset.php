@@ -32,7 +32,7 @@ class Asset extends Model
         'assigned_at' => 'datetime',
         'purchase_price' => 'decimal:2',
         'scrap_value' => 'decimal:2',
-        'depreciation_start_date' => 'date',
+        'depreciation_start_date' => 'date:Y-m-d',
     ];
 
     public function additions(): \Illuminate\Database\Eloquent\Relations\HasMany

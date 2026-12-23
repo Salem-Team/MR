@@ -15,7 +15,7 @@ const labelId = useStableFormElementId('app-autocomplete')
 const label = computed(() => attrs.label as string | undefined)
 
 const { fieldAttrs, mergedMenuProps } = useSearchableSelectField({
-  attrs: { ...attrs, searchable: attrs.searchable ?? true },
+  attrs, // بدون نسخ: النسخة تجمّد القيمة والعناصر وقت الفتح
   baseContentClasses: ['app-inner-list', 'app-autocomplete__content', 'v-autocomplete__content'],
 })
 
@@ -24,7 +24,8 @@ const bindAttrs = computed(() => ({
   class: null,
   label: undefined,
   variant: 'outlined',
-  'aria-labelledby': labelId,
+  'aria-labelledby': labelId.value,
+  'error-messages': attrs['error-messages'],
   menuProps: mergedMenuProps.value,
 }))
 </script>

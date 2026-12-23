@@ -8,5 +8,5 @@ class AssetAddition extends Model
 {
     protected $fillable = ['asset_id', 'added_on', 'amount', 'description', 'user_id'];
 
-    protected $casts = ['added_on' => 'date', 'amount' => 'decimal:2'];
+    protected $casts = ['added_on' => 'date:Y-m-d', 'amount' => 'decimal:2'];
 }
