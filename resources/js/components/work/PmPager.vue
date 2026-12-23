@@ -9,15 +9,25 @@ const perPageOptions = [5, 15, 25, 50, 100].map(value => ({ value, title: `${val
 </script>
 
 <template>
-  <div v-if="total > 5" class="d-flex flex-wrap align-center justify-space-between gap-3 pa-3">
+  <div v-if="total > 5" class="pm-pager pa-3">
     <AppSelect
       :model-value="perPage"
       :items="perPageOptions"
       aria-label="عدد الصفوف"
       hide-details
-      style="max-inline-size: 130px;"
+      style="inline-size: 130px;"
       @update:model-value="(v: number) => emit('perPage', v)"
     />
     <CrmPagination :model-value="page" :length="lastPage" @update:model-value="(v: number) => emit('page', v)" />
   </div>
 </template>
+
+<style scoped>
+/* الترقيم في منتصف الصف، واختيار عدد الصفوف على الطرف */
+.pm-pager {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+  gap: 0.75rem;
+}
+</style>

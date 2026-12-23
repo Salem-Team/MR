@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import CrmPagination from '@/components/crm/CrmPagination.vue'
 import MobileFilters from '@/components/MobileFilters.vue'
 import PmSelectionBar from '@/components/work/PmSelectionBar.vue'
 import PmTabs from '@/components/work/PmTabs.vue'
@@ -635,11 +636,9 @@ const kpiStats = computed(() => [
           v-if="projectsList.length && totalPages > 1"
           class="d-flex justify-center pt-2"
         >
-          <VPagination
+          <CrmPagination
             :model-value="page"
             :length="totalPages"
-            :total-visible="5"
-            rounded="circle"
             @update:model-value="goToPage"
           />
         </div>
@@ -786,6 +785,12 @@ const kpiStats = computed(() => [
               >
                 <VIcon size="16" icon="tabler-trash" />
               </VBtn>
+            </div>
+          </template>
+
+          <template #bottom>
+            <div v-if="totalPages > 1" class="d-flex justify-center pa-4">
+              <CrmPagination :model-value="page" :length="totalPages" @update:model-value="goToPage" />
             </div>
           </template>
 
