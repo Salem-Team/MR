@@ -954,8 +954,7 @@ class ContractController extends Controller
             return redirect()->back()->with('error', 'لا يوجد بريد مستلم. أدخل بريداً صالحاً أو اربط عقداً بعميل له بريد.');
         }
 
-        $filename = 'contract_'.$contract->contract_number.'.pdf';
-        $pdfPath = storage_path('app/temp/'.$filename);
+        $pdfPath = storage_path('app/temp/contract_'.\Illuminate\Support\Str::uuid().'.pdf');
 
         if (! is_dir(dirname($pdfPath))) {
             mkdir(dirname($pdfPath), 0755, true);

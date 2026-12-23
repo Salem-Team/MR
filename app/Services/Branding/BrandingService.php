@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Services\Branding;
 
 use App\Models\PlatformBrand;
+use App\Support\Platform\Tenancy;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Log;
@@ -55,6 +56,11 @@ class BrandingService
 
         $this->runtimeSignature = $signature;
         $this->resolved = null;
+
+        // Another company (or the admin panel) must never fall back to this install's own files and env.
+        if (($brand = Tenancy::brand()) !== null) {
+            return $this->resolved = $this->normalize(array_replace_recursive($this->neutralDefaults(), $brand));
+        }
 
         // Priority (last wins): defaults < DB < local branding/*.json < .rootk + env
         $merged = array_replace_recursive(

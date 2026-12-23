@@ -9,9 +9,11 @@ use App\Models\Permission;
 use App\Models\SiteContactInfo;
 use App\Models\User;
 use App\Services\AdaptiveUxService;
+use App\Services\PermissionRegistryService;
 use App\Services\Resilience\LoadAwareness;
 use App\Support\CacheKeyRegistry;
 use App\Support\NotificationPayloadSanitizer;
+use App\Support\Platform\Tenancy;
 use Carbon\Carbon;
 use Closure;
 use Illuminate\Http\JsonResponse;
@@ -144,15 +146,24 @@ class HandleInertiaRequests extends Middleware
     public function share(Request $request): array
     {
         try {
-            return $this->shareSafe($request);
+            return [...$this->shareSafe($request), ...$this->tenantModules()];
         } catch (\Throwable $e) {
             \Illuminate\Support\Facades\Log::channel('single')->warning('HandleInertiaRequests::share failed', [
                 'message' => $e->getMessage(),
                 'url' => $request->fullUrl(),
             ]);
 
-            return $this->shareFallback($request);
+            return [...$this->shareFallback($request), ...$this->tenantModules()];
         }
+    }
+
+    /** الموديولات المتاحة للمستأجر؛ لا شيء في نسخة الشركة الواحدة. */
+    private function tenantModules(): array
+    {
+        return Tenancy::current() === null ? [] : ['tenant_modules' => [
+            'paths' => Tenancy::pathRules(),
+            'denied' => array_values(array_filter(PermissionRegistryService::allRegistrySlugs(), Tenancy::deniesPermission(...))),
+        ]];
     }
 
     /**
@@ -904,5 +915,4 @@ class HandleInertiaRequests extends Middleware
             Cache::forget(CacheKeyRegistry::notificationsPanelJson($userId, $perPage));
         }
     }
-
 }

@@ -2305,6 +2305,34 @@ declare module 'vue-router/auto-routes' {
       Record<never, never>,
       | never
     >,
+    'platform-login': RouteRecordInfo<
+      'platform-login',
+      '/Platform/Login',
+      Record<never, never>,
+      Record<never, never>,
+      | never
+    >,
+    'platform-password': RouteRecordInfo<
+      'platform-password',
+      '/Platform/Password',
+      Record<never, never>,
+      Record<never, never>,
+      | never
+    >,
+    'platform-tenants-form': RouteRecordInfo<
+      'platform-tenants-form',
+      '/Platform/Tenants/Form',
+      Record<never, never>,
+      Record<never, never>,
+      | never
+    >,
+    'platform-tenants-index': RouteRecordInfo<
+      'platform-tenants-index',
+      '/Platform/Tenants/Index',
+      Record<never, never>,
+      Record<never, never>,
+      | never
+    >,
     'public-location-service-show': RouteRecordInfo<
       'public-location-service-show',
       '/Public/LocationServiceShow',
@@ -2976,7 +3004,7 @@ declare module 'vue-router/auto-routes' {
    * @internal
    */
   export interface _RouteFileInfoMap {
-    '../..//resources/js/Pages/pages/apps/email/index.vue': {
+    '../../../../../resources/js/Pages/pages/apps/email/index.vue': {
       routes:
         | 'apps-email-filter'
         | 'apps-email-label'
@@ -4924,6 +4952,30 @@ declare module 'vue-router/auto-routes' {
     'resources/js/Pages/pages/wizard-examples/property-listing.vue': {
       routes:
         | 'pages-wizard-examples-property-listing'
+      views:
+        | never
+    }
+    'resources/js/Pages/Platform/Login.vue': {
+      routes:
+        | 'platform-login'
+      views:
+        | never
+    }
+    'resources/js/Pages/Platform/Password.vue': {
+      routes:
+        | 'platform-password'
+      views:
+        | never
+    }
+    'resources/js/Pages/Platform/Tenants/Form.vue': {
+      routes:
+        | 'platform-tenants-form'
+      views:
+        | never
+    }
+    'resources/js/Pages/Platform/Tenants/Index.vue': {
+      routes:
+        | 'platform-tenants-index'
       views:
         | never
     }

@@ -28,6 +28,14 @@ playwright-report/
 /tmp/
 /storage/*.key
 /storage/pail
+/storage/framework/cache/tenants/
+/storage/framework/cache/platform/
+/storage/framework/sessions/tenants/
+/storage/framework/sessions/platform/
+/storage/app/tenants/
+/storage/app/backups/tenants/
+/database/tenants/
+/database/platform.sqlite*
 /storage/framework/cache/data/*
 /storage/framework/cache/laravel-excel/*
 /storage/framework/sessions/*

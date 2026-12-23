@@ -318,6 +318,7 @@ php artisan queue:restart || true
 if [[ "$RUN_MIGRATIONS" == "1" ]]; then
   echo "---- [server] running migrations (explicitly enabled) ----"
   php artisan migrate --force --no-interaction
+  php artisan tenants:update --no-interaction || echo "!! some tenants were not updated (listed above); fix, then rerun: php artisan tenants:update"
 else
   echo "---- [server] migrations skipped (safe default) ----"
 fi

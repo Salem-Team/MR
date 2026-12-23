@@ -71,7 +71,8 @@ defineProps<{
   border-radius: var(--ds-radius-lg, 16px);
   border: 1px solid rgba(255, 255, 255, 0.14);
   box-shadow: 0 10px 32px rgba(0, 0, 0, 0.26);
-  background: linear-gradient(135deg, #1c1c1e 0%, #050505 55%);
+  /* tenants set --brand-panel-color; without it the bar stays black */
+  background: linear-gradient(135deg, color-mix(in srgb, var(--brand-panel-color, #050505) 91%, #fff) 0%, var(--brand-panel-color, #050505) 55%);
 }
 
 .app-page-header__bar::before {

@@ -376,8 +376,15 @@ $__isRtlLocale = in_array($__appLocale, ['ar', 'he', 'fa', 'ur'], true);
             @keyframes app-splash-orbit { to { transform: rotate(360deg); } }
             @media (prefers-reduced-motion: reduce) { .app-splash-mark img, .app-splash-mark::after { animation: none; } }
             #app:not(:empty) ~ #app-splash { opacity: 0; visibility: hidden; pointer-events: none; transition: opacity .3s .6s, visibility 0s .9s; }
+            @if (\App\Support\Platform\Tenancy::brand())
+            {{-- شعار المستأجر بأي شكل ولون: خلفية بيضاء وبدون قص دائري --}}
+            #app-splash { background: #fff; }
+            .app-splash-mark img { border-radius: 0; padding: 22%; object-fit: contain; }
+            .app-splash-mark::before { border-color: rgb(0 0 0 / .1); box-shadow: none; }
+            .app-splash-mark::after { background: conic-gradient(transparent 280deg, {{ branding()->get()['colors']['primary_color'] }} 350deg, transparent); }
+            @endif
         </style>
-        <div id="app-splash"><div class="app-splash-mark"><img src="{{ asset('branding/logo-splash.png') }}" alt="M.R Architecture-Studio" width="1024" height="1024" fetchpriority="high"></div></div>
+        <div id="app-splash"><div class="app-splash-mark"><img src="{{ \App\Support\Platform\Tenancy::brand() ? branding()->logoLightUrl() : asset('branding/logo-splash.png') }}" alt="{{ branding()->displayName() }}" width="1024" height="1024" fetchpriority="high"></div></div>
         {{-- هدف ثابت لـ Vue Teleport (السايدبار) يقلل تعارض إضافات المتصفح مع document.body --}}
         {{-- توكنات سايدبار فاتحة عند الوضع الداكن: المحتوى يُنقل هنا على الموبايل فيجب أن يكون المنفذ يحمل نفس التوكنات --}}
         {{-- لا تستخدم aria-hidden هنا: المحتوى المنقول (السايدبار) تفاعلي ويحتاج أن يكون مرئياً لتقنيات المساعدة عند التركيز --}}

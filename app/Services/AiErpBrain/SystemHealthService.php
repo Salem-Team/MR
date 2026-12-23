@@ -2,6 +2,7 @@
 
 namespace App\Services\AiErpBrain;
 
+use App\Support\Platform\Tenancy;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
@@ -92,6 +93,10 @@ class SystemHealthService
 
     protected function getRecentLogErrors(): array
     {
+        // The log file is shared by every company on the server.
+        if (Tenancy::current() !== null) {
+            return ['count' => 0, 'last_line' => null];
+        }
         $logPath = storage_path('logs/laravel.log');
         $count = 0;
         $lastLine = null;

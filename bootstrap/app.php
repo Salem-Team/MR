@@ -33,6 +33,20 @@ return Application::configure(basePath: dirname(__DIR__))
             $middleware->trustProxies(at: $proxies);
         }
 
+        // First of all: closed or unknown company hosts never reach the app.
+        $middleware->prepend(\App\Http\Middleware\Platform\GuardTenantHost::class);
+        $middleware->group('platform', [
+            \Illuminate\Cookie\Middleware\EncryptCookies::class,
+            \Illuminate\Cookie\Middleware\AddQueuedCookiesToResponse::class,
+            \Illuminate\Session\Middleware\StartSession::class,
+            \Illuminate\View\Middleware\ShareErrorsFromSession::class,
+            \App\Http\Middleware\VerifyCsrfToken::class,
+            \Illuminate\Routing\Middleware\SubstituteBindings::class,
+            \App\Http\Middleware\SecurityHeaders::class,
+            \App\Http\Middleware\EnsureViteHotOrBuild::class,
+            \App\Http\Middleware\Platform\HandlePlatformInertia::class,
+        ]);
+
         // Light routes first: ping early, skip session, cache /up response (Phase 5).
         $middleware->web(prepend: [
             \App\Http\Middleware\PingEarlyResponse::class,
@@ -43,6 +57,7 @@ return Application::configure(basePath: dirname(__DIR__))
             \Illuminate\Foundation\Http\Middleware\ValidateCsrfToken::class => \App\Http\Middleware\VerifyCsrfToken::class,
         ]);
         $middleware->web(append: [
+            \App\Http\Middleware\Platform\EnsureTenantModule::class,
             \App\Http\Middleware\DenyMoneyBlindFinance::class,
             \App\Http\Middleware\InitializeTenant::class,
             \App\Http\Middleware\SecurityRequestHardening::class,
@@ -73,6 +88,7 @@ return Application::configure(basePath: dirname(__DIR__))
             \Laravel\Sanctum\Http\Middleware\EnsureFrontendRequestsAreStateful::class,
         ]);
         $middleware->api(append: [
+            \App\Http\Middleware\Platform\EnsureTenantModule::class,
             \App\Http\Middleware\RestrictPortalClient::class,
             \App\Http\Middleware\LogAuthSessionFailures::class,
             \App\Http\Middleware\EnforceApiTokenSecurity::class,

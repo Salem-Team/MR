@@ -1296,7 +1296,7 @@ class TaskController extends Controller
         if ($comment->task_id !== $task->id || $commentAttachment->task_comment_id !== $comment->id) {
             abort(404);
         }
-        $path = storage_path('app/public/'.$commentAttachment->file_path);
+        $path = \Illuminate\Support\Facades\Storage::disk('public')->path($commentAttachment->file_path);
         if (! \Illuminate\Support\Facades\File::exists($path)) {
             abort(404);
         }
@@ -1313,7 +1313,7 @@ class TaskController extends Controller
         if ($comment->task_id !== $task->id || $commentAttachment->task_comment_id !== $comment->id) {
             abort(404);
         }
-        $path = storage_path('app/public/'.$commentAttachment->file_path);
+        $path = \Illuminate\Support\Facades\Storage::disk('public')->path($commentAttachment->file_path);
         if (! \Illuminate\Support\Facades\File::exists($path)) {
             abort(404);
         }

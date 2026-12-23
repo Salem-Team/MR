@@ -499,7 +499,7 @@ const userInitials = computed(() => {
     >
       <div class="sidebar__header">
         <div class="sidebar__brand">
-          <div class="sidebar__logo">
+          <div class="sidebar__logo" :class="{ 'sidebar__logo--tenant': page.props.tenant_modules }">
             <!-- the sidebar is dark in both themes -->
             <img :src="branding.logoDarkUrl" alt="" width="32" height="32" loading="lazy" decoding="async">
           </div>
@@ -666,7 +666,7 @@ $shadow-sidebar-strong: 0 8px 32px rgba(0, 0, 0, 0.12);
 
 .sidebar {
   /* ROOTK CRM look: dark navy in both themes, tinted by the tenant brand color */
-  --sb-bg: color-mix(in srgb, var(--brand-secondary, #0B2A6F) 22%, #05080f);
+  --sb-bg: var(--brand-panel-color, color-mix(in srgb, var(--brand-secondary, #0B2A6F) 22%, #05080f));
   /* lift dark brand colors (e.g. black) so the accent stays visible on the dark panel */
   --sb-accent: oklch(from var(--brand-primary, #1C75BC) max(l, 0.72) c h);
   --sb-fg: #f4f7fb;
@@ -831,6 +831,11 @@ $shadow-sidebar-strong: 0 8px 32px rgba(0, 0, 0, 0.12);
     width: 100%;
     height: 100%;
     object-fit: contain;
+  }
+  // شعار المستأجر ملف واحد بأي لون، فالخلفية البيضاء تضمن ظهوره على السايدبار الداكن
+  &--tenant {
+    background: #fff;
+    padding: 4px;
   }
   @media (max-width: #{$bp - 1px}) {
     width: 42px;

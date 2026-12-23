@@ -6,6 +6,7 @@ namespace App\Models;
 use App\Services\Auth\LoginAsAdminService;
 use App\Services\PermissionRegistryService;
 use App\Services\RbacCacheService;
+use App\Support\Platform\Tenancy;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -1149,6 +1150,10 @@ class User extends Authenticatable
 
     public function hasPermission(string $permissionSlug): bool
     {
+        if (Tenancy::deniesPermission($permissionSlug)) {
+            return false;
+        }
+
         if ($this->hasFullUiAccess() && ! $this->requiresExplicitGrantPermission($permissionSlug)) {
             return true;
         }
@@ -1294,6 +1299,14 @@ class User extends Authenticatable
 
             return array_values(array_diff($all, $deniedSlugs));
         });
+
+        // After the cache, so switching a module off applies at once.
+        if (Tenancy::current() !== null) {
+            $this->permissionSlugsRequestMemo = array_values(array_filter(
+                $this->permissionSlugsRequestMemo,
+                static fn ($slug) => ! Tenancy::deniesPermission((string) $slug)
+            ));
+        }
 
         return $this->permissionSlugsRequestMemo;
     }

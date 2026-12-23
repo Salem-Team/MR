@@ -4,6 +4,7 @@ use App\Jobs\RebuildDashboardDailyMetricsJob;
 use App\Jobs\RebuildDashboardFinancialRollupsJob;
 use App\Jobs\WarmTenantDashboardSnapshotsJob;
 use App\Models\User;
+use App\Support\Platform\Tenancy;
 use Illuminate\Foundation\Inspiring;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Schedule;
@@ -34,6 +35,9 @@ Artisan::command('dashboard:warm-snapshots {--tenant= : Limit warm to one tenant
     $this->info('WarmTenantDashboardSnapshotsJob dispatched for '.$ids->count().' tenants.');
 })->purpose('Queue DB dashboard snapshot rebuild (default date range) per tenant');
 
+// أدوات على مستوى السيرفر (سجل الأخطاء المشترك، كاش الإعدادات): للنسخة الأصلية فقط
+$insideTenant = static fn (): bool => Tenancy::current() !== null;
+
 // Dashboard: materialized daily invoice/payment rollups (reduces chart query load)
 Schedule::job(new RebuildDashboardFinancialRollupsJob)->everyTenMinutes()->withoutOverlapping(8);
 
@@ -47,32 +51,32 @@ Schedule::command('dashboard:reconcile-work-counters')->hourly()->withoutOverlap
 Schedule::command('dashboard:warm-snapshots')->hourly()->withoutOverlapping(30)->runInBackground();
 
 // Global AI ERP Brain — run health, audit, accounting, and data integrity checks every 15 minutes
-Schedule::command('ai-erp-brain:run --dashboard')->everyFifteenMinutes()->withoutOverlapping(5)->runInBackground();
+Schedule::command('ai-erp-brain:run --dashboard')->skip($insideTenant)->everyFifteenMinutes()->withoutOverlapping(5)->runInBackground();
 
 // Extended ERP Brain cycle (health snapshots, audit runs, testing engine) — daily
-Schedule::command('erp-brain:run')->daily()->at('02:00')->withoutOverlapping(60);
+Schedule::command('erp-brain:run')->skip($insideTenant)->daily()->at('02:00')->withoutOverlapping(60);
 
 // Autonomous System — lightweight monitoring every 15 minutes
-Schedule::command('autonomous-system:run --monitor-only')->everyFifteenMinutes()->withoutOverlapping(10)->runInBackground();
+Schedule::command('autonomous-system:run --monitor-only')->skip($insideTenant)->everyFifteenMinutes()->withoutOverlapping(10)->runInBackground();
 
 // Autonomous System — full cycle (detect, repair, optimize, insights) daily at 3:00
-Schedule::command('autonomous-system:run')->daily()->at('03:00')->withoutOverlapping(60);
+Schedule::command('autonomous-system:run')->skip($insideTenant)->daily()->at('03:00')->withoutOverlapping(60);
 
 // Production readiness: daily backup (database, config, media)
-Schedule::command('backup:run --all')->daily()->at('01:00')->withoutOverlapping(120);
+Schedule::command(Tenancy::current() ? 'backup:run --db' : 'backup:run --all')->daily()->at('01:00')->withoutOverlapping(120);
 
 // Observability: security scan (failed login spikes) every 15 minutes
 Schedule::command('observability:security-scan')->everyFifteenMinutes()->withoutOverlapping(5);
 
 // Rule-based self-healing (opt-in; safe defaults — alerts only unless SELF_HEALING_ACTION_* enabled)
-Schedule::command('self-healing:run')
+Schedule::command('self-healing:run')->skip($insideTenant)
     ->everyFiveMinutes()
     ->when(fn () => (bool) config('self_healing.enabled', false))
     ->withoutOverlapping(4)
     ->runInBackground();
 
 // External-style health probe (opt-in; use OBSERVABILITY_HEALTH_WATCH_URL for public URL on production)
-Schedule::command('system:health-watch')
+Schedule::command('system:health-watch')->skip($insideTenant)
     ->everyMinute()
     ->when(fn () => (bool) config('observability.health_watch_enabled', false))
     ->withoutOverlapping(50)
@@ -101,3 +105,8 @@ Schedule::command('calendar:send-reminders')->everyFiveMinutes()->withoutOverlap
 
 // Calendar: one-time "event ended" ping for organizer/attendees (deduped)
 Schedule::command('calendar:notify-missed')->everySixHours()->withoutOverlapping(20)->runInBackground();
+
+// Platform: run this same schedule inside every open tenant
+if (Tenancy::enabled() && Tenancy::current() === null) {
+    Schedule::command('tenants:schedule')->everyMinute()->withoutOverlapping(10)->runInBackground();
+}

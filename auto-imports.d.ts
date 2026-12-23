@@ -267,6 +267,8 @@ declare global {
   const telHref: typeof import('./resources/js/utils/phoneLinks')['telHref']
   const telUri: typeof import('./resources/js/utils/phone-actions')['telUri']
   const templateRef: typeof import('@vueuse/core')['templateRef']
+  const tenantDeniesPath: typeof import('./resources/js/utils/tenantModules')['tenantDeniesPath']
+  const tenantDeniesPermission: typeof import('./resources/js/utils/tenantModules')['tenantDeniesPermission']
   const throttledRef: typeof import('@vueuse/core')['throttledRef']
   const throttledWatch: typeof import('@vueuse/core')['throttledWatch']
   const toPickerDateTime: typeof import('./resources/js/utils/date')['toPickerDateTime']
@@ -803,6 +805,8 @@ declare module 'vue' {
     readonly telHref: UnwrapRef<typeof import('./resources/js/utils/phoneLinks')['telHref']>
     readonly telUri: UnwrapRef<typeof import('./resources/js/utils/phone-actions')['telUri']>
     readonly templateRef: UnwrapRef<typeof import('@vueuse/core')['templateRef']>
+    readonly tenantDeniesPath: UnwrapRef<typeof import('./resources/js/utils/tenantModules')['tenantDeniesPath']>
+    readonly tenantDeniesPermission: UnwrapRef<typeof import('./resources/js/utils/tenantModules')['tenantDeniesPermission']>
     readonly throttledRef: UnwrapRef<typeof import('@vueuse/core')['throttledRef']>
     readonly throttledWatch: UnwrapRef<typeof import('@vueuse/core')['throttledWatch']>
     readonly toPickerDateTime: UnwrapRef<typeof import('./resources/js/utils/date')['toPickerDateTime']>

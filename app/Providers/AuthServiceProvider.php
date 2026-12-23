@@ -9,6 +9,7 @@ use App\Models\User;
 use App\Policies\ClientPolicy;
 use App\Services\PermissionRegistryService;
 use App\Services\ProjectChatAuthorizationService;
+use App\Support\Platform\Tenancy;
 use Illuminate\Foundation\Support\Providers\AuthServiceProvider as ServiceProvider;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Gate;
@@ -34,6 +35,9 @@ class AuthServiceProvider extends ServiceProvider
         // واجهة كاملة: نفس User::hasFullUiAccess() (سوبر أدمن + أدمن من pivot + owner/root/superuser).
         // يمنع 403 على الإنتاج لحساب «مدير عام» بدون كل صلاحيات HR في role_permission بينما المحلي يبدو سليماً.
         Gate::before(function ($user, $ability) {
+            if (is_string($ability) && Tenancy::deniesPermission($ability)) {
+                return false;
+            }
             if ($user instanceof User && $user->hasFullUiAccess()) {
                 // السوبر أدمن الحقيقي (superadmin/super_admin email/role) → تجاوز كل القيود بلا استثناء.
                 if ($user->isSuperAdmin()) {

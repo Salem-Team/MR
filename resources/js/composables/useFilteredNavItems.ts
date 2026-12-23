@@ -2,6 +2,7 @@ import { computed } from 'vue'
 import { usePage } from '@inertiajs/vue3'
 import { ROUTES } from '@/routes/app-paths'
 import { userHasUnrestrictedUiAccess } from '@/utils/permissionShared'
+import { tenantDeniesPath } from '@/utils/tenantModules'
 
 /**
  * عناوين عناصر «إدارة الموقع» المرتبطة بقسم المقالات/الموارد:
@@ -175,6 +176,23 @@ function pruneNavSections(items: NavItemWithPermission[]): NavItemWithPermission
   return out
 }
 
+/** يحذف روابط الموديولات غير المتاحة في اشتراك المستأجر، والمجموعات التي تفرغ بعدها */
+function withoutDeniedModules(items: NavItemWithPermission[]): NavItemWithPermission[] {
+  const kept = items.flatMap((item) => {
+    if (item.tabs) {
+      const tabs = withoutDeniedModules(item.tabs)
+      return tabs.length ? [{ ...item, tabs }] : []
+    }
+    if (item.children) {
+      const children = pruneNavSections(withoutDeniedModules(item.children))
+      return children.length ? [{ ...item, children, ...(item.to ? { to: children.find(c => c.to)?.to } : {}) }] : []
+    }
+    const url = item.to ?? item.href
+    return typeof url === 'string' && tenantDeniesPath(url) ? [] : [item]
+  })
+  return kept.filter((item, i) => !item.heading || (kept[i + 1] !== undefined && !kept[i + 1].heading))
+}
+
 /** فلترة متداخلة: المجموعات الفرعية (مثل المالية > المحاسبة) تُفلتر حسب الصلاحية أيضاً */
 function filterNavItems(
   items: NavItemWithPermission[],
@@ -273,7 +291,7 @@ function getEmployeeNavItems(): NavItemWithPermission[] {
 
 type PagePropsWithBlog = { blog_section?: { section_label?: string } }
 
-export function useFilteredNavItems(allNavItems: NavItemWithPermission[]) {
+export function useFilteredNavItems(navItems: NavItemWithPermission[]) {
   const page = usePage()
   const blogSectionLabel = computed(
     () => (page.props as PagePropsWithBlog).blog_section?.section_label,
@@ -291,6 +309,7 @@ export function useFilteredNavItems(allNavItems: NavItemWithPermission[]) {
 
   return computed(() => {
     const label = blogSectionLabel.value
+    const allNavItems = page.props.tenant_modules ? withoutDeniedModules(navItems) : navItems
 
     // Super Admin / Admin: كل الموديولات (بدون إخفاء عنصر)
     if (isFullAccessUser(authUser.value))
@@ -298,7 +317,7 @@ export function useFilteredNavItems(allNavItems: NavItemWithPermission[]) {
 
     // Client: Show only client-specific navigation
     if (isClient.value)
-      return getClientNavItems(clientId.value)
+      return page.props.tenant_modules ? withoutDeniedModules(getClientNavItems(clientId.value)) : getClientNavItems(clientId.value)
 
     // For other roles (employee, staff, etc.), filter based on permissions
     let filtered = filterNavItems(allNavItems, userPermissions.value, authUser.value)
