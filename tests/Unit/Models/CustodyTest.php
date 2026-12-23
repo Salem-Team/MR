@@ -19,6 +19,11 @@ class CustodyTest extends TestCase
         parent::setUp();
         $this->employee = User::factory()->create(['status' => 'active']);
         $this->creator = User::factory()->create(['status' => 'active']);
+        // تسليم العهدة يتطلب فترة محاسبية مفتوحة
+        \App\Models\Finance\FiscalPeriod::create([
+            'period_name' => 'FY', 'start_date' => now()->startOfYear()->subMonth(), 'end_date' => now()->endOfYear()->addYear(),
+            'fiscal_year' => now()->year, 'period_number' => 1, 'status' => 'Open',
+        ]);
     }
 
     #[Test]

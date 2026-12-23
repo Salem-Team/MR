@@ -15,6 +15,16 @@ use Tests\TestCase;
  */
 class SalaryTest extends TestCase
 {
+    protected function setUp(): void
+    {
+        parent::setUp();
+        // صرف الراتب يتطلب فترة محاسبية مفتوحة
+        \App\Models\Finance\FiscalPeriod::create([
+            'period_name' => 'FY', 'start_date' => now()->startOfYear()->subMonth(), 'end_date' => now()->endOfYear()->addYear(),
+            'fiscal_year' => now()->year, 'period_number' => 1, 'status' => 'Open',
+        ]);
+    }
+
     #[Test]
     public function test_salary_relationships()
     {

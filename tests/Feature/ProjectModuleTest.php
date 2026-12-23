@@ -108,6 +108,11 @@ class ProjectModuleTest extends TestCase
     #[Test]
     public function store_project_with_billable_budget_creates_linked_invoice(): void
     {
+        // إصدار الفاتورة يتطلب فترة محاسبية مفتوحة
+        \App\Models\Finance\FiscalPeriod::create([
+            'period_name' => 'FY', 'start_date' => now()->startOfYear()->subMonth(), 'end_date' => now()->endOfYear()->addYear(),
+            'fiscal_year' => now()->year, 'period_number' => 1, 'status' => 'Open',
+        ]);
         $client = Client::create([
             'name' => 'عميل فاتورة ملف',
             'email' => 'client-inv-proj@test.com',

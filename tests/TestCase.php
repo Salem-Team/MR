@@ -37,12 +37,70 @@ abstract class TestCase extends BaseTestCase
     protected function refreshTestDatabase()
     {
         if (! RefreshDatabaseState::$migrated) {
-            $this->runMigrateFreshWithForce();
+            if (! $this->restoreMigratedTemplate()) {
+                $this->runMigrateFreshWithForce();
+                $this->saveMigratedTemplate();
+            }
             $this->app[Kernel::class]->setArtisan(null);
             $this->updateLocalCacheOfInMemoryDatabases();
             RefreshDatabaseState::$migrated = true;
         }
         $this->beginDatabaseTransaction();
+    }
+
+    /** نسخة من القاعدة بعد أول migrate في هذه العملية؛ باقي الاختبارات تُنسخ منها بدل إعادة 300+ migration. */
+    private static ?string $migratedTemplate = null;
+
+    /** الاختبارات التي تطلب seed أثناء الترحيل تُرحَّل كاملة. */
+    private function canUseMigratedTemplate(): bool
+    {
+        return $this->usingInMemoryDatabases()
+            && ! (property_exists($this, 'seeder') && $this->seeder)
+            && ! (property_exists($this, 'seed') && $this->seed);
+    }
+
+    private function saveMigratedTemplate(): void
+    {
+        if (self::$migratedTemplate !== null || ! $this->canUseMigratedTemplate()) {
+            return;
+        }
+        $file = str_replace('\\', '/', sys_get_temp_dir()).'/mr-test-template-'.getmypid().'-'.uniqid().'.sqlite';
+        $this->app['db']->connection()->getPdo()->exec("VACUUM INTO '".str_replace("'", "''", $file)."'");
+        self::$migratedTemplate = $file;
+        register_shutdown_function(static fn () => @unlink($file));
+    }
+
+    private function restoreMigratedTemplate(): bool
+    {
+        if (self::$migratedTemplate === null || ! $this->canUseMigratedTemplate()) {
+            return false;
+        }
+        $pdo = $this->app['db']->connection()->getPdo();
+        $foreignKeys = (int) $pdo->query('PRAGMA foreign_keys')->fetchColumn();
+        $pdo->exec('PRAGMA foreign_keys = OFF');
+        $pdo->exec("ATTACH DATABASE '".str_replace("'", "''", self::$migratedTemplate)."' AS tpl");
+        $objects = $pdo->query("SELECT type, name, sql FROM tpl.sqlite_master WHERE sql IS NOT NULL AND name NOT LIKE 'sqlite_%' ORDER BY rowid")
+            ->fetchAll(\PDO::FETCH_ASSOC);
+        $pdo->exec('BEGIN');
+        foreach ($objects as $object) {
+            if ($object['type'] === 'table') {
+                $table = '"'.str_replace('"', '""', $object['name']).'"';
+                $pdo->exec($object['sql']);
+                $pdo->exec("INSERT INTO main.$table SELECT * FROM tpl.$table");
+            }
+        }
+        foreach ($objects as $object) {
+            if ($object['type'] !== 'table') {
+                $pdo->exec($object['sql']);
+            }
+        }
+        $pdo->exec('DELETE FROM main.sqlite_sequence');
+        $pdo->exec('INSERT INTO main.sqlite_sequence SELECT * FROM tpl.sqlite_sequence');
+        $pdo->exec('COMMIT');
+        $pdo->exec('DETACH DATABASE tpl');
+        $pdo->exec('PRAGMA foreign_keys = '.$foreignKeys);
+
+        return true;
     }
 
     /**
