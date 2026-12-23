@@ -10,19 +10,19 @@ const props = defineProps<{
 
 const GROUPS = {
   projects: [
-    { value: 'list', title: 'القائمة', icon: 'tabler-list', href: '/work/projects' },
-    { value: 'phases', title: 'المراحل', icon: 'tabler-route', href: '/work/pm/projects?tab=phases' },
-    { value: 'gantt', title: 'المخطط الزمني', icon: 'tabler-chart-bar', href: '/work/pm/projects?tab=gantt' },
+    { value: 'list', title: 'القائمة', icon: 'tabler-list', href: '/projects' },
+    { value: 'phases', title: 'المراحل', icon: 'tabler-route', href: '/projects/phases?tab=phases' },
+    { value: 'gantt', title: 'المخطط الزمني', icon: 'tabler-chart-bar', href: '/projects/phases?tab=gantt' },
   ],
   execution: [
-    { value: 'tasks', title: 'المهام', icon: 'tabler-checklist', href: '/work/pm/execution?tab=tasks' },
-    { value: 'resources', title: 'المعدات والموارد', icon: 'tabler-tools', href: '/work/pm/execution?tab=resources' },
-    { value: 'partners', title: 'المقاولون والموردون', icon: 'tabler-truck', href: '/work/pm/execution?tab=partners' },
+    { value: 'tasks', title: 'المهام', icon: 'tabler-checklist', href: '/projects/execution?tab=tasks' },
+    { value: 'resources', title: 'المعدات والموارد', icon: 'tabler-tools', href: '/projects/execution?tab=resources' },
+    { value: 'partners', title: 'المقاولون والموردون', icon: 'tabler-truck', href: '/projects/execution?tab=partners' },
   ],
   costs: [
-    { value: 'costs', title: 'التكاليف', icon: 'tabler-report-money', href: '/work/pm/costs?tab=costs' },
-    { value: 'contracts', title: 'العقود', icon: 'tabler-file-certificate', href: '/work/pm/costs?tab=contracts' },
-    { value: 'documents', title: 'المستندات', icon: 'tabler-files', href: '/work/pm/costs?tab=documents' },
+    { value: 'costs', title: 'التكاليف', icon: 'tabler-report-money', href: '/projects/costs?tab=costs' },
+    { value: 'contracts', title: 'العقود', icon: 'tabler-file-certificate', href: '/projects/costs?tab=contracts' },
+    { value: 'documents', title: 'المستندات', icon: 'tabler-files', href: '/projects/costs?tab=documents' },
   ],
 }
 

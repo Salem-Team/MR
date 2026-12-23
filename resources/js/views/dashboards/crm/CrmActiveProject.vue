@@ -106,7 +106,7 @@ function getProgressColor(progress: number) {
           v-for="project in props.activeProjects"
           :key="project.id"
           class="project-item px-6 py-4 transition-all"
-          @click="router.visit(`/work/projects/${project.id}`)"
+          @click="router.visit(`/projects/${project.id}`)"
         >
           <template #prepend>
             <VAvatar

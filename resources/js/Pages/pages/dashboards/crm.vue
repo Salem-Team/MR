@@ -551,7 +551,7 @@ const revenueGrowthData = computed(() => ({
 const quickActions = computed(() => {
   const actions: Array<{ title: string; icon: string; color: string; href: string }> = []
   if (props.canViewProjects === true)
-    actions.push({ title: 'مشروع جديد', icon: 'tabler-plus', color: 'primary', href: '/work/projects/create' })
+    actions.push({ title: 'مشروع جديد', icon: 'tabler-plus', color: 'primary', href: '/projects/create' })
 
   if (props.canViewClients === true && hasPermission('clients.create'))
     actions.push({ title: 'إضافة عميل', icon: 'tabler-user-plus', color: 'info', href: '/leads/create' })
@@ -1040,7 +1040,7 @@ watch(() => [dashboardStore.startDate, dashboardStore.endDate], ([start, end]) =
             </VBtn>
           </VCol>
           <VCol cols="6" sm="4">
-            <VBtn variant="tonal" size="small" color="success" block @click="router.visit('/work/projects')">
+            <VBtn variant="tonal" size="small" color="success" block @click="router.visit('/projects')">
               مشاريعي
             </VBtn>
           </VCol>

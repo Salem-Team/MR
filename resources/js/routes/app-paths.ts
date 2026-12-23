@@ -38,8 +38,8 @@ export const ROUTES = {
   CLIENTS_CREATE: '/leads/create',
 
   // Work
-  WORK_PROJECTS_INDEX: '/work/projects',
-  WORK_PROJECTS_CREATE: '/work/projects/create',
+  WORK_PROJECTS_INDEX: '/projects',
+  WORK_PROJECTS_CREATE: '/projects/create',
   WORK_TASKS_INDEX: '/work/tasks',
   WORK_TASKS_KANBAN: '/work/tasks/kanban',
   WORK_TASKS_CREATE: '/work/tasks/create',

@@ -88,7 +88,7 @@ function submitAttachment() {
   if (!file)
     return
   attachmentUploadForm.file = file
-  attachmentUploadForm.post(`/work/projects/${props.project.id}/attachments`, {
+  attachmentUploadForm.post(`/projects/${props.project.id}/attachments`, {
     forceFormData: true,
     preserveScroll: true,
     onSuccess: () => {
@@ -154,13 +154,13 @@ const statCards = computed(() => [
         color="primary"
         size="small"
         class="back-to-list-btn"
-        @click="router.visit('/work/projects')"
+        @click="router.visit('/projects')"
       >
         <VIcon icon="tabler-arrow-right" start size="18" />
         رجوع للقائمة
       </VBtn>
       <div class="d-flex align-center gap-1 text-body-2 text-medium-emphasis min-width-0">
-        <Link href="/work/projects" class="breadcrumb-link">
+        <Link href="/projects" class="breadcrumb-link">
           المشاريع
         </Link>
         <VIcon icon="tabler-chevron-left" size="14" class="opacity-50" />
@@ -213,7 +213,7 @@ const statCards = computed(() => [
             color="white"
             variant="flat"
             min-height="44"
-            @click="router.visit(`/work/projects/${project.id}/edit`)"
+            @click="router.visit(`/projects/${project.id}/edit`)"
           >
             تعديل المشروع
           </VBtn>
@@ -222,7 +222,7 @@ const statCards = computed(() => [
             color="white"
             prepend-icon="tabler-list"
             min-height="44"
-            @click="router.visit('/work/projects')"
+            @click="router.visit('/projects')"
           >
             كل المشاريع
           </VBtn>
@@ -460,7 +460,7 @@ const statCards = computed(() => [
                 variant="tonal"
                 color="primary"
                 prepend-icon="tabler-edit"
-                @click="router.visit(`/work/projects/${project.id}/edit`)"
+                @click="router.visit(`/projects/${project.id}/edit`)"
               >
                 تعديل المشروع
               </VBtn>
@@ -592,7 +592,7 @@ const statCards = computed(() => [
                   color="secondary"
                   size="small"
                   prepend-icon="tabler-edit"
-                  @click="router.visit(`/work/projects/${project.id}/edit`)"
+                  @click="router.visit(`/projects/${project.id}/edit`)"
                 >
                   تعديل المشروع
                 </VBtn>

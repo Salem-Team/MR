@@ -29,6 +29,7 @@ class RobotsTxtController extends Controller
             'Disallow: /hr',
             'Disallow: /finance',
             'Disallow: /work',
+            'Disallow: /projects',
             'Disallow: /clients',
             'Disallow: /roles',
             'Disallow: /permissions',

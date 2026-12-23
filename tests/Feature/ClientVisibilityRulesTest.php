@@ -83,7 +83,7 @@ class ClientVisibilityRulesTest extends TestCase
         $this->actingAs($portal)->get("/leads/{$other->id}")->assertNotFound();
         $this->actingAs($portal)->getJson("/api/v1/clients/{$other->id}")->assertNotFound();
         $this->assertSame([], array_diff(collect($this->actingAs($portal)->getJson('/api/v1/clients')->assertOk()->json('data'))->flatten(1)->pluck('id')->filter()->all(), [$mine->id]));
-        foreach (['/work/projects', '/work/contracts', '/finance/invoices'] as $url) {
+        foreach (['/projects', '/work/contracts', '/finance/invoices'] as $url) {
             $this->assertContains($this->actingAs($portal)->get($url)->status(), [200, 302, 403], $url);
         }
     }

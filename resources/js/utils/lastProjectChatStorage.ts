@@ -1,7 +1,7 @@
 /** مسار صفحة الملف (Show) لآخر محادثة فُتحت — للوصول السريع من الشريط السفلي؛ لا يُرسل للخادم. */
 export const CRM_LAST_PROJECT_CHAT_PATH_KEY = 'crm_last_project_chat_path'
 
-const PATH_RE = /^\/work\/projects\/\d+$/
+const PATH_RE = /^\/projects\/\d+$/
 
 export function readLastProjectChatPath(): string | null {
   if (typeof window === 'undefined')
@@ -24,7 +24,7 @@ export function rememberProjectChatPath(projectId: number): void {
     const id = Math.floor(Number(projectId))
     if (!Number.isFinite(id) || id <= 0)
       return
-    sessionStorage.setItem(CRM_LAST_PROJECT_CHAT_PATH_KEY, `/work/projects/${id}`)
+    sessionStorage.setItem(CRM_LAST_PROJECT_CHAT_PATH_KEY, `/projects/${id}`)
   }
   catch {
     //

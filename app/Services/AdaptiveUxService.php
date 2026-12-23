@@ -188,7 +188,7 @@ final class AdaptiveUxService
             $out[] = [
                 'id' => 'onboarding_nav',
                 'message' => 'ابدأ من «المشاريع» أو «المهام» لعرض عملك اليومي.',
-                'href' => '/work/projects',
+                'href' => '/projects',
                 'tone' => 'info',
             ];
         }

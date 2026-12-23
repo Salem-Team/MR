@@ -234,7 +234,7 @@ function getClientNavItems(clientId: number | null): NavItemWithPermission[] {
   const items: NavItemWithPermission[] = [
     { heading: 'منطقة العميل' },
     { title: 'لوحة التحكم', icon: { icon: 'tabler-smart-home' }, href: ROUTES.DASHBOARD },
-    { title: 'المشاريع', icon: { icon: 'tabler-folder' }, href: '/work/projects' },
+    { title: 'المشاريع', icon: { icon: 'tabler-folder' }, href: '/projects' },
     { title: 'العقود', icon: { icon: 'tabler-file-text' }, href: '/work/contracts' },
     { title: 'الفواتير', icon: { icon: 'tabler-file-invoice' }, href: '/finance/invoices' },
     {
@@ -258,7 +258,7 @@ function getEmployeeNavItems(): NavItemWithPermission[] {
     { heading: 'منطقة الموظف' },
     { title: 'لوحة التحكم', icon: { icon: 'tabler-smart-home' }, href: ROUTES.DASHBOARD },
     { title: 'بياناتي', icon: { icon: 'tabler-user' }, href: '/pages/user-profile/overview' },
-    { title: 'المشاريع', icon: { icon: 'tabler-folder' }, href: '/work/projects' },
+    { title: 'المشاريع', icon: { icon: 'tabler-folder' }, href: '/projects' },
     { title: 'المهام', icon: { icon: 'tabler-checklist' }, href: '/work/tasks' },
     { title: 'الحضور', icon: { icon: 'tabler-calendar-check' }, href: '/hr/attendance' },
     { title: 'الإجازات', icon: { icon: 'tabler-calendar-off' }, href: '/hr/leaves' },

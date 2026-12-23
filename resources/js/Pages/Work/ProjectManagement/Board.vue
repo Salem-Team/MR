@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import PmProjectActions from '@/components/work/PmProjectActions.vue'
 import { computed } from 'vue'
 import { Head, Link } from '@inertiajs/vue3'
 import PmPager from '@/components/work/PmPager.vue'
@@ -23,6 +24,7 @@ interface Row {
 }
 
 const props = defineProps<{
+  projectCan?: { edit: boolean; delete: boolean }
   tab: 'phases' | 'gantt'
   // المراحل مرقّمة؛ المخطط الزمني يحتاج كل المشاريع
   projects: Row[] | Paged<Row>
@@ -84,12 +86,13 @@ const barStyle = (p: { start_date: string | null; end_date: string | null }) => 
           <tr>
             <th>المشروع</th>
             <th v-for="s in PHASES" :key="s.key">{{ s.title }}</th>
+            <th>الإجراءات</th>
           </tr>
         </thead>
         <tbody>
-          <tr v-for="p in rows" :key="p.id" class="cursor-pointer" @click="openRow($event, `/work/projects/${p.id}`)">
+          <tr v-for="p in rows" :key="p.id" class="cursor-pointer" @click="openRow($event, `/projects/${p.id}`)">
             <td class="py-2">
-              <Link :href="`/work/projects/${p.id}`" class="font-weight-medium">{{ p.name }}</Link>
+              <Link :href="`/projects/${p.id}`" class="font-weight-medium">{{ p.name }}</Link>
               <div class="text-body-2 text-medium-emphasis">{{ p.code }} — {{ p.client || 'بدون عميل' }}</div>
             </td>
             <td v-for="s in PHASES" :key="s.key">
@@ -97,6 +100,7 @@ const barStyle = (p: { start_date: string | null; end_date: string | null }) => 
                 {{ STATE[p.phases![s.key]].title }}
               </VChip>
             </td>
+            <td class="text-no-wrap"><PmProjectActions :id="p.id" :name="p.name" :can="projectCan" /></td>
           </tr>
         </tbody>
       </VTable>
@@ -114,9 +118,10 @@ const barStyle = (p: { start_date: string | null; end_date: string | null }) => 
                 <span>{{ formatDate(edge(range.from)) }}</span>
                 <span>{{ formatDate(edge(range.from + range.span)) }}</span>
               </div>
+              <div class="gantt__actions" />
             </div>
-            <div v-for="p in dated" :key="p.id" class="gantt__row cursor-pointer" @click="openRow($event, `/work/projects/${p.id}`)">
-              <Link :href="`/work/projects/${p.id}`" class="gantt__label">
+            <div v-for="p in dated" :key="p.id" class="gantt__row cursor-pointer" @click="openRow($event, `/projects/${p.id}`)">
+              <Link :href="`/projects/${p.id}`" class="gantt__label">
                 <span class="text-truncate">{{ p.name }}</span>
                 <span class="d-flex align-center gap-1 text-medium-emphasis">
                   <VIcon :icon="p.late ? 'tabler-alert-triangle' : PROJECT_STATUS[p.status]?.icon" size="14" />
@@ -134,6 +139,7 @@ const barStyle = (p: { start_date: string | null; end_date: string | null }) => 
                 />
                 <div class="gantt__today" :style="{ insetInlineStart: `${at(today)}%` }" />
               </div>
+              <PmProjectActions :id="p.id" :name="p.name" :can="projectCan" class="gantt__actions" />
             </div>
           </div>
         </div>
@@ -152,7 +158,7 @@ const barStyle = (p: { start_date: string | null; end_date: string | null }) => 
 
 <style scoped>
 .gantt { overflow-x: auto; }
-.gantt__inner { min-inline-size: 640px; }
+.gantt__inner { min-inline-size: 780px; }
 .gantt__swatch { display: inline-block; inline-size: 12px; block-size: 12px; border-radius: 3px; }
 .gantt__row { display: flex; align-items: center; gap: 8px; }
 .gantt__label {
@@ -165,6 +171,7 @@ const barStyle = (p: { start_date: string | null; end_date: string | null }) => 
   overflow: hidden;
   font-size: 0.875rem;
 }
+.gantt__actions { flex: 0 0 132px; }
 .gantt__track { position: relative; flex: 1; align-self: stretch; align-items: center; }
 .gantt__bar { position: absolute; inset-block: 14px; border-radius: 6px; }
 .gantt__today {

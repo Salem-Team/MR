@@ -42,8 +42,8 @@ class UserProfileTeamsTabDataService
                 'id' => $project->id,
                 'name' => $project->name,
                 'code' => $project->code,
-                'project_url' => url('/work/projects/'.$project->id),
-                'project_chat_url' => url('/work/projects/'.$project->id.'#project-chat'),
+                'project_url' => url('/projects/'.$project->id),
+                'project_chat_url' => url('/projects/'.$project->id.'#project-chat'),
                 'can_open_project_chat' => $canOpenChat,
                 'colleagues' => $colleagues,
             ];

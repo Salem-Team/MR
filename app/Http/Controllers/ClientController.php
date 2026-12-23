@@ -255,8 +255,8 @@ class ClientController extends Controller
                 'progress' => $p->progress ?? 0,
                 'start_date' => $p->start_date?->format('Y-m-d'),
                 'end_date' => $p->end_date?->format('Y-m-d'),
-                'url' => '/work/projects/'.$p->id,
-                'edit_url' => '/work/projects/'.$p->id.'/edit',
+                'url' => '/projects/'.$p->id,
+                'edit_url' => '/projects/'.$p->id.'/edit',
             ];
         });
 

@@ -402,7 +402,7 @@ async function activateContract() {
               size="large"
               prepend-icon="tabler-folder"
               class="premium-btn"
-              @click="router.visit(`/work/projects/${contract.project.id}`)"
+              @click="router.visit(`/projects/${contract.project.id}`)"
             >
               المشروع {{ contract.project.code }}
             </VBtn>

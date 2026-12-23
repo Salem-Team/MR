@@ -120,7 +120,7 @@ export default [
         title: 'إدارة العمل',
         icon: { icon: 'tabler-briefcase' },
         children: [
-          { title: 'المشاريع', href: '/work/projects' },
+          { title: 'المشاريع', href: '/projects' },
           { title: 'المهام', href: '/work/tasks' },
           { title: 'العقود', href: '/work/contracts' },
           { title: 'سجلات الوقت', href: '/work/timesheet' },

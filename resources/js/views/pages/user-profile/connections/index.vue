@@ -60,7 +60,7 @@ function initials(name: string): string {
 }
 
 function openProject(id: number) {
-  router.visit(`/work/projects/${id}`)
+  router.visit(`/projects/${id}`)
 }
 
 function openClient(id: number) {

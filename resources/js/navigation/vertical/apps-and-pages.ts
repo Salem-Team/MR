@@ -221,11 +221,11 @@ export default [
     title: 'إدارة المشاريع',
     icon: { icon: 'tabler-building-skyscraper' },
     children: [
-      { title: 'نظرة عامة', to: '/work/pm', icon: { icon: 'tabler-layout-dashboard' }, permission: 'work.projects.view' },
-      { title: 'المشاريع', to: '/work/projects', icon: { icon: 'tabler-folder' }, permission: 'work.projects.view' },
-      { title: 'التنفيذ والموارد', to: '/work/pm/execution', icon: { icon: 'tabler-tools' }, permission: 'work.projects.view' },
-      { title: 'التكاليف والمستندات', to: '/work/pm/costs', icon: { icon: 'tabler-report-money' }, permission: 'work.projects.view' },
-      { title: 'التقارير', to: '/work/pm/reports', icon: { icon: 'tabler-report-analytics' }, permission: 'work.projects.view' },
+      { title: 'نظرة عامة', to: '/projects/overview', icon: { icon: 'tabler-layout-dashboard' }, permission: 'work.projects.view' },
+      { title: 'المشاريع', to: '/projects', icon: { icon: 'tabler-folder' }, permission: 'work.projects.view' },
+      { title: 'التنفيذ والموارد', to: '/projects/execution', icon: { icon: 'tabler-tools' }, permission: 'work.projects.view' },
+      { title: 'التكاليف والمستندات', to: '/projects/costs', icon: { icon: 'tabler-report-money' }, permission: 'work.projects.view' },
+      { title: 'التقارير', to: '/projects/reports', icon: { icon: 'tabler-report-analytics' }, permission: 'work.projects.view' },
     ],
   },
 

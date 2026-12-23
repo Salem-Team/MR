@@ -77,7 +77,7 @@ function resolvePriorityColor(priority: string) {
 }
 
 function viewProject(project: any) {
-  router.visit(`/work/projects/${project.id}`)
+  router.visit(`/projects/${project.id}`)
 }
 
 function viewTask(task: any) {

@@ -679,6 +679,17 @@ class ProjectController extends Controller
             ->with('success', 'تم رفع المرفق بنجاح');
     }
 
+    public function destroyAttachment(Project $project, ProjectAttachment $attachment): RedirectResponse
+    {
+        $this->ensureProjectAccess($project);
+        abort_if($attachment->project_id !== $project->id || auth()->user()->role === 'client', 404);
+
+        // النموذج يحذف الملف من التخزين مع السجل
+        $attachment->delete();
+
+        return back()->with('success', 'تم حذف الملف');
+    }
+
     public function downloadAttachment(Project $project, ProjectAttachment $attachment)
     {
         $this->ensureProjectAccess($project);
@@ -730,9 +741,10 @@ class ProjectController extends Controller
 
         Cache::forget('projects_index_stats_'.auth()->id());
 
-        return redirect()
-            ->route('work.projects.index')
-            ->with('success', 'تم حذف المشروع بنجاح');
+        // الحذف من صفحات «إدارة المشاريع» يرجّع لنفس الصفحة
+        $redirect = ProjectManagementController::isPmPage(url()->previous()) ? back() : redirect()->route('work.projects.index');
+
+        return $redirect->with('success', 'تم حذف المشروع بنجاح');
     }
 
     public function freezeBoq(Request $request, Project $project)

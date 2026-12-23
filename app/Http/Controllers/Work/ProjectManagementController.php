@@ -73,6 +73,7 @@ class ProjectManagementController extends Controller
             'monthly' => $monthly,
             'lateProjects' => $rows->where('late', true)->sortBy('end_date')->take(8)->values(),
             'canCreate' => $user->can('work.projects.create'),
+            'projectCan' => $this->rowCan($user, 'work.projects'),
         ]);
     }
 
@@ -100,6 +101,7 @@ class ProjectManagementController extends Controller
             'tab' => $tab,
             'projects' => $rows,
             'today' => now()->toDateString(),
+            'projectCan' => $this->rowCan(auth()->user(), 'work.projects'),
         ]);
     }
 
@@ -132,6 +134,7 @@ class ProjectManagementController extends Controller
                     'due_date' => $t->due_date?->toDateString(),
                     'overdue' => $t->is_overdue,
                 ]);
+            $data['taskCan'] = $this->rowCan($user, 'work.tasks');
             $data['projectId'] = $projectId;
             $data['projectOptions'] = $this->options($projects);
             if ($user->can('work.tasks.create')) {
@@ -159,6 +162,7 @@ class ProjectManagementController extends Controller
                         'holder' => $a->assignedUser?->name,
                         'since' => $a->assigned_at?->toDateString(),
                     ]);
+                $data['assetCan'] = $this->rowCan($user, 'assets.main') + ['return' => $user->can('assets.main.assign')];
                 if ($user->can('assets.main.assign')) {
                     $data['assignForm'] = [
                         'assets' => Asset::available()->with('inventoryItem:id,name')->get()
@@ -189,9 +193,12 @@ class ProjectManagementController extends Controller
                         'project' => $m->project?->name,
                         'client' => $m->client?->company ?: $m->client?->name,
                         'date' => $m->movement_date?->toDateString(),
+                        // نفس شرط العكس في StockMovementController: صرف بلا مرجع
+                        'reversible' => $m->type === 'out' && $m->reference_type === null,
                     ]);
                 // مسارا الصرف والتصدير داخل مجموعة تشترط عرض المخازن
                 $data['canExportMovements'] = $user->can('warehouses.main.view');
+                $data['canReverse'] = $user->can('warehouses.main.view') && $user->can('warehouses.movements.create');
                 if ($user->can('warehouses.main.view') && $user->can('warehouses.movements.create')) {
                     $data['issueForm'] = [
                         'projects' => $projects->whereNotNull('client_id')
@@ -250,6 +257,7 @@ class ProjectManagementController extends Controller
             $data['canCreateExpense'] = $user->can('finance.dashboard.view') && $user->can('finance.expenses.view') && $user->can('finance.expenses.create');
             $data['showEstimate'] = $user->canBoq('view');
             $data['showActual'] = $user->can('finance.expenses.view');
+            $data['projectCan'] = $this->rowCan($user, 'work.projects');
         }
 
         if ($tab === 'contracts') {
@@ -257,6 +265,7 @@ class ProjectManagementController extends Controller
             $data['all_ids'] = Inertia::lazy(fn () => (clone $contracts)->limit(500)->pluck('id'));
             $data['canCreateContract'] = $user->can('work.contracts.create');
             $data['canExport'] = $user->can('work.contracts.export');
+            $data['contractCan'] = $this->rowCan($user, 'work.contracts');
             $data['contracts'] = $contracts->paginate($this->perPage($request, 15))->withQueryString()
                 ->through(fn (Contract $c) => [
                     'id' => $c->id,
@@ -313,6 +322,7 @@ class ProjectManagementController extends Controller
             'showEstimate' => ! $user->isMoneyBlind() && $user->canBoq('view'),
             'taskStatus' => $taskStatus,
             'resources' => $resources,
+            'projectCan' => $this->rowCan($user, 'work.projects'),
         ]);
     }
 
@@ -329,6 +339,19 @@ class ProjectManagementController extends Controller
             ->withExists('contracts')
             ->latest('id')
             ->get();
+    }
+
+    public static function isPmPage(string $url): bool
+    {
+        return (bool) preg_match('#/projects/(overview|phases|execution|costs|reports)(\\?|$)#', $url);
+    }
+
+    /** أزرار تعديل/حذف الصف؛ حساب العميل للعرض فقط. */
+    private function rowCan(User $user, string $prefix): array
+    {
+        $staff = $user->role !== 'client';
+
+        return ['edit' => $staff && $user->can("$prefix.edit"), 'delete' => $staff && $user->can("$prefix.delete")];
     }
 
     private function tasks(Collection $projects)
@@ -352,6 +375,8 @@ class ProjectManagementController extends Controller
                 'at' => $a->created_at?->getTimestamp(),
                 'view_url' => route('work.projects.attachments.view', ['project' => $a->project_id, 'attachment' => $a->id]),
                 'download_url' => route('work.projects.attachments.download', ['project' => $a->project_id, 'attachment' => $a->id]),
+                'delete_url' => $user->role !== 'client' && $user->can('work.projects.edit')
+                    ? route('work.projects.attachments.destroy', ['project' => $a->project_id, 'attachment' => $a->id]) : null,
             ]);
 
         $clients = Client::query()
@@ -378,6 +403,8 @@ class ProjectManagementController extends Controller
                 'at' => $d->created_at?->getTimestamp(),
                 'view_url' => $d->download_url,
                 'download_url' => $d->download_url,
+                'delete_url' => $user->role !== 'client' && $user->can('update', $clients[$d->client_id])
+                    ? route('clients.documents.delete', ['client' => $d->client_id, 'document' => $d->id]) : null,
             ]))->sortByDesc('at')->values();
 
         return $this->paginate($all, request())->withQueryString();

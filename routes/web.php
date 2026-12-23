@@ -880,6 +880,55 @@ Route::middleware(['auth:web', 'ensure.user.active'])->group(function () {
             ->name('force-delete')->middleware('can:clients.delete');
     });
 
+    // إدارة المشاريع: خارج «إدارة العمل»، وأسماء المسارات ثابتة (work.*)
+    Route::get('work/{legacy}', function (\Illuminate\Http\Request $request, string $legacy) {
+        $path = preg_replace(['#^pm/projects#', '#^pm$#', '#^pm/#', '#^projects#'], ['projects/phases', 'projects/overview', 'projects/', 'projects'], $legacy);
+        $query = $request->getQueryString();
+
+        return redirect('/'.$path.($query ? '?'.$query : ''), 301);
+    })->where('legacy', '(pm|projects)(/.*)?');
+
+    Route::name('work.')->group(function () {
+        // إدارة المشاريع (صفحات قراءة)
+        Route::prefix('projects')->name('pm.')->middleware('can:work.projects.view')->controller(\App\Http\Controllers\Work\ProjectManagementController::class)->group(function () {
+            Route::get('overview', 'overview')->name('overview');
+            Route::get('phases', 'board')->name('projects');
+            Route::get('execution', 'execution')->name('execution');
+            Route::get('costs', 'costs')->name('costs');
+            Route::get('reports', 'reports')->name('reports');
+        });
+
+        // Projects
+        Route::get('projects/export', [ProjectController::class, 'export'])->name('projects.export')->middleware('can:work.projects.export');
+        Route::get('projects/import-template', [\App\Http\Controllers\Work\ProjectImportController::class, 'template'])->name('projects.import-template')->middleware('can:work.projects.create');
+        Route::post('projects/import', [\App\Http\Controllers\Work\ProjectImportController::class, 'import'])->name('projects.import')->middleware('can:work.projects.create');
+        Route::resource('projects', ProjectController::class)->except(['destroy'])->middleware('can:work.projects.view');
+        Route::delete('projects/{project}', [ProjectController::class, 'destroy'])
+            ->name('projects.destroy')->middleware('can:work.projects.delete');
+        Route::post('projects/{project}/boq/freeze', [ProjectController::class, 'freezeBoq'])
+            ->name('projects.boq.freeze')->middleware('can:work.projects.boq_freeze');
+        Route::patch('projects/{project}/boq/estimated-cost', [ProjectController::class, 'updateBoqCost'])
+            ->name('projects.boq.estimated-cost')->middleware('can:work.projects.boq_freeze');
+        Route::post('projects/{project}/attachments', [ProjectController::class, 'uploadAttachment'])
+            ->name('projects.attachments.upload')->middleware('can:work.projects.edit');
+        Route::delete('projects/{project}/attachments/{attachment}', [ProjectController::class, 'destroyAttachment'])
+            ->name('projects.attachments.destroy')->middleware('can:work.projects.edit');
+        Route::get('projects/{project}/attachments/{attachment}/download', [ProjectController::class, 'downloadAttachment'])
+            ->name('projects.attachments.download')->middleware('can:work.projects.view');
+        Route::get('projects/{project}/attachments/{attachment}/view', [ProjectController::class, 'viewAttachment'])
+            ->name('projects.attachments.view')->middleware('can:work.projects.view');
+
+        Route::prefix('projects/{project}/chat')->name('projects.chat.')->middleware(['can:work.projects.view', 'throttle:360,1'])->group(function () {
+            Route::get('messages', [ProjectChatController::class, 'index'])->name('messages.index');
+            Route::post('messages', [ProjectChatController::class, 'store'])->name('messages.store');
+            Route::patch('messages/{chatMessage}', [ProjectChatController::class, 'update'])->name('messages.update');
+            Route::delete('messages/{chatMessage}', [ProjectChatController::class, 'destroy'])->name('messages.destroy');
+            Route::post('upload', [ProjectChatController::class, 'upload'])->name('upload');
+            Route::post('state', [ProjectChatController::class, 'state'])->name('state');
+            Route::post('typing', [ProjectChatController::class, 'typing'])->name('typing');
+        });
+    });
+
     // Work Module
     Route::prefix('work')->name('work.')->group(function () {
         // Contracts
@@ -906,41 +955,6 @@ Route::middleware(['auth:web', 'ensure.user.active'])->group(function () {
             ->name('contracts.activate')->middleware('can:work.contracts.edit');
         Route::post('contracts/{contract}/open-project', [ContractController::class, 'openProject'])
             ->name('contracts.open-project')->middleware(['can:work.projects.create', 'can:work.contracts.view']);
-
-        // إدارة المشاريع (صفحات قراءة)
-        Route::prefix('pm')->name('pm.')->middleware('can:work.projects.view')->controller(\App\Http\Controllers\Work\ProjectManagementController::class)->group(function () {
-            Route::get('/', 'overview')->name('overview');
-            Route::get('projects', 'board')->name('projects');
-            Route::get('execution', 'execution')->name('execution');
-            Route::get('costs', 'costs')->name('costs');
-            Route::get('reports', 'reports')->name('reports');
-        });
-
-        // Projects
-        Route::get('projects/export', [ProjectController::class, 'export'])->name('projects.export')->middleware('can:work.projects.export');
-        Route::resource('projects', ProjectController::class)->except(['destroy'])->middleware('can:work.projects.view');
-        Route::delete('projects/{project}', [ProjectController::class, 'destroy'])
-            ->name('projects.destroy')->middleware('can:work.projects.delete');
-        Route::post('projects/{project}/boq/freeze', [ProjectController::class, 'freezeBoq'])
-            ->name('projects.boq.freeze')->middleware('can:work.projects.boq_freeze');
-        Route::patch('projects/{project}/boq/estimated-cost', [ProjectController::class, 'updateBoqCost'])
-            ->name('projects.boq.estimated-cost')->middleware('can:work.projects.boq_freeze');
-        Route::post('projects/{project}/attachments', [ProjectController::class, 'uploadAttachment'])
-            ->name('projects.attachments.upload')->middleware('can:work.projects.edit');
-        Route::get('projects/{project}/attachments/{attachment}/download', [ProjectController::class, 'downloadAttachment'])
-            ->name('projects.attachments.download')->middleware('can:work.projects.view');
-        Route::get('projects/{project}/attachments/{attachment}/view', [ProjectController::class, 'viewAttachment'])
-            ->name('projects.attachments.view')->middleware('can:work.projects.view');
-
-        Route::prefix('projects/{project}/chat')->name('projects.chat.')->middleware(['can:work.projects.view', 'throttle:360,1'])->group(function () {
-            Route::get('messages', [ProjectChatController::class, 'index'])->name('messages.index');
-            Route::post('messages', [ProjectChatController::class, 'store'])->name('messages.store');
-            Route::patch('messages/{chatMessage}', [ProjectChatController::class, 'update'])->name('messages.update');
-            Route::delete('messages/{chatMessage}', [ProjectChatController::class, 'destroy'])->name('messages.destroy');
-            Route::post('upload', [ProjectChatController::class, 'upload'])->name('upload');
-            Route::post('state', [ProjectChatController::class, 'state'])->name('state');
-            Route::post('typing', [ProjectChatController::class, 'typing'])->name('typing');
-        });
 
         // Tasks
         Route::get('tasks/kanban', [TaskController::class, 'kanban'])->name('tasks.kanban')->middleware('can:work.tasks.view');

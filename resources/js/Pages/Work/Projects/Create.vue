@@ -105,7 +105,7 @@ function onFilesChange(event: File[] | File | null) {
 }
 
 function submit() {
-  form.post('/work/projects', {
+  form.post('/projects', {
     forceFormData: true,
     preserveScroll: true,
   })
@@ -333,7 +333,7 @@ function submit() {
                   <VBtn
                     variant="tonal"
                     color="secondary"
-                    @click="$inertia.visit('/work/projects')"
+                    @click="$inertia.visit('/projects')"
                   >
                     إلغاء
                   </VBtn>

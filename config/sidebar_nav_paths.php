@@ -14,7 +14,7 @@ return [
         '/technical-office',
         '/technical-office/shortages',
         '/technical-office/shortages?tab=orders',
-        '/work/projects',
+        '/projects',
         '/work/tasks',
         '/work/tasks/kanban',
         '/work/roadmap',

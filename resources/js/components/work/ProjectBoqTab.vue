@@ -55,7 +55,7 @@ const difference = computed(() => {
 const confirmDialog = ref(false)
 const freezeForm = useForm({})
 
-const freeze = () => freezeForm.post(`/work/projects/${props.projectId}/boq/freeze`, {
+const freeze = () => freezeForm.post(`/projects/${props.projectId}/boq/freeze`, {
   preserveScroll: true,
   onFinish: () => { confirmDialog.value = false },
 })
@@ -66,7 +66,7 @@ watch(() => props.boq.snapshot?.estimated_cost, value => { costForm.estimated_co
 
 const saveCost = () => costForm
   .transform(data => ({ estimated_cost: data.estimated_cost === '' ? null : data.estimated_cost }))
-  .patch(`/work/projects/${props.projectId}/boq/estimated-cost`, { preserveScroll: true })
+  .patch(`/projects/${props.projectId}/boq/estimated-cost`, { preserveScroll: true })
 </script>
 
 <template>

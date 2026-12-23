@@ -94,7 +94,7 @@ function submit() {
   form.transform(data => ({
     ...data,
     _method: 'PUT',
-  })).post(`/work/projects/${props.project.id}`, {
+  })).post(`/projects/${props.project.id}`, {
     forceFormData: true,
     preserveScroll: true,
   })
@@ -123,7 +123,7 @@ function submit() {
           variant="tonal"
           color="secondary"
           prepend-icon="tabler-arrow-left"
-          @click="router.visit(`/work/projects/${project.id}`)"
+          @click="router.visit(`/projects/${project.id}`)"
         >
           رجوع
         </VBtn>

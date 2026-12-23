@@ -54,7 +54,7 @@ function initials(name: string): string {
 }
 
 function goToProject(id: number) {
-  router.visit(`/work/projects/${id}`)
+  router.visit(`/projects/${id}`)
 }
 function goToTask(id: number) {
   router.visit(`/work/tasks/${id}`)
