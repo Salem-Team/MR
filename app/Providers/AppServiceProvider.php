@@ -115,6 +115,8 @@ class AppServiceProvider extends ServiceProvider
      */
     public function boot(): void
     {
+        \App\Services\Finance\PostingPeriodGuard::register();
+
         Event::listen(RequestReceived::class, function (): void {
             $this->registerDynamicBrandingTranslations();
         });

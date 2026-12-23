@@ -199,7 +199,8 @@ class PaymentController extends Controller
         }
 
         try {
-            $payment = Payment::create($validated);
+            // معاملة: رفض أثناء تحديث الفاتورة لا يترك دفعة نصف محفوظة
+            $payment = \Illuminate\Support\Facades\DB::transaction(fn () => Payment::create($validated));
         } catch (UniqueConstraintViolationException $e) {
             if ($idempotencyKey === null) {
                 throw $e;
@@ -355,16 +356,18 @@ class PaymentController extends Controller
         $jes = app(\App\Services\Finance\JournalEntryService::class);
         $hadLive = $custodyInvolved ? $jes->liveEntries('payment', $payment->id) : collect();
 
-        $payment->update($validated);
+        \Illuminate\Support\Facades\DB::transaction(function () use ($payment, $validated, $custodyInvolved, $hadLive, $jes) {
+            $payment->update($validated);
 
-        if ($custodyInvolved) {
-            foreach ($hadLive as $entry) {
-                $jes->reversePosted($entry, auth()->id() ?? 1);
+            if ($custodyInvolved) {
+                foreach ($hadLive as $entry) {
+                    $jes->reversePosted($entry, auth()->id() ?? 1);
+                }
+                if ($payment->status === 'completed' && $jes->liveEntries('payment', $payment->id)->isEmpty()) {
+                    $jes->postEntry($jes->createFromPayment($payment->fresh()), auth()->id() ?? 1);
+                }
             }
-            if ($payment->status === 'completed' && $jes->liveEntries('payment', $payment->id)->isEmpty()) {
-                $jes->postEntry($jes->createFromPayment($payment->fresh()), auth()->id() ?? 1);
-            }
-        }
+        });
 
         // Fire event for auto journal entry creation if payment is marked as completed
         if ($payment->isDirty('status') && $payment->status === 'completed') {
@@ -385,10 +388,12 @@ class PaymentController extends Controller
                 return back()->withErrors(['error' => 'لا يمكن حذف تحصيل مرتبط بعهدة غير مفتوحة (مسواة أو مغلقة).']);
             }
             $jes = app(\App\Services\Finance\JournalEntryService::class);
-            foreach ($jes->liveEntries('payment', $payment->id) as $entry) {
-                $jes->reversePosted($entry, auth()->id() ?? 1);
-            }
-            $payment->delete();
+            \Illuminate\Support\Facades\DB::transaction(function () use ($jes, $payment) {
+                foreach ($jes->liveEntries('payment', $payment->id) as $entry) {
+                    $jes->reversePosted($entry, auth()->id() ?? 1);
+                }
+                $payment->delete();
+            });
 
             return redirect()->route('finance.payments.index')->with('success', 'تم حذف الدفعة وعكس قيدها');
         }

@@ -195,6 +195,23 @@ class FiscalPeriod extends Model
             ?? $covering(self::withoutGlobalScope('tenant')->whereNull('tenant_id'));
     }
 
+    /** يمنع حفظ مستند يترحّل تلقائياً في تاريخ بلا فترة مفتوحة (وإلا يُحفظ بلا قيد). */
+    public static function assertOpenFor(\DateTimeInterface|string|null $date, string $field = 'error', ?self $period = null): void
+    {
+        $day = \Carbon\Carbon::parse($date ?? now());
+        $period ??= self::getPeriodForDate($day);
+
+        if ($period && ! $period->isClosed()) {
+            return;
+        }
+
+        $message = $period
+            ? "لا يمكن الحفظ: الفترة المحاسبية ({$period->period_name}) مغلقة"
+            : 'لا يمكن الحفظ: لا توجد فترة محاسبية تغطي التاريخ '.$day->toDateString();
+
+        throw \Illuminate\Validation\ValidationException::withMessages([$field => $message]);
+    }
+
     /**
      * Create periods for a fiscal year
      */

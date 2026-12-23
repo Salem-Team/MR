@@ -181,27 +181,30 @@ class JournalEntry extends Model
             return false;
         }
 
-        if ($this->fiscalPeriod && $this->fiscalPeriod->isClosed()) {
-            throw new \Exception('لا يمكن ترحيل قيود في فترة محاسبية مغلقة');
-        }
+        // القيد بلا فترة كان يسقط 500 عند تحديث الأرصدة
+        $period = $this->fiscalPeriod ?? FiscalPeriod::getPeriodForDate($this->entry_date);
+        FiscalPeriod::assertOpenFor($this->entry_date, 'error', $period);
+        $this->fiscal_period_id = $period->id;
 
-        // Update account balances using AccountBalanceService
-        $balanceService = new \App\Services\Finance\AccountBalanceService;
-        foreach ($this->lines as $line) {
-            $balanceService->updateBalance(
-                $line->account_id,
-                $this->fiscal_period_id,
-                $line->debit_amount,
-                $line->credit_amount
-            );
-        }
+        \Illuminate\Support\Facades\DB::transaction(function () use ($userId) {
+            // Update account balances using AccountBalanceService
+            $balanceService = new \App\Services\Finance\AccountBalanceService;
+            foreach ($this->lines as $line) {
+                $balanceService->updateBalance(
+                    $line->account_id,
+                    $this->fiscal_period_id,
+                    $line->debit_amount,
+                    $line->credit_amount
+                );
+            }
 
-        // Update entry status
-        $this->update([
-            'status' => 'posted',
-            'posted_by' => $userId,
-            'posted_at' => now(),
-        ]);
+            // Update entry status
+            $this->update([
+                'status' => 'posted',
+                'posted_by' => $userId,
+                'posted_at' => now(),
+            ]);
+        });
 
         return true;
     }

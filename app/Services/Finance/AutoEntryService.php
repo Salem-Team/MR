@@ -37,6 +37,8 @@ class AutoEntryService
             if ($issued) {
                 $this->journalEntryService->postEntry($this->journalEntryService->createFromInvoice($invoice), $userId);
             }
+        } catch (\Illuminate\Validation\ValidationException $e) {
+            throw $e; // فترة مغلقة: لا تُبتلع
         } catch (\Exception $e) {
             \Log::error('Failed to create journal entry from invoice: '.$e->getMessage(), [
                 'invoice_id' => $invoice->id,
@@ -74,6 +76,8 @@ class AutoEntryService
             // Auto-post the entry
             $userId = auth()->id() ?? $payment->created_by ?? 1;
             $this->journalEntryService->postEntry($entry, $userId);
+        } catch (\Illuminate\Validation\ValidationException $e) {
+            throw $e; // فترة مغلقة: لا تُبتلع
         } catch (\Exception $e) {
             \Log::error('Failed to create journal entry from payment: '.$e->getMessage(), [
                 'payment_id' => $payment->id,
@@ -106,6 +110,8 @@ class AutoEntryService
             // Auto-post the entry
             $userId = auth()->id() ?? $expense->approved_by ?? $expense->created_by ?? 1;
             $this->journalEntryService->postEntry($entry, $userId);
+        } catch (\Illuminate\Validation\ValidationException $e) {
+            throw $e; // فترة مغلقة: لا تُبتلع
         } catch (\Exception $e) {
             \Log::error('Failed to create journal entry from expense: '.$e->getMessage(), [
                 'expense_id' => $expense->id,
@@ -138,6 +144,8 @@ class AutoEntryService
             // Auto-post the entry
             $userId = auth()->id() ?? $salary->created_by ?? 1;
             $this->journalEntryService->postEntry($entry, $userId);
+        } catch (\Illuminate\Validation\ValidationException $e) {
+            throw $e; // فترة مغلقة: لا تُبتلع
         } catch (\Exception $e) {
             \Log::error('Failed to create journal entry from payroll: '.$e->getMessage(), [
                 'salary_id' => $salary->id,
@@ -161,6 +169,8 @@ class AutoEntryService
             $entry = $this->journalEntryService->createFromPettyCash($pettyCash);
             $userId = auth()->id() ?? $pettyCash->reimbursed_by ?? $pettyCash->created_by ?? 1;
             $this->journalEntryService->postEntry($entry, $userId);
+        } catch (\Illuminate\Validation\ValidationException $e) {
+            throw $e; // فترة مغلقة: لا تُبتلع
         } catch (\Exception $e) {
             \Log::error('Failed to create journal entry from petty cash: '.$e->getMessage(), [
                 'petty_cash_id' => $pettyCash->id,
@@ -184,6 +194,8 @@ class AutoEntryService
             $entry = $this->journalEntryService->createFromSalaryAdvance($request);
             $userId = auth()->id() ?? 1;
             $this->journalEntryService->postEntry($entry, $userId);
+        } catch (\Illuminate\Validation\ValidationException $e) {
+            throw $e; // فترة مغلقة: لا تُبتلع
         } catch (\Exception $e) {
             \Log::error('Failed to create journal entry from salary advance: '.$e->getMessage(), [
                 'salary_advance_request_id' => $request->id,
