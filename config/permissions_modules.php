@@ -58,6 +58,7 @@ return [
         'projects.edit' => ['Edit Projects', 'تعديل المشاريع'],
         'projects.delete' => ['Delete Projects', 'حذف المشاريع'],
         'projects.export' => ['Export Projects', 'تصدير المشاريع'],
+        'projects.boq_freeze' => ['Freeze project BOQ and set estimated cost', 'تجميد مقايسة المشروع وتعديل التكلفة التقديرية'],
         'tasks.create' => ['Create Tasks', 'إنشاء مهام'],
         'tasks.view' => ['View Tasks', 'عرض المهام'],
         'tasks.edit' => ['Edit Tasks', 'تعديل المهام'],

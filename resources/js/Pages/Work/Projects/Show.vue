@@ -1,9 +1,13 @@
 <script setup lang="ts">
 import { Head, Link, router, useForm, usePage } from '@inertiajs/vue3'
-import { computed, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { formatDate } from '@/utils/date'
 import ProjectChatPanel from '@/components/work/ProjectChatPanel.vue'
 import DsEmptyState from '@/components/ds/DsEmptyState.vue'
+import ProjectContractTab from '@/components/work/ProjectContractTab.vue'
+import type { ProjectContract } from '@/components/work/ProjectContractTab.vue'
+import ProjectBoqTab from '@/components/work/ProjectBoqTab.vue'
+import type { ProjectBoqData } from '@/components/work/ProjectBoqTab.vue'
 
 const props = defineProps<{
   project: {
@@ -59,6 +63,9 @@ const props = defineProps<{
     download_url: string
   }>
   can?: { edit?: boolean; upload?: boolean }
+  isContractProject?: boolean
+  contract?: ProjectContract | null
+  projectBoq?: ProjectBoqData
 }>()
 
 const page = usePage()
@@ -91,6 +98,30 @@ function submitAttachment() {
     },
   })
 }
+
+const requestedTab = new URLSearchParams(window.location.search).get('tab') ?? ''
+const availableTabs = ['overview', 'work', ...(props.contract ? ['contract'] : []), ...(props.projectBoq ? ['boq'] : [])]
+const tab = ref(availableTabs.includes(requestedTab) ? requestedTab : 'overview')
+
+watch(tab, value => {
+  const url = new URL(window.location.href)
+  url.searchParams.set('tab', value)
+  window.history.replaceState(window.history.state, '', url)
+})
+
+const isLate = computed(() => {
+  const end = props.project.end_date?.slice(0, 10)
+  if (!end || ['completed', 'cancelled'].includes(props.project.status))
+    return false
+  return end < new Date().toLocaleDateString('en-CA')
+})
+
+// مشروع العقد: البيانات والمعاينة والتصميم سبقت توقيع العقد، فالمرحلة الحالية التنفيذ حتى الإكمال
+const steps = computed(() => {
+  const current = props.project.status === 'completed' ? 5 : 3
+  return ['البيانات', 'المعاينة', 'التصميم', 'التنفيذ', 'التسليم']
+    .map((title, i) => ({ title, done: i < current, current: i === current }))
+})
 
 function getStatusColor(status: string) {
   const colors: Record<string, string> = {
@@ -138,70 +169,92 @@ const statCards = computed(() => [
     </div>
 
     <!-- Header -->
-    <VCard class="project-header project-surface-card mb-4 mb-md-6" variant="flat" elevation="0">
-      <div class="project-header__accent" />
-      <VCardText class="pa-4 pa-sm-6">
-        <div class="d-flex align-start justify-space-between flex-wrap gap-4">
-          <div class="d-flex align-start gap-3 gap-sm-4 min-width-0">
-            <VAvatar
-              color="primary"
-              variant="tonal"
-              class="project-avatar rounded-xl flex-shrink-0"
-            >
-              <VIcon icon="tabler-folder" class="project-avatar__icon" />
-            </VAvatar>
-            <div class="min-width-0">
-              <span class="project-code-badge mb-2">{{ project.code }}</span>
-              <h1 class="project-title font-weight-bold mb-2">
-                {{ project.name }}
-              </h1>
-              <div class="d-flex align-center flex-wrap gap-2">
-                <VChip
-                  :color="getStatusColor(project.status)"
-                  size="small"
-                  variant="flat"
-                  class="font-weight-bold"
-                >
-                  {{ project.status_label }}
-                </VChip>
-                <BranchChip
-                  v-if="project.client?.branch"
-                  :branch="project.client.branch"
-                />
-                <Link
-                  v-if="project.client"
-                  :href="`/leads/${project.client.id}`"
-                  class="header-client-link text-body-2"
-                >
-                  <VIcon icon="tabler-user" size="14" />
-                  {{ clientLabel }}
-                </Link>
-              </div>
-            </div>
+    <div class="project-hero mb-4">
+      <div class="d-flex align-start justify-space-between flex-wrap gap-4">
+        <div class="min-width-0">
+          <div class="text-body-2 project-hero__muted">
+            {{ project.code }}
           </div>
-          <div class="d-flex gap-2 flex-wrap project-header__actions">
-            <VBtn
-              v-if="canEdit"
-              prepend-icon="tabler-edit"
-              color="primary"
+          <h1 class="project-title font-weight-bold mb-2">
+            {{ project.name }}
+          </h1>
+          <div class="d-flex align-center flex-wrap gap-2">
+            <VChip color="white" size="small" variant="flat" class="font-weight-bold">
+              {{ project.status_label }}
+            </VChip>
+            <VChip
+              v-if="isLate"
+              color="error"
+              size="small"
               variant="flat"
-              @click="router.visit(`/work/projects/${project.id}/edit`)"
+              class="font-weight-bold"
+              prepend-icon="tabler-alert-triangle"
             >
-              تعديل المشروع
-            </VBtn>
-            <VBtn
-              variant="tonal"
-              color="secondary"
-              prepend-icon="tabler-list"
-              @click="router.visit('/work/projects')"
+              متأخر
+            </VChip>
+            <BranchChip
+              v-if="project.client?.branch"
+              :branch="project.client.branch"
+            />
+            <Link
+              v-if="project.client"
+              :href="`/leads/${project.client.id}`"
+              class="project-hero__link text-body-2"
             >
-              كل المشاريع
-            </VBtn>
+              <VIcon icon="tabler-user" size="14" />
+              {{ clientLabel }}
+            </Link>
           </div>
         </div>
-      </VCardText>
-    </VCard>
+        <div class="d-flex gap-2 flex-wrap">
+          <VBtn
+            v-if="canEdit"
+            prepend-icon="tabler-edit"
+            color="white"
+            variant="flat"
+            min-height="44"
+            @click="router.visit(`/work/projects/${project.id}/edit`)"
+          >
+            تعديل المشروع
+          </VBtn>
+          <VBtn
+            variant="outlined"
+            color="white"
+            prepend-icon="tabler-list"
+            min-height="44"
+            @click="router.visit('/work/projects')"
+          >
+            كل المشاريع
+          </VBtn>
+        </div>
+      </div>
+    </div>
 
+    <ol v-if="isContractProject" class="project-steps mb-4" aria-label="مراحل المشروع">
+      <li
+        v-for="(step, i) in steps"
+        :key="step.title"
+        :class="{ 'is-done': step.done, 'is-current': step.current }"
+        :aria-current="step.current ? 'step' : undefined"
+      >
+        <span class="project-steps__dot" aria-hidden="true">
+          <VIcon v-if="step.done" icon="tabler-check" size="18" />
+          <template v-else>{{ i + 1 }}</template>
+        </span>
+        {{ step.title }}
+        <span v-if="step.done" class="d-sr-only">(مكتملة)</span>
+      </li>
+    </ol>
+
+    <VTabs v-model="tab" color="primary" class="mb-4" show-arrows height="48">
+      <VTab value="overview">نظرة عامة</VTab>
+      <VTab value="work">المهام والمرفقات</VTab>
+      <VTab v-if="contract" value="contract">العقد والمستندات</VTab>
+      <VTab v-if="projectBoq" value="boq">المقايسة</VTab>
+    </VTabs>
+
+    <VWindow v-model="tab" :touch="false">
+    <VWindowItem value="overview">
     <!-- Progress + Task Stats -->
     <VRow dense class="mb-4 mb-md-6 stats-row">
       <VCol cols="6" sm="4" md="2">
@@ -416,6 +469,40 @@ const statCards = computed(() => [
         </VCard>
       </VCol>
 
+      <!-- Team Members -->
+      <VCol v-if="project.team_members?.length" cols="12">
+        <VCard class="project-surface-card" variant="flat" elevation="0">
+          <VCardTitle class="d-flex align-center gap-2 pa-4">
+            <VIcon icon="tabler-users-group" color="primary" />
+            أعضاء الفريق
+            <VChip size="x-small" variant="tonal" color="primary" class="font-weight-bold">
+              {{ project.team_members.length }}
+            </VChip>
+          </VCardTitle>
+          <VDivider />
+          <VCardText class="pa-4">
+            <div class="d-flex flex-wrap gap-3">
+              <VChip
+                v-for="member in project.team_members"
+                :key="member.id"
+                variant="tonal"
+                color="primary"
+                size="large"
+                class="font-weight-medium"
+              >
+                <VIcon icon="tabler-user" start size="18" />
+                {{ member.name }}
+                <span v-if="member.role" class="ms-1 text-caption">({{ member.role }})</span>
+              </VChip>
+            </div>
+          </VCardText>
+        </VCard>
+      </VCol>
+    </VRow>
+    </VWindowItem>
+
+    <VWindowItem value="work">
+    <VRow>
       <!-- مرفقات الملف -->
       <VCol cols="12">
         <VCard class="project-surface-card mb-4 mb-md-6" variant="flat" elevation="0">
@@ -597,7 +684,7 @@ const statCards = computed(() => [
             تحليل المرفقات
           </VCardTitle>
           <VCardSubtitle class="px-4 pb-2 text-body-2">
-            نسبة التقدم: {{ project.progress }}% — مرفقات المهام مع عدد الزيارات وحالة "خلص" وعرض سريع / تحميل
+            نسبة التقدم: {{ project.progress }}%
           </VCardSubtitle>
           <VDivider />
           <VCardText class="pa-0 pa-sm-2">
@@ -693,40 +780,79 @@ const statCards = computed(() => [
         </VCard>
       </VCol>
 
-      <!-- Team Members -->
-      <VCol v-if="project.team_members?.length" cols="12">
-        <VCard class="project-surface-card" variant="flat" elevation="0">
-          <VCardTitle class="d-flex align-center gap-2 pa-4">
-            <VIcon icon="tabler-users-group" color="primary" />
-            أعضاء الفريق
-            <VChip size="x-small" variant="tonal" color="primary" class="font-weight-bold">
-              {{ project.team_members.length }}
-            </VChip>
-          </VCardTitle>
-          <VDivider />
-          <VCardText class="pa-4">
-            <div class="d-flex flex-wrap gap-3">
-              <VChip
-                v-for="member in project.team_members"
-                :key="member.id"
-                variant="tonal"
-                color="primary"
-                size="large"
-                class="font-weight-medium"
-              >
-                <VIcon icon="tabler-user" start size="18" />
-                {{ member.name }}
-                <span v-if="member.role" class="ms-1 text-caption">({{ member.role }})</span>
-              </VChip>
-            </div>
-          </VCardText>
-        </VCard>
-      </VCol>
     </VRow>
+    </VWindowItem>
+
+    <VWindowItem v-if="contract" value="contract">
+      <ProjectContractTab :contract="contract" />
+    </VWindowItem>
+
+    <VWindowItem v-if="projectBoq" value="boq">
+      <ProjectBoqTab :project-id="project.id" :boq="projectBoq" />
+    </VWindowItem>
+    </VWindow>
   </div>
 </template>
 
 <style scoped>
+.project-hero {
+  border-radius: 16px;
+  padding: 18px 20px;
+  color: #fff;
+  background: linear-gradient(135deg, #000, var(--brand-primary, #111));
+}
+.project-hero .project-title { color: #fff; }
+.project-hero__muted { color: #fff !important; opacity: 0.75; }
+.project-hero__link { color: inherit; }
+.project-steps {
+  flex-shrink: 0;
+  display: flex;
+  overflow-x: auto;
+  overflow-y: hidden;
+  padding: 0;
+  list-style: none;
+}
+.project-steps li {
+  position: relative;
+  flex: 1;
+  min-width: 64px;
+  text-align: center;
+  font-size: 13px;
+  color: rgba(var(--v-theme-on-surface), var(--v-medium-emphasis-opacity));
+}
+.project-steps li + li::after {
+  content: "";
+  position: absolute;
+  top: 15px;
+  inset-inline-start: -50%;
+  width: 100%;
+  height: 2px;
+  background: rgba(var(--v-border-color), var(--v-border-opacity));
+}
+.project-steps__dot {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  margin: 0 auto 4px;
+  border: 2px solid rgba(var(--v-border-color), var(--v-border-opacity));
+  border-radius: 50%;
+  background: rgb(var(--v-theme-surface));
+}
+.project-steps .is-done,
+.project-steps .is-current { color: rgb(var(--v-theme-on-surface)); }
+.project-steps .is-current { font-weight: 700; }
+.project-steps .is-done .project-steps__dot {
+  border-color: rgb(var(--v-theme-primary));
+  background: rgb(var(--v-theme-primary));
+  color: rgb(var(--v-theme-on-primary));
+}
+.project-steps .is-current .project-steps__dot { border-color: rgb(var(--v-theme-primary)); }
+.project-steps li.is-done::after,
+.project-steps li.is-current::after { background: rgb(var(--v-theme-primary)); }
+
 .project-show-page {
   max-width: min(1400px, var(--app-content-max-width, 100%));
   width: 100%;

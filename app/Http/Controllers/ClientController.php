@@ -1488,7 +1488,7 @@ class ClientController extends Controller
                     'project_manager' => $p->projectManager?->name,
                     'start_date' => $p->start_date?->format('Y-m-d'),
                     'end_date' => $p->end_date?->format('Y-m-d'),
-                    'budget_total' => $p->budget_total,
+                    'budget_total' => $p->hidesBudgetFrom(auth()->user()) ? null : $p->budget_total,
                     'currency' => $p->currency,
                 ])->all(),
                 'tasks' => $tasks->map(fn ($t) => [

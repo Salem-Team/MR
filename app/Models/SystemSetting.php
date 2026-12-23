@@ -10,10 +10,12 @@ class SystemSetting extends Model
 {
     protected $fillable = [
         'reset_file_numbering_per_branch',
+        'auto_create_project_from_contract',
     ];
 
     protected $casts = [
         'reset_file_numbering_per_branch' => 'boolean',
+        'auto_create_project_from_contract' => 'boolean',
     ];
 
     private const CACHE_KEY = 'system_settings.singleton';
@@ -49,6 +51,13 @@ class SystemSetting extends Model
         return ((int) Cache::remember(self::CACHE_KEY, 60, function () {
             return static::instance()->reset_file_numbering_per_branch ? 1 : 0;
         })) === 1;
+    }
+
+    /** فتح المشروع تلقائياً عند تفعيل عقد تنفيذ — الافتراضي false. */
+    public static function autoCreateProjectFromContract(): bool
+    {
+        return Schema::hasTable('system_settings')
+            && (bool) static::instance()->auto_create_project_from_contract;
     }
 
     public static function forgetCache(): void

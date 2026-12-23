@@ -7,6 +7,7 @@ import { ROUTES } from '@/routes/app-paths'
 const props = defineProps<{
   setting: {
     reset_file_numbering_per_branch: boolean
+    auto_create_project_from_contract?: boolean
   }
   canEdit: boolean
   tablesReady?: boolean
@@ -27,32 +28,30 @@ const page = usePage()
 const tablesReady = computed(() => props.tablesReady !== false)
 const canEdit = computed(() => props.canEdit && hasPermission('settings.system.edit'))
 
-const form = useForm({
+const settingValues = () => ({
   reset_file_numbering_per_branch: Boolean(props.setting.reset_file_numbering_per_branch),
+  auto_create_project_from_contract: Boolean(props.setting.auto_create_project_from_contract),
 })
 
+const form = useForm(settingValues())
+
+function syncForm() {
+  form.defaults(settingValues())
+  form.reset()
+}
+
 /** Keep form aligned with server props after save / revisit (fixes sticky isDirty). */
-watch(
-  () => props.setting.reset_file_numbering_per_branch,
-  (value) => {
-    const next = Boolean(value)
-    form.defaults({ reset_file_numbering_per_branch: next })
-    form.reset()
-  },
-)
+watch(() => JSON.stringify(settingValues()), syncForm)
 
 function save() {
   form
     .transform(data => ({
       reset_file_numbering_per_branch: Boolean(data.reset_file_numbering_per_branch),
+      auto_create_project_from_contract: Boolean(data.auto_create_project_from_contract),
     }))
     .put(ROUTES.SYSTEM_SETTINGS, {
       preserveScroll: true,
-      onSuccess: () => {
-        const next = Boolean(props.setting.reset_file_numbering_per_branch)
-        form.defaults({ reset_file_numbering_per_branch: next })
-        form.reset()
-      },
+      onSuccess: syncForm,
     })
 }
 
@@ -267,6 +266,34 @@ const modeChip = computed(() =>
             class="text-error text-caption"
           >
             {{ form.errors.reset_file_numbering_per_branch }}
+          </div>
+        </VCardText>
+
+        <VDivider class="mx-4" />
+        <VCardText class="pt-4">
+          <h2 class="text-h6 mb-3">
+            إدارة المشاريع
+          </h2>
+          <div class="d-flex align-start justify-space-between flex-wrap gap-4">
+            <div class="flex-grow-1 min-w-0">
+              <div class="text-subtitle-1 font-weight-bold mb-1">
+                فتح المشروع تلقائياً عند تفعيل عقد تنفيذ
+              </div>
+              <p class="text-body-2 text-medium-emphasis mb-0">
+                عند التعطيل (الافتراضي): يُفتح المشروع من زر «فتح مشروع» في صفحة العقد.
+                التفعيل لا يفتح مشاريع للعقود القديمة.
+              </p>
+            </div>
+            <VSwitch
+              v-model="form.auto_create_project_from_contract"
+              color="primary"
+              inset
+              hide-details
+              density="comfortable"
+              class="mt-0 flex-shrink-0"
+              :disabled="!canEdit || !tablesReady || form.processing"
+              aria-label="فتح المشروع تلقائياً عند تفعيل عقد تنفيذ"
+            />
           </div>
         </VCardText>
 

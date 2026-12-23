@@ -331,7 +331,7 @@ class ComprehensiveReportService
             $query->whereBetween('start_date', [$startDate, $endDate]);
         }
 
-        $projects = $query->get([
+        $projects = $query->withExists('contracts')->get([
             'id',
             'code',
             'name',
@@ -441,7 +441,7 @@ class ComprehensiveReportService
                 'progress' => $project->progress,
                 'start_date' => $project->start_date?->toDateString(),
                 'end_date' => $project->end_date?->toDateString(),
-                'budget' => $project->budget,
+                'budget' => $project->hidesBudgetFrom(auth()->user()) ? null : $project->budget,
                 'total_tasks' => $totalTasks,
                 'completed_tasks' => $completedTasks,
                 'completion_rate' => $completionRate,

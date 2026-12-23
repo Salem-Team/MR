@@ -902,11 +902,29 @@ Route::middleware(['auth:web', 'ensure.user.active'])->group(function () {
             ->name('contracts.payment-schedule.replace')
             ->middleware('can:work.contracts.edit');
 
+        Route::post('contracts/{contract}/activate', [ContractController::class, 'activate'])
+            ->name('contracts.activate')->middleware('can:work.contracts.edit');
+        Route::post('contracts/{contract}/open-project', [ContractController::class, 'openProject'])
+            ->name('contracts.open-project')->middleware(['can:work.projects.create', 'can:work.contracts.view']);
+
+        // إدارة المشاريع (صفحات قراءة)
+        Route::prefix('pm')->name('pm.')->middleware('can:work.projects.view')->controller(\App\Http\Controllers\Work\ProjectManagementController::class)->group(function () {
+            Route::get('/', 'overview')->name('overview');
+            Route::get('projects', 'board')->name('projects');
+            Route::get('execution', 'execution')->name('execution');
+            Route::get('costs', 'costs')->name('costs');
+            Route::get('reports', 'reports')->name('reports');
+        });
+
         // Projects
         Route::get('projects/export', [ProjectController::class, 'export'])->name('projects.export')->middleware('can:work.projects.export');
         Route::resource('projects', ProjectController::class)->except(['destroy'])->middleware('can:work.projects.view');
         Route::delete('projects/{project}', [ProjectController::class, 'destroy'])
             ->name('projects.destroy')->middleware('can:work.projects.delete');
+        Route::post('projects/{project}/boq/freeze', [ProjectController::class, 'freezeBoq'])
+            ->name('projects.boq.freeze')->middleware('can:work.projects.boq_freeze');
+        Route::patch('projects/{project}/boq/estimated-cost', [ProjectController::class, 'updateBoqCost'])
+            ->name('projects.boq.estimated-cost')->middleware('can:work.projects.boq_freeze');
         Route::post('projects/{project}/attachments', [ProjectController::class, 'uploadAttachment'])
             ->name('projects.attachments.upload')->middleware('can:work.projects.edit');
         Route::get('projects/{project}/attachments/{attachment}/download', [ProjectController::class, 'downloadAttachment'])

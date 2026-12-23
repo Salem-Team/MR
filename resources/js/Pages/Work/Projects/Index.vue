@@ -1,5 +1,9 @@
 <script setup lang="ts">
 import MobileFilters from '@/components/MobileFilters.vue'
+import PmSelectionBar from '@/components/work/PmSelectionBar.vue'
+import PmTabs from '@/components/work/PmTabs.vue'
+import { usePmSelection } from '@/components/work/usePmList'
+import { PROJECT_STATUS, openRow } from '@/components/work/projectStatus'
 import { useBreakpoints, useDebounceFn } from '@vueuse/core'
 import { computed, ref, watch } from 'vue'
 import { Head, Link, router } from '@inertiajs/vue3'
@@ -32,6 +36,7 @@ const props = defineProps<{
   cityFilterOptions?: string[]
   branchOptions?: { id: number; name: string }[]
   can?: { create?: boolean; edit?: boolean; delete?: boolean }
+  canExport?: boolean
 }>()
 
 const { showConfirmDelete } = useDialog()
@@ -119,6 +124,10 @@ const totalPages = computed(() => {
   const t = totalProjects.value
   return Math.max(1, Math.ceil(t / per))
 })
+
+// تغيّر الفلاتر يلغي التحديد؛ تقليب الصفحات لا يلغيه
+const selection = usePmSelection(() => projectsList.value.map((row: any) => getProject(row).id), () => JSON.stringify([search.value, selectedStatus.value, filterGovernmentEntity.value, filterCity.value, selectedBranch.value]))
+const selectedIds = selection.selected
 
 function goToPage(newPage: number) {
   if (newPage < 1 || newPage === page.value)
@@ -288,12 +297,12 @@ const kpiStats = computed(() => [
 </script>
 
 <template>
-  <Head title="إدارة المشاريع" />
+  <Head title="المشاريع" />
 
   <div class="enterprise-projects page-content-theme" dir="rtl">
     <AppPageHeader
       variant="gradient"
-      title="إدارة المشاريع الاستراتيجية"
+      title="المشاريع"
       icon="tabler-folder"
     >
       <template #actions>
@@ -340,6 +349,8 @@ const kpiStats = computed(() => [
         </div>
       </template>
     </AppPageHeader>
+
+    <PmTabs group="projects" active="list" />
 
     <!-- إحصائيات: متجاوبة من 1300px للموبايل -->
     <VRow class="stats-row mb-4 mb-md-6">
@@ -463,6 +474,17 @@ const kpiStats = computed(() => [
       </VCardText>
     </VCard>
 
+    <VCard v-if="canExport && selectedIds.length" class="mb-3" variant="outlined">
+      <PmSelectionBar
+        :selected="selectedIds"
+        :total="totalProjects"
+        export-url="/work/projects/export"
+        :formats="[{ value: 'excel', title: 'تصدير Excel' }, { value: 'pdf', title: 'تصدير PDF' }]"
+        @select-all="selection.selectAllMatching"
+        @clear="selectedIds = []"
+      />
+    </VCard>
+
     <!-- موبايل/تابلت: بطاقات + ترقيم (نفس بيانات الخادم) -->
     <VCard
       v-if="showMobileCards"
@@ -487,7 +509,10 @@ const kpiStats = computed(() => [
           >
             <VCardText class="pa-4">
               <div class="d-flex justify-space-between align-start gap-2 mb-2">
-                <span class="project-code-badge">{{ getProject(row).code }}</span>
+                <div class="d-flex align-center gap-1">
+                  <VCheckboxBtn v-if="canExport" :model-value="selectedIds.includes(getProject(row).id)" :aria-label="`تحديد ${getProject(row).name}`" @update:model-value="selection.toggle(getProject(row).id)" />
+                  <span class="project-code-badge">{{ getProject(row).code }}</span>
+                </div>
                 <VChip
                   :color="getStatusColor(getProject(row).status)"
                   size="small"
@@ -621,6 +646,8 @@ const kpiStats = computed(() => [
     >
       <div class="table-scroll-wrap" role="region" aria-label="جدول المشاريع">
         <VDataTableServer
+          v-model="selectedIds"
+          :show-select="canExport"
           v-model:items-per-page="itemsPerPage"
           v-model:page="page"
           :headers="headers"
@@ -630,6 +657,8 @@ const kpiStats = computed(() => [
           class="projects-data-table"
           density="comfortable"
           @update:options="updateOptions"
+          @click:row="(e: Event, { item }: any) => openRow(e, `/work/projects/${getProject(item).id}`)"
+          hover
         >
           <!-- المشروع: الكود فوق الاسم -->
           <template #item.name="{ item: row }">
@@ -670,7 +699,8 @@ const kpiStats = computed(() => [
           <template #item.status="{ item: row }">
             <VChip
               :color="getStatusColor(getProject(row).status)"
-              size="x-small"
+              :prepend-icon="PROJECT_STATUS[getProject(row).status]?.icon"
+              size="small"
               variant="tonal"
               class="font-weight-bold"
             >

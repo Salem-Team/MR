@@ -1,0 +1,243 @@
+<script setup lang="ts">
+import { computed, ref } from 'vue'
+import { Head, Link } from '@inertiajs/vue3'
+import DsEmptyState from '@/components/ds/DsEmptyState.vue'
+import PmFormDialog from '@/components/work/PmFormDialog.vue'
+import type { PmField } from '@/components/work/PmFormDialog.vue'
+import PmPager from '@/components/work/PmPager.vue'
+import PmSelectionBar from '@/components/work/PmSelectionBar.vue'
+import { pmVisit, usePmSelection } from '@/components/work/usePmList'
+import type { Paged } from '@/components/work/usePmList'
+import PmTabs from '@/components/work/PmTabs.vue'
+import { TASK_STATUS } from '@/components/work/projectStatus'
+import { formatDate } from '@/utils/date'
+
+type Supplier = { id: number; name: string; category: string | null; phone: string | null; status: string; orders: number; projects: string[] }
+type Option = { id: number; name: string }
+
+const props = defineProps<{
+  tab: string
+  tabs: string[]
+  tasks?: Paged<{ id: number; name: string; status: string; project: string | null; assignee: string | null; due_date: string | null; overdue: boolean }>
+  taskCounts?: Record<string, number>
+  taskProjects?: { id: number; name: string; assignable_users: Option[] }[]
+  projectId?: number | null
+  projectOptions?: Option[]
+  assets?: Paged<{ id: number; name: string | null; tag: string | null; status: string; holder: string | null; since: string | null }>
+  assignForm?: { assets: Option[]; holders: Option[] }
+  materials?: Paged<{ id: number; item: string | null; unit: string | null; quantity: number; kind: string; project: string | null; client: string | null; date: string | null }>
+  issueForm?: { projects: { id: number; name: string; client_id: number }[]; items: { id: number; name: string; unit: string | null }[] }
+  suppliers?: Paged<Supplier>
+  canCreateSupplier?: boolean
+  canEditSupplier?: boolean
+}>()
+
+const columns = ['todo', 'in_progress', 'review', 'completed']
+const loading = ref(false)
+
+const filterProject = (id: number | null) => pmVisit({ project_id: id, page: null }, loading)
+const goTo = (page: number, key = 'page') => pmVisit({ [key]: page }, loading)
+const setPerPage = (perPage: number) => pmVisit({ per_page: perPage, page: null, assets_page: null }, loading)
+
+const materialSelection = usePmSelection(() => props.materials?.data.map(m => m.id) ?? [], () => props.tab)
+const supplierSelection = usePmSelection(() => props.suppliers?.data.map(s => s.id) ?? [], () => props.tab)
+
+type Dialog = { title: string; url: string | ((d: Record<string, any>) => string); method?: 'post' | 'put'; fields: PmField[]; initial: Record<string, any>; extend?: (d: Record<string, any>) => Record<string, any> }
+const dialog = ref<Dialog | null>(null)
+
+const statusItems = columns.map(id => ({ id, name: TASK_STATUS[id].title }))
+const priorityItems = [{ id: 'low', name: 'منخفضة' }, { id: 'medium', name: 'متوسطة' }, { id: 'high', name: 'عالية' }, { id: 'urgent', name: 'عاجلة' }]
+
+const canAddTask = computed(() => !!props.taskProjects?.length)
+
+function addTask() {
+  const projects = props.taskProjects ?? []
+  dialog.value = {
+    title: 'مهمة جديدة',
+    url: '/work/tasks',
+    fields: [
+      { key: 'name', label: 'اسم المهمة', required: true, full: true },
+      { key: 'project_id', label: 'المشروع', type: 'select', required: true, items: projects },
+      { key: 'assigned_to', label: 'المسؤول', type: 'select', items: d => projects.find(p => p.id === d.project_id)?.assignable_users ?? [] },
+      { key: 'status', label: 'الحالة', type: 'select', required: true, items: statusItems },
+      { key: 'priority', label: 'الأولوية', type: 'select', required: true, items: priorityItems },
+      { key: 'due_date', label: 'تاريخ التسليم', type: 'date' },
+    ],
+    initial: { name: '', project_id: projects.some(p => p.id === props.projectId) ? props.projectId : null, assigned_to: null, status: 'todo', priority: 'medium', due_date: null },
+  }
+}
+
+function assignAsset() {
+  dialog.value = {
+    title: 'تسليم عهدة',
+    url: d => `/assets/${d.asset_id}/assign`,
+    fields: [
+      { key: 'asset_id', label: 'الأصل', type: 'select', required: true, items: props.assignForm!.assets },
+      { key: 'user_id', label: 'صاحب العهدة', type: 'select', required: true, items: props.assignForm!.holders },
+    ],
+    initial: { asset_id: null, user_id: null },
+  }
+}
+
+function issueMaterial() {
+  const { projects, items } = props.issueForm!
+  dialog.value = {
+    title: 'صرف خامة لمشروع',
+    url: '/inventory/warehouses/movements',
+    fields: [
+      { key: 'project_id', label: 'المشروع', type: 'select', required: true, items: projects },
+      { key: 'item_id', label: 'الصنف', type: 'select', required: true, items: items.map(i => ({ id: i.id, name: i.unit ? `${i.name} (${i.unit})` : i.name })) },
+      { key: 'quantity', label: 'الكمية', type: 'number', required: true },
+    ],
+    initial: { type: 'out', project_id: null, item_id: null, quantity: 1 },
+    extend: d => ({ client_id: projects.find(p => p.id === d.project_id)?.client_id ?? null }),
+  }
+}
+
+function editSupplier(s?: Supplier) {
+  dialog.value = {
+    title: s ? 'تعديل المورد' : 'مورد جديد',
+    url: s ? `/inventory/supply/suppliers/${s.id}` : '/inventory/supply/suppliers',
+    method: s ? 'put' : 'post',
+    fields: [
+      { key: 'name', label: 'المورد', required: true, full: true },
+      { key: 'category', label: 'التصنيف' },
+      { key: 'phone', label: 'الهاتف' },
+    ],
+    initial: { name: s?.name ?? '', category: s?.category ?? '', phone: s?.phone ?? '', status: s?.status ?? 'active' },
+  }
+}
+</script>
+
+<template>
+  <Head title="التنفيذ والموارد" />
+  <div class="page-content-theme" dir="rtl">
+    <AppPageHeader title="التنفيذ والموارد" icon="tabler-tools" />
+    <PmTabs group="execution" :active="tab" :only="tabs" />
+
+    <template v-if="tab === 'tasks'">
+      <div class="d-flex flex-wrap align-center gap-3 mb-4">
+        <VAutocomplete
+          :model-value="projectId"
+          :items="projectOptions"
+          item-title="name"
+          item-value="id"
+          label="المشروع"
+          clearable
+          :loading="loading"
+          hide-details
+          class="flex-grow-1"
+          style="max-inline-size: 360px;"
+          @update:model-value="filterProject"
+        />
+        <VBtn href="/work/tasks/kanban" variant="tonal" prepend-icon="tabler-layout-kanban" min-height="44">
+          فتح لوحة المهام
+        </VBtn>
+        <VSpacer />
+        <VBtn v-if="canAddTask" prepend-icon="tabler-plus" min-height="44" @click="addTask">
+          مهمة جديدة
+        </VBtn>
+      </div>
+      <VRow>
+        <VCol v-for="col in columns" :key="col" cols="12" sm="6" lg="3">
+          <VCard variant="outlined" class="h-100">
+            <VCardText class="pa-3" :aria-busy="loading">
+              <div class="d-flex align-center gap-2 mb-3">
+                <VIcon :icon="TASK_STATUS[col].icon" :color="TASK_STATUS[col].color" size="20" />
+                <span class="font-weight-medium">{{ TASK_STATUS[col].title }}</span>
+                <VChip size="small" :color="TASK_STATUS[col].color" variant="tonal">{{ taskCounts?.[col] ?? 0 }}</VChip>
+              </div>
+              <Link v-for="t in tasks!.data.filter(t => t.status === col)" :key="t.id" :href="`/work/tasks/${t.id}`" class="d-block text-decoration-none text-high-emphasis mb-2">
+                <VCard border variant="flat" class="pa-3">
+                  <div class="font-weight-medium">{{ t.name }}</div>
+                  <div class="text-body-2 text-medium-emphasis">{{ t.project }} — {{ t.assignee || 'غير مسند' }}</div>
+                  <div v-if="t.due_date" class="d-flex align-center gap-1 text-body-2" :class="t.overdue ? 'text-error' : 'text-medium-emphasis'">
+                    <VIcon :icon="t.overdue ? 'tabler-alert-triangle' : 'tabler-calendar-due'" size="16" />
+                    {{ t.overdue ? 'متأخرة · ' : '' }}{{ formatDate(t.due_date) }}
+                  </div>
+                </VCard>
+              </Link>
+              <p v-if="!tasks!.data.some(t => t.status === col)" class="text-body-2 text-center text-medium-emphasis py-4 mb-0">{{ taskCounts?.[col] ? 'في صفحات أخرى' : 'لا توجد مهام' }}</p>
+            </VCardText>
+          </VCard>
+        </VCol>
+      </VRow>
+      <PmPager v-if="tasks" :page="tasks.current_page" :last-page="tasks.last_page" :per-page="tasks.per_page" :total="tasks.total" @page="goTo" @per-page="setPerPage" />
+    </template>
+
+    <template v-else-if="tab === 'resources'">
+      <VCard v-if="assets" class="mb-4" title="الأصول في عهدة فرق المشاريع">
+        <template v-if="assignForm" #append>
+          <VBtn prepend-icon="tabler-plus" min-height="44" @click="assignAsset">تسليم عهدة</VBtn>
+        </template>
+        <VTable v-if="assets.data.length" v-mobile-cards>
+          <thead><tr><th>الأصل</th><th>الرقم</th><th>الحالة</th><th>صاحب العهدة</th><th>منذ</th></tr></thead>
+          <tbody>
+            <tr v-for="a in assets.data" :key="a.id">
+              <td>{{ a.name || '—' }}</td><td>{{ a.tag || '—' }}</td><td>{{ a.status }}</td><td>{{ a.holder || '—' }}</td><td class="text-no-wrap">{{ a.since ? formatDate(a.since) : '—' }}</td>
+            </tr>
+          </tbody>
+        </VTable>
+        <DsEmptyState v-else icon="tabler-device-laptop-off" title="لا توجد أصول في عهدة فرق المشاريع" description="تظهر الأصول عند تسليم عهدة لمدير أو عضو في أحد المشاريع." />
+        <PmPager :page="assets.current_page" :last-page="assets.last_page" :per-page="assets.per_page" :total="assets.total" @page="(p: number) => goTo(p, 'assets_page')" @per-page="setPerPage" />
+      </VCard>
+      <VCard v-if="materials" title="خامات منصرفة لعملاء المشاريع">
+        <template v-if="issueForm" #append>
+          <VBtn prepend-icon="tabler-plus" min-height="44" @click="issueMaterial">صرف خامة</VBtn>
+        </template>
+        <PmSelectionBar
+          :selected="materialSelection.selected.value"
+          :total="materials.total"
+          export-url="/inventory/warehouses/movements/export"
+          :formats="[{ value: 'excel', title: 'تصدير Excel' }]"
+          @select-all="materialSelection.selectAllMatching"
+          @clear="materialSelection.selected.value = []"
+        />
+        <VTable v-if="materials.data.length" v-mobile-cards>
+          <thead><tr><th><VCheckboxBtn :model-value="materialSelection.allSelected.value" aria-label="تحديد الصفحة" @update:model-value="materialSelection.togglePage" /></th><th>الصنف</th><th>الحركة</th><th>الكمية</th><th>المشروع</th><th>العميل</th><th>التاريخ</th></tr></thead>
+          <tbody>
+            <tr v-for="m in materials.data" :key="m.id">
+              <td><VCheckboxBtn :model-value="materialSelection.selected.value.includes(m.id)" :aria-label="`تحديد ${m.item}`" @update:model-value="materialSelection.toggle(m.id)" /></td>
+              <td>{{ m.item || '—' }}</td><td>{{ m.kind }}</td><td class="ds-number text-no-wrap"><bdi>{{ new Intl.NumberFormat('en-US').format(m.quantity) }} {{ m.unit }}</bdi></td><td><span :class="{ 'text-medium-emphasis': !m.project }">{{ m.project || 'غير محددة المشروع' }}</span></td><td>{{ m.client || '—' }}</td><td class="text-no-wrap">{{ m.date ? formatDate(m.date) : '—' }}</td>
+            </tr>
+          </tbody>
+        </VTable>
+        <DsEmptyState v-else icon="tabler-package-off" title="لا توجد خامات منصرفة" description="تظهر بعد تسجيل حركة صرف من المخزن لعميل أحد المشاريع." />
+        <PmPager :page="materials.current_page" :last-page="materials.last_page" :per-page="materials.per_page" :total="materials.total" @page="goTo" @per-page="setPerPage" />
+      </VCard>
+    </template>
+
+    <template v-else>
+      <VCard v-if="suppliers" class="mb-4" title="موردو أوامر التوريد لعملاء المشاريع">
+        <template v-if="canCreateSupplier" #append>
+          <VBtn prepend-icon="tabler-plus" min-height="44" @click="editSupplier()">مورد جديد</VBtn>
+        </template>
+        <PmSelectionBar
+          :selected="supplierSelection.selected.value"
+          :total="suppliers.total"
+          export-url="/inventory/supply/suppliers/export"
+          :formats="[{ value: 'excel', title: 'تصدير Excel' }]"
+          @select-all="supplierSelection.selectAllMatching"
+          @clear="supplierSelection.selected.value = []"
+        />
+        <VTable v-if="suppliers.data.length" v-mobile-cards>
+          <thead><tr><th><VCheckboxBtn :model-value="supplierSelection.allSelected.value" aria-label="تحديد الصفحة" @update:model-value="supplierSelection.togglePage" /></th><th>المورد</th><th>التصنيف</th><th>الهاتف</th><th>عدد الأوامر</th><th>المشاريع</th><th v-if="canEditSupplier">الإجراءات</th></tr></thead>
+          <tbody>
+            <tr v-for="s in suppliers.data" :key="s.id">
+              <td><VCheckboxBtn :model-value="supplierSelection.selected.value.includes(s.id)" :aria-label="`تحديد ${s.name}`" @update:model-value="supplierSelection.toggle(s.id)" /></td>
+              <td>{{ s.name }}</td><td>{{ s.category || '—' }}</td><td><a v-if="s.phone" :href="`tel:${s.phone}`" dir="ltr" class="d-inline-flex align-center" style="min-block-size: 44px;">{{ s.phone }}</a><span v-else>—</span></td><td class="ds-number">{{ s.orders }}</td><td>{{ s.projects.join('، ') }}</td>
+              <td v-if="canEditSupplier"><VBtn icon variant="text" size="44" aria-label="تعديل المورد" @click="editSupplier(s)"><VIcon icon="tabler-edit" /></VBtn></td>
+            </tr>
+          </tbody>
+        </VTable>
+        <DsEmptyState v-else icon="tabler-truck-off" title="لا توجد أوامر توريد من موردين لعملاء المشاريع" description="يظهر المورد بعد إنشاء أمر توريد له لعميل أحد المشاريع." />
+        <PmPager :page="suppliers.current_page" :last-page="suppliers.last_page" :per-page="suppliers.per_page" :total="suppliers.total" @page="goTo" @per-page="setPerPage" />
+      </VCard>
+      <VCard title="المقاولون">
+        <DsEmptyState icon="tabler-users-group" title="لا يوجد سجل مقاولين في النظام بعد" description="المعروض حالياً الموردون فقط من أوامر التوريد." />
+      </VCard>
+    </template>
+
+    <PmFormDialog v-if="dialog" v-bind="dialog" @close="dialog = null" />
+  </div>
+</template>

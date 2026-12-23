@@ -174,6 +174,10 @@ class MaterialReturnService
             $this->fail('warehouse_id', 'الصنف غير موجود في هذا المخزن');
         }
         $note = "مرتجع خامة رقم #{$return->id}".($qty < 0 ? ' (تعديل)' : '');
+        // التعديل يعكس على مشروع الحركة السابقة لنفس المرتجع
+        $projectId = $qty < 0
+            ? StockMovement::where('reference_type', ClientMaterialReturn::class)->where('reference_id', $return->id)->latest('id')->value('project_id')
+            : $this->projectOf($return);
         try {
             $movement = $qty > 0
                 ? $this->warehouses->addStock($item, $qty, $warehouseId, $note)
@@ -182,10 +186,23 @@ class MaterialReturnService
             $this->fail('quantity', $e->getMessage());
         }
         // reference_type يمنع عكس الحركة من صفحة الحركات بدون تعديل طلب العميل
-        $movement->update(['reference_type' => ClientMaterialReturn::class, 'reference_id' => $return->id]);
+        $movement->update(['reference_type' => ClientMaterialReturn::class, 'reference_id' => $return->id, 'project_id' => $projectId]);
         // المرتجع يعكس تكلفة المشروع بنفس سعر الشراء؛ وسحبه (تعديل) يعكس قيده
         $posting = app(\App\Services\Finance\InventoryPostingService::class);
         $qty > 0 ? $posting->postIssueReturn($return, $item, $qty) : $posting->reverseIssueReturn($return);
+    }
+
+    /** المرتجع غير مربوط بصرف بعينه: يأخذ المشروع فقط لو كل صرف (العميل + الصنف) على مشروع واحد. */
+    private function projectOf(ClientMaterialReturn $return): ?int
+    {
+        $key = self::key($return->client_id, $return->name, $return->unit);
+        $projects = StockMovement::query()->where('type', StockMovement::TYPE_OUT)->where('client_id', $return->client_id)
+            ->whereNotIn('id', StockMovement::query()->where('reference_type', 'stock_movement')->select('reference_id'))
+            ->with(['item' => fn ($q) => $q->withTrashed()])->get()
+            ->filter(fn (StockMovement $m) => $m->item && self::key($m->client_id, $m->item->name, $m->item->unit) === $key)
+            ->pluck('project_id')->unique();
+
+        return $projects->count() === 1 ? $projects->first() : null;
     }
 
     private function setAvailability(ClientMaterial $m): void

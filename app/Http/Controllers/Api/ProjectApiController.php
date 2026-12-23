@@ -196,6 +196,10 @@ class ProjectApiController extends Controller
                 $validated['team_members'] ?? []
             );
             unset($validated['attachments'], $validated['team_members']);
+            // مشروع العقد: من قرأ الميزانية محجوبة يعيدها أصفاراً؛ لا تمسح قيمة العقد (كما في الويب)
+            if (empty($validated['budget']['fees']) && empty($validated['budget']['honorarium']) && $project->contracts()->exists()) {
+                unset($validated['budget']);
+            }
 
             DB::transaction(function () use ($project, $validated, $files, $teamMembers, $request) {
                 $project->update($validated);

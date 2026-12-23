@@ -2802,6 +2802,41 @@ declare module 'vue-router/auto-routes' {
       Record<never, never>,
       | never
     >,
+    'work-project-management-board': RouteRecordInfo<
+      'work-project-management-board',
+      '/Work/ProjectManagement/Board',
+      Record<never, never>,
+      Record<never, never>,
+      | never
+    >,
+    'work-project-management-costs': RouteRecordInfo<
+      'work-project-management-costs',
+      '/Work/ProjectManagement/Costs',
+      Record<never, never>,
+      Record<never, never>,
+      | never
+    >,
+    'work-project-management-execution': RouteRecordInfo<
+      'work-project-management-execution',
+      '/Work/ProjectManagement/Execution',
+      Record<never, never>,
+      Record<never, never>,
+      | never
+    >,
+    'work-project-management-overview': RouteRecordInfo<
+      'work-project-management-overview',
+      '/Work/ProjectManagement/Overview',
+      Record<never, never>,
+      Record<never, never>,
+      | never
+    >,
+    'work-project-management-reports': RouteRecordInfo<
+      'work-project-management-reports',
+      '/Work/ProjectManagement/Reports',
+      Record<never, never>,
+      Record<never, never>,
+      | never
+    >,
     'work-projects-create': RouteRecordInfo<
       'work-projects-create',
       '/Work/Projects/Create',
@@ -5308,6 +5343,36 @@ declare module 'vue-router/auto-routes' {
     'resources/js/Pages/Work/Contracts/Show.vue': {
       routes:
         | 'work-contracts-show'
+      views:
+        | never
+    }
+    'resources/js/Pages/Work/ProjectManagement/Board.vue': {
+      routes:
+        | 'work-project-management-board'
+      views:
+        | never
+    }
+    'resources/js/Pages/Work/ProjectManagement/Costs.vue': {
+      routes:
+        | 'work-project-management-costs'
+      views:
+        | never
+    }
+    'resources/js/Pages/Work/ProjectManagement/Execution.vue': {
+      routes:
+        | 'work-project-management-execution'
+      views:
+        | never
+    }
+    'resources/js/Pages/Work/ProjectManagement/Overview.vue': {
+      routes:
+        | 'work-project-management-overview'
+      views:
+        | never
+    }
+    'resources/js/Pages/Work/ProjectManagement/Reports.vue': {
+      routes:
+        | 'work-project-management-reports'
       views:
         | never
     }

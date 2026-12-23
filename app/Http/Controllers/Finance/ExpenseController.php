@@ -140,6 +140,11 @@ class ExpenseController extends Controller
             event(new \App\Events\Finance\ExpenseApproved($expense));
         }
 
+        // stay: نافذة الإضافة داخل صفحة أخرى تبقى في مكانها
+        if ($request->boolean('stay')) {
+            return back()->with('success', 'تم إنشاء المصروف بنجاح');
+        }
+
         return redirect()
             ->route('finance.expenses.show', $expense)
             ->with('success', 'تم إنشاء المصروف بنجاح');

@@ -26,6 +26,7 @@ class StockMovement extends Model
         'cost_center',
         'number',
         'client_id',
+        'project_id',
         'warehouse_id',
         'item_id',
         'type',
@@ -67,6 +68,11 @@ class StockMovement extends Model
     public function client(): BelongsTo
     {
         return $this->belongsTo(Client::class);
+    }
+
+    public function project(): BelongsTo
+    {
+        return $this->belongsTo(Project::class);
     }
 
     public function warehouse(): BelongsTo

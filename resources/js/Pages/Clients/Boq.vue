@@ -9,7 +9,7 @@ type Perms = Record<'add' | 'edit' | 'delete', boolean>
 interface Group { name: string; items: Item[] }
 
 const props = defineProps<{
-  client: { id: number; name: string; phone?: string; address?: string; project_name?: string; cost_type?: string }
+  client: { id: number; name: string; phone?: string; address?: string; project_name?: string; work_type?: string; cost_type?: string }
   boq: any | null
   trades: string[]
   canEdit: boolean
@@ -38,6 +38,8 @@ const header = useForm({
   discount: Number(b.discount ?? 0),
   supervision_pct: Number(b.supervision_pct ?? 0),
   notes: b.notes ?? '',
+  work_type: props.client.work_type ?? '',
+  project_name: props.client.project_name ?? '',
 })
 
 const n = (v: unknown) => Number(v) || 0
@@ -124,13 +126,15 @@ function doGuide() {
     </AppPageHeader>
 
     <VRow class="mt-2">
-      <VCol cols="12" md="8">
+      <VCol cols="12" lg="8">
         <VCard class="pa-4 mb-4">
           <VRow dense>
             <VCol cols="12" sm="3"><VTextField v-model="header.number" label="رقم المقايسة" :readonly="!canEdit" :error-messages="header.errors.number" /></VCol>
             <VCol cols="12" sm="3"><VTextField v-model="header.issued_at" type="date" label="التاريخ" :readonly="!canEdit" :error-messages="header.errors.issued_at" /></VCol>
             <VCol cols="12" sm="3"><VSelect v-model="header.status" label="الحالة" :items="[{ title: 'مبدئية', value: 'draft' }, { title: 'نهائية', value: 'issued' }]" :readonly="!canEdit" /></VCol>
             <VCol cols="12" sm="3"><VTextField v-model.number="header.supervision_pct" type="number" min="0" label="نسبة الإشراف %" :readonly="!canEdit" /></VCol>
+            <VCol cols="12" sm="6"><VTextField v-model="header.work_type" label="نوع العمل" :readonly="!canEdit" /></VCol>
+            <VCol cols="12" sm="6"><VTextField v-model="header.project_name" label="اسم المشروع" :readonly="!canEdit" /></VCol>
           </VRow>
         </VCard>
 
@@ -139,7 +143,7 @@ function doGuide() {
         <VCard v-for="(g, gi) in groups" :key="gi" class="pa-4 mb-4">
           <div class="d-flex align-center ga-2 mb-3">
             <span class="text-h6 font-weight-bold text-primary">{{ gi + 1 }}.</span>
-            <VTextField v-model="g.name" list="boq-trades" density="compact" hide-details label="اسم المجموعة" :readonly="!canEdit" />
+            <VTextField v-model="g.name" list="boq-trades" density="compact" hide-details label="اسم المجموعة" :readonly="!canEdit" :error="!!Object.keys(header.errors).length && !g.name" />
             <VBtn v-if="canEdit" icon="tabler-trash" variant="text" color="error" size="small" aria-label="حذف المجموعة" @click="removeGroup(gi)" />
           </div>
           <div class="overflow-x-auto">
@@ -174,37 +178,43 @@ function doGuide() {
         <VBtn v-if="canEdit" variant="outlined" color="primary" prepend-icon="tabler-plus" @click="addGroup">إضافة مجموعة</VBtn>
       </VCol>
 
-      <VCol cols="12" md="4" class="order-first order-md-last">
+      <VCol cols="12" lg="4" class="order-first order-lg-last">
         <div class="boq-summary">
         <VCard class="pa-4 mb-4">
-          <div class="text-h6 font-weight-bold text-primary mb-3">ملخص المقايسة</div>
-          <div class="d-flex justify-space-between mb-2"><span>إجمالي البنود</span><b>{{ money(subtotal) }}</b></div>
-          <div class="d-flex align-center justify-space-between mb-2 ga-2">
-            <span>المصاريف الإدارية</span>
-            <VTextField v-model.number="header.admin_pct" type="number" min="0" suffix="%" density="compact" hide-details style="max-width: 90px" :readonly="!canEdit" />
-            <b>{{ money(admin) }}</b>
+          <div class="text-h6 font-weight-bold text-primary mb-4">ملخص المقايسة</div>
+          <div class="sum-row"><span class="text-medium-emphasis">إجمالي البنود</span><b class="text-no-wrap">{{ money(subtotal) }}</b></div>
+          <div class="sum-row">
+            <span class="text-medium-emphasis">المصاريف الإدارية</span><b class="text-no-wrap">{{ money(admin) }}</b>
+            <VTextField v-model.number="header.admin_pct" class="sum-input" type="number" min="0" suffix="%" density="compact" hide-details aria-label="نسبة المصاريف الإدارية" :readonly="!canEdit" />
           </div>
-          <div class="d-flex align-center justify-space-between mb-2 ga-2">
-            <span>ضريبة القيمة المضافة</span>
-            <VTextField v-model.number="header.vat_pct" type="number" min="0" suffix="%" density="compact" hide-details style="max-width: 90px" :readonly="!canEdit" />
-            <b>{{ money(vat) }}</b>
+          <div class="sum-row">
+            <span class="text-medium-emphasis">ضريبة القيمة المضافة</span><b class="text-no-wrap">{{ money(vat) }}</b>
+            <VTextField v-model.number="header.vat_pct" class="sum-input" type="number" min="0" suffix="%" density="compact" hide-details aria-label="نسبة الضريبة" :readonly="!canEdit" />
           </div>
-          <div class="d-flex align-center justify-space-between mb-2 ga-2">
-            <span>الخصم</span>
-            <VTextField v-model.number="header.discount" type="number" min="0" density="compact" hide-details style="max-width: 130px" :readonly="!canEdit" />
+          <div class="sum-row">
+            <span class="text-medium-emphasis">الخصم</span><b class="text-no-wrap text-error">- {{ money(n(header.discount)) }}</b>
+            <VTextField v-model.number="header.discount" class="sum-input" type="number" min="0" suffix="ج.م" density="compact" hide-details aria-label="قيمة الخصم" :readonly="!canEdit" />
           </div>
-          <VDivider class="my-3" />
-          <div class="d-flex justify-space-between text-h6 font-weight-bold text-primary"><span>الإجمالي النهائي</span><span>{{ money(total) }}</span></div>
+          <div class="sum-total mt-4 pa-3 rounded-lg">
+            <span class="font-weight-medium">الإجمالي النهائي</span>
+            <span class="text-h5 font-weight-bold text-no-wrap">{{ money(total) }}</span>
+          </div>
         </VCard>
 
         <VCard class="pa-4 mb-4">
           <div class="text-h6 font-weight-bold text-primary mb-3">تفصيل حسب الأعمال</div>
-          <div v-for="(g, gi) in groups" :key="gi" class="d-flex justify-space-between mb-1 text-body-2">
-            <span>{{ gi + 1 }}. {{ g.name || '—' }}</span><span>{{ money(groupTotal(g)) }} ({{ share(g) }}%)</span>
+          <div v-if="!groups.length" class="text-body-2 text-medium-emphasis">لا توجد مجموعات بعد</div>
+          <div v-for="(g, gi) in groups" :key="gi" class="mb-3">
+            <div class="d-flex justify-space-between align-center ga-2 text-body-2">
+              <span class="text-truncate">{{ gi + 1 }}. {{ g.name || '—' }}</span>
+              <span class="text-no-wrap"><b>{{ money(groupTotal(g)) }}</b> <span class="text-medium-emphasis">· {{ share(g) }}%</span></span>
+            </div>
+            <VProgressLinear :model-value="Number(share(g)) || 0" color="primary" height="6" rounded class="mt-1" />
           </div>
         </VCard>
 
         <div class="d-flex flex-column ga-2">
+          <VAlert v-if="Object.keys(header.errors).length" type="error" variant="tonal" density="compact">لم تُحفظ المقايسة: {{ Object.values(header.errors)[0] }}</VAlert>
           <VBtn v-if="canEdit" color="primary" :loading="header.processing" prepend-icon="tabler-device-floppy" @click="save">حفظ</VBtn>
           <VBtn variant="outlined" color="primary" prepend-icon="tabler-file-export" @click="exportOpen = true">تصدير المقايسة</VBtn>
           <VBtn v-if="canGuide" variant="text" color="warning" prepend-icon="tabler-eye" @click="guideViewOpen = true">عرض دليل الحسابات</VBtn>
@@ -312,7 +322,16 @@ function doGuide() {
 
 <style scoped>
 /* sticky beside the items on desktop; stacked above them on small screens */
-@media (min-width: 960px) {
+@media (min-width: 1280px) {
   .boq-summary { position: sticky; top: 80px; max-height: calc(100vh - 100px); overflow-y: auto; }
+}
+.sum-row { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 4px 12px; padding: 8px 0; border-bottom: 1px dashed rgba(var(--v-border-color), var(--v-border-opacity)); }
+.sum-input { grid-column: 1 / -1; max-width: 160px; }
+.sum-total { display: flex; justify-content: space-between; align-items: center; gap: 12px; background: rgb(var(--v-theme-primary)); color: rgb(var(--v-theme-on-primary)); }
+.sum-total > span { color: inherit !important; }
+/* tablet / small laptop: summary and breakdown side by side above the items */
+@media (min-width: 700px) and (max-width: 1279px) {
+  .boq-summary { display: grid; grid-template-columns: 1fr 1fr; column-gap: 16px; align-items: start; }
+  .boq-summary > :last-child { grid-column: 1 / -1; flex-direction: row !important; flex-wrap: wrap; }
 }
 </style>

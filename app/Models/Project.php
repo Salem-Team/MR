@@ -131,6 +131,34 @@ class Project extends Model
         return (string) DB::transaction($compute);
     }
 
+    /** نطاق الرؤية: العميل ملفاته فقط، ومحدود النطاق ما يديره أو يشارك فيه. */
+    public function scopeVisibleTo($query, User $user): void
+    {
+        if ($user->role === 'client') {
+            $clientId = $user->resolveLinkedClientId();
+            if (! $clientId) {
+                $query->whereRaw('1 = 0'); // no projects if no client record
+            } else {
+                $query->where('projects.client_id', $clientId);
+            }
+        } elseif ($user->hasRestrictedWorkDataScope()) {
+            $query->where(function ($q) use ($user) {
+                $q->where('projects.project_manager_id', $user->id)
+                    ->orWhereHas('teamMembers', fn ($q2) => $q2->where('user_id', $user->id));
+            });
+        }
+    }
+
+    public function contracts(): HasMany
+    {
+        return $this->hasMany(Contract::class);
+    }
+
+    public function boqs(): HasMany
+    {
+        return $this->hasMany(ProjectBoq::class);
+    }
+
     public function client(): BelongsTo
     {
         return $this->belongsTo(Client::class);
@@ -293,6 +321,27 @@ class Project extends Model
             'cancelled' => 'ملغي',
             default => $this->status,
         };
+    }
+
+    /** ميزانية مشروع العقد هي قيمة العقد: لا تظهر لمن لا يرى العقود أو لا يرى الأرقام. */
+    public function hidesBudgetFrom(?User $user): bool
+    {
+        if (! $user || ($user->can('work.contracts.view') && ! $user->isMoneyBlind())) {
+            return false;
+        }
+
+        // shortcut: استعلام لكل مشروع ما لم يُحمَّل withExists('contracts')، أضِفه للقوائم الكبيرة
+        return (bool) ($this->contracts_exists ?? $this->contracts()->exists());
+    }
+
+    public function toArray(): array
+    {
+        $data = parent::toArray();
+        if ((isset($data['budget']) || isset($data['consumed_budget_amount'])) && $this->hidesBudgetFrom(auth()->user())) {
+            $data['budget'] = $data['consumed_budget_amount'] = null;
+        }
+
+        return $data;
     }
 
     public function getBudgetFeesAttribute(): float

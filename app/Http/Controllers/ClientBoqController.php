@@ -168,6 +168,8 @@ class ClientBoqController extends Controller
             'discount' => 'nullable|numeric|min:0',
             'supervision_pct' => 'nullable|numeric|min:0|max:100',
             'notes' => 'nullable|string',
+            'work_type' => 'nullable|string|max:255',
+            'project_name' => 'nullable|string|max:150',
             'items' => 'nullable|array',
             'items.*.group_no' => 'required|integer|min:1',
             'items.*.group_name' => 'required|string|max:255',
@@ -180,9 +182,17 @@ class ClientBoqController extends Controller
             'items.*.notes' => 'nullable|string|max:2000',
             'items.*.extra' => 'nullable|array',
             'items.*.extra.*' => 'nullable|string|max:1000',
+        ], [
+            'items.*.group_name.required' => 'اكتب اسم المجموعة قبل الحفظ',
+            'items.*.description.required' => 'اكتب بيان الأعمال لكل بند',
+            'items.*.unit.required' => 'اكتب الوحدة لكل بند',
         ]);
 
         DB::transaction(function () use ($client, $v) {
+            // shown in the BOQ header; stored on the client so the client page and exports agree
+            $names = collect($client->project_names ?? [])->filter()->values()->all();
+            $names[0] = trim((string) ($v['project_name'] ?? '')) ?: null;
+            $client->update(['activity_type' => $v['work_type'] ?? null, 'project_names' => array_values(array_filter($names))]);
             $boq = $client->boq ?? new ClientBoq(['tenant_id' => $client->tenant_id, 'client_id' => $client->id]);
             $boq->fill([
                 'number' => $v['number'] ?? null,

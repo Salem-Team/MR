@@ -71,6 +71,8 @@ class ContractApiController extends Controller
                 'status' => 'nullable|in:draft,active,completed,cancelled,expired',
                 'description' => 'nullable|string',
                 'terms' => 'nullable|string',
+                'execution_type' => 'nullable|in:cost_plus,lump_sum',
+                'fee_percent' => 'nullable|numeric|min:0|max:100',
             ]);
             $validated = $locationService->normalize($validated);
             $validated['contract_number'] = $validated['contract_number'] ?? 'CNT-'.now()->format('Ymd').'-'.strtoupper(\Illuminate\Support\Str::random(6));
@@ -151,6 +153,8 @@ class ContractApiController extends Controller
                 'status' => 'nullable|in:draft,active,completed,cancelled,expired',
                 'description' => 'nullable|string',
                 'terms' => 'nullable|string',
+                'execution_type' => 'nullable|in:cost_plus,lump_sum',
+                'fee_percent' => 'nullable|numeric|min:0|max:100',
             ]);
 
             // تحديث جزئي: لا نلمس الموقع إلا إذا أُرسل مصدره صراحةً

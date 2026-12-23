@@ -13,6 +13,7 @@ use App\Models\User;
 use App\Services\NotificationService;
 use App\Services\Work\ContractLocationService;
 use App\Services\Work\ContractPaymentScheduleService;
+use App\Services\Work\ProjectFromContractService;
 use App\Support\Exports\StructuredListExportResponder;
 use App\Support\Money\ArabicAmountWords;
 use App\Support\Pdf\PdfExportHelper;
@@ -21,6 +22,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response as InertiaResponse;
 
@@ -100,7 +102,7 @@ class ContractController extends Controller
         return StructuredListExportResponder::respond(
             $request,
             'contracts',
-            ['search', 'status'],
+            ['search', 'status', 'ids'],
             'تقرير العقود',
             'جاري إعداد التقرير. ستتلقى إشعاراً عند الجاهزية لتحميله.',
         );
@@ -158,6 +160,8 @@ class ContractController extends Controller
             'status' => 'nullable|in:draft,active,completed,cancelled,expired',
             'description' => 'nullable|string',
             'terms' => 'nullable|string',
+            'execution_type' => 'nullable|in:cost_plus,lump_sum',
+            'fee_percent' => 'nullable|numeric|min:0|max:100',
             'attachments' => 'nullable|array',
             'attachments.*' => 'file|max:10240|mimes:pdf,doc,docx,jpg,jpeg,png,gif,webp',
         ]);
@@ -303,6 +307,11 @@ class ContractController extends Controller
                 'status_label' => $contract->status_label,
                 'description' => $contract->description,
                 'terms' => $contract->terms,
+                'execution_type' => $contract->execution_type,
+                'fee_percent' => $contract->fee_percent !== null ? (float) $contract->fee_percent : null,
+                'project' => $contract->project && request()->user()->can('work.projects.view')
+                    ? ['id' => $contract->project->id, 'code' => $contract->project->code]
+                    : null,
                 'created_at' => $contract->created_at,
                 'updated_at' => $contract->updated_at,
                 'price_quote' => $contract->priceQuote ? [
@@ -333,8 +342,81 @@ class ContractController extends Controller
             ],
             'can' => [
                 'edit' => (bool) request()->user()?->can('work.contracts.edit'),
+                'activate' => $contract->status === 'draft'
+                    && $user->role !== 'client'
+                    && $user->can('work.contracts.edit'),
+                'open_project' => $user->role !== 'client'
+                    && $user->can('work.projects.create')
+                    && app(ProjectFromContractService::class)->isEligible($contract),
             ],
         ]);
+    }
+
+    public function activate(Contract $contract): RedirectResponse
+    {
+        $this->authorize('work.contracts.edit');
+        if (auth()->user()->role === 'client') {
+            abort(403, 'Unauthorized: Clients cannot edit contracts.');
+        }
+
+        DB::transaction(function () use ($contract) {
+            // القفل يمنع تفعيلاً مزدوجاً (إشعار وسجل مكرران)
+            $contract->setRawAttributes(Contract::query()->lockForUpdate()->findOrFail($contract->id)->getAttributes(), true);
+            if ($contract->status !== 'draft') {
+                throw ValidationException::withMessages(['status' => 'لا يمكن تفعيل عقد ليس مسودة.']);
+            }
+            $contract->update(['status' => 'active']);
+            $this->logContractUpdated($contract);
+        });
+        $this->notifyActivated($contract);
+
+        return redirect()
+            ->route('work.contracts.show', $contract)
+            ->with('success', 'تم تفعيل العقد');
+    }
+
+    private function logContractUpdated(Contract $contract): void
+    {
+        if (! $contract->client_id) {
+            return;
+        }
+        ClientActivity::log(
+            $contract->client_id,
+            auth()->id(),
+            'contract_updated',
+            'تم تحديث عقد: '.$contract->contract_number.' - '.$contract->subject,
+            'Contract',
+            $contract->id,
+            null,
+            $contract->contract_number
+        );
+    }
+
+    private function notifyActivated(Contract $contract): void
+    {
+        NotificationService::notifyUsersWithPermission(
+            'work.contracts.view',
+            'success',
+            'تم تفعيل العقد',
+            $contract->subject.' - '.$contract->contract_number,
+            route('work.contracts.show', $contract),
+            'عرض العقد'
+        );
+    }
+
+    public function openProject(Contract $contract, ProjectFromContractService $service): RedirectResponse
+    {
+        $this->authorize('work.projects.create');
+        $this->authorize('work.contracts.view');
+        if (auth()->user()->role === 'client') {
+            abort(403, 'Unauthorized: Clients cannot create projects.');
+        }
+
+        $project = $service->create($contract, auth()->id());
+
+        return redirect()
+            ->route('work.projects.show', $project)
+            ->with('success', 'تم فتح المشروع بنجاح');
     }
 
     public function replacePaymentSchedule(Request $request, Contract $contract): RedirectResponse
@@ -398,6 +480,8 @@ class ContractController extends Controller
                 'start_date' => $contract->start_date?->format('Y-m-d'),
                 'end_date' => $contract->end_date?->format('Y-m-d'),
                 'status' => $contract->status,
+                'execution_type' => $contract->execution_type,
+                'fee_percent' => $contract->fee_percent,
                 'description' => $contract->description,
                 'terms' => $contract->terms,
                 'attachments' => $contract->attachments->map(fn ($a) => [
@@ -439,6 +523,8 @@ class ContractController extends Controller
             'status' => 'required|in:draft,active,completed,cancelled,expired',
             'description' => 'nullable|string',
             'terms' => 'nullable|string',
+            'execution_type' => 'nullable|in:cost_plus,lump_sum',
+            'fee_percent' => 'nullable|numeric|min:0|max:100',
             'attachments' => 'nullable|array',
             'attachments.*' => 'file|max:10240|mimes:pdf,jpg,jpeg,png,gif,webp',
         ]);
@@ -480,18 +566,7 @@ class ContractController extends Controller
 
         DB::transaction(function () use ($contract, $validated, $files) {
             $contract->update($validated);
-            if ($contract->client_id) {
-                ClientActivity::log(
-                    $contract->client_id,
-                    auth()->id(),
-                    'contract_updated',
-                    'تم تحديث عقد: '.$contract->contract_number.' - '.$contract->subject,
-                    'Contract',
-                    $contract->id,
-                    null,
-                    $contract->contract_number
-                );
-            }
+            $this->logContractUpdated($contract);
             foreach ($files as $file) {
                 if (! $file->isValid()) {
                     continue;
@@ -512,14 +587,7 @@ class ContractController extends Controller
 
         $contract->load('creator');
         if ($oldStatus !== 'active' && $contract->status === 'active') {
-            NotificationService::notifyUsersWithPermission(
-                'work.contracts.view',
-                'success',
-                'تم تفعيل العقد',
-                $contract->subject.' - '.$contract->contract_number,
-                route('work.contracts.show', $contract),
-                'عرض العقد'
-            );
+            $this->notifyActivated($contract);
         }
 
         return redirect()

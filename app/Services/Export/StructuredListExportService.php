@@ -508,6 +508,14 @@ class StructuredListExportService
         ];
     }
 
+    /** «تصدير المحدد»: ids=1,2,3 يضيّق النتيجة ولا يوسّع ما يراه المستخدم. */
+    private function onlySelected($query): void
+    {
+        if (! empty($this->params['ids'])) {
+            $query->whereKey(array_map('intval', explode(',', (string) $this->params['ids'])));
+        }
+    }
+
     private function getProjectsData(int $limit): array
     {
         $user = User::find($this->userId);
@@ -573,10 +581,11 @@ class StructuredListExportService
             $query->orderBy('created_at', 'desc');
         }
 
-        $projects = $query->limit($limit)->get();
+        $this->onlySelected($query);
+        $projects = $query->withExists('contracts')->limit($limit)->get();
 
         $headers = ['ID', 'الكود', 'اسم المشروع', 'العميل', 'الفرع', 'الجهة', 'المدينة', 'الحالة', 'التقدم', 'تاريخ البدء', 'تاريخ الانتهاء', 'المدير', 'الفريق', 'المهام', 'المكتملة', 'المرفقات', 'الميزانية', 'العملة', 'الوصف', 'تاريخ الإنشاء'];
-        $rows = $projects->map(function (Project $p) {
+        $rows = $projects->map(function (Project $p) use ($user) {
             $teamNames = $p->teamMembers?->pluck('name')->filter()->implode(' | ');
             $clientName = $p->client?->name ?: $p->client?->company;
             $progress = method_exists($p, 'calculateProgressFromTasks') ? $p->calculateProgressFromTasks() : ($p->progress ?? 0);
@@ -584,7 +593,7 @@ class StructuredListExportService
             return [
                 $p->id, $p->code, $p->name, $clientName, $p->client?->branch?->name ?? '—', $p->government_entity, $p->city, $p->status_label ?? $p->status, $progress,
                 $p->start_date?->format('Y-m-d'), $p->end_date?->format('Y-m-d'), $p->projectManager?->name, $teamNames,
-                $p->tasks_count ?? 0, $p->completed_tasks_count ?? 0, $p->attachments_count ?? 0, $p->budget_total ?? '', $p->currency, $p->description, $p->created_at?->format('Y-m-d H:i'),
+                $p->tasks_count ?? 0, $p->completed_tasks_count ?? 0, $p->attachments_count ?? 0, $p->hidesBudgetFrom($user) ? '' : ($p->budget_total ?? ''), $p->currency, $p->description, $p->created_at?->format('Y-m-d H:i'),
             ];
         })->all();
 
@@ -860,6 +869,7 @@ class StructuredListExportService
             $query->where('status', $this->params['status']);
         }
 
+        $this->onlySelected($query);
         $contracts = $query->orderBy('created_at', 'desc')->limit($limit)->get();
 
         $headers = ['ID', 'رقم العقد', 'الموضوع', 'العنوان', 'العميل', 'النوع', 'القيمة', 'العملة', 'الحالة', 'تاريخ البدء', 'تاريخ الانتهاء', 'المرفقات', 'الموقع', 'الوصف', 'الشروط', 'المنشئ', 'تاريخ الإنشاء'];

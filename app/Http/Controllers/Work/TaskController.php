@@ -600,6 +600,11 @@ class TaskController extends Controller
             }
         }
 
+        // stay: نافذة الإضافة داخل صفحة أخرى تبقى في مكانها
+        if ($request->boolean('stay')) {
+            return back()->with('success', 'تم إنشاء المهمة بنجاح');
+        }
+
         return redirect()
             ->route('work.tasks.show', $task)
             ->with('success', 'تم إنشاء المهمة بنجاح');

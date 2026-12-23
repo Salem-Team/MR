@@ -37,18 +37,41 @@ class Contract extends Model
         'location_type',
         'location_id',
         'created_by',
+        'execution_type',
+        'fee_percent',
+        'project_id',
     ];
 
     protected $casts = [
         'start_date' => 'date',
         'end_date' => 'date',
         'value' => 'decimal:2',
+        'fee_percent' => 'decimal:2',
     ];
 
     protected $appends = ['party_display_name', 'party_context_label'];
 
     protected static function booted(): void
     {
+        // نسبة الأتعاب لـ Cost Plus فقط
+        static::saving(function (Contract $contract): void {
+            if ($contract->isDirty(['execution_type', 'fee_percent']) && $contract->execution_type !== 'cost_plus') {
+                $contract->fee_percent = null;
+            }
+        });
+
+        // الفتح الأوتوماتيك (إعداد) — فشله لا يُسقط حفظ العقد
+        static::saved(function (Contract $contract): void {
+            $service = app(\App\Services\Work\ProjectFromContractService::class);
+            try {
+                if ($service->isEligible($contract) && SystemSetting::autoCreateProjectFromContract()) {
+                    $service->create($contract, auth()->id());
+                }
+            } catch (\Throwable $e) {
+                report($e);
+            }
+        });
+
         // تحرير الربط عند الحذف (بما فيه soft delete) لإعادة تحويل العرض
         static::deleting(function (Contract $contract): void {
             if ($contract->price_quote_id === null) {
@@ -58,6 +81,11 @@ class Contract extends Model
             $contract->price_quote_id = null;
             $contract->saveQuietly();
         });
+    }
+
+    public function project(): BelongsTo
+    {
+        return $this->belongsTo(Project::class);
     }
 
     public function client(): BelongsTo

@@ -5,7 +5,9 @@ namespace App\Http\Controllers\Inventory;
 use App\Http\Controllers\Controller;
 use App\Models\Client;
 use App\Models\InventoryItem;
+use App\Models\Project;
 use App\Models\StockMovement;
+use App\Models\User;
 use App\Models\Warehouse;
 use App\Services\Inventory\WarehouseService;
 use Illuminate\Http\Request;
@@ -100,8 +102,18 @@ class StockMovementController extends Controller
             'warehouses' => $warehouses,
             'items' => $items,
             'clients' => Client::orderBy('name')->get(['id', 'name']),
+            'projects' => self::accessibleProjects($request->user())->orderBy('name')->get(['id', 'name', 'client_id']),
             'typeLabels' => StockMovement::typeLabels(),
         ]);
+    }
+
+    /** نفس قاعدة ProjectChatAuthorizationService::canAccessProject كاستعلام. */
+    private static function accessibleProjects(User $user): \Illuminate\Database\Eloquent\Builder
+    {
+        return Project::query()->visibleTo($user)
+            ->when($user->role !== 'client' && ! $user->hasPermission('work.projects.view'), fn ($q) => $q->where(fn ($w) => $w
+                ->where('projects.project_manager_id', $user->id)
+                ->orWhereHas('teamMembers', fn ($m) => $m->where('user_id', $user->id))));
     }
 
     public const MESSAGES = [
@@ -123,6 +135,7 @@ class StockMovementController extends Controller
             'quantity' => 'required|integer|min:1',
             'warehouse_id' => 'nullable|exists:warehouses,id',
             'client_id' => ['required_if:type,out', 'nullable', 'integer', fn ($a, $v, $fail) => Client::whereKey($v)->exists() ?: $fail('العميل/المشروع غير موجود.')],
+            'project_id' => 'nullable|integer',
             'notes' => 'nullable|string',
             'cost_center' => 'nullable|string|max:150',
         ];
@@ -134,6 +147,18 @@ class StockMovementController extends Controller
         $item = InventoryItem::findOrFail($validated['item_id']);
         $warehouseId = $validated['warehouse_id'] ?? $item->warehouse_id;
         $notes = $validated['notes'] ?? '';
+
+        // المشروع اختياري وللصرف فقط؛ يُفحص قبل أي تغيير في المخزون
+        $projectId = $validated['type'] === 'out' ? ($validated['project_id'] ?? null) : null;
+        if ($projectId) {
+            $project = self::accessibleProjects(auth()->user())->find($projectId);
+            if (! $project) {
+                throw ValidationException::withMessages(['project_id' => 'المشروع غير موجود أو لا تملك صلاحية الوصول إليه.']);
+            }
+            if ((int) $project->client_id !== (int) ($validated['client_id'] ?? 0)) {
+                throw ValidationException::withMessages(['project_id' => 'المشروع لا يخص العميل المختار.']);
+            }
+        }
 
         // مخزن مختلف عن مخزن الصنف: الحركة تقع على صف المنتج في ذلك المخزن
         if ($warehouseId && (int) $warehouseId !== (int) $item->warehouse_id) {
@@ -155,6 +180,9 @@ class StockMovementController extends Controller
             } else {
                 $movement = $this->warehouseService->adjustStock($item, (int) $validated['quantity'], $warehouseId, $notes);
             }
+            if ($projectId) {
+                $movement->update(['project_id' => $projectId]);
+            }
             if (filled($validated['cost_center'] ?? null)) {
                 $movement->update(['cost_center' => trim($validated['cost_center'])]);
             }
@@ -168,6 +196,11 @@ class StockMovementController extends Controller
     public function store(Request $request): \Illuminate\Http\RedirectResponse
     {
         $this->record($request->validateForm(self::rules(), self::MESSAGES));
+
+        // stay: نافذة الصرف داخل صفحة أخرى تبقى في مكانها
+        if ($request->boolean('stay')) {
+            return back()->with('success', 'تم تسجيل الحركة بنجاح');
+        }
 
         return redirect()->route('warehouses.movements.index')->with('success', 'تم تسجيل الحركة بنجاح');
     }
@@ -205,7 +238,7 @@ class StockMovementController extends Controller
         } catch (\InvalidArgumentException $e) {
             return back()->withErrors(['error' => $e->getMessage()]);
         }
-        $reverse->update(['reference_type' => 'stock_movement', 'reference_id' => $movement->id]);
+        $reverse->update(['reference_type' => 'stock_movement', 'reference_id' => $movement->id, 'project_id' => $movement->project_id]);
         if ($movement->reserved_consumed > 0 && $movement->client_id) {
             app(\App\Services\Inventory\ReservationService::class)->restore($item->refresh(), (int) $item->warehouse?->tenant_id, $movement->client_id, (int) $movement->reserved_consumed);
         }
