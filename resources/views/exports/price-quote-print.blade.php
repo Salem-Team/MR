@@ -139,6 +139,22 @@
         <div class="sign"><div>{{ $qt['sign_left'] }}</div><div>{{ $qt['sign_right'] }}</div></div>
     </div>
 </div>
+{{-- العرض كله صفحة A4 واحدة: لو المحتوى أطول بيتصغّر (مع توسيع العرض عشان يفضل مالي الصفحة). --}}
+<script nonce="{{ csp_nonce() }}">
+    window.addEventListener('load', function () {
+        var p = document.querySelector('.page'), c = p.querySelector('.content'), a4 = 296.5 * 96 / 25.4;
+        var pad = (6 + 14) * 96 / 25.4, z = 1;
+        if (c.offsetHeight + pad <= a4 * 0.94) return;
+        // هامش 6%: لف السطور وقت الطباعة ممكن يطلع أطول من قياس الشاشة.
+        for (var n = 0; n < 6; n++) {
+            p.style.width = (210 / z) + 'mm';
+            if ((c.offsetHeight + pad) * z <= a4 * 0.94 + 1) break;
+            z = a4 * 0.94 / (c.offsetHeight + pad);
+        }
+        p.style.minHeight = (296.5 / z) + 'mm';
+        p.style.zoom = z;
+    });
+</script>
 @if(!empty($autoprint))
 <script nonce="{{ csp_nonce() }}">
     window.addEventListener('load', function () {
