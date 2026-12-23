@@ -46,6 +46,18 @@ class ClientBoqTest extends TestCase
     }
 
     #[Test]
+    public function validation_messages_name_fields_in_arabic(): void
+    {
+        $this->actingAs($this->user('admin'), 'web')->put(route('clients.boq.update', $this->client()), [
+            'status' => 'draft', 'admin_pct' => -1, 'vat_pct' => 14,
+            'items' => [['group_no' => 1, 'group_name' => 'أ', 'description' => 'بند', 'unit' => 'م2', 'qty' => -1, 'unit_price' => 1]],
+        ])->assertSessionHasErrors([
+            'admin_pct' => 'يجب ألا تقل قيمة نسبة المصاريف الإدارية عن 0.',
+            'items.0.qty' => 'يجب ألا تقل قيمة كمية البند عن 0.',
+        ]);
+    }
+
+    #[Test]
     public function save_totals_exports_and_blind_403(): void
     {
         $admin = $this->user('admin');
