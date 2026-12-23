@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Tests\Feature\Auth;
 
+use App\Http\Middleware\VerifyCsrfToken;
 use App\Models\Client;
 use App\Models\Role;
 use App\Models\User;
@@ -85,6 +86,20 @@ final class LoginFlowTest extends TestCase
     }
 
     #[Test]
+    public function csrf_cookie_name_is_app_specific_and_matches_the_frontend(): void
+    {
+        // Sibling apps set XSRF-TOKEN on the parent domain; sharing that name broke every POST with 419.
+        $this->get('/login')
+            ->assertCookie(VerifyCsrfToken::COOKIE_NAME)
+            ->assertCookieMissing('XSRF-TOKEN');
+
+        $this->assertStringContainsString(
+            "XSRF_COOKIE_NAME = '".VerifyCsrfToken::COOKIE_NAME."'",
+            (string) file_get_contents(resource_path('js/utils/xsrfHeaders.ts'))
+        );
+    }
+
+    #[Test]
     #[Group('smoke')]
     public function guest_cannot_access_dashboard_redirects_to_login(): void
     {
@@ -120,6 +135,24 @@ final class LoginFlowTest extends TestCase
         $this->assertGuest();
 
         $this->get(route('dashboard'))->assertRedirect();
+        $this->assertGuest();
+    }
+
+    #[Test]
+    public function logout_works_with_stale_csrf_token_while_other_posts_stay_protected(): void
+    {
+        $this->postLogin('admin@demo.com', 'admin');
+        $this->assertAuthenticated();
+
+        // CSRF checks are skipped when env is "testing".
+        $this->app['env'] = 'production';
+
+        $this->from('/dashboard')->post('/login', ['_token' => 'stale'])
+            ->assertRedirect('/dashboard')
+            ->assertSessionHas('error');
+        $this->assertAuthenticated();
+
+        $this->from('/dashboard')->post('/logout', ['_token' => 'stale'])->assertRedirect('/login');
         $this->assertGuest();
     }
 

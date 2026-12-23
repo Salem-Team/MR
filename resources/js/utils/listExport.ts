@@ -1,4 +1,5 @@
 import { CRM_FINANCE_EXPORT_QUEUED_EVENT } from '@/constants/crm-events'
+import { readXsrfTokenFromCookie } from '@/utils/xsrfHeaders'
 
 /**
  * تصدير القوائم المهيكلة: PDF (طابور)، Excel (xlsx)، CSV، طباعة (HTML).
@@ -36,20 +37,6 @@ function mergeUrlWithQuery(path: string, queryString: string): string {
     return path
   const sep = path.includes('?') ? '&' : '?'
   return `${path}${sep}${queryString}`
-}
-
-function readXsrfToken(): string | null {
-  if (typeof document === 'undefined')
-    return null
-  const m = document.cookie.match(/(?:^|; )XSRF-TOKEN=([^;]*)/)
-  if (!m?.[1])
-    return null
-  try {
-    return decodeURIComponent(m[1])
-  }
-  catch {
-    return m[1]
-  }
 }
 
 /** رمز CSRF من meta (يتوافق مع VerifyCsrfToken مع حقل _token) */
@@ -113,11 +100,12 @@ export async function postQueuedFinanceReportExport(
   query: Record<string, ExportQueryVal>,
 ): Promise<{ ok: boolean; message?: string }> {
   const params = new URLSearchParams(buildExportQueryString(query))
+  const xsrf = readXsrfTokenFromCookie()
   const csrfMeta = readCsrfMetaToken()
-  if (csrfMeta)
+  // _token wins over the header, but the meta tag goes stale after an Inertia login — fallback only.
+  if (csrfMeta && !xsrf)
     params.set('_token', csrfMeta)
 
-  const xsrf = readXsrfToken()
   const res = await fetch(financeExportQueueRequestUrl(reportType), {
     method: 'POST',
     headers: {

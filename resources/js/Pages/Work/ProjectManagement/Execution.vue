@@ -26,6 +26,7 @@ const props = defineProps<{
   assets?: Paged<{ id: number; name: string | null; tag: string | null; status: string; holder: string | null; since: string | null }>
   assignForm?: { assets: Option[]; holders: Option[] }
   materials?: Paged<{ id: number; item: string | null; unit: string | null; quantity: number; kind: string; project: string | null; client: string | null; date: string | null }>
+  canExportMovements?: boolean
   issueForm?: { projects: { id: number; name: string; client_id: number }[]; items: { id: number; name: string; unit: string | null }[] }
   suppliers?: Paged<Supplier>
   canCreateSupplier?: boolean
@@ -186,6 +187,7 @@ function editSupplier(s?: Supplier) {
           <VBtn prepend-icon="tabler-plus" min-height="44" @click="issueMaterial">صرف خامة</VBtn>
         </template>
         <PmSelectionBar
+          v-if="canExportMovements"
           :selected="materialSelection.selected.value"
           :total="materials.total"
           export-url="/inventory/warehouses/movements/export"
@@ -194,10 +196,10 @@ function editSupplier(s?: Supplier) {
           @clear="materialSelection.selected.value = []"
         />
         <VTable v-if="materials.data.length" v-mobile-cards>
-          <thead><tr><th><VCheckboxBtn :model-value="materialSelection.allSelected.value" aria-label="تحديد الصفحة" @update:model-value="materialSelection.togglePage" /></th><th>الصنف</th><th>الحركة</th><th>الكمية</th><th>المشروع</th><th>العميل</th><th>التاريخ</th></tr></thead>
+          <thead><tr><th v-if="canExportMovements"><VCheckboxBtn :model-value="materialSelection.allSelected.value" aria-label="تحديد الصفحة" @update:model-value="materialSelection.togglePage" /></th><th>الصنف</th><th>الحركة</th><th>الكمية</th><th>المشروع</th><th>العميل</th><th>التاريخ</th></tr></thead>
           <tbody>
             <tr v-for="m in materials.data" :key="m.id">
-              <td><VCheckboxBtn :model-value="materialSelection.selected.value.includes(m.id)" :aria-label="`تحديد ${m.item}`" @update:model-value="materialSelection.toggle(m.id)" /></td>
+              <td v-if="canExportMovements"><VCheckboxBtn :model-value="materialSelection.selected.value.includes(m.id)" :aria-label="`تحديد ${m.item}`" @update:model-value="materialSelection.toggle(m.id)" /></td>
               <td>{{ m.item || '—' }}</td><td>{{ m.kind }}</td><td class="ds-number text-no-wrap"><bdi>{{ new Intl.NumberFormat('en-US').format(m.quantity) }} {{ m.unit }}</bdi></td><td><span :class="{ 'text-medium-emphasis': !m.project }">{{ m.project || 'غير محددة المشروع' }}</span></td><td>{{ m.client || '—' }}</td><td class="text-no-wrap">{{ m.date ? formatDate(m.date) : '—' }}</td>
             </tr>
           </tbody>

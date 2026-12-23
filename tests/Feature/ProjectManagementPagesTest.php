@@ -159,9 +159,25 @@ class ProjectManagementPagesTest extends TestCase
         $this->assertEquals(self::EXPENSE, $rows[$plain->id]['actual']);
         $this->assertEquals(self::CONTRACT_VALUE, $props['Costs.contracts']['contracts']['data'][0]['value']);
         $this->assertCount(2, $props['Costs.documents']['documents']['data']);
+
         $this->assertCount(2, $props['Reports.']['progress']);
         $this->assertCount(2, $props['Reports.']['costs']);
         $this->assertSame(2, $props['Reports.']['taskStatus']['completed']);
+    }
+
+    #[Test]
+    public function documents_tab_lists_client_documents_only_with_client_access(): void
+    {
+        $user = $this->userWith([...self::ALL, 'clients.view', 'leads.view']);
+        [, $plain] = $this->data($user);
+        \App\Models\ClientDocument::create(['tenant_id' => $plain->tenant_id, 'client_id' => $plain->client_id, 'name' => 'رخصة', 'filename' => 'l.pdf', 'original_filename' => 'l.pdf', 'file_path' => 'c/l.pdf', 'file_size' => 10, 'mime_type' => 'application/pdf', 'uploaded_by' => $user->id]);
+        $sources = fn () => array_column($this->props('work.pm.costs', ['tab' => 'documents'], 'Costs')['documents']['data'], 'source');
+
+        $this->assertCount(1, array_keys($sources(), 'client'));
+
+        $user->roles()->first()->permissions()->detach(Permission::whereIn('slug', ['clients.view', 'leads.view'])->pluck('id'));
+        $user->clearPermissionSlugsCache();
+        $this->assertNotContains('client', $sources());
     }
 
     #[Test]
@@ -300,7 +316,7 @@ class ProjectManagementPagesTest extends TestCase
         $this->assertFalse($this->props('work.pm.costs', ['tab' => 'costs'], 'Costs')['canCreateExpense']);
         $this->assertFalse($this->props('work.pm.costs', ['tab' => 'documents'], 'Costs')['canUpload']);
 
-        $this->userWith([...self::ALL, 'work.tasks.create', 'warehouses.movements.create', 'assets.main.assign', 'finance.expenses.create', 'work.projects.edit']);
+        $this->userWith([...self::ALL, 'work.tasks.create', 'warehouses.movements.create', 'assets.main.assign', 'finance.expenses.create', 'work.projects.edit', 'finance.dashboard.view', 'warehouses.main.view']);
         $this->assertNotEmpty($this->props('work.pm.execution', ['tab' => 'tasks'], 'Execution')['taskProjects']);
         $resources = $this->props('work.pm.execution', ['tab' => 'resources'], 'Execution');
         $this->assertNotEmpty($resources['issueForm']['items']);
@@ -312,7 +328,7 @@ class ProjectManagementPagesTest extends TestCase
     #[Test]
     public function dialog_saves_stay_on_the_page(): void
     {
-        $user = $this->userWith([...self::ALL, 'work.tasks.create', 'warehouses.movements.create', 'finance.expenses.create']);
+        $user = $this->userWith([...self::ALL, 'work.tasks.create', 'warehouses.movements.create', 'finance.expenses.create', 'finance.dashboard.view', 'warehouses.main.view']);
         [, $plain] = $this->data($user);
         $from = route('work.pm.execution', ['tab' => 'tasks']);
 
@@ -328,15 +344,15 @@ class ProjectManagementPagesTest extends TestCase
     #[Test]
     public function export_selected_keeps_only_the_chosen_rows(): void
     {
-        $user = $this->userWith([...self::ALL, 'work.projects.export', 'work.contracts.export']);
+        $user = $this->userWith([...self::ALL, 'work.projects.export', 'work.contracts.export', 'warehouses.main.view']);
         [$linked, $plain] = $this->data($user);
 
-        $csv = $this->get(route('work.projects.export', ['format' => 'csv', 'ids' => (string) $plain->id]))->assertOk()->streamedContent();
+        $csv = $this->get(route('work.projects.export', ['format' => 'csv', 'ids' => (string) $plain->id]))->assertOk()->getContent();
         $this->assertStringContainsString($plain->name, $csv);
         $this->assertStringNotContainsString($linked->code, $csv);
 
-        $csv = $this->get(route('work.contracts.export', ['format' => 'csv', 'ids' => '0']))->assertOk()->streamedContent();
-        $this->assertStringNotContainsString('CNT-PM-', $csv);
+        // تحديد لا يطابق شيئاً: «لا توجد بيانات» لا تصدير الكل
+        $this->get(route('work.contracts.export', ['format' => 'csv', 'ids' => '0']))->assertRedirect()->assertSessionHas('error');
 
         Supplier::create(['name' => 'مورد آخر', 'status' => 'active']);
         \Maatwebsite\Excel\Facades\Excel::fake();

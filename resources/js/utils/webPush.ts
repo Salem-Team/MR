@@ -1,3 +1,5 @@
+import { readXsrfTokenFromCookie } from '@/utils/xsrfHeaders'
+
 interface PushStatus {
   enabled: boolean
   vapid_public_key: string
@@ -9,21 +11,6 @@ function readCsrfToken(): string {
   const meta = document.querySelector('meta[name="csrf-token"]')
   const token = meta?.getAttribute('content') || ''
   return token.trim()
-}
-
-/** Laravel يتوقع غالباً X-XSRF-TOKEN من كوكي XSRF-TOKEN (أوضح من meta في بعض حالات الإنتاج) */
-function readXsrfTokenFromCookie(): string {
-  if (typeof document === 'undefined')
-    return ''
-  const m = document.cookie.match(/(?:^|;\s*)XSRF-TOKEN=([^;]+)/)
-  if (!m?.[1])
-    return ''
-  try {
-    return decodeURIComponent(m[1].trim())
-  }
-  catch {
-    return m[1].trim()
-  }
 }
 
 function normalizeApiError(status: number, payload: unknown): string {
@@ -82,7 +69,8 @@ async function jsonFetch<T>(url: string, init: RequestInit = {}): Promise<T> {
     headers: {
       'Accept': 'application/json',
       'X-Requested-With': 'XMLHttpRequest',
-      ...(csrf ? { 'X-CSRF-TOKEN': csrf } : {}),
+      // Laravel prefers X-CSRF-TOKEN, but the meta tag goes stale after an Inertia login — fallback only.
+      ...(csrf && !xsrf ? { 'X-CSRF-TOKEN': csrf } : {}),
       ...(xsrf ? { 'X-XSRF-TOKEN': xsrf } : {}),
       ...(init.headers || {}),
     },

@@ -218,7 +218,7 @@ function doGuide() {
           <VBtn v-if="canEdit" color="primary" :loading="header.processing" prepend-icon="tabler-device-floppy" @click="save">حفظ</VBtn>
           <VBtn variant="outlined" color="primary" prepend-icon="tabler-file-export" @click="exportOpen = true">تصدير المقايسة</VBtn>
           <VBtn v-if="canGuide" variant="text" color="warning" prepend-icon="tabler-eye" @click="guideViewOpen = true">عرض دليل الحسابات</VBtn>
-          <VBtn v-if="canGuide" variant="text" color="warning" prepend-icon="tabler-lock" @click="guideOpen = true">دليل الحسابات (داخلي)</VBtn>
+          <VBtn v-if="canGuide" variant="text" color="warning" prepend-icon="tabler-lock" @click="guideOpen = true">دليل الحسابات</VBtn>
           <VBtn v-if="canManage('boq')" variant="text" prepend-icon="tabler-columns" @click="openMgr('boq')">أعمدة المقايسة</VBtn>
           <VBtn v-if="canGuide && canManage('boq_guide')" variant="text" color="warning" prepend-icon="tabler-columns" @click="openMgr('boq_guide')">أعمدة دليل الحسابات</VBtn>
         </div>
@@ -285,7 +285,7 @@ function doGuide() {
     <VDialog v-if="canGuide" v-model="guideViewOpen" max-width="1200">
       <VCard>
         <VCardItem prepend-icon="tabler-lock">
-          <VCardTitle class="font-weight-bold">دليل الحسابات (داخلي، لا يُرسل للعميل)</VCardTitle>
+          <VCardTitle class="font-weight-bold">دليل الحسابات</VCardTitle>
           <template #append><VBtn icon="tabler-x" variant="text" size="small" aria-label="إغلاق" @click="guideViewOpen = false" /></template>
         </VCardItem>
         <VDivider />
@@ -301,7 +301,6 @@ function doGuide() {
         </VCardItem>
         <VDivider />
         <VCardText>
-          <VAlert type="warning" variant="tonal" density="compact" class="mb-4">للاستخدام الداخلي فقط، لا يُرسل للعميل.</VAlert>
           <div class="text-subtitle-2 font-weight-bold mb-2">صيغة التصدير</div>
           <VRadioGroup v-model="format" hide-details>
             <div class="d-flex ga-3">

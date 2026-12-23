@@ -39,6 +39,9 @@ return Application::configure(basePath: dirname(__DIR__))
             \App\Http\Middleware\SkipSessionForLightRoutes::class,
             \App\Http\Middleware\CacheUpResponse::class,
         ]);
+        $middleware->web(replace: [
+            \Illuminate\Foundation\Http\Middleware\ValidateCsrfToken::class => \App\Http\Middleware\VerifyCsrfToken::class,
+        ]);
         $middleware->web(append: [
             \App\Http\Middleware\DenyMoneyBlindFinance::class,
             \App\Http\Middleware\InitializeTenant::class,
@@ -76,6 +79,8 @@ return Application::configure(basePath: dirname(__DIR__))
 
         $middleware->validateCsrfTokens(except: [
             'api/*',
+            // An expired session (user still remembered) must not block logout with a 419; SameSite=Lax already stops cross-site POSTs.
+            'logout',
         ]);
 
         $middleware->alias([

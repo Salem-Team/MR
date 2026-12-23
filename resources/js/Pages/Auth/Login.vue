@@ -111,8 +111,9 @@ const officeBrandLines = computed(() => {
         <div class="auth-login__brand-shape auth-login__brand-shape--4" />
       </div>
       <div class="auth-login__brand-content">
+        <!-- this panel is dark in both themes -->
         <img
-          :src="logoUrl"
+          :src="branding.logoDarkUrl"
           :alt="displayName"
           class="auth-login__brand-logo"
           width="200"

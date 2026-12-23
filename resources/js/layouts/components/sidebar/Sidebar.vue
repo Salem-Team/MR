@@ -50,7 +50,7 @@ interface FlatNavLink {
 const page = usePage()
 const configStore = useLayoutConfigStore()
 const { currentPath: currentPathFromUrl } = useCurrentUrl()
-const { displayName, logoUrl } = useBranding()
+const { branding, displayName } = useBranding()
 
 /** عنوان Inertia الحالي (مسار + query) — المصدر الوحيد المتفاعل مع الزيارات */
 const inertiaFullUrl = computed(() => {
@@ -499,7 +499,8 @@ const userInitials = computed(() => {
       <div class="sidebar__header">
         <div class="sidebar__brand">
           <div class="sidebar__logo">
-            <img :src="logoUrl" alt="" width="32" height="32" loading="lazy" decoding="async">
+            <!-- the sidebar is dark in both themes -->
+            <img :src="branding.logoDarkUrl" alt="" width="32" height="32" loading="lazy" decoding="async">
           </div>
           <div v-show="showLabels" class="sidebar__brand-text">
             <h1>{{ displayName }}</h1>

@@ -35,7 +35,7 @@ class LogAuthSessionFailures
             'user_id' => optional($request->user())->id,
             'session_id' => $request->hasSession() ? $request->session()->getId() : null,
             'has_laravel_session_cookie' => in_array('laravel_session', $cookieNames, true),
-            'has_xsrf_cookie' => in_array('XSRF-TOKEN', $cookieNames, true),
+            'has_xsrf_cookie' => in_array(VerifyCsrfToken::COOKIE_NAME, $cookieNames, true),
             'cookie_names' => $cookieNames,
             'origin' => (string) $request->header('origin', ''),
             'referer' => (string) $request->header('referer', ''),

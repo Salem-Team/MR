@@ -488,7 +488,7 @@ if (app()->environment('local')) {
     })->name('dev.clear-storage');
 }
 
-// Logout: POST + CSRF only (prevents logout CSRF via crafted GET links).
+// Logout: POST only (prevents logout via crafted GET links). CSRF-exempt in bootstrap/app.php so a stale token never blocks it.
 // Guests may POST /logout and still land on /login (idempotent).
 Route::post('/logout', function () {
     if (auth()->check()) {

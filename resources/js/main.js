@@ -37,6 +37,7 @@ import { formatSystemDate, formatSystemDateTime } from './utils/date'
 import { safeRouterOn } from '@/utils/inertiaRouterSafe'
 import { ROUTE_NAME_TO_PATH, resolveRouteToPath } from '@/routes/app-paths'
 import { applyBrandingToDom } from '@/utils/applyBrandingToDom'
+import { readXsrfTokenFromCookie } from '@/utils/xsrfHeaders'
 
 import '@core/scss/template/index.scss'
 import '@styles/styles.scss'
@@ -288,8 +289,7 @@ window.addEventListener('unhandledrejection', (e) => {
   try {
     const getCsrf = () => {
       try {
-        const m = document.cookie.match(/XSRF-TOKEN=([^;]+)/)
-        return m ? decodeURIComponent(m[1]) : ''
+        return readXsrfTokenFromCookie()
       }
       catch (_) { return '' }
     }
