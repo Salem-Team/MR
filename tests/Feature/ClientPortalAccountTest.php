@@ -148,6 +148,7 @@ class ClientPortalAccountTest extends TestCase
                 'ticket' => \App\Models\Ticket::create(['tenant_id' => 1, 'ticket_number' => "$tag-T1", 'subject' => "$tag-TICKET", 'description' => 'x', 'requester_id' => $this->admin->id, 'client_id' => $c->id, 'status' => 'open', 'priority' => 'medium', 'type' => 'support']),
             ];
         }
+        $mine->update(['notes' => 'MINE-INTERNAL-NOTE']);
         $this->actingAs(app(\App\Services\ClientPortalAccountService::class)->provision($mine, 'Secret-Pass-123', null, false));
 
         // حتى لو مُنح دور «عميل» صلاحيات المالية والشكاوى من صفحة الأدوار، لا يرى غير بياناته
@@ -170,7 +171,7 @@ class ClientPortalAccountTest extends TestCase
         foreach ($pages as $url) {
             $res = $this->get($url);
             $body = json_encode($res->original?->getData()['page']['props'] ?? $res->getContent(), JSON_UNESCAPED_UNICODE);
-            $report[] = $res->getStatusCode().(str_contains($body, 'LEAK') ? ' LEAK ' : ' ok ').$url;
+            $report[] = $res->getStatusCode().(str_contains($body, 'LEAK') || str_contains($body, 'INTERNAL-NOTE') ? ' LEAK ' : ' ok ').$url;
         }
         foreach (["/projects/{$other['project']->id}", "/work/contracts/{$other['contract']->id}", "/work/contracts/{$other['contract']->id}/print", "/finance/invoices/{$other['invoice']->id}", "/tickets/{$other['ticket']->id}"] as $url) {
             $res = $this->get($url);

@@ -65,6 +65,14 @@ class Client extends Model
         'unit_area',
     ];
 
+    /** حساب العميل لا تصله المعلومات الداخلية مع أي صفحة تُحمّل العميل كعلاقة. */
+    public function getHidden()
+    {
+        return auth()->user()?->isPortalClient()
+            ? [...parent::getHidden(), 'notes', 'priority', 'loss_reason', 'lead_sub_status_id', 'assigned_to']
+            : parent::getHidden();
+    }
+
     protected function casts(): array
     {
         return [
