@@ -14,6 +14,7 @@ const props = defineProps<{
   orders: { data: any[]; total: number; current_page?: number; per_page?: number; last_page?: number }
   suppliers: { data: any[]; total: number; current_page?: number; per_page?: number; last_page?: number }
   supplierOptions: { id: number; name: string }[]
+  projects?: { id: number; name: string; client_id: number }[]
   orderStats?: {
     total: number
     received: number
@@ -193,7 +194,7 @@ async function deleteSupplier(id: number) {
 const orderDialog = ref(false)
 const { xs } = useDisplay()
 const current = ref<any>(null)
-const oForm = useForm({ supplier_id: null as number | null, notes: '' })
+const oForm = useForm({ supplier_id: null as number | null, project_id: null as number | null, notes: '' })
 const canEditSupplier = computed(() => ['requested', 'ordered'].includes(current.value?.status))
 
 // المورد والملاحظات حقول في النموذج عند صلاحية التعديل، فلا تتكرر هنا
@@ -209,7 +210,7 @@ const orderFields = computed(() => [
 
 function openOrder(o: any) {
   current.value = o
-  oForm.defaults({ supplier_id: o.supplier_id, notes: o.notes || '' }).reset()
+  oForm.defaults({ supplier_id: o.supplier_id, project_id: o.project_id, notes: o.notes || '' }).reset()
   oForm.clearErrors()
   orderDialog.value = true
 }
@@ -819,6 +820,16 @@ function receiveOrder(o: any) {
               clearable
               :disabled="!canEditSupplier"
               :error-messages="oForm.errors.supplier_id"
+            />
+            <AppSelect
+              v-model="oForm.project_id"
+              label="المشروع"
+              :items="(projects ?? []).filter(p => p.client_id === current?.client_id)"
+              item-title="name"
+              item-value="id"
+              clearable
+              no-data-text="لا توجد مشاريع لهذا العميل"
+              :error-messages="oForm.errors.project_id"
             />
             <AppTextField
               v-model="oForm.notes"

@@ -267,6 +267,8 @@ return [
         'damage.create' => ['Create Damage Record', 'تسجيل تالف'],
         'damage.approve' => ['Approve Damage', 'اعتماد التالف'],
         'count.view' => ['View Stock Count', 'عرض الجرد'],
+        'count.create' => ['Create Stock Count', 'إنشاء جرد وإدخال الكميات'],
+        'count.approve' => ['Approve Stock Count', 'اعتماد الجرد'],
         'suppliers.view' => ['View Suppliers', 'عرض الموردين'],
         'suppliers.create' => ['Create Suppliers', 'إضافة مورد'],
         'suppliers.edit' => ['Edit Suppliers', 'تعديل الموردين'],
@@ -283,6 +285,7 @@ return [
         'main.edit' => ['Edit Assets', 'تعديل الأصول'],
         'main.delete' => ['Delete Assets', 'حذف الأصول'],
         'main.assign' => ['Assign Assets', 'تعيين الأصول'],
+        'main.depreciate' => ['Depreciate Assets', 'إهلاك الأصول وإضافاتها'],
     ],
     'transport' => [
         'vehicles.view' => ['View Vehicles', 'عرض المركبات'],

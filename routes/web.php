@@ -1584,6 +1584,15 @@ Route::middleware(['auth:web', 'ensure.user.active'])->group(function () {
         Route::put('{materialReturn}', 'update')->name('.update')->whereNumber('materialReturn')->middleware('permission.any:workflow.materials.manage,workflow.materials.add');
     });
 
+    // الجرد السنوي
+    Route::controller(\App\Http\Controllers\Inventory\StockCountController::class)->prefix('inventory/counts')->name('inventory.counts.')->middleware('can:warehouses.count.view')->group(function () {
+        Route::get('/', 'index')->name('index');
+        Route::post('/', 'store')->name('store')->middleware('can:warehouses.count.create');
+        Route::get('/{stockCount}', 'show')->name('show')->whereNumber('stockCount');
+        Route::put('/{stockCount}', 'update')->name('update')->whereNumber('stockCount')->middleware('can:warehouses.count.create');
+        Route::post('/{stockCount}/approve', 'approve')->name('approve')->whereNumber('stockCount')->middleware('can:warehouses.count.approve');
+    });
+
     // التوريد والموردون: بادئة ثابتة inventory/supply لا تتعارض مع /inventory/items/{inventory}
     Route::prefix('inventory/supply')->name('inventory.supply.')->group(function () {
         Route::get('/', [App\Http\Controllers\Inventory\SupplyOrderController::class, 'index'])->name('index')->middleware('permission.any:warehouses.supply_orders.view,warehouses.suppliers.view');
@@ -1632,6 +1641,11 @@ Route::middleware(['auth:web', 'ensure.user.active'])->group(function () {
         Route::post('/{asset}/assign', [App\Http\Controllers\Inventory\AssetController::class, 'assign'])->name('assign')->middleware('can:assets.main.assign');
         Route::post('/{asset}/unassign', [App\Http\Controllers\Inventory\AssetController::class, 'unassign'])->name('unassign')->middleware('can:assets.main.assign');
         Route::post('/{asset}/transfer', [App\Http\Controllers\Inventory\AssetController::class, 'transfer'])->name('transfer')->middleware('can:assets.main.assign');
+        Route::middleware('can:assets.main.depreciate')->controller(\App\Http\Controllers\Inventory\AssetDepreciationController::class)->group(function () {
+            Route::post('/depreciate', 'run')->name('depreciate');
+            Route::put('/{asset}/depreciation', 'update')->name('depreciation.update');
+            Route::post('/{asset}/additions', 'addition')->name('additions.store');
+        });
         Route::delete('/{asset}', [App\Http\Controllers\Inventory\AssetController::class, 'destroy'])->name('destroy')->middleware('can:assets.main.delete');
     });
 

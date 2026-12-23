@@ -37,6 +37,7 @@ const props = defineProps<{
     supplyStatuses: Record<string, string>
     assetStatuses: Record<string, string>
     returnTypes: Record<string, string>
+    projects: { id: number; name: string }[]
   }
 }>()
 
@@ -51,6 +52,7 @@ const f = reactive({
   status: props.filters.status || null,
   supplier_id: props.filters.supplier_id ? Number(props.filters.supplier_id) : null,
   assigned_to: props.filters.assigned_to ? Number(props.filters.assigned_to) : null,
+  project_id: props.filters.project_id ? Number(props.filters.project_id) : null,
 })
 
 watch(() => props.report, (r) => {
@@ -71,6 +73,7 @@ const tabs = [
   { key: 'consumption', title: 'استهلاك المشاريع' },
   { key: 'assets', title: 'الأصول والعهد' },
   { key: 'returns', title: 'المرتجعات' },
+  { key: 'projects', title: 'حركة المشاريع' },
 ]
 
 const activeTab = computed(() => (props.mode === 'hub' ? 'hub' : tab.value))
@@ -102,6 +105,7 @@ const mostUsed = [
   { title: 'تقرير استهلاك المشاريع', report: 'consumption' },
   { title: 'تقرير النواقص', report: 'shortage' },
   { title: 'تقرير المرتجعات', report: 'returns' },
+  { title: 'تقرير حركة المشاريع', report: 'projects' },
 ]
 
 const kpis = computed(() => {
@@ -538,6 +542,21 @@ const toItems = (m: Record<string, string>) => Object.entries(m).map(([value, ti
               />
             </VCol>
             <VCol
+              v-if="tab === 'projects'"
+              cols="12"
+              md="4"
+            >
+              <VAutocomplete
+                v-model="f.project_id"
+                :items="options.projects"
+                item-title="name"
+                item-value="id"
+                label="المشروع"
+                clearable
+                hide-details
+              />
+            </VCol>
+            <VCol
               v-if="tab === 'movement'"
               cols="6"
               md="4"
@@ -553,7 +572,7 @@ const toItems = (m: Record<string, string>) => Object.entries(m).map(([value, ti
               />
             </VCol>
             <VCol
-              v-if="['movement', 'supply', 'consumption', 'returns'].includes(tab)"
+              v-if="['movement', 'supply', 'consumption', 'returns', 'projects'].includes(tab)"
               cols="6"
               md="2"
             >
@@ -565,7 +584,7 @@ const toItems = (m: Record<string, string>) => Object.entries(m).map(([value, ti
               />
             </VCol>
             <VCol
-              v-if="['movement', 'supply', 'consumption', 'returns'].includes(tab)"
+              v-if="['movement', 'supply', 'consumption', 'returns', 'projects'].includes(tab)"
               cols="6"
               md="2"
             >

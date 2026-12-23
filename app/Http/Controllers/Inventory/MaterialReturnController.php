@@ -10,6 +10,7 @@ use App\Models\Warehouse;
 use App\Services\Inventory\MaterialReturnService;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 
 class MaterialReturnController extends Controller
@@ -21,7 +22,7 @@ class MaterialReturnController extends Controller
                 'id' => $r->id, 'date' => $r->created_at?->format('Y-m-d'), 'client' => $r->client?->name,
                 'key' => $service::key($r->client_id, $r->name, $r->unit), 'client_id' => $r->client_id,
                 'name' => $r->name, 'unit' => $r->unit, 'type' => $r->type, 'quantity' => $r->quantity, 'request_qty' => $r->request_qty,
-                'warehouse_id' => $r->warehouse_id, 'warehouse' => $r->warehouse?->name, 'user' => $r->user?->name, 'note' => $r->note,
+                'warehouse_id' => $r->warehouse_id, 'warehouse' => $r->warehouse?->name, 'user' => $r->user?->name, 'note' => $r->note, 'project_id' => $r->project_id,
             ]);
 
         // خيارات الإضافة: كل صنف خرج للعميل من المخزن + خامات طلبه
@@ -42,13 +43,15 @@ class MaterialReturnController extends Controller
 
         $warehouses = Warehouse::withoutGlobalScopes()->where('tenant_id', $request->user()->tenant_id)->where('is_active', true)->orderBy('id')->get(['id', 'name']);
 
-        return Inertia::render('Inventory/Returns', compact('returns', 'products', 'warehouses'));
+        $projects = StockMovementController::accessibleProjects($request->user())->orderBy('name')->get(['id', 'name', 'client_id']);
+
+        return Inertia::render('Inventory/Returns', compact('returns', 'products', 'warehouses', 'projects'));
     }
 
     public function store(Request $request, MaterialReturnService $service)
     {
         $data = $request->validate(self::storeRules($request->user()->tenant_id));
-        $service->record((int) $data['client_id'], $data['name'], (string) ($data['unit'] ?? ''), $data['type'], (int) $data['quantity'], $data['warehouse_id'] ?? null, $data['note'] ?? null);
+        $service->record((int) $data['client_id'], $data['name'], (string) ($data['unit'] ?? ''), $data['type'], (int) $data['quantity'], $data['warehouse_id'] ?? null, $data['note'] ?? null, self::projectFor($request, (int) $data['client_id'], $data['project_id'] ?? null));
 
         return back();
     }
@@ -57,9 +60,23 @@ class MaterialReturnController extends Controller
     {
         abort_unless((int) $materialReturn->tenant_id === (int) $request->user()->tenant_id, 404);
         $data = $request->validate(self::rules($request->user()->tenant_id));
-        $service->update($materialReturn, $data['type'], (int) $data['quantity'], $data['warehouse_id'] ?? null, $data['note'] ?? null);
+        $service->update($materialReturn, $data['type'], (int) $data['quantity'], $data['warehouse_id'] ?? null, $data['note'] ?? null,
+            array_key_exists('project_id', $data) ? self::projectFor($request, (int) $materialReturn->client_id, $data['project_id']) : $materialReturn->project_id);
 
         return back();
+    }
+
+    /** المشروع اختياري، لكن إن حُدد يكون للعميل نفسه ومتاحاً للمستخدم. */
+    public static function projectFor(Request $request, int $clientId, mixed $projectId): ?int
+    {
+        if (! $projectId) {
+            return null;
+        }
+        if (! StockMovementController::accessibleProjects($request->user())->where('client_id', $clientId)->whereKey($projectId)->exists()) {
+            throw ValidationException::withMessages(['project_id' => 'المشروع لا يخص هذا العميل']);
+        }
+
+        return (int) $projectId;
     }
 
     public static function storeRules(int $tenantId): array
@@ -78,6 +95,7 @@ class MaterialReturnController extends Controller
             'quantity' => ['required', 'integer', 'min:1'],
             'warehouse_id' => ['nullable', 'required_if:type,returned', 'integer', Rule::exists('warehouses', 'id')->where('tenant_id', $tenantId)->where('is_active', true)],
             'note' => ['nullable', 'string', 'max:1000'],
+            'project_id' => ['nullable', 'integer'],
         ];
     }
 }

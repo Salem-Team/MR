@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Inventory;
 
 use App\Http\Controllers\Controller;
 use App\Models\ClientActivity;
+use App\Models\StockMovement;
 use App\Models\Supplier;
 use App\Models\SupplyOrder;
 use Illuminate\Http\Request;
@@ -45,7 +46,7 @@ class SupplyOrderController extends Controller
             ->latest('id')->paginate($this->perPage($request, 15), ['*'], 'orders_page')->withQueryString()
             ->through(fn (SupplyOrder $o) => [
                 'id' => $o->id, 'number' => $o->number, 'status' => $o->status, 'notes' => $o->notes,
-                'client' => $o->client?->name, 'supplier_id' => $o->supplier_id, 'supplier' => $o->supplier?->name,
+                'client' => $o->client?->name, 'client_id' => $o->client_id, 'project_id' => $o->project_id, 'supplier_id' => $o->supplier_id, 'supplier' => $o->supplier?->name,
                 'materials_count' => $o->materials_count, 'requested_at' => $o->requested_at?->toDateString(),
                 'is_delayed' => in_array($o->status, ['requested', 'ordered'], true)
                     && $o->requested_at && $o->requested_at->lt($delayedBefore),
@@ -80,6 +81,8 @@ class SupplyOrderController extends Controller
                 'delayed' => $delayed,
             ] : null,
             'filters' => $request->only(['search', 'status', 's_search', 's_status']),
+            'projects' => $request->user()->can('warehouses.supply_orders.edit')
+                ? StockMovementController::accessibleProjects($request->user())->orderBy('name')->get(['id', 'name', 'client_id']) : [],
         ]);
     }
 
@@ -89,6 +92,7 @@ class SupplyOrderController extends Controller
         $data = $request->validateForm([
             'supplier_id' => 'nullable|integer',
             'notes' => 'nullable|string',
+            'project_id' => 'nullable|integer',
         ]);
         if (! empty($data['supplier_id']) && ! Supplier::query()->whereKey($data['supplier_id'])->exists()) {
             throw ValidationException::withMessages(['supplier_id' => 'المورد غير موجود']);
@@ -96,7 +100,17 @@ class SupplyOrderController extends Controller
         if (! in_array($supplyOrder->status, ['requested', 'ordered'], true) && ($data['supplier_id'] ?? null) != $supplyOrder->supplier_id) {
             throw ValidationException::withMessages(['supplier_id' => 'لا يمكن تغيير المورد بعد الاستلام أو الإلغاء']);
         }
+        $changesProject = array_key_exists('project_id', $data) && (int) $data['project_id'] !== (int) $supplyOrder->project_id;
+        if ($changesProject) {
+            $data['project_id'] = MaterialReturnController::projectFor($request, (int) $supplyOrder->client_id, $data['project_id']);
+        } else {
+            unset($data['project_id']);
+        }
         $supplyOrder->update($data);
+        if ($changesProject) {
+            StockMovement::query()->where('reference_type', SupplyOrder::class)->where('reference_id', $supplyOrder->id)
+                ->update(['project_id' => $supplyOrder->project_id]);
+        }
 
         return back()->with('success', 'تم تحديث أمر التوريد');
     }

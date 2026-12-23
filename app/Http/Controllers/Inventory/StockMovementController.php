@@ -110,7 +110,7 @@ class StockMovementController extends Controller
     }
 
     /** نفس قاعدة ProjectChatAuthorizationService::canAccessProject كاستعلام. */
-    private static function accessibleProjects(User $user): \Illuminate\Database\Eloquent\Builder
+    public static function accessibleProjects(User $user): \Illuminate\Database\Eloquent\Builder
     {
         return Project::query()->visibleTo($user)
             ->when($user->role !== 'client' && ! $user->hasPermission('work.projects.view'), fn ($q) => $q->where(fn ($w) => $w

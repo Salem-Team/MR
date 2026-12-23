@@ -12,7 +12,7 @@ class ClientMaterialReturn extends Model
 
     public const TYPES = ['returned' => 'رجعت للمخزن', 'external' => 'شراء من الخارج'];
 
-    protected $fillable = ['tenant_id', 'client_id', 'client_material_id', 'name', 'unit', 'type', 'quantity', 'warehouse_id', 'user_id', 'note', 'request_qty', 'available_cut', 'unlinked_supply_order_id'];
+    protected $fillable = ['tenant_id', 'project_id', 'client_id', 'client_material_id', 'name', 'unit', 'type', 'quantity', 'warehouse_id', 'user_id', 'note', 'request_qty', 'available_cut', 'unlinked_supply_order_id'];
 
     protected $casts = ['quantity' => 'integer', 'request_qty' => 'integer', 'available_cut' => 'float'];
 
