@@ -6,6 +6,7 @@ import { useDialog } from '@/composables/useDialog'
 import FormFeedbackSummary from '@/components/FormFeedbackSummary.vue'
 import AppPageHeader from '@/components/AppPageHeader.vue'
 import DsFieldList from '@/components/ds/DsFieldList.vue'
+import AssetDepreciationCard from '@/components/assets/AssetDepreciationCard.vue'
 
 const { hasPermission } = usePermission()
 
@@ -33,6 +34,7 @@ const props = defineProps<{
       email: string
     } | null
   }
+  finance: InstanceType<typeof AssetDepreciationCard>['$props']['finance'] | null
   users: Array<{ id: number; name: string; email: string }>
   custody_logs: Array<{ id: number; action: string; user: string | null; notes: string | null; at: string }>
 }>()
@@ -267,6 +269,8 @@ async function deleteAsset() {
         </DsFieldList>
       </VCardText>
     </VCard>
+
+    <AssetDepreciationCard v-if="finance" :asset-id="asset.id" :finance="finance" />
 
     <VCard class="mt-6">
           <VCardItem title="سجل العهدة" subtitle="من استلم الأصل ومن سلّمه ومتى" />

@@ -400,6 +400,17 @@ class AssetController extends Controller
                     'email' => $asset->assignedUser->email,
                 ] : null,
             ],
+            'finance' => $authUser?->isMoneyBlind() ? null : [
+                'purchase_price' => $asset->purchase_price,
+                'scrap_value' => $asset->scrap_value,
+                'depreciation_method' => $asset->depreciation_method,
+                'useful_life_months' => $asset->useful_life_months,
+                'depreciation_start_date' => $asset->depreciation_start_date?->toDateString(),
+                'additions' => $asset->additions()->orderBy('added_on')->get()->map(fn ($a) => [
+                    'id' => $a->id, 'added_on' => $a->added_on->toDateString(), 'amount' => (float) $a->amount, 'description' => $a->description,
+                ]),
+                'depreciations' => $asset->depreciations()->orderByDesc('period')->get(['id', 'period', 'amount', 'journal_entry_id']),
+            ],
             'users' => $users,
             'custody_logs' => $asset->custodyLogs()->with('user:id,name')->limit(50)->get()->map(fn ($l) => [
                 'id' => $l->id,

@@ -21,11 +21,29 @@ class Asset extends Model
         'assigned_at',
         'location',
         'notes',
+        'purchase_price',
+        'scrap_value',
+        'depreciation_method',
+        'useful_life_months',
+        'depreciation_start_date',
     ];
 
     protected $casts = [
         'assigned_at' => 'datetime',
+        'purchase_price' => 'decimal:2',
+        'scrap_value' => 'decimal:2',
+        'depreciation_start_date' => 'date',
     ];
+
+    public function additions(): \Illuminate\Database\Eloquent\Relations\HasMany
+    {
+        return $this->hasMany(AssetAddition::class);
+    }
+
+    public function depreciations(): \Illuminate\Database\Eloquent\Relations\HasMany
+    {
+        return $this->hasMany(AssetDepreciation::class);
+    }
 
     /**
      * Get the inventory item this asset belongs to
