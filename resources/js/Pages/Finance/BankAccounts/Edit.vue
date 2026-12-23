@@ -18,7 +18,9 @@ const props = defineProps<{
     opening_date: string
     closing_date: string | null
     notes: string | null
+    account_id: number | null
   }
+  accounts: Array<{ id: number; account_code: string; account_name: string }>
 }>()
 
 const { t } = useI18n()
@@ -36,7 +38,7 @@ const form = useForm({
   opening_date: props.bankAccount.opening_date,
   closing_date: props.bankAccount.closing_date || '',
   notes: props.bankAccount.notes || '',
-  account_id: null as number | null,
+  account_id: props.bankAccount.account_id,
 })
 
 const currencyOptions = [
@@ -143,6 +145,21 @@ function submit() {
                   label="SWIFT Code"
                   placeholder="ABCDSAJE"
                   :error-messages="form.errors.swift_code"
+                />
+              </VCol>
+
+              <VCol
+                cols="12"
+                md="6"
+              >
+                <AppAutocomplete
+                  v-model="form.account_id"
+                  :items="accounts.map(a => ({ title: `${a.account_code} - ${a.account_name}`, value: a.id }))"
+                  label="الحساب في دليل الحسابات"
+                  hint="حركات البنك تترحل عليه وتتطابق مع كشف البنك. بدونه تترحل على النقدية."
+                  persistent-hint
+                  clearable
+                  :error-messages="form.errors.account_id"
                 />
               </VCol>
 

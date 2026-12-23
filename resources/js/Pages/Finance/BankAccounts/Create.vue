@@ -3,6 +3,8 @@ import { Head, useForm } from '@inertiajs/vue3'
 import { useI18n } from 'vue-i18n'
 import FormFeedbackSummary from '@/components/FormFeedbackSummary.vue'
 
+defineProps<{ accounts: Array<{ id: number; account_code: string; account_name: string }> }>()
+
 const { t } = useI18n()
 
 const form = useForm({
@@ -125,6 +127,21 @@ function submit() {
                   label="SWIFT Code"
                   placeholder="ABCDSAJE"
                   :error-messages="form.errors.swift_code"
+                />
+              </VCol>
+
+              <VCol
+                cols="12"
+                md="6"
+              >
+                <AppAutocomplete
+                  v-model="form.account_id"
+                  :items="accounts.map(a => ({ title: `${a.account_code} - ${a.account_name}`, value: a.id }))"
+                  label="الحساب في دليل الحسابات"
+                  hint="حركات البنك تترحل عليه وتتطابق مع كشف البنك. بدونه تترحل على النقدية."
+                  persistent-hint
+                  clearable
+                  :error-messages="form.errors.account_id"
                 />
               </VCol>
 

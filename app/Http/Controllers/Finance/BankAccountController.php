@@ -7,6 +7,7 @@ use App\Http\Requests\StoreBankAccountRequest;
 use App\Http\Requests\UpdateBankAccountRequest;
 use App\Http\Traits\AuthorizesCrud;
 use App\Models\Finance\BankAccount;
+use App\Models\Finance\ChartOfAccount;
 use App\Models\Finance\Expense;
 use App\Models\Finance\Payment;
 use Illuminate\Http\RedirectResponse;
@@ -83,11 +84,18 @@ class BankAccountController extends Controller
         ]);
     }
 
+    /** حسابات الأصول التي يمكن ربط البنك بها: بدون ربط تُرحّل حركاته على النقدية ولا تعمل مطابقة الكشف. */
+    private function ledgerAccounts(): \Illuminate\Support\Collection
+    {
+        return ChartOfAccount::active()->where('account_type', 'assets')->orderBy('account_code')
+            ->get(['id', 'account_code', 'account_name']);
+    }
+
     public function create(): InertiaResponse
     {
         $this->authorize('finance.bank_accounts.create');
 
-        return Inertia::render('Finance/BankAccounts/Create');
+        return Inertia::render('Finance/BankAccounts/Create', ['accounts' => $this->ledgerAccounts()]);
     }
 
     public function store(StoreBankAccountRequest $request): RedirectResponse
@@ -138,6 +146,7 @@ class BankAccountController extends Controller
         $this->authorize('finance.bank_accounts.edit');
 
         return Inertia::render('Finance/BankAccounts/Edit', [
+            'accounts' => $this->ledgerAccounts(),
             'bankAccount' => [
                 'id' => $bankAccount->id,
                 'account_name' => $bankAccount->account_name,
@@ -152,6 +161,7 @@ class BankAccountController extends Controller
                 'opening_date' => $bankAccount->opening_date?->format('Y-m-d'),
                 'closing_date' => $bankAccount->closing_date?->format('Y-m-d'),
                 'notes' => $bankAccount->notes,
+                'account_id' => $bankAccount->account_id,
             ],
         ]);
     }
