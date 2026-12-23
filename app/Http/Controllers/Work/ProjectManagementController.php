@@ -6,6 +6,8 @@ use App\Http\Controllers\Controller;
 use App\Models\Asset;
 use App\Models\ClientAssignment;
 use App\Models\ClientMaterialReturn;
+use App\Models\Client;
+use App\Models\ClientDocument;
 use App\Models\Contract;
 use App\Models\Finance\Expense;
 use App\Models\InventoryItem;
@@ -269,19 +271,7 @@ class ProjectManagementController extends Controller
         }
 
         if ($tab === 'documents') {
-            $data['documents'] = ProjectAttachment::with('project:id,name,code', 'uploader:id,name')
-                ->whereIn('project_id', $selected->pluck('id'))->latest('id')
-                ->paginate($this->perPage($request, 15))->withQueryString()
-                ->through(fn (ProjectAttachment $a) => [
-                    'id' => $a->id,
-                    'name' => $a->original_filename,
-                    'size' => $a->formatted_file_size,
-                    'project' => $a->project?->name,
-                    'uploader' => $a->uploader?->name,
-                    'date' => $a->created_at?->toDateString(),
-                    'view_url' => route('work.projects.attachments.view', ['project' => $a->project_id, 'attachment' => $a->id]),
-                    'download_url' => route('work.projects.attachments.download', ['project' => $a->project_id, 'attachment' => $a->id]),
-                ]);
+            $data['documents'] = $this->documentsOf($selected, $user);
             $data['canUpload'] = $user->can('work.projects.edit');
         }
 
@@ -344,6 +334,53 @@ class ProjectManagementController extends Controller
     private function tasks(Collection $projects)
     {
         return Task::query()->whereIn('project_id', $projects->pluck('id'));
+    }
+
+    /** ملفات المشاريع + مستندات عملائها (للعرض فقط، بنفس صلاحيات صفحة العميل). */
+    private function documentsOf(Collection $projects, User $user): LengthAwarePaginator
+    {
+        $files = ProjectAttachment::with('project:id,name', 'uploader:id,name')
+            ->whereIn('project_id', $projects->pluck('id'))->get()
+            ->map(fn (ProjectAttachment $a) => [
+                'id' => $a->id,
+                'source' => 'project',
+                'name' => $a->original_filename,
+                'size' => $a->formatted_file_size,
+                'project' => $a->project?->name,
+                'uploader' => $a->uploader?->name,
+                'date' => $a->created_at?->toDateString(),
+                'at' => $a->created_at?->getTimestamp(),
+                'view_url' => route('work.projects.attachments.view', ['project' => $a->project_id, 'attachment' => $a->id]),
+                'download_url' => route('work.projects.attachments.download', ['project' => $a->project_id, 'attachment' => $a->id]),
+            ]);
+
+        $clients = Client::query()
+            ->whereIn('id', $projects->pluck('client_id')->filter()->unique())
+            ->when($user->role === 'client', fn ($q) => $q->whereKey($user->resolveLinkedClientId()))
+            ->get()
+            ->filter(fn (Client $c) => $user->can('view', $c))
+            ->keyBy('id');
+        $hidden = ClientDocument::hiddenTypesFor($user);
+
+        // shortcut: الدمج والترقيم في الذاكرة؛ يتحول لـ UNION لو المستندات بقت بالآلاف
+        $all = $files->concat(ClientDocument::with('uploader:id,name')
+            ->whereIn('client_id', $clients->keys())
+            ->when($hidden, fn ($q) => $q->where(fn ($q) => $q->whereNull('file_type')->orWhereNotIn('file_type', $hidden)))
+            ->get()
+            ->map(fn (ClientDocument $d) => [
+                'id' => $d->id,
+                'source' => 'client',
+                'name' => $d->name ?: $d->original_filename,
+                'size' => $d->formatted_file_size,
+                'project' => 'مستندات العميل: '.($clients[$d->client_id]->company ?: $clients[$d->client_id]->name),
+                'uploader' => $d->uploader?->name,
+                'date' => $d->created_at?->toDateString(),
+                'at' => $d->created_at?->getTimestamp(),
+                'view_url' => $d->download_url,
+                'download_url' => $d->download_url,
+            ]))->sortByDesc('at')->values();
+
+        return $this->paginate($all, request())->withQueryString();
     }
 
     private function contractsOf(Collection $projects, User $user)

@@ -154,9 +154,25 @@ class ProjectManagementPagesTest extends TestCase
         $this->assertEquals(self::EXPENSE, $rows[$plain->id]['actual']);
         $this->assertEquals(self::CONTRACT_VALUE, $props['Costs.contracts']['contracts']['data'][0]['value']);
         $this->assertCount(2, $props['Costs.documents']['documents']['data']);
+
         $this->assertCount(2, $props['Reports.']['progress']);
         $this->assertCount(2, $props['Reports.']['costs']);
         $this->assertSame(2, $props['Reports.']['taskStatus']['completed']);
+    }
+
+    #[Test]
+    public function documents_tab_lists_client_documents_only_with_client_access(): void
+    {
+        $user = $this->userWith([...self::ALL, 'clients.view', 'leads.view']);
+        [, $plain] = $this->data($user);
+        \App\Models\ClientDocument::create(['tenant_id' => $plain->tenant_id, 'client_id' => $plain->client_id, 'name' => 'رخصة', 'filename' => 'l.pdf', 'original_filename' => 'l.pdf', 'file_path' => 'c/l.pdf', 'file_size' => 10, 'mime_type' => 'application/pdf', 'uploaded_by' => $user->id]);
+        $sources = fn () => array_column($this->props('work.pm.costs', ['tab' => 'documents'], 'Costs')['documents']['data'], 'source');
+
+        $this->assertCount(1, array_keys($sources(), 'client'));
+
+        $user->roles()->first()->permissions()->detach(Permission::whereIn('slug', ['clients.view', 'leads.view'])->pluck('id'));
+        $user->clearPermissionSlugsCache();
+        $this->assertNotContains('client', $sources());
     }
 
     #[Test]

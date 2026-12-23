@@ -21,7 +21,7 @@ const props = defineProps<{
   showEstimate?: boolean
   rows?: Paged<{ id: number; code: string; name: string; currency: string | null; contract: number | null; actual: number | null; estimate?: number | null; remaining?: number | null; spend_pct?: number | null }>
   contracts?: Paged<{ id: number; number: string | null; subject: string | null; project: string | null; value: number; currency: string | null; status: string; end_date: string | null }>
-  documents?: Paged<{ id: number; name: string; size: string; project: string | null; uploader: string | null; date: string | null; view_url: string; download_url: string }>
+  documents?: Paged<{ id: number; source: 'project' | 'client'; name: string; size: string; project: string | null; uploader: string | null; date: string | null; view_url: string; download_url: string }>
   canCreateExpense?: boolean
   canCreateContract?: boolean
   canExport?: boolean
@@ -183,7 +183,7 @@ function uploadDocument() {
       <VTable v-if="documents?.data.length" v-mobile-cards>
         <thead><tr><th>الملف</th><th>المشروع</th><th>الحجم</th><th>رفعه</th><th>التاريخ</th><th>الإجراءات</th></tr></thead>
         <tbody>
-          <tr v-for="d in documents.data" :key="d.id">
+          <tr v-for="d in documents.data" :key="`${d.source}-${d.id}`">
             <td class="text-break">{{ d.name }}</td>
             <td>{{ d.project || '—' }}</td>
             <td class="ds-number text-no-wrap"><bdi dir="ltr">{{ d.size }}</bdi></td>
@@ -191,12 +191,12 @@ function uploadDocument() {
             <td class="text-no-wrap">{{ d.date ? formatDate(d.date) : '—' }}</td>
             <td>
               <VBtn icon variant="text" size="44" :href="d.view_url" target="_blank" aria-label="عرض الملف"><VIcon icon="tabler-eye" /></VBtn>
-              <VBtn icon variant="text" size="44" :href="d.download_url" aria-label="تنزيل الملف"><VIcon icon="tabler-download" /></VBtn>
+              <VBtn icon variant="text" size="44" :href="d.download_url" :download="d.source === 'client' ? d.name : undefined" aria-label="تنزيل الملف"><VIcon icon="tabler-download" /></VBtn>
             </td>
           </tr>
         </tbody>
       </VTable>
-      <DsEmptyState v-else icon="tabler-files-off" title="لا توجد مستندات مرفقة بالمشاريع" description="ارفع الملفات من هنا أو من صفحة المشروع." />
+      <DsEmptyState v-else icon="tabler-files-off" title="لا توجد مستندات للمشاريع أو لعملائها" description="ارفع الملفات من هنا أو من صفحة المشروع." />
       <PmPager v-if="documents" :page="documents.current_page" :last-page="documents.last_page" :per-page="documents.per_page" :total="documents.total" @page="goTo" @per-page="setPerPage" />
     </VCard>
 
