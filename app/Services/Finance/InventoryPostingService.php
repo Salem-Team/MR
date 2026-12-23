@@ -8,7 +8,6 @@ use App\Models\Finance\CostCenter;
 use App\Models\Finance\JournalEntry;
 use App\Models\Finance\JournalEntryLine;
 use App\Models\InventoryItem;
-use App\Models\Project;
 use App\Models\StockMovement;
 use App\Models\Supplier;
 use App\Models\SupplierPayment;
@@ -167,14 +166,6 @@ class InventoryPostingService extends JournalEntryService
         ]);
     }
 
-    /** مركز تكلفة العميل: مركز مشروعه الوحيد؛ بلا مشروع أو بأكثر من مشروع بلا مركز (لا تخمين). */
-    private function centerForClient(?int $clientId): ?int
-    {
-        $ids = $clientId ? Project::query()->where('client_id', $clientId)->limit(2)->pluck('id') : collect();
-
-        return $ids->count() === 1 ? CostCenter::idForProject($ids->first()) : null;
-    }
-
     /** صرف مخزون لعميل/مشروع: Dr تكلفة مشروع (بمركزه) / Cr مخزون بسعر الشراء. */
     public function postIssue(StockMovement $movement, InventoryItem $item): ?JournalEntry
     {
@@ -205,7 +196,7 @@ class InventoryPostingService extends JournalEntryService
         }
         $cost = $this->account($tenantId, 'expenses', '5400', 'تكلفة مواد المشاريع');
         $stock = $this->inventory($tenantId);
-        $center = $this->centerForClient($clientId);
+        $center = CostCenter::idForClient($clientId);
         $lines = [
             ['account_id' => $cost->id, 'description' => $label, 'debit_amount' => $out ? $amount : 0, 'credit_amount' => $out ? 0 : $amount, 'line_order' => 1, 'cost_center_id' => $center],
             ['account_id' => $stock->id, 'description' => $label, 'debit_amount' => $out ? 0 : $amount, 'credit_amount' => $out ? $amount : 0, 'line_order' => 2],

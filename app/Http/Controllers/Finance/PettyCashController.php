@@ -153,7 +153,7 @@ class PettyCashController extends Controller
             'currency' => 'required|string|max:3',
             'employee_name' => 'required|string|max:255',
             'category' => 'nullable|string|max:100',
-            'payment_method' => 'nullable|in:cash,bank_transfer,credit_card,cheque,online,other',
+            'payment_method' => 'nullable|in:cash,bank_transfer,instapay,credit_card,cheque,online,other',
             'receipt_notes' => 'nullable|string',
             'receipt_file' => 'nullable|file|mimes:jpg,jpeg,png,pdf|max:2048',
         ]);
@@ -272,7 +272,7 @@ class PettyCashController extends Controller
             'currency' => 'required|string|max:3',
             'employee_name' => 'required|string|max:255',
             'category' => 'nullable|string|max:100',
-            'payment_method' => 'nullable|in:cash,bank_transfer,credit_card,cheque,online,other',
+            'payment_method' => 'nullable|in:cash,bank_transfer,instapay,credit_card,cheque,online,other',
             'receipt_notes' => 'nullable|string',
             'receipt_file' => 'nullable|file|mimes:jpg,jpeg,png,pdf|max:2048',
             'remove_receipt' => 'nullable|boolean',

@@ -9,6 +9,7 @@ import ReportPageToolbar from '@/components/reports/ReportPageToolbar.vue'
 import { useFinanceReportDownloads } from '@/composables/useFinanceReportDownloads'
 import VueApexCharts from '@/shims/SafeVueApexCharts.vue'
 import DsEmptyState from '@/components/ds/DsEmptyState.vue'
+import { useCan } from '@/composables/useCan'
 
 const props = defineProps<{
   data: {
@@ -37,6 +38,7 @@ const props = defineProps<{
   }
 }>()
 const { t } = useI18n()
+const { can } = useCan()
 const vuetifyTheme = useTheme()
 
 const date = ref(props.filters?.date || '')
@@ -114,6 +116,15 @@ const agingDonutOptions = computed(() => ({
         <VCard class="ar-ap-report reports-page-card">
           <ReportPageToolbar title="الذمم الدائنة" back-to="/finance" back-label="المالية">
             <template #actions>
+              <VBtn
+                v-if="can('finance.supplier_payments.view')"
+                variant="tonal"
+                class="text-none"
+                prepend-icon="tabler-cash"
+                @click="router.visit('/finance/supplier-payments')"
+              >
+                دفعات الموردين
+              </VBtn>
               <VBtn
                 v-if="immediatePdfHref"
                 color="primary"

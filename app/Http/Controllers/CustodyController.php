@@ -226,7 +226,7 @@ class CustodyController extends Controller
             'client_file_id' => 'nullable|integer|exists:client_files,id',
             'cost_center_id' => ['nullable', 'integer', CostCenter::existsRule()],
             'company_percentage' => 'nullable|numeric|min:0|max:100',
-            'payment_method' => 'nullable|in:cash,bank_transfer,credit_card,cheque,online,other',
+            'payment_method' => 'nullable|in:cash,bank_transfer,instapay,credit_card,cheque,online,other',
             'purpose' => 'nullable|string',
             'notes' => 'nullable|string',
             'given_at' => 'nullable|date',
@@ -466,7 +466,7 @@ class CustodyController extends Controller
             'client_id' => 'nullable|integer|exists:clients,id',
             'client_file_id' => 'nullable|integer|exists:client_files,id',
             'cost_center_id' => ['nullable', 'integer', CostCenter::existsRule()],
-            'payment_method' => 'nullable|in:cash,bank_transfer,credit_card,cheque,online,other',
+            'payment_method' => 'nullable|in:cash,bank_transfer,instapay,credit_card,cheque,online,other',
             'purpose' => 'nullable|string',
             'notes' => 'nullable|string',
         ]);
@@ -756,7 +756,7 @@ class CustodyController extends Controller
             'description' => 'required|string|max:1000',
             'expense_date' => 'required|date',
             'notes' => 'nullable|string',
-            'payment_method' => 'nullable|in:cash,bank_transfer,credit_card,cheque,online,other',
+            'payment_method' => 'nullable|in:cash,bank_transfer,instapay,credit_card,cheque,online,other',
             'cost_center_id' => ['nullable', 'integer', CostCenter::existsRule()],
             'documents' => 'nullable|array',
             'documents.*' => 'nullable|file|max:'.$maxKb,
@@ -928,7 +928,7 @@ class CustodyController extends Controller
             'description' => 'required|string|max:1000',
             'expense_date' => 'required|date',
             'notes' => 'nullable|string',
-            'payment_method' => 'nullable|in:cash,bank_transfer,credit_card,cheque,online,other',
+            'payment_method' => 'nullable|in:cash,bank_transfer,instapay,credit_card,cheque,online,other',
         ]);
 
         $newTotal = ($custody->total_expenses - $expense->amount) + $validated['amount'];

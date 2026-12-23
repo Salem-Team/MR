@@ -2,6 +2,7 @@
 export const paymentMethodLabels: Record<string, string> = {
   cash: 'نقدي',
   bank_transfer: 'تحويل بنكي',
+  instapay: 'إنستاباي',
   credit_card: 'بطاقة ائتمانية',
   cheque: 'شيك',
   online: 'دفع إلكتروني',

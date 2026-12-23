@@ -13,7 +13,7 @@ class SupplierPayment extends Model
 {
     use BelongsToTenant;
 
-    public const METHODS = ['cash' => 'نقداً', 'bank_transfer' => 'تحويل بنكي', 'cheque' => 'شيك'];
+    public const METHODS = ['cash' => 'نقداً', 'bank_transfer' => 'تحويل بنكي', 'instapay' => 'إنستاباي', 'cheque' => 'شيك'];
 
     protected $fillable = ['tenant_id', 'supplier_id', 'amount', 'payment_date', 'payment_method', 'bank_account_id', 'notes', 'created_by'];
 

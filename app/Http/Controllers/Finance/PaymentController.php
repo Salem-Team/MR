@@ -137,6 +137,7 @@ class PaymentController extends Controller
             'bankAccounts' => $bankAccounts,
             'collectableCustodies' => \App\Models\Custody::collectableOptions(),
             'idempotencyKey' => (string) Str::uuid(),
+            'costCenters' => \App\Models\Finance\CostCenter::options(),
         ]);
     }
 
@@ -265,6 +266,7 @@ class PaymentController extends Controller
                 'payment_date' => $payment->payment_date?->format('Y-m-d'),
                 'reference_number' => $payment->reference_number,
                 'transaction_id' => $payment->transaction_id,
+                'cost_center_id' => $payment->cost_center_id,
                 'description' => $payment->description,
                 'notes' => $payment->notes,
                 'processed_at' => $payment->processed_at?->format('Y-m-d H:i'),
@@ -305,6 +307,7 @@ class PaymentController extends Controller
             'clients' => $clients,
             'invoices' => $invoices,
             'collectableCustodies' => \App\Models\Custody::collectableOptions(),
+            'costCenters' => \App\Models\Finance\CostCenter::options([$payment->cost_center_id]),
         ]);
     }
 

@@ -56,7 +56,8 @@ class JournalEntryService
 
         return $attributes['cost_center_id']
             ?? CostCenter::idForProject($attributes['project_id'] ?? null)
-            ?? ($source instanceof Payment || $source instanceof CreditNote ? $this->costCenterFor($source->invoice) : null);
+            ?? ($source instanceof Payment || $source instanceof CreditNote ? $this->costCenterFor($source->invoice) : null)
+            ?? ($source instanceof Payment || $source instanceof Invoice ? CostCenter::idForClient($source->client_id) : null);
     }
 
     /**
@@ -234,7 +235,7 @@ class JournalEntryService
         ], [
             ['account_id' => $cash->id, 'description' => 'استلام دفعة — '.$invoice->invoice_number, 'debit_amount' => $payment->amount, 'credit_amount' => 0, 'line_order' => 1],
             ['account_id' => $revenue->id, 'description' => 'إيراد ملف عميل — '.$invoice->invoice_number, 'debit_amount' => 0, 'credit_amount' => $payment->amount, 'line_order' => 2],
-        ]);
+        ], $payment->cost_center_id ?? CostCenter::idForClient($invoice->clientFile?->client_id));
     }
 
     /** القيود المرحّلة لمرجع معيّن ولم تُعكس بعد. */

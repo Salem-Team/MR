@@ -54,6 +54,7 @@ interface EmployeeSummary {
 }
 
 const props = defineProps<{
+  costCenters?: { id: number; code: string; name: string }[]
   clientFile: ClientFileType
   collectableCustodies: { value: number; title: string }[]
   invoices: InvoiceItem[]
@@ -103,6 +104,7 @@ const deletingPaymentId = ref<number | null>(null)
 const deletingInvoiceId = ref<number | null>(null)
 
 const paymentForm = useForm({
+  cost_center_id: null as number | null,
   amount: '' as string,
   payment_date: new Date().toLocaleDateString('en-CA'),
   payment_method: 'cash' as string,
@@ -154,6 +156,7 @@ function deleteInvoice(invoiceId: number) {
 const methodIcons: Record<string, string> = {
   cash: 'tabler-cash',
   bank_transfer: 'tabler-building-bank',
+  instapay: 'tabler-device-mobile',
   cheque: 'tabler-writing',
   online: 'tabler-credit-card',
   custody: 'tabler-briefcase',
@@ -670,6 +673,13 @@ const expandedEmployee = ref<number | null>(null)
             </VCol>
             <VCol cols="12">
               <AppTextField v-model="paymentForm.reference_number" label="رقم مرجعي" placeholder="رقم الشيك أو التحويل..." :error-messages="paymentForm.errors.reference_number" />
+            </VCol>
+            <VCol cols="12">
+              <CostCenterSelect
+                v-model="paymentForm.cost_center_id"
+                :centers="costCenters"
+                :error-messages="paymentForm.errors.cost_center_id"
+              />
             </VCol>
             <VCol cols="12">
               <AppTextarea v-model="paymentForm.notes" label="ملاحظات" rows="2" :error-messages="paymentForm.errors.notes" />

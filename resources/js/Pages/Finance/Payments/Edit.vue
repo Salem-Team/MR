@@ -5,6 +5,7 @@ import { useI18n } from 'vue-i18n'
 import FormFeedbackSummary from '@/components/FormFeedbackSummary.vue'
 
 const props = defineProps<{
+  costCenters?: { id: number; code: string; name: string }[]
   payment: {
     id: number
     payment_number: string
@@ -33,6 +34,7 @@ const props = defineProps<{
 const { t } = useI18n()
 
 const form = useForm({
+  cost_center_id: (props.payment as any).cost_center_id as number | null,
   invoice_id: props.payment.invoice_id,
   client_id: props.payment.client_id,
   client_name: props.payment.client_name,
@@ -263,6 +265,14 @@ function submit() {
                   label="رقم المعاملة"
                   placeholder="رقم المعاملة"
                   :error-messages="form.errors.transaction_id"
+                />
+              </VCol>
+
+              <VCol cols="12">
+                <CostCenterSelect
+                  v-model="form.cost_center_id"
+                  :centers="costCenters"
+                  :error-messages="form.errors.cost_center_id"
                 />
               </VCol>
 

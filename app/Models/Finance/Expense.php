@@ -142,6 +142,7 @@ class Expense extends Model
         return match ($this->payment_method ?? 'cash') {
             'cash' => 'نقد',
             'bank_transfer' => 'تحويل بنكي',
+            'instapay' => 'إنستاباي',
             'credit_card' => 'بطاقة ائتمانية',
             'cheque' => 'شيك',
             'online' => 'دفع إلكتروني',
@@ -267,7 +268,7 @@ class Expense extends Model
      */
     public function updateBankAccountBalance(string $type = 'subtract'): void
     {
-        if (! $this->bank_account_id || ! in_array($this->payment_method ?? 'cash', ['bank_transfer', 'cheque', 'online', 'credit_card'])) {
+        if (! $this->bank_account_id || ! in_array($this->payment_method ?? 'cash', ['bank_transfer', 'instapay', 'cheque', 'online', 'credit_card'])) {
             return; // فقط للمصروفات المدفوعة بنكياً
         }
 

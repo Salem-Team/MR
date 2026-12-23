@@ -20,6 +20,7 @@ class UpdateInvoiceRequest extends BaseFormRequest
     public function rules(): array
     {
         return [
+            'cost_center_id' => ['nullable', \App\Models\Finance\CostCenter::existsRule()],
             'client_id' => ['nullable', 'exists:clients,id'],
             'client_name' => ['required', 'string', 'max:255'],
             'client_email' => ['nullable', 'email', 'max:255'],

@@ -42,6 +42,7 @@ class ClientFileInvoiceController extends Controller
             'totals'          => $totals,
             'profitability'   => $profitability,
             'collectableCustodies' => Custody::collectableOptions(),
+            'costCenters'          => \App\Models\Finance\CostCenter::options(),
         ]);
     }
 
@@ -118,10 +119,11 @@ class ClientFileInvoiceController extends Controller
         $validated = $request->validate([
             'amount'           => "required|numeric|min:0.01|max:{$remaining}",
             'payment_date'     => 'required|date',
-            'payment_method'   => 'required|in:cash,bank_transfer,cheque,online,custody,other',
+            'payment_method'   => 'required|in:cash,bank_transfer,instapay,cheque,online,custody,other',
             'custody_id'       => ['required_if:payment_method,custody', 'nullable', 'integer', Custody::collectableRule()],
             'reference_number' => 'nullable|string|max:100',
             'notes'            => 'nullable|string|max:500',
+            'cost_center_id'   => ['nullable', \App\Models\Finance\CostCenter::existsRule()],
         ]);
 
         DB::beginTransaction();
@@ -136,6 +138,7 @@ class ClientFileInvoiceController extends Controller
                 'reference_number'       => $validated['reference_number'] ?? null,
                 'notes'                  => $validated['notes'] ?? null,
                 'created_by'             => Auth::id(),
+                'cost_center_id'         => $validated['cost_center_id'] ?? null,
             ]);
 
             // إنشاء قيد محاسبي مرجعي
