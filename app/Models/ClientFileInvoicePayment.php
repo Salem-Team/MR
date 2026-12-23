@@ -29,7 +29,7 @@ class ClientFileInvoicePayment extends Model
 
     protected $casts = [
         'amount' => 'decimal:2',
-        'payment_date' => 'date',
+        'payment_date' => 'date:Y-m-d',
     ];
 
     protected static function boot(): void
