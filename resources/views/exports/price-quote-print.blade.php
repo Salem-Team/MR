@@ -64,6 +64,8 @@
     </style>
 </head>
 <body>
+{{-- جوه body عشان يغلب هوامش ChromiumPdfRenderer::injectPageCss؛ التصميم ده لحد حافة الورقة. --}}
+<style>@page { size: A4; margin: 0; }</style>
 <div class="page">
     <svg class="corner" viewBox="0 0 46 26" preserveAspectRatio="none"><polygon points="18,0 22,0 10,26 6,26" fill="{{ $navy }}"/><polygon points="27,0 46,0 46,26 15,26" fill="{{ $navy }}"/></svg>
     <div class="band"></div>
