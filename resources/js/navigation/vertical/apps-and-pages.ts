@@ -203,6 +203,7 @@ export default [
       { title: 'المخازن', to: '/inventory/warehouses', icon: { icon: 'tabler-building-warehouse' }, permission: 'warehouses.main.view' },
       { title: 'حركات المخزون', to: '/inventory/warehouses/movements', icon: { icon: 'tabler-arrow-left-right' }, permission: 'warehouses.movements.view' },
       { title: 'النواقص', to: '/inventory/shortages', icon: { icon: 'tabler-alert-triangle' }, permission: 'workflow.materials.view' },
+      { title: 'الجرد السنوي', to: '/inventory/counts', icon: { icon: 'tabler-clipboard-check' }, permission: 'warehouses.count.view' },
       { title: 'المرتجع', to: '/inventory/returns', icon: { icon: 'tabler-arrow-back-up' }, permission: 'workflow.materials.view' },
       { title: 'أوامر التوريد', to: '/inventory/supply?tab=orders', icon: { icon: 'tabler-truck-delivery' }, permission: 'warehouses.supply_orders.view' },
       { title: 'الأصول والعهد', to: '/assets', icon: { icon: 'tabler-device-desktop' }, permission: 'assets.main.view' },
