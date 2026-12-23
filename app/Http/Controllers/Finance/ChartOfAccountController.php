@@ -118,6 +118,7 @@ class ChartOfAccountController extends Controller
             'opening_balance' => 'nullable|numeric|min:0',
             'is_active' => 'boolean',
             ...ChartOfAccount::ATTRIBUTE_RULES,
+            'statement_impact' => ChartOfAccount::statementImpactRule($request->string('account_type')->value()),
         ]);
 
         $validated['opening_balance'] = $validated['opening_balance'] ?? 0;
@@ -236,6 +237,7 @@ class ChartOfAccountController extends Controller
             'description' => 'nullable|string',
             'is_active' => 'boolean',
             ...ChartOfAccount::ATTRIBUTE_RULES,
+            'statement_impact' => ChartOfAccount::statementImpactRule($request->string('account_type')->value()),
         ]);
 
         // Prevent circular reference

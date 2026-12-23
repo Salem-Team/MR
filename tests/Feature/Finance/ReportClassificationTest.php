@@ -1,0 +1,133 @@
+<?php
+
+namespace Tests\Feature\Finance;
+
+use App\Models\Custody;
+use App\Models\Finance\Budget;
+use App\Models\Finance\ChartOfAccount;
+use App\Models\Finance\CostCenter;
+use App\Models\Finance\Expense;
+use App\Models\Finance\JournalEntry;
+use App\Models\Project;
+use App\Services\Finance\JournalEntryService;
+use App\Services\Finance\ReportService;
+use PHPUnit\Framework\Attributes\Test;
+
+class ReportClassificationTest extends FinanceAuditTestCase
+{
+    private function account(string $code, string $name, string $type, array $extra = []): int
+    {
+        return ChartOfAccount::create(['account_code' => $code, 'account_name' => $name, 'account_type' => $type,
+            'normal_balance' => in_array($type, ['assets', 'expenses'], true) ? 'Debit' : 'Credit', 'is_active' => true, 'tenant_id' => $this->tenant] + $extra)->id;
+    }
+
+    private function code(string $code): int
+    {
+        return ChartOfAccount::where('account_code', $code)->value('id');
+    }
+
+    private function book(int $debit, int $credit, float $amount, ?int $center = null, array $extra = []): JournalEntry
+    {
+        $service = app(JournalEntryService::class);
+        $entry = $service->createEntry($extra + ['tenant_id' => $this->tenant, 'entry_date' => now()->toDateString(), 'description' => 'قيد',
+            'status' => 'draft', 'fiscal_period_id' => $this->period->id, 'created_by' => $this->admin->id], [
+                ['account_id' => $debit, 'debit_amount' => $amount, 'credit_amount' => 0, 'cost_center_id' => $center],
+                ['account_id' => $credit, 'debit_amount' => 0, 'credit_amount' => $amount],
+            ]);
+        $service->postEntry($entry, $this->admin->id);
+
+        return $entry->fresh();
+    }
+
+    #[Test]
+    public function cash_flow_follows_the_activity_type_of_each_account(): void
+    {
+        $cash = $this->code('1100');
+        $this->book($cash, $this->code('3100'), 1000);
+        $this->book($cash, $this->account('2501', 'قرض طويل الأجل', 'liabilities'), 500);
+        $this->book($this->account('1501', 'سيارات', 'assets', ['activity_type' => 'investing']), $cash, 300);
+        $this->book($this->code('5200'), $this->code('2100'), 80); // آجل من مورد: لا نقدية ولا تمويل
+        $this->book($this->account('5901', 'تسوية', 'expenses', ['activity_type' => 'other']), $cash, 20);
+        $this->book($this->code('5200'), $this->account('1591', 'مجمع إهلاك الأصول الثابتة', 'assets'), 40);
+
+        $flow = app(ReportService::class)->getCashFlow();
+
+        $this->assertEquals(['loans' => 500, 'repayments' => 0, 'equity' => 1000, 'net' => 1500], $flow['financing_activities']);
+        $this->assertEquals(['purchases' => 300, 'sales' => 0, 'net' => -300], $flow['investing_activities']);
+        $this->assertEquals(-20, $flow['other_activities']['net']);
+        $this->assertEquals(0, $flow['operating_activities']['net']);
+        $this->assertEquals(1180, $flow['closing_balance']);
+        $this->assertEquals(1180, $flow['net_change']);
+    }
+
+    #[Test]
+    public function an_account_that_affects_equity_skips_net_income_and_the_sheet_stays_balanced(): void
+    {
+        $cash = $this->code('1100');
+        $this->book($cash, $this->code('4100'), 1000);
+        $this->book($cash, $this->account('4901', 'فروق إعادة تقييم', 'revenue', ['statement_impact' => 'equity_changes']), 200);
+        $this->book($this->account('5902', 'خسائر سنوات سابقة', 'expenses', ['statement_impact' => 'equity_changes']), $cash, 50);
+
+        $income = app(ReportService::class)->getIncomeStatement();
+        $sheet = app(ReportService::class)->getBalanceSheet();
+
+        $this->assertEquals([1000, 0], [$income['net_income'], $income['expenses']['total']]);
+        $this->assertEquals(1000, $sheet['equity']['retained_earnings']);
+        $this->assertEquals(['4901' => 200, '5902' => -50], collect($sheet['equity']['accounts'])->pluck('net_balance', 'account_code')->all());
+        $this->assertEquals([1150, 1150], [$sheet['assets']['total'], $sheet['total_liabilities_equity']]);
+        $this->assertTrue($sheet['is_balanced']);
+    }
+
+    #[Test]
+    public function the_statement_choice_must_suit_the_account_type(): void
+    {
+        $send = fn (string $type, string $impact) => $this->call('POST', route('finance.chart-of-accounts.store'), [
+            'account_name' => 'حساب', 'account_type' => $type, 'statement_impact' => $impact,
+        ]);
+
+        $send('assets', 'income_statement')->assertSessionHasErrors('statement_impact');
+        $send('revenue', 'balance_sheet')->assertSessionHasErrors('statement_impact');
+        $send('revenue', 'equity_changes')->assertSessionHasNoErrors();
+    }
+
+    #[Test]
+    public function project_profitability_counts_custody_salaries_and_materials_once(): void
+    {
+        $project = Project::create(['tenant_id' => $this->tenant, 'name' => 'برج', 'code' => 'PRJ-R-1', 'start_date' => now()]);
+        $center = CostCenter::idForProject($project->id);
+        $this->assertNotNull($center);
+        $cash = $this->code('1100');
+        $general = $this->code('5200');
+
+        // المصروف العادي محسوب من جدوله، وقيده لا يُحسب ثانية
+        $expense = Expense::withoutEvents(fn () => Expense::create(['tenant_id' => $this->tenant, 'project_id' => $project->id, 'expense_number' => 'E-1',
+            'description' => 'م', 'category' => 'عام', 'amount' => 100, 'expense_date' => now()->toDateString(), 'status' => 'approved', 'created_by' => $this->admin->id]));
+        $this->book($general, $cash, 100, $center, ['reference_type' => 'expense', 'reference_id' => $expense->id]);
+
+        $this->book($general, $this->code('1300'), 30, $center, ['reference_type' => Custody::class, 'reference_id' => 1]);
+        $this->book($this->code('5100'), $cash, 200, $center, ['reference_type' => 'salary', 'reference_id' => 1]);
+        $this->book($general, $cash, 7, $center);
+        $this->book($general, $cash, 999); // بلا مركز تكلفة
+        $reversed = $this->book($this->code('5100'), $cash, 60, $center, ['reference_type' => 'salary', 'reference_id' => 2]);
+        app(JournalEntryService::class)->reversePosted($reversed, $this->admin->id);
+
+        $report = app(ReportService::class)->getProjectProfitability();
+
+        $this->assertCount(1, $report['projects']);
+        $row = $report['projects'][0];
+        $this->assertEquals([100, 30, 200, 7, 337], [$row['direct_expenses'], $row['custody_expenses'], $row['salaries'], $row['other_costs'], $row['expenses']]);
+        $this->assertEquals([-337, 337, 200], [$row['profit'], $report['total_expenses'], $report['total_salaries']]);
+        $this->assertCount(1, app(ReportService::class)->getProjectProfitability(null, null, null, $project->id)['projects']);
+    }
+
+    #[Test]
+    public function a_budget_on_a_parent_account_includes_its_children(): void
+    {
+        $child = $this->account('5201', 'إيجار', 'expenses', ['parent_account_id' => $this->code('5200')]);
+        $this->book($child, $this->code('1100'), 70);
+
+        $budget = new Budget(['type' => 'expense', 'year' => now()->year, 'account_id' => $this->code('5200'), 'amount' => 100]);
+
+        $this->assertSame(70.0, $budget->actual());
+    }
+}

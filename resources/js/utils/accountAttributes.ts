@@ -23,6 +23,10 @@ export const statementImpactOptions = [
   { title: 'قائمة حقوق الملكية', value: 'equity_changes' },
 ]
 
+/** الإيراد والمصروف: قائمة الدخل. باقي الأنواع: الميزانية */
+export const statementImpactOptionsFor = (accountType: string) =>
+  statementImpactOptions.filter(o => [defaultStatementImpact(accountType), 'cash_flow', 'equity_changes'].includes(o.value))
+
 export const attributeLabel = (options: Array<{ title: string; value: string }>, value: string | null | undefined) =>
   options.find(o => o.value === value)?.title ?? '—'
 

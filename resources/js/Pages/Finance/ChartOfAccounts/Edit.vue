@@ -45,6 +45,7 @@ const form = useForm({
 })
 
 watch(() => form.account_type, (type) => {
+  form.statement_impact = defaultStatementImpact(type)
   form.normal_balance = ['assets', 'expenses'].includes(type) ? 'Debit' : 'Credit'
 })
 

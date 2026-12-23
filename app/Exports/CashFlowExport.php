@@ -39,9 +39,11 @@ class CashFlowExport implements FromArray, WithColumnWidths, WithEvents, WithTit
         $rows[] = ['أنشطة التمويل', '', ''];
         $rows[] = ['القروض', '', (float) ($this->data['financing_activities']['loans'] ?? 0)];
         $rows[] = ['السداد', '', (float) ($this->data['financing_activities']['repayments'] ?? 0)];
+        $rows[] = ['حقوق الملكية', '', (float) ($this->data['financing_activities']['equity'] ?? 0)];
         $rows[] = ['صافي التدفقات التمويلية', '', (float) ($this->data['financing_activities']['net'] ?? 0)];
         $rows[] = ['', '', ''];
 
+        $rows[] = ['صافي الأنشطة الأخرى', '', (float) ($this->data['other_activities']['net'] ?? 0)];
         $rows[] = ['صافي التغير في النقدية', '', (float) ($this->data['net_change'] ?? 0)];
         $rows[] = ['الرصيد الختامي', '', (float) ($this->data['closing_balance'] ?? 0)];
 

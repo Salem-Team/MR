@@ -53,6 +53,10 @@ interface ProjectRow {
   tax_and_fees?: number
   net_revenue?: number
   expenses?: number
+  direct_expenses?: number
+  custody_expenses?: number
+  salaries?: number
+  other_costs?: number
   revenue: number
   costs: number
   profit: number
@@ -265,6 +269,19 @@ function rowExpenses(item: ProjectRow) {
   return Number(item.expenses ?? item.costs)
 }
 
+/** تفصيل المصاريف: البنود غير الصفرية فقط */
+function expenseBreakdown(item: ProjectRow): string {
+  return ([
+    ['مصروفات', item.direct_expenses],
+    ['عهد', item.custody_expenses],
+    ['مرتبات', item.salaries],
+    ['مواد وأخرى', item.other_costs],
+  ] as const)
+    .filter(([, amount]) => Number(amount ?? 0) !== 0)
+    .map(([label, amount]) => `${label} ${formatMoneyValue(Number(amount))}`)
+    .join(' · ')
+}
+
 function rowTax(item: ProjectRow) {
   return Number(item.tax_and_fees ?? 0)
 }
@@ -303,7 +320,7 @@ function rowNetRevenue(item: ProjectRow) {
           <div class="pp-hero px-4 px-sm-6 pb-4">
             <p class="text-body-2 text-medium-emphasis mb-2">
               <strong class="text-high-emphasis">معادلة الربحية:</strong>
-              التحصيل من العميل − (مصاريف المشروع + ضريبة ورسوم الفواتير)
+              التحصيل من العميل − (مصاريف المشروع + العهد + المرتبات + المواد + ضريبة ورسوم الفواتير)
             </p>
             <VChip color="primary" variant="tonal" size="small" prepend-icon="tabler-calendar-stats">
               {{ periodSummary }}
@@ -613,6 +630,9 @@ function rowNetRevenue(item: ProjectRow) {
                               <span class="pp-money__value">{{ formatMoneyValue(rowExpenses(item)) }}</span>
                               <span class="pp-money__cur">ج.م</span>
                             </span>
+                            <div class="text-caption text-medium-emphasis">
+                              {{ expenseBreakdown(item) }}
+                            </div>
                           </div>
                           <div class="pp-mobile-metric">
                             <span class="pp-mobile-metric__label">ضريبة/رسوم</span>
@@ -702,6 +722,9 @@ function rowNetRevenue(item: ProjectRow) {
                             <span class="pp-money__value">{{ formatMoneyValue(rowExpenses(item)) }}</span>
                             <span class="pp-money__cur">ج.م</span>
                           </span>
+                          <div class="text-caption text-medium-emphasis">
+                            {{ expenseBreakdown(item) }}
+                          </div>
                         </td>
                         <td class="pp-col-money text-end">
                           <span class="pp-money pp-money--muted">

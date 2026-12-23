@@ -77,7 +77,7 @@ class Budget extends Model
     private function accountWithChildren(): array
     {
         $ids = $level = [$this->account_id];
-        while ($level = ChartOfAccount::query()->whereIn('parent_id', $level)->whereNotIn('id', $ids)->pluck('id')->all()) {
+        while ($level = ChartOfAccount::query()->whereIn('parent_account_id', $level)->whereNotIn('id', $ids)->pluck('id')->all()) {
             $ids = array_merge($ids, $level);
         }
 

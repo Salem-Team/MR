@@ -9,6 +9,8 @@ use App\Models\Finance\CreditNote;
 use App\Models\Finance\Expense;
 use App\Models\Finance\FiscalPeriod;
 use App\Models\Finance\Invoice;
+use App\Models\Custody;
+use App\Models\CustodyExpense;
 use App\Models\Finance\JournalEntry;
 use App\Models\Finance\JournalEntryLine;
 use App\Models\Finance\Payment;
@@ -185,6 +187,17 @@ class ReportService
         $revenue = $this->getAccountsByType('revenue', $date);
         $expenses = $this->getAccountsByType('expenses', $date);
 
+        // إيراد/مصروف أثره «حقوق الملكية» يظهر باسمه ضمنها ولا يدخل الأرباح المحتجزة
+        $direct = fn (array $a) => $a['statement_impact'] === 'equity_changes';
+        foreach (array_filter($revenue, $direct) as $a) {
+            $equity[] = $a;
+        }
+        foreach (array_filter($expenses, $direct) as $a) {
+            $equity[] = ['net_balance' => -$a['net_balance']] + $a;
+        }
+        $revenue = array_filter($revenue, fn ($a) => ! $direct($a));
+        $expenses = array_filter($expenses, fn ($a) => ! $direct($a));
+
         $totalRevenue = collect($revenue)->sum('net_balance');
         $totalExpenses = collect($expenses)->sum('net_balance');
         $netIncome = $totalRevenue - $totalExpenses;
@@ -231,12 +244,15 @@ class ReportService
             throw new \Exception('يجب تحديد فترة محاسبية أو نطاق تاريخ');
         }
 
+        $inIncome = fn ($q) => $q->whereNull('statement_impact')->orWhere('statement_impact', '!=', 'equity_changes');
+
         // Revenue (group OR so `active()` applies to the whole predicate — not `type OR (category AND active)`)
         $revenueAccounts = $this->chartOfAccountsQuery()
             ->where(function ($q) {
                 $q->where('account_type', 'revenue')
                     ->orWhere('category', 'Revenue');
             })
+            ->where($inIncome)
             ->active()
             ->get();
 
@@ -261,6 +277,7 @@ class ReportService
                 $q->where('account_type', 'expenses')
                     ->orWhere('category', 'Expense');
             })
+            ->where($inIncome)
             ->active()
             ->get();
 
@@ -405,18 +422,20 @@ class ReportService
         }
 
         // Investing Activities
-        $investingActivities = $this->getCashFlowInvesting($period, $startDate, $endDate);
+        $investingActivities = $this->getCashFlowInvesting($startDate, $endDate);
 
         // Financing Activities
-        $financingActivities = $this->getCashFlowFinancing($period, $startDate, $endDate);
+        $financingActivities = $this->getCashFlowFinancing($startDate, $endDate);
+
+        $otherNet = (float) $this->activityMovements('other', $startDate, $endDate)->sum('amount');
 
         // Opening balance
         $openingBalance = $this->getOpeningCashBalance($startDate);
 
-        // الختامي = رصيد النقدية الفعلي، والتشغيل = التغير ناقص الاستثمار والتمويل
+        // الختامي = رصيد النقدية الفعلي، والتشغيل = التغير ناقص الاستثمار والتمويل والأخرى
         $closingBalance = $this->getOpeningCashBalance($endDate->copy()->addDay());
         $netIncome = $this->getIncomeStatement($period, $startDate, $endDate)['net_income'];
-        $operating = $closingBalance - $openingBalance - $investingActivities['net'] - $financingActivities['net'];
+        $operating = $closingBalance - $openingBalance - $investingActivities['net'] - $financingActivities['net'] - $otherNet;
         $operatingActivities = [
             'net_income' => $netIncome,
             'adjustments' => [],
@@ -431,7 +450,8 @@ class ReportService
             'operating_activities' => $operatingActivities,
             'investing_activities' => $investingActivities,
             'financing_activities' => $financingActivities,
-            'net_change' => $operatingActivities['net'] + $investingActivities['net'] + $financingActivities['net'],
+            'other_activities' => ['net' => $otherNet],
+            'net_change' => $closingBalance - $openingBalance,
             'closing_balance' => $closingBalance,
         ];
     }
@@ -818,6 +838,41 @@ class ReportService
         ];
     }
 
+    private const PROFITABILITY_METHODOLOGY = 'الربحية = إجمالي التحصيل من العميل (فواتير مدفوعة مرتبطة بالمشروع) − (مصاريف المشروع المعتمدة/المدفوعة + مصروفات العهد + المرتبات + المواد والتكاليف الأخرى المرحّلة على مركز تكلفة المشروع + ضريبة ورسوم الفواتير). الهامش = الربح ÷ صافي الإيراد التشغيلي (قبل الضريبة).';
+
+    /**
+     * تكاليف المشاريع المرحّلة على مراكز تكلفتها: عهد ومرتبات ومواد وغيرها.
+     * قيود جدول المصروفات مستبعدة لأنها محسوبة من الجدول نفسه.
+     */
+    private function projectLedgerCosts(Carbon $startDate, Carbon $endDate, ?int $projectId): \Illuminate\Support\Collection
+    {
+        // القيد العكسي يأخذ مرجع القيد الأصلي
+        $reference = "COALESCE(o.reference_type, journal_entries.reference_type, '')";
+        $net = 'l.debit_amount - l.credit_amount';
+
+        return JournalEntry::query()
+            ->join('journal_entry_lines as l', 'l.journal_entry_id', '=', 'journal_entries.id')
+            ->join('chart_of_accounts as a', 'a.id', '=', 'l.account_id')
+            ->join('cost_centers as c', 'c.id', '=', 'l.cost_center_id')
+            ->leftJoin('journal_entries as o', fn ($j) => $j->on('o.id', '=', 'journal_entries.reference_id')
+                ->where('journal_entries.reference_type', '=', 'journal_entry_reversal'))
+            ->where('journal_entries.status', 'posted')
+            ->where(fn ($q) => $q->whereNull('journal_entries.entry_type')->orWhere('journal_entries.entry_type', '!=', 'Closing'))
+            ->whereDate('journal_entries.entry_date', '>=', $startDate)
+            ->whereDate('journal_entries.entry_date', '<=', $endDate)
+            ->where('a.account_type', 'expenses')
+            ->whereNotNull('c.project_id')
+            ->when($projectId, fn ($q) => $q->where('c.project_id', $projectId))
+            ->whereRaw("{$reference} != 'expense'")
+            ->groupBy('c.project_id')
+            ->selectRaw("c.project_id, SUM({$net}) as total")
+            ->selectRaw("SUM(CASE WHEN {$reference} IN (?, ?) THEN {$net} ELSE 0 END) as custody", [Custody::class, CustodyExpense::class])
+            ->selectRaw("SUM(CASE WHEN {$reference} = 'salary' THEN {$net} ELSE 0 END) as salaries")
+            ->toBase()
+            ->get()
+            ->keyBy('project_id');
+    }
+
     /**
      * تقرير ربحية الملفات — فواتير مدفوعة (تحصيل + ضريبة) مقابل مصروفات معتمدة/مدفوعة.
      */
@@ -852,9 +907,11 @@ class ReportService
             ->selectRaw('project_id, SUM(amount) as expenses')
             ->get()
             ->keyBy('project_id');
+        $ledgerCosts = $this->projectLedgerCosts($startDate, $endDate, $projectId);
 
         $activeProjectIds = $invoiceStats->keys()
             ->merge($expenseStats->keys())
+            ->merge($ledgerCosts->keys())
             ->unique()
             ->values();
 
@@ -886,7 +943,12 @@ class ReportService
             if ($netRevenue <= 0 && $clientTotal > 0) {
                 $netRevenue = round(max(0, $clientTotal - $taxAndFees), 2);
             }
-            $expenses = round((float) ($exp->expenses ?? 0), 2);
+            $ledger = $ledgerCosts->get($project->id);
+            $directExpenses = round((float) ($exp->expenses ?? 0), 2);
+            $custodyExpenses = round((float) ($ledger->custody ?? 0), 2);
+            $salaries = round((float) ($ledger->salaries ?? 0), 2);
+            $otherCosts = round((float) ($ledger->total ?? 0) - $custodyExpenses - $salaries, 2);
+            $expenses = round($directExpenses + $custodyExpenses + $salaries + $otherCosts, 2);
             $deductions = round($expenses + $taxAndFees, 2);
             $profit = round($clientTotal - $deductions, 2);
             $margin = $netRevenue > 0 ? round(($profit / $netRevenue) * 100, 2) : 0;
@@ -907,6 +969,10 @@ class ReportService
                 'tax_and_fees' => $taxAndFees,
                 'net_revenue' => $netRevenue,
                 'expenses' => $expenses,
+                'direct_expenses' => $directExpenses,
+                'custody_expenses' => $custodyExpenses,
+                'salaries' => $salaries,
+                'other_costs' => $otherCosts,
                 'deductions' => $deductions,
                 'invoice_count' => (int) ($inv->invoice_count ?? 0),
                 'revenue' => $clientTotal,
@@ -929,11 +995,15 @@ class ReportService
             'period' => $period ? ['id' => $period->id, 'name' => $period->name] : null,
             'start_date' => $startDate->toDateString(),
             'end_date' => $endDate->toDateString(),
-            'methodology' => 'الربحية = إجمالي التحصيل من العميل (فواتير مدفوعة مرتبطة بالمشروع) − (مصاريف المشروع المعتمدة/المدفوعة + ضريبة ورسوم الفواتير). الهامش = الربح ÷ صافي الإيراد التشغيلي (قبل الضريبة).',
+            'methodology' => self::PROFITABILITY_METHODOLOGY,
             'total_client_invoiced' => $totalClient,
             'total_tax_and_fees' => $totalTax,
             'total_net_revenue' => $totalNet,
             'total_expenses' => $totalExp,
+            'total_direct_expenses' => round(collect($profitability)->sum('direct_expenses'), 2),
+            'total_custody_expenses' => round(collect($profitability)->sum('custody_expenses'), 2),
+            'total_salaries' => round(collect($profitability)->sum('salaries'), 2),
+            'total_other_costs' => round(collect($profitability)->sum('other_costs'), 2),
             'total_deductions' => $totalDeductions,
             'projects' => $profitability,
             'project_count' => count($profitability),
@@ -979,7 +1049,7 @@ class ReportService
             'period' => $period ? ['id' => $period->id, 'name' => $period->name] : null,
             'start_date' => $startDate->toDateString(),
             'end_date' => $endDate->toDateString(),
-            'methodology' => 'الربحية = إجمالي التحصيل من العميل (فواتير مدفوعة مرتبطة بالمشروع) − (مصاريف المشروع المعتمدة/المدفوعة + ضريبة ورسوم الفواتير). الهامش = الربح ÷ صافي الإيراد التشغيلي (قبل الضريبة).',
+            'methodology' => self::PROFITABILITY_METHODOLOGY,
             'total_client_invoiced' => 0,
             'total_tax_and_fees' => 0,
             'total_net_revenue' => 0,
@@ -1013,6 +1083,7 @@ class ReportService
                     'account_code' => $account->account_code,
                     'account_name' => $account->account_name,
                     'net_balance' => $balance,
+                    'statement_impact' => $account->statement_impact,
                 ];
             }
         }
@@ -1037,85 +1108,62 @@ class ReportService
         return (float) ($account->normal_balance === 'Debit' ? $debit - $credit : $credit - $debit);
     }
 
-    protected function getCashFlowInvesting(?FiscalPeriod $period, Carbon $startDate, Carbon $endDate): array
-    {
-        // أصول ثابتة (معدات، أثاث، أصول، استثمارات) من دليل الحسابات
-        $fixedAssetAccounts = $this->chartOfAccountsQuery()
-            ->where('account_type', 'assets')
-            ->where(function ($q) {
-                $q->where('account_name', 'like', '%معدات%')
-                    ->orWhere('account_name', 'like', '%أثاث%')
-                    ->orWhere('account_name', 'like', '%أصول%')
-                    ->orWhere('account_name', 'like', '%استثمار%');
-            })
-            ->active()
-            ->get();
-
-        $openingFixed = 0;
-        $closingFixed = 0;
-        $dayBeforeStart = $startDate->copy()->subDay();
-
-        foreach ($fixedAssetAccounts as $account) {
-            $openingFixed += $this->getAccountBalanceAsOf($account, $dayBeforeStart);
-            $closingFixed += $this->getAccountBalanceAsOf($account, $endDate);
-        }
-
-        // زيادة الأصول = مشتريات (خروج نقدي)، نقصان = مبيعات (دخول نقدي)
-        $change = $closingFixed - $openingFixed;
-        $purchases = $change > 0 ? (float) $change : 0.0;
-        $sales = $change < 0 ? (float) abs($change) : 0.0;
-        $net = $sales - $purchases;
-
-        return [
-            'purchases' => $purchases,
-            'sales' => $sales,
-            'net' => $net,
-        ];
-    }
-
-    protected function getCashFlowFinancing(?FiscalPeriod $period, Carbon $startDate, Carbon $endDate): array
-    {
-        // خصوم (قروض، التزامات تمويلية) من دليل الحسابات
-        $liabilityAccounts = $this->chartOfAccountsQuery()
-            ->where(function ($q) {
-                $q->where('account_type', 'liabilities')
-                    ->orWhere('category', 'Liability');
-            })
-            ->active()
-            ->get();
-
-        $openingLiab = 0;
-        $closingLiab = 0;
-        $dayBeforeStart = $startDate->copy()->subDay();
-
-        foreach ($liabilityAccounts as $account) {
-            $openingLiab += $this->getAccountBalanceAsOf($account, $dayBeforeStart);
-            $closingLiab += $this->getAccountBalanceAsOf($account, $endDate);
-        }
-
-        // زيادة الخصوم = قروض جديدة (دخول نقدي)، نقصان = سداد (خروج نقدي)
-        $change = $closingLiab - $openingLiab;
-        $loans = $change > 0 ? (float) $change : 0.0;
-        $repayments = $change < 0 ? (float) abs($change) : 0.0;
-        $net = $loans - $repayments;
-
-        return [
-            'loans' => $loans,
-            'repayments' => $repayments,
-            'equity' => 0,
-            'net' => $net,
-        ];
-    }
-
     /**
-     * الرصيد الافتتاحي = مجموع أرصدة النقدية والبنوك حتى نهاية اليوم السابق لبداية الفترة
+     * صافي حركة كل حساب غير نقدي من نوع نشاط معيّن (دائن − مدين: الموجب دخول نقدي والسالب خروج).
+     *
+     * @return \Illuminate\Support\Collection<int, array{type: string, amount: float}>
      */
-    protected function getOpeningCashBalance(Carbon $date): float
+    protected function activityMovements(string $activity, Carbon $startDate, Carbon $endDate): \Illuminate\Support\Collection
     {
-        $dayBefore = $date->copy()->subDay();
+        $accounts = $this->chartOfAccountsQuery()
+            ->where('activity_type', $activity)
+            ->whereNotIn('id', $this->cashAccounts()->modelKeys())
+            ->active()
+            ->pluck('account_type', 'id');
 
-        // كل حسابات النقدية والبنوك (أصول متداولة نقدية)
-        $cashAccounts = $this->chartOfAccountsQuery()
+        return JournalEntryLine::whereIn('account_id', $accounts->keys())
+            ->whereHas('journalEntry', function ($q) use ($startDate, $endDate) {
+                $q->where('status', 'posted')
+                    // قيد الإقفال ينقل أرصدة ولا يحرّك نقدية
+                    ->where(fn ($w) => $w->whereNull('entry_type')->orWhere('entry_type', '!=', 'Closing'))
+                    ->whereBetween('entry_date', [$startDate->copy()->startOfDay(), $endDate->copy()->endOfDay()]);
+                $this->constrainJournalEntryRelationForReport($q);
+            })
+            ->groupBy('account_id')
+            ->selectRaw('account_id, SUM(credit_amount - debit_amount) as amount')
+            ->toBase()
+            ->get()
+            ->map(fn ($row) => ['type' => $accounts[$row->account_id], 'amount' => (float) $row->amount]);
+    }
+
+    protected function getCashFlowInvesting(Carbon $startDate, Carbon $endDate): array
+    {
+        $movements = $this->activityMovements('investing', $startDate, $endDate);
+
+        return [
+            'purchases' => abs((float) $movements->where('amount', '<', 0)->sum('amount')),
+            'sales' => (float) $movements->where('amount', '>', 0)->sum('amount'),
+            'net' => (float) $movements->sum('amount'),
+        ];
+    }
+
+    protected function getCashFlowFinancing(Carbon $startDate, Carbon $endDate): array
+    {
+        $movements = $this->activityMovements('financing', $startDate, $endDate);
+        [$equity, $loans] = $movements->partition(fn ($m) => $m['type'] === 'equity');
+
+        return [
+            'loans' => (float) $loans->where('amount', '>', 0)->sum('amount'),
+            'repayments' => abs((float) $loans->where('amount', '<', 0)->sum('amount')),
+            'equity' => (float) $equity->sum('amount'),
+            'net' => (float) $movements->sum('amount'),
+        ];
+    }
+
+    /** كل حسابات النقدية والبنوك (أصول متداولة نقدية). */
+    protected function cashAccounts(): \Illuminate\Database\Eloquent\Collection
+    {
+        return $this->chartOfAccountsQuery()
             ->where('account_type', 'assets')
             ->where(function ($q) {
                 $q->where('account_code', 'like', '11%')
@@ -1125,13 +1173,17 @@ class ReportService
             })
             ->active()
             ->get();
+    }
 
-        if ($cashAccounts->isEmpty()) {
-            return 0;
-        }
+    /**
+     * الرصيد الافتتاحي = مجموع أرصدة النقدية والبنوك حتى نهاية اليوم السابق لبداية الفترة
+     */
+    protected function getOpeningCashBalance(Carbon $date): float
+    {
+        $dayBefore = $date->copy()->subDay();
 
         $total = 0;
-        foreach ($cashAccounts as $account) {
+        foreach ($this->cashAccounts() as $account) {
             $total += $this->getAccountBalanceAsOf($account, $dayBefore);
         }
 

@@ -31,6 +31,7 @@ const props = defineProps<{
       equity?: number
       net: number
     }
+    other_activities?: { net: number }
     net_change: number
     closing_balance: number
   }
@@ -404,6 +405,10 @@ const activityBarSeries = computed(() => {
           <span>السداد</span>
           <span class="text-error">({{ formatCurrency(data.financing_activities.repayments) }})</span>
         </div>
+        <div v-if="data.financing_activities.equity" class="subsection-row bg-gray-50">
+          <span>حقوق الملكية (رأس المال والمسحوبات)</span>
+          <span :class="data.financing_activities.equity >= 0 ? 'text-success' : 'text-error'">{{ formatCurrency(data.financing_activities.equity) }}</span>
+        </div>
         <div class="subsection-total border-primary">
           <span class="font-weight-bold">صافي التدفقات التمويلية</span>
           <span
@@ -411,6 +416,16 @@ const activityBarSeries = computed(() => {
             :class="data.financing_activities.net >= 0 ? 'text-success' : 'text-error'"
           >
             {{ formatCurrency(data.financing_activities.net) }}
+          </span>
+        </div>
+
+        <div v-if="data.other_activities?.net" class="subsection-total border-primary mt-6">
+          <span class="font-weight-bold">صافي الأنشطة الأخرى</span>
+          <span
+            class="font-weight-bold"
+            :class="data.other_activities.net >= 0 ? 'text-success' : 'text-error'"
+          >
+            {{ formatCurrency(data.other_activities.net) }}
           </span>
         </div>
 

@@ -31,6 +31,7 @@ const form = useForm({
 // الافتراضي يتبع نوع الحساب عند الإنشاء
 watch(() => form.account_type, (type) => {
   form.statement_impact = defaultStatementImpact(type)
+  form.activity_type = type === 'equity' ? 'financing' : 'operating'
   form.accepts_costs = type === 'expenses'
   form.normal_balance = ['assets', 'expenses'].includes(type) ? 'Debit' : 'Credit'
 })

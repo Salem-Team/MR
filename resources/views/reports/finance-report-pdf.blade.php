@@ -150,11 +150,15 @@
     <table>
         <tr><td>@arabic('القروض')</td><td class="positive">{{ number_format($data['financing_activities']['loans'] ?? 0, 2) }} ج.م</td></tr>
         <tr><td>@arabic('السداد')</td><td class="negative">({{ number_format($data['financing_activities']['repayments'] ?? 0, 2) }}) ج.م</td></tr>
+        <tr><td>@arabic('حقوق الملكية')</td><td>{{ number_format($data['financing_activities']['equity'] ?? 0, 2) }} ج.م</td></tr>
         <tr class="total-row"><td>@arabic('صافي التدفقات التمويلية')</td><td class="{{ ($data['financing_activities']['net'] ?? 0) >= 0 ? 'positive' : 'negative' }}">{{ number_format($data['financing_activities']['net'] ?? 0, 2) }} ج.م</td></tr>
     </table>
 
     <div class="final-section">
         <table>
+            @if(($data['other_activities']['net'] ?? 0) != 0)
+            <tr><td>@arabic('صافي الأنشطة الأخرى')</td><td>{{ number_format($data['other_activities']['net'], 2) }} ج.م</td></tr>
+            @endif
             <tr><td>@arabic('صافي التغير في النقدية')</td><td class="{{ ($data['net_change'] ?? 0) >= 0 ? 'positive' : 'negative' }}">{{ number_format($data['net_change'] ?? 0, 2) }} ج.م</td></tr>
         </table>
         <div class="closing-box">
@@ -256,6 +260,9 @@
         <tr><td>@arabic('منها ضريبة ورسوم على الفواتير')</td><td>{{ number_format($data['total_tax_and_fees'] ?? 0, 2) }} ج.م</td></tr>
         <tr><td>@arabic('صافي الإيراد التشغيلي')</td><td>{{ number_format($data['total_net_revenue'] ?? ($data['total_revenue'] ?? 0), 2) }} ج.م</td></tr>
         <tr><td>@arabic('إجمالي مصاريف المشاريع')</td><td>{{ number_format($data['total_expenses'] ?? ($data['total_costs'] ?? 0), 2) }} ج.م</td></tr>
+        <tr><td>@arabic('منها مصروفات العهد')</td><td>{{ number_format($data['total_custody_expenses'] ?? 0, 2) }} ج.م</td></tr>
+        <tr><td>@arabic('منها المرتبات')</td><td>{{ number_format($data['total_salaries'] ?? 0, 2) }} ج.م</td></tr>
+        <tr><td>@arabic('منها مواد وتكاليف أخرى')</td><td>{{ number_format($data['total_other_costs'] ?? 0, 2) }} ج.م</td></tr>
         <tr><td>@arabic('إجمالي الخصومات (مصاريف + رسوم/ضريبة)')</td><td>{{ number_format($data['total_deductions'] ?? (($data['total_expenses'] ?? 0) + ($data['total_tax_and_fees'] ?? 0)), 2) }} ج.م</td></tr>
         <tr class="total-row"><td>@arabic('صافي الربحية')</td><td class="{{ ($data['total_profit'] ?? 0) >= 0 ? 'positive' : 'negative' }}">{{ number_format($data['total_profit'] ?? 0, 2) }} ج.م</td></tr>
     </table>

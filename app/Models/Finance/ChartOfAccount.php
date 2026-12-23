@@ -52,6 +52,24 @@ class ChartOfAccount extends Model
         'statement_impact' => 'sometimes|required|in:balance_sheet,income_statement,cash_flow,equity_changes',
     ];
 
+    /** الإيراد والمصروف لا يذهبان للميزانية مباشرة، وباقي الأنواع لا تدخل قائمة الدخل. */
+    public static function statementImpactRule(?string $accountType): array
+    {
+        return ['sometimes', 'required', \Illuminate\Validation\Rule::in([static::defaultStatementImpact((string) $accountType), 'cash_flow', 'equity_changes'])];
+    }
+
+    /** قائمة التدفقات: الأصول الثابتة استثمار، والقروض وحقوق الملكية تمويل، والباقي (ومنه الموردون والضرائب ومجمع الإهلاك) تشغيل. */
+    public static function defaultActivityType(string $accountType, string $name): string
+    {
+        return match (true) {
+            $accountType === 'equity' => 'financing',
+            $accountType === 'liabilities' && preg_match('/قرض|قروض|تمويل/u', $name) === 1 => 'financing',
+            $accountType === 'assets' && preg_match('/معدات|[أا]ثاث|[أا]صول|استثمار/u', $name) === 1
+                && preg_match('/[إا]هلاك|متداول/u', $name) !== 1 => 'investing',
+            default => 'operating',
+        };
+    }
+
     public static function defaultStatementImpact(string $accountType): string
     {
         return in_array($accountType, ['revenue', 'expenses'], true) ? 'income_statement' : 'balance_sheet';
@@ -274,6 +292,7 @@ class ChartOfAccount extends Model
             }
 
             $account->statement_impact ??= static::defaultStatementImpact((string) $account->account_type);
+            $account->activity_type ??= static::defaultActivityType((string) $account->account_type, (string) $account->account_name);
             $account->accepts_costs ??= $account->account_type === 'expenses';
 
             // Set level based on parent
