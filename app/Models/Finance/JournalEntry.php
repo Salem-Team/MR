@@ -196,6 +196,8 @@ class JournalEntry extends Model
                     $line->debit_amount,
                     $line->credit_amount
                 );
+                ChartOfAccount::withoutGlobalScope('tenant')->lockForUpdate()->find($line->account_id)
+                    ?->updateBalance((float) $line->debit_amount, (float) $line->credit_amount);
             }
 
             // Update entry status
