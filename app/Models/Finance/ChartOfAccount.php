@@ -284,6 +284,11 @@ class ChartOfAccount extends Model
         });
 
         static::updating(function ($account) {
+            // الرصيد الطبيعي يتبع نوع الحساب، والتقارير تعتمد عليه في الإشارة
+            if ($account->isDirty('account_type') && ! $account->isDirty('normal_balance')) {
+                $account->normal_balance = in_array($account->account_type, ['assets', 'expenses'], true) ? 'Debit' : 'Credit';
+            }
+
             // Update level if parent changed
             if ($account->isDirty('parent_account_id')) {
                 if ($account->parent_account_id) {
@@ -310,17 +315,19 @@ class ChartOfAccount extends Model
             default => '9',
         };
 
-        $lastAccount = static::where('account_code', 'like', $prefix.'%')
-            ->orderBy('account_code', 'desc')
-            ->first();
+        // الكود فريد على مستوى الجدول كله، فلا يُقصر البحث على المستأجر الحالي
+        $taken = static::withoutGlobalScopes()->where('account_code', 'like', $prefix.'%')->pluck('account_code')->flip();
+        $last = $taken->keys()->filter(fn ($code) => preg_match('/^\d{4}$/', (string) $code))->max();
+        $code = $last ? (int) $last + 1 : (int) ($prefix.'000');
 
-        if ($lastAccount) {
-            $lastNumber = (int) substr($lastAccount->account_code, 1);
-            $newNumber = $lastNumber + 1;
-        } else {
-            $newNumber = 1000; // Start from 1000
+        // عند امتلاء الأكواد الرباعية ننتقل إلى خمس خانات بنفس البادئة
+        if (! str_starts_with((string) $code, $prefix)) {
+            $code = (int) ($prefix.'0000');
+        }
+        while ($taken->has($code)) {
+            $code++;
         }
 
-        return $prefix.str_pad($newNumber, 4, '0', STR_PAD_LEFT);
+        return (string) $code;
     }
 }

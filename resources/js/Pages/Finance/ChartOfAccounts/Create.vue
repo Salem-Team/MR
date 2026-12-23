@@ -32,6 +32,7 @@ const form = useForm({
 watch(() => form.account_type, type => {
   form.statement_impact = defaultStatementImpact(type)
   form.accepts_costs = type === 'expenses'
+  form.normal_balance = ['assets', 'expenses'].includes(type) ? 'Debit' : 'Credit'
 })
 
 const accountTypeOptions = [
@@ -144,6 +145,9 @@ function submit() {
                   v-model="form.normal_balance"
                   :items="normalBalanceOptions"
                   label="الرصيد الطبيعي"
+                  hint="يتحدد من نوع الحساب"
+                  persistent-hint
+                  disabled
                   :error-messages="form.errors.normal_balance"
                 />
               </VCol>

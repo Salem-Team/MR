@@ -31,6 +31,30 @@ class AccountPostingAttributesTest extends FinanceAuditTestCase
     }
 
     #[Test]
+    public function generated_codes_continue_the_existing_series_and_never_repeat(): void
+    {
+        ChartOfAccount::query()->where('account_code', 'like', '2%')->delete();
+        $new = fn () => ChartOfAccount::create(['account_name' => 'خصوم', 'account_type' => 'liabilities'])->account_code;
+
+        $this->assertSame('2000', $new());
+        $this->account('2100', 'liabilities');
+        $this->account('21005', 'liabilities');
+        $this->assertSame(['2101', '2102'], [$new(), $new()]);
+
+        $this->account('2999', 'liabilities');
+        $this->assertSame(['20000', '20001'], [$new(), $new()]);
+    }
+
+    #[Test]
+    public function changing_the_account_type_changes_the_normal_balance(): void
+    {
+        $account = $this->account('9005', 'assets', ['normal_balance' => 'Debit']);
+        $account->update(['account_type' => 'liabilities']);
+
+        $this->assertSame('Credit', $account->fresh()->normal_balance);
+    }
+
+    #[Test]
     public function cost_center_policy_is_enforced_when_a_line_is_saved(): void
     {
         $required = $this->account('9003', 'expenses', ['cost_center_policy' => 'required']);

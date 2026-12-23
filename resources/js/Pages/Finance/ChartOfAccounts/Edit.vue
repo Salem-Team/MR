@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, watch } from 'vue'
 import { Head, useForm } from '@inertiajs/vue3'
 import { useI18n } from 'vue-i18n'
 import FormFeedbackSummary from '@/components/FormFeedbackSummary.vue'
@@ -42,6 +42,10 @@ const form = useForm({
   cost_center_policy: props.account.cost_center_policy || 'optional',
   analysis_type: props.account.analysis_type || 'general',
   statement_impact: props.account.statement_impact || defaultStatementImpact(props.account.account_type),
+})
+
+watch(() => form.account_type, type => {
+  form.normal_balance = ['assets', 'expenses'].includes(type) ? 'Debit' : 'Credit'
 })
 
 const accountTypeOptions = [
@@ -154,6 +158,9 @@ function submit() {
                   v-model="form.normal_balance"
                   :items="normalBalanceOptions"
                   label="الرصيد الطبيعي"
+                  hint="يتحدد من نوع الحساب"
+                  persistent-hint
+                  disabled
                   :error-messages="form.errors.normal_balance"
                 />
               </VCol>
