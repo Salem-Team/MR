@@ -115,6 +115,8 @@ class SidebarLinksTest extends TestCase
             ['path' => '/finance/reports/expense-report', 'name' => 'تقرير المصروفات'],
             ['path' => '/finance/reports/project-profitability', 'name' => 'ربحية المشاريع'],
             ['path' => '/finance/reports/custom', 'name' => 'تقرير مخصص'],
+            ['path' => '/finance/budgets', 'name' => 'الموازنات'],
+            ['path' => '/finance/reports/revenue', 'name' => 'تقرير الإيرادات'],
             ['path' => '/reports', 'name' => 'التقارير الشاملة'],
             ['path' => '/pages/user-profile/profile', 'name' => 'الملف الشخصي'],
             ['path' => '/account/settings', 'name' => 'إعدادات الحساب'],
