@@ -55,6 +55,11 @@ class ProjectManagementPagesTest extends TestCase
         parent::setUp();
         $this->seed(\Database\Seeders\RolesAndPermissionsSeeder::class);
         Cache::forget('app_permission_slugs');
+        // حفظ المصروف المعتمد يتطلب فترة محاسبية مفتوحة
+        \App\Models\Finance\FiscalPeriod::create([
+            'period_name' => 'FY', 'start_date' => now()->subYear(), 'end_date' => now()->addYear(),
+            'fiscal_year' => (int) now()->year, 'period_number' => 1, 'status' => 'Open',
+        ]);
     }
 
     private function userWith(array $slugs, string $column = 'manager'): User
