@@ -30,6 +30,8 @@ class InventoryPostingService extends JournalEntryService
 
     private const ISSUE_RETURN = 'stock_issue_return';
 
+    private const RECEIPT = 'stock_receipt';
+
     private function account(?int $tid, string $type, string $code, string $label): ChartOfAccount
     {
         return $this->firstMatchingChartAccount(
@@ -89,6 +91,30 @@ class InventoryPostingService extends JournalEntryService
             ['account_id' => $inventory->id, 'description' => 'مخزون - '.$order->number, 'debit_amount' => $amount, 'credit_amount' => 0, 'line_order' => 1],
             ['account_id' => $payable->id, 'description' => 'مورد - '.$order->number, 'debit_amount' => 0, 'credit_amount' => $amount, 'line_order' => 2, 'supplier_id' => $order->supplier_id],
         ]);
+    }
+
+    /** استلام يدوي من مورد: Dr مخزون / Cr موردين. */
+    public function postManualReceipt(StockMovement $movement, InventoryItem $item, int $supplierId, float $unitPrice): ?JournalEntry
+    {
+        $amount = round((int) $movement->quantity * $unitPrice, 2);
+        if ($amount <= 0) {
+            return null;
+        }
+        $tid = $movement->tenant_id;
+        $label = "استلام مخزون {$item->name}";
+
+        return $this->book([
+            'tenant_id' => $tid, 'description' => $label, 'narration' => 'قيد تلقائي من استلام مخزون يدوي',
+            'reference_type' => self::RECEIPT, 'reference_id' => $movement->id,
+        ], [
+            ['account_id' => $this->inventory($tid)->id, 'description' => $label, 'debit_amount' => $amount, 'credit_amount' => 0, 'line_order' => 1],
+            ['account_id' => $this->payable($tid)->id, 'description' => $label, 'debit_amount' => 0, 'credit_amount' => $amount, 'line_order' => 2, 'supplier_id' => $supplierId],
+        ]);
+    }
+
+    public function reverseManualReceipt(StockMovement $movement): void
+    {
+        $this->reverseLive(self::RECEIPT, $movement->id);
     }
 
     /** مرتجع للمورد بنسبة من المستلم: Dr موردين / Cr مخزون، وبحد أقصى المتبقي من قيد الاستلام. */

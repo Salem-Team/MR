@@ -7,6 +7,7 @@ use App\Models\Client;
 use App\Models\InventoryItem;
 use App\Models\Project;
 use App\Models\StockMovement;
+use App\Models\Supplier;
 use App\Models\User;
 use App\Models\Warehouse;
 use App\Services\Inventory\WarehouseService;
@@ -102,6 +103,7 @@ class StockMovementController extends Controller
             'warehouses' => $warehouses,
             'items' => $items,
             'clients' => Client::orderBy('name')->get(['id', 'name']),
+            'suppliers' => Supplier::orderBy('name')->get(['id', 'name']),
             'projects' => self::accessibleProjects($request->user())->orderBy('name')->get(['id', 'name', 'client_id']),
             'typeLabels' => StockMovement::typeLabels(),
         ]);
@@ -125,6 +127,9 @@ class StockMovementController extends Controller
         'quantity.min' => 'الكمية يجب أن تكون 1 على الأقل.',
         'warehouse_id.exists' => 'المخزن غير موجود.',
         'client_id.required_if' => 'اختيار العميل/المشروع مطلوب في الصرف.',
+        'supplier_id.required_with' => 'اختر المورد لتسجيل قيمة الاستلام.',
+        'unit_price.required_with' => 'أدخل سعر الوحدة للاستلام من مورد.',
+        'unit_price.min' => 'سعر الوحدة يجب أن يكون أكبر من صفر.',
     ];
 
     public static function rules(): array
@@ -138,11 +143,19 @@ class StockMovementController extends Controller
             'project_id' => 'nullable|integer',
             'notes' => 'nullable|string',
             'cost_center' => 'nullable|string|max:150',
+            'supplier_id' => ['nullable', 'required_with:unit_price', 'integer', fn ($a, $v, $fail) => Supplier::whereKey($v)->exists() ?: $fail('المورد غير موجود.')],
+            'unit_price' => 'nullable|required_with:supplier_id|numeric|min:0.01',
         ];
     }
 
     /** تسجيل حركة بعد التحقق (الإدخال اليدوي واستيراد Excel). */
     public function record(array $validated): StockMovement
+    {
+        // معاملة: فشل القيد يلغي الحركة والرصيد معاً
+        return \Illuminate\Support\Facades\DB::transaction(fn () => $this->apply($validated));
+    }
+
+    private function apply(array $validated): StockMovement
     {
         $item = InventoryItem::findOrFail($validated['item_id']);
         $warehouseId = $validated['warehouse_id'] ?? $item->warehouse_id;
@@ -175,6 +188,14 @@ class StockMovementController extends Controller
         try {
             if ($validated['type'] === 'in') {
                 $movement = $this->warehouseService->addStock($item, (int) $validated['quantity'], $warehouseId, $notes);
+                if (! empty($validated['supplier_id']) && ! empty($validated['unit_price'])) {
+                    app(\App\Services\Finance\InventoryPostingService::class)
+                        ->postManualReceipt($movement, $item, (int) $validated['supplier_id'], (float) $validated['unit_price']);
+                    // shortcut: السعر يُسجَّل للصنف الذي بلا سعر فقط، عند الحاجة لمتوسط التكلفة يُحسب هنا
+                    if ((float) $item->purchase_price <= 0) {
+                        $item->update(['purchase_price' => $validated['unit_price']]);
+                    }
+                }
             } elseif ($validated['type'] === 'out') {
                 $movement = $this->warehouseService->removeStock($item, (int) $validated['quantity'], $warehouseId, $notes, $validated['client_id'] ?? null);
             } else {
@@ -231,6 +252,9 @@ class StockMovementController extends Controller
                     : $this->warehouseService->addStock($item, abs($movement->quantity), $movement->warehouse_id, $note);
                 if ($movement->type === 'out' && $movement->client_id) {
                     app(\App\Services\Finance\InventoryPostingService::class)->reverseIssue($movement); // يرمي لو القيد تعذر عكسه
+                }
+                if ($movement->type === 'in') {
+                    app(\App\Services\Finance\InventoryPostingService::class)->reverseManualReceipt($movement);
                 }
 
                 return $reverse;

@@ -9,6 +9,7 @@ const props = defineProps<{
   typeLabels: Record<string, string>
   clients: Array<{ id: number; name: string }>
   projects: Array<{ id: number; name: string; client_id: number | null }>
+  suppliers: Array<{ id: number; name: string }>
 }>()
 
 const form = useForm({
@@ -20,6 +21,8 @@ const form = useForm({
   project_id: null as number | null,
   cost_center: '',
   notes: '',
+  supplier_id: null as number | null,
+  unit_price: null as number | null,
 })
 
 const typeOptions = Object.entries(props.typeLabels || {}).map(([value, title]) => ({ title, value }))
@@ -29,10 +32,18 @@ const itemOptions = (props.items || []).map(i => ({
   value: i.id,
 }))
 const warehouseOptions = [{ title: '-- اختر --', value: null }, ...(props.warehouses || []).map(w => ({ title: w.name, value: w.id }))]
+const supplierOptions = (props.suppliers || []).map(s => ({ title: s.name, value: s.id }))
 const clientOptions = (props.clients || []).map(c => ({ title: c.name, value: c.id }))
 const projectOptions = computed(() => (props.projects || [])
   .filter(p => !form.client_id || p.client_id === form.client_id)
   .map(p => ({ title: p.name, value: p.id })))
+
+watch(() => form.type, type => {
+  if (type !== 'in') {
+    form.supplier_id = null
+    form.unit_price = null
+  }
+})
 
 watch(() => form.client_id, () => {
   if (!projectOptions.value.some(p => p.value === form.project_id))
@@ -48,6 +59,25 @@ watch(() => form.client_id, () => {
       <AppSelect v-model="form.item_id" :items="itemOptions" label="العنصر" required :error-messages="form.errors.item_id" />
       <AppTextField v-model.number="form.quantity" label="الكمية" type="number" min="1" required :error-messages="form.errors.quantity" />
       <AppSelect v-model="form.warehouse_id" :items="warehouseOptions" label="المخزن (اختياري)" :error-messages="form.errors.warehouse_id" />
+      <AppSelect
+        v-if="form.type === 'in'"
+        v-model="form.supplier_id"
+        :items="supplierOptions"
+        label="المورد (للاستلام بالأجل)"
+        hint="مع سعر الوحدة يُسجَّل قيد مخزون / موردين"
+        persistent-hint
+        clearable
+        :error-messages="form.errors.supplier_id"
+      />
+      <AppTextField
+        v-if="form.type === 'in'"
+        v-model="form.unit_price"
+        label="سعر الوحدة"
+        type="number"
+        min="0.01"
+        step="0.01"
+        :error-messages="form.errors.unit_price"
+      />
       <AppSelect
         v-if="form.type === 'out'"
         v-model="form.client_id"
