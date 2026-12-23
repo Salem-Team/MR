@@ -303,6 +303,7 @@ class ClientFileInvoiceController extends Controller
         // التكاليف الفعلية = مصروفات العهد من هذا الملف
         $totalCosts       = (float) CustodyExpense::whereHas('custody', fn ($q) => $q->where('client_file_id', $clientFile->id))
             ->whereNull('custody_expenses.deleted_at')
+            ->where('custody_expenses.status', 'approved')
             ->sum('amount');
 
         $grossProfit  = $totalHonBilled;          // الأتعاب المُفوترة هي الربح الإجمالي
@@ -396,6 +397,7 @@ class ClientFileInvoiceController extends Controller
     {
         $expenses = CustodyExpense::whereHas('custody', fn ($q) => $q->where('client_file_id', $clientFile->id))
             ->whereNull('custody_expenses.deleted_at')
+            ->where('custody_expenses.status', 'approved')
             ->select('type', DB::raw('SUM(amount) as total'))
             ->groupBy('type')
             ->pluck('total', 'type');

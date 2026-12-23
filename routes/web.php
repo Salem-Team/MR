@@ -1694,6 +1694,8 @@ Route::middleware(['auth:web', 'ensure.user.active'])->group(function () {
 
         Route::post('/{custody}/add-expense', [CustodyController::class, 'addExpense'])->name('add-expense');
         Route::put('/{custody}/expenses/{expense}', [CustodyController::class, 'updateExpense'])->name('expenses.update');
+        Route::post('/{custody}/expenses/{expense}/approve', [CustodyController::class, 'approveExpense'])->name('expenses.approve');
+        Route::post('/{custody}/expenses/{expense}/reject', [CustodyController::class, 'rejectExpense'])->name('expenses.reject');
         Route::delete('/{custody}/expenses/{expense}', [CustodyController::class, 'destroyExpense'])->name('expenses.destroy');
         Route::get('/{custody}', [CustodyController::class, 'show'])->name('show');
     });

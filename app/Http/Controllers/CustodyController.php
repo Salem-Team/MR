@@ -777,8 +777,8 @@ class CustodyController extends Controller
             'gov_notes' => 'nullable|string|max:2000',
         ]);
 
-        // Check if total expenses exceed custody amount
-        $newTotal = $custody->total_expenses + $validated['amount'];
+        // المعلّق يحجز من المتاح حتى يُعتمد أو يُرفض
+        $newTotal = $custody->expenses()->where('status', '!=', 'rejected')->sum('amount') + $validated['amount'];
         if ($newTotal > $custody->availableAmount()) {
             return back()->withErrors(['error' => 'المبلغ يتجاوز المبلغ المتبقي في العهدة']);
         }
@@ -799,6 +799,7 @@ class CustodyController extends Controller
                 'notes' => $validated['notes'] ?? null,
                 'cost_center_id' => $validated['cost_center_id'] ?? null,
                 'created_by' => Auth::id(),
+                'status' => 'pending',
             ]);
 
             // إنشاء فاتورة حكومية مرتبطة إذا طلب الموظف ذلك
@@ -896,7 +897,7 @@ class CustodyController extends Controller
 
             DB::commit();
 
-            $successMsg = 'تم إضافة المصروف بنجاح.';
+            $successMsg = 'تم إضافة المصروف وهو في انتظار اعتماد الحسابات.';
             if ($createGov && ! empty($validated['gov_entity'])) {
                 $successMsg = 'تم إضافة المصروف وإنشاء الفاتورة الحكومية بنجاح.';
             }
@@ -920,6 +921,9 @@ class CustodyController extends Controller
         if (in_array($custody->status, [Custody::STATUS_CLOSED, Custody::STATUS_SETTLED], true)) {
             return back()->withErrors(['error' => 'لا يمكن تعديل المصروفات بعد إغلاق أو تسوية العهدة.']);
         }
+        if ($expense->journal_entry_id) {
+            return back()->withErrors(['error' => 'لا يمكن تعديل مصروف معتمد ومرحّل.']);
+        }
 
         $validated = $request->validateForm([
             'type' => 'required|in:fees,expenses',
@@ -931,9 +935,14 @@ class CustodyController extends Controller
             'payment_method' => 'nullable|in:cash,bank_transfer,credit_card,cheque,online,other',
         ]);
 
-        $newTotal = ($custody->total_expenses - $expense->amount) + $validated['amount'];
+        $newTotal = $custody->expenses()->where('status', '!=', 'rejected')->whereKeyNot($expense->id)->sum('amount') + $validated['amount'];
         if ($newTotal > $custody->availableAmount()) {
             return back()->withErrors(['error' => 'المبلغ يتجاوز المبلغ المتبقي في العهدة']);
+        }
+
+        // تعديل المرفوض يعيد إرساله للاعتماد
+        if ($expense->status === 'rejected') {
+            $validated += ['status' => 'pending', 'rejection_reason' => null];
         }
 
         DB::beginTransaction();
@@ -960,6 +969,9 @@ class CustodyController extends Controller
         if (in_array($custody->status, [Custody::STATUS_CLOSED, Custody::STATUS_SETTLED], true)) {
             return back()->withErrors(['error' => 'لا يمكن حذف المصروفات بعد إغلاق أو تسوية العهدة.']);
         }
+        if ($expense->journal_entry_id) {
+            return back()->withErrors(['error' => 'لا يمكن حذف مصروف معتمد ومرحّل.']);
+        }
 
         DB::beginTransaction();
         try {
@@ -983,6 +995,53 @@ class CustodyController extends Controller
         }
     }
 
+    /** اعتماد مصروف العهدة: هنا فقط يُرحّل القيد ويُخصم من العهدة. */
+    public function approveExpense(Custody $custody, CustodyExpense $expense): RedirectResponse
+    {
+        return $this->reviewExpense($custody, $expense, function (CustodyExpense $row) {
+            $journal = app(JournalEntryService::class);
+            $entry = $journal->createCustodyExpenseEntry($row);
+            $journal->postEntry($entry, Auth::id());
+            $row->update(['status' => 'approved', 'approved_by' => Auth::id(), 'approved_at' => now(), 'journal_entry_id' => $entry->id]);
+
+            return 'تم اعتماد المصروف وترحيل قيده.';
+        });
+    }
+
+    public function rejectExpense(Request $request, Custody $custody, CustodyExpense $expense): RedirectResponse
+    {
+        $reason = $request->validateForm(['rejection_reason' => 'required|string|max:1000'])['rejection_reason'];
+
+        return $this->reviewExpense($custody, $expense, function (CustodyExpense $row) use ($reason) {
+            $row->update(['status' => 'rejected', 'rejection_reason' => $reason, 'approved_by' => Auth::id(), 'approved_at' => now()]);
+
+            return 'تم رفض المصروف.';
+        });
+    }
+
+    private function reviewExpense(Custody $custody, CustodyExpense $expense, \Closure $decide): RedirectResponse
+    {
+        $this->authorizeFinanceCustodyApproveOrPlatformAdmin();
+        $this->ensureUserCanAccessCustody(Auth::user(), $custody);
+        abort_unless((int) $expense->custody_id === (int) $custody->id, 404);
+
+        try {
+            $message = DB::transaction(function () use ($expense, $decide) {
+                $row = CustodyExpense::whereKey($expense->id)->lockForUpdate()->firstOrFail();
+
+                return $row->status === 'pending' ? $decide($row) : null;
+            });
+        } catch (\Exception $e) {
+            return back()->withErrors(['error' => 'فشل في مراجعة المصروف: '.$e->getMessage()]);
+        }
+        if (! $message) {
+            return back()->withErrors(['error' => 'تمت مراجعة هذا المصروف من قبل.']);
+        }
+        CustodyService::forgetIndexStatsCache();
+
+        return back()->with('success', $message);
+    }
+
     /**
      * Close custody (عهدة موظف فقط — بدون فواتير عميل أو ربط مشروع)
      */
@@ -992,6 +1051,10 @@ class CustodyController extends Controller
         $this->ensureUserCanAccessCustody(Auth::user(), $custody);
         if (! $custody->canBeClosed()) {
             return back()->withErrors(['error' => 'لا يمكن إغلاق العهدة. يجب أن تكون معتمدة ولها مصروفات.']);
+        }
+
+        if ($custody->expenses()->where('status', 'pending')->exists()) {
+            return back()->withErrors(['error' => 'توجد مصروفات في انتظار الاعتماد. اعتمدها أو ارفضها أولاً.']);
         }
 
         DB::beginTransaction();
@@ -1028,23 +1091,21 @@ class CustodyController extends Controller
 
         DB::beginTransaction();
         try {
-            // Check if accountant already approved
-            if ($user->hasRole('accountant') || $user->hasRole('admin')) {
-                if (! $custody->settled_by_accountant) {
-                    $custody->update([
-                        'settled_by_accountant' => $user->id,
-                    ]);
-                }
-            }
+            // التسوية توقيعان من مستخدمين مختلفين
+            if (! $custody->settled_by_accountant) {
+                $custody->update([
+                    'settled_by_accountant' => $user->id,
+                    'settlement_notes' => $validated['settlement_notes'] ?? null,
+                ]);
+            } elseif ((int) $custody->settled_by_accountant === (int) $user->id) {
+                DB::rollBack();
 
-            // Check if manager/admin already approved (أدمن عمود/pivot مثل باقي مسارات العهد)
-            if ($user->isSuperAdminOrAdmin() || $user->hasPermission('finance.custodies.approve')) {
-                if (! $custody->settled_by_manager) {
-                    $custody->update([
-                        'settled_by_manager' => $user->id,
-                        'settlement_notes' => $validated['settlement_notes'] ?? null,
-                    ]);
-                }
+                return back()->withErrors(['error' => 'التسوية تحتاج موافقة مستخدم ثانٍ غير صاحب الموافقة الأولى.']);
+            } elseif (! $custody->settled_by_manager) {
+                $custody->update([
+                    'settled_by_manager' => $user->id,
+                    'settlement_notes' => $validated['settlement_notes'] ?? $custody->settlement_notes,
+                ]);
             }
 
             // If both approved, mark as settled
@@ -1062,9 +1123,12 @@ class CustodyController extends Controller
                 if (! $hasSettlementEntry) {
                     try {
                         $journalService = app(JournalEntryService::class);
-                        $settlementEntry = $journalService->createCustodySettlementEntry($custody);
-                        if ($settlementEntry) {
-                            $journalService->postEntry($settlementEntry, Auth::id());
+                        $entries = [
+                            $journalService->createCustodySettlementEntry($custody),
+                            $journalService->createCustodyReturnEntry($custody),
+                        ];
+                        foreach (array_filter($entries) as $entry) {
+                            $journalService->postEntry($entry, Auth::id());
                         }
                     } catch (\Throwable $e) {
                         DB::rollBack();
@@ -1123,6 +1187,11 @@ class CustodyController extends Controller
             }
             $row->renewed_at = now();
             $row->save();
+
+            if ($amountAdded > 0 && $row->status === Custody::STATUS_APPROVED) {
+                $journal = app(JournalEntryService::class);
+                $journal->postEntry($journal->createFromCustody($row, $amountAdded), Auth::id());
+            }
 
             DB::commit();
             CustodyService::forgetIndexStatsCache();

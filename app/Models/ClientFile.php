@@ -117,6 +117,7 @@ class ClientFile extends Model
             ->join('custody_expenses', 'custodies.id', '=', 'custody_expenses.custody_id')
             ->where('custody_expenses.type', 'fees')
             ->whereNull('custody_expenses.deleted_at')
+            ->where('custody_expenses.status', 'approved')
             ->sum('custody_expenses.amount');
     }
 
@@ -129,6 +130,7 @@ class ClientFile extends Model
             ->join('custody_expenses', 'custodies.id', '=', 'custody_expenses.custody_id')
             ->where('custody_expenses.type', 'expenses')
             ->whereNull('custody_expenses.deleted_at')
+            ->where('custody_expenses.status', 'approved')
             ->sum('custody_expenses.amount');
     }
 

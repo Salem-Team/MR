@@ -187,8 +187,8 @@ const canSettle = computed(() => {
 const custodyIsOpenForExpenseEdits = computed(() => !['closed', 'settled'].includes(props.custody.status))
 
 /** مسؤول مالية: يعدّل أي بند. الموظف صاحب العهدة: يعدّل بنوده هو فقط. */
-function canEditThisExpense(expense: { creator?: { id: number } | null }) {
-  if (!custodyIsOpenForExpenseEdits.value)
+function canEditThisExpense(expense: { creator?: { id: number } | null; journal_entry_id?: number | null }) {
+  if (!custodyIsOpenForExpenseEdits.value || expense?.journal_entry_id)
     return false
   if (canEditCustodyFlow.value)
     return true
@@ -300,6 +300,25 @@ function submitRenew() {
         renewForm.reset()
       },
     })
+}
+
+const expenseStatus: Record<string, { label: string; color: string }> = {
+  pending: { label: 'في انتظار الاعتماد', color: 'warning' },
+  rejected: { label: 'مرفوض', color: 'error' },
+}
+const reviewForm = useForm({ rejection_reason: '' })
+const rejectingExpenseId = ref<number | null>(null)
+function approveExpense(id: number) {
+  reviewForm.post(`/custodies/${props.custody.id}/expenses/${id}/approve`, { preserveScroll: true })
+}
+function submitRejectExpense() {
+  reviewForm.post(`/custodies/${props.custody.id}/expenses/${rejectingExpenseId.value}/reject`, {
+    preserveScroll: true,
+    onSuccess: () => {
+      rejectingExpenseId.value = null
+      reviewForm.reset()
+    },
+  })
 }
 
 const showSettleDialog = ref(false)
@@ -1000,7 +1019,17 @@ async function closeCustody() {
                 <td class="amount-cell">
                   {{ formatCurrency(row.expense.amount) }}
                 </td>
-                <td>{{ row.expense.description }}</td>
+                <td>
+                  {{ row.expense.description }}
+                  <div v-if="expenseStatus[row.expense.status]">
+                    <VChip :color="expenseStatus[row.expense.status].color" variant="tonal" size="x-small">
+                      {{ expenseStatus[row.expense.status].label }}
+                    </VChip>
+                    <span v-if="row.expense.rejection_reason" class="text-caption text-error ms-1">
+                      {{ row.expense.rejection_reason }}
+                    </span>
+                  </div>
+                </td>
                 <td>{{ formatDate(row.expense.expense_date) }}</td>
                 <td>{{ row.expense.creator?.name || '—' }}</td>
                 <td>
@@ -1024,6 +1053,30 @@ async function closeCustody() {
                 </td>
                 <td class="text-center">
                   <div class="d-flex gap-1 justify-center actions-cell">
+                    <template v-if="row.expense.status === 'pending' && canApproveCustodyStrict">
+                      <VBtn
+                        icon
+                        variant="text"
+                        class="row-action-btn text-success"
+                        size="small"
+                        aria-label="اعتماد المصروف"
+                        :disabled="reviewForm.processing"
+                        @click="approveExpense(row.expense.id)"
+                      >
+                        <VIcon icon="tabler-check" size="18" />
+                      </VBtn>
+                      <VBtn
+                        icon
+                        variant="text"
+                        class="row-action-btn text-error"
+                        size="small"
+                        aria-label="رفض المصروف"
+                        :disabled="reviewForm.processing"
+                        @click="rejectingExpenseId = row.expense.id"
+                      >
+                        <VIcon icon="tabler-x" size="18" />
+                      </VBtn>
+                    </template>
                     <VBtn
                       icon
                       variant="text"
@@ -1080,6 +1133,23 @@ async function closeCustody() {
         </div>
       </section>
     </div>
+
+    <VDialog :model-value="rejectingExpenseId !== null" max-width="500" @update:model-value="rejectingExpenseId = null">
+      <VCard title="رفض المصروف">
+        <VCardText>
+          <AppTextarea
+            v-model="reviewForm.rejection_reason"
+            label="سبب الرفض"
+            rows="3"
+            :error-messages="reviewForm.errors.rejection_reason"
+          />
+        </VCardText>
+        <VCardActions class="justify-end">
+          <VBtn variant="text" @click="rejectingExpenseId = null">إلغاء</VBtn>
+          <VBtn color="error" variant="flat" :loading="reviewForm.processing" @click="submitRejectExpense">رفض</VBtn>
+        </VCardActions>
+      </VCard>
+    </VDialog>
 
     <!-- Add Expense Dialog -->
     <VDialog v-model="showAddExpenseDialog" max-width="700" persistent scrollable>
