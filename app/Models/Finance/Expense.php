@@ -121,6 +121,11 @@ class Expense extends Model
         return $this->belongsTo(\App\Models\Department::class);
     }
 
+    public function costCenter(): BelongsTo
+    {
+        return $this->belongsTo(CostCenter::class);
+    }
+
     /**
      * Get the bank account used for this expense payment
      */

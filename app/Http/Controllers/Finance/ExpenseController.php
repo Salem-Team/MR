@@ -153,7 +153,7 @@ class ExpenseController extends Controller
     public function show(Expense $expense): InertiaResponse
     {
         $this->authorize('finance.expenses.view');
-        $expense->load(['creator:id,name', 'approver:id,name', 'payer:id,name']);
+        $expense->load(['creator:id,name', 'approver:id,name', 'payer:id,name', 'account', 'project', 'costCenter', 'bankAccount']);
 
         return Inertia::render('Finance/Expenses/Show', [
             'expense' => [
@@ -173,6 +173,11 @@ class ExpenseController extends Controller
                 'rejected_at' => $expense->rejected_at?->format('Y-m-d H:i'),
                 'rejection_reason' => $expense->rejection_reason,
                 'paid_at' => $expense->paid_at?->format('Y-m-d H:i'),
+                'account_name' => $expense->account ? $expense->account->account_code.' — '.$expense->account->account_name : null,
+                'project_name' => $expense->project?->name,
+                'cost_center_name' => $expense->costCenter?->name,
+                'payment_method_label' => $expense->payment_method_label,
+                'bank_account_name' => $expense->bankAccount ? $expense->bankAccount->bank_name.' — '.$expense->bankAccount->account_name : null,
                 'created_at' => $expense->created_at?->format('Y-m-d') ?? null,
                 'created_at_formatted' => $expense->created_at?->format('d/m/Y') ?? null,
             ],

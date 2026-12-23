@@ -196,7 +196,7 @@ class JournalEntryController extends Controller
      */
     public function show(JournalEntry $journalEntry): InertiaResponse
     {
-        $journalEntry->load(['creator', 'poster', 'lines.account']);
+        $journalEntry->load(['creator', 'poster', 'lines.account', 'lines.costCenter']);
 
         return Inertia::render('Finance/JournalEntries/Show', [
             'entry' => [
@@ -223,6 +223,7 @@ class JournalEntryController extends Controller
                         'description' => $line->description,
                         'debit_amount' => (float) $line->debit_amount,
                         'credit_amount' => (float) $line->credit_amount,
+                        'cost_center_name' => $line->costCenter?->name,
                         'notes' => $line->notes,
                         'line_order' => $line->line_order,
                     ];

@@ -21,6 +21,11 @@ const props = defineProps<{
     rejected_at: string | null
     rejection_reason: string | null
     paid_at: string | null
+    account_name: string | null
+    project_name: string | null
+    cost_center_name: string | null
+    payment_method_label: string
+    bank_account_name: string | null
     created_at: string
     created_at_formatted: string
   }
@@ -157,6 +162,21 @@ async function deleteExpense() {
                     </div>
                     <div class="mb-2">
                       <strong>تاريخ المصروف:</strong> {{ formatDate(expense.expense_date) }}
+                    </div>
+                    <div class="mb-2">
+                      <strong>الحساب:</strong> {{ expense.account_name || '—' }}
+                    </div>
+                    <div class="mb-2">
+                      <strong>المشروع:</strong> {{ expense.project_name || '—' }}
+                    </div>
+                    <div class="mb-2">
+                      <strong>مركز التكلفة:</strong> {{ expense.cost_center_name || '—' }}
+                    </div>
+                    <div class="mb-2">
+                      <strong>طريقة الدفع:</strong> {{ expense.payment_method_label }}
+                    </div>
+                    <div class="mb-2">
+                      <strong>الحساب البنكي:</strong> {{ expense.bank_account_name || '—' }}
                     </div>
                     <div
                       v-if="expense.receipt_number"

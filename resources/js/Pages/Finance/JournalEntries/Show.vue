@@ -22,6 +22,7 @@ const props = defineProps<{
       account_id: number
       account: { account_code: string; account_name: string }
       description: string
+      cost_center_name: string | null
       debit_amount: number
       credit_amount: number
       notes: string | null
@@ -199,6 +200,9 @@ function submitReverse() {
                 <th class="text-start">
                   البيان
                 </th>
+                <th class="text-start">
+                  مركز التكلفة
+                </th>
                 <th class="text-end">
                   مدين
                 </th>
@@ -214,6 +218,7 @@ function submitReverse() {
                   — {{ line.account.account_name }}
                 </td>
                 <td>{{ line.description || '—' }}</td>
+                <td>{{ line.cost_center_name || '—' }}</td>
                 <td class="text-end">
                   {{ line.debit_amount > 0 ? formatCurrency(line.debit_amount) : '—' }}
                 </td>
@@ -224,7 +229,7 @@ function submitReverse() {
             </tbody>
             <tfoot>
               <tr class="font-weight-bold">
-                <td colspan="2" class="text-end">
+                <td colspan="3" class="text-end">
                   الإجمالي
                 </td>
                 <td class="text-end">

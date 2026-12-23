@@ -44,6 +44,11 @@ class JournalEntryLine extends Model
         return $this->belongsTo(ChartOfAccount::class);
     }
 
+    public function costCenter(): BelongsTo
+    {
+        return $this->belongsTo(CostCenter::class);
+    }
+
     /**
      * Get the net amount (debit - credit)
      */
