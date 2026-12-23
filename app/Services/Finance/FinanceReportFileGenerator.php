@@ -8,6 +8,7 @@ use App\Exceptions\FinanceReportEmptyExportException;
 use App\Exports\BalanceSheetExport;
 use App\Exports\CashFlowExport;
 use App\Exports\ClientStatementExport;
+use App\Exports\GeneralLedgerExport;
 use App\Exports\IncomeStatementExport;
 use App\Exports\TrialBalanceExport;
 use App\Models\Finance\FiscalPeriod;
@@ -84,6 +85,7 @@ final class FinanceReportFileGenerator
         if ($format === 'xlsx') {
             $export = match ($reportType) {
                 'trial-balance' => new TrialBalanceExport($data),
+                'general-ledger' => new GeneralLedgerExport($data),
                 'income-statement' => new IncomeStatementExport($data),
                 'balance-sheet' => new BalanceSheetExport($data),
                 'cash-flow' => new CashFlowExport($data),

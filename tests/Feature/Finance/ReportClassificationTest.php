@@ -2,6 +2,7 @@
 
 namespace Tests\Feature\Finance;
 
+use App\Exports\GeneralLedgerExport;
 use App\Models\Custody;
 use App\Models\Finance\Budget;
 use App\Models\Finance\ChartOfAccount;
@@ -129,5 +130,29 @@ class ReportClassificationTest extends FinanceAuditTestCase
         $budget = new Budget(['type' => 'expense', 'year' => now()->year, 'account_id' => $this->code('5200'), 'amount' => 100]);
 
         $this->assertSame(70.0, $budget->actual());
+    }
+
+    #[Test]
+    public function the_main_statements_have_a_pdf_layout_and_the_ledger_has_its_own_excel(): void
+    {
+        $cash = $this->code('1100');
+        $this->book($cash, $this->code('4100'), 1234);
+        $this->book($this->code('5200'), $cash, 234);
+        $reports = app(ReportService::class);
+        $ledger = $reports->getGeneralLedger($cash);
+
+        foreach ([
+            'trial-balance' => [$reports->getTrialBalance(null, now()->startOfMonth(), now()->endOfMonth()), '1,234.00'],
+            'income-statement' => [$reports->getIncomeStatement(), '1,000.00'],
+            'balance-sheet' => [$reports->getBalanceSheet(), '1,000.00'],
+            'general-ledger' => [$ledger, '1,000.00'],
+        ] as $type => [$data, $figure]) {
+            $html = view('reports.finance-report-pdf', ['reportType' => $type, 'data' => $data])->render();
+            $this->assertStringNotContainsString('لا توجد بيانات لهذا النوع', $html, $type);
+            $this->assertStringContainsString($figure, $html, $type);
+        }
+
+        $rows = (new GeneralLedgerExport($ledger))->array();
+        $this->assertEquals([1234, 234, 1000], array_slice(end($rows), 3));
     }
 }
