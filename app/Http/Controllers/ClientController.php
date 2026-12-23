@@ -441,6 +441,8 @@ class ClientController extends Controller
                 'updated_at' => $client->updated_at,
                 'signed' => $client->isSigned(),
                 'read_only' => $client->isReadOnlyFor($request->user()),
+                // ملاحظات ومعلومات داخلية لا تُرسل لحساب العميل
+                ...($user->isPortalClient() ? ['notes' => null, 'priority' => null, 'loss_reason' => null, 'lead_sub_status' => null, 'assigned_to' => null, 'assignee_name' => null, 'helper_ids' => [], 'helper_names' => [], 'creator_name' => null, 'qualifier_name' => null] : []),
             ],
             'portal_credentials_view' => $this->portalCredentialsViewPayload($client),
             'edit_form' => $request->boolean('edit') && Gate::allows('update', $client) ? $this->editFormPayload($client) : null,
@@ -472,6 +474,7 @@ class ClientController extends Controller
             'can_manage_workflow' => (bool) $user->isSuperAdminOrAdmin(),
             'can_start_journey' => $user->isSuperAdminOrAdmin() && ! $client->assignments()->exists(),
             'sales_owners' => Gate::allows('update', $client) ? $this->salesOwners($client) : [],
+            ...($user->isPortalClient() ? ['note_history' => [], 'activities' => [], 'sales_owners' => []] : []),
             ...$extraProps,
         ]);
     }
@@ -550,8 +553,18 @@ class ClientController extends Controller
         });
 
         DB::transaction(function () use ($client, $portalPassword, $portalForcePasswordChange, &$portalUpdated, &$portalPasswordUpdated): void {
+            $hasPassword = is_string($portalPassword) && $portalPassword !== '';
+            if ($hasPassword) {
+                abort_unless($this->userMayViewClientPortalCredentials(), 403);
+            }
             $portalUser = $this->findPortalUserByEmailLower(strtolower(trim((string) $client->email)));
             if ($portalUser === null) {
+                if ($hasPassword) {
+                    app(ClientPortalAccountService::class)->provision($client, $portalPassword, auth()->id(), $portalForcePasswordChange ?? true);
+                    ClientActivity::log($client->id, auth()->id(), 'client_portal_created', 'تم إنشاء حساب دخول للعميل');
+                    $portalUpdated = $portalPasswordUpdated = true;
+                }
+
                 return;
             }
 
@@ -559,6 +572,7 @@ class ClientController extends Controller
             if (is_string($portalPassword) && $portalPassword !== '') {
                 $portalPatch['password'] = Hash::make($portalPassword);
                 $portalPatch['portal_password_recoverable'] = $portalPassword;
+                $portalForcePasswordChange ??= true;
                 $portalPasswordUpdated = true;
             }
             if ($portalForcePasswordChange !== null) {

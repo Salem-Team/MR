@@ -54,6 +54,7 @@ return Application::configure(basePath: dirname(__DIR__))
             \App\Http\Middleware\ForceRequestHostForUrls::class,
             \App\Http\Middleware\EnsureViteHotOrBuild::class,
             \App\Http\Middleware\EnsureClientMustChangePassword::class,
+            \App\Http\Middleware\RestrictPortalClient::class,
             \App\Http\Middleware\HandleInertiaRequests::class,
             \App\Http\Middleware\CompressResponse::class,
             \App\Http\Middleware\NormalizeSystemDateTimeResponse::class,
@@ -72,6 +73,7 @@ return Application::configure(basePath: dirname(__DIR__))
             \Laravel\Sanctum\Http\Middleware\EnsureFrontendRequestsAreStateful::class,
         ]);
         $middleware->api(append: [
+            \App\Http\Middleware\RestrictPortalClient::class,
             \App\Http\Middleware\LogAuthSessionFailures::class,
             \App\Http\Middleware\EnforceApiTokenSecurity::class,
             \App\Http\Middleware\NormalizeSystemDateTimeResponse::class,

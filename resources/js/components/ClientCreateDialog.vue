@@ -66,7 +66,10 @@ const form = useForm({
   assigned_to: client ? client.assigned_to : props.default_assignee_id,
   helper_ids: (client?.helper_ids ?? []) as number[],
   // يُرسل في التعديل فقط: غيابه من طلب التحديث يمسح الموعد
-  ...(client ? { follow_up_at: toPickerDateTime(client.follow_up_at) } : {}),
+  // حساب البوابة عند الإنشاء فقط — المالك طلب ألا يُزال هذا الخيار أبداً
+  ...(client
+    ? { follow_up_at: toPickerDateTime(client.follow_up_at), portal_password: '', portal_password_confirmation: '' }
+    : { create_portal_account: false, portal_force_password_change: true, portal_password: '', portal_password_confirmation: '' }),
 })
 
 const savedPhone = splitPhone(client?.phone)
@@ -131,7 +134,7 @@ const step = ref(0)
 const stepFields = [
   ['name', 'phone', 'email', 'unit_type', 'unit_location', 'unit_finishing', 'unit_area', 'lead_status_id', 'lead_sub_status_id', 'loss_reason'],
   ['source', 'priority', 'branch_id', 'assigned_to', 'helper_ids', 'status'],
-  ['notes', 'follow_up_at'],
+  ['notes', 'follow_up_at', 'create_portal_account', 'portal_password', 'portal_password_confirmation'],
 ]
 
 function titleOf(items: Array<{ title: string; value: unknown }>, value: unknown) {
@@ -153,7 +156,7 @@ const review = computed(() => {
       ['مسؤول المبيعات', assigneeNames.value],
       ['الحالة', titleOf(statusOptions, form.status)],
     ],
-    [['الملاحظات', form.notes], ['موعد المتابعة', (form as any).follow_up_at]],
+    [['الملاحظات', form.notes], ['موعد المتابعة', (form as any).follow_up_at], ['حساب دخول للعميل', (form as any).create_portal_account ? 'مفعّل' : '']],
   ]
 
   return rows.map((r, i) => ({ step: i, title: steps[i], rows: r.filter(([, v]) => v) }))
@@ -429,6 +432,69 @@ function submit() {
               :error-messages="form.errors.notes"
             />
           </VCol>
+          <template v-if="client">
+            <VCol cols="12" md="6">
+              <AppTextField
+                v-model="(form as any).portal_password"
+                label="كلمة مرور دخول العميل (اختياري)"
+                type="password"
+                autocomplete="new-password"
+                placeholder="اتركه فارغاً إن لم ترغب بالتغيير"
+                hint="تُنشئ حساب الدخول إن لم يوجد"
+                persistent-hint
+                :error-messages="(form.errors as any).portal_password"
+              />
+            </VCol>
+            <VCol cols="12" md="6">
+              <AppTextField
+                v-model="(form as any).portal_password_confirmation"
+                label="تأكيد كلمة المرور"
+                type="password"
+                autocomplete="new-password"
+                :error-messages="(form.errors as any).portal_password_confirmation"
+              />
+            </VCol>
+          </template>
+          <template v-else>
+            <VCol cols="12">
+              <VSwitch
+                v-model="(form as any).create_portal_account"
+                color="primary"
+                label="تفعيل حساب دخول للعميل"
+                hint="يُنشأ مستخدم بدور «عميل» بنفس البريد المُدخل في خطوة التواصل (البريد مطلوب)"
+                persistent-hint
+                :error-messages="(form.errors as any).create_portal_account"
+              />
+            </VCol>
+            <template v-if="(form as any).create_portal_account">
+              <VCol cols="12">
+                <VSwitch
+                  v-model="(form as any).portal_force_password_change"
+                  color="primary"
+                  label="إجبار العميل على تغيير كلمة المرور عند أول تسجيل دخول"
+                />
+              </VCol>
+              <VCol cols="12" md="6">
+                <AppTextField
+                  v-model="(form as any).portal_password"
+                  label="كلمة المرور *"
+                  type="password"
+                  autocomplete="new-password"
+                  placeholder="8 أحرف على الأقل، حرف كبير وصغير ورقم"
+                  :error-messages="(form.errors as any).portal_password"
+                />
+              </VCol>
+              <VCol cols="12" md="6">
+                <AppTextField
+                  v-model="(form as any).portal_password_confirmation"
+                  label="تأكيد كلمة المرور *"
+                  type="password"
+                  autocomplete="new-password"
+                  :error-messages="(form.errors as any).portal_password_confirmation"
+                />
+              </VCol>
+            </template>
+          </template>
         </VRow>
         <div v-if="step === REVIEW" class="d-flex flex-column gap-3">
           <VCard v-for="section in review" :key="section.step" variant="outlined">

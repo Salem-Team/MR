@@ -828,6 +828,10 @@ class ContractController extends Controller
     public function print(Contract $contract)
     {
         $this->authorize('work.contracts.view');
+        $user = auth()->user();
+        if ($user->role === 'client' && (int) $contract->client_id !== (int) ($user->resolveLinkedClientId() ?? 0)) {
+            abort(403);
+        }
 
         $filename = branding()->exportFilename('contract_'.$contract->contract_number.'_'.now()->format('Y-m-d'), 'pdf');
 

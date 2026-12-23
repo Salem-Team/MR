@@ -47,6 +47,7 @@ declare module 'vue' {
     ClientJourney: typeof import('./components/ClientJourney.vue')['default']
     ClientRowActions: typeof import('./components/ClientRowActions.vue')['default']
     ConfirmDeleteModal: typeof import('./components/ConfirmDeleteModal.vue')['default']
+    ClientPortalCredentialsCard: typeof import('./components/ClientPortalCredentialsCard.vue')['default']
     ConfirmDialog: typeof import('./components/components/dialogs/ConfirmDialog.vue')['default']
     CreateAppDialog: typeof import('./components/components/dialogs/CreateAppDialog.vue')['default']
     CrmActiveProject: typeof import('./components/dashboards/crm/CrmActiveProject.vue')['default']

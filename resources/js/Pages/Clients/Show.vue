@@ -9,12 +9,14 @@ import DsEmptyState from '@/components/ds/DsEmptyState.vue'
 import DsFieldList from '@/components/ds/DsFieldList.vue'
 import ClientAddActionDialog from '@/components/ClientAddActionDialog.vue'
 import ClientAssignmentsTable from '@/components/ClientAssignmentsTable.vue'
+import ClientPortalCredentialsCard from '@/components/ClientPortalCredentialsCard.vue'
 import DesignReviewChip from '@/components/DesignReviewChip.vue'
 import AssigneePicker from '@/components/AssigneePicker.vue'
 import { assigneeIds, assigneePayload } from '@/utils/assignees'
 
 import { formatDate, formatDateTime, formatSystemTime12, normalizeHtmlDateInputValue } from '@/utils/date'
 import { usePermission } from '@/composables/usePermission'
+import { authUserIsSuperAdmin } from '@/utils/permissionShared'
 import { useDialog } from '@/composables/useDialog'
 import { goListExport } from '@/utils/listExport'
 import { telHref, whatsappHref } from '@/utils/phoneLinks'
@@ -22,6 +24,8 @@ import { inertiaSameOriginHeaders, jsonInertiaFetchHeaders } from '@/utils/xsrfH
 
 const props = defineProps<{
   edit_form?: any
+  /** بريد البوابة + وجود كلمة مرور قابلة للاسترداد (بدون إرسال كلمة المرور في الصفحة) */
+  portal_credentials_view?: { email: string; has_password: boolean; portal_linked?: boolean } | null
   sales_owners?: Array<{ id: number; name: string }>
   client: {
     signed?: boolean
@@ -173,7 +177,7 @@ function openActionDrawer(type: string, autoDial = false) {
   actionAutoDial.value = autoDial
   isActivityDialogVisible.value = true
 }
-const { hasPermission: userCan } = usePermission()
+const { hasPermission: userCan, user: authUser } = usePermission()
 // مبيعات بعد التعاقد: عرض فقط (الخادم يمنع أيضاً)
 const hasPermission = (p: string) => (!props.client.read_only || p === 'clients.view' || !p.startsWith('clients.')) && userCan(p)
 const { showConfirmDelete, showAlert } = useDialog()
@@ -248,6 +252,111 @@ const activities = computed(() => props.activities ?? [])
 const noteEntries = computed(() => props.note_history?.length
   ? props.note_history
   : props.client.notes ? [{ id: 0, note: props.client.notes, user_name: null, created_at: null }] : [])
+
+/** بيانات دخول البوابة: مرة بعد الإنشاء (flash) أو دائماً من السيرفر إن وُجدت */
+/** سوبر أدمن حقيقي (ليس مجرد full_ui_access لدور مدير) — يطابق استثناء الباكند */
+const canCopyPortalCredentials = computed(
+  () => authUserIsSuperAdmin(authUser.value) || hasPermission('clients.copy_portal_credentials'),
+)
+const portalShareFromFlash = computed(() => {
+  const f = page.props.flash as { portal_credentials?: { email?: string; has_password?: boolean } | null } | undefined
+  const c = f?.portal_credentials
+  if (!c || typeof c.email !== 'string')
+    return null
+  return { email: c.email, has_password: Boolean(c.has_password) }
+})
+const portalPersistent = computed(() => {
+  const p = props.portal_credentials_view
+  if (!p || typeof p.email !== 'string')
+    return null
+  const portalLinked = p.portal_linked !== false
+  return {
+    email: p.email,
+    has_password: Boolean(p.has_password),
+    portal_linked: portalLinked,
+  }
+})
+const portalShareBanner = computed(() => {
+  if (!canCopyPortalCredentials.value)
+    return null
+  if (portalShareFromFlash.value) {
+    return {
+      ...portalShareFromFlash.value,
+      portal_linked: true as const,
+      variant: 'flash' as const,
+    }
+  }
+  if (portalPersistent.value)
+    return { ...portalPersistent.value, variant: 'persistent' as const }
+  return null
+})
+
+async function copyTextToClipboard(label: string, text: string) {
+  try {
+    await navigator.clipboard.writeText(text)
+    await showAlert('تم النسخ', `تم نسخ ${label} إلى الحافظة.`)
+  }
+  catch {
+    await showAlert('تعذّر النسخ', 'انسخ القيمة يدوياً من الصندوق.')
+  }
+}
+
+const portalPasswordRevealed = ref(false)
+const portalPasswordPlain = ref<string | null>(null)
+const portalPasswordLoading = ref(false)
+
+async function fetchPortalPasswordPlain(): Promise<string | null> {
+  if (portalPasswordPlain.value)
+    return portalPasswordPlain.value
+  try {
+    portalPasswordLoading.value = true
+    const { data } = await axios.get<{ password?: string }>(
+      `/leads/${props.client.id}/portal-password`,
+      { headers: jsonInertiaFetchHeaders() },
+    )
+    const p = data?.password
+    if (typeof p !== 'string' || p === '') {
+      await showAlert('كلمة المرور', 'لا توجد كلمة مرور محفوظة لحساب البوابة.')
+      return null
+    }
+    portalPasswordPlain.value = p
+    return p
+  }
+  catch {
+    await showAlert('تعذّر التحميل', 'لا يمكن جلب كلمة المرور. تحقق من الصلاحية أو حاول لاحقاً.')
+    return null
+  }
+  finally {
+    portalPasswordLoading.value = false
+  }
+}
+
+async function togglePortalPasswordVisible() {
+  if (portalPasswordRevealed.value) {
+    portalPasswordRevealed.value = false
+    return
+  }
+  const p = await fetchPortalPasswordPlain()
+  if (p)
+    portalPasswordRevealed.value = true
+}
+
+async function copyPortalPasswordFromServer() {
+  const p = await fetchPortalPasswordPlain()
+  if (p)
+    await copyTextToClipboard('كلمة المرور', p)
+}
+
+async function copyPortalEmailAndPassword() {
+  const email = portalShareBanner.value?.email ?? ''
+  const p = await fetchPortalPasswordPlain()
+  if (!p) {
+    if (email)
+      await copyTextToClipboard('البريد', email)
+    return
+  }
+  await copyTextToClipboard('البريد وكلمة المرور', `البريد: ${email}\nكلمة المرور: ${p}`)
+}
 
 const clientLabel = computed(() =>
   props.client.company
@@ -847,6 +956,35 @@ async function toggleQualified(qualified: boolean) {
   <Head :title="`${client.name} - بروفايل العميل`" />
 
   <div class="premium-page-container client-profile-page client-profile-responsive" dir="rtl">
+    <!-- بوابة العميل: المالك طلب ألا تُزال هذه البطاقة أبداً -->
+    <ClientPortalCredentialsCard
+      v-if="portalShareBanner"
+      class="mb-5"
+      :email="portalShareBanner.email"
+      :portal-linked="portalShareBanner.portal_linked !== false"
+      :has-recoverable-password="portalShareBanner.has_password"
+      :password-display="portalPasswordRevealed && portalPasswordPlain ? portalPasswordPlain : '****'"
+      :loading="portalPasswordLoading"
+      :password-revealed="Boolean(portalPasswordRevealed && portalPasswordPlain)"
+      visual="profile"
+      @copy-email="copyTextToClipboard('البريد', portalShareBanner.email)"
+      @copy-password="copyPortalPasswordFromServer"
+      @toggle-reveal="togglePortalPasswordVisible"
+      @copy-all="copyPortalEmailAndPassword"
+      @copy-email-only="copyTextToClipboard('البريد', portalShareBanner.email)"
+    >
+      <template #intro>
+        <p v-if="portalShareBanner.variant === 'flash'">
+          بيانات دخول البوابة بعد آخر إنشاء مع حساب بوابة. كلمة المرور لا تُرسل في الصفحة؛ تُجلب عند النسخ أو الإظهار فقط لمن لديه صلاحية «كشف ونسخ كلمة مرور بوابة العميل» (يمنحها السوبر أدمن من إدارة الأدوار).
+        </p>
+        <p v-else-if="portalShareBanner.portal_linked === false">
+          بريد العميل أدناه — لا يوجد حساب بوابة (دور «عميل») مربوط بهذا البريد حالياً. لإتاحة الدخول للبوابة أنشئ الحساب عند إضافة عميل جديد أو من شاشة تعديل العميل.
+        </p>
+        <p v-else>
+          البريد ظاهر؛ كلمة المرور تظهر كـ **** حتى تطلب إظهارها أو نسخها. الصلاحية الحساسة لا تُمنح تلقائياً لكل من يعرض العميل.
+        </p>
+      </template>
+    </ClientPortalCredentialsCard>
     <!-- Header -->
     <AppPageHeader :title="client.name" variant="gradient" class="client-hero">
       <template #icon>
