@@ -13,6 +13,7 @@ import { icons } from './icons'
 import { staticPrimaryColor, staticPrimaryDarkenColor, themes } from './theme'
 
 // Brand — أزرار رئيسية بلون Secondary (#1180ee) مع hover #0B2A6F
+import { readableOnDark } from '@/utils/brandContrast'
 import { getI18n } from '@/plugins/i18n/index'
 
 // Styles
@@ -44,6 +45,10 @@ export default function (app: App) {
   const initialTheme = getInitialThemeForVuetify()
   const runtimePrimary = initialBrandColor('--brand-primary', staticPrimaryColor)
   const runtimeSecondary = initialBrandColor('--brand-secondary', staticPrimaryDarkenColor)
+  // Only tenants and the admin panel have this one: they pick any colour, so the dark theme needs a readable shade.
+  const panel = initialBrandColor('--brand-panel-color', '')
+  const darkPrimary = panel ? readableOnDark(runtimePrimary, 3.5) : runtimePrimary
+  const darkSecondary = panel ? readableOnDark(runtimeSecondary, 4.5) : runtimeSecondary
 
   const cookieThemeValues = {
     defaultTheme: initialTheme,
@@ -57,9 +62,9 @@ export default function (app: App) {
       },
       dark: {
         colors: {
-          'primary': runtimePrimary,
-          'primary-darken-1': runtimeSecondary,
-          'secondary': runtimeSecondary,
+          'primary': darkPrimary,
+          'primary-darken-1': darkSecondary,
+          'secondary': darkSecondary,
         },
       },
     },

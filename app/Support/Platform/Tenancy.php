@@ -29,6 +29,7 @@ final class Tenancy
     private const SCOPED = [
         'app.url', 'app.name', 'mail.from.name', 'session.files', 'session.domain', 'cache.prefix', 'cache.stores.file.path', 'cache.stores.file.lock_path',
         'filesystems.disks.local.root', 'filesystems.disks.public.root', 'backup.path', 'sanctum.stateful', 'broadcasting.default',
+        'export', 'seo', 'module_settings',
     ];
 
     private static ?PlatformTenant $current = null;
@@ -131,6 +132,7 @@ final class Tenancy
             // shortcut: channel names carry user ids only, so tenants would share channels; prefix them before enabling Reverb for tenants
             'broadcasting.default' => 'null',
         ]);
+        config(self::companyDetails($tenant));
         DB::purge($connection);
         self::scopeRuntimeFiles('tenants/'.$tenant->slug);
         self::forgetResolved();
@@ -145,6 +147,45 @@ final class Tenancy
             self::forgetResolved();
         }
         self::$current = null;
+    }
+
+    /**
+     * This install's env and defaults describe its original company; a tenant's documents and pages must not.
+     *
+     * @return array<string, mixed>
+     */
+    private static function companyDetails(PlatformTenant $tenant): array
+    {
+        $settings = config('module_settings');
+        foreach ($settings as &$module) {
+            foreach ($module['fields'] as &$field) {
+                if (in_array($field['key'], config('platform.company_fields.name'), true)) {
+                    $field['default'] = $tenant->name;
+                } elseif (in_array($field['key'], config('platform.company_fields.blank'), true)) {
+                    $field['default'] = '';
+                } elseif (is_string($field['default'] ?? null)) {
+                    $field['default'] = str_replace(config('platform.company_fields.strip'), '', $field['default']);
+                }
+            }
+            unset($field);
+        }
+        unset($module);
+
+        return [
+            'module_settings' => $settings,
+            'export.company_name' => $tenant->name,
+            'export.export_prefix' => strtoupper($tenant->slug),
+            'export.primary_hex' => $tenant->primary_color,
+            'export.company_tagline' => '',
+            'export.footer_note' => '',
+            'seo.site_name' => $tenant->name,
+            'seo.branches' => [],
+            'seo.organization' => [
+                'name' => $tenant->name, 'alternate_names' => [], 'url' => $tenant->url(), 'logo' => null, 'description' => '',
+                'address' => ['@type' => 'PostalAddress', 'addressLocality' => '', 'addressRegion' => '', 'addressCountry' => 'EG'],
+                'telephone' => '', 'email' => '', 'same_as' => [],
+            ] + ['contact_point' => ['telephone' => '', 'email' => ''] + (array) config('seo.organization.contact_point')] + (array) config('seo.organization'),
+        ];
     }
 
     /** Sessions and cache must never be shared: user ids repeat across companies. */

@@ -28,7 +28,8 @@ class RestrictPortalClient
             return $next($request);
         }
 
-        if ($request->routeIs(...self::ALLOWED)) {
+        // مسارات API بلا أسماء: بيانات الحساب نفسه والخروج فقط
+        if ($request->routeIs(...self::ALLOWED) || $request->is('api/auth/user', 'api/auth/logout', 'api/v1/auth/user', 'api/v1/auth/logout')) {
             return $next($request);
         }
 

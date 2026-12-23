@@ -4,6 +4,7 @@ import { Link, useForm } from '@inertiajs/vue3'
 import PlatformShell from '@/components/platform/PlatformShell.vue'
 import PlanPicker from '@/components/platform/PlanPicker.vue'
 import { suggestSlug } from '@/components/platform/slug'
+import { contrast } from '@/utils/brandContrast'
 import type { Plan, PlatformTenant } from '@/components/platform/plans'
 
 interface Module { key: string; label: string; hint: string; icon: string; requires: string[] }
@@ -43,16 +44,7 @@ const PALETTES = [
   { name: 'بنفسجي', colors: ['#7C3AED', '#2E1065', '#EC4899'] },
   { name: 'أسود', colors: ['#111111', '#000000', '#A16207'] },
 ]
-/** WCAG contrast of white text on the primary colour is below 3:1. */
-const lightPrimary = computed(() => {
-  if (!/^#[0-9a-f]{6}$/i.test(form.primary_color))
-    return false
-  const [r, g, b] = [1, 3, 5].map((i) => {
-    const v = Number.parseInt(form.primary_color.slice(i, i + 2), 16) / 255
-    return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4
-  })
-  return 1.05 / (0.2126 * r + 0.7152 * g + 0.0722 * b + 0.05) < 3
-})
+const lightPrimary = computed(() => /^#[0-9a-f]{6}$/i.test(form.primary_color) && contrast('#ffffff', form.primary_color) < 3)
 
 // ——— Logo ———
 const fileInput = ref<HTMLInputElement>()

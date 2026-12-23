@@ -18,7 +18,9 @@ class BrandingWebManifestController extends Controller
         $theme = $b['colors']['theme_color_dark'] ?? $b['colors']['secondary_color'] ?? '#0B2A6F';
 
         $iconUrl = (string) $b['logoLightUrl'];
-        $extension = strtolower(pathinfo((string) parse_url($iconUrl, PHP_URL_PATH), PATHINFO_EXTENSION));
+        $extension = str_starts_with($iconUrl, 'data:image/svg+xml')
+            ? 'svg'
+            : strtolower(pathinfo((string) parse_url($iconUrl, PHP_URL_PATH), PATHINFO_EXTENSION));
         $iconType = match ($extension) {
             'svg' => 'image/svg+xml',
             'jpg', 'jpeg' => 'image/jpeg',

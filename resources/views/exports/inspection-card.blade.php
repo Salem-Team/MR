@@ -16,6 +16,7 @@
         .page { width: 210mm; height: 296.6mm; overflow: hidden; background: linear-gradient(#22252b, #6b6d72 40%, #d9d9da); display: flex; flex-direction: column; }
         .hero { position: relative; height: 31mm; flex: none; }
         .hero img { width: 100%; height: 100%; object-fit: cover; object-position: left; }
+        .hero img.logo { position: absolute; left: 8mm; top: 6mm; width: auto; max-width: 60mm; height: 20mm; padding: 1.5mm; border-radius: 2mm; background: #fff; object-fit: contain; }
         .hero .co { position: absolute; right: 8mm; bottom: 8mm; color: #fff; font-size: 15px; font-weight: 700; border-right: 3px solid #c9a061; padding-right: 3mm; }
         h1 { color: #fff; text-align: center; font-size: 25px; line-height: 1.5; padding-top: 1mm; }
         h1::after { content: ''; display: block; width: 24mm; height: 1mm; margin: 1mm auto 3mm; background: #c9a061; border-radius: 1mm; }
@@ -51,7 +52,7 @@
 <style>@page { size: A4; margin: 0; }</style>
 <div class="page">
     <div class="hero">
-        @if($img['header'])<img src="{{ $img['header'] }}" alt="">@endif
+        @if($img['header'])<img src="{{ $img['header'] }}" alt="">@elseif($logo)<img class="logo" src="{{ $logo }}" alt="">@endif
         <div class="co">{{ $t['company_name'] }}</div>
     </div>
     <h1>{{ $t['title'] }}</h1>

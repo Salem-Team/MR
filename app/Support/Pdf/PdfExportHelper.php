@@ -2,6 +2,7 @@
 
 namespace App\Support\Pdf;
 
+use App\Support\Platform\Tenancy;
 use ArPHP\I18N\Arabic;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Support\Facades\File;
@@ -108,14 +109,17 @@ class PdfExportHelper
         $rel = ltrim(str_replace('\\', '/', $rel), '/');
         $candidates = array_values(array_filter([
             $rel !== '' ? public_path($rel) : null,
-            public_path('branding/logo-light.png'),
-            public_path('branding/logo-light.svg'),
-            public_path('branding/logo-dark.png'),
-            public_path('branding/logo-dark.svg'),
-            public_path('branding/favicon.png'),
-            public_path('branding/default-logo.svg'),
-            public_path('logo.svg'),
-            resource_path('assets/images/logo.svg'),
+            // the files below belong to the original company
+            ...(Tenancy::current() ? [] : [
+                public_path('branding/logo-light.png'),
+                public_path('branding/logo-light.svg'),
+                public_path('branding/logo-dark.png'),
+                public_path('branding/logo-dark.svg'),
+                public_path('branding/favicon.png'),
+                public_path('branding/default-logo.svg'),
+                public_path('logo.svg'),
+                resource_path('assets/images/logo.svg'),
+            ]),
         ]));
 
         foreach ($candidates as $path) {

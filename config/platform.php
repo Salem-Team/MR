@@ -64,7 +64,7 @@ return [
         ],
         'work' => [
             'label' => 'المشاريع والمهام', 'icon' => 'tabler-folder', 'hint' => 'المشاريع، المهام، العقود، الخرائط الزمنية',
-            'permissions' => ['work'], 'paths' => ['work', 'api/tasks', 'api/v1/projects', 'api/v1/tasks', 'api/v1/contracts', 'reports/projects'],
+            'permissions' => ['work'], 'paths' => ['work', 'projects', 'api/tasks', 'api/v1/projects', 'api/v1/tasks', 'api/v1/contracts', 'reports/projects'],
             'requires' => ['crm'],
         ],
         'finance' => [
@@ -102,6 +102,13 @@ return [
     /** Always on: a tenant without the HR module still has to add its users. */
     'core_permissions' => ['hr.employees', 'hr.departments', 'hr.designations'],
     'core_paths' => ['hr/employees', 'hr/departments', 'hr/designations', 'autonomous-system/report-frontend-error', 'autonomous-system/sync-client-logs'],
+
+    /** Defaults in config/module_settings.php that name the original company: a tenant starts with its own name, or empty. */
+    'company_fields' => [
+        'name' => ['boq.company_name', 'inspection_card.company_name'],
+        'blank' => ['boq.company_tagline', 'boq.footer_address', 'boq.footer_email', 'boq.footer_phone', 'boq.footer_website', 'inspection_card.company_numbers'],
+        'strip' => [' مع المهندس محمد رفعت'],
+    ],
 
     /** Never for a tenant: these act on the whole server (shared log file, config cache, deploys, table sync). */
     'server_paths' => ['autonomous-system', 'api/internal', 'api/deployment'],

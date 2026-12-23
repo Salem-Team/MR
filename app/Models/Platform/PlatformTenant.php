@@ -65,7 +65,7 @@ class PlatformTenant extends Model
     /** @return array<string, mixed> overrides for BrandingService */
     public function brand(): array
     {
-        $logo = $this->logo_path ? '/storage/'.$this->logo_path : null;
+        $logo = $this->logo_path ? '/storage/'.$this->logo_path : $this->letterLogo();
 
         return array_filter([
             'displayName' => $this->name,
@@ -80,14 +80,28 @@ class PlatformTenant extends Model
             'faviconUrl' => $logo,
             'colors' => [
                 'primary_color' => $this->primary_color,
-                'secondary_color' => $this->secondary_color,
+                // the whole system uses it as dark ink for titles and links
+                'secondary_color' => self::panelColor($this->secondary_color),
                 'accent_color' => $this->accent_color,
                 'panel_color' => self::panelColor($this->secondary_color),
                 'primary_hover' => self::darken($this->primary_color, 0.8),
+                'mobile_splash_color' => $this->primary_color,
                 'theme_color_light' => $this->primary_color,
                 'theme_color_dark' => $this->secondary_color,
             ],
         ], static fn ($v) => $v !== null);
+    }
+
+    /** Shown until a logo is uploaded: the company's first letter on its own colour. */
+    private function letterLogo(): string
+    {
+        $svg = sprintf(
+            '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" rx="14" fill="%s"/><text x="32" y="43" font-family="Cairo,Tahoma,Arial,sans-serif" font-size="32" font-weight="700" fill="#fff" text-anchor="middle">%s</text></svg>',
+            $this->primary_color,
+            htmlspecialchars(mb_strtoupper(mb_substr($this->name, 0, 1)), ENT_XML1)
+        );
+
+        return 'data:image/svg+xml;base64,'.base64_encode($svg);
     }
 
     /** Sidebar and page headers carry white text, so a light choice is darkened until that text is readable. */

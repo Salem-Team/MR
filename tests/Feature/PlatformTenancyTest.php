@@ -8,9 +8,12 @@ use App\Models\Platform\PlatformAdmin;
 use App\Models\Platform\PlatformTenant;
 use App\Models\User;
 use App\Services\Platform\TenantProvisioner;
+use App\Support\Documents\BoqContractTemplate;
+use App\Support\Pdf\PdfExportHelper;
 use App\Support\Platform\Tenancy;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Facades\Storage;
 use Mockery\MockInterface;
 use Tests\TestCase;
@@ -100,6 +103,35 @@ class PlatformTenancyTest extends TestCase
         $this->assertSame(['crm', 'inventory', 'technical_office'], Tenancy::withRequired(['technical_office']));
     }
 
+    public function test_a_tenant_never_inherits_the_original_company_details(): void
+    {
+        $original = [config('module_settings'), config('seo'), config('export')];
+        $this->tenant(['name' => 'Acme Co', 'status' => 'active', 'database' => config('database.connections.'.config('database.default').'.database')]);
+        Tenancy::bootForHost('acme.rootk.test');
+
+        $seen = json_encode([config('module_settings'), config('seo'), branding()->get(), BoqContractTemplate::defaults(), config('export.company_name'), config('export.export_prefix')], JSON_UNESCAPED_UNICODE);
+        $this->assertDoesNotMatchRegularExpression('/\bMR\b|mr-arch|ام ار|إم آر|0227252720|المقطم|محمد رفعت|التجمع الخامس/u', $seen);
+        $this->assertStringContainsString('Acme Co', BoqContractTemplate::defaults()['fields']['company_name']);
+        $this->assertStringStartsWith('data:image/svg+xml', (string) PdfExportHelper::logoDataUri());
+        $this->assertTrue(Tenancy::deniesPath('projects/5') === false && Tenancy::deniesPath('finance') === true);
+
+        Tenancy::deactivate();
+        $this->assertSame($original, [config('module_settings'), config('seo'), config('export')]);
+        $this->assertStringContainsString('MR', BoqContractTemplate::defaults()['fields']['company_name']);
+    }
+
+    /** A new top-level page must be assigned to a module (or listed here as open to everyone) before tenants can reach it. */
+    public function test_every_page_is_assigned_to_a_module(): void
+    {
+        $open = ['', '_boost', 'account', 'api', 'audit-logs', 'branches', 'branding', 'broadcasting', 'dashboard', 'dev', 'errors', 'exports', 'forgot-password', 'frontend-test',
+            'health', 'login', 'logout', 'notifications', 'observability', 'ok', 'pages', 'permissions', 'ping', 'register', 'reset-password', 'robots.txt', 'roles', 'sanctum', 'signed',
+            'sitemap.xml', 'storage', 'system', 'system-log', 'test-admin', 'two-factor-challenge', 'unauthorized', 'up', 'user', 'user-access', 'user-invites', 'user-profile', '{fallbackPlaceholder}', '{any}'];
+        $covered = array_map(fn (string $p) => strtok($p, '/'), array_keys(Tenancy::pathRules()));
+        $all = array_unique(array_map(fn ($r) => explode('/', trim($r->uri(), '/'))[0], Route::getRoutes()->getRoutes()));
+
+        $this->assertSame([], array_values(array_diff($all, $open, $covered, ['tenants', 'password'])));
+    }
+
     public function test_subscription_dates(): void
     {
         $this->travelTo('2026-02-10');
@@ -170,7 +202,7 @@ class PlatformTenancyTest extends TestCase
         $this->post(self::ADMIN.'/tenants/'.$tenant->id, ['name' => 'Nile', 'primary_color' => '#0F766E', 'secondary_color' => '#FFEE00', 'accent_color' => '#F59E0B', 'modules' => ['crm']])
             ->assertSessionHasNoErrors();
         $colors = $tenant->refresh()->brand()['colors'];
-        $this->assertSame(['#0F766E', '#FFEE00', '#F59E0B'], [$colors['primary_color'], $colors['secondary_color'], $colors['accent_color']]);
+        $this->assertSame(['#0F766E', PlatformTenant::panelColor('#FFEE00'), '#F59E0B'], [$colors['primary_color'], $colors['secondary_color'], $colors['accent_color']]);
         $this->assertSame('#001A5C', PlatformTenant::panelColor('#001A5C'), 'a dark choice is used as is');
         $this->assertNotSame('#FFEE00', $colors['panel_color'], 'white text must stay readable on a light choice');
     }

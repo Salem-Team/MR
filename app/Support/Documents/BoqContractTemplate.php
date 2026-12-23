@@ -2,6 +2,8 @@
 
 namespace App\Support\Documents;
 
+use App\Support\Platform\Tenancy;
+
 /** النص الافتراضي لعقد المقاولات (من قالب العميل). بيانات ممثل الشركة تُترك فارغة: المستودع عام، وتُحفظ في الإعدادات. */
 final class BoqContractTemplate
 {
@@ -13,8 +15,8 @@ final class BoqContractTemplate
             'sign_first' => 'الطرف الاول',
             'sign_second' => 'الطرف الثاني',
             'fields' => [
-                'company_name' => 'شركة ام ار للتشطيبات و المقاولات العامة MR',
-                'company_address' => 'شارع 33 المقطم الهضبة الوسطي الحي السابع – عمارة 8136 الدور الارضي',
+                'company_name' => Tenancy::current()?->name ?? 'شركة ام ار للتشطيبات و المقاولات العامة MR',
+                'company_address' => Tenancy::current() ? '' : 'شارع 33 المقطم الهضبة الوسطي الحي السابع – عمارة 8136 الدور الارضي',
                 'company_rep_nationality' => 'مصري',
                 'company_rep_religion' => 'مسلم',
                 'company_rep_title' => 'المدير العام للشركة',

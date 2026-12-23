@@ -9,6 +9,8 @@ use App\Models\ClientDocument;
 use App\Models\ModuleSetting;
 use App\Models\User;
 use App\Support\Pdf\ChromiumPdfRenderer;
+use App\Support\Pdf\PdfExportHelper;
+use App\Support\Platform\Tenancy;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
@@ -118,6 +120,11 @@ class InspectionCardService
             $images[$name] = is_file($path) ? 'data:image/jpeg;base64,'.base64_encode((string) file_get_contents($path)) : '';
         }
 
+        // the banner photo has the original company's logo in it
+        if (Tenancy::current()) {
+            $images['header'] = '';
+        }
+
         $t = [];
         foreach (['title', 'company_name', 'company_numbers', 'benefits_title', 'bullets', 'payment_note', 'footer_title', 'footer_scheduled'] as $k) {
             $t[$k] = $this->text($k);
@@ -127,6 +134,7 @@ class InspectionCardService
             'v' => $v,
             't' => $t,
             'img' => $images,
+            'logo' => $images['header'] === '' ? PdfExportHelper::logoDataUri() : null,
             'fee' => $this->feeText($c),
             'mapUrl' => $isUrl ? $v['location'] : null,
             'place' => $isUrl ? $v['address'] : $v['location'],

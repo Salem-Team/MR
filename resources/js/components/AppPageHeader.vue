@@ -175,6 +175,11 @@ defineProps<{
   color: #0b0b0c !important;
 }
 
+/* the dark theme paints every icon white, which disappears on a white button */
+.app-page-header__actions :deep(:is(.v-btn.bg-white, .v-btn.bg-primary, .v-btn.primary-btn-light, .v-btn.inv-primary-btn) .v-icon) {
+  color: inherit !important;
+}
+
 /* تكرار .v-btn لرفع الأولوية فوق قاعدة التغميق عند التمرير في _button.scss (وإلا الزر الأبيض يصير أسود بنص أسود) */
 .app-page-header__actions :deep(.v-btn.v-btn.v-btn.v-btn:is(:hover, :focus, :active)) {
   background: rgba(255, 255, 255, 0.22) !important;
