@@ -613,6 +613,9 @@ class SalaryController extends Controller
             ->where('year', $request->year)
             ->where('month', $request->month)
             ->first();
+        if ($existing && in_array($existing->status, ['approved', 'paid'], true)) {
+            return back()->withErrors(['error' => 'لا يمكن إعادة حساب راتب معتمد أو مصروف']);
+        }
         DB::beginTransaction();
         try {
             if ($existing) {
@@ -717,6 +720,12 @@ class SalaryController extends Controller
                     ->where('month', $request->month)
                     ->first();
 
+                if ($existing && in_array($existing->status, ['approved', 'paid'], true)) {
+                    $skippedCount++;
+
+                    continue;
+                }
+
                 $calculated = $service->calculateForUser($userId, (int) $request->year, (int) $request->month);
 
                 if ($existing) {
@@ -772,14 +781,9 @@ class SalaryController extends Controller
             return back()->withErrors(['error' => 'يمكن الموافقة على الرواتب قيد الانتظار فقط']);
         }
 
-        $paymentDate = now();
-        $fiscalPeriod = \App\Models\Finance\FiscalPeriod::getPeriodForDate($paymentDate);
         $salary->update([
-            'status' => 'paid',
+            'status' => 'approved',
             'processed_by' => $user->id,
-            'payment_date' => $paymentDate,
-            'payment_method' => $request->payment_method ?? $salary->payment_method,
-            'fiscal_period_id' => $fiscalPeriod?->id,
         ]);
 
         return redirect()
@@ -801,8 +805,8 @@ class SalaryController extends Controller
             'payment_method' => 'nullable|in:cash,bank_transfer,credit_card,cheque,online,other',
         ]);
 
-        if (! in_array($salary->status, ['pending', 'paid'])) {
-            return back()->withErrors(['error' => 'لا يمكن تحديث حالة هذا الراتب']);
+        if ($salary->status !== 'approved') {
+            return back()->withErrors(['error' => 'لا يمكن صرف الراتب قبل اعتماده']);
         }
 
         $paymentDate = $request->payment_date ?? now();
@@ -990,15 +994,11 @@ class SalaryController extends Controller
                 ->when($scopeId !== null, fn ($q) => $q->whereHas('user', fn ($u) => $u->where('branch_id', $scopeId)))
                 ->get();
 
-            $paymentDate = now();
-            $fiscalPeriod = \App\Models\Finance\FiscalPeriod::getPeriodForDate($paymentDate);
             $approvedCount = 0;
             foreach ($salaries as $salary) {
                 $salary->update([
-                    'status' => 'paid',
+                    'status' => 'approved',
                     'processed_by' => $user->id,
-                    'payment_date' => $paymentDate,
-                    'fiscal_period_id' => $fiscalPeriod?->id,
                 ]);
                 $approvedCount++;
             }
@@ -1051,7 +1051,7 @@ class SalaryController extends Controller
             $user = Auth::user();
             $scopeId = $this->scopedBranchId();
             $salaries = Salary::whereIn('id', $request->salary_ids)
-                ->whereIn('status', ['pending', 'paid'])
+                ->where('status', 'approved')
                 ->when($scopeId !== null, fn ($q) => $q->whereHas('user', fn ($u) => $u->where('branch_id', $scopeId)))
                 ->get();
 
@@ -1073,6 +1073,10 @@ class SalaryController extends Controller
             return redirect()
                 ->route('hr.salaries.index')
                 ->with('success', "تم تحديث حالة {$paidCount} راتب بنجاح");
+        } catch (\Illuminate\Validation\ValidationException $e) {
+            DB::rollBack();
+
+            throw $e;
         } catch (\Exception $e) {
             DB::rollBack();
 
@@ -1158,7 +1162,7 @@ class SalaryController extends Controller
 
         $liable = $salaries->filter(fn (array $row) => ($row['status'] ?? '') !== 'cancelled');
         $paidRows = $liable->where('status', 'paid');
-        $pendingRows = $liable->where('status', 'pending');
+        $pendingRows = $liable->whereIn('status', ['pending', 'approved']);
 
         $totalNetLiable = round((float) $liable->sum('net_salary'), 2);
         $totalNetPaid = round((float) $paidRows->sum('net_salary'), 2);

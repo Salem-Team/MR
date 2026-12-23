@@ -115,6 +115,7 @@ class Salary extends Model
     {
         return match ($this->status) {
             'pending' => 'قيد الانتظار',
+            'approved' => 'معتمدة',
             'paid' => 'مدفوعة',
             'cancelled' => 'ملغية',
             default => 'غير محدد',

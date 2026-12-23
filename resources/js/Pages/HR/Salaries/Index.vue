@@ -130,6 +130,7 @@ const departmentOptions = computed(() => [
 const statusOptions = [
   { title: 'الكل', value: '' },
   { title: 'قيد الانتظار', value: 'pending' },
+  { title: 'معتمدة', value: 'approved' },
   { title: 'مدفوعة', value: 'paid' },
   { title: 'ملغية', value: 'cancelled' },
 ]
@@ -227,6 +228,7 @@ const emptySalariesDescription = computed(() =>
 function getStatusColor(status: string) {
   const colors: Record<string, string> = {
     pending: 'warning',
+    approved: 'info',
     paid: 'success',
     cancelled: 'error',
   }

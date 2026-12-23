@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import { Head, router } from '@inertiajs/vue3'
 import { paymentMethodLabel } from '@/constants/paymentMethods'
+import { useCan } from '@/composables/useCan'
+import { useDialog } from '@/composables/useDialog'
 
 const props = defineProps<{
   salary: {
@@ -38,6 +40,7 @@ function formatCurrency(amount: number) {
 function getStatusColor(status: string) {
   const colors: Record<string, string> = {
     pending: 'warning',
+    approved: 'info',
     paid: 'success',
     cancelled: 'error',
   }
@@ -47,6 +50,23 @@ function getStatusColor(status: string) {
 function getMonthName(month: number) {
   const months = ['', 'يناير', 'فبراير', 'مارس', 'أبريل', 'مايو', 'يونيو', 'يوليو', 'أغسطس', 'سبتمبر', 'أكتوبر', 'نوفمبر', 'ديسمبر']
   return months[month] || month
+}
+
+const { can } = useCan()
+const { showConfirm } = useDialog()
+const cancelDialog = ref(false)
+const cancelReason = ref('')
+
+async function act(action: 'approve' | 'mark-as-paid', message: string) {
+  if (await showConfirm(message))
+    router.post(`/hr/salaries/${props.salary.id}/${action}`, {}, { preserveScroll: true })
+}
+
+function cancelSalary() {
+  router.post(`/hr/salaries/${props.salary.id}/cancel`, { reason: cancelReason.value }, {
+    preserveScroll: true,
+    onSuccess: () => { cancelDialog.value = false },
+  })
 }
 
 // Compute total additions for stats
@@ -93,6 +113,36 @@ const totalDeductionsTotal = props.salary.deductions + (props.salary.breakdown?.
               </div>
 
               <VBtn
+                v-if="salary.status === 'pending' && can('hr.salaries.approve')"
+                color="info"
+                variant="flat"
+                @click="act('approve', 'اعتماد هذا الراتب؟')"
+              >
+                <VIcon icon="tabler-check" start size="16" />
+                اعتماد
+              </VBtn>
+
+              <VBtn
+                v-if="salary.status === 'approved' && can('hr.salaries.approve')"
+                color="success"
+                variant="flat"
+                @click="act('mark-as-paid', 'صرف هذا الراتب وإنشاء قيده المحاسبي؟')"
+              >
+                <VIcon icon="tabler-cash" start size="16" />
+                صرف
+              </VBtn>
+
+              <VBtn
+                v-if="['pending', 'approved'].includes(salary.status) && can('hr.salaries.delete')"
+                color="error"
+                variant="flat"
+                @click="cancelDialog = true"
+              >
+                <VIcon icon="tabler-x" start size="16" />
+                إلغاء الراتب
+              </VBtn>
+
+              <VBtn
                 v-if="salary.status === 'pending'"
                 color="primary"
                 variant="flat"
@@ -116,6 +166,22 @@ const totalDeductionsTotal = props.salary.deductions + (props.salary.breakdown?.
         </div>
       </div>
     </div>
+
+    <VDialog v-model="cancelDialog" max-width="440">
+      <VCard title="إلغاء الراتب">
+        <VCardText>
+          <VTextarea v-model="cancelReason" label="سبب الإلغاء" rows="3" maxlength="500" />
+        </VCardText>
+        <VCardActions class="justify-end">
+          <VBtn variant="text" @click="cancelDialog = false">
+            تراجع
+          </VBtn>
+          <VBtn color="error" :disabled="!cancelReason.trim()" @click="cancelSalary">
+            تأكيد الإلغاء
+          </VBtn>
+        </VCardActions>
+      </VCard>
+    </VDialog>
 
     <!-- Stats Row -->
     <VRow class="mb-6">
