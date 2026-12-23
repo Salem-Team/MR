@@ -196,7 +196,7 @@ if (! function_exists('system_datetime')) {
         }
 
         try {
-            $d = $value instanceof CarbonInterface ? $value : \Carbon\Carbon::parse((string) $value);
+            $d = $value instanceof CarbonInterface ? $value : \Carbon\Carbon::parse((string) $value)->timezone(date_default_timezone_get()); // ISO من Eloquent يصل بتوقيت UTC
 
             return system_date($d).' '.system_time_12($d);
         } catch (\Throwable) {

@@ -23,4 +23,17 @@ class DateOnlySerializationTest extends TestCase
             date_default_timezone_set($previous);
         }
     }
+
+    public function test_payload_datetimes_are_shown_in_the_app_timezone(): void
+    {
+        $previous = date_default_timezone_get();
+        date_default_timezone_set('Africa/Cairo');
+        try {
+            $this->assertSame('2026/12/23 04:27 م', system_format_payload_dates('2026-12-23T14:27:25.000000Z'));
+            $this->assertSame('2026/12/24 12:30 ص', system_format_payload_dates('2026-12-23T22:30:00.000000Z'));
+            $this->assertSame('2026/12/23 04:27 م', system_format_payload_dates('2026-12-23 16:27:25'));
+        } finally {
+            date_default_timezone_set($previous);
+        }
+    }
 }
