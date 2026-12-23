@@ -27,6 +27,7 @@ export default [
       { title: 'عميل محتمل', to: '/leads?potential=1', icon: { icon: 'tabler-user-plus' }, permission: 'leads.view' },
       { title: 'العملاء', to: '/leads', icon: { icon: 'tabler-users' }, permission: 'clients.view' },
       { title: 'الصفقات', to: '/crm/deals', icon: { icon: 'tabler-heart-handshake' }, permission: 'crm.deals.view' },
+      { title: 'العقود', to: '/work/contracts', icon: { icon: 'tabler-file-text' }, permission: 'work.contracts.view' },
       { title: 'الفروع', to: '/branches', icon: { icon: 'tabler-building' }, permission: 'branches.view' },
     ],
   },
@@ -60,8 +61,6 @@ export default [
         icon: { icon: 'tabler-ruler-measure' },
         permissionsAny: ['finance.price_quotes.view', 'finance.estimates.view', 'finance.proposals.view'],
       },
-      { title: 'التعاقدات', isSection: true },
-      { title: 'العقود', to: '/work/contracts', icon: { icon: 'tabler-file-text' }, permission: 'work.contracts.view' },
     ],
   },
 

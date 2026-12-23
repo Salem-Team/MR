@@ -9,6 +9,7 @@ use App\Models\Client;
 use App\Models\ClientActivity;
 use App\Models\Contract;
 use App\Models\ContractAttachment;
+use App\Models\Finance\PriceQuote;
 use App\Models\User;
 use App\Services\NotificationService;
 use App\Services\Work\ContractLocationService;
@@ -34,6 +35,11 @@ class ContractController extends Controller
     {
         $this->authorize('work.contracts.view');
         $user = auth()->user();
+        // عقود 3D هي عروض السعر التي تحمل بيانات العرض الفني، وتظهر لمن يملك صلاحية عروض السعر
+        $canView3d = $user->role !== 'client' && $user->can('finance.price_quotes.view');
+        if ($canView3d && $request->get('kind') === '3d') {
+            return $this->index3d($request);
+        }
         $query = Contract::with(['client', 'partyUser']);
 
         if ($user->role === 'client') {
@@ -44,6 +50,24 @@ class ContractController extends Controller
                 $query->where('client_id', $clientId);
             }
         }
+
+        // تابان فقط: Cost Plus، وكل ما عداه (ومنه القديم بلا نوع) يظهر تحت BOQ دون تعديل بياناته
+        $ofKind = fn ($q, string $kind) => $kind === 'cost_plus'
+            ? $q->where('execution_type', 'cost_plus')
+            : $q->where(fn ($w) => $w->whereNull('execution_type')->orWhere('execution_type', '!=', 'cost_plus'));
+        $visible = function () use ($user) {
+            $q = Contract::query();
+            if ($user->role === 'client') {
+                $clientId = $user->resolveLinkedClientId();
+                $clientId ? $q->where('client_id', $clientId) : $q->whereRaw('1 = 0');
+            }
+
+            return $q;
+        };
+        $kind = in_array($request->get('kind'), ['cost_plus', 'boq'], true)
+            ? $request->get('kind')
+            : ($ofKind($visible(), 'cost_plus')->exists() || ! $visible()->exists() ? 'cost_plus' : 'boq');
+        $ofKind($query, $kind);
 
         if ($request->has('search') && $request->get('search') !== '') {
             $search = $request->get('search');
@@ -63,15 +87,7 @@ class ContractController extends Controller
 
         $contracts = $query->paginate($this->perPage($request, 15))->withQueryString();
 
-        $statsQuery = Contract::query();
-        if ($user->role === 'client') {
-            $clientId = $user->resolveLinkedClientId();
-            if ($clientId) {
-                $statsQuery->where('client_id', $clientId);
-            } else {
-                $statsQuery->whereRaw('1 = 0');
-            }
-        }
+        $statsQuery = $ofKind($visible(), $kind);
         $stats = [
             'total' => $statsQuery->count(),
             'draft' => (clone $statsQuery)->where('status', 'draft')->count(),
@@ -86,12 +102,57 @@ class ContractController extends Controller
             'edit' => 'work.contracts.edit',
             'delete' => 'work.contracts.delete',
         ]);
+        $can['boq_document'] = $user->role !== 'client';
 
         return Inertia::render('Work/Contracts/Index', [
             'contracts' => $contracts,
             'stats' => $stats,
             'filters' => $request->only(['search', 'status']),
             'can' => $can,
+            'kind' => $kind,
+            'canView3d' => $canView3d,
+        ]);
+    }
+
+    private function index3d(Request $request): InertiaResponse
+    {
+        $offers = fn () => PriceQuote::query()->whereNotNull('offer');
+
+        $quotes = $offers()
+            ->search($request->get('search'))
+            ->ofStatus($request->get('status'))
+            ->latest('id')
+            ->paginate($this->perPage($request, 15))
+            ->withQueryString()
+            ->through(fn (PriceQuote $q) => [
+                'id' => $q->id,
+                'contract_number' => $q->quote_number,
+                'subject' => ($q->offer['project'] ?? null) ?: ($q->description ?: 'عقد تصميم 3D'),
+                'party_display_name' => $q->client_name,
+                'type' => '3d',
+                'value' => (float) $q->total,
+                'currency' => $q->currency,
+                'status' => $q->status,
+                'start_date' => $q->quote_date?->format('Y-m-d'),
+                'end_date' => $q->expiry_date?->format('Y-m-d'),
+            ]);
+
+        $stats = ['total' => $offers()->count()];
+        foreach (['draft', 'sent', 'accepted', 'rejected', 'expired'] as $status) {
+            $stats[$status] = $offers()->where('status', $status)->count();
+        }
+
+        return Inertia::render('Work/Contracts/Index', [
+            'contracts' => $quotes,
+            'stats' => $stats,
+            'filters' => $request->only(['search', 'status']),
+            'can' => $this->crudCan($request, [
+                'create' => 'finance.price_quotes.create',
+                'edit' => 'finance.price_quotes.edit',
+                'delete' => 'finance.price_quotes.delete',
+            ]),
+            'kind' => '3d',
+            'canView3d' => true,
         ]);
     }
 
@@ -130,6 +191,10 @@ class ContractController extends Controller
             'users' => $users,
             'location_options' => app(ContractLocationService::class)->options(),
             'preselected_client_id' => $preselectedClientId,
+            'preselected_execution_type' => in_array($request->get('execution_type'), ['cost_plus', 'boq'], true) ? $request->get('execution_type') : null,
+            // اختيار العميل المسجَّل في الاجتماع (آخر تسجيل يغلب)
+            'client_cost_types' => \App\Models\ClientAssignment::query()->where('stage', 'meeting')->orderBy('id')->get(['client_id', 'meta'])
+                ->mapWithKeys(fn ($a) => [$a->client_id => $a->meta['cost_type'] ?? null])->filter(),
             'default_contract_subject' => $defaultContractSubject !== '' ? $defaultContractSubject : null,
         ]);
     }
@@ -160,7 +225,7 @@ class ContractController extends Controller
             'status' => 'nullable|in:draft,active,completed,cancelled,expired',
             'description' => 'nullable|string',
             'terms' => 'nullable|string',
-            'execution_type' => 'nullable|in:cost_plus,lump_sum',
+            'execution_type' => 'nullable|in:cost_plus,boq,lump_sum',
             'fee_percent' => 'nullable|numeric|min:0|max:100',
             'attachments' => 'nullable|array',
             'attachments.*' => 'file|max:10240|mimes:pdf,doc,docx,jpg,jpeg,png,gif,webp',
@@ -181,8 +246,9 @@ class ContractController extends Controller
                     'other' => ['party_name' => 'required|string|max:500'],
                     'template' => [],
                     default => ['party_id' => 'required|exists:clients,id'],
-                },
+                } + ($partyType === 'client' ? ['execution_type' => 'required'] : []),
                 [
+                    'execution_type.required' => 'اختر نوع العقد: Cost Plus أو BOQ.',
                     'party_id.required' => 'يرجى اختيار العميل أو الموظف حسب نوع العقد.',
                     'party_name.required' => 'يرجى إدخال اسم الطرف الخارجي.',
                 ],
@@ -345,6 +411,7 @@ class ContractController extends Controller
                 'activate' => $contract->status === 'draft'
                     && $user->role !== 'client'
                     && $user->can('work.contracts.edit'),
+                'boq_document' => $contract->execution_type === 'boq' && $user->role !== 'client',
                 'open_project' => $user->role !== 'client'
                     && $user->can('work.projects.create')
                     && app(ProjectFromContractService::class)->isEligible($contract),
@@ -523,7 +590,7 @@ class ContractController extends Controller
             'status' => 'required|in:draft,active,completed,cancelled,expired',
             'description' => 'nullable|string',
             'terms' => 'nullable|string',
-            'execution_type' => 'nullable|in:cost_plus,lump_sum',
+            'execution_type' => 'nullable|in:cost_plus,boq,lump_sum',
             'fee_percent' => 'nullable|numeric|min:0|max:100',
             'attachments' => 'nullable|array',
             'attachments.*' => 'file|max:10240|mimes:pdf,jpg,jpeg,png,gif,webp',
@@ -538,8 +605,9 @@ class ContractController extends Controller
                 'other' => ['party_name' => 'required|string|max:500'],
                 'template' => [],
                 default => [],
-            },
+            } + ($partyType === 'client' ? ['execution_type' => 'sometimes|required'] : []),
             [
+                'execution_type.required' => 'اختر نوع العقد: Cost Plus أو BOQ.',
                 'party_id.required' => 'يرجى اختيار العميل أو الموظف.',
                 'party_name.required' => 'يرجى إدخال اسم الطرف الخارجي.',
             ],

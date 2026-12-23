@@ -115,7 +115,7 @@ function submit() {
           </h1>
         </div>
         <p class="text-body-1 text-medium-emphasis mb-0">
-          تحديث بيانات المشروع: <span class="font-weight-bold text-primary">{{ props.project.code }}</span>
+          <span class="font-weight-bold text-primary">{{ props.project.code }}</span>
         </p>
       </div>
       <div class="d-flex gap-3">

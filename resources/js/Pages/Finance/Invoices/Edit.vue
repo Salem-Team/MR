@@ -189,9 +189,6 @@ if (!form.items || form.items.length === 0)
             <h2 class="text-h5 mb-1">
               تعديل الفاتورة {{ invoice.invoice_number }}
             </h2>
-            <p class="text-body-2 text-medium-emphasis mb-0">
-              حدّث البيانات والبنود بشكل مباشر مع حساب الإجماليات تلقائياً.
-            </p>
           </div>
           <VBtn variant="text" @click="router.visit(`/finance/invoices/${invoice.id}`)">
             <VIcon icon="tabler-arrow-right" start />

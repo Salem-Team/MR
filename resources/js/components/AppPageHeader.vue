@@ -130,6 +130,11 @@ defineProps<{
   min-width: 0;
 }
 
+.app-page-header__titles :deep(p) {
+  margin: 0.25rem 0 0;
+  color: rgba(255, 255, 255, 0.82);
+}
+
 .app-page-header__title-row {
   display: flex;
   align-items: center;

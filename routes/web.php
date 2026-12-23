@@ -818,6 +818,11 @@ Route::middleware(['auth:web', 'ensure.user.active'])->group(function () {
             ->name('workflow.visit-location')->middleware('can:viewAny,App\Models\Client');
         Route::post('/{client}/workflow/visit-fee', [ClientController::class, 'recordVisitFee'])
             ->name('workflow.visit-fee')->middleware('can:viewAny,App\Models\Client');
+        Route::controller(\App\Http\Controllers\InspectionCardController::class)->middleware('can:viewAny,App\Models\Client')->group(function () {
+            Route::get('/{client}/inspection-card', 'show')->name('inspection-card.show');
+            Route::post('/{client}/inspection-card', 'save')->name('inspection-card.save');
+            Route::get('/{client}/inspection-card/pdf', 'pdf')->name('inspection-card.pdf');
+        });
         Route::post('/{client}/workflow/price3d', [ClientController::class, 'recordPrice3d'])
             ->name('workflow.price3d')->middleware('can:viewAny,App\Models\Client');
         Route::post('/{client}/workflow/price3d-paid', [ClientController::class, 'payPrice3d'])
@@ -934,6 +939,14 @@ Route::middleware(['auth:web', 'ensure.user.active'])->group(function () {
         // Contracts
         Route::get('contracts/export', [ContractController::class, 'export'])->name('contracts.export')->middleware('can:work.contracts.export');
         Route::resource('contracts', ContractController::class)->middleware('can:work.contracts.view');
+        Route::controller(\App\Http\Controllers\Work\BoqContractController::class)->prefix('contracts/{contract}/boq-document')->name('contracts.boq-document.')->group(function () {
+            Route::get('/', 'show')->name('show')->middleware('can:work.contracts.view');
+            Route::get('/preview', 'preview')->name('preview')->middleware('can:work.contracts.view');
+            Route::get('/pdf', 'pdf')->name('pdf')->middleware('can:work.contracts.view');
+            Route::put('/', 'update')->name('update')->middleware('can:work.contracts.edit');
+            Route::put('/template', 'template')->name('template')->middleware(['can:work.contracts.edit', 'can:settings.system.edit']);
+            Route::post('/client-document', 'storeClientDocument')->name('client-document')->middleware('can:work.contracts.edit');
+        });
         // Specific contract actions should follow the resource if they are not covered, but resource covers index, create, store, show, edit, update, destroy
         // We need to apply more granular middleware to specific resource actions if we want, but let's at least protect the base.
         // For resource, we can pass an array of middleware

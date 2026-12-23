@@ -16,6 +16,7 @@ import { assigneeIds, assigneePayload } from '@/utils/assignees'
 
 import { formatDate, formatDateTime, formatSystemTime12, normalizeHtmlDateInputValue } from '@/utils/date'
 import { usePermission } from '@/composables/usePermission'
+import AddContractMenu from '@/components/AddContractMenu.vue'
 import { authUserIsSuperAdmin } from '@/utils/permissionShared'
 import { useDialog } from '@/composables/useDialog'
 import { goListExport } from '@/utils/listExport'
@@ -98,7 +99,7 @@ const props = defineProps<{
   can_estimates?: boolean
   can_deals?: boolean
   priceQuotes?: Array<{ id: number; quote_number: string; status: string; total: number | string; currency: string | null; created_at: string | null; url: string }>
-  estimates?: Array<{ id: number; number: string; status: string; total: number | string; currency: string | null; created_at: string | null; url: string }>
+  estimates?: Array<{ id: number; number: string; status: string; status_label?: string; total: number | string; currency: string | null; created_at: string | null; url: string }>
   deals?: Array<{ id: number; title: string; stage: string; stage_label: string; value: number | string | null; currency: string; owner_name?: string | null; expected_close_date: string | null; url: string }>
   invoices?: Array<{
     id: number
@@ -407,6 +408,7 @@ const requirementKinds = [
   { value: 'فيديو', title: 'فيديو' },
   { value: 'رسم كروكي', title: 'رسم كروكي' },
   { value: 'صور', title: 'صور' },
+  { value: 'بطاقة معاينة', title: 'بطاقة معاينة' },
 ]
 const requirementFilter = ref('')
 const requirementFiles = computed(() => (props.documents ?? []).filter(d => requirementKinds.some(k => k.value === d.file_type)))
@@ -1901,7 +1903,7 @@ async function toggleQualified(qualified: boolean) {
                     </tr>
                   </thead>
                   <tbody>
-                    <tr v-for="row in estimates" :key="row.id">
+                    <tr v-for="row in estimates" :key="row.url">
                       <td class="font-weight-bold">
                         {{ row.number }}
                       </td>
@@ -1910,7 +1912,7 @@ async function toggleQualified(qualified: boolean) {
                       </td>
                       <td>
                         <VChip :color="getStatusColor(row.status)" size="small" variant="elevated" class="status-chip-bold">
-                          {{ row.status }}
+                          {{ row.status_label ?? row.status }}
                         </VChip>
                       </td>
                       <td>{{ formatDate(row.created_at) }}</td>
@@ -2001,9 +2003,7 @@ async function toggleQualified(qualified: boolean) {
               description="لم يُوثّق بعد أي عقد تجاري مع هذا العميل في النظام."
               icon="tabler-certificate-off"
             >
-              <VBtn :href="`/work/contracts/create?client_id=${client.id}`" color="success" size="large" prepend-icon="tabler-plus" class="premium-btn">
-                إنشاء عقد جديد
-              </VBtn>
+              <AddContractMenu :client-id="client.id" label="إنشاء عقد جديد" color="success" size="large" class="premium-btn" />
             </DsEmptyState>
             <div v-else>
               <div class="d-flex flex-column flex-sm-row justify-space-between align-stretch align-sm-center gap-3 mb-4 mb-sm-6">
@@ -2011,9 +2011,7 @@ async function toggleQualified(qualified: boolean) {
                   <VIcon icon="tabler-certificate" class="me-2 text-success" size="22" />
                   <span class="text-h6 text-sm-h5 font-weight-bold">العقود والاتفاقات القانونية</span>
                 </div>
-                <VBtn :href="`/work/contracts/create?client_id=${client.id}`" color="success" size="small" prepend-icon="tabler-plus" class="premium-btn align-self-start align-self-sm-center">
-                  إضافة عقد
-                </VBtn>
+                <AddContractMenu :client-id="client.id" label="إضافة عقد" color="success" size="small" class="premium-btn align-self-start align-self-sm-center" />
               </div>
 
               <div class="client-mobile-list d-md-none">

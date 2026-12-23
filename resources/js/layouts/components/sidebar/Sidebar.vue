@@ -175,7 +175,8 @@ function isActive(url: string): boolean {
   if (!url?.trim())
     return false
   const cur = parseNavLocation(inertiaFullUrl.value)
-  const curPath = cur.path
+  // عرض السعر المفتوح من رحلة العميل أو من العقود يتبع «العقود» في الـCRM لا «المقايسات»
+  const curPath = cur.path.startsWith('/finance/price-quotes') && /return=(journey|contracts)/.test(inertiaFullUrl.value) ? '/work/contracts' : cur.path
   const all = allSidebarTargetUrls.value
 
   const candidates = all.filter((u) => {

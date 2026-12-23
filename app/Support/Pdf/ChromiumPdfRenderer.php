@@ -141,6 +141,8 @@ final class ChromiumPdfRenderer
                 null,
                 (float) config('export.chromium_timeout', 60),
             );
+            // مهلة Chrome نفسها 60ث: بدون هذا يقتل حد تنفيذ PHP الطلب (500) قبل انتهاء التوليد
+            set_time_limit((int) config('export.chromium_timeout', 60) + 60);
             $process->run();
 
             if (! $process->isSuccessful() || ! is_file($pdfPath)) {

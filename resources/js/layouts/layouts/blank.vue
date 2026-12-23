@@ -21,7 +21,7 @@ const { displayName, releaseVersion } = useBranding()
 // The mock router always returns meta:{} so we also check the Inertia page component name.
 const showLayoutFooter = computed(() => {
   const component = (page.component as string) || ''
-  if (component.startsWith('Public/'))
+  if (component.startsWith('Public/') || component.startsWith('Portal/'))
     return false
   return !route.meta.hideBlankFooter
 })

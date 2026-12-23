@@ -246,9 +246,6 @@ const showBackToClient = computed(() => !!clientId.value)
             <h1 class="cs-hero__title text-h5 text-md-h4 font-weight-bold mb-1">
               كشف حساب العميل
             </h1>
-            <p class="cs-hero__sub text-body-2 text-medium-emphasis mb-0">
-              فواتير وأتعاب (مدين)، مدفوعات وإشعارات ائتمان (دائن)، ورصيد متراكم للفترة المحددة
-            </p>
           </div>
         </div>
         <div class="cs-hero__actions d-flex flex-wrap gap-2">

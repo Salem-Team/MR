@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Services\ClientWorkflowService;
+use App\Services\InspectionCardService;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -13,10 +14,15 @@ class ClientDocument extends Model
     use HasFactory;
 
     /** أنواع تبويب «متطلبات العميل» — مطابقة لـ requirementKinds في Clients/Show.vue */
-    public const REQUIREMENT_TYPES = ['2d', '3d', 'فيديو', 'رسم كروكي', 'صور'];
+    public const REQUIREMENT_TYPES = ['2d', '3d', 'فيديو', 'رسم كروكي', 'صور', self::INSPECTION_CARD];
+
+    public const INSPECTION_CARD = 'بطاقة معاينة';
+
+    /** عقد يحمل مبالغ: لا تراه الأدوار العمياء مالياً. */
+    public const CONTRACT_TYPE = 'عقد';
 
     /** أنواع الملفات المالية المخفية عن الأدوار العمياء مالياً. */
-    public static function hiddenTypesFor(?User $user): array
+    public static function hiddenTypesFor(?User $user, ?Client $client = null): array
     {
         if (! $user?->isMoneyBlind()) {
             return [];
@@ -26,6 +32,9 @@ class ClientDocument extends Model
             $user->seesOffer() ? null : ClientJourneyStage::STAGES['pricing'],
             $user->canBoq() ? null : ClientJourneyStage::STAGES['boq'],
             $user->seesOffer() ? null : ClientWorkflowService::LABELS['offer'],
+            // تحمل مبلغ المعاينة: تظهر لمن يرى المبلغ فقط
+            $client && app(InspectionCardService::class)->seesFee($user, $client) ? null : self::INSPECTION_CARD,
+            self::CONTRACT_TYPE,
         ]));
     }
 

@@ -14,6 +14,7 @@ const props = defineProps<{
   trades: string[]
   canEdit: boolean
   canGuide: boolean
+  contractDocumentUrl?: string | null
   columns: Col[]
   guideColumns: Col[]
   columnPerms: { boq: Perms; boq_guide: Perms }
@@ -122,7 +123,9 @@ function doGuide() {
       <template #eyebrow>
         <VBtn variant="text" color="white" size="small" prepend-icon="tabler-arrow-right" @click="router.visit(`/leads/${client.id}?tab=journey`)">العميل</VBtn>
       </template>
-
+      <template v-if="contractDocumentUrl" #actions>
+        <VBtn color="primary" variant="flat" prepend-icon="tabler-file-text" @click="router.visit(contractDocumentUrl)">عقد المقايسة</VBtn>
+      </template>
     </AppPageHeader>
 
     <VRow class="mt-2">

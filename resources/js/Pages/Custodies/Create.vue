@@ -186,7 +186,6 @@ export default {
               </VAvatar>
               <div>
                 <h1 class="text-h5 font-weight-bold mb-0">إضافة عهدة مالية جديدة</h1>
-                <p class="text-body-2 text-medium-emphasis mb-0">تعيين عهدة لموظف مع إمكانية ربطها بعميل وملفه</p>
               </div>
             </div>
             <VBtn

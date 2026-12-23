@@ -315,6 +315,20 @@ CSS;
 CSS;
     }
 
+    /** خط Cairo (خط النظام) مضمّن لملفات Chromium؛ DomPDF لا يقرأ woff2 فيظل على Amiri. */
+    public static function fontFaceCssCairo(): string
+    {
+        $css = '';
+        foreach (['CairoPdf' => 'arabic', 'CairoPdfLatin' => 'latin'] as $family => $subset) {
+            foreach ([400, 700] as $weight) {
+                $data = base64_encode((string) file_get_contents(resource_path("fonts/cairo/cairo-{$subset}-{$weight}-normal.woff2")));
+                $css .= "@font-face { font-family: '{$family}'; font-weight: {$weight}; src: url(data:font/woff2;base64,{$data}) format('woff2'); }\n";
+            }
+        }
+
+        return $css;
+    }
+
     /**
      * يفكّك نصاً قانونياً حراً (وصف/شروط) إلى كتل قابلة للتنسيق: عنوان بند، نقطة،
      * بند مرقّم، فاصل، أو فقرة. الهدف أن يخرج PDF منظماً حتى لو لصق المستخدم نصاً خاماً.

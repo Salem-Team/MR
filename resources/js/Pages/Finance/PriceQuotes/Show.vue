@@ -1,6 +1,7 @@
 <script setup lang="ts">
-import { Head, router } from '@inertiajs/vue3'
+import { Head, router, usePage } from '@inertiajs/vue3'
 import { computed } from 'vue'
+import { quoteReturn } from '@/utils/quoteReturn'
 import type { PQColumn } from '@/components/finance/PriceQuoteLineEditor.vue'
 import PriceQuoteLineEditor from '@/components/finance/PriceQuoteLineEditor.vue'
 import { useCrudCan } from '@/composables/useCrudCan'
@@ -93,6 +94,8 @@ function downloadPdf() {
   openExportInNewTab(`/finance/price-quotes/${props.quote.id}/export`, {})
 }
 
+const back = quoteReturn(usePage().url, props.quote.client_id)
+
 function openPrintView() {
   openExportInNewTab(`/finance/price-quotes/${props.quote.id}/export`, {
     format: 'print',
@@ -110,7 +113,7 @@ async function acceptQuote() {
   })))
     return
 
-  router.post(`/finance/price-quotes/${props.quote.id}/accept`, {}, { preserveScroll: true })
+  router.post(`/finance/price-quotes/${props.quote.id}/accept${back.query}`, {}, { preserveScroll: true })
 }
 
 async function convertToContract() {
@@ -129,10 +132,7 @@ async function convertToContract() {
 async function deleteQuote() {
   if (!(await showConfirmDelete('هل أنت متأكد من حذف عرض السعر؟')))
     return
-  router.delete(`/finance/price-quotes/${props.quote.id}`, {
-    preserveScroll: true,
-    onSuccess: () => router.visit('/finance/price-quotes'),
-  })
+  router.delete(`/finance/price-quotes/${props.quote.id}${back.query}`, { preserveScroll: true })
 }
 </script>
 
@@ -141,126 +141,94 @@ async function deleteQuote() {
 
   <div class="premium-page-container show-page-layout price-quote-show-page" dir="rtl">
     <div class="page-header-wrapper mb-6">
-      <VCard class="glass-card premium-header-card">
-        <VCardText class="pa-4 pa-sm-6">
-          <div class="d-flex align-start align-sm-center justify-space-between flex-column flex-sm-row gap-4">
-            <div class="d-flex align-center gap-3 flex-grow-1 min-w-0">
-              <VBtn
-                icon
-                variant="tonal"
-                color="secondary"
-                size="large"
-                class="premium-back-btn flex-shrink-0"
-                @click="router.visit('/finance/price-quotes')"
-              >
-                <VIcon icon="tabler-arrow-right" size="24" />
-              </VBtn>
-              <div class="stat-icon-wrapper primary-gradient flex-shrink-0 d-none d-sm-flex">
-                <VIcon icon="tabler-file-text" size="32" />
-              </div>
-              <div class="min-w-0">
-                <div class="d-flex flex-wrap align-center gap-2 mb-1">
-                  <h1 class="text-h5 text-sm-h4 font-weight-bold text-truncate">
-                    {{ quote.quote_number }}
-                  </h1>
-                  <VChip
-                    :color="getStatusColor(quote.status)"
-                    size="small"
-                    variant="elevated"
-                    class="status-chip-bold"
-                    label
-                  >
-                    {{ quote.status_label }}
-                  </VChip>
-                  <VChip
-                    v-if="importBadge"
-                    size="small"
-                    variant="outlined"
-                    label
-                  >
-                    {{ importBadge }}
-                  </VChip>
-                </div>
-                <p class="text-body-1 text-sm-h6 text-medium-emphasis mb-0 d-flex align-center text-truncate">
-                  <VIcon icon="tabler-user" size="18" class="me-2 opacity-70 flex-shrink-0" />
-                  <span class="text-truncate">{{ quote.client_name }}</span>
-                </p>
-              </div>
-            </div>
-
-            <div class="d-flex flex-wrap gap-2 w-100 w-sm-auto justify-stretch justify-sm-end">
-              <VBtn
-                color="success"
-                variant="elevated"
-                prepend-icon="tabler-download"
-                class="premium-btn flex-grow-1 flex-sm-grow-0"
-                @click="downloadPdf"
-              >
-                تحميل PDF
-              </VBtn>
-              <VBtn
-                color="secondary"
-                variant="tonal"
-                prepend-icon="tabler-printer"
-                class="premium-btn flex-grow-1 flex-sm-grow-0"
-                @click="openPrintView"
-              >
-                طباعة
-              </VBtn>
-              <VBtn
-                v-if="canAccept"
-                color="success"
-                variant="tonal"
-                prepend-icon="tabler-circle-check"
-                class="premium-btn flex-grow-1 flex-sm-grow-0"
-                @click="acceptQuote"
-              >
-                قبول العرض
-              </VBtn>
-              <VBtn
-                v-if="canConvertNow"
-                color="primary"
-                variant="elevated"
-                prepend-icon="tabler-file-handshake"
-                class="premium-btn flex-grow-1 flex-sm-grow-0"
-                @click="convertToContract"
-              >
-                تحويل إلى عقد
-              </VBtn>
-              <VBtn
-                v-if="quote.contract"
-                color="info"
-                variant="tonal"
-                prepend-icon="tabler-link"
-                class="premium-btn flex-grow-1 flex-sm-grow-0"
-                @click="router.visit(`/work/contracts/${quote.contract.id}`)"
-              >
-                عرض العقد
-              </VBtn>
-              <VBtn
-                v-if="canEdit && ['draft', 'sent'].includes(quote.status)"
-                color="primary"
-                variant="tonal"
-                prepend-icon="tabler-edit"
-                class="premium-btn flex-grow-1 flex-sm-grow-0"
-                @click="router.visit(`/finance/price-quotes/${quote.id}/edit`)"
-              >
-                تعديل
-              </VBtn>
-              <VBtn
-                v-if="canDelete && ['draft', 'sent'].includes(quote.status)"
-                color="error"
-                variant="tonal"
-                prepend-icon="tabler-trash"
-                class="premium-btn flex-grow-1 flex-sm-grow-0"
-                @click="deleteQuote"
-              >
-                حذف
-              </VBtn>
-            </div>
-          </div>
-        </VCardText>
-      </VCard>
+      <AppPageHeader :title="quote.quote_number" icon="tabler-file-text">
+        <template #eyebrow>
+          <VBtn variant="text" color="white" size="small" prepend-icon="tabler-arrow-right" @click="router.visit(back.backUrl)">
+            {{ back.backLabel }}
+          </VBtn>
+        </template>
+        <template #title-append>
+          <VChip :color="getStatusColor(quote.status)" size="small" variant="elevated" class="status-chip-bold" label>
+            {{ quote.status_label }}
+          </VChip>
+          <VChip v-if="importBadge" size="small" variant="outlined" label>
+            {{ importBadge }}
+          </VChip>
+        </template>
+        <template #meta>
+          <p>{{ quote.client_name }}</p>
+        </template>
+        <template #actions>
+          <VBtn
+            color="success"
+            variant="elevated"
+            prepend-icon="tabler-download"
+            class="premium-btn flex-grow-1 flex-sm-grow-0"
+            @click="downloadPdf"
+          >
+            تحميل PDF
+          </VBtn>
+          <VBtn
+            color="secondary"
+            variant="tonal"
+            prepend-icon="tabler-printer"
+            class="premium-btn flex-grow-1 flex-sm-grow-0"
+            @click="openPrintView"
+          >
+            طباعة
+          </VBtn>
+          <VBtn
+            v-if="canAccept"
+            color="success"
+            variant="tonal"
+            prepend-icon="tabler-circle-check"
+            class="premium-btn flex-grow-1 flex-sm-grow-0"
+            @click="acceptQuote"
+          >
+            قبول العرض
+          </VBtn>
+          <VBtn
+            v-if="canConvertNow"
+            color="primary"
+            variant="elevated"
+            prepend-icon="tabler-file-handshake"
+            class="premium-btn flex-grow-1 flex-sm-grow-0"
+            @click="convertToContract"
+          >
+            تحويل إلى عقد
+          </VBtn>
+          <VBtn
+            v-if="quote.contract"
+            color="info"
+            variant="tonal"
+            prepend-icon="tabler-link"
+            class="premium-btn flex-grow-1 flex-sm-grow-0"
+            @click="router.visit(`/work/contracts/${quote.contract.id}`)"
+          >
+            عرض العقد
+          </VBtn>
+          <VBtn
+            v-if="canEdit && ['draft', 'sent'].includes(quote.status)"
+            color="primary"
+            variant="tonal"
+            prepend-icon="tabler-edit"
+            class="premium-btn flex-grow-1 flex-sm-grow-0"
+            @click="router.visit(`/finance/price-quotes/${quote.id}/edit${back.query}`)"
+          >
+            تعديل
+          </VBtn>
+          <VBtn
+            v-if="canDelete && ['draft', 'sent'].includes(quote.status)"
+            color="error"
+            variant="tonal"
+            prepend-icon="tabler-trash"
+            class="premium-btn flex-grow-1 flex-sm-grow-0"
+            @click="deleteQuote"
+          >
+            حذف
+          </VBtn>
+        </template>
+      </AppPageHeader>
     </div>
 
     <VRow class="mb-4">

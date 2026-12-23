@@ -3,6 +3,7 @@ import { router, useForm } from '@inertiajs/vue3'
 import { computed, nextTick, onMounted, ref, watch } from 'vue'
 import AssigneePicker from '@/components/AssigneePicker.vue'
 import DesignReviewChip from '@/components/DesignReviewChip.vue'
+import InspectionCardDialog from '@/components/InspectionCardDialog.vue'
 import { usePermission } from '@/composables/usePermission'
 import { assigneeIds } from '@/utils/assignees'
 import { formatDateTime, formatDateTimeSmart, toPickerDateTime } from '@/utils/date'
@@ -35,7 +36,7 @@ const props = defineProps<{
   stageNotes?: Array<{ id: number; stage: string; note: string; user: string | null; created_at: string | null }>
   meeting?: { meeting_at?: string | null; cost_type?: string | null; notes?: string | null; can_record: boolean } | null
   visitFee?: { recorded: boolean; confirmed: boolean; free: boolean; amount: number | null; can_record: boolean; can_waive: boolean } | null
-  price3d?: { recorded: boolean; paid: boolean; amount: number | null; can_record: boolean } | null
+  price3d?: { recorded: boolean; paid: boolean; amount: number | null; can_record: boolean; quote_id?: number | null; can_create_quote?: boolean } | null
   clientPhone?: string | null
   needsQualify?: boolean
   needsData?: boolean
@@ -178,7 +179,7 @@ const stageTypes = (stage: string) => stage === 'visit' ? visitTypes : stage ===
 // المرحلة وما اندمج فيها: ملفاتها وملاحظاتها تظهر معاً
 const mergedInto = (stage: string) => [stage, ...props.steps.find(s => s.key === stage)?.merged_keys ?? []]
 const filesOf = (stage: string) => {
-  const types = [...props.steps.find(s => s.key === stage)?.file_types ?? [], ...mergedInto(stage).flatMap(stageTypes)]
+  const types = [...props.steps.find(s => s.key === stage)?.file_types ?? [], ...mergedInto(stage).flatMap(stageTypes), ...(mergedInto(stage).includes('visit') ? ['بطاقة معاينة'] : [])]
 
   return (props.documents ?? []).filter(d => types.includes(d.file_type ?? ''))
 }
@@ -684,14 +685,27 @@ watch(() => openRow.value?.key, revealOpen)
                 <VTextarea v-model="meetingForm.notes" label="ملاحظات (اختياري)" rows="2" auto-grow hide-details />
               </template>
 
-              <template v-else-if="openRow.key === 'price3d' && price3d && !price3d.paid">
+              <template v-else-if="openRow.key === 'price3d' && price3d">
                 <template v-if="price3d.can_record">
                   <VTextField v-model="priceAmount" type="number" min="0.01" step="0.01" label="مبلغ عرض سعر 3D (ج.م) *" hide-details />
                   <VTextarea v-model="priceNote" label="ملاحظات (اختياري)" rows="2" auto-grow :maxlength="2000" hide-details />
                 </template>
-                <p v-else class="text-body-2">
+                <p v-else-if="!price3d.paid" class="text-body-2">
                   بانتظار استلام المبلغ من المحاسب
                 </p>
+                <div v-if="price3d.quote_id" class="d-flex flex-wrap align-center gap-2">
+                  <VBtn :href="`/finance/price-quotes/${price3d.quote_id}/export?format=print`" target="_blank" rel="noopener" variant="tonal" color="primary" prepend-icon="tabler-file-invoice">
+                    عرض السعر للعميل
+                  </VBtn>
+                  <VBtn variant="text" color="primary" @click="router.visit(`/finance/price-quotes/${price3d.quote_id}?return=journey`)">
+                    تعديل أو طباعة
+                  </VBtn>
+                </div>
+                <div v-else-if="price3d.can_create_quote">
+                  <VBtn variant="tonal" color="primary" prepend-icon="tabler-file-plus" @click="router.visit(`/finance/price-quotes/create?client_id=${clientId}&amount=${Number(priceAmount) || ''}&return=journey`)">
+                    تجهيز عرض السعر للعميل
+                  </VBtn>
+                </div>
               </template>
 
               <div v-else-if="openRow.key === 'materials' && canOpenTechnicalOffice">
@@ -785,6 +799,8 @@ watch(() => openRow.value?.key, revealOpen)
                 {{ visitLocation ? 'تعديل اللوكيشن' : 'إضافة لوكيشن' }}
               </VBtn>
             </div>
+
+            <InspectionCardDialog v-if="current.key === 'visit' && current.a && stageCan('visit', 'view')" :key="clientId" :client-id="clientId" />
 
             <p v-if="current.key === 'meeting' && meeting?.notes" class="text-body-2">
               {{ meeting.notes }}

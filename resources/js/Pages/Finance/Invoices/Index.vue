@@ -301,9 +301,6 @@ function exportInvoicesList(format: ListExportFormat) {
                 <h1 class="text-h5 text-sm-h4 font-weight-bold mb-1">
                   قائمة الفواتير
                 </h1>
-                <p class="text-body-2 text-medium-emphasis mb-0">
-                  عرض سريع ومنظم للفواتير مع أدوات تصفية مباشرة
-                </p>
               </div>
               <div class="invoice-header-actions d-flex flex-column flex-sm-row flex-md-row gap-2 flex-shrink-0 align-stretch">
                 <VMenu v-if="canExport" location="bottom" :close-on-content-click="true">

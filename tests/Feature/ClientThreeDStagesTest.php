@@ -84,6 +84,13 @@ class ClientThreeDStagesTest extends TestCase
         $pay(900)->assertRedirect();
         // المحاسب الذي استلم المبلغ هو الذي ينهي المرحلة
         $this->assertSame($collector->id, (int) $c->assignments()->whereNull('completed_at')->value('user_id'));
+        // زر عرض السعر: لمن يملك صلاحيته فقط، ولا يُحسب العرض العادي عرض 3D
+        $quote = fn (?array $offer) => \App\Models\Finance\PriceQuote::create(['tenant_id' => $this->tenant, 'client_id' => $c->id, 'client_name' => $c->name, 'items' => [], 'subtotal' => 900, 'total' => 900, 'quote_date' => now(), 'status' => 'draft', 'offer' => $offer, 'created_by' => $collector->id]);
+        $quote(null);
+        $this->assertNull($this->props($c)['workflow']['price3d']['quote_id']);
+        $offer3d = $quote(['subtitle' => 'x']);
+        $quote(null);
+        $this->assertSame($offer3d->id, $this->props($c)['workflow']['price3d']['quote_id']);
         $this->assertSame([900.0], Payment::where('client_id', $c->id)->pluck('amount')->map(fn ($a) => (float) $a)->all());
         $record(950)->assertJsonValidationErrors('amount');
         $this->assertSame(0, ClientActivity::where('client_id', $c->id)->where('description', 'like', '%900%')->count());
@@ -94,6 +101,7 @@ class ClientThreeDStagesTest extends TestCase
             $this->actingAs($blind, 'web');
             $price = $this->props($c)['workflow']['price3d'];
             $this->assertSame([true, null], [$price['paid'], $price['amount']]);
+            $this->assertSame([null, false], [$price['quote_id'], $price['can_create_quote']]);
         }
 
         $label = ClientWorkflowService::LABELS['design3d'];

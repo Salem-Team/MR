@@ -120,7 +120,7 @@ class PriceQuoteController extends Controller
             'import_legacy_id' => null,
         ]);
 
-        return redirect()->route('finance.price-quotes.show', $quote)
+        return redirect()->route('finance.price-quotes.show', [$quote, ...$request->only('return')])
             ->with('success', 'تم إنشاء عرض السعر بنجاح');
     }
 
@@ -154,14 +154,14 @@ class PriceQuoteController extends Controller
 
         if (! in_array($priceQuote->status, ['draft', 'sent'], true)) {
             return redirect()
-                ->route('finance.price-quotes.show', $priceQuote)
+                ->route('finance.price-quotes.show', [$priceQuote, ...request()->only('return')])
                 ->with('error', 'لا يمكن قبول عرض سعر في هذه الحالة.');
         }
 
         $priceQuote->update(['status' => 'accepted']);
 
         return redirect()
-            ->route('finance.price-quotes.show', $priceQuote)
+            ->route('finance.price-quotes.show', [$priceQuote, ...request()->only('return')])
             ->with('success', 'تم قبول عرض السعر بنجاح');
     }
 
@@ -263,7 +263,7 @@ class PriceQuoteController extends Controller
     {
         $this->authorize('finance.price_quotes.edit');
         if (! in_array($priceQuote->status, ['draft', 'sent'], true)) {
-            return redirect()->route('finance.price-quotes.show', $priceQuote)
+            return redirect()->route('finance.price-quotes.show', [$priceQuote, ...request()->only('return')])
                 ->with('error', 'لا يمكن تعديل عرض سعر في هذه الحالة.');
         }
 
@@ -282,7 +282,7 @@ class PriceQuoteController extends Controller
     {
         $this->authorize('finance.price_quotes.edit');
         if (! in_array($priceQuote->status, ['draft', 'sent'], true)) {
-            return redirect()->route('finance.price-quotes.show', $priceQuote)
+            return redirect()->route('finance.price-quotes.show', [$priceQuote, ...request()->only('return')])
                 ->with('error', 'لا يمكن تعديل عرض سعر في هذه الحالة.');
         }
 
@@ -320,7 +320,7 @@ class PriceQuoteController extends Controller
             'offer' => auth()->user()?->canOffer3d() ? ($validated['offer'] ?? null) : $priceQuote->offer,
         ]);
 
-        return redirect()->route('finance.price-quotes.show', $priceQuote)
+        return redirect()->route('finance.price-quotes.show', [$priceQuote, ...$request->only('return')])
             ->with('success', 'تم تحديث عرض السعر بنجاح');
     }
 
@@ -375,14 +375,22 @@ class PriceQuoteController extends Controller
     {
         $this->authorize('finance.price_quotes.delete');
         if (! in_array($priceQuote->status, ['draft', 'sent'], true)) {
-            return redirect()->route('finance.price-quotes.index')
+            return $this->backToList()
                 ->with('error', 'لا يمكن حذف عرض سعر في هذه الحالة.');
         }
 
         $priceQuote->delete();
 
-        return redirect()->route('finance.price-quotes.index')
+        return $this->backToList()
             ->with('success', 'تم حذف عرض السعر بنجاح');
+    }
+
+    /** من فتح العرض من «العقود» يرجع إليها لا إلى قائمة عروض السعر. */
+    private function backToList(): RedirectResponse
+    {
+        return request('return') === 'contracts'
+            ? redirect()->route('work.contracts.index', ['kind' => '3d'])
+            : redirect()->route('finance.price-quotes.index');
     }
 
     /**
@@ -631,7 +639,7 @@ class PriceQuoteController extends Controller
     private function quoteTexts(): array
     {
         $t = [];
-        foreach (['title', 'project_label', 'owner_label', 'area_label', 'description_title', 'works_3d_title', 'works_interior_title', 'scope_title', 'financial_title', 'cost_label', 'duration_prefix', 'duration_suffix', 'payment_title', 'notes_title', 'thanks', 'sign_left', 'sign_right'] as $k) {
+        foreach (['title', 'project_label', 'owner_label', 'area_label', 'description_title', 'works_3d_title', 'works_interior_title', 'scope_title', 'financial_title', 'cost_label', 'duration_prefix', 'duration_suffix', 'payment_title', 'notes_title', 'thanks', 'sign_left', 'sign_right', 'greeting', 'intro', 'components_title', 'drawing_line'] as $k) {
             $t[$k] = (string) \App\Models\ModuleSetting::get('quote3d.'.$k, '');
         }
 

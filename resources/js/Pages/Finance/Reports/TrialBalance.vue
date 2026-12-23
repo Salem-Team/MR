@@ -120,9 +120,6 @@ const tbDonutOptions = computed(() => ({
                     Trial Balance
                   </VChip>
                 </div>
-                <p class="text-body-2 text-medium-emphasis mb-0" style="max-width: 42rem;">
-                  لقطة لكل حسابات دليل الحسابات في نطاق الفترة: أرصدة مدينة ودائنة وصافي — للتحقق من توازن القيد قبل الإقفال.
-                </p>
               </div>
               <div class="d-flex flex-wrap ga-2 flex-shrink-0">
                 <VBtn

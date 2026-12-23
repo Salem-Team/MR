@@ -24,6 +24,7 @@ declare global {
   const ROADMAP_TASK_COMPLETED_MUTE_KEY: typeof import('./resources/js/utils/notificationPreferences')['ROADMAP_TASK_COMPLETED_MUTE_KEY']
   const SIDEBAR_ICON_SIZE: typeof import('./resources/js/utils/nav-icon')['SIDEBAR_ICON_SIZE']
   const SUPERADMIN_EMAIL_FALLBACK: typeof import('./resources/js/utils/permissionShared')['SUPERADMIN_EMAIL_FALLBACK']
+  const XSRF_COOKIE_NAME: typeof import('./resources/js/utils/xsrfHeaders')['XSRF_COOKIE_NAME']
   const acceptHMRUpdate: typeof import('pinia')['acceptHMRUpdate']
   const accuracyQualityLabel: typeof import('./resources/js/utils/geolocation')['accuracyQualityLabel']
   const alphaDashValidator: typeof import('./resources/js/@core/utils/validators')['alphaDashValidator']
@@ -209,6 +210,7 @@ declare global {
   const prefixWithPlus: typeof import('./resources/js/@core/utils/formatters')['prefixWithPlus']
   const provide: typeof import('vue')['provide']
   const provideLocal: typeof import('@vueuse/core')['provideLocal']
+  const quoteReturn: typeof import('./resources/js/utils/quoteReturn')['quoteReturn']
   const reactify: typeof import('@vueuse/core')['reactify']
   const reactifyObject: typeof import('@vueuse/core')['reactifyObject']
   const reactive: typeof import('vue')['reactive']
@@ -558,6 +560,7 @@ declare module 'vue' {
     readonly ROADMAP_TASK_COMPLETED_MUTE_KEY: UnwrapRef<typeof import('./resources/js/utils/notificationPreferences')['ROADMAP_TASK_COMPLETED_MUTE_KEY']>
     readonly SIDEBAR_ICON_SIZE: UnwrapRef<typeof import('./resources/js/utils/nav-icon')['SIDEBAR_ICON_SIZE']>
     readonly SUPERADMIN_EMAIL_FALLBACK: UnwrapRef<typeof import('./resources/js/utils/permissionShared')['SUPERADMIN_EMAIL_FALLBACK']>
+    readonly XSRF_COOKIE_NAME: UnwrapRef<typeof import('./resources/js/utils/xsrfHeaders')['XSRF_COOKIE_NAME']>
     readonly acceptHMRUpdate: UnwrapRef<typeof import('pinia')['acceptHMRUpdate']>
     readonly accuracyQualityLabel: UnwrapRef<typeof import('./resources/js/utils/geolocation')['accuracyQualityLabel']>
     readonly alphaDashValidator: UnwrapRef<typeof import('./resources/js/@core/utils/validators')['alphaDashValidator']>
@@ -743,6 +746,7 @@ declare module 'vue' {
     readonly prefixWithPlus: UnwrapRef<typeof import('./resources/js/@core/utils/formatters')['prefixWithPlus']>
     readonly provide: UnwrapRef<typeof import('vue')['provide']>
     readonly provideLocal: UnwrapRef<typeof import('@vueuse/core')['provideLocal']>
+    readonly quoteReturn: UnwrapRef<typeof import('./resources/js/utils/quoteReturn')['quoteReturn']>
     readonly reactify: UnwrapRef<typeof import('@vueuse/core')['reactify']>
     readonly reactifyObject: UnwrapRef<typeof import('@vueuse/core')['reactifyObject']>
     readonly reactive: UnwrapRef<typeof import('vue')['reactive']>

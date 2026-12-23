@@ -56,7 +56,13 @@ final class ArabicAmountWords
 
             $parts[] = 'لا غير';
 
-            return preg_replace('/\s+/u', ' ', implode(' ', array_filter($parts))) ?? '';
+            // ICU يكتب المئات منفصلة («ثمانية مائة»)
+            $text = strtr(implode(' ', array_filter($parts)), [
+                'ثلاثة مائة' => 'ثلاثمائة', 'أربعة مائة' => 'أربعمائة', 'خمسة مائة' => 'خمسمائة', 'ستة مائة' => 'ستمائة',
+                'سبعة مائة' => 'سبعمائة', 'ثمانية مائة' => 'ثمانمائة', 'تسعة مائة' => 'تسعمائة',
+            ]);
+
+            return preg_replace('/\s+/u', ' ', $text) ?? '';
         } catch (\Throwable) {
             return '';
         }

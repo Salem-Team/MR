@@ -234,9 +234,6 @@ const tableRows = computed(() => {
                     General Ledger
                   </VChip>
                 </div>
-                <p class="text-body-2 text-medium-emphasis mb-0 max-w-ll">
-                  يعرض هذا التقرير <strong class="text-high-emphasis">حركة حساب محدد</strong> من دليل الحسابات خلال نطاق زمني أو فترة مالية: القيود المرحّلة فقط، مع رصيد جاري بعد كل سطر — وهو ما يُطابق أثر ذلك الحساب في دفتر اليومية.
-                </p>
               </div>
               <div class="d-flex flex-wrap ga-2 flex-shrink-0 align-center">
                 <VBtn
@@ -570,10 +567,6 @@ const tableRows = computed(() => {
   .gl-page {
     padding: 22px;
   }
-}
-
-.max-w-ll {
-  max-width: 52rem;
 }
 
 .gl-logic-alert {

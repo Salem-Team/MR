@@ -145,6 +145,7 @@ class ClientBoqController extends Controller
 
         return Inertia::render('Clients/Boq', [
             'client' => $this->clientPayload($client),
+            'contractDocumentUrl' => \App\Http\Controllers\Work\BoqContractController::entryUrl($request->user(), $client),
             'boq' => $this->boqPayload($this->boqFor($client)),
             'trades' => array_keys($this->tradeMap()),
             'canEdit' => $request->user()->canBoq('edit'),

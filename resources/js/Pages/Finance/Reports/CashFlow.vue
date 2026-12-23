@@ -161,9 +161,6 @@ const activityBarSeries = computed(() => {
           <h1 class="cash-flow-title">
             تقرير التدفق النقدي
           </h1>
-          <p class="cash-flow-subtitle">
-            عرض التدفقات النقدية من الأنشطة التشغيلية والاستثمارية والتمويلية
-          </p>
         </div>
         <VBtn
           variant="text"
@@ -503,16 +500,6 @@ const activityBarSeries = computed(() => {
 
 @media (min-width: 1024px) {
   .cash-flow-title { font-size: 2.25rem; }
-}
-
-.cash-flow-subtitle {
-  font-size: 0.875rem;
-  color: rgba(var(--v-theme-on-primary), 0.9);
-  margin: 0;
-}
-
-@media (min-width: 768px) {
-  .cash-flow-subtitle { font-size: 1rem; }
 }
 
 .cash-flow-filters {

@@ -52,9 +52,6 @@ function submit() {
         <h1 class="text-h4 font-weight-bold mb-1">
           صفقة جديدة
         </h1>
-        <p class="text-medium-emphasis mb-0">
-          ربط فرصة بيعية بعميل ومتابعة مرحلتها
-        </p>
       </VCardText>
     </VCard>
 

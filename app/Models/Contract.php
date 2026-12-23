@@ -40,6 +40,7 @@ class Contract extends Model
         'execution_type',
         'fee_percent',
         'project_id',
+        'boq_document',
     ];
 
     protected $casts = [
@@ -47,7 +48,11 @@ class Contract extends Model
         'end_date' => 'date',
         'value' => 'decimal:2',
         'fee_percent' => 'decimal:2',
+        'boq_document' => 'array',
     ];
+
+    // يحمل بيانات ممثل الشركة: لا يُرسل ضمن قوائم العقود
+    protected $hidden = ['boq_document'];
 
     protected $appends = ['party_display_name', 'party_context_label'];
 

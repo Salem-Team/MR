@@ -117,9 +117,6 @@ const bsDonutOptions = computed(() => ({
                     Balance Sheet
                   </VChip>
                 </div>
-                <p class="text-body-2 text-medium-emphasis mb-0" style="max-width: 42rem;">
-                  الأصول والخصوم وحقوق الملكية في لحظة محاسبية محددة — لرؤية المركز المالي للمنشأة.
-                </p>
               </div>
               <div class="d-flex flex-wrap ga-2 flex-shrink-0">
                 <VBtn

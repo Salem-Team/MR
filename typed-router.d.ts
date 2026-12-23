@@ -2774,6 +2774,13 @@ declare module 'vue-router/auto-routes' {
       Record<never, never>,
       | never
     >,
+    'work-contracts-boq-document': RouteRecordInfo<
+      'work-contracts-boq-document',
+      '/Work/Contracts/BoqDocument',
+      Record<never, never>,
+      Record<never, never>,
+      | never
+    >,
     'work-contracts-create': RouteRecordInfo<
       'work-contracts-create',
       '/Work/Contracts/Create',
@@ -5319,6 +5326,12 @@ declare module 'vue-router/auto-routes' {
     'resources/js/Pages/Warehouses/Transfers.vue': {
       routes:
         | 'warehouses-transfers'
+      views:
+        | never
+    }
+    'resources/js/Pages/Work/Contracts/BoqDocument.vue': {
+      routes:
+        | 'work-contracts-boq-document'
       views:
         | never
     }

@@ -29,7 +29,7 @@
     <meta charset="UTF-8">
     <title>{{ $officeName }} — {{ $contract->contract_number }}</title>
     <style>
-        {!! \App\Support\Pdf\PdfExportHelper::fontFaceCssDataUri() !!}
+        {!! \App\Support\Pdf\PdfExportHelper::fontFaceCssCairo() !!}
 
         * { margin: 0; padding: 0; box-sizing: border-box; }
 
@@ -40,7 +40,7 @@
         }
 
         body {
-            font-family: 'AmiriPdf', 'Amiri', 'Segoe UI', Tahoma, serif;
+            font-family: 'CairoPdf', 'CairoPdfLatin', 'Segoe UI', Tahoma, sans-serif;
             direction: rtl;
             text-align: right;
             color: #1a2433;

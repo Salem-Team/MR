@@ -43,8 +43,8 @@
 <body>
 @if($has('company'))
 <table class="hdr"><tr>
-    <td class="logo">@if(!empty($logo_data_uri))<img src="{{ $logo_data_uri }}" alt="">@endif</td>
     <td style="text-align:right"><div class="name">{{ $texts['company_name'] }}</div><div>{{ $texts['company_tagline'] }}</div></td>
+    <td class="logo">@if(!empty($logo_data_uri))<img src="{{ $logo_data_uri }}" alt="">@endif</td>
 </tr></table>
 @endif
 <div class="title"><h1>{{ $texts['title'] }}</h1><div>{{ $texts['subtitle'] }}</div>@if(trim($texts['intro']) !== '')<p>{{ $texts['intro'] }}</p>@endif</div>

@@ -5,7 +5,7 @@ import { formatDate } from '@/utils/date'
 
 export interface ProjectContract {
   number: string
-  execution_type: 'cost_plus' | 'lump_sum' | null
+  execution_type: 'cost_plus' | 'boq' | 'lump_sum' | null
   fee_percent: number | null
   value: number
   currency: string
@@ -16,7 +16,7 @@ export interface ProjectContract {
 const props = defineProps<{ contract: ProjectContract }>()
 
 const money = (value: number | null) => value == null ? '—' : new Intl.NumberFormat('en-US', { maximumFractionDigits: 2 }).format(value)
-const typeLabel = computed(() => ({ cost_plus: 'Cost Plus', lump_sum: 'Lump Sum' })[props.contract.execution_type ?? 'lump_sum'])
+const typeLabel = computed(() => ({ cost_plus: 'Cost Plus', boq: 'BOQ', lump_sum: 'Lump Sum' })[props.contract.execution_type ?? 'lump_sum'])
 const paid = computed(() => props.contract.payment_schedules.filter(r => r.status === 'paid').reduce((sum, r) => sum + (r.amount ?? 0), 0))
 const paidPercent = computed(() => props.contract.value > 0 ? Math.round((paid.value / props.contract.value) * 100) : 0)
 const documents = computed(() => [

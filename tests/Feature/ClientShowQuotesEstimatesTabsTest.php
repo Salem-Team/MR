@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Models\Client;
+use App\Models\ClientBoq;
 use App\Models\Finance\Estimate;
 use App\Models\Finance\PriceQuote;
 use App\Models\Role;
@@ -49,6 +50,14 @@ class ClientShowQuotesEstimatesTabsTest extends TestCase
         $props = $this->showProps($client, $admin);
         $this->assertCount(1, $props['priceQuotes']);
         $this->assertCount(1, $props['estimates']);
+
+        // مقايسة رحلة العميل تظهر في نفس التاب بإجماليها
+        $boq = ClientBoq::create(['client_id' => $client->id, 'number' => 'Q-T-1', 'status' => 'issued', 'admin_pct' => 10, 'vat_pct' => 0, 'discount' => 0]);
+        $boq->items()->create(['group_no' => 1, 'group_name' => 'دهانات', 'sort' => 1, 'description' => 'دهان', 'unit' => 'م2', 'qty' => 2, 'unit_price' => 100]);
+        $props = $this->showProps($client, $admin);
+        $this->assertSame(2, $props['stats']['estimates_count']);
+        $this->assertSame('Q-T-1', $props['estimates'][0]['number']);
+        $this->assertEquals(220, $props['estimates'][0]['total']);
         $this->assertSame(1, $props['stats']['price_quotes_count']);
 
         $role = Role::create(['name' => 'Clients Only', 'slug' => 'clients-only-test', 'is_system' => false, 'is_active' => true]);
