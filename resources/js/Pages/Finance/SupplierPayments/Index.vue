@@ -1,0 +1,105 @@
+<script setup lang="ts">
+import { Head, router } from '@inertiajs/vue3'
+import { paymentMethodLabel } from '@/constants/paymentMethods'
+
+defineProps<{
+  payments: { data: any[]; current_page: number; last_page: number }
+  suppliers: { id: number; name: string }[]
+  filters: { supplier_id: number | null }
+  can: { create: boolean; delete: boolean }
+}>()
+
+const { showConfirmDelete } = useDialog()
+
+const load = (supplierId: number | null, page = 1) => router.get('/finance/supplier-payments', {
+  supplier_id: supplierId || undefined,
+  page,
+}, { preserveState: true, preserveScroll: true })
+
+async function destroy(p: any) {
+  if (await showConfirmDelete('حذف الدفعة يعكس قيدها المحاسبي. هل أنت متأكد؟'))
+    router.delete(`/finance/supplier-payments/${p.supplier_id}/${p.id}`, { preserveScroll: true })
+}
+</script>
+
+<template>
+  <Head title="دفعات الموردين" />
+
+  <VCard dir="rtl">
+    <VCardTitle class="d-flex align-center justify-space-between flex-wrap gap-2">
+      <span class="text-h5">دفعات الموردين</span>
+      <VBtn
+        v-if="can.create"
+        prepend-icon="tabler-plus"
+        @click="router.visit('/finance/supplier-payments/create')"
+      >
+        دفعة جديدة
+      </VBtn>
+    </VCardTitle>
+    <VCardText>
+      <AppAutocomplete
+        :model-value="filters.supplier_id"
+        :items="suppliers.map(s => ({ title: s.name, value: s.id }))"
+        label="المورد"
+        clearable
+        style="max-inline-size: 360px;"
+        @update:model-value="load($event)"
+      />
+    </VCardText>
+
+    <VTable>
+      <thead>
+        <tr>
+          <th>التاريخ</th>
+          <th>المورد</th>
+          <th>المبلغ</th>
+          <th>طريقة الدفع</th>
+          <th>الحساب البنكي</th>
+          <th>ملاحظات</th>
+          <th />
+        </tr>
+      </thead>
+      <tbody>
+        <tr
+          v-for="p in payments.data"
+          :key="p.id"
+        >
+          <td>{{ p.payment_date?.slice(0, 10) }}</td>
+          <td>{{ p.supplier?.name }}</td>
+          <td>{{ Number(p.amount).toLocaleString('en-US', { minimumFractionDigits: 2 }) }}</td>
+          <td>{{ paymentMethodLabel(p.payment_method) }}</td>
+          <td>{{ p.bank_account?.account_name || '—' }}</td>
+          <td>{{ p.notes }}</td>
+          <td>
+            <VBtn
+              v-if="can.delete"
+              icon="tabler-trash"
+              variant="text"
+              color="error"
+              size="small"
+              aria-label="حذف"
+              @click="destroy(p)"
+            />
+          </td>
+        </tr>
+        <tr v-if="!payments.data.length">
+          <td
+            colspan="7"
+            class="text-center text-medium-emphasis"
+          >
+            لا توجد دفعات
+          </td>
+        </tr>
+      </tbody>
+    </VTable>
+
+    <VPagination
+      v-if="payments.last_page > 1"
+      class="pa-3"
+      :model-value="payments.current_page"
+      :length="payments.last_page"
+      :total-visible="5"
+      @update:model-value="load(filters.supplier_id, $event)"
+    />
+  </VCard>
+</template>

@@ -10,9 +10,37 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
+use Inertia\Inertia;
 
 class SupplierPaymentController extends Controller
 {
+    public function index(Request $request)
+    {
+        $supplierId = $request->integer('supplier_id') ?: null;
+
+        return Inertia::render('Finance/SupplierPayments/Index', [
+            'payments' => SupplierPayment::with(['supplier:id,name', 'bankAccount:id,account_name'])
+                ->when($supplierId, fn ($q) => $q->where('supplier_id', $supplierId))
+                ->latest('payment_date')->latest('id')->paginate(15)->withQueryString(),
+            'suppliers' => Supplier::orderBy('name')->get(['id', 'name']),
+            'filters' => ['supplier_id' => $supplierId],
+            'can' => [
+                'create' => $request->user()->can('finance.supplier_payments.create'),
+                'delete' => $request->user()->can('finance.supplier_payments.delete'),
+            ],
+        ]);
+    }
+
+    public function create(Request $request)
+    {
+        return Inertia::render('Finance/SupplierPayments/Create', [
+            'suppliers' => Supplier::orderBy('name')->get(['id', 'name']),
+            'bankAccounts' => BankAccount::where('status', 'active')->orderBy('account_name')->get(['id', 'account_name', 'bank_name']),
+            'methods' => array_keys(SupplierPayment::METHODS),
+            'supplierId' => $request->integer('supplier_id') ?: null,
+        ]);
+    }
+
     public function store(Request $request, Supplier $supplier)
     {
         $data = $request->validateForm([
@@ -32,7 +60,9 @@ class SupplierPaymentController extends Controller
             throw ValidationException::withMessages(['amount' => $e->getMessage()]);
         }
 
-        return back()->with('success', 'تم تسجيل دفعة المورد');
+        $response = $request->routeIs('finance.*') ? redirect()->route('finance.supplier-payments.index') : back();
+
+        return $response->with('success', 'تم تسجيل دفعة المورد');
     }
 
     public function destroy(Supplier $supplier, SupplierPayment $payment)

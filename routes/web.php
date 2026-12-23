@@ -1577,6 +1577,17 @@ Route::middleware(['auth:web', 'ensure.user.active'])->group(function () {
         Route::put('{materialReturn}', 'update')->name('.update')->whereNumber('materialReturn')->middleware('permission.any:workflow.materials.manage,workflow.materials.add');
     });
 
+    // سندات القبض والصرف ودفعات الموردين
+    Route::prefix('finance')->name('finance.')->middleware('finance.mutations')->group(function () {
+        Route::get('vouchers', [App\Http\Controllers\Finance\VoucherController::class, 'index'])->name('vouchers.index')->middleware('can:finance.vouchers.view');
+        Route::get('vouchers/{voucher}/print', [App\Http\Controllers\Finance\VoucherController::class, 'print'])->name('vouchers.print')->middleware('can:finance.vouchers.view')->whereNumber('voucher');
+        Route::put('vouchers/{voucher}', [App\Http\Controllers\Finance\VoucherController::class, 'update'])->name('vouchers.update')->middleware('can:finance.vouchers.edit')->whereNumber('voucher');
+        Route::get('supplier-payments', [App\Http\Controllers\Inventory\SupplierPaymentController::class, 'index'])->name('supplier-payments.index')->middleware('can:finance.supplier_payments.view');
+        Route::get('supplier-payments/create', [App\Http\Controllers\Inventory\SupplierPaymentController::class, 'create'])->name('supplier-payments.create')->middleware('can:finance.supplier_payments.create');
+        Route::post('supplier-payments/{supplier}', [App\Http\Controllers\Inventory\SupplierPaymentController::class, 'store'])->name('supplier-payments.store')->middleware('can:finance.supplier_payments.create')->whereNumber('supplier');
+        Route::delete('supplier-payments/{supplier}/{payment}', [App\Http\Controllers\Inventory\SupplierPaymentController::class, 'destroy'])->name('supplier-payments.destroy')->middleware('can:finance.supplier_payments.delete')->whereNumber(['supplier', 'payment']);
+    });
+
     // التوريد والموردون: بادئة ثابتة inventory/supply لا تتعارض مع /inventory/items/{inventory}
     Route::prefix('inventory/supply')->name('inventory.supply.')->group(function () {
         Route::get('/', [App\Http\Controllers\Inventory\SupplyOrderController::class, 'index'])->name('index')->middleware('permission.any:warehouses.supply_orders.view,warehouses.suppliers.view');

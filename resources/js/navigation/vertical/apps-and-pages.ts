@@ -98,6 +98,8 @@ export default [
         icon: { icon: 'tabler-cash-banknote' },
         tabs: [
           { title: 'المدفوعات', to: '/finance/payments', permission: 'finance.payments.view' },
+          { title: 'سندات القبض والصرف', to: '/finance/vouchers', permission: 'finance.vouchers.view' },
+          { title: 'دفعات الموردين', to: '/finance/supplier-payments', permission: 'finance.supplier_payments.view' },
           { title: 'الحسابات المصرفية', to: '/finance/bank-accounts', permission: 'finance.bank_accounts.view' },
           { title: 'التسويات المصرفية', to: '/finance/reconciliations', permission: 'finance.reconciliations.view' },
         ],
