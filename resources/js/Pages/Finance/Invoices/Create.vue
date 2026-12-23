@@ -8,6 +8,7 @@ import { useDialog } from '@/composables/useDialog'
 import DsEmptyState from '@/components/ds/DsEmptyState.vue'
 
 const props = defineProps<{
+  costCenters?: { id: number; code: string; name: string }[]
   clients: Array<{ id: number; name: string; email: string; phone: string | null; address: string | null }>
   contracts: Array<{ id: number; contract_number: string; subject: string; client_id: number; status: string }>
   projects: Array<{ id: number; code: string; name: string; client_id: number; status: string }>
@@ -18,6 +19,7 @@ const { showAlert } = useDialog()
 const submitAttempted = ref(false)
 
 const form = useForm({
+  cost_center_id: null as number | null,
   client_id: null as number | null,
   client_name: '',
   client_email: '',
@@ -279,6 +281,14 @@ addItem()
                   :items="filteredProjects.map(p => ({ title: `${p.code} - ${p.name}`, value: p.id }))"
                   label="المشروع (اختياري)"
                   clearable
+                />
+              </VCol>
+
+              <VCol cols="12" md="6">
+                <CostCenterSelect
+                  v-model="form.cost_center_id"
+                  :centers="costCenters"
+                  :error-messages="form.errors.cost_center_id"
                 />
               </VCol>
 

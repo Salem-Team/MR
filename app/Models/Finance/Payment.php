@@ -14,6 +14,7 @@ class Payment extends Model
     use BelongsToTenant, HasFactory, SoftDeletes;
 
     protected $fillable = [
+        'cost_center_id',
         'tenant_id',
         'payment_number',
         'invoice_id',
@@ -192,6 +193,7 @@ class Payment extends Model
         return match ($this->payment_method) {
             'cash' => 'نقدي',
             'bank_transfer' => 'تحويل بنكي',
+            'instapay' => 'إنستاباي',
             'credit_card' => 'بطاقة ائتمانية',
             'cheque' => 'شيك',
             'online' => 'دفع إلكتروني',
@@ -299,7 +301,7 @@ class Payment extends Model
     {
         $year = now()->format('Y');
         $prefix = (string) \App\Models\ModuleSetting::get('accounting.payment_prefix', 'PAY-');
-        $lastPayment = static::whereYear('created_at', $year)->where('payment_number', 'like', $prefix.$year.'-%')->orderBy('id', 'desc')->first();
+        $lastPayment = static::withTrashed()->whereYear('created_at', $year)->where('payment_number', 'like', $prefix.$year.'-%')->orderBy('id', 'desc')->first();
 
         if ($lastPayment && preg_match('/'.preg_quote($prefix, '/').'(\d+)-(\d+)/', $lastPayment->payment_number ?? '', $matches)) {
             $sequence = (int) $matches[2] + 1;

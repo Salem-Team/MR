@@ -180,7 +180,7 @@ class ReconciliationController extends Controller
 
         // Get payments
         $payments = \App\Models\Finance\Payment::where('payment_date', '<=', $date)
-            ->where('payment_method', 'bank_transfer')
+            ->whereIn('payment_method', ['bank_transfer', 'instapay'])
             ->get();
 
         // Get journal entries affecting this account

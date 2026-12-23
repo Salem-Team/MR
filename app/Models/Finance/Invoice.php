@@ -20,6 +20,7 @@ class Invoice extends Model
     use BelongsToTenant, HasFactory, SoftDeletes;
 
     protected $fillable = [
+        'cost_center_id',
         'tenant_id',
         'invoice_number',
         'client_id',

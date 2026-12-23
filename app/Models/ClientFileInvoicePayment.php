@@ -13,6 +13,7 @@ class ClientFileInvoicePayment extends Model
     use BelongsToTenant, HasFactory, SoftDeletes;
 
     protected $fillable = [
+        'cost_center_id',
         'tenant_id',
         'client_file_invoice_id',
         'client_file_id',
@@ -101,6 +102,7 @@ class ClientFileInvoicePayment extends Model
         return match ($this->payment_method) {
             'cash'          => 'نقدي',
             'bank_transfer' => 'تحويل بنكي',
+            'instapay' => 'إنستاباي',
             'cheque'        => 'شيك',
             'online'        => 'دفع إلكتروني',
             'custody'       => 'على العهدة',

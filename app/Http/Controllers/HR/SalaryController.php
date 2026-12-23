@@ -259,7 +259,7 @@ class SalaryController extends Controller
             'deductions' => 'nullable|numeric|min:0|max:999999.99',
             'overtime' => 'nullable|numeric|min:0|max:999999.99',
             'notes' => 'nullable|string|max:1000',
-            'payment_method' => 'nullable|in:cash,bank_transfer,credit_card,cheque,online,other',
+            'payment_method' => 'nullable|in:cash,bank_transfer,instapay,credit_card,cheque,online,other',
             'breakdown' => 'nullable|array',
             'breakdown.*.key' => 'required_with:breakdown|string|max:255',
             'breakdown.*.value' => 'required_with:breakdown|numeric',
@@ -454,7 +454,7 @@ class SalaryController extends Controller
             'deductions' => 'nullable|numeric|min:0|max:999999.99',
             'overtime' => 'nullable|numeric|min:0|max:999999.99',
             'notes' => 'nullable|string|max:1000',
-            'payment_method' => 'nullable|in:cash,bank_transfer,credit_card,cheque,online,other',
+            'payment_method' => 'nullable|in:cash,bank_transfer,instapay,credit_card,cheque,online,other',
             'breakdown' => 'nullable|array',
             'breakdown.*.key' => 'required_with:breakdown|string|max:255',
             'breakdown.*.value' => 'required_with:breakdown|numeric',
@@ -802,7 +802,7 @@ class SalaryController extends Controller
 
         $request->validateForm([
             'payment_date' => 'nullable|date|before_or_equal:today',
-            'payment_method' => 'nullable|in:cash,bank_transfer,credit_card,cheque,online,other',
+            'payment_method' => 'nullable|in:cash,bank_transfer,instapay,credit_card,cheque,online,other',
         ]);
 
         if ($salary->status !== 'approved') {

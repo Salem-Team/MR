@@ -157,6 +157,7 @@ class InvoiceController extends Controller
             'contracts' => $contracts,
             'projects' => $projects,
             'preselected_client_id' => $preselectedClientId,
+            'costCenters' => \App\Models\Finance\CostCenter::options(),
         ]);
     }
 
@@ -282,6 +283,7 @@ class InvoiceController extends Controller
                 'contract_number' => $invoice->contract?->contract_number,
                 'contract_subject' => $invoice->contract?->subject,
                 'project_id' => $invoice->project_id,
+                'cost_center_id' => $invoice->cost_center_id,
                 'project_code' => $invoice->project?->code,
                 'project_name' => $invoice->project?->name,
                 'items' => $invoice->items ?? [],
@@ -435,6 +437,7 @@ class InvoiceController extends Controller
             'clients' => $clients,
             'contracts' => $contracts,
             'projects' => $projects,
+            'costCenters' => \App\Models\Finance\CostCenter::options([$invoice->cost_center_id]),
         ]);
     }
 

@@ -31,7 +31,7 @@ class UpdateExpenseRequest extends BaseFormRequest
             'notes' => ['nullable', 'string', 'max:5000'],
             'account_id' => ['nullable', 'exists:chart_of_accounts,id'],
             'bank_account_id' => ['nullable', 'exists:bank_accounts,id'],
-            'payment_method' => ['nullable', 'in:cash,bank_transfer,credit_card,cheque,online,other'],
+            'payment_method' => ['nullable', 'in:cash,bank_transfer,instapay,credit_card,cheque,online,other'],
             'project_id' => ['nullable', 'exists:projects,id'],
             'cost_center_id' => ['nullable', \App\Models\Finance\CostCenter::existsRule()],
             'department_id' => ['nullable', 'exists:departments,id'],

@@ -8,6 +8,7 @@ import { useDialog } from '@/composables/useDialog'
 import DsEmptyState from '@/components/ds/DsEmptyState.vue'
 
 const props = defineProps<{
+  costCenters?: { id: number; code: string; name: string }[]
   invoice: {
     id: number
     invoice_number: string
@@ -35,6 +36,7 @@ const { t } = useI18n()
 const { showAlert } = useDialog()
 
 const form = useForm({
+  cost_center_id: (props.invoice as any).cost_center_id as number | null,
   client_id: props.invoice.client_id,
   client_name: props.invoice.client_name || '',
   client_email: props.invoice.client_email || '',
@@ -250,6 +252,14 @@ if (!form.items || form.items.length === 0)
                   clearable
                 />
               </VCol>
+              <VCol cols="12" md="6">
+                <CostCenterSelect
+                  v-model="form.cost_center_id"
+                  :centers="costCenters"
+                  :error-messages="form.errors.cost_center_id"
+                />
+              </VCol>
+
               <VCol cols="12" md="6">
                 <AppTextField v-model="form.client_name" label="اسم العميل *" :error-messages="form.errors.client_name" />
               </VCol>

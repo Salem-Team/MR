@@ -36,6 +36,14 @@ class CostCenter extends Model
             : null;
     }
 
+    /** مركز تكلفة العميل: مركز مشروعه الوحيد؛ بلا مشروع أو بأكثر من مشروع بلا مركز (لا تخمين). */
+    public static function idForClient(?int $clientId): ?int
+    {
+        $ids = $clientId ? \App\Models\Project::query()->where('client_id', $clientId)->limit(2)->pluck('id') : collect();
+
+        return $ids->count() === 1 ? static::idForProject($ids->first()) : null;
+    }
+
     /** خيارات القوائم المنسدلة: النشطة، مع المختار حالياً ولو أوقف. */
     public static function options(array $include = []): Collection
     {
@@ -56,7 +64,7 @@ class CostCenter extends Model
 
     public function isUsed(): bool
     {
-        foreach (['journal_entry_lines', 'expenses', 'custodies', 'custody_expenses'] as $table) {
+        foreach (['journal_entry_lines', 'expenses', 'custodies', 'custody_expenses', 'payments', 'invoices', 'client_file_invoice_payments'] as $table) {
             if (DB::table($table)->where('cost_center_id', $this->id)->exists()) {
                 return true;
             }

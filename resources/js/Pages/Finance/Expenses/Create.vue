@@ -57,6 +57,7 @@ const statusOptions = [
 const paymentMethodOptions = [
   { title: 'نقد', value: 'cash' },
   { title: 'تحويل بنكي', value: 'bank_transfer' },
+  { title: 'إنستاباي', value: 'instapay' },
   { title: 'بطاقة ائتمانية', value: 'credit_card' },
   { title: 'شيك', value: 'cheque' },
   { title: 'دفع إلكتروني', value: 'online' },
