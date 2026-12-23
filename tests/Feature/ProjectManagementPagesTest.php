@@ -373,4 +373,51 @@ class ProjectManagementPagesTest extends TestCase
         }
         $this->assertSame(2, $this->props('work.pm.overview', [], 'Overview')['kpis']['total']);
     }
+
+    #[Test]
+    public function imported_template_fills_the_project_pages(): void
+    {
+        $user = $this->userWith([...self::ALL, 'work.projects.create', 'work.tasks.create', 'finance.expenses.create', 'clients.view', 'leads.view']);
+        Client::create(['name' => 'عميل الاستيراد', 'email' => uniqid().'@example.com', 'status' => 'active']);
+
+        $path = tempnam(sys_get_temp_dir(), 'imp').'.xlsx';
+        $template = $this->get(route('work.projects.import-template'))->assertOk();
+        copy($template->baseResponse->getFile()->getPathname(), $path);
+        $upload = fn () => $this->from('/work/projects')->post(route('work.projects.import'), [
+            'file' => new \Illuminate\Http\UploadedFile($path, 'p.xlsx', null, null, true),
+        ]);
+
+        $upload()->assertRedirect('/work/projects')->assertSessionHasNoErrors();
+        $project = Project::where('name', 'like', 'مشروع تجريبي%')->sole();
+        $this->assertSame(3, Task::where('project_id', $project->id)->count());
+        $this->assertSame(15000.0, (float) Expense::where('project_id', $project->id)->sum('amount'));
+        $this->assertNotNull($project->client_id);
+        $this->assertSame(0, \App\Models\Finance\Invoice::where('project_id', $project->id)->count());
+        foreach (self::PAGES as [$route, $query]) {
+            $this->get(route($route, $query))->assertOk();
+        }
+
+        // الملف نفسه مرة ثانية يُرفض كله
+        $upload()->assertSessionHasErrors('file');
+        $this->assertSame(3, Task::count());
+    }
+
+    #[Test]
+    public function row_delete_stays_on_the_page_and_removes_project_files(): void
+    {
+        \Illuminate\Support\Facades\Storage::fake('public');
+        \Illuminate\Support\Facades\Storage::fake('local');
+        $user = $this->userWith([...self::ALL, 'work.projects.edit', 'work.projects.delete']);
+        $project = Project::create(['name' => 'للحذف', 'code' => 'DEL-1', 'status' => 'planning', 'start_date' => now(), 'end_date' => now()->addMonth(), 'manager_id' => $user->id]);
+        $file = ProjectAttachment::create(['project_id' => $project->id, 'filename' => 'a.pdf', 'original_filename' => 'a.pdf', 'file_path' => 'x/a.pdf', 'mime_type' => 'application/pdf', 'file_size' => 1, 'uploaded_by' => $user->id]);
+        \Illuminate\Support\Facades\Storage::disk($file->storageDisk())->put('x/a.pdf', 'x');
+        $disk = $file->storageDisk();
+
+        $this->from('/work/pm/costs')->delete(route('work.projects.attachments.destroy', [$project, $file]))->assertRedirect('/work/pm/costs');
+        $this->assertNull(ProjectAttachment::find($file->id));
+        \Illuminate\Support\Facades\Storage::disk($disk)->assertMissing('x/a.pdf');
+
+        $this->from('/work/pm/reports')->delete(route('work.projects.destroy', $project))->assertRedirect('/work/pm/reports');
+        $this->assertSoftDeleted($project);
+    }
 }

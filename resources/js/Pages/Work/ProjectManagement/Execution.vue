@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import PmRowActions from '@/components/work/PmRowActions.vue'
 import { computed, ref } from 'vue'
 import { Head, Link } from '@inertiajs/vue3'
 import DsEmptyState from '@/components/ds/DsEmptyState.vue'
@@ -25,12 +26,15 @@ const props = defineProps<{
   projectOptions?: Option[]
   assets?: Paged<{ id: number; name: string | null; tag: string | null; status: string; holder: string | null; since: string | null }>
   assignForm?: { assets: Option[]; holders: Option[] }
-  materials?: Paged<{ id: number; item: string | null; unit: string | null; quantity: number; kind: string; project: string | null; client: string | null; date: string | null }>
+  materials?: Paged<{ id: number; item: string | null; unit: string | null; quantity: number; kind: string; project: string | null; client: string | null; date: string | null; reversible: boolean }>
   canExportMovements?: boolean
   issueForm?: { projects: { id: number; name: string; client_id: number }[]; items: { id: number; name: string; unit: string | null }[] }
   suppliers?: Paged<Supplier>
   canCreateSupplier?: boolean
   canEditSupplier?: boolean
+  taskCan?: { edit: boolean; delete: boolean }
+  assetCan?: { edit: boolean; return: boolean }
+  canReverse?: boolean
 }>()
 
 const columns = ['todo', 'in_progress', 'review', 'completed']
@@ -148,16 +152,24 @@ function editSupplier(s?: Supplier) {
                 <span class="font-weight-medium">{{ TASK_STATUS[col].title }}</span>
                 <VChip size="small" :color="TASK_STATUS[col].color" variant="tonal">{{ taskCounts?.[col] ?? 0 }}</VChip>
               </div>
-              <Link v-for="t in tasks!.data.filter(t => t.status === col)" :key="t.id" :href="`/work/tasks/${t.id}`" class="d-block text-decoration-none text-high-emphasis mb-2">
-                <VCard border variant="flat" class="pa-3">
+              <VCard v-for="t in tasks!.data.filter(t => t.status === col)" :key="t.id" border variant="flat" class="mb-2">
+                <Link :href="`/work/tasks/${t.id}`" class="d-block text-decoration-none text-high-emphasis pa-3 pb-0">
                   <div class="font-weight-medium">{{ t.name }}</div>
                   <div class="text-body-2 text-medium-emphasis">{{ t.project }} — {{ t.assignee || 'غير مسند' }}</div>
                   <div v-if="t.due_date" class="d-flex align-center gap-1 text-body-2" :class="t.overdue ? 'text-error' : 'text-medium-emphasis'">
                     <VIcon :icon="t.overdue ? 'tabler-alert-triangle' : 'tabler-calendar-due'" size="16" />
                     {{ t.overdue ? 'متأخرة · ' : '' }}{{ formatDate(t.due_date) }}
                   </div>
-                </VCard>
-              </Link>
+                </Link>
+                <div class="d-flex justify-end">
+                  <PmRowActions
+                    :name="t.name"
+                    :view="`/work/tasks/${t.id}`"
+                    :edit="taskCan?.edit ? `/work/tasks/${t.id}/edit` : undefined"
+                    :remove="taskCan?.delete ? { url: `/work/tasks/${t.id}`, message: `حذف المهمة «${t.name}»؟` } : null"
+                  />
+                </div>
+              </VCard>
               <p v-if="!tasks!.data.some(t => t.status === col)" class="text-body-2 text-center text-medium-emphasis py-4 mb-0">{{ taskCounts?.[col] ? 'في صفحات أخرى' : 'لا توجد مهام' }}</p>
             </VCardText>
           </VCard>
@@ -172,10 +184,18 @@ function editSupplier(s?: Supplier) {
           <VBtn prepend-icon="tabler-plus" min-height="44" @click="assignAsset">تسليم عهدة</VBtn>
         </template>
         <VTable v-if="assets.data.length" v-mobile-cards>
-          <thead><tr><th>الأصل</th><th>الرقم</th><th>الحالة</th><th>صاحب العهدة</th><th>منذ</th></tr></thead>
+          <thead><tr><th>الأصل</th><th>الرقم</th><th>الحالة</th><th>صاحب العهدة</th><th>منذ</th><th>الإجراءات</th></tr></thead>
           <tbody>
             <tr v-for="a in assets.data" :key="a.id">
               <td>{{ a.name || '—' }}</td><td>{{ a.tag || '—' }}</td><td>{{ a.status }}</td><td>{{ a.holder || '—' }}</td><td class="text-no-wrap">{{ a.since ? formatDate(a.since) : '—' }}</td>
+              <td class="text-no-wrap">
+                <PmRowActions
+                  :name="a.name || a.tag || ''"
+                  :view="`/assets/${a.id}`"
+                  :edit="assetCan?.edit ? `/assets/${a.id}/edit` : undefined"
+                  :remove="assetCan?.return ? { url: `/assets/${a.id}/unassign`, method: 'post', label: 'إرجاع العهدة', icon: 'tabler-arrow-back-up', message: `إرجاع «${a.name || a.tag}» من عهدة ${a.holder || ''}؟` } : null"
+                />
+              </td>
             </tr>
           </tbody>
         </VTable>
@@ -196,11 +216,18 @@ function editSupplier(s?: Supplier) {
           @clear="materialSelection.selected.value = []"
         />
         <VTable v-if="materials.data.length" v-mobile-cards>
-          <thead><tr><th v-if="canExportMovements"><VCheckboxBtn :model-value="materialSelection.allSelected.value" aria-label="تحديد الصفحة" @update:model-value="materialSelection.togglePage" /></th><th>الصنف</th><th>الحركة</th><th>الكمية</th><th>المشروع</th><th>العميل</th><th>التاريخ</th></tr></thead>
+          <thead><tr><th v-if="canExportMovements"><VCheckboxBtn :model-value="materialSelection.allSelected.value" aria-label="تحديد الصفحة" @update:model-value="materialSelection.togglePage" /></th><th>الصنف</th><th>الحركة</th><th>الكمية</th><th>المشروع</th><th>العميل</th><th>التاريخ</th><th v-if="canReverse">الإجراءات</th></tr></thead>
           <tbody>
             <tr v-for="m in materials.data" :key="m.id">
               <td v-if="canExportMovements"><VCheckboxBtn :model-value="materialSelection.selected.value.includes(m.id)" :aria-label="`تحديد ${m.item}`" @update:model-value="materialSelection.toggle(m.id)" /></td>
               <td>{{ m.item || '—' }}</td><td>{{ m.kind }}</td><td class="ds-number text-no-wrap"><bdi>{{ new Intl.NumberFormat('en-US').format(m.quantity) }} {{ m.unit }}</bdi></td><td><span :class="{ 'text-medium-emphasis': !m.project }">{{ m.project || 'غير محددة المشروع' }}</span></td><td>{{ m.client || '—' }}</td><td class="text-no-wrap">{{ m.date ? formatDate(m.date) : '—' }}</td>
+              <td v-if="canReverse">
+                <PmRowActions
+                  v-if="m.reversible"
+                  :name="m.item || ''"
+                  :remove="{ url: `/inventory/warehouses/movements/${m.id}/reverse`, method: 'post', label: 'إلغاء الصرف', icon: 'tabler-arrow-back-up', message: `إلغاء صرف «${m.item}»؟ الكمية ترجع للمخزن.` }"
+                />
+              </td>
             </tr>
           </tbody>
         </VTable>

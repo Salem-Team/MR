@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import PmProjectActions from '@/components/work/PmProjectActions.vue'
+import PmRowActions from '@/components/work/PmRowActions.vue'
 import { ref } from 'vue'
 import { Head, Link } from '@inertiajs/vue3'
 import PmFormDialog from '@/components/work/PmFormDialog.vue'
@@ -21,11 +23,13 @@ const props = defineProps<{
   showEstimate?: boolean
   rows?: Paged<{ id: number; code: string; name: string; currency: string | null; contract: number | null; actual: number | null; estimate?: number | null; remaining?: number | null; spend_pct?: number | null }>
   contracts?: Paged<{ id: number; number: string | null; subject: string | null; project: string | null; value: number; currency: string | null; status: string; end_date: string | null }>
-  documents?: Paged<{ id: number; source: 'project' | 'client'; name: string; size: string; project: string | null; uploader: string | null; date: string | null; view_url: string; download_url: string }>
+  documents?: Paged<{ id: number; source: 'project' | 'client'; name: string; size: string; project: string | null; uploader: string | null; date: string | null; view_url: string; download_url: string; delete_url: string | null }>
   canCreateExpense?: boolean
   canCreateContract?: boolean
   canExport?: boolean
   canUpload?: boolean
+  projectCan?: { edit: boolean; delete: boolean }
+  contractCan?: { edit: boolean; delete: boolean }
 }>()
 
 const loading = ref(false)
@@ -118,6 +122,7 @@ function uploadDocument() {
             <th>قيمة العقد / الميزانية</th>
             <th v-if="showActual">الفعلي</th>
             <template v-if="showEstimate && showActual"><th>الفرق</th><th>نسبة الصرف</th></template>
+            <th>الإجراءات</th>
           </tr>
         </thead>
         <tbody>
@@ -142,6 +147,7 @@ function uploadDocument() {
                 <span v-else>—</span>
               </td>
             </template>
+            <td class="text-no-wrap"><PmProjectActions :id="r.id" :name="r.name" :can="projectCan" /></td>
           </tr>
         </tbody>
       </VTable>
@@ -160,7 +166,7 @@ function uploadDocument() {
         @clear="contractSelection.selected.value = []"
       />
       <VTable v-if="contracts?.data.length" v-mobile-cards>
-        <thead><tr><th v-if="canExport"><VCheckboxBtn :model-value="contractSelection.allSelected.value" aria-label="تحديد الصفحة" @update:model-value="contractSelection.togglePage" /></th><th>العقد</th><th>المشروع</th><th>القيمة</th><th>الحالة</th><th>ينتهي</th></tr></thead>
+        <thead><tr><th v-if="canExport"><VCheckboxBtn :model-value="contractSelection.allSelected.value" aria-label="تحديد الصفحة" @update:model-value="contractSelection.togglePage" /></th><th>العقد</th><th>المشروع</th><th>القيمة</th><th>الحالة</th><th>ينتهي</th><th>الإجراءات</th></tr></thead>
         <tbody>
           <tr v-for="c in contracts.data" :key="c.id" class="cursor-pointer" @click="openRow($event, `/work/contracts/${c.id}`)">
             <td v-if="canExport" @click.stop><VCheckboxBtn :model-value="contractSelection.selected.value.includes(c.id)" :aria-label="`تحديد العقد ${c.number || c.id}`" @update:model-value="contractSelection.toggle(c.id)" /></td>
@@ -172,6 +178,14 @@ function uploadDocument() {
             <td class="ds-currency text-no-wrap"><bdi dir="ltr">{{ formatAmount(c.value, c.currency) }}</bdi></td>
             <td>{{ c.status }}</td>
             <td class="text-no-wrap">{{ c.end_date ? formatDate(c.end_date) : '—' }}</td>
+            <td class="text-no-wrap">
+              <PmRowActions
+                :name="`العقد ${c.number || c.id}`"
+                :view="`/work/contracts/${c.id}`"
+                :edit="contractCan?.edit ? `/work/contracts/${c.id}/edit` : undefined"
+                :remove="contractCan?.delete ? { url: `/work/contracts/${c.id}`, message: `حذف العقد «${c.number || c.subject || c.id}»؟` } : null"
+              />
+            </td>
           </tr>
         </tbody>
       </VTable>
@@ -192,6 +206,11 @@ function uploadDocument() {
             <td>
               <VBtn icon variant="text" size="44" :href="d.view_url" target="_blank" aria-label="عرض الملف"><VIcon icon="tabler-eye" /></VBtn>
               <VBtn icon variant="text" size="44" :href="d.download_url" :download="d.source === 'client' ? d.name : undefined" aria-label="تنزيل الملف"><VIcon icon="tabler-download" /></VBtn>
+              <PmRowActions
+                v-if="d.delete_url"
+                :name="d.name"
+                :remove="{ url: d.delete_url, message: d.source === 'client' ? `حذف «${d.name}»؟ سيُحذف من صفحة العميل أيضاً.` : `حذف «${d.name}»؟` }"
+              />
             </td>
           </tr>
         </tbody>

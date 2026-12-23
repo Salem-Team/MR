@@ -885,9 +885,10 @@ class TaskController extends Controller
             );
         }
 
-        return redirect()
-            ->route('work.tasks.index')
-            ->with('success', 'تم حذف المهمة بنجاح');
+        // الحذف من صفحات «إدارة المشاريع» يرجّع لنفس الصفحة
+        $redirect = str_contains(url()->previous(), '/work/pm/') ? back() : redirect()->route('work.tasks.index');
+
+        return $redirect->with('success', 'تم حذف المهمة بنجاح');
     }
 
     /** معرفات المستخدمين المسموح تعيينهم في المهمة الفرعية — مدير الملف + فريق الملف فقط */

@@ -1,6 +1,7 @@
 <script setup lang="ts">
+import PmProjectActions from '@/components/work/PmProjectActions.vue'
 import { computed } from 'vue'
-import { Head, Link, router } from '@inertiajs/vue3'
+import { Head, router } from '@inertiajs/vue3'
 import VueApexCharts from 'vue3-apexcharts'
 import { useTheme } from 'vuetify'
 import DsEmptyState from '@/components/ds/DsEmptyState.vue'
@@ -8,6 +9,7 @@ import { PROJECT_STATUS, formatNumber } from '@/components/work/projectStatus'
 import { formatDate } from '@/utils/date'
 
 const props = defineProps<{
+  projectCan?: { edit: boolean; delete: boolean }
   kpis: { total: number; design: number; execution: number; completed: number; late: number }
   statusCounts: Record<string, number>
   performance: { avg_progress: number | null; tasks_total: number | null; tasks_completed: number | null; tasks_overdue: number | null }
@@ -121,13 +123,12 @@ const monthlyOptions = computed(() => ({
       <VCol cols="12" md="7">
         <VCard id="late-projects" class="h-100" title="المشاريع المتأخرة">
           <VList v-if="lateProjects.length" lines="two">
-            <Link v-for="p in lateProjects" :key="p.id" :href="`/work/projects/${p.id}`" class="text-decoration-none text-high-emphasis">
-              <VListItem :title="p.name" :subtitle="`${p.code} — ${p.client || 'بدون عميل'} — انتهى ${formatDate(p.end_date)}`">
-                <template #append>
-                  <VChip size="small" color="error" variant="tonal" prepend-icon="tabler-alert-triangle">متأخر · {{ p.progress }}%</VChip>
-                </template>
-              </VListItem>
-            </Link>
+            <VListItem v-for="p in lateProjects" :key="p.id" :title="p.name" :subtitle="`${p.code} — ${p.client || 'بدون عميل'} — انتهى ${formatDate(p.end_date)}`">
+              <template #append>
+                <VChip size="small" color="error" variant="tonal" prepend-icon="tabler-alert-triangle" class="me-2">متأخر · {{ p.progress }}%</VChip>
+                <PmProjectActions :id="p.id" :name="p.name" :can="projectCan" />
+              </template>
+            </VListItem>
           </VList>
           <DsEmptyState v-else icon="tabler-circle-check" title="لا توجد مشاريع متأخرة" description="يظهر هنا كل مشروع تجاوز تاريخ انتهائه ولم يكتمل." />
         </VCard>

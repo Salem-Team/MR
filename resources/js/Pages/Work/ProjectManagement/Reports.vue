@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import PmProjectActions from '@/components/work/PmProjectActions.vue'
 import { computed, reactive, ref } from 'vue'
 import { Head, Link, router } from '@inertiajs/vue3'
 import VueApexCharts from 'vue3-apexcharts'
@@ -8,6 +9,7 @@ import PmPager from '@/components/work/PmPager.vue'
 import { PROJECT_STATUS, TASK_STATUS, formatAmount, formatNumber, openRow } from '@/components/work/projectStatus'
 
 const props = defineProps<{
+  projectCan?: { edit: boolean; delete: boolean }
   filters: { project_id: number | null; status: string }
   projectOptions: { id: number; name: string }[]
   progress: { id: number; code: string; name: string; status: string; progress: number; late: boolean }[]
@@ -104,7 +106,7 @@ const taskKeys = computed(() => Object.keys(TASK_STATUS).filter(k => props.taskS
               </div>
             </VCardText>
             <VTable v-mobile-cards>
-              <thead><tr><th>المشروع</th><th>الحالة</th><th>الإنجاز</th><th>متأخر</th></tr></thead>
+              <thead><tr><th>المشروع</th><th>الحالة</th><th>الإنجاز</th><th>متأخر</th><th>الإجراءات</th></tr></thead>
               <tbody>
                 <tr v-for="p in progressPage.data" :key="p.id" class="cursor-pointer" @click="openRow($event, `/work/projects/${p.id}`)">
                   <td><Link :href="`/work/projects/${p.id}`" class="font-weight-medium">{{ p.code }} — {{ p.name }}</Link></td>
@@ -120,6 +122,7 @@ const taskKeys = computed(() => Object.keys(TASK_STATUS).filter(k => props.taskS
                       {{ p.late ? 'متأخر' : 'لا' }}
                     </span>
                   </td>
+                  <td class="text-no-wrap"><PmProjectActions :id="p.id" :name="p.name" :can="projectCan" /></td>
                 </tr>
               </tbody>
             </VTable>
@@ -138,7 +141,7 @@ const taskKeys = computed(() => Object.keys(TASK_STATUS).filter(k => props.taskS
               </div>
             </VCardText>
             <VTable v-mobile-cards>
-              <thead><tr><th>المشروع</th><th v-if="showEstimate">التكلفة التقديرية</th><th>قيمة العقد / الميزانية</th><th>الفعلي</th><th v-if="showEstimate">الفرق</th></tr></thead>
+              <thead><tr><th>المشروع</th><th v-if="showEstimate">التكلفة التقديرية</th><th>قيمة العقد / الميزانية</th><th>الفعلي</th><th v-if="showEstimate">الفرق</th><th>الإجراءات</th></tr></thead>
               <tbody>
                 <tr v-for="c in costsPage.data" :key="c.id" class="cursor-pointer" @click="openRow($event, `/work/projects/${c.id}`)">
                   <td><Link :href="`/work/projects/${c.id}`" class="font-weight-medium">{{ c.name }}</Link></td>
@@ -152,6 +155,7 @@ const taskKeys = computed(() => Object.keys(TASK_STATUS).filter(k => props.taskS
                     <VIcon v-if="(c.remaining ?? 0) < 0" icon="tabler-alert-triangle" size="16" aria-label="تجاوز" />
                     <bdi dir="ltr">{{ formatAmount(c.remaining ?? null, c.currency) }}</bdi>
                   </td>
+                  <td class="text-no-wrap"><PmProjectActions :id="c.id" :name="c.name" :can="projectCan" /></td>
                 </tr>
               </tbody>
             </VTable>

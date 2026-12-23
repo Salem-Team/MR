@@ -2,6 +2,7 @@
 import MobileFilters from '@/components/MobileFilters.vue'
 import PmSelectionBar from '@/components/work/PmSelectionBar.vue'
 import PmTabs from '@/components/work/PmTabs.vue'
+import TechnicalOfficeImportButton from '@/components/TechnicalOfficeImportButton.vue'
 import { usePmSelection } from '@/components/work/usePmList'
 import { PROJECT_STATUS, openRow } from '@/components/work/projectStatus'
 import { useBreakpoints, useDebounceFn } from '@vueuse/core'
@@ -335,6 +336,14 @@ const kpiStats = computed(() => [
               </VListItem>
             </VList>
           </VMenu>
+          <TechnicalOfficeImportButton
+            v-if="canCreate"
+            url="/work/projects/import"
+            template-url="/work/projects/import-template"
+            color="white"
+            size="small"
+            class="btn-compact"
+          />
           <VBtn
             v-if="canCreate"
             color="white"

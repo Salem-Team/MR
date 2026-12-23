@@ -918,6 +918,8 @@ Route::middleware(['auth:web', 'ensure.user.active'])->group(function () {
 
         // Projects
         Route::get('projects/export', [ProjectController::class, 'export'])->name('projects.export')->middleware('can:work.projects.export');
+        Route::get('projects/import-template', [\App\Http\Controllers\Work\ProjectImportController::class, 'template'])->name('projects.import-template')->middleware('can:work.projects.create');
+        Route::post('projects/import', [\App\Http\Controllers\Work\ProjectImportController::class, 'import'])->name('projects.import')->middleware('can:work.projects.create');
         Route::resource('projects', ProjectController::class)->except(['destroy'])->middleware('can:work.projects.view');
         Route::delete('projects/{project}', [ProjectController::class, 'destroy'])
             ->name('projects.destroy')->middleware('can:work.projects.delete');
@@ -927,6 +929,8 @@ Route::middleware(['auth:web', 'ensure.user.active'])->group(function () {
             ->name('projects.boq.estimated-cost')->middleware('can:work.projects.boq_freeze');
         Route::post('projects/{project}/attachments', [ProjectController::class, 'uploadAttachment'])
             ->name('projects.attachments.upload')->middleware('can:work.projects.edit');
+        Route::delete('projects/{project}/attachments/{attachment}', [ProjectController::class, 'destroyAttachment'])
+            ->name('projects.attachments.destroy')->middleware('can:work.projects.edit');
         Route::get('projects/{project}/attachments/{attachment}/download', [ProjectController::class, 'downloadAttachment'])
             ->name('projects.attachments.download')->middleware('can:work.projects.view');
         Route::get('projects/{project}/attachments/{attachment}/view', [ProjectController::class, 'viewAttachment'])
