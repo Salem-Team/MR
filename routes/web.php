@@ -1352,8 +1352,15 @@ Route::middleware(['auth:web', 'ensure.user.active'])->group(function () {
                 ->middlewareFor(['edit', 'update'], 'can:finance.cost_centers.edit')
                 ->middlewareFor('destroy', 'can:finance.cost_centers.delete');
 
+            Route::resource('budgets', App\Http\Controllers\Finance\BudgetController::class)->except('show')
+                ->middleware('can:finance.budgets.view')
+                ->middlewareFor(['create', 'store'], 'can:finance.budgets.create')
+                ->middlewareFor(['edit', 'update'], 'can:finance.budgets.edit')
+                ->middlewareFor('destroy', 'can:finance.budgets.delete');
+
             Route::prefix('reports')->name('reports.')->middleware('can:finance.reports.view')->group(function () {
                 Route::get('cost-centers', [App\Http\Controllers\Finance\CostCenterController::class, 'report'])->name('cost-centers');
+                Route::get('revenue', [App\Http\Controllers\Finance\RevenueReportController::class, 'index'])->name('revenue');
                 Route::get('trial-balance', [App\Http\Controllers\Finance\ReportController::class, 'trialBalance'])->name('trial-balance');
                 Route::get('general-ledger', [App\Http\Controllers\Finance\ReportController::class, 'generalLedger'])->name('general-ledger');
                 Route::get('balance-sheet', [App\Http\Controllers\Finance\ReportController::class, 'balanceSheet'])->name('balance-sheet');
