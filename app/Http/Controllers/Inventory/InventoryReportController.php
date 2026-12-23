@@ -30,6 +30,7 @@ class InventoryReportController extends Controller
         'consumption' => 'استهلاك المشاريع',
         'assets' => 'الأصول والعهد',
         'returns' => 'المرتجعات',
+        'projects' => 'حركة المشاريع',
     ];
 
     private const EXPORT_LIMIT = 10000; // shortcut: سقف صفوف التصدير، حوّله لتدفق chunked عند الحاجة لأكثر
@@ -53,6 +54,7 @@ class InventoryReportController extends Controller
                     'supplyStatuses' => [],
                     'assetStatuses' => [],
                     'returnTypes' => [],
+                    'projects' => [],
                 ],
                 'canSeePrice' => ! $request->user()->isMoneyBlind(),
                 'stats' => $this->stats($request),
@@ -72,7 +74,7 @@ class InventoryReportController extends Controller
             'reports' => self::REPORTS,
             'columns' => collect($cols)->map(fn ($t, $k) => ['title' => $t, 'key' => $k, 'sortable' => false])->values(),
             'rows' => $page,
-            'filters' => $request->only(['warehouse_id', 'search', 'low_only', 'item_id', 'from', 'to', 'status', 'supplier_id', 'assigned_to']),
+            'filters' => $request->only(['warehouse_id', 'search', 'low_only', 'item_id', 'from', 'to', 'status', 'supplier_id', 'assigned_to', 'project_id']),
             'options' => [
                 'warehouses' => Warehouse::query()->orderBy('name')->get(['id', 'name']),
                 'items' => $report === 'movement' ? $this->items()->orderBy('name')->limit(500)->get(['id', 'name']) : [],
@@ -81,6 +83,7 @@ class InventoryReportController extends Controller
                 'supplyStatuses' => ['requested' => 'مطلوب', 'ordered' => 'تم الطلب', 'received' => 'تم الاستلام', 'cancelled' => 'ملغي'],
                 'assetStatuses' => ['available' => 'متاح', 'assigned' => 'مسلّم', 'maintenance' => 'صيانة', 'out_of_order' => 'خارج الخدمة', 'broken' => 'تالف', 'retired' => 'مُخرج'],
                 'returnTypes' => ClientMaterialReturn::TYPES,
+                'projects' => $report === 'projects' ? StockMovementController::accessibleProjects($request->user())->orderBy('name')->get(['id', 'name']) : [],
             ],
             'canSeePrice' => ! $request->user()->isMoneyBlind(),
         ]);
@@ -206,6 +209,7 @@ class InventoryReportController extends Controller
             'consumption' => $this->consumption($request),
             'assets' => $this->assets($request),
             'returns' => $this->returns($request),
+            'projects' => $this->projects($request),
         };
     }
 
@@ -309,6 +313,25 @@ class InventoryReportController extends Controller
         $cols = ['date' => 'التاريخ', 'client' => 'العميل', 'item' => 'الخامة', 'quantity' => 'الكمية', 'unit' => 'الوحدة', 'type' => 'النوع', 'warehouse' => 'المخزن', 'user' => 'المستخدم', 'note' => 'ملاحظة'];
         $map = fn (Collection $c) => $c->map(fn (ClientMaterialReturn $r) => ['id' => $r->id, 'date' => $r->created_at?->format('Y-m-d'), 'client' => $r->client?->name, 'item' => $r->name,
             'quantity' => $r->quantity, 'unit' => $r->unit, 'type' => $types[$r->type] ?? $r->type, 'warehouse' => $r->warehouse?->name, 'user' => $r->user?->name, 'note' => $r->note]);
+
+        return [$q, $cols, $map];
+    }
+
+    /** تتبع المخزون بالمشروع: استلام التوريد والصرف والمرتجع وعكسها. */
+    private function projects(Request $request): array
+    {
+        $q = StockMovement::query()->with(['item' => fn ($q) => $q->withTrashed(), 'warehouse:id,name', 'project:id,name'])
+            ->whereIn('project_id', StockMovementController::accessibleProjects($request->user())->select('projects.id'))
+            ->when($request->filled('project_id'), fn ($q) => $q->where('project_id', (int) $request->project_id))
+            ->when($request->filled('from'), fn ($q) => $q->whereDate('movement_date', '>=', $request->from))
+            ->when($request->filled('to'), fn ($q) => $q->whereDate('movement_date', '<=', $request->to))
+            ->orderByDesc('movement_date')->orderByDesc('id');
+        $cols = ['number' => 'الرقم', 'date' => 'التاريخ', 'project' => 'المشروع', 'type' => 'العملية', 'item' => 'الصنف', 'quantity' => 'الكمية', 'warehouse' => 'المخزن', 'notes' => 'ملاحظة'];
+        $labels = StockMovement::typeLabels();
+        $kinds = [SupplyOrder::class => 'استلام توريد', ClientMaterialReturn::class => 'مرتجع', 'stock_movement' => 'عكس حركة'];
+        $map = fn (Collection $c) => $c->map(fn (StockMovement $m) => ['id' => $m->id, 'number' => $m->number, 'date' => $m->movement_date?->format('Y-m-d H:i'),
+            'project' => $m->project?->name, 'type' => $kinds[$m->reference_type] ?? $labels[$m->type] ?? $m->type, 'item' => $m->item?->name,
+            'quantity' => abs((int) $m->quantity), 'warehouse' => $m->warehouse?->name, 'notes' => $m->notes]);
 
         return [$q, $cols, $map];
     }

@@ -55,13 +55,13 @@ class MaterialReturnService
         return $out;
     }
 
-    public function record(int $clientId, string $name, string $unit, string $type, int $qty, ?int $warehouseId, ?string $note): ClientMaterialReturn
+    public function record(int $clientId, string $name, string $unit, string $type, int $qty, ?int $warehouseId, ?string $note, ?int $projectId = null): ClientMaterialReturn
     {
-        return DB::transaction(function () use ($clientId, $name, $unit, $type, $qty, $warehouseId, $note) {
+        return DB::transaction(function () use ($clientId, $name, $unit, $type, $qty, $warehouseId, $note, $projectId) {
             $client = $this->lockClient($clientId);
             $return = ClientMaterialReturn::create([
                 'tenant_id' => $client->tenant_id, 'client_id' => $client->id, 'name' => $name, 'unit' => $unit,
-                'type' => $type, 'quantity' => $qty, 'user_id' => auth()->id(), 'note' => $note,
+                'type' => $type, 'quantity' => $qty, 'user_id' => auth()->id(), 'note' => $note, 'project_id' => $projectId,
             ]);
             $this->apply($return, $type, $qty, $warehouseId);
 
@@ -70,9 +70,9 @@ class MaterialReturnService
     }
 
     /** التعديل = عكس تأثير العملية القديمة ثم تطبيق الجديدة (الملاحظة وحدها لا تحرك شيئاً). */
-    public function update(ClientMaterialReturn $return, string $type, int $qty, ?int $warehouseId, ?string $note): void
+    public function update(ClientMaterialReturn $return, string $type, int $qty, ?int $warehouseId, ?string $note, ?int $projectId = null): void
     {
-        DB::transaction(function () use ($return, $type, $qty, $warehouseId, $note) {
+        DB::transaction(function () use ($return, $type, $qty, $warehouseId, $note, $projectId) {
             $this->lockClient($return->client_id);
             $return = ClientMaterialReturn::whereKey($return->id)->lockForUpdate()->firstOrFail();
             $warehouseId = $type === 'returned' ? $warehouseId : null;
@@ -81,9 +81,13 @@ class MaterialReturnService
                     $this->fail('quantity', 'الخامة اتحذفت من طلب العميل، يمكن تعديل الملاحظة فقط');
                 }
                 $this->revert($return);
+                $return->project_id = $projectId;
                 $this->apply($return, $type, $qty, $warehouseId);
             }
-            $return->update(['note' => $note]);
+            $return->update(['note' => $note, 'project_id' => $projectId]);
+            if ($projectId) {
+                StockMovement::where('reference_type', ClientMaterialReturn::class)->where('reference_id', $return->id)->update(['project_id' => $projectId]);
+            }
         });
     }
 
@@ -177,7 +181,7 @@ class MaterialReturnService
         // التعديل يعكس على مشروع الحركة السابقة لنفس المرتجع
         $projectId = $qty < 0
             ? StockMovement::where('reference_type', ClientMaterialReturn::class)->where('reference_id', $return->id)->latest('id')->value('project_id')
-            : $this->projectOf($return);
+            : ($return->project_id ?? $this->projectOf($return));
         try {
             $movement = $qty > 0
                 ? $this->warehouses->addStock($item, $qty, $warehouseId, $note)

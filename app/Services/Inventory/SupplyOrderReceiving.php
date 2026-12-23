@@ -6,6 +6,7 @@ use App\Contracts\StockAvailability;
 use App\Models\ClientMaterial;
 use App\Models\InventoryItem;
 use App\Models\ModuleSetting;
+use App\Models\Project;
 use App\Models\StockMovement;
 use App\Models\SupplyOrder;
 use App\Models\Warehouse;
@@ -33,6 +34,9 @@ class SupplyOrderReceiving
             }
             $default = null;
             $amount = 0.0;
+            // مشروع الاستلام: المحدد على الأمر، وإلا مشروع العميل الوحيد
+            $projects = Project::withoutGlobalScopes()->where('client_id', $order->client_id)->whereNull('deleted_at')->limit(2)->pluck('id');
+            $projectId = $order->project_id ?? ($projects->count() === 1 ? $projects->first() : null);
 
             foreach ($order->materials()->get() as $m) {
                 // تدخل مخزن الخامة المختار، وإلا مخزن الاستلام الافتراضي.
@@ -43,7 +47,7 @@ class SupplyOrderReceiving
                     ?? InventoryItem::create(['warehouse_id' => $warehouse->id, 'name' => trim($m->name), 'unit' => trim($m->unit), 'quantity' => 0]);
                 $movement = $this->warehouses->addStock($item, $qty, $warehouse->id, "استلام أمر التوريد {$order->number}");
                 $amount += app(InventoryPostingService::class)->value($item, $qty);
-                $movement->forceFill(['reference_type' => SupplyOrder::class, 'reference_id' => $order->id, 'tenant_id' => $movement->tenant_id ?? $order->tenant_id])->save();
+                $movement->forceFill(['reference_type' => SupplyOrder::class, 'reference_id' => $order->id, 'project_id' => $projectId, 'tenant_id' => $movement->tenant_id ?? $order->tenant_id])->save();
             }
 
             app(InventoryPostingService::class)->postReceipt($order, $amount); // يرمي لو حساب المخزون/الموردين ناقص فيتراجع الاستلام كله

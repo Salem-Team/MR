@@ -11,7 +11,7 @@ class SupplyOrder extends Model
 {
     use BelongsToTenant;
 
-    protected $fillable = ['tenant_id', 'client_id', 'supplier_id', 'notes', 'number', 'status', 'requested_by', 'requested_at', 'received_at'];
+    protected $fillable = ['tenant_id', 'project_id', 'client_id', 'supplier_id', 'notes', 'number', 'status', 'requested_by', 'requested_at', 'received_at'];
 
     protected $casts = ['requested_at' => 'datetime', 'received_at' => 'datetime'];
 
