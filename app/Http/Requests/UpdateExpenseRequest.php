@@ -20,7 +20,9 @@ class UpdateExpenseRequest extends BaseFormRequest
     public function rules(): array
     {
         return [
-            'category' => ['required', 'string', 'max:255'],
+            // الفئة المحفوظة تبقى صالحة ولو تغيرت المقايسة بعدها
+            'category' => ['required', 'string', 'max:255', ...($this->input('category') === $this->route('expense')?->category
+                ? [] : [\App\Models\Project::boqCategoryRule($this->input('project_id'))])],
             'description' => ['required', 'string', 'max:5000'],
             'amount' => ['required', 'numeric', 'min:0'],
             'currency' => ['required', 'string', 'in:EGP,USD,EUR,GBP'],
