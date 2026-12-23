@@ -26,6 +26,11 @@ class CustodyReportExportTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
+        // حفظ المستندات المحاسبية يتطلب فترة مفتوحة
+        \App\Models\Finance\FiscalPeriod::create([
+            'period_name' => 'FY', 'start_date' => now()->subYears(2), 'end_date' => now()->addYear(),
+            'fiscal_year' => (int) now()->year, 'period_number' => 1, 'status' => 'Open',
+        ]);
         $this->seed(UserSeeder::class);
         $this->seed(RolesAndPermissionsSeeder::class);
         Cache::forget('app_permission_slugs');

@@ -140,6 +140,15 @@ class AccountingWorkflowTest extends TestCase
     public function custody_approval_creates_journal_entry_when_listener_runs(): void
     {
         $employee = User::factory()->create();
+        FiscalPeriod::create([
+            'period_name' => 'Period '.now()->format('Y-m'),
+            'start_date' => now()->startOfMonth(),
+            'end_date' => now()->endOfMonth(),
+            'fiscal_year' => (int) now()->year,
+            'period_number' => 12,
+            'status' => 'Open',
+        ]);
+
         $custody = Custody::create([
             'code' => 'CUST-'.now()->year.'-0001',
             'amount' => 5000,
@@ -149,15 +158,6 @@ class AccountingWorkflowTest extends TestCase
             'admin_approved_by' => $this->user->id,
             'admin_approved_at' => now(),
             'created_by' => $this->user->id,
-        ]);
-
-        FiscalPeriod::create([
-            'period_name' => 'Period '.now()->format('Y-m'),
-            'start_date' => now()->startOfMonth(),
-            'end_date' => now()->endOfMonth(),
-            'fiscal_year' => (int) now()->year,
-            'period_number' => 12,
-            'status' => 'Open',
         ]);
 
         $service = app(\App\Services\Finance\JournalEntryService::class);

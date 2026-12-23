@@ -69,6 +69,10 @@ class FinanceReportQueuedExportAccessTest extends TestCase
             'status' => Client::STATUS_ACTIVE,
         ]);
 
+        \App\Models\Finance\FiscalPeriod::create([
+            'period_name' => '2026-01', 'start_date' => '2026-01-01', 'end_date' => '2026-01-31',
+            'fiscal_year' => 2026, 'period_number' => 1, 'status' => 'Open',
+        ]);
         Invoice::create([
             'client_id' => $client->id,
             'client_name' => $client->name,

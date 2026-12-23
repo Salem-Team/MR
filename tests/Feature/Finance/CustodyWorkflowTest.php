@@ -27,6 +27,11 @@ class CustodyWorkflowTest extends TestCase
         $this->seed(UserSeeder::class);
         $this->seed(RolesAndPermissionsSeeder::class);
         Cache::forget('app_permission_slugs');
+        // حفظ العهدة المعتمدة يتطلب فترة محاسبية مفتوحة
+        \App\Models\Finance\FiscalPeriod::create([
+            'period_name' => 'FY', 'start_date' => now()->subYear(), 'end_date' => now()->addYear(),
+            'fiscal_year' => (int) now()->year, 'period_number' => 1, 'status' => 'Open',
+        ]);
 
         $this->superadmin = User::where('email', 'superadmin@admin.com')->first();
         $this->assertNotNull($this->superadmin, 'Superadmin must exist');
