@@ -138,11 +138,16 @@ class ChartOfAccountController extends Controller
     public function show(ChartOfAccount $chartOfAccount): InertiaResponse
     {
         $this->authorize('finance.chart_of_accounts.view');
-        $chartOfAccount->load(['parent', 'children', 'journalEntryLines.journalEntry']);
+        $chartOfAccount->load(['parent', 'children']);
+
+        // قيود بلا مستأجر (قديمة/من الخلفية) يخفيها النطاق فتصبح العلاقة null؛ قيود مستأجر آخر تُستبعد
+        $visible = fn ($q) => $q->withoutGlobalScope('tenant')->where(fn ($w) => $w
+            ->whereNull('tenant_id')->orWhere('tenant_id', $chartOfAccount->tenant_id));
+        $lines = fn () => $chartOfAccount->journalEntryLines()->whereHas('journalEntry', $visible);
 
         // Get recent transactions
-        $recentTransactions = $chartOfAccount->journalEntryLines()
-            ->with(['journalEntry', 'account'])
+        $recentTransactions = $lines()
+            ->with(['journalEntry' => $visible])
             ->orderBy('created_at', 'desc')
             ->limit(10)
             ->get();
@@ -150,8 +155,8 @@ class ChartOfAccountController extends Controller
         // Calculate balance summary
         $balanceSummary = [
             'opening_balance' => $chartOfAccount->opening_balance,
-            'total_debits' => $chartOfAccount->journalEntryLines()->sum('debit_amount'),
-            'total_credits' => $chartOfAccount->journalEntryLines()->sum('credit_amount'),
+            'total_debits' => $lines()->sum('debit_amount'),
+            'total_credits' => $lines()->sum('credit_amount'),
             'current_balance' => $chartOfAccount->current_balance,
         ];
 
