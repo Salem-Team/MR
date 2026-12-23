@@ -109,6 +109,11 @@ class KpiCalculationServiceTest extends TestCase
         $user = User::where('email', 'admin@demo.com')->firstOrFail();
         $this->actingAs($user);
         $tenantId = $user->tenant_id;
+        // حفظ الفاتورة والمصروف يتطلب فترة محاسبية مفتوحة
+        \App\Models\Finance\FiscalPeriod::create([
+            'period_name' => 'FY', 'start_date' => '2026-01-01', 'end_date' => '2026-12-31',
+            'fiscal_year' => 2026, 'period_number' => 1, 'status' => 'Open',
+        ]);
 
         $client = Client::create([
             'tenant_id' => $tenantId,

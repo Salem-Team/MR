@@ -44,6 +44,11 @@ class AllExportEndpointsSmokeTest extends TestCase
             'status' => Client::STATUS_ACTIVE,
         ]);
 
+        // حفظ الفاتورة يتطلب فترة محاسبية مفتوحة
+        \App\Models\Finance\FiscalPeriod::create([
+            'period_name' => 'FY', 'start_date' => '2026-01-01', 'end_date' => '2026-12-31',
+            'fiscal_year' => 2026, 'period_number' => 1, 'status' => 'Open',
+        ]);
         $this->invoice = Invoice::create([
             'tenant_id' => 1,
             'client_id' => $this->client->id,
