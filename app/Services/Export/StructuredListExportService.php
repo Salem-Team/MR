@@ -511,7 +511,8 @@ class StructuredListExportService
     /** «تصدير المحدد»: ids=1,2,3 يضيّق النتيجة ولا يوسّع ما يراه المستخدم. */
     private function onlySelected($query): void
     {
-        if (! empty($this->params['ids'])) {
+        // '0' ليست فارغة: تحديد لا يطابق شيئاً يصدّر لا شيء لا كل شيء
+        if (filled($this->params['ids'] ?? null)) {
             $query->whereKey(array_map('intval', explode(',', (string) $this->params['ids'])));
         }
     }

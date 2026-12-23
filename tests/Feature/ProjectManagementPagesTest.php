@@ -295,7 +295,7 @@ class ProjectManagementPagesTest extends TestCase
         $this->assertFalse($this->props('work.pm.costs', ['tab' => 'costs'], 'Costs')['canCreateExpense']);
         $this->assertFalse($this->props('work.pm.costs', ['tab' => 'documents'], 'Costs')['canUpload']);
 
-        $this->userWith([...self::ALL, 'work.tasks.create', 'warehouses.movements.create', 'assets.main.assign', 'finance.expenses.create', 'work.projects.edit']);
+        $this->userWith([...self::ALL, 'work.tasks.create', 'warehouses.movements.create', 'assets.main.assign', 'finance.expenses.create', 'work.projects.edit', 'finance.dashboard.view', 'warehouses.main.view']);
         $this->assertNotEmpty($this->props('work.pm.execution', ['tab' => 'tasks'], 'Execution')['taskProjects']);
         $resources = $this->props('work.pm.execution', ['tab' => 'resources'], 'Execution');
         $this->assertNotEmpty($resources['issueForm']['items']);
@@ -307,7 +307,7 @@ class ProjectManagementPagesTest extends TestCase
     #[Test]
     public function dialog_saves_stay_on_the_page(): void
     {
-        $user = $this->userWith([...self::ALL, 'work.tasks.create', 'warehouses.movements.create', 'finance.expenses.create']);
+        $user = $this->userWith([...self::ALL, 'work.tasks.create', 'warehouses.movements.create', 'finance.expenses.create', 'finance.dashboard.view', 'warehouses.main.view']);
         [, $plain] = $this->data($user);
         $from = route('work.pm.execution', ['tab' => 'tasks']);
 
@@ -323,15 +323,15 @@ class ProjectManagementPagesTest extends TestCase
     #[Test]
     public function export_selected_keeps_only_the_chosen_rows(): void
     {
-        $user = $this->userWith([...self::ALL, 'work.projects.export', 'work.contracts.export']);
+        $user = $this->userWith([...self::ALL, 'work.projects.export', 'work.contracts.export', 'warehouses.main.view']);
         [$linked, $plain] = $this->data($user);
 
-        $csv = $this->get(route('work.projects.export', ['format' => 'csv', 'ids' => (string) $plain->id]))->assertOk()->streamedContent();
+        $csv = $this->get(route('work.projects.export', ['format' => 'csv', 'ids' => (string) $plain->id]))->assertOk()->getContent();
         $this->assertStringContainsString($plain->name, $csv);
         $this->assertStringNotContainsString($linked->code, $csv);
 
-        $csv = $this->get(route('work.contracts.export', ['format' => 'csv', 'ids' => '0']))->assertOk()->streamedContent();
-        $this->assertStringNotContainsString('CNT-PM-', $csv);
+        // تحديد لا يطابق شيئاً: «لا توجد بيانات» لا تصدير الكل
+        $this->get(route('work.contracts.export', ['format' => 'csv', 'ids' => '0']))->assertRedirect()->assertSessionHas('error');
 
         Supplier::create(['name' => 'مورد آخر', 'status' => 'active']);
         \Maatwebsite\Excel\Facades\Excel::fake();

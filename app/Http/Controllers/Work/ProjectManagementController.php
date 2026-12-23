@@ -188,7 +188,9 @@ class ProjectManagementController extends Controller
                         'client' => $m->client?->company ?: $m->client?->name,
                         'date' => $m->movement_date?->toDateString(),
                     ]);
-                if ($user->can('warehouses.movements.create')) {
+                // مسارا الصرف والتصدير داخل مجموعة تشترط عرض المخازن
+                $data['canExportMovements'] = $user->can('warehouses.main.view');
+                if ($user->can('warehouses.main.view') && $user->can('warehouses.movements.create')) {
                     $data['issueForm'] = [
                         'projects' => $projects->whereNotNull('client_id')
                             ->map(fn (Project $p) => ['id' => $p->id, 'name' => $p->name, 'client_id' => $p->client_id])->values(),
@@ -242,7 +244,8 @@ class ProjectManagementController extends Controller
         if ($tab === 'costs') {
             $page = $this->paginate($selected->values(), $request);
             $data['rows'] = $page->setCollection($this->costRows(collect($page->items()), $user))->withQueryString();
-            $data['canCreateExpense'] = $user->can('finance.expenses.view') && $user->can('finance.expenses.create');
+            // مجموعة مسارات المالية تشترط لوحة المالية أيضاً
+            $data['canCreateExpense'] = $user->can('finance.dashboard.view') && $user->can('finance.expenses.view') && $user->can('finance.expenses.create');
             $data['showEstimate'] = $user->canBoq('view');
             $data['showActual'] = $user->can('finance.expenses.view');
         }
