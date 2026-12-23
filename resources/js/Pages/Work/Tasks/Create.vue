@@ -143,7 +143,7 @@ applyTaskDefaults()
 const noProjects = computed(() => props.projects.length === 0)
 const projectCreateHref = computed(() => {
   const c = props.preselected_client_id
-  return c ? `/work/projects/create?client_id=${c}` : '/work/projects/create'
+  return c ? `/projects/create?client_id=${c}` : '/projects/create'
 })
 
 /** ملخص حي للمهمة — يتحدّث مع كل اختيار */
@@ -203,7 +203,7 @@ const summaryRows = computed(() => [
             <VBtn color="primary" :href="projectCreateHref" prepend-icon="tabler-folder-plus">
               إنشاء مشروع
             </VBtn>
-            <VBtn variant="tonal" href="/work/projects" prepend-icon="tabler-folders">
+            <VBtn variant="tonal" href="/projects" prepend-icon="tabler-folders">
               قائمة المشاريع
             </VBtn>
           </div>

@@ -604,7 +604,7 @@ class ContractController extends Controller
         DB::transaction(fn () => $contract->delete());
 
         // الحذف من صفحات «إدارة المشاريع» يرجّع لنفس الصفحة
-        $redirect = str_contains(url()->previous(), '/work/pm/') ? back() : redirect()->route('work.contracts.index');
+        $redirect = ProjectManagementController::isPmPage(url()->previous()) ? back() : redirect()->route('work.contracts.index');
 
         return $redirect->with('success', 'تم حذف العقد بنجاح');
     }

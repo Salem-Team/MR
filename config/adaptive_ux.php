@@ -32,37 +32,37 @@ return [
         ],
         'employee' => [
             ['path' => '/work/tasks', 'boost' => 14, 'permission' => 'work.tasks.view'],
-            ['path' => '/work/projects', 'boost' => 12, 'permission' => 'work.projects.view'],
+            ['path' => '/projects', 'boost' => 12, 'permission' => 'work.projects.view'],
             ['path' => '/hr/attendance', 'boost' => 10, 'permission' => 'hr.attendance.view'],
             ['path' => '/calendar', 'boost' => 6, 'permission' => null],
         ],
         'staff' => [
             ['path' => '/work/tasks', 'boost' => 14, 'permission' => 'work.tasks.view'],
-            ['path' => '/work/projects', 'boost' => 12, 'permission' => 'work.projects.view'],
+            ['path' => '/projects', 'boost' => 12, 'permission' => 'work.projects.view'],
             ['path' => '/leads', 'boost' => 8, 'permission' => 'clients.view'],
             ['path' => '/calendar', 'boost' => 6, 'permission' => null],
         ],
         'manager' => [
-            ['path' => '/work/projects', 'boost' => 12, 'permission' => 'work.projects.view'],
+            ['path' => '/projects', 'boost' => 12, 'permission' => 'work.projects.view'],
             ['path' => '/hr/employees', 'boost' => 10, 'permission' => 'hr.employees.view'],
             ['path' => '/work/tasks', 'boost' => 10, 'permission' => 'work.tasks.view'],
             ['path' => '/tickets', 'boost' => 6, 'permission' => 'tickets.view'],
         ],
         'admin' => [
             ['path' => '/leads', 'boost' => 10, 'permission' => 'clients.view'],
-            ['path' => '/work/projects', 'boost' => 10, 'permission' => 'work.projects.view'],
+            ['path' => '/projects', 'boost' => 10, 'permission' => 'work.projects.view'],
             ['path' => '/finance/invoices', 'boost' => 8, 'permission' => 'finance.invoices.view'],
         ],
         'superadmin' => [
             ['path' => '/observability', 'boost' => 6, 'permission' => null],
-            ['path' => '/work/projects', 'boost' => 12, 'permission' => 'work.projects.view'],
+            ['path' => '/projects', 'boost' => 12, 'permission' => 'work.projects.view'],
         ],
         'client' => [
             ['path' => '/tickets', 'boost' => 10, 'permission' => 'tickets.view'],
             ['path' => '/calendar', 'boost' => 6, 'permission' => null],
         ],
         'partner' => [
-            ['path' => '/work/projects', 'boost' => 10, 'permission' => 'work.projects.view'],
+            ['path' => '/projects', 'boost' => 10, 'permission' => 'work.projects.view'],
             ['path' => '/tickets', 'boost' => 8, 'permission' => 'tickets.view'],
         ],
     ],
@@ -73,7 +73,7 @@ return [
      */
     'path_labels' => [
         '/dashboard' => 'لوحة التحكم',
-        '/work/projects' => 'المشاريع',
+        '/projects' => 'المشاريع',
         '/work/tasks' => 'المهام',
         '/work/tasks/kanban' => 'لوحة المهام',
         '/leads' => 'العملاء',

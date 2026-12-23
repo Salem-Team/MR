@@ -27,7 +27,7 @@ const statusItems = [{ title: 'كل الحالات', value: '' }, ...Object.entr
 const loading = ref(false)
 
 function apply() {
-  router.get('/work/pm/reports', { project_id: f.project_id || undefined, status: f.status || undefined }, { preserveState: true, preserveScroll: true, onStart: () => { loading.value = true }, onFinish: () => { loading.value = false } })
+  router.get('/projects/reports', { project_id: f.project_id || undefined, status: f.status || undefined }, { preserveState: true, preserveScroll: true, onStart: () => { loading.value = true }, onFinish: () => { loading.value = false } })
 }
 
 const bar = (categories: string[], palette: string[], suffix = '') => ({
@@ -108,8 +108,8 @@ const taskKeys = computed(() => Object.keys(TASK_STATUS).filter(k => props.taskS
             <VTable v-mobile-cards>
               <thead><tr><th>المشروع</th><th>الحالة</th><th>الإنجاز</th><th>متأخر</th><th>الإجراءات</th></tr></thead>
               <tbody>
-                <tr v-for="p in progressPage.data" :key="p.id" class="cursor-pointer" @click="openRow($event, `/work/projects/${p.id}`)">
-                  <td><Link :href="`/work/projects/${p.id}`" class="font-weight-medium">{{ p.code }} — {{ p.name }}</Link></td>
+                <tr v-for="p in progressPage.data" :key="p.id" class="cursor-pointer" @click="openRow($event, `/projects/${p.id}`)">
+                  <td><Link :href="`/projects/${p.id}`" class="font-weight-medium">{{ p.code }} — {{ p.name }}</Link></td>
                   <td>
                     <VChip size="small" variant="tonal" :color="PROJECT_STATUS[p.status]?.color" :prepend-icon="PROJECT_STATUS[p.status]?.icon">
                       {{ PROJECT_STATUS[p.status]?.title || p.status }}
@@ -143,8 +143,8 @@ const taskKeys = computed(() => Object.keys(TASK_STATUS).filter(k => props.taskS
             <VTable v-mobile-cards>
               <thead><tr><th>المشروع</th><th v-if="showEstimate">التكلفة التقديرية</th><th>قيمة العقد / الميزانية</th><th>الفعلي</th><th v-if="showEstimate">الفرق</th><th>الإجراءات</th></tr></thead>
               <tbody>
-                <tr v-for="c in costsPage.data" :key="c.id" class="cursor-pointer" @click="openRow($event, `/work/projects/${c.id}`)">
-                  <td><Link :href="`/work/projects/${c.id}`" class="font-weight-medium">{{ c.name }}</Link></td>
+                <tr v-for="c in costsPage.data" :key="c.id" class="cursor-pointer" @click="openRow($event, `/projects/${c.id}`)">
+                  <td><Link :href="`/projects/${c.id}`" class="font-weight-medium">{{ c.name }}</Link></td>
                   <td v-if="showEstimate" class="ds-currency text-no-wrap">
                     <span v-if="c.estimate === null" class="text-medium-emphasis">لم تُحدد</span>
                     <bdi v-else dir="ltr">{{ formatAmount(c.estimate ?? null, c.currency) }}</bdi>

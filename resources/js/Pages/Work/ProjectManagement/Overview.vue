@@ -21,10 +21,10 @@ const props = defineProps<{
 const theme = useTheme()
 
 const cards = computed(() => [
-  { title: 'إجمالي المشاريع', value: props.kpis.total, icon: 'tabler-briefcase', color: 'primary', href: '/work/projects' },
-  { title: 'قيد التصميم / التخطيط', value: props.kpis.design, icon: 'tabler-ruler-measure', color: 'info', href: '/work/pm/reports?status=planning' },
-  { title: 'قيد التنفيذ', value: props.kpis.execution, icon: 'tabler-tools', color: 'warning', href: '/work/pm/reports?status=in_progress' },
-  { title: 'مكتملة', value: props.kpis.completed, icon: 'tabler-circle-check', color: 'success', href: '/work/pm/reports?status=completed' },
+  { title: 'إجمالي المشاريع', value: props.kpis.total, icon: 'tabler-briefcase', color: 'primary', href: '/projects' },
+  { title: 'قيد التصميم / التخطيط', value: props.kpis.design, icon: 'tabler-ruler-measure', color: 'info', href: '/projects/reports?status=planning' },
+  { title: 'قيد التنفيذ', value: props.kpis.execution, icon: 'tabler-tools', color: 'warning', href: '/projects/reports?status=in_progress' },
+  { title: 'مكتملة', value: props.kpis.completed, icon: 'tabler-circle-check', color: 'success', href: '/projects/reports?status=completed' },
   { title: 'متأخرة', value: props.kpis.late, icon: 'tabler-alert-triangle', color: 'error', href: '#late-projects' },
 ])
 
@@ -69,7 +69,7 @@ const monthlyOptions = computed(() => ({
   <div class="page-content-theme" dir="rtl">
     <AppPageHeader title="نظرة عامة على المشاريع" icon="tabler-layout-dashboard">
       <template v-if="canCreate" #actions>
-        <VBtn href="/work/projects/create" prepend-icon="tabler-plus" min-height="44">مشروع جديد</VBtn>
+        <VBtn href="/projects/create" prepend-icon="tabler-plus" min-height="44">مشروع جديد</VBtn>
       </template>
     </AppPageHeader>
 

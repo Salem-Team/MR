@@ -71,7 +71,7 @@ function addExpense() {
 function uploadDocument() {
   dialog.value = {
     title: 'رفع مستند',
-    url: d => `/work/projects/${d.project_id}/attachments`,
+    url: d => `/projects/${d.project_id}/attachments`,
     fields: [
       projectField(),
       { key: 'file', label: 'الملف', type: 'file', required: true, hint: 'PDF أو صورة أو Word أو Excel حتى 10 ميجابايت' },
@@ -126,9 +126,9 @@ function uploadDocument() {
           </tr>
         </thead>
         <tbody>
-          <tr v-for="r in rows.data" :key="r.id" class="cursor-pointer" @click="openRow($event, `/work/projects/${r.id}`)">
+          <tr v-for="r in rows.data" :key="r.id" class="cursor-pointer" @click="openRow($event, `/projects/${r.id}`)">
             <td class="py-2">
-              <Link :href="`/work/projects/${r.id}`" class="font-weight-medium">{{ r.name }}</Link>
+              <Link :href="`/projects/${r.id}`" class="font-weight-medium">{{ r.name }}</Link>
               <div class="text-body-2 text-medium-emphasis">{{ r.code }}</div>
             </td>
             <td v-if="showEstimate" class="ds-currency text-no-wrap">

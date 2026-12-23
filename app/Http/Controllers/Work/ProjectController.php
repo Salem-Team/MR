@@ -742,7 +742,7 @@ class ProjectController extends Controller
         Cache::forget('projects_index_stats_'.auth()->id());
 
         // الحذف من صفحات «إدارة المشاريع» يرجّع لنفس الصفحة
-        $redirect = str_contains(url()->previous(), '/work/pm/') ? back() : redirect()->route('work.projects.index');
+        $redirect = ProjectManagementController::isPmPage(url()->previous()) ? back() : redirect()->route('work.projects.index');
 
         return $redirect->with('success', 'تم حذف المشروع بنجاح');
     }

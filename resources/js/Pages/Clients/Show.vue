@@ -270,7 +270,7 @@ const taskCreateHref = computed(() => {
   return `/work/tasks/create?${q.toString()}`
 })
 
-const projectCreateHref = computed(() => `/work/projects/create?client_id=${props.client.id}`)
+const projectCreateHref = computed(() => `/projects/create?client_id=${props.client.id}`)
 
 const quoteCreateHref = computed(() => `/finance/price-quotes/create?client_id=${props.client.id}`)
 const quoteListHref = computed(() => `/finance/price-quotes?client_id=${props.client.id}`)
@@ -563,7 +563,7 @@ async function deleteTask(taskId: number) {
 
 async function deleteProject(projectId: number) {
   if (await showConfirmDelete('هل أنت متأكد من حذف هذا المشروع؟')) {
-    router.delete(`/work/projects/${projectId}`, {
+    router.delete(`/projects/${projectId}`, {
       preserveScroll: true,
       onSuccess: () => {
         router.reload({ only: ['projects', 'stats'] })

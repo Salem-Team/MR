@@ -880,37 +880,19 @@ Route::middleware(['auth:web', 'ensure.user.active'])->group(function () {
             ->name('force-delete')->middleware('can:clients.delete');
     });
 
-    // Work Module
-    Route::prefix('work')->name('work.')->group(function () {
-        // Contracts
-        Route::get('contracts/export', [ContractController::class, 'export'])->name('contracts.export')->middleware('can:work.contracts.export');
-        Route::resource('contracts', ContractController::class)->middleware('can:work.contracts.view');
-        // Specific contract actions should follow the resource if they are not covered, but resource covers index, create, store, show, edit, update, destroy
-        // We need to apply more granular middleware to specific resource actions if we want, but let's at least protect the base.
-        // For resource, we can pass an array of middleware
+    // إدارة المشاريع: خارج «إدارة العمل»، وأسماء المسارات ثابتة (work.*)
+    Route::get('work/{legacy}', function (\Illuminate\Http\Request $request, string $legacy) {
+        $path = preg_replace(['#^pm/projects#', '#^pm$#', '#^pm/#', '#^projects#'], ['projects/phases', 'projects/overview', 'projects/', 'projects'], $legacy);
+        $query = $request->getQueryString();
 
-        Route::post('contracts/{contract}/attachments', [ContractController::class, 'uploadAttachment'])->name('contracts.attachments.upload')->middleware('can:work.contracts.edit');
-        Route::delete('contracts/{contract}/attachments/{attachment}', [ContractController::class, 'deleteAttachment'])->name('contracts.attachments.delete')->middleware('can:work.contracts.edit');
-        Route::get('contracts/{contract}/attachments/{attachment}/download', [ContractController::class, 'downloadAttachment'])->name('contracts.attachments.download')->middleware('can:work.contracts.view');
-        Route::get('contracts/{contract}/attachments/{attachment}/view', [ContractController::class, 'viewAttachment'])->name('contracts.attachments.view')->middleware('can:work.contracts.view');
+        return redirect('/'.$path.($query ? '?'.$query : ''), 301);
+    })->where('legacy', '(pm|projects)(/.*)?');
 
-        // Contract quick actions
-        Route::get('contracts/{contract}/print', [ContractController::class, 'print'])->name('contracts.print')->middleware('can:work.contracts.view');
-        Route::post('contracts/{contract}/send-email', [ContractController::class, 'sendEmail'])->name('contracts.send-email')->middleware('can:work.contracts.edit');
-        Route::get('contracts/{contract}/activities', [ContractController::class, 'activities'])->name('contracts.activities')->middleware('can:work.contracts.view');
-        Route::put('contracts/{contract}/payment-schedule', [ContractController::class, 'replacePaymentSchedule'])
-            ->name('contracts.payment-schedule.replace')
-            ->middleware('can:work.contracts.edit');
-
-        Route::post('contracts/{contract}/activate', [ContractController::class, 'activate'])
-            ->name('contracts.activate')->middleware('can:work.contracts.edit');
-        Route::post('contracts/{contract}/open-project', [ContractController::class, 'openProject'])
-            ->name('contracts.open-project')->middleware(['can:work.projects.create', 'can:work.contracts.view']);
-
+    Route::name('work.')->group(function () {
         // إدارة المشاريع (صفحات قراءة)
-        Route::prefix('pm')->name('pm.')->middleware('can:work.projects.view')->controller(\App\Http\Controllers\Work\ProjectManagementController::class)->group(function () {
-            Route::get('/', 'overview')->name('overview');
-            Route::get('projects', 'board')->name('projects');
+        Route::prefix('projects')->name('pm.')->middleware('can:work.projects.view')->controller(\App\Http\Controllers\Work\ProjectManagementController::class)->group(function () {
+            Route::get('overview', 'overview')->name('overview');
+            Route::get('phases', 'board')->name('projects');
             Route::get('execution', 'execution')->name('execution');
             Route::get('costs', 'costs')->name('costs');
             Route::get('reports', 'reports')->name('reports');
@@ -945,6 +927,34 @@ Route::middleware(['auth:web', 'ensure.user.active'])->group(function () {
             Route::post('state', [ProjectChatController::class, 'state'])->name('state');
             Route::post('typing', [ProjectChatController::class, 'typing'])->name('typing');
         });
+    });
+
+    // Work Module
+    Route::prefix('work')->name('work.')->group(function () {
+        // Contracts
+        Route::get('contracts/export', [ContractController::class, 'export'])->name('contracts.export')->middleware('can:work.contracts.export');
+        Route::resource('contracts', ContractController::class)->middleware('can:work.contracts.view');
+        // Specific contract actions should follow the resource if they are not covered, but resource covers index, create, store, show, edit, update, destroy
+        // We need to apply more granular middleware to specific resource actions if we want, but let's at least protect the base.
+        // For resource, we can pass an array of middleware
+
+        Route::post('contracts/{contract}/attachments', [ContractController::class, 'uploadAttachment'])->name('contracts.attachments.upload')->middleware('can:work.contracts.edit');
+        Route::delete('contracts/{contract}/attachments/{attachment}', [ContractController::class, 'deleteAttachment'])->name('contracts.attachments.delete')->middleware('can:work.contracts.edit');
+        Route::get('contracts/{contract}/attachments/{attachment}/download', [ContractController::class, 'downloadAttachment'])->name('contracts.attachments.download')->middleware('can:work.contracts.view');
+        Route::get('contracts/{contract}/attachments/{attachment}/view', [ContractController::class, 'viewAttachment'])->name('contracts.attachments.view')->middleware('can:work.contracts.view');
+
+        // Contract quick actions
+        Route::get('contracts/{contract}/print', [ContractController::class, 'print'])->name('contracts.print')->middleware('can:work.contracts.view');
+        Route::post('contracts/{contract}/send-email', [ContractController::class, 'sendEmail'])->name('contracts.send-email')->middleware('can:work.contracts.edit');
+        Route::get('contracts/{contract}/activities', [ContractController::class, 'activities'])->name('contracts.activities')->middleware('can:work.contracts.view');
+        Route::put('contracts/{contract}/payment-schedule', [ContractController::class, 'replacePaymentSchedule'])
+            ->name('contracts.payment-schedule.replace')
+            ->middleware('can:work.contracts.edit');
+
+        Route::post('contracts/{contract}/activate', [ContractController::class, 'activate'])
+            ->name('contracts.activate')->middleware('can:work.contracts.edit');
+        Route::post('contracts/{contract}/open-project', [ContractController::class, 'openProject'])
+            ->name('contracts.open-project')->middleware(['can:work.projects.create', 'can:work.contracts.view']);
 
         // Tasks
         Route::get('tasks/kanban', [TaskController::class, 'kanban'])->name('tasks.kanban')->middleware('can:work.tasks.view');

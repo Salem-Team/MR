@@ -79,7 +79,7 @@ class WebRoutingTest extends TestCase
         $user = User::where('email', 'admin@demo.com')->first();
         $this->actingAs($user);
 
-        $response = $this->get(route('unauthorized', ['intended' => '/work/projects']));
+        $response = $this->get(route('unauthorized', ['intended' => '/projects']));
         $response->assertSuccessful();
         $this->assertNotEmpty($response->getContent());
     }
@@ -89,7 +89,7 @@ class WebRoutingTest extends TestCase
         $user = User::where('email', 'admin@demo.com')->first();
         $this->actingAs($user);
 
-        $response = $this->get('/work/projects');
+        $response = $this->get('/projects');
         $status = $response->status();
         $location = $response->headers->get('Location') ?? '';
 

@@ -134,7 +134,7 @@ function goToPage(newPage: number) {
   if (newPage < 1 || newPage === page.value)
     return
   page.value = newPage
-  router.get('/work/projects', buildQuery({ page: newPage }), { preserveState: true, preserveScroll: true })
+  router.get('/projects', buildQuery({ page: newPage }), { preserveState: true, preserveScroll: true })
 }
 
 function updateOptions(options: any) {
@@ -158,7 +158,7 @@ function updateOptions(options: any) {
   sortBy.value = newSortBy
   sortDirection.value = newSortDir
 
-  router.get('/work/projects', buildQuery({ page: options.page, per_page: options.itemsPerPage }), { preserveState: true, preserveScroll: true })
+  router.get('/projects', buildQuery({ page: options.page, per_page: options.itemsPerPage }), { preserveState: true, preserveScroll: true })
 }
 
 function getStatusColor(status: string) {
@@ -193,7 +193,7 @@ const statusOptions = [
 ]
 
 function applyFilters() {
-  router.get('/work/projects', buildQuery({ page: 1 }), { preserveState: true, preserveScroll: true })
+  router.get('/projects', buildQuery({ page: 1 }), { preserveState: true, preserveScroll: true })
 }
 
 const applyFiltersDebounced = useDebounceFn(applyFilters, 500)
@@ -238,7 +238,7 @@ function resetProjectsFilters() {
   filterGovernmentEntity.value = ''
   filterCity.value = ''
   page.value = 1
-  router.get('/work/projects', {
+  router.get('/projects', {
     page: 1,
     per_page: itemsPerPage.value,
     sort_by: sortBy.value || undefined,
@@ -263,7 +263,7 @@ const perPageItems = [
 function updatePerPage(val: number) {
   itemsPerPage.value = val
   page.value = 1
-  router.get('/work/projects', buildQuery({ page: 1, per_page: val }), { preserveState: true, preserveScroll: true })
+  router.get('/projects', buildQuery({ page: 1, per_page: val }), { preserveState: true, preserveScroll: true })
 }
 
 function getProject(row: unknown): ProjectRow {
@@ -279,12 +279,12 @@ function displayProgress(project: ProjectRow): number {
 
 async function deleteProject(projectId: number) {
   if (await showConfirmDelete('هل أنت متأكد من حذف هذا المشروع؟ لا يمكن التراجع عن هذا الإجراء.'))
-    router.delete(`/work/projects/${projectId}`, { preserveScroll: true, onSuccess: () => router.reload() })
+    router.delete(`/projects/${projectId}`, { preserveScroll: true, onSuccess: () => router.reload() })
 }
 
 function exportProjects(format: ListExportFormat) {
   const { page: _page, ...query } = buildQuery()
-  goListExport('/work/projects/export', format, query)
+  goListExport('/projects/export', format, query)
 }
 
 const kpiStats = computed(() => [
@@ -338,8 +338,8 @@ const kpiStats = computed(() => [
           </VMenu>
           <TechnicalOfficeImportButton
             v-if="canCreate"
-            url="/work/projects/import"
-            template-url="/work/projects/import-template"
+            url="/projects/import"
+            template-url="/projects/import-template"
             color="white"
             size="small"
             class="btn-compact"
@@ -350,7 +350,7 @@ const kpiStats = computed(() => [
             variant="flat"
             size="small"
             class="btn-compact primary-btn-light"
-            @click="router.visit('/work/projects/create')"
+            @click="router.visit('/projects/create')"
           >
             <VIcon icon="tabler-plus" start size="18" />
             إضافة مشروع
@@ -487,7 +487,7 @@ const kpiStats = computed(() => [
       <PmSelectionBar
         :selected="selectedIds"
         :total="totalProjects"
-        export-url="/work/projects/export"
+        export-url="/projects/export"
         :formats="[{ value: 'excel', title: 'تصدير Excel' }, { value: 'pdf', title: 'تصدير PDF' }]"
         @select-all="selection.selectAllMatching"
         @clear="selectedIds = []"
@@ -532,7 +532,7 @@ const kpiStats = computed(() => [
                 </VChip>
               </div>
               <Link
-                :href="`/work/projects/${getProject(row).id}`"
+                :href="`/projects/${getProject(row).id}`"
                 class="project-name-link project-mobile-title"
               >
                 {{ getProject(row).name }}
@@ -579,7 +579,7 @@ const kpiStats = computed(() => [
                   variant="tonal"
                   color="primary"
                   prepend-icon="tabler-eye"
-                  @click="router.visit(`/work/projects/${getProject(row).id}`)"
+                  @click="router.visit(`/projects/${getProject(row).id}`)"
                 >
                   عرض
                 </VBtn>
@@ -589,7 +589,7 @@ const kpiStats = computed(() => [
                   variant="tonal"
                   color="success"
                   prepend-icon="tabler-edit"
-                  @click="router.visit(`/work/projects/${getProject(row).id}/edit`)"
+                  @click="router.visit(`/projects/${getProject(row).id}/edit`)"
                 >
                   تعديل
                 </VBtn>
@@ -626,7 +626,7 @@ const kpiStats = computed(() => [
             v-else-if="canCreate"
             color="primary"
             prepend-icon="tabler-plus"
-            @click="router.visit('/work/projects/create')"
+            @click="router.visit('/projects/create')"
           >
             إنشاء مشروع جديد
           </VBtn>
@@ -666,7 +666,7 @@ const kpiStats = computed(() => [
           class="projects-data-table"
           density="comfortable"
           @update:options="updateOptions"
-          @click:row="(e: Event, { item }: any) => openRow(e, `/work/projects/${getProject(item).id}`)"
+          @click:row="(e: Event, { item }: any) => openRow(e, `/projects/${getProject(item).id}`)"
           hover
         >
           <!-- المشروع: الكود فوق الاسم -->
@@ -678,7 +678,7 @@ const kpiStats = computed(() => [
               <div class="min-width-0">
                 <span class="project-code-badge project-code-badge--sm mb-1">{{ getProject(row).code }}</span>
                 <Link
-                  :href="`/work/projects/${getProject(row).id}`"
+                  :href="`/projects/${getProject(row).id}`"
                   class="project-name-link"
                 >
                   {{ getProject(row).name }}
@@ -758,7 +758,7 @@ const kpiStats = computed(() => [
                 color="primary"
                 class="rounded-lg"
                 title="عرض"
-                @click="router.visit(`/work/projects/${getProject(row).id}`)"
+                @click="router.visit(`/projects/${getProject(row).id}`)"
               >
                 <VIcon size="16" icon="tabler-eye" />
               </VBtn>
@@ -770,7 +770,7 @@ const kpiStats = computed(() => [
                 color="success"
                 class="rounded-lg"
                 title="تعديل"
-                @click="router.visit(`/work/projects/${getProject(row).id}/edit`)"
+                @click="router.visit(`/projects/${getProject(row).id}/edit`)"
               >
                 <VIcon size="16" icon="tabler-edit" />
               </VBtn>
@@ -808,7 +808,7 @@ const kpiStats = computed(() => [
                 v-else-if="canCreate"
                 color="primary"
                 prepend-icon="tabler-plus"
-                @click="router.visit('/work/projects/create')"
+                @click="router.visit('/projects/create')"
               >
                 إنشاء مشروع جديد
               </VBtn>

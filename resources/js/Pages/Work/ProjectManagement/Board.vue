@@ -90,9 +90,9 @@ const barStyle = (p: { start_date: string | null; end_date: string | null }) => 
           </tr>
         </thead>
         <tbody>
-          <tr v-for="p in rows" :key="p.id" class="cursor-pointer" @click="openRow($event, `/work/projects/${p.id}`)">
+          <tr v-for="p in rows" :key="p.id" class="cursor-pointer" @click="openRow($event, `/projects/${p.id}`)">
             <td class="py-2">
-              <Link :href="`/work/projects/${p.id}`" class="font-weight-medium">{{ p.name }}</Link>
+              <Link :href="`/projects/${p.id}`" class="font-weight-medium">{{ p.name }}</Link>
               <div class="text-body-2 text-medium-emphasis">{{ p.code }} — {{ p.client || 'بدون عميل' }}</div>
             </td>
             <td v-for="s in PHASES" :key="s.key">
@@ -120,8 +120,8 @@ const barStyle = (p: { start_date: string | null; end_date: string | null }) => 
               </div>
               <div class="gantt__actions" />
             </div>
-            <div v-for="p in dated" :key="p.id" class="gantt__row cursor-pointer" @click="openRow($event, `/work/projects/${p.id}`)">
-              <Link :href="`/work/projects/${p.id}`" class="gantt__label">
+            <div v-for="p in dated" :key="p.id" class="gantt__row cursor-pointer" @click="openRow($event, `/projects/${p.id}`)">
+              <Link :href="`/projects/${p.id}`" class="gantt__label">
                 <span class="text-truncate">{{ p.name }}</span>
                 <span class="d-flex align-center gap-1 text-medium-emphasis">
                   <VIcon :icon="p.late ? 'tabler-alert-triangle' : PROJECT_STATUS[p.status]?.icon" size="14" />

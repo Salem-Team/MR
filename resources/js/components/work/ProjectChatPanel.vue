@@ -26,7 +26,7 @@ const props = defineProps<{
 
 const { smAndDown, mobile } = useDisplay()
 
-const baseUrl = () => `/work/projects/${props.projectId}/chat`
+const baseUrl = () => `/projects/${props.projectId}/chat`
 
 const messages = ref<ChatMessage[]>([])
 const loading = ref(false)

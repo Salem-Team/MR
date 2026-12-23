@@ -341,6 +341,11 @@ class ProjectManagementController extends Controller
             ->get();
     }
 
+    public static function isPmPage(string $url): bool
+    {
+        return (bool) preg_match('#/projects/(overview|phases|execution|costs|reports)(\\?|$)#', $url);
+    }
+
     /** أزرار تعديل/حذف الصف؛ حساب العميل للعرض فقط. */
     private function rowCan(User $user, string $prefix): array
     {

@@ -428,7 +428,7 @@ function openPrintView() {
                   <span class="text-caption opacity-60">المشروع المرتبط</span>
                   <a
                     class="text-body-1 font-weight-bold text-info text-decoration-none cursor-pointer"
-                    @click.prevent="router.visit(`/work/projects/${invoice.project_id}`)"
+                    @click.prevent="router.visit(`/projects/${invoice.project_id}`)"
                   >
                     {{ invoice.project_name }} ({{ invoice.project_code }})
                   </a>

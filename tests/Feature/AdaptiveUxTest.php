@@ -70,7 +70,7 @@ class AdaptiveUxTest extends TestCase
                 'user_id' => $user->id,
                 'session_id' => 't1',
                 'event_type' => 'page_view',
-                'path' => '/work/projects',
+                'path' => '/projects',
                 'inertia_component' => null,
                 'action_name' => null,
                 'ab_variant' => null,
@@ -83,7 +83,7 @@ class AdaptiveUxTest extends TestCase
                 'user_id' => $user->id,
                 'session_id' => 't1',
                 'event_type' => 'page_view',
-                'path' => '/work/projects',
+                'path' => '/projects',
                 'inertia_component' => null,
                 'action_name' => null,
                 'ab_variant' => null,
@@ -100,6 +100,6 @@ class AdaptiveUxTest extends TestCase
         $payload = \Illuminate\Support\Facades\Cache::get('adaptive_ux:v2:user:'.$user->id);
         $this->assertIsArray($payload);
         $this->assertNotEmpty($payload['shortcuts']);
-        $this->assertSame('/work/projects', $payload['shortcuts'][0]['path']);
+        $this->assertSame('/projects', $payload['shortcuts'][0]['path']);
     }
 }
