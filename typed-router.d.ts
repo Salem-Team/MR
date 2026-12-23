@@ -331,6 +331,20 @@ declare module 'vue-router/auto-routes' {
       Record<never, never>,
       | never
     >,
+    'finance-budgets-form': RouteRecordInfo<
+      'finance-budgets-form',
+      '/Finance/Budgets/Form',
+      Record<never, never>,
+      Record<never, never>,
+      | never
+    >,
+    'finance-budgets-index': RouteRecordInfo<
+      'finance-budgets-index',
+      '/Finance/Budgets/Index',
+      Record<never, never>,
+      Record<never, never>,
+      | never
+    >,
     'finance-chart-of-accounts-create': RouteRecordInfo<
       'finance-chart-of-accounts-create',
       '/Finance/ChartOfAccounts/Create',
@@ -397,6 +411,20 @@ declare module 'vue-router/auto-routes' {
     'finance-client-files-show': RouteRecordInfo<
       'finance-client-files-show',
       '/Finance/ClientFiles/Show',
+      Record<never, never>,
+      Record<never, never>,
+      | never
+    >,
+    'finance-cost-centers-form': RouteRecordInfo<
+      'finance-cost-centers-form',
+      '/Finance/CostCenters/Form',
+      Record<never, never>,
+      Record<never, never>,
+      | never
+    >,
+    'finance-cost-centers-index': RouteRecordInfo<
+      'finance-cost-centers-index',
+      '/Finance/CostCenters/Index',
       Record<never, never>,
       Record<never, never>,
       | never
@@ -772,6 +800,13 @@ declare module 'vue-router/auto-routes' {
       Record<never, never>,
       | never
     >,
+    'finance-reports-cost-centers': RouteRecordInfo<
+      'finance-reports-cost-centers',
+      '/Finance/Reports/CostCenters',
+      Record<never, never>,
+      Record<never, never>,
+      | never
+    >,
     'finance-reports-custom-report': RouteRecordInfo<
       'finance-reports-custom-report',
       '/Finance/Reports/CustomReport',
@@ -807,9 +842,37 @@ declare module 'vue-router/auto-routes' {
       Record<never, never>,
       | never
     >,
+    'finance-reports-revenue': RouteRecordInfo<
+      'finance-reports-revenue',
+      '/Finance/Reports/Revenue',
+      Record<never, never>,
+      Record<never, never>,
+      | never
+    >,
     'finance-reports-trial-balance': RouteRecordInfo<
       'finance-reports-trial-balance',
       '/Finance/Reports/TrialBalance',
+      Record<never, never>,
+      Record<never, never>,
+      | never
+    >,
+    'finance-supplier-payments-create': RouteRecordInfo<
+      'finance-supplier-payments-create',
+      '/Finance/SupplierPayments/Create',
+      Record<never, never>,
+      Record<never, never>,
+      | never
+    >,
+    'finance-supplier-payments-index': RouteRecordInfo<
+      'finance-supplier-payments-index',
+      '/Finance/SupplierPayments/Index',
+      Record<never, never>,
+      Record<never, never>,
+      | never
+    >,
+    'finance-vouchers-index': RouteRecordInfo<
+      'finance-vouchers-index',
+      '/Finance/Vouchers/Index',
       Record<never, never>,
       Record<never, never>,
       | never
@@ -1244,6 +1307,20 @@ declare module 'vue-router/auto-routes' {
     'inventory-returns': RouteRecordInfo<
       'inventory-returns',
       '/Inventory/Returns',
+      Record<never, never>,
+      Record<never, never>,
+      | never
+    >,
+    'inventory-stock-counts-index': RouteRecordInfo<
+      'inventory-stock-counts-index',
+      '/Inventory/StockCounts/Index',
+      Record<never, never>,
+      Record<never, never>,
+      | never
+    >,
+    'inventory-stock-counts-show': RouteRecordInfo<
+      'inventory-stock-counts-show',
+      '/Inventory/StockCounts/Show',
       Record<never, never>,
       Record<never, never>,
       | never
@@ -3228,6 +3305,18 @@ declare module 'vue-router/auto-routes' {
       views:
         | never
     }
+    'resources/js/Pages/Finance/Budgets/Form.vue': {
+      routes:
+        | 'finance-budgets-form'
+      views:
+        | never
+    }
+    'resources/js/Pages/Finance/Budgets/Index.vue': {
+      routes:
+        | 'finance-budgets-index'
+      views:
+        | never
+    }
     'resources/js/Pages/Finance/ChartOfAccounts/Create.vue': {
       routes:
         | 'finance-chart-of-accounts-create'
@@ -3285,6 +3374,18 @@ declare module 'vue-router/auto-routes' {
     'resources/js/Pages/Finance/ClientFiles/Show.vue': {
       routes:
         | 'finance-client-files-show'
+      views:
+        | never
+    }
+    'resources/js/Pages/Finance/CostCenters/Form.vue': {
+      routes:
+        | 'finance-cost-centers-form'
+      views:
+        | never
+    }
+    'resources/js/Pages/Finance/CostCenters/Index.vue': {
+      routes:
+        | 'finance-cost-centers-index'
       views:
         | never
     }
@@ -3606,6 +3707,12 @@ declare module 'vue-router/auto-routes' {
       views:
         | never
     }
+    'resources/js/Pages/Finance/Reports/CostCenters.vue': {
+      routes:
+        | 'finance-reports-cost-centers'
+      views:
+        | never
+    }
     'resources/js/Pages/Finance/Reports/CustomReport.vue': {
       routes:
         | 'finance-reports-custom-report'
@@ -3636,9 +3743,33 @@ declare module 'vue-router/auto-routes' {
       views:
         | never
     }
+    'resources/js/Pages/Finance/Reports/Revenue.vue': {
+      routes:
+        | 'finance-reports-revenue'
+      views:
+        | never
+    }
     'resources/js/Pages/Finance/Reports/TrialBalance.vue': {
       routes:
         | 'finance-reports-trial-balance'
+      views:
+        | never
+    }
+    'resources/js/Pages/Finance/SupplierPayments/Create.vue': {
+      routes:
+        | 'finance-supplier-payments-create'
+      views:
+        | never
+    }
+    'resources/js/Pages/Finance/SupplierPayments/Index.vue': {
+      routes:
+        | 'finance-supplier-payments-index'
+      views:
+        | never
+    }
+    'resources/js/Pages/Finance/Vouchers/Index.vue': {
+      routes:
+        | 'finance-vouchers-index'
       views:
         | never
     }
@@ -4011,6 +4142,18 @@ declare module 'vue-router/auto-routes' {
     'resources/js/Pages/Inventory/Returns.vue': {
       routes:
         | 'inventory-returns'
+      views:
+        | never
+    }
+    'resources/js/Pages/Inventory/StockCounts/Index.vue': {
+      routes:
+        | 'inventory-stock-counts-index'
+      views:
+        | never
+    }
+    'resources/js/Pages/Inventory/StockCounts/Show.vue': {
+      routes:
+        | 'inventory-stock-counts-show'
       views:
         | never
     }

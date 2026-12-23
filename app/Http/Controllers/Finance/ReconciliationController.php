@@ -218,7 +218,7 @@ class ReconciliationController extends Controller
             ->first();
 
         if ($account) {
-            $entries = \App\Models\JournalEntryLine::where('account_id', $account->id)
+            $entries = \App\Models\Finance\JournalEntryLine::where('account_id', $account->id)
                 ->whereHas('journalEntry', function ($q) use ($date) {
                     $q->where('entry_date', '<=', $date)
                         ->where('status', 'posted');

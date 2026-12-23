@@ -24,16 +24,20 @@ declare global {
   const ROADMAP_TASK_COMPLETED_MUTE_KEY: typeof import('./resources/js/utils/notificationPreferences')['ROADMAP_TASK_COMPLETED_MUTE_KEY']
   const SIDEBAR_ICON_SIZE: typeof import('./resources/js/utils/nav-icon')['SIDEBAR_ICON_SIZE']
   const SUPERADMIN_EMAIL_FALLBACK: typeof import('./resources/js/utils/permissionShared')['SUPERADMIN_EMAIL_FALLBACK']
+  const XSRF_COOKIE_NAME: typeof import('./resources/js/utils/xsrfHeaders')['XSRF_COOKIE_NAME']
   const acceptHMRUpdate: typeof import('pinia')['acceptHMRUpdate']
   const accuracyQualityLabel: typeof import('./resources/js/utils/geolocation')['accuracyQualityLabel']
+  const activityTypeOptions: typeof import('./resources/js/utils/accountAttributes')['activityTypeOptions']
   const alphaDashValidator: typeof import('./resources/js/@core/utils/validators')['alphaDashValidator']
   const alphaValidator: typeof import('./resources/js/@core/utils/validators')['alphaValidator']
+  const analysisTypeOptions: typeof import('./resources/js/utils/accountAttributes')['analysisTypeOptions']
   const apexSafeCssColor: typeof import('./resources/js/@core/utils/apexChartColorSanitize')['apexSafeCssColor']
   const applyBrandingToDom: typeof import('./resources/js/utils/applyBrandingToDom')['applyBrandingToDom']
   const articleHtmlToPlain: typeof import('./resources/js/utils/articleContentPlain')['articleHtmlToPlain']
   const assigneeIds: typeof import('./resources/js/utils/assignees')['assigneeIds']
   const assigneePayload: typeof import('./resources/js/utils/assignees')['assigneePayload']
   const asyncComputed: typeof import('@vueuse/core')['asyncComputed']
+  const attributeLabel: typeof import('./resources/js/utils/accountAttributes')['attributeLabel']
   const authUserHasFullUiPayload: typeof import('./resources/js/utils/permissionShared')['authUserHasFullUiPayload']
   const authUserIsSuperAdmin: typeof import('./resources/js/utils/permissionShared')['authUserIsSuperAdmin']
   const autoResetRef: typeof import('@vueuse/core')['autoResetRef']
@@ -61,6 +65,7 @@ declare global {
   const confirmedValidator: typeof import('./resources/js/@core/utils/validators')['confirmedValidator']
   const controlledComputed: typeof import('@vueuse/core')['controlledComputed']
   const controlledRef: typeof import('@vueuse/core')['controlledRef']
+  const costCenterPolicyOptions: typeof import('./resources/js/utils/accountAttributes')['costCenterPolicyOptions']
   const createApp: typeof import('vue')['createApp']
   const createEventHook: typeof import('@vueuse/core')['createEventHook']
   const createGenericProjection: typeof import('@vueuse/math')['createGenericProjection']
@@ -79,6 +84,7 @@ declare global {
   const debouncedWatch: typeof import('@vueuse/core')['debouncedWatch']
   const deepCloneForApexCharts: typeof import('./resources/js/@core/utils/apexChartColorSanitize')['deepCloneForApexCharts']
   const deepSanitizeApexChartOptions: typeof import('./resources/js/@core/utils/apexChartColorSanitize')['deepSanitizeApexChartOptions']
+  const defaultStatementImpact: typeof import('./resources/js/utils/accountAttributes')['defaultStatementImpact']
   const defineAsyncComponent: typeof import('vue')['defineAsyncComponent']
   const defineComponent: typeof import('vue')['defineComponent']
   const defineStore: typeof import('pinia')['defineStore']
@@ -258,6 +264,7 @@ declare global {
   const showExportFeedbackAlert: typeof import('./resources/js/utils/listExport')['showExportFeedbackAlert']
   const soundPresetFromPrefs: typeof import('./resources/js/utils/notificationPreferences')['soundPresetFromPrefs']
   const splitPhone: typeof import('./resources/js/utils/dialCodes')['splitPhone']
+  const statementImpactOptions: typeof import('./resources/js/utils/accountAttributes')['statementImpactOptions']
   const storeToRefs: typeof import('pinia')['storeToRefs']
   const suggestStageIcons: typeof import('./resources/js/utils/stageIconSuggestions')['suggestStageIcons']
   const syncRef: typeof import('@vueuse/core')['syncRef']
@@ -558,16 +565,20 @@ declare module 'vue' {
     readonly ROADMAP_TASK_COMPLETED_MUTE_KEY: UnwrapRef<typeof import('./resources/js/utils/notificationPreferences')['ROADMAP_TASK_COMPLETED_MUTE_KEY']>
     readonly SIDEBAR_ICON_SIZE: UnwrapRef<typeof import('./resources/js/utils/nav-icon')['SIDEBAR_ICON_SIZE']>
     readonly SUPERADMIN_EMAIL_FALLBACK: UnwrapRef<typeof import('./resources/js/utils/permissionShared')['SUPERADMIN_EMAIL_FALLBACK']>
+    readonly XSRF_COOKIE_NAME: UnwrapRef<typeof import('./resources/js/utils/xsrfHeaders')['XSRF_COOKIE_NAME']>
     readonly acceptHMRUpdate: UnwrapRef<typeof import('pinia')['acceptHMRUpdate']>
     readonly accuracyQualityLabel: UnwrapRef<typeof import('./resources/js/utils/geolocation')['accuracyQualityLabel']>
+    readonly activityTypeOptions: UnwrapRef<typeof import('./resources/js/utils/accountAttributes')['activityTypeOptions']>
     readonly alphaDashValidator: UnwrapRef<typeof import('./resources/js/@core/utils/validators')['alphaDashValidator']>
     readonly alphaValidator: UnwrapRef<typeof import('./resources/js/@core/utils/validators')['alphaValidator']>
+    readonly analysisTypeOptions: UnwrapRef<typeof import('./resources/js/utils/accountAttributes')['analysisTypeOptions']>
     readonly apexSafeCssColor: UnwrapRef<typeof import('./resources/js/@core/utils/apexChartColorSanitize')['apexSafeCssColor']>
     readonly applyBrandingToDom: UnwrapRef<typeof import('./resources/js/utils/applyBrandingToDom')['applyBrandingToDom']>
     readonly articleHtmlToPlain: UnwrapRef<typeof import('./resources/js/utils/articleContentPlain')['articleHtmlToPlain']>
     readonly assigneeIds: UnwrapRef<typeof import('./resources/js/utils/assignees')['assigneeIds']>
     readonly assigneePayload: UnwrapRef<typeof import('./resources/js/utils/assignees')['assigneePayload']>
     readonly asyncComputed: UnwrapRef<typeof import('@vueuse/core')['asyncComputed']>
+    readonly attributeLabel: UnwrapRef<typeof import('./resources/js/utils/accountAttributes')['attributeLabel']>
     readonly authUserHasFullUiPayload: UnwrapRef<typeof import('./resources/js/utils/permissionShared')['authUserHasFullUiPayload']>
     readonly authUserIsSuperAdmin: UnwrapRef<typeof import('./resources/js/utils/permissionShared')['authUserIsSuperAdmin']>
     readonly autoResetRef: UnwrapRef<typeof import('@vueuse/core')['autoResetRef']>
@@ -595,6 +606,7 @@ declare module 'vue' {
     readonly confirmedValidator: UnwrapRef<typeof import('./resources/js/@core/utils/validators')['confirmedValidator']>
     readonly controlledComputed: UnwrapRef<typeof import('@vueuse/core')['controlledComputed']>
     readonly controlledRef: UnwrapRef<typeof import('@vueuse/core')['controlledRef']>
+    readonly costCenterPolicyOptions: UnwrapRef<typeof import('./resources/js/utils/accountAttributes')['costCenterPolicyOptions']>
     readonly createApp: UnwrapRef<typeof import('vue')['createApp']>
     readonly createEventHook: UnwrapRef<typeof import('@vueuse/core')['createEventHook']>
     readonly createGenericProjection: UnwrapRef<typeof import('@vueuse/math')['createGenericProjection']>
@@ -613,6 +625,7 @@ declare module 'vue' {
     readonly debouncedWatch: UnwrapRef<typeof import('@vueuse/core')['debouncedWatch']>
     readonly deepCloneForApexCharts: UnwrapRef<typeof import('./resources/js/@core/utils/apexChartColorSanitize')['deepCloneForApexCharts']>
     readonly deepSanitizeApexChartOptions: UnwrapRef<typeof import('./resources/js/@core/utils/apexChartColorSanitize')['deepSanitizeApexChartOptions']>
+    readonly defaultStatementImpact: UnwrapRef<typeof import('./resources/js/utils/accountAttributes')['defaultStatementImpact']>
     readonly defineAsyncComponent: UnwrapRef<typeof import('vue')['defineAsyncComponent']>
     readonly defineComponent: UnwrapRef<typeof import('vue')['defineComponent']>
     readonly defineStore: UnwrapRef<typeof import('pinia')['defineStore']>
@@ -792,6 +805,7 @@ declare module 'vue' {
     readonly showExportFeedbackAlert: UnwrapRef<typeof import('./resources/js/utils/listExport')['showExportFeedbackAlert']>
     readonly soundPresetFromPrefs: UnwrapRef<typeof import('./resources/js/utils/notificationPreferences')['soundPresetFromPrefs']>
     readonly splitPhone: UnwrapRef<typeof import('./resources/js/utils/dialCodes')['splitPhone']>
+    readonly statementImpactOptions: UnwrapRef<typeof import('./resources/js/utils/accountAttributes')['statementImpactOptions']>
     readonly storeToRefs: UnwrapRef<typeof import('pinia')['storeToRefs']>
     readonly suggestStageIcons: UnwrapRef<typeof import('./resources/js/utils/stageIconSuggestions')['suggestStageIcons']>
     readonly syncRef: UnwrapRef<typeof import('@vueuse/core')['syncRef']>
