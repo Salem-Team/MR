@@ -12,6 +12,7 @@ use App\Models\User;
 use App\Support\Documents\BoqContractTemplate;
 use App\Support\Money\ArabicAmountWords;
 use App\Support\Pdf\PdfExportHelper;
+use App\Support\Platform\Tenancy;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Storage;
@@ -230,6 +231,41 @@ class BoqContractController extends Controller
         return $v;
     }
 
+    /**
+     * تنسيق النص العادي تلقائياً: «- » بند مرقّم، «اسم : قيمة» صف بيانات (أكثر من قيمة تفصلها مسافتان)،
+     * وسطر يبدأ بـ«أولاً/ثانياً» أو قصير ينتهي بنقطتين عنوان فرعي. غير ذلك فقرة.
+     */
+    private function lines(string $body, \Closure $fill): array
+    {
+        $n = 0;
+        $out = [];
+        foreach (array_filter(array_map('trim', explode("\n", $body)), 'strlen') as $line) {
+            if (str_starts_with($line, '- ')) {
+                $out[] = ['type' => 'item', 'n' => ++$n, 'html' => $fill(substr($line, 2))];
+
+                continue;
+            }
+            if (preg_match('/^(اولاً|أولاً|ثانياً|ثالثاً)/u', $line) || (mb_strlen($line) <= 60 && preg_match('/:-?$/u', $line))) {
+                $n = 0;
+                $out[] = ['type' => 'sub', 'html' => $fill((string) preg_replace('/\s*:-?$/u', '', $line))];
+
+                continue;
+            }
+            $cells = [];
+            // السطر الذي فيه «،» جملة وليس بيانات
+            foreach (str_contains($line, '،') ? [''] : preg_split('/\t|\s{2,}/u', $line) as $part) {
+                if (! preg_match('/^([^:،{}]{2,30}?)\s*:\s*(.+)$/u', $part, $m)) {
+                    $cells = [];
+                    break;
+                }
+                $cells[] = [$m[1], $fill($m[2])];
+            }
+            $out[] = $cells ? ['type' => 'row', 'cells' => $cells] : ['type' => 'p', 'html' => $fill($line)];
+        }
+
+        return $out;
+    }
+
     private function viewData(Contract $contract, string $fontCss): array
     {
         $doc = $this->document($contract);
@@ -242,13 +278,18 @@ class BoqContractController extends Controller
 
         $sections = array_map(fn ($s) => [
             'heading' => $s['heading'],
-            'lines' => array_map(fn ($line) => [
-                'bullet' => str_starts_with($line, '- '),
-                'html' => $fill(str_starts_with($line, '- ') ? substr($line, 2) : $line),
-            ], array_values(array_filter(array_map('trim', explode("\n", $s['body'])), 'strlen'))),
+            'lines' => $this->lines($s['body'], $fill),
         ], $doc['sections']);
 
-        return ['doc' => $doc, 'sections' => $sections, 'fontCss' => $fontCss, 'logo' => PdfExportHelper::logoDataUri()];
+        // صور بطاقة المعاينة؛ الغلاف يحمل شعار الشركة الأصلية فلا يظهر داخل المستأجرين
+        $image = fn (string $name) => is_file($path = public_path("images/inspection/{$name}.jpg"))
+            ? 'data:image/jpeg;base64,'.base64_encode((string) file_get_contents($path))
+            : '';
+
+        return [
+            'doc' => $doc, 'sections' => $sections, 'fontCss' => $fontCss, 'logo' => PdfExportHelper::logoDataUri(),
+            'cover' => Tenancy::current() ? '' : $image('header'), 'handshake' => $image('handshake'),
+        ];
     }
 
     private function pdfBytes(Contract $contract): string

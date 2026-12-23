@@ -234,7 +234,7 @@ async function removeSection(i: number) {
                 </VCol>
               </VRow>
               <p class="text-caption text-medium-emphasis mt-3 mb-0">
-                الكلمات بين القوسين مثل {client_name} تُملأ من تبويب البيانات. ابدأ السطر بـ «- » ليظهر كنقطة.
+                الكلمات بين القوسين مثل {client_name} تُملأ من تبويب البيانات. التنسيق تلقائي: سطر يبدأ بـ «- » بند مرقّم، و«اسم : قيمة» صف في جدول، وسطر قصير ينتهي بـ «:» عنوان فرعي.
               </p>
             </VCard>
             <VExpansionPanels variant="accordion">

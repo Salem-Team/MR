@@ -85,6 +85,8 @@ function submit() {
   form.transform(data => ({
     ...data,
     tax_enabled: Boolean(data.tax_enabled),
+    // عقد 3D يُنشأ من «العقود» أو رحلة العميل فقط، لا من «المقايسات»
+    offer: back.from ? data.offer : null,
   })).post(`/finance/price-quotes${back.query}`, { preserveScroll: true })
 }
 </script>
@@ -205,7 +207,7 @@ function submit() {
                 @update:document-tax-rate="form.document_tax_rate = $event"
               />
 
-              <template v-if="canOffer3d">
+              <template v-if="canOffer3d && back.from">
                 <VDivider class="my-6" />
 
                 <div class="premium-section-header mb-6">

@@ -5,41 +5,42 @@
     <title>{{ $doc['title'] }}</title>
     <style>
         {!! $fontCss !!}
-        body { margin: 0; font-family: 'CairoPdfLatin', 'CairoPdf', 'Amiri', sans-serif; font-size: 11.5pt; line-height: 1.85; color: #111; background: #fff; }
-        @media screen { body { padding: 20px 24px; } }
-        table.page { width: 100%; border-collapse: collapse; }
-        table.page td { padding: 0; }
-        thead { display: table-header-group; }
-        tfoot { display: table-footer-group; }
-        .head { text-align: center; }
-        .head img { max-height: 56px; margin-bottom: 4px; }
-        .basmala { font-weight: 700; }
-        h1 { font-size: 16pt; margin: 4px 0 12px; border-bottom: 2px solid #111; padding-bottom: 8px; }
-        h2 { font-size: 12.5pt; margin: 12px 0 4px; text-decoration: underline; break-after: avoid; }
-        p { margin: 0 0 4px; text-align: justify; white-space: pre-wrap; orphans: 3; widows: 3; }
-        p.bullet { padding-inline-start: 16px; text-indent: -12px; }
-        p.bullet::before { content: '• '; }
-        .sign { width: 100%; padding-top: 14px; font-weight: 700; }
-        .sign td { width: 50%; text-align: center; height: 34px; vertical-align: top; }
+        @include('work.contracts.partials.document-style')
     </style>
 </head>
 <body>
 <table class="page">
     <tfoot><tr><td>
-        <table class="sign"><tr><td>{{ $doc['sign_first'] }}</td><td>{{ $doc['sign_second'] }}</td></tr></table>
+        <table class="sign"><tr><td><span>{{ $doc['sign_first'] }}</span></td><td><span>{{ $doc['sign_second'] }}</span></td></tr></table>
     </td></tr></tfoot>
     <tbody><tr><td>
-        <div class="head">
-            @if($logo)<img src="{{ $logo }}" alt="">@endif
+        <div class="hero">
+            @if($cover)<img class="cover" src="{{ $cover }}" alt="">@elseif($logo)<img class="logo" src="{{ $logo }}" alt="">@endif
             <div class="basmala">{{ $doc['basmala'] }}</div>
             <h1>{{ $doc['title'] }}</h1>
+            <div class="bar"></div>
         </div>
         @foreach($sections as $section)
-            @if($section['heading'] !== '')<h2>{{ $section['heading'] }}</h2>@endif
-            @foreach($section['lines'] as $line)
-                <p @class(['bullet' => $line['bullet']])>{!! $line['html'] !!}</p>
-            @endforeach
+            <div class="card">
+                @if($section['heading'] !== '')<h2>{{ $section['heading'] }}</h2>@endif
+                <div class="body">
+                    @foreach($section['lines'] as $line)
+                        @if($line['type'] === 'row')
+                            <table class="row"><tr>@foreach($line['cells'] as [$label, $value])<td class="k">{{ $label }}</td><td>{!! $value !!}</td>@endforeach</tr></table>
+                        @elseif($line['type'] === 'sub')
+                            <h3>{!! $line['html'] !!}</h3>
+                        @elseif($line['type'] === 'item')
+                            <p class="item"><span class="n">{{ $line['n'] }}</span>{!! $line['html'] !!}</p>
+                        @else
+                            <p>{!! $line['html'] !!}</p>
+                        @endif
+                    @endforeach
+                </div>
+            </div>
         @endforeach
+        @if($handshake)
+            <table class="end" width="100%"><tr><td>{{ $doc['fields']['company_name'] }}</td><td width="45%"><img src="{{ $handshake }}" alt=""></td></tr></table>
+        @endif
     </td></tr></tbody>
 </table>
 </body>

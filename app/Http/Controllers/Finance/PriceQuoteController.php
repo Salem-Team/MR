@@ -26,7 +26,8 @@ class PriceQuoteController extends Controller
     public function index(Request $request): InertiaResponse
     {
         $this->authorize('finance.price_quotes.view');
-        $query = PriceQuote::query()
+        // عقود 3D (عروض بها offer) تخص «العقود» في الـCRM وحدها
+        $query = PriceQuote::query()->whereNull('offer')
             ->orderBy($request->get('sort', 'created_at'), $request->get('direction', 'desc'));
 
         $query->search($request->search);
@@ -36,12 +37,12 @@ class PriceQuoteController extends Controller
         $quotes = $query->paginate($this->perPage($request, 15))->withQueryString();
 
         $stats = [
-            'total' => PriceQuote::count(),
-            'draft' => PriceQuote::where('status', 'draft')->count(),
-            'sent' => PriceQuote::where('status', 'sent')->count(),
-            'accepted' => PriceQuote::where('status', 'accepted')->count(),
-            'rejected' => PriceQuote::where('status', 'rejected')->count(),
-            'expired' => PriceQuote::where('status', 'expired')->count(),
+            'total' => PriceQuote::whereNull('offer')->count(),
+            'draft' => PriceQuote::whereNull('offer')->where('status', 'draft')->count(),
+            'sent' => PriceQuote::whereNull('offer')->where('status', 'sent')->count(),
+            'accepted' => PriceQuote::whereNull('offer')->where('status', 'accepted')->count(),
+            'rejected' => PriceQuote::whereNull('offer')->where('status', 'rejected')->count(),
+            'expired' => PriceQuote::whereNull('offer')->where('status', 'expired')->count(),
         ];
 
         $clients = Client::forFinanceContext()->select('id', 'name', 'email', 'sort_order')->registryOrdered()->get();
@@ -124,8 +125,14 @@ class PriceQuoteController extends Controller
             ->with('success', 'تم إنشاء عرض السعر بنجاح');
     }
 
-    public function show(Request $request, PriceQuote $priceQuote): InertiaResponse
+    public function show(Request $request, PriceQuote $priceQuote): InertiaResponse|RedirectResponse
     {
+        if ($priceQuote->offer && ! $request->query('return')) {
+            $request->session()->reflash();
+
+            return redirect()->route('finance.price-quotes.show', [$priceQuote, 'return' => 'contracts']);
+        }
+
         $this->authorize('finance.price_quotes.view');
         $this->ensureQuoteVisibleToCurrentTenant($priceQuote);
         $priceQuote->load(['client:id,name,email', 'creator:id,name', 'contract:id,contract_number,subject,price_quote_id']);

@@ -72,6 +72,10 @@ class ContractKindFilterTest extends TestCase
         $this->assertSame('3d', $p['kind']);
         $this->assertSame([$offer->id], array_column($p['contracts']['data'], 'id'));
         $this->assertSame(1, $p['stats']['total']);
+        // عقد 3D لا يظهر في «المقايسات» تحت إدارة العمل، ورابطه القديم يرجع لعقود الـCRM
+        $finance = $this->get('/finance/price-quotes', $headers)->assertOk()->json('props');
+        $this->assertStringNotContainsString('"id":'.$offer->id.',', json_encode($finance['quotes'] ?? $finance['priceQuotes']));
+        $this->get("/finance/price-quotes/{$offer->id}")->assertRedirect(route('finance.price-quotes.show', [$offer, 'return' => 'contracts']));
         $this->delete("/finance/price-quotes/{$offer->id}?return=contracts")->assertRedirect(route('work.contracts.index', ['kind' => '3d']));
 
         $blind = User::factory()->create(['role' => 'employee', 'status' => 'active', 'tenant_id' => $tenant]);

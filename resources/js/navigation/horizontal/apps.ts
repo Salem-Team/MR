@@ -122,7 +122,6 @@ export default [
         children: [
           { title: 'المشاريع', href: '/projects' },
           { title: 'المهام', href: '/work/tasks' },
-          { title: 'العقود', href: '/work/contracts' },
           { title: 'سجلات الوقت', href: '/work/timesheet' },
           { title: 'الخرائط الزمنية', href: '/work/roadmap' },
           { title: 'مؤشرات الأداء', href: '/kpis' },

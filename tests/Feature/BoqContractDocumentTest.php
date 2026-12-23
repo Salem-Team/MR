@@ -30,7 +30,8 @@ class BoqContractDocumentTest extends TestCase
         // تعبئة تلقائية من المقايسة، والدفعات 65/30/5
         $this->actingAs($admin)->get("{$url}/preview")->assertOk()
             ->assertSee('أحمد تجربة')->assertSee('100,000')->assertSee('65,000')->assertSee('30,000')->assertSee('5,000')
-            ->assertSee('مائة ألف')->assertSee('....................');
+            ->assertSee('مائة ألف')->assertSee('....................')
+            ->assertSee('<table class="row">', false)->assertSee('<span class="n">1</span>', false)->assertSee('<h3>', false);
 
         $document = $this->actingAs($admin)->get($url)->assertOk()->viewData('page')['props']['document'];
         $document['fields']['company_register'] = 'REG-TEST';

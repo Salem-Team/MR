@@ -7,6 +7,9 @@
     $words = \App\Support\Money\ArabicAmountWords::format($total, $currency ?? 'EGP');
     $cur = ($currency ?? 'EGP') === 'EGP' ? 'ج.م' : $currency;
 @endphp
+@if($isOffer)
+@include('exports.price-quote-offer3d')
+@else
 <!DOCTYPE html>
 <html lang="ar" dir="rtl">
 <head>
@@ -112,3 +115,4 @@
 @endif
 </body>
 </html>
+@endif

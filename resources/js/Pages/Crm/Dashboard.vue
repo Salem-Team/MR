@@ -17,6 +17,10 @@ const props = defineProps<{
   branches: Array<{ id: number; name: string; active: boolean; clients: number; deals: number; won_value: number | null }>
   trend: { labels: string[]; clients: number[]; deals: number[] }
   closingSoon: Array<{ id: number; stage: string; title: string; value: number | null; currency: string; stage_label: string; date: string; client: string | null; owner: string | null }>
+  contracts: {
+    kinds: Array<{ key: string; count: number; value: number | null }>
+    latest: Array<{ id: number; kind: string; number: string; client: string | null; value: number | null; status: string; date: string | null }>
+  } | null
   latestDocuments: Array<{ id: number; name: string; file_type: string | null; url: string; client_id: number; client: string | null; uploader: string | null; date: string | null }>
   filters: { branch_id: number | null; created: string | null; source: string | null; lead_status_id: number | null; grain: string }
   branchOptions: Array<{ id: number; name: string }>
@@ -47,6 +51,11 @@ function apply() {
     grain: grain.value,
   }, { preserveState: true, preserveScroll: true })
 }
+
+const kindLabels: Record<string, string> = { '3d': 'عقود 3D', 'boq': 'عقود المقايسة BOQ', 'cost_plus': 'عقود Cost Plus' }
+const contractStatus: Record<string, string> = { draft: 'مسودة', sent: 'مرسل', accepted: 'مقبول', rejected: 'مرفوض', active: 'ساري', completed: 'مكتمل', expired: 'منتهي', cancelled: 'ملغي' }
+const contractsTotal = computed(() => props.contracts?.kinds.reduce((n, k) => n + k.count, 0) ?? 0)
+const contractHref = (c: { id: number; kind: string }) => c.kind === '3d' ? `/finance/price-quotes/${c.id}?return=contracts` : `/work/contracts/${c.id}`
 
 const num = (v: number) => new Intl.NumberFormat('en-US', { maximumFractionDigits: 0 }).format(v)
 const money = (v: number, c = 'ج.م') => `${num(v)} ${c}`
@@ -360,6 +369,60 @@ const dateColor = (d: string) => (new Date(d).getTime() - Date.now() < 7 * 864e5
                 </tbody>
               </VTable>
               <DsEmptyState v-else compact title="لا صفقات قريبة الإغلاق" icon="tabler-calendar" />
+            </VCardText>
+          </VCard>
+        </VCol>
+      </template>
+
+      <template v-if="contracts">
+        <VCol cols="12" class="pb-0">
+          <h2 class="text-h6 font-weight-bold">
+            العقود ({{ num(contractsTotal) }})
+          </h2>
+        </VCol>
+        <VCol v-for="k in contracts.kinds" :key="k.key" cols="12" sm="4">
+          <VCard class="h-100" border flat>
+            <Link :href="`/work/contracts?kind=${k.key}`" class="dash-link d-block pa-4 h-100">
+              <div class="text-body-2 text-medium-emphasis">
+                {{ kindLabels[k.key] }}
+              </div>
+              <div class="text-h5 font-weight-bold my-1">
+                {{ num(k.count) }}
+              </div>
+              <div v-if="k.value !== null" class="text-caption text-medium-emphasis">
+                بقيمة {{ money(k.value) }}
+              </div>
+            </Link>
+          </VCard>
+        </VCol>
+        <VCol cols="12">
+          <VCard border flat>
+            <VCardText class="pa-5">
+              <h2 class="text-h6 font-weight-bold mb-3">
+                أحدث العقود
+              </h2>
+              <VTable v-if="contracts.latest.length" v-mobile-cards class="dash-table">
+                <thead><tr><th>رقم العقد</th><th>النوع</th><th>العميل</th><th>القيمة</th><th>الحالة</th><th>التاريخ</th></tr></thead>
+                <tbody>
+                  <tr v-for="c in contracts.latest" :key="`${c.kind}-${c.id}`">
+                    <td>
+                      <Link :href="contractHref(c)" class="text-primary">
+                        {{ c.number }}
+                      </Link>
+                    </td>
+                    <td>{{ kindLabels[c.kind] }}</td>
+                    <td>{{ c.client ?? '—' }}</td>
+                    <td class="text-no-wrap">
+                      {{ c.value === null ? '—' : money(c.value) }}
+                    </td>
+                    <td>{{ contractStatus[c.status] ?? c.status }}</td>
+                    <td class="text-no-wrap">
+                      {{ c.date ?? '—' }}
+                    </td>
+                  </tr>
+                </tbody>
+              </VTable>
+              <DsEmptyState v-else compact title="لا توجد عقود" icon="tabler-file-text" />
             </VCardText>
           </VCard>
         </VCol>
