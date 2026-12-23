@@ -2872,20 +2872,6 @@ declare module 'vue-router/auto-routes' {
       Record<never, never>,
       | never
     >,
-    'work-projects-create': RouteRecordInfo<
-      'work-projects-create',
-      '/Work/Projects/Create',
-      Record<never, never>,
-      Record<never, never>,
-      | never
-    >,
-    'work-projects-edit': RouteRecordInfo<
-      'work-projects-edit',
-      '/Work/Projects/Edit',
-      Record<never, never>,
-      Record<never, never>,
-      | never
-    >,
     'work-projects-index': RouteRecordInfo<
       'work-projects-index',
       '/Work/Projects/Index',
@@ -3004,7 +2990,7 @@ declare module 'vue-router/auto-routes' {
    * @internal
    */
   export interface _RouteFileInfoMap {
-    '../../../../../resources/js/Pages/pages/apps/email/index.vue': {
+    '../..//resources/js/Pages/pages/apps/email/index.vue': {
       routes:
         | 'apps-email-filter'
         | 'apps-email-label'
@@ -5438,18 +5424,6 @@ declare module 'vue-router/auto-routes' {
     'resources/js/Pages/Work/ProjectManagement/Reports.vue': {
       routes:
         | 'work-project-management-reports'
-      views:
-        | never
-    }
-    'resources/js/Pages/Work/Projects/Create.vue': {
-      routes:
-        | 'work-projects-create'
-      views:
-        | never
-    }
-    'resources/js/Pages/Work/Projects/Edit.vue': {
-      routes:
-        | 'work-projects-edit'
       views:
         | never
     }

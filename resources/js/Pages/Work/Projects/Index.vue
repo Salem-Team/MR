@@ -3,6 +3,7 @@ import CrmPagination from '@/components/crm/CrmPagination.vue'
 import MobileFilters from '@/components/MobileFilters.vue'
 import PmSelectionBar from '@/components/work/PmSelectionBar.vue'
 import PmTabs from '@/components/work/PmTabs.vue'
+import ProjectFormDialog from '@/components/work/ProjectFormDialog.vue'
 import TechnicalOfficeImportButton from '@/components/TechnicalOfficeImportButton.vue'
 import { usePmSelection } from '@/components/work/usePmList'
 import { PROJECT_STATUS, openRow } from '@/components/work/projectStatus'
@@ -39,6 +40,7 @@ const props = defineProps<{
   branchOptions?: { id: number; name: string }[]
   can?: { create?: boolean; edit?: boolean; delete?: boolean }
   canExport?: boolean
+  project_form?: any
 }>()
 
 const { showConfirmDelete } = useDialog()
@@ -141,7 +143,7 @@ function goToPage(newPage: number) {
 function updateOptions(options: any) {
   // Only navigate if the options actually changed from what we currently have in props/URL
   const currentSortBy = props.filters?.sort_by || ''
-  const currentSortDir = props.filters?.sort_direction || 'desc'
+  const currentSortDir = currentSortBy ? props.filters?.sort_direction || 'desc' : ''
   const newSortBy = options.sortBy?.[0]?.key || ''
   const newSortDir = options.sortBy?.[0]?.order || ''
 
@@ -160,6 +162,10 @@ function updateOptions(options: any) {
   sortDirection.value = newSortDir
 
   router.get('/projects', buildQuery({ page: options.page, per_page: options.itemsPerPage }), { preserveState: true, preserveScroll: true })
+}
+
+function openForm(data: Record<string, unknown>) {
+  router.reload({ data, only: ['project_form'] })
 }
 
 function getStatusColor(status: string) {
@@ -351,7 +357,7 @@ const kpiStats = computed(() => [
             variant="flat"
             size="small"
             class="btn-compact primary-btn-light"
-            @click="router.visit('/projects/create')"
+            @click="openForm({ create: 1 })"
           >
             <VIcon icon="tabler-plus" start size="18" />
             إضافة مشروع
@@ -361,6 +367,8 @@ const kpiStats = computed(() => [
     </AppPageHeader>
 
     <PmTabs group="projects" active="list" />
+
+    <ProjectFormDialog v-if="project_form" :key="project_form.project?.id ?? 'new'" v-bind="project_form" />
 
     <!-- إحصائيات: متجاوبة من 1300px للموبايل -->
     <VRow class="stats-row mb-4 mb-md-6">
@@ -590,7 +598,7 @@ const kpiStats = computed(() => [
                   variant="tonal"
                   color="success"
                   prepend-icon="tabler-edit"
-                  @click="router.visit(`/projects/${getProject(row).id}/edit`)"
+                  @click="openForm({ edit: getProject(row).id })"
                 >
                   تعديل
                 </VBtn>
@@ -627,7 +635,7 @@ const kpiStats = computed(() => [
             v-else-if="canCreate"
             color="primary"
             prepend-icon="tabler-plus"
-            @click="router.visit('/projects/create')"
+            @click="openForm({ create: 1 })"
           >
             إنشاء مشروع جديد
           </VBtn>
@@ -769,7 +777,7 @@ const kpiStats = computed(() => [
                 color="success"
                 class="rounded-lg"
                 title="تعديل"
-                @click="router.visit(`/projects/${getProject(row).id}/edit`)"
+                @click="openForm({ edit: getProject(row).id })"
               >
                 <VIcon size="16" icon="tabler-edit" />
               </VBtn>
@@ -813,7 +821,7 @@ const kpiStats = computed(() => [
                 v-else-if="canCreate"
                 color="primary"
                 prepend-icon="tabler-plus"
-                @click="router.visit('/projects/create')"
+                @click="openForm({ create: 1 })"
               >
                 إنشاء مشروع جديد
               </VBtn>

@@ -2,6 +2,8 @@
 import { Head, Link, router, useForm, usePage } from '@inertiajs/vue3'
 import { computed, ref, watch } from 'vue'
 import { formatDate } from '@/utils/date'
+import FormDialogShell from '@/components/FormDialogShell.vue'
+import ProjectFormDialog from '@/components/work/ProjectFormDialog.vue'
 import ProjectChatPanel from '@/components/work/ProjectChatPanel.vue'
 import DsEmptyState from '@/components/ds/DsEmptyState.vue'
 import ProjectContractTab from '@/components/work/ProjectContractTab.vue'
@@ -66,6 +68,7 @@ const props = defineProps<{
   isContractProject?: boolean
   contract?: ProjectContract | null
   projectBoq?: ProjectBoqData
+  project_form?: any
 }>()
 
 const page = usePage()
@@ -75,6 +78,10 @@ const canEdit = computed(() => props.can?.edit ?? false)
 const canUpload = computed(() => props.can?.upload ?? false)
 const projectAttachments = computed(() => props.project.attachments ?? [])
 const clientLabel = computed(() => props.project.client?.name || props.project.client?.company || '—')
+
+function openEdit() {
+  router.reload({ data: { edit: 1 }, only: ['project_form'] })
+}
 
 const isUploadDialogVisible = ref(false)
 const attachmentUploadForm = useForm({
@@ -146,6 +153,8 @@ const statCards = computed(() => [
 <template>
   <Head :title="`${project.name} - تفاصيل المشروع`" />
 
+  <ProjectFormDialog v-if="project_form" :key="project_form.project.id" v-bind="project_form" />
+
   <div class="show-page-layout project-show-page" dir="rtl">
     <!-- مسار التنقل + زر الرجوع -->
     <div class="d-flex align-center flex-wrap gap-2 mb-4 project-breadcrumb">
@@ -213,7 +222,7 @@ const statCards = computed(() => [
             color="white"
             variant="flat"
             min-height="44"
-            @click="router.visit(`/projects/${project.id}/edit`)"
+            @click="openEdit"
           >
             تعديل المشروع
           </VBtn>
@@ -460,7 +469,7 @@ const statCards = computed(() => [
                 variant="tonal"
                 color="primary"
                 prepend-icon="tabler-edit"
-                @click="router.visit(`/projects/${project.id}/edit`)"
+                @click="openEdit"
               >
                 تعديل المشروع
               </VBtn>
@@ -592,7 +601,7 @@ const statCards = computed(() => [
                   color="secondary"
                   size="small"
                   prepend-icon="tabler-edit"
-                  @click="router.visit(`/projects/${project.id}/edit`)"
+                  @click="openEdit"
                 >
                   تعديل المشروع
                 </VBtn>
@@ -603,49 +612,27 @@ const statCards = computed(() => [
       </VCol>
 
       <!-- Upload dialog -->
-      <VDialog
-        v-model="isUploadDialogVisible"
-        max-width="500"
-        persistent
-        content-class="project-upload-dialog"
+      <FormDialogShell
+        v-if="isUploadDialogVisible"
+        title="رفع مرفق"
+        subtitle="PDF أو صور أو Word أو Excel"
+        submit-label="رفع"
+        :max-width="500"
+        :loading="attachmentUploadForm.processing"
+        :disabled="!attachmentUploadForm.file"
+        @close="isUploadDialogVisible = false"
+        @submit="submitAttachment"
       >
-        <VCard>
-          <VCardTitle class="d-flex align-center gap-2">
-            <VIcon icon="tabler-file-upload" />
-            رفع مرفق (PDF / صور / Word / Excel)
-          </VCardTitle>
-          <VDivider />
-          <VCardText>
-            <VFileInput
-              v-model="attachmentUploadForm.file"
-              label="اختر ملف (PDF، JPG، PNG، GIF، WebP، DOC، DOCX، XLS، XLSX)"
-              accept=".pdf,.doc,.docx,.xls,.xlsx,image/jpeg,image/png,image/gif,image/webp"
-              prepend-inner-icon="tabler-file-upload"
-              :error-messages="attachmentUploadForm.errors.file"
-              clearable
-              show-size
-              variant="outlined"
-            />
-          </VCardText>
-          <VCardActions class="pa-4 pt-0">
-            <VSpacer />
-            <VBtn
-              variant="tonal"
-              @click="isUploadDialogVisible = false"
-            >
-              إلغاء
-            </VBtn>
-            <VBtn
-              color="primary"
-              :disabled="!attachmentUploadForm.file"
-              :loading="attachmentUploadForm.processing"
-              @click="submitAttachment"
-            >
-              رفع
-            </VBtn>
-          </VCardActions>
-        </VCard>
-      </VDialog>
+        <VFileInput
+          v-model="attachmentUploadForm.file"
+          label="اختر ملف"
+          accept=".pdf,.doc,.docx,.xls,.xlsx,image/jpeg,image/png,image/gif,image/webp"
+          prepend-inner-icon="tabler-file-upload"
+          :error-messages="attachmentUploadForm.errors.file"
+          clearable
+          show-size
+        />
+      </FormDialogShell>
 
       <!-- Task Stats Bar (quick link) -->
       <VCol cols="12">

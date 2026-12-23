@@ -1,18 +1,17 @@
 <script setup lang="ts">
-import PmProjectActions from '@/components/work/PmProjectActions.vue'
+import PmProjectCard from '@/components/work/PmProjectCard.vue'
 import { computed, reactive, ref } from 'vue'
-import { Head, Link, router } from '@inertiajs/vue3'
+import { Head, router } from '@inertiajs/vue3'
 import VueApexCharts from 'vue3-apexcharts'
 import { useTheme } from 'vuetify'
 import DsEmptyState from '@/components/ds/DsEmptyState.vue'
 import PmPager from '@/components/work/PmPager.vue'
-import { PROJECT_STATUS, TASK_STATUS, formatAmount, formatNumber, openRow } from '@/components/work/projectStatus'
+import { PROJECT_STATUS, TASK_STATUS, formatAmount, formatNumber } from '@/components/work/projectStatus'
 
 const props = defineProps<{
-  projectCan?: { edit: boolean; delete: boolean }
   filters: { project_id: number | null; status: string }
   projectOptions: { id: number; name: string }[]
-  progress: { id: number; code: string; name: string; status: string; progress: number; late: boolean }[]
+  progress: { id: number; code: string; name: string; status: string; progress: number; late: boolean; client: string | null }[]
   costs: { id: number; name: string; currency: string | null; contract: number | null; actual: number | null; estimate?: number | null; remaining?: number | null }[] | null
   showEstimate?: boolean
   taskStatus: Record<string, number> | null
@@ -39,31 +38,49 @@ const bar = (categories: string[], palette: string[], suffix = '') => ({
   tooltip: { y: { formatter: (v: number) => `${formatNumber(v)}${suffix}` } },
   legend: { position: 'bottom', fontSize: '14px', showForSingleSeries: true },
 })
-// محور النسبة ثابت من 0 إلى 100، وإلا يتكرر 0,0,1,1 لما كل المشاريع 0%
-const progressOptions = computed(() => {
-  const o = bar(topProgress.value.map(p => p.name), [colors.value.primary], '%')
+// توزيع المشاريع على نطاقات الإنجاز: ارتفاع ثابت مهما زاد العدد
+const RANGES: [string, number][] = [['0%', 0], ['1-25%', 25], ['26-50%', 50], ['51-75%', 75], ['76-99%', 99], ['100%', 100]]
+const rangeCounts = computed(() => RANGES.map(([, max], i) => props.progress.filter(p => p.progress <= max && (i === 0 || p.progress > RANGES[i - 1][1])).length))
+const rangeOptions = computed(() => ({
+  chart: { toolbar: { show: false } },
+  colors: [colors.value.primary],
+  plotOptions: { bar: { borderRadius: 4, columnWidth: '45%' } },
+  dataLabels: { enabled: true, style: { fontSize: '14px' } },
+  xaxis: { categories: RANGES.map(([label]) => label) },
+  yaxis: { forceNiceScale: true, labels: { formatter: (v: number) => String(Math.round(v)) } },
+}))
 
-  return { ...o, xaxis: { ...o.xaxis, max: 100, tickAmount: 5 } }
+const statusKeys = computed(() => Object.keys(PROJECT_STATUS).filter(k => props.progress.some(p => p.status === k)))
+const statusSeries = computed(() => statusKeys.value.map(k => props.progress.filter(p => p.status === k).length))
+
+// أعداد صغيرة: علامة لكل رقم صحيح، وإلا تتكرر 0,0,1,1
+const resourceOptions = computed(() => {
+  const o = bar((props.resources || []).map(r => r.name), [colors.value.primary])
+
+  return { ...o, xaxis: { ...o.xaxis, tickAmount: Math.min(5, Math.max(1, ...(props.resources || []).map(r => r.count))) } }
 })
 
-const barHeight =(rows: number, per = 34) => Math.max(220, rows * per + 80)
+const barHeight = (rows: number, per = 34) => Math.max(220, rows * per + 80)
 
-// ترقيم الجدولين في المتصفح لأن الرسوم تحتاج كل الصفوف
-function pager<T>(rows: () => T[]) {
-  const page = ref(1)
-  const perPage = ref(15)
-  const lastPage = computed(() => Math.max(1, Math.ceil(rows().length / perPage.value)))
-  const current = computed(() => Math.min(page.value, lastPage.value))
-  const data = computed(() => rows().slice((current.value - 1) * perPage.value, current.value * perPage.value))
+// المتأخرة أولاً، وترقيم البطاقات في المتصفح لأن الرسوم تحتاج كل المشاريع
+const page = ref(1)
+const perPage = ref(15)
+const sorted = computed(() => [...props.progress].sort((a, b) => Number(b.late) - Number(a.late)))
+const lastPage = computed(() => Math.max(1, Math.ceil(sorted.value.length / perPage.value)))
+const current = computed(() => Math.min(page.value, lastPage.value))
+const pageItems = computed(() => sorted.value.slice((current.value - 1) * perPage.value, current.value * perPage.value))
+const lateCount = computed(() => props.progress.filter(p => p.late).length)
+const costById = computed(() => new Map((props.costs || []).map(c => [c.id, c])))
 
-  return reactive({ page: current, perPage, lastPage, data, total: computed(() => rows().length), go: (p: number) => { page.value = p }, size: (n: number) => { perPage.value = n; page.value = 1 } })
+function setPerPage(n: number) {
+  perPage.value = n
+  page.value = 1
 }
-const progressPage = pager(() => props.progress)
-const costsPage = pager(() => props.costs || [])
 
-// الرسم يعرض أول 20 مشروعاً، والجدول يعرض الكل على صفحات
-const topProgress = computed(() => props.progress.slice(0, 20))
-const topCosts = computed(() => (props.costs || []).filter(c => c.estimate || c.actual).slice(0, 20))
+// الرسم يعرض أعلى 8 مشاريع تكلفة؛ الباقي في بطاقاتها
+const topCosts = computed(() => (props.costs || []).filter(c => c.estimate || c.actual)
+  .sort((a, b) => Math.max(b.actual ?? 0, b.estimate ?? 0) - Math.max(a.actual ?? 0, a.estimate ?? 0))
+  .slice(0, 8))
 const costSeries = computed(() => {
   const series: { name: string; data: (number | null)[] }[] = []
   if (props.showEstimate)
@@ -92,76 +109,78 @@ const taskKeys = computed(() => Object.keys(TASK_STATUS).filter(k => props.taskS
     </VRow>
 
     <VRow>
-      <VCol cols="12">
-        <VCard title="تقدم المشاريع">
-          <template v-if="progress.length">
+      <template v-if="progress.length">
+        <VCol cols="12" md="5">
+          <VCard title="حالة المشاريع" class="h-100">
             <VCardText>
               <div dir="ltr">
                 <VueApexCharts
-                  type="bar"
-                  :height="barHeight(topProgress.length)"
-                  :options="progressOptions"
-                  :series="[{ name: 'الإنجاز %', data: topProgress.map(p => p.progress) }]"
+                  type="donut"
+                  height="260"
+                  :options="{ labels: statusKeys.map(k => PROJECT_STATUS[k].title), colors: statusKeys.map(k => colors[PROJECT_STATUS[k].color]), legend: { position: 'bottom', fontSize: '14px', formatter: (name: string, o: { seriesIndex: number }) => `${name}: ${statusSeries[o.seriesIndex]}` }, stroke: { width: 0 } }"
+                  :series="statusSeries"
                 />
               </div>
             </VCardText>
-            <VTable v-mobile-cards>
-              <thead><tr><th>المشروع</th><th>الحالة</th><th>الإنجاز</th><th>متأخر</th><th>الإجراءات</th></tr></thead>
-              <tbody>
-                <tr v-for="p in progressPage.data" :key="p.id" class="cursor-pointer" @click="openRow($event, `/projects/${p.id}`)">
-                  <td><Link :href="`/projects/${p.id}`" class="font-weight-medium">{{ p.code }} — {{ p.name }}</Link></td>
-                  <td>
-                    <VChip size="small" variant="tonal" :color="PROJECT_STATUS[p.status]?.color" :prepend-icon="PROJECT_STATUS[p.status]?.icon">
-                      {{ PROJECT_STATUS[p.status]?.title || p.status }}
-                    </VChip>
-                  </td>
-                  <td class="ds-number">{{ p.progress }}%</td>
-                  <td>
-                    <span class="d-inline-flex align-center gap-1" :class="{ 'text-error': p.late }">
-                      <VIcon :icon="p.late ? 'tabler-alert-triangle' : 'tabler-minus'" size="16" />
-                      {{ p.late ? 'متأخر' : 'لا' }}
-                    </span>
-                  </td>
-                  <td class="text-no-wrap"><PmProjectActions :id="p.id" :name="p.name" :can="projectCan" /></td>
-                </tr>
-              </tbody>
-            </VTable>
-            <PmPager :page="progressPage.page" :last-page="progressPage.lastPage" :per-page="progressPage.perPage" :total="progressPage.total" @page="progressPage.go" @per-page="progressPage.size" />
+          </VCard>
+        </VCol>
+        <VCol cols="12" md="7">
+          <VCard title="توزيع المشاريع حسب الإنجاز" class="h-100">
+            <VCardText>
+              <div dir="ltr">
+                <VueApexCharts type="bar" height="260" :options="rangeOptions" :series="[{ name: 'مشاريع', data: rangeCounts }]" />
+              </div>
+            </VCardText>
+          </VCard>
+        </VCol>
+      </template>
+
+      <VCol cols="12">
+        <VCard title="المشاريع">
+          <template v-if="lateCount" #append>
+            <VChip color="error" variant="tonal" prepend-icon="tabler-alert-triangle">متأخرة: {{ lateCount }}</VChip>
+          </template>
+          <template v-if="progress.length">
+            <VCardText>
+              <VRow dense>
+                <VCol v-for="p in pageItems" :key="p.id" cols="12" sm="6" lg="4">
+                  <PmProjectCard :project="p">
+                    <div v-if="costById.get(p.id)" class="text-body-2">
+                      <div v-if="showEstimate" class="d-flex justify-space-between gap-2">
+                        <span class="text-medium-emphasis">التكلفة التقديرية</span>
+                        <span v-if="costById.get(p.id)!.estimate === null" class="text-medium-emphasis">لم تُحدد</span>
+                        <bdi v-else dir="ltr">{{ formatAmount(costById.get(p.id)!.estimate, costById.get(p.id)!.currency) }}</bdi>
+                      </div>
+                      <div class="d-flex justify-space-between gap-2">
+                        <span class="text-medium-emphasis">قيمة العقد / الميزانية</span>
+                        <bdi dir="ltr">{{ formatAmount(costById.get(p.id)!.contract, costById.get(p.id)!.currency) }}</bdi>
+                      </div>
+                      <div class="d-flex justify-space-between gap-2">
+                        <span class="text-medium-emphasis">الفعلي</span>
+                        <bdi dir="ltr">{{ formatAmount(costById.get(p.id)!.actual, costById.get(p.id)!.currency) }}</bdi>
+                      </div>
+                      <div v-if="showEstimate" class="d-flex justify-space-between gap-2" :class="{ 'text-error': (costById.get(p.id)!.remaining ?? 0) < 0 }">
+                        <span>{{ (costById.get(p.id)!.remaining ?? 0) < 0 ? 'تجاوز' : 'الفرق' }}</span>
+                        <bdi dir="ltr">{{ formatAmount(costById.get(p.id)!.remaining, costById.get(p.id)!.currency) }}</bdi>
+                      </div>
+                    </div>
+                  </PmProjectCard>
+                </VCol>
+              </VRow>
+            </VCardText>
+            <PmPager :page="current" :last-page="lastPage" :per-page="perPage" :total="progress.length" @page="page = $event" @per-page="setPerPage" />
           </template>
           <DsEmptyState v-else icon="tabler-filter-off" title="لا توجد مشاريع تطابق الفلاتر" description="امسح فلتر المشروع أو اختر كل الحالات." />
         </VCard>
       </VCol>
 
-      <VCol v-if="costs" cols="12">
-        <VCard title="التكلفة: التقديرية وقيمة العقد والفعلي">
-          <template v-if="costs.length">
-            <VCardText v-if="topCosts.length">
-              <div dir="ltr">
-                <VueApexCharts type="bar" :height="barHeight(topCosts.length, 56)" :options="bar(topCosts.map(c => (c.currency ? `${c.name} (${c.currency})` : c.name)), [colors.primary, colors.warning])" :series="costSeries" />
-              </div>
-            </VCardText>
-            <VTable v-mobile-cards>
-              <thead><tr><th>المشروع</th><th v-if="showEstimate">التكلفة التقديرية</th><th>قيمة العقد / الميزانية</th><th>الفعلي</th><th v-if="showEstimate">الفرق</th><th>الإجراءات</th></tr></thead>
-              <tbody>
-                <tr v-for="c in costsPage.data" :key="c.id" class="cursor-pointer" @click="openRow($event, `/projects/${c.id}`)">
-                  <td><Link :href="`/projects/${c.id}`" class="font-weight-medium">{{ c.name }}</Link></td>
-                  <td v-if="showEstimate" class="ds-currency text-no-wrap">
-                    <span v-if="c.estimate === null" class="text-medium-emphasis">لم تُحدد</span>
-                    <bdi v-else dir="ltr">{{ formatAmount(c.estimate ?? null, c.currency) }}</bdi>
-                  </td>
-                  <td class="ds-currency text-no-wrap"><bdi dir="ltr">{{ formatAmount(c.contract, c.currency) }}</bdi></td>
-                  <td class="ds-currency text-no-wrap"><bdi dir="ltr">{{ formatAmount(c.actual, c.currency) }}</bdi></td>
-                  <td v-if="showEstimate" class="ds-currency text-no-wrap" :class="{ 'text-error': (c.remaining ?? 0) < 0 }">
-                    <VIcon v-if="(c.remaining ?? 0) < 0" icon="tabler-alert-triangle" size="16" aria-label="تجاوز" />
-                    <bdi dir="ltr">{{ formatAmount(c.remaining ?? null, c.currency) }}</bdi>
-                  </td>
-                  <td class="text-no-wrap"><PmProjectActions :id="c.id" :name="c.name" :can="projectCan" /></td>
-                </tr>
-              </tbody>
-            </VTable>
-            <PmPager :page="costsPage.page" :last-page="costsPage.lastPage" :per-page="costsPage.perPage" :total="costsPage.total" @page="costsPage.go" @per-page="costsPage.size" />
-          </template>
-          <DsEmptyState v-else icon="tabler-report-money" title="لا توجد بيانات تكلفة" description="امسح فلتر المشروع أو اختر كل الحالات." />
+      <VCol v-if="costs && topCosts.length" cols="12">
+        <VCard :title="showEstimate ? 'التكلفة: التقديرية والفعلي (أعلى 8 مشاريع)' : 'التكلفة الفعلية (أعلى 8 مشاريع)'">
+          <VCardText>
+            <div dir="ltr">
+              <VueApexCharts type="bar" :height="barHeight(topCosts.length, 56)" :options="bar(topCosts.map(c => (c.currency ? `${c.name} (${c.currency})` : c.name)), [colors.primary, colors.warning])" :series="costSeries" />
+            </div>
+          </VCardText>
         </VCard>
       </VCol>
 
@@ -184,7 +203,7 @@ const taskKeys = computed(() => Object.keys(TASK_STATUS).filter(k => props.taskS
             <div v-if="resources.length" dir="ltr"><VueApexCharts
               type="bar"
               :height="barHeight(resources.length)"
-              :options="bar(resources.map(r => r.name), [colors.primary])"
+              :options="resourceOptions"
               :series="[{ name: 'مهام مفتوحة', data: resources.map(r => r.count) }]"
             /></div>
             <DsEmptyState v-else icon="tabler-mood-check" title="لا توجد مهام مفتوحة" description="كل المهام مكتملة أو لم تُضف مهام بعد." />

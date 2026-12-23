@@ -1,7 +1,7 @@
 {
     "$schema": "https://www.schemastore.org/package.json",
     "name": "mr-architecture-studio",
-    "version": "1.7.55",
+    "version": "1.7.56",
     "private": true,
     "type": "module",
     "scripts": {

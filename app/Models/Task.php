@@ -31,9 +31,9 @@ class Task extends Model
     ];
 
     protected $casts = [
-        'start_date' => 'date',
-        'due_date' => 'date',
-        'completed_at' => 'date',
+        'start_date' => 'date:Y-m-d',
+        'due_date' => 'date:Y-m-d',
+        'completed_at' => 'date:Y-m-d',
         'progress' => 'integer',
     ];
 

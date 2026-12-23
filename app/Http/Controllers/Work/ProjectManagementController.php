@@ -73,7 +73,6 @@ class ProjectManagementController extends Controller
             'monthly' => $monthly,
             'lateProjects' => $rows->where('late', true)->sortBy('end_date')->take(8)->values(),
             'canCreate' => $user->can('work.projects.create'),
-            'projectCan' => $this->rowCan($user, 'work.projects'),
         ]);
     }
 
@@ -322,7 +321,6 @@ class ProjectManagementController extends Controller
             'showEstimate' => ! $user->isMoneyBlind() && $user->canBoq('view'),
             'taskStatus' => $taskStatus,
             'resources' => $resources,
-            'projectCan' => $this->rowCan($user, 'work.projects'),
         ]);
     }
 

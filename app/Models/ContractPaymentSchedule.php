@@ -28,7 +28,7 @@ class ContractPaymentSchedule extends Model
     protected $casts = [
         'percentage' => 'decimal:4',
         'amount' => 'decimal:2',
-        'due_date' => 'date',
+        'due_date' => 'date:Y-m-d',
         'sort_order' => 'integer',
     ];
 

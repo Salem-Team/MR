@@ -16,7 +16,7 @@ export interface ProjectContract {
 const props = defineProps<{ contract: ProjectContract }>()
 
 const money = (value: number | null) => value == null ? '—' : new Intl.NumberFormat('en-US', { maximumFractionDigits: 2 }).format(value)
-const typeLabel = computed(() => ({ cost_plus: 'Cost Plus', boq: 'BOQ', lump_sum: 'Lump Sum' })[props.contract.execution_type ?? 'lump_sum'])
+const typeLabel = computed(() => ({ cost_plus: 'Cost Plus', boq: 'BOQ', lump_sum: 'Lump Sum' })[props.contract.execution_type!])
 const paid = computed(() => props.contract.payment_schedules.filter(r => r.status === 'paid').reduce((sum, r) => sum + (r.amount ?? 0), 0))
 const paidPercent = computed(() => props.contract.value > 0 ? Math.round((paid.value / props.contract.value) * 100) : 0)
 const documents = computed(() => [
@@ -33,7 +33,7 @@ const documents = computed(() => [
       <VCard variant="outlined" class="fill-height">
         <VCardText>
           <div class="text-body-2 text-medium-emphasis">
-            قيمة العقد ({{ typeLabel }})
+            قيمة العقد{{ typeLabel ? ` (${typeLabel})` : '' }}
           </div>
           <div class="text-h5 ds-number">
             {{ money(contract.value) }}

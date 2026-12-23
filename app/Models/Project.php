@@ -41,9 +41,9 @@ class Project extends Model
     ];
 
     protected $casts = [
-        'start_date' => 'date',
-        'end_date' => 'date',
-        'renewal_reminder_date' => 'date',
+        'start_date' => 'date:Y-m-d',
+        'end_date' => 'date:Y-m-d',
+        'renewal_reminder_date' => 'date:Y-m-d',
         'renewal_reminded_at' => 'datetime',
         'budget' => 'json',
         'consumed_budget_amount' => 'decimal:2',

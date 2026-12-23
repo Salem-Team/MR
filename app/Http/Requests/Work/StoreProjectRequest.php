@@ -91,7 +91,7 @@ class StoreProjectRequest extends BaseFormRequest
             'team_members' => 'nullable|array',
             'team_members.*' => [$internalEmployeeRule],
             'attachments' => 'nullable|array',
-            'attachments.*' => ['file', 'max:5120', 'mimetypes:application/pdf,image/jpeg,image/png,image/gif,image/webp', new NoMacroOfficeDocument],
+            'attachments.*' => ['file', 'max:10240', 'mimes:pdf,jpg,jpeg,png,gif,webp,doc,docx,xls,xlsx', new NoMacroOfficeDocument],
             'renewal_reminder_date' => 'nullable|date',
             'renewal_note' => 'nullable|string|max:2000',
         ];

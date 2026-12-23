@@ -68,14 +68,11 @@ class ProjectModuleTest extends TestCase
     public function user_with_permission_can_access_create_form(): void
     {
         $this->actingAs($this->adminUser(), 'web');
-        $response = $this->get(route('work.projects.create'), $this->inertiaHeaders());
-        $this->assertContains($response->status(), [200, 302, 409]);
-        if ($response->status() === 200) {
-            $page = $this->inertiaPageFromTestResponse($response);
-            $this->assertSame('Work/Projects/Create', $page['component']);
-            $this->assertArrayHasKey('clients', $page['props']);
-            $this->assertArrayHasKey('users', $page['props']);
-        }
+        // الإضافة صارت حواراً فوق القائمة
+        $this->get(route('work.projects.create'))->assertRedirect(route('work.projects.index', ['create' => 1]));
+        $props = $this->inertiaPageFromTestResponse($this->get(route('work.projects.index', ['create' => 1]), $this->inertiaHeaders())->assertOk())['props'];
+        $this->assertArrayHasKey('clients', $props['project_form']);
+        $this->assertArrayHasKey('users', $props['project_form']);
     }
 
     #[Test]
@@ -232,14 +229,26 @@ class ProjectModuleTest extends TestCase
         ]);
 
         $this->actingAs($this->adminUser(), 'web');
-        $response = $this->get(route('work.projects.edit', $project), $this->inertiaHeaders());
+        $this->get(route('work.projects.edit', $project))->assertRedirect(route('work.projects.show', ['project' => $project, 'edit' => 1]));
+        $props = $this->inertiaPageFromTestResponse($this->get(route('work.projects.show', ['project' => $project, 'edit' => 1]), $this->inertiaHeaders())->assertOk())['props'];
+        $this->assertSame($project->id, $props['project_form']['project']['id']);
+        // تاريخ بلا ساعة، وإلا عُرض ناقصاً يوماً بتوقيت القاهرة
+        $this->assertSame($project->start_date->toDateString(), $props['project']['start_date']);
+    }
 
-        $this->assertContains($response->status(), [200, 302, 409]);
-        if ($response->status() === 200) {
-            $page = $this->inertiaPageFromTestResponse($response);
-            $this->assertSame('Work/Projects/Edit', $page['component']);
-            $this->assertSame($project->id, $page['props']['project']['id'] ?? null);
-        }
+    #[Test]
+    public function editing_a_total_only_budget_project_keeps_the_total(): void
+    {
+        $project = Project::create(['name' => 'مستورد', 'code' => 'PRJ-TOTAL', 'status' => 'planning', 'start_date' => now(), 'budget' => ['total' => 250000]]);
+        $this->actingAs($this->adminUser(), 'web');
+
+        $this->put(route('work.projects.update', $project), [
+            'code' => 'PRJ-TOTAL', 'name' => 'مستورد معدل', 'status' => 'planning', 'start_date' => now()->toDateString(),
+            'budget' => ['fees' => 0, 'honorarium' => 0, 'total' => 0],
+        ])->assertSessionHasNoErrors();
+
+        $this->assertSame('مستورد معدل', $project->refresh()->name);
+        $this->assertEquals(250000, $project->budget['total']);
     }
 
     #[Test]

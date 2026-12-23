@@ -201,7 +201,14 @@ class ProjectController extends Controller
             ->values()
             ->all();
 
+        $formProject = $request->filled('edit') && $can['edit']
+            ? (clone $filterBase)->find($request->integer('edit'))
+            : null;
+
         return Inertia::render('Work/Projects/Index', [
+            'project_form' => $user->role !== 'client' && ($formProject || ($request->filled('create') && $can['create']))
+                ? $this->formPayload($request, $formProject)
+                : null,
             'all_ids' => Inertia::lazy(fn () => $filtered->limit(500)->pluck('projects.id')),
             'canExport' => $user->can('work.projects.export'),
             'projects' => $projects,
@@ -227,36 +234,53 @@ class ProjectController extends Controller
         );
     }
 
-    public function create(Request $request): InertiaResponse
+    public function create(Request $request): RedirectResponse
     {
         $this->authorize('work.projects.create');
-        if (auth()->user()->role === 'client') {
-            abort(403, 'Unauthorized: Clients cannot create projects.');
-        }
-        $clients = app(ClientService::class)->clientsForPicker($request);
-        $users = User::query()
-            ->whereHrEmployeesRoster()
-            ->select('id', 'name', 'email')
-            ->orderBy('name')
-            ->get();
-        $preselectedClientId = $request->integer('client_id', 0) ?: null;
-        $defaultProjectName = '';
-        if ($preselectedClientId) {
-            $c = $clients->firstWhere('id', $preselectedClientId);
-            if ($c) {
-                $defaultProjectName = $c->company
-                    ? trim($c->name.' — '.$c->company)
-                    : (string) $c->name;
-            }
+        abort_if($request->user()->role === 'client', 403);
+
+        // الفورم نافذة فوق القائمة؛ الرابط القديم يفتحها
+        return redirect()->route('work.projects.index', ['create' => 1, ...$request->only('client_id')]);
+    }
+
+    /** بيانات نافذة إضافة/تعديل المشروع (نفس أسماء خصائص ProjectFormDialog). */
+    private function formPayload(Request $request, ?Project $project = null): array
+    {
+        $payload = [
+            'clients' => app(ClientService::class)->clientsForPicker($request, (int) $project?->client_id ?: null),
+            'users' => User::query()->whereHrEmployeesRoster()->select('id', 'name')->orderBy('name')->get(),
+            'can_optional_honorarium' => $request->user()->can('work.projects.optional_honorarium'),
+        ];
+
+        if (! $project) {
+            $client = $payload['clients']->firstWhere('id', $request->integer('client_id'));
+
+            return $payload + [
+                'preselected_client_id' => $client?->id,
+                'default_project_name' => $client ? implode(' — ', array_filter([$client->name, $client->company])) : null,
+            ];
         }
 
-        return Inertia::render('Work/Projects/Create', [
-            'clients' => $clients,
-            'users' => $users,
-            'preselected_client_id' => $preselectedClientId,
-            'default_project_name' => $defaultProjectName !== '' ? $defaultProjectName : null,
-            'can_optional_honorarium' => $request->user()->can('work.projects.optional_honorarium'),
-        ]);
+        $project->loadMissing(['teamMembers', 'attachments']);
+        $hideBudget = $project->hidesBudgetFrom($request->user());
+
+        return $payload + [
+            'budget_hidden' => $hideBudget,
+            'team_member_ids' => $project->teamMembers->pluck('id')->all(),
+            'project' => [
+                ...$project->only(['id', 'code', 'name', 'description', 'government_entity', 'city', 'client_id', 'status', 'currency', 'project_manager_id', 'renewal_note']),
+                // نص Y-m-d: التسلسل الافتراضي يحوّله إلى UTC فيتأخر يوماً
+                'start_date' => $project->start_date?->toDateString(),
+                'end_date' => $project->end_date?->toDateString(),
+                'renewal_reminder_date' => $project->renewal_reminder_date?->toDateString(),
+                'budget' => $hideBudget ? null : $project->budget,
+                'attachments' => $project->attachments->map(fn ($a) => [
+                    'id' => $a->id,
+                    'original_filename' => $a->original_filename,
+                    'view_url' => route('work.projects.attachments.view', ['project' => $project->id, 'attachment' => $a->id]),
+                ]),
+            ],
+        ];
     }
 
     public function store(StoreProjectRequest $request): RedirectResponse
@@ -401,7 +425,7 @@ class ProjectController extends Controller
         ]);
     }
 
-    public function show(Project $project): InertiaResponse
+    public function show(Request $request, Project $project): InertiaResponse
     {
         $this->authorize('work.projects.view');
         $this->ensureProjectAccess($project);
@@ -479,9 +503,9 @@ class ProjectController extends Controller
                 'status' => $project->status,
                 'status_label' => $project->status_label,
                 'progress' => $calculatedProgress,
-                'start_date' => $project->start_date,
-                'end_date' => $project->end_date,
-                'renewal_reminder_date' => $project->renewal_reminder_date,
+                'start_date' => $project->start_date?->toDateString(),
+                'end_date' => $project->end_date?->toDateString(),
+                'renewal_reminder_date' => $project->renewal_reminder_date?->toDateString(),
                 'renewal_note' => $project->renewal_note,
                 'renewal_reminded_at' => $project->renewal_reminded_at,
                 'budget' => $project->hidesBudgetFrom($user) ? null : $project->budget,
@@ -505,6 +529,9 @@ class ProjectController extends Controller
             // أسعار المقايسة لا تُرسل أصلاً لمن لا يملك عرضها
             ...($isContractProject && $user->canBoq('view') ? ['projectBoq' => $this->boqPayload($project, $user)] : []),
             'taskStats' => $taskStats,
+            'project_form' => $request->filled('edit') && $user->role !== 'client' && $user->can('work.projects.edit')
+                ? $this->formPayload($request, $project)
+                : null,
             'attachmentsAnalysis' => $attachmentsAnalysis,
             'can' => [
                 'edit' => auth()->user()->can('work.projects.edit') && auth()->user()->role !== 'client',
@@ -513,52 +540,12 @@ class ProjectController extends Controller
         ]);
     }
 
-    public function edit(Request $request, Project $project): InertiaResponse
+    public function edit(Project $project): RedirectResponse
     {
         $this->authorize('work.projects.edit');
-        if (auth()->user()->role === 'client') {
-            abort(403, 'Unauthorized: Clients cannot edit projects.');
-        }
-        $clients = app(ClientService::class)->clientsForPicker($request, (int) $project->client_id);
-        $users = User::query()
-            ->whereHrEmployeesRoster()
-            ->select('id', 'name', 'email')
-            ->orderBy('name')
-            ->get();
-        $project->load(['teamMembers', 'attachments']);
+        abort_if(auth()->user()->role === 'client', 403);
 
-        $hideBudget = $project->hidesBudgetFrom($request->user());
-
-        $projectData = [
-            'id' => $project->id,
-            'code' => $project->code,
-            'name' => $project->name,
-            'description' => $project->description,
-            'government_entity' => $project->government_entity,
-            'city' => $project->city,
-            'client_id' => $project->client_id,
-            'status' => $project->status,
-            'start_date' => $project->start_date,
-            'end_date' => $project->end_date,
-            'budget' => $hideBudget ? null : $project->budget,
-            'currency' => $project->currency,
-            'project_manager_id' => $project->project_manager_id,
-            'attachments' => $project->attachments->map(fn ($a) => [
-                'id' => $a->id,
-                'original_filename' => $a->original_filename,
-                'mime_type' => $a->mime_type,
-                'view_url' => route('work.projects.attachments.view', ['project' => $project->id, 'attachment' => $a->id]),
-                'download_url' => route('work.projects.attachments.download', ['project' => $project->id, 'attachment' => $a->id]),
-            ]),
-        ];
-
-        return Inertia::render('Work/Projects/Edit', [
-            'project' => $projectData,
-            'clients' => $clients,
-            'users' => $users,
-            'team_member_ids' => $project->teamMembers->pluck('id')->toArray(),
-            'can_optional_honorarium' => auth()->user()->can('work.projects.optional_honorarium'),
-        ]);
+        return redirect()->route('work.projects.show', ['project' => $project, 'edit' => 1]);
     }
 
     public function update(UpdateProjectRequest $request, Project $project): RedirectResponse
@@ -584,8 +571,9 @@ class ProjectController extends Controller
         unset($validated['attachments']);
         unset($validated['team_members']);
 
-        // مشروع العقد ميزانيته الإجمالية = قيمة العقد بلا رسوم/أتعاب؛ الفورم يحسبها صفراً
-        if (empty($validated['budget']['fees']) && empty($validated['budget']['honorarium']) && $project->contracts()->exists()) {
+        // مشروع العقد أو المستورد ميزانيته إجمالي بلا رسوم/أتعاب؛ الفورم يحسبها صفراً
+        if (empty($validated['budget']['fees']) && empty($validated['budget']['honorarium'])
+            && ($project->contracts()->exists() || (empty($project->budget['fees']) && empty($project->budget['honorarium'])))) {
             unset($validated['budget']);
         }
 
