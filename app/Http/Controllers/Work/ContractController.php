@@ -221,7 +221,7 @@ class ContractController extends Controller
             'value' => 'nullable|numeric|min:0',
             'currency' => 'nullable|string|max:3',
             'start_date' => 'nullable|date',
-            'end_date' => 'nullable|date',
+            'end_date' => 'nullable|date|after_or_equal:start_date',
             'status' => 'nullable|in:draft,active,completed,cancelled,expired',
             'description' => 'nullable|string',
             'terms' => 'nullable|string',

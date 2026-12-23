@@ -1213,7 +1213,13 @@ class ClientController extends Controller
             $isStageFile = true;
         }
         if ($isStageFile) {
-            $this->authorizeStage(array_search($request->input('file_type'), ClientWorkflowService::LABELS, true) ?: null, 'act');
+            $stage = array_search($request->input('file_type'), ClientWorkflowService::LABELS, true) ?: null;
+            // ملف مرحلة مدموجة: صلاحية المرحلة التي استقبلتها هي المطلوبة
+            $all = WorkflowStage::allFor($client->tenant_id);
+            while ($stage && ($next = $all[$stage]['merged_into'] ?? null)) {
+                $stage = $next;
+            }
+            $this->authorizeStage($stage, 'act');
             $this->authorizeStageOutputs($client, $request->input('file_type'));
         }
         // ملفات تبويب «متطلبات العميل» (فيديو/كروكي/صور/2d/3d)

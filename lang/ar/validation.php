@@ -104,6 +104,8 @@ return [
         'role' => 'الدور',
         'status' => 'الحالة',
         'title' => 'العنوان',
+        'subject' => 'الموضوع',
+        'contract_number' => 'رقم العقد',
         'description' => 'الوصف',
         'amount' => 'القيمة',
         'date' => 'التاريخ',
@@ -169,6 +171,7 @@ return [
         'priority' => 'الأولوية',
         'asset_id' => 'الأصل',
         'expense_date' => 'تاريخ المصروف',
+        'estimated_cost' => 'التكلفة التقديرية',
     ],
 
     'short_messages' => [
