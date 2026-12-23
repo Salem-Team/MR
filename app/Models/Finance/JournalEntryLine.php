@@ -20,12 +20,18 @@ class JournalEntryLine extends Model
         'line_order',
         'cost_center_id',
         'supplier_id',
+        'tax_rate',
+        'tax_amount',
+        'is_tax_line',
     ];
 
     protected $casts = [
         'debit_amount' => 'decimal:2',
         'credit_amount' => 'decimal:2',
         'line_order' => 'integer',
+        'tax_rate' => 'decimal:2',
+        'tax_amount' => 'decimal:2',
+        'is_tax_line' => 'boolean',
     ];
 
     /**
