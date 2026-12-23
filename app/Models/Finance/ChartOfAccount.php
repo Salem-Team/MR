@@ -28,6 +28,11 @@ class ChartOfAccount extends Model
         'current_balance',
         'normal_balance',
         'category',
+        'accepts_costs',
+        'activity_type',
+        'cost_center_policy',
+        'analysis_type',
+        'statement_impact',
     ];
 
     protected $casts = [
@@ -35,7 +40,22 @@ class ChartOfAccount extends Model
         'opening_balance' => 'decimal:2',
         'current_balance' => 'decimal:2',
         'level' => 'integer',
+        'accepts_costs' => 'boolean',
     ];
+
+    /** قواعد خصائص الترحيل المشتركة بين الإنشاء والتعديل. */
+    public const ATTRIBUTE_RULES = [
+        'accepts_costs' => 'sometimes|boolean',
+        'activity_type' => 'sometimes|required|in:operating,investing,financing,other',
+        'cost_center_policy' => 'sometimes|required|in:required,not_accepted,optional',
+        'analysis_type' => 'sometimes|required|in:general,special',
+        'statement_impact' => 'sometimes|required|in:balance_sheet,income_statement,cash_flow,equity_changes',
+    ];
+
+    public static function defaultStatementImpact(string $accountType): string
+    {
+        return in_array($accountType, ['revenue', 'expenses'], true) ? 'income_statement' : 'balance_sheet';
+    }
 
     /**
      * Get the parent account
@@ -252,6 +272,9 @@ class ChartOfAccount extends Model
             if (empty($account->account_code)) {
                 $account->account_code = static::generateAccountCode($account->account_type);
             }
+
+            $account->statement_impact ??= static::defaultStatementImpact((string) $account->account_type);
+            $account->accepts_costs ??= $account->account_type === 'expenses';
 
             // Set level based on parent
             if ($account->parent_account_id) {

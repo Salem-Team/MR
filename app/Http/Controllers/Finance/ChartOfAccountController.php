@@ -117,6 +117,7 @@ class ChartOfAccountController extends Controller
             'description' => 'nullable|string',
             'opening_balance' => 'nullable|numeric|min:0',
             'is_active' => 'boolean',
+            ...ChartOfAccount::ATTRIBUTE_RULES,
         ]);
 
         $validated['opening_balance'] = $validated['opening_balance'] ?? 0;
@@ -174,6 +175,7 @@ class ChartOfAccountController extends Controller
                 'current_balance' => (float) $chartOfAccount->current_balance,
                 'is_active' => $chartOfAccount->is_active,
                 'normal_balance' => $chartOfAccount->normal_balance,
+                ...$chartOfAccount->only(array_keys(ChartOfAccount::ATTRIBUTE_RULES)),
             ],
             'recentTransactions' => $recentTransactions->map(function ($line) {
                 return [
@@ -214,6 +216,7 @@ class ChartOfAccountController extends Controller
                 'opening_balance' => (float) $chartOfAccount->opening_balance,
                 'is_active' => $chartOfAccount->is_active,
                 'normal_balance' => $chartOfAccount->normal_balance,
+                ...$chartOfAccount->only(array_keys(ChartOfAccount::ATTRIBUTE_RULES)),
             ],
             'parentAccounts' => $parentAccounts,
         ]);
@@ -232,6 +235,7 @@ class ChartOfAccountController extends Controller
             'parent_account_id' => 'nullable|exists:chart_of_accounts,id',
             'description' => 'nullable|string',
             'is_active' => 'boolean',
+            ...ChartOfAccount::ATTRIBUTE_RULES,
         ]);
 
         // Prevent circular reference

@@ -3,6 +3,8 @@ import { computed } from 'vue'
 import { Head, useForm } from '@inertiajs/vue3'
 import { useI18n } from 'vue-i18n'
 import FormFeedbackSummary from '@/components/FormFeedbackSummary.vue'
+import AccountAttributeFields from '@/components/finance/AccountAttributeFields.vue'
+import { defaultStatementImpact } from '@/utils/accountAttributes'
 
 const props = defineProps<{
   account: {
@@ -15,6 +17,11 @@ const props = defineProps<{
     opening_balance: number
     is_active: boolean
     normal_balance: string | null
+    accepts_costs: boolean
+    activity_type: string
+    cost_center_policy: string
+    analysis_type: string
+    statement_impact: string | null
   }
   parentAccounts: Array<{ id: number; account_code: string; account_name: string; account_type: string; level: number }>
 }>()
@@ -30,6 +37,11 @@ const form = useForm({
   opening_balance: props.account.opening_balance,
   is_active: props.account.is_active,
   normal_balance: props.account.normal_balance || 'Debit',
+  accepts_costs: !!props.account.accepts_costs,
+  activity_type: props.account.activity_type || 'operating',
+  cost_center_policy: props.account.cost_center_policy || 'optional',
+  analysis_type: props.account.analysis_type || 'general',
+  statement_impact: props.account.statement_impact || defaultStatementImpact(props.account.account_type),
 })
 
 const accountTypeOptions = [
@@ -160,6 +172,8 @@ function submit() {
                   :error-messages="form.errors.opening_balance"
                 />
               </VCol>
+
+              <AccountAttributeFields :form="form" />
 
               <VCol cols="12">
                 <AppTextarea

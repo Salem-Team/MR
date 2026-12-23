@@ -36,8 +36,13 @@ class JournalEntryService
         return DB::transaction(function () use ($data, $lines, $costCenterId) {
             $entry = JournalEntry::create($data);
 
+            // مركز المستند لا يُورَّث لحساب لا يقبل مراكز التكلفة
+            $noCenter = $costCenterId
+                ? ChartOfAccount::whereIn('id', array_column($lines, 'account_id'))->where('cost_center_policy', 'not_accepted')->pluck('id')->all()
+                : [];
+
             foreach ($lines as $line) {
-                $entry->lines()->create($line + ['cost_center_id' => $costCenterId]);
+                $entry->lines()->create($line + ['cost_center_id' => in_array($line['account_id'], $noCenter) ? null : $costCenterId]);
             }
 
             $entry->recalculateTotals();

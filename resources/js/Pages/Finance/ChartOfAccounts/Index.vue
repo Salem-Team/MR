@@ -6,6 +6,8 @@ import { useI18n } from 'vue-i18n'
 import { useCrudCan } from '@/composables/useCrudCan'
 import { useDialog } from '@/composables/useDialog'
 
+import { activityTypeOptions, analysisTypeOptions, attributeLabel, costCenterPolicyOptions, statementImpactOptions } from '@/utils/accountAttributes'
+
 const props = defineProps<{
   accounts: any
   accountTree: any[]
@@ -52,6 +54,7 @@ const headers = [
   { title: 'رمز الحساب', key: 'account_code', sortable: true },
   { title: 'اسم الحساب', key: 'account_name', sortable: true },
   { title: 'نوع الحساب', key: 'account_type', sortable: true },
+  { title: 'النشاط / مركز التكلفة', key: 'attributes', sortable: false },
   { title: 'الحالة', key: 'is_active', sortable: true },
   { title: 'الرصيد الحالي', key: 'current_balance', sortable: true },
   { title: 'الإجراءات', key: 'actions', sortable: false },
@@ -534,6 +537,15 @@ const emptyCoaDescription = computed(() =>
                 >
                   {{ item.account_type_label }}
                 </VChip>
+              </template>
+
+              <template #item.attributes="{ item }">
+                <div class="text-body-2">
+                  {{ attributeLabel(activityTypeOptions, item.activity_type) }} · مركز التكلفة: {{ attributeLabel(costCenterPolicyOptions, item.cost_center_policy) }}
+                </div>
+                <div class="text-caption text-medium-emphasis">
+                  {{ attributeLabel(statementImpactOptions, item.statement_impact) }} · تحليل {{ attributeLabel(analysisTypeOptions, item.analysis_type) }} · {{ item.accepts_costs ? 'يقبل التكاليف' : 'لا يقبل التكاليف' }}
+                </div>
               </template>
 
               <template #item.is_active="{ item }">
