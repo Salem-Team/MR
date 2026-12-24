@@ -87,6 +87,8 @@ class BoqContractController extends Controller
     {
         $this->guard($request, $contract);
 
+        $document = $this->document($contract);
+
         return Inertia::render('Work/Contracts/BoqDocument', [
             'contract' => [
                 'id' => $contract->id,
@@ -94,7 +96,9 @@ class BoqContractController extends Controller
                 'client_id' => $contract->client_id,
                 'client_name' => $contract->client?->name,
             ],
-            'document' => $this->document($contract),
+            'document' => $document,
+            // القيم كما تُطبع، لعرضها داخل محرر البنود بدل {key}
+            'values' => $this->values($document['fields']),
             'auto' => $this->auto($contract),
             'canEdit' => $request->user()->can('work.contracts.edit'),
             'canSaveTemplate' => $request->user()->can('settings.system.edit'),
