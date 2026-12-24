@@ -1,11 +1,9 @@
 <script setup lang="ts">
 import { Head, router, useForm } from '@inertiajs/vue3'
 import { ref } from 'vue'
-import { quoteReturn } from '@/utils/quoteReturn'
 import type { PQColumn } from '@/components/finance/PriceQuoteLineEditor.vue'
-import PriceQuoteLineEditor from '@/components/finance/PriceQuoteLineEditor.vue'
-import FormFeedbackSummary from '@/components/FormFeedbackSummary.vue'
-import OfferSectionsEditor from '@/components/finance/OfferSectionsEditor.vue'
+import PriceQuoteForm from '@/components/finance/PriceQuoteForm.vue'
+import { openPrintAfterSave, quoteReturn } from '@/utils/quoteReturn'
 
 const props = defineProps<{
   canOffer3d?: boolean
@@ -81,200 +79,29 @@ const form = useForm({
   },
 })
 
-function submit() {
+function submit(preview = false) {
   form.transform(data => ({
     ...data,
     tax_enabled: Boolean(data.tax_enabled),
     // عقد 3D يُنشأ من «العقود» أو رحلة العميل فقط، لا من «المقايسات»
     offer: back.from ? data.offer : null,
-  })).post(`/finance/price-quotes${back.query}`, { preserveScroll: true })
+  })).post(`/finance/price-quotes${back.query}`, { preserveScroll: true, onSuccess: preview ? openPrintAfterSave : undefined })
 }
 </script>
 
 <template>
   <Head :title="pageTitle" />
 
-  <div class="premium-page-container" dir="rtl">
-    <AppPageHeader :title="pageTitle" icon="tabler-cube">
-      <template #eyebrow>
-        <VBtn variant="text" color="white" size="small" prepend-icon="tabler-arrow-right" @click="router.visit(back.backUrl)">
-          رجوع
-        </VBtn>
-      </template>
-    </AppPageHeader>
-
-    <VRow justify="center">
-      <VCol cols="12" lg="10">
-        <VCard class="glass-card overflow-hidden">
-          <VCardText class="pa-4 pa-md-10">
-            <VForm @submit.prevent="submit">
-              <FormFeedbackSummary :inertia-form="form" />
-
-              <div class="premium-section-header mb-6">
-                <VIcon icon="tabler-info-square" class="me-2 text-primary" />
-                <span class="text-h5 font-weight-bold tracking-normal">المعلومات الأساسية</span>
-              </div>
-
-              <VRow>
-                <VCol
-                  cols="12"
-                  md="6"
-                >
-                  <AppSelect
-                    v-model="form.client_id"
-                    :items="props.clients?.map(c => ({ title: c.name, value: c.id })) || []"
-                    label="العميل"
-                    placeholder="اختر العميل"
-                    :error-messages="form.errors.client_id"
-                  />
-                </VCol>
-                <VCol
-                  cols="12"
-                  md="3"
-                >
-                  <AppDateTimePicker
-                    v-model="form.quote_date"
-                    label="تاريخ العرض"
-                    :error-messages="form.errors.quote_date"
-                  />
-                </VCol>
-                <VCol
-                  cols="12"
-                  md="3"
-                >
-                  <AppDateTimePicker
-                    v-model="form.expiry_date"
-                    label="صالح حتى"
-                  />
-                </VCol>
-                <VCol
-                  cols="12"
-                  md="4"
-                >
-                  <AppTextField
-                    v-model="form.currency"
-                    label="العملة"
-                  />
-                </VCol>
-                <VCol
-                  cols="12"
-                  md="4"
-                >
-                  <AppSelect
-                    v-model="form.status"
-                    :items="[
-                      { title: 'مسودة', value: 'draft' },
-                      { title: 'مرسلة', value: 'sent' },
-                    ]"
-                    label="الحالة"
-                  />
-                </VCol>
-                <VCol cols="12">
-                  <AppTextarea
-                    v-model="form.description"
-                    label="وصف عام للعرض"
-                    rows="2"
-                    auto-grow
-                  />
-                </VCol>
-              </VRow>
-
-              <VDivider class="my-6" />
-
-              <div class="premium-section-header mb-6">
-                <VIcon icon="tabler-list-details" class="me-2 text-primary" />
-                <span class="text-h5 font-weight-bold tracking-normal">جدول البنود التفصيلي</span>
-              </div>
-              <p class="text-body-2 text-medium-emphasis mb-4">
-                أضف صفوفاً وأعمداً حسب الحاجة. أعمدة الكمية وسعر الوحدة والمبلغ محمية لحساب الإجمالي.
-              </p>
-
-              <PriceQuoteLineEditor
-                v-model:items="form.items"
-                v-model:columns="form.columns"
-                :tax-enabled="form.tax_enabled"
-                :tax-mode="form.tax_mode"
-                :document-tax-rate="form.document_tax_rate"
-                :currency="form.currency"
-                :legacy-mode="false"
-                @update:tax-enabled="form.tax_enabled = $event"
-                @update:tax-mode="form.tax_mode = $event"
-                @update:document-tax-rate="form.document_tax_rate = $event"
-              />
-
-              <template v-if="canOffer3d && back.from">
-                <VDivider class="my-6" />
-
-                <div class="premium-section-header mb-6">
-                  <VIcon icon="tabler-file-description" class="me-2 text-primary" />
-                  <span class="text-h5 font-weight-bold tracking-normal">بيانات العرض الفني</span>
-                </div>
-                <VRow>
-                  <VCol cols="12" md="6">
-                    <AppTextField v-model="form.offer.subtitle" label="العنوان الفرعي" />
-                  </VCol>
-                  <VCol cols="12" md="6">
-                    <AppTextField v-model="form.offer.project" label="المشروع" />
-                  </VCol>
-                  <VCol cols="12" sm="6" md="6">
-                    <AppTextField v-model="form.offer.city" label="المدينة" />
-                  </VCol>
-                  <VCol cols="12" sm="6" md="6">
-                    <AppTextField v-model="form.offer.owner" label="المالك" placeholder="الافتراضي: اسم العميل" />
-                  </VCol>
-                  <VCol cols="12" sm="6" md="6">
-                    <AppTextField v-model="form.offer.area" label="مساحة الوحدة (م²)" />
-                  </VCol>
-                  <VCol cols="12" sm="6" md="6">
-                    <AppTextField v-model="form.offer.duration" label="مدة التنفيذ" />
-                  </VCol>
-                  <VCol cols="12" md="6">
-                    <AppTextarea v-model="form.offer.works_3d" label="أعمال التصميمات ثلاثية الأبعاد (3D)" hint="كل سطر بند" persistent-hint rows="5" auto-grow />
-                  </VCol>
-                  <VCol cols="12" md="6">
-                    <AppTextarea v-model="form.offer.works_interior" label="أعمال التصميم الداخلي" hint="كل سطر بند" persistent-hint rows="5" auto-grow />
-                  </VCol>
-                  <VCol cols="12" md="6">
-                    <AppTextarea v-model="form.offer.scope" label="نطاق الأعمال" hint="كل سطر بند" persistent-hint rows="5" auto-grow />
-                  </VCol>
-                  <VCol cols="12" md="6">
-                    <AppTextarea v-model="form.offer.payment" label="طريقة السداد" hint="كل سطر بند" persistent-hint rows="5" auto-grow />
-                  </VCol>
-                </VRow>
-                <OfferSectionsEditor v-model="form.offer.sections" v-model:defs="sectionDefs" :perms="sectionPerms" class="mt-2" />
-              </template>
-
-              <AppTextarea
-                v-model="form.notes"
-                class="mt-6"
-                label="ملاحظات (كل سطر بند)"
-                rows="3"
-                auto-grow
-              />
-
-              <div
-                v-if="form.hasErrors"
-                class="text-error text-caption mt-2"
-              >
-                {{ form.errors.columns || form.errors.items || form.errors.tax_mode || '' }}
-              </div>
-
-              <VDivider class="my-8 opacity-10" />
-
-              <div class="d-flex flex-wrap align-center justify-end gap-4">
-                <VBtn variant="tonal" color="secondary" size="large" class="premium-btn px-8" type="button" @click="router.visit(back.backUrl)">
-                  إلغاء
-                </VBtn>
-                <VBtn type="submit" color="primary" size="large" class="premium-btn px-10 shadow-primary" :loading="form.processing">
-                  حفظ
-                </VBtn>
-              </div>
-            </VForm>
-          </VCardText>
-        </VCard>
-      </VCol>
-    </VRow>
-  </div>
+  <PriceQuoteForm
+    v-model:form="form"
+    v-model:section-defs="sectionDefs"
+    :title="pageTitle"
+    :is3d="Boolean(canOffer3d && back.from)"
+    :show-offer="Boolean(canOffer3d && back.from)"
+    :clients="clients"
+    :section-perms="sectionPerms"
+    submit-label="حفظ"
+    @submit="submit"
+    @back="router.visit(back.backUrl)"
+  />
 </template>
-
-<style lang="scss" scoped src="./premium-form.scss"></style>

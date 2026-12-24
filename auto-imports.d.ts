@@ -195,6 +195,7 @@ declare global {
   const onUpdated: typeof import('vue')['onUpdated']
   const onWatcherCleanup: typeof import('vue')['onWatcherCleanup']
   const openExportInNewTab: typeof import('./resources/js/utils/listExport')['openExportInNewTab']
+  const openPrintAfterSave: typeof import('./resources/js/utils/quoteReturn')['openPrintAfterSave']
   const paginationMeta: typeof import('./resources/js/utils/paginationMeta')['paginationMeta']
   const parseFinanceReportExportUrl: typeof import('./resources/js/utils/listExport')['parseFinanceReportExportUrl']
   const passwordValidator: typeof import('./resources/js/@core/utils/validators')['passwordValidator']
@@ -735,6 +736,7 @@ declare module 'vue' {
     readonly onUpdated: UnwrapRef<typeof import('vue')['onUpdated']>
     readonly onWatcherCleanup: UnwrapRef<typeof import('vue')['onWatcherCleanup']>
     readonly openExportInNewTab: UnwrapRef<typeof import('./resources/js/utils/listExport')['openExportInNewTab']>
+    readonly openPrintAfterSave: UnwrapRef<typeof import('./resources/js/utils/quoteReturn')['openPrintAfterSave']>
     readonly paginationMeta: UnwrapRef<typeof import('./resources/js/utils/paginationMeta')['paginationMeta']>
     readonly parseFinanceReportExportUrl: UnwrapRef<typeof import('./resources/js/utils/listExport')['parseFinanceReportExportUrl']>
     readonly passwordValidator: UnwrapRef<typeof import('./resources/js/@core/utils/validators')['passwordValidator']>

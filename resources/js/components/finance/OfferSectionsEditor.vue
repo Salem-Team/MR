@@ -28,14 +28,13 @@ async function save() {
 </script>
 
 <template>
-  <VRow>
-    <VCol v-for="d in defs" :key="d.key" cols="12" md="6">
-      <AppTextarea v-model="model[d.key]" :label="d.title" hint="كل سطر بند" persistent-hint rows="5" auto-grow />
-    </VCol>
-    <VCol v-if="canManage()" cols="12">
-      <VBtn variant="tonal" size="small" prepend-icon="tabler-layout-list" @click="openDlg">إدارة أقسام عرض 3D</VBtn>
-    </VCol>
-  </VRow>
+  <div v-if="defs.length" class="pq-grid">
+    <section v-for="d in defs" :key="d.key" class="pq-box">
+      <h4 class="pq-box__head"><VIcon icon="tabler-list-check" />{{ d.title }}</h4>
+      <AppTextarea v-model="model[d.key]" :aria-label="d.title" hint="كل سطر بند" persistent-hint rows="5" auto-grow />
+    </section>
+  </div>
+  <VBtn v-if="canManage()" variant="tonal" size="small" class="mt-3" prepend-icon="tabler-layout-list" @click="openDlg">إدارة أقسام عرض 3D</VBtn>
 
   <VDialog v-model="open" max-width="640">
     <VCard>

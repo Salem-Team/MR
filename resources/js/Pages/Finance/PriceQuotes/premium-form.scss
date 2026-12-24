@@ -1,39 +1,172 @@
-// نفس شكل صفحة «إنشاء عقد جديد»
+// شكل نموذج عرض السعر / عقد 3D (PriceQuoteForm.vue)
+$navy: #14213d;
+
 .premium-page-container {
-  max-width: min(1440px, var(--app-content-max-width, 100%));
+  container-type: inline-size;
+  max-width: min(1100px, 100%);
   width: 100%;
   margin: 0 auto;
-  padding: 2rem 1.5rem;
-  animation: fadeIn 0.8s cubic-bezier(0.4, 0, 0.2, 1);
+  padding: 1rem 0.5rem;
 }
 
-@keyframes fadeIn {
-  from { opacity: 0; transform: translateY(20px); }
-  to { opacity: 1; transform: translateY(0); }
+// ذهبي بدل اللون الأساسي لعقد 3D: أزرار وأيقونات وحقول
+.pq-form--3d { --v-theme-primary: 176, 137, 62; --v-theme-on-primary: 255, 255, 255; }
+
+.pq-hero {
+  display: flex;
+  align-items: stretch;
+  justify-content: space-between;
+  min-height: 132px;
+  margin-bottom: 1rem;
+  overflow: hidden;
+  border-radius: 16px;
+  background: $navy;
+  color: #fff;
+
+  h1 { color: #fff; font-size: clamp(1.15rem, 3cqi, 1.6rem); line-height: 1.3; }
+  p { margin: 0; color: rgba(255, 255, 255, 0.75); font-size: 0.85rem; }
 }
 
-.glass-card {
-  background: rgba(var(--v-theme-surface), 0.7) !important;
-  backdrop-filter: blur(12px) saturate(180%) !important;
-  -webkit-backdrop-filter: blur(12px) saturate(180%) !important;
-  border: 1px solid rgba(255, 255, 255, 0.08) !important;
-  border-radius: 28px !important;
-  box-shadow: 0 8px 32px rgba(0, 0, 0, 0.08) !important;
+.pq-hero__main { flex: 1; min-width: 0; padding: 0.75rem 1rem 1rem; }
+.pq-hero__title { display: flex; align-items: center; gap: 0.75rem; margin-top: 0.5rem; }
+
+.pq-hero__cube {
+  display: grid;
+  flex-shrink: 0;
+  place-items: center;
+  width: 3.25rem;
+  height: 3.25rem;
+  border-radius: 12px;
+  background: rgb(176, 137, 62);
 }
 
-.premium-section-header {
+.pq-hero__logo { align-self: center; max-width: 130px; max-height: 64px; margin-inline: 1rem; object-fit: contain; }
+
+.pq-hero__photo {
+  width: 32%;
+  object-fit: cover;
+  // القص المائل على الطرف الأيسر
+  clip-path: polygon(0 0, 100% 0, 82% 100%, 0 100%);
+}
+
+.pq-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  margin-bottom: 1rem;
+  padding: 0.25rem;
+  border: 1px solid rgba(var(--v-border-color), var(--v-border-opacity));
+  border-radius: 16px;
+  background: rgb(var(--v-theme-surface));
+}
+
+.pq-tab {
+  display: flex;
+  flex: 1 1 auto;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  padding: 0.6rem 0.75rem;
+  border-bottom: 2px solid transparent;
+  color: rgba(var(--v-theme-on-surface), 0.7);
+  font-weight: 600;
+}
+
+.pq-tab--active { border-bottom-color: rgb(var(--v-theme-primary)); color: rgb(var(--v-theme-on-surface)); }
+
+.pq-tab__num {
+  display: grid;
+  place-items: center;
+  width: 1.6rem;
+  height: 1.6rem;
+  border-radius: 50%;
+  background: rgba(var(--v-theme-on-surface), 0.12);
+  font-size: 0.8rem;
+}
+
+.pq-tab--active .pq-tab__num { background: $navy; color: #fff; }
+
+.pq-card {
+  margin-bottom: 1rem;
+  overflow: hidden;
+  scroll-margin-top: 80px;
+  border: 1px solid rgba(var(--v-border-color), var(--v-border-opacity));
+  border-radius: 16px;
+  background: rgb(var(--v-theme-surface));
+}
+
+.pq-card__head,
+:deep(.pq-box__head) {
   display: flex;
   align-items: center;
-  border-bottom: 2px solid rgba(var(--v-theme-primary), 0.1);
-  padding-bottom: 0.5rem;
-  width: fit-content;
+  gap: 0.5rem;
+  border-bottom: 1px solid rgba(var(--v-border-color), var(--v-border-opacity));
+  background: rgba(var(--v-theme-primary), 0.07);
 }
 
-.premium-btn {
-  font-weight: 700;
-  letter-spacing: 0.5px;
-  border-radius: 16px;
-  height: 52px;
+.pq-card__head { padding: 0.75rem 1rem; font-size: 1.1rem; font-weight: 700; }
+.pq-card__head .v-icon, :deep(.pq-box__head .v-icon) { color: rgb(var(--v-theme-primary)) !important; }
+.pq-card__body { padding: 1rem; }
+
+.pq-basics--art { display: flex; flex-direction: row-reverse; gap: 1rem; }
+.pq-basics__art { align-self: center; width: 180px; border-radius: 12px; opacity: 0.75; }
+.pq-basics--art > .v-row { flex: 1; }
+
+.pq-offer-top { display: flex; gap: 1rem; }
+.pq-offer-top > .v-row { flex: 1; align-content: start; }
+
+.pq-offer-top__photo {
+  position: relative;
+  width: 260px;
+  margin: 0;
+
+  img { width: 100%; height: 100%; min-height: 160px; border-radius: 12px; object-fit: cover; }
+
+  figcaption {
+    position: absolute;
+    top: 0.5rem;
+    inset-inline-start: 0.5rem;
+    padding: 0.1rem 0.6rem;
+    border-radius: 8px;
+    background: rgba(20, 33, 61, 0.85);
+    color: #fff;
+    font-weight: 700;
+  }
 }
 
-.shadow-primary { box-shadow: 0 8px 20px rgba(var(--brand-primary-rgb), 0.3) !important; }
+:deep(.pq-grid) {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr));
+  gap: 1rem;
+}
+
+:deep(.pq-box) { overflow: hidden; border: 1px solid rgba(var(--v-border-color), var(--v-border-opacity)); border-radius: 12px; }
+:deep(.pq-box__head) { padding: 0.6rem 0.75rem; font-size: 0.95rem; font-weight: 700; }
+:deep(.pq-box > :not(.pq-box__head)) { padding: 0.75rem; }
+
+:deep(.pq-table th) { background: $navy !important; color: #fff !important; }
+:deep(.pq-add) { background: rgb(var(--v-theme-primary)); color: rgb(var(--v-theme-on-primary)) !important; }
+:deep(.pq-add .v-icon) { color: inherit !important; }
+:deep(.pq-total) { margin-inline: -0.5rem; padding: 0.5rem; border-radius: 8px; background: rgba(var(--v-theme-primary), 0.16); }
+
+.pq-actions { display: flex; flex-wrap: wrap; gap: 0.75rem; margin-top: 1.25rem; }
+.pq-actions__main { margin-inline-end: auto; }
+
+.premium-btn { font-weight: 700; border-radius: 12px; }
+
+@container (max-width: 700px) {
+  .pq-basics__art, .pq-offer-top__photo, .pq-hero__photo { display: none; }
+}
+
+@container (max-width: 560px) {
+  .pq-hero__logo { display: none; }
+  .pq-actions > * { flex: 1 1 100%; }
+  .pq-actions__main { margin: 0; }
+
+  // الجدول يتحول لبطاقات على الموبايل
+  :deep(.pq-table thead) { display: none; }
+  :deep(.pq-table table), :deep(.pq-table tbody), :deep(.pq-table tr) { display: block; width: 100%; }
+  :deep(.pq-table tr) { padding-block: 0.5rem; border-bottom: 2px solid rgba(var(--v-theme-primary), 0.3); }
+  :deep(.pq-table td) { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; width: 100% !important; min-width: 0 !important; height: auto !important; padding-block: 0.25rem !important; border: 0 !important; }
+  :deep(.pq-table td[data-label]::before) { content: attr(data-label); flex: 0 0 35%; font-size: 0.8rem; font-weight: 600; }
+  :deep(.pq-table td[data-label] > *) { flex: 1; min-width: 0; }
+}

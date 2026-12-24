@@ -441,6 +441,7 @@ declare module 'vue' {
     PmSelectionBar: typeof import('./components/work/PmSelectionBar.vue')['default']
     PmTableToolbar: typeof import('./components/work/PmTableToolbar.vue')['default']
     PmTabs: typeof import('./components/work/PmTabs.vue')['default']
+    PriceQuoteForm: typeof import('./components/finance/PriceQuoteForm.vue')['default']
     PriceQuoteLineEditor: typeof import('./components/finance/PriceQuoteLineEditor.vue')['default']
     PricingPlanDialog: typeof import('./components/components/dialogs/PricingPlanDialog.vue')['default']
     ProductDescriptionEditor: typeof import('./@core/components/ProductDescriptionEditor.vue')['default']
