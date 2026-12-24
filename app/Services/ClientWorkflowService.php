@@ -3,7 +3,10 @@
 namespace App\Services;
 
 use App\Http\Controllers\Finance\PriceQuoteController;
+use App\Http\Controllers\Work\BoqContractController;
+use App\Mail\ClientContractMail;
 use App\Mail\ClientOfferMail;
+use App\Models\Contract;
 use App\Models\Finance\FiscalPeriod;
 use App\Models\Finance\Payment;
 use App\Models\Finance\PriceQuote;
@@ -140,25 +143,27 @@ class ClientWorkflowService
             if (! empty($open->meta['sent_to_client'])) {
                 return $open;
             }
-            $quote = $this->offerQuote($c);
-            if (! $quote) {
-                throw ValidationException::withMessages(['stage' => 'أضف عرض سعر بإجمالي أكبر من صفر أولاً']);
+            $document = $this->offerDocument($c);
+            if (! $document) {
+                throw ValidationException::withMessages(['stage' => $this->isBoq($c) ? 'أنشئ عقد المقايسة أولاً' : 'أضف عرض سعر بإجمالي أكبر من صفر أولاً']);
             }
             if (blank($c->email)) {
                 throw ValidationException::withMessages(['stage' => 'لا يوجد بريد إلكتروني للعميل. اطلب من المشرف أو الأدمن إضافته ثم أعد الإرسال']);
             }
             // shortcut: يولّد الـ PDF ويرسل داخل المعاملة (قفل العميل ثوانٍ)؛ انقله لطابور عند ضغط الاستخدام.
             try {
-                Mail::to($c->email)->send(new ClientOfferMail($quote, app(PriceQuoteController::class)->pdfBytes($quote)));
+                Mail::to($c->email)->send($document instanceof Contract
+                    ? new ClientContractMail($document, app(BoqContractController::class)->pdfBytes($document))
+                    : new ClientOfferMail($document, app(PriceQuoteController::class)->pdfBytes($document)));
             } catch (\Throwable $e) {
                 report($e);
                 throw ValidationException::withMessages(['stage' => 'تعذّر إرسال البريد للعميل، لم يتم تأكيد الإرسال. حاول مرة أخرى']);
             }
-            if ($quote->status === 'draft') {
-                $quote->update(['status' => 'sent']);
+            if ($document instanceof PriceQuote && $document->status === 'draft') {
+                $document->update(['status' => 'sent']);
             }
             $open->update(['meta' => [...($open->meta ?? []), 'sent_to_client' => true, 'quote_sent_at' => now()->toIso8601String(), 'sent_by' => $by->id]]);
-            $this->log($c, $by, 'أرسل عرض السعر بالبريد إلى '.$c->email);
+            $this->log($c, $by, ($document instanceof Contract ? 'أرسل عقد المقايسة' : 'أرسل عرض السعر').' بالبريد إلى '.$c->email);
 
             return $open;
         });
@@ -292,6 +297,19 @@ class ClientWorkflowService
         });
     }
 
+    public function isBoq(Client $c): bool
+    {
+        return ($this->meetingMeta($c)['cost_type'] ?? null) === 'boq';
+    }
+
+    /** ما يُرسل للعميل في آخر مرحلة: عقد المقايسة لعميل BOQ، ولغيره عرض السعر. */
+    public function offerDocument(Client $c): Contract|PriceQuote|null
+    {
+        return $this->isBoq($c)
+            ? Contract::where('client_id', $c->id)->where('execution_type', 'boq')->latest('id')->first()
+            : $this->offerQuote($c);
+    }
+
     /** أحدث عرض سعر للعميل بشرط أن يكون إجماليه أكبر من صفر. */
     public function offerQuote(Client $c): ?PriceQuote
     {
@@ -341,7 +359,7 @@ class ClientWorkflowService
             'price3d' => empty($this->price3dRow($c)?->meta['paid_at']) && $fail('لازم يدفع الأول: سجّل مبلغ عرض سعر 3D واستلامه من العميل'),
             'design3d' => ! $this->latestApproved($c, self::LABELS['design3d']) && $fail('لا يمكن إنهاء التصميم قبل موافقة العميل على آخر نسخة من تصميم 3D'),
             'materials' => $this->assertMaterials($c, $fail),
-            'offer' => (! $this->offerQuote($c) || empty($open->meta['sent_to_client']))
+            'offer' => (! $this->offerDocument($c) || empty($open->meta['sent_to_client']))
                 && $fail('أضف عرض سعر بإجمالي أكبر من صفر وأكد إرساله للعميل'),
             default => null, // المراحل المضافة بلا شروط
         };

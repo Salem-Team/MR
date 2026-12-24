@@ -331,8 +331,9 @@ class ContractController extends Controller
             'عرض العقد'
         );
 
+        // عقد المقايسة يفتح على شكل العقد مباشرة
         return redirect()
-            ->route('work.contracts.index')
+            ->route(...($contract->execution_type === 'boq' ? ['work.contracts.boq-document.show', $contract] : ['work.contracts.index']))
             ->with('success', 'تم إنشاء العقد بنجاح');
     }
 

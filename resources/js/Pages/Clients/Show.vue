@@ -161,7 +161,7 @@ const props = defineProps<{
   loss_reasons?: string[]
   sources?: string[]
   priorities?: string[]
-  workflow?: { steps: Array<{ key: string; label: string; role: string; last: boolean; file_type: string | null; can_upload?: boolean }>; stage_admin?: { roles: Array<{ value: string; title: string }>; removed: Array<{ key: string; label: string }> } | null; assignments: Array<{ stage: string; user: string | null; assigned_at: string | null; completed_at: string | null; sent?: boolean }>; offer_ready?: { quote: boolean; contract: boolean } | null; current_stage_label?: string | null; visit_at?: string | null; meeting?: { meeting_at?: string | null; cost_type?: string | null; notes?: string | null; can_record: boolean }; price3d?: { recorded: boolean; paid: boolean; amount: number | null; can_record: boolean }; visit_fee?: { recorded: boolean; confirmed: boolean; free: boolean; amount: number | null; can_record: boolean; can_waive: boolean } }
+  workflow?: { steps: Array<{ key: string; label: string; role: string; last: boolean; file_type: string | null; can_upload?: boolean }>; stage_admin?: { roles: Array<{ value: string; title: string }>; removed: Array<{ key: string; label: string }> } | null; assignments: Array<{ stage: string; user: string | null; assigned_at: string | null; completed_at: string | null; sent?: boolean }>; offer_ready?: { quote: boolean; contract: boolean } | null; contract_url?: string | null; current_stage_label?: string | null; visit_at?: string | null; meeting?: { meeting_at?: string | null; cost_type?: string | null; notes?: string | null; can_record: boolean }; price3d?: { recorded: boolean; paid: boolean; amount: number | null; can_record: boolean }; visit_fee?: { recorded: boolean; confirmed: boolean; free: boolean; amount: number | null; can_record: boolean; can_waive: boolean } }
   visible_stages?: string[]
   can_workflow?: boolean
   stage_permissions?: Record<string, string[]>
@@ -1333,6 +1333,7 @@ async function toggleQualified(qualified: boolean) {
               :users="sales_owners ?? []"
               :documents="documents"
               :offer-ready="workflow?.offer_ready ?? null"
+              :contract-url="workflow?.contract_url ?? null"
               :offer-tabs="[
                 ...(can_price_quotes ? [{ value: 'price_quotes', label: 'عرض السعر', icon: 'tabler-file-invoice' }] : []),
               ]"

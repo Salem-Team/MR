@@ -61,6 +61,38 @@ class OfferStageTest extends TestCase
     }
 
     #[Test]
+    public function boq_client_on_offer_stage_gets_a_contract_link(): void
+    {
+        $admin = $this->user('superadmin');
+        $c = $this->offer($admin);
+        $url = fn () => $this->actingAs($admin, 'web')->get(route('clients.show', $c))->viewData('page')['props']['workflow']['contract_url'];
+
+        $this->assertNull($url());
+        ClientAssignment::create(['tenant_id' => $c->tenant_id, 'client_id' => $c->id, 'stage' => 'meeting', 'user_id' => $admin->id, 'assigned_at' => now()->subDay(), 'completed_at' => now()->subDay(), 'meta' => ['cost_type' => 'boq']]);
+        ClientAssignment::where('client_id', $c->id)->where('stage', 'offer')->update(['completed_at' => null]);
+        ClientAssignment::create(['tenant_id' => $c->tenant_id, 'client_id' => $c->id, 'stage' => 'offer', 'user_id' => $admin->id, 'assigned_at' => now()]);
+
+        $this->assertStringContainsString('execution_type=boq', (string) $url());
+    }
+
+    #[Test]
+    public function boq_client_is_sent_the_contract_not_the_quote(): void
+    {
+        \Illuminate\Support\Facades\Mail::fake();
+        $admin = $this->user('superadmin');
+        $c = $this->offer($admin);
+        ClientAssignment::create(['tenant_id' => $c->tenant_id, 'client_id' => $c->id, 'stage' => 'meeting', 'user_id' => $admin->id, 'assigned_at' => now()->subDay(), 'completed_at' => now()->subDay(), 'meta' => ['cost_type' => 'boq']]);
+        $this->addQuoteAndContract($c, $admin);
+
+        $this->sent($c, $admin)->assertStatus(422);
+        Contract::where('client_id', $c->id)->update(['execution_type' => 'boq']);
+        $this->sent($c, $admin)->assertSessionHasNoErrors();
+
+        \Illuminate\Support\Facades\Mail::assertSent(\App\Mail\ClientContractMail::class);
+        \Illuminate\Support\Facades\Mail::assertNotSent(\App\Mail\ClientOfferMail::class);
+    }
+
+    #[Test]
     public function offer_cannot_complete_without_quote_and_contract_and_sent_flag(): void
     {
         $acc = $this->user('accountant');

@@ -292,7 +292,7 @@ class BoqContractController extends Controller
         ];
     }
 
-    private function pdfBytes(Contract $contract): string
+    public function pdfBytes(Contract $contract): string
     {
         return PdfExportHelper::printQualityBytes(
             'work.contracts.boq-document',
