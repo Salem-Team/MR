@@ -150,6 +150,12 @@ class FinanceEndpointsTest extends TestCase
         $this->assertStringContainsString('الدكتور أحمد', $html);
         $this->assertStringContainsString('لقطات المطبخ.', $html);
         $this->assertStringContainsString('85,000 ج.م', $html);
+
+        $this->assertStringContainsString('وتفضلوا بقبول', $html);
+        $quote->update(['offer' => ['closing' => "ختام مخصص\nمكتب آخر"] + $quote->offer]);
+        $custom = $this->get(route('finance.price-quotes.export', [$quote, 'format' => 'print']))->assertOk()->getContent();
+        $this->assertStringContainsString('مكتب آخر', $custom);
+        $this->assertStringNotContainsString('وتفضلوا بقبول', $custom);
     }
 
     #[Test]

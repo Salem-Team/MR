@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Models\Platform;
 
+use App\Support\Platform\PlatformSettings;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Model;
 
@@ -36,18 +37,29 @@ class PlatformTenant extends Model
         return $months === null ? null : $start->addMonthsNoOverflow($months)->subDay();
     }
 
-    public function expired(): bool
+    /** Paid days left, today included; zero or less once the paid period is over. Null = never ends. */
+    public function daysLeft(): ?int
     {
-        return $this->ends_at !== null && $this->ends_at->lt(CarbonImmutable::today());
+        return $this->ends_at === null ? null : (int) CarbonImmutable::today()->diffInDays($this->ends_at, false) + 1;
     }
 
-    /** Renewing early keeps the days already paid for. */
+    /** Closed: the paid period and the grace days after it are over. */
+    public function expired(): bool
+    {
+        return $this->ends_at !== null && $this->daysLeft() + app(PlatformSettings::class)->get('grace_days') <= 0;
+    }
+
+    /** Renewing early keeps the days already paid for; renewing within the grace days does not give them for free. */
     public function renew(string $plan, ?int $months): void
     {
         $months = self::monthsFor($plan, $months);
         $today = CarbonImmutable::today();
-        $from = $this->ends_at !== null && $this->ends_at->gte($today) ? $this->ends_at->addDay() : $today;
-        $this->update(['plan' => $plan, 'months' => $months, 'ends_at' => self::endDate($from, $months)]);
+        $from = $this->ends_at !== null && ! $this->expired() ? $this->ends_at->addDay() : $today;
+        $end = self::endDate($from, $months);
+        if ($end?->lt($today)) { // the grace days were longer than the period just bought
+            $end = self::endDate($today, $months);
+        }
+        $this->update(['plan' => $plan, 'months' => $months, 'ends_at' => $end]);
     }
 
     public function host(): string

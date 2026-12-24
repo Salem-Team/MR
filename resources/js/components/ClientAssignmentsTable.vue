@@ -29,7 +29,8 @@ const props = defineProps<{
   assigneeId?: number | null
   helperIds?: number[]
   documents?: Doc[]
-  offerReady?: { quote: boolean } | null
+  offerReady?: { quote: boolean; boq?: boolean } | null
+  contractUrl?: string | null
   visitAt?: string | null
   visitLocation?: string | null
   canSetLocation?: boolean
@@ -224,6 +225,7 @@ function uploadFile(event: Event, stage = filesFor.value) {
   const input = event.target as HTMLInputElement
   if (!input.files?.[0] || !stage)
     return
+  upload.clearErrors()
   upload.file = input.files[0]
   upload.file_type = stage === 'visit' ? visitType.value : stageTypes(stage)[0]
   upload.post(`/leads/${props.clientId}/documents`, {
@@ -426,7 +428,7 @@ const actions = computed<{ main?: Action; save?: Action }>(() => {
 
       return {
         main: move('إرسال للعميل وإنهاء', () => {
-          if (confirm('سيتم إرسال عرض السعر إلى بريد العميل وإنهاء المرحلة. متابعة؟'))
+          if (confirm(`سيتم إرسال ${props.offerReady?.boq ? 'العقد' : 'عرض السعر'} إلى بريد العميل وإنهاء المرحلة. متابعة؟`))
             chain(() => workflow('offer-sent'), finish())
         }, offerMissing.value),
       }
@@ -603,7 +605,10 @@ watch(() => openRow.value?.key, revealOpen)
       <VBtn v-if="canViewGuide" :href="`/leads/${clientId}/boq/guide?format=view`" target="_blank" rel="noopener" variant="tonal" color="warning" prepend-icon="tabler-lock">
         دليل الحسابات
       </VBtn>
-      <VBtn v-for="t in offerTabs" :key="t.value" variant="tonal" color="primary" :prepend-icon="t.icon" @click="emit('openTab', t.value)">
+      <VBtn v-if="contractUrl" variant="tonal" color="primary" prepend-icon="tabler-contract" @click="router.post(contractUrl)">
+        عرض العقد
+      </VBtn>
+      <VBtn v-for="t in contractUrl ? [] : offerTabs" :key="t.value" variant="tonal" color="primary" :prepend-icon="t.icon" @click="emit('openTab', t.value)">
         {{ t.label }}
       </VBtn>
     </div>
@@ -731,7 +736,10 @@ watch(() => openRow.value?.key, revealOpen)
 
               <template v-else-if="openRow.key === 'offer' && canWorkflow">
                 <div class="d-flex flex-wrap align-center gap-2">
-                  <VBtn v-for="t in offerTabs" :key="t.value" variant="tonal" color="primary" :prepend-icon="t.icon" @click="emit('openTab', t.value)">
+                  <VBtn v-if="contractUrl" variant="tonal" color="primary" prepend-icon="tabler-contract" @click="router.post(contractUrl)">
+                    عرض العقد
+                  </VBtn>
+                  <VBtn v-for="t in contractUrl ? [] : offerTabs" :key="t.value" variant="tonal" color="primary" :prepend-icon="t.icon" @click="emit('openTab', t.value)">
                     {{ t.label }}
                   </VBtn>
                   <VBtn v-if="whatsappHref(clientPhone)" :href="whatsappHref(clientPhone) ?? undefined" target="_blank" rel="noopener" color="success" variant="text" prepend-icon="tabler-brand-whatsapp">
@@ -742,7 +750,7 @@ watch(() => openRow.value?.key, revealOpen)
                   </VChip>
                 </div>
                 <div v-if="offerMissing && !openRow.a?.sent" class="text-caption text-medium-emphasis">
-                  أضف عرض سعر بإجمالي أكبر من صفر أولاً
+                  {{ offerReady?.boq ? 'أنشئ عقد المقايسة أولاً' : 'أضف عرض سعر بإجمالي أكبر من صفر أولاً' }}
                 </div>
               </template>
 
@@ -753,6 +761,9 @@ watch(() => openRow.value?.key, revealOpen)
                   </VBtn>
                 </VBtnToggle>
                 <VBtn tag="label" variant="tonal" prepend-icon="tabler-upload" :loading="upload.processing">
+                  <template #loader>
+                    <span dir="ltr">{{ upload.progress?.percentage ?? 0 }}%</span>
+                  </template>
                   {{ openRow.key === 'visit' ? 'رفع (اختياري)' : 'رفع نسخة تصميم' }}
                   <input type="file" class="d-sr-only" :accept="fileAccept(openRow.key)" @change="uploadFile($event, openRow.key)">
                 </VBtn>
@@ -1090,6 +1101,9 @@ watch(() => openRow.value?.key, revealOpen)
               <VBtn v-for="type in visitTypes" :key="type" :value="type">{{ type }}</VBtn>
             </VBtnToggle>
             <VBtn tag="label" variant="tonal" prepend-icon="tabler-upload" :loading="upload.processing">
+              <template #loader>
+                <span dir="ltr">{{ upload.progress?.percentage ?? 0 }}%</span>
+              </template>
               رفع ملف
               <input type="file" class="d-sr-only" :accept="fileAccept(filesFor ?? '')" @change="uploadFile($event)">
             </VBtn>

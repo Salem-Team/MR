@@ -22,9 +22,9 @@ class UserAccessController extends Controller
     {
         $this->authorize('settings.roles.view');
 
-        $user->load(['roles', 'roles.permissions', 'permissionOverrides.permission']);
+        $user->load(['roles', 'roles.permissions' => fn ($q) => $q->inSubscription(), 'permissionOverrides' => fn ($q) => $q->whereIn('permission_id', Permission::inSubscription()->select('id'))]);
 
-        $availableRoles = Role::with('permissions')
+        $availableRoles = Role::with(['permissions' => fn ($q) => $q->inSubscription()])
             ->orderBy('name')
             ->get()
             ->map(fn ($r) => [
@@ -35,7 +35,8 @@ class UserAccessController extends Controller
                 'permissions' => $r->permissions->pluck('slug')->toArray(),
             ]);
 
-        $allPermissions = Permission::orderBy('module')
+        $allPermissions = Permission::inSubscription()
+            ->orderBy('module')
             ->orderBy('name')
             ->get()
             ->groupBy('module')
@@ -135,6 +136,7 @@ class UserAccessController extends Controller
         try {
             if (! empty($validated['reset_permissions'])) {
                 $user->forceFill(['permissions' => []])->save();
+                $user->permissionOverrides()->delete();
                 $user->syncPermissionOverrides([]);
             }
 

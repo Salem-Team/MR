@@ -4,7 +4,6 @@
         ? 'data:image/jpeg;base64,'.base64_encode((string) file_get_contents($path))
         : '';
     $cover = \App\Support\Platform\Tenancy::current() ? '' : $image('header');
-    $handshake = $image('handshake');
 @endphp
 <!DOCTYPE html>
 <html lang="ar" dir="rtl">
@@ -36,9 +35,6 @@
 <body>
 <style>@page { size: A4; margin: 10mm 14mm 14mm; @bottom-left { content: counter(page) " / " counter(pages); font-size: 9px; } }</style>
 <table class="page">
-    <tfoot><tr><td>
-        <table class="sign"><tr><td><span>{{ $qt['sign_left'] }}</span></td><td><span>{{ $qt['sign_right'] }}</span></td></tr></table>
-    </td></tr></tfoot>
     <tbody><tr><td>
         <div class="hero">
             @if($cover)<img class="cover" src="{{ $cover }}" alt="">@elseif(!empty($logo_data_uri))<img class="logo" src="{{ $logo_data_uri }}" alt="">@endif
@@ -86,11 +82,8 @@
             @endif
         @endforeach
 
-        @if($handshake)
-            <table class="end" width="100%"><tr><td>{{ $qt['thanks'] }}<br>{{ $office_name ?? '' }}</td><td width="30%"><img src="{{ $handshake }}" alt=""></td></tr></table>
-        @else
-            <p class="c"><b>{{ $qt['thanks'] }}</b></p>
-        @endif
+        <table class="end" width="100%"><tr><td>@foreach($offer_view['closing'] as $line){{ $line }}<br>@endforeach</td></tr></table>
+        <table class="sign"><tr><td><span>{{ $qt['sign_left'] }}</span></td><td><span>{{ $qt['sign_right'] }}</span></td></tr></table>
     </td></tr></tbody>
 </table>
 @if(!empty($autoprint))

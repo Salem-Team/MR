@@ -12,7 +12,7 @@ export interface PlatformTenant {
   error: string | null
   owner_name: string
   owner_email: string
-  state: 'active' | 'expired' | 'suspended' | 'provisioning' | 'failed'
+  state: 'active' | 'grace' | 'expired' | 'suspended' | 'provisioning' | 'failed'
   logo_url: string | null
   host: string
   url: string

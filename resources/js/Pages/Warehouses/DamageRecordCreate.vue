@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { Head, router, useForm } from '@inertiajs/vue3'
 import FormDialogShell from '@/components/FormDialogShell.vue'
+import FormSection from '@/components/FormSection.vue'
 
 const props = defineProps<{
   items: Array<{ id: number; name: string; category: string; quantity: number; warehouse_id: number | null }>
@@ -29,13 +30,32 @@ const warehouseOptions = [{ title: '-- اختياري --', value: null }, ...(pr
 <template>
   <Head title="تسجيل تالف" />
   <FormDialogShell title="تسجيل تالف / منتهي الصلاحية" submit-label="تسجيل" :loading="form.processing" @close="router.visit('/inventory/warehouses/damage')" @submit="form.post('/inventory/warehouses/damage')">
-    <div class="d-flex flex-column gap-4">
-      <AppSelect v-model="form.item_id" :items="itemOptions" label="العنصر" required :error-messages="form.errors.item_id" />
-      <AppTextField v-model.number="form.quantity" label="الكمية" type="number" min="1" required :error-messages="form.errors.quantity" />
-      <AppSelect v-model="form.reason" :items="reasonOptions" label="السبب" :error-messages="form.errors.reason" />
-      <AppTextField v-model="form.notes" label="ملاحظات" type="textarea" />
-      <AppSelect v-model="form.warehouse_id" :items="warehouseOptions" label="المخزن (اختياري)" :error-messages="form.errors.warehouse_id" />
-      <VSwitch v-model="form.requires_approval" label="يحتاج اعتماد قبل خصم الكمية" color="primary" />
-    </div>
+    <FormSection title="بيانات التالف">
+      <VCol cols="12" md="6">
+        <AppSelect v-model="form.item_id" :items="itemOptions" label="العنصر" required :error-messages="form.errors.item_id" />
+      </VCol>
+
+      <VCol cols="12" md="6">
+        <AppTextField v-model.number="form.quantity" label="الكمية" type="number" inputmode="numeric" min="1" required :error-messages="form.errors.quantity" />
+      </VCol>
+
+      <VCol cols="12" md="6">
+        <AppSelect v-model="form.reason" :items="reasonOptions" label="السبب" :error-messages="form.errors.reason" />
+      </VCol>
+
+      <VCol cols="12" md="6">
+        <AppSelect v-model="form.warehouse_id" :items="warehouseOptions" label="المخزن (اختياري)" :error-messages="form.errors.warehouse_id" />
+      </VCol>
+    </FormSection>
+
+    <FormSection title="الاعتماد والملاحظات">
+      <VCol cols="12">
+        <AppTextarea v-model="form.notes" label="ملاحظات (اختياري)" rows="3" />
+      </VCol>
+
+      <VCol cols="12">
+        <VSwitch v-model="form.requires_approval" label="يحتاج اعتماد قبل خصم الكمية" color="primary" />
+      </VCol>
+    </FormSection>
   </FormDialogShell>
 </template>

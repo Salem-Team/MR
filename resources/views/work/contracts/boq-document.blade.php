@@ -10,9 +10,6 @@
 </head>
 <body>
 <table class="page">
-    <tfoot><tr><td>
-        <table class="sign"><tr><td><span>{{ $doc['sign_first'] }}</span></td><td><span>{{ $doc['sign_second'] }}</span></td></tr></table>
-    </td></tr></tfoot>
     <tbody><tr><td>
         <div class="hero">
             @if($cover)<img class="cover" src="{{ $cover }}" alt="">@elseif($logo)<img class="logo" src="{{ $logo }}" alt="">@endif
@@ -38,9 +35,8 @@
                 </div>
             </div>
         @endforeach
-        @if($handshake)
-            <table class="end" width="100%"><tr><td>{{ $doc['fields']['company_name'] }}</td><td width="45%"><img src="{{ $handshake }}" alt=""></td></tr></table>
-        @endif
+            <table class="end" width="100%"><tr><td>{{ $doc['fields']['company_name'] }}</td></tr></table>
+        <table class="sign"><tr><td><span>{{ $doc['sign_first'] }}</span></td><td><span>{{ $doc['sign_second'] }}</span></td></tr></table>
     </td></tr></tbody>
 </table>
 </body>

@@ -6,10 +6,11 @@ import DsEmptyState from '@/components/ds/DsEmptyState.vue'
 import PlanPicker from '@/components/platform/PlanPicker.vue'
 import { type Plan, type PlatformTenant, planLabel } from '@/components/platform/plans'
 
-const props = defineProps<{ tenants: PlatformTenant[]; moduleCount: number }>()
+const props = defineProps<{ tenants: PlatformTenant[]; moduleCount: number; warnDays: number; graceDays: number }>()
 
 const STATES = {
   active: { label: 'نشط', color: 'success' },
+  grace: { label: 'فترة سماح', color: 'warning' },
   expired: { label: 'منتهي', color: 'error' },
   suspended: { label: 'موقوف', color: 'secondary' },
   provisioning: { label: 'جارٍ التجهيز', color: 'info' },
@@ -26,12 +27,12 @@ const headers = [
 ]
 
 const search = ref('')
-const expiringSoon = (t: PlatformTenant) => t.state === 'active' && t.days_left !== null && t.days_left <= 14
+const expiringSoon = (t: PlatformTenant) => t.state === 'grace' || (t.state === 'active' && t.days_left !== null && t.days_left <= props.warnDays)
 
 const stats = computed(() => [
   { label: 'كل المستأجرين', icon: 'tabler-building-community', color: 'primary', value: props.tenants.length },
   { label: 'نشط', icon: 'tabler-circle-check', color: 'success', value: props.tenants.filter(t => t.state === 'active').length },
-  { label: 'ينتهي خلال 14 يوم', icon: 'tabler-clock', color: 'warning', value: props.tenants.filter(expiringSoon).length },
+  { label: `ينتهي خلال ${props.warnDays} يوم`, icon: 'tabler-clock', color: 'warning', value: props.tenants.filter(expiringSoon).length },
   { label: 'منتهي أو موقوف', icon: 'tabler-circle-x', color: 'error', value: props.tenants.filter(t => ['expired', 'suspended'].includes(t.state)).length },
 ])
 
@@ -71,7 +72,7 @@ function actionsFor(t: PlatformTenant) {
     { label: 'تعديل', icon: 'tabler-edit', color: 'warning', run: () => router.visit(`/tenants/${t.id}/edit`) },
     { label: 'تجديد الاشتراك', icon: 'tabler-refresh', color: 'info', run: () => openRenew(t) },
     ...(t.state === 'suspended' ? [{ label: 'تفعيل', icon: 'tabler-player-play', color: 'success', run: () => setStatus(t, 'active') }] : []),
-    ...(['active', 'expired'].includes(t.state) ? [{ label: 'إيقاف', icon: 'tabler-player-pause', color: 'error', run: () => { suspending.value = t } }] : []),
+    ...(['active', 'grace', 'expired'].includes(t.state) ? [{ label: 'إيقاف', icon: 'tabler-player-pause', color: 'error', run: () => { suspending.value = t } }] : []),
     ...(t.state === 'failed' ? [{ label: 'إعادة المحاولة', icon: 'tabler-reload', color: 'primary', run: () => router.post(`/tenants/${t.id}/retry`, {}, { preserveScroll: true }) }] : []),
   ]
 }
@@ -79,6 +80,8 @@ function actionsFor(t: PlatformTenant) {
 function endText(t: PlatformTenant) {
   if (t.ends_at === null)
     return 'بلا انتهاء'
+  if (t.state === 'grace')
+    return `انتهى ${t.ends_at} (يقفل بعد ${t.days_left! + props.graceDays} يوم)`
   return t.days_left! > 0 ? `حتى ${t.ends_at} (باقي ${t.days_left} يوم)` : `انتهى ${t.ends_at}`
 }
 </script>
@@ -167,7 +170,7 @@ function endText(t: PlatformTenant) {
         </template>
         <template #no-data>
           <DsEmptyState v-if="tenants.length" compact title="لا توجد نتائج" description="جرّب اسماً أو دوميناً آخر" icon="tabler-search-off" />
-          <DsEmptyState v-else title="لا يوجد مستأجرون بعد" description="أضف أول شركة: اللوجو والألوان والموديولات والاشتراك، ويجهز نظامها خلال دقيقة." icon="tabler-building-community">
+          <DsEmptyState v-else title="لا يوجد مستأجرون بعد" description="أضف أول شركة: اللوجو والألوان والموديولات والاشتراك، ويجهز نظامها خلال دقيقتين." icon="tabler-building-community">
             <VBtn prepend-icon="tabler-plus" @click="router.visit('/tenants/create')">
               مستأجر جديد
             </VBtn>
@@ -181,7 +184,7 @@ function endText(t: PlatformTenant) {
       <VCard v-if="renewing" :title="`تجديد ${renewing.name}`">
         <VCardText>
           <p class="mb-4">
-            {{ renewing.days_left && renewing.days_left > 0 ? `المدة الجديدة تبدأ بعد انتهاء الحالية في ${renewing.ends_at}.` : 'المدة الجديدة تبدأ من اليوم.' }}
+            {{ (renewing.days_left ?? 0) > 0 || renewing.state === 'grace' ? `المدة الجديدة تبدأ بعد انتهاء الحالية في ${renewing.ends_at}.` : 'المدة الجديدة تبدأ من اليوم.' }}
           </p>
           <PlanPicker v-model:plan="renewForm.plan" v-model:months="renewForm.months" :errors="renewForm.errors" />
         </VCardText>

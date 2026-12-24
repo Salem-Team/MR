@@ -69,6 +69,7 @@ class Role extends Model
      */
     public function assignPermissions(array $permissionIds): void
     {
+        $permissionIds = [...$permissionIds, ...$this->permissions()->outsideSubscription()->pluck('permissions.id')];
         $ids = array_values(array_unique(array_filter(
             array_map(static fn ($id) => (int) $id, $permissionIds),
             static fn (int $id) => $id > 0

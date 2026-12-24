@@ -7,6 +7,7 @@ import { usePermission } from '@/composables/usePermission'
 import { useDialog } from '@/composables/useDialog'
 import InventoryPagination from '@/components/inventory/InventoryPagination.vue'
 import FormDialogShell from '@/components/FormDialogShell.vue'
+import FormSection from '@/components/FormSection.vue'
 import DsFieldList from '@/components/ds/DsFieldList.vue'
 
 const props = defineProps<{
@@ -688,50 +689,80 @@ function receiveOrder(o: any) {
       @close="supplierDialog = false"
       @submit="saveSupplier"
     >
-      <div class="d-flex flex-column gap-4">
-        <AppTextField
-          v-model="sForm.name"
-          label="اسم المورد"
-          required
-          :error-messages="sForm.errors.name"
-        />
-        <AppTextField
-          v-model="sForm.contact_person"
-          label="جهة الاتصال"
-          :error-messages="sForm.errors.contact_person"
-        />
-        <AppTextField
-          v-model="sForm.phone"
-          label="الهاتف"
-          :error-messages="sForm.errors.phone"
-        />
-        <AppTextField
-          v-model="sForm.email"
-          label="البريد الإلكتروني"
-          :error-messages="sForm.errors.email"
-        />
-        <AppTextField
-          v-model="sForm.category"
-          label="التصنيف"
-          :error-messages="sForm.errors.category"
-        />
-        <AppTextField
-          v-model="sForm.address"
-          label="العنوان"
-          :error-messages="sForm.errors.address"
-        />
-        <AppTextField
-          v-model="sForm.notes"
-          label="ملاحظات"
-          :error-messages="sForm.errors.notes"
-        />
-        <AppSelect
-          v-model="sForm.status"
-          label="الحالة"
-          :items="[{ title: 'نشط', value: 'active' }, { title: 'غير نشط', value: 'inactive' }]"
-          :error-messages="sForm.errors.status"
-        />
-      </div>
+      <FormSection title="بيانات المورد">
+        <VCol cols="12" md="6">
+          <AppTextField
+            v-model="sForm.name"
+            label="اسم المورد"
+            required
+            :error-messages="sForm.errors.name"
+          />
+        </VCol>
+
+        <VCol cols="12" md="6">
+          <AppTextField
+            v-model="sForm.category"
+            label="التصنيف (اختياري)"
+            :error-messages="sForm.errors.category"
+          />
+        </VCol>
+      </FormSection>
+
+      <FormSection title="التواصل">
+        <VCol cols="12" md="6">
+          <AppTextField
+            v-model="sForm.contact_person"
+            label="جهة الاتصال (اختياري)"
+            :error-messages="sForm.errors.contact_person"
+          />
+        </VCol>
+
+        <VCol cols="12" md="6">
+          <AppTextField
+            v-model="sForm.phone"
+            label="الهاتف (اختياري)"
+            inputmode="tel"
+            :error-messages="sForm.errors.phone"
+          />
+        </VCol>
+
+        <VCol cols="12" md="6">
+          <AppTextField
+            v-model="sForm.email"
+            label="البريد الإلكتروني (اختياري)"
+            inputmode="email"
+            :error-messages="sForm.errors.email"
+          />
+        </VCol>
+
+        <VCol cols="12" md="6">
+          <AppTextField
+            v-model="sForm.address"
+            label="العنوان (اختياري)"
+            :error-messages="sForm.errors.address"
+          />
+        </VCol>
+      </FormSection>
+
+      <FormSection title="الحالة والملاحظات">
+        <VCol cols="12">
+          <AppSelect
+            v-model="sForm.status"
+            label="الحالة"
+            :items="[{ title: 'نشط', value: 'active' }, { title: 'غير نشط', value: 'inactive' }]"
+            :error-messages="sForm.errors.status"
+          />
+        </VCol>
+
+        <VCol cols="12">
+          <AppTextarea
+            v-model="sForm.notes"
+            label="ملاحظات (اختياري)"
+            rows="2"
+            :error-messages="sForm.errors.notes"
+          />
+        </VCol>
+      </FormSection>
     </FormDialogShell>
 
     <VDialog
@@ -831,9 +862,10 @@ function receiveOrder(o: any) {
               no-data-text="لا توجد مشاريع لهذا العميل"
               :error-messages="oForm.errors.project_id"
             />
-            <AppTextField
+            <AppTextarea
               v-model="oForm.notes"
-              label="ملاحظات"
+              label="ملاحظات (اختياري)"
+              rows="2"
               :error-messages="oForm.errors.notes"
             />
           </form>

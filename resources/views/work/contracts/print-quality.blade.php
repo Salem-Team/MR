@@ -259,7 +259,7 @@
         .sign-role { font-size: 11px; font-weight: 700; color: {{ $brandDark }}; line-height: 1.8; margin-bottom: 8px; }
         .sign-field { font-size: 10.5px; color: #64748b; line-height: 2.4; }
         .sign-field .dots { display: inline-block; border-bottom: 1px dotted #94a3b8; min-width: 62%; margin-right: 4px; }
-        .sign-space { height: 46px; border-bottom: 1px solid #334155; margin: 6px 0 6px; }
+        .sign-space { height: 90px; border-bottom: 1px solid #334155; margin: 6px 0 6px; }
         .sign-caption { font-size: 10px; color: #7c8ba1; line-height: 1.8; }
         .stamp-hint {
             margin-top: 8px;

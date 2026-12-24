@@ -27,12 +27,13 @@ class RoleController extends Controller
     public function index(): InertiaResponse
     {
         $activePermissionsTotal = Permission::query()
+            ->inSubscription()
             ->where('is_active', true)
             ->whereNull('deleted_at')
             ->count();
 
         $roles = Role::query()
-            ->with('permissions:permissions.id,name,name_ar,slug,module')
+            ->with(['permissions' => fn ($q) => $q->inSubscription()->select(['permissions.id', 'name', 'name_ar', 'slug', 'module'])])
             ->withCount('users')
             ->orderByDesc('is_system')
             ->orderBy('name')
@@ -84,6 +85,7 @@ class RoleController extends Controller
             ]);
 
         $permissionsByModule = Permission::query()
+            ->inSubscription()
             ->where('is_active', true)
             // الذكاء الاصطناعي وواجهة البرمجة ليست صلاحيات للعرض في المصفوفة (تبقى في قاعدة البيانات)
             ->whereNotIn('module', ['ai_brain', 'api'])
@@ -131,6 +133,7 @@ class RoleController extends Controller
         $this->authorizeRbacDefinitionsMutation(request()->user());
 
         $permissions = Permission::where('is_active', true)
+            ->inSubscription()
             ->orderBy('module')
             ->orderBy('slug')
             ->get()
@@ -232,9 +235,10 @@ class RoleController extends Controller
      */
     public function show(Role $role): InertiaResponse
     {
-        $role->load(['permissions', 'users']);
+        $role->load(['permissions' => fn ($q) => $q->inSubscription(), 'users']);
 
         $permissions = Permission::where('is_active', true)
+            ->inSubscription()
             ->orderBy('module')
             ->orderBy('name')
             ->get()
@@ -283,6 +287,7 @@ class RoleController extends Controller
         $role->load('permissions');
 
         $permissions = Permission::where('is_active', true)
+            ->inSubscription()
             ->orderBy('module')
             ->orderBy('slug')
             ->get()

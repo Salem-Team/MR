@@ -32,6 +32,7 @@ class TenantProvisioner
     {
         @set_time_limit(0);
         ignore_user_abort(true);
+        $tenant->touch();
 
         try {
             $this->createDatabase($tenant->database);

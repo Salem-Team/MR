@@ -2,6 +2,7 @@
 import { Head, router, useForm } from '@inertiajs/vue3'
 import { ref } from 'vue'
 import FormDialogShell from '@/components/FormDialogShell.vue'
+import FormSection from '@/components/FormSection.vue'
 import FormFeedbackSummary from '@/components/FormFeedbackSummary.vue'
 
 const props = defineProps<{
@@ -118,38 +119,29 @@ function submit() {
 
   <FormDialogShell title="إضافة أصل" submit-label="حفظ" :loading="form.processing" @close="router.visit('/assets')" @submit="submit">
     <FormFeedbackSummary :inertia-form="form" />
-    <VRow>
-      <VCol
-        cols="12"
-        md="6"
-      >
-        <div class="d-flex gap-2 align-end">
-          <AppSelect
-            v-model="form.inventory_item_id"
-            :items="inventoryItemOptions"
-            label="عنصر المخزون"
-            required
-            :error-messages="form.errors.inventory_item_id"
-            class="flex-grow-1"
-          />
+    <FormSection title="بيانات الأصل">
+      <VCol cols="12" md="6">
+        <AppSelect
+          v-model="form.inventory_item_id"
+          :items="inventoryItemOptions"
+          label="عنصر المخزون"
+          required
+          :error-messages="form.errors.inventory_item_id"
+        />
+        <div class="d-flex align-center flex-wrap gap-1 mt-1">
+          <span class="text-caption text-medium-emphasis">لم تجد السيارة؟</span>
           <VBtn
-            variant="tonal"
-            color="primary"
+            variant="text"
+            size="small"
             prepend-icon="tabler-plus"
             @click="showAddInventoryItemDialog = true"
           >
             إضافة سيارة
           </VBtn>
         </div>
-        <p class="text-caption text-medium-emphasis mt-1">
-          إذا لم تجد عنصر مخزني من نوع "سيارة"، اضغط "إضافة سيارة" لإنشاء واحد جديد
-        </p>
       </VCol>
 
-      <VCol
-        cols="12"
-        md="6"
-      >
+      <VCol cols="12" md="6">
         <AppSelect
           v-model="form.condition"
           :items="conditionOptions"
@@ -158,49 +150,52 @@ function submit() {
           :error-messages="form.errors.condition"
         />
       </VCol>
+    </FormSection>
 
-      <VCol
-        cols="12"
-        md="6"
-      >
-        <div class="d-flex gap-2">
-          <AppTextField
-            v-model="form.asset_tag"
-            label="رقم الأصل"
-            :error-messages="form.errors.asset_tag"
-          />
-          <VBtn
-            variant="tonal"
-            @click="generateTag"
-          >
-            توليد
-          </VBtn>
-        </div>
+    <FormSection title="الترقيم">
+      <VCol cols="12" md="6">
+        <AppTextField
+          v-model="form.asset_tag"
+          label="رقم الأصل (اختياري)"
+          :error-messages="form.errors.asset_tag"
+        >
+          <template #append-inner>
+            <VBtn
+              icon="tabler-refresh"
+              variant="text"
+              size="small"
+              density="comfortable"
+              aria-label="توليد"
+              title="توليد"
+              @click.stop="generateTag"
+            />
+          </template>
+        </AppTextField>
       </VCol>
 
-      <VCol
-        cols="12"
-        md="6"
-      >
-        <div class="d-flex gap-2">
-          <AppTextField
-            v-model="form.serial_number"
-            label="الرقم التسلسلي"
-            :error-messages="form.errors.serial_number"
-          />
-          <VBtn
-            variant="tonal"
-            @click="generateSerial"
-          >
-            توليد
-          </VBtn>
-        </div>
+      <VCol cols="12" md="6">
+        <AppTextField
+          v-model="form.serial_number"
+          label="الرقم التسلسلي (اختياري)"
+          :error-messages="form.errors.serial_number"
+        >
+          <template #append-inner>
+            <VBtn
+              icon="tabler-refresh"
+              variant="text"
+              size="small"
+              density="comfortable"
+              aria-label="توليد"
+              title="توليد"
+              @click.stop="generateSerial"
+            />
+          </template>
+        </AppTextField>
       </VCol>
+    </FormSection>
 
-      <VCol
-        cols="12"
-        md="6"
-      >
+    <FormSection title="التعيين والموقع">
+      <VCol cols="12">
         <AppSelect
           v-model="form.assigned_to"
           :items="userOptions"
@@ -212,7 +207,7 @@ function submit() {
       <VCol cols="12">
         <AppTextarea
           v-model="form.location"
-          label="الموقع/العنوان"
+          label="الموقع/العنوان (اختياري)"
           rows="2"
           placeholder="مثال: شقة 5، الدور الثالث، شارع النصر، القاهرة"
           :error-messages="form.errors.location"
@@ -222,12 +217,12 @@ function submit() {
       <VCol cols="12">
         <AppTextarea
           v-model="form.notes"
-          label="ملاحظات"
+          label="ملاحظات (اختياري)"
           rows="4"
           :error-messages="form.errors.notes"
         />
       </VCol>
-    </VRow>
+    </FormSection>
   </FormDialogShell>
 
   <!-- Dialog لإضافة عنصر مخزني جديد من نوع سيارة -->
@@ -240,8 +235,8 @@ function submit() {
     @submit="createInventoryItem"
   >
     <FormFeedbackSummary :inertia-form="newInventoryItemForm" />
-    <VRow>
-      <VCol cols="12">
+    <FormSection title="بيانات السيارة">
+      <VCol cols="12" md="6">
         <AppTextField
           v-model="newInventoryItemForm.name"
           label="اسم العنصر"
@@ -250,7 +245,8 @@ function submit() {
           :error-messages="newInventoryItemForm.errors.name"
         />
       </VCol>
-      <VCol cols="12">
+
+      <VCol cols="12" md="6">
         <AppTextField
           v-model="newInventoryItemForm.category"
           label="الفئة"
@@ -260,62 +256,58 @@ function submit() {
           :error-messages="newInventoryItemForm.errors.category"
         />
       </VCol>
-      <VCol
-        cols="12"
-        md="6"
-      >
+
+      <VCol cols="12" md="6">
+        <AppTextField
+          v-model="newInventoryItemForm.brand"
+          label="الماركة (اختياري)"
+          placeholder="مثال: تويوتا"
+          :error-messages="newInventoryItemForm.errors.brand"
+        />
+      </VCol>
+
+      <VCol cols="12" md="6">
+        <AppTextField
+          v-model="newInventoryItemForm.model"
+          label="الموديل (اختياري)"
+          placeholder="مثال: كامري"
+          :error-messages="newInventoryItemForm.errors.model"
+        />
+      </VCol>
+    </FormSection>
+
+    <FormSection title="الكمية والسعر">
+      <VCol cols="12" :md="canSeePrice !== false ? 6 : 12">
         <AppTextField
           v-model.number="newInventoryItemForm.quantity"
           label="الكمية"
           type="number"
           min="1"
           required
+          inputmode="numeric"
           :error-messages="newInventoryItemForm.errors.quantity"
         />
       </VCol>
-      <VCol
-        cols="12"
-        md="6"
-      >
-        <AppTextField
-          v-model="newInventoryItemForm.brand"
-          label="الماركة"
-          placeholder="مثال: تويوتا"
-          :error-messages="newInventoryItemForm.errors.brand"
-        />
-      </VCol>
-      <VCol
-        cols="12"
-        md="6"
-      >
-        <AppTextField
-          v-model="newInventoryItemForm.model"
-          label="الموديل"
-          placeholder="مثال: كامري"
-          :error-messages="newInventoryItemForm.errors.model"
-        />
-      </VCol>
-      <VCol
-        v-if="canSeePrice !== false"
-        cols="12"
-        md="6"
-      >
+
+      <VCol v-if="canSeePrice !== false" cols="12" md="6">
         <AppTextField
           v-model.number="newInventoryItemForm.purchase_price"
-          label="سعر الشراء"
+          label="سعر الشراء (اختياري)"
           type="number"
           min="0"
+          inputmode="decimal"
           :error-messages="newInventoryItemForm.errors.purchase_price"
         />
       </VCol>
+
       <VCol cols="12">
         <AppTextarea
           v-model="newInventoryItemForm.description"
-          label="الوصف"
+          label="الوصف (اختياري)"
           rows="3"
           :error-messages="newInventoryItemForm.errors.description"
         />
       </VCol>
-    </VRow>
+    </FormSection>
   </FormDialogShell>
 </template>

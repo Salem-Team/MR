@@ -56,9 +56,38 @@ class BoqContractController extends Controller
             : null;
     }
 
+    /** زر «عرض العقد» في رحلة العميل: يفتح شكل العقد مباشرة، وينشئ المسودة أولاً لو مفيش. */
+    public function start(Request $request, Client $client): \Illuminate\Http\RedirectResponse
+    {
+        $user = $request->user();
+        $this->authorize('view', $client);
+        abort_if($user->role === 'client' || $user->isMoneyBlind(), 403);
+        $contract = Contract::where('client_id', $client->id)->where('execution_type', 'boq')->latest('id')->first();
+        if (! $contract) {
+            abort_unless($user->can('work.contracts.create'), 403);
+            $contract = Contract::create([
+                'contract_number' => 'CNT-'.now()->format('Ymd').'-'.strtoupper(Str::random(6)),
+                'subject' => 'عقد مقاولات وتنفيذ — '.$client->name,
+                'client_id' => $client->id,
+                'party_type' => 'client',
+                'party_id' => $client->id,
+                'execution_type' => 'boq',
+                'type' => 'other',
+                'currency' => 'EGP',
+                'status' => 'draft',
+                'created_by' => $user->id,
+            ]);
+            ClientActivity::log($client->id, $user->id, 'contract_created', 'تم إنشاء عقد: '.$contract->contract_number, 'Contract', $contract->id);
+        }
+
+        return redirect()->route('work.contracts.boq-document.show', $contract);
+    }
+
     public function show(Request $request, Contract $contract)
     {
         $this->guard($request, $contract);
+
+        $document = $this->document($contract);
 
         return Inertia::render('Work/Contracts/BoqDocument', [
             'contract' => [
@@ -67,7 +96,9 @@ class BoqContractController extends Controller
                 'client_id' => $contract->client_id,
                 'client_name' => $contract->client?->name,
             ],
-            'document' => $this->document($contract),
+            'document' => $document,
+            // القيم كما تُطبع، لعرضها داخل محرر البنود بدل {key}
+            'values' => $this->values($document['fields']),
             'auto' => $this->auto($contract),
             'canEdit' => $request->user()->can('work.contracts.edit'),
             'canSaveTemplate' => $request->user()->can('settings.system.edit'),
@@ -288,11 +319,11 @@ class BoqContractController extends Controller
 
         return [
             'doc' => $doc, 'sections' => $sections, 'fontCss' => $fontCss, 'logo' => PdfExportHelper::logoDataUri(),
-            'cover' => Tenancy::current() ? '' : $image('header'), 'handshake' => $image('handshake'),
+            'cover' => Tenancy::current() ? '' : $image('header'),
         ];
     }
 
-    private function pdfBytes(Contract $contract): string
+    public function pdfBytes(Contract $contract): string
     {
         return PdfExportHelper::printQualityBytes(
             'work.contracts.boq-document',

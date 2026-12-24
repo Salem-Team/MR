@@ -80,6 +80,7 @@ class PriceQuoteController extends Controller
             ...$this->sectionProps(),
             'offerDefaults' => ! auth()->user()?->canOffer3d() ? [] : collect(['subtitle', 'city', 'project', 'duration', 'works_3d', 'works_interior', 'scope', 'payment', 'notes'])
                 ->mapWithKeys(fn ($k) => [$k => (string) \App\Models\ModuleSetting::get('quote3d.default_'.$k, '')])
+                ->put('closing', $this->defaultClosing())
                 ->all(),
         ]);
     }
@@ -438,6 +439,7 @@ class PriceQuoteController extends Controller
             'offer.works_interior' => 'nullable|string|max:3000',
             'offer.scope' => 'nullable|string|max:3000',
             'offer.payment' => 'nullable|string|max:3000',
+            'offer.closing' => 'nullable|string|max:1000',
             'offer.sections' => 'nullable|array',
             'offer.sections.*' => 'nullable|string|max:3000',
         ]);
@@ -646,6 +648,12 @@ class PriceQuoteController extends Controller
         return response()->json(['sections' => $new]);
     }
 
+    /** ختام العرض الافتراضي: عبارة الختام ثم اسم المكتب. */
+    private function defaultClosing(): string
+    {
+        return trim(\App\Models\ModuleSetting::get('quote3d.thanks', '')."\n".branding()->displayName());
+    }
+
     /** النصوص الثابتة لعرض السعر 3D (من إعدادات النظام، مفاتيح quote3d.*). */
     private function quoteTexts(): array
     {
@@ -680,6 +688,7 @@ class PriceQuoteController extends Controller
             'sections' => collect($this->sectionDefs())->map(fn ($d) => ['title' => $d['title'], 'lines' => $lines($o['sections'][$d['key']] ?? null)])->filter(fn ($s) => $s['lines'])->values()->all(),
             'scope' => $lines($o['scope'] ?? null),
             'payment' => $lines($o['payment'] ?? null),
+            'closing' => $lines($o['closing'] ?? null) ?: $lines($this->defaultClosing()),
             'notes' => $lines($q->notes),
             'total' => number_format($total, floor($total) == $total ? 0 : 2).' '.($cur === 'EGP' ? 'ج.م' : $cur),
         ];

@@ -214,6 +214,7 @@ const totalPreview = computed(() => Math.round((subtotal.value + taxAmountPrevie
         color="primary"
         variant="tonal"
         size="small"
+        class="pq-add"
         prepend-icon="tabler-row-insert-bottom"
         @click="addRow"
       >
@@ -291,6 +292,7 @@ const totalPreview = computed(() => Math.round((subtotal.value + taxAmountPrevie
               v-for="c in activeColumns"
               :key="c.key"
               class="pq-td"
+              :data-label="c.label"
               :class="{ 'pq-td--text': c.kind === 'text' }"
             >
               <template v-if="c.role === 'line_total' || (legacyMode && c.key === 'amount')">
@@ -394,7 +396,7 @@ const totalPreview = computed(() => Math.round((subtotal.value + taxAmountPrevie
       >
         <VCard
           variant="tonal"
-          class="pa-4"
+          class="pa-4 pq-totals"
         >
           <div class="d-flex justify-space-between mb-2">
             <span>المجموع الفرعي</span>
@@ -408,7 +410,7 @@ const totalPreview = computed(() => Math.round((subtotal.value + taxAmountPrevie
             <span>{{ taxAmountPreview.toFixed(2) }} {{ currency }}</span>
           </div>
           <VDivider class="my-2" />
-          <div class="d-flex justify-space-between text-h6 font-weight-bold">
+          <div class="d-flex justify-space-between text-h6 font-weight-bold pq-total">
             <span>الإجمالي</span>
             <span>{{ totalPreview.toFixed(2) }} {{ currency }}</span>
           </div>
@@ -461,23 +463,20 @@ const totalPreview = computed(() => Math.round((subtotal.value + taxAmountPrevie
 
 <style scoped lang="scss">
 .pq-table-scroll {
-  overflow-x: auto;
+  overflow: hidden;
   border: 1px solid rgba(var(--v-border-color), 0.28);
   border-radius: 10px;
 }
-.pq-table {
-  min-width: 640px;
-}
 .pq-th,
 .pq-td {
+  padding-inline: 6px !important;
   vertical-align: middle;
-  white-space: nowrap;
 }
 .pq-td :deep(.v-field) {
-  min-width: 88px;
+  min-width: 72px;
 }
 .pq-td--text {
-  min-width: 260px;
+  min-width: 180px;
   width: 45%;
 }
 

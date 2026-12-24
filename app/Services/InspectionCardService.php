@@ -116,8 +116,9 @@ class InspectionCardService
         $isUrl = (bool) preg_match('/^https?:\/\//i', $v['location']);
         $days = ['الأحد', 'الاثنين', 'الثلاثاء', 'الأربعاء', 'الخميس', 'الجمعة', 'السبت'];
 
-        $images = [];
-        foreach (['header', 'photo', 'plan', 'handshake'] as $name) {
+        // decorative photos are no longer printed; only the logo banner stays
+        $images = ['photo' => '', 'plan' => '', 'handshake' => ''];
+        foreach (['header'] as $name) {
             $path = public_path("images/inspection/{$name}.jpg");
             $images[$name] = is_file($path) ? 'data:image/jpeg;base64,'.base64_encode((string) file_get_contents($path)) : '';
         }

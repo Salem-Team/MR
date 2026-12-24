@@ -201,7 +201,7 @@
         .signatures td { width: 50%; vertical-align: top; border: 1px solid #d8e0ea; padding: 10px 12px; }
         .sign-role { font-size: 10.5px; font-weight: bold; color: {{ $brandDark }}; margin-bottom: 6px; }
         .sign-field { font-size: 9.5px; color: #64748b; border-bottom: 1px dotted #b6c1d0; padding: 4px 0 2px; }
-        .sign-space { height: 42px; border-bottom: 1px solid #334155; margin-top: 8px; }
+        .sign-space { height: 90px; border-bottom: 1px solid #334155; margin-top: 8px; }
         .sign-caption { font-size: 9px; color: #7c8ba1; padding-top: 3px; }
         .stamp-hint {
             margin-top: 7px;

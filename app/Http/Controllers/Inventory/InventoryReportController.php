@@ -15,6 +15,7 @@ use App\Models\Warehouse;
 use App\Support\Exports\CsvExporter;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
 use Inertia\Inertia;
 use Inertia\Response as InertiaResponse;
@@ -37,6 +38,8 @@ class InventoryReportController extends Controller
 
     public function index(Request $request): InertiaResponse
     {
+        $request->validate(['from' => ['nullable', 'date_format:Y-m-d'], 'to' => ['nullable', 'date_format:Y-m-d']]);
+
         // بدون ?report= نعرض شبكة التقارير (hub) بدون تحميل بيانات الجدول
         if (! $request->has('report')) {
             return Inertia::render('Inventory/Reports/Index', [
@@ -45,7 +48,7 @@ class InventoryReportController extends Controller
                 'reports' => self::REPORTS,
                 'columns' => [],
                 'rows' => ['data' => [], 'total' => 0, 'current_page' => 1, 'per_page' => 20],
-                'filters' => [],
+                'filters' => $request->only(['from', 'to']),
                 'options' => [
                     'warehouses' => [],
                     'items' => [],
@@ -94,9 +97,9 @@ class InventoryReportController extends Controller
     {
         $user = $request->user();
         $th = max(InventoryItem::lowStockThreshold() ?? 0, 0);
-        $since = now()->subDays(30)->startOfDay();
+        [$since, $until] = $this->period($request);
         $items = $this->items();
-        $moves = StockMovement::query()->whereIn('item_id', $this->items()->select('id'))->where('movement_date', '>=', $since);
+        $moves = StockMovement::query()->whereIn('item_id', $this->items()->select('id'))->whereBetween('movement_date', [$since, $until]);
         $assets = Asset::query()
             ->whereHas('inventoryItem', fn ($i) => $i->where(fn ($w) => $w->whereNull('warehouse_id')->orWhereHas('warehouse')))
             ->when($user->shouldLimitAssetsToAssignedOnly(), fn ($q) => $q->where('assigned_to', $user->id));
@@ -117,6 +120,15 @@ class InventoryReportController extends Controller
         ];
     }
 
+    /** فترة اللوحة: المختارة، وإلا آخر 30 يوماً. @return array{0: Carbon, 1: Carbon} */
+    private function period(Request $request): array
+    {
+        $to = $request->filled('to') ? Carbon::parse($request->to)->endOfDay() : now();
+        $from = $request->filled('from') ? Carbon::parse($request->from)->startOfDay() : $to->copy()->subDays(30)->startOfDay();
+
+        return [$from, $to];
+    }
+
     /** بيانات لوحة التقارير: توزيع الفئات، قيمة آخر 6 شهور، أكثر الأصناف حركة، آخر الحركات، والمقارنة بالشهر السابق. */
     private function dash(Request $request): array
     {
@@ -135,37 +147,42 @@ class InventoryReportController extends Controller
         $categories = $top->map(fn ($c) => $c + ['pct' => $total > 0 ? round($c['value'] / $total * 100) : 0])->all();
 
         // قيمة نهاية كل شهر = القيمة الحالية ناقص أثر الحركات اللاحقة (new - previous). shortcut: يُجمَّع في PHP، حوّله لـ SQL إن كبرت الحركات.
-        $start = now()->subMonths(5)->startOfMonth();
+        [$since, $until] = $this->period($request);
+        $endMonth = $until->copy()->startOfMonth();
+        $start = $endMonth->copy()->subMonths(5);
         $delta = [];
         StockMovement::query()->join('inventory_items as ii', 'ii.id', '=', 'stock_movements.item_id')
             ->where('movement_date', '>=', $start)->whereIn('item_id', $this->items()->select('id'))
             ->get(['movement_date', 'new_quantity', 'previous_quantity', 'ii.purchase_price as price'])
             ->each(function ($m) use (&$delta, $blind) {
-                $k = \Illuminate\Support\Carbon::parse($m->movement_date)->format('Y-m');
+                $k = Carbon::parse($m->movement_date)->format('Y-m');
                 $delta[$k] = ($delta[$k] ?? 0) + ((int) $m->new_quantity - (int) $m->previous_quantity) * ($blind ? 1 : (float) $m->price);
             });
         $running = (float) $total;
         $months = [];
-        for ($i = 0; $i < 6; $i++) {
-            $m = now()->subMonths($i)->startOfMonth();
-            $months[] = ['label' => $m->translatedFormat('F'), 'value' => round(max($running, 0)), 'from' => $m->toDateString(), 'to' => $m->copy()->endOfMonth()->toDateString()];
+        // نبدأ من الشهر الحالي ونرجع، ونعرض الستة المنتهية بنهاية الفترة
+        for ($m = now()->startOfMonth(); $m >= $start; $m = $m->copy()->subMonth()) {
+            if ($m <= $endMonth) {
+                $months[] = ['label' => $m->translatedFormat('F'), 'value' => round(max($running, 0)), 'from' => $m->toDateString(), 'to' => $m->copy()->endOfMonth()->toDateString()];
+            }
             $running -= $delta[$m->format('Y-m')] ?? 0;
         }
 
-        $since = now()->subDays(30)->startOfDay();
-        $mostMoved = StockMovement::query()->whereIn('item_id', $this->items()->select('id'))->where('movement_date', '>=', $since)
+        $mostMoved = StockMovement::query()->whereIn('item_id', $this->items()->select('id'))->whereBetween('movement_date', [$since, $until])
             ->selectRaw('item_id, COUNT(*) as c')->groupBy('item_id')->orderByDesc('c')->limit(4)->get();
         $its = InventoryItem::query()->whereIn('id', $mostMoved->pluck('item_id'))->get(['id', 'name', 'image'])->keyBy('id');
         $mostMovedOut = $mostMoved->map(fn ($r) => ['id' => $r->item_id, 'name' => $its[$r->item_id]->name ?? '-', 'image' => $its[$r->item_id]->image ?? null, 'count' => (int) $r->c])->all();
 
         $latest = StockMovement::query()->with(['item' => fn ($q) => $q->withTrashed()->select('id', 'name'), 'warehouse:id,name', 'client:id,name', 'user:id,name'])
-            ->whereIn('item_id', $this->items()->select('id'))->orderByDesc('movement_date')->orderByDesc('id')->limit(5)->get()
+            ->whereIn('item_id', $this->items()->select('id'))
+            ->when($request->filled('from') || $request->filled('to'), fn ($q) => $q->whereBetween('movement_date', [$since, $until]))
+            ->orderByDesc('movement_date')->orderByDesc('id')->limit(5)->get()
             ->map(fn (StockMovement $m) => ['id' => $m->id, 'item_id' => $m->item_id, 'date' => $m->movement_date?->format('Y/m/d H:i'), 'type' => $m->type, 'type_label' => $labels[$m->type] ?? $m->type,
                 'item' => $m->item?->name, 'qty' => abs((int) $m->quantity), 'warehouse' => $m->warehouse?->name, 'project' => $m->client?->name, 'user' => $m->user?->name])->all();
 
-        $prevStart = now()->subDays(60)->startOfDay();
-        $cur = StockMovement::query()->whereIn('item_id', $this->items()->select('id'))->where('movement_date', '>=', $since)->count();
-        $prev = StockMovement::query()->whereIn('item_id', $this->items()->select('id'))->whereBetween('movement_date', [$prevStart, $since])->count();
+        $prevStart = $since->copy()->subSeconds((int) $since->diffInSeconds($until, true));
+        $cur = StockMovement::query()->whereIn('item_id', $this->items()->select('id'))->whereBetween('movement_date', [$since, $until])->count();
+        $prev = StockMovement::query()->whereIn('item_id', $this->items()->select('id'))->where('movement_date', '>=', $prevStart)->where('movement_date', '<', $since)->count();
 
         return [
             'warehouses' => Warehouse::query()->count(),
@@ -179,6 +196,7 @@ class InventoryReportController extends Controller
 
     public function export(Request $request)
     {
+        $request->validate(['from' => ['nullable', 'date_format:Y-m-d'], 'to' => ['nullable', 'date_format:Y-m-d']]);
         $report = $this->reportKey($request);
         [$query, $cols, $map] = $this->build($report, $request);
         $rows = $map($query->limit(self::EXPORT_LIMIT)->get())->map(fn ($r) => array_map(fn ($k) => $r[$k] ?? '', array_keys($cols)))->all();
@@ -344,6 +362,8 @@ class InventoryReportController extends Controller
             ->when($user->shouldLimitAssetsToAssignedOnly(), fn ($q) => $q->where('assigned_to', $user->id))
             ->when($request->filled('status'), fn ($q) => $q->where('status', $request->status))
             ->when($request->filled('assigned_to'), fn ($q) => $q->where('assigned_to', (int) $request->assigned_to))
+            ->when($request->filled('from'), fn ($q) => $q->whereDate('assigned_at', '>=', $request->from))
+            ->when($request->filled('to'), fn ($q) => $q->whereDate('assigned_at', '<=', $request->to))
             ->when($request->filled('search'), fn ($q) => $q->where(fn ($w) => $w->where('asset_tag', 'like', '%'.$request->search.'%')->orWhere('serial_number', 'like', '%'.$request->search.'%')))
             ->orderByDesc('id');
         $cols = ['asset_tag' => 'الكود', 'item' => 'الصنف', 'serial_number' => 'الرقم التسلسلي', 'status' => 'الحالة', 'employee' => 'الموظف', 'assigned_at' => 'تاريخ التسليم', 'location' => 'الموقع'];

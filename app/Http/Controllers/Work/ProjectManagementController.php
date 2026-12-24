@@ -20,6 +20,7 @@ use App\Models\Task;
 use App\Models\User;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
+use Illuminate\Support\Carbon;
 use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Collection;
 use Inertia\Inertia;
@@ -287,9 +288,15 @@ class ProjectManagementController extends Controller
         $all = $this->projects($user);
         $projectId = $request->integer('project_id') ?: null;
         $status = (string) $request->get('status', '');
+        $request->validate(['from' => ['nullable', 'date_format:Y-m-d'], 'to' => ['nullable', 'date_format:Y-m-d']]);
+        $from = (string) $request->get('from', '');
+        $to = (string) $request->get('to', '');
         $selected = $all
             ->when($projectId, fn (Collection $c) => $c->where('id', $projectId))
             ->when($status !== '', fn (Collection $c) => $c->where('status', $status))
+            // المشروع ضمن الفترة: بدأ قبل نهايتها، وإن كان مغلقاً فلم ينتهِ قبل بدايتها
+            ->when($to !== '', fn (Collection $c) => $c->filter(fn (Project $p) => ($p->start_date ?? $p->created_at)->toDateString() <= $to))
+            ->when($from !== '', fn (Collection $c) => $c->reject(fn (Project $p) => in_array($p->status, self::CLOSED, true) && $p->end_date && $p->end_date->toDateString() < $from))
             ->values();
 
         $taskStatus = $resources = null;
@@ -303,27 +310,32 @@ class ProjectManagementController extends Controller
         }
 
         return Inertia::render('Work/ProjectManagement/Reports', [
-            'filters' => ['project_id' => $projectId, 'status' => $status],
+            'filters' => ['project_id' => $projectId, 'status' => $status, 'from' => $from, 'to' => $to],
             'projectOptions' => $this->options($all),
             'progress' => $selected->map(fn (Project $p) => $this->row($p))->values(),
             'costs' => $user->isMoneyBlind() ? null : $this->costRows($selected, $user),
             'showEstimate' => ! $user->isMoneyBlind() && $user->canBoq('view'),
             'taskStatus' => $taskStatus,
-            'monthly' => $user->can('work.tasks.view') ? $this->monthlyCompleted($this->tasks($selected)) : null,
+            'monthly' => $user->can('work.tasks.view') ? $this->monthlyCompleted($this->tasks($selected), $from, $to) : null,
             'resources' => $resources,
         ]);
     }
 
-    /** المهام المكتملة في كل شهر من آخر 6 أشهر. */
-    private function monthlyCompleted(Builder $tasks): Collection
+    /** المهام المكتملة في كل شهر: شهور الفترة (بحد 12)، وإلا آخر 6 أشهر. */
+    private function monthlyCompleted(Builder $tasks, string $from = '', string $to = ''): Collection
     {
+        $end = ($to !== '' ? Carbon::parse($to) : now())->startOfMonth();
+        $start = $from !== '' ? Carbon::parse($from)->startOfMonth() : $end->copy()->subMonths(5);
+        $count = min(12, max(1, (int) $start->diffInMonths($end) + 1));
+
         $done = $tasks->where('status', 'completed')
-            ->whereDate('completed_at', '>=', now()->startOfMonth()->subMonths(5))
+            ->whereDate('completed_at', '>=', $from !== '' ? $from : $start->toDateString())
+            ->when($to !== '', fn ($q) => $q->whereDate('completed_at', '<=', $to))
             ->pluck('completed_at')
             ->countBy(fn ($d) => $d->format('Y-m'));
 
-        return collect(range(5, 0))->map(function (int $back) use ($done) {
-            $month = now()->startOfMonth()->subMonths($back)->format('Y-m');
+        return collect(range($count - 1, 0))->map(function (int $back) use ($done, $end) {
+            $month = $end->copy()->subMonths($back)->format('Y-m');
 
             return ['month' => $month, 'count' => (int) $done->get($month, 0)];
         });

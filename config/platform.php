@@ -53,55 +53,56 @@ return [
 
     /**
      * Sellable modules.
-     * permissions: slug prefixes from config/permissions_modules.php (a slug shared by several modules needs any one of them).
+     * permissions: slug prefixes (first part, or more of it) from config/permissions_modules.php (a slug shared by several modules needs any one of them).
      * paths: URL prefixes; the longest match wins, so core_paths can carve pages out of a module.
      * requires: switched on together with the module, because its screens cannot work without them.
      */
     'modules' => [
         'crm' => [
-            'label' => 'العملاء والمبيعات', 'icon' => 'tabler-users', 'hint' => 'العملاء المحتملون، رحلة العميل، الصفقات',
+            'label' => 'العملاء والمبيعات', 'icon' => 'tabler-users',
             'permissions' => ['leads', 'clients', 'crm', 'workflow'], 'paths' => ['leads', 'clients', 'crm', 'api/crm', 'api/v1/crm', 'api/v1/clients', 'reports/clients'],
         ],
         'work' => [
-            'label' => 'المشاريع والمهام', 'icon' => 'tabler-folder', 'hint' => 'المشاريع، المهام، العقود، الخرائط الزمنية',
+            'label' => 'إدارة العمل والمشاريع', 'icon' => 'tabler-folder',
             'permissions' => ['work'], 'paths' => ['work', 'projects', 'api/tasks', 'api/v1/projects', 'api/v1/tasks', 'api/v1/contracts', 'reports/projects'],
             'requires' => ['crm'],
         ],
         'finance' => [
-            'label' => 'المالية والحسابات', 'icon' => 'tabler-report-money', 'hint' => 'الفواتير، المدفوعات، عروض الأسعار، المحاسبة',
+            'label' => 'المالية والحسابات', 'icon' => 'tabler-report-money',
             'permissions' => ['finance', 'financial_records'], 'paths' => ['finance', 'custodies', 'reports/finance', 'reports/custodies'],
             'requires' => ['crm'],
         ],
         'hr' => [
-            'label' => 'الموارد البشرية', 'icon' => 'tabler-id-badge-2', 'hint' => 'الحضور، الإجازات، الرواتب، مؤشرات الأداء',
+            'label' => 'الموارد البشرية', 'icon' => 'tabler-id-badge-2',
             'permissions' => ['hr', 'kpis'], 'paths' => ['hr', 'kpis', 'reports/hr'],
         ],
         'inventory' => [
-            'label' => 'المخازن والتوريد', 'icon' => 'tabler-building-warehouse', 'hint' => 'الأصناف، المخازن، أوامر التوريد، الأصول',
+            'label' => 'المخزون', 'icon' => 'tabler-building-warehouse',
             'permissions' => ['inventory', 'warehouses', 'assets', 'workflow'], 'paths' => ['inventory', 'assets', 'reports/inventory'],
         ],
         'technical_office' => [
-            'label' => 'المكتب الفني', 'icon' => 'tabler-ruler-2', 'hint' => 'طلبات الدراسة، النواقص، أوامر التوريد',
+            'label' => 'المكتب الفني', 'icon' => 'tabler-ruler-2',
             'permissions' => ['workflow'], 'paths' => ['technical-office'],
-            'requires' => ['crm', 'inventory'],
+            'requires' => ['crm', 'finance', 'inventory'], // approved supply orders are received from the finance queue
         ],
-        'calendar' => ['label' => 'التقويم', 'icon' => 'tabler-calendar', 'hint' => 'المواعيد والتذكيرات', 'permissions' => ['calendar'], 'paths' => ['calendar']],
-        'tickets' => ['label' => 'الشكاوى والدعم', 'icon' => 'tabler-ticket', 'hint' => 'تذاكر العملاء والموظفين', 'permissions' => ['tickets'], 'paths' => ['tickets']],
-        'qr' => ['label' => 'رموز QR', 'icon' => 'tabler-qrcode', 'hint' => 'إنشاء وتتبع رموز الاستجابة', 'permissions' => ['qr'], 'paths' => ['qr']],
-        'reports' => ['label' => 'التقارير الشاملة', 'icon' => 'tabler-chart-bar', 'hint' => 'مركز التقارير لكل الموديولات', 'permissions' => ['reports'], 'paths' => ['reports']],
+        'calendar' => ['label' => 'التقويم', 'icon' => 'tabler-calendar', 'permissions' => ['calendar'], 'paths' => ['calendar']],
+        'tickets' => ['label' => 'الشكاوي', 'icon' => 'tabler-ticket', 'permissions' => ['tickets'], 'paths' => ['tickets']],
+        'qr' => ['label' => 'رموز الاستجابة السريعة', 'icon' => 'tabler-qrcode', 'permissions' => ['qr'], 'paths' => ['qr']],
+        'reports' => ['label' => 'التقارير الشاملة', 'icon' => 'tabler-chart-bar', 'permissions' => ['reports'], 'paths' => ['reports']],
         'website' => [
-            'label' => 'الموقع التعريفي', 'icon' => 'tabler-world', 'hint' => 'صفحة هبوط، خدمات، مقالات',
+            'label' => 'إدارة الموقع', 'icon' => 'tabler-world',
             'permissions' => ['landing', 'site'], 'paths' => ['landing', 'site', 'services', 'locations', 'resources', 'contact'],
         ],
         'ai' => [
-            'label' => 'الذكاء الاصطناعي', 'icon' => 'tabler-sparkles', 'hint' => 'المراقبة الذكية والذكاء المالي',
-            'permissions' => ['ai_brain'], 'paths' => ['ai-erp-brain', 'finance/ai-cfo'],
+            'label' => 'الذكاء الاصطناعي', 'icon' => 'tabler-sparkles',
+            'permissions' => ['ai_brain', 'settings.ai_brain'], 'paths' => ['ai-erp-brain', 'finance/ai-cfo'],
+            'requires' => ['crm', 'finance'],
         ],
     ],
 
     /** Always on: a tenant without the HR module still has to add its users. */
     'core_permissions' => ['hr.employees', 'hr.departments', 'hr.designations'],
-    'core_paths' => ['hr/employees', 'hr/departments', 'hr/designations', 'autonomous-system/report-frontend-error', 'autonomous-system/sync-client-logs'],
+    'core_paths' => ['hr/employees', 'hr/departments', 'hr/designations', 'hr/user-access', 'autonomous-system/report-frontend-error', 'autonomous-system/sync-client-logs'],
 
     /** Defaults in config/module_settings.php that name the original company: a tenant starts with its own name, or empty. */
     'company_fields' => [
@@ -112,4 +113,6 @@ return [
 
     /** Never for a tenant: these act on the whole server (shared log file, config cache, deploys, table sync). */
     'server_paths' => ['autonomous-system', 'api/internal', 'api/deployment'],
+    /** The same for permissions: server health, and transport, which has no pages. */
+    'server_permissions' => ['api', 'transport'],
 ];

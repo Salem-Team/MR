@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, reactive, ref, watch } from 'vue'
 import { Head, router } from '@inertiajs/vue3'
+import PeriodFilter from '@/components/PeriodFilter.vue'
 import InventoryPagination from '@/components/inventory/InventoryPagination.vue'
 import { usePermission } from '@/composables/usePermission'
 
@@ -116,7 +117,7 @@ const kpis = computed(() => {
   return [
     { key: 'items', title: 'إجمالي الأصناف', value: n(st?.items), icon: 'tabler-stack-2', go: () => openReport('balances') },
     { key: 'wh', title: 'عدد المخازن', value: n(d?.warehouses), icon: 'tabler-building-warehouse', go: () => router.visit('/inventory/warehouses') },
-    { key: 'moves', title: 'حركات آخر 30 يوم', value: n(st?.moves_30d), icon: 'tabler-shopping-cart', trend, go: () => router.visit('/inventory/warehouses/movements') },
+    { key: 'moves', title: f.from || f.to ? 'حركات الفترة' : 'حركات آخر 30 يوم', value: n(st?.moves_30d), icon: 'tabler-shopping-cart', trend, go: () => router.visit('/inventory/warehouses/movements') },
     { key: 'low', title: 'أصناف تحت حد الطلب', value: n(st?.low), icon: 'tabler-trending-up', danger: !!st?.low, go: () => openReport('shortage') },
   ]
 })
@@ -148,9 +149,20 @@ const reportLastPage = computed(() =>
   Math.max(1, Math.ceil((props.rows?.total || 0) / Math.max(1, props.rows?.per_page || 15))),
 )
 
+const period = () => ({ from: f.from || undefined, to: f.to || undefined })
+
+function setPeriod(from: string, to: string) {
+  f.from = from
+  f.to = to
+  if (props.mode === 'hub')
+    backToHub()
+  else
+    go()
+}
+
 function openReport(report: string) {
   tab.value = report
-  router.get('/inventory/reports', { report }, { preserveScroll: true })
+  router.get('/inventory/reports', { report, ...period() }, { preserveScroll: true })
 }
 
 function openTab(key: string) {
@@ -161,7 +173,7 @@ function openTab(key: string) {
 }
 
 function backToHub() {
-  router.get('/inventory/reports', {}, { preserveScroll: true })
+  router.get('/inventory/reports', period(), { preserveScroll: true })
 }
 
 function exportCsv() {
@@ -187,24 +199,20 @@ const toItems = (m: Record<string, string>) => Object.entries(m).map(([value, ti
           icon="tabler-stack-2"
         >
           <template #actions>
+            <PeriodFilter
+              :from="f.from"
+              :to="f.to"
+              @apply="setPeriod"
+            />
             <VBtn
               v-if="hasPermission('warehouses.reports.export')"
               variant="tonal"
               color="white"
               class="header-btn"
               prepend-icon="tabler-download"
-              href="/inventory/reports/export?report=balances"
+              :href="`/inventory/reports/export?report=balances${f.from ? `&from=${f.from}` : ''}${f.to ? `&to=${f.to}` : ''}`"
             >
               تصدير Excel
-            </VBtn>
-            <VBtn
-              v-if="hasPermission('warehouses.items.create')"
-              color="white"
-              class="header-btn"
-              prepend-icon="tabler-plus"
-              @click="router.visit('/inventory/items/create')"
-            >
-              إضافة صنف
             </VBtn>
           </template>
         </AppPageHeader>
@@ -258,7 +266,7 @@ const toItems = (m: Record<string, string>) => Object.entries(m).map(([value, ti
               v-if="k.trend != null"
               class="inv-kpi__trend"
               :class="k.trend >= 0 ? 'inv-up' : 'inv-down'"
-            >{{ k.trend > 0 ? '+' : '' }}{{ k.trend }}% عن الشهر الماضي</span>
+            >{{ k.trend > 0 ? '+' : '' }}{{ k.trend }}% عن الفترة السابقة</span>
           </button>
         </section>
 
@@ -294,14 +302,14 @@ const toItems = (m: Record<string, string>) => Object.entries(m).map(([value, ti
                 v-if="!dash?.most_moved.length"
                 class="inv-empty"
               >
-                لا توجد حركات آخر 30 يوم
+                لا توجد حركات خلال الفترة
               </li>
             </ul>
           </div>
 
           <div class="inv-card">
             <h2 class="inv-card__title">
-              قيمة المخزون خلال آخر 6 أشهر
+              قيمة المخزون خلال 6 أشهر
             </h2>
             <div class="inv-bars">
               <button
@@ -465,6 +473,13 @@ const toItems = (m: Record<string, string>) => Object.entries(m).map(([value, ti
           icon="tabler-report-analytics"
         >
           <template #actions>
+            <!-- الأرصدة والنواقص لحظية فلا تُفلتر بفترة -->
+            <PeriodFilter
+              v-if="!['balances', 'shortage'].includes(tab)"
+              :from="f.from"
+              :to="f.to"
+              @apply="setPeriod"
+            />
             <VBtn
               variant="tonal"
               color="white"
@@ -568,30 +583,6 @@ const toItems = (m: Record<string, string>) => Object.entries(m).map(([value, ti
                 item-value="id"
                 label="الصنف"
                 clearable
-                hide-details
-              />
-            </VCol>
-            <VCol
-              v-if="['movement', 'supply', 'consumption', 'returns', 'projects'].includes(tab)"
-              cols="6"
-              md="2"
-            >
-              <VTextField
-                v-model="f.from"
-                type="date"
-                label="من"
-                hide-details
-              />
-            </VCol>
-            <VCol
-              v-if="['movement', 'supply', 'consumption', 'returns', 'projects'].includes(tab)"
-              cols="6"
-              md="2"
-            >
-              <VTextField
-                v-model="f.to"
-                type="date"
-                label="إلى"
                 hide-details
               />
             </VCol>

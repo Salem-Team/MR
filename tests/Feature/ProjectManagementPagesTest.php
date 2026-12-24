@@ -131,6 +131,18 @@ class ProjectManagementPagesTest extends TestCase
     }
 
     #[Test]
+    public function reports_period_keeps_only_projects_active_in_it(): void
+    {
+        [$linked] = $this->data($this->userWith(self::ALL));
+        $count = fn (array $q) => count($this->props('work.pm.reports', $q, 'Reports')['progress']);
+
+        $all = $count([]);
+        $this->assertSame(0, $count(['to' => '2000-01-01']));
+        $linked->update(['status' => 'completed', 'start_date' => '2026-01-01', 'end_date' => '2026-02-01']);
+        $this->assertSame($all - 1, $count(['from' => '2026-03-01']));
+    }
+
+    #[Test]
     public function every_page_and_tab_shows_data_to_an_authorized_user(): void
     {
         [$linked, $plain] = $this->data($this->userWith(self::ALL));

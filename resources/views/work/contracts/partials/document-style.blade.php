@@ -6,7 +6,7 @@
         thead { display: table-header-group; }
         tfoot { display: table-footer-group; }
         /* رأس بشكل بطاقة المعاينة */
-        .hero { background: #22252b; border-radius: 10px; overflow: hidden; text-align: center; padding-bottom: 12px; margin-bottom: 12px; }
+        .hero { background: #202328; border-radius: 10px; overflow: hidden; text-align: center; padding-bottom: 12px; margin-bottom: 12px; }
         .hero img.cover { display: block; width: 100%; }
         .hero img.logo { max-height: 60px; margin-top: 14px; padding: 6px; border-radius: 6px; background: #fff; }
         .basmala { color: #e8e2d8; font-weight: 700; padding-top: 8px; }
@@ -24,8 +24,10 @@
         table.row td { border: 1px solid #e8e2d8; padding: 1px 8px; vertical-align: top; }
         table.row td.k { width: 110px; background: #f6f0e5; font-weight: 700; }
         .end { background: #f3ecdf; border-radius: 8px; overflow: hidden; break-inside: avoid; }
-        .end td { vertical-align: middle; text-align: center; font-weight: 700; font-size: 14pt; }
+        .end td { padding: 14px 10px; vertical-align: middle; text-align: center; font-weight: 700; font-size: 14pt; }
         .end img { display: block; width: 100%; }
-        .sign { width: 100%; padding-top: 12px; font-weight: 700; border-collapse: collapse; }
-        .sign td { width: 50%; text-align: center; height: 40px; vertical-align: top; }
-        .sign span { display: inline-block; min-width: 55%; border-bottom: 2px solid #c9a061; padding-bottom: 2px; }
+        .sign { width: 100%; font-weight: 700; border-collapse: collapse; }
+        /* المسافة على الخلية: padding الجدول لا يعمل مع border-collapse. الأسفل مساحة الإمضاء */
+        table.sign { break-inside: avoid; }
+        table.sign td { width: 50%; text-align: center; padding: 24px 0 24px; vertical-align: top; }
+        .sign span { display: inline-block; min-width: 55%; border-bottom: 2px solid #c9a061; padding-bottom: 110px; }

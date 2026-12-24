@@ -13,10 +13,13 @@ class ScheduleTenantsCommand extends Command
 {
     protected $signature = 'tenants:schedule';
 
-    protected $description = 'Run the scheduler inside every open tenant';
+    protected $description = 'Run the scheduler inside every open tenant, and finish interrupted setups';
 
     public function handle(TenantProvisioner $provisioner): int
     {
+        // A server deploy restarts PHP and cuts a setup that is running: finish it, every step can be repeated.
+        PlatformTenant::query()->where('status', 'provisioning')->where('updated_at', '<', now()->subMinutes(10))->get()->each($provisioner->provision(...));
+
         // shortcut: one after another; run a few in parallel once the tenants no longer fit in a minute
         foreach (PlatformTenant::query()->where('status', 'active')->get()->filter(Tenancy::isOpen(...)) as $tenant) {
             try {

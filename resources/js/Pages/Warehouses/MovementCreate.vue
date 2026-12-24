@@ -2,6 +2,7 @@
 import { computed, watch } from 'vue'
 import { Head, router, useForm } from '@inertiajs/vue3'
 import FormDialogShell from '@/components/FormDialogShell.vue'
+import FormSection from '@/components/FormSection.vue'
 
 const props = defineProps<{
   warehouses: Array<{ id: number; name: string; code: string }>
@@ -54,57 +55,69 @@ watch(() => form.client_id, () => {
 <template>
   <Head title="تسجيل حركة مخزون" />
   <FormDialogShell title="تسجيل حركة مخزون" submit-label="حفظ" :loading="form.processing" @close="router.visit('/inventory/warehouses/movements')" @submit="form.post('/inventory/warehouses/movements')">
-    <div class="d-flex flex-column gap-4">
-      <AppSelect v-model="form.type" :items="typeOptions" label="نوع الحركة" />
-      <AppSelect v-model="form.item_id" :items="itemOptions" label="العنصر" required :error-messages="form.errors.item_id" />
-      <AppTextField v-model.number="form.quantity" label="الكمية" type="number" min="1" required :error-messages="form.errors.quantity" />
-      <AppSelect v-model="form.warehouse_id" :items="warehouseOptions" label="المخزن (اختياري)" :error-messages="form.errors.warehouse_id" />
-      <AppSelect
-        v-if="form.type === 'in'"
-        v-model="form.supplier_id"
-        :items="supplierOptions"
-        label="المورد (للاستلام بالأجل)"
-        hint="مع سعر الوحدة يُسجَّل قيد مخزون / موردين"
-        persistent-hint
-        clearable
-        :error-messages="form.errors.supplier_id"
-      />
-      <AppTextField
-        v-if="form.type === 'in'"
-        v-model="form.unit_price"
-        label="سعر الوحدة"
-        type="number"
-        min="0.01"
-        step="0.01"
-        :error-messages="form.errors.unit_price"
-      />
-      <AppSelect
-        v-if="form.type === 'out'"
-        v-model="form.client_id"
-        :items="clientOptions"
-        label="صرف إلى عميل / مشروع"
-        required
-        :error-messages="form.errors.client_id"
-      />
-      <AppSelect
-        v-if="form.type === 'out' && projects?.length"
-        v-model="form.project_id"
-        :items="projectOptions"
-        label="المشروع (اختياري)"
-        clearable
-        :error-messages="form.errors.project_id"
-      />
-      <AppTextField
-        v-model="form.cost_center"
-        label="مركز التكلفة (اختياري)"
-        placeholder="مثال: مشروع الفيلا / قسم الصيانة"
-        hint="اكتبه لو عايز تعرف الصرف ده يتحمّل على مين في التقارير"
-        persistent-hint
-        maxlength="150"
-        prepend-inner-icon="tabler-building-bank"
-        :error-messages="form.errors.cost_center"
-      />
-      <AppTextField v-model="form.notes" label="ملاحظات" type="textarea" :error-messages="form.errors.notes" />
-    </div>
+    <FormSection title="بيانات الحركة">
+      <VCol cols="12" md="6">
+        <AppSelect v-model="form.type" :items="typeOptions" label="نوع الحركة" />
+      </VCol>
+
+      <VCol cols="12" md="6">
+        <AppSelect v-model="form.item_id" :items="itemOptions" label="العنصر" required :error-messages="form.errors.item_id" />
+      </VCol>
+
+      <VCol cols="12" md="6">
+        <AppTextField v-model.number="form.quantity" label="الكمية" type="number" inputmode="numeric" min="1" required :error-messages="form.errors.quantity" />
+      </VCol>
+
+      <VCol cols="12" md="6">
+        <AppSelect v-model="form.warehouse_id" :items="warehouseOptions" label="المخزن (اختياري)" :error-messages="form.errors.warehouse_id" />
+      </VCol>
+    </FormSection>
+
+    <FormSection title="الصرف والملاحظات">
+      <VCol v-if="form.type === 'in'" cols="12" md="6">
+        <AppSelect v-model="form.supplier_id" :items="supplierOptions" label="المورد (للاستلام بالأجل)" hint="مع سعر الوحدة يُسجَّل قيد مخزون / موردين" persistent-hint clearable :error-messages="form.errors.supplier_id" />
+      </VCol>
+
+      <VCol v-if="form.type === 'in'" cols="12" md="6">
+        <AppTextField v-model="form.unit_price" label="سعر الوحدة" type="number" min="0.01" step="0.01" :error-messages="form.errors.unit_price" />
+      </VCol>
+
+      <VCol v-if="form.type === 'out'" cols="12" :md="projects?.length ? 6 : 12">
+        <AppSelect
+          v-model="form.client_id"
+          :items="clientOptions"
+          label="صرف إلى عميل / مشروع"
+          required
+          :error-messages="form.errors.client_id"
+        />
+      </VCol>
+
+      <VCol v-if="form.type === 'out' && projects?.length" cols="12" md="6">
+        <AppSelect
+          v-model="form.project_id"
+          :items="projectOptions"
+          label="المشروع (اختياري)"
+          clearable
+          :error-messages="form.errors.project_id"
+        />
+      </VCol>
+
+      <VCol cols="12">
+        <AppTextField
+          v-model="form.cost_center"
+          label="مركز التكلفة (اختياري)"
+          placeholder="مثال: مشروع الفيلا / قسم الصيانة"
+          hint="اكتبه لو عايز تعرف الصرف ده يتحمّل على مين في التقارير"
+          persistent-hint
+          maxlength="150"
+          prepend-inner-icon="tabler-building-bank"
+          :error-messages="form.errors.cost_center"
+        />
+      </VCol>
+
+      <VCol cols="12">
+        <AppTextarea v-model="form.notes" label="ملاحظات (اختياري)" rows="3" :error-messages="form.errors.notes" />
+      </VCol>
+    </FormSection>
   </FormDialogShell>
 </template>

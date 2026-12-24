@@ -10,6 +10,7 @@ const props = defineProps<{
   contract: { id: number; contract_number: string; client_id: number | null; client_name?: string | null }
   document: Doc
   auto: Record<string, string>
+  values: Record<string, string>
   canEdit: boolean
   canSaveTemplate: boolean
 }>()
@@ -85,6 +86,21 @@ const groups: { title: string; icon: string; fields: Field[] }[] = [
     ],
   },
 ]
+
+// المحرر يعرض القيم مكان {key}؛ السطر الذي لم يتغيّر يظل مربوطاً بالبيانات، والمعدّل يُحفظ كما كُتب
+const shown = (text: string) => text.replace(/\{(\w+)\}/g, (m, k) => (k in props.values ? props.values[k] || '....................' : m))
+function setBody(section: Section, text: string) {
+  const old = section.body.split('\n')
+  let next = 0
+  section.body = text.split('\n').map((line) => {
+    const i = old.findIndex((o, at) => at >= next && shown(o) === line)
+    if (i < 0)
+      return line
+    next = i + 1
+
+    return old[i]
+  }).join('\n')
+}
 
 const money = (n: number) => n.toLocaleString('en-US', { maximumFractionDigits: 2 })
 const payments = computed(() => {
@@ -234,7 +250,7 @@ async function removeSection(i: number) {
                 </VCol>
               </VRow>
               <p class="text-caption text-medium-emphasis mt-3 mb-0">
-                الكلمات بين القوسين مثل {client_name} تُملأ من تبويب البيانات. التنسيق تلقائي: سطر يبدأ بـ «- » بند مرقّم، و«اسم : قيمة» صف في جدول، وسطر قصير ينتهي بـ «:» عنوان فرعي.
+                البيانات تظهر في النص من تبويب البيانات، والسطر الذي تعدّله يُحفظ كما تكتبه. التنسيق تلقائي: سطر يبدأ بـ «- » بند مرقّم، و«اسم : قيمة» صف في جدول، وسطر قصير ينتهي بـ «:» عنوان فرعي.
               </p>
             </VCard>
             <VExpansionPanels variant="accordion">
@@ -242,7 +258,7 @@ async function removeSection(i: number) {
                 <VExpansionPanelTitle>{{ section.heading || 'المقدمة والأطراف' }}</VExpansionPanelTitle>
                 <VExpansionPanelText>
                   <VTextField v-model="section.heading" label="العنوان" :readonly="!canEdit" density="compact" class="mb-3" hide-details />
-                  <VTextarea v-model="section.body" label="النص" :readonly="!canEdit" auto-grow rows="4" hide-details />
+                  <VTextarea :model-value="shown(section.body)" @update:model-value="setBody(section, $event)" label="النص" :readonly="!canEdit" auto-grow rows="4" hide-details />
                   <div v-if="canEdit" class="d-flex justify-end gap-1 mt-2">
                     <VBtn icon="tabler-arrow-up" variant="text" size="small" :disabled="i === 0" aria-label="نقل لأعلى" @click="move(i, -1)" />
                     <VBtn icon="tabler-arrow-down" variant="text" size="small" :disabled="i === form.sections.length - 1" aria-label="نقل لأسفل" @click="move(i, 1)" />
