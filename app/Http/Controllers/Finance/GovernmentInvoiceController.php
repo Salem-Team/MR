@@ -19,7 +19,11 @@ class GovernmentInvoiceController extends Controller
         $this->authorize('finance.government_invoices.view');
         $query = GovernmentInvoice::query()
             ->with(['creator:id,name', 'employee:id,name,email', 'custody:id,code'])
-            ->orderBy($request->get('sort', 'created_at'), $request->get('direction', 'desc'));
+            ->orderBy(match ($request->get('sort')) {
+                'amount' => 'total', // اسم العمود في الجدول المعروض
+                'invoice_number', 'government_entity', 'status', 'invoice_date' => $request->get('sort'),
+                default => 'created_at',
+            }, $request->get('direction') === 'asc' ? 'asc' : 'desc');
 
         $query->search($request->search);
         $query->ofStatus($request->status);
@@ -36,41 +40,41 @@ class GovernmentInvoiceController extends Controller
         // Transform to include employee/custody info
         $governmentInvoices->getCollection()->transform(function (GovernmentInvoice $inv) {
             return [
-                'id'               => $inv->id,
-                'invoice_number'   => $inv->invoice_number,
-                'government_entity'=> $inv->government_entity,
-                'subtotal'         => (float) $inv->subtotal,
-                'tax_amount'       => (float) $inv->tax_amount,
-                'total'            => (float) $inv->total,
-                'amount'           => (float) $inv->total,
-                'currency'         => $inv->currency,
-                'status'           => $inv->status,
-                'invoice_date'     => $inv->invoice_date?->format('Y-m-d'),
-                'due_date'         => $inv->due_date?->format('Y-m-d'),
-                'source'           => $inv->source ?? 'manual',
-                'source_label'     => $inv->source === 'custody' ? 'من عهدة' : 'يدوي',
-                'employee_name'    => $inv->employee?->name,
-                'employee_email'   => $inv->employee?->email,
-                'custody_code'     => $inv->custody?->code,
-                'custody_id'       => $inv->custody_id,
-                'creator_name'     => $inv->creator?->name,
-                'created_at'       => $inv->created_at?->format('Y-m-d'),
+                'id' => $inv->id,
+                'invoice_number' => $inv->invoice_number,
+                'government_entity' => $inv->government_entity,
+                'subtotal' => (float) $inv->subtotal,
+                'tax_amount' => (float) $inv->tax_amount,
+                'total' => (float) $inv->total,
+                'amount' => (float) $inv->total,
+                'currency' => $inv->currency,
+                'status' => $inv->status,
+                'invoice_date' => $inv->invoice_date?->format('Y-m-d'),
+                'due_date' => $inv->due_date?->format('Y-m-d'),
+                'source' => $inv->source ?? 'manual',
+                'source_label' => $inv->source === 'custody' ? 'من عهدة' : 'يدوي',
+                'employee_name' => $inv->employee?->name,
+                'employee_email' => $inv->employee?->email,
+                'custody_code' => $inv->custody?->code,
+                'custody_id' => $inv->custody_id,
+                'creator_name' => $inv->creator?->name,
+                'created_at' => $inv->created_at?->format('Y-m-d'),
             ];
         });
 
         $stats = [
-            'total'     => GovernmentInvoice::count(),
-            'draft'     => GovernmentInvoice::where('status', 'draft')->count(),
+            'total' => GovernmentInvoice::count(),
+            'draft' => GovernmentInvoice::where('status', 'draft')->count(),
             'submitted' => GovernmentInvoice::where('status', 'submitted')->count(),
-            'approved'  => GovernmentInvoice::where('status', 'approved')->count(),
-            'rejected'  => GovernmentInvoice::where('status', 'rejected')->count(),
-            'paid'      => GovernmentInvoice::where('status', 'paid')->count(),
+            'approved' => GovernmentInvoice::where('status', 'approved')->count(),
+            'rejected' => GovernmentInvoice::where('status', 'rejected')->count(),
+            'paid' => GovernmentInvoice::where('status', 'paid')->count(),
             'from_custody' => GovernmentInvoice::where('source', 'custody')->count(),
         ];
 
         $can = $this->crudCan($request, [
             'create' => 'finance.government_invoices.create',
-            'edit'   => 'finance.government_invoices.edit',
+            'edit' => 'finance.government_invoices.edit',
             'delete' => 'finance.government_invoices.delete',
         ]);
 
@@ -83,10 +87,10 @@ class GovernmentInvoiceController extends Controller
 
         return Inertia::render('Finance/GovernmentInvoices/Index', [
             'governmentInvoices' => $governmentInvoices,
-            'stats'              => $stats,
-            'filters'            => $request->only(['search', 'status', 'sort', 'direction', 'source', 'employee_id']),
-            'can'                => $can,
-            'employeeFilter'     => $employeeFilter,
+            'stats' => $stats,
+            'filters' => $request->only(['search', 'status', 'sort', 'direction', 'source', 'employee_id']),
+            'can' => $can,
+            'employeeFilter' => $employeeFilter,
         ]);
     }
 
@@ -157,32 +161,32 @@ class GovernmentInvoiceController extends Controller
         $governmentInvoice->load(['creator:id,name', 'employee:id,name,email', 'custody:id,code,purpose']);
 
         $data = [
-            'id'               => $governmentInvoice->id,
-            'invoice_number'   => $governmentInvoice->invoice_number,
-            'government_entity'=> $governmentInvoice->government_entity,
-            'items'            => $governmentInvoice->items ?? [],
-            'subtotal'         => (float) $governmentInvoice->subtotal,
-            'tax_rate'         => (float) $governmentInvoice->tax_rate,
-            'tax_amount'       => (float) $governmentInvoice->tax_amount,
-            'total'            => (float) $governmentInvoice->total,
-            'currency'         => $governmentInvoice->currency,
-            'status'           => $governmentInvoice->status,
-            'status_label'     => $this->statusLabel($governmentInvoice->status),
-            'invoice_date'     => $governmentInvoice->invoice_date?->format('Y-m-d'),
-            'due_date'         => $governmentInvoice->due_date?->format('Y-m-d'),
-            'description'      => $governmentInvoice->description,
-            'notes'            => $governmentInvoice->notes,
-            'created_at'       => $governmentInvoice->created_at?->format('Y-m-d H:i'),
-            'creator'          => $governmentInvoice->creator ? ['name' => $governmentInvoice->creator->name] : null,
-            'source'           => $governmentInvoice->source ?? 'manual',
-            'source_label'     => $governmentInvoice->source === 'custody' ? 'من عهدة موظف' : 'إنشاء يدوي',
-            'employee'         => $governmentInvoice->employee ? [
-                'id'    => $governmentInvoice->employee->id,
-                'name'  => $governmentInvoice->employee->name,
+            'id' => $governmentInvoice->id,
+            'invoice_number' => $governmentInvoice->invoice_number,
+            'government_entity' => $governmentInvoice->government_entity,
+            'items' => $governmentInvoice->items ?? [],
+            'subtotal' => (float) $governmentInvoice->subtotal,
+            'tax_rate' => (float) $governmentInvoice->tax_rate,
+            'tax_amount' => (float) $governmentInvoice->tax_amount,
+            'total' => (float) $governmentInvoice->total,
+            'currency' => $governmentInvoice->currency,
+            'status' => $governmentInvoice->status,
+            'status_label' => $this->statusLabel($governmentInvoice->status),
+            'invoice_date' => $governmentInvoice->invoice_date?->format('Y-m-d'),
+            'due_date' => $governmentInvoice->due_date?->format('Y-m-d'),
+            'description' => $governmentInvoice->description,
+            'notes' => $governmentInvoice->notes,
+            'created_at' => $governmentInvoice->created_at?->format('Y-m-d H:i'),
+            'creator' => $governmentInvoice->creator ? ['name' => $governmentInvoice->creator->name] : null,
+            'source' => $governmentInvoice->source ?? 'manual',
+            'source_label' => $governmentInvoice->source === 'custody' ? 'من عهدة موظف' : 'إنشاء يدوي',
+            'employee' => $governmentInvoice->employee ? [
+                'id' => $governmentInvoice->employee->id,
+                'name' => $governmentInvoice->employee->name,
                 'email' => $governmentInvoice->employee->email,
             ] : null,
-            'custody'          => $governmentInvoice->custody ? [
-                'id'   => $governmentInvoice->custody->id,
+            'custody' => $governmentInvoice->custody ? [
+                'id' => $governmentInvoice->custody->id,
                 'code' => $governmentInvoice->custody->code,
                 'purpose' => $governmentInvoice->custody->purpose,
             ] : null,

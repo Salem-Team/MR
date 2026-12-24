@@ -110,7 +110,7 @@ class PlatformTenancyTest extends TestCase
         Tenancy::bootForHost('acme.rootk.test');
 
         $seen = json_encode([config('module_settings'), config('seo'), branding()->get(), BoqContractTemplate::defaults(), config('export.company_name'), config('export.export_prefix')], JSON_UNESCAPED_UNICODE);
-        $this->assertDoesNotMatchRegularExpression('/\bMR\b|mr-arch|ام ار|إم آر|0227252720|المقطم|محمد رفعت|التجمع الخامس/u', $seen);
+        $this->assertDoesNotMatchRegularExpression('/\bMR\b|mr-arch|ام ار|إم آر|0227252720|المقطم|رفعت|التجمع الخامس/u', $seen);
         $this->assertStringContainsString('Acme Co', BoqContractTemplate::defaults()['fields']['company_name']);
         $this->assertStringStartsWith('data:image/svg+xml', (string) PdfExportHelper::logoDataUri());
         $this->assertTrue(Tenancy::deniesPath('projects/5') === false && Tenancy::deniesPath('finance') === true);

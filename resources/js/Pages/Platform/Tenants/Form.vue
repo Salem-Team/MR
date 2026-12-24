@@ -104,7 +104,7 @@ function submit() {
 </script>
 
 <template>
-  <PlatformShell :title="isNew ? 'مستأجر جديد' : `تعديل ${tenant!.name}`" :icon="isNew ? 'tabler-building-plus' : 'tabler-edit'">
+  <PlatformShell :title="isNew ? 'مستأجر جديد' : `تعديل ${tenant!.name}`" :icon="isNew ? 'tabler-building-community' : 'tabler-edit'">
     <form class="form" novalidate @submit.prevent="submit">
       <div class="form__main">
         <VCard tag="section" variant="flat" class="glass-card section">

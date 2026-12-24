@@ -106,7 +106,7 @@ return [
     /** Defaults in config/module_settings.php that name the original company: a tenant starts with its own name, or empty. */
     'company_fields' => [
         'name' => ['boq.company_name', 'inspection_card.company_name'],
-        'blank' => ['boq.company_tagline', 'boq.footer_address', 'boq.footer_email', 'boq.footer_phone', 'boq.footer_website', 'inspection_card.company_numbers'],
+        'blank' => ['boq.company_tagline', 'boq.footer_address', 'boq.footer_email', 'boq.footer_phone', 'boq.footer_website', 'inspection_card.company_numbers', 'inspection_card.engineer_name'],
         'strip' => [' مع المهندس محمد رفعت'],
     ],
 

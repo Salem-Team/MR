@@ -28,7 +28,11 @@ class PriceQuoteController extends Controller
         $this->authorize('finance.price_quotes.view');
         // عقود 3D (عروض بها offer) تخص «العقود» في الـCRM وحدها
         $query = PriceQuote::query()->whereNull('offer')
-            ->orderBy($request->get('sort', 'created_at'), $request->get('direction', 'desc'));
+            ->orderBy(match ($request->get('sort')) {
+                'amount' => 'total', // اسم العمود في الجدول المعروض
+                'quote_number', 'client_name', 'status', 'quote_date', 'expiry_date' => $request->get('sort'),
+                default => 'created_at',
+            }, $request->get('direction') === 'asc' ? 'asc' : 'desc');
 
         $query->search($request->search);
         $query->ofStatus($request->status);

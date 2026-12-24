@@ -476,7 +476,7 @@ class ComprehensiveReportController extends Controller
         $startDate = $request->get('start_date') ? Carbon::parse($request->get('start_date')) : null;
         $endDate = $request->get('end_date') ? Carbon::parse($request->get('end_date')) : null;
 
-        $data = $this->reportService->getTrialBalance($periodId, $startDate, $endDate);
+        $data = $this->reportService->getTrialBalance(\App\Models\Finance\FiscalPeriod::find($periodId), $startDate, $endDate);
         $periods = \App\Models\Finance\FiscalPeriod::orderBy('fiscal_year', 'desc')
             ->orderBy('period_number', 'desc')
             ->get();
@@ -496,7 +496,7 @@ class ComprehensiveReportController extends Controller
         $periodId = $request->get('period_id');
         $date = $request->get('date') ? Carbon::parse($request->get('date')) : null;
 
-        $data = $this->reportService->getBalanceSheet($periodId, $date);
+        $data = $this->reportService->getBalanceSheet(\App\Models\Finance\FiscalPeriod::find($periodId), $date);
         $periods = \App\Models\Finance\FiscalPeriod::orderBy('fiscal_year', 'desc')
             ->orderBy('period_number', 'desc')
             ->get();
@@ -517,7 +517,7 @@ class ComprehensiveReportController extends Controller
         $startDate = $request->get('start_date') ? Carbon::parse($request->get('start_date')) : null;
         $endDate = $request->get('end_date') ? Carbon::parse($request->get('end_date')) : null;
 
-        $data = $this->reportService->getIncomeStatement($periodId, $startDate, $endDate);
+        $data = $this->reportService->getIncomeStatement(\App\Models\Finance\FiscalPeriod::find($periodId), $startDate, $endDate);
         $periods = \App\Models\Finance\FiscalPeriod::orderBy('fiscal_year', 'desc')
             ->orderBy('period_number', 'desc')
             ->get();
@@ -542,7 +542,7 @@ class ComprehensiveReportController extends Controller
         $startDate = $request->get('start_date') ? Carbon::parse($request->get('start_date')) : null;
         $endDate = $request->get('end_date') ? Carbon::parse($request->get('end_date')) : null;
 
-        $data = $this->reportService->getCashFlow($periodId, $startDate, $endDate);
+        $data = $this->reportService->getCashFlow(\App\Models\Finance\FiscalPeriod::find($periodId), $startDate, $endDate);
         $periods = \App\Models\Finance\FiscalPeriod::orderBy('fiscal_year', 'desc')
             ->orderBy('period_number', 'desc')
             ->get();
@@ -595,7 +595,7 @@ class ComprehensiveReportController extends Controller
         $projectId = $request->get('project_id');
         $departmentId = $request->get('department_id');
 
-        $data = $this->reportService->getExpenseReport($periodId, $startDate, $endDate, $projectId, $departmentId);
+        $data = $this->reportService->getExpenseReport(\App\Models\Finance\FiscalPeriod::find($periodId), $startDate, $endDate, $projectId, $departmentId);
         $periods = \App\Models\Finance\FiscalPeriod::orderBy('fiscal_year', 'desc')
             ->orderBy('period_number', 'desc')
             ->get();
@@ -621,7 +621,7 @@ class ComprehensiveReportController extends Controller
         $endDate = $request->get('end_date') ? Carbon::parse($request->get('end_date')) : null;
         $projectId = $request->filled('project_id') ? (int) $request->get('project_id') : null;
 
-        $data = $this->reportService->getProjectProfitability($periodId, $startDate, $endDate, $projectId);
+        $data = $this->reportService->getProjectProfitability(\App\Models\Finance\FiscalPeriod::find($periodId), $startDate, $endDate, $projectId);
         $periods = \App\Models\Finance\FiscalPeriod::orderBy('fiscal_year', 'desc')
             ->orderBy('period_number', 'desc')
             ->get();

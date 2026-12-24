@@ -156,14 +156,14 @@ class SalaryController extends Controller
         $employees = ! $canViewAll ? [] : User::where('status', 'active')
             ->when($scopedBranchId !== null, fn ($q) => $q->where('branch_id', $scopedBranchId))
             ->with('branch:id,name')->get(['id', 'name', 'employee_code', 'branch_id'])->map(function ($u) {
-            return [
-                'id' => $u->id,
-                'name' => $u->name,
-                'employee_code' => $u->employee_code,
-                'branch_id' => $u->branch_id,
-                'branch' => $u->branch ? ['id' => $u->branch->id, 'name' => $u->branch->name] : null,
-            ];
-        });
+                return [
+                    'id' => $u->id,
+                    'name' => $u->name,
+                    'employee_code' => $u->employee_code,
+                    'branch_id' => $u->branch_id,
+                    'branch' => $u->branch ? ['id' => $u->branch->id, 'name' => $u->branch->name] : null,
+                ];
+            });
 
         $branchesQuery = Branch::active()->orderBy('name')->select('id', 'name');
         if ($scopedBranchId !== null) {
@@ -818,42 +818,6 @@ class SalaryController extends Controller
     }
 
     /**
-     * Get salary statistics
-     */
-    public function statistics(Request $request): JsonResponse
-    {
-        $this->authorize('hr.salaries.view');
-        $canViewAll = (Auth::user()?->hasPermission('hr.salaries.view_all') ?? false) || (Auth::user()?->isSuperAdmin() ?? false);
-        if (! $canViewAll) {
-            abort(403, 'غير مصرح بعرض الإحصاءات العامة للرواتب.');
-        }
-        if ($this->scopedBranchId() !== null) {
-            abort(403, 'إحصاءات الرواتب العامة غير متاحة خارج نطاق فرعك.');
-        }
-
-        $request->validateForm([
-            'year' => 'nullable|integer|min:2020|max:2030',
-            'month' => 'nullable|integer|min:1|max:12',
-            'department_id' => 'nullable|exists:departments,id',
-        ]);
-
-        $year = $request->get('year', now()->year);
-        $month = $request->get('month');
-        $departmentId = $request->get('department_id');
-
-        $statistics = Salary::getStatistics($year, $month, $departmentId);
-
-        return response()->json([
-            'success' => true,
-            'data' => array_merge($statistics, [
-                'year' => $year,
-                'month' => $month,
-                'department_id' => $departmentId,
-            ]),
-        ]);
-    }
-
-    /**
      * Get user salary history
      */
     public function userHistory(Request $request, User $user): JsonResponse
@@ -1227,18 +1191,18 @@ class SalaryController extends Controller
         foreach ($users as $user) {
             $calculated = $payroll->calculateForUser((int) $user->id, $year, $month, null, null, null, null);
             Salary::create([
-                'tenant_id'    => $user->tenant_id,
-                'user_id'      => $user->id,
-                'year'         => $year,
-                'month'        => $month,
-                'base_salary'  => $calculated['base_salary'] ?? 0,
-                'bonuses'      => $calculated['bonuses'] ?? 0,
-                'deductions'   => $calculated['total_deductions'] ?? 0,
-                'overtime'     => $calculated['overtime'] ?? 0,
-                'net_salary'   => $calculated['net_salary'] ?? 0,
-                'breakdown'    => $calculated['breakdown'] ?? [],
-                'status'       => 'pending',
-                'notes'        => 'إنشاء يدوي من لوحة التحكم',
+                'tenant_id' => $user->tenant_id,
+                'user_id' => $user->id,
+                'year' => $year,
+                'month' => $month,
+                'base_salary' => $calculated['base_salary'] ?? 0,
+                'bonuses' => $calculated['bonuses'] ?? 0,
+                'deductions' => $calculated['total_deductions'] ?? 0,
+                'overtime' => $calculated['overtime'] ?? 0,
+                'net_salary' => $calculated['net_salary'] ?? 0,
+                'breakdown' => $calculated['breakdown'] ?? [],
+                'status' => 'pending',
+                'notes' => 'إنشاء يدوي من لوحة التحكم',
                 'processed_by' => Auth::id(),
             ]);
             $created++;

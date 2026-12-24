@@ -125,7 +125,6 @@
   "/hr/salaries/export",
   "/hr/salaries/inventory",
   "/hr/salaries/inventory/export",
-  "/hr/salaries/statistics",
   "/hr/salary-advance-requests",
   "/hr/salary-advance-requests/create",
   "/hr/salary-advance-requests/disbursed/tracking",
