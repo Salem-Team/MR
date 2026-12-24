@@ -20,6 +20,11 @@ class GuardTenantHost
             return $this->page($request, 404, 'الموقع غير موجود', ['لا توجد شركة مسجلة على هذا العنوان.']);
         }
 
+        // The panel lists every tenant's logo, and nginx sends /storage of these hosts here.
+        if (Tenancy::hostType() === Tenancy::HOST_PLATFORM && $request->isMethodSafe() && $request->is('storage/tenant-brands/*')) {
+            return $this->upload($request);
+        }
+
         $tenant = Tenancy::hostType() === Tenancy::HOST_TENANT ? Tenancy::current() : null;
         if ($tenant === null) {
             return $next($request);
@@ -33,19 +38,24 @@ class GuardTenantHost
             };
         }
 
-        // Uploads live outside public/, in the tenant's own folder. Logos are written by the admin panel to the shared disk.
         if ($request->isMethodSafe() && $request->is('storage/*')) {
-            $path = substr($request->decodedPath(), strlen('storage/'));
-            abort_if(str_contains($path, '..'), 404);
-            $file = str_starts_with($path, 'tenant-brands/')
-                ? storage_path('app/public/'.$path)
-                : Storage::disk('public')->path($path);
-            abort_unless(is_file($file), 404);
-
-            return response()->file($file, ['X-Content-Type-Options' => 'nosniff', 'Cache-Control' => 'public, max-age=3600']);
+            return $this->upload($request);
         }
 
         return $next($request);
+    }
+
+    /** Uploads live outside public/, in the tenant's own folder. Logos are written by the admin panel to the shared disk. */
+    private function upload(Request $request): Response
+    {
+        $path = substr($request->decodedPath(), strlen('storage/'));
+        abort_if(str_contains($path, '..'), 404);
+        $file = str_starts_with($path, 'tenant-brands/')
+            ? storage_path('app/public/'.$path)
+            : Storage::disk('public')->path($path);
+        abort_unless(is_file($file), 404);
+
+        return response()->file($file, ['X-Content-Type-Options' => 'nosniff', 'Cache-Control' => 'public, max-age=3600']);
     }
 
     /** @param  list<string>  $lines */

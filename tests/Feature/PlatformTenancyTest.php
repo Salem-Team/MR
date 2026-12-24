@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Tests\Feature;
 
 use App\Http\Middleware\ForceRequestHostForUrls;
+use App\Http\Middleware\Platform\GuardTenantHost;
 use App\Models\Platform\PlatformAdmin;
 use App\Models\Platform\PlatformTenant;
 use App\Models\User;
@@ -15,10 +16,12 @@ use App\Support\Platform\Tenancy;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\Request;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Facades\URL;
 use Mockery\MockInterface;
+use Symfony\Component\HttpKernel\Exception\HttpException;
 use Tests\TestCase;
 
 /**
@@ -163,6 +166,33 @@ class PlatformTenancyTest extends TestCase
             Tenancy::bootForHost("$slug.rootk.test");
             $this->get('/login')->assertStatus($status);
             Tenancy::deactivate();
+        }
+    }
+
+    public function test_panel_shows_logos_but_no_other_upload(): void
+    {
+        $storage = sys_get_temp_dir().'/panel-logo-'.uniqid();
+        File::ensureDirectoryExists("$storage/app/public/tenant-brands/acme");
+        File::put("$storage/app/public/tenant-brands/acme/logo.png", 'x');
+        File::put("$storage/app/public/private.png", 'x');
+        $original = $this->app->storagePath();
+        $this->app->useStoragePath($storage);
+
+        try {
+            Tenancy::bootForHost('admin.rootk.test');
+            $status = function (string $path): int {
+                try {
+                    return (new GuardTenantHost)->handle(Request::create(self::ADMIN.$path), fn () => response('', 418))->getStatusCode();
+                } catch (HttpException $e) {
+                    return $e->getStatusCode();
+                }
+            };
+            $this->assertSame(200, $status('/storage/tenant-brands/acme/logo.png'));
+            $this->assertSame(404, $status('/storage/tenant-brands/../private.png'));
+            $this->assertSame(418, $status('/storage/private.png'), 'left to the panel routes, which answer 404');
+        } finally {
+            $this->app->useStoragePath($original);
+            File::deleteDirectory($storage);
         }
     }
 
