@@ -3,6 +3,7 @@ import { computed, reactive, ref } from 'vue'
 import { Head, router } from '@inertiajs/vue3'
 import VueApexCharts from 'vue3-apexcharts'
 import { useTheme } from 'vuetify'
+import PeriodFilter from '@/components/PeriodFilter.vue'
 import DsEmptyState from '@/components/ds/DsEmptyState.vue'
 import PmNameCell from '@/components/work/PmNameCell.vue'
 import PmPager from '@/components/work/PmPager.vue'
@@ -12,7 +13,7 @@ import { PROJECT_STATUS, TASK_STATUS, formatAmount, formatNumber, openRow } from
 import { formatDate } from '@/utils/date'
 
 const props = defineProps<{
-  filters: { project_id: number | null; status: string }
+  filters: { project_id: number | null; status: string; from: string; to: string }
   projectOptions: { id: number; name: string }[]
   progress: { id: number; code: string; name: string; status: string; progress: number; late: boolean; client: string | null; end_date: string | null }[]
   costs: { id: number; name: string; currency: string | null; contract: number | null; actual: number | null; estimate?: number | null; remaining?: number | null }[] | null
@@ -30,7 +31,7 @@ const statusItems = [{ title: 'كل الحالات', value: '' }, ...Object.entr
 const loading = ref(false)
 
 function apply() {
-  router.get('/projects/reports', { project_id: f.project_id || undefined, status: f.status || undefined }, { preserveState: true, preserveScroll: true, onStart: () => { loading.value = true }, onFinish: () => { loading.value = false } })
+  router.get('/projects/reports', { project_id: f.project_id || undefined, status: f.status || undefined, from: f.from || undefined, to: f.to || undefined }, { preserveState: true, preserveScroll: true, onStart: () => { loading.value = true }, onFinish: () => { loading.value = false } })
 }
 
 const bar = (categories: string[], palette: string[], suffix = '') => ({
@@ -150,6 +151,12 @@ const reportLinks = computed(() => [
   { title: 'المخطط الزمني', go: () => router.visit('/projects/phases?tab=gantt') },
 ])
 
+function setPeriod(from: string, to: string) {
+  f.from = from
+  f.to = to
+  apply()
+}
+
 function filterStatus(status: string) {
   f.status = f.status === status ? '' : status
   apply()
@@ -161,6 +168,9 @@ function filterStatus(status: string) {
   <div class="index-page-layout inv-reports-page inv-ui" dir="rtl">
     <div class="page-header-wrapper">
       <AppPageHeader variant="gradient" title="تقارير المشاريع" icon="tabler-report-analytics">
+        <template #actions>
+          <PeriodFilter :from="f.from" :to="f.to" @apply="setPeriod" />
+        </template>
       </AppPageHeader>
     </div>
 
@@ -206,7 +216,7 @@ function filterStatus(status: string) {
         </div>
 
         <div class="inv-card">
-          <h2 class="inv-card__title">{{ monthly ? 'المهام المكتملة خلال آخر 6 أشهر' : 'توزيع المشاريع حسب الإنجاز' }}</h2>
+          <h2 class="inv-card__title">{{ monthly ? 'المهام المكتملة شهريًا' : 'توزيع المشاريع حسب الإنجاز' }}</h2>
           <div class="inv-bars">
             <div v-for="b in bars" :key="b.label" class="inv-bars__col">
               <span class="inv-bars__val">{{ b.value }}</span>

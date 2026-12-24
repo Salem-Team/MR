@@ -50,6 +50,21 @@ class InventoryReportsTest extends TestCase
     }
 
     #[Test]
+    public function period_limits_hub_movements(): void
+    {
+        $u = $this->user();
+        foreach (['2026-01-15', '2026-03-15'] as $date) {
+            StockMovement::create(['tenant_id' => $this->tid, 'warehouse_id' => $this->wh->id, 'item_id' => $this->item->id, 'type' => 'in', 'quantity' => 1, 'previous_quantity' => 2, 'new_quantity' => 3, 'movement_date' => $date]);
+        }
+
+        $p = $this->props($u, 'from=2026-01-01&to=2026-01-31');
+        $this->assertSame(1, $p['stats']['moves_30d']);
+        $this->assertCount(1, $p['dash']['latest']);
+        $this->assertSame('2026-01-31', end($p['dash']['months'])['to']);
+        $this->actingAs($u)->get('/inventory/reports?from=abc')->assertSessionHasErrors('from');
+    }
+
+    #[Test]
     public function all_six_reports_return_data(): void
     {
         $u = $this->user();
