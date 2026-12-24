@@ -35,9 +35,6 @@
 <body>
 <style>@page { size: A4; margin: 10mm 14mm 14mm; @bottom-left { content: counter(page) " / " counter(pages); font-size: 9px; } }</style>
 <table class="page">
-    <tfoot><tr><td>
-        <table class="sign"><tr><td><span>{{ $qt['sign_left'] }}</span></td><td><span>{{ $qt['sign_right'] }}</span></td></tr></table>
-    </td></tr></tfoot>
     <tbody><tr><td>
         <div class="hero">
             @if($cover)<img class="cover" src="{{ $cover }}" alt="">@elseif(!empty($logo_data_uri))<img class="logo" src="{{ $logo_data_uri }}" alt="">@endif
@@ -86,6 +83,7 @@
         @endforeach
 
         <table class="end" width="100%"><tr><td>@foreach($offer_view['closing'] as $line){{ $line }}<br>@endforeach</td></tr></table>
+        <table class="sign"><tr><td><span>{{ $qt['sign_left'] }}</span></td><td><span>{{ $qt['sign_right'] }}</span></td></tr></table>
     </td></tr></tbody>
 </table>
 @if(!empty($autoprint))

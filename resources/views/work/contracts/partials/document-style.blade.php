@@ -28,5 +28,6 @@
         .end img { display: block; width: 100%; }
         .sign { width: 100%; font-weight: 700; border-collapse: collapse; }
         /* المسافة على الخلية: padding الجدول لا يعمل مع border-collapse. الأسفل مساحة الإمضاء */
+        table.sign { break-inside: avoid; }
         table.sign td { width: 50%; text-align: center; padding: 24px 0 24px; vertical-align: top; }
         .sign span { display: inline-block; min-width: 55%; border-bottom: 2px solid #c9a061; padding-bottom: 110px; }
