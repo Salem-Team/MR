@@ -20,6 +20,9 @@ class InspectionCardService
 {
     public const FIELDS = ['client_name', 'client_phone', 'address', 'area', 'location', 'visit_at', 'visit_to', 'engineer_name', 'engineer_phone', 'delivery_text', 'delivery_note', 'bullets'];
 
+    /** ما لا تُنهى المعاينة بدونه. */
+    private const REQUIRED = ['client_name' => 'اسم العميل', 'client_phone' => 'رقم العميل', 'address' => 'العنوان', 'area' => 'مساحة الموقع', 'location' => 'مكان المعاينة', 'visit_at' => 'موعد المعاينة', 'engineer_name' => 'المهندس لمناقشة العميل', 'engineer_phone' => 'موبايل المهندس'];
+
     private const FILE_PREFIX = 'inspection-card-';
 
     public function __construct(private ClientWorkflowService $workflow) {}
@@ -48,9 +51,22 @@ class InspectionCardService
         return $u->canStage('visit', 'view') && $this->seesFee($u, $c);
     }
 
+    /** مسؤول المعاينة يملأ البطاقة حتى لو لا يرى المبلغ: هي شرط إنهاء مرحلته. */
     public function mayEdit(User $u, Client $c): bool
     {
-        return $this->mayView($u, $c) && $u->canStage('visit', 'act') && $this->workflow->mayReviewDesign($c, $u);
+        return $u->canStage('visit', 'view') && $u->canStage('visit', 'act') && $this->workflow->mayReviewDesign($c, $u);
+    }
+
+    /** سبب منع إنهاء المعاينة بسبب البطاقة، أو null. */
+    public function blocker(Client $c): ?string
+    {
+        if (! isset($this->row($c)?->meta['card'])) {
+            return 'املأ «بطاقة المعاينة» واحفظها أولاً';
+        }
+        $v = $this->values($c);
+        $missing = array_filter(self::REQUIRED, fn (string $k) => trim($v[$k]) === '', ARRAY_FILTER_USE_KEY);
+
+        return $missing ? 'أكمل «بطاقة المعاينة»: '.implode('، ', $missing) : null;
     }
 
     /** القيم المأخوذة من النظام قبل أي تعديل. */

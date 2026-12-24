@@ -395,6 +395,9 @@ class ClientWorkflowService
         if (empty($fee['fee_free']) && empty($fee['fee_amount'])) {
             $fail('سجّل رسوم المعاينة المحصّلة من العميل أولاً');
         }
+        if ($blocker = app(InspectionCardService::class)->blocker($c)) {
+            $fail($blocker);
+        }
     }
 
     private function latestApproved(Client $c, string $fileType): bool

@@ -16,7 +16,7 @@ class InspectionCardController extends Controller
     public function show(Request $request, Client $client): JsonResponse
     {
         $this->authorize('view', $client);
-        abort_unless($this->cards->mayView($request->user(), $client), 403, 'لا تملك صلاحية عرض بطاقة المعاينة');
+        abort_unless($this->cards->mayView($request->user(), $client) || $this->cards->mayEdit($request->user(), $client), 403, 'لا تملك صلاحية عرض بطاقة المعاينة');
 
         return response()->json($this->payload($request, $client));
     }
@@ -67,7 +67,7 @@ class InspectionCardController extends Controller
         return [
             'values' => $this->cards->values($client),
             'default_bullets' => $this->cards->auto($client)['bullets'],
-            'fee' => $this->cards->feeText($client),
+            'fee' => $this->cards->seesFee($request->user(), $client) ? $this->cards->feeText($client) : 'مخفية',
             'can_edit' => $this->cards->row($client) !== null && $this->cards->mayEdit($request->user(), $client),
         ];
     }
