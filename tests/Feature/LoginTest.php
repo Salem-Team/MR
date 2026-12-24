@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Models\Client;
 use App\Models\User;
 use Database\Seeders\RolesAndPermissionsSeeder;
 use Database\Seeders\UserSeeder;
@@ -90,7 +91,13 @@ class LoginTest extends TestCase
             $this->assertAuthenticated();
             $user = User::where('email', $email)->firstOrFail();
             $home = $user->defaultHomePath();
-            if ($home !== '/dashboard') {
+            // حساب العميل مقفول على صفحته: الداشبورد تحوّله إليها
+            if ($role === 'client') {
+                $client = Client::create(['tenant_id' => 1, 'name' => 'Demo Client', 'email' => $email, 'phone' => '01000000001', 'status' => 'active']);
+                $this->app['auth']->forgetGuards(); // المستخدم يُقرأ من الجلسة كاملاً كما في الموقع
+                $home = route('clients.show', $client, false);
+                $this->get('/dashboard')->assertRedirect($home);
+            } elseif ($home !== '/dashboard') {
                 $this->get('/dashboard')->assertRedirect($home);
             }
             $this->get($home)->assertStatus(200, "Role [{$role}] should get 200 on {$home}");
