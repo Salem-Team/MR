@@ -53,6 +53,17 @@ class SupplierInventoryPostingTest extends TestCase
         $this->wh = Warehouse::create(['tenant_id' => $this->tenant, 'name' => 'رئيسي', 'code' => 'W'.uniqid(), 'is_active' => true]);
     }
 
+    #[Test]
+    public function migration_adds_missing_payable_account_once(): void
+    {
+        ChartOfAccount::query()->withoutGlobalScopes()->where('account_code', '2100')->forceDelete();
+        $migration = require database_path('migrations/2026_12_24_200000_ensure_supplier_payable_account.php');
+        $migration->up();
+        $migration->up();
+
+        $this->assertSame(1, ChartOfAccount::query()->withoutGlobalScopes()->where('account_code', '2100')->count());
+    }
+
     private function balance(string $code, ?int $supplier = null): float
     {
         $lines = JournalEntryLine::where('account_id', ChartOfAccount::where('account_code', $code)->value('id'))
