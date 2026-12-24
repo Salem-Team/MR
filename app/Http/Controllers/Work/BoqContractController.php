@@ -56,6 +56,33 @@ class BoqContractController extends Controller
             : null;
     }
 
+    /** زر «عرض العقد» في رحلة العميل: يفتح شكل العقد مباشرة، وينشئ المسودة أولاً لو مفيش. */
+    public function start(Request $request, Client $client): \Illuminate\Http\RedirectResponse
+    {
+        $user = $request->user();
+        $this->authorize('view', $client);
+        abort_if($user->role === 'client' || $user->isMoneyBlind(), 403);
+        $contract = Contract::where('client_id', $client->id)->where('execution_type', 'boq')->latest('id')->first();
+        if (! $contract) {
+            abort_unless($user->can('work.contracts.create'), 403);
+            $contract = Contract::create([
+                'contract_number' => 'CNT-'.now()->format('Ymd').'-'.strtoupper(Str::random(6)),
+                'subject' => 'عقد مقاولات وتنفيذ — '.$client->name,
+                'client_id' => $client->id,
+                'party_type' => 'client',
+                'party_id' => $client->id,
+                'execution_type' => 'boq',
+                'type' => 'other',
+                'currency' => 'EGP',
+                'status' => 'draft',
+                'created_by' => $user->id,
+            ]);
+            ClientActivity::log($client->id, $user->id, 'contract_created', 'تم إنشاء عقد: '.$contract->contract_number, 'Contract', $contract->id);
+        }
+
+        return redirect()->route('work.contracts.boq-document.show', $contract);
+    }
+
     public function show(Request $request, Contract $contract)
     {
         $this->guard($request, $contract);

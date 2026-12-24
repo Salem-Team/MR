@@ -72,7 +72,9 @@ class OfferStageTest extends TestCase
         ClientAssignment::where('client_id', $c->id)->where('stage', 'offer')->update(['completed_at' => null]);
         ClientAssignment::create(['tenant_id' => $c->tenant_id, 'client_id' => $c->id, 'stage' => 'offer', 'user_id' => $admin->id, 'assigned_at' => now()]);
 
-        $this->assertStringContainsString('execution_type=boq', (string) $url());
+        $this->post((string) $url())->assertRedirect();
+        $contract = Contract::where('client_id', $c->id)->where('execution_type', 'boq')->sole();
+        $this->post((string) $url())->assertRedirect(route('work.contracts.boq-document.show', $contract));
     }
 
     #[Test]

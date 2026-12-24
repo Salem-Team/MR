@@ -1097,7 +1097,7 @@ class ClientController extends Controller
             ],
             // عميل BOQ في آخر مرحلة: زر «عرض العقد» بدل «عرض السعر»
             'contract_url' => in_array($stage, ['offer', 'done'], true) && (app(ClientWorkflowService::class)->meetingMeta($client)['cost_type'] ?? null) === 'boq'
-                ? \App\Http\Controllers\Work\BoqContractController::entryUrl($user, $client) : null,
+                && \App\Http\Controllers\Work\BoqContractController::entryUrl($user, $client) ? route('work.boq-contract.start', $client) : null,
             'offer_ready' => in_array('offer', $visible, true) ? ['quote' => app(ClientWorkflowService::class)->offerDocument($client) !== null, 'boq' => app(ClientWorkflowService::class)->isBoq($client)] : null,
         ];
     }

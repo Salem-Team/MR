@@ -939,6 +939,7 @@ Route::middleware(['auth:web', 'ensure.user.active'])->group(function () {
         // Contracts
         Route::get('contracts/export', [ContractController::class, 'export'])->name('contracts.export')->middleware('can:work.contracts.export');
         Route::resource('contracts', ContractController::class)->middleware('can:work.contracts.view');
+        Route::post('boq-contract/{client}', [\App\Http\Controllers\Work\BoqContractController::class, 'start'])->name('boq-contract.start')->middleware('can:work.contracts.view');
         Route::controller(\App\Http\Controllers\Work\BoqContractController::class)->prefix('contracts/{contract}/boq-document')->name('contracts.boq-document.')->group(function () {
             Route::get('/', 'show')->name('show')->middleware('can:work.contracts.view');
             Route::get('/preview', 'preview')->name('preview')->middleware('can:work.contracts.view');

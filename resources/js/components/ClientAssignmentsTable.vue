@@ -605,7 +605,7 @@ watch(() => openRow.value?.key, revealOpen)
       <VBtn v-if="canViewGuide" :href="`/leads/${clientId}/boq/guide?format=view`" target="_blank" rel="noopener" variant="tonal" color="warning" prepend-icon="tabler-lock">
         دليل الحسابات
       </VBtn>
-      <VBtn v-if="contractUrl" variant="tonal" color="primary" prepend-icon="tabler-contract" @click="router.visit(contractUrl)">
+      <VBtn v-if="contractUrl" variant="tonal" color="primary" prepend-icon="tabler-contract" @click="router.post(contractUrl)">
         عرض العقد
       </VBtn>
       <VBtn v-for="t in contractUrl ? [] : offerTabs" :key="t.value" variant="tonal" color="primary" :prepend-icon="t.icon" @click="emit('openTab', t.value)">
@@ -736,7 +736,7 @@ watch(() => openRow.value?.key, revealOpen)
 
               <template v-else-if="openRow.key === 'offer' && canWorkflow">
                 <div class="d-flex flex-wrap align-center gap-2">
-                  <VBtn v-if="contractUrl" variant="tonal" color="primary" prepend-icon="tabler-contract" @click="router.visit(contractUrl)">
+                  <VBtn v-if="contractUrl" variant="tonal" color="primary" prepend-icon="tabler-contract" @click="router.post(contractUrl)">
                     عرض العقد
                   </VBtn>
                   <VBtn v-for="t in contractUrl ? [] : offerTabs" :key="t.value" variant="tonal" color="primary" :prepend-icon="t.icon" @click="emit('openTab', t.value)">
