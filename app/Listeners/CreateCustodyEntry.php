@@ -4,11 +4,10 @@ namespace App\Listeners;
 
 use App\Events\CustodyApproved;
 use App\Services\Finance\JournalEntryService;
-use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Queue\InteractsWithQueue;
 use Illuminate\Support\Facades\Log;
 
-class CreateCustodyEntry implements ShouldQueue
+class CreateCustodyEntry
 {
     use InteractsWithQueue;
 

@@ -4,10 +4,9 @@ namespace App\Listeners\Finance;
 
 use App\Events\Finance\PayrollCreated;
 use App\Services\Finance\JournalEntryService;
-use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Queue\InteractsWithQueue;
 
-class CreatePayrollEntry implements ShouldQueue
+class CreatePayrollEntry
 {
     use InteractsWithQueue;
 

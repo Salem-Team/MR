@@ -4,10 +4,9 @@ namespace App\Listeners\Finance;
 
 use App\Events\Finance\ExpenseApproved;
 use App\Services\Finance\AutoEntryService;
-use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Queue\InteractsWithQueue;
 
-class CreateExpenseEntry implements ShouldQueue
+class CreateExpenseEntry
 {
     use InteractsWithQueue;
 

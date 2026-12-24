@@ -4,10 +4,9 @@ namespace App\Listeners\Finance;
 
 use App\Events\Finance\InvoiceCreated;
 use App\Services\Finance\AutoEntryService;
-use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Queue\InteractsWithQueue;
 
-class CreateInvoiceEntry implements ShouldQueue
+class CreateInvoiceEntry
 {
     use InteractsWithQueue;
 

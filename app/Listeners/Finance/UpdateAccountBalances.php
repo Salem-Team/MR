@@ -7,10 +7,9 @@ use App\Events\Finance\InvoiceCreated;
 use App\Events\Finance\PaymentReceived;
 use App\Events\Finance\PeriodClosed;
 use App\Services\Finance\AccountBalanceService;
-use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Queue\InteractsWithQueue;
 
-class UpdateAccountBalances implements ShouldQueue
+class UpdateAccountBalances
 {
     use InteractsWithQueue;
 
