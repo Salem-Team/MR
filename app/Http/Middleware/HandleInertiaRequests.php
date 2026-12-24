@@ -13,6 +13,7 @@ use App\Services\PermissionRegistryService;
 use App\Services\Resilience\LoadAwareness;
 use App\Support\CacheKeyRegistry;
 use App\Support\NotificationPayloadSanitizer;
+use App\Support\Platform\PlatformSettings;
 use App\Support\Platform\Tenancy;
 use Carbon\Carbon;
 use Closure;
@@ -146,7 +147,7 @@ class HandleInertiaRequests extends Middleware
     public function share(Request $request): array
     {
         try {
-            return [...$this->shareSafe($request), ...$this->tenantModules()];
+            return [...$this->shareSafe($request), ...$this->tenantModules(), 'subscription_notice' => fn () => $this->subscriptionNotice($request)];
         } catch (\Throwable $e) {
             \Illuminate\Support\Facades\Log::channel('single')->warning('HandleInertiaRequests::share failed', [
                 'message' => $e->getMessage(),
@@ -164,6 +165,27 @@ class HandleInertiaRequests extends Middleware
             'paths' => Tenancy::pathRules(),
             'denied' => array_values(array_filter(PermissionRegistryService::allRegistrySlugs(), Tenancy::deniesPermission(...))),
         ]];
+    }
+
+    /** تنبيه قرب انتهاء اشتراك المستأجر، لمديري الشركة فقط. */
+    private function subscriptionNotice(Request $request): ?array
+    {
+        $daysLeft = Tenancy::current()?->daysLeft();
+        $user = $request->user();
+        if ($daysLeft === null || ! $user instanceof User || ! $user->isSuperAdminOrAdmin()) {
+            return null;
+        }
+        $settings = app(PlatformSettings::class);
+        if (! $settings->get('notify_tenants') || $daysLeft > $settings->get('warn_days')) {
+            return null;
+        }
+
+        return [
+            'ends_at' => Tenancy::current()->ends_at->toDateString(),
+            'days_left' => $daysLeft,
+            'grace_left' => max(0, $daysLeft + $settings->get('grace_days')),
+            'contact' => $settings->contactLine(),
+        ];
     }
 
     /**

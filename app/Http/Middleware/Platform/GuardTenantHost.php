@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Http\Middleware\Platform;
 
 use App\Support\Http\StandaloneErrorPage;
+use App\Support\Platform\PlatformSettings;
 use App\Support\Platform\Tenancy;
 use Closure;
 use Illuminate\Http\Request;
@@ -31,10 +32,13 @@ class GuardTenantHost
         }
 
         if (! Tenancy::isOpen($tenant)) {
+            $settings = app(PlatformSettings::class);
+            $contact = $settings->contactLine() ?? 'تواصل مع روتك سيستمز.';
+
             return match (true) {
                 in_array($tenant->status, ['provisioning', 'failed'], true) => $this->page($request, 503, 'جارٍ تجهيز النظام', ['نظامك قيد التجهيز الآن. حدّث الصفحة بعد دقيقة.']),
-                $tenant->status === 'active' => $this->page($request, 402, 'انتهى الاشتراك', ['انتهت مدة اشتراك النظام. بياناتك محفوظة بالكامل وتعود فور التجديد.', 'للتجديد تواصل مع روتك سيستمز.']),
-                default => $this->page($request, 403, 'الحساب موقوف', ['تم إيقاف هذا الحساب مؤقتاً. بياناتك محفوظة.', 'للتفعيل تواصل مع روتك سيستمز.']),
+                $tenant->status === 'active' => $this->page($request, 402, 'انتهى الاشتراك', [$settings->get('expired_message') ?? 'انتهت مدة اشتراك النظام. بياناتك محفوظة بالكامل وتعود فور التجديد.', $contact]),
+                default => $this->page($request, 403, 'الحساب موقوف', [$settings->get('suspended_message') ?? 'تم إيقاف هذا الحساب مؤقتاً. بياناتك محفوظة.', $contact]),
             };
         }
 

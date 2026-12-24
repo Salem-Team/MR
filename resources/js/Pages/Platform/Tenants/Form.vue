@@ -3,13 +3,12 @@ import { computed, onUnmounted, ref, watch } from 'vue'
 import { Link, useForm } from '@inertiajs/vue3'
 import PlatformShell from '@/components/platform/PlatformShell.vue'
 import PlanPicker from '@/components/platform/PlanPicker.vue'
+import ModulePicker, { type Module } from '@/components/platform/ModulePicker.vue'
 import { suggestSlug } from '@/components/platform/slug'
 import { contrast } from '@/utils/brandContrast'
 import type { Plan, PlatformTenant } from '@/components/platform/plans'
 
-interface Module { key: string; label: string; hint: string; icon: string; requires: string[] }
-
-const props = defineProps<{ tenant: PlatformTenant | null; modules: Module[]; apex: string; serverIp: string }>()
+const props = defineProps<{ tenant: PlatformTenant | null; modules: Module[]; apex: string; serverIp: string; defaults?: { default_plan: Plan; default_months: number | null; default_modules: string[] } }>()
 
 const isNew = props.tenant === null
 const form = useForm({
@@ -20,9 +19,9 @@ const form = useForm({
   primary_color: props.tenant?.primary_color ?? '#1D6FF2',
   secondary_color: props.tenant?.secondary_color ?? '#001A5C',
   accent_color: props.tenant?.accent_color ?? '#3B82F6',
-  modules: props.tenant?.modules ?? props.modules.map(m => m.key),
-  plan: 'yearly' as Plan,
-  months: null as number | null,
+  modules: props.tenant?.modules ?? [...props.defaults!.default_modules],
+  plan: props.defaults?.default_plan ?? 'yearly' as Plan,
+  months: props.defaults?.default_months ?? null,
   starts_at: new Date().toLocaleDateString('en-CA', {}),
   owner_name: '',
   owner_email: '',
@@ -71,23 +70,6 @@ watch(() => form.name, (name) => {
 })
 const subdomain = computed(() => `${form.slug || 'company'}.${props.apex}`)
 const address = computed(() => form.domain.trim() || subdomain.value)
-
-// ——— Modules ———
-/** Modules that stay on because a selected one needs them. */
-const neededBy = computed(() => {
-  const map: Record<string, string> = {}
-  for (const m of props.modules) {
-    if (form.modules.includes(m.key))
-      m.requires.forEach((r) => { map[r] ??= m.label })
-  }
-  return map
-})
-function toggle(m: Module) {
-  if (!form.modules.includes(m.key))
-    form.modules = [...new Set([...form.modules, m.key, ...m.requires])]
-  else if (!neededBy.value[m.key])
-    form.modules = form.modules.filter(k => k !== m.key)
-}
 
 // ——— Owner ———
 function generatePassword() {
@@ -167,25 +149,7 @@ function submit() {
         </VCard>
 
         <VCard tag="section" variant="flat" class="glass-card section">
-          <div class="section__head">
-            <h2>الموديولات</h2>
-            <VBtn variant="text" size="small" @click="form.modules = form.modules.length === modules.length ? [] : modules.map(m => m.key)">
-              {{ form.modules.length === modules.length ? 'إلغاء الكل' : 'تحديد الكل' }}
-            </VBtn>
-          </div>
-          <div class="modules">
-            <button
-              v-for="m in modules" :key="m.key" type="button" role="switch" class="module"
-              :aria-checked="form.modules.includes(m.key)" :aria-disabled="Boolean(neededBy[m.key])" @click="toggle(m)"
-            >
-              <VIcon :icon="m.icon" size="22" class="module__icon" />
-              <span class="module__text">
-                <strong>{{ m.label }}</strong>
-                <small>{{ neededBy[m.key] ? `مطلوب مع «${neededBy[m.key]}»` : m.hint }}</small>
-              </span>
-              <VIcon :icon="form.modules.includes(m.key) ? 'tabler-circle-check-filled' : 'tabler-circle'" size="22" class="module__check" />
-            </button>
-          </div>
+          <ModulePicker v-model="form.modules" :modules="modules" />
           <p class="note">
             لوحة التحكم والمستخدمون والصلاحيات والفروع والإعدادات متاحة دائماً.
           </p>
@@ -260,12 +224,11 @@ function submit() {
 
 .section { display: grid; gap: 18px; padding: 24px; }
 .section h2 { font-size: 1.125rem; font-weight: 700; }
-.section__head { display: flex; align-items: center; justify-content: space-between; }
 .section__short { max-inline-size: 240px; }
 .justify-self-start { justify-self: start; }
 
 .logo { display: flex; align-items: center; gap: 16px; }
-.logo__box { display: grid; flex: none; place-items: center; overflow: hidden; inline-size: 84px; block-size: 84px; border: 1px dashed rgba(var(--v-theme-on-surface), 0.25); border-radius: 12px; color: var(--pf-soft); }
+.logo__box { display: grid; flex: none; place-items: center; overflow: hidden; inline-size: 84px; block-size: 84px; border: 1px dashed var(--pf-line); border-radius: 12px; color: var(--pf-soft); }
 .logo__box img { inline-size: 100%; block-size: 100%; object-fit: contain; padding: 6px; background: #fff; }
 
 .palettes { display: flex; flex-wrap: wrap; gap: 8px; }
@@ -279,16 +242,7 @@ function submit() {
 .color > :last-child { flex: 1; min-inline-size: 0; }
 .color__pick { flex: none; margin-block-start: 26px; inline-size: 40px; block-size: 40px; cursor: pointer; }
 
-.modules { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
-.module { display: flex; align-items: center; gap: 12px; padding: 12px 14px; border: 1px solid var(--pf-line); border-radius: 10px; text-align: start; transition: border-color 0.15s, background-color 0.15s; }
-.module:hover { border-color: rgba(var(--v-theme-primary), 0.5); }
-.module:focus-visible, .palette:focus-visible { outline: 2px solid rgb(var(--v-theme-primary)); outline-offset: 2px; }
-.module[aria-checked="true"] { border-color: rgb(var(--v-theme-primary)); background: rgba(var(--v-theme-primary), 0.06); }
-.module[aria-checked="true"] .module__icon, .module[aria-checked="true"] .module__check { color: rgb(var(--v-theme-primary)); }
-.module[aria-disabled="true"] { cursor: default; }
-.module__text { display: grid; flex: 1; min-inline-size: 0; }
-.module__text small { color: var(--pf-soft); font-size: 0.8125rem; line-height: 1.5; }
-.module__check { opacity: 0.7; }
+.palette:focus-visible { outline: 2px solid rgb(var(--v-theme-primary)); outline-offset: 2px; }
 
 .preview { overflow: hidden; }
 .preview__bar { overflow: hidden; padding: 10px 14px; border-block-end: 1px solid var(--pf-line); color: var(--pf-soft); font-size: 0.8125rem; text-overflow: ellipsis; white-space: nowrap; }
@@ -311,6 +265,6 @@ function submit() {
 }
 @media (max-width: 599px) {
   .section { padding: 16px; }
-  .modules, .colors { grid-template-columns: minmax(0, 1fr); }
+  .colors { grid-template-columns: minmax(0, 1fr); }
 }
 </style>

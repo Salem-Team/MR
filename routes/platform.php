@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\Platform\AuthController;
+use App\Http\Controllers\Platform\SettingsController;
 use App\Http\Controllers\Platform\TenantController;
 use Illuminate\Support\Facades\Route;
 
@@ -20,6 +21,8 @@ Route::name('platform.')->group(function () {
         Route::get('tenants/create', [TenantController::class, 'create'])->name('tenants.create');
         Route::post('tenants', [TenantController::class, 'store'])->name('tenants.store');
         Route::get('tenants/{tenant}/edit', [TenantController::class, 'edit'])->name('tenants.edit');
+        Route::get('settings', [SettingsController::class, 'edit'])->name('settings');
+        Route::put('settings', [SettingsController::class, 'update'])->name('settings.update');
         // POST, because PHP does not parse a multipart body (the logo) on PUT
         Route::post('tenants/{tenant}', [TenantController::class, 'update'])->name('tenants.update');
         Route::post('tenants/{tenant}/renew', [TenantController::class, 'renew'])->name('tenants.renew');

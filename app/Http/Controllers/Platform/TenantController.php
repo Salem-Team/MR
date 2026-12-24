@@ -7,11 +7,13 @@ namespace App\Http\Controllers\Platform;
 use App\Http\Controllers\Controller;
 use App\Models\Platform\PlatformTenant;
 use App\Services\Platform\TenantProvisioner;
+use App\Support\Platform\PlatformSettings;
 use App\Support\Platform\Tenancy;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\Rule;
@@ -27,12 +29,14 @@ class TenantController extends Controller
         return Inertia::render('Platform/Tenants/Index', [
             'tenants' => PlatformTenant::query()->latest('id')->get()->map(fn (PlatformTenant $t) => $this->present($t)),
             'moduleCount' => count(config('platform.modules')),
+            'warnDays' => app(PlatformSettings::class)->get('warn_days'),
+            'graceDays' => app(PlatformSettings::class)->get('grace_days'),
         ]);
     }
 
     public function create(): Response
     {
-        return Inertia::render('Platform/Tenants/Form', ['tenant' => null, ...$this->formOptions()]);
+        return Inertia::render('Platform/Tenants/Form', ['tenant' => null, 'defaults' => app(PlatformSettings::class)->all(), ...$this->formOptions()]);
     }
 
     public function edit(PlatformTenant $tenant): Response
@@ -169,13 +173,19 @@ class TenantController extends Controller
         return $logo?->store("tenant-brands/$slug", 'public') ?: null;
     }
 
+    /** @return Collection<int, array<string, mixed>> */
+    public static function moduleOptions(): Collection
+    {
+        return collect(config('platform.modules'))->map(fn (array $m, string $key) => [
+            'key' => $key, 'label' => $m['label'], 'hint' => $m['hint'], 'icon' => $m['icon'], 'requires' => $m['requires'] ?? [],
+        ])->values();
+    }
+
     /** @return array<string, mixed> */
     private function formOptions(): array
     {
         return [
-            'modules' => collect(config('platform.modules'))->map(fn (array $m, string $key) => [
-                'key' => $key, 'label' => $m['label'], 'hint' => $m['hint'], 'icon' => $m['icon'], 'requires' => $m['requires'] ?? [],
-            ])->values(),
+            'modules' => self::moduleOptions(),
             'apex' => config('platform.apex'),
             'serverIp' => config('platform.server_ip'),
         ];
@@ -186,13 +196,18 @@ class TenantController extends Controller
     {
         return [
             ...$t->only('id', 'name', 'slug', 'domain', 'primary_color', 'secondary_color', 'accent_color', 'modules', 'plan', 'months', 'error', 'owner_name', 'owner_email'),
-            'state' => $t->status === 'active' && $t->expired() ? 'expired' : $t->status,
+            'state' => match (true) {
+                $t->status !== 'active' => $t->status,
+                $t->expired() => 'expired',
+                $t->daysLeft() !== null && $t->daysLeft() <= 0 => 'grace',
+                default => 'active',
+            },
             'logo_url' => $t->logo_path ? '/storage/'.$t->logo_path : null,
             'host' => $t->host(),
             'url' => $t->url(),
             'starts_at' => $t->starts_at->toDateString(),
             'ends_at' => $t->ends_at?->toDateString(),
-            'days_left' => $t->ends_at ? (int) CarbonImmutable::today()->diffInDays($t->ends_at, false) + 1 : null,
+            'days_left' => $t->daysLeft(),
         ];
     }
 }

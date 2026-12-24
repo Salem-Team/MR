@@ -7,6 +7,7 @@ import { safeRouterOn } from '@/utils/inertiaRouterSafe'
 import navItems from '@/navigation/vertical'
 import { expandTabs, useFilteredNavItems } from '@/composables/useFilteredNavItems'
 import ModuleTabs from '@/components/ModuleTabs.vue'
+import SubscriptionNotice from '@/components/platform/SubscriptionNotice.vue'
 import { resolveRouteToPath } from '@/routes/app-paths'
 
 // Components — layout بدون VerticalNavLayout
@@ -225,6 +226,7 @@ onBeforeUnmount(() => {
         <div class="v3-main-frame layout-page-content app-overflow-guard" role="main">
           <!-- prepend-main: خارج غلاف الصفحة — نميز المحتوى بـ .inertia-page-root بدل :last-child (تعليقات Vue/Teleport قد تكسر :last-child) -->
           <slot name="prepend-main" />
+          <SubscriptionNotice />
           <ModuleTabs :nav-items="filteredNavItems" />
           <div class="inertia-page-root">
             <slot />

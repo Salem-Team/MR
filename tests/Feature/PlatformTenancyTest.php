@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Tests\Feature;
 
 use App\Http\Middleware\ForceRequestHostForUrls;
+use App\Http\Middleware\HandleInertiaRequests;
 use App\Http\Middleware\Platform\GuardTenantHost;
 use App\Models\Platform\PlatformAdmin;
 use App\Models\Platform\PlatformTenant;
@@ -12,15 +13,21 @@ use App\Models\User;
 use App\Services\Platform\TenantProvisioner;
 use App\Support\Documents\BoqContractTemplate;
 use App\Support\Pdf\PdfExportHelper;
+use App\Support\Platform\PlatformSettings;
 use App\Support\Platform\Tenancy;
 use Carbon\CarbonImmutable;
+use Illuminate\Console\Events\CommandFinished;
 use Illuminate\Http\Request;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Route;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Facades\URL;
 use Mockery\MockInterface;
+use Symfony\Component\Console\Input\ArrayInput;
+use Symfony\Component\Console\Output\NullOutput;
 use Symfony\Component\HttpKernel\Exception\HttpException;
 use Tests\TestCase;
 
@@ -135,7 +142,7 @@ class PlatformTenancyTest extends TestCase
         $covered = array_map(fn (string $p) => strtok($p, '/'), array_keys(Tenancy::pathRules()));
         $all = array_unique(array_map(fn ($r) => explode('/', trim($r->uri(), '/'))[0], Route::getRoutes()->getRoutes()));
 
-        $this->assertSame([], array_values(array_diff($all, $open, $covered, ['tenants', 'password'])));
+        $this->assertSame([], array_values(array_diff($all, $open, $covered, ['tenants', 'password', 'settings'])));
     }
 
     public function test_subscription_dates(): void
@@ -167,6 +174,146 @@ class PlatformTenancyTest extends TestCase
             $this->get('/login')->assertStatus($status);
             Tenancy::deactivate();
         }
+    }
+
+    /** @return array<string, mixed> */
+    private function settingsForm(): array
+    {
+        return ['grace_days' => 5, 'warn_days' => 30, 'notify_tenants' => true, 'support_phone' => '+20 100-000-0000', 'support_email' => 'help@rootk.test',
+            'expired_message' => 'جدد <b>اشتراكك</b>', 'suspended_message' => null, 'default_plan' => 'custom', 'default_months' => 6, 'default_modules' => ['technical_office']];
+    }
+
+    public function test_settings_are_validated_saved_and_used_as_defaults(): void
+    {
+        $this->get(self::ADMIN.'/settings')->assertRedirect('/login');
+        $this->put(self::ADMIN.'/settings', $this->settingsForm())->assertRedirect('/login');
+        $this->assertSame(PlatformSettings::defaults(), app(PlatformSettings::class)->all(), 'a guest changes nothing');
+
+        $this->actingAs($this->admin(), 'platform');
+        foreach (['grace_days' => [-1, 61, 'x', null, 1.5], 'warn_days' => [0, 91, null], 'notify_tenants' => ['maybe', null], 'support_phone' => ['abc', '12', "+201000000\nx"],
+            'support_email' => ['nope'], 'expired_message' => [str_repeat('ا', 301)], 'suspended_message' => [str_repeat('ا', 301)], 'default_plan' => ['weekly', null],
+            'default_months' => [null, 0, 121], 'default_modules' => [[], ['nope'], null]] as $field => $values) {
+            foreach ($values as $value) {
+                $errors = $this->put(self::ADMIN.'/settings', [$field => $value] + $this->settingsForm())->getSession()->get('errors')?->getBag('default');
+                $this->assertNotNull($errors, $field.' '.json_encode($value));
+                $this->assertMatchesRegularExpression('/^\p{Arabic}/u', $errors->first(), $field);
+                $this->app['session']->flush();
+                $this->actingAs(PlatformAdmin::query()->sole(), 'platform');
+            }
+        }
+        $this->assertSame(PlatformSettings::defaults(), app(PlatformSettings::class)->all(), 'a refused form changes nothing');
+
+        $this->put(self::ADMIN.'/settings', $this->settingsForm() + ['hack' => 1])->assertSessionHasNoErrors();
+        $this->app->forgetScopedInstances();
+        $saved = app(PlatformSettings::class)->all();
+        $this->assertSame([5, 30, true, 6, ['crm', 'inventory', 'technical_office']], [$saved['grace_days'], $saved['warn_days'], $saved['notify_tenants'], $saved['default_months'], $saved['default_modules']]);
+        $this->assertArrayNotHasKey('hack', $saved);
+        $this->get(self::ADMIN.'/tenants/create')->assertInertia(fn ($page) => $page->where('defaults.default_plan', 'custom')->where('defaults.default_months', 6));
+
+        $this->put(self::ADMIN.'/settings', ['default_plan' => 'lifetime', 'default_months' => 999] + $this->settingsForm())->assertSessionHasNoErrors();
+        $this->assertNull(app(PlatformSettings::class)->get('default_months'), 'months belong to the custom plan only');
+    }
+
+    public function test_grace_days_keep_a_finished_subscription_open(): void
+    {
+        $this->travelTo('2026-06-10 23:00');
+        $tenant = $this->tenant(['status' => 'active', 'plan' => 'monthly', 'months' => 1, 'ends_at' => '2026-06-09']);
+        $this->assertSame([0, true], [$tenant->daysLeft(), $tenant->expired()]);
+
+        app(PlatformSettings::class)->save(['grace_days' => 3]);
+        foreach (['2026-06-09' => false, '2026-06-10' => false, '2026-06-12' => false, '2026-06-13' => true] as $day => $closed) {
+            $this->travelTo("$day 12:00");
+            $this->assertSame($closed, $tenant->expired(), $day);
+        }
+        $this->assertFalse($this->tenant(['slug' => 'life', 'database' => 'life', 'ends_at' => null])->expired());
+        $tenant->status = 'suspended';
+        $this->travelTo('2026-06-10');
+        $this->assertFalse(Tenancy::isOpen($tenant), 'grace never reopens a suspended company');
+
+        // the days used in the grace period are part of the new month
+        $tenant->renew('monthly', null);
+        $this->assertSame('2026-07-09', $tenant->ends_at->toDateString());
+
+        // a grace period longer than the month bought must not leave the company closed after paying
+        app(PlatformSettings::class)->save(['grace_days' => 60]);
+        $tenant->update(['ends_at' => '2026-04-20']);
+        $tenant->renew('monthly', null);
+        $this->assertSame('2026-07-09', $tenant->ends_at->toDateString());
+
+        $this->actingAs($this->admin(), 'platform');
+        $tenant->update(['status' => 'active', 'ends_at' => '2026-06-08']);
+        $this->get(self::ADMIN.'/tenants')->assertInertia(fn ($page) => $page->where('graceDays', 60)->where('tenants.1.state', 'grace')->where('tenants.0.state', 'suspended'));
+    }
+
+    public function test_closed_pages_show_the_operators_message_and_contact(): void
+    {
+        $page = function (array $tenant): string {
+            Tenancy::bootForHost($this->tenant($tenant + ['database' => $tenant['slug']])->slug.'.rootk.test');
+            $body = (new GuardTenantHost)->handle(Request::create('http://x.rootk.test/'), fn () => response('open'))->getContent();
+            Tenancy::deactivate();
+
+            return $body;
+        };
+        $this->assertStringContainsString('تواصل مع روتك سيستمز', $page(['slug' => 'a1']));
+
+        app(PlatformSettings::class)->save(['support_phone' => '01000000000', 'support_email' => 'help@rootk.test', 'expired_message' => 'جدد <b>الآن</b>']);
+        $expired = $page(['slug' => 'a2', 'status' => 'active', 'ends_at' => '2026-01-02']);
+        $this->assertStringContainsString('جدد &lt;b&gt;الآن&lt;/b&gt;', $expired);
+        $this->assertStringContainsString('للتواصل: 01000000000 أو help@rootk.test', $expired);
+        $this->assertStringContainsString('تم إيقاف هذا الحساب', $page(['slug' => 'a3']));
+    }
+
+    public function test_only_managers_of_a_tenant_see_the_subscription_notice(): void
+    {
+        $this->travelTo('2026-06-10 12:00');
+        $this->tenant(['status' => 'suspended', 'ends_at' => '2026-06-12']);
+        Tenancy::bootForHost('acme.rootk.test');
+        $notice = function (?User $user): ?array {
+            $request = Request::create('http://acme.rootk.test/dashboard');
+            $request->setUserResolver(fn () => $user);
+
+            return (new \ReflectionMethod(HandleInertiaRequests::class, 'subscriptionNotice'))->invoke(app(HandleInertiaRequests::class), $request);
+        };
+        $manager = User::factory()->create(['role' => 'superadmin']);
+        $settings = app(PlatformSettings::class);
+
+        $this->assertNull($notice($manager), 'off until the operator turns it on');
+        $settings->save(['notify_tenants' => true, 'grace_days' => 2, 'support_phone' => '0100000000']);
+        $this->assertSame(['ends_at' => '2026-06-12', 'days_left' => 3, 'grace_left' => 5, 'contact' => 'للتواصل: 0100000000'], $notice($manager));
+        $this->assertNull($notice(User::factory()->create(['role' => 'employee'])));
+        $this->assertNull($notice(null));
+        $settings->save(['warn_days' => 2]);
+        $this->assertNull($notice($manager), 'too early');
+        Tenancy::deactivate();
+        $this->assertNull($notice($manager), 'never in the original company');
+    }
+
+    public function test_tenants_stay_up_while_the_settings_table_is_missing(): void
+    {
+        Schema::connection('platform')->drop('platform_settings');
+
+        $this->assertSame(PlatformSettings::defaults(), app(PlatformSettings::class)->all());
+        $this->assertFalse($this->tenant(['ends_at' => now()->addDay()])->expired());
+    }
+
+    public function test_every_migrate_on_the_server_reaches_the_tenants(): void
+    {
+        $ran = 0;
+        Artisan::partialMock()->shouldReceive('call')->withArgs(fn (string $command) => $command === 'tenants:update')->andReturnUsing(function () use (&$ran): int {
+            return $ran++ * 0;
+        });
+        $finish = fn (string $command, array $input, int $code = 0) => event(new CommandFinished($command, new ArrayInput($input), new NullOutput, $code));
+
+        $finish('migrate', ['--force' => true]);
+        $this->assertSame(1, $ran);
+        $finish('migrate', ['--force' => true], 1);
+        $finish('migrate', ['--database' => 'platform']);
+        $finish('migrate', ['--pretend' => true]);
+        $finish('migrate:status', []);
+        $this->tenant();
+        Tenancy::bootForHost('acme.rootk.test');
+        $finish('migrate', ['--force' => true]);
+        $this->assertSame(1, $ran, 'failed, registry, pretend, other commands and a tenant\'s own migrate do not repeat it');
     }
 
     public function test_an_interrupted_setup_is_finished_later(): void

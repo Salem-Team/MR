@@ -13,7 +13,7 @@ const admin = computed(() => page.props.admin as { name: string; email: string; 
 const navItems = [
   { heading: 'المستأجرون' },
   { title: 'كل المستأجرين', to: '/tenants', icon: 'tabler-building-community' },
-  { title: 'مستأجر جديد', to: '/tenants/create', icon: 'tabler-plus' },
+  { title: 'إعدادات المستأجرين', to: '/settings', icon: 'tabler-settings' },
   { heading: 'الحساب' },
   { title: 'تغيير كلمة المرور', to: '/password', icon: 'tabler-lock' },
 ]
@@ -86,8 +86,9 @@ const drawerOpen = ref(false)
 
 <style lang="scss">
 .pf {
-  --pf-line: rgba(var(--v-theme-on-surface), 0.1);
-  --pf-soft: rgba(var(--v-theme-on-surface), 0.62);
+  /* not rgba(var(--v-theme-on-surface)): the dark theme stores it without commas, which makes that invalid */
+  --pf-line: color-mix(in srgb, currentcolor 16%, transparent);
+  --pf-soft: color-mix(in srgb, currentcolor 70%, transparent);
 }
 
 .pf-place { flex: 1; }
