@@ -112,17 +112,31 @@ const save = () => once(done => {
     </VCard>
 
     <FormDialogShell v-if="open" :title="editing ? 'تعديل مرتجع' : 'إضافة مرتجع'" :loading="busy" :max-width="560" @close="open = false" @submit="save">
-      <div class="d-flex flex-column gap-3">
-        <VTextField v-if="editing" label="الخامة" :model-value="`${editing.client ?? ''} - ${editing.name} (${editing.unit})`" readonly />
+      <VRow>
+        <VCol v-if="editing" cols="12">
+          <AppTextField label="الخامة" :model-value="`${editing.client ?? ''} - ${editing.name} (${editing.unit})`" readonly />
+        </VCol>
         <template v-else>
-          <VSelect v-model="form.client_id" label="العميل" :items="clients" item-title="name" item-value="id" no-data-text="لا يوجد عملاء لهم خامات" :error-messages="errors.client_id" @update:model-value="pickClient" />
-          <VSelect v-model="form.key" label="الخامة" :items="clientProducts" item-title="title" item-value="key" no-data-text="اختر العميل أولاً" :error-messages="errors.name" @update:model-value="pickProduct" />
+          <VCol cols="12" sm="6">
+            <AppSelect v-model="form.client_id" label="العميل" :items="clients" item-title="name" item-value="id" no-data-text="لا يوجد عملاء لهم خامات" :error-messages="errors.client_id" @update:model-value="pickClient" />
+          </VCol>
+          <VCol cols="12" sm="6">
+            <AppSelect v-model="form.key" label="الخامة" :items="clientProducts" item-title="title" item-value="key" no-data-text="اختر العميل أولاً" :error-messages="errors.name" @update:model-value="pickProduct" />
+          </VCol>
         </template>
-        <VSelect v-model="form.type" label="النوع" :items="typeItems" :error-messages="errors.type" />
-        <VTextField v-model="form.quantity" type="number" min="1" step="1" label="الكمية" :hint="max === null ? '' : `أقصى كمية: ${max}`" persistent-hint :error-messages="errors.quantity" />
-        <VSelect v-if="form.type === 'returned'" v-model="form.warehouse_id" label="المخزن" :items="warehouses" item-title="name" item-value="id" :error-messages="errors.warehouse_id" />
-        <VTextarea v-model="form.note" label="ملاحظة" rows="2" maxlength="1000" :error-messages="errors.note" />
-      </div>
+        <VCol cols="12" sm="6">
+          <AppSelect v-model="form.type" label="النوع" :items="typeItems" :error-messages="errors.type" />
+        </VCol>
+        <VCol cols="12" sm="6">
+          <AppTextField v-model="form.quantity" type="number" inputmode="numeric" min="1" step="1" label="الكمية" :hint="max === null ? '' : `أقصى كمية: ${max}`" persistent-hint :error-messages="errors.quantity" />
+        </VCol>
+        <VCol v-if="form.type === 'returned'" cols="12">
+          <AppSelect v-model="form.warehouse_id" label="المخزن" :items="warehouses" item-title="name" item-value="id" :error-messages="errors.warehouse_id" />
+        </VCol>
+        <VCol cols="12">
+          <AppTextarea v-model="form.note" label="ملاحظة (اختياري)" rows="2" maxlength="1000" :error-messages="errors.note" />
+        </VCol>
+      </VRow>
     </FormDialogShell>
   </div>
 </template>

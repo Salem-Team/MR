@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { Head, useForm } from '@inertiajs/vue3'
 import FormDialogShell from '@/components/FormDialogShell.vue'
+import FormSection from '@/components/FormSection.vue'
 import FormFeedbackSummary from '@/components/FormFeedbackSummary.vue'
 
 const props = defineProps<{
@@ -59,12 +60,149 @@ function submit() {
   <FormDialogShell title="تعديل عنصر المخزون" submit-label="حفظ التغييرات" :loading="form.processing" @close="$inertia.visit(`/inventory/items/${item.id}`)" @submit="submit">
     <FormFeedbackSummary :inertia-form="form" />
 
-    <VRow>
-      <!-- Current Image Preview -->
-      <VCol
-        v-if="item.image"
-        cols="12"
-      >
+    <FormSection title="بيانات العنصر">
+      <VCol cols="12" md="6">
+        <AppTextField
+          v-model="form.name"
+          label="اسم العنصر"
+          placeholder="أدخل اسم العنصر"
+          prepend-inner-icon="tabler-tag"
+          required
+          :error-messages="form.errors.name"
+        />
+      </VCol>
+
+      <VCol cols="12" md="6">
+        <AppCombobox
+          v-model="form.category"
+          :items="categories"
+          label="الفئة"
+          placeholder="اختر من القائمة أو اكتب فئة جديدة"
+          prepend-inner-icon="tabler-category"
+          required
+          :error-messages="form.errors.category"
+        />
+      </VCol>
+
+      <VCol cols="12" md="6">
+        <AppTextField
+          v-model="form.brand"
+          label="العلامة التجارية (اختياري)"
+          placeholder="أدخل العلامة التجارية"
+          prepend-inner-icon="tabler-brand-apple"
+          :error-messages="form.errors.brand"
+        />
+      </VCol>
+
+      <VCol cols="12" md="6">
+        <AppTextField
+          v-model="form.model"
+          label="الموديل (اختياري)"
+          placeholder="أدخل الموديل"
+          prepend-inner-icon="tabler-device-desktop"
+          :error-messages="form.errors.model"
+        />
+      </VCol>
+
+      <VCol cols="12" md="6">
+        <AppCombobox
+          v-model="form.unit"
+          :items="units"
+          label="الوحدة (اختياري)"
+          placeholder="قطعة، متر، كيلو..."
+          :error-messages="form.errors.unit"
+        />
+      </VCol>
+
+      <VCol cols="12" md="6">
+        <VSwitch
+          v-model="form.is_asset"
+          label="هذا الصنف أصل (جهاز أو معدة تُسلَّم لموظف)"
+          hint="فعّله للأجهزة والمعدات اللي تتسلّم لموظف وتتسجل عليه كعهدة. اتركه مغلقاً للخامات والمستهلكات."
+          persistent-hint
+          color="primary"
+          :error-messages="form.errors.is_asset"
+        />
+      </VCol>
+    </FormSection>
+
+    <FormSection title="الكمية والمخزن">
+      <!-- 👉 المخزن: لصنف بلا مخزن فقط -->
+      <VCol v-if="item.warehouse_id === null" cols="12" md="6">
+        <AppSelect
+          v-model="form.warehouse_id"
+          :items="warehouses"
+          item-title="name"
+          item-value="id"
+          label="المخزن"
+          placeholder="الصنف غير محدد له مخزن"
+          :error-messages="form.errors.warehouse_id"
+        />
+      </VCol>
+
+      <VCol cols="12" :md="item.warehouse_id === null ? 6 : 12">
+        <AppTextField
+          v-model.number="form.quantity"
+          label="الكمية"
+          type="number"
+          placeholder="0"
+          prepend-inner-icon="tabler-hash"
+          required
+          min="0"
+          inputmode="numeric"
+          :error-messages="form.errors.quantity"
+        />
+      </VCol>
+    </FormSection>
+
+    <FormSection title="السعر والإهلاك">
+      <VCol v-if="'purchase_price' in item" cols="12" md="6">
+        <AppTextField
+          v-model.number="form.purchase_price"
+          label="سعر الشراء (اختياري)"
+          type="number"
+          placeholder="0.00"
+          prepend-inner-icon="tabler-currency-dollar"
+          suffix="ج.م"
+          min="0"
+          step="0.01"
+          inputmode="decimal"
+          :error-messages="form.errors.purchase_price"
+        />
+      </VCol>
+
+      <VCol cols="12" :md="'purchase_price' in item ? 6 : 12">
+        <AppTextField
+          v-model.number="form.depreciation_rate"
+          label="نسبة الإهلاك (اختياري)"
+          type="number"
+          placeholder="0.00"
+          prepend-inner-icon="tabler-percentage"
+          suffix="%"
+          min="0"
+          max="100"
+          step="0.01"
+          hint="النسبة المئوية السنوية للإهلاك"
+          persistent-hint
+          inputmode="decimal"
+          :error-messages="form.errors.depreciation_rate"
+        />
+      </VCol>
+    </FormSection>
+
+    <FormSection title="الوصف والصورة">
+      <VCol cols="12">
+        <AppTextarea
+          v-model="form.description"
+          label="الوصف (اختياري)"
+          placeholder="أدخل وصفاً مفصلاً للعنصر..."
+          rows="4"
+          prepend-inner-icon="tabler-file-text"
+          :error-messages="form.errors.description"
+        />
+      </VCol>
+
+      <VCol v-if="item.image" cols="12">
         <div class="d-flex align-center gap-4 mb-4 pa-4 border rounded">
           <VAvatar
             size="100"
@@ -82,184 +220,11 @@ function submit() {
         </div>
       </VCol>
 
-      <!-- 👉 الاسم -->
-      <VCol
-        cols="12"
-        md="6"
-      >
-        <AppTextField
-          v-model="form.name"
-          label="اسم العنصر"
-          placeholder="أدخل اسم العنصر"
-          prepend-inner-icon="tabler-tag"
-          required
-          :error-messages="form.errors.name"
-        />
-      </VCol>
-
-      <!-- 👉 الفئة -->
-      <VCol
-        cols="12"
-        md="6"
-      >
-        <AppCombobox
-          v-model="form.category"
-          :items="categories"
-          label="الفئة"
-          placeholder="اختر من القائمة أو اكتب فئة جديدة"
-          prepend-inner-icon="tabler-category"
-          required
-          :error-messages="form.errors.category"
-        />
-      </VCol>
-
-      <!-- 👉 الوحدة -->
-      <VCol
-        cols="12"
-        md="6"
-      >
-        <AppCombobox
-          v-model="form.unit"
-          :items="units"
-          label="الوحدة"
-          placeholder="قطعة، متر، كيلو..."
-          :error-messages="form.errors.unit"
-        />
-      </VCol>
-
-      <!-- 👉 المخزن: لصنف بلا مخزن فقط -->
-      <VCol
-        v-if="item.warehouse_id === null"
-        cols="12"
-        md="6"
-      >
-        <AppSelect
-          v-model="form.warehouse_id"
-          :items="warehouses"
-          item-title="name"
-          item-value="id"
-          label="المخزن"
-          placeholder="الصنف غير محدد له مخزن"
-          :error-messages="form.errors.warehouse_id"
-        />
-      </VCol>
-
-      <!-- 👉 الكمية -->
-      <VCol
-        cols="12"
-        md="6"
-      >
-        <AppTextField
-          v-model.number="form.quantity"
-          label="الكمية"
-          type="number"
-          placeholder="0"
-          prepend-inner-icon="tabler-hash"
-          required
-          min="0"
-          :error-messages="form.errors.quantity"
-        />
-      </VCol>
-
-      <!-- 👉 هذا الصنف أصل -->
-      <VCol cols="12">
-        <VSwitch
-          v-model="form.is_asset"
-          label="هذا الصنف أصل (جهاز أو معدة تُسلَّم لموظف)"
-          hint="فعّله للأجهزة والمعدات اللي تتسلّم لموظف وتتسجل عليه كعهدة. اتركه مغلقاً للخامات والمستهلكات."
-          persistent-hint
-          color="primary"
-          :error-messages="form.errors.is_asset"
-        />
-      </VCol>
-
-      <!-- 👉 العلامة التجارية -->
-      <VCol
-        cols="12"
-        md="6"
-      >
-        <AppTextField
-          v-model="form.brand"
-          label="العلامة التجارية"
-          placeholder="أدخل العلامة التجارية"
-          prepend-inner-icon="tabler-brand-apple"
-          :error-messages="form.errors.brand"
-        />
-      </VCol>
-
-      <!-- 👉 الموديل -->
-      <VCol
-        cols="12"
-        md="6"
-      >
-        <AppTextField
-          v-model="form.model"
-          label="الموديل"
-          placeholder="أدخل الموديل"
-          prepend-inner-icon="tabler-device-desktop"
-          :error-messages="form.errors.model"
-        />
-      </VCol>
-
-      <!-- 👉 سعر الشراء -->
-      <VCol
-        v-if="'purchase_price' in item"
-        cols="12"
-        md="6"
-      >
-        <AppTextField
-          v-model.number="form.purchase_price"
-          label="سعر الشراء"
-          type="number"
-          placeholder="0.00"
-          prepend-inner-icon="tabler-currency-dollar"
-          suffix="ج.م"
-          min="0"
-          step="0.01"
-          :error-messages="form.errors.purchase_price"
-        />
-      </VCol>
-
-      <!-- 👉 نسبة الإهلاك -->
-      <VCol
-        cols="12"
-        md="6"
-      >
-        <AppTextField
-          v-model.number="form.depreciation_rate"
-          label="نسبة الإهلاك"
-          type="number"
-          placeholder="0.00"
-          prepend-inner-icon="tabler-percentage"
-          suffix="%"
-          min="0"
-          max="100"
-          step="0.01"
-          hint="النسبة المئوية السنوية للإهلاك"
-          persistent-hint
-          :error-messages="form.errors.depreciation_rate"
-        />
-      </VCol>
-
-      <!-- 👉 الوصف -->
-      <VCol cols="12">
-        <AppTextarea
-          v-model="form.description"
-          label="الوصف"
-          placeholder="أدخل وصفاً مفصلاً للعنصر..."
-          rows="4"
-          prepend-inner-icon="tabler-file-text"
-          :error-messages="form.errors.description"
-        />
-      </VCol>
-
-      <!-- 👉 الصورة -->
       <VCol cols="12">
         <VFileInput
           v-model="form.image"
           label="صورة العنصر (اختياري)"
           accept="image/*"
-          prepend-icon="tabler-photo"
           prepend-inner-icon="tabler-upload"
           placeholder="اختر صورة جديدة للعنصر"
           :error-messages="form.errors.image"
@@ -286,7 +251,7 @@ function submit() {
           الصورة الحالية موجودة أعلاه. سيتم استبدالها بالصورة الجديدة إذا قمت باختيار واحدة.
         </p>
       </VCol>
-    </VRow>
+    </FormSection>
 
     <template #footer-extra>
       <VBtn variant="outlined" color="primary" prepend-icon="tabler-refresh" @click="form.reset()">

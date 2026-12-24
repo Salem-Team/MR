@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { Head, router, useForm } from '@inertiajs/vue3'
 import FormDialogShell from '@/components/FormDialogShell.vue'
+import FormSection from '@/components/FormSection.vue'
 import FormFeedbackSummary from '@/components/FormFeedbackSummary.vue'
 
 const props = defineProps<{
@@ -66,47 +67,37 @@ function submit() {
   <FormDialogShell title="تعديل أصل" submit-label="حفظ" :loading="form.processing" @close="router.visit(`/assets/${asset.id}`)" @submit="submit">
     <FormFeedbackSummary :inertia-form="form" />
 
-    <VRow>
-      <VCol
-        cols="12"
-        md="6"
-      >
-        <p class="text-body-2 mb-1">
+    <FormSection title="بيانات الأصل">
+      <VCol cols="12" md="4">
+        <p class="text-body-2 text-medium-emphasis mb-1">
           عنصر المخزون
         </p>
-        <p class="text-body-1 font-weight-medium">
+        <p class="text-body-1 font-weight-medium mb-0">
           {{ asset.inventory_item.name }} ({{ asset.inventory_item.category }})
         </p>
       </VCol>
 
-      <VCol
-        cols="12"
-        md="6"
-      >
-        <p class="text-body-2 mb-1">
+      <VCol cols="12" md="4">
+        <p class="text-body-2 text-medium-emphasis mb-1">
           رقم الأصل
         </p>
-        <p class="text-body-1 font-weight-medium">
+        <p class="text-body-1 font-weight-medium mb-0">
           {{ asset.asset_tag }}
         </p>
       </VCol>
 
-      <VCol
-        cols="12"
-        md="6"
-      >
-        <p class="text-body-2 mb-1">
+      <VCol cols="12" md="4">
+        <p class="text-body-2 text-medium-emphasis mb-1">
           الرقم التسلسلي
         </p>
-        <p class="text-body-1 font-weight-medium">
+        <p class="text-body-1 font-weight-medium mb-0">
           {{ asset.serial_number }}
         </p>
       </VCol>
+    </FormSection>
 
-      <VCol
-        cols="12"
-        md="6"
-      >
+    <FormSection title="الحالة">
+      <VCol cols="12" md="6">
         <AppSelect
           v-model="form.condition"
           :items="conditionOptions"
@@ -116,10 +107,7 @@ function submit() {
         />
       </VCol>
 
-      <VCol
-        cols="12"
-        md="6"
-      >
+      <VCol cols="12" md="6">
         <AppSelect
           v-model="form.status"
           :items="statusOptions"
@@ -128,15 +116,14 @@ function submit() {
           :error-messages="form.errors.status"
         />
       </VCol>
+    </FormSection>
 
-      <VCol
-        cols="12"
-        md="6"
-      >
+    <FormSection title="التعيين والموقع">
+      <VCol cols="12">
         <AppSelect
           v-model="form.assigned_to"
           :items="userOptions"
-          label="المعين إلى"
+          label="المعين إلى (اختياري)"
           :error-messages="form.errors.assigned_to"
         />
       </VCol>
@@ -144,7 +131,7 @@ function submit() {
       <VCol cols="12">
         <AppTextarea
           v-model="form.location"
-          label="الموقع/العنوان"
+          label="الموقع/العنوان (اختياري)"
           rows="2"
           placeholder="مثال: شقة 5، الدور الثالث، شارع النصر، القاهرة"
           :error-messages="form.errors.location"
@@ -154,11 +141,11 @@ function submit() {
       <VCol cols="12">
         <AppTextarea
           v-model="form.notes"
-          label="ملاحظات"
+          label="ملاحظات (اختياري)"
           rows="4"
           :error-messages="form.errors.notes"
         />
       </VCol>
-    </VRow>
+    </FormSection>
   </FormDialogShell>
 </template>

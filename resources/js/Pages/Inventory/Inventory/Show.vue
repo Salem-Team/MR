@@ -375,16 +375,23 @@ async function deleteItem() {
         <VAlert v-if="distributeTotal > item.quantity" type="warning" variant="tonal" class="mb-4">
           الكمية المطلوب نقلها (<bdi>{{ distributeTotal }}</bdi>) أكبر من الموجود (<bdi>{{ item.quantity }}</bdi>).
         </VAlert>
-        <AppTextField
-          v-for="w in targets"
-          :key="w.id"
-          v-model.number="distribute.quantities[w.id]"
-          :label="w.name"
-          type="number"
-          min="0"
-          placeholder="0"
-          class="mb-3"
-        />
+        <VRow>
+          <VCol
+            v-for="(w, i) in targets"
+            :key="w.id"
+            cols="12"
+            :sm="targets.length % 2 && i === targets.length - 1 ? 12 : 6"
+          >
+            <AppTextField
+              v-model.number="distribute.quantities[w.id]"
+              :label="w.name"
+              type="number"
+              inputmode="numeric"
+              min="0"
+              placeholder="0"
+            />
+          </VCol>
+        </VRow>
       </VCardText>
       <VCardActions>
         <VSpacer />
@@ -405,16 +412,24 @@ async function deleteItem() {
     <VCard title="تعديل كمية المخزون">
       <VCardText>
         <p class="text-body-2 mb-4">الكمية الحالية: {{ item.quantity }}</p>
-        <AppSelect v-model="adjust.mode" :items="adjustModes" label="نوع التعديل" class="mb-3" />
-        <AppTextField
-          v-model.number="adjust.quantity"
-          type="number"
-          min="0"
-          :label="adjust.mode === 'set' ? 'الكمية المجرودة' : 'الكمية'"
-          :error-messages="adjust.errors.quantity"
-          class="mb-3"
-        />
-        <AppTextField v-model="adjust.reason" label="السبب" :error-messages="adjust.errors.reason" />
+        <VRow>
+          <VCol cols="12" sm="6">
+            <AppSelect v-model="adjust.mode" :items="adjustModes" label="نوع التعديل" />
+          </VCol>
+          <VCol cols="12" sm="6">
+            <AppTextField
+              v-model.number="adjust.quantity"
+              type="number"
+              inputmode="numeric"
+              min="0"
+              :label="adjust.mode === 'set' ? 'الكمية المجرودة' : 'الكمية'"
+              :error-messages="adjust.errors.quantity"
+            />
+          </VCol>
+          <VCol cols="12">
+            <AppTextField v-model="adjust.reason" label="السبب" :error-messages="adjust.errors.reason" />
+          </VCol>
+        </VRow>
       </VCardText>
       <VCardActions>
         <VSpacer />

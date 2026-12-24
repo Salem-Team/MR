@@ -343,25 +343,25 @@ async function deleteAsset() {
               <VCol cols="12">
                 <AppTextarea
                   v-model="assignForm.notes"
-                  label="ملاحظات"
+                  label="ملاحظات (اختياري)"
                   rows="3"
                   :error-messages="assignForm.errors.notes"
                 />
               </VCol>
               <VCol cols="12">
-                <div class="d-flex gap-4">
-                  <VBtn
-                    type="submit"
-                    :loading="assignForm.processing"
-                  >
-                    تعيين
-                  </VBtn>
+                <div class="d-flex justify-space-between gap-4">
                   <VBtn
                     variant="tonal"
                     color="secondary"
                     @click="isAssignDialogVisible = false"
                   >
                     إلغاء
+                  </VBtn>
+                  <VBtn
+                    type="submit"
+                    :loading="assignForm.processing"
+                  >
+                    تعيين
                   </VBtn>
                 </div>
               </VCol>
@@ -385,25 +385,25 @@ async function deleteAsset() {
               <VCol cols="12">
                 <AppTextarea
                   v-model="unassignForm.notes"
-                  label="ملاحظات"
+                  label="ملاحظات (اختياري)"
                   rows="3"
                   :error-messages="unassignForm.errors.notes"
                 />
               </VCol>
               <VCol cols="12">
-                <div class="d-flex gap-4">
-                  <VBtn
-                    type="submit"
-                    :loading="unassignForm.processing"
-                  >
-                    إلغاء التعيين
-                  </VBtn>
+                <div class="d-flex justify-space-between gap-4">
                   <VBtn
                     variant="tonal"
                     color="secondary"
                     @click="isUnassignDialogVisible = false"
                   >
                     إلغاء
+                  </VBtn>
+                  <VBtn
+                    type="submit"
+                    :loading="unassignForm.processing"
+                  >
+                    إلغاء التعيين
                   </VBtn>
                 </div>
               </VCol>
@@ -437,25 +437,25 @@ async function deleteAsset() {
               <VCol cols="12">
                 <AppTextarea
                   v-model="transferForm.notes"
-                  label="ملاحظات"
+                  label="ملاحظات (اختياري)"
                   rows="3"
                   :error-messages="transferForm.errors.notes"
                 />
               </VCol>
               <VCol cols="12">
-                <div class="d-flex gap-4">
-                  <VBtn
-                    type="submit"
-                    :loading="transferForm.processing"
-                  >
-                    نقل
-                  </VBtn>
+                <div class="d-flex justify-space-between gap-4">
                   <VBtn
                     variant="tonal"
                     color="secondary"
                     @click="isTransferDialogVisible = false"
                   >
                     إلغاء
+                  </VBtn>
+                  <VBtn
+                    type="submit"
+                    :loading="transferForm.processing"
+                  >
+                    نقل
                   </VBtn>
                 </div>
               </VCol>
