@@ -38,7 +38,7 @@
         p { margin: 1.5mm 0; }
         ul, ol { margin: 0; padding: 0 7mm 0 0; }
         li { margin-bottom: .5mm; break-inside: avoid; }
-        .sign { display: flex; justify-content: space-between; margin: 10mm 10mm 0; font-weight: 700; break-inside: avoid; }
+        .sign { display: flex; justify-content: space-between; margin: 10mm 10mm 0; padding-bottom: 20mm; font-weight: 700; break-inside: avoid; }
     </style>
 </head>
 <body>

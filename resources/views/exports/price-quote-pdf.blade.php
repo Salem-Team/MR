@@ -24,6 +24,7 @@
         .gap { width: 10px; }
         .total { background: {{ $navy }}; color: #fff; text-align: center; font-size: 24px; font-weight: bold; padding: 8px 16px; }
         .sign td { width: 40%; border-top: 1px solid {{ $navy }}; text-align: center; font-weight: bold; padding-top: 4px; }
+        .sign { margin-top: 18mm; }
         .num { background: #e3e8f0; text-align: center; font-weight: bold; width: 24px; }
     </style>
 </head>

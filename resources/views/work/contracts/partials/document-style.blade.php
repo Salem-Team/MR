@@ -6,7 +6,7 @@
         thead { display: table-header-group; }
         tfoot { display: table-footer-group; }
         /* رأس بشكل بطاقة المعاينة */
-        .hero { background: #22252b; border-radius: 10px; overflow: hidden; text-align: center; padding-bottom: 12px; margin-bottom: 12px; }
+        .hero { background: #202328; border-radius: 10px; overflow: hidden; text-align: center; padding-bottom: 12px; margin-bottom: 12px; }
         .hero img.cover { display: block; width: 100%; }
         .hero img.logo { max-height: 60px; margin-top: 14px; padding: 6px; border-radius: 6px; background: #fff; }
         .basmala { color: #e8e2d8; font-weight: 700; padding-top: 8px; }
@@ -28,5 +28,5 @@
         .end img { display: block; width: 100%; }
         .sign { width: 100%; font-weight: 700; border-collapse: collapse; }
         /* المسافة على الخلية: padding الجدول لا يعمل مع border-collapse. الأسفل مساحة الإمضاء */
-        .sign td { width: 50%; text-align: center; padding: 24px 0 48px; vertical-align: top; }
+        table.sign td { width: 50%; text-align: center; padding: 24px 0 150px; vertical-align: top; }
         .sign span { display: inline-block; min-width: 55%; border-bottom: 2px solid #c9a061; padding-bottom: 2px; }
