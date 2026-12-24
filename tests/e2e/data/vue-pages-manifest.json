@@ -347,8 +347,6 @@
   "Work/Contracts/Edit.vue",
   "Work/Contracts/Index.vue",
   "Work/Contracts/Show.vue",
-  "Work/Projects/Create.vue",
-  "Work/Projects/Edit.vue",
   "Work/Projects/Index.vue",
   "Work/Projects/Show.vue",
   "Work/Roadmaps/Create.vue",

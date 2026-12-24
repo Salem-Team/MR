@@ -18,6 +18,8 @@ const props = defineProps<{
   users: Array<{ id: number; name: string; email: string }>
   location_options?: { branches: LocationOption[]; sites: LocationOption[] }
   preselected_client_id?: number | null
+  preselected_execution_type?: string | null
+  client_cost_types?: Record<number, string>
   default_contract_subject?: string | null
 }>()
 
@@ -57,15 +59,14 @@ const form = useForm({
   status: 'draft',
   description: '',
   terms: '',
-  execution_type: null as string | null,
+  execution_type: (props.preselected_execution_type ?? (initialClientId ? props.client_cost_types?.[initialClientId] : null) ?? null) as string | null,
   fee_percent: null as number | null,
   attachments: [] as File[],
 })
 
 const executionTypeOptions = [
-  { value: null, title: 'بدون' },
   { value: 'cost_plus', title: 'Cost Plus' },
-  { value: 'lump_sum', title: 'Lump Sum' },
+  { value: 'boq', title: 'BOQ' },
 ]
 
 const purposeOptions = [
@@ -160,8 +161,11 @@ watch(() => form.party_type, (t) => {
     form.client_id = null
 })
 watch(() => form.party_id, (id) => {
-  if (form.party_type === 'client')
+  if (form.party_type === 'client') {
     form.client_id = id
+    if (!props.preselected_execution_type)
+      form.execution_type = (id ? props.client_cost_types?.[id] : null) ?? null
+  }
 })
 
 watch(
@@ -209,31 +213,13 @@ function submit() {
 
   <div class="premium-page-container" dir="rtl">
     <!-- Header Card -->
-    <VCard class="glass-card mb-8 premium-header-card">
-      <VCardText class="pa-6">
-        <div class="d-flex align-center justify-space-between flex-wrap gap-4">
-          <div class="d-flex align-center gap-4">
-            <VBtn
-              icon
-              variant="tonal"
-              color="secondary"
-              class="rounded-pill"
-              @click="router.visit('/work/contracts')"
-            >
-              <VIcon icon="tabler-arrow-right" size="24" />
-            </VBtn>
-            <div>
-              <h1 class="text-h3 font-weight-bold mb-1 tracking-tight">
-                إنشاء عقد جديد
-              </h1>
-              <p class="text-h6 text-medium-emphasis mb-0 opacity-70">
-                قالب داخلي، أو عقد مع عميل / موظف / طرف خارجي — تعديل حر للنصوص وتصدير PDF احترافي بشعار المكتب
-              </p>
-            </div>
-          </div>
-        </div>
-      </VCardText>
-    </VCard>
+    <AppPageHeader title="إنشاء عقد جديد" icon="tabler-signature">
+      <template #eyebrow>
+        <VBtn variant="text" color="white" size="small" prepend-icon="tabler-arrow-right" @click="router.visit('/work/contracts')">
+          رجوع
+        </VBtn>
+      </template>
+    </AppPageHeader>
 
     <VRow justify="center">
       <VCol cols="12" lg="10">
@@ -409,7 +395,7 @@ function submit() {
                     <VSelect
                       v-model="form.execution_type"
                       :items="executionTypeOptions"
-                      label="نوع التنفيذ"
+                      label="نوع العقد (Cost Plus / BOQ)"
                       variant="outlined"
                       class="premium-input"
                       :error-messages="form.errors.execution_type"
@@ -724,10 +710,6 @@ width: 100%;
   border: 1px solid rgba(255, 255, 255, 0.08) !important;
   border-radius: 28px !important;
   box-shadow: 0 8px 32px rgba(0, 0, 0, 0.08) !important;
-}
-
-.premium-header-card {
-  background: linear-gradient(135deg, rgba(var(--v-theme-surface), 0.9) 0%, rgba(var(--v-theme-primary), 0.03) 100%) !important;
 }
 
 .premium-section-header {

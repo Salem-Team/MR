@@ -35,7 +35,7 @@ class ClientRequirementFilesTest extends TestCase
         $client = Client::create(['tenant_id' => $user->tenant_id, 'name' => 'عميل', 'email' => 'req@example.com', 'status' => 'prospect']);
         $url = route('clients.documents.upload', $client);
         $headers = ['X-Inertia' => 'true', 'X-Inertia-Version' => 'test', 'Accept' => 'application/json', 'X-Requested-With' => 'XMLHttpRequest'];
-        $files = ['2d' => 'plan.dwg', '3d' => 'model.glb', 'فيديو' => 'tour.mp4', 'رسم كروكي' => 'sketch.jpg', 'صور' => 'site.webp'];
+        $files = ['2d' => 'plan.dwg', '3d' => 'model.glb', 'فيديو' => 'tour.mp4', 'رسم كروكي' => 'sketch.jpg', 'صور' => 'site.webp', 'بطاقة معاينة' => 'card.pdf'];
 
         foreach ($files as $type => $name) {
             $this->post($url, ['file' => UploadedFile::fake()->create($name, 20000), 'file_type' => $type], $headers)

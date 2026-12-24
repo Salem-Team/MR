@@ -20,7 +20,11 @@ class UpdateProjectRequest extends BaseFormRequest
 
     protected function prepareForValidation(): void
     {
-        $budgetInput = $this->input('budget');
+        $project = $this->route('project');
+        // من لا يرى الميزانية لا يغيّرها: نبقي المحفوظة بدل أصفار الفورم
+        $budgetInput = $project?->hidesBudgetFrom($this->user())
+            ? ($project->budget ?: ['honorarium' => 0])
+            : $this->input('budget');
         $budget = is_array($budgetInput) ? $budgetInput : [];
         $canOptional = $this->user()?->can('work.projects.optional_honorarium') ?? false;
 
@@ -93,7 +97,7 @@ class UpdateProjectRequest extends BaseFormRequest
             'team_members' => 'nullable|array',
             'team_members.*' => [$internalEmployeeRule],
             'attachments' => 'nullable|array',
-            'attachments.*' => ['file', 'max:5120', 'mimetypes:application/pdf,image/jpeg,image/png,image/gif,image/webp', new NoMacroOfficeDocument],
+            'attachments.*' => ['file', 'max:10240', 'mimes:pdf,jpg,jpeg,png,gif,webp,doc,docx,xls,xlsx', new NoMacroOfficeDocument],
             'renewal_reminder_date' => 'nullable|date',
             'renewal_note' => 'nullable|string|max:2000',
         ];

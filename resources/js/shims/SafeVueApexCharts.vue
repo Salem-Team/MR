@@ -9,6 +9,9 @@ import { deepSanitizeApexChartOptions } from '@core/utils/apexChartColorSanitize
 
 defineOptions({ inheritAttrs: false })
 
+// ApexCharts يفرض Helvetica داخل الرسم؛ inherit يعيده لخط التطبيق
+Object.assign(window, { Apex: { chart: { fontFamily: 'inherit' } } })
+
 const ApexInner = defineAsyncComponent(() => import('vue3-apexcharts-raw'))
 
 const attrs = useAttrs()

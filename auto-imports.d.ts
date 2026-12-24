@@ -63,6 +63,7 @@ declare global {
   const computedInject: typeof import('@vueuse/core')['computedInject']
   const computedWithControl: typeof import('@vueuse/core')['computedWithControl']
   const confirmedValidator: typeof import('./resources/js/@core/utils/validators')['confirmedValidator']
+  const contrast: typeof import('./resources/js/utils/brandContrast')['contrast']
   const controlledComputed: typeof import('@vueuse/core')['controlledComputed']
   const controlledRef: typeof import('@vueuse/core')['controlledRef']
   const costCenterPolicyOptions: typeof import('./resources/js/utils/accountAttributes')['costCenterPolicyOptions']
@@ -215,6 +216,7 @@ declare global {
   const prefixWithPlus: typeof import('./resources/js/@core/utils/formatters')['prefixWithPlus']
   const provide: typeof import('vue')['provide']
   const provideLocal: typeof import('@vueuse/core')['provideLocal']
+  const quoteReturn: typeof import('./resources/js/utils/quoteReturn')['quoteReturn']
   const reactify: typeof import('@vueuse/core')['reactify']
   const reactifyObject: typeof import('@vueuse/core')['reactifyObject']
   const reactive: typeof import('vue')['reactive']
@@ -224,6 +226,7 @@ declare global {
   const readCsrfMetaContent: typeof import('./resources/js/utils/xsrfHeaders')['readCsrfMetaContent']
   const readLastProjectChatPath: typeof import('./resources/js/utils/lastProjectChatStorage')['readLastProjectChatPath']
   const readXsrfTokenFromCookie: typeof import('./resources/js/utils/xsrfHeaders')['readXsrfTokenFromCookie']
+  const readableOnDark: typeof import('./resources/js/utils/brandContrast')['readableOnDark']
   const readonly: typeof import('vue')['readonly']
   const ref: typeof import('vue')['ref']
   const refAutoReset: typeof import('@vueuse/core')['refAutoReset']
@@ -273,6 +276,8 @@ declare global {
   const telHref: typeof import('./resources/js/utils/phoneLinks')['telHref']
   const telUri: typeof import('./resources/js/utils/phone-actions')['telUri']
   const templateRef: typeof import('@vueuse/core')['templateRef']
+  const tenantDeniesPath: typeof import('./resources/js/utils/tenantModules')['tenantDeniesPath']
+  const tenantDeniesPermission: typeof import('./resources/js/utils/tenantModules')['tenantDeniesPermission']
   const throttledRef: typeof import('@vueuse/core')['throttledRef']
   const throttledWatch: typeof import('@vueuse/core')['throttledWatch']
   const toPickerDateTime: typeof import('./resources/js/utils/date')['toPickerDateTime']
@@ -605,6 +610,7 @@ declare module 'vue' {
     readonly computedInject: UnwrapRef<typeof import('@vueuse/core')['computedInject']>
     readonly computedWithControl: UnwrapRef<typeof import('@vueuse/core')['computedWithControl']>
     readonly confirmedValidator: UnwrapRef<typeof import('./resources/js/@core/utils/validators')['confirmedValidator']>
+    readonly contrast: UnwrapRef<typeof import('./resources/js/utils/brandContrast')['contrast']>
     readonly controlledComputed: UnwrapRef<typeof import('@vueuse/core')['controlledComputed']>
     readonly controlledRef: UnwrapRef<typeof import('@vueuse/core')['controlledRef']>
     readonly costCenterPolicyOptions: UnwrapRef<typeof import('./resources/js/utils/accountAttributes')['costCenterPolicyOptions']>
@@ -757,6 +763,7 @@ declare module 'vue' {
     readonly prefixWithPlus: UnwrapRef<typeof import('./resources/js/@core/utils/formatters')['prefixWithPlus']>
     readonly provide: UnwrapRef<typeof import('vue')['provide']>
     readonly provideLocal: UnwrapRef<typeof import('@vueuse/core')['provideLocal']>
+    readonly quoteReturn: UnwrapRef<typeof import('./resources/js/utils/quoteReturn')['quoteReturn']>
     readonly reactify: UnwrapRef<typeof import('@vueuse/core')['reactify']>
     readonly reactifyObject: UnwrapRef<typeof import('@vueuse/core')['reactifyObject']>
     readonly reactive: UnwrapRef<typeof import('vue')['reactive']>
@@ -766,6 +773,7 @@ declare module 'vue' {
     readonly readCsrfMetaContent: UnwrapRef<typeof import('./resources/js/utils/xsrfHeaders')['readCsrfMetaContent']>
     readonly readLastProjectChatPath: UnwrapRef<typeof import('./resources/js/utils/lastProjectChatStorage')['readLastProjectChatPath']>
     readonly readXsrfTokenFromCookie: UnwrapRef<typeof import('./resources/js/utils/xsrfHeaders')['readXsrfTokenFromCookie']>
+    readonly readableOnDark: UnwrapRef<typeof import('./resources/js/utils/brandContrast')['readableOnDark']>
     readonly readonly: UnwrapRef<typeof import('vue')['readonly']>
     readonly ref: UnwrapRef<typeof import('vue')['ref']>
     readonly refAutoReset: UnwrapRef<typeof import('@vueuse/core')['refAutoReset']>
@@ -815,6 +823,8 @@ declare module 'vue' {
     readonly telHref: UnwrapRef<typeof import('./resources/js/utils/phoneLinks')['telHref']>
     readonly telUri: UnwrapRef<typeof import('./resources/js/utils/phone-actions')['telUri']>
     readonly templateRef: UnwrapRef<typeof import('@vueuse/core')['templateRef']>
+    readonly tenantDeniesPath: UnwrapRef<typeof import('./resources/js/utils/tenantModules')['tenantDeniesPath']>
+    readonly tenantDeniesPermission: UnwrapRef<typeof import('./resources/js/utils/tenantModules')['tenantDeniesPermission']>
     readonly throttledRef: UnwrapRef<typeof import('@vueuse/core')['throttledRef']>
     readonly throttledWatch: UnwrapRef<typeof import('@vueuse/core')['throttledWatch']>
     readonly toPickerDateTime: UnwrapRef<typeof import('./resources/js/utils/date')['toPickerDateTime']>

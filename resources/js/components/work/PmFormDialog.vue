@@ -39,6 +39,13 @@ watch(() => props.fields.map(f => typeof f.items === 'function' ? itemsOf(f).map
 })
 
 function submit() {
+  // بعض الروابط تُبنى من قيمة الحقل (/assets/{id}/assign)، فالإرسال بحقل فارغ يعطي 404
+  form.clearErrors()
+  const missing = props.fields.filter(f => f.required && (form[f.key] === null || form[f.key] === ''))
+  missing.forEach(f => form.setError(f.key, `${f.label} مطلوب.`))
+  if (missing.length)
+    return
+
   const url = typeof props.url === 'function' ? props.url(form.data()) : props.url
 
   // stay: يبقى في نفس الصفحة والتبويب بعد الحفظ

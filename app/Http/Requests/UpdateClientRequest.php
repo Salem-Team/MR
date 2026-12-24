@@ -40,10 +40,6 @@ class UpdateClientRequest extends BaseFormRequest
         $client = $this->route('client');
         $clientId = is_object($client) ? $client->id : $client;
 
-        // حساب بوابة العميل مربوط بالبريد، فلا يُمسح طالما الحساب موجود
-        $hasPortalUser = is_object($client) && $client->email
-            && \App\Models\User::query()->where('role', 'client')->where('email', strtolower(trim($client->email)))->exists();
-
         return [
             'branch_id' => ['nullable', 'exists:branches,id'],
             'project_names' => ['nullable', 'array', 'max:50'],
@@ -51,7 +47,7 @@ class UpdateClientRequest extends BaseFormRequest
             'name' => ['required', 'string', 'max:255'],
             'company' => ['nullable', 'string', 'max:255'],
             'activity_type' => ['nullable', 'string', 'max:255'],
-            'email' => [$hasPortalUser ? 'required' : 'nullable', 'email', 'max:255', Rule::unique('clients')->ignore($clientId)],
+            'email' => ['nullable', 'email', 'max:255', Rule::unique('clients')->ignore($clientId)],
             'phone' => array_filter(['required', 'string', 'max:20', \App\Models\ModuleSetting::get('crm.unique_phone') ? Rule::unique('clients', 'phone')->whereNull('deleted_at')->ignore($clientId) : null]),
             'address' => ['nullable', 'string', 'max:1000'],
             'website' => ['nullable', 'url', 'max:255'],
@@ -95,7 +91,6 @@ class UpdateClientRequest extends BaseFormRequest
             'unit_finishing.required' => 'حالة الوحدة مطلوبة',
             'unit_area.required' => 'مساحة الوحدة مطلوبة',
             'name.required' => 'اسم العميل مطلوب',
-            'email.required' => 'البريد الإلكتروني مطلوب',
             'email.email' => 'البريد الإلكتروني غير صحيح',
             'email.unique' => 'هذا البريد الإلكتروني مستخدم بالفعل',
             'status.required' => 'حالة العميل مطلوبة',

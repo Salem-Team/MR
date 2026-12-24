@@ -69,6 +69,16 @@ class LedgerPostingTest extends TestCase
     }
 
     #[Test]
+    public function a_manual_entry_is_saved_with_its_author(): void
+    {
+        [$a, $b] = ChartOfAccount::query()->where('is_active', true)->limit(2)->pluck('id')->all();
+        $this->post('/finance/journal-entries', ['entry_date' => now()->toDateString(), 'description' => 'قيد يدوي', 'narration' => null, 'lines' => [
+            ['account_id' => $a, 'debit_amount' => 50], ['account_id' => $b, 'credit_amount' => 50],
+        ]])->assertRedirect('/finance/journal-entries')->assertSessionHasNoErrors();
+        $this->assertSame($this->admin->id, (int) JournalEntry::query()->sole()->created_by);
+    }
+
+    #[Test]
     public function collection_without_invoice_is_revenue_and_reports_agree(): void
     {
         $this->collect(8000);

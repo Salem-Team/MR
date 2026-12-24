@@ -267,6 +267,8 @@ class JournalEntry extends Model
         parent::boot();
 
         static::creating(function ($entry) {
+            // إلزامي في MySQL، والقيد اليدوي لا يمرّره
+            $entry->created_by ??= auth()->id();
             if (empty($entry->entry_number)) {
                 $entry->entry_number = static::generateEntryNumber();
             }

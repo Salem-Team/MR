@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import PmProjectActions from '@/components/work/PmProjectActions.vue'
+import PmProjectCard from '@/components/work/PmProjectCard.vue'
 import { computed } from 'vue'
 import { Head, router } from '@inertiajs/vue3'
 import VueApexCharts from 'vue3-apexcharts'
@@ -9,12 +9,11 @@ import { PROJECT_STATUS, formatNumber } from '@/components/work/projectStatus'
 import { formatDate } from '@/utils/date'
 
 const props = defineProps<{
-  projectCan?: { edit: boolean; delete: boolean }
   kpis: { total: number; design: number; execution: number; completed: number; late: number }
   statusCounts: Record<string, number>
   performance: { avg_progress: number | null; tasks_total: number | null; tasks_completed: number | null; tasks_overdue: number | null }
   monthly: { month: string; count: number }[] | null
-  lateProjects: { id: number; code: string; name: string; client: string | null; end_date: string; progress: number }[]
+  lateProjects: { id: number; code: string; name: string; status: string; client: string | null; end_date: string; progress: number }[]
   canCreate?: boolean
 }>()
 
@@ -109,27 +108,26 @@ const monthlyOptions = computed(() => ({
         </VCard>
       </VCol>
 
-      <VCol cols="12" md="5">
-        <VCard class="h-100" title="مؤشرات الأداء">
-          <VList>
-            <VListItem v-for="f in figures" :key="f.title" :title="f.title">
-              <template #append>
-                <bdi dir="ltr" class="text-h6 ds-number">{{ f.value }}</bdi>
-              </template>
-            </VListItem>
-          </VList>
+      <VCol v-for="f in figures" :key="f.title" cols="6" md="3">
+        <VCard class="h-100">
+          <VCardText>
+            <div class="text-body-2 text-medium-emphasis">{{ f.title }}</div>
+            <bdi dir="ltr" class="text-h5 ds-number">{{ f.value }}</bdi>
+          </VCardText>
         </VCard>
       </VCol>
-      <VCol cols="12" md="7">
-        <VCard id="late-projects" class="h-100" title="المشاريع المتأخرة">
-          <VList v-if="lateProjects.length" lines="two">
-            <VListItem v-for="p in lateProjects" :key="p.id" :title="p.name" :subtitle="`${p.code} — ${p.client || 'بدون عميل'} — انتهى ${formatDate(p.end_date)}`">
-              <template #append>
-                <VChip size="small" color="error" variant="tonal" prepend-icon="tabler-alert-triangle" class="me-2">متأخر · {{ p.progress }}%</VChip>
-                <PmProjectActions :id="p.id" :name="p.name" :can="projectCan" />
-              </template>
-            </VListItem>
-          </VList>
+
+      <VCol cols="12">
+        <VCard id="late-projects" title="المشاريع المتأخرة">
+          <VCardText v-if="lateProjects.length">
+            <VRow dense>
+              <VCol v-for="p in lateProjects" :key="p.id" cols="12" sm="6" lg="3">
+                <PmProjectCard :project="{ ...p, late: true }">
+                  <div class="text-body-2 text-error">انتهى {{ formatDate(p.end_date) }}</div>
+                </PmProjectCard>
+              </VCol>
+            </VRow>
+          </VCardText>
           <DsEmptyState v-else icon="tabler-circle-check" title="لا توجد مشاريع متأخرة" description="يظهر هنا كل مشروع تجاوز تاريخ انتهائه ولم يكتمل." />
         </VCard>
       </VCol>

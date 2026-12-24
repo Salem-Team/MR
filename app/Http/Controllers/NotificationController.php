@@ -23,6 +23,9 @@ class NotificationController extends Controller
      */
     public function index(Request $request)
     {
+        // استطلاع في الخلفية: لا يستهلك رسالة خطأ/نجاح تنتظر الصفحة التالية
+        $request->session()->reflash();
+
         $safeEmpty = function () use ($request) {
             $perPage = 20;
             try {

@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { useForm } from '@inertiajs/vue3'
 import { computed, ref, watch } from 'vue'
+import PmTableToolbar from '@/components/work/PmTableToolbar.vue'
 import { formatDate } from '@/utils/date'
 
 interface BoqItem {
@@ -159,14 +160,14 @@ const saveCost = () => costForm
       </VCol>
     </VRow>
 
-    <VCard v-for="group in groups" :key="group.no" variant="outlined" class="mb-3">
-      <VCardTitle class="d-flex flex-wrap justify-space-between gap-2 text-subtitle-1 font-weight-bold text-wrap">
-        <span>{{ group.name }}</span>
-        <span>{{ money(group.total) }}</span>
-      </VCardTitle>
-      <VTable v-mobile-cards density="comfortable">
+    <VCard v-for="group in groups" :key="group.no" variant="flat" class="glass-card data-table-card mb-3">
+      <PmTableToolbar :title="group.name" icon="tabler-list-details">
+        <span class="font-weight-bold">{{ money(group.total) }}</span>
+      </PmTableToolbar>
+      <VTable v-mobile-cards hover>
         <thead>
           <tr>
+            <th scope="col">#</th>
             <th scope="col">بيان الأعمال</th>
             <th scope="col">الوحدة</th>
             <th scope="col">الكمية</th>
@@ -176,6 +177,7 @@ const saveCost = () => costForm
         </thead>
         <tbody>
           <tr v-for="(item, i) in group.items" :key="i">
+            <td class="text-medium-emphasis">{{ i + 1 }}</td>
             <td>
               <div v-if="item.sub_statement" class="font-weight-medium">{{ item.sub_statement }}</div>
               {{ item.description }}

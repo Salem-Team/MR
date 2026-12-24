@@ -1,6 +1,7 @@
 <script setup lang="ts">
-import { Head, useForm } from '@inertiajs/vue3'
+import { Head, router, useForm, usePage } from '@inertiajs/vue3'
 import { ref } from 'vue'
+import { quoteReturn } from '@/utils/quoteReturn'
 import type { PQColumn } from '@/components/finance/PriceQuoteLineEditor.vue'
 import PriceQuoteLineEditor from '@/components/finance/PriceQuoteLineEditor.vue'
 import FormFeedbackSummary from '@/components/FormFeedbackSummary.vue'
@@ -78,9 +79,9 @@ const form = useForm({
   notes: props.quote.notes ?? '',
   offer: {
     ...Object.fromEntries(
-    ['subtitle', 'city', 'project', 'owner', 'area', 'duration', 'works_3d', 'works_interior', 'scope', 'payment']
-      .map(k => [k, props.quote.offer?.[k] ?? '']),
-  ) as Record<string, string>,
+      ['subtitle', 'city', 'project', 'owner', 'area', 'duration', 'works_3d', 'works_interior', 'scope', 'payment']
+        .map(k => [k, props.quote.offer?.[k] ?? '']),
+    ) as Record<string, string>,
     sections: Object.fromEntries((props.offerSections ?? []).map(d => [d.key, ((props.quote.offer as any)?.sections?.[d.key] ?? '') as string])) as Record<string, string>,
   },
 })
@@ -105,202 +106,214 @@ function upgradeToStructured() {
   legacyMode.value = false
 }
 
+const back = quoteReturn(usePage().url, props.quote.client_id)
+const pageTitle = `${back.from ? 'تعديل عقد 3D' : 'تعديل عرض السعر'} — ${props.quote.quote_number}`
+
 function submit() {
   form.transform(data => ({
     ...data,
     tax_enabled: Boolean(data.tax_enabled),
     columns: legacyMode.value ? null : data.columns,
-  })).put(`/finance/price-quotes/${props.quote.id}`, { preserveScroll: true })
+  })).put(`/finance/price-quotes/${props.quote.id}${back.query}`, { preserveScroll: true })
 }
 </script>
 
 <template>
-  <Head :title="`تعديل ${quote.quote_number}`" />
+  <Head :title="pageTitle" />
 
-  <VRow>
-    <VCol cols="12">
-      <VCard>
-        <VCardTitle class="d-flex flex-column flex-sm-row align-start align-sm-center justify-space-between gap-2">
-          <span class="text-h6">تعديل عرض السعر — {{ quote.quote_number }}</span>
-          <VBtn
-            variant="text"
-            :href="`/finance/price-quotes/${quote.id}`"
-          >
-            <VIcon
-              icon="tabler-arrow-right"
-              start
-            />
-            رجوع
-          </VBtn>
-        </VCardTitle>
-        <VDivider />
-        <VCardText>
-          <VAlert
-            v-if="legacyMode"
-            type="info"
-            variant="tonal"
-            class="mb-4"
-            border="start"
-          >
-            هذا السجل بصيغة قديمة (تقدير/مقترح). يمكنك التعديل كما هو أو تحويله إلى جدول مفصل بأعمدة إضافية.
-            <div class="mt-3">
-              <VBtn
-                size="small"
-                color="primary"
-                variant="flat"
-                @click="upgradeToStructured"
-              >
-                تحويل إلى جدول مفصل
-              </VBtn>
-            </div>
-          </VAlert>
+  <div class="premium-page-container" dir="rtl">
+    <AppPageHeader :title="pageTitle" icon="tabler-cube">
+      <template #eyebrow>
+        <VBtn variant="text" color="white" size="small" prepend-icon="tabler-arrow-right" @click="router.visit(`/finance/price-quotes/${quote.id}${back.query}`)">
+          رجوع
+        </VBtn>
+      </template>
+    </AppPageHeader>
 
-          <VForm @submit.prevent="submit">
-            <FormFeedbackSummary :inertia-form="form" />
+    <VRow justify="center">
+      <VCol cols="12" lg="10">
+        <VCard class="glass-card overflow-hidden">
+          <VCardText class="pa-4 pa-md-10">
+            <VAlert
+              v-if="legacyMode"
+              type="info"
+              variant="tonal"
+              class="mb-4"
+              border="start"
+            >
+              هذا السجل بصيغة قديمة (تقدير/مقترح). يمكنك التعديل كما هو أو تحويله إلى جدول مفصل بأعمدة إضافية.
+              <div class="mt-3">
+                <VBtn
+                  size="small"
+                  color="primary"
+                  variant="flat"
+                  @click="upgradeToStructured"
+                >
+                  تحويل إلى جدول مفصل
+                </VBtn>
+              </div>
+            </VAlert>
 
-            <VRow>
-              <VCol
-                cols="12"
-                md="6"
-              >
-                <AppSelect
-                  v-model="form.client_id"
-                  :items="clients?.map(c => ({ title: c.name, value: c.id })) || []"
-                  label="العميل"
-                  :error-messages="form.errors.client_id"
-                />
-              </VCol>
-              <VCol
-                cols="12"
-                md="3"
-              >
-                <AppDateTimePicker
-                  v-model="form.quote_date"
-                  label="تاريخ العرض"
-                />
-              </VCol>
-              <VCol
-                cols="12"
-                md="3"
-              >
-                <AppDateTimePicker
-                  v-model="form.expiry_date"
-                  label="صالح حتى"
-                />
-              </VCol>
-              <VCol
-                cols="12"
-                md="6"
-              >
-                <AppTextField
-                  v-model="form.currency"
-                  label="العملة"
-                />
-              </VCol>
-              <VCol
-                cols="12"
-                md="6"
-              >
-                <AppSelect
-                  v-model="form.status"
-                  :items="[
-                    { title: 'مسودة', value: 'draft' },
-                    { title: 'مرسلة', value: 'sent' },
-                  ]"
-                  label="الحالة"
-                />
-              </VCol>
-              <VCol cols="12">
-                <AppTextarea
-                  v-model="form.description"
-                  label="وصف عام"
-                  rows="2"
-                />
-              </VCol>
-            </VRow>
+            <VForm @submit.prevent="submit">
+              <FormFeedbackSummary :inertia-form="form" />
 
-            <VDivider class="my-6" />
+              <div class="premium-section-header mb-6">
+                <VIcon icon="tabler-info-square" class="me-2 text-primary" />
+                <span class="text-h5 font-weight-bold tracking-normal">المعلومات الأساسية</span>
+              </div>
 
-            <PriceQuoteLineEditor
-              v-model:items="form.items"
-              v-model:columns="form.columns"
-              :tax-enabled="form.tax_enabled"
-              :tax-mode="form.tax_mode"
-              :document-tax-rate="form.document_tax_rate"
-              :currency="form.currency"
-              :legacy-mode="legacyMode"
-              @update:tax-enabled="form.tax_enabled = $event"
-              @update:tax-mode="form.tax_mode = $event"
-              @update:document-tax-rate="form.document_tax_rate = $event"
-            />
+              <VRow>
+                <VCol
+                  cols="12"
+                  md="6"
+                >
+                  <VSelect
+                    v-model="form.client_id" variant="outlined"
+                    class="premium-input"
+                    :items="clients?.map(c => ({ title: c.name, value: c.id })) || []"
+                    label="العميل"
+                    :error-messages="form.errors.client_id"
+                  />
+                </VCol>
+                <VCol
+                  cols="12"
+                  md="3"
+                >
+                  <AppDateTimePicker
+                    v-model="form.quote_date"
+                    class="premium-input"
+                    label="تاريخ العرض"
+                  />
+                </VCol>
+                <VCol
+                  cols="12"
+                  md="3"
+                >
+                  <AppDateTimePicker
+                    v-model="form.expiry_date"
+                    class="premium-input"
+                    label="صالح حتى"
+                  />
+                </VCol>
+                <VCol
+                  cols="12"
+                  md="6"
+                >
+                  <VTextField
+                    v-model="form.currency" variant="outlined"
+                    class="premium-input"
+                    label="العملة"
+                  />
+                </VCol>
+                <VCol
+                  cols="12"
+                  md="6"
+                >
+                  <VSelect
+                    v-model="form.status" variant="outlined"
+                    class="premium-input"
+                    :items="[
+                      { title: 'مسودة', value: 'draft' },
+                      { title: 'مرسلة', value: 'sent' },
+                    ]"
+                    label="الحالة"
+                  />
+                </VCol>
+                <VCol cols="12">
+                  <VTextarea
+                    v-model="form.description" variant="outlined"
+                    class="premium-input"
+                    label="وصف عام"
+                    rows="2"
+                  />
+                </VCol>
+              </VRow>
 
-            <template v-if="canOffer3d">
-            <VDivider class="my-6" />
+              <VDivider class="my-6" />
 
-            <h6 class="text-subtitle-1 font-weight-bold mb-4">
-              بيانات العرض الفني
-            </h6>
-            <VRow>
-              <VCol cols="12" md="6">
-                <AppTextField v-model="form.offer.subtitle" label="العنوان الفرعي" />
-              </VCol>
-              <VCol cols="12" md="6">
-                <AppTextField v-model="form.offer.project" label="المشروع" />
-              </VCol>
-              <VCol cols="12" md="3">
-                <AppTextField v-model="form.offer.city" label="المدينة" />
-              </VCol>
-              <VCol cols="12" md="3">
-                <AppTextField v-model="form.offer.owner" label="المالك (الافتراضي اسم العميل)" />
-              </VCol>
-              <VCol cols="12" md="3">
-                <AppTextField v-model="form.offer.area" label="مساحة الوحدة (م²)" />
-              </VCol>
-              <VCol cols="12" md="3">
-                <AppTextField v-model="form.offer.duration" label="مدة التنفيذ" />
-              </VCol>
-              <VCol cols="12" md="6">
-                <AppTextarea v-model="form.offer.works_3d" label="أعمال التصميمات ثلاثية الأبعاد (3D)" hint="كل سطر بند" persistent-hint rows="5" />
-              </VCol>
-              <VCol cols="12" md="6">
-                <AppTextarea v-model="form.offer.works_interior" label="أعمال التصميم الداخلي" hint="كل سطر بند" persistent-hint rows="5" />
-              </VCol>
-              <VCol cols="12" md="6">
-                <AppTextarea v-model="form.offer.scope" label="نطاق الأعمال" hint="كل سطر بند" persistent-hint rows="5" />
-              </VCol>
-              <VCol cols="12" md="6">
-                <AppTextarea v-model="form.offer.payment" label="طريقة السداد" hint="كل سطر بند" persistent-hint rows="5" />
-              </VCol>
-            </VRow>
-            <OfferSectionsEditor v-model="form.offer.sections" v-model:defs="sectionDefs" :perms="sectionPerms" class="mt-2" />
-            </template>
+              <div class="premium-section-header mb-6">
+                <VIcon icon="tabler-list-details" class="me-2 text-primary" />
+                <span class="text-h5 font-weight-bold tracking-normal">جدول البنود التفصيلي</span>
+              </div>
 
-            <AppTextarea
-              v-model="form.notes"
-              class="mt-6"
-              label="ملاحظات (كل سطر بند)"
-              rows="3"
-            />
+              <PriceQuoteLineEditor
+                v-model:items="form.items"
+                v-model:columns="form.columns"
+                :tax-enabled="form.tax_enabled"
+                :tax-mode="form.tax_mode"
+                :document-tax-rate="form.document_tax_rate"
+                :currency="form.currency"
+                :legacy-mode="legacyMode"
+                @update:tax-enabled="form.tax_enabled = $event"
+                @update:tax-mode="form.tax_mode = $event"
+                @update:document-tax-rate="form.document_tax_rate = $event"
+              />
 
-            <div class="d-flex flex-wrap gap-3 mt-6">
-              <VBtn
-                type="submit"
-                color="primary"
-                :loading="form.processing"
-              >
-                حفظ التعديلات
-              </VBtn>
-              <VBtn
-                variant="outlined"
-                type="button"
-                :href="`/finance/price-quotes/${quote.id}`"
-              >
-                إلغاء
-              </VBtn>
-            </div>
-          </VForm>
-        </VCardText>
-      </VCard>
-    </VCol>
-  </VRow>
+              <template v-if="canOffer3d">
+                <VDivider class="my-6" />
+
+                <div class="premium-section-header mb-6">
+                  <VIcon icon="tabler-file-description" class="me-2 text-primary" />
+                  <span class="text-h5 font-weight-bold tracking-normal">بيانات العرض الفني</span>
+                </div>
+                <VRow>
+                  <VCol cols="12" md="6">
+                    <VTextField v-model="form.offer.subtitle" variant="outlined" class="premium-input" label="العنوان الفرعي" />
+                  </VCol>
+                  <VCol cols="12" md="6">
+                    <VTextField v-model="form.offer.project" variant="outlined" class="premium-input" label="المشروع" />
+                  </VCol>
+                  <VCol cols="12" md="3">
+                    <VTextField v-model="form.offer.city" variant="outlined" class="premium-input" label="المدينة" />
+                  </VCol>
+                  <VCol cols="12" md="3">
+                    <VTextField v-model="form.offer.owner" variant="outlined" class="premium-input" label="المالك (الافتراضي اسم العميل)" />
+                  </VCol>
+                  <VCol cols="12" md="3">
+                    <VTextField v-model="form.offer.area" variant="outlined" class="premium-input" label="مساحة الوحدة (م²)" />
+                  </VCol>
+                  <VCol cols="12" md="3">
+                    <VTextField v-model="form.offer.duration" variant="outlined" class="premium-input" label="مدة التنفيذ" />
+                  </VCol>
+                  <VCol cols="12" md="6">
+                    <VTextarea v-model="form.offer.works_3d" variant="outlined" class="premium-input" label="أعمال التصميمات ثلاثية الأبعاد (3D)" hint="كل سطر بند" persistent-hint rows="5" />
+                  </VCol>
+                  <VCol cols="12" md="6">
+                    <VTextarea v-model="form.offer.works_interior" variant="outlined" class="premium-input" label="أعمال التصميم الداخلي" hint="كل سطر بند" persistent-hint rows="5" />
+                  </VCol>
+                  <VCol cols="12" md="6">
+                    <VTextarea v-model="form.offer.scope" variant="outlined" class="premium-input" label="نطاق الأعمال" hint="كل سطر بند" persistent-hint rows="5" />
+                  </VCol>
+                  <VCol cols="12" md="6">
+                    <VTextarea v-model="form.offer.payment" variant="outlined" class="premium-input" label="طريقة السداد" hint="كل سطر بند" persistent-hint rows="5" />
+                  </VCol>
+                </VRow>
+                <OfferSectionsEditor v-model="form.offer.sections" v-model:defs="sectionDefs" :perms="sectionPerms" class="mt-2" />
+              </template>
+
+              <VTextarea
+                v-model="form.notes" variant="outlined"
+                class="premium-input mt-6"
+                label="ملاحظات (كل سطر بند)"
+                rows="3"
+              />
+
+              <VDivider class="my-8 opacity-10" />
+
+              <div class="d-flex flex-wrap align-center justify-end gap-4">
+                <VBtn variant="tonal" color="secondary" size="large" class="premium-btn px-8" type="button" @click="router.visit(`/finance/price-quotes/${quote.id}${back.query}`)">
+                  إلغاء
+                </VBtn>
+                <VBtn type="submit" color="primary" size="large" class="premium-btn px-10 shadow-primary" :loading="form.processing">
+                  حفظ التعديلات
+                </VBtn>
+              </div>
+            </VForm>
+          </VCardText>
+        </VCard>
+      </VCol>
+    </VRow>
+  </div>
 </template>
+
+<style lang="scss" scoped src="./premium-form.scss"></style>

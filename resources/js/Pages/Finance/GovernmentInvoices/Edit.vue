@@ -104,9 +104,6 @@ onMounted(() => {
             <h2 class="text-h5 mb-1">
               تعديل الفاتورة الحكومية {{ governmentInvoice.invoice_number }}
             </h2>
-            <p class="text-body-2 text-medium-emphasis mb-0">
-              حدّث البيانات والبنود مع مراجعة الإجمالي قبل الحفظ.
-            </p>
           </div>
           <VBtn variant="text" :href="`/finance/government-invoices/${governmentInvoice.id}`">
             <VIcon icon="tabler-arrow-right" start />

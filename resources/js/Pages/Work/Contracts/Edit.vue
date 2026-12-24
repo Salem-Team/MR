@@ -76,9 +76,9 @@ const form = useForm({
 })
 
 const executionTypeOptions = [
-  { value: null, title: 'بدون' },
   { value: 'cost_plus', title: 'Cost Plus' },
-  { value: 'lump_sum', title: 'Lump Sum' },
+  { value: 'boq', title: 'BOQ' },
+  ...(props.contract.execution_type === 'lump_sum' ? [{ value: 'lump_sum', title: 'Lump Sum' }] : []),
 ]
 
 const purposeOptions = [
@@ -220,33 +220,16 @@ function getFileIcon(mimeType: string) {
 
   <div class="premium-page-container" dir="rtl">
     <!-- Header Card -->
-    <VCard class="glass-card mb-8 premium-header-card">
-      <VCardText class="pa-6">
-        <div class="d-flex align-center justify-space-between flex-wrap gap-4">
-          <div class="d-flex align-center gap-4">
-            <VBtn
-              icon
-              variant="tonal"
-              color="secondary"
-              class="rounded-pill"
-              @click="router.visit(`/work/contracts/${contract.id}`)"
-            >
-              <VIcon icon="tabler-arrow-right" size="24" />
-            </VBtn>
-            <div>
-              <div class="d-flex align-center gap-2 mb-1">
-                <span class="text-caption font-weight-bold opacity-50 tracking-widest">تحرير العقد الرسمي</span>
-                <span class="text-caption font-weight-bold opacity-30">/</span>
-                <span class="text-caption font-weight-bold opacity-50 tracking-widest">#{{ contract.contract_number }}</span>
-              </div>
-              <h1 class="text-h3 font-weight-bold mb-1 tracking-tight">
-                {{ contract.subject }}
-              </h1>
-            </div>
-          </div>
-        </div>
-      </VCardText>
-    </VCard>
+    <AppPageHeader :title="contract.subject" icon="tabler-signature">
+      <template #eyebrow>
+        <VBtn variant="text" color="white" size="small" prepend-icon="tabler-arrow-right" @click="router.visit(`/work/contracts/${contract.id}`)">
+          رجوع
+        </VBtn>
+      </template>
+      <template #meta>
+        <p>#{{ contract.contract_number }}</p>
+      </template>
+    </AppPageHeader>
 
     <VRow justify="center">
       <VCol cols="12" lg="10">
@@ -355,7 +338,7 @@ function getFileIcon(mimeType: string) {
                   <VSelect
                     v-model="form.execution_type"
                     :items="executionTypeOptions"
-                    label="نوع التنفيذ"
+                    label="نوع العقد (Cost Plus / BOQ)"
                     variant="outlined"
                     class="premium-input"
                     :error-messages="form.errors.execution_type"
@@ -687,10 +670,6 @@ width: 100%;
   border: 1px solid rgba(255, 255, 255, 0.08) !important;
   border-radius: 28px !important;
   box-shadow: 0 8px 32px rgba(0, 0, 0, 0.08) !important;
-}
-
-.premium-header-card {
-  background: linear-gradient(135deg, rgba(var(--v-theme-surface), 0.9) 0%, rgba(var(--v-theme-primary), 0.03) 100%) !important;
 }
 
 .premium-section-header {

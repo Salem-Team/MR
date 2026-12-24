@@ -2389,6 +2389,34 @@ declare module 'vue-router/auto-routes' {
       Record<never, never>,
       | never
     >,
+    'platform-login': RouteRecordInfo<
+      'platform-login',
+      '/Platform/Login',
+      Record<never, never>,
+      Record<never, never>,
+      | never
+    >,
+    'platform-password': RouteRecordInfo<
+      'platform-password',
+      '/Platform/Password',
+      Record<never, never>,
+      Record<never, never>,
+      | never
+    >,
+    'platform-tenants-form': RouteRecordInfo<
+      'platform-tenants-form',
+      '/Platform/Tenants/Form',
+      Record<never, never>,
+      Record<never, never>,
+      | never
+    >,
+    'platform-tenants-index': RouteRecordInfo<
+      'platform-tenants-index',
+      '/Platform/Tenants/Index',
+      Record<never, never>,
+      Record<never, never>,
+      | never
+    >,
     'public-location-service-show': RouteRecordInfo<
       'public-location-service-show',
       '/Public/LocationServiceShow',
@@ -2858,6 +2886,13 @@ declare module 'vue-router/auto-routes' {
       Record<never, never>,
       | never
     >,
+    'work-contracts-boq-document': RouteRecordInfo<
+      'work-contracts-boq-document',
+      '/Work/Contracts/BoqDocument',
+      Record<never, never>,
+      Record<never, never>,
+      | never
+    >,
     'work-contracts-create': RouteRecordInfo<
       'work-contracts-create',
       '/Work/Contracts/Create',
@@ -2917,20 +2952,6 @@ declare module 'vue-router/auto-routes' {
     'work-project-management-reports': RouteRecordInfo<
       'work-project-management-reports',
       '/Work/ProjectManagement/Reports',
-      Record<never, never>,
-      Record<never, never>,
-      | never
-    >,
-    'work-projects-create': RouteRecordInfo<
-      'work-projects-create',
-      '/Work/Projects/Create',
-      Record<never, never>,
-      Record<never, never>,
-      | never
-    >,
-    'work-projects-edit': RouteRecordInfo<
-      'work-projects-edit',
-      '/Work/Projects/Edit',
       Record<never, never>,
       Record<never, never>,
       | never
@@ -5076,6 +5097,30 @@ declare module 'vue-router/auto-routes' {
       views:
         | never
     }
+    'resources/js/Pages/Platform/Login.vue': {
+      routes:
+        | 'platform-login'
+      views:
+        | never
+    }
+    'resources/js/Pages/Platform/Password.vue': {
+      routes:
+        | 'platform-password'
+      views:
+        | never
+    }
+    'resources/js/Pages/Platform/Tenants/Form.vue': {
+      routes:
+        | 'platform-tenants-form'
+      views:
+        | never
+    }
+    'resources/js/Pages/Platform/Tenants/Index.vue': {
+      routes:
+        | 'platform-tenants-index'
+      views:
+        | never
+    }
     'resources/js/Pages/Public/LocationServiceShow.vue': {
       routes:
         | 'public-location-service-show'
@@ -5478,6 +5523,12 @@ declare module 'vue-router/auto-routes' {
       views:
         | never
     }
+    'resources/js/Pages/Work/Contracts/BoqDocument.vue': {
+      routes:
+        | 'work-contracts-boq-document'
+      views:
+        | never
+    }
     'resources/js/Pages/Work/Contracts/Create.vue': {
       routes:
         | 'work-contracts-create'
@@ -5529,18 +5580,6 @@ declare module 'vue-router/auto-routes' {
     'resources/js/Pages/Work/ProjectManagement/Reports.vue': {
       routes:
         | 'work-project-management-reports'
-      views:
-        | never
-    }
-    'resources/js/Pages/Work/Projects/Create.vue': {
-      routes:
-        | 'work-projects-create'
-      views:
-        | never
-    }
-    'resources/js/Pages/Work/Projects/Edit.vue': {
-      routes:
-        | 'work-projects-edit'
       views:
         | never
     }

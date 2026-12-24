@@ -71,7 +71,7 @@ function submit() {
 <template>
   <Head title="إضافة عنصر مخزون" />
 
-  <FormDialogShell title="إضافة عنصر مخزون جديد" subtitle="أدخل معلومات العنصر لإضافته إلى المخزون" submit-label="حفظ العنصر" :loading="form.processing" :disabled="missingWarehouse" @close="$inertia.visit('/inventory/items')" @submit="submit">
+  <FormDialogShell title="إضافة عنصر مخزون جديد" submit-label="حفظ العنصر" :loading="form.processing" :disabled="missingWarehouse" @close="$inertia.visit('/inventory/items')" @submit="submit">
     <FormFeedbackSummary :inertia-form="form" />
 
     <VRow>

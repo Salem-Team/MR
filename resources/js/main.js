@@ -713,6 +713,8 @@ createInertiaApp({
       const useBlankLayout
             = page.default?.meta?.layout === 'blank'
             || name.startsWith('Auth/')
+            || name.startsWith('Portal/')
+            || name.startsWith('Platform/')
             || name.startsWith('pages/pages/authentication/')
             || name.startsWith('pages/front-pages/')
             || name.startsWith('errors/')

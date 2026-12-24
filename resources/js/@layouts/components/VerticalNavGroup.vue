@@ -1,5 +1,6 @@
 <script lang="ts" setup>
 import { TransitionGroup } from 'vue'
+import { router as inertia } from '@inertiajs/vue3'
 import { useI18n } from 'vue-i18n'
 import { layoutConfig } from '@layouts'
 import { TransitionExpand, VerticalNavLink } from '@layouts/components'
@@ -144,6 +145,12 @@ watch(
   },
 )
 
+function toggle() {
+  isGroupOpen.value = !isGroupOpen.value
+  if (isGroupOpen.value && props.item.to && route.value.path !== props.item.to)
+    inertia.visit(props.item.to)
+}
+
 const { t } = useI18n()
 </script>
 
@@ -163,7 +170,7 @@ const { t } = useI18n()
       class="nav-group-label"
       :class="{ 'axial-centered': hideTitleAndBadge }"
       :title="hideTitleAndBadge ? item.title : undefined"
-      @click="isGroupOpen = !isGroupOpen"
+      @click="toggle"
     >
       <Component
         :is="layoutConfig.app.iconRenderer || 'div'"

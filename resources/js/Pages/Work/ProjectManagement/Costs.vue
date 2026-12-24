@@ -2,7 +2,9 @@
 import PmProjectActions from '@/components/work/PmProjectActions.vue'
 import PmRowActions from '@/components/work/PmRowActions.vue'
 import { ref } from 'vue'
-import { Head, Link } from '@inertiajs/vue3'
+import { Head } from '@inertiajs/vue3'
+import PmNameCell from '@/components/work/PmNameCell.vue'
+import PmTableToolbar from '@/components/work/PmTableToolbar.vue'
 import PmFormDialog from '@/components/work/PmFormDialog.vue'
 import type { PmField } from '@/components/work/PmFormDialog.vue'
 import PmPager from '@/components/work/PmPager.vue'
@@ -32,6 +34,12 @@ const props = defineProps<{
   projectCan?: { edit: boolean; delete: boolean }
   contractCan?: { edit: boolean; delete: boolean }
 }>()
+
+const TITLES: Record<string, { title: string; icon: string }> = {
+  costs: { title: 'تكاليف المشاريع', icon: 'tabler-report-money' },
+  contracts: { title: 'عقود المشاريع', icon: 'tabler-file-certificate' },
+  documents: { title: 'مستندات المشاريع', icon: 'tabler-files' },
+}
 
 const loading = ref(false)
 
@@ -88,136 +96,135 @@ function uploadDocument() {
     <AppPageHeader title="التكاليف والمستندات" icon="tabler-report-money" />
     <PmTabs group="costs" :active="tab" :only="tabs" />
 
-    <div class="d-flex flex-wrap align-center gap-3 mb-4">
-      <VAutocomplete
-        :model-value="projectId"
-        :items="projectOptions"
-        item-title="name"
-        item-value="id"
-        label="المشروع"
-        clearable
-        :loading="loading"
-        hide-details
-        class="flex-grow-1"
-        style="max-inline-size: 360px;"
-        @update:model-value="filterProject"
-      />
-      <VSpacer />
-      <VBtn v-if="tab === 'costs' && canCreateExpense" prepend-icon="tabler-plus" min-height="44" @click="addExpense">
-        مصروف جديد
-      </VBtn>
-      <VBtn v-if="tab === 'contracts' && canCreateContract" href="/work/contracts/create" prepend-icon="tabler-plus" min-height="44">
-        عقد جديد
-      </VBtn>
-      <VBtn v-if="tab === 'documents' && canUpload && projectOptions.length" prepend-icon="tabler-upload" min-height="44" @click="uploadDocument">
-        رفع مستند
-      </VBtn>
-    </div>
+    <VCard class="glass-card data-table-card" variant="flat">
+      <PmTableToolbar :title="TITLES[tab].title" :icon="TITLES[tab].icon">
+        <VAutocomplete
+          :model-value="projectId"
+          :items="projectOptions"
+          item-title="name"
+          item-value="id"
+          placeholder="كل المشاريع"
+          aria-label="المشروع"
+          density="compact"
+          variant="outlined"
+          rounded="lg"
+          clearable
+          :loading="loading"
+          hide-details
+          style="flex: 0 1 320px; min-inline-size: 220px;"
+          @update:model-value="filterProject"
+        />
+        <VBtn v-if="tab === 'costs' && canCreateExpense" prepend-icon="tabler-plus" min-height="44" @click="addExpense">
+          مصروف جديد
+        </VBtn>
+        <VBtn v-if="tab === 'contracts' && canCreateContract" href="/work/contracts/create" prepend-icon="tabler-plus" min-height="44">
+          عقد جديد
+        </VBtn>
+        <VBtn v-if="tab === 'documents' && canUpload && projectOptions.length" prepend-icon="tabler-upload" min-height="44" @click="uploadDocument">
+          رفع مستند
+        </VBtn>
+      </PmTableToolbar>
 
-    <VCard v-if="tab === 'costs'">
-      <VTable v-if="rows?.data.length" v-mobile-cards>
-        <thead>
-          <tr>
-            <th>المشروع</th>
-            <th v-if="showEstimate">التكلفة التقديرية</th>
-            <th>قيمة العقد / الميزانية</th>
-            <th v-if="showActual">الفعلي</th>
-            <template v-if="showEstimate && showActual"><th>الفرق</th><th>نسبة الصرف</th></template>
-            <th>الإجراءات</th>
-          </tr>
-        </thead>
-        <tbody>
-          <tr v-for="r in rows.data" :key="r.id" class="cursor-pointer" @click="openRow($event, `/projects/${r.id}`)">
-            <td class="py-2">
-              <Link :href="`/projects/${r.id}`" class="font-weight-medium">{{ r.name }}</Link>
-              <div class="text-body-2 text-medium-emphasis">{{ r.code }}</div>
-            </td>
-            <td v-if="showEstimate" class="ds-currency text-no-wrap">
-              <span v-if="r.estimate === null" class="text-medium-emphasis">لم تُحدد</span>
-              <bdi v-else dir="ltr">{{ formatAmount(r.estimate ?? null, r.currency) }}</bdi>
-            </td>
-            <td class="ds-currency text-no-wrap"><bdi dir="ltr">{{ formatAmount(r.contract, r.currency) }}</bdi></td>
-            <td v-if="showActual" class="ds-currency text-no-wrap"><bdi dir="ltr">{{ formatAmount(r.actual, r.currency) }}</bdi></td>
-            <template v-if="showEstimate && showActual">
-              <td class="ds-currency text-no-wrap" :class="{ 'text-error': (r.remaining ?? 0) < 0 }">
-                <VIcon v-if="(r.remaining ?? 0) < 0" icon="tabler-alert-triangle" size="16" aria-label="تجاوز" />
-                <bdi dir="ltr">{{ formatAmount(r.remaining ?? null, r.currency) }}</bdi>
+      <template v-if="tab === 'costs'">
+        <VTable v-if="rows?.data.length" v-mobile-cards hover>
+          <thead>
+            <tr>
+              <th>#</th>
+              <th>المشروع</th>
+              <th v-if="showEstimate">التكلفة التقديرية</th>
+              <th>قيمة العقد / الميزانية</th>
+              <th v-if="showActual">الفعلي</th>
+              <template v-if="showEstimate && showActual"><th>الفرق</th><th>نسبة الصرف</th></template>
+              <th>الإجراءات</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr v-for="(r, i) in rows.data" :key="r.id" class="cursor-pointer" @click="openRow($event, `/projects/${r.id}`)">
+              <td class="text-medium-emphasis">{{ (rows.current_page - 1) * rows.per_page + i + 1 }}</td>
+              <td><PmNameCell :name="r.name" icon="tabler-briefcase" :sub="r.code" :href="`/projects/${r.id}`" /></td>
+              <td v-if="showEstimate" class="ds-currency text-no-wrap">
+                <span v-if="r.estimate === null" class="text-medium-emphasis">لم تُحدد</span>
+                <bdi v-else dir="ltr">{{ formatAmount(r.estimate ?? null, r.currency) }}</bdi>
               </td>
+              <td class="ds-currency text-no-wrap"><bdi dir="ltr">{{ formatAmount(r.contract, r.currency) }}</bdi></td>
+              <td v-if="showActual" class="ds-currency text-no-wrap"><bdi dir="ltr">{{ formatAmount(r.actual, r.currency) }}</bdi></td>
+              <template v-if="showEstimate && showActual">
+                <td class="ds-currency text-no-wrap" :class="{ 'text-error': (r.remaining ?? 0) < 0 }">
+                  <VIcon v-if="(r.remaining ?? 0) < 0" icon="tabler-alert-triangle" size="16" aria-label="تجاوز" />
+                  <bdi dir="ltr">{{ formatAmount(r.remaining ?? null, r.currency) }}</bdi>
+                </td>
+                <td>
+                  <VChip v-if="r.spend_pct != null" size="small" variant="tonal" :color="r.spend_pct > 100 ? 'error' : 'primary'" :prepend-icon="r.spend_pct > 100 ? 'tabler-alert-triangle' : 'tabler-percentage'">{{ r.spend_pct }}%{{ r.spend_pct > 100 ? ' · تجاوز' : '' }}</VChip>
+                  <span v-else>—</span>
+                </td>
+              </template>
+              <td class="text-no-wrap"><PmProjectActions :id="r.id" :name="r.name" :can="projectCan" /></td>
+            </tr>
+          </tbody>
+        </VTable>
+        <DsEmptyState v-else icon="tabler-folder-off" title="لا توجد مشاريع لعرضها" description="يُفتح المشروع عند توقيع العقد. امسح فلتر المشروع إن كان محدداً." />
+        <PmPager v-if="rows" :page="rows.current_page" :last-page="rows.last_page" :per-page="rows.per_page" :total="rows.total" @page="goTo" @per-page="setPerPage" />
+      </template>
+
+      <template v-else-if="tab === 'contracts'">
+        <PmSelectionBar
+          v-if="canExport && contracts"
+          :selected="contractSelection.selected.value"
+          :total="contracts.total"
+          export-url="/work/contracts/export"
+          :formats="[{ value: 'excel', title: 'تصدير Excel' }, { value: 'pdf', title: 'تصدير PDF' }]"
+          @select-all="contractSelection.selectAllMatching"
+          @clear="contractSelection.selected.value = []"
+        />
+        <VTable v-if="contracts?.data.length" v-mobile-cards hover>
+          <thead><tr><th v-if="canExport"><VCheckboxBtn :model-value="contractSelection.allSelected.value" aria-label="تحديد الصفحة" @update:model-value="contractSelection.togglePage" /></th><th>#</th><th>العقد</th><th>المشروع</th><th>القيمة</th><th>الحالة</th><th>ينتهي</th><th>الإجراءات</th></tr></thead>
+          <tbody>
+            <tr v-for="(c, i) in contracts.data" :key="c.id" class="cursor-pointer" @click="openRow($event, `/work/contracts/${c.id}`)">
+              <td v-if="canExport" @click.stop><VCheckboxBtn :model-value="contractSelection.selected.value.includes(c.id)" :aria-label="`تحديد العقد ${c.number || c.id}`" @update:model-value="contractSelection.toggle(c.id)" /></td>
+              <td class="text-medium-emphasis">{{ (contracts.current_page - 1) * contracts.per_page + i + 1 }}</td>
+              <td><PmNameCell :name="c.number || `#${c.id}`" icon="tabler-file-certificate" :sub="c.subject" :href="`/work/contracts/${c.id}`" /></td>
+              <td>{{ c.project || '—' }}</td>
+              <td class="ds-currency text-no-wrap"><bdi dir="ltr">{{ formatAmount(c.value, c.currency) }}</bdi></td>
+              <td><VChip size="small" variant="tonal" label>{{ c.status }}</VChip></td>
+              <td class="text-no-wrap">{{ c.end_date ? formatDate(c.end_date) : '—' }}</td>
+              <td class="text-no-wrap">
+                <PmRowActions
+                  :name="`العقد ${c.number || c.id}`"
+                  :view="`/work/contracts/${c.id}`"
+                  :edit="contractCan?.edit ? `/work/contracts/${c.id}/edit` : undefined"
+                  :remove="contractCan?.delete ? { url: `/work/contracts/${c.id}`, message: `حذف العقد «${c.number || c.subject || c.id}»؟` } : null"
+                />
+              </td>
+            </tr>
+          </tbody>
+        </VTable>
+        <DsEmptyState v-else icon="tabler-file-off" title="لا توجد عقود مرتبطة بمشاريع" description="يظهر العقد هنا بعد ربطه بمشروع. امسح فلتر المشروع إن كان محدداً." />
+        <PmPager v-if="contracts" :page="contracts.current_page" :last-page="contracts.last_page" :per-page="contracts.per_page" :total="contracts.total" @page="goTo" @per-page="setPerPage" />
+      </template>
+
+      <template v-else>
+        <VTable v-if="documents?.data.length" v-mobile-cards hover>
+          <thead><tr><th>#</th><th>الملف</th><th>المشروع</th><th>الحجم</th><th>رفعه</th><th>التاريخ</th><th>الإجراءات</th></tr></thead>
+          <tbody>
+            <tr v-for="(d, i) in documents.data" :key="`${d.source}-${d.id}`">
+              <td class="text-medium-emphasis">{{ (documents.current_page - 1) * documents.per_page + i + 1 }}</td>
+              <td class="text-break"><PmNameCell :name="d.name" icon="tabler-file-text" /></td>
+              <td>{{ d.project || '—' }}</td>
+              <td class="ds-number text-no-wrap"><bdi dir="ltr">{{ d.size }}</bdi></td>
+              <td>{{ d.uploader || '—' }}</td>
+              <td class="text-no-wrap">{{ d.date ? formatDate(d.date) : '—' }}</td>
               <td>
-                <VChip v-if="r.spend_pct != null" size="small" variant="tonal" :color="r.spend_pct > 100 ? 'error' : 'primary'" :prepend-icon="r.spend_pct > 100 ? 'tabler-alert-triangle' : 'tabler-percentage'">{{ r.spend_pct }}%{{ r.spend_pct > 100 ? ' · تجاوز' : '' }}</VChip>
-                <span v-else>—</span>
+                <PmRowActions :name="d.name" :remove="d.delete_url ? { url: d.delete_url, message: d.source === 'client' ? `حذف «${d.name}»؟ سيُحذف من صفحة العميل أيضاً.` : `حذف «${d.name}»؟` } : null">
+                  <VBtn icon variant="text" color="secondary" size="small" :href="d.view_url" target="_blank" aria-label="عرض الملف" title="عرض"><VIcon icon="tabler-eye" size="20" /></VBtn>
+                  <VBtn icon variant="text" color="secondary" size="small" :href="d.download_url" :download="d.source === 'client' ? d.name : undefined" aria-label="تنزيل الملف" title="تنزيل"><VIcon icon="tabler-download" size="20" /></VBtn>
+                </PmRowActions>
               </td>
-            </template>
-            <td class="text-no-wrap"><PmProjectActions :id="r.id" :name="r.name" :can="projectCan" /></td>
-          </tr>
-        </tbody>
-      </VTable>
-      <DsEmptyState v-else icon="tabler-folder-off" title="لا توجد مشاريع لعرضها" description="يُفتح المشروع عند توقيع العقد. امسح فلتر المشروع إن كان محدداً." />
-      <PmPager v-if="rows" :page="rows.current_page" :last-page="rows.last_page" :per-page="rows.per_page" :total="rows.total" @page="goTo" @per-page="setPerPage" />
-    </VCard>
-
-    <VCard v-else-if="tab === 'contracts'">
-      <PmSelectionBar
-        v-if="canExport && contracts"
-        :selected="contractSelection.selected.value"
-        :total="contracts.total"
-        export-url="/work/contracts/export"
-        :formats="[{ value: 'excel', title: 'تصدير Excel' }, { value: 'pdf', title: 'تصدير PDF' }]"
-        @select-all="contractSelection.selectAllMatching"
-        @clear="contractSelection.selected.value = []"
-      />
-      <VTable v-if="contracts?.data.length" v-mobile-cards>
-        <thead><tr><th v-if="canExport"><VCheckboxBtn :model-value="contractSelection.allSelected.value" aria-label="تحديد الصفحة" @update:model-value="contractSelection.togglePage" /></th><th>العقد</th><th>المشروع</th><th>القيمة</th><th>الحالة</th><th>ينتهي</th><th>الإجراءات</th></tr></thead>
-        <tbody>
-          <tr v-for="c in contracts.data" :key="c.id" class="cursor-pointer" @click="openRow($event, `/work/contracts/${c.id}`)">
-            <td v-if="canExport" @click.stop><VCheckboxBtn :model-value="contractSelection.selected.value.includes(c.id)" :aria-label="`تحديد العقد ${c.number || c.id}`" @update:model-value="contractSelection.toggle(c.id)" /></td>
-            <td class="py-2">
-              <Link :href="`/work/contracts/${c.id}`" class="font-weight-medium">{{ c.number || `#${c.id}` }}</Link>
-              <div class="text-body-2 text-medium-emphasis">{{ c.subject }}</div>
-            </td>
-            <td>{{ c.project || '—' }}</td>
-            <td class="ds-currency text-no-wrap"><bdi dir="ltr">{{ formatAmount(c.value, c.currency) }}</bdi></td>
-            <td>{{ c.status }}</td>
-            <td class="text-no-wrap">{{ c.end_date ? formatDate(c.end_date) : '—' }}</td>
-            <td class="text-no-wrap">
-              <PmRowActions
-                :name="`العقد ${c.number || c.id}`"
-                :view="`/work/contracts/${c.id}`"
-                :edit="contractCan?.edit ? `/work/contracts/${c.id}/edit` : undefined"
-                :remove="contractCan?.delete ? { url: `/work/contracts/${c.id}`, message: `حذف العقد «${c.number || c.subject || c.id}»؟` } : null"
-              />
-            </td>
-          </tr>
-        </tbody>
-      </VTable>
-      <DsEmptyState v-else icon="tabler-file-off" title="لا توجد عقود مرتبطة بمشاريع" description="يظهر العقد هنا بعد ربطه بمشروع. امسح فلتر المشروع إن كان محدداً." />
-      <PmPager v-if="contracts" :page="contracts.current_page" :last-page="contracts.last_page" :per-page="contracts.per_page" :total="contracts.total" @page="goTo" @per-page="setPerPage" />
-    </VCard>
-
-    <VCard v-else>
-      <VTable v-if="documents?.data.length" v-mobile-cards>
-        <thead><tr><th>الملف</th><th>المشروع</th><th>الحجم</th><th>رفعه</th><th>التاريخ</th><th>الإجراءات</th></tr></thead>
-        <tbody>
-          <tr v-for="d in documents.data" :key="`${d.source}-${d.id}`">
-            <td class="text-break">{{ d.name }}</td>
-            <td>{{ d.project || '—' }}</td>
-            <td class="ds-number text-no-wrap"><bdi dir="ltr">{{ d.size }}</bdi></td>
-            <td>{{ d.uploader || '—' }}</td>
-            <td class="text-no-wrap">{{ d.date ? formatDate(d.date) : '—' }}</td>
-            <td>
-              <VBtn icon variant="text" size="44" :href="d.view_url" target="_blank" aria-label="عرض الملف"><VIcon icon="tabler-eye" /></VBtn>
-              <VBtn icon variant="text" size="44" :href="d.download_url" :download="d.source === 'client' ? d.name : undefined" aria-label="تنزيل الملف"><VIcon icon="tabler-download" /></VBtn>
-              <PmRowActions
-                v-if="d.delete_url"
-                :name="d.name"
-                :remove="{ url: d.delete_url, message: d.source === 'client' ? `حذف «${d.name}»؟ سيُحذف من صفحة العميل أيضاً.` : `حذف «${d.name}»؟` }"
-              />
-            </td>
-          </tr>
-        </tbody>
-      </VTable>
-      <DsEmptyState v-else icon="tabler-files-off" title="لا توجد مستندات للمشاريع أو لعملائها" description="ارفع الملفات من هنا أو من صفحة المشروع." />
-      <PmPager v-if="documents" :page="documents.current_page" :last-page="documents.last_page" :per-page="documents.per_page" :total="documents.total" @page="goTo" @per-page="setPerPage" />
+            </tr>
+          </tbody>
+        </VTable>
+        <DsEmptyState v-else icon="tabler-files-off" title="لا توجد مستندات للمشاريع أو لعملائها" description="ارفع الملفات من هنا أو من صفحة المشروع." />
+        <PmPager v-if="documents" :page="documents.current_page" :last-page="documents.last_page" :per-page="documents.per_page" :total="documents.total" @page="goTo" @per-page="setPerPage" />
+      </template>
     </VCard>
 
     <PmFormDialog v-if="dialog" v-bind="dialog" @close="dialog = null" />

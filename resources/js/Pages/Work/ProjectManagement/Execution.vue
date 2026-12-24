@@ -2,6 +2,8 @@
 import PmRowActions from '@/components/work/PmRowActions.vue'
 import { computed, ref } from 'vue'
 import { Head, Link } from '@inertiajs/vue3'
+import PmNameCell from '@/components/work/PmNameCell.vue'
+import PmTableToolbar from '@/components/work/PmTableToolbar.vue'
 import DsEmptyState from '@/components/ds/DsEmptyState.vue'
 import PmFormDialog from '@/components/work/PmFormDialog.vue'
 import type { PmField } from '@/components/work/PmFormDialog.vue'
@@ -179,15 +181,16 @@ function editSupplier(s?: Supplier) {
     </template>
 
     <template v-else-if="tab === 'resources'">
-      <VCard v-if="assets" class="mb-4" title="الأصول في عهدة فرق المشاريع">
-        <template v-if="assignForm" #append>
-          <VBtn prepend-icon="tabler-plus" min-height="44" @click="assignAsset">تسليم عهدة</VBtn>
-        </template>
-        <VTable v-if="assets.data.length" v-mobile-cards>
-          <thead><tr><th>الأصل</th><th>الرقم</th><th>الحالة</th><th>صاحب العهدة</th><th>منذ</th><th>الإجراءات</th></tr></thead>
+      <VCard v-if="assets" class="glass-card data-table-card mb-4" variant="flat">
+        <PmTableToolbar title="الأصول في عهدة فرق المشاريع" icon="tabler-device-laptop">
+          <VBtn v-if="assignForm" prepend-icon="tabler-plus" min-height="44" @click="assignAsset">تسليم عهدة</VBtn>
+        </PmTableToolbar>
+        <VTable v-if="assets.data.length" v-mobile-cards hover>
+          <thead><tr><th>#</th><th>الأصل</th><th>الرقم</th><th>الحالة</th><th>صاحب العهدة</th><th>منذ</th><th>الإجراءات</th></tr></thead>
           <tbody>
-            <tr v-for="a in assets.data" :key="a.id">
-              <td>{{ a.name || '—' }}</td><td>{{ a.tag || '—' }}</td><td>{{ a.status }}</td><td>{{ a.holder || '—' }}</td><td class="text-no-wrap">{{ a.since ? formatDate(a.since) : '—' }}</td>
+            <tr v-for="(a, i) in assets.data" :key="a.id">
+              <td class="text-medium-emphasis">{{ (assets.current_page - 1) * assets.per_page + i + 1 }}</td>
+              <td><PmNameCell :name="a.name || '—'" icon="tabler-device-laptop" /></td><td>{{ a.tag || '—' }}</td><td><VChip size="small" variant="tonal" label>{{ a.status }}</VChip></td><td>{{ a.holder || '—' }}</td><td class="text-no-wrap">{{ a.since ? formatDate(a.since) : '—' }}</td>
               <td class="text-no-wrap">
                 <PmRowActions
                   :name="a.name || a.tag || ''"
@@ -202,10 +205,10 @@ function editSupplier(s?: Supplier) {
         <DsEmptyState v-else icon="tabler-device-laptop-off" title="لا توجد أصول في عهدة فرق المشاريع" description="تظهر الأصول عند تسليم عهدة لمدير أو عضو في أحد المشاريع." />
         <PmPager :page="assets.current_page" :last-page="assets.last_page" :per-page="assets.per_page" :total="assets.total" @page="(p: number) => goTo(p, 'assets_page')" @per-page="setPerPage" />
       </VCard>
-      <VCard v-if="materials" title="خامات منصرفة لعملاء المشاريع">
-        <template v-if="issueForm" #append>
-          <VBtn prepend-icon="tabler-plus" min-height="44" @click="issueMaterial">صرف خامة</VBtn>
-        </template>
+      <VCard v-if="materials" class="glass-card data-table-card" variant="flat">
+        <PmTableToolbar title="خامات منصرفة لعملاء المشاريع" icon="tabler-package">
+          <VBtn v-if="issueForm" prepend-icon="tabler-plus" min-height="44" @click="issueMaterial">صرف خامة</VBtn>
+        </PmTableToolbar>
         <PmSelectionBar
           v-if="canExportMovements"
           :selected="materialSelection.selected.value"
@@ -215,12 +218,13 @@ function editSupplier(s?: Supplier) {
           @select-all="materialSelection.selectAllMatching"
           @clear="materialSelection.selected.value = []"
         />
-        <VTable v-if="materials.data.length" v-mobile-cards>
-          <thead><tr><th v-if="canExportMovements"><VCheckboxBtn :model-value="materialSelection.allSelected.value" aria-label="تحديد الصفحة" @update:model-value="materialSelection.togglePage" /></th><th>الصنف</th><th>الحركة</th><th>الكمية</th><th>المشروع</th><th>العميل</th><th>التاريخ</th><th v-if="canReverse">الإجراءات</th></tr></thead>
+        <VTable v-if="materials.data.length" v-mobile-cards hover>
+          <thead><tr><th v-if="canExportMovements"><VCheckboxBtn :model-value="materialSelection.allSelected.value" aria-label="تحديد الصفحة" @update:model-value="materialSelection.togglePage" /></th><th>#</th><th>الصنف</th><th>الحركة</th><th>الكمية</th><th>المشروع</th><th>العميل</th><th>التاريخ</th><th v-if="canReverse">الإجراءات</th></tr></thead>
           <tbody>
-            <tr v-for="m in materials.data" :key="m.id">
+            <tr v-for="(m, i) in materials.data" :key="m.id">
               <td v-if="canExportMovements"><VCheckboxBtn :model-value="materialSelection.selected.value.includes(m.id)" :aria-label="`تحديد ${m.item}`" @update:model-value="materialSelection.toggle(m.id)" /></td>
-              <td>{{ m.item || '—' }}</td><td>{{ m.kind }}</td><td class="ds-number text-no-wrap"><bdi>{{ new Intl.NumberFormat('en-US').format(m.quantity) }} {{ m.unit }}</bdi></td><td><span :class="{ 'text-medium-emphasis': !m.project }">{{ m.project || 'غير محددة المشروع' }}</span></td><td>{{ m.client || '—' }}</td><td class="text-no-wrap">{{ m.date ? formatDate(m.date) : '—' }}</td>
+              <td class="text-medium-emphasis">{{ (materials.current_page - 1) * materials.per_page + i + 1 }}</td>
+              <td><PmNameCell :name="m.item || '—'" icon="tabler-package" /></td><td><VChip size="small" variant="tonal" label>{{ m.kind }}</VChip></td><td class="ds-number text-no-wrap"><bdi>{{ new Intl.NumberFormat('en-US').format(m.quantity) }} {{ m.unit }}</bdi></td><td><span :class="{ 'text-medium-emphasis': !m.project }">{{ m.project || 'غير محددة المشروع' }}</span></td><td>{{ m.client || '—' }}</td><td class="text-no-wrap">{{ m.date ? formatDate(m.date) : '—' }}</td>
               <td v-if="canReverse">
                 <PmRowActions
                   v-if="m.reversible"
@@ -237,10 +241,10 @@ function editSupplier(s?: Supplier) {
     </template>
 
     <template v-else>
-      <VCard v-if="suppliers" class="mb-4" title="موردو أوامر التوريد لعملاء المشاريع">
-        <template v-if="canCreateSupplier" #append>
-          <VBtn prepend-icon="tabler-plus" min-height="44" @click="editSupplier()">مورد جديد</VBtn>
-        </template>
+      <VCard v-if="suppliers" class="glass-card data-table-card mb-4" variant="flat">
+        <PmTableToolbar title="موردو أوامر التوريد لعملاء المشاريع" icon="tabler-truck">
+          <VBtn v-if="canCreateSupplier" prepend-icon="tabler-plus" min-height="44" @click="editSupplier()">مورد جديد</VBtn>
+        </PmTableToolbar>
         <PmSelectionBar
           :selected="supplierSelection.selected.value"
           :total="suppliers.total"
@@ -249,13 +253,14 @@ function editSupplier(s?: Supplier) {
           @select-all="supplierSelection.selectAllMatching"
           @clear="supplierSelection.selected.value = []"
         />
-        <VTable v-if="suppliers.data.length" v-mobile-cards>
-          <thead><tr><th><VCheckboxBtn :model-value="supplierSelection.allSelected.value" aria-label="تحديد الصفحة" @update:model-value="supplierSelection.togglePage" /></th><th>المورد</th><th>التصنيف</th><th>الهاتف</th><th>عدد الأوامر</th><th>المشاريع</th><th v-if="canEditSupplier">الإجراءات</th></tr></thead>
+        <VTable v-if="suppliers.data.length" v-mobile-cards hover>
+          <thead><tr><th><VCheckboxBtn :model-value="supplierSelection.allSelected.value" aria-label="تحديد الصفحة" @update:model-value="supplierSelection.togglePage" /></th><th>#</th><th>المورد</th><th>التصنيف</th><th>الهاتف</th><th>عدد الأوامر</th><th>المشاريع</th><th v-if="canEditSupplier">الإجراءات</th></tr></thead>
           <tbody>
-            <tr v-for="s in suppliers.data" :key="s.id">
+            <tr v-for="(s, i) in suppliers.data" :key="s.id">
               <td><VCheckboxBtn :model-value="supplierSelection.selected.value.includes(s.id)" :aria-label="`تحديد ${s.name}`" @update:model-value="supplierSelection.toggle(s.id)" /></td>
-              <td>{{ s.name }}</td><td>{{ s.category || '—' }}</td><td><a v-if="s.phone" :href="`tel:${s.phone}`" dir="ltr" class="d-inline-flex align-center" style="min-block-size: 44px;">{{ s.phone }}</a><span v-else>—</span></td><td class="ds-number">{{ s.orders }}</td><td>{{ s.projects.join('، ') }}</td>
-              <td v-if="canEditSupplier"><VBtn icon variant="text" size="44" aria-label="تعديل المورد" @click="editSupplier(s)"><VIcon icon="tabler-edit" /></VBtn></td>
+              <td class="text-medium-emphasis">{{ (suppliers.current_page - 1) * suppliers.per_page + i + 1 }}</td>
+              <td><PmNameCell :name="s.name" icon="tabler-truck" /></td><td>{{ s.category || '—' }}</td><td><a v-if="s.phone" :href="`tel:${s.phone}`" dir="ltr" class="d-inline-flex align-center" style="min-block-size: 44px;">{{ s.phone }}</a><span v-else>—</span></td><td class="ds-number">{{ s.orders }}</td><td>{{ s.projects.join('، ') }}</td>
+              <td v-if="canEditSupplier"><div class="row-actions"><VBtn icon variant="text" color="secondary" size="small" :aria-label="`تعديل ${s.name}`" title="تعديل" @click="editSupplier(s)"><VIcon icon="tabler-edit" size="20" /></VBtn></div></td>
             </tr>
           </tbody>
         </VTable>

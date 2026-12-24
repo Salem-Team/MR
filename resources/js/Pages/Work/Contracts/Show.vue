@@ -58,7 +58,7 @@ const props = defineProps<{
       download_url: string
     }>
   }
-  can?: { activate?: boolean; open_project?: boolean; edit?: boolean }
+  can?: { activate?: boolean; open_project?: boolean; edit?: boolean; boq_document?: boolean }
 }>()
 
 const attachments = () => props.contract.attachments ?? []
@@ -338,98 +338,81 @@ async function activateContract() {
 
   <div class="premium-page-container" dir="rtl">
     <!-- Header Card -->
-    <VCard class="glass-card mb-8 premium-header-card">
-      <VCardText class="pa-6">
-        <div class="d-flex align-center justify-space-between flex-wrap gap-4">
-          <div class="d-flex align-center gap-4">
-            <VBtn
-              icon
-              variant="tonal"
-              color="secondary"
-              class="rounded-pill"
-              @click="router.visit('/work/contracts')"
-            >
-              <VIcon icon="tabler-arrow-right" size="24" />
-            </VBtn>
-            <div>
-              <div class="d-flex align-center gap-2 mb-1">
-                <span class="text-caption font-weight-bold opacity-50 tracking-widest">#{{ contract.contract_number }}</span>
-                <VChip
-                  :color="getStatusColor(contract.status)"
-                  size="x-small"
-                  variant="elevated"
-                  class="status-chip-bold"
-                >
-                  {{ contract.status_label }}
-                </VChip>
-              </div>
-              <h1 class="text-h3 font-weight-bold tracking-tight">
-                {{ contract.subject }}
-              </h1>
-            </div>
-          </div>
-          <div class="d-flex gap-3 flex-wrap">
-            <VBtn
-              v-if="can?.activate"
-              variant="flat"
-              color="primary"
-              size="large"
-              prepend-icon="tabler-circle-check"
-              class="premium-btn"
-              :loading="activating"
-              :disabled="activating"
-              @click="activateContract"
-            >
-              تفعيل العقد
-            </VBtn>
-            <VBtn
-              v-if="can?.open_project"
-              variant="flat"
-              color="primary"
-              size="large"
-              prepend-icon="tabler-folder-plus"
-              class="premium-btn"
-              :loading="openingProject"
-              :disabled="openingProject"
-              @click="openProject"
-            >
-              فتح مشروع
-            </VBtn>
-            <VBtn
-              v-else-if="contract.project"
-              variant="tonal"
-              color="primary"
-              size="large"
-              prepend-icon="tabler-folder"
-              class="premium-btn"
-              @click="router.visit(`/projects/${contract.project.id}`)"
-            >
-              المشروع {{ contract.project.code }}
-            </VBtn>
-            <VBtn
-              variant="tonal"
-              color="secondary"
-              size="large"
-              prepend-icon="tabler-edit"
-              class="premium-btn"
-              @click="router.visit(`/work/contracts/${contract.id}/edit`)"
-            >
-              تعديل العقد
-            </VBtn>
-            <VBtn
-              variant="tonal"
-              color="primary"
-              size="large"
-              prepend-icon="tabler-arrow-right"
-              class="premium-btn"
-              @click="router.visit('/work/contracts')"
-            >
-              الرجوع للقائمة
-            </VBtn>
-          </div>
-        </div>
-      </VCardText>
-    </VCard>
+    <AppPageHeader :title="contract.subject" icon="tabler-signature">
+      <template #eyebrow>
+        <VBtn variant="text" color="white" size="small" prepend-icon="tabler-arrow-right" @click="router.visit('/work/contracts')">
+          العقود
+        </VBtn>
+      </template>
+      <template #title-append>
+        <VChip :color="getStatusColor(contract.status)" size="small" variant="elevated" class="status-chip-bold">
+          {{ contract.status_label }}
+        </VChip>
+      </template>
+      <template #meta>
+        <p>#{{ contract.contract_number }}</p>
+      </template>
+      <template #actions>
+        <VBtn
+          v-if="can?.boq_document"
+          variant="tonal"
+          color="secondary"
+          size="large"
+          prepend-icon="tabler-file-text"
+          class="premium-btn"
+          @click="router.visit(`/work/contracts/${contract.id}/boq-document`)"
+        >
+          عقد المقايسة
+        </VBtn>
+        <VBtn
+          v-if="can?.activate"
+          variant="flat"
+          color="primary"
+          size="large"
+          prepend-icon="tabler-circle-check"
+          class="premium-btn"
+          :loading="activating"
+          :disabled="activating"
+          @click="activateContract"
+        >
+          تفعيل العقد
+        </VBtn>
+        <VBtn
+          v-if="can?.open_project"
+          variant="flat"
+          color="primary"
+          size="large"
+          prepend-icon="tabler-folder-plus"
+          class="premium-btn"
+          :loading="openingProject"
+          :disabled="openingProject"
+          @click="openProject"
+        >
+          فتح مشروع
+        </VBtn>
+        <VBtn
+          v-else-if="contract.project"
+          variant="tonal"
+          color="primary"
+          size="large"
+          prepend-icon="tabler-folder"
+          class="premium-btn"
+          @click="router.visit(`/projects/${contract.project.id}`)"
+        >
+          المشروع {{ contract.project.code }}
+        </VBtn>
+        <VBtn
+          variant="tonal"
+          color="secondary"
+          size="large"
+          prepend-icon="tabler-edit"
+          class="premium-btn"
+          @click="router.visit(`/work/contracts/${contract.id}/edit`)"
+        >
+          تعديل العقد
+        </VBtn>
+      </template>
+    </AppPageHeader>
 
     <!-- Highlighted Stats -->
     <VRow class="mb-8">
@@ -1160,10 +1143,6 @@ width: 100%;
   border: 1px solid rgba(255, 255, 255, 0.08) !important;
   border-radius: 28px !important;
   box-shadow: 0 8px 32px rgba(0, 0, 0, 0.08) !important;
-}
-
-.premium-header-card {
-  background: linear-gradient(135deg, rgba(var(--v-theme-surface), 0.9) 0%, rgba(var(--v-theme-primary), 0.03) 100%) !important;
 }
 
 .primary-gradient { background: linear-gradient(135deg, var(--brand-primary) 0%, var(--brand-secondary) 100%) !important; }

@@ -43,14 +43,15 @@ class ClientOptionalEmailTest extends TestCase
     }
 
     #[Test]
-    public function email_stays_required_for_portal_accounts(): void
+    public function email_is_optional_for_portal_accounts_too(): void
     {
         $this->post(route('clients.store'), ['name' => 'أ', 'status' => 'prospect', 'phone' => '+201000000041', 'unit_type' => 'شقة', 'unit_location' => 'التجمع', 'unit_finishing' => 'محارة', 'unit_area' => '150', 'create_portal_account' => true])
-            ->assertSessionHasErrors('email');
+            ->assertSessionHasErrors('portal_password')->assertSessionDoesntHaveErrors('email');
 
         $client = Client::create(['tenant_id' => auth()->user()->tenant_id, 'name' => 'ب', 'email' => 'portal@example.com', 'status' => 'active']);
-        User::factory()->create(['role' => 'client', 'email' => 'portal@example.com', 'tenant_id' => $client->tenant_id]);
+        $portal = User::factory()->create(['role' => 'client', 'email' => 'portal@example.com', 'tenant_id' => $client->tenant_id]);
         $this->put(route('clients.update', $client), ['name' => 'ب', 'email' => '', 'status' => 'active', 'phone' => '+201000000042', 'unit_type' => 'شقة', 'unit_location' => 'التجمع', 'unit_finishing' => 'محارة', 'unit_area' => '150'])
-            ->assertSessionHasErrors('email');
+            ->assertSessionHasNoErrors();
+        $this->assertSame('01000000042', $portal->fresh()->email);
     }
 }

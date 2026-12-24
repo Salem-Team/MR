@@ -92,9 +92,6 @@ addItem()
             <h2 class="text-h5 mb-1">
               إنشاء فاتورة حكومية جديدة
             </h2>
-            <p class="text-body-2 text-medium-emphasis mb-0">
-              أدخل بيانات الجهة ثم أضف البنود وسيتم حساب الإجماليات تلقائياً.
-            </p>
           </div>
           <VBtn
             variant="text"

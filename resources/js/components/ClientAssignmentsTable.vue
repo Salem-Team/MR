@@ -3,9 +3,10 @@ import { router, useForm } from '@inertiajs/vue3'
 import { computed, nextTick, onMounted, ref, watch } from 'vue'
 import AssigneePicker from '@/components/AssigneePicker.vue'
 import DesignReviewChip from '@/components/DesignReviewChip.vue'
+import InspectionCardDialog from '@/components/InspectionCardDialog.vue'
 import { usePermission } from '@/composables/usePermission'
 import { assigneeIds } from '@/utils/assignees'
-import { formatDateTime, formatDateTimeSmart, toPickerDateTime } from '@/utils/date'
+import { formatDateTimeSmart, toPickerDateTime } from '@/utils/date'
 import { whatsappHref } from '@/utils/phoneLinks'
 import { suggestStageIcons } from '@/utils/stageIconSuggestions'
 
@@ -35,7 +36,7 @@ const props = defineProps<{
   stageNotes?: Array<{ id: number; stage: string; note: string; user: string | null; created_at: string | null }>
   meeting?: { meeting_at?: string | null; cost_type?: string | null; notes?: string | null; can_record: boolean } | null
   visitFee?: { recorded: boolean; confirmed: boolean; free: boolean; amount: number | null; can_record: boolean; can_waive: boolean } | null
-  price3d?: { recorded: boolean; paid: boolean; amount: number | null; can_record: boolean } | null
+  price3d?: { recorded: boolean; paid: boolean; amount: number | null; can_record: boolean; quote_id?: number | null; can_create_quote?: boolean } | null
   clientPhone?: string | null
   needsQualify?: boolean
   needsData?: boolean
@@ -103,6 +104,36 @@ const canReopen = computed(() => {
 })
 // صفوف المرحلة كلها (تتعدد بعد الإرجاع)
 const attempts = computed(() => props.assignments.filter(a => a.stage === current.value?.key))
+
+// بيانات المرحلة المختارة في شبكة واحدة لكل المراحل
+interface Fact { icon: string; label: string; value: string; hint?: string }
+const facts = computed<Fact[]>(() => {
+  const c = current.value
+  if (!c)
+    return []
+  const { visitAt, visitFee: fee, meeting, price3d: price } = props
+  const open = c.status === 'open'
+  const list: Array<Fact | false | null | undefined> = [
+    { icon: 'tabler-user', label: 'المسؤول', value: c.a?.user || c.role_title || '—', hint: c.a?.user ? c.role_title ?? undefined : undefined },
+    { icon: 'tabler-calendar-plus', label: 'تاريخ الإسناد', value: stamp(c.a?.assigned_at) },
+    !!c.a?.completed_at && { icon: 'tabler-calendar-check', label: c.a.returned ? 'تاريخ الإرجاع' : 'تاريخ الإنجاز', value: stamp(c.a.completed_at) },
+    !!visitAt && ['booking', 'visit'].includes(c.key) && { icon: 'tabler-calendar-event', label: 'موعد المعاينة', value: stamp(visitAt) },
+    !!fee && c.key === 'visit' && (open || fee.recorded || fee.free) && {
+      icon: 'tabler-cash',
+      label: 'رسوم المعاينة',
+      ...(fee.free ? { value: 'معاينة مجانية' } : !fee.recorded ? { value: 'لم تُسجل' } : money(fee.amount, fee.confirmed ? 'استلمها المحاسب' : 'بانتظار تأكيد المحاسب')),
+    },
+    !!meeting?.meeting_at && c.key === 'meeting' && { icon: 'tabler-calendar-event', label: 'موعد الاجتماع', value: stamp(meeting.meeting_at) },
+    !!meeting?.cost_type && ['meeting', 'materials', 'offer'].includes(c.key) && { icon: 'tabler-calculator', label: 'طريقة التسعير', value: costTypes[meeting.cost_type] },
+    !!price && c.key === 'price3d' && (open || price.recorded) && {
+      icon: 'tabler-cash',
+      label: 'سعر 3D',
+      ...(price.recorded ? money(price.amount, price.paid ? 'مدفوع' : 'لم يُدفع بعد') : { value: 'لم يُسجل' }),
+    },
+  ]
+
+  return list.filter((f): f is Fact => !!f)
+})
 
 const showAllHistory = ref(false)
 const shownHistory = computed(() => showAllHistory.value ? props.history ?? [] : (props.history ?? []).slice(0, 4))
@@ -178,7 +209,7 @@ const stageTypes = (stage: string) => stage === 'visit' ? visitTypes : stage ===
 // المرحلة وما اندمج فيها: ملفاتها وملاحظاتها تظهر معاً
 const mergedInto = (stage: string) => [stage, ...props.steps.find(s => s.key === stage)?.merged_keys ?? []]
 const filesOf = (stage: string) => {
-  const types = [...props.steps.find(s => s.key === stage)?.file_types ?? [], ...mergedInto(stage).flatMap(stageTypes)]
+  const types = [...props.steps.find(s => s.key === stage)?.file_types ?? [], ...mergedInto(stage).flatMap(stageTypes), ...(mergedInto(stage).includes('visit') ? ['بطاقة معاينة'] : [])]
 
   return (props.documents ?? []).filter(d => types.includes(d.file_type ?? ''))
 }
@@ -242,27 +273,9 @@ const waiveFee = () => {
   if (confirm('تسجيل المعاينة مجانية؟ سيُلغى أي مبلغ مسجل لم يؤكده المحاسب.'))
     post('visit-free')
 }
-const feeText = computed(() => {
-  const f = props.visitFee
-  if (!f)
-    return ''
-  if (f.free)
-    return 'معاينة مجانية'
-  if (!f.recorded)
-    return 'رسوم المعاينة: لم تُسجل'
-  const amount = f.amount === null ? '' : ` ${f.amount} ج.م`
-
-  return `رسوم المعاينة${amount}: ${f.confirmed ? 'استلمها المحاسب' : 'بانتظار تأكيد المحاسب'}`
-})
-
-const priceText = computed(() => {
-  const p = props.price3d
-  if (!p?.recorded)
-    return 'سعر 3D: لم يُسجل'
-  const amount = p.amount === null ? '' : ` ${p.amount} ج.م`
-
-  return `سعر 3D${amount}: ${p.paid ? 'مدفوع' : 'لم يُدفع بعد'}`
-})
+// الوقت يأتي بأرقام عربية بجوار تاريخ بأرقام لاتينية؛ نوحّدها داخل الكارت
+const stamp = (value: string | null | undefined) => value ? formatDateTimeSmart(value).replace(/[٠-٩]/g, d => String(d.charCodeAt(0) & 15)) : '—'
+const money = (amount: number | null, state: string) => amount === null ? { value: state } : { value: `${amount} ج.م`, hint: state }
 
 const costTypes: Record<string, string> = { cost_plus: 'Cost Plus', boq: 'BOQ' }
 const visitInput = ref('')
@@ -630,16 +643,19 @@ watch(() => openRow.value?.key, revealOpen)
       <VCol cols="12" lg="8">
         <VCard v-if="current" variant="outlined" class="panel">
           <VCardText class="d-flex flex-column gap-5">
-            <div class="d-flex flex-wrap align-center gap-2">
-              <VChip :color="statusMeta[current.status].color" :prepend-icon="statusMeta[current.status].icon" variant="tonal" size="small">
+            <div class="d-flex align-center gap-3">
+              <VAvatar size="44" rounded="lg" variant="tonal" :color="statusMeta[current.status].color">
+                <VIcon :icon="iconOf(current.key, current.icon)" size="24" />
+              </VAvatar>
+              <div class="panel__title">
+                <h3 class="text-h6">
+                  {{ current.label }}
+                </h3>
+                <span class="text-caption text-medium-emphasis">المرحلة {{ rows.indexOf(current) + 1 }} من {{ rows.length }}</span>
+              </div>
+              <VChip class="ms-auto flex-shrink-0" :color="statusMeta[current.status].color" :prepend-icon="statusMeta[current.status].icon" variant="tonal" size="small">
                 {{ current.status === 'open' ? 'المرحلة الحالية' : statusMeta[current.status].text }}
               </VChip>
-              <h3 class="text-h6">
-                {{ current.label }}
-              </h3>
-              <span class="ms-auto text-body-2">
-                <VIcon icon="tabler-user" size="16" class="me-1" />المسؤول: <strong>{{ [current.a?.user, current.role_title].filter(Boolean).join(' · ') || '—' }}</strong>
-              </span>
             </div>
 
             <VAlert v-if="error && !reassignOpen && !rewindOpen && !stageDialog && !notesFor && !locationOpen" ref="errorAlert" type="error" variant="tonal" density="compact" role="alert">
@@ -684,14 +700,27 @@ watch(() => openRow.value?.key, revealOpen)
                 <VTextarea v-model="meetingForm.notes" label="ملاحظات (اختياري)" rows="2" auto-grow hide-details />
               </template>
 
-              <template v-else-if="openRow.key === 'price3d' && price3d && !price3d.paid">
+              <template v-else-if="openRow.key === 'price3d' && price3d">
                 <template v-if="price3d.can_record">
                   <VTextField v-model="priceAmount" type="number" min="0.01" step="0.01" label="مبلغ عرض سعر 3D (ج.م) *" hide-details />
                   <VTextarea v-model="priceNote" label="ملاحظات (اختياري)" rows="2" auto-grow :maxlength="2000" hide-details />
                 </template>
-                <p v-else class="text-body-2">
+                <p v-else-if="!price3d.paid" class="text-body-2">
                   بانتظار استلام المبلغ من المحاسب
                 </p>
+                <div v-if="price3d.quote_id" class="d-flex flex-wrap align-center gap-2">
+                  <VBtn :href="`/finance/price-quotes/${price3d.quote_id}/export?format=print`" target="_blank" rel="noopener" variant="tonal" color="primary" prepend-icon="tabler-file-invoice">
+                    عرض السعر للعميل
+                  </VBtn>
+                  <VBtn variant="text" color="primary" @click="router.visit(`/finance/price-quotes/${price3d.quote_id}?return=journey`)">
+                    تعديل أو طباعة
+                  </VBtn>
+                </div>
+                <div v-else-if="price3d.can_create_quote">
+                  <VBtn variant="tonal" color="primary" prepend-icon="tabler-file-plus" @click="router.visit(`/finance/price-quotes/create?client_id=${clientId}&amount=${Number(priceAmount) || ''}&return=journey`)">
+                    تجهيز عرض السعر للعميل
+                  </VBtn>
+                </div>
               </template>
 
               <div v-else-if="openRow.key === 'materials' && canOpenTechnicalOffice">
@@ -754,82 +783,91 @@ watch(() => openRow.value?.key, revealOpen)
               </template>
             </div>
 
-            <div class="tiles">
-              <div v-if="visitAt && (current.key === 'booking' || current.key === 'visit')" class="tile">
-                <span class="tile__label text-caption">موعد المعاينة</span>
-                <strong>{{ formatDateTimeSmart(visitAt) }}</strong>
+            <dl class="facts">
+              <div v-for="f in facts" :key="f.label" class="fact">
+                <VIcon :icon="f.icon" size="20" class="fact__icon" />
+                <div class="fact__body">
+                  <dt class="text-caption">
+                    {{ f.label }}
+                  </dt>
+                  <dd class="text-body-2 font-weight-bold">
+                    {{ f.value }}
+                  </dd>
+                  <dd v-if="f.hint" class="text-caption text-medium-emphasis">
+                    {{ f.hint }}
+                  </dd>
+                </div>
               </div>
-              <div v-if="meeting?.meeting_at && current.key === 'meeting'" class="tile">
-                <span class="tile__label text-caption">موعد الاجتماع</span>
-                <strong>{{ formatDateTimeSmart(meeting.meeting_at) }}</strong>
-              </div>
-              <div v-if="meeting?.cost_type && ['meeting', 'materials', 'offer'].includes(current.key)" class="tile">
-                <span class="tile__label text-caption">طريقة التسعير</span>
-                <strong>{{ costTypes[meeting.cost_type] }}</strong>
-              </div>
-              <div class="tile">
-                <span class="tile__label text-caption">تاريخ الإسناد</span>
-                <strong>{{ current.a?.assigned_at ? formatDateTime(current.a.assigned_at) : '—' }}</strong>
-              </div>
-              <div v-if="current.a?.completed_at" class="tile">
-                <span class="tile__label text-caption">تاريخ الإنجاز</span>
-                <strong>{{ formatDateTime(current.a.completed_at) }}</strong>
-              </div>
+            </dl>
+
+            <!-- تصحيح الرسوم بعد انتهاء المعاينة (قبل تأكيد المحاسب)؛ وهي مفتوحة يتم من الكارت أعلاه -->
+            <div v-if="current.key === 'visit' && openRow?.key !== 'visit' && visitFee?.can_record && (visitFee.recorded || visitFee.free)" class="d-flex flex-wrap align-center gap-2">
+              <VTextField v-model="feeAmount" type="number" min="0.01" step="0.01" label="رسوم المعاينة (ج.م)" density="compact" hide-details class="fee-input" />
+              <VBtn variant="tonal" color="primary" :loading="busy" :disabled="!(Number(feeAmount) > 0)" @click="post('visit-fee', { amount: feeAmount })">
+                {{ visitFee.recorded ? 'تصحيح المبلغ' : 'تسجيل المبلغ' }}
+              </VBtn>
+              <VBtn v-if="visitFee.can_waive" variant="text" color="primary" :loading="busy" @click="waiveFee">
+                معاينة مجانية
+              </VBtn>
             </div>
 
-            <div v-if="current.key === 'visit' && (visitLocation || canSetLocation)" class="d-flex flex-wrap gap-2">
-              <VBtn v-if="visitLocation" :href="locationHref" target="_blank" rel="noopener" size="small" variant="text" color="primary" prepend-icon="tabler-map-pin">
+            <div v-if="current.key === 'visit' && (visitLocation || canSetLocation || (current.a && stageCan('visit', 'view')))" class="d-flex flex-wrap gap-2">
+              <InspectionCardDialog v-if="current.a && stageCan('visit', 'view')" :key="clientId" :client-id="clientId" />
+              <VBtn v-if="visitLocation" :href="locationHref" target="_blank" rel="noopener" variant="tonal" color="primary" prepend-icon="tabler-map-pin">
                 لوكيشن المعاينة
               </VBtn>
-              <VBtn v-if="canSetLocation" size="small" variant="tonal" color="primary" @click="openLocation">
+              <VBtn v-if="canSetLocation" variant="text" color="primary" :prepend-icon="visitLocation ? 'tabler-pencil' : 'tabler-map-pin-plus'" @click="openLocation">
                 {{ visitLocation ? 'تعديل اللوكيشن' : 'إضافة لوكيشن' }}
               </VBtn>
             </div>
 
-            <p v-if="current.key === 'meeting' && meeting?.notes" class="text-body-2">
-              {{ meeting.notes }}
-            </p>
+            <section v-if="current.key === 'meeting' && meeting?.notes" class="box">
+              <h4 class="text-subtitle-2">
+                ملاحظات الاجتماع
+              </h4>
+              <p class="box__text text-body-2 mb-0">
+                {{ meeting.notes }}
+              </p>
+            </section>
 
-            <div v-if="current.key === 'price3d' && price3d && (current.status === 'open' || price3d.recorded)" class="text-body-2">
-              {{ priceText }}
-            </div>
-
-            <div v-if="current.key === 'visit' && visitFee && (current.status === 'open' || visitFee.recorded || visitFee.free)" class="text-body-2">
-              {{ feeText }}
-              <!-- تصحيح الرسوم بعد انتهاء المعاينة (قبل تأكيد المحاسب)؛ وهي مفتوحة يتم من الكارت أعلاه -->
-              <div v-if="openRow?.key !== 'visit' && visitFee.can_record" class="d-flex flex-wrap align-center gap-2 mt-2">
-                <VTextField v-model="feeAmount" type="number" min="0.01" step="0.01" label="رسوم المعاينة (ج.م)" density="compact" hide-details />
-                <VBtn size="small" variant="tonal" color="primary" :loading="busy" :disabled="!(Number(feeAmount) > 0)" @click="post('visit-fee', { amount: feeAmount })">
-                  {{ visitFee.recorded ? 'تصحيح المبلغ' : 'تسجيل المبلغ' }}
-                </VBtn>
-                <VBtn v-if="visitFee.can_waive" size="small" variant="text" color="primary" :loading="busy" @click="waiveFee">
-                  معاينة مجانية
-                </VBtn>
-              </div>
-            </div>
-
-            <VRow class="section">
-              <VCol cols="12" :sm="current.file_type || filesOf(current.key).length ? 6 : 12">
-                <h4 class="text-subtitle-2 mb-2">
-                  <VIcon icon="tabler-notes" size="18" class="me-1" />
-                  ملاحظات المرحلة
-                </h4>
-                <p v-if="!notesOf(current.key).length" class="text-body-2 text-medium-emphasis">
+            <div class="boxes">
+              <section class="box">
+                <div class="box__head">
+                  <VIcon icon="tabler-notes" size="18" />
+                  <h4 class="text-subtitle-2">
+                    ملاحظات المرحلة ({{ notesOf(current.key).length }})
+                  </h4>
+                  <VBtn size="small" variant="text" color="primary" class="ms-auto" :prepend-icon="notesOf(current.key).length ? 'tabler-messages' : 'tabler-message-plus'" :aria-label="`${notesOf(current.key).length ? 'عرض وإضافة' : 'إضافة'} ملاحظات مرحلة ${current.label}`" @click="openNotes(current.key)">
+                    {{ notesOf(current.key).length ? 'عرض وإضافة' : 'إضافة' }}
+                  </VBtn>
+                </div>
+                <p v-if="!notesOf(current.key).length" class="box__empty text-body-2">
                   لا توجد ملاحظات بعد
                 </p>
-                <div v-for="n in notesOf(current.key).slice(0, 3)" :key="n.id" class="text-body-2 mb-1">
-                  <strong>{{ n.user ?? '—' }}:</strong> {{ n.note }}
+                <div v-for="n in notesOf(current.key).slice(0, 3)" :key="n.id" class="note">
+                  <div class="text-caption text-medium-emphasis">
+                    {{ n.user ?? '—' }} · {{ stamp(n.created_at) }}
+                  </div>
+                  <p class="box__text note__text text-body-2 mb-0">
+                    {{ n.note }}
+                  </p>
                 </div>
-                <VBtn size="small" variant="text" prepend-icon="tabler-message-plus" :aria-label="`ملاحظات مرحلة ${current.label}`" @click="openNotes(current.key)">
-                  {{ notesOf(current.key).length ? `كل الملاحظات (${notesOf(current.key).length})` : 'إضافة' }}
-                </VBtn>
-              </VCol>
-              <VCol v-if="current.file_type || filesOf(current.key).length" cols="12" sm="6">
-                <h4 class="text-subtitle-2 mb-2">
-                  <VIcon icon="tabler-paperclip" size="18" class="me-1" />
-                  المرفقات ({{ filesOf(current.key).length }})
-                </h4>
-                <div class="d-flex flex-wrap gap-2 mb-2">
+              </section>
+
+              <section v-if="current.file_type || filesOf(current.key).length" class="box">
+                <div class="box__head">
+                  <VIcon icon="tabler-paperclip" size="18" />
+                  <h4 class="text-subtitle-2">
+                    المرفقات ({{ filesOf(current.key).length }})
+                  </h4>
+                  <VBtn size="small" variant="text" color="primary" class="ms-auto" prepend-icon="tabler-folder-open" :aria-label="`ملفات مرحلة ${current.label}`" @click="filesFor = current.key">
+                    {{ ['design2d', 'design3d'].includes(current.key) && filesOf(current.key).some(d => d.can_review) ? 'الملفات ورد العميل' : 'إدارة الملفات' }}
+                  </VBtn>
+                </div>
+                <p v-if="!filesOf(current.key).length" class="box__empty text-body-2">
+                  لا توجد مرفقات بعد
+                </p>
+                <div v-else class="d-flex flex-wrap gap-2">
                   <a v-for="doc in filesOf(current.key).slice(0, 3)" :key="doc.id" :href="doc.download_url" target="_blank" rel="noopener" class="thumb" :title="doc.name" :aria-label="doc.name">
                     <img v-if="isImage(doc)" :src="doc.download_url" alt="" loading="lazy">
                     <VIcon v-else :icon="docIcon(doc)" size="28" />
@@ -838,32 +876,36 @@ watch(() => openRow.value?.key, revealOpen)
                     +{{ filesOf(current.key).length - 3 }}
                   </button>
                 </div>
-                <VBtn size="small" variant="text" prepend-icon="tabler-folder-open" :aria-label="`ملفات مرحلة ${current.label}`" @click="filesFor = current.key">
-                  {{ ['design2d', 'design3d'].includes(current.key) && filesOf(current.key).some(d => d.can_review) ? 'الملفات ورد العميل' : 'إدارة الملفات' }}
-                </VBtn>
-              </VCol>
-            </VRow>
-
-            <div v-if="attempts.length > 1" class="section">
-              <h4 class="text-subtitle-2 mb-1">
-                خطوات المرحلة
-              </h4>
-              <div v-for="(a, i) in attempts" :key="i" class="text-caption text-medium-emphasis">
-                {{ a.user ?? '—' }} · {{ a.assigned_at ? formatDateTime(a.assigned_at) : '—' }} · {{ a.completed_at ? `${a.returned ? 'اترجّعت' : 'أُنجزت'} ${formatDateTime(a.completed_at)}` : 'جارية' }}
-              </div>
+              </section>
             </div>
 
-            <div v-if="canReopen" class="section d-flex flex-wrap gap-2">
-              <VBtn color="primary" size="large" class="flex-grow-1" prepend-icon="tabler-rotate-clockwise" @click="askRewind(current)">
-                إعادة فتح {{ current.label }}
+            <section v-if="attempts.length > 1" class="box">
+              <div class="box__head">
+                <VIcon icon="tabler-history" size="18" />
+                <h4 class="text-subtitle-2">
+                  خطوات المرحلة
+                </h4>
+              </div>
+              <div v-for="(a, i) in attempts" :key="i" class="note text-body-2">
+                <strong>{{ a.user ?? '—' }}</strong>
+                <div class="text-caption text-medium-emphasis">
+                  أُسندت {{ stamp(a.assigned_at) }} · {{ a.completed_at ? `${a.returned ? 'اترجّعت' : 'أُنجزت'} ${stamp(a.completed_at)}` : 'جارية' }}
+                </div>
+              </div>
+            </section>
+
+            <div v-if="canReopen" class="section d-flex flex-wrap align-center justify-space-between gap-3">
+              <span class="text-body-2 text-medium-emphasis">إعادة الفتح ترجّع العميل لهذه المرحلة.</span>
+              <VBtn variant="outlined" color="primary" class="flex-grow-1 flex-sm-grow-0" prepend-icon="tabler-rotate-clockwise" @click="askRewind(current)">
+                إعادة فتح المرحلة
               </VBtn>
             </div>
 
-            <div v-if="openRow && current.key === openRow.key && (canWorkflow || isAdmin || !!stagePermissions?.[current.key]?.includes('reassign'))" class="section d-flex flex-wrap gap-2">
-              <VBtn v-if="canWorkflow && prevStage && stageCan(current.key, 'rewind')" variant="outlined" color="primary" size="large" class="flex-grow-1 flex-sm-grow-0" prepend-icon="tabler-arrow-back-up" @click="askRewind(prevStage)">
+            <div v-if="openRow && current.key === openRow.key && ((canWorkflow && prevStage && stageCan(current.key, 'rewind')) || isAdmin || !!stagePermissions?.[current.key]?.includes('reassign'))" class="section d-flex flex-wrap gap-2">
+              <VBtn v-if="canWorkflow && prevStage && stageCan(current.key, 'rewind')" variant="outlined" color="primary" class="flex-grow-1 flex-sm-grow-0" prepend-icon="tabler-arrow-back-up" @click="askRewind(prevStage)">
                 رجوع للمرحلة السابقة
               </VBtn>
-              <VBtn v-if="isAdmin || !!stagePermissions?.[current.key]?.includes('reassign')" variant="outlined" color="primary" size="large" class="flex-grow-1 flex-sm-grow-0" prepend-icon="tabler-user-edit" @click="openReassign">
+              <VBtn v-if="isAdmin || !!stagePermissions?.[current.key]?.includes('reassign')" variant="outlined" color="primary" class="flex-grow-1 flex-sm-grow-0" prepend-icon="tabler-user-edit" @click="openReassign">
                 تغيير المسؤول
               </VBtn>
             </div>
@@ -885,10 +927,10 @@ watch(() => openRow.value?.key, revealOpen)
               <VTimelineItem v-for="(e, i) in journeyLog" :key="i" :dot-color="e.returned ? 'error' : e.completed_at ? 'success' : 'warning'" size="x-small">
                 <div class="text-body-2 font-weight-bold">{{ e.label }}</div>
                 <div class="text-caption text-medium-emphasis">
-                  {{ e.user ?? '—' }} · بدأت {{ e.assigned_at ? formatDateTime(e.assigned_at) : '—' }}
+                  {{ e.user ?? '—' }} · بدأت {{ e.assigned_at ? stamp(e.assigned_at) : '—' }}
                 </div>
                 <div v-if="e.completed_at" class="text-caption text-medium-emphasis">
-                  {{ e.returned ? 'اترجّعت' : 'أُنجزت' }} {{ formatDateTime(e.completed_at) }}
+                  {{ e.returned ? 'اترجّعت' : 'أُنجزت' }} {{ stamp(e.completed_at) }}
                 </div>
               </VTimelineItem>
             </VTimeline>
@@ -1098,7 +1140,7 @@ watch(() => openRow.value?.key, revealOpen)
           </p>
           <div v-for="n in notesOf(notesFor ?? '')" :key="n.id" class="border rounded pa-2">
             <div class="text-caption text-medium-emphasis">
-              {{ n.user ?? '—' }} · {{ n.created_at ? formatDateTime(n.created_at) : '—' }}
+              {{ n.user ?? '—' }} · {{ n.created_at ? stamp(n.created_at) : '—' }}
             </div>
             <div class="text-body-2" style="white-space: pre-wrap;">{{ n.note }}</div>
           </div>
@@ -1340,35 +1382,103 @@ watch(() => openRow.value?.key, revealOpen)
   outline-offset: 2px;
 }
 
-.tiles {
-  display: grid;
-  gap: 0.75rem;
-  grid-template-columns: repeat(auto-fit, minmax(min(11rem, 100%), 1fr));
+.panel__title {
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
 }
 
-.tile {
+.facts {
   display: flex;
-  flex-direction: column;
-  padding-block: 0.625rem;
-  padding-inline: 0.875rem;
+  overflow: hidden;
+  flex-wrap: wrap;
   border: 1px solid var(--j-border);
   border-radius: 10px;
-  background: var(--j-page);
+  gap: 1px;
 }
 
-.tile__label {
+.fact {
+  display: flex;
+  flex: 1 1 12rem;
+  gap: 0.625rem;
+  outline: 1px solid var(--j-border);
+  padding-block: 0.75rem;
+  padding-inline: 0.875rem;
+}
+
+.fact__icon {
+  flex-shrink: 0;
   color: var(--j-muted);
+  margin-block-start: 0.125rem;
+}
+
+.fact__body {
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
+}
+
+.fact dt {
+  color: var(--j-muted);
+}
+
+.fact dd {
+  margin: 0;
+}
+
+.fee-input {
+  flex: 1 1 12rem;
+}
+
+.boxes {
+  display: grid;
+  gap: 0.75rem;
+  grid-template-columns: repeat(auto-fit, minmax(min(17rem, 100%), 1fr));
+}
+
+.box {
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--j-border);
+  border-radius: 10px;
+  gap: 0.625rem;
+  padding-block: 0.75rem;
+  padding-inline: 0.875rem;
+}
+
+.box__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.375rem;
+}
+
+.box__empty {
+  margin: 0;
+  color: var(--j-muted);
+  padding-block: 0.5rem;
+  text-align: center;
+}
+
+.box__text {
+  overflow-wrap: anywhere;
+  white-space: pre-line;
+}
+
+.note + .note {
+  border-block-start: 1px solid var(--j-border);
+  padding-block-start: 0.625rem;
+}
+
+/* المعاينة سطران؛ النص كاملاً في نافذة الملاحظات */
+.note__text {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
 }
 
 .section {
   border-block-start: 1px solid var(--j-border);
   padding-block-start: 1.25rem;
-}
-
-/* VRow له هامش سالب؛ نبقي الخط الفاصل بعرض المحتوى */
-.section.v-row {
-  margin-block: 0;
-  padding-block-start: 0.5rem;
 }
 
 @media (max-width: 599px) {

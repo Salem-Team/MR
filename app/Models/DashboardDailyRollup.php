@@ -12,6 +12,9 @@ class DashboardDailyRollup extends Model
 {
     protected $table = 'dashboard_daily_rollups';
 
+    /** The table has computed_at only. */
+    public $timestamps = false;
+
     protected $fillable = [
         'tenant_id',
         'client_id',

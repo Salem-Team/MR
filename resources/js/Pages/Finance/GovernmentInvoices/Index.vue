@@ -181,7 +181,6 @@ const employeeOptions = computed(() => [
             </VAvatar>
             <div>
               <h1 class="text-h5 font-weight-bold mb-1">الفواتير الحكومية</h1>
-              <p class="text-body-2 text-medium-emphasis mb-0">يدوية + من عهد الموظفين</p>
             </div>
           </div>
           <VBtn

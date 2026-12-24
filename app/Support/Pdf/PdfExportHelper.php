@@ -2,6 +2,7 @@
 
 namespace App\Support\Pdf;
 
+use App\Support\Platform\Tenancy;
 use ArPHP\I18N\Arabic;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Support\Facades\File;
@@ -108,14 +109,17 @@ class PdfExportHelper
         $rel = ltrim(str_replace('\\', '/', $rel), '/');
         $candidates = array_values(array_filter([
             $rel !== '' ? public_path($rel) : null,
-            public_path('branding/logo-light.png'),
-            public_path('branding/logo-light.svg'),
-            public_path('branding/logo-dark.png'),
-            public_path('branding/logo-dark.svg'),
-            public_path('branding/favicon.png'),
-            public_path('branding/default-logo.svg'),
-            public_path('logo.svg'),
-            resource_path('assets/images/logo.svg'),
+            // the files below belong to the original company
+            ...(Tenancy::current() ? [] : [
+                public_path('branding/logo-light.png'),
+                public_path('branding/logo-light.svg'),
+                public_path('branding/logo-dark.png'),
+                public_path('branding/logo-dark.svg'),
+                public_path('branding/favicon.png'),
+                public_path('branding/default-logo.svg'),
+                public_path('logo.svg'),
+                resource_path('assets/images/logo.svg'),
+            ]),
         ]));
 
         foreach ($candidates as $path) {
@@ -313,6 +317,20 @@ CSS;
 }
 
 CSS;
+    }
+
+    /** خط Cairo (خط النظام) مضمّن لملفات Chromium؛ DomPDF لا يقرأ woff2 فيظل على Amiri. */
+    public static function fontFaceCssCairo(): string
+    {
+        $css = '';
+        foreach (['CairoPdf' => 'arabic', 'CairoPdfLatin' => 'latin'] as $family => $subset) {
+            foreach ([400, 700] as $weight) {
+                $data = base64_encode((string) file_get_contents(resource_path("fonts/cairo/cairo-{$subset}-{$weight}-normal.woff2")));
+                $css .= "@font-face { font-family: '{$family}'; font-weight: {$weight}; src: url(data:font/woff2;base64,{$data}) format('woff2'); }\n";
+            }
+        }
+
+        return $css;
     }
 
     /**

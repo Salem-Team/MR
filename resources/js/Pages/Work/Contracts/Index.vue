@@ -5,23 +5,20 @@ import { Head, router } from '@inertiajs/vue3'
 import { formatDate } from '@/utils/date'
 import { useCrudCan } from '@/composables/useCrudCan'
 import { useDialog } from '@/composables/useDialog'
+import AddContractMenu from '@/components/AddContractMenu.vue'
+import CrmPagination from '@/components/crm/CrmPagination.vue'
 import { type ListExportFormat, goListExport } from '@/utils/listExport'
 
 const props = defineProps<{
   contracts: any
-  stats: {
-    total: number
-    draft: number
-    active: number
-    completed: number
-    expired: number
-    cancelled: number
-  }
+  stats: Partial<Record<'total' | 'draft' | 'active' | 'completed' | 'expired' | 'cancelled' | 'sent' | 'accepted' | 'rejected', number>>
+  kind?: 'cost_plus' | 'boq' | '3d'
+  canView3d?: boolean
   filters: {
     search?: string
     status?: string
   }
-  can?: { create?: boolean; edit?: boolean; delete?: boolean }
+  can?: { create?: boolean; edit?: boolean; delete?: boolean; boq_document?: boolean }
 }>()
 
 const { showConfirmDelete } = useDialog()
@@ -40,12 +37,21 @@ interface ContractRow {
   status: string
   start_date: string
   end_date?: string | null
+  execution_type?: string | null
 }
 
-const { canCreate, canEdit, canDelete } = useCrudCan(
+const { canEdit, canDelete } = useCrudCan(
   { create: 'work.contracts.create', edit: 'work.contracts.edit', delete: 'work.contracts.delete' },
   () => props.can,
 )
+
+const is3d = computed(() => props.kind === '3d')
+const baseUrl = computed(() => is3d.value ? '/finance/price-quotes' : '/work/contracts')
+const returnQuery = computed(() => is3d.value ? '?return=contracts' : '')
+const showUrl = (id: number) => `${baseUrl.value}/${id}${returnQuery.value}`
+const editUrl = (id: number) => `${baseUrl.value}/${id}/edit${returnQuery.value}`
+// عرض السعر لا يُعدَّل ولا يُحذف إلا وهو مسودة أو مرسل
+const isLocked = (status: string) => is3d.value && !['draft', 'sent'].includes(status)
 
 const headers = [
   { title: 'العقد #', key: 'contract_number' },
@@ -68,6 +74,7 @@ function refresh() {
   router.get('/work/contracts', {
     search: search.value || undefined,
     status: selectedStatus.value || undefined,
+    kind: props.kind,
     page: page.value,
     per_page: itemsPerPage.value,
   }, {
@@ -137,6 +144,9 @@ function getStatusColor(status: string) {
     completed: 'primary',
     cancelled: 'error',
     expired: 'warning',
+    sent: 'primary',
+    accepted: 'success',
+    rejected: 'error',
   }
   return colors[status] || 'secondary'
 }
@@ -148,6 +158,9 @@ function getStatusLabel(status: string) {
     completed: 'مكتمل',
     cancelled: 'ملغي',
     expired: 'منتهي',
+    sent: 'مرسل',
+    accepted: 'مقبول',
+    rejected: 'مرفوض',
   }
   return labels[status] || 'غير محدد'
 }
@@ -160,10 +173,10 @@ function getTypeLabel(type: string) {
     support: 'دعم',
     other: 'أخرى',
   }
-  return labels[type] || type
+  return type === '3d' ? '3D' : labels[type] || type
 }
 
-const statusOptions = [
+const finalStatusOptions = [
   { title: 'الكل', value: '' },
   { title: 'مسودة', value: 'draft' },
   { title: 'نشط', value: 'active' },
@@ -171,6 +184,10 @@ const statusOptions = [
   { title: 'ملغي', value: 'cancelled' },
   { title: 'منتهي', value: 'expired' },
 ]
+
+const statusOptions = computed(() => is3d.value
+  ? ['', 'draft', 'sent', 'accepted', 'rejected', 'expired'].map(value => ({ value, title: value ? getStatusLabel(value) : 'الكل' }))
+  : finalStatusOptions)
 
 const perPageItems = [
   { value: 5, title: '5' },
@@ -186,15 +203,21 @@ function updatePerPage(val: number) {
   refresh()
 }
 
+function switchKind(kind: unknown) {
+  if (!kind || kind === props.kind)
+    return
+  // حالات العقد النهائي غير حالات عرض 3D، فتبدأ القائمة الأخرى بدون تصفية
+  router.get('/work/contracts', { kind: String(kind) })
+}
+
 function getContract(row: unknown): ContractRow {
   return row as ContractRow
 }
 
 async function deleteContract(contractId: number) {
   if (await showConfirmDelete('هل أنت متأكد من حذف هذا العقد؟ لا يمكن التراجع عن هذا الإجراء.')) {
-    router.delete(`/work/contracts/${contractId}`, {
+    router.delete(`${baseUrl.value}/${contractId}${returnQuery.value}`, {
       preserveScroll: true,
-      onSuccess: () => router.reload(),
     })
   }
 }
@@ -206,14 +229,23 @@ function exportContracts(format: ListExportFormat) {
   })
 }
 
-const statsData = computed(() => [
-  { label: 'إجمالي العقود', value: props.stats?.total ?? 0, icon: 'tabler-files', gradient: 'primary-gradient' },
-  { label: 'العقود النشطة', value: props.stats?.active ?? 0, icon: 'tabler-circle-check', gradient: 'success-gradient' },
-  { label: 'المسودات', value: props.stats?.draft ?? 0, icon: 'tabler-pencil-plus', gradient: 'info-gradient' },
-  { label: 'العقود المكتملة', value: props.stats?.completed ?? 0, icon: 'tabler-checks', gradient: 'primary-gradient-alt' },
-  { label: 'العقود المنتهية', value: props.stats?.expired ?? 0, icon: 'tabler-clock-exclamation', gradient: 'warning-gradient' },
-  { label: 'العقود الملغاة', value: props.stats?.cancelled ?? 0, icon: 'tabler-circle-x', gradient: 'error-gradient' },
-])
+const statsData = computed(() => is3d.value
+  ? [
+      { label: 'إجمالي عقود 3D', value: props.stats?.total ?? 0, icon: 'tabler-files', gradient: 'primary-gradient' },
+      { label: 'المقبولة', value: props.stats?.accepted ?? 0, icon: 'tabler-circle-check', gradient: 'success-gradient' },
+      { label: 'المسودات', value: props.stats?.draft ?? 0, icon: 'tabler-pencil-plus', gradient: 'info-gradient' },
+      { label: 'المرسلة', value: props.stats?.sent ?? 0, icon: 'tabler-send', gradient: 'primary-gradient-alt' },
+      { label: 'المنتهية', value: props.stats?.expired ?? 0, icon: 'tabler-clock-exclamation', gradient: 'warning-gradient' },
+      { label: 'المرفوضة', value: props.stats?.rejected ?? 0, icon: 'tabler-circle-x', gradient: 'error-gradient' },
+    ]
+  : [
+      { label: 'إجمالي العقود', value: props.stats?.total ?? 0, icon: 'tabler-files', gradient: 'primary-gradient' },
+      { label: 'العقود النشطة', value: props.stats?.active ?? 0, icon: 'tabler-circle-check', gradient: 'success-gradient' },
+      { label: 'المسودات', value: props.stats?.draft ?? 0, icon: 'tabler-pencil-plus', gradient: 'info-gradient' },
+      { label: 'العقود المكتملة', value: props.stats?.completed ?? 0, icon: 'tabler-checks', gradient: 'primary-gradient-alt' },
+      { label: 'العقود المنتهية', value: props.stats?.expired ?? 0, icon: 'tabler-clock-exclamation', gradient: 'warning-gradient' },
+      { label: 'العقود الملغاة', value: props.stats?.cancelled ?? 0, icon: 'tabler-circle-x', gradient: 'error-gradient' },
+    ])
 
 const hasContractsFilters = computed(() =>
   !!(String(search.value || '').trim() || selectedStatus.value),
@@ -238,66 +270,58 @@ const emptyContractsDescription = computed(() =>
 
   <div class="premium-page-container" dir="rtl">
     <!-- Header Card -->
-    <VCard class="glass-card mb-8 premium-header-card">
-      <VCardText class="pa-6">
-        <div class="d-flex align-center justify-space-between flex-wrap gap-4">
-          <div class="d-flex align-center gap-4">
-            <div class="header-icon-wrapper primary-gradient shadow-sm">
-              <VIcon icon="tabler-signature" size="32" color="white" />
-            </div>
-            <div>
-              <h1 class="text-h3 font-weight-bold mb-1 tracking-tight">
-                إدارة العقود
-              </h1>
-              <p class="text-h6 text-medium-emphasis mb-0 opacity-70">
-                مركز إدارة العقود والاتفاقيات الرسمية
-              </p>
-            </div>
-          </div>
-          <div class="d-flex gap-3 flex-wrap">
-            <VMenu transition="scale-transition">
-              <template #activator="{ props: menuProps }">
-                <VBtn
-                  v-bind="menuProps"
-                  variant="tonal"
-                  color="secondary"
-                  size="large"
-                  prepend-icon="tabler-download"
-                  class="premium-btn"
-                >
-                  تصدير البيانات
-                </VBtn>
-              </template>
-              <VList class="premium-menu-list">
-                <VListItem prepend-icon="tabler-file-type-pdf" @click="exportContracts('pdf')">
-                  <VListItemTitle>ملف PDF</VListItemTitle>
-                </VListItem>
-                <VListItem prepend-icon="tabler-file-spreadsheet" @click="exportContracts('excel')">
-                  <VListItemTitle>جدول Excel</VListItemTitle>
-                </VListItem>
-                <VListItem prepend-icon="tabler-file-type-csv" @click="exportContracts('csv')">
-                  <VListItemTitle>CSV</VListItemTitle>
-                </VListItem>
-                <VListItem prepend-icon="tabler-printer" @click="exportContracts('print')">
-                  <VListItemTitle>طباعة</VListItemTitle>
-                </VListItem>
-              </VList>
-            </VMenu>
-
+    <AppPageHeader title="إدارة العقود" icon="tabler-signature">
+      <template #actions>
+        <VMenu v-if="!is3d" transition="scale-transition">
+          <template #activator="{ props: menuProps }">
             <VBtn
-              v-if="canCreate"
-              color="primary"
-              prepend-icon="tabler-plus"
+              v-bind="menuProps"
+              variant="tonal"
+              color="secondary"
               size="large"
-              class="premium-btn shadow-primary"
-              @click="router.visit('/work/contracts/create')"
+              prepend-icon="tabler-download"
+              class="premium-btn"
             >
-              إضافة عقد جديد
+              تصدير البيانات
             </VBtn>
-          </div>
-        </div>
-      </VCardText>
-    </VCard>
+          </template>
+          <VList class="premium-menu-list">
+            <VListItem prepend-icon="tabler-file-type-pdf" @click="exportContracts('pdf')">
+              <VListItemTitle>ملف PDF</VListItemTitle>
+            </VListItem>
+            <VListItem prepend-icon="tabler-file-spreadsheet" @click="exportContracts('excel')">
+              <VListItemTitle>جدول Excel</VListItemTitle>
+            </VListItem>
+            <VListItem prepend-icon="tabler-file-type-csv" @click="exportContracts('csv')">
+              <VListItemTitle>CSV</VListItemTitle>
+            </VListItem>
+            <VListItem prepend-icon="tabler-printer" @click="exportContracts('print')">
+              <VListItemTitle>طباعة</VListItemTitle>
+            </VListItem>
+          </VList>
+        </VMenu>
+
+        <AddContractMenu label="إضافة عقد جديد" color="primary" size="large" class="premium-btn shadow-primary" />
+      </template>
+    </AppPageHeader>
+
+    <VTabs
+      :model-value="kind"
+      color="primary"
+      slider-color="#000000"
+      class="mb-6"
+      @update:model-value="switchKind"
+    >
+      <VTab value="cost_plus" prepend-icon="tabler-percentage">
+        عقد Cost Plus
+      </VTab>
+      <VTab value="boq" prepend-icon="tabler-list-numbers">
+        عقد BOQ
+      </VTab>
+      <VTab v-if="canView3d" value="3d" prepend-icon="tabler-cube">
+        عقد 3D
+      </VTab>
+    </VTabs>
 
     <!-- Statistics Cards -->
     <VRow class="mb-8 overflow-x-auto flex-nowrap pb-4 px-1 no-scrollbar">
@@ -390,7 +414,7 @@ const emptyContractsDescription = computed(() =>
               </div>
               <div
                 class="text-body-1 font-weight-bold text-primary mb-2 cursor-pointer"
-                @click="router.visit(`/work/contracts/${getContract(row).id}`)"
+                @click="router.visit(showUrl(getContract(row).id))"
               >
                 {{ getContract(row).subject }}
               </div>
@@ -418,22 +442,32 @@ const emptyContractsDescription = computed(() =>
                   variant="tonal"
                   color="primary"
                   prepend-icon="tabler-eye"
-                  @click="router.visit(`/work/contracts/${getContract(row).id}`)"
+                  @click="router.visit(showUrl(getContract(row).id))"
                 >
                   عرض
                 </VBtn>
                 <VBtn
-                  v-if="canEdit"
+                  v-if="can?.boq_document && getContract(row).execution_type === 'boq'"
+                  size="small"
+                  variant="tonal"
+                  color="secondary"
+                  prepend-icon="tabler-file-text"
+                  @click="router.visit(`/work/contracts/${getContract(row).id}/boq-document`)"
+                >
+                  عقد المقايسة
+                </VBtn>
+                <VBtn
+                  v-if="canEdit && !isLocked(getContract(row).status)"
                   size="small"
                   variant="tonal"
                   color="info"
                   prepend-icon="tabler-edit"
-                  @click="router.visit(`/work/contracts/${getContract(row).id}/edit`)"
+                  @click="router.visit(editUrl(getContract(row).id))"
                 >
                   تعديل
                 </VBtn>
                 <VBtn
-                  v-if="canDelete"
+                  v-if="canDelete && !isLocked(getContract(row).status)"
                   size="small"
                   variant="tonal"
                   color="error"
@@ -461,24 +495,15 @@ const emptyContractsDescription = computed(() =>
           >
             مسح المرشحات
           </VBtn>
-          <VBtn
-            v-else-if="canCreate"
-            color="primary"
-            prepend-icon="tabler-signature"
-            @click="router.visit('/work/contracts/create')"
-          >
-            إنشاء عقد
-          </VBtn>
+          <AddContractMenu v-else label="إنشاء عقد" color="primary" />
         </DsEmptyState>
         <div
           v-if="contractsList.length && contractTotalPages > 1"
           class="d-flex justify-center pt-2"
         >
-          <VPagination
+          <CrmPagination
             :model-value="page"
             :length="contractTotalPages"
-            :total-visible="5"
-            rounded="circle"
             @update:model-value="goToContractPage"
           />
         </div>
@@ -490,6 +515,8 @@ const emptyContractsDescription = computed(() =>
         :headers="headers"
         :items="contractsList"
         :items-length="totalContracts"
+        :page="page"
+        :items-per-page="itemsPerPage"
         class="premium-data-table"
         hover
         @update:options="updateOptions"
@@ -505,7 +532,7 @@ const emptyContractsDescription = computed(() =>
 
         <!-- Subject -->
         <template #item.subject="{ item: row }">
-          <div class="cursor-pointer font-weight-bold text-primary hover-link" @click="router.visit(`/work/contracts/${getContract(row).id}`)">
+          <div class="cursor-pointer font-weight-bold text-primary hover-link" @click="router.visit(showUrl(getContract(row).id))">
             {{ getContract(row).subject }}
           </div>
         </template>
@@ -582,14 +609,30 @@ const emptyContractsDescription = computed(() =>
                   variant="text"
                   color="primary"
                   size="small"
-                  @click="router.visit(`/work/contracts/${getContract(row).id}`)"
+                  @click="router.visit(showUrl(getContract(row).id))"
                 >
                   <VIcon icon="tabler-eye" size="20" />
                 </VBtn>
               </template>
             </VTooltip>
 
-            <VTooltip v-if="canEdit" text="تعديل العقد" location="top">
+            <VTooltip v-if="can?.boq_document && getContract(row).execution_type === 'boq'" text="عقد المقايسة" location="top">
+              <template #activator="{ props: tooltipProps }">
+                <VBtn
+                  v-bind="tooltipProps"
+                  icon
+                  variant="text"
+                  color="secondary"
+                  size="small"
+                  aria-label="عقد المقايسة"
+                  @click="router.visit(`/work/contracts/${getContract(row).id}/boq-document`)"
+                >
+                  <VIcon icon="tabler-file-text" size="20" />
+                </VBtn>
+              </template>
+            </VTooltip>
+
+            <VTooltip v-if="canEdit && !isLocked(getContract(row).status)" text="تعديل العقد" location="top">
               <template #activator="{ props: tooltipProps }">
                 <VBtn
                   v-bind="tooltipProps"
@@ -597,14 +640,14 @@ const emptyContractsDescription = computed(() =>
                   variant="text"
                   color="info"
                   size="small"
-                  @click="router.visit(`/work/contracts/${getContract(row).id}/edit`)"
+                  @click="router.visit(editUrl(getContract(row).id))"
                 >
                   <VIcon icon="tabler-edit" size="20" />
                 </VBtn>
               </template>
             </VTooltip>
 
-            <VTooltip v-if="canDelete" text="حذف" location="top">
+            <VTooltip v-if="canDelete && !isLocked(getContract(row).status)" text="حذف" location="top">
               <template #activator="{ props: tooltipProps }">
                 <VBtn
                   v-bind="tooltipProps"
@@ -636,17 +679,21 @@ const emptyContractsDescription = computed(() =>
             >
               مسح المرشحات
             </VBtn>
-            <VBtn
-              v-else-if="canCreate"
-              color="primary"
-              size="large"
-              prepend-icon="tabler-signature"
-              class="premium-btn shadow-primary"
-              @click="router.visit('/work/contracts/create')"
-            >
-              إنشاء العقد الأول
-            </VBtn>
+            <AddContractMenu v-else label="إنشاء العقد الأول" color="primary" size="large" class="premium-btn shadow-primary" />
           </DsEmptyState>
+        </template>
+
+        <template #bottom>
+          <div
+            v-if="contractTotalPages > 1"
+            class="d-flex justify-center pa-3"
+          >
+            <CrmPagination
+              :model-value="page"
+              :length="contractTotalPages"
+              @update:model-value="goToContractPage"
+            />
+          </div>
         </template>
       </VDataTableServer>
     </VCard>
@@ -675,10 +722,6 @@ const emptyContractsDescription = computed(() =>
   border: 1px solid rgba(255, 255, 255, 0.08) !important;
   border-radius: 28px !important;
   box-shadow: 0 8px 32px rgba(0, 0, 0, 0.08) !important;
-}
-
-.premium-header-card {
-  background: linear-gradient(135deg, rgba(var(--v-theme-surface), 0.9) 0%, rgba(var(--v-theme-primary), 0.03) 100%) !important;
 }
 
 .header-icon-wrapper {

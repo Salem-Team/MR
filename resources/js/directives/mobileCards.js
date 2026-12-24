@@ -1,6 +1,6 @@
 // على الموبايل يظهر صف VTable ككارت؛ ننسخ عنوان العمود لكل خلية لتُعرض بجانب قيمتها
 const label = el => {
-  const heads = [...el.querySelectorAll('thead th')].map(th => th.textContent.trim())
+  const heads = [...el.querySelectorAll('thead th')].map(th => th.ariaLabel || th.textContent.trim())
 
   el.querySelectorAll('tbody tr').forEach(tr => [...tr.children].forEach((td, i) => td.setAttribute('data-label', td.querySelector('.v-data-table__td-title')?.textContent.trim() || (heads[i] ?? ''))))
 }

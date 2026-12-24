@@ -199,9 +199,6 @@ const expenseBarSeries = computed(() => [
             <h1 class="text-h4 text-sm-h3 font-weight-bold mb-1">
               قائمة الدخل
             </h1>
-            <p class="text-body-2 text-medium-emphasis mb-0 is-hero-sub">
-              ملخص الإيرادات والمصروفات وصافي الربح أو الخسارة للفترة المحددة — مع رسوم بيانية وتصدير PDF / Excel.
-            </p>
           </div>
           <div class="d-flex flex-wrap gap-2 align-stretch is-hero-actions">
             <VBtn
@@ -644,11 +641,6 @@ const expenseBarSeries = computed(() => [
 <style scoped lang="scss">
 .income-statement-page {
   padding-bottom: 2rem;
-}
-
-.is-hero-sub {
-  max-width: 52rem;
-  line-height: 1.55;
 }
 
 .is-hero-card {

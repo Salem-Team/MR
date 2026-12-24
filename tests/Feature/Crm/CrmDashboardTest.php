@@ -64,6 +64,15 @@ class CrmDashboardTest extends TestCase
         $this->actingAs($mk(['crm.deals.view', 'clients.view']))->get('/crm/dashboard', $h)
             ->assertJsonPath('props.latestDocuments.0.name', 'مخطط')->assertJsonPath('props.latestDocuments.0.client', 'عميل');
 
+        // العقود: لا تظهر دون صلاحيتها، وعقود 3D تحتاج صلاحية عروض السعر
+        \App\Models\Contract::create(['tenant_id' => $tenantId, 'client_id' => $client->id, 'contract_number' => 'CON-T', 'subject' => 'عقد', 'value' => 900, 'currency' => 'EGP', 'status' => 'draft', 'execution_type' => 'cost_plus', 'start_date' => today()]);
+        $this->actingAs($mk(['crm.deals.view']))->get('/crm/dashboard', $h)->assertJsonPath('props.contracts', null);
+        $this->actingAs($mk(['crm.deals.view', 'work.contracts.view']))->get('/crm/dashboard', $h)
+            ->assertJsonCount(2, 'props.contracts.kinds')->assertJsonPath('props.contracts.kinds.1.count', 1)
+            ->assertJsonPath('props.contracts.kinds.1.value', 900)->assertJsonPath('props.contracts.latest.0.number', 'CON-T');
+        $this->actingAs($mk(['crm.deals.view', 'work.contracts.view', 'finance.price_quotes.view']))->get('/crm/dashboard', $h)
+            ->assertJsonPath('props.contracts.kinds.0.key', '3d');
+
         $this->actingAs($mk([]))->get('/crm/dashboard', $h)->assertForbidden();
     }
 }

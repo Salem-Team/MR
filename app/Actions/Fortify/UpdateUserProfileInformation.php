@@ -23,7 +23,8 @@ class UpdateUserProfileInformation implements UpdatesUserProfileInformation
             'email' => [
                 'required',
                 'string',
-                'email',
+                // عميل يدخل برقم هاتفه يحفظ بياناته دون بريد
+                ...($user->isPortalClient() && ($input['email'] ?? null) === $user->email ? [] : ['email']),
                 'max:255',
                 Rule::unique('users')->ignore($user->id),
             ],
@@ -56,7 +57,9 @@ class UpdateUserProfileInformation implements UpdatesUserProfileInformation
         if ($newEmail === $previousEmailLower || $newEmail === '') {
             return;
         }
-        $client = Client::query()->where('email', $previousEmailLower)->first();
+        $client = $user->portal_client_id
+            ? Client::query()->find($user->portal_client_id)
+            : Client::query()->where('email', $previousEmailLower)->first();
         if ($client === null && $previousEmailLower !== '') {
             $client = Client::query()->whereRaw('LOWER(email) = ?', [$previousEmailLower])->first();
         }

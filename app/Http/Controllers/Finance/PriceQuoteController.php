@@ -26,8 +26,13 @@ class PriceQuoteController extends Controller
     public function index(Request $request): InertiaResponse
     {
         $this->authorize('finance.price_quotes.view');
-        $query = PriceQuote::query()
-            ->orderBy($request->get('sort', 'created_at'), $request->get('direction', 'desc'));
+        // عقود 3D (عروض بها offer) تخص «العقود» في الـCRM وحدها
+        $query = PriceQuote::query()->whereNull('offer')
+            ->orderBy(match ($request->get('sort')) {
+                'amount' => 'total', // اسم العمود في الجدول المعروض
+                'quote_number', 'client_name', 'status', 'quote_date', 'expiry_date' => $request->get('sort'),
+                default => 'created_at',
+            }, $request->get('direction') === 'asc' ? 'asc' : 'desc');
 
         $query->search($request->search);
         $query->ofStatus($request->status);
@@ -36,12 +41,12 @@ class PriceQuoteController extends Controller
         $quotes = $query->paginate($this->perPage($request, 15))->withQueryString();
 
         $stats = [
-            'total' => PriceQuote::count(),
-            'draft' => PriceQuote::where('status', 'draft')->count(),
-            'sent' => PriceQuote::where('status', 'sent')->count(),
-            'accepted' => PriceQuote::where('status', 'accepted')->count(),
-            'rejected' => PriceQuote::where('status', 'rejected')->count(),
-            'expired' => PriceQuote::where('status', 'expired')->count(),
+            'total' => PriceQuote::whereNull('offer')->count(),
+            'draft' => PriceQuote::whereNull('offer')->where('status', 'draft')->count(),
+            'sent' => PriceQuote::whereNull('offer')->where('status', 'sent')->count(),
+            'accepted' => PriceQuote::whereNull('offer')->where('status', 'accepted')->count(),
+            'rejected' => PriceQuote::whereNull('offer')->where('status', 'rejected')->count(),
+            'expired' => PriceQuote::whereNull('offer')->where('status', 'expired')->count(),
         ];
 
         $clients = Client::forFinanceContext()->select('id', 'name', 'email', 'sort_order')->registryOrdered()->get();
@@ -120,12 +125,18 @@ class PriceQuoteController extends Controller
             'import_legacy_id' => null,
         ]);
 
-        return redirect()->route('finance.price-quotes.show', $quote)
+        return redirect()->route('finance.price-quotes.show', [$quote, ...$request->only('return')])
             ->with('success', 'تم إنشاء عرض السعر بنجاح');
     }
 
-    public function show(Request $request, PriceQuote $priceQuote): InertiaResponse
+    public function show(Request $request, PriceQuote $priceQuote): InertiaResponse|RedirectResponse
     {
+        if ($priceQuote->offer && ! $request->query('return')) {
+            $request->session()->reflash();
+
+            return redirect()->route('finance.price-quotes.show', [$priceQuote, 'return' => 'contracts']);
+        }
+
         $this->authorize('finance.price_quotes.view');
         $this->ensureQuoteVisibleToCurrentTenant($priceQuote);
         $priceQuote->load(['client:id,name,email', 'creator:id,name', 'contract:id,contract_number,subject,price_quote_id']);
@@ -154,14 +165,14 @@ class PriceQuoteController extends Controller
 
         if (! in_array($priceQuote->status, ['draft', 'sent'], true)) {
             return redirect()
-                ->route('finance.price-quotes.show', $priceQuote)
+                ->route('finance.price-quotes.show', [$priceQuote, ...request()->only('return')])
                 ->with('error', 'لا يمكن قبول عرض سعر في هذه الحالة.');
         }
 
         $priceQuote->update(['status' => 'accepted']);
 
         return redirect()
-            ->route('finance.price-quotes.show', $priceQuote)
+            ->route('finance.price-quotes.show', [$priceQuote, ...request()->only('return')])
             ->with('success', 'تم قبول عرض السعر بنجاح');
     }
 
@@ -263,7 +274,7 @@ class PriceQuoteController extends Controller
     {
         $this->authorize('finance.price_quotes.edit');
         if (! in_array($priceQuote->status, ['draft', 'sent'], true)) {
-            return redirect()->route('finance.price-quotes.show', $priceQuote)
+            return redirect()->route('finance.price-quotes.show', [$priceQuote, ...request()->only('return')])
                 ->with('error', 'لا يمكن تعديل عرض سعر في هذه الحالة.');
         }
 
@@ -282,7 +293,7 @@ class PriceQuoteController extends Controller
     {
         $this->authorize('finance.price_quotes.edit');
         if (! in_array($priceQuote->status, ['draft', 'sent'], true)) {
-            return redirect()->route('finance.price-quotes.show', $priceQuote)
+            return redirect()->route('finance.price-quotes.show', [$priceQuote, ...request()->only('return')])
                 ->with('error', 'لا يمكن تعديل عرض سعر في هذه الحالة.');
         }
 
@@ -320,7 +331,7 @@ class PriceQuoteController extends Controller
             'offer' => auth()->user()?->canOffer3d() ? ($validated['offer'] ?? null) : $priceQuote->offer,
         ]);
 
-        return redirect()->route('finance.price-quotes.show', $priceQuote)
+        return redirect()->route('finance.price-quotes.show', [$priceQuote, ...$request->only('return')])
             ->with('success', 'تم تحديث عرض السعر بنجاح');
     }
 
@@ -375,14 +386,22 @@ class PriceQuoteController extends Controller
     {
         $this->authorize('finance.price_quotes.delete');
         if (! in_array($priceQuote->status, ['draft', 'sent'], true)) {
-            return redirect()->route('finance.price-quotes.index')
+            return $this->backToList()
                 ->with('error', 'لا يمكن حذف عرض سعر في هذه الحالة.');
         }
 
         $priceQuote->delete();
 
-        return redirect()->route('finance.price-quotes.index')
+        return $this->backToList()
             ->with('success', 'تم حذف عرض السعر بنجاح');
+    }
+
+    /** من فتح العرض من «العقود» يرجع إليها لا إلى قائمة عروض السعر. */
+    private function backToList(): RedirectResponse
+    {
+        return request('return') === 'contracts'
+            ? redirect()->route('work.contracts.index', ['kind' => '3d'])
+            : redirect()->route('finance.price-quotes.index');
     }
 
     /**
@@ -631,7 +650,7 @@ class PriceQuoteController extends Controller
     private function quoteTexts(): array
     {
         $t = [];
-        foreach (['title', 'project_label', 'owner_label', 'area_label', 'description_title', 'works_3d_title', 'works_interior_title', 'scope_title', 'financial_title', 'cost_label', 'duration_prefix', 'duration_suffix', 'payment_title', 'notes_title', 'thanks', 'sign_left', 'sign_right'] as $k) {
+        foreach (['title', 'project_label', 'owner_label', 'area_label', 'description_title', 'works_3d_title', 'works_interior_title', 'scope_title', 'financial_title', 'cost_label', 'duration_prefix', 'duration_suffix', 'payment_title', 'notes_title', 'thanks', 'sign_left', 'sign_right', 'greeting', 'intro', 'components_title', 'drawing_line'] as $k) {
             $t[$k] = (string) \App\Models\ModuleSetting::get('quote3d.'.$k, '');
         }
 

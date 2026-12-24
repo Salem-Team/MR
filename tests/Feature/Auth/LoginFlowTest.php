@@ -180,6 +180,16 @@ final class LoginFlowTest extends TestCase
             return;
         }
 
+        // حساب العميل مقفول على صفحته: أي شاشة أخرى تحوّله إليها
+        if ($email === 'client@demo.com') {
+            $client = Client::create(['tenant_id' => 1, 'name' => 'Demo Client', 'email' => $email, 'phone' => '01000000001', 'status' => 'active']);
+            $this->app['auth']->forgetGuards(); // المستخدم يُقرأ من الجلسة كاملاً كما في الموقع
+            $this->get(route('dashboard'))->assertRedirect(route('clients.show', $client));
+            $this->get(route('clients.show', $client))->assertOk();
+
+            return;
+        }
+
         $this->get(route('dashboard'))->assertOk();
     }
 
@@ -330,6 +340,7 @@ final class LoginFlowTest extends TestCase
     public function newly_created_client_portal_user_can_login_and_access_dashboard(): void
     {
         $client = Client::create([
+            'tenant_id' => 1,
             'name' => 'Portal Client',
             'email' => 'new-client-auth@test.com',
             'phone' => '01000000000',
@@ -341,6 +352,12 @@ final class LoginFlowTest extends TestCase
         $this->postLogin('new-client-auth@test.com', 'secret12345')
             ->assertRedirectToRoute('dashboard');
 
-        $this->get(route('dashboard'))->assertOk();
+        $this->app['auth']->forgetGuards(); // المستخدم يُقرأ من الجلسة كاملاً كما في الموقع
+        // أول دخول: تغيير كلمة المرور إلزامي قبل أي صفحة
+        $this->get(route('dashboard'))->assertRedirect('/account/settings');
+        User::where('portal_client_id', $client->id)->firstOrFail()->forceFill(['must_change_password' => false])->save();
+        $this->app['auth']->forgetGuards();
+        $this->get(route('dashboard'))->assertRedirect(route('clients.show', $client));
+        $this->get(route('clients.show', $client))->assertOk();
     }
 }

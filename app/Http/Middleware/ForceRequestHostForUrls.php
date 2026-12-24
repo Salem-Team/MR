@@ -2,6 +2,7 @@
 
 namespace App\Http\Middleware;
 
+use App\Support\Platform\Tenancy;
 use Closure;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\URL;
@@ -26,6 +27,14 @@ class ForceRequestHostForUrls
             $portSegment = ($port && ! in_array((int) $port, [80, 443], true)) ? ':'.$port : '';
             $root = $scheme.'://'.$host.$portSegment;
             URL::forceRootUrl($root);
+
+            return $next($request);
+        }
+
+        // لوحة المستأجرين ومواقعهم: APP_URL هو موقع الشركة الأصلية، والمتصفح يرفض ملفات الواجهة من دومين آخر
+        if (Tenancy::hostType() !== Tenancy::HOST_DEFAULT) {
+            URL::forceRootUrl(config('platform.url_scheme').'://'.$request->getHttpHost());
+            URL::forceScheme(config('platform.url_scheme'));
 
             return $next($request);
         }

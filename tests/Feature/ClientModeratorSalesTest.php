@@ -10,6 +10,7 @@ use App\Models\Role;
 use App\Models\Tenant;
 use App\Models\User;
 use App\Notifications\SystemNotification;
+use App\Services\ClientWorkflowService;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Notification;
 use PHPUnit\Framework\Attributes\Test;
@@ -58,8 +59,13 @@ class ClientModeratorSalesTest extends TestCase
     #[Test]
     public function moderator_has_only_lead_permissions(): void
     {
+        // من يرى العملاء يرى كل المراحل ويضيف ملاحظة، ومرحلة البيانات مرحلته
+        $stages = ['clients.stage.data.act', 'clients.stage.data.rewind'];
+        foreach (array_keys(ClientWorkflowService::STAGES) as $stage) {
+            array_push($stages, "clients.stage.$stage.view", "clients.stage.$stage.note");
+        }
         $this->assertEqualsCanonicalizing(
-            ['dashboard.view', 'notifications.view', 'clients.view', 'clients.create', 'clients.edit', 'clients.history.view', 'leads.view', 'finance.figures.hidden'],
+            ['dashboard.view', 'notifications.view', 'clients.view', 'clients.create', 'clients.edit', 'clients.history.view', 'leads.view', 'finance.figures.hidden', ...$stages],
             Role::where('slug', 'moderator')->firstOrFail()->permissions()->pluck('slug')->all()
         );
         $client = $this->client();

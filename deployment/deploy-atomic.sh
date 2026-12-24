@@ -249,6 +249,9 @@ php artisan migrate --force --no-interaction
 log "artisan permissions:sync..."
 php artisan permissions:sync --no-interaction
 
+log "artisan tenants:update..."
+php artisan tenants:update --no-interaction || log "!! some tenants were not updated (listed above); fix, then rerun: php artisan tenants:update"
+
 log "artisan optimize:clear (release-scoped)..."
 php artisan optimize:clear
 

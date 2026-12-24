@@ -780,7 +780,7 @@ Route::middleware(['auth:web', 'ensure.user.active'])->group(function () {
 
     // Clients
     // Old /clients links (bookmarks, saved notifications).
-    Route::get('clients/{path?}', fn (\Illuminate\Http\Request $request,string $path = '') => redirect()->to(
+    Route::get('clients/{path?}', fn (\Illuminate\Http\Request $request, string $path = '') => redirect()->to(
         url(rtrim("leads/{$path}", '/')).($request->getQueryString() ? '?'.$request->getQueryString() : '')
     ))->where('path', '.*');
 
@@ -818,6 +818,11 @@ Route::middleware(['auth:web', 'ensure.user.active'])->group(function () {
             ->name('workflow.visit-location')->middleware('can:viewAny,App\Models\Client');
         Route::post('/{client}/workflow/visit-fee', [ClientController::class, 'recordVisitFee'])
             ->name('workflow.visit-fee')->middleware('can:viewAny,App\Models\Client');
+        Route::controller(\App\Http\Controllers\InspectionCardController::class)->middleware('can:viewAny,App\Models\Client')->group(function () {
+            Route::get('/{client}/inspection-card', 'show')->name('inspection-card.show');
+            Route::post('/{client}/inspection-card', 'save')->name('inspection-card.save');
+            Route::get('/{client}/inspection-card/pdf', 'pdf')->name('inspection-card.pdf');
+        });
         Route::post('/{client}/workflow/price3d', [ClientController::class, 'recordPrice3d'])
             ->name('workflow.price3d')->middleware('can:viewAny,App\Models\Client');
         Route::post('/{client}/workflow/price3d-paid', [ClientController::class, 'payPrice3d'])
@@ -934,6 +939,14 @@ Route::middleware(['auth:web', 'ensure.user.active'])->group(function () {
         // Contracts
         Route::get('contracts/export', [ContractController::class, 'export'])->name('contracts.export')->middleware('can:work.contracts.export');
         Route::resource('contracts', ContractController::class)->middleware('can:work.contracts.view');
+        Route::controller(\App\Http\Controllers\Work\BoqContractController::class)->prefix('contracts/{contract}/boq-document')->name('contracts.boq-document.')->group(function () {
+            Route::get('/', 'show')->name('show')->middleware('can:work.contracts.view');
+            Route::get('/preview', 'preview')->name('preview')->middleware('can:work.contracts.view');
+            Route::get('/pdf', 'pdf')->name('pdf')->middleware('can:work.contracts.view');
+            Route::put('/', 'update')->name('update')->middleware('can:work.contracts.edit');
+            Route::put('/template', 'template')->name('template')->middleware(['can:work.contracts.edit', 'can:settings.system.edit']);
+            Route::post('/client-document', 'storeClientDocument')->name('client-document')->middleware('can:work.contracts.edit');
+        });
         // Specific contract actions should follow the resource if they are not covered, but resource covers index, create, store, show, edit, update, destroy
         // We need to apply more granular middleware to specific resource actions if we want, but let's at least protect the base.
         // For resource, we can pass an array of middleware
@@ -1166,7 +1179,7 @@ Route::middleware(['auth:web', 'ensure.user.active'])->group(function () {
         Route::match(['get', 'post'], 'attendance/export', [AttendanceController::class, 'export'])->name('attendance.export')->middleware('can:hr.attendance.view');
         Route::get('attendance/live-map', [AttendanceController::class, 'liveMap'])->name('attendance.live-map')->middleware('can:hr.attendance.view');
         Route::get('attendance/live-map-data', [AttendanceController::class, 'liveMapData'])->name('attendance.live-map-data')->middleware('can:hr.attendance.view');
-        Route::resource('attendance', AttendanceController::class)->middleware('can:hr.attendance.view');
+        Route::resource('attendance', AttendanceController::class)->whereNumber('attendance')->middleware('can:hr.attendance.view');
 
         // Attendance Correction Requests
         Route::get('attendance/correction-requests', [AttendanceController::class, 'correctionRequests'])->name('attendance.correction-requests')->middleware('can:hr.attendance.edit');
@@ -1192,7 +1205,7 @@ Route::middleware(['auth:web', 'ensure.user.active'])->group(function () {
         Route::get('appreciations/{appreciation}/download-certificate', [AppreciationController::class, 'downloadCertificate'])->name('appreciations.download-certificate')->middleware('can:hr.appreciations.view');
 
         // Permission Requests
-        Route::resource('permission-requests', PermissionRequestController::class)->middleware('can:hr.permission_requests.view');
+        Route::resource('permission-requests', PermissionRequestController::class)->whereNumber('permission_request')->middleware('can:hr.permission_requests.view');
         Route::post('permission-requests/{permissionRequest}/approve', [PermissionRequestController::class, 'approve'])->name('permission-requests.approve')->middleware('can:hr.permission_requests.approve');
         Route::post('permission-requests/{permissionRequest}/reject', [PermissionRequestController::class, 'reject'])->name('permission-requests.reject')->middleware('can:hr.permission_requests.approve');
         Route::post('permission-requests/{permissionRequest}/cancel', [PermissionRequestController::class, 'cancel'])->name('permission-requests.cancel')->middleware('can:hr.permission_requests.view');
@@ -1232,7 +1245,6 @@ Route::middleware(['auth:web', 'ensure.user.active'])->group(function () {
         Route::post('salaries/calculate-preview', [SalaryController::class, 'calculatePreview'])->name('salaries.calculate-preview')->middleware('can:hr.salaries.create');
         Route::post('salaries/calculate', [SalaryController::class, 'calculate'])->name('salaries.calculate')->middleware('can:hr.salaries.create');
         Route::post('salaries/bulk-calculate', [SalaryController::class, 'bulkCalculate'])->name('salaries.bulk-calculate')->middleware('can:hr.salaries.create');
-        Route::get('salaries/statistics', [SalaryController::class, 'statistics'])->name('salaries.statistics')->middleware('can:hr.salaries.view');
         Route::get('salaries/user/{user}/history', [SalaryController::class, 'userHistory'])->name('salaries.user-history')->middleware('can:hr.salaries.view');
         Route::get('salaries/department/{department}/summary', [SalaryController::class, 'departmentSummary'])->name('salaries.department-summary')->middleware('can:hr.salaries.view_all');
         Route::post('salaries/bulk-approve', [SalaryController::class, 'bulkApprove'])->name('salaries.bulk-approve')->middleware('can:hr.salaries.approve');

@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Contracts\StockAvailability;
+use App\Imports\ClientsImport;
 use App\Models\Concerns\BelongsToTenant;
 use App\Models\Finance\ChartOfAccount;
 use App\Services\ClientWorkflowService;
@@ -64,6 +65,14 @@ class Client extends Model
         'unit_finishing',
         'unit_area',
     ];
+
+    /** حساب العميل لا تصله المعلومات الداخلية مع أي صفحة تُحمّل العميل كعلاقة. */
+    public function getHidden()
+    {
+        return auth()->user()?->isPortalClient()
+            ? [...parent::getHidden(), 'notes', 'priority', 'loss_reason', 'lead_sub_status_id', 'assigned_to']
+            : parent::getHidden();
+    }
 
     protected function casts(): array
     {
@@ -171,6 +180,13 @@ class Client extends Model
             }
             if ($from === 'done' && ! ModuleSetting::get('crm.allow_leave_done')) {
                 throw ValidationException::withMessages(['lead_status_id' => 'لا يمكن نقل عميل بعد إتمام الصفقة (حسب إعدادات إدارة العملاء)']);
+            }
+        });
+
+        // اسم دخول البوابة يتبع بريد العميل، أو هاتفه إن لم يكن له بريد
+        static::updating(function (Client $client) {
+            if ($client->isDirty(['email', 'phone']) && $user = $client->portalUser()) {
+                $user->forceFill(['email' => $client->portalLogin($user), 'portal_client_id' => $client->id])->save();
             }
         });
 
@@ -612,9 +628,41 @@ class Client extends Model
         });
     }
 
+    /** حساب بوابة هذا العميل؛ الحسابات الأقدم من portal_client_id مربوطة بالبريد. */
+    public function portalUser(): ?User
+    {
+        $email = mb_strtolower(trim((string) $this->getOriginal('email')));
+
+        return User::query()->where('role', 'client')
+            ->where(fn ($q) => $q->where('portal_client_id', $this->id)
+                ->when($email !== '', fn ($q) => $q->orWhere(fn ($o) => $o->whereNull('portal_client_id')->whereRaw('LOWER(email) = ?', [$email]))))
+            ->orderByDesc('portal_client_id')
+            ->first();
+    }
+
+    /** اسم الدخول المستحق لهذا العميل، ويُرفض إن كان ناقصاً أو يخص حساباً آخر. */
+    public function portalLogin(?User $current = null): string
+    {
+        $field = filled($this->email) ? 'email' : 'phone';
+        $login = $field === 'email' ? User::normalizeLogin($this->email) : ClientsImport::phone($this->phone);
+        if ($login === null) {
+            throw ValidationException::withMessages(['phone' => 'اكتب رقم هاتف صحيح أو بريداً إلكترونياً لحساب دخول العميل']);
+        }
+        if (User::withTrashed()->where('email', $login)->when($current, fn ($q) => $q->whereKeyNot($current->id))->exists()) {
+            throw ValidationException::withMessages([$field => $field === 'email'
+                ? 'يوجد مستخدم مسجّل بهذا البريد — استخدم بريداً مختلفاً أو اربط حساباً موجوداً من إدارة المستخدمين.'
+                : 'رقم الهاتف مستخدم في حساب دخول آخر — استخدم رقماً مختلفاً أو أضف بريداً إلكترونياً.']);
+        }
+
+        return $login;
+    }
+
     public function scopeVisibleTo(Builder $query, User $user): Builder
     {
         if ($user->isPortalClient()) {
+            if ($user->portal_client_id) {
+                return $query->where('clients.id', $user->portal_client_id);
+            }
             $email = mb_strtolower(trim((string) $user->email));
 
             return $email === '' ? $query->whereRaw('1 = 0') : $query->whereRaw('LOWER(clients.email) = ?', [$email]);

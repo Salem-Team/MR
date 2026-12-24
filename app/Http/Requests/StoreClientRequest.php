@@ -38,7 +38,7 @@ class StoreClientRequest extends BaseFormRequest
     public function rules(): array
     {
         $emailRules = [
-            $this->boolean('create_portal_account') ? 'required' : 'nullable',
+            'nullable',
             'email',
             'max:255',
             Rule::unique('clients', 'email'),
@@ -101,7 +101,6 @@ class StoreClientRequest extends BaseFormRequest
             'unit_finishing.required' => 'حالة الوحدة مطلوبة',
             'unit_area.required' => 'مساحة الوحدة مطلوبة',
             'name.required' => 'اسم العميل مطلوب',
-            'email.required' => 'البريد الإلكتروني مطلوب',
             'email.email' => 'البريد الإلكتروني غير صحيح',
             'email.unique' => 'هذا البريد مستخدم بالفعل (عميل أو مستخدم)',
             'status.required' => 'حالة العميل مطلوبة',

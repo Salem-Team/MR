@@ -247,9 +247,6 @@ const emptyQuotesDescription = computed(() =>
               <div class="text-h6 font-weight-bold">
                 عروض الأسعار (عرض سعر تفصيلي)
               </div>
-              <div class="text-caption text-medium-emphasis">
-                دمج التقديرات والمقترحات — جدول بنود وضرائب اختيارية
-              </div>
             </div>
             <VBtn
               v-if="canCreate"

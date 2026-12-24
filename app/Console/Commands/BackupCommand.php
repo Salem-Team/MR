@@ -141,7 +141,17 @@ class BackupCommand extends Command
             return true;
         }
         $dest = $dir.DIRECTORY_SEPARATOR.'storage_app';
-        File::copyDirectory($appPath, $dest);
+        // The backups live inside storage/app: copying them too would copy the backup into itself.
+        $backups = realpath((string) config('backup.path', storage_path('app/backups')));
+        File::ensureDirectoryExists($dest);
+        foreach (File::directories($appPath) as $source) {
+            if (realpath($source) !== $backups) {
+                File::copyDirectory($source, $dest.DIRECTORY_SEPARATOR.basename($source));
+            }
+        }
+        foreach (File::files($appPath, true) as $file) {
+            File::copy($file->getPathname(), $dest.DIRECTORY_SEPARATOR.$file->getFilename());
+        }
 
         return true;
     }

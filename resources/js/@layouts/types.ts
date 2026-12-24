@@ -90,6 +90,8 @@ export interface NavGroup extends Partial<AclProperties> {
   icon?: unknown
   badgeContent?: string
   badgeClass?: string
+  // صفحة تُفتح عند فتح المجموعة
+  to?: string
   children: (NavLink | NavGroup)[]
   disable?: boolean
 }

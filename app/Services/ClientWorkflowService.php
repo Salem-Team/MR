@@ -78,7 +78,7 @@ class ClientWorkflowService
     }
 
     /**
-     * يُنهي المرحلة المفتوحة ويفتح التالية. $stage اختياري: لو المرحلة المفتوحة غيره (ضغطة مكررة) لا يحدث شيء. $meta تُدمج في الصف المفتوح قبل فحص الشروط.
+     * يُنهي المرحلة المفتوحة ويفتح التالية. $stage اختياري: لو سبق إنهاؤها (ضغطة مكررة) لا يحدث شيء، ولو لم يصلها الدور تُرفض. $meta تُدمج في الصف المفتوح قبل فحص الشروط.
      */
     public function complete(Client $c, User $by, ?string $stage = null, array $meta = []): ?ClientAssignment
     {
@@ -86,6 +86,12 @@ class ClientWorkflowService
             $this->lockClient($c);
             $open = $this->lockOpen($c);
             if (! $open || ($stage !== null && $open->stage !== $stage)) {
+                $order = array_keys(WorkflowStage::allFor($c->tenant_id));
+                $passed = $open && array_search($stage, $order, true) < array_search($open->stage, $order, true);
+                if ($stage !== null && ! $passed && ! $c->assignments()->where('stage', $stage)->whereNotNull('completed_at')->exists()) {
+                    throw ValidationException::withMessages(['stage' => 'هذه المرحلة ليست مفتوحة الآن، حدّث الصفحة']);
+                }
+
                 return null;
             }
             $this->authorize($open, $by);

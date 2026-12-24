@@ -404,15 +404,9 @@ class CreditNoteController extends Controller
     {
         $creditNote->loadMissing('client:id,email');
         $clientEmail = strtolower((string) ($creditNote->client?->email ?? ''));
-        if ($clientEmail === '') {
-            return 0;
-        }
-
-        $users = User::query()
-            ->where('email', $clientEmail)
-            ->whereIn('role', ['client', 'partner'])
-            ->get();
-        if ($users->isEmpty()) {
+        $portalUser = $creditNote->client?->portalUser();
+        $users = $portalUser ? collect([$portalUser]) : collect();
+        if ($users->isEmpty() && $clientEmail !== '') {
             $users = User::query()
                 ->whereRaw('LOWER(email) = ?', [$clientEmail])
                 ->whereIn('role', ['client', 'partner'])

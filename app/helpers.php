@@ -196,7 +196,9 @@ if (! function_exists('system_datetime')) {
         }
 
         try {
-            $d = $value instanceof CarbonInterface ? $value : \Carbon\Carbon::parse((string) $value)->timezone(date_default_timezone_get()); // ISO من Eloquent يصل بتوقيت UTC
+            $d = $value instanceof CarbonInterface ? $value : \Carbon\Carbon::parse((string) $value);
+            // JSON يحوّل تواريخ الموديلات إلى UTC (…Z)؛ العرض بتوقيت النظام
+            $d = $d->copy()->setTimezone(config('app.timezone'));
 
             return system_date($d).' '.system_time_12($d);
         } catch (\Throwable) {

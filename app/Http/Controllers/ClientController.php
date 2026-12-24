@@ -168,7 +168,7 @@ class ClientController extends Controller
 
         $success = 'تم إنشاء العميل بنجاح.';
         if ($request->boolean('create_portal_account')) {
-            $success .= ' تم تفعيل حساب الدخول للبوابة بنفس البريد وكلمة المرور التي أدخلتها.';
+            $success .= ' تم تفعيل حساب الدخول للبوابة باسم الدخول: '.$client->portalUser()?->email.'.';
         }
 
         $redirect = redirect()
@@ -180,7 +180,7 @@ class ClientController extends Controller
             && $plainPortalPassword !== ''
             && $this->userMayViewClientPortalCredentials($request->user())) {
             $redirect->with('portal_credentials', [
-                'email' => (string) $client->email,
+                'email' => $client->portalUser()->email,
                 'has_password' => true,
             ]);
         }
@@ -198,7 +198,7 @@ class ClientController extends Controller
         $user = $request->user();
         $blind = (bool) $user?->isMoneyBlind(); // الأدوار العمياء مالياً: لا أرقام ولا مفاتيح مالية في الـprops
 
-        $hiddenFileTypes = ClientDocument::hiddenTypesFor($user);
+        $hiddenFileTypes = ClientDocument::hiddenTypesFor($user, $client);
         $client->loadCount([
             'projects',
             ...($blind ? [] : ['invoices', 'contracts']),
@@ -331,10 +331,11 @@ class ClientController extends Controller
 
         $canPriceQuotes = (bool) $user?->can('finance.price_quotes.view');
         $canEstimates = ! $blind && $user?->can('finance.estimates.view');
+        $canBoq = ! $blind && $user?->canBoq();
         $canDeals = ! $blind && $user?->can('crm.deals.view');
         $extraProps = $blind
             ? ($canPriceQuotes ? ['can_price_quotes' => true] : [])
-            : ['can_price_quotes' => $canPriceQuotes, 'can_estimates' => (bool) $canEstimates, 'can_deals' => (bool) $canDeals];
+            : ['can_price_quotes' => $canPriceQuotes, 'can_estimates' => $canEstimates || $canBoq, 'can_deals' => (bool) $canDeals];
         $extraStats = [];
 
         if ($canDeals) {
@@ -365,9 +366,20 @@ class ClientController extends Controller
             ]);
         }
 
-        if ($canEstimates) {
-            $extraStats['estimates_count'] = $client->estimates()->count();
-            $extraProps['estimates'] = $client->estimates()->latest()->limit(50)->get()->map(fn ($e) => [
+        if ($canEstimates || $canBoq) {
+            // مقايسة رحلة العميل (client_boqs) أولًا ثم مقايسات المالية القديمة
+            $boq = $canBoq ? $client->boq()->with('items')->first() : null;
+            $extraStats['estimates_count'] = ($canEstimates ? $client->estimates()->count() : 0) + ($boq ? 1 : 0);
+            $extraProps['estimates'] = collect($boq ? [[
+                'id' => $boq->id,
+                'number' => $boq->number,
+                'status' => $boq->status,
+                'status_label' => $boq->status === 'issued' ? 'نهائية' : 'مبدئية',
+                'total' => $boq->totals()['total'],
+                'currency' => 'EGP',
+                'created_at' => $boq->created_at?->toIso8601String(),
+                'url' => route('clients.boq.show', $client),
+            ]] : [])->concat(! $canEstimates ? [] : $client->estimates()->latest()->limit(50)->get()->map(fn ($e) => [
                 'id' => $e->id,
                 'number' => $e->estimate_number,
                 'status' => $e->status,
@@ -375,7 +387,7 @@ class ClientController extends Controller
                 'currency' => $e->currency,
                 'created_at' => $e->created_at?->toIso8601String(),
                 'url' => route('finance.estimates.show', $e->id),
-            ]);
+            ]));
         }
 
         $stats = [
@@ -441,6 +453,8 @@ class ClientController extends Controller
                 'updated_at' => $client->updated_at,
                 'signed' => $client->isSigned(),
                 'read_only' => $client->isReadOnlyFor($request->user()),
+                // ملاحظات ومعلومات داخلية لا تُرسل لحساب العميل
+                ...($user->isPortalClient() ? ['notes' => null, 'priority' => null, 'loss_reason' => null, 'lead_sub_status' => null, 'assigned_to' => null, 'assignee_name' => null, 'helper_ids' => [], 'helper_names' => [], 'creator_name' => null, 'qualifier_name' => null] : []),
             ],
             'portal_credentials_view' => $this->portalCredentialsViewPayload($client),
             'edit_form' => $request->boolean('edit') && Gate::allows('update', $client) ? $this->editFormPayload($client) : null,
@@ -472,6 +486,7 @@ class ClientController extends Controller
             'can_manage_workflow' => (bool) $user->isSuperAdminOrAdmin(),
             'can_start_journey' => $user->isSuperAdminOrAdmin() && ! $client->assignments()->exists(),
             'sales_owners' => Gate::allows('update', $client) ? $this->salesOwners($client) : [],
+            ...($user->isPortalClient() ? ['note_history' => [], 'activities' => [], 'sales_owners' => []] : []),
             ...$extraProps,
         ]);
     }
@@ -532,13 +547,9 @@ class ClientController extends Controller
         unset($validated['helper_ids']);
 
         DB::transaction(function () use ($client, $validated, $helperIds) {
-            $previousEmailLower = strtolower(trim((string) $client->email));
             $previousAssignee = $client->assigned_to;
             $client->update($validated);
             $this->syncAssignees($client, $helperIds, $previousAssignee);
-            if ($client->wasChanged('email')) {
-                $this->syncPortalUserEmailForClient($previousEmailLower, (string) $client->email);
-            }
             ClientActivity::log($client->id, auth()->id(), 'client_updated', 'تم تحديث بيانات العميل');
             if ($client->wasChanged('follow_up_at')) {
                 $msg = $client->follow_up_at
@@ -550,8 +561,18 @@ class ClientController extends Controller
         });
 
         DB::transaction(function () use ($client, $portalPassword, $portalForcePasswordChange, &$portalUpdated, &$portalPasswordUpdated): void {
-            $portalUser = $this->findPortalUserByEmailLower(strtolower(trim((string) $client->email)));
+            $hasPassword = is_string($portalPassword) && $portalPassword !== '';
+            if ($hasPassword) {
+                abort_unless($this->userMayViewClientPortalCredentials(), 403);
+            }
+            $portalUser = $client->portalUser();
             if ($portalUser === null) {
+                if ($hasPassword) {
+                    app(ClientPortalAccountService::class)->provision($client, $portalPassword, auth()->id(), $portalForcePasswordChange ?? true);
+                    ClientActivity::log($client->id, auth()->id(), 'client_portal_created', 'تم إنشاء حساب دخول للعميل');
+                    $portalUpdated = $portalPasswordUpdated = true;
+                }
+
                 return;
             }
 
@@ -559,6 +580,7 @@ class ClientController extends Controller
             if (is_string($portalPassword) && $portalPassword !== '') {
                 $portalPatch['password'] = Hash::make($portalPassword);
                 $portalPatch['portal_password_recoverable'] = $portalPassword;
+                $portalForcePasswordChange ??= true;
                 $portalPasswordUpdated = true;
             }
             if ($portalForcePasswordChange !== null) {
@@ -740,6 +762,10 @@ class ClientController extends Controller
 
         $meta = ($data['stage'] ?? 'booking') === 'booking' && ! empty($data['visit_at']) ? ['visit_at' => $data['visit_at']] : [];
         $workflow->complete($client, auth()->user(), $data['stage'] ?? null, $meta);
+        if ($openStage === 'visit') {
+            // بعد الرد: التوليد قد يأخذ دقيقة فلا ينتظره المهندس
+            defer(fn () => app(\App\Services\InspectionCardService::class)->generateQuietly($client, $request->user()));
+        }
         if ($openStage === 'booking' && ! empty($data['visit_location'])) {
             $client->update(['visit_location' => $data['visit_location']]);
         }
@@ -1084,6 +1110,9 @@ class ClientController extends Controller
             'paid' => ! empty($m['paid_at']),
             'amount' => ! $user->isMoneyBlind() && isset($m['price_amount']) ? (float) $m['price_amount'] : null,
             'can_record' => $isOpen && empty($m['paid_at']) && $workflow->mayConfirmVisitFee($user),
+            // عرض الـ3D هو عرض السعر الذي يحمل محتوى التصميم (offer)
+            'quote_id' => $user->hasPermission('finance.price_quotes.view') ? $client->priceQuotes()->whereNotNull('offer')->latest('id')->value('id') : null,
+            'can_create_quote' => $user->hasPermission('finance.price_quotes.create') && $user->canOffer3d(),
         ];
     }
 
@@ -1180,7 +1209,13 @@ class ClientController extends Controller
             $isStageFile = true;
         }
         if ($isStageFile) {
-            $this->authorizeStage(array_search($request->input('file_type'), ClientWorkflowService::LABELS, true) ?: null, 'act');
+            $stage = array_search($request->input('file_type'), ClientWorkflowService::LABELS, true) ?: null;
+            // ملف مرحلة مدموجة: صلاحية المرحلة التي استقبلتها هي المطلوبة
+            $all = WorkflowStage::allFor($client->tenant_id);
+            while ($stage && ($next = $all[$stage]['merged_into'] ?? null)) {
+                $stage = $next;
+            }
+            $this->authorizeStage($stage, 'act');
             $this->authorizeStageOutputs($client, $request->input('file_type'));
         }
         // ملفات تبويب «متطلبات العميل» (فيديو/كروكي/صور/2d/3d)
@@ -1725,39 +1760,6 @@ class ClientController extends Controller
         return app(\App\Http\Controllers\ImportTemplateController::class)->clientsTemplate();
     }
 
-    private function syncPortalUserEmailForClient(string $previousEmailLower, string $newEmail): void
-    {
-        if ($previousEmailLower === '' || strtolower(trim($newEmail)) === $previousEmailLower) {
-            return;
-        }
-        $portal = $this->findPortalUserByEmailLower($previousEmailLower);
-        if ($portal !== null) {
-            $portal->update(['email' => strtolower(trim($newEmail))]);
-        }
-    }
-
-    private function findPortalUserByEmailLower(string $emailLower): ?User
-    {
-        if ($emailLower === '') {
-            return null;
-        }
-
-        $user = User::query()
-            ->where('role', 'client')
-            ->whereNull('deleted_at')
-            ->where('email', $emailLower)
-            ->first();
-        if ($user instanceof User) {
-            return $user;
-        }
-
-        return User::query()
-            ->where('role', 'client')
-            ->whereNull('deleted_at')
-            ->whereRaw('LOWER(email) = ?', [$emailLower])
-            ->first();
-    }
-
     /**
      * جلب كلمة مرور بوابة العميل (JSON) — لمن يملك clients.copy_portal_credentials فقط؛ لا تُضمَّن في صفحة Inertia.
      */
@@ -1783,13 +1785,9 @@ class ClientController extends Controller
         if (! $this->userMayViewClientPortalCredentials()) {
             return null;
         }
-        $emailLower = strtolower(trim((string) $client->email));
-        if ($emailLower === '') {
-            return null;
-        }
-        $portalUser = $this->findPortalUserByEmailLower($emailLower);
+        $portalUser = $client->portalUser();
         if ($portalUser === null) {
-            return [
+            return blank($client->email) ? null : [
                 'email' => (string) $client->email,
                 'has_password' => false,
                 'portal_linked' => false,
@@ -1808,11 +1806,7 @@ class ClientController extends Controller
 
     private function resolvePortalPlainPassword(Client $client): ?string
     {
-        $emailLower = strtolower(trim((string) $client->email));
-        if ($emailLower === '') {
-            return null;
-        }
-        $portalUser = $this->findPortalUserByEmailLower($emailLower);
+        $portalUser = $client->portalUser();
         if ($portalUser === null) {
             return null;
         }

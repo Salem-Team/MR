@@ -1,3 +1,5 @@
+import { tenantDeniesPermission } from '@/utils/tenantModules'
+
 /** Normalized role slug (lowercase) for permission list checks */
 export function normalizeRole(r: string | undefined): string {
   return (r ?? '').toString().trim().toLowerCase()
@@ -104,6 +106,8 @@ type Userish = {
 export function userHasImplicitPermissionGrant(user: Userish, slug: string): boolean {
   if (!slug)
     return true
+  if (tenantDeniesPermission(slug))
+    return false
   if (authUserIsSuperAdmin(user))
     return true
   if (!userHasUnrestrictedUiAccess(user))

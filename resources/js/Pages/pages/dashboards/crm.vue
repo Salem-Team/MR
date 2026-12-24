@@ -4,6 +4,7 @@ import { computed, defineAsyncComponent, onMounted, onUnmounted, ref, watch } fr
 import MoreBtn from '@core/components/MoreBtn.vue'
 import { usePerformance } from '@/composables/usePerformance'
 import { safeRoute } from '@/utils/route'
+import { tenantDeniesPath } from '@/utils/tenantModules'
 import { navigateExportUrl } from '@/utils/listExport'
 import { useDashboardStore } from '@/stores/dashboardStore'
 import { usePermission } from '@/composables/usePermission'
@@ -562,7 +563,10 @@ const quickActions = computed(() => {
   return actions
 })
 
-const enabledModules = computed(() => props.enabledModules ?? [])
+const enabledModules = computed(() => (props.enabledModules ?? []).filter(mod => !mod.route || !tenantDeniesPath(safeRoute(mod.route))))
+/** موديولات قد لا يشملها اشتراك المستأجر */
+const hasAttendance = !tenantDeniesPath('/hr/attendance')
+const hasReports = !tenantDeniesPath('/reports')
 
 const activityMoreList = [
   { title: 'تحديث', value: 'refresh' },
@@ -1007,7 +1011,7 @@ watch(() => [dashboardStore.startDate, dashboardStore.endDate], ([start, end]) =
             <VIcon icon="tabler-list" start size="18" />
             مهامي
           </VBtn>
-          <VBtn variant="tonal" size="small" color="info" @click="router.visit('/hr/leaves')">
+          <VBtn v-if="hasAttendance" variant="tonal" size="small" color="info" @click="router.visit('/hr/leaves')">
             <VIcon icon="tabler-calendar" start size="18" />
             إجازاتي
           </VBtn>
@@ -1099,7 +1103,7 @@ watch(() => [dashboardStore.startDate, dashboardStore.endDate], ([start, end]) =
             <VIcon icon="tabler-file-invoice" start size="18" />
             الفواتير
           </VBtn>
-          <VBtn variant="tonal" size="small" @click="router.visit('/reports')">
+          <VBtn v-if="hasReports" variant="tonal" size="small" @click="router.visit('/reports')">
             <VIcon icon="tabler-report" start size="18" />
             التقارير
           </VBtn>
@@ -1128,7 +1132,7 @@ watch(() => [dashboardStore.startDate, dashboardStore.endDate], ([start, end]) =
             <VIcon icon="tabler-file-text" start size="18" />
             العقود
           </VBtn>
-          <VBtn variant="tonal" size="small" @click="router.visit('/reports')">
+          <VBtn v-if="hasReports" variant="tonal" size="small" @click="router.visit('/reports')">
             <VIcon icon="tabler-report" start size="18" />
             التقارير
           </VBtn>
@@ -1138,7 +1142,7 @@ watch(() => [dashboardStore.startDate, dashboardStore.endDate], ([start, end]) =
 
     <!-- تسجيل الحضور والانصراف — أول عنصر للموظف لسهولة الوصول يومياً -->
     <VCard
-      v-if="props.canRecordAttendance"
+      v-if="hasAttendance && props.canRecordAttendance"
       class="mb-4 mb-sm-6 attendance-dashboard-card"
       variant="tonal"
       color="primary"
@@ -1271,7 +1275,7 @@ watch(() => [dashboardStore.startDate, dashboardStore.endDate], ([start, end]) =
 
     <!-- ملخص الحضور اليوم (مستوى الشركة) — للمستخدمين بصلاحية hr.attendance.view -->
     <VCard
-      v-if="props.canViewAttendanceSummary && effectiveAttendanceSummaryToday"
+      v-if="hasAttendance && props.canViewAttendanceSummary && effectiveAttendanceSummaryToday"
       class="mb-4 mb-sm-6 attendance-summary-card"
       variant="outlined"
       elevation="0"

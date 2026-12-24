@@ -21,14 +21,15 @@ async function run() {
 </script>
 
 <template>
-  <div class="d-inline-flex flex-nowrap" @click.stop>
-    <VBtn v-if="view" icon variant="text" size="44" :href="view" @click.exact.prevent="router.visit(view)" :aria-label="`عرض ${name}`" title="عرض">
+  <div class="row-actions" @click.stop>
+    <slot />
+    <VBtn v-if="view" icon variant="text" color="secondary" size="small" :href="view" @click.exact.prevent="router.visit(view)" :aria-label="`عرض ${name}`" title="عرض">
       <VIcon icon="tabler-eye" size="20" />
     </VBtn>
-    <VBtn v-if="edit" icon variant="text" size="44" :href="edit" @click.exact.prevent="router.visit(edit)" :aria-label="`تعديل ${name}`" title="تعديل">
+    <VBtn v-if="edit" icon variant="text" color="secondary" size="small" :href="edit" @click.exact.prevent="router.visit(edit)" :aria-label="`تعديل ${name}`" title="تعديل">
       <VIcon icon="tabler-edit" size="20" />
     </VBtn>
-    <VBtn v-if="remove" icon variant="text" size="44" color="error" :aria-label="`${remove.label ?? 'حذف'} ${name}`" :title="remove.label ?? 'حذف'" @click="run">
+    <VBtn v-if="remove" icon variant="text" size="small" color="error" :aria-label="`${remove.label ?? 'حذف'} ${name}`" :title="remove.label ?? 'حذف'" @click="run">
       <VIcon :icon="remove.icon ?? 'tabler-trash'" size="20" />
     </VBtn>
   </div>

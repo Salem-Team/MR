@@ -239,12 +239,9 @@ class ReportService
         // تاريخان صريحان لهما الأولوية على الفترة
         if (! $startDate || ! $endDate) {
             $period = $period ?? FiscalPeriod::getCurrentPeriod();
-            $startDate = $period?->start_date;
-            $endDate = $period?->end_date;
-        }
-
-        if (! $startDate || ! $endDate) {
-            throw new \Exception('يجب تحديد فترة محاسبية أو نطاق تاريخ');
+            // شركة لم تُنشئ فترات محاسبية بعد: الشهر الحالي
+            $startDate = $period?->start_date ?? now()->startOfMonth();
+            $endDate = $period?->end_date ?? now()->endOfMonth();
         }
 
         $inIncome = fn ($q) => $q->whereNull('statement_impact')->orWhere('statement_impact', '!=', 'equity_changes');
@@ -416,12 +413,9 @@ class ReportService
         // تاريخان صريحان لهما الأولوية على الفترة
         if (! $startDate || ! $endDate) {
             $period = $period ?? FiscalPeriod::getCurrentPeriod();
-            $startDate = $period?->start_date;
-            $endDate = $period?->end_date;
-        }
-
-        if (! $startDate || ! $endDate) {
-            throw new \Exception('يجب تحديد فترة محاسبية أو نطاق تاريخ');
+            // شركة لم تُنشئ فترات محاسبية بعد: الشهر الحالي
+            $startDate = $period?->start_date ?? now()->startOfMonth();
+            $endDate = $period?->end_date ?? now()->endOfMonth();
         }
 
         // Investing Activities
@@ -1037,7 +1031,7 @@ class ReportService
             ];
         }
 
-        throw new \Exception('يجب تحديد فترة محاسبية أو نطاق تاريخ');
+        return [null, now()->startOfMonth(), now()->endOfMonth()];
     }
 
     /**

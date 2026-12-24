@@ -2,6 +2,7 @@
 
 namespace App\Http\Middleware;
 
+use App\Support\Platform\Tenancy;
 use Closure;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Auth\AuthenticationException;
@@ -29,7 +30,7 @@ class RequirePermission
         }
 
         // Align with User::hasPermission / Gate::before (defense in depth for route middleware)
-        if ($request->user()->isSuperAdmin()) {
+        if ($request->user()->isSuperAdmin() && ! Tenancy::deniesPermission($permission)) {
             return $next($request);
         }
 

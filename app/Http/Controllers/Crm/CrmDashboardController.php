@@ -6,8 +6,10 @@ use App\Http\Controllers\Controller;
 use App\Models\Branch;
 use App\Models\Client;
 use App\Models\ClientDocument;
+use App\Models\Contract;
 use App\Models\CrmOption;
 use App\Models\Deal;
+use App\Models\Finance\PriceQuote;
 use App\Models\LeadStatus;
 use App\Models\User;
 use App\Services\ClientService;
@@ -176,6 +178,8 @@ class CrmDashboardController extends Controller
                 'date' => $d->created_at?->toDateString(),
             ]);
 
+        $contracts = $this->contractsSummary($user, $clientsQ, $blind);
+
         if ($blind) {
             $deals = array_merge($deals, ['open_value' => null, 'won_value' => null, 'won_month_value' => null]);
             $stages = $stages->map(fn ($s) => array_merge($s, ['value' => null]));
@@ -183,11 +187,51 @@ class CrmDashboardController extends Controller
             $branches = $branches->map(fn ($b) => array_merge($b, ['won_value' => null]));
         }
 
-        return Inertia::render('Crm/Dashboard', array_merge(compact('deals', 'clients', 'stages', 'byLeadStatus', 'bySource', 'team', 'branches', 'trend', 'closingSoon', 'latestDocuments'), [
+        return Inertia::render('Crm/Dashboard', array_merge(compact('deals', 'clients', 'stages', 'byLeadStatus', 'bySource', 'team', 'branches', 'trend', 'closingSoon', 'latestDocuments', 'contracts'), [
             'filters' => ['branch_id' => $branchId, 'created' => $created, 'source' => $source, 'lead_status_id' => $statusId, 'grain' => $grain],
             'sourceOptions' => CrmOption::names('lead_source'),
             'statusOptions' => $statuses->where('is_active', true)->map(fn (LeadStatus $s) => ['id' => $s->id, 'name' => $s->label])->values(),
             'branchOptions' => Branch::orderBy('name')->get(['id', 'name']),
         ]));
+    }
+
+    /** عقود الـCRM (3D + BOQ + Cost Plus) لنفس العملاء الظاهرين في اللوحة؛ null لمن لا يملك صلاحية العقود. */
+    private function contractsSummary(User $user, \Closure $clientsQ, bool $blind): ?array
+    {
+        if ($user->role === 'client' || ! $user->can('work.contracts.view')) {
+            return null;
+        }
+        $ids = fn () => $clientsQ()->select('clients.id');
+        // نفس تقسيم صفحة العقود: كل ما ليس Cost Plus يُعد BOQ
+        $sets = [
+            'boq' => fn () => Contract::query()->whereIn('client_id', $ids())
+                ->where(fn ($q) => $q->whereNull('execution_type')->orWhere('execution_type', '!=', 'cost_plus')),
+            'cost_plus' => fn () => Contract::query()->whereIn('client_id', $ids())->where('execution_type', 'cost_plus'),
+        ];
+        if ($user->can('finance.price_quotes.view')) {
+            $sets = ['3d' => fn () => PriceQuote::query()->whereNotNull('offer')->whereIn('client_id', $ids())] + $sets;
+        }
+
+        $kinds = [];
+        $latest = collect();
+        foreach ($sets as $kind => $query) {
+            $is3d = $kind === '3d';
+            $kinds[] = [
+                'key' => $kind,
+                'count' => $query()->count(),
+                'value' => $blind ? null : (float) $query()->sum($is3d ? 'total' : 'value'),
+            ];
+            $latest = $latest->concat($query()->with('client:id,name')->latest()->latest('id')->limit(8)->get()->map(fn ($c) => [
+                'id' => $c->id, 'kind' => $kind,
+                'number' => $is3d ? $c->quote_number : ($c->contract_number ?: '#'.$c->id),
+                'client' => $c->client?->name ?? ($is3d ? $c->client_name : null),
+                'value' => $blind ? null : (float) ($is3d ? $c->total : $c->value),
+                'status' => $c->status,
+                'date' => $c->created_at?->toDateString(),
+                'at' => $c->created_at?->timestamp ?? 0,
+            ]));
+        }
+
+        return ['kinds' => $kinds, 'latest' => $latest->sortByDesc('at')->take(8)->values()->all()];
     }
 }
