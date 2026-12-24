@@ -169,11 +169,22 @@ class PlatformTenancyTest extends TestCase
         }
     }
 
+    public function test_an_interrupted_setup_is_finished_later(): void
+    {
+        $this->tenant(['slug' => 'running', 'database' => 'running', 'status' => 'provisioning']);
+        $this->tenant(['slug' => 'stuck', 'status' => 'provisioning'])->forceFill(['updated_at' => now()->subMinutes(11)])->saveQuietly();
+        $this->mock(TenantProvisioner::class, function (MockInterface $mock): void {
+            $mock->shouldReceive('provision')->once()->withArgs(fn (PlatformTenant $tenant) => $tenant->slug === 'stuck')->andReturnTrue();
+        });
+
+        $this->artisan('tenants:schedule')->assertSuccessful();
+    }
+
     public function test_panel_shows_logos_but_no_other_upload(): void
     {
         $storage = sys_get_temp_dir().'/panel-logo-'.uniqid();
         File::ensureDirectoryExists("$storage/app/public/tenant-brands/acme");
-        File::put("$storage/app/public/tenant-brands/acme/logo.png", 'x');
+        File::put("$storage/app/public/tenant-brands/acme/logo.png", base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=='));
         File::put("$storage/app/public/private.png", 'x');
         $original = $this->app->storagePath();
         $this->app->useStoragePath($storage);
@@ -188,6 +199,7 @@ class PlatformTenancyTest extends TestCase
                 }
             };
             $this->assertSame(200, $status('/storage/tenant-brands/acme/logo.png'));
+            $this->assertSame('image/png', (new GuardTenantHost)->handle(Request::create(self::ADMIN.'/storage/tenant-brands/acme/logo.png'), fn () => response(''))->headers->get('Content-Type'));
             $this->assertSame(404, $status('/storage/tenant-brands/../private.png'));
             $this->assertSame(418, $status('/storage/private.png'), 'left to the panel routes, which answer 404');
         } finally {

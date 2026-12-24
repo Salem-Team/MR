@@ -55,7 +55,8 @@ class GuardTenantHost
             : Storage::disk('public')->path($path);
         abort_unless(is_file($file), 404);
 
-        return response()->file($file, ['X-Content-Type-Options' => 'nosniff', 'Cache-Control' => 'public, max-age=3600']);
+        // Only the router prepares responses; without it the file goes out as text/html.
+        return response()->file($file, ['X-Content-Type-Options' => 'nosniff', 'Cache-Control' => 'public, max-age=3600'])->prepare($request);
     }
 
     /** @param  list<string>  $lines */
