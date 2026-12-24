@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { Head, router } from '@inertiajs/vue3'
+import { tenantDeniesPath } from '@/utils/tenantModules'
 import { computed, defineAsyncComponent, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import DsEmptyState from '@/components/ds/DsEmptyState.vue'
@@ -94,7 +95,7 @@ const quickActions = [
   { title: 'عهدة موظف', icon: 'tabler-wallet', color: 'info', href: '/custodies/create' },
   { title: 'دليل الحسابات', icon: 'tabler-chart-bar', color: 'warning', href: '/finance/chart-of-accounts' },
   { title: 'قيود اليومية', icon: 'tabler-book', color: 'info', href: '/finance/journal-entries' },
-]
+].filter(a => !tenantDeniesPath(a.href))
 
 const kpiStats = computed(() => [
   {

@@ -21,8 +21,8 @@ class GuardTenantHost
             return $this->page($request, 404, 'الموقع غير موجود', ['لا توجد شركة مسجلة على هذا العنوان.']);
         }
 
-        // The panel lists every tenant's logo, and nginx sends /storage of these hosts here.
-        if (Tenancy::hostType() === Tenancy::HOST_PLATFORM && $request->isMethodSafe() && $request->is('storage/tenant-brands/*')) {
+        // The panel lists every tenant's logo and a closed company's page shows its own; nginx sends /storage of these hosts here.
+        if (Tenancy::hostType() !== Tenancy::HOST_DEFAULT && $request->isMethodSafe() && $request->is('storage/tenant-brands/*')) {
             return $this->upload($request);
         }
 
@@ -32,6 +32,9 @@ class GuardTenantHost
         }
 
         if (! Tenancy::isOpen($tenant)) {
+            if ($request->header('X-Inertia')) { // someone was working when it closed: a full page load, not a small error window over their screen
+                return response('', 409, ['X-Inertia-Location' => $tenant->url()]);
+            }
             $settings = app(PlatformSettings::class);
             $contact = $settings->contactLine() ?? 'تواصل مع روتك سيستمز.';
 
@@ -68,6 +71,6 @@ class GuardTenantHost
     {
         return $request->expectsJson() || $request->is('api/*')
             ? response()->json(['message' => $title], $status)
-            : StandaloneErrorPage::fromParagraphs($status, $title, $title, $lines, 'info');
+            : StandaloneErrorPage::fromParagraphs($status, $title, $title, $lines, 'info', actions: false);
     }
 }

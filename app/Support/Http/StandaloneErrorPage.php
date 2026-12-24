@@ -49,6 +49,7 @@ final class StandaloneErrorPage
         string $messageHtml,
         ?string $variant = null,
         ?string $debugHtml = null,
+        bool $actions = true,
     ): Response {
         $variant ??= self::variantForStatus($status);
 
@@ -59,6 +60,7 @@ final class StandaloneErrorPage
             'statusCode' => $status,
             'variant' => $variant,
             'debugHtml' => $debugHtml,
+            'actions' => $actions, // false when the home and login links lead back to this same page
         ], $status);
     }
 
@@ -72,11 +74,12 @@ final class StandaloneErrorPage
         array $paragraphsPlain,
         ?string $variant = null,
         ?string $debugHtml = null,
+        bool $actions = true,
     ): Response {
         $messageHtml = collect($paragraphsPlain)
             ->map(static fn (string $p): string => '<p class="crm-err__p">'.e($p).'</p>')
             ->implode('');
 
-        return self::make($status, $pageTitle, $heading, $messageHtml, $variant, $debugHtml);
+        return self::make($status, $pageTitle, $heading, $messageHtml, $variant, $debugHtml, $actions);
     }
 }

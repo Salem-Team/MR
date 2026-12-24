@@ -1062,7 +1062,7 @@ async function toggleQualified(qualified: boolean) {
             <VListItem v-if="client.is_qualified && hasPermission('clients.edit')" prepend-icon="tabler-rosette-discount-check-off" title="إلغاء التأهيل" @click="toggleQualified(true)" />
             <VListItem v-if="hasPermission('work.projects.create')" :href="projectCreateHref" prepend-icon="tabler-folder-plus" title="إضافة مشروع" />
             <VListItem v-if="canUploadClientDocuments" prepend-icon="tabler-cloud-upload" title="إضافة ملف" @click="goToDocumentsAndUpload" />
-            <VListItem :href="`/finance/reports/client-statement?client_id=${client.id}`" prepend-icon="tabler-report-money" title="كشف حساب" />
+            <VListItem v-if="hasPermission('finance.reports.view')" :href="`/finance/reports/client-statement?client_id=${client.id}`" prepend-icon="tabler-report-money" title="كشف حساب" />
             <template v-if="hasPermission('clients.export')">
               <VDivider />
               <VListItem prepend-icon="tabler-file-type-pdf" title="تصدير ملف PDF" @click="exportClientFull('pdf')" />

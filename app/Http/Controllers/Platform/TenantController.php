@@ -177,7 +177,8 @@ class TenantController extends Controller
     public static function moduleOptions(): Collection
     {
         return collect(config('platform.modules'))->map(fn (array $m, string $key) => [
-            'key' => $key, 'label' => $m['label'], 'hint' => $m['hint'], 'icon' => $m['icon'], 'requires' => $m['requires'] ?? [],
+            'key' => $key, 'label' => $m['label'], 'icon' => $m['icon'], 'requires' => $m['requires'] ?? [],
+            'paths' => $m['paths'], 'core_paths' => config('platform.core_paths'),
         ])->values();
     }
 

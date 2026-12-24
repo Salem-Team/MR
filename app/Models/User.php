@@ -1480,7 +1480,8 @@ class User extends Authenticatable
             $record->save();
             $keepIds[] = $record->id;
         }
-        $this->permissionOverrides()->whereNotIn('id', $keepIds)->delete();
+        $hidden = Permission::query()->outsideSubscription()->pluck('id');
+        $this->permissionOverrides()->whereNotIn('id', $keepIds)->whereNotIn('permission_id', $hidden)->delete();
         $this->clearPermissionSlugsCache();
     }
 }

@@ -637,6 +637,7 @@ class HandleInertiaRequests extends Middleware
             if ($isSuper) {
                 try {
                     $permissions = Permission::query()
+                        ->inSubscription()
                         ->where('is_active', true)
                         ->orderBy('slug')
                         ->pluck('slug')
@@ -758,6 +759,7 @@ class HandleInertiaRequests extends Middleware
                 if ($user->isSuperAdmin()) {
                     try {
                         $payload['permissions'] = Permission::query()
+                        ->inSubscription()
                             ->where('is_active', true)
                             ->orderBy('slug')
                             ->pluck('slug')

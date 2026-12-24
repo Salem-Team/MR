@@ -176,6 +176,7 @@ class EmployeeController extends Controller
             ->orderBy('name')
             ->get(['id', 'name', 'name_ar', 'slug']);
         $permissions = Permission::where('is_active', true)
+            ->inSubscription()
             ->orderBy('module')
             ->orderBy('name')
             ->get(['id', 'name', 'name_ar', 'slug', 'module']);
@@ -426,6 +427,7 @@ class EmployeeController extends Controller
             ->orderBy('name')
             ->get(['id', 'name', 'name_ar', 'slug']);
         $permissions = Permission::where('is_active', true)
+            ->inSubscription()
             ->orderBy('module')
             ->orderBy('name')
             ->get(['id', 'name', 'name_ar', 'slug', 'module']);

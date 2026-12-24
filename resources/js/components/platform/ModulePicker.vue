@@ -1,12 +1,38 @@
 <script lang="ts">
 import { computed } from 'vue'
+import navItems from '@/navigation/vertical'
+import type { NavItemWithPermission } from '@/composables/useFilteredNavItems'
 
-export interface Module { key: string; label: string; hint: string; icon: string; requires: string[] }
+export interface Module { key: string; label: string; icon: string; requires: string[]; paths: string[]; core_paths: string[] }
 </script>
 
 <script setup lang="ts">
 const props = withDefaults(defineProps<{ modules: Module[]; title?: string }>(), { title: 'الموديولات' })
 const selected = defineModel<string[]>({ required: true })
+
+/** What a module really opens: the links of the system's own sidebar, so this text never drifts from it. */
+const pages = computed(() => {
+  const found: Record<string, Set<string>> = {}
+  const rules = props.modules.flatMap(m => [...m.paths.map(prefix => ({ key: m.key, prefix })), ...m.core_paths.map(prefix => ({ key: '', prefix }))])
+  const owner = (item: NavItemWithPermission) => {
+    const path = String(item.to ?? '').replace(/^\//, '').split('?')[0]
+    return rules.filter(r => path === r.prefix || path.startsWith(`${r.prefix}/`)).sort((a, b) => b.prefix.length - a.prefix.length)[0]?.key
+  }
+  const add = (key: string | undefined, title: string) => {
+    if (key)
+      (found[key] ??= new Set()).add(title)
+  }
+  const walk = (items: NavItemWithPermission[]) => items.forEach((item) => {
+    if (item.children)
+      walk(item.children)
+    else if (item.tabs)
+      item.tabs.forEach(tab => add(owner(tab), owner(tab) === owner(item) ? item.title! : tab.title!))
+    else
+      add(owner(item), item.title!)
+  })
+  walk(navItems as NavItemWithPermission[])
+  return Object.fromEntries(Object.entries(found).map(([key, titles]) => [key, [...titles].join('، ')]))
+})
 
 /** Modules that stay on because a selected one needs them. */
 const neededBy = computed(() => {
@@ -40,7 +66,8 @@ function toggle(m: Module) {
       <VIcon :icon="m.icon" size="22" class="module__icon" />
       <span class="module__text">
         <strong>{{ m.label }}</strong>
-        <small>{{ neededBy[m.key] ? `مطلوب مع «${neededBy[m.key]}»` : m.hint }}</small>
+        <small v-if="pages[m.key] && pages[m.key] !== m.label">{{ pages[m.key] }}</small>
+        <small v-if="neededBy[m.key]" class="module__needed">مطلوب مع «{{ neededBy[m.key] }}»</small>
       </span>
       <VIcon :icon="selected.includes(m.key) ? 'tabler-circle-check-filled' : 'tabler-circle'" size="22" class="module__check" />
     </button>
@@ -59,6 +86,7 @@ function toggle(m: Module) {
 .module[aria-disabled="true"] { cursor: default; }
 .module__text { display: grid; flex: 1; min-inline-size: 0; }
 .module__text small { color: var(--pf-soft); font-size: 0.8125rem; line-height: 1.5; }
+.module__text .module__needed { color: rgb(var(--v-theme-primary)); }
 .module__check { opacity: 0.7; }
 
 @media (max-width: 599px) {

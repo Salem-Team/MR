@@ -7,15 +7,19 @@ namespace Tests\Feature;
 use App\Http\Middleware\ForceRequestHostForUrls;
 use App\Http\Middleware\HandleInertiaRequests;
 use App\Http\Middleware\Platform\GuardTenantHost;
+use App\Models\Permission;
 use App\Models\Platform\PlatformAdmin;
 use App\Models\Platform\PlatformTenant;
+use App\Models\Role;
 use App\Models\User;
+use App\Services\PermissionRegistryService;
 use App\Services\Platform\TenantProvisioner;
 use App\Support\Documents\BoqContractTemplate;
 use App\Support\Pdf\PdfExportHelper;
 use App\Support\Platform\PlatformSettings;
 use App\Support\Platform\Tenancy;
 use Carbon\CarbonImmutable;
+use Database\Seeders\RolesAndPermissionsSeeder;
 use Illuminate\Console\Events\CommandFinished;
 use Illuminate\Http\Request;
 use Illuminate\Http\UploadedFile;
@@ -25,6 +29,7 @@ use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Facades\URL;
+use Illuminate\Support\Str;
 use Mockery\MockInterface;
 use Symfony\Component\Console\Input\ArrayInput;
 use Symfony\Component\Console\Output\NullOutput;
@@ -113,7 +118,71 @@ class PlatformTenancyTest extends TestCase
             'work/projects' => false, 'hr/employees/5' => false, 'dashboard' => false, 'financeX' => false] as $path => $denied) {
             $this->assertSame($denied, Tenancy::deniesPath($path), $path);
         }
-        $this->assertSame(['crm', 'inventory', 'technical_office'], Tenancy::withRequired(['technical_office']));
+        $this->assertSame(['crm', 'finance', 'inventory', 'technical_office'], Tenancy::withRequired(['technical_office']));
+    }
+
+    public function test_every_permission_belongs_to_a_module_and_follows_it(): void
+    {
+        $slugs = collect(PermissionRegistryService::allRegistrySlugs());
+        $always = ['branches', 'users', 'settings', 'audit_logs', 'dashboard', 'notifications'];
+        $modules = config('platform.modules');
+        $tenant = $this->tenant(['modules' => []]);
+        Tenancy::bootForHost('acme.rootk.test');
+
+        // with nothing bought, only the shared parts are left; a new permission nobody assigned to a module fails here
+        $left = $slugs->reject(Tenancy::deniesPermission(...))->map(fn (string $s) => strtok($s, '.'))->unique()->values()->all();
+        $this->assertEqualsCanonicalizing([...$always, 'hr'], $left);
+
+        foreach (array_keys($modules) as $key) {
+            $tenant->modules = [$key];
+            Tenancy::current()->modules = [$key];
+            foreach ($slugs as $slug) {
+                $own = Str::startsWith($slug, array_map(fn ($p) => "$p.", $modules[$key]['permissions']));
+                $core = Str::startsWith($slug, ['hr.employees.', 'hr.departments.', 'hr.designations.'])
+                    || (in_array(strtok($slug, '.'), $always, true) && $slug !== 'settings.ai_brain.view');
+                $this->assertSame(! $own && ! $core, Tenancy::deniesPermission($slug), "$key: $slug");
+            }
+            foreach ($modules as $other => $module) {
+                foreach ($module['paths'] as $path) {
+                    $this->assertSame($other !== $key, Tenancy::deniesPath($path), "$key: $path");
+                }
+            }
+        }
+        foreach ($modules as $key => $module) {
+            $needs = Tenancy::withRequired([$key]);
+            $this->assertSame($needs, Tenancy::withRequired($needs), "$key lists everything its own requirements need");
+        }
+    }
+
+    public function test_role_screens_offer_only_the_subscription_and_keep_the_rest(): void
+    {
+        $this->seed(RolesAndPermissionsSeeder::class);
+        $id = fn (string $slug) => Permission::query()->where('slug', $slug)->value('id');
+        $role = Role::query()->create(['name' => 'Desk', 'name_ar' => 'مكتب', 'slug' => 'desk', 'is_active' => true]);
+        $role->assignPermissions([$id('leads.view'), $id('finance.invoices.view')]);
+        $user = User::factory()->create(['role' => 'desk']);
+        $user->syncPermissionOverrides([['permission_id' => $id('finance.payments.view'), 'granted' => true], ['permission_id' => $id('clients.view'), 'granted' => true]]);
+        $total = Permission::query()->count();
+        $this->assertSame($total, Permission::inSubscription()->count(), 'the original company sees everything');
+
+        $this->tenant(['modules' => ['crm']]);
+        $tenant = PlatformTenant::query()->sole();
+        (new \ReflectionProperty(Tenancy::class, 'current'))->setValue(null, $tenant); // same database, tenant rules
+
+        $offered = Permission::inSubscription()->pluck('slug');
+        $this->assertTrue($offered->contains('leads.view') && $offered->contains('settings.roles.view') && $offered->contains('hr.employees.view'));
+        $this->assertSame([], $offered->filter(fn ($s) => Str::startsWith($s, ['finance.', 'inventory.', 'hr.leaves.', 'api.', 'transport.', 'settings.ai_brain']))->values()->all());
+
+        $role->assignPermissions([$id('clients.view')]);
+        $user->syncPermissionOverrides([]);
+        $this->assertEqualsCanonicalizing(['clients.view', 'finance.invoices.view'], $role->permissions()->pluck('slug')->all());
+        $this->assertSame([$id('finance.payments.view')], $user->permissionOverrides()->pluck('permission_id')->all());
+        $this->assertFalse($user->fresh()->hasPermission('finance.payments.view'));
+
+        $tenant->modules = ['crm', 'finance'];
+        $this->assertTrue($user->fresh()->hasPermission('finance.payments.view'), 'back with the module');
+        $role->assignPermissions([]);
+        $this->assertSame(0, $role->permissions()->count(), 'what is offered can be removed');
     }
 
     public function test_a_tenant_never_inherits_the_original_company_details(): void
@@ -206,7 +275,7 @@ class PlatformTenancyTest extends TestCase
         $this->put(self::ADMIN.'/settings', $this->settingsForm() + ['hack' => 1])->assertSessionHasNoErrors();
         $this->app->forgetScopedInstances();
         $saved = app(PlatformSettings::class)->all();
-        $this->assertSame([5, 30, true, 6, ['crm', 'inventory', 'technical_office']], [$saved['grace_days'], $saved['warn_days'], $saved['notify_tenants'], $saved['default_months'], $saved['default_modules']]);
+        $this->assertSame([5, 30, true, 6, ['crm', 'finance', 'inventory', 'technical_office']], [$saved['grace_days'], $saved['warn_days'], $saved['notify_tenants'], $saved['default_months'], $saved['default_modules']]);
         $this->assertArrayNotHasKey('hack', $saved);
         $this->get(self::ADMIN.'/tenants/create')->assertInertia(fn ($page) => $page->where('defaults.default_plan', 'custom')->where('defaults.default_months', 6));
 
@@ -254,13 +323,20 @@ class PlatformTenancyTest extends TestCase
 
             return $body;
         };
-        $this->assertStringContainsString('تواصل مع روتك سيستمز', $page(['slug' => 'a1']));
+        $suspended = $page(['slug' => 'a1']);
+        $this->assertStringContainsString('تواصل مع روتك سيستمز', $suspended);
+        $this->assertStringNotContainsString('class="btn', $suspended, 'no buttons that lead back to the same page');
 
         app(PlatformSettings::class)->save(['support_phone' => '01000000000', 'support_email' => 'help@rootk.test', 'expired_message' => 'جدد <b>الآن</b>']);
         $expired = $page(['slug' => 'a2', 'status' => 'active', 'ends_at' => '2026-01-02']);
         $this->assertStringContainsString('جدد &lt;b&gt;الآن&lt;/b&gt;', $expired);
         $this->assertStringContainsString('للتواصل: 01000000000 أو help@rootk.test', $expired);
         $this->assertStringContainsString('تم إيقاف هذا الحساب', $page(['slug' => 'a3']));
+
+        Tenancy::bootForHost('a2.rootk.test');
+        $request = Request::create('http://a2.rootk.test/leads', 'POST', server: ['HTTP_X_INERTIA' => 'true']);
+        $response = (new GuardTenantHost)->handle($request, fn () => response('open'));
+        $this->assertSame([409, 'https://a2.rootk.test'], [$response->getStatusCode(), $response->headers->get('X-Inertia-Location')], 'an open screen moves to the closed page');
     }
 
     public function test_only_managers_of_a_tenant_see_the_subscription_notice(): void
@@ -349,6 +425,11 @@ class PlatformTenancyTest extends TestCase
             $this->assertSame('image/png', (new GuardTenantHost)->handle(Request::create(self::ADMIN.'/storage/tenant-brands/acme/logo.png'), fn () => response(''))->headers->get('Content-Type'));
             $this->assertSame(404, $status('/storage/tenant-brands/../private.png'));
             $this->assertSame(418, $status('/storage/private.png'), 'left to the panel routes, which answer 404');
+
+            $this->tenant(['status' => 'active', 'ends_at' => '2020-01-01']);
+            Tenancy::bootForHost('acme.rootk.test');
+            $this->assertSame(200, $status('/storage/tenant-brands/acme/logo.png'), 'a closed company still shows its logo');
+            $this->assertSame(402, $status('/storage/private.png'), 'and nothing else');
         } finally {
             $this->app->useStoragePath($original);
             File::deleteDirectory($storage);

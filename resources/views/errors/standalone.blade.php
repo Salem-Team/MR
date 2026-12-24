@@ -297,10 +297,12 @@
             @endif
 
             <!-- Actions -->
+            @if($actions ?? true)
             <div class="actions">
                 <a href="{{ url('/') }}" class="btn btn--primary">العودة للرئيسية</a>
                 <a href="{{ url('/login') }}" class="btn btn--ghost">تسجيل الدخول</a>
             </div>
+            @endif
         </article>
 
         <p class="foot">{{ $appName }}</p>

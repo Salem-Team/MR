@@ -10,6 +10,7 @@ use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
 
 /**
  * Which company this process is serving.
@@ -242,15 +243,14 @@ final class Tenancy
         if (self::$current === null) {
             return false;
         }
-        foreach (config('platform.core_permissions') as $core) {
-            if (str_starts_with($slug, $core.'.')) {
-                return false;
-            }
+        $under = static fn (array $prefixes) => Str::startsWith($slug, array_map(static fn (string $prefix) => $prefix.'.', $prefixes));
+        if ($under(config('platform.core_permissions'))) {
+            return false;
         }
-        $owners = array_keys(array_filter(
-            config('platform.modules'),
-            static fn (array $m) => in_array(strtok($slug, '.'), $m['permissions'], true)
-        ));
+        if ($under(config('platform.server_permissions'))) {
+            return true;
+        }
+        $owners = array_keys(array_filter(config('platform.modules'), static fn (array $m) => $under($m['permissions'])));
 
         return $owners !== [] && array_intersect($owners, self::$current->modules) === [];
     }

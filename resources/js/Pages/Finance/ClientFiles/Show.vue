@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 import { Head, router, useForm, usePage } from '@inertiajs/vue3'
+import { tenantDeniesPath } from '@/utils/tenantModules'
 import { formatDate } from '@/utils/date'
 import { useDialog } from '@/composables/useDialog'
 import { authUserIsSuperAdmin, usePermissionStore } from '@/stores/permissionStore'
@@ -574,7 +575,7 @@ const renewalStatus = computed(() => {
                       <template #prepend><VIcon icon="tabler-calendar-check" size="16" color="success" /></template>
                       <VListItemTitle class="text-body-2 text-success">
                         <strong>التقويم:</strong> تم إضافة الحدث للتقويم
-                        <a href="/calendar" class="text-primary ms-1">عرض التقويم</a>
+                        <a v-if="!tenantDeniesPath('/calendar')" href="/calendar" class="text-primary ms-1">عرض التقويم</a>
                       </VListItemTitle>
                     </VListItem>
                   </VList>

@@ -3,6 +3,7 @@ import { computed } from 'vue'
 import { Head } from '@inertiajs/vue3'
 import { useI18n } from 'vue-i18n'
 import { useDisplay } from 'vuetify'
+import { tenantDeniesPath } from '@/utils/tenantModules'
 
 const { t } = useI18n()
 const display = useDisplay()
@@ -171,7 +172,7 @@ const reportCategories = [
       },
     ],
   },
-]
+].map(c => ({ ...c, reports: c.reports.filter(r => !tenantDeniesPath(r.href)) })).filter(c => c.reports.length)
 </script>
 
 <template>

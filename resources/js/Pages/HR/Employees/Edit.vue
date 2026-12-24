@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { Head, router, useForm } from '@inertiajs/vue3'
+import { tenantDeniesPath } from '@/utils/tenantModules'
 
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
@@ -439,6 +440,7 @@ function submit() {
                       </div>
                     </div>
                     <VBtn
+                      v-if="!tenantDeniesPath('/custodies')"
                       variant="text"
                       size="small"
                       color="warning"
