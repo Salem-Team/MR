@@ -227,6 +227,7 @@ return [
         'expenses.create' => ['Create Expenses', 'إنشاء مصروف'],
         'expenses.edit' => ['Edit Expenses', 'تعديل المصروفات'],
         'expenses.delete' => ['Delete Expenses', 'حذف مصروف'],
+        'expenses.approve' => ['Approve Expenses', 'اعتماد المصروفات'],
         'custodies.view' => ['View Custodies', 'عرض العهد'],
         'custodies.create' => ['Create Custodies', 'إنشاء عهد'],
         /** تفعيل العهدة فور الإنشاء دون انتظار موافقة أدمن — اسم السلاج بدون «.create» حتى لا تُمنَح تلقائياً لدور staff في السيدر */

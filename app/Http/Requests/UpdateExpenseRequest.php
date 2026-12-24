@@ -27,7 +27,7 @@ class UpdateExpenseRequest extends BaseFormRequest
             'amount' => ['required', 'numeric', 'min:0'],
             'currency' => ['required', 'string', 'in:EGP,USD,EUR,GBP'],
             'expense_date' => ['required', 'date'],
-            'status' => ['required', 'in:draft,pending,approved,rejected,paid'],
+            'status' => ['required', 'in:draft,pending,approved,rejected,paid', \App\Models\Finance\Expense::approvalRule($this->route('expense'))],
             'receipt_number' => ['nullable', 'string', 'max:255'],
             'receipt_file' => ['nullable', 'file', 'mimes:pdf,jpg,jpeg,png', 'max:10240'],
             'notes' => ['nullable', 'string', 'max:5000'],

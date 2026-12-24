@@ -34,6 +34,7 @@ return [
         '/finance/expenses',
         '/finance/petty-cash',
         '/custodies',
+        '/finance/reports',
         '/finance/reports/trial-balance',
         '/finance/reports/general-ledger',
         '/finance/reports/balance-sheet',

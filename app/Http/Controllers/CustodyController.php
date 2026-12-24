@@ -485,6 +485,9 @@ class CustodyController extends Controller
             $custody->update(array_merge($validated, [
                 'deduct_from_project' => false,
             ]));
+            if ($custody->status === Custody::STATUS_APPROVED && $custody->wasChanged(['amount', 'cost_center_id', 'client_id'])) {
+                app(\App\Services\Finance\JournalEntryService::class)->repostCustody($custody->refresh(), $actor->id);
+            }
 
             DB::commit();
             CustodyService::forgetIndexStatsCache();

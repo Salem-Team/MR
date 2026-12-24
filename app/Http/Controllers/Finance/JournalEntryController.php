@@ -220,6 +220,7 @@ class JournalEntryController extends Controller
                 'created_at' => $journalEntry->created_at?->format('Y-m-d') ?? null,
                 'posted_at' => $journalEntry->posted_at?->format('Y-m-d'),
                 'approved_by' => $journalEntry->approved_by,
+                'can_reverse' => $journalEntry->status === 'posted' && ! $this->reversalBlocker($journalEntry),
                 'lines' => $journalEntry->lines->map(function ($line) {
                     return [
                         'id' => $line->id,
@@ -449,6 +450,21 @@ class JournalEntryController extends Controller
         }
     }
 
+    /** سبب منع عكس القيد، أو null إن كان متاحاً. */
+    private function reversalBlocker(JournalEntry $entry): ?string
+    {
+        if ($entry->reference_type === 'journal_entry_reversal') {
+            return 'هذا قيد عكسي ولا يمكن عكسه';
+        }
+        $statuses = JournalEntry::where('reference_type', 'journal_entry_reversal')->where('reference_id', $entry->id)->pluck('status');
+
+        return match (true) {
+            $statuses->contains('posted') => 'القيد معكوس بالفعل',
+            $statuses->contains('draft') => 'يوجد قيد عكسي مسودة لهذا القيد، رحّله أو احذفه أولاً',
+            default => null,
+        };
+    }
+
     /**
      * Reverse a journal entry
      */
@@ -462,10 +478,17 @@ class JournalEntryController extends Controller
             'reason' => 'required|string|max:500',
         ]);
 
-        $reversingEntry = $journalEntry->reverse(auth()->id(), $validated['reason']);
+        $reversingEntry = DB::transaction(function () use ($journalEntry, $validated) {
+            JournalEntry::whereKey($journalEntry->id)->lockForUpdate()->first();
+            if ($error = $this->reversalBlocker($journalEntry)) {
+                throw ValidationException::withMessages(['reverse' => $error]);
+            }
+
+            return app(JournalEntryService::class)->reversePosted($journalEntry, auth()->id(), $validated['reason']);
+        });
 
         return redirect()->route('finance.journal-entries.show', $reversingEntry)
-            ->with('success', 'تم إنشاء قيد العكس بنجاح');
+            ->with('success', 'تم عكس القيد وترحيل القيد العكسي');
     }
 
     /**

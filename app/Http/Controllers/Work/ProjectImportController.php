@@ -2,7 +2,6 @@
 
 namespace App\Http\Controllers\Work;
 
-use App\Events\Finance\ExpenseApproved;
 use App\Http\Controllers\Controller;
 use App\Models\Client;
 use App\Models\ClientActivity;
@@ -141,9 +140,8 @@ class ProjectImportController extends Controller
 
         $clients = $clientService->clientsForPicker($request);
         $users = User::query()->whereHrEmployeesRoster()->get(['id', 'name']);
-        $approved = [];
 
-        DB::transaction(function () use ($sheets, $user, $clients, $users, &$approved) {
+        DB::transaction(function () use ($sheets, $user, $clients, $users) {
             $errors = [];
             $projects = [];
             $each = function (string $sheet, callable $fn) use ($sheets, &$errors) {
@@ -243,7 +241,7 @@ class ProjectImportController extends Controller
                 ])->recalculateProgress();
             });
 
-            $each('المصروفات', function (array $r) use ($projectFor, $user, &$approved) {
+            $each('المصروفات', function (array $r) use ($projectFor, $user) {
                 [$projectName, $category, $description, $amount, $date, $status] = $r;
                 $project = $projectFor($projectName);
                 $data = $this->check([
@@ -257,18 +255,15 @@ class ProjectImportController extends Controller
                     'description' => 'required|string|max:5000',
                     'amount' => 'required|numeric|min:0',
                     'expense_date' => 'required|date',
-                    'status' => 'required',
+                    'status' => ['required', Expense::approvalRule()],
                 ], ['category' => 'الفئة', 'description' => 'الوصف', 'amount' => 'المبلغ', 'expense_date' => 'التاريخ', 'status' => 'الحالة']);
-                $expense = Expense::create([
+                Expense::create([
                     ...$data,
                     'currency' => 'EGP',
                     'project_id' => $project->id,
                     'created_by' => $user->id,
                     'fiscal_period_id' => FiscalPeriod::getPeriodForDate($data['expense_date'])?->id,
                 ]);
-                if ($data['status'] === 'approved') {
-                    $approved[] = $expense;
-                }
             });
 
             if ($errors) {
@@ -278,11 +273,6 @@ class ProjectImportController extends Controller
                 $project->syncStatusFromTasks();
             }
         });
-
-        // القيود المحاسبية بعد نجاح الملف كله، مثل شاشة المصروفات
-        foreach ($approved as $expense) {
-            event(new ExpenseApproved($expense));
-        }
 
         return back()->with('success', 'تم استيراد '.count($sheets['المشاريع']).' مشروع، '.count($sheets['المهام']).' مهمة، '.count($sheets['المصروفات']).' مصروف');
     }

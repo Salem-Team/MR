@@ -9,6 +9,7 @@ const props = defineProps<{
   accounts: Array<{ id: number; account_code: string; account_name: string }>
   projects: Array<{ id: number; name: string; client_id: number }>
   departments: Array<{ id: number; name: string }>
+  canApprove?: boolean
   boqCategories?: Record<number, string[]>
   costCenters?: Array<{ id: number; code: string; name: string; project_id: number | null }>
 }>()
@@ -53,7 +54,7 @@ const statusOptions = [
   { title: 'موافق عليه', value: 'approved' },
   { title: 'مدفوعة', value: 'paid' },
   { title: 'مرفوض', value: 'rejected' },
-]
+].filter(s => props.canApprove || ['draft', 'pending'].includes(s.value))
 
 const paymentMethodOptions = [
   { title: 'نقد', value: 'cash' },

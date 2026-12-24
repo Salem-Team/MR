@@ -223,11 +223,6 @@ class PaymentController extends Controller
                 ->with('info', 'تم تسجيل هذه الدفعة مسبقاً.');
         }
 
-        // Fire event for auto journal entry creation if payment is completed
-        if ($payment->status === 'completed') {
-            event(new \App\Events\Finance\PaymentReceived($payment));
-        }
-
         NotificationService::notifyUsersWithPermission(
             'finance.payments.view',
             'success',
@@ -346,9 +341,8 @@ class PaymentController extends Controller
             $validated['bank_account_id'] = null;
         }
 
-        // تحصيل على عهدة (قبل أو بعد التعديل): نمنع لمس عهدة مسواة، وبعد الحفظ نعكس القيد ونعيد إنشاءه بالقيم الجديدة
-        $custodyInvolved = $payment->custody_id || $validated['custody_id'];
-        if ($custodyInvolved) {
+        // تحصيل على عهدة (قبل أو بعد التعديل): نمنع لمس عهدة مسواة
+        if ($payment->custody_id || $validated['custody_id']) {
             $blocked = \App\Models\Custody::whereIn('id', array_filter([$payment->custody_id, $validated['custody_id']]))
                 ->where('status', '!=', \App\Models\Custody::STATUS_APPROVED)->exists();
             if ($blocked) {
@@ -356,26 +350,8 @@ class PaymentController extends Controller
             }
         }
 
-        $jes = app(\App\Services\Finance\JournalEntryService::class);
-        $hadLive = $custodyInvolved ? $jes->liveEntries('payment', $payment->id) : collect();
-
-        \Illuminate\Support\Facades\DB::transaction(function () use ($payment, $validated, $custodyInvolved, $hadLive, $jes) {
-            $payment->update($validated);
-
-            if ($custodyInvolved) {
-                foreach ($hadLive as $entry) {
-                    $jes->reversePosted($entry, auth()->id() ?? 1);
-                }
-                if ($payment->status === 'completed' && $jes->liveEntries('payment', $payment->id)->isEmpty()) {
-                    $jes->postEntry($jes->createFromPayment($payment->fresh()), auth()->id() ?? 1);
-                }
-            }
-        });
-
-        // Fire event for auto journal entry creation if payment is marked as completed
-        if ($payment->isDirty('status') && $payment->status === 'completed') {
-            event(new \App\Events\Finance\PaymentReceived($payment));
-        }
+        // القيد يتبع الدفعة من حدث الحفظ نفسه؛ المعاملة تمنع حفظ دفعة نصف مرحّلة
+        \Illuminate\Support\Facades\DB::transaction(fn () => $payment->update($validated));
 
         return redirect()
             ->route('finance.payments.show', $payment)
@@ -402,7 +378,7 @@ class PaymentController extends Controller
         }
 
         // لا يمكن حذف دفعة لها قيد مرحّل (سلامة المحاسبة)
-        if ($payment->journalEntries()->where('status', 'posted')->exists()) {
+        if (app(\App\Services\Finance\JournalEntryService::class)->liveEntries('payment', $payment->id)->isNotEmpty()) {
             return back()->withErrors(['error' => 'لا يمكن حذف الدفعة لأن لها قيداً مرحّلاً في الدفاتر. يرجى عكس القيد أولاً إن لزم.']);
         }
 

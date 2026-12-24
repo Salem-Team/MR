@@ -25,8 +25,8 @@ class PostingPeriodGuard
     {
         // [النموذج => [حقل التاريخ, متى يترحّل الآن]]
         $rules = [
-            Payment::class => ['payment_date', fn ($m) => $m->status === 'completed' && self::changed($m, ['status', 'amount', 'payment_date'])],
-            Expense::class => ['expense_date', fn ($m) => $m->status === 'approved' && self::changed($m, ['status', 'amount', 'expense_date'])],
+            Payment::class => ['payment_date', fn ($m) => $m->status === 'completed' && $m->ledgerChanged()],
+            Expense::class => ['expense_date', fn ($m) => in_array($m->status, Expense::LEDGER_STATUSES, true) && $m->ledgerChanged()],
             SupplierPayment::class => ['payment_date', fn ($m) => self::changed($m, ['amount', 'payment_date', 'payment_method', 'bank_account_id'])],
             ClientFileInvoicePayment::class => ['payment_date', fn ($m) => self::changed($m, ['amount', 'payment_date'])],
             Salary::class => ['payment_date', fn ($m) => $m->status === 'paid' && self::changed($m, ['status'])],

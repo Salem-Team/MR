@@ -382,7 +382,8 @@ class ProjectManagementPagesTest extends TestCase
     #[Test]
     public function imported_template_fills_the_project_pages(): void
     {
-        $user = $this->userWith([...self::ALL, 'work.projects.create', 'work.tasks.create', 'finance.expenses.create', 'clients.view', 'leads.view']);
+        $slugs = [...self::ALL, 'work.projects.create', 'work.tasks.create', 'finance.expenses.create', 'clients.view', 'leads.view'];
+        $this->userWith($slugs);
         Client::create(['name' => 'عميل الاستيراد', 'email' => uniqid().'@example.com', 'status' => 'active']);
 
         $path = tempnam(sys_get_temp_dir(), 'imp').'.xlsx';
@@ -392,6 +393,11 @@ class ProjectManagementPagesTest extends TestCase
             'file' => new \Illuminate\Http\UploadedFile($path, 'p.xlsx', null, null, true),
         ]);
 
+        // ملف فيه مصروف معتمد يُرفض كله ممن لا يملك صلاحية الاعتماد
+        $upload()->assertSessionHasErrors();
+        $this->assertFalse(Project::where('name', 'like', 'مشروع تجريبي%')->exists());
+
+        $user = $this->userWith([...$slugs, 'finance.expenses.approve']);
         $upload()->assertRedirect('/projects')->assertSessionHasNoErrors();
         $project = Project::where('name', 'like', 'مشروع تجريبي%')->sole();
         $this->assertSame(3, Task::where('project_id', $project->id)->count());

@@ -1381,6 +1381,7 @@ Route::middleware(['auth:web', 'ensure.user.active'])->group(function () {
                 ->middlewareFor('destroy', 'can:finance.budgets.delete');
 
             Route::prefix('reports')->name('reports.')->middleware('can:finance.reports.view')->group(function () {
+                Route::get('/', [App\Http\Controllers\Finance\DashboardController::class, 'reports'])->name('index');
                 Route::get('cost-centers', [App\Http\Controllers\Finance\CostCenterController::class, 'report'])->name('cost-centers');
                 Route::get('revenue', [App\Http\Controllers\Finance\RevenueReportController::class, 'index'])->name('revenue');
                 Route::get('trial-balance', [App\Http\Controllers\Finance\ReportController::class, 'trialBalance'])->name('trial-balance');

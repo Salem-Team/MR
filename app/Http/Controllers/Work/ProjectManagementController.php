@@ -255,6 +255,7 @@ class ProjectManagementController extends Controller
             $data['rows'] = $page->setCollection($this->costRows(collect($page->items()), $user))->withQueryString();
             // مجموعة مسارات المالية تشترط لوحة المالية أيضاً
             $data['canCreateExpense'] = $user->can('finance.dashboard.view') && $user->can('finance.expenses.view') && $user->can('finance.expenses.create');
+            $data['canApproveExpense'] = $user->can('finance.expenses.approve');
             $data['showEstimate'] = $user->canBoq('view');
             $data['showActual'] = $user->can('finance.expenses.view');
             $data['projectCan'] = $this->rowCan($user, 'work.projects');

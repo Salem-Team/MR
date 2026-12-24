@@ -255,12 +255,14 @@ class JournalEntryService
     }
 
     /** يعكس قيداً مرحّلاً بقيد جديد في فترة اليوم. */
-    public function reversePosted(JournalEntry $entry, int $userId): void
+    public function reversePosted(JournalEntry $entry, int $userId, string $reason = ''): JournalEntry
     {
-        DB::transaction(function () use ($entry, $userId) {
-            $reversal = $entry->reverse($userId);
+        return DB::transaction(function () use ($entry, $userId, $reason) {
+            $reversal = $entry->reverse($userId, $reason);
             $reversal->update(['fiscal_period_id' => FiscalPeriod::getPeriodForDate(now())?->id ?? $entry->fiscal_period_id]);
             $this->postEntry($reversal->load('lines', 'fiscalPeriod'), $userId);
+
+            return $reversal;
         });
     }
 
@@ -558,7 +560,7 @@ class JournalEntryService
      * Create journal entry from custody (employee advance) when approved
      * Debit: عهدة موظفين (1300), Credit: النقدية (1100)
      */
-    public function createFromCustody(Custody $custody, ?float $amount = null): JournalEntry
+    public function createFromCustody(Custody $custody, ?float $amount = null, ?\DateTimeInterface $date = null): JournalEntry
     {
         $amount ??= (float) $custody->amount;
         $tid = $this->tenantIdFromModel($custody);
@@ -596,7 +598,7 @@ class JournalEntryService
             ],
         ];
 
-        $approvalDate = $custody->admin_approved_at ?? $custody->created_at ?? now();
+        $approvalDate = $date ?? $custody->admin_approved_at ?? $custody->created_at ?? now();
         $fiscalPeriod = \App\Models\Finance\FiscalPeriod::covering($approvalDate)
             ->where('status', 'Open')
             ->first();
@@ -726,19 +728,28 @@ class JournalEntryService
         ]);
     }
 
+    /** قيود صرف العهدة السارية (دون ما عُكس منها). */
+    private function custodyDisbursements(Custody $custody): \Illuminate\Support\Collection
+    {
+        return $this->liveEntries(Custody::class, $custody->id)->where('narration', 'قيد تلقائي من اعتماد العهدة')->sortBy('id')->values();
+    }
+
+    /** بعد تعديل مبلغ عهدة معتمدة: تُعكس قيود الصرف القديمة ويُرحّل قيد واحد بالمبلغ الجديد بتاريخ اليوم. */
+    public function repostCustody(Custody $custody, int $userId): void
+    {
+        DB::transaction(function () use ($custody, $userId) {
+            $this->custodyDisbursements($custody)->each(fn ($entry) => $this->reversePosted($entry, $userId));
+            $this->postEntry($this->createFromCustody($custody, null, now()), $userId);
+        });
+    }
+
     /**
      * رد متبقي العهدة للخزينة/البنك الذي صُرفت منه عند التسوية.
      * المتبقي دفترياً = المصروف للموظف بقيود مرحّلة + المحصّل من العملاء - المصروفات المعتمدة.
      */
     public function createCustodyReturnEntry(Custody $custody): ?JournalEntry
     {
-        $disbursements = JournalEntry::where('reference_type', Custody::class)
-            ->where('reference_id', $custody->id)
-            ->where('status', 'posted')
-            ->where('narration', 'قيد تلقائي من اعتماد العهدة')
-            ->with('lines')
-            ->orderBy('id')
-            ->get();
+        $disbursements = $this->custodyDisbursements($custody);
         $leftover = round((float) $disbursements->sum('total_debit') + (float) $custody->collected_amount - (float) $custody->total_expenses, 2);
         if ($leftover <= 0) {
             return null;

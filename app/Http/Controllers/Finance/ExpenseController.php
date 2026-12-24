@@ -9,6 +9,7 @@ use App\Http\Traits\AuthorizesCrud;
 use App\Models\Finance\Expense;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Inertia\Inertia;
 use Inertia\Response as InertiaResponse;
 
@@ -21,6 +22,7 @@ class ExpenseController extends Controller
         $projects = \App\Models\Project::with(['boqs', 'client.boq.items'])->orderBy('name')->get();
 
         return [
+            'canApprove' => auth()->user()->can('finance.expenses.approve'),
             'boqCategories' => $projects->mapWithKeys(fn ($p) => [$p->id => $p->boqCategories()])->filter(),
             'bankAccounts' => \App\Models\Finance\BankAccount::where('status', 'active')
                 ->select('id', 'account_name', 'bank_name', 'account_number', 'balance', 'currency')
@@ -134,12 +136,7 @@ class ExpenseController extends Controller
             $validated['fiscal_period_id'] = $fiscalPeriod->id;
         }
 
-        $expense = Expense::create($validated);
-
-        // Fire event for auto journal entry creation if expense is approved
-        if ($expense->status === 'approved') {
-            event(new \App\Events\Finance\ExpenseApproved($expense));
-        }
+        $expense = DB::transaction(fn () => Expense::create($validated));
 
         // stay: نافذة الإضافة داخل صفحة أخرى تبقى في مكانها
         if ($request->boolean('stay')) {
@@ -227,12 +224,8 @@ class ExpenseController extends Controller
             $validated['fiscal_period_id'] = $fiscalPeriod->id;
         }
 
-        $expense->update($validated);
-
-        // Fire event for auto journal entry creation if expense is approved
-        if ($expense->isDirty('status') && $expense->status === 'approved') {
-            event(new \App\Events\Finance\ExpenseApproved($expense));
-        }
+        // معاملة: رفض ترحيل القيد (فترة مغلقة) لا يترك مصروفاً نصف محفوظ
+        DB::transaction(fn () => $expense->update($validated));
 
         return redirect()
             ->route('finance.expenses.show', $expense)
@@ -242,7 +235,7 @@ class ExpenseController extends Controller
     public function destroy(Expense $expense): RedirectResponse
     {
         $this->authorize('finance.expenses.delete');
-        if ($expense->journalEntries()->where('status', 'posted')->exists()) {
+        if (app(\App\Services\Finance\JournalEntryService::class)->liveEntries('expense', $expense->id)->isNotEmpty()) {
             return back()->withErrors(['error' => 'لا يمكن حذف المصروف لأنه له قيد مرحّل في الدفاتر. يرجى عكس القيد أولاً إن لزم.']);
         }
 

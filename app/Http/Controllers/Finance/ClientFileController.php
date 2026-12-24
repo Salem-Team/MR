@@ -421,6 +421,7 @@ class ClientFileController extends Controller
 
     public function destroy(ClientFile $clientFile): RedirectResponse
     {
+        $this->authorize('finance.client_files.delete');
         $clientFile->delete();
 
         return redirect()->route('finance.client-files.index')->with('success', 'تم حذف ملف التسوية.');

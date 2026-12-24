@@ -25,6 +25,7 @@ const props = defineProps<{
   contracts?: Paged<{ id: number; number: string | null; subject: string | null; project: string | null; value: number; currency: string | null; status: string; end_date: string | null }>
   documents?: Paged<{ id: number; source: 'project' | 'client'; name: string; size: string; project: string | null; uploader: string | null; date: string | null; view_url: string; download_url: string; delete_url: string | null }>
   canCreateExpense?: boolean
+  canApproveExpense?: boolean
   canCreateContract?: boolean
   canExport?: boolean
   canUpload?: boolean
@@ -47,7 +48,7 @@ const dialog = ref<Dialog | null>(null)
 const options = (map: Record<string, string>) => Object.entries(map).map(([id, name]) => ({ id, name }))
 const categories = options({ operating: 'مصروفات تشغيلية', administrative: 'مصروفات إدارية', marketing: 'مصروفات تسويقية', maintenance: 'مصروفات صيانة', travel: 'مصروفات سفر', other: 'مصروفات أخرى' })
 const currencies = options({ EGP: 'جنيه مصري (EGP)', USD: 'دولار أمريكي (USD)', EUR: 'يورو (EUR)', GBP: 'جنيه إسترليني (GBP)' })
-const expenseStatuses = options({ draft: 'مسودة', pending: 'قيد المراجعة', approved: 'موافق عليه', paid: 'مدفوعة', rejected: 'مرفوض' })
+const expenseStatuses = options({ draft: 'مسودة', pending: 'قيد المراجعة', ...(props.canApproveExpense && { approved: 'موافق عليه', paid: 'مدفوعة', rejected: 'مرفوض' }) })
 
 const projectField = (): PmField => ({ key: 'project_id', label: 'المشروع', type: 'select', required: true, items: props.projectOptions })
 

@@ -265,6 +265,7 @@ declare global {
   const soundPresetFromPrefs: typeof import('./resources/js/utils/notificationPreferences')['soundPresetFromPrefs']
   const splitPhone: typeof import('./resources/js/utils/dialCodes')['splitPhone']
   const statementImpactOptions: typeof import('./resources/js/utils/accountAttributes')['statementImpactOptions']
+  const statementImpactOptionsFor: typeof import('./resources/js/utils/accountAttributes')['statementImpactOptionsFor']
   const storeToRefs: typeof import('pinia')['storeToRefs']
   const suggestStageIcons: typeof import('./resources/js/utils/stageIconSuggestions')['suggestStageIcons']
   const syncRef: typeof import('@vueuse/core')['syncRef']
@@ -806,6 +807,7 @@ declare module 'vue' {
     readonly soundPresetFromPrefs: UnwrapRef<typeof import('./resources/js/utils/notificationPreferences')['soundPresetFromPrefs']>
     readonly splitPhone: UnwrapRef<typeof import('./resources/js/utils/dialCodes')['splitPhone']>
     readonly statementImpactOptions: UnwrapRef<typeof import('./resources/js/utils/accountAttributes')['statementImpactOptions']>
+    readonly statementImpactOptionsFor: UnwrapRef<typeof import('./resources/js/utils/accountAttributes')['statementImpactOptionsFor']>
     readonly storeToRefs: UnwrapRef<typeof import('pinia')['storeToRefs']>
     readonly suggestStageIcons: UnwrapRef<typeof import('./resources/js/utils/stageIconSuggestions')['suggestStageIcons']>
     readonly syncRef: UnwrapRef<typeof import('@vueuse/core')['syncRef']>

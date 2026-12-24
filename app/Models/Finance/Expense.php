@@ -14,6 +14,9 @@ class Expense extends Model
 {
     use BelongsToTenant, HasFactory, SoftDeletes;
 
+    /** حالات لها قيد في الدفاتر. */
+    public const LEDGER_STATUSES = ['approved', 'paid'];
+
     protected $fillable = [
         'tenant_id',
         'expense_number',
@@ -172,12 +175,37 @@ class Expense extends Model
             if ($expense->isDirty('status') && $expense->status === 'paid' && $expense->bank_account_id) {
                 $expense->updateBankAccountBalance('subtract');
             }
+        });
 
-            // Fire event when expense is approved
-            if ($expense->isDirty('status') && $expense->status === 'approved') {
-                event(new \App\Events\Finance\ExpenseApproved($expense));
+        // الدفاتر تتبع المصروف من أي مسار حفظ
+        static::saved(function ($expense) {
+            if ($expense->ledgerChanged()) {
+                app(\App\Services\Finance\AutoEntryService::class)->createEntryFromExpense($expense, true);
             }
         });
+    }
+
+    /**
+     * قاعدة حقل الحالة: الاعتماد والدفع والرفض وتعديل مصروف معتمد لمن يملك صلاحية الاعتماد فقط.
+     */
+    public static function approvalRule(?self $current = null): \Closure
+    {
+        return function (string $attribute, mixed $value, \Closure $fail) use ($current) {
+            $decides = in_array($value, ['approved', 'paid', 'rejected'], true) && $value !== $current?->status;
+            if (($decides || in_array($current?->status, self::LEDGER_STATUSES, true)) && ! auth()->user()?->can('finance.expenses.approve')) {
+                $fail('لا تملك صلاحية اعتماد المصروفات أو تعديل مصروف معتمد');
+            }
+        };
+    }
+
+    /** هل يغيّر هذا الحفظ ما يجب أن يكون في الدفاتر؟ (تُستدعى قبل الحفظ أو داخل حدث saved) */
+    public function ledgerChanged(): bool
+    {
+        $live = in_array($this->status, self::LEDGER_STATUSES, true);
+        $was = in_array($this->getOriginal('status'), self::LEDGER_STATUSES, true);
+
+        return $live !== $was
+            || ($live && $this->isDirty(['amount', 'expense_date', 'account_id', 'bank_account_id', 'cost_center_id', 'project_id']));
     }
 
     public static function generateExpenseNumber(): string

@@ -79,7 +79,10 @@ class ReportService
      */
     public function getTrialBalance(?FiscalPeriod $period = null, ?Carbon $startDate = null, ?Carbon $endDate = null): array
     {
-        $period = $period ?? FiscalPeriod::getCurrentPeriod();
+        // تاريخان صريحان لهما الأولوية على الفترة الحالية
+        if (! $startDate || ! $endDate) {
+            $period = $period ?? FiscalPeriod::getCurrentPeriod();
+        }
 
         if (! $period && (! $startDate || ! $endDate)) {
             return [
@@ -348,7 +351,7 @@ class ReportService
             ])
             ->join('journal_entries', 'journal_entries.id', '=', 'journal_entry_lines.journal_entry_id')
             ->where('journal_entries.status', 'posted')
-            ->whereBetween('journal_entries.entry_date', [$startDate->toDateString(), $endDate->toDateString()])
+            ->whereBetween('journal_entries.entry_date', [$startDate->toDateString(), $endDate->copy()->endOfDay()->toDateTimeString()])
             ->whereIn('journal_entry_lines.account_id', $allIds)
             ->orderBy('journal_entry_lines.id');
 
@@ -371,7 +374,7 @@ class ReportService
                 $buckets[$ym]['revenue'] = ($buckets[$ym]['revenue'] ?? 0) + $net;
             }
             if (isset($expSet[$line->account_id])) {
-                $buckets[$ym]['expenses'] = ($buckets[$ym]['expenses'] ?? 0) + abs($net);
+                $buckets[$ym]['expenses'] = ($buckets[$ym]['expenses'] ?? 0) + $net;
             }
         }
 
@@ -466,7 +469,7 @@ class ReportService
         $invoices = Invoice::whereIn('status', ['sent', 'partially_paid', 'overdue'])
             ->where('due_date', '<=', $date)
             ->with('client')
-            ->withSum('payments as paid_total', 'amount')
+            ->withSum(['payments as paid_total' => fn ($q) => $q->where('status', 'completed')], 'amount')
             ->get();
 
         $aging = [];
@@ -485,7 +488,7 @@ class ReportService
                 continue;
             }
 
-            $daysPastDue = $date->diffInDays($invoice->due_date);
+            $daysPastDue = (int) $invoice->due_date->copy()->startOfDay()->diffInDays($date->copy()->startOfDay());
             $ageCategory = 'current';
             if ($daysPastDue > 90) {
                 $ageCategory = 'over_90';

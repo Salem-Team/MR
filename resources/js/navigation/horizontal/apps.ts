@@ -154,7 +154,7 @@ export default [
         title: 'إدارة المالية',
         icon: { icon: 'tabler-currency-dollar' },
         children: [
-          { title: 'لوحة المالية', href: '/finance' },
+          { title: 'نظرة عامة', href: '/finance' },
           { title: 'الذكاء المالي', href: '/finance/ai-cfo' },
           { title: 'دليل الحسابات', href: '/finance/chart-of-accounts' },
           { title: 'قيود اليومية', href: '/finance/journal-entries' },
@@ -162,7 +162,7 @@ export default [
           { title: 'المدفوعات', href: '/finance/payments' },
           { title: 'المصروفات', href: '/finance/expenses' },
           { title: 'الحسابات المصرفية', href: '/finance/bank-accounts' },
-          { title: 'التقارير المالية', href: '/finance/reports/trial-balance' },
+          { title: 'التقارير المالية', href: '/finance/reports' },
         ],
       },
     ],

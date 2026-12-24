@@ -47,75 +47,59 @@ class AutoEntryService
     }
 
     /**
-     * Create and post journal entry from payment
-     * إنشاء وترحيل قيد تلقائي من الدفعة
+     * مزامنة قيد الدفعة مع حالتها: المكتملة لها قيد واحد حي، وتعديلها أو التراجع عنها يعكس القيد القديم.
+     *
+     * @param  bool  $changed  تغيّر ما يخص الدفاتر، فيُعاد القيد حتى لو كان موجوداً
      */
-    public function createEntryFromPayment(Payment $payment): void
+    public function createEntryFromPayment(Payment $payment, bool $changed = false): void
     {
-        // Only create entry for completed payments
-        // إنشاء القيد فقط للدفعات المكتملة
-        if ($payment->status !== 'completed') {
-            return;
-        }
+        $this->sync('payment', $payment, $payment->status === 'completed', $changed, function () use ($payment) {
+            // الفاتورة لازم تكون مرحّلة قبل تسوية ذمتها
+            $payment->load('invoice', 'bankAccount');
+            if ($payment->invoice) {
+                $this->createEntryFromInvoice($payment->invoice);
+            }
 
-        // Check if entry already exists
-        // التحقق من وجود قيد مسبق
-        if ($payment->journalEntries()->exists()) {
-            return;
-        }
-
-        // الفاتورة لازم تكون مرحّلة قبل تسوية ذمتها
-        if ($payment->invoice) {
-            $this->createEntryFromInvoice($payment->invoice);
-        }
-
-        try {
-            $entry = $this->journalEntryService->createFromPayment($payment);
-
-            // ترحيل القيد تلقائياً
-            // Auto-post the entry
-            $userId = auth()->id() ?? $payment->created_by ?? 1;
-            $this->journalEntryService->postEntry($entry, $userId);
-        } catch (\Illuminate\Validation\ValidationException $e) {
-            throw $e; // فترة مغلقة: لا تُبتلع
-        } catch (\Exception $e) {
-            \Log::error('Failed to create journal entry from payment: '.$e->getMessage(), [
-                'payment_id' => $payment->id,
-            ]);
-        }
+            return $this->journalEntryService->createFromPayment($payment);
+        });
     }
 
     /**
-     * Create and post journal entry from expense
-     * إنشاء وترحيل قيد تلقائي من المصروف
+     * مزامنة قيد المصروف مع حالته: المعتمد أو المدفوع له قيد واحد حي، وتعديله أو رفضه يعكس القيد القديم.
+     *
+     * @param  bool  $changed  تغيّر ما يخص الدفاتر، فيُعاد القيد حتى لو كان موجوداً
      */
-    public function createEntryFromExpense(Expense $expense): void
+    public function createEntryFromExpense(Expense $expense, bool $changed = false): void
     {
-        // Only create entry for approved expenses
-        // إنشاء القيد فقط للمصروفات الموافق عليها
-        if ($expense->status !== 'approved') {
-            return;
-        }
+        $this->sync('expense', $expense, in_array($expense->status, Expense::LEDGER_STATUSES, true), $changed, function () use ($expense) {
+            $expense->load('account', 'bankAccount');
 
-        // Check if entry already exists
-        // التحقق من وجود قيد مسبق
-        if ($expense->journalEntries()->exists()) {
+            return $this->journalEntryService->createFromExpense($expense);
+        });
+    }
+
+    /** يعكس القيود الحية للمستند ثم يرحّل قيداً جديداً إن كان يستحق، كوحدة واحدة. */
+    private function sync(string $type, Payment|Expense $document, bool $due, bool $changed, \Closure $make): void
+    {
+        $due = $due && ! $document->trashed() && (float) $document->amount > 0;
+        $live = $this->journalEntryService->liveEntries($type, $document->id);
+
+        if ($live->isNotEmpty() ? ($due && ! $changed) : (! $due || $document->journalEntries()->where('status', 'draft')->exists())) {
             return;
         }
 
         try {
-            $entry = $this->journalEntryService->createFromExpense($expense);
-
-            // ترحيل القيد تلقائياً
-            // Auto-post the entry
-            $userId = auth()->id() ?? $expense->approved_by ?? $expense->created_by ?? 1;
-            $this->journalEntryService->postEntry($entry, $userId);
+            $userId = auth()->id() ?? $document->approved_by ?? $document->created_by ?? 1;
+            \DB::transaction(function () use ($live, $due, $make, $userId) {
+                $live->each(fn ($entry) => $this->journalEntryService->reversePosted($entry, $userId));
+                if ($due) {
+                    $this->journalEntryService->postEntry($make(), $userId);
+                }
+            });
         } catch (\Illuminate\Validation\ValidationException $e) {
             throw $e; // فترة مغلقة: لا تُبتلع
         } catch (\Exception $e) {
-            \Log::error('Failed to create journal entry from expense: '.$e->getMessage(), [
-                'expense_id' => $expense->id,
-            ]);
+            \Log::error("Failed to sync journal entry from {$type}: ".$e->getMessage(), ["{$type}_id" => $document->id]);
         }
     }
 

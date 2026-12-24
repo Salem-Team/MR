@@ -835,6 +835,13 @@ declare module 'vue-router/auto-routes' {
       Record<never, never>,
       | never
     >,
+    'finance-reports-overview': RouteRecordInfo<
+      'finance-reports-overview',
+      '/Finance/Reports/Overview',
+      Record<never, never>,
+      Record<never, never>,
+      | never
+    >,
     'finance-reports-project-profitability': RouteRecordInfo<
       'finance-reports-project-profitability',
       '/Finance/Reports/ProjectProfitability',
@@ -3734,6 +3741,12 @@ declare module 'vue-router/auto-routes' {
     'resources/js/Pages/Finance/Reports/IncomeStatement.vue': {
       routes:
         | 'finance-reports-income-statement'
+      views:
+        | never
+    }
+    'resources/js/Pages/Finance/Reports/Overview.vue': {
+      routes:
+        | 'finance-reports-overview'
       views:
         | never
     }

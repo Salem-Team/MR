@@ -17,6 +17,7 @@ const props = defineProps<{
     created_at: string
     posted_at: string | null
     approved_by: number | null
+    can_reverse: boolean
     lines: Array<{
       id: number
       account_id: number
@@ -144,7 +145,7 @@ function submitReverse() {
               موافقة
             </VBtn>
             <VBtn
-              v-if="entry.status === 'posted'"
+              v-if="entry.can_reverse"
               color="warning"
               variant="tonal"
               @click="showReverseDialog = true"
@@ -279,7 +280,7 @@ function submitReverse() {
       <VCardTitle>عكس القيد</VCardTitle>
       <VCardText>
         <p class="text-body-2 mb-3">
-          سيتم إنشاء قيد معاكس لهذا القيد. يرجى إدخال سبب العكس.
+          سيتم إنشاء قيد معاكس لهذا القيد وترحيله بتاريخ اليوم. يرجى إدخال سبب العكس.
         </p>
         <AppTextField
           v-model="reverseReason"

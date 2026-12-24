@@ -71,11 +71,11 @@ export default [
     icon: { icon: 'tabler-report-money' },
     children: [
       {
-        title: 'لوحة المالية',
+        title: 'نظرة عامة',
         to: '/finance',
         icon: { icon: 'tabler-dashboard' },
         tabs: [
-          { title: 'اللوحة', to: '/finance', permission: 'finance.dashboard.view' },
+          { title: 'نظرة عامة', to: '/finance', permission: 'finance.dashboard.view' },
           { title: 'الذكاء المالي', to: '/finance/ai-cfo', permissionsAny: ['finance.dashboard.view', 'settings.ai_brain.view', 'finance.reports.view', 'finance.chart_of_accounts.view'] },
         ],
       },
@@ -135,9 +135,10 @@ export default [
       },
       {
         title: 'التقارير المالية',
-        to: '/finance/reports/trial-balance',
+        to: '/finance/reports',
         icon: { icon: 'tabler-report-analytics' },
         tabs: [
+          { title: 'نظرة عامة', to: '/finance/reports', permission: 'finance.reports.view' },
           { title: 'ميزان المراجعة', to: '/finance/reports/trial-balance', permission: 'finance.reports.view' },
           { title: 'دفتر الأستاذ العام', to: '/finance/reports/general-ledger', permission: 'finance.reports.view' },
           { title: 'الميزانية العمومية', to: '/finance/reports/balance-sheet', permission: 'finance.reports.view' },

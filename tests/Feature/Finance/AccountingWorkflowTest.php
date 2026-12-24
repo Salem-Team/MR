@@ -185,7 +185,7 @@ class AccountingWorkflowTest extends TestCase
 
         $this->assertContains($response->status(), [200, 302, 409]);
         if ($response->status() === 200 && $response->isSuccessful()) {
-            $this->assertInertiaLike($response, 'Finance/Dashboard', ['stats', 'counts']);
+            $this->assertInertiaLike($response, 'Finance/Dashboard', ['ledger', 'modules']);
         }
     }
 

@@ -74,11 +74,6 @@ class Payment extends Model
                 }
             }
 
-            // Fire event for auto journal entry creation if payment is completed
-            if ($payment->status === 'completed') {
-                event(new \App\Events\Finance\PaymentReceived($payment));
-            }
-
             // Update bank account balance when payment is completed (استلام دفعة → زيادة رصيد البنك)
             if ($payment->status === 'completed' && $payment->bank_account_id) {
                 $payment->updateBankAccountBalance('add');
@@ -94,14 +89,18 @@ class Payment extends Model
                 } elseif ($totalPaid > 0) {
                     $payment->invoice->update(['status' => 'partially_paid']);
                 }
-
-                // Fire event for auto journal entry creation
-                event(new \App\Events\Finance\PaymentReceived($payment));
             }
 
             // Update bank account balance when payment becomes completed
             if ($payment->isDirty('status') && $payment->status === 'completed' && $payment->bank_account_id) {
                 $payment->updateBankAccountBalance('add');
+            }
+        });
+
+        // الدفاتر تتبع الدفعة من أي مسار حفظ
+        static::saved(function ($payment) {
+            if ($payment->ledgerChanged()) {
+                app(\App\Services\Finance\AutoEntryService::class)->createEntryFromPayment($payment, true);
             }
         });
 
@@ -124,6 +123,15 @@ class Payment extends Model
                 $payment->updateBankAccountBalance('subtract');
             }
         });
+    }
+
+    /** هل يغيّر هذا الحفظ ما يجب أن يكون في الدفاتر؟ (تُستدعى قبل الحفظ أو داخل حدث saved) */
+    public function ledgerChanged(): bool
+    {
+        $live = $this->status === 'completed';
+
+        return $live !== ($this->getOriginal('status') === 'completed')
+            || ($live && $this->isDirty(['amount', 'payment_date', 'bank_account_id', 'invoice_id', 'custody_id', 'cost_center_id', 'client_id']));
     }
 
     /**

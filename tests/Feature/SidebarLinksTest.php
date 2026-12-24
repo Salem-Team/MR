@@ -89,7 +89,7 @@ class SidebarLinksTest extends TestCase
             ['path' => '/inventory/supply?tab=orders', 'name' => 'أوامر التوريد'],
             ['path' => '/inventory/supply?tab=suppliers', 'name' => 'الموردون'],
             ['path' => '/assets', 'name' => 'الأصول والعهد'],
-            ['path' => '/finance', 'name' => 'لوحة المالية'],
+            ['path' => '/finance', 'name' => 'نظرة عامة'],
             ['path' => '/finance/chart-of-accounts', 'name' => 'دليل الحسابات'],
             ['path' => '/finance/journal-entries', 'name' => 'قيود اليومية'],
             ['path' => '/finance/fiscal-periods', 'name' => 'الفترات المالية'],
