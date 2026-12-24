@@ -224,6 +224,7 @@ function uploadFile(event: Event, stage = filesFor.value) {
   const input = event.target as HTMLInputElement
   if (!input.files?.[0] || !stage)
     return
+  upload.clearErrors()
   upload.file = input.files[0]
   upload.file_type = stage === 'visit' ? visitType.value : stageTypes(stage)[0]
   upload.post(`/leads/${props.clientId}/documents`, {
@@ -753,6 +754,9 @@ watch(() => openRow.value?.key, revealOpen)
                   </VBtn>
                 </VBtnToggle>
                 <VBtn tag="label" variant="tonal" prepend-icon="tabler-upload" :loading="upload.processing">
+                  <template #loader>
+                    <span dir="ltr">{{ upload.progress?.percentage ?? 0 }}%</span>
+                  </template>
                   {{ openRow.key === 'visit' ? 'رفع (اختياري)' : 'رفع نسخة تصميم' }}
                   <input type="file" class="d-sr-only" :accept="fileAccept(openRow.key)" @change="uploadFile($event, openRow.key)">
                 </VBtn>
@@ -1090,6 +1094,9 @@ watch(() => openRow.value?.key, revealOpen)
               <VBtn v-for="type in visitTypes" :key="type" :value="type">{{ type }}</VBtn>
             </VBtnToggle>
             <VBtn tag="label" variant="tonal" prepend-icon="tabler-upload" :loading="upload.processing">
+              <template #loader>
+                <span dir="ltr">{{ upload.progress?.percentage ?? 0 }}%</span>
+              </template>
               رفع ملف
               <input type="file" class="d-sr-only" :accept="fileAccept(filesFor ?? '')" @change="uploadFile($event)">
             </VBtn>

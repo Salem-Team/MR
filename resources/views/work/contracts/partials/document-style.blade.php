@@ -26,6 +26,7 @@
         .end { background: #f3ecdf; border-radius: 8px; overflow: hidden; break-inside: avoid; }
         .end td { vertical-align: middle; text-align: center; font-weight: 700; font-size: 14pt; }
         .end img { display: block; width: 100%; }
-        .sign { width: 100%; padding-top: 12px; font-weight: 700; border-collapse: collapse; }
-        .sign td { width: 50%; text-align: center; height: 40px; vertical-align: top; }
+        .sign { width: 100%; font-weight: 700; border-collapse: collapse; }
+        /* المسافة على الخلية: padding الجدول لا يعمل مع border-collapse. الأسفل مساحة الإمضاء */
+        .sign td { width: 50%; text-align: center; padding: 24px 0 48px; vertical-align: top; }
         .sign span { display: inline-block; min-width: 55%; border-bottom: 2px solid #c9a061; padding-bottom: 2px; }

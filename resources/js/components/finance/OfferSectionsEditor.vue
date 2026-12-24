@@ -30,7 +30,7 @@ async function save() {
 <template>
   <VRow>
     <VCol v-for="d in defs" :key="d.key" cols="12" md="6">
-      <AppTextarea v-model="model[d.key]" :label="d.title" hint="كل سطر بند" persistent-hint rows="5" />
+      <AppTextarea v-model="model[d.key]" :label="d.title" hint="كل سطر بند" persistent-hint rows="5" auto-grow />
     </VCol>
     <VCol v-if="canManage()" cols="12">
       <VBtn variant="tonal" size="small" prepend-icon="tabler-layout-list" @click="openDlg">إدارة أقسام عرض 3D</VBtn>

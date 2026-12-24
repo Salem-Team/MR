@@ -29,23 +29,6 @@
   width: fit-content;
 }
 
-.premium-input {
-  :deep(.v-field) {
-    border-radius: 16px !important;
-    background: rgba(var(--v-theme-surface), 0.4) !important;
-    transition: all 0.2s ease;
-
-    &:hover { background: rgba(var(--v-theme-surface), 0.7) !important; }
-    &.v-field--focused { background: rgb(var(--v-theme-surface)) !important; }
-
-    .v-label {
-      font-weight: 600;
-      opacity: 0.7;
-    }
-  }
-  :deep(.v-field__outline) { --v-field-border-opacity: 0.05 !important; }
-}
-
 .premium-btn {
   font-weight: 700;
   letter-spacing: 0.5px;

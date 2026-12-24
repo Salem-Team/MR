@@ -461,23 +461,20 @@ const totalPreview = computed(() => Math.round((subtotal.value + taxAmountPrevie
 
 <style scoped lang="scss">
 .pq-table-scroll {
-  overflow-x: auto;
+  overflow: hidden;
   border: 1px solid rgba(var(--v-border-color), 0.28);
   border-radius: 10px;
 }
-.pq-table {
-  min-width: 640px;
-}
 .pq-th,
 .pq-td {
+  padding-inline: 6px !important;
   vertical-align: middle;
-  white-space: nowrap;
 }
 .pq-td :deep(.v-field) {
-  min-width: 88px;
+  min-width: 72px;
 }
 .pq-td--text {
-  min-width: 260px;
+  min-width: 180px;
   width: 45%;
 }
 

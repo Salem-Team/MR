@@ -167,9 +167,8 @@ function submit() {
                   cols="12"
                   md="6"
                 >
-                  <VSelect
-                    v-model="form.client_id" variant="outlined"
-                    class="premium-input"
+                  <AppSelect
+                    v-model="form.client_id"
                     :items="clients?.map(c => ({ title: c.name, value: c.id })) || []"
                     label="العميل"
                     :error-messages="form.errors.client_id"
@@ -181,7 +180,6 @@ function submit() {
                 >
                   <AppDateTimePicker
                     v-model="form.quote_date"
-                    class="premium-input"
                     label="تاريخ العرض"
                   />
                 </VCol>
@@ -191,7 +189,6 @@ function submit() {
                 >
                   <AppDateTimePicker
                     v-model="form.expiry_date"
-                    class="premium-input"
                     label="صالح حتى"
                   />
                 </VCol>
@@ -199,9 +196,8 @@ function submit() {
                   cols="12"
                   md="6"
                 >
-                  <VTextField
-                    v-model="form.currency" variant="outlined"
-                    class="premium-input"
+                  <AppTextField
+                    v-model="form.currency"
                     label="العملة"
                   />
                 </VCol>
@@ -209,9 +205,8 @@ function submit() {
                   cols="12"
                   md="6"
                 >
-                  <VSelect
-                    v-model="form.status" variant="outlined"
-                    class="premium-input"
+                  <AppSelect
+                    v-model="form.status"
                     :items="[
                       { title: 'مسودة', value: 'draft' },
                       { title: 'مرسلة', value: 'sent' },
@@ -220,11 +215,11 @@ function submit() {
                   />
                 </VCol>
                 <VCol cols="12">
-                  <VTextarea
-                    v-model="form.description" variant="outlined"
-                    class="premium-input"
+                  <AppTextarea
+                    v-model="form.description"
                     label="وصف عام"
                     rows="2"
+                    auto-grow
                   />
                 </VCol>
               </VRow>
@@ -258,44 +253,45 @@ function submit() {
                 </div>
                 <VRow>
                   <VCol cols="12" md="6">
-                    <VTextField v-model="form.offer.subtitle" variant="outlined" class="premium-input" label="العنوان الفرعي" />
+                    <AppTextField v-model="form.offer.subtitle" label="العنوان الفرعي" />
                   </VCol>
                   <VCol cols="12" md="6">
-                    <VTextField v-model="form.offer.project" variant="outlined" class="premium-input" label="المشروع" />
+                    <AppTextField v-model="form.offer.project" label="المشروع" />
                   </VCol>
-                  <VCol cols="12" md="3">
-                    <VTextField v-model="form.offer.city" variant="outlined" class="premium-input" label="المدينة" />
+                  <VCol cols="12" sm="6" md="6">
+                    <AppTextField v-model="form.offer.city" label="المدينة" />
                   </VCol>
-                  <VCol cols="12" md="3">
-                    <VTextField v-model="form.offer.owner" variant="outlined" class="premium-input" label="المالك (الافتراضي اسم العميل)" />
+                  <VCol cols="12" sm="6" md="6">
+                    <AppTextField v-model="form.offer.owner" label="المالك" placeholder="الافتراضي: اسم العميل" />
                   </VCol>
-                  <VCol cols="12" md="3">
-                    <VTextField v-model="form.offer.area" variant="outlined" class="premium-input" label="مساحة الوحدة (م²)" />
+                  <VCol cols="12" sm="6" md="6">
+                    <AppTextField v-model="form.offer.area" label="مساحة الوحدة (م²)" />
                   </VCol>
-                  <VCol cols="12" md="3">
-                    <VTextField v-model="form.offer.duration" variant="outlined" class="premium-input" label="مدة التنفيذ" />
-                  </VCol>
-                  <VCol cols="12" md="6">
-                    <VTextarea v-model="form.offer.works_3d" variant="outlined" class="premium-input" label="أعمال التصميمات ثلاثية الأبعاد (3D)" hint="كل سطر بند" persistent-hint rows="5" />
+                  <VCol cols="12" sm="6" md="6">
+                    <AppTextField v-model="form.offer.duration" label="مدة التنفيذ" />
                   </VCol>
                   <VCol cols="12" md="6">
-                    <VTextarea v-model="form.offer.works_interior" variant="outlined" class="premium-input" label="أعمال التصميم الداخلي" hint="كل سطر بند" persistent-hint rows="5" />
+                    <AppTextarea v-model="form.offer.works_3d" label="أعمال التصميمات ثلاثية الأبعاد (3D)" hint="كل سطر بند" persistent-hint rows="5" auto-grow />
                   </VCol>
                   <VCol cols="12" md="6">
-                    <VTextarea v-model="form.offer.scope" variant="outlined" class="premium-input" label="نطاق الأعمال" hint="كل سطر بند" persistent-hint rows="5" />
+                    <AppTextarea v-model="form.offer.works_interior" label="أعمال التصميم الداخلي" hint="كل سطر بند" persistent-hint rows="5" auto-grow />
                   </VCol>
                   <VCol cols="12" md="6">
-                    <VTextarea v-model="form.offer.payment" variant="outlined" class="premium-input" label="طريقة السداد" hint="كل سطر بند" persistent-hint rows="5" />
+                    <AppTextarea v-model="form.offer.scope" label="نطاق الأعمال" hint="كل سطر بند" persistent-hint rows="5" auto-grow />
+                  </VCol>
+                  <VCol cols="12" md="6">
+                    <AppTextarea v-model="form.offer.payment" label="طريقة السداد" hint="كل سطر بند" persistent-hint rows="5" auto-grow />
                   </VCol>
                 </VRow>
                 <OfferSectionsEditor v-model="form.offer.sections" v-model:defs="sectionDefs" :perms="sectionPerms" class="mt-2" />
               </template>
 
-              <VTextarea
-                v-model="form.notes" variant="outlined"
-                class="premium-input mt-6"
+              <AppTextarea
+                v-model="form.notes"
+                class="mt-6"
                 label="ملاحظات (كل سطر بند)"
                 rows="3"
+                auto-grow
               />
 
               <VDivider class="my-8 opacity-10" />
