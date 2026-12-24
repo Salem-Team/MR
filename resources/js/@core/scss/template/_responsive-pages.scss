@@ -498,6 +498,13 @@ a:focus-visible,
     padding-bottom: 12px;
   }
 }
+// الشريط بارتفاع الزر، وإلا يُقص خط التبويب المختار
+.v-tabs.v-tabs--horizontal {
+  @media (max-width: 1023px) {
+    --v-tabs-height: 48px !important;
+  }
+}
+
 .v-tab {
   @media (max-width: 1023px) {
     min-height: 48px;
