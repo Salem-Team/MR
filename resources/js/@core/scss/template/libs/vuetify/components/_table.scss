@@ -48,6 +48,13 @@
   background: rgba(var(--v-theme-primary), 0.08) !important;
 }
 
+// أزرار إجراءات الصف: أيقونات بلا إطار كما في جداول المخزون
+.row-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
 // 👉 Datatable — padding, responsive scroll
 .v-data-table,
 .v-table {

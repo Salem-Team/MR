@@ -38,6 +38,7 @@ class InspectionCardController extends Controller
             'engineer_phone' => ['nullable', 'string', 'max:40'],
             'delivery_text' => ['nullable', 'string', 'max:80'],
             'delivery_note' => ['nullable', 'string', 'max:80'],
+            'bullets' => ['nullable', 'string', 'max:1000'],
             'generate' => ['boolean'],
         ]);
         $this->cards->save($client, $data);
@@ -65,6 +66,7 @@ class InspectionCardController extends Controller
     {
         return [
             'values' => $this->cards->values($client),
+            'default_bullets' => $this->cards->auto($client)['bullets'],
             'fee' => $this->cards->feeText($client),
             'can_edit' => $this->cards->row($client) !== null && $this->cards->mayEdit($request->user(), $client),
         ];

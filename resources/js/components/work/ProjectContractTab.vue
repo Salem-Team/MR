@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { router } from '@inertiajs/vue3'
 import { computed } from 'vue'
+import PmTableToolbar from '@/components/work/PmTableToolbar.vue'
 import { formatDate } from '@/utils/date'
 
 export interface ProjectContract {
@@ -73,13 +74,12 @@ const documents = computed(() => [
     </VCol>
   </VRow>
 
-  <VCard variant="outlined" class="mb-4">
-    <VCardTitle class="text-subtitle-1 font-weight-bold">
-      جدول الدفعات
-    </VCardTitle>
-    <VTable v-if="contract.payment_schedules.length" v-mobile-cards density="comfortable">
+  <VCard variant="flat" class="glass-card data-table-card mb-4">
+    <PmTableToolbar title="جدول الدفعات" icon="tabler-calendar-dollar" />
+    <VTable v-if="contract.payment_schedules.length" v-mobile-cards hover>
       <thead>
         <tr>
+          <th scope="col">#</th>
           <th scope="col">الدفعة</th>
           <th scope="col">الاستحقاق</th>
           <th scope="col">المبلغ</th>
@@ -87,12 +87,13 @@ const documents = computed(() => [
         </tr>
       </thead>
       <tbody>
-        <tr v-for="row in contract.payment_schedules" :key="row.id">
+        <tr v-for="(row, i) in contract.payment_schedules" :key="row.id">
+          <td class="text-medium-emphasis">{{ i + 1 }}</td>
           <td>{{ row.title }}</td>
           <td class="text-no-wrap">{{ row.due_date ? formatDate(row.due_date) : '—' }}</td>
           <td class="ds-currency text-no-wrap">{{ money(row.amount) }}</td>
           <td>
-            <VChip size="small" variant="tonal" :color="row.status === 'paid' ? 'success' : undefined" :prepend-icon="row.status === 'paid' ? 'tabler-circle-check' : 'tabler-clock'">
+            <VChip size="small" variant="tonal" label :color="row.status === 'paid' ? 'success' : undefined" :prepend-icon="row.status === 'paid' ? 'tabler-circle-check' : 'tabler-clock'">
               {{ row.status_label }}
             </VChip>
           </td>

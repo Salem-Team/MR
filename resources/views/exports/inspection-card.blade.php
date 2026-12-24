@@ -87,7 +87,7 @@
 
         <div class="benefits">
             <div class="side">{{ $t['benefits_title'] }}</div>
-            <ul>@foreach($lines($t['bullets']) as $line)<li>{{ $line }}</li>@endforeach</ul>
+            <ul>@foreach($lines($v['bullets']) as $line)<li>{{ $line }}</li>@endforeach</ul>
             @if($img['plan'])<img src="{{ $img['plan'] }}" alt="">@endif
         </div>
 

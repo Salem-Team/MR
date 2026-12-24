@@ -58,6 +58,17 @@ class InspectionCardTest extends TestCase
         $this->actingAs($engineer)->postJson($url, ['client_name' => 'أحمد محمود', 'visit_to' => '13:00'])->assertOk();
         $this->assertSame(['visit_to' => '13:00'], app(InspectionCardService::class)->row($c)->meta['card']);
 
+        // بنود «مقابل المعاينة» تتغير لهذا العميل فقط، والفارغ يرجع للبنود الأساسية
+        $default = $this->getJson($url)->json('default_bullets');
+        $this->assertNotSame('', $default);
+        $this->postJson($url, ['bullets' => $default])->assertOk();
+        $this->assertSame([], app(InspectionCardService::class)->row($c)->meta['card']);
+        $this->postJson($url, ['bullets' => "رفع مقاسات\r\n\n بند خاص "])->assertOk()->assertJsonPath('values.bullets', "رفع مقاسات\nبند خاص");
+        $html = app(InspectionCardService::class)->html($c);
+        $this->assertStringContainsString('<li>بند خاص</li>', $html);
+        $this->assertSame(2, substr_count($html, '<li>'));
+        $this->postJson($url, ['bullets' => ''])->assertOk()->assertJsonPath('values.bullets', $default);
+
         // إنهاء المرحلة لا يتوقف على الملف
         $this->post("/leads/{$c->id}/workflow/visit-fee", ['amount' => 500])->assertSessionHasNoErrors();
         config(['export.chromium_pdf_enabled' => false]);

@@ -56,7 +56,7 @@ class ClientPortalAccountTest extends TestCase
     }
 
     #[Test]
-    public function endpoint_rejects_weak_password_duplicate_email_and_missing_email(): void
+    public function endpoint_rejects_weak_password_and_duplicate_email(): void
     {
         $this->actingAs($this->admin);
 
@@ -66,9 +66,65 @@ class ClientPortalAccountTest extends TestCase
         User::factory()->create(['email' => 'taken@example.com', 'role' => 'staff']);
         $this->put(route('clients.update', $c = $this->client('taken@example.com')), $this->edit($c))
             ->assertSessionHasErrors('email');
+    }
 
-        $this->put(route('clients.update', $c = $this->client(null)), $this->edit($c))
-            ->assertSessionHasErrors('email');
+    #[Test]
+    public function client_without_email_logs_in_with_phone_and_sees_only_itself(): void
+    {
+        $this->actingAs($this->admin);
+        // نفس الهاتف لعميل آخر: الربط بالعميل نفسه لا بالرقم
+        $other = $this->client(null, 'ZZLEAKOTHER');
+        $other->update(['phone' => '+201000000777']);
+
+        $this->post(route('clients.store'), [
+            'name' => 'بلا بريد', 'email' => '', 'phone' => '+201000000777', 'status' => 'active',
+            'unit_type' => 'شقة', 'unit_location' => 'التجمع', 'unit_finishing' => 'محارة', 'unit_area' => '150',
+            'create_portal_account' => true, ...$this->payload(),
+        ])->assertSessionHasNoErrors()->assertSessionHas('portal_credentials.email', '01000000777');
+        $own = Client::where('name', 'بلا بريد')->firstOrFail();
+        $this->assertNull($own->email);
+
+        // رقم مستخدم في حساب آخر يُرفض برسالة على الهاتف
+        $this->put(route('clients.update', $other), $this->edit($other, ['phone' => '01000000777']))->assertSessionHasErrors('phone');
+        $this->assertNull($other->portalUser());
+
+        foreach (['01000000777', '+20 100 000 0777', '٠١٠٠٠٠٠٠٧٧٧'] as $login) {
+            $this->app['auth']->forgetGuards();
+            $this->flushSession();
+            $this->post('/login', ['email' => $login, 'password' => 'SecureP1ss'])->assertSessionHasNoErrors();
+            $this->assertSame($own->portalUser()->id, auth()->id(), $login);
+        }
+
+        $this->app['auth']->forgetGuards();
+        $this->get('/dashboard')->assertRedirect(route('clients.show', $own));
+        $this->get(route('clients.show', $own))->assertOk();
+        $this->get(route('clients.show', $other))->assertNotFound();
+
+        $user = User::findOrFail(auth()->id());
+        app(\App\Actions\Fortify\UpdateUserProfileInformation::class)->update($user, ['name' => 'اسم جديد', 'email' => $user->email]);
+        $this->assertSame('اسم جديد', $user->fresh()->name);
+        $this->assertNull($own->fresh()->email);
+    }
+
+    #[Test]
+    public function portal_login_follows_the_clients_email_then_phone(): void
+    {
+        $this->actingAs($this->admin);
+        $client = $this->client('first@example.com');
+        // حساب قديم مربوط بالبريد فقط
+        $user = app(\App\Services\ClientPortalAccountService::class)->provision($client, 'SecureP1ss');
+        $user->forceFill(['portal_client_id' => null])->save();
+        $noPassword = ['portal_password' => '', 'portal_password_confirmation' => ''];
+
+        $this->put(route('clients.update', $client), $this->edit($client, ['email' => '', 'phone' => '01000000888', ...$noPassword]))->assertSessionHasNoErrors();
+        $this->assertSame('01000000888', $user->fresh()->email);
+        $this->assertSame($client->id, $user->fresh()->portal_client_id);
+
+        $this->put(route('clients.update', $client), $this->edit($client->fresh(), ['phone' => '01000000999', ...$noPassword]))->assertSessionHasNoErrors();
+        $this->assertSame('01000000999', $user->fresh()->email);
+
+        $this->put(route('clients.update', $client), $this->edit($client->fresh(), ['email' => 'back@example.com', ...$noPassword]))->assertSessionHasNoErrors();
+        $this->assertSame('back@example.com', $user->fresh()->email);
     }
 
     #[Test]

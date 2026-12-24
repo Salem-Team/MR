@@ -53,7 +53,7 @@ class FortifyServiceProvider extends ServiceProvider
                 if (config('fortify.lowercase_usernames')) {
                     $email = Str::lower($email);
                 }
-                $email = trim($email);
+                $email = User::normalizeLogin($email);
 
                 if ($email === '' || ! is_string($request->password)) {
                     return null;
@@ -73,7 +73,7 @@ class FortifyServiceProvider extends ServiceProvider
                 // caching made account deactivation / password changes visible only after TTL — a security gap under load.
                 $user = User::query()
                     ->where('email', $email)
-                    ->select(['id', 'email', 'password', 'status', 'role'])
+                    ->select(['id', 'email', 'password', 'status', 'role', 'portal_client_id'])
                     ->first();
 
                 // Constant-time-ish verify: always run bcrypt even when the user is missing.

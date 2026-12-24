@@ -292,6 +292,8 @@ const portalShareBanner = computed(() => {
   return null
 })
 
+const portalLoginLabel = computed(() => portalShareBanner.value?.email.includes('@') ? 'البريد' : 'رقم الهاتف')
+
 async function copyTextToClipboard(label: string, text: string) {
   try {
     await navigator.clipboard.writeText(text)
@@ -353,10 +355,10 @@ async function copyPortalEmailAndPassword() {
   const p = await fetchPortalPasswordPlain()
   if (!p) {
     if (email)
-      await copyTextToClipboard('البريد', email)
+      await copyTextToClipboard(portalLoginLabel.value, email)
     return
   }
-  await copyTextToClipboard('البريد وكلمة المرور', `البريد: ${email}\nكلمة المرور: ${p}`)
+  await copyTextToClipboard(`${portalLoginLabel.value} وكلمة المرور`, `${portalLoginLabel.value}: ${email}\nكلمة المرور: ${p}`)
 }
 
 const clientLabel = computed(() =>
@@ -969,11 +971,11 @@ async function toggleQualified(qualified: boolean) {
       :loading="portalPasswordLoading"
       :password-revealed="Boolean(portalPasswordRevealed && portalPasswordPlain)"
       visual="profile"
-      @copy-email="copyTextToClipboard('البريد', portalShareBanner.email)"
+      @copy-email="copyTextToClipboard(portalLoginLabel, portalShareBanner.email)"
       @copy-password="copyPortalPasswordFromServer"
       @toggle-reveal="togglePortalPasswordVisible"
       @copy-all="copyPortalEmailAndPassword"
-      @copy-email-only="copyTextToClipboard('البريد', portalShareBanner.email)"
+      @copy-email-only="copyTextToClipboard(portalLoginLabel, portalShareBanner.email)"
     >
       <template #intro>
         <p v-if="portalShareBanner.variant === 'flash'">
@@ -983,7 +985,7 @@ async function toggleQualified(qualified: boolean) {
           بريد العميل أدناه — لا يوجد حساب بوابة (دور «عميل») مربوط بهذا البريد حالياً. لإتاحة الدخول للبوابة أنشئ الحساب عند إضافة عميل جديد أو من شاشة تعديل العميل.
         </p>
         <p v-else>
-          البريد ظاهر؛ كلمة المرور تظهر كـ **** حتى تطلب إظهارها أو نسخها. الصلاحية الحساسة لا تُمنح تلقائياً لكل من يعرض العميل.
+          {{ portalLoginLabel }} ظاهر؛ كلمة المرور تظهر كـ **** حتى تطلب إظهارها أو نسخها. الصلاحية الحساسة لا تُمنح تلقائياً لكل من يعرض العميل.
         </p>
       </template>
     </ClientPortalCredentialsCard>

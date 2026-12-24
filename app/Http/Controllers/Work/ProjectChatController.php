@@ -486,12 +486,9 @@ class ProjectChatController extends Controller
         }
         $ids = $ids->merge($project->teamMembers->pluck('id')->map(fn ($id) => (int) $id));
         if ($project->client_id) {
-            $email = Client::where('id', $project->client_id)->value('email');
-            if ($email) {
-                $uid = User::query()->where('role', 'client')->where('email', $email)->value('id');
-                if ($uid) {
-                    $ids->push((int) $uid);
-                }
+            $uid = Client::find($project->client_id)?->portalUser()?->id;
+            if ($uid) {
+                $ids->push((int) $uid);
             }
         }
 

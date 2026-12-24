@@ -212,6 +212,7 @@ export default [
   {
     title: 'إدارة المشاريع',
     icon: { icon: 'tabler-building-skyscraper' },
+    to: '/projects/overview',
     children: [
       { title: 'نظرة عامة', to: '/projects/overview', icon: { icon: 'tabler-layout-dashboard' }, permission: 'work.projects.view' },
       { title: 'المشاريع', to: '/projects', icon: { icon: 'tabler-folder' }, permission: 'work.projects.view' },

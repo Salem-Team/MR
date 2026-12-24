@@ -440,7 +440,7 @@ function submit() {
                 type="password"
                 autocomplete="new-password"
                 placeholder="اتركه فارغاً إن لم ترغب بالتغيير"
-                hint="تُنشئ حساب الدخول إن لم يوجد"
+                hint="تُنشئ حساب الدخول إن لم يوجد: بالبريد، أو برقم الهاتف لو البريد فارغ"
                 persistent-hint
                 :error-messages="(form.errors as any).portal_password"
               />
@@ -461,7 +461,7 @@ function submit() {
                 v-model="(form as any).create_portal_account"
                 color="primary"
                 label="تفعيل حساب دخول للعميل"
-                hint="يُنشأ مستخدم بدور «عميل» بنفس البريد المُدخل في خطوة التواصل (البريد مطلوب)"
+                hint="يُنشأ مستخدم بدور «عميل» ويدخل بالبريد الإلكتروني، أو برقم الهاتف لو البريد فارغ"
                 persistent-hint
                 :error-messages="(form.errors as any).create_portal_account"
               />

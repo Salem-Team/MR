@@ -168,7 +168,7 @@ class ClientController extends Controller
 
         $success = 'تم إنشاء العميل بنجاح.';
         if ($request->boolean('create_portal_account')) {
-            $success .= ' تم تفعيل حساب الدخول للبوابة بنفس البريد وكلمة المرور التي أدخلتها.';
+            $success .= ' تم تفعيل حساب الدخول للبوابة باسم الدخول: '.$client->portalUser()?->email.'.';
         }
 
         $redirect = redirect()
@@ -180,7 +180,7 @@ class ClientController extends Controller
             && $plainPortalPassword !== ''
             && $this->userMayViewClientPortalCredentials($request->user())) {
             $redirect->with('portal_credentials', [
-                'email' => (string) $client->email,
+                'email' => $client->portalUser()->email,
                 'has_password' => true,
             ]);
         }
@@ -547,13 +547,9 @@ class ClientController extends Controller
         unset($validated['helper_ids']);
 
         DB::transaction(function () use ($client, $validated, $helperIds) {
-            $previousEmailLower = strtolower(trim((string) $client->email));
             $previousAssignee = $client->assigned_to;
             $client->update($validated);
             $this->syncAssignees($client, $helperIds, $previousAssignee);
-            if ($client->wasChanged('email')) {
-                $this->syncPortalUserEmailForClient($previousEmailLower, (string) $client->email);
-            }
             ClientActivity::log($client->id, auth()->id(), 'client_updated', 'تم تحديث بيانات العميل');
             if ($client->wasChanged('follow_up_at')) {
                 $msg = $client->follow_up_at
@@ -569,7 +565,7 @@ class ClientController extends Controller
             if ($hasPassword) {
                 abort_unless($this->userMayViewClientPortalCredentials(), 403);
             }
-            $portalUser = $this->findPortalUserByEmailLower(strtolower(trim((string) $client->email)));
+            $portalUser = $client->portalUser();
             if ($portalUser === null) {
                 if ($hasPassword) {
                     app(ClientPortalAccountService::class)->provision($client, $portalPassword, auth()->id(), $portalForcePasswordChange ?? true);
@@ -1764,39 +1760,6 @@ class ClientController extends Controller
         return app(\App\Http\Controllers\ImportTemplateController::class)->clientsTemplate();
     }
 
-    private function syncPortalUserEmailForClient(string $previousEmailLower, string $newEmail): void
-    {
-        if ($previousEmailLower === '' || strtolower(trim($newEmail)) === $previousEmailLower) {
-            return;
-        }
-        $portal = $this->findPortalUserByEmailLower($previousEmailLower);
-        if ($portal !== null) {
-            $portal->update(['email' => strtolower(trim($newEmail))]);
-        }
-    }
-
-    private function findPortalUserByEmailLower(string $emailLower): ?User
-    {
-        if ($emailLower === '') {
-            return null;
-        }
-
-        $user = User::query()
-            ->where('role', 'client')
-            ->whereNull('deleted_at')
-            ->where('email', $emailLower)
-            ->first();
-        if ($user instanceof User) {
-            return $user;
-        }
-
-        return User::query()
-            ->where('role', 'client')
-            ->whereNull('deleted_at')
-            ->whereRaw('LOWER(email) = ?', [$emailLower])
-            ->first();
-    }
-
     /**
      * جلب كلمة مرور بوابة العميل (JSON) — لمن يملك clients.copy_portal_credentials فقط؛ لا تُضمَّن في صفحة Inertia.
      */
@@ -1822,13 +1785,9 @@ class ClientController extends Controller
         if (! $this->userMayViewClientPortalCredentials()) {
             return null;
         }
-        $emailLower = strtolower(trim((string) $client->email));
-        if ($emailLower === '') {
-            return null;
-        }
-        $portalUser = $this->findPortalUserByEmailLower($emailLower);
+        $portalUser = $client->portalUser();
         if ($portalUser === null) {
-            return [
+            return blank($client->email) ? null : [
                 'email' => (string) $client->email,
                 'has_password' => false,
                 'portal_linked' => false,
@@ -1847,11 +1806,7 @@ class ClientController extends Controller
 
     private function resolvePortalPlainPassword(Client $client): ?string
     {
-        $emailLower = strtolower(trim((string) $client->email));
-        if ($emailLower === '') {
-            return null;
-        }
-        $portalUser = $this->findPortalUserByEmailLower($emailLower);
+        $portalUser = $client->portalUser();
         if ($portalUser === null) {
             return null;
         }

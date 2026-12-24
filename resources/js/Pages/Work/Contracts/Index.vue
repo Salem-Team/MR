@@ -308,6 +308,7 @@ const emptyContractsDescription = computed(() =>
     <VTabs
       :model-value="kind"
       color="primary"
+      slider-color="#000000"
       class="mb-6"
       @update:model-value="switchKind"
     >

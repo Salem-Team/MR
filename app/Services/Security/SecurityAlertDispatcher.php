@@ -32,7 +32,7 @@ final class SecurityAlertDispatcher
         $sendForHigh = $high && ($mailAlerts || (bool) config('security_adaptive.notify_user_on_high', false));
         $sendForMedium = $medium && $mailAlerts && $alertMedium;
 
-        if (($sendForHigh || $sendForMedium) && $user->email) {
+        if (($sendForHigh || $sendForMedium) && str_contains((string) $user->email, '@')) {
             try {
                 Mail::to($user->email)->send(new SecurityAdaptiveRiskMail($user, $assessment, $context));
             } catch (\Throwable $e) {

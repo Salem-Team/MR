@@ -1,5 +1,6 @@
 /* Inventory module look: black/white, soft cards, tinted KPI squares, pill status chips. */
-.inv-ui {
+.inv-ui,
+.data-table-card {
   --inv-ink: #0b0b0c;
   --inv-line: #e7e8ec;
   --inv-soft: #f6f7f9;
@@ -72,7 +73,20 @@
   }
 }
 
-.v-theme--dark .inv-ui {
+/* بطاقات جداول إدارة المشاريع بنفس شكل جدول أصناف المخزون */
+.v-card.data-table-card {
+  border: 1px solid var(--inv-line) !important;
+  border-radius: 14px !important;
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04) !important;
+
+  > .v-table,
+  > .table-scroll-wrap { padding: 1rem 1rem 0.5rem; }
+  .v-table thead th { white-space: nowrap; }
+  .v-table tbody td { font-weight: 500; }
+}
+
+.v-theme--dark .inv-ui,
+.v-theme--dark .data-table-card {
   --inv-line: rgba(255, 255, 255, 0.12);
   --inv-soft: rgba(255, 255, 255, 0.05);
   .inv-kpi, .warehouses-kpi, .assets-kpi { background: transparent; }

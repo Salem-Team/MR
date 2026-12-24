@@ -647,9 +647,8 @@ class CalendarController extends Controller
         // Send notifications to selected clients
         foreach ($attendeeClientIds as $clientId) {
             $client = \App\Models\Client::find($clientId);
-            if ($client && $client->email) {
-                // Find user by email (if client has a user account)
-                $clientUser = User::where('email', $client->email)->first();
+            if ($client) {
+                $clientUser = $client->portalUser() ?? ($client->email ? User::where('email', $client->email)->first() : null);
                 if ($clientUser && class_exists(\App\Models\UserActivity::class)) {
                     \App\Models\UserActivity::log(
                         $clientUser->id,

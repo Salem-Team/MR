@@ -10,6 +10,8 @@ import { PROJECT_STATUS, openRow } from '@/components/work/projectStatus'
 import { useBreakpoints, useDebounceFn } from '@vueuse/core'
 import { computed, ref, watch } from 'vue'
 import { Head, Link, router } from '@inertiajs/vue3'
+import PmNameCell from '@/components/work/PmNameCell.vue'
+import PmTableToolbar from '@/components/work/PmTableToolbar.vue'
 import { formatDate } from '@/utils/date'
 import { useCrudCan } from '@/composables/useCrudCan'
 import { useDialog } from '@/composables/useDialog'
@@ -66,6 +68,7 @@ const { canCreate, canEdit, canDelete } = useCrudCan(
 )
 
 const headers = [
+  { title: '#', key: 'index', sortable: false },
   { title: 'المشروع', key: 'name' },
   { title: 'العميل', key: 'client' },
   { title: 'الفرع', key: 'branch' },
@@ -582,36 +585,41 @@ const kpiStats = computed(() => [
                   <span class="text-caption">{{ formatDate(getProject(row).end_date) }}</span>
                 </div>
               </div>
-              <div class="d-flex flex-wrap gap-2 mt-4 pt-2 project-mobile-actions">
-                <VBtn
-                  size="small"
-                  variant="tonal"
-                  color="primary"
-                  prepend-icon="tabler-eye"
-                  @click="router.visit(`/projects/${getProject(row).id}`)"
-                >
-                  عرض
-                </VBtn>
-                <VBtn
-                  v-if="canEdit"
-                  size="small"
-                  variant="tonal"
-                  color="success"
-                  prepend-icon="tabler-edit"
-                  @click="openForm({ edit: getProject(row).id })"
-                >
-                  تعديل
-                </VBtn>
-                <VBtn
-                  v-if="canDelete"
-                  size="small"
-                  variant="tonal"
-                  color="error"
-                  prepend-icon="tabler-trash"
-                  @click="deleteProject(getProject(row).id)"
-                >
-                  حذف
-                </VBtn>
+              <div class="d-flex justify-end mt-4 pt-2 project-mobile-actions">
+                <div class="row-actions">
+                  <VBtn
+                    icon
+                    size="44"
+                    variant="text"
+                    aria-label="عرض"
+                    title="عرض"
+                    @click="router.visit(`/projects/${getProject(row).id}`)"
+                  >
+                    <VIcon size="18" icon="tabler-eye" />
+                  </VBtn>
+                  <VBtn
+                    v-if="canEdit"
+                    icon
+                    size="44"
+                    variant="text"
+                    aria-label="تعديل"
+                    title="تعديل"
+                    @click="openForm({ edit: getProject(row).id })"
+                  >
+                    <VIcon size="18" icon="tabler-edit" />
+                  </VBtn>
+                  <VBtn
+                    v-if="canDelete"
+                    icon
+                    size="44"
+                    variant="text" color="error"
+                    aria-label="حذف"
+                    title="حذف"
+                    @click="deleteProject(getProject(row).id)"
+                  >
+                    <VIcon size="18" icon="tabler-trash" />
+                  </VBtn>
+                </div>
               </div>
             </VCardText>
           </VCard>
@@ -656,10 +664,11 @@ const kpiStats = computed(() => [
     <!-- جدول: شاشات واسعة فقط -->
     <VCard
       v-else
-      class="table-wrapper-card projects-surface-card projects-table-card"
+      class="glass-card table-wrapper-card data-table-card projects-surface-card projects-table-card"
       variant="flat"
       elevation="0"
     >
+      <PmTableToolbar title="جدول المشاريع" icon="tabler-table" />
       <div class="table-scroll-wrap" role="region" aria-label="جدول المشاريع">
         <VDataTableServer
           v-model="selectedIds"
@@ -671,27 +680,17 @@ const kpiStats = computed(() => [
           :items-length="totalProjects"
           item-value="id"
           class="projects-data-table"
-          density="comfortable"
           @update:options="updateOptions"
           @click:row="(e: Event, { item }: any) => openRow(e, `/projects/${getProject(item).id}`)"
           hover
         >
-          <!-- المشروع: الكود فوق الاسم -->
+          <template #item.index="{ index }">
+            <span class="text-medium-emphasis">{{ (page - 1) * itemsPerPage + index + 1 }}</span>
+          </template>
+
+          <!-- المشروع: الاسم وتحته الكود، مثل باقي جداول الموديول -->
           <template #item.name="{ item: row }">
-            <div class="d-flex align-center gap-2 gap-sm-3 py-2 project-name-cell">
-              <VAvatar size="34" color="primary" variant="tonal" class="rounded-lg flex-shrink-0">
-                <VIcon icon="tabler-briefcase" size="17" />
-              </VAvatar>
-              <div class="min-width-0">
-                <span class="project-code-badge project-code-badge--sm mb-1">{{ getProject(row).code }}</span>
-                <Link
-                  :href="`/projects/${getProject(row).id}`"
-                  class="project-name-link"
-                >
-                  {{ getProject(row).name }}
-                </Link>
-              </div>
-            </div>
+            <PmNameCell class="project-name-cell" :name="getProject(row).name" icon="tabler-briefcase" :sub="getProject(row).code" :href="`/projects/${getProject(row).id}`" />
           </template>
 
           <!-- Client Column -->
@@ -700,7 +699,7 @@ const kpiStats = computed(() => [
               <VAvatar size="24" color="secondary" variant="tonal">
                 <VIcon icon="tabler-user" size="14" />
               </VAvatar>
-              <span class="text-caption text-medium-emphasis">
+              <span>
                 {{ getProject(row).client?.name || getProject(row).client?.company || '-' }}
               </span>
             </div>
@@ -728,8 +727,8 @@ const kpiStats = computed(() => [
           <template #item.progress="{ item: row }">
             <div class="d-flex flex-column gap-1 progress-cell">
               <div class="d-flex justify-space-between align-center">
-                <span class="text-tiny opacity-60">نسبة الإنجاز</span>
-                <span class="text-tiny font-weight-bold">{{ displayProgress(getProject(row)) }}%</span>
+                <span class="text-caption text-medium-emphasis">نسبة الإنجاز</span>
+                <span class="text-caption font-weight-bold">{{ displayProgress(getProject(row)) }}%</span>
               </div>
               <VProgressLinear
                 :model-value="displayProgress(getProject(row))"
@@ -746,52 +745,49 @@ const kpiStats = computed(() => [
             <div class="dates-cell d-flex flex-column">
               <div class="d-flex align-center gap-1 mb-1">
                 <VIcon icon="tabler-calendar-play" size="12" class="opacity-50 flex-shrink-0" />
-                <span class="text-tiny text-nowrap">{{ formatDate(getProject(row).start_date) }}</span>
+                <span class="text-body-2 text-no-wrap">{{ formatDate(getProject(row).start_date) }}</span>
               </div>
               <div v-if="getProject(row).end_date" class="d-flex align-center gap-1">
                 <VIcon icon="tabler-calendar-check" size="12" class="opacity-50 flex-shrink-0" />
-                <span class="text-tiny text-nowrap">{{ formatDate(getProject(row).end_date) }}</span>
+                <span class="text-body-2 text-no-wrap">{{ formatDate(getProject(row).end_date) }}</span>
               </div>
             </div>
           </template>
 
           <!-- Actions Column -->
           <template #item.actions="{ item: row }">
-            <div class="d-flex gap-1 justify-end">
+            <div class="row-actions">
               <VBtn
                 icon
-                size="x-small"
-                variant="tonal"
-                color="primary"
-                class="rounded-lg"
+                size="small"
+                variant="text"
+                color="secondary"
                 title="عرض"
                 @click="router.visit(`/projects/${getProject(row).id}`)"
               >
-                <VIcon size="16" icon="tabler-eye" />
+                <VIcon size="20" icon="tabler-eye" />
               </VBtn>
               <VBtn
                 v-if="canEdit"
                 icon
-                size="x-small"
-                variant="tonal"
-                color="success"
-                class="rounded-lg"
+                size="small"
+                variant="text"
+                color="secondary"
                 title="تعديل"
                 @click="openForm({ edit: getProject(row).id })"
               >
-                <VIcon size="16" icon="tabler-edit" />
+                <VIcon size="20" icon="tabler-edit" />
               </VBtn>
               <VBtn
                 v-if="canDelete"
                 icon
-                size="x-small"
+                size="small"
                 color="error"
-                variant="tonal"
-                class="rounded-lg"
+                variant="text"
                 title="حذف"
                 @click="deleteProject(getProject(row).id)"
               >
-                <VIcon size="16" icon="tabler-trash" />
+                <VIcon size="20" icon="tabler-trash" />
               </VBtn>
             </div>
           </template>
@@ -1105,8 +1101,7 @@ const kpiStats = computed(() => [
 /* جدول */
 .table-wrapper-card { overflow: hidden; max-width: 100%; }
 
-.projects-table-card :deep(.v-card-text),
-.projects-table-card > .table-scroll-wrap {
+.projects-table-card :deep(.v-card-text) {
   padding: 0;
 }
 
@@ -1131,50 +1126,6 @@ const kpiStats = computed(() => [
   .table-scroll-wrap :deep(.v-data-table) {
     min-width: 100%;
   }
-}
-
-.projects-data-table :deep(thead) {
-  background: linear-gradient(
-    180deg,
-    rgba(var(--v-theme-primary), 0.08) 0%,
-    rgba(var(--v-theme-primary), 0.02) 100%
-  );
-}
-
-.projects-data-table :deep(thead th) {
-  font-weight: 700;
-  font-size: 0.7rem;
-  text-transform: uppercase;
-  letter-spacing: 0.06em;
-  color: rgba(var(--v-theme-on-surface), 0.55);
-  border-bottom: 1px solid rgba(var(--v-theme-on-surface), 0.08) !important;
-}
-
-.projects-data-table :deep(tbody tr) {
-  transition: background 0.15s ease;
-}
-.projects-data-table :deep(tbody tr:hover) {
-  background: rgba(var(--v-theme-primary), 0.045) !important;
-}
-
-.projects-data-table :deep(tbody td) {
-  padding: 8px 10px;
-  border-bottom: 1px solid rgba(var(--v-theme-on-surface), 0.05) !important;
-}
-@media (min-width: 600px) {
-  .projects-data-table :deep(tbody td) { padding: 10px 12px; }
-}
-@media (min-width: 960px) {
-  .projects-data-table :deep(tbody td) { padding: 12px 14px; }
-}
-@media (min-width: 1300px) {
-  .projects-data-table :deep(tbody td) { padding: 12px 16px; }
-}
-
-.projects-data-table :deep(.v-data-table-footer) {
-  border-top: 1px solid rgba(var(--v-theme-on-surface), 0.08);
-  background: rgba(var(--v-theme-on-surface), 0.02);
-  padding: 8px 12px;
 }
 
 .project-name-link {
@@ -1209,13 +1160,6 @@ const kpiStats = computed(() => [
   border: 1px solid rgba(var(--v-theme-primary), 0.18);
 }
 
-/* نسخة مصغّرة للكود فوق اسم الملف داخل الجدول */
-.project-code-badge--sm {
-  padding: 2px 8px;
-  font-size: 0.66rem;
-  border-radius: 6px;
-}
-
 /* نقطة لون الفرع داخل قائمة فلتر الفروع */
 .branch-dot {
   display: inline-block;
@@ -1233,9 +1177,7 @@ const kpiStats = computed(() => [
   --branch-color: var(--branch-dark);
 }
 
-.text-tiny { font-size: 0.7rem; }
 .progress-cell { min-width: 100px; max-width: 160px; }
-.dates-cell .text-nowrap { overflow: visible; }
 
 .projects-mobile-wrap {
   overflow: hidden;

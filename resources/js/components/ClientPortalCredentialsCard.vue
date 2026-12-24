@@ -1,10 +1,12 @@
 <script setup lang="ts">
+import { computed } from 'vue'
+
 defineOptions({ name: 'ClientPortalCredentialsCard' })
 
 /**
  * بطاقة موحّدة لعرض بريد/كلمة مرور بوابة العميل — صفحة العرض والتعديل.
  */
-withDefaults(
+const props = withDefaults(
   defineProps<{
     email: string
     /** يوجد مستخدم دور «عميل» بنفس بريد العميل */
@@ -25,6 +27,9 @@ withDefaults(
     visual: 'profile',
   },
 )
+
+/** عميل بلا بريد يدخل برقم هاتفه */
+const loginLabel = computed(() => props.email.includes('@') ? 'البريد' : 'رقم الهاتف')
 
 const emit = defineEmits<{
   copyEmail: []
@@ -67,7 +72,7 @@ function onFooterPrimary() {
 
       <div class="portal-creds-card__rows">
         <div class="portal-creds-card__row">
-          <span class="portal-creds-card__label">البريد</span>
+          <span class="portal-creds-card__label">{{ loginLabel }}</span>
           <div class="portal-creds-card__value-wrap">
             <code class="portal-creds-card__value" dir="ltr">{{ email }}</code>
           </div>
@@ -159,7 +164,7 @@ function onFooterPrimary() {
           :loading="loading"
           @click="emit('copyAll')"
         >
-          نسخ البريد وكلمة المرور
+          نسخ {{ loginLabel }} وكلمة المرور
         </VBtn>
         <VBtn
           v-else
@@ -171,7 +176,7 @@ function onFooterPrimary() {
           prepend-icon="tabler-copy"
           @click="onFooterPrimary()"
         >
-          {{ portalLinked ? 'نسخ البريد فقط' : 'نسخ بريد العميل' }}
+          {{ portalLinked ? `نسخ ${loginLabel} فقط` : 'نسخ بريد العميل' }}
         </VBtn>
       </footer>
     </div>

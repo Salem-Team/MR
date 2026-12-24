@@ -18,7 +18,7 @@ use Illuminate\Support\Str;
 /** «بطاقة المعاينة»: بيانات البطاقة (تلقائية + تعديلات محفوظة في meta صف المعاينة) وملف PDF. */
 class InspectionCardService
 {
-    public const FIELDS = ['client_name', 'client_phone', 'address', 'area', 'location', 'visit_at', 'visit_to', 'engineer_name', 'engineer_phone', 'delivery_text', 'delivery_note'];
+    public const FIELDS = ['client_name', 'client_phone', 'address', 'area', 'location', 'visit_at', 'visit_to', 'engineer_name', 'engineer_phone', 'delivery_text', 'delivery_note', 'bullets'];
 
     private const FILE_PREFIX = 'inspection-card-';
 
@@ -71,6 +71,7 @@ class InspectionCardService
             'engineer_phone' => $this->text('engineer_phone'),
             'delivery_text' => $this->text('delivery_text'),
             'delivery_note' => $this->text('delivery_note'),
+            'bullets' => $this->lines($this->text('bullets')),
         ];
     }
 
@@ -87,6 +88,7 @@ class InspectionCardService
         $card = [];
         foreach (self::FIELDS as $f) {
             $v = trim((string) ($input[$f] ?? ''));
+            $v = $f === 'bullets' ? $this->lines($v) : $v;
             if ($v !== '' && $v !== $auto[$f]) {
                 $card[$f] = $v;
             }
@@ -126,7 +128,7 @@ class InspectionCardService
         }
 
         $t = [];
-        foreach (['title', 'company_name', 'company_numbers', 'benefits_title', 'bullets', 'payment_note', 'footer_title', 'footer_scheduled'] as $k) {
+        foreach (['title', 'company_name', 'company_numbers', 'benefits_title', 'payment_note', 'footer_title', 'footer_scheduled'] as $k) {
             $t[$k] = $this->text($k);
         }
 
@@ -185,6 +187,12 @@ class InspectionCardService
         } catch (\Throwable $e) {
             report($e);
         }
+    }
+
+    /** بند في كل سطر بلا أسطر فارغة. */
+    private function lines(string $text): string
+    {
+        return implode("\n", array_filter(array_map('trim', preg_split('/\R/u', $text)), fn (string $l) => $l !== ''));
     }
 
     private function text(string $key): string

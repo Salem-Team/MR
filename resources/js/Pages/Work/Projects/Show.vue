@@ -17,6 +17,8 @@ const props = defineProps<{
     code: string
     name: string
     description: string | null
+    government_entity?: string | null
+    city?: string | null
     client: {
       id: number
       name: string
@@ -142,12 +144,45 @@ function getStatusColor(status: string) {
 }
 
 const statCards = computed(() => [
-  { key: 'total', label: 'إجمالي المهام', value: props.taskStats.total, icon: 'tabler-checklist', color: 'secondary' },
+  { key: 'total', label: 'كل المهام', value: props.taskStats.total, icon: 'tabler-checklist', color: 'secondary' },
   { key: 'completed', label: 'مكتملة', value: props.taskStats.completed, icon: 'tabler-circle-check', color: 'success' },
-  { key: 'in_progress', label: 'قيد التنفيذ', value: props.taskStats.in_progress, icon: 'tabler-progress', color: 'primary' },
+  { key: 'in_progress', label: 'قيد التنفيذ', value: props.taskStats.in_progress, icon: 'tabler-progress', color: 'on-surface' },
   { key: 'review', label: 'مراجعة', value: props.taskStats.review, icon: 'tabler-eye-check', color: 'info' },
   { key: 'todo', label: 'قيد الانتظار', value: props.taskStats.todo, icon: 'tabler-clock', color: 'warning' },
 ])
+
+interface Fact {
+  label: string
+  icon: string
+  value?: string | null
+  href?: string
+  isBranch?: boolean
+  late?: boolean
+  note?: string | null
+  chip?: string
+}
+
+const facts = computed<Fact[]>(() => {
+  const p = props.project
+  return [
+    { label: 'العميل', icon: 'tabler-user', value: clientLabel.value, href: p.client ? `/leads/${p.client.id}` : undefined },
+    { label: 'مدير المشروع', icon: 'tabler-user-star', value: p.project_manager?.name },
+    { label: 'الفرع', icon: 'tabler-git-branch', isBranch: true },
+    { label: 'الجهة', icon: 'tabler-building', value: p.government_entity },
+    { label: 'المدينة', icon: 'tabler-map-pin', value: p.city },
+    { label: 'تاريخ البدء', icon: 'tabler-calendar-event', value: formatDate(p.start_date) },
+    { label: 'تاريخ الانتهاء', icon: 'tabler-calendar-due', value: p.end_date && formatDate(p.end_date), late: isLate.value },
+    ...(p.renewal_reminder_date
+      ? [{
+          label: 'تذكير تجديد / مراجعة المشروع',
+          icon: 'tabler-bell-ringing',
+          value: formatDate(p.renewal_reminder_date),
+          note: p.renewal_note,
+          chip: p.renewal_reminded_at ? 'تم إرسال الإشعار' : undefined,
+        }]
+      : []),
+  ]
+})
 </script>
 
 <template>
@@ -226,15 +261,6 @@ const statCards = computed(() => [
           >
             تعديل المشروع
           </VBtn>
-          <VBtn
-            variant="outlined"
-            color="white"
-            prepend-icon="tabler-list"
-            min-height="44"
-            @click="router.visit('/projects')"
-          >
-            كل المشاريع
-          </VBtn>
         </div>
       </div>
     </div>
@@ -255,236 +281,92 @@ const statCards = computed(() => [
       </li>
     </ol>
 
-    <VTabs v-model="tab" color="primary" class="mb-4" show-arrows height="48">
+    <VTabs v-model="tab" color="on-surface" class="mb-4 flex-shrink-0" show-arrows height="48">
       <VTab value="overview">نظرة عامة</VTab>
       <VTab value="work">المهام والمرفقات</VTab>
       <VTab v-if="contract" value="contract">العقد والمستندات</VTab>
       <VTab v-if="projectBoq" value="boq">المقايسة</VTab>
     </VTabs>
 
-    <VWindow v-model="tab" :touch="false">
+    <VWindow v-model="tab" :touch="false" class="flex-shrink-0">
     <VWindowItem value="overview">
     <!-- Progress + Task Stats -->
-    <VRow dense class="mb-4 mb-md-6 stats-row">
-      <VCol cols="6" sm="4" md="2">
-        <VCard variant="flat" class="stat-card stat-card--progress fill-height" elevation="0">
-          <VCardText class="pa-3 pa-sm-4 text-center d-flex flex-column align-center justify-center h-100">
-            <VProgressCircular
-              :model-value="project.progress"
-              :size="72"
-              :width="7"
-              :color="project.status === 'completed' ? 'success' : 'primary'"
-              class="mb-2"
-            >
-              <span class="text-body-1 font-weight-bold">{{ project.progress }}%</span>
-            </VProgressCircular>
-            <div class="text-caption font-weight-bold text-primary">
-              نسبة الإنجاز
-            </div>
-          </VCardText>
-        </VCard>
-      </VCol>
-      <VCol
-        v-for="stat in statCards"
-        :key="stat.key"
-        cols="6"
-        sm="4"
-        md="2"
-      >
-        <VCard variant="flat" class="stat-card fill-height" :class="`stat-card--${stat.color}`" elevation="0">
-          <VCardText class="pa-3 pa-sm-4 text-center">
-            <VAvatar :color="stat.color" variant="tonal" size="40" class="mb-2">
-              <VIcon :icon="stat.icon" size="22" />
-            </VAvatar>
-            <div class="stat-card__value font-weight-bold" :class="`text-${stat.color}`">
-              {{ stat.value }}
-            </div>
-            <div class="text-caption text-medium-emphasis">
+    <VCard class="project-surface-card mb-4" variant="flat" elevation="0">
+      <div class="cells">
+        <div class="cell cell--progress">
+          <div class="d-flex align-center justify-space-between mb-2">
+            <span id="project-progress-label" class="text-body-2 text-medium-emphasis">نسبة الإنجاز</span>
+            <span class="stat-value">{{ project.progress }}%</span>
+          </div>
+          <VProgressLinear
+            :model-value="project.progress"
+            :color="project.status === 'completed' ? 'success' : 'on-surface'"
+            aria-labelledby="project-progress-label"
+            height="8"
+            rounded
+          />
+        </div>
+        <dl class="cells cells--stats">
+          <div v-for="stat in statCards" :key="stat.key" class="cell">
+            <dt class="d-flex align-center gap-1 text-body-2 text-medium-emphasis">
+              <VIcon :icon="stat.icon" :color="stat.color" size="18" />
               {{ stat.label }}
-            </div>
-          </VCardText>
-        </VCard>
-      </VCol>
-    </VRow>
-
-    <!-- Project chat (same membership rules as project access) — مرساة للوصول من الملف الشخصي › الفريق -->
-    <VRow
-      v-if="currentUserId > 0"
-      id="project-chat"
-      class="mb-2 project-chat-row"
-    >
-      <VCol cols="12" class="overflow-x-hidden min-width-0 px-2 px-sm-3 px-md-4">
-        <ProjectChatPanel
-          :key="`project-chat-${project.id}`"
-          :project-id="project.id"
-          :current-user-id="currentUserId"
-        />
-      </VCol>
-    </VRow>
+            </dt>
+            <dd class="stat-value">{{ stat.value }}</dd>
+          </div>
+        </dl>
+      </div>
+    </VCard>
 
     <!-- Content -->
-    <VRow>
-      <!-- File Info -->
-      <VCol cols="12" md="6">
-        <VCard class="project-surface-card mb-4 mb-md-6 fill-height" variant="flat" elevation="0">
+        <VCard class="project-surface-card mb-4" variant="flat" elevation="0">
           <VCardTitle class="d-flex align-center gap-2 pa-4">
-            <VIcon icon="tabler-info-circle" color="primary" />
+            <VIcon icon="tabler-info-circle" />
             معلومات المشروع
           </VCardTitle>
           <VDivider />
-          <VCardText class="pa-4">
-            <div class="info-row d-flex align-center gap-3 py-3">
-              <VAvatar size="40" color="primary" variant="tonal">
-                <VIcon icon="tabler-users" size="20" />
-              </VAvatar>
-              <div class="flex-grow-1 min-width-0">
-                <span class="text-caption text-medium-emphasis d-block">العميل</span>
-                <Link
-                  v-if="project.client"
-                  :href="`/leads/${project.client.id}`"
-                  class="text-body-1 font-weight-medium text-primary text-decoration-none"
-                >
-                  {{ clientLabel }}
-                </Link>
-                <span v-else class="text-body-1 text-medium-emphasis">—</span>
+          <dl class="cells cells--facts">
+            <div v-for="f in facts" :key="f.label" class="cell d-flex gap-3">
+              <VIcon :icon="f.icon" size="20" class="text-medium-emphasis mt-1" />
+              <div class="cell__body">
+                <dt class="text-body-2 text-medium-emphasis">{{ f.label }}</dt>
+                <dd class="text-body-1 font-weight-medium" :class="{ 'text-error': f.late }">
+                  <BranchChip v-if="f.isBranch" :branch="project.client?.branch" />
+                  <Link v-else-if="f.href" :href="f.href" class="fact-link">{{ f.value }}</Link>
+                  <template v-else>{{ f.value || '—' }}</template>
+                  <span v-if="f.late" class="ms-1">(متأخر)</span>
+                  <p v-if="f.note" class="text-body-2 text-medium-emphasis mb-0 mt-1">{{ f.note }}</p>
+                  <VChip v-if="f.chip" size="x-small" variant="tonal" color="success" class="mt-1">{{ f.chip }}</VChip>
+                </dd>
               </div>
             </div>
-            <VDivider />
-            <div class="info-row d-flex align-center gap-3 py-3">
-              <VAvatar size="40" color="secondary" variant="tonal">
-                <VIcon icon="tabler-git-branch" size="20" />
-              </VAvatar>
-              <div class="flex-grow-1 min-width-0">
-                <span class="text-caption text-medium-emphasis d-block mb-1">الفرع</span>
-                <BranchChip :branch="project.client?.branch" />
-              </div>
-            </div>
-            <VDivider />
-            <div class="info-row d-flex align-center gap-3 py-3">
-              <VAvatar size="40" color="deep-purple" variant="tonal">
-                <VIcon icon="tabler-building" size="20" />
-              </VAvatar>
-              <div class="flex-grow-1 min-width-0">
-                <span class="text-caption text-medium-emphasis d-block">الجهة</span>
-                <span class="text-body-1 font-weight-medium">{{ project.government_entity || '—' }}</span>
-              </div>
-            </div>
-            <VDivider />
-            <div class="info-row d-flex align-center gap-3 py-3">
-              <VAvatar size="40" color="deep-orange" variant="tonal">
-                <VIcon icon="tabler-map-pin" size="20" />
-              </VAvatar>
-              <div class="flex-grow-1 min-width-0">
-                <span class="text-caption text-medium-emphasis d-block">المدينة</span>
-                <span class="text-body-1 font-weight-medium">{{ project.city || '—' }}</span>
-              </div>
-            </div>
-            <VDivider />
-            <div class="info-row d-flex align-center gap-3 py-3">
-              <VAvatar size="40" color="success" variant="tonal">
-                <VIcon icon="tabler-user-star" size="20" />
-              </VAvatar>
-              <div class="flex-grow-1 min-width-0">
-                <span class="text-caption text-medium-emphasis d-block">مدير المشروع</span>
-                <span class="text-body-1 font-weight-medium">{{ project.project_manager?.name || '—' }}</span>
-              </div>
-            </div>
-            <VDivider />
-            <div class="info-row d-flex align-center gap-3 py-3">
-              <VAvatar size="40" color="info" variant="tonal">
-                <VIcon icon="tabler-calendar-event" size="20" />
-              </VAvatar>
-              <div class="flex-grow-1 min-width-0">
-                <span class="text-caption text-medium-emphasis d-block">تاريخ البدء</span>
-                <span class="text-body-1 font-weight-medium">{{ formatDate(project.start_date) }}</span>
-              </div>
-            </div>
-            <VDivider />
-            <div class="info-row d-flex align-center gap-3 py-3">
-              <VAvatar size="40" color="warning" variant="tonal">
-                <VIcon icon="tabler-calendar-due" size="20" />
-              </VAvatar>
-              <div class="flex-grow-1 min-width-0">
-                <span class="text-caption text-medium-emphasis d-block">تاريخ الانتهاء</span>
-                <span class="text-body-1 font-weight-medium">{{ formatDate(project.end_date) }}</span>
-              </div>
-            </div>
-            <VDivider v-if="project.renewal_reminder_date" />
-            <div
-              v-if="project.renewal_reminder_date"
-              class="info-row d-flex align-center gap-3 py-3"
-            >
-              <VAvatar size="40" color="deep-orange" variant="tonal">
-                <VIcon icon="tabler-bell-ringing" size="20" />
-              </VAvatar>
-              <div class="flex-grow-1 min-width-0">
-                <span class="text-caption text-medium-emphasis d-block">تذكير تجديد / مراجعة المشروع</span>
-                <span class="text-body-1 font-weight-medium">{{ formatDate(project.renewal_reminder_date) }}</span>
-                <p
-                  v-if="project.renewal_note"
-                  class="text-body-2 text-medium-emphasis mb-0 mt-1"
-                >
-                  {{ project.renewal_note }}
-                </p>
-                <VChip
-                  v-if="project.renewal_reminded_at"
-                  size="x-small"
-                  variant="tonal"
-                  color="success"
-                  class="mt-2"
-                >
-                  تم إرسال الإشعار
-                </VChip>
-              </div>
-            </div>
-          </VCardText>
-        </VCard>
-      </VCol>
-
-      <!-- Description -->
-      <VCol cols="12" md="6">
-        <VCard class="project-surface-card mb-4 mb-md-6 fill-height" variant="flat" elevation="0">
-          <VCardTitle class="d-flex align-center gap-2 pa-4">
-            <VIcon icon="tabler-file-description" color="primary" />
-            الوصف
-          </VCardTitle>
+          </dl>
           <VDivider />
-          <VCardText class="pa-4">
-            <p
-              v-if="project.description"
-              class="text-body-1 mb-0 ws-pre-line"
-            >
-              {{ project.description }}
-            </p>
-            <DsEmptyState
-              v-else
-              compact
-              class="py-4"
-              title="لا وصف للمشروع"
-              description="لم يُدخل وصف نصي بعد — يمكن إضافته من صفحة تعديل المشروع."
-              icon="tabler-file-off"
-            >
+          <div class="pa-4">
+            <div class="d-flex align-center justify-space-between gap-2 mb-1">
+              <h3 class="text-body-1 font-weight-bold">الوصف</h3>
               <VBtn
-                v-if="canEdit"
+                v-if="canEdit && !project.description"
                 variant="tonal"
-                color="primary"
-                prepend-icon="tabler-edit"
+                color="on-surface"
+                size="small"
+                prepend-icon="tabler-plus"
                 @click="openEdit"
               >
-                تعديل المشروع
+                إضافة وصف
               </VBtn>
-            </DsEmptyState>
-          </VCardText>
+            </div>
+            <p v-if="project.description" class="text-body-1 mb-0 ws-pre-line">{{ project.description }}</p>
+            <p v-else class="text-body-2 text-medium-emphasis mb-0">لا يوجد وصف للمشروع.</p>
+          </div>
         </VCard>
-      </VCol>
 
       <!-- Team Members -->
-      <VCol v-if="project.team_members?.length" cols="12">
-        <VCard class="project-surface-card" variant="flat" elevation="0">
+        <VCard v-if="project.team_members?.length" class="project-surface-card mb-4" variant="flat" elevation="0">
           <VCardTitle class="d-flex align-center gap-2 pa-4">
-            <VIcon icon="tabler-users-group" color="primary" />
+            <VIcon icon="tabler-users-group" />
             أعضاء الفريق
-            <VChip size="x-small" variant="tonal" color="primary" class="font-weight-bold">
+            <VChip size="x-small" variant="tonal" color="on-surface" class="font-weight-bold">
               {{ project.team_members.length }}
             </VChip>
           </VCardTitle>
@@ -495,7 +377,7 @@ const statCards = computed(() => [
                 v-for="member in project.team_members"
                 :key="member.id"
                 variant="tonal"
-                color="primary"
+                color="on-surface"
                 size="large"
                 class="font-weight-medium"
               >
@@ -506,8 +388,19 @@ const statCards = computed(() => [
             </div>
           </VCardText>
         </VCard>
-      </VCol>
-    </VRow>
+
+    <!-- Project chat (same membership rules as project access) — مرساة للوصول من الملف الشخصي › الفريق -->
+    <div
+      v-if="currentUserId > 0"
+      id="project-chat"
+      class="project-chat-row"
+    >
+        <ProjectChatPanel
+          :key="`project-chat-${project.id}`"
+          :project-id="project.id"
+          :current-user-id="currentUserId"
+        />
+    </div>
     </VWindowItem>
 
     <VWindowItem value="work">
@@ -665,7 +558,7 @@ const statCards = computed(() => [
 
       <!-- تحليل المرفقات -->
       <VCol cols="12">
-        <VCard class="project-surface-card" variant="flat" elevation="0">
+        <VCard class="project-surface-card glass-card data-table-card" variant="flat" elevation="0">
           <VCardTitle class="d-flex align-center gap-2 pa-4">
             <VIcon icon="tabler-file-analytics" color="primary" />
             تحليل المرفقات
@@ -674,24 +567,24 @@ const statCards = computed(() => [
             نسبة التقدم: {{ project.progress }}%
           </VCardSubtitle>
           <VDivider />
-          <VCardText class="pa-0 pa-sm-2">
+          <VCardText class="pa-4 pb-2">
             <div v-if="attachmentsAnalysis?.length" class="analysis-scroll-wrap">
-              <VTable class="attachments-analysis-table">
+              <VTable class="attachments-analysis-table" hover>
                 <thead>
                   <tr>
-                    <th class="text-start text-body-2 font-weight-bold">
+                    <th class="text-center">
                       المهمة
                     </th>
-                    <th class="text-start text-body-2 font-weight-bold">
+                    <th class="text-center">
                       الملف
                     </th>
-                    <th class="text-center text-body-2 font-weight-bold">
+                    <th class="text-center">
                       عدد المشاهدات
                     </th>
-                    <th class="text-center text-body-2 font-weight-bold">
+                    <th class="text-center">
                       خلص؟
                     </th>
-                    <th class="text-end text-body-2 font-weight-bold">
+                    <th class="text-center">
                       عرض / تحميل
                     </th>
                   </tr>
@@ -701,7 +594,7 @@ const statCards = computed(() => [
                     v-for="row in attachmentsAnalysis"
                     :key="`${row.task_id}-${row.attachment_id}`"
                   >
-                    <td class="text-body-2">
+                    <td>
                       <Link
                         :href="`/work/tasks/${row.task_id}`"
                         class="text-primary text-decoration-none"
@@ -709,10 +602,10 @@ const statCards = computed(() => [
                         {{ row.task_name }}
                       </Link>
                     </td>
-                    <td class="text-body-2 attachment-filename">
+                    <td class="attachment-filename">
                       {{ row.original_filename }}
                     </td>
-                    <td class="text-center text-body-2">
+                    <td class="text-center">
                       {{ row.view_count }} مشاهدة
                     </td>
                     <td class="text-center">
@@ -724,22 +617,32 @@ const statCards = computed(() => [
                         {{ row.is_completed ? 'نعم' : 'لا' }}
                       </VChip>
                     </td>
-                    <td class="text-end">
-                      <div class="d-flex gap-1 justify-end">
+                    <td class="text-center">
+                      <div class="row-actions">
                         <VBtn
-                          size="x-small"
-                          variant="tonal"
+                          icon
+                          size="small"
+                          variant="text"
+                          color="secondary"
+                          aria-label="عرض الملف"
+                          title="عرض"
                           :href="row.view_url"
                           target="_blank"
                           rel="noopener"
-                          icon="tabler-eye"
-                        />
+                        >
+                          <VIcon icon="tabler-eye" size="20" />
+                        </VBtn>
                         <VBtn
-                          size="x-small"
-                          variant="tonal"
+                          icon
+                          size="small"
+                          variant="text"
+                          color="secondary"
+                          aria-label="تنزيل الملف"
+                          title="تنزيل"
                           :href="row.download_url"
-                          icon="tabler-download"
-                        />
+                        >
+                          <VIcon icon="tabler-download" size="20" />
+                        </VBtn>
                       </div>
                     </td>
                   </tr>
@@ -847,6 +750,9 @@ const statCards = computed(() => [
   box-sizing: border-box;
 }
 
+/* القاعدة العامة لصفحات العرض تعكس ‎.gap-2‎ في RTL فتقلب العناوين والأزرار */
+.project-show-page[dir="rtl"] :deep(.d-flex.gap-2) { flex-direction: row; }
+
 /* مسار التنقل وزر الرجوع */
 .back-to-list-btn {
   font-weight: 700;
@@ -877,27 +783,6 @@ const statCards = computed(() => [
   box-shadow: 0 8px 32px -12px rgba(0, 0, 0, 0.45);
 }
 
-/* رأس الصفحة */
-.project-header {
-  position: relative;
-}
-
-.project-header__accent {
-  position: absolute;
-  inset: 0 0 auto 0;
-  height: 4px;
-  background: linear-gradient(90deg, rgb(var(--v-theme-primary)), rgba(var(--v-theme-primary), 0.35));
-}
-
-.project-avatar {
-  width: clamp(52px, 9vw, 72px) !important;
-  height: clamp(52px, 9vw, 72px) !important;
-}
-
-.project-avatar__icon {
-  font-size: clamp(28px, 5vw, 40px);
-}
-
 .project-title {
   font-size: clamp(1.15rem, 3.4vw, 1.75rem);
   line-height: 1.3;
@@ -905,75 +790,38 @@ const statCards = computed(() => [
   word-break: break-word;
 }
 
-.project-code-badge {
-  display: inline-flex;
-  align-items: center;
-  padding: 3px 10px;
-  font-size: 0.7rem;
-  font-weight: 800;
+/* خلايا مفصولة بخطوط: الإحصاءات وبيانات المشروع */
+.cells {
+  display: grid;
+  overflow: hidden;
+  gap: 1px;
+}
+.cells--stats { grid-template-columns: repeat(auto-fit, minmax(6.5rem, 1fr)); }
+.cells--stats .cell { padding-inline: 12px; }
+.cells--facts { grid-template-columns: repeat(auto-fill, minmax(min(100%, 15rem), 1fr)); }
+.cell {
+  min-width: 0;
+  padding: 14px 16px;
+  outline: 1px solid rgba(var(--v-theme-on-surface), 0.08);
+}
+.cell__body {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.cell dd { margin: 0; }
+.fact-link {
+  color: inherit;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+.stat-value {
+  font-size: 1.375rem;
+  font-weight: 700;
   font-variant-numeric: tabular-nums;
-  letter-spacing: 0.02em;
-  background: rgba(var(--v-theme-primary), 0.1);
-  color: rgb(var(--v-theme-primary));
-  border-radius: 7px;
-  white-space: nowrap;
-  border: 1px solid rgba(var(--v-theme-primary), 0.18);
+  line-height: 1.4;
 }
-
-.header-client-link {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  color: rgba(var(--v-theme-on-surface), 0.65);
-  text-decoration: none;
-  transition: color 0.2s ease;
-}
-.header-client-link:hover {
-  color: rgb(var(--v-theme-primary));
-}
-
-@media (max-width: 599.98px) {
-  .project-header__actions {
-    width: 100%;
-  }
-  .project-header__actions .v-btn {
-    flex: 1 1 auto;
-  }
-}
-
-/* بطاقات الإحصاءات */
-.stat-card {
-  border-radius: 14px;
-  border: 1px solid rgba(var(--v-theme-on-surface), 0.07);
-  background: rgb(var(--v-theme-surface)) !important;
-  transition: transform 0.2s ease, box-shadow 0.2s ease;
-}
-
-.stat-card:hover {
-  transform: translateY(-2px);
-  box-shadow: 0 6px 18px -6px rgba(0, 0, 0, 0.12);
-}
-
-.v-theme--dark .stat-card {
-  border-color: rgba(var(--v-theme-on-surface), 0.1);
-}
-.v-theme--dark .stat-card:hover {
-  box-shadow: 0 8px 24px -6px rgba(0, 0, 0, 0.5);
-}
-
-.stat-card--progress {
-  border-inline-start: 4px solid rgb(var(--v-theme-primary));
-}
-.stat-card--secondary { border-inline-start: 4px solid rgb(var(--v-theme-secondary)); }
-.stat-card--success { border-inline-start: 4px solid rgb(var(--v-theme-success)); }
-.stat-card--primary { border-inline-start: 4px solid rgb(var(--v-theme-primary)); }
-.stat-card--info { border-inline-start: 4px solid rgb(var(--v-theme-info)); }
-.stat-card--warning { border-inline-start: 4px solid rgb(var(--v-theme-warning)); }
-
-.stat-card__value {
-  font-size: clamp(1.35rem, 3vw, 1.85rem);
-  font-variant-numeric: tabular-nums;
-  line-height: 1.2;
+@media (min-width: 1280px) {
+  .cells:has(> .cell--progress) { grid-template-columns: minmax(16rem, 1fr) 3fr; }
 }
 
 /* المرفقات */
@@ -997,10 +845,6 @@ const statCards = computed(() => [
 }
 .attachments-analysis-table {
   min-width: 560px;
-}
-
-.info-row + .v-divider {
-  margin: 0;
 }
 
 .tasks-cta-card {

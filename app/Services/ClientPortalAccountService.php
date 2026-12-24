@@ -17,18 +17,7 @@ class ClientPortalAccountService
 {
     public function provision(Client $client, string $plainPassword, ?int $assignedByUserId = null, bool $mustChangePassword = true): User
     {
-        $email = strtolower(trim((string) $client->email));
-        if ($email === '') {
-            throw ValidationException::withMessages([
-                'email' => ['البريد مطلوب لإنشاء حساب الدخول.'],
-            ]);
-        }
-
-        if (User::withTrashed()->where('email', $email)->exists()) {
-            throw ValidationException::withMessages([
-                'email' => ['يوجد مستخدم مسجّل بهذا البريد — استخدم بريداً مختلفاً أو اربط حساباً موجوداً من إدارة المستخدمين.'],
-            ]);
-        }
+        $login = $client->portalLogin();
 
         $role = Role::where('slug', 'client')->where('is_active', true)->first()
             ?? Role::where('slug', 'client')->first();
@@ -42,7 +31,8 @@ class ClientPortalAccountService
             'name' => $client->name,
             'first_name' => $client->name,
             'last_name' => $client->company ? (string) $client->company : null,
-            'email' => $email,
+            'email' => $login,
+            'portal_client_id' => $client->id,
             'password' => Hash::make($plainPassword),
             'portal_password_recoverable' => $plainPassword,
             'must_change_password' => $mustChangePassword,

@@ -3,6 +3,7 @@
 namespace App\Models;
 
 // use Illuminate\Contracts\Auth\MustVerifyEmail;
+use App\Imports\ClientsImport;
 use App\Services\Auth\LoginAsAdminService;
 use App\Services\PermissionRegistryService;
 use App\Services\RbacCacheService;
@@ -202,7 +203,7 @@ class User extends Authenticatable
     ];
 
     /** @var list<string> */
-    private const PRIVILEGED_MASS_ASSIGN_KEYS = ['role', 'permissions', 'salary', 'tenant_id'];
+    private const PRIVILEGED_MASS_ASSIGN_KEYS = ['role', 'permissions', 'salary', 'tenant_id', 'portal_client_id'];
 
     public static function generateEmployeeCode(): string
     {
@@ -384,7 +385,7 @@ class User extends Authenticatable
      * True if user is superadmin (any source) or has admin via role column or user_role pivot.
      * Replaces fragile in_array($user->role, ['superadmin', 'admin']).
      */
-    /** حساب بوابة العميل: يرى سجله (بنفس بريده) فقط. */
+    /** حساب بوابة العميل: يرى سجله فقط. */
     public function isPortalClient(): bool
     {
         return ! $this->isSuperAdminOrAdmin() && $this->hasRole('client');
@@ -839,6 +840,14 @@ class User extends Authenticatable
         return $data;
     }
 
+    /** اسم الدخول المخزن في users.email: البريد، أو رقم الهاتف موحّداً لعميل بلا بريد. */
+    public static function normalizeLogin(string $login): string
+    {
+        $login = strtolower(trim($login));
+
+        return str_contains($login, '@') ? $login : (ClientsImport::phone($login) ?? $login);
+    }
+
     private function resolveLinkedClientModel(): void
     {
         if ($this->linkedClientResolved) {
@@ -847,6 +856,11 @@ class User extends Authenticatable
         $this->linkedClientResolved = true;
         if ($this->role !== 'client') {
             $this->linkedClient = null;
+
+            return;
+        }
+        if ($this->portal_client_id) {
+            $this->linkedClient = Client::query()->find($this->portal_client_id);
 
             return;
         }
@@ -863,7 +877,7 @@ class User extends Authenticatable
     }
 
     /**
-     * CRM client id linked to this portal account (matched by email, case-insensitive). Cached per request on this model instance.
+     * CRM client id linked to this portal account (portal_client_id, or email for older accounts). Cached per request on this model instance.
      */
     public function resolveLinkedClientId(): ?int
     {

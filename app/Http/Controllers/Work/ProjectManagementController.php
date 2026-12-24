@@ -18,6 +18,7 @@ use App\Models\StockMovement;
 use App\Models\SupplyOrder;
 use App\Models\Task;
 use App\Models\User;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
 use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Collection;
@@ -42,19 +43,6 @@ class ProjectManagementController extends Controller
         $rows = $projects->map(fn (Project $p) => $this->row($p));
         $tasks = $user->can('work.tasks.view') ? $this->tasks($projects) : null;
 
-        $monthly = null;
-        if ($tasks) {
-            $done = (clone $tasks)->where('status', 'completed')
-                ->whereDate('completed_at', '>=', now()->startOfMonth()->subMonths(5))
-                ->pluck('completed_at')
-                ->countBy(fn ($d) => $d->format('Y-m'));
-            $monthly = collect(range(5, 0))->map(function (int $back) use ($done) {
-                $month = now()->startOfMonth()->subMonths($back)->format('Y-m');
-
-                return ['month' => $month, 'count' => (int) $done->get($month, 0)];
-            })->values();
-        }
-
         return Inertia::render('Work/ProjectManagement/Overview', [
             'kpis' => [
                 'total' => $rows->count(),
@@ -70,7 +58,7 @@ class ProjectManagementController extends Controller
                 'tasks_completed' => $tasks ? (clone $tasks)->where('status', 'completed')->count() : null,
                 'tasks_overdue' => $tasks ? (clone $tasks)->whereNotIn('status', self::CLOSED)->whereDate('due_date', '<', now())->count() : null,
             ],
-            'monthly' => $monthly,
+            'monthly' => $tasks ? $this->monthlyCompleted(clone $tasks) : null,
             'lateProjects' => $rows->where('late', true)->sortBy('end_date')->take(8)->values(),
             'canCreate' => $user->can('work.projects.create'),
         ]);
@@ -320,8 +308,24 @@ class ProjectManagementController extends Controller
             'costs' => $user->isMoneyBlind() ? null : $this->costRows($selected, $user),
             'showEstimate' => ! $user->isMoneyBlind() && $user->canBoq('view'),
             'taskStatus' => $taskStatus,
+            'monthly' => $user->can('work.tasks.view') ? $this->monthlyCompleted($this->tasks($selected)) : null,
             'resources' => $resources,
         ]);
+    }
+
+    /** المهام المكتملة في كل شهر من آخر 6 أشهر. */
+    private function monthlyCompleted(Builder $tasks): Collection
+    {
+        $done = $tasks->where('status', 'completed')
+            ->whereDate('completed_at', '>=', now()->startOfMonth()->subMonths(5))
+            ->pluck('completed_at')
+            ->countBy(fn ($d) => $d->format('Y-m'));
+
+        return collect(range(5, 0))->map(function (int $back) use ($done) {
+            $month = now()->startOfMonth()->subMonths($back)->format('Y-m');
+
+            return ['month' => $month, 'count' => (int) $done->get($month, 0)];
+        });
     }
 
     /** المشاريع التي يراها المستخدم، مع ما تحتاجه الصفحات. */

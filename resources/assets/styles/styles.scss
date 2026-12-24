@@ -1054,6 +1054,7 @@ html.dark nav.mobile-bottom-nav {
 
       // عمود الاسم (أو أول عمود) = عنوان الكارت
       &:first-child:not([data-label='#']),
+      &:is(.data-table-card [data-label='#'] + td),
       &[data-label^='اسم'],
       &[data-label^='الاسم'] {
         order: -1;

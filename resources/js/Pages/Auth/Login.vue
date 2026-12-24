@@ -186,7 +186,7 @@ const officeBrandLines = computed(() => {
             </div>
 
             <div class="auth-login__field">
-              <label for="auth-email" class="auth-login__label">البريد الإلكتروني</label>
+              <label for="auth-email" class="auth-login__label">البريد الإلكتروني أو رقم الهاتف</label>
               <div class="auth-login__input-wrap auth-login__input-wrap--leading">
                 <span class="auth-login__input-leading" aria-hidden="true">
                   <LoginInlineIcon name="mail" :size="20" />
@@ -194,10 +194,10 @@ const officeBrandLines = computed(() => {
                 <input
                   id="auth-email"
                   v-model="form.email"
-                  type="email"
+                  type="text"
                   inputmode="email"
                   class="auth-login__input auth-login__input--with-leading"
-                  placeholder="name@company.com"
+                  placeholder="name@company.com / 01000000000"
                   autocomplete="username"
                   autocapitalize="off"
                   autocorrect="off"
