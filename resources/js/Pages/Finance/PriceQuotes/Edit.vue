@@ -77,7 +77,7 @@ const form = useForm({
   notes: props.quote.notes ?? '',
   offer: {
     ...Object.fromEntries(
-      ['subtitle', 'city', 'project', 'owner', 'area', 'duration', 'works_3d', 'works_interior', 'scope', 'payment']
+      ['subtitle', 'city', 'project', 'owner', 'area', 'duration', 'works_3d', 'works_interior', 'scope', 'payment', 'closing']
         .map(k => [k, props.quote.offer?.[k] ?? '']),
     ) as Record<string, string>,
     sections: Object.fromEntries((props.offerSections ?? []).map(d => [d.key, ((props.quote.offer as any)?.sections?.[d.key] ?? '') as string])) as Record<string, string>,

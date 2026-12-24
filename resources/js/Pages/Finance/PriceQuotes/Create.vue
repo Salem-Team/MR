@@ -75,6 +75,7 @@ const form = useForm({
     works_interior: props.offerDefaults?.works_interior ?? '',
     scope: props.offerDefaults?.scope ?? '',
     payment: props.offerDefaults?.payment ?? '',
+    closing: props.offerDefaults?.closing ?? '',
     sections: Object.fromEntries((props.offerSections ?? []).map(d => [d.key, d.default_lines])) as Record<string, string>,
   },
 })

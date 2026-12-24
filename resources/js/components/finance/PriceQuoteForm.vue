@@ -202,6 +202,7 @@ function saveDraft() {
             </section>
           </div>
           <OfferSectionsEditor v-model="form.offer.sections" v-model:defs="sectionDefs" :perms="sectionPerms" class="mt-4" />
+          <AppTextarea v-model="form.offer.closing" label="ختام العرض" placeholder="فارغ = النص الافتراضي" hint="يظهر في آخر العرض المطبوع" persistent-hint rows="2" auto-grow class="mt-4" />
         </div>
       </section>
 

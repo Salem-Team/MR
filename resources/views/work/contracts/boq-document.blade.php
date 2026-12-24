@@ -38,9 +38,7 @@
                 </div>
             </div>
         @endforeach
-        @if($handshake)
-            <table class="end" width="100%"><tr><td>{{ $doc['fields']['company_name'] }}</td><td width="45%"><img src="{{ $handshake }}" alt=""></td></tr></table>
-        @endif
+            <table class="end" width="100%"><tr><td>{{ $doc['fields']['company_name'] }}</td></tr></table>
     </td></tr></tbody>
 </table>
 </body>

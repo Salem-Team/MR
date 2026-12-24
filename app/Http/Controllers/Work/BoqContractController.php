@@ -288,7 +288,7 @@ class BoqContractController extends Controller
 
         return [
             'doc' => $doc, 'sections' => $sections, 'fontCss' => $fontCss, 'logo' => PdfExportHelper::logoDataUri(),
-            'cover' => Tenancy::current() ? '' : $image('header'), 'handshake' => $image('handshake'),
+            'cover' => Tenancy::current() ? '' : $image('header'),
         ];
     }
 
