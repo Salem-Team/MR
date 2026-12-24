@@ -43,7 +43,7 @@ class TenantController extends Controller
     public function store(Request $request): RedirectResponse
     {
         $data = $this->validated($request) + $request->validate([
-            'slug' => ['required', 'string', 'max:30', 'regex:/^[a-z0-9]([a-z0-9-]*[a-z0-9])?$/', Rule::notIn(config('platform.reserved_slugs')), Rule::unique('platform.platform_tenants', 'slug')],
+            'slug' => ['required', 'string', 'max:30', 'regex:/^[a-z0-9]([a-z0-9-]*[a-z0-9])?$/', Rule::notIn([...config('platform.reserved_slugs'), strtok(config('platform.admin_domain'), '.')]), Rule::unique('platform.platform_tenants', 'slug')],
             'owner_name' => ['required', 'string', 'max:120'],
             'owner_email' => ['required', 'email', 'max:190'],
             'owner_password' => ['required', 'string', 'min:8', 'max:72'],
@@ -62,7 +62,7 @@ class TenantController extends Controller
         ]);
         $this->provisioner->startAfterResponse($tenant);
 
-        return redirect('/tenants')->with('success', "جارٍ تجهيز «{$tenant->name}». يكتمل خلال دقيقة تقريباً.");
+        return redirect('/tenants')->with('success', "جارٍ تجهيز «{$tenant->name}». يكتمل خلال دقيقتين تقريباً.");
     }
 
     public function update(Request $request, PlatformTenant $tenant): RedirectResponse

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Tests\Feature;
 
+use App\Http\Middleware\ForceRequestHostForUrls;
 use App\Models\Platform\PlatformAdmin;
 use App\Models\Platform\PlatformTenant;
 use App\Models\User;
@@ -12,9 +13,11 @@ use App\Support\Documents\BoqContractTemplate;
 use App\Support\Pdf\PdfExportHelper;
 use App\Support\Platform\Tenancy;
 use Carbon\CarbonImmutable;
+use Illuminate\Http\Request;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Facades\URL;
 use Mockery\MockInterface;
 use Tests\TestCase;
 
@@ -161,6 +164,20 @@ class PlatformTenancyTest extends TestCase
             $this->get('/login')->assertStatus($status);
             Tenancy::deactivate();
         }
+    }
+
+    /** The browser refuses scripts from the original company's domain, which left the live panel blank. */
+    public function test_pages_load_their_files_from_their_own_host(): void
+    {
+        $this->tenant();
+        foreach (['admin.rootk.test', 'acme.rootk.test'] as $host) {
+            Tenancy::bootForHost($host);
+            (new ForceRequestHostForUrls)->handle(Request::create("https://$host/login"), fn () => response(''));
+            $this->assertSame("https://$host/build/a.js", asset('build/a.js'));
+            Tenancy::deactivate();
+        }
+        URL::forceRootUrl(null);
+        URL::forceScheme(null);
     }
 
     public function test_panel_needs_its_own_login_and_a_new_password(): void
