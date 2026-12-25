@@ -2669,6 +2669,13 @@ declare module 'vue-router/auto-routes' {
       Record<never, never>,
       | never
     >,
+    'system-settings-crm-client-form': RouteRecordInfo<
+      'system-settings-crm-client-form',
+      '/SystemSettings/CrmClientForm',
+      Record<never, never>,
+      Record<never, never>,
+      | never
+    >,
     'system-settings-crm-options': RouteRecordInfo<
       'system-settings-crm-options',
       '/SystemSettings/CrmOptions',
@@ -3088,7 +3095,7 @@ declare module 'vue-router/auto-routes' {
    * @internal
    */
   export interface _RouteFileInfoMap {
-    '../..//resources/js/Pages/pages/apps/email/index.vue': {
+    '../../../../../resources/js/Pages/pages/apps/email/index.vue': {
       routes:
         | 'apps-email-filter'
         | 'apps-email-label'
@@ -5348,6 +5355,12 @@ declare module 'vue-router/auto-routes' {
     'resources/js/Pages/SystemSettings/CrmAssignment.vue': {
       routes:
         | 'system-settings-crm-assignment'
+      views:
+        | never
+    }
+    'resources/js/Pages/SystemSettings/CrmClientForm.vue': {
+      routes:
+        | 'system-settings-crm-client-form'
       views:
         | never
     }

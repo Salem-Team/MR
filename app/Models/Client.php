@@ -64,13 +64,14 @@ class Client extends Model
         'visit_location',
         'unit_finishing',
         'unit_area',
+        'custom_fields',
     ];
 
     /** حساب العميل لا تصله المعلومات الداخلية مع أي صفحة تُحمّل العميل كعلاقة. */
     public function getHidden()
     {
         return auth()->user()?->isPortalClient()
-            ? [...parent::getHidden(), 'notes', 'priority', 'loss_reason', 'lead_sub_status_id', 'assigned_to']
+            ? [...parent::getHidden(), 'notes', 'priority', 'loss_reason', 'lead_sub_status_id', 'assigned_to', 'custom_fields']
             : parent::getHidden();
     }
 
@@ -85,7 +86,14 @@ class Client extends Model
             'qualified_at' => 'datetime',
             'sort_order' => 'integer',
             'project_names' => 'array',
+            'custom_fields' => 'array',
         ];
+    }
+
+    /** تُدمج مع المحفوظ: قيم الحقول المخفية أو المحذوفة من الفورم لا تُمسح عند التعديل. */
+    public function setCustomFieldsAttribute(?array $value): void
+    {
+        $this->attributes['custom_fields'] = json_encode([...($this->custom_fields ?? []), ...($value ?? [])], JSON_UNESCAPED_UNICODE);
     }
 
     /** المسؤول الذي اختاره منشئ العميل صراحةً؛ لا يغيّره التوزيع التلقائي. */

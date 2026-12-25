@@ -22,6 +22,7 @@ use App\Services\ClientPortalAccountService;
 use App\Services\ClientService;
 use App\Services\ClientWorkflowService;
 use App\Services\NotificationService;
+use App\Support\ClientForm;
 use App\Support\Exports\CsvExporter;
 use App\Support\Exports\StructuredListExportResponder;
 use App\Support\Pdf\PdfExportHelper;
@@ -71,6 +72,7 @@ class ClientController extends Controller
         $data['can']['assign'] = $data['can']['edit'] && $this->mayReassign($request->user());
         $data['can']['helpers'] = $this->mayReassign($request->user());
         $data['areas'] = $this->clientService->areaOptions();
+        $data['client_form'] = ClientForm::get($request->user()->tenant_id);
         // نفس قاعدة التوزيع عند الحفظ، ليظهر المودريتور محدداً في فورم العميل الجديد
         $data['default_assignee_id'] = app(ClientWorkflowService::class)
             ->assignee('data', new Client(['tenant_id' => $request->user()->tenant_id]))?->id;
@@ -429,6 +431,8 @@ class ClientController extends Controller
                 'unit_location' => $client->unit_location,
                 'unit_finishing' => $client->unit_finishing,
                 'unit_area' => $client->unit_area,
+                'custom_values' => $user->isPortalClient() ? [] : ClientForm::customValues($client),
+                'needs_data' => ClientWorkflowService::missingData($client),
                 'project_names' => $client->project_names ?? [],
                 'follow_up_at' => $client->follow_up_at?->toIso8601String(),
                 'branch' => $client->branch ? ['id' => $client->branch->id, 'name' => $client->branch->name] : null,
@@ -619,6 +623,7 @@ class ClientController extends Controller
     private function leadStageFormData(): array
     {
         return [
+            'client_form' => ClientForm::get(auth()->user()?->tenant_id),
             'lead_statuses' => LeadStatus::ordered(LeadStatus::query()->where('is_active', true)->with('subStatuses:id,lead_status_id,name')),
             'sales_users' => User::flagSales(User::query()->select('id', 'name')->orderBy('name')->limit(500)->get()),
             'crm_options' => [

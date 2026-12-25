@@ -605,6 +605,8 @@ Route::prefix('system/settings')->name('system.settings.')->middleware(['auth:we
         Route::put('/{crmTeam}', 'update')->name('update')->middleware('can:settings.system.edit');
         Route::delete('/{crmTeam}', 'destroy')->name('destroy')->middleware('can:settings.system.edit');
     });
+    Route::get('/crm-client-form', [\App\Http\Controllers\CrmClientFormController::class, 'edit'])->name('crm-client-form.edit')->middleware('can:settings.system.view');
+    Route::put('/crm-client-form', [\App\Http\Controllers\CrmClientFormController::class, 'update'])->name('crm-client-form.update')->middleware('can:settings.system.edit');
     Route::get('/crm-assignment', [\App\Http\Controllers\CrmAutoAssignmentController::class, 'edit'])->name('crm-assignment.edit')->middleware('can:settings.system.view');
     Route::put('/crm-assignment', [\App\Http\Controllers\CrmAutoAssignmentController::class, 'update'])->name('crm-assignment.update')->middleware('can:settings.system.edit');
 });

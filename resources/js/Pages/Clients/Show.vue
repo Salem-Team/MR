@@ -49,6 +49,8 @@ const props = defineProps<{
     unit_location: string | null
     unit_finishing: string | null
     unit_area: string | null
+    custom_values: Array<{ label: string; value: string }>
+    needs_data: boolean
     project_names?: string[] | null
     follow_up_at: string | null
     branch?: { id: number; name: string } | null
@@ -867,7 +869,8 @@ const detailFields = computed(() => [
   ['الفرع', props.client.branch?.name],
   ['العنوان', props.client.address],
   ['نوع النشاط', props.client.activity_type],
-].filter(([, v]) => v).map(([label, value]) => ({ key: label as string, label: label as string, value })))
+  ...props.client.custom_values.map(f => [f.label, f.value]),
+].filter(([, v]) => v).map(([label, value], i) => ({ key: `${i}-${label}`, label: label as string, value })))
 
 // الهاتف والبريد ونوع النشاط تظهر دائماً، والباقي فقط عند وجود قيمة
 const contactFields = computed(() => {
@@ -1323,7 +1326,7 @@ async function toggleQualified(qualified: boolean) {
               :assignee-id="client.assigned_to"
               :helper-ids="client.helper_ids"
               :needs-qualify="!client.is_qualified && hasPermission('clients.edit')"
-              :needs-data="(!client.name || !client.phone || !client.unit_type || !client.unit_location) && hasPermission('clients.edit')"
+              :needs-data="client.needs_data && hasPermission('clients.edit')"
               :steps="workflow?.steps ?? []"
               :assignments="workflow?.assignments ?? []"
               :visible-stages="visible_stages ?? []"

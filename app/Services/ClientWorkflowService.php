@@ -17,6 +17,7 @@ use App\Models\ClientDocument;
 use App\Models\LeadStatus;
 use App\Models\User;
 use App\Models\WorkflowStage;
+use App\Support\ClientForm;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Mail;
@@ -348,12 +349,19 @@ class ClientWorkflowService
             || $c->assignments()->whereNull('completed_at')->where('stage', $stage)->heldBy($by)->exists();
     }
 
+    /** بيانات مرحلة «البيانات» الناقصة؛ ما جعله الفورم اختيارياً أو مخفياً لا يوقف الرحلة. */
+    public static function missingData(Client $c): bool
+    {
+        return collect(['name', 'phone', 'unit_type', 'unit_location'])
+            ->contains(fn ($key) => blank($c->{$key}) && ClientForm::isRequired($c->tenant_id, $key));
+    }
+
     public function assertCanComplete(Client $c, ClientAssignment $open): void
     {
         $fail = fn (string $m) => throw ValidationException::withMessages(['stage' => $m]);
 
         match ($open->stage) {
-            'data' => (blank($c->name) || blank($c->phone) || blank($c->unit_type) || blank($c->unit_location) || ! $c->is_qualified)
+            'data' => (self::missingData($c) || ! $c->is_qualified)
                 && $fail('أكمل الاسم والموبايل ونوع الوحدة والمنطقة وتأهيل العميل أولاً'),
             'booking' => blank($open->meta['visit_at'] ?? null) && $fail('حدد تاريخ المعاينة أولاً'),
             'visit' => $this->assertVisit($c, $fail),

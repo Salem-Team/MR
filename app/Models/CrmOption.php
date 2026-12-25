@@ -85,6 +85,17 @@ class CrmOption extends Model
         return static::query()->where('type', $type)->where('is_active', true)->orderBy('sort_order')->orderBy('id')->pluck('name')->all();
     }
 
+    /** يجعل القائمة المفعلة مطابقة لـ $names بترتيبها؛ المحذوف يُعطَّل فقط لأن عملاء قد يستخدمونه. */
+    public static function syncNames(string $type, array $names): void
+    {
+        DB::transaction(function () use ($type, $names) {
+            static::query()->where('type', $type)->whereNotIn('name', $names)->update(['is_active' => false]);
+            foreach (array_values($names) as $i => $name) {
+                static::query()->updateOrCreate(['type' => $type, 'name' => $name], ['sort_order' => $i + 1, 'is_active' => true]);
+            }
+        });
+    }
+
     /** قاعدة تحقق: خيار مفعل (أو القيمة الحالية للسجل دون تغيير). */
     public static function activeRule(string $type, ?string $current = null): \Closure
     {

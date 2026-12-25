@@ -7,6 +7,8 @@ export {}
 /* prettier-ignore */
 declare module 'vue' {
   export interface GlobalComponents {
+    AccountAnalyses: typeof import('./components/finance/AccountAnalyses.vue')['default']
+    AccountAnalysisSelect: typeof import('./components/finance/AccountAnalysisSelect.vue')['default']
     AccountAttributeFields: typeof import('./components/finance/AccountAttributeFields.vue')['default']
     AdaptiveInsightsBar: typeof import('./components/AdaptiveInsightsBar.vue')['default']
     AddAuthenticatorAppDialog: typeof import('./components/components/dialogs/AddAuthenticatorAppDialog.vue')['default']
@@ -403,6 +405,7 @@ declare module 'vue' {
     DepreciationRunButton: typeof import('./components/assets/DepreciationRunButton.vue')['default']
     DesignReviewChip: typeof import('./components/DesignReviewChip.vue')['default']
     DialogCloseBtn: typeof import('./@core/components/DialogCloseBtn.vue')['default']
+    DistributeLineDialog: typeof import('./components/finance/DistributeLineDialog.vue')['default']
     DropZone: typeof import('./@core/components/DropZone.vue')['default']
     DsEmptyState: typeof import('./components/ds/DsEmptyState.vue')['default']
     DsFieldList: typeof import('./components/ds/DsFieldList.vue')['default']
@@ -434,6 +437,7 @@ declare module 'vue' {
     MoreBtn: typeof import('./@core/components/MoreBtn.vue')['default']
     NotificationPanel: typeof import('./components/NotificationPanel.vue')['default']
     Notifications: typeof import('./@core/components/Notifications.vue')['default']
+    OfferDocumentEditor: typeof import('./components/finance/OfferDocumentEditor.vue')['default']
     OfferSectionsEditor: typeof import('./components/finance/OfferSectionsEditor.vue')['default']
     OfflineBanner: typeof import('./components/OfflineBanner.vue')['default']
     OverviewColumnChart: typeof import('./components/finance/OverviewColumnChart.vue')['default']

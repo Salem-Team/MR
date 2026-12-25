@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests;
 
+use App\Support\ClientForm;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\Rules\Password;
 
@@ -47,7 +48,7 @@ class StoreClientRequest extends BaseFormRequest
             $emailRules[] = Rule::unique('users', 'email')->whereNull('deleted_at');
         }
 
-        return [
+        return ClientForm::rules([
             'branch_id' => ['nullable', 'exists:branches,id'],
             'project_names' => ['nullable', 'array', 'max:50'],
             'project_names.*' => ['string', 'max:150'],
@@ -59,7 +60,7 @@ class StoreClientRequest extends BaseFormRequest
             'address' => ['nullable', 'string', 'max:1000'],
             'website' => ['nullable', 'url', 'max:255'],
             ...\App\Models\Client::contactRules(),
-            ...array_map(fn ($r) => ['required', ...array_slice($r, 1)], \App\Models\Client::unitRules()),
+            ...\App\Models\Client::unitRules(),
             'tax_number' => ['nullable', 'string', 'max:50'],
             'status' => ['required', 'in:active,inactive,pending,prospect'],
             'notes' => ['nullable', 'string', 'max:5000'],
@@ -82,7 +83,7 @@ class StoreClientRequest extends BaseFormRequest
                 Password::min(8)->mixedCase()->numbers(),
                 'confirmed',
             ],
-        ];
+        ], $this->user()?->tenant_id);
     }
 
     /**
@@ -95,18 +96,12 @@ class StoreClientRequest extends BaseFormRequest
         return [
             'loss_reason.required' => 'سبب الخسارة مطلوب عند تحويل العميل المحتمل إلى خسارة',
             'phone.unique' => 'رقم الهاتف مسجل بالفعل لعميل آخر',
-            'phone.required' => 'رقم الهاتف مطلوب',
-            'unit_type.required' => 'نوع الوحدة مطلوب',
-            'unit_location.required' => 'مكان الوحدة مطلوب',
-            'unit_finishing.required' => 'حالة الوحدة مطلوبة',
-            'unit_area.required' => 'مساحة الوحدة مطلوبة',
-            'name.required' => 'اسم العميل مطلوب',
             'email.email' => 'البريد الإلكتروني غير صحيح',
             'email.unique' => 'هذا البريد مستخدم بالفعل (عميل أو مستخدم)',
-            'status.required' => 'حالة العميل مطلوبة',
             'status.in' => 'حالة العميل غير صحيحة',
             'website.url' => 'الموقع الإلكتروني غير صحيح',
             ...\App\Models\Client::CONTACT_MESSAGES,
+            ...ClientForm::messages($this->user()?->tenant_id),
         ];
     }
 }

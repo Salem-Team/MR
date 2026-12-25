@@ -6,6 +6,7 @@ import { useDialogStore } from '@/stores/dialogStore'
 import { useCrudCan } from '@/composables/useCrudCan'
 import { useDialog } from '@/composables/useDialog'
 import ClientCreateDialog from '@/components/ClientCreateDialog.vue'
+import type { ClientForm } from '@/utils/clientForm'
 import ClientAddActionDialog from '@/components/ClientAddActionDialog.vue'
 import ClientRowActions from '@/components/ClientRowActions.vue'
 import AssigneePicker from '@/components/AssigneePicker.vue'
@@ -55,6 +56,7 @@ const props = withDefaults(
     sales_users?: Array<{ id: number; name: string }>
     default_assignee_id?: number | null
     edit_form?: any
+    client_form: ClientForm
     activity_types?: string[]
     loss_reasons?: string[]
     sources?: string[]
@@ -1138,6 +1140,7 @@ function toggleQualifiedOnly() {
     </VCard>
     <ClientCreateDialog
       v-if="createOpen"
+      :client_form="client_form"
       :branches="branches"
       :lead_statuses="lead_statuses.filter(s => s.is_active)"
       :sales_users="sales_users"

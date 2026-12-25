@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests;
 
+use App\Support\ClientForm;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\Rules\Password;
 
@@ -40,7 +41,7 @@ class UpdateClientRequest extends BaseFormRequest
         $client = $this->route('client');
         $clientId = is_object($client) ? $client->id : $client;
 
-        return [
+        return ClientForm::rules([
             'branch_id' => ['nullable', 'exists:branches,id'],
             'project_names' => ['nullable', 'array', 'max:50'],
             'project_names.*' => ['string', 'max:150'],
@@ -52,14 +53,14 @@ class UpdateClientRequest extends BaseFormRequest
             'address' => ['nullable', 'string', 'max:1000'],
             'website' => ['nullable', 'url', 'max:255'],
             ...\App\Models\Client::contactRules(),
-            ...array_map(fn ($r) => ['required', ...array_slice($r, 1)], \App\Models\Client::unitRules()),
+            ...\App\Models\Client::unitRules(),
             'tax_number' => ['nullable', 'string', 'max:50'],
             'status' => ['required', 'in:active,inactive,pending,prospect'],
             'notes' => ['nullable', 'string', 'max:5000'],
             'follow_up_at' => ['nullable', 'date'],
             'lead_status_id' => ['nullable', 'integer', \App\Models\LeadStatus::activeRule($clientId ? (int) \App\Models\Client::query()->whereKey($clientId)->value('lead_status_id') : null)],
             'lead_sub_status_id' => ['nullable', 'integer', \App\Models\LeadSubStatus::belongsToStageRule($this->has('lead_status_id') ? ($this->integer('lead_status_id') ?: null) : (\App\Models\Client::query()->whereKey($clientId)->value('lead_status_id')))],
-            'loss_reason' => ['nullable', 'string', 'max:2000', Rule::requiredIf(fn () => \App\Models\LeadStatus::requiresLossReason($this->has('lead_status_id') ? ($this->integer('lead_status_id') ?: null) : ($clientId ? \App\Models\Client::query()->whereKey($clientId)->value('lead_status_id') : null)))],
+            'loss_reason' => ['nullable', 'string', 'max:2000', Rule::requiredIf(fn () => ClientForm::isVisible($this->user()?->tenant_id, 'lead_status_id') && \App\Models\LeadStatus::requiresLossReason($this->has('lead_status_id') ? ($this->integer('lead_status_id') ?: null) : ($clientId ? \App\Models\Client::query()->whereKey($clientId)->value('lead_status_id') : null)))],
             'source' => ['nullable', 'string', \App\Models\CrmOption::activeRule('lead_source', $clientId ? \App\Models\Client::query()->whereKey($clientId)->value('source') : null)],
             'priority' => ['nullable', 'string', \App\Models\CrmOption::activeRule('priority', $clientId ? \App\Models\Client::query()->whereKey($clientId)->value('priority') : null)],
             'assigned_to' => ['nullable', Rule::exists('users', 'id')->where('tenant_id', $this->user()?->tenant_id)],
@@ -72,7 +73,7 @@ class UpdateClientRequest extends BaseFormRequest
                 Password::min(8)->mixedCase()->numbers(),
                 'confirmed',
             ],
-        ];
+        ], $this->user()?->tenant_id, is_object($client) ? $client : \App\Models\Client::query()->find($clientId));
     }
 
     /**
@@ -85,18 +86,12 @@ class UpdateClientRequest extends BaseFormRequest
         return [
             'loss_reason.required' => 'سبب الخسارة مطلوب عند تحويل العميل المحتمل إلى خسارة',
             'phone.unique' => 'رقم الهاتف مسجل بالفعل لعميل آخر',
-            'phone.required' => 'رقم الهاتف مطلوب',
-            'unit_type.required' => 'نوع الوحدة مطلوب',
-            'unit_location.required' => 'مكان الوحدة مطلوب',
-            'unit_finishing.required' => 'حالة الوحدة مطلوبة',
-            'unit_area.required' => 'مساحة الوحدة مطلوبة',
-            'name.required' => 'اسم العميل مطلوب',
             'email.email' => 'البريد الإلكتروني غير صحيح',
             'email.unique' => 'هذا البريد الإلكتروني مستخدم بالفعل',
-            'status.required' => 'حالة العميل مطلوبة',
             'status.in' => 'حالة العميل غير صحيحة',
             'website.url' => 'الموقع الإلكتروني غير صحيح',
             ...\App\Models\Client::CONTACT_MESSAGES,
+            ...ClientForm::messages($this->user()?->tenant_id),
         ];
     }
 }
