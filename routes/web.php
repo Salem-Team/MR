@@ -943,6 +943,7 @@ Route::middleware(['auth:web', 'ensure.user.active'])->group(function () {
         Route::controller(\App\Http\Controllers\Work\BoqContractController::class)->prefix('contracts/{contract}/boq-document')->name('contracts.boq-document.')->group(function () {
             Route::get('/', 'show')->name('show')->middleware('can:work.contracts.view');
             Route::get('/preview', 'preview')->name('preview')->middleware('can:work.contracts.view');
+            Route::post('/render', 'render')->name('render')->middleware('can:work.contracts.edit');
             Route::get('/pdf', 'pdf')->name('pdf')->middleware('can:work.contracts.view');
             Route::put('/', 'update')->name('update')->middleware('can:work.contracts.edit');
             Route::put('/template', 'template')->name('template')->middleware(['can:work.contracts.edit', 'can:settings.system.edit']);

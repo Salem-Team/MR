@@ -77,6 +77,7 @@ class PriceQuoteController extends Controller
             'defaultTaxRate' => (float) \App\Models\ModuleSetting::get('estimation.default_tax_rate', 0),
             'defaultTaxMode' => (string) \App\Models\ModuleSetting::get('estimation.tax_mode', 'document'),
             'canOffer3d' => (bool) auth()->user()?->canOffer3d(),
+            'offerDocument' => $this->offerDocument(),
             ...$this->sectionProps(),
             'offerDefaults' => ! auth()->user()?->canOffer3d() ? [] : collect(['subtitle', 'city', 'project', 'duration', 'works_3d', 'works_interior', 'scope', 'payment', 'notes'])
                 ->mapWithKeys(fn ($k) => [$k => (string) \App\Models\ModuleSetting::get('quote3d.default_'.$k, '')])
@@ -271,12 +272,19 @@ class PriceQuoteController extends Controller
             ->with('success', 'تم تحويل عرض السعر إلى عقد بنجاح');
     }
 
-    public function edit(PriceQuote $priceQuote): InertiaResponse
+    public function edit(PriceQuote $priceQuote): InertiaResponse|RedirectResponse
     {
         $this->authorize('finance.price_quotes.edit');
         if (! in_array($priceQuote->status, ['draft', 'sent'], true)) {
             return redirect()->route('finance.price-quotes.show', [$priceQuote, ...request()->only('return')])
                 ->with('error', 'لا يمكن تعديل عرض سعر في هذه الحالة.');
+        }
+
+        // عرض الـ3D يُعدَّل داخل المستند نفسه، وهذا يحتاج return (مثل show)
+        if ($priceQuote->offer && ! request()->query('return')) {
+            request()->session()->reflash();
+
+            return redirect()->route('finance.price-quotes.edit', [$priceQuote, 'return' => 'contracts']);
         }
 
         $clients = Client::forFinanceContext()->select('id', 'name', 'email', 'phone', 'address', 'sort_order')->registryOrdered()->get();
@@ -286,6 +294,7 @@ class PriceQuoteController extends Controller
             'clients' => $clients,
             'defaultColumns' => PriceQuoteCalculationService::defaultColumns(),
             'canOffer3d' => (bool) auth()->user()?->canOffer3d(),
+            'offerDocument' => $this->offerDocument($priceQuote->quote_number),
             ...$this->sectionProps(),
         ]);
     }
@@ -334,6 +343,23 @@ class PriceQuoteController extends Controller
 
         return redirect()->route('finance.price-quotes.show', [$priceQuote, ...$request->only('return')])
             ->with('success', 'تم تحديث عرض السعر بنجاح');
+    }
+
+    /** مستند عرض 3D فارغاً بوضع التعديل: نفس قالب الطباعة، وVue يملأ القيم. */
+    private function offerDocument(?string $number = null): ?string
+    {
+        if (! auth()->user()?->canOffer3d()) {
+            return null;
+        }
+        $blank = (new PriceQuote)->forceFill(['status' => 'draft', 'quote_number' => $number ?? 'يُحدد عند الحفظ']);
+
+        return view('exports.price-quote-print', [
+            ...$this->buildPriceQuoteExportPayload($blank),
+            'offer' => true,
+            'edit' => true,
+            'office_name' => (string) branding()->displayName(),
+            'logo_data_uri' => $this->exportLogoDataUri(),
+        ])->render();
     }
 
     /**

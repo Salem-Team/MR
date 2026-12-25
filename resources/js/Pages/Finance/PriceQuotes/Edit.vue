@@ -2,11 +2,13 @@
 import { Head, router, useForm, usePage } from '@inertiajs/vue3'
 import { ref } from 'vue'
 import type { PQColumn } from '@/components/finance/PriceQuoteLineEditor.vue'
+import OfferDocumentEditor from '@/components/finance/OfferDocumentEditor.vue'
 import PriceQuoteForm from '@/components/finance/PriceQuoteForm.vue'
 import { openPrintAfterSave, quoteReturn } from '@/utils/quoteReturn'
 
 const props = defineProps<{
   canOffer3d?: boolean
+  offerDocument?: string | null
   offerSections?: Array<{ key: string; title: string; default_lines: string }>
   sectionPerms?: { add: boolean; edit: boolean; delete: boolean }
   quote: {
@@ -119,7 +121,20 @@ function submit(preview = false) {
 <template>
   <Head :title="pageTitle" />
 
+  <OfferDocumentEditor
+    v-if="canOffer3d && back.from && offerDocument && !legacyMode"
+    v-model:form="form"
+    v-model:section-defs="sectionDefs"
+    :title="pageTitle"
+    :document-html="offerDocument"
+    :clients="clients"
+    :section-perms="sectionPerms"
+    submit-label="حفظ التعديلات"
+    @submit="submit"
+    @back="router.visit(`/finance/price-quotes/${quote.id}${back.query}`)"
+  />
   <PriceQuoteForm
+    v-else
     v-model:form="form"
     v-model:section-defs="sectionDefs"
     :title="pageTitle"

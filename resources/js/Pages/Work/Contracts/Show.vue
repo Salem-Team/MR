@@ -24,6 +24,7 @@ const props = defineProps<{
     id: number
     contract_number: string
     subject: string
+    execution_type?: string | null
     title?: string | null
     location_link?: string | null
     location_type?: string | null
@@ -362,7 +363,7 @@ async function activateContract() {
           class="premium-btn"
           @click="router.visit(`/work/contracts/${contract.id}/boq-document`)"
         >
-          عقد المقايسة
+          {{ contract.execution_type === 'cost_plus' ? 'عقد Cost Plus' : 'عقد المقايسة' }}
         </VBtn>
         <VBtn
           v-if="can?.activate"

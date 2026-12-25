@@ -124,7 +124,7 @@ function doGuide() {
         <VBtn variant="text" color="white" size="small" prepend-icon="tabler-arrow-right" @click="router.visit(`/leads/${client.id}?tab=journey`)">العميل</VBtn>
       </template>
       <template v-if="contractDocumentUrl" #actions>
-        <VBtn color="primary" variant="flat" prepend-icon="tabler-file-text" @click="router.visit(contractDocumentUrl)">عقد المقايسة</VBtn>
+        <VBtn color="primary" variant="flat" prepend-icon="tabler-file-text" @click="contractDocumentUrl.includes('/boq-contract/') ? router.post(contractDocumentUrl) : router.visit(contractDocumentUrl)">{{ client.cost_type === 'cost_plus' ? 'عقد Cost Plus' : 'عقد المقايسة' }}</VBtn>
       </template>
     </AppPageHeader>
 

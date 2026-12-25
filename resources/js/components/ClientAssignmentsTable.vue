@@ -608,7 +608,7 @@ watch(() => openRow.value?.key, revealOpen)
       <VBtn v-if="contractUrl" variant="tonal" color="primary" prepend-icon="tabler-contract" @click="router.post(contractUrl)">
         عرض العقد
       </VBtn>
-      <VBtn v-for="t in contractUrl ? [] : offerTabs" :key="t.value" variant="tonal" color="primary" :prepend-icon="t.icon" @click="emit('openTab', t.value)">
+      <VBtn v-for="t in contractUrl && meeting?.cost_type === 'boq' ? [] : offerTabs" :key="t.value" variant="tonal" color="primary" :prepend-icon="t.icon" @click="emit('openTab', t.value)">
         {{ t.label }}
       </VBtn>
     </div>
@@ -739,7 +739,7 @@ watch(() => openRow.value?.key, revealOpen)
                   <VBtn v-if="contractUrl" variant="tonal" color="primary" prepend-icon="tabler-contract" @click="router.post(contractUrl)">
                     عرض العقد
                   </VBtn>
-                  <VBtn v-for="t in contractUrl ? [] : offerTabs" :key="t.value" variant="tonal" color="primary" :prepend-icon="t.icon" @click="emit('openTab', t.value)">
+                  <VBtn v-for="t in contractUrl && meeting?.cost_type === 'boq' ? [] : offerTabs" :key="t.value" variant="tonal" color="primary" :prepend-icon="t.icon" @click="emit('openTab', t.value)">
                     {{ t.label }}
                   </VBtn>
                   <VBtn v-if="whatsappHref(clientPhone)" :href="whatsappHref(clientPhone) ?? undefined" target="_blank" rel="noopener" color="success" variant="text" prepend-icon="tabler-brand-whatsapp">

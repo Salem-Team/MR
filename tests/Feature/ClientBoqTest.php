@@ -243,4 +243,32 @@ class ClientBoqTest extends TestCase
         $this->grantTo('manager', ['finance.price_quotes.view']);
         $this->actingAs($this->user('manager'), 'web')->putJson(route('finance.price-quote-sections'), ['sections' => []])->assertForbidden();
     }
+
+    #[Test]
+    public function offer3d_form_is_the_print_document_in_edit_mode(): void
+    {
+        $admin = $this->user('admin');
+        $c = $this->client();
+        $doc = fn (string $url) => $this->actingAs($admin, 'web')->get($url)->assertOk()->viewData('page')['props']['offerDocument'];
+        $html = $doc(route('finance.price-quotes.create'));
+        foreach (['offer.subtitle', 'offer.city', 'offer.owner', 'offer.project', 'offer.area', 'description', 'offer.works_3d', 'offer.works_interior', 'offer.scope', 'offer.duration', 'offer.payment', 'notes', 'offer.closing'] as $field) {
+            $this->assertStringContainsString('data-f="'.$field.'"', $html);
+        }
+        foreach (['date', 'client', 'items', 'sections'] as $slot) {
+            $this->assertStringContainsString('data-slot="'.$slot.'"', $html);
+        }
+
+        $this->actingAs($admin, 'web')->post(route('finance.price-quotes.store'), [
+            'client_id' => $c->id, 'currency' => 'EGP', 'quote_date' => now()->toDateString(), 'tax_mode' => 'none',
+            'columns' => \App\Services\Finance\PriceQuoteCalculationService::defaultColumns(),
+            'items' => [['description' => 'تصميم', 'quantity' => 1, 'rate' => 100]],
+            'offer' => ['project' => '<img src=x onerror=alert(1)>'],
+        ])->assertSessionHasNoErrors();
+        $quote = \App\Models\Finance\PriceQuote::latest('id')->first();
+        $print = $this->actingAs($admin, 'web')->get(route('finance.price-quotes.export', [$quote, 'format' => 'print']))->assertOk()->getContent();
+        $this->assertStringContainsString('&lt;img src=x', $print);
+        $this->assertStringNotContainsString('<img src=x', $print);
+        $this->assertStringNotContainsString('contenteditable', $print);
+        $this->assertStringContainsString($quote->quote_number, $doc(route('finance.price-quotes.edit', $quote).'?return=contracts'));
+    }
 }

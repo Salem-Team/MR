@@ -2,11 +2,13 @@
 import { Head, router, useForm } from '@inertiajs/vue3'
 import { ref } from 'vue'
 import type { PQColumn } from '@/components/finance/PriceQuoteLineEditor.vue'
+import OfferDocumentEditor from '@/components/finance/OfferDocumentEditor.vue'
 import PriceQuoteForm from '@/components/finance/PriceQuoteForm.vue'
 import { openPrintAfterSave, quoteReturn } from '@/utils/quoteReturn'
 
 const props = defineProps<{
   canOffer3d?: boolean
+  offerDocument?: string | null
   clients?: Array<{ id: number; name: string; email: string; phone: string | null; address: string | null }>
   defaultColumns: PQColumn[]
   defaultTaxRate?: number
@@ -93,7 +95,20 @@ function submit(preview = false) {
 <template>
   <Head :title="pageTitle" />
 
+  <OfferDocumentEditor
+    v-if="canOffer3d && back.from && offerDocument"
+    v-model:form="form"
+    v-model:section-defs="sectionDefs"
+    :title="pageTitle"
+    :document-html="offerDocument"
+    :clients="clients"
+    :section-perms="sectionPerms"
+    submit-label="حفظ"
+    @submit="submit"
+    @back="router.visit(back.backUrl)"
+  />
   <PriceQuoteForm
+    v-else
     v-model:form="form"
     v-model:section-defs="sectionDefs"
     :title="pageTitle"

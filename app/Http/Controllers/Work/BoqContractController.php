@@ -9,7 +9,9 @@ use App\Models\ClientDocument;
 use App\Models\Contract;
 use App\Models\ModuleSetting;
 use App\Models\User;
+use App\Services\ClientWorkflowService;
 use App\Support\Documents\BoqContractTemplate;
+use App\Support\Documents\CostPlusContractTemplate;
 use App\Support\Money\ArabicAmountWords;
 use App\Support\Pdf\PdfExportHelper;
 use App\Support\Platform\Tenancy;
@@ -19,10 +21,20 @@ use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Inertia\Inertia;
 
-/** عقد المقاولات (المقايسة): مستند قابل للتعديل والطباعة لعقود BOQ. */
+/** مستند العقد القابل للتعديل والطباعة لعقود BOQ و Cost Plus (حسب execution_type). */
 class BoqContractController extends Controller
 {
-    private const TEMPLATE_KEY = 'boq_document.template';
+    /** أنواع العقود التي لها مستند؛ boq_document يخزّن مستند أي منها. */
+    public const TYPES = [
+        'boq' => [
+            'template' => BoqContractTemplate::class, 'setting' => 'boq_document.template', 'title' => 'عقد المقايسة',
+            'subject' => 'عقد مقاولات وتنفيذ', 'file' => 'boq-contract', 'export' => 'boq_contract',
+        ],
+        'cost_plus' => [
+            'template' => CostPlusContractTemplate::class, 'setting' => 'cost_plus_document.template', 'title' => 'عقد Cost Plus',
+            'subject' => 'عقد مقاولة اشراف هندسي', 'file' => 'cost-plus-contract', 'export' => 'cost_plus_contract',
+        ],
+    ];
 
     /** مفاتيح البيانات المسموح بها داخل نص العقد بصيغة {key}. */
     private const FIELDS = [
@@ -31,28 +43,57 @@ class BoqContractController extends Controller
         'client_name', 'client_nationality', 'client_id_number', 'client_address', 'client_phone', 'client_email',
         'unit_number', 'floor', 'unit_address', 'date', 'total', 'amount_words', 'pct1', 'pct2', 'stage_item',
         'duration', 'company_penalty', 'client_penalty', 'snag_days', 'warranty_years', 'notice_days',
+        'unit_type', 'unit_composition', 'fee_pct', 'installments', 'finishing_pct', 'furniture_pct', 'advance', 'design3d_cost',
+        'duration_months', 'work_days', 'work_from', 'work_to', 'delivery_months', 'delay_penalty',
     ];
+
+    /** أسماء الفراغات في وضع التعديل (لقارئ الشاشة والتلميح). */
+    private const LABELS = [
+        'company_name' => 'اسم الشركة', 'company_register' => 'السجل التجاري', 'company_tax_card' => 'البطاقة الضريبية', 'company_address' => 'مقر الشركة',
+        'company_rep_name' => 'ممثل الشركة', 'company_rep_nationality' => 'جنسية الممثل', 'company_rep_religion' => 'ديانة الممثل',
+        'company_rep_national_id' => 'الرقم القومي للممثل', 'company_rep_title' => 'صفة الممثل', 'company_rep_phone' => 'هاتف الممثل',
+        'client_name' => 'اسم العميل', 'client_nationality' => 'جنسية العميل', 'client_id_number' => 'الرقم القومي / جواز السفر',
+        'client_address' => 'عنوان العميل', 'client_phone' => 'هاتف العميل', 'client_email' => 'بريد العميل',
+        'unit_number' => 'رقم الوحدة', 'floor' => 'الدور', 'unit_address' => 'عنوان العقار', 'date' => 'تاريخ العقد', 'total' => 'إجمالي المقايسة',
+        'amount_words' => 'المبلغ كتابةً', 'pct1' => 'نسبة الدفعة المقدمة', 'pct2' => 'نسبة الدفعة الثانية', 'stage_item' => 'الدفعة الثانية عند بند رقم',
+        'duration' => 'مدة التنفيذ', 'company_penalty' => 'غرامة تأخير الشركة', 'client_penalty' => 'غرامة تأخير العميل',
+        'snag_days' => 'مهلة تدارك الملاحظات', 'warranty_years' => 'سنوات الضمان', 'notice_days' => 'مهلة تصحيح الإخلال',
+        'unit_type' => 'نوع الوحدة', 'unit_composition' => 'مكونات الوحدة', 'fee_pct' => 'نسبة الطرف الثاني', 'installments' => 'عدد الدفعات',
+        'finishing_pct' => 'نسبة التشطيب', 'furniture_pct' => 'نسبة الفرش والأجهزة', 'advance' => 'الدفعة المقدمة (بالألف)', 'design3d_cost' => 'تكلفة التصميم ثلاثي الأبعاد',
+        'duration_months' => 'مدة التنفيذ بالأشهر', 'work_days' => 'أيام العمل الفعلية', 'work_from' => 'بداية ساعات العمل', 'work_to' => 'نهاية ساعات العمل',
+        'delivery_months' => 'مدة التسليم بالأشهر', 'delay_penalty' => 'غرامة التأخير الأسبوعية',
+    ];
+
+    /** تُحسب من البيانات ولا تُكتب يدوياً. */
+    private const DERIVED = ['day_name', 'amount1', 'amount2', 'amount3'];
 
     /** ما يُحفظ في القالب الافتراضي (بيانات العميل والوحدة والمبالغ تبقى خاصة بكل عقد). */
     private const TEMPLATE_FIELDS = [
         'company_name', 'company_register', 'company_tax_card', 'company_address', 'company_rep_name', 'company_rep_nationality',
         'company_rep_religion', 'company_rep_national_id', 'company_rep_title', 'company_rep_phone',
         'pct1', 'pct2', 'duration', 'company_penalty', 'client_penalty', 'snag_days', 'warranty_years', 'notice_days',
+        'finishing_pct', 'furniture_pct', 'design3d_cost', 'duration_months', 'work_days', 'work_from', 'work_to', 'delivery_months', 'delay_penalty',
     ];
 
-    /** رابط زر «عقد المقايسة» في صفحة مقايسة العميل؛ null لمن لا يملك صلاحية العقود. */
+    /** نوع مستند العميل حسب طريقة التسعير المسجلة في الاجتماع. */
+    public static function typeFor(Client $client): string
+    {
+        return (app(ClientWorkflowService::class)->meetingMeta($client)['cost_type'] ?? null) === 'cost_plus' ? 'cost_plus' : 'boq';
+    }
+
+    /** رابط زر العقد في صفحة مقايسة العميل ورحلته؛ null لمن لا يملك صلاحية العقود. */
     public static function entryUrl(User $user, Client $client): ?string
     {
         if ($user->role === 'client' || $user->isMoneyBlind() || ! $user->can('work.contracts.view')) {
             return null;
         }
-        $id = Contract::where('client_id', $client->id)->where('execution_type', 'boq')->latest('id')->value('id');
+        $id = Contract::where('client_id', $client->id)->where('execution_type', self::typeFor($client))->latest('id')->value('id');
         if ($id) {
             return route('work.contracts.boq-document.show', $id);
         }
 
         return $user->can('work.contracts.create')
-            ? route('work.contracts.create', ['client_id' => $client->id, 'execution_type' => 'boq'])
+            ? route('work.boq-contract.start', $client)
             : null;
     }
 
@@ -62,16 +103,17 @@ class BoqContractController extends Controller
         $user = $request->user();
         $this->authorize('view', $client);
         abort_if($user->role === 'client' || $user->isMoneyBlind(), 403);
-        $contract = Contract::where('client_id', $client->id)->where('execution_type', 'boq')->latest('id')->first();
+        $type = $request->validate(['type' => ['nullable', 'in:boq,cost_plus']])['type'] ?? self::typeFor($client);
+        $contract = Contract::where('client_id', $client->id)->where('execution_type', $type)->latest('id')->first();
         if (! $contract) {
             abort_unless($user->can('work.contracts.create'), 403);
             $contract = Contract::create([
                 'contract_number' => 'CNT-'.now()->format('Ymd').'-'.strtoupper(Str::random(6)),
-                'subject' => 'عقد مقاولات وتنفيذ — '.$client->name,
+                'subject' => self::TYPES[$type]['subject'].' — '.$client->name,
                 'client_id' => $client->id,
                 'party_type' => 'client',
                 'party_id' => $client->id,
-                'execution_type' => 'boq',
+                'execution_type' => $type,
                 'type' => 'other',
                 'currency' => 'EGP',
                 'status' => 'draft',
@@ -87,8 +129,6 @@ class BoqContractController extends Controller
     {
         $this->guard($request, $contract);
 
-        $document = $this->document($contract);
-
         return Inertia::render('Work/Contracts/BoqDocument', [
             'contract' => [
                 'id' => $contract->id,
@@ -96,9 +136,8 @@ class BoqContractController extends Controller
                 'client_id' => $contract->client_id,
                 'client_name' => $contract->client?->name,
             ],
-            'document' => $document,
-            // القيم كما تُطبع، لعرضها داخل محرر البنود بدل {key}
-            'values' => $this->values($document['fields']),
+            'title' => self::TYPES[$contract->execution_type]['title'],
+            'document' => $this->document($contract),
             'auto' => $this->auto($contract),
             'canEdit' => $request->user()->can('work.contracts.edit'),
             'canSaveTemplate' => $request->user()->can('settings.system.edit'),
@@ -109,9 +148,9 @@ class BoqContractController extends Controller
     {
         $this->guard($request, $contract);
         // saveQuietly: نص المستند لا يغيّر العقد نفسه (لا فتح مشروع تلقائي)
-        $contract->forceFill(['boq_document' => $this->validated($request)])->saveQuietly();
+        $contract->forceFill(['boq_document' => $this->validated($request) + ['kind' => $contract->execution_type]])->saveQuietly();
 
-        return back()->with('success', 'تم حفظ عقد المقايسة');
+        return back()->with('success', 'تم حفظ '.self::TYPES[$contract->execution_type]['title']);
     }
 
     public function template(Request $request, Contract $contract)
@@ -120,7 +159,7 @@ class BoqContractController extends Controller
         abort_unless($request->user()->can('settings.system.edit'), 403);
         $doc = $this->validated($request);
         $doc['fields'] = array_intersect_key($doc['fields'], array_flip(self::TEMPLATE_FIELDS));
-        ModuleSetting::set(self::TEMPLATE_KEY, $doc);
+        ModuleSetting::set(self::TYPES[$contract->execution_type]['setting'], $doc);
 
         return back()->with('success', 'تم حفظ القالب الافتراضي للعقود القادمة');
     }
@@ -129,13 +168,30 @@ class BoqContractController extends Controller
     {
         $this->guard($request, $contract);
 
-        return response()->view('work.contracts.boq-document', $this->viewData($contract, PdfExportHelper::fontFaceCssCairo()));
+        $edit = $request->boolean('edit') && $request->user()->can('work.contracts.edit');
+
+        return response()->view('work.contracts.boq-document', $this->viewData($contract, PdfExportHelper::fontFaceCssCairo(), edit: $edit));
+    }
+
+    /** للمحرر: القيم المشتقة من البيانات غير المحفوظة، ومعها شكل المستند عند تغيّر البنود. */
+    public function render(Request $request, Contract $contract)
+    {
+        $this->guard($request, $contract);
+        $doc = $this->validated($request);
+        $doc['fields'] = array_merge(array_fill_keys(self::FIELDS, ''), $doc['fields']);
+
+        return response()->json([
+            'values' => $this->values($doc['fields']),
+            'html' => $request->boolean('html')
+                ? view('work.contracts.boq-document', $this->viewData($contract, '', $doc, true))->render()
+                : null,
+        ]);
     }
 
     public function pdf(Request $request, Contract $contract)
     {
         $this->guard($request, $contract);
-        $name = branding()->exportFilename('boq_contract_'.$contract->contract_number, 'pdf');
+        $name = branding()->exportFilename(self::TYPES[$contract->execution_type]['export'].'_'.$contract->contract_number, 'pdf');
 
         return PdfExportHelper::pdfDownloadResponse($this->pdfBytes($contract), $name);
     }
@@ -150,12 +206,13 @@ class BoqContractController extends Controller
         $path = 'clients/documents/'.$filename;
         Storage::disk('public')->put($path, $bytes);
 
-        $name = 'عقد المقايسة '.$contract->contract_number;
+        $type = self::TYPES[$contract->execution_type];
+        $name = $type['title'].' '.$contract->contract_number;
         ClientDocument::create([
             'client_id' => $contract->client_id,
             'name' => $name,
             'filename' => $filename,
-            'original_filename' => 'boq-contract-'.$contract->contract_number.'.pdf',
+            'original_filename' => $type['file'].'-'.$contract->contract_number.'.pdf',
             'file_path' => $path,
             'file_size' => strlen($bytes),
             'mime_type' => 'application/pdf',
@@ -171,13 +228,13 @@ class BoqContractController extends Controller
     {
         // المستند يحمل بيانات ممثل الشركة، فلا يُفتح من حسابات بوابة العملاء
         abort_if($request->user()->role === 'client', 403);
-        abort_unless($contract->execution_type === 'boq', 404);
+        abort_unless(isset(self::TYPES[$contract->execution_type]), 404);
     }
 
-    private function defaultDocument(): array
+    private function defaultDocument(string $type): array
     {
-        $defaults = BoqContractTemplate::defaults();
-        $saved = (array) ModuleSetting::get(self::TEMPLATE_KEY, []);
+        $defaults = self::TYPES[$type]['template']::defaults();
+        $saved = (array) ModuleSetting::get(self::TYPES[$type]['setting'], []);
 
         return array_merge($defaults, $saved, ['fields' => array_merge($defaults['fields'], $saved['fields'] ?? [])]);
     }
@@ -186,8 +243,9 @@ class BoqContractController extends Controller
     private function document(Contract $contract): array
     {
         $doc = $contract->boq_document;
-        if (! $doc) {
-            $doc = $this->defaultDocument();
+        // مستند محفوظ لنوع آخر (تغيّر نوع العقد بعد الحفظ) لا يُعرض
+        if (! $doc || ($doc['kind'] ?? 'boq') !== $contract->execution_type) {
+            $doc = $this->defaultDocument($contract->execution_type);
             $doc['fields'] = array_merge($doc['fields'], array_filter($this->auto($contract), fn ($v) => $v !== ''));
         }
         $doc['fields'] = array_merge(array_fill_keys(self::FIELDS, ''), array_map('strval', $doc['fields']));
@@ -211,6 +269,10 @@ class BoqContractController extends Controller
             'unit_address' => $client?->unit_location ?: $client?->visit_location,
             'total' => $total > 0 ? $total : '',
             'date' => ($contract->start_date ?? now())->format('Y-m-d'),
+            'unit_type' => $client?->unit_type,
+            // نسبة العقد (Cost Plus فقط) تملأ نسبة البند الخامس ونسبة التشطيب
+            'fee_pct' => $pct = $contract->fee_percent !== null ? (float) $contract->fee_percent : '',
+            'finishing_pct' => $pct,
         ]);
     }
 
@@ -227,6 +289,9 @@ class BoqContractController extends Controller
             'fields.total' => ['nullable', 'numeric', 'min:0'],
             'fields.pct1' => ['nullable', 'numeric', 'between:0,100'],
             'fields.pct2' => ['nullable', 'numeric', 'between:0,100'],
+            'fields.fee_pct' => ['nullable', 'numeric', 'between:0,100'],
+            'fields.finishing_pct' => ['nullable', 'numeric', 'between:0,100'],
+            'fields.furniture_pct' => ['nullable', 'numeric', 'between:0,100'],
             'sections' => ['required', 'array', 'max:100'],
             'sections.*.heading' => ['nullable', 'string', 'max:255'],
             'sections.*.body' => ['nullable', 'string', 'max:20000'],
@@ -265,20 +330,26 @@ class BoqContractController extends Controller
     /**
      * تنسيق النص العادي تلقائياً: «- » بند مرقّم، «اسم : قيمة» صف بيانات (أكثر من قيمة تفصلها مسافتان)،
      * وسطر يبدأ بـ«أولاً/ثانياً» أو قصير ينتهي بنقطتين عنوان فرعي. غير ذلك فقرة.
+     * في وضع التعديل يحمل كل سطر رقمه، وعلامات التنسيق المحذوفة من العرض (data-g) ليُعاد تركيبه كنص.
      */
-    private function lines(string $body, \Closure $fill): array
+    private function lines(string $body, \Closure $fill, bool $edit): array
     {
         $n = 0;
         $out = [];
-        foreach (array_filter(array_map('trim', explode("\n", $body)), 'strlen') as $line) {
-            if (str_starts_with($line, '- ')) {
-                $out[] = ['type' => 'item', 'n' => ++$n, 'html' => $fill(substr($line, 2))];
+        $glue = fn (string $text) => $edit && $text !== '' ? '<i data-g="'.e($text).'"></i>' : '';
+        $source = array_filter(array_map('trim', explode("\n", $body)), 'strlen');
+        // البند الفارغ يحتاج سطراً يُكتب فيه
+        foreach ($source ?: ($edit ? [''] : []) as $i => $line) {
+            if (str_starts_with($line, '- ') || ($edit && $line === '-')) {
+                $out[] = ['i' => $i, 'type' => 'item', 'n' => ++$n, 'html' => $glue('- ').$fill(substr($line, 2))];
 
                 continue;
             }
             if (preg_match('/^(اولاً|أولاً|ثانياً|ثالثاً)/u', $line) || (mb_strlen($line) <= 60 && preg_match('/:-?$/u', $line))) {
                 $n = 0;
-                $out[] = ['type' => 'sub', 'html' => $fill((string) preg_replace('/\s*:-?$/u', '', $line))];
+                preg_match('/\s*:-?$/u', $line, $end);
+                $suffix = $end[0] ?? '';
+                $out[] = ['i' => $i, 'type' => 'sub', 'html' => $fill(substr($line, 0, strlen($line) - strlen($suffix))).$glue($suffix)];
 
                 continue;
             }
@@ -289,27 +360,55 @@ class BoqContractController extends Controller
                     $cells = [];
                     break;
                 }
-                $cells[] = [$m[1], $fill($m[2])];
+                $cells[] = [$glue($cells ? '    ' : '').$fill($m[1]), $glue(' : ').$fill($m[2])];
             }
-            $out[] = $cells ? ['type' => 'row', 'cells' => $cells] : ['type' => 'p', 'html' => $fill($line)];
+            $out[] = $cells ? ['i' => $i, 'type' => 'row', 'cells' => $cells] : ['i' => $i, 'type' => 'p', 'html' => $fill($line)];
         }
 
         return $out;
     }
 
-    private function viewData(Contract $contract, string $fontCss): array
+    /** سطر وضع التعديل: نص قابل للكتابة وفراغات مربوطة بالبيانات، وكل ما يكتبه المستخدم مهرَّب. */
+    private function editable(string $line, array $values, array $fields): string
     {
-        $doc = $this->document($contract);
-        $values = $this->values($doc['fields']);
-        $fill = fn (string $line) => preg_replace_callback('/\{([a-z0-9_]+)\}/', function ($m) use ($values) {
-            $value = (string) ($values[$m[1]] ?? '');
+        $text = fn (string $t) => '<span data-t contenteditable="plaintext-only">'.e($t).'</span>';
+        $html = '';
+        $plain = '';
+        foreach (preg_split('/(\{[a-z0-9_]+\})/', $line, -1, PREG_SPLIT_DELIM_CAPTURE) as $part) {
+            $key = preg_match('/^\{([a-z0-9_]+)\}$/', $part, $m) ? $m[1] : '';
+            $derived = in_array($key, self::DERIVED, true);
+            if (! $derived && ! isset(self::LABELS[$key])) {
+                $plain .= $part;
 
-            return $value !== '' ? '<b>'.e($value).'</b>' : '....................';
-        }, e($line));
+                continue;
+            }
+            $html .= $plain === '' ? '' : $text($plain);
+            $plain = '';
+            $html .= match (true) {
+                $derived => '<span class="f" data-v="'.$key.'">'.e($values[$key] ?? '').'</span>',
+                $key === 'date' => '<input type="date" class="f" data-key="date" aria-label="'.self::LABELS[$key].'" value="'.e($fields['date']).'">',
+                default => '<span class="f" data-key="'.$key.'" role="textbox" aria-label="'.self::LABELS[$key].'" title="'.self::LABELS[$key].'" contenteditable="plaintext-only" spellcheck="false">'.e($values[$key] ?? '').'</span>',
+            };
+        }
+
+        return $html.($plain === '' && $html !== '' ? '' : $text($plain));
+    }
+
+    private function viewData(Contract $contract, string $fontCss, ?array $doc = null, bool $edit = false): array
+    {
+        $doc ??= $this->document($contract);
+        $values = $this->values($doc['fields']);
+        $fill = $edit
+            ? fn (string $line) => $this->editable($line, $values, $doc['fields'])
+            : fn (string $line) => preg_replace_callback('/\{([a-z0-9_]+)\}/', function ($m) use ($values) {
+                $value = (string) ($values[$m[1]] ?? '');
+
+                return $value !== '' ? '<b>'.e($value).'</b>' : '....................';
+            }, e($line));
 
         $sections = array_map(fn ($s) => [
             'heading' => $s['heading'],
-            'lines' => $this->lines($s['body'], $fill),
+            'lines' => $this->lines($s['body'], $fill, $edit),
         ], $doc['sections']);
 
         // صور بطاقة المعاينة؛ الغلاف يحمل شعار الشركة الأصلية فلا يظهر داخل المستأجرين
@@ -318,6 +417,7 @@ class BoqContractController extends Controller
             : '';
 
         return [
+            'edit' => $edit, 'company' => $edit ? $this->editable('{company_name}', $values, $doc['fields']) : e($doc['fields']['company_name']),
             'doc' => $doc, 'sections' => $sections, 'fontCss' => $fontCss, 'logo' => PdfExportHelper::logoDataUri(),
             'cover' => Tenancy::current() ? '' : $image('header'),
         ];

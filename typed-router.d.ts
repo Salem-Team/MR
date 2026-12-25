@@ -2403,6 +2403,13 @@ declare module 'vue-router/auto-routes' {
       Record<never, never>,
       | never
     >,
+    'platform-settings': RouteRecordInfo<
+      'platform-settings',
+      '/Platform/Settings',
+      Record<never, never>,
+      Record<never, never>,
+      | never
+    >,
     'platform-tenants-form': RouteRecordInfo<
       'platform-tenants-form',
       '/Platform/Tenants/Form',
@@ -5106,6 +5113,12 @@ declare module 'vue-router/auto-routes' {
     'resources/js/Pages/Platform/Password.vue': {
       routes:
         | 'platform-password'
+      views:
+        | never
+    }
+    'resources/js/Pages/Platform/Settings.vue': {
+      routes:
+        | 'platform-settings'
       views:
         | never
     }

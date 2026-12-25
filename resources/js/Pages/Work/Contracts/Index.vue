@@ -210,6 +210,8 @@ function switchKind(kind: unknown) {
   router.get('/work/contracts', { kind: String(kind) })
 }
 
+const documentTitle = (type?: string | null) => ({ boq: 'عقد المقايسة', cost_plus: 'عقد Cost Plus' } as Record<string, string>)[type ?? '']
+
 function getContract(row: unknown): ContractRow {
   return row as ContractRow
 }
@@ -447,14 +449,14 @@ const emptyContractsDescription = computed(() =>
                   عرض
                 </VBtn>
                 <VBtn
-                  v-if="can?.boq_document && getContract(row).execution_type === 'boq'"
+                  v-if="can?.boq_document && documentTitle(getContract(row).execution_type)"
                   size="small"
                   variant="tonal"
                   color="secondary"
                   prepend-icon="tabler-file-text"
                   @click="router.visit(`/work/contracts/${getContract(row).id}/boq-document`)"
                 >
-                  عقد المقايسة
+                  {{ documentTitle(getContract(row).execution_type) }}
                 </VBtn>
                 <VBtn
                   v-if="canEdit && !isLocked(getContract(row).status)"
@@ -616,7 +618,7 @@ const emptyContractsDescription = computed(() =>
               </template>
             </VTooltip>
 
-            <VTooltip v-if="can?.boq_document && getContract(row).execution_type === 'boq'" text="عقد المقايسة" location="top">
+            <VTooltip v-if="can?.boq_document && documentTitle(getContract(row).execution_type)" :text="documentTitle(getContract(row).execution_type)" location="top">
               <template #activator="{ props: tooltipProps }">
                 <VBtn
                   v-bind="tooltipProps"
@@ -624,7 +626,7 @@ const emptyContractsDescription = computed(() =>
                   variant="text"
                   color="secondary"
                   size="small"
-                  aria-label="عقد المقايسة"
+                  :aria-label="documentTitle(getContract(row).execution_type)"
                   @click="router.visit(`/work/contracts/${getContract(row).id}/boq-document`)"
                 >
                   <VIcon icon="tabler-file-text" size="20" />

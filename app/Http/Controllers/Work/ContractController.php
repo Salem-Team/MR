@@ -111,6 +111,8 @@ class ContractController extends Controller
             'can' => $can,
             'kind' => $kind,
             'canView3d' => $canView3d,
+            // لاختيار العميل عند «عقد BOQ»؛ تُحمّل عند الطلب فقط
+            'boqClients' => Inertia::lazy(fn () => Client::select('id', 'name')->registryOrdered()->get()),
         ]);
     }
 
@@ -331,9 +333,9 @@ class ContractController extends Controller
             'عرض العقد'
         );
 
-        // عقد المقايسة يفتح على شكل العقد مباشرة
+        // عقد المقايسة و Cost Plus يفتحان على شكل العقد مباشرة
         return redirect()
-            ->route(...($contract->execution_type === 'boq' ? ['work.contracts.boq-document.show', $contract] : ['work.contracts.index']))
+            ->route(...(isset(BoqContractController::TYPES[$contract->execution_type]) ? ['work.contracts.boq-document.show', $contract] : ['work.contracts.index']))
             ->with('success', 'تم إنشاء العقد بنجاح');
     }
 
@@ -412,7 +414,7 @@ class ContractController extends Controller
                 'activate' => $contract->status === 'draft'
                     && $user->role !== 'client'
                     && $user->can('work.contracts.edit'),
-                'boq_document' => $contract->execution_type === 'boq' && $user->role !== 'client',
+                'boq_document' => isset(BoqContractController::TYPES[$contract->execution_type]) && $user->role !== 'client',
                 'open_project' => $user->role !== 'client'
                     && $user->can('work.projects.create')
                     && app(ProjectFromContractService::class)->isEligible($contract),
@@ -912,6 +914,11 @@ class ContractController extends Controller
      */
     public function contractPdfBytes(Contract $contract): string
     {
+        // مستند العقد المحفوظ يُطبع (ويُرسل) بنفس تصميم شاشته
+        if (isset(BoqContractController::TYPES[$contract->execution_type]) && $contract->boq_document) {
+            return app(BoqContractController::class)->pdfBytes($contract);
+        }
+
         $p = static function ($text) {
             if ($text === null || $text === '') {
                 return $text;

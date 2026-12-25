@@ -1095,8 +1095,8 @@ class ClientController extends Controller
             'meeting' => app(ClientWorkflowService::class)->meetingMeta($client) + [
                 'can_record' => $open?->stage === 'meeting' && ($privileged || app(ClientWorkflowService::class)->holds($open, $user)),
             ],
-            // عميل BOQ في آخر مرحلة: زر «عرض العقد» بدل «عرض السعر»
-            'contract_url' => in_array($stage, ['offer', 'done'], true) && (app(ClientWorkflowService::class)->meetingMeta($client)['cost_type'] ?? null) === 'boq'
+            // آخر مرحلة: زر «عرض العقد» (لعميل BOQ بدل «عرض السعر»، ولعميل Cost Plus بجانبه)
+            'contract_url' => in_array($stage, ['offer', 'done'], true) && isset(ClientWorkflowService::COST_TYPES[app(ClientWorkflowService::class)->meetingMeta($client)['cost_type'] ?? ''])
                 && \App\Http\Controllers\Work\BoqContractController::entryUrl($user, $client) ? route('work.boq-contract.start', $client) : null,
             'offer_ready' => in_array('offer', $visible, true) ? ['quote' => app(ClientWorkflowService::class)->offerDocument($client) !== null, 'boq' => app(ClientWorkflowService::class)->isBoq($client)] : null,
         ];

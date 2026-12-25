@@ -39,6 +39,24 @@ class BoqContractDocumentTest extends TestCase
         $this->actingAs($admin)->put($url, $document)->assertSessionHasNoErrors();
         $this->actingAs($admin)->get("{$url}/preview")->assertSee('بند معدل')->assertSee('REG-TEST')->assertDontSee('<script>x', false);
 
+        // وضع التعديل: الفراغات داخل المستند، وكل نص المستخدم مهرَّب
+        $this->actingAs($admin)->get("{$url}/preview?edit=1")->assertOk()
+            ->assertSee('data-key="company_register"', false)->assertSee('data-t contenteditable', false)->assertDontSee('<script>x', false);
+        $draft = $document;
+        $draft['fields']['total'] = '200000';
+        $draft['sections'] = [['heading' => '<img x>', 'body' => "- {total} {amount1}\n- "]];
+        $render = $this->actingAs($admin)->postJson("{$url}/render", $draft + ['html' => true])->assertOk()
+            ->assertJsonPath('values.amount1', '130,000');
+        $this->assertStringContainsString('data-v="amount1">130,000', $render->json('html'));
+        $this->assertStringContainsString('data-i="1"', $render->json('html'));
+        $this->assertStringNotContainsString('<img x>', $render->json('html'));
+        $this->assertSame('بند معدل', $contract->fresh()->boq_document['sections'][0]['heading']);
+
+        // طباعة العقد (ومنها بوابة العميل) بنفس تصميم المستند
+        $this->mock(\App\Http\Controllers\Work\BoqContractController::class)->shouldReceive('pdfBytes')->once()->andReturn('%PDF-boq');
+        $this->assertSame('%PDF-boq', (new \App\Http\Controllers\Work\ContractController)->contractPdfBytes($contract->fresh()));
+        $this->app->forgetInstance(\App\Http\Controllers\Work\BoqContractController::class);
+
         // القالب الافتراضي يحفظ النص وبيانات الشركة دون بيانات العميل
         $this->actingAs($admin)->put("{$url}/template", $document)->assertSessionHasNoErrors();
         $template = ModuleSetting::get('boq_document.template');
@@ -56,7 +74,7 @@ class BoqContractDocumentTest extends TestCase
         $portal = User::factory()->create(['role' => 'client', 'tenant_id' => $admin->tenant_id]);
         $this->actingAs($portal)->get($url)->assertForbidden();
 
-        $contract->update(['execution_type' => 'cost_plus']);
+        $contract->update(['execution_type' => 'lump_sum']);
         $this->actingAs($admin)->get($url)->assertNotFound();
     }
 }
