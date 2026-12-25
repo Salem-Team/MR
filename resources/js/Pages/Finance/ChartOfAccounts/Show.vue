@@ -11,6 +11,7 @@ import { activityTypeOptions, analysisTypeOptions, attributeLabel, costCenterPol
 
 const props = defineProps<{
   analyses: Array<{ id: number; parent_id: number | null; name: string }>
+  boqTrades: string[]
   account: {
     id: number
     account_code: string
@@ -278,6 +279,8 @@ async function deleteAccount() {
                 <AccountAnalyses
                   :account-id="account.id"
                   :analyses="analyses"
+                  :account-name="account.account_name"
+                  :boq-trades="boqTrades"
                 />
               </VCol>
             </VRow>

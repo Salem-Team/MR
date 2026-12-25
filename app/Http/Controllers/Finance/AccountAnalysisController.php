@@ -6,9 +6,12 @@ use App\Http\Controllers\Controller;
 use App\Models\Finance\AccountAnalysis;
 use App\Models\Finance\ChartOfAccount;
 use App\Models\Finance\JournalEntryLine;
+use App\Support\Boq\BoqAccountGuide;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
+use Illuminate\Validation\Rule;
 use Inertia\Inertia;
 
 class AccountAnalysisController extends Controller
@@ -32,6 +35,44 @@ class AccountAnalysisController extends Controller
         ]);
 
         return back()->with('success', 'تم إضافة التحليل');
+    }
+
+    /** أسماء حسابات دليل المقايسة (قد يتكرر الحساب في الدليل). */
+    public static function boqTrades(): array
+    {
+        return collect(BoqAccountGuide::trades())->map(fn ($t) => Str::squish($t['trade']))->unique()->values()->all();
+    }
+
+    /** من دليل المقايسة: البيان الفرعي تحليل عام، ونوع الصرف تحليل خاص تحته. التكرار لا يضيف شيئاً. */
+    public function importFromBoq(Request $request, ChartOfAccount $chartOfAccount)
+    {
+        $this->authorize('finance.chart_of_accounts.edit');
+        $data = $request->validateForm(['trade' => ['required', Rule::in(self::boqTrades())]]);
+
+        $items = collect(BoqAccountGuide::trades())
+            ->filter(fn ($t) => Str::squish($t['trade']) === $data['trade'])
+            ->flatMap(fn ($t) => $t['items'])
+            ->map(fn ($name) => Str::limit(Str::squish($name), 150, ''))->filter()->unique();
+        $types = collect(BoqAccountGuide::expenseTypes())->map(fn ($name) => Str::limit(Str::squish($name), 150, ''))->unique();
+
+        $added = DB::transaction(function () use ($chartOfAccount, $items, $types) {
+            $add = fn (string $name, ?int $parentId) => AccountAnalysis::firstOrCreate(
+                ['account_id' => $chartOfAccount->id, 'parent_id' => $parentId, 'name' => $name],
+                ['tenant_id' => $chartOfAccount->tenant_id],
+            );
+            $count = 0;
+            foreach ($items as $item) {
+                $general = $add($item, null);
+                $count += (int) $general->wasRecentlyCreated;
+                foreach ($types as $type) {
+                    $count += (int) $add($type, $general->id)->wasRecentlyCreated;
+                }
+            }
+
+            return $count;
+        });
+
+        return back()->with('success', $added ? "تم إضافة {$added} تحليل من المقايسة" : 'بنود هذا الحساب مضافة من قبل');
     }
 
     public function destroy(ChartOfAccount $chartOfAccount, AccountAnalysis $analysis)

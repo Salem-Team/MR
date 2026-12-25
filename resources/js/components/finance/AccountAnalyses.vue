@@ -1,10 +1,12 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, ref } from 'vue'
 import { router, useForm, usePage } from '@inertiajs/vue3'
 import { useDialog } from '@/composables/useDialog'
 
 const props = defineProps<{
   accountId: number
+  accountName: string
+  boqTrades: string[]
   analyses: Array<{ id: number; parent_id: number | null; name: string }>
 }>()
 
@@ -14,6 +16,19 @@ const page = usePage()
 const generals = computed(() => props.analyses.filter(a => !a.parent_id))
 const specialsOf = (id: number) => props.analyses.filter(a => a.parent_id === id)
 const base = computed(() => `/finance/chart-of-accounts/${props.accountId}/analyses`)
+
+// أعمال/اعمال والهمزات تُكتب بأكثر من شكل
+const key = (name: string) => name.replace(/[أإآ]/g, 'ا').replace(/^اعمال\s+/, '').replace(/^ال/, '').trim()
+const trade = ref<string | null>(props.boqTrades.find(t => key(t) === key(props.accountName)) ?? null)
+const importing = ref(false)
+
+function importFromBoq() {
+  router.post(`${base.value}/from-boq`, { trade: trade.value }, {
+    preserveScroll: true,
+    onStart: () => importing.value = true,
+    onFinish: () => importing.value = false,
+  })
+}
 
 const form = useForm({ name: '', parent_id: null as number | null })
 
@@ -44,6 +59,40 @@ async function remove(id: number) {
       >
         {{ (page.props.errors as any).analysis }}
       </VAlert>
+
+      <VRow
+        v-if="boqTrades.length"
+        class="mb-2"
+      >
+        <VCol
+          cols="12"
+          md="10"
+        >
+          <AppSelect
+            v-model="trade"
+            :items="boqTrades"
+            label="استيراد من دليل المقايسة (الحساب)"
+            hint="البيان الفرعي يصبح تحليلاً عاماً، ونوع الصرف تحليلاً خاصاً تحته"
+            persistent-hint
+          />
+        </VCol>
+        <VCol
+          cols="12"
+          md="2"
+          class="d-flex align-start pt-9"
+        >
+          <VBtn
+            block
+            variant="tonal"
+            prepend-icon="tabler-download"
+            :loading="importing"
+            :disabled="!trade"
+            @click="importFromBoq"
+          >
+            استيراد
+          </VBtn>
+        </VCol>
+      </VRow>
 
       <VForm @submit.prevent="submit">
         <VRow>

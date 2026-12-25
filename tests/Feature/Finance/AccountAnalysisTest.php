@@ -171,4 +171,21 @@ class AccountAnalysisTest extends TestCase
             ->assertInertia(fn (Assert $page) => $page->component('Finance/Reports/Analyses')
                 ->has('groups', 1)->has('groups.0.rows', 2)->where('totals.net', 140));
     }
+
+    #[Test]
+    public function boq_guide_import_adds_sub_statements_and_expense_types_once(): void
+    {
+        $account = ChartOfAccount::where('account_type', 'expenses')->firstOrFail();
+        $url = "/finance/chart-of-accounts/{$account->id}/analyses/from-boq";
+        $trade = 'اعمال السباكة و العزل';
+
+        $this->post($url, ['trade' => 'غير موجود'])->assertSessionHasErrors('trade');
+        $this->post($url, ['trade' => $trade])->assertSessionHasNoErrors();
+        $this->post($url, ['trade' => $trade])->assertSessionHasNoErrors();
+
+        $generals = AccountAnalysis::where('account_id', $account->id)->whereNull('parent_id')->get();
+        $this->assertContains('اعمال تأسيس سباكة', $generals->pluck('name'));
+        $this->assertCount(7, $generals);
+        $this->assertSame(35, AccountAnalysis::where('account_id', $account->id)->whereNotNull('parent_id')->count());
+    }
 }
