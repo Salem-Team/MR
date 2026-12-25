@@ -131,9 +131,9 @@ class ClientWorkflowService
     }
 
     /** تأكيد إرسال العرض للعميل: مسؤول مرحلة العرض المفتوحة أو الأدمن فقط. */
-    public function markOfferSent(Client $c, User $by): ClientAssignment
+    public function markOfferSent(Client $c, User $by, string $channel = 'email'): ClientAssignment
     {
-        return DB::transaction(function () use ($c, $by) {
+        return DB::transaction(function () use ($c, $by, $channel) {
             $this->lockClient($c);
             $open = $this->lockOpen($c);
             if (! $open || $open->stage !== 'offer') {
@@ -147,23 +147,27 @@ class ClientWorkflowService
             if (! $document) {
                 throw ValidationException::withMessages(['stage' => $this->isBoq($c) ? 'أنشئ عقد المقايسة أولاً' : 'أضف عرض سعر بإجمالي أكبر من صفر أولاً']);
             }
-            if (blank($c->email)) {
-                throw ValidationException::withMessages(['stage' => 'لا يوجد بريد إلكتروني للعميل. اطلب من المشرف أو الأدمن إضافته ثم أعد الإرسال']);
+            // واتساب يرسله الموظف بنفسه من جهازه (رابط wa.me)؛ هنا نسجّل التأكيد فقط.
+            $to = $channel === 'whatsapp' ? $c->phone : $c->email;
+            if (blank($to)) {
+                throw ValidationException::withMessages(['stage' => ($channel === 'whatsapp' ? 'لا يوجد رقم هاتف للعميل' : 'لا يوجد بريد إلكتروني للعميل').'. اطلب من المشرف أو الأدمن إضافته ثم أعد الإرسال']);
             }
-            // shortcut: يولّد الـ PDF ويرسل داخل المعاملة (قفل العميل ثوانٍ)؛ انقله لطابور عند ضغط الاستخدام.
-            try {
-                Mail::to($c->email)->send($document instanceof Contract
-                    ? new ClientContractMail($document, app(BoqContractController::class)->pdfBytes($document))
-                    : new ClientOfferMail($document, app(PriceQuoteController::class)->pdfBytes($document)));
-            } catch (\Throwable $e) {
-                report($e);
-                throw ValidationException::withMessages(['stage' => 'تعذّر إرسال البريد للعميل، لم يتم تأكيد الإرسال. حاول مرة أخرى']);
+            if ($channel === 'email') {
+                // shortcut: يولّد الـ PDF ويرسل داخل المعاملة (قفل العميل ثوانٍ)؛ انقله لطابور عند ضغط الاستخدام.
+                try {
+                    Mail::to($to)->send($document instanceof Contract
+                        ? new ClientContractMail($document, app(BoqContractController::class)->pdfBytes($document))
+                        : new ClientOfferMail($document, app(PriceQuoteController::class)->pdfBytes($document)));
+                } catch (\Throwable $e) {
+                    report($e);
+                    throw ValidationException::withMessages(['stage' => 'تعذّر إرسال البريد للعميل، لم يتم تأكيد الإرسال. حاول مرة أخرى']);
+                }
             }
             if ($document instanceof PriceQuote && $document->status === 'draft') {
                 $document->update(['status' => 'sent']);
             }
-            $open->update(['meta' => [...($open->meta ?? []), 'sent_to_client' => true, 'quote_sent_at' => now()->toIso8601String(), 'sent_by' => $by->id]]);
-            $this->log($c, $by, ($document instanceof Contract ? 'أرسل عقد المقايسة' : 'أرسل عرض السعر').' بالبريد إلى '.$c->email);
+            $open->update(['meta' => [...($open->meta ?? []), 'sent_to_client' => true, 'quote_sent_at' => now()->toIso8601String(), 'sent_by' => $by->id, 'sent_via' => $channel]]);
+            $this->log($c, $by, ($document instanceof Contract ? 'أرسل عقد المقايسة' : 'أرسل عرض السعر').($channel === 'whatsapp' ? ' على واتساب إلى ' : ' بالبريد إلى ').$to);
 
             return $open;
         });

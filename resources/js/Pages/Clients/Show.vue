@@ -1318,6 +1318,7 @@ async function toggleQualified(qualified: boolean) {
               :visit-fee="workflow?.visit_fee ?? null"
               :price3d="workflow?.price3d ?? null"
               :client-phone="client.phone"
+              :client-email="client.email"
               :client-id="client.id"
               :assignee-id="client.assigned_to"
               :helper-ids="client.helper_ids"

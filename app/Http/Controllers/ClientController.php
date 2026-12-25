@@ -861,11 +861,12 @@ class ClientController extends Controller
         return back()->with('success', 'تم تسجيل المعاينة مجانية');
     }
 
-    public function offerSent(Client $client, ClientWorkflowService $workflow): RedirectResponse
+    public function offerSent(Request $request, Client $client, ClientWorkflowService $workflow): RedirectResponse
     {
         $this->authorize('view', $client);
         $this->authorizeStage('offer', 'act');
-        $workflow->markOfferSent($client, auth()->user());
+        $data = $request->validate(['channel' => ['nullable', 'in:email,whatsapp']]);
+        $workflow->markOfferSent($client, $request->user(), $data['channel'] ?? 'email');
 
         return back()->with('success', 'تم تأكيد الإرسال للعميل');
     }

@@ -212,6 +212,26 @@ class OfferStageTest extends TestCase
     }
 
     #[Test]
+    public function whatsapp_channel_marks_sent_by_phone_without_mail(): void
+    {
+        Mail::fake();
+        $acc = $this->user('accountant');
+        $c = $this->offer($acc);
+        $this->addQuoteAndContract($c, $acc);
+        $c->forceFill(['email' => null, 'phone' => null])->saveQuietly();
+        $send = fn () => $this->actingAs($acc, 'web')->postJson(route('clients.workflow.offer-sent', $c), ['channel' => 'whatsapp']);
+
+        $send()->assertStatus(422)->assertJsonValidationErrors('stage');
+
+        $c->forceFill(['phone' => '+201000000000'])->saveQuietly();
+        $send()->assertRedirect();
+
+        Mail::assertNothingSent();
+        $this->assertSame('whatsapp', ClientAssignment::where('client_id', $c->id)->first()->meta['sent_via']);
+        $this->assertSame('sent', PriceQuote::where('client_id', $c->id)->value('status'));
+    }
+
+    #[Test]
     public function zero_total_quote_does_not_satisfy_offer_gate(): void
     {
         Mail::fake();

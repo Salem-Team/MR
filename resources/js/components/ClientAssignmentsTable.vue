@@ -39,6 +39,7 @@ const props = defineProps<{
   visitFee?: { recorded: boolean; confirmed: boolean; free: boolean; amount: number | null; can_record: boolean; can_waive: boolean } | null
   price3d?: { recorded: boolean; paid: boolean; amount: number | null; can_record: boolean; quote_id?: number | null; can_create_quote?: boolean } | null
   clientPhone?: string | null
+  clientEmail?: string | null
   needsQualify?: boolean
   needsData?: boolean
   offerTabs?: Array<{ value: string; label: string; icon: string }>
@@ -186,6 +187,17 @@ const stageCan = (key: string, action: string) => !props.stagePermissions?.[key]
 const canOpenTechnicalOffice = computed(() => hasAnyPermission(['workflow.materials.manage', 'workflow.materials.view']))
 
 const reassignOpen = ref(false)
+const sendOpen = ref(false)
+const sendDocLabel = computed(() => props.offerReady?.boq ? 'العقد' : 'عرض السعر')
+const sendWhatsappHref = computed(() => {
+  const href = whatsappHref(props.clientPhone)
+
+  return href ? `${href}?text=${encodeURIComponent(`السلام عليكم، مرفق لحضرتك ${sendDocLabel.value}.`)}` : null
+})
+function sendOffer(channel: 'email' | 'whatsapp') {
+  sendOpen.value = false
+  chain(() => workflow('offer-sent', { channel }), finish())
+}
 const rewindOpen = ref(false)
 const rewindTarget = ref<{ key: string; label: string } | null>(null)
 const askRewind = (stage: { key: string; label: string } | null) => {
@@ -427,10 +439,7 @@ const actions = computed<{ main?: Action; save?: Action }>(() => {
         return { main: move('إنهاء وانتقل') }
 
       return {
-        main: move('إرسال للعميل وإنهاء', () => {
-          if (confirm(`سيتم إرسال ${props.offerReady?.boq ? 'العقد' : 'عرض السعر'} إلى بريد العميل وإنهاء المرحلة. متابعة؟`))
-            chain(() => workflow('offer-sent'), finish())
-        }, offerMissing.value),
+        main: move('إرسال للعميل وإنهاء', () => { sendOpen.value = true }, offerMissing.value),
       }
     }
     default:
@@ -1204,6 +1213,28 @@ watch(() => openRow.value?.key, revealOpen)
           </VBtn>
           <VSpacer />
           <VBtn variant="text" @click="reassignOpen = false">
+            إلغاء
+          </VBtn>
+        </VCardActions>
+      </VCard>
+    </VDialog>
+
+    <VDialog v-model="sendOpen" content-class="journey-overlay" max-width="420">
+      <VCard :title="`إرسال ${sendDocLabel} للعميل`">
+        <VCardText class="d-flex flex-column gap-3">
+          <VBtn :href="sendWhatsappHref ?? undefined" target="_blank" rel="noopener" color="success" prepend-icon="tabler-brand-whatsapp" :disabled="!sendWhatsappHref" @click="sendOffer('whatsapp')">
+            واتساب على رقم العميل
+          </VBtn>
+          <VBtn variant="tonal" color="primary" prepend-icon="tabler-mail" :disabled="!clientEmail" @click="sendOffer('email')">
+            {{ clientEmail ? 'بريد إلكتروني' : 'لا يوجد بريد إلكتروني للعميل' }}
+          </VBtn>
+          <p class="text-caption text-medium-emphasis mb-0">
+            واتساب يفتح المحادثة ويسجل الإرسال؛ أرفق ملف {{ sendDocLabel }} فيها بنفسك. البريد يرسل الملف تلقائياً. وبعدها تنتهي المرحلة.
+          </p>
+        </VCardText>
+        <VCardActions>
+          <VSpacer />
+          <VBtn variant="text" @click="sendOpen = false">
             إلغاء
           </VBtn>
         </VCardActions>

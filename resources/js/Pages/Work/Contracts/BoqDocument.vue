@@ -263,6 +263,17 @@ async function saveTemplate() {
     <VCard class="paper">
       <iframe ref="frame" :src="`${base}/preview${canEdit ? '?edit=1' : ''}`" :title="title" @load="bind" />
     </VCard>
+
+    <!-- زر حفظ ثانٍ آخر العقد حتى لا يصعد المستخدم لأعلى الصفحة -->
+    <div v-if="canEdit" class="paper d-flex align-center justify-end flex-wrap gap-3 mt-4">
+      <span v-if="Object.keys(form.errors).length" class="text-body-2 text-error">{{ Object.values(form.errors)[0] }}</span>
+      <VChip v-else-if="form.isDirty" color="warning" size="small" variant="tonal">
+        تعديلات غير محفوظة
+      </VChip>
+      <VBtn color="primary" prepend-icon="tabler-device-floppy" :loading="form.processing" @click="save()">
+        حفظ
+      </VBtn>
+    </div>
   </div>
 </template>
 
