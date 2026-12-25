@@ -2,6 +2,7 @@
 import { computed, ref } from 'vue'
 import { Head, useForm } from '@inertiajs/vue3'
 import { useI18n } from 'vue-i18n'
+import DistributeLineDialog from '@/components/finance/DistributeLineDialog.vue'
 import FormFeedbackSummary from '@/components/FormFeedbackSummary.vue'
 
 import { useDialog } from '@/composables/useDialog'
@@ -57,6 +58,16 @@ function addLine() {
     tax_rate: null,
     tax_amount: null,
   })
+}
+
+const distributing = ref<number | null>(null)
+
+function applyDistribution(lines: any[]) {
+  form.lines.splice(distributing.value!, 1, ...lines)
+  form.lines.forEach((line, idx) => {
+    line.line_order = idx + 1
+  })
+  distributing.value = null
 }
 
 function removeLine(index: number) {
@@ -205,7 +216,7 @@ function submit() {
                           density="compact"
                           hide-details
                           :error-messages="form.errors[`lines.${index}.account_id`]"
-  @update:model-value="line.analysis_id = null"
+                          @update:model-value="line.analysis_id = null"
                         />
                       </td>
                       <td style="min-inline-size: 200px;">
@@ -297,6 +308,17 @@ function submit() {
                         />
                       </td>
                       <td v-if="props.canLineActions">
+                        <VBtn
+                          v-if="line.account_id && (Number(line.debit_amount) || Number(line.credit_amount))"
+                          icon
+                          size="small"
+                          variant="text"
+                          title="توزيع بنسبة أو بقيمة"
+                          aria-label="توزيع بنسبة أو بقيمة"
+                          @click="distributing = index"
+                        >
+                          <VIcon icon="tabler-arrows-split" />
+                        </VBtn>
                         <VBtn
                           v-if="form.lines.length > 2"
                           icon
@@ -394,4 +416,13 @@ function submit() {
       </VCard>
     </VCol>
   </VRow>
+
+  <DistributeLineDialog
+    v-if="distributing !== null"
+    :line="form.lines[distributing]"
+    :cost-centers="costCenters"
+    :analyses="analyses"
+    @close="distributing = null"
+    @apply="applyDistribution"
+  />
 </template>
