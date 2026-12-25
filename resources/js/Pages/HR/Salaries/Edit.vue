@@ -31,6 +31,7 @@ const form = useForm({
   overtime: props.salary.overtime,
   notes: props.salary.notes || '',
   payment_method: (props.salary.payment_method ?? null) as string | null,
+  bank_account_id: (props.salary.bank_account_id ?? null) as number | null,
   breakdown: (props.salary.breakdown || []).map(b => ({
     key: (b as any).label || b.key,
     value: b.value,
@@ -389,6 +390,9 @@ function formatCurrency(amount: number) {
             <VCardText>
               <PaymentMethodSelect
                 v-model="form.payment_method"
+                basic
+                v-model:bank-account-id="form.bank_account_id"
+                :bank-error-messages="form.errors.bank_account_id"
                 class="mb-4"
                 clearable
                 :error-messages="form.errors.payment_method"

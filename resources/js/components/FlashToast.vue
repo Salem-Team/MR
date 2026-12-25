@@ -31,8 +31,10 @@ watch(
 
 // أخطاء العمليات (errors.error) في صفحات المخزون فقط؛ باقي الوحدات تعرضها بنفسها.
 watch(() => page.props.errors, (errors) => {
-  const val = (errors as { error?: string } | undefined)?.error
-  if (val && /^(Inventory|Warehouses|Assets)\//.test(page.component)) {
+  const { error, ledger } = (errors ?? {}) as { error?: string; ledger?: string }
+  // ledger: فشل القيد المحاسبي، يظهر في أي صفحة
+  const val = ledger || (/^(Inventory|Warehouses|Assets)\//.test(page.component) ? error : undefined)
+  if (val) {
     message.value = val
     isError.value = true
     show.value = true

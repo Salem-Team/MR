@@ -123,6 +123,7 @@ class TripController extends Controller
             'external_driver_id_number' => 'nullable|string|max:50',
             'notes' => 'nullable|string',
             'payment_method' => 'nullable|in:cash,bank_transfer,instapay,credit_card,cheque,online,other',
+            'bank_account_id' => \App\Services\Finance\BankAccountChoice::rules($request->input('payment_method')),
             'sections' => 'nullable|array',
             'sections.*.name' => 'required|string|max:255',
             'sections.*.fields' => 'nullable|array',
@@ -159,6 +160,7 @@ class TripController extends Controller
                 'external_driver_id_number' => $validated['external_driver_id_number'] ?? null,
                 'notes' => $validated['notes'] ?? null,
                 'payment_method' => $validated['payment_method'] ?? null,
+                'bank_account_id' => $validated['bank_account_id'] ?? null,
                 'created_by' => Auth::id(),
             ]);
 
@@ -197,6 +199,10 @@ class TripController extends Controller
             return redirect()
                 ->route('transport.trips.show', $trip)
                 ->with('success', 'تم إنشاء الرحلة بنجاح');
+        } catch (\Illuminate\Validation\ValidationException $e) {
+            DB::rollBack();
+
+            throw $e;
         } catch (\Exception $e) {
             DB::rollBack();
 
@@ -243,6 +249,7 @@ class TripController extends Controller
                 'external_driver_id_number' => $trip->external_driver_id_number,
                 'notes' => $trip->notes,
                 'payment_method' => $trip->payment_method,
+                'bank_account_id' => $trip->bank_account_id,
                 'sections' => $trip->sections->map(function ($section) {
                     return [
                         'id' => $section->id,
@@ -294,6 +301,7 @@ class TripController extends Controller
                 'external_driver_id_number' => $trip->external_driver_id_number,
                 'notes' => $trip->notes,
                 'payment_method' => $trip->payment_method,
+                'bank_account_id' => $trip->bank_account_id,
                 'sections' => $trip->sections->map(function ($section) {
                     return [
                         'id' => $section->id,
@@ -338,6 +346,7 @@ class TripController extends Controller
             'external_driver_id_number' => 'nullable|string|max:50',
             'notes' => 'nullable|string',
             'payment_method' => 'nullable|in:cash,bank_transfer,instapay,credit_card,cheque,online,other',
+            'bank_account_id' => \App\Services\Finance\BankAccountChoice::rules($request->input('payment_method')),
             'sections' => 'nullable|array',
             'sections.*.name' => 'required|string|max:255',
             'sections.*.fields' => 'nullable|array',
@@ -374,6 +383,7 @@ class TripController extends Controller
                 'external_driver_id_number' => $validated['external_driver_id_number'] ?? null,
                 'notes' => $validated['notes'] ?? null,
                 'payment_method' => $validated['payment_method'] ?? null,
+                'bank_account_id' => $validated['bank_account_id'] ?? null,
             ]);
 
             // Delete old sections and create new ones
@@ -403,6 +413,10 @@ class TripController extends Controller
             return redirect()
                 ->route('transport.trips.show', $trip)
                 ->with('success', 'تم تحديث الرحلة بنجاح');
+        } catch (\Illuminate\Validation\ValidationException $e) {
+            DB::rollBack();
+
+            throw $e;
         } catch (\Exception $e) {
             DB::rollBack();
 
@@ -450,6 +464,10 @@ class TripController extends Controller
             return redirect()
                 ->route('transport.trips.index')
                 ->with('success', 'تم حذف الرحلة بنجاح');
+        } catch (\Illuminate\Validation\ValidationException $e) {
+            DB::rollBack();
+
+            throw $e;
         } catch (\Exception $e) {
             DB::rollBack();
 

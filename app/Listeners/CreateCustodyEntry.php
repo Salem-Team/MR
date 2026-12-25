@@ -4,8 +4,8 @@ namespace App\Listeners;
 
 use App\Events\CustodyApproved;
 use App\Services\Finance\JournalEntryService;
+use App\Services\Finance\LedgerGuard;
 use Illuminate\Queue\InteractsWithQueue;
-use Illuminate\Support\Facades\Log;
 
 class CreateCustodyEntry
 {
@@ -23,15 +23,9 @@ class CreateCustodyEntry
             return;
         }
 
-        try {
+        LedgerGuard::run(function () use ($custody) {
             $entry = $this->journalEntryService->createFromCustody($custody);
-            $userId = auth()->id() ?? $custody->admin_approved_by ?? $custody->created_by ?? 1;
-            $this->journalEntryService->postEntry($entry, $userId);
-        } catch (\Throwable $e) {
-            Log::error('Failed to create journal entry from custody: '.$e->getMessage(), [
-                'custody_id' => $custody->id,
-                'trace' => $e->getTraceAsString(),
-            ]);
-        }
+            $this->journalEntryService->postEntry($entry, auth()->id() ?? $custody->admin_approved_by ?? $custody->created_by ?? 1);
+        }, $custody->tenant_id);
     }
 }

@@ -17,6 +17,7 @@ use Illuminate\Validation\Rule;
 
 class Invoice extends Model
 {
+    use \App\Models\Concerns\SavesWithLedger;
     use BelongsToTenant, HasFactory, SoftDeletes;
 
     protected $fillable = [

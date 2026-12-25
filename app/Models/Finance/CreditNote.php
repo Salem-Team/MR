@@ -12,6 +12,7 @@ use Illuminate\Database\Eloquent\SoftDeletes;
 
 class CreditNote extends Model
 {
+    use \App\Models\Concerns\SavesWithLedger;
     use BelongsToTenant, HasFactory, SoftDeletes;
 
     protected $fillable = [

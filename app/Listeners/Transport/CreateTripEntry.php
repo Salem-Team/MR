@@ -4,6 +4,7 @@ namespace App\Listeners\Transport;
 
 use App\Events\Transport\TripCreated;
 use App\Services\Finance\JournalEntryService;
+use App\Services\Finance\LedgerGuard;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Queue\InteractsWithQueue;
 
@@ -31,15 +32,9 @@ class CreateTripEntry implements ShouldQueue
             return;
         }
 
-        try {
+        LedgerGuard::run(function () use ($trip) {
             $entry = $this->journalEntryService->createFromTrip($trip);
-            $userId = $trip->created_by ?? 1;
-            $this->journalEntryService->postEntry($entry, $userId);
-        } catch (\Exception $e) {
-            \Log::error('Failed to create/post journal entry from trip: '.$e->getMessage(), [
-                'trip_id' => $trip->id,
-            ]);
-            throw $e;
-        }
+            $this->journalEntryService->postEntry($entry, $trip->created_by ?? 1);
+        }, $trip->tenant_id);
     }
 }

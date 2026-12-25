@@ -47,6 +47,7 @@ const form = useForm({
   cost_center_id: props.custody.cost_center_id ?? null,
   purpose: props.custody.purpose ?? '',
   payment_method: (props.custody.payment_method ?? null) as string | null,
+  bank_account_id: (props.custody.bank_account_id ?? null) as number | null,
   notes: props.custody.notes ?? '',
 })
 
@@ -251,6 +252,9 @@ export default {
                     <VCol cols="12" md="6">
                       <PaymentMethodSelect
                         v-model="form.payment_method"
+                        basic
+                        v-model:bank-account-id="form.bank_account_id"
+                        :bank-error-messages="form.errors.bank_account_id"
                         label="طريقة الدفع"
                         clearable
                         :error-messages="form.errors.payment_method"

@@ -21,6 +21,7 @@ class ClientFileInvoicePayment extends Model
         'amount',
         'payment_date',
         'payment_method',
+        'bank_account_id',
         'reference_number',
         'notes',
         'created_by',

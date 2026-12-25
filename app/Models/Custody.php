@@ -30,6 +30,7 @@ class Custody extends Model
 
     protected $fillable = [
         'payment_method',
+        'bank_account_id',
         'tenant_id',
         'code',
         'amount',

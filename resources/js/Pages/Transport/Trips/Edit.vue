@@ -50,6 +50,7 @@ const form = useForm({
   external_driver_id_number: props.trip.external_driver_id_number || '',
   notes: props.trip.notes || '',
   payment_method: (props.trip.payment_method ?? null) as string | null,
+  bank_account_id: (props.trip.bank_account_id ?? null) as number | null,
   sections: props.trip.sections || [] as Array<{
     name: string
     fields: Array<{ key: string; value: string }>
@@ -474,6 +475,9 @@ function submit() {
               <VCol cols="12" md="6">
                 <PaymentMethodSelect
                   v-model="form.payment_method"
+                  basic
+                  v-model:bank-account-id="form.bank_account_id"
+                  :bank-error-messages="form.errors.bank_account_id"
                   clearable
                   :error-messages="form.errors.payment_method"
                 />

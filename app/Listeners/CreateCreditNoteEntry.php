@@ -4,7 +4,7 @@ namespace App\Listeners;
 
 use App\Events\CreditNoteApplied;
 use App\Services\Finance\JournalEntryService;
-use Illuminate\Support\Facades\Log;
+use App\Services\Finance\LedgerGuard;
 
 class CreateCreditNoteEntry
 {
@@ -20,15 +20,9 @@ class CreateCreditNoteEntry
             return;
         }
 
-        try {
+        LedgerGuard::run(function () use ($creditNote) {
             $entry = $this->journalEntryService->createFromCreditNote($creditNote);
-            $userId = auth()->id() ?? $creditNote->approved_by ?? $creditNote->created_by ?? 1;
-            $this->journalEntryService->postEntry($entry, $userId);
-        } catch (\Throwable $e) {
-            Log::error('Failed to create journal entry from credit note: '.$e->getMessage(), [
-                'credit_note_id' => $creditNote->id,
-                'trace' => $e->getTraceAsString(),
-            ]);
-        }
+            $this->journalEntryService->postEntry($entry, auth()->id() ?? $creditNote->approved_by ?? $creditNote->created_by ?? 1);
+        }, $creditNote->tenant_id);
     }
 }

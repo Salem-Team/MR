@@ -25,25 +25,21 @@ class AutoEntryService
         $issued = ! $invoice->trashed() && (float) $invoice->total > 0
             && in_array($invoice->status, ['sent', 'paid', 'partially_paid', 'overdue'], true);
 
-        try {
+        LedgerGuard::run(function () use ($invoice, $issued) {
             $userId = auth()->id() ?? $invoice->created_by ?? 1;
             $live = $this->journalEntryService->liveEntries('invoice', $invoice->id);
 
             if ($issued && $live->count() === 1 && abs((float) $live->first()->total_debit - (float) $invoice->total) < 0.01) {
                 return;
             }
-            $live->each(fn ($entry) => $this->journalEntryService->reversePosted($entry, $userId));
+            \DB::transaction(function () use ($invoice, $issued, $live, $userId) {
+                $live->each(fn ($entry) => $this->journalEntryService->reversePosted($entry, $userId));
 
-            if ($issued) {
-                $this->journalEntryService->postEntry($this->journalEntryService->createFromInvoice($invoice), $userId);
-            }
-        } catch (\Illuminate\Validation\ValidationException $e) {
-            throw $e; // فترة مغلقة: لا تُبتلع
-        } catch (\Exception $e) {
-            \Log::error('Failed to create journal entry from invoice: '.$e->getMessage(), [
-                'invoice_id' => $invoice->id,
-            ]);
-        }
+                if ($issued) {
+                    $this->journalEntryService->postEntry($this->journalEntryService->createFromInvoice($invoice), $userId);
+                }
+            });
+        }, $invoice->tenant_id);
     }
 
     /**
@@ -88,7 +84,7 @@ class AutoEntryService
             return;
         }
 
-        try {
+        LedgerGuard::run(function () use ($live, $due, $make, $document) {
             $userId = auth()->id() ?? $document->approved_by ?? $document->created_by ?? 1;
             \DB::transaction(function () use ($live, $due, $make, $userId) {
                 $live->each(fn ($entry) => $this->journalEntryService->reversePosted($entry, $userId));
@@ -96,11 +92,7 @@ class AutoEntryService
                     $this->journalEntryService->postEntry($make(), $userId);
                 }
             });
-        } catch (\Illuminate\Validation\ValidationException $e) {
-            throw $e; // فترة مغلقة: لا تُبتلع
-        } catch (\Exception $e) {
-            \Log::error("Failed to sync journal entry from {$type}: ".$e->getMessage(), ["{$type}_id" => $document->id]);
-        }
+        }, $document->tenant_id);
     }
 
     /**
@@ -121,20 +113,10 @@ class AutoEntryService
             return;
         }
 
-        try {
+        LedgerGuard::run(fn () => \DB::transaction(function () use ($salary) {
             $entry = $this->journalEntryService->createFromPayroll($salary);
-
-            // ترحيل القيد تلقائياً
-            // Auto-post the entry
-            $userId = auth()->id() ?? $salary->created_by ?? 1;
-            $this->journalEntryService->postEntry($entry, $userId);
-        } catch (\Illuminate\Validation\ValidationException $e) {
-            throw $e; // فترة مغلقة: لا تُبتلع
-        } catch (\Exception $e) {
-            \Log::error('Failed to create journal entry from payroll: '.$e->getMessage(), [
-                'salary_id' => $salary->id,
-            ]);
-        }
+            $this->journalEntryService->postEntry($entry, auth()->id() ?? $salary->created_by ?? 1);
+        }), $salary->tenant_id);
     }
 
     /**
@@ -149,17 +131,10 @@ class AutoEntryService
         if ($pettyCash->journalEntries()->exists()) {
             return;
         }
-        try {
+        LedgerGuard::run(fn () => \DB::transaction(function () use ($pettyCash) {
             $entry = $this->journalEntryService->createFromPettyCash($pettyCash);
-            $userId = auth()->id() ?? $pettyCash->reimbursed_by ?? $pettyCash->created_by ?? 1;
-            $this->journalEntryService->postEntry($entry, $userId);
-        } catch (\Illuminate\Validation\ValidationException $e) {
-            throw $e; // فترة مغلقة: لا تُبتلع
-        } catch (\Exception $e) {
-            \Log::error('Failed to create journal entry from petty cash: '.$e->getMessage(), [
-                'petty_cash_id' => $pettyCash->id,
-            ]);
-        }
+            $this->journalEntryService->postEntry($entry, auth()->id() ?? $pettyCash->reimbursed_by ?? $pettyCash->created_by ?? 1);
+        }), $pettyCash->tenant_id);
     }
 
     /**
@@ -174,16 +149,9 @@ class AutoEntryService
         if ($request->journalEntries()->exists()) {
             return;
         }
-        try {
+        LedgerGuard::run(fn () => \DB::transaction(function () use ($request) {
             $entry = $this->journalEntryService->createFromSalaryAdvance($request);
-            $userId = auth()->id() ?? 1;
-            $this->journalEntryService->postEntry($entry, $userId);
-        } catch (\Illuminate\Validation\ValidationException $e) {
-            throw $e; // فترة مغلقة: لا تُبتلع
-        } catch (\Exception $e) {
-            \Log::error('Failed to create journal entry from salary advance: '.$e->getMessage(), [
-                'salary_advance_request_id' => $request->id,
-            ]);
-        }
+            $this->journalEntryService->postEntry($entry, auth()->id() ?? 1);
+        }), $request->tenant_id);
     }
 }

@@ -90,6 +90,10 @@ class ClientFileInvoiceController extends Controller
         try {
             $invoice = ClientFileInvoice::create($validated);
             DB::commit();
+        } catch (\Illuminate\Validation\ValidationException $e) {
+            DB::rollBack();
+
+            throw $e;
         } catch (\Exception $e) {
             DB::rollBack();
 
@@ -120,6 +124,7 @@ class ClientFileInvoiceController extends Controller
             'amount'           => "required|numeric|min:0.01|max:{$remaining}",
             'payment_date'     => 'required|date',
             'payment_method'   => 'required|in:cash,bank_transfer,instapay,cheque,online,custody,other',
+            'bank_account_id' => \App\Services\Finance\BankAccountChoice::rules($request->input('payment_method')),
             'custody_id'       => ['required_if:payment_method,custody', 'nullable', 'integer', Custody::collectableRule()],
             'reference_number' => 'nullable|string|max:100',
             'notes'            => 'nullable|string|max:500',
@@ -134,6 +139,7 @@ class ClientFileInvoiceController extends Controller
                 'amount'                 => $validated['amount'],
                 'payment_date'           => $validated['payment_date'],
                 'payment_method'         => $validated['payment_method'],
+                'bank_account_id'        => $validated['bank_account_id'] ?? null,
                 'custody_id'             => $validated['payment_method'] === 'custody' ? $validated['custody_id'] : null,
                 'reference_number'       => $validated['reference_number'] ?? null,
                 'notes'                  => $validated['notes'] ?? null,
@@ -148,6 +154,10 @@ class ClientFileInvoiceController extends Controller
             }
 
             DB::commit();
+        } catch (\Illuminate\Validation\ValidationException $e) {
+            DB::rollBack();
+
+            throw $e;
         } catch (\Exception $e) {
             DB::rollBack();
 
@@ -177,6 +187,10 @@ class ClientFileInvoiceController extends Controller
             $this->reversePaymentEntries($payment);
             $payment->delete();
             DB::commit();
+        } catch (\Illuminate\Validation\ValidationException $e) {
+            DB::rollBack();
+
+            throw $e;
         } catch (\Exception $e) {
             DB::rollBack();
 
@@ -339,21 +353,13 @@ class ClientFileInvoiceController extends Controller
      */
     private function createPaymentJournalEntry(ClientFileInvoice $invoice, ClientFileInvoicePayment $payment): ?int
     {
-        try {
+        return \App\Services\Finance\LedgerGuard::run(function () use ($invoice, $payment) {
             $service = app(\App\Services\Finance\JournalEntryService::class);
             $entry = $service->createFromClientFilePayment($invoice, $payment);
             $service->postEntry($entry, $payment->created_by ?? Auth::id());
 
             return $entry->id;
-        } catch (\Throwable $e) {
-            if ($payment->custody_id) {
-                throw $e; // التحصيل على العهدة بلا قيد يُفسد رصيدها، فنُلغي العملية
-            }
-            // القيد اختياري — لا يوقف العملية
-            \Illuminate\Support\Facades\Log::warning('ClientFileInvoice journal entry failed', ['error' => $e->getMessage()]);
-
-            return null;
-        }
+        }, $payment->tenant_id);
     }
 
     private function buildEmployeeSummary(ClientFile $clientFile): array
