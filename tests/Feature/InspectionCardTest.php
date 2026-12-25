@@ -72,6 +72,9 @@ class InspectionCardTest extends TestCase
         // إنهاء المرحلة لا يتوقف على الملف
         $this->post("/leads/{$c->id}/workflow/visit-fee", ['amount' => 500])->assertSessionHasNoErrors();
         config(['export.chromium_pdf_enabled' => false]);
+        // ناقصة موبايل المهندس: لا تنتهي المعاينة
+        $this->post("/leads/{$c->id}/workflow/complete", ['stage' => 'visit'])->assertSessionHasErrors('stage');
+        $this->postJson($url, ['engineer_phone' => '01000000001'])->assertOk();
         $this->post("/leads/{$c->id}/workflow/complete", ['stage' => 'visit'])->assertSessionHasNoErrors();
         $this->assertNotNull(ClientAssignment::where('client_id', $c->id)->where('stage', 'visit')->value('completed_at'));
         $this->assertSame(0, ClientDocument::where('client_id', $c->id)->count());

@@ -16,11 +16,14 @@ use App\Models\Warehouse;
 use App\Services\ClientWorkflowService;
 use Illuminate\Support\Facades\Cache;
 use PHPUnit\Framework\Attributes\Test;
+use Tests\Concerns\FillsInspectionCard;
 use Tests\TestCase;
 
 /** رحلة العميل كاملة من الخامات (المكتب الفني) إلى المخزون والمالية حتى العرض والعقد. */
 class ClientLifecycleInventoryTest extends TestCase
 {
+    use FillsInspectionCard;
+
     private int $tenant;
 
     protected function setUp(): void
@@ -75,6 +78,7 @@ class ClientLifecycleInventoryTest extends TestCase
         // 3) المعاينة (gate: الرسوم) ثم تصميم 2D (gate: موافقة العميل)
         $this->actingAs($eng, 'web')->postJson(route('clients.workflow.complete', $c), ['stage' => 'visit'])->assertStatus(422);
         $wf->waiveVisitFee($c, $admin);
+        $this->fillCard($c);
         $this->actingAs($eng, 'web')->postJson(route('clients.workflow.complete', $c), ['stage' => 'visit'])->assertSessionHasNoErrors();
         $this->actingAs($eng, 'web')->postJson(route('clients.workflow.complete', $c), ['stage' => 'design2d'])->assertStatus(422);
         ClientDocument::create(['client_id' => $c->id, 'tenant_id' => $this->tenant, 'name' => 'x', 'filename' => 'x', 'original_filename' => 'x', 'file_path' => 'x', 'file_size' => 1, 'mime_type' => 'image/png', 'file_type' => '2d', 'review_status' => 'approved', 'uploaded_by' => $eng->id]);
@@ -139,6 +143,8 @@ class ClientLifecycleInventoryTest extends TestCase
         $this->actingAs($admin, 'web')->postJson(route('clients.workflow.complete', $c), ['stage' => 'offer'])->assertStatus(422);
         \Illuminate\Support\Facades\DB::table('price_quotes')->insert(['tenant_id' => $this->tenant, 'quote_number' => 'Q-1', 'client_id' => $c->id, 'client_name' => 'x', 'total' => 100, 'quote_date' => now(), 'created_at' => now(), 'updated_at' => now()]);
         $this->actingAs($admin, 'web')->postJson(route('clients.workflow.complete', $c), ['stage' => 'offer'])->assertStatus(422); // لم يؤكد الإرسال
+        // عميل المقايسة يُرسل له العقد لا عرض السعر
+        $this->actingAs($admin, 'web')->post(route('work.boq-contract.start', $c))->assertRedirect();
         $this->actingAs($admin, 'web')->post(route('clients.workflow.offer-sent', $c))->assertSessionHasNoErrors();
         $this->actingAs($admin, 'web')->postJson(route('clients.workflow.complete', $c), ['stage' => 'offer'])->assertSessionHasNoErrors();
         $this->assertSame(0, ClientAssignment::where('client_id', $c->id)->whereNull('completed_at')->count());

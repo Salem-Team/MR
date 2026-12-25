@@ -12,11 +12,14 @@ use App\Models\Tenant;
 use App\Models\User;
 use Illuminate\Support\Facades\Cache;
 use PHPUnit\Framework\Attributes\Test;
+use Tests\Concerns\FillsInspectionCard;
 use Tests\TestCase;
 
 /** رسوم المعاينة: التسجيل، تأكيد المحاسب (دفعة واحدة)، شرط إنهاء المعاينة، المعاينة المجانية. */
 class ClientVisitFeeTest extends TestCase
 {
+    use FillsInspectionCard;
+
     private int $tenant;
 
     protected function setUp(): void
@@ -81,6 +84,7 @@ class ClientVisitFeeTest extends TestCase
 
         // المرحلة تنتهي بالمبلغ المسجل دون انتظار المحاسب، ويؤكده لاحقاً
         $this->actingAs($eng, 'web');
+        $this->fillCard($c);
         $complete()->assertSessionHasNoErrors();
         $this->assertSame('design2d', $c->assignments()->whereNull('completed_at')->value('stage'));
 

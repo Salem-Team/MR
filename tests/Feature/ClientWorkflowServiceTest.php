@@ -15,10 +15,13 @@ use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Validation\ValidationException;
 use PHPUnit\Framework\Attributes\Test;
+use Tests\Concerns\FillsInspectionCard;
 use Tests\TestCase;
 
 class ClientWorkflowServiceTest extends TestCase
 {
+    use FillsInspectionCard;
+
     private ClientWorkflowService $svc;
 
     protected function setUp(): void
@@ -144,6 +147,8 @@ class ClientWorkflowServiceTest extends TestCase
 
         $fails();
         $this->svc->waiveVisitFee($c, $admin);
+        $fails(); // الرسوم وحدها لا تكفي بلا بطاقة المعاينة
+        $this->fillCard($c);
         $design = $this->svc->complete($c, $eng);
         // لا يوجد مصمم 2D: المهندس يكمل
         $this->assertSame(['design2d', $eng->id], [$design->stage, $design->user_id]);
