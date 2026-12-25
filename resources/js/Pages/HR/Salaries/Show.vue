@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { Head, router } from '@inertiajs/vue3'
+import { usePayBank } from '@/composables/usePayBank'
 import { paymentMethodLabel } from '@/constants/paymentMethods'
 import { useCan } from '@/composables/useCan'
 import { useDialog } from '@/composables/useDialog'
@@ -21,6 +22,7 @@ const props = defineProps<{
     payment_date: string | null
     notes: string | null
     payment_method?: string | null
+    bank_account_id?: number | null
     breakdown: Array<{ key: string; value: number; type: 'income' | 'deduction' }> | null
     processor: { id: number; name: string } | null
     created_at: string
@@ -56,6 +58,22 @@ const { can } = useCan()
 const { showConfirm } = useDialog()
 const cancelDialog = ref(false)
 const cancelReason = ref('')
+
+const { banks, needsBank, bankAccountId, payload } = usePayBank(() => props.salary.payment_method, () => props.salary.bank_account_id)
+const payDialog = ref(false)
+
+function pay() {
+  if (!needsBank.value)
+    return act('mark-as-paid', 'صرف هذا الراتب وإنشاء قيده المحاسبي؟')
+  payDialog.value = true
+}
+
+function payFromBank() {
+  router.post(`/hr/salaries/${props.salary.id}/mark-as-paid`, payload(), {
+    preserveScroll: true,
+    onFinish: () => { payDialog.value = false },
+  })
+}
 
 async function act(action: 'approve' | 'mark-as-paid', message: string) {
   if (await showConfirm(message))
@@ -126,7 +144,7 @@ const totalDeductionsTotal = props.salary.deductions + (props.salary.breakdown?.
                 v-if="salary.status === 'approved' && can('hr.salaries.approve')"
                 color="success"
                 variant="flat"
-                @click="act('mark-as-paid', 'صرف هذا الراتب وإنشاء قيده المحاسبي؟')"
+                @click="pay"
               >
                 <VIcon icon="tabler-cash" start size="16" />
                 صرف
@@ -166,6 +184,25 @@ const totalDeductionsTotal = props.salary.deductions + (props.salary.breakdown?.
         </div>
       </div>
     </div>
+
+    <VDialog v-model="payDialog" max-width="440">
+      <VCard title="صرف الراتب">
+        <VCardText>
+          <p class="mb-4">
+            صرف هذا الراتب وإنشاء قيده المحاسبي.
+          </p>
+          <AppSelect v-model="bankAccountId" :items="banks" label="الحساب البنكي *" />
+        </VCardText>
+        <VCardActions class="justify-end">
+          <VBtn variant="text" @click="payDialog = false">
+            تراجع
+          </VBtn>
+          <VBtn color="success" :disabled="!bankAccountId" @click="payFromBank">
+            صرف
+          </VBtn>
+        </VCardActions>
+      </VCard>
+    </VDialog>
 
     <VDialog v-model="cancelDialog" max-width="440">
       <VCard title="إلغاء الراتب">

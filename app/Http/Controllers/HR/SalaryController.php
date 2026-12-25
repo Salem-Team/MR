@@ -808,7 +808,7 @@ class SalaryController extends Controller
         $request->validateForm([
             'payment_date' => 'nullable|date|before_or_equal:today',
             'payment_method' => 'nullable|in:cash,bank_transfer,instapay,credit_card,cheque,online,other',
-            'bank_account_id' => \App\Services\Finance\BankAccountChoice::rules($request->input('payment_method')),
+            'bank_account_id' => \App\Services\Finance\BankAccountChoice::payRules(),
         ]);
 
         if ($salary->status !== 'approved') {
@@ -817,6 +817,9 @@ class SalaryController extends Controller
 
         $paymentDate = $request->payment_date ?? now();
         $fiscalPeriod = \App\Models\Finance\FiscalPeriod::getPeriodForDate($paymentDate);
+        if ($request->filled('bank_account_id')) {
+            $salary->bank_account_id = (int) $request->bank_account_id;
+        }
         $salary->update([
             'status' => 'paid',
             'processed_by' => $user->id,
@@ -1014,6 +1017,7 @@ class SalaryController extends Controller
             'salary_ids' => 'required|array',
             'salary_ids.*' => 'exists:salaries,id',
             'payment_date' => 'nullable|date|before_or_equal:today',
+            'bank_account_id' => \App\Services\Finance\BankAccountChoice::payRules(),
         ]);
 
         DB::beginTransaction();
@@ -1029,6 +1033,9 @@ class SalaryController extends Controller
             $fiscalPeriod = \App\Models\Finance\FiscalPeriod::getPeriodForDate($paymentDate);
             $paidCount = 0;
             foreach ($salaries as $salary) {
+                if ($request->filled('bank_account_id') && ! $salary->bank_account_id) {
+                    $salary->bank_account_id = (int) $request->bank_account_id;
+                }
                 $salary->update([
                     'status' => 'paid',
                     'processed_by' => $user->id,
@@ -1043,6 +1050,10 @@ class SalaryController extends Controller
             return redirect()
                 ->route('hr.salaries.index')
                 ->with('success', "تم تحديث حالة {$paidCount} راتب بنجاح");
+        } catch (\Illuminate\Validation\ValidationException $e) {
+            DB::rollBack();
+
+            throw $e;
         } catch (\Illuminate\Validation\ValidationException $e) {
             DB::rollBack();
 

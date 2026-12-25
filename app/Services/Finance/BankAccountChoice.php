@@ -27,6 +27,12 @@ class BankAccountChoice
         return self::linked()->map(fn ($b) => ['value' => $b->id, 'title' => trim($b->account_name.' - '.$b->bank_name, ' -')])->all();
     }
 
+    /** اختيار البنك لحظة الصرف (اختياري؛ القيد يرفض لو لزم ولم يُحدد). */
+    public static function payRules(): array
+    {
+        return ['nullable', 'integer', Rule::in(self::linked()->pluck('id')->all())];
+    }
+
     /** إجباري فقط لو الدفع غير نقدي وهناك أكثر من حساب (الحساب الوحيد يُستخدم تلقائياً). */
     public static function rules(?string $method): array
     {

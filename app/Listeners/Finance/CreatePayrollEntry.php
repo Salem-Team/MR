@@ -4,6 +4,7 @@ namespace App\Listeners\Finance;
 
 use App\Events\Finance\PayrollCreated;
 use App\Services\Finance\JournalEntryService;
+use App\Services\Finance\LedgerGuard;
 use Illuminate\Queue\InteractsWithQueue;
 
 class CreatePayrollEntry
@@ -30,13 +31,7 @@ class CreatePayrollEntry
             return;
         }
 
-        try {
-            $this->createPayrollEntry($event->salary);
-        } catch (\Exception $e) {
-            \Log::error('Failed to create journal entry from payroll: '.$e->getMessage(), [
-                'salary_id' => $event->salary->id,
-            ]);
-        }
+        LedgerGuard::run(fn () => $this->createPayrollEntry($event->salary), $event->salary->tenant_id);
     }
 
     protected function createPayrollEntry(\App\Models\Salary $salary): void

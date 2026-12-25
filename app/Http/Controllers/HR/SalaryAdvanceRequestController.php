@@ -361,7 +361,7 @@ class SalaryAdvanceRequestController extends Controller
     /**
      * Mark request as disbursed
      */
-    public function markAsDisbursed(SalaryAdvanceRequest $salaryAdvanceRequest): RedirectResponse
+    public function markAsDisbursed(Request $request, SalaryAdvanceRequest $salaryAdvanceRequest): RedirectResponse
     {
         $this->authorize('hr.salary_advance.approve');
 
@@ -369,6 +369,11 @@ class SalaryAdvanceRequestController extends Controller
             return redirect()
                 ->route('hr.salary-advance-requests.show', $salaryAdvanceRequest)
                 ->withErrors(['error' => 'Only approved requests can be marked as disbursed.']);
+        }
+
+        $request->validateForm(['bank_account_id' => \App\Services\Finance\BankAccountChoice::payRules()]);
+        if ($request->filled('bank_account_id')) {
+            $salaryAdvanceRequest->bank_account_id = (int) $request->bank_account_id;
         }
 
         // Create and post journal entry (DR Custody 1300, CR Cash/Bank)

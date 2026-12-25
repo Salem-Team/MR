@@ -378,6 +378,11 @@ class PettyCashController extends Controller
             return back()->withErrors(['reimburse' => 'لا يمكن سداد هذا المصروف']);
         }
 
+        $request->validateForm(['bank_account_id' => \App\Services\Finance\BankAccountChoice::payRules()]);
+        if ($request->filled('bank_account_id')) {
+            $pettyCash->bank_account_id = (int) $request->bank_account_id;
+        }
+
         // Create and post journal entry (DR Expense, CR Cash)
         \Illuminate\Support\Facades\DB::transaction(function () use ($pettyCash) {
             $pettyCash->reimburse(auth()->id());
