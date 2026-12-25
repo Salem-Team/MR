@@ -170,7 +170,7 @@ class JournalEntryController extends Controller
         if (! $period) {
             return back()->withErrors(['entry_date' => 'لا توجد فترة محاسبية مفتوحة لهذا التاريخ']);
         }
-        if ($period->isClosed()) {
+        if ($period->isLocked()) {
             return back()->withErrors(['entry_date' => 'لا يمكن إنشاء قيود في فترة محاسبية مغلقة']);
         }
 
@@ -313,7 +313,7 @@ class JournalEntryController extends Controller
             return back()->withErrors(['update' => 'لا يمكن تعديل القيود المرحلة']);
         }
 
-        if ($journalEntry->fiscalPeriod && $journalEntry->fiscalPeriod->isClosed()) {
+        if ($journalEntry->fiscalPeriod && $journalEntry->fiscalPeriod->isLocked()) {
             return back()->withErrors(['update' => 'لا يمكن تعديل قيود في فترة محاسبية مغلقة']);
         }
 
@@ -358,9 +358,14 @@ class JournalEntryController extends Controller
             return back()->withErrors(['lines' => 'يجب أن يكون إجمالي المدين مساوياً لإجمالي الدائن']);
         }
 
-        DB::transaction(function () use ($validated, $totalDebit, $totalCredit, $journalEntry) {
+        // التاريخ الجديد له فترته، لا فترة القيد القديمة
+        $period = \App\Models\Finance\FiscalPeriod::getPeriodForDate($validated['entry_date']);
+        \App\Models\Finance\FiscalPeriod::assertOpenFor($validated['entry_date'], 'entry_date', $period);
+
+        DB::transaction(function () use ($validated, $totalDebit, $totalCredit, $journalEntry, $period) {
             // Update journal entry
             $journalEntry->update([
+                'fiscal_period_id' => $period->id,
                 'entry_date' => $validated['entry_date'],
                 'description' => $validated['description'],
                 'narration' => $validated['narration'] ?? null,
@@ -405,7 +410,7 @@ class JournalEntryController extends Controller
             return back()->withErrors(['delete' => 'لا يمكن حذف القيود المرحلة']);
         }
 
-        if ($journalEntry->fiscalPeriod && $journalEntry->fiscalPeriod->isClosed()) {
+        if ($journalEntry->fiscalPeriod && $journalEntry->fiscalPeriod->isLocked()) {
             return back()->withErrors(['delete' => 'لا يمكن حذف قيود في فترة محاسبية مغلقة']);
         }
 
@@ -428,7 +433,7 @@ class JournalEntryController extends Controller
             return back()->withErrors(['post' => 'القيد غير متوازن']);
         }
 
-        if ($journalEntry->fiscalPeriod && $journalEntry->fiscalPeriod->isClosed()) {
+        if ($journalEntry->fiscalPeriod && $journalEntry->fiscalPeriod->isLocked()) {
             return back()->withErrors(['post' => 'لا يمكن ترحيل قيود في فترة محاسبية مغلقة']);
         }
 

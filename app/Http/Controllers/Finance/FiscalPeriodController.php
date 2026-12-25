@@ -256,7 +256,8 @@ class FiscalPeriodController extends Controller
             ->where('created_at', '>', $fiscalPeriod->closed_at)
             ->exists();
 
-        if ($entriesAfterClose) {
+        // ما أُدخل بإذن المدير بعد الإغلاق لا يمنعه هو من إعادة الفتح
+        if ($entriesAfterClose && ! auth()->user()->can('finance.fiscal_periods.post_closed')) {
             return back()->withErrors(['error' => 'لا يمكن إعادة فتح الفترة بسبب وجود قيود بعد الإغلاق']);
         }
 

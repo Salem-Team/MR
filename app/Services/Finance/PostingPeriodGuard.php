@@ -44,6 +44,16 @@ class PostingPeriodGuard
                     FiscalPeriod::assertOpenFor($field ? $model->{$field} : now(), $field ?? 'error');
                 }
             });
+
+            // ومستند مؤرَّخ في فترة مغلقة لا يُحذف
+            if ($field) {
+                $class::deleting(function (Model $model) use ($field) {
+                    $date = $model->{$field};
+                    if ($date && FiscalPeriod::getPeriodForDate($date)?->isLocked()) {
+                        FiscalPeriod::assertOpenFor($date);
+                    }
+                });
+            }
         }
     }
 

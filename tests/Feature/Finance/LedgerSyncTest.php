@@ -76,6 +76,7 @@ class LedgerSyncTest extends FinanceAuditTestCase
         $this->assertSame(250.0, $this->balance('5200'));
 
         $this->period->update(['status' => 'Closed']);
+        $this->actingAs($this->accountant());
         $expense = Expense::latest('id')->first();
         $this->put(route('finance.expenses.update', $expense), $this->expense(['status' => 'paid', 'amount' => 900]))->assertSessionHasErrors();
         $this->put(route('finance.expenses.update', $expense), $this->expense(['status' => 'rejected', 'amount' => 250]))->assertSessionHasErrors();

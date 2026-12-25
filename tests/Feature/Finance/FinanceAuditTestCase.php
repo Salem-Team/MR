@@ -4,6 +4,7 @@ namespace Tests\Feature\Finance;
 
 use App\Models\Finance\ChartOfAccount;
 use App\Models\Finance\FiscalPeriod;
+use App\Models\Permission;
 use App\Models\Role;
 use App\Models\Tenant;
 use App\Models\User;
@@ -40,5 +41,19 @@ abstract class FinanceAuditTestCase extends TestCase
             'tenant_id' => $this->tenant, 'period_name' => $month->format('Y-m'), 'start_date' => $month->copy()->startOfMonth(),
             'end_date' => $month->copy()->endOfMonth(), 'fiscal_year' => $month->year, 'period_number' => $month->month, 'status' => $status,
         ]);
+    }
+
+    /** كل صلاحيات المالية عدا إذن الفترة المغلقة. */
+    protected function accountant(): User
+    {
+        $role = Role::create(['name' => 'محاسب', 'slug' => 'r'.uniqid(), 'is_system' => false, 'is_active' => true]);
+        $role->permissions()->attach(Permission::where(fn ($q) => $q->where('slug', 'like', 'finance.%')->orWhere('slug', 'like', 'warehouses.%'))
+            ->where('slug', '!=', 'finance.fiscal_periods.post_closed')
+            ->where('slug', '!=', 'finance.figures.hidden')->pluck('id'));
+        $user = User::factory()->create(['role' => 'employee', 'status' => 'active', 'tenant_id' => $this->tenant]);
+        $user->syncRoles([$role->id]);
+        $user->clearPermissionSlugsCache();
+
+        return $user;
     }
 }
