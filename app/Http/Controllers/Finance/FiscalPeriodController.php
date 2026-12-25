@@ -243,22 +243,12 @@ class FiscalPeriodController extends Controller
     }
 
     /**
-     * Reopen a closed period (admin only)
+     * Reopen a closed period: المدير أو من منحه صلاحية التسجيل في فترة مغلقة (على المسار)
      */
     public function reopen(FiscalPeriod $fiscalPeriod)
     {
         if (! $fiscalPeriod->isClosed()) {
             return back()->withErrors(['error' => 'الفترة مفتوحة بالفعل']);
-        }
-
-        // Only allow reopening if no entries were made after closing
-        $entriesAfterClose = $fiscalPeriod->journalEntries()
-            ->where('created_at', '>', $fiscalPeriod->closed_at)
-            ->exists();
-
-        // ما أُدخل بإذن المدير بعد الإغلاق لا يمنعه هو من إعادة الفتح
-        if ($entriesAfterClose && ! auth()->user()->can('finance.fiscal_periods.post_closed')) {
-            return back()->withErrors(['error' => 'لا يمكن إعادة فتح الفترة بسبب وجود قيود بعد الإغلاق']);
         }
 
         $fiscalPeriod->update([

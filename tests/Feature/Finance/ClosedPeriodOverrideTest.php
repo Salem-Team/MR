@@ -89,4 +89,20 @@ class ClosedPeriodOverrideTest extends TestCase
         $this->assertSame('posted', $entry->fresh()->status);
         $this->assertDatabaseHas('audit_logs', ['model_id' => $entry->id, 'action' => 'posted_in_closed_period']);
     }
+
+    #[Test]
+    public function reopening_needs_the_same_permission(): void
+    {
+        $period = FiscalPeriod::where('status', 'Closed')->sole();
+        $url = "/finance/fiscal-periods/{$period->id}/reopen";
+        $base = ['finance.dashboard.view', 'finance.fiscal_periods.view', 'finance.fiscal_periods.edit'];
+
+        $this->actingWith(...$base);
+        $this->postJson($url)->assertForbidden();
+        $this->assertSame('Closed', $period->fresh()->status);
+
+        $this->actingWith('finance.fiscal_periods.post_closed', ...$base);
+        $this->post($url)->assertSessionHasNoErrors();
+        $this->assertSame('Open', $period->fresh()->status);
+    }
 }

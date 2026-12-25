@@ -180,7 +180,7 @@ return [
         'fiscal_periods.edit' => ['Edit Fiscal Periods', 'تعديل الفترات'],
         'fiscal_periods.delete' => ['Delete Fiscal Periods', 'حذف الفترة المالية'],
         'fiscal_periods.close' => ['Close Fiscal Periods', 'إغلاق الفترة'],
-        'fiscal_periods.post_closed' => ['Post In Closed Periods', 'التسجيل في فترة مغلقة'],
+        'fiscal_periods.post_closed' => ['Post In Closed Periods And Reopen', 'التسجيل في فترة مغلقة وإعادة فتحها'],
         'invoices.create' => ['Create Invoices', 'إنشاء فواتير'],
         'invoices.view' => ['View Invoices', 'عرض الفواتير'],
         'invoices.edit' => ['Edit Invoices', 'تعديل الفواتير'],
