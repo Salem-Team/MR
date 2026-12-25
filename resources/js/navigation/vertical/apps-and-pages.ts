@@ -149,6 +149,7 @@ export default [
           { title: 'تقرير المصروفات', to: '/finance/reports/expense-report', permission: 'finance.reports.view' },
           { title: 'ربحية المشاريع', to: '/finance/reports/project-profitability', permission: 'finance.reports.view' },
           { title: 'تقرير مراكز التكلفة', to: '/finance/reports/cost-centers', permission: 'finance.reports.view' },
+          { title: 'تقرير التحليل العام والخاص', to: '/finance/reports/analyses', permission: 'finance.reports.view' },
           { title: 'تقرير مخصص', to: '/finance/reports/custom', permission: 'finance.reports.view' },
           { title: 'الموازنة مقابل الفعلي', to: '/finance/budgets', permission: 'finance.budgets.view' },
           { title: 'تقرير الإيرادات', to: '/finance/reports/revenue', permission: 'finance.reports.view' },

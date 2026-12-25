@@ -1400,6 +1400,7 @@ Route::middleware(['auth:web', 'ensure.user.active'])->group(function () {
             Route::prefix('reports')->name('reports.')->middleware('can:finance.reports.view')->group(function () {
                 Route::get('/', [App\Http\Controllers\Finance\DashboardController::class, 'reports'])->name('index');
                 Route::get('cost-centers', [App\Http\Controllers\Finance\CostCenterController::class, 'report'])->name('cost-centers');
+                Route::get('analyses', [App\Http\Controllers\Finance\AccountAnalysisController::class, 'report'])->name('analyses');
                 Route::get('revenue', [App\Http\Controllers\Finance\RevenueReportController::class, 'index'])->name('revenue');
                 Route::get('trial-balance', [App\Http\Controllers\Finance\ReportController::class, 'trialBalance'])->name('trial-balance');
                 Route::get('general-ledger', [App\Http\Controllers\Finance\ReportController::class, 'generalLedger'])->name('general-ledger');

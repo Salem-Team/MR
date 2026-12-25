@@ -14,6 +14,7 @@ use App\Models\Tenant;
 use App\Models\User;
 use App\Services\Finance\ReportService;
 use Illuminate\Support\Facades\Cache;
+use Inertia\Testing\AssertableInertia as Assert;
 use PHPUnit\Framework\Attributes\Test;
 use Tests\TestCase;
 
@@ -146,5 +147,28 @@ class AccountAnalysisTest extends TestCase
         foreach (['pdf', 'xlsx'] as $format) {
             $this->get("/finance/reports/export-download/general-ledger?{$query}&format={$format}")->assertOk();
         }
+    }
+
+    #[Test]
+    public function analysis_report_merges_the_same_general_name_across_accounts(): void
+    {
+        [$a, $b] = ChartOfAccount::where('account_type', 'expenses')->orderBy('account_code')->take(2)->get()->all();
+        $make = fn ($account, $name, $parent = null) => AccountAnalysis::create(['tenant_id' => $account->tenant_id, 'account_id' => $account->id, 'name' => $name, 'parent_id' => $parent]);
+        $first = $make($a, 'السباكة');
+        $install = $make($a, 'تركيب', $first->id);
+        $second = $make($b, 'السباكة');
+        $cash = ChartOfAccount::where('account_type', 'assets')->firstOrFail();
+
+        foreach ([[$a, $install, 100, 'posted'], [$b, $second, 40, 'posted'], [$b, $second, 999, 'draft']] as [$account, $analysis, $amount, $status]) {
+            $this->post('/finance/journal-entries', ['entry_date' => now()->toDateString(), 'description' => 'قيد', 'lines' => [
+                ['account_id' => $account->id, 'debit_amount' => $amount, 'analysis_id' => $analysis->id],
+                ['account_id' => $cash->id, 'credit_amount' => $amount],
+            ]])->assertSessionHasNoErrors();
+            JournalEntry::latest('id')->first()->update(['status' => $status]);
+        }
+
+        $this->get('/finance/reports/analyses?general='.urlencode('السباكة'))->assertOk()
+            ->assertInertia(fn (Assert $page) => $page->component('Finance/Reports/Analyses')
+                ->has('groups', 1)->has('groups.0.rows', 2)->where('totals.net', 140));
     }
 }

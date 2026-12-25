@@ -37,6 +37,7 @@ return [
         '/finance/reports',
         '/finance/reports/trial-balance',
         '/finance/reports/general-ledger',
+        '/finance/reports/analyses',
         '/finance/reports/balance-sheet',
         '/finance/reports/income-statement',
         '/finance/reports/cash-flow',
