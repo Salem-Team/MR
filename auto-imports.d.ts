@@ -92,6 +92,7 @@ declare global {
   const dialCountries: typeof import('./resources/js/utils/dialCodes')['dialCountries']
   const digitsOnly: typeof import('./resources/js/utils/phone-actions')['digitsOnly']
   const disableWebPushFromBrowser: typeof import('./resources/js/utils/webPush')['disableWebPushFromBrowser']
+  const distributionError: typeof import('./resources/js/utils/distributeLine')['distributionError']
   const eagerComputed: typeof import('@vueuse/core')['eagerComputed']
   const effectScope: typeof import('vue')['effectScope']
   const emailValidator: typeof import('./resources/js/@core/utils/validators')['emailValidator']
@@ -202,6 +203,7 @@ declare global {
   const openExportInNewTab: typeof import('./resources/js/utils/listExport')['openExportInNewTab']
   const openPrintAfterSave: typeof import('./resources/js/utils/quoteReturn')['openPrintAfterSave']
   const paginationMeta: typeof import('./resources/js/utils/paginationMeta')['paginationMeta']
+  const parseDate: typeof import('./resources/js/utils/date')['parseDate']
   const parseFinanceReportExportUrl: typeof import('./resources/js/utils/listExport')['parseFinanceReportExportUrl']
   const passwordValidator: typeof import('./resources/js/@core/utils/validators')['passwordValidator']
   const pausableWatch: typeof import('@vueuse/core')['pausableWatch']
@@ -267,6 +269,7 @@ declare global {
   const shallowRef: typeof import('vue')['shallowRef']
   const showExportFeedbackAlert: typeof import('./resources/js/utils/listExport')['showExportFeedbackAlert']
   const soundPresetFromPrefs: typeof import('./resources/js/utils/notificationPreferences')['soundPresetFromPrefs']
+  const splitByWeights: typeof import('./resources/js/utils/distributeLine')['splitByWeights']
   const splitPhone: typeof import('./resources/js/utils/dialCodes')['splitPhone']
   const statementImpactOptions: typeof import('./resources/js/utils/accountAttributes')['statementImpactOptions']
   const statementImpactOptionsFor: typeof import('./resources/js/utils/accountAttributes')['statementImpactOptionsFor']
@@ -487,6 +490,7 @@ declare global {
   const useToggle: typeof import('@vueuse/core')['useToggle']
   const useTransition: typeof import('@vueuse/core')['useTransition']
   const useTrunc: typeof import('@vueuse/math')['useTrunc']
+  const useUnifiedTableFooter: typeof import('./resources/js/utils/unifiedTableFooter')['useUnifiedTableFooter']
   const useUrlSearchParams: typeof import('@vueuse/core')['useUrlSearchParams']
   const useUserMedia: typeof import('@vueuse/core')['useUserMedia']
   const useUserProfileMenu: typeof import('./resources/js/composables/useUserProfileMenu')['useUserProfileMenu']
@@ -640,6 +644,7 @@ declare module 'vue' {
     readonly dialCountries: UnwrapRef<typeof import('./resources/js/utils/dialCodes')['dialCountries']>
     readonly digitsOnly: UnwrapRef<typeof import('./resources/js/utils/phone-actions')['digitsOnly']>
     readonly disableWebPushFromBrowser: UnwrapRef<typeof import('./resources/js/utils/webPush')['disableWebPushFromBrowser']>
+    readonly distributionError: UnwrapRef<typeof import('./resources/js/utils/distributeLine')['distributionError']>
     readonly eagerComputed: UnwrapRef<typeof import('@vueuse/core')['eagerComputed']>
     readonly effectScope: UnwrapRef<typeof import('vue')['effectScope']>
     readonly emailValidator: UnwrapRef<typeof import('./resources/js/@core/utils/validators')['emailValidator']>
@@ -750,6 +755,7 @@ declare module 'vue' {
     readonly openExportInNewTab: UnwrapRef<typeof import('./resources/js/utils/listExport')['openExportInNewTab']>
     readonly openPrintAfterSave: UnwrapRef<typeof import('./resources/js/utils/quoteReturn')['openPrintAfterSave']>
     readonly paginationMeta: UnwrapRef<typeof import('./resources/js/utils/paginationMeta')['paginationMeta']>
+    readonly parseDate: UnwrapRef<typeof import('./resources/js/utils/date')['parseDate']>
     readonly parseFinanceReportExportUrl: UnwrapRef<typeof import('./resources/js/utils/listExport')['parseFinanceReportExportUrl']>
     readonly passwordValidator: UnwrapRef<typeof import('./resources/js/@core/utils/validators')['passwordValidator']>
     readonly pausableWatch: UnwrapRef<typeof import('@vueuse/core')['pausableWatch']>
@@ -815,6 +821,7 @@ declare module 'vue' {
     readonly shallowRef: UnwrapRef<typeof import('vue')['shallowRef']>
     readonly showExportFeedbackAlert: UnwrapRef<typeof import('./resources/js/utils/listExport')['showExportFeedbackAlert']>
     readonly soundPresetFromPrefs: UnwrapRef<typeof import('./resources/js/utils/notificationPreferences')['soundPresetFromPrefs']>
+    readonly splitByWeights: UnwrapRef<typeof import('./resources/js/utils/distributeLine')['splitByWeights']>
     readonly splitPhone: UnwrapRef<typeof import('./resources/js/utils/dialCodes')['splitPhone']>
     readonly statementImpactOptions: UnwrapRef<typeof import('./resources/js/utils/accountAttributes')['statementImpactOptions']>
     readonly statementImpactOptionsFor: UnwrapRef<typeof import('./resources/js/utils/accountAttributes')['statementImpactOptionsFor']>
@@ -1035,6 +1042,7 @@ declare module 'vue' {
     readonly useToggle: UnwrapRef<typeof import('@vueuse/core')['useToggle']>
     readonly useTransition: UnwrapRef<typeof import('@vueuse/core')['useTransition']>
     readonly useTrunc: UnwrapRef<typeof import('@vueuse/math')['useTrunc']>
+    readonly useUnifiedTableFooter: UnwrapRef<typeof import('./resources/js/utils/unifiedTableFooter')['useUnifiedTableFooter']>
     readonly useUrlSearchParams: UnwrapRef<typeof import('@vueuse/core')['useUrlSearchParams']>
     readonly useUserMedia: UnwrapRef<typeof import('@vueuse/core')['useUserMedia']>
     readonly useUserProfileMenu: UnwrapRef<typeof import('./resources/js/composables/useUserProfileMenu')['useUserProfileMenu']>
