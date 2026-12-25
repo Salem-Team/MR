@@ -19,6 +19,7 @@ class JournalEntryLine extends Model
         'notes',
         'line_order',
         'cost_center_id',
+        'analysis_id',
         'supplier_id',
         'tax_rate',
         'tax_amount',
@@ -53,6 +54,11 @@ class JournalEntryLine extends Model
     public function costCenter(): BelongsTo
     {
         return $this->belongsTo(CostCenter::class);
+    }
+
+    public function analysis(): BelongsTo
+    {
+        return $this->belongsTo(AccountAnalysis::class);
     }
 
     /**
@@ -101,6 +107,16 @@ class JournalEntryLine extends Model
         }
     }
 
+    private function assertAnalysisBelongsToAccount(): void
+    {
+        if (! $this->analysis_id || ($this->exists && ! $this->isDirty(['account_id', 'analysis_id']))) {
+            return;
+        }
+        if (! AccountAnalysis::whereKey($this->analysis_id)->where('account_id', $this->account_id)->exists()) {
+            throw \Illuminate\Validation\ValidationException::withMessages(['lines' => 'التحليل المختار لا يتبع الحساب']);
+        }
+    }
+
     /**
      * Boot method to handle model events
      */
@@ -110,6 +126,7 @@ class JournalEntryLine extends Model
 
         static::saving(function (self $line) {
             $line->assertCostCenterPolicy();
+            $line->assertAnalysisBelongsToAccount();
         });
 
         static::saved(function ($line) {

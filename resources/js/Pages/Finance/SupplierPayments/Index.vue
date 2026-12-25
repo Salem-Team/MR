@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import CrmPagination from '@/components/crm/CrmPagination.vue'
 import { Head, router } from '@inertiajs/vue3'
 import { paymentMethodLabel } from '@/constants/paymentMethods'
 
@@ -93,12 +94,11 @@ async function destroy(p: any) {
       </tbody>
     </VTable>
 
-    <VPagination
+    <CrmPagination
       v-if="payments.last_page > 1"
       class="pa-3"
       :model-value="payments.current_page"
       :length="payments.last_page"
-      :total-visible="5"
       @update:model-value="load(filters.supplier_id, $event)"
     />
   </VCard>

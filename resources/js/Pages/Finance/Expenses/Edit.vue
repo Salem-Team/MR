@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import AccountAnalysisSelect from '@/components/finance/AccountAnalysisSelect.vue'
 import { computed, ref, watch } from 'vue'
 import { Head, useForm } from '@inertiajs/vue3'
 import { useI18n } from 'vue-i18n'
@@ -18,6 +19,7 @@ const props = defineProps<{
     receipt_file: string | null
     notes: string | null
     account_id: number | null
+    analysis_id: number | null
     bank_account_id: number | null
     payment_method: string | null
     project_id: number | null
@@ -30,6 +32,7 @@ const props = defineProps<{
   departments: Array<{ id: number; name: string }>
   canApprove?: boolean
   boqCategories?: Record<number, string[]>
+  analyses?: Array<{ id: number; account_id: number; label: string }>
   costCenters?: Array<{ id: number; code: string; name: string; project_id: number | null }>
 }>()
 
@@ -46,6 +49,7 @@ const form = useForm({
   receipt_file: null as File[] | null,
   notes: props.expense.notes || '',
   account_id: props.expense.account_id ?? null,
+  analysis_id: props.expense.analysis_id ?? null,
   bank_account_id: props.expense.bank_account_id ?? null,
   payment_method: props.expense.payment_method || 'cash',
   project_id: props.expense.project_id ?? null,
@@ -207,10 +211,23 @@ function submit() {
               >
                 <AppSelect
                   v-model="form.account_id"
+                  @update:model-value="form.analysis_id = null"
                   :items="accounts.map(a => ({ title: `${a.account_code} - ${a.account_name}`, value: a.id }))"
                   label="حساب المصروف (اختياري)"
                   clearable
                   :error-messages="form.errors.account_id"
+                />
+              </VCol>
+
+              <VCol
+                cols="12"
+                md="6"
+              >
+                <AccountAnalysisSelect
+                  v-model="form.analysis_id"
+                  :account-id="form.account_id"
+                  :analyses="analyses"
+                  :error-messages="form.errors.analysis_id"
                 />
               </VCol>
 

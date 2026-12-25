@@ -34,6 +34,7 @@ class ManualStockReceiptTest extends FinanceAuditTestCase
 
         // فترة مغلقة: لا حركة ولا رصيد
         $this->period->update(['status' => 'Closed']);
+        $this->actingAs($this->accountant());
         $count = StockMovement::count();
         $this->post('/inventory/warehouses/movements', [
             'type' => 'in', 'item_id' => $item->id, 'quantity' => 1, 'supplier_id' => $supplier->id, 'unit_price' => 25,

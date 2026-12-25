@@ -24,6 +24,7 @@ const props = defineProps<{
     account_name: string | null
     project_name: string | null
     cost_center_name: string | null
+    analysis_label: string | null
     payment_method_label: string
     bank_account_name: string | null
     created_at: string
@@ -165,6 +166,9 @@ async function deleteExpense() {
                     </div>
                     <div class="mb-2">
                       <strong>الحساب:</strong> {{ expense.account_name || '—' }}
+                    </div>
+                    <div class="mb-2">
+                      <strong>التحليل:</strong> {{ expense.analysis_label || '—' }}
                     </div>
                     <div class="mb-2">
                       <strong>المشروع:</strong> {{ expense.project_name || '—' }}

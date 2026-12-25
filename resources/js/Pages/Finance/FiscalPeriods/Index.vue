@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import CrmPagination from '@/components/crm/CrmPagination.vue'
 import { useBreakpoints } from '@vueuse/core'
 import { computed, ref, watch } from 'vue'
 import { Head, Link, router } from '@inertiajs/vue3'
@@ -100,14 +101,14 @@ function updateOptions(options: any) {
   if (options.sortBy && options.sortBy.length > 0)
     sortBy.value = options.sortBy.map((s: { key: string; order: string }) => ({ key: s.key, order: s.order as 'asc' | 'desc' }))
 
-  page.value = options.page
+  page.value = options.page - 1
   itemsPerPage.value = options.itemsPerPage
 
   const sort = sortBy.value[0]
   router.get('/finance/fiscal-periods', {
     year: selectedYear.value || undefined,
     status: selectedStatus.value || undefined,
-    page: options.page + 1,
+    page: options.page,
     per_page: options.itemsPerPage,
     sort: sort?.key,
     direction: sort?.order,
@@ -448,11 +449,9 @@ const emptyFiscalPeriodsDescription = computed(() =>
                 v-if="periodsList.length && fiscalTotalPages > 1"
                 class="d-flex justify-center pt-2"
               >
-                <VPagination
+                <CrmPagination
                   :model-value="page + 1"
                   :length="fiscalTotalPages"
-                  :total-visible="5"
-                  rounded="circle"
                   @update:model-value="goToFiscalPage"
                 />
               </div>
@@ -461,7 +460,7 @@ const emptyFiscalPeriodsDescription = computed(() =>
             <!-- Data Table -->
             <VDataTableServer
               v-else
-              v-model:page="page"
+              :page="page + 1" @update:page="(v: number) => page = v - 1"
               v-model:items-per-page="itemsPerPage"
               v-model:sort-by="sortBy"
               :headers="headers"

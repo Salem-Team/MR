@@ -5,6 +5,7 @@ import FormSection from '@/components/FormSection.vue'
 import FormFeedbackSummary from '@/components/FormFeedbackSummary.vue'
 
 const props = defineProps<{
+  places: Record<string, string>
   asset: {
     id: number
     inventory_item_id: number
@@ -14,6 +15,7 @@ const props = defineProps<{
     status: string
     assigned_to: number | null
     location: string | null
+    place: string | null
     notes: string | null
     inventory_item: {
       id: number
@@ -29,6 +31,7 @@ const form = useForm({
   status: props.asset.status,
   assigned_to: props.asset.assigned_to,
   location: props.asset.location || '',
+  place: props.asset.place ?? null,
   notes: props.asset.notes || '',
 })
 
@@ -125,6 +128,16 @@ function submit() {
           :items="userOptions"
           label="المعين إلى (اختياري)"
           :error-messages="form.errors.assigned_to"
+        />
+      </VCol>
+
+      <VCol cols="12">
+        <AppSelect
+          v-model="form.place"
+          :items="Object.entries(places).map(([value, title]) => ({ title, value }))"
+          label="مكان الأصل"
+          clearable
+          :error-messages="form.errors.place"
         />
       </VCol>
 

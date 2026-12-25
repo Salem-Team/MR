@@ -359,6 +359,7 @@ class JournalEntryService
         $lines = [
             [
                 'account_id' => $expenseAccount->id,
+                'analysis_id' => $expense->analysis_id,
                 'description' => $expense->description,
                 'debit_amount' => $expense->amount,
                 'credit_amount' => 0,
@@ -647,22 +648,27 @@ class JournalEntryService
 
         $employeeName = $custody->employee?->name ?? 'موظف';
 
-        // سطر مصروف لكل مركز تكلفة: مركز المصروف وإلا مركز العهدة
+        // سطر مصروف لكل حساب وتحليل ومركز تكلفة: مركز المصروف وإلا مركز العهدة
         $custodyCenter = $this->costCenterFor($custody);
-        $byCenter = [];
+        $groups = [];
+        $add = function (int $account, ?int $analysis, int $center, float $amount) use (&$groups) {
+            $key = $account.'-'.$analysis.'-'.$center;
+            $groups[$key] ??= [$account, $analysis, $center, 0.0];
+            $groups[$key][3] += $amount;
+        };
         foreach ($custody->approvedExpenses()->whereNull('journal_entry_id')->get() as $item) {
-            $key = (int) ($this->costCenterFor($item) ?? $custodyCenter);
-            $byCenter[$key] = ($byCenter[$key] ?? 0) + (float) $item->amount;
+            $add((int) ($item->account_id ?? $expenseAccount->id), $item->analysis_id, (int) ($this->costCenterFor($item) ?? $custodyCenter), (float) $item->amount);
         }
-        $rest = round($amount - array_sum($byCenter), 2);
+        $rest = round($amount - array_sum(array_column($groups, 3)), 2);
         if ($rest != 0.0) {
-            $byCenter[(int) $custodyCenter] = ($byCenter[(int) $custodyCenter] ?? 0) + $rest;
+            $add((int) $expenseAccount->id, null, (int) $custodyCenter, $rest);
         }
 
         $lines = [];
-        foreach ($byCenter as $centerId => $debit) {
+        foreach ($groups as [$accountId, $analysisId, $centerId, $debit]) {
             $lines[] = [
-                'account_id' => $expenseAccount->id,
+                'account_id' => $accountId,
+                'analysis_id' => $analysisId,
                 'description' => 'تسوية عهدة '.$custody->code.' - مصروفات مستهلكة - '.$employeeName,
                 'debit_amount' => round($debit, 2),
                 'credit_amount' => 0,
@@ -709,6 +715,7 @@ class JournalEntryService
             throw new \Exception('يجب إعداد حسابي عهدة الموظفين (1300) والمصروفات العامة (5200) في دليل الحسابات');
         }
         $description = 'مصروف عهدة '.$custody->code.' - '.$expense->description;
+        $expenseAccount = $expense->account ?? $expenseAccount;
 
         return $this->createEntry([
             'entry_date' => $expense->expense_date,
@@ -721,7 +728,7 @@ class JournalEntryService
             'created_by' => auth()->id() ?? $expense->created_by ?? 1,
             'fiscal_period_id' => \App\Models\Finance\FiscalPeriod::covering($expense->expense_date)->where('status', 'Open')->value('id'),
         ], [
-            ['account_id' => $expenseAccount->id, 'description' => $description, 'debit_amount' => $expense->amount, 'credit_amount' => 0, 'line_order' => 1,
+            ['account_id' => $expenseAccount->id, 'analysis_id' => $expense->analysis_id, 'description' => $description, 'debit_amount' => $expense->amount, 'credit_amount' => 0, 'line_order' => 1,
                 'cost_center_id' => $this->costCenterFor($expense) ?? $this->costCenterFor($custody)],
             ['account_id' => $custodyAccount->id, 'description' => $description, 'debit_amount' => 0, 'credit_amount' => $expense->amount, 'line_order' => 2,
                 'cost_center_id' => null],

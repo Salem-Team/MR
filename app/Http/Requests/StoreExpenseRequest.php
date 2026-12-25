@@ -30,6 +30,7 @@ class StoreExpenseRequest extends BaseFormRequest
             'receipt_file' => ['nullable', 'file', 'mimes:pdf,jpg,jpeg,png', 'max:10240'],
             'notes' => ['nullable', 'string', 'max:5000'],
             'account_id' => ['nullable', 'exists:chart_of_accounts,id'],
+            'analysis_id' => ['nullable', 'integer', \App\Models\Finance\AccountAnalysis::ruleFor($this->input('account_id'))],
             'bank_account_id' => ['nullable', 'exists:bank_accounts,id'],
             'payment_method' => ['nullable', 'in:cash,bank_transfer,instapay,credit_card,cheque,online,other'],
             'project_id' => ['nullable', 'exists:projects,id'],

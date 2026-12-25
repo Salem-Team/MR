@@ -13,6 +13,8 @@ class ClosedPeriodBlocksSaveTest extends FinanceAuditTestCase
         $this->period(now()->subMonthNoOverflow(), 'Closed');
         $closed = now()->subMonthNoOverflow()->toDateString();
         $missing = now()->subYears(3)->toDateString();
+        // مدير النظام مسموح له بالتسجيل في المغلقة، فنفحص المنع بمستخدم بلا هذا الإذن
+        $this->actingAs($this->accountant());
 
         foreach ([$closed, $missing] as $date) {
             $this->post(route('finance.expenses.store'), [
@@ -38,5 +40,24 @@ class ClosedPeriodBlocksSaveTest extends FinanceAuditTestCase
         ]);
 
         return session('errors')->first('expense_date');
+    }
+
+    public function test_a_document_dated_in_a_closed_period_cannot_be_deleted(): void
+    {
+        $month = now()->subMonthNoOverflow();
+        $period = $this->period($month, 'Open');
+        $this->post(route('finance.expenses.store'), [
+            'category' => 'other', 'description' => 'مصروف', 'amount' => 50, 'currency' => 'EGP',
+            'payment_method' => 'cash', 'status' => 'pending', 'expense_date' => $month->toDateString(),
+        ])->assertSessionHasNoErrors();
+        $expense = Expense::sole();
+        $period->update(['status' => 'Closed']);
+
+        $this->actingAs($this->accountant());
+        $this->delete(route('finance.expenses.destroy', $expense))->assertSessionHasErrors('error');
+        $this->assertNotNull($expense->fresh());
+
+        $this->actingAs($this->admin);
+        $this->delete(route('finance.expenses.destroy', $expense))->assertSessionHasNoErrors();
     }
 }

@@ -180,7 +180,7 @@ final class FinanceReportFileGenerator
         $data = match ($reportType) {
             'trial-balance' => $this->reportService->getTrialBalance($period, $startDate, $endDate),
             'general-ledger' => $accountId > 0
-                ? $this->reportService->getGeneralLedger($accountId, $period, $startDate, $endDate)
+                ? $this->reportService->getGeneralLedger($accountId, $period, $startDate, $endDate, (int) ($params['analysis_id'] ?? 0) ?: null)
                 : null,
             'balance-sheet' => $this->reportService->getBalanceSheet($period, $date),
             'income-statement' => $this->reportService->getIncomeStatement($period, $startDate, $endDate),

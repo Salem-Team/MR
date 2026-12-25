@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import CrmPagination from '@/components/crm/CrmPagination.vue'
 import { useBreakpoints, useDebounceFn } from '@vueuse/core'
 import { computed, ref, watch } from 'vue'
 import { Head, router } from '@inertiajs/vue3'
@@ -317,11 +318,9 @@ const emptyClientFilesDescription = computed(() =>
           v-if="filesList.length && (clientFiles?.last_page ?? 0) > 1"
           class="d-flex justify-center pt-2"
         >
-          <VPagination
+          <CrmPagination
             :model-value="clientFiles?.current_page"
             :length="clientFiles?.last_page"
-            :total-visible="5"
-            rounded="circle"
             @update:model-value="goToClientFilesPage"
           />
         </div>
@@ -437,11 +436,10 @@ const emptyClientFilesDescription = computed(() =>
       <VDivider />
       <div class="d-flex align-center justify-space-between pa-3 flex-wrap gap-2">
         <span class="text-body-2 text-medium-emphasis">إجمالي {{ clientFiles?.total ?? 0 }} ملف</span>
-        <VPagination
+        <CrmPagination
           v-if="!showMobileCards && clientFiles?.last_page > 1"
           :model-value="clientFiles?.current_page"
           :length="clientFiles?.last_page"
-          :total-visible="7"
           @update:model-value="goToClientFilesPage"
         />
       </div>

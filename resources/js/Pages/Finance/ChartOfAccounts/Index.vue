@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import CrmPagination from '@/components/crm/CrmPagination.vue'
 import { useBreakpoints } from '@vueuse/core'
 import { computed, ref, watch } from 'vue'
 import { Head, Link, router } from '@inertiajs/vue3'
@@ -9,6 +10,7 @@ import { useDialog } from '@/composables/useDialog'
 import { activityTypeOptions, analysisTypeOptions, attributeLabel, costCenterPolicyOptions, statementImpactOptions } from '@/utils/accountAttributes'
 
 const props = defineProps<{
+  boqTradesCount: number
   accounts: any
   accountTree: any[]
   stats: {
@@ -45,7 +47,7 @@ const { canCreate, canEdit, canDelete } = useCrudCan(
   },
   () => (props as { can?: { create?: boolean; edit?: boolean; delete?: boolean } }).can,
 )
-const { showConfirmDelete } = useDialog()
+const { showConfirm, showConfirmDelete } = useDialog()
 
 const layoutBp = useBreakpoints({ nav: 920 })
 const showMobileCards = layoutBp.smaller('nav')
@@ -113,14 +115,14 @@ function updateOptions(options: any) {
     orderBy.value = options.sortBy[0]?.order
   }
 
-  page.value = options.page
+  page.value = options.page - 1
   itemsPerPage.value = options.itemsPerPage
 
   router.get('/finance/chart-of-accounts', {
     search: search.value || undefined,
     account_type: selectedAccountType.value || undefined,
     status: selectedStatus.value || undefined,
-    page: options.page + 1,
+    page: options.page,
     per_page: options.itemsPerPage,
     sort: sortBy.value,
     direction: orderBy.value,
@@ -205,6 +207,19 @@ const emptyCoaDescription = computed(() =>
     ? 'لا توجد حسابات تطابق البحث أو نوع الحساب أو الحالة. جرّب مسح المرشحات.'
     : 'لا توجد حسابات في دليل الحسابات بعد. أضف الحسابات الأساسية لبدء القيود والتقارير المالية.',
 )
+
+const creatingBoq = ref(false)
+
+async function createBoqAccounts() {
+  const message = `سيتم إنشاء حساب مصروفات لكل حساب في دليل المقايسة (${props.boqTradesCount}) بتحليلاته. الحساب الموجود بنفس الاسم لن يتكرر. متابعة؟`
+  if (!await showConfirm(message))
+    return
+  router.post('/finance/chart-of-accounts/boq-accounts', {}, {
+    preserveScroll: true,
+    onStart: () => creatingBoq.value = true,
+    onFinish: () => creatingBoq.value = false,
+  })
+}
 </script>
 
 <template>
@@ -342,14 +357,25 @@ const emptyCoaDescription = computed(() =>
         <VCard>
           <VCardTitle class="d-flex align-center justify-space-between">
             <span>دليل الحسابات</span>
-            <VBtn
-              v-if="canCreate"
-              color="primary"
-              prepend-icon="tabler-plus"
-              @click="$inertia.visit('/finance/chart-of-accounts/create')"
-            >
-              إضافة حساب
-            </VBtn>
+            <div class="d-flex flex-wrap gap-2">
+              <VBtn
+                v-if="canCreate && boqTradesCount"
+                variant="tonal"
+                prepend-icon="tabler-download"
+                :loading="creatingBoq"
+                @click="createBoqAccounts"
+              >
+                إنشاء حسابات المقايسة
+              </VBtn>
+              <VBtn
+                v-if="canCreate"
+                color="primary"
+                prepend-icon="tabler-plus"
+                @click="$inertia.visit('/finance/chart-of-accounts/create')"
+              >
+                إضافة حساب
+              </VBtn>
+            </div>
           </VCardTitle>
           <VDivider />
           <VCardText>
@@ -498,11 +524,9 @@ const emptyCoaDescription = computed(() =>
                 v-if="accountsList.length && coaTotalPages > 1"
                 class="d-flex justify-center pt-2"
               >
-                <VPagination
+                <CrmPagination
                   :model-value="page + 1"
                   :length="coaTotalPages"
-                  :total-visible="5"
-                  rounded="circle"
                   @update:model-value="goToCoaPage"
                 />
               </div>
@@ -511,7 +535,7 @@ const emptyCoaDescription = computed(() =>
             <!-- Data Table -->
             <VDataTableServer
               v-else
-              v-model:page="page"
+              :page="page + 1" @update:page="(v: number) => page = v - 1"
               v-model:items-per-page="itemsPerPage"
               v-model:sort-by="sortBy"
               :headers="headers"

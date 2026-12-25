@@ -6,6 +6,7 @@ import FormSection from '@/components/FormSection.vue'
 import FormFeedbackSummary from '@/components/FormFeedbackSummary.vue'
 
 const props = defineProps<{
+  places: Record<string, string>
   inventoryItems: Array<{ id: number; name: string; category: string; quantity: number }>
   users: Array<{ id: number; name: string; email: string }>
   selectedInventoryItem?: number
@@ -22,6 +23,7 @@ const form = useForm({
   status: 'available',
   assigned_to: null as number | null,
   location: '',
+  place: null as string | null,
   notes: '',
 })
 
@@ -201,6 +203,16 @@ function submit() {
           :items="userOptions"
           label="المعين إلى (اختياري)"
           :error-messages="form.errors.assigned_to"
+        />
+      </VCol>
+
+      <VCol cols="12">
+        <AppSelect
+          v-model="form.place"
+          :items="Object.entries(places).map(([value, title]) => ({ title, value }))"
+          label="مكان الأصل"
+          clearable
+          :error-messages="form.errors.place"
         />
       </VCol>
 

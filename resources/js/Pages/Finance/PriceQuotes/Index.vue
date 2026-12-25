@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import CrmPagination from '@/components/crm/CrmPagination.vue'
 import { useBreakpoints } from '@vueuse/core'
 import { computed, ref, watch } from 'vue'
 import { Head, Link, router } from '@inertiajs/vue3'
@@ -103,7 +104,7 @@ function updateOptions(options: any) {
   if (options.sortBy && Array.isArray(options.sortBy) && options.sortBy.length > 0)
     sortBy.value = options.sortBy
 
-  page.value = options.page
+  page.value = options.page - 1
   itemsPerPage.value = options.itemsPerPage
 
   const sortKey = sortBy.value[0]?.key || 'created_at'
@@ -113,7 +114,7 @@ function updateOptions(options: any) {
     search: search.value || undefined,
     status: selectedStatus.value || undefined,
     client_id: selectedClient.value || undefined,
-    page: options.page + 1,
+    page: options.page,
     per_page: options.itemsPerPage,
     sort: sortKey,
     direction: sortOrder,
@@ -401,11 +402,9 @@ const emptyQuotesDescription = computed(() =>
                 v-if="quotesList.length && quotesTotalPages > 1"
                 class="d-flex justify-center pt-2"
               >
-                <VPagination
+                <CrmPagination
                   :model-value="page + 1"
                   :length="quotesTotalPages"
-                  :total-visible="5"
-                  rounded="circle"
                   @update:model-value="goToPage"
                 />
               </div>
@@ -413,7 +412,7 @@ const emptyQuotesDescription = computed(() =>
 
             <VDataTableServer
               v-else
-              v-model:page="page"
+              :page="page + 1" @update:page="(v: number) => page = v - 1"
               v-model:items-per-page="itemsPerPage"
               v-model:sort-by="sortBy"
               :headers="headers"

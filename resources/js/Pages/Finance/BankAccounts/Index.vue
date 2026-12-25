@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import CrmPagination from '@/components/crm/CrmPagination.vue'
 import { useBreakpoints } from '@vueuse/core'
 import { computed, ref, watch } from 'vue'
 import { Head, Link, router } from '@inertiajs/vue3'
@@ -112,14 +113,14 @@ function updateOptions(options: any) {
     orderBy.value = options.sortBy[0]?.order
   }
 
-  page.value = options.page
+  page.value = options.page - 1
   itemsPerPage.value = options.itemsPerPage
 
   router.get('/finance/bank-accounts', {
     search: search.value || undefined,
     status: selectedStatus.value || undefined,
     currency: selectedCurrency.value || undefined,
-    page: options.page + 1,
+    page: options.page,
     per_page: options.itemsPerPage,
     sort: sortBy.value,
     direction: orderBy.value,
@@ -439,11 +440,9 @@ const emptyBankDescription = computed(() =>
               v-if="bankAccountsList.length && bankAccountsTotalPages > 1"
               class="d-flex justify-center pt-2 pb-2"
             >
-              <VPagination
+              <CrmPagination
                 :model-value="page + 1"
                 :length="bankAccountsTotalPages"
-                :total-visible="5"
-                rounded="circle"
                 @update:model-value="goToBankAccountsPage"
               />
             </div>
@@ -451,7 +450,7 @@ const emptyBankDescription = computed(() =>
 
           <VDataTableServer
             v-else
-            v-model:page="page"
+            :page="page + 1" @update:page="(v: number) => page = v - 1"
             v-model:items-per-page="itemsPerPage"
             v-model:sort-by="sortBy"
             :headers="headers"

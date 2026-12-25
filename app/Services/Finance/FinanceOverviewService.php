@@ -273,6 +273,7 @@ class FinanceOverviewService
                 ['title' => 'تقرير المصروفات', 'icon' => 'tabler-receipt-2', 'href' => $link('expense-report'), 'figures' => [$money('المصروفات المسجلة', $expenses['total_expenses']), $number('عدد المصروفات', $expenses['total_count']), $number('أعلى بند', self::EXPENSE_CATEGORIES[$topCategory['category'] ?? ''] ?? $topCategory['category'] ?? '—')]],
                 ['title' => 'ربحية المشاريع', 'icon' => 'tabler-chart-bar', 'href' => $link('project-profitability'), 'figures' => [$number('مشاريع لها حركة', count($projects)), $money('إجمالي الربح', collect($projects)->sum('profit')), $number('الأعلى ربحاً', $projects[0]['project_name'] ?? '—')]],
                 ['title' => 'مراكز التكلفة', 'icon' => 'tabler-target', 'href' => $link('cost-centers'), 'figures' => [$number('مراكز لها حركة', count($centers)), $money('صافي المراكز', collect($centers)->sum('net')), $number('الأعلى صافياً', $centers[0]['name'] ?? '—')]],
+                ['title' => 'التحليل العام والخاص', 'icon' => 'tabler-list-tree', 'href' => '/finance/reports/analyses', 'figures' => []],
                 $user->can('finance.budgets.view') ? ['title' => 'الموازنة مقابل الفعلي', 'icon' => 'tabler-gauge', 'href' => '/finance/budgets', 'figures' => $this->budgetFigures($number)] : null,
                 ['title' => 'تقرير مخصص', 'icon' => 'tabler-adjustments', 'href' => '/finance/reports/custom', 'figures' => []],
             ]))],

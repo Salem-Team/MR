@@ -2,6 +2,7 @@
 
 namespace App\Services\Finance;
 
+use App\Models\Finance\AccountAnalysis;
 use App\Models\ClientFileInvoicePayment;
 use App\Models\Custody;
 use App\Models\CustodyRenewal;
@@ -173,6 +174,9 @@ class VoucherService
             'account_name' => $line?->account?->account_name,
             'bank_account' => $bank ? trim($bank->account_name.' - '.$bank->account_number, ' -') : null,
             'cost_center' => $center ? $center->code.' - '.$center->name : null,
+            'analysis' => $line?->analysis_id
+                ? AccountAnalysis::withoutGlobalScopes()->with(['parent' => fn ($q) => $q->withoutGlobalScopes()])->find($line->analysis_id)?->label
+                : null,
         ]);
     }
 

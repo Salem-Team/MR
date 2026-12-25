@@ -244,6 +244,9 @@
 @elseif($reportType === 'general-ledger' && isset($data) && isset($data['account']))
     <h1>@arabic('دفتر الأستاذ العام')</h1>
     <p class="period">@arabic('الحساب'): {{ $data['account']['account_code'] ?? '' }} - {{ $data['account']['account_name'] ?? '' }}</p>
+    @if(!empty($data['analysis_label']))
+    <p class="period">@arabic('التحليل'): @arabic($data['analysis_label'])</p>
+    @endif
     <p class="period">@arabic('من') {{ $data['start_date'] ?? '' }} @arabic('إلى') {{ $data['end_date'] ?? '' }}</p>
 
     <table>

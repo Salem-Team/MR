@@ -90,6 +90,12 @@ class FiscalPeriod extends Model
         return $this->status === 'Closed';
     }
 
+    /** مقفولة على المستخدم الحالي: مغلقة وليس معه إذن مدير النظام بالتسجيل فيها. */
+    public function isLocked(): bool
+    {
+        return $this->isClosed() && ! auth()->user()?->can('finance.fiscal_periods.post_closed');
+    }
+
     /**
      * Check if period is open
      */
@@ -201,7 +207,7 @@ class FiscalPeriod extends Model
         $day = \Carbon\Carbon::parse($date ?? now());
         $period ??= self::getPeriodForDate($day);
 
-        if ($period && ! $period->isClosed()) {
+        if ($period && ! $period->isLocked()) {
             return;
         }
 

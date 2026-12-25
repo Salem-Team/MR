@@ -1304,6 +1304,14 @@ Route::middleware(['auth:web', 'ensure.user.active'])->group(function () {
 
             Route::resource('chart-of-accounts', App\Http\Controllers\Finance\ChartOfAccountController::class)
                 ->middleware('can:finance.chart_of_accounts.view');
+            Route::post('chart-of-accounts/boq-accounts', [App\Http\Controllers\Finance\AccountAnalysisController::class, 'createBoqAccounts'])
+                ->name('chart-of-accounts.boq-accounts')->middleware('can:finance.chart_of_accounts.create');
+            Route::post('chart-of-accounts/{chartOfAccount}/analyses', [App\Http\Controllers\Finance\AccountAnalysisController::class, 'store'])
+                ->name('chart-of-accounts.analyses.store')->middleware('can:finance.chart_of_accounts.edit');
+            Route::post('chart-of-accounts/{chartOfAccount}/analyses/from-boq', [App\Http\Controllers\Finance\AccountAnalysisController::class, 'importFromBoq'])
+                ->name('chart-of-accounts.analyses.from-boq')->middleware('can:finance.chart_of_accounts.edit');
+            Route::delete('chart-of-accounts/{chartOfAccount}/analyses/{analysis}', [App\Http\Controllers\Finance\AccountAnalysisController::class, 'destroy'])
+                ->name('chart-of-accounts.analyses.destroy')->middleware('can:finance.chart_of_accounts.edit');
             Route::resource('journal-entries', App\Http\Controllers\Finance\JournalEntryController::class)
                 ->middleware('can:finance.journal_entries.view');
             Route::post('journal-entries/from-transaction', [App\Http\Controllers\Finance\JournalEntryController::class, 'createFromFinanceTransaction'])
@@ -1368,7 +1376,7 @@ Route::middleware(['auth:web', 'ensure.user.active'])->group(function () {
 
             Route::resource('fiscal-periods', App\Http\Controllers\Finance\FiscalPeriodController::class)->middleware('can:finance.fiscal_periods.view');
             Route::post('fiscal-periods/{fiscalPeriod}/close', [App\Http\Controllers\Finance\FiscalPeriodController::class, 'close'])->name('fiscal-periods.close')->middleware('can:finance.fiscal_periods.close');
-            Route::post('fiscal-periods/{fiscalPeriod}/reopen', [App\Http\Controllers\Finance\FiscalPeriodController::class, 'reopen'])->name('fiscal-periods.reopen')->middleware('can:finance.fiscal_periods.edit');
+            Route::post('fiscal-periods/{fiscalPeriod}/reopen', [App\Http\Controllers\Finance\FiscalPeriodController::class, 'reopen'])->name('fiscal-periods.reopen')->middleware('can:finance.fiscal_periods.post_closed');
 
             Route::resource('reconciliations', App\Http\Controllers\Finance\ReconciliationController::class)->middleware('can:finance.reconciliations.view');
             Route::post('reconciliations/{reconciliation}/reconcile', [App\Http\Controllers\Finance\ReconciliationController::class, 'reconcile'])->name('reconciliations.reconcile')->middleware('can:finance.reconciliations.create');
@@ -1397,6 +1405,8 @@ Route::middleware(['auth:web', 'ensure.user.active'])->group(function () {
             Route::prefix('reports')->name('reports.')->middleware('can:finance.reports.view')->group(function () {
                 Route::get('/', [App\Http\Controllers\Finance\DashboardController::class, 'reports'])->name('index');
                 Route::get('cost-centers', [App\Http\Controllers\Finance\CostCenterController::class, 'report'])->name('cost-centers');
+                Route::get('analyses', [App\Http\Controllers\Finance\AccountAnalysisController::class, 'report'])->name('analyses');
+                Route::get('analyses/export', [App\Http\Controllers\Finance\AccountAnalysisController::class, 'exportReport'])->name('analyses.export');
                 Route::get('revenue', [App\Http\Controllers\Finance\RevenueReportController::class, 'index'])->name('revenue');
                 Route::get('trial-balance', [App\Http\Controllers\Finance\ReportController::class, 'trialBalance'])->name('trial-balance');
                 Route::get('general-ledger', [App\Http\Controllers\Finance\ReportController::class, 'generalLedger'])->name('general-ledger');
@@ -1635,6 +1645,9 @@ Route::middleware(['auth:web', 'ensure.user.active'])->group(function () {
         Route::get('vouchers', [App\Http\Controllers\Finance\VoucherController::class, 'index'])->name('vouchers.index')->middleware('can:finance.vouchers.view');
         Route::get('vouchers/{voucher}/print', [App\Http\Controllers\Finance\VoucherController::class, 'print'])->name('vouchers.print')->middleware('can:finance.vouchers.view')->whereNumber('voucher');
         Route::put('vouchers/{voucher}', [App\Http\Controllers\Finance\VoucherController::class, 'update'])->name('vouchers.update')->middleware('can:finance.vouchers.edit')->whereNumber('voucher');
+        Route::post('vouchers/{voucher}/attachments', [App\Http\Controllers\Finance\VoucherController::class, 'storeAttachment'])->name('vouchers.attachments.store')->middleware('can:finance.vouchers.edit')->whereNumber('voucher');
+        Route::get('vouchers/{voucher}/attachments/{attachment}', [App\Http\Controllers\Finance\VoucherController::class, 'downloadAttachment'])->name('vouchers.attachments.download')->middleware('can:finance.vouchers.view')->whereNumber(['voucher', 'attachment']);
+        Route::delete('vouchers/{voucher}/attachments/{attachment}', [App\Http\Controllers\Finance\VoucherController::class, 'destroyAttachment'])->name('vouchers.attachments.destroy')->middleware('can:finance.vouchers.edit')->whereNumber(['voucher', 'attachment']);
         Route::get('supplier-payments', [App\Http\Controllers\Inventory\SupplierPaymentController::class, 'index'])->name('supplier-payments.index')->middleware('can:finance.supplier_payments.view');
         Route::get('supplier-payments/create', [App\Http\Controllers\Inventory\SupplierPaymentController::class, 'create'])->name('supplier-payments.create')->middleware('can:finance.supplier_payments.create');
         Route::post('supplier-payments/{supplier}', [App\Http\Controllers\Inventory\SupplierPaymentController::class, 'store'])->name('supplier-payments.store')->middleware('can:finance.supplier_payments.create')->whereNumber('supplier');

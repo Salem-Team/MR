@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import CrmPagination from '@/components/crm/CrmPagination.vue'
 import { useDebounceFn } from '@vueuse/core'
 import { computed, ref, watch } from 'vue'
 import { Head, router, usePage } from '@inertiajs/vue3'
@@ -131,9 +132,9 @@ function refresh() {
 }
 
 function updateOptions(options: any) {
-  if (currentPage.value === options.page && itemsPerPage.value === options.itemsPerPage)
+  if (currentPage.value === options.page - 1 && itemsPerPage.value === options.itemsPerPage)
     return
-  currentPage.value = options.page
+  currentPage.value = options.page - 1
   itemsPerPage.value = options.itemsPerPage
   refresh()
 }
@@ -454,11 +455,9 @@ const emptyShortLeaveDescription = computed(() =>
               v-if="shortLeaveTotalPages > 1"
               class="d-flex justify-center pt-2"
             >
-              <VPagination
+              <CrmPagination
                 :model-value="currentPage + 1"
                 :length="shortLeaveTotalPages"
-                :total-visible="5"
-                rounded="circle"
                 @update:model-value="goToShortLeavePage"
               />
             </div>
@@ -492,7 +491,7 @@ const emptyShortLeaveDescription = computed(() =>
         <VDataTableServer
           v-else
           v-model:items-per-page="itemsPerPage"
-          v-model:page="currentPage"
+          :page="currentPage + 1" @update:page="(v: number) => currentPage = v - 1"
           :headers="headers"
           :items="requestsList"
           :items-length="totalRequests"

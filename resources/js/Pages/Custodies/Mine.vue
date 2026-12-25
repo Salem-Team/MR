@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import CrmPagination from '@/components/crm/CrmPagination.vue'
 import { Head, Link, router } from '@inertiajs/vue3'
 import AppPageHeader from '@/components/AppPageHeader.vue'
 import DsEmptyState from '@/components/ds/DsEmptyState.vue'
@@ -130,11 +131,9 @@ function goPage(page: number, perPage: number) {
       </div>
       <VDivider v-if="custodies.last_page > 1" />
       <VCardActions v-if="custodies.last_page > 1" class="justify-center py-3">
-        <VPagination
+        <CrmPagination
           :model-value="custodies.current_page"
           :length="custodies.last_page"
-          rounded
-          density="comfortable"
           @update:model-value="(p: number) => goPage(p, custodies.per_page)"
         />
       </VCardActions>

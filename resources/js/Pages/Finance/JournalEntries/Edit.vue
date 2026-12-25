@@ -2,6 +2,7 @@
 import { computed, ref } from 'vue'
 import { Head, useForm } from '@inertiajs/vue3'
 import { useI18n } from 'vue-i18n'
+import DistributeLineDialog from '@/components/finance/DistributeLineDialog.vue'
 import FormFeedbackSummary from '@/components/FormFeedbackSummary.vue'
 
 import { useDialog } from '@/composables/useDialog'
@@ -31,6 +32,7 @@ const props = defineProps<{
   accounts: Array<{ id: number; account_code: string; account_name: string; account_type: string }>
   canLineActions?: boolean
   costCenters?: Array<{ id: number; code: string; name: string; project_id: number | null }>
+  analyses?: Array<{ id: number; account_id: number; label: string }>
 }>()
 const { t } = useI18n()
 const { showAlert } = useDialog()
@@ -81,9 +83,20 @@ function addLine() {
     notes: '',
     line_order: form.lines.length + 1,
     cost_center_id: null,
+    analysis_id: null,
     tax_rate: null,
     tax_amount: null,
   })
+}
+
+const distributing = ref<number | null>(null)
+
+function applyDistribution(lines: any[]) {
+  form.lines.splice(distributing.value!, 1, ...lines)
+  form.lines.forEach((line, idx) => {
+    line.line_order = idx + 1
+  })
+  distributing.value = null
 }
 
 function removeLine(index: number) {
@@ -112,6 +125,7 @@ function submit() {
     notes: line.notes,
     line_order: index + 1,
     cost_center_id: line.cost_center_id,
+    analysis_id: line.analysis_id,
     tax_rate: line.tax_rate || null,
     tax_amount: line.tax_amount || null,
   }))
@@ -218,6 +232,7 @@ function submit() {
                   <thead>
                     <tr>
                       <th>الحساب *</th>
+                      <th>التحليل (عام › خاص)</th>
                       <th>الوصف</th>
                       <th>مدين</th>
                       <th>دائن</th>
@@ -235,16 +250,28 @@ function submit() {
                       v-for="(line, index) in form.lines"
                       :key="index"
                     >
-                      <td>
+                      <td style="min-inline-size: 240px;">
                         <AppSelect
                           v-model="line.account_id"
                           :items="accounts.map(a => ({ title: `${a.account_code} - ${a.account_name}`, value: a.id }))"
                           density="compact"
                           hide-details
                           :error-messages="form.errors[`lines.${index}.account_id`]"
+                          @update:model-value="line.analysis_id = null"
                         />
                       </td>
-                      <td>
+                      <td style="min-inline-size: 200px;">
+                        <AppSelect
+                          v-model="line.analysis_id"
+                          :items="(analyses ?? []).filter(a => a.account_id === line.account_id).map(a => ({ title: a.label, value: a.id }))"
+                          density="compact"
+                          clearable
+                          hide-details
+                          aria-label="التحليل"
+                          :error-messages="form.errors[`lines.${index}.analysis_id`]"
+                        />
+                      </td>
+                      <td style="min-inline-size: 180px;">
                         <AppTextField
                           v-model="line.description"
                           density="compact"
@@ -252,7 +279,7 @@ function submit() {
                           :error-messages="form.errors[`lines.${index}.description`]"
                         />
                       </td>
-                      <td>
+                      <td style="min-inline-size: 130px;">
                         <AppTextField
                           v-model.number="line.debit_amount"
                           type="number"
@@ -264,7 +291,7 @@ function submit() {
                           @update:model-value="line.credit_amount = 0; applyTaxRate(line)"
                         />
                       </td>
-                      <td>
+                      <td style="min-inline-size: 130px;">
                         <AppTextField
                           v-model.number="line.credit_amount"
                           type="number"
@@ -302,7 +329,7 @@ function submit() {
                           :error-messages="form.errors[`lines.${index}.tax_amount`]"
                         />
                       </td>
-                      <td>
+                      <td style="min-inline-size: 160px;">
                         <AppTextField
                           v-model="line.notes"
                           density="compact"
@@ -322,6 +349,17 @@ function submit() {
                         />
                       </td>
                       <td v-if="props.canLineActions">
+                        <VBtn
+                          v-if="line.account_id && (Number(line.debit_amount) || Number(line.credit_amount))"
+                          icon
+                          size="small"
+                          variant="text"
+                          title="توزيع بنسبة أو بقيمة"
+                          aria-label="توزيع بنسبة أو بقيمة"
+                          @click="distributing = index"
+                        >
+                          <VIcon icon="tabler-arrows-split" />
+                        </VBtn>
                         <VBtn
                           v-if="form.lines.length > 2"
                           icon
@@ -419,4 +457,13 @@ function submit() {
       </VCard>
     </VCol>
   </VRow>
+
+  <DistributeLineDialog
+    v-if="distributing !== null"
+    :line="form.lines[distributing]"
+    :cost-centers="costCenters"
+    :analyses="analyses"
+    @close="distributing = null"
+    @apply="applyDistribution"
+  />
 </template>

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import CrmPagination from '@/components/crm/CrmPagination.vue'
 import { computed, ref, watch } from 'vue'
 import { Head, Link, router, usePage } from '@inertiajs/vue3'
 import { useBreakpoints } from '@vueuse/core'
@@ -127,9 +128,9 @@ const custodiesTotalPages = computed(() => {
 })
 
 function updateOptions(options: any) {
-  page.value = options.page
+  page.value = options.page - 1
   itemsPerPage.value = options.itemsPerPage
-  const nextPage = options.page + 1
+  const nextPage = options.page
   const nextPer = options.itemsPerPage
   try {
     const base = typeof window !== 'undefined' ? window.location.origin : 'http://localhost'
@@ -722,12 +723,9 @@ function custodyMetaLine(item: any): string {
             v-if="custodiesList.length && custodiesTotalPages > 1"
             class="d-flex justify-center pt-2 pb-1"
           >
-            <VPagination
+            <CrmPagination
               :model-value="page + 1"
               :length="custodiesTotalPages"
-              :total-visible="isNarrowPhone ? 5 : 7"
-              density="comfortable"
-              rounded="circle"
               @update:model-value="goToPage"
             />
           </div>
@@ -736,7 +734,7 @@ function custodyMetaLine(item: any): string {
         <!-- شاشة واسعة: جدول -->
         <div v-else class="custodies-table-wrapper">
           <VDataTableServer
-            v-model:page="page"
+            :page="page + 1" @update:page="(v: number) => page = v - 1"
             v-model:items-per-page="itemsPerPage"
             :headers="headers"
             :items="custodiesList"

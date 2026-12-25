@@ -81,7 +81,7 @@ const driverTypeOptions = [
 ]
 
 function updateOptions(options: any) {
-  page.value = options.page
+  page.value = options.page - 1
   itemsPerPage.value = options.itemsPerPage
 
   router.get('/transport/trips', {
@@ -90,7 +90,7 @@ function updateOptions(options: any) {
     driver_type: selectedDriverType.value || undefined,
     trip_date_from: dateFrom.value || undefined,
     trip_date_to: dateTo.value || undefined,
-    page: options.page + 1,
+    page: options.page,
     per_page: options.itemsPerPage,
   }, {
     preserveState: true,
@@ -397,7 +397,7 @@ const emptyTripsDescription = computed(() =>
 
             <VDataTableServer
               v-model:items-per-page="itemsPerPage"
-              v-model:page="page"
+              :page="page + 1" @update:page="(v: number) => page = v - 1"
               :headers="headers"
               :items="tripsList"
               :items-length="props.trips?.total || 0"

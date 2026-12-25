@@ -67,14 +67,14 @@ const statusOptions = [
 ]
 
 function updateOptions(options: any) {
-  page.value = options.page
+  page.value = options.page - 1
   itemsPerPage.value = options.itemsPerPage
 
   router.get('/transport/vehicles', {
     source_type: selectedSourceType.value || undefined,
     status: selectedStatus.value || undefined,
     search: search.value || undefined,
-    page: options.page + 1,
+    page: options.page,
     per_page: options.itemsPerPage,
   }, {
     preserveState: true,
@@ -415,7 +415,7 @@ const emptyVehiclesDescription = computed(() =>
 
             <VDataTableServer
               v-model:items-per-page="itemsPerPage"
-              v-model:page="page"
+              :page="page + 1" @update:page="(v: number) => page = v - 1"
               :headers="headers"
               :items="vehiclesList"
               :items-length="props.vehicles?.total || 0"

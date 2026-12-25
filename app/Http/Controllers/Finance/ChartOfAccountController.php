@@ -79,6 +79,7 @@ class ChartOfAccountController extends Controller
         ]);
 
         return Inertia::render('Finance/ChartOfAccounts/Index', [
+            'boqTradesCount' => count(AccountAnalysisController::boqTrades()),
             'accounts' => $accounts,
             'accountTree' => $accountTree,
             'stats' => $stats,
@@ -163,6 +164,8 @@ class ChartOfAccountController extends Controller
         ];
 
         return Inertia::render('Finance/ChartOfAccounts/Show', [
+            'analyses' => \App\Models\Finance\AccountAnalysis::where('account_id', $chartOfAccount->id)->orderBy('name')->get(['id', 'parent_id', 'name']),
+            'boqTrades' => AccountAnalysisController::boqTrades(),
             'account' => [
                 'id' => $chartOfAccount->id,
                 'account_code' => $chartOfAccount->account_code,

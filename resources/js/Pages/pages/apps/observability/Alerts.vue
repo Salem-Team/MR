@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import CrmPagination from '@/components/crm/CrmPagination.vue'
 import { Head, router, useForm } from '@inertiajs/vue3'
 import { formatDateTime } from '@/utils/date'
 import DsEmptyState from '@/components/ds/DsEmptyState.vue'
@@ -134,12 +135,11 @@ function severityColor(s: string) {
               </tbody>
             </VTable>
           </div>
-          <VPagination
+          <CrmPagination
             v-if="alerts.last_page > 1"
             class="mt-4"
             :model-value="alerts.current_page"
             :length="alerts.last_page"
-            :total-visible="7"
             @update:model-value="(p: number) => router.get('/observability/alerts', {
               acknowledged: filters.acknowledged === undefined ? undefined : filters.acknowledged,
               page: p,

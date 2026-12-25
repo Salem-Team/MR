@@ -319,6 +319,7 @@ class CustodyController extends Controller
                 'accountantApprover',
                 'adminApprover',
                 'expenses.creator',
+                'expenses.analysis.parent',
                 'expenses.documents',
                 'documents',
                 'creator',
@@ -354,6 +355,7 @@ class CustodyController extends Controller
             // روابط المستندات: لا تستخدم $exp->documents — يتعارض مع عمود JSON بنفس الاسم؛ استخدم getRelation بعد ensure.
             foreach ($custody->expenses as $exp) {
                 EloquentRelationGuard::ensureLoadedRelationIsCollection($exp, 'documents');
+                $exp->analysis_label = $exp->analysis?->label;
                 foreach ($exp->getRelation('documents') as $doc) {
                     if ($doc instanceof CustodyDocument) {
                         $doc->file_url = $doc->file_path ? Storage::disk('public')->url($doc->file_path) : null;
@@ -369,6 +371,9 @@ class CustodyController extends Controller
             return Inertia::render('Custodies/Show', [
                 'custody' => $custody,
                 'costCenters' => CostCenter::options(),
+                'accounts' => \App\Models\Finance\ChartOfAccount::where('account_type', 'expenses')->active()
+                    ->orderBy('account_code')->get(['id', 'account_code', 'account_name']),
+                'analyses' => \App\Models\Finance\AccountAnalysis::options(),
             ]);
         } catch (\Illuminate\Auth\Access\AuthorizationException $e) {
             throw $e;
@@ -754,6 +759,8 @@ class CustodyController extends Controller
         $maxKb = (int) config('uploads.max_file_kb', 61440);
         $validated = $request->validateForm([
             'type' => 'required|in:fees,expenses',
+            'account_id' => ['nullable', 'integer', \App\Models\Finance\ChartOfAccount::existsActiveInFinanceContextRule()],
+            'analysis_id' => ['nullable', 'integer', \App\Models\Finance\AccountAnalysis::ruleFor($request->input('account_id'))],
             'expense_category' => 'required|in:fees,transportation,other',
             'amount' => 'required|numeric|min:0.01',
             'description' => 'required|string|max:1000',
@@ -801,6 +808,8 @@ class CustodyController extends Controller
                 'project_id' => $validated['project_id'] ?? null,
                 'notes' => $validated['notes'] ?? null,
                 'cost_center_id' => $validated['cost_center_id'] ?? null,
+                'account_id' => $validated['account_id'] ?? null,
+                'analysis_id' => $validated['analysis_id'] ?? null,
                 'created_by' => Auth::id(),
                 'status' => 'pending',
             ]);
@@ -930,6 +939,8 @@ class CustodyController extends Controller
 
         $validated = $request->validateForm([
             'type' => 'required|in:fees,expenses',
+            'account_id' => ['nullable', 'integer', \App\Models\Finance\ChartOfAccount::existsActiveInFinanceContextRule()],
+            'analysis_id' => ['nullable', 'integer', \App\Models\Finance\AccountAnalysis::ruleFor($request->input('account_id'))],
             'expense_category' => 'required|in:fees,transportation,other',
             'amount' => 'required|numeric|min:0.01',
             'description' => 'required|string|max:1000',

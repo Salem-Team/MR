@@ -182,7 +182,8 @@ class JournalEntry extends Model
         }
 
         // القيد بلا فترة كان يسقط 500 عند تحديث الأرصدة
-        $period = $this->fiscalPeriod ?? FiscalPeriod::getPeriodForDate($this->entry_date);
+        // التاريخ يحكم: مسودة غُيّر تاريخها لا تُرحّل على فترتها القديمة
+        $period = FiscalPeriod::getPeriodForDate($this->entry_date) ?? $this->fiscalPeriod;
         FiscalPeriod::assertOpenFor($this->entry_date, 'error', $period);
         $this->fiscal_period_id = $period->id;
 
@@ -206,6 +207,11 @@ class JournalEntry extends Model
                 'posted_by' => $userId,
                 'posted_at' => now(),
             ]);
+
+            if ($this->fiscalPeriod()->first()?->isClosed()) {
+                \App\Models\AuditLog::log(self::class, $this->id, 'posted_in_closed_period', $userId, null, ['fiscal_period_id' => $this->fiscal_period_id],
+                    "ترحيل القيد {$this->entry_number} في فترة مغلقة");
+            }
         });
 
         return true;
@@ -239,6 +245,7 @@ class JournalEntry extends Model
                 'notes' => 'عكس: '.$line->notes,
                 'line_order' => $line->line_order,
                 'cost_center_id' => $line->cost_center_id,
+                'analysis_id' => $line->analysis_id,
                 'supplier_id' => $line->supplier_id,
             ]);
         }
@@ -294,7 +301,7 @@ class JournalEntry extends Model
             }
 
             // Check if period is closed
-            if ($entry->fiscalPeriod && $entry->fiscalPeriod->isClosed()) {
+            if ($entry->fiscalPeriod && $entry->fiscalPeriod->isLocked()) {
                 throw new \Exception('لا يمكن حذف قيود فترة مغلقة');
             }
         });

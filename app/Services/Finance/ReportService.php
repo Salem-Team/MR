@@ -4,6 +4,7 @@ namespace App\Services\Finance;
 
 use App\Models\Client;
 use App\Models\Finance\AccountBalance;
+use App\Models\Finance\AccountAnalysis;
 use App\Models\Finance\ChartOfAccount;
 use App\Models\Finance\CreditNote;
 use App\Models\Finance\Expense;
@@ -667,14 +668,18 @@ class ReportService
         int $accountId,
         ?FiscalPeriod $period = null,
         ?Carbon $startDate = null,
-        ?Carbon $endDate = null
+        ?Carbon $endDate = null,
+        ?int $analysisId = null
     ): array {
         $account = $this->chartOfAccountsQuery()->whereKey($accountId)->first();
         if (! $account) {
             throw new \InvalidArgumentException('الحساب غير موجود.');
         }
 
-        $period = $period ?? FiscalPeriod::getCurrentPeriod();
+        // الفترة الحالية افتراضية فقط عند عدم تحديد نطاق تاريخ
+        if (! $period && ! ($startDate && $endDate)) {
+            $period = FiscalPeriod::getCurrentPeriod();
+        }
         if ($period) {
             $startDate = $period->start_date;
             $endDate = $period->end_date;
@@ -683,10 +688,22 @@ class ReportService
             throw new \Exception('يجب تحديد فترة محاسبية أو نطاق تاريخ');
         }
 
-        $lines = JournalEntryLine::where('account_id', $accountId)
+        // التحليل العام يشمل ما تحته من تحليل خاص
+        $analysis = $analysisId
+            ? AccountAnalysis::with('parent')->where('account_id', $accountId)->findOrFail($analysisId)
+            : null;
+        $analysisIds = $analysis
+            ? AccountAnalysis::where('parent_id', $analysis->id)->pluck('id')->push($analysis->id)->all()
+            : null;
+        $accountLines = fn () => JournalEntryLine::where('account_id', $accountId)
+            ->when($analysisIds, fn ($q) => $q->whereIn('analysis_id', $analysisIds));
+
+        $lines = $accountLines()
             ->whereHas('journalEntry', function ($query) use ($startDate, $endDate) {
+                // مقارنة بالتاريخ فقط حتى لا يسقط يوم البداية
                 $query->where('status', 'posted')
-                    ->whereBetween('entry_date', [$startDate, $endDate]);
+                    ->whereDate('entry_date', '>=', $startDate->toDateString())
+                    ->whereDate('entry_date', '<=', $endDate->toDateString());
                 $this->constrainJournalEntryRelationForReport($query);
             })
             ->with('journalEntry')
@@ -696,11 +713,20 @@ class ReportService
             })
             ->values();
 
-        $openingBalance = $this->getAccountBalanceAsOf(
-            $account,
-            $startDate->copy()->subDay(),
-            Carbon::create(2000, 1, 1)
-        );
+        if ($analysis) {
+            // رصيد الحساب الافتتاحي غير موزع على التحليلات: يُحسب من قيود التحليل السابقة فقط
+            $before = $accountLines()->whereHas('journalEntry', function ($query) use ($startDate) {
+                $query->where('status', 'posted')->whereDate('entry_date', '<', $startDate->toDateString());
+                $this->constrainJournalEntryRelationForReport($query);
+            });
+            $openingBalance = $this->journalLineNetAmount($account, (float) (clone $before)->sum('debit_amount'), (float) (clone $before)->sum('credit_amount'));
+        } else {
+            $openingBalance = $this->getAccountBalanceAsOf(
+                $account,
+                $startDate->copy()->subDay(),
+                Carbon::create(2000, 1, 1)
+            );
+        }
 
         $runningBalance = $openingBalance;
         $entries = [];
@@ -734,6 +760,7 @@ class ReportService
                 'account_type' => $account->account_type,
                 'normal_balance' => $account->normal_balance,
             ],
+            'analysis_label' => $analysis?->label,
             'period' => $period,
             'start_date' => $startDate->toDateString(),
             'end_date' => $endDate->toDateString(),

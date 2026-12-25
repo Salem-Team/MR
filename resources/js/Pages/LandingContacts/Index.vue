@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import CrmPagination from '@/components/crm/CrmPagination.vue'
 import { computed } from 'vue'
 import { Head, Link, router } from '@inertiajs/vue3'
 import AppCrudActions from '@/components/AppCrudActions.vue'
@@ -137,10 +138,9 @@ function toDialLink(phone: string | null): string | null {
       </VTable>
       <VDivider />
       <VCardActions v-if="lastPage > 1" class="justify-center pa-4">
-        <VPagination
+        <CrmPagination
           :model-value="currentPage"
           :length="lastPage"
-          :total-visible="7"
           @update:model-value="(v: number) => visitPage(`/landing/contacts?page=${v}`)"
         />
       </VCardActions>

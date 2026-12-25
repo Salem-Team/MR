@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import AccountAnalysisSelect from '@/components/finance/AccountAnalysisSelect.vue'
 import { computed, ref } from 'vue'
 import { Head, router, useForm, usePage } from '@inertiajs/vue3'
 import AppPageHeader from '@/components/AppPageHeader.vue'
@@ -11,6 +12,8 @@ import { paymentMethodLabel } from '@/constants/paymentMethods'
 
 const props = defineProps<{
   costCenters?: Array<{ id: number; code: string; name: string; project_id: number | null }>
+  accounts?: Array<{ id: number; account_code: string; account_name: string }>
+  analyses?: Array<{ id: number; account_id: number; label: string }>
   custody: {
     id: number
     employee_id?: number
@@ -387,6 +390,8 @@ const expenseForm = useForm({
   description: '',
   expense_date: new Date().toLocaleDateString('en-CA'),
   cost_center_id: null as number | null,
+  account_id: null as number | null,
+  analysis_id: null as number | null,
   notes: '',
   payment_method: null as string | null,
   documents: null as File[] | File | null,
@@ -412,6 +417,8 @@ const editExpenseForm = useForm({
   description: '',
   expense_date: '',
   notes: '',
+  account_id: null as number | null,
+  analysis_id: null as number | null,
 })
 const typeLabel = (type: string) => (type === 'fees' ? 'رسوم' : 'أتعاب / مصروفات')
 
@@ -439,6 +446,8 @@ function addExpense() {
   if (expenseForm.notes) formData.set('notes', expenseForm.notes)
   if (expenseForm.payment_method) formData.set('payment_method', expenseForm.payment_method)
   if (expenseForm.cost_center_id) formData.set('cost_center_id', String(expenseForm.cost_center_id))
+  if (expenseForm.account_id) formData.set('account_id', String(expenseForm.account_id))
+  if (expenseForm.analysis_id) formData.set('analysis_id', String(expenseForm.analysis_id))
 
   // حقول الفاتورة الحكومية
   formData.set('create_gov_invoice', expenseForm.create_gov_invoice ? '1' : '0')
@@ -498,6 +507,8 @@ function openEditExpense(expense: any) {
   editExpenseForm.description = expense.description ?? ''
   editExpenseForm.expense_date = expense.expense_date ?? ''
   editExpenseForm.notes = expense.notes ?? ''
+  editExpenseForm.account_id = expense.account_id ?? null
+  editExpenseForm.analysis_id = expense.analysis_id ?? null
   showEditExpenseDialog.value = true
 }
 
@@ -520,6 +531,8 @@ function updateExpense() {
     description: editExpenseForm.description,
     expense_date: editExpenseForm.expense_date,
     notes: editExpenseForm.notes,
+    account_id: editExpenseForm.account_id,
+    analysis_id: editExpenseForm.analysis_id,
   }
   editExpenseForm.transform(() => payload).put(`/custodies/${props.custody.id}/expenses/${editingExpenseId.value}`, {
     preserveScroll: true,
@@ -1021,6 +1034,12 @@ async function closeCustody() {
                 </td>
                 <td>
                   {{ row.expense.description }}
+                  <div
+                    v-if="row.expense.analysis_label"
+                    class="text-caption text-medium-emphasis"
+                  >
+                    {{ row.expense.analysis_label }}
+                  </div>
                   <div v-if="expenseStatus[row.expense.status]">
                     <VChip :color="expenseStatus[row.expense.status].color" variant="tonal" size="x-small">
                       {{ expenseStatus[row.expense.status].label }}
@@ -1198,6 +1217,24 @@ async function closeCustody() {
             </VCol>
             <VCol cols="12">
               <AppTextField v-model="expenseForm.description" label="الوصف *" placeholder="مثال: رسوم استشارة، مواصلات، إلخ" />
+            </VCol>
+            <VCol cols="12" md="6">
+              <AppSelect
+                v-model="expenseForm.account_id"
+                :items="(accounts ?? []).map(a => ({ title: `${a.account_code} - ${a.account_name}`, value: a.id }))"
+                label="حساب المصروف (اختياري)"
+                clearable
+                :error-messages="expenseForm.errors.account_id"
+                @update:model-value="expenseForm.analysis_id = null"
+              />
+            </VCol>
+            <VCol cols="12" md="6">
+              <AccountAnalysisSelect
+                v-model="expenseForm.analysis_id"
+                :account-id="expenseForm.account_id"
+                :analyses="analyses"
+                :error-messages="expenseForm.errors.analysis_id"
+              />
             </VCol>
             <VCol cols="12" md="6">
               <PaymentMethodSelect v-model="expenseForm.payment_method" clearable />
@@ -1424,6 +1461,24 @@ async function closeCustody() {
                 v-model="editExpenseForm.description"
                 label="الوصف *"
                 placeholder="مثال: رسوم استشارة، مواصلات، إلخ"
+              />
+            </VCol>
+            <VCol cols="12" md="6">
+              <AppSelect
+                v-model="editExpenseForm.account_id"
+                :items="(accounts ?? []).map(a => ({ title: `${a.account_code} - ${a.account_name}`, value: a.id }))"
+                label="حساب المصروف (اختياري)"
+                clearable
+                :error-messages="editExpenseForm.errors.account_id"
+                @update:model-value="editExpenseForm.analysis_id = null"
+              />
+            </VCol>
+            <VCol cols="12" md="6">
+              <AccountAnalysisSelect
+                v-model="editExpenseForm.analysis_id"
+                :account-id="editExpenseForm.account_id"
+                :analyses="analyses"
+                :error-messages="editExpenseForm.errors.analysis_id"
               />
             </VCol>
             <VCol cols="12">

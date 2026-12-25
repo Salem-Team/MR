@@ -12,7 +12,8 @@ const props = defineProps<{
   stats: Record<string, number>
   categories: string[]
   users: Array<{ id: number; name: string; email: string }>
-  filters: { search?: string; status?: string; category?: string }
+  places: Record<string, string>
+  filters: { search?: string; status?: string; category?: string; place?: string }
 }>()
 
 const { hasPermission } = usePermission()
@@ -22,6 +23,7 @@ const page = usePage()
 const search = ref(props.filters?.search || '')
 const statusFilter = ref(props.filters?.status || '')
 const categoryFilter = ref(props.filters?.category || '')
+const placeFilter = ref(props.filters?.place || '')
 const currentPage = ref((props.assets?.current_page || 1) - 1)
 const itemsPerPage = ref(props.assets?.per_page || 15)
 
@@ -58,6 +60,7 @@ const assetHeaders = [
   { title: 'تاريخ الشراء', key: 'created_at', width: '130px' },
   { title: 'التصنيف', key: 'category', width: '160px' },
   { title: 'الموظف الحالي / الموقع', key: 'assignee_location' },
+  { title: 'مكان الأصل', key: 'place', width: '140px' },
   { title: 'الحالة', key: 'status', width: '120px' },
   { title: 'الإجراءات', key: 'actions', sortable: false, width: '80px', align: 'center' as const },
 ]
@@ -116,6 +119,7 @@ function applyFilters(pageNum = 1) {
     search: search.value || undefined,
     status: statusFilter.value || undefined,
     category: categoryFilter.value || undefined,
+    place: placeFilter.value || undefined,
     page: pageNum,
     per_page: itemsPerPage.value,
   }, { preserveState: true, preserveScroll: true })
@@ -125,6 +129,7 @@ function resetFilters() {
   search.value = ''
   statusFilter.value = ''
   categoryFilter.value = ''
+  placeFilter.value = ''
   applyFilters(1)
 }
 
@@ -150,9 +155,9 @@ function selectKpi(key: string) {
 }
 
 function updateOptions(options: { page: number; itemsPerPage: number }) {
-  currentPage.value = options.page
+  currentPage.value = options.page - 1
   itemsPerPage.value = options.itemsPerPage
-  applyFilters(options.page + 1)
+  applyFilters(options.page)
 }
 
 function getStatusColor(status: string) {
@@ -216,7 +221,7 @@ async function deleteAsset(id: number) {
 }
 
 const hasAssetsFilters = computed(() =>
-  !!(String(search.value || '').trim() || statusFilter.value || categoryFilter.value),
+  !!(String(search.value || '').trim() || statusFilter.value || categoryFilter.value || placeFilter.value),
 )
 
 const emptyAssetsDescription = computed(() =>
@@ -301,6 +306,15 @@ function assigneeLocation(item: any) {
             hide-details
             @update:model-value="applyFilters(1)"
           />
+          <AppSelect
+            v-model="placeFilter"
+            :items="[{ title: 'كل الأماكن', value: '' }, ...Object.entries(places).map(([value, title]) => ({ title, value }))]"
+            class="assets-table-card__filter"
+            placeholder="مكان الأصل"
+            density="compact"
+            hide-details
+            @update:model-value="applyFilters(1)"
+          />
           <VBtn
             v-if="hasAssetsFilters"
             variant="outlined"
@@ -364,7 +378,7 @@ function assigneeLocation(item: any) {
         </div>
 
         <VDataTableServer v-mobile-cards
-          v-model:page="currentPage"
+          :page="currentPage + 1" @update:page="(v: number) => currentPage = v - 1"
           v-model:items-per-page="itemsPerPage"
           :headers="assetHeaders"
           :items="assets?.data || []"
@@ -414,6 +428,10 @@ function assigneeLocation(item: any) {
 
           <template #item.assignee_location="{ item }">
             <span class="text-body-2">{{ assigneeLocation(item) }}</span>
+          </template>
+
+          <template #item.place="{ item }">
+            <span class="text-body-2">{{ item.place ? places[item.place] : '—' }}</span>
           </template>
 
           <template #item.status="{ item }">

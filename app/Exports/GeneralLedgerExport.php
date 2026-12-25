@@ -18,7 +18,8 @@ class GeneralLedgerExport implements FromArray, WithColumnWidths, WithEvents, Wi
 
     public function array(): array
     {
-        $rows = [['', '', 'الرصيد الافتتاحي', '', '', (float) ($this->data['opening_balance'] ?? 0)]];
+        $rows = empty($this->data['analysis_label']) ? [] : [['', '', 'التحليل: '.$this->data['analysis_label']]];
+        $rows[] = ['', '', 'الرصيد الافتتاحي', '', '', (float) ($this->data['opening_balance'] ?? 0)];
         foreach ($this->data['entries'] ?? [] as $entry) {
             $rows[] = [
                 $entry['date'] ?? '',

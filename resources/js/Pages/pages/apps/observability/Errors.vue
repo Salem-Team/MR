@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import CrmPagination from '@/components/crm/CrmPagination.vue'
 import { Head, router, useForm } from '@inertiajs/vue3'
 import { ref, watch } from 'vue'
 import { formatDateTime } from '@/utils/date'
@@ -166,12 +167,11 @@ function severityColor(s: string) {
             </VTable>
           </div>
 
-          <VPagination
+          <CrmPagination
             v-if="errors.last_page > 1"
             class="mt-4"
             :model-value="errors.current_page"
             :length="errors.last_page"
-            :total-visible="7"
             @update:model-value="(p: number) => router.get('/observability/errors', { ...filters, page: p }, { preserveState: true })"
           />
         </VCardText>

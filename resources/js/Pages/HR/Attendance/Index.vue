@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import CrmPagination from '@/components/crm/CrmPagination.vue'
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { Head, router, usePage } from '@inertiajs/vue3'
 import { useDebounceFn } from '@vueuse/core'
@@ -105,9 +106,9 @@ function applyFilters(opts?: { page?: number; per_page?: number }) {
 const debouncedApplyFilters = useDebounceFn(applyFilters, 400)
 
 function updateOptions(options: any) {
-  page.value = options.page
+  page.value = options.page - 1
   itemsPerPage.value = options.itemsPerPage
-  applyFilters({ page: options.page, per_page: options.itemsPerPage })
+  applyFilters({ page: options.page - 1, per_page: options.itemsPerPage })
 }
 
 watch([search, selectedStatus, selectedEmployee, dateFrom, dateTo], () => {
@@ -795,11 +796,9 @@ function sessionDurationSeconds(log: TodayLogItem): number | null {
               </VCardText>
             </VCard>
             <div v-if="attendanceTotalPages > 1" class="d-flex justify-center pb-2">
-              <VPagination
+              <CrmPagination
                 :model-value="page + 1"
                 :length="attendanceTotalPages"
-                rounded
-                density="comfortable"
                 @update:model-value="setAttendancePageFromPagination"
               />
             </div>
@@ -833,7 +832,7 @@ function sessionDurationSeconds(log: TodayLogItem): number | null {
         <div class="attendance-desktop-table">
           <VDataTableServer
             v-model:items-per-page="itemsPerPage"
-            v-model:page="page"
+            :page="page + 1" @update:page="(v: number) => page = v - 1"
             :headers="headers"
             :items="attendancesList"
             :items-length="totalAttendances"

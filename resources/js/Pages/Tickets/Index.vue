@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import CrmPagination from '@/components/crm/CrmPagination.vue'
 import { useBreakpoints, watchDebounced } from '@vueuse/core'
 import { computed, ref, watch } from 'vue'
 import { Head, Link, router } from '@inertiajs/vue3'
@@ -677,10 +678,9 @@ function exportTicketsCsv() {
               v-if="tickets.links && tickets.links.length > 3"
               class="d-flex justify-center mt-4"
             >
-              <VPagination
+              <CrmPagination
                 :model-value="tickets.current_page"
                 :length="tickets.last_page"
-                rounded="circle"
                 @update:model-value="goToTicketsPage"
               />
             </div>
