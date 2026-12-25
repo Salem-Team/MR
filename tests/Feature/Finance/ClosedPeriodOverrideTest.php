@@ -98,10 +98,12 @@ class ClosedPeriodOverrideTest extends TestCase
         $base = ['finance.dashboard.view', 'finance.fiscal_periods.view', 'finance.fiscal_periods.edit'];
 
         $this->actingWith(...$base);
+        $this->get("/finance/fiscal-periods/{$period->id}")->assertInertia(fn ($page) => $page->where('can.reopen', false));
         $this->postJson($url)->assertForbidden();
         $this->assertSame('Closed', $period->fresh()->status);
 
         $this->actingWith('finance.fiscal_periods.post_closed', ...$base);
+        $this->get("/finance/fiscal-periods/{$period->id}")->assertInertia(fn ($page) => $page->where('can.reopen', true));
         $this->post($url)->assertSessionHasNoErrors();
         $this->assertSame('Open', $period->fresh()->status);
     }

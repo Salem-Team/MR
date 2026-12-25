@@ -135,6 +135,11 @@ class FiscalPeriodController extends Controller
                 'closed_by' => $fiscalPeriod->closedBy ? ['name' => $fiscalPeriod->closedBy->name] : null,
             ],
             'stats' => $stats,
+            'can' => [
+                'close' => auth()->user()->can('finance.fiscal_periods.close'),
+                'edit' => auth()->user()->can('finance.fiscal_periods.edit'),
+                'reopen' => auth()->user()->can('finance.fiscal_periods.post_closed'),
+            ],
         ]);
     }
 

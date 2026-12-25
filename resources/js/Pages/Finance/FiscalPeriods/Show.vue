@@ -28,6 +28,7 @@ const props = defineProps<{
     total_expenses: number
     total_payments: number
   }
+  can: { close: boolean; edit: boolean; reopen: boolean }
 }>()
 const layoutStore = useLayoutConfigStore()
 const { showConfirm } = useDialog()
@@ -66,6 +67,16 @@ function closePeriod() {
     }
   })
 }
+
+function reopenPeriod() {
+  showConfirm({ title: 'إعادة فتح الفترة', message: 'بعد إعادة الفتح هيقدر أي مستخدم يسجل ويعدل في هذه الفترة. هل أنت متأكد؟', confirmText: 'إعادة فتح', variant: 'warning' }).then((ok) => {
+    if (ok) {
+      router.post(`/finance/fiscal-periods/${props.period.id}/reopen`, {}, {
+        preserveScroll: true,
+      })
+    }
+  })
+}
 </script>
 
 <template>
@@ -97,7 +108,7 @@ function closePeriod() {
             </div>
             <div class="d-flex gap-2">
               <VBtn
-                v-if="period.status === 'Open'"
+                v-if="period.status === 'Open' && can.close"
                 color="error"
                 prepend-icon="tabler-lock"
                 @click="closePeriod"
@@ -105,12 +116,20 @@ function closePeriod() {
                 إغلاق الفترة
               </VBtn>
               <VBtn
-                v-if="period.status === 'Open'"
+                v-if="period.status === 'Open' && can.edit"
                 color="primary"
                 prepend-icon="tabler-edit"
                 @click="$inertia.visit(`/finance/fiscal-periods/${period.id}/edit`)"
               >
                 تعديل
+              </VBtn>
+              <VBtn
+                v-if="period.status === 'Closed' && can.reopen"
+                color="warning"
+                prepend-icon="tabler-lock-open"
+                @click="reopenPeriod"
+              >
+                إعادة فتح الفترة
               </VBtn>
               <VBtn
                 variant="text"
