@@ -16,6 +16,8 @@ use Inertia\Inertia;
 
 class AccountAnalysisController extends Controller
 {
+    private const BOQ_PARENT = 'تكلفة أعمال المقايسة';
+
     public function store(Request $request, ChartOfAccount $chartOfAccount)
     {
         $this->authorize('finance.chart_of_accounts.edit');
@@ -49,30 +51,87 @@ class AccountAnalysisController extends Controller
         $this->authorize('finance.chart_of_accounts.edit');
         $data = $request->validateForm(['trade' => ['required', Rule::in(self::boqTrades())]]);
 
+        $added = DB::transaction(fn () => $this->addBoqAnalyses($chartOfAccount, $data['trade']));
+
+        return back()->with('success', $added ? "تم إضافة {$added} تحليل من المقايسة" : 'بنود هذا الحساب مضافة من قبل');
+    }
+
+    /** حساب مصروفات لكل حساب في دليل المقايسة بتحليلاته؛ الموجود بنفس الاسم يُستخدم ولا يتكرر. */
+    public function createBoqAccounts(Request $request)
+    {
+        $this->authorize('finance.chart_of_accounts.create');
+        $this->authorize('finance.chart_of_accounts.edit');
+        $tenantId = $request->user()->tenant_id;
+
+        [$accounts, $analyses] = DB::transaction(function () use ($tenantId) {
+            $existing = ChartOfAccount::where('account_type', 'expenses')
+                ->where(fn ($q) => $q->where('tenant_id', $tenantId)->orWhereNull('tenant_id'))
+                ->get()->keyBy(fn ($a) => self::nameKey($a->account_name));
+            // رمز الحساب فريد على مستوى القاعدة كلها
+            $used = ChartOfAccount::withoutGlobalScopes()->pluck('account_code')->flip();
+            $code = 5700;
+            $create = function (string $name, array $extra = []) use (&$code, $used, $tenantId) {
+                while ($used->has((string) $code)) {
+                    $code++;
+                }
+
+                return ChartOfAccount::create($extra + [
+                    'tenant_id' => $tenantId, 'account_code' => (string) $code++, 'account_name' => $name,
+                    'account_type' => 'expenses', 'normal_balance' => 'Debit', 'is_active' => true,
+                    'opening_balance' => 0, 'current_balance' => 0, 'accepts_costs' => true,
+                    'activity_type' => 'operating', 'statement_impact' => 'income_statement',
+                ]);
+            };
+
+            $parent = null;
+            $accounts = $analyses = 0;
+            foreach (self::boqTrades() as $trade) {
+                $account = $existing->get(self::nameKey($trade));
+                if (! $account) {
+                    $parent ??= $existing->get(self::nameKey(self::BOQ_PARENT)) ?? $create(self::BOQ_PARENT, ['level' => 1]);
+                    $account = $create($trade, ['parent_account_id' => $parent->id, 'level' => 2]);
+                    $existing->put(self::nameKey($trade), $account);
+                    $accounts++;
+                }
+                $analyses += $this->addBoqAnalyses($account, $trade);
+            }
+
+            return [$accounts, $analyses];
+        });
+
+        return back()->with('success', $accounts || $analyses
+            ? "تم إنشاء {$accounts} حساب و{$analyses} تحليل من المقايسة"
+            : 'حسابات المقايسة موجودة من قبل');
+    }
+
+    private function addBoqAnalyses(ChartOfAccount $account, string $trade): int
+    {
         $items = collect(BoqAccountGuide::trades())
-            ->filter(fn ($t) => Str::squish($t['trade']) === $data['trade'])
+            ->filter(fn ($t) => Str::squish($t['trade']) === $trade)
             ->flatMap(fn ($t) => $t['items'])
             ->map(fn ($name) => Str::limit(Str::squish($name), 150, ''))->filter()->unique();
         $types = collect(BoqAccountGuide::expenseTypes())->map(fn ($name) => Str::limit(Str::squish($name), 150, ''))->unique();
 
-        $added = DB::transaction(function () use ($chartOfAccount, $items, $types) {
-            $add = fn (string $name, ?int $parentId) => AccountAnalysis::firstOrCreate(
-                ['account_id' => $chartOfAccount->id, 'parent_id' => $parentId, 'name' => $name],
-                ['tenant_id' => $chartOfAccount->tenant_id],
-            );
-            $count = 0;
-            foreach ($items as $item) {
-                $general = $add($item, null);
-                $count += (int) $general->wasRecentlyCreated;
-                foreach ($types as $type) {
-                    $count += (int) $add($type, $general->id)->wasRecentlyCreated;
-                }
+        $add = fn (string $name, ?int $parentId) => AccountAnalysis::firstOrCreate(
+            ['account_id' => $account->id, 'parent_id' => $parentId, 'name' => $name],
+            ['tenant_id' => $account->tenant_id],
+        );
+        $count = 0;
+        foreach ($items as $item) {
+            $general = $add($item, null);
+            $count += (int) $general->wasRecentlyCreated;
+            foreach ($types as $type) {
+                $count += (int) $add($type, $general->id)->wasRecentlyCreated;
             }
+        }
 
-            return $count;
-        });
+        return $count;
+    }
 
-        return back()->with('success', $added ? "تم إضافة {$added} تحليل من المقايسة" : 'بنود هذا الحساب مضافة من قبل');
+    /** أعمال/اعمال والهمزات و«ال» تُكتب بأكثر من شكل. */
+    private static function nameKey(string $name): string
+    {
+        return preg_replace(['/^اعمال /u', '/^ال/u'], '', str_replace(['أ', 'إ', 'آ'], 'ا', Str::squish($name)));
     }
 
     public function destroy(ChartOfAccount $chartOfAccount, AccountAnalysis $analysis)

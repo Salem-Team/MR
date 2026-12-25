@@ -1303,6 +1303,8 @@ Route::middleware(['auth:web', 'ensure.user.active'])->group(function () {
 
             Route::resource('chart-of-accounts', App\Http\Controllers\Finance\ChartOfAccountController::class)
                 ->middleware('can:finance.chart_of_accounts.view');
+            Route::post('chart-of-accounts/boq-accounts', [App\Http\Controllers\Finance\AccountAnalysisController::class, 'createBoqAccounts'])
+                ->name('chart-of-accounts.boq-accounts')->middleware('can:finance.chart_of_accounts.create');
             Route::post('chart-of-accounts/{chartOfAccount}/analyses', [App\Http\Controllers\Finance\AccountAnalysisController::class, 'store'])
                 ->name('chart-of-accounts.analyses.store')->middleware('can:finance.chart_of_accounts.edit');
             Route::post('chart-of-accounts/{chartOfAccount}/analyses/from-boq', [App\Http\Controllers\Finance\AccountAnalysisController::class, 'importFromBoq'])

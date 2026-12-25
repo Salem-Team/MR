@@ -188,4 +188,24 @@ class AccountAnalysisTest extends TestCase
         $this->assertCount(7, $generals);
         $this->assertSame(35, AccountAnalysis::where('account_id', $account->id)->whereNotNull('parent_id')->count());
     }
+
+    #[Test]
+    public function boq_accounts_are_created_once_and_an_existing_name_is_reused(): void
+    {
+        $existing = ChartOfAccount::where('account_type', 'expenses')->firstOrFail();
+        $existing->update(['account_name' => 'أعمال السباكة و العزل']);
+        $before = ChartOfAccount::count();
+        $trades = count(\App\Http\Controllers\Finance\AccountAnalysisController::boqTrades());
+
+        $this->post('/finance/chart-of-accounts/boq-accounts')->assertSessionHasNoErrors()->assertRedirect();
+
+        // حساب لكل حساب مقايسة (ما عدا الموجود) + الحساب الأب
+        $this->assertSame($before + $trades, ChartOfAccount::count());
+        $this->assertSame(7, AccountAnalysis::where('account_id', $existing->id)->whereNull('parent_id')->count());
+        $analyses = AccountAnalysis::count();
+
+        $this->post('/finance/chart-of-accounts/boq-accounts')->assertSessionHasNoErrors();
+        $this->assertSame($before + $trades, ChartOfAccount::count());
+        $this->assertSame($analyses, AccountAnalysis::count());
+    }
 }

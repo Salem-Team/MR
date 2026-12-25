@@ -9,6 +9,7 @@ import { useDialog } from '@/composables/useDialog'
 import { activityTypeOptions, analysisTypeOptions, attributeLabel, costCenterPolicyOptions, statementImpactOptions } from '@/utils/accountAttributes'
 
 const props = defineProps<{
+  boqTradesCount: number
   accounts: any
   accountTree: any[]
   stats: {
@@ -45,7 +46,7 @@ const { canCreate, canEdit, canDelete } = useCrudCan(
   },
   () => (props as { can?: { create?: boolean; edit?: boolean; delete?: boolean } }).can,
 )
-const { showConfirmDelete } = useDialog()
+const { showConfirm, showConfirmDelete } = useDialog()
 
 const layoutBp = useBreakpoints({ nav: 920 })
 const showMobileCards = layoutBp.smaller('nav')
@@ -205,6 +206,19 @@ const emptyCoaDescription = computed(() =>
     ? 'لا توجد حسابات تطابق البحث أو نوع الحساب أو الحالة. جرّب مسح المرشحات.'
     : 'لا توجد حسابات في دليل الحسابات بعد. أضف الحسابات الأساسية لبدء القيود والتقارير المالية.',
 )
+
+const creatingBoq = ref(false)
+
+async function createBoqAccounts() {
+  const message = `سيتم إنشاء حساب مصروفات لكل حساب في دليل المقايسة (${props.boqTradesCount}) بتحليلاته. الحساب الموجود بنفس الاسم لن يتكرر. متابعة؟`
+  if (!await showConfirm(message))
+    return
+  router.post('/finance/chart-of-accounts/boq-accounts', {}, {
+    preserveScroll: true,
+    onStart: () => creatingBoq.value = true,
+    onFinish: () => creatingBoq.value = false,
+  })
+}
 </script>
 
 <template>
@@ -342,14 +356,25 @@ const emptyCoaDescription = computed(() =>
         <VCard>
           <VCardTitle class="d-flex align-center justify-space-between">
             <span>دليل الحسابات</span>
-            <VBtn
-              v-if="canCreate"
-              color="primary"
-              prepend-icon="tabler-plus"
-              @click="$inertia.visit('/finance/chart-of-accounts/create')"
-            >
-              إضافة حساب
-            </VBtn>
+            <div class="d-flex flex-wrap gap-2">
+              <VBtn
+                v-if="canCreate && boqTradesCount"
+                variant="tonal"
+                prepend-icon="tabler-download"
+                :loading="creatingBoq"
+                @click="createBoqAccounts"
+              >
+                إنشاء حسابات المقايسة
+              </VBtn>
+              <VBtn
+                v-if="canCreate"
+                color="primary"
+                prepend-icon="tabler-plus"
+                @click="$inertia.visit('/finance/chart-of-accounts/create')"
+              >
+                إضافة حساب
+              </VBtn>
+            </div>
           </VCardTitle>
           <VDivider />
           <VCardText>
