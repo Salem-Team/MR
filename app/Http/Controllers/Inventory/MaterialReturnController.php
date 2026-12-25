@@ -41,7 +41,7 @@ class MaterialReturnController extends Controller
         $clients = Client::query()->whereKey(array_column($products, 'client_id'))->pluck('name', 'id');
         $products = collect($products)->map(fn ($p, $key) => $p + ['key' => $key, 'client' => $clients[$p['client_id']] ?? null])->values();
 
-        $warehouses = Warehouse::withoutGlobalScopes()->where('tenant_id', $request->user()->tenant_id)->where('is_active', true)->orderBy('id')->get(['id', 'name']);
+        $warehouses = Warehouse::withoutGlobalScope('tenant')->where('tenant_id', $request->user()->tenant_id)->where('is_active', true)->orderBy('id')->get(['id', 'name']);
 
         $projects = StockMovementController::accessibleProjects($request->user())->orderBy('name')->get(['id', 'name', 'client_id']);
 
@@ -93,7 +93,7 @@ class MaterialReturnController extends Controller
         return [
             'type' => ['required', 'in:returned,external'],
             'quantity' => ['required', 'integer', 'min:1'],
-            'warehouse_id' => ['nullable', 'required_if:type,returned', 'integer', Rule::exists('warehouses', 'id')->where('tenant_id', $tenantId)->where('is_active', true)],
+            'warehouse_id' => ['nullable', 'required_if:type,returned', 'integer', Rule::exists('warehouses', 'id')->where('tenant_id', $tenantId)->where('is_active', true)->whereNull('deleted_at')],
             'note' => ['nullable', 'string', 'max:1000'],
             'project_id' => ['nullable', 'integer'],
         ];

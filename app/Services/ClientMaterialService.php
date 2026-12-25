@@ -17,7 +17,7 @@ class ClientMaterialService
             'quantity' => ['required', 'numeric', 'gt:0'],
             'unit' => ['required', 'string', 'max:50'],
             'note' => ['nullable', 'string', 'max:1000'],
-            'warehouse_id' => ['nullable', 'integer', Rule::exists('warehouses', 'id')->where('tenant_id', $client->tenant_id)->where('is_active', true)],
+            'warehouse_id' => ['nullable', 'integer', Rule::exists('warehouses', 'id')->where('tenant_id', $client->tenant_id)->where('is_active', true)->whereNull('deleted_at')],
         ])->validate();
 
         // المخزون وحده يحدد المتاح والحالة؛ صنف غير موجود = غير متوفر.

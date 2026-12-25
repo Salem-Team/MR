@@ -33,7 +33,7 @@ class StockCountController extends Controller
     public function store(Request $request)
     {
         $data = $request->validateForm([
-            'warehouse_id' => ['required', 'integer', Rule::exists('warehouses', 'id')->where('tenant_id', $request->user()->tenant_id)],
+            'warehouse_id' => ['required', 'integer', Rule::exists('warehouses', 'id')->where('tenant_id', $request->user()->tenant_id)->whereNull('deleted_at')],
             'count_date' => 'required|date',
             'notes' => 'nullable|string|max:1000',
         ]);

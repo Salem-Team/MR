@@ -138,7 +138,7 @@ class StockMovementController extends Controller
             'type' => 'required|in:in,out,adjustment',
             'item_id' => 'required|exists:inventory_items,id',
             'quantity' => 'required|integer|min:1',
-            'warehouse_id' => 'nullable|exists:warehouses,id',
+            'warehouse_id' => 'nullable|exists:warehouses,id,deleted_at,NULL',
             'client_id' => ['required_if:type,out', 'nullable', 'integer', fn ($a, $v, $fail) => Client::whereKey($v)->exists() ?: $fail('العميل/المشروع غير موجود.')],
             'project_id' => 'nullable|integer',
             'notes' => 'nullable|string',

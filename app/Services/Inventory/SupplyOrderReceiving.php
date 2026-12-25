@@ -40,7 +40,7 @@ class SupplyOrderReceiving
 
             foreach ($order->materials()->get() as $m) {
                 // تدخل مخزن الخامة المختار، وإلا مخزن الاستلام الافتراضي.
-                $warehouse = ($m->warehouse_id ? Warehouse::withoutGlobalScopes()->where('tenant_id', $order->tenant_id)->where('is_active', true)->find($m->warehouse_id) : null)
+                $warehouse = ($m->warehouse_id ? Warehouse::withoutGlobalScope('tenant')->where('tenant_id', $order->tenant_id)->where('is_active', true)->find($m->warehouse_id) : null)
                     ?? ($default ??= $this->warehouse((int) $order->tenant_id));
                 $qty = (int) ceil($m->orderQty()); // المخزون أعداد صحيحة
                 $item = $this->stock->items($m->name, $m->unit, (int) $order->tenant_id, $warehouse->id)->first()
@@ -57,7 +57,7 @@ class SupplyOrderReceiving
 
     private function warehouse(int $tenantId): Warehouse
     {
-        $q = Warehouse::withoutGlobalScopes()->where('tenant_id', $tenantId)->where('is_active', true)->orderBy('id');
+        $q = Warehouse::withoutGlobalScope('tenant')->where('tenant_id', $tenantId)->where('is_active', true)->orderBy('id');
         $id = ModuleSetting::get('inventory.receiving_warehouse_id');
         $w = ($id ? (clone $q)->whereKey($id)->first() : null) ?? $q->first();
 

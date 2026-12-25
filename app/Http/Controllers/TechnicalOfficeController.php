@@ -579,7 +579,7 @@ class TechnicalOfficeController extends Controller
 
     private function warehouseOptions(int $tenantId): \Illuminate\Support\Collection
     {
-        return \App\Models\Warehouse::withoutGlobalScopes()->where('tenant_id', $tenantId)->where('is_active', true)->orderBy('id')->get(['id', 'name']);
+        return \App\Models\Warehouse::withoutGlobalScope('tenant')->where('tenant_id', $tenantId)->where('is_active', true)->orderBy('id')->get(['id', 'name']);
     }
 
     private function guard(Client $client, User $user): void

@@ -63,8 +63,8 @@ class StockTransferController extends Controller
     {
         $validated = $request->validateForm([
             'item_id' => 'required|exists:inventory_items,id',
-            'from_warehouse_id' => 'required|exists:warehouses,id',
-            'to_warehouse_id' => 'required|exists:warehouses,id',
+            'from_warehouse_id' => 'required|exists:warehouses,id,deleted_at,NULL',
+            'to_warehouse_id' => 'required|exists:warehouses,id,deleted_at,NULL',
             'quantity' => 'required|integer|min:1',
             'notes' => 'nullable|string',
         ]);

@@ -353,7 +353,8 @@ class TechnicalOfficeTest extends TestCase
         }
 
         foreach (['/technical-office', "/technical-office/{$c->id}", '/technical-office/shortages'] as $url) {
-            $body = strtolower(json_encode($this->actingAs($me, 'web')->get($url, $this->headers())->assertOk()->json('props'), JSON_UNESCAPED_UNICODE));
+            // auth يحمل أسماء الصلاحيات (price3d) لا أسعاراً
+            $body = strtolower(json_encode(\Illuminate\Support\Arr::except($this->actingAs($me, 'web')->get($url, $this->headers())->assertOk()->json('props'), 'auth'), JSON_UNESCAPED_UNICODE));
             foreach (['price', 'contract', 'invoice', 'payment', 'amount', '"offer"', 'سري', 'سرية'] as $needle) {
                 $this->assertStringNotContainsString($needle, $body, "$url leaks $needle");
             }

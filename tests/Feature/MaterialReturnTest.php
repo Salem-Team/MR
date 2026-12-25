@@ -216,6 +216,15 @@ class MaterialReturnTest extends TestCase
             ->assertJsonPath('props.returns.0.quantity', 2)
             ->assertJsonPath('props.products.0.client_id', $m->client_id);
 
+        // المخزن الممسوح لا يظهر ولا يُقبل
+        $gone = $this->wh();
+        $gone->delete();
+        $listed = $this->actingAs($admin, 'web')
+            ->get('/inventory/returns', ['X-Inertia' => 'true', 'X-Inertia-Version' => 'test', 'X-Requested-With' => 'XMLHttpRequest'])
+            ->json('props.warehouses.*.id');
+        $this->assertNotContains($gone->id, $listed);
+        $this->actingAs($admin, 'web')->postJson('/inventory/returns', ['type' => 'returned', 'warehouse_id' => $gone->id] + $payload)->assertJsonValidationErrors('warehouse_id');
+
         Client::withoutGlobalScopes()->whereKey($m->client_id)->update(['tenant_id' => Tenant::create(['name' => 'آخر', 'slug' => 'o'.uniqid()])->id]);
         $this->actingAs($admin, 'web')->postJson('/inventory/returns', $payload)->assertJsonValidationErrors('client_id');
     }

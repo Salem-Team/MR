@@ -19,7 +19,7 @@ class InventoryStockAvailability implements StockAvailability
     public function items(string $name, ?string $unit, int $tenantId, ?int $warehouseId = null): Collection
     {
         $q = InventoryItem::query()
-            ->whereIn('warehouse_id', Warehouse::withoutGlobalScopes()->where('tenant_id', $tenantId)->where('is_active', true)->select('id'))
+            ->whereIn('warehouse_id', Warehouse::withoutGlobalScope('tenant')->where('tenant_id', $tenantId)->where('is_active', true)->select('id'))
             ->when($warehouseId, fn ($q) => $q->where('warehouse_id', $warehouseId))
             ->orderBy('id');
         $unit === null || trim($unit) === '' ? $q->whereNull('unit') : $q->whereRaw('LOWER(TRIM(unit)) = ?', [self::normalize($unit)]);
@@ -32,7 +32,7 @@ class InventoryStockAvailability implements StockAvailability
     /** أصناف مخازن المستأجر النشطة لاختيار الخامة، مجمّعة بالاسم والوحدة مع المتاح في كل مخزن. */
     public function options(int $tenantId): Collection
     {
-        $names = Warehouse::withoutGlobalScopes()->where('tenant_id', $tenantId)->where('is_active', true)->pluck('name', 'id');
+        $names = Warehouse::withoutGlobalScope('tenant')->where('tenant_id', $tenantId)->where('is_active', true)->pluck('name', 'id');
         $free = fn (Collection $items) => (float) max(0, $items->sum(fn ($i) => max(0, $i->quantity - $i->reserved_quantity)));
 
         return InventoryItem::query()->whereIn('warehouse_id', $names->keys())

@@ -113,7 +113,7 @@ class ReservationService
     /** $lost حجز فقد غطاءه: يُنقل لأصناف مطابقة، وما لا يغطيه المخزون يُسحب من أحدث الخامات أولاً. */
     public function rehome(?int $warehouseId, string $name, ?string $unit, int $lost): void
     {
-        $tenantId = (int) Warehouse::withoutGlobalScopes()->whereKey($warehouseId)->value('tenant_id');
+        $tenantId = (int) Warehouse::withoutGlobalScope('tenant')->whereKey($warehouseId)->value('tenant_id');
         $lost -= $this->reserve($name, $unit, $tenantId, $lost, $warehouseId);
         if ($lost <= 0) {
             return;

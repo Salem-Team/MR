@@ -49,14 +49,20 @@ const assetStatuses: Record<string, { title: string; color: string }> = {
   retired: { title: 'متقاعد', color: 'secondary' },
 }
 
-const figures = computed(() => [
-  { label: 'الكمية المتاحة', value: props.item.quantity - (props.item.reserved ?? 0), low: props.item.is_low_stock },
-  { label: 'الإجمالي', value: props.item.quantity },
-  { label: 'محجوز', value: props.item.reserved ?? 0 },
-  ...(props.item.purchase_price !== undefined
-    ? [{ label: 'سعر الشراء', value: formatCurrency(props.item.purchase_price) }]
-    : []),
-])
+// أرقام الرأس على كل المخازن، مثل جدول التوزيع تحتها
+const figures = computed(() => {
+  const total = props.item.stock.reduce((sum, row) => sum + row.quantity, 0)
+  const reserved = props.item.stock.reduce((sum, row) => sum + row.reserved, 0)
+
+  return [
+    { label: 'الكمية المتاحة', value: total - reserved, low: props.item.is_low_stock },
+    { label: 'الإجمالي', value: total },
+    { label: 'محجوز', value: reserved },
+    ...(props.item.purchase_price !== undefined
+      ? [{ label: 'سعر الشراء', value: formatCurrency(props.item.purchase_price) }]
+      : []),
+  ]
+})
 
 const details = computed(() => [
   { key: 'brand', label: 'العلامة التجارية', value: props.item.brand },

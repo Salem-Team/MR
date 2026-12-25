@@ -77,7 +77,7 @@ function submit() {
             cols="12"
             md="6"
           >
-            <VSelect
+            <VAutocomplete
               v-model="form.client_id"
               :items="clients"
               item-title="name"

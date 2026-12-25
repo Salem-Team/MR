@@ -76,7 +76,7 @@ class DamageRecordController extends Controller
             'quantity' => 'required|integer|min:1',
             'reason' => 'required|in:damage,expired,lost,other',
             'notes' => 'nullable|string',
-            'warehouse_id' => 'nullable|exists:warehouses,id',
+            'warehouse_id' => 'nullable|exists:warehouses,id,deleted_at,NULL',
             'requires_approval' => 'boolean',
         ]);
 
