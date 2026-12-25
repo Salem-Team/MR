@@ -425,6 +425,7 @@ declare global {
   const usePageLeave: typeof import('@vueuse/core')['usePageLeave']
   const useParallax: typeof import('@vueuse/core')['useParallax']
   const useParentElement: typeof import('@vueuse/core')['useParentElement']
+  const usePayBank: typeof import('./resources/js/composables/usePayBank')['usePayBank']
   const usePerformance: typeof import('./resources/js/composables/usePerformance')['usePerformance']
   const usePerformanceObserver: typeof import('@vueuse/core')['usePerformanceObserver']
   const usePermission: typeof import('./resources/js/composables/usePermission')['usePermission']
@@ -977,6 +978,7 @@ declare module 'vue' {
     readonly usePageLeave: UnwrapRef<typeof import('@vueuse/core')['usePageLeave']>
     readonly useParallax: UnwrapRef<typeof import('@vueuse/core')['useParallax']>
     readonly useParentElement: UnwrapRef<typeof import('@vueuse/core')['useParentElement']>
+    readonly usePayBank: UnwrapRef<typeof import('./resources/js/composables/usePayBank')['usePayBank']>
     readonly usePerformance: UnwrapRef<typeof import('./resources/js/composables/usePerformance')['usePerformance']>
     readonly usePerformanceObserver: UnwrapRef<typeof import('@vueuse/core')['usePerformanceObserver']>
     readonly usePermission: UnwrapRef<typeof import('./resources/js/composables/usePermission')['usePermission']>
