@@ -9,6 +9,7 @@
         'رقم الحساب / اسمه' => trim(($v['account_code'] ?? '').' '.($v['account_name'] ?? '')),
         'الحساب البنكي' => $v['bank_account'] ?? null,
         'مركز التكلفة' => $v['cost_center'] ?? null,
+        'التحليل' => $v['analysis'] ?? null,
     ];
 @endphp
 <!DOCTYPE html>

@@ -2,8 +2,11 @@
 
 namespace Tests\Feature\Finance;
 
+use App\Models\Custody;
+use App\Models\CustodyExpense;
 use App\Models\Finance\AccountAnalysis;
 use App\Models\Finance\ChartOfAccount;
+use App\Models\Finance\Expense;
 use App\Models\Finance\FiscalPeriod;
 use App\Models\Finance\JournalEntry;
 use App\Models\Role;
@@ -69,5 +72,38 @@ class AccountAnalysisTest extends TestCase
         // المستخدم في قيد لا يُحذف، ولو عن طريق عامّه
         $this->delete("{$url}/{$general->id}")->assertSessionHasErrors('analysis');
         $this->assertSame(2, AccountAnalysis::count());
+    }
+
+    #[Test]
+    public function expense_and_custody_expense_carry_account_and_analysis_to_the_ledger(): void
+    {
+        $account = ChartOfAccount::where('account_type', 'expenses')->where('account_code', 'not like', '5200%')->firstOrFail();
+        $analysis = AccountAnalysis::create(['tenant_id' => $account->tenant_id, 'account_id' => $account->id, 'name' => 'السباكة']);
+        $other = ChartOfAccount::whereKeyNot($account->id)->firstOrFail();
+
+        $data = [
+            'category' => 'أخرى', 'description' => 'مصروف', 'amount' => 50, 'currency' => 'EGP',
+            'expense_date' => now()->toDateString(), 'status' => 'approved', 'analysis_id' => $analysis->id,
+        ];
+        $this->post('/finance/expenses', $data + ['account_id' => $other->id])->assertSessionHasErrors('analysis_id');
+        $this->post('/finance/expenses', $data + ['account_id' => $account->id])->assertSessionHasNoErrors();
+        $expense = Expense::firstOrFail();
+        $this->assertDatabaseHas('journal_entry_lines', ['account_id' => $account->id, 'analysis_id' => $analysis->id, 'debit_amount' => 50]);
+
+        $custody = Custody::create([
+            'tenant_id' => $account->tenant_id, 'employee_id' => auth()->id(), 'amount' => 500, 'initial_amount' => 500,
+            'status' => Custody::STATUS_APPROVED, 'created_by' => auth()->id(), 'given_at' => now(),
+        ]);
+        $item = CustodyExpense::create([
+            'custody_id' => $custody->id, 'type' => 'expenses', 'expense_category' => 'other', 'amount' => 70,
+            'description' => 'مواسير', 'expense_date' => now()->toDateString(), 'status' => 'pending',
+            'account_id' => $account->id, 'analysis_id' => $analysis->id, 'created_by' => auth()->id(),
+        ]);
+        $this->post("/custodies/{$custody->id}/expenses/{$item->id}/approve")->assertSessionHasNoErrors();
+        $this->assertDatabaseHas('journal_entry_lines', ['account_id' => $account->id, 'analysis_id' => $analysis->id, 'debit_amount' => 70]);
+
+        $this->get("/custodies/{$custody->id}")->assertOk();
+        $this->get("/finance/expenses/{$expense->id}")->assertOk();
+        $this->delete("/finance/chart-of-accounts/{$account->id}/analyses/{$analysis->id}")->assertSessionHasErrors('analysis');
     }
 }

@@ -27,6 +27,8 @@ class CustodyExpense extends Model
         'created_by',
         'government_invoice_id',
         'cost_center_id',
+        'account_id',
+        'analysis_id',
         'status',
         'rejection_reason',
         'approved_by',
@@ -72,6 +74,16 @@ class CustodyExpense extends Model
     public function custody(): BelongsTo
     {
         return $this->belongsTo(Custody::class);
+    }
+
+    public function account(): BelongsTo
+    {
+        return $this->belongsTo(\App\Models\Finance\ChartOfAccount::class, 'account_id');
+    }
+
+    public function analysis(): BelongsTo
+    {
+        return $this->belongsTo(\App\Models\Finance\AccountAnalysis::class);
     }
 
     /**

@@ -39,6 +39,7 @@ class ExpenseController extends Controller
                 ->orderBy('name')
                 ->get(),
             'costCenters' => \App\Models\Finance\CostCenter::options([$costCenterId]),
+            'analyses' => \App\Models\Finance\AccountAnalysis::options(),
         ];
     }
 
@@ -151,7 +152,7 @@ class ExpenseController extends Controller
     public function show(Expense $expense): InertiaResponse
     {
         $this->authorize('finance.expenses.view');
-        $expense->load(['creator:id,name', 'approver:id,name', 'payer:id,name', 'account', 'project', 'costCenter', 'bankAccount']);
+        $expense->load(['creator:id,name', 'approver:id,name', 'payer:id,name', 'account', 'analysis.parent', 'project', 'costCenter', 'bankAccount']);
 
         return Inertia::render('Finance/Expenses/Show', [
             'expense' => [
@@ -172,6 +173,7 @@ class ExpenseController extends Controller
                 'rejection_reason' => $expense->rejection_reason,
                 'paid_at' => $expense->paid_at?->format('Y-m-d H:i'),
                 'account_name' => $expense->account ? $expense->account->account_code.' — '.$expense->account->account_name : null,
+                'analysis_label' => $expense->analysis?->label,
                 'project_name' => $expense->project?->name,
                 'cost_center_name' => $expense->costCenter?->name,
                 'payment_method_label' => $expense->payment_method_label,
@@ -200,6 +202,7 @@ class ExpenseController extends Controller
                 'receipt_file' => $expense->receipt_file,
                 'notes' => $expense->notes,
                 'account_id' => $expense->account_id,
+                'analysis_id' => $expense->analysis_id,
                 'bank_account_id' => $expense->bank_account_id,
                 'payment_method' => $expense->payment_method,
                 'project_id' => $expense->project_id,

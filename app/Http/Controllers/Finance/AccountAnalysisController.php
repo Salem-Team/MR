@@ -5,8 +5,8 @@ namespace App\Http\Controllers\Finance;
 use App\Http\Controllers\Controller;
 use App\Models\Finance\AccountAnalysis;
 use App\Models\Finance\ChartOfAccount;
-use App\Models\Finance\JournalEntryLine;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 
 class AccountAnalysisController extends Controller
 {
@@ -37,8 +37,11 @@ class AccountAnalysisController extends Controller
         abort_unless($analysis->account_id === $chartOfAccount->id, 404);
 
         $ids = AccountAnalysis::where('parent_id', $analysis->id)->pluck('id')->push($analysis->id);
-        if (JournalEntryLine::whereIn('analysis_id', $ids)->exists()) {
-            return back()->withErrors(['analysis' => 'التحليل مستخدم في قيود ولا يمكن حذفه']);
+        // الجداول مباشرة: المحذوف مؤقتاً ما زال يشير للتحليل
+        $used = collect(['journal_entry_lines', 'expenses', 'custody_expenses'])
+            ->contains(fn (string $table) => DB::table($table)->whereIn('analysis_id', $ids)->exists());
+        if ($used) {
+            return back()->withErrors(['analysis' => 'التحليل مستخدم في حركات ولا يمكن حذفه']);
         }
         $analysis->delete();
 

@@ -38,6 +38,7 @@ class Expense extends Model
         'paid_at',
         'fiscal_period_id',
         'account_id', // حساب المصروف من دليل الحسابات
+        'analysis_id',
         'bank_account_id', // الحساب البنكي المستخدم للدفع
         'payment_method', // طريقة الدفع (نقد، تحويل بنكي، إلخ)
         'project_id',
@@ -106,6 +107,11 @@ class Expense extends Model
     public function account(): BelongsTo
     {
         return $this->belongsTo(ChartOfAccount::class, 'account_id');
+    }
+
+    public function analysis(): BelongsTo
+    {
+        return $this->belongsTo(AccountAnalysis::class);
     }
 
     /**
@@ -205,7 +211,7 @@ class Expense extends Model
         $was = in_array($this->getOriginal('status'), self::LEDGER_STATUSES, true);
 
         return $live !== $was
-            || ($live && $this->isDirty(['amount', 'expense_date', 'account_id', 'bank_account_id', 'cost_center_id', 'project_id']));
+            || ($live && $this->isDirty(['amount', 'expense_date', 'account_id', 'analysis_id', 'bank_account_id', 'cost_center_id', 'project_id']));
     }
 
     public static function generateExpenseNumber(): string

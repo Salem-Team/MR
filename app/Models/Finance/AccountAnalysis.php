@@ -18,6 +18,16 @@ class AccountAnalysis extends Model
         return $this->belongsTo(self::class, 'parent_id');
     }
 
+    /** التحليل المختار يجب أن يتبع الحساب المختار. */
+    public static function ruleFor(mixed $accountId): \Closure
+    {
+        return function (string $attribute, mixed $value, \Closure $fail) use ($accountId) {
+            if (! static::whereKey($value)->where('account_id', (int) $accountId)->exists()) {
+                $fail('التحليل المختار لا يتبع الحساب');
+            }
+        };
+    }
+
     /** الاسم كما يظهر في القيد: «العام › الخاص». */
     public function getLabelAttribute(): string
     {
