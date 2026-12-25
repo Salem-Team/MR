@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { usePayBank } from '@/composables/usePayBank'
 import { ref } from 'vue'
 import { Head, router } from '@inertiajs/vue3'
 import DsEmptyState from '@/components/ds/DsEmptyState.vue'
@@ -11,6 +12,7 @@ const props = defineProps<{
     amount: number
     reason: string
     payment_method?: string | null
+    bank_account_id?: number | null
     repayment_type: string
     installment_months: number | null
     monthly_deduction: number | null
@@ -71,6 +73,8 @@ function formatCurrency(amount: number) {
   }).format(amount)
 }
 
+const { banks, needsBank, bankAccountId, payload } = usePayBank(() => props.request.payment_method, () => props.request.bank_account_id)
+
 function openConfirmDialog(type: 'hr' | 'admin' | 'disburse') {
   actionType.value = type
   isApprovalDialogOpen.value = true
@@ -93,7 +97,7 @@ function confirmAction() {
   else if (actionType.value === 'disburse')
     url = `/hr/salary-advance-requests/${props.request.id}/disburse`
 
-  router.post(url, {}, {
+  router.post(url, actionType.value === 'disburse' ? payload() : {}, {
     preserveScroll: true,
     onFinish: () => {
       processing.value = false
@@ -480,12 +484,19 @@ function submitRejection() {
           <p v-if="actionType === 'disburse'" class="text-warning text-caption font-weight-bold">
             سيتم تسجيل صرف المبلغ للموظف وتغيير حالة الطلب
           </p>
+          <AppSelect
+            v-if="actionType === 'disburse' && needsBank"
+            v-model="bankAccountId"
+            :items="banks"
+            label="الحساب البنكي *"
+            class="mt-4 text-start"
+          />
         </VCardText>
         <VCardActions class="pb-6 justify-center gap-4">
           <VBtn variant="tonal" color="secondary" size="large" @click="isApprovalDialogOpen = false">
             إلغاء
           </VBtn>
-          <VBtn color="success" size="large" :loading="processing" @click="confirmAction">
+          <VBtn color="success" size="large" :loading="processing" :disabled="actionType === 'disburse' && needsBank && !bankAccountId" @click="confirmAction">
             نعم، موافق
           </VBtn>
         </VCardActions>

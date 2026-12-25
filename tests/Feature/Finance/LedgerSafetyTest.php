@@ -127,4 +127,35 @@ class LedgerSafetyTest extends TestCase
 
         $this->assertSame((int) $bank->account_id, $this->creditedAccount());
     }
+
+    #[Test]
+    public function an_approved_salary_without_a_bank_can_pick_one_when_paid(): void
+    {
+        $this->bank('1110');
+        $second = $this->bank('1120');
+        $salary = \App\Models\Salary::create([
+            'tenant_id' => $this->tenant, 'user_id' => $this->admin->id, 'year' => now()->year, 'month' => now()->month,
+            'base_salary' => 500, 'net_salary' => 500, 'status' => 'approved', 'payment_method' => 'bank_transfer',
+        ]);
+        $url = route('hr.salaries.mark-as-paid', $salary);
+
+        $this->post($url)->assertSessionHasErrors('ledger');
+        $this->assertSame('approved', $salary->fresh()->status);
+
+        $this->post($url, ['bank_account_id' => $second->id])->assertSessionHasNoErrors();
+        $this->assertSame('paid', $salary->fresh()->status);
+        $this->assertSame((int) $second->account_id, $this->creditedAccount());
+    }
+
+    #[Test]
+    public function paying_a_zero_salary_is_not_blocked(): void
+    {
+        $salary = \App\Models\Salary::create([
+            'tenant_id' => $this->tenant, 'user_id' => $this->admin->id, 'year' => now()->year, 'month' => now()->month,
+            'base_salary' => 0, 'net_salary' => 0, 'status' => 'approved',
+        ]);
+
+        $this->post(route('hr.salaries.mark-as-paid', $salary))->assertSessionHasNoErrors();
+        $this->assertSame('paid', $salary->fresh()->status);
+    }
 }
