@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Finance;
 
 use App\Http\Controllers\Controller;
 use App\Http\Traits\AuthorizesCrud;
+use App\Models\Finance\AccountAnalysis;
 use App\Models\Finance\ChartOfAccount;
 use App\Models\Finance\CostCenter;
 use App\Models\Finance\JournalEntry;
@@ -111,6 +112,7 @@ class JournalEntryController extends Controller
         return Inertia::render('Finance/JournalEntries/Create', [
             'accounts' => $accounts,
             'costCenters' => CostCenter::options(),
+            'analyses' => AccountAnalysis::options(),
             'entryNumber' => JournalEntry::generateEntryNumber(),
             'canLineActions' => $user?->isSuperAdmin() || $user?->can('finance.journal_entries.line_actions'),
         ]);
@@ -133,6 +135,7 @@ class JournalEntryController extends Controller
             'lines.*.credit_amount' => 'nullable|numeric|min:0',
             'lines.*.notes' => 'nullable|string|max:500',
             'lines.*.cost_center_id' => ['nullable', CostCenter::existsRule()],
+            'lines.*.analysis_id' => 'nullable|integer',
             'lines.*.tax_rate' => 'nullable|numeric|min:0|max:100',
             'lines.*.tax_amount' => 'nullable|numeric|min:0',
         ]);
@@ -180,6 +183,7 @@ class JournalEntryController extends Controller
                 'notes' => $line['notes'] ?? '',
                 'line_order' => $index + 1,
                 'cost_center_id' => $line['cost_center_id'] ?? null,
+                'analysis_id' => $line['analysis_id'] ?? null,
                 'tax_rate' => $line['tax_rate'] ?? null,
                 'tax_amount' => $line['tax_amount'] ?? null,
                 'is_tax_line' => $line['is_tax_line'] ?? false,
@@ -204,7 +208,7 @@ class JournalEntryController extends Controller
      */
     public function show(JournalEntry $journalEntry): InertiaResponse
     {
-        $journalEntry->load(['creator', 'poster', 'lines.account', 'lines.costCenter']);
+        $journalEntry->load(['creator', 'poster', 'lines.account', 'lines.costCenter', 'lines.analysis.parent']);
 
         return Inertia::render('Finance/JournalEntries/Show', [
             'entry' => [
@@ -233,6 +237,7 @@ class JournalEntryController extends Controller
                         'debit_amount' => (float) $line->debit_amount,
                         'credit_amount' => (float) $line->credit_amount,
                         'cost_center_name' => $line->costCenter?->name,
+                        'analysis_label' => $line->analysis?->label,
                         'notes' => $line->notes,
                         'line_order' => $line->line_order,
                     ];
@@ -284,6 +289,7 @@ class JournalEntryController extends Controller
                         'notes' => $line->notes,
                         'line_order' => $line->line_order,
                         'cost_center_id' => $line->cost_center_id,
+                        'analysis_id' => $line->analysis_id,
                         'tax_rate' => $line->tax_rate === null ? null : (float) $line->tax_rate,
                         'tax_amount' => $line->tax_amount === null ? null : (float) $line->tax_amount,
                     ];
@@ -291,6 +297,7 @@ class JournalEntryController extends Controller
             ],
             'accounts' => $accounts,
             'costCenters' => CostCenter::options($journalEntry->lines->pluck('cost_center_id')->all()),
+            'analyses' => AccountAnalysis::options(),
             'canLineActions' => $user?->isSuperAdmin() || $user?->can('finance.journal_entries.line_actions'),
         ]);
     }
@@ -321,6 +328,7 @@ class JournalEntryController extends Controller
             'lines.*.credit_amount' => 'nullable|numeric|min:0',
             'lines.*.notes' => 'nullable|string|max:500',
             'lines.*.cost_center_id' => ['nullable', CostCenter::existsRule()],
+            'lines.*.analysis_id' => 'nullable|integer',
             'lines.*.tax_rate' => 'nullable|numeric|min:0|max:100',
             'lines.*.tax_amount' => 'nullable|numeric|min:0',
         ]);
@@ -374,6 +382,7 @@ class JournalEntryController extends Controller
                     'notes' => $lineData['notes'],
                     'line_order' => $index + 1,
                     'cost_center_id' => $lineData['cost_center_id'] ?? null,
+                    'analysis_id' => $lineData['analysis_id'] ?? null,
                     'tax_rate' => $lineData['tax_rate'] ?? null,
                     'tax_amount' => $lineData['tax_amount'] ?? null,
                     'is_tax_line' => $lineData['is_tax_line'] ?? false,

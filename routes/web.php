@@ -1303,6 +1303,10 @@ Route::middleware(['auth:web', 'ensure.user.active'])->group(function () {
 
             Route::resource('chart-of-accounts', App\Http\Controllers\Finance\ChartOfAccountController::class)
                 ->middleware('can:finance.chart_of_accounts.view');
+            Route::post('chart-of-accounts/{chartOfAccount}/analyses', [App\Http\Controllers\Finance\AccountAnalysisController::class, 'store'])
+                ->name('chart-of-accounts.analyses.store')->middleware('can:finance.chart_of_accounts.edit');
+            Route::delete('chart-of-accounts/{chartOfAccount}/analyses/{analysis}', [App\Http\Controllers\Finance\AccountAnalysisController::class, 'destroy'])
+                ->name('chart-of-accounts.analyses.destroy')->middleware('can:finance.chart_of_accounts.edit');
             Route::resource('journal-entries', App\Http\Controllers\Finance\JournalEntryController::class)
                 ->middleware('can:finance.journal_entries.view');
             Route::post('journal-entries/from-transaction', [App\Http\Controllers\Finance\JournalEntryController::class, 'createFromFinanceTransaction'])

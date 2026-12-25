@@ -163,6 +163,7 @@ class ChartOfAccountController extends Controller
         ];
 
         return Inertia::render('Finance/ChartOfAccounts/Show', [
+            'analyses' => \App\Models\Finance\AccountAnalysis::where('account_id', $chartOfAccount->id)->orderBy('name')->get(['id', 'parent_id', 'name']),
             'account' => [
                 'id' => $chartOfAccount->id,
                 'account_code' => $chartOfAccount->account_code,

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import AccountAnalyses from '@/components/finance/AccountAnalyses.vue'
 import { Head, Link, router } from '@inertiajs/vue3'
 import { useLayoutConfigStore } from '@layouts/stores/config'
 import { ContentWidth } from '@layouts/enums'
@@ -9,6 +10,7 @@ import { useDialog } from '@/composables/useDialog'
 import { activityTypeOptions, analysisTypeOptions, attributeLabel, costCenterPolicyOptions, statementImpactOptions } from '@/utils/accountAttributes'
 
 const props = defineProps<{
+  analyses: Array<{ id: number; parent_id: number | null; name: string }>
   account: {
     id: number
     account_code: string
@@ -268,6 +270,15 @@ async function deleteAccount() {
                     {{ account.description }}
                   </VCardText>
                 </VCard>
+              </VCol>
+            </VRow>
+
+            <VRow class="mb-4">
+              <VCol cols="12">
+                <AccountAnalyses
+                  :account-id="account.id"
+                  :analyses="analyses"
+                />
               </VCol>
             </VRow>
 

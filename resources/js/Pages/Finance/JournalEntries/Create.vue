@@ -11,6 +11,7 @@ const props = defineProps<{
   entryNumber: string
   canLineActions?: boolean
   costCenters?: Array<{ id: number; code: string; name: string; project_id: number | null }>
+  analyses?: Array<{ id: number; account_id: number; label: string }>
 }>()
 const { t } = useI18n()
 const { showAlert } = useDialog()
@@ -20,9 +21,9 @@ const form = useForm({
   description: '',
   narration: '',
   lines: [
-    { account_id: null, description: '', debit_amount: 0, credit_amount: 0, notes: '', line_order: 1, cost_center_id: null, tax_rate: null, tax_amount: null },
-    { account_id: null, description: '', debit_amount: 0, credit_amount: 0, notes: '', line_order: 2, cost_center_id: null, tax_rate: null, tax_amount: null },
-  ] as Array<{ account_id: number | null; description: string; debit_amount: number; credit_amount: number; notes: string; line_order: number; cost_center_id: number | null; tax_rate: number | null; tax_amount: number | null }>,
+    { account_id: null, description: '', debit_amount: 0, credit_amount: 0, notes: '', line_order: 1, cost_center_id: null, analysis_id: null, tax_rate: null, tax_amount: null },
+    { account_id: null, description: '', debit_amount: 0, credit_amount: 0, notes: '', line_order: 2, cost_center_id: null, analysis_id: null, tax_rate: null, tax_amount: null },
+  ] as Array<{ account_id: number | null; description: string; debit_amount: number; credit_amount: number; notes: string; line_order: number; cost_center_id: number | null; analysis_id: number | null; tax_rate: number | null; tax_amount: number | null }>,
 })
 
 const calculatedTotalDebit = computed(() => {
@@ -52,6 +53,7 @@ function addLine() {
     notes: '',
     line_order: form.lines.length + 1,
     cost_center_id: null,
+    analysis_id: null,
     tax_rate: null,
     tax_amount: null,
   })
@@ -83,6 +85,7 @@ function submit() {
     notes: line.notes,
     line_order: index + 1,
     cost_center_id: line.cost_center_id,
+    analysis_id: line.analysis_id,
     tax_rate: line.tax_rate || null,
     tax_amount: line.tax_amount || null,
   }))
@@ -177,6 +180,7 @@ function submit() {
                   <thead>
                     <tr>
                       <th>الحساب *</th>
+                      <th>التحليل (عام › خاص)</th>
                       <th>الوصف</th>
                       <th>مدين</th>
                       <th>دائن</th>
@@ -194,16 +198,28 @@ function submit() {
                       v-for="(line, index) in form.lines"
                       :key="index"
                     >
-                      <td>
+                      <td style="min-inline-size: 240px;">
                         <AppSelect
                           v-model="line.account_id"
                           :items="accounts.map(a => ({ title: `${a.account_code} - ${a.account_name}`, value: a.id }))"
                           density="compact"
                           hide-details
                           :error-messages="form.errors[`lines.${index}.account_id`]"
+  @update:model-value="line.analysis_id = null"
                         />
                       </td>
-                      <td>
+                      <td style="min-inline-size: 200px;">
+                        <AppSelect
+                          v-model="line.analysis_id"
+                          :items="(analyses ?? []).filter(a => a.account_id === line.account_id).map(a => ({ title: a.label, value: a.id }))"
+                          density="compact"
+                          clearable
+                          hide-details
+                          aria-label="التحليل"
+                          :error-messages="form.errors[`lines.${index}.analysis_id`]"
+                        />
+                      </td>
+                      <td style="min-inline-size: 180px;">
                         <AppTextField
                           v-model="line.description"
                           density="compact"
@@ -211,7 +227,7 @@ function submit() {
                           :error-messages="form.errors[`lines.${index}.description`]"
                         />
                       </td>
-                      <td>
+                      <td style="min-inline-size: 130px;">
                         <AppTextField
                           v-model.number="line.debit_amount"
                           type="number"
@@ -223,7 +239,7 @@ function submit() {
                           @update:model-value="line.credit_amount = 0; applyTaxRate(line)"
                         />
                       </td>
-                      <td>
+                      <td style="min-inline-size: 130px;">
                         <AppTextField
                           v-model.number="line.credit_amount"
                           type="number"
@@ -261,7 +277,7 @@ function submit() {
                           :error-messages="form.errors[`lines.${index}.tax_amount`]"
                         />
                       </td>
-                      <td>
+                      <td style="min-inline-size: 160px;">
                         <AppTextField
                           v-model="line.notes"
                           density="compact"
