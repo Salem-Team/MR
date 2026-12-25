@@ -15,6 +15,7 @@ class SalaryAdvanceRequest extends Model
 
     protected $fillable = [
         'payment_method',
+        'bank_account_id',
         'user_id',
         'amount',
         'reason',

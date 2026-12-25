@@ -161,6 +161,26 @@ class JournalEntryService
         }, $tenantId);
     }
 
+    /** حساب الصرف حسب طريقة الدفع: النقدي على النقدية، وغيره على حساب البنك المختار. */
+    protected function cashAccountFor(?int $tenantId, ?string $method, ?int $bankAccountId): ChartOfAccount
+    {
+        $nonCash = in_array($method, BankAccountChoice::NON_CASH, true);
+        if ($nonCash || ($method === 'other' && $bankAccountId)) {
+            $banks = BankAccountChoice::linked($tenantId);
+            $bank = $bankAccountId ? $banks->firstWhere('id', $bankAccountId) : ($banks->count() === 1 ? $banks->first() : null);
+            if (! $bank) {
+                throw new \Exception($banks->isEmpty()
+                    ? 'لا يوجد حساب بنكي نشط مربوط بدليل الحسابات'
+                    : 'يجب اختيار الحساب البنكي');
+            }
+
+            return $bank->account;
+        }
+
+        return $this->resolveDefaultCashAccount($tenantId)
+            ?? throw new \Exception('يجب إعداد حساب نقدي (1100) في دليل الحسابات');
+    }
+
     /** حساب العهد (1300): يُدين به التحصيل المستلم على عهدة موظف بدل النقدية/البنك. */
     protected function resolveCustodyAccount(?int $tenantId): ChartOfAccount
     {
@@ -222,7 +242,7 @@ class JournalEntryService
     public function createFromClientFilePayment(ClientFileInvoice $invoice, ClientFileInvoicePayment $payment): JournalEntry
     {
         $tid = $this->tenantIdFromModel($invoice);
-        $cash = $payment->custody_id ? $this->resolveCustodyAccount($tid) : $this->resolveDefaultCashAccount($tid);
+        $cash = $payment->custody_id ? $this->resolveCustodyAccount($tid) : $this->cashAccountFor($tid, $payment->payment_method, $payment->bank_account_id);
         $revenue = $this->firstMatchingChartAccount(fn (Builder $q) => $q->where('account_type', 'revenue')->where('account_code', 'like', '4100%'), $tid);
 
         if (! $cash || ! $revenue) {
@@ -402,11 +422,7 @@ class JournalEntryService
             throw new \Exception('يجب إعداد حساب مصروف الرواتب في دليل الحسابات');
         }
 
-        $cashAccount = $this->resolveDefaultCashAccount($tid);
-
-        if (! $cashAccount) {
-            throw new \Exception('يجب إعداد حساب نقدي/بنكي في دليل الحسابات');
-        }
+        $cashAccount = $this->cashAccountFor($tid, $salary->payment_method, $salary->bank_account_id);
 
         $user = $salary->user ?? \App\Models\User::find($salary->user_id);
         $userName = $user ? $user->name : 'موظف';
@@ -508,11 +524,7 @@ class JournalEntryService
             throw new \Exception('يجب إعداد حساب مصروف النقل في دليل الحسابات');
         }
 
-        $cashAccount = $this->resolveDefaultCashAccount($tid);
-
-        if (! $cashAccount) {
-            throw new \Exception('يجب إعداد حساب نقدي/بنكي في دليل الحسابات');
-        }
+        $cashAccount = $this->cashAccountFor($tid, $trip->payment_method, $trip->bank_account_id);
 
         $vehicleName = $trip->vehicle ? $trip->vehicle->name : 'سيارة';
         $driverName = $trip->driver_type === 'employee' && $trip->driver
@@ -574,11 +586,7 @@ class JournalEntryService
             throw new \Exception('يجب إعداد حساب عهدة موظفين (1300) في دليل الحسابات');
         }
 
-        $cashAccount = $this->resolveDefaultCashAccount($tid);
-
-        if (! $cashAccount) {
-            throw new \Exception('يجب إعداد حساب نقدي في دليل الحسابات');
-        }
+        $cashAccount = $this->cashAccountFor($tid, $custody->payment_method, $custody->bank_account_id);
 
         $employeeName = $custody->employee?->name ?? 'موظف';
 
@@ -862,10 +870,7 @@ class JournalEntryService
             throw new \Exception('يجب إعداد حساب مصروفات عامة (5200) في دليل الحسابات');
         }
 
-        $cashAccount = $this->resolveDefaultCashAccount($tid);
-        if (! $cashAccount) {
-            throw new \Exception('يجب إعداد حساب نقدي في دليل الحسابات');
-        }
+        $cashAccount = $this->cashAccountFor($tid, $pettyCash->payment_method, $pettyCash->bank_account_id);
 
         $amount = (float) $pettyCash->amount;
         $lines = [
@@ -918,10 +923,7 @@ class JournalEntryService
             throw new \Exception('يجب إعداد حساب عهدة موظفين (1300) في دليل الحسابات');
         }
 
-        $cashAccount = $this->resolveDefaultCashAccount($tid);
-        if (! $cashAccount) {
-            throw new \Exception('يجب إعداد حساب نقدي في دليل الحسابات');
-        }
+        $cashAccount = $this->cashAccountFor($tid, $request->payment_method, $request->bank_account_id);
 
         $amount = (float) $request->amount;
         $userName = $request->user?->name ?? 'موظف';
@@ -976,10 +978,7 @@ class JournalEntryService
             throw new \Exception('يجب إعداد حساب عهدة موظفين (1300) في دليل الحسابات');
         }
 
-        $cashAccount = $this->resolveDefaultCashAccount($tid);
-        if (! $cashAccount) {
-            throw new \Exception('يجب إعداد حساب نقدي في دليل الحسابات');
-        }
+        $cashAccount = $this->cashAccountFor($tid, $request->payment_method, $request->bank_account_id);
 
         $userName = $request->user?->name ?? 'موظف';
 

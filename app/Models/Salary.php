@@ -10,10 +10,12 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class Salary extends Model
 {
+    use \App\Models\Concerns\SavesWithLedger;
     use BelongsToTenant, HasFactory;
 
     protected $fillable = [
         'payment_method',
+        'bank_account_id',
         'tenant_id',
         'user_id',
         'year',

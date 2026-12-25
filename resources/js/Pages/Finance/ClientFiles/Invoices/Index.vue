@@ -108,6 +108,7 @@ const paymentForm = useForm({
   amount: '' as string,
   payment_date: new Date().toLocaleDateString('en-CA'),
   payment_method: 'cash' as string,
+  bank_account_id: null as number | null,
   custody_id: null as number | null,
   reference_number: '',
   notes: '',
@@ -664,6 +665,8 @@ const expandedEmployee = ref<number | null>(null)
             <VCol cols="12">
               <PaymentMethodSelect
                 v-model="paymentForm.payment_method"
+                v-model:bank-account-id="paymentForm.bank_account_id"
+                :bank-error-messages="paymentForm.errors.bank_account_id"
                 v-model:custody-id="paymentForm.custody_id"
                 :custodies="collectableCustodies"
                 label="طريقة الدفع *"

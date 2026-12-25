@@ -14,6 +14,7 @@ class PettyCash extends Model
 
     protected $fillable = [
         'payment_method',
+        'bank_account_id',
         'expense_number',
         'expense_date',
         'description',

@@ -127,6 +127,7 @@ class SalaryAdvanceRequestController extends Controller
             'amount' => 'required|numeric|min:1|max:50000', // Max advance limit
             'reason' => 'required|string|max:1000',
             'payment_method' => 'nullable|in:cash,bank_transfer,instapay,credit_card,cheque,online,other',
+            'bank_account_id' => \App\Services\Finance\BankAccountChoice::rules($request->input('payment_method')),
             'repayment_type' => ['required', Rule::in(['single', 'installments'])],
             'installment_months' => 'nullable|integer|min:1|max:12|required_if:repayment_type,installments',
             'expected_repayment_date' => 'nullable|date|after:today|required_if:repayment_type,single',
@@ -202,6 +203,7 @@ class SalaryAdvanceRequestController extends Controller
             'amount' => 'required|numeric|min:1|max:50000',
             'reason' => 'required|string|max:1000',
             'payment_method' => 'nullable|in:cash,bank_transfer,instapay,credit_card,cheque,online,other',
+            'bank_account_id' => \App\Services\Finance\BankAccountChoice::rules($request->input('payment_method')),
             'repayment_type' => ['required', Rule::in(['single', 'installments'])],
             'installment_months' => 'nullable|integer|min:1|max:12|required_if:repayment_type,installments',
             'expected_repayment_date' => 'nullable|date|after:today|required_if:repayment_type,single',
@@ -369,16 +371,11 @@ class SalaryAdvanceRequestController extends Controller
                 ->withErrors(['error' => 'Only approved requests can be marked as disbursed.']);
         }
 
-        $salaryAdvanceRequest->markAsDisbursed();
-
-        // Create and post journal entry (DR Custody 1300, CR Cash 1100)
-        try {
+        // Create and post journal entry (DR Custody 1300, CR Cash/Bank)
+        \Illuminate\Support\Facades\DB::transaction(function () use ($salaryAdvanceRequest) {
+            $salaryAdvanceRequest->markAsDisbursed();
             app(\App\Services\Finance\AutoEntryService::class)->createEntryFromSalaryAdvance($salaryAdvanceRequest);
-        } catch (\Exception $e) {
-            \Illuminate\Support\Facades\Log::error('Salary advance journal entry: '.$e->getMessage(), [
-                'salary_advance_request_id' => $salaryAdvanceRequest->id,
-            ]);
-        }
+        });
 
         return redirect()
             ->route('hr.salary-advance-requests.show', $salaryAdvanceRequest)
@@ -401,19 +398,15 @@ class SalaryAdvanceRequestController extends Controller
         ]);
 
         $amount = (float) $validated['amount'];
-        $salaryAdvanceRequest->processRepayment($amount);
+        \Illuminate\Support\Facades\DB::transaction(function () use ($salaryAdvanceRequest, $amount) {
+            $salaryAdvanceRequest->processRepayment($amount);
 
-        try {
-            $journalService = app(\App\Services\Finance\JournalEntryService::class);
-            $entry = $journalService->createFromSalaryAdvanceRepayment($salaryAdvanceRequest, $amount);
-            $journalService->postEntry($entry, \Illuminate\Support\Facades\Auth::id() ?? 1);
-        } catch (\Exception $e) {
-            \Illuminate\Support\Facades\Log::error('Salary advance repayment journal entry failed', [
-                'salary_advance_request_id' => $salaryAdvanceRequest->id,
-                'amount' => $amount,
-                'error' => $e->getMessage(),
-            ]);
-        }
+            \App\Services\Finance\LedgerGuard::run(function () use ($salaryAdvanceRequest, $amount) {
+                $journalService = app(\App\Services\Finance\JournalEntryService::class);
+                $entry = $journalService->createFromSalaryAdvanceRepayment($salaryAdvanceRequest, $amount);
+                $journalService->postEntry($entry, \Illuminate\Support\Facades\Auth::id() ?? 1);
+            });
+        });
 
         return response()->json([
             'message' => 'Repayment processed successfully.',

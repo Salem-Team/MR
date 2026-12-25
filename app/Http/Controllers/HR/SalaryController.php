@@ -260,6 +260,7 @@ class SalaryController extends Controller
             'overtime' => 'nullable|numeric|min:0|max:999999.99',
             'notes' => 'nullable|string|max:1000',
             'payment_method' => 'nullable|in:cash,bank_transfer,instapay,credit_card,cheque,online,other',
+            'bank_account_id' => \App\Services\Finance\BankAccountChoice::rules($request->input('payment_method')),
             'breakdown' => 'nullable|array',
             'breakdown.*.key' => 'required_with:breakdown|string|max:255',
             'breakdown.*.value' => 'required_with:breakdown|numeric',
@@ -281,7 +282,7 @@ class SalaryController extends Controller
 
         DB::beginTransaction();
         try {
-            $salaryData = $request->only(['user_id', 'year', 'month', 'base_salary', 'bonuses', 'deductions', 'overtime', 'notes', 'payment_method']);
+            $salaryData = $request->only(['user_id', 'year', 'month', 'base_salary', 'bonuses', 'deductions', 'overtime', 'notes', 'payment_method', 'bank_account_id']);
             $salaryData['status'] = 'pending';
             $salaryData['processed_by'] = $user->id;
             if ($request->has('breakdown') && is_array($request->breakdown)) {
@@ -381,6 +382,7 @@ class SalaryController extends Controller
                 'payment_date' => $salary->payment_date?->format('Y-m-d'),
                 'notes' => $salary->notes,
                 'payment_method' => $salary->payment_method,
+                'bank_account_id' => $salary->bank_account_id,
                 'breakdown' => $salary->breakdown ?? [],
                 'processor' => $salary->processor ? [
                     'id' => $salary->processor->id,
@@ -429,6 +431,7 @@ class SalaryController extends Controller
                 'status' => $salary->status,
                 'notes' => $salary->notes,
                 'payment_method' => $salary->payment_method,
+                'bank_account_id' => $salary->bank_account_id,
                 'breakdown' => $salary->breakdown ?? [],
             ],
         ]);
@@ -455,6 +458,7 @@ class SalaryController extends Controller
             'overtime' => 'nullable|numeric|min:0|max:999999.99',
             'notes' => 'nullable|string|max:1000',
             'payment_method' => 'nullable|in:cash,bank_transfer,instapay,credit_card,cheque,online,other',
+            'bank_account_id' => \App\Services\Finance\BankAccountChoice::rules($request->input('payment_method')),
             'breakdown' => 'nullable|array',
             'breakdown.*.key' => 'required_with:breakdown|string|max:255',
             'breakdown.*.value' => 'required_with:breakdown|numeric',
@@ -483,9 +487,10 @@ class SalaryController extends Controller
                 $salary->processed_by = $user->id;
                 $salary->notes = $request->notes ?? $salary->notes;
                 $salary->payment_method = $request->payment_method ?? $salary->payment_method;
+                $salary->bank_account_id = $request->bank_account_id;
                 $salary->save();
             } else {
-                $updateData = $request->only(['base_salary', 'bonuses', 'deductions', 'overtime', 'notes', 'breakdown', 'payment_method']);
+                $updateData = $request->only(['base_salary', 'bonuses', 'deductions', 'overtime', 'notes', 'breakdown', 'payment_method', 'bank_account_id']);
                 $baseSalary = $request->base_salary ?? 0;
                 $bonuses = $request->bonuses ?? 0;
                 $deductions = $request->deductions ?? 0;
@@ -803,6 +808,7 @@ class SalaryController extends Controller
         $request->validateForm([
             'payment_date' => 'nullable|date|before_or_equal:today',
             'payment_method' => 'nullable|in:cash,bank_transfer,instapay,credit_card,cheque,online,other',
+            'bank_account_id' => \App\Services\Finance\BankAccountChoice::rules($request->input('payment_method')),
         ]);
 
         if ($salary->status !== 'approved') {

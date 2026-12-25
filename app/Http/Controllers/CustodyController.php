@@ -227,6 +227,7 @@ class CustodyController extends Controller
             'cost_center_id' => ['nullable', 'integer', CostCenter::existsRule()],
             'company_percentage' => 'nullable|numeric|min:0|max:100',
             'payment_method' => 'nullable|in:cash,bank_transfer,instapay,credit_card,cheque,online,other',
+            'bank_account_id' => \App\Services\Finance\BankAccountChoice::rules($request->input('payment_method')),
             'purpose' => 'nullable|string',
             'notes' => 'nullable|string',
             'given_at' => 'nullable|date',
@@ -271,7 +272,16 @@ class CustodyController extends Controller
 
             $custody->save();
 
+            // قيد الصرف مع العهدة في نفس المعاملة
+            if ($autoActivate) {
+                event(new CustodyApproved($custody->fresh()));
+            }
+
             DB::commit();
+        } catch (\Illuminate\Validation\ValidationException $e) {
+            DB::rollBack();
+
+            throw $e;
         } catch (\Exception $e) {
             DB::rollBack();
 
@@ -284,9 +294,7 @@ class CustodyController extends Controller
 
         HandleInertiaRequests::forgetAuthUserCache((int) $validated['employee_id']);
 
-        if ($autoActivate) {
-            event(new CustodyApproved($custody->fresh()));
-        } else {
+        if (! $autoActivate) {
             NotifyCustodyAssignee::pendingAssignment($custody->fresh());
         }
 
@@ -472,6 +480,7 @@ class CustodyController extends Controller
             'client_file_id' => 'nullable|integer|exists:client_files,id',
             'cost_center_id' => ['nullable', 'integer', CostCenter::existsRule()],
             'payment_method' => 'nullable|in:cash,bank_transfer,instapay,credit_card,cheque,online,other',
+            'bank_account_id' => \App\Services\Finance\BankAccountChoice::rules($request->input('payment_method')),
             'purpose' => 'nullable|string',
             'notes' => 'nullable|string',
         ]);
@@ -490,7 +499,7 @@ class CustodyController extends Controller
             $custody->update(array_merge($validated, [
                 'deduct_from_project' => false,
             ]));
-            if ($custody->status === Custody::STATUS_APPROVED && $custody->wasChanged(['amount', 'cost_center_id', 'client_id'])) {
+            if ($custody->status === Custody::STATUS_APPROVED && $custody->wasChanged(['amount', 'cost_center_id', 'client_id', 'payment_method', 'bank_account_id'])) {
                 app(\App\Services\Finance\JournalEntryService::class)->repostCustody($custody->refresh(), $actor->id);
             }
 
@@ -506,6 +515,10 @@ class CustodyController extends Controller
             return redirect()
                 ->route('custodies.show', $custody)
                 ->with('success', 'تم تحديث العهدة بنجاح.');
+        } catch (\Illuminate\Validation\ValidationException $e) {
+            DB::rollBack();
+
+            throw $e;
         } catch (\Exception $e) {
             DB::rollBack();
 
@@ -612,9 +625,9 @@ class CustodyController extends Controller
                     'admin_approved_by' => $user->id,
                     'admin_approved_at' => now(),
                 ]);
+                event(new \App\Events\CustodyApproved($custody));
                 DB::commit();
                 CustodyService::forgetIndexStatsCache();
-                event(new \App\Events\CustodyApproved($custody));
 
                 return back()->with('success', 'تم اعتماد العهدة بالكامل (محاسب وأدمن). يمكن الآن تسجيل المصروفات.');
             }
@@ -629,6 +642,10 @@ class CustodyController extends Controller
             CustodyService::forgetIndexStatsCache();
 
             return back()->with('success', 'تم اعتماد العهدة من المحاسب. في انتظار موافقة الأدمن.');
+        } catch (\Illuminate\Validation\ValidationException $e) {
+            DB::rollBack();
+
+            throw $e;
         } catch (\Exception $e) {
             DB::rollBack();
 
@@ -664,6 +681,10 @@ class CustodyController extends Controller
             CustodyService::forgetIndexStatsCache();
 
             return back()->with('success', 'تم رفض العهدة من المحاسب.');
+        } catch (\Illuminate\Validation\ValidationException $e) {
+            DB::rollBack();
+
+            throw $e;
         } catch (\Exception $e) {
             DB::rollBack();
 
@@ -696,12 +717,16 @@ class CustodyController extends Controller
                 'admin_approved_at' => now(),
             ]);
 
+            event(new \App\Events\CustodyApproved($custody));
+
             DB::commit();
             CustodyService::forgetIndexStatsCache();
 
-            event(new \App\Events\CustodyApproved($custody));
-
             return back()->with('success', 'تم اعتماد العهدة من الأدمن. يمكن الآن تسجيل المصروفات.');
+        } catch (\Illuminate\Validation\ValidationException $e) {
+            DB::rollBack();
+
+            throw $e;
         } catch (\Exception $e) {
             DB::rollBack();
 
@@ -737,6 +762,10 @@ class CustodyController extends Controller
             CustodyService::forgetIndexStatsCache();
 
             return back()->with('success', 'تم رفض العهدة من الأدمن.');
+        } catch (\Illuminate\Validation\ValidationException $e) {
+            DB::rollBack();
+
+            throw $e;
         } catch (\Exception $e) {
             DB::rollBack();
 
@@ -915,6 +944,10 @@ class CustodyController extends Controller
             }
 
             return back()->with('success', $successMsg);
+        } catch (\Illuminate\Validation\ValidationException $e) {
+            DB::rollBack();
+
+            throw $e;
         } catch (\Exception $e) {
             DB::rollBack();
 
@@ -965,6 +998,10 @@ class CustodyController extends Controller
             DB::commit();
 
             return back()->with('success', 'تم تحديث المصروف بنجاح.');
+        } catch (\Illuminate\Validation\ValidationException $e) {
+            DB::rollBack();
+
+            throw $e;
         } catch (\Exception $e) {
             DB::rollBack();
 
@@ -1002,6 +1039,10 @@ class CustodyController extends Controller
             DB::commit();
 
             return back()->with('success', 'تم حذف المصروف بنجاح.');
+        } catch (\Illuminate\Validation\ValidationException $e) {
+            DB::rollBack();
+
+            throw $e;
         } catch (\Exception $e) {
             DB::rollBack();
 
@@ -1079,6 +1120,10 @@ class CustodyController extends Controller
             CustodyService::forgetIndexStatsCache();
 
             return back()->with('success', 'تم إغلاق العهدة.');
+        } catch (\Illuminate\Validation\ValidationException $e) {
+            DB::rollBack();
+
+            throw $e;
         } catch (\Exception $e) {
             DB::rollBack();
 
@@ -1156,6 +1201,10 @@ class CustodyController extends Controller
             CustodyService::forgetIndexStatsCache();
 
             return back()->with('success', 'تم تسجيل موافقتك على التسوية.');
+        } catch (\Illuminate\Validation\ValidationException $e) {
+            DB::rollBack();
+
+            throw $e;
         } catch (\Exception $e) {
             DB::rollBack();
 
@@ -1215,6 +1264,10 @@ class CustodyController extends Controller
                 : 'تم تسجيل تجديد العهدة في السجل.';
 
             return back()->with('success', $msg);
+        } catch (\Illuminate\Validation\ValidationException $e) {
+            DB::rollBack();
+
+            throw $e;
         } catch (\Exception $e) {
             DB::rollBack();
 

@@ -7,6 +7,7 @@ const form = useForm({
   amount: null as number | null,
   reason: '',
   payment_method: null as string | null,
+  bank_account_id: null as number | null,
   repayment_type: 'single',
   installment_months: null as number | null,
   expected_repayment_date: '',
@@ -126,6 +127,9 @@ function submit() {
               <VCol cols="12" md="6">
                 <PaymentMethodSelect
                   v-model="form.payment_method"
+                  basic
+                  v-model:bank-account-id="form.bank_account_id"
+                  :bank-error-messages="form.errors.bank_account_id"
                   clearable
                   :error-messages="form.errors.payment_method"
                 />

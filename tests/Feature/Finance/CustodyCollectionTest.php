@@ -191,6 +191,10 @@ class CustodyCollectionTest extends TestCase
     #[Test]
     public function payment_method_is_saved_on_custody_and_petty_cash(): void
     {
+        \App\Models\Finance\BankAccount::create([
+            'account_name' => 'بنك', 'bank_name' => 'ب', 'account_number' => '1', 'currency' => 'EGP', 'status' => 'active',
+            'account_id' => ChartOfAccount::where('account_code', '1100')->value('id'),
+        ]);
         $this->post(route('custodies.store'), [
             'amount' => 100, 'employee_id' => $this->admin->id, 'payment_method' => 'bank_transfer',
         ])->assertSessionHasNoErrors();

@@ -12,6 +12,7 @@ use Illuminate\Support\Facades\Log;
 
 class Expense extends Model
 {
+    use \App\Models\Concerns\SavesWithLedger;
     use BelongsToTenant, HasFactory, SoftDeletes;
 
     /** حالات لها قيد في الدفاتر. */

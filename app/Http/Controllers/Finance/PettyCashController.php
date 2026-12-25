@@ -154,6 +154,7 @@ class PettyCashController extends Controller
             'employee_name' => 'required|string|max:255',
             'category' => 'nullable|string|max:100',
             'payment_method' => 'nullable|in:cash,bank_transfer,instapay,credit_card,cheque,online,other',
+            'bank_account_id' => \App\Services\Finance\BankAccountChoice::rules($request->input('payment_method')),
             'receipt_notes' => 'nullable|string',
             'receipt_file' => 'nullable|file|mimes:jpg,jpeg,png,pdf|max:2048',
         ]);
@@ -193,6 +194,7 @@ class PettyCashController extends Controller
                 'category_label' => $pettyCash->category_label,
                 'receipt_notes' => $pettyCash->receipt_notes,
                 'payment_method' => $pettyCash->payment_method,
+                'bank_account_id' => $pettyCash->bank_account_id,
                 'receipt_file' => $pettyCash->receipt_file,
                 'receipt_file_url' => $pettyCash->receipt_file ? Storage::disk('public')->url($pettyCash->receipt_file) : null,
                 'status' => $pettyCash->status,
@@ -245,6 +247,7 @@ class PettyCashController extends Controller
                 'category' => $pettyCash->category,
                 'receipt_notes' => $pettyCash->receipt_notes,
                 'payment_method' => $pettyCash->payment_method,
+                'bank_account_id' => $pettyCash->bank_account_id,
                 'receipt_file' => $pettyCash->receipt_file,
                 'receipt_file_url' => $pettyCash->receipt_file ? Storage::disk('public')->url($pettyCash->receipt_file) : null,
             ],
@@ -273,6 +276,7 @@ class PettyCashController extends Controller
             'employee_name' => 'required|string|max:255',
             'category' => 'nullable|string|max:100',
             'payment_method' => 'nullable|in:cash,bank_transfer,instapay,credit_card,cheque,online,other',
+            'bank_account_id' => \App\Services\Finance\BankAccountChoice::rules($request->input('payment_method')),
             'receipt_notes' => 'nullable|string',
             'receipt_file' => 'nullable|file|mimes:jpg,jpeg,png,pdf|max:2048',
             'remove_receipt' => 'nullable|boolean',
@@ -374,10 +378,11 @@ class PettyCashController extends Controller
             return back()->withErrors(['reimburse' => 'لا يمكن سداد هذا المصروف']);
         }
 
-        $pettyCash->reimburse(auth()->id());
-
         // Create and post journal entry (DR Expense, CR Cash)
-        app(\App\Services\Finance\AutoEntryService::class)->createEntryFromPettyCash($pettyCash);
+        \Illuminate\Support\Facades\DB::transaction(function () use ($pettyCash) {
+            $pettyCash->reimburse(auth()->id());
+            app(\App\Services\Finance\AutoEntryService::class)->createEntryFromPettyCash($pettyCash);
+        });
 
         return back()->with('success', 'تم سداد المصروف بنجاح');
     }

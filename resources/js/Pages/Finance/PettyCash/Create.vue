@@ -17,6 +17,7 @@ const form = useForm({
   employee_name: '',
   category: '',
   payment_method: null as string | null,
+  bank_account_id: null as number | null,
   receipt_notes: '',
   receipt_file: null as File[] | null,
 })
@@ -159,6 +160,9 @@ function submit() {
               <VCol cols="12" md="6">
                 <PaymentMethodSelect
                   v-model="form.payment_method"
+                  basic
+                  v-model:bank-account-id="form.bank_account_id"
+                  :bank-error-messages="form.errors.bank_account_id"
                   clearable
                   :error-messages="form.errors.payment_method"
                 />
