@@ -96,6 +96,19 @@ class FixedAssetsAndStockCountTest extends TestCase
         $this->assertEquals([600, 300, 150, 50], $amounts);
     }
 
+    public function test_asset_place_is_saved_validated_and_filtered(): void
+    {
+        $asset = $this->asset();
+        $this->asset();
+        $this->actingAs(User::factory()->create(['role' => 'superadmin', 'status' => 'active', 'tenant_id' => $this->user->tenant_id]));
+        $data = ['condition' => 'good', 'status' => 'available'];
+
+        $this->put("/assets/{$asset->id}", $data + ['place' => 'moon'])->assertSessionHasErrors('place');
+        $this->put("/assets/{$asset->id}", $data + ['place' => 'site'])->assertSessionHasNoErrors();
+        $this->assertSame('site', $asset->fresh()->place);
+        $this->get('/assets?place=site')->assertOk()->assertInertia(fn ($page) => $page->has('assets.data', 1));
+    }
+
     public function test_depreciation_needs_the_permission(): void
     {
         $this->actingAs($this->userWith(['assets.main.view']));

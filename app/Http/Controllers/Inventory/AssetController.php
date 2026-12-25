@@ -35,6 +35,10 @@ class AssetController extends Controller
             });
         }
 
+        if ($request->filled('place')) {
+            $query->where('place', $request->place);
+        }
+
         // Search
         if ($request->has('search') && $request->search !== '') {
             $search = $request->search;
@@ -88,7 +92,8 @@ class AssetController extends Controller
             'stats' => $stats,
             'categories' => $categories,
             'users' => $users,
-            'filters' => $request->only(['search', 'status', 'category', 'sort_by', 'sort_direction']),
+            'places' => Asset::PLACES,
+            'filters' => $request->only(['search', 'status', 'category', 'place', 'sort_by', 'sort_direction']),
         ]);
     }
 
@@ -215,6 +220,7 @@ class AssetController extends Controller
             'generatedAssetTag' => $generatedAssetTag,
             'generatedSerialNumber' => $generatedSerialNumber,
             'canSeePrice' => ! $request->user()?->isMoneyBlind(),
+            'places' => Asset::PLACES,
         ]);
     }
 
@@ -228,6 +234,7 @@ class AssetController extends Controller
             'status' => 'nullable|in:available,assigned,maintenance,out_of_order,broken,retired',
             'assigned_to' => 'nullable|exists:users,id',
             'location' => 'nullable|string',
+            'place' => 'nullable|in:'.implode(',', array_keys(Asset::PLACES)),
             'notes' => 'nullable|string',
         ];
     }
@@ -239,6 +246,7 @@ class AssetController extends Controller
             'status' => 'required|in:available,assigned,maintenance,out_of_order,broken,retired',
             'assigned_to' => 'nullable|exists:users,id',
             'location' => 'nullable|string',
+            'place' => 'nullable|in:'.implode(',', array_keys(Asset::PLACES)),
             'notes' => 'nullable|string',
         ];
     }
@@ -323,6 +331,7 @@ class AssetController extends Controller
         $users = User::where('status', 'active')->select('id', 'name', 'email')->orderBy('name')->get();
 
         return Inertia::render('Assets/Edit', [
+            'places' => Asset::PLACES,
             'asset' => [
                 'id' => $asset->id,
                 'inventory_item_id' => $asset->inventory_item_id,
@@ -331,6 +340,7 @@ class AssetController extends Controller
                 'condition' => $asset->condition,
                 'status' => $asset->status,
                 'assigned_to' => $asset->assigned_to,
+                'place' => $asset->place,
                 'location' => $asset->location,
                 'notes' => $asset->notes,
                 'inventory_item' => [
@@ -377,12 +387,14 @@ class AssetController extends Controller
             : User::where('status', 'active')->select('id', 'name', 'email')->orderBy('name')->get();
 
         return Inertia::render('Assets/Show', [
+            'places' => Asset::PLACES,
             'asset' => [
                 'id' => $asset->id,
                 'asset_tag' => $asset->asset_tag,
                 'serial_number' => $asset->serial_number,
                 'condition' => $asset->condition,
                 'status' => $asset->status,
+                'place' => $asset->place,
                 'location' => $asset->location,
                 'notes' => $asset->notes,
                 'assigned_at' => $asset->assigned_at?->format('Y-m-d H:i:s'),

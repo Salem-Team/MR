@@ -20,12 +20,22 @@ class Asset extends Model
         'assigned_to',
         'assigned_at',
         'location',
+        'place',
         'notes',
         'purchase_price',
         'scrap_value',
         'depreciation_method',
         'useful_life_months',
         'depreciation_start_date',
+    ];
+
+    /** الجهة الموجود بها الأصل. */
+    public const PLACES = [
+        'technical_office' => 'المكتب الفني',
+        'site' => 'الموقع',
+        'hr' => 'الموارد البشرية',
+        'management' => 'الإدارة',
+        'purchasing' => 'المشتريات',
     ];
 
     protected $casts = [

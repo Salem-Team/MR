@@ -11,6 +11,7 @@ import AssetDepreciationCard from '@/components/assets/AssetDepreciationCard.vue
 const { hasPermission } = usePermission()
 
 const props = defineProps<{
+  places: Record<string, string>
   asset: {
     id: number
     asset_tag: string
@@ -18,6 +19,7 @@ const props = defineProps<{
     condition: string
     status: string
     location: string | null
+    place: string | null
     notes: string | null
     assigned_at: string | null
     inventory_item: {
@@ -118,6 +120,7 @@ function getConditionLabel(condition: string) {
 const details = computed(() => [
   { key: 'serial', label: 'الرقم التسلسلي', value: props.asset.serial_number, ltr: true },
   { key: 'item', label: 'عنصر المخزون', value: `${props.asset.inventory_item.name} (${props.asset.inventory_item.category})` },
+  { key: 'place', label: 'مكان الأصل', value: props.asset.place ? props.places[props.asset.place] : null },
   { key: 'location', label: 'الموقع/العنوان', value: props.asset.location },
   { key: 'assignee', label: 'المعين إلى', value: props.asset.assigned_user?.name },
   { key: 'assigned_at', label: 'تم التعيين في', value: props.asset.assigned_at },
