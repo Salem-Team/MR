@@ -1405,6 +1405,7 @@ Route::middleware(['auth:web', 'ensure.user.active'])->group(function () {
                 Route::get('/', [App\Http\Controllers\Finance\DashboardController::class, 'reports'])->name('index');
                 Route::get('cost-centers', [App\Http\Controllers\Finance\CostCenterController::class, 'report'])->name('cost-centers');
                 Route::get('analyses', [App\Http\Controllers\Finance\AccountAnalysisController::class, 'report'])->name('analyses');
+                Route::get('analyses/export', [App\Http\Controllers\Finance\AccountAnalysisController::class, 'exportReport'])->name('analyses.export');
                 Route::get('revenue', [App\Http\Controllers\Finance\RevenueReportController::class, 'index'])->name('revenue');
                 Route::get('trial-balance', [App\Http\Controllers\Finance\ReportController::class, 'trialBalance'])->name('trial-balance');
                 Route::get('general-ledger', [App\Http\Controllers\Finance\ReportController::class, 'generalLedger'])->name('general-ledger');
@@ -1643,6 +1644,9 @@ Route::middleware(['auth:web', 'ensure.user.active'])->group(function () {
         Route::get('vouchers', [App\Http\Controllers\Finance\VoucherController::class, 'index'])->name('vouchers.index')->middleware('can:finance.vouchers.view');
         Route::get('vouchers/{voucher}/print', [App\Http\Controllers\Finance\VoucherController::class, 'print'])->name('vouchers.print')->middleware('can:finance.vouchers.view')->whereNumber('voucher');
         Route::put('vouchers/{voucher}', [App\Http\Controllers\Finance\VoucherController::class, 'update'])->name('vouchers.update')->middleware('can:finance.vouchers.edit')->whereNumber('voucher');
+        Route::post('vouchers/{voucher}/attachments', [App\Http\Controllers\Finance\VoucherController::class, 'storeAttachment'])->name('vouchers.attachments.store')->middleware('can:finance.vouchers.edit')->whereNumber('voucher');
+        Route::get('vouchers/{voucher}/attachments/{attachment}', [App\Http\Controllers\Finance\VoucherController::class, 'downloadAttachment'])->name('vouchers.attachments.download')->middleware('can:finance.vouchers.view')->whereNumber(['voucher', 'attachment']);
+        Route::delete('vouchers/{voucher}/attachments/{attachment}', [App\Http\Controllers\Finance\VoucherController::class, 'destroyAttachment'])->name('vouchers.attachments.destroy')->middleware('can:finance.vouchers.edit')->whereNumber(['voucher', 'attachment']);
         Route::get('supplier-payments', [App\Http\Controllers\Inventory\SupplierPaymentController::class, 'index'])->name('supplier-payments.index')->middleware('can:finance.supplier_payments.view');
         Route::get('supplier-payments/create', [App\Http\Controllers\Inventory\SupplierPaymentController::class, 'create'])->name('supplier-payments.create')->middleware('can:finance.supplier_payments.create');
         Route::post('supplier-payments/{supplier}', [App\Http\Controllers\Inventory\SupplierPaymentController::class, 'store'])->name('supplier-payments.store')->middleware('can:finance.supplier_payments.create')->whereNumber('supplier');

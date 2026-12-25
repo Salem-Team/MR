@@ -37,6 +37,13 @@ function ledgerUrl(row: { id: number; account_id: number }) {
   return `/finance/reports/general-ledger?${q}`
 }
 
+function exportUrl(format: 'pdf' | 'xlsx') {
+  const q = new URLSearchParams({ format, start_date: props.filters.start_date, end_date: props.filters.end_date })
+  if (props.filters.general)
+    q.set('general', props.filters.general)
+  return `/finance/reports/analyses/export?${q}`
+}
+
 function formatNumber(amount: number) {
   return Number(amount).toLocaleString('ar-SA', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
 }
@@ -89,9 +96,21 @@ function formatNumber(amount: number) {
             md="3"
             class="d-flex align-end"
           >
-            <VBtn @click="load">
-              تطبيق
-            </VBtn>
+            <div class="d-flex flex-wrap gap-2">
+              <VBtn @click="load">
+                تطبيق
+              </VBtn>
+              <VBtn
+                v-for="f in (['pdf', 'xlsx'] as const)"
+                :key="f"
+                variant="tonal"
+                :disabled="!groups.length"
+                :prepend-icon="f === 'pdf' ? 'tabler-file-type-pdf' : 'tabler-file-spreadsheet'"
+                :href="exportUrl(f)"
+              >
+                {{ f === 'pdf' ? 'PDF' : 'Excel' }}
+              </VBtn>
+            </div>
           </VCol>
         </VRow>
       </VCardText>

@@ -1,7 +1,8 @@
 <script setup lang="ts">
-import { ref } from 'vue'
+import { computed, ref } from 'vue'
 import { Head, router, useForm } from '@inertiajs/vue3'
 import { paymentMethodLabel } from '@/constants/paymentMethods'
+import { useDialog } from '@/composables/useDialog'
 
 const props = defineProps<{
   vouchers: { data: any[]; current_page: number; last_page: number; total: number }
@@ -35,6 +36,27 @@ function editBook(voucher: any) {
 
 function saveBook() {
   form.put(`/finance/vouchers/${editing.value.id}`, { preserveScroll: true, onSuccess: () => editing.value = null })
+}
+
+const { showConfirmDelete } = useDialog()
+// من البيانات الحالية لا من نسخة، فتظهر المرفقات بعد الرفع والحذف
+const attachingId = ref<number | null>(null)
+const attaching = computed(() => props.vouchers.data.find(v => v.id === attachingId.value))
+const upload = useForm({ file: null as File | null })
+
+function openAttachments(voucher: any) {
+  attachingId.value = voucher.id
+  upload.reset()
+  upload.clearErrors()
+}
+
+function uploadFile() {
+  upload.post(`/finance/vouchers/${attachingId.value}/attachments`, { preserveScroll: true, forceFormData: true, onSuccess: () => upload.reset() })
+}
+
+async function removeAttachment(id: number) {
+  if (await showConfirmDelete('حذف هذا المرفق؟'))
+    router.delete(`/finance/vouchers/${attachingId.value}/attachments/${id}`, { preserveScroll: true })
 }
 </script>
 
@@ -118,6 +140,15 @@ function saveBook() {
               aria-label="رقم الدفتر"
               @click="editBook(v)"
             />
+            <VBtn
+              variant="text"
+              size="small"
+              prepend-icon="tabler-paperclip"
+              aria-label="المرفقات"
+              @click="openAttachments(v)"
+            >
+              {{ v.attachments.length || '' }}
+            </VBtn>
           </td>
         </tr>
         <tr v-if="!vouchers.data.length">
@@ -139,6 +170,71 @@ function saveBook() {
       :total-visible="5"
       @update:model-value="load"
     />
+
+    <VDialog
+      :model-value="!!attaching"
+      max-width="520"
+      @update:model-value="attachingId = null"
+    >
+      <VCard :title="`مرفقات السند - ${attaching?.code}`">
+        <VCardText>
+          <VList v-if="attaching?.attachments.length">
+            <VListItem
+              v-for="a in attaching.attachments"
+              :key="a.id"
+              :title="a.original_filename"
+              :subtitle="`${(a.file_size / 1024).toFixed(0)} KB`"
+            >
+              <template #append>
+                <VBtn
+                  icon="tabler-download"
+                  variant="text"
+                  size="small"
+                  aria-label="تنزيل"
+                  :href="`/finance/vouchers/${attaching.id}/attachments/${a.id}`"
+                />
+                <VBtn
+                  v-if="can.edit"
+                  icon="tabler-trash"
+                  variant="text"
+                  size="small"
+                  color="error"
+                  aria-label="حذف"
+                  @click="removeAttachment(a.id)"
+                />
+              </template>
+            </VListItem>
+          </VList>
+          <p
+            v-else
+            class="text-medium-emphasis"
+          >
+            لا توجد مرفقات
+          </p>
+
+          <VForm
+            v-if="can.edit"
+            class="mt-4"
+            @submit.prevent="uploadFile"
+          >
+            <VFileInput
+              v-model="upload.file"
+              label="ملف (PDF أو صورة، حتى 10 ميجا)"
+              accept=".pdf,.jpg,.jpeg,.png,.webp"
+              :error-messages="upload.errors.file"
+            />
+            <VBtn
+              type="submit"
+              class="mt-2"
+              :disabled="!upload.file"
+              :loading="upload.processing"
+            >
+              رفع
+            </VBtn>
+          </VForm>
+        </VCardText>
+      </VCard>
+    </VDialog>
 
     <VDialog
       :model-value="!!editing"

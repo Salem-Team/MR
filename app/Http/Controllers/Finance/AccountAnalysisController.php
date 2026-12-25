@@ -2,17 +2,20 @@
 
 namespace App\Http\Controllers\Finance;
 
+use App\Exports\SimpleTableExport;
 use App\Http\Controllers\Controller;
 use App\Models\Finance\AccountAnalysis;
 use App\Models\Finance\ChartOfAccount;
 use App\Models\Finance\JournalEntryLine;
 use App\Support\Boq\BoqAccountGuide;
+use App\Support\Pdf\PdfExportHelper;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Inertia\Inertia;
+use Maatwebsite\Excel\Facades\Excel;
 
 class AccountAnalysisController extends Controller
 {
@@ -154,6 +157,46 @@ class AccountAnalysisController extends Controller
     /** تجميع القيود المرحّلة حسب اسم التحليل العام عبر كل الحسابات. */
     public function report(Request $request)
     {
+        return Inertia::render('Finance/Reports/Analyses', $this->reportData($request));
+    }
+
+    /** ملف PDF أو Excel بنفس أرقام الشاشة وفلاترها. */
+    public function exportReport(Request $request)
+    {
+        $format = $request->validate(['format' => 'required|in:pdf,xlsx'])['format'];
+        ['groups' => $groups, 'totals' => $totals, 'filters' => $filters] = $this->reportData($request);
+        if ($groups->isEmpty()) {
+            return back()->with('error', __('exports.finance_no_data'));
+        }
+
+        $columns = ['التحليل العام', 'التحليل الخاص', 'الحساب', 'مدين', 'دائن', 'الصافي'];
+        $amounts = fn (array $r) => $format === 'xlsx'
+            ? [$r['debit'], $r['credit'], $r['net']]
+            : array_map(fn ($v) => number_format($v, 2), [$r['debit'], $r['credit'], $r['net']]);
+        $rows = [];
+        foreach ($groups as $group) {
+            foreach ($group['rows'] as $row) {
+                $rows[] = [$group['name'], $row['special'] ?? 'بدون تحليل خاص', $row['account'], ...$amounts($row)];
+            }
+            $rows[] = ['إجمالي '.$group['name'], '', '', ...$amounts($group)];
+        }
+        $rows[] = ['الإجمالي', '', '', ...$amounts($totals)];
+        $name = "analyses_{$filters['start_date']}_{$filters['end_date']}.{$format}";
+
+        if ($format === 'xlsx') {
+            return Excel::download(new SimpleTableExport($columns, $rows, 'تقرير التحليل'), $name);
+        }
+
+        return PdfExportHelper::generatePdf('exports.table-pdf', [
+            'title' => 'تقرير التحليل العام والخاص',
+            'columns' => $columns,
+            'rows' => $rows,
+            'filters' => ['من' => $filters['start_date'], 'إلى' => $filters['end_date'], 'التحليل العام' => $filters['general'] ?? 'الكل'],
+        ], 'a4', 'landscape')->download($name);
+    }
+
+    private function reportData(Request $request): array
+    {
         $data = $request->validate(['start_date' => 'nullable|date', 'end_date' => 'nullable|date', 'general' => 'nullable|string']);
         $start = Carbon::parse($data['start_date'] ?? now()->startOfMonth())->toDateString();
         $end = Carbon::parse($data['end_date'] ?? now()->endOfMonth())->toDateString();
@@ -192,7 +235,7 @@ class AccountAnalysisController extends Controller
         $general = $data['general'] ?? null;
         $shown = $general ? $rows->where('general', $general) : $rows;
 
-        return Inertia::render('Finance/Reports/Analyses', [
+        return [
             'groups' => $shown->groupBy('general')->map(fn ($group, $name) => [
                 'name' => (string) $name,
                 'rows' => $group->sortBy([['special', 'asc'], ['account', 'asc']])->values(),
@@ -200,6 +243,6 @@ class AccountAnalysisController extends Controller
             'totals' => $sum($shown),
             'generals' => $analyses->whereNull('parent_id')->map(fn ($a) => trim($a->name))->unique()->sort()->values(),
             'filters' => ['start_date' => $start, 'end_date' => $end, 'general' => $general],
-        ]);
+        ];
     }
 }

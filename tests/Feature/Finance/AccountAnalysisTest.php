@@ -170,6 +170,10 @@ class AccountAnalysisTest extends TestCase
         $this->get('/finance/reports/analyses?general='.urlencode('السباكة'))->assertOk()
             ->assertInertia(fn (Assert $page) => $page->component('Finance/Reports/Analyses')
                 ->has('groups', 1)->has('groups.0.rows', 2)->where('totals.net', 140));
+
+        $this->get('/finance/reports/analyses/export?format=xlsx')->assertOk()->assertDownload();
+        $pdf = $this->get('/finance/reports/analyses/export?format=pdf')->assertOk();
+        $this->assertStringStartsWith('%PDF', $pdf->getContent());
     }
 
     #[Test]
