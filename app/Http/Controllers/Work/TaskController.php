@@ -268,13 +268,13 @@ class TaskController extends Controller
 
             $tasks = $query->paginate($perPage)->withQueryString();
 
+            // البطاقات تتبع فلاتر النطاق فقط — فلاتر الحالة/الأولوية/التأخير تقسّم البطاقات نفسها
             $statsQuery = Task::query();
-            if ($user->hasRestrictedWorkDataScope()) {
-                $statsQuery->where(function ($q) use ($user) {
-                    $q->where('assigned_to', $user->id)
-                        ->orWhereHas('subtasks', fn ($q) => $q->where('assigned_to', $user->id));
-                });
-            }
+            $this->applyTaskListFilters(
+                $request->duplicate(query: $request->except(['status', 'priority', 'overdue'])),
+                $statsQuery,
+                $user
+            );
             $statsRow = $statsQuery->selectRaw('
                 COUNT(*) as total,
                 SUM(CASE WHEN status = ? THEN 1 ELSE 0 END) as todo,

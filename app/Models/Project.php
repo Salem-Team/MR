@@ -290,13 +290,8 @@ class Project extends Model
         $totalTasks = $this->tasks()->where('status', '!=', 'cancelled')->count();
         $completedTasks = $this->tasks()->where('status', 'completed')->count();
 
-        // If all tasks are completed, and project is in a status that suggests activity (like in_progress or planning)
-        // only then auto-complete it. If it's on_hold or cancelled, we should respect that manual state.
+        // الإقفال قرار تسليم يدوي: اكتمال المهام لا يغيّر الحالة
         if ($totalTasks > 0 && $completedTasks === $totalTasks) {
-            if ($this->status === 'planning') {
-                $this->updateQuietly(['status' => 'completed']);
-            }
-
             return;
         }
 

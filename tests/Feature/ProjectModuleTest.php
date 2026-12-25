@@ -343,4 +343,38 @@ class ProjectModuleTest extends TestCase
         $this->assertSame($fromQuery, $fromEager);
         $this->assertSame(50, $fromEager);
     }
+
+    #[Test]
+    public function finishing_all_tasks_does_not_complete_the_project(): void
+    {
+        $admin = $this->adminUser();
+        $project = Project::create(['name' => 'ملف يدوي', 'code' => 'PRJ-MANUAL', 'status' => 'planning', 'start_date' => now()]);
+        $task = Task::create(['name' => 'الوحيدة', 'project_id' => $project->id, 'status' => 'completed', 'progress' => 100, 'priority' => 'medium', 'created_by' => $admin->id]);
+
+        $this->assertSame('planning', $project->fresh()->status);
+        $this->assertSame(100, $project->fresh()->progress);
+
+        // التسليم اليدوي يرجع "قيد التنفيذ" لو ظهرت مهمة مفتوحة
+        $project->update(['status' => 'completed']);
+        $task->fresh()->update(['status' => 'in_progress']);
+        $this->assertSame('in_progress', $project->fresh()->status);
+    }
+
+    #[Test]
+    public function tasks_index_stats_follow_the_project_filter(): void
+    {
+        $admin = $this->adminUser();
+        $one = Project::create(['name' => 'أ', 'code' => 'PRJ-A', 'status' => 'planning', 'start_date' => now()]);
+        $two = Project::create(['name' => 'ب', 'code' => 'PRJ-B', 'status' => 'planning', 'start_date' => now()]);
+        Task::create(['name' => 'م', 'project_id' => $one->id, 'status' => 'todo', 'priority' => 'medium', 'created_by' => $admin->id]);
+
+        $this->actingAs($admin, 'web');
+        $stats = fn (array $q) => $this->inertiaPageFromTestResponse(
+            $this->get(route('work.tasks.index', $q), $this->inertiaHeaders())->assertOk()
+        )['props']['stats'];
+
+        $this->assertSame(0, $stats(['project_id' => $two->id])['total']);
+        // فلتر الحالة لا يصفّر بقية البطاقات
+        $this->assertSame(1, $stats(['project_id' => $one->id, 'status' => 'completed'])['todo']);
+    }
 }

@@ -77,8 +77,9 @@ const headers = [
 const search = ref(props.filters?.search || '')
 const selectedStatus = ref(props.filters?.status || '')
 const selectedPriority = ref(props.filters?.priority || '')
-const selectedProject = ref(props.filters?.project_id || '')
-const selectedClient = ref(props.filters?.client_id || '')
+// رقم لا نص: القيمة القادمة من الرابط نص ولا تطابق عناصر القائمة فيظهر رقم المشروع بدل اسمه
+const selectedProject = ref<number | ''>(Number(props.filters?.project_id) || '')
+const selectedClient = ref<number | ''>(Number(props.filters?.client_id) || '')
 const filterGovernmentEntity = ref(props.filters?.government_entity || '')
 const filterCity = ref(props.filters?.city || '')
 const overdueOnly = ref(['1', 'true', 1, true].includes(props.filters?.overdue as any))
@@ -221,6 +222,12 @@ watch(selectedClient, () => {
   if (!stillValid)
     selectedProject.value = ''
 })
+
+function newTask() {
+  router.visit('/work/tasks/create', {
+    data: { project_id: selectedProject.value || undefined },
+  })
+}
 
 function refresh() {
   router.get('/work/tasks', buildQuery({ page: 1, per_page: itemsPerPage.value }), {
@@ -451,7 +458,7 @@ const emptyTasksDescription = computed(() =>
               size="large"
               prepend-icon="tabler-plus"
               class="premium-btn shadow-primary"
-              @click="router.visit('/work/tasks/create')"
+              @click="newTask"
             >
               مهمة جديدة
             </VBtn>
@@ -827,7 +834,7 @@ const emptyTasksDescription = computed(() =>
               v-else-if="canCreate"
               color="primary"
               prepend-icon="tabler-plus"
-              @click="router.visit('/work/tasks/create')"
+              @click="newTask"
             >
               مهمة جديدة
             </VBtn>
@@ -1026,7 +1033,7 @@ const emptyTasksDescription = computed(() =>
                   color="primary"
                   prepend-icon="tabler-plus"
                   size="large"
-                  @click="router.visit('/work/tasks/create')"
+                  @click="newTask"
                 >
                   مهمة جديدة
                 </VBtn>
