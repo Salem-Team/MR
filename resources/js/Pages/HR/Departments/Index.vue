@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import CrmPagination from '@/components/crm/CrmPagination.vue'
 import { computed, ref, watch } from 'vue'
 import { Head, Link, router } from '@inertiajs/vue3'
 import { useDebounceFn } from '@vueuse/core'
@@ -373,11 +374,9 @@ const emptyDeptDescription = computed(() =>
             v-if="departmentsList.length && deptTotalPages > 1"
             class="d-flex justify-center pt-2"
           >
-            <VPagination
+            <CrmPagination
               :model-value="page"
               :length="deptTotalPages"
-              :total-visible="5"
-              rounded="circle"
               @update:model-value="goToDeptPage"
             />
           </div>

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import CrmPagination from '@/components/crm/CrmPagination.vue'
 import { useDebounceFn } from '@vueuse/core'
 import { computed, nextTick, onMounted, ref, watch } from 'vue'
 import { Head, Link, router, useForm } from '@inertiajs/vue3'
@@ -653,11 +654,9 @@ if (import.meta.env.DEV) {
             v-if="employeesList.length && employeesTotalPages > 1"
             class="d-flex justify-center pt-2"
           >
-            <VPagination
+            <CrmPagination
               :model-value="page"
               :length="employeesTotalPages"
-              :total-visible="5"
-              rounded="circle"
               @update:model-value="goToEmployeesPage"
             />
           </div>

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import CrmPagination from '@/components/crm/CrmPagination.vue'
 import { computed, onMounted, ref } from 'vue'
 import { Head, router } from '@inertiajs/vue3'
 import { useDisplay } from 'vuetify'
@@ -437,11 +438,9 @@ onMounted(() => {
         <template v-if="!empty && pagination.last_page > 1">
           <VDivider class="opacity-25" />
           <VCardActions class="notifications-pagination justify-center pa-4 flex-wrap">
-            <VPagination
+            <CrmPagination
               :model-value="pagination.current_page"
               :length="pagination.last_page"
-              :total-visible="paginationTotalVisible"
-              rounded="circle"
               @update:model-value="loadPage"
             />
             <div class="text-caption text-medium-emphasis text-center w-100 mt-1">

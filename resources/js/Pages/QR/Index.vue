@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import CrmPagination from '@/components/crm/CrmPagination.vue'
 import { computed, ref, watch } from 'vue'
 import { Head, router } from '@inertiajs/vue3'
 import { useDisplay } from 'vuetify'
@@ -579,7 +580,7 @@ function toggleStatus(qrId: number) {
         v-if="qrCodes.links && qrCodes.links.length > 3"
         class="d-flex justify-center pa-4"
       >
-        <VPagination
+        <CrmPagination
           :model-value="qrCodes.current_page"
           :length="qrCodes.last_page"
           @update:model-value="(page) => router.get(`/qr?page=${page}`, {}, { preserveState: true, preserveScroll: true })"

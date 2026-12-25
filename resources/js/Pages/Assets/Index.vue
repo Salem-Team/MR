@@ -155,9 +155,9 @@ function selectKpi(key: string) {
 }
 
 function updateOptions(options: { page: number; itemsPerPage: number }) {
-  currentPage.value = options.page
+  currentPage.value = options.page - 1
   itemsPerPage.value = options.itemsPerPage
-  applyFilters(options.page + 1)
+  applyFilters(options.page)
 }
 
 function getStatusColor(status: string) {
@@ -378,7 +378,7 @@ function assigneeLocation(item: any) {
         </div>
 
         <VDataTableServer v-mobile-cards
-          v-model:page="currentPage"
+          :page="currentPage + 1" @update:page="(v: number) => currentPage = v - 1"
           v-model:items-per-page="itemsPerPage"
           :headers="assetHeaders"
           :items="assets?.data || []"

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import CrmPagination from '@/components/crm/CrmPagination.vue'
 import { computed, ref, watch } from 'vue'
 import { Head, router, usePage } from '@inertiajs/vue3'
 import { formatDate, formatTime } from '@/utils/date'
@@ -135,7 +136,7 @@ const employeeOptions = computed(() => {
 })
 
 function updateOptions(options: any) {
-  currentPage.value = options.page
+  currentPage.value = options.page - 1
   itemsPerPage.value = options.itemsPerPage
 
   router.get('/hr/salary-advance-requests', {
@@ -144,7 +145,7 @@ function updateOptions(options: any) {
     user_id: selectedEmployee.value || undefined,
     amount_from: amountFrom.value || undefined,
     amount_to: amountTo.value || undefined,
-    page: options.page + 1,
+    page: options.page,
     per_page: options.itemsPerPage,
   }, {
     preserveState: true,
@@ -424,11 +425,9 @@ const emptySalaryAdvanceDescription = computed(() =>
               </VCardText>
             </VCard>
             <div v-if="salaryAdvTotalPages > 1" class="d-flex justify-center pb-2">
-              <VPagination
+              <CrmPagination
                 :model-value="currentPage + 1"
                 :length="salaryAdvTotalPages"
-                rounded
-                density="comfortable"
                 @update:model-value="goToSalaryAdvPage"
               />
             </div>
@@ -463,7 +462,7 @@ const emptySalaryAdvanceDescription = computed(() =>
         <div class="salary-adv-desktop-table">
           <VDataTableServer
             v-model:items-per-page="itemsPerPage"
-            v-model:page="currentPage"
+            :page="currentPage + 1" @update:page="(v: number) => currentPage = v - 1"
             :headers="headers"
             :items="requestsList"
             :items-length="totalRequests"

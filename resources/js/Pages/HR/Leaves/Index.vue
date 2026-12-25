@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import CrmPagination from '@/components/crm/CrmPagination.vue'
 import { useDebounceFn } from '@vueuse/core'
 import { computed, ref, watch } from 'vue'
 import { Head, router } from '@inertiajs/vue3'
@@ -84,7 +85,7 @@ function updateOptions(options: any) {
   if (options.itemsPerPage !== itemsPerPage.value)
     page.value = 0
   else
-    page.value = options.page
+    page.value = options.page - 1
 
   itemsPerPage.value = options.itemsPerPage
   updateParams()
@@ -490,11 +491,9 @@ function handleApprove() {
             </VCardText>
           </VCard>
           <div v-if="leavesTotalPages > 1" class="d-flex justify-center pb-2">
-            <VPagination
+            <CrmPagination
               :model-value="page + 1"
               :length="leavesTotalPages"
-              rounded
-              density="comfortable"
               @update:model-value="setLeavePageFromPagination"
             />
           </div>
@@ -529,7 +528,7 @@ function handleApprove() {
       <div class="leaves-desktop-table">
         <VDataTableServer
           v-model:items-per-page="itemsPerPage"
-          v-model:page="page"
+          :page="page + 1" @update:page="(v: number) => page = v - 1"
           :headers="headers"
           :items="leavesList"
           :items-length="props.leaves?.total ?? 0"

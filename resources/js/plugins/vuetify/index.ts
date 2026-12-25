@@ -9,6 +9,7 @@ import { themeConfig } from '@themeConfig'
 import { resolveVuetifyTheme } from '@core/utils/vuetify'
 import { cookieRef, namespaceConfig } from '@layouts/stores/config'
 import defaults from './defaults'
+import { useUnifiedTableFooter } from '@/utils/unifiedTableFooter'
 import { icons } from './icons'
 import { staticPrimaryColor, staticPrimaryDarkenColor, themes } from './theme'
 
@@ -94,5 +95,6 @@ export default function (app: App) {
     },
   })
 
+  useUnifiedTableFooter()
   app.use(vuetify)
 }

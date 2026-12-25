@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import CrmPagination from '@/components/crm/CrmPagination.vue'
 import { Head, router } from '@inertiajs/vue3'
 import { computed, ref, watch } from 'vue'
 import { useDisplay } from 'vuetify'
@@ -528,29 +529,13 @@ function switchTab(tab: string) {
 
             <div
               v-if="activities.last_page > 1"
-              class="system-log-pagination d-flex flex-column flex-sm-row align-stretch align-sm-center justify-space-between gap-3 mt-4"
+              class="d-flex justify-center mt-4"
             >
-              <span class="text-body-2 text-center text-sm-start">
-                صفحة {{ activities.current_page }} من {{ activities.last_page }}
-              </span>
-              <div class="d-flex gap-2 justify-center">
-                <VBtn
-                  variant="tonal"
-                  :disabled="activities.current_page <= 1"
-                  prepend-icon="tabler-chevron-right"
-                  @click="goToActivityPage(activities.current_page - 1)"
-                >
-                  السابق
-                </VBtn>
-                <VBtn
-                  variant="tonal"
-                  :disabled="activities.current_page >= activities.last_page"
-                  append-icon="tabler-chevron-left"
-                  @click="goToActivityPage(activities.current_page + 1)"
-                >
-                  التالي
-                </VBtn>
-              </div>
+              <CrmPagination
+                :model-value="activities.current_page"
+                :length="activities.last_page"
+                @update:model-value="goToActivityPage"
+              />
             </div>
           </VCardText>
         </VWindowItem>
@@ -695,29 +680,13 @@ function switchTab(tab: string) {
 
             <div
               v-if="auditLogs.last_page > 1"
-              class="system-log-pagination d-flex flex-column flex-sm-row align-stretch align-sm-center justify-space-between gap-3 mt-4"
+              class="d-flex justify-center mt-4"
             >
-              <span class="text-body-2 text-center text-sm-start">
-                صفحة {{ auditLogs.current_page }} من {{ auditLogs.last_page }}
-              </span>
-              <div class="d-flex gap-2 justify-center">
-                <VBtn
-                  variant="tonal"
-                  :disabled="auditLogs.current_page <= 1"
-                  prepend-icon="tabler-chevron-right"
-                  @click="goToAuditPage(auditLogs.current_page - 1)"
-                >
-                  السابق
-                </VBtn>
-                <VBtn
-                  variant="tonal"
-                  :disabled="auditLogs.current_page >= auditLogs.last_page"
-                  append-icon="tabler-chevron-left"
-                  @click="goToAuditPage(auditLogs.current_page + 1)"
-                >
-                  التالي
-                </VBtn>
-              </div>
+              <CrmPagination
+                :model-value="auditLogs.current_page"
+                :length="auditLogs.last_page"
+                @update:model-value="goToAuditPage"
+              />
             </div>
           </VCardText>
         </VWindowItem>
@@ -963,29 +932,13 @@ function switchTab(tab: string) {
 
             <div
               v-if="authAuditLogs.last_page > 1"
-              class="system-log-pagination d-flex flex-column flex-sm-row align-stretch align-sm-center justify-space-between gap-3 mt-4"
+              class="d-flex justify-center mt-4"
             >
-              <span class="text-body-2 text-center text-sm-start">
-                صفحة {{ authAuditLogs.current_page }} من {{ authAuditLogs.last_page }}
-              </span>
-              <div class="d-flex gap-2 justify-center">
-                <VBtn
-                  variant="tonal"
-                  :disabled="authAuditLogs.current_page <= 1"
-                  prepend-icon="tabler-chevron-right"
-                  @click="goToAuthPage(authAuditLogs.current_page - 1)"
-                >
-                  السابق
-                </VBtn>
-                <VBtn
-                  variant="tonal"
-                  :disabled="authAuditLogs.current_page >= authAuditLogs.last_page"
-                  append-icon="tabler-chevron-left"
-                  @click="goToAuthPage(authAuditLogs.current_page + 1)"
-                >
-                  التالي
-                </VBtn>
-              </div>
+              <CrmPagination
+                :model-value="authAuditLogs.current_page"
+                :length="authAuditLogs.last_page"
+                @update:model-value="goToAuthPage"
+              />
             </div>
           </VCardText>
         </VWindowItem>

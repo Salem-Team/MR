@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import CrmPagination from '@/components/crm/CrmPagination.vue'
 import { useBreakpoints } from '@vueuse/core'
 import { computed, ref, watch } from 'vue'
 import { Head, Link, router } from '@inertiajs/vue3'
@@ -114,14 +115,14 @@ function updateOptions(options: any) {
     orderBy.value = options.sortBy[0]?.order
   }
 
-  page.value = options.page
+  page.value = options.page - 1
   itemsPerPage.value = options.itemsPerPage
 
   router.get('/finance/chart-of-accounts', {
     search: search.value || undefined,
     account_type: selectedAccountType.value || undefined,
     status: selectedStatus.value || undefined,
-    page: options.page + 1,
+    page: options.page,
     per_page: options.itemsPerPage,
     sort: sortBy.value,
     direction: orderBy.value,
@@ -523,11 +524,9 @@ async function createBoqAccounts() {
                 v-if="accountsList.length && coaTotalPages > 1"
                 class="d-flex justify-center pt-2"
               >
-                <VPagination
+                <CrmPagination
                   :model-value="page + 1"
                   :length="coaTotalPages"
-                  :total-visible="5"
-                  rounded="circle"
                   @update:model-value="goToCoaPage"
                 />
               </div>
@@ -536,7 +535,7 @@ async function createBoqAccounts() {
             <!-- Data Table -->
             <VDataTableServer
               v-else
-              v-model:page="page"
+              :page="page + 1" @update:page="(v: number) => page = v - 1"
               v-model:items-per-page="itemsPerPage"
               v-model:sort-by="sortBy"
               :headers="headers"

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import CrmPagination from '@/components/crm/CrmPagination.vue'
 import { computed, ref, watch } from 'vue'
 import { Head, router } from '@inertiajs/vue3'
 import { useI18n } from 'vue-i18n'
@@ -173,11 +174,11 @@ function exportSalaries(format: ListExportFormat) {
 }
 
 function updateOptions(options: any) {
-  page.value = options.page
+  page.value = options.page - 1
   itemsPerPage.value = options.itemsPerPage
   router.get('/hr/salaries', {
     ...buildFilterParams(),
-    page: options.page + 1,
+    page: options.page,
     per_page: options.itemsPerPage,
   }, { preserveState: true, preserveScroll: true })
 }
@@ -802,11 +803,9 @@ watch(
             v-if="salariesList.length && salaryTotalPages > 1"
             class="d-flex justify-center pt-2"
           >
-            <VPagination
+            <CrmPagination
               :model-value="page + 1"
               :length="salaryTotalPages"
-              :total-visible="5"
-              rounded="circle"
               @update:model-value="goToSalaryPage"
             />
           </div>
@@ -815,7 +814,7 @@ watch(
         <VDataTableServer
           v-else
           v-model:items-per-page="itemsPerPage"
-          v-model:page="page"
+          :page="page + 1" @update:page="(v: number) => page = v - 1"
           :headers="headers"
           :items="salariesList"
           :items-length="props.salaries?.total || 0"

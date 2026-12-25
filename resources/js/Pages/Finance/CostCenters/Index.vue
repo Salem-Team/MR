@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import CrmPagination from '@/components/crm/CrmPagination.vue'
 import { computed, ref } from 'vue'
 import { Head, router, usePage } from '@inertiajs/vue3'
 import { useCrudCan } from '@/composables/useCrudCan'
@@ -134,11 +135,10 @@ async function destroyCenter(id: number) {
             </tr>
           </tbody>
         </VTable>
-        <VPagination
+        <CrmPagination
           v-if="centers.last_page > 1"
           :model-value="centers.current_page"
           :length="centers.last_page"
-          :total-visible="5"
           class="mt-4"
           @update:model-value="load"
         />

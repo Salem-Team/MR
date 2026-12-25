@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import CrmPagination from '@/components/crm/CrmPagination.vue'
 import { useBreakpoints } from '@vueuse/core'
 import { computed, ref, watch } from 'vue'
 import { Head, router } from '@inertiajs/vue3'
@@ -465,11 +466,9 @@ const viewTimesheet = (id: number) => router.visit(`/work/timesheet/${id}`)
           v-if="timesheetsList.length && timesheetTotalPages > 1"
           class="d-flex justify-center pt-2"
         >
-          <VPagination
+          <CrmPagination
             :model-value="page"
             :length="timesheetTotalPages"
-            :total-visible="5"
-            rounded="circle"
             @update:model-value="goToTimesheetPage"
           />
         </div>

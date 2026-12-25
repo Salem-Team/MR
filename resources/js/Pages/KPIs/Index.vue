@@ -1,4 +1,5 @@
 ﻿<script setup lang="ts">
+import CrmPagination from '@/components/crm/CrmPagination.vue'
 import { computed, ref, watch } from 'vue'
 import { Head, router } from '@inertiajs/vue3'
 import { useI18n } from 'vue-i18n'
@@ -164,12 +165,12 @@ function filterQueryParams() {
 }
 
 function updateOptions(options: any) {
-  page.value = options.page
+  page.value = options.page - 1
   itemsPerPage.value = options.itemsPerPage
 
   router.get('/kpis', {
     ...filterQueryParams(),
-    page: options.page + 1,
+    page: options.page,
     per_page: options.itemsPerPage,
     sort: options.sortBy[0]?.key,
     direction: options.sortBy[0]?.order,
@@ -736,10 +737,9 @@ const showFilters = ref(true)
                   v-if="(kpis?.last_page || 1) > 1"
                   class="d-flex justify-center pt-2"
                 >
-                  <VPagination
+                  <CrmPagination
                     :model-value="kpis?.current_page || 1"
                     :length="kpis?.last_page || 1"
-                    rounded
                     @update:model-value="goToPage"
                   />
                 </div>
@@ -773,7 +773,7 @@ const showFilters = ref(true)
             <VDataTableServer
               v-show="mdAndUp"
               v-model:items-per-page="itemsPerPage"
-              v-model:page="page"
+              :page="page + 1" @update:page="(v: number) => page = v - 1"
               :headers="headers"
               :items="kpisList"
               :items-length="totalKPIs"

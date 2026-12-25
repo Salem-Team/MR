@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import CrmPagination from '@/components/crm/CrmPagination.vue'
 import { Head, Link, router, usePage } from '@inertiajs/vue3'
 import { computed, ref } from 'vue'
 import { useDisplay } from 'vuetify'
@@ -415,10 +416,9 @@ function exportCsv() {
       </VTable>
       <VDivider />
       <VCardActions v-if="lastPage > 1" class="justify-center pa-4">
-        <VPagination
+        <CrmPagination
           :model-value="props.leads.current_page"
           :length="lastPage"
-          :total-visible="7"
           @update:model-value="(v: number) => visitPage(`${ROUTES.SITE_ARTICLE_LEADS}?page=${v}`)"
         />
       </VCardActions>
@@ -426,10 +426,9 @@ function exportCsv() {
 
     <!-- Mobile Pagination -->
     <VCardActions v-if="isMobile && lastPage > 1" class="justify-center pa-4">
-      <VPagination
+      <CrmPagination
         :model-value="props.leads.current_page"
         :length="lastPage"
-        :total-visible="5"
         @update:model-value="(v: number) => visitPage(`${ROUTES.SITE_ARTICLE_LEADS}?page=${v}`)"
       />
     </VCardActions>

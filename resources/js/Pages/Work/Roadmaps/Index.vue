@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import CrmPagination from '@/components/crm/CrmPagination.vue'
 import { computed, ref, watch } from 'vue'
 import { Head, router } from '@inertiajs/vue3'
 import { useBreakpoints, useDebounceFn } from '@vueuse/core'
@@ -88,11 +89,11 @@ function goToRoadmapPage(oneBased: number) {
 }
 
 function updateOptions(options: any) {
-  const newPage = options.page != null ? options.page + 1 : page.value + 1
+  const newPage = options.page != null ? options.page : page.value + 1
   const newPerPage = options.itemsPerPage ?? itemsPerPage.value
   if (newPage === page.value + 1 && newPerPage === itemsPerPage.value)
     return
-  page.value = options.page ?? page.value
+  page.value = newPage - 1
   itemsPerPage.value = newPerPage
   refresh({ page: newPage, per_page: newPerPage })
 }
@@ -329,11 +330,9 @@ const emptyRoadmapsDescription = computed(() =>
           v-if="roadmapsList.length && roadmapTotalPages > 1"
           class="d-flex justify-center pt-2"
         >
-          <VPagination
+          <CrmPagination
             :model-value="page + 1"
             :length="roadmapTotalPages"
-            :total-visible="5"
-            rounded="circle"
             @update:model-value="goToRoadmapPage"
           />
         </div>
@@ -342,7 +341,7 @@ const emptyRoadmapsDescription = computed(() =>
       <VDataTableServer
         v-else
         v-model:items-per-page="itemsPerPage"
-        v-model:page="page"
+        :page="page + 1" @update:page="(v: number) => page = v - 1"
         :headers="headers"
         :items="roadmapsList"
         :items-length="totalRoadmaps"

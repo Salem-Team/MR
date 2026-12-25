@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import CrmPagination from '@/components/crm/CrmPagination.vue'
 import { useBreakpoints } from '@vueuse/core'
 import { computed, ref, watch } from 'vue'
 import { Head, Link, router } from '@inertiajs/vue3'
@@ -100,9 +101,9 @@ function applyFilters(newPage = 1) {
 
 function updateOptions(options: any) {
   if (options.sortBy?.length) { sortBy.value = options.sortBy[0]?.key; orderBy.value = options.sortBy[0]?.order }
-  page.value = options.page
+  page.value = options.page - 1
   itemsPerPage.value = options.itemsPerPage
-  applyFilters(options.page + 1)
+  applyFilters(options.page)
 }
 
 const totalPages = computed(() => Math.max(1, Math.ceil(total.value / (itemsPerPage.value || 15))))
@@ -350,14 +351,14 @@ const employeeOptions = computed(() => [
             <VBtn v-else-if="canCreate" color="warning" prepend-icon="tabler-plus" @click="router.visit('/finance/government-invoices/create')">إنشاء فاتورة</VBtn>
           </DsEmptyState>
           <div v-if="list.length && totalPages > 1" class="d-flex justify-center pt-3">
-            <VPagination :model-value="page + 1" :length="totalPages" :total-visible="5" rounded="circle" @update:model-value="v => applyFilters(v)" />
+            <CrmPagination :model-value="page + 1" :length="totalPages" @update:model-value="v => applyFilters(v)" />
           </div>
         </template>
 
         <!-- ─── Desktop Table ─── -->
         <VDataTableServer
           v-else
-          v-model:page="page"
+          :page="page + 1" @update:page="(v: number) => page = v - 1"
           v-model:items-per-page="itemsPerPage"
           :headers="headers"
           :items="list"

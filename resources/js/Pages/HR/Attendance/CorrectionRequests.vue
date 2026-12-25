@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import CrmPagination from '@/components/crm/CrmPagination.vue'
 import { computed, ref, watch } from 'vue'
 import { Head, router } from '@inertiajs/vue3'
 import { useDialog } from '@/composables/useDialog'
@@ -89,7 +90,7 @@ const employeeOptions = computed(() => {
 })
 
 function updateOptions(options: any) {
-  page.value = options.page
+  page.value = options.page - 1
   itemsPerPage.value = options.itemsPerPage
 
   router.get('/hr/attendance/correction-requests', {
@@ -97,7 +98,7 @@ function updateOptions(options: any) {
     user_id: selectedEmployee.value || undefined,
     date_from: dateFrom.value || undefined,
     date_to: dateTo.value || undefined,
-    page: options.page + 1,
+    page: options.page,
     per_page: options.itemsPerPage,
   }, {
     preserveState: true,
@@ -373,11 +374,9 @@ function rejectRequest(requestId: number) {
               v-if="requestsList.length && correctionTotalPages > 1"
               class="d-flex justify-center pt-2"
             >
-              <VPagination
+              <CrmPagination
                 :model-value="page + 1"
                 :length="correctionTotalPages"
-                :total-visible="5"
-                rounded="circle"
                 @update:model-value="goToCorrectionPage"
               />
             </div>
@@ -386,7 +385,7 @@ function rejectRequest(requestId: number) {
           <VDataTableServer
             v-else
             v-model:items-per-page="itemsPerPage"
-            v-model:page="page"
+            :page="page + 1" @update:page="(v: number) => page = v - 1"
             :headers="headers"
             :items="requestsList"
             :items-length="totalRequests"

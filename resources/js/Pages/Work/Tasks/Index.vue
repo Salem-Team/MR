@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import CrmPagination from '@/components/crm/CrmPagination.vue'
 import MobileFilters from '@/components/MobileFilters.vue'
 import { computed, ref, watch } from 'vue'
 import { Head, Link, router } from '@inertiajs/vue3'
@@ -835,13 +836,9 @@ const emptyTasksDescription = computed(() =>
             v-if="tasksList.length && tasksTotalPages > 1"
             class="d-flex justify-center pt-2"
           >
-            <VPagination
+            <CrmPagination
               :model-value="page"
               :length="tasksTotalPages"
-              :total-visible="5"
-              rounded="circle"
-              variant="tonal"
-              active-color="primary"
               @update:model-value="goToTasksPage"
             />
           </div>
@@ -1043,13 +1040,9 @@ const emptyTasksDescription = computed(() =>
                 <span class="text-caption opacity-60">
                   عرض من {{ (page - 1) * itemsPerPage + 1 }} إلى {{ Math.min(page * itemsPerPage, totalTasks) }} من أصل {{ totalTasks }} مهمة
                 </span>
-                <VPagination
+                <CrmPagination
                   v-model="page"
                   :length="Math.ceil(totalTasks / itemsPerPage)"
-                  total-visible="5"
-                  density="comfortable"
-                  variant="tonal"
-                  active-color="primary"
                 />
               </div>
             </template>

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import CrmPagination from '@/components/crm/CrmPagination.vue'
 import { useDebounceFn } from '@vueuse/core'
 import { computed, ref, watch } from 'vue'
 import { Head, Link, router } from '@inertiajs/vue3'
@@ -383,11 +384,9 @@ async function deleteShift(shiftId: number) {
             v-if="shiftsList.length && shiftTotalPages > 1"
             class="d-flex justify-center pt-2"
           >
-            <VPagination
+            <CrmPagination
               :model-value="page"
               :length="shiftTotalPages"
-              :total-visible="5"
-              rounded="circle"
               @update:model-value="goToShiftPage"
             />
           </div>

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import CrmPagination from '@/components/crm/CrmPagination.vue'
 import { computed, ref, watch } from 'vue'
 import { Head, router } from '@inertiajs/vue3'
 import { formatDate } from '@/utils/date'
@@ -87,7 +88,7 @@ const employeeOptions = computed(() => {
 
 function updateOptions(options: any) {
   // If items per page changed or "All" is selected, reset to page 1
-  const targetPage = (options.itemsPerPage === -1 || options.itemsPerPage !== itemsPerPage.value) ? 1 : options.page + 1
+  const targetPage = (options.itemsPerPage === -1 || options.itemsPerPage !== itemsPerPage.value) ? 1 : options.page
 
   router.get('/hr/permission-requests', {
     status: selectedStatus.value || undefined,
@@ -477,11 +478,9 @@ const statsCards = computed(() => [
             </VCardText>
           </VCard>
           <div v-if="permReqTotalPages > 1" class="d-flex justify-center pb-2">
-            <VPagination
+            <CrmPagination
               :model-value="page + 1"
               :length="permReqTotalPages"
-              rounded
-              density="comfortable"
               @update:model-value="goToPermReqPage"
             />
           </div>
@@ -515,7 +514,7 @@ const statsCards = computed(() => [
       <div class="permreq-desktop-table">
         <VDataTableServer
           v-model:items-per-page="itemsPerPage"
-          v-model:page="page"
+          :page="page + 1" @update:page="(v: number) => page = v - 1"
           :headers="headers"
           :items="requestsList"
           :items-length="totalRequests"

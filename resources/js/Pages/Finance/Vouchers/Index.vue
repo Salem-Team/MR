@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import CrmPagination from '@/components/crm/CrmPagination.vue'
 import { computed, ref } from 'vue'
 import { Head, router, useForm } from '@inertiajs/vue3'
 import { paymentMethodLabel } from '@/constants/paymentMethods'
@@ -162,12 +163,11 @@ async function removeAttachment(id: number) {
       </tbody>
     </VTable>
 
-    <VPagination
+    <CrmPagination
       v-if="vouchers.last_page > 1"
       class="pa-3"
       :model-value="vouchers.current_page"
       :length="vouchers.last_page"
-      :total-visible="5"
       @update:model-value="load"
     />
 
