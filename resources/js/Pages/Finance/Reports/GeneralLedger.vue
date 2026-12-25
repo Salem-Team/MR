@@ -5,6 +5,7 @@ import { useDisplay, useTheme } from 'vuetify'
 import { getBarChartConfig } from '@core/libs/apex-chart/apexCharConfig'
 import ReportApplyFiltersButton from '@/components/reports/ReportApplyFiltersButton.vue'
 import ReportPageToolbar from '@/components/reports/ReportPageToolbar.vue'
+import AccountAnalysisSelect from '@/components/finance/AccountAnalysisSelect.vue'
 import DsEmptyState from '@/components/ds/DsEmptyState.vue'
 import { useFinanceReportDownloads } from '@/composables/useFinanceReportDownloads'
 import VueApexCharts from '@/shims/SafeVueApexCharts.vue'
@@ -21,6 +22,7 @@ const props = defineProps<{
     period?: { id: number; name: string; fiscal_year: number; period_number: number } | null
     start_date: string
     end_date: string
+    analysis_label?: string | null
     opening_balance: number
     entries: Array<{
       date: string
@@ -36,8 +38,10 @@ const props = defineProps<{
   } | null
   periods: Array<{ id: number; fiscal_year: number; period_number: number; name?: string }>
   accounts: Array<{ id: number; account_code: string; account_name: string; account_type: string }>
+  analyses?: Array<{ id: number; account_id: number; label: string }>
   filters: {
     account_id?: string
+    analysis_id?: number | null
     period_id?: string
     start_date?: string
     end_date?: string
@@ -47,6 +51,7 @@ const vuetifyTheme = useTheme()
 const { mdAndDown } = useDisplay()
 
 const selectedAccount = ref(props.filters?.account_id || '')
+const selectedAnalysis = ref<number | null>(props.filters?.analysis_id ?? null)
 const selectedPeriod = ref(props.filters?.period_id || '')
 const startDate = ref(props.filters?.start_date || '')
 const endDate = ref(props.filters?.end_date || '')
@@ -54,6 +59,7 @@ const endDate = ref(props.filters?.end_date || '')
 function applyFilters() {
   router.get('/finance/reports/general-ledger', {
     account_id: selectedAccount.value || undefined,
+    analysis_id: selectedAnalysis.value || undefined,
     period_id: selectedPeriod.value || undefined,
     start_date: startDate.value || undefined,
     end_date: endDate.value || undefined,
@@ -115,7 +121,9 @@ const normalBalanceLabel = computed(() => {
 
 const exportQuery = computed(() => ({
   account_id: selectedAccount.value || undefined,
-  period_id: selectedPeriod.value || undefined,
+  analysis_id: selectedAnalysis.value || undefined,
+  // نطاق التاريخ يغلب الفترة كما في الشاشة
+  period_id: startDate.value && endDate.value ? undefined : selectedPeriod.value || undefined,
   start_date: startDate.value || undefined,
   end_date: endDate.value || undefined,
 }))
@@ -293,15 +301,24 @@ const tableRows = computed(() => {
 
           <VCardText>
             <VRow class="mb-2" dense>
-              <VCol cols="12" md="3">
+              <VCol cols="12" md="4">
                 <AppSelect
                   v-model="selectedAccount"
                   :items="accountOptions"
                   label="الحساب"
                   density="compact"
+                  @update:model-value="selectedAnalysis = null"
                 />
               </VCol>
-              <VCol cols="12" md="3">
+              <VCol cols="12" md="4">
+                <AccountAnalysisSelect
+                  v-model="selectedAnalysis"
+                  :account-id="Number(selectedAccount) || null"
+                  :analyses="analyses"
+                  density="compact"
+                />
+              </VCol>
+              <VCol cols="12" md="4">
                 <AppSelect
                   v-model="selectedPeriod"
                   :items="periodOptions"
@@ -309,14 +326,14 @@ const tableRows = computed(() => {
                   density="compact"
                 />
               </VCol>
-              <VCol cols="12" md="2">
+              <VCol cols="12" md="5">
                 <AppDateTimePicker
                   v-model="startDate"
                   label="من تاريخ"
                   density="compact"
                 />
               </VCol>
-              <VCol cols="12" md="2">
+              <VCol cols="12" md="5">
                 <AppDateTimePicker
                   v-model="endDate"
                   label="إلى تاريخ"
@@ -355,6 +372,12 @@ const tableRows = computed(() => {
                     </div>
                     <div class="text-h6 font-weight-bold">
                       {{ data.account.account_code }} — {{ data.account.account_name }}
+                    </div>
+                    <div
+                      v-if="data.analysis_label"
+                      class="text-body-2 mt-1"
+                    >
+                      التحليل: {{ data.analysis_label }}
                     </div>
                     <div class="d-flex flex-wrap gap-2 mt-2">
                       <VChip size="small" variant="outlined" color="primary">

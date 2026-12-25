@@ -75,6 +75,7 @@ class ReportController extends Controller
         $startDate = null;
         $endDate = null;
         $accountId = (int) $request->get('account_id', 0);
+        $analysisId = (int) $request->get('analysis_id', 0);
 
         if ($request->has('start_date') && $request->start_date && $request->has('end_date') && $request->end_date) {
             $startDate = Carbon::parse($request->start_date);
@@ -92,7 +93,7 @@ class ReportController extends Controller
         $data = null;
         if ($accountId > 0) {
             try {
-                $data = $this->reportService->getGeneralLedger($accountId, $period, $startDate, $endDate);
+                $data = $this->reportService->getGeneralLedger($accountId, $period, $startDate, $endDate, $analysisId ?: null);
             } catch (\Throwable $e) {
                 // invalid account or missing period
             }
@@ -107,8 +108,10 @@ class ReportController extends Controller
             'data' => $data,
             'periods' => $periods,
             'accounts' => $accounts,
+            'analyses' => \App\Models\Finance\AccountAnalysis::options(),
             'filters' => [
                 'account_id' => $accountId ? (string) $accountId : '',
+                'analysis_id' => $analysisId ?: null,
                 'period_id' => $period?->id ?? '',
                 'start_date' => $startDate?->toDateString() ?? '',
                 'end_date' => $endDate?->toDateString() ?? '',
@@ -776,6 +779,7 @@ class ReportController extends Controller
             'date' => $date?->format('Y-m-d'),
             'client_id' => $clientId,
             'account_id' => $accountId,
+            'analysis_id' => (int) $request->get('analysis_id', 0) ?: null,
             'project_id' => $request->get('project_id'),
             'department_id' => $request->get('department_id'),
         ];

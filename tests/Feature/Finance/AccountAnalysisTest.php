@@ -12,6 +12,7 @@ use App\Models\Finance\JournalEntry;
 use App\Models\Role;
 use App\Models\Tenant;
 use App\Models\User;
+use App\Services\Finance\ReportService;
 use Illuminate\Support\Facades\Cache;
 use PHPUnit\Framework\Attributes\Test;
 use Tests\TestCase;
@@ -105,5 +106,45 @@ class AccountAnalysisTest extends TestCase
         $this->get("/custodies/{$custody->id}")->assertOk();
         $this->get("/finance/expenses/{$expense->id}")->assertOk();
         $this->delete("/finance/chart-of-accounts/{$account->id}/analyses/{$analysis->id}")->assertSessionHasErrors('analysis');
+    }
+
+    #[Test]
+    public function general_ledger_filters_by_analysis_and_keeps_the_chosen_dates(): void
+    {
+        [$a, $b] = ChartOfAccount::where('account_type', 'expenses')->orderBy('account_code')->take(2)->get()->all();
+        $general = AccountAnalysis::create(['tenant_id' => $a->tenant_id, 'account_id' => $a->id, 'name' => 'السباكة']);
+        $special = AccountAnalysis::create(['tenant_id' => $a->tenant_id, 'account_id' => $a->id, 'parent_id' => $general->id, 'name' => 'تركيب']);
+        $post = function (int $amount, ?int $analysis, $date) use ($a, $b) {
+            $this->post('/finance/journal-entries', ['entry_date' => $date->toDateString(), 'description' => 'قيد', 'lines' => [
+                ['account_id' => $a->id, 'debit_amount' => $amount, 'analysis_id' => $analysis],
+                ['account_id' => $b->id, 'credit_amount' => $amount],
+            ]])->assertSessionHasNoErrors();
+            JournalEntry::latest('id')->first()->update(['status' => 'posted']);
+        };
+        $today = now()->startOfMonth()->addDays(10);
+        $post(10, $general->id, $today);
+        $post(20, $special->id, $today);
+        $post(40, null, $today);
+        $post(5, $special->id, $today->copy()->subDays(5));
+
+        $reports = app(ReportService::class);
+        $from = $today->copy();
+        $to = $today->copy()->endOfDay();
+
+        $all = $reports->getGeneralLedger($a->id, null, $from, $to);
+        $this->assertSame($from->toDateString(), $all['start_date']);
+        $this->assertSame(70.0, $all['total_debit']);
+
+        $byGeneral = $reports->getGeneralLedger($a->id, null, $from, $to, $general->id);
+        $this->assertSame(30.0, $byGeneral['total_debit']);
+        $this->assertSame(5.0, $byGeneral['opening_balance']);
+        $this->assertSame(35.0, $byGeneral['closing_balance']);
+        $this->assertSame(20.0, $reports->getGeneralLedger($a->id, null, $from, $to, $special->id)['total_debit']);
+
+        $query = http_build_query(['account_id' => $a->id, 'analysis_id' => $special->id, 'start_date' => $from->toDateString(), 'end_date' => $to->toDateString()]);
+        $this->get('/finance/reports/general-ledger?'.$query)->assertOk();
+        foreach (['pdf', 'xlsx'] as $format) {
+            $this->get("/finance/reports/export-download/general-ledger?{$query}&format={$format}")->assertOk();
+        }
     }
 }
