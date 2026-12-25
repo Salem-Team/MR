@@ -1,6 +1,6 @@
 const LOCALE = 'ar-EG'
 
-function parseDate(value: string | Date | null | undefined): Date | null {
+export function parseDate(value: string | Date | null | undefined): Date | null {
   if (!value)
     return null
 

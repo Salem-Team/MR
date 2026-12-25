@@ -3,6 +3,7 @@ import axios from 'axios'
 import type Echo from 'laravel-echo'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useDisplay } from 'vuetify'
+import { formatSystemTime12, parseDate } from '@/utils/date'
 import { type ProjectChatRoomPayload, createProjectChatEcho } from '@/projectChatEcho'
 import { rememberProjectChatPath } from '@/utils/lastProjectChatStorage'
 
@@ -134,8 +135,8 @@ function showAvatarFor(index: number): boolean {
   const prev = list[index - 1]
   if (!prev || prev.user_id !== m.user_id)
     return true
-  const t1 = m.created_at ? new Date(m.created_at).getTime() : 0
-  const t0 = prev.created_at ? new Date(prev.created_at).getTime() : 0
+  const t1 = m.created_at ? (parseDate(m.created_at)?.getTime() ?? 0) : 0
+  const t0 = prev.created_at ? (parseDate(prev.created_at)?.getTime() ?? 0) : 0
   return t1 - t0 > 5 * 60 * 1000
 }
 
@@ -732,10 +733,7 @@ async function toggleVoiceRecord() {
 }
 
 function formatTime(iso: string | null) {
-  if (!iso)
-    return ''
-  const d = new Date(iso)
-  return d.toLocaleTimeString('ar-EG', { hour: '2-digit', minute: '2-digit' })
+  return iso ? formatSystemTime12(iso) : ''
 }
 
 function mapsUrl(m: ChatMessage) {
@@ -841,25 +839,12 @@ function onVis() {
         </VAvatar>
         <div class="d-flex flex-column min-w-0">
           <span :class="mobile ? 'text-subtitle-1 font-weight-bold' : 'text-h6'">محادثة المشروع</span>
-          <span v-if="!mobile" class="text-caption text-medium-emphasis">ملفات ووسائط مشفّرة بصلاحيات المشروع</span>
         </div>
         <VChip size="small" variant="tonal" color="primary" class="ms-sm-2 align-self-start">
           أعضاء المشروع فقط
         </VChip>
       </div>
     </VCardTitle>
-    <VCardSubtitle
-      v-if="!mobile"
-      class="px-4 pb-0 text-body-2 text-medium-emphasis"
-    >
-      مزامنة تلقائية تُضبط حسب سرعة الشبكة (4G أسرع، 2G أهدأ). الكاميرا والميكروفون والموقع من المتصفح (أذونات الجهاز).
-    </VCardSubtitle>
-    <VCardSubtitle
-      v-else
-      class="px-3 pb-0 text-caption text-medium-emphasis"
-    >
-      مزامنة ذكية حسب الشبكة • كاميرا / صوت / موقع
-    </VCardSubtitle>
     <VDivider />
     <VSheet
       v-if="recordState === 'recording'"
@@ -1552,6 +1537,10 @@ function onVis() {
   .chat-row.is-theirs .bubble {
     max-width: min(calc(100vw - 88px), 440px);
   }
+}
+/* ألوان النص العامة كانت تغطي على لون الفقاعة */
+.chat-row .chat-bubble-inner :is(.text-body-2, .text-caption) {
+  color: inherit;
 }
 .chat-sender-name {
   opacity: 0.88;
