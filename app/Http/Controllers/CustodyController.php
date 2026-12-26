@@ -219,6 +219,13 @@ class CustodyController extends Controller
             'cost_center_id' => $normalizeFk($request->input('cost_center_id')),
         ]);
 
+        // سوبر أدمن/أدمن أو صلاحية activate_on_create: تفعيل فوري، فالمال يخرج الآن
+        $creator = Auth::user();
+        $autoActivate = $creator && (
+            $creator->isSuperAdminOrAdmin()
+            || $creator->hasPermission('finance.custodies.activate_on_create')
+        );
+
         $validated = $request->validateForm([
             'amount' => 'required|numeric|min:0.01',
             'employee_id' => ['required', 'integer', $this->custodyEmployeeExistsRule()],
@@ -226,7 +233,7 @@ class CustodyController extends Controller
             'client_file_id' => 'nullable|integer|exists:client_files,id',
             'cost_center_id' => ['nullable', 'integer', CostCenter::existsRule()],
             'company_percentage' => 'nullable|numeric|min:0|max:100',
-            'payment_method' => 'nullable|in:cash,bank_transfer,instapay,credit_card,cheque,online,other',
+            'payment_method' => ($autoActivate ? 'required' : 'nullable').'|in:cash,bank_transfer,instapay,credit_card,cheque,online,other',
             'bank_account_id' => \App\Services\Finance\BankAccountChoice::rules($request->input('payment_method')),
             'purpose' => 'nullable|string',
             'notes' => 'nullable|string',
@@ -240,12 +247,6 @@ class CustodyController extends Controller
         $validated['branch_id'] = User::query()->whereKey((int) $validated['employee_id'])->value('branch_id');
 
         $validated['created_by'] = Auth::id();
-        $creator = Auth::user();
-        // سوبر أدمن/أدمن: تفعيل فوري | غيرهم: انتظار موافقة أدمن إلا إن وُجدت صلاحية activate_on_create (من إدارة الصلاحيات)
-        $autoActivate = $creator && (
-            $creator->isSuperAdminOrAdmin()
-            || $creator->hasPermission('finance.custodies.activate_on_create')
-        );
         $validated['status'] = $autoActivate
             ? Custody::STATUS_APPROVED
             : Custody::STATUS_PENDING_ADMIN_APPROVAL;
@@ -479,7 +480,7 @@ class CustodyController extends Controller
             'client_id' => 'nullable|integer|exists:clients,id',
             'client_file_id' => 'nullable|integer|exists:client_files,id',
             'cost_center_id' => ['nullable', 'integer', CostCenter::existsRule()],
-            'payment_method' => 'nullable|in:cash,bank_transfer,instapay,credit_card,cheque,online,other',
+            'payment_method' => ($custody->status === Custody::STATUS_APPROVED ? 'required' : 'nullable').'|in:cash,bank_transfer,instapay,credit_card,cheque,online,other',
             'bank_account_id' => \App\Services\Finance\BankAccountChoice::rules($request->input('payment_method')),
             'purpose' => 'nullable|string',
             'notes' => 'nullable|string',
@@ -618,6 +619,7 @@ class CustodyController extends Controller
         try {
             // سوبر أدمن / أدمن: موافقة محاسب = اعتماد نهائي (نفس منطق «يتجاوز القيد» في الإنشاء)
             if ($user->isSuperAdminOrAdmin()) {
+                $this->ensureCustodyHasPaymentMethod($custody);
                 $custody->update([
                     'status' => Custody::STATUS_APPROVED,
                     'accountant_approved_by' => $user->id,
@@ -692,6 +694,14 @@ class CustodyController extends Controller
         }
     }
 
+    /** الاعتماد النهائي هو لحظة خروج المال. */
+    private function ensureCustodyHasPaymentMethod(Custody $custody): void
+    {
+        if (! $custody->payment_method) {
+            throw \Illuminate\Validation\ValidationException::withMessages(['error' => 'حدد طريقة الدفع من تعديل العهدة قبل اعتمادها']);
+        }
+    }
+
     /**
      * Approve custody by admin
      */
@@ -711,6 +721,7 @@ class CustodyController extends Controller
 
         DB::beginTransaction();
         try {
+            $this->ensureCustodyHasPaymentMethod($custody);
             $custody->update([
                 'status' => Custody::STATUS_APPROVED,
                 'admin_approved_by' => $user->id,
@@ -795,7 +806,7 @@ class CustodyController extends Controller
             'description' => 'required|string|max:1000',
             'expense_date' => 'required|date',
             'notes' => 'nullable|string',
-            'payment_method' => 'nullable|in:cash,bank_transfer,instapay,credit_card,cheque,online,other',
+            'payment_method' => 'required|in:cash,bank_transfer,instapay,credit_card,cheque,online,other',
             'cost_center_id' => ['nullable', 'integer', CostCenter::existsRule()],
             'documents' => 'nullable|array',
             'documents.*' => 'nullable|file|max:'.$maxKb,
@@ -825,7 +836,7 @@ class CustodyController extends Controller
         DB::beginTransaction();
         try {
             $expense = CustodyExpense::create([
-                'payment_method' => $validated['payment_method'] ?? null,
+                'payment_method' => $validated['payment_method'],
                 'custody_id' => $custody->id,
                 'type' => $validated['type'],
                 'expense_category' => $validated['expense_category'],
@@ -979,7 +990,7 @@ class CustodyController extends Controller
             'description' => 'required|string|max:1000',
             'expense_date' => 'required|date',
             'notes' => 'nullable|string',
-            'payment_method' => 'nullable|in:cash,bank_transfer,instapay,credit_card,cheque,online,other',
+            'payment_method' => 'required|in:cash,bank_transfer,instapay,credit_card,cheque,online,other',
         ]);
 
         $newTotal = $custody->expenses()->where('status', '!=', 'rejected')->whereKeyNot($expense->id)->sum('amount') + $validated['amount'];

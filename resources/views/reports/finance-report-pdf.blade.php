@@ -306,6 +306,17 @@
         </tbody>
     </table>
     @endif
+    @if(!empty($data['by_payment_method']) && count($data['by_payment_method']))
+    <p class="section-title">@arabic('حسب طريقة الدفع')</p>
+    <table>
+        <thead><tr><th>@arabic('طريقة الدفع')</th><th>@arabic('العدد')</th><th>@arabic('المبلغ')</th></tr></thead>
+        <tbody>
+            @foreach($data['by_payment_method'] as $row)
+            <tr><td>@arabic($row['label'])</td><td>{{ $row['count'] }}</td><td>{{ number_format($row['total'], 2) }} ج.م</td></tr>
+            @endforeach
+        </tbody>
+    </table>
+    @endif
     @if(!empty($data['by_project']))
     <p class="section-title">@arabic('حسب المشروع')</p>
     <table>
@@ -358,6 +369,8 @@
                 <th>{!! $wrapArabic('صافي إيراد', 12) !!}</th>
                 <th>@arabic('ربحية')</th>
                 <th>{!! $wrapArabic('الهامش %', 12) !!}</th>
+                <th>@arabic('الموازنة')</th>
+                <th>{!! $wrapArabic('فعلي الموازنة', 12) !!}</th>
             </tr>
         </thead>
         <tbody>
@@ -372,6 +385,8 @@
                 <td>{{ number_format($row['net_revenue'] ?? ($row['revenue'] ?? 0), 2) }}</td>
                 <td class="{{ ($row['profit'] ?? 0) >= 0 ? 'positive' : 'negative' }}">{{ number_format($row['profit'] ?? 0, 2) }}</td>
                 <td>{{ number_format($row['margin'] ?? 0, 2) }}%</td>
+                <td>{{ isset($row['budget_amount']) ? number_format($row['budget_amount'], 2) : '—' }}</td>
+                <td>{{ isset($row['budget_actual']) ? number_format($row['budget_actual'], 2) : '—' }}</td>
             </tr>
             @endforeach
         </tbody>

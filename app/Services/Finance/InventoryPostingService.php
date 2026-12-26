@@ -43,7 +43,7 @@ class InventoryPostingService extends JournalEntryService
         return $this->account($tid, 'assets', '1400', 'المخزون');
     }
 
-    private function payable(?int $tid): ChartOfAccount
+    public function payable(?int $tid): ChartOfAccount
     {
         return $this->account($tid, 'liabilities', '2100', 'الموردين / الذمم الدائنة');
     }
@@ -223,9 +223,17 @@ class InventoryPostingService extends JournalEntryService
             return collect();
         }
 
-        return JournalEntryLine::query()->where('account_id', $account->id)
+        $lines = JournalEntryLine::query()->where('account_id', $account->id)
             ->whereHas('journalEntry', fn ($q) => $q->where('status', 'posted')->whereDate('entry_date', '<=', $date))
-            ->with('journalEntry:id,entry_number,entry_date')->get()
+            ->with('journalEntry:id,entry_number,entry_date,reference_type,reference_id')->get();
+
+        // القيد وعكسه صافيهما صفر: يخرجان معاً حتى لا يأكل العكس أقدم ذمة غير المعكوسة
+        $entryIds = $lines->pluck('journal_entry_id')->flip();
+        $reversals = $lines->filter(fn ($l) => $l->journalEntry->reference_type === 'journal_entry_reversal'
+            && $entryIds->has($l->journalEntry->reference_id));
+        $cancelled = $reversals->pluck('journal_entry_id')->merge($reversals->pluck('journalEntry.reference_id'))->flip();
+
+        return $lines->reject(fn ($l) => $cancelled->has($l->journal_entry_id))
             ->sortBy(fn ($l) => Carbon::parse($l->journalEntry->entry_date)->format('Y-m-d').str_pad($l->id, 12, '0', STR_PAD_LEFT));
     }
 

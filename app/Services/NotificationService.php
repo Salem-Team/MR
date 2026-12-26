@@ -161,13 +161,14 @@ class NotificationService
         ?array $meta = null,
         string $priority = NotificationPriority::NORMAL->value,
         ?string $icon = null,
+        bool $now = false,
     ): void {
         if ($meta !== null && ! $user->acceptsInAppNotification($meta)) {
             return;
         }
 
         try {
-            $user->notify(new SystemNotification(
+            $notification = new SystemNotification(
                 type: $type,
                 title: $title,
                 message: $message,
@@ -176,7 +177,9 @@ class NotificationService
                 meta: $meta,
                 priority: $priority,
                 icon: $icon,
-            ));
+            );
+            // $now: تسليم فوري بلا طابور (الإنتاج بلا عامل طابور)
+            $now ? $user->notifyNow($notification) : $user->notify($notification);
             \App\Http\Middleware\HandleInertiaRequests::forgetNotificationsCache($user->id);
         } catch (\Throwable $e) {
             Log::warning('NotificationService::notify failed', ['user_id' => $user->id, 'error' => $e->getMessage()]);

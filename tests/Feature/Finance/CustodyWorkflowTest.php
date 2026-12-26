@@ -86,7 +86,7 @@ class CustodyWorkflowTest extends TestCase
             'purpose' => 'عهدة تشغيلية - رسوم ومواصلات',
             'notes' => '',
             'deduct_from_project' => false,
-            'given_at' => $givenAt,
+            'given_at' => $givenAt, 'payment_method' => 'cash',
             'projects' => [],
         ];
 
@@ -119,7 +119,7 @@ class CustodyWorkflowTest extends TestCase
             'purpose' => 'test',
             'notes' => '',
             'deduct_from_project' => true,
-            'given_at' => '',
+            'given_at' => '', 'payment_method' => 'cash',
             'projects' => [],
         ];
 
@@ -148,7 +148,7 @@ class CustodyWorkflowTest extends TestCase
             'purpose' => 'عهدة يومية',
             'notes' => '',
             'deduct_from_project' => false,
-            'given_at' => '',
+            'given_at' => '', 'payment_method' => 'cash',
             'projects' => [],
         ];
 
@@ -267,7 +267,7 @@ class CustodyWorkflowTest extends TestCase
             'expense_category' => 'transportation',
             'amount' => 300,
             'description' => 'مواصلات أوبر',
-            'expense_date' => now()->format('Y-m-d'),
+            'expense_date' => now()->format('Y-m-d'), 'payment_method' => 'cash',
         ];
 
         $response = $this->post(route('custodies.add-expense', $custody), $payload, $this->inertiaHeaders());
@@ -367,7 +367,7 @@ class CustodyWorkflowTest extends TestCase
             'code' => 'CUST-1STEP-'.time(),
             'amount' => 7500,
             'employee_id' => $employee->id,
-            'status' => 'pending_accountant_approval',
+            'status' => 'pending_accountant_approval', 'payment_method' => 'cash',
             'created_by' => $this->superadmin->id,
             'given_at' => now(),
         ]);
@@ -405,12 +405,12 @@ class CustodyWorkflowTest extends TestCase
 
         $this->actingAs($creator, 'web');
         $givenAt = now()->subDay()->format('Y-m-d\TH:i');
-        $response = $this->post(route('custodies.store'), [
+        $response = $this->post(route('custodies.store'), ['payment_method' => 'cash', 
             'amount' => 2500,
             'employee_id' => $employee->id,
             'purpose' => 'اختبار انتظار أدمن',
             'notes' => '',
-            'given_at' => $givenAt,
+            'given_at' => $givenAt, 'payment_method' => 'cash',
             'projects' => [],
         ], $this->inertiaHeaders());
 
@@ -442,12 +442,12 @@ class CustodyWorkflowTest extends TestCase
         ]);
 
         $this->actingAs($creator, 'web');
-        $response = $this->post(route('custodies.store'), [
+        $response = $this->post(route('custodies.store'), ['payment_method' => 'cash', 
             'amount' => 1200,
             'employee_id' => $employee->id,
             'purpose' => 'اختبار تخطي انتظار أدمن',
             'notes' => '',
-            'given_at' => '',
+            'given_at' => '', 'payment_method' => 'cash',
             'projects' => [],
         ], $this->inertiaHeaders());
 
@@ -483,7 +483,7 @@ class CustodyWorkflowTest extends TestCase
             'code' => 'CUST-ADM-'.time(),
             'amount' => 4000,
             'employee_id' => $employee->id,
-            'status' => Custody::STATUS_PENDING_ADMIN_APPROVAL,
+            'status' => Custody::STATUS_PENDING_ADMIN_APPROVAL, 'payment_method' => 'cash',
             'created_by' => $this->superadmin->id,
             'given_at' => now(),
             'accountant_approved_by' => $this->superadmin->id,

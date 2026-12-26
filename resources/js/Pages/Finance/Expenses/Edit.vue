@@ -25,7 +25,9 @@ const props = defineProps<{
     project_id: number | null
     department_id: number | null
     cost_center_id: number | null
+    supplier_id: number | null
   }
+  suppliers?: Array<{ id: number; name: string }>
   bankAccounts: Array<{ id: number; account_name: string; bank_name: string; account_number: string; balance: number; currency: string }>
   accounts: Array<{ id: number; account_code: string; account_name: string }>
   projects: Array<{ id: number; name: string; client_id: number }>
@@ -55,6 +57,7 @@ const form = useForm({
   project_id: props.expense.project_id ?? null,
   department_id: props.expense.department_id ?? null,
   cost_center_id: props.expense.cost_center_id ?? null,
+  supplier_id: props.expense.supplier_id ?? null,
 })
 
 // مركز التكلفة الافتراضي هو مركز المشروع المختار
@@ -251,8 +254,25 @@ function submit() {
                 <AppSelect
                   v-model="form.payment_method"
                   :items="paymentMethodOptions"
-                  label="طريقة الدفع (اختياري)"
+                  label="طريقة الدفع"
+                  hint="إلزامية عند الصرف"
+                  persistent-hint
                   :error-messages="form.errors.payment_method"
+                />
+              </VCol>
+
+              <VCol
+                cols="12"
+                md="6"
+              >
+                <AppSelect
+                  v-model="form.supplier_id"
+                  :items="(suppliers ?? []).map(s => ({ title: s.name, value: s.id }))"
+                  label="المورد (اختياري)"
+                  hint="مصروف المورد المعتمد يُسجَّل مستحقاً له حتى تصبح الحالة مدفوعة"
+                  persistent-hint
+                  clearable
+                  :error-messages="form.errors.supplier_id"
                 />
               </VCol>
 

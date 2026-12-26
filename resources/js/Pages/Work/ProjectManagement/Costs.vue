@@ -58,6 +58,8 @@ const categories = options({ operating: 'مصروفات تشغيلية', adminis
 const currencies = options({ EGP: 'جنيه مصري (EGP)', USD: 'دولار أمريكي (USD)', EUR: 'يورو (EUR)', GBP: 'جنيه إسترليني (GBP)' })
 const expenseStatuses = options({ draft: 'مسودة', pending: 'قيد المراجعة', ...(props.canApproveExpense && { approved: 'موافق عليه', paid: 'مدفوعة', rejected: 'مرفوض' }) })
 
+const paymentMethods = options({ cash: 'نقد', bank_transfer: 'تحويل بنكي', instapay: 'إنستاباي', cheque: 'شيك', other: 'أخرى' })
+
 const projectField = (): PmField => ({ key: 'project_id', label: 'المشروع', type: 'select', required: true, items: props.projectOptions })
 
 function addExpense() {
@@ -72,8 +74,9 @@ function addExpense() {
       { key: 'currency', label: 'العملة', type: 'select', required: true, items: currencies },
       { key: 'expense_date', label: 'تاريخ المصروف', type: 'date', required: true },
       { key: 'status', label: 'الحالة', type: 'select', required: true, items: expenseStatuses },
+      { key: 'payment_method', label: 'طريقة الدفع', type: 'select', required: true, items: paymentMethods },
     ],
-    initial: { project_id: props.projectId, category: null, description: '', amount: null, currency: 'EGP', expense_date: new Date().toLocaleDateString('en-CA'), status: 'draft' },
+    initial: { project_id: props.projectId, category: null, description: '', amount: null, currency: 'EGP', payment_method: 'cash', expense_date: new Date().toLocaleDateString('en-CA'), status: 'draft' },
   }
 }
 

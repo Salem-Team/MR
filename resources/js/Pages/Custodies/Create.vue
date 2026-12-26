@@ -51,7 +51,7 @@ const form = useForm({
   client_file_id: null as number | null,
   cost_center_id: null as number | null,
   purpose: '',
-  payment_method: null as string | null,
+  payment_method: 'cash' as string | null,
   bank_account_id: null as number | null,
   notes: '',
   given_at: '' as string,

@@ -367,8 +367,12 @@ class JournalEntryService
         // Get bank account or cash account
         $bankAccount = $expense->bankAccount;
         $cashAccount = $this->resolveDefaultCashAccount($tid);
+        $supplierId = $expense->supplier_id;
 
-        if ($bankAccount && $bankAccount->account_id) {
+        if ($supplierId) {
+            // مصروف على مورد: ذمة دائنة، والنقدية تتحرك بقيد السداد
+            $cashAccountId = app(InventoryPostingService::class)->payable($tid)->id;
+        } elseif ($bankAccount && $bankAccount->account_id) {
             $cashAccountId = $bankAccount->account_id;
         } elseif ($cashAccount) {
             $cashAccountId = $cashAccount->id;
@@ -387,7 +391,8 @@ class JournalEntryService
             ],
             [
                 'account_id' => $cashAccountId,
-                'description' => 'دفع مصروف: '.$expense->description,
+                'supplier_id' => $supplierId,
+                'description' => ($supplierId ? 'مستحق للمورد: ' : 'دفع مصروف: ').$expense->description,
                 'debit_amount' => 0,
                 'credit_amount' => $expense->amount,
                 'line_order' => 2,
@@ -405,6 +410,35 @@ class JournalEntryService
             'created_by' => auth()->id() ?? $expense->created_by ?? 1,
             'fiscal_period_id' => $expense->fiscal_period_id,
         ], $lines, $this->costCenterFor($expense));
+    }
+
+    /** سداد مصروف مورد: مدين الموردين، دائن النقدية أو البنك. */
+    public function createFromExpensePayment(Expense $expense): JournalEntry
+    {
+        $tid = $this->tenantIdFromModel($expense);
+        $inventory = app(InventoryPostingService::class);
+        // رصيد المورد يشمل استحقاق هذا المصروف؛ لو أقل فقد سُدد من دفعات الموردين ولا يُدفع مرتين
+        $outstanding = $inventory->supplierBalances(\Illuminate\Support\Carbon::create(9999, 12, 31))[$expense->supplier_id] ?? 0;
+        if ($outstanding + 0.005 < (float) $expense->amount) {
+            throw new \Exception('المستحق للمورد أقل من قيمة المصروف؛ راجع دفعات الموردين حتى لا يُسدد مرتين');
+        }
+        $date = $expense->paid_at ?? $expense->expense_date ?? now();
+        $label = 'سداد مصروف '.$expense->expense_number;
+
+        return $this->createEntry([
+            'entry_date' => $date,
+            'description' => $label,
+            'narration' => 'قيد تلقائي من سداد المصروف',
+            'reference_type' => 'expense_payment',
+            'reference_id' => $expense->id,
+            'entry_type' => 'AutoExpense',
+            'status' => 'draft',
+            'created_by' => auth()->id() ?? $expense->created_by ?? 1,
+            'fiscal_period_id' => FiscalPeriod::getPeriodForDate($date)?->id,
+        ], [
+            ['account_id' => $inventory->payable($tid)->id, 'supplier_id' => $expense->supplier_id, 'description' => $label, 'debit_amount' => $expense->amount, 'credit_amount' => 0, 'line_order' => 1],
+            ['account_id' => $this->cashAccountFor($tid, $expense->payment_method, $expense->bank_account_id)->id, 'description' => $label, 'debit_amount' => 0, 'credit_amount' => $expense->amount, 'line_order' => 2],
+        ], $this->costCenterFor($expense));
     }
 
     /**

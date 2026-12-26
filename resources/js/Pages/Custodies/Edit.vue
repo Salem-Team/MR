@@ -46,7 +46,7 @@ const form = useForm({
   client_file_id: props.custody.client_file_id ?? null,
   cost_center_id: props.custody.cost_center_id ?? null,
   purpose: props.custody.purpose ?? '',
-  payment_method: (props.custody.payment_method ?? null) as string | null,
+  payment_method: (props.custody.payment_method ?? 'cash') as string | null,
   bank_account_id: (props.custody.bank_account_id ?? null) as number | null,
   notes: props.custody.notes ?? '',
 })

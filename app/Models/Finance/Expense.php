@@ -45,6 +45,7 @@ class Expense extends Model
         'project_id',
         'department_id',
         'cost_center_id',
+        'supplier_id', // مصروف على مورد: يسجل ذمة دائنة حتى يُدفع
     ];
 
     protected function casts(): array
@@ -136,6 +137,11 @@ class Expense extends Model
         return $this->belongsTo(CostCenter::class);
     }
 
+    public function supplier(): BelongsTo
+    {
+        return $this->belongsTo(\App\Models\Supplier::class)->withTrashed();
+    }
+
     /**
      * Get the bank account used for this expense payment
      */
@@ -177,6 +183,22 @@ class Expense extends Model
             }
         });
 
+        // تاريخ السداد الفعلي لمصروف المورد هو تاريخ قيد السداد
+        static::saving(function ($expense) {
+            if (! $expense->supplier_id || ($expense->exists && ! $expense->isDirty(['status', 'supplier_id']))) {
+                return;
+            }
+            if ($expense->status !== 'paid') {
+                $expense->paid_at = null;
+                $expense->paid_by = null;
+            } elseif (! $expense->paid_at) {
+                // أُدخل مدفوعاً من الأصل: تاريخ المصروف؛ سُدّد الآن: اليوم
+                $expense->paid_at = ! $expense->exists || $expense->getOriginal('status') === 'paid'
+                    ? ($expense->expense_date ?? now()) : now();
+                $expense->paid_by = auth()->id();
+            }
+        });
+
         static::updated(function ($expense) {
             // تحديث رصيد الحساب البنكي عند دفع المصروف
             if ($expense->isDirty('status') && $expense->status === 'paid' && $expense->bank_account_id) {
@@ -187,7 +209,8 @@ class Expense extends Model
         // الدفاتر تتبع المصروف من أي مسار حفظ
         static::saved(function ($expense) {
             if ($expense->ledgerChanged()) {
-                app(\App\Services\Finance\AutoEntryService::class)->createEntryFromExpense($expense, true);
+                app(\App\Services\Finance\AutoEntryService::class)
+                    ->createEntryFromExpense($expense, $expense->accrualChanged(), $expense->paymentChanged());
             }
         });
     }
@@ -205,14 +228,39 @@ class Expense extends Model
         };
     }
 
+    /** طريقة الدفع إلزامية عند خروج المال فعلاً: مدفوع، أو معتمد بلا مورد (يُصرف من النقدية/البنك). */
+    public static function paymentMethodRules(?string $status, mixed $supplierId): array
+    {
+        $moves = $status === 'paid' || ($status === 'approved' && ! $supplierId);
+
+        return [$moves ? 'required' : 'nullable', 'in:cash,bank_transfer,instapay,credit_card,cheque,online,other'];
+    }
+
     /** هل يغيّر هذا الحفظ ما يجب أن يكون في الدفاتر؟ (تُستدعى قبل الحفظ أو داخل حدث saved) */
     public function ledgerChanged(): bool
     {
+        return $this->accrualChanged() || $this->paymentChanged();
+    }
+
+    /** قيد المصروف نفسه (على المورد، أو على النقدية/البنك إن لم يكن له مورد). */
+    public function accrualChanged(): bool
+    {
         $live = in_array($this->status, self::LEDGER_STATUSES, true);
         $was = in_array($this->getOriginal('status'), self::LEDGER_STATUSES, true);
+        $fields = ['amount', 'expense_date', 'account_id', 'analysis_id', 'cost_center_id', 'project_id', 'supplier_id'];
 
         return $live !== $was
-            || ($live && $this->isDirty(['amount', 'expense_date', 'account_id', 'analysis_id', 'bank_account_id', 'cost_center_id', 'project_id']));
+            || ($live && $this->isDirty($this->supplier_id ? $fields : [...$fields, 'bank_account_id']));
+    }
+
+    /** قيد سداد المورد: موجود فقط لمصروف مدفوع له مورد. */
+    public function paymentChanged(): bool
+    {
+        $due = $this->status === 'paid' && $this->supplier_id;
+        $was = $this->getOriginal('status') === 'paid' && $this->getOriginal('supplier_id');
+
+        return (bool) $due !== (bool) $was
+            || ($due && $this->isDirty(['amount', 'supplier_id', 'bank_account_id', 'payment_method', 'paid_at', 'cost_center_id', 'project_id']));
     }
 
     public static function generateExpenseNumber(): string

@@ -34,7 +34,13 @@ class UpdateExpenseRequest extends BaseFormRequest
             'account_id' => ['nullable', 'exists:chart_of_accounts,id'],
             'analysis_id' => ['nullable', 'integer', \App\Models\Finance\AccountAnalysis::ruleFor($this->input('account_id'))],
             'bank_account_id' => ['nullable', 'exists:bank_accounts,id'],
-            'payment_method' => ['nullable', 'in:cash,bank_transfer,instapay,credit_card,cheque,online,other'],
+            'payment_method' => \App\Models\Finance\Expense::paymentMethodRules($this->input('status'), $this->input('supplier_id')),
+            // عبر الموديل: نطاق الشركة نفسه الذي تعرضه القائمة
+            'supplier_id' => ['nullable', 'integer', function (string $attribute, mixed $value, \Closure $fail) {
+                if (! \App\Models\Supplier::whereKey($value)->exists()) {
+                    $fail('المورد المحدد غير موجود');
+                }
+            }],
             'project_id' => ['nullable', 'exists:projects,id'],
             'cost_center_id' => ['nullable', \App\Models\Finance\CostCenter::existsRule()],
             'department_id' => ['nullable', 'exists:departments,id'],
@@ -51,6 +57,7 @@ class UpdateExpenseRequest extends BaseFormRequest
     {
         return [
             'category.required' => 'فئة المصروف مطلوبة',
+            'payment_method.required' => 'طريقة الدفع مطلوبة عند الصرف',
             'description.required' => 'وصف المصروف مطلوب',
             'amount.required' => 'المبلغ مطلوب',
             'amount.numeric' => 'المبلغ يجب أن يكون رقماً',

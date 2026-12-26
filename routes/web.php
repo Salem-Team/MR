@@ -1400,7 +1400,9 @@ Route::middleware(['auth:web', 'ensure.user.active'])->group(function () {
                 ->middlewareFor(['edit', 'update'], 'can:finance.cost_centers.edit')
                 ->middlewareFor('destroy', 'can:finance.cost_centers.delete');
 
-            Route::resource('budgets', App\Http\Controllers\Finance\BudgetController::class)->except('show')
+            Route::get('budgets/export', [App\Http\Controllers\Finance\BudgetController::class, 'export'])->name('budgets.export')->middleware('can:finance.budgets.view');
+            Route::post('budgets/{budget}/approve', [App\Http\Controllers\Finance\BudgetController::class, 'approve'])->name('budgets.approve')->middleware('can:finance.budgets.approve');
+            Route::resource('budgets', App\Http\Controllers\Finance\BudgetController::class)
                 ->middleware('can:finance.budgets.view')
                 ->middlewareFor(['create', 'store'], 'can:finance.budgets.create')
                 ->middlewareFor(['edit', 'update'], 'can:finance.budgets.edit')

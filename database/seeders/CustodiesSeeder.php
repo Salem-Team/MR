@@ -111,6 +111,7 @@ class CustodiesSeeder extends Seeder
             $status = $statusList[array_rand($statusList)];
 
             $custody = Custody::create([
+                'payment_method' => 'cash',
                 'code' => 'CUST-'.$now->year.'-'.str_pad($seq, 4, '0', STR_PAD_LEFT),
                 'amount' => $amount,
                 'employee_id' => $employee->id,
@@ -143,6 +144,7 @@ class CustodiesSeeder extends Seeder
             $expensesData = $this->buildExpensesForCustody($custody, $employee->id);
             foreach ($expensesData as $row) {
                 CustodyExpense::create([
+                    'payment_method' => 'cash',
                     'custody_id' => $custody->id,
                     'type' => $row['type'],
                     'expense_category' => $row['expense_category'],

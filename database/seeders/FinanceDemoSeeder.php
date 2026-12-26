@@ -278,6 +278,7 @@ class FinanceDemoSeeder extends Seeder
                     'approved_by' => $approvedBy,
                     'paid_at' => $paidAt,
                     'paid_by' => $paidBy,
+                    'payment_method' => $status === 'paid' || $status === 'approved' ? 'cash' : null,
                 ]
             );
 

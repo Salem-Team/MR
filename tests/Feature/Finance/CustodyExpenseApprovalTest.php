@@ -28,7 +28,7 @@ class CustodyExpenseApprovalTest extends FinanceAuditTestCase
         $journal = app(JournalEntryService::class);
         $journal->postEntry($journal->createFromCustody($custody->fresh()), $this->admin->id);
 
-        $payload = ['type' => 'expenses', 'expense_category' => 'other', 'amount' => 300, 'description' => 'بند', 'expense_date' => now()->toDateString()];
+        $payload = ['type' => 'expenses', 'expense_category' => 'other', 'amount' => 300, 'description' => 'بند', 'expense_date' => now()->toDateString(), 'payment_method' => 'cash'];
         $this->post(route('custodies.add-expense', $custody), $payload)->assertSessionHasNoErrors();
         $this->post(route('custodies.add-expense', $custody), array_merge($payload, ['amount' => 100]))->assertSessionHasNoErrors();
         [$first, $second] = CustodyExpense::orderBy('id')->get()->all();

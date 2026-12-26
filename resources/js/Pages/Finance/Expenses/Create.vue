@@ -6,6 +6,7 @@ import { useI18n } from 'vue-i18n'
 import FormFeedbackSummary from '@/components/FormFeedbackSummary.vue'
 
 const props = defineProps<{
+  suppliers?: Array<{ id: number; name: string }>
   bankAccounts: Array<{ id: number; account_name: string; bank_name: string; account_number: string; balance: number; currency: string }>
   accounts: Array<{ id: number; account_code: string; account_name: string }>
   projects: Array<{ id: number; name: string; client_id: number }>
@@ -35,6 +36,7 @@ const form = useForm({
   project_id: null as number | null,
   department_id: null as number | null,
   cost_center_id: null as number | null,
+  supplier_id: null as number | null,
 })
 
 // مركز التكلفة الافتراضي هو مركز المشروع المختار
@@ -231,8 +233,25 @@ function submit() {
                 <AppSelect
                   v-model="form.payment_method"
                   :items="paymentMethodOptions"
-                  label="طريقة الدفع (اختياري)"
+                  label="طريقة الدفع"
+                  hint="إلزامية عند الصرف"
+                  persistent-hint
                   :error-messages="form.errors.payment_method"
+                />
+              </VCol>
+
+              <VCol
+                cols="12"
+                md="6"
+              >
+                <AppSelect
+                  v-model="form.supplier_id"
+                  :items="(suppliers ?? []).map(s => ({ title: s.name, value: s.id }))"
+                  label="المورد (اختياري)"
+                  hint="مصروف المورد المعتمد يُسجَّل مستحقاً له حتى تصبح الحالة مدفوعة"
+                  persistent-hint
+                  clearable
+                  :error-messages="form.errors.supplier_id"
                 />
               </VCol>
 

@@ -263,6 +263,7 @@ class BranchesAndCustodiesSeeder extends Seeder
 
             // إنشاء العهدة (سيتم توليد الكود تلقائياً)
             $custody = Custody::create([
+                'payment_method' => 'cash',
                 'code' => 'CUST-'.now()->format('Y').'-'.str_pad($index + 1, 4, '0', STR_PAD_LEFT),
                 'amount' => $custodyData['amount'],
                 'employee_id' => $employee->id,
@@ -294,6 +295,7 @@ class BranchesAndCustodiesSeeder extends Seeder
             // إضافة المصروفات
             foreach ($custodyData['expenses'] as $expenseData) {
                 CustodyExpense::create([
+                    'payment_method' => 'cash',
                     'custody_id' => $custody->id,
                     'type' => 'expenses',
                     'expense_category' => 'other',

@@ -345,6 +345,13 @@ declare module 'vue-router/auto-routes' {
       Record<never, never>,
       | never
     >,
+    'finance-budgets-show': RouteRecordInfo<
+      'finance-budgets-show',
+      '/Finance/Budgets/Show',
+      Record<never, never>,
+      Record<never, never>,
+      | never
+    >,
     'finance-chart-of-accounts-create': RouteRecordInfo<
       'finance-chart-of-accounts-create',
       '/Finance/ChartOfAccounts/Create',
@@ -3095,7 +3102,7 @@ declare module 'vue-router/auto-routes' {
    * @internal
    */
   export interface _RouteFileInfoMap {
-    '../../../../../resources/js/Pages/pages/apps/email/index.vue': {
+    '../..//resources/js/Pages/pages/apps/email/index.vue': {
       routes:
         | 'apps-email-filter'
         | 'apps-email-label'
@@ -3363,6 +3370,12 @@ declare module 'vue-router/auto-routes' {
     'resources/js/Pages/Finance/Budgets/Index.vue': {
       routes:
         | 'finance-budgets-index'
+      views:
+        | never
+    }
+    'resources/js/Pages/Finance/Budgets/Show.vue': {
+      routes:
+        | 'finance-budgets-show'
       views:
         | never
     }

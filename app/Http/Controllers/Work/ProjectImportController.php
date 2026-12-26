@@ -260,6 +260,7 @@ class ProjectImportController extends Controller
                 Expense::create([
                     ...$data,
                     'currency' => 'EGP',
+                    'payment_method' => 'cash', // ملف الاستيراد بلا عمود طريقة دفع
                     'project_id' => $project->id,
                     'created_by' => $user->id,
                     'fiscal_period_id' => FiscalPeriod::getPeriodForDate($data['expense_date'])?->id,

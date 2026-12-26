@@ -65,13 +65,16 @@ class AutoEntryService
      *
      * @param  bool  $changed  تغيّر ما يخص الدفاتر، فيُعاد القيد حتى لو كان موجوداً
      */
-    public function createEntryFromExpense(Expense $expense, bool $changed = false): void
+    public function createEntryFromExpense(Expense $expense, bool $changed = false, bool $paymentChanged = false): void
     {
         $this->sync('expense', $expense, in_array($expense->status, Expense::LEDGER_STATUSES, true), $changed, function () use ($expense) {
             $expense->load('account', 'bankAccount');
 
             return $this->journalEntryService->createFromExpense($expense);
         });
+        // مصروف المورد المدفوع له قيد ثانٍ: من ذمة المورد إلى النقدية/البنك
+        $this->sync('expense_payment', $expense, $expense->status === 'paid' && $expense->supplier_id !== null, $paymentChanged,
+            fn () => $this->journalEntryService->createFromExpensePayment($expense));
     }
 
     /** يعكس القيود الحية للمستند ثم يرحّل قيداً جديداً إن كان يستحق، كوحدة واحدة. */

@@ -109,7 +109,7 @@ class BudgetTest extends TestCase
         $id = Budget::query()->value('id');
         $this->put("/finance/budgets/{$id}", $data + ['variance_reason' => 'ارتفاع الأسعار'])->assertSessionHasNoErrors();
 
-        $this->get('/finance/budgets')->assertOk()->assertInertia(fn (Assert $page) => $page
+        $this->get('/finance/budgets')->assertOk()->assertInertia(fn (Assert $page) => $page->where('can.approve', true)
             ->component('Finance/Budgets/Index', false)
             ->where('rows.0.actual', 1200)
             ->where('rows.0.variance', 200)
@@ -118,6 +118,41 @@ class BudgetTest extends TestCase
         $this->get("/finance/budgets/{$id}/edit")->assertOk();
         $this->delete("/finance/budgets/{$id}")->assertSessionHasNoErrors();
         $this->assertDatabaseMissing('budgets', ['id' => $id]);
+    }
+
+    #[Test]
+    public function drill_down_lines_add_up_to_the_actual(): void
+    {
+        $this->entry('5200', '1100', 300);
+        $reversed = $this->entry('5200', '1100', 80);
+        app(JournalEntryService::class)->reversePosted($reversed, $this->admin->id);
+        $budget = $this->budget(['type' => 'expense', 'account_id' => $this->account('5200')]);
+
+        $this->assertSame($budget->actual(), round((float) $budget->actualLines()->sum('net'), 2));
+        $this->get("/finance/budgets/{$budget->id}")->assertOk()->assertInertia(fn (Assert $page) => $page
+            ->component('Finance/Budgets/Show', false)
+            ->has('lines', 3)
+            ->where('budget.actual', 300)
+            ->where('lines.0.account', fn ($v) => str_starts_with($v, '5200')));
+        $this->get('/finance/budgets/export?format=xlsx&year='.now()->year)->assertOk()->assertDownload('budgets_'.now()->year.'.xlsx');
+    }
+
+    #[Test]
+    public function approval_is_permission_gated_and_dropped_when_the_amount_changes(): void
+    {
+        $budget = $this->budget(['type' => 'expense', 'account_id' => $this->account('5200')]);
+        $this->assertSame('draft', $budget->fresh()->status);
+
+        $this->post("/finance/budgets/{$budget->id}/approve")->assertSessionHasNoErrors();
+        $this->assertSame(['approved', $this->admin->id], [$budget->fresh()->status, (int) $budget->fresh()->approved_by]);
+
+        $budget->fresh()->update(['variance_reason' => 'شرح']);
+        $this->assertSame('approved', $budget->fresh()->status);
+        $budget->fresh()->update(['amount' => 2000]);
+        $this->assertSame(['draft', null], [$budget->fresh()->status, $budget->fresh()->approved_by]);
+
+        $plain = User::factory()->create(['role' => 'employee', 'status' => 'active', 'tenant_id' => $this->tenant]);
+        $this->actingAs($plain, 'web')->postJson("/finance/budgets/{$budget->id}/approve")->assertForbidden();
     }
 
     #[Test]

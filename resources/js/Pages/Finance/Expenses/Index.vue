@@ -61,6 +61,7 @@ const headers = [
   { title: 'المبلغ', key: 'amount', sortable: true },
   { title: 'العملة', key: 'currency' },
   { title: 'الحالة', key: 'status', sortable: true },
+  { title: 'طريقة الدفع', key: 'payment_method', sortable: true },
   { title: 'تاريخ المصروف', key: 'expense_date', sortable: true },
   { title: 'الإجراءات', key: 'actions', sortable: false },
 ]
@@ -446,6 +447,7 @@ const filterChips = computed(() => [
                     </div>
                     <div class="text-caption text-medium-emphasis mt-1">
                       {{ item.expense_date ? formatDate(item.expense_date) : '—' }}
+                      <span v-if="item.payment_method_label"> · {{ item.payment_method_label }}</span>
                     </div>
                     <div class="d-flex flex-wrap gap-2 mt-4 pt-3 expense-card-actions">
                       <VBtn
@@ -558,6 +560,10 @@ const filterChips = computed(() => [
                 >
                   {{ item.status_label }}
                 </VChip>
+              </template>
+
+              <template #item.payment_method="{ item }">
+                {{ item.payment_method_label || '—' }}
               </template>
 
               <template #item.expense_date="{ item }">

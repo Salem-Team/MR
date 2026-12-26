@@ -774,6 +774,7 @@ class ReportService
                 'by_category' => [],
                 'by_project' => [],
                 'by_department' => [],
+                'by_payment_method' => [],
                 'total' => 0,
             ];
         }
@@ -803,9 +804,17 @@ class ReportService
                     'description' => $e->description,
                     'amount' => $e->amount,
                     'date' => $e->expense_date?->toDateString() ?? '',
+                    'payment_method' => $e->payment_method,
                 ])->values(),
             ];
         })->values();
+
+        $byPaymentMethod = $expenses->groupBy(fn ($e) => $e->payment_method ?? '')->map(fn ($group) => [
+            'payment_method' => $group->first()->payment_method,
+            'label' => $group->first()->payment_method ? $group->first()->payment_method_label : 'غير محدد',
+            'count' => $group->count(),
+            'total' => $group->sum('amount'),
+        ])->values();
 
         // Group by project
         $byProject = $expenses->whereNotNull('project_id')
@@ -844,10 +853,11 @@ class ReportService
             'by_category' => $byCategory,
             'by_project' => $byProject,
             'by_department' => $byDepartment,
+            'by_payment_method' => $byPaymentMethod,
         ];
     }
 
-    private const PROFITABILITY_METHODOLOGY = 'الربحية = إجمالي التحصيل من العميل (فواتير مدفوعة مرتبطة بالمشروع) − (مصاريف المشروع المعتمدة/المدفوعة + مصروفات العهد + المرتبات + المواد والتكاليف الأخرى المرحّلة على مركز تكلفة المشروع + ضريبة ورسوم الفواتير). الهامش = الربح ÷ صافي الإيراد التشغيلي (قبل الضريبة).';
+    private const PROFITABILITY_METHODOLOGY = 'الربحية = المحصّل فعلياً من العميل في الفترة (دفعات كاملة وجزئية ودفعات فواتير ملفات العملاء) − (مصاريف المشروع المعتمدة/المدفوعة + مصروفات العهد + المرتبات + المواد والتكاليف الأخرى المرحّلة على مركز تكلفة المشروع + ضريبة ورسوم الفواتير). الهامش = الربح ÷ صافي الإيراد التشغيلي (قبل الضريبة). «الموازنة» و«فعليها» لمركز تكلفة المشروع عن مدة الموازنة نفسها.';
 
     /**
      * تكاليف المشاريع المرحّلة على مراكز تكلفتها: عهد ومرتبات ومواد وغيرها.
@@ -883,6 +893,100 @@ class ReportService
     }
 
     /**
+     * المحصّل فعلياً لكل مشروع: مدفوعات المالية المكتملة ودفعات فواتير ملفات العملاء بتاريخ الدفع،
+     * ثم ما لم تغطه دفعات مسجلة من فاتورة حالتها «مدفوعة» بتاريخها (فلا يتكرر مبلغ).
+     */
+    private function projectCollections(Carbon $startDate, Carbon $endDate, ?int $projectId): \Illuminate\Support\Collection
+    {
+        $from = $startDate->toDateString();
+        $to = $endDate->toDateString();
+        // عميل له مشروع واحد: دفعته بلا مركز تكلفة تُنسب إليه (نفس قاعدة القيد)
+        $soleProject = \App\Models\Project::query()->whereNotNull('client_id')->get(['id', 'client_id'])
+            ->groupBy('client_id')->filter(fn ($g) => $g->count() === 1)->map(fn ($g) => $g->first()->id);
+        $centers = \App\Models\Finance\CostCenter::query()->whereNotNull('project_id')->pluck('project_id', 'id');
+        $rows = collect();
+
+        $payments = \App\Models\Finance\Payment::query()->with('invoice')
+            ->where('status', 'completed')
+            ->whereDate('payment_date', '>=', $from)->whereDate('payment_date', '<=', $to)
+            ->get();
+        foreach ($payments as $p) {
+            $invoice = $p->invoice;
+            $amount = (float) $p->amount;
+            $rows->push([
+                'project_id' => $invoice?->project_id
+                    ?? $centers->get($p->cost_center_id ?? $invoice?->cost_center_id)
+                    ?? $soleProject->get($p->client_id),
+                'amount' => $amount,
+                'tax' => $invoice && (float) $invoice->total > 0 ? $amount * (float) $invoice->tax_amount / (float) $invoice->total : 0,
+                'invoice' => $invoice ? 'i'.$invoice->id : null,
+            ]);
+        }
+
+        $filePayments = \App\Models\ClientFileInvoicePayment::query()->with('clientFile:id,client_id')
+            ->whereDate('payment_date', '>=', $from)->whereDate('payment_date', '<=', $to)
+            ->get();
+        foreach ($filePayments as $p) {
+            $rows->push([
+                'project_id' => $centers->get($p->cost_center_id) ?? $soleProject->get($p->clientFile?->client_id),
+                'amount' => (float) $p->amount,
+                'tax' => 0,
+                'invoice' => 'f'.$p->client_file_invoice_id,
+            ]);
+        }
+
+        $invoices = Invoice::query()
+            ->whereNotNull('project_id')->where('status', 'paid')
+            ->whereDate('invoice_date', '>=', $from)->whereDate('invoice_date', '<=', $to)
+            ->get();
+        $covered = \App\Models\Finance\Payment::query()->where('status', 'completed')
+            ->whereIn('invoice_id', $invoices->pluck('id'))
+            ->groupBy('invoice_id')->selectRaw('invoice_id, SUM(amount) as paid')
+            ->pluck('paid', 'invoice_id');
+        foreach ($invoices as $invoice) {
+            $rest = round((float) $invoice->total - (float) ($covered[$invoice->id] ?? 0), 2);
+            if ($rest > 0) {
+                $rows->push([
+                    'project_id' => $invoice->project_id,
+                    'amount' => $rest,
+                    'tax' => (float) $invoice->total > 0 ? $rest * (float) $invoice->tax_amount / (float) $invoice->total : 0,
+                    'invoice' => 'i'.$invoice->id,
+                ]);
+            }
+        }
+
+        return $rows->filter(fn ($r) => $r['project_id'] && (! $projectId || (int) $r['project_id'] === $projectId))
+            ->groupBy('project_id')
+            ->map(fn ($g) => (object) [
+                'client_total' => $g->sum('amount'),
+                'tax_and_fees' => $g->sum('tax'),
+                'invoice_count' => $g->pluck('invoice')->filter()->unique()->count(),
+            ]);
+    }
+
+    /**
+     * موازنة المشروع وفعليها من مركز تكلفته (نفس حساب صفحة الموازنات).
+     * موازنة «مشروع» تغني عن موازنات البنود، والسنوية تغني عن أرباع سنتها فلا يتكرر المبلغ.
+     *
+     * @return array{budget_amount: ?float, budget_actual: ?float}
+     */
+    private function projectBudget(?\Illuminate\Support\Collection $budgets): array
+    {
+        if (! $budgets) {
+            return ['budget_amount' => null, 'budget_actual' => null];
+        }
+        $whole = $budgets->where('type', 'project');
+        $budgets = $whole->isNotEmpty() ? $whole : $budgets;
+        $yearly = $budgets->whereNull('quarter')->pluck('year')->all();
+        $budgets = $budgets->reject(fn ($b) => $b->quarter && in_array($b->year, $yearly, true));
+
+        return [
+            'budget_amount' => round($budgets->sum('amount'), 2),
+            'budget_actual' => round($budgets->sum(fn ($b) => $b->actual()), 2),
+        ];
+    }
+
+    /**
      * تقرير ربحية الملفات — فواتير مدفوعة (تحصيل + ضريبة) مقابل مصروفات معتمدة/مدفوعة.
      */
     public function getProjectProfitability(
@@ -893,19 +997,7 @@ class ReportService
     ): array {
         [$period, $startDate, $endDate] = $this->resolveFinanceReportDateRange($period, $startDate, $endDate);
 
-        $invoiceStats = Invoice::query()
-            ->whereNotNull('project_id')
-            ->whereBetween('invoice_date', [$startDate->toDateString(), $endDate->copy()->endOfDay()->toDateTimeString()])
-            ->where('status', 'paid')
-            ->when($projectId, fn ($q) => $q->where('project_id', $projectId))
-            ->groupBy('project_id')
-            ->selectRaw('project_id')
-            ->selectRaw('SUM(total) as client_total')
-            ->selectRaw('SUM(COALESCE(tax_amount, 0)) as tax_and_fees')
-            ->selectRaw('SUM(COALESCE(subtotal, total - COALESCE(tax_amount, 0))) as net_revenue')
-            ->selectRaw('COUNT(*) as invoice_count')
-            ->get()
-            ->keyBy('project_id');
+        $invoiceStats = $this->projectCollections($startDate, $endDate, $projectId);
 
         $expenseStats = Expense::query()
             ->whereNotNull('project_id')
@@ -941,6 +1033,18 @@ class ReportService
         }
 
         $profitability = [];
+        $budgets = \App\Models\Finance\Budget::query()
+            ->whereNotNull('project_id')
+            ->whereIn('type', ['project', 'expense', 'salaries'])
+            ->whereBetween('year', [$startDate->year, $endDate->year])
+            ->get()
+            // داخل مدى التقرير فقط (الربع أو السنة كاملة)
+            ->filter(function ($b) use ($startDate, $endDate) {
+                $from = Carbon::create($b->year, $b->quarter ? $b->quarter * 3 - 2 : 1, 1);
+
+                return $from->lte($endDate) && $from->copy()->addMonths($b->quarter ? 3 : 12)->gt($startDate);
+            })
+            ->groupBy('project_id');
 
         foreach ($projectsQuery->get() as $project) {
             $inv = $invoiceStats->get($project->id);
@@ -948,10 +1052,7 @@ class ReportService
 
             $clientTotal = round((float) ($inv->client_total ?? 0), 2);
             $taxAndFees = round((float) ($inv->tax_and_fees ?? 0), 2);
-            $netRevenue = round((float) ($inv->net_revenue ?? 0), 2);
-            if ($netRevenue <= 0 && $clientTotal > 0) {
-                $netRevenue = round(max(0, $clientTotal - $taxAndFees), 2);
-            }
+            $netRevenue = round(max(0, $clientTotal - $taxAndFees), 2);
             $ledger = $ledgerCosts->get($project->id);
             $directExpenses = round((float) ($exp->expenses ?? 0), 2);
             $custodyExpenses = round((float) ($ledger->custody ?? 0), 2);
@@ -984,6 +1085,7 @@ class ReportService
                 'other_costs' => $otherCosts,
                 'deductions' => $deductions,
                 'invoice_count' => (int) ($inv->invoice_count ?? 0),
+                ...$this->projectBudget($budgets->get($project->id)),
                 'revenue' => $clientTotal,
                 'costs' => $expenses,
                 'profit' => $profit,
@@ -1014,6 +1116,8 @@ class ReportService
             'total_salaries' => round(collect($profitability)->sum('salaries'), 2),
             'total_other_costs' => round(collect($profitability)->sum('other_costs'), 2),
             'total_deductions' => $totalDeductions,
+            'total_budget' => round(collect($profitability)->sum('budget_amount'), 2),
+            'total_budget_actual' => round(collect($profitability)->sum('budget_actual'), 2),
             'projects' => $profitability,
             'project_count' => count($profitability),
             'total_revenue' => $totalClient,

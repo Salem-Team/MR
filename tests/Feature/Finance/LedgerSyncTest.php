@@ -27,7 +27,7 @@ class LedgerSyncTest extends FinanceAuditTestCase
     {
         return array_merge([
             'category' => 'operating', 'description' => 'مصروف', 'amount' => 100, 'currency' => 'EGP',
-            'expense_date' => now()->toDateString(), 'status' => 'approved',
+            'expense_date' => now()->toDateString(), 'status' => 'approved', 'payment_method' => 'cash',
         ], $data);
     }
 
@@ -131,11 +131,11 @@ class LedgerSyncTest extends FinanceAuditTestCase
         $this->assertSame(1000.0, $this->balance('1300'));
 
         foreach ([1500, 600] as $amount) {
-            $this->put(route('custodies.update', $custody), ['amount' => $amount, 'employee_id' => $this->admin->id])->assertSessionHasNoErrors();
+            $this->put(route('custodies.update', $custody), ['amount' => $amount, 'employee_id' => $this->admin->id, 'payment_method' => 'cash'])->assertSessionHasNoErrors();
             $this->assertSame((float) $amount, $this->balance('1300'));
         }
         $entries = JournalEntry::count();
-        $this->put(route('custodies.update', $custody), ['amount' => 600, 'employee_id' => $this->admin->id, 'notes' => 'ملاحظة'])->assertSessionHasNoErrors();
+        $this->put(route('custodies.update', $custody), ['amount' => 600, 'employee_id' => $this->admin->id, 'notes' => 'ملاحظة', 'payment_method' => 'cash'])->assertSessionHasNoErrors();
         $this->assertSame($entries, JournalEntry::count());
 
         $journal->postEntry($journal->createCustodyReturnEntry($custody->fresh()), $this->admin->id);

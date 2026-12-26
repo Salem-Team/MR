@@ -661,16 +661,55 @@ class SalaryController extends Controller
         if ($newCount < 1) {
             return;
         }
-        \App\Services\NotificationService::notifyUsersWithPermission(
-            'hr.salaries.approve',
+        $this->sendPayrollNotification(
+            ['hr.salaries.approve'],
             'payroll_ready',
             'رواتب جاهزة للصرف',
             "تم حساب {$newCount} راتب لشهر {$month}/{$year} وهي بانتظار الاعتماد والصرف",
             route('hr.salaries.index', ['status' => 'pending', 'year' => $year, 'month' => $month]),
-            'فتح الرواتب',
             ['year' => $year, 'month' => $month],
-            Auth::id(),
         );
+    }
+
+    /** بعد الاعتماد: تنبيه واحد لمن يصرف (صلاحية الصرف ومعها اعتماد مصروفات المالية). */
+    private function notifyFinancePayrollApproved(\Illuminate\Support\Collection $salaries): void
+    {
+        if ($salaries->isEmpty()) {
+            return;
+        }
+        $months = $salaries->map(fn ($s) => "{$s->month}/{$s->year}")->unique();
+        $query = ['status' => 'approved'];
+        if ($months->count() === 1) {
+            $query += ['year' => $salaries->first()->year, 'month' => $salaries->first()->month];
+        }
+        $this->sendPayrollNotification(
+            ['hr.salaries.approve', 'finance.expenses.approve'],
+            'payroll_approved',
+            'رواتب معتمدة بانتظار الصرف',
+            "تم اعتماد {$salaries->count()} راتب لشهر {$months->implode('، ')} بإجمالي ".number_format((float) $salaries->sum('net_salary'), 2),
+            route('hr.salaries.index', $query),
+            $query,
+        );
+    }
+
+    /**
+     * تسليم فوري (لا عامل طابور في الإنتاج)، وفشل التنبيه لا يُفشل العملية.
+     *
+     * @param  array<int, string>  $permissions  المستلم يملكها كلها
+     */
+    private function sendPayrollNotification(array $permissions, string $type, string $title, string $message, string $url, array $meta): void
+    {
+        try {
+            $users = \App\Services\NotificationService::usersWithPermission(array_shift($permissions));
+            foreach ($permissions as $permission) {
+                $users = $users->whereIn('id', \App\Services\NotificationService::usersWithPermission($permission)->pluck('id'));
+            }
+            foreach ($users->where('id', '!=', Auth::id()) as $user) {
+                \App\Services\NotificationService::notify($user, $type, $title, $message, $url, 'فتح الرواتب', $meta, now: true);
+            }
+        } catch (\Throwable $e) {
+            \Illuminate\Support\Facades\Log::warning('Payroll notification failed', ['type' => $type, 'error' => $e->getMessage()]);
+        }
     }
 
     /**
@@ -790,6 +829,7 @@ class SalaryController extends Controller
             'status' => 'approved',
             'processed_by' => $user->id,
         ]);
+        $this->notifyFinancePayrollApproved(collect([$salary]));
 
         return redirect()
             ->route('hr.salaries.show', $salary)
@@ -815,6 +855,10 @@ class SalaryController extends Controller
             return back()->withErrors(['error' => 'لا يمكن صرف الراتب قبل اعتماده']);
         }
 
+        if (! $request->filled('payment_method') && ! $salary->payment_method) {
+            return back()->withErrors(['payment_method' => 'طريقة الدفع مطلوبة عند صرف الراتب']);
+        }
+
         $paymentDate = $request->payment_date ?? now();
         $fiscalPeriod = \App\Models\Finance\FiscalPeriod::getPeriodForDate($paymentDate);
         if ($request->filled('bank_account_id')) {
@@ -825,6 +869,7 @@ class SalaryController extends Controller
             'processed_by' => $user->id,
             'payment_date' => $paymentDate,
             'fiscal_period_id' => $fiscalPeriod?->id,
+            'payment_method' => $request->input('payment_method') ?: $salary->payment_method,
         ]);
 
         return redirect()
@@ -977,6 +1022,7 @@ class SalaryController extends Controller
             }
 
             DB::commit();
+            $this->notifyFinancePayrollApproved($salaries);
 
             $message = "تم الموافقة على {$approvedCount} راتب بنجاح";
 
@@ -1017,8 +1063,14 @@ class SalaryController extends Controller
             'salary_ids' => 'required|array',
             'salary_ids.*' => 'exists:salaries,id',
             'payment_date' => 'nullable|date|before_or_equal:today',
+            'payment_method' => 'nullable|in:cash,bank_transfer,instapay,credit_card,cheque,online,other',
             'bank_account_id' => \App\Services\Finance\BankAccountChoice::payRules(),
         ]);
+
+        if (! $request->filled('payment_method')
+            && Salary::whereIn('id', $request->salary_ids)->where('status', 'approved')->whereNull('payment_method')->exists()) {
+            return back()->withErrors(['payment_method' => 'بعض الرواتب بلا طريقة دفع؛ حدد طريقة الدفع للصرف']);
+        }
 
         DB::beginTransaction();
         try {
@@ -1041,6 +1093,7 @@ class SalaryController extends Controller
                     'processed_by' => $user->id,
                     'payment_date' => $paymentDate,
                     'fiscal_period_id' => $fiscalPeriod?->id,
+                    'payment_method' => $salary->payment_method ?: $request->payment_method,
                 ]);
                 $paidCount++;
             }

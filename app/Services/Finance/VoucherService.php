@@ -51,7 +51,8 @@ class VoucherService
     {
         return match (true) {
             $m instanceof Payment => $m->status === 'completed',
-            $m instanceof Expense => in_array($m->status, ['approved', 'paid'], true),
+            // مصروف المورد المعتمد ذمة فقط: لا سند صرف قبل السداد
+            $m instanceof Expense => $m->status === 'paid' || ($m->status === 'approved' && ! $m->supplier_id),
             $m instanceof Custody => in_array($m->status, ['approved', 'closed', 'settled'], true),
             $m instanceof Salary => $m->status === 'paid',
             $m instanceof SalaryAdvanceRequest => in_array($m->status, ['disbursed', 'repaid'], true),

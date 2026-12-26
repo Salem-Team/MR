@@ -40,13 +40,14 @@ class ExpenseController extends Controller
                 ->get(),
             'costCenters' => \App\Models\Finance\CostCenter::options([$costCenterId]),
             'analyses' => \App\Models\Finance\AccountAnalysis::options(),
+            'suppliers' => \App\Models\Supplier::orderBy('name')->get(['id', 'name']),
         ];
     }
 
     public function index(Request $request): InertiaResponse
     {
         $this->authorize('finance.expenses.view');
-        $query = Expense::query()->with(['creator:id,name', 'approver:id,name', 'payer:id,name', 'bankAccount:id,account_name,bank_name', 'account:id,account_code,account_name', 'project:id,name', 'department:id,name']);
+        $query = Expense::query()->with(['creator:id,name', 'approver:id,name', 'payer:id,name', 'bankAccount:id,account_name,bank_name', 'account:id,account_code,account_name', 'project:id,name', 'department:id,name', 'supplier:id,name']);
 
         if ($request->has('search') && $request->get('search') !== '') {
             $query->search($request->get('search'));
@@ -77,7 +78,8 @@ class ExpenseController extends Controller
                 'status' => $expense->status,
                 'status_label' => $expense->status_label,
                 'payment_method' => $expense->payment_method,
-                'payment_method_label' => $expense->payment_method_label,
+                'payment_method_label' => $expense->payment_method ? $expense->payment_method_label : null,
+                'supplier_name' => $expense->supplier?->name,
                 'bank_account_id' => $expense->bank_account_id,
                 'bank_account_name' => $expense->bankAccount?->account_name,
                 'account_id' => $expense->account_id,
@@ -152,7 +154,7 @@ class ExpenseController extends Controller
     public function show(Expense $expense): InertiaResponse
     {
         $this->authorize('finance.expenses.view');
-        $expense->load(['creator:id,name', 'approver:id,name', 'payer:id,name', 'account', 'analysis.parent', 'project', 'costCenter', 'bankAccount']);
+        $expense->load(['creator:id,name', 'approver:id,name', 'payer:id,name', 'account', 'analysis.parent', 'project', 'costCenter', 'bankAccount', 'supplier:id,name']);
 
         return Inertia::render('Finance/Expenses/Show', [
             'expense' => [
@@ -176,7 +178,9 @@ class ExpenseController extends Controller
                 'analysis_label' => $expense->analysis?->label,
                 'project_name' => $expense->project?->name,
                 'cost_center_name' => $expense->costCenter?->name,
-                'payment_method_label' => $expense->payment_method_label,
+                // المحفوظ فقط: الفارغ لا يظهر «نقد»
+                'payment_method_label' => $expense->payment_method ? $expense->payment_method_label : null,
+                'supplier_name' => $expense->supplier?->name,
                 'bank_account_name' => $expense->bankAccount ? $expense->bankAccount->bank_name.' — '.$expense->bankAccount->account_name : null,
                 'created_at' => $expense->created_at?->format('Y-m-d') ?? null,
                 'created_at_formatted' => $expense->created_at?->format('d/m/Y') ?? null,
@@ -208,6 +212,7 @@ class ExpenseController extends Controller
                 'project_id' => $expense->project_id,
                 'department_id' => $expense->department_id,
                 'cost_center_id' => $expense->cost_center_id,
+                'supplier_id' => $expense->supplier_id,
             ],
         ] + $this->formOptions($expense->cost_center_id));
     }

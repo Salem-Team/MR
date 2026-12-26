@@ -19,10 +19,12 @@ const props = defineProps<{
     adverse: boolean
     project_budget: number | null
     variance_reason: string | null
+    status: string
+    status_label: string
   }>
   filters: { year: number; period?: string; type?: string }
   types: Record<string, string>
-  can?: { create?: boolean; edit?: boolean; delete?: boolean }
+  can?: { create?: boolean; edit?: boolean; delete?: boolean; approve?: boolean }
 }>()
 
 const { canCreate, canEdit, canDelete } = useCrudCan(
@@ -33,7 +35,22 @@ const { canCreate, canEdit, canDelete } = useCrudCan(
   },
   () => props.can,
 )
-const { showConfirmDelete } = useDialog()
+const { showConfirm, showConfirmDelete } = useDialog()
+
+function exportUrl(format: 'pdf' | 'xlsx') {
+  const q = new URLSearchParams({ format, year: String(props.filters.year) })
+  if (props.filters.period)
+    q.set('period', props.filters.period)
+  if (props.filters.type)
+    q.set('type', props.filters.type)
+
+  return `/finance/budgets/export?${q}`
+}
+
+async function approveBudget(id: number) {
+  if (await showConfirm('هل تريد اعتماد هذه الموازنة؟'))
+    router.post(`/finance/budgets/${id}/approve`, {}, { preserveScroll: true })
+}
 
 const year = ref(props.filters.year)
 const period = ref(props.filters.period ?? '')
@@ -78,6 +95,15 @@ function formatNumber(amount: number) {
       back-label="المالية"
     >
       <template #actions>
+        <VBtn
+          v-for="f in (['xlsx', 'pdf'] as const)"
+          :key="f"
+          variant="tonal"
+          prepend-icon="tabler-download"
+          :href="exportUrl(f)"
+        >
+          {{ f === 'pdf' ? 'PDF' : 'Excel' }}
+        </VBtn>
         <VBtn
           v-if="canCreate"
           prepend-icon="tabler-plus"
@@ -141,6 +167,7 @@ function formatNumber(amount: number) {
             <th>النوع</th>
             <th>البند</th>
             <th>الفترة</th>
+            <th>الحالة</th>
             <th>الموازنة</th>
             <th>الفعلي</th>
             <th>الانحراف</th>
@@ -157,6 +184,14 @@ function formatNumber(amount: number) {
             <td>{{ row.type_label }}</td>
             <td>{{ row.target || '—' }}</td>
             <td>{{ row.quarter ? `الربع ${row.quarter}` : 'سنوية' }}</td>
+            <td>
+              <VChip
+                size="small"
+                :color="row.status === 'approved' ? 'success' : 'warning'"
+              >
+                {{ row.status_label }}
+              </VChip>
+            </td>
             <td>{{ formatNumber(row.amount) }}</td>
             <td>{{ formatNumber(row.actual) }}</td>
             <td :class="row.adverse ? 'text-error' : 'text-success'">
@@ -169,8 +204,19 @@ function formatNumber(amount: number) {
             <td>{{ row.project_budget === null ? '—' : formatNumber(row.project_budget) }}</td>
             <td>{{ row.variance_reason || '—' }}</td>
             <td class="text-no-wrap">
+              <VBtn
+                v-if="can?.approve && row.status !== 'approved'"
+                size="small"
+                variant="tonal"
+                color="success"
+                class="me-2"
+                @click="approveBudget(row.id)"
+              >
+                اعتماد
+              </VBtn>
               <AppCrudActions
-                :can="{ edit: true, delete: true }"
+                :can="{ show: true, edit: true, delete: true }"
+                :show-url="`/finance/budgets/${row.id}`"
                 :edit-url="canEdit ? `/finance/budgets/${row.id}/edit` : undefined"
                 :show-delete-button="canDelete"
                 external-confirm
@@ -180,7 +226,7 @@ function formatNumber(amount: number) {
           </tr>
           <tr v-if="!rows.length">
             <td
-              colspan="9"
+              colspan="10"
               class="text-center text-medium-emphasis"
             >
               لا توجد موازنات لهذه الفترة

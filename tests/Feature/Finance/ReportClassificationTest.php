@@ -122,6 +122,40 @@ class ReportClassificationTest extends FinanceAuditTestCase
     }
 
     #[Test]
+    public function project_profitability_counts_collected_money_once_and_shows_the_budget(): void
+    {
+        $client = \App\Models\Client::create(['tenant_id' => $this->tenant, 'name' => 'عميل', 'created_by' => $this->admin->id]);
+        $project = Project::create(['tenant_id' => $this->tenant, 'name' => 'فيلا', 'code' => 'PRJ-R-2', 'start_date' => now(), 'client_id' => $client->id]);
+        $invoice = fn (string $number, string $status) => \App\Models\Finance\Invoice::withoutEvents(fn () => \App\Models\Finance\Invoice::create([
+            'tenant_id' => $this->tenant, 'project_id' => $project->id, 'invoice_number' => $number, 'client_name' => 'عميل', 'client_id' => $client->id,
+            'subtotal' => 1000, 'tax_amount' => 0, 'total' => 1000, 'status' => $status, 'invoice_date' => now(), 'due_date' => now(), 'created_by' => $this->admin->id,
+        ]));
+        $pay = fn (\App\Models\Finance\Invoice $i, float $amount, string $number) => \App\Models\Finance\Payment::withoutEvents(fn () => \App\Models\Finance\Payment::create([
+            'tenant_id' => $this->tenant, 'invoice_id' => $i->id, 'payment_number' => $number, 'client_name' => 'عميل', 'amount' => $amount,
+            'currency' => 'EGP', 'payment_method' => 'cash', 'status' => 'completed', 'payment_date' => now(), 'created_by' => $this->admin->id,
+        ]));
+        $pay($invoice('I-1', 'sent'), 400, 'P-1');      // جزئي
+        $pay($invoice('I-2', 'paid'), 1000, 'P-2');     // مدفوعة بدفعة: مرة واحدة
+        $invoice('I-3', 'paid');                        // مدفوعة بلا دفعة مسجلة
+        $file = \App\Models\ClientFile::create(['tenant_id' => $this->tenant, 'client_id' => $client->id, 'created_by' => $this->admin->id]);
+        $fileInvoice = \App\Models\ClientFileInvoice::create([
+            'tenant_id' => $this->tenant, 'client_file_id' => $file->id, 'invoice_number' => 'CF-1', 'fees_total' => 500,
+            'honorarium_total' => 0, 'grand_total' => 500, 'invoice_date' => now(), 'status' => 'sent', 'created_by' => $this->admin->id,
+        ]);
+        \App\Models\ClientFileInvoicePayment::create([
+            'tenant_id' => $this->tenant, 'client_file_invoice_id' => $fileInvoice->id, 'client_file_id' => $file->id,
+            'amount' => 500, 'payment_date' => now(), 'payment_method' => 'cash', 'created_by' => $this->admin->id,
+        ]);
+        Budget::create(['tenant_id' => $this->tenant, 'type' => 'project', 'year' => now()->year, 'project_id' => $project->id, 'amount' => 800]);
+        $this->book($this->code('5200'), $this->code('1100'), 90, CostCenter::idForProject($project->id));
+
+        $row = app(ReportService::class)->getProjectProfitability(null, null, null, $project->id)['projects'][0];
+
+        $this->assertEquals([2900, 4], [$row['client_total'], $row['invoice_count']]);
+        $this->assertEquals([800, 90], [$row['budget_amount'], $row['budget_actual']]);
+    }
+
+    #[Test]
     public function a_budget_on_a_parent_account_includes_its_children(): void
     {
         $child = $this->account('5201', 'إيجار', 'expenses', ['parent_account_id' => $this->code('5200')]);

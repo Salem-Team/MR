@@ -133,7 +133,7 @@ class CustodyCollectionTest extends TestCase
 
         $this->post(route('custodies.add-expense', $custody), [
             'type' => 'expenses', 'expense_category' => 'other', 'amount' => 100, 'description' => 'زيادة',
-            'expense_date' => now()->toDateString(),
+            'expense_date' => now()->toDateString(), 'payment_method' => 'cash',
         ])->assertSessionHasErrors('error');
 
         // المعتمد رُحّل وقت اعتماده فلا يتكرر في التسوية

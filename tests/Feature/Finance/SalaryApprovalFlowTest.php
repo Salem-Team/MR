@@ -22,7 +22,8 @@ class SalaryApprovalFlowTest extends FinanceAuditTestCase
         $this->assertSame('approved', $salary->fresh()->status);
         $this->assertSame(0, JournalEntry::where('reference_type', 'salary')->count());
 
-        $this->post(route('hr.salaries.mark-as-paid', $salary))->assertSessionHasNoErrors();
+        $this->post(route('hr.salaries.mark-as-paid', $salary))->assertSessionHasErrors('payment_method');
+        $this->post(route('hr.salaries.mark-as-paid', $salary), ['payment_method' => 'cash'])->assertSessionHasNoErrors();
         $this->assertSame('paid', $salary->fresh()->status);
         $this->assertSame(1, JournalEntry::where('reference_type', 'salary')->count());
     }

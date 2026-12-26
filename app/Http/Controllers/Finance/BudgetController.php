@@ -2,17 +2,22 @@
 
 namespace App\Http\Controllers\Finance;
 
+use App\Exports\SimpleTableExport;
+use App\Support\Pdf\PdfExportHelper;
 use App\Http\Controllers\Controller;
 use App\Http\Traits\AuthorizesCrud;
 use App\Models\Finance\Budget;
+use App\Models\Custody;
 use App\Models\Finance\ChartOfAccount;
 use App\Models\Project;
+use App\Models\User;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response as InertiaResponse;
+use Maatwebsite\Excel\Facades\Excel;
 
 class BudgetController extends Controller
 {
@@ -20,6 +25,77 @@ class BudgetController extends Controller
 
     /** الموازنة مقابل الفعلي والانحراف. */
     public function index(Request $request): InertiaResponse
+    {
+        [$filters, $rows] = $this->rows($request);
+
+        return Inertia::render('Finance/Budgets/Index', [
+            'rows' => $rows,
+            'filters' => $filters,
+            'types' => Budget::TYPES,
+            'can' => $this->crudCan($request, [
+                'create' => 'finance.budgets.create',
+                'edit' => 'finance.budgets.edit',
+                'delete' => 'finance.budgets.delete',
+            ]) + ['approve' => (bool) $request->user()?->can('finance.budgets.approve')],
+        ]);
+    }
+
+    /** البنود المكوِّنة لفعلي الموازنة. */
+    public function show(Request $request, Budget $budget): InertiaResponse
+    {
+        abort_if($request->user()->isMoneyBlind(), 403);
+        $budget->load(['project', 'account', 'approver:id,name']);
+        $user = $request->user();
+
+        $lines = $budget->actualLines()->map(fn ($l) => [
+            'entry_id' => $l->entry_id,
+            'entry_number' => $l->entry_number,
+            'date' => substr((string) $l->entry_date, 0, 10),
+            'description' => $l->line_description,
+            'account' => $l->account_code.' - '.$l->account_name,
+            'amount' => $l->net,
+            'entry_url' => $user->can('finance.journal_entries.view') ? "/finance/journal-entries/{$l->entry_id}" : null,
+            'source_url' => $this->sourceUrl($user, $l->source_type, $l->source_id),
+        ]);
+
+        return Inertia::render('Finance/Budgets/Show', [
+            'budget' => $this->row($budget) + ['year' => $budget->year, 'approver_name' => $budget->approver?->name, 'approved_at' => $budget->approved_at?->toDateString()],
+            'lines' => $lines,
+        ]);
+    }
+
+    public function approve(Request $request, Budget $budget): RedirectResponse
+    {
+        abort_if($request->user()->isMoneyBlind(), 403);
+        $budget->forceFill(['status' => 'approved', 'approved_by' => $request->user()->id, 'approved_at' => now()])->save();
+
+        return back()->with('success', 'تم اعتماد الموازنة');
+    }
+
+    public function export(Request $request): \Symfony\Component\HttpFoundation\Response
+    {
+        $format = $request->validate(['format' => 'nullable|in:xlsx,pdf'])['format'] ?? 'xlsx';
+        [$filters, $rows] = $this->rows($request);
+
+        $columns = ['النوع', 'البند', 'الفترة', 'الحالة', 'الموازنة', 'الفعلي', 'الانحراف', 'النسبة %', 'سبب الانحراف'];
+        $data = $rows->map(fn (array $r) => [
+            $r['type_label'], $r['target'], $r['quarter'] ? "الربع {$r['quarter']}" : 'سنوية', $r['status_label'],
+            $r['amount'], $r['actual'], $r['variance'], $r['percent'], $r['variance_reason'],
+        ])->all();
+        $title = "الموازنة مقابل الفعلي {$filters['year']}";
+        $name = "budgets_{$filters['year']}.{$format}";
+
+        if ($format === 'xlsx') {
+            return Excel::download(new SimpleTableExport($columns, $data, 'الموازنات'), $name);
+        }
+
+        return PdfExportHelper::generatePdf('exports.table-pdf', [
+            'title' => $title, 'columns' => $columns, 'rows' => $data, 'filters' => ['السنة' => $filters['year']],
+        ], 'a4', 'landscape')->download($name);
+    }
+
+    /** @return array{0: array<string, mixed>, 1: \Illuminate\Support\Collection} */
+    private function rows(Request $request): array
     {
         abort_if($request->user()->isMoneyBlind(), 403);
         $filters = $request->validate([
@@ -38,40 +114,52 @@ class BudgetController extends Controller
             ->when($period, fn ($q) => $period === 'yearly' ? $q->whereNull('quarter') : $q->where('quarter', (int) $period))
             ->orderBy('type')->orderBy('quarter')->orderBy('id')
             ->get()
-            ->map(function (Budget $b) {
-                $actual = $b->actual();
-                $variance = round($actual - $b->amount, 2);
+            ->map(fn (Budget $b) => $this->row($b));
 
-                return [
-                    'id' => $b->id,
-                    'type' => $b->type,
-                    'type_label' => Budget::TYPES[$b->type],
-                    'quarter' => $b->quarter,
-                    'target' => implode(' — ', array_filter([
-                        $b->project?->name,
-                        $b->account ? $b->account->account_code.' - '.$b->account->account_name : null,
-                    ])),
-                    'amount' => $b->amount,
-                    'actual' => $actual,
-                    'variance' => $variance,
-                    'percent' => $b->amount > 0 ? round($variance / $b->amount * 100, 1) : null,
-                    // في المبيعات الزيادة جيدة، وفي غيرها تجاوز
-                    'adverse' => $b->type === 'sales' ? $variance < 0 : $variance > 0,
-                    'project_budget' => isset($b->project?->budget['total']) ? (float) $b->project->budget['total'] : null,
-                    'variance_reason' => $b->variance_reason,
-                ];
-            });
+        return [$filters, $rows];
+    }
 
-        return Inertia::render('Finance/Budgets/Index', [
-            'rows' => $rows,
-            'filters' => $filters,
-            'types' => Budget::TYPES,
-            'can' => $this->crudCan($request, [
-                'create' => 'finance.budgets.create',
-                'edit' => 'finance.budgets.edit',
-                'delete' => 'finance.budgets.delete',
-            ]),
-        ]);
+    private function row(Budget $b): array
+    {
+        $actual = $b->actual();
+        $variance = round($actual - $b->amount, 2);
+
+        return [
+            'id' => $b->id,
+            'type' => $b->type,
+            'type_label' => Budget::TYPES[$b->type],
+            'quarter' => $b->quarter,
+            'target' => implode(' — ', array_filter([
+                $b->project?->name,
+                $b->account ? $b->account->account_code.' - '.$b->account->account_name : null,
+            ])),
+            'status' => $b->status,
+            'status_label' => Budget::STATUSES[$b->status] ?? $b->status,
+            'amount' => $b->amount,
+            'actual' => $actual,
+            'variance' => $variance,
+            'percent' => $b->amount > 0 ? round($variance / $b->amount * 100, 1) : null,
+            // في المبيعات الزيادة جيدة، وفي غيرها تجاوز
+            'adverse' => $b->type === 'sales' ? $variance < 0 : $variance > 0,
+            'project_budget' => isset($b->project?->budget['total']) ? (float) $b->project->budget['total'] : null,
+            'variance_reason' => $b->variance_reason,
+        ];
+    }
+
+    /** رابط المستند المصدر إن وُجدت له صفحة وصلاحية. */
+    private function sourceUrl(User $user, ?string $type, ?int $id): ?string
+    {
+        [$permission, $path] = match ($type) {
+            'expense', 'expense_payment' => ['finance.expenses.view', '/finance/expenses/'],
+            'invoice' => ['finance.invoices.view', '/finance/invoices/'],
+            'payment' => ['finance.payments.view', '/finance/payments/'],
+            'salary' => ['hr.salaries.view', '/hr/salaries/'],
+            'petty_cash' => ['finance.petty_cash.view', '/finance/petty-cash/'],
+            Custody::class => ['finance.custodies.view', '/custodies/'],
+            default => [null, null],
+        };
+
+        return $permission && $id && $user->can($permission) ? $path.$id : null;
     }
 
     public function create(Request $request): InertiaResponse

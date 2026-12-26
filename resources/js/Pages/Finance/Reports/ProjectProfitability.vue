@@ -64,6 +64,8 @@ interface ProjectRow {
   margin: number
   invoice_count?: number
   deductions?: number
+  budget_amount?: number | null
+  budget_actual?: number | null
 }
 
 const selectedPeriod = ref(props.filters?.period_id || '')
@@ -608,6 +610,11 @@ function rowNetRevenue(item: ProjectRow) {
                           </VChip>
                         </div>
 
+                        <div v-if="item.budget_amount != null" class="d-flex justify-space-between text-body-2 mb-3">
+                          <span>الموازنة: {{ formatMoneyValue(item.budget_amount) }} ج.م</span>
+                          <span :class="{ 'text-error': (item.budget_actual ?? 0) > item.budget_amount }">فعليها: {{ formatMoneyValue(item.budget_actual ?? 0) }} ج.م</span>
+                        </div>
+
                         <div
                           class="pp-mobile-profit-banner mb-3"
                           :class="Number(item.profit) >= 0 ? 'pp-mobile-profit-banner--pos' : 'pp-mobile-profit-banner--neg'"
@@ -700,6 +707,12 @@ function rowNetRevenue(item: ProjectRow) {
                         <th class="pp-col-invoices text-center">
                           فواتير
                         </th>
+                        <th class="pp-col-money text-end">
+                          الموازنة
+                        </th>
+                        <th class="pp-col-money text-end">
+                          فعلي الموازنة
+                        </th>
                       </tr>
                     </thead>
                     <tbody>
@@ -759,6 +772,20 @@ function rowNetRevenue(item: ProjectRow) {
                         </td>
                         <td class="pp-col-invoices text-center">
                           <span v-if="item.invoice_count" class="pp-invoice-badge">{{ item.invoice_count }}</span>
+                          <span v-else class="pp-empty-cell">—</span>
+                        </td>
+                        <td class="pp-col-money text-end">
+                          <span v-if="item.budget_amount != null" class="pp-money">
+                            <span class="pp-money__value">{{ formatMoneyValue(item.budget_amount) }}</span>
+                            <span class="pp-money__cur">ج.م</span>
+                          </span>
+                          <span v-else class="pp-empty-cell">—</span>
+                        </td>
+                        <td class="pp-col-money text-end">
+                          <span v-if="item.budget_actual != null" class="pp-money" :class="{ 'pp-money--expense': item.budget_actual > (item.budget_amount ?? 0) }">
+                            <span class="pp-money__value">{{ formatMoneyValue(item.budget_actual) }}</span>
+                            <span class="pp-money__cur">ج.م</span>
+                          </span>
                           <span v-else class="pp-empty-cell">—</span>
                         </td>
                       </tr>

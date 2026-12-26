@@ -166,6 +166,7 @@ return [
         'budgets.create' => ['Create Budgets', 'إنشاء موازنة'],
         'budgets.edit' => ['Edit Budgets', 'تعديل الموازنات'],
         'budgets.delete' => ['Delete Budgets', 'حذف موازنة'],
+        'budgets.approve' => ['Approve Budgets', 'اعتماد الموازنات'],
         'chart_of_accounts.view' => ['View Chart of Accounts', 'عرض دليل الحسابات'],
         'chart_of_accounts.create' => ['Create Chart of Accounts', 'إنشاء حساب'],
         'chart_of_accounts.edit' => ['Edit Chart of Accounts', 'تعديل دليل الحسابات'],

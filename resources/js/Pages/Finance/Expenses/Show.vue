@@ -25,7 +25,8 @@ const props = defineProps<{
     project_name: string | null
     cost_center_name: string | null
     analysis_label: string | null
-    payment_method_label: string
+    payment_method_label: string | null
+    supplier_name: string | null
     bank_account_name: string | null
     created_at: string
     created_at_formatted: string
@@ -177,7 +178,13 @@ async function deleteExpense() {
                       <strong>مركز التكلفة:</strong> {{ expense.cost_center_name || '—' }}
                     </div>
                     <div class="mb-2">
-                      <strong>طريقة الدفع:</strong> {{ expense.payment_method_label }}
+                      <strong>طريقة الدفع:</strong> {{ expense.payment_method_label || '—' }}
+                    </div>
+                    <div
+                      v-if="expense.supplier_name"
+                      class="mb-2"
+                    >
+                      <strong>المورد:</strong> {{ expense.supplier_name }}
                     </div>
                     <div class="mb-2">
                       <strong>الحساب البنكي:</strong> {{ expense.bank_account_name || '—' }}

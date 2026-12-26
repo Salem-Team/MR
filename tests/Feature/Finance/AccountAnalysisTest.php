@@ -85,7 +85,7 @@ class AccountAnalysisTest extends TestCase
 
         $data = [
             'category' => 'أخرى', 'description' => 'مصروف', 'amount' => 50, 'currency' => 'EGP',
-            'expense_date' => now()->toDateString(), 'status' => 'approved', 'analysis_id' => $analysis->id,
+            'expense_date' => now()->toDateString(), 'status' => 'approved', 'analysis_id' => $analysis->id, 'payment_method' => 'cash',
         ];
         $this->post('/finance/expenses', $data + ['account_id' => $other->id])->assertSessionHasErrors('analysis_id');
         $this->post('/finance/expenses', $data + ['account_id' => $account->id])->assertSessionHasNoErrors();

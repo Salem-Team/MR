@@ -20,9 +20,28 @@ class Budget extends Model
         'salaries' => 'الرواتب',
     ];
 
+    public const STATUSES = ['draft' => 'مسودة', 'approved' => 'معتمدة'];
+
     protected $fillable = ['tenant_id', 'type', 'year', 'quarter', 'project_id', 'account_id', 'amount', 'variance_reason'];
 
-    protected $casts = ['year' => 'integer', 'quarter' => 'integer', 'amount' => 'float'];
+    protected $casts = ['year' => 'integer', 'quarter' => 'integer', 'amount' => 'float', 'approved_at' => 'datetime'];
+
+    protected $attributes = ['status' => 'draft'];
+
+    protected static function booted(): void
+    {
+        // تعديل المبلغ أو ما يحدد معنى الموازنة يُسقط الاعتماد
+        static::updating(function (self $budget) {
+            if ($budget->status === 'approved' && $budget->isDirty(['amount', 'type', 'year', 'quarter', 'project_id', 'account_id'])) {
+                $budget->forceFill(['status' => 'draft', 'approved_by' => null, 'approved_at' => null]);
+            }
+        });
+    }
+
+    public function approver(): BelongsTo
+    {
+        return $this->belongsTo(\App\Models\User::class, 'approved_by');
+    }
 
     public function project(): BelongsTo
     {
@@ -36,6 +55,28 @@ class Budget extends Model
 
     /** الفعلي من بنود القيود المرحّلة خلال فترة الموازنة. المبيعات: دائن − مدين، وغيرها: مدين − دائن. */
     public function actual(): float
+    {
+        $net = (float) $this->actualQuery()->toBase()->selectRaw('COALESCE(SUM(l.debit_amount - l.credit_amount), 0) as net')->value('net');
+
+        return round($this->type === 'sales' ? -$net : $net, 2);
+    }
+
+    /** البنود المكوِّنة للفعلي (نفس استعلام actual فيتطابق المجموع). */
+    public function actualLines(): \Illuminate\Support\Collection
+    {
+        return $this->actualQuery()
+            ->select(['journal_entries.id as entry_id', 'journal_entries.entry_number', 'journal_entries.entry_date', 'a.account_code', 'a.account_name'])
+            ->selectRaw('COALESCE(l.description, journal_entries.description) as line_description')
+            ->selectRaw('l.debit_amount - l.credit_amount as net')
+            // القيد العكسي يشير لمستند القيد الأصلي
+            ->selectRaw('COALESCE(o.reference_type, journal_entries.reference_type) as source_type')
+            ->selectRaw('COALESCE(o.reference_id, journal_entries.reference_id) as source_id')
+            ->orderBy('journal_entries.entry_date')->orderBy('l.id')
+            ->toBase()->get()
+            ->each(fn ($row) => $row->net = round($this->type === 'sales' ? -$row->net : $row->net, 2));
+    }
+
+    private function actualQuery(): \Illuminate\Database\Eloquent\Builder
     {
         $start = Carbon::create($this->year, $this->quarter ? $this->quarter * 3 - 2 : 1, 1);
         $end = $start->copy()->addMonths($this->quarter ? 3 : 12)->subDay();
@@ -68,9 +109,7 @@ class Budget extends Model
             $query->where('l.cost_center_id', CostCenter::idForProject($this->project_id) ?? 0);
         }
 
-        $net = (float) $query->toBase()->selectRaw('COALESCE(SUM(l.debit_amount - l.credit_amount), 0) as net')->value('net');
-
-        return round($this->type === 'sales' ? -$net : $net, 2);
+        return $query;
     }
 
     /** @return array<int, int> */

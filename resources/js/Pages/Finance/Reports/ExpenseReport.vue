@@ -36,6 +36,7 @@ const props = defineProps<{
       total: number
       count: number
     }>
+    by_payment_method: Array<{ payment_method: string | null; label: string; count: number; total: number }>
   }
   periods: Array<{ id: number; fiscal_year: number; period_number: number; name: string }>
   projects: Array<{ id: number; name: string; code: string }>
@@ -413,6 +414,45 @@ const categoryDonutHasData = computed(
                         description="لا توجد مصروفات مصنّفة في الفترة المحددة."
                         icon="tabler-category"
                       />
+                    </div>
+                  </VCardText>
+                </VCard>
+              </VCol>
+            </VRow>
+
+            <!-- By Payment Method -->
+            <VRow v-if="data.by_payment_method?.length" class="mb-4">
+              <VCol cols="12">
+                <VCard rounded="lg">
+                  <VCardTitle class="d-flex align-center gap-2">
+                    <VIcon icon="tabler-credit-card" color="success" size="22" />
+                    التوزيع حسب طريقة الدفع
+                  </VCardTitle>
+                  <VDivider />
+                  <VCardText>
+                    <div class="report-table-wrap">
+                      <VTable class="premium-table">
+                        <thead>
+                          <tr>
+                            <th>طريقة الدفع</th>
+                            <th>العدد</th>
+                            <th class="text-end">
+                              الإجمالي
+                            </th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          <tr v-for="method in data.by_payment_method" :key="method.label" class="table-row-hover">
+                            <td>{{ method.label }}</td>
+                            <td>
+                              <VChip size="small" variant="tonal" color="secondary">{{ method.count }}</VChip>
+                            </td>
+                            <td class="text-end text-error font-weight-medium">
+                              {{ formatCurrency(method.total) }}
+                            </td>
+                          </tr>
+                        </tbody>
+                      </VTable>
                     </div>
                   </VCardText>
                 </VCard>

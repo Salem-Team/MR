@@ -59,17 +59,19 @@ const { showConfirm } = useDialog()
 const cancelDialog = ref(false)
 const cancelReason = ref('')
 
-const { banks, needsBank, bankAccountId, payload } = usePayBank(() => props.salary.payment_method, () => props.salary.bank_account_id)
+// راتب بلا طريقة دفع محفوظة: تُختار لحظة الصرف
+const payMethod = ref<string | null>('cash')
+const { banks, needsBank, bankAccountId, payload } = usePayBank(() => props.salary.payment_method || payMethod.value, () => props.salary.bank_account_id)
 const payDialog = ref(false)
 
 function pay() {
-  if (!needsBank.value)
+  if (props.salary.payment_method && !needsBank.value)
     return act('mark-as-paid', 'صرف هذا الراتب وإنشاء قيده المحاسبي؟')
   payDialog.value = true
 }
 
 function payFromBank() {
-  router.post(`/hr/salaries/${props.salary.id}/mark-as-paid`, payload(), {
+  router.post(`/hr/salaries/${props.salary.id}/mark-as-paid`, { ...payload(), payment_method: props.salary.payment_method || payMethod.value }, {
     preserveScroll: true,
     onFinish: () => { payDialog.value = false },
   })
@@ -191,13 +193,14 @@ const totalDeductionsTotal = props.salary.deductions + (props.salary.breakdown?.
           <p class="mb-4">
             صرف هذا الراتب وإنشاء قيده المحاسبي.
           </p>
-          <AppSelect v-model="bankAccountId" :items="banks" label="الحساب البنكي *" />
+          <PaymentMethodSelect v-if="!salary.payment_method" v-model="payMethod" basic class="mb-4" label="طريقة الدفع *" />
+          <AppSelect v-if="needsBank" v-model="bankAccountId" :items="banks" label="الحساب البنكي *" />
         </VCardText>
         <VCardActions class="justify-end">
           <VBtn variant="text" @click="payDialog = false">
             تراجع
           </VBtn>
-          <VBtn color="success" :disabled="!bankAccountId" @click="payFromBank">
+          <VBtn color="success" :disabled="needsBank ? !bankAccountId : !(salary.payment_method || payMethod)" @click="payFromBank">
             صرف
           </VBtn>
         </VCardActions>

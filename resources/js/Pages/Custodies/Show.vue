@@ -393,7 +393,7 @@ const expenseForm = useForm({
   account_id: null as number | null,
   analysis_id: null as number | null,
   notes: '',
-  payment_method: null as string | null,
+  payment_method: 'cash' as string | null,
   documents: null as File[] | File | null,
   // حقول الفاتورة الحكومية
   create_gov_invoice: false,
@@ -419,6 +419,7 @@ const editExpenseForm = useForm({
   notes: '',
   account_id: null as number | null,
   analysis_id: null as number | null,
+  payment_method: 'cash' as string | null,
 })
 const typeLabel = (type: string) => (type === 'fees' ? 'رسوم' : 'أتعاب / مصروفات')
 
@@ -509,6 +510,7 @@ function openEditExpense(expense: any) {
   editExpenseForm.notes = expense.notes ?? ''
   editExpenseForm.account_id = expense.account_id ?? null
   editExpenseForm.analysis_id = expense.analysis_id ?? null
+  editExpenseForm.payment_method = expense.payment_method || 'cash'
   showEditExpenseDialog.value = true
 }
 
@@ -533,6 +535,7 @@ function updateExpense() {
     notes: editExpenseForm.notes,
     account_id: editExpenseForm.account_id,
     analysis_id: editExpenseForm.analysis_id,
+    payment_method: editExpenseForm.payment_method,
   }
   editExpenseForm.transform(() => payload).put(`/custodies/${props.custody.id}/expenses/${editingExpenseId.value}`, {
     preserveScroll: true,
@@ -1237,7 +1240,7 @@ async function closeCustody() {
               />
             </VCol>
             <VCol cols="12" md="6">
-              <PaymentMethodSelect v-model="expenseForm.payment_method" clearable />
+              <PaymentMethodSelect v-model="expenseForm.payment_method" :error-messages="expenseForm.errors.payment_method" />
             </VCol>
             <VCol cols="12">
               <AppTextarea v-model="expenseForm.notes" label="ملاحظات" rows="2" />
@@ -1480,6 +1483,9 @@ async function closeCustody() {
                 :analyses="analyses"
                 :error-messages="editExpenseForm.errors.analysis_id"
               />
+            </VCol>
+            <VCol cols="12" md="6">
+              <PaymentMethodSelect v-model="editExpenseForm.payment_method" :error-messages="editExpenseForm.errors.payment_method" />
             </VCol>
             <VCol cols="12">
               <AppTextarea v-model="editExpenseForm.notes" label="ملاحظات" rows="2" />

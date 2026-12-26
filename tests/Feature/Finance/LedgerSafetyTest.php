@@ -56,7 +56,7 @@ class LedgerSafetyTest extends TestCase
 
     private function custodyRequest(array $extra = [])
     {
-        return $this->post(route('custodies.store'), ['amount' => 100, 'employee_id' => $this->admin->id] + $extra);
+        return $this->post(route('custodies.store'), ['amount' => 100, 'employee_id' => $this->admin->id] + $extra + ['payment_method' => 'cash']);
     }
 
     private function creditedAccount(): int
@@ -155,7 +155,7 @@ class LedgerSafetyTest extends TestCase
             'base_salary' => 0, 'net_salary' => 0, 'status' => 'approved',
         ]);
 
-        $this->post(route('hr.salaries.mark-as-paid', $salary))->assertSessionHasNoErrors();
+        $this->post(route('hr.salaries.mark-as-paid', $salary), ['payment_method' => 'cash'])->assertSessionHasNoErrors();
         $this->assertSame('paid', $salary->fresh()->status);
     }
 }
