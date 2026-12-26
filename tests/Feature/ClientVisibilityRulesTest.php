@@ -78,11 +78,13 @@ class ClientVisibilityRulesTest extends TestCase
         $mine = $this->client(['email' => strtoupper($portal->email)]);
         $other = $this->client();
 
-        $this->assertSame([$mine->id], $this->listed($portal));
+        // حساب البوابة محصور في صفحته: القائمة تعيد توجيهه إليها
+        $this->actingAs($portal, 'web')->get('/leads')->assertRedirect(route('clients.show', $mine->id));
+        $this->assertSame([$mine->id], Client::query()->pluck('id')->all());
         $this->actingAs($portal)->get("/leads/{$mine->id}")->assertOk();
         $this->actingAs($portal)->get("/leads/{$other->id}")->assertNotFound();
         $this->actingAs($portal)->getJson("/api/v1/clients/{$other->id}")->assertNotFound();
-        $this->assertSame([], array_diff(collect($this->actingAs($portal)->getJson('/api/v1/clients')->assertOk()->json('data'))->flatten(1)->pluck('id')->filter()->all(), [$mine->id]));
+        $this->actingAs($portal)->getJson('/api/v1/clients')->assertForbidden();
         foreach (['/projects', '/work/contracts', '/finance/invoices'] as $url) {
             $this->assertContains($this->actingAs($portal)->get($url)->status(), [200, 302, 403], $url);
         }

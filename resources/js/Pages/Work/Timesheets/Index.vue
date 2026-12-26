@@ -8,6 +8,7 @@ import { usePermission } from '@/composables/usePermission'
 import { useDialog } from '@/composables/useDialog'
 import { type ListExportFormat, goListExport } from '@/utils/listExport'
 import DsEmptyState from '@/components/ds/DsEmptyState.vue'
+import DsTableCard from '@/components/DsTableCard.vue'
 
 const props = defineProps<{
   timesheets: any
@@ -181,6 +182,10 @@ const navigateTo = (url: string) => router.visit(url)
 const createTimesheet = () => router.visit('/work/timesheet/create')
 const editTimesheet = (id: number) => router.visit(`/work/timesheet/${id}/edit`)
 const viewTimesheet = (id: number) => router.visit(`/work/timesheet/${id}`)
+
+const filterChips = computed(() => [
+  selectedStatus.value && { label: `الحالة: ${statusOptions.find(i => i.value === selectedStatus.value)?.title ?? selectedStatus.value}`, clear: () => { selectedStatus.value = '' } },
+].filter(Boolean) as Array<{ label: string; clear: () => void; search?: boolean }>)
 </script>
 
 <template>
@@ -193,7 +198,7 @@ const viewTimesheet = (id: number) => router.visit(`/work/timesheet/${id}`)
         icon="tabler-clock"
       >
         <template #actions>
-          <VMenu>
+          <VMenu v-if="hasPermission('work.timesheets.export')">
             <template #activator="{ props: menuProps }">
               <VBtn
                 v-bind="menuProps"
@@ -313,20 +318,14 @@ const viewTimesheet = (id: number) => router.visit(`/work/timesheet/${id}`)
       </VCol>
     </VRow>
 
-    <VCard class="table-card" variant="flat" elevation="0">
-      <div class="table-toolbar">
-        <div class="d-flex align-center gap-3 flex-wrap flex-grow-1">
-          <VSelect
-            v-model="selectedStatus"
-            :items="statusOptions"
-            density="comfortable"
-            hide-details
-            variant="outlined"
-            placeholder="الحالة"
-            class="filter-select status-select timesheets-filter-status"
-            bg-color="rgba(var(--v-theme-surface), 0.6)"
-          />
-        </div>
+    <DsTableCard
+      title="سجلات الوقت"
+      class="table-card"
+      :chips="filterChips"
+      @reset="resetTimesheetFilters"
+      body-class="pa-0"
+    >
+      <template #tools>
         <div class="d-flex align-center gap-2 per-page-wrap">
           <span class="text-body-2 text-medium-emphasis">عرض</span>
           <VSelect
@@ -339,10 +338,19 @@ const viewTimesheet = (id: number) => router.visit(`/work/timesheet/${id}`)
           />
           <span class="text-body-2 text-medium-emphasis">في الصفحة</span>
         </div>
-      </div>
-
-      <VDivider class="mx-0" />
-
+      </template>
+      <template #filters>
+        <VSelect
+          v-model="selectedStatus"
+          :items="statusOptions"
+          density="comfortable"
+          hide-details
+          variant="outlined"
+          placeholder="الحالة"
+          class="filter-select status-select timesheets-filter-status"
+          bg-color="rgba(var(--v-theme-surface), 0.6)"
+        />
+      </template>
       <div
         v-if="showMobileCards"
         class="pa-3"
@@ -407,6 +415,7 @@ const viewTimesheet = (id: number) => router.visit(`/work/timesheet/${id}`)
               </div>
               <div class="d-flex flex-wrap gap-2 pt-3 finance-card-actions">
                 <VBtn
+                  color="primary"
                   size="small"
                   variant="tonal"
                   prepend-icon="tabler-eye"
@@ -418,7 +427,7 @@ const viewTimesheet = (id: number) => router.visit(`/work/timesheet/${id}`)
                   v-if="hasPermission('work.timesheets.edit')"
                   size="small"
                   variant="tonal"
-                  color="primary"
+                  color="info"
                   prepend-icon="tabler-edit"
                   @click="editTimesheet(getRow(row).id)"
                 >
@@ -546,6 +555,8 @@ const viewTimesheet = (id: number) => router.visit(`/work/timesheet/${id}`)
         <template #item.actions="{ item: row }">
           <div class="d-flex gap-2">
             <VBtn
+              class="rounded-lg"
+              color="primary"
               icon
               size="small"
               variant="tonal"
@@ -554,6 +565,8 @@ const viewTimesheet = (id: number) => router.visit(`/work/timesheet/${id}`)
               <VIcon size="20" icon="tabler-eye" />
             </VBtn>
             <VBtn
+              class="rounded-lg"
+              color="info"
               v-if="hasPermission('work.timesheets.edit')"
               icon
               size="small"
@@ -563,6 +576,7 @@ const viewTimesheet = (id: number) => router.visit(`/work/timesheet/${id}`)
               <VIcon size="20" icon="tabler-edit" />
             </VBtn>
             <VBtn
+              class="rounded-lg"
               v-if="hasPermission('work.timesheets.delete')"
               icon
               size="small"
@@ -601,7 +615,7 @@ const viewTimesheet = (id: number) => router.visit(`/work/timesheet/${id}`)
           </DsEmptyState>
         </template>
       </VDataTableServer>
-    </VCard>
+    </DsTableCard>
   </div>
 </template>
 

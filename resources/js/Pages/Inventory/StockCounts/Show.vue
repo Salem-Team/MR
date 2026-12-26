@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { Head, router, useForm, usePage } from '@inertiajs/vue3'
-import { computed } from 'vue'
+import { computed, ref } from 'vue'
 import AppPageHeader from '@/components/AppPageHeader.vue'
 import { useDialog } from '@/composables/useDialog'
 import { usePermission } from '@/composables/usePermission'
@@ -28,9 +28,15 @@ const save = () => form
   .transform(d => ({ lines: d.lines.map(l => ({ ...l, counted_qty: l.counted_qty === '' ? null : l.counted_qty })) }))
   .put(`/inventory/counts/${props.count.id}`, { preserveScroll: true, onSuccess: () => form.defaults() })
 
+const approving = ref(false)
+
 async function approve() {
   if (await showConfirm('اعتماد الجرد يرحّل فروق المخزون وقيودها ولا يمكن التراجع عنه. متابعة؟'))
-    router.post(`/inventory/counts/${props.count.id}/approve`, {}, { preserveScroll: true })
+    router.post(`/inventory/counts/${props.count.id}/approve`, {}, {
+      preserveScroll: true,
+      onStart: () => { approving.value = true },
+      onFinish: () => { approving.value = false },
+    })
 }
 </script>
 
@@ -42,7 +48,7 @@ async function approve() {
       <AppPageHeader variant="gradient" :title="`جرد #${count.id} - ${count.warehouse} - ${count.count_date}`" icon="tabler-clipboard-check">
         <template #actions>
           <VBtn v-if="canEnter" variant="flat" color="white" :loading="form.processing" @click="save">حفظ الكميات</VBtn>
-          <VBtn v-if="draft && hasPermission('warehouses.count.approve')" variant="tonal" color="white" :disabled="form.isDirty" @click="approve">اعتماد</VBtn>
+          <VBtn v-if="draft && hasPermission('warehouses.count.approve')" variant="tonal" color="white" :loading="approving" :disabled="form.isDirty || approving" @click="approve">اعتماد</VBtn>
           <VBtn variant="text" color="white" prepend-icon="tabler-arrow-right" @click="router.visit('/inventory/counts')">رجوع</VBtn>
         </template>
       </AppPageHeader>

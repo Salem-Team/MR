@@ -195,6 +195,8 @@ class ClientPortalAccountTest extends TestCase
     {
         $mine = $this->client('mine@example.test', 'MINE-CLIENT');
         $theirs = $this->client('theirs@example.test', 'LEAK-CLIENT');
+        // الفاتورة المُصدَرة تترحّل، فتحتاج فترة محاسبية مفتوحة تغطي اليوم
+        \App\Models\Finance\FiscalPeriod::create(['tenant_id' => 1, 'period_name' => 'now', 'start_date' => now()->startOfMonth(), 'end_date' => now()->endOfMonth(), 'fiscal_year' => now()->year, 'period_number' => now()->month, 'status' => 'Open']);
         $rows = [];
         foreach (['mine' => [$mine, 'MINE'], 'theirs' => [$theirs, 'LEAK']] as $key => [$c, $tag]) {
             $rows[$key] = [

@@ -2,6 +2,7 @@
 import { computed } from 'vue'
 import { Head, router, useForm } from '@inertiajs/vue3'
 import FormFeedbackSummary from '@/components/FormFeedbackSummary.vue'
+import AppPageHeader from '@/components/AppPageHeader.vue'
 
 const props = defineProps<{
   projects: Array<{ id: number; name: string; code: string }>
@@ -56,34 +57,13 @@ const goBack = () => router.visit('/work/timesheet')
   <div class="create-page-layout" dir="rtl">
     <!-- Page Header Hero -->
     <div class="page-header-wrapper">
-      <VCard class="page-header hero-card" variant="flat">
-        <VCardText class="pa-8">
-          <div class="d-flex align-center justify-space-between flex-wrap gap-6">
-            <div class="d-flex align-center gap-5">
-              <div class="header-icon-box">
-                <VIcon icon="tabler-clock-play" size="32" color="white" />
-              </div>
-              <div>
-                <h1 class="text-h3 font-weight-bold mb-2 text-white">
-                  إضافة سجل وقت
-                </h1>
-              </div>
-            </div>
-            <div class="d-flex gap-3">
-              <VBtn
-                variant="tonal"
-                color="white"
-                size="large"
-                prepend-icon="tabler-arrow-right"
-                class="header-btn"
-                @click="goBack"
-              >
-                العودة للسجلات
-              </VBtn>
-            </div>
-          </div>
-        </VCardText>
-      </VCard>
+      <AppPageHeader title="إضافة سجل وقت" icon="tabler-clock-play">
+        <template #actions>
+          <VBtn variant="text" color="white" prepend-icon="tabler-arrow-right" @click="goBack">
+            العودة للسجلات
+          </VBtn>
+        </template>
+      </AppPageHeader>
     </div>
 
     <VForm @submit.prevent="submit">

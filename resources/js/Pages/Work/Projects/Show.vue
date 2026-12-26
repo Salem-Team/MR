@@ -10,6 +10,7 @@ import ProjectContractTab from '@/components/work/ProjectContractTab.vue'
 import type { ProjectContract } from '@/components/work/ProjectContractTab.vue'
 import ProjectBoqTab from '@/components/work/ProjectBoqTab.vue'
 import type { ProjectBoqData } from '@/components/work/ProjectBoqTab.vue'
+import AppPageHeader from '@/components/AppPageHeader.vue'
 
 const props = defineProps<{
   project: {
@@ -213,57 +214,33 @@ const facts = computed<Fact[]>(() => {
     </div>
 
     <!-- Header -->
-    <div class="project-hero mb-4">
-      <div class="d-flex align-start justify-space-between flex-wrap gap-4">
-        <div class="min-width-0">
-          <div class="text-body-2 project-hero__muted">
-            {{ project.code }}
-          </div>
-          <h1 class="project-title font-weight-bold mb-2">
-            {{ project.name }}
-          </h1>
-          <div class="d-flex align-center flex-wrap gap-2">
-            <VChip color="white" size="small" variant="flat" class="font-weight-bold">
-              {{ project.status_label }}
-            </VChip>
-            <VChip
-              v-if="isLate"
-              color="error"
-              size="small"
-              variant="flat"
-              class="font-weight-bold"
-              prepend-icon="tabler-alert-triangle"
-            >
-              متأخر
-            </VChip>
-            <BranchChip
-              v-if="project.client?.branch"
-              :branch="project.client.branch"
-            />
-            <Link
-              v-if="project.client"
-              :href="`/leads/${project.client.id}`"
-              class="project-hero__link text-body-2"
-            >
-              <VIcon icon="tabler-user" size="14" />
-              {{ clientLabel }}
-            </Link>
-          </div>
+    <AppPageHeader :title="project.name" icon="tabler-briefcase">
+      <template #eyebrow>
+        <div class="text-body-2 text-white">
+          {{ project.code }}
         </div>
-        <div class="d-flex gap-2 flex-wrap">
-          <VBtn
-            v-if="canEdit"
-            prepend-icon="tabler-edit"
-            color="white"
-            variant="flat"
-            min-height="44"
-            @click="openEdit"
-          >
-            تعديل المشروع
-          </VBtn>
+      </template>
+      <template #meta>
+        <div class="d-flex align-center flex-wrap gap-2 mt-2 text-white">
+          <VChip color="white" size="small" variant="flat" class="font-weight-bold">
+            {{ project.status_label }}
+          </VChip>
+          <VChip v-if="isLate" color="error" size="small" variant="flat" class="font-weight-bold" prepend-icon="tabler-alert-triangle">
+            متأخر
+          </VChip>
+          <BranchChip v-if="project.client?.branch" :branch="project.client.branch" />
+          <Link v-if="project.client" :href="`/leads/${project.client.id}`" class="project-hero__link text-body-2">
+            <VIcon icon="tabler-user" size="14" />
+            {{ clientLabel }}
+          </Link>
         </div>
-      </div>
-    </div>
+      </template>
+      <template v-if="canEdit" #actions>
+        <VBtn variant="tonal" color="white" prepend-icon="tabler-edit" @click="openEdit">
+          تعديل المشروع
+        </VBtn>
+      </template>
+    </AppPageHeader>
 
     <ol v-if="isContractProject" class="project-steps mb-4" aria-label="مراحل المشروع">
       <li

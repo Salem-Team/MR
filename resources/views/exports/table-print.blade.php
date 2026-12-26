@@ -6,6 +6,7 @@
     <meta name="color-scheme" content="light dark">
     <title>{{ $title ?? 'تقرير' }}</title>
     <style>
+        {!! \App\Support\Pdf\PdfExportHelper::fontFaceCssCairo() !!}
         :root {
             --ex-brand: {{ $primaryColor ?? (function_exists('branding') ? branding()->primaryColor() : '#475569') }};
             --ex-brand-soft: #e8f0fe;
@@ -34,7 +35,7 @@
             }
         }
         body {
-            font-family: 'Segoe UI', Tahoma, 'Arabic Typesetting', 'Simplified Arabic', Arial, sans-serif;
+            font-family: 'CairoPdf', 'CairoPdfLatin', 'Segoe UI', Tahoma, Arial, sans-serif;
             margin: 0;
             padding: 22px;
             color: var(--ex-text);

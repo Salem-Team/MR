@@ -403,11 +403,10 @@ async function activateContract() {
           المشروع {{ contract.project.code }}
         </VBtn>
         <VBtn
+          v-if="canEdit"
           variant="tonal"
-          color="secondary"
-          size="large"
+          color="white"
           prepend-icon="tabler-edit"
-          class="premium-btn"
           @click="router.visit(`/work/contracts/${contract.id}/edit`)"
         >
           تعديل العقد

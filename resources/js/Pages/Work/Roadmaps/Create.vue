@@ -2,6 +2,7 @@
 import { Head, router, useForm } from '@inertiajs/vue3'
 import { watch } from 'vue'
 import FormFeedbackSummary from '@/components/FormFeedbackSummary.vue'
+import AppPageHeader from '@/components/AppPageHeader.vue'
 
 const props = defineProps<{
   projects: Array<{ id: number; name: string; code: string }>
@@ -50,35 +51,16 @@ const goBack = () => router.visit('/work/roadmap')
 
   <div class="form-page-layout" dir="rtl">
     <div class="page-header-wrapper">
-      <VCard class="page-header hero-card" variant="flat">
-        <VCardText class="pa-5 pa-sm-6 pa-md-8">
-          <div class="d-flex flex-column flex-sm-row align-start align-sm-center justify-space-between gap-4">
-            <div class="d-flex align-center gap-4">
-              <div class="header-icon-box">
-                <VIcon icon="tabler-map-2" size="28" color="white" />
-              </div>
-              <div class="min-width-0">
-                <h1 class="text-h4 text-sm-h3 font-weight-bold mb-1 mb-sm-2 text-white">
-                  إضافة خارطة زمنية جديدة
-                </h1>
-                <p class="text-body-2 text-sm-body-1 mb-0 text-white opacity-90">
-                  حدد النوع (شركة أو مشروع)، التواريخ والحالة.
-                </p>
-              </div>
-            </div>
-            <VBtn
-              variant="tonal"
-              color="white"
-              size="default"
-              class="header-btn flex-shrink-0"
-              prepend-icon="tabler-arrow-right"
-              @click="goBack"
-            >
-              العودة للقائمة
-            </VBtn>
-          </div>
-        </VCardText>
-      </VCard>
+      <AppPageHeader title="إضافة خارطة زمنية جديدة" icon="tabler-map-2">
+        <template #meta>
+          <p>حدد النوع (شركة أو مشروع)، التواريخ والحالة.</p>
+        </template>
+        <template #actions>
+          <VBtn variant="text" color="white" prepend-icon="tabler-arrow-right" @click="goBack">
+            العودة للقائمة
+          </VBtn>
+        </template>
+      </AppPageHeader>
     </div>
 
     <VForm @submit.prevent="submit">

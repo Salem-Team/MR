@@ -7,6 +7,7 @@ import { formatDate } from '@/utils/date'
 import { usePermission } from '@/composables/usePermission'
 import { useDialog } from '@/composables/useDialog'
 import DsEmptyState from '@/components/ds/DsEmptyState.vue'
+import DsTableCard from '@/components/DsTableCard.vue'
 
 const props = defineProps<{
   roadmaps: any
@@ -163,6 +164,12 @@ const emptyRoadmapsDescription = computed(() =>
     ? 'لم نجد خرائط زمنية تطابق النوع أو المشروع أو الحالة. جرّب مسح الفلاتر.'
     : 'أنشئ خارطة لشركتك أو لمشروع محدد، ثم أضف مراحل ومهاماً — التقدّم يُحدَّث تلقائياً من حالات المهام.',
 )
+
+const filterChips = computed(() => [
+  selectedType.value && { label: `النوع: ${typeOptions.find(i => i.value === selectedType.value)?.title ?? selectedType.value}`, clear: () => { selectedType.value = '' } },
+  selectedProject.value && { label: `المشروع: ${projectOptions.value.find(i => i.value === selectedProject.value)?.title ?? selectedProject.value}`, clear: () => { selectedProject.value = '' } },
+  selectedStatus.value && { label: `الحالة: ${statusOptions.find(i => i.value === selectedStatus.value)?.title ?? selectedStatus.value}`, clear: () => { selectedStatus.value = '' } },
+].filter(Boolean) as Array<{ label: string; clear: () => void; search?: boolean }>)
 </script>
 
 <template>
@@ -190,41 +197,42 @@ const emptyRoadmapsDescription = computed(() =>
     </div>
 
     <!-- Filters -->
-    <VCard class="glass-card mb-5 mb-lg-6" variant="outlined" elevation="0">
-      <VCardText class="pa-4 pa-sm-5">
-        <div class="d-flex flex-wrap align-center gap-3 gap-sm-4">
-          <AppSelect
-            v-model="selectedType"
-            :items="typeOptions"
-            placeholder="النوع"
-            density="comfortable"
-            class="filter-field-120-160"
-          />
-          <AppSelect
-            v-model="selectedProject"
-            :items="projectOptions"
-            placeholder="المشروع"
-            density="comfortable"
-            clearable
-            class="filter-field-180-220"
-          />
-          <AppSelect
-            v-model="selectedStatus"
-            :items="statusOptions"
-            placeholder="الحالة"
-            density="comfortable"
-            class="filter-field-120-160"
-          />
-          <VSpacer />
-          <span class="text-body-2 text-medium-emphasis roadmap-index-count">
-            إجمالي <strong>{{ totalRoadmaps }}</strong> خارطة
-          </span>
-        </div>
-      </VCardText>
-    </VCard>
-
-    <!-- Table -->
-    <VCard class="glass-card overflow-hidden" variant="outlined" elevation="0">
+    <DsTableCard
+      title="الخرائط الزمنية"
+      class="glass-card"
+      :chips="filterChips"
+      @reset="resetRoadmapFilters"
+      body-class="pa-0"
+    >
+      <template #tools>
+        <span class="text-body-2 text-medium-emphasis roadmap-index-count">
+          إجمالي <strong>{{ totalRoadmaps }}</strong> خارطة
+        </span>
+      </template>
+      <template #filters>
+        <AppSelect
+          v-model="selectedType"
+          :items="typeOptions"
+          placeholder="النوع"
+          density="comfortable"
+          class="filter-field-120-160"
+        />
+        <AppSelect
+          v-model="selectedProject"
+          :items="projectOptions"
+          placeholder="المشروع"
+          density="comfortable"
+          clearable
+          class="filter-field-180-220"
+        />
+        <AppSelect
+          v-model="selectedStatus"
+          :items="statusOptions"
+          placeholder="الحالة"
+          density="comfortable"
+          class="filter-field-120-160"
+        />
+      </template>
       <div
         v-if="showMobileCards"
         class="pa-3"
@@ -280,6 +288,7 @@ const emptyRoadmapsDescription = computed(() =>
                   عرض
                 </VBtn>
                 <VBtn
+                  color="info"
                   v-if="hasPermission('work.roadmap.edit')"
                   size="small"
                   variant="tonal"
@@ -394,28 +403,32 @@ const emptyRoadmapsDescription = computed(() =>
         <template #item.actions="{ item }">
           <div class="d-flex gap-1">
             <VBtn
+              class="rounded-lg"
               icon
               size="small"
-              variant="text"
+              variant="tonal"
               color="primary"
               @click="router.visit(`/work/roadmap/${item.id}`)"
             >
               <VIcon size="20" icon="tabler-eye" />
             </VBtn>
             <VBtn
+              class="rounded-lg"
+              color="info"
               v-if="hasPermission('work.roadmap.edit')"
               icon
               size="small"
-              variant="text"
+              variant="tonal"
               @click="router.visit(`/work/roadmap/${item.id}/edit`)"
             >
               <VIcon size="20" icon="tabler-edit" />
             </VBtn>
             <VBtn
+              class="rounded-lg"
               v-if="hasPermission('work.roadmap.delete')"
               icon
               size="small"
-              variant="text"
+              variant="tonal"
               color="error"
               @click="deleteRoadmap(item.id)"
             >
@@ -451,7 +464,7 @@ const emptyRoadmapsDescription = computed(() =>
           </DsEmptyState>
         </template>
       </VDataTableServer>
-    </VCard>
+    </DsTableCard>
   </div>
 </template>
 

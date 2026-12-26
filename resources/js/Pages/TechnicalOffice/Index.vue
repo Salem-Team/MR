@@ -8,6 +8,7 @@ import TechnicalOfficeImportButton from '@/components/TechnicalOfficeImportButto
 import { useBusy } from '@/composables/useBusy'
 import { usePermission } from '@/composables/usePermission'
 import DsEmptyState from '@/components/ds/DsEmptyState.vue'
+import DsTableCard from '@/components/DsTableCard.vue'
 
 const props = defineProps<{
   requests: Array<{ id: number; name: string; phone: string | null; unit_type: string | null; unit_area: string | null; assigned_at: string | null; materials_count: number; shortage_count: number }>
@@ -59,17 +60,17 @@ const save = () => once(done => router.post('/technical-office', form.value, { .
       </AppPageHeader>
     </div>
 
-    <VCard>
-      <div class="d-flex flex-wrap align-center gap-3 pa-3">
-        <div class="d-flex align-center gap-2 me-auto">
-          <VIcon icon="tabler-table" color="primary" />
-          <h2 class="text-h6 font-weight-bold mb-0">طلبات الدراسة</h2>
-        </div>
+    <DsTableCard
+      title="طلبات الدراسة"
+      body-class="pa-0"
+    >
+      <template #search>
         <VTextField v-model="search" placeholder="بحث بالعميل أو الموبايل أو الخامة" aria-label="بحث بالعميل أو الموبايل أو الخامة" prepend-inner-icon="tabler-search" density="compact" hide-details clearable style="flex: 1 1 260px; max-inline-size: 360px" />
+      </template>
+      <template #tools>
         <VBtn v-if="can('export')" variant="outlined" color="secondary" prepend-icon="tabler-file-export" href="/technical-office/export">تصدير Excel</VBtn>
         <TechnicalOfficeImportButton v-if="can('import')" url="/technical-office/import" template-url="/technical-office/template" />
-      </div>
-      <VDivider />
+      </template>
       <div class="d-flex flex-wrap align-center gap-2 pa-3" role="group" aria-label="تصفية حسب الحالة">
         <VChip
           v-for="t in tabs"
@@ -117,7 +118,7 @@ const save = () => once(done => router.post('/technical-office', form.value, { .
       <DsEmptyState v-else title="لا توجد طلبات دراسة حالياً" description="تظهر هنا طلبات العملاء الذين وصلوا إلى مرحلة الخامات">
         <VBtn v-if="can('add')" color="primary" prepend-icon="tabler-plus" @click="openDialog">إضافة طلب دراسة</VBtn>
       </DsEmptyState>
-    </VCard>
+    </DsTableCard>
 
     <VDialog v-model="dialog" max-width="520">
       <VCard title="إضافة طلب دراسة">

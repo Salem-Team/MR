@@ -55,7 +55,8 @@ function callClient() {
           v-bind="tip"
           icon
           size="small"
-          variant="text"
+          variant="tonal"
+          color="primary"
           class="action-btn"
           aria-label="عرض"
           @click="emit('view')"
@@ -77,7 +78,8 @@ function callClient() {
           v-bind="tip"
           icon
           size="small"
-          variant="text"
+          variant="tonal"
+          color="secondary"
           class="action-btn"
           aria-label="اتصال"
           :disabled="!telHref(client.phone)"
@@ -100,7 +102,8 @@ function callClient() {
           v-bind="tip"
           icon
           size="small"
-          variant="text"
+          variant="tonal"
+          color="secondary"
           class="action-btn"
           aria-label="إضافة إجراء"
           @click="emit('addAction')"
@@ -140,7 +143,8 @@ function callClient() {
               v-bind="{ ...tip, ...menuProps }"
               icon
               size="small"
-              variant="text"
+              variant="tonal"
+          color="secondary"
               class="action-btn"
               aria-label="إسناد"
             >
@@ -169,7 +173,8 @@ function callClient() {
               v-bind="{ ...tip, ...menuProps }"
               icon
               size="small"
-              variant="text"
+              variant="tonal"
+          color="secondary"
               class="action-btn"
               aria-label="المزيد"
             >

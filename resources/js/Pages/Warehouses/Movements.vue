@@ -8,6 +8,7 @@ import { usePermission } from '@/composables/usePermission'
 import DsEmptyState from '@/components/ds/DsEmptyState.vue'
 import InventoryPagination from '@/components/inventory/InventoryPagination.vue'
 import MovementTabs from './MovementTabs.vue'
+import DsTableCard from '@/components/DsTableCard.vue'
 
 const props = defineProps<{
   movements: { data: any[]; total: number; current_page?: number; last_page?: number; per_page?: number }
@@ -65,14 +66,18 @@ function resetMovementFilters() {
   applyFilters(1)
 }
 
-const panelFiltersCount = computed(() => [warehouseId.value, typeFilter.value, clientId.value].filter(Boolean).length)
-const showFilters = ref(panelFiltersCount.value > 0)
 
 const emptyMovementsDescription = computed(() =>
   hasMovementFilters.value
     ? 'لم نجد حركات تطابق المخزن أو نوع الحركة. جرّب مسح المرشحات.'
     : 'لا توجد حركات مخزون مسجّلة بعد. سجّل أول حركة وارد أو صادر أو تحويل.',
 )
+
+const filterChips = computed(() => [
+  warehouseId.value && { label: `المخزن: ${props.warehouses?.find(w => String(w.id) === warehouseId.value)?.name}`, clear: () => { warehouseId.value = ''; applyFilters(1) } },
+  typeFilter.value && { label: `النوع: ${props.typeLabels?.[typeFilter.value] ?? typeFilter.value}`, clear: () => { typeFilter.value = ''; applyFilters(1) } },
+  clientId.value && { label: `العميل / المشروع: ${props.clients?.find(c => String(c.id) === clientId.value)?.name}`, clear: () => { clientId.value = ''; applyFilters(1) } },
+].filter(Boolean) as Array<{ label: string; clear: () => void; search?: boolean }>)
 </script>
 
 <template>
@@ -112,151 +117,117 @@ const emptyMovementsDescription = computed(() =>
     <MovementTabs />
     <VRow>
       <VCol cols="12">
-        <VCard>
-          <div class="inv-toolbar d-flex flex-wrap align-center gap-3 pa-3">
-            <div class="d-flex align-center gap-2 me-auto">
-              <VIcon icon="tabler-table" color="primary" />
-              <h2 class="text-h6 font-weight-bold mb-0">
-                سجل الحركات
-              </h2>
-            </div>
-            <VBadge :model-value="panelFiltersCount > 0" :content="panelFiltersCount" color="error">
-              <VBtn
-                variant="tonal"
-                color="secondary"
-                prepend-icon="tabler-filter"
-                :aria-expanded="showFilters"
-                aria-controls="movements-filter-panel"
-                @click="showFilters = !showFilters"
-              >
-                فلاتر
-              </VBtn>
-            </VBadge>
+        <DsTableCard
+      title="سجل الحركات"
+      :chips="filterChips"
+      @reset="resetMovementFilters"
+      body-class="pa-0"
+    >
+      <template #filters>
+        <AppSelect
+          v-model="warehouseId"
+          :items="[{ title: 'كل المخازن', value: '' }, ...(warehouses || []).map(w => ({ title: w.name, value: String(w.id) }))]"
+          class="filter-inline-14"
+          aria-label="المخزن"
+          placeholder="المخزن"
+          @update:model-value="applyFilters(1)"
+        />
+        <AppSelect
+          v-model="typeFilter"
+          :items="[{ title: 'الكل', value: '' }, ...Object.entries(typeLabels || {}).map(([k, v]) => ({ title: v, value: k }))]"
+          class="filter-inline-12"
+          aria-label="نوع الحركة"
+          placeholder="نوع الحركة"
+          @update:model-value="applyFilters(1)"
+        />
+        <AppSelect
+          v-model="clientId"
+          :items="[{ title: 'كل العملاء', value: '' }, ...(clients || []).map(c => ({ title: c.name, value: String(c.id) }))]"
+          class="filter-inline-14"
+          aria-label="العميل / المشروع"
+          placeholder="العميل / المشروع"
+          @update:model-value="applyFilters(1)"
+        />
+        <VBtn prepend-icon="tabler-filter" variant="outlined" @click="applyFilters(1)">
+          تطبيق
+        </VBtn>
+      </template>
+      <VCardText>
+        <DsEmptyState
+          v-if="!(movements?.data?.length)"
+          compact
+          title="لا توجد حركات مخزون"
+          :description="emptyMovementsDescription"
+          icon="tabler-arrow-left-right"
+        >
+          <VBtn
+            v-if="hasMovementFilters"
+            variant="tonal"
+            color="secondary"
+            @click="resetMovementFilters"
+          >
+            إعادة تعيين الفلاتر
+          </VBtn>
+          <VBtn
+            v-else-if="hasPermission('warehouses.movements.create')"
+            color="primary"
+            prepend-icon="tabler-plus"
+            @click="router.visit('/inventory/warehouses/movements/create')"
+          >
+            تسجيل حركة
+          </VBtn>
+        </DsEmptyState>
+        <template v-else>
+          <VTable v-mobile-cards>
+            <thead>
+              <tr>
+                <th>رقم الحركة</th>
+                <th>التاريخ</th>
+                <th>النوع</th>
+                <th>العنصر</th>
+                <th>المخزن</th>
+                <th>العميل / المشروع</th>
+                <th>الكمية</th>
+                <th>السابق</th>
+                <th>الجديد</th>
+                <th>ملاحظات</th>
+                <th v-if="hasPermission('warehouses.movements.create')" />
+              </tr>
+            </thead>
+            <tbody>
+              <tr v-for="m in movements?.data || []" :key="m.id">
+                <td class="text-no-wrap">{{ m.number ?? '-' }}</td>
+                <td>{{ formatDate(m.movement_date) }}</td>
+                <td>
+                  <VChip :color="getTypeColor(m.type)" size="small" variant="tonal">
+                    {{ m.type_label ?? typeLabels?.[m.type] ?? m.type }}
+                  </VChip>
+                </td>
+                <td>{{ m.item?.name ?? '-' }}</td>
+                <td>{{ m.warehouse?.name ?? '-' }}</td>
+                <td>{{ m.client?.name ?? '-' }}</td>
+                <td>{{ m.quantity }}</td>
+                <td>{{ m.previous_quantity }}</td>
+                <td>{{ m.new_quantity }}</td>
+                <td>{{ m.notes || '-' }}</td>
+                <td v-if="hasPermission('warehouses.movements.create')">
+                  <VBtn v-if="m.can_reverse" size="small" variant="tonal" color="warning" @click="reverseMovement(m.id)">
+                    عكس
+                  </VBtn>
+                </td>
+              </tr>
+            </tbody>
+          </VTable>
+          <div class="d-flex justify-center mt-4">
+            <InventoryPagination
+              :model-value="currentPage"
+              :length="lastPage"
+              @update:model-value="(p: number) => applyFilters(p)"
+            />
           </div>
-          <VDivider />
-          <div v-show="showFilters" id="movements-filter-panel">
-            <div class="d-flex flex-wrap flex-sm-nowrap align-center gap-3 pa-3">
-              <AppSelect
-                v-model="warehouseId"
-                :items="[{ title: 'كل المخازن', value: '' }, ...(warehouses || []).map(w => ({ title: w.name, value: String(w.id) }))]"
-                class="filter-inline-14"
-                aria-label="المخزن"
-                placeholder="المخزن"
-                @update:model-value="applyFilters(1)"
-              />
-              <AppSelect
-                v-model="typeFilter"
-                :items="[{ title: 'الكل', value: '' }, ...Object.entries(typeLabels || {}).map(([k, v]) => ({ title: v, value: k }))]"
-                class="filter-inline-12"
-                aria-label="نوع الحركة"
-                placeholder="نوع الحركة"
-                @update:model-value="applyFilters(1)"
-              />
-              <AppSelect
-                v-model="clientId"
-                :items="[{ title: 'كل العملاء', value: '' }, ...(clients || []).map(c => ({ title: c.name, value: String(c.id) }))]"
-                class="filter-inline-14"
-                aria-label="العميل / المشروع"
-                placeholder="العميل / المشروع"
-                @update:model-value="applyFilters(1)"
-              />
-              <VBtn prepend-icon="tabler-filter" variant="outlined" @click="applyFilters(1)">
-                تطبيق
-              </VBtn>
-            </div>
-            <VDivider />
-          </div>
-          <div v-if="hasMovementFilters" class="d-flex flex-wrap align-center gap-2 ma-3 pa-2 border border-dashed rounded-lg">
-            <span class="text-caption font-weight-bold">الفلاتر المطبقة:</span>
-            <VChip v-if="warehouseId" size="small" closable color="primary" variant="tonal" prepend-icon="tabler-building-warehouse" @click:close="warehouseId = ''; applyFilters(1)">
-              المخزن: {{ warehouses?.find(w => String(w.id) === warehouseId)?.name }}
-            </VChip>
-            <VChip v-if="typeFilter" size="small" closable color="primary" variant="tonal" prepend-icon="tabler-filter" @click:close="typeFilter = ''; applyFilters(1)">
-              النوع: {{ typeLabels?.[typeFilter] ?? typeFilter }}
-            </VChip>
-            <VChip v-if="clientId" size="small" closable color="primary" variant="tonal" prepend-icon="tabler-user" @click:close="clientId = ''; applyFilters(1)">
-              العميل / المشروع: {{ clients?.find(c => String(c.id) === clientId)?.name }}
-            </VChip>
-            <VBtn variant="text" color="secondary" size="small" prepend-icon="tabler-filter-off" @click="resetMovementFilters">
-              إعادة تعيين
-            </VBtn>
-          </div>
-          <VCardText>
-            <DsEmptyState
-              v-if="!(movements?.data?.length)"
-              compact
-              title="لا توجد حركات مخزون"
-              :description="emptyMovementsDescription"
-              icon="tabler-arrow-left-right"
-            >
-              <VBtn
-                v-if="hasMovementFilters"
-                variant="tonal"
-                color="secondary"
-                @click="resetMovementFilters"
-              >
-                إعادة تعيين الفلاتر
-              </VBtn>
-              <VBtn
-                v-else-if="hasPermission('warehouses.movements.create')"
-                color="primary"
-                prepend-icon="tabler-plus"
-                @click="router.visit('/inventory/warehouses/movements/create')"
-              >
-                تسجيل حركة
-              </VBtn>
-            </DsEmptyState>
-            <template v-else>
-              <VTable v-mobile-cards>
-                <thead>
-                  <tr>
-                    <th>رقم الحركة</th>
-                    <th>التاريخ</th>
-                    <th>النوع</th>
-                    <th>العنصر</th>
-                    <th>المخزن</th>
-                    <th>العميل / المشروع</th>
-                    <th>الكمية</th>
-                    <th>السابق</th>
-                    <th>الجديد</th>
-                    <th>ملاحظات</th>
-                    <th v-if="hasPermission('warehouses.movements.create')" />
-                  </tr>
-                </thead>
-                <tbody>
-                  <tr v-for="m in movements?.data || []" :key="m.id">
-                    <td class="text-no-wrap">{{ m.number ?? '-' }}</td>
-                    <td>{{ formatDate(m.movement_date) }}</td>
-                    <td>
-                      <VChip :color="getTypeColor(m.type)" size="small" variant="tonal">
-                        {{ m.type_label ?? typeLabels?.[m.type] ?? m.type }}
-                      </VChip>
-                    </td>
-                    <td>{{ m.item?.name ?? '-' }}</td>
-                    <td>{{ m.warehouse?.name ?? '-' }}</td>
-                    <td>{{ m.client?.name ?? '-' }}</td>
-                    <td>{{ m.quantity }}</td>
-                    <td>{{ m.previous_quantity }}</td>
-                    <td>{{ m.new_quantity }}</td>
-                    <td>{{ m.notes || '-' }}</td>
-                    <td v-if="hasPermission('warehouses.movements.create')">
-                      <VBtn v-if="m.can_reverse" size="small" variant="tonal" color="warning" @click="reverseMovement(m.id)">
-                        عكس
-                      </VBtn>
-                    </td>
-                  </tr>
-                </tbody>
-              </VTable>
-              <div class="d-flex justify-center mt-4">
-                <InventoryPagination
-                  :model-value="currentPage"
-                  :length="lastPage"
-                  @update:model-value="(p: number) => applyFilters(p)"
-                />
-              </div>
-            </template>
-          </VCardText>
-        </VCard>
+        </template>
+      </VCardText>
+    </DsTableCard>
       </VCol>
     </VRow>
   </div>

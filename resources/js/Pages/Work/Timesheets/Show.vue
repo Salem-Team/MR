@@ -1,6 +1,10 @@
 <script setup lang="ts">
 import { Head, router } from '@inertiajs/vue3'
 import { formatDate, formatDateTime } from '@/utils/date'
+import { usePermission } from '@/composables/usePermission'
+import AppPageHeader from '@/components/AppPageHeader.vue'
+
+const { hasPermission } = usePermission()
 
 const props = defineProps<{
   timesheet: {
@@ -69,84 +73,39 @@ function reject() {
 
   <div class="show-page-layout timesheet-show-page" dir="rtl">
     <!-- Header -->
-    <VCard class="timesheet-header mb-6" elevation="2">
-      <VCardText class="pa-6">
-        <div class="d-flex align-center justify-space-between flex-wrap gap-4">
-          <div class="d-flex align-center gap-4">
-            <VBtn
-              icon
-              variant="tonal"
-              color="primary"
-              size="large"
-              href="/work/timesheet"
-              class="timesheet-back-btn"
-            >
-              <VIcon icon="tabler-arrow-right" size="24" />
-            </VBtn>
-            <VAvatar
-              size="72"
-              color="primary"
-              variant="tonal"
-              class="timesheet-avatar"
-            >
-              <VIcon icon="tabler-clock" size="40" />
-            </VAvatar>
-            <div>
-              <h1 class="text-h4 font-weight-bold mb-1 text-primary">
-                سجل الوقت #{{ timesheet.id }}
-              </h1>
-              <p class="text-body-1 text-medium-emphasis mb-2">
-                {{ timesheet.user?.name || '—' }} · {{ formatDate(timesheet.date) }}
-              </p>
-              <VChip
-                :color="getStatusColor(timesheet.status)"
-                size="small"
-                variant="flat"
-                class="font-weight-medium"
-              >
-                {{ getStatusLabel(timesheet.status) }}
-              </VChip>
-              <VChip
-                v-if="timesheet.is_delayed"
-                color="error"
-                size="small"
-                variant="flat"
-                class="ms-2 font-weight-medium"
-              >
-                متأخر
-              </VChip>
-            </div>
-          </div>
-          <div class="d-flex gap-2 flex-shrink-0">
-            <VBtn
-              v-if="timesheet.status === 'pending'"
-              color="success"
-              prepend-icon="tabler-check"
-              @click="approve"
-            >
-              موافقة
-            </VBtn>
-            <VBtn
-              v-if="timesheet.status === 'pending'"
-              color="error"
-              prepend-icon="tabler-x"
-              variant="tonal"
-              @click="reject"
-            >
-              رفض
-            </VBtn>
-            <VBtn
-              :href="`/work/timesheet/${timesheet.id}/edit`"
-              prepend-icon="tabler-edit"
-              color="primary"
-              variant="tonal"
-            >
-              تعديل
-            </VBtn>
-          </div>
+    <AppPageHeader :title="`سجل الوقت #${timesheet.id}`" icon="tabler-clock">
+      <template #meta>
+        <p>{{ timesheet.user?.name || '—' }} · {{ formatDate(timesheet.date) }}</p>
+        <div class="d-flex flex-wrap gap-2 mt-2">
+          <VChip :color="getStatusColor(timesheet.status)" size="small" variant="flat" class="font-weight-medium">
+            {{ getStatusLabel(timesheet.status) }}
+          </VChip>
+          <VChip v-if="timesheet.is_delayed" color="error" size="small" variant="flat" class="font-weight-medium">
+            متأخر
+          </VChip>
         </div>
-      </VCardText>
-    </VCard>
+      </template>
+      <template #actions>
+        <VBtn variant="text" color="white" prepend-icon="tabler-arrow-right" href="/work/timesheet">
+          رجوع
+        </VBtn>
+        <VBtn v-if="timesheet.status === 'pending'" variant="flat" color="white" prepend-icon="tabler-check" @click="approve">
+          موافقة
+        </VBtn>
+        <VBtn v-if="timesheet.status === 'pending'" variant="tonal" color="error" prepend-icon="tabler-x" @click="reject">
+          رفض
+        </VBtn>
+        <VBtn
+          v-if="hasPermission('work.timesheets.edit')"
+          variant="tonal"
+          color="white"
+          prepend-icon="tabler-edit"
+          :href="`/work/timesheet/${timesheet.id}/edit`"
+        >
+          تعديل
+        </VBtn>
+      </template>
+    </AppPageHeader>
 
     <!-- Quick stats -->
     <VRow class="mb-6">

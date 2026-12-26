@@ -17,6 +17,10 @@ import { useDialog } from '@/composables/useDialog'
 import { useTaskCompletionConfirm } from '@/composables/useTaskCompletionConfirm'
 import { getBranchDisplayName, getClientDisplayName } from '@/utils/taskDisplay'
 import DsEmptyState from '@/components/ds/DsEmptyState.vue'
+import { usePermission } from '@/composables/usePermission'
+import AppPageHeader from '@/components/AppPageHeader.vue'
+
+const { hasPermission } = usePermission()
 
 const props = defineProps<{
   task: {
@@ -815,85 +819,54 @@ function getFileIcon(mimeType: string) {
 
   <div class="premium-page-container" dir="rtl">
     <!-- Header Card -->
-    <VCard class="glass-card mb-8 premium-header-card">
-      <VCardText class="pa-6">
-        <div class="d-flex align-center justify-space-between flex-wrap gap-4">
-          <div class="d-flex align-center gap-4">
-            <VBtn
-              icon
-              variant="tonal"
-              color="secondary"
-              class="rounded-pill"
-              @click="router.visit('/work/tasks')"
-            >
-              <VIcon icon="tabler-arrow-right" size="24" />
-            </VBtn>
-            <div>
-              <div class="d-flex align-center gap-2 mb-1">
-                <span class="task-show-code-badge">{{ task.code || `#${task.id}` }}</span>
-                <VChip
-                  :color="getPriorityColor(task.priority)"
-                  size="x-small"
-                  variant="elevated"
-                  class="status-chip-bold"
-                >
-                  {{ getPriorityLabel(task.priority) }}
-                </VChip>
-              </div>
-              <h1 class="text-h3 font-weight-bold tracking-tight">
-                {{ task.name }}
-              </h1>
-              <div
-                v-if="taskClientName || taskBranchName"
-                class="d-flex flex-wrap align-center gap-2 mt-2"
-              >
-                <VChip
-                  v-if="taskClientName"
-                  size="small"
-                  variant="tonal"
-                  color="primary"
-                  prepend-icon="tabler-user-circle"
-                >
-                  {{ taskClientName }}
-                </VChip>
-                <VChip
-                  v-if="taskBranchName"
-                  size="small"
-                  variant="tonal"
-                  color="secondary"
-                  prepend-icon="tabler-building-store"
-                >
-                  {{ taskBranchName }}
-                </VChip>
-              </div>
-            </div>
-          </div>
-          <div class="d-flex gap-3 flex-wrap">
-            <VBtn
-              variant="tonal"
-              color="secondary"
-              size="large"
-              prepend-icon="tabler-edit"
-              class="premium-btn"
-              @click="router.visit(`/work/tasks/${task.id}/edit`)"
-            >
-              تعديل
-            </VBtn>
-            <VBtn
-              :color="task.status === 'completed' ? 'warning' : 'success'"
-              size="large"
-              :prepend-icon="task.status === 'completed' ? 'tabler-rotate' : 'tabler-check'"
-              class="premium-btn"
-              :class="task.status === 'completed' ? 'shadow-warning' : 'shadow-success'"
-              :loading="isTogglingTaskCompletion"
-              @click="toggleTaskCompletion"
-            >
-              {{ task.status === 'completed' ? 'إعادة فتح' : 'إكمال المهمة' }}
-            </VBtn>
-          </div>
+    <AppPageHeader :title="task.name" icon="tabler-clipboard-check">
+      <template #eyebrow>
+        <div class="d-flex align-center gap-2 mb-1 text-white">
+          <span class="task-show-code-badge">{{ task.code || `#${task.id}` }}</span>
+          <VChip
+            :color="getPriorityColor(task.priority)"
+            size="x-small"
+            variant="elevated"
+            class="status-chip-bold"
+          >
+            {{ getPriorityLabel(task.priority) }}
+          </VChip>
         </div>
-      </VCardText>
-    </VCard>
+      </template>
+      <template #meta>
+        <div v-if="taskClientName || taskBranchName" class="d-flex flex-wrap align-center gap-2 mt-2">
+          <VChip v-if="taskClientName" size="small" variant="flat" color="white" prepend-icon="tabler-user-circle">
+            {{ taskClientName }}
+          </VChip>
+          <VChip v-if="taskBranchName" size="small" variant="flat" color="white" prepend-icon="tabler-building-store">
+            {{ taskBranchName }}
+          </VChip>
+        </div>
+      </template>
+      <template #actions>
+        <VBtn variant="text" color="white" prepend-icon="tabler-arrow-right" @click="router.visit('/work/tasks')">
+          رجوع
+        </VBtn>
+        <VBtn
+          v-if="hasPermission('work.tasks.edit')"
+          variant="tonal"
+          color="white"
+          prepend-icon="tabler-edit"
+          @click="router.visit(`/work/tasks/${task.id}/edit`)"
+        >
+          تعديل
+        </VBtn>
+        <VBtn
+          variant="flat"
+          color="white"
+          :prepend-icon="task.status === 'completed' ? 'tabler-rotate' : 'tabler-check'"
+          :loading="isTogglingTaskCompletion"
+          @click="toggleTaskCompletion"
+        >
+          {{ task.status === 'completed' ? 'إعادة فتح' : 'إكمال المهمة' }}
+        </VBtn>
+      </template>
+    </AppPageHeader>
 
     <VRow>
       <!-- Main Content -->

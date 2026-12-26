@@ -6,6 +6,7 @@ import AppPageHeader from '@/components/AppPageHeader.vue'
 import FormDialogShell from '@/components/FormDialogShell.vue'
 import { useBusy } from '@/composables/useBusy'
 import { usePermission } from '@/composables/usePermission'
+import DsTableCard from '@/components/DsTableCard.vue'
 
 type Type = 'returned' | 'external'
 interface Row { id: number; date: string; client: string | null; key: string; client_id: number; name: string; unit: string; type: Type; quantity: number; request_qty: number; warehouse_id: number | null; warehouse: string | null; user: string | null; note: string | null; project_id: number | null }
@@ -89,12 +90,7 @@ const save = () => once(done => {
       </AppPageHeader>
     </div>
 
-    <VCard>
-      <div class="d-flex align-center gap-2 pa-3">
-        <VIcon icon="tabler-table" color="primary" />
-        <h2 class="text-h6 font-weight-bold mb-0">سجل المرتجع</h2>
-      </div>
-      <VDivider />
+    <DsTableCard title="سجل المرتجع">
       <VTable v-mobile-cards>
         <thead>
           <tr><th>التاريخ</th><th>العميل</th><th>المشروع</th><th>الخامة</th><th>النوع</th><th>الكمية</th><th>المخزن</th><th>بواسطة</th><th>ملاحظة</th><th v-if="canAdd">الإجراء</th></tr>
@@ -105,13 +101,13 @@ const save = () => once(done => {
             <td><VChip :color="TYPES[r.type].color" size="small">{{ TYPES[r.type].label }}</VChip></td>
             <td>{{ r.quantity }}</td><td>{{ r.warehouse || '—' }}</td><td>{{ r.user || '—' }}</td><td>{{ r.note || '—' }}</td>
             <td v-if="canAdd">
-              <span title="تعديل"><VBtn icon="tabler-edit" size="small" variant="text" :aria-label="`تعديل مرتجع ${r.name}`" @click="openEdit(r)" /></span>
+              <span title="تعديل"><VBtn color="info" icon="tabler-edit" size="small" variant="tonal" :aria-label="`تعديل مرتجع ${r.name}`" @click="openEdit(r)" /></span>
             </td>
           </tr>
           <tr v-if="!returns.length"><td :colspan="canAdd ? 10 : 9" class="text-center text-medium-emphasis pa-6">لا يوجد مرتجع</td></tr>
         </tbody>
       </VTable>
-    </VCard>
+    </DsTableCard>
 
     <FormDialogShell v-if="open" :title="editing ? 'تعديل مرتجع' : 'إضافة مرتجع'" :loading="busy" :max-width="560" @close="open = false" @submit="save">
       <VRow>

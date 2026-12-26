@@ -7,13 +7,12 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>تقرير العميل — {{ $client['name'] ?? '' }}</title>
-    <link rel="preconnect" href="https://fonts.bunny.net">
-    <link href="https://fonts.bunny.net/css?family=amiri:400,700&display=swap" rel="stylesheet">
     <style>
+        {!! \App\Support\Pdf\PdfExportHelper::fontFaceCssCairo() !!}
         :root { --brand: {{ $brand }}; }
         * { box-sizing: border-box; }
         body {
-            font-family: Amiri, 'Segoe UI', Tahoma, Arial, sans-serif;
+            font-family: 'CairoPdf', 'CairoPdfLatin', 'Segoe UI', Tahoma, Arial, sans-serif;
             direction: rtl;
             unicode-bidi: embed;
             text-align: right;
@@ -40,7 +39,7 @@
         }
         .print-toolbar span { font-size: 13px; font-weight: 600; }
         .print-toolbar button {
-            font-family: Amiri, sans-serif;
+            font-family: 'CairoPdf', 'CairoPdfLatin', sans-serif;
             cursor: pointer;
             border: none;
             border-radius: 8px;

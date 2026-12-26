@@ -135,7 +135,7 @@ class ClientActivityJourneyTest extends TestCase
     #[Test]
     public function journey_stage_is_saved_then_updated_without_duplicate(): void
     {
-        $this->userWith(['clients.view', 'clients.edit']);
+        $this->userWith(['clients.view', 'clients.edit', 'clients.stage.visit.act']);
         $client = $this->client();
         $url = route('clients.journey.update', [$client, 'site_visit']);
 
@@ -147,7 +147,7 @@ class ClientActivityJourneyTest extends TestCase
         $this->assertNull($row->note);
         $this->assertSame(2, ClientActivity::where('client_id', $client->id)->where('action', 'journey_updated')->count());
         $this->get(route('clients.show', $client), $this->headers())
-            ->assertJsonCount(5, 'props.journey')->assertJsonPath('props.journey.0.completed_at', '2027/1/12');
+            ->assertJsonCount(5, 'props.journey')->assertJsonPath('props.journey.0.completed_at', '2027-01-12');
 
         $this->put(route('clients.journey.update', [$client, 'nope']), [], $this->headers())->assertStatus(404);
 
@@ -159,7 +159,7 @@ class ClientActivityJourneyTest extends TestCase
     public function journey_stages_accept_files_but_not_scripts(): void
     {
         Storage::fake('public');
-        $this->userWith(['clients.view', 'clients.edit']);
+        $this->userWith(['clients.view', 'clients.edit', 'clients.stage.visit.act']);
         $client = $this->client();
         $url = route('clients.documents.upload', $client);
         $type = ClientJourneyStage::STAGES['design'];

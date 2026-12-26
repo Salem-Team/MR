@@ -7,7 +7,8 @@ export type FilterChip = { label: string; clear: () => void; search?: boolean }
 const props = withDefaults(defineProps<{
   title?: string
   chips?: FilterChip[]
-}>(), { chips: () => [] })
+  bodyClass?: string
+}>(), { chips: () => [], bodyClass: 'pa-4' })
 
 defineEmits<{ reset: [] }>()
 
@@ -70,7 +71,7 @@ const panelId = useId()
         مسح
       </VBtn>
     </div>
-    <VCardText class="pa-4">
+    <VCardText :class="bodyClass">
       <slot />
     </VCardText>
   </VCard>

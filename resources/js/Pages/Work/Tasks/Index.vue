@@ -1,6 +1,5 @@
 <script setup lang="ts">
 import CrmPagination from '@/components/crm/CrmPagination.vue'
-import MobileFilters from '@/components/MobileFilters.vue'
 import { computed, ref, watch } from 'vue'
 import { Head, Link, router } from '@inertiajs/vue3'
 import { useBreakpoints } from '@vueuse/core'
@@ -21,6 +20,10 @@ import {
 } from '@/utils/taskDisplay'
 import DsEmptyState from '@/components/ds/DsEmptyState.vue'
 import BranchChip from '@/components/BranchChip.vue'
+import { usePermission } from '@/composables/usePermission'
+import DsTableCard from '@/components/DsTableCard.vue'
+
+const { hasPermission } = usePermission()
 
 const props = defineProps<{
   tasks: any
@@ -386,6 +389,17 @@ const emptyTasksDescription = computed(() =>
     ? 'لم نجد مهاماً تطابق البحث أو المرشحات. جرّب مسح الفلاتر.'
     : 'لا توجد مهام بعد. أنشئ مهمة جديدة لمتابعة العمل.',
 )
+
+const filterChips = computed(() => [
+  String(search.value || '').trim() && { label: `بحث: ${search.value}`, search: true, clear: () => { search.value = '' } },
+  selectedStatus.value && { label: `الحالة: ${statusOptions.find(i => i.value === selectedStatus.value)?.title ?? selectedStatus.value}`, clear: () => { selectedStatus.value = '' } },
+  selectedPriority.value && { label: `الأولوية: ${priorityOptions.find(i => i.value === selectedPriority.value)?.title ?? selectedPriority.value}`, clear: () => { selectedPriority.value = '' } },
+  selectedClient.value && { label: `العميل: ${clientFilterItems.value.find(i => i.value === selectedClient.value)?.title ?? selectedClient.value}`, clear: () => { selectedClient.value = '' } },
+  selectedProject.value && { label: `المشروع: ${projectFilterItems.value.find(i => i.value === selectedProject.value)?.title ?? selectedProject.value}`, clear: () => { selectedProject.value = '' } },
+  String(filterGovernmentEntity.value || '').trim() && { label: `الجهة: ${filterGovernmentEntity.value}`, clear: () => { filterGovernmentEntity.value = '' } },
+  String(filterCity.value || '').trim() && { label: `المدينة: ${filterCity.value}`, clear: () => { filterCity.value = '' } },
+  overdueOnly.value && { label: 'المتأخرة فقط', clear: toggleOverdueFilter },
+].filter(Boolean) as Array<{ label: string; clear: () => void; search?: boolean }>)
 </script>
 
 <template>
@@ -429,6 +443,7 @@ const emptyTasksDescription = computed(() =>
               </VChip>
             </VBtn>
             <VBtn
+              v-if="hasPermission('work.tasks.export')"
               variant="tonal"
               color="info"
               prepend-icon="tabler-download"
@@ -566,114 +581,99 @@ const emptyTasksDescription = computed(() =>
     </VCard>
 
     <!-- Filters & Main Table -->
-    <VCard class="glass-card table-wrapper-card mb-8">
-      <VCardText class="pa-6 pb-0">
-        <MobileFilters>
-        <div class="d-flex align-center justify-space-between flex-wrap gap-3 mb-4 tasks-filters-head">
-          <div class="d-flex align-center gap-2">
-            <VIcon icon="tabler-adjustments-horizontal" size="20" class="text-primary" />
-            <span class="text-subtitle-1 font-weight-bold">تصفية وبحث المهام</span>
-          </div>
-          <VBtn
-            v-if="hasTasksFilters"
-            variant="tonal"
-            color="secondary"
-            size="small"
-            prepend-icon="tabler-filter-off"
-            @click="resetTasksFilters"
-          >
-            مسح الفلاتر
-          </VBtn>
+    <DsTableCard
+      title="قائمة المهام"
+      class="glass-card table-wrapper-card mb-8"
+      :chips="filterChips"
+      @reset="resetTasksFilters"
+      body-class="pa-0"
+    >
+      <template #search>
+        <VTextField
+          v-model="search"
+          placeholder="بحث بالمهمة، العميل، المشروع، أو المسؤول..."
+          prepend-inner-icon="tabler-search"
+          variant="outlined"
+          class="premium-input"
+          hide-details
+        />
+      </template>
+      <template #filters>
+        <div style="flex: 1 1 220px; max-inline-size: 300px">
+          <VSelect
+            v-model="selectedStatus"
+            :items="statusOptions"
+            placeholder="تصفية حسب الحالة"
+            variant="outlined"
+            class="premium-input"
+            hide-details
+            prepend-inner-icon="tabler-filter"
+          />
         </div>
-        <VRow class="align-center">
-          <VCol cols="12" md="4">
-            <VTextField
-              v-model="search"
-              placeholder="بحث بالمهمة، العميل، المشروع، أو المسؤول..."
-              prepend-inner-icon="tabler-search"
-              variant="outlined"
-              class="premium-input"
-              hide-details
-            />
-          </VCol>
-          <VCol cols="12" md="8">
-            <div class="d-flex gap-3 flex-wrap">
-              <VSelect
-                v-model="selectedStatus"
-                :items="statusOptions"
-                placeholder="تصفية حسب الحالة"
-                variant="outlined"
-                class="premium-input flex-grow-1"
-                hide-details
-                prepend-inner-icon="tabler-filter"
-              />
-              <VSelect
-                v-model="selectedPriority"
-                :items="priorityOptions"
-                placeholder="تصفية حسب الأولوية"
-                variant="outlined"
-                class="premium-input flex-grow-1"
-                hide-details
-                prepend-inner-icon="tabler-bolt"
-              />
-            </div>
-          </VCol>
-          <VCol cols="12" sm="6" md="3">
-            <VAutocomplete
-              v-model="selectedClient"
-              :items="clientFilterItems"
-              placeholder="تصفية حسب العميل"
-              variant="outlined"
-              class="premium-input"
-              hide-details
-              clearable
-              auto-select-first
-              prepend-inner-icon="tabler-user-circle"
-              no-data-text="لا يوجد عملاء مطابقون"
-            />
-          </VCol>
-          <VCol cols="12" sm="6" md="3">
-            <VAutocomplete
-              v-model="selectedProject"
-              :items="projectFilterItems"
-              placeholder="تصفية حسب المشروع"
-              variant="outlined"
-              class="premium-input"
-              hide-details
-              clearable
-              auto-select-first
-              prepend-inner-icon="tabler-folder"
-              no-data-text="لا توجد مشاريع مطابقة"
-            />
-          </VCol>
-          <VCol cols="12" sm="6" md="3">
-            <VCombobox
-              v-model="filterGovernmentEntity"
-              :items="governmentEntityFilterOptions || []"
-              placeholder="تصفية حسب الجهة"
-              variant="outlined"
-              class="premium-input"
-              hide-details
-              clearable
-              prepend-inner-icon="tabler-building"
-            />
-          </VCol>
-          <VCol cols="12" sm="6" md="3">
-            <VCombobox
-              v-model="filterCity"
-              :items="cityFilterOptions || []"
-              placeholder="تصفية حسب المدينة"
-              variant="outlined"
-              class="premium-input"
-              hide-details
-              clearable
-              prepend-inner-icon="tabler-map-pin"
-            />
-          </VCol>
-        </VRow>
-        </MobileFilters>
-      </VCardText>
-
+        <div style="flex: 1 1 220px; max-inline-size: 300px">
+          <VSelect
+            v-model="selectedPriority"
+            :items="priorityOptions"
+            placeholder="تصفية حسب الأولوية"
+            variant="outlined"
+            class="premium-input"
+            hide-details
+            prepend-inner-icon="tabler-bolt"
+          />
+        </div>
+        <div style="flex: 1 1 220px; max-inline-size: 300px">
+          <VAutocomplete
+            v-model="selectedClient"
+            :items="clientFilterItems"
+            placeholder="تصفية حسب العميل"
+            variant="outlined"
+            class="premium-input"
+            hide-details
+            clearable
+            auto-select-first
+            prepend-inner-icon="tabler-user-circle"
+            no-data-text="لا يوجد عملاء مطابقون"
+          />
+        </div>
+        <div style="flex: 1 1 220px; max-inline-size: 300px">
+          <VAutocomplete
+            v-model="selectedProject"
+            :items="projectFilterItems"
+            placeholder="تصفية حسب المشروع"
+            variant="outlined"
+            class="premium-input"
+            hide-details
+            clearable
+            auto-select-first
+            prepend-inner-icon="tabler-folder"
+            no-data-text="لا توجد مشاريع مطابقة"
+          />
+        </div>
+        <div style="flex: 1 1 220px; max-inline-size: 300px">
+          <VCombobox
+            v-model="filterGovernmentEntity"
+            :items="governmentEntityFilterOptions || []"
+            placeholder="تصفية حسب الجهة"
+            variant="outlined"
+            class="premium-input"
+            hide-details
+            clearable
+            prepend-inner-icon="tabler-building"
+          />
+        </div>
+        <div style="flex: 1 1 220px; max-inline-size: 300px">
+          <VCombobox
+            v-model="filterCity"
+            :items="cityFilterOptions || []"
+            placeholder="تصفية حسب المدينة"
+            variant="outlined"
+            class="premium-input"
+            hide-details
+            clearable
+            prepend-inner-icon="tabler-map-pin"
+          />
+        </div>
+      </template>
       <div class="pa-6 pt-8">
         <!-- موبايل/تابلت: بطاقات + ترقيم خادمي -->
         <div
@@ -989,7 +989,7 @@ const emptyTasksDescription = computed(() =>
 
                 <VTooltip text="عرض التفاصيل" location="top">
                   <template #activator="{ props: tooltipProps }">
-                    <VBtn v-bind="tooltipProps" icon variant="tonal" color="primary" size="small" @click="router.visit(`/work/tasks/${item.id}`)">
+                    <VBtn class="rounded-lg" v-bind="tooltipProps" icon variant="tonal" color="primary" size="small" @click="router.visit(`/work/tasks/${item.id}`)">
                       <VIcon icon="tabler-eye" size="20" />
                     </VBtn>
                   </template>
@@ -997,7 +997,7 @@ const emptyTasksDescription = computed(() =>
 
                 <VTooltip v-if="canEdit" text="تعديل المهمة" location="top">
                   <template #activator="{ props: tooltipProps }">
-                    <VBtn v-bind="tooltipProps" icon variant="tonal" color="info" size="small" @click="router.visit(`/work/tasks/${item.id}/edit`)">
+                    <VBtn class="rounded-lg" v-bind="tooltipProps" icon variant="tonal" color="info" size="small" @click="router.visit(`/work/tasks/${item.id}/edit`)">
                       <VIcon icon="tabler-edit" size="20" />
                     </VBtn>
                   </template>
@@ -1005,7 +1005,7 @@ const emptyTasksDescription = computed(() =>
 
                 <VTooltip v-if="canDelete" text="حذف" location="top">
                   <template #activator="{ props: tooltipProps }">
-                    <VBtn v-bind="tooltipProps" icon variant="tonal" color="error" size="small" @click="deleteTask(item.id)">
+                    <VBtn class="rounded-lg" v-bind="tooltipProps" icon variant="tonal" color="error" size="small" @click="deleteTask(item.id)">
                       <VIcon icon="tabler-trash" size="20" />
                     </VBtn>
                   </template>
@@ -1056,7 +1056,7 @@ const emptyTasksDescription = computed(() =>
           </VDataTableServer>
         </div>
       </div>
-    </VCard>
+    </DsTableCard>
   </div>
 </template>
 

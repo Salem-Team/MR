@@ -2,6 +2,7 @@
 import { computed, watch } from 'vue'
 import { Head, router, useForm } from '@inertiajs/vue3'
 import FormFeedbackSummary from '@/components/FormFeedbackSummary.vue'
+import AppPageHeader from '@/components/AppPageHeader.vue'
 
 interface AssignableUser { id: number; name: string; email: string }
 
@@ -72,33 +73,18 @@ function submit() {
 
   <div class="premium-page-container" dir="rtl">
     <!-- Header Card -->
-    <VCard class="glass-card mb-8 premium-header-card">
-      <VCardText class="pa-6">
-        <div class="d-flex align-center justify-space-between flex-wrap gap-4">
-          <div class="d-flex align-center gap-4">
-            <VBtn
-              icon
-              variant="tonal"
-              color="secondary"
-              class="rounded-pill"
-              @click="router.visit(`/work/tasks/${task.id}`)"
-            >
-              <VIcon icon="tabler-arrow-right" size="24" />
-            </VBtn>
-            <div>
-              <div class="d-flex align-center gap-2 mb-1">
-                <span class="text-caption font-weight-bold opacity-50 tracking-widest">تحرير المهمة</span>
-                <span class="text-caption font-weight-bold opacity-30">/</span>
-                <span class="text-caption font-weight-bold opacity-50 tracking-widest">#{{ task.code || task.id }}</span>
-              </div>
-              <h1 class="text-h3 font-weight-bold mb-1 tracking-tight">
-                {{ task.name }}
-              </h1>
-            </div>
-          </div>
+    <AppPageHeader :title="task.name" icon="tabler-edit">
+      <template #eyebrow>
+        <div class="text-caption text-white font-weight-bold mb-1">
+          تحرير المهمة / #{{ task.code || task.id }}
         </div>
-      </VCardText>
-    </VCard>
+      </template>
+      <template #actions>
+        <VBtn variant="text" color="white" prepend-icon="tabler-arrow-right" @click="router.visit(`/work/tasks/${task.id}`)">
+          رجوع
+        </VBtn>
+      </template>
+    </AppPageHeader>
 
     <VRow justify="center">
       <VCol cols="12" lg="10">

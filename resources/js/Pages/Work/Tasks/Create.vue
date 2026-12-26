@@ -10,6 +10,7 @@ import {
   getTaskStatusColor,
   getTaskStatusLabel,
 } from '@/utils/taskDisplay'
+import AppPageHeader from '@/components/AppPageHeader.vue'
 
 interface AssignableUser { id: number; name: string; email: string }
 
@@ -161,30 +162,13 @@ const summaryRows = computed(() => [
 
   <div class="premium-page-container" dir="rtl">
     <!-- Header Card -->
-    <VCard class="glass-card mb-6 premium-header-card">
-      <VCardText class="pa-6 header-content">
-        <div class="d-flex align-center justify-space-between flex-wrap gap-4">
-          <div class="d-flex align-center gap-4 min-width-0">
-            <VBtn
-              icon
-              variant="tonal"
-              color="secondary"
-              class="rounded-pill flex-shrink-0"
-              aria-label="رجوع لقائمة المهام"
-              @click="router.visit('/work/tasks')"
-            >
-              <VIcon icon="tabler-arrow-right" size="24" />
-            </VBtn>
-            <div class="premium-icon-wrap primary-gradient flex-shrink-0">
-              <VIcon icon="tabler-clipboard-plus" size="30" color="white" />
-            </div>
-            <h1 class="text-h3 font-weight-bold tracking-tight header-title">
-              إضافة مهمة جديدة
-            </h1>
-          </div>
-        </div>
-      </VCardText>
-    </VCard>
+    <AppPageHeader title="إضافة مهمة جديدة" icon="tabler-clipboard-plus">
+      <template #actions>
+        <VBtn variant="text" color="white" prepend-icon="tabler-arrow-right" aria-label="رجوع لقائمة المهام" @click="router.visit('/work/tasks')">
+          رجوع
+        </VBtn>
+      </template>
+    </AppPageHeader>
 
     <VCard
       v-if="noProjects"

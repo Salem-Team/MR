@@ -5,6 +5,7 @@ import { usePermission } from '@/composables/usePermission'
 import DsEmptyState from '@/components/ds/DsEmptyState.vue'
 import MovementTabs from './MovementTabs.vue'
 import InventoryPagination from '@/components/inventory/InventoryPagination.vue'
+import DsTableCard from '@/components/DsTableCard.vue'
 
 const props = defineProps<{
   records: { data: any[]; current_page?: number; last_page?: number }
@@ -54,17 +55,7 @@ function goToPage(page: number) {
     <MovementTabs />
     <VRow>
       <VCol cols="12">
-        <VCard>
-          <div class="inv-toolbar d-flex flex-wrap align-center gap-3 pa-3">
-            <div class="d-flex align-center gap-2 me-auto">
-              <VIcon icon="tabler-table" color="primary" />
-              <h2 class="text-h6 font-weight-bold mb-0">
-                سجلات التالف
-              </h2>
-            </div>
-          </div>
-          <VDivider />
-          <VCardText>
+        <DsTableCard title="سجلات التالف">
             <DsEmptyState
               v-if="!(records?.data?.length)"
               compact
@@ -122,8 +113,7 @@ function goToPage(page: number) {
                 @update:model-value="goToPage"
               />
             </div>
-          </VCardText>
-        </VCard>
+          </DsTableCard>
       </VCol>
     </VRow>
   </div>

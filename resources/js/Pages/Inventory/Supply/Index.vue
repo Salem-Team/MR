@@ -9,6 +9,7 @@ import InventoryPagination from '@/components/inventory/InventoryPagination.vue'
 import FormDialogShell from '@/components/FormDialogShell.vue'
 import FormSection from '@/components/FormSection.vue'
 import DsFieldList from '@/components/ds/DsFieldList.vue'
+import DsTableCard from '@/components/DsTableCard.vue'
 
 const props = defineProps<{
   tab: string
@@ -67,8 +68,6 @@ const kpiCards = computed(() => [
   { key: 'delayed', title: 'متأخرة', value: orderStats.value.delayed },
 ])
 
-const panelFiltersCount = computed(() => (tab.value === 'orders' ? status.value : sStatus.value) ? 1 : 0)
-const showFilters = ref(panelFiltersCount.value > 0)
 const supplierStatusItems = [{ title: 'الكل', value: '' }, { title: 'نشط', value: 'active' }, { title: 'غير نشط', value: 'inactive' }]
 
 const orderHeaders = [
@@ -233,6 +232,16 @@ async function deleteOrder(o: any) {
 function receiveOrder(o: any) {
   router.patch(`/finance/supply-orders/${o.id}/receive`, {}, opts)
 }
+
+const orderChips = computed(() => [
+  String(search.value || '').trim() && { label: `بحث: ${search.value}`, search: true, clear: () => { search.value = ''; visit() } },
+  status.value && { label: `الحالة: ${statusFilterItems.find(i => i.value === status.value)?.title}`, clear: () => { status.value = ''; visit() } },
+].filter(Boolean) as Array<{ label: string; clear: () => void; search?: boolean }>)
+
+const supplierChips = computed(() => [
+  String(sSearch.value || '').trim() && { label: `بحث: ${sSearch.value}`, search: true, clear: () => { sSearch.value = ''; visit() } },
+  sStatus.value && { label: `الحالة: ${supplierStatusItems.find(i => i.value === sStatus.value)?.title}`, clear: () => { sStatus.value = ''; visit() } },
+].filter(Boolean) as Array<{ label: string; clear: () => void; search?: boolean }>)
 </script>
 
 <template>
@@ -288,397 +297,342 @@ function receiveOrder(o: any) {
     </VAlert>
 
     <template v-if="tab === 'orders'">
-      <VCard
-        class="supply-table-card"
-        variant="flat"
-      >
-        <div class="inv-toolbar d-flex flex-wrap align-center gap-3 pa-3">
-          <div class="d-flex align-center gap-2 me-auto">
-            <VIcon icon="tabler-table" color="primary" />
-            <h2 class="text-h6 font-weight-bold mb-0">
-              قائمة أوامر التوريد
-            </h2>
-          </div>
-          <VTextField
-            v-model="search"
-            placeholder="بحث عن أمر توريد، مورد، أو صنف..."
-            aria-label="بحث عن أمر توريد، مورد، أو صنف..."
-            prepend-inner-icon="tabler-search"
-            hide-details
-            density="compact"
-            variant="outlined"
-            rounded="lg"
-            class="inv-toolbar__search"
-            clearable
-            @keyup.enter="visit()"
-            @click:clear="search = ''; visit()"
-          />
+      <DsTableCard
+      title="قائمة أوامر التوريد"
+      class="supply-table-card"
+      :chips="orderChips"
+      @reset="resetOrderFilters"
+      body-class="pa-0"
+    >
+      <template #search>
+        <VTextField
+          v-model="search"
+          placeholder="بحث عن أمر توريد، مورد، أو صنف..."
+          aria-label="بحث عن أمر توريد، مورد، أو صنف..."
+          prepend-inner-icon="tabler-search"
+          hide-details
+          density="compact"
+          variant="outlined"
+          rounded="lg"
+          class="inv-toolbar__search"
+          clearable
+          @keyup.enter="visit()"
+          @click:clear="search = ''; visit()"
+        />
+      </template>
+      <template #filters>
+        <VSelect
+          v-model="status"
+          :items="statusFilterItems"
+          aria-label="الحالة"
+          hide-details
+          density="compact"
+          variant="outlined"
+          rounded="lg"
+          placeholder="الحالة"
+          style="min-inline-size: 160px; max-inline-size: 200px"
+          @update:model-value="visit()"
+        />
+      </template>
+      <div class="inv-toolbar d-flex flex-wrap align-center gap-2 pa-3">
+        <VChip
+          v-for="card in kpiCards"
+          :key="card.key || 'total'"
+          color="primary"
+          role="button"
+          :variant="(card.key ? status === card.key : !status) ? 'flat' : 'outlined'"
+          :prepend-icon="(card.key ? status === card.key : !status) ? 'tabler-check' : undefined"
+          :aria-pressed="card.key ? status === card.key : !status"
+          @click="selectKpi(card.key)"
+        >
+          {{ card.title }} ({{ nf.format(card.value) }})
+        </VChip>
+      </div>
+      <VDivider />
+      <VCardText class="pa-4 pb-2">
+        <VDataTableServer
+          v-mobile-cards
+          :headers="orderHeaders"
+          :items="orders?.data || []"
+          :items-length="orders?.total || 0"
+          :page="orders?.current_page || 1"
+          :items-per-page="orders?.per_page || 15"
+          item-value="id"
+          class="supply-table text-no-wrap"
+          dir="rtl"
+        >
+          <template #item.index="{ index }">
+            <span class="text-medium-emphasis">{{ rowIndex(index, orders?.current_page, orders?.per_page) }}</span>
+          </template>
 
-          <VBadge :model-value="panelFiltersCount > 0" :content="panelFiltersCount" color="error">
-            <VBtn
+          <template #item.number="{ item }">
+            <span class="font-weight-medium">{{ item.number }}</span>
+          </template>
+
+          <template #item.requested_at="{ item }">
+            <span class="text-body-2 text-medium-emphasis">{{ item.requested_at || '—' }}</span>
+          </template>
+
+          <template #item.materials_count="{ item }">
+            <span class="text-body-2">{{ nf.format(item.materials_count ?? 0) }}</span>
+          </template>
+
+          <template #item.supplier="{ item }">
+            <span class="text-body-2">{{ item.supplier || '—' }}</span>
+          </template>
+
+          <template #item.client="{ item }">
+            <span class="text-body-2">{{ item.client || '—' }}</span>
+          </template>
+
+          <template #item.status="{ item }">
+            <VChip
+              :color="orderStatusMeta(item).color"
+              :prepend-icon="orderStatusMeta(item).icon"
+              size="small"
               variant="tonal"
-              color="secondary"
-              prepend-icon="tabler-filter"
-              :aria-expanded="showFilters"
-              aria-controls="supply-filter-panel"
-              @click="showFilters = !showFilters"
+              label
             >
-              فلاتر
-            </VBtn>
-          </VBadge>
-        </div>
-        <VDivider />
-        <div v-show="showFilters" id="supply-filter-panel">
-          <div class="d-flex flex-wrap flex-sm-nowrap align-center gap-3 pa-3">
-            <VSelect
-              v-model="status"
-              :items="statusFilterItems"
-              aria-label="الحالة"
-              hide-details
-              density="compact"
-              variant="outlined"
-              rounded="lg"
-              placeholder="الحالة"
-              style="min-inline-size: 160px; max-inline-size: 200px"
-              @update:model-value="visit()"
-            />
-          </div>
-          <VDivider />
-        </div>
-        <div v-if="hasOrderFilters" class="d-flex flex-wrap align-center gap-2 ma-3 pa-2 border border-dashed rounded-lg">
-          <span class="text-caption font-weight-bold">الفلاتر المطبقة:</span>
-          <VChip v-if="String(search || '').trim()" size="small" closable color="primary" variant="tonal" prepend-icon="tabler-search" @click:close="search = ''; visit()">
-            بحث: {{ search }}
-          </VChip>
-          <VChip v-if="status" size="small" closable color="primary" variant="tonal" prepend-icon="tabler-filter" @click:close="status = ''; visit()">
-            الحالة: {{ statusFilterItems.find(i => i.value === status)?.title }}
-          </VChip>
-          <VBtn variant="text" color="secondary" size="small" prepend-icon="tabler-filter-off" @click="resetOrderFilters">
-            مسح الفلاتر
-          </VBtn>
-        </div>
-        <div class="inv-toolbar d-flex flex-wrap align-center gap-2 pa-3">
-          <VChip
-            v-for="card in kpiCards"
-            :key="card.key || 'total'"
-            color="primary"
-            role="button"
-            :variant="(card.key ? status === card.key : !status) ? 'flat' : 'outlined'"
-            :prepend-icon="(card.key ? status === card.key : !status) ? 'tabler-check' : undefined"
-            :aria-pressed="card.key ? status === card.key : !status"
-            @click="selectKpi(card.key)"
-          >
-            {{ card.title }} ({{ nf.format(card.value) }})
-          </VChip>
-        </div>
-        <VDivider />
-        <VCardText class="pa-4 pb-2">
-          <VDataTableServer
-            v-mobile-cards
-            :headers="orderHeaders"
-            :items="orders?.data || []"
-            :items-length="orders?.total || 0"
-            :page="orders?.current_page || 1"
-            :items-per-page="orders?.per_page || 15"
-            item-value="id"
-            class="supply-table text-no-wrap"
-            dir="rtl"
-          >
-            <template #item.index="{ index }">
-              <span class="text-medium-emphasis">{{ rowIndex(index, orders?.current_page, orders?.per_page) }}</span>
-            </template>
+              {{ orderStatusMeta(item).title }}
+            </VChip>
+          </template>
 
-            <template #item.number="{ item }">
-              <span class="font-weight-medium">{{ item.number }}</span>
-            </template>
-
-            <template #item.requested_at="{ item }">
-              <span class="text-body-2 text-medium-emphasis">{{ item.requested_at || '—' }}</span>
-            </template>
-
-            <template #item.materials_count="{ item }">
-              <span class="text-body-2">{{ nf.format(item.materials_count ?? 0) }}</span>
-            </template>
-
-            <template #item.supplier="{ item }">
-              <span class="text-body-2">{{ item.supplier || '—' }}</span>
-            </template>
-
-            <template #item.client="{ item }">
-              <span class="text-body-2">{{ item.client || '—' }}</span>
-            </template>
-
-            <template #item.status="{ item }">
-              <VChip
-                :color="orderStatusMeta(item).color"
-                :prepend-icon="orderStatusMeta(item).icon"
+          <template #item.actions="{ item }">
+            <div class="d-flex align-center justify-center gap-1">
+              <VBtn
+                class="rounded-lg"
+                icon
                 size="small"
                 variant="tonal"
-                label
+                color="primary"
+                aria-label="عرض"
+                @click="openOrder(item)"
               >
-                {{ orderStatusMeta(item).title }}
-              </VChip>
-            </template>
-
-            <template #item.actions="{ item }">
-              <div class="d-flex align-center justify-center gap-1">
-                <VBtn
-                  icon
-                  size="small"
-                  variant="text"
-                  color="secondary"
-                  aria-label="عرض"
-                  @click="openOrder(item)"
-                >
-                  <VIcon icon="tabler-eye" size="20" />
-                </VBtn>
-                <VBtn
-                  v-if="item.status === 'ordered' && hasPermission('finance.price_quotes.view')"
-                  icon
-                  size="small"
-                  variant="text"
-                  color="secondary"
-                  aria-label="استلام"
-                  @click="receiveOrder(item)"
-                >
-                  <VIcon icon="tabler-package-import" size="20" />
-                </VBtn>
-                <VBtn
-                  v-if="item.status === 'requested' && hasPermission('warehouses.supply_orders.edit')"
-                  icon
-                  size="small"
-                  variant="text"
-                  color="warning"
-                  aria-label="إلغاء"
-                  @click="cancelOrder(item)"
-                >
-                  <VIcon icon="tabler-circle-x" size="20" />
-                </VBtn>
-                <VBtn
-                  v-if="item.status === 'cancelled' && hasPermission('warehouses.supply_orders.delete')"
-                  icon
-                  size="small"
-                  variant="text"
-                  color="error"
-                  aria-label="حذف"
-                  @click="deleteOrder(item)"
-                >
-                  <VIcon icon="tabler-trash" size="20" />
-                </VBtn>
-              </div>
-            </template>
-
-            <template #no-data>
-              <DsEmptyState
-                compact
-                title="لا توجد أوامر توريد"
-                :description="emptyOrdersDescription"
-                icon="tabler-truck-delivery"
+                <VIcon icon="tabler-eye" size="20" />
+              </VBtn>
+              <VBtn
+                class="rounded-lg"
+                v-if="item.status === 'ordered' && hasPermission('finance.price_quotes.view')"
+                icon
+                size="small"
+                variant="tonal"
+                color="secondary"
+                aria-label="استلام"
+                @click="receiveOrder(item)"
               >
-                <VBtn
-                  v-if="hasOrderFilters"
-                  variant="tonal"
-                  color="secondary"
-                  @click="resetOrderFilters"
-                >
-                  مسح المرشحات
-                </VBtn>
-                <VBtn
-                  v-else-if="canOpenShortages"
-                  color="grey-darken-4"
-                  prepend-icon="tabler-plus"
-                  @click="router.visit('/inventory/shortages')"
-                >
-                  من النواقص
-                </VBtn>
-              </DsEmptyState>
-            </template>
+                <VIcon icon="tabler-package-import" size="20" />
+              </VBtn>
+              <VBtn
+                class="rounded-lg"
+                v-if="item.status === 'requested' && hasPermission('warehouses.supply_orders.edit')"
+                icon
+                size="small"
+                variant="tonal"
+                color="warning"
+                aria-label="إلغاء"
+                @click="cancelOrder(item)"
+              >
+                <VIcon icon="tabler-circle-x" size="20" />
+              </VBtn>
+              <VBtn
+                class="rounded-lg"
+                v-if="item.status === 'cancelled' && hasPermission('warehouses.supply_orders.delete')"
+                icon
+                size="small"
+                variant="tonal"
+                color="error"
+                aria-label="حذف"
+                @click="deleteOrder(item)"
+              >
+                <VIcon icon="tabler-trash" size="20" />
+              </VBtn>
+            </div>
+          </template>
 
-            <template #bottom>
-              <div class="d-flex justify-center pa-4 pt-2">
-                <InventoryPagination
-                  :model-value="orders?.current_page || 1"
-                  :length="orders?.last_page || 1"
-                  @update:model-value="(p: number) => visit({ orders_page: p })"
-                />
-              </div>
-            </template>
-          </VDataTableServer>
-        </VCardText>
-      </VCard>
+          <template #no-data>
+            <DsEmptyState
+              compact
+              title="لا توجد أوامر توريد"
+              :description="emptyOrdersDescription"
+              icon="tabler-truck-delivery"
+            >
+              <VBtn
+                v-if="hasOrderFilters"
+                variant="tonal"
+                color="secondary"
+                @click="resetOrderFilters"
+              >
+                مسح المرشحات
+              </VBtn>
+              <VBtn
+                v-else-if="canOpenShortages"
+                color="grey-darken-4"
+                prepend-icon="tabler-plus"
+                @click="router.visit('/inventory/shortages')"
+              >
+                من النواقص
+              </VBtn>
+            </DsEmptyState>
+          </template>
+
+          <template #bottom>
+            <div class="d-flex justify-center pa-4 pt-2">
+              <InventoryPagination
+                :model-value="orders?.current_page || 1"
+                :length="orders?.last_page || 1"
+                @update:model-value="(p: number) => visit({ orders_page: p })"
+              />
+            </div>
+          </template>
+        </VDataTableServer>
+      </VCardText>
+    </DsTableCard>
     </template>
 
     <template v-else>
-      <VCard
-        class="supply-table-card"
-        variant="flat"
-      >
-        <div class="inv-toolbar d-flex flex-wrap align-center gap-3 pa-3">
-          <div class="d-flex align-center gap-2 me-auto">
-            <VIcon icon="tabler-table" color="primary" />
-            <h2 class="text-h6 font-weight-bold mb-0">
-              قائمة الموردين
-            </h2>
-          </div>
-          <VTextField
-            v-model="sSearch"
-            placeholder="بحث (اسم، هاتف، تصنيف)"
-            aria-label="بحث (اسم، هاتف، تصنيف)"
-            prepend-inner-icon="tabler-search"
-            hide-details
-            density="compact"
-            variant="outlined"
-            rounded="lg"
-            class="inv-toolbar__search"
-            clearable
-            @keyup.enter="visit()"
-            @click:clear="sSearch = ''; visit()"
-          />
+      <DsTableCard
+      title="قائمة الموردين"
+      class="supply-table-card"
+      :chips="supplierChips"
+      @reset="sSearch = ''; sStatus = ''; visit()"
+      body-class="pa-0"
+    >
+      <template #search>
+        <VTextField
+          v-model="sSearch"
+          placeholder="بحث (اسم، هاتف، تصنيف)"
+          aria-label="بحث (اسم، هاتف، تصنيف)"
+          prepend-inner-icon="tabler-search"
+          hide-details
+          density="compact"
+          variant="outlined"
+          rounded="lg"
+          class="inv-toolbar__search"
+          clearable
+          @keyup.enter="visit()"
+          @click:clear="sSearch = ''; visit()"
+        />
+      </template>
+      <template #filters>
+        <VSelect
+          v-model="sStatus"
+          :items="supplierStatusItems"
+          aria-label="الحالة"
+          hide-details
+          density="compact"
+          variant="outlined"
+          rounded="lg"
+          placeholder="الحالة"
+          style="min-inline-size: 160px; max-inline-size: 200px"
+          @update:model-value="visit()"
+        />
+      </template>
+      <VCardText class="pa-4 pb-2">
+        <VDataTableServer
+          v-mobile-cards
+          :headers="supplierHeaders"
+          :items="suppliers?.data || []"
+          :items-length="suppliers?.total || 0"
+          :page="suppliers?.current_page || 1"
+          :items-per-page="suppliers?.per_page || 15"
+          item-value="id"
+          class="supply-table text-no-wrap"
+          dir="rtl"
+        >
+          <template #item.index="{ index }">
+            <span class="text-medium-emphasis">{{ rowIndex(index, suppliers?.current_page, suppliers?.per_page) }}</span>
+          </template>
 
-          <VBadge :model-value="panelFiltersCount > 0" :content="panelFiltersCount" color="error">
-            <VBtn
+          <template #item.name="{ item }">
+            <span class="font-weight-medium">{{ item.name }}</span>
+          </template>
+
+          <template #item.contact_person="{ item }">
+            {{ item.contact_person || '—' }}
+          </template>
+
+          <template #item.phone="{ item }">
+            {{ item.phone || '—' }}
+          </template>
+
+          <template #item.category="{ item }">
+            {{ item.category || '—' }}
+          </template>
+
+          <template #item.supply_orders_count="{ item }">
+            <span class="text-body-2">{{ nf.format(item.supply_orders_count ?? 0) }}</span>
+          </template>
+
+          <template #item.status="{ item }">
+            <VChip
+              :color="item.status === 'active' ? 'success' : 'secondary'"
+              size="small"
               variant="tonal"
-              color="secondary"
-              prepend-icon="tabler-filter"
-              :aria-expanded="showFilters"
-              aria-controls="supply-filter-panel"
-              @click="showFilters = !showFilters"
+              label
             >
-              فلاتر
-            </VBtn>
-          </VBadge>
-        </div>
-        <VDivider />
-        <div v-show="showFilters" id="supply-filter-panel">
-          <div class="d-flex flex-wrap align-center gap-3 pa-3">
-            <VSelect
-              v-model="sStatus"
-              :items="supplierStatusItems"
-              aria-label="الحالة"
-              hide-details
-              density="compact"
-              variant="outlined"
-              rounded="lg"
-              placeholder="الحالة"
-              style="min-inline-size: 160px; max-inline-size: 200px"
-              @update:model-value="visit()"
-            />
-          </div>
-          <VDivider />
-        </div>
-        <div v-if="String(sSearch || '').trim() || sStatus" class="d-flex flex-wrap align-center gap-2 ma-3 pa-2 border border-dashed rounded-lg">
-          <span class="text-caption font-weight-bold">الفلاتر المطبقة:</span>
-          <VChip v-if="String(sSearch || '').trim()" size="small" closable color="primary" variant="tonal" prepend-icon="tabler-search" @click:close="sSearch = ''; visit()">
-            بحث: {{ sSearch }}
-          </VChip>
-          <VChip v-if="sStatus" size="small" closable color="primary" variant="tonal" prepend-icon="tabler-filter" @click:close="sStatus = ''; visit()">
-            الحالة: {{ supplierStatusItems.find(i => i.value === sStatus)?.title }}
-          </VChip>
-        </div>
-        <VCardText class="pa-4 pb-2">
-          <VDataTableServer
-            v-mobile-cards
-            :headers="supplierHeaders"
-            :items="suppliers?.data || []"
-            :items-length="suppliers?.total || 0"
-            :page="suppliers?.current_page || 1"
-            :items-per-page="suppliers?.per_page || 15"
-            item-value="id"
-            class="supply-table text-no-wrap"
-            dir="rtl"
-          >
-            <template #item.index="{ index }">
-              <span class="text-medium-emphasis">{{ rowIndex(index, suppliers?.current_page, suppliers?.per_page) }}</span>
-            </template>
+              {{ item.status === 'active' ? 'نشط' : 'غير نشط' }}
+            </VChip>
+          </template>
 
-            <template #item.name="{ item }">
-              <span class="font-weight-medium">{{ item.name }}</span>
-            </template>
-
-            <template #item.contact_person="{ item }">
-              {{ item.contact_person || '—' }}
-            </template>
-
-            <template #item.phone="{ item }">
-              {{ item.phone || '—' }}
-            </template>
-
-            <template #item.category="{ item }">
-              {{ item.category || '—' }}
-            </template>
-
-            <template #item.supply_orders_count="{ item }">
-              <span class="text-body-2">{{ nf.format(item.supply_orders_count ?? 0) }}</span>
-            </template>
-
-            <template #item.status="{ item }">
-              <VChip
-                :color="item.status === 'active' ? 'success' : 'secondary'"
+          <template #item.actions="{ item }">
+            <div class="d-flex align-center justify-center gap-1">
+              <VBtn
+                class="rounded-lg"
+                v-if="hasPermission('warehouses.suppliers.edit')"
+                icon
                 size="small"
                 variant="tonal"
-                label
+                color="info"
+                aria-label="تعديل"
+                @click="openSupplier(item)"
               >
-                {{ item.status === 'active' ? 'نشط' : 'غير نشط' }}
-              </VChip>
-            </template>
-
-            <template #item.actions="{ item }">
-              <div class="d-flex align-center justify-center gap-1">
-                <VBtn
-                  v-if="hasPermission('warehouses.suppliers.edit')"
-                  icon
-                  size="small"
-                  variant="text"
-                  color="secondary"
-                  aria-label="تعديل"
-                  @click="openSupplier(item)"
-                >
-                  <VIcon icon="tabler-edit" size="20" />
-                </VBtn>
-                <VBtn
-                  v-if="hasPermission('warehouses.suppliers.delete')"
-                  icon
-                  size="small"
-                  variant="text"
-                  color="error"
-                  aria-label="حذف"
-                  @click="deleteSupplier(item.id)"
-                >
-                  <VIcon icon="tabler-trash" size="20" />
-                </VBtn>
-              </div>
-            </template>
-
-            <template #no-data>
-              <DsEmptyState
-                compact
-                title="لا يوجد موردون"
-                description="لم يُضَف أي مورد بعد."
-                icon="tabler-truck"
+                <VIcon icon="tabler-edit" size="20" />
+              </VBtn>
+              <VBtn
+                class="rounded-lg"
+                v-if="hasPermission('warehouses.suppliers.delete')"
+                icon
+                size="small"
+                variant="tonal"
+                color="error"
+                aria-label="حذف"
+                @click="deleteSupplier(item.id)"
               >
-                <VBtn
-                  v-if="hasPermission('warehouses.suppliers.create')"
-                  color="grey-darken-4"
-                  prepend-icon="tabler-plus"
-                  @click="openSupplier()"
-                >
-                  إضافة مورد
-                </VBtn>
-              </DsEmptyState>
-            </template>
+                <VIcon icon="tabler-trash" size="20" />
+              </VBtn>
+            </div>
+          </template>
 
-            <template #bottom>
-              <div class="d-flex justify-center pa-4 pt-2">
-                <InventoryPagination
-                  :model-value="suppliers?.current_page || 1"
-                  :length="suppliers?.last_page || 1"
-                  @update:model-value="(p: number) => visit({ suppliers_page: p })"
-                />
-              </div>
-            </template>
-          </VDataTableServer>
-        </VCardText>
-      </VCard>
+          <template #no-data>
+            <DsEmptyState
+              compact
+              title="لا يوجد موردون"
+              description="لم يُضَف أي مورد بعد."
+              icon="tabler-truck"
+            >
+              <VBtn
+                v-if="hasPermission('warehouses.suppliers.create')"
+                color="grey-darken-4"
+                prepend-icon="tabler-plus"
+                @click="openSupplier()"
+              >
+                إضافة مورد
+              </VBtn>
+            </DsEmptyState>
+          </template>
+
+          <template #bottom>
+            <div class="d-flex justify-center pa-4 pt-2">
+              <InventoryPagination
+                :model-value="suppliers?.current_page || 1"
+                :length="suppliers?.last_page || 1"
+                @update:model-value="(p: number) => visit({ suppliers_page: p })"
+              />
+            </div>
+          </template>
+        </VDataTableServer>
+      </VCardText>
+    </DsTableCard>
     </template>
 
     <FormDialogShell

@@ -2,6 +2,7 @@
 import { Head, useForm } from '@inertiajs/vue3'
 import { computed, watch } from 'vue'
 import FormFeedbackSummary from '@/components/FormFeedbackSummary.vue'
+import AppPageHeader from '@/components/AppPageHeader.vue'
 
 const props = defineProps<{
   deal: {
@@ -61,13 +62,8 @@ function submit() {
     class="premium-page-container"
     dir="rtl"
   >
-    <VCard class="glass-card mb-6">
-      <VCardText class="pa-6">
-        <h1 class="text-h4 font-weight-bold">
-          تعديل الصفقة
-        </h1>
-      </VCardText>
-    </VCard>
+    <AppPageHeader title="تعديل الصفقة" icon="tabler-edit">
+    </AppPageHeader>
 
     <VCard class="glass-card">
       <VCardText class="pa-6">

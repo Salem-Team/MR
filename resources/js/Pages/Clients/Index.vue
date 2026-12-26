@@ -15,6 +15,10 @@ import CrmPagination from '@/components/crm/CrmPagination.vue'
 import { normalizePhoneDigits, telHref, whatsappHref } from '@/utils/phoneLinks'
 import { type ListExportFormat, goListExport } from '@/utils/listExport'
 import { formatDateTimeSmart } from '@/utils/date'
+import { usePermission } from '@/composables/usePermission'
+import DsTableCard from '@/components/DsTableCard.vue'
+
+const { hasPermission } = usePermission()
 
 const props = withDefaults(
   defineProps<{
@@ -467,7 +471,6 @@ const panelFiltersCount = computed(() => [
   areaFilter.value,
   stageFilter.value,
 ].filter(Boolean).length)
-const showFilters = ref(panelFiltersCount.value > 0)
 const selectedStatusLabel = computed(() => {
   const found = statusOptions.find(item => item.value && item.value === selectedStatus.value)
   return found?.title || ''
@@ -564,6 +567,20 @@ function toggleQualifiedOnly() {
   page.value = 1
   navigate({ page: 1 })
 }
+
+const filterChips = computed(() => [
+  segment.value && { label: `المتابعة: ${segmentTabs.value.find(tab => tab.key === segment.value)?.label}`, clear: () => setSegment('') },
+  String(search.value || '').trim() && { label: `بحث: ${search.value}`, search: true, clear: clearSearchFilter },
+  selectedStatusLabel.value && { label: `الحالة: ${selectedStatusLabel.value}`, clear: clearStatusFilter },
+  selectedBranchLabel.value && { label: `الفرع: ${selectedBranchLabel.value}`, clear: clearBranchFilter },
+  String(filterGovernmentEntity.value || '').trim() && { label: `الجهة: ${filterGovernmentEntity.value}`, clear: clearEntityFilter },
+  assignedLabel.value && { label: `المسؤول: ${assignedLabel.value}`, clear: () => { assignedTo.value = null } },
+  sourceFilter.value && { label: `المصدر: ${sourceFilter.value}`, clear: () => { sourceFilter.value = null } },
+  priorityFilter.value && { label: `الأولوية: ${priorityFilter.value}`, clear: () => { priorityFilter.value = '' } },
+  createdLabel.value && { label: `تاريخ الإنشاء: ${createdLabel.value}`, clear: () => { createdFilter.value = '' } },
+  areaFilter.value && { label: `المنطقة: ${areaFilter.value}`, clear: () => { areaFilter.value = null } },
+  stageLabel.value && { label: `المرحلة: ${stageLabel.value}`, clear: () => { stageFilter.value = '' } },
+].filter(Boolean) as Array<{ label: string; clear: () => void; search?: boolean }>)
 </script>
 
 <template>
@@ -605,167 +622,83 @@ function toggleQualifiedOnly() {
     </div>
 
     <!-- جدول العملاء: تمرير الصفحة مع عمود التطبيق فقط (نفس نمط صفحات القوائم الأخرى) -->
-    <VCard class="glass-card table-wrapper-card clients-index-main-card v-card--table-scroll" variant="flat">
-      <!-- شريط الجدول: العنوان ثم البحث والفلاتر فوق الجدول مباشرة -->
-      <div class="d-flex flex-wrap align-center gap-3 pa-3">
-        <div class="d-flex align-center gap-2 me-auto">
-          <VIcon icon="tabler-table" color="primary" />
-          <h2 class="text-h6 font-weight-bold mb-0">
-            قائمة العملاء
-          </h2>
-        </div>
-            <AppTextField
-              v-model="search"
-              placeholder="ابحث بالاسم، الشركة، أو البريد..."
-              aria-label="بحث في العملاء"
-              prepend-inner-icon="tabler-search"
-              density="compact"
-              class="clients-toolbar-search"
-              hide-details
-              clearable
-            />
-            <VBadge :model-value="panelFiltersCount > 0" :content="panelFiltersCount" color="error">
-              <VBtn
-                variant="tonal"
-                color="secondary"
-                prepend-icon="tabler-filter"
-                :aria-expanded="showFilters"
-                aria-controls="clients-filter-panel"
-                @click="showFilters = !showFilters"
-              >
-                فلاتر
-              </VBtn>
-            </VBadge>
-            <VMenu>
-              <template #activator="{ props: menuProps }">
-                <VBtn
-                  v-bind="menuProps"
-                  variant="outlined"
-                  color="secondary"
-                  prepend-icon="tabler-download"
-                  append-icon="tabler-chevron-down"
-                >
-                  تصدير
-                </VBtn>
-              </template>
-              <VList density="compact">
-                <VListItem @click="exportClients('pdf')">
-                  <template #prepend>
-                    <VIcon icon="tabler-file-type-pdf" color="error" class="me-2" />
-                  </template>
-                  <VListItemTitle>تصدير PDF</VListItemTitle>
-                </VListItem>
-                <VListItem @click="exportClients('excel')">
-                  <template #prepend>
-                    <VIcon icon="tabler-file-spreadsheet" color="success" class="me-2" />
-                  </template>
-                  <VListItemTitle>تصدير Excel</VListItemTitle>
-                </VListItem>
-                <VListItem @click="exportClients('csv')">
-                  <template #prepend>
-                    <VIcon icon="tabler-file-type-csv" color="primary" class="me-2" />
-                  </template>
-                  <VListItemTitle>تصدير CSV</VListItemTitle>
-                </VListItem>
-                <VListItem @click="exportClients('print')">
-                  <template #prepend>
-                    <VIcon icon="tabler-printer" color="secondary" class="me-2" />
-                  </template>
-                  <VListItemTitle>طباعة</VListItemTitle>
-                </VListItem>
-              </VList>
-            </VMenu>
-      </div>
-      <VDivider />
-      <div v-show="showFilters" id="clients-filter-panel">
-        <div class="pa-3">
-          <div class="clients-filter-row">
-            <AppSelect v-model="selectedBranch" :items="branchOptions" aria-label="الفرع" density="compact" hide-details :disabled="props.branch_selection_locked" />
-            <!-- VCombobox treats '' as a selected value and hides the placeholder, so pass null -->
-            <AppCombobox :model-value="filterGovernmentEntity || null" :items="governmentEntityFilterOptions" aria-label="الجهة (الشركة)" placeholder="كل الجهات" density="compact" hide-details clearable @update:model-value="filterGovernmentEntity = $event ?? ''" />
-            <AppSelect v-model="assignedTo" :items="props.sales_users" item-title="name" item-value="id" aria-label="المسؤول" placeholder="كل المسؤولين" density="compact" hide-details clearable />
-            <AppSelect v-model="sourceFilter" :items="props.sources" aria-label="المصدر" placeholder="كل المصادر" density="compact" hide-details clearable />
-            <AppSelect v-model="priorityFilter" :items="priorityOptions" aria-label="الأولوية" density="compact" hide-details />
-            <AppSelect v-model="createdFilter" :items="createdOptions" aria-label="تاريخ الإنشاء" density="compact" hide-details />
-            <AppSelect v-model="areaFilter" :items="props.areas ?? []" aria-label="المنطقة" placeholder="كل المناطق" density="compact" hide-details clearable />
-            <AppSelect v-model="stageFilter" :items="stageOptions" aria-label="المرحلة" density="compact" hide-details />
-            <AppSelect :model-value="itemsPerPage" :items="perPageItems" aria-label="عدد الصفوف" density="compact" hide-details @update:model-value="updatePerPage" />
-            <VBtn class="clients-filter-row__reset" variant="tonal" color="secondary" prepend-icon="tabler-filter-off" :disabled="!hasClientsFilters" @click="resetClientsFilters">
-              مسح الفلاتر
+    <DsTableCard
+      title="قائمة العملاء"
+      class="glass-card table-wrapper-card clients-index-main-card v-card--table-scroll"
+      :chips="filterChips"
+      @reset="resetClientsFilters"
+      body-class="pa-0"
+    >
+      <template #search>
+        <AppTextField
+          v-model="search"
+          placeholder="ابحث بالاسم، الشركة، أو البريد..."
+          aria-label="بحث في العملاء"
+          prepend-inner-icon="tabler-search"
+          density="compact"
+          class="clients-toolbar-search"
+          hide-details
+          clearable
+        />
+      </template>
+      <template #tools>
+        <VMenu v-if="hasPermission('clients.export')">
+          <template #activator="{ props: menuProps }">
+            <VBtn
+              v-bind="menuProps"
+              variant="outlined"
+              color="secondary"
+              prepend-icon="tabler-download"
+              append-icon="tabler-chevron-down"
+            >
+              تصدير
             </VBtn>
-          </div>
+          </template>
+          <VList density="compact">
+            <VListItem @click="exportClients('pdf')">
+              <template #prepend>
+                <VIcon icon="tabler-file-type-pdf" color="error" class="me-2" />
+              </template>
+              <VListItemTitle>تصدير PDF</VListItemTitle>
+            </VListItem>
+            <VListItem @click="exportClients('excel')">
+              <template #prepend>
+                <VIcon icon="tabler-file-spreadsheet" color="success" class="me-2" />
+              </template>
+              <VListItemTitle>تصدير Excel</VListItemTitle>
+            </VListItem>
+            <VListItem @click="exportClients('csv')">
+              <template #prepend>
+                <VIcon icon="tabler-file-type-csv" color="primary" class="me-2" />
+              </template>
+              <VListItemTitle>تصدير CSV</VListItemTitle>
+            </VListItem>
+            <VListItem @click="exportClients('print')">
+              <template #prepend>
+                <VIcon icon="tabler-printer" color="secondary" class="me-2" />
+              </template>
+              <VListItemTitle>طباعة</VListItemTitle>
+            </VListItem>
+          </VList>
+        </VMenu>
+      </template>
+      <template #filters>
+        <div class="clients-filter-row flex-grow-1 w-100">
+          <AppSelect v-model="selectedBranch" :items="branchOptions" aria-label="الفرع" density="compact" hide-details :disabled="props.branch_selection_locked" />
+          <!-- VCombobox treats '' as a selected value and hides the placeholder, so pass null -->
+          <AppCombobox :model-value="filterGovernmentEntity || null" :items="governmentEntityFilterOptions" aria-label="الجهة (الشركة)" placeholder="كل الجهات" density="compact" hide-details clearable @update:model-value="filterGovernmentEntity = $event ?? ''" />
+          <AppSelect v-model="assignedTo" :items="props.sales_users" item-title="name" item-value="id" aria-label="المسؤول" placeholder="كل المسؤولين" density="compact" hide-details clearable />
+          <AppSelect v-model="sourceFilter" :items="props.sources" aria-label="المصدر" placeholder="كل المصادر" density="compact" hide-details clearable />
+          <AppSelect v-model="priorityFilter" :items="priorityOptions" aria-label="الأولوية" density="compact" hide-details />
+          <AppSelect v-model="createdFilter" :items="createdOptions" aria-label="تاريخ الإنشاء" density="compact" hide-details />
+          <AppSelect v-model="areaFilter" :items="props.areas ?? []" aria-label="المنطقة" placeholder="كل المناطق" density="compact" hide-details clearable />
+          <AppSelect v-model="stageFilter" :items="stageOptions" aria-label="المرحلة" density="compact" hide-details />
+          <AppSelect :model-value="itemsPerPage" :items="perPageItems" aria-label="عدد الصفوف" density="compact" hide-details @update:model-value="updatePerPage" />
+          <VBtn class="clients-filter-row__reset" variant="tonal" color="secondary" prepend-icon="tabler-filter-off" :disabled="!hasClientsFilters" @click="resetClientsFilters">
+            مسح الفلاتر
+          </VBtn>
         </div>
-        <VDivider />
-      </div>
-      <div v-if="hasClientsFilters" class="active-filters-row px-3 pt-3">
-        <span class="active-filters-label">الفلاتر المطبقة:</span>
-        <VChip v-if="segment" size="small" closable color="primary" variant="tonal" prepend-icon="tabler-filter" @click:close="setSegment('')">
-          المتابعة: {{ segmentTabs.find(tab => tab.key === segment)?.label }}
-        </VChip>
-        <VChip
-          v-if="String(search || '').trim()"
-          size="small"
-          closable
-          color="primary"
-          variant="tonal"
-          prepend-icon="tabler-search"
-          @click:close="clearSearchFilter"
-        >
-          بحث: {{ search }}
-        </VChip>
-        <VChip
-          v-if="selectedStatusLabel"
-          size="small"
-          closable
-          color="secondary"
-          variant="tonal"
-          prepend-icon="tabler-filter"
-          @click:close="clearStatusFilter"
-        >
-          الحالة: {{ selectedStatusLabel }}
-        </VChip>
-        <VChip
-          v-if="selectedBranchLabel"
-          size="small"
-          closable
-          color="info"
-          variant="tonal"
-          prepend-icon="tabler-building"
-          @click:close="clearBranchFilter"
-        >
-          الفرع: {{ selectedBranchLabel }}
-        </VChip>
-        <VChip
-          v-if="String(filterGovernmentEntity || '').trim()"
-          size="small"
-          closable
-          color="deep-purple"
-          variant="tonal"
-          prepend-icon="tabler-building-community"
-          @click:close="clearEntityFilter"
-        >
-          الجهة: {{ filterGovernmentEntity }}
-        </VChip>
-        <VChip v-if="assignedLabel" size="small" closable variant="tonal" prepend-icon="tabler-user" @click:close="assignedTo = null">
-          المسؤول: {{ assignedLabel }}
-        </VChip>
-        <VChip v-if="sourceFilter" size="small" closable variant="tonal" prepend-icon="tabler-speakerphone" @click:close="sourceFilter = null">
-          المصدر: {{ sourceFilter }}
-        </VChip>
-        <VChip v-if="priorityFilter" size="small" closable variant="tonal" prepend-icon="tabler-flag" @click:close="priorityFilter = ''">
-          الأولوية: {{ priorityFilter }}
-        </VChip>
-        <VChip v-if="createdLabel" size="small" closable variant="tonal" prepend-icon="tabler-calendar" @click:close="createdFilter = ''">
-          تاريخ الإنشاء: {{ createdLabel }}
-        </VChip>
-        <VChip v-if="areaFilter" size="small" closable variant="tonal" prepend-icon="tabler-map-pin" @click:close="areaFilter = null">
-          المنطقة: {{ areaFilter }}
-        </VChip>
-        <VChip v-if="stageLabel" size="small" closable variant="tonal" prepend-icon="tabler-route" @click:close="stageFilter = ''">
-          المرحلة: {{ stageLabel }}
-        </VChip>
-      </div>
-
+      </template>
       <!-- مراحل المتابعة -->
       <div class="d-flex flex-wrap align-center gap-2 pa-3">
         <VChip
@@ -1139,7 +1072,7 @@ function toggleQualifiedOnly() {
         </template>
       </VDataTableServer>
       </template>
-    </VCard>
+    </DsTableCard>
     <ClientCreateDialog
       v-if="createOpen"
       :client_form="client_form"

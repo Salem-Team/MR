@@ -5,6 +5,7 @@ import { Head, router } from '@inertiajs/vue3'
 import { usePermission } from '@/composables/usePermission'
 import { useDialog } from '@/composables/useDialog'
 import InventoryPagination from '@/components/inventory/InventoryPagination.vue'
+import DsTableCard from '@/components/DsTableCard.vue'
 
 const props = defineProps<{
   warehouses: {
@@ -51,8 +52,6 @@ const activeOptions = [
   { title: 'فعال', value: '1' },
   { title: 'غير فعال', value: '0' },
 ]
-const panelFiltersCount = computed(() => [activeFilter.value, typeFilter.value].filter(Boolean).length)
-const showFilters = ref(panelFiltersCount.value > 0)
 
 const headers = [
   { title: '#', key: 'index', sortable: false, width: '56px' },
@@ -140,6 +139,12 @@ const emptyWarehousesDescription = computed(() =>
     ? 'لا توجد نتائج تطابق المرشحات الحالية. جرّب توسيع البحث أو مسح المرشحات لإظهار كل المخازن.'
     : 'لم يُعرَّف أي مخزن بعد. يمكنك إضافة مخزناً جديداً وتنظيم المواقع والأصناف من هذه القائمة.',
 )
+
+const filterChips = computed(() => [
+  String(search.value || '').trim() && { label: `بحث: ${search.value}`, search: true, clear: () => { applyFilters({ search: '' }); search.value = '' } },
+  activeFilter.value && { label: `الحالة: ${activeOptions.find(i => i.value === activeFilter.value)?.title}`, clear: () => applyFilters({ active: '' }) },
+  typeFilter.value && { label: `النوع: ${props.types?.[typeFilter.value] ?? typeFilter.value}`, clear: () => applyFilters({ type: '' }) },
+].filter(Boolean) as Array<{ label: string; clear: () => void; search?: boolean }>)
 </script>
 
 <template>
@@ -173,17 +178,14 @@ const emptyWarehousesDescription = computed(() =>
       </AppPageHeader>
     </div>
 
-    <VCard
+    <DsTableCard
+      title="قائمة المخازن"
       class="warehouses-table-card"
-      variant="flat"
+      :chips="filterChips"
+      @reset="resetWarehousesFilters"
+      body-class="pa-0"
     >
-      <div class="inv-toolbar d-flex flex-wrap align-center gap-3 pa-3">
-        <div class="d-flex align-center gap-2 me-auto">
-          <VIcon icon="tabler-table" color="primary" />
-          <h2 class="text-h6 font-weight-bold mb-0">
-            قائمة المخازن
-          </h2>
-        </div>
+      <template #search>
         <AppTextField
           v-model="search"
           placeholder="بحث عن مخزن، موقع، أو مشروع..."
@@ -194,209 +196,180 @@ const emptyWarehousesDescription = computed(() =>
           hide-details
           @keyup.enter="applyFilters()"
         />
-
-        <VBadge :model-value="panelFiltersCount > 0" :content="panelFiltersCount" color="error">
-          <VBtn
-            variant="tonal"
-            color="secondary"
-            prepend-icon="tabler-filter"
-            :aria-expanded="showFilters"
-            aria-controls="warehouses-filter-panel"
-            @click="showFilters = !showFilters"
-          >
-            فلاتر
-          </VBtn>
-        </VBadge>
-      </div>
-      <VDivider />
-      <div v-show="showFilters" id="warehouses-filter-panel">
-        <div class="d-flex flex-wrap align-center gap-3 pa-3">
-          <AppSelect
-            v-model="activeFilter"
-            :items="activeOptions"
-            class="filter-inline-12"
-            aria-label="الحالة"
-            placeholder="الحالة"
-            @update:model-value="applyFilters()"
-          />
-          <AppSelect
-            v-model="typeFilter"
-            :items="[{ title: 'كل الأنواع', value: '' }, ...Object.entries(types || {}).map(([value, title]) => ({ title, value }))]"
-            class="filter-inline-12"
-            aria-label="النوع"
-            placeholder="النوع"
-            @update:model-value="applyFilters()"
-          />
-          <VBtn
-            prepend-icon="tabler-filter"
-            variant="outlined"
-            @click="applyFilters()"
-          >
-            تطبيق
-          </VBtn>
-        </div>
-        <VDivider />
-      </div>
-      <div v-if="hasWarehousesFilters" class="d-flex flex-wrap align-center gap-2 ma-3 pa-2 border border-dashed rounded-lg">
-        <span class="text-caption font-weight-bold">الفلاتر المطبقة:</span>
-        <VChip v-if="String(search || '').trim()" size="small" closable color="primary" variant="tonal" prepend-icon="tabler-search" @click:close="applyFilters({ search: '' }); search = ''">
-          بحث: {{ search }}
-        </VChip>
-        <VChip v-if="activeFilter" size="small" closable color="primary" variant="tonal" prepend-icon="tabler-filter" @click:close="applyFilters({ active: '' })">
-          الحالة: {{ activeOptions.find(i => i.value === activeFilter)?.title }}
-        </VChip>
-        <VChip v-if="typeFilter" size="small" closable color="primary" variant="tonal" prepend-icon="tabler-building-warehouse" @click:close="applyFilters({ type: '' })">
-          النوع: {{ types?.[typeFilter] ?? typeFilter }}
-        </VChip>
-        <VBtn variant="text" color="secondary" size="small" prepend-icon="tabler-filter-off" @click="resetWarehousesFilters">
-          إعادة تعيين
+      </template>
+      <template #filters>
+        <AppSelect
+          v-model="activeFilter"
+          :items="activeOptions"
+          class="filter-inline-12"
+          aria-label="الحالة"
+          placeholder="الحالة"
+          @update:model-value="applyFilters()"
+        />
+        <AppSelect
+          v-model="typeFilter"
+          :items="[{ title: 'كل الأنواع', value: '' }, ...Object.entries(types || {}).map(([value, title]) => ({ title, value }))]"
+          class="filter-inline-12"
+          aria-label="النوع"
+          placeholder="النوع"
+          @update:model-value="applyFilters()"
+        />
+        <VBtn
+          prepend-icon="tabler-filter"
+          variant="outlined"
+          @click="applyFilters()"
+        >
+          تطبيق
         </VBtn>
-      </div>
-      <div class="inv-toolbar d-flex flex-wrap align-center gap-2 pa-3">
-        <VChip
-          v-for="card in kpiCards"
-          :key="card.key"
-          color="primary"
-          role="button"
-          :variant="isKpiActive(card) ? 'flat' : 'outlined'"
-          :prepend-icon="isKpiActive(card) ? 'tabler-check' : undefined"
-          :aria-pressed="isKpiActive(card)"
-          @click="selectKpi(card)"
-        >
-          {{ card.title }} ({{ nf.format(card.value) }})
-        </VChip>
-      </div>
-      <VDivider />
-      <VCardText>
-        <VDataTableServer v-mobile-cards
-          :headers="headers"
-          :items="warehouses?.data || []"
-          :items-length="warehouses?.total || 0"
-          item-value="id"
-          class="text-no-wrap warehouses-table"
-          dir="rtl"
-        >
-          <template #item.index="{ index }">
-            <span class="text-medium-emphasis">{{ rowNumber(index) }}</span>
-          </template>
-
-          <template #item.name="{ item }">
-            <div class="d-flex flex-column">
-              <span class="font-weight-medium">{{ item.name }}</span>
-              <span
-                v-if="item.code"
-                class="text-caption text-medium-emphasis"
-              >{{ item.code }}</span>
-            </div>
-          </template>
-
-          <template #item.type="{ item }">
-            <VChip
-              :color="typeMeta(item.type, item.type_label).color"
-              size="small"
-              variant="tonal"
-            >
-              {{ typeMeta(item.type, item.type_label).label }}
-            </VChip>
-          </template>
-
-          <template #item.location="{ item }">
-            <span class="text-body-2">{{ item.location || item.client?.name || '—' }}</span>
-          </template>
-
-          <template #item.inventory_items_count="{ item }">
-            <span class="text-body-2">{{ nf.format(item.inventory_items_count ?? 0) }}</span>
-          </template>
-
-          <template #item.total_balance="{ item }">
-            <span class="text-body-2 font-weight-medium">{{ nf.format(item.total_balance ?? 0) }}</span>
-          </template>
-
-          <template #item.is_active="{ item }">
-            <VChip
-              :color="item.is_active ? 'success' : 'error'"
-              size="small"
-              variant="tonal"
-            >
-              {{ item.is_active ? 'فعال' : 'غير فعال' }}
-            </VChip>
-          </template>
-
-          <template #item.actions="{ item }">
-            <div class="d-flex align-center justify-center gap-1">
-              <VBtn
-                icon
-                size="small"
-                variant="text"
-                color="secondary"
-                aria-label="عرض"
-                @click="router.visit(`/inventory/warehouses/${item.id}`)"
-              >
-                <VIcon size="20" icon="tabler-eye" />
-              </VBtn>
-              <VBtn
-                v-if="hasPermission('warehouses.main.edit')"
-                icon
-                size="small"
-                variant="text"
-                color="secondary"
-                aria-label="تعديل"
-                @click="router.visit(`/inventory/warehouses/${item.id}/edit`)"
-              >
-                <VIcon size="20" icon="tabler-edit" />
-              </VBtn>
-              <VBtn
-                v-if="hasPermission('warehouses.main.delete')"
-                icon
-                size="small"
-                variant="text"
-                color="error"
-                aria-label="حذف"
-                @click="deleteWarehouse(item.id)"
-              >
-                <VIcon size="20" icon="tabler-trash" />
-              </VBtn>
-            </div>
-          </template>
-
-          <template #no-data>
-            <DsEmptyState
-              compact
-              title="لا توجد مخازن"
-              :description="emptyWarehousesDescription"
-              icon="tabler-building-warehouse"
-            >
-              <VBtn
-                v-if="hasWarehousesFilters"
-                variant="tonal"
-                color="secondary"
-                @click="resetWarehousesFilters"
-              >
-                مسح المرشحات
-              </VBtn>
-              <VBtn
-                v-else-if="hasPermission('warehouses.main.create')"
+      </template>
+            <div class="inv-toolbar d-flex flex-wrap align-center gap-2 pa-3">
+              <VChip
+                v-for="card in kpiCards"
+                :key="card.key"
                 color="primary"
-                prepend-icon="tabler-plus"
-                @click="router.visit('/inventory/warehouses/create')"
+                role="button"
+                :variant="isKpiActive(card) ? 'flat' : 'outlined'"
+                :prepend-icon="isKpiActive(card) ? 'tabler-check' : undefined"
+                :aria-pressed="isKpiActive(card)"
+                @click="selectKpi(card)"
               >
-                إضافة مخزن
-              </VBtn>
-            </DsEmptyState>
-          </template>
+                {{ card.title }} ({{ nf.format(card.value) }})
+              </VChip>
+            </div>
+            <VDivider />
+            <VCardText>
+              <VDataTableServer v-mobile-cards
+                :headers="headers"
+                :items="warehouses?.data || []"
+                :items-length="warehouses?.total || 0"
+                item-value="id"
+                class="text-no-wrap warehouses-table"
+                dir="rtl"
+              >
+                <template #item.index="{ index }">
+                  <span class="text-medium-emphasis">{{ rowNumber(index) }}</span>
+                </template>
 
-          <template #bottom>
-            <div class="d-flex justify-center pa-4 pt-2">
-<InventoryPagination
-                :model-value="warehouses?.current_page || 1"
-                :length="warehouses?.last_page || 1"
-                @update:model-value="goToPage"
-              />
-</div>
-          </template>
-        </VDataTableServer>
-      </VCardText>
-    </VCard>
+                <template #item.name="{ item }">
+                  <div class="d-flex flex-column">
+                    <span class="font-weight-medium">{{ item.name }}</span>
+                    <span
+                      v-if="item.code"
+                      class="text-caption text-medium-emphasis"
+                    >{{ item.code }}</span>
+                  </div>
+                </template>
+
+                <template #item.type="{ item }">
+                  <VChip
+                    :color="typeMeta(item.type, item.type_label).color"
+                    size="small"
+                    variant="tonal"
+                  >
+                    {{ typeMeta(item.type, item.type_label).label }}
+                  </VChip>
+                </template>
+
+                <template #item.location="{ item }">
+                  <span class="text-body-2">{{ item.location || item.client?.name || '—' }}</span>
+                </template>
+
+                <template #item.inventory_items_count="{ item }">
+                  <span class="text-body-2">{{ nf.format(item.inventory_items_count ?? 0) }}</span>
+                </template>
+
+                <template #item.total_balance="{ item }">
+                  <span class="text-body-2 font-weight-medium">{{ nf.format(item.total_balance ?? 0) }}</span>
+                </template>
+
+                <template #item.is_active="{ item }">
+                  <VChip
+                    :color="item.is_active ? 'success' : 'error'"
+                    size="small"
+                    variant="tonal"
+                  >
+                    {{ item.is_active ? 'فعال' : 'غير فعال' }}
+                  </VChip>
+                </template>
+
+                <template #item.actions="{ item }">
+                  <div class="d-flex align-center justify-center gap-1">
+                    <VBtn
+                      class="rounded-lg"
+                      icon
+                      size="small"
+                      variant="tonal"
+                      color="primary"
+                      aria-label="عرض"
+                      @click="router.visit(`/inventory/warehouses/${item.id}`)"
+                    >
+                      <VIcon size="20" icon="tabler-eye" />
+                    </VBtn>
+                    <VBtn
+                      class="rounded-lg"
+                      v-if="hasPermission('warehouses.main.edit')"
+                      icon
+                      size="small"
+                      variant="tonal"
+                      color="info"
+                      aria-label="تعديل"
+                      @click="router.visit(`/inventory/warehouses/${item.id}/edit`)"
+                    >
+                      <VIcon size="20" icon="tabler-edit" />
+                    </VBtn>
+                    <VBtn
+                      class="rounded-lg"
+                      v-if="hasPermission('warehouses.main.delete')"
+                      icon
+                      size="small"
+                      variant="tonal"
+                      color="error"
+                      aria-label="حذف"
+                      @click="deleteWarehouse(item.id)"
+                    >
+                      <VIcon size="20" icon="tabler-trash" />
+                    </VBtn>
+                  </div>
+                </template>
+
+                <template #no-data>
+                  <DsEmptyState
+                    compact
+                    title="لا توجد مخازن"
+                    :description="emptyWarehousesDescription"
+                    icon="tabler-building-warehouse"
+                  >
+                    <VBtn
+                      v-if="hasWarehousesFilters"
+                      variant="tonal"
+                      color="secondary"
+                      @click="resetWarehousesFilters"
+                    >
+                      مسح المرشحات
+                    </VBtn>
+                    <VBtn
+                      v-else-if="hasPermission('warehouses.main.create')"
+                      color="primary"
+                      prepend-icon="tabler-plus"
+                      @click="router.visit('/inventory/warehouses/create')"
+                    >
+                      إضافة مخزن
+                    </VBtn>
+                  </DsEmptyState>
+                </template>
+
+                <template #bottom>
+                  <div class="d-flex justify-center pa-4 pt-2">
+      <InventoryPagination
+                      :model-value="warehouses?.current_page || 1"
+                      :length="warehouses?.last_page || 1"
+                      @update:model-value="goToPage"
+                    />
+      </div>
+                </template>
+              </VDataTableServer>
+            </VCardText>
+    </DsTableCard>
   </div>
 </template>
 

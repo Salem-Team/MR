@@ -6,6 +6,7 @@ import { Head, router } from '@inertiajs/vue3'
 import { usePermission } from '@/composables/usePermission'
 import { useDialog } from '@/composables/useDialog'
 import InventoryPagination from '@/components/inventory/InventoryPagination.vue'
+import DsTableCard from '@/components/DsTableCard.vue'
 
 type StockStatus = 'available' | 'partial' | 'unavailable'
 type CategoryRow = { name: string; count: number }
@@ -52,6 +53,10 @@ const { showConfirmDelete } = useDialog()
 const canCreateItem = computed(() => hasAnyPermission(['warehouses.items.create', 'inventory.items.create']))
 const canEditItem = computed(() => hasAnyPermission(['warehouses.items.edit', 'inventory.items.edit']))
 const canDeleteItem = computed(() => hasAnyPermission(['warehouses.items.delete', 'inventory.items.delete']))
+
+const canCreateAsset = computed(() => hasPermission('assets.main.create'))
+const canEditAsset = computed(() => hasPermission('assets.main.edit'))
+const canDeleteAsset = computed(() => hasPermission('assets.main.delete'))
 
 const activeTab = ref(props.activeTab || 'inventory')
 const search = ref(props.filters?.search || '')
@@ -134,8 +139,6 @@ const kpiCards = computed(() => [
   { key: 'unavailable', title: 'أصناف غير متوفرة', value: props.inventoryStats.out_of_stock },
 ])
 
-const panelFiltersCount = computed(() => (activeTab.value === 'assets' ? assetStatusFilter.value : categoryFilter.value) ? 1 : 0)
-const showFilters = ref(panelFiltersCount.value > 0)
 
 const perPageItems = [
   { title: '10 صفوف', value: 10 },
@@ -318,6 +321,17 @@ function getConditionLabel(condition: string) {
   }
   return labels[condition] || condition
 }
+
+const itemChips = computed(() => [
+  String(search.value || '').trim() && { label: `بحث: ${search.value}`, search: true, clear: () => { search.value = ''; applyInventoryFilters(1) } },
+  categoryFilter.value && { label: `التصنيف: ${categoryFilter.value}`, clear: () => { categoryFilter.value = ''; applyInventoryFilters(1) } },
+  stockStatusFilter.value && { label: `الحالة: ${stockMeta[stockStatusFilter.value as StockStatus]?.title}`, clear: clearStockStatusFilter },
+].filter(Boolean) as Array<{ label: string; clear: () => void; search?: boolean }>)
+
+const assetChips = computed(() => [
+  String(assetSearch.value || '').trim() && { label: `بحث: ${assetSearch.value}`, search: true, clear: () => { assetSearch.value = ''; applyAssetFilters(1) } },
+  assetStatusFilter.value && { label: `حالة الأصل: ${getStatusLabel(assetStatusFilter.value)}`, clear: () => { assetStatusFilter.value = ''; applyAssetFilters(1) } },
+].filter(Boolean) as Array<{ label: string; clear: () => void; search?: boolean }>)
 </script>
 
 <template>
@@ -370,7 +384,7 @@ function getConditionLabel(condition: string) {
               صفحة الأصول
             </VBtn>
             <VBtn
-              v-if="canCreateItem"
+              v-if="canCreateAsset"
               color="white"
               class="header-btn"
               prepend-icon="tabler-plus"
@@ -402,239 +416,210 @@ function getConditionLabel(condition: string) {
     </VTabs>
 
     <template v-if="activeTab === 'inventory'">
-      <VCard class="items-table-card">
-        <div class="inv-toolbar items-table-card__tools d-flex flex-wrap align-center gap-3 pa-3">
-          <div class="d-flex align-center gap-2 me-auto">
-            <VIcon icon="tabler-table" color="primary" />
-            <h2 class="text-h6 font-weight-bold mb-0">
-              قائمة الأصناف
-            </h2>
-          </div>
-          <VTextField
-            v-model="search"
-            placeholder="بحث في الأصناف..."
-            aria-label="بحث في الأصناف"
-            prepend-inner-icon="tabler-search"
-            hide-details
-            density="compact"
-            variant="outlined"
-            rounded="lg"
-            class="inv-toolbar__search"
-            clearable
-            @update:model-value="searchSoon"
-            @keyup.enter="applyInventoryFilters(1)"
-          />
-
-          <VBadge :model-value="panelFiltersCount > 0" :content="panelFiltersCount" color="error">
-            <VBtn
-              variant="tonal"
-              color="secondary"
-              prepend-icon="tabler-filter"
-              :aria-expanded="showFilters"
-              aria-controls="items-filter-panel"
-              @click="showFilters = !showFilters"
-            >
-              فلاتر
-            </VBtn>
-          </VBadge>
-        </div>
-        <VDivider />
-        <div v-show="showFilters" id="items-filter-panel" class="items-table-card__tools">
-          <div class="d-flex flex-wrap align-center gap-3 pa-3">
-            <VSelect
-              v-model="categoryFilter"
-              :items="categoryOptions"
-              aria-label="التصنيف"
-              hide-details
-              density="compact"
-              variant="outlined"
-              rounded="lg"
-              style="max-inline-size: 240px; min-inline-size: 180px"
-              @update:model-value="applyInventoryFilters(1)"
-            />
-          </div>
-          <VDivider />
-        </div>
-        <div v-if="hasInventoryItemsFilters" class="items-table-card__tools d-flex flex-wrap align-center gap-2 ma-3 pa-2 border border-dashed rounded-lg">
-          <span class="text-caption font-weight-bold">الفلاتر المطبقة:</span>
-          <VChip v-if="String(search || '').trim()" size="small" closable color="primary" variant="tonal" prepend-icon="tabler-search" @click:close="search = ''; applyInventoryFilters(1)">
-            بحث: {{ search }}
-          </VChip>
-          <VChip v-if="categoryFilter" size="small" closable color="primary" variant="tonal" prepend-icon="tabler-category" @click:close="categoryFilter = ''; applyInventoryFilters(1)">
-            التصنيف: {{ categoryFilter }}
-          </VChip>
-          <VChip v-if="stockStatusFilter" size="small" closable color="primary" variant="tonal" prepend-icon="tabler-filter" @click:close="clearStockStatusFilter">
-            الحالة: {{ stockMeta[stockStatusFilter as StockStatus]?.title }}
-          </VChip>
-          <VBtn variant="text" color="secondary" size="small" prepend-icon="tabler-filter-off" @click="resetInventoryItemsFilters">
-            مسح
-          </VBtn>
-        </div>
-        <div class="inv-toolbar items-table-card__tools d-flex flex-wrap align-center gap-2 pa-3">
-          <VChip
-            v-for="card in kpiCards"
-            :key="card.key || 'total'"
-            color="primary"
-            role="button"
-            :variant="(card.key ? stockStatusFilter === card.key : !stockStatusFilter) ? 'flat' : 'outlined'"
-            :prepend-icon="(card.key ? stockStatusFilter === card.key : !stockStatusFilter) ? 'tabler-check' : undefined"
-            :aria-pressed="(card.key ? stockStatusFilter === card.key : !stockStatusFilter)"
-            @click="card.key ? selectStockStatus(card.key) : clearStockStatusFilter()"
-          >
-            {{ card.title }} ({{ nf.format(card.value) }})
-          </VChip>
-        </div>
-        <VDivider />
-        <VCardText class="pa-4 pb-2">
-              <VDataTableServer v-mobile-cards
-                :headers="inventoryHeaders"
-                :items="inventoryItems?.data || []"
-                :items-length="inventoryItems?.total || 0"
-                :page="inventoryItems?.current_page || 1"
-                :items-per-page="inventoryItems?.per_page || itemsPerPage"
-                item-value="id"
-                class="items-table text-no-wrap"
-                dir="rtl"
-              >
-                <template #item.index="{ index }">
-                  <span class="text-medium-emphasis">{{ rowIndex(index) }}</span>
-                </template>
-
-                <template #item.code="{ item }">
-                  <span class="font-weight-medium text-medium-emphasis">{{ item.code }}</span>
-                </template>
-
-                <template #item.name="{ item }">
-                  <div class="d-flex align-center gap-3 py-1">
-                    <VAvatar
-                      v-if="item.image"
-                      size="40"
-                      rounded="lg"
-                      :image="item.image"
-                    />
-                    <VAvatar
-                      v-else
-                      size="40"
-                      rounded="lg"
-                      color="secondary"
-                      variant="tonal"
+      <DsTableCard
+      title="قائمة الأصناف"
+      class="items-table-card"
+      :chips="itemChips"
+      @reset="resetInventoryItemsFilters"
+      body-class="pa-0"
+    >
+      <template #search>
+        <VTextField
+          v-model="search"
+          placeholder="بحث في الأصناف..."
+          aria-label="بحث في الأصناف"
+          prepend-inner-icon="tabler-search"
+          hide-details
+          density="compact"
+          variant="outlined"
+          rounded="lg"
+          class="inv-toolbar__search"
+          clearable
+          @update:model-value="searchSoon"
+          @keyup.enter="applyInventoryFilters(1)"
+        />
+      </template>
+      <template #filters>
+        <VSelect
+          v-model="categoryFilter"
+          :items="categoryOptions"
+          aria-label="التصنيف"
+          hide-details
+          density="compact"
+          variant="outlined"
+          rounded="lg"
+          style="max-inline-size: 240px; min-inline-size: 180px"
+          @update:model-value="applyInventoryFilters(1)"
+        />
+      </template>
+              <div class="inv-toolbar items-table-card__tools d-flex flex-wrap align-center gap-2 pa-3">
+                <VChip
+                  v-for="card in kpiCards"
+                  :key="card.key || 'total'"
+                  color="primary"
+                  role="button"
+                  :variant="(card.key ? stockStatusFilter === card.key : !stockStatusFilter) ? 'flat' : 'outlined'"
+                  :prepend-icon="(card.key ? stockStatusFilter === card.key : !stockStatusFilter) ? 'tabler-check' : undefined"
+                  :aria-pressed="(card.key ? stockStatusFilter === card.key : !stockStatusFilter)"
+                  @click="card.key ? selectStockStatus(card.key) : clearStockStatusFilter()"
+                >
+                  {{ card.title }} ({{ nf.format(card.value) }})
+                </VChip>
+              </div>
+              <VDivider />
+              <VCardText class="pa-4 pb-2">
+                    <VDataTableServer v-mobile-cards
+                      :headers="inventoryHeaders"
+                      :items="inventoryItems?.data || []"
+                      :items-length="inventoryItems?.total || 0"
+                      :page="inventoryItems?.current_page || 1"
+                      :items-per-page="inventoryItems?.per_page || itemsPerPage"
+                      item-value="id"
+                      class="items-table text-no-wrap"
+                      dir="rtl"
                     >
-                      <VIcon icon="tabler-package" size="20" />
-                    </VAvatar>
-                    <span class="text-body-2 font-weight-medium">{{ item.name }}</span>
-                  </div>
-                </template>
+                      <template #item.index="{ index }">
+                        <span class="text-medium-emphasis">{{ rowIndex(index) }}</span>
+                      </template>
 
-                <template #item.category="{ item }">
-                  <span class="text-body-2">{{ item.category || '—' }}</span>
-                </template>
+                      <template #item.code="{ item }">
+                        <span class="font-weight-medium text-medium-emphasis">{{ item.code }}</span>
+                      </template>
 
-                <template #item.unit="{ item }">
-                  <span class="text-body-2">{{ item.unit || '—' }}</span>
-                </template>
+                      <template #item.name="{ item }">
+                        <div class="d-flex align-center gap-3 py-1">
+                          <VAvatar
+                            v-if="item.image"
+                            size="40"
+                            rounded="lg"
+                            :image="item.image"
+                          />
+                          <VAvatar
+                            v-else
+                            size="40"
+                            rounded="lg"
+                            color="secondary"
+                            variant="tonal"
+                          >
+                            <VIcon icon="tabler-package" size="20" />
+                          </VAvatar>
+                          <span class="text-body-2 font-weight-medium">{{ item.name }}</span>
+                        </div>
+                      </template>
 
-                <template #item.warehouse="{ item }">
-                  <span class="text-body-2" :class="{ 'text-warning': !item.warehouse }">{{ item.warehouse ?? 'غير محدد' }}</span>
-                </template>
+                      <template #item.category="{ item }">
+                        <span class="text-body-2">{{ item.category || '—' }}</span>
+                      </template>
 
-                <template #item.quantity="{ item }">
-                  <span class="text-body-2 font-weight-medium">{{ nf.format(item.quantity ?? 0) }}</span>
-                  <div v-if="item.reserved > 0" class="text-caption text-medium-emphasis">محجوز {{ nf.format(item.reserved) }}</div>
-                </template>
+                      <template #item.unit="{ item }">
+                        <span class="text-body-2">{{ item.unit || '—' }}</span>
+                      </template>
 
-                <template #item.min_level="{ item }">
-                  <span class="text-body-2 text-medium-emphasis">
-                    {{ item.min_level != null ? nf.format(item.min_level) : '—' }}
-                  </span>
-                </template>
+                      <template #item.warehouse="{ item }">
+                        <span class="text-body-2" :class="{ 'text-warning': !item.warehouse }">{{ item.warehouse ?? 'غير محدد' }}</span>
+                      </template>
 
-                <template #item.stock_status="{ item }">
-                  <VChip
-                    :color="stockMeta[item.stock_status as StockStatus]?.color || 'secondary'"
-                    :prepend-icon="stockMeta[item.stock_status as StockStatus]?.icon"
-                    size="small"
-                    variant="tonal"
-                    label
-                  >
-                    {{ stockMeta[item.stock_status as StockStatus]?.title || item.stock_status }}
-                  </VChip>
-                </template>
+                      <template #item.quantity="{ item }">
+                        <span class="text-body-2 font-weight-medium">{{ nf.format(item.quantity ?? 0) }}</span>
+                        <div v-if="item.reserved > 0" class="text-caption text-medium-emphasis">محجوز {{ nf.format(item.reserved) }}</div>
+                      </template>
 
-                <template #item.actions="{ item }">
-                  <div class="d-flex align-center justify-center gap-1">
-                    <VBtn
-                      icon
-                      size="small"
-                      variant="text"
-                      color="secondary"
-                      aria-label="عرض"
-                      @click="router.visit(`/inventory/items/${item.id}`)"
-                    >
-                      <VIcon icon="tabler-eye" size="20" />
-                    </VBtn>
-                    <VBtn
-                      v-if="canEditItem"
-                      icon
-                      size="small"
-                      variant="text"
-                      color="secondary"
-                      aria-label="تعديل"
-                      @click="router.visit(`/inventory/items/${item.id}/edit`)"
-                    >
-                      <VIcon icon="tabler-edit" size="20" />
-                    </VBtn>
-                    <VBtn
-                      v-if="canDeleteItem"
-                      icon
-                      size="small"
-                      variant="text"
-                      color="error"
-                      aria-label="حذف"
-                      @click="deleteInventoryItem(item.id)"
-                    >
-                      <VIcon icon="tabler-trash" size="20" />
-                    </VBtn>
-                  </div>
-                </template>
+                      <template #item.min_level="{ item }">
+                        <span class="text-body-2 text-medium-emphasis">
+                          {{ item.min_level != null ? nf.format(item.min_level) : '—' }}
+                        </span>
+                      </template>
 
-                <template #no-data>
-                  <DsEmptyState
-                    compact
-                    title="لا توجد أصناف"
-                    :description="emptyInventoryItemsDescription"
-                    icon="tabler-package"
-                  >
-                    <VBtn
-                      v-if="hasInventoryItemsFilters"
-                      variant="tonal"
-                      color="secondary"
-                      @click="resetInventoryItemsFilters"
-                    >
-                      مسح المرشحات
-                    </VBtn>
-                    <VBtn
-                      v-else-if="canCreateItem"
-                      color="grey-darken-4"
-                      prepend-icon="tabler-plus"
-                      @click="router.visit('/inventory/items/create')"
-                    >
-                      إضافة صنف
-                    </VBtn>
-                  </DsEmptyState>
-                </template>
+                      <template #item.stock_status="{ item }">
+                        <VChip
+                          :color="stockMeta[item.stock_status as StockStatus]?.color || 'secondary'"
+                          :prepend-icon="stockMeta[item.stock_status as StockStatus]?.icon"
+                          size="small"
+                          variant="tonal"
+                          label
+                        >
+                          {{ stockMeta[item.stock_status as StockStatus]?.title || item.stock_status }}
+                        </VChip>
+                      </template>
 
-                <template #bottom>
-                  <div class="d-flex justify-center pa-4 pt-2">
-<InventoryPagination
-                        :model-value="inventoryItems?.current_page || 1"
-                        :length="inventoryItems?.last_page || 1"
-                        @update:model-value="(p: number) => applyInventoryFilters(p)"
-                      />
-</div>
-                </template>
-              </VDataTableServer>
-            </VCardText>
-      </VCard>
+                      <template #item.actions="{ item }">
+                        <div class="d-flex align-center justify-center gap-1">
+                          <VBtn
+                            class="rounded-lg"
+                            icon
+                            size="small"
+                            variant="tonal"
+                            color="primary"
+                            aria-label="عرض"
+                            @click="router.visit(`/inventory/items/${item.id}`)"
+                          >
+                            <VIcon icon="tabler-eye" size="20" />
+                          </VBtn>
+                          <VBtn
+                            class="rounded-lg"
+                            v-if="canEditItem"
+                            icon
+                            size="small"
+                            variant="tonal"
+                            color="info"
+                            aria-label="تعديل"
+                            @click="router.visit(`/inventory/items/${item.id}/edit`)"
+                          >
+                            <VIcon icon="tabler-edit" size="20" />
+                          </VBtn>
+                          <VBtn
+                            class="rounded-lg"
+                            v-if="canDeleteItem"
+                            icon
+                            size="small"
+                            variant="tonal"
+                            color="error"
+                            aria-label="حذف"
+                            @click="deleteInventoryItem(item.id)"
+                          >
+                            <VIcon icon="tabler-trash" size="20" />
+                          </VBtn>
+                        </div>
+                      </template>
+
+                      <template #no-data>
+                        <DsEmptyState
+                          compact
+                          title="لا توجد أصناف"
+                          :description="emptyInventoryItemsDescription"
+                          icon="tabler-package"
+                        >
+                          <VBtn
+                            v-if="hasInventoryItemsFilters"
+                            variant="tonal"
+                            color="secondary"
+                            @click="resetInventoryItemsFilters"
+                          >
+                            مسح المرشحات
+                          </VBtn>
+                          <VBtn
+                            v-else-if="canCreateItem"
+                            color="grey-darken-4"
+                            prepend-icon="tabler-plus"
+                            @click="router.visit('/inventory/items/create')"
+                          >
+                            إضافة صنف
+                          </VBtn>
+                        </DsEmptyState>
+                      </template>
+
+                      <template #bottom>
+                        <div class="d-flex justify-center pa-4 pt-2">
+      <InventoryPagination
+                              :model-value="inventoryItems?.current_page || 1"
+                              :length="inventoryItems?.last_page || 1"
+                              @update:model-value="(p: number) => applyInventoryFilters(p)"
+                            />
+      </div>
+                      </template>
+                    </VDataTableServer>
+                  </VCardText>
+    </DsTableCard>
     </template>
 
     <!-- تبويب الأصول (موجود مسبقاً) -->
@@ -696,190 +681,166 @@ function getConditionLabel(condition: string) {
         </VCol>
       </VRow>
 
-      <VCard>
-        <div class="inv-toolbar d-flex flex-wrap align-center gap-3 pa-3">
-          <div class="d-flex align-center gap-2 me-auto">
-            <VIcon icon="tabler-table" color="primary" />
-            <h2 class="text-h6 font-weight-bold mb-0">
-              قائمة الأصول
-            </h2>
-          </div>
-          <AppTextField
-            v-model="assetSearch"
-            placeholder="ابحث عن أصل، رقم تسلسلي، موقع..."
-            aria-label="بحث في الأصول"
-            prepend-inner-icon="tabler-search"
-            density="compact"
-            hide-details
-            class="inv-toolbar__search"
-            @keyup.enter="applyAssetFilters(1)"
-          />
-
-          <VBadge :model-value="panelFiltersCount > 0" :content="panelFiltersCount" color="error">
-            <VBtn
-              variant="tonal"
-              color="secondary"
-              prepend-icon="tabler-filter"
-              :aria-expanded="showFilters"
-              aria-controls="assets-filter-panel"
-              @click="showFilters = !showFilters"
-            >
-              فلاتر
-            </VBtn>
-          </VBadge>
-        </div>
-        <VDivider />
-        <div v-show="showFilters" id="assets-filter-panel">
-          <div class="d-flex flex-wrap align-center gap-3 pa-3">
-            <AppSelect
-              v-model="assetStatusFilter"
-              :items="assetStatusOptions"
-              aria-label="حالة الأصل"
-              placeholder="حالة الأصل"
-              density="compact"
-              hide-details
-              style="max-inline-size: 240px; min-inline-size: 160px"
-              @update:model-value="applyAssetFilters(1)"
-            />
-          </div>
-          <VDivider />
-        </div>
-        <div v-if="hasInventoryAssetsFilters" class="d-flex flex-wrap align-center gap-2 ma-3 pa-2 border border-dashed rounded-lg">
-          <span class="text-caption font-weight-bold">الفلاتر المطبقة:</span>
-          <VChip v-if="String(assetSearch || '').trim()" size="small" closable color="primary" variant="tonal" prepend-icon="tabler-search" @click:close="assetSearch = ''; applyAssetFilters(1)">
-            بحث: {{ assetSearch }}
-          </VChip>
-          <VChip v-if="assetStatusFilter" size="small" closable color="primary" variant="tonal" prepend-icon="tabler-filter" @click:close="assetStatusFilter = ''; applyAssetFilters(1)">
-            حالة الأصل: {{ getStatusLabel(assetStatusFilter) }}
-          </VChip>
-        </div>
-        <VCardText>
-          <VDataTableServer v-mobile-cards
-            :headers="assetHeaders"
-            :items="assets?.data || []"
-            :items-length="assets?.total || 0"
-            :page="assets?.current_page || 1"
-            :items-per-page="assets?.per_page || itemsPerPage"
-            item-value="id"
-            class="text-no-wrap"
-            dir="rtl"
-          >
-            <template #item.asset_tag="{ item }: { item: any }">
-              <VChip size="small" color="primary" variant="tonal" class="font-weight-medium">
-                {{ item.asset_tag }}
-              </VChip>
-            </template>
-
-            <template #item.serial_number="{ item }: { item: any }">
-              <span class="text-body-2 text-medium-emphasis">{{ item.serial_number || '—' }}</span>
-            </template>
-
-            <template #item.inventory_item="{ item }: { item: any }">
-              <div v-if="item.inventory_item" class="d-flex align-center gap-2">
-                <VAvatar
-                  v-if="item.inventory_item.image"
-                  size="32"
-                  rounded="lg"
-                  :image="item.inventory_item.image"
-                />
-                <VAvatar v-else size="32" rounded="lg" color="secondary" variant="tonal">
-                  <VIcon icon="tabler-package" size="16" />
-                </VAvatar>
-                <div>
-                  <div class="text-body-2 font-weight-medium">{{ item.inventory_item.name }}</div>
-                  <div class="text-caption text-medium-emphasis">{{ item.inventory_item.category }}</div>
-                </div>
-              </div>
-              <span v-else class="text-body-2">—</span>
-            </template>
-
-            <template #item.condition="{ item }: { item: any }">
-              <VChip :color="getConditionColor(item.condition)" size="small" variant="tonal">
-                {{ getConditionLabel(item.condition) }}
-              </VChip>
-            </template>
-
-            <template #item.status="{ item }: { item: any }">
-              <VChip :color="getStatusColor(item.status)" size="small" variant="tonal">
-                {{ getStatusLabel(item.status) }}
-              </VChip>
-            </template>
-
-            <template #item.location="{ item }: { item: any }">
-              <span class="text-body-2">{{ item.location || 'غير محدد' }}</span>
-            </template>
-
-            <template #item.assigned_user="{ item }: { item: any }">
-              <span v-if="item.assigned_user" class="text-body-2">{{ item.assigned_user.name }}</span>
-              <VChip v-else size="small" color="secondary" variant="tonal">غير معين</VChip>
-            </template>
-
-            <template #item.actions="{ item }: { item: any }">
-              <div class="d-flex gap-1">
-                <VBtn icon size="small" variant="text" @click="router.visit(`/inventory/assets/${item.id}`)">
-                  <VIcon size="20" icon="tabler-eye" />
-                </VBtn>
-                <VBtn
-                  v-if="canEditItem"
-                  icon
-                  size="small"
-                  variant="text"
-                  @click="router.visit(`/inventory/assets/${item.id}/edit`)"
+      <DsTableCard
+      title="قائمة الأصول"
+      :chips="assetChips"
+      @reset="resetInventoryAssetsFilters"
+      body-class="pa-0"
+    >
+      <template #search>
+        <AppTextField
+          v-model="assetSearch"
+          placeholder="ابحث عن أصل، رقم تسلسلي، موقع..."
+          aria-label="بحث في الأصول"
+          prepend-inner-icon="tabler-search"
+          density="compact"
+          hide-details
+          class="inv-toolbar__search"
+          @keyup.enter="applyAssetFilters(1)"
+        />
+      </template>
+      <template #filters>
+        <AppSelect
+          v-model="assetStatusFilter"
+          :items="assetStatusOptions"
+          aria-label="حالة الأصل"
+          placeholder="حالة الأصل"
+          density="compact"
+          hide-details
+          style="max-inline-size: 240px; min-inline-size: 160px"
+          @update:model-value="applyAssetFilters(1)"
+        />
+      </template>
+              <VCardText>
+                <VDataTableServer v-mobile-cards
+                  :headers="assetHeaders"
+                  :items="assets?.data || []"
+                  :items-length="assets?.total || 0"
+                  :page="assets?.current_page || 1"
+                  :items-per-page="assets?.per_page || itemsPerPage"
+                  item-value="id"
+                  class="text-no-wrap"
+                  dir="rtl"
                 >
-                  <VIcon size="20" icon="tabler-edit" />
-                </VBtn>
-                <VBtn
-                  v-if="canDeleteItem"
-                  icon
-                  size="small"
-                  color="error"
-                  variant="text"
-                  @click="deleteAsset(item.id)"
-                >
-                  <VIcon size="20" icon="tabler-trash" />
-                </VBtn>
-              </div>
-            </template>
+                  <template #item.asset_tag="{ item }: { item: any }">
+                    <VChip size="small" color="primary" variant="tonal" class="font-weight-medium">
+                      {{ item.asset_tag }}
+                    </VChip>
+                  </template>
 
-            <template #no-data>
-              <DsEmptyState
-                compact
-                title="لا توجد أصول"
-                :description="emptyInventoryAssetsDescription"
-                icon="tabler-device-desktop"
-              >
-                <VBtn
-                  v-if="hasInventoryAssetsFilters"
-                  variant="tonal"
-                  color="secondary"
-                  @click="resetInventoryAssetsFilters"
-                >
-                  مسح المرشحات
-                </VBtn>
-                <VBtn
-                  v-else
-                  color="secondary"
-                  variant="tonal"
-                  prepend-icon="tabler-external-link"
-                  @click="router.visit('/assets')"
-                >
-                  فتح صفحة الأصول
-                </VBtn>
-              </DsEmptyState>
-            </template>
+                  <template #item.serial_number="{ item }: { item: any }">
+                    <span class="text-body-2 text-medium-emphasis">{{ item.serial_number || '—' }}</span>
+                  </template>
 
-            <template #bottom>
-              <div class="d-flex justify-center pa-4 pt-2">
-<InventoryPagination
-                    :model-value="assets?.current_page || 1"
-                    :length="assets?.last_page || 1"
-                    @update:model-value="(p: number) => applyAssetFilters(p)"
-                  />
-</div>
-            </template>
-          </VDataTableServer>
-        </VCardText>
-      </VCard>
+                  <template #item.inventory_item="{ item }: { item: any }">
+                    <div v-if="item.inventory_item" class="d-flex align-center gap-2">
+                      <VAvatar
+                        v-if="item.inventory_item.image"
+                        size="32"
+                        rounded="lg"
+                        :image="item.inventory_item.image"
+                      />
+                      <VAvatar v-else size="32" rounded="lg" color="secondary" variant="tonal">
+                        <VIcon icon="tabler-package" size="16" />
+                      </VAvatar>
+                      <div>
+                        <div class="text-body-2 font-weight-medium">{{ item.inventory_item.name }}</div>
+                        <div class="text-caption text-medium-emphasis">{{ item.inventory_item.category }}</div>
+                      </div>
+                    </div>
+                    <span v-else class="text-body-2">—</span>
+                  </template>
+
+                  <template #item.condition="{ item }: { item: any }">
+                    <VChip :color="getConditionColor(item.condition)" size="small" variant="tonal">
+                      {{ getConditionLabel(item.condition) }}
+                    </VChip>
+                  </template>
+
+                  <template #item.status="{ item }: { item: any }">
+                    <VChip :color="getStatusColor(item.status)" size="small" variant="tonal">
+                      {{ getStatusLabel(item.status) }}
+                    </VChip>
+                  </template>
+
+                  <template #item.location="{ item }: { item: any }">
+                    <span class="text-body-2">{{ item.location || 'غير محدد' }}</span>
+                  </template>
+
+                  <template #item.assigned_user="{ item }: { item: any }">
+                    <span v-if="item.assigned_user" class="text-body-2">{{ item.assigned_user.name }}</span>
+                    <VChip v-else size="small" color="secondary" variant="tonal">غير معين</VChip>
+                  </template>
+
+                  <template #item.actions="{ item }: { item: any }">
+                    <div class="d-flex gap-1">
+                      <VBtn class="rounded-lg" color="primary" icon size="small" variant="tonal" @click="router.visit(`/inventory/assets/${item.id}`)">
+                        <VIcon size="20" icon="tabler-eye" />
+                      </VBtn>
+                      <VBtn
+                        class="rounded-lg"
+                        color="info"
+                        v-if="canEditAsset"
+                        icon
+                        size="small"
+                        variant="tonal"
+                        @click="router.visit(`/inventory/assets/${item.id}/edit`)"
+                      >
+                        <VIcon size="20" icon="tabler-edit" />
+                      </VBtn>
+                      <VBtn
+                        class="rounded-lg"
+                        v-if="canDeleteAsset"
+                        icon
+                        size="small"
+                        color="error"
+                        variant="tonal"
+                        @click="deleteAsset(item.id)"
+                      >
+                        <VIcon size="20" icon="tabler-trash" />
+                      </VBtn>
+                    </div>
+                  </template>
+
+                  <template #no-data>
+                    <DsEmptyState
+                      compact
+                      title="لا توجد أصول"
+                      :description="emptyInventoryAssetsDescription"
+                      icon="tabler-device-desktop"
+                    >
+                      <VBtn
+                        v-if="hasInventoryAssetsFilters"
+                        variant="tonal"
+                        color="secondary"
+                        @click="resetInventoryAssetsFilters"
+                      >
+                        مسح المرشحات
+                      </VBtn>
+                      <VBtn
+                        v-else
+                        color="secondary"
+                        variant="tonal"
+                        prepend-icon="tabler-external-link"
+                        @click="router.visit('/assets')"
+                      >
+                        فتح صفحة الأصول
+                      </VBtn>
+                    </DsEmptyState>
+                  </template>
+
+                  <template #bottom>
+                    <div class="d-flex justify-center pa-4 pt-2">
+      <InventoryPagination
+                          :model-value="assets?.current_page || 1"
+                          :length="assets?.last_page || 1"
+                          @update:model-value="(p: number) => applyAssetFilters(p)"
+                        />
+      </div>
+                  </template>
+                </VDataTableServer>
+              </VCardText>
+    </DsTableCard>
     </template>
   </div>
 </template>

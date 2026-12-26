@@ -8,6 +8,10 @@ import { useDialog } from '@/composables/useDialog'
 import AddContractMenu from '@/components/AddContractMenu.vue'
 import CrmPagination from '@/components/crm/CrmPagination.vue'
 import { type ListExportFormat, goListExport } from '@/utils/listExport'
+import { usePermission } from '@/composables/usePermission'
+import DsTableCard from '@/components/DsTableCard.vue'
+
+const { hasPermission } = usePermission()
 
 const props = defineProps<{
   contracts: any
@@ -265,6 +269,11 @@ const emptyContractsDescription = computed(() =>
     ? 'لا توجد عقود تطابق البحث أو حالة التصفية. جرّب مسح المرشحات أو توسيع المعايير.'
     : 'لا توجد عقود مسجّلة بعد. أنشئ أول عقد لمتابعة الموضوع والقيمة والمدة والحالة.',
 )
+
+const filterChips = computed(() => [
+  String(search.value || '').trim() && { label: `بحث: ${search.value}`, search: true, clear: () => { search.value = '' } },
+  selectedStatus.value && { label: `الحالة: ${statusOptions.value.find(i => i.value === selectedStatus.value)?.title ?? selectedStatus.value}`, clear: () => { selectedStatus.value = '' } },
+].filter(Boolean) as Array<{ label: string; clear: () => void; search?: boolean }>)
 </script>
 
 <template>
@@ -274,7 +283,7 @@ const emptyContractsDescription = computed(() =>
     <!-- Header Card -->
     <AppPageHeader title="إدارة العقود" icon="tabler-signature">
       <template #actions>
-        <VMenu v-if="!is3d" transition="scale-transition">
+        <VMenu v-if="!is3d && hasPermission('work.contracts.export')" transition="scale-transition">
           <template #activator="{ props: menuProps }">
             <VBtn
               v-bind="menuProps"
@@ -347,49 +356,48 @@ const emptyContractsDescription = computed(() =>
     </VRow>
 
     <!-- Advanced Table Card -->
-    <VCard class="glass-card shadow-lg overflow-hidden border-0">
-      <!-- Table Filter Header -->
-      <div class="table-filter-header pa-6">
-        <VRow align="center">
-          <VCol cols="12" md="6">
-            <VTextField
-              v-model="search"
-              placeholder="البحث برقم العقد، الموضوع، أو اسم العميل..."
-              variant="outlined"
-              class="premium-input-search"
-              hide-details
-              clearable
-              prepend-inner-icon="tabler-search"
-            />
-          </VCol>
-          <VCol cols="12" md="4" lg="3">
-            <VSelect
-              v-model="selectedStatus"
-              :items="statusOptions"
-              label="تصفية حسب الحالة"
-              variant="outlined"
-              hide-details
-              class="premium-input-search"
-            />
-          </VCol>
-          <VSpacer />
-          <VCol cols="auto" class="d-flex align-center gap-3">
-            <span class="text-caption opacity-60 font-weight-bold">عرض:</span>
-            <VSelect
-              :model-value="itemsPerPage"
-              :items="perPageItems"
-              variant="plain"
-              density="compact"
-              hide-details
-              class="page-size-selector col-min-60"
-              @update:model-value="updatePerPage"
-            />
-          </VCol>
-        </VRow>
-      </div>
-
-      <VDivider class="opacity-10" />
-
+    <DsTableCard
+      title="قائمة العقود"
+      class="glass-card"
+      :chips="filterChips"
+      @reset="resetContractsFilters"
+      body-class="pa-0"
+    >
+      <template #search>
+        <VTextField
+          v-model="search"
+          placeholder="البحث برقم العقد، الموضوع، أو اسم العميل..."
+          variant="outlined"
+          class="premium-input-search"
+          hide-details
+          clearable
+          prepend-inner-icon="tabler-search"
+        />
+      </template>
+      <template #tools>
+        <div class="d-flex align-center gap-2">
+          <span class="text-caption opacity-60 font-weight-bold">عرض:</span>
+          <VSelect
+            :model-value="itemsPerPage"
+            :items="perPageItems"
+            variant="plain"
+            density="compact"
+            hide-details
+            class="page-size-selector col-min-60"
+            @update:model-value="updatePerPage"
+          />
+        </div>
+      </template>
+      <template #filters>
+        <VSelect
+          v-model="selectedStatus"
+          :items="statusOptions"
+          label="تصفية حسب الحالة"
+          variant="outlined"
+          hide-details
+          class="premium-input-search" style="max-inline-size: 260px"
+        />
+      </template>
       <div
         v-if="showMobileCards"
         class="pa-4"
@@ -606,9 +614,10 @@ const emptyContractsDescription = computed(() =>
             <VTooltip text="عرض التفاصيل" location="top">
               <template #activator="{ props: tooltipProps }">
                 <VBtn
+                  class="rounded-lg"
                   v-bind="tooltipProps"
                   icon
-                  variant="text"
+                  variant="tonal"
                   color="primary"
                   size="small"
                   @click="router.visit(showUrl(getContract(row).id))"
@@ -621,9 +630,10 @@ const emptyContractsDescription = computed(() =>
             <VTooltip v-if="can?.boq_document && documentTitle(getContract(row).execution_type)" :text="documentTitle(getContract(row).execution_type)" location="top">
               <template #activator="{ props: tooltipProps }">
                 <VBtn
+                  class="rounded-lg"
                   v-bind="tooltipProps"
                   icon
-                  variant="text"
+                  variant="tonal"
                   color="secondary"
                   size="small"
                   :aria-label="documentTitle(getContract(row).execution_type)"
@@ -637,9 +647,10 @@ const emptyContractsDescription = computed(() =>
             <VTooltip v-if="canEdit && !isLocked(getContract(row).status)" text="تعديل العقد" location="top">
               <template #activator="{ props: tooltipProps }">
                 <VBtn
+                  class="rounded-lg"
                   v-bind="tooltipProps"
                   icon
-                  variant="text"
+                  variant="tonal"
                   color="info"
                   size="small"
                   @click="router.visit(editUrl(getContract(row).id))"
@@ -652,9 +663,10 @@ const emptyContractsDescription = computed(() =>
             <VTooltip v-if="canDelete && !isLocked(getContract(row).status)" text="حذف" location="top">
               <template #activator="{ props: tooltipProps }">
                 <VBtn
+                  class="rounded-lg"
                   v-bind="tooltipProps"
                   icon
-                  variant="text"
+                  variant="tonal"
                   color="error"
                   size="small"
                   @click="deleteContract(getContract(row).id)"
@@ -698,7 +710,7 @@ const emptyContractsDescription = computed(() =>
           </div>
         </template>
       </VDataTableServer>
-    </VCard>
+    </DsTableCard>
   </div>
 </template>
 

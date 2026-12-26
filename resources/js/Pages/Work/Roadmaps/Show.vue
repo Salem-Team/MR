@@ -5,6 +5,7 @@ import FormFeedbackSummary from '@/components/FormFeedbackSummary.vue'
 import DsEmptyState from '@/components/ds/DsEmptyState.vue'
 import { useDialog } from '@/composables/useDialog'
 import { usePermission } from '@/composables/usePermission'
+import AppPageHeader from '@/components/AppPageHeader.vue'
 
 const props = defineProps<{
   roadmap: {
@@ -277,88 +278,48 @@ definePage({
 
   <div class="show-page-layout roadmap-show-page" dir="rtl">
     <div class="page-header-wrapper mb-4 mb-md-5">
-      <VCard class="page-header hero-card roadmap-show-hero" variant="flat">
-        <VCardText class="pa-5 pa-sm-6">
-          <div class="d-flex flex-column flex-md-row align-stretch align-md-center justify-space-between gap-4">
-            <div class="d-flex align-center gap-4 min-width-0 flex-grow-1">
-              <div class="header-icon-box flex-shrink-0">
-                <VIcon icon="tabler-map-route" size="28" color="white" />
-              </div>
-              <div class="min-width-0">
-                <h1 class="text-h5 text-sm-h4 font-weight-bold mb-2 text-white">
-                  {{ roadmap.name }}
-                </h1>
-                <div class="d-flex flex-wrap align-center gap-2">
-                  <VChip size="small" color="white" variant="flat" class="text-primary font-weight-medium">
-                    {{ roadmap.type_label }}
-                  </VChip>
-                  <VChip
-                    size="small"
-                    :color="getStatusColor(roadmap.status)"
-                    variant="flat"
-                    class="font-weight-medium"
-                  >
-                    {{ roadmap.status_label }}
-                  </VChip>
-                  <span v-if="roadmap.project" class="text-body-2 text-white text-opacity-90">
-                    {{ roadmap.project.name }}
-                  </span>
-                </div>
-              </div>
-            </div>
-            <div class="d-flex flex-wrap align-stretch align-md-center gap-2 flex-shrink-0">
-              <VBtn
-                v-if="hasPermission('work.roadmap.edit')"
-                color="white"
-                class="text-primary"
-                prepend-icon="tabler-plus"
-                @click="openPhaseDialog()"
-              >
-                مرحلة
-              </VBtn>
-              <VBtn
-                v-if="hasPermission('work.roadmap.edit')"
-                color="white"
-                class="text-primary"
-                prepend-icon="tabler-checkbox"
-                @click="openTaskDialog(undefined)"
-              >
-                مهمة
-              </VBtn>
-              <VBtn
-                v-if="hasPermission('work.roadmap.edit')"
-                variant="outlined"
-                color="white"
-                prepend-icon="tabler-edit"
-                @click="router.visit(`/work/roadmap/${roadmap.id}/edit`)"
-              >
-                تعديل
-              </VBtn>
-              <VBtn
-                variant="tonal"
-                color="white"
-                prepend-icon="tabler-arrow-right"
-                @click="router.visit('/work/roadmap')"
-              >
-                القائمة
-              </VBtn>
-            </div>
+      <AppPageHeader :title="roadmap.name" icon="tabler-map-route">
+        <template #meta>
+          <div class="d-flex flex-wrap align-center gap-2 mt-2">
+            <VChip size="small" color="white" variant="flat" class="text-primary font-weight-medium">
+              {{ roadmap.type_label }}
+            </VChip>
+            <VChip size="small" :color="getStatusColor(roadmap.status)" variant="flat" class="font-weight-medium">
+              {{ roadmap.status_label }}
+            </VChip>
+            <span v-if="roadmap.project" class="text-body-2 text-white text-opacity-90">
+              {{ roadmap.project.name }}
+            </span>
           </div>
-          <div class="mt-5 roadmap-hero-progress">
-            <div class="d-flex align-center justify-space-between mb-2">
-              <span class="text-body-2 text-white text-opacity-90">التقدّم الإجمالي (يُحسب تلقائياً من المهام)</span>
-              <span class="text-h6 font-weight-bold text-white">{{ roadmap.progress }}%</span>
-            </div>
-            <VProgressLinear
-              :model-value="roadmap.progress"
-              bg-color="rgba(255,255,255,0.22)"
-              color="white"
-              height="10"
-              rounded
-            />
+        </template>
+        <template #actions>
+          <VBtn v-if="hasPermission('work.roadmap.edit')" variant="flat" color="white" prepend-icon="tabler-plus" @click="openPhaseDialog()">
+            مرحلة
+          </VBtn>
+          <VBtn v-if="hasPermission('work.roadmap.edit')" variant="flat" color="white" prepend-icon="tabler-checkbox" @click="openTaskDialog(undefined)">
+            مهمة
+          </VBtn>
+          <VBtn
+            v-if="hasPermission('work.roadmap.edit')"
+            variant="tonal"
+            color="white"
+            prepend-icon="tabler-edit"
+            @click="router.visit(`/work/roadmap/${roadmap.id}/edit`)"
+          >
+            تعديل
+          </VBtn>
+          <VBtn variant="text" color="white" prepend-icon="tabler-arrow-right" @click="router.visit('/work/roadmap')">
+            القائمة
+          </VBtn>
+        </template>
+        <template #after>
+          <div class="d-flex align-center justify-space-between mb-2">
+            <span class="text-body-2">التقدّم الإجمالي (يُحسب تلقائياً من المهام)</span>
+            <span class="text-h6 font-weight-bold">{{ roadmap.progress }}%</span>
           </div>
-        </VCardText>
-      </VCard>
+          <VProgressLinear :model-value="roadmap.progress" color="primary" height="10" rounded />
+        </template>
+      </AppPageHeader>
     </div>
 
     <VAlert

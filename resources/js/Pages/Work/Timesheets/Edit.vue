@@ -2,6 +2,7 @@
 import { computed } from 'vue'
 import { Head, router, useForm } from '@inertiajs/vue3'
 import FormFeedbackSummary from '@/components/FormFeedbackSummary.vue'
+import AppPageHeader from '@/components/AppPageHeader.vue'
 
 const props = defineProps<{
   timesheet: {
@@ -72,37 +73,16 @@ const goBack = () => router.visit('/work/timesheet')
   <div class="edit-page-layout" dir="rtl">
     <!-- Page Header Hero -->
     <div class="page-header-wrapper">
-      <VCard class="page-header hero-card" variant="flat">
-        <VCardText class="pa-8">
-          <div class="d-flex align-center justify-space-between flex-wrap gap-6">
-            <div class="d-flex align-center gap-5">
-              <div class="header-icon-box">
-                <VIcon icon="tabler-edit" size="32" color="white" />
-              </div>
-              <div>
-                <h1 class="text-h3 font-weight-bold mb-2 text-white">
-                  تعديل سجل الوقت
-                </h1>
-                <p class="text-body-1 mb-0 text-white opacity-80">
-                  تحديث تفاصيل ساعات العمل، المهام، أو حالة السجل المختار.
-                </p>
-              </div>
-            </div>
-            <div class="d-flex gap-3">
-              <VBtn
-                variant="tonal"
-                color="white"
-                size="large"
-                prepend-icon="tabler-arrow-right"
-                class="header-btn"
-                @click="goBack"
-              >
-                العودة للسجلات
-              </VBtn>
-            </div>
-          </div>
-        </VCardText>
-      </VCard>
+      <AppPageHeader title="تعديل سجل الوقت" icon="tabler-edit">
+        <template #meta>
+          <p>تحديث تفاصيل ساعات العمل، المهام، أو حالة السجل المختار.</p>
+        </template>
+        <template #actions>
+          <VBtn variant="text" color="white" prepend-icon="tabler-arrow-right" @click="goBack">
+            العودة للسجلات
+          </VBtn>
+        </template>
+      </AppPageHeader>
     </div>
 
     <VForm @submit.prevent="submit">

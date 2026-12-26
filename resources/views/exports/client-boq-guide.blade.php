@@ -4,8 +4,9 @@
 <meta charset="UTF-8">
 <title>دليل الحسابات للمشروع</title>
 <style>
+    {!! \App\Support\Pdf\PdfExportHelper::fontFaceCssCairo() !!}
     @page { size: A4 landscape; margin: 10mm; }
-    body { font-family: 'DejaVu Sans', 'Segoe UI', Tahoma, Arial, sans-serif; direction: rtl; font-size: 10px; color: #1a1a1a; }
+    body { font-family: 'CairoPdf', 'CairoPdfLatin', 'DejaVu Sans', 'Segoe UI', Tahoma, Arial, sans-serif; direction: rtl; font-size: 10px; color: #1a1a1a; }
     h1 { font-size: 16px; color: {{ branding()->secondaryColor() }}; margin: 0 0 4px; }
     .hdr { margin: 0; } .hdr td { background: {{ branding()->secondaryColor() }}; color: #fff; padding: 8px 14px; border: 0; text-align: right; }
     .hdr td.logo { background: #fff; width: 22%; text-align: center; border-bottom: 4px solid {{ branding()->primaryColor() }}; }

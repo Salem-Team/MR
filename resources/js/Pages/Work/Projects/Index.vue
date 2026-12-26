@@ -1,6 +1,5 @@
 <script setup lang="ts">
 import CrmPagination from '@/components/crm/CrmPagination.vue'
-import MobileFilters from '@/components/MobileFilters.vue'
 import PmSelectionBar from '@/components/work/PmSelectionBar.vue'
 import PmTabs from '@/components/work/PmTabs.vue'
 import ProjectFormDialog from '@/components/work/ProjectFormDialog.vue'
@@ -11,12 +10,12 @@ import { useBreakpoints, useDebounceFn } from '@vueuse/core'
 import { computed, ref, watch } from 'vue'
 import { Head, Link, router } from '@inertiajs/vue3'
 import PmNameCell from '@/components/work/PmNameCell.vue'
-import PmTableToolbar from '@/components/work/PmTableToolbar.vue'
 import { formatDate } from '@/utils/date'
 import { useCrudCan } from '@/composables/useCrudCan'
 import { useDialog } from '@/composables/useDialog'
 import { type ListExportFormat, goListExport } from '@/utils/listExport'
 import { branchColorVars } from '@/utils/branchColors'
+import DsTableCard from '@/components/DsTableCard.vue'
 
 const props = defineProps<{
   projects: any
@@ -305,6 +304,14 @@ const kpiStats = computed(() => [
   { key: 'hold', title: 'متوقف', value: props.stats?.on_hold ?? 0, icon: 'tabler-pause' },
   { key: 'cancelled', title: 'ملغي', value: props.stats?.cancelled ?? 0, icon: 'tabler-x' },
 ])
+
+const filterChips = computed(() => [
+  String(search.value || '').trim() && { label: `بحث: ${search.value}`, search: true, clear: () => { search.value = '' } },
+  selectedStatus.value && { label: `الحالة: ${statusOptions.find(i => i.value === selectedStatus.value)?.title ?? selectedStatus.value}`, clear: () => { selectedStatus.value = '' } },
+  selectedBranch.value && { label: `الفرع: ${branchSelectItems.value.find(i => i.value === selectedBranch.value)?.title ?? selectedBranch.value}`, clear: () => { selectedBranch.value = null } },
+  String(filterGovernmentEntity.value || '').trim() && { label: `الجهة: ${filterGovernmentEntity.value}`, clear: () => { filterGovernmentEntity.value = '' } },
+  String(filterCity.value || '').trim() && { label: `المدينة: ${filterCity.value}`, clear: () => { filterCity.value = '' } },
+].filter(Boolean) as Array<{ label: string; clear: () => void; search?: boolean }>)
 </script>
 
 <template>
@@ -398,20 +405,41 @@ const kpiStats = computed(() => [
     </VRow>
 
     <!-- فلتر وبحث: عمودي على الموبايل، أفقي من 600px، مريح حتى 1300px -->
-    <VCard class="filter-card projects-filter-card mb-4 mb-md-6" variant="flat" elevation="0">
-      <VCardText class="pa-3 pa-sm-4 filter-card-inner">
-        <MobileFilters>
-        <div class="filter-row">
-          <VTextField
-            v-model="search"
-            placeholder="بحث بالكود، الاسم، أو العميل..."
+    <DsTableCard
+      title="جدول المشاريع"
+      class="table-wrapper-card projects-surface-card"
+      :chips="filterChips"
+      @reset="resetProjectsFilters"
+      body-class="pa-0"
+    >
+      <template #search>
+        <VTextField
+          v-model="search"
+          placeholder="بحث بالكود، الاسم، أو العميل..."
+          density="compact"
+          variant="outlined"
+          hide-details
+          clearable
+          class="search-field"
+          prepend-inner-icon="tabler-search"
+        />
+      </template>
+      <template #tools>
+        <div class="d-flex align-center gap-2">
+          <span class="text-caption text-medium-emphasis">عرض:</span>
+          <VSelect
+            v-model="itemsPerPage"
+            :items="perPageItems"
             density="compact"
             variant="outlined"
             hide-details
-            clearable
-            class="search-field"
-            prepend-inner-icon="tabler-search"
+            class="per-page-select"
+            @update:model-value="updatePerPage"
           />
+        </div>
+      </template>
+      <template #filters>
+        <div style="flex: 1 1 220px; max-inline-size: 300px">
           <VSelect
             v-model="selectedStatus"
             :items="statusOptions"
@@ -421,6 +449,8 @@ const kpiStats = computed(() => [
             class="status-select"
             prepend-inner-icon="tabler-filter"
           />
+        </div>
+        <div style="flex: 1 1 220px; max-inline-size: 300px">
           <VSelect
             v-model="selectedBranch"
             :items="branchSelectItems"
@@ -443,389 +473,365 @@ const kpiStats = computed(() => [
               </VListItem>
             </template>
           </VSelect>
-          <div class="per-page-wrap">
-            <span class="text-caption text-medium-emphasis per-page-label">عرض:</span>
-            <VSelect
-              v-model="itemsPerPage"
-              :items="perPageItems"
-              density="compact"
-              variant="outlined"
-              hide-details
-              class="per-page-select"
-              @update:model-value="updatePerPage"
+        </div>
+        <div style="flex: 1 1 220px; max-inline-size: 300px">
+          <VCombobox
+            v-model="filterGovernmentEntity"
+            :items="governmentEntityFilterOptions || []"
+            density="compact"
+            variant="outlined"
+            hide-details
+            clearable
+            prepend-inner-icon="tabler-building"
+            placeholder="تصفية حسب الجهة…"
+            class="projects-entity-combobox"
+          />
+        </div>
+        <div style="flex: 1 1 220px; max-inline-size: 300px">
+          <VCombobox
+            v-model="filterCity"
+            :items="cityFilterOptions || []"
+            density="compact"
+            variant="outlined"
+            hide-details
+            clearable
+            prepend-inner-icon="tabler-map-pin"
+            placeholder="تصفية حسب المدينة…"
+            class="projects-entity-combobox"
+          />
+        </div>
+      </template>
+      <VCard v-if="canExport && selectedIds.length" class="ma-3" variant="outlined">
+        <PmSelectionBar
+          :selected="selectedIds"
+          :total="totalProjects"
+          export-url="/projects/export"
+          :formats="[{ value: 'excel', title: 'تصدير Excel' }, { value: 'pdf', title: 'تصدير PDF' }]"
+          @select-all="selection.selectAllMatching"
+          @clear="selectedIds = []"
+        />
+      </VCard>
+      <div
+        v-if="showMobileCards"
+        class="projects-mobile-wrap"
+      >
+        <VCardText class="pa-3 pa-sm-4">
+          <div
+            v-if="projectsList.length"
+            class="projects-mobile-stack"
+            role="list"
+            aria-label="قائمة المشاريع"
+          >
+            <VCard
+              v-for="row in projectsList"
+              :key="getProject(row).id"
+              class="project-mobile-card mb-3"
+              variant="flat"
+              elevation="0"
+              role="listitem"
+            >
+              <VCardText class="pa-4">
+                <div class="d-flex justify-space-between align-start gap-2 mb-2">
+                  <div class="d-flex align-center gap-1">
+                    <VCheckboxBtn v-if="canExport" :model-value="selectedIds.includes(getProject(row).id)" :aria-label="`تحديد ${getProject(row).name}`" @update:model-value="selection.toggle(getProject(row).id)" />
+                    <span class="project-code-badge">{{ getProject(row).code }}</span>
+                  </div>
+                  <VChip
+                    :color="getStatusColor(getProject(row).status)"
+                    size="small"
+                    variant="tonal"
+                    class="font-weight-bold flex-shrink-0"
+                  >
+                    {{ getStatusLabel(getProject(row).status) }}
+                  </VChip>
+                </div>
+                <Link
+                  :href="`/projects/${getProject(row).id}`"
+                  class="project-name-link project-mobile-title"
+                >
+                  {{ getProject(row).name }}
+                </Link>
+                <div class="d-flex align-center flex-wrap gap-2 mt-2 text-body-2 text-medium-emphasis">
+                  <VAvatar size="22" color="secondary" variant="tonal">
+                    <VIcon icon="tabler-user" size="12" />
+                  </VAvatar>
+                  <span class="text-truncate">
+                    {{ getProject(row).client?.name || getProject(row).client?.company || '—' }}
+                  </span>
+                  <BranchChip
+                    v-if="getProject(row).client?.branch"
+                    :branch="getProject(row).client?.branch"
+                    sm
+                  />
+                </div>
+                <div class="mt-3">
+                  <div class="d-flex justify-space-between align-center mb-1">
+                    <span class="text-caption text-medium-emphasis">نسبة الإنجاز</span>
+                    <span class="text-caption font-weight-bold">{{ displayProgress(getProject(row)) }}%</span>
+                  </div>
+                  <VProgressLinear
+                    :model-value="displayProgress(getProject(row))"
+                    :color="getProject(row).status === 'completed' ? 'success' : 'primary'"
+                    height="8"
+                    rounded
+                    background-opacity="0.12"
+                  />
+                </div>
+                <div class="dates-cell d-flex flex-column gap-1 mt-3">
+                  <div class="d-flex align-center gap-1">
+                    <VIcon icon="tabler-calendar-play" size="14" class="opacity-50 flex-shrink-0" />
+                    <span class="text-caption">{{ formatDate(getProject(row).start_date) }}</span>
+                  </div>
+                  <div v-if="getProject(row).end_date" class="d-flex align-center gap-1">
+                    <VIcon icon="tabler-calendar-check" size="14" class="opacity-50 flex-shrink-0" />
+                    <span class="text-caption">{{ formatDate(getProject(row).end_date) }}</span>
+                  </div>
+                </div>
+                <div class="d-flex justify-end mt-4 pt-2 project-mobile-actions">
+                  <div class="row-actions">
+                    <VBtn
+                      class="rounded-lg"
+                      color="primary"
+                      icon
+                      size="44"
+                      variant="tonal"
+                      aria-label="عرض"
+                      title="عرض"
+                      @click="router.visit(`/projects/${getProject(row).id}`)"
+                    >
+                      <VIcon size="18" icon="tabler-eye" />
+                    </VBtn>
+                    <VBtn
+                      class="rounded-lg"
+                      color="info"
+                      v-if="canEdit"
+                      icon
+                      size="44"
+                      variant="tonal"
+                      aria-label="تعديل"
+                      title="تعديل"
+                      @click="openForm({ edit: getProject(row).id })"
+                    >
+                      <VIcon size="18" icon="tabler-edit" />
+                    </VBtn>
+                    <VBtn
+                      class="rounded-lg"
+                      v-if="canDelete"
+                      icon
+                      size="44"
+                      variant="tonal" color="error"
+                      aria-label="حذف"
+                      title="حذف"
+                      @click="deleteProject(getProject(row).id)"
+                    >
+                      <VIcon size="18" icon="tabler-trash" />
+                    </VBtn>
+                  </div>
+                </div>
+              </VCardText>
+            </VCard>
+          </div>
+          <DsEmptyState
+            v-else
+            compact
+            title="لا توجد مشاريع"
+            :description="emptyProjectsDescription"
+            icon="tabler-folder-off"
+          >
+            <VBtn
+              v-if="hasProjectsFilters"
+              variant="tonal"
+              color="secondary"
+              @click="resetProjectsFilters"
+            >
+              إعادة تعيين الفلاتر
+            </VBtn>
+            <VBtn
+              v-else-if="canCreate"
+              color="primary"
+              prepend-icon="tabler-plus"
+              @click="openForm({ create: 1 })"
+            >
+              إنشاء مشروع جديد
+            </VBtn>
+          </DsEmptyState>
+          <div
+            v-if="projectsList.length && totalPages > 1"
+            class="d-flex justify-center pt-2"
+          >
+            <CrmPagination
+              :model-value="page"
+              :length="totalPages"
+              @update:model-value="goToPage"
             />
           </div>
-        </div>
-        <VDivider class="my-3 my-sm-4 opacity-40" />
-        <div class="projects-entity-filter-block">
-          <div class="d-flex flex-wrap align-center gap-2 mb-2">
-            <VIcon icon="tabler-map-pin" size="20" class="text-primary" />
-            <span class="text-subtitle-2 font-weight-bold">تصفية حسب الجهة والمدينة</span>
-          </div>
-          <VRow dense>
-            <VCol cols="12" md="6">
-              <VCombobox
-                v-model="filterGovernmentEntity"
-                :items="governmentEntityFilterOptions || []"
-                density="compact"
-                variant="outlined"
-                hide-details
-                clearable
-                prepend-inner-icon="tabler-building"
-                placeholder="تصفية حسب الجهة…"
-                class="projects-entity-combobox"
-              />
-            </VCol>
-            <VCol cols="12" md="6">
-              <VCombobox
-                v-model="filterCity"
-                :items="cityFilterOptions || []"
-                density="compact"
-                variant="outlined"
-                hide-details
-                clearable
-                prepend-inner-icon="tabler-map-pin"
-                placeholder="تصفية حسب المدينة…"
-                class="projects-entity-combobox"
-              />
-            </VCol>
-          </VRow>
-        </div>
-        </MobileFilters>
-      </VCardText>
-    </VCard>
-
-    <VCard v-if="canExport && selectedIds.length" class="mb-3" variant="outlined">
-      <PmSelectionBar
-        :selected="selectedIds"
-        :total="totalProjects"
-        export-url="/projects/export"
-        :formats="[{ value: 'excel', title: 'تصدير Excel' }, { value: 'pdf', title: 'تصدير PDF' }]"
-        @select-all="selection.selectAllMatching"
-        @clear="selectedIds = []"
-      />
-    </VCard>
-
-    <!-- موبايل/تابلت: بطاقات + ترقيم (نفس بيانات الخادم) -->
-    <VCard
-      v-if="showMobileCards"
-      class="table-wrapper-card projects-mobile-wrap projects-surface-card"
-      variant="flat"
-      elevation="0"
-    >
-      <VCardText class="pa-3 pa-sm-4">
-        <div
-          v-if="projectsList.length"
-          class="projects-mobile-stack"
-          role="list"
-          aria-label="قائمة المشاريع"
-        >
-          <VCard
-            v-for="row in projectsList"
-            :key="getProject(row).id"
-            class="project-mobile-card mb-3"
-            variant="flat"
-            elevation="0"
-            role="listitem"
+        </VCardText>
+      </div>
+      <div
+        v-else
+        class="data-table-card projects-table-card"
+      >
+        <div class="table-scroll-wrap" role="region" aria-label="جدول المشاريع">
+          <VDataTableServer
+            v-model="selectedIds"
+            :show-select="canExport"
+            v-model:items-per-page="itemsPerPage"
+            v-model:page="page"
+            :headers="headers"
+            :items="projectsList"
+            :items-length="totalProjects"
+            item-value="id"
+            class="projects-data-table"
+            @update:options="updateOptions"
+            @click:row="(e: Event, { item }: any) => openRow(e, `/projects/${getProject(item).id}`)"
+            hover
           >
-            <VCardText class="pa-4">
-              <div class="d-flex justify-space-between align-start gap-2 mb-2">
-                <div class="d-flex align-center gap-1">
-                  <VCheckboxBtn v-if="canExport" :model-value="selectedIds.includes(getProject(row).id)" :aria-label="`تحديد ${getProject(row).name}`" @update:model-value="selection.toggle(getProject(row).id)" />
-                  <span class="project-code-badge">{{ getProject(row).code }}</span>
-                </div>
-                <VChip
-                  :color="getStatusColor(getProject(row).status)"
-                  size="small"
-                  variant="tonal"
-                  class="font-weight-bold flex-shrink-0"
-                >
-                  {{ getStatusLabel(getProject(row).status) }}
-                </VChip>
-              </div>
-              <Link
-                :href="`/projects/${getProject(row).id}`"
-                class="project-name-link project-mobile-title"
-              >
-                {{ getProject(row).name }}
-              </Link>
-              <div class="d-flex align-center flex-wrap gap-2 mt-2 text-body-2 text-medium-emphasis">
-                <VAvatar size="22" color="secondary" variant="tonal">
-                  <VIcon icon="tabler-user" size="12" />
+            <template #item.index="{ index }">
+              <span class="text-medium-emphasis">{{ (page - 1) * itemsPerPage + index + 1 }}</span>
+            </template>
+
+            <!-- المشروع: الاسم وتحته الكود، مثل باقي جداول الموديول -->
+            <template #item.name="{ item: row }">
+              <PmNameCell class="project-name-cell" :name="getProject(row).name" icon="tabler-briefcase" :sub="getProject(row).code" :href="`/projects/${getProject(row).id}`" />
+            </template>
+
+            <!-- Client Column -->
+            <template #item.client="{ item: row }">
+              <div class="d-flex align-center gap-2">
+                <VAvatar size="24" color="secondary" variant="tonal">
+                  <VIcon icon="tabler-user" size="14" />
                 </VAvatar>
-                <span class="text-truncate">
-                  {{ getProject(row).client?.name || getProject(row).client?.company || '—' }}
+                <span>
+                  {{ getProject(row).client?.name || getProject(row).client?.company || '-' }}
                 </span>
-                <BranchChip
-                  v-if="getProject(row).client?.branch"
-                  :branch="getProject(row).client?.branch"
-                  sm
-                />
               </div>
-              <div class="mt-3">
-                <div class="d-flex justify-space-between align-center mb-1">
+            </template>
+
+            <!-- الفرع: شارة ملونة موحّدة على مستوى النظام -->
+            <template #item.branch="{ item: row }">
+              <BranchChip :branch="getProject(row).client?.branch" />
+            </template>
+
+            <!-- Status Column -->
+            <template #item.status="{ item: row }">
+              <VChip
+                :color="getStatusColor(getProject(row).status)"
+                :prepend-icon="PROJECT_STATUS[getProject(row).status]?.icon"
+                size="small"
+                variant="tonal"
+                class="font-weight-bold"
+              >
+                {{ getStatusLabel(getProject(row).status) }}
+              </VChip>
+            </template>
+
+            <!-- Progress Column: مكتمل = 100% عرضاً لتفادي التناقض -->
+            <template #item.progress="{ item: row }">
+              <div class="d-flex flex-column gap-1 progress-cell">
+                <div class="d-flex justify-space-between align-center">
                   <span class="text-caption text-medium-emphasis">نسبة الإنجاز</span>
                   <span class="text-caption font-weight-bold">{{ displayProgress(getProject(row)) }}%</span>
                 </div>
                 <VProgressLinear
                   :model-value="displayProgress(getProject(row))"
                   :color="getProject(row).status === 'completed' ? 'success' : 'primary'"
-                  height="8"
+                  height="6"
                   rounded
-                  background-opacity="0.12"
+                  background-opacity="0.1"
                 />
               </div>
-              <div class="dates-cell d-flex flex-column gap-1 mt-3">
-                <div class="d-flex align-center gap-1">
-                  <VIcon icon="tabler-calendar-play" size="14" class="opacity-50 flex-shrink-0" />
-                  <span class="text-caption">{{ formatDate(getProject(row).start_date) }}</span>
+            </template>
+
+            <!-- Dates Column: تواريخ كاملة بدون قص -->
+            <template #item.dates="{ item: row }">
+              <div class="dates-cell d-flex flex-column">
+                <div class="d-flex align-center gap-1 mb-1">
+                  <VIcon icon="tabler-calendar-play" size="12" class="opacity-50 flex-shrink-0" />
+                  <span class="text-body-2 text-no-wrap">{{ formatDate(getProject(row).start_date) }}</span>
                 </div>
                 <div v-if="getProject(row).end_date" class="d-flex align-center gap-1">
-                  <VIcon icon="tabler-calendar-check" size="14" class="opacity-50 flex-shrink-0" />
-                  <span class="text-caption">{{ formatDate(getProject(row).end_date) }}</span>
+                  <VIcon icon="tabler-calendar-check" size="12" class="opacity-50 flex-shrink-0" />
+                  <span class="text-body-2 text-no-wrap">{{ formatDate(getProject(row).end_date) }}</span>
                 </div>
               </div>
-              <div class="d-flex justify-end mt-4 pt-2 project-mobile-actions">
-                <div class="row-actions">
-                  <VBtn
-                    icon
-                    size="44"
-                    variant="text"
-                    aria-label="عرض"
-                    title="عرض"
-                    @click="router.visit(`/projects/${getProject(row).id}`)"
-                  >
-                    <VIcon size="18" icon="tabler-eye" />
-                  </VBtn>
-                  <VBtn
-                    v-if="canEdit"
-                    icon
-                    size="44"
-                    variant="text"
-                    aria-label="تعديل"
-                    title="تعديل"
-                    @click="openForm({ edit: getProject(row).id })"
-                  >
-                    <VIcon size="18" icon="tabler-edit" />
-                  </VBtn>
-                  <VBtn
-                    v-if="canDelete"
-                    icon
-                    size="44"
-                    variant="text" color="error"
-                    aria-label="حذف"
-                    title="حذف"
-                    @click="deleteProject(getProject(row).id)"
-                  >
-                    <VIcon size="18" icon="tabler-trash" />
-                  </VBtn>
-                </div>
+            </template>
+
+            <!-- Actions Column -->
+            <template #item.actions="{ item: row }">
+              <div class="row-actions">
+                <VBtn
+                  class="rounded-lg"
+                  icon
+                  size="small"
+                  variant="tonal"
+                  color="primary"
+                  title="عرض"
+                  @click="router.visit(`/projects/${getProject(row).id}`)"
+                >
+                  <VIcon size="20" icon="tabler-eye" />
+                </VBtn>
+                <VBtn
+                  class="rounded-lg"
+                  v-if="canEdit"
+                  icon
+                  size="small"
+                  variant="tonal"
+                  color="info"
+                  title="تعديل"
+                  @click="openForm({ edit: getProject(row).id })"
+                >
+                  <VIcon size="20" icon="tabler-edit" />
+                </VBtn>
+                <VBtn
+                  class="rounded-lg"
+                  v-if="canDelete"
+                  icon
+                  size="small"
+                  color="error"
+                  variant="tonal"
+                  title="حذف"
+                  @click="deleteProject(getProject(row).id)"
+                >
+                  <VIcon size="20" icon="tabler-trash" />
+                </VBtn>
               </div>
-            </VCardText>
-          </VCard>
+            </template>
+
+            <template #bottom>
+              <div v-if="totalPages > 1" class="d-flex justify-center pa-4">
+                <CrmPagination :model-value="page" :length="totalPages" @update:model-value="goToPage" />
+              </div>
+            </template>
+
+            <template #no-data>
+              <DsEmptyState
+                compact
+                title="لا توجد مشاريع"
+                :description="emptyProjectsDescription"
+                icon="tabler-folder-off"
+              >
+                <VBtn
+                  v-if="hasProjectsFilters"
+                  variant="tonal"
+                  color="secondary"
+                  @click="resetProjectsFilters"
+                >
+                  إعادة تعيين الفلاتر
+                </VBtn>
+                <VBtn
+                  v-else-if="canCreate"
+                  color="primary"
+                  prepend-icon="tabler-plus"
+                  @click="openForm({ create: 1 })"
+                >
+                  إنشاء مشروع جديد
+                </VBtn>
+              </DsEmptyState>
+            </template>
+          </VDataTableServer>
         </div>
-        <DsEmptyState
-          v-else
-          compact
-          title="لا توجد مشاريع"
-          :description="emptyProjectsDescription"
-          icon="tabler-folder-off"
-        >
-          <VBtn
-            v-if="hasProjectsFilters"
-            variant="tonal"
-            color="secondary"
-            @click="resetProjectsFilters"
-          >
-            إعادة تعيين الفلاتر
-          </VBtn>
-          <VBtn
-            v-else-if="canCreate"
-            color="primary"
-            prepend-icon="tabler-plus"
-            @click="openForm({ create: 1 })"
-          >
-            إنشاء مشروع جديد
-          </VBtn>
-        </DsEmptyState>
-        <div
-          v-if="projectsList.length && totalPages > 1"
-          class="d-flex justify-center pt-2"
-        >
-          <CrmPagination
-            :model-value="page"
-            :length="totalPages"
-            @update:model-value="goToPage"
-          />
-        </div>
-      </VCardText>
-    </VCard>
-
-    <!-- جدول: شاشات واسعة فقط -->
-    <VCard
-      v-else
-      class="glass-card table-wrapper-card data-table-card projects-surface-card projects-table-card"
-      variant="flat"
-      elevation="0"
-    >
-      <PmTableToolbar title="جدول المشاريع" icon="tabler-table" />
-      <div class="table-scroll-wrap" role="region" aria-label="جدول المشاريع">
-        <VDataTableServer
-          v-model="selectedIds"
-          :show-select="canExport"
-          v-model:items-per-page="itemsPerPage"
-          v-model:page="page"
-          :headers="headers"
-          :items="projectsList"
-          :items-length="totalProjects"
-          item-value="id"
-          class="projects-data-table"
-          @update:options="updateOptions"
-          @click:row="(e: Event, { item }: any) => openRow(e, `/projects/${getProject(item).id}`)"
-          hover
-        >
-          <template #item.index="{ index }">
-            <span class="text-medium-emphasis">{{ (page - 1) * itemsPerPage + index + 1 }}</span>
-          </template>
-
-          <!-- المشروع: الاسم وتحته الكود، مثل باقي جداول الموديول -->
-          <template #item.name="{ item: row }">
-            <PmNameCell class="project-name-cell" :name="getProject(row).name" icon="tabler-briefcase" :sub="getProject(row).code" :href="`/projects/${getProject(row).id}`" />
-          </template>
-
-          <!-- Client Column -->
-          <template #item.client="{ item: row }">
-            <div class="d-flex align-center gap-2">
-              <VAvatar size="24" color="secondary" variant="tonal">
-                <VIcon icon="tabler-user" size="14" />
-              </VAvatar>
-              <span>
-                {{ getProject(row).client?.name || getProject(row).client?.company || '-' }}
-              </span>
-            </div>
-          </template>
-
-          <!-- الفرع: شارة ملونة موحّدة على مستوى النظام -->
-          <template #item.branch="{ item: row }">
-            <BranchChip :branch="getProject(row).client?.branch" />
-          </template>
-
-          <!-- Status Column -->
-          <template #item.status="{ item: row }">
-            <VChip
-              :color="getStatusColor(getProject(row).status)"
-              :prepend-icon="PROJECT_STATUS[getProject(row).status]?.icon"
-              size="small"
-              variant="tonal"
-              class="font-weight-bold"
-            >
-              {{ getStatusLabel(getProject(row).status) }}
-            </VChip>
-          </template>
-
-          <!-- Progress Column: مكتمل = 100% عرضاً لتفادي التناقض -->
-          <template #item.progress="{ item: row }">
-            <div class="d-flex flex-column gap-1 progress-cell">
-              <div class="d-flex justify-space-between align-center">
-                <span class="text-caption text-medium-emphasis">نسبة الإنجاز</span>
-                <span class="text-caption font-weight-bold">{{ displayProgress(getProject(row)) }}%</span>
-              </div>
-              <VProgressLinear
-                :model-value="displayProgress(getProject(row))"
-                :color="getProject(row).status === 'completed' ? 'success' : 'primary'"
-                height="6"
-                rounded
-                background-opacity="0.1"
-              />
-            </div>
-          </template>
-
-          <!-- Dates Column: تواريخ كاملة بدون قص -->
-          <template #item.dates="{ item: row }">
-            <div class="dates-cell d-flex flex-column">
-              <div class="d-flex align-center gap-1 mb-1">
-                <VIcon icon="tabler-calendar-play" size="12" class="opacity-50 flex-shrink-0" />
-                <span class="text-body-2 text-no-wrap">{{ formatDate(getProject(row).start_date) }}</span>
-              </div>
-              <div v-if="getProject(row).end_date" class="d-flex align-center gap-1">
-                <VIcon icon="tabler-calendar-check" size="12" class="opacity-50 flex-shrink-0" />
-                <span class="text-body-2 text-no-wrap">{{ formatDate(getProject(row).end_date) }}</span>
-              </div>
-            </div>
-          </template>
-
-          <!-- Actions Column -->
-          <template #item.actions="{ item: row }">
-            <div class="row-actions">
-              <VBtn
-                icon
-                size="small"
-                variant="text"
-                color="secondary"
-                title="عرض"
-                @click="router.visit(`/projects/${getProject(row).id}`)"
-              >
-                <VIcon size="20" icon="tabler-eye" />
-              </VBtn>
-              <VBtn
-                v-if="canEdit"
-                icon
-                size="small"
-                variant="text"
-                color="secondary"
-                title="تعديل"
-                @click="openForm({ edit: getProject(row).id })"
-              >
-                <VIcon size="20" icon="tabler-edit" />
-              </VBtn>
-              <VBtn
-                v-if="canDelete"
-                icon
-                size="small"
-                color="error"
-                variant="text"
-                title="حذف"
-                @click="deleteProject(getProject(row).id)"
-              >
-                <VIcon size="20" icon="tabler-trash" />
-              </VBtn>
-            </div>
-          </template>
-
-          <template #bottom>
-            <div v-if="totalPages > 1" class="d-flex justify-center pa-4">
-              <CrmPagination :model-value="page" :length="totalPages" @update:model-value="goToPage" />
-            </div>
-          </template>
-
-          <template #no-data>
-            <DsEmptyState
-              compact
-              title="لا توجد مشاريع"
-              :description="emptyProjectsDescription"
-              icon="tabler-folder-off"
-            >
-              <VBtn
-                v-if="hasProjectsFilters"
-                variant="tonal"
-                color="secondary"
-                @click="resetProjectsFilters"
-              >
-                إعادة تعيين الفلاتر
-              </VBtn>
-              <VBtn
-                v-else-if="canCreate"
-                color="primary"
-                prepend-icon="tabler-plus"
-                @click="openForm({ create: 1 })"
-              >
-                إنشاء مشروع جديد
-              </VBtn>
-            </DsEmptyState>
-          </template>
-        </VDataTableServer>
       </div>
-    </VCard>
+    </DsTableCard>
   </div>
 </template>
 

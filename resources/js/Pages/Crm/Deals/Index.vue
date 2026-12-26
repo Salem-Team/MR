@@ -5,6 +5,7 @@ import { useCrudCan } from '@/composables/useCrudCan'
 import CrmPagination from '@/components/crm/CrmPagination.vue'
 import DsEmptyState from '@/components/ds/DsEmptyState.vue'
 import FormFeedbackSummary from '@/components/FormFeedbackSummary.vue'
+import DsTableCard from '@/components/DsTableCard.vue'
 
 const props = defineProps<{
   deals: {
@@ -104,6 +105,12 @@ function formatMoney(amount: number | null, currency: string) {
     return '—'
   return `${new Intl.NumberFormat('ar-SA', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(amount)} ${currency}`
 }
+
+const filterChips = computed(() => [
+  search.value.trim() && { label: `بحث: ${search.value}`, search: true, clear: () => { search.value = ''; applyFilters() } },
+  stage.value && { label: `المرحلة: ${props.stages[stage.value] ?? stage.value}`, clear: () => { stage.value = '' } },
+  ownerId.value && { label: `المالك: ${props.owners.find(o => o.id === ownerId.value)?.name ?? ownerId.value}`, clear: () => { ownerId.value = null } },
+].filter(Boolean) as Array<{ label: string; clear: () => void; search?: boolean }>)
 </script>
 
 <template>
@@ -134,8 +141,14 @@ function formatMoney(amount: number | null, currency: string) {
       </AppPageHeader>
     </div>
 
-    <VCard class="glass-card mb-4">
-      <VCardText class="pa-4 d-flex flex-wrap gap-3">
+    <DsTableCard
+      title="قائمة الصفقات"
+      class="glass-card"
+      :chips="filterChips"
+      @reset="search = ''; stage = ''; ownerId = null; applyFilters()"
+      body-class="pa-0"
+    >
+      <template #search>
         <VTextField
           v-model="search"
           label="بحث"
@@ -145,6 +158,8 @@ function formatMoney(amount: number | null, currency: string) {
           style="min-width: 220px"
           @keyup.enter="applyFilters"
         />
+      </template>
+      <template #filters>
         <VSelect
           v-model="stage"
           :items="stageItems"
@@ -173,80 +188,75 @@ function formatMoney(amount: number | null, currency: string) {
         >
           تطبيق
         </VBtn>
-      </VCardText>
-    </VCard>
-
-    <VCard class="glass-card">
-      <VCardText class="pa-0">
+      </template>
+      <div
+        v-if="!deals.data.length"
+        class="pa-8"
+      >
+        <DsEmptyState
+          title="لا توجد صفقات"
+          description="أنشئ صفقة مرتبطة بعميل لبدء المتابعة."
+        />
         <div
-          v-if="!deals.data.length"
-          class="pa-8"
+          v-if="canCreate"
+          class="text-center mt-4"
         >
-          <DsEmptyState
-            title="لا توجد صفقات"
-            description="أنشئ صفقة مرتبطة بعميل لبدء المتابعة."
-          />
-          <div
-            v-if="canCreate"
-            class="text-center mt-4"
+          <VBtn
+            color="primary"
+            @click="createOpen = true"
           >
-            <VBtn
-              color="primary"
-              @click="createOpen = true"
-            >
-              إنشاء صفقة
-            </VBtn>
-          </div>
+            إنشاء صفقة
+          </VBtn>
         </div>
-        <VTable v-mobile-cards
-          v-else
-          hover
-        >
-          <thead>
-            <tr>
-              <th>العنوان</th>
-              <th>العميل</th>
-              <th>القيمة</th>
-              <th>المرحلة</th>
-              <th>المالك</th>            </tr>
-          </thead>
-          <tbody>
-            <tr
-              v-for="deal in deals.data"
-              :key="deal.id"
-              style="cursor: pointer"
-              @click="router.visit(`/crm/deals/${deal.id}`)"
-            >
-              <td class="font-weight-medium">
-                {{ deal.title }}
-              </td>
-              <td>{{ deal.client?.name || '—' }}</td>
-              <td>{{ formatMoney(deal.value, deal.currency) }}</td>
-              <td>
-                <VChip
-                  size="small"
-                  label
-                  color="primary"
-                  variant="tonal"
-                >
-                  {{ deal.stage_label }}
-                </VChip>
-              </td>
-              <td>{{ deal.owner?.name || '—' }}</td>            </tr>
-          </tbody>
-        </VTable>
-        <div
-          v-if="dealsLastPage > 1"
-          class="d-flex justify-center pa-4"
-        >
-          <CrmPagination
-            :model-value="dealsPage"
-            :length="dealsLastPage"
-            @update:model-value="goToDealsPage"
-          />
-        </div>
-      </VCardText>
-    </VCard>
+      </div>
+      <VTable v-mobile-cards
+        v-else
+        hover
+      >
+        <thead>
+          <tr>
+            <th>العنوان</th>
+            <th>العميل</th>
+            <th>القيمة</th>
+            <th>المرحلة</th>
+            <th>المالك</th>            </tr>
+        </thead>
+        <tbody>
+          <tr
+            v-for="deal in deals.data"
+            :key="deal.id"
+            style="cursor: pointer"
+            @click="router.visit(`/crm/deals/${deal.id}`)"
+          >
+            <td class="font-weight-medium">
+              {{ deal.title }}
+            </td>
+            <td>{{ deal.client?.name || '—' }}</td>
+            <td>{{ formatMoney(deal.value, deal.currency) }}</td>
+            <td>
+              <VChip
+                size="small"
+                label
+                color="primary"
+                variant="tonal"
+              >
+                {{ deal.stage_label }}
+              </VChip>
+            </td>
+            <td>{{ deal.owner?.name || '—' }}</td>            </tr>
+        </tbody>
+      </VTable>
+      <div
+        v-if="dealsLastPage > 1"
+        class="d-flex justify-center pa-4"
+      >
+        <CrmPagination
+          :model-value="dealsPage"
+          :length="dealsLastPage"
+          @update:model-value="goToDealsPage"
+        />
+      </div>
+    </DsTableCard>
     <VDialog
       :model-value="createOpen"
       max-width="720"

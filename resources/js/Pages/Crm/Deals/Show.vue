@@ -3,6 +3,7 @@ import { Head, router } from '@inertiajs/vue3'
 import { useCrudCan } from '@/composables/useCrudCan'
 import { useDialog } from '@/composables/useDialog'
 import { formatDate } from '@/utils/date'
+import AppPageHeader from '@/components/AppPageHeader.vue'
 
 const props = defineProps<{
   deal: {
@@ -50,55 +51,33 @@ async function deleteDeal() {
     class="premium-page-container"
     dir="rtl"
   >
-    <VCard class="glass-card mb-6">
-      <VCardText class="pa-6 d-flex flex-wrap align-center justify-space-between gap-4">
-        <div>
-          <div class="d-flex align-center gap-2 mb-1">
-            <VChip
-              color="primary"
-              size="small"
-              label
-              variant="tonal"
-            >
-              {{ deal.stage_label }}
-            </VChip>
-          </div>
-          <h1 class="text-h4 font-weight-bold mb-1">
-            {{ deal.title }}
-          </h1>
-          <p class="text-medium-emphasis mb-0">
-            {{ deal.client?.name || '—' }}
-          </p>
-        </div>
-        <div class="d-flex flex-wrap gap-2">
-          <VBtn
-            variant="tonal"
-            color="secondary"
-            @click="router.visit('/crm/deals')"
-          >
-            الرجوع
-          </VBtn>
-          <VBtn
-            v-if="canEdit"
-            color="primary"
-            variant="tonal"
-            prepend-icon="tabler-edit"
-            @click="router.visit(`/crm/deals/${deal.id}/edit`)"
-          >
-            تعديل
-          </VBtn>
-          <VBtn
-            v-if="canDelete"
-            color="error"
-            variant="tonal"
-            prepend-icon="tabler-trash"
-            @click="deleteDeal"
-          >
-            حذف
-          </VBtn>
-        </div>
-      </VCardText>
-    </VCard>
+    <AppPageHeader :title="deal.title" icon="tabler-briefcase">
+      <template #eyebrow>
+        <VChip size="small" label variant="flat" color="white" class="mb-1">
+          {{ deal.stage_label }}
+        </VChip>
+      </template>
+      <template #meta>
+        <p>{{ deal.client?.name || '—' }}</p>
+      </template>
+      <template #actions>
+        <VBtn variant="text" color="white" prepend-icon="tabler-arrow-right" @click="router.visit('/crm/deals')">
+          الرجوع
+        </VBtn>
+        <VBtn
+          v-if="canEdit"
+          variant="tonal"
+          color="white"
+          prepend-icon="tabler-edit"
+          @click="router.visit(`/crm/deals/${deal.id}/edit`)"
+        >
+          تعديل
+        </VBtn>
+        <VBtn v-if="canDelete" variant="tonal" color="error" prepend-icon="tabler-trash" @click="deleteDeal">
+          حذف
+        </VBtn>
+      </template>
+    </AppPageHeader>
 
     <VRow class="mb-4">
       <VCol

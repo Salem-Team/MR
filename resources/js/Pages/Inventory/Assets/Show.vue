@@ -3,6 +3,9 @@ import { Head, router, useForm } from '@inertiajs/vue3'
 import { ref } from 'vue'
 import { useDialog } from '@/composables/useDialog'
 import FormFeedbackSummary from '@/components/FormFeedbackSummary.vue'
+import { usePermission } from '@/composables/usePermission'
+
+const { hasPermission } = usePermission()
 
 const props = defineProps<{
   asset: {
@@ -190,7 +193,10 @@ async function deleteAsset() {
                 نقل
               </VBtn>
               <VBtn
+                v-if="hasPermission('assets.main.edit')"
                 variant="tonal"
+                color="info"
+                prepend-icon="tabler-edit"
                 @click="router.visit(`/inventory/assets/${asset.id}/edit`)"
               >
                 تعديل

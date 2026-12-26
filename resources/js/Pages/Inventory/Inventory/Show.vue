@@ -168,8 +168,9 @@ async function deleteItem() {
           تعديل الكمية
         </VBtn>
         <VBtn
+          v-if="hasPermission('warehouses.items.edit')"
           prepend-icon="tabler-edit"
-          variant="outlined"
+          variant="tonal"
           color="white"
           @click="router.visit(`/inventory/items/${item.id}/edit`)"
         >

@@ -65,6 +65,7 @@ const details = computed(() => [
       </template>
       <template v-if="hasPermission('warehouses.main.edit')" #actions>
         <VBtn
+          variant="tonal"
           color="white"
           prepend-icon="tabler-edit"
           @click="router.visit(`/inventory/warehouses/${warehouse.id}/edit`)"

@@ -4,6 +4,7 @@ import { ref } from 'vue'
 import AppPageHeader from '@/components/AppPageHeader.vue'
 import FormDialogShell from '@/components/FormDialogShell.vue'
 import { usePermission } from '@/composables/usePermission'
+import DsTableCard from '@/components/DsTableCard.vue'
 
 defineProps<{
   counts: Array<{ id: number; warehouse: string | null; count_date: string; status: string; lines_count: number; notes: string | null }>
@@ -28,7 +29,7 @@ const save = () => form.post('/inventory/counts', { onSuccess: () => { open.valu
       </AppPageHeader>
     </div>
 
-    <VCard>
+    <DsTableCard title="جلسات الجرد">
       <VTable v-mobile-cards>
         <thead>
           <tr><th>رقم</th><th>المخزن</th><th>التاريخ</th><th>عدد الأصناف</th><th>الحالة</th><th>ملاحظة</th><th>الإجراء</th></tr>
@@ -38,12 +39,12 @@ const save = () => form.post('/inventory/counts', { onSuccess: () => { open.valu
             <td>{{ c.id }}</td><td>{{ c.warehouse }}</td><td>{{ c.count_date }}</td><td>{{ c.lines_count }}</td>
             <td><VChip :color="c.status === 'approved' ? 'success' : 'warning'" size="small">{{ c.status === 'approved' ? 'معتمد' : 'مفتوح' }}</VChip></td>
             <td>{{ c.notes || '—' }}</td>
-            <td><VBtn size="small" variant="text" prepend-icon="tabler-eye" @click="router.visit(`/inventory/counts/${c.id}`)">فتح</VBtn></td>
+            <td><VBtn color="primary" size="small" variant="tonal" prepend-icon="tabler-eye" @click="router.visit(`/inventory/counts/${c.id}`)">فتح</VBtn></td>
           </tr>
           <tr v-if="!counts.length"><td colspan="7" class="text-center text-medium-emphasis pa-6">لا توجد جلسات جرد</td></tr>
         </tbody>
       </VTable>
-    </VCard>
+    </DsTableCard>
 
     <FormDialogShell v-if="open" title="جرد جديد" :loading="form.processing" :max-width="520" @close="open = false" @submit="save">
       <div class="d-flex flex-column gap-3">

@@ -6,6 +6,7 @@ import { usePermission } from '@/composables/usePermission'
 import { useTaskCompletionConfirm } from '@/composables/useTaskCompletionConfirm'
 import { formatDate } from '@/utils/date'
 import { getBranchDisplayName, getClientDisplayName } from '@/utils/taskDisplay'
+import AppPageHeader from '@/components/AppPageHeader.vue'
 
 const props = defineProps<{
   tasksByStatus: {
@@ -85,45 +86,32 @@ function openTask(task: any) {
 <template>
   <Head title="لوحة المهام المرئية" />
   <div dir="rtl" class="kanban-page">
-    <VCard variant="flat" class="kanban-page__header mb-4">
-      <VCardText class="kanban-toolbar pa-3 pa-sm-4">
-        <div class="kanban-toolbar__title">
-          <VIcon icon="tabler-layout-kanban" size="28" color="primary" class="flex-shrink-0" />
-          <h1 class="text-h5 text-sm-h4 font-weight-bold kanban-toolbar__heading">
-            لوحة المهام
-          </h1>
-        </div>
-        <div class="kanban-toolbar__actions">
-          <VSelect
-            v-model="filterProject"
-            :items="[{ title: 'كل المشاريع', value: '' }, ...projects.map(p => ({ title: p.name, value: p.id }))]"
-            density="compact"
-            hide-details
-            class="kanban-filter-project"
-            @update:model-value="applyFilter"
-          />
-          <div class="kanban-toolbar__buttons">
-            <VBtn
-              v-if="hasPermission('work.tasks.create')"
-              :to="ROUTES.WORK_TASKS_CREATE"
-              color="primary"
-              prepend-icon="tabler-plus"
-              class="kanban-toolbar__btn"
-            >
-              مهمة جديدة
-            </VBtn>
-            <VBtn
-              variant="tonal"
-              :href="ROUTES.WORK_TASKS_INDEX"
-              prepend-icon="tabler-list"
-              class="kanban-toolbar__btn"
-            >
-              عرض القائمة
-            </VBtn>
-          </div>
-        </div>
-      </VCardText>
-    </VCard>
+    <AppPageHeader title="لوحة المهام" icon="tabler-layout-kanban">
+      <template #actions>
+        <VBtn
+          v-if="hasPermission('work.tasks.create')"
+          :to="ROUTES.WORK_TASKS_CREATE"
+          variant="flat"
+          color="white"
+          prepend-icon="tabler-plus"
+        >
+          مهمة جديدة
+        </VBtn>
+        <VBtn variant="tonal" color="white" :href="ROUTES.WORK_TASKS_INDEX" prepend-icon="tabler-list">
+          عرض القائمة
+        </VBtn>
+      </template>
+      <template #after>
+        <VSelect
+          v-model="filterProject"
+          :items="[{ title: 'كل المشاريع', value: '' }, ...projects.map(p => ({ title: p.name, value: p.id }))]"
+          density="compact"
+          hide-details
+          class="kanban-filter-project"
+          @update:model-value="applyFilter"
+        />
+      </template>
+    </AppPageHeader>
 
     <div class="kanban-board">
       <VCard
