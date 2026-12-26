@@ -7,6 +7,8 @@
  * الحل: نستخدم watchPosition لجمع عدة قراءات متتالية ونختار الأدق:
  * - نُنهي مبكراً فور الوصول لدقة ممتازة (<= GOOD_ACCURACY_M).
  * - وإلا ننتظر حتى MAX_WAIT_MS ثم نُعيد أفضل قراءة تم جمعها.
+ * - خطأ «غير متاح/مهلة» غالباً مؤقت (خصوصاً على اللابتوب)، فنعيد المحاولة بموقع الشبكة
+ *   حتى MAX_WAIT_MS؛ رفض الإذن وحده يُنهي فوراً.
  *
  * مهم: يجب الاستدعاء مباشرة من click handler (بدون await قبله)
  * حتى تظهر نافذة إذن الموقع في المتصفح.
@@ -35,7 +37,11 @@ const GOOD_ACCURACY_M = 25
 /** أقصى مدة لتحسين القراءة قبل اعتماد أفضل ما وصلنا له */
 const MAX_WAIT_MS = 12_000
 /** مهلة كل قراءة منفردة من المتصفح */
-const SINGLE_READ_TIMEOUT_MS = 20_000
+const SINGLE_READ_TIMEOUT_MS = 5_000
+/** الفاصل قبل إعادة المحاولة بعد خطأ مؤقت */
+const RETRY_DELAY_MS = 1_000
+/** أقصى عمر لقراءة مخزّنة تُقبل في المحاولة البديلة */
+const FALLBACK_MAX_AGE_MS = 60_000
 
 function toAccurate(position: GeolocationPosition): AccurateLocation {
   const lat = position.coords.latitude
@@ -70,12 +76,23 @@ export function getAccuratePosition(): Promise<AccurateLocation> {
     let best: AccurateLocation | null = null
     let settled = false
     let watchId: number | null = null
+    let fallbackWatchId: number | null = null
+    let retryTimer: ReturnType<typeof setTimeout> | null = null
+    let lastReason: GeoFailureReason = 'timeout'
     let deadline: ReturnType<typeof setTimeout> | null = null
 
     const cleanup = () => {
       if (watchId !== null) {
         navigator.geolocation.clearWatch(watchId)
         watchId = null
+      }
+      if (fallbackWatchId !== null) {
+        navigator.geolocation.clearWatch(fallbackWatchId)
+        fallbackWatchId = null
+      }
+      if (retryTimer !== null) {
+        clearTimeout(retryTimer)
+        retryTimer = null
       }
       if (deadline !== null) {
         clearTimeout(deadline)
@@ -103,32 +120,48 @@ export function getAccuratePosition(): Promise<AccurateLocation> {
       if (best)
         finishSuccess(best)
       else
-        finishFailure('timeout')
+        finishFailure(lastReason)
     }, MAX_WAIT_MS)
 
+    const startWatch = (highAccuracy: boolean) => navigator.geolocation.watchPosition(
+      (position) => {
+        const loc = toAccurate(position)
+        if (!best || loc.accuracy < best.accuracy)
+          best = loc
+        if (best.accuracy > 0 && best.accuracy <= GOOD_ACCURACY_M)
+          finishSuccess(best)
+      },
+      (err) => {
+        if (settled)
+          return
+        // لو سبق أن حصلنا على قراءة صالحة نُعيدها بدلاً من الفشل (والمهلة لا تقطع انتظار الأدق)
+        if (best) {
+          if (err.code !== err.TIMEOUT)
+            finishSuccess(best)
+          return
+        }
+        lastReason = mapPositionError(err)
+        if (lastReason === 'denied') {
+          finishFailure('denied')
+          return
+        }
+        // المراقبة الدقيقة تظل تعمل، ونضيف بجانبها مراقبة بموقع الشبكة
+        retryTimer ??= setTimeout(() => {
+          retryTimer = null
+          if (fallbackWatchId !== null)
+            navigator.geolocation.clearWatch(fallbackWatchId)
+          fallbackWatchId = startWatch(false)
+        }, RETRY_DELAY_MS)
+      },
+      {
+        enableHighAccuracy: highAccuracy,
+        maximumAge: highAccuracy ? 0 : FALLBACK_MAX_AGE_MS,
+        timeout: SINGLE_READ_TIMEOUT_MS,
+      },
+    )
+
     try {
-      watchId = navigator.geolocation.watchPosition(
-        (position) => {
-          const loc = toAccurate(position)
-          if (!best || loc.accuracy < best.accuracy)
-            best = loc
-          if (best.accuracy > 0 && best.accuracy <= GOOD_ACCURACY_M)
-            finishSuccess(best)
-        },
-        (err) => {
-          // لو سبق أن حصلنا على قراءة صالحة نُعيدها بدلاً من الفشل
-          if (best) {
-            finishSuccess(best)
-            return
-          }
-          finishFailure(mapPositionError(err))
-        },
-        {
-          enableHighAccuracy: true,
-          maximumAge: 0,
-          timeout: SINGLE_READ_TIMEOUT_MS,
-        },
-      )
+      watchId = startWatch(true)
     }
     catch {
       finishFailure('unavailable')
@@ -147,7 +180,7 @@ export function geoFailureMessage(err: unknown): string {
     case 'timeout':
       return 'انتهت مهلة تحديد الموقع. تأكد من تفعيل GPS/خدمات الموقع وحاول مرة أخرى في مكان مكشوف.'
     default:
-      return 'تعذر تحديد الموقع. تأكد من تفعيل خدمات الموقع في الجهاز ثم أعد المحاولة.'
+      return 'تعذر تحديد الموقع. شغّل الواي فاي، وتأكد أن خدمات الموقع مفعّلة للجهاز وللمتصفح نفسه من إعدادات النظام (الخصوصية ← خدمات الموقع)، ثم أعد المحاولة.'
   }
 }
 
