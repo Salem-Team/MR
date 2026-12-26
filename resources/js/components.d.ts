@@ -441,7 +441,6 @@ declare module 'vue' {
     OfferSectionsEditor: typeof import('./components/finance/OfferSectionsEditor.vue')['default']
     OfflineBanner: typeof import('./components/OfflineBanner.vue')['default']
     OverviewColumnChart: typeof import('./components/finance/OverviewColumnChart.vue')['default']
-    OverviewKpis: typeof import('./components/finance/OverviewKpis.vue')['default']
     OverviewRangeToggle: typeof import('./components/finance/OverviewRangeToggle.vue')['default']
     PaymentMethodSelect: typeof import('./components/PaymentMethodSelect.vue')['default']
     PaymentProvidersDialog: typeof import('./components/components/dialogs/PaymentProvidersDialog.vue')['default']

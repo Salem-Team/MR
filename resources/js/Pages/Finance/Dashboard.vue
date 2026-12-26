@@ -4,7 +4,7 @@ import { computed } from 'vue'
 import AppPageHeader from '@/components/AppPageHeader.vue'
 import DsEmptyState from '@/components/ds/DsEmptyState.vue'
 import OverviewColumnChart from '@/components/finance/OverviewColumnChart.vue'
-import OverviewKpis from '@/components/finance/OverviewKpis.vue'
+import OverviewDonutChart from '@/components/finance/OverviewDonutChart.vue'
 import OverviewRangeToggle from '@/components/finance/OverviewRangeToggle.vue'
 import { formatDay, formatMoney, formatNumber } from '@/components/finance/overviewFormat'
 import { useCan } from '@/composables/useCan'
@@ -35,17 +35,22 @@ const trendSeries = computed(() => [
   { name: 'المصروفات', data: props.trend.map(m => Number(m.expenses)) },
 ])
 
-/** أكبر 6 بنود والباقي في سطر واحد. */
-const expenseItems = computed(() => {
-  const items = props.ledger.expense_items.filter(i => i.amount > 0)
-  const rest = items.slice(6).reduce((sum, i) => sum + i.amount, 0)
-  const shown = items.slice(0, 6).map(i => ({ name: i.account_name, amount: i.amount }))
-  if (rest)
-    shown.push({ name: 'بنود أخرى', amount: rest })
-  const max = Math.max(...shown.map(i => i.amount), 1)
+const expenseSlices = computed(() => props.ledger.expense_items.map(i => ({ name: i.account_name, amount: i.amount })))
 
-  return shown.map(i => ({ ...i, width: (i.amount / max) * 100 }))
-})
+const cards = computed(() => [
+  { title: 'النقدية والبنوك', value: formatMoney(props.ledger.cash.value), icon: 'tabler-building-bank', color: 'primary' },
+  { title: 'مستحق على العملاء', value: formatMoney(props.receivables.total), icon: 'tabler-cash', color: 'info' },
+  { title: 'متأخرات العملاء', value: formatMoney(props.receivables.overdue), icon: 'tabler-alert-triangle', color: 'error', note: `${formatNumber(props.receivables.overdue_count)} فاتورة` },
+  { title: 'مستحق للموردين', value: formatMoney(props.payables), icon: 'tabler-truck', color: 'warning' },
+  { title: 'تحتاج إجراء', value: formatNumber(props.actions.reduce((sum, a) => sum + a.count, 0)), icon: 'tabler-checklist', color: 'success' },
+])
+
+const figures = computed(() => [
+  { title: 'إيرادات الفترة', value: formatMoney(props.ledger.revenue.value) },
+  { title: 'مصروفات الفترة', value: formatMoney(props.ledger.expenses.value) },
+  { title: 'صافي الربح', value: formatMoney(props.ledger.net.value) },
+  { title: 'الفترة المالية', value: props.fiscalPeriod ? `مفتوحة حتى ${formatDay(props.fiscalPeriod.end)}` : 'لا توجد فترة مفتوحة' },
+])
 
 const bankTotals = computed(() => {
   const totals: Record<string, number> = {}
@@ -78,25 +83,61 @@ const bankTotals = computed(() => {
     </AppPageHeader>
 
     <OverviewRangeToggle
-      class="mt-4"
       :range="range"
       :dates="dates"
-    >
-      <VChip
-        :color="fiscalPeriod ? 'success' : 'warning'"
-        :prepend-icon="fiscalPeriod ? 'tabler-lock-open' : 'tabler-alert-triangle'"
-        variant="tonal"
-      >
-        {{ fiscalPeriod ? `الفترة المالية مفتوحة حتى ${formatDay(fiscalPeriod.end)}` : 'لا توجد فترة مالية مفتوحة' }}
-      </VChip>
-    </OverviewRangeToggle>
+    />
 
-    <OverviewKpis :ledger="ledger" />
+    <VRow class="mb-2">
+      <VCol
+        v-for="c in cards"
+        :key="c.title"
+        cols="12"
+        sm="6"
+        md="4"
+        lg=""
+      >
+        <VCard class="h-100">
+          <VCardText class="d-flex align-center justify-space-between gap-2">
+            <div>
+              <div class="text-body-2 text-medium-emphasis">
+                {{ c.title }}
+              </div>
+              <div class="text-h5 ds-number">
+                {{ c.value }}
+              </div>
+              <div
+                v-if="c.note"
+                class="text-caption text-medium-emphasis"
+              >
+                {{ c.note }}
+              </div>
+            </div>
+            <VIcon
+              :icon="c.icon"
+              :color="c.color"
+              size="26"
+              class="d-none d-md-inline-flex"
+            />
+          </VCardText>
+        </VCard>
+      </VCol>
+    </VRow>
 
     <VRow class="mb-2">
       <VCol
         cols="12"
-        lg="8"
+        md="5"
+      >
+        <OverviewDonutChart
+          title="توزيع المصروفات"
+          subtitle="حسب الحساب خلال الفترة"
+          :items="expenseSlices"
+          empty-text="لا توجد مصروفات في الفترة"
+        />
+      </VCol>
+      <VCol
+        cols="12"
+        md="7"
       >
         <OverviewColumnChart
           title="الإيرادات والمصروفات"
@@ -106,137 +147,88 @@ const bankTotals = computed(() => {
           empty-text="تظهر الأعمدة بعد ترحيل قيود على حسابات الإيرادات أو المصروفات."
         />
       </VCol>
+
       <VCol
-        cols="12"
-        lg="4"
+        v-for="f in figures"
+        :key="f.title"
+        cols="6"
+        md="3"
       >
         <VCard class="h-100">
-          <VCardItem title="يحتاج إجراء" />
+          <VCardText>
+            <div class="text-body-2 text-medium-emphasis">
+              {{ f.title }}
+            </div>
+            <div class="text-h5 ds-number">
+              {{ f.value }}
+            </div>
+          </VCardText>
+        </VCard>
+      </VCol>
+
+      <VCol cols="12">
+        <VCard title="يحتاج إجراء">
+          <VCardText v-if="actions.length">
+            <VRow dense>
+              <VCol
+                v-for="item in actions"
+                :key="item.title"
+                cols="12"
+                sm="6"
+                lg="3"
+              >
+                <Link
+                  :href="item.href"
+                  class="overview-link d-block h-100"
+                >
+                  <VCard
+                    class="h-100"
+                    variant="outlined"
+                    hover
+                  >
+                    <VCardText>
+                      <div class="d-flex align-center gap-2 mb-2">
+                        <VIcon
+                          :icon="item.icon"
+                          size="20"
+                        />
+                        <span class="text-body-1 font-weight-medium">{{ item.title }}</span>
+                        <VSpacer />
+                        <VChip
+                          size="small"
+                          color="warning"
+                          variant="tonal"
+                        >
+                          {{ formatNumber(item.count) }}
+                        </VChip>
+                      </div>
+                      <div
+                        v-for="a in item.amounts"
+                        :key="a.currency"
+                        class="text-body-2"
+                      >
+                        {{ formatMoney(a.amount, a.currency) }}
+                      </div>
+                    </VCardText>
+                  </VCard>
+                </Link>
+              </VCol>
+            </VRow>
+          </VCardText>
           <DsEmptyState
-            v-if="!actions.length"
+            v-else
             compact
             title="لا يوجد ما ينتظر إجراءً"
             icon="tabler-circle-check"
           />
-          <VList
-            v-else
-            density="compact"
-          >
-            <Link
-              v-for="item in actions"
-              :key="item.title"
-              :href="item.href"
-              class="overview-link"
-            >
-              <VListItem link>
-                <template #prepend>
-                  <VIcon
-                    :icon="item.icon"
-                    size="20"
-                    class="me-3"
-                  />
-                </template>
-                <VListItemTitle>{{ item.title }}</VListItemTitle>
-                <VListItemSubtitle>
-                  <span
-                    v-for="a in item.amounts"
-                    :key="a.currency"
-                    class="me-2"
-                  >{{ formatMoney(a.amount, a.currency) }}</span>
-                </VListItemSubtitle>
-                <template #append>
-                  <VChip
-                    size="small"
-                    color="warning"
-                    variant="tonal"
-                  >
-                    {{ formatNumber(item.count) }}
-                  </VChip>
-                </template>
-              </VListItem>
-            </Link>
-          </VList>
         </VCard>
       </VCol>
     </VRow>
 
     <VRow class="mb-2">
       <VCol
-        cols="12"
-        md="6"
-        lg="4"
-      >
-        <VCard class="h-100">
-          <VCardItem title="لنا وعلينا" />
-          <VCardText>
-            <div class="text-body-2 text-medium-emphasis">
-              مستحق على العملاء
-            </div>
-            <div class="text-h5 font-weight-bold">
-              {{ formatMoney(receivables.total) }}
-            </div>
-            <VProgressLinear
-              :model-value="receivables.total ? receivables.overdue / receivables.total * 100 : 0"
-              color="error"
-              height="8"
-              rounded
-              class="my-2"
-              aria-label="نسبة المتأخر من المستحق على العملاء"
-            />
-            <div class="text-body-2 text-medium-emphasis">
-              متأخر: {{ formatMoney(receivables.overdue) }} في {{ formatNumber(receivables.overdue_count) }} فاتورة
-            </div>
-            <VDivider class="my-4" />
-            <div class="text-body-2 text-medium-emphasis">
-              مستحق للموردين
-            </div>
-            <div class="text-h5 font-weight-bold">
-              {{ formatMoney(payables) }}
-            </div>
-          </VCardText>
-        </VCard>
-      </VCol>
-
-      <VCol
-        cols="12"
-        md="6"
-        lg="4"
-      >
-        <VCard class="h-100">
-          <VCardItem title="أين ذهبت المصروفات" />
-          <VCardText>
-            <DsEmptyState
-              v-if="!expenseItems.length"
-              compact
-              title="لا توجد مصروفات في الفترة"
-              icon="tabler-receipt-off"
-            />
-            <div
-              v-for="item in expenseItems"
-              :key="item.name"
-              class="mb-3"
-            >
-              <div class="d-flex justify-space-between gap-2 text-body-2 mb-1">
-                <span>{{ item.name }}</span>
-                <span class="font-weight-medium text-no-wrap">{{ formatMoney(item.amount) }}</span>
-              </div>
-              <VProgressLinear
-                :model-value="item.width"
-                color="info"
-                height="8"
-                rounded
-                bg-opacity="0.08"
-                :aria-label="item.name"
-              />
-            </div>
-          </VCardText>
-        </VCard>
-      </VCol>
-
-      <VCol
         v-if="bankAccounts"
         cols="12"
-        lg="4"
       >
         <VCard class="h-100">
           <VCardItem title="الحسابات البنكية" />

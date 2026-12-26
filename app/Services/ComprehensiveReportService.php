@@ -49,27 +49,27 @@ class ComprehensiveReportService
             'by_department' => $employees->groupBy('department_id')->map(function ($group) {
                 return [
                     'department_name' => $group->first()->department?->name ?? 'غير محدد',
-                    'count' => $group->count(),
+                    'count' => $group->unique('user_id')->count(),
                     'active' => $group->where('status', 'active')->count(),
                 ];
             })->values(),
             'by_designation' => $employees->groupBy('designation_id')->map(function ($group) {
                 return [
                     'designation_name' => $group->first()->designation?->name ?? 'غير محدد',
-                    'count' => $group->count(),
+                    'count' => $group->unique('user_id')->count(),
                 ];
             })->values(),
             'by_branch' => $employees->groupBy('branch_id')->map(function ($group) {
                 return [
                     'branch_id' => $group->first()->branch?->id,
                     'branch_name' => $group->first()->branch?->name ?? 'غير محدد',
-                    'count' => $group->count(),
+                    'count' => $group->unique('user_id')->count(),
                 ];
             })->values(),
             'by_employment_type' => $employees->groupBy('employment_type')->map(function ($group, $type) {
                 return [
                     'type' => $type ?? 'غير محدد',
-                    'count' => $group->count(),
+                    'count' => $group->unique('user_id')->count(),
                 ];
             })->values(),
         ];
@@ -91,6 +91,22 @@ class ComprehensiveReportService
                 'joining_date' => $e->joining_date?->toDateString(),
             ]),
         ];
+    }
+
+    /** صافي الرواتب لآخر 6 شهور حتى نهاية الفترة (لرسم الاتجاه). */
+    private function salaryMonthlyNet(Carbon $end, ?int $departmentId): array
+    {
+        $months = collect(range(5, 0))->map(fn ($i) => $end->copy()->startOfMonth()->subMonths($i));
+        $totals = Salary::query()
+            ->whereIn('year', $months->pluck('year')->unique()->all())
+            ->when($departmentId, fn ($q) => $q->whereHas('user', fn ($u) => $u->where('department_id', $departmentId)))
+            ->get(['year', 'month', 'net_salary'])
+            ->groupBy(fn ($s) => sprintf('%d-%02d', $s->year, $s->month));
+
+        return $months->map(fn (Carbon $m) => [
+            'month' => $m->format('Y-m'),
+            'total' => (float) ($totals->get($m->format('Y-m'))?->sum('net_salary') ?? 0),
+        ])->all();
     }
 
     /**
@@ -145,7 +161,8 @@ class ComprehensiveReportService
         return [
             'start_date' => $startDate?->toDateString() ?? Carbon::now()->startOfMonth()->toDateString(),
             'end_date' => $endDate?->toDateString() ?? Carbon::now()->endOfMonth()->toDateString(),
-            'total_employees' => $salaries->count(),
+            'monthly' => $this->salaryMonthlyNet($endDate ?? Carbon::now(), $departmentId),
+            'total_employees' => $salaries->unique('user_id')->count(),
             'total_gross' => $totalGross,
             'total_deductions' => $totalDeductions,
             'total_net' => $totalNet,
@@ -154,7 +171,7 @@ class ComprehensiveReportService
             })->map(function ($group) {
                 return [
                     'department_name' => $group->first()->user->department?->name ?? 'غير محدد',
-                    'count' => $group->count(),
+                    'count' => $group->unique('user_id')->count(),
                     'total_gross' => $group->sum(function ($s) {
                         return ($s->base_salary ?? 0) + ($s->bonuses ?? 0) + ($s->overtime ?? 0);
                     }),
@@ -273,14 +290,14 @@ class ComprehensiveReportService
             'by_type' => $leaves->groupBy('leave_type_id')->map(function ($group) {
                 return [
                     'type' => $group->first()->leaveType?->name_ar ?? $group->first()->leaveType?->name ?? 'غير محدد',
-                    'count' => $group->count(),
+                    'count' => $group->unique('user_id')->count(),
                     'total_days' => $group->sum('total_days'),
                 ];
             })->values(),
             'by_status' => $leaves->groupBy('status')->map(function ($group) {
                 return [
                     'status' => $group->first()->status,
-                    'count' => $group->count(),
+                    'count' => $group->unique('user_id')->count(),
                 ];
             })->values(),
             'by_department' => $leaves->groupBy(function ($leave) {
@@ -288,7 +305,7 @@ class ComprehensiveReportService
             })->map(function ($group) {
                 return [
                     'department_name' => $group->first()->user->department?->name ?? 'غير محدد',
-                    'count' => $group->count(),
+                    'count' => $group->unique('user_id')->count(),
                     'total_days' => $group->sum('total_days'),
                 ];
             })->values(),
@@ -459,7 +476,7 @@ class ComprehensiveReportService
             'by_status' => $projects->groupBy('status')->map(function ($group) {
                 return [
                     'status' => $group->first()->status,
-                    'count' => $group->count(),
+                    'count' => $group->unique('user_id')->count(),
                 ];
             })->values(),
             'performance' => $performance,
@@ -601,14 +618,14 @@ class ComprehensiveReportService
             'by_category' => $items->groupBy('category')->map(function ($group) {
                 return [
                     'category' => $group->first()->category ?? 'غير محدد',
-                    'count' => $group->count(),
+                    'count' => $group->unique('user_id')->count(),
                     'total_value' => $group->sum('purchase_price') ?? 0,
                 ];
             })->values(),
             'by_status' => $assets->groupBy('status')->map(function ($group) {
                 return [
                     'status' => $group->first()->status ?? 'غير محدد',
-                    'count' => $group->count(),
+                    'count' => $group->unique('user_id')->count(),
                 ];
             })->values(),
             'total_value' => $items->sum('purchase_price') ?? 0,
@@ -724,7 +741,7 @@ class ComprehensiveReportService
             'by_status' => $custodies->groupBy('status')->map(function ($group) {
                 return [
                     'status' => $group->first()->status ?? 'غير محدد',
-                    'count' => $group->count(),
+                    'count' => $group->unique('user_id')->count(),
                     'total_amount' => $group->sum('amount') ?? 0,
                 ];
             })->values(),
@@ -732,14 +749,14 @@ class ComprehensiveReportService
                 return [
                     'branch_id' => $group->first()->branch?->id,
                     'branch_name' => $group->first()->branch?->name ?? 'غير محدد',
-                    'count' => $group->count(),
+                    'count' => $group->unique('user_id')->count(),
                     'total_amount' => $group->sum('amount') ?? 0,
                 ];
             })->values(),
             'by_employee' => $custodies->groupBy('employee_id')->map(function ($group) {
                 return [
                     'employee_name' => $group->first()->employee?->name ?? 'غير محدد',
-                    'count' => $group->count(),
+                    'count' => $group->unique('user_id')->count(),
                     'total_amount' => $group->sum('amount') ?? 0,
                 ];
             })->values(),
