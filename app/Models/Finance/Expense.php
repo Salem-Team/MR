@@ -219,7 +219,7 @@ class Expense extends Model
     {
         $year = now()->format('Y');
         $prefix = (string) \App\Models\ModuleSetting::get('accounting.expense_prefix', 'EXP-');
-        $lastExpense = static::whereYear('created_at', $year)->where('expense_number', 'like', $prefix.$year.'-%')->orderBy('id', 'desc')->first();
+        $lastExpense = static::withTrashed()->whereYear('created_at', $year)->where('expense_number', 'like', $prefix.$year.'-%')->orderBy('id', 'desc')->first();
 
         if ($lastExpense && preg_match('/'.preg_quote($prefix, '/').'(\d+)-(\d+)/', $lastExpense->expense_number, $matches)) {
             $sequence = (int) $matches[2] + 1;
