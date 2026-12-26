@@ -66,7 +66,7 @@ class GovernmentInvoice extends Model
     public static function generateInvoiceNumber(): string
     {
         $year = Carbon::now()->format('Y');
-        $last = static::whereYear('created_at', $year)->orderBy('id', 'desc')->first();
+        $last = static::withTrashed()->whereYear('created_at', $year)->orderBy('id', 'desc')->first();
 
         if ($last && preg_match('/GOV-(\d+)-(\d+)/', $last->invoice_number ?? '', $matches)) {
             $sequence = (int) $matches[2] + 1;

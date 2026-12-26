@@ -67,7 +67,7 @@ class Estimate extends Model
     {
         $year = Carbon::now()->format('Y');
         $prefix = (string) \App\Models\ModuleSetting::get('estimation.estimate_prefix', 'EST-');
-        $last = static::whereYear('created_at', $year)->where('estimate_number', 'like', $prefix.$year.'-%')->orderBy('id', 'desc')->first();
+        $last = static::withTrashed()->whereYear('created_at', $year)->where('estimate_number', 'like', $prefix.$year.'-%')->orderBy('id', 'desc')->first();
 
         if ($last && preg_match('/'.preg_quote($prefix, '/').'(\d+)-(\d+)/', $last->estimate_number ?? '', $matches)) {
             $sequence = (int) $matches[2] + 1;

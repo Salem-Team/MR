@@ -210,7 +210,7 @@ class Invoice extends Model
     {
         $year = Carbon::now()->format('Y');
         $prefix = (string) \App\Models\ModuleSetting::get('accounting.invoice_prefix', 'INV-');
-        $query = static::whereYear('created_at', $year)->where('invoice_number', 'like', $prefix.$year.'-%')->orderBy('id', 'desc');
+        $query = static::withTrashed()->whereYear('created_at', $year)->where('invoice_number', 'like', $prefix.$year.'-%')->orderBy('id', 'desc');
         if (\Illuminate\Support\Facades\DB::getDriverName() !== 'sqlite') {
             $query->lockForUpdate();
         }

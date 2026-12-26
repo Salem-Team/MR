@@ -99,7 +99,7 @@ class PettyCash extends Model
     public static function generateExpenseNumber(): string
     {
         $year = now()->format('Y');
-        $lastExpense = static::whereYear('created_at', $year)->orderBy('id', 'desc')->first();
+        $lastExpense = static::withTrashed()->whereYear('created_at', $year)->orderBy('id', 'desc')->first();
 
         if ($lastExpense && preg_match('/PC-(\d+)-(\d+)/', $lastExpense->expense_number, $matches)) {
             $sequence = (int) $matches[2] + 1;

@@ -74,7 +74,7 @@ class CreditNote extends Model
     public static function generateCreditNoteNumber(): string
     {
         $year = Carbon::now()->format('Y');
-        $lastCreditNote = static::whereYear('created_at', $year)->orderBy('id', 'desc')->first();
+        $lastCreditNote = static::withTrashed()->whereYear('created_at', $year)->orderBy('id', 'desc')->first();
 
         if ($lastCreditNote && preg_match('/CN-(\d+)-(\d+)/', $lastCreditNote->credit_note_number, $matches)) {
             $sequence = (int) $matches[2] + 1;

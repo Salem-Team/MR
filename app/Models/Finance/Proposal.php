@@ -66,7 +66,7 @@ class Proposal extends Model
     public static function generateProposalNumber(): string
     {
         $year = Carbon::now()->format('Y');
-        $last = static::whereYear('created_at', $year)->orderBy('id', 'desc')->first();
+        $last = static::withTrashed()->whereYear('created_at', $year)->orderBy('id', 'desc')->first();
 
         if ($last && preg_match('/PROP-(\d+)-(\d+)/', $last->proposal_number ?? '', $matches)) {
             $sequence = (int) $matches[2] + 1;
