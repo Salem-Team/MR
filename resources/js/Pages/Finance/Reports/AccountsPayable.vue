@@ -10,6 +10,7 @@ import { useFinanceReportDownloads } from '@/composables/useFinanceReportDownloa
 import VueApexCharts from '@/shims/SafeVueApexCharts.vue'
 import DsEmptyState from '@/components/ds/DsEmptyState.vue'
 import { useCan } from '@/composables/useCan'
+import PeriodPresets from '@/components/finance/PeriodPresets.vue'
 
 const props = defineProps<{
   data: {
@@ -114,7 +115,7 @@ const agingDonutOptions = computed(() => ({
     <VRow>
       <VCol cols="12">
         <VCard class="ar-ap-report reports-page-card">
-          <ReportPageToolbar title="الذمم الدائنة" back-to="/finance" back-label="المالية">
+          <ReportPageToolbar bar title="الذمم الدائنة" back-to="/finance" back-label="المالية">
             <template #actions>
               <VBtn
                 v-if="can('finance.supplier_payments.view')"
@@ -141,6 +142,8 @@ const agingDonutOptions = computed(() => ({
               </VBtn>
             </template>
           </ReportPageToolbar>
+
+          <PeriodPresets as-of />
 
           <VDivider />
 

@@ -8,6 +8,7 @@ import ReportApplyFiltersButton from '@/components/reports/ReportApplyFiltersBut
 import DsEmptyState from '@/components/ds/DsEmptyState.vue'
 import { formatDate } from '@/utils/date'
 import { useFinanceReportDownloads } from '@/composables/useFinanceReportDownloads'
+import PeriodPresets from '@/components/finance/PeriodPresets.vue'
 
 const props = defineProps<{
   data: {
@@ -153,16 +154,11 @@ const activityBarSeries = computed(() => {
     </div>
 
     <!-- Header -->
-    <div class="cash-flow-header">
-      <div class="cash-flow-header-inner">
-        <div class="header-icon-wrap">
-          <VIcon icon="tabler-currency-dollar" size="32" />
-        </div>
-        <div class="flex-grow-1">
-          <h1 class="cash-flow-title">
-            تقرير التدفق النقدي
-          </h1>
-        </div>
+    <AppPageHeader
+      title="تقرير التدفق النقدي"
+      icon="tabler-currency-dollar"
+    >
+      <template #actions>
         <VBtn
           variant="text"
           color="primary"
@@ -172,8 +168,10 @@ const activityBarSeries = computed(() => {
           <VIcon icon="tabler-arrow-right" start />
           رجوع للتقارير
         </VBtn>
-      </div>
-    </div>
+      </template>
+    </AppPageHeader>
+
+    <PeriodPresets />
 
     <!-- Filters -->
     <div class="cash-flow-filters glass-card">

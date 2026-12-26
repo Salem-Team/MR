@@ -9,6 +9,7 @@ import ReportPageToolbar from '@/components/reports/ReportPageToolbar.vue'
 import { useFinanceReportDownloads } from '@/composables/useFinanceReportDownloads'
 import VueApexCharts from '@/shims/SafeVueApexCharts.vue'
 import DsEmptyState from '@/components/ds/DsEmptyState.vue'
+import PeriodPresets from '@/components/finance/PeriodPresets.vue'
 
 const props = defineProps<{
   data: {
@@ -176,7 +177,7 @@ const categoryDonutHasData = computed(
     <VRow>
       <VCol cols="12">
         <VCard class="expense-report-page reports-page-card">
-          <ReportPageToolbar title="تقرير المصروفات" back-to="/finance" back-label="المالية">
+          <ReportPageToolbar bar title="تقرير المصروفات" back-to="/finance" back-label="المالية">
             <template #actions>
               <VBtn
                 v-if="immediatePdfHref"
@@ -194,6 +195,8 @@ const categoryDonutHasData = computed(
               </VBtn>
             </template>
           </ReportPageToolbar>
+
+          <PeriodPresets />
 
           <VDivider />
 

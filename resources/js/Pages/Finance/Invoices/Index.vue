@@ -255,12 +255,59 @@ function exportInvoicesList(format: ListExportFormat) {
     direction: sortOrder,
   })
 }
+
+const reload = () => updateOptions({ page: 1, itemsPerPage: itemsPerPage.value, sortBy: sortBy.value })
+const filterChips = computed(() => [
+  search.value && { label: `بحث: ${search.value}`, search: true, clear: () => { search.value = ''; reload() } },
+  selectedStatus.value && { label: `الحالة: ${statusOptions.find((o: any) => String(o.value) === String(selectedStatus.value))?.title ?? selectedStatus.value}`, clear: () => { selectedStatus.value = ''; reload() } },
+  selectedClient.value && { label: `العميل: ${props.clients.find(c => c.id == selectedClient.value)?.name ?? selectedClient.value}`, clear: () => { selectedClient.value = ''; reload() } },
+].filter(Boolean) as Array<{ label: string; clear: () => void; search?: boolean }>)
 </script>
 
 <template>
   <Head :title="t('Invoices')" />
 
   <div class="premium-page-container finance-invoices-page" dir="rtl">
+    <AppPageHeader
+      title="قائمة الفواتير"
+      icon="tabler-file-invoice"
+    >
+      <template #actions>
+        <VMenu v-if="canExport" location="bottom" :close-on-content-click="true">
+          <template #activator="{ props: menuProps }">
+            <VBtn
+              v-bind="menuProps"
+              prepend-icon="tabler-download"
+            >
+              تصدير القائمة
+            </VBtn>
+          </template>
+          <VList density="compact" class="invoice-export-menu">
+            <VListItem @click="exportInvoicesList('pdf')">
+              <VListItemTitle>PDF</VListItemTitle>
+            </VListItem>
+            <VListItem @click="exportInvoicesList('excel')">
+              <VListItemTitle>Excel</VListItemTitle>
+            </VListItem>
+            <VListItem @click="exportInvoicesList('csv')">
+              <VListItemTitle>CSV</VListItemTitle>
+            </VListItem>
+            <VListItem @click="exportInvoicesList('print')">
+              <VListItemTitle>طباعة</VListItemTitle>
+            </VListItem>
+          </VList>
+        </VMenu>
+        <VBtn
+          v-if="canCreate"
+          color="primary"
+          prepend-icon="tabler-plus"
+          @click="router.visit('/finance/invoices/create')"
+        >
+          إنشاء فاتورة
+        </VBtn>
+      </template>
+    </AppPageHeader>
+
     <VRow class="match-height invoices-stats-row">
       <VCol
         v-for="item in quickStats"
@@ -293,385 +340,305 @@ function exportInvoicesList(format: ListExportFormat) {
       </VCol>
     </VRow>
 
-    <VRow class="invoices-table-row">
-      <VCol cols="12">
-        <VCard class="glass-card table-wrapper-card invoices-main-card">
-          <VCardText class="invoice-page-header pa-4 pa-sm-6 pb-3">
-            <div class="invoice-header-top d-flex flex-column flex-md-row align-stretch align-md-start justify-space-between gap-4">
-              <div class="invoice-header-titles min-w-0 flex-grow-1">
-                <h1 class="text-h5 text-sm-h4 font-weight-bold mb-1">
-                  قائمة الفواتير
-                </h1>
-              </div>
-              <div class="invoice-header-actions d-flex flex-column flex-sm-row flex-md-row gap-2 flex-shrink-0 align-stretch">
-                <VMenu v-if="canExport" location="bottom" :close-on-content-click="true">
-                  <template #activator="{ props: menuProps }">
-                    <VBtn
-                      v-bind="menuProps"
-                      variant="tonal"
-                      color="secondary"
-                      prepend-icon="tabler-download"
-                      class="premium-btn invoice-action-btn"
-                    >
-                      تصدير القائمة
-                    </VBtn>
-                  </template>
-                  <VList density="compact" class="invoice-export-menu">
-                    <VListItem @click="exportInvoicesList('pdf')">
-                      <VListItemTitle>PDF</VListItemTitle>
-                    </VListItem>
-                    <VListItem @click="exportInvoicesList('excel')">
-                      <VListItemTitle>Excel</VListItemTitle>
-                    </VListItem>
-                    <VListItem @click="exportInvoicesList('csv')">
-                      <VListItemTitle>CSV</VListItemTitle>
-                    </VListItem>
-                    <VListItem @click="exportInvoicesList('print')">
-                      <VListItemTitle>طباعة</VListItemTitle>
-                    </VListItem>
-                  </VList>
-                </VMenu>
-                <VBtn
-                  v-if="canCreate"
-                  color="primary"
-                  prepend-icon="tabler-plus"
-                  class="premium-btn invoice-action-btn invoice-create-btn"
-                  @click="router.visit('/finance/invoices/create')"
+    <DsTableCard
+      title="الفواتير"
+      :chips="filterChips"
+      @reset="resetInvoiceFilters"
+    >
+      <template #search>
+        <AppTextField
+          hide-details
+          v-model="search"
+          placeholder="ابحث برقم الفاتورة أو اسم العميل"
+          prepend-inner-icon="tabler-search"
+          aria-label="بحث في الفواتير"
+          clearable
+          @update:model-value="updateOptions({ page: 0, itemsPerPage, sortBy })"
+        />
+      </template>
+      <template #filters>
+        <AppSelect
+          style="min-inline-size: 180px; max-inline-size: 240px;"
+          hide-details
+          v-model="selectedStatus"
+          :items="statusOptions"
+          placeholder="تصفية حسب الحالة"
+          prepend-inner-icon="tabler-filter"
+          clearable
+          @update:model-value="updateOptions({ page: 0, itemsPerPage, sortBy })"
+        />
+        <AppSelect
+          style="min-inline-size: 180px; max-inline-size: 240px;"
+          hide-details
+          v-model="selectedClient"
+          :items="clients.map(c => ({ title: c.name, value: c.id }))"
+          placeholder="تصفية حسب العميل"
+          prepend-inner-icon="tabler-user"
+          clearable
+          @update:model-value="updateOptions({ page: 0, itemsPerPage, sortBy })"
+        />
+      </template>
+      <template #tools>
+        <span class="text-body-2 text-medium-emphasis">{{ totalInvoices }} نتيجة</span>
+      </template>
+
+      <div
+        v-if="showMobileCards"
+        class="invoices-mobile-wrap"
+      >
+        <div
+          v-if="invoicesList.length"
+          class="invoices-mobile-stack"
+          role="list"
+          aria-label="قائمة الفواتير"
+        >
+          <VCard
+            v-for="item in invoicesList"
+            :key="item.id"
+            class="invoice-mobile-card mb-4"
+            variant="flat"
+            elevation="1"
+            role="listitem"
+          >
+            <VCardText class="pa-4 pa-sm-5">
+              <div class="d-flex justify-space-between align-start gap-2 mb-2">
+                <Link
+                  :href="`/finance/invoices/${item.id}`"
+                  class="text-primary font-weight-bold text-decoration-none invoice-mobile-number"
                 >
-                  إنشاء فاتورة
-                </VBtn>
-              </div>
-            </div>
-          </VCardText>
-
-          <VCardText class="invoice-card-body pa-3 pa-sm-6 pt-0">
-            <div class="filter-glass-container invoice-filters mb-4 mb-sm-6 mt-0 mt-sm-2">
-              <MobileFilters :count="activeFiltersCount">
-              <div class="d-flex align-center justify-space-between flex-wrap gap-2 mb-4">
-                <div class="d-flex align-center gap-2">
-                  <VIcon icon="tabler-filter" size="18" class="text-medium-emphasis" />
-                  <span class="text-body-2 text-medium-emphasis">تصفية النتائج</span>
-                  <VChip
-                    v-if="activeFiltersCount"
-                    size="small"
-                    color="primary"
-                    variant="tonal"
-                  >
-                    {{ activeFiltersCount }} فلاتر نشطة
-                  </VChip>
-                </div>
-                <VBtn
-                  v-if="hasInvoiceFilters"
-                  variant="text"
-                  color="secondary"
-                  prepend-icon="tabler-eraser"
-                  @click="resetInvoiceFilters"
+                  <VIcon icon="tabler-file-text" size="18" class="me-1" />
+                  {{ item.invoice_number }}
+                </Link>
+                <VChip
+                  :color="item.status_color"
+                  size="small"
+                  class="font-weight-bold flex-shrink-0"
+                  variant="elevated"
                 >
-                  مسح الفلاتر
-                </VBtn>
+                  {{ item.status_label }}
+                </VChip>
               </div>
-
-              <VRow dense class="ma-0">
-                <VCol cols="12" md="4" class="px-0 px-sm-2 pb-2 pb-md-0">
-                  <AppTextField
-                    v-model="search"
-                    placeholder="ابحث برقم الفاتورة أو اسم العميل"
-                    prepend-inner-icon="tabler-search"
-                    class="premium-search"
-                    clearable
-                    @update:model-value="updateOptions({ page: 0, itemsPerPage, sortBy })"
-                  />
-                </VCol>
-                <VCol cols="12" md="4" class="px-0 px-sm-2 pb-2 pb-md-0">
-                  <AppSelect
-                    v-model="selectedStatus"
-                    :items="statusOptions"
-                    placeholder="تصفية حسب الحالة"
-                    prepend-inner-icon="tabler-filter"
-                    clearable
-                    @update:model-value="updateOptions({ page: 0, itemsPerPage, sortBy })"
-                  />
-                </VCol>
-                <VCol cols="12" md="4" class="px-0 px-sm-2">
-                  <AppSelect
-                    v-model="selectedClient"
-                    :items="clients.map(c => ({ title: c.name, value: c.id }))"
-                    placeholder="تصفية حسب العميل"
-                    prepend-inner-icon="tabler-user"
-                    clearable
-                    @update:model-value="updateOptions({ page: 0, itemsPerPage, sortBy })"
-                  />
-                </VCol>
-              </VRow>
-              </MobileFilters>
-            </div>
-
-            <div class="d-flex align-center justify-space-between flex-wrap gap-2 mb-4">
-              <p class="text-body-2 text-medium-emphasis mb-0">
-                {{ totalInvoices }} نتيجة
-              </p>
-            </div>
-
-            <div
-              v-if="showMobileCards"
-              class="invoices-mobile-wrap"
-            >
-              <div
-                v-if="invoicesList.length"
-                class="invoices-mobile-stack"
-                role="list"
-                aria-label="قائمة الفواتير"
-              >
-                <VCard
-                  v-for="item in invoicesList"
-                  :key="item.id"
-                  class="invoice-mobile-card mb-4"
+              <div class="text-body-1 font-weight-medium">
+                {{ item.client_name }}
+              </div>
+              <div class="text-caption text-medium-emphasis">
+                {{ item.client_email }}
+              </div>
+              <div class="text-h6 font-weight-bold text-primary mt-2">
+                {{ formatCurrency(item.amount, item.currency) }}
+              </div>
+              <div class="d-flex flex-wrap gap-3 mt-2 text-caption text-medium-emphasis">
+                <span><VIcon icon="tabler-calendar" size="14" class="me-1 opacity-60" />{{ item.invoice_date ? formatDate(item.invoice_date) : '—' }}</span>
+                <span :class="{ 'text-error font-weight-bold': item.status === 'overdue' }">
+                  <VIcon icon="tabler-calendar-time" size="14" class="me-1 opacity-60" />{{ item.due_date ? formatDate(item.due_date) : '—' }}
+                </span>
+              </div>
+              <div class="invoice-mobile-actions invoice-mobile-actions-grid mt-4 pt-4">
+                <VBtn
+                  class="invoice-mobile-action-btn"
                   variant="flat"
-                  elevation="1"
-                  role="listitem"
-                >
-                  <VCardText class="pa-4 pa-sm-5">
-                    <div class="d-flex justify-space-between align-start gap-2 mb-2">
-                      <Link
-                        :href="`/finance/invoices/${item.id}`"
-                        class="text-primary font-weight-bold text-decoration-none invoice-mobile-number"
-                      >
-                        <VIcon icon="tabler-file-text" size="18" class="me-1" />
-                        {{ item.invoice_number }}
-                      </Link>
-                      <VChip
-                        :color="item.status_color"
-                        size="small"
-                        class="font-weight-bold flex-shrink-0"
-                        variant="elevated"
-                      >
-                        {{ item.status_label }}
-                      </VChip>
-                    </div>
-                    <div class="text-body-1 font-weight-medium">
-                      {{ item.client_name }}
-                    </div>
-                    <div class="text-caption text-medium-emphasis">
-                      {{ item.client_email }}
-                    </div>
-                    <div class="text-h6 font-weight-bold text-primary mt-2">
-                      {{ formatCurrency(item.amount, item.currency) }}
-                    </div>
-                    <div class="d-flex flex-wrap gap-3 mt-2 text-caption text-medium-emphasis">
-                      <span><VIcon icon="tabler-calendar" size="14" class="me-1 opacity-60" />{{ item.invoice_date ? formatDate(item.invoice_date) : '—' }}</span>
-                      <span :class="{ 'text-error font-weight-bold': item.status === 'overdue' }">
-                        <VIcon icon="tabler-calendar-time" size="14" class="me-1 opacity-60" />{{ item.due_date ? formatDate(item.due_date) : '—' }}
-                      </span>
-                    </div>
-                    <div class="invoice-mobile-actions invoice-mobile-actions-grid mt-4 pt-4">
-                      <VBtn
-                        class="invoice-mobile-action-btn"
-                        variant="flat"
-                        color="primary"
-                        prepend-icon="tabler-eye"
-                        @click="router.visit(`/finance/invoices/${item.id}`)"
-                      >
-                        عرض
-                      </VBtn>
-                      <VBtn
-                        v-if="canEdit"
-                        class="invoice-mobile-action-btn"
-                        variant="tonal"
-                        color="info"
-                        prepend-icon="tabler-edit"
-                        @click="router.visit(`/finance/invoices/${item.id}/edit`)"
-                      >
-                        تعديل
-                      </VBtn>
-                      <VBtn
-                        class="invoice-mobile-action-btn"
-                        variant="tonal"
-                        color="success"
-                        prepend-icon="tabler-download"
-                        @click="downloadPdf(item.id)"
-                      >
-                        PDF
-                      </VBtn>
-                      <VBtn
-                        v-if="canDelete"
-                        class="invoice-mobile-action-btn"
-                        variant="tonal"
-                        color="error"
-                        prepend-icon="tabler-trash"
-                        @click="deleteInvoice(item.id)"
-                      >
-                        حذف
-                      </VBtn>
-                    </div>
-                  </VCardText>
-                </VCard>
-              </div>
-              <DsEmptyState
-                v-else
-                compact
-                title="لا توجد فواتير"
-                :description="emptyInvoicesDescription"
-                icon="tabler-file-off"
-              >
-                <VBtn
-                  v-if="hasInvoiceFilters"
-                  variant="tonal"
-                  color="secondary"
-                  @click="resetInvoiceFilters"
-                >
-                  إعادة تعيين الفلاتر
-                </VBtn>
-                <VBtn
-                  v-else-if="canCreate"
                   color="primary"
-                  prepend-icon="tabler-plus"
-                  @click="router.visit('/finance/invoices/create')"
+                  prepend-icon="tabler-eye"
+                  @click="router.visit(`/finance/invoices/${item.id}`)"
                 >
-                  إنشاء فاتورة
+                  عرض
                 </VBtn>
-              </DsEmptyState>
-              <div
-                v-if="invoicesList.length && invoicesTotalPages > 1"
-                class="invoice-mobile-pagination d-flex justify-center pt-4 pb-2"
-              >
-                <CrmPagination
-                  :model-value="page + 1"
-                  :length="invoicesTotalPages"
-                  @update:model-value="goToInvoicesPage"
-                />
+                <VBtn
+                  v-if="canEdit"
+                  class="invoice-mobile-action-btn"
+                  variant="tonal"
+                  color="info"
+                  prepend-icon="tabler-edit"
+                  @click="router.visit(`/finance/invoices/${item.id}/edit`)"
+                >
+                  تعديل
+                </VBtn>
+                <VBtn
+                  class="invoice-mobile-action-btn"
+                  variant="tonal"
+                  color="success"
+                  prepend-icon="tabler-download"
+                  @click="downloadPdf(item.id)"
+                >
+                  PDF
+                </VBtn>
+                <VBtn
+                  v-if="canDelete"
+                  class="invoice-mobile-action-btn"
+                  variant="tonal"
+                  color="error"
+                  prepend-icon="tabler-trash"
+                  @click="deleteInvoice(item.id)"
+                >
+                  حذف
+                </VBtn>
               </div>
-            </div>
+            </VCardText>
+          </VCard>
+        </div>
+        <DsEmptyState
+          v-else
+          compact
+          title="لا توجد فواتير"
+          :description="emptyInvoicesDescription"
+          icon="tabler-file-off"
+        >
+          <VBtn
+            v-if="hasInvoiceFilters"
+            variant="tonal"
+            color="secondary"
+            @click="resetInvoiceFilters"
+          >
+            إعادة تعيين الفلاتر
+          </VBtn>
+          <VBtn
+            v-else-if="canCreate"
+            color="primary"
+            prepend-icon="tabler-plus"
+            @click="router.visit('/finance/invoices/create')"
+          >
+            إنشاء فاتورة
+          </VBtn>
+        </DsEmptyState>
+        <div
+          v-if="invoicesList.length && invoicesTotalPages > 1"
+          class="invoice-mobile-pagination d-flex justify-center pt-4 pb-2"
+        >
+          <CrmPagination
+            :model-value="page + 1"
+            :length="invoicesTotalPages"
+            @update:model-value="goToInvoicesPage"
+          />
+        </div>
+      </div>
 
-            <div v-else class="invoices-table-shell">
-              <VDataTableServer
-                :page="page + 1" @update:page="(v: number) => page = v - 1"
-                v-model:items-per-page="itemsPerPage"
-                v-model:sort-by="sortBy"
-                :headers="headers"
-                :items="invoicesList"
-                :items-length="totalInvoices"
-                :loading="false"
-                class="premium-table invoices-data-table"
-                @update:options="updateOptions"
+      <div v-else class="invoices-table-shell">
+        <VDataTableServer
+          :page="page + 1" @update:page="(v: number) => page = v - 1"
+          v-model:items-per-page="itemsPerPage"
+          v-model:sort-by="sortBy"
+          :headers="headers"
+          :items="invoicesList"
+          :items-length="totalInvoices"
+          :loading="false"
+          class="premium-table invoices-data-table"
+          @update:options="updateOptions"
+        >
+          <template #item.invoice_number="{ item }">
+            <div class="d-flex align-center">
+              <VIcon icon="tabler-file-text" size="18" class="me-2 text-primary" />
+              <Link
+                :href="`/finance/invoices/${item.id}`"
+                class="text-primary font-weight-bold text-decoration-none hover-underline"
               >
-                <template #item.invoice_number="{ item }">
-                  <div class="d-flex align-center">
-                    <VIcon icon="tabler-file-text" size="18" class="me-2 text-primary" />
-                    <Link
-                      :href="`/finance/invoices/${item.id}`"
-                      class="text-primary font-weight-bold text-decoration-none hover-underline"
-                    >
-                      {{ item.invoice_number }}
-                    </Link>
-                  </div>
-                </template>
-
-                <template #item.client_name="{ item }">
-                  <div class="d-flex flex-column">
-                    <span class="text-high-emphasis font-weight-medium">{{ item.client_name }}</span>
-                    <span class="text-caption opacity-70">{{ item.client_email }}</span>
-                  </div>
-                </template>
-
-                <template #item.amount="{ item }">
-                  <span class="text-h6 font-weight-bold text-primary">
-                    {{ formatCurrency(item.amount, item.currency) }}
-                  </span>
-                </template>
-
-                <template #item.status="{ item }">
-                  <VChip
-                    :color="item.status_color"
-                    size="small"
-                    class="status-chip font-weight-bold"
-                    variant="elevated"
-                  >
-                    {{ item.status_label }}
-                  </VChip>
-                </template>
-
-                <template #item.invoice_date="{ item }">
-                  <div class="d-flex align-center">
-                    <VIcon icon="tabler-calendar" size="16" class="me-1 opacity-50" />
-                    <span>{{ item.invoice_date ? formatDate(item.invoice_date) : '-' }}</span>
-                  </div>
-                </template>
-
-                <template #item.due_date="{ item }">
-                  <div class="d-flex align-center" :class="{ 'text-error font-weight-bold': item.status === 'overdue' }">
-                    <VIcon icon="tabler-calendar-time" size="16" class="me-1 opacity-50" />
-                    <span>{{ item.due_date ? formatDate(item.due_date) : '-' }}</span>
-                  </div>
-                </template>
-
-                <template #item.actions="{ item }">
-                  <div class="d-flex gap-1 justify-center">
-                    <VTooltip text="عرض">
-                      <template #activator="{ props }">
-                        <VBtn icon v-bind="props" size="x-small" variant="text" color="primary" @click="router.visit(`/finance/invoices/${item.id}`)">
-                          <VIcon icon="tabler-eye" size="20" />
-                        </VBtn>
-                      </template>
-                    </VTooltip>
-
-                    <VTooltip v-if="canEdit" text="تعديل">
-                      <template #activator="{ props }">
-                        <VBtn icon v-bind="props" size="x-small" variant="text" color="info" @click="router.visit(`/finance/invoices/${item.id}/edit`)">
-                          <VIcon icon="tabler-edit" size="20" />
-                        </VBtn>
-                      </template>
-                    </VTooltip>
-
-                    <VTooltip text="تحميل PDF">
-                      <template #activator="{ props }">
-                        <VBtn icon v-bind="props" size="x-small" variant="text" color="success" @click="downloadPdf(item.id)">
-                          <VIcon icon="tabler-download" size="20" />
-                        </VBtn>
-                      </template>
-                    </VTooltip>
-
-                    <VTooltip v-if="canDelete" text="حذف">
-                      <template #activator="{ props }">
-                        <VBtn icon v-bind="props" size="x-small" variant="text" color="error" @click="deleteInvoice(item.id)">
-                          <VIcon icon="tabler-trash" size="20" />
-                        </VBtn>
-                      </template>
-                    </VTooltip>
-                  </div>
-                </template>
-
-                <template #no-data>
-                  <DsEmptyState
-                    compact
-                    title="لا توجد فواتير"
-                    :description="emptyInvoicesDescription"
-                    icon="tabler-file-off"
-                  >
-                    <VBtn
-                      v-if="hasInvoiceFilters"
-                      variant="tonal"
-                      color="secondary"
-                      @click="resetInvoiceFilters"
-                    >
-                      إعادة تعيين الفلاتر
-                    </VBtn>
-                    <VBtn
-                      v-else-if="canCreate"
-                      color="primary"
-                      variant="flat"
-                      prepend-icon="tabler-plus"
-                      @click="router.visit('/finance/invoices/create')"
-                    >
-                      إنشاء فاتورة
-                    </VBtn>
-                  </DsEmptyState>
-                </template>
-              </VDataTableServer>
+                {{ item.invoice_number }}
+              </Link>
             </div>
-          </VCardText>
-        </VCard>
-      </VCol>
-    </VRow>
+          </template>
+
+          <template #item.client_name="{ item }">
+            <div class="d-flex flex-column">
+              <span class="text-high-emphasis font-weight-medium">{{ item.client_name }}</span>
+              <span class="text-caption opacity-70">{{ item.client_email }}</span>
+            </div>
+          </template>
+
+          <template #item.amount="{ item }">
+            <span class="text-h6 font-weight-bold text-primary">
+              {{ formatCurrency(item.amount, item.currency) }}
+            </span>
+          </template>
+
+          <template #item.status="{ item }">
+            <VChip
+              :color="item.status_color"
+              size="small"
+              class="status-chip font-weight-bold"
+              variant="elevated"
+            >
+              {{ item.status_label }}
+            </VChip>
+          </template>
+
+          <template #item.invoice_date="{ item }">
+            <div class="d-flex align-center">
+              <VIcon icon="tabler-calendar" size="16" class="me-1 opacity-50" />
+              <span>{{ item.invoice_date ? formatDate(item.invoice_date) : '-' }}</span>
+            </div>
+          </template>
+
+          <template #item.due_date="{ item }">
+            <div class="d-flex align-center" :class="{ 'text-error font-weight-bold': item.status === 'overdue' }">
+              <VIcon icon="tabler-calendar-time" size="16" class="me-1 opacity-50" />
+              <span>{{ item.due_date ? formatDate(item.due_date) : '-' }}</span>
+            </div>
+          </template>
+
+          <template #item.actions="{ item }">
+            <div class="d-flex gap-1 justify-center">
+              <VTooltip text="عرض">
+                <template #activator="{ props }">
+                  <VBtn icon v-bind="props" size="small" variant="tonal" class="rounded-lg" color="primary" @click="router.visit(`/finance/invoices/${item.id}`)">
+                    <VIcon icon="tabler-eye" size="20" />
+                  </VBtn>
+                </template>
+              </VTooltip>
+
+              <VTooltip v-if="canEdit" text="تعديل">
+                <template #activator="{ props }">
+                  <VBtn icon v-bind="props" size="small" variant="tonal" class="rounded-lg" color="info" @click="router.visit(`/finance/invoices/${item.id}/edit`)">
+                    <VIcon icon="tabler-edit" size="20" />
+                  </VBtn>
+                </template>
+              </VTooltip>
+
+              <VTooltip text="تحميل PDF">
+                <template #activator="{ props }">
+                  <VBtn icon v-bind="props" size="small" variant="tonal" class="rounded-lg" color="success" @click="downloadPdf(item.id)">
+                    <VIcon icon="tabler-download" size="20" />
+                  </VBtn>
+                </template>
+              </VTooltip>
+
+              <VTooltip v-if="canDelete" text="حذف">
+                <template #activator="{ props }">
+                  <VBtn icon v-bind="props" size="small" variant="tonal" class="rounded-lg" color="error" @click="deleteInvoice(item.id)">
+                    <VIcon icon="tabler-trash" size="20" />
+                  </VBtn>
+                </template>
+              </VTooltip>
+            </div>
+          </template>
+
+          <template #no-data>
+            <DsEmptyState
+              compact
+              title="لا توجد فواتير"
+              :description="emptyInvoicesDescription"
+              icon="tabler-file-off"
+            >
+              <VBtn
+                v-if="hasInvoiceFilters"
+                variant="tonal"
+                color="secondary"
+                @click="resetInvoiceFilters"
+              >
+                إعادة تعيين الفلاتر
+              </VBtn>
+              <VBtn
+                v-else-if="canCreate"
+                color="primary"
+                variant="flat"
+                prepend-icon="tabler-plus"
+                @click="router.visit('/finance/invoices/create')"
+              >
+                إنشاء فاتورة
+              </VBtn>
+            </DsEmptyState>
+          </template>
+        </VDataTableServer>
+      </div>
+    </DsTableCard>
   </div>
 </template>
 

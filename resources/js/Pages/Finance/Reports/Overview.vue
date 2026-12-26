@@ -4,6 +4,7 @@ import { computed } from 'vue'
 import AppPageHeader from '@/components/AppPageHeader.vue'
 import DsEmptyState from '@/components/ds/DsEmptyState.vue'
 import OverviewColumnChart from '@/components/finance/OverviewColumnChart.vue'
+import OverviewDonutChart from '@/components/finance/OverviewDonutChart.vue'
 import OverviewKpis from '@/components/finance/OverviewKpis.vue'
 import OverviewRangeToggle from '@/components/finance/OverviewRangeToggle.vue'
 import { formatMoney, formatNumber } from '@/components/finance/overviewFormat'
@@ -21,7 +22,7 @@ interface Card {
 const props = defineProps<{
   range: string
   dates: { start: string; end: string }
-  ledger: { revenue: Figure; expenses: Figure; net: Figure; cash: Figure }
+  ledger: { revenue: Figure; expenses: Figure; net: Figure; cash: Figure; expense_items: { account_name: string; amount: number }[] }
   trend: { label: string; revenue: number; expenses: number }[]
   groups: { title: string; cards: Card[] }[]
   aging: { receivable: Aging; payable: Aging }
@@ -32,6 +33,8 @@ const trendSeries = computed(() => [
   { name: 'الإيرادات', data: props.trend.map(m => Number(m.revenue)) },
   { name: 'المصروفات', data: props.trend.map(m => Number(m.expenses)) },
 ])
+
+const expenseSlices = computed(() => props.ledger.expense_items.map(i => ({ name: i.account_name, amount: i.amount })))
 
 const buckets = ['current', '31_60', '61_90', 'over_90'] as const
 
@@ -72,7 +75,7 @@ function show(figure: Card['figures'][number]) {
       >
         <OverviewColumnChart
           title="الإيرادات والمصروفات"
-          subtitle="آخر 12 شهراً من القيود المرحّلة"
+          subtitle="شهرياً خلال الفترة من القيود المرحّلة"
           :categories="trend.map(m => m.label)"
           :series="trendSeries"
           empty-text="تظهر الأعمدة بعد ترحيل قيود على حسابات الإيرادات أو المصروفات."
@@ -84,10 +87,38 @@ function show(figure: Card['figures'][number]) {
       >
         <OverviewColumnChart
           title="أعمار الديون"
-          subtitle="المستحق حتى اليوم حسب أيام التأخير"
+          subtitle="المستحق حتى نهاية الفترة حسب أيام التأخير"
           :categories="['حتى 30 يوماً', '31–60', '61–90', 'أكثر من 90']"
           :series="agingSeries"
           empty-text="لا توجد مبالغ مستحقة على العملاء أو للموردين."
+        />
+      </VCol>
+    </VRow>
+
+    <VRow class="mb-2">
+      <VCol
+        cols="12"
+        md="6"
+        lg="5"
+      >
+        <OverviewDonutChart
+          title="توزيع المصروفات"
+          subtitle="حسب الحساب خلال الفترة"
+          :items="expenseSlices"
+          empty-text="لا توجد مصروفات مرحّلة في الفترة المختارة."
+        />
+      </VCol>
+      <VCol
+        cols="12"
+        md="6"
+        lg="7"
+      >
+        <OverviewColumnChart
+          title="ربحية المشاريع"
+          subtitle="أعلى المشاريع في الفترة"
+          :categories="projects.map(p => p.name)"
+          :series="[{ name: 'الإيراد', data: projects.map(p => Number(p.revenue)) }, { name: 'التكلفة', data: projects.map(p => Number(p.costs)) }]"
+          empty-text="لا توجد مشاريع لها حركة في الفترة."
         />
       </VCol>
     </VRow>

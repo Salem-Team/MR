@@ -2,6 +2,8 @@
 import { computed, ref } from 'vue'
 import { Head, Link, router } from '@inertiajs/vue3'
 import ReportPageToolbar from '@/components/reports/ReportPageToolbar.vue'
+import PeriodPresets from '@/components/finance/PeriodPresets.vue'
+import OverviewColumnChart from '@/components/finance/OverviewColumnChart.vue'
 
 const props = defineProps<{
   rows: Array<{ key: string; code: string; name: string; revenue: number; expense: number; net: number }>
@@ -35,11 +37,13 @@ function formatNumber(amount: number) {
   <Head title="تقرير مراكز التكلفة" />
 
   <div dir="rtl">
-    <ReportPageToolbar
+    <ReportPageToolbar bar
       title="تقرير مراكز التكلفة"
       back-to="/finance"
       back-label="المالية"
     />
+
+    <PeriodPresets />
 
     <VCard class="mb-4">
       <VCardText>
@@ -74,6 +78,14 @@ function formatNumber(amount: number) {
         </VRow>
       </VCardText>
     </VCard>
+
+    <OverviewColumnChart
+      class="mb-4"
+      title="الإيرادات والمصروفات حسب مركز التكلفة"
+      :categories="rows.map(r => r.name)"
+      :series="[{ name: 'الإيرادات', data: rows.map(r => Number(r.revenue)) }, { name: 'المصروفات', data: rows.map(r => Number(r.expense)) }]"
+      empty-text="لا توجد قيود مرحلة في هذه الفترة."
+    />
 
     <VCard class="mb-4">
       <VTable hover>

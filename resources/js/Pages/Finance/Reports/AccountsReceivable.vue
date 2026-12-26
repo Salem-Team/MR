@@ -9,6 +9,7 @@ import ReportPageToolbar from '@/components/reports/ReportPageToolbar.vue'
 import { useFinanceReportDownloads } from '@/composables/useFinanceReportDownloads'
 import VueApexCharts from '@/shims/SafeVueApexCharts.vue'
 import DsEmptyState from '@/components/ds/DsEmptyState.vue'
+import PeriodPresets from '@/components/finance/PeriodPresets.vue'
 
 const props = defineProps<{
   data: {
@@ -112,7 +113,7 @@ const agingDonutOptions = computed(() => ({
     <VRow>
       <VCol cols="12">
         <VCard class="ar-ap-report reports-page-card">
-          <ReportPageToolbar title="الذمم المدينة" back-to="/finance" back-label="المالية">
+          <ReportPageToolbar bar title="الذمم المدينة" back-to="/finance" back-label="المالية">
             <template #actions>
               <VBtn
                 v-if="immediatePdfHref"
@@ -130,6 +131,8 @@ const agingDonutOptions = computed(() => ({
               </VBtn>
             </template>
           </ReportPageToolbar>
+
+          <PeriodPresets as-of />
 
           <VDivider />
 

@@ -3,7 +3,6 @@
 namespace App\Services\Finance;
 
 use App\Models\Client;
-use App\Models\Finance\AccountBalance;
 use App\Models\Finance\AccountAnalysis;
 use App\Models\Finance\ChartOfAccount;
 use App\Models\Finance\CreditNote;
@@ -64,7 +63,9 @@ class ReportService
         if (! Schema::hasColumn((new ChartOfAccount)->getTable(), 'tenant_id')) {
             return;
         }
-        $query->where((new ChartOfAccount)->getTable().'.tenant_id', $tenantId);
+        // الدليل المشترك (بلا مستأجر) جزء من دليل كل مستأجر، كما في ChartOfAccount::scopeForFinanceContext
+        $column = (new ChartOfAccount)->getTable().'.tenant_id';
+        $query->where(fn ($q) => $q->where($column, $tenantId)->orWhereNull($column));
     }
 
     protected function chartOfAccountsQuery(): Builder
@@ -99,39 +100,21 @@ class ReportService
 
         $accounts = $this->chartOfAccountsQuery()->active()->get();
         $trialBalance = [];
-
-        $balanceMap = [];
-        if ($period) {
-            $accountIds = $accounts->pluck('id')->all();
-            $balances = $accountIds === []
-                ? collect()
-                : AccountBalance::where('fiscal_period_id', $period->id)
-                    ->whereIn('account_id', $accountIds)
-                    ->get(['account_id', 'debit_balance', 'credit_balance']);
-            foreach ($balances as $b) {
-                $balanceMap[$b->account_id] = $b;
-            }
-        }
+        // من القيود دائماً: لقطة account_balances لا تتحدث عند الترحيل
+        $from = ($period ? $period->start_date : $startDate)->copy()->startOfDay();
+        $to = ($period ? $period->end_date : $endDate)->copy()->endOfDay();
 
         foreach ($accounts as $account) {
-            if ($period) {
-                $balance = $balanceMap[$account->id] ?? null;
+            $lines = JournalEntryLine::where('account_id', $account->id)
+                ->whereHas('journalEntry', function ($q) use ($from, $to) {
+                    $q->where('status', 'posted')
+                        ->whereBetween('entry_date', [$from->toDateString(), $to->toDateTimeString()]);
+                    $this->constrainJournalEntryRelationForReport($q);
+                })
+                ->get();
 
-                $debitBalance = $balance?->debit_balance ?? 0;
-                $creditBalance = $balance?->credit_balance ?? 0;
-            } else {
-                // Calculate from journal entries
-                $lines = JournalEntryLine::where('account_id', $account->id)
-                    ->whereHas('journalEntry', function ($q) use ($startDate, $endDate) {
-                        $q->where('status', 'posted')
-                            ->whereBetween('entry_date', [$startDate, $endDate]);
-                        $this->constrainJournalEntryRelationForReport($q);
-                    })
-                    ->get();
-
-                $debitBalance = $lines->sum('debit_amount');
-                $creditBalance = $lines->sum('credit_amount');
-            }
+            $debitBalance = $lines->sum('debit_amount');
+            $creditBalance = $lines->sum('credit_amount');
 
             // Calculate net balance
             if ($account->normal_balance === 'Debit') {
@@ -464,7 +447,9 @@ class ReportService
         $invoices = Invoice::whereIn('status', ['sent', 'partially_paid', 'overdue'])
             ->where('due_date', '<=', $date)
             ->with('client')
-            ->withSum(['payments as paid_total' => fn ($q) => $q->where('status', 'completed')], 'amount')
+            // shortcut: الفواتير المسددة بالكامل بعد التاريخ تُستبعد بحالتها؛ حساب تاريخي كامل يحتاج سجل حالات
+            ->withSum(['payments as paid_total' => fn ($q) => $q->where('status', 'completed')
+                ->whereDate('payment_date', '<=', $date)], 'amount')
             ->get();
 
         $aging = [];
@@ -793,7 +778,7 @@ class ReportService
             ];
         }
 
-        $query = Expense::whereBetween('expense_date', [$startDate, $endDate])
+        $query = Expense::whereBetween('expense_date', [$startDate->toDateString(), $endDate->copy()->endOfDay()->toDateTimeString()])
             ->whereIn('status', ['approved', 'paid']);
 
         if ($projectId) {
@@ -910,7 +895,7 @@ class ReportService
 
         $invoiceStats = Invoice::query()
             ->whereNotNull('project_id')
-            ->whereBetween('invoice_date', [$startDate->toDateString(), $endDate->toDateString()])
+            ->whereBetween('invoice_date', [$startDate->toDateString(), $endDate->copy()->endOfDay()->toDateTimeString()])
             ->where('status', 'paid')
             ->when($projectId, fn ($q) => $q->where('project_id', $projectId))
             ->groupBy('project_id')
@@ -924,7 +909,7 @@ class ReportService
 
         $expenseStats = Expense::query()
             ->whereNotNull('project_id')
-            ->whereBetween('expense_date', [$startDate->toDateString(), $endDate->toDateString()])
+            ->whereBetween('expense_date', [$startDate->toDateString(), $endDate->copy()->endOfDay()->toDateTimeString()])
             ->whereIn('status', ['approved', 'paid'])
             ->when($projectId, fn ($q) => $q->where('project_id', $projectId))
             ->groupBy('project_id')
@@ -1121,7 +1106,7 @@ class ReportService
         $lines = JournalEntryLine::where('account_id', $account->id)
             ->whereHas('journalEntry', function ($q) use ($startDate, $endDate) {
                 $q->where('status', 'posted')
-                    ->whereBetween('entry_date', [$startDate->copy()->startOfDay(), $endDate->copy()->endOfDay()]);
+                    ->whereBetween('entry_date', [$startDate->toDateString(), $endDate->copy()->endOfDay()->toDateTimeString()]);
                 $this->constrainJournalEntryRelationForReport($q);
             })
             ->get();
@@ -1150,7 +1135,7 @@ class ReportService
                 $q->where('status', 'posted')
                     // قيد الإقفال ينقل أرصدة ولا يحرّك نقدية
                     ->where(fn ($w) => $w->whereNull('entry_type')->orWhere('entry_type', '!=', 'Closing'))
-                    ->whereBetween('entry_date', [$startDate->copy()->startOfDay(), $endDate->copy()->endOfDay()]);
+                    ->whereBetween('entry_date', [$startDate->toDateString(), $endDate->copy()->endOfDay()->toDateTimeString()]);
                 $this->constrainJournalEntryRelationForReport($q);
             })
             ->groupBy('account_id')

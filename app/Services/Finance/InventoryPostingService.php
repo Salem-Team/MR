@@ -216,7 +216,7 @@ class InventoryPostingService extends JournalEntryService
         return $balances;
     }
 
-    private function payableLines(Carbon $date)
+    private function payableLines(\Carbon\CarbonInterface $date)
     {
         $account = $this->firstMatchingChartAccount(fn (Builder $q) => $q->where('account_type', 'liabilities')->where('account_code', 'like', '2100%'));
         if (! $account) {
@@ -230,7 +230,7 @@ class InventoryPostingService extends JournalEntryService
     }
 
     /** أعمار الذمم الدائنة: دفعات المورد (المدين) تُسدَّد من أقدم القيود الدائنة، والباقي يُوزَّع بحسب عمر القيد. */
-    public function payableAging(Carbon $date): array
+    public function payableAging(\Carbon\CarbonInterface $date): array
     {
         $names = Supplier::withTrashed()->pluck('name', 'id');
         $rows = [];

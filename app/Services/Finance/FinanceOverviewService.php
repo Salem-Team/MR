@@ -38,24 +38,34 @@ class FinanceOverviewService
 
     public function __construct(private ReportService $reports) {}
 
-    /** @return array{0: Carbon, 1: Carbon} */
-    public function dates(string $range): array
+    /**
+     * @param  string|array{0: string, 1: string}  $range  مفتاح من RANGES أو [من، إلى]
+     * @return array{0: Carbon, 1: Carbon}
+     */
+    public function dates(string|array $range): array
     {
-        return [now()->startOf($range), now()->endOfDay()];
+        return is_array($range)
+            ? [Carbon::parse($range[0])->startOfDay(), Carbon::parse($range[1])->endOfDay()]
+            : [now()->startOf($range), now()->endOfDay()];
     }
 
     /** ملخص القوائم والمقارنة بنفس عدد الأيام من الفترة السابقة. */
-    public function ledger(string $range): array
+    public function ledger(string|array $range): array
     {
         [$start, $end] = $this->dates($range);
         $previousEnd = match ($range) {
             'month' => $end->copy()->subMonthNoOverflow(),
             'quarter' => $end->copy()->subMonthsNoOverflow(3),
-            default => $end->copy()->subYearNoOverflow(),
+            'year' => $end->copy()->subYearNoOverflow(),
+            // فترة مخصصة: نفس عدد الأيام قبلها مباشرة
+            default => $start->copy()->subDay()->endOfDay(),
         };
+        $previousStart = is_array($range)
+            ? $previousEnd->copy()->subDays((int) $start->diffInDays($end->copy()->startOfDay()))->startOfDay()
+            : $previousEnd->copy()->startOf($range);
 
         $income = $this->reports->getIncomeStatement(null, $start, $end);
-        $previous = $this->reports->getIncomeStatement(null, $previousEnd->copy()->startOf($range), $previousEnd);
+        $previous = $this->reports->getIncomeStatement(null, $previousStart, $previousEnd);
         $cash = $this->reports->getCashFlow(null, $start, $end);
 
         return [
@@ -68,17 +78,21 @@ class FinanceOverviewService
         ];
     }
 
-    /** إيرادات ومصروفات آخر 12 شهراً. */
-    public function trend(): array
+    /** إيرادات ومصروفات كل شهر داخل الفترة. */
+    public function trend(string|array $range): array
     {
-        return $this->reports->getIncomeStatement(null, now()->startOfMonth()->subMonths(11), now()->endOfDay())['monthly_trend'];
+        [$start, $end] = $this->dates($range);
+
+        return $this->reports->getIncomeStatement(null, $start, $end)['monthly_trend'];
     }
 
     /** المتبقي على العملاء من الفواتير المفتوحة بعد خصم الدفعات المكتملة. */
-    public function receivables(): array
+    public function receivables(?Carbon $asOf = null): array
     {
         $open = Invoice::whereIn('status', ['sent', 'partially_paid', 'overdue'])
-            ->withSum(['payments as paid_total' => fn ($q) => $q->where('status', 'completed')], 'amount')
+            ->when($asOf, fn ($q) => $q->whereDate('invoice_date', '<=', $asOf))
+            ->withSum(['payments as paid_total' => fn ($q) => $q->where('status', 'completed')
+                ->when($asOf, fn ($p) => $p->whereDate('payment_date', '<=', $asOf))], 'amount')
             ->get(['id', 'total', 'due_date'])
             ->map(fn ($i) => ['remaining' => max(0, (float) $i->total - (float) $i->paid_total), 'late' => $i->due_date && $i->due_date->lt(today())])
             ->where('remaining', '>', 0);
@@ -134,7 +148,7 @@ class FinanceOverviewService
     }
 
     /** سطر لكل شاشة من شاشات المالية: العدد والمبلغ في الفترة. */
-    public function modules(string $range, User $user): array
+    public function modules(string|array $range, User $user): array
     {
         [$start, $end] = $this->dates($range);
         $in = fn (Builder $q, string $column) => $q->whereDate($column, '>=', $start)->whereDate($column, '<=', $end);
@@ -163,7 +177,7 @@ class FinanceOverviewService
     }
 
     /** إيراد ومصروف كل مركز تكلفة في الفترة. */
-    public function costCenters(string $range): array
+    public function costCenters(string|array $range): array
     {
         [$start, $end] = $this->dates($range);
         $names = CostCenter::pluck('name', 'id');
@@ -235,7 +249,7 @@ class FinanceOverviewService
     }
 
     /** بطاقة لكل تقرير بأهم أرقامه، والروابط تحمل نفس الفترة. */
-    public function reportCards(string $range, array $ledger, User $user): array
+    public function reportCards(string|array $range, array $ledger, User $user): array
     {
         [$start, $end] = $this->dates($range);
         $dates = ['start_date' => $start->toDateString(), 'end_date' => $end->toDateString()];

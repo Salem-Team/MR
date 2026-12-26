@@ -830,9 +830,9 @@ function custodyMetaLine(item: any): string {
                 <VBtn
                   icon
                   size="small"
-                  variant="text"
+                  variant="tonal"
                   color="primary"
-                  class="action-btn"
+                  class="action-btn rounded-lg"
                   @click="router.visit(`/custodies/${item.id}`)"
                 >
                   <VIcon icon="tabler-eye" size="20" />
@@ -844,9 +844,9 @@ function custodyMetaLine(item: any): string {
                   v-if="canEdit"
                   icon
                   size="small"
-                  variant="text"
+                  variant="tonal"
                   color="default"
-                  class="action-btn"
+                  class="action-btn rounded-lg"
                   @click="router.visit(`/custodies/${item.id}/edit`)"
                 >
                   <VIcon icon="tabler-edit" size="20" />
@@ -858,9 +858,9 @@ function custodyMetaLine(item: any): string {
                   v-if="canDelete"
                   icon
                   size="small"
-                  variant="text"
+                  variant="tonal"
                   color="error"
-                  class="action-btn"
+                  class="action-btn rounded-lg"
                   :loading="deletingCustodyId === item.id"
                   :disabled="deletingCustodyId !== null"
                   @click="deleteCustody(item)"

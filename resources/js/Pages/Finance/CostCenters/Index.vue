@@ -45,19 +45,35 @@ async function destroyCenter(id: number) {
   <Head title="مراكز التكلفة" />
 
   <div dir="rtl">
-    <VCard>
-      <VCardTitle class="d-flex flex-wrap align-center justify-space-between gap-2">
-        <span>مراكز التكلفة</span>
+    <AppPageHeader
+      title="مراكز التكلفة"
+      icon="tabler-sitemap"
+    >
+      <template #actions>
         <VBtn
           v-if="canCreate"
+          color="primary"
           prepend-icon="tabler-plus"
           @click="router.visit('/finance/cost-centers/create')"
         >
           إضافة مركز تكلفة
         </VBtn>
-      </VCardTitle>
-      <VDivider />
-      <VCardText>
+      </template>
+    </AppPageHeader>
+
+    <DsTableCard title="قائمة مراكز التكلفة">
+      <template #search>
+        <AppTextField
+          v-model="search"
+          placeholder="بحث بالكود أو الاسم"
+          density="compact"
+          hide-details
+          clearable
+          @keyup.enter="load()"
+          @click:clear="search = ''; load()"
+        />
+      </template>
+
         <VAlert
           v-if="deleteError"
           type="error"
@@ -66,14 +82,6 @@ async function destroyCenter(id: number) {
         >
           {{ deleteError }}
         </VAlert>
-        <AppTextField
-          v-model="search"
-          placeholder="بحث بالكود أو الاسم"
-          class="mb-4"
-          clearable
-          @keyup.enter="load()"
-          @click:clear="search = ''; load()"
-        />
         <VTable>
           <thead>
             <tr>
@@ -102,27 +110,13 @@ async function destroyCenter(id: number) {
                 </VChip>
               </td>
               <td>
-                <VBtn
-                  v-if="canEdit"
-                  icon
-                  size="small"
-                  variant="text"
-                  aria-label="تعديل"
-                  @click="router.visit(`/finance/cost-centers/${center.id}/edit`)"
-                >
-                  <VIcon icon="tabler-edit" />
-                </VBtn>
-                <VBtn
-                  v-if="canDelete && !center.project_id"
-                  icon
-                  size="small"
-                  variant="text"
-                  color="error"
-                  aria-label="حذف"
-                  @click="destroyCenter(center.id)"
-                >
-                  <VIcon icon="tabler-trash" />
-                </VBtn>
+                <AppCrudActions
+                  :can="{ edit: true, delete: true }"
+                  :edit-url="canEdit ? `/finance/cost-centers/${center.id}/edit` : undefined"
+                  :show-delete-button="canDelete && !center.project_id"
+                  external-confirm
+                  @delete="destroyCenter(center.id)"
+                />
               </td>
             </tr>
             <tr v-if="!centers.data.length">
@@ -142,7 +136,6 @@ async function destroyCenter(id: number) {
           class="mt-4"
           @update:model-value="load"
         />
-      </VCardText>
-    </VCard>
+    </DsTableCard>
   </div>
 </template>

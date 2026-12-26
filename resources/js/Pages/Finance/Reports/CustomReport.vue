@@ -7,6 +7,8 @@ import ReportPageToolbar from '@/components/reports/ReportPageToolbar.vue'
 import { useFinanceReportDownloads } from '@/composables/useFinanceReportDownloads'
 import IncomeStatementMonthlyTrendChart from '@/components/finance/IncomeStatementMonthlyTrendChart.vue'
 import DsEmptyState from '@/components/ds/DsEmptyState.vue'
+import PeriodPresets from '@/components/finance/PeriodPresets.vue'
+import OverviewColumnChart from '@/components/finance/OverviewColumnChart.vue'
 
 const props = defineProps<{
   data: any
@@ -166,6 +168,32 @@ function renderExpenseReport() {
     return null
   return props.data
 }
+
+const chart = computed(() => {
+  const d = renderReport.value?.content
+  if (!d)
+    return null
+
+  const single = (points: [string, unknown][]) => ({
+    categories: points.map(p => p[0]),
+    series: [{ name: 'القيمة', data: points.map(p => Number(p[1] ?? 0)) }],
+  })
+
+  switch (reportType.value) {
+    case 'income':
+      return single([['الإيرادات', d.revenue?.total], ['المصروفات', d.expenses?.total], ['الصافي', d.net_income]])
+    case 'trial_balance':
+      return single([['إجمالي المدين', d.total_debit], ['إجمالي الدائن', d.total_credit]])
+    case 'balance_sheet':
+      return single([['الأصول', d.assets?.total], ['الخصوم', d.liabilities?.total], ['حقوق الملكية', d.equity?.total]])
+    case 'cash_flow':
+      return single([['التشغيلية', d.operating_activities?.net], ['الاستثمارية', d.investing_activities?.net], ['التمويلية', d.financing_activities?.net]])
+    case 'expenses':
+      return single(Object.values(d.by_category as Record<string, { category: string; total: number }>).map(c => [c.category, c.total]))
+    default:
+      return null
+  }
+})
 </script>
 
 <template>
@@ -175,7 +203,7 @@ function renderExpenseReport() {
     <VRow>
       <VCol cols="12">
         <VCard class="custom-finance-report reports-page-card">
-          <ReportPageToolbar title="تقرير مخصص" back-to="/finance" back-label="المالية">
+          <ReportPageToolbar bar title="تقرير مخصص" back-to="/finance" back-label="المالية">
             <template #actions>
               <VBtn
                 v-if="immediatePdfHref"
@@ -214,6 +242,8 @@ function renderExpenseReport() {
               </VBtn>
             </template>
           </ReportPageToolbar>
+
+          <PeriodPresets />
 
           <VDivider />
 
@@ -293,6 +323,14 @@ function renderExpenseReport() {
 
             <!-- Report Content -->
             <div v-if="renderReport">
+              <OverviewColumnChart
+                v-if="chart"
+                class="mb-4"
+                :title="renderReport.title"
+                :categories="chart.categories"
+                :series="chart.series"
+                empty-text="لا توجد بيانات في هذه الفترة."
+              />
               <VCard
                 variant="tonal"
                 class="mb-4"

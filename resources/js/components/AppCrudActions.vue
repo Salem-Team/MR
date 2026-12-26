@@ -27,6 +27,8 @@ const props = withDefaults(
     showDeleteButton?: boolean
     /** شريط أيقونات موحّد (خلفية خفيفة + حدود) للجداول والبطاقات */
     toolbar?: boolean
+    /** الأب يعرض نافذة التأكيد بنفسه داخل @delete (مع showDeleteButton) */
+    externalConfirm?: boolean
   }>(),
   {
     size: 'small',
@@ -88,6 +90,10 @@ async function handleDelete(evt?: MouseEvent) {
   // stopPropagation فقط — لا preventDefault على الزر: دمج .prevent مع VBtn داخل VDataTable
   // كان يمنع تنفيذ الحذف/التأكيد في بعض المتصفحات (سلسلة أحداث Vuetify).
   evt?.stopPropagation()
+  if (props.externalConfirm) {
+    emit('delete')
+    return
+  }
   const confirmed = await showConfirmDelete(props.deleteConfirmMessage)
   if (!confirmed)
     return

@@ -64,31 +64,38 @@ async function removeAttachment(id: number) {
 <template>
   <Head title="سندات القبض والصرف" />
 
-  <VCard dir="rtl">
-    <VCardTitle class="text-h5">
-      سندات القبض والصرف
-    </VCardTitle>
-    <VCardText>
+  <div dir="rtl">
+    <AppPageHeader
+      title="سندات القبض والصرف"
+      icon="tabler-receipt"
+    />
+
+    <DsTableCard title="قائمة السندات">
+      <template #tools>
       <VForm
-        class="d-flex flex-wrap gap-4"
+        class="d-flex flex-wrap align-center gap-3"
         @submit.prevent="load()"
       >
         <AppTextField
           v-model="search"
           placeholder="بحث برقم السند أو الدفتر أو الطرف أو البيان"
           style="min-inline-size: 280px;"
+          density="compact"
+          hide-details
         />
         <AppSelect
           v-model="type"
           :items="typeItems"
           style="min-inline-size: 160px;"
+          density="compact"
+          hide-details
           @update:model-value="load()"
         />
         <VBtn type="submit">
           بحث
         </VBtn>
       </VForm>
-    </VCardText>
+      </template>
 
     <VTable>
       <thead>
@@ -127,7 +134,8 @@ async function removeAttachment(id: number) {
           <td class="text-no-wrap">
             <VBtn
               icon="tabler-printer"
-              variant="text"
+              variant="tonal"
+              class="rounded-lg me-1"
               size="small"
               aria-label="طباعة"
               :href="`/finance/vouchers/${v.id}/print?autoprint=1`"
@@ -136,13 +144,16 @@ async function removeAttachment(id: number) {
             <VBtn
               v-if="can.edit"
               icon="tabler-edit"
-              variant="text"
+              variant="tonal"
+              color="info"
+              class="rounded-lg me-1"
               size="small"
               aria-label="رقم الدفتر"
               @click="editBook(v)"
             />
             <VBtn
-              variant="text"
+              variant="tonal"
+              class="rounded-lg"
               size="small"
               prepend-icon="tabler-paperclip"
               aria-label="المرفقات"
@@ -170,6 +181,8 @@ async function removeAttachment(id: number) {
       :length="vouchers.last_page"
       @update:model-value="load"
     />
+
+    </DsTableCard>
 
     <VDialog
       :model-value="!!attaching"
@@ -260,5 +273,5 @@ async function removeAttachment(id: number) {
         </VCardText>
       </VCard>
     </VDialog>
-  </VCard>
+  </div>
 </template>

@@ -17,18 +17,18 @@ class DashboardController extends Controller
     /** نظرة عامة على المالية والحسابات. */
     public function index(Request $request, ReportService $reports): InertiaResponse
     {
-        $range = $this->range($request);
+        [$key, $range] = $this->range($request);
         $user = $request->user();
         $ledger = $this->overview->ledger($range);
         [$start, $end] = $this->overview->dates($range);
         unset($ledger['cash_flow']);
 
         return Inertia::render('Finance/Dashboard', [
-            'range' => $range,
+            'range' => $key,
             'dates' => ['start' => $start->toDateString(), 'end' => $end->toDateString()],
             'ledger' => $ledger,
-            'trend' => $this->overview->trend(),
-            'receivables' => $this->overview->receivables(),
+            'trend' => $this->overview->trend($range),
+            'receivables' => $this->overview->receivables($end),
             'payables' => $reports->getAccountsPayableAging($end)['grand_total'],
             'actions' => $this->overview->actions($user),
             'modules' => $this->overview->modules($range, $user),
@@ -42,25 +42,36 @@ class DashboardController extends Controller
     /** نظرة عامة على التقارير المالية. */
     public function reports(Request $request): InertiaResponse
     {
-        $range = $this->range($request);
+        [$key, $range] = $this->range($request);
         [$start, $end] = $this->overview->dates($range);
         $ledger = $this->overview->ledger($range);
         $cards = $this->overview->reportCards($range, $ledger, $request->user());
         unset($ledger['cash_flow']);
 
         return Inertia::render('Finance/Reports/Overview', [
-            'range' => $range,
+            'range' => $key,
             'dates' => ['start' => $start->toDateString(), 'end' => $end->toDateString()],
             'ledger' => $ledger,
-            'trend' => $this->overview->trend(),
+            'trend' => $this->overview->trend($range),
             ...$cards,
         ]);
     }
 
-    private function range(Request $request): string
+    /** @return array{0: string, 1: string|array{0: string, 1: string}} مفتاح الواجهة، ثم الفترة للخدمة */
+    private function range(Request $request): array
     {
         abort_if($request->user()->isMoneyBlind(), 403);
 
-        return $request->validate(['range' => ['nullable', Rule::in(array_keys(FinanceOverviewService::RANGES))]])['range'] ?? 'year';
+        $data = $request->validate([
+            'range' => ['nullable', Rule::in(array_keys(FinanceOverviewService::RANGES))],
+            'start_date' => ['nullable', 'date', 'required_with:end_date'],
+            'end_date' => ['nullable', 'date', 'required_with:start_date', 'after_or_equal:start_date'],
+        ]);
+        if (! empty($data['start_date'])) {
+            return ['custom', [$data['start_date'], $data['end_date']]];
+        }
+        $range = $data['range'] ?? 'year';
+
+        return [$range, $range];
     }
 }

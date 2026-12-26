@@ -1706,6 +1706,15 @@ a:focus-visible,
   max-width: 100%;
   min-width: 0;
 
+  th {
+    font-weight: 600 !important;
+    white-space: nowrap;
+  }
+
+  .reports-page-card > .app-page-header {
+    margin: 12px 12px 0;
+  }
+
   .reports-page-card {
     border-radius: 14px;
     overflow: hidden;

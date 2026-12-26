@@ -72,6 +72,7 @@ function formatNumber(amount: number) {
 
   <div dir="rtl">
     <ReportPageToolbar
+      bar
       title="الموازنة مقابل الفعلي"
       back-to="/finance"
       back-label="المالية"
@@ -133,7 +134,7 @@ function formatNumber(amount: number) {
       </VCardText>
     </VCard>
 
-    <VCard>
+    <DsTableCard title="الموازنات">
       <VTable hover>
         <thead>
           <tr>
@@ -168,27 +169,13 @@ function formatNumber(amount: number) {
             <td>{{ row.project_budget === null ? '—' : formatNumber(row.project_budget) }}</td>
             <td>{{ row.variance_reason || '—' }}</td>
             <td class="text-no-wrap">
-              <VBtn
-                v-if="canEdit"
-                icon
-                size="small"
-                variant="text"
-                aria-label="تعديل وتسجيل سبب الانحراف"
-                @click="router.visit(`/finance/budgets/${row.id}/edit`)"
-              >
-                <VIcon icon="tabler-edit" />
-              </VBtn>
-              <VBtn
-                v-if="canDelete"
-                icon
-                size="small"
-                variant="text"
-                color="error"
-                aria-label="حذف"
-                @click="destroyBudget(row.id)"
-              >
-                <VIcon icon="tabler-trash" />
-              </VBtn>
+              <AppCrudActions
+                :can="{ edit: true, delete: true }"
+                :edit-url="canEdit ? `/finance/budgets/${row.id}/edit` : undefined"
+                :show-delete-button="canDelete"
+                external-confirm
+                @delete="destroyBudget(row.id)"
+              />
             </td>
           </tr>
           <tr v-if="!rows.length">
@@ -201,6 +188,6 @@ function formatNumber(amount: number) {
           </tr>
         </tbody>
       </VTable>
-    </VCard>
+    </DsTableCard>
   </div>
 </template>

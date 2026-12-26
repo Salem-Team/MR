@@ -2,6 +2,8 @@
 import { ref } from 'vue'
 import { Head, Link, router } from '@inertiajs/vue3'
 import ReportPageToolbar from '@/components/reports/ReportPageToolbar.vue'
+import PeriodPresets from '@/components/finance/PeriodPresets.vue'
+import OverviewColumnChart from '@/components/finance/OverviewColumnChart.vue'
 
 interface Totals { debit: number; credit: number; net: number }
 
@@ -53,11 +55,13 @@ function formatNumber(amount: number) {
   <Head title="تقرير التحليل العام والخاص" />
 
   <div dir="rtl">
-    <ReportPageToolbar
+    <ReportPageToolbar bar
       title="تقرير التحليل العام والخاص"
       back-to="/finance"
       back-label="المالية"
     />
+
+    <PeriodPresets />
 
     <VCard class="mb-4">
       <VCardText>
@@ -115,6 +119,14 @@ function formatNumber(amount: number) {
         </VRow>
       </VCardText>
     </VCard>
+
+    <OverviewColumnChart
+      class="mb-4"
+      title="المدين والدائن حسب التحليل العام"
+      :categories="groups.map(g => g.name)"
+      :series="[{ name: 'مدين', data: groups.map(g => Number(g.debit)) }, { name: 'دائن', data: groups.map(g => Number(g.credit)) }]"
+      empty-text="لا توجد قيود مرحلة عليها تحليل في هذه الفترة."
+    />
 
     <VCard>
       <VTable hover>

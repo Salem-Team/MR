@@ -165,6 +165,14 @@ const employeeOptions = computed(() => [
   { title: 'كل الموظفين', value: '' },
   ...(props.employeeFilter?.map(e => ({ title: e.name, value: String(e.id) })) ?? []),
 ])
+
+const reload = () => applyFilters(1)
+const filterChips = computed(() => [
+  search.value && { label: `بحث: ${search.value}`, search: true, clear: () => { search.value = ''; reload() } },
+  selectedStatus.value && { label: `الحالة: ${statusOptions.find((o: any) => String(o.value) === String(selectedStatus.value))?.title ?? selectedStatus.value}`, clear: () => { selectedStatus.value = ''; reload() } },
+  selectedSource.value && { label: `المصدر: ${sourceOptions.find((o: any) => String(o.value) === String(selectedSource.value))?.title ?? selectedSource.value}`, clear: () => { selectedSource.value = ''; reload() } },
+  selectedEmployee.value && { label: `الموظف: ${employeeOptions.value.find((o: any) => String(o.value) === String(selectedEmployee.value))?.title ?? selectedEmployee.value}`, clear: () => { selectedEmployee.value = ''; reload() } },
+].filter(Boolean) as Array<{ label: string; clear: () => void; search?: boolean }>)
 </script>
 
 <template>
@@ -173,29 +181,21 @@ const employeeOptions = computed(() => [
   <div class="gov-invoices-page" dir="rtl">
 
     <!-- ─── Header ─────────────────────────────────────────────────── -->
-    <VCard class="page-header-card mb-5" elevation="0">
-      <VCardText class="pa-5">
-        <div class="d-flex align-center justify-space-between flex-wrap gap-4">
-          <div class="d-flex align-center gap-4">
-            <VAvatar color="warning" variant="tonal" size="52" rounded="lg">
-              <VIcon icon="tabler-building-bank" size="28" />
-            </VAvatar>
-            <div>
-              <h1 class="text-h5 font-weight-bold mb-1">الفواتير الحكومية</h1>
-            </div>
-          </div>
-          <VBtn
-            v-if="canCreate"
-            color="warning"
-            variant="elevated"
-            prepend-icon="tabler-plus"
-            @click="$inertia.visit('/finance/government-invoices/create')"
-          >
-            فاتورة حكومية جديدة
-          </VBtn>
-        </div>
-      </VCardText>
-    </VCard>
+    <AppPageHeader
+      title="الفواتير الحكومية"
+      icon="tabler-building-bank"
+    >
+      <template #actions>
+        <VBtn
+          v-if="canCreate"
+          color="primary"
+          prepend-icon="tabler-plus"
+          @click="$inertia.visit('/finance/government-invoices/create')"
+        >
+          فاتورة حكومية جديدة
+        </VBtn>
+      </template>
+    </AppPageHeader>
 
     <!-- ─── Stats Cards ─────────────────────────────────────────────── -->
     <VRow v-if="quickStats.length" class="mb-5">
@@ -219,12 +219,51 @@ const employeeOptions = computed(() => [
     </VRow>
 
     <!-- ─── Main Table Card ──────────────────────────────────────────── -->
-    <VCard class="main-card" elevation="0">
-      <VCardTitle class="section-title pa-4 pb-3 d-flex align-center justify-space-between flex-wrap gap-3">
-        <div>
-          <VIcon icon="tabler-list" start color="warning" />
-          قائمة الفواتير الحكومية
-        </div>
+    <DsTableCard
+      title="قائمة الفواتير الحكومية"
+      :chips="filterChips"
+      @reset="resetFilters"
+    >
+      <template #search>
+        <AppTextField
+          hide-details
+          v-model="search"
+          aria-label="بحث في الفواتير الحكومية"
+          placeholder="بحث برقم الفاتورة أو الجهة..."
+          prepend-inner-icon="tabler-search"
+          clearable density="compact"
+          @update:model-value="applyFilters(1)"
+        />
+      </template>
+      <template #filters>
+        <AppSelect
+          style="min-inline-size: 180px; max-inline-size: 240px;"
+          hide-details
+          v-model="selectedStatus"
+          :items="statusOptions"
+          placeholder="الحالة" clearable density="compact"
+          @update:model-value="applyFilters(1)"
+        />
+        <AppSelect
+          style="min-inline-size: 180px; max-inline-size: 240px;"
+          hide-details
+          v-model="selectedSource"
+          :items="sourceOptions"
+          placeholder="المصدر" clearable density="compact"
+          @update:model-value="applyFilters(1)"
+        />
+        <AppSelect
+          v-if="employeeFilter?.length"
+          style="min-inline-size: 180px; max-inline-size: 240px;"
+          hide-details
+          v-model="selectedEmployee"
+          :items="employeeOptions"
+          placeholder="الموظف" clearable density="compact"
+          @update:model-value="applyFilters(1)"
+        />
+      </template>
+      <template #tools>
+        <span class="text-body-2 text-medium-emphasis">{{ total }} نتيجة</span>
         <VBtn
           v-if="canCreate"
           color="warning"
@@ -235,213 +274,144 @@ const employeeOptions = computed(() => [
         >
           جديدة
         </VBtn>
-      </VCardTitle>
-      <VDivider />
+      </template>
 
-      <VCardText class="pa-4">
-        <!-- ─── Filters Row ─── -->
-        <div class="d-flex align-center justify-space-between flex-wrap gap-2 mb-3">
-          <div class="d-flex align-center gap-2">
-            <VIcon icon="tabler-filter" size="18" class="text-medium-emphasis" />
-            <span class="text-body-2 text-medium-emphasis">تصفية النتائج</span>
-            <VChip
-              v-if="activeFiltersCount"
-              size="small"
-              color="warning"
-              variant="tonal"
-            >
-              {{ activeFiltersCount }} فلاتر نشطة
-            </VChip>
-          </div>
-          <div class="text-body-2 text-medium-emphasis">
-            {{ total }} نتيجة
-          </div>
+      <!-- ─── Mobile Cards ─── -->
+      <template v-if="showMobileCards">
+        <template v-if="list.length">
+          <VCard
+            v-for="item in list" :key="item.id"
+            class="mobile-invoice-card mb-3" elevation="0"
+          >
+            <VCardText class="pa-4">
+              <div class="d-flex align-start justify-space-between gap-2 mb-2">
+                <Link :href="`/finance/government-invoices/${item.id}`" class="text-primary font-weight-bold text-decoration-none text-body-1">
+                  {{ item.invoice_number || `GOV-${item.id}` }}
+                </Link>
+                <div class="d-flex gap-1 flex-wrap">
+                  <VChip :color="item.status_color" size="x-small" label>{{ item.status_label }}</VChip>
+                  <VChip :color="item.source === 'custody' ? 'warning' : 'default'" size="x-small" variant="tonal">
+                    {{ item.source === 'custody' ? 'من عهدة' : 'يدوي' }}
+                  </VChip>
+                </div>
+              </div>
+
+              <div class="text-body-2 font-weight-medium mb-1">{{ item.government_entity || '—' }}</div>
+              <div class="text-h6 font-weight-bold text-warning mb-2">{{ formatCurrency(item.amount, item.currency) }}</div>
+
+              <!-- Employee/Custody info (custody-sourced only) -->
+              <div v-if="item.source === 'custody'" class="custody-info-row pa-2 rounded-lg mb-2">
+                <div class="d-flex align-center gap-2 flex-wrap">
+                  <VIcon icon="tabler-user" size="14" color="warning" />
+                  <span class="text-caption font-weight-bold">{{ item.employee_name || '—' }}</span>
+                  <span v-if="item.custody_code" class="text-caption text-medium-emphasis">
+                    |
+                    <a :href="`/custodies/${item.custody_id}`" class="text-warning">{{ item.custody_code }}</a>
+                  </span>
+                </div>
+              </div>
+
+              <div class="text-caption text-medium-emphasis">
+                {{ item.invoice_date ? formatDate(item.invoice_date) : '—' }}
+              </div>
+
+              <div class="d-flex gap-2 mt-3 pt-2" style="border-top: 1px solid rgba(var(--v-border-color),0.1)">
+                <VBtn size="small" variant="tonal" color="primary" prepend-icon="tabler-eye" @click="router.visit(`/finance/government-invoices/${item.id}`)">عرض</VBtn>
+                <VBtn v-if="canEdit && ['draft','submitted'].includes(item.status)" size="small" variant="tonal" color="info" prepend-icon="tabler-edit" @click="router.visit(`/finance/government-invoices/${item.id}/edit`)">تعديل</VBtn>
+                <VBtn v-if="canDelete && ['draft','submitted'].includes(item.status)" size="small" variant="tonal" color="error" prepend-icon="tabler-trash" @click="confirmDelete(item)">حذف</VBtn>
+              </div>
+            </VCardText>
+          </VCard>
+        </template>
+        <DsEmptyState v-else compact title="لا توجد فواتير حكومية" icon="tabler-building-bank">
+          <VBtn v-if="hasFilters" variant="tonal" color="secondary" @click="resetFilters">مسح المرشحات</VBtn>
+          <VBtn v-else-if="canCreate" color="warning" prepend-icon="tabler-plus" @click="router.visit('/finance/government-invoices/create')">إنشاء فاتورة</VBtn>
+        </DsEmptyState>
+        <div v-if="list.length && totalPages > 1" class="d-flex justify-center pt-3">
+          <CrmPagination :model-value="page + 1" :length="totalPages" @update:model-value="v => applyFilters(v)" />
         </div>
+      </template>
 
-        <VRow class="mb-2" align="center">
-          <VCol cols="12" sm="6" md="3">
-            <AppTextField
-              v-model="search"
-              placeholder="بحث برقم الفاتورة أو الجهة..."
-              prepend-inner-icon="tabler-search"
-              clearable density="compact"
-              @update:model-value="applyFilters(1)"
-            />
-          </VCol>
-          <VCol cols="6" sm="3" md="2">
-            <AppSelect
-              v-model="selectedStatus"
-              :items="statusOptions"
-              placeholder="الحالة" clearable density="compact"
-              @update:model-value="applyFilters(1)"
-            />
-          </VCol>
-          <VCol cols="6" sm="3" md="2">
-            <AppSelect
-              v-model="selectedSource"
-              :items="sourceOptions"
-              placeholder="المصدر" clearable density="compact"
-              @update:model-value="applyFilters(1)"
-            />
-          </VCol>
-          <VCol v-if="employeeFilter?.length" cols="6" sm="3" md="2">
-            <AppSelect
-              v-model="selectedEmployee"
-              :items="employeeOptions"
-              placeholder="الموظف" clearable density="compact"
-              @update:model-value="applyFilters(1)"
-            />
-          </VCol>
-          <VCol v-if="hasFilters" cols="6" sm="3" md="2">
-            <VBtn variant="tonal" color="secondary" size="small" prepend-icon="tabler-eraser" @click="resetFilters">
-              مسح
-            </VBtn>
-          </VCol>
-        </VRow>
+      <!-- ─── Desktop Table ─── -->
+      <VDataTableServer
+        v-else
+        :page="page + 1" @update:page="(v: number) => page = v - 1"
+        v-model:items-per-page="itemsPerPage"
+        :headers="headers"
+        :items="list"
+        :items-length="total"
+        :loading="false"
+        class="gov-table"
+        @update:options="updateOptions"
+      >
+        <template #item.invoice_number="{ item }">
+          <Link :href="`/finance/government-invoices/${item.id}`" class="text-primary font-weight-bold text-decoration-none">
+            {{ item.invoice_number || `GOV-${item.id}` }}
+          </Link>
+        </template>
 
-        <!-- ─── Mobile Cards ─── -->
-        <template v-if="showMobileCards">
-          <template v-if="list.length">
-            <VCard
-              v-for="item in list" :key="item.id"
-              class="mobile-invoice-card mb-3" elevation="0"
-            >
-              <VCardText class="pa-4">
-                <div class="d-flex align-start justify-space-between gap-2 mb-2">
-                  <Link :href="`/finance/government-invoices/${item.id}`" class="text-primary font-weight-bold text-decoration-none text-body-1">
-                    {{ item.invoice_number || `GOV-${item.id}` }}
-                  </Link>
-                  <div class="d-flex gap-1 flex-wrap">
-                    <VChip :color="item.status_color" size="x-small" label>{{ item.status_label }}</VChip>
-                    <VChip :color="item.source === 'custody' ? 'warning' : 'default'" size="x-small" variant="tonal">
-                      {{ item.source === 'custody' ? 'من عهدة' : 'يدوي' }}
-                    </VChip>
-                  </div>
-                </div>
+        <template #item.amount="{ item }">
+          <span class="font-weight-bold text-warning">{{ formatCurrency(item.amount, item.currency) }}</span>
+        </template>
 
-                <div class="text-body-2 font-weight-medium mb-1">{{ item.government_entity || '—' }}</div>
-                <div class="text-h6 font-weight-bold text-warning mb-2">{{ formatCurrency(item.amount, item.currency) }}</div>
+        <template #item.source="{ item }">
+          <VChip
+            :color="item.source === 'custody' ? 'warning' : 'default'"
+            size="small"
+            variant="tonal"
+            :prepend-icon="item.source === 'custody' ? 'tabler-user-dollar' : 'tabler-pencil'"
+          >
+            {{ item.source === 'custody' ? 'من عهدة' : 'يدوي' }}
+          </VChip>
+        </template>
 
-                <!-- Employee/Custody info (custody-sourced only) -->
-                <div v-if="item.source === 'custody'" class="custody-info-row pa-2 rounded-lg mb-2">
-                  <div class="d-flex align-center gap-2 flex-wrap">
-                    <VIcon icon="tabler-user" size="14" color="warning" />
-                    <span class="text-caption font-weight-bold">{{ item.employee_name || '—' }}</span>
-                    <span v-if="item.custody_code" class="text-caption text-medium-emphasis">
-                      |
-                      <a :href="`/custodies/${item.custody_id}`" class="text-warning">{{ item.custody_code }}</a>
-                    </span>
-                  </div>
-                </div>
+        <template #item.employee="{ item }">
+          <div v-if="item.source === 'custody'" class="employee-cell">
+            <div class="d-flex align-center gap-2">
+              <VAvatar color="warning" variant="tonal" size="28">
+                <VIcon icon="tabler-user" size="15" />
+              </VAvatar>
+              <div>
+                <div class="text-body-2 font-weight-bold">{{ item.employee_name || '—' }}</div>
+                <a v-if="item.custody_code" :href="`/custodies/${item.custody_id}`" class="text-caption text-warning text-decoration-none">
+                  <VIcon icon="tabler-wallet" size="12" class="me-1" />{{ item.custody_code }}
+                </a>
+              </div>
+            </div>
+          </div>
+          <span v-else class="text-caption text-medium-emphasis">
+            <VIcon icon="tabler-user" size="14" class="me-1" />
+            {{ item.creator_name || '—' }}
+          </span>
+        </template>
 
-                <div class="text-caption text-medium-emphasis">
-                  {{ item.invoice_date ? formatDate(item.invoice_date) : '—' }}
-                </div>
+        <template #item.status="{ item }">
+          <VChip :color="item.status_color" size="small" label>{{ item.status_label }}</VChip>
+        </template>
 
-                <div class="d-flex gap-2 mt-3 pt-2" style="border-top: 1px solid rgba(var(--v-border-color),0.1)">
-                  <VBtn size="small" variant="tonal" color="primary" prepend-icon="tabler-eye" @click="router.visit(`/finance/government-invoices/${item.id}`)">عرض</VBtn>
-                  <VBtn v-if="canEdit && ['draft','submitted'].includes(item.status)" size="small" variant="tonal" color="info" prepend-icon="tabler-edit" @click="router.visit(`/finance/government-invoices/${item.id}/edit`)">تعديل</VBtn>
-                  <VBtn v-if="canDelete && ['draft','submitted'].includes(item.status)" size="small" variant="tonal" color="error" prepend-icon="tabler-trash" @click="confirmDelete(item)">حذف</VBtn>
-                </div>
-              </VCardText>
-            </VCard>
-          </template>
-          <DsEmptyState v-else compact title="لا توجد فواتير حكومية" icon="tabler-building-bank">
+        <template #item.invoice_date="{ item }">
+          <span class="text-body-2">{{ item.invoice_date ? formatDate(item.invoice_date) : '—' }}</span>
+        </template>
+
+        <template #item.actions="{ item }">
+          <AppCrudActions
+            :can="{ edit: true, delete: true }"
+            :show-url="`/finance/government-invoices/${item.id}`"
+            :edit-url="canEdit && ['draft','submitted'].includes(item.status) ? `/finance/government-invoices/${item.id}/edit` : undefined"
+            :show-delete-button="canDelete && ['draft','submitted'].includes(item.status)"
+            external-confirm
+            @delete="confirmDelete(item)"
+          />
+        </template>
+
+        <template #no-data>
+          <DsEmptyState compact title="لا توجد فواتير حكومية" icon="tabler-building-bank">
             <VBtn v-if="hasFilters" variant="tonal" color="secondary" @click="resetFilters">مسح المرشحات</VBtn>
             <VBtn v-else-if="canCreate" color="warning" prepend-icon="tabler-plus" @click="router.visit('/finance/government-invoices/create')">إنشاء فاتورة</VBtn>
           </DsEmptyState>
-          <div v-if="list.length && totalPages > 1" class="d-flex justify-center pt-3">
-            <CrmPagination :model-value="page + 1" :length="totalPages" @update:model-value="v => applyFilters(v)" />
-          </div>
         </template>
-
-        <!-- ─── Desktop Table ─── -->
-        <VDataTableServer
-          v-else
-          :page="page + 1" @update:page="(v: number) => page = v - 1"
-          v-model:items-per-page="itemsPerPage"
-          :headers="headers"
-          :items="list"
-          :items-length="total"
-          :loading="false"
-          class="gov-table"
-          @update:options="updateOptions"
-        >
-          <template #item.invoice_number="{ item }">
-            <Link :href="`/finance/government-invoices/${item.id}`" class="text-primary font-weight-bold text-decoration-none">
-              {{ item.invoice_number || `GOV-${item.id}` }}
-            </Link>
-          </template>
-
-          <template #item.amount="{ item }">
-            <span class="font-weight-bold text-warning">{{ formatCurrency(item.amount, item.currency) }}</span>
-          </template>
-
-          <template #item.source="{ item }">
-            <VChip
-              :color="item.source === 'custody' ? 'warning' : 'default'"
-              size="small"
-              variant="tonal"
-              :prepend-icon="item.source === 'custody' ? 'tabler-user-dollar' : 'tabler-pencil'"
-            >
-              {{ item.source === 'custody' ? 'من عهدة' : 'يدوي' }}
-            </VChip>
-          </template>
-
-          <template #item.employee="{ item }">
-            <div v-if="item.source === 'custody'" class="employee-cell">
-              <div class="d-flex align-center gap-2">
-                <VAvatar color="warning" variant="tonal" size="28">
-                  <VIcon icon="tabler-user" size="15" />
-                </VAvatar>
-                <div>
-                  <div class="text-body-2 font-weight-bold">{{ item.employee_name || '—' }}</div>
-                  <a v-if="item.custody_code" :href="`/custodies/${item.custody_id}`" class="text-caption text-warning text-decoration-none">
-                    <VIcon icon="tabler-wallet" size="12" class="me-1" />{{ item.custody_code }}
-                  </a>
-                </div>
-              </div>
-            </div>
-            <span v-else class="text-caption text-medium-emphasis">
-              <VIcon icon="tabler-user" size="14" class="me-1" />
-              {{ item.creator_name || '—' }}
-            </span>
-          </template>
-
-          <template #item.status="{ item }">
-            <VChip :color="item.status_color" size="small" label>{{ item.status_label }}</VChip>
-          </template>
-
-          <template #item.invoice_date="{ item }">
-            <span class="text-body-2">{{ item.invoice_date ? formatDate(item.invoice_date) : '—' }}</span>
-          </template>
-
-          <template #item.actions="{ item }">
-            <div class="d-flex gap-1">
-              <VBtn icon size="x-small" variant="text" color="primary" @click="$inertia.visit(`/finance/government-invoices/${item.id}`)">
-                <VIcon icon="tabler-eye" size="17" />
-                <VTooltip activator="parent">عرض</VTooltip>
-              </VBtn>
-              <VBtn v-if="canEdit && ['draft','submitted'].includes(item.status)" icon size="x-small" variant="text" color="info" @click="$inertia.visit(`/finance/government-invoices/${item.id}/edit`)">
-                <VIcon icon="tabler-edit" size="17" />
-                <VTooltip activator="parent">تعديل</VTooltip>
-              </VBtn>
-              <VBtn v-if="canDelete && ['draft','submitted'].includes(item.status)" icon size="x-small" variant="text" color="error" @click="confirmDelete(item)">
-                <VIcon icon="tabler-trash" size="17" />
-                <VTooltip activator="parent">حذف</VTooltip>
-              </VBtn>
-            </div>
-          </template>
-
-          <template #no-data>
-            <DsEmptyState compact title="لا توجد فواتير حكومية" icon="tabler-building-bank">
-              <VBtn v-if="hasFilters" variant="tonal" color="secondary" @click="resetFilters">مسح المرشحات</VBtn>
-              <VBtn v-else-if="canCreate" color="warning" prepend-icon="tabler-plus" @click="router.visit('/finance/government-invoices/create')">إنشاء فاتورة</VBtn>
-            </DsEmptyState>
-          </template>
-        </VDataTableServer>
-      </VCardText>
-    </VCard>
+      </VDataTableServer>
+    </DsTableCard>
   </div>
 </template>
 

@@ -10,6 +10,7 @@ import ReportPageToolbar from '@/components/reports/ReportPageToolbar.vue'
 import DsEmptyState from '@/components/ds/DsEmptyState.vue'
 import { useFinanceReportDownloads } from '@/composables/useFinanceReportDownloads'
 import VueApexCharts from '@/shims/SafeVueApexCharts.vue'
+import PeriodPresets from '@/components/finance/PeriodPresets.vue'
 
 const props = defineProps<{
   data: {
@@ -298,7 +299,7 @@ function rowNetRevenue(item: ProjectRow) {
     <VRow>
       <VCol cols="12">
         <VCard class="pp-report-card reports-page-card" rounded="xl">
-          <ReportPageToolbar title="ربحية المشاريع" back-to="/finance" back-label="المالية">
+          <ReportPageToolbar bar title="ربحية المشاريع" back-to="/finance" back-label="المالية">
             <template #actions>
               <VBtn
                 v-if="immediatePdfHref"
@@ -316,6 +317,8 @@ function rowNetRevenue(item: ProjectRow) {
               </VBtn>
             </template>
           </ReportPageToolbar>
+
+          <PeriodPresets />
 
           <div class="pp-hero px-4 px-sm-6 pb-4">
             <p class="text-body-2 text-medium-emphasis mb-2">

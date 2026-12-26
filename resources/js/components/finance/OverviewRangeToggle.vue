@@ -1,11 +1,18 @@
 <script setup lang="ts">
 import { router } from '@inertiajs/vue3'
-import { ref } from 'vue'
+import { ref, watch } from 'vue'
 import { formatDay } from './overviewFormat'
 
-defineProps<{ range: string; dates: { start: string; end: string } }>()
+const props = defineProps<{ range: string; dates: { start: string; end: string } }>()
 
 const loading = ref(false)
+const from = ref(props.dates.start.slice(0, 10))
+const to = ref(props.dates.end.slice(0, 10))
+
+watch(() => props.dates, dates => {
+  from.value = dates.start.slice(0, 10)
+  to.value = dates.end.slice(0, 10)
+})
 
 const ranges = [
   { value: 'month', title: 'هذا الشهر' },
@@ -13,8 +20,8 @@ const ranges = [
   { value: 'year', title: 'هذه السنة' },
 ]
 
-function change(range: string) {
-  router.get(window.location.pathname, { range }, {
+function change(query: Record<string, string>) {
+  router.get(window.location.pathname, query, {
     preserveScroll: true,
     preserveState: true,
     replace: true,
@@ -29,14 +36,13 @@ function change(range: string) {
     <VBtnToggle
       class="range-toggle"
       :model-value="range"
-      mandatory
       divided
       density="comfortable"
       color="on-surface"
       variant="outlined"
       aria-label="الفترة"
       :disabled="loading"
-      @update:model-value="change"
+      @update:model-value="value => value && change({ range: value })"
     >
       <VBtn
         v-for="item in ranges"
@@ -46,6 +52,28 @@ function change(range: string) {
         {{ item.title }}
       </VBtn>
     </VBtnToggle>
+    <div class="range-date">
+      <AppDateTimePicker
+        v-model="from"
+        aria-label="من تاريخ"
+        placeholder="من تاريخ"
+      />
+    </div>
+    <div class="range-date">
+      <AppDateTimePicker
+        v-model="to"
+        aria-label="إلى تاريخ"
+        placeholder="إلى تاريخ"
+      />
+    </div>
+    <VBtn
+      variant="tonal"
+      class="rounded-lg"
+      :disabled="loading || !from || !to || from > to"
+      @click="change({ start_date: from, end_date: to })"
+    >
+      عرض
+    </VBtn>
     <span class="text-body-2 text-medium-emphasis">من {{ formatDay(dates.start) }} إلى {{ formatDay(dates.end) }}</span>
     <VProgressCircular
       v-if="loading"
@@ -60,6 +88,10 @@ function change(range: string) {
 </template>
 
 <style scoped>
+.range-date {
+  inline-size: 10rem;
+}
+
 /* القالب يثبّت عرض أزرار المجموعة على 44px للأيقونات، وهنا الأزرار نصوص */
 .range-toggle.v-btn-toggle :deep(.v-btn.v-btn--density-comfortable) {
   flex: none;

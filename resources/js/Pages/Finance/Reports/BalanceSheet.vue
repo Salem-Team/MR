@@ -8,6 +8,7 @@ import ReportApplyFiltersButton from '@/components/reports/ReportApplyFiltersBut
 import ReportPageToolbar from '@/components/reports/ReportPageToolbar.vue'
 import { useFinanceReportDownloads } from '@/composables/useFinanceReportDownloads'
 import VueApexCharts from '@/shims/SafeVueApexCharts.vue'
+import PeriodPresets from '@/components/finance/PeriodPresets.vue'
 
 const props = defineProps<{
   data: {
@@ -105,51 +106,47 @@ const bsDonutOptions = computed(() => ({
   <div class="index-page-layout reports-page-layout bs-page" dir="rtl">
     <VRow>
       <VCol cols="12">
-        <VCard class="bs-hero mb-4" rounded="xl" elevation="0">
-          <VCardText class="pa-5 pa-md-6">
-            <div class="d-flex flex-column flex-md-row justify-space-between align-md-start ga-4">
-              <div class="min-w-0">
-                <div class="d-flex flex-wrap align-center gap-2 mb-2">
-                  <h1 class="text-h5 text-sm-h4 font-weight-bold mb-0">
-                    الميزانية العمومية
-                  </h1>
-                  <VChip size="small" color="primary" variant="flat">
-                    Balance Sheet
-                  </VChip>
-                </div>
-              </div>
-              <div class="d-flex flex-wrap ga-2 flex-shrink-0">
-                <VBtn
-                  v-if="immediatePdfHref"
-                  color="primary"
-                  class="text-none"
-                  :href="immediatePdfHref"
-                  tag="a"
-                  prepend-icon="tabler-file-type-pdf"
-                >
-                  PDF فوري
-                </VBtn>
-                <VBtn
-                  v-if="immediateXlsxHref"
-                  color="success"
-                  variant="tonal"
-                  class="text-none"
-                  :href="immediateXlsxHref"
-                  tag="a"
-                  prepend-icon="tabler-file-spreadsheet"
-                >
-                  Excel فوري
-                </VBtn>
-                <VBtn variant="outlined" color="secondary" class="text-none" :loading="exportBusy" @click="queuePdf">
-                  طابور PDF
-                </VBtn>
-                <VBtn variant="outlined" color="secondary" class="text-none" :loading="exportBusy" @click="queueXlsx">
-                  طابور Excel
-                </VBtn>
-              </div>
-            </div>
-          </VCardText>
-        </VCard>
+        <AppPageHeader
+          title="الميزانية العمومية"
+          icon="tabler-scale"
+        >
+          <template #title-append>
+            <VChip size="small" variant="outlined" color="white">
+              Balance Sheet
+            </VChip>
+          </template>
+          <template #actions>
+            <VBtn
+              v-if="immediatePdfHref"
+              color="primary"
+              class="text-none"
+              :href="immediatePdfHref"
+              tag="a"
+              prepend-icon="tabler-file-type-pdf"
+            >
+              PDF فوري
+            </VBtn>
+            <VBtn
+              v-if="immediateXlsxHref"
+              color="success"
+              variant="tonal"
+              class="text-none"
+              :href="immediateXlsxHref"
+              tag="a"
+              prepend-icon="tabler-file-spreadsheet"
+            >
+              Excel فوري
+            </VBtn>
+            <VBtn variant="outlined" color="secondary" class="text-none" :loading="exportBusy" @click="queuePdf">
+              طابور PDF
+            </VBtn>
+            <VBtn variant="outlined" color="secondary" class="text-none" :loading="exportBusy" @click="queueXlsx">
+              طابور Excel
+            </VBtn>
+          </template>
+        </AppPageHeader>
+
+        <PeriodPresets as-of />
 
         <VCard class="balance-sheet-report reports-page-card bs-panel">
           <ReportPageToolbar title="معايير التقرير" back-to="/finance" back-label="المالية">

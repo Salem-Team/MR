@@ -9,6 +9,7 @@ import AccountAnalysisSelect from '@/components/finance/AccountAnalysisSelect.vu
 import DsEmptyState from '@/components/ds/DsEmptyState.vue'
 import { useFinanceReportDownloads } from '@/composables/useFinanceReportDownloads'
 import VueApexCharts from '@/shims/SafeVueApexCharts.vue'
+import PeriodPresets from '@/components/finance/PeriodPresets.vue'
 
 const props = defineProps<{
   data: {
@@ -230,67 +231,63 @@ const tableRows = computed(() => {
     <VRow>
       <VCol cols="12">
         <!-- Hero -->
-        <VCard class="gl-hero mb-4" rounded="xl" elevation="0">
-          <VCardText class="pa-5 pa-md-6">
-            <div class="d-flex flex-column flex-lg-row justify-space-between align-lg-start ga-4">
-              <div class="min-w-0 flex-grow-1">
-                <div class="d-flex flex-wrap align-center gap-2 mb-2">
-                  <h1 class="text-h5 text-sm-h4 font-weight-bold mb-0">
-                    دفتر الأستاذ العام
-                  </h1>
-                  <VChip size="small" color="primary" variant="flat" class="font-weight-bold">
-                    General Ledger
-                  </VChip>
-                </div>
-              </div>
-              <div class="d-flex flex-wrap ga-2 flex-shrink-0 align-center">
-                <VBtn
-                  v-if="immediatePdfHref"
-                  color="primary"
-                  class="text-none"
-                  :href="immediatePdfHref"
-                  tag="a"
-                  prepend-icon="tabler-file-type-pdf"
-                >
-                  PDF فوري
-                </VBtn>
-                <VBtn
-                  v-if="immediateXlsxHref"
-                  color="success"
-                  variant="tonal"
-                  class="text-none"
-                  :href="immediateXlsxHref"
-                  tag="a"
-                  prepend-icon="tabler-file-spreadsheet"
-                >
-                  Excel فوري
-                </VBtn>
-                <VBtn
-                  v-if="selectedAccount"
-                  variant="outlined"
-                  color="secondary"
-                  class="text-none"
-                  :loading="exportBusy"
-                  prepend-icon="tabler-clock-bolt"
-                  @click="queuePdf"
-                >
-                  طابور PDF
-                </VBtn>
-                <VBtn
-                  v-if="immediateXlsxHref"
-                  variant="outlined"
-                  color="secondary"
-                  class="text-none"
-                  :loading="exportBusy"
-                  prepend-icon="tabler-clock-bolt"
-                  @click="queueXlsx"
-                >
-                  طابور Excel
-                </VBtn>
-              </div>
-            </div>
-          </VCardText>
-        </VCard>
+        <AppPageHeader
+          title="دفتر الأستاذ العام"
+          icon="tabler-book"
+        >
+          <template #title-append>
+            <VChip size="small" variant="outlined" color="white">
+              General Ledger
+            </VChip>
+          </template>
+          <template #actions>
+            <VBtn
+              v-if="immediatePdfHref"
+              color="primary"
+              class="text-none"
+              :href="immediatePdfHref"
+              tag="a"
+              prepend-icon="tabler-file-type-pdf"
+            >
+              PDF فوري
+            </VBtn>
+            <VBtn
+              v-if="immediateXlsxHref"
+              color="success"
+              variant="tonal"
+              class="text-none"
+              :href="immediateXlsxHref"
+              tag="a"
+              prepend-icon="tabler-file-spreadsheet"
+            >
+              Excel فوري
+            </VBtn>
+            <VBtn
+              v-if="selectedAccount"
+              variant="outlined"
+              color="secondary"
+              class="text-none"
+              :loading="exportBusy"
+              prepend-icon="tabler-clock-bolt"
+              @click="queuePdf"
+            >
+              طابور PDF
+            </VBtn>
+            <VBtn
+              v-if="immediateXlsxHref"
+              variant="outlined"
+              color="secondary"
+              class="text-none"
+              :loading="exportBusy"
+              prepend-icon="tabler-clock-bolt"
+              @click="queueXlsx"
+            >
+              طابور Excel
+            </VBtn>
+          </template>
+        </AppPageHeader>
+
+        <PeriodPresets />
 
         <VCard class="gl-card panel" rounded="xl" elevation="0">
           <ReportPageToolbar title="الفلاتر والنطاق" back-to="/finance" back-label="المالية">

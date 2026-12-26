@@ -6,6 +6,8 @@ import { formatDate } from '@/utils/date'
 import { useFinanceReportDownloads } from '@/composables/useFinanceReportDownloads'
 import { usePermission } from '@/composables/usePermission'
 import DsEmptyState from '@/components/ds/DsEmptyState.vue'
+import PeriodPresets from '@/components/finance/PeriodPresets.vue'
+import OverviewColumnChart from '@/components/finance/OverviewColumnChart.vue'
 
 const { displayName, logoUrl } = useBranding()
 
@@ -186,6 +188,17 @@ const hasFilters = computed(() => !!clientId.value)
 const isEmpty = computed(() => props.filters?.client_id && !props.data)
 const needsSelection = computed(() => !props.filters?.client_id)
 
+const monthly = computed(() => {
+  const months = new Map<string, { debit: number; credit: number }>()
+  for (const t of props.data?.transactions ?? []) {
+    const key = t.date.slice(0, 7)
+    const sum = months.get(key) ?? { debit: 0, credit: 0 }
+    months.set(key, { debit: sum.debit + Number(t.debit), credit: sum.credit + Number(t.credit) })
+  }
+
+  return [...months].sort(([a], [b]) => a.localeCompare(b))
+})
+
 /** زر العودة لصفحة العميل — يظهر عند وجود عميل محدد (سواء فتح من صفحة العميل أو من التقارير) */
 const backToClientUrl = computed(() =>
   clientId.value ? `/leads/${clientId.value}` : '',
@@ -222,55 +235,54 @@ const showBackToClient = computed(() => !!clientId.value)
       </div>
     </VAlert>
 
-    <header class="cs-hero no-print">
-      <div class="cs-hero__inner">
-        <div class="cs-hero__brand">
-          <div class="cs-hero__logo">
-            <VImg
-              v-if="office_logo_url"
-              :src="office_logo_url"
-              alt=""
-              class="cs-hero__logo-img"
-              cover
-            />
-            <VIcon
-              v-else
-              icon="tabler-report-money"
-              size="26"
-            />
-          </div>
-          <div class="min-w-0">
-            <p class="cs-hero__firm text-caption mb-0 text-medium-emphasis">
-              {{ brandName }}
-            </p>
-            <h1 class="cs-hero__title text-h5 text-md-h4 font-weight-bold mb-1">
-              كشف حساب العميل
-            </h1>
-          </div>
-        </div>
-        <div class="cs-hero__actions d-flex flex-wrap gap-2">
-          <VBtn
-            v-if="showBackToClient"
-            color="primary"
-            variant="flat"
-            prepend-icon="tabler-user"
-            class="cs-btn-pill"
-            @click="router.visit(backToClientUrl)"
-          >
-            صفحة العميل
-          </VBtn>
-          <VBtn
-            variant="tonal"
-            color="primary"
-            prepend-icon="tabler-layout-dashboard"
-            class="cs-btn-pill"
-            @click="router.visit('/reports')"
-          >
-            مركز التقارير
-          </VBtn>
-        </div>
-      </div>
-    </header>
+    <AppPageHeader
+      class="no-print"
+      title="كشف حساب العميل"
+      icon="tabler-report-money"
+    >
+      <template #icon>
+        <VImg
+          v-if="office_logo_url"
+          :src="office_logo_url"
+          alt=""
+          class="cs-hero__logo-img"
+          cover
+        />
+        <VIcon
+          v-else
+          icon="tabler-report-money"
+          size="26"
+        />
+      </template>
+      <template #meta>
+        <p class="text-caption">
+          {{ brandName }}
+        </p>
+      </template>
+      <template #actions>
+        <VBtn
+          v-if="showBackToClient"
+          color="primary"
+          variant="flat"
+          prepend-icon="tabler-user"
+          class="cs-btn-pill"
+          @click="router.visit(backToClientUrl)"
+        >
+          صفحة العميل
+        </VBtn>
+        <VBtn
+          variant="tonal"
+          color="primary"
+          prepend-icon="tabler-layout-dashboard"
+          class="cs-btn-pill"
+          @click="router.visit('/reports')"
+        >
+          مركز التقارير
+        </VBtn>
+      </template>
+    </AppPageHeader>
+
+    <PeriodPresets />
 
     <section class="cs-filters-shell no-print">
       <VCard class="cs-filters-card" elevation="0">
@@ -429,6 +441,13 @@ const showBackToClient = computed(() => !!clientId.value)
 
     <!-- محتوى الكشف — تنسيق قريب من كشف الحساب الورقي مع تحسين رقمي -->
     <section v-if="data" class="cs-report">
+      <OverviewColumnChart
+        class="mb-4 no-print d-print-none"
+        title="المدين والدائن شهرياً"
+        :categories="monthly.map(m => m[0])"
+        :series="[{ name: 'مدين', data: monthly.map(m => m[1].debit) }, { name: 'دائن', data: monthly.map(m => m[1].credit) }]"
+        empty-text="لا توجد حركات في هذه الفترة."
+      />
       <VCard class="cs-doc-card" elevation="0">
         <VCardText class="cs-doc-body pa-0">
           <div class="cs-doc-header pa-6 pa-md-8">

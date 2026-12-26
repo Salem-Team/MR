@@ -184,12 +184,36 @@ const emptyReconciliationsDescription = computed(() =>
     ? 'لا توجد نتائج تطابق المرشحات الحالية. جرّب توسيع النطاق الزمني أو مسح المرشحات لإظهار كل التسويات.'
     : 'لم تُسجَّل أي تسويات بعد. يمكنك إضافة أول تسوية ومتابعة الفروقات من هذه القائمة.',
 )
+const reload = () => updateOptions({ page: 0, itemsPerPage: itemsPerPage.value, sortBy: [{ key: sortBy.value, order: orderBy.value }] })
+
+const filterChips = computed(() => [
+  selectedType.value && { label: `نوع التسوية: ${(typeOptions as any[]).find(o => (o?.value ?? o) == selectedType.value)?.title ?? selectedType.value}`, clear: () => { selectedType.value = ''; reload() } },
+  selectedStatus.value && { label: `الحالة: ${(statusOptions as any[]).find(o => (o?.value ?? o) == selectedStatus.value)?.title ?? selectedStatus.value}`, clear: () => { selectedStatus.value = ''; reload() } },
+  dateFrom.value && { label: `من: ${dateFrom.value}`, clear: () => { dateFrom.value = ''; reload() } },
+  dateTo.value && { label: `إلى: ${dateTo.value}`, clear: () => { dateTo.value = ''; reload() } },
+].filter(Boolean) as Array<{ label: string; clear: () => void; search?: boolean }>)
 </script>
 
 <template>
   <Head :title="t('Bank Reconciliation')" />
 
   <div class="index-page-layout" dir="rtl">
+    <AppPageHeader
+      title="التسويات"
+      icon="tabler-scale"
+    >
+      <template #actions>
+        <VBtn
+          color="primary"
+          prepend-icon="tabler-plus"
+          @click="$inertia.visit('/finance/reconciliations/create')"
+        >
+          إضافة تسوية
+        </VBtn>
+
+      </template>
+    </AppPageHeader>
+
     <VRow>
       <!-- Statistics Cards -->
       <VCol
@@ -318,66 +342,49 @@ const emptyReconciliationsDescription = computed(() =>
 
       <!-- Reconciliations Table -->
       <VCol cols="12">
-        <VCard>
-          <VCardTitle class="d-flex align-center justify-space-between">
-            <span>قائمة التسويات</span>
-            <VBtn
-              color="primary"
-              prepend-icon="tabler-plus"
-              @click="$inertia.visit('/finance/reconciliations/create')"
-            >
-              إضافة تسوية
-            </VBtn>
-          </VCardTitle>
-          <VDivider />
-          <VCardText>
-            <!-- Filters -->
-            <VRow class="mb-4">
-              <VCol
-                cols="12"
-                md="3"
-              >
-                <AppSelect
-                  v-model="selectedType"
-                  :items="typeOptions"
-                  placeholder="نوع التسوية"
-                  clearable
-                  @update:model-value="updateOptions({ page: 0, itemsPerPage, sortBy: [{ key: sortBy, order: orderBy }] })"
-                />
-              </VCol>
-              <VCol
-                cols="12"
-                md="3"
-              >
-                <AppSelect
-                  v-model="selectedStatus"
-                  :items="statusOptions"
-                  placeholder="الحالة"
-                  clearable
-                  @update:model-value="updateOptions({ page: 0, itemsPerPage, sortBy: [{ key: sortBy, order: orderBy }] })"
-                />
-              </VCol>
-              <VCol
-                cols="12"
-                md="3"
-              >
-                <AppDateTimePicker
-                  v-model="dateFrom"
-                  label="من تاريخ"
-                  @update:model-value="updateOptions({ page: 0, itemsPerPage, sortBy: [{ key: sortBy, order: orderBy }] })"
-                />
-              </VCol>
-              <VCol
-                cols="12"
-                md="3"
-              >
-                <AppDateTimePicker
-                  v-model="dateTo"
-                  label="إلى تاريخ"
-                  @update:model-value="updateOptions({ page: 0, itemsPerPage, sortBy: [{ key: sortBy, order: orderBy }] })"
-                />
-              </VCol>
-            </VRow>
+        <DsTableCard
+          title="قائمة التسويات"
+          :chips="filterChips"
+          @reset="resetReconciliationsFilters"
+        >
+          <template #filters>
+              <AppSelect
+                hide-details
+                density="compact"
+                style="max-inline-size: 240px; min-inline-size: 180px"
+                v-model="selectedType"
+                :items="typeOptions"
+                placeholder="نوع التسوية"
+                clearable
+                @update:model-value="updateOptions({ page: 0, itemsPerPage, sortBy: [{ key: sortBy, order: orderBy }] })"
+              />
+              <AppSelect
+                hide-details
+                density="compact"
+                style="max-inline-size: 240px; min-inline-size: 180px"
+                v-model="selectedStatus"
+                :items="statusOptions"
+                placeholder="الحالة"
+                clearable
+                @update:model-value="updateOptions({ page: 0, itemsPerPage, sortBy: [{ key: sortBy, order: orderBy }] })"
+              />
+              <AppDateTimePicker
+                hide-details
+                density="compact"
+                style="max-inline-size: 240px; min-inline-size: 180px"
+                v-model="dateFrom"
+                label="من تاريخ"
+                @update:model-value="updateOptions({ page: 0, itemsPerPage, sortBy: [{ key: sortBy, order: orderBy }] })"
+              />
+              <AppDateTimePicker
+                hide-details
+                density="compact"
+                style="max-inline-size: 240px; min-inline-size: 180px"
+                v-model="dateTo"
+                label="إلى تاريخ"
+                @update:model-value="updateOptions({ page: 0, itemsPerPage, sortBy: [{ key: sortBy, order: orderBy }] })"
+              />
+          </template>
 
             <div
               v-if="showMobileCards"
@@ -516,16 +523,9 @@ const emptyReconciliationsDescription = computed(() =>
               </template>
 
               <template #item.actions="{ item }">
-                <div class="d-flex gap-2">
-                  <VBtn
-                    icon
-                    size="small"
-                    variant="text"
-                    @click="$inertia.visit(`/finance/reconciliations/${item.id}`)"
-                  >
-                    <VIcon icon="tabler-eye" />
-                  </VBtn>
-                </div>
+                <AppCrudActions
+                  :show-url="`/finance/reconciliations/${item.id}`"
+                />
               </template>
 
               <template #no-data>
@@ -554,8 +554,7 @@ const emptyReconciliationsDescription = computed(() =>
                 </DsEmptyState>
               </template>
             </VDataTableServer>
-          </VCardText>
-        </VCard>
+        </DsTableCard>
       </VCol>
     </VRow>
   </div>

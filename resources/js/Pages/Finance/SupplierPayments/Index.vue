@@ -26,27 +26,37 @@ async function destroy(p: any) {
 <template>
   <Head title="دفعات الموردين" />
 
-  <VCard dir="rtl">
-    <VCardTitle class="d-flex align-center justify-space-between flex-wrap gap-2">
-      <span class="text-h5">دفعات الموردين</span>
-      <VBtn
-        v-if="can.create"
-        prepend-icon="tabler-plus"
-        @click="router.visit('/finance/supplier-payments/create')"
-      >
-        دفعة جديدة
-      </VBtn>
-    </VCardTitle>
-    <VCardText>
+  <div dir="rtl">
+    <AppPageHeader
+      title="دفعات الموردين"
+      icon="tabler-truck"
+    >
+      <template #actions>
+        <VBtn
+          v-if="can.create"
+          color="primary"
+          prepend-icon="tabler-plus"
+          @click="router.visit('/finance/supplier-payments/create')"
+        >
+          دفعة جديدة
+        </VBtn>
+      </template>
+    </AppPageHeader>
+
+    <DsTableCard title="قائمة دفعات الموردين">
+      <template #tools>
       <AppAutocomplete
         :model-value="filters.supplier_id"
         :items="suppliers.map(s => ({ title: s.name, value: s.id }))"
-        label="المورد"
+        placeholder="المورد"
+        aria-label="المورد"
+        hide-details
+        density="compact"
         clearable
-        style="max-inline-size: 360px;"
+        style="max-inline-size: 360px; min-inline-size: 220px;"
         @update:model-value="load($event)"
       />
-    </VCardText>
+      </template>
 
     <VTable>
       <thead>
@@ -72,14 +82,11 @@ async function destroy(p: any) {
           <td>{{ p.bank_account?.account_name || '—' }}</td>
           <td>{{ p.notes }}</td>
           <td>
-            <VBtn
-              v-if="can.delete"
-              icon="tabler-trash"
-              variant="text"
-              color="error"
-              size="small"
-              aria-label="حذف"
-              @click="destroy(p)"
+            <AppCrudActions
+              :can="{ delete: true }"
+              :show-delete-button="can.delete"
+              external-confirm
+              @delete="destroy(p)"
             />
           </td>
         </tr>
@@ -101,5 +108,6 @@ async function destroy(p: any) {
       :length="payments.last_page"
       @update:model-value="load(filters.supplier_id, $event)"
     />
-  </VCard>
+    </DsTableCard>
+  </div>
 </template>

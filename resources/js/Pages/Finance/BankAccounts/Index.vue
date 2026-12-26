@@ -192,12 +192,30 @@ const emptyBankDescription = computed(() =>
     ? 'لا توجد حسابات تطابق البحث أو الحالة أو العملة. جرّب مسح المرشحات.'
     : 'لا توجد حسابات بنكية بعد. أضف حساباً لمتابعة الأرصدة والمدفوعات والتقارير المالية.',
 )
+
+const reload = () => updateOptions({ page: 1, itemsPerPage: itemsPerPage.value, sortBy: [{ key: sortBy.value, order: orderBy.value }] })
+const filterChips = computed(() => [
+  search.value && { label: `بحث: ${search.value}`, search: true, clear: () => { search.value = ''; reload() } },
+  selectedStatus.value && { label: `الحالة: ${statusOptions.find((o: any) => String(o.value) === String(selectedStatus.value))?.title ?? selectedStatus.value}`, clear: () => { selectedStatus.value = ''; reload() } },
+  selectedCurrency.value && { label: `العملة: ${currencyOptions.find((o: any) => String(o.value) === String(selectedCurrency.value))?.title ?? selectedCurrency.value}`, clear: () => { selectedCurrency.value = ''; reload() } },
+].filter(Boolean) as Array<{ label: string; clear: () => void; search?: boolean }>)
 </script>
 
 <template>
   <Head :title="t('Bank Accounts')" />
 
   <div class="bank-accounts-page pb-10" dir="rtl">
+    <AppPageHeader
+      title="الحسابات المصرفية"
+      icon="tabler-building-bank"
+    >
+      <template #actions>
+        <VBtn v-if="canCreate" color="primary" prepend-icon="tabler-plus" @click="visit('/finance/bank-accounts/create')">
+          إضافة حساب بنكي
+        </VBtn>
+      </template>
+    </AppPageHeader>
+
     <!-- Hero / Stats -->
     <VRow class="mb-6">
       <VCol cols="12" sm="6" md="3">
@@ -279,251 +297,235 @@ const emptyBankDescription = computed(() =>
     </VRow>
 
     <!-- Table Card -->
-    <VCard class="glass-morph table-card overflow-hidden" elevation="0">
-      <VCardText class="pa-0">
-        <div class="table-toolbar px-6 py-4 d-flex flex-wrap align-center justify-space-between gap-4">
-          <h2 class="ds-section-title text-h5 font-weight-bold mb-0">
-            قائمة الحسابات المصرفية
-          </h2>
-          <VBtn v-if="canCreate" color="primary" prepend-icon="tabler-plus" @click="visit('/finance/bank-accounts/create')">
-            إضافة حساب بنكي
-          </VBtn>
-        </div>
-        <VDivider />
-        <div class="px-6 py-4">
-          <VRow class="mb-4">
-            <VCol cols="12" md="4">
-              <VTextField
-                v-model="search"
-                placeholder="ابحث عن حساب بنكي..."
-                prepend-inner-icon="tabler-search"
-                clearable
-                density="comfortable"
-                variant="outlined"
-                hide-details
-                class="rounded-lg"
-                @update:model-value="updateOptions({ page: 0, itemsPerPage, sortBy: [{ key: sortBy, order: orderBy }] })"
-              />
-            </VCol>
-            <VCol cols="12" md="3">
-              <VSelect
-                v-model="selectedStatus"
-                :items="statusOptions"
-                placeholder="حالة الحساب"
-                clearable
-                density="comfortable"
-                variant="outlined"
-                hide-details
-                class="rounded-lg"
-                @update:model-value="updateOptions({ page: 0, itemsPerPage, sortBy: [{ key: sortBy, order: orderBy }] })"
-              />
-            </VCol>
-            <VCol cols="12" md="3">
-              <VSelect
-                v-model="selectedCurrency"
-                :items="currencyOptions"
-                placeholder="العملة"
-                clearable
-                density="comfortable"
-                variant="outlined"
-                hide-details
-                class="rounded-lg"
-                @update:model-value="updateOptions({ page: 0, itemsPerPage, sortBy: [{ key: sortBy, order: orderBy }] })"
-              />
-            </VCol>
-          </VRow>
+    <DsTableCard
+      title="قائمة الحسابات المصرفية"
+      :chips="filterChips"
+      @reset="resetBankFilters"
+    >
+      <template #search>
+        <VTextField
+          v-model="search"
+          aria-label="ابحث عن حساب بنكي"
+          placeholder="ابحث عن حساب بنكي..."
+          prepend-inner-icon="tabler-search"
+          clearable
+          density="compact"
+          variant="outlined"
+          hide-details
+          @update:model-value="updateOptions({ page: 0, itemsPerPage, sortBy: [{ key: sortBy, order: orderBy }] })"
+        />
+      </template>
+      <template #filters>
+        <VSelect
+          style="min-inline-size: 180px; max-inline-size: 240px;"
+          v-model="selectedStatus"
+          :items="statusOptions"
+          placeholder="حالة الحساب"
+          clearable
+          density="compact"
+          variant="outlined"
+          hide-details
+          @update:model-value="updateOptions({ page: 0, itemsPerPage, sortBy: [{ key: sortBy, order: orderBy }] })"
+        />
+        <VSelect
+          style="min-inline-size: 180px; max-inline-size: 240px;"
+          v-model="selectedCurrency"
+          :items="currencyOptions"
+          placeholder="العملة"
+          clearable
+          density="compact"
+          variant="outlined"
+          hide-details
+          @update:model-value="updateOptions({ page: 0, itemsPerPage, sortBy: [{ key: sortBy, order: orderBy }] })"
+        />
+      </template>
 
-          <div
-            v-if="showMobileCards"
-            class="bank-mobile-stack mb-2"
+      <div
+        v-if="showMobileCards"
+        class="bank-mobile-stack mb-2"
+      >
+        <template v-if="bankAccountsList.length">
+          <VCard
+            v-for="item in bankAccountsList"
+            :key="item.id"
+            variant="outlined"
+            class="bank-mobile-card mb-3"
+            elevation="0"
           >
-            <template v-if="bankAccountsList.length">
-              <VCard
-                v-for="item in bankAccountsList"
-                :key="item.id"
-                variant="outlined"
-                class="bank-mobile-card mb-3"
-                elevation="0"
-              >
-                <VCardText class="pa-4">
-                  <div class="d-flex justify-space-between align-start gap-2 mb-2">
-                    <Link
-                      :href="`/finance/bank-accounts/${item.id}`"
-                      class="text-primary font-weight-bold text-decoration-none min-width-0"
-                    >
-                      {{ item.account_name }}
-                    </Link>
-                    <VChip
-                      :color="item.status_color"
-                      size="small"
-                      variant="tonal"
-                      class="flex-shrink-0"
-                    >
-                      {{ item.status_label }}
-                    </VChip>
-                  </div>
-                  <div class="text-body-2 text-medium-emphasis mb-1">
-                    {{ item.bank_name || '—' }}
-                  </div>
-                  <div class="text-caption text-medium-emphasis mb-2">
-                    {{ item.account_number || '—' }}
-                    <template v-if="item.iban">
-                      · IBAN: {{ item.iban }}
-                    </template>
-                  </div>
-                  <div class="text-h6 font-weight-bold text-primary">
-                    {{ formatCurrency(item.balance, item.currency) }}
-                    <span class="text-caption text-medium-emphasis ms-1">{{ item.currency }}</span>
-                  </div>
-                  <div class="text-caption text-medium-emphasis mt-1">
-                    {{ item.opening_date ? formatDate(item.opening_date) : '—' }}
-                  </div>
-                  <div class="d-flex flex-wrap gap-2 mt-4 pt-3 finance-card-actions">
-                    <VBtn
-                      size="small"
-                      variant="tonal"
-                      color="primary"
-                      prepend-icon="tabler-eye"
-                      @click="visit(`/finance/bank-accounts/${item.id}`)"
-                    >
-                      عرض
-                    </VBtn>
-                    <VBtn
-                      v-if="canEdit"
-                      size="small"
-                      variant="tonal"
-                      color="success"
-                      prepend-icon="tabler-edit"
-                      @click="visit(`/finance/bank-accounts/${item.id}/edit`)"
-                    >
-                      تعديل
-                    </VBtn>
-                    <VBtn
-                      v-if="canDelete"
-                      size="small"
-                      variant="tonal"
-                      color="error"
-                      prepend-icon="tabler-trash"
-                      @click="deleteBankAccount(item.id)"
-                    >
-                      حذف
-                    </VBtn>
-                  </div>
-                </VCardText>
-              </VCard>
-            </template>
-            <DsEmptyState
-              v-else
-              compact
-              title="لا توجد حسابات بنكية"
-              :description="emptyBankDescription"
-              icon="tabler-building-bank-off"
-            >
-              <VBtn
-                v-if="hasBankFilters"
-                variant="tonal"
-                color="secondary"
-                @click="resetBankFilters"
-              >
-                مسح المرشحات
-              </VBtn>
-              <VBtn
-                v-else-if="canCreate"
-                color="primary"
-                prepend-icon="tabler-plus"
-                @click="visit('/finance/bank-accounts/create')"
-              >
-                إضافة حساب بنكي
-              </VBtn>
-            </DsEmptyState>
-            <div
-              v-if="bankAccountsList.length && bankAccountsTotalPages > 1"
-              class="d-flex justify-center pt-2 pb-2"
-            >
-              <CrmPagination
-                :model-value="page + 1"
-                :length="bankAccountsTotalPages"
-                @update:model-value="goToBankAccountsPage"
-              />
-            </div>
-          </div>
-
-          <VDataTableServer
-            v-else
-            :page="page + 1" @update:page="(v: number) => page = v - 1"
-            v-model:items-per-page="itemsPerPage"
-            v-model:sort-by="sortBy"
-            :headers="headers"
-            :items="bankAccountsList"
-            :items-length="totalBankAccounts"
-            item-value="id"
-            class="transparent-table"
-            density="comfortable"
-            @update:options="updateOptions"
-          >
-            <template #item.account_name="{ item }">
-              <Link :href="`/finance/bank-accounts/${item.id}`" class="text-primary font-weight-medium text-decoration-none">
-                {{ item.account_name }}
-              </Link>
-            </template>
-
-            <template #item.balance="{ item }">
-              <span class="font-weight-medium">{{ formatCurrency(item.balance, item.currency) }}</span>
-            </template>
-
-            <template #item.status="{ item }">
-              <VChip :color="item.status_color" size="small" variant="tonal">
-                {{ item.status_label }}
-              </VChip>
-            </template>
-
-            <template #item.opening_date="{ item }">
-              {{ item.opening_date ? formatDate(item.opening_date) : '—' }}
-            </template>
-
-            <template #item.actions="{ item }">
-              <div class="d-flex gap-1">
-                <VBtn icon size="x-small" variant="tonal" color="primary" @click="visit(`/finance/bank-accounts/${item.id}`)">
-                  <VIcon icon="tabler-eye" size="16" />
+            <VCardText class="pa-4">
+              <div class="d-flex justify-space-between align-start gap-2 mb-2">
+                <Link
+                  :href="`/finance/bank-accounts/${item.id}`"
+                  class="text-primary font-weight-bold text-decoration-none min-width-0"
+                >
+                  {{ item.account_name }}
+                </Link>
+                <VChip
+                  :color="item.status_color"
+                  size="small"
+                  variant="tonal"
+                  class="flex-shrink-0"
+                >
+                  {{ item.status_label }}
+                </VChip>
+              </div>
+              <div class="text-body-2 text-medium-emphasis mb-1">
+                {{ item.bank_name || '—' }}
+              </div>
+              <div class="text-caption text-medium-emphasis mb-2">
+                {{ item.account_number || '—' }}
+                <template v-if="item.iban">
+                  · IBAN: {{ item.iban }}
+                </template>
+              </div>
+              <div class="text-h6 font-weight-bold text-primary">
+                {{ formatCurrency(item.balance, item.currency) }}
+                <span class="text-caption text-medium-emphasis ms-1">{{ item.currency }}</span>
+              </div>
+              <div class="text-caption text-medium-emphasis mt-1">
+                {{ item.opening_date ? formatDate(item.opening_date) : '—' }}
+              </div>
+              <div class="d-flex flex-wrap gap-2 mt-4 pt-3 finance-card-actions">
+                <VBtn
+                  size="small"
+                  variant="tonal"
+                  color="primary"
+                  prepend-icon="tabler-eye"
+                  @click="visit(`/finance/bank-accounts/${item.id}`)"
+                >
+                  عرض
                 </VBtn>
-                <VBtn v-if="canEdit" icon size="x-small" variant="tonal" color="success" @click="visit(`/finance/bank-accounts/${item.id}/edit`)">
-                  <VIcon icon="tabler-edit" size="16" />
+                <VBtn
+                  v-if="canEdit"
+                  size="small"
+                  variant="tonal"
+                  color="success"
+                  prepend-icon="tabler-edit"
+                  @click="visit(`/finance/bank-accounts/${item.id}/edit`)"
+                >
+                  تعديل
                 </VBtn>
-                <VBtn v-if="canDelete" icon size="x-small" variant="tonal" color="error" @click="deleteBankAccount(item.id)">
-                  <VIcon icon="tabler-trash" size="16" />
+                <VBtn
+                  v-if="canDelete"
+                  size="small"
+                  variant="tonal"
+                  color="error"
+                  prepend-icon="tabler-trash"
+                  @click="deleteBankAccount(item.id)"
+                >
+                  حذف
                 </VBtn>
               </div>
-            </template>
-
-            <template #no-data>
-              <DsEmptyState
-                compact
-                title="لا توجد حسابات بنكية"
-                :description="emptyBankDescription"
-                icon="tabler-building-bank-off"
-              >
-                <VBtn
-                  v-if="hasBankFilters"
-                  variant="tonal"
-                  color="secondary"
-                  @click="resetBankFilters"
-                >
-                  مسح المرشحات
-                </VBtn>
-                <VBtn
-                  v-else-if="canCreate"
-                  color="primary"
-                  prepend-icon="tabler-plus"
-                  @click="router.visit('/finance/bank-accounts/create')"
-                >
-                  إضافة حساب بنكي
-                </VBtn>
-              </DsEmptyState>
-            </template>
-          </VDataTableServer>
+            </VCardText>
+          </VCard>
+        </template>
+        <DsEmptyState
+          v-else
+          compact
+          title="لا توجد حسابات بنكية"
+          :description="emptyBankDescription"
+          icon="tabler-building-bank-off"
+        >
+          <VBtn
+            v-if="hasBankFilters"
+            variant="tonal"
+            color="secondary"
+            @click="resetBankFilters"
+          >
+            مسح المرشحات
+          </VBtn>
+          <VBtn
+            v-else-if="canCreate"
+            color="primary"
+            prepend-icon="tabler-plus"
+            @click="visit('/finance/bank-accounts/create')"
+          >
+            إضافة حساب بنكي
+          </VBtn>
+        </DsEmptyState>
+        <div
+          v-if="bankAccountsList.length && bankAccountsTotalPages > 1"
+          class="d-flex justify-center pt-2 pb-2"
+        >
+          <CrmPagination
+            :model-value="page + 1"
+            :length="bankAccountsTotalPages"
+            @update:model-value="goToBankAccountsPage"
+          />
         </div>
-      </VCardText>
-    </VCard>
+      </div>
+
+      <VDataTableServer
+        v-else
+        :page="page + 1" @update:page="(v: number) => page = v - 1"
+        v-model:items-per-page="itemsPerPage"
+        v-model:sort-by="sortBy"
+        :headers="headers"
+        :items="bankAccountsList"
+        :items-length="totalBankAccounts"
+        item-value="id"
+        class="transparent-table"
+        density="comfortable"
+        @update:options="updateOptions"
+      >
+        <template #item.account_name="{ item }">
+          <Link :href="`/finance/bank-accounts/${item.id}`" class="text-primary font-weight-medium text-decoration-none">
+            {{ item.account_name }}
+          </Link>
+        </template>
+
+        <template #item.balance="{ item }">
+          <span class="font-weight-medium">{{ formatCurrency(item.balance, item.currency) }}</span>
+        </template>
+
+        <template #item.status="{ item }">
+          <VChip :color="item.status_color" size="small" variant="tonal">
+            {{ item.status_label }}
+          </VChip>
+        </template>
+
+        <template #item.opening_date="{ item }">
+          {{ item.opening_date ? formatDate(item.opening_date) : '—' }}
+        </template>
+
+        <template #item.actions="{ item }">
+          <AppCrudActions
+            :can="{ edit: true, delete: true }"
+            :show-url="`/finance/bank-accounts/${item.id}`"
+            :edit-url="canEdit ? `/finance/bank-accounts/${item.id}/edit` : undefined"
+            :show-delete-button="canDelete"
+            external-confirm
+            @delete="deleteBankAccount(item.id)"
+          />
+        </template>
+
+        <template #no-data>
+          <DsEmptyState
+            compact
+            title="لا توجد حسابات بنكية"
+            :description="emptyBankDescription"
+            icon="tabler-building-bank-off"
+          >
+            <VBtn
+              v-if="hasBankFilters"
+              variant="tonal"
+              color="secondary"
+              @click="resetBankFilters"
+            >
+              مسح المرشحات
+            </VBtn>
+            <VBtn
+              v-else-if="canCreate"
+              color="primary"
+              prepend-icon="tabler-plus"
+              @click="router.visit('/finance/bank-accounts/create')"
+            >
+              إضافة حساب بنكي
+            </VBtn>
+          </DsEmptyState>
+        </template>
+      </VDataTableServer>
+    </DsTableCard>
   </div>
 </template>
 

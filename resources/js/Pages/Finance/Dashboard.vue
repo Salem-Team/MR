@@ -100,7 +100,7 @@ const bankTotals = computed(() => {
       >
         <OverviewColumnChart
           title="الإيرادات والمصروفات"
-          subtitle="آخر 12 شهراً من القيود المرحّلة"
+          subtitle="شهرياً خلال الفترة من القيود المرحّلة"
           :categories="trend.map(m => m.label)"
           :series="trendSeries"
           empty-text="تظهر الأعمدة بعد ترحيل قيود على حسابات الإيرادات أو المصروفات."

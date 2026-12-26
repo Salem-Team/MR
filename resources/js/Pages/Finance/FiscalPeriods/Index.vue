@@ -174,12 +174,35 @@ const emptyFiscalPeriodsDescription = computed(() =>
     ? 'لا توجد نتائج تطابق المرشحات الحالية. جرّب توسيع البحث أو مسح المرشحات لإظهار كل الفترات المالية.'
     : 'لم تُعرَّف أي فترات مالية بعد. يمكنك إضافة أول فترة ومتابعة إغلاقها وفتحها من هذه القائمة.',
 )
+const reload = () => updateOptions({ page: 0, itemsPerPage: itemsPerPage.value, sortBy: sortBy.value as any })
+
+const filterChips = computed(() => [
+  selectedYear.value && { label: `السنة المالية: ${(yearOptions.value as any[]).find(o => (o?.value ?? o) == selectedYear.value)?.title ?? selectedYear.value}`, clear: () => { selectedYear.value = ''; reload() } },
+  selectedStatus.value && { label: `الحالة: ${(statusOptions as any[]).find(o => (o?.value ?? o) == selectedStatus.value)?.title ?? selectedStatus.value}`, clear: () => { selectedStatus.value = ''; reload() } },
+].filter(Boolean) as Array<{ label: string; clear: () => void; search?: boolean }>)
 </script>
 
 <template>
   <Head :title="t('Fiscal Periods')" />
 
   <div class="index-page-layout" dir="rtl">
+    <AppPageHeader
+      title="الفترات المالية"
+      icon="tabler-calendar"
+    >
+      <template #actions>
+        <VBtn
+          v-if="canCreate"
+          color="primary"
+          prepend-icon="tabler-plus"
+          @click="$inertia.visit('/finance/fiscal-periods/create')"
+        >
+          إضافة فترة مالية
+        </VBtn>
+
+      </template>
+    </AppPageHeader>
+
     <VRow>
       <!-- Statistics Cards -->
       <VCol
@@ -308,47 +331,33 @@ const emptyFiscalPeriodsDescription = computed(() =>
 
       <!-- Periods Table -->
       <VCol cols="12">
-        <VCard>
-          <VCardTitle class="d-flex align-center justify-space-between">
-            <span>قائمة الفترات المالية</span>
-            <VBtn
-              v-if="canCreate"
-              color="primary"
-              prepend-icon="tabler-plus"
-              @click="$inertia.visit('/finance/fiscal-periods/create')"
-            >
-              إضافة فترة مالية
-            </VBtn>
-          </VCardTitle>
-          <VDivider />
-          <VCardText>
-            <!-- Filters -->
-            <VRow class="mb-4">
-              <VCol
-                cols="12"
-                md="4"
-              >
-                <AppSelect
-                  v-model="selectedYear"
-                  :items="yearOptions"
-                  placeholder="السنة المالية"
-                  clearable
-                  @update:model-value="updateOptions({ page: 0, itemsPerPage, sortBy })"
-                />
-              </VCol>
-              <VCol
-                cols="12"
-                md="4"
-              >
-                <AppSelect
-                  v-model="selectedStatus"
-                  :items="statusOptions"
-                  placeholder="الحالة"
-                  clearable
-                  @update:model-value="updateOptions({ page: 0, itemsPerPage, sortBy })"
-                />
-              </VCol>
-            </VRow>
+        <DsTableCard
+          title="قائمة الفترات المالية"
+          :chips="filterChips"
+          @reset="resetFiscalPeriodsFilters"
+        >
+          <template #filters>
+              <AppSelect
+                hide-details
+                density="compact"
+                style="max-inline-size: 240px; min-inline-size: 180px"
+                v-model="selectedYear"
+                :items="yearOptions"
+                placeholder="السنة المالية"
+                clearable
+                @update:model-value="updateOptions({ page: 0, itemsPerPage, sortBy })"
+              />
+              <AppSelect
+                hide-details
+                density="compact"
+                style="max-inline-size: 240px; min-inline-size: 180px"
+                v-model="selectedStatus"
+                :items="statusOptions"
+                placeholder="الحالة"
+                clearable
+                @update:model-value="updateOptions({ page: 0, itemsPerPage, sortBy })"
+              />
+          </template>
 
             <div
               v-if="showMobileCards"
@@ -497,35 +506,14 @@ const emptyFiscalPeriodsDescription = computed(() =>
               </template>
 
               <template #item.actions="{ item }">
-                <div class="d-flex gap-2">
-                  <VBtn
-                    icon
-                    size="small"
-                    variant="text"
-                    @click="$inertia.visit(`/finance/fiscal-periods/${item.id}`)"
-                  >
-                    <VIcon icon="tabler-eye" />
-                  </VBtn>
-                  <VBtn
-                    v-if="canEdit"
-                    icon
-                    size="small"
-                    variant="text"
-                    @click="$inertia.visit(`/finance/fiscal-periods/${item.id}/edit`)"
-                  >
-                    <VIcon icon="tabler-edit" />
-                  </VBtn>
-                  <VBtn
-                    v-if="canEdit && item.status === 'Open'"
-                    icon
-                    size="small"
-                    variant="text"
-                    color="error"
-                    @click="deletePeriod(item.id)"
-                  >
-                    <VIcon icon="tabler-trash" />
-                  </VBtn>
-                </div>
+                <AppCrudActions
+                  :can="{ edit: true, delete: true }"
+                  :show-url="`/finance/fiscal-periods/${item.id}`"
+                  :edit-url="canEdit ? `/finance/fiscal-periods/${item.id}/edit` : undefined"
+                  :show-delete-button="canEdit && item.status === 'Open'"
+                  external-confirm
+                  @delete="deletePeriod(item.id)"
+                />
               </template>
 
               <template #no-data>
@@ -554,8 +542,7 @@ const emptyFiscalPeriodsDescription = computed(() =>
                 </DsEmptyState>
               </template>
             </VDataTableServer>
-          </VCardText>
-        </VCard>
+        </DsTableCard>
       </VCol>
     </VRow>
   </div>

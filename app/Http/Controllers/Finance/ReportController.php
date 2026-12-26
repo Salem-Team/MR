@@ -133,6 +133,8 @@ class ReportController extends Controller
             $date = Carbon::parse($request->end_date);
         } elseif ($request->has('date') && $request->date) {
             $date = Carbon::parse($request->date);
+        } elseif ($request->filled('end_date')) {
+            $date = Carbon::parse($request->end_date);
         } elseif ($request->has('period_id') && $request->period_id) {
             $period = FiscalPeriod::find($request->period_id);
         } else {
@@ -153,6 +155,7 @@ class ReportController extends Controller
                 'period_id' => $period?->id ?? '',
                 'start_date' => $request->get('start_date', ''),
                 'end_date' => $request->get('end_date', $date?->toDateString() ?? Carbon::now()->toDateString()),
+                'date' => $date?->toDateString() ?? '',
             ],
         ]);
     }
@@ -551,7 +554,7 @@ class ReportController extends Controller
 
         $data = match ($reportType) {
             'trial_balance' => $this->reportService->getTrialBalance($period, $startDate, $endDate),
-            'balance_sheet' => $this->reportService->getBalanceSheet($period, $startDate ?? $endDate),
+            'balance_sheet' => $this->reportService->getBalanceSheet($period, $endDate),
             'income' => $this->reportService->getIncomeStatement($period, $startDate, $endDate),
             'cash_flow' => $this->reportService->getCashFlow($period, $startDate, $endDate),
             'expenses' => $this->reportService->getExpenseReport($period, $startDate, $endDate),
@@ -707,11 +710,11 @@ class ReportController extends Controller
         $date = null;
         $clientId = 0;
 
-        if ($request->has('period_id') && $request->period_id) {
-            $period = FiscalPeriod::find($request->period_id);
-        } elseif ($request->has('start_date') && $request->has('end_date') && $request->start_date && $request->end_date) {
+        if ($request->has('start_date') && $request->has('end_date') && $request->start_date && $request->end_date) {
             $startDate = Carbon::parse($request->start_date);
             $endDate = Carbon::parse($request->end_date);
+        } elseif ($request->has('period_id') && $request->period_id) {
+            $period = FiscalPeriod::find($request->period_id);
         } else {
             $period = FiscalPeriod::getCurrentPeriod();
             if (! $period) {

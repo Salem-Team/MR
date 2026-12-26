@@ -34,9 +34,9 @@ const confirmFee = (f: { id: number; client: string; amount: number }) => {
   <Head title="طلبات المالية" />
 
   <div class="premium-page-container" dir="rtl">
-    <h1 class="text-h4 font-weight-bold mb-6">طلبات المالية</h1>
+    <AppPageHeader title="طلبات المالية" icon="tabler-inbox" />
 
-    <VCard v-if="visitFees.length" title="رسوم معاينة بانتظار الاستلام" class="mb-6">
+    <DsTableCard v-if="visitFees.length" title="رسوم معاينة بانتظار الاستلام" class="mb-6">
       <VTable>
         <thead>
           <tr><th>العميل</th><th>المبلغ مع المهندس</th><th>المبلغ (ج.م)</th><th /></tr>
@@ -52,9 +52,9 @@ const confirmFee = (f: { id: number; client: string; amount: number }) => {
           </tr>
         </tbody>
       </VTable>
-    </VCard>
+    </DsTableCard>
 
-    <VCard title="أوامر التوريد" class="mb-6">
+    <DsTableCard title="أوامر التوريد" class="mb-6">
       <VTable>
         <thead>
           <tr><th>رقم الأمر</th><th>العميل</th><th>الحالة</th><th /></tr>
@@ -72,9 +72,9 @@ const confirmFee = (f: { id: number; client: string; amount: number }) => {
           <tr v-if="!orders.length"><td colspan="4" class="text-center text-medium-emphasis pa-6">لا توجد أوامر توريد مفتوحة</td></tr>
         </tbody>
       </VTable>
-    </VCard>
+    </DsTableCard>
 
-    <VCard title="عملاء مرحلة العرض">
+    <DsTableCard title="عملاء مرحلة العرض">
       <VTable>
         <thead>
           <tr><th>العميل</th><th>تاريخ الاستلام</th><th>المكتب الفني</th><th>طريقة التسعير</th><th>الخامات</th><th>أوامر التوريد</th></tr>
@@ -93,6 +93,6 @@ const confirmFee = (f: { id: number; client: string; amount: number }) => {
           <tr v-if="!clients.length"><td colspan="6" class="text-center text-medium-emphasis pa-6">لا يوجد عملاء في مرحلتك</td></tr>
         </tbody>
       </VTable>
-    </VCard>
+    </DsTableCard>
   </div>
 </template>

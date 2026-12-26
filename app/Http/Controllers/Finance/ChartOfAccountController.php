@@ -145,7 +145,7 @@ class ChartOfAccountController extends Controller
 
         // قيود بلا مستأجر (قديمة/من الخلفية) يخفيها النطاق فتصبح العلاقة null؛ قيود مستأجر آخر تُستبعد
         $visible = fn ($q) => $q->withoutGlobalScope('tenant')->where(fn ($w) => $w
-            ->whereNull('tenant_id')->orWhere('tenant_id', $chartOfAccount->tenant_id));
+            ->whereNull('tenant_id')->orWhere('tenant_id', $chartOfAccount->tenant_id ?? ChartOfAccount::financeTenantId()));
         $lines = fn () => $chartOfAccount->journalEntryLines()->whereHas('journalEntry', $visible);
 
         // Get recent transactions

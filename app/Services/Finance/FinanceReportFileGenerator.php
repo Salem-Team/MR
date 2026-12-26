@@ -153,17 +153,12 @@ final class FinanceReportFileGenerator
         $reportType = $params['report_type'] ?? 'income-statement';
         $format = $params['format'] ?? 'xlsx';
 
-        if ($reportType === 'client-statement'
-            && ! empty($params['start_date'])
-            && ! empty($params['end_date'])
-        ) {
+        // التاريخان الصريحان لهما الأولوية على الفترة، مثل الشاشة
+        if (! empty($params['start_date']) && ! empty($params['end_date'])) {
             $startDate = Carbon::parse($params['start_date']);
             $endDate = Carbon::parse($params['end_date']);
         } elseif (! empty($params['period_id'])) {
             $period = FiscalPeriod::find($params['period_id']);
-        } elseif (! empty($params['start_date']) && ! empty($params['end_date'])) {
-            $startDate = Carbon::parse($params['start_date']);
-            $endDate = Carbon::parse($params['end_date']);
         } else {
             $period = FiscalPeriod::getCurrentPeriod();
             if (! $period) {
@@ -173,6 +168,8 @@ final class FinanceReportFileGenerator
         }
         if (! empty($params['date'])) {
             $date = Carbon::parse($params['date']);
+        } elseif ($reportType === 'balance-sheet') {
+            $date = $endDate;
         }
 
         $accountId = (int) ($params['account_id'] ?? 0);

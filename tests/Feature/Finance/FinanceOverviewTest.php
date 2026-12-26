@@ -70,8 +70,8 @@ class FinanceOverviewTest extends TestCase
                 ->where('ledger.revenue.value', fn ($v) => (float) $v === 1000.0)
                 ->where('ledger.expenses.value', fn ($v) => (float) $v === 250.0)
                 ->where('ledger.net.value', fn ($v) => (float) $v === 750.0)
-                ->where('trend.11.expenses', fn ($v) => (float) $v === 250.0)
-                ->where('trend.11.revenue', fn ($v) => (float) $v === 1000.0));
+                ->where('trend.0.expenses', fn ($v) => (float) $v === 250.0)
+                ->where('trend.0.revenue', fn ($v) => (float) $v === 1000.0));
         }
     }
 

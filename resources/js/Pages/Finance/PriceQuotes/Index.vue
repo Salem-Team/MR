@@ -199,6 +199,13 @@ const emptyQuotesDescription = computed(() =>
     ? 'لا توجد عروض أسعار تطابق المرشحات. جرّب مسح البحث أو تغيير الحالة أو العميل.'
     : 'لا توجد عروض أسعار بعد. أنشئ أول عرض لمشاركته مع العميل ومتابعة القبول أو الرفض.',
 )
+const reload = () => updateOptions({ page: 0, itemsPerPage: itemsPerPage.value, sortBy: sortBy.value as any })
+
+const filterChips = computed(() => [
+  search.value && { label: `بحث: ${search.value}`, search: true, clear: () => { search.value = ''; reload() } },
+  selectedStatus.value && { label: `الحالة: ${(statusOptions as any[]).find(o => (o?.value ?? o) == selectedStatus.value)?.title ?? selectedStatus.value}`, clear: () => { selectedStatus.value = ''; reload() } },
+  selectedClient.value && { label: `العميل: ${((props.clients ?? []).map(c => ({ title: c.name, value: c.id })) as any[]).find(o => (o?.value ?? o) == selectedClient.value)?.title ?? selectedClient.value}`, clear: () => { selectedClient.value = ''; reload() } },
+].filter(Boolean) as Array<{ label: string; clear: () => void; search?: boolean }>)
 </script>
 
 <template>
@@ -208,6 +215,23 @@ const emptyQuotesDescription = computed(() =>
     class="index-page-layout"
     dir="rtl"
   >
+    <AppPageHeader
+      title="عروض الأسعار"
+      icon="tabler-file-dollar"
+    >
+      <template #actions>
+        <VBtn
+          v-if="canCreate"
+          color="primary"
+          prepend-icon="tabler-plus"
+          @click="router.visit('/finance/price-quotes/create')"
+        >
+          إنشاء عرض سعر
+        </VBtn>
+
+      </template>
+    </AppPageHeader>
+
     <VRow>
       <VCol
         v-if="stats"
@@ -242,63 +266,46 @@ const emptyQuotesDescription = computed(() =>
       </VCol>
 
       <VCol cols="12">
-        <VCard>
-          <VCardTitle class="d-flex flex-column flex-sm-row align-stretch align-sm-center justify-space-between gap-3">
-            <div>
-              <div class="text-h6 font-weight-bold">
-                عروض الأسعار (عرض سعر تفصيلي)
-              </div>
-            </div>
-            <VBtn
-              v-if="canCreate"
-              color="primary"
-              prepend-icon="tabler-plus"
-              @click="router.visit('/finance/price-quotes/create')"
-            >
-              إنشاء عرض سعر
-            </VBtn>
-          </VCardTitle>
-          <VDivider />
-          <VCardText>
-            <VRow class="mb-4">
-              <VCol
-                cols="12"
-                md="4"
-              >
-                <AppTextField
-                  v-model="search"
-                  placeholder="بحث برقم العرض أو العميل..."
-                  prepend-inner-icon="tabler-search"
-                  clearable
-                  @update:model-value="updateOptions({ page: 0, itemsPerPage, sortBy })"
-                />
-              </VCol>
-              <VCol
-                cols="12"
-                md="4"
-              >
-                <AppSelect
-                  v-model="selectedStatus"
-                  :items="statusOptions"
-                  placeholder="الحالة"
-                  clearable
-                  @update:model-value="updateOptions({ page: 0, itemsPerPage, sortBy })"
-                />
-              </VCol>
-              <VCol
+        <DsTableCard
+          title="عروض الأسعار (عرض سعر تفصيلي)"
+          :chips="filterChips"
+          @reset="resetQuotesFilters"
+        >
+          <template #search>
+              <AppTextField
+                aria-label="بحث برقم العرض أو العميل..."
+                hide-details
+                density="compact"
+                v-model="search"
+                placeholder="بحث برقم العرض أو العميل..."
+                prepend-inner-icon="tabler-search"
+                clearable
+                @update:model-value="updateOptions({ page: 0, itemsPerPage, sortBy })"
+              />
+          </template>
+          <template #filters>
+              <AppSelect
+                hide-details
+                density="compact"
+                style="max-inline-size: 240px; min-inline-size: 180px"
+                v-model="selectedStatus"
+                :items="statusOptions"
+                placeholder="الحالة"
+                clearable
+                @update:model-value="updateOptions({ page: 0, itemsPerPage, sortBy })"
+              />
+              <AppSelect
                 v-if="clients"
-                cols="12"
-                md="4"
-              >
-                <AppSelect
-                  v-model="selectedClient"
-                  :items="clients.map(c => ({ title: c.name, value: c.id }))"
-                  placeholder="العميل"
-                  clearable
-                  @update:model-value="updateOptions({ page: 0, itemsPerPage, sortBy })"
-                />
-              </VCol>
-            </VRow>
+                hide-details
+                density="compact"
+                style="max-inline-size: 240px; min-inline-size: 180px"
+                v-model="selectedClient"
+                :items="clients.map(c => ({ title: c.name, value: c.id }))"
+                placeholder="العميل"
+                clearable
+                @update:model-value="updateOptions({ page: 0, itemsPerPage, sortBy })"
+              />
+          </template>
 
             <div
               v-if="showMobileCards"
@@ -455,35 +462,14 @@ const emptyQuotesDescription = computed(() =>
               </template>
 
               <template #item.actions="{ item }">
-                <div class="d-flex gap-2">
-                  <VBtn
-                    icon
-                    size="small"
-                    variant="text"
-                    @click="router.visit(`/finance/price-quotes/${item.id}`)"
-                  >
-                    <VIcon icon="tabler-eye" />
-                  </VBtn>
-                  <VBtn
-                    v-if="canEdit && ['draft', 'sent'].includes(item.status)"
-                    icon
-                    size="small"
-                    variant="text"
-                    @click="router.visit(`/finance/price-quotes/${item.id}/edit`)"
-                  >
-                    <VIcon icon="tabler-edit" />
-                  </VBtn>
-                  <VBtn
-                    v-if="canDelete && ['draft', 'sent'].includes(item.status)"
-                    icon
-                    size="small"
-                    variant="text"
-                    color="error"
-                    @click="confirmDelete(item)"
-                  >
-                    <VIcon icon="tabler-trash" />
-                  </VBtn>
-                </div>
+                <AppCrudActions
+                  :can="{ edit: true, delete: true }"
+                  :show-url="`/finance/price-quotes/${item.id}`"
+                  :edit-url="canEdit && ['draft', 'sent'].includes(item.status) ? `/finance/price-quotes/${item.id}/edit` : undefined"
+                  :show-delete-button="canDelete && ['draft', 'sent'].includes(item.status)"
+                  external-confirm
+                  @delete="confirmDelete(item)"
+                />
               </template>
 
               <template #no-data>
@@ -512,8 +498,7 @@ const emptyQuotesDescription = computed(() =>
                 </DsEmptyState>
               </template>
             </VDataTableServer>
-          </VCardText>
-        </VCard>
+        </DsTableCard>
       </VCol>
     </VRow>
   </div>

@@ -11,6 +11,7 @@ import IncomeStatementMonthlyTrendChart from '@/components/finance/IncomeStateme
 import ReportApplyFiltersButton from '@/components/reports/ReportApplyFiltersButton.vue'
 import { formatDate } from '@/utils/date'
 import DsEmptyState from '@/components/ds/DsEmptyState.vue'
+import PeriodPresets from '@/components/finance/PeriodPresets.vue'
 
 const props = defineProps<{
   data: {
@@ -186,44 +187,39 @@ const expenseBarSeries = computed(() => [
 
   <div class="premium-page-container income-statement-page reports-page-layout" dir="rtl">
     <!-- شريط علوي: عنوان + تنقّل -->
-    <VCard class="glass-card is-hero-card mb-4 mb-md-6" elevation="0">
-      <VCardText class="pa-4 pa-sm-6">
-        <div class="d-flex flex-column flex-md-row align-md-center justify-space-between gap-4">
-          <div class="min-w-0">
-            <div class="d-flex align-center gap-2 mb-2 flex-wrap">
-              <VChip size="small" variant="tonal" color="primary" class="font-weight-medium">
-                تقرير مالي
-              </VChip>
-              <span class="text-caption text-medium-emphasis text-truncate">{{ periodSummaryLine }}</span>
-            </div>
-            <h1 class="text-h4 text-sm-h3 font-weight-bold mb-1">
-              قائمة الدخل
-            </h1>
-          </div>
-          <div class="d-flex flex-wrap gap-2 align-stretch is-hero-actions">
-            <VBtn
-              variant="tonal"
-              color="secondary"
-              prepend-icon="tabler-layout-dashboard"
-              class="flex-grow-1 flex-sm-grow-0"
-              min-height="44"
-              @click="router.visit('/reports')"
-            >
-              مركز التقارير
-            </VBtn>
-            <VBtn
-              variant="text"
-              prepend-icon="tabler-arrow-right"
-              class="flex-grow-1 flex-sm-grow-0"
-              min-height="44"
-              @click="router.visit('/finance')"
-            >
-              لوحة المالية
-            </VBtn>
-          </div>
-        </div>
-      </VCardText>
-    </VCard>
+    <AppPageHeader
+      title="قائمة الدخل"
+      icon="tabler-report-money"
+    >
+      <template #meta>
+        <p class="text-caption">
+          {{ periodSummaryLine }}
+        </p>
+      </template>
+      <template #actions>
+        <VBtn
+          variant="tonal"
+          color="secondary"
+          prepend-icon="tabler-layout-dashboard"
+          class="flex-grow-1 flex-sm-grow-0"
+          min-height="44"
+          @click="router.visit('/reports')"
+        >
+          مركز التقارير
+        </VBtn>
+        <VBtn
+          variant="text"
+          prepend-icon="tabler-arrow-right"
+          class="flex-grow-1 flex-sm-grow-0"
+          min-height="44"
+          @click="router.visit('/finance')"
+        >
+          لوحة المالية
+        </VBtn>
+      </template>
+    </AppPageHeader>
+
+    <PeriodPresets />
 
     <!-- فلاتر -->
     <VCard class="glass-card mb-4 mb-md-6" elevation="0">

@@ -192,12 +192,36 @@ const emptyProposalsDescription = computed(() =>
     ? 'لا توجد مقترحات تطابق البحث أو العميل أو الحالة. جرّب مسح المرشحات أو توسيع المعايير.'
     : 'لا توجد مقترحات مالية بعد. أنشئ أول مقترحاً لمشاركته مع العميل ومتابعة حالته.',
 )
+const reload = () => updateOptions({ page: 0, itemsPerPage: itemsPerPage.value, sortBy: [{ key: sortBy.value, order: orderBy.value }] })
+
+const filterChips = computed(() => [
+  search.value && { label: `بحث: ${search.value}`, search: true, clear: () => { search.value = ''; reload() } },
+  selectedStatus.value && { label: `حالة المقترح: ${(statusOptions as any[]).find(o => (o?.value ?? o) == selectedStatus.value)?.title ?? selectedStatus.value}`, clear: () => { selectedStatus.value = ''; reload() } },
+  selectedClient.value && { label: `العميل: ${((props.clients ?? []).map(c => ({ title: c.name, value: c.id })) as any[]).find(o => (o?.value ?? o) == selectedClient.value)?.title ?? selectedClient.value}`, clear: () => { selectedClient.value = ''; reload() } },
+].filter(Boolean) as Array<{ label: string; clear: () => void; search?: boolean }>)
 </script>
 
 <template>
   <Head :title="t('Proposals')" />
 
   <div class="index-page-layout" dir="rtl">
+    <AppPageHeader
+      title="المقترحات"
+      icon="tabler-file-text"
+    >
+      <template #actions>
+        <VBtn
+          v-if="canCreate"
+          color="primary"
+          prepend-icon="tabler-plus"
+          @click="$inertia.visit('/finance/proposals/create')"
+        >
+          إنشاء مقترح
+        </VBtn>
+
+      </template>
+    </AppPageHeader>
+
     <VRow>
       <!-- Statistics Cards -->
       <VCol
@@ -234,61 +258,47 @@ const emptyProposalsDescription = computed(() =>
 
       <!-- Proposals Table -->
       <VCol cols="12">
-        <VCard>
-          <VCardTitle class="d-flex align-center justify-space-between">
-            <span>قائمة المقترحات</span>
-            <VBtn
-              v-if="canCreate"
-              color="primary"
-              prepend-icon="tabler-plus"
-              @click="$inertia.visit('/finance/proposals/create')"
-            >
-              إنشاء مقترح
-            </VBtn>
-          </VCardTitle>
-          <VDivider />
-          <VCardText>
-            <!-- Filters -->
-            <VRow class="mb-4">
-              <VCol
-                cols="12"
-                md="4"
-              >
-                <AppTextField
-                  v-model="search"
-                  placeholder="ابحث عن مقترح..."
-                  prepend-inner-icon="tabler-search"
-                  clearable
-                  @update:model-value="updateOptions({ page: 0, itemsPerPage, sortBy: [{ key: sortBy, order: orderBy }] })"
-                />
-              </VCol>
-              <VCol
+        <DsTableCard
+          title="قائمة المقترحات"
+          :chips="filterChips"
+          @reset="resetProposalsFilters"
+        >
+          <template #search>
+              <AppTextField
+                aria-label="ابحث عن مقترح..."
+                hide-details
+                density="compact"
+                v-model="search"
+                placeholder="ابحث عن مقترح..."
+                prepend-inner-icon="tabler-search"
+                clearable
+                @update:model-value="updateOptions({ page: 0, itemsPerPage, sortBy: [{ key: sortBy, order: orderBy }] })"
+              />
+          </template>
+          <template #filters>
+              <AppSelect
                 v-if="statusOptions"
-                cols="12"
-                md="3"
-              >
-                <AppSelect
-                  v-model="selectedStatus"
-                  :items="statusOptions"
-                  placeholder="حالة المقترح"
-                  clearable
-                  @update:model-value="updateOptions({ page: 0, itemsPerPage, sortBy: [{ key: sortBy, order: orderBy }] })"
-                />
-              </VCol>
-              <VCol
+                hide-details
+                density="compact"
+                style="max-inline-size: 240px; min-inline-size: 180px"
+                v-model="selectedStatus"
+                :items="statusOptions"
+                placeholder="حالة المقترح"
+                clearable
+                @update:model-value="updateOptions({ page: 0, itemsPerPage, sortBy: [{ key: sortBy, order: orderBy }] })"
+              />
+              <AppSelect
                 v-if="clients"
-                cols="12"
-                md="3"
-              >
-                <AppSelect
-                  v-model="selectedClient"
-                  :items="clients.map(c => ({ title: c.name, value: c.id }))"
-                  placeholder="العميل"
-                  clearable
-                  @update:model-value="updateOptions({ page: 0, itemsPerPage, sortBy: [{ key: sortBy, order: orderBy }] })"
-                />
-              </VCol>
-            </VRow>
+                hide-details
+                density="compact"
+                style="max-inline-size: 240px; min-inline-size: 180px"
+                v-model="selectedClient"
+                :items="clients.map(c => ({ title: c.name, value: c.id }))"
+                placeholder="العميل"
+                clearable
+                @update:model-value="updateOptions({ page: 0, itemsPerPage, sortBy: [{ key: sortBy, order: orderBy }] })"
+              />
+          </template>
 
             <div
               v-if="showMobileCards"
@@ -446,35 +456,14 @@ const emptyProposalsDescription = computed(() =>
               </template>
 
               <template #item.actions="{ item }">
-                <div class="d-flex gap-2">
-                  <VBtn
-                    icon
-                    size="small"
-                    variant="text"
-                    @click="$inertia.visit(`/finance/proposals/${item.id}`)"
-                  >
-                    <VIcon icon="tabler-eye" />
-                  </VBtn>
-                  <VBtn
-                    v-if="canEdit && ['draft', 'sent'].includes(item.status)"
-                    icon
-                    size="small"
-                    variant="text"
-                    @click="$inertia.visit(`/finance/proposals/${item.id}/edit`)"
-                  >
-                    <VIcon icon="tabler-edit" />
-                  </VBtn>
-                  <VBtn
-                    v-if="canDelete && ['draft', 'sent'].includes(item.status)"
-                    icon
-                    size="small"
-                    variant="text"
-                    color="error"
-                    @click="confirmDelete(item)"
-                  >
-                    <VIcon icon="tabler-trash" />
-                  </VBtn>
-                </div>
+                <AppCrudActions
+                  :can="{ edit: true, delete: true }"
+                  :show-url="`/finance/proposals/${item.id}`"
+                  :edit-url="canEdit && ['draft', 'sent'].includes(item.status) ? `/finance/proposals/${item.id}/edit` : undefined"
+                  :show-delete-button="canDelete && ['draft', 'sent'].includes(item.status)"
+                  external-confirm
+                  @delete="confirmDelete(item)"
+                />
               </template>
 
               <template #no-data>
@@ -503,8 +492,7 @@ const emptyProposalsDescription = computed(() =>
                 </DsEmptyState>
               </template>
             </VDataTableServer>
-          </VCardText>
-        </VCard>
+        </DsTableCard>
       </VCol>
     </VRow>
   </div>

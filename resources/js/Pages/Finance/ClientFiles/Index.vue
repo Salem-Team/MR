@@ -108,6 +108,13 @@ const emptyClientFilesDescription = computed(() =>
     ? 'لم نجد ملفات تطابق البحث أو العميل أو الكيان أو الجهة. جرّب مسح المرشحات.'
     : 'لا توجد ملفات تسوية بعد. أضف ملف عميل لربط الأتعاب والرسوم والدفعات.',
 )
+
+const filterChips = computed(() => [
+  search.value && { label: `بحث: ${search.value}`, search: true, clear: () => { search.value = ''; applyFilters() } },
+  clientId.value && { label: `العميل: ${clientOptions.value.find((o: any) => String(o.value) === String(clientId.value))?.title ?? clientId.value}`, clear: () => { clientId.value = '' } },
+  legalEntity.value && { label: `الكيان: ${legalEntityOptions.find((o: any) => String(o.value) === String(legalEntity.value))?.title ?? legalEntity.value}`, clear: () => { legalEntity.value = '' } },
+  filterGovernmentEntity.value && { label: `الجهة: ${filterGovernmentEntity.value}`, clear: () => { filterGovernmentEntity.value = '' } },
+].filter(Boolean) as Array<{ label: string; clear: () => void; search?: boolean }>)
 </script>
 
 <template>
@@ -133,97 +140,68 @@ const emptyClientFilesDescription = computed(() =>
       </AppPageHeader>
     </div>
 
-    <VCard class="table-card" variant="flat" elevation="0">
-      <div class="cf-filters-shell pa-4 pa-md-5">
-        <div class="d-flex flex-wrap align-center justify-space-between gap-3 mb-3">
-          <div class="d-flex align-center gap-2 min-w-0">
-            <div class="cf-filters-icon-wrap">
-              <VIcon icon="tabler-adjustments-horizontal" size="22" color="white" />
-            </div>
-            <div class="min-w-0">
-              <div class="text-subtitle-1 font-weight-bold">
-                مرشحات ملفات التسوية
-              </div>
-              <div class="text-caption text-medium-emphasis">
-                بحث يدوي بالأسفل؛ العميل والكيان والجهة تُحدَّث تلقائياً عند التغيير.
-              </div>
-            </div>
-          </div>
-          <VBtn
-            v-if="hasClientFilesFilters"
-            size="small"
-            variant="tonal"
-            color="secondary"
-            prepend-icon="tabler-filter-off"
-            @click="resetClientFilesFilters"
-          >
-            مسح الكل
-          </VBtn>
-        </div>
-        <div class="cf-filters-row-primary d-flex flex-wrap gap-3 align-end">
-          <VTextField
-            v-model="search"
-            placeholder="بحث برقم الملف، اسم العميل، النشاط..."
-            density="comfortable"
-            variant="outlined"
-            hide-details
-            clearable
-            class="search-field cf-search flex-grow-1"
-            style="min-width: min(100%, 240px);"
-            prepend-inner-icon="tabler-search"
-            @keyup.enter="applyFilters"
-          />
-          <VBtn color="primary" variant="elevated" prepend-icon="tabler-search" @click="applyFilters">
-            بحث
-          </VBtn>
-        </div>
-        <VDivider class="my-4 opacity-30" />
-        <VRow class="cf-filters-row-secondary" dense>
-          <VCol cols="12" md="4">
-            <VSelect
-              v-model="clientId"
-              :items="clientOptions"
-              item-title="title"
-              item-value="value"
-              label="العميل"
-              density="comfortable"
-              variant="outlined"
-              hide-details
-              prepend-inner-icon="tabler-user"
-              class="clientfiles-filter-client"
-            />
-          </VCol>
-          <VCol cols="12" md="4">
-            <VSelect
-              v-model="legalEntity"
-              :items="legalEntityOptions"
-              item-title="title"
-              item-value="value"
-              label="الكيان القانوني"
-              density="comfortable"
-              variant="outlined"
-              hide-details
-              prepend-inner-icon="tabler-id"
-              class="clientfiles-filter-entity"
-            />
-          </VCol>
-          <VCol cols="12" md="4">
-            <VCombobox
-              v-model="filterGovernmentEntity"
-              :items="governmentEntityFilterOptions"
-              label="الجهة (شركة العميل / الممول)"
-              density="comfortable"
-              variant="outlined"
-              hide-details
-              clearable
-              prepend-inner-icon="tabler-building-community"
-              placeholder="اكتب أو اختر…"
-              class="clientfiles-filter-gov"
-            />
-          </VCol>
-        </VRow>
-      </div>
-      <VDivider />
+    <DsTableCard
+      title="ملفات التسوية"
+      :chips="filterChips"
+      @reset="resetClientFilesFilters"
+    >
+      <template #search>
+        <VTextField
+          v-model="search"
+          aria-label="بحث في ملفات التسوية"
+          placeholder="بحث برقم الملف، اسم العميل، النشاط..."
+          density="compact"
+          variant="outlined"
+          hide-details
+          clearable
+          prepend-inner-icon="tabler-search"
+          @keyup.enter="applyFilters"
+        />
+      </template>
+      <template #filters>
+        <VSelect
+          style="min-inline-size: 180px; max-inline-size: 240px;"
+          v-model="clientId"
+          :items="clientOptions"
+          item-title="title"
+          item-value="value"
+          label="العميل"
+          density="compact"
+          variant="outlined"
+          hide-details
+          prepend-inner-icon="tabler-user"
+        />
+        <VSelect
+          style="min-inline-size: 180px; max-inline-size: 240px;"
+          v-model="legalEntity"
+          :items="legalEntityOptions"
+          item-title="title"
+          item-value="value"
+          label="الكيان القانوني"
+          density="compact"
+          variant="outlined"
+          hide-details
+          prepend-inner-icon="tabler-id"
+        />
+        <VCombobox
+          style="min-inline-size: 180px; max-inline-size: 240px;"
+          v-model="filterGovernmentEntity"
+          :items="governmentEntityFilterOptions"
+          label="الجهة (شركة العميل / الممول)"
+          density="compact"
+          variant="outlined"
+          hide-details
+          clearable
+          prepend-inner-icon="tabler-building-community"
+          placeholder="اكتب أو اختر…"
+        />
+      </template>
+      <template #tools>
+        <VBtn color="primary" variant="elevated" prepend-icon="tabler-search" @click="applyFilters">
+          بحث
+        </VBtn>
+      </template>
+
       <div
         v-if="showMobileCards"
         class="cf-mobile-stack pa-2"
@@ -391,8 +369,9 @@ const emptyClientFilesDescription = computed(() =>
                     <VBtn
                       v-bind="tProps"
                       icon
-                      size="x-small"
+                      size="small"
                       variant="tonal"
+                      class="rounded-lg"
                       color="primary"
                       :href="`/finance/client-files/${file.id}`"
                     >
@@ -405,8 +384,9 @@ const emptyClientFilesDescription = computed(() =>
                     <VBtn
                       v-bind="tProps"
                       icon
-                      size="x-small"
+                      size="small"
                       variant="tonal"
+                      class="rounded-lg"
                       color="info"
                       :href="`/finance/client-files/${file.id}/edit`"
                     >
@@ -419,8 +399,9 @@ const emptyClientFilesDescription = computed(() =>
                     <VBtn
                       v-bind="tProps"
                       icon
-                      size="x-small"
+                      size="small"
                       variant="tonal"
+                      class="rounded-lg"
                       color="error"
                       @click="deleteFile(file.id)"
                     >
@@ -443,7 +424,7 @@ const emptyClientFilesDescription = computed(() =>
           @update:model-value="goToClientFilesPage"
         />
       </div>
-    </VCard>
+    </DsTableCard>
   </div>
 </template>
 
@@ -453,43 +434,6 @@ const emptyClientFilesDescription = computed(() =>
   background: rgba(255, 255, 255, 0.95) !important;
 }
 
-.cf-filters-shell {
-  border-radius: 0;
-  background: linear-gradient(
-    180deg,
-    rgba(var(--v-theme-primary), 0.04) 0%,
-    rgba(var(--v-theme-surface), 0.4) 100%
-  );
-}
-
-.cf-filters-icon-wrap {
-  width: 44px;
-  height: 44px;
-  border-radius: 14px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  flex-shrink: 0;
-  background: linear-gradient(135deg, rgb(var(--v-theme-primary)), rgba(var(--v-theme-primary), 0.75));
-  box-shadow: 0 8px 22px rgba(var(--v-theme-primary), 0.28);
-}
-
-.cf-filters-row-primary :deep(.v-field) {
-  border-radius: 14px;
-}
-
-.cf-filters-row-secondary :deep(.v-field) {
-  border-radius: 12px;
-}
-
-.search-field :deep(.v-field) { border-radius: 14px; }
-@media (min-width: 960px) {
-  .clientfiles-filter-client,
-  .clientfiles-filter-entity,
-  .clientfiles-filter-gov {
-    min-width: 0;
-  }
-}
 .cf-mobile-card {
   border-radius: 12px;
 }

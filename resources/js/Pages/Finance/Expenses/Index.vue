@@ -204,12 +204,36 @@ const emptyExpensesDescription = computed(() =>
     ? 'لا توجد مصروفات تطابق البحث أو الحالة أو الفئة. جرّب تعديل المرشحات أو مسحها.'
     : 'لا توجد مصروفات مسجّلة بعد. سجّل أول مصروف لمتابعة الموافقات والدفع من مكان واحد.',
 )
+const reload = () => updateOptions({ page: 0, itemsPerPage: itemsPerPage.value, sortBy: [{ key: sortBy.value, order: orderBy.value }] })
+
+const filterChips = computed(() => [
+  search.value && { label: `بحث: ${search.value}`, search: true, clear: () => { search.value = ''; reload() } },
+  selectedStatus.value && { label: `حالة المصروف: ${(statusOptions as any[]).find(o => (o?.value ?? o) == selectedStatus.value)?.title ?? selectedStatus.value}`, clear: () => { selectedStatus.value = ''; reload() } },
+  selectedCategory.value && { label: `الفئة: ${(categorySelectItems.value as any[]).find(o => (o?.value ?? o) == selectedCategory.value)?.title ?? selectedCategory.value}`, clear: () => { selectedCategory.value = ''; reload() } },
+].filter(Boolean) as Array<{ label: string; clear: () => void; search?: boolean }>)
 </script>
 
 <template>
   <Head :title="t('Expenses')" />
 
   <div class="index-page-layout" dir="rtl">
+    <AppPageHeader
+      title="المصروفات"
+      icon="tabler-cash"
+    >
+      <template #actions>
+        <VBtn
+          v-if="canCreate"
+          color="primary"
+          prepend-icon="tabler-plus"
+          @click="$inertia.visit('/finance/expenses/create')"
+        >
+          تسجيل مصروف
+        </VBtn>
+
+      </template>
+    </AppPageHeader>
+
     <VRow>
       <!-- Statistics Cards -->
       <VCol
@@ -338,59 +362,45 @@ const emptyExpensesDescription = computed(() =>
 
       <!-- Expenses Table -->
       <VCol cols="12">
-        <VCard>
-          <VCardTitle class="d-flex align-center justify-space-between">
-            <span>قائمة المصروفات</span>
-            <VBtn
-              v-if="canCreate"
-              color="primary"
-              prepend-icon="tabler-plus"
-              @click="$inertia.visit('/finance/expenses/create')"
-            >
-              تسجيل مصروف
-            </VBtn>
-          </VCardTitle>
-          <VDivider />
-          <VCardText>
-            <!-- Filters -->
-            <VRow class="mb-4">
-              <VCol
-                cols="12"
-                md="4"
-              >
-                <AppTextField
-                  v-model="search"
-                  placeholder="ابحث عن مصروف..."
-                  prepend-inner-icon="tabler-search"
-                  clearable
-                  @update:model-value="updateOptions({ page: 0, itemsPerPage, sortBy: [{ key: sortBy, order: orderBy }] })"
-                />
-              </VCol>
-              <VCol
-                cols="12"
-                md="3"
-              >
-                <AppSelect
-                  v-model="selectedStatus"
-                  :items="statusOptions"
-                  placeholder="حالة المصروف"
-                  clearable
-                  @update:model-value="updateOptions({ page: 0, itemsPerPage, sortBy: [{ key: sortBy, order: orderBy }] })"
-                />
-              </VCol>
-              <VCol
-                cols="12"
-                md="3"
-              >
-                <AppSelect
-                  v-model="selectedCategory"
-                  :items="categorySelectItems"
-                  placeholder="الفئة"
-                  clearable
-                  @update:model-value="updateOptions({ page: 0, itemsPerPage, sortBy: [{ key: sortBy, order: orderBy }] })"
-                />
-              </VCol>
-            </VRow>
+        <DsTableCard
+          title="قائمة المصروفات"
+          :chips="filterChips"
+          @reset="resetExpensesFilters"
+        >
+          <template #search>
+              <AppTextField
+                aria-label="ابحث عن مصروف..."
+                hide-details
+                density="compact"
+                v-model="search"
+                placeholder="ابحث عن مصروف..."
+                prepend-inner-icon="tabler-search"
+                clearable
+                @update:model-value="updateOptions({ page: 0, itemsPerPage, sortBy: [{ key: sortBy, order: orderBy }] })"
+              />
+          </template>
+          <template #filters>
+              <AppSelect
+                hide-details
+                density="compact"
+                style="max-inline-size: 240px; min-inline-size: 180px"
+                v-model="selectedStatus"
+                :items="statusOptions"
+                placeholder="حالة المصروف"
+                clearable
+                @update:model-value="updateOptions({ page: 0, itemsPerPage, sortBy: [{ key: sortBy, order: orderBy }] })"
+              />
+              <AppSelect
+                hide-details
+                density="compact"
+                style="max-inline-size: 240px; min-inline-size: 180px"
+                v-model="selectedCategory"
+                :items="categorySelectItems"
+                placeholder="الفئة"
+                clearable
+                @update:model-value="updateOptions({ page: 0, itemsPerPage, sortBy: [{ key: sortBy, order: orderBy }] })"
+              />
+          </template>
 
             <!-- &lt;920px: بطاقات + ترقيم -->
             <div
@@ -555,35 +565,14 @@ const emptyExpensesDescription = computed(() =>
               </template>
 
               <template #item.actions="{ item }">
-                <div class="d-flex gap-2">
-                  <VBtn
-                    icon
-                    size="small"
-                    variant="text"
-                    @click="$inertia.visit(`/finance/expenses/${item.id}`)"
-                  >
-                    <VIcon icon="tabler-eye" />
-                  </VBtn>
-                  <VBtn
-                    v-if="canEdit"
-                    icon
-                    size="small"
-                    variant="text"
-                    @click="$inertia.visit(`/finance/expenses/${item.id}/edit`)"
-                  >
-                    <VIcon icon="tabler-edit" />
-                  </VBtn>
-                  <VBtn
-                    v-if="canDelete"
-                    icon
-                    size="small"
-                    variant="text"
-                    color="error"
-                    @click="deleteExpense(item.id)"
-                  >
-                    <VIcon icon="tabler-trash" />
-                  </VBtn>
-                </div>
+                <AppCrudActions
+                  :can="{ edit: true, delete: true }"
+                  :show-url="`/finance/expenses/${item.id}`"
+                  :edit-url="canEdit ? `/finance/expenses/${item.id}/edit` : undefined"
+                  :show-delete-button="canDelete"
+                  external-confirm
+                  @delete="deleteExpense(item.id)"
+                />
               </template>
 
               <template #no-data>
@@ -612,8 +601,7 @@ const emptyExpensesDescription = computed(() =>
                 </DsEmptyState>
               </template>
             </VDataTableServer>
-          </VCardText>
-        </VCard>
+        </DsTableCard>
       </VCol>
     </VRow>
   </div>

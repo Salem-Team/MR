@@ -220,12 +220,44 @@ async function createBoqAccounts() {
     onFinish: () => creatingBoq.value = false,
   })
 }
+const reload = () => updateOptions({ page: 0, itemsPerPage: itemsPerPage.value, sortBy: [{ key: sortBy.value, order: orderBy.value }] })
+
+const filterChips = computed(() => [
+  search.value && { label: `بحث: ${search.value}`, search: true, clear: () => { search.value = ''; reload() } },
+  selectedAccountType.value && { label: `نوع الحساب: ${(accountTypeOptions as any[]).find(o => (o?.value ?? o) == selectedAccountType.value)?.title ?? selectedAccountType.value}`, clear: () => { selectedAccountType.value = ''; reload() } },
+  selectedStatus.value && { label: `الحالة: ${(statusOptions as any[]).find(o => (o?.value ?? o) == selectedStatus.value)?.title ?? selectedStatus.value}`, clear: () => { selectedStatus.value = ''; reload() } },
+].filter(Boolean) as Array<{ label: string; clear: () => void; search?: boolean }>)
 </script>
 
 <template>
   <Head :title="t('Chart of Accounts')" />
 
   <div class="index-page-layout" dir="rtl">
+    <AppPageHeader
+      title="دليل الحسابات"
+      icon="tabler-list-tree"
+    >
+      <template #actions>
+        <VBtn
+          v-if="canCreate && boqTradesCount"
+          variant="tonal"
+          prepend-icon="tabler-download"
+          :loading="creatingBoq"
+          @click="createBoqAccounts"
+        >
+          إنشاء حسابات المقايسة
+        </VBtn>
+        <VBtn
+          v-if="canCreate"
+          color="primary"
+          prepend-icon="tabler-plus"
+          @click="$inertia.visit('/finance/chart-of-accounts/create')"
+        >
+          إضافة حساب
+        </VBtn>
+      </template>
+    </AppPageHeader>
+
     <VRow>
       <!-- Statistics Cards -->
       <VCol
@@ -354,70 +386,45 @@ async function createBoqAccounts() {
 
       <!-- Accounts Table -->
       <VCol cols="12">
-        <VCard>
-          <VCardTitle class="d-flex align-center justify-space-between">
-            <span>دليل الحسابات</span>
-            <div class="d-flex flex-wrap gap-2">
-              <VBtn
-                v-if="canCreate && boqTradesCount"
-                variant="tonal"
-                prepend-icon="tabler-download"
-                :loading="creatingBoq"
-                @click="createBoqAccounts"
-              >
-                إنشاء حسابات المقايسة
-              </VBtn>
-              <VBtn
-                v-if="canCreate"
-                color="primary"
-                prepend-icon="tabler-plus"
-                @click="$inertia.visit('/finance/chart-of-accounts/create')"
-              >
-                إضافة حساب
-              </VBtn>
-            </div>
-          </VCardTitle>
-          <VDivider />
-          <VCardText>
-            <!-- Filters -->
-            <VRow class="mb-4">
-              <VCol
-                cols="12"
-                md="4"
-              >
-                <AppTextField
-                  v-model="search"
-                  placeholder="ابحث عن حساب..."
-                  prepend-inner-icon="tabler-search"
-                  clearable
-                  @update:model-value="updateOptions({ page: 0, itemsPerPage, sortBy: [{ key: sortBy, order: orderBy }] })"
-                />
-              </VCol>
-              <VCol
-                cols="12"
-                md="3"
-              >
-                <AppSelect
-                  v-model="selectedAccountType"
-                  :items="accountTypeOptions"
-                  placeholder="نوع الحساب"
-                  clearable
-                  @update:model-value="updateOptions({ page: 0, itemsPerPage, sortBy: [{ key: sortBy, order: orderBy }] })"
-                />
-              </VCol>
-              <VCol
-                cols="12"
-                md="3"
-              >
-                <AppSelect
-                  v-model="selectedStatus"
-                  :items="statusOptions"
-                  placeholder="الحالة"
-                  clearable
-                  @update:model-value="updateOptions({ page: 0, itemsPerPage, sortBy: [{ key: sortBy, order: orderBy }] })"
-                />
-              </VCol>
-            </VRow>
+        <DsTableCard
+          title="دليل الحسابات"
+          :chips="filterChips"
+          @reset="resetCoaFilters"
+        >
+          <template #search>
+              <AppTextField
+                aria-label="ابحث عن حساب..."
+                hide-details
+                density="compact"
+                v-model="search"
+                placeholder="ابحث عن حساب..."
+                prepend-inner-icon="tabler-search"
+                clearable
+                @update:model-value="updateOptions({ page: 0, itemsPerPage, sortBy: [{ key: sortBy, order: orderBy }] })"
+              />
+          </template>
+          <template #filters>
+              <AppSelect
+                hide-details
+                density="compact"
+                style="max-inline-size: 240px; min-inline-size: 180px"
+                v-model="selectedAccountType"
+                :items="accountTypeOptions"
+                placeholder="نوع الحساب"
+                clearable
+                @update:model-value="updateOptions({ page: 0, itemsPerPage, sortBy: [{ key: sortBy, order: orderBy }] })"
+              />
+              <AppSelect
+                hide-details
+                density="compact"
+                style="max-inline-size: 240px; min-inline-size: 180px"
+                v-model="selectedStatus"
+                :items="statusOptions"
+                placeholder="الحالة"
+                clearable
+                @update:model-value="updateOptions({ page: 0, itemsPerPage, sortBy: [{ key: sortBy, order: orderBy }] })"
+              />
+          </template>
 
             <div
               v-if="showMobileCards"
@@ -589,35 +596,14 @@ async function createBoqAccounts() {
               </template>
 
               <template #item.actions="{ item }">
-                <div class="d-flex gap-2">
-                  <VBtn
-                    icon
-                    size="small"
-                    variant="text"
-                    @click="$inertia.visit(`/finance/chart-of-accounts/${item.id}`)"
-                  >
-                    <VIcon icon="tabler-eye" />
-                  </VBtn>
-                  <VBtn
-                    v-if="canEdit"
-                    icon
-                    size="small"
-                    variant="text"
-                    @click="$inertia.visit(`/finance/chart-of-accounts/${item.id}/edit`)"
-                  >
-                    <VIcon icon="tabler-edit" />
-                  </VBtn>
-                  <VBtn
-                    v-if="canDelete"
-                    icon
-                    size="small"
-                    variant="text"
-                    color="error"
-                    @click="deleteAccount(item.id)"
-                  >
-                    <VIcon icon="tabler-trash" />
-                  </VBtn>
-                </div>
+                <AppCrudActions
+                  :can="{ edit: true, delete: true }"
+                  :show-url="`/finance/chart-of-accounts/${item.id}`"
+                  :edit-url="canEdit ? `/finance/chart-of-accounts/${item.id}/edit` : undefined"
+                  :show-delete-button="canDelete"
+                  external-confirm
+                  @delete="deleteAccount(item.id)"
+                />
               </template>
 
               <template #no-data>
@@ -646,8 +632,7 @@ async function createBoqAccounts() {
                 </DsEmptyState>
               </template>
             </VDataTableServer>
-          </VCardText>
-        </VCard>
+        </DsTableCard>
       </VCol>
     </VRow>
   </div>

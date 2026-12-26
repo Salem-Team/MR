@@ -2,6 +2,8 @@
 import { computed, ref } from 'vue'
 import { Head, Link, router } from '@inertiajs/vue3'
 import ReportPageToolbar from '@/components/reports/ReportPageToolbar.vue'
+import PeriodPresets from '@/components/finance/PeriodPresets.vue'
+import OverviewColumnChart from '@/components/finance/OverviewColumnChart.vue'
 
 const props = defineProps<{
   rows: Array<{ id: number; entry_id: number; date: string; entry_number: string; description: string | null; account: string; client: string; project: string; amount: number }>
@@ -18,6 +20,14 @@ const clientId = ref(props.filters.client_id ? Number(props.filters.client_id) :
 
 const clientItems = computed(() => props.clients.map(c => ({ title: c.name, value: c.id })))
 const projectItems = computed(() => props.projects.map(p => ({ title: p.name, value: p.id })))
+
+const byClient = computed(() => {
+  const sums = new Map<string, number>()
+  for (const r of props.rows)
+    sums.set(r.client || '—', (sums.get(r.client || '—') ?? 0) + Number(r.amount))
+
+  return [...sums].sort((a, b) => b[1] - a[1]).slice(0, 10)
+})
 
 function load() {
   router.get('/finance/reports/revenue', {
@@ -37,11 +47,13 @@ function formatNumber(amount: number) {
   <Head title="تقرير الإيرادات" />
 
   <div dir="rtl">
-    <ReportPageToolbar
+    <ReportPageToolbar bar
       title="تقرير الإيرادات"
       back-to="/finance"
       back-label="المالية"
     />
+
+    <PeriodPresets />
 
     <VCard class="mb-4">
       <VCardText>
@@ -94,6 +106,15 @@ function formatNumber(amount: number) {
         </VRow>
       </VCardText>
     </VCard>
+
+    <OverviewColumnChart
+      class="mb-4"
+      title="الإيرادات حسب العميل"
+      subtitle="أعلى 10 في الفترة"
+      :categories="byClient.map(c => c[0])"
+      :series="[{ name: 'الإيرادات', data: byClient.map(c => c[1]) }]"
+      empty-text="لا توجد إيرادات مرحلة في هذه الفترة."
+    />
 
     <VCard>
       <VTable hover>
