@@ -19,6 +19,7 @@ use App\Models\User;
 use App\Models\WorkflowStage;
 use App\Support\ClientForm;
 use Illuminate\Auth\Access\AuthorizationException;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Validation\ValidationException;
@@ -107,6 +108,9 @@ class ClientWorkflowService
             $open->update(['completed_at' => now(), 'meta' => [...($open->meta ?? []), 'returned' => false]]);
             $this->log($c, $by, 'أنهى مرحلة «'.self::logLabel($c->tenant_id, $open->stage).'»');
 
+            if ($open->stage === 'offer') {
+                $this->followUpAfterOffer($c); // قد تليه مراحل تعاقد وتنفيذ
+            }
             $all = WorkflowStage::allFor($c->tenant_id);
             foreach (array_slice($all, array_search($open->stage, array_keys($all), true) + 1) as $key => $info) {
                 if ($info['active']) {
@@ -120,7 +124,7 @@ class ClientWorkflowService
         });
     }
 
-    /** اكتملت الرحلة: العرض عند العميل، فيخرج من المرحلة الافتراضية «جديد» إلى «متابعة»؛ «تمت» قرار المبيعات. */
+    /** العرض عند العميل (أو اكتملت الرحلة)، فيخرج من المرحلة الافتراضية «جديد» إلى «متابعة»؛ «تمت» قرار المبيعات. */
     private function followUpAfterOffer(Client $c): void
     {
         $default = LeadStatus::withoutGlobalScopes()->where('tenant_id', $c->tenant_id)->where('is_default', true)->value('id');
@@ -362,7 +366,7 @@ class ClientWorkflowService
 
         match ($open->stage) {
             'data' => (self::missingData($c) || ! $c->is_qualified)
-                && $fail('أكمل الاسم والموبايل ونوع الوحدة والمنطقة وتأهيل العميل أولاً'),
+                && $fail('أكمل الاسم والموبايل و'.implode(' و', Arr::only(ClientForm::unitLabels($c->tenant_id), ['unit_type', 'unit_location'])).' وتأهيل العميل أولاً'),
             'booking' => blank($open->meta['visit_at'] ?? null) && $fail('حدد تاريخ المعاينة أولاً'),
             'visit' => $this->assertVisit($c, $fail),
             'design2d' => ! $this->latestApproved($c, '2d') && $fail('لا يمكن إنهاء تصميم 2D قبل موافقة العميل على آخر نسخة منه'),

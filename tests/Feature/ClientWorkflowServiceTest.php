@@ -98,7 +98,7 @@ class ClientWorkflowServiceTest extends TestCase
         $c->qualify($admin->id);
         $this->svc->start($c);
         $this->expectException(ValidationException::class);
-        $this->expectExceptionMessage('المنطقة');
+        $this->expectExceptionMessage('مكان الوحدة');
         $this->svc->complete($c, $admin);
     }
 

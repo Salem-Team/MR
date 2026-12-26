@@ -7,6 +7,7 @@ use App\Models\Client;
 use App\Models\ClientActivity;
 use App\Models\ClientAssignment;
 use App\Models\ClientDocument;
+use App\Models\Finance\PriceQuote;
 use App\Models\LeadStatus;
 use App\Models\Permission;
 use App\Models\Role;
@@ -94,6 +95,38 @@ class WorkflowStageManagementTest extends TestCase
 
         $this->assertArrayNotHasKey($custom, WorkflowStage::flow($this->tenant()));
         $this->assertSame('مراجعة', WorkflowStage::label($this->tenant(), $custom));
+        $this->actingAs($admin)->get(route('clients.show', $client))->assertOk();
+    }
+
+    /** رحلة مقاول باطن: مراحل بعد العرض حتى التسليم، والعميل يدخل «متابعة» عند العرض لا عند آخر مرحلة. */
+    #[Test]
+    public function stages_after_the_offer_run_to_the_end(): void
+    {
+        $admin = $this->user('admin');
+        $client = $this->client();
+        $status = fn (string $key) => (int) LeadStatus::withoutGlobalScopes()->where('tenant_id', $this->tenant())->where('key', $key)->value('id');
+        $client->forceFill(['lead_status_id' => LeadStatus::withoutGlobalScopes()->where('tenant_id', $this->tenant())->where('is_default', true)->value('id')])->saveQuietly();
+        $after = ['توقيع العقد', 'تنفيذ الأعمال', 'التسليم النهائي'];
+        foreach ($after as $name) {
+            $this->actingAs($admin)->post($this->url($client), ['name' => $name, 'role' => 'manager'])->assertSessionHasNoErrors();
+        }
+        $this->open($client, 'offer', $admin);
+        $client->assignments()->sole()->update(['meta' => ['sent_to_client' => true]]);
+        $complete = fn () => $this->actingAs($admin)->post("/leads/{$client->id}/workflow/complete", ['stage' => $client->assignments()->whereNull('completed_at')->sole()->stage]);
+
+        $complete()->assertSessionHasErrors('stage'); // بلا عرض سعر
+        PriceQuote::create(['tenant_id' => $this->tenant(), 'client_id' => $client->id, 'quote_number' => 'Q-1', 'client_name' => 'عميل', 'quote_date' => now(), 'status' => 'sent', 'subtotal' => 1000, 'total' => 1000]);
+        $complete()->assertSessionHasNoErrors();
+        $this->assertSame($status('follow_up'), (int) $client->fresh()->lead_status_id);
+
+        // تسجيل الصفقة مكتملة بعد التعاقد لا يقفل مراحل التنفيذ ولا يرجعها «متابعة»
+        $client->fresh()->update(['lead_status_id' => $status('done')]);
+        foreach ($after as $name) {
+            $this->assertSame($name, WorkflowStage::label($this->tenant(), ClientWorkflowService::currentStage($client->assignments()->get())));
+            $complete()->assertSessionHasNoErrors();
+        }
+        $this->assertSame('done', ClientWorkflowService::currentStage($client->assignments()->get()));
+        $this->assertSame($status('done'), (int) $client->fresh()->lead_status_id);
         $this->actingAs($admin)->get(route('clients.show', $client))->assertOk();
     }
 
