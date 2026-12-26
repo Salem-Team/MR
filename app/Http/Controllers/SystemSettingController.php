@@ -22,6 +22,7 @@ class SystemSettingController extends Controller
 
         return Inertia::render('SystemSettings/Index', [
             'modules' => collect(config('module_settings'))
+                ->reject(fn ($m) => isset($m['parent']))
                 ->map(fn ($m, $slug) => ['slug' => $slug, 'title' => $m['title'], 'subtitle' => $m['subtitle'], 'icon' => $m['icon'], 'group' => $m['group']])
                 ->values(),
         ]);
@@ -32,8 +33,15 @@ class SystemSettingController extends Controller
         $this->authorize('settings.system.view');
         $def = $this->moduleDef($module);
 
+        $children = collect(config('module_settings'))
+            ->where('parent', $module)
+            ->map(fn ($m, $slug) => ['group' => 'عروض الأسعار والمقايسة', 'title' => $m['title'], 'description' => $m['subtitle'], 'icon' => $m['icon'], 'href' => "/system/settings/modules/$slug"])
+            ->values();
+        $parent = $def['parent'] ?? null;
+
         return Inertia::render('SystemSettings/Module', [
             'module' => ['slug' => $module, 'title' => $def['title'], 'subtitle' => $def['subtitle']],
+            'parent' => $parent ? ['slug' => $parent, 'title' => config("module_settings.$parent.title")] : null,
             'fields' => collect($def['fields'])->map(fn ($f) => [
                 'name' => $this->shortName($f['key']),
                 'label' => $f['label'],
@@ -48,6 +56,7 @@ class SystemSettingController extends Controller
             'links' => collect($def['links'] ?? [])
                 ->filter(fn ($l) => collect($l['can'])->every(fn ($p) => request()->user()?->can($p)))
                 ->map(fn ($l) => collect($l)->except('can'))
+                ->concat($children)
                 ->values(),
         ]);
     }

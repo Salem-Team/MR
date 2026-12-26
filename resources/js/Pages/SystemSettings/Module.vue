@@ -19,6 +19,7 @@ const props = defineProps<{
   module: { slug: string; title: string; subtitle: string }
   fields: Field[]
   canEdit: boolean
+  parent: { slug: string; title: string } | null
   links: Array<{ group: string; title: string; description: string; icon: string; href: string }>
 }>()
 
@@ -42,7 +43,11 @@ const save = () => form.put(`${ROUTES.SYSTEM_SETTINGS}/modules/${props.module.sl
   <div dir="rtl">
     <VBreadcrumbs
       class="px-0"
-      :items="[{ title: 'كل الإعدادات', href: ROUTES.SYSTEM_SETTINGS }, { title: module.title, disabled: true }]"
+      :items="[
+        { title: 'كل الإعدادات', href: ROUTES.SYSTEM_SETTINGS },
+        ...(parent ? [{ title: parent.title, href: `${ROUTES.SYSTEM_SETTINGS}/modules/${parent.slug}` }] : []),
+        { title: module.title, disabled: true },
+      ]"
     >
       <template #item="{ item }">
         <Link

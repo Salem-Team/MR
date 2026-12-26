@@ -8,6 +8,7 @@ $taskStatuses = ['todo' => 'قيد الانتظار', 'in_progress' => 'قيد �
 $boqGuide = json_decode((string) @file_get_contents(__DIR__.'/../database/data/boq_account_guide.json'), true) ?: ['trades' => [], 'expense_types' => [], 'sources' => []];
 $boqGuideTemplate = implode("\n", array_map(fn ($t) => implode("\n", [$t['trade'], ...array_map(fn ($i) => '- '.$i, $t['items'])]), $boqGuide['trades']));
 
+// Module with 'parent' is listed inside that module's page instead of the hub.
 // Field: key, label, help, type (bool|int|decimal|string|select|multiselect), default, options?, min?, max?, nullable?
 return [
     'crm' => [
@@ -103,6 +104,7 @@ return [
         ],
     ],
     'estimation' => [
+        'parent' => 'crm',
         'group' => 'مسار المبيعات',
         'title' => 'المقايسة',
         'subtitle' => 'بنود المقايسة والأسعار والضريبة',
@@ -116,8 +118,9 @@ return [
         ],
     ],
     'boq' => [
+        'parent' => 'crm',
         'group' => 'التشغيل',
-        'title' => 'المقايسة',
+        'title' => 'ملف المقايسة',
         'subtitle' => 'النصوص الثابتة في ملف المقايسة الذي يُرسل للعميل',
         'icon' => 'tabler-file-invoice',
         'fields' => [
@@ -147,6 +150,7 @@ return [
         ],
     ],
     'inspection_card' => [
+        'parent' => 'crm',
         'group' => 'مسار المبيعات',
         'title' => 'بطاقة المعاينة',
         'subtitle' => 'النصوص الثابتة في بطاقة المعاينة',
@@ -167,6 +171,7 @@ return [
         ],
     ],
     'quote3d' => [
+        'parent' => 'crm',
         'group' => 'مسار المبيعات',
         'title' => 'تصميم عرض سعر 3D',
         'subtitle' => 'النصوص الثابتة في ملف عرض السعر',

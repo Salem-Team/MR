@@ -40,7 +40,10 @@ class ModuleSettingsTest extends TestCase
     public function hub_and_every_module_page_open(): void
     {
         $this->admin()->get('/system/settings')->assertOk()
-            ->assertInertia(fn ($p) => $p->component('SystemSettings/Index')->has('modules', count(config('module_settings'))));
+            ->assertInertia(fn ($p) => $p->component('SystemSettings/Index')->has('modules', collect(config('module_settings'))->whereNull('parent')->count()));
+
+        $this->admin()->get('/system/settings/modules/crm')->assertOk()
+            ->assertInertia(fn ($p) => $p->where('links', fn ($links) => collect($links)->pluck('href')->contains('/system/settings/modules/quote3d')));
 
         foreach (array_keys(config('module_settings')) as $slug) {
             $this->admin()->get("/system/settings/modules/$slug")->assertOk()
