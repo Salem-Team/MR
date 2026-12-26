@@ -95,6 +95,7 @@
                     $typeAr = match ($t) {
                         'invoice' => 'فاتورة',
                         'payment' => 'مدفوعة',
+                        'service' => 'رسوم خدمة',
                         'credit_note' => 'إشعار ائتمان',
                         default => is_string($t) ? $t : '',
                     };

@@ -107,7 +107,7 @@ class JournalEntryController extends Controller
         $user = auth()->user();
         $accounts = ChartOfAccount::active()
             ->orderBy('account_code')
-            ->get(['id', 'account_code', 'account_name', 'account_type']);
+            ->get(['id', 'account_code', 'account_name', 'account_type', 'analysis_type']);
 
         return Inertia::render('Finance/JournalEntries/Create', [
             'accounts' => $accounts,
@@ -265,7 +265,7 @@ class JournalEntryController extends Controller
 
         $accounts = ChartOfAccount::active()
             ->orderBy('account_code')
-            ->get(['id', 'account_code', 'account_name', 'account_type']);
+            ->get(['id', 'account_code', 'account_name', 'account_type', 'analysis_type']);
 
         return Inertia::render('Finance/JournalEntries/Edit', [
             'entry' => [

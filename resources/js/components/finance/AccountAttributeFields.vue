@@ -3,7 +3,6 @@ import {
   activityTypeOptions,
   analysisTypeOptions,
   costCenterPolicyOptions,
-  statementImpactOptionsFor,
 } from '@/utils/accountAttributes'
 
 defineProps<{ form: any }>()
@@ -21,6 +20,19 @@ defineProps<{ form: any }>()
       hint="يحدد مكان حركة الحساب في قائمة التدفقات النقدية"
       persistent-hint
       :error-messages="form.errors.activity_type"
+    />
+  </VCol>
+  <VCol
+    v-if="form.activity_type === 'other'"
+    cols="12"
+    md="6"
+  >
+    <AppTextField
+      v-model="form.activity_type_other"
+      label="اسم النشاط *"
+      placeholder="اكتب نوع النشاط"
+      maxlength="100"
+      :error-messages="form.errors.activity_type_other"
     />
   </VCol>
   <VCol
@@ -43,19 +55,6 @@ defineProps<{ form: any }>()
       :items="analysisTypeOptions"
       label="نوع التحليل"
       :error-messages="form.errors.analysis_type"
-    />
-  </VCol>
-  <VCol
-    cols="12"
-    md="6"
-  >
-    <AppSelect
-      v-model="form.statement_impact"
-      :items="statementImpactOptionsFor(form.account_type)"
-      label="أثره على القوائم المالية"
-      hint="إيراد أو مصروف أثره «حقوق الملكية» يظهر فيها مباشرة ولا يدخل صافي الربح"
-      persistent-hint
-      :error-messages="form.errors.statement_impact"
     />
   </VCol>
   <VCol

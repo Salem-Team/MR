@@ -23,6 +23,7 @@ const form = useForm({
   normal_balance: 'Debit',
   accepts_costs: false,
   activity_type: 'operating',
+  activity_type_other: '',
   cost_center_policy: 'optional',
   analysis_type: 'general',
   statement_impact: 'balance_sheet',

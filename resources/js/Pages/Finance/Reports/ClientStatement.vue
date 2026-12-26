@@ -170,6 +170,7 @@ function typeLabel(type: string) {
   const labels: Record<string, string> = {
     invoice: 'فاتورة',
     payment: 'مدفوعة',
+    service: 'رسوم خدمة',
     credit_note: 'إشعار ائتمان',
   }
   return labels[type] ?? type
@@ -179,6 +180,7 @@ function typeColor(type: string) {
   const colors: Record<string, string> = {
     invoice: 'error',
     payment: 'success',
+    service: 'error',
     credit_note: 'info',
   }
   return colors[type] ?? 'secondary'

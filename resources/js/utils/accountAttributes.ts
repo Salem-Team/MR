@@ -30,5 +30,8 @@ export const statementImpactOptionsFor = (accountType: string) =>
 export const attributeLabel = (options: Array<{ title: string; value: string }>, value: string | null | undefined) =>
   options.find(o => o.value === value)?.title ?? '—'
 
+export const activityLabel = (account: { activity_type?: string | null; activity_type_other?: string | null }) =>
+  (account.activity_type === 'other' && account.activity_type_other) || attributeLabel(activityTypeOptions, account.activity_type)
+
 export const defaultStatementImpact = (accountType: string) =>
   ['revenue', 'expenses'].includes(accountType) ? 'income_statement' : 'balance_sheet'

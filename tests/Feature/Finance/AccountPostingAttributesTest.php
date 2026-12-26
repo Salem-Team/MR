@@ -81,4 +81,20 @@ class AccountPostingAttributesTest extends FinanceAuditTestCase
         $this->expectException(ValidationException::class);
         $saved[1]->update(['cost_center_id' => $center->id]);
     }
+
+    #[Test]
+    public function other_activity_needs_a_name_and_opening_balance_edits_move_the_current_balance(): void
+    {
+        $data = ['account_code' => '9801', 'account_name' => 'حساب نشاط', 'account_type' => 'assets', 'opening_balance' => 500, 'activity_type' => 'other'];
+        $this->post('/finance/chart-of-accounts', $data)->assertSessionHasErrors('activity_type_other');
+        $this->post('/finance/chart-of-accounts', $data + ['activity_type_other' => 'تأجير معدات'])->assertSessionHasNoErrors();
+
+        $account = ChartOfAccount::where('account_code', '9801')->firstOrFail();
+        $this->assertSame(['تأجير معدات', '500.00', '500.00'], [$account->activity_type_other, $account->opening_balance, $account->current_balance]);
+
+        $account->update(['current_balance' => 650]); // حركات بـ150
+        $this->put("/finance/chart-of-accounts/{$account->id}", ['parent_account_id' => null, 'opening_balance' => 800, 'activity_type' => 'operating'] + $data)->assertSessionHasNoErrors();
+        $account->refresh();
+        $this->assertSame([null, '800.00', '950.00'], [$account->activity_type_other, $account->opening_balance, $account->current_balance]);
+    }
 }

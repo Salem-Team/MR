@@ -121,4 +121,36 @@ class ClientVisitFeeTest extends TestCase
         $this->postJson(route('clients.workflow.complete', $c), ['stage' => 'visit'])->assertSessionHasNoErrors();
         $this->assertSame(0, Payment::where('client_id', $c->id)->count());
     }
+
+    #[Test]
+    public function visit_fee_and_3d_price_reach_the_client_statement_before_and_after_the_accountant(): void
+    {
+        $eng = $this->user('site_engineer');
+        $acc = $this->user('accountant');
+        $c = $this->visitClient($eng);
+        \App\Models\Finance\FiscalPeriod::create(['tenant_id' => $this->tenant, 'period_name' => 'now', 'start_date' => now()->startOfMonth(), 'end_date' => now()->endOfMonth(), 'fiscal_year' => now()->year, 'period_number' => now()->month, 'status' => 'Open']);
+        $workflow = app(\App\Services\ClientWorkflowService::class);
+        $statement = function () use ($c) {
+            $s = app(\App\Services\Finance\ReportService::class)->getClientStatement($c->id);
+
+            return [count($s['transactions']), $s['total_debit'], $s['total_credit'], $s['closing_balance']];
+        };
+
+        $this->actingAs($eng, 'web');
+        $workflow->recordVisitFee($c, 500, $eng);
+        $this->assertSame([2, 500.0, 500.0, 0.0], $statement());
+
+        // التأكيد يستبدل السطر المعلّق بالدفعة ولا يكرره
+        $this->actingAs($acc, 'web');
+        $visit = $c->assignments()->firstOrFail();
+        $workflow->confirmVisitFee($visit, 500, $acc);
+        $this->assertSame([2, 500.0, 500.0, 0.0], $statement());
+
+        $visit->update(['completed_at' => now()]);
+        ClientAssignment::create(['tenant_id' => $this->tenant, 'client_id' => $c->id, 'stage' => 'price3d', 'user_id' => $acc->id, 'assigned_at' => now()]);
+        $workflow->recordPrice3d($c, 3000, $acc);
+        $this->assertSame([3, 3500.0, 500.0, 3000.0], $statement());
+        $workflow->payPrice3d($c, 3000, $acc);
+        $this->assertSame([4, 3500.0, 3500.0, 0.0], $statement());
+    }
 }

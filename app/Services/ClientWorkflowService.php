@@ -438,7 +438,7 @@ class ClientWorkflowService
             if (! empty($row->meta['paid_at'])) {
                 throw ValidationException::withMessages(['amount' => 'تم استلام المبلغ ولا يمكن تعديله']);
             }
-            $row->update(['meta' => [...($row->meta ?? []), 'price_amount' => $amount, 'price_by' => $by->id]]);
+            $row->update(['meta' => [...($row->meta ?? []), 'price_amount' => $amount, 'price_by' => $by->id, 'price_at' => $row->meta['price_at'] ?? now()->toDateString()]]);
             $this->log($c, $by, 'سجّل عرض سعر 3D'); // بلا مبلغ: السجل يراه من لا يرى الأرقام
         });
     }
@@ -525,7 +525,7 @@ class ClientWorkflowService
             }
             unset($meta['fee_free']);
             $holder = $this->holds($open, $by) ? $by->id : ($meta['fee_holder'] ?? $open->user_id ?? $by->id);
-            $row->update(['meta' => [...$meta, 'fee_amount' => $amount, 'fee_holder' => $holder, 'fee_by' => $by->id]]);
+            $row->update(['meta' => [...$meta, 'fee_amount' => $amount, 'fee_holder' => $holder, 'fee_by' => $by->id, 'fee_at' => $meta['fee_at'] ?? now()->toDateString()]]);
             $this->log($c, $by, 'سجّل تحصيل رسوم المعاينة'); // بلا مبلغ: السجل يراه من لا يرى الأرقام
 
             User::query()->withoutGlobalScope('tenant')->where('tenant_id', $c->tenant_id)->where('status', 'active')->holdingRole('accountant')->get()
@@ -549,7 +549,7 @@ class ClientWorkflowService
             if (! empty($row->meta['fee_confirmed_at'])) {
                 throw ValidationException::withMessages(['stage' => 'تم استلام رسوم المعاينة بالفعل']);
             }
-            $meta = array_diff_key($row->meta ?? [], array_flip(['fee_amount', 'fee_holder', 'fee_by']));
+            $meta = array_diff_key($row->meta ?? [], array_flip(['fee_amount', 'fee_holder', 'fee_by', 'fee_at']));
             $row->update(['meta' => [...$meta, 'fee_free' => true]]);
             $this->log($c, $by, 'سجّل المعاينة مجانية');
         });

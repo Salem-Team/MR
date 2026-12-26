@@ -7,7 +7,7 @@ import { useI18n } from 'vue-i18n'
 import { useCrudCan } from '@/composables/useCrudCan'
 import { useDialog } from '@/composables/useDialog'
 
-import { activityTypeOptions, analysisTypeOptions, attributeLabel, costCenterPolicyOptions, statementImpactOptions } from '@/utils/accountAttributes'
+import { activityLabel, analysisTypeOptions, attributeLabel, costCenterPolicyOptions, statementImpactOptions } from '@/utils/accountAttributes'
 
 const props = defineProps<{
   boqTradesCount: number
@@ -58,6 +58,7 @@ const headers = [
   { title: 'نوع الحساب', key: 'account_type', sortable: true },
   { title: 'النشاط / مركز التكلفة', key: 'attributes', sortable: false },
   { title: 'الحالة', key: 'is_active', sortable: true },
+  { title: 'الرصيد الافتتاحي', key: 'opening_balance', sortable: true },
   { title: 'الرصيد الحالي', key: 'current_balance', sortable: true },
   { title: 'الإجراءات', key: 'actions', sortable: false },
 ]
@@ -469,6 +470,9 @@ const filterChips = computed(() => [
                     <div class="text-h6 font-weight-bold text-primary">
                       {{ formatCurrency(item.current_balance || 0) }}
                     </div>
+                    <div class="text-caption text-medium-emphasis">
+                      الرصيد الافتتاحي: {{ formatCurrency(item.opening_balance || 0) }}
+                    </div>
                     <div class="d-flex flex-wrap gap-2 mt-4 pt-3 finance-card-actions">
                       <VBtn
                         size="small"
@@ -572,7 +576,7 @@ const filterChips = computed(() => [
 
               <template #item.attributes="{ item }">
                 <div class="text-body-2">
-                  {{ attributeLabel(activityTypeOptions, item.activity_type) }} · مركز التكلفة: {{ attributeLabel(costCenterPolicyOptions, item.cost_center_policy) }}
+                  {{ activityLabel(item) }} · مركز التكلفة: {{ attributeLabel(costCenterPolicyOptions, item.cost_center_policy) }}
                 </div>
                 <div class="text-caption text-medium-emphasis">
                   {{ attributeLabel(statementImpactOptions, item.statement_impact) }} · تحليل {{ attributeLabel(analysisTypeOptions, item.analysis_type) }} · {{ item.accepts_costs ? 'يقبل التكاليف' : 'لا يقبل التكاليف' }}
@@ -587,6 +591,10 @@ const filterChips = computed(() => [
                 >
                   {{ item.is_active ? 'نشط' : 'غير نشط' }}
                 </VChip>
+              </template>
+
+              <template #item.opening_balance="{ item }">
+                {{ formatCurrency(item.opening_balance || 0) }}
               </template>
 
               <template #item.current_balance="{ item }">

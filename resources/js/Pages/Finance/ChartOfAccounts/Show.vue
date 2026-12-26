@@ -1,5 +1,4 @@
 <script setup lang="ts">
-import AccountAnalyses from '@/components/finance/AccountAnalyses.vue'
 import { Head, Link, router } from '@inertiajs/vue3'
 import { useLayoutConfigStore } from '@layouts/stores/config'
 import { ContentWidth } from '@layouts/enums'
@@ -7,11 +6,9 @@ import { onMounted, onUnmounted } from 'vue'
 import { formatDate } from '@/utils/date'
 import { useDialog } from '@/composables/useDialog'
 
-import { activityTypeOptions, analysisTypeOptions, attributeLabel, costCenterPolicyOptions, statementImpactOptions } from '@/utils/accountAttributes'
+import { activityLabel, analysisTypeOptions, attributeLabel, costCenterPolicyOptions, statementImpactOptions } from '@/utils/accountAttributes'
 
 const props = defineProps<{
-  analyses: Array<{ id: number; parent_id: number | null; name: string }>
-  boqTrades: string[]
   account: {
     id: number
     account_code: string
@@ -27,6 +24,7 @@ const props = defineProps<{
     normal_balance: string | null
     accepts_costs: boolean
     activity_type: string
+    activity_type_other: string | null
     cost_center_policy: string
     analysis_type: string
     statement_impact: string | null
@@ -205,7 +203,7 @@ async function deleteAccount() {
                       <strong>يقبل ترحيل التكاليف:</strong> {{ account.accepts_costs ? 'نعم' : 'لا' }}
                     </div>
                     <div class="mb-2">
-                      <strong>نوع النشاط:</strong> {{ attributeLabel(activityTypeOptions, account.activity_type) }}
+                      <strong>نوع النشاط:</strong> {{ activityLabel(account) }}
                     </div>
                     <div class="mb-2">
                       <strong>مركز التكلفة:</strong> {{ attributeLabel(costCenterPolicyOptions, account.cost_center_policy) }}
@@ -271,17 +269,6 @@ async function deleteAccount() {
                     {{ account.description }}
                   </VCardText>
                 </VCard>
-              </VCol>
-            </VRow>
-
-            <VRow class="mb-4">
-              <VCol cols="12">
-                <AccountAnalyses
-                  :account-id="account.id"
-                  :analyses="analyses"
-                  :account-name="account.account_name"
-                  :boq-trades="boqTrades"
-                />
               </VCol>
             </VRow>
 

@@ -30,6 +30,7 @@ class ChartOfAccount extends Model
         'category',
         'accepts_costs',
         'activity_type',
+        'activity_type_other',
         'cost_center_policy',
         'analysis_type',
         'statement_impact',
@@ -47,6 +48,7 @@ class ChartOfAccount extends Model
     public const ATTRIBUTE_RULES = [
         'accepts_costs' => 'sometimes|boolean',
         'activity_type' => 'sometimes|required|in:operating,investing,financing,other',
+        'activity_type_other' => 'nullable|required_if:activity_type,other|string|max:100',
         'cost_center_policy' => 'sometimes|required|in:required,not_accepted,optional',
         'analysis_type' => 'sometimes|required|in:general,special',
         'statement_impact' => 'sometimes|required|in:balance_sheet,income_statement,cash_flow,equity_changes',
@@ -299,6 +301,12 @@ class ChartOfAccount extends Model
             if ($account->parent_account_id) {
                 $parent = static::find($account->parent_account_id);
                 $account->level = $parent ? $parent->level + 1 : 1;
+            }
+        });
+
+        static::saving(function ($account) {
+            if ($account->activity_type !== 'other') {
+                $account->activity_type_other = null;
             }
         });
 

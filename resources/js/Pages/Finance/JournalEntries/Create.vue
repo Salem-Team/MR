@@ -6,15 +6,23 @@ import DistributeLineDialog from '@/components/finance/DistributeLineDialog.vue'
 import FormFeedbackSummary from '@/components/FormFeedbackSummary.vue'
 
 import { useDialog } from '@/composables/useDialog'
+import { analysisTypeOptions, attributeLabel } from '@/utils/accountAttributes'
 
 const props = defineProps<{
-  accounts: Array<{ id: number; account_code: string; account_name: string; account_type: string }>
+  accounts: Array<{ id: number; account_code: string; account_name: string; account_type: string; analysis_type?: string }>
   entryNumber: string
   canLineActions?: boolean
   costCenters?: Array<{ id: number; code: string; name: string; project_id: number | null }>
   analyses?: Array<{ id: number; account_id: number; label: string }>
 }>()
 const { t } = useI18n()
+
+const analysesOf = (accountId: number | null) =>
+  (props.analyses ?? []).filter(a => a.account_id === accountId).map(a => ({ title: a.label, value: a.id }))
+
+// حساب بلا تحليلات مفصّلة: نعرض نوع تحليله المحدد في الدليل
+const analysisTypeOf = (accountId: number | null) =>
+  attributeLabel(analysisTypeOptions, props.accounts.find(a => a.id === accountId)?.analysis_type)
 const { showAlert } = useDialog()
 
 const form = useForm({
@@ -221,14 +229,16 @@ function submit() {
                       </td>
                       <td style="min-inline-size: 200px;">
                         <AppSelect
+                          v-if="analysesOf(line.account_id).length"
                           v-model="line.analysis_id"
-                          :items="(analyses ?? []).filter(a => a.account_id === line.account_id).map(a => ({ title: a.label, value: a.id }))"
+                          :items="analysesOf(line.account_id)"
                           density="compact"
                           clearable
                           hide-details
                           aria-label="التحليل"
                           :error-messages="form.errors[`lines.${index}.analysis_id`]"
                         />
+                        <span v-else-if="line.account_id">{{ analysisTypeOf(line.account_id) }}</span>
                       </td>
                       <td style="min-inline-size: 180px;">
                         <AppTextField

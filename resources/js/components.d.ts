@@ -7,7 +7,6 @@ export {}
 /* prettier-ignore */
 declare module 'vue' {
   export interface GlobalComponents {
-    AccountAnalyses: typeof import('./components/finance/AccountAnalyses.vue')['default']
     AccountAnalysisSelect: typeof import('./components/finance/AccountAnalysisSelect.vue')['default']
     AccountAttributeFields: typeof import('./components/finance/AccountAttributeFields.vue')['default']
     AdaptiveInsightsBar: typeof import('./components/AdaptiveInsightsBar.vue')['default']

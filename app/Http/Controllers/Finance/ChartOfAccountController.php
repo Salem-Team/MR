@@ -164,8 +164,6 @@ class ChartOfAccountController extends Controller
         ];
 
         return Inertia::render('Finance/ChartOfAccounts/Show', [
-            'analyses' => \App\Models\Finance\AccountAnalysis::where('account_id', $chartOfAccount->id)->orderBy('name')->get(['id', 'parent_id', 'name']),
-            'boqTrades' => AccountAnalysisController::boqTrades(),
             'account' => [
                 'id' => $chartOfAccount->id,
                 'account_code' => $chartOfAccount->account_code,
@@ -238,6 +236,7 @@ class ChartOfAccountController extends Controller
             'account_type' => 'required|in:assets,liabilities,equity,revenue,expenses',
             'parent_account_id' => 'nullable|exists:chart_of_accounts,id',
             'description' => 'nullable|string',
+            'opening_balance' => 'sometimes|required|numeric|min:0',
             'is_active' => 'boolean',
             ...ChartOfAccount::ATTRIBUTE_RULES,
             'statement_impact' => ChartOfAccount::statementImpactRule($request->string('account_type')->value()),
@@ -256,6 +255,11 @@ class ChartOfAccountController extends Controller
             if ($hasPostedLines) {
                 return back()->withErrors(['is_active' => 'لا يمكن تعطيل حساب له حركات في قيود مرحّلة. حفاظاً على الدفاتر يرجى إبقاء الحساب نشطاً أو عدم استخدامه في قيود جديدة فقط.']);
             }
+        }
+
+        // الرصيد الحالي = الافتتاحي + الحركات
+        if (isset($validated['opening_balance'])) {
+            $validated['current_balance'] = round((float) $chartOfAccount->current_balance + $validated['opening_balance'] - (float) $chartOfAccount->opening_balance, 2);
         }
 
         $old = $chartOfAccount->only(array_keys($validated));

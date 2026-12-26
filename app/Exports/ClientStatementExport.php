@@ -222,6 +222,7 @@ class ClientStatementExport implements FromArray, WithColumnWidths, WithEvents, 
         return match ($type) {
             'invoice' => 'فاتورة',
             'payment' => 'مدفوعة',
+            'service' => 'رسوم خدمة',
             'credit_note' => 'إشعار ائتمان',
             default => $type,
         };

@@ -559,12 +559,14 @@ class ReportService
                 'date' => $date,
                 'type' => 'payment',
                 'reference' => $pay->payment_number,
-                'description' => 'مدفوعة رقم '.$pay->payment_number.($pay->invoice_number ? ' - فاتورة '.$pay->invoice_number : ''),
+                'description' => 'مدفوعة رقم '.$pay->payment_number.($pay->invoice_number ? ' - فاتورة '.$pay->invoice_number : (str_starts_with((string) $pay->idempotency_key, 'visit-fee-') || str_starts_with((string) $pay->idempotency_key, 'price-3d-') ? ' - '.$pay->description : '')),
                 'debit' => 0.0,
                 'credit' => (float) $pay->amount,
                 'balance' => null,
             ];
         }
+
+        array_push($transactions, ...$this->workflowCharges($client, $endDate));
 
         // إشعارات ائتمان المعتمدة أو المطبقة
         $creditNotes = CreditNote::where('client_id', $clientId)
@@ -593,7 +595,7 @@ class ReportService
             if ($c !== 0) {
                 return $c;
             }
-            $order = ['invoice' => 0, 'payment' => 1, 'credit_note' => 2];
+            $order = ['invoice' => 0, 'service' => 0, 'payment' => 1, 'credit_note' => 2];
 
             return ($order[$a['type']] ?? 3) <=> ($order[$b['type']] ?? 3);
         });
@@ -644,6 +646,35 @@ class ReportService
             'total_credit' => round(collect($transactionsInPeriod)->sum('credit'), 2),
             'closing_balance' => round($closingBalance, 2),
         ];
+    }
+
+    /**
+     * رسوم المعاينة وعرض سعر 3D: تُسجَّل على العميل بلا فاتورة. تحصيل المعاينة الذي لم يؤكده المحاسب ليست له دفعة بعد فيظهر هنا.
+     */
+    private function workflowCharges(Client $client, Carbon $endDate): array
+    {
+        $workflow = app(\App\Services\ClientWorkflowService::class);
+        $visit = $workflow->visitFeeRow($client);
+        $price = $workflow->price3dRow($client);
+        $rows = [];
+        $add = function ($row, string $dateKey, string $type, string $description, float $debit, float $credit) use (&$rows, $endDate) {
+            $date = $row->meta[$dateKey] ?? $row->assigned_at?->toDateString() ?? $row->created_at->toDateString();
+            if ($date <= $endDate->toDateString()) {
+                $rows[] = ['date' => $date, 'type' => $type, 'reference' => '', 'description' => $description, 'debit' => $debit, 'credit' => $credit, 'balance' => null];
+            }
+        };
+        if (isset($visit?->meta['fee_amount'])) {
+            $fee = (float) $visit->meta['fee_amount'];
+            $add($visit, 'fee_at', 'service', 'رسوم معاينة', $fee, 0.0);
+            if (empty($visit->meta['fee_confirmed_at'])) {
+                $add($visit, 'fee_at', 'payment', 'رسوم معاينة محصّلة مع المهندس - بانتظار تأكيد المحاسب', 0.0, $fee);
+            }
+        }
+        if ($price) {
+            $add($price, 'price_at', 'service', 'عرض سعر 3D', (float) $price->meta['price_amount'], 0.0);
+        }
+
+        return $rows;
     }
 
     /**

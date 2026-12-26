@@ -4,7 +4,7 @@ import { Head, useForm } from '@inertiajs/vue3'
 import { useI18n } from 'vue-i18n'
 import FormFeedbackSummary from '@/components/FormFeedbackSummary.vue'
 import AccountAttributeFields from '@/components/finance/AccountAttributeFields.vue'
-import { defaultStatementImpact } from '@/utils/accountAttributes'
+import { defaultStatementImpact, statementImpactOptionsFor } from '@/utils/accountAttributes'
 
 const props = defineProps<{
   account: {
@@ -19,6 +19,7 @@ const props = defineProps<{
     normal_balance: string | null
     accepts_costs: boolean
     activity_type: string
+    activity_type_other: string | null
     cost_center_policy: string
     analysis_type: string
     statement_impact: string | null
@@ -39,6 +40,7 @@ const form = useForm({
   normal_balance: props.account.normal_balance || 'Debit',
   accepts_costs: !!props.account.accepts_costs,
   activity_type: props.account.activity_type || 'operating',
+  activity_type_other: props.account.activity_type_other || '',
   cost_center_policy: props.account.cost_center_policy || 'optional',
   analysis_type: props.account.analysis_type || 'general',
   statement_impact: props.account.statement_impact || defaultStatementImpact(props.account.account_type),
@@ -182,6 +184,20 @@ function submit() {
               </VCol>
 
               <AccountAttributeFields :form="form" />
+
+              <VCol
+                cols="12"
+                md="6"
+              >
+                <AppSelect
+                  v-model="form.statement_impact"
+                  :items="statementImpactOptionsFor(form.account_type)"
+                  label="أثره على القوائم المالية"
+                  hint="إيراد أو مصروف أثره «حقوق الملكية» يظهر فيها مباشرة ولا يدخل صافي الربح"
+                  persistent-hint
+                  :error-messages="form.errors.statement_impact"
+                />
+              </VCol>
 
               <VCol cols="12">
                 <AppTextarea
