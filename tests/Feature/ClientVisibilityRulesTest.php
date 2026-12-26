@@ -121,7 +121,8 @@ class ClientVisibilityRulesTest extends TestCase
 
         $this->assertSame([], $this->page($sales, '/leads?potential=1'));
         $this->actingAs($sales, 'web')->get("/leads/{$client->id}")->assertNotFound();
-        $this->assertSame([$client->id, $theirs->id], $this->page($admin, '/leads'));
+        $this->assertSame([$client->id], $this->page($admin, '/leads'));
+        $this->assertSame([$theirs->id], $this->page($admin, '/leads?potential=1'));
 
         $contract = Contract::create(['tenant_id' => $this->tenant(), 'client_id' => $client->id, 'subject' => 'عقد', 'title' => 'عقد', 'status' => 'active', 'start_date' => now(), 'value' => 1]);
         $this->assertSame([$client->id], $this->page($sales, '/leads?potential=1'));

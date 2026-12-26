@@ -58,7 +58,7 @@ class ModuleSettingsTest extends TestCase
         $this->assertSame(['fri', 'sat'], ModuleSetting::get('hr.weekend_days'));
 
         $this->admin()->put('/system/settings/modules/crm', [
-            'default_currency' => 'SAR', 'unique_phone' => true, 'require_loss_reason' => false,
+            'default_currency' => 'SAR', 'client_stage' => 'booking', 'unique_phone' => true, 'require_loss_reason' => false,
         ])->assertRedirect()->assertSessionHas('success', 'تم حفظ الإعدادات بنجاح.');
 
         $this->assertSame('SAR', ModuleSetting::get('crm.default_currency'));

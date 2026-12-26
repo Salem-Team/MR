@@ -445,7 +445,7 @@ const executiveKpiCards = computed<ExecutiveKpiCard[]>(() => {
       caption: monthOverMonthCaption(k.clients.new_this_month, k.clients.new_prev_month, 'عملاء'),
       icon: 'tabler-user-plus',
       color: 'primary',
-      to: '/leads',
+      to: hasPermission('leads.view') ? '/leads?potential=all' : '/leads', // العدد يشمل المحتملين
       progress: null,
       critical: false,
     })

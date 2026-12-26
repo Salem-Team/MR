@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\Client;
 use App\Models\ClientAssignment;
 use App\Models\ClientJourneyStage;
+use App\Models\ModuleSetting;
 use App\Models\Role;
 use App\Models\User;
 use App\Models\WorkflowStage;
@@ -79,6 +80,9 @@ class WorkflowStageController extends Controller
             $row = $this->row($tenant, $key);
             if ($key === 'data') {
                 throw ValidationException::withMessages(['stage' => 'مرحلة البيانات هي بداية الرحلة ولا يمكن حذفها']);
+            }
+            if ($key !== 'booking' && $key === ModuleSetting::get('crm.client_stage')) {
+                throw ValidationException::withMessages(['stage' => 'هذه المرحلة تحوّل المحتمل إلى عميل. اختر مرحلة أخرى من إعدادات إدارة العملاء أولاً']);
             }
             if ($merge) {
                 $targets = array_diff(array_keys(WorkflowStage::flow($tenant)), [$key]);

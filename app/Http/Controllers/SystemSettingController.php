@@ -7,6 +7,7 @@ use App\Models\ClientFile;
 use App\Models\ModuleSetting;
 use App\Models\Project;
 use App\Models\SystemSetting;
+use App\Models\WorkflowStage;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Schema;
@@ -119,7 +120,18 @@ class SystemSettingController extends Controller
 
     private function moduleDef(string $module): array
     {
-        return config("module_settings.$module") ?? abort(404);
+        $def = config("module_settings.$module") ?? abort(404);
+        foreach ($def['fields'] as &$field) {
+            if (($field['options'] ?? null) === 'workflow_stages') {
+                $field['options'] = array_map(fn (array $s) => $s['name'], array_filter(
+                    WorkflowStage::allFor(auth()->user()?->tenant_id),
+                    fn (array $s, string $key) => $s['active'] || $key === $field['default'], // الافتراضية تبقى اختياراً حتى لو حُذفت: من تجاوز مكانها عميل
+                    ARRAY_FILTER_USE_BOTH,
+                ));
+            }
+        }
+
+        return $def;
     }
 
     private function shortName(string $key): string

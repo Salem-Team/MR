@@ -42,7 +42,7 @@ class ClientForm extends FormSettings
         return 'crm.client_form.'.($tenantId ?? 0);
     }
 
-    /** فورم هذا العميل: «عميل محتمل» حتى تصل رحلته للمعاينة. @return class-string<ClientForm> */
+    /** فورم هذا العميل: «عميل محتمل» حتى يصبح عميلاً فعلياً. @return class-string<ClientForm> */
     public static function for(?Client $client): string
     {
         return $client && ClientService::isPotential($client) ? LeadForm::class : self::class;

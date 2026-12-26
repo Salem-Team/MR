@@ -458,6 +458,7 @@ class ClientController extends Controller
                 'created_at' => $client->created_at,
                 'updated_at' => $client->updated_at,
                 'signed' => $client->isSigned(),
+                'potential' => $user->can('leads.view') && ClientService::isPotential($client), // زر الرجوع لصفحته
                 'read_only' => $client->isReadOnlyFor($request->user()),
                 // ملاحظات ومعلومات داخلية لا تُرسل لحساب العميل
                 ...($user->isPortalClient() ? ['notes' => null, 'priority' => null, 'loss_reason' => null, 'lead_sub_status' => null, 'assigned_to' => null, 'assignee_name' => null, 'helper_ids' => [], 'helper_names' => [], 'creator_name' => null, 'qualifier_name' => null] : []),

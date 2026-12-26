@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Models\Branch;
 use App\Models\Client;
 use App\Models\CrmOption;
+use App\Models\ModuleSetting;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
@@ -176,47 +177,76 @@ class ClientService
     }
 
     /**
-     * العميل «محتمل» حتى تصل رحلته للمعاينة؛ عملاء بلا رحلة (استيراد) عملاء عاديون.
-     * '1' = صفحة «عميل محتمل»، وغير ذلك = صفحة «العملاء» وتعرض الجميع (المحتملون لمن يملك صلاحيتهم).
-     * السيلز (عملاؤه فقط) يختفي عنه العميل من «المحتمل» بعد الاتفاق على معاينة، ويعود إليها بعد التعاقد.
+     * '1' = صفحة «عميل محتمل»، 'all' = الجميع (روابط لوحة العملاء)، وغير ذلك = صفحة «العملاء» بلا المحتملين.
+     * من لا يملك leads.view (المصمم والمهندس...) له صفحة «العملاء» فقط، فيرى فيها كل من تجاوز «الاتفاق على معاينة».
+     * السيلز بلا صفحة العملاء يختفي عنه العميل من «المحتمل» بعد الاتفاق على معاينة، ويعود إليها بعد التعاقد.
      */
     public static function applyBucket(Builder $query, mixed $bucket): void
     {
         $user = auth()->user();
-        $onlyPotential = (string) $bucket === '1';
-        if (! $onlyPotential && (! $user || $user->isSuperAdminOrAdmin() || $user->isPortalClient() || $user->can('leads.view'))) {
+        $potential = fn (Builder $q) => self::wherePotential($q, $user?->tenant_id);
+
+        if ((string) $bucket === '1') {
+            if (! $user?->isSalesOnly() || $user->seesClientsPage()) {
+                $query->where($potential);
+            } else {
+                $query->where(fn ($q) => $q
+                    ->where(fn ($w) => $w->where($potential)->whereNot(fn ($x) => Client::wherePastSales($x, $user)))
+                    ->orWhere(fn ($w) => Client::whereSigned($w)));
+            }
+
             return;
         }
-
-        $early = self::earlyStages($user?->tenant_id);
-        $potential = fn (Builder $q) => $q->whereHas('assignments')
-            ->whereDoesntHave('assignments', fn ($a) => $a->whereNotIn('stage', $early));
-
-        if (! $onlyPotential) {
+        if ($user?->isPortalClient()) {
+            return;
+        }
+        if ($user && ! $user->isSuperAdminOrAdmin() && ! $user->can('leads.view')) {
+            $query->whereNot(fn ($q) => self::whereBeforeVisit($q, $user->tenant_id));
+        } elseif ((string) $bucket !== 'all') {
             $query->whereNot($potential);
-        } elseif (! $user?->isSalesOnly()) {
-            $query->where($potential);
-        } else {
-            $query->where(fn ($q) => $q
-                ->where(fn ($w) => $w->where($potential)->whereNot(fn ($x) => Client::wherePastSales($x, $user)))
-                ->orWhere(fn ($w) => Client::whereSigned($w)));
         }
     }
 
-    /** المحتمل = لم يتجاوز «الاتفاق على معاينة» حسب ترتيب مراحل المستأجر. @return array<int, string> */
-    private static function earlyStages(?int $tenantId): array
+    /**
+     * «محتمل» حتى يُنهي المرحلة التي اختارها الأدمن (crm.client_stage) أو يتعاقد. عملاء بلا رحلة (استيراد) عملاء فعليون.
+     * صف المرحلة المُغلق بالخسارة أو الإرجاع لا يُعد إنهاءً لها.
+     */
+    private static function wherePotential(Builder $query, ?int $tenantId): void
+    {
+        $upTo = self::stagesUpTo($tenantId, (string) ModuleSetting::get('crm.client_stage'));
+
+        $query->whereHas('assignments')
+            ->whereDoesntHave('assignments', fn ($a) => $a->where(fn ($w) => $w
+                ->whereNotIn('stage', $upTo)
+                ->orWhere(fn ($d) => $d->where('stage', end($upTo))->whereNotNull('completed_at')
+                    ->where(fn ($m) => $m->where('meta->returned', false)->orWhere('meta->finished', true)->orWhere('meta->sent_to_client', true)))))
+            ->whereNot(fn ($q) => Client::whereSigned($q));
+    }
+
+    /** لم يتجاوز «الاتفاق على معاينة»: لا يفتحه من لا يملك leads.view. مستقل عن مرحلة التحول لعميل حتى لا يُحجب العميل عن فريق التنفيذ. */
+    public static function whereBeforeVisit(Builder $query, ?int $tenantId): void
+    {
+        $query->whereHas('assignments')
+            ->whereDoesntHave('assignments', fn ($a) => $a->whereNotIn('stage', self::stagesUpTo($tenantId, 'booking')));
+    }
+
+    /**
+     * مراحل المستأجر بالترتيب حتى $stage. مرحلة غير موجودة عنده = «الاتفاق على معاينة».
+     *
+     * @return non-empty-array<int, string>
+     */
+    private static function stagesUpTo(?int $tenantId, string $stage): array
     {
         $keys = array_keys(\App\Models\WorkflowStage::allFor($tenantId));
 
-        return array_slice($keys, 0, array_search('booking', $keys, true) + 1);
+        return array_slice($keys, 0, array_search(in_array($stage, $keys, true) ? $stage : 'booking', $keys, true) + 1);
     }
 
     /** نفس تعريف «محتمل» في applyBucket لعميل واحد، دون قيود المستخدم الحالي. */
     public static function isPotential(Client $client): bool
     {
-        $stages = $client->assignments()->pluck('stage')->all();
-
-        return $stages !== [] && array_diff($stages, self::earlyStages($client->tenant_id)) === [];
+        return Client::query()->withoutGlobalScopes()->whereKey($client->id)
+            ->where(fn ($q) => self::wherePotential($q, $client->tenant_id))->exists();
     }
 
     /** فلاتر لوحة الفهرس (الفهرس والتصدير)؛ القيم غير المعروفة تُتجاهل. */

@@ -9,7 +9,7 @@ $boqGuide = json_decode((string) @file_get_contents(__DIR__.'/../database/data/b
 $boqGuideTemplate = implode("\n", array_map(fn ($t) => implode("\n", [$t['trade'], ...array_map(fn ($i) => '- '.$i, $t['items'])]), $boqGuide['trades']));
 
 // Module with 'parent' is listed inside that module's page instead of the hub.
-// Field: key, label, help, type (bool|int|decimal|string|select|multiselect), default, options?, min?, max?, nullable?
+// Field: key, label, help, type (bool|int|decimal|string|select|multiselect), default, options? ('workflow_stages' = the tenant's journey stages), min?, max?, nullable?
 return [
     'crm' => [
         'group' => 'مسار المبيعات',
@@ -32,6 +32,8 @@ return [
         ],
         'fields' => [
             ['key' => 'crm.default_currency', 'label' => 'العملة الافتراضية', 'help' => 'العملة المستخدمة افتراضيًا للعملاء.', 'type' => 'select', 'default' => 'EGP', 'options' => $currencies],
+            // shortcut: قيمة واحدة لكل المستأجرين (مثل باقي هذه الإعدادات)؛ من ليست عنده المرحلة يعود لـ«الاتفاق على معاينة»
+            ['key' => 'crm.client_stage', 'label' => 'يتحول المحتمل إلى عميل بعد إتمام مرحلة', 'help' => 'قبل إتمامها يظهر في «عميل محتمل» فقط، وبعدها في «العملاء» فقط. من له عقد سارٍ أو صفقة مكتملة يُعد عميلاً في كل الأحوال.', 'type' => 'select', 'default' => 'booking', 'options' => 'workflow_stages'],
             ['key' => 'crm.unique_phone', 'label' => 'منع تكرار رقم الهاتف', 'help' => 'عدم السماح بتسجيل عميلين بنفس رقم الهاتف.', 'type' => 'bool', 'default' => false],
             ['key' => 'crm.require_loss_reason', 'label' => 'إلزام سبب الخسارة', 'help' => 'طلب سبب عند تحويل العميل المحتمل إلى خسارة.', 'type' => 'bool', 'default' => false],
             ['key' => 'crm.allow_reopen_lost', 'label' => 'السماح بإعادة فتح العميل المفقود', 'help' => 'عند الإيقاف لا يمكن نقل العميل من مرحلة الفقد.', 'type' => 'bool', 'default' => true],

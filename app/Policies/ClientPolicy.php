@@ -90,7 +90,7 @@ class ClientPolicy
             return true;
         }
         $potential = Client::query()->whereKey($client->id);
-        ClientService::applyBucket($potential, '1');
+        ClientService::whereBeforeVisit($potential, $client->tenant_id);
 
         return ! $potential->exists() || $client->assignments()->whereNull('completed_at')->heldBy($user)->exists();
     }

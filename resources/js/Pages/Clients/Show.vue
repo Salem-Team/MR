@@ -30,6 +30,7 @@ const props = defineProps<{
   sales_owners?: Array<{ id: number; name: string }>
   client: {
     signed?: boolean
+    potential?: boolean
     read_only?: boolean
     id: number
     name: string
@@ -999,8 +1000,8 @@ async function toggleQualified(qualified: boolean) {
         <span class="client-hero__initials">{{ client.initials }}</span>
       </template>
       <template #eyebrow>
-        <VBtn variant="text" color="white" size="small" prepend-icon="tabler-arrow-right" class="client-hero__back" @click="router.visit('/leads')">
-          العملاء
+        <VBtn variant="text" color="white" size="small" prepend-icon="tabler-arrow-right" class="client-hero__back" @click="router.visit(client.potential ? '/leads?potential=1' : '/leads')">
+          {{ client.potential ? 'العملاء المحتملين' : 'العملاء' }}
         </VBtn>
       </template>
       <template #meta>
