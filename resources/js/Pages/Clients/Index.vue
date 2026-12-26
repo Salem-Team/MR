@@ -165,13 +165,15 @@ function importClients() {
   })
 }
 
+const fieldLabel = (key: string) => props.client_form.fields.find(f => f.key === key)!.label
+
 const headers = [
   { title: 'العميل', key: 'name', sortable: true, width: '220px', minWidth: '220px', align: 'start' },
   { title: 'المرحلة', key: 'workflow_stage', sortable: false, width: '150px', minWidth: '150px', align: 'start' },
-  { title: 'نوع الوحدة', key: 'unit_type', sortable: false, minWidth: '120px', align: 'start' },
-  { title: 'مكان الوحدة', key: 'unit_location', sortable: false, minWidth: '160px', align: 'start' },
-  { title: 'حالة الوحدة', key: 'unit_finishing', sortable: false, minWidth: '140px', align: 'start' },
-  { title: 'مساحة الوحدة', key: 'unit_area', sortable: false, minWidth: '140px', align: 'start' },
+  { title: fieldLabel('unit_type'), key: 'unit_type', sortable: false, minWidth: '120px', align: 'start' },
+  { title: fieldLabel('unit_location'), key: 'unit_location', sortable: false, minWidth: '160px', align: 'start' },
+  { title: fieldLabel('unit_finishing'), key: 'unit_finishing', sortable: false, minWidth: '140px', align: 'start' },
+  { title: fieldLabel('unit_area'), key: 'unit_area', sortable: false, minWidth: '140px', align: 'start' },
   { title: 'المسؤول', key: 'responsible', sortable: false, minWidth: '140px', align: 'start' },
   { title: 'المصدر', key: 'source', sortable: false, minWidth: '130px', align: 'start' },
   { title: 'الملاحظات', key: 'notes', sortable: false, minWidth: '220px', align: 'start' },

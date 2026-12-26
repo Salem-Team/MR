@@ -431,6 +431,7 @@ class ClientController extends Controller
                 'unit_location' => $client->unit_location,
                 'unit_finishing' => $client->unit_finishing,
                 'unit_area' => $client->unit_area,
+                'unit_labels' => ClientForm::unitLabels($client->tenant_id),
                 'custom_values' => $user->isPortalClient() ? [] : ClientForm::customValues($client),
                 'needs_data' => ClientWorkflowService::missingData($client),
                 'project_names' => $client->project_names ?? [],

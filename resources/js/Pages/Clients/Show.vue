@@ -49,6 +49,7 @@ const props = defineProps<{
     unit_location: string | null
     unit_finishing: string | null
     unit_area: string | null
+    unit_labels: Record<'unit_type' | 'unit_location' | 'unit_finishing' | 'unit_area', string>
     custom_values: Array<{ label: string; value: string }>
     needs_data: boolean
     project_names?: string[] | null
@@ -862,10 +863,10 @@ const detailFields = computed(() => [
   ['الحالة', props.client.status_label],
   ['المصدر', sourceLabel.value],
   ['الأولوية', props.client.priority],
-  ['نوع الوحدة', props.client.unit_type],
-  ['مكان الوحدة', props.client.unit_location],
-  ['حالة الوحدة', props.client.unit_finishing],
-  ['مساحة الوحدة', props.client.unit_area],
+  [props.client.unit_labels.unit_type, props.client.unit_type],
+  [props.client.unit_labels.unit_location, props.client.unit_location],
+  [props.client.unit_labels.unit_finishing, props.client.unit_finishing],
+  [props.client.unit_labels.unit_area, props.client.unit_area],
   ['الفرع', props.client.branch?.name],
   ['العنوان', props.client.address],
   ['نوع النشاط', props.client.activity_type],
@@ -905,15 +906,15 @@ const profileIcons: Record<string, string> = {
   email: 'tabler-mail', phone: 'tabler-phone', website: 'tabler-world', address: 'tabler-map-pin',
   activity_type: 'tabler-briefcase', tax_number: 'tabler-receipt-tax',
   'الحالة': 'tabler-circle-check', 'المصدر': 'tabler-speakerphone', 'الأولوية': 'tabler-flag',
-  'نوع الوحدة': 'tabler-home', 'مكان الوحدة': 'tabler-map', 'حالة الوحدة': 'tabler-paint',
-  'مساحة الوحدة': 'tabler-ruler-measure', 'الفرع': 'tabler-building',
+  [props.client.unit_labels.unit_type]: 'tabler-home', [props.client.unit_labels.unit_location]: 'tabler-map',
+  [props.client.unit_labels.unit_finishing]: 'tabler-paint', [props.client.unit_labels.unit_area]: 'tabler-ruler-measure', 'الفرع': 'tabler-building',
 }
 
 // العنوان ونوع النشاط موجودان أصلاً في بيانات التواصل
 const profileFields = computed(() => [
   ...contactFields.value,
-  ...detailFields.value.filter(f => !['العنوان', 'نوع النشاط'].includes(f.key)),
-].map(f => ({ ...f, icon: profileIcons[f.key] ?? 'tabler-link' })))
+  ...detailFields.value.filter(f => !['العنوان', 'نوع النشاط'].includes(f.label)),
+].map(f => ({ ...f, icon: profileIcons[f.key] ?? profileIcons[f.label] ?? 'tabler-link' })))
 
 const statCards = computed(() => {
   const c = props.client

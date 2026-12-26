@@ -104,6 +104,12 @@ class ClientForm
         return ['steps' => array_values($steps), 'review' => (bool) ($form['review'] ?? true), 'fields' => $fields];
     }
 
+    /** أسماء حقول الوحدة كما سمّاها المستخدم. @return array<string, string> */
+    public static function unitLabels(?int $tenantId): array
+    {
+        return Arr::only(array_column(self::get($tenantId)['fields'], 'label', 'key'), ['unit_type', 'unit_location', 'unit_finishing', 'unit_area']);
+    }
+
     public static function isVisible(?int $tenantId, string $key): bool
     {
         return Arr::first(self::get($tenantId)['fields'], fn ($f) => $f['key'] === $key)['visible'];

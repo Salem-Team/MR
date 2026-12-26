@@ -137,7 +137,7 @@ class CrmClientFormTest extends TestCase
         $post(['c_budget' => '5000', 'c_view' => 'بحري', 'c_lift' => true, 'c_unknown' => 'x'])->assertSessionHasNoErrors();
         $client = Client::query()->sole();
         $this->assertEquals(['c_budget' => '5000', 'c_view' => 'بحري', 'c_lift' => true], $client->custom_fields);
-        $this->get("/leads/{$client->id}")->assertInertia(fn ($p) => $p->where('client.custom_values', [
+        $this->get("/leads/{$client->id}")->assertInertia(fn ($p) => $p->where('client.unit_labels.unit_type', 'نوع الوحدة')->where('client.custom_values', [
             ['label' => 'الميزانية', 'value' => '5000'], ['label' => 'الإطلالة', 'value' => 'بحري'], ['label' => 'أسانسير', 'value' => 'نعم'],
         ]));
 
@@ -170,6 +170,11 @@ class CrmClientFormTest extends TestCase
         $this->actingWith(['settings.system.view', 'settings.system.edit', 'clients.manage_unit_options']);
         $this->put(self::URL, $this->form() + ['lists' => ['unit_type' => ['بنتهاوس']]])->assertSessionHasNoErrors();
         $this->assertSame(['بنتهاوس'], CrmOption::names('unit_type'));
+
+        // نفس الاختيار مقبول في قائمتين، ومرفوض مرتين في نفس القائمة
+        $this->put(self::URL, $this->form() + ['lists' => ['unit_type' => ['مول', 'أخرى'], 'unit_finishing' => ['أخرى']]])->assertSessionHasNoErrors();
+        $this->assertSame(['أخرى'], CrmOption::names('unit_finishing'));
+        $this->put(self::URL, $this->form() + ['lists' => ['unit_type' => ['مول', 'مول']]])->assertSessionHasErrors('lists.unit_type');
     }
 
     #[Test]

@@ -59,8 +59,13 @@ class CrmClientFormController extends Controller
             'fields.*.options.*' => ['required', 'string', 'max:255'],
             // القوائم التي تغيّرت فقط
             'lists' => ['sometimes', 'array:'.implode(',', array_keys($this->editableLists($request->user())))],
-            'lists.*' => ['array', 'min:1', 'max:200'],
-            'lists.*.*' => ['required', 'string', 'max:50', 'distinct'],
+            // distinct يقارن كل القوائم ببعضها، و«أخرى» مقبولة في أكثر من قائمة
+            'lists.*' => ['array', 'min:1', 'max:200', function ($attribute, $value, $fail) {
+                if (count($value) !== count(array_unique($value, SORT_REGULAR))) {
+                    $fail('يوجد اختيار مكرر في القائمة');
+                }
+            }],
+            'lists.*.*' => ['required', 'string', 'max:50'],
         ], [
             'steps.required' => 'يجب أن يحتوي الفورم على خطوة واحدة على الأقل',
             'steps.*.title.required' => 'اسم الخطوة مطلوب',
