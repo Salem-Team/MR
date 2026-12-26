@@ -5,6 +5,9 @@ namespace App\Http\Controllers;
 use App\Models\CrmOption;
 use App\Models\User;
 use App\Support\ClientForm;
+use App\Support\FormSettings;
+use App\Support\LeadForm;
+use App\Support\ProjectForm;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -12,22 +15,35 @@ use Illuminate\Validation\Rule;
 use Inertia\Inertia;
 use Inertia\Response;
 
-/** إعدادات فورم العميل: الخطوات والحقول. */
+/** إعدادات الفورمات (العميل، العميل المحتمل، المشروع): الخطوات والحقول. */
 class CrmClientFormController extends Controller
 {
-    public function edit(Request $request): Response
+    /** جزء الرابط => [الفورم، الاسم، صفحة إعدادات الموديول، اسمها]. */
+    public const FORMS = [
+        'crm-client' => [ClientForm::class, 'فورم العميل', 'crm', 'إعدادات CRM'],
+        'crm-lead' => [LeadForm::class, 'فورم العميل المحتمل', 'crm', 'إعدادات CRM'],
+        'project' => [ProjectForm::class, 'فورم المشروع', 'projects', 'إعدادات المشاريع'],
+    ];
+
+    public function edit(Request $request, string $form): Response
     {
+        [$class, $title, $module, $moduleTitle] = self::FORMS[$form];
+
         return Inertia::render('SystemSettings/CrmClientForm', [
-            'form' => ClientForm::get($request->user()->tenant_id),
-            'lists' => array_map(fn ($type) => CrmOption::names($type), $this->editableLists($request->user())),
-            'defaults' => ClientForm::normalize([]),
+            'slug' => $form,
+            'title' => $title,
+            'back' => ['module' => $module, 'title' => $moduleTitle],
+            'form' => $class::get($request->user()->tenant_id),
+            'lists' => array_map(fn ($type) => CrmOption::names($type), $this->editableLists($class, $request->user())),
+            'defaults' => $class::normalize([]),
             'canEdit' => $request->user()->can('settings.system.edit'),
         ]);
     }
 
-    public function update(Request $request): RedirectResponse
+    public function update(Request $request, string $form): RedirectResponse
     {
-        $builtin = array_keys(ClientForm::FIELDS);
+        [$class, $title] = self::FORMS[$form];
+        $builtin = array_keys($class::FIELDS);
         $data = $request->validate([
             'steps' => ['required', 'array', 'min:1', 'max:10'],
             'steps.*.key' => ['required', 'string', 'distinct', 'regex:/^[a-z0-9_]{1,40}$/'],
@@ -40,9 +56,9 @@ class CrmClientFormController extends Controller
                 }
             }],
             'fields.*.label' => ['required', 'string', 'max:100'],
-            'fields.*.type' => ['required', 'string', function ($attribute, $value, $fail) use ($request) {
+            'fields.*.type' => ['required', 'string', function ($attribute, $value, $fail) use ($request, $class) {
                 $key = $request->input(str_replace('.type', '.key', $attribute));
-                if (! in_array($value, ClientForm::FIELDS[$key]['types'] ?? ClientForm::CUSTOM_TYPES, true)) {
+                if (! in_array($value, $class::FIELDS[$key]['types'] ?? $class::CUSTOM_TYPES, true)) {
                     $fail('نوع الحقل غير مسموح');
                 }
             }],
@@ -50,15 +66,15 @@ class CrmClientFormController extends Controller
             'fields.*.required' => ['required', 'boolean'],
             'fields.*.visible' => ['required', 'boolean'],
             'fields.*.half' => ['required', 'boolean'],
-            'fields.*.options' => ['present', 'array', 'max:100', function ($attribute, $value, $fail) use ($request) {
+            'fields.*.options' => ['present', 'array', 'max:100', function ($attribute, $value, $fail) use ($request, $class) {
                 $field = $request->input(str_replace('.options', '', $attribute));
-                if (! isset(ClientForm::FIELDS[$field['key'] ?? '']) && ($field['type'] ?? '') === 'select' && ! $value) {
+                if (! isset($class::FIELDS[$field['key'] ?? '']) && ($field['type'] ?? '') === 'select' && ! $value) {
                     $fail('أضف اختياراً واحداً على الأقل للقائمة');
                 }
             }],
             'fields.*.options.*' => ['required', 'string', 'max:255'],
             // القوائم التي تغيّرت فقط
-            'lists' => ['sometimes', 'array:'.implode(',', array_keys($this->editableLists($request->user())))],
+            'lists' => ['sometimes', 'array:'.implode(',', array_keys($this->editableLists($class, $request->user())))],
             // distinct يقارن كل القوائم ببعضها، و«أخرى» مقبولة في أكثر من قائمة
             'lists.*' => ['array', 'min:1', 'max:200', function ($attribute, $value, $fail) {
                 if (count($value) !== count(array_unique($value, SORT_REGULAR))) {
@@ -74,19 +90,19 @@ class CrmClientFormController extends Controller
             'lists.*.*.max' => 'الاختيار يجب ألا يزيد عن 50 حرفاً',
             'fields.*.step.in' => 'خطوة الحقل غير موجودة',
         ]);
-        DB::transaction(function () use ($request, $data) {
-            ClientForm::save($request->user()->tenant_id, $data);
+        DB::transaction(function () use ($request, $class, $data) {
+            $class::save($request->user()->tenant_id, $data);
             foreach ($data['lists'] ?? [] as $field => $names) {
-                CrmOption::syncNames(ClientForm::LISTS[$field], $names);
+                CrmOption::syncNames($class::LISTS[$field], $names);
             }
         });
 
-        return back()->with('success', 'تم حفظ فورم العميل');
+        return back()->with('success', "تم حفظ $title");
     }
 
-    /** قوائم الوحدات لها صلاحيتها المستقلة (كما في CrmOptionController). @return array<string, string> */
-    private function editableLists(User $user): array
+    /** قوائم الوحدات لها صلاحيتها المستقلة (كما في CrmOptionController). @param class-string<FormSettings> $class @return array<string, string> */
+    private function editableLists(string $class, User $user): array
     {
-        return array_filter(ClientForm::LISTS, fn ($type) => ! in_array($type, CrmOption::UNIT_TYPES, true) || $user->can('clients.manage_unit_options'));
+        return array_filter($class::LISTS, fn ($type) => ! in_array($type, CrmOption::UNIT_TYPES, true) || $user->can('clients.manage_unit_options'));
     }
 }

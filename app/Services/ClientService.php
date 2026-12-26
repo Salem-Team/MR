@@ -188,9 +188,7 @@ class ClientService
             return;
         }
 
-        // المحتمل = لم يتجاوز «الاتفاق على معاينة» حسب ترتيب مراحل المستأجر
-        $keys = array_keys(\App\Models\WorkflowStage::allFor($user?->tenant_id));
-        $early = array_slice($keys, 0, array_search('booking', $keys, true) + 1);
+        $early = self::earlyStages($user?->tenant_id);
         $potential = fn (Builder $q) => $q->whereHas('assignments')
             ->whereDoesntHave('assignments', fn ($a) => $a->whereNotIn('stage', $early));
 
@@ -203,6 +201,22 @@ class ClientService
                 ->where(fn ($w) => $w->where($potential)->whereNot(fn ($x) => Client::wherePastSales($x, $user)))
                 ->orWhere(fn ($w) => Client::whereSigned($w)));
         }
+    }
+
+    /** المحتمل = لم يتجاوز «الاتفاق على معاينة» حسب ترتيب مراحل المستأجر. @return array<int, string> */
+    private static function earlyStages(?int $tenantId): array
+    {
+        $keys = array_keys(\App\Models\WorkflowStage::allFor($tenantId));
+
+        return array_slice($keys, 0, array_search('booking', $keys, true) + 1);
+    }
+
+    /** نفس تعريف «محتمل» في applyBucket لعميل واحد، دون قيود المستخدم الحالي. */
+    public static function isPotential(Client $client): bool
+    {
+        $stages = $client->assignments()->pluck('stage')->all();
+
+        return $stages !== [] && array_diff($stages, self::earlyStages($client->tenant_id)) === [];
     }
 
     /** فلاتر لوحة الفهرس (الفهرس والتصدير)؛ القيم غير المعروفة تُتجاهل. */

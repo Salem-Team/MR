@@ -5,9 +5,10 @@ namespace App\Models;
 use App\Contracts\StockAvailability;
 use App\Imports\ClientsImport;
 use App\Models\Concerns\BelongsToTenant;
+use App\Models\Concerns\HasCustomFields;
 use App\Models\Finance\ChartOfAccount;
-use App\Services\ClientWorkflowService;
 use App\Services\NotificationService;
+use App\Services\ClientWorkflowService;
 use App\Services\Inventory\ReservationService;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -24,7 +25,7 @@ use Illuminate\Validation\ValidationException;
 
 class Client extends Model
 {
-    use BelongsToTenant, HasFactory, SoftDeletes;
+    use BelongsToTenant, HasCustomFields, HasFactory, SoftDeletes;
 
     public const STATUS_ACTIVE = 'active';
 
@@ -88,12 +89,6 @@ class Client extends Model
             'project_names' => 'array',
             'custom_fields' => 'array',
         ];
-    }
-
-    /** تُدمج مع المحفوظ: قيم الحقول المخفية أو المحذوفة من الفورم لا تُمسح عند التعديل. */
-    public function setCustomFieldsAttribute(?array $value): void
-    {
-        $this->attributes['custom_fields'] = json_encode([...($this->custom_fields ?? []), ...($value ?? [])], JSON_UNESCAPED_UNICODE);
     }
 
     /** المسؤول الذي اختاره منشئ العميل صراحةً؛ لا يغيّره التوزيع التلقائي. */

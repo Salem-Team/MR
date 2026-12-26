@@ -5,7 +5,7 @@ import { useDialog } from '@/composables/useDialog'
 import { ROUTES } from '@/routes/app-paths'
 import type { ClientForm, ClientFormField } from '@/utils/clientForm'
 
-const props = defineProps<{ form: ClientForm; defaults: ClientForm; lists: Record<string, string[]>; canEdit: boolean }>()
+const props = defineProps<{ slug: string; title: string; back: { module: string; title: string }; form: ClientForm; defaults: ClientForm; lists: Record<string, string[]>; canEdit: boolean }>()
 
 definePage({ meta: { layout: 'default' } })
 
@@ -33,6 +33,12 @@ const typeLabels: Record<string, string> = {
   assignee: 'الموظفون',
   datetime: 'تاريخ ووقت',
   portal: 'حساب دخول',
+  code: 'كود تلقائي',
+  client: 'العملاء',
+  employee: 'الموظفون',
+  employees: 'الموظفون (أكثر من واحد)',
+  money: 'مبلغ',
+  files: 'ملفات',
 }
 const customTypes = ['text', 'textarea', 'number', 'date', 'select', 'switch']
 const stepItems = computed(() => form.steps.map(s => ({ title: s.title || 'بدون اسم', value: s.key })))
@@ -62,10 +68,10 @@ function removeStep(index: number) {
 }
 
 function addField(step: string) {
-  form.fields.push({ key: newKey('c_'), label: '', type: 'text', types: customTypes, step, required: false, visible: true, half: false, options: [], custom: true, locked: [] })
+  form.fields.push({ key: newKey('c_'), label: '', type: 'text', types: customTypes, step, required: false, visible: true, half: false, options: [], custom: true, locked: [], edit_only: false })
 }
 async function removeField(field: ClientFormField) {
-  if (await showConfirmDelete(`هل تريد حذف الحقل «${field.label || 'بدون اسم'}»؟ لن يظهر في الفورم ولا في صفحة العميل. لإيقافه مؤقتاً أخفِه بدلاً من حذفه.`))
+  if (await showConfirmDelete(`هل تريد حذف الحقل «${field.label || 'بدون اسم'}»؟ لن يظهر في الفورم ولا في صفحة التفاصيل. لإيقافه مؤقتاً أخفِه بدلاً من حذفه.`))
     form.fields.splice(form.fields.indexOf(field), 1)
 }
 
@@ -94,7 +100,7 @@ function save() {
     ...data,
     // القائمة التي لم تتغير لا تُرسل، حتى لا تلغي تعديلاً تم من صفحة أخرى
     lists: Object.fromEntries(Object.entries(data.lists).filter(([k, v]) => JSON.stringify(v) !== JSON.stringify(props.lists[k]))),
-  })).put(`${ROUTES.SYSTEM_SETTINGS}/crm-client-form`, {
+  })).put(`${ROUTES.SYSTEM_SETTINGS}/${props.slug}-form`, {
     preserveScroll: true,
     onSuccess: () => { Object.assign(form, copy(props.form), { lists: copyLists() }) },
     onError: (errors) => { errorText.value = Object.values(errors)[0] },
@@ -103,25 +109,28 @@ function save() {
 </script>
 
 <template>
-  <Head title="فورم العميل" />
+  <Head :title="title" />
   <div dir="rtl">
     <VBtn
       variant="text"
       prepend-icon="tabler-arrow-right"
       class="mb-2"
-      @click="router.visit(`${ROUTES.SYSTEM_SETTINGS}/modules/crm`)"
+      @click="router.visit(`${ROUTES.SYSTEM_SETTINGS}/modules/${back.module}`)"
     >
-      إعدادات CRM
+      {{ back.title }}
     </VBtn>
 
     <VCard class="mb-4">
       <VCardText class="d-flex align-center flex-wrap gap-3">
         <div class="flex-grow-1">
           <h1 class="text-h5 mb-1">
-            فورم العميل
+            {{ title }}
           </h1>
           <p class="text-medium-emphasis mb-0">
-            يتحكم في فورم إضافة العميل وتعديله: الخطوات، وترتيب الحقول، ونوعها، والإجباري منها.
+            يتحكم في فورم الإضافة والتعديل: الخطوات، وترتيب الحقول، ونوعها، والإجباري منها.
+            <template v-if="slug === 'crm-lead'">
+              يُستخدم من صفحة «عميل محتمل» ولتعديل العميل حتى يصل لمرحلة المعاينة. اختيارات القوائم الأساسية مشتركة مع فورم العميل.
+            </template>
           </p>
         </div>
         <VBtn v-if="canEdit" variant="text" @click="restoreDefaults">
@@ -206,7 +215,7 @@ function save() {
                 :disabled="!canEdit || !field.visible || field.locked.includes('required')"
               />
               <VSwitch v-if="field.type !== 'portal'" v-model="field.half" label="نصف عرض" hide-details :disabled="!canEdit" />
-              <span v-if="field.key === 'follow_up_at'" class="text-caption text-medium-emphasis">يظهر عند تعديل العميل فقط</span>
+              <span v-if="field.edit_only" class="text-caption text-medium-emphasis">يظهر عند التعديل فقط</span>
               <VSpacer />
               <VBtn icon="tabler-arrow-up" variant="text" size="small" aria-label="نقل الحقل لأعلى" :disabled="n === 0" @click="moveField(field, -1)" />
               <VBtn icon="tabler-arrow-down" variant="text" size="small" aria-label="نقل الحقل لأسفل" :disabled="n === fieldsOf(step.key).length - 1" @click="moveField(field, 1)" />

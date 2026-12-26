@@ -22,6 +22,7 @@ return [
             ['group' => 'التنظيم', 'title' => 'الفرق', 'description' => 'فرق المبيعات وأعضاؤها', 'icon' => 'tabler-users-group', 'href' => '/system/settings/crm-teams', 'can' => ['settings.system.view']],
             ['group' => 'مسار المبيعات', 'title' => 'إدارة المراحل', 'description' => 'مراحل متابعة العملاء المحتملين', 'icon' => 'tabler-git-branch', 'href' => '/system/settings/crm-stages', 'can' => ['clients.manage_lead_statuses']],
             ['group' => 'مسار المبيعات', 'title' => 'فورم العميل', 'description' => 'خطوات الفورم وحقوله وأنواعها والإجباري منها', 'icon' => 'tabler-forms', 'href' => '/system/settings/crm-client-form', 'can' => ['settings.system.view']],
+            ['group' => 'مسار المبيعات', 'title' => 'فورم العميل المحتمل', 'description' => 'خطوات فورم الليد وحقوله وأنواعها والإجباري منها', 'icon' => 'tabler-user-plus', 'href' => '/system/settings/crm-lead-form', 'can' => ['settings.system.view']],
             ['group' => 'مسار المبيعات', 'title' => 'مصادر العملاء', 'description' => 'من أين يصل العملاء إليك', 'icon' => 'tabler-antenna', 'href' => '/system/settings/crm-options/lead_source', 'can' => ['settings.system.view']],
             ['group' => 'مسار المبيعات', 'title' => 'أسباب الخسارة', 'description' => 'أسباب مقترحة عند خسارة العميل', 'icon' => 'tabler-mood-sad', 'href' => '/system/settings/crm-options/loss_reason', 'can' => ['settings.system.view']],
             ['group' => 'مسار المبيعات', 'title' => 'الأولويات', 'description' => 'درجات أولوية العملاء', 'icon' => 'tabler-flag', 'href' => '/system/settings/crm-options/priority', 'can' => ['settings.system.view']],
@@ -42,6 +43,9 @@ return [
         'title' => 'إدارة المشاريع',
         'subtitle' => 'بادئات الترقيم وقواعد التقدم والتأخير',
         'icon' => 'tabler-briefcase',
+        'links' => [
+            ['group' => 'التشغيل', 'title' => 'فورم المشروع', 'description' => 'خطوات الفورم وحقوله وأنواعها والإجباري منها', 'icon' => 'tabler-forms', 'href' => '/system/settings/project-form', 'can' => ['settings.system.view']],
+        ],
         'fields' => [
             ['key' => 'projects.project_prefix', 'label' => 'بادئة كود المشروع', 'help' => 'تُضاف قبل رقم المشروع.', 'type' => 'string', 'default' => 'PRJ-'],
             ['key' => 'projects.task_prefix', 'label' => 'بادئة كود المهمة', 'help' => 'تُضاف قبل رقم المهمة.', 'type' => 'string', 'default' => 'TSK-'],

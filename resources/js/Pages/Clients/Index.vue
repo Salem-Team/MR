@@ -1076,6 +1076,7 @@ const filterChips = computed(() => [
     <ClientCreateDialog
       v-if="createOpen"
       :client_form="client_form"
+      :lead="isPotential"
       :branches="branches"
       :lead_statuses="lead_statuses.filter(s => s.is_active)"
       :sales_users="sales_users"

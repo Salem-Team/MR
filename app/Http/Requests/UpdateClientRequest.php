@@ -16,6 +16,21 @@ class UpdateClientRequest extends BaseFormRequest
         return true;
     }
 
+    private function client(): ?\App\Models\Client
+    {
+        $client = $this->route('client');
+
+        return is_object($client) ? $client : \App\Models\Client::query()->find($client);
+    }
+
+    /** @return class-string<ClientForm> */
+    private function formSettings(): string
+    {
+        return $this->formSettings ??= ClientForm::for($this->client());
+    }
+
+    private ?string $formSettings = null;
+
     protected function prepareForValidation(): void
     {
         $v = $this->input('follow_up_at');
@@ -41,7 +56,7 @@ class UpdateClientRequest extends BaseFormRequest
         $client = $this->route('client');
         $clientId = is_object($client) ? $client->id : $client;
 
-        return ClientForm::rules([
+        return $this->formSettings()::rules([
             'branch_id' => ['nullable', 'exists:branches,id'],
             'project_names' => ['nullable', 'array', 'max:50'],
             'project_names.*' => ['string', 'max:150'],
@@ -60,7 +75,7 @@ class UpdateClientRequest extends BaseFormRequest
             'follow_up_at' => ['nullable', 'date'],
             'lead_status_id' => ['nullable', 'integer', \App\Models\LeadStatus::activeRule($clientId ? (int) \App\Models\Client::query()->whereKey($clientId)->value('lead_status_id') : null)],
             'lead_sub_status_id' => ['nullable', 'integer', \App\Models\LeadSubStatus::belongsToStageRule($this->has('lead_status_id') ? ($this->integer('lead_status_id') ?: null) : (\App\Models\Client::query()->whereKey($clientId)->value('lead_status_id')))],
-            'loss_reason' => ['nullable', 'string', 'max:2000', Rule::requiredIf(fn () => ClientForm::isVisible($this->user()?->tenant_id, 'lead_status_id') && \App\Models\LeadStatus::requiresLossReason($this->has('lead_status_id') ? ($this->integer('lead_status_id') ?: null) : ($clientId ? \App\Models\Client::query()->whereKey($clientId)->value('lead_status_id') : null)))],
+            'loss_reason' => ['nullable', 'string', 'max:2000', Rule::requiredIf(fn () => $this->formSettings()::isVisible($this->user()?->tenant_id, 'lead_status_id') && \App\Models\LeadStatus::requiresLossReason($this->has('lead_status_id') ? ($this->integer('lead_status_id') ?: null) : ($clientId ? \App\Models\Client::query()->whereKey($clientId)->value('lead_status_id') : null)))],
             'source' => ['nullable', 'string', \App\Models\CrmOption::activeRule('lead_source', $clientId ? \App\Models\Client::query()->whereKey($clientId)->value('source') : null)],
             'priority' => ['nullable', 'string', \App\Models\CrmOption::activeRule('priority', $clientId ? \App\Models\Client::query()->whereKey($clientId)->value('priority') : null)],
             'assigned_to' => ['nullable', Rule::exists('users', 'id')->where('tenant_id', $this->user()?->tenant_id)],
@@ -73,7 +88,7 @@ class UpdateClientRequest extends BaseFormRequest
                 Password::min(8)->mixedCase()->numbers(),
                 'confirmed',
             ],
-        ], $this->user()?->tenant_id, is_object($client) ? $client : \App\Models\Client::query()->find($clientId));
+        ], $this->user()?->tenant_id, $this->client());
     }
 
     /**
@@ -91,7 +106,7 @@ class UpdateClientRequest extends BaseFormRequest
             'status.in' => 'حالة العميل غير صحيحة',
             'website.url' => 'الموقع الإلكتروني غير صحيح',
             ...\App\Models\Client::CONTACT_MESSAGES,
-            ...ClientForm::messages($this->user()?->tenant_id),
+            ...$this->formSettings()::messages($this->user()?->tenant_id),
         ];
     }
 }

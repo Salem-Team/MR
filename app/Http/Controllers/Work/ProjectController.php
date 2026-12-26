@@ -18,6 +18,7 @@ use App\Services\NotificationService;
 use App\Services\ProjectChatAuthorizationService;
 use App\Services\Work\ProjectInitialInvoiceService;
 use App\Support\Exports\StructuredListExportResponder;
+use App\Support\ProjectForm;
 use App\Support\Work\ProjectTeamHelper;
 use Illuminate\Database\QueryException;
 use Illuminate\Http\RedirectResponse;
@@ -249,7 +250,7 @@ class ProjectController extends Controller
         $payload = [
             'clients' => app(ClientService::class)->clientsForPicker($request, (int) $project?->client_id ?: null),
             'users' => User::query()->whereHrEmployeesRoster()->select('id', 'name')->orderBy('name')->get(),
-            'can_optional_honorarium' => $request->user()->can('work.projects.optional_honorarium'),
+            'definition' => ProjectForm::forUser($request->user(), $project),
         ];
 
         if (! $project) {
@@ -265,10 +266,9 @@ class ProjectController extends Controller
         $hideBudget = $project->hidesBudgetFrom($request->user());
 
         return $payload + [
-            'budget_hidden' => $hideBudget,
             'team_member_ids' => $project->teamMembers->pluck('id')->all(),
             'project' => [
-                ...$project->only(['id', 'code', 'name', 'description', 'government_entity', 'city', 'client_id', 'status', 'currency', 'project_manager_id', 'renewal_note']),
+                ...$project->only(['id', 'code', 'name', 'description', 'government_entity', 'city', 'client_id', 'status', 'currency', 'project_manager_id', 'renewal_note', 'custom_fields']),
                 // نص Y-m-d: التسلسل الافتراضي يحوّله إلى UTC فيتأخر يوماً
                 'start_date' => $project->start_date?->toDateString(),
                 'end_date' => $project->end_date?->toDateString(),
@@ -508,6 +508,8 @@ class ProjectController extends Controller
                 'renewal_reminder_date' => $project->renewal_reminder_date?->toDateString(),
                 'renewal_note' => $project->renewal_note,
                 'renewal_reminded_at' => $project->renewal_reminded_at,
+                'labels' => ProjectForm::labels($project->tenant_id),
+                'custom_values' => $user->isPortalClient() ? [] : ProjectForm::customValues($project),
                 'budget' => $project->hidesBudgetFrom($user) ? null : $project->budget,
                 'currency' => $project->currency,
                 'project_manager' => $project->projectManager ? ['id' => $project->projectManager->id, 'name' => $project->projectManager->name] : null,

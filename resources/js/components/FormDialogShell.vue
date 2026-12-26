@@ -24,9 +24,11 @@ const emit = defineEmits<{ close: []; submit: [] }>()
       </VCardText>
       <VDivider />
       <div class="wizard-footer d-flex align-center gap-2 pa-4">
-        <VBtn variant="text" color="secondary" @click="emit('close')">
-          إلغاء
-        </VBtn>
+        <slot name="footer-start">
+          <VBtn variant="text" color="secondary" @click="emit('close')">
+            إلغاء
+          </VBtn>
+        </slot>
         <VSpacer />
         <slot name="footer-extra" />
         <VBtn type="submit" color="primary" :loading="loading" :disabled="disabled">

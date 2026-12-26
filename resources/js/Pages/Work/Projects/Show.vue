@@ -34,6 +34,9 @@ const props = defineProps<{
     renewal_reminder_date?: string | null
     renewal_note?: string | null
     renewal_reminded_at?: string | null
+    /** أسماء الحقول من إعدادات الفورم */
+    labels: Record<string, string>
+    custom_values: Array<{ key: string; label: string; value: string }>
     budget: any
     currency: string
     project_manager: { id: number; name: string } | null
@@ -166,13 +169,13 @@ interface Fact {
 const facts = computed<Fact[]>(() => {
   const p = props.project
   return [
-    { label: 'العميل', icon: 'tabler-user', value: clientLabel.value, href: p.client ? `/leads/${p.client.id}` : undefined },
-    { label: 'مدير المشروع', icon: 'tabler-user-star', value: p.project_manager?.name },
+    { label: p.labels.client_id, icon: 'tabler-user', value: clientLabel.value, href: p.client ? `/leads/${p.client.id}` : undefined },
+    { label: p.labels.project_manager_id, icon: 'tabler-user-star', value: p.project_manager?.name },
     { label: 'الفرع', icon: 'tabler-git-branch', isBranch: true },
-    { label: 'الجهة', icon: 'tabler-building', value: p.government_entity },
-    { label: 'المدينة', icon: 'tabler-map-pin', value: p.city },
-    { label: 'تاريخ البدء', icon: 'tabler-calendar-event', value: formatDate(p.start_date) },
-    { label: 'تاريخ الانتهاء', icon: 'tabler-calendar-due', value: p.end_date && formatDate(p.end_date), late: isLate.value },
+    { label: p.labels.government_entity, icon: 'tabler-building', value: p.government_entity },
+    { label: p.labels.city, icon: 'tabler-map-pin', value: p.city },
+    { label: p.labels.start_date, icon: 'tabler-calendar-event', value: formatDate(p.start_date) },
+    { label: p.labels.end_date, icon: 'tabler-calendar-due', value: p.end_date && formatDate(p.end_date), late: isLate.value },
     ...(p.renewal_reminder_date
       ? [{
           label: 'تذكير تجديد / مراجعة المشروع',
@@ -182,6 +185,7 @@ const facts = computed<Fact[]>(() => {
           chip: p.renewal_reminded_at ? 'تم إرسال الإشعار' : undefined,
         }]
       : []),
+    ...p.custom_values.map(v => ({ label: v.label, icon: 'tabler-forms', value: v.value })),
   ]
 })
 </script>
@@ -321,7 +325,7 @@ const facts = computed<Fact[]>(() => {
           <VDivider />
           <div class="pa-4">
             <div class="d-flex align-center justify-space-between gap-2 mb-1">
-              <h3 class="text-body-1 font-weight-bold">الوصف</h3>
+              <h3 class="text-body-1 font-weight-bold">{{ project.labels.description }}</h3>
               <VBtn
                 v-if="canEdit && !project.description"
                 variant="tonal"

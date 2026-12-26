@@ -3,6 +3,7 @@
 namespace App\Http\Requests;
 
 use App\Support\ClientForm;
+use App\Support\LeadForm;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\Rules\Password;
 
@@ -14,6 +15,12 @@ class StoreClientRequest extends BaseFormRequest
     public function authorize(): bool
     {
         return true;
+    }
+
+    /** صفحة «عميل محتمل» ترسل form=lead. @return class-string<ClientForm> */
+    private function formSettings(): string
+    {
+        return $this->input('form') === 'lead' ? LeadForm::class : ClientForm::class;
     }
 
     protected function prepareForValidation(): void
@@ -48,7 +55,7 @@ class StoreClientRequest extends BaseFormRequest
             $emailRules[] = Rule::unique('users', 'email')->whereNull('deleted_at');
         }
 
-        return ClientForm::rules([
+        return $this->formSettings()::rules([
             'branch_id' => ['nullable', 'exists:branches,id'],
             'project_names' => ['nullable', 'array', 'max:50'],
             'project_names.*' => ['string', 'max:150'],
@@ -101,7 +108,7 @@ class StoreClientRequest extends BaseFormRequest
             'status.in' => 'حالة العميل غير صحيحة',
             'website.url' => 'الموقع الإلكتروني غير صحيح',
             ...\App\Models\Client::CONTACT_MESSAGES,
-            ...ClientForm::messages($this->user()?->tenant_id),
+            ...$this->formSettings()::messages($this->user()?->tenant_id),
         ];
     }
 }

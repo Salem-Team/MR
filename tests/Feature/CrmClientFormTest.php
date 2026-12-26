@@ -10,6 +10,7 @@ use App\Models\Tenant;
 use App\Models\User;
 use App\Services\ClientWorkflowService;
 use App\Support\ClientForm;
+use App\Support\LeadForm;
 use Illuminate\Support\Facades\Cache;
 use PHPUnit\Framework\Attributes\Test;
 use Tests\TestCase;
@@ -187,5 +188,33 @@ class CrmClientFormTest extends TestCase
         $this->put("/leads/{$client->id}", ['unit_area' => '173+100', 'unit_type' => 'كوخ'] + self::CLIENT)->assertSessionHasNoErrors();
         $this->post('/leads', ['unit_area' => '1+1', 'unit_type' => 'كوخ'] + self::CLIENT)->assertSessionHasErrors(['unit_area', 'unit_type']);
         $this->post('/leads', self::CLIENT)->assertSessionHasNoErrors();
+    }
+
+    #[Test]
+    public function lead_form_follows_the_client_form_until_saved_then_is_independent(): void
+    {
+        $lead = '/system/settings/crm-lead-form';
+        $this->saveForm(['email' => ['required' => true]], ['c_a' => ['label' => 'أ']]);
+        $this->assertTrue(LeadForm::isRequired(auth()->user()->tenant_id, 'email'));
+
+        $this->get($lead)->assertOk()->assertInertia(fn ($p) => $p->where('slug', 'crm-lead')->where('title', 'فورم العميل المحتمل'));
+        $this->put($lead, $this->form(['unit_area' => ['required' => false, 'label' => 'المساحة']], ['c_lead' => ['label' => 'الحملة', 'required' => true]]))->assertSessionHasNoErrors();
+
+        // كل صفحة بفورمها، والحفظ بقواعده
+        $this->get('/leads?potential=1')->assertInertia(fn ($p) => $p->where('client_form.fields.6.label', 'المساحة'));
+        $this->get('/leads')->assertInertia(fn ($p) => $p->where('client_form.fields.6.label', 'مساحة الوحدة'));
+        $data = ['unit_area' => ''] + self::CLIENT;
+        $this->post('/leads', $data)->assertSessionHasErrors(['email', 'unit_area'])->assertSessionDoesntHaveErrors('custom_fields.c_lead');
+        $this->post('/leads', $data + ['form' => 'lead'])->assertSessionHasErrors('custom_fields.c_lead')->assertSessionDoesntHaveErrors(['email', 'unit_area']);
+        $this->post('/leads', $data + ['form' => 'lead', 'custom_fields' => ['c_lead' => 'صيف']])->assertSessionHasNoErrors();
+
+        // محتمل: يُعدّل بفورم الليد. بعد المعاينة: بفورم العميل، وقيم الليد تبقى ظاهرة
+        $client = Client::query()->sole();
+        $this->assertSame(LeadForm::class, ClientForm::for($client));
+        $this->put("/leads/{$client->id}", $data)->assertSessionHasErrors('custom_fields.c_lead')->assertSessionDoesntHaveErrors(['email', 'unit_area']);
+        $client->assignments()->create(['stage' => 'visit', 'user_id' => auth()->id(), 'tenant_id' => $client->tenant_id, 'assigned_at' => now()]);
+        $this->assertSame(ClientForm::class, ClientForm::for($client));
+        $this->put("/leads/{$client->id}", $data)->assertSessionHasErrors(['email', 'unit_area'])->assertSessionDoesntHaveErrors('custom_fields.c_lead');
+        $this->get("/leads/{$client->id}")->assertInertia(fn ($p) => $p->where('client.custom_values', [['label' => 'الحملة', 'value' => 'صيف']]));
     }
 }

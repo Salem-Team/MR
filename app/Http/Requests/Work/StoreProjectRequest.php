@@ -6,6 +6,7 @@ use App\Http\Requests\BaseFormRequest;
 use App\Models\Client;
 use App\Models\SystemSetting;
 use App\Rules\NoMacroOfficeDocument;
+use App\Support\ProjectForm;
 use Illuminate\Validation\Rule;
 
 class StoreProjectRequest extends BaseFormRequest
@@ -22,19 +23,14 @@ class StoreProjectRequest extends BaseFormRequest
     {
         $budgetInput = $this->input('budget');
         $budget = is_array($budgetInput) ? $budgetInput : [];
-        $canOptional = $this->user()?->can('work.projects.optional_honorarium') ?? false;
+        // الفارغ يصبح صفراً إلا لو كان إجبارياً، فيرفضه التحقق
+        $amount = fn (string $key) => blank($budget[$key] ?? null)
+            ? (ProjectForm::requiresMoney("budget.$key", $this->user()) ? null : 0.0)
+            : (float) $budget[$key];
+        $fees = $amount('fees');
+        $honorarium = $amount('honorarium');
 
-        $feesRaw = $budget['fees'] ?? null;
-        $fees = ($feesRaw === null || $feesRaw === '') ? 0.0 : (float) $feesRaw;
-
-        $honRaw = $budget['honorarium'] ?? null;
-        if ($honRaw === null || $honRaw === '') {
-            $honorarium = $canOptional ? 0.0 : null;
-        } else {
-            $honorarium = (float) $honRaw;
-        }
-
-        $total = $fees + (float) ($honorarium ?? 0);
+        $total = (float) $fees + (float) $honorarium;
 
         $merge = [
             'budget' => array_merge($budget, [
@@ -55,11 +51,6 @@ class StoreProjectRequest extends BaseFormRequest
      */
     public function rules(): array
     {
-        $canOptional = $this->user()?->can('work.projects.optional_honorarium') ?? false;
-        $honorariumRules = $canOptional
-            ? ['nullable', 'numeric', 'min:0']
-            : ['required', 'numeric', 'min:0'];
-
         $internalEmployeeRule = Rule::exists('users', 'id')->where(function ($query) {
             $query->whereNull('deleted_at')
                 ->where(function ($q) {
@@ -72,7 +63,7 @@ class StoreProjectRequest extends BaseFormRequest
             $this->filled('client_id') ? (int) $this->input('client_id') : null
         );
 
-        return [
+        $rules = ProjectForm::rules([
             'code' => ['nullable', 'string', $this->projectCodeUniqueRule($branchId)],
             'name' => 'required|string|max:255',
             'description' => 'nullable|string',
@@ -84,7 +75,7 @@ class StoreProjectRequest extends BaseFormRequest
             'end_date' => 'nullable|date|after:start_date',
             'budget' => 'nullable|array',
             'budget.fees' => 'nullable|numeric|min:0',
-            'budget.honorarium' => $honorariumRules,
+            'budget.honorarium' => 'nullable|numeric|min:0',
             'budget.total' => 'nullable|numeric|min:0',
             'currency' => 'nullable|string|max:3',
             'project_manager_id' => ['nullable', $internalEmployeeRule],
@@ -94,7 +85,18 @@ class StoreProjectRequest extends BaseFormRequest
             'attachments.*' => ['file', 'max:10240', 'mimes:pdf,jpg,jpeg,png,gif,webp,doc,docx,xls,xlsx', new NoMacroOfficeDocument],
             'renewal_reminder_date' => 'nullable|date',
             'renewal_note' => 'nullable|string|max:2000',
-        ];
+        ], $this->user()?->tenant_id);
+        foreach (['budget.fees', 'budget.honorarium'] as $key) {
+            $rules[$key][0] = ProjectForm::requiresMoney($key, $this->user()) ? 'required' : 'nullable';
+        }
+
+        return $rules;
+    }
+
+    /** @return array<string, string> */
+    public function messages(): array
+    {
+        return ProjectForm::messages($this->user()?->tenant_id);
     }
 
     private function projectCodeUniqueRule(?int $branchId): \Illuminate\Validation\Rules\Unique

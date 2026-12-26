@@ -356,8 +356,10 @@ class ClientWorkflowService
     /** بيانات مرحلة «البيانات» الناقصة؛ ما جعله الفورم اختيارياً أو مخفياً لا يوقف الرحلة. */
     public static function missingData(Client $c): bool
     {
+        $form = ClientForm::for($c);
+
         return collect(['name', 'phone', 'unit_type', 'unit_location'])
-            ->contains(fn ($key) => blank($c->{$key}) && ClientForm::isRequired($c->tenant_id, $key));
+            ->contains(fn ($key) => blank($c->{$key}) && $form::isRequired($c->tenant_id, $key));
     }
 
     public function assertCanComplete(Client $c, ClientAssignment $open): void
@@ -366,7 +368,7 @@ class ClientWorkflowService
 
         match ($open->stage) {
             'data' => (self::missingData($c) || ! $c->is_qualified)
-                && $fail('أكمل الاسم والموبايل و'.implode(' و', Arr::only(ClientForm::unitLabels($c->tenant_id), ['unit_type', 'unit_location'])).' وتأهيل العميل أولاً'),
+                && $fail('أكمل الاسم والموبايل و'.implode(' و', Arr::only(ClientForm::for($c)::unitLabels($c->tenant_id), ['unit_type', 'unit_location'])).' وتأهيل العميل أولاً'),
             'booking' => blank($open->meta['visit_at'] ?? null) && $fail('حدد تاريخ المعاينة أولاً'),
             'visit' => $this->assertVisit($c, $fail),
             'design2d' => ! $this->latestApproved($c, '2d') && $fail('لا يمكن إنهاء تصميم 2D قبل موافقة العميل على آخر نسخة منه'),

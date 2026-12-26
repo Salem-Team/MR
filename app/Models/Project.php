@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Models\Concerns\BelongsToTenant;
+use App\Models\Concerns\HasCustomFields;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
@@ -13,7 +14,7 @@ use Illuminate\Support\Facades\DB;
 
 class Project extends Model
 {
-    use BelongsToTenant, SoftDeletes;
+    use BelongsToTenant, HasCustomFields, SoftDeletes;
 
     protected $fillable = [
         'tenant_id',
@@ -38,6 +39,7 @@ class Project extends Model
         'renewal_note',
         /** يُحدَّث من السيرفر فقط (تذكير التجديد) */
         'renewal_reminded_at',
+        'custom_fields',
     ];
 
     protected $casts = [
@@ -49,7 +51,14 @@ class Project extends Model
         'consumed_budget_amount' => 'decimal:2',
         'progress' => 'integer',
         'hide_progress_from_client' => 'boolean',
+        'custom_fields' => 'array',
     ];
+
+    /** الحقول الإضافية معلومات داخلية: لا تصل حساب العميل. */
+    public function getHidden()
+    {
+        return auth()->user()?->isPortalClient() ? [...parent::getHidden(), 'custom_fields'] : parent::getHidden();
+    }
 
     protected static function booted(): void
     {

@@ -25,6 +25,7 @@ use App\Services\NotificationService;
 use App\Support\ClientForm;
 use App\Support\Exports\CsvExporter;
 use App\Support\Exports\StructuredListExportResponder;
+use App\Support\LeadForm;
 use App\Support\Pdf\PdfExportHelper;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
@@ -72,7 +73,7 @@ class ClientController extends Controller
         $data['can']['assign'] = $data['can']['edit'] && $this->mayReassign($request->user());
         $data['can']['helpers'] = $this->mayReassign($request->user());
         $data['areas'] = $this->clientService->areaOptions();
-        $data['client_form'] = ClientForm::get($request->user()->tenant_id);
+        $data['client_form'] = ($request->query('potential') === '1' ? LeadForm::class : ClientForm::class)::get($request->user()->tenant_id);
         // نفس قاعدة التوزيع عند الحفظ، ليظهر المودريتور محدداً في فورم العميل الجديد
         $data['default_assignee_id'] = app(ClientWorkflowService::class)
             ->assignee('data', new Client(['tenant_id' => $request->user()->tenant_id]))?->id;
@@ -431,8 +432,8 @@ class ClientController extends Controller
                 'unit_location' => $client->unit_location,
                 'unit_finishing' => $client->unit_finishing,
                 'unit_area' => $client->unit_area,
-                'unit_labels' => ClientForm::unitLabels($client->tenant_id),
-                'custom_values' => $user->isPortalClient() ? [] : ClientForm::customValues($client),
+                'unit_labels' => ClientForm::for($client)::unitLabels($client->tenant_id),
+                'custom_values' => $user->isPortalClient() ? [] : $this->customValues($client),
                 'needs_data' => ClientWorkflowService::missingData($client),
                 'project_names' => $client->project_names ?? [],
                 'follow_up_at' => $client->follow_up_at?->toIso8601String(),
@@ -496,6 +497,16 @@ class ClientController extends Controller
         ]);
     }
 
+    /** حقول الفورمين معاً: ما كُتب والعميل محتمل يبقى ظاهراً بعد تحوله لعميل، والعكس. */
+    private function customValues(Client $client): array
+    {
+        $form = ClientForm::for($client);
+        $other = $form === LeadForm::class ? ClientForm::class : LeadForm::class;
+
+        return collect([...$form::customValues($client), ...$other::customValues($client)])->unique('key')
+            ->map(fn (array $row) => \Illuminate\Support\Arr::except($row, 'key'))->values()->all();
+    }
+
     /** التعديل يتم في فورم العميل نفسه فوق صفحة العميل. */
     public function edit(Client $client): RedirectResponse
     {
@@ -515,6 +526,7 @@ class ClientController extends Controller
             // بتوقيت التطبيق لا UTC: الفورم يعيد إرسال الوقت بدون منطقة زمنية
             'client' => [...$client->toArray(), 'helper_ids' => $client->helperIds(), 'follow_up_at' => $client->follow_up_at?->toIso8601String()],
             'branches' => Branch::query()->select('id', 'name', 'code')->orderBy('name')->get(),
+            'client_form' => ClientForm::for($client)::get($user?->tenant_id),
             ...$this->leadStageFormData(),
             'branch_selection_locked' => $locked,
             'locked_branch_id' => $locked ? $user?->branch_id : null,
@@ -543,7 +555,6 @@ class ClientController extends Controller
         if ($request->user()?->shouldScopeQueriesToBranch()) {
             $validated['branch_id'] = $request->user()->branch_id;
         }
-
 
         $portalUpdated = false;
         $portalPasswordUpdated = false;
@@ -624,7 +635,6 @@ class ClientController extends Controller
     private function leadStageFormData(): array
     {
         return [
-            'client_form' => ClientForm::get(auth()->user()?->tenant_id),
             'lead_statuses' => LeadStatus::ordered(LeadStatus::query()->where('is_active', true)->with('subStatuses:id,lead_status_id,name')),
             'sales_users' => User::flagSales(User::query()->select('id', 'name')->orderBy('name')->limit(500)->get()),
             'crm_options' => [
