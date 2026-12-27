@@ -1125,14 +1125,17 @@ class ClientController extends Controller
     {
         $workflow = app(ClientWorkflowService::class);
         $m = $workflow->price3dRow($client)?->meta ?? [];
+        $quote = $client->priceQuotes()->whereNotNull('offer')->latest('id')->first(['id', 'total']);
+        // قبل تسجيل المبلغ يملأ إجمالي عرض 3D الحقل حتى لا يُكتب السعر مرتين
+        $amount = $m['price_amount'] ?? ((float) $quote?->total ?: null);
 
         return [
             'recorded' => isset($m['price_amount']),
             'paid' => ! empty($m['paid_at']),
-            'amount' => ! $user->isMoneyBlind() && isset($m['price_amount']) ? (float) $m['price_amount'] : null,
+            'amount' => ! $user->isMoneyBlind() && $amount !== null ? (float) $amount : null,
             'can_record' => $isOpen && empty($m['paid_at']) && $workflow->mayConfirmVisitFee($user),
             // عرض الـ3D هو عرض السعر الذي يحمل محتوى التصميم (offer)
-            'quote_id' => $user->hasPermission('finance.price_quotes.view') ? $client->priceQuotes()->whereNotNull('offer')->latest('id')->value('id') : null,
+            'quote_id' => $user->hasPermission('finance.price_quotes.view') ? $quote?->id : null,
             'can_create_quote' => $user->hasPermission('finance.price_quotes.create') && $user->canOffer3d(),
         ];
     }

@@ -24,6 +24,8 @@ const { smAndDown } = useDisplay()
 const dialogs = useDialogStore()
 const MAX_BULLETS = 7 // مساحة القائمة في صفحة البطاقة الواحدة
 const base = `/leads/${props.clientId}/inspection-card`
+// رابط جديد بعد كل تحميل أو حفظ، حتى لا يعرض المتصفح نسخة PDF قديمة
+const version = ref(0)
 
 // ما يحدده المهندس للزيارة أولاً، ثم البيانات المأخوذة من ملف العميل
 const sections = [
@@ -112,6 +114,7 @@ async function request(body?: Record<string, unknown>) {
     snapshot.value = JSON.stringify(payload.value)
     fee.value = data.fee
     canEdit.value = data.can_edit
+    version.value = Date.now()
 
     return true
   }
@@ -247,10 +250,10 @@ async function save(generate: boolean) {
             عندك تعديلات غير محفوظة. احفظها الأول عشان تظهر في المعاينة وملف PDF.
           </p>
           <div class="inspection-actions">
-            <VBtn :href="`${base}/pdf`" target="_blank" rel="noopener" variant="text" prepend-icon="tabler-eye" :disabled="!loaded || dirty">
+            <VBtn :href="`${base}/pdf?v=${version}`" target="_blank" rel="noopener" variant="text" prepend-icon="tabler-eye" :disabled="!loaded || dirty">
               عرض البطاقة
             </VBtn>
-            <VBtn :href="`${base}/pdf?download=1`" variant="text" prepend-icon="tabler-download" :disabled="!loaded || dirty">
+            <VBtn :href="`${base}/pdf?download=1&v=${version}`" variant="text" prepend-icon="tabler-download" :disabled="!loaded || dirty">
               تنزيل PDF
             </VBtn>
             <template v-if="canEdit">

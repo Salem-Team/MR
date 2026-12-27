@@ -72,6 +72,11 @@ class ClientThreeDStagesTest extends TestCase
         $this->actingAs($acc, 'web');
         $complete('price3d')->assertJsonValidationErrors('stage');
         $record(0)->assertJsonValidationErrors('amount');
+        // عرض 3D المحفوظ قبل تسجيل المبلغ يملأ الحقل بإجماليه
+        $early = \App\Models\Finance\PriceQuote::create(['tenant_id' => $this->tenant, 'client_id' => $c->id, 'client_name' => $c->name, 'items' => [], 'subtotal' => 900, 'total' => 900, 'quote_date' => now(), 'status' => 'draft', 'offer' => ['subtitle' => 'x'], 'created_by' => $acc->id]);
+        $price = $this->props($c)['workflow']['price3d'];
+        $this->assertSame([false, 900.0], [$price['recorded'], (float) $price['amount']]);
+        $early->forceDelete();
         $record(900)->assertRedirect();
         $complete('price3d')->assertJsonValidationErrors('stage');
         $pay(800)->assertJsonValidationErrors('amount');

@@ -57,9 +57,13 @@ class InspectionCardController extends Controller
         abort_if($bytes === null, 503, 'تعذّر إنشاء ملف PDF');
         $filename = 'بطاقة_معاينة_'.$client->id.'.pdf';
 
-        return $request->boolean('download')
+        $response = $request->boolean('download')
             ? PdfExportHelper::pdfDownloadResponse($bytes, $filename)
             : response($bytes, 200, ['Content-Type' => 'application/pdf', 'Content-Disposition' => 'inline; filename="inspection-card-'.$client->id.'.pdf"']);
+        // البطاقة تتغير مع كل حفظ
+        $response->headers->set('Cache-Control', 'private, no-store');
+
+        return $response;
     }
 
     private function payload(Request $request, Client $client): array
