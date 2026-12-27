@@ -50,6 +50,7 @@ class LedgerSyncTest extends FinanceAuditTestCase
     #[Test]
     public function editing_paying_and_rejecting_an_expense_reaches_the_ledger(): void
     {
+        $this->fundCash();
         $this->post(route('finance.expenses.store'), $this->expense())->assertSessionHasNoErrors();
         $expense = Expense::latest('id')->first();
         $this->assertSame(100.0, $this->balance('5200'));
@@ -72,6 +73,7 @@ class LedgerSyncTest extends FinanceAuditTestCase
     #[Test]
     public function expense_created_as_paid_is_posted_and_closed_period_saves_nothing(): void
     {
+        $this->fundCash();
         $this->post(route('finance.expenses.store'), $this->expense(['status' => 'paid', 'amount' => 250]))->assertSessionHasNoErrors();
         $this->assertSame(250.0, $this->balance('5200'));
 
@@ -105,6 +107,7 @@ class LedgerSyncTest extends FinanceAuditTestCase
     #[Test]
     public function reversing_an_entry_posts_it_once(): void
     {
+        $this->fundCash();
         $this->post(route('finance.expenses.store'), $this->expense());
         $entry = JournalEntry::where('reference_type', 'expense')->sole();
 
@@ -122,6 +125,7 @@ class LedgerSyncTest extends FinanceAuditTestCase
     #[Test]
     public function editing_an_approved_custody_amount_reaches_the_ledger_and_settlement_return(): void
     {
+        $this->fundCash();
         $custody = Custody::create([
             'tenant_id' => $this->tenant, 'employee_id' => $this->admin->id, 'amount' => 1000,
             'status' => Custody::STATUS_APPROVED, 'given_at' => now(), 'created_by' => $this->admin->id,
@@ -145,6 +149,7 @@ class LedgerSyncTest extends FinanceAuditTestCase
     #[Test]
     public function approving_an_expense_needs_its_own_permission(): void
     {
+        $this->fundCash();
         $base = ['finance.dashboard.view', 'finance.expenses.view', 'finance.expenses.create', 'finance.expenses.edit'];
         $approved = Expense::create($this->expense(['tenant_id' => $this->tenant]));
 

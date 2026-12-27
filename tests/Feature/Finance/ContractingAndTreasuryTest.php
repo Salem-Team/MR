@@ -9,6 +9,7 @@ use App\Models\Finance\BankInstrumentMovement;
 use App\Models\Finance\CashTransfer;
 use App\Models\Finance\ChartOfAccount;
 use App\Models\Finance\Cheque;
+use App\Models\Finance\Expense;
 use App\Models\Finance\FiscalPeriod;
 use App\Models\Finance\Invoice;
 use App\Models\Finance\JournalEntry;
@@ -171,6 +172,7 @@ class ContractingAndTreasuryTest extends TestCase
     #[Test]
     public function a_subcontractor_claim_is_a_payable_that_carries_quantities_forward(): void
     {
+        $this->fundCash();
         $this->post(route('finance.supplier-payments.store', $this->contractor), ['amount' => 200, 'payment_date' => now()->toDateString(), 'payment_method' => 'cash', 'is_advance' => true])->assertSessionHasNoErrors();
         $claim = $this->claim('subcontractor', ['advance_deduction' => 200]);
         $this->approve($claim)->assertSessionHasNoErrors();
@@ -296,24 +298,64 @@ class ContractingAndTreasuryTest extends TestCase
         ]);
         $count = fn () => CashTransfer::count();
 
-        $move(null, $cash, 1)->assertSessionHasErrors('error'); // النقدية الرئيسية فارغة
-        $move($cash, $this->bank->id, 100.01)->assertSessionHasErrors('error');
+        $move(null, $cash, 1)->assertSessionHasErrors('ledger'); // النقدية الرئيسية فارغة
+        $move($cash, $this->bank->id, 100.01)->assertSessionHasErrors('ledger');
         $this->assertSame(0, $count());
         $move($cash, $this->bank->id, 60)->assertSessionHasNoErrors();
         // بتاريخ سابق كان الرصيد 100، لكن الصرف اللاحق يترك 40 فقط
-        $move($cash, $this->bank->id, 50, 1)->assertSessionHasErrors('error');
+        $move($cash, $this->bank->id, 50, 1)->assertSessionHasErrors('ledger');
         $move($cash, $this->bank->id, 40, 1)->assertSessionHasNoErrors();
         // البنك قد يكون على المكشوف؛ وما دخل اليوم لا يُصرف بتاريخ أمس (رصيد آخر أمس 60)
         $move($this->bank->id, $cash, 500)->assertSessionHasNoErrors();
         $in = CashTransfer::latest('id')->first();
-        $move($cash, $this->bank->id, 61, 1)->assertSessionHasErrors('error');
+        $move($cash, $this->bank->id, 61, 1)->assertSessionHasErrors('ledger');
         $move($cash, $this->bank->id, 450)->assertSessionHasNoErrors();
         $out = CashTransfer::latest('id')->first();
         // حذف الوارد بعد صرفه يكشف الخزينة؛ يُحذف المنصرف أولاً
-        $this->delete(route('finance.treasury.transfers.destroy', $in))->assertSessionHasErrors('error');
+        $this->delete(route('finance.treasury.transfers.destroy', $in))->assertSessionHasErrors('ledger');
         $this->delete(route('finance.treasury.transfers.destroy', $out))->assertSessionHasNoErrors();
         $this->delete(route('finance.treasury.transfers.destroy', $in))->assertSessionHasNoErrors();
         $this->assertSame(2, $count());
+    }
+
+    #[Test]
+    public function cash_payments_and_expenses_never_take_cash_below_zero(): void
+    {
+        $this->fundCash(100);
+        $day = fn (int $ago) => now()->subDays($ago)->toDateString();
+        $pay = fn (float $amount, array $x = []) => $this->post(route('finance.supplier-payments.store', $this->contractor), $x + ['amount' => $amount, 'payment_date' => $day(0), 'payment_method' => 'cash']);
+        $expense = fn (float $amount, int $ago = 0) => ['title' => 'مصروف', 'category' => 'other', 'description' => 'مصروف', 'amount' => $amount, 'currency' => 'EGP', 'expense_date' => $day($ago), 'payment_method' => 'cash', 'status' => 'approved'];
+
+        $pay(100.01)->assertSessionHasErrors('amount');
+        $this->assertSame([0, 0], [SupplierPayment::count(), JournalEntry::count()]);
+        $this->post(route('finance.expenses.store'), $expense(101))->assertSessionHasErrors('ledger');
+        $this->assertSame(0, Expense::count());
+
+        // مصروف قديم: تعديله لا يُحسب صرفاً مرتين
+        $this->post(route('finance.expenses.store'), $expense(80, 1))->assertSessionHasNoErrors();
+        $row = Expense::sole();
+        $row->update(['amount' => 90]);
+        $this->assertSame([-90.0], $this->balances('1100'));
+        $this->assertThrows(fn () => $row->update(['amount' => 101]), \Illuminate\Validation\ValidationException::class);
+        $pay(11)->assertSessionHasErrors('amount');
+        // الرحلة: القيد مع الحفظ لا في الطابور، فالرفض يصل للمستخدم ويوقف الحفظ
+        $trip = (new \App\Models\Trip)->forceFill(['id' => 1, 'tenant_id' => $this->tenant, 'trip_name' => 'رحلة', 'trip_date' => $day(0), 'cost' => 11, 'payment_method' => 'cash']);
+        $this->assertThrows(fn () => event(new \App\Events\Transport\TripCreated($trip)), \Illuminate\Validation\ValidationException::class, 'لا يكفي');
+        $this->assertNotInstanceOf(\Illuminate\Contracts\Queue\ShouldQueue::class, app(\App\Listeners\Transport\CreateTripEntry::class));
+        $pay(10)->assertSessionHasNoErrors();
+
+        // البنك على المكشوف، والقيد اليدوي للمحاسب: مسموحان
+        $pay(500, ['payment_method' => 'bank_transfer', 'bank_account_id' => $this->bank->id])->assertSessionHasNoErrors();
+        $this->assertSame([-100.0, -500.0], $this->balances('1100', '1110'));
+        $id = fn (string $code) => ChartOfAccount::where('account_code', $code)->value('id');
+        $this->post(route('finance.journal-entries.store'), ['entry_date' => $day(0), 'description' => 'تصحيح', 'lines' => [
+            ['account_id' => $id('5200'), 'debit_amount' => 5, 'credit_amount' => 0], ['account_id' => $id('1100'), 'debit_amount' => 0, 'credit_amount' => 5],
+        ]])->assertSessionHasNoErrors();
+        $entry = JournalEntry::latest('id')->first();
+        if ($entry->status !== 'posted') {
+            $this->post(route('finance.journal-entries.post', $entry))->assertSessionHasNoErrors();
+        }
+        $this->assertSame([-105.0], $this->balances('1100'));
     }
 
     #[Test]

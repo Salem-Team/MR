@@ -96,6 +96,7 @@ class PlatformTenant extends Model
                 'secondary_color' => self::panelColor($this->secondary_color),
                 'accent_color' => $this->accent_color,
                 'panel_color' => self::panelColor($this->secondary_color),
+                'highlight_color' => $this->accent_color, // مع panel_color: للشركات فقط، وبدونهما تبقى ألوان MR
                 'primary_hover' => self::darken($this->primary_color, 0.8),
                 'mobile_splash_color' => $this->primary_color,
                 'theme_color_light' => $this->primary_color,

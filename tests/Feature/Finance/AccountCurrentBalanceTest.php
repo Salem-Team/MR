@@ -11,6 +11,7 @@ class AccountCurrentBalanceTest extends FinanceAuditTestCase
 {
     public function test_posting_and_reversal_keep_current_balance_and_recompute_is_idempotent(): void
     {
+        $this->fundCash();
         $expense = Expense::create([
             'category' => 'other', 'description' => 'مصروف', 'amount' => 80, 'currency' => 'EGP', 'payment_method' => 'cash',
             'status' => 'approved', 'expense_date' => now(), 'tenant_id' => $this->tenant,

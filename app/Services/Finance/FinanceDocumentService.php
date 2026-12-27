@@ -2,7 +2,6 @@
 
 namespace App\Services\Finance;
 
-use App\Models\Finance\BankAccount;
 use App\Models\Finance\BankInstrument;
 use App\Models\Finance\BankInstrumentMovement;
 use App\Models\Finance\CashTransfer;
@@ -11,7 +10,6 @@ use App\Models\Finance\Cheque;
 use App\Models\Finance\CostCenter;
 use App\Models\Finance\FiscalPeriod;
 use App\Models\Finance\Invoice;
-use App\Models\Finance\JournalEntryLine;
 use App\Models\Finance\Liability;
 use App\Models\Finance\LiabilityPayment;
 use App\Models\Finance\Payment;
@@ -19,7 +17,6 @@ use App\Models\Finance\ProgressClaim;
 use App\Models\Finance\SupplierInvoice;
 use App\Models\SupplierPayment;
 use App\Models\SupplyOrder;
-use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
@@ -336,27 +333,6 @@ class FinanceDocumentService extends InventoryPostingService
         return $this->resolveDefaultCashAccount($this->resolveFinanceTenantId());
     }
 
-    /** النقدية لا تنزل تحت الصفر: أقل رصيد من تاريخ الحركة فصاعداً يجب أن يغطي المبلغ. البنك مستثنى لأنه قد يكون على المكشوف. */
-    private function ensureCash(ChartOfAccount $account, float $amount, mixed $date): void
-    {
-        ChartOfAccount::whereKey($account->id)->lockForUpdate()->first(); // تحويلان متزامنان لا يصرفان نفس الرصيد
-        $date = Carbon::parse($date)->toDateString();
-        $banks = BankAccount::withoutGlobalScope('finance_branch')->where('account_id', $account->id)->where('status', '!=', 'closed')->pluck('opening_balance');
-        $balance = (float) $account->opening_balance ?: ($banks->count() === 1 ? (float) $banks[0] : 0.0);
-        $days = JournalEntryLine::query()->join('journal_entries as e', 'e.id', '=', 'journal_entry_lines.journal_entry_id')
-            ->where('journal_entry_lines.account_id', $account->id)->where('e.status', 'posted')
-            ->groupBy('e.entry_date')->orderBy('e.entry_date')
-            ->selectRaw('e.entry_date as day, SUM(journal_entry_lines.debit_amount - journal_entry_lines.credit_amount) as net')->toBase()->get();
-        $before = $days->filter(fn ($d) => substr((string) $d->day, 0, 10) <= $date);
-        $lowest = $balance += (float) $before->sum('net');
-        foreach ($days->slice($before->count()) as $day) {
-            $lowest = min($lowest, $balance += (float) $day->net);
-        }
-        if ($amount > round($lowest, 2) + 0.001) {
-            $this->fail("رصيد «{$account->account_name}» لا يكفي: المتاح ".number_format(max($lowest, 0), 2).' من تاريخ '.$date);
-        }
-    }
-
     public function transfer(array $data): CashTransfer
     {
         return $this->atomic(function () use ($data) {
@@ -370,9 +346,6 @@ class FinanceDocumentService extends InventoryPostingService
             if (($transfer->from?->currency ?? 'EGP') !== ($transfer->to?->currency ?? 'EGP')) {
                 $this->fail('التحويل بين حسابين بعملتين مختلفتين غير مدعوم؛ سجّله بقيد يومية');
             }
-            if (($transfer->from?->kind ?? 'cash') === 'cash') {
-                $this->ensureCash($from, $transfer->amount, $transfer->transfer_date);
-            }
             $this->entry('cash_transfer', $transfer->id, $transfer->tenant_id, $transfer->transfer_date, "{$transfer->type_label} من {$from->account_name} إلى {$to->account_name}", [
                 [$to, $transfer->amount], [$from, -$transfer->amount],
             ]);
@@ -384,12 +357,10 @@ class FinanceDocumentService extends InventoryPostingService
     public function deleteTransfer(CashTransfer $transfer): void
     {
         $this->atomic(function () use ($transfer) {
-            // العكس بتاريخ اليوم يسحب المبلغ من المستلم
-            if (($transfer->to?->kind ?? 'cash') === 'cash') {
-                foreach ($this->liveEntries('cash_transfer', $transfer->id) as $entry) {
-                    $line = $entry->lines()->where('debit_amount', '>', 0)->first();
-                    $this->ensureCash($line->account, (float) $line->debit_amount, now());
-                }
+            // الحذف يسحب المبلغ من المستلم
+            foreach ($this->liveEntries('cash_transfer', $transfer->id) as $entry) {
+                $line = $entry->lines()->where('debit_amount', '>', 0)->first();
+                $this->ensureCash($line->account, (float) $line->debit_amount, $transfer->transfer_date);
             }
             $this->reverseLive('cash_transfer', $transfer->id);
             $transfer->delete();

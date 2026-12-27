@@ -25,6 +25,7 @@ class AccountAnalysisTest extends TestCase
         parent::setUp();
         $this->seed(\Database\Seeders\RolesAndPermissionsSeeder::class);
         $this->seed(\Database\Seeders\ChartOfAccountsSeeder::class);
+        $this->fundCash();
         Cache::forget('app_permission_slugs');
         $tenant = Tenant::query()->value('id');
         ChartOfAccount::query()->withoutGlobalScopes()->update(['tenant_id' => $tenant]);

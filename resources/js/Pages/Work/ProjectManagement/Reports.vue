@@ -10,6 +10,7 @@ import PmPager from '@/components/work/PmPager.vue'
 import PmRowActions from '@/components/work/PmRowActions.vue'
 import PmTableToolbar from '@/components/work/PmTableToolbar.vue'
 import { PROJECT_STATUS, TASK_STATUS, formatAmount, formatNumber, openRow } from '@/components/work/projectStatus'
+import { brandPalette } from '@/utils/brandContrast'
 import { formatDate } from '@/utils/date'
 
 const props = defineProps<{
@@ -24,6 +25,7 @@ const props = defineProps<{
 }>()
 
 const theme = useTheme()
+const palette = computed(() => brandPalette(theme.current.value.dark))
 const colors = computed(() => theme.current.value.colors as Record<string, string>)
 const f = reactive({ ...props.filters })
 const statusItems = [{ title: 'كل الحالات', value: '' }, ...Object.entries(PROJECT_STATUS).map(([value, s]) => ({ title: s.title, value }))]
@@ -51,7 +53,7 @@ const statusSeries = computed(() => statusKeys.value.map(k => props.progress.fil
 
 // أعداد صغيرة: علامة لكل رقم صحيح، وإلا تتكرر 0,0,1,1
 const resourceOptions = computed(() => {
-  const o = bar((props.resources || []).map(r => r.name), ['#c9a24b'])
+  const o = bar((props.resources || []).map(r => r.name), [palette.value[1]])
 
   return { ...o, xaxis: { ...o.xaxis, tickAmount: Math.min(5, Math.max(1, ...(props.resources || []).map(r => r.count))) } }
 })
@@ -130,14 +132,13 @@ const ranges = computed(() => RANGES.map(([label], i) => ({ label, value: rangeC
 const bars = computed(() => props.monthly?.map(m => ({ label: monthLabel(m.month), value: m.count })) ?? ranges.value)
 const barSize = (value: number, all: { value: number }[]) => ({ height: `${Math.max(4, value / Math.max(1, ...all.map(b => b.value)) * 100)}%` })
 
-const DONUT = ['var(--inv-ink)', '#c9a24b', '#8a8a8a', '#e0b96a', '#c4c4c4']
 const donutStyle = computed(() => {
   let acc = 0
   const parts = statusSeries.value.map((count, i) => {
     const from = acc
     acc += count / props.progress.length * 100
 
-    return `${DONUT[i]} ${from}% ${acc}%`
+    return `${palette.value[i]} ${from}% ${acc}%`
   })
 
   return { background: parts.length ? `conic-gradient(${parts.join(',')})` : 'var(--inv-border)' }
@@ -235,7 +236,7 @@ function filterStatus(status: string) {
             <ul class="inv-legend">
               <li v-for="(k, i) in statusKeys" :key="k">
                 <button type="button" :aria-pressed="f.status === k" @click="filterStatus(k)">
-                  <span class="inv-legend__dot" :style="{ background: DONUT[i] }" />
+                  <span class="inv-legend__dot" :style="{ background: palette[i] }" />
                   <span class="inv-legend__name">{{ PROJECT_STATUS[k].title }}</span>
                   <span class="inv-legend__pct">{{ statusSeries[i] }}</span>
                 </button>
@@ -359,7 +360,7 @@ function filterStatus(status: string) {
     <div v-else-if="tab === 'costs'" class="inv-card">
       <h2 class="inv-card__title">{{ showEstimate ? 'التكلفة: التقديرية والفعلي (أعلى 8 مشاريع)' : 'التكلفة الفعلية (أعلى 8 مشاريع)' }}</h2>
       <div v-if="topCosts.length" dir="ltr">
-        <VueApexCharts type="bar" :height="barHeight(topCosts.length, 56)" :options="bar(topCosts.map(c => (c.currency ? `${c.name} (${c.currency})` : c.name)), ['#8a8a8a', '#c9a24b'])" :series="costSeries" />
+        <VueApexCharts type="bar" :height="barHeight(topCosts.length, 56)" :options="bar(topCosts.map(c => (c.currency ? `${c.name} (${c.currency})` : c.name)), [palette[4], palette[1]])" :series="costSeries" />
       </div>
       <DsEmptyState v-else icon="tabler-report-money" title="لا توجد تكاليف مسجلة" description="تظهر بعد تسجيل مصروفات أو تكلفة تقديرية للمشاريع." />
     </div>

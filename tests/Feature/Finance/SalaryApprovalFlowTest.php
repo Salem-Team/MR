@@ -9,6 +9,7 @@ class SalaryApprovalFlowTest extends FinanceAuditTestCase
 {
     public function test_salary_is_approved_then_paid_and_cannot_skip_approval(): void
     {
+        $this->fundCash();
         $salary = Salary::create([
             'tenant_id' => $this->tenant, 'user_id' => $this->admin->id, 'year' => now()->year, 'month' => now()->month,
             'base_salary' => 1000, 'status' => 'pending', 'processed_by' => $this->admin->id,

@@ -179,6 +179,7 @@ class FinanceBranchTest extends FinanceAuditTestCase
     #[Test]
     public function locked_user_cannot_save_any_document_on_another_branch(): void
     {
+        $this->fundCash();
         $make = fn (int $n) => Invoice::create([
             'tenant_id' => $this->tenant, 'client_id' => $this->b[$n]['client']->id, 'client_name' => "عميل $n", 'invoice_date' => now(), 'due_date' => now(),
             'subtotal' => 100, 'total' => 100, 'currency' => 'EGP', 'status' => 'sent', 'created_by' => $this->admin->id,
@@ -233,6 +234,7 @@ class FinanceBranchTest extends FinanceAuditTestCase
     #[Test]
     public function supplier_payment_and_liability_carry_their_cost_center(): void
     {
+        $this->fundCash();
         $supplier = Supplier::create(['tenant_id' => $this->tenant, 'name' => 'مورد']);
         $center = CostCenter::idForProject($this->b[2]['project']->id);
         $this->post(route('finance.supplier-payments.store', $supplier), [

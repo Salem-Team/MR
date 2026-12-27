@@ -45,6 +45,7 @@ declare global {
   const avatarText: typeof import('./resources/js/@core/utils/formatters')['avatarText']
   const betweenValidator: typeof import('./resources/js/@core/utils/validators')['betweenValidator']
   const branchColorVars: typeof import('./resources/js/utils/branchColors')['branchColorVars']
+  const brandPalette: typeof import('./resources/js/utils/brandContrast')['brandPalette']
   const brandingDisplayName: typeof import('./resources/js/composables/useBranding')['brandingDisplayName']
   const browserHasLocalPushSubscription: typeof import('./resources/js/utils/webPush')['browserHasLocalPushSubscription']
   const buildExportQueryString: typeof import('./resources/js/utils/listExport')['buildExportQueryString']
@@ -600,6 +601,7 @@ declare module 'vue' {
     readonly avatarText: UnwrapRef<typeof import('./resources/js/@core/utils/formatters')['avatarText']>
     readonly betweenValidator: UnwrapRef<typeof import('./resources/js/@core/utils/validators')['betweenValidator']>
     readonly branchColorVars: UnwrapRef<typeof import('./resources/js/utils/branchColors')['branchColorVars']>
+    readonly brandPalette: UnwrapRef<typeof import('./resources/js/utils/brandContrast')['brandPalette']>
     readonly brandingDisplayName: UnwrapRef<typeof import('./resources/js/composables/useBranding')['brandingDisplayName']>
     readonly browserHasLocalPushSubscription: UnwrapRef<typeof import('./resources/js/utils/webPush')['browserHasLocalPushSubscription']>
     readonly buildExportQueryString: UnwrapRef<typeof import('./resources/js/utils/listExport')['buildExportQueryString']>

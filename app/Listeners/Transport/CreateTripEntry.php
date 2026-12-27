@@ -5,13 +5,10 @@ namespace App\Listeners\Transport;
 use App\Events\Transport\TripCreated;
 use App\Services\Finance\JournalEntryService;
 use App\Services\Finance\LedgerGuard;
-use Illuminate\Contracts\Queue\ShouldQueue;
-use Illuminate\Queue\InteractsWithQueue;
 
-class CreateTripEntry implements ShouldQueue
+/** مع حفظ الرحلة لا في الطابور: تعذّر القيد (نقدية لا تكفي) يوقف الحفظ برسالة بدل رحلة بلا قيد. */
+class CreateTripEntry
 {
-    use InteractsWithQueue;
-
     protected JournalEntryService $journalEntryService;
 
     /**

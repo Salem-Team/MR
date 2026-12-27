@@ -22,6 +22,7 @@ class FinanceShowPagesTest extends FinanceAuditTestCase
 
     public function test_expense_and_journal_show_accounting_dimensions(): void
     {
+        $this->fundCash();
         $center = CostCenter::create(['tenant_id' => $this->tenant, 'code' => 'CC1', 'name' => 'مركز أ']);
         $expense = Expense::create([
             'category' => 'other', 'description' => 'مصروف', 'amount' => 20, 'currency' => 'EGP', 'payment_method' => 'cash',

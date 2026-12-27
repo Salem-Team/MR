@@ -18,6 +18,7 @@ class CustodyExpenseApprovalTest extends FinanceAuditTestCase
     #[Test]
     public function expense_waits_for_approval_and_settlement_returns_the_leftover(): void
     {
+        $this->fundCash();
         foreach ([['1100', 'assets'], ['1300', 'assets'], ['5200', 'expenses']] as [$code, $type]) {
             ChartOfAccount::firstOrCreate(['account_code' => $code], ['account_name' => $code, 'account_type' => $type, 'is_active' => true]);
         }

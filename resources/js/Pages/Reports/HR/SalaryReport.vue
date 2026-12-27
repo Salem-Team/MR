@@ -1,9 +1,11 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
+import { useTheme } from 'vuetify'
 import { Head, router } from '@inertiajs/vue3'
 import PeriodFilter from '@/components/PeriodFilter.vue'
 import DsEmptyState from '@/components/ds/DsEmptyState.vue'
 import PmTableToolbar from '@/components/work/PmTableToolbar.vue'
+import { brandPalette } from '@/utils/brandContrast'
 
 const props = defineProps<{
   data: {
@@ -64,7 +66,8 @@ const byNet = computed(() => [...props.data.by_department].sort((a, b) => b.tota
 const monthLabel = (m: string) => new Date(`${m}-01T00:00:00`).toLocaleDateString('ar-EG', { month: 'long' })
 const maxMonth = computed(() => Math.max(1, ...props.data.monthly.map(m => m.total)))
 
-const COLORS = ['var(--inv-ink)', '#c9a24b', '#8a8a8a', '#e0b96a', '#c4c4c4']
+const theme = useTheme()
+const palette = computed(() => brandPalette(theme.current.value.dark))
 // أعلى 4 أقسام والباقي «أخرى»
 const slices = computed(() => {
   const rows = byNet.value.map(d => ({ name: d.department_name, total: Number(d.total_net) })).filter(d => d.total > 0)
@@ -81,7 +84,7 @@ const donutStyle = computed(() => {
     const from = acc
     acc += d.total / slicesTotal.value * 100
 
-    return `${COLORS[i]} ${from}% ${acc}%`
+    return `${palette.value[i]} ${from}% ${acc}%`
   })
 
   return { background: parts.length ? `conic-gradient(${parts.join(',')})` : 'var(--inv-border)' }
@@ -172,7 +175,7 @@ const headers = [
             <ul class="inv-legend">
               <li v-for="(d, i) in slices" :key="d.name">
                 <div class="d-flex align-center gap-2 py-1">
-                  <span class="inv-legend__dot" :style="{ background: COLORS[i] }" />
+                  <span class="inv-legend__dot" :style="{ background: palette[i] }" />
                   <span class="inv-legend__name">{{ d.name }}</span>
                   <span class="inv-legend__pct">{{ pct(d.total) }}%</span>
                 </div>

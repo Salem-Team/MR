@@ -94,6 +94,7 @@ class ReportClassificationTest extends FinanceAuditTestCase
     #[Test]
     public function project_profitability_counts_custody_salaries_and_materials_once(): void
     {
+        $this->fundCash();
         $project = Project::create(['tenant_id' => $this->tenant, 'name' => 'برج', 'code' => 'PRJ-R-1', 'start_date' => now()]);
         $center = CostCenter::idForProject($project->id);
         $this->assertNotNull($center);

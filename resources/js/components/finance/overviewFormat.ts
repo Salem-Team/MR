@@ -1,14 +1,14 @@
-/** تنسيق الأرقام في صفحتي «نظرة عامة». */
-export const formatNumber = (value: number) => new Intl.NumberFormat('ar-EG', { maximumFractionDigits: 0 }).format(value)
+/** تنسيق الأرقام في صفحتي «نظرة عامة»: أرقام 0-9 كباقي النظام (الصفر العربي يظهر كنقطة). */
+export const formatNumber = (value: number) => new Intl.NumberFormat('ar-EG-u-nu-latn', { maximumFractionDigits: 0 }).format(value)
 
-export const formatCompact = (value: number) => new Intl.NumberFormat('ar-EG', { notation: 'compact', maximumFractionDigits: 1 }).format(value)
+export const formatCompact = (value: number) => new Intl.NumberFormat('ar-EG-u-nu-latn', { notation: 'compact', maximumFractionDigits: 1 }).format(value)
 
 export function formatMoney(value: number, currency = 'EGP') {
-  return new Intl.NumberFormat('ar-EG', { style: 'currency', currency, maximumFractionDigits: 0 }).format(value)
+  return new Intl.NumberFormat('ar-EG-u-nu-latn', { style: 'currency', currency, maximumFractionDigits: 0 }).format(value)
 }
 
 export function formatDay(value: string) {
-  return new Intl.DateTimeFormat('ar-EG', { day: 'numeric', month: 'long', year: 'numeric' }).format(new Date(`${value}T00:00:00`))
+  return new Intl.DateTimeFormat('ar-EG-u-nu-latn', { day: 'numeric', month: 'long', year: 'numeric' }).format(new Date(`${value}T00:00:00`))
 }
 
 /** مبلغ بقرشين للجداول المالية. */

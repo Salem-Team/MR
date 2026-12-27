@@ -424,7 +424,7 @@ const bankTotals = computed(() => {
             >
               <div class="d-flex justify-space-between gap-2 text-body-2 mb-1">
                 <span>{{ budget.name }}</span>
-                <span class="font-weight-medium">{{ budget.percent.toLocaleString('ar-EG') }}٪</span>
+                <span class="font-weight-medium">{{ budget.percent }}%</span>
               </div>
               <VProgressLinear
                 :model-value="budget.percent"

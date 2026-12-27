@@ -4,6 +4,7 @@ import { useTheme } from 'vuetify'
 import VueApexCharts from 'vue3-apexcharts'
 import { formatMoney } from './overviewFormat'
 import DsEmptyState from '@/components/ds/DsEmptyState.vue'
+import { brandPalette } from '@/utils/brandContrast'
 
 /** توزيع جزء من كل: أكبر خمسة بنود والباقي «أخرى». القيم غير الموجبة لا تُرسم. */
 const props = defineProps<{
@@ -22,9 +23,7 @@ const slices = computed(() => {
   return rest ? [...rows.slice(0, 5), { name: 'أخرى', amount: rest }] : rows
 })
 
-const colors = computed(() => theme.current.value.dark
-  ? ['#338ced', '#e76624', '#00a888', '#d28e05', '#e24d8b', '#0aac23']
-  : ['#257de0', '#f47230', '#00b894', '#f2a600', '#ee7fac', '#008a17'])
+const colors = computed(() => brandPalette(theme.current.value.dark))
 
 const options = computed(() => ({
   chart: { type: 'donut', fontFamily: 'inherit', animations: { enabled: false } },

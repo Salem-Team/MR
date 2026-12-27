@@ -1,10 +1,12 @@
 <script setup lang="ts">
 import { Head, router } from '@inertiajs/vue3'
 import { computed, ref } from 'vue'
+import { useTheme } from 'vuetify'
 import AppPageHeader from '@/components/AppPageHeader.vue'
 import PeriodFilter from '@/components/PeriodFilter.vue'
 import OverviewColumnChart from '@/components/finance/OverviewColumnChart.vue'
-import { formatDay, formatMoney, formatNumber } from '@/components/finance/overviewFormat'
+import { formatCompact, formatDay, formatMoney, formatNumber } from '@/components/finance/overviewFormat'
+import { brandPalette } from '@/utils/brandContrast'
 
 interface Figure { value: number; previous: number }
 type Aging = Record<'current' | '31_60' | '61_90' | 'over_90', number>
@@ -48,7 +50,8 @@ const RANGES = [{ value: 'month', title: 'هذا الشهر' }, { value: 'quarte
 
 const buckets = ['current', '31_60', '61_90', 'over_90'] as const
 const BUCKET_TITLES = ['حتى 30 يوماً', '31–60', '61–90', 'أكثر من 90']
-const DONUT = ['var(--inv-ink)', '#c9a24b', '#8a8a8a', '#e0b96a']
+const theme = useTheme()
+const palette = computed(() => brandPalette(theme.current.value.dark))
 
 const receivable = computed(() => buckets.map(b => Number(props.aging.receivable[b])))
 const receivableTotal = computed(() => receivable.value.reduce((sum, v) => sum + v, 0))
@@ -62,7 +65,7 @@ const donutStyle = computed(() => {
     const from = acc
     acc += receivableTotal.value ? Math.max(0, v) / receivableTotal.value * 100 : 0
 
-    return `${DONUT[i]} ${from}% ${acc}%`
+    return `${palette.value[i]} ${from}% ${acc}%`
   })
 
   return { background: receivableTotal.value ? `conic-gradient(${parts.join(',')})` : 'var(--inv-border)' }
@@ -88,7 +91,6 @@ const barStyle = (value: number) => ({
   height: `${Math.max(4, Math.abs(value) / Math.max(1, ...bars.value.map(b => Math.abs(b.value))) * 100)}%`,
   ...(value < 0 ? { background: 'rgb(var(--v-theme-error))' } : {}),
 })
-const short = (value: number) => new Intl.NumberFormat('ar-EG', { notation: 'compact', maximumFractionDigits: 1 }).format(value)
 
 const reportLinks = computed(() => props.groups.flatMap(g => g.cards))
 
@@ -234,7 +236,7 @@ function show(figure: Card['figures'][number]) {
               class="inv-bars__col"
               :title="formatMoney(b.value)"
             >
-              <span class="inv-bars__val">{{ short(b.value) }}</span>
+              <span class="inv-bars__val">{{ formatCompact(b.value) }}</span>
               <span
                 class="inv-bars__bar"
                 :style="barStyle(b.value)"
@@ -254,7 +256,7 @@ function show(figure: Card['figures'][number]) {
               :style="donutStyle"
             >
               <div class="inv-donut__hole">
-                <strong>{{ short(receivableTotal) }}</strong><small>مستحق</small>
+                <strong>{{ formatCompact(receivableTotal) }}</strong><small>مستحق</small>
               </div>
             </div>
             <ul class="inv-legend">
@@ -268,7 +270,7 @@ function show(figure: Card['figures'][number]) {
                 >
                   <span
                     class="inv-legend__dot"
-                    :style="{ background: DONUT[i] }"
+                    :style="{ background: palette[i] }"
                   />
                   <span class="inv-legend__name">{{ title }}</span>
                   <span class="inv-legend__pct">{{ formatMoney(receivable[i]) }}</span>

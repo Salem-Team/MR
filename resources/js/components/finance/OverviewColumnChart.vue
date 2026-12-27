@@ -5,6 +5,7 @@ import VueApexCharts from 'vue3-apexcharts'
 import { hexToRgb } from '@layouts/utils'
 import { formatCompact, formatMoney } from './overviewFormat'
 import DsEmptyState from '@/components/ds/DsEmptyState.vue'
+import { brandPalette } from '@/utils/brandContrast'
 
 /** أعمدة لسلسلتين مع تلميح وجدول بديل. اللون ثابت لكل سلسلة حسب ترتيبها. */
 const props = defineProps<{
@@ -27,7 +28,7 @@ const options = computed(() => {
 
   return {
     chart: { type: 'bar', toolbar: { show: false }, fontFamily: 'inherit', parentHeightOffset: 0, animations: { enabled: false } },
-    colors: dark ? ['#3987e5', '#d95926'] : ['#2a78d6', '#eb6834'],
+    colors: brandPalette(dark),
     plotOptions: { bar: { columnWidth: '55%', borderRadius: 4, borderRadiusApplication: 'end' } },
     fill: { opacity: 1 },
     stroke: { show: true, width: 2, colors: ['transparent'] },

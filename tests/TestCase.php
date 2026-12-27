@@ -319,4 +319,10 @@ abstract class TestCase extends BaseTestCase
         Assert::assertTrue(Arr::has($parsed['props'], $dotPath), 'Missing path: '.$dotPath);
         Assert::assertEquals($expected, Arr::get($parsed['props'], $dotPath));
     }
+
+    /** النقدية لا تنزل تحت الصفر: رصيد افتتاحي يكفي ما يصرفه الاختبار. */
+    protected function fundCash(float $amount = 1_000_000): void
+    {
+        \App\Models\Finance\ChartOfAccount::withoutGlobalScopes()->where('account_code', '1100')->update(['opening_balance' => $amount]);
+    }
 }

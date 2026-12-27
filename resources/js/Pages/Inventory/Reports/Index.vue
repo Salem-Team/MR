@@ -1,9 +1,11 @@
 <script setup lang="ts">
 import { computed, reactive, ref, watch } from 'vue'
+import { useTheme } from 'vuetify'
 import { Head, router } from '@inertiajs/vue3'
 import PeriodFilter from '@/components/PeriodFilter.vue'
 import InventoryPagination from '@/components/inventory/InventoryPagination.vue'
 import { usePermission } from '@/composables/usePermission'
+import { brandPalette } from '@/utils/brandContrast'
 
 type Stats = {
   items: number; units: number; value: number | null; low: number
@@ -80,7 +82,8 @@ const tabs = [
 const activeTab = computed(() => (props.mode === 'hub' ? 'hub' : tab.value))
 
 // ألوان الفئات بالترتيب: ذهبي داكن إلى فاتح
-const catColors = ['#1f1f1f', '#4b4b4b', '#c9a24b', '#e0b96a', '#c4c4c4']
+const theme = useTheme()
+const palette = computed(() => brandPalette(theme.current.value.dark))
 
 const donutStyle = computed(() => {
   let acc = 0
@@ -88,7 +91,7 @@ const donutStyle = computed(() => {
     const from = acc
     acc += c.pct
 
-    return `${catColors[i % catColors.length]} ${from}% ${acc}%`
+    return `${palette.value[i % palette.value.length]} ${from}% ${acc}%`
   })
 
   return { background: parts.length ? `conic-gradient(${parts.join(',')})` : 'var(--inv-border)' }
@@ -355,7 +358,7 @@ const toItems = (m: Record<string, string>) => Object.entries(m).map(([value, ti
                   >
                     <span
                       class="inv-legend__dot"
-                      :style="{ background: catColors[i % catColors.length] }"
+                      :style="{ background: palette[i % palette.length] }"
                     />
                     <span class="inv-legend__name">{{ c.name }}</span>
                     <span class="inv-legend__pct">{{ c.pct }}%</span>

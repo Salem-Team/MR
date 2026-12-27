@@ -7,12 +7,14 @@ use App\Models\ClientFileInvoicePayment;
 use App\Models\Finance\FiscalPeriod;
 use App\Models\Custody;
 use App\Models\CustodyExpense;
+use App\Models\Finance\BankAccount;
 use App\Models\Finance\ChartOfAccount;
 use App\Models\Finance\CostCenter;
 use App\Models\Finance\CreditNote;
 use App\Models\Finance\Expense;
 use App\Models\Finance\Invoice;
 use App\Models\Finance\JournalEntry;
+use App\Models\Finance\JournalEntryLine;
 use App\Models\Finance\Payment;
 use App\Models\Finance\PettyCash;
 use App\Models\Salary;
@@ -23,6 +25,7 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
+use Illuminate\Validation\ValidationException;
 
 class JournalEntryService
 {
@@ -83,8 +86,46 @@ class JournalEntryService
         }
 
         DB::transaction(function () use ($entry, $userId) {
+            // القيد اليدوي للمحاسب والعكس تصحيح: لا يُمنعان
+            if ($entry->reference_type && $entry->reference_type !== 'journal_entry_reversal') {
+                foreach ($entry->lines->groupBy('account_id') as $lines) {
+                    $this->ensureCash($lines[0]->account, (float) $lines->sum('credit_amount') - (float) $lines->sum('debit_amount'), $entry->entry_date);
+                }
+            }
             $entry->post($userId);
         });
+    }
+
+    /**
+     * النقدية (الخزائن والنقدية الرئيسية) لا تنزل تحت الصفر: أقل رصيد من تاريخ الصرف فصاعداً يجب أن يغطي المبلغ.
+     * البنك مستثنى لأنه قد يكون على المكشوف.
+     */
+    protected function ensureCash(ChartOfAccount $account, float $amount, mixed $date): void
+    {
+        if ($amount < 0.01) {
+            return;
+        }
+        $money = BankAccount::withoutGlobalScope('finance_branch')->where('account_id', $account->id)->where('status', '!=', 'closed')->get(['kind', 'opening_balance']);
+        if ($money->isEmpty() ? ! $this->resolveDefaultCashAccount($account->tenant_id)?->is($account) : ! $money->contains('kind', 'cash')) {
+            return;
+        }
+        ChartOfAccount::whereKey($account->id)->lockForUpdate()->first(); // صرفان متزامنان لا يأخذان نفس الرصيد
+        $date = \Carbon\Carbon::parse($date)->toDateString();
+        $balance = (float) $account->opening_balance ?: ($money->count() === 1 ? (float) $money[0]->opening_balance : 0.0);
+        // العكس يُحسب بتاريخ القيد الأصلي، فتعديل مستند قديم لا يبدو كأنه صُرف مرتين
+        $days = JournalEntryLine::query()->join('journal_entries as e', 'e.id', '=', 'journal_entry_lines.journal_entry_id')
+            ->leftJoin('journal_entries as o', fn ($j) => $j->on('o.id', '=', 'e.reference_id')->where('e.reference_type', 'journal_entry_reversal'))
+            ->where('journal_entry_lines.account_id', $account->id)->where('e.status', 'posted')
+            ->groupByRaw('COALESCE(o.entry_date, e.entry_date)')->orderBy('day')
+            ->selectRaw('COALESCE(o.entry_date, e.entry_date) as day, SUM(journal_entry_lines.debit_amount - journal_entry_lines.credit_amount) as net')->toBase()->get();
+        $before = $days->filter(fn ($d) => substr((string) $d->day, 0, 10) <= $date);
+        $lowest = $balance += (float) $before->sum('net');
+        foreach ($days->slice($before->count()) as $day) {
+            $lowest = min($lowest, $balance += (float) $day->net);
+        }
+        if ($amount > round($lowest, 2) + 0.001) {
+            throw ValidationException::withMessages(['ledger' => "رصيد «{$account->account_name}» لا يكفي: المتاح ".number_format(max($lowest, 0), 2)." من تاريخ {$date}، والمطلوب ".number_format($amount, 2).'. سجّل إيداعاً أو الرصيد الافتتاحي أولاً']);
+        }
     }
 
     /**
