@@ -10,3 +10,15 @@ export function formatMoney(value: number, currency = 'EGP') {
 export function formatDay(value: string) {
   return new Intl.DateTimeFormat('ar-EG', { day: 'numeric', month: 'long', year: 'numeric' }).format(new Date(`${value}T00:00:00`))
 }
+
+/** مبلغ بقرشين للجداول المالية. */
+export function money(value: number | string | null | undefined) {
+  return Number(value ?? 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+}
+
+export const today = () => new Date().toLocaleDateString('en-CA')
+
+/** {value: title} من الباكند إلى عناصر قائمة. */
+export const toItems = (options: Record<string, string>) => Object.entries(options).map(([value, title]) => ({ value, title }))
+
+export const accountTypes: Record<string, string> = { assets: 'الأصول', liabilities: 'الخصوم', equity: 'حقوق الملكية', revenue: 'الإيرادات', expenses: 'المصروفات' }

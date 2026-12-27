@@ -15,6 +15,7 @@ const props = defineProps<{
     entry_date: string
     description: string
     narration: string | null
+    branch_id: number | null
     status: string
     lines: Array<{
       id: number
@@ -32,6 +33,7 @@ const props = defineProps<{
   }
   accounts: Array<{ id: number; account_code: string; account_name: string; account_type: string; analysis_type?: string }>
   canLineActions?: boolean
+  branches?: { selected: number | null; locked: boolean; options: Array<{ id: number; name: string }> } | null
   costCenters?: Array<{ id: number; code: string; name: string; project_id: number | null }>
   analyses?: Array<{ id: number; account_id: number; label: string }>
 }>()
@@ -49,6 +51,7 @@ const form = useForm({
   entry_date: props.entry.entry_date,
   description: props.entry.description,
   narration: props.entry.narration || '',
+  branch_id: (props.entry.branch_id) as number | null,
   lines: props.entry.lines.map(line => ({
     id: line.id,
     account_id: line.account_id,
@@ -106,6 +109,19 @@ function applyDistribution(lines: any[]) {
     line.line_order = idx + 1
   })
   distributing.value = null
+}
+
+// ترتيب البنود بالسحب من المقبض، أو بالسهمين من لوحة المفاتيح
+const draggedLine = ref<number | null>(null)
+const overLine = ref<number | null>(null)
+function moveLine(from: number | null, to: number) {
+  if (from !== null && from !== to && to >= 0 && to < form.lines.length) {
+    form.lines.splice(to, 0, ...form.lines.splice(from, 1))
+    form.lines.forEach((line, idx) => {
+      line.line_order = idx + 1
+    })
+  }
+  draggedLine.value = overLine.value = null
 }
 
 function removeLine(index: number) {
@@ -198,6 +214,24 @@ function submit() {
                 />
               </VCol>
 
+              <VCol
+                v-if="branches"
+                cols="12"
+                md="6"
+              >
+                <AppSelect
+                  v-model="form.branch_id"
+                  :items="branches.options"
+                  item-title="name"
+                  item-value="id"
+                  label="الفرع"
+                  placeholder="حسب مركز التكلفة"
+                  clearable
+                  :readonly="branches.locked"
+                  :error-messages="form.errors.branch_id"
+                />
+              </VCol>
+
               <VCol cols="12">
                 <AppTextField
                   v-model="form.description"
@@ -240,6 +274,7 @@ function submit() {
                 <VTable>
                   <thead>
                     <tr>
+                      <th aria-label="الترتيب" />
                       <th>الحساب *</th>
                       <th>التحليل (عام › خاص)</th>
                       <th>الوصف</th>
@@ -258,7 +293,25 @@ function submit() {
                     <tr
                       v-for="(line, index) in form.lines"
                       :key="index"
+                      :class="{ 'line-over': overLine === index && draggedLine !== index }"
+                      @dragover="event => { if (draggedLine !== null) { event.preventDefault(); overLine = index } }"
+                      @drop.prevent="moveLine(draggedLine, index)"
                     >
+                      <td class="px-1">
+                        <button
+                          type="button"
+                          class="line-handle"
+                          draggable="true"
+                          title="اسحب لترتيب البند"
+                          :aria-label="`ترتيب البند ${index + 1}: السهم لأعلى أو لأسفل`"
+                          @dragstart="draggedLine = index"
+                          @dragend="draggedLine = overLine = null"
+                          @keydown.up.prevent="moveLine(index, index - 1)"
+                          @keydown.down.prevent="moveLine(index, index + 1)"
+                        >
+                          <VIcon icon="tabler-grip-vertical" size="18" />
+                        </button>
+                      </td>
                       <td style="min-inline-size: 240px;">
                         <AppSelect
                           v-model="line.account_id"
@@ -478,3 +531,14 @@ function submit() {
     @apply="applyDistribution"
   />
 </template>
+
+<style scoped>
+.line-handle {
+  padding: 0.25rem;
+  cursor: grab;
+}
+
+.line-over td {
+  border-block-start: 2px solid rgb(var(--v-theme-primary)) !important;
+}
+</style>

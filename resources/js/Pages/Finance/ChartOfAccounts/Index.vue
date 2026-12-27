@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import AccountTree from '@/components/finance/AccountTree.vue'
 import CrmPagination from '@/components/crm/CrmPagination.vue'
 import { useBreakpoints } from '@vueuse/core'
 import { computed, ref, watch } from 'vue'
@@ -12,7 +13,7 @@ import { activityLabel, analysisTypeOptions, attributeLabel, costCenterPolicyOpt
 const props = defineProps<{
   boqTradesCount: number
   accounts: any
-  accountTree: any[]
+  accountTree: any[] | null
   stats: {
     total_accounts: number
     active_accounts: number
@@ -68,7 +69,8 @@ const selectedAccountType = ref(props.filters?.account_type || '')
 const selectedStatus = ref(props.filters?.status || '')
 const itemsPerPage = ref(props.accounts?.per_page || 15)
 const page = ref((props.accounts?.current_page || 1) - 1)
-const sortBy = ref(props.filters?.sort || 'account_code')
+// الفلاتر الفارغة تصل من PHP كـ [] فيصبح .sort دالة المصفوفة وليس اسم عمود
+const sortBy = ref(typeof props.filters?.sort === 'string' ? props.filters.sort : 'account_code')
 const orderBy = ref(props.filters?.direction || 'asc')
 
 watch(() => props.accounts?.current_page, (newPage) => {
@@ -239,6 +241,10 @@ const filterChips = computed(() => [
       icon="tabler-list-tree"
     >
       <template #actions>
+        <VBtnToggle :model-value="accountTree ? 'tree' : 'list'" mandatory density="comfortable" divided class="bg-surface" color="primary" aria-label="طريقة العرض" @update:model-value="router.get('/finance/chart-of-accounts', $event === 'tree' ? { view: 'tree' } : {})">
+          <VBtn value="list" icon="tabler-list" aria-label="قائمة" title="قائمة" />
+          <VBtn value="tree" icon="tabler-list-tree" aria-label="شجرة" title="شجرة بالسحب والإفلات" />
+        </VBtnToggle>
         <VBtn
           v-if="canCreate && boqTradesCount"
           variant="tonal"
@@ -335,7 +341,7 @@ const filterChips = computed(() => [
                 <p class="text-body-2 mb-1">
                   إجمالي الإيرادات
                 </p>
-                <h3 class="text-h5 font-weight-bold text-info">
+                <h3 class="text-h6 font-weight-bold text-info">
                   {{ formatCurrency(stats.total_revenue) }}
                 </h3>
               </div>
@@ -366,7 +372,7 @@ const filterChips = computed(() => [
                 <p class="text-body-2 mb-1">
                   إجمالي المصروفات
                 </p>
-                <h3 class="text-h5 font-weight-bold text-warning">
+                <h3 class="text-h6 font-weight-bold text-warning">
                   {{ formatCurrency(stats.total_expense_amount) }}
                 </h3>
               </div>
@@ -385,8 +391,12 @@ const filterChips = computed(() => [
         </VCard>
       </VCol>
 
+      <VCol v-if="accountTree" cols="12">
+        <AccountTree :accounts="accountTree" :can-move="canEdit" />
+      </VCol>
+
       <!-- Accounts Table -->
-      <VCol cols="12">
+      <VCol v-else cols="12">
         <DsTableCard
           title="دليل الحسابات"
           :chips="filterChips"
@@ -548,7 +558,8 @@ const filterChips = computed(() => [
               v-else
               :page="page + 1" @update:page="(v: number) => page = v - 1"
               v-model:items-per-page="itemsPerPage"
-              v-model:sort-by="sortBy"
+              :sort-by="[{ key: sortBy, order: orderBy }]"
+              must-sort
               :headers="headers"
               :items="accountsList"
               :items-length="totalAccounts"

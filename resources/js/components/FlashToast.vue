@@ -6,6 +6,8 @@ const page = usePage()
 const show = ref(false)
 const message = ref('')
 const isError = ref(false)
+// كل رسالة تبدأ وقتها من جديد بدل أن تختفي بوقت الرسالة السابقة
+const shown = ref(0)
 
 watch(
   () => page.props.flash as { success?: string; error?: string; export_feedback?: boolean | null },
@@ -20,6 +22,7 @@ watch(
       message.value = String(val).trim()
       isError.value = !!flash?.error
       show.value = true
+      shown.value++
     }
     else {
       show.value = false
@@ -29,30 +32,23 @@ watch(
   { immediate: true },
 )
 
-// أخطاء العمليات (errors.error) في صفحات المخزون فقط؛ باقي الوحدات تعرضها بنفسها.
+// أخطاء العمليات (errors.error) في صفحات المخزون والمستخلصات والخزينة فقط؛ باقي الوحدات تعرضها بنفسها.
 watch(() => page.props.errors, (errors) => {
   const { error, ledger } = (errors ?? {}) as { error?: string; ledger?: string }
   // ledger: فشل القيد المحاسبي، يظهر في أي صفحة
-  const val = ledger || (/^(Inventory|Warehouses|Assets)\//.test(page.component) ? error : undefined)
+  const val = ledger || (/^(Inventory|Warehouses|Assets|Finance\/(ProgressClaims|Suppliers|Liabilities|Treasury|Cheques|BankInstruments))\//.test(page.component) ? error : undefined)
   if (val) {
     message.value = val
     isError.value = true
     show.value = true
+    shown.value++
   }
 }, { immediate: true })
-
-watch(show, (visible) => {
-  if (visible) {
-    const t = setTimeout(() => {
-      show.value = false
-    }, 4500)
-    return () => clearTimeout(t)
-  }
-})
 </script>
 
 <template>
   <VSnackbar
+    :key="shown"
     v-model="show"
     :color="isError ? 'error' : 'success'"
     location="top center"

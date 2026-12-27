@@ -6,12 +6,15 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\StoreBankAccountRequest;
 use App\Http\Requests\UpdateBankAccountRequest;
 use App\Http\Traits\AuthorizesCrud;
+use App\Models\Branch;
 use App\Models\Finance\BankAccount;
 use App\Models\Finance\ChartOfAccount;
 use App\Models\Finance\Expense;
 use App\Models\Finance\Payment;
+use App\Services\Finance\FinanceDocumentService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Inertia\Inertia;
 use Inertia\Response as InertiaResponse;
 
@@ -22,7 +25,7 @@ class BankAccountController extends Controller
     public function index(Request $request): InertiaResponse
     {
         $this->authorize('finance.bank_accounts.view');
-        $query = BankAccount::query()->with(['creator:id,name']);
+        $query = BankAccount::query()->with(['creator:id,name', 'branch:id,name']);
 
         if ($request->has('search') && $request->get('search') !== '') {
             $query->search($request->get('search'));
@@ -45,6 +48,8 @@ class BankAccountController extends Controller
         $bankAccounts->getCollection()->transform(function ($bankAccount) {
             return [
                 'id' => $bankAccount->id,
+                'kind' => $bankAccount->kind,
+                'branch_name' => $bankAccount->branch?->name,
                 'account_name' => $bankAccount->account_name,
                 'bank_name' => $bankAccount->bank_name,
                 'account_number' => $bankAccount->account_number,
@@ -95,7 +100,7 @@ class BankAccountController extends Controller
     {
         $this->authorize('finance.bank_accounts.create');
 
-        return Inertia::render('Finance/BankAccounts/Create', ['accounts' => $this->ledgerAccounts()]);
+        return Inertia::render('Finance/BankAccounts/Create', ['accounts' => $this->ledgerAccounts(), 'branches' => Branch::orderBy('name')->get(['id', 'name'])]);
     }
 
     public function store(StoreBankAccountRequest $request): RedirectResponse
@@ -108,7 +113,16 @@ class BankAccountController extends Controller
             $validated['balance'] = $validated['opening_balance'];
         }
 
-        $bankAccount = BankAccount::create($validated);
+        $bankAccount = DB::transaction(function () use ($validated) {
+            if (($validated['kind'] ?? 'bank') === 'cash') {
+                // خزينة بلا حساب في الدليل لا يُعرف رصيدها: يُفتح لها حساب نقدية
+                $validated['account_id'] ??= app(FinanceDocumentService::class)
+                    ->openAccount(ChartOfAccount::financeTenantId(), '1101', 'assets', $validated['account_name'])->id;
+                $validated += ['bank_name' => 'خزينة', 'account_number' => '-'];
+            }
+
+            return BankAccount::create($validated);
+        });
 
         return redirect()
             ->route('finance.bank-accounts.show', $bankAccount)
@@ -147,7 +161,10 @@ class BankAccountController extends Controller
 
         return Inertia::render('Finance/BankAccounts/Edit', [
             'accounts' => $this->ledgerAccounts(),
+            'branches' => Branch::orderBy('name')->get(['id', 'name']),
             'bankAccount' => [
+                'kind' => $bankAccount->kind,
+                'branch_id' => $bankAccount->branch_id,
                 'id' => $bankAccount->id,
                 'account_name' => $bankAccount->account_name,
                 'bank_name' => $bankAccount->bank_name,
@@ -188,6 +205,13 @@ class BankAccountController extends Controller
             return redirect()
                 ->route('finance.bank-accounts.index')
                 ->with('error', 'لا يمكن حذف الحساب البنكي لوجود مصروفات مرتبطة به. حفاظاً على سلامة البيانات يرجى عدم الحذف.');
+        }
+
+        foreach (['supplier_payments' => 'bank_account_id', 'liability_payments' => 'bank_account_id', 'cheques' => 'bank_account_id', 'bank_instruments' => 'bank_account_id',
+            'bank_instrument_movements' => 'bank_account_id', 'cash_transfers' => ['from_bank_account_id', 'to_bank_account_id']] as $table => $columns) {
+            if (DB::table($table)->where(fn ($q) => collect((array) $columns)->each(fn ($c) => $q->orWhere($c, $bankAccount->id)))->exists()) {
+                return redirect()->route('finance.bank-accounts.index')->with('error', 'لا يمكن حذف حساب أو خزينة عليها حركات. اجعل حالتها «مغلق» بدلاً من الحذف.');
+            }
         }
 
         $bankAccount->delete();

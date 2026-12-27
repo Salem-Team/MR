@@ -3,7 +3,8 @@ import { Head, router, useForm } from '@inertiajs/vue3'
 import FormFeedbackSummary from '@/components/FormFeedbackSummary.vue'
 
 const props = defineProps<{
-  center: { id: number; code: string; name: string; project_id: number | null; is_active: boolean } | null
+  center: { id: number; code: string; name: string; project_id: number | null; branch_id: number | null; is_active: boolean } | null
+  branches: Array<{ id: number; name: string }>
 }>()
 
 const title = props.center ? 'تعديل مركز تكلفة' : 'إضافة مركز تكلفة'
@@ -11,6 +12,7 @@ const title = props.center ? 'تعديل مركز تكلفة' : 'إضافة مر
 const form = useForm({
   code: props.center?.code ?? '',
   name: props.center?.name ?? '',
+  branch_id: props.center?.branch_id ?? null,
   is_active: props.center?.is_active ?? true,
 })
 
@@ -38,7 +40,7 @@ function submit() {
             variant="tonal"
             class="mb-4"
           >
-            هذا مركز تكلفة مشروع: الكود والاسم يتبعان المشروع.
+            هذا مركز تكلفة مشروع: الكود والاسم والفرع يتبعون المشروع.
           </VAlert>
           <VRow>
             <VCol
@@ -61,6 +63,23 @@ function submit() {
                 label="الاسم"
                 :disabled="!!center?.project_id"
                 :error-messages="form.errors.name"
+              />
+            </VCol>
+            <VCol
+              v-if="branches.length"
+              cols="12"
+              md="4"
+            >
+              <AppSelect
+                v-model="form.branch_id"
+                :items="branches"
+                item-title="name"
+                item-value="id"
+                label="الفرع"
+                placeholder="كل الفروع"
+                clearable
+                :disabled="!!center?.project_id"
+                :error-messages="form.errors.branch_id"
               />
             </VCol>
             <VCol cols="12">

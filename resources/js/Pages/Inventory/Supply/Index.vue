@@ -166,14 +166,14 @@ const emptyOrdersDescription = computed(() =>
 // ── الموردون ──
 const supplierDialog = ref(false)
 const editingSupplier = ref<number | null>(null)
-const sForm = useForm({ name: '', phone: '', email: '', contact_person: '', category: '', address: '', notes: '', status: 'active' })
+const sForm = useForm({ name: '', phone: '', email: '', contact_person: '', category: '', address: '', notes: '', status: 'active', kind: 'supplier', tax_number: '', commercial_register: '' })
 
 function openSupplier(s?: any) {
   sForm.reset()
   sForm.clearErrors()
   editingSupplier.value = s?.id ?? null
   if (s)
-    sForm.defaults({ name: s.name, phone: s.phone || '', email: s.email || '', contact_person: s.contact_person || '', category: s.category || '', address: s.address || '', notes: s.notes || '', status: s.status }).reset()
+    sForm.defaults({ name: s.name, phone: s.phone || '', email: s.email || '', contact_person: s.contact_person || '', category: s.category || '', address: s.address || '', notes: s.notes || '', status: s.status, kind: s.kind || 'supplier', tax_number: s.tax_number || '', commercial_register: s.commercial_register || '' }).reset()
   supplierDialog.value = true
 }
 
@@ -659,6 +659,18 @@ const supplierChips = computed(() => [
             label="التصنيف (اختياري)"
             :error-messages="sForm.errors.category"
           />
+        </VCol>
+
+        <VCol cols="12" md="4">
+          <AppSelect v-model="sForm.kind" label="النوع" :items="[{ title: 'مورد', value: 'supplier' }, { title: 'مقاول باطن', value: 'subcontractor' }]" :error-messages="sForm.errors.kind" />
+        </VCol>
+
+        <VCol cols="12" md="4">
+          <AppTextField v-model="sForm.tax_number" label="الرقم الضريبي (اختياري)" :error-messages="sForm.errors.tax_number" />
+        </VCol>
+
+        <VCol cols="12" md="4">
+          <AppTextField v-model="sForm.commercial_register" label="السجل التجاري (اختياري)" :error-messages="sForm.errors.commercial_register" />
         </VCol>
       </FormSection>
 

@@ -6,7 +6,9 @@ use App\Http\Controllers\Controller;
 use App\Models\Client;
 use App\Models\Finance\JournalEntry;
 use App\Models\Project;
+use App\Support\FinanceBranch;
 use Illuminate\Http\Request;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Inertia\Inertia;
 use Inertia\Response as InertiaResponse;
@@ -33,7 +35,7 @@ class RevenueReportController extends Controller
         $client = 'COALESCE(i.client_id, p.client_id, cf.client_id, pr.client_id)';
         $project = 'COALESCE(i.project_id, cc.project_id)';
 
-        $rows = JournalEntry::query()
+        $query = JournalEntry::query()
             ->join('journal_entry_lines as l', 'l.journal_entry_id', '=', 'journal_entries.id')
             ->join('chart_of_accounts as a', 'a.id', '=', 'l.account_id')
             ->leftJoin('journal_entries as o', fn ($j) => $j->on('o.id', '=', 'journal_entries.reference_id')
@@ -47,16 +49,19 @@ class RevenueReportController extends Controller
             ->where('journal_entries.status', 'posted')
             ->where('a.account_type', 'revenue')
             ->where(fn ($q) => $q->whereNull('journal_entries.entry_type')->orWhere('journal_entries.entry_type', '!=', 'Closing'))
-            ->whereDate('journal_entries.entry_date', '>=', $filters['start_date'])
-            ->whereDate('journal_entries.entry_date', '<=', $filters['end_date'])
+            ->whereBetween('journal_entries.entry_date', [Carbon::parse($filters['start_date'])->toDateString(), Carbon::parse($filters['end_date'])->endOfDay()->toDateTimeString()])
+            ->when(FinanceBranch::current($request), fn ($q, $id) => $q->where('l.branch_id', $id))
             ->when($filters['project_id'] ?? null, fn ($q, $id) => $q->where(DB::raw($project), (int) $id))
             ->when($filters['client_id'] ?? null, fn ($q, $id) => $q->where(DB::raw($client), (int) $id))
-            ->orderBy('journal_entries.entry_date')->orderBy('journal_entries.id')
-            ->toBase()
+            ->toBase();
+
+        $byClient = $query->clone()->selectRaw("{$client} as client_id, COUNT(*) as count, SUM(l.credit_amount - l.debit_amount) as amount")
+            ->groupByRaw($client)->orderByDesc('amount')->get();
+        $rows = $query->orderBy('journal_entries.entry_date')->orderBy('journal_entries.id')->orderBy('l.id')
             ->selectRaw("l.id, journal_entries.id as entry_id, journal_entries.entry_date, journal_entries.entry_number,
                 l.description, a.account_code, a.account_name, l.credit_amount - l.debit_amount as amount,
                 {$client} as client_id, {$project} as project_id")
-            ->get();
+            ->paginate(50, total: (int) $byClient->sum('count'))->withQueryString();
 
         $clients = Client::query()->withTrashed()->orderBy('name')->get(['id', 'name', 'deleted_at']);
         $projects = Project::query()->withTrashed()->orderBy('name')->get(['id', 'name', 'deleted_at']);
@@ -64,7 +69,7 @@ class RevenueReportController extends Controller
         $projectNames = $projects->pluck('name', 'id');
 
         return Inertia::render('Finance/Reports/Revenue', [
-            'rows' => $rows->map(fn ($r) => [
+            'rows' => $rows->through(fn ($r) => [
                 'id' => $r->id,
                 'entry_id' => $r->entry_id,
                 'date' => substr((string) $r->entry_date, 0, 10),
@@ -75,7 +80,8 @@ class RevenueReportController extends Controller
                 'project' => $projectNames[$r->project_id] ?? 'غير محدد',
                 'amount' => round((float) $r->amount, 2),
             ]),
-            'total' => round((float) $rows->sum('amount'), 2),
+            'total' => round((float) $byClient->sum('amount'), 2),
+            'byClient' => $byClient->take(10)->map(fn ($r) => ['name' => $clientNames[$r->client_id] ?? 'غير محدد', 'amount' => round((float) $r->amount, 2)]),
             'clients' => $clients->whereNull('deleted_at')->values(),
             'projects' => $projects->whereNull('deleted_at')->values(),
             'filters' => $filters,

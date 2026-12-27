@@ -1,12 +1,14 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 import { Head, Link, router } from '@inertiajs/vue3'
+import CrmPagination from '@/components/crm/CrmPagination.vue'
 import ReportPageToolbar from '@/components/reports/ReportPageToolbar.vue'
 import PeriodPresets from '@/components/finance/PeriodPresets.vue'
 import OverviewColumnChart from '@/components/finance/OverviewColumnChart.vue'
 
 const props = defineProps<{
-  rows: Array<{ id: number; entry_id: number; date: string; entry_number: string; description: string | null; account: string; client: string; project: string; amount: number }>
+  rows: { data: Array<{ id: number; entry_id: number; date: string; entry_number: string; description: string | null; account: string; client: string; project: string; amount: number }>; current_page: number; last_page: number }
+  byClient: Array<{ name: string; amount: number }>
   total: number
   clients: Array<{ id: number; name: string }>
   projects: Array<{ id: number; name: string }>
@@ -21,20 +23,13 @@ const clientId = ref(props.filters.client_id ? Number(props.filters.client_id) :
 const clientItems = computed(() => props.clients.map(c => ({ title: c.name, value: c.id })))
 const projectItems = computed(() => props.projects.map(p => ({ title: p.name, value: p.id })))
 
-const byClient = computed(() => {
-  const sums = new Map<string, number>()
-  for (const r of props.rows)
-    sums.set(r.client || '—', (sums.get(r.client || '—') ?? 0) + Number(r.amount))
-
-  return [...sums].sort((a, b) => b[1] - a[1]).slice(0, 10)
-})
-
-function load() {
+function load(page?: number) {
   router.get('/finance/reports/revenue', {
     start_date: startDate.value || undefined,
     end_date: endDate.value || undefined,
     project_id: projectId.value || undefined,
     client_id: clientId.value || undefined,
+    page,
   }, { preserveState: true, preserveScroll: true, replace: true })
 }
 
@@ -99,7 +94,7 @@ function formatNumber(amount: number) {
             />
           </VCol>
           <VCol cols="12">
-            <VBtn @click="load">
+            <VBtn @click="load()">
               تطبيق
             </VBtn>
           </VCol>
@@ -111,8 +106,8 @@ function formatNumber(amount: number) {
       class="mb-4"
       title="الإيرادات حسب العميل"
       subtitle="أعلى 10 في الفترة"
-      :categories="byClient.map(c => c[0])"
-      :series="[{ name: 'الإيرادات', data: byClient.map(c => c[1]) }]"
+      :categories="byClient.map(c => c.name)"
+      :series="[{ name: 'الإيرادات', data: byClient.map(c => c.amount) }]"
       empty-text="لا توجد إيرادات مرحلة في هذه الفترة."
     />
 
@@ -131,7 +126,7 @@ function formatNumber(amount: number) {
         </thead>
         <tbody>
           <tr
-            v-for="row in rows"
+            v-for="row in rows.data"
             :key="row.id"
           >
             <td>{{ row.date }}</td>
@@ -150,11 +145,11 @@ function formatNumber(amount: number) {
             <td>{{ formatNumber(row.amount) }}</td>
           </tr>
           <tr
-            v-if="rows.length"
+            v-if="rows.data.length"
             class="font-weight-bold"
           >
             <td colspan="6">
-              الإجمالي
+              إجمالي الفترة كلها
             </td>
             <td>{{ formatNumber(total) }}</td>
           </tr>
@@ -168,6 +163,7 @@ function formatNumber(amount: number) {
           </tr>
         </tbody>
       </VTable>
+      <CrmPagination v-if="rows.last_page > 1" class="pa-3" :model-value="rows.current_page" :length="rows.last_page" @update:model-value="load($event)" />
     </VCard>
   </div>
 </template>

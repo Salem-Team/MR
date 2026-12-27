@@ -69,8 +69,9 @@ const selectedStatus = ref(props.filters?.status || '')
 const selectedClient = ref(props.filters?.client_id || '')
 const itemsPerPage = ref(props.invoices?.per_page || 15)
 const page = ref((props.invoices?.current_page || 1) - 1)
+// الفلاتر الفارغة تصل من PHP كـ [] فيصبح .sort دالة المصفوفة وليس اسم عمود
 const sortBy = ref<{ key: string; order: 'asc' | 'desc' }[]>([
-  { key: props.filters?.sort || 'created_at', order: (props.filters?.direction || 'desc') as 'asc' | 'desc' },
+  { key: typeof props.filters?.sort === 'string' ? props.filters.sort : 'created_at', order: (props.filters?.direction || 'desc') as 'asc' | 'desc' },
 ])
 
 watch(() => props.invoices?.current_page, (newPage) => {

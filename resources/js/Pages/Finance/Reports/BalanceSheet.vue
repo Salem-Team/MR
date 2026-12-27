@@ -440,6 +440,9 @@ const bsDonutOptions = computed(() => ({
                   <div class="text-body-2 mt-2">
                     الفرق: {{ formatCurrency(Math.abs(data.assets.total - data.total_liabilities_equity)) }}
                   </div>
+                  <div v-if="!data.is_balanced" class="text-body-2">
+                    راجع الأرصدة الافتتاحية في دليل الحسابات: مجموع المدين يجب أن يساوي مجموع الدائن.
+                  </div>
                 </VAlert>
               </VCol>
             </VRow>

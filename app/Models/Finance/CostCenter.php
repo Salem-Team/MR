@@ -14,15 +14,30 @@ class CostCenter extends Model
 {
     use BelongsToTenant;
 
-    protected $fillable = ['tenant_id', 'code', 'name', 'project_id', 'is_active'];
+    protected $fillable = ['tenant_id', 'code', 'name', 'project_id', 'branch_id', 'is_active'];
 
     protected $casts = ['is_active' => 'boolean'];
 
-    /** مركز التكلفة التابع للمشروع: يُنشأ معه ويتغير اسمه معه. */
+    protected static function booted(): void
+    {
+        // مركز رُبط بفرع لأول مرة: بنوده السابقة بلا فرع تصبح لفرعه (وما له فرع لا يُنقل)
+        static::updated(function (self $center) {
+            if ($center->wasChanged('branch_id') && $center->branch_id) {
+                DB::table('journal_entry_lines')->where('cost_center_id', $center->id)->whereNull('branch_id')->update(['branch_id' => $center->branch_id]);
+            }
+        });
+    }
+
+    public function branch(): \Illuminate\Database\Eloquent\Relations\BelongsTo
+    {
+        return $this->belongsTo(\App\Models\Branch::class);
+    }
+
+    /** مركز التكلفة التابع للمشروع: يُنشأ معه ويتغير اسمه وفرعه معه. */
     public static function syncForProject(Project $project): void
     {
         $center = static::withoutGlobalScope('tenant')->firstOrNew(['project_id' => $project->id]);
-        $center->fill(['code' => $project->code ?: 'PRJ-'.$project->id, 'name' => $project->name]);
+        $center->fill(['code' => $project->code ?: 'PRJ-'.$project->id, 'name' => $project->name, 'branch_id' => $project->branch_id]);
         if (! $center->exists) {
             $center->tenant_id = $project->tenant_id;
         }
@@ -64,7 +79,7 @@ class CostCenter extends Model
 
     public function isUsed(): bool
     {
-        foreach (['journal_entry_lines', 'expenses', 'custodies', 'custody_expenses', 'payments', 'invoices', 'client_file_invoice_payments'] as $table) {
+        foreach (['journal_entry_lines', 'expenses', 'custodies', 'custody_expenses', 'payments', 'invoices', 'client_file_invoice_payments', 'supplier_payments'] as $table) {
             if (DB::table($table)->where('cost_center_id', $this->id)->exists()) {
                 return true;
             }

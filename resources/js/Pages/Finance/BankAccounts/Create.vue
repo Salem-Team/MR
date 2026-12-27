@@ -3,11 +3,13 @@ import { Head, useForm } from '@inertiajs/vue3'
 import { useI18n } from 'vue-i18n'
 import FormFeedbackSummary from '@/components/FormFeedbackSummary.vue'
 
-defineProps<{ accounts: Array<{ id: number; account_code: string; account_name: string }> }>()
+defineProps<{ accounts: Array<{ id: number; account_code: string; account_name: string }>; branches: { id: number; name: string }[] }>()
 
 const { t } = useI18n()
 
 const form = useForm({
+  kind: new URLSearchParams(window.location.search).get('kind') === 'cash' ? 'cash' : 'bank',
+  branch_id: null as number | null,
   account_name: '',
   bank_name: '',
   account_number: '',
@@ -50,7 +52,7 @@ function submit() {
     <VCol cols="12">
       <VCard>
         <VCardTitle class="d-flex align-center justify-space-between">
-          <span class="text-h5">إضافة حساب بنكي جديد</span>
+          <span class="text-h5">{{ form.kind === 'cash' ? 'إضافة خزينة' : 'إضافة حساب بنكي جديد' }}</span>
           <VBtn
             variant="text"
             @click="$inertia.visit('/finance/bank-accounts')"
@@ -74,6 +76,33 @@ function submit() {
                 cols="12"
                 md="6"
               >
+                <AppSelect
+                  v-model="form.kind"
+                  :items="[{ title: 'حساب بنكي', value: 'bank' }, { title: 'خزينة نقدية', value: 'cash' }]"
+                  label="النوع *"
+                  :error-messages="form.errors.kind"
+                />
+              </VCol>
+
+              <VCol
+                cols="12"
+                md="6"
+              >
+                <AppSelect
+                  v-model="form.branch_id"
+                  :items="branches"
+                  item-title="name"
+                  item-value="id"
+                  label="الفرع"
+                  clearable
+                  :error-messages="form.errors.branch_id"
+                />
+              </VCol>
+
+              <VCol
+                cols="12"
+                md="6"
+              >
                 <AppTextField
                   v-model="form.account_name"
                   label="اسم الحساب *"
@@ -83,6 +112,7 @@ function submit() {
               </VCol>
 
               <VCol
+                v-if="form.kind === 'bank'"
                 cols="12"
                 md="6"
               >
@@ -95,6 +125,7 @@ function submit() {
               </VCol>
 
               <VCol
+                v-if="form.kind === 'bank'"
                 cols="12"
                 md="6"
               >
@@ -107,6 +138,7 @@ function submit() {
               </VCol>
 
               <VCol
+                v-if="form.kind === 'bank'"
                 cols="12"
                 md="6"
               >
@@ -119,6 +151,7 @@ function submit() {
               </VCol>
 
               <VCol
+                v-if="form.kind === 'bank'"
                 cols="12"
                 md="6"
               >
@@ -138,7 +171,7 @@ function submit() {
                   v-model="form.account_id"
                   :items="accounts.map(a => ({ title: `${a.account_code} - ${a.account_name}`, value: a.id }))"
                   label="الحساب في دليل الحسابات"
-                  hint="حركات البنك تترحل عليه وتتطابق مع كشف البنك. بدونه تترحل على النقدية."
+                  :hint="form.kind === 'cash' ? 'يُفتح حساب جديد تلقائياً لو تركته فارغاً' : 'حركات البنك تترحل عليه وتتطابق مع كشف البنك. بدونه تترحل على النقدية.'"
                   persistent-hint
                   clearable
                   :error-messages="form.errors.account_id"
@@ -181,7 +214,9 @@ function submit() {
                   label="الرصيد الحالي"
                   type="number"
                   step="0.01"
-                  min="0"
+                  :readonly="!!form.account_id"
+                  :hint="form.account_id ? 'يُحسب تلقائياً من القيود المرحّلة على حساب الدليل' : ''"
+                  persistent-hint
                   placeholder="0.00"
                   :error-messages="form.errors.balance"
                 />

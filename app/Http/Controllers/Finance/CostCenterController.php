@@ -4,8 +4,10 @@ namespace App\Http\Controllers\Finance;
 
 use App\Http\Controllers\Controller;
 use App\Http\Traits\AuthorizesCrud;
+use App\Models\Branch;
 use App\Models\Finance\CostCenter;
 use App\Models\Finance\JournalEntry;
+use App\Support\FinanceBranch;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
@@ -19,7 +21,7 @@ class CostCenterController extends Controller
     public function index(Request $request): InertiaResponse
     {
         $search = (string) $request->get('search', '');
-        $centers = CostCenter::query()
+        $centers = CostCenter::with('branch:id,name')
             ->when($search !== '', fn ($q) => $q->where(fn ($w) => $w->where('name', 'like', "%{$search}%")->orWhere('code', 'like', "%{$search}%")))
             ->orderBy('code')
             ->paginate(15)
@@ -38,7 +40,7 @@ class CostCenterController extends Controller
 
     public function create(): InertiaResponse
     {
-        return Inertia::render('Finance/CostCenters/Form', ['center' => null]);
+        return Inertia::render('Finance/CostCenters/Form', ['center' => null, 'branches' => Branch::orderBy('name')->get(['id', 'name'])]);
     }
 
     public function store(Request $request): RedirectResponse
@@ -51,14 +53,15 @@ class CostCenterController extends Controller
     public function edit(CostCenter $costCenter): InertiaResponse
     {
         return Inertia::render('Finance/CostCenters/Form', [
-            'center' => $costCenter->only(['id', 'code', 'name', 'project_id', 'is_active']),
+            'center' => $costCenter->only(['id', 'code', 'name', 'project_id', 'branch_id', 'is_active']),
+            'branches' => Branch::orderBy('name')->get(['id', 'name']),
         ]);
     }
 
     public function update(Request $request, CostCenter $costCenter): RedirectResponse
     {
         $data = $this->validated($request, $costCenter);
-        // كود واسم مركز المشروع يتبعان المشروع
+        // كود واسم وفرع مركز المشروع تتبع المشروع
         $costCenter->update($costCenter->project_id ? ['is_active' => $data['is_active']] : $data);
 
         return redirect()->route('finance.cost-centers.index')->with('success', 'تم تحديث مركز التكلفة بنجاح');
@@ -89,6 +92,7 @@ class CostCenterController extends Controller
             ->join('chart_of_accounts as a', 'a.id', '=', 'l.account_id')
             ->where('journal_entries.status', 'posted')
             ->whereIn('a.account_type', ['revenue', 'expenses'])
+            ->when(FinanceBranch::current($request), fn ($q, $id) => $q->where('l.branch_id', $id))
             ->when($filters['start_date'] ?? null, fn ($q, $d) => $q->whereDate('journal_entries.entry_date', '>=', $d))
             ->when($filters['end_date'] ?? null, fn ($q, $d) => $q->whereDate('journal_entries.entry_date', '<=', $d));
 
@@ -148,6 +152,7 @@ class CostCenterController extends Controller
                     ->where(fn ($q) => $q->where('tenant_id', $center?->tenant_id ?? $request->user()?->tenant_id)),
             ],
             'name' => $isProject ? 'nullable' : 'required|string|max:255',
+            'branch_id' => ['nullable', Rule::in(Branch::pluck('id'))],
             'is_active' => 'required|boolean',
         ], [
             'code.required' => 'كود المركز مطلوب',

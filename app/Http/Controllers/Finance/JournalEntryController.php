@@ -11,6 +11,7 @@ use App\Models\Finance\JournalEntry;
 use App\Models\Finance\JournalEntryLine;
 use App\Services\Finance\AutoEntryService;
 use App\Services\Finance\JournalEntryService;
+use App\Support\FinanceBranch;
 use Illuminate\Http\Request;
 use Illuminate\Validation\ValidationException;
 use Illuminate\Support\Facades\DB;
@@ -38,6 +39,8 @@ class JournalEntryController extends Controller
     {
         $this->authorize('finance.journal_entries.view');
         $query = JournalEntry::with(['creator', 'poster', 'lines.account'])
+            ->when(in_array($request->get('sort'), ['entry_number', 'entry_date', 'description', 'total_debit', 'total_credit', 'status', 'entry_type'], true),
+                fn ($q) => $q->orderBy($request->get('sort'), $request->get('direction') === 'asc' ? 'asc' : 'desc'))
             ->orderBy('entry_date', 'desc')
             ->orderBy('created_at', 'desc');
 
@@ -65,6 +68,7 @@ class JournalEntryController extends Controller
             $query->where('entry_date', '<=', $request->date_to);
         }
 
+        FinanceBranch::limit($query, FinanceBranch::current($request));
         $entries = $query->paginate($this->perPage($request, 15))->withQueryString();
 
         // Get statistics including data from existing finance modules
@@ -98,6 +102,14 @@ class JournalEntryController extends Controller
         ]);
     }
 
+    /** المقصور على فرع لا يسجل على فرع غيره. */
+    private function branchRule(Request $request): array
+    {
+        $locked = FinanceBranch::lockedTo($request->user());
+
+        return ['nullable', \Illuminate\Validation\Rule::in($locked ? [$locked] : \App\Models\Branch::pluck('id'))];
+    }
+
     /**
      * Show the form for creating a new resource.
      */
@@ -114,6 +126,7 @@ class JournalEntryController extends Controller
             'costCenters' => CostCenter::options(),
             'analyses' => AccountAnalysis::options(),
             'entryNumber' => JournalEntry::generateEntryNumber(),
+            'branches' => FinanceBranch::picker(request()),
             'canLineActions' => $user?->isSuperAdmin() || $user?->can('finance.journal_entries.line_actions'),
         ]);
     }
@@ -128,6 +141,7 @@ class JournalEntryController extends Controller
             'entry_date' => 'required|date',
             'description' => 'required|string|max:1000',
             'narration' => 'nullable|string',
+            'branch_id' => $this->branchRule($request),
             'lines' => 'required|array|min:2',
             'lines.*.account_id' => ['required', ChartOfAccount::existsActiveInFinanceContextRule()],
             'lines.*.description' => 'nullable|string|max:500',
@@ -194,6 +208,7 @@ class JournalEntryController extends Controller
             'entry_date' => $validated['entry_date'],
             'description' => $validated['description'],
             'narration' => $validated['narration'] ?? null,
+            'branch_id' => $validated['branch_id'] ?? null,
             'entry_type' => 'Manual',
             'fiscal_period_id' => $period->id,
             'created_by' => $request->user()->id,
@@ -274,6 +289,7 @@ class JournalEntryController extends Controller
                 'entry_date' => $journalEntry->entry_date?->format('Y-m-d'),
                 'description' => $journalEntry->description,
                 'narration' => $journalEntry->narration,
+                'branch_id' => $journalEntry->branch_id,
                 'status' => $journalEntry->status,
                 'lines' => $journalEntry->lines->where('is_tax_line', false)->values()->map(function ($line) {
                     return [
@@ -298,6 +314,7 @@ class JournalEntryController extends Controller
             'accounts' => $accounts,
             'costCenters' => CostCenter::options($journalEntry->lines->pluck('cost_center_id')->all()),
             'analyses' => AccountAnalysis::options(),
+            'branches' => FinanceBranch::picker(request()),
             'canLineActions' => $user?->isSuperAdmin() || $user?->can('finance.journal_entries.line_actions'),
         ]);
     }
@@ -321,6 +338,7 @@ class JournalEntryController extends Controller
             'entry_date' => 'required|date',
             'description' => 'required|string|max:1000',
             'narration' => 'nullable|string',
+            'branch_id' => $this->branchRule($request),
             'lines' => 'required|array|min:2',
             'lines.*.account_id' => ['required', ChartOfAccount::existsActiveInFinanceContextRule()],
             'lines.*.description' => 'nullable|string|max:500',
@@ -369,6 +387,7 @@ class JournalEntryController extends Controller
                 'entry_date' => $validated['entry_date'],
                 'description' => $validated['description'],
                 'narration' => $validated['narration'] ?? null,
+                'branch_id' => array_key_exists('branch_id', $validated) ? $validated['branch_id'] : $journalEntry->branch_id,
                 'total_debit' => $totalDebit,
                 'total_credit' => $totalCredit,
             ]);

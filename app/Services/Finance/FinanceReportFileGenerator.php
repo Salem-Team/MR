@@ -108,7 +108,7 @@ final class FinanceReportFileGenerator
                 'accounts-receivable' => 'الذمم المدينة',
                 'accounts-payable' => 'الذمم الدائنة',
             ];
-            $reportTitleLabel = $reportTitles[$reportType] ?? 'تقرير مالي';
+            $reportTitleLabel = ($reportTitles[$reportType] ?? 'تقرير مالي').(empty($params['branch_name']) ? '' : ' - '.$params['branch_name']);
             $reshapeNestedStrings = $reportType !== 'client-statement';
             $pdf = PdfExportHelper::generatePdf('reports.finance-report-pdf', [
                 'data' => $data,
@@ -145,6 +145,7 @@ final class FinanceReportFileGenerator
      */
     private function loadExportDataset(array $params): array
     {
+        $reports = $this->reportService->forBranch((int) ($params['branch_id'] ?? 0) ?: null);
         $period = null;
         $startDate = null;
         $endDate = null;
@@ -175,30 +176,30 @@ final class FinanceReportFileGenerator
         $accountId = (int) ($params['account_id'] ?? 0);
 
         $data = match ($reportType) {
-            'trial-balance' => $this->reportService->getTrialBalance($period, $startDate, $endDate),
+            'trial-balance' => $reports->getTrialBalance($period, $startDate, $endDate),
             'general-ledger' => $accountId > 0
-                ? $this->reportService->getGeneralLedger($accountId, $period, $startDate, $endDate, (int) ($params['analysis_id'] ?? 0) ?: null)
+                ? $reports->getGeneralLedger($accountId, $period, $startDate, $endDate, (int) ($params['analysis_id'] ?? 0) ?: null)
                 : null,
-            'balance-sheet' => $this->reportService->getBalanceSheet($period, $date),
-            'income-statement' => $this->reportService->getIncomeStatement($period, $startDate, $endDate),
-            'cash-flow' => $this->reportService->getCashFlow($period, $startDate, $endDate),
-            'client-statement' => $clientId > 0 ? $this->reportService->getClientStatement($clientId, $startDate, $endDate) : null,
-            'expense-report' => $this->reportService->getExpenseReport(
+            'balance-sheet' => $reports->getBalanceSheet($period, $date),
+            'income-statement' => $reports->getIncomeStatement($period, $startDate, $endDate),
+            'cash-flow' => $reports->getCashFlow($period, $startDate, $endDate),
+            'client-statement' => $clientId > 0 ? $reports->getClientStatement($clientId, $startDate, $endDate) : null,
+            'expense-report' => $reports->getExpenseReport(
                 $period,
                 $startDate,
                 $endDate,
                 $params['project_id'] ?? null,
                 $params['department_id'] ?? null
             ),
-            'project-profitability' => $this->reportService->getProjectProfitability(
+            'project-profitability' => $reports->getProjectProfitability(
                 $period,
                 $startDate,
                 $endDate,
                 isset($params['project_id']) && $params['project_id'] !== '' ? (int) $params['project_id'] : null,
             ),
-            'accounts-receivable' => $this->reportService->getAccountsReceivableAging($date ?? now()),
-            'accounts-payable' => $this->reportService->getAccountsPayableAging($date ?? now()),
-            default => $this->reportService->getIncomeStatement($period, $startDate, $endDate),
+            'accounts-receivable' => $reports->getAccountsReceivableAging($date ?? now()),
+            'accounts-payable' => $reports->getAccountsPayableAging($date ?? now()),
+            default => $reports->getIncomeStatement($period, $startDate, $endDate),
         };
 
         return [

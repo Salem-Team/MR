@@ -19,6 +19,7 @@ class JournalEntryLine extends Model
         'notes',
         'line_order',
         'cost_center_id',
+        'branch_id',
         'analysis_id',
         'supplier_id',
         'tax_rate',
@@ -123,6 +124,13 @@ class JournalEntryLine extends Model
     protected static function boot()
     {
         parent::boot();
+
+        static::creating(function (self $line) {
+            // العكس يحمل فرع الأصل كما هو، ولو كان بلا فرع
+            if (! array_key_exists('branch_id', $line->getAttributes())) {
+                $line->branch_id = \App\Support\FinanceBranch::forLine($line->account_id, $line->cost_center_id, $line->journalEntry?->branch_id);
+            }
+        });
 
         static::saving(function (self $line) {
             $line->assertCostCenterPolicy();

@@ -310,6 +310,17 @@ class ChartOfAccount extends Model
             }
         });
 
+        // رصيد البنك المربوط يتبع الحساب مع كل ترحيل أو تعديل افتتاحي (الحفظ يعيد حسابه)
+        static::updated(function ($account) {
+            // المستوى يتبع الأب لكل الفروع تحته
+            if ($account->wasChanged('level')) {
+                $account->children()->get()->each(fn ($child) => $child->update(['level' => $account->level + 1]));
+            }
+            if ($account->wasChanged(['current_balance', 'opening_balance'])) {
+                BankAccount::where('account_id', $account->id)->get()->each->save();
+            }
+        });
+
         static::updating(function ($account) {
             // الرصيد الطبيعي يتبع نوع الحساب، والتقارير تعتمد عليه في الإشارة
             if ($account->isDirty('account_type') && ! $account->isDirty('normal_balance')) {

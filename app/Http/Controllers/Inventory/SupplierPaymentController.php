@@ -4,6 +4,8 @@ namespace App\Http\Controllers\Inventory;
 
 use App\Http\Controllers\Controller;
 use App\Models\Finance\BankAccount;
+use App\Models\Finance\CostCenter;
+use App\Models\Project;
 use App\Models\Supplier;
 use App\Models\SupplierPayment;
 use Illuminate\Http\Request;
@@ -19,7 +21,7 @@ class SupplierPaymentController extends Controller
         $supplierId = $request->integer('supplier_id') ?: null;
 
         return Inertia::render('Finance/SupplierPayments/Index', [
-            'payments' => SupplierPayment::with(['supplier:id,name', 'bankAccount:id,account_name'])
+            'payments' => SupplierPayment::with(['supplier:id,name', 'bankAccount:id,account_name', 'project:id,name', 'costCenter:id,code,name'])
                 ->when($supplierId, fn ($q) => $q->where('supplier_id', $supplierId))
                 ->latest('payment_date')->latest('id')->paginate(15)->withQueryString(),
             'suppliers' => Supplier::orderBy('name')->get(['id', 'name']),
@@ -35,9 +37,11 @@ class SupplierPaymentController extends Controller
     {
         return Inertia::render('Finance/SupplierPayments/Create', [
             'suppliers' => Supplier::orderBy('name')->get(['id', 'name']),
-            'bankAccounts' => BankAccount::where('status', 'active')->orderBy('account_name')->get(['id', 'account_name', 'bank_name']),
+            'bankAccounts' => BankAccount::where('status', 'active')->orderBy('account_name')->get(['id', 'account_name', 'bank_name', 'kind']),
             'methods' => array_keys(SupplierPayment::METHODS),
             'supplierId' => $request->integer('supplier_id') ?: null,
+            'projects' => Project::orderBy('name')->get(['id', 'name']),
+            'costCenters' => CostCenter::where('is_active', true)->orderBy('code')->get(['id', 'code', 'name', 'project_id']),
         ]);
     }
 
@@ -49,8 +53,17 @@ class SupplierPaymentController extends Controller
             'payment_method' => ['required', Rule::in(array_keys(SupplierPayment::METHODS))],
             'bank_account_id' => ['nullable', 'integer', Rule::exists((new BankAccount)->getTable(), 'id')],
             'notes' => 'nullable|string|max:1000',
+            'is_advance' => 'boolean',
+            'project_id' => ['nullable', 'integer', Rule::in(Project::pluck('id'))],
+            'cost_center_id' => ['nullable', 'integer', Rule::in(CostCenter::where('is_active', true)->pluck('id'))],
         ]);
-        if ($data['payment_method'] === 'cash') {
+        // المشروع بلا مركز محدد: مركز تكلفة المشروع نفسه
+        if (! empty($data['project_id']) && empty($data['cost_center_id'])) {
+            $data['cost_center_id'] = CostCenter::where('project_id', $data['project_id'])->value('id');
+        }
+        // النقدي من خزينة، وغيره من بنك
+        $kind = $data['payment_method'] === 'cash' ? 'cash' : 'bank';
+        if (! empty($data['bank_account_id']) && BankAccount::whereKey($data['bank_account_id'])->value('kind') !== $kind) {
             $data['bank_account_id'] = null;
         }
 

@@ -30,6 +30,7 @@ class JournalEntry extends Model
         'entry_type',
         'approved_by',
         'approved_at',
+        'branch_id',
     ];
 
     protected $casts = [
@@ -70,6 +71,11 @@ class JournalEntry extends Model
     public function approver(): BelongsTo
     {
         return $this->belongsTo(\App\Models\User::class, 'approved_by');
+    }
+
+    public function branch(): BelongsTo
+    {
+        return $this->belongsTo(\App\Models\Branch::class);
     }
 
     /**
@@ -233,6 +239,7 @@ class JournalEntry extends Model
             'reference_id' => $this->id,
             'fiscal_period_id' => $this->fiscal_period_id,
             'tenant_id' => $this->tenant_id,
+            'branch_id' => $this->branch_id,
         ]);
 
         // Create reversing lines
@@ -245,6 +252,7 @@ class JournalEntry extends Model
                 'notes' => 'عكس: '.$line->notes,
                 'line_order' => $line->line_order,
                 'cost_center_id' => $line->cost_center_id,
+                'branch_id' => $line->branch_id,
                 'analysis_id' => $line->analysis_id,
                 'supplier_id' => $line->supplier_id,
             ]);

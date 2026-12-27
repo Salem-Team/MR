@@ -11,20 +11,30 @@ class BankAccountChoice
 {
     public const NON_CASH = ['bank_transfer', 'instapay', 'cheque', 'online', 'credit_card'];
 
-    public static function linked(?int $tenantId = null): Collection
+    /** @param  string|null  $kind  bank أو cash (خزائن)، وnull للاثنين */
+    public static function linked(?int $tenantId = null, ?string $kind = 'bank'): Collection
     {
         return BankAccount::query()
             ->where('status', 'active')
+            ->when($kind, fn ($q) => $q->where('kind', $kind))
             ->whereHas('account', fn ($q) => $q->when($tenantId, fn ($w) => $w->where(fn ($t) => $t->where('tenant_id', $tenantId)->orWhereNull('tenant_id'))))
             ->orderBy('account_name')
             ->with('account')
-            ->get(['id', 'account_name', 'bank_name', 'account_id']);
+            ->get(['id', 'account_name', 'bank_name', 'account_id', 'kind', 'currency']);
     }
 
     /** قائمة الاختيار في النماذج (بلا أرقام حسابات ولا أرصدة). */
     public static function options(): array
     {
         return self::linked()->map(fn ($b) => ['value' => $b->id, 'title' => trim($b->account_name.' - '.$b->bank_name, ' -')])->all();
+    }
+
+    /** خزائن وبنوك معاً للنماذج التي تدفع من أي منهما. */
+    public static function moneyOptions(): array
+    {
+        return self::linked(null, null)->map(fn ($b) => [
+            'value' => $b->id, 'kind' => $b->kind, 'title' => $b->kind === 'cash' ? 'خزينة: '.$b->account_name : trim($b->account_name.' - '.$b->bank_name, ' -'),
+        ])->all();
     }
 
     /** اختيار البنك لحظة الصرف (اختياري؛ القيد يرفض لو لزم ولم يُحدد). */

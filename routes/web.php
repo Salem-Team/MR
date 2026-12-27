@@ -1294,7 +1294,7 @@ Route::middleware(['auth:web', 'ensure.user.active'])->group(function () {
     }
 
     // Finance Module — all routes require appropriate can: permission
-    Route::prefix('finance')->name('finance.')->middleware('finance.mutations')->group(function () {
+    Route::prefix('finance')->name('finance.')->middleware(['finance.mutations', 'finance.branch'])->group(function () {
         // AI CFO — يسمح بصلاحية لوحة المالية أو أدوات الذكاء الاصطناعي
         Route::middleware('allow.ai_cfo')->group(function () {
             Route::get('ai-cfo', [App\Http\Controllers\Finance\AICfoController::class, 'index'])->name('ai-cfo.index');
@@ -1308,6 +1308,8 @@ Route::middleware(['auth:web', 'ensure.user.active'])->group(function () {
 
             Route::resource('chart-of-accounts', App\Http\Controllers\Finance\ChartOfAccountController::class)
                 ->middleware('can:finance.chart_of_accounts.view');
+            Route::patch('chart-of-accounts/{chartOfAccount}/parent', [App\Http\Controllers\Finance\ChartOfAccountController::class, 'move'])
+                ->name('chart-of-accounts.move')->middleware('can:finance.chart_of_accounts.edit');
             Route::post('chart-of-accounts/boq-accounts', [App\Http\Controllers\Finance\AccountAnalysisController::class, 'createBoqAccounts'])
                 ->name('chart-of-accounts.boq-accounts')->middleware('can:finance.chart_of_accounts.create');
             Route::post('chart-of-accounts/{chartOfAccount}/analyses', [App\Http\Controllers\Finance\AccountAnalysisController::class, 'store'])
@@ -1414,6 +1416,8 @@ Route::middleware(['auth:web', 'ensure.user.active'])->group(function () {
                 Route::get('analyses', [App\Http\Controllers\Finance\AccountAnalysisController::class, 'report'])->name('analyses');
                 Route::get('analyses/export', [App\Http\Controllers\Finance\AccountAnalysisController::class, 'exportReport'])->name('analyses.export');
                 Route::get('revenue', [App\Http\Controllers\Finance\RevenueReportController::class, 'index'])->name('revenue');
+                Route::get('branches', [App\Http\Controllers\Finance\ReportController::class, 'branches'])->name('branches');
+                Route::get('branches/export', [App\Http\Controllers\Finance\ReportController::class, 'exportBranches'])->name('branches.export');
                 Route::get('trial-balance', [App\Http\Controllers\Finance\ReportController::class, 'trialBalance'])->name('trial-balance');
                 Route::get('general-ledger', [App\Http\Controllers\Finance\ReportController::class, 'generalLedger'])->name('general-ledger');
                 Route::get('balance-sheet', [App\Http\Controllers\Finance\ReportController::class, 'balanceSheet'])->name('balance-sheet');
@@ -1647,7 +1651,7 @@ Route::middleware(['auth:web', 'ensure.user.active'])->group(function () {
     });
 
     // سندات القبض والصرف ودفعات الموردين
-    Route::prefix('finance')->name('finance.')->middleware('finance.mutations')->group(function () {
+    Route::prefix('finance')->name('finance.')->middleware(['finance.mutations', 'finance.branch'])->group(function () {
         Route::get('vouchers', [App\Http\Controllers\Finance\VoucherController::class, 'index'])->name('vouchers.index')->middleware('can:finance.vouchers.view');
         Route::get('vouchers/{voucher}/print', [App\Http\Controllers\Finance\VoucherController::class, 'print'])->name('vouchers.print')->middleware('can:finance.vouchers.view')->whereNumber('voucher');
         Route::put('vouchers/{voucher}', [App\Http\Controllers\Finance\VoucherController::class, 'update'])->name('vouchers.update')->middleware('can:finance.vouchers.edit')->whereNumber('voucher');
@@ -1658,6 +1662,79 @@ Route::middleware(['auth:web', 'ensure.user.active'])->group(function () {
         Route::get('supplier-payments/create', [App\Http\Controllers\Inventory\SupplierPaymentController::class, 'create'])->name('supplier-payments.create')->middleware('can:finance.supplier_payments.create');
         Route::post('supplier-payments/{supplier}', [App\Http\Controllers\Inventory\SupplierPaymentController::class, 'store'])->name('supplier-payments.store')->middleware('can:finance.supplier_payments.create')->whereNumber('supplier');
         Route::delete('supplier-payments/{supplier}/{payment}', [App\Http\Controllers\Inventory\SupplierPaymentController::class, 'destroy'])->name('supplier-payments.destroy')->middleware('can:finance.supplier_payments.delete')->whereNumber(['supplier', 'payment']);
+    });
+
+    // المستخلصات وحسابات الموردين والالتزامات والخزينة والشيكات والمستندات البنكية (كلها أرقام مالية)
+    Route::prefix('finance')->name('finance.')->middleware(['finance.mutations', 'finance.branch'])->group(function () {
+        Route::controller(App\Http\Controllers\Finance\ProgressClaimController::class)->group(function () {
+            foreach (['client', 'subcontractor'] as $direction) {
+                Route::prefix("{$direction}-claims")->name("{$direction}-claims.")->group(function () use ($direction) {
+                    Route::get('/', 'index')->name('index')->defaults('direction', $direction)->middleware('can:finance.progress_claims.view');
+                    Route::get('export', 'export')->name('export')->defaults('direction', $direction)->middleware('can:finance.progress_claims.view');
+                    Route::get('create', 'create')->name('create')->defaults('direction', $direction)->middleware('can:finance.progress_claims.create');
+                    Route::post('/', 'store')->name('store')->defaults('direction', $direction)->middleware('can:finance.progress_claims.create');
+                });
+            }
+            Route::prefix('progress-claims/{claim}')->name('progress-claims.')->whereNumber('claim')->group(function () {
+                Route::get('/', 'show')->name('show')->middleware('can:finance.progress_claims.view');
+                Route::get('print', 'print')->name('print')->middleware('can:finance.progress_claims.view');
+                Route::get('edit', 'edit')->name('edit')->middleware('can:finance.progress_claims.edit');
+                Route::put('/', 'update')->name('update')->middleware('can:finance.progress_claims.edit');
+                Route::delete('/', 'destroy')->name('destroy')->middleware('can:finance.progress_claims.delete');
+                Route::post('submit', 'submit')->name('submit')->middleware('can:finance.progress_claims.edit');
+                Route::post('return', 'returnToDraft')->name('return')->middleware('can:finance.progress_claims.approve');
+                Route::post('approve', 'approve')->name('approve')->middleware('can:finance.progress_claims.approve');
+                Route::post('cancel', 'cancel')->name('cancel')->middleware('can:finance.progress_claims.approve');
+                Route::post('release-retention', 'releaseRetention')->name('release-retention')->middleware('can:finance.progress_claims.approve');
+            });
+        });
+        Route::controller(App\Http\Controllers\Finance\SupplierAccountController::class)->group(function () {
+            Route::get('suppliers', 'index')->name('suppliers.index')->middleware('can:finance.suppliers.view');
+            Route::get('suppliers/export', 'export')->name('suppliers.export')->middleware('can:finance.suppliers.view');
+            Route::post('suppliers', 'store')->name('suppliers.store')->middleware('can:finance.suppliers.create');
+            Route::get('suppliers/{supplier}', 'show')->name('suppliers.show')->middleware('can:finance.suppliers.view')->whereNumber('supplier');
+            Route::get('suppliers/{supplier}/export', 'exportStatement')->name('suppliers.statement.export')->middleware('can:finance.suppliers.view')->whereNumber('supplier');
+            Route::get('supplier-invoices', 'invoices')->name('supplier-invoices.index')->middleware('can:finance.suppliers.view');
+            Route::post('supplier-invoices', 'storeInvoice')->name('supplier-invoices.store')->middleware('can:finance.supplier_invoices.create');
+            Route::put('supplier-invoices/{invoice}', 'updateInvoice')->name('supplier-invoices.update')->middleware('can:finance.supplier_invoices.create')->whereNumber('invoice');
+            Route::delete('supplier-invoices/{invoice}', 'destroyInvoice')->name('supplier-invoices.destroy')->middleware('can:finance.supplier_invoices.delete')->whereNumber('invoice');
+        });
+        Route::controller(App\Http\Controllers\Finance\LiabilityController::class)->prefix('liabilities')->name('liabilities.')->group(function () {
+            Route::get('/', 'index')->name('index')->middleware('can:finance.liabilities.view');
+            Route::get('export', 'export')->name('export')->middleware('can:finance.liabilities.view');
+            Route::post('/', 'store')->name('store')->middleware('can:finance.liabilities.create');
+            Route::put('{liability}', 'update')->name('update')->middleware('can:finance.liabilities.edit')->whereNumber('liability');
+            Route::delete('{liability}', 'destroy')->name('destroy')->middleware('can:finance.liabilities.delete')->whereNumber('liability');
+            Route::post('{liability}/pay', 'pay')->name('pay')->middleware('can:finance.liabilities.pay')->whereNumber('liability');
+            Route::delete('payments/{payment}', 'destroyPayment')->name('payments.destroy')->middleware('can:finance.liabilities.delete')->whereNumber('payment');
+        });
+        Route::controller(App\Http\Controllers\Finance\TreasuryController::class)->prefix('treasury')->name('treasury.')->group(function () {
+            Route::get('/', 'index')->name('index')->middleware('can:finance.treasury.view');
+            Route::get('export', 'export')->name('export')->middleware('can:finance.treasury.view');
+            Route::post('transfers', 'transfer')->name('transfers.store')->middleware('can:finance.treasury.create');
+            Route::delete('transfers/{transfer}', 'destroyTransfer')->name('transfers.destroy')->middleware('can:finance.treasury.delete')->whereNumber('transfer');
+        });
+        Route::controller(App\Http\Controllers\Finance\ChequeController::class)->prefix('cheques')->name('cheques.')->group(function () {
+            Route::get('/', 'index')->name('index')->middleware('can:finance.cheques.view');
+            Route::get('export', 'export')->name('export')->middleware('can:finance.cheques.view');
+            Route::post('/', 'store')->name('store')->middleware('can:finance.cheques.create');
+            Route::put('{cheque}', 'update')->name('update')->middleware('can:finance.cheques.edit')->whereNumber('cheque');
+            Route::post('{cheque}/move', 'move')->name('move')->middleware('can:finance.cheques.edit')->whereNumber('cheque');
+            Route::delete('{cheque}', 'destroy')->name('destroy')->middleware('can:finance.cheques.delete')->whereNumber('cheque');
+        });
+        Route::controller(App\Http\Controllers\Finance\BankInstrumentController::class)->group(function () {
+            foreach (App\Http\Controllers\Finance\BankInstrumentController::ROUTES as $kind => $path) {
+                Route::get($path, 'index')->name("{$path}.index")->defaults('kind', $kind)->middleware('can:finance.bank_instruments.view');
+                Route::get("{$path}/export", 'export')->name("{$path}.export")->defaults('kind', $kind)->middleware('can:finance.bank_instruments.view');
+                Route::post($path, 'store')->name("{$path}.store")->defaults('kind', $kind)->middleware('can:finance.bank_instruments.create');
+            }
+            Route::get('bank-instruments/{instrument}', 'show')->name('bank-instruments.show')->middleware('can:finance.bank_instruments.view')->whereNumber('instrument');
+            Route::put('bank-instruments/{instrument}', 'update')->name('bank-instruments.update')->middleware('can:finance.bank_instruments.edit')->whereNumber('instrument');
+            Route::delete('bank-instruments/{instrument}', 'destroy')->name('bank-instruments.destroy')->middleware('can:finance.bank_instruments.delete')->whereNumber('instrument');
+            Route::post('bank-instruments/{instrument}/movements', 'storeMovement')->name('bank-instruments.movements.store')->middleware('can:finance.bank_instruments.edit')->whereNumber('instrument');
+            Route::post('bank-instrument-movements/{bankMovement}/post', 'postMovement')->name('bank-instruments.movements.post')->middleware('can:finance.bank_instruments.edit')->whereNumber('bankMovement');
+            Route::delete('bank-instrument-movements/{bankMovement}', 'destroyMovement')->name('bank-instruments.movements.destroy')->middleware('can:finance.bank_instruments.delete')->whereNumber('bankMovement');
+        });
     });
 
     // التوريد والموردون: بادئة ثابتة inventory/supply لا تتعارض مع /inventory/items/{inventory}

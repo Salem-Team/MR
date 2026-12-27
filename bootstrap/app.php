@@ -116,6 +116,7 @@ return Application::configure(basePath: dirname(__DIR__))
             'hr.file_access' => \App\Http\Middleware\HR\FileAccessMiddleware::class,
             'attendance.checkin_or_create' => \App\Http\Middleware\EnsureAttendanceCheckInOrCreate::class,
             'finance.mutations' => \App\Http\Middleware\ThrottleFinanceMutations::class,
+            'finance.branch' => \App\Http\Middleware\EnforceFinanceBranch::class,
         ]);
     })
     ->withExceptions(function (Exceptions $exceptions): void {

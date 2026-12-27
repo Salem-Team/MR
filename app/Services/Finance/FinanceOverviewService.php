@@ -22,6 +22,7 @@ use App\Models\Finance\Voucher;
 use App\Models\Salary;
 use App\Models\SupplierPayment;
 use App\Models\User;
+use App\Support\FinanceBranch;
 use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Builder;
 
@@ -36,7 +37,23 @@ class FinanceOverviewService
 
     public const RANGES = ['month' => 'هذا الشهر', 'quarter' => 'هذا الربع', 'year' => 'هذه السنة'];
 
-    public function __construct(private ReportService $reports) {}
+    private ReportService $reports;
+
+    public function __construct(ReportService $reports)
+    {
+        $this->reports = $reports->remembering();
+    }
+
+    private ?int $branchId = null;
+
+    /** الأرباح والنقدية والذمم والمستندات لفرع واحد؛ null = كل الفروع. */
+    public function forBranch(?int $branchId): static
+    {
+        $this->branchId = $branchId;
+        $this->reports = $this->reports->forBranch($branchId);
+
+        return $this;
+    }
 
     /**
      * @param  string|array{0: string, 1: string}  $range  مفتاح من RANGES أو [من، إلى]
@@ -64,8 +81,8 @@ class FinanceOverviewService
             ? $previousEnd->copy()->subDays((int) $start->diffInDays($end->copy()->startOfDay()))->startOfDay()
             : $previousEnd->copy()->startOf($range);
 
-        $income = $this->reports->getIncomeStatement(null, $start, $end);
-        $previous = $this->reports->getIncomeStatement(null, $previousStart, $previousEnd);
+        $income = $this->reports->getIncomeStatement(null, $start, $end, false);
+        $previous = $this->reports->getIncomeStatement(null, $previousStart, $previousEnd, false);
         $cash = $this->reports->getCashFlow(null, $start, $end);
 
         return [
@@ -89,7 +106,7 @@ class FinanceOverviewService
     /** المتبقي على العملاء من الفواتير المفتوحة بعد خصم الدفعات المكتملة. */
     public function receivables(?Carbon $asOf = null): array
     {
-        $open = Invoice::whereIn('status', ['sent', 'partially_paid', 'overdue'])
+        $open = FinanceBranch::limit(Invoice::whereIn('status', ['sent', 'partially_paid', 'overdue']), $this->branchId)
             ->when($asOf, fn ($q) => $q->whereDate('invoice_date', '<=', $asOf))
             ->withSum(['payments as paid_total' => fn ($q) => $q->where('status', 'completed')
                 ->when($asOf, fn ($p) => $p->whereDate('payment_date', '<=', $asOf))], 'amount')
@@ -122,6 +139,11 @@ class FinanceOverviewService
                     'over' => $b->type !== 'sales' && $actual > $b->amount,
                 ];
             })->sortByDesc('percent')->values()->all();
+    }
+
+    public function payablesTotal(Carbon $asOf): float
+    {
+        return $this->reports->getAccountsPayableAging($asOf)['grand_total'];
     }
 
     /** ما ينتظر إجراءً، حسب صلاحيات المستخدم. */
@@ -188,8 +210,8 @@ class FinanceOverviewService
             ->where('journal_entries.status', 'posted')
             ->whereIn('a.account_type', ['revenue', 'expenses'])
             ->whereNotNull('l.cost_center_id')
-            ->whereDate('journal_entries.entry_date', '>=', $start)
-            ->whereDate('journal_entries.entry_date', '<=', $end)
+            ->when($this->branchId, fn ($q) => $q->where('l.branch_id', $this->branchId))
+            ->whereBetween('journal_entries.entry_date', [$start->toDateString(), $end->toDateTimeString()])
             ->groupBy('l.cost_center_id')
             ->toBase()
             ->selectRaw('l.cost_center_id as id, SUM(l.credit_amount - l.debit_amount) as net')
@@ -200,14 +222,14 @@ class FinanceOverviewService
 
     public function bankAccounts(): array
     {
-        return BankAccount::where('status', 'active')->orderByDesc('balance')->get()
+        return FinanceBranch::limit(BankAccount::where('status', 'active'), $this->branchId)->orderByDesc('balance')->get()
             ->map(fn ($a) => ['id' => $a->id, 'name' => $a->account_name, 'bank' => $a->bank_name, 'balance' => (float) $a->balance, 'currency' => $a->currency])
             ->all();
     }
 
     public function recentEntries(): array
     {
-        return JournalEntry::where('status', 'posted')->latest('entry_date')->latest('id')->limit(8)->get()
+        return FinanceBranch::limit(JournalEntry::where('status', 'posted'), $this->branchId)->latest('entry_date')->latest('id')->limit(8)->get()
             ->map(fn ($e) => ['id' => $e->id, 'number' => $e->entry_number, 'date' => $e->entry_date?->toDateString(), 'description' => $e->description, 'amount' => (float) $e->total_debit])
             ->all();
     }
@@ -222,7 +244,7 @@ class FinanceOverviewService
     /** العدد والمجموع؛ لا تُجمع عملات مختلفة في رقم واحد. */
     private function sum(Builder $query, string $column, bool $hasCurrency = false): array
     {
-        $rows = $query->toBase()
+        $rows = FinanceBranch::limit($query, $this->branchId)->toBase()
             ->selectRaw('COUNT(*) as n, COALESCE(SUM('.$column.'), 0) as total, '.($hasCurrency ? 'currency' : "'EGP'").' as currency')
             ->when($hasCurrency, fn ($q) => $q->groupBy('currency'))
             ->get();
@@ -259,13 +281,12 @@ class FinanceOverviewService
 
         $trial = $this->reports->getTrialBalance(null, $start, $end);
         $sheet = $this->reports->getBalanceSheet(null, $end);
-        $expenses = $this->reports->getExpenseReport(null, $start, $end);
+        $expenses = $this->reports->expensesByCategory($start, $end);
         $projects = $this->reports->getProjectProfitability(null, $start, $end)['projects'] ?? [];
         $receivable = $this->reports->getAccountsReceivableAging($end);
         $payable = $this->reports->getAccountsPayableAging($end);
         $centers = $this->costCenters($range);
-        $entries = JournalEntry::where('status', 'posted')->whereDate('entry_date', '>=', $start)->whereDate('entry_date', '<=', $end);
-        $topCategory = collect($expenses['by_category'])->sortByDesc('total')->first();
+        $entries = FinanceBranch::limit(JournalEntry::where('status', 'posted')->whereBetween('entry_date', [$start->toDateString(), $end->toDateTimeString()]), $this->branchId);
         $flow = $ledger['cash_flow'];
         $balanced = fn (bool $ok) => ['ok' => $ok, 'label' => $ok ? 'متوازن' : 'غير متوازن'];
 
@@ -284,7 +305,7 @@ class FinanceOverviewService
             ]],
             ['title' => 'التحليل والمتابعة', 'cards' => array_values(array_filter([
                 ['title' => 'تقرير الإيرادات', 'icon' => 'tabler-trending-up', 'href' => $link('revenue'), 'figures' => [$money('إيرادات الفترة', $ledger['revenue']['value']), $money('الفترة السابقة', $ledger['revenue']['previous'])]],
-                ['title' => 'تقرير المصروفات', 'icon' => 'tabler-receipt-2', 'href' => $link('expense-report'), 'figures' => [$money('المصروفات المسجلة', $expenses['total_expenses']), $number('عدد المصروفات', $expenses['total_count']), $number('أعلى بند', self::EXPENSE_CATEGORIES[$topCategory['category'] ?? ''] ?? $topCategory['category'] ?? '—')]],
+                ['title' => 'تقرير المصروفات', 'icon' => 'tabler-receipt-2', 'href' => $link('expense-report'), 'figures' => [$money('المصروفات المسجلة', $expenses->sum('total')), $number('عدد المصروفات', (int) $expenses->sum('count')), $number('أعلى بند', self::EXPENSE_CATEGORIES[$expenses->first()?->category ?? ''] ?? $expenses->first()?->category ?? '—')]],
                 ['title' => 'ربحية المشاريع', 'icon' => 'tabler-chart-bar', 'href' => $link('project-profitability'), 'figures' => [$number('مشاريع لها حركة', count($projects)), $money('إجمالي الربح', collect($projects)->sum('profit')), $number('الأعلى ربحاً', $projects[0]['project_name'] ?? '—')]],
                 ['title' => 'مراكز التكلفة', 'icon' => 'tabler-target', 'href' => $link('cost-centers'), 'figures' => [$number('مراكز لها حركة', count($centers)), $money('صافي المراكز', collect($centers)->sum('net')), $number('الأعلى صافياً', $centers[0]['name'] ?? '—')]],
                 ['title' => 'التحليل العام والخاص', 'icon' => 'tabler-list-tree', 'href' => '/finance/reports/analyses', 'figures' => []],

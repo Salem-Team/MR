@@ -51,6 +51,7 @@ class ExportReportJobClientStatementDateRangeTest extends TestCase
         ];
 
         $mock = Mockery::mock(ReportService::class);
+        $mock->shouldReceive('forBranch')->with(null)->andReturnSelf();
         $mock->shouldReceive('getClientStatement')
             ->once()
             ->with(

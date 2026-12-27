@@ -66,6 +66,7 @@ async function destroy(p: any) {
           <th>المبلغ</th>
           <th>طريقة الدفع</th>
           <th>الحساب البنكي</th>
+          <th>المشروع / مركز التكلفة</th>
           <th>ملاحظات</th>
           <th />
         </tr>
@@ -80,6 +81,7 @@ async function destroy(p: any) {
           <td>{{ Number(p.amount).toLocaleString('en-US', { minimumFractionDigits: 2 }) }}</td>
           <td>{{ paymentMethodLabel(p.payment_method) }}</td>
           <td>{{ p.bank_account?.account_name || '—' }}</td>
+          <td>{{ p.project?.name || p.cost_center?.name || '—' }}</td>
           <td>{{ p.notes }}</td>
           <td>
             <AppCrudActions
@@ -92,7 +94,7 @@ async function destroy(p: any) {
         </tr>
         <tr v-if="!payments.data.length">
           <td
-            colspan="7"
+            colspan="8"
             class="text-center text-medium-emphasis"
           >
             لا توجد دفعات

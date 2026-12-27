@@ -22,6 +22,8 @@ class FiscalPeriodController extends Controller
     {
         $this->authorize('finance.fiscal_periods.view');
         $query = FiscalPeriod::with('closedBy')
+            ->when(in_array($request->get('sort'), ['period_name', 'fiscal_year', 'period_number', 'start_date', 'end_date', 'status'], true),
+                fn ($q) => $q->orderBy($request->get('sort'), $request->get('direction') === 'asc' ? 'asc' : 'desc'))
             ->orderBy('fiscal_year', 'desc')
             ->orderBy('period_number', 'desc');
 

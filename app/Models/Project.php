@@ -63,7 +63,7 @@ class Project extends Model
     protected static function booted(): void
     {
         static::saved(function (Project $project) {
-            if ($project->wasRecentlyCreated || $project->wasChanged(['name', 'code'])) {
+            if ($project->wasRecentlyCreated || $project->wasChanged(['name', 'code', 'branch_id'])) {
                 \App\Models\Finance\CostCenter::syncForProject($project);
             }
         });

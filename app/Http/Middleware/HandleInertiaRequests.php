@@ -148,6 +148,7 @@ class HandleInertiaRequests extends Middleware
     {
         try {
             return [...$this->shareSafe($request), ...$this->tenantModules(), 'subscription_notice' => fn () => $this->subscriptionNotice($request),
+                'finance_branches' => fn () => $request->user() && $request->is('finance', 'finance/*') ? \App\Support\FinanceBranch::picker($request) : null,
                 'bank_account_options' => fn () => $request->user() ? \App\Services\Finance\BankAccountChoice::options() : []];
         } catch (\Throwable $e) {
             \Illuminate\Support\Facades\Log::channel('single')->warning('HandleInertiaRequests::share failed', [

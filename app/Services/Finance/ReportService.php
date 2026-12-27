@@ -12,15 +12,43 @@ use App\Models\Finance\Invoice;
 use App\Models\Custody;
 use App\Models\CustodyExpense;
 use App\Models\Finance\JournalEntry;
-use App\Models\Finance\JournalEntryLine;
 use App\Models\Finance\Payment;
+use App\Support\FinanceBranch;
 use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Schema;
 
 class ReportService
 {
+    /** @var array<string, mixed>|null  نتائج محفوظة لصفحة تقرأ عدة تقارير دفعة واحدة؛ null بلا حفظ */
+    private ?array $memo = null;
+
+    /** نسخة لا تعيد نفس الاستعلام مرتين؛ للقراءة فقط داخل صفحة واحدة. */
+    public function remembering(): static
+    {
+        $copy = clone $this;
+        $copy->memo = [];
+
+        return $copy;
+    }
+
+    private ?int $branchId = null;
+
+    /** نفس التقارير لفرع واحد؛ null = كل الفروع مجمعة. */
+    public function forBranch(?int $branchId): static
+    {
+        $copy = clone $this;
+        $copy->branchId = $branchId;
+        $copy->memo = $this->memo === null ? null : [];
+
+        return $copy;
+    }
+
+    private function remember(string $key, \Closure $load): mixed
+    {
+        return $this->memo === null ? $load() : ($this->memo[$key] ??= $load());
+    }
+
     /**
      * Shared-DB SaaS: when a user/session tenant is present, journal-based reports must not mix other tenants' posted lines.
      * Console (non-test) returns null so `finance:audit` still scans the full ledger.
@@ -48,19 +76,13 @@ class ReportService
         if ($tenantId === null) {
             return;
         }
-        if (! Schema::hasColumn((new JournalEntry)->getTable(), 'tenant_id')) {
-            return;
-        }
-        $journalEntryQuery->where('tenant_id', $tenantId);
+        $journalEntryQuery->where('journal_entries.tenant_id', $tenantId);
     }
 
     protected function applyChartOfAccountTenantScope(Builder $query): void
     {
         $tenantId = $this->currentReportTenantId();
         if ($tenantId === null) {
-            return;
-        }
-        if (! Schema::hasColumn((new ChartOfAccount)->getTable(), 'tenant_id')) {
             return;
         }
         // الدليل المشترك (بلا مستأجر) جزء من دليل كل مستأجر، كما في ChartOfAccount::scopeForFinanceContext
@@ -75,6 +97,8 @@ class ReportService
 
         return $query;
     }
+
+    public const INTER_BRANCH = 'جاري الفروع (مستحق بين الفروع)';
 
     /**
      * Generate Trial Balance report
@@ -98,45 +122,45 @@ class ReportService
             ];
         }
 
-        $accounts = $this->chartOfAccountsQuery()->active()->get();
+        $accounts = $this->activeAccounts();
         $trialBalance = [];
         // من القيود دائماً: لقطة account_balances لا تتحدث عند الترحيل
         $from = ($period ? $period->start_date : $startDate)->copy()->startOfDay();
         $to = ($period ? $period->end_date : $endDate)->copy()->endOfDay();
 
+        $movement = $this->ledgerSums($from, $to);
+        $before = $this->ledgerSums(null, $from->copy()->subDay());
+
         foreach ($accounts as $account) {
-            $lines = JournalEntryLine::where('account_id', $account->id)
-                ->whereHas('journalEntry', function ($q) use ($from, $to) {
-                    $q->where('status', 'posted')
-                        ->whereBetween('entry_date', [$from->toDateString(), $to->toDateTimeString()]);
-                    $this->constrainJournalEntryRelationForReport($q);
-                })
-                ->get();
+            $debitBalance = $movement[$account->id]['debit'] ?? 0.0;
+            $creditBalance = $movement[$account->id]['credit'] ?? 0.0;
 
-            $debitBalance = $lines->sum('debit_amount');
-            $creditBalance = $lines->sum('credit_amount');
+            $netBalance = $this->movementOf($account, $movement);
+            $opening = $this->balanceOf($account, $before);
 
-            // Calculate net balance
-            if ($account->normal_balance === 'Debit') {
-                $netBalance = $debitBalance - $creditBalance;
-            } else {
-                $netBalance = $creditBalance - $debitBalance;
-            }
-
-            if (abs($netBalance) > 0.01) { // Only include accounts with balance
+            if (abs($netBalance) > 0.01 || abs($opening) > 0.01) { // Only include accounts with balance
                 $trialBalance[] = [
                     'account_code' => $account->account_code,
                     'account_name' => $account->account_name,
                     'account_type' => $account->account_type,
+                    'opening_balance' => $opening,
                     'debit_balance' => $debitBalance,
                     'credit_balance' => $creditBalance,
-                    'net_balance' => $netBalance,
+                    'net_balance' => round($opening + $netBalance, 2),
                 ];
             }
         }
 
-        $totalDebit = collect($trialBalance)->sum('debit_balance');
-        $totalCredit = collect($trialBalance)->sum('credit_balance');
+        $totalDebit = round(collect($trialBalance)->sum('debit_balance'), 2);
+        $totalCredit = round(collect($trialBalance)->sum('credit_balance'), 2);
+        // عملية بين فرعين يقع طرفاها في فرعين: الفرق مستحق بين الفروع ويتلاشى في المجمع
+        if ($this->branchId && abs($gap = round($totalDebit - $totalCredit, 2)) >= 0.01) {
+            $trialBalance[] = [
+                'account_code' => '', 'account_name' => self::INTER_BRANCH, 'account_type' => 'liabilities', 'opening_balance' => 0.0,
+                'debit_balance' => max(-$gap, 0.0), 'credit_balance' => max($gap, 0.0), 'net_balance' => $gap,
+            ];
+            $totalDebit = $totalCredit = max($totalDebit, $totalCredit);
+        }
 
         return [
             'period' => $period,
@@ -159,20 +183,21 @@ class ReportService
 
         // الميزانية تراكمية: كل القيود المرحّلة حتى التاريخ
         // Assets
-        $assets = $this->getAccountsByType('assets', $date);
+        $sums = $this->ledgerSums(null, $date);
+        $assets = $this->getAccountsByType('assets', $sums);
         $currentAssets = array_filter($assets, fn ($a) => preg_match('/^1[1-4]|^10|نقد|بنك|صندوق|عملاء|ذمم|عهد|سلف|مخزون/u', $a['account_code'].' ') || preg_match('/نقد|بنك|صندوق|عملاء|ذمم|عهد|سلف|مخزون/u', $a['account_name']));
         $fixedAssets = array_filter($assets, fn ($a) => ! in_array($a, $currentAssets));
 
         // Liabilities
-        $liabilities = $this->getAccountsByType('liabilities', $date);
+        $liabilities = $this->getAccountsByType('liabilities', $sums);
         $currentLiabilities = $liabilities; // Simplified
 
         // Equity
-        $equity = $this->getAccountsByType('equity', $date);
+        $equity = $this->getAccountsByType('equity', $sums);
 
         // Calculate retained earnings (Revenue - Expenses)
-        $revenue = $this->getAccountsByType('revenue', $date);
-        $expenses = $this->getAccountsByType('expenses', $date);
+        $revenue = $this->getAccountsByType('revenue', $sums);
+        $expenses = $this->getAccountsByType('expenses', $sums);
 
         // إيراد/مصروف أثره «حقوق الملكية» يظهر باسمه ضمنها ولا يدخل الأرباح المحتجزة
         $direct = fn (array $a) => $a['statement_impact'] === 'equity_changes';
@@ -192,6 +217,10 @@ class ReportService
         $totalAssets = collect($assets)->sum('net_balance');
         $totalLiabilities = collect($liabilities)->sum('net_balance');
         $totalEquity = collect($equity)->sum('net_balance') + $netIncome;
+        if ($this->branchId && abs($gap = round($totalAssets - $totalLiabilities - $totalEquity, 2)) >= 0.01) {
+            $equity[] = ['account_code' => '', 'account_name' => self::INTER_BRANCH, 'net_balance' => $gap, 'statement_impact' => 'balance_sheet'];
+            $totalEquity += $gap;
+        }
 
         return [
             'date' => $date->toDateString(),
@@ -218,7 +247,7 @@ class ReportService
     /**
      * Generate Income Statement
      */
-    public function getIncomeStatement(?FiscalPeriod $period = null, ?Carbon $startDate = null, ?Carbon $endDate = null): array
+    public function getIncomeStatement(?FiscalPeriod $period = null, ?Carbon $startDate = null, ?Carbon $endDate = null, bool $withTrend = true): array
     {
         // تاريخان صريحان لهما الأولوية على الفترة
         if (! $startDate || ! $endDate) {
@@ -228,23 +257,16 @@ class ReportService
             $endDate = $period?->end_date ?? now()->endOfMonth();
         }
 
-        $inIncome = fn ($q) => $q->whereNull('statement_impact')->orWhere('statement_impact', '!=', 'equity_changes');
+        $inIncome = fn ($a) => $a->statement_impact !== 'equity_changes';
 
-        // Revenue (group OR so `active()` applies to the whole predicate — not `type OR (category AND active)`)
-        $revenueAccounts = $this->chartOfAccountsQuery()
-            ->where(function ($q) {
-                $q->where('account_type', 'revenue')
-                    ->orWhere('category', 'Revenue');
-            })
-            ->where($inIncome)
-            ->active()
-            ->get();
+        $revenueAccounts = $this->activeAccounts()->filter(fn ($a) => ($a->account_type === 'revenue' || $a->category === 'Revenue') && $inIncome($a));
 
+        $sums = $this->ledgerSums($startDate, $endDate);
         $revenue = [];
         $totalRevenue = 0;
 
         foreach ($revenueAccounts as $account) {
-            $balance = $this->getAccountBalance($account, $startDate, $endDate);
+            $balance = $this->movementOf($account, $sums);
             if (abs($balance) > 0.01) {
                 $revenue[] = [
                     'account_code' => $account->account_code,
@@ -256,20 +278,13 @@ class ReportService
         }
 
         // Expenses
-        $expenseAccounts = $this->chartOfAccountsQuery()
-            ->where(function ($q) {
-                $q->where('account_type', 'expenses')
-                    ->orWhere('category', 'Expense');
-            })
-            ->where($inIncome)
-            ->active()
-            ->get();
+        $expenseAccounts = $this->activeAccounts()->filter(fn ($a) => ($a->account_type === 'expenses' || $a->category === 'Expense') && $inIncome($a));
 
         $expenses = [];
         $totalExpenses = 0;
 
         foreach ($expenseAccounts as $account) {
-            $balance = $this->getAccountBalance($account, $startDate, $endDate);
+            $balance = $this->movementOf($account, $sums);
             if (abs($balance) > 0.01) {
                 $expenses[] = [
                     'account_code' => $account->account_code,
@@ -298,7 +313,7 @@ class ReportService
             'gross_profit' => $totalRevenue,
             'operating_income' => $netIncome,
             /** Posted journal activity by calendar month (same sign rules as line balances); may differ slightly from period snapshot totals when a fiscal period is used. */
-            'monthly_trend' => $this->buildIncomeStatementMonthlyTrend($revenueAccounts, $expenseAccounts, $startDate->copy(), $endDate->copy()),
+            'monthly_trend' => $withTrend ? $this->buildIncomeStatementMonthlyTrend($revenueAccounts, $expenseAccounts, $startDate->copy(), $endDate->copy()) : [],
         ];
     }
 
@@ -317,45 +332,15 @@ class ReportService
             return [];
         }
 
-        $revSet = array_fill_keys($revIds, true);
-        $expSet = array_fill_keys($expIds, true);
         $accounts = $revenueAccounts->concat($expenseAccounts)->unique('id')->keyBy('id');
-
-        // Expect index support: journal_entries (status, entry_date); journal_entry_lines (account_id).
-        $lineQuery = JournalEntryLine::query()
-            ->select([
-                'journal_entry_lines.id',
-                'journal_entry_lines.account_id',
-                'journal_entry_lines.debit_amount',
-                'journal_entry_lines.credit_amount',
-                'journal_entries.entry_date as entry_date',
-            ])
-            ->join('journal_entries', 'journal_entries.id', '=', 'journal_entry_lines.journal_entry_id')
-            ->where('journal_entries.status', 'posted')
-            ->whereBetween('journal_entries.entry_date', [$startDate->toDateString(), $endDate->copy()->endOfDay()->toDateTimeString()])
-            ->whereIn('journal_entry_lines.account_id', $allIds)
-            ->orderBy('journal_entry_lines.id');
-
-        $tenantId = $this->currentReportTenantId();
-        if ($tenantId !== null && Schema::hasColumn((new JournalEntry)->getTable(), 'tenant_id')) {
-            $lineQuery->where('journal_entries.tenant_id', $tenantId);
-        }
-
+        $rows = $this->monthlySums($startDate, $endDate)->whereIn('account_id', $allIds);
         $buckets = [];
-
-        foreach ($lineQuery->lazy(2000) as $line) {
-            $account = $accounts->get($line->account_id);
-            if ($account === null) {
-                continue;
-            }
-            $ym = Carbon::parse($line->entry_date)->format('Y-m');
-            $net = $this->journalLineNetAmount($account, (float) $line->debit_amount, (float) $line->credit_amount);
-
-            if (isset($revSet[$line->account_id])) {
-                $buckets[$ym]['revenue'] = ($buckets[$ym]['revenue'] ?? 0) + $net;
-            }
-            if (isset($expSet[$line->account_id])) {
-                $buckets[$ym]['expenses'] = ($buckets[$ym]['expenses'] ?? 0) + $net;
+        foreach ($rows as $row) {
+            $net = $this->journalLineNetAmount($accounts[$row->account_id], (float) $row->debit, (float) $row->credit);
+            foreach (['revenue' => $revIds, 'expenses' => $expIds] as $side => $ids) {
+                if (in_array($row->account_id, $ids)) {
+                    $buckets[$row->ym][$side] = ($buckets[$row->ym][$side] ?? 0) + $net;
+                }
             }
         }
 
@@ -410,12 +395,10 @@ class ReportService
 
         $otherNet = (float) $this->activityMovements('other', $startDate, $endDate)->sum('amount');
 
-        // Opening balance
-        $openingBalance = $this->getOpeningCashBalance($startDate);
-
         // الختامي = رصيد النقدية الفعلي، والتشغيل = التغير ناقص الاستثمار والتمويل والأخرى
-        $closingBalance = $this->getOpeningCashBalance($endDate->copy()->addDay());
-        $netIncome = $this->getIncomeStatement($period, $startDate, $endDate)['net_income'];
+        $openingBalance = $this->cashBalance($startDate->copy()->subDay());
+        $closingBalance = $this->cashBalance($endDate);
+        $netIncome = $this->getIncomeStatement($period, $startDate, $endDate, false)['net_income'];
         $operating = $closingBalance - $openingBalance - $investingActivities['net'] - $financingActivities['net'] - $otherNet;
         $operatingActivities = [
             'net_income' => $netIncome,
@@ -438,6 +421,62 @@ class ReportService
     }
 
     /**
+     * أداء كل فرع والمركز المالي المجمع: النشاط من حركة الفترة، والأرصدة في نهايتها.
+     *
+     * @return array{rows: list<array<string, mixed>>, total: array<string, float>}
+     */
+    public function getBranchPerformance(Carbon $startDate, Carbon $endDate): array
+    {
+        $accounts = $this->activeAccounts()->keyBy('id');
+        $cash = array_flip($this->cashAccounts()->modelKeys());
+        $figures = ['revenue' => 0.0, 'expenses' => 0.0, 'net' => 0.0, 'cash' => 0.0, 'receivable' => 0.0, 'payable' => 0.0];
+        $rows = [];
+        $add = function (?int $branch, string $key, float $amount) use (&$rows, $figures) {
+            $rows[$branch ?? 0] ??= $figures;
+            $rows[$branch ?? 0][$key] += $amount;
+        };
+        $balanceKey = fn (ChartOfAccount $a) => match (true) {
+            isset($cash[$a->id]) => 'cash',
+            $a->account_type === 'assets' && str_starts_with($a->account_code, '1200') => 'receivable',
+            $a->account_type === 'liabilities' && str_starts_with($a->account_code, '2100') => 'payable',
+            default => null,
+        };
+        $byBranch = fn (?Carbon $from) => $this->postedLines($from, $endDate)->groupBy('l.branch_id', 'l.account_id')
+            ->selectRaw('l.branch_id, l.account_id, SUM(l.debit_amount) as debit, SUM(l.credit_amount) as credit')->get();
+
+        foreach ($byBranch($startDate) as $r) {
+            $account = $accounts->get($r->account_id);
+            if ($account && in_array($account->account_type, ['revenue', 'expenses'], true) && $account->statement_impact !== 'equity_changes') {
+                $add($r->branch_id, $account->account_type, $this->journalLineNetAmount($account, (float) $r->debit, (float) $r->credit));
+            }
+        }
+        foreach ($byBranch(null) as $r) {
+            $account = $accounts->get($r->account_id);
+            if ($account && $key = $balanceKey($account)) {
+                $add($r->branch_id, $key, $this->journalLineNetAmount($account, (float) $r->debit, (float) $r->credit));
+            }
+        }
+        foreach ($accounts as $account) {
+            if ((float) $account->opening_balance && $key = $balanceKey($account)) {
+                $branch = FinanceBranch::ofMoneyAccount($account->id);
+                if (! $this->branchId || $branch === $this->branchId) {
+                    $add($branch, $key, (float) $account->opening_balance);
+                }
+            }
+        }
+
+        $names = \App\Models\Branch::query()->when($this->branchId, fn ($q) => $q->whereKey($this->branchId))->orderBy('name')->pluck('name', 'id');
+        $result = [];
+        foreach ($names->all() + (isset($rows[0]) ? [0 => 'بدون فرع'] : []) + array_fill_keys(array_keys($rows), 'فرع محذوف') as $id => $name) {
+            $row = $rows[$id] ?? $figures;
+            $row['net'] = $row['revenue'] - $row['expenses'];
+            $result[] = ['id' => $id ?: null, 'name' => $name] + array_map(fn ($v) => round($v, 2), $row);
+        }
+
+        return ['rows' => $result, 'total' => collect($figures)->map(fn ($v, $key) => round(array_sum(array_column($result, $key)), 2))->all()];
+    }
+
+    /**
      * Generate Accounts Receivable Aging Report
      */
     public function getAccountsReceivableAging(?Carbon $date = null): array
@@ -446,11 +485,12 @@ class ReportService
 
         $invoices = Invoice::whereIn('status', ['sent', 'partially_paid', 'overdue'])
             ->where('due_date', '<=', $date)
-            ->with('client')
+            ->when($this->branchId, fn ($q) => $this->inBranch($q, 'invoice'))
             // shortcut: الفواتير المسددة بالكامل بعد التاريخ تُستبعد بحالتها؛ حساب تاريخي كامل يحتاج سجل حالات
             ->withSum(['payments as paid_total' => fn ($q) => $q->where('status', 'completed')
                 ->whereDate('payment_date', '<=', $date)], 'amount')
-            ->get();
+            ->toBase()->get();
+        $day = strtotime($date->toDateString().' UTC');
 
         $aging = [];
         $totalByAge = [
@@ -468,7 +508,8 @@ class ReportService
                 continue;
             }
 
-            $daysPastDue = (int) $invoice->due_date->copy()->startOfDay()->diffInDays($date->copy()->startOfDay());
+            $due = substr($invoice->due_date, 0, 10);
+            $daysPastDue = intdiv($day - strtotime($due.' UTC'), 86400);
             $ageCategory = 'current';
             if ($daysPastDue > 90) {
                 $ageCategory = 'over_90';
@@ -481,8 +522,8 @@ class ReportService
             $aging[] = [
                 'invoice_number' => $invoice->invoice_number,
                 'client_name' => $invoice->client_name,
-                'invoice_date' => $invoice->invoice_date->toDateString(),
-                'due_date' => $invoice->due_date->toDateString(),
+                'invoice_date' => substr((string) $invoice->invoice_date, 0, 10),
+                'due_date' => $due,
                 'total' => $invoice->total,
                 'paid' => $paid,
                 'remaining' => $remaining,
@@ -506,7 +547,7 @@ class ReportService
      */
     public function getAccountsPayableAging(?Carbon $date = null): array
     {
-        return app(InventoryPostingService::class)->payableAging($date ?? now());
+        return app(InventoryPostingService::class)->payableAging($date ?? now(), $this->branchId);
     }
 
     /**
@@ -673,6 +714,13 @@ class ReportService
         if ($price) {
             $add($price, 'price_at', 'service', 'عرض سعر 3D', (float) $price->meta['price_amount'], 0.0);
         }
+        // الدفعة المقدمة دائنة من يوم تحصيلها، وفاتورة المستخلص بعد خصمها: ما استُرد منها يُسوّى هنا
+        $claims = \App\Models\Finance\ProgressClaim::where('direction', 'client')->where('client_id', $client->id)->where('status', 'approved')
+            ->where('advance_deduction', '>', 0)->whereDate('claim_date', '<=', $endDate)->get();
+        foreach ($claims as $claim) {
+            $rows[] = ['date' => $claim->claim_date->toDateString(), 'type' => 'service', 'reference' => $claim->number,
+                'description' => 'أعمال مسددة من الدفعة المقدمة - مستخلص '.$claim->number, 'debit' => $claim->advance_deduction, 'credit' => 0.0, 'balance' => null];
+        }
 
         return $rows;
     }
@@ -711,44 +759,23 @@ class ReportService
         $analysisIds = $analysis
             ? AccountAnalysis::where('parent_id', $analysis->id)->pluck('id')->push($analysis->id)->all()
             : null;
-        $accountLines = fn () => JournalEntryLine::where('account_id', $accountId)
-            ->when($analysisIds, fn ($q) => $q->whereIn('analysis_id', $analysisIds));
+        $accountLines = fn (?Carbon $from, Carbon $to) => $this->postedLines($from, $to)
+            ->where('l.account_id', $accountId)
+            ->when($analysisIds, fn ($q) => $q->whereIn('l.analysis_id', $analysisIds));
 
-        $lines = $accountLines()
-            ->whereHas('journalEntry', function ($query) use ($startDate, $endDate) {
-                // مقارنة بالتاريخ فقط حتى لا يسقط يوم البداية
-                $query->where('status', 'posted')
-                    ->whereDate('entry_date', '>=', $startDate->toDateString())
-                    ->whereDate('entry_date', '<=', $endDate->toDateString());
-                $this->constrainJournalEntryRelationForReport($query);
-            })
-            ->with('journalEntry')
-            ->get()
-            ->sortBy(function ($line) {
-                return $line->journalEntry->entry_date?->format('Y-m-d').'-'.str_pad((string) $line->journalEntry->id, 8, '0', STR_PAD_LEFT);
-            })
-            ->values();
+        $lines = $accountLines($startDate, $endDate)
+            ->orderBy('journal_entries.entry_date')->orderBy('journal_entries.id')->orderBy('l.id')
+            ->get(['journal_entries.id as entry_id', 'journal_entries.entry_date', 'journal_entries.entry_number', 'journal_entries.description as entry_description', 'l.description', 'l.debit_amount', 'l.credit_amount']);
 
-        if ($analysis) {
-            // رصيد الحساب الافتتاحي غير موزع على التحليلات: يُحسب من قيود التحليل السابقة فقط
-            $before = $accountLines()->whereHas('journalEntry', function ($query) use ($startDate) {
-                $query->where('status', 'posted')->whereDate('entry_date', '<', $startDate->toDateString());
-                $this->constrainJournalEntryRelationForReport($query);
-            });
-            $openingBalance = $this->journalLineNetAmount($account, (float) (clone $before)->sum('debit_amount'), (float) (clone $before)->sum('credit_amount'));
-        } else {
-            $openingBalance = $this->getAccountBalanceAsOf(
-                $account,
-                $startDate->copy()->subDay(),
-                Carbon::create(2000, 1, 1)
-            );
-        }
+        $before = $accountLines(null, $startDate->copy()->subDay())->selectRaw('SUM(l.debit_amount) as debit, SUM(l.credit_amount) as credit')->first();
+        // رصيد الحساب الافتتاحي غير موزع على التحليلات: مع التحليل يُحسب من قيوده السابقة فقط
+        $openingBalance = ($analysis ? 0 : $this->openingOf($account))
+            + $this->journalLineNetAmount($account, (float) $before->debit, (float) $before->credit);
 
         $runningBalance = $openingBalance;
         $entries = [];
 
         foreach ($lines as $line) {
-            $je = $line->journalEntry;
             $debit = (float) $line->debit_amount;
             $credit = (float) $line->credit_amount;
 
@@ -759,9 +786,10 @@ class ReportService
             }
 
             $entries[] = [
-                'date' => $je->entry_date?->format('Y-m-d'),
-                'entry_number' => $je->entry_number,
-                'description' => $line->description ?: $je->description,
+                'entry_id' => $line->entry_id,
+                'date' => substr((string) $line->entry_date, 0, 10),
+                'entry_number' => $line->entry_number,
+                'description' => $line->description ?: $line->entry_description,
                 'debit' => $debit,
                 'credit' => $credit,
                 'balance' => round($runningBalance, 2),
@@ -782,10 +810,23 @@ class ReportService
             'end_date' => $endDate->toDateString(),
             'opening_balance' => round($openingBalance, 2),
             'entries' => $entries,
-            'total_debit' => round(collect($entries)->sum('debit'), 2),
-            'total_credit' => round(collect($entries)->sum('credit'), 2),
+            'total_debit' => round(array_sum(array_column($entries, 'debit')), 2),
+            'total_credit' => round(array_sum(array_column($entries, 'credit')), 2),
             'closing_balance' => round($runningBalance, 2),
         ];
+    }
+
+    /** إجماليات تقرير المصروفات فقط، الأعلى أولاً. */
+    public function expensesByCategory(Carbon $startDate, Carbon $endDate): \Illuminate\Support\Collection
+    {
+        return $this->inBranch($this->expensesIn($startDate, $endDate), 'expense')->toBase()
+            ->groupBy('category')->selectRaw('category, COUNT(*) as count, SUM(amount) as total')->orderByDesc('total')->get();
+    }
+
+    private function expensesIn(Carbon $startDate, Carbon $endDate): Builder
+    {
+        return Expense::whereBetween('expense_date', [$startDate->toDateString(), $endDate->copy()->endOfDay()->toDateTimeString()])
+            ->whereIn('status', ['approved', 'paid']);
     }
 
     /**
@@ -810,8 +851,7 @@ class ReportService
             ];
         }
 
-        $query = Expense::whereBetween('expense_date', [$startDate->toDateString(), $endDate->copy()->endOfDay()->toDateTimeString()])
-            ->whereIn('status', ['approved', 'paid']);
+        $query = $this->inBranch($this->expensesIn($startDate, $endDate), 'expense');
 
         if ($projectId) {
             $query->where('project_id', $projectId);
@@ -908,8 +948,7 @@ class ReportService
                 ->where('journal_entries.reference_type', '=', 'journal_entry_reversal'))
             ->where('journal_entries.status', 'posted')
             ->where(fn ($q) => $q->whereNull('journal_entries.entry_type')->orWhere('journal_entries.entry_type', '!=', 'Closing'))
-            ->whereDate('journal_entries.entry_date', '>=', $startDate)
-            ->whereDate('journal_entries.entry_date', '<=', $endDate)
+            ->whereBetween('journal_entries.entry_date', [$startDate->toDateString(), $endDate->copy()->endOfDay()->toDateTimeString()])
             ->where('a.account_type', 'expenses')
             ->whereNotNull('c.project_id')
             ->when($projectId, fn ($q) => $q->where('c.project_id', $projectId))
@@ -1052,6 +1091,7 @@ class ReportService
         }
 
         $projectsQuery = \App\Models\Project::query()
+            ->when($this->branchId, fn ($q) => $q->where('branch_id', $this->branchId))
             ->with('client:id,name,company')
             ->orderBy('name');
 
@@ -1209,19 +1249,20 @@ class ReportService
 
     // Helper methods
 
-    protected function getAccountsByType(string $type, Carbon $asOf): array
+    /** @return \Illuminate\Database\Eloquent\Collection<int, ChartOfAccount> */
+    protected function activeAccounts(): \Illuminate\Database\Eloquent\Collection
     {
-        $accounts = $this->chartOfAccountsQuery()
-            ->where(function ($q) use ($type) {
-                $q->where('account_type', $type)
-                    ->orWhere('category', ucfirst($type));
-            })
-            ->active()
-            ->get();
+        return $this->remember('accounts', fn () => $this->chartOfAccountsQuery()->active()->get());
+    }
+
+    /** @param  array<int, array{debit: float, credit: float}>  $sums */
+    protected function getAccountsByType(string $type, array $sums): array
+    {
+        $accounts = $this->activeAccounts()->filter(fn ($a) => $a->account_type === $type || $a->category === ucfirst($type));
 
         $result = [];
         foreach ($accounts as $account) {
-            $balance = $this->getAccountBalanceAsOf($account, $asOf);
+            $balance = $this->balanceOf($account, $sums);
             if (abs($balance) > 0.01) {
                 $result[] = [
                     'account_code' => $account->account_code,
@@ -1235,21 +1276,92 @@ class ReportService
         return $result;
     }
 
-    /** حركة الحساب من القيود المرحّلة بين تاريخين. */
-    protected function getAccountBalance(ChartOfAccount $account, Carbon $startDate, Carbon $endDate): float
+    /** بنود القيود المرحّلة بين تاريخين (الاسم المختصر l)، بمستأجر المستخدم. */
+    protected function postedLines(?Carbon $from, Carbon $to): \Illuminate\Database\Query\Builder
     {
-        $lines = JournalEntryLine::where('account_id', $account->id)
-            ->whereHas('journalEntry', function ($q) use ($startDate, $endDate) {
-                $q->where('status', 'posted')
-                    ->whereBetween('entry_date', [$startDate->toDateString(), $endDate->copy()->endOfDay()->toDateTimeString()]);
-                $this->constrainJournalEntryRelationForReport($q);
-            })
-            ->get();
+        $query = JournalEntry::query()
+            ->join('journal_entry_lines as l', 'l.journal_entry_id', '=', 'journal_entries.id')
+            ->where('journal_entries.status', 'posted')
+            ->whereBetween('journal_entries.entry_date', [$from?->toDateString() ?? '2000-01-01', $to->copy()->endOfDay()->toDateTimeString()]);
+        $this->constrainJournalEntryRelationForReport($query);
+        $query->when($this->branchId, fn ($q) => $q->where('l.branch_id', $this->branchId));
 
-        $debit = $lines->sum('debit_amount');
-        $credit = $lines->sum('credit_amount');
+        return $query->toBase();
+    }
 
-        return (float) ($account->normal_balance === 'Debit' ? $debit - $credit : $credit - $debit);
+    /**
+     * مدين ودائن كل حساب في استعلام واحد.
+     *
+     * @return array<int, array{debit: float, credit: float}>
+     */
+    protected function ledgerSums(?Carbon $from, Carbon $to): array
+    {
+        $end = $to->toDateString();
+
+        return $this->remember("sums:{$from?->toDateString()}:{$end}", function () use ($from, $to, $end) {
+            if ($this->memo !== null && $from) {
+                return $this->addSums($this->monthlySums($from, $to));
+            }
+            // فترة تنتهي بنفس التاريخ مقروءة من قبل: يكفي ما قبلها
+            foreach ($from ? [] : array_keys($this->memo ?? []) as $key) {
+                if (preg_match('/^sums:(\d{4}-\d\d-\d\d):'.$end.'$/', $key, $m)) {
+                    $sums = [$this->ledgerSums(null, Carbon::parse($m[1])->subDay()), $this->memo[$key]];
+
+                    return $this->addSums(collect($sums)->flatMap(fn ($part) => collect($part)->map(fn ($s, $id) => (object) ($s + ['account_id' => $id]))->values()));
+                }
+            }
+
+            return $this->addSums($this->postedLines($from, $to)->groupBy('l.account_id')
+                ->selectRaw('l.account_id, SUM(l.debit_amount) as debit, SUM(l.credit_amount) as credit')->get());
+        });
+    }
+
+    private function monthlySums(Carbon $from, Carbon $to): \Illuminate\Support\Collection
+    {
+        return $this->remember("months:{$from->toDateString()}:{$to->toDateString()}", fn () => $this->postedLines($from, $to)
+            ->groupByRaw('l.account_id, substr(journal_entries.entry_date, 1, 7)')
+            ->selectRaw('l.account_id, substr(journal_entries.entry_date, 1, 7) as ym, SUM(l.debit_amount) as debit, SUM(l.credit_amount) as credit')
+            ->get());
+    }
+
+    /** @return array<int, array{debit: float, credit: float}> */
+    private function addSums(iterable $rows): array
+    {
+        $sums = [];
+        foreach ($rows as $r) {
+            $sums[$r->account_id] = [
+                'debit' => round(($sums[$r->account_id]['debit'] ?? 0) + (float) $r->debit, 2),
+                'credit' => round(($sums[$r->account_id]['credit'] ?? 0) + (float) $r->credit, 2),
+            ];
+        }
+
+        return $sums;
+    }
+
+    /** صافي حركة الحساب بطبيعته. */
+    protected function movementOf(ChartOfAccount $account, array $sums): float
+    {
+        return round($this->journalLineNetAmount($account, $sums[$account->id]['debit'] ?? 0.0, $sums[$account->id]['credit'] ?? 0.0), 2);
+    }
+
+    /** الرصيد: الافتتاحي المسجل في الدليل (سابق لكل القيود) + حركة كل القيود حتى تاريخها. */
+    protected function balanceOf(ChartOfAccount $account, array $sums): float
+    {
+        return round($this->openingOf($account) + $this->movementOf($account, $sums), 2);
+    }
+
+    /** الافتتاحي مسجل على الحساب بلا فرع: يدخل تقرير الفرع لخزائنه وبنوكه، وغيرها في المجمع فقط. */
+    protected function openingOf(ChartOfAccount $account): float
+    {
+        $opening = (float) $account->opening_balance;
+
+        return $opening && $this->branchId && FinanceBranch::ofMoneyAccount($account->id) !== $this->branchId ? 0.0 : $opening;
+    }
+
+    /** مستندات الفرع بفرع قيدها، فتطابق أرقامها القوائم المالية. */
+    private function inBranch(Builder $query, string $reference): Builder
+    {
+        return $query->when($this->branchId, fn ($q) => $q->whereIn('id', JournalEntry::where('reference_type', $reference)->where('branch_id', $this->branchId)->select('reference_id')));
     }
 
     /**
@@ -1259,23 +1371,16 @@ class ReportService
      */
     protected function activityMovements(string $activity, Carbon $startDate, Carbon $endDate): \Illuminate\Support\Collection
     {
-        $accounts = $this->chartOfAccountsQuery()
-            ->where('activity_type', $activity)
+        $accounts = $this->activeAccounts()->where('activity_type', $activity)
             ->whereNotIn('id', $this->cashAccounts()->modelKeys())
-            ->active()
             ->pluck('account_type', 'id');
 
-        return JournalEntryLine::whereIn('account_id', $accounts->keys())
-            ->whereHas('journalEntry', function ($q) use ($startDate, $endDate) {
-                $q->where('status', 'posted')
-                    // قيد الإقفال ينقل أرصدة ولا يحرّك نقدية
-                    ->where(fn ($w) => $w->whereNull('entry_type')->orWhere('entry_type', '!=', 'Closing'))
-                    ->whereBetween('entry_date', [$startDate->toDateString(), $endDate->copy()->endOfDay()->toDateTimeString()]);
-                $this->constrainJournalEntryRelationForReport($q);
-            })
-            ->groupBy('account_id')
-            ->selectRaw('account_id, SUM(credit_amount - debit_amount) as amount')
-            ->toBase()
+        return $this->postedLines($startDate, $endDate)
+            // قيد الإقفال ينقل أرصدة ولا يحرّك نقدية
+            ->where(fn ($w) => $w->whereNull('journal_entries.entry_type')->orWhere('journal_entries.entry_type', '!=', 'Closing'))
+            ->whereIn('l.account_id', $accounts->keys())
+            ->groupBy('l.account_id')
+            ->selectRaw('l.account_id, SUM(l.credit_amount - l.debit_amount) as amount')
             ->get()
             ->map(fn ($row) => ['type' => $accounts[$row->account_id], 'amount' => (float) $row->amount]);
     }
@@ -1307,7 +1412,7 @@ class ReportService
     /** كل حسابات النقدية والبنوك (أصول متداولة نقدية). */
     protected function cashAccounts(): \Illuminate\Database\Eloquent\Collection
     {
-        return $this->chartOfAccountsQuery()
+        return $this->remember('cash', fn () => $this->chartOfAccountsQuery()
             ->where('account_type', 'assets')
             ->where(function ($q) {
                 $q->where('account_code', 'like', '11%')
@@ -1316,29 +1421,14 @@ class ReportService
                     ->orWhere('account_name', 'like', '%بنك%');
             })
             ->active()
-            ->get();
+            ->get());
     }
 
-    /**
-     * الرصيد الافتتاحي = مجموع أرصدة النقدية والبنوك حتى نهاية اليوم السابق لبداية الفترة
-     */
-    protected function getOpeningCashBalance(Carbon $date): float
+    /** مجموع أرصدة النقدية والبنوك في نهاية اليوم. */
+    protected function cashBalance(Carbon $date): float
     {
-        $dayBefore = $date->copy()->subDay();
+        $sums = $this->ledgerSums(null, $date);
 
-        $total = 0;
-        foreach ($this->cashAccounts() as $account) {
-            $total += $this->getAccountBalanceAsOf($account, $dayBefore);
-        }
-
-        return (float) $total;
-    }
-
-    /**
-     * رصيد حساب حتى تاريخ معيّن من قيود اليومية (مع أو بدون فترات محاسبية)
-     */
-    protected function getAccountBalanceAsOf(ChartOfAccount $account, Carbon $asOfDate): float
-    {
-        return $this->getAccountBalance($account, Carbon::create(2000, 1, 1), $asOfDate);
+        return round($this->cashAccounts()->sum(fn ($account) => $this->balanceOf($account, $sums)), 2);
     }
 }

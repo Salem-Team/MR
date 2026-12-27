@@ -32,7 +32,7 @@ const props = defineProps<{
 }>()
 const layoutStore = useLayoutConfigStore()
 const { showConfirm } = useDialog()
-const originalContentWidth = layoutStore.appContentWidth.value
+const originalContentWidth = layoutStore.appContentWidth
 
 onMounted(() => {
   layoutStore.appContentWidth = ContentWidth.Fluid

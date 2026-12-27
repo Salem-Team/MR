@@ -4,11 +4,13 @@ namespace App\Http\Controllers\Finance;
 
 use App\Exceptions\FinanceReportEmptyExportException;
 use App\Http\Controllers\Controller;
+use App\Http\Traits\ExportsTable;
 use App\Jobs\ExportReportJob;
 use App\Models\Client;
 use App\Models\Finance\FiscalPeriod;
 use App\Services\Finance\FinanceReportFileGenerator;
 use App\Services\Finance\ReportService;
+use App\Support\FinanceBranch;
 use App\Support\Pdf\PdfExportHelper;
 use App\Support\Queue\ExportHeavyJobConnection;
 use Carbon\Carbon;
@@ -21,11 +23,51 @@ use Symfony\Component\HttpKernel\Exception\HttpException;
 
 class ReportController extends Controller
 {
+    use ExportsTable;
+
     protected ReportService $reportService;
 
     public function __construct(ReportService $reportService)
     {
         $this->reportService = $reportService;
+    }
+
+    /** التقارير للفرع المختار، أو لفرع المستخدم المقصور عليه. */
+    private function reports(): ReportService
+    {
+        return $this->reportService->forBranch(FinanceBranch::current(request()));
+    }
+
+    /** أداء كل فرع بجانب الآخر والمركز المالي المجمع. */
+    public function branches(Request $request): InertiaResponse
+    {
+        [$start, $end] = $this->branchRange($request);
+
+        return Inertia::render('Finance/Reports/Branches', $this->branchPerformance($start, $end) + ['filters' => ['start_date' => $start->toDateString(), 'end_date' => $end->toDateString()]]);
+    }
+
+    public function exportBranches(Request $request)
+    {
+        [$start, $end] = $this->branchRange($request);
+        ['rows' => $rows, 'total' => $total] = $this->branchPerformance($start, $end);
+        $cells = fn (array $r) => [$r['name'], $r['revenue'], $r['expenses'], $r['net'], $r['cash'], $r['receivable'], $r['payable']];
+
+        return $this->exportTable($request, 'أداء الفروع والمركز المجمع', 'branches', ['الفرع', 'الإيرادات', 'المصروفات', 'صافي الربح', 'النقدية والبنوك', 'مستحق على العملاء', 'مستحق للموردين'],
+            [...array_map($cells, $rows), $cells(['name' => 'المجمع'] + $total)], ['من' => $start->toDateString(), 'إلى' => $end->toDateString()]);
+    }
+
+    /** المقارنة لكل الفروع دائماً؛ إلا المقصور على فرعه. */
+    private function branchPerformance(Carbon $start, Carbon $end): array
+    {
+        return $this->reportService->forBranch(FinanceBranch::lockedTo(request()->user()))->getBranchPerformance($start, $end);
+    }
+
+    /** @return array{0: Carbon, 1: Carbon} */
+    private function branchRange(Request $request): array
+    {
+        $f = $request->validate(['start_date' => 'nullable|date', 'end_date' => 'nullable|date|after_or_equal:start_date']);
+
+        return [Carbon::parse($f['start_date'] ?? now()->startOfYear()), Carbon::parse($f['end_date'] ?? now())];
     }
 
     /**
@@ -52,7 +94,7 @@ class ReportController extends Controller
             }
         }
 
-        $data = $this->reportService->getTrialBalance($period, $startDate, $endDate);
+        $data = $this->reports()->getTrialBalance($period, $startDate, $endDate);
         $periods = FiscalPeriod::getCachedList();
 
         return Inertia::render('Finance/Reports/TrialBalance', [
@@ -93,7 +135,7 @@ class ReportController extends Controller
         $data = null;
         if ($accountId > 0) {
             try {
-                $data = $this->reportService->getGeneralLedger($accountId, $period, $startDate, $endDate, $analysisId ?: null);
+                $data = $this->reports()->getGeneralLedger($accountId, $period, $startDate, $endDate, $analysisId ?: null);
             } catch (\Throwable $e) {
                 // invalid account or missing period
             }
@@ -145,7 +187,7 @@ class ReportController extends Controller
             }
         }
 
-        $data = $this->reportService->getBalanceSheet($period, $date);
+        $data = $this->reports()->getBalanceSheet($period, $date);
         $periods = FiscalPeriod::getCachedList();
 
         return Inertia::render('Finance/Reports/BalanceSheet', [
@@ -184,7 +226,7 @@ class ReportController extends Controller
                 }
             }
 
-            $data = $this->reportService->getIncomeStatement($period, $startDate, $endDate);
+            $data = $this->reports()->getIncomeStatement($period, $startDate, $endDate);
             $periods = FiscalPeriod::getCachedList();
 
             return Inertia::render('Finance/Reports/IncomeStatement', [
@@ -239,7 +281,7 @@ class ReportController extends Controller
                 }
             }
 
-            $data = $this->reportService->getCashFlow($period, $startDate, $endDate);
+            $data = $this->reports()->getCashFlow($period, $startDate, $endDate);
             $periods = FiscalPeriod::getCachedList();
 
             return Inertia::render('Finance/Reports/CashFlow', [
@@ -314,7 +356,7 @@ class ReportController extends Controller
 
             if ($clientId > 0) {
                 try {
-                    $data = $this->reportService->getClientStatement($clientId, $startDate, $endDate);
+                    $data = $this->reports()->getClientStatement($clientId, $startDate, $endDate);
                 } catch (\Throwable $e) {
                     report($e);
                     // عميل غير موجود أو خطأ: نعرض الصفحة بدون بيانات
@@ -359,7 +401,7 @@ class ReportController extends Controller
     {
         $date = $request->has('date') ? Carbon::parse($request->date) : now();
 
-        $data = $this->reportService->getAccountsReceivableAging($date);
+        $data = $this->reports()->getAccountsReceivableAging($date);
 
         return Inertia::render('Finance/Reports/AccountsReceivable', [
             'data' => $data,
@@ -374,7 +416,7 @@ class ReportController extends Controller
     {
         $date = $request->has('date') ? Carbon::parse($request->date) : now();
 
-        $data = $this->reportService->getAccountsPayableAging($date);
+        $data = $this->reports()->getAccountsPayableAging($date);
 
         return Inertia::render('Finance/Reports/AccountsPayable', [
             'data' => $data,
@@ -405,7 +447,7 @@ class ReportController extends Controller
                 }
             }
 
-            $data = $this->reportService->getExpenseReport(
+            $data = $this->reports()->getExpenseReport(
                 $period,
                 $startDate,
                 $endDate,
@@ -481,7 +523,7 @@ class ReportController extends Controller
         $projectId = $request->filled('project_id') ? (int) $request->get('project_id') : null;
 
         try {
-            $data = $this->reportService->getProjectProfitability($period, $startDate, $endDate, $projectId);
+            $data = $this->reports()->getProjectProfitability($period, $startDate, $endDate, $projectId);
         } catch (\Throwable $e) {
             \Illuminate\Support\Facades\Log::warning('Project profitability report failed', ['error' => $e->getMessage()]);
             $data = [
@@ -553,12 +595,12 @@ class ReportController extends Controller
         }
 
         $data = match ($reportType) {
-            'trial_balance' => $this->reportService->getTrialBalance($period, $startDate, $endDate),
-            'balance_sheet' => $this->reportService->getBalanceSheet($period, $endDate),
-            'income' => $this->reportService->getIncomeStatement($period, $startDate, $endDate),
-            'cash_flow' => $this->reportService->getCashFlow($period, $startDate, $endDate),
-            'expenses' => $this->reportService->getExpenseReport($period, $startDate, $endDate),
-            default => $this->reportService->getIncomeStatement($period, $startDate, $endDate),
+            'trial_balance' => $this->reports()->getTrialBalance($period, $startDate, $endDate),
+            'balance_sheet' => $this->reports()->getBalanceSheet($period, $endDate),
+            'income' => $this->reports()->getIncomeStatement($period, $startDate, $endDate),
+            'cash_flow' => $this->reports()->getCashFlow($period, $startDate, $endDate),
+            'expenses' => $this->reports()->getExpenseReport($period, $startDate, $endDate),
+            default => $this->reports()->getIncomeStatement($period, $startDate, $endDate),
         };
 
         $periods = FiscalPeriod::getCachedList();
@@ -773,6 +815,7 @@ class ReportController extends Controller
 
         $reportTitle = $reportTitles[$reportType] ?? 'تقرير مالي';
         $format = $request->get('format') === 'xlsx' ? 'xlsx' : 'pdf';
+        $branchId = $reportType === 'client-statement' ? null : FinanceBranch::current($request);
         $params = [
             'report_type' => $reportType,
             'format' => $format,
@@ -785,6 +828,8 @@ class ReportController extends Controller
             'analysis_id' => (int) $request->get('analysis_id', 0) ?: null,
             'project_id' => $request->get('project_id'),
             'department_id' => $request->get('department_id'),
+            'branch_id' => $branchId,
+            'branch_name' => $branchId ? \App\Models\Branch::whereKey($branchId)->value('name') : null,
         ];
 
         return [

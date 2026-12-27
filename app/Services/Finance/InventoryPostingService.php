@@ -6,7 +6,8 @@ use App\Models\ClientMaterialReturn;
 use App\Models\Finance\ChartOfAccount;
 use App\Models\Finance\CostCenter;
 use App\Models\Finance\JournalEntry;
-use App\Models\Finance\JournalEntryLine;
+use App\Models\Finance\ProgressClaim;
+use App\Models\Finance\SupplierInvoice;
 use App\Models\InventoryItem;
 use App\Models\StockMovement;
 use App\Models\Supplier;
@@ -31,7 +32,7 @@ class InventoryPostingService extends JournalEntryService
 
     private const RECEIPT = 'stock_receipt';
 
-    private function account(?int $tid, string $type, string $code, string $label): ChartOfAccount
+    protected function account(?int $tid, string $type, string $code, string $label): ChartOfAccount
     {
         return $this->firstMatchingChartAccount(
             fn (Builder $q) => $q->where('account_type', $type)->where('account_code', 'like', $code.'%'), $tid
@@ -49,7 +50,7 @@ class InventoryPostingService extends JournalEntryService
     }
 
     /** يُنشئ القيد ويرحّله؛ الصفر لا يُرحَّل. */
-    private function book(array $data, array $lines, ?int $center = null): ?JournalEntry
+    protected function book(array $data, array $lines, ?int $center = null): ?JournalEntry
     {
         $data += ['entry_date' => now(), 'entry_type' => 'Adjustment', 'status' => 'draft', 'created_by' => auth()->id() ?? 1];
         $entry = $this->createEntry($data, $lines, $center);
@@ -61,7 +62,7 @@ class InventoryPostingService extends JournalEntryService
         return $entry;
     }
 
-    private function reverseLive(string $type, int $id): void
+    protected function reverseLive(string $type, int $id): void
     {
         $this->liveEntries($type, $id)->each(fn ($e) => $this->reversePosted($e, auth()->id() ?? 1));
     }
@@ -142,7 +143,7 @@ class InventoryPostingService extends JournalEntryService
     {
         $live = $this->liveEntries(self::PAYMENT, $payment->id);
         $amount = (float) $payment->amount;
-        $same = ! $gone && $live->count() === 1 && abs((float) $live->first()->total_debit - $amount) < 0.01 && ! $payment->wasChanged(['payment_method', 'bank_account_id']);
+        $same = ! $gone && $live->count() === 1 && abs((float) $live->first()->total_debit - $amount) < 0.01 && ! $payment->wasChanged(['payment_method', 'bank_account_id', 'project_id', 'cost_center_id']);
         if ($same) {
             return;
         }
@@ -152,7 +153,9 @@ class InventoryPostingService extends JournalEntryService
         }
 
         $tid = $this->tenantIdFromModel($payment);
-        $cash = $payment->payment_method !== 'cash' ? $payment->bankAccount?->account_id : null;
+        // النقدي من خزينة بعينها، أو من النقدية الرئيسية
+        $bank = $payment->bankAccount;
+        $cash = $payment->payment_method !== 'cash' || $bank?->kind === 'cash' ? $bank?->account_id : null;
         $cash ??= $this->resolveDefaultCashAccount($tid)?->id ?? throw new \Exception('يجب إعداد حساب نقدي/بنكي في دليل الحسابات');
         $name = Supplier::withTrashed()->whereKey($payment->supplier_id)->value('name');
 
@@ -163,7 +166,7 @@ class InventoryPostingService extends JournalEntryService
         ], [
             ['account_id' => $this->payable($tid)->id, 'description' => 'سداد مورد - '.$name, 'debit_amount' => $amount, 'credit_amount' => 0, 'line_order' => 1, 'supplier_id' => $payment->supplier_id],
             ['account_id' => $cash, 'description' => 'دفعة مورد - '.$name, 'debit_amount' => 0, 'credit_amount' => $amount, 'line_order' => 2],
-        ]);
+        ], $this->costCenterFor($payment));
     }
 
     /** صرف مخزون لعميل/مشروع: Dr تكلفة مشروع (بمركزه) / Cr مخزون بسعر الشراء. */
@@ -216,35 +219,51 @@ class InventoryPostingService extends JournalEntryService
         return $balances;
     }
 
-    private function payableLines(\Carbon\CarbonInterface $date)
+    /** بنود حساب الموردين المرحّلة حتى التاريخ، بترتيبها ودون ما عُكس. */
+    public function payableLines(\Carbon\CarbonInterface $date, ?int $branchId = null): \Illuminate\Support\Collection
     {
         $account = $this->firstMatchingChartAccount(fn (Builder $q) => $q->where('account_type', 'liabilities')->where('account_code', 'like', '2100%'));
         if (! $account) {
             return collect();
         }
 
-        $lines = JournalEntryLine::query()->where('account_id', $account->id)
-            ->whereHas('journalEntry', fn ($q) => $q->where('status', 'posted')->whereDate('entry_date', '<=', $date))
-            ->with('journalEntry:id,entry_number,entry_date,reference_type,reference_id')->get();
+        $lines = JournalEntry::query()->join('journal_entry_lines as l', 'l.journal_entry_id', '=', 'journal_entries.id')
+            ->where('l.account_id', $account->id)->where('journal_entries.status', 'posted')
+            ->where('journal_entries.entry_date', '<=', $date->copy()->endOfDay()->toDateTimeString())
+            ->when($branchId, fn ($q) => $q->where('l.branch_id', $branchId))
+            ->orderBy('journal_entries.entry_date')->orderBy('l.id')->toBase()
+            ->get(['l.supplier_id', 'l.description', 'l.debit_amount', 'l.credit_amount', 'l.journal_entry_id', 'journal_entries.entry_number', 'journal_entries.entry_date', 'journal_entries.reference_type', 'journal_entries.reference_id'])
+            ->each(function ($l) {
+                $l->entry_date = substr((string) $l->entry_date, 0, 10);
+            });
 
         // القيد وعكسه صافيهما صفر: يخرجان معاً حتى لا يأكل العكس أقدم ذمة غير المعكوسة
         $entryIds = $lines->pluck('journal_entry_id')->flip();
-        $reversals = $lines->filter(fn ($l) => $l->journalEntry->reference_type === 'journal_entry_reversal'
-            && $entryIds->has($l->journalEntry->reference_id));
-        $cancelled = $reversals->pluck('journal_entry_id')->merge($reversals->pluck('journalEntry.reference_id'))->flip();
+        $reversals = $lines->filter(fn ($l) => $l->reference_type === 'journal_entry_reversal' && $entryIds->has($l->reference_id));
+        $cancelled = $reversals->pluck('journal_entry_id')->merge($reversals->pluck('reference_id'))->flip();
 
-        return $lines->reject(fn ($l) => $cancelled->has($l->journal_entry_id))
-            ->sortBy(fn ($l) => Carbon::parse($l->journalEntry->entry_date)->format('Y-m-d').str_pad($l->id, 12, '0', STR_PAD_LEFT));
+        return $lines->reject(fn ($l) => $cancelled->has($l->journal_entry_id));
     }
 
-    /** أعمار الذمم الدائنة: دفعات المورد (المدين) تُسدَّد من أقدم القيود الدائنة، والباقي يُوزَّع بحسب عمر القيد. */
-    public function payableAging(\Carbon\CarbonInterface $date): array
+    /** مواعيد السداد المتفق عليها: [نوع المستند => [رقمه => تاريخ الاستحقاق]]؛ غيرها يستحق بتاريخ قيده. */
+    private function dueDates(): array
+    {
+        return [
+            'supplier_invoice' => SupplierInvoice::pluck('due_date', 'id'),
+            SupplyOrder::class => SupplierInvoice::whereNotNull('supply_order_id')->pluck('due_date', 'supply_order_id'),
+            'progress_claim' => ProgressClaim::where('direction', 'subcontractor')->whereNotNull('due_date')->pluck('due_date', 'id'),
+        ];
+    }
+
+    /** أعمار الذمم الدائنة: دفعات المورد (المدين) تُسدَّد من أقدم القيود الدائنة، والباقي يُوزَّع بحسب التأخر عن الاستحقاق. */
+    public function payableAging(\Carbon\CarbonInterface $date, ?int $branchId = null): array
     {
         $names = Supplier::withTrashed()->pluck('name', 'id');
+        $dueDates = $this->dueDates();
         $rows = [];
         $totals = ['current' => 0, '31_60' => 0, '61_90' => 0, 'over_90' => 0];
 
-        foreach ($this->payableLines($date)->groupBy(fn ($l) => (int) $l->supplier_id) as $supplierId => $lines) {
+        foreach ($this->payableLines($date, $branchId)->groupBy(fn ($l) => (int) $l->supplier_id) as $supplierId => $lines) {
             $paid = (float) $lines->sum('debit_amount');
             foreach ($lines->where('credit_amount', '>', 0) as $line) {
                 $total = (float) $line->credit_amount;
@@ -254,12 +273,14 @@ class InventoryPostingService extends JournalEntryService
                 if ($remaining <= 0) {
                     continue;
                 }
-                $age = (int) Carbon::parse($line->journalEntry->entry_date)->startOfDay()->diffInDays($date->copy()->startOfDay());
+                $due = Carbon::parse($dueDates[$line->reference_type][$line->reference_id] ?? $line->entry_date);
+                $age = (int) $due->copy()->startOfDay()->diffInDays($date->copy()->startOfDay());
                 $bucket = $age > 90 ? 'over_90' : ($age > 60 ? '61_90' : ($age > 30 ? '31_60' : 'current'));
                 $rows[] = [
-                    'invoice_number' => $line->journalEntry->entry_number, 'vendor_name' => $names[$supplierId] ?? 'بدون مورد',
-                    'supplier_id' => $supplierId ?: null, 'invoice_date' => Carbon::parse($line->journalEntry->entry_date)->toDateString(),
-                    'due_date' => Carbon::parse($line->journalEntry->entry_date)->toDateString(), 'total' => $total, 'paid' => $applied,
+                    'invoice_number' => $line->entry_number, 'vendor_name' => $names[$supplierId] ?? 'بدون مورد',
+                    'supplier_id' => $supplierId ?: null, 'invoice_date' => $line->entry_date,
+                    'due_date' => $due->toDateString(), 'total' => $total, 'paid' => $applied,
+                    'reference_type' => $line->reference_type, 'reference_id' => $line->reference_id,
                     'remaining' => $remaining, 'days_past_due' => $age, 'age_category' => $bucket,
                 ];
                 $totals[$bucket] += $remaining;

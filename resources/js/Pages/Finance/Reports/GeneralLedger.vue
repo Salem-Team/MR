@@ -1,6 +1,7 @@
 <script setup lang="ts">
+import { accountTypes } from '@/components/finance/overviewFormat'
 import { computed, ref } from 'vue'
-import { Head, router } from '@inertiajs/vue3'
+import { Head, Link, router } from '@inertiajs/vue3'
 import { useDisplay, useTheme } from 'vuetify'
 import { getBarChartConfig } from '@core/libs/apex-chart/apexCharConfig'
 import ReportApplyFiltersButton from '@/components/reports/ReportApplyFiltersButton.vue'
@@ -26,6 +27,7 @@ const props = defineProps<{
     analysis_label?: string | null
     opening_balance: number
     entries: Array<{
+      entry_id: number
       date: string
       entry_number: string
       description: string
@@ -378,7 +380,7 @@ const tableRows = computed(() => {
                     </div>
                     <div class="d-flex flex-wrap gap-2 mt-2">
                       <VChip size="small" variant="outlined" color="primary">
-                        {{ data.account.account_type }}
+                        {{ accountTypes[data.account.account_type] ?? data.account.account_type }}
                       </VChip>
                       <VChip size="small" variant="tonal" color="secondary">
                         {{ normalBalanceLabel }}
@@ -493,6 +495,12 @@ const tableRows = computed(() => {
                 density="comfortable"
                 hover
               >
+                <template #item.entry_number="{ item }: { item: any }">
+                  <Link v-if="item.entry_id" :href="`/finance/journal-entries/${item.entry_id}`" class="text-primary text-no-wrap">
+                    {{ item.entry_number }}
+                  </Link>
+                  <span v-else>{{ item.entry_number }}</span>
+                </template>
                 <template #item.debit="{ item }: { item: any }">
                   <span v-if="item._rowKind === 'closing'" class="text-primary font-weight-bold tabular-nums">{{ formatCurrency(item.debit) }}</span>
                   <span v-else-if="item.debit != null && Number(item.debit) > 0" class="tabular-nums">{{ formatCurrency(Number(item.debit)) }}</span>

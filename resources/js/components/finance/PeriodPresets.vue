@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { router, usePage } from '@inertiajs/vue3'
 import { computed } from 'vue'
+import BranchPicker from '@/components/finance/BranchPicker.vue'
 
 /** فترات جاهزة لتقارير المالية؛ تحافظ على باقي معاملات الرابط. asOf للتقارير «حتى تاريخ». */
 const props = defineProps<{ asOf?: boolean }>()
@@ -58,7 +59,7 @@ function apply(query: Record<string, string>) {
 
 <template>
   <div
-    class="d-flex flex-wrap gap-2 my-3 d-print-none"
+    class="d-flex flex-wrap align-center gap-2 my-3 d-print-none"
     role="group"
     aria-label="فترات جاهزة"
   >
@@ -73,5 +74,7 @@ function apply(query: Record<string, string>) {
     >
       {{ preset.title }}
     </VBtn>
+    <VSpacer />
+    <BranchPicker />
   </div>
 </template>

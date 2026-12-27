@@ -176,7 +176,10 @@ function isActive(url: string): boolean {
     return false
   const cur = parseNavLocation(inertiaFullUrl.value)
   // عرض السعر المفتوح من رحلة العميل أو من العقود يتبع «العقود» في الـCRM لا «المقايسات»
-  const curPath = cur.path.startsWith('/finance/price-quotes') && /return=(journey|contracts)/.test(inertiaFullUrl.value) ? '/work/contracts' : cur.path
+  const curPath = cur.path.startsWith('/finance/price-quotes') && /return=(journey|contracts)/.test(inertiaFullUrl.value)
+    ? '/work/contracts'
+    // تفاصيل مشتركة بين أكثر من تبويب، رابطها خارج رابط القائمة
+    : cur.path.replace('/finance/progress-claims/', '/finance/client-claims/').replace('/finance/bank-instruments/', '/finance/facilities/')
   const all = allSidebarTargetUrls.value
 
   const candidates = all.filter((u) => {

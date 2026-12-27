@@ -9,6 +9,8 @@ use App\Models\CustodyRenewal;
 use App\Models\Finance\CostCenter;
 use App\Models\Finance\Expense;
 use App\Models\Finance\JournalEntry;
+use App\Models\Finance\Liability;
+use App\Models\Finance\LiabilityPayment;
 use App\Models\Finance\Payment;
 use App\Models\Finance\PettyCash;
 use App\Models\Finance\Voucher;
@@ -19,6 +21,7 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 
 /** إصدار السندات من الحركات المالية وقراءة بياناتها منها. */
 class VoucherService
@@ -29,6 +32,7 @@ class VoucherService
         'client_file_invoice_payment' => [ClientFileInvoicePayment::class, 'receipt'],
         'expense' => [Expense::class, 'payment'],
         'supplier_payment' => [SupplierPayment::class, 'payment'],
+        'liability_payment' => [LiabilityPayment::class, 'payment'],
         'custody' => [Custody::class, 'payment'],
         'custody_renewal' => [CustodyRenewal::class, 'payment'],
         'salary' => [Salary::class, 'payment'],
@@ -99,6 +103,9 @@ class VoucherService
     {
         $rows = collect();
         foreach (self::SOURCES as $key => [$class]) {
+            if (! Schema::hasTable((new $class)->getTable())) {
+                continue; // مصدر أُضيف بعد السندات: جدوله لم يُنشأ بعد وقت ترحيلها
+            }
             $query = $class::withoutGlobalScopes();
             if (method_exists($class, 'bootSoftDeletes')) {
                 $query->whereNull((new $class)->getQualifiedDeletedAtColumn());
@@ -136,6 +143,7 @@ class VoucherService
             ],
             'expense' => [$m->expense_date, null, $m->amount, $m->description],
             'supplier_payment' => [$m->payment_date, $m->supplier()->withoutGlobalScopes()->value('name'), $m->amount, $m->notes ?: 'سداد مورد'],
+            'liability_payment' => [$m->payment_date, $m->liability()->withoutGlobalScopes()->value('party'), $m->amount, $m->liability()->withoutGlobalScopes()->value('description')],
             'custody' => [
                 $m->given_at ?? $m->admin_approved_at ?? $m->created_at,
                 $user($m->employee_id),
@@ -192,6 +200,7 @@ class VoucherService
                 \App\Models\ClientFile::withoutGlobalScopes()->whereIn('client_id', \App\Models\Client::withoutGlobalScopes()->where('name', 'like', $like)->select('id'))->select('id')),
             'expense' => fn ($q) => $q->where('description', 'like', $like)->orWhere('expense_number', 'like', $like),
             'supplier_payment' => fn ($q) => $q->whereIn('supplier_id', \App\Models\Supplier::withoutGlobalScopes()->where('name', 'like', $like)->select('id')),
+            'liability_payment' => fn ($q) => $q->whereIn('liability_id', Liability::withoutGlobalScopes()->where('party', 'like', $like)->orWhere('description', 'like', $like)->select('id')),
             'custody' => fn ($q) => $byUser($q, 'employee_id')->orWhere('code', 'like', $like),
             'custody_renewal' => fn ($q) => $q->whereIn('custody_id', $byUser(Custody::withoutGlobalScopes(), 'employee_id')->select('id')),
             'salary' => fn ($q) => $byUser($q, 'user_id'),

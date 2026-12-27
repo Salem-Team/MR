@@ -7,6 +7,7 @@ use App\Http\Controllers\Controller;
 use App\Models\Finance\AccountAnalysis;
 use App\Models\Finance\ChartOfAccount;
 use App\Models\Finance\JournalEntryLine;
+use App\Support\FinanceBranch;
 use App\Support\Boq\BoqAccountGuide;
 use App\Support\Pdf\PdfExportHelper;
 use Carbon\Carbon;
@@ -203,6 +204,7 @@ class AccountAnalysisController extends Controller
 
         $analyses = AccountAnalysis::with('parent')->get()->keyBy('id');
         $totals = JournalEntryLine::whereIn('analysis_id', $analyses->keys())
+            ->when(FinanceBranch::current($request), fn ($q, $id) => $q->where('branch_id', $id))
             ->whereHas('journalEntry', fn ($q) => $q->where('status', 'posted')
                 ->whereDate('entry_date', '>=', $start)->whereDate('entry_date', '<=', $end))
             ->selectRaw('analysis_id, SUM(debit_amount) as debit, SUM(credit_amount) as credit')

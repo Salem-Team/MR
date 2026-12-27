@@ -20,6 +20,8 @@ class ChartOfAccountController extends Controller
     {
         $this->authorize('finance.chart_of_accounts.view');
         $query = ChartOfAccount::with(['parent', 'children'])
+            ->when(in_array($request->get('sort'), ['account_code', 'account_name', 'account_type', 'is_active', 'opening_balance', 'current_balance'], true),
+                fn ($q) => $q->orderBy($request->get('sort'), $request->get('direction') === 'asc' ? 'asc' : 'desc'))
             ->orderBy('account_code');
 
         // Search functionality
@@ -45,7 +47,9 @@ class ChartOfAccountController extends Controller
         $accounts = $query->paginate($this->perPage($request, 15))->withQueryString();
 
         // Get account tree for sidebar
-        $accountTree = $this->buildAccountTree();
+        $accountTree = $request->get('view') === 'tree'
+            ? ChartOfAccount::orderBy('account_code')->get(['id', 'account_code', 'account_name', 'account_type', 'parent_account_id', 'current_balance', 'is_active'])
+            : null;
 
         // Get statistics including data from existing finance modules
         $stats = [
@@ -63,10 +67,9 @@ class ChartOfAccountController extends Controller
             'pending_invoices' => \App\Models\Finance\Invoice::where(function ($q) {
                 $q->where('status', 'sent')->orWhere('status', 'draft');
             })->count(),
-            'total_revenue' => \App\Models\Finance\Invoice::where('status', 'paid')->sum('total'),
-            'total_expense_amount' => \App\Models\Finance\Expense::where(function ($q) {
-                $q->where('status', 'approved')->orWhere('status', 'paid');
-            })->sum('amount'),
+            // من أرصدة الدليل نفسها حتى يطابق الكارت الجدول والشجرة
+            'total_revenue' => (float) ChartOfAccount::where('account_type', 'revenue')->sum('current_balance'),
+            'total_expense_amount' => (float) ChartOfAccount::where('account_type', 'expenses')->sum('current_balance'),
         ];
 
         // Get recent finance activities from existing modules
@@ -242,9 +245,8 @@ class ChartOfAccountController extends Controller
             'statement_impact' => ChartOfAccount::statementImpactRule($request->string('account_type')->value()),
         ]);
 
-        // Prevent circular reference
-        if ($validated['parent_account_id'] == $chartOfAccount->id) {
-            return back()->withErrors(['parent_account_id' => 'لا يمكن أن يكون الحساب والد لنفسه']);
+        if ((int) ($validated['parent_account_id'] ?? 0) !== (int) $chartOfAccount->parent_account_id) {
+            $this->ensureValidParent($chartOfAccount, $validated['parent_account_id'] ?? null, $validated['account_type']);
         }
 
         // Prevent deactivating account that has lines in posted journal entries
@@ -327,36 +329,41 @@ class ChartOfAccountController extends Controller
         return response()->json($accounts);
     }
 
-    /**
-     * Build account tree structure
-     */
-    private function buildAccountTree()
+    /** تغيير الحساب الرئيسي بالسحب من الشجرة؛ null = حساب رئيسي. */
+    public function move(Request $request, ChartOfAccount $chartOfAccount)
     {
-        $accounts = ChartOfAccount::active()
-            ->orderBy('account_code')
-            ->get();
+        $this->authorize('finance.chart_of_accounts.edit');
+        $parentId = $request->validateForm(['parent_account_id' => 'nullable|integer|exists:chart_of_accounts,id'])['parent_account_id'] ?? null;
+        $this->ensureValidParent($chartOfAccount, $parentId, $chartOfAccount->account_type);
+        $old = $chartOfAccount->only('parent_account_id');
+        $chartOfAccount->update(['parent_account_id' => $parentId]);
+        \App\Models\AuditLog::log(ChartOfAccount::class, $chartOfAccount->id, 'updated', auth()->id(), $old, ['parent_account_id' => $parentId], "نقل حساب في الشجرة: {$chartOfAccount->account_code} - {$chartOfAccount->account_name}");
 
-        return $this->buildTree($accounts);
+        return back()->with('success', "تم نقل حساب {$chartOfAccount->account_name}");
     }
 
-    /**
-     * Build hierarchical tree from flat array
-     */
-    private function buildTree($accounts, $parentId = null)
+    /** الرئيسي من نفس النوع، وليس الحساب نفسه ولا حساباً تحته. */
+    private function ensureValidParent(ChartOfAccount $account, ?int $parentId, string $type): void
     {
-        $tree = [];
-
-        foreach ($accounts as $account) {
-            if ($account->parent_account_id == $parentId) {
-                $children = $this->buildTree($accounts, $account->id);
-                if ($children) {
-                    $account->children = $children;
-                }
-                $tree[] = $account;
+        if (! $parentId) {
+            return;
+        }
+        $parent = ChartOfAccount::find($parentId);
+        $message = match (true) {
+            ! $parent => 'الحساب الرئيسي غير موجود',
+            $parent->account_type !== $type => 'الحساب الرئيسي لازم يكون من نفس نوع الحساب',
+            default => null,
+        };
+        $seen = [];
+        for ($up = $parent; ! $message && $up && ! isset($seen[$up->id]); $up = $up->parent) {
+            $seen[$up->id] = true;
+            if ($up->id === $account->id) {
+                $message = 'لا يمكن وضع الحساب تحت نفسه أو تحت حساب متفرع منه';
             }
         }
-
-        return $tree;
+        if ($message) {
+            throw \Illuminate\Validation\ValidationException::withMessages(['parent_account_id' => $message]);
+        }
     }
 
     /**

@@ -395,6 +395,7 @@ const chart = computed(() => {
                         :headers="[
                           { title: 'كود الحساب', key: 'account_code' },
                           { title: 'اسم الحساب', key: 'account_name' },
+                          { title: 'الرصيد الافتتاحي', key: 'opening_balance' },
                           { title: 'مدين', key: 'debit_balance' },
                           { title: 'دائن', key: 'credit_balance' },
                           { title: 'صافي', key: 'net_balance' },
@@ -402,6 +403,9 @@ const chart = computed(() => {
                         :items="renderReport.content.accounts || []"
                         class="elevation-0 no-sticky-actions-col"
                       >
+                        <template #item.opening_balance="{ item }">
+                          {{ formatCurrency(item.opening_balance ?? 0) }}
+                        </template>
                         <template #item.debit_balance="{ item }">
                           {{ formatCurrency(item.debit_balance ?? 0) }}
                         </template>

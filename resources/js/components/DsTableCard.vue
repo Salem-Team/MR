@@ -93,6 +93,12 @@ const panelId = useId()
   white-space: nowrap;
 }
 
+// حقل التاريخ بلا عرض ذاتي فينضغط داخل صف الفلاتر
+.ds-table-card__tools :deep(.app-picker-field) {
+  flex: 1 1 150px;
+  min-inline-size: 150px;
+}
+
 @media (max-width: 599px) {
   .ds-table-card__search {
     flex-basis: 100%;

@@ -24,13 +24,14 @@ class TrialBalanceExport implements FromArray, WithColumnWidths, WithEvents, Wit
                 $account['account_code'] ?? '',
                 $account['account_name'] ?? '',
                 $account['account_type'] ?? '',
+                (float) ($account['opening_balance'] ?? 0),
                 (float) ($account['debit_balance'] ?? 0),
                 (float) ($account['credit_balance'] ?? 0),
                 (float) ($account['net_balance'] ?? 0),
             ];
         }
         $rows[] = []; // empty row
-        $rows[] = ['', '', 'الإجمالي', $this->data['total_debit'] ?? 0, $this->data['total_credit'] ?? 0, ''];
+        $rows[] = ['', '', 'الإجمالي', '', $this->data['total_debit'] ?? 0, $this->data['total_credit'] ?? 0, ''];
 
         return $rows;
     }
@@ -41,6 +42,7 @@ class TrialBalanceExport implements FromArray, WithColumnWidths, WithEvents, Wit
             'كود الحساب',
             'اسم الحساب',
             'نوع الحساب',
+            'الرصيد الافتتاحي',
             'مدين',
             'دائن',
             'الرصيد',
@@ -61,6 +63,7 @@ class TrialBalanceExport implements FromArray, WithColumnWidths, WithEvents, Wit
             'D' => 14,
             'E' => 14,
             'F' => 14,
+            'G' => 14,
         ];
     }
 

@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { router } from '@inertiajs/vue3'
 import { ref, watch } from 'vue'
+import BranchPicker from './BranchPicker.vue'
 import { formatDay } from './overviewFormat'
 
 const props = defineProps<{ range: string; dates: { start: string; end: string } }>()
@@ -83,6 +84,7 @@ function change(query: Record<string, string>) {
       color="info"
     />
     <VSpacer />
+    <BranchPicker />
     <slot />
   </div>
 </template>

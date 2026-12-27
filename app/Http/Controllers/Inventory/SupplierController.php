@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Inventory;
 use App\Http\Controllers\Controller;
 use App\Models\Supplier;
 use Illuminate\Http\Request;
+use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 
 class SupplierController extends Controller
@@ -20,6 +21,9 @@ class SupplierController extends Controller
             'address' => 'nullable|string|max:255',
             'notes' => 'nullable|string',
             'status' => 'required|in:active,inactive',
+            'kind' => ['sometimes', Rule::in(array_keys(Supplier::KINDS))],
+            'tax_number' => 'nullable|string|max:50',
+            'commercial_register' => 'nullable|string|max:50',
         ];
     }
 

@@ -27,6 +27,7 @@ declare global {
   const XSRF_COOKIE_NAME: typeof import('./resources/js/utils/xsrfHeaders')['XSRF_COOKIE_NAME']
   const acceptHMRUpdate: typeof import('pinia')['acceptHMRUpdate']
   const accuracyQualityLabel: typeof import('./resources/js/utils/geolocation')['accuracyQualityLabel']
+  const activityLabel: typeof import('./resources/js/utils/accountAttributes')['activityLabel']
   const activityTypeOptions: typeof import('./resources/js/utils/accountAttributes')['activityTypeOptions']
   const alphaDashValidator: typeof import('./resources/js/@core/utils/validators')['alphaDashValidator']
   const alphaValidator: typeof import('./resources/js/@core/utils/validators')['alphaValidator']
@@ -581,6 +582,7 @@ declare module 'vue' {
     readonly XSRF_COOKIE_NAME: UnwrapRef<typeof import('./resources/js/utils/xsrfHeaders')['XSRF_COOKIE_NAME']>
     readonly acceptHMRUpdate: UnwrapRef<typeof import('pinia')['acceptHMRUpdate']>
     readonly accuracyQualityLabel: UnwrapRef<typeof import('./resources/js/utils/geolocation')['accuracyQualityLabel']>
+    readonly activityLabel: UnwrapRef<typeof import('./resources/js/utils/accountAttributes')['activityLabel']>
     readonly activityTypeOptions: UnwrapRef<typeof import('./resources/js/utils/accountAttributes')['activityTypeOptions']>
     readonly alphaDashValidator: UnwrapRef<typeof import('./resources/js/@core/utils/validators')['alphaDashValidator']>
     readonly alphaValidator: UnwrapRef<typeof import('./resources/js/@core/utils/validators')['alphaValidator']>

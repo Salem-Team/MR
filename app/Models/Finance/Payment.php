@@ -37,12 +37,14 @@ class Payment extends Model
         'fiscal_period_id',
         'bank_account_id',
         'custody_id',
+        'is_advance',
     ];
 
     protected $casts = [
         'amount' => 'decimal:2',
         'payment_date' => 'date',
         'processed_at' => 'datetime',
+        'is_advance' => 'boolean',
     ];
 
     protected static function boot(): void
@@ -105,11 +107,15 @@ class Payment extends Model
             }
         });
 
+        // تحصيل شيك أُلغي من صفحة المدفوعات: الشيك يرجع تحت التحصيل
+        static::updated(fn ($payment) => $payment->status !== 'completed' && Cheque::uncollect($payment->id));
+
         // تحصيل على العهدة: رصيد العهدة يتبع الدفعات المكتملة فقط
         static::saved(fn ($payment) => \App\Models\Custody::syncCollected($payment->custody_id, $payment->getOriginal('custody_id')));
         static::restored(fn ($payment) => \App\Models\Custody::syncCollected($payment->custody_id));
 
         static::deleted(function ($payment) {
+            Cheque::uncollect($payment->id);
             \App\Models\Custody::syncCollected($payment->custody_id);
             if ($payment->invoice) {
                 $totalPaid = $payment->invoice->payments()->where('id', '!=', $payment->id)->sum('amount');
@@ -132,7 +138,7 @@ class Payment extends Model
         $live = $this->status === 'completed';
 
         return $live !== ($this->getOriginal('status') === 'completed')
-            || ($live && $this->isDirty(['amount', 'payment_date', 'bank_account_id', 'invoice_id', 'custody_id', 'cost_center_id', 'client_id']));
+            || ($live && $this->isDirty(['amount', 'payment_date', 'bank_account_id', 'invoice_id', 'custody_id', 'cost_center_id', 'client_id', 'is_advance']));
     }
 
     /**

@@ -148,12 +148,8 @@
             <div class="filters">
                 @foreach ($filters as $key => $value)
                     <span>
-                        @arabicDompdf(is_string($key) ? $key : (string) $key):
-                        @if (is_scalar($value) || $value === null)
-                            @arabicDompdf($value !== null && $value !== '' ? (string) $value : '—')
-                        @else
-                            @arabicDompdf(json_encode($value, JSON_UNESCAPED_UNICODE))
-                        @endif
+                        {{-- نص واحد: لو اتشكّل العنوان والقيمة كل واحد لوحده، DomPDF يرسم القيمة قبل عنوانها --}}
+                        @arabicDompdf($key.': '.(is_scalar($value) || $value === null ? (string) ($value ?? '') ?: '—' : json_encode($value, JSON_UNESCAPED_UNICODE)))
                     </span>
                 @endforeach
             </div>

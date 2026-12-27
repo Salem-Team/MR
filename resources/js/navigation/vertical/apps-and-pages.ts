@@ -92,15 +92,46 @@ export default [
         ],
       },
       {
+        title: 'المستخلصات',
+        to: '/finance/client-claims',
+        icon: { icon: 'tabler-file-stack' },
+        tabs: [
+          { title: 'مستخلصات العملاء', to: '/finance/client-claims', permission: 'finance.progress_claims.view' },
+          { title: 'مستخلصات المقاولين', to: '/finance/subcontractor-claims', permission: 'finance.progress_claims.view' },
+        ],
+      },
+      {
+        title: 'الموردين والالتزامات',
+        to: '/finance/suppliers',
+        icon: { icon: 'tabler-users-group' },
+        tabs: [
+          { title: 'حسابات الموردين والمقاولين', to: '/finance/suppliers', permission: 'finance.suppliers.view' },
+          { title: 'فواتير الموردين', to: '/finance/supplier-invoices', permission: 'finance.suppliers.view' },
+          { title: 'دفعات الموردين', to: '/finance/supplier-payments', permission: 'finance.supplier_payments.view' },
+          { title: 'الالتزامات', to: '/finance/liabilities', permission: 'finance.liabilities.view' },
+        ],
+      },
+      {
         title: 'الخزنة والبنوك',
         to: '/finance/payments',
         icon: { icon: 'tabler-cash-banknote' },
         tabs: [
           { title: 'المدفوعات', to: '/finance/payments', permission: 'finance.payments.view' },
           { title: 'سندات القبض والصرف', to: '/finance/vouchers', permission: 'finance.vouchers.view' },
-          { title: 'دفعات الموردين', to: '/finance/supplier-payments', permission: 'finance.supplier_payments.view' },
-          { title: 'الحسابات المصرفية', to: '/finance/bank-accounts', permission: 'finance.bank_accounts.view' },
+          { title: 'الشيكات', to: '/finance/cheques', permission: 'finance.cheques.view' },
+          { title: 'حركة الخزائن والبنوك', to: '/finance/treasury', permission: 'finance.treasury.view' },
+          { title: 'الخزائن والحسابات المصرفية', to: '/finance/bank-accounts', permission: 'finance.bank_accounts.view' },
           { title: 'التسويات المصرفية', to: '/finance/reconciliations', permission: 'finance.reconciliations.view' },
+        ],
+      },
+      {
+        title: 'التسهيلات والضمانات',
+        to: '/finance/facilities',
+        icon: { icon: 'tabler-certificate' },
+        tabs: [
+          { title: 'التسهيلات البنكية', to: '/finance/facilities', permission: 'finance.bank_instruments.view' },
+          { title: 'خطابات الضمان', to: '/finance/guarantees', permission: 'finance.bank_instruments.view' },
+          { title: 'الاعتمادات المستندية', to: '/finance/letters-of-credit', permission: 'finance.bank_instruments.view' },
         ],
       },
       {
@@ -138,6 +169,7 @@ export default [
         icon: { icon: 'tabler-report-analytics' },
         tabs: [
           { title: 'نظرة عامة', to: '/finance/reports', permission: 'finance.reports.view' },
+          { title: 'أداء الفروع', to: '/finance/reports/branches', permission: 'finance.reports.view' },
           { title: 'ميزان المراجعة', to: '/finance/reports/trial-balance', permission: 'finance.reports.view' },
           { title: 'دفتر الأستاذ العام', to: '/finance/reports/general-ledger', permission: 'finance.reports.view' },
           { title: 'الميزانية العمومية', to: '/finance/reports/balance-sheet', permission: 'finance.reports.view' },

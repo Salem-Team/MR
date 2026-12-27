@@ -45,7 +45,8 @@ const dateFrom = ref(props.filters?.date_from || '')
 const dateTo = ref(props.filters?.date_to || '')
 const itemsPerPage = ref(props.reconciliations?.per_page || 15)
 const page = ref((props.reconciliations?.current_page || 1) - 1)
-const sortBy = ref(props.filters?.sort || 'reconciliation_date')
+// الفلاتر الفارغة تصل من PHP كـ [] فيصبح .sort دالة المصفوفة وليس اسم عمود
+const sortBy = ref(typeof props.filters?.sort === 'string' ? props.filters.sort : 'reconciliation_date')
 const orderBy = ref(props.filters?.direction || 'desc')
 
 watch(() => props.reconciliations?.current_page, (newPage) => {
@@ -480,7 +481,8 @@ const filterChips = computed(() => [
               v-else
               :page="page + 1" @update:page="(v: number) => page = v - 1"
               v-model:items-per-page="itemsPerPage"
-              v-model:sort-by="sortBy"
+              :sort-by="[{ key: sortBy, order: orderBy }]"
+              must-sort
               :headers="headers"
               :items="reconciliationsList"
               :items-length="totalReconciliations"

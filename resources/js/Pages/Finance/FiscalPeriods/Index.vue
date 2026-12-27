@@ -54,8 +54,9 @@ const selectedStatus = ref(props.filters?.status || '')
 const itemsPerPage = ref(props.periods?.per_page || 15)
 const page = ref((props.periods?.current_page || 1) - 1)
 // VDataTableServer expects sortBy to be an array of { key, order }
+// الفلاتر الفارغة تصل من PHP كـ [] فيصبح .sort دالة المصفوفة وليس اسم عمود
 const sortBy = ref<Array<{ key: string; order: 'asc' | 'desc' }>>([
-  { key: props.filters?.sort || 'fiscal_year', order: (props.filters?.direction || 'desc') as 'asc' | 'desc' },
+  { key: typeof props.filters?.sort === 'string' ? props.filters.sort : 'fiscal_year', order: (props.filters?.direction || 'desc') as 'asc' | 'desc' },
 ])
 
 watch(() => props.periods?.current_page, (newPage) => {

@@ -36,6 +36,7 @@ const { t } = useI18n()
 const form = useForm({
   cost_center_id: (props.payment as any).cost_center_id as number | null,
   invoice_id: props.payment.invoice_id,
+  is_advance: !!(props.payment as any).is_advance,
   client_id: props.payment.client_id,
   client_name: props.payment.client_name,
   amount: props.payment.amount,
@@ -265,6 +266,17 @@ function submit() {
                   label="رقم المعاملة"
                   placeholder="رقم المعاملة"
                   :error-messages="form.errors.transaction_id"
+                />
+              </VCol>
+
+              <VCol
+                v-if="form.client_id && !form.invoice_id"
+                cols="12"
+              >
+                <VCheckbox
+                  v-model="form.is_advance"
+                  label="دفعة مقدمة تُسترد من مستخلصات العميل (تُسجل التزاماً لا إيراداً)"
+                  hide-details
                 />
               </VCol>
 

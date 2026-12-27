@@ -261,6 +261,7 @@ class PaymentController extends Controller
                 'payment_date' => $payment->payment_date?->format('Y-m-d'),
                 'reference_number' => $payment->reference_number,
                 'transaction_id' => $payment->transaction_id,
+                'is_advance' => $payment->is_advance,
                 'cost_center_id' => $payment->cost_center_id,
                 'description' => $payment->description,
                 'notes' => $payment->notes,
@@ -296,11 +297,17 @@ class PaymentController extends Controller
                 'payment_date' => $payment->payment_date?->format('Y-m-d'),
                 'reference_number' => $payment->reference_number,
                 'transaction_id' => $payment->transaction_id,
+                'is_advance' => $payment->is_advance,
+                'cost_center_id' => $payment->cost_center_id,
+                'bank_account_id' => $payment->bank_account_id,
                 'description' => $payment->description,
                 'notes' => $payment->notes,
             ],
             'clients' => $clients,
             'invoices' => $invoices,
+            'bankAccounts' => \App\Models\Finance\BankAccount::where('status', 'active')
+                ->select('id', 'account_name', 'bank_name', 'currency')
+                ->orderBy('account_name')->get(),
             'collectableCustodies' => \App\Models\Custody::collectableOptions(),
             'costCenters' => \App\Models\Finance\CostCenter::options([$payment->cost_center_id]),
         ]);

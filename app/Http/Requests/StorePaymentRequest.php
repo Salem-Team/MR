@@ -22,6 +22,7 @@ class StorePaymentRequest extends BaseFormRequest
     public function rules(): array
     {
         return [
+            'is_advance' => ['sometimes', 'boolean'],
             'cost_center_id' => ['nullable', \App\Models\Finance\CostCenter::existsRule()],
             'invoice_id' => ['nullable', 'exists:invoices,id'],
             'client_id' => ['nullable', 'exists:clients,id'],

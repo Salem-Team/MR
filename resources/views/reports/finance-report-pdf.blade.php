@@ -138,6 +138,7 @@
             <tr>
                 <th>@arabic('الكود')</th>
                 <th>@arabic('الحساب')</th>
+                <th>@arabic('الرصيد الافتتاحي')</th>
                 <th>@arabic('مدين')</th>
                 <th>@arabic('دائن')</th>
                 <th>@arabic('الرصيد')</th>
@@ -148,6 +149,7 @@
             <tr>
                 <td>{{ $row['account_code'] ?? '' }}</td>
                 <td>{!! $wrapArabic($row['account_name'] ?? '', 40) !!}</td>
+                <td>{{ number_format($row['opening_balance'] ?? 0, 2) }}</td>
                 <td>{{ number_format($row['debit_balance'] ?? 0, 2) }}</td>
                 <td>{{ number_format($row['credit_balance'] ?? 0, 2) }}</td>
                 <td>{{ number_format($row['net_balance'] ?? 0, 2) }}</td>

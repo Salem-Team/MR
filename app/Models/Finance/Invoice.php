@@ -195,6 +195,19 @@ class Invoice extends Model
             event(new \App\Events\Finance\InvoiceCreated($invoice));
         });
 
+        // قيمة فاتورة المستخلص من المستخلص نفسه: تتغير بإلغائه فقط
+        $guard = function ($invoice) {
+            if ($invoice->progress_claim_id && ProgressClaim::whereKey($invoice->progress_claim_id)->where('status', 'approved')->exists()) {
+                throw \Illuminate\Validation\ValidationException::withMessages(['error' => 'هذه فاتورة مستخلص معتمد؛ عدّلها بإلغاء المستخلص وإصدار غيره']);
+            }
+        };
+        static::deleting($guard);
+        static::updating(function ($invoice) use ($guard) {
+            if ($invoice->isDirty(['total', 'client_id', 'project_id']) || ($invoice->isDirty('status') && in_array($invoice->status, ['draft', 'cancelled'], true))) {
+                $guard($invoice);
+            }
+        });
+
         static::updating(function ($invoice) {
             if ($invoice->isDirty('items')) {
                 $invoice->calculateTotals();

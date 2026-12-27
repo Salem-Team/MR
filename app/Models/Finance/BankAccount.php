@@ -27,6 +27,8 @@ class BankAccount extends Model
         'notes',
         'created_by',
         'account_id',
+        'kind',
+        'branch_id',
     ];
 
     protected function casts(): array
@@ -46,6 +48,20 @@ class BankAccount extends Model
     {
         parent::boot();
 
+        static::saving(function ($bankAccount) {
+            if ($bankAccount->followsLedger()) {
+                $bankAccount->balance = $bankAccount->ledgerBalance();
+            }
+        });
+
+        // رصيد الخزينة كله لفرعها: تغيير الفرع أو الحساب المربوط ينقل حركتها معه
+        static::saved(function ($bankAccount) {
+            if ($bankAccount->account_id && ($bankAccount->wasRecentlyCreated ? $bankAccount->branch_id : $bankAccount->wasChanged(['branch_id', 'account_id']))) {
+                \Illuminate\Support\Facades\DB::table('journal_entry_lines')->where('account_id', $bankAccount->account_id)
+                    ->update(['branch_id' => \App\Support\FinanceBranch::ofMoneyAccount($bankAccount->account_id)]);
+            }
+        });
+
         static::creating(function ($bankAccount) {
             if (empty($bankAccount->created_by)) {
                 $bankAccount->created_by = auth()->id();
@@ -53,7 +69,7 @@ class BankAccount extends Model
             if (empty($bankAccount->opening_date)) {
                 $bankAccount->opening_date = now();
             }
-            if (empty($bankAccount->balance) && ! empty($bankAccount->opening_balance)) {
+            if (! $bankAccount->followsLedger() && empty($bankAccount->balance) && ! empty($bankAccount->opening_balance)) {
                 $bankAccount->balance = $bankAccount->opening_balance;
             }
         });
@@ -142,11 +158,38 @@ class BankAccount extends Model
         };
     }
 
+    public function branch(): BelongsTo
+    {
+        return $this->belongsTo(\App\Models\Branch::class);
+    }
+
     /**
-     * Update balance (add or subtract)
+     * البنك المربوط بحساب في الدليل رصيده من القيود المرحّلة عليه.
+     * shortcut: حساب يشترك فيه أكثر من بنك لا تُعرف حركة كل بنك منه، فيبقى رصيده المخزّن حتى يُفصل لكل بنك حساب.
+     */
+    public function followsLedger(): bool
+    {
+        return $this->account_id && ! static::where('account_id', $this->account_id)->whereKeyNot($this->id)->exists();
+    }
+
+    /** رصيد حساب الدليل، ومعه افتتاحي البنك إن لم يُسجَّل افتتاحي في الدليل (لا يُجمع الاثنان). */
+    private function ledgerBalance(): float
+    {
+        $account = ChartOfAccount::withoutGlobalScopes()->find($this->account_id);
+        $opening = (float) $account?->opening_balance ? 0 : (float) $this->opening_balance;
+
+        return round((float) $account?->current_balance + $opening, 2);
+    }
+
+    /**
+     * Update balance (add or subtract) — للبنك غير المربوط فقط؛ المربوط يتبع القيود
      */
     public function updateBalance(float $amount, string $type = 'add'): bool
     {
+        if ($this->followsLedger()) {
+            return true;
+        }
+
         if ($type === 'add') {
             $this->balance += $amount;
         } else {

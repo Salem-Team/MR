@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { accountTypes } from '@/components/finance/overviewFormat'
 import { computed, ref } from 'vue'
 import { Head, router } from '@inertiajs/vue3'
 import { useI18n } from 'vue-i18n'
@@ -19,6 +20,7 @@ const props = defineProps<{
       account_code: string
       account_name: string
       account_type: string
+      opening_balance: number
       debit_balance: number
       credit_balance: number
       net_balance: number
@@ -324,13 +326,17 @@ const tbDonutOptions = computed(() => ({
                         :headers="[
                           { title: 'كود الحساب', key: 'account_code' },
                           { title: 'اسم الحساب', key: 'account_name' },
-                          { title: 'نوع الحساب', key: 'account_type' },
+                          { title: 'نوع الحساب', key: 'account_type', value: (r: any) => accountTypes[r.account_type] ?? r.account_type },
+                          { title: 'الرصيد الافتتاحي', key: 'opening_balance', align: 'end' },
                           { title: 'مدين', key: 'debit_balance', align: 'end' },
                           { title: 'دائن', key: 'credit_balance', align: 'end' },
                           { title: 'الرصيد', key: 'net_balance', align: 'end' },
                         ]"
                         :items="data.accounts"
                       >
+                        <template #item.opening_balance="{ item }">
+                          {{ formatCurrency(item.opening_balance) }}
+                        </template>
                         <template #item.debit_balance="{ item }">
                           <span class="text-primary font-weight-medium">
                             {{ formatCurrency(item.debit_balance) }}
@@ -351,7 +357,7 @@ const tbDonutOptions = computed(() => ({
                         </template>
                         <template #bottom>
                           <tr class="font-weight-bold">
-                            <td colspan="3">
+                            <td colspan="4">
                               <strong>الإجمالي</strong>
                             </td>
                             <td class="text-end text-primary">

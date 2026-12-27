@@ -229,7 +229,7 @@ class FinancialAuditCommand extends Command
     }
 
     /**
-     * Warn if BankAccount.balance differs significantly from account_balances for linked account.
+     * Warn if BankAccount.balance differs significantly from the linked account's current balance.
      */
     protected function checkBankBalanceReconciliation(): void
     {
@@ -238,17 +238,9 @@ class FinancialAuditCommand extends Command
                 ->whereNotNull('account_id')
                 ->get();
 
-            $period = FiscalPeriod::getCurrentPeriod();
-            if (! $period) {
-                return;
-            }
-
             foreach ($bankAccounts as $bank) {
                 $systemBalance = (float) $bank->balance;
-                $ledgerBalance = \App\Models\Finance\AccountBalance::where('account_id', $bank->account_id)
-                    ->where('fiscal_period_id', $period->id)
-                    ->value('net_balance');
-                $ledgerBalance = (float) ($ledgerBalance ?? 0);
+                $ledgerBalance = (float) \App\Models\Finance\ChartOfAccount::withoutGlobalScopes()->whereKey($bank->account_id)->value('current_balance');
                 $diff = abs($systemBalance - $ledgerBalance);
                 if ($diff >= 0.02) {
                     $this->warn("  Bank '{$bank->account_name}': balance={$systemBalance}, ledger net={$ledgerBalance}, diff={$diff}");

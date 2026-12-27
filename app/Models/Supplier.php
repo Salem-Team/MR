@@ -11,7 +11,9 @@ class Supplier extends Model
 {
     use BelongsToTenant, SoftDeletes;
 
-    protected $fillable = ['tenant_id', 'name', 'phone', 'email', 'contact_person', 'category', 'address', 'notes', 'status'];
+    protected $fillable = ['tenant_id', 'name', 'phone', 'email', 'contact_person', 'category', 'address', 'notes', 'status', 'kind', 'tax_number', 'commercial_register'];
+
+    public const KINDS = ['supplier' => 'مورد', 'subcontractor' => 'مقاول باطن'];
 
     public function payments(): HasMany
     {

@@ -51,6 +51,16 @@ function openAttachments(voucher: any) {
   upload.clearErrors()
 }
 
+const dropping = ref(false)
+function dropFile(event: DragEvent) {
+  dropping.value = false
+  const file = event.dataTransfer?.files[0]
+  if (file && !upload.processing) {
+    upload.file = file
+    uploadFile()
+  }
+}
+
 function uploadFile() {
   upload.post(`/finance/vouchers/${attachingId.value}/attachments`, { preserveScroll: true, forceFormData: true, onSuccess: () => upload.reset() })
 }
@@ -227,12 +237,16 @@ async function removeAttachment(id: number) {
 
           <VForm
             v-if="can.edit"
-            class="mt-4"
+            class="mt-4 pa-3 drop-zone"
+            :class="{ 'is-over': dropping }"
             @submit.prevent="uploadFile"
+            @dragover.prevent="dropping = true"
+            @dragleave="dropping = false"
+            @drop.prevent="dropFile"
           >
             <VFileInput
               v-model="upload.file"
-              label="ملف (PDF أو صورة، حتى 10 ميجا)"
+              label="اسحب الملف هنا أو اختره (PDF أو صورة، حتى 10 ميجا)"
               accept=".pdf,.jpg,.jpeg,.png,.webp"
               :error-messages="upload.errors.file"
             />
@@ -275,3 +289,15 @@ async function removeAttachment(id: number) {
     </VDialog>
   </div>
 </template>
+
+<style scoped>
+.drop-zone {
+  border: 1px dashed rgba(var(--v-theme-on-surface), 0.3);
+  border-radius: 8px;
+}
+
+.drop-zone.is-over {
+  border-color: rgb(var(--v-theme-primary));
+  background: rgba(var(--v-theme-primary), 0.08);
+}
+</style>
