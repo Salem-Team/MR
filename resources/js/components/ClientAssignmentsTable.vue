@@ -914,11 +914,15 @@ watch(() => openRow.value?.key, revealOpen)
               </div>
             </section>
 
-            <div v-if="canReopen" class="section d-flex flex-wrap align-center justify-space-between gap-3">
-              <span class="text-body-2 text-medium-emphasis">إعادة الفتح ترجّع العميل لهذه المرحلة.</span>
-              <VBtn variant="outlined" color="primary" class="flex-grow-1 flex-sm-grow-0" prepend-icon="tabler-rotate-clockwise" @click="askRewind(current)">
-                إعادة فتح المرحلة
-              </VBtn>
+            <div v-if="canReopen" class="section">
+              <VAlert type="warning" variant="tonal" border="start" icon="tabler-alert-triangle">
+                <div class="d-flex flex-wrap align-center justify-space-between gap-3">
+                  <span class="text-body-1 font-weight-medium">إعادة الفتح ترجّع العميل لهذه المرحلة.</span>
+                  <VBtn variant="flat" color="warning" class="flex-grow-1 flex-sm-grow-0" prepend-icon="tabler-rotate-clockwise" @click="askRewind(current)">
+                    إعادة فتح المرحلة
+                  </VBtn>
+                </div>
+              </VAlert>
             </div>
 
             <div v-if="openRow && current.key === openRow.key && ((canWorkflow && prevStage && stageCan(current.key, 'rewind')) || isAdmin || !!stagePermissions?.[current.key]?.includes('reassign'))" class="section d-flex flex-wrap gap-2">
