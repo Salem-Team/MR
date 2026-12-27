@@ -6,9 +6,11 @@ use App\Models\Branch;
 use App\Models\Finance\BankAccount;
 use App\Models\Finance\CostCenter;
 use App\Models\User;
+use App\Services\Finance\VoucherService;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\Request;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 
@@ -44,13 +46,21 @@ class FinanceBranch
         'employee_id' => 'users', 'user_id' => 'users', 'created_by' => 'users',
     ];
 
+    /** حقول النماذج التي تنسب المستند لفرع. */
+    private const INPUTS = [
+        'project_id' => \App\Models\Project::class, 'client_id' => \App\Models\Client::class, 'cost_center_id' => CostCenter::class,
+        'bank_account_id' => BankAccount::class, 'from_bank_account_id' => BankAccount::class, 'to_bank_account_id' => BankAccount::class,
+        'invoice_id' => \App\Models\Finance\Invoice::class, 'contract_id' => \App\Models\Contract::class, 'custody_id' => \App\Models\Custody::class,
+        'supply_order_id' => \App\Models\SupplyOrder::class,
+    ];
+
     /** مستندات تظهر قوائمها وأعدادها للمقصور على فرع من فرعه فقط. */
     private const SCOPED = [
         \App\Models\Finance\Invoice::class, \App\Models\Finance\Payment::class, \App\Models\Finance\Expense::class, \App\Models\Finance\CreditNote::class,
         \App\Models\Finance\PriceQuote::class, \App\Models\Finance\GovernmentInvoice::class, \App\Models\Finance\PettyCash::class, \App\Models\Finance\JournalEntry::class,
         \App\Models\Finance\Voucher::class, BankAccount::class, \App\Models\Finance\Cheque::class, \App\Models\Finance\CashTransfer::class, \App\Models\SupplierPayment::class,
         \App\Models\Finance\SupplierInvoice::class, \App\Models\Finance\Liability::class, \App\Models\Finance\ProgressClaim::class, \App\Models\Finance\BankInstrument::class,
-        CostCenter::class, \App\Models\Project::class, \App\Models\Client::class,
+        CostCenter::class, \App\Models\Project::class, \App\Models\Client::class, Branch::class,
     ];
 
     private static ?int $viewing = null;
@@ -110,6 +120,16 @@ class FinanceBranch
             return $query;
         }
         $table = $query->getModel()->getTable();
+        if ($table === 'branches') {
+            return $query->whereKey($branchId);
+        }
+        if ($table === 'vouchers') { // السند لا يخزن إلا رقمه: فرعه من حركته
+            return $query->where(function ($q) use ($branchId) {
+                foreach (VoucherService::SOURCES as $type => [$class]) {
+                    $q->orWhere(fn ($w) => $w->where('source_type', $type)->whereIn('source_id', self::limit($class::withoutGlobalScopes(), $branchId)->select('id')));
+                }
+            });
+        }
         $columns = self::$columns[$table] ??= Schema::getColumnListing($table);
 
         return $query->where(function ($q) use ($table, $columns, $branchId) {
@@ -125,6 +145,36 @@ class FinanceBranch
                 $q->orWhereIn("$table.$column", DB::table($source)->where('branch_id', $branchId)->select('id'));
             }
         });
+    }
+
+    /** أول حقل في الطلب يشير لفرع آخر. ما لا فرع له، وما كان على المستند أصلاً ولم يتغير، مقبول. */
+    public static function foreignInput(Request $request, int $branchId): ?string
+    {
+        $documents = array_filter($request->route()->parameters(), fn ($p) => $p instanceof Model);
+        foreach (Arr::dot($request->all()) as $path => $id) {
+            if (! is_numeric($id) || (int) $id <= 0) {
+                continue;
+            }
+            $key = Arr::last(explode('.', (string) $path));
+            $foreign = match (true) {
+                $key === 'branch_id' => (int) $id !== $branchId,
+                $key === 'source_id' => self::isForeign(self::REFERENCES[$request->input('type')] ?? null, (int) $id, $branchId),
+                in_array($key, ['account_id', 'offset_account_id'], true) => ! in_array(self::ofMoneyAccount((int) $id), [null, $branchId], true),
+                default => self::isForeign(self::INPUTS[$key] ?? null, (int) $id, $branchId),
+            };
+            if ($foreign && ! Arr::first($documents, fn (Model $d) => (int) $d->getAttribute($key) === (int) $id)) {
+                return (string) $path;
+            }
+        }
+
+        return null;
+    }
+
+    private static function isForeign(?string $class, int $id, int $branchId): bool
+    {
+        $row = $class ? $class::find($id) : null;
+
+        return ! in_array(self::of($row), [null, $branchId], true) && ! self::limit($class::query()->whereKey($id), $branchId)->exists();
     }
 
     // ─── فرع القيد ────────────────────────────────────────────────

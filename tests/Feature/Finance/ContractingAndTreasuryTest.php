@@ -268,6 +268,7 @@ class ContractingAndTreasuryTest extends TestCase
         $this->assertNotNull($treasury->account_id);
 
         $today = now()->toDateString();
+        ChartOfAccount::where('account_code', '1100')->first()->update(['opening_balance' => 500]);
         $this->post(route('finance.treasury.transfers.store'), ['from_bank_account_id' => null, 'to_bank_account_id' => null, 'amount' => 5, 'transfer_date' => $today])->assertSessionHasErrors('error');
         $this->post(route('finance.treasury.transfers.store'), ['from_bank_account_id' => null, 'to_bank_account_id' => $treasury->id, 'amount' => 500, 'transfer_date' => $today])->assertSessionHasNoErrors();
         $this->post(route('finance.treasury.transfers.store'), ['from_bank_account_id' => $treasury->id, 'to_bank_account_id' => $this->bank->id, 'amount' => 200, 'transfer_date' => $today])->assertSessionHasNoErrors();
@@ -283,6 +284,36 @@ class ContractingAndTreasuryTest extends TestCase
         $this->assertNotNull(BankAccount::find($treasury->id));
         $this->delete(route('finance.treasury.transfers.destroy', CashTransfer::latest('id')->first()))->assertSessionHasNoErrors();
         $this->assertSame([450.0, 0.0], $this->balances($treasury->account->account_code, '1110'));
+    }
+
+    #[Test]
+    public function a_transfer_never_takes_cash_below_zero(): void
+    {
+        $this->post(route('finance.bank-accounts.store'), ['kind' => 'cash', 'account_name' => 'خزينة', 'currency' => 'EGP', 'opening_date' => now()->subDays(9)->toDateString(), 'opening_balance' => 100, 'status' => 'active'])->assertSessionHasNoErrors();
+        $cash = BankAccount::where('kind', 'cash')->sole()->id;
+        $move = fn (?int $from, ?int $to, float $amount, int $daysAgo = 0) => $this->post(route('finance.treasury.transfers.store'), [
+            'from_bank_account_id' => $from, 'to_bank_account_id' => $to, 'amount' => $amount, 'transfer_date' => now()->subDays($daysAgo)->toDateString(),
+        ]);
+        $count = fn () => CashTransfer::count();
+
+        $move(null, $cash, 1)->assertSessionHasErrors('error'); // النقدية الرئيسية فارغة
+        $move($cash, $this->bank->id, 100.01)->assertSessionHasErrors('error');
+        $this->assertSame(0, $count());
+        $move($cash, $this->bank->id, 60)->assertSessionHasNoErrors();
+        // بتاريخ سابق كان الرصيد 100، لكن الصرف اللاحق يترك 40 فقط
+        $move($cash, $this->bank->id, 50, 1)->assertSessionHasErrors('error');
+        $move($cash, $this->bank->id, 40, 1)->assertSessionHasNoErrors();
+        // البنك قد يكون على المكشوف؛ وما دخل اليوم لا يُصرف بتاريخ أمس (رصيد آخر أمس 60)
+        $move($this->bank->id, $cash, 500)->assertSessionHasNoErrors();
+        $in = CashTransfer::latest('id')->first();
+        $move($cash, $this->bank->id, 61, 1)->assertSessionHasErrors('error');
+        $move($cash, $this->bank->id, 450)->assertSessionHasNoErrors();
+        $out = CashTransfer::latest('id')->first();
+        // حذف الوارد بعد صرفه يكشف الخزينة؛ يُحذف المنصرف أولاً
+        $this->delete(route('finance.treasury.transfers.destroy', $in))->assertSessionHasErrors('error');
+        $this->delete(route('finance.treasury.transfers.destroy', $out))->assertSessionHasNoErrors();
+        $this->delete(route('finance.treasury.transfers.destroy', $in))->assertSessionHasNoErrors();
+        $this->assertSame(2, $count());
     }
 
     #[Test]

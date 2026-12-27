@@ -6,6 +6,7 @@ use App\Support\FinanceBranch;
 use Closure;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\Request;
+use Illuminate\Validation\ValidationException;
 use Symfony\Component\HttpFoundation\Response;
 
 /** المقصور على فرعه: قوائمه وأرقامه من فرعه فقط، ولا يفتح ولا يعدّل مستند فرع آخر برابط مباشر. */
@@ -26,7 +27,14 @@ class EnforceFinanceBranch
             }
         }
 
-        // القراءة فقط: الترقيم والترحيل عند الحفظ يحتاجان كل المستندات
-        return $request->isMethodSafe() ? FinanceBranch::viewing($branchId, fn () => $next($request)) : $next($request);
+        if ($request->isMethodSafe()) {
+            return FinanceBranch::viewing($branchId, fn () => $next($request));
+        }
+        if ($field = FinanceBranch::foreignInput($request, $branchId)) {
+            throw ValidationException::withMessages([$field => 'هذا الاختيار تابع لفرع آخر، وصلاحيتك على فرعك فقط']);
+        }
+
+        // بلا نطاق عند الحفظ: الترقيم والترحيل يحتاجان كل المستندات
+        return $next($request);
     }
 }

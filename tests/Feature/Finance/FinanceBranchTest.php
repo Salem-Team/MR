@@ -12,6 +12,8 @@ use App\Models\Finance\Invoice;
 use App\Models\Finance\JournalEntry;
 use App\Models\Finance\JournalEntryLine;
 use App\Models\Finance\Liability;
+use App\Models\Finance\Payment;
+use App\Models\Finance\Voucher;
 use App\Models\Permission;
 use App\Models\Project;
 use App\Models\Supplier;
@@ -172,6 +174,60 @@ class FinanceBranchTest extends FinanceAuditTestCase
         // نطاق المقصور لا يتسرب لمن بعده
         $this->actingAs($this->admin, 'web');
         $this->get(route('finance.invoices.index'))->assertInertia(fn (Assert $p) => $p->has('invoices.data', 2)->etc());
+    }
+
+    #[Test]
+    public function locked_user_cannot_save_any_document_on_another_branch(): void
+    {
+        $make = fn (int $n) => Invoice::create([
+            'tenant_id' => $this->tenant, 'client_id' => $this->b[$n]['client']->id, 'client_name' => "عميل $n", 'invoice_date' => now(), 'due_date' => now(),
+            'subtotal' => 100, 'total' => 100, 'currency' => 'EGP', 'status' => 'sent', 'created_by' => $this->admin->id,
+        ]);
+        [$own, $foreign] = [$make(1), $make(2)];
+        $payment = fn (int $n) => Payment::create(['tenant_id' => $this->tenant, 'client_id' => $this->b[$n]['client']->id, 'client_name' => "عميل $n", 'amount' => 10, 'currency' => 'EGP', 'payment_date' => now(), 'payment_method' => 'cash', 'status' => 'completed', 'created_by' => $this->admin->id]);
+        $payment(1);
+        $payment(2);
+        [$voucher, $foreignVoucher] = Voucher::orderBy('id')->pluck('id')->all();
+        $supplier = Supplier::create(['tenant_id' => $this->tenant, 'name' => 'مورد']);
+        $center = CostCenter::idForProject($this->b[2]['project']->id);
+        [$cash1, $cash2] = [$this->b[1]['cash']->id, $this->b[2]['cash']->id];
+        $today = now()->toDateString();
+
+        $this->actingAs($this->branchAccountant(1), 'web');
+        foreach ([
+            ['finance.invoices.store', [], ['client_id' => $this->b[2]['client']->id], 'client_id'],
+            ['finance.payments.store', [], ['invoice_id' => $foreign->id], 'invoice_id'],
+            ['finance.expenses.store', [], ['cost_center_id' => $center], 'cost_center_id'],
+            ['finance.liabilities.store', [], ['project_id' => $this->b[2]['project']->id], 'project_id'],
+            ['finance.supplier-payments.store', $supplier, ['bank_account_id' => $cash2], 'bank_account_id'],
+            ['finance.treasury.transfers.store', [], ['from_bank_account_id' => $cash2, 'to_bank_account_id' => $cash1], 'from_bank_account_id'],
+            ['finance.bank-accounts.store', [], ['branch_id' => $this->branch(2)], 'branch_id'],
+            ['finance.journal-entries.store', [], ['lines' => [['account_id' => $this->id('4100')], ['account_id' => $this->id('1102')]]], 'lines.1.account_id'],
+            ['finance.journal-entries.from-transaction', [], ['type' => 'invoice', 'source_id' => $foreign->id], 'source_id'],
+        ] as [$route, $params, $data, $field]) {
+            $this->post(route($route, $params), $data)->assertSessionHasErrors([$field => 'هذا الاختيار تابع لفرع آخر، وصلاحيتك على فرعك فقط']);
+        }
+
+        // مستندات فرعه تُحفظ، وما لا فرع له مقبول
+        $free = Client::create(['tenant_id' => $this->tenant, 'name' => 'بلا فرع', 'status' => 'active']);
+        foreach ([['project_id' => $this->b[1]['project']->id], []] as $link) {
+            $this->post(route('finance.supplier-payments.store', $supplier), $link + ['amount' => 5, 'payment_date' => $today, 'payment_method' => 'cash'])->assertSessionHasNoErrors();
+        }
+        $this->assertSame([$this->branch(1)], JournalEntry::latest('id')->limit(2)->pluck('branch_id')->unique()->values()->all());
+        foreach ([[$own->id, $this->b[1]['client']->id], [null, $free->id]] as [$invoice, $client]) {
+            $this->post(route('finance.payments.store'), ['invoice_id' => $invoice, 'client_id' => $client, 'client_name' => 'ع', 'amount' => 5, 'currency' => 'EGP', 'payment_date' => $today, 'payment_method' => 'cash', 'status' => 'completed'])->assertSessionHasNoErrors();
+        }
+
+        // السندات: فرعها من حركتها
+        $this->get(route('finance.vouchers.index'))->assertOk()->assertInertia(fn (Assert $p) => $p
+            ->where('vouchers.data', fn ($rows) => collect($rows)->pluck('id')->contains($voucher) && ! collect($rows)->pluck('id')->contains($foreignVoucher))->etc());
+        $this->put(route('finance.vouchers.update', $voucher), ['book_number' => '7'])->assertSessionHasNoErrors();
+        $this->put(route('finance.vouchers.update', $foreignVoucher), ['book_number' => '7'])->assertNotFound();
+        $this->get(route('finance.cost-centers.create'))->assertInertia(fn (Assert $p) => $p->has('branches', 1)->etc());
+
+        // غير المقصور لا يتأثر
+        $this->actingAs($this->admin, 'web');
+        $this->put(route('finance.vouchers.update', $foreignVoucher), ['book_number' => '8'])->assertSessionHasNoErrors();
     }
 
     #[Test]

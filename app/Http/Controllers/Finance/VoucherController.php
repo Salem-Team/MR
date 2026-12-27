@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Finance;
 use App\Http\Controllers\Controller;
 use App\Models\Finance\Voucher;
 use App\Services\Finance\VoucherService;
+use App\Support\FinanceBranch;
 use App\Support\Money\ArabicAmountWords;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Storage;
@@ -88,6 +89,6 @@ class VoucherController extends Controller
 
     private function visible(Request $request)
     {
-        return Voucher::query()->when(! $request->user()->can('hr.salaries.view_all'), fn ($q) => $q->whereNotIn('source_type', VoucherService::SALARY_SOURCES));
+        return FinanceBranch::limit(Voucher::query(), FinanceBranch::lockedTo($request->user()))->when(! $request->user()->can('hr.salaries.view_all'), fn ($q) => $q->whereNotIn('source_type', VoucherService::SALARY_SOURCES));
     }
 }
