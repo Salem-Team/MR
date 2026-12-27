@@ -331,6 +331,20 @@ declare module 'vue-router/auto-routes' {
       Record<never, never>,
       | never
     >,
+    'finance-bank-instruments-index': RouteRecordInfo<
+      'finance-bank-instruments-index',
+      '/Finance/BankInstruments/Index',
+      Record<never, never>,
+      Record<never, never>,
+      | never
+    >,
+    'finance-bank-instruments-show': RouteRecordInfo<
+      'finance-bank-instruments-show',
+      '/Finance/BankInstruments/Show',
+      Record<never, never>,
+      Record<never, never>,
+      | never
+    >,
     'finance-budgets-form': RouteRecordInfo<
       'finance-budgets-form',
       '/Finance/Budgets/Form',
@@ -376,6 +390,13 @@ declare module 'vue-router/auto-routes' {
     'finance-chart-of-accounts-show': RouteRecordInfo<
       'finance-chart-of-accounts-show',
       '/Finance/ChartOfAccounts/Show',
+      Record<never, never>,
+      Record<never, never>,
+      | never
+    >,
+    'finance-cheques-index': RouteRecordInfo<
+      'finance-cheques-index',
+      '/Finance/Cheques/Index',
       Record<never, never>,
       Record<never, never>,
       | never
@@ -639,6 +660,13 @@ declare module 'vue-router/auto-routes' {
       Record<never, never>,
       | never
     >,
+    'finance-liabilities-index': RouteRecordInfo<
+      'finance-liabilities-index',
+      '/Finance/Liabilities/Index',
+      Record<never, never>,
+      Record<never, never>,
+      | never
+    >,
     'finance-payments-create': RouteRecordInfo<
       'finance-payments-create',
       '/Finance/Payments/Create',
@@ -723,6 +751,27 @@ declare module 'vue-router/auto-routes' {
       Record<never, never>,
       | never
     >,
+    'finance-progress-claims-form': RouteRecordInfo<
+      'finance-progress-claims-form',
+      '/Finance/ProgressClaims/Form',
+      Record<never, never>,
+      Record<never, never>,
+      | never
+    >,
+    'finance-progress-claims-index': RouteRecordInfo<
+      'finance-progress-claims-index',
+      '/Finance/ProgressClaims/Index',
+      Record<never, never>,
+      Record<never, never>,
+      | never
+    >,
+    'finance-progress-claims-show': RouteRecordInfo<
+      'finance-progress-claims-show',
+      '/Finance/ProgressClaims/Show',
+      Record<never, never>,
+      Record<never, never>,
+      | never
+    >,
     'finance-proposals-create': RouteRecordInfo<
       'finance-proposals-create',
       '/Finance/Proposals/Create',
@@ -796,6 +845,13 @@ declare module 'vue-router/auto-routes' {
     'finance-reports-balance-sheet': RouteRecordInfo<
       'finance-reports-balance-sheet',
       '/Finance/Reports/BalanceSheet',
+      Record<never, never>,
+      Record<never, never>,
+      | never
+    >,
+    'finance-reports-branches': RouteRecordInfo<
+      'finance-reports-branches',
+      '/Finance/Reports/Branches',
       Record<never, never>,
       Record<never, never>,
       | never
@@ -887,6 +943,34 @@ declare module 'vue-router/auto-routes' {
     'finance-supplier-payments-index': RouteRecordInfo<
       'finance-supplier-payments-index',
       '/Finance/SupplierPayments/Index',
+      Record<never, never>,
+      Record<never, never>,
+      | never
+    >,
+    'finance-suppliers-index': RouteRecordInfo<
+      'finance-suppliers-index',
+      '/Finance/Suppliers/Index',
+      Record<never, never>,
+      Record<never, never>,
+      | never
+    >,
+    'finance-suppliers-invoices': RouteRecordInfo<
+      'finance-suppliers-invoices',
+      '/Finance/Suppliers/Invoices',
+      Record<never, never>,
+      Record<never, never>,
+      | never
+    >,
+    'finance-suppliers-show': RouteRecordInfo<
+      'finance-suppliers-show',
+      '/Finance/Suppliers/Show',
+      Record<never, never>,
+      Record<never, never>,
+      | never
+    >,
+    'finance-treasury-index': RouteRecordInfo<
+      'finance-treasury-index',
+      '/Finance/Treasury/Index',
       Record<never, never>,
       Record<never, never>,
       | never
@@ -3102,7 +3186,7 @@ declare module 'vue-router/auto-routes' {
    * @internal
    */
   export interface _RouteFileInfoMap {
-    '../..//resources/js/Pages/pages/apps/email/index.vue': {
+    '../../../../../resources/js/Pages/pages/apps/email/index.vue': {
       routes:
         | 'apps-email-filter'
         | 'apps-email-label'
@@ -3361,6 +3445,18 @@ declare module 'vue-router/auto-routes' {
       views:
         | never
     }
+    'resources/js/Pages/Finance/BankInstruments/Index.vue': {
+      routes:
+        | 'finance-bank-instruments-index'
+      views:
+        | never
+    }
+    'resources/js/Pages/Finance/BankInstruments/Show.vue': {
+      routes:
+        | 'finance-bank-instruments-show'
+      views:
+        | never
+    }
     'resources/js/Pages/Finance/Budgets/Form.vue': {
       routes:
         | 'finance-budgets-form'
@@ -3400,6 +3496,12 @@ declare module 'vue-router/auto-routes' {
     'resources/js/Pages/Finance/ChartOfAccounts/Show.vue': {
       routes:
         | 'finance-chart-of-accounts-show'
+      views:
+        | never
+    }
+    'resources/js/Pages/Finance/Cheques/Index.vue': {
+      routes:
+        | 'finance-cheques-index'
       views:
         | never
     }
@@ -3625,6 +3727,12 @@ declare module 'vue-router/auto-routes' {
       views:
         | never
     }
+    'resources/js/Pages/Finance/Liabilities/Index.vue': {
+      routes:
+        | 'finance-liabilities-index'
+      views:
+        | never
+    }
     'resources/js/Pages/Finance/Payments/Create.vue': {
       routes:
         | 'finance-payments-create'
@@ -3697,6 +3805,24 @@ declare module 'vue-router/auto-routes' {
       views:
         | never
     }
+    'resources/js/Pages/Finance/ProgressClaims/Form.vue': {
+      routes:
+        | 'finance-progress-claims-form'
+      views:
+        | never
+    }
+    'resources/js/Pages/Finance/ProgressClaims/Index.vue': {
+      routes:
+        | 'finance-progress-claims-index'
+      views:
+        | never
+    }
+    'resources/js/Pages/Finance/ProgressClaims/Show.vue': {
+      routes:
+        | 'finance-progress-claims-show'
+      views:
+        | never
+    }
     'resources/js/Pages/Finance/Proposals/Create.vue': {
       routes:
         | 'finance-proposals-create'
@@ -3760,6 +3886,12 @@ declare module 'vue-router/auto-routes' {
     'resources/js/Pages/Finance/Reports/BalanceSheet.vue': {
       routes:
         | 'finance-reports-balance-sheet'
+      views:
+        | never
+    }
+    'resources/js/Pages/Finance/Reports/Branches.vue': {
+      routes:
+        | 'finance-reports-branches'
       views:
         | never
     }
@@ -3838,6 +3970,30 @@ declare module 'vue-router/auto-routes' {
     'resources/js/Pages/Finance/SupplierPayments/Index.vue': {
       routes:
         | 'finance-supplier-payments-index'
+      views:
+        | never
+    }
+    'resources/js/Pages/Finance/Suppliers/Index.vue': {
+      routes:
+        | 'finance-suppliers-index'
+      views:
+        | never
+    }
+    'resources/js/Pages/Finance/Suppliers/Invoices.vue': {
+      routes:
+        | 'finance-suppliers-invoices'
+      views:
+        | never
+    }
+    'resources/js/Pages/Finance/Suppliers/Show.vue': {
+      routes:
+        | 'finance-suppliers-show'
+      views:
+        | never
+    }
+    'resources/js/Pages/Finance/Treasury/Index.vue': {
+      routes:
+        | 'finance-treasury-index'
       views:
         | never
     }
