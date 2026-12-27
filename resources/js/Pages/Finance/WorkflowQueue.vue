@@ -2,17 +2,18 @@
 import { Head, router } from '@inertiajs/vue3'
 
 defineProps<{
-  visitFees: Array<{ id: number; client: string; amount: number; engineer: string | null }>
+  visitFees: Array<{ id: number; code: number; phone: string | null; client: string; amount: number; engineer: string | null }>
   clients: Array<{
     id: number
     name: string
+    phone: string | null
     received_at: string | null
     officer: string | null
     cost_type: string | null
     materials: Array<{ id: number; name: string; unit: string; quantity: number; availability: string }>
     supply_orders: Array<{ id: number; number: string; status: string }>
   }>
-  orders: Array<{ id: number; number: string; client: string | null; status: string }>
+  orders: Array<{ id: number; number: string; code: number | null; phone: string | null; client: string | null; status: string }>
 }>()
 
 const STATUS: Record<string, { label: string; color: string }> = {
@@ -39,11 +40,13 @@ const confirmFee = (f: { id: number; client: string; amount: number }) => {
     <DsTableCard v-if="visitFees.length" title="رسوم معاينة بانتظار الاستلام" class="mb-6">
       <VTable>
         <thead>
-          <tr><th>العميل</th><th>المبلغ مع المهندس</th><th>المبلغ (ج.م)</th><th /></tr>
+          <tr><th>الكود</th><th>العميل</th><th>رقم التليفون</th><th>المبلغ مع المهندس</th><th>المبلغ (ج.م)</th><th /></tr>
         </thead>
         <tbody>
           <tr v-for="f in visitFees" :key="f.id">
+            <td>{{ f.code }}</td>
             <td>{{ f.client }}</td>
+            <td dir="ltr" class="text-end">{{ f.phone ?? '—' }}</td>
             <td>{{ f.engineer ?? '—' }}</td>
             <td>{{ f.amount }}</td>
             <td class="text-end">
@@ -57,19 +60,21 @@ const confirmFee = (f: { id: number; client: string; amount: number }) => {
     <DsTableCard title="أوامر التوريد" class="mb-6">
       <VTable>
         <thead>
-          <tr><th>رقم الأمر</th><th>العميل</th><th>الحالة</th><th /></tr>
+          <tr><th>رقم الأمر</th><th>الكود</th><th>العميل</th><th>رقم التليفون</th><th>الحالة</th><th /></tr>
         </thead>
         <tbody>
           <tr v-for="o in orders" :key="o.id">
             <td>{{ o.number }}</td>
+            <td>{{ o.code }}</td>
             <td>{{ o.client }}</td>
+            <td dir="ltr" class="text-end">{{ o.phone ?? '—' }}</td>
             <td><VChip :color="STATUS[o.status]?.color" size="small">{{ STATUS[o.status]?.label }}</VChip></td>
             <td class="text-end">
               <VBtn v-if="o.status === 'requested'" size="small" color="primary" variant="tonal" @click="move(o.id, 'order')">بدء الشراء</VBtn>
               <VBtn v-if="o.status === 'ordered'" size="small" color="success" variant="tonal" @click="move(o.id, 'receive')">تم الاستلام</VBtn>
             </td>
           </tr>
-          <tr v-if="!orders.length"><td colspan="4" class="text-center text-medium-emphasis pa-6">لا توجد أوامر توريد مفتوحة</td></tr>
+          <tr v-if="!orders.length"><td colspan="6" class="text-center text-medium-emphasis pa-6">لا توجد أوامر توريد مفتوحة</td></tr>
         </tbody>
       </VTable>
     </DsTableCard>
@@ -77,11 +82,13 @@ const confirmFee = (f: { id: number; client: string; amount: number }) => {
     <DsTableCard title="عملاء مرحلة العرض">
       <VTable>
         <thead>
-          <tr><th>العميل</th><th>تاريخ الاستلام</th><th>المكتب الفني</th><th>طريقة التسعير</th><th>الخامات</th><th>أوامر التوريد</th></tr>
+          <tr><th>الكود</th><th>العميل</th><th>رقم التليفون</th><th>تاريخ الاستلام</th><th>المكتب الفني</th><th>طريقة التسعير</th><th>الخامات</th><th>أوامر التوريد</th></tr>
         </thead>
         <tbody>
           <tr v-for="c in clients" :key="c.id">
+            <td>{{ c.id }}</td>
             <td><a :href="`/clients/${c.id}`">{{ c.name }}</a></td>
+            <td dir="ltr" class="text-end">{{ c.phone ?? '—' }}</td>
             <td>{{ c.received_at }}</td>
             <td>{{ c.officer }}</td>
             <td>{{ c.cost_type ?? '—' }}</td>
@@ -90,7 +97,7 @@ const confirmFee = (f: { id: number; client: string; amount: number }) => {
               <VChip v-for="o in c.supply_orders" :key="o.id" :color="STATUS[o.status]?.color" size="small" class="me-1">{{ o.number }} - {{ STATUS[o.status]?.label }}</VChip>
             </td>
           </tr>
-          <tr v-if="!clients.length"><td colspan="6" class="text-center text-medium-emphasis pa-6">لا يوجد عملاء في مرحلتك</td></tr>
+          <tr v-if="!clients.length"><td colspan="8" class="text-center text-medium-emphasis pa-6">لا يوجد عملاء في مرحلتك</td></tr>
         </tbody>
       </VTable>
     </DsTableCard>

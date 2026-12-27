@@ -81,6 +81,9 @@ class FinanceQueueTest extends TestCase
         $props = $this->actingAs($me, 'web')->get('/finance/workflow-queue')->viewData('page')['props'];
         $row = $props['clients'][0];
         $this->assertSame('جبس', $row['materials'][0]['name']);
+        $c->update(['phone' => '01000000000']);
+        $order = $this->actingAs($me, 'web')->get('/finance/workflow-queue')->viewData('page')['props']['orders'][0];
+        $this->assertSame([$c->id, '01000000000'], [$order['code'], $order['phone']]);
         $this->assertSame('ordered', $row['supply_orders'][0]['status']);
         $this->assertNotNull($row['received_at']);
         $this->assertCount(1, $props['orders']);
