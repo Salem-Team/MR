@@ -12,7 +12,9 @@ import { telHref } from '@/utils/phoneLinks'
 type Material = { id: number; name: string; spec: string | null; quantity: number; unit: string; availability: string; available_qty: number; missing: number; supply_order_id: number | null; note: string | null; warehouse_id?: number | null; warehouse?: string | null }
 
 const { hasAnyPermission } = usePermission()
-const can = (a: string) => hasAnyPermission(['workflow.materials.manage', `workflow.materials.${a}`])
+const has = (a: string) => hasAnyPermission(['workflow.materials.manage', `workflow.materials.${a}`])
+// الإضافة والاستيراد كتابة: الخادم يحدد إن كانت الدراسة قابلة للتعديل الآن
+const can = (a: string) => has(a) && (a === 'export' || !!props.canEdit)
 
 const props = defineProps<{
   client: { id: number; name: string; phone: string | null; unit_type: string | null; unit_location: string | null; unit_finishing: string | null; unit_area: string | null }
@@ -27,6 +29,8 @@ const props = defineProps<{
   summary: { total: number; available: number; partial: number; unavailable: number }
   supplyOrders: Array<{ id: number; number: string; status: string; materials_count: number; requested_at: string | null }>
   canComplete: boolean
+  canEdit?: boolean
+  approved?: boolean
   boqUrl?: string | null
   heldStages?: Array<{ key: string; label: string }>
   canFinishStage?: boolean
@@ -168,6 +172,10 @@ const figures = computed(() => [
     </div>
     <VAlert v-if="orderErrors" type="error" variant="tonal" class="mb-4" closable @click:close="orderErrors = ''">{{ orderErrors }}</VAlert>
 
+    <VAlert v-if="approved" type="info" variant="tonal" class="mb-4">
+      {{ canEdit ? 'الدراسة معتمدة. أي تعديل يُسجَّل في سجل العميل، ولا يغيّر عرض السعر أو المقايسة المالية تلقائياً.' : 'الدراسة معتمدة، وتعديلها يحتاج صلاحية «تعديل الدراسة الفنية بعد الاعتماد».' }}
+    </VAlert>
+
     <VCard class="mb-4 pa-4">
       <ol class="d-flex flex-wrap gap-4 pa-0 ma-0" style="list-style: none" aria-label="مراحل سير العمل">
         <li v-for="s in stages" :key="s.key" class="d-flex align-center gap-2 flex-grow-1" :aria-current="s.status === 'current' ? 'step' : undefined">
@@ -290,8 +298,8 @@ const figures = computed(() => [
         </VCard>
 
         <VCard class="mt-4 pa-4 d-flex flex-wrap align-center justify-space-between gap-3">
-          <VBtn variant="outlined" prepend-icon="tabler-device-floppy" @click="leave">حفظ كمسودة</VBtn>
-          <div class="d-flex flex-wrap align-center justify-end gap-3">
+          <VBtn variant="outlined" :prepend-icon="approved ? 'tabler-arrow-right' : 'tabler-device-floppy'" @click="leave">{{ approved ? 'رجوع' : 'حفظ كمسودة' }}</VBtn>
+          <div v-if="!approved" class="d-flex flex-wrap align-center justify-end gap-3">
             <div v-if="!canComplete" id="approve-blocked-reason" class="d-flex align-center gap-2 text-body-2 text-error">
               <VIcon icon="tabler-alert-circle" size="20" />
               {{ materials.length ? 'لا يمكن الاعتماد: يوجد خامات ناقصة بدون أمر توريد' : 'لا يمكن الاعتماد: أضف خامة واحدة على الأقل' }}

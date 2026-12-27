@@ -65,6 +65,35 @@ class Contract extends Model
             }
         });
 
+        // عقد عليه فلوس لا يُحذف (من الويب أو API)
+        static::deleting(function (Contract $contract): void {
+            if (\App\Models\Finance\Invoice::withoutGlobalScope('tenant')->where('contract_id', $contract->id)->exists()
+                || $contract->paymentSchedules()->withoutGlobalScope('tenant')->where('status', 'paid')->exists()) {
+                throw \Illuminate\Validation\ValidationException::withMessages(['error' => 'لا يمكن حذف العقد لأن عليه فواتير أو تحصيلات أو دفعة مدفوعة.']);
+            }
+        });
+
+        static::saved(function (Contract $contract): void {
+            if (in_array($contract->status, ['draft', 'active'], true) && ($contract->wasRecentlyCreated || $contract->wasChanged('status'))) {
+                rescue(fn () => Deal::linkOpen($contract));
+            }
+        });
+
+        // عقد العميل صار سارياً: رحلته تتجاوز العروض — فشله لا يُسقط حفظ العقد
+        static::saved(function (Contract $contract): void {
+            if ($contract->status !== 'active' || ! $contract->execution_type || ! $contract->client_id
+                || ! ($contract->wasRecentlyCreated || $contract->wasChanged(['status', 'execution_type']))) {
+                return;
+            }
+            try {
+                if ($client = Client::query()->withoutGlobalScopes()->find($contract->client_id)) {
+                    app(\App\Services\ClientWorkflowService::class)->advanceToContract($client, auth()->user());
+                }
+            } catch (\Throwable $e) {
+                report($e);
+            }
+        });
+
         // الفتح الأوتوماتيك (إعداد) — فشله لا يُسقط حفظ العقد
         static::saved(function (Contract $contract): void {
             $service = app(\App\Services\Work\ProjectFromContractService::class);

@@ -345,6 +345,10 @@ return Application::configure(basePath: dirname(__DIR__))
                 $bodyMsgHtml = 'لا يمكن الاتصال بخادم قاعدة البيانات (مثلاً MySQL متوقف أو المنفذ/المضيف في <code>.env</code> خاطئ). '
                     .'شغّل خدمة قاعدة البيانات ثم أعد المحاولة. بعد نجاح الاتصال، إن لزم نفّذ <code>php artisan migrate</code>.';
                 $bodyMsgPlain = 'لا يمكن الاتصال بخادم قاعدة البيانات (مثلاً MySQL متوقف أو إعدادات .env خاطئة). شغّل قاعدة البيانات ثم أعد المحاولة؛ إن لزم نفّذ php artisan migrate.';
+                // تلميحات الإعداد للمطوّر فقط
+                if (! config('app.debug')) {
+                    $bodyMsgHtml = $bodyMsgPlain = 'عذراً، حدث خطأ غير متوقع. حاول مرة أخرى بعد قليل، وإن استمرت المشكلة أبلغ الدعم الفني.';
+                }
                 if ($request->header('X-Inertia')) {
                     try {
                         return \Inertia\Inertia::render('errors/UnifiedErrorPage', [
@@ -389,7 +393,7 @@ return Application::configure(basePath: dirname(__DIR__))
                     try {
                         return \Inertia\Inertia::render('errors/UnifiedErrorPage', [
                             'type' => 'server_unavailable',
-                            'message' => 'حدث خطأ في الخادم. حدّث الصفحة أو حاول لاحقاً. للمسؤول: راجع storage/logs/laravel.log وتأكد من php artisan migrate.',
+                            'message' => config('app.debug') ? 'حدث خطأ في الخادم. للمسؤول: راجع storage/logs/laravel.log وتأكد من php artisan migrate.' : 'عذراً، حدث خطأ غير متوقع. حاول مرة أخرى بعد قليل، وإن استمرت المشكلة أبلغ الدعم الفني.',
                             'statusCode' => 500,
                         ])->toResponse($request)->setStatusCode(500);
                     } catch (\Throwable $inner) {
@@ -401,8 +405,10 @@ return Application::configure(basePath: dirname(__DIR__))
                     500,
                     'خطأ في الخادم',
                     'حدث خطأ في الخادم',
-                    '<p class="crm-err__p">عذراً، حدث خطأ غير متوقع. تم تسجيل التفاصيل في <code>storage/logs/laravel.log</code>.</p>'
-                    .'<p class="crm-err__p">للمسؤول: راجع السجل أولاً. إن كان الخطأ متعلقاً بالاتصال بقاعدة البيانات، شغّل MySQL وتحقق من <code>.env</code> (مثل <code>DB_HOST</code> و<code>DB_PORT</code>). إن كانت الجداول ناقصة نفّذ <code>php artisan migrate</code>.</p>',
+                    config('app.debug')
+                        ? '<p class="crm-err__p">عذراً، حدث خطأ غير متوقع. تم تسجيل التفاصيل في <code>storage/logs/laravel.log</code>.</p>'
+                            .'<p class="crm-err__p">للمسؤول: راجع السجل أولاً. إن كان الخطأ متعلقاً بالاتصال بقاعدة البيانات، شغّل MySQL وتحقق من <code>.env</code> (مثل <code>DB_HOST</code> و<code>DB_PORT</code>). إن كانت الجداول ناقصة نفّذ <code>php artisan migrate</code>.</p>'
+                        : '<p class="crm-err__p">عذراً، حدث خطأ غير متوقع. حاول مرة أخرى بعد قليل، وإن استمرت المشكلة أبلغ الدعم الفني.</p>',
                     'error'
                 );
             }
@@ -457,6 +463,8 @@ return Application::configure(basePath: dirname(__DIR__))
                         || str_contains($msg, "doesn't exist")
                         || str_contains($msg, 'Undefined table')
                     );
+                // صفحات إرشاد المطوّر (APP_KEY / migrate) لا تظهر للمستخدم النهائي
+                $hidden = static fn () => \App\Support\Http\StandaloneErrorPage::fromParagraphs(503, 'الخدمة غير متاحة', 'الخدمة غير متاحة مؤقتاً', ['عذراً، حدث خطأ غير متوقع. حاول مرة أخرى بعد قليل، وإن استمرت المشكلة أبلغ الدعم الفني.'], 'warning');
                 if ($code >= 500 && $isMissingSchema) {
                     if ($localDebug || $skipFriendly503ForDbSetup) {
                         return $response;
@@ -466,6 +474,9 @@ return Application::configure(basePath: dirname(__DIR__))
                         'exception' => get_class($exception),
                         'uri' => $uri,
                     ]);
+                    if (! config('app.debug')) {
+                        return $hidden();
+                    }
 
                     return \App\Support\Http\StandaloneErrorPage::make(
                         503,
@@ -498,6 +509,9 @@ return Application::configure(basePath: dirname(__DIR__))
                         'exception' => get_class($exception),
                         'uri' => $uri,
                     ]);
+                    if (! config('app.debug')) {
+                        return $hidden();
+                    }
                     $columnHint = 'هيكل قاعدة البيانات غير مكتمل (عمود أو حقل ناقص بعد التحديث). على الخادم نفّذ: <code>php artisan migrate --force</code> ثم أعد المحاولة.';
                     if ($request->header('X-Inertia')) {
                         try {

@@ -23,6 +23,7 @@ class DamageRecord extends Model
         'tenant_id',
         'item_id',
         'warehouse_id',
+        'project_id',
         'quantity',
         'reason',
         'notes',
@@ -46,6 +47,11 @@ class DamageRecord extends Model
     public function warehouse(): BelongsTo
     {
         return $this->belongsTo(Warehouse::class);
+    }
+
+    public function project(): BelongsTo
+    {
+        return $this->belongsTo(Project::class);
     }
 
     public function user(): BelongsTo

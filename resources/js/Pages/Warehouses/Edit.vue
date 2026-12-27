@@ -1,12 +1,14 @@
 <script setup lang="ts">
+import { computed, watch } from 'vue'
 import { Head, router, useForm } from '@inertiajs/vue3'
 import FormDialogShell from '@/components/FormDialogShell.vue'
 import FormSection from '@/components/FormSection.vue'
 
 const props = defineProps<{
-  warehouse: { id: number; name: string; code: string; type: string; client_id: number | null; capacity: number | null; location: string; description: string; is_active: boolean }
+  warehouse: { id: number; name: string; code: string; type: string; client_id: number | null; project_id: number | null; capacity: number | null; location: string; description: string; is_active: boolean }
   types: Record<string, string>
   clients: Array<{ id: number; name: string }>
+  projects: Array<{ id: number; name: string; client_id: number | null }>
 }>()
 
 const form = useForm({
@@ -14,6 +16,7 @@ const form = useForm({
   code: props.warehouse?.code ?? '',
   type: props.warehouse?.type ?? 'main',
   client_id: props.warehouse?.client_id ?? null,
+  project_id: props.warehouse?.project_id ?? null,
   capacity: props.warehouse?.capacity ?? null,
   location: props.warehouse?.location ?? '',
   description: props.warehouse?.description ?? '',
@@ -22,6 +25,19 @@ const form = useForm({
 
 const typeOptions = Object.entries(props.types || {}).map(([value, title]) => ({ title, value }))
 const clientOptions = (props.clients || []).map(c => ({ title: c.name, value: c.id }))
+const projectOptions = computed(() => (props.projects || [])
+  .filter(p => !form.client_id || p.client_id === form.client_id)
+  .map(p => ({ title: p.name, value: p.id })))
+
+watch(() => form.project_id, id => {
+  if (id)
+    form.client_id = props.projects.find(p => p.id === id)?.client_id ?? form.client_id
+})
+
+watch(() => form.client_id, () => {
+  if (!projectOptions.value.some(p => p.value === form.project_id))
+    form.project_id = null
+})
 </script>
 
 <template>
@@ -41,7 +57,11 @@ const clientOptions = (props.clients || []).map(c => ({ title: c.name, value: c.
       </VCol>
 
       <VCol cols="12" md="6">
-        <AppSelect v-model="form.client_id" :items="clientOptions" label="العميل / المشروع المرتبط (اختياري)" clearable :error-messages="form.errors.client_id" />
+        <AppSelect v-model="form.client_id" :items="clientOptions" label="العميل المرتبط (اختياري)" clearable :error-messages="form.errors.client_id" />
+      </VCol>
+
+      <VCol cols="12" md="6">
+        <AppSelect v-model="form.project_id" :items="projectOptions" label="المشروع (اختياري)" hint="اختيار المشروع يحدد العميل" persistent-hint clearable :error-messages="form.errors.project_id" />
       </VCol>
     </FormSection>
 

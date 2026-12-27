@@ -73,8 +73,8 @@ class ProgressClaimController extends Controller
         $open = [];
         if ($direction === 'client') {
             foreach (\App\Models\Finance\Invoice::whereIn('progress_claim_id', $approved->pluck('id'))
-                ->withSum(['payments as paid_total' => fn ($q) => $q->where('status', 'completed')], 'amount')->get() as $invoice) {
-                $open[$invoice->progress_claim_id] = ($open[$invoice->progress_claim_id] ?? 0) + (float) $invoice->total - (float) $invoice->paid_total;
+                ->withSum(['payments as paid_total' => fn ($q) => $q->where('status', 'completed')], 'amount')->withCredited()->get() as $invoice) {
+                $open[$invoice->progress_claim_id] = ($open[$invoice->progress_claim_id] ?? 0) + (float) $invoice->total - (float) $invoice->credited_total - (float) $invoice->paid_total;
             }
         } elseif ($approved->isNotEmpty()) {
             foreach ($this->documents->payableAging(now()->addYears(50))['invoices'] as $row) {

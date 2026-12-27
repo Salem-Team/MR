@@ -31,7 +31,7 @@ class StoreExpenseRequest extends BaseFormRequest
             'notes' => ['nullable', 'string', 'max:5000'],
             'account_id' => ['nullable', 'exists:chart_of_accounts,id'],
             'analysis_id' => ['nullable', 'integer', \App\Models\Finance\AccountAnalysis::ruleFor($this->input('account_id'))],
-            'bank_account_id' => ['nullable', 'exists:bank_accounts,id'],
+            'bank_account_id' => ['nullable', \App\Models\Finance\BankAccount::existsInFinanceContextRule()],
             'payment_method' => \App\Models\Finance\Expense::paymentMethodRules($this->input('status'), $this->input('supplier_id')),
             // عبر الموديل: نطاق الشركة نفسه الذي تعرضه القائمة
             'supplier_id' => ['nullable', 'integer', function (string $attribute, mixed $value, \Closure $fail) {

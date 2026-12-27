@@ -280,8 +280,8 @@ function submit() {
                       <th>الوصف</th>
                       <th>مدين</th>
                       <th>دائن</th>
-                      <th>ضريبة %</th>
-                      <th>قيمة الضريبة</th>
+                      <th>ضريبة % (اختياري)</th>
+                      <th>قيمة الضريبة (اختياري)</th>
                       <th>ملاحظات</th>
                       <th>مركز التكلفة</th>
                       <th v-if="props.canLineActions">
@@ -378,7 +378,7 @@ function submit() {
                           hide-details
                           aria-label="ضريبة %"
                           :error-messages="form.errors[`lines.${index}.tax_rate`]"
-                          @update:model-value="applyTaxRate(line)"
+                          @update:model-value="line.tax_amount = null; applyTaxRate(line)"
                         />
                       </td>
                       <td style="min-inline-size: 110px;">

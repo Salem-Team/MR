@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Models\Concerns\BelongsToTenant;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -63,6 +64,46 @@ class StockMovement extends Model
                 ->orderByRaw('length(number) desc')->orderByDesc('number')->value('number');
             $m->number = $prefix.str_pad((string) (($last ? (int) substr($last, strlen($prefix)) : 0) + 1), 4, '0', STR_PAD_LEFT);
         });
+    }
+
+    /** الصرف على هذه المشاريع ومرتجعاتها. */
+    public function scopeIssuedToProjects(Builder $query, iterable $projectIds): void
+    {
+        $query->whereIn('project_id', $projectIds)
+            ->where(fn ($t) => $t->where('type', self::TYPE_OUT)->orWhere('reference_type', ClientMaterialReturn::class));
+    }
+
+    /** وارد المخازن: إدخال أو تحويل داخل؛ دون مرتجعات العملاء وعكس الحركات. */
+    public function scopeIncomingTo(Builder $query, iterable $warehouseIds): Builder
+    {
+        return $query->whereIn('warehouse_id', $warehouseIds)
+            ->where(fn ($q) => $q->where('type', self::TYPE_IN)->orWhere(fn ($w) => $w->where('type', self::TYPE_TRANSFER)->where('quantity', '>', 0)))
+            ->where(fn ($q) => $q->whereNull('reference_type')->orWhereNotIn('reference_type', [ClientMaterialReturn::class, 'stock_movement']));
+    }
+
+    /** يستبعد الحركات المعكوسة. */
+    public function scopeNotReversed(Builder $query): void
+    {
+        $query->whereNotIn('id', self::query()->where('reference_type', 'stock_movement')->select('reference_id'));
+    }
+
+    /** صف خامة (صرف/مرتجع/وارد) بلا أسعار. */
+    public function materialRow(): array
+    {
+        return [
+            'id' => $this->id,
+            'item' => $this->item?->name,
+            'unit' => $this->item?->unit,
+            'quantity' => abs($this->quantity),
+            'kind' => match (true) {
+                $this->reference_type === ClientMaterialReturn::class => $this->quantity > 0 ? 'مرتجع' : 'تعديل مرتجع',
+                $this->reference_type === DamageRecord::class => 'تالف',
+                $this->type === self::TYPE_IN => 'وارد',
+                $this->type === self::TYPE_TRANSFER => 'تحويل وارد',
+                default => 'صرف',
+            },
+            'date' => $this->movement_date?->toDateString(),
+        ];
     }
 
     public function client(): BelongsTo

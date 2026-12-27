@@ -202,6 +202,18 @@ class Salary extends Model
     }
 
     /**
+     * عمود deductions هو إجمالي الخصومات شاملاً بنود الخصم في breakdown (كما في getBreakdown) فلا تُجمع مرتين.
+     */
+    public function computeNet(): float
+    {
+        [$income, $deductions] = collect($this->breakdown ?? [])
+            ->partition(fn ($i) => ($i['type'] ?? 'income') === 'income');
+        $gross = (float) $this->base_salary + (float) $this->bonuses + (float) $this->overtime + (float) $income->sum('value');
+
+        return max(0, round($gross - max((float) $this->deductions, (float) $deductions->sum('value')), 2));
+    }
+
+    /**
      * Boot method to handle model events
      */
     protected static function boot(): void
@@ -209,28 +221,8 @@ class Salary extends Model
         parent::boot();
 
         static::creating(function ($salary) {
-            // Calculate net salary including breakdown
-            $baseSalary = $salary->base_salary ?? 0;
-            $bonuses = $salary->bonuses ?? 0;
-            $deductions = $salary->deductions ?? 0;
-            $overtime = $salary->overtime ?? 0;
-
-            $breakdownIncome = 0;
-            $breakdownDeductions = 0;
-            if ($salary->breakdown && is_array($salary->breakdown)) {
-                foreach ($salary->breakdown as $item) {
-                    $value = (float) ($item['value'] ?? 0);
-                    $type = $item['type'] ?? 'income';
-                    if ($type === 'income') {
-                        $breakdownIncome += $value;
-                    } else {
-                        $breakdownDeductions += $value;
-                    }
-                }
-            }
-
             if (empty($salary->net_salary)) {
-                $salary->net_salary = $baseSalary + $bonuses + $overtime + $breakdownIncome - $deductions - $breakdownDeductions;
+                $salary->net_salary = $salary->computeNet();
             }
         });
 
@@ -244,26 +236,7 @@ class Salary extends Model
         static::updating(function ($salary) {
             // Recalculate net salary if breakdown or other fields changed
             if ($salary->isDirty(['base_salary', 'bonuses', 'deductions', 'overtime', 'breakdown'])) {
-                $baseSalary = $salary->base_salary ?? 0;
-                $bonuses = $salary->bonuses ?? 0;
-                $deductions = $salary->deductions ?? 0;
-                $overtime = $salary->overtime ?? 0;
-
-                $breakdownIncome = 0;
-                $breakdownDeductions = 0;
-                if ($salary->breakdown && is_array($salary->breakdown)) {
-                    foreach ($salary->breakdown as $item) {
-                        $value = (float) ($item['value'] ?? 0);
-                        $type = $item['type'] ?? 'income';
-                        if ($type === 'income') {
-                            $breakdownIncome += $value;
-                        } else {
-                            $breakdownDeductions += $value;
-                        }
-                    }
-                }
-
-                $salary->net_salary = $baseSalary + $bonuses + $overtime + $breakdownIncome - $deductions - $breakdownDeductions;
+                $salary->net_salary = $salary->computeNet();
             }
         });
 

@@ -237,11 +237,6 @@ const tableRows = computed(() => {
           title="دفتر الأستاذ العام"
           icon="tabler-book"
         >
-          <template #title-append>
-            <VChip size="small" variant="outlined" color="white">
-              General Ledger
-            </VChip>
-          </template>
           <template #actions>
             <VBtn
               v-if="immediatePdfHref"

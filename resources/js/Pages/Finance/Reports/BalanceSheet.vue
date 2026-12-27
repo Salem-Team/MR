@@ -110,11 +110,6 @@ const bsDonutOptions = computed(() => ({
           title="الميزانية العمومية"
           icon="tabler-scale"
         >
-          <template #title-append>
-            <VChip size="small" variant="outlined" color="white">
-              Balance Sheet
-            </VChip>
-          </template>
           <template #actions>
             <VBtn
               v-if="immediatePdfHref"

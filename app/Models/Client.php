@@ -122,6 +122,14 @@ class Client extends Model
                 ?? CrmAutoAssignment::nextAssignee($client->tenant_id);
         });
 
+        // عميل له حركة مالية لا يُحذف
+        static::deleting(function (Client $client) {
+            if (\App\Models\Finance\Payment::withoutGlobalScope('tenant')->where('client_id', $client->id)->exists()
+                || \App\Models\Finance\Invoice::withoutGlobalScope('tenant')->where('client_id', $client->id)->exists()) {
+                throw \Illuminate\Validation\ValidationException::withMessages(['error' => 'لا يمكن حذف العميل «'.$client->name.'» لأن له فواتير أو دفعات في الحسابات.']);
+            }
+        });
+
         // المحذوف لا يحجز مخزوناً؛ والمستعاد يحجز ما بقي متاحاً فقط.
         static::deleted(function (Client $client) {
             $client->materials()->withoutGlobalScopes()->get()

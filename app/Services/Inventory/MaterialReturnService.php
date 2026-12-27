@@ -76,6 +76,8 @@ class MaterialReturnService
             $this->lockClient($return->client_id);
             $return = ClientMaterialReturn::whereKey($return->id)->lockForUpdate()->firstOrFail();
             $warehouseId = $type === 'returned' ? $warehouseId : null;
+            $oldProject = (int) $return->project_id;
+            $moved = false;
             if ($return->type !== $type || $return->quantity !== $qty || (int) $return->warehouse_id !== (int) $warehouseId) {
                 if ($return->request_qty && ! $return->client_material_id) {
                     $this->fail('quantity', 'الخامة اتحذفت من طلب العميل، يمكن تعديل الملاحظة فقط');
@@ -83,10 +85,18 @@ class MaterialReturnService
                 $this->revert($return);
                 $return->project_id = $projectId;
                 $this->apply($return, $type, $qty, $warehouseId);
+                $moved = true;
             }
             $return->update(['note' => $note, 'project_id' => $projectId]);
             if ($projectId) {
                 StockMovement::where('reference_type', ClientMaterialReturn::class)->where('reference_id', $return->id)->update(['project_id' => $projectId]);
+                // تغيير المشروع وحده ينقل قيد المرتجع إلى مركز تكلفة المشروع الجديد
+                $movement = StockMovement::where('reference_type', ClientMaterialReturn::class)->where('reference_id', $return->id)->latest('id')->first();
+                if (! $moved && $projectId !== $oldProject && $movement?->quantity > 0) {
+                    $posting = app(\App\Services\Finance\InventoryPostingService::class);
+                    $posting->reverseIssueReturn($return);
+                    $posting->postIssueReturn($return, $movement->item, (int) $movement->quantity, $projectId);
+                }
             }
         });
     }
@@ -193,7 +203,7 @@ class MaterialReturnService
         $movement->update(['reference_type' => ClientMaterialReturn::class, 'reference_id' => $return->id, 'project_id' => $projectId]);
         // المرتجع يعكس تكلفة المشروع بنفس سعر الشراء؛ وسحبه (تعديل) يعكس قيده
         $posting = app(\App\Services\Finance\InventoryPostingService::class);
-        $qty > 0 ? $posting->postIssueReturn($return, $item, $qty) : $posting->reverseIssueReturn($return);
+        $qty > 0 ? $posting->postIssueReturn($return, $item, $qty, $projectId) : $posting->reverseIssueReturn($return);
     }
 
     /** المرتجع غير مربوط بصرف بعينه: يأخذ المشروع فقط لو كل صرف (العميل + الصنف) على مشروع واحد. */

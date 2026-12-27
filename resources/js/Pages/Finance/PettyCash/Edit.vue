@@ -53,7 +53,8 @@ const categoryOptions = [
 ]
 
 function submit() {
-  form.put(`/finance/petty-cash/${props.expense.id}`, {
+  // PHP لا يقرأ الملفات في PUT
+  form.transform(data => ({ ...data, _method: 'put' })).post(`/finance/petty-cash/${props.expense.id}`, {
     preserveScroll: true,
   })
 }

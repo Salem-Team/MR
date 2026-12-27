@@ -31,8 +31,9 @@ const blank = () => ({ client_id: null as number | null, key: null as string | n
 const form = ref(blank())
 
 const clients = computed(() => [...new Map(props.products.map(p => [p.client_id, { id: p.client_id, name: p.client }])).values()])
-const clientProducts = computed(() => props.products.filter(p => p.client_id === form.value.client_id).map(p => ({ ...p, title: `${p.name} (${p.unit})` })))
+const clientProducts = computed(() => props.products.filter(p => p.client_id === form.value.client_id).map(p => ({ ...p, title: itemLabel(p.name, p.unit) })))
 const clientProjects = computed(() => props.projects.filter(p => p.client_id === form.value.client_id))
+const itemLabel = (name: string, unit: string) => unit ? `${name} (${unit})` : name
 const projectName = (id: number | null) => props.projects.find(p => p.id === id)?.name
 const product = computed(() => props.products.find(p => p.key === form.value.key))
 
@@ -97,7 +98,7 @@ const save = () => once(done => {
         </thead>
         <tbody>
           <tr v-for="r in returns" :key="r.id">
-            <td>{{ r.date }}</td><td>{{ r.client }}</td><td>{{ projectName(r.project_id) || '—' }}</td><td>{{ r.name }} ({{ r.unit }})</td>
+            <td>{{ r.date }}</td><td>{{ r.client }}</td><td>{{ projectName(r.project_id) || '—' }}</td><td>{{ itemLabel(r.name, r.unit) || '—' }}</td>
             <td><VChip :color="TYPES[r.type].color" size="small">{{ TYPES[r.type].label }}</VChip></td>
             <td>{{ r.quantity }}</td><td>{{ r.warehouse || '—' }}</td><td>{{ r.user || '—' }}</td><td>{{ r.note || '—' }}</td>
             <td v-if="canAdd">
@@ -112,7 +113,7 @@ const save = () => once(done => {
     <FormDialogShell v-if="open" :title="editing ? 'تعديل مرتجع' : 'إضافة مرتجع'" :loading="busy" :max-width="560" @close="open = false" @submit="save">
       <VRow>
         <VCol v-if="editing" cols="12">
-          <AppTextField label="الخامة" :model-value="`${editing.client ?? ''} - ${editing.name} (${editing.unit})`" readonly />
+          <AppTextField label="الخامة" :model-value="`${editing.client ?? ''} - ${itemLabel(editing.name, editing.unit)}`" readonly />
         </VCol>
         <template v-else>
           <VCol cols="12" sm="6">

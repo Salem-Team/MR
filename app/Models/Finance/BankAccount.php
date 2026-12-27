@@ -48,6 +48,13 @@ class BankAccount extends Model
     {
         parent::boot();
 
+        // حسابات الشركة والقديمة بلا tenant_id
+        static::addGlobalScope('tenant', function ($query) {
+            if (($tid = ChartOfAccount::financeTenantId()) !== null) {
+                $query->where(fn ($w) => $w->where('bank_accounts.tenant_id', $tid)->orWhereNull('bank_accounts.tenant_id'));
+            }
+        });
+
         static::saving(function ($bankAccount) {
             if ($bankAccount->followsLedger()) {
                 $bankAccount->balance = $bankAccount->ledgerBalance();
@@ -63,6 +70,7 @@ class BankAccount extends Model
         });
 
         static::creating(function ($bankAccount) {
+            $bankAccount->tenant_id ??= ChartOfAccount::financeTenantId();
             if (empty($bankAccount->created_by)) {
                 $bankAccount->created_by = auth()->id();
             }
@@ -71,6 +79,16 @@ class BankAccount extends Model
             }
             if (! $bankAccount->followsLedger() && empty($bankAccount->balance) && ! empty($bankAccount->opening_balance)) {
                 $bankAccount->balance = $bankAccount->opening_balance;
+            }
+        });
+    }
+
+    /** قاعدة exists لا تمر بنطاق الموديل، فتعيده هنا. */
+    public static function existsInFinanceContextRule(): \Illuminate\Validation\Rules\Exists
+    {
+        return \Illuminate\Validation\Rule::exists('bank_accounts', 'id')->where(function ($query) {
+            if (($tid = ChartOfAccount::financeTenantId()) !== null) {
+                $query->where(fn ($w) => $w->where('tenant_id', $tid)->orWhereNull('tenant_id'));
             }
         });
     }

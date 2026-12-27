@@ -8,6 +8,7 @@ use App\Models\Finance\CostCenter;
 use App\Models\Project;
 use App\Models\Supplier;
 use App\Models\SupplierPayment;
+use App\Services\Finance\InventoryPostingService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
@@ -51,7 +52,7 @@ class SupplierPaymentController extends Controller
             'amount' => 'required|numeric|gt:0',
             'payment_date' => 'required|date',
             'payment_method' => ['required', Rule::in(array_keys(SupplierPayment::METHODS))],
-            'bank_account_id' => ['nullable', 'integer', Rule::exists((new BankAccount)->getTable(), 'id')],
+            'bank_account_id' => ['nullable', 'integer', BankAccount::existsInFinanceContextRule()],
             'notes' => 'nullable|string|max:1000',
             'is_advance' => 'boolean',
             'project_id' => ['nullable', 'integer', Rule::in(Project::pluck('id'))],
@@ -68,7 +69,17 @@ class SupplierPaymentController extends Controller
         }
 
         try {
-            DB::transaction(fn () => $supplier->payments()->create($data + ['created_by' => $request->user()->id, 'tenant_id' => $supplier->tenant_id]));
+            DB::transaction(function () use ($data, $request, $supplier) {
+                Supplier::whereKey($supplier->id)->lockForUpdate()->first(); // دفعتان متزامنتان لا تتجاوزان المستحق
+                $due = round(app(InventoryPostingService::class)->supplierBalances(\Illuminate\Support\Carbon::create(9999, 12, 31))[$supplier->id] ?? 0, 2);
+                // الدفعة المقدمة تسبق المستحق بطبيعتها
+                if (! ($data['is_advance'] ?? false) && (float) $data['amount'] > $due + 0.001) {
+                    throw ValidationException::withMessages(['amount' => 'المبلغ أكبر من المستحق للمورد ('.number_format(max(0, $due), 2).')']);
+                }
+                $supplier->payments()->create($data + ['created_by' => $request->user()->id, 'tenant_id' => $supplier->tenant_id]);
+            });
+        } catch (ValidationException $e) {
+            throw $e;
         } catch (\Exception $e) { // حساب ناقص في دليل الحسابات: الدفعة لا تُسجَّل بلا قيد
             throw ValidationException::withMessages(['amount' => $e->getMessage()]);
         }

@@ -11,6 +11,7 @@ const props = defineProps<{
   offerDocument?: string | null
   clients?: Array<{ id: number; name: string; email: string; phone: string | null; address: string | null }>
   defaultColumns: PQColumn[]
+  boqPrefill?: { rows: Array<{ description: string; unit: string; qty: number; price: number }>; vat: number } | null
   defaultTaxRate?: number
   defaultTaxMode?: 'none' | 'document' | 'per_line'
   offerDefaults?: Record<string, string>
@@ -53,14 +54,30 @@ if (stageAmount) {
   }
 }
 
+// بنود مقايسة العميل إن وجدت
+const boqRows = (props.boqPrefill?.rows ?? []).map((r) => {
+  const row = emptyStructuredRow(cols)
+  for (const c of cols) {
+    if (c.key === 'description' || c.key === 'unit')
+      row[c.key] = r[c.key as 'description' | 'unit']
+    else if (c.role === 'qty')
+      row[c.key] = r.qty
+    else if (c.role === 'unit_price')
+      row[c.key] = r.price
+    else if (c.role === 'line_total')
+      row[c.key] = Math.round(r.qty * r.price * 100) / 100
+  }
+  return row
+})
+
 const form = useForm({
   client_id: (Number(query.get('client_id')) || null) as number | null,
   currency: 'EGP',
   columns: cols,
-  items: [firstRow] as Record<string, unknown>[],
+  items: (boqRows.length ? boqRows : [firstRow]) as Record<string, unknown>[],
   tax_enabled: true,
-  tax_mode: (stageAmount ? 'none' : props.defaultTaxMode ?? 'document') as 'none' | 'document' | 'per_line',
-  document_tax_rate: props.defaultTaxRate ?? 0,
+  tax_mode: (stageAmount ? 'none' : props.boqPrefill ? 'document' : props.defaultTaxMode ?? 'document') as 'none' | 'document' | 'per_line',
+  document_tax_rate: props.boqPrefill?.vat ?? props.defaultTaxRate ?? 0,
   status: 'draft',
   quote_date: new Date().toLocaleDateString('en-CA'),
   expiry_date: '',

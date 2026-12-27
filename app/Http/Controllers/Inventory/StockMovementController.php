@@ -14,6 +14,7 @@ use App\Services\Inventory\WarehouseService;
 use Illuminate\Http\Request;
 use Illuminate\Validation\ValidationException;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Log;
 use Inertia\Inertia;
 use Inertia\Response as InertiaResponse;
 
@@ -105,6 +106,10 @@ class StockMovementController extends Controller
             'clients' => Client::orderBy('name')->get(['id', 'name']),
             'suppliers' => Supplier::orderBy('name')->get(['id', 'name']),
             'projects' => self::accessibleProjects($request->user())->orderBy('name')->get(['id', 'name', 'client_id']),
+            // مخازن المشاريع: لملء العميل والمشروع تلقائياً في الصرف
+            'projectWarehouses' => Warehouse::active()->whereNotNull('project_id')->with('project:id,client_id')->get()
+                ->filter->project
+                ->map(fn (Warehouse $w) => ['id' => $w->id, 'project_id' => $w->project_id, 'client_id' => $w->project->client_id])->values(),
             'typeLabels' => StockMovement::typeLabels(),
         ]);
     }
@@ -148,6 +153,25 @@ class StockMovementController extends Controller
         ];
     }
 
+    /** مشروع المخزن الذي تقع عليه الحركة (المحدد، وإلا مخزن الصنف). */
+    private static function warehouseProject(mixed $warehouseId, mixed $itemId): ?Project
+    {
+        // يُستدعى قبل التحقق: أي قيمة غير رقمية تُترك لقواعد التحقق
+        $warehouseId = is_numeric($warehouseId) ? $warehouseId : (is_numeric($itemId) ? InventoryItem::whereKey($itemId)->value('warehouse_id') : null);
+
+        return $warehouseId ? Warehouse::with('project:id,client_id')->find($warehouseId)?->project : null;
+    }
+
+    /** صرف بلا عميل من مخزن مشروع: العميل هو عميل المشروع (يسبق التحقق). */
+    public static function withWarehouseClient(array $data): array
+    {
+        if (($data['type'] ?? null) === 'out' && empty($data['client_id']) && ($project = self::warehouseProject($data['warehouse_id'] ?? null, $data['item_id'] ?? null))) {
+            $data['client_id'] = $project->client_id;
+        }
+
+        return $data;
+    }
+
     /** تسجيل حركة بعد التحقق (الإدخال اليدوي واستيراد Excel). */
     public function record(array $validated): StockMovement
     {
@@ -173,6 +197,11 @@ class StockMovementController extends Controller
             }
         }
 
+        // صرف من مخزن مشروع لنفس العميل يُحمَّل على المشروع ما لم يُختر غيره
+        if ($validated['type'] === 'out' && ! $projectId && ($own = self::warehouseProject($warehouseId, null)) && (int) $own->client_id === (int) ($validated['client_id'] ?? 0)) {
+            $projectId = $own->id;
+        }
+
         // مخزن مختلف عن مخزن الصنف: الحركة تقع على صف المنتج في ذلك المخزن
         if ($warehouseId && (int) $warehouseId !== (int) $item->warehouse_id) {
             if ($validated['type'] === 'in') {
@@ -191,18 +220,20 @@ class StockMovementController extends Controller
                 if (! empty($validated['supplier_id']) && ! empty($validated['unit_price'])) {
                     app(\App\Services\Finance\InventoryPostingService::class)
                         ->postManualReceipt($movement, $item, (int) $validated['supplier_id'], (float) $validated['unit_price']);
-                    // shortcut: السعر يُسجَّل للصنف الذي بلا سعر فقط، عند الحاجة لمتوسط التكلفة يُحسب هنا
-                    if ((float) $item->purchase_price <= 0) {
-                        $item->update(['purchase_price' => $validated['unit_price']]);
-                    }
+                    // متوسط مرجح على رصيد الصف قبل الإدخال. shortcut: عكس الحركة لا يعيد المتوسط السابق
+                    $had = max(0, (int) $movement->previous_quantity);
+                    $old = (float) $item->purchase_price;
+                    $qty = (int) $movement->quantity;
+                    $price = (float) $validated['unit_price'];
+                    $item->update(['purchase_price' => round($old > 0 ? ($had * $old + $qty * $price) / ($had + $qty) : $price, 2)]);
+                } else {
+                    app(\App\Services\Finance\InventoryPostingService::class)->postAdjustment($movement, $item);
                 }
             } elseif ($validated['type'] === 'out') {
-                $movement = $this->warehouseService->removeStock($item, (int) $validated['quantity'], $warehouseId, $notes, $validated['client_id'] ?? null);
+                $movement = $this->warehouseService->removeStock($item, (int) $validated['quantity'], $warehouseId, $notes, $validated['client_id'] ?? null, $projectId);
             } else {
                 $movement = $this->warehouseService->adjustStock($item, (int) $validated['quantity'], $warehouseId, $notes);
-            }
-            if ($projectId) {
-                $movement->update(['project_id' => $projectId]);
+                app(\App\Services\Finance\InventoryPostingService::class)->postAdjustment($movement, $item);
             }
             if (filled($validated['cost_center'] ?? null)) {
                 $movement->update(['cost_center' => trim($validated['cost_center'])]);
@@ -216,7 +247,20 @@ class StockMovementController extends Controller
 
     public function store(Request $request): \Illuminate\Http\RedirectResponse
     {
-        $this->record($request->validateForm(self::rules(), self::MESSAGES));
+        // اختيار المشروع وحده يكفي: العميل هو عميل المشروع
+        if ($request->input('type') === 'out' && ! $request->filled('client_id') && $request->filled('project_id')) {
+            $request->merge(['client_id' => self::accessibleProjects($request->user())->whereKey($request->integer('project_id'))->value('client_id')]);
+        }
+
+        $request->merge(self::withWarehouseClient($request->only(['type', 'client_id', 'warehouse_id', 'item_id'])));
+
+        try {
+            $this->record($request->validateForm(self::rules(), self::MESSAGES));
+        } catch (ValidationException $e) {
+            // لمعرفة سبب رفض الحركات من السيرفر
+            Log::warning('رُفضت حركة مخزون', ['errors' => $e->errors()] + $request->only(['type', 'item_id', 'quantity', 'warehouse_id', 'project_id']));
+            throw $e;
+        }
 
         // stay: نافذة الصرف داخل صفحة أخرى تبقى في مكانها
         if ($request->boolean('stay')) {
@@ -256,6 +300,7 @@ class StockMovementController extends Controller
                 if ($movement->type === 'in') {
                     app(\App\Services\Finance\InventoryPostingService::class)->reverseManualReceipt($movement);
                 }
+                app(\App\Services\Finance\InventoryPostingService::class)->reverseAdjustment($movement);
 
                 return $reverse;
             });

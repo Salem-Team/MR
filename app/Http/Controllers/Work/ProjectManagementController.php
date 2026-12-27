@@ -2,20 +2,20 @@
 
 namespace App\Http\Controllers\Work;
 
+use App\Services\Finance\ReportService;
 use App\Http\Controllers\Controller;
 use App\Models\Asset;
 use App\Models\ClientAssignment;
-use App\Models\ClientMaterialReturn;
 use App\Models\Client;
 use App\Models\ClientDocument;
 use App\Models\Contract;
-use App\Models\Finance\Expense;
 use App\Models\InventoryItem;
 use App\Models\Project;
 use App\Models\ProjectAttachment;
 use App\Models\ProjectBoq;
 use App\Models\StockMovement;
 use App\Models\SupplyOrder;
+use App\Models\Warehouse;
 use App\Models\Task;
 use App\Models\User;
 use Illuminate\Database\Eloquent\Builder;
@@ -162,28 +162,30 @@ class ProjectManagementController extends Controller
             if ($user->can('warehouses.movements.view')) {
                 $ids = $projects->pluck('id');
                 // الصرف على مشروع مرئي (ومرتجعاته)، والصرف القديم بلا مشروع يظهر بالعميل؛ المعكوس لا يُعرض
+                $linked = Warehouse::withTrashed()->whereIn('project_id', $ids)->pluck('project_id', 'id');
                 $materials = StockMovement::with('item:id,name,unit', 'client:id,name,company', 'project:id,name')
                     ->where(fn ($q) => $q
-                        ->where(fn ($w) => $w->whereIn('project_id', $ids)
-                            ->where(fn ($t) => $t->where('type', 'out')->orWhere('reference_type', ClientMaterialReturn::class)))
+                        ->where(fn ($w) => $w->issuedToProjects($ids))
                         ->orWhere(fn ($w) => $w->whereNull('project_id')->where('type', 'out')
-                            ->whereIn('client_id', $projects->pluck('client_id')->filter())))
-                    ->whereNotIn('id', StockMovement::query()->where('reference_type', 'stock_movement')->select('reference_id'))
+                            ->whereIn('client_id', $projects->pluck('client_id')->filter()))
+                        ->orWhere(fn ($w) => $w->incomingTo($linked->keys())))
+                    ->notReversed()
                     ->latest('movement_date')->latest('id');
                 $data['all_ids'] = Inertia::lazy(fn () => (clone $materials)->limit(500)->pluck('id'));
                 $data['materials'] = $materials->paginate($this->perPage($request, 15))->withQueryString()
-                    ->through(fn (StockMovement $m) => [
-                        'id' => $m->id,
-                        'item' => $m->item?->name,
-                        'unit' => $m->item?->unit,
-                        'quantity' => abs($m->quantity),
-                        'kind' => $m->reference_type === ClientMaterialReturn::class ? ($m->quantity > 0 ? 'مرتجع' : 'تعديل مرتجع') : 'صرف',
-                        'project' => $m->project?->name,
-                        'client' => $m->client?->company ?: $m->client?->name,
-                        'date' => $m->movement_date?->toDateString(),
-                        // نفس شرط العكس في StockMovementController: صرف بلا مرجع
-                        'reversible' => $m->type === 'out' && $m->reference_type === null,
-                    ]);
+                    ->through(function (StockMovement $m) use ($linked, $projects) {
+                        // الوارد لمخزن مشروع يُنسب لمشروعه وعميله
+                        $own = $m->type === 'out' ? null : $projects->firstWhere('id', $linked[$m->warehouse_id] ?? null);
+                        $client = $m->client ?? $own?->client ?? $projects->firstWhere('id', $m->project_id)?->client;
+
+                        return [
+                            ...$m->materialRow(),
+                            'project' => $m->project?->name ?? $own?->name,
+                            'client' => $client?->company ?: $client?->name,
+                            // نفس شرط العكس في StockMovementController: صرف بلا مرجع
+                            'reversible' => $m->type === 'out' && $m->reference_type === null,
+                        ];
+                    });
                 // مسارا الصرف والتصدير داخل مجموعة تشترط عرض المخازن
                 $data['canExportMovements'] = $user->can('warehouses.main.view');
                 $data['canReverse'] = $user->can('warehouses.main.view') && $user->can('warehouses.movements.create');
@@ -468,7 +470,7 @@ class ProjectManagementController extends Controller
 
     /**
      * التكلفة التقديرية = من أحدث مقايسة مجمدة (بصلاحية عرض المقايسة)؛ قيمة العقد = العقود الموقعة وإلا ميزانية المشروع؛
-     * الفعلي = المصروفات المعتمدة (والمدفوعة بعد الاعتماد). الفرق = التقديرية - الفعلي.
+     * الفعلي = حساب الربحية نفسه (مصروفات معتمدة + مواد + عهد + مرتبات). الفرق = التقديرية - الفعلي.
      * لا يُستدعى إلا لمن يرى الأرقام.
      */
     private function costRows(Collection $projects, User $user): Collection
@@ -477,10 +479,7 @@ class ProjectManagementController extends Controller
             ? $this->contractsOf($projects, $user)->whereIn('status', Contract::SIGNED_STATUSES)
                 ->selectRaw('project_id, SUM(value) as total')->groupBy('project_id')->pluck('total', 'project_id')
             : collect();
-        $expenses = $user->can('finance.expenses.view')
-            ? Expense::query()->whereIn('project_id', $projects->pluck('id'))->whereIn('status', ['approved', 'paid'])
-                ->selectRaw('project_id, SUM(amount) as total')->groupBy('project_id')->pluck('total', 'project_id')
-            : null;
+        $expenses = $user->can('finance.expenses.view') ? app(ReportService::class)->projectCostTotals() : null;
 
         $showEstimate = $user->canBoq('view');
         $estimates = $showEstimate

@@ -67,6 +67,7 @@ class CreditNote extends Model
         static::updated(function ($creditNote) {
             if ($creditNote->wasChanged('status') && $creditNote->status === 'applied') {
                 event(new \App\Events\CreditNoteApplied($creditNote));
+                Payment::syncInvoiceStatus($creditNote->invoice_id);
             }
         });
     }

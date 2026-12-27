@@ -114,7 +114,8 @@ const filteredBankAccounts = computed(() => {
 })
 
 function submit() {
-  form.put(`/finance/expenses/${props.expense.id}`, {
+  // PHP لا يقرأ الملفات في PUT
+  form.transform(data => ({ ...data, _method: 'put' })).post(`/finance/expenses/${props.expense.id}`, {
     preserveScroll: true,
   })
 }

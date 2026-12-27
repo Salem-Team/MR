@@ -2,8 +2,6 @@
 
 namespace App\Http\Requests;
 
-use Illuminate\Validation\Rule;
-
 class StorePaymentRequest extends BaseFormRequest
 {
     /**
@@ -24,8 +22,8 @@ class StorePaymentRequest extends BaseFormRequest
         return [
             'is_advance' => ['sometimes', 'boolean'],
             'cost_center_id' => ['nullable', \App\Models\Finance\CostCenter::existsRule()],
-            'invoice_id' => ['nullable', 'exists:invoices,id'],
-            'client_id' => ['nullable', 'exists:clients,id'],
+            'invoice_id' => ['nullable', \App\Models\Finance\Invoice::existsInFinanceContextRule()],
+            'client_id' => ['nullable', \App\Models\Client::existsInFinanceContextRule()],
             'client_name' => ['required', 'string', 'max:255'],
             'amount' => ['required', 'numeric', 'min:0'],
             'currency' => ['required', 'string', 'in:EGP,USD,EUR,GBP'],
@@ -37,11 +35,23 @@ class StorePaymentRequest extends BaseFormRequest
             'transaction_id' => ['nullable', 'string', 'max:255'],
             'description' => ['nullable', 'string', 'max:5000'],
             'notes' => ['nullable', 'string', 'max:5000'],
-            'bank_account_id' => ['nullable', Rule::exists('bank_accounts', 'id')->where('status', 'active')],
+            'bank_account_id' => ['nullable', \App\Models\Finance\BankAccount::existsInFinanceContextRule()->where('status', 'active')],
             'fiscal_period_id' => ['nullable', 'exists:fiscal_periods,id'],
             /** يمنع تكرار تسجيل الدفعة عند إعادة الإرسال (نفس المفتاح لكل محاولة من نفس شاشة الإنشاء). */
             'idempotency_key' => ['nullable', 'string', 'max:128'],
         ];
+    }
+
+    /** عميل عليه فواتير غير مسددة: الدفعة بلا فاتورة تُحسب إيراداً مرتين. */
+    public function after(): array
+    {
+        return [function (\Illuminate\Validation\Validator $validator) {
+            if (! $this->input('invoice_id') && $this->input('client_id')
+                && in_array($this->input('status'), ['pending', 'processing', 'completed'], true)
+                && \App\Models\Finance\Invoice::where('client_id', $this->input('client_id'))->whereIn('status', ['sent', 'partially_paid', 'overdue'])->exists()) {
+                $validator->errors()->add('invoice_id', 'على هذا العميل فواتير غير مسددة، اختر الفاتورة التي تخصها الدفعة.');
+            }
+        }];
     }
 
     /**

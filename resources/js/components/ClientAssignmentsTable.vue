@@ -820,6 +820,12 @@ watch(() => openRow.value?.key, revealOpen)
               </div>
             </dl>
 
+            <div v-if="current.key === 'materials' && current.status === 'done' && canOpenTechnicalOffice && hasAnyPermission(['workflow.materials.edit_approved'])">
+              <VBtn variant="tonal" color="primary" prepend-icon="tabler-edit" @click="router.visit(`/technical-office/${clientId}?return=journey`)">
+                تعديل الدراسة المعتمدة
+              </VBtn>
+            </div>
+
             <!-- تصحيح الرسوم بعد انتهاء المعاينة (قبل تأكيد المحاسب)؛ وهي مفتوحة يتم من الكارت أعلاه -->
             <div v-if="current.key === 'visit' && openRow?.key !== 'visit' && visitFee?.can_record && (visitFee.recorded || visitFee.free)" class="d-flex flex-wrap align-center gap-2">
               <VTextField v-model="feeAmount" type="number" min="0.01" step="0.01" label="رسوم المعاينة (ج.م)" density="compact" hide-details class="fee-input" />

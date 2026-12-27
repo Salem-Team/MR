@@ -27,12 +27,12 @@ abstract class AutoPostingService extends JournalEntryService
         ]);
     }
 
-    protected function postPair(array $data, ChartOfAccount $debit, ChartOfAccount $credit, float $amount): JournalEntry
+    protected function postPair(array $data, ChartOfAccount $debit, ChartOfAccount $credit, float $amount, ?int $debitCostCenter = null): JournalEntry
     {
         $data += ['entry_type' => 'Adjustment', 'status' => 'draft', 'created_by' => auth()->id() ?? 1];
         $line = ['description' => $data['description']];
         $entry = $this->createEntry($data, [
-            $line + ['account_id' => $debit->id, 'debit_amount' => $amount, 'credit_amount' => 0, 'line_order' => 1],
+            $line + ['account_id' => $debit->id, 'cost_center_id' => $debitCostCenter, 'debit_amount' => $amount, 'credit_amount' => 0, 'line_order' => 1],
             $line + ['account_id' => $credit->id, 'debit_amount' => 0, 'credit_amount' => $amount, 'line_order' => 2],
         ]);
         if (! $entry->fiscal_period_id) {

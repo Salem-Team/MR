@@ -4,7 +4,6 @@ import { Head, useForm } from '@inertiajs/vue3'
 import { useI18n } from 'vue-i18n'
 import FormFeedbackSummary from '@/components/FormFeedbackSummary.vue'
 import AccountAttributeFields from '@/components/finance/AccountAttributeFields.vue'
-import { defaultStatementImpact } from '@/utils/accountAttributes'
 
 const props = defineProps<{
   parentAccounts: Array<{ id: number; account_code: string; account_name: string; account_type: string; level: number }>
@@ -26,12 +25,10 @@ const form = useForm({
   activity_type_other: '',
   cost_center_policy: 'optional',
   analysis_type: 'general',
-  statement_impact: 'balance_sheet',
 })
 
 // الافتراضي يتبع نوع الحساب عند الإنشاء
 watch(() => form.account_type, (type) => {
-  form.statement_impact = defaultStatementImpact(type)
   form.activity_type = type === 'equity' ? 'financing' : 'operating'
   form.accepts_costs = type === 'expenses'
   form.normal_balance = ['assets', 'expenses'].includes(type) ? 'Debit' : 'Credit'

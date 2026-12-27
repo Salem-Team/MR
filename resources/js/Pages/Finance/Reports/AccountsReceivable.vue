@@ -21,6 +21,7 @@ const props = defineProps<{
       due_date: string
       total: number
       paid: number
+      credited: number
       remaining: number
       days_past_due: number
       age_category: string
@@ -290,6 +291,7 @@ const agingDonutOptions = computed(() => ({
                           { title: 'تاريخ الفاتورة', key: 'invoice_date' },
                           { title: 'تاريخ الاستحقاق', key: 'due_date' },
                           { title: 'الإجمالي', key: 'total' },
+                          { title: 'إشعارات الائتمان', key: 'credited' },
                           { title: 'المدفوع', key: 'paid' },
                           { title: 'المتبقي', key: 'remaining' },
                           { title: 'أيام التأخير', key: 'days_past_due' },
@@ -302,6 +304,11 @@ const agingDonutOptions = computed(() => ({
                         <template #item.total="{ item }">
                           <span class="font-weight-medium">
                             {{ formatCurrency(item.total) }}
+                          </span>
+                        </template>
+                        <template #item.credited="{ item }">
+                          <span class="font-weight-medium">
+                            {{ formatCurrency(item.credited) }}
                           </span>
                         </template>
                         <template #item.paid="{ item }">
@@ -377,6 +384,10 @@ const agingDonutOptions = computed(() => ({
                         <VCol cols="4">
                           <span class="text-medium-emphasis">الإجمالي:</span>
                           <div class="font-weight-medium">{{ formatCurrency(invoice.total) }}</div>
+                        </VCol>
+                        <VCol v-if="invoice.credited > 0" cols="12">
+                          <span class="text-medium-emphasis">إشعارات الائتمان:</span>
+                          <span class="font-weight-medium">{{ formatCurrency(invoice.credited) }}</span>
                         </VCol>
                         <VCol cols="4">
                           <span class="text-medium-emphasis">المدفوع:</span>

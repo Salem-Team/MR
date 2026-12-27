@@ -180,36 +180,31 @@ class PayrollCalculationService
 
         $baseSalary = $overrideBaseSalary ?? (float) ($user->salary ?? 0);
         $existing = Salary::where('user_id', $userId)->where('year', $year)->where('month', $month)->first();
+        $schemaBonus = (float) ($config['bonus_default'] ?? 0);
         if ($existing) {
             if ($overrideBaseSalary === null) {
                 $baseSalary = (float) $existing->base_salary;
             }
+            // المحفوظ يشمل المكافأة الافتراضية فلا تُضاف مرة ثانية
             $bonuses = $overrideBonuses ?? (float) $existing->bonuses;
             $overtime = $overrideOvertime ?? (float) $existing->overtime;
         } else {
-            $bonuses = $overrideBonuses ?? 0;
+            // shortcut: قيمة 0 من الفورم تعني "استخدم الافتراضي"
+            $bonuses = $overrideBonuses ?: $schemaBonus;
             $overtime = $overrideOvertime ?? 0;
         }
 
-        $schemaBonus = (float) ($config['bonus_default'] ?? 0);
+        // الحوافز بنود مستقلة في breakdown، لا تدخل في bonuses
         $incentiveSum = $this->sumIncentiveItems($config['incentive_items'] ?? []);
-        $bonuses += $schemaBonus + $incentiveSum;
 
         $transportAllowance = (float) ($config['transport_allowance_default'] ?? 0);
         $deductionLate = $this->calculateLateDeduction($userId, $year, $month, $config);
         $deductionAdvance = $this->calculateAdvanceDeduction($userId, $year, $month);
         $deductionLeave = $this->calculateLeaveDeduction($userId, $year, $month, $baseSalary, $config);
         $deductionMisconduct = $overrideMisconduct ?? (float) ($config['misconduct_deduction_default'] ?? 0);
-        $deductionOther = $existing ? (float) $existing->deductions : 0;
-        if ($existing && $existing->breakdown && is_array($existing->breakdown)) {
-            foreach ($existing->breakdown as $item) {
-                if (($item['type'] ?? '') === 'deduction' && ($item['key'] ?? '') !== 'deduction_late' && ($item['key'] ?? '') !== 'deduction_advance' && ($item['key'] ?? '') !== 'deduction_leave' && ($item['key'] ?? '') !== 'deduction_misconduct') {
-                    $deductionOther += (float) ($item['value'] ?? 0);
-                }
-            }
-        }
+        $deductionOther = $existing ? $this->manualDeductions($existing) : 0;
 
-        $totalIncome = $baseSalary + $bonuses + $transportAllowance + $overtime;
+        $totalIncome = $baseSalary + $bonuses + $transportAllowance + $overtime + $incentiveSum;
         $totalDeductions = $deductionLate + $deductionAdvance + $deductionLeave + $deductionMisconduct + $deductionOther;
         $netSalary = max(0, $totalIncome - $totalDeductions);
 
@@ -252,6 +247,20 @@ class PayrollCalculationService
             'breakdown' => $breakdownArray,
             'breakdown_details' => $fullDetails,
         ];
+    }
+
+    /** الخصومات اليدوية فقط من راتب محفوظ: المحسوبة (تأخير/سلف/إجازة/سلوك) يعاد حسابها من مصدرها. */
+    protected function manualDeductions(Salary $salary): float
+    {
+        $computed = [];
+        foreach (['deduction_late', 'deduction_advance', 'deduction_leave', 'deduction_misconduct'] as $key) {
+            // الفورم يحفظ الاسم العربي مكان المفتاح
+            array_push($computed, $key, self::BREAKDOWN_KEYS[$key]['label']);
+        }
+        $items = collect($salary->breakdown ?? [])->where('type', 'deduction');
+        $lumpSum = max(0, (float) $salary->deductions - (float) $items->sum('value'));
+
+        return round($lumpSum + (float) $items->whereNotIn('key', $computed)->sum('value'), 2);
     }
 
     /**
@@ -353,7 +362,7 @@ class PayrollCalculationService
     protected function calculateAdvanceDeduction(int $userId, int $year, int $month): float
     {
         $advances = SalaryAdvanceRequest::where('user_id', $userId)
-            ->whereIn('status', ['approved', 'disbursed'])
+            ->where('status', 'disbursed') // المعتمدة غير المصروفة لا تُخصم
             ->where('remaining_balance', '>', 0)
             ->get();
 

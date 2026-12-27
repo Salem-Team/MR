@@ -4,7 +4,8 @@ import FormDialogShell from '@/components/FormDialogShell.vue'
 import FormSection from '@/components/FormSection.vue'
 
 const props = defineProps<{
-  items: Array<{ id: number; name: string; category: string; quantity: number; warehouse_id: number | null }>
+  items: Array<{ id: number; name: string; category: string; quantity: number; warehouse_id: number | null; warehouse?: { name: string } | null }>
+  projects: Array<{ id: number; name: string; client: string | null }>
   warehouses: Array<{ id: number; name: string; code: string }>
   reasonLabels: Record<string, string>
   selectedItemId?: number
@@ -17,10 +18,15 @@ const form = useForm({
   notes: '',
   warehouse_id: null as number | null,
   requires_approval: false,
+  responsible: 'store',
+  project_id: null as number | null,
 })
 
+const responsibleOptions = [{ title: 'المخزن (على الشركة)', value: 'store' }, { title: 'العميل (على مشروعه)', value: 'client' }]
+const projectOptions = (props.projects || []).map(p => ({ title: p.client ? `${p.name} — ${p.client}` : p.name, value: p.id }))
+
 const itemOptions = (props.items || []).filter(i => i.quantity > 0).map(i => ({
-  title: `${i.name} (${i.category}) - متاح: ${i.quantity - (i.reserved_quantity || 0)}${i.reserved_quantity ? ` (محجوز ${i.reserved_quantity})` : ''}`,
+  title: `${i.name} (${i.category})${i.warehouse ? ` — ${i.warehouse.name}` : ''} - متاح: ${i.quantity - (i.reserved_quantity || 0)}${i.reserved_quantity ? ` (محجوز ${i.reserved_quantity})` : ''}`,
   value: i.id,
 }))
 const reasonOptions = Object.entries(props.reasonLabels || {}).map(([value, title]) => ({ title, value }))
@@ -45,6 +51,14 @@ const warehouseOptions = [{ title: '-- اختياري --', value: null }, ...(pr
 
       <VCol cols="12" md="6">
         <AppSelect v-model="form.warehouse_id" :items="warehouseOptions" label="المخزن (اختياري)" :error-messages="form.errors.warehouse_id" />
+      </VCol>
+
+      <VCol cols="12" md="6">
+        <AppSelect v-model="form.responsible" :items="responsibleOptions" label="المسؤول عن التلف" :error-messages="form.errors.responsible" />
+      </VCol>
+
+      <VCol v-if="form.responsible === 'client'" cols="12" md="6">
+        <AppSelect v-model="form.project_id" :items="projectOptions" label="مشروع العميل" required :error-messages="form.errors.project_id" />
       </VCol>
     </FormSection>
 

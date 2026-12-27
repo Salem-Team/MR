@@ -293,6 +293,8 @@ class PettyCashController extends Controller
             // Remove existing file
             Storage::disk('public')->delete($pettyCash->receipt_file);
             $validated['receipt_file'] = null;
+        } else {
+            unset($validated['receipt_file']); // بلا ملف جديد يبقى الإيصال القديم
         }
 
         $pettyCash->update($validated);

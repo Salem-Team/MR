@@ -271,7 +271,7 @@ const filterChips = computed(() => [
                 </template>
 
                 <template #item.location="{ item }">
-                  <span class="text-body-2">{{ item.location || item.client?.name || '—' }}</span>
+                  <span class="text-body-2">{{ item.location || item.project?.name || item.client?.name || '—' }}</span>
                 </template>
 
                 <template #item.inventory_items_count="{ item }">

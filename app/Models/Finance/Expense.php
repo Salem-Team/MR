@@ -206,6 +206,11 @@ class Expense extends Model
             }
         });
 
+        // العمود لا يقبل NULL: المصروف المعتمد على مورد بلا طريقة دفع يأخذ الافتراضي
+        static::saving(function ($expense) {
+            $expense->payment_method ??= 'cash';
+        });
+
         // الدفاتر تتبع المصروف من أي مسار حفظ
         static::saved(function ($expense) {
             if ($expense->ledgerChanged()) {

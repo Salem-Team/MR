@@ -206,7 +206,7 @@ function editSupplier(s?: Supplier) {
         <PmPager :page="assets.current_page" :last-page="assets.last_page" :per-page="assets.per_page" :total="assets.total" @page="(p: number) => goTo(p, 'assets_page')" @per-page="setPerPage" />
       </VCard>
       <VCard v-if="materials" class="glass-card data-table-card" variant="flat">
-        <PmTableToolbar title="خامات منصرفة لعملاء المشاريع" icon="tabler-package">
+        <PmTableToolbar title="خامات منصرفة ووارد مخازن المشاريع" icon="tabler-package">
           <VBtn v-if="issueForm" prepend-icon="tabler-plus" min-height="44" @click="issueMaterial">صرف خامة</VBtn>
         </PmTableToolbar>
         <PmSelectionBar
@@ -235,7 +235,7 @@ function editSupplier(s?: Supplier) {
             </tr>
           </tbody>
         </VTable>
-        <DsEmptyState v-else icon="tabler-package-off" title="لا توجد خامات منصرفة" description="تظهر بعد تسجيل حركة صرف من المخزن لعميل أحد المشاريع." />
+        <DsEmptyState v-else icon="tabler-package-off" title="لا توجد حركات خامات" description="تظهر بعد صرف خامة لعميل أحد المشاريع أو دخولها مخزناً مربوطاً بمشروع." />
         <PmPager :page="materials.current_page" :last-page="materials.last_page" :per-page="materials.per_page" :total="materials.total" @page="goTo" @per-page="setPerPage" />
       </VCard>
     </template>

@@ -3,6 +3,8 @@
 namespace App\Http\Controllers\Finance;
 
 use App\Http\Controllers\Controller;
+use Illuminate\Validation\ValidationException;
+use Illuminate\Support\Facades\DB;
 use App\Http\Traits\AuthorizesCrud;
 use App\Models\Client;
 use App\Models\Finance\CreditNote;
@@ -131,7 +133,7 @@ class CreditNoteController extends Controller
         $validated = $request->validateForm([
             'client_id' => ['required', Client::existsInFinanceContextRule()],
             'invoice_id' => ['nullable', Invoice::existsInFinanceContextRule()],
-            'amount' => 'required|numeric|min:0',
+            'amount' => 'required|numeric|gt:0',
             'currency' => 'required|string|max:3',
             'status' => 'nullable|in:draft,issued,pending',
             'issue_date' => 'required|date',
@@ -147,6 +149,8 @@ class CreditNoteController extends Controller
             $invoice = Invoice::forFinanceContext()->findOrFail($validated['invoice_id']);
             $invoiceNumber = $invoice->invoice_number;
         }
+
+        $this->assertFitsInvoice($validated['invoice_id'] ?? null, (int) $validated['client_id'], $validated['currency'], (float) $validated['amount']);
 
         $status = $validated['status'] ?? 'draft';
         if ($status === 'issued') {
@@ -256,7 +260,7 @@ class CreditNoteController extends Controller
         $validated = $request->validateForm([
             'client_id' => ['required', Client::existsInFinanceContextRule()],
             'invoice_id' => ['nullable', Invoice::existsInFinanceContextRule()],
-            'amount' => 'required|numeric|min:0',
+            'amount' => 'required|numeric|gt:0',
             'currency' => 'required|string|max:3',
             'status' => 'nullable|in:draft,issued,pending',
             'issue_date' => 'required|date',
@@ -270,6 +274,8 @@ class CreditNoteController extends Controller
             $invoice = Invoice::forFinanceContext()->findOrFail($validated['invoice_id']);
             $invoiceNumber = $invoice->invoice_number;
         }
+
+        $this->assertFitsInvoice($validated['invoice_id'] ?? null, (int) $validated['client_id'], $validated['currency'], (float) $validated['amount'], $creditNote->id);
 
         $status = $validated['status'] ?? 'draft';
         if ($status === 'issued') {
@@ -324,13 +330,46 @@ class CreditNoteController extends Controller
     /**
      * Apply credit note (set status to applied) — creates accounting entry.
      */
+    /** الإشعار المربوط بفاتورة: نفس العميل والعملة، ولا يتخطى قيمتها مع ما سبق تطبيقه */
+    private function assertFitsInvoice($invoiceId, int $clientId, string $currency, float $amount, ?int $exceptId = null): void
+    {
+        if (! $invoiceId) {
+            return;
+        }
+        $invoice = Invoice::forFinanceContext()->find($invoiceId);
+        if (! $invoice) {
+            throw ValidationException::withMessages(['invoice_id' => 'الفاتورة المرتبطة غير موجودة.']);
+        }
+        if ($invoice->client_id && (int) $invoice->client_id !== $clientId) {
+            throw ValidationException::withMessages(['invoice_id' => 'الفاتورة لا تخص العميل المختار.']);
+        }
+        if ($invoice->currency && $invoice->currency !== $currency) {
+            throw ValidationException::withMessages(['currency' => 'عملة الإشعار يجب أن تطابق عملة الفاتورة ('.$invoice->currency.').']);
+        }
+        $available = round((float) $invoice->total - $invoice->creditedAmount($exceptId), 2);
+        if (round($amount, 2) > $available) {
+            throw ValidationException::withMessages(['amount' => 'المبلغ أكبر من المتاح على الفاتورة ('.number_format(max(0, $available), 2).').']);
+        }
+    }
+
     public function apply(CreditNote $creditNote)
     {
-        if ($creditNote->status !== 'approved') {
-            return back()->withErrors(['apply' => 'لا يمكن تطبيق إشعار ائتمان غير معتمد']);
-        }
+        $this->authorize('finance.credit_notes.edit');
 
-        $creditNote->update(['status' => 'applied']);
+        // القيد يُنشأ من حدث التحديث: المعاملة تُرجع الحالة لو فشل
+        DB::transaction(function () use ($creditNote) {
+            $note = CreditNote::whereKey($creditNote->id)->lockForUpdate()->firstOrFail();
+            if (! in_array($note->status, ['pending', 'approved'], true)) {
+                throw ValidationException::withMessages(['apply' => 'الإشعار المصدر فقط (غير المسودة وغير المطبق) هو الذي يمكن اعتماده']);
+            }
+            if ($note->invoice_id) {
+                Invoice::whereKey($note->invoice_id)->lockForUpdate()->first();
+            }
+            $this->assertFitsInvoice($note->invoice_id, (int) $note->client_id, $note->currency, (float) $note->amount, $note->id);
+
+            $note->update(['status' => 'applied', 'approved_by' => auth()->id(), 'approved_at' => now()]);
+        });
+        $creditNote->refresh();
 
         $this->notifyLinkedClientUsers(
             $creditNote,

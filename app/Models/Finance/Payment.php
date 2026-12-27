@@ -8,6 +8,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\SoftDeletes;
+use Illuminate\Validation\ValidationException;
 
 class Payment extends Model
 {
@@ -66,37 +67,26 @@ class Payment extends Model
             }
         });
 
-        static::created(function ($payment) {
-            // Update invoice status if fully paid
-            if ($payment->invoice) {
-                $totalPaid = $payment->invoice->payments()->sum('amount');
-                if ($totalPaid >= $payment->invoice->total) {
-                    $payment->invoice->update(['status' => 'paid']);
-                } elseif ($totalPaid > 0) {
-                    $payment->invoice->update(['status' => 'partially_paid']);
-                }
-            }
-
-            // Update bank account balance when payment is completed (استلام دفعة → زيادة رصيد البنك)
-            if ($payment->status === 'completed' && $payment->bank_account_id) {
-                $payment->updateBankAccountBalance('add');
-            }
+        static::saving(function (Payment $payment) {
+            $payment->assertFeeRules();
+            $payment->assertWithinInvoiceRemaining();
         });
 
-        static::updated(function ($payment) {
-            // Update invoice status when payment status changes to completed
-            if ($payment->isDirty('status') && $payment->status === 'completed' && $payment->invoice) {
-                $totalPaid = $payment->invoice->payments()->where('status', 'completed')->sum('amount');
-                if ($totalPaid >= $payment->invoice->total) {
-                    $payment->invoice->update(['status' => 'paid']);
-                } elseif ($totalPaid > 0) {
-                    $payment->invoice->update(['status' => 'partially_paid']);
+        // حالة الفاتورة ورصيد البنك يتبعان المكتمل فقط، من أي مسار حفظ
+        static::saved(function (Payment $payment) {
+            if ($payment->ledgerChanged()) {
+                if ($payment->getOriginal('status') === 'completed') {
+                    self::moveBankBalance($payment->getOriginal('bank_account_id'), (float) $payment->getOriginal('amount'), 'subtract');
+                }
+                if ($payment->status === 'completed') {
+                    self::moveBankBalance($payment->bank_account_id, (float) $payment->amount, 'add');
+                }
+                foreach (array_unique(array_filter([$payment->invoice_id, $payment->getOriginal('invoice_id')])) as $invoiceId) {
+                    self::syncInvoiceStatus((int) $invoiceId);
                 }
             }
-
-            // Update bank account balance when payment becomes completed
-            if ($payment->isDirty('status') && $payment->status === 'completed' && $payment->bank_account_id) {
-                $payment->updateBankAccountBalance('add');
+            if ($payment->status !== 'completed') {
+                app(\App\Services\ClientWorkflowService::class)->reopenFee($payment);
             }
         });
 
@@ -112,24 +102,82 @@ class Payment extends Model
 
         // تحصيل على العهدة: رصيد العهدة يتبع الدفعات المكتملة فقط
         static::saved(fn ($payment) => \App\Models\Custody::syncCollected($payment->custody_id, $payment->getOriginal('custody_id')));
-        static::restored(fn ($payment) => \App\Models\Custody::syncCollected($payment->custody_id));
-
-        static::deleted(function ($payment) {
-            Cheque::uncollect($payment->id);
+        static::restored(function (Payment $payment) {
             \App\Models\Custody::syncCollected($payment->custody_id);
-            if ($payment->invoice) {
-                $totalPaid = $payment->invoice->payments()->where('id', '!=', $payment->id)->sum('amount');
-                if ($totalPaid == 0) {
-                    $payment->invoice->update(['status' => 'sent']);
-                } elseif ($totalPaid < $payment->invoice->total) {
-                    $payment->invoice->update(['status' => 'partially_paid']);
-                }
-            }
-            // Restore bank balance when a completed payment is deleted
-            if ($payment->status === 'completed' && $payment->bank_account_id) {
-                $payment->updateBankAccountBalance('subtract');
+            if ($payment->status === 'completed') {
+                self::moveBankBalance($payment->bank_account_id, (float) $payment->amount, 'add');
+                self::syncInvoiceStatus($payment->invoice_id);
             }
         });
+
+        static::deleted(function (Payment $payment) {
+            Cheque::uncollect($payment->id);
+            \App\Models\Custody::syncCollected($payment->custody_id);
+            if ($payment->status === 'completed') {
+                self::moveBankBalance($payment->bank_account_id, (float) $payment->amount, 'subtract');
+                self::syncInvoiceStatus($payment->invoice_id);
+            }
+            app(\App\Services\ClientWorkflowService::class)->reopenFee($payment);
+        });
+    }
+
+    /** دفعة رسوم المعاينة أو عرض 3D (يسجلها مسار رحلة العميل بمفتاح ثابت). */
+    public function isJourneyFee(): bool
+    {
+        return (bool) preg_match('/^(visit-fee|price-3d)-\d+/', (string) $this->idempotency_key);
+    }
+
+    private function assertFeeRules(): void
+    {
+        if (! $this->exists || ! $this->isJourneyFee()) {
+            return;
+        }
+        if ($this->isDirty('amount')) {
+            throw ValidationException::withMessages(['amount' => 'لا يمكن تعديل مبلغ رسوم المعاينة أو عرض 3D من هنا. ألغِ الدفعة ثم أكد الاستلام من جديد.']);
+        }
+        if ($this->status === 'completed' && str_contains((string) $this->idempotency_key, ':void:')) {
+            throw ValidationException::withMessages(['status' => 'هذه الدفعة أُلغيت وأُعيد فتح تأكيد الاستلام؛ سجّل الاستلام من رحلة العميل بدلاً من إعادة تفعيلها.']);
+        }
+    }
+
+    private function assertWithinInvoiceRemaining(): void
+    {
+        if (! $this->invoice_id || ! in_array($this->status, ['pending', 'processing', 'completed'], true)
+            || ($this->exists && ! $this->isDirty(['amount', 'invoice_id', 'status']))) {
+            return;
+        }
+        $invoice = Invoice::query()->whereKey($this->invoice_id)->lockForUpdate()->first();
+        if (! $invoice) {
+            return;
+        }
+        $paid = (float) $invoice->payments()->completed()->whereKeyNot($this->getKey() ?? 0)->sum('amount');
+        $remaining = round(max(0, (float) $invoice->total - $invoice->creditedAmount() - $paid), 2);
+        if (round((float) $this->amount, 2) > $remaining) {
+            throw ValidationException::withMessages(['amount' => 'المبلغ أكبر من المتبقي على الفاتورة ('.number_format($remaining, 2).').']);
+        }
+    }
+
+    public static function syncInvoiceStatus(?int $invoiceId): void
+    {
+        $invoice = $invoiceId ? Invoice::find($invoiceId) : null;
+        if (! $invoice || $invoice->status === 'cancelled') {
+            return;
+        }
+        $paid = round((float) $invoice->payments()->completed()->sum('amount'), 2);
+        if ($paid > 0) {
+            $invoice->update(['status' => $paid >= round((float) $invoice->total - $invoice->creditedAmount(), 2) ? 'paid' : 'partially_paid']);
+        } elseif ($invoice->status !== 'draft' && ($credited = $invoice->creditedAmount()) > 0 && $credited >= round((float) $invoice->total, 2)) {
+            $invoice->update(['status' => 'paid']); // الإشعارات غطت الفاتورة كلها
+        } elseif (in_array($invoice->status, ['paid', 'partially_paid'], true)) {
+            $invoice->update(['status' => 'sent']);
+        }
+    }
+
+    private static function moveBankBalance(int|string|null $bankAccountId, float $amount, string $type): void
+    {
+        if ($bankAccountId) {
+            BankAccount::find($bankAccountId)?->updateBalance($amount, $type);
+        }
     }
 
     /** هل يغيّر هذا الحفظ ما يجب أن يكون في الدفاتر؟ (تُستدعى قبل الحفظ أو داخل حدث saved) */
@@ -139,29 +187,6 @@ class Payment extends Model
 
         return $live !== ($this->getOriginal('status') === 'completed')
             || ($live && $this->isDirty(['amount', 'payment_date', 'bank_account_id', 'invoice_id', 'custody_id', 'cost_center_id', 'client_id', 'is_advance']));
-    }
-
-    /**
-     * Update bank account balance (استلام دفعة = add, حذف دفعة = subtract).
-     */
-    public function updateBankAccountBalance(string $type = 'add'): void
-    {
-        if (! $this->bank_account_id) {
-            return;
-        }
-        $bankAccount = $this->bankAccount;
-        if (! $bankAccount) {
-            return;
-        }
-        try {
-            $bankAccount->updateBalance((float) $this->amount, $type);
-        } catch (\Exception $e) {
-            \Illuminate\Support\Facades\Log::error('Failed to update bank account balance for payment', [
-                'payment_id' => $this->id,
-                'bank_account_id' => $this->bank_account_id,
-                'error' => $e->getMessage(),
-            ]);
-        }
     }
 
     public function invoice(): BelongsTo

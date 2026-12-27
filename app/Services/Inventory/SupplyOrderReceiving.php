@@ -26,6 +26,14 @@ class SupplyOrderReceiving
         private ClientMaterialService $materials,
     ) {}
 
+    /** المخزون أعداد صحيحة: الكسر يُرفض برسالة بدل تقريبه لأعلى. */
+    public static function assertWhole(string $name, float $qty, string $field): void
+    {
+        if (abs($qty - round($qty)) > 0.00001) {
+            throw ValidationException::withMessages([$field => "كمية «{$name}» ({$qty}) فيها كسر، والمخزون بالأعداد الصحيحة. عدّل الكمية إلى عدد صحيح"]);
+        }
+    }
+
     public function receive(SupplyOrder $order): void
     {
         DB::transaction(function () use ($order) {
@@ -42,7 +50,8 @@ class SupplyOrderReceiving
                 // تدخل مخزن الخامة المختار، وإلا مخزن الاستلام الافتراضي.
                 $warehouse = ($m->warehouse_id ? Warehouse::withoutGlobalScope('tenant')->where('tenant_id', $order->tenant_id)->where('is_active', true)->find($m->warehouse_id) : null)
                     ?? ($default ??= $this->warehouse((int) $order->tenant_id));
-                $qty = (int) ceil($m->orderQty()); // المخزون أعداد صحيحة
+                self::assertWhole($m->name, $m->orderQty(), 'status');
+                $qty = (int) $m->orderQty();
                 $item = $this->stock->items($m->name, $m->unit, (int) $order->tenant_id, $warehouse->id)->first()
                     ?? InventoryItem::create(['warehouse_id' => $warehouse->id, 'name' => trim($m->name), 'unit' => trim($m->unit), 'quantity' => 0]);
                 $movement = $this->warehouses->addStock($item, $qty, $warehouse->id, "استلام أمر التوريد {$order->number}");

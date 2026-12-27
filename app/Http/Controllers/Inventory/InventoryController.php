@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Inventory;
 
+use App\Services\Finance\InventoryPostingService;
 use App\Http\Controllers\Controller;
 use App\Models\InventoryItem;
 use Illuminate\Validation\Rule;
@@ -455,7 +456,10 @@ class InventoryController extends Controller
         $inventory->update($validated);
         if ($newQty !== (int) $inventory->quantity) { // تغيير الكمية يمر عبر حركة مخزون موثّقة
             try {
-                $this->warehouseService->adjustStock($inventory, $newQty, null, 'تعديل من بطاقة الصنف');
+                DB::transaction(function () use ($inventory, $newQty) {
+                    $movement = $this->warehouseService->adjustStock($inventory, $newQty, null, 'تعديل من بطاقة الصنف');
+                    app(InventoryPostingService::class)->postAdjustment($movement, $inventory);
+                });
             } catch (\InvalidArgumentException $e) {
                 return back()->withErrors(['quantity' => $e->getMessage()]);
             }
@@ -525,11 +529,14 @@ class InventoryController extends Controller
         $qty = (int) $v['quantity'];
 
         try {
-            match ($v['mode']) {
-                'add' => $this->warehouseService->addStock($inventory, $qty, null, $v['reason']),
-                'remove' => $this->warehouseService->removeStock($inventory, $qty, null, $v['reason']),
-                'set' => $this->warehouseService->adjustStock($inventory, $qty, null, $v['reason']),
-            };
+            DB::transaction(function () use ($v, $inventory, $qty) {
+                $movement = match ($v['mode']) {
+                    'add' => $this->warehouseService->addStock($inventory, $qty, null, $v['reason']),
+                    'remove' => $this->warehouseService->removeStock($inventory, $qty, null, $v['reason']),
+                    'set' => $this->warehouseService->adjustStock($inventory, $qty, null, $v['reason']),
+                };
+                app(InventoryPostingService::class)->postAdjustment($movement, $inventory);
+            });
         } catch (\InvalidArgumentException $e) {
             return back()->withErrors(['quantity' => $e->getMessage()]);
         }

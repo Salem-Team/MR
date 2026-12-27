@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { expenseCategoryLabel } from '@/utils/financeLabels'
 import { Head, router } from '@inertiajs/vue3'
 import { formatDate, formatDateTime } from '@/utils/date'
 import { useDialog } from '@/composables/useDialog'
@@ -89,7 +90,7 @@ async function deleteExpense() {
                   {{ expense.expense_number }}
                 </h2>
                 <p class="text-body-2 text-medium-emphasis mb-0">
-                  {{ expense.category }}
+                  {{ expenseCategoryLabel(expense.category) }}
                 </p>
               </div>
             </div>
@@ -151,7 +152,7 @@ async function deleteExpense() {
                       <strong>رقم المصروف:</strong> {{ expense.expense_number }}
                     </div>
                     <div class="mb-2">
-                      <strong>الفئة:</strong> {{ expense.category }}
+                      <strong>الفئة:</strong> {{ expenseCategoryLabel(expense.category) }}
                     </div>
                     <div class="mb-2">
                       <strong>المبلغ:</strong>

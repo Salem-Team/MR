@@ -54,6 +54,12 @@ class VoucherTest extends FinanceAuditTestCase
         $voucher = $this->voucher('payment', $this->pay()->id);
         $supplier = Supplier::create(['tenant_id' => $this->tenant, 'name' => 'مورد الحديد']);
 
+        // لا دفعة بلا مستحق: استلام من المورد ينشئ الذمة
+        $item = \App\Models\InventoryItem::create(['name' => 'حديد', 'unit' => 'طن', 'quantity' => 0, 'purchase_price' => 200,
+            'warehouse_id' => \App\Models\Warehouse::create(['tenant_id' => $this->tenant, 'name' => 'رئيسي', 'code' => 'W1', 'is_active' => true])->id]);
+        $this->post(route('warehouses.movements.store'), ['item_id' => $item->id, 'type' => 'in', 'quantity' => 1, 'supplier_id' => $supplier->id, 'unit_price' => 200])
+            ->assertSessionHasNoErrors();
+
         $this->post(route('finance.supplier-payments.store', $supplier), [
             'amount' => 200, 'payment_date' => now()->toDateString(), 'payment_method' => 'instapay',
         ])->assertSessionHasNoErrors()->assertRedirect(route('finance.supplier-payments.index'));

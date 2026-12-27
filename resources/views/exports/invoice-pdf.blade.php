@@ -206,6 +206,24 @@
             <td class="totals-label" style="color: {{ $exportBrand }};">@arabic('الإجمالي الكلي')</td>
             <td><span style="direction:ltr;unicode-bidi:embed;">{{ number_format($total, 2) }} {{ $currency }}</span></td>
         </tr>
+        @if(!empty($credit_notes) || ($paid ?? 0) > 0)
+        @foreach($credit_notes as $note)
+        <tr>
+            <td class="totals-label">@arabic('إشعار ائتمان') <span style="direction:ltr;unicode-bidi:embed;">{{ $note['number'] }}</span></td>
+            <td><span style="direction:ltr;unicode-bidi:embed;">- {{ number_format($note['amount'], 2) }} {{ $currency }}</span></td>
+        </tr>
+        @endforeach
+        @if($paid > 0)
+        <tr>
+            <td class="totals-label">@arabic('المدفوع')</td>
+            <td><span style="direction:ltr;unicode-bidi:embed;">- {{ number_format($paid, 2) }} {{ $currency }}</span></td>
+        </tr>
+        @endif
+        <tr class="grand-total">
+            <td class="totals-label" style="color: {{ $exportBrand }};">@arabic('المبلغ المطلوب سداده')</td>
+            <td><span style="direction:ltr;unicode-bidi:embed;">{{ number_format($amount_due, 2) }} {{ $currency }}</span></td>
+        </tr>
+        @endif
     </table>
     <div style="clear: both;"></div>
 </div>

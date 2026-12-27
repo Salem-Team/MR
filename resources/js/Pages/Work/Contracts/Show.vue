@@ -60,6 +60,7 @@ const props = defineProps<{
     }>
   }
   can?: { activate?: boolean; open_project?: boolean; edit?: boolean; boq_document?: boolean }
+  quote_mismatch?: { quote_number: string; total: number; value: number } | null
 }>()
 
 const attachments = () => props.contract.attachments ?? []
@@ -659,6 +660,16 @@ async function activateContract() {
                 </VBtn>
               </div>
             </div>
+
+            <VAlert
+              v-if="quote_mismatch"
+              type="warning"
+              variant="tonal"
+              class="mb-4"
+              border="start"
+            >
+              تنبيه: قيمة العقد {{ quote_mismatch.value.toLocaleString('en-US') }} لا تطابق إجمالي عرض السعر {{ quote_mismatch.quote_number }} وهو {{ quote_mismatch.total.toLocaleString('en-US') }}.
+            </VAlert>
 
             <VAlert
               v-if="contract.payment_schedules?.length && contract.payment_schedule_matches_value === false"

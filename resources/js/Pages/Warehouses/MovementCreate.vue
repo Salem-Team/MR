@@ -10,6 +10,7 @@ const props = defineProps<{
   typeLabels: Record<string, string>
   clients: Array<{ id: number; name: string }>
   projects: Array<{ id: number; name: string; client_id: number | null }>
+  projectWarehouses?: Array<{ id: number; project_id: number; client_id: number | null }>
   suppliers: Array<{ id: number; name: string }>
 }>()
 
@@ -39,11 +40,27 @@ const projectOptions = computed(() => (props.projects || [])
   .filter(p => !form.client_id || p.client_id === form.client_id)
   .map(p => ({ title: p.name, value: p.id })))
 
+// الصرف من مخزن مشروع يملأ العميل والمشروع ما لم يختر المستخدم غيرهما
+let filled: number | null = null
+
+watch(() => [form.type, form.warehouse_id ?? props.items.find(i => i.id === form.item_id)?.warehouse_id] as const, ([type, warehouseId]) => {
+  const link = type === 'out' ? props.projectWarehouses?.find(w => w.id === warehouseId) : undefined
+  if (form.client_id && form.client_id !== filled)
+    return
+  form.client_id = filled = link?.client_id ?? null
+  form.project_id = link && props.projects.some(p => p.id === link.project_id) ? link.project_id : null
+})
+
 watch(() => form.type, type => {
   if (type !== 'in') {
     form.supplier_id = null
     form.unit_price = null
   }
+})
+
+watch(() => form.project_id, id => {
+  if (id && !form.client_id)
+    form.client_id = props.projects.find(p => p.id === id)?.client_id ?? null
 })
 
 watch(() => form.client_id, () => {
@@ -55,6 +72,10 @@ watch(() => form.client_id, () => {
 <template>
   <Head title="تسجيل حركة مخزون" />
   <FormDialogShell title="تسجيل حركة مخزون" submit-label="حفظ" :loading="form.processing" @close="router.visit('/inventory/warehouses/movements')" @submit="form.post('/inventory/warehouses/movements')">
+    <VAlert v-if="Object.keys(form.errors).length" type="error" variant="tonal" density="compact" class="mb-4">
+      {{ Object.values(form.errors).join(' ') }}
+    </VAlert>
+
     <FormSection title="بيانات الحركة">
       <VCol cols="12" md="6">
         <AppSelect v-model="form.type" :items="typeOptions" label="نوع الحركة" />

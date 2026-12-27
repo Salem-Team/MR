@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { entryTypeLabel } from '@/utils/financeLabels'
 import CrmPagination from '@/components/crm/CrmPagination.vue'
 import { useBreakpoints } from '@vueuse/core'
 import { computed, ref, watch } from 'vue'
@@ -430,7 +431,7 @@ const filterChips = computed(() => [
                       <span
                         v-if="item.entry_type"
                         class="ms-2"
-                      >· {{ item.entry_type }}</span>
+                      >· {{ entryTypeLabel(item.entry_type) }}</span>
                     </div>
                     <p
                       v-if="item.description"
@@ -548,6 +549,10 @@ const filterChips = computed(() => [
                 <span class="font-weight-medium text-error">
                   {{ formatCurrency(item.total_credit || 0) }}
                 </span>
+              </template>
+
+              <template #item.entry_type="{ item }">
+                {{ entryTypeLabel(item.entry_type) }}
               </template>
 
               <template #item.status="{ item }">

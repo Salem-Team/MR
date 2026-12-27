@@ -3186,7 +3186,7 @@ declare module 'vue-router/auto-routes' {
    * @internal
    */
   export interface _RouteFileInfoMap {
-    '../../../../../resources/js/Pages/pages/apps/email/index.vue': {
+    '../..//resources/js/Pages/pages/apps/email/index.vue': {
       routes:
         | 'apps-email-filter'
         | 'apps-email-label'

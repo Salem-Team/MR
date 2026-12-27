@@ -13,6 +13,9 @@ use App\Models\Contract;
 use App\Models\Project;
 use App\Models\ProjectAttachment;
 use App\Models\User;
+use App\Models\StockMovement;
+use App\Models\Warehouse;
+use App\Services\Finance\InventoryPostingService;
 use App\Services\ClientService;
 use App\Services\NotificationService;
 use App\Services\ProjectChatAuthorizationService;
@@ -425,6 +428,33 @@ class ProjectController extends Controller
         ]);
     }
 
+    /** خامات المشروع: المنصرف ومرتجعه (بالتكلفة لمن يرى التكلفة الفعلية)، ووارد مخازنه. */
+    private function projectMaterials(Project $project, \App\Models\User $user): array
+    {
+        $movements = StockMovement::with('item:id,name,unit,purchase_price')->notReversed()->latest('movement_date')->latest('id');
+        $issued = (clone $movements)->issuedToProjects([$project->id])->get();
+        $data = ['incoming' => (clone $movements)->incomingTo(Warehouse::withTrashed()->where('project_id', $project->id)->pluck('id'))->get()
+            ->map(fn (StockMovement $m) => $m->materialRow())];
+
+        // نفس شرط «الفعلي» في تكاليف المشاريع
+        if ($user->isMoneyBlind() || ! $user->can('finance.expenses.view')) {
+            return $data + ['materials' => $issued->map(fn (StockMovement $m) => $m->materialRow())];
+        }
+
+        // بسعر الشراء الحالي كما في قيد الصرف؛ المرتجع (كمية موجبة) يُطرح
+        $posting = app(InventoryPostingService::class);
+        $rows = $issued->map(function (StockMovement $m) use ($posting) {
+            $priced = (float) $m->item?->purchase_price > 0;
+
+            return $m->materialRow() + [
+                'unit_cost' => $priced ? (float) $m->item->purchase_price : null,
+                'cost' => $priced ? ($m->quantity > 0 ? -1 : 1) * $posting->value($m->item, $m->quantity) : null,
+            ];
+        });
+
+        return $data + ['materials' => $rows, 'materialsCost' => ['total' => round($rows->sum('cost'), 2), 'unpriced' => $rows->whereNull('cost')->count()]];
+    }
+
     public function show(Request $request, Project $project): InertiaResponse
     {
         $this->authorize('work.projects.view');
@@ -530,6 +560,7 @@ class ProjectController extends Controller
             'contract' => $contract ? $this->contractPayload($contract, $user) : null,
             // أسعار المقايسة لا تُرسل أصلاً لمن لا يملك عرضها
             ...($isContractProject && $user->canBoq('view') ? ['projectBoq' => $this->boqPayload($project, $user)] : []),
+            ...($user->can('warehouses.movements.view') ? $this->projectMaterials($project, $user) : []),
             'taskStats' => $taskStats,
             'project_form' => $request->filled('edit') && $user->role !== 'client' && $user->can('work.projects.edit')
                 ? $this->formPayload($request, $project)

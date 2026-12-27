@@ -23,7 +23,7 @@ const props = defineProps<{
     invoice: { id: number; invoice_number: string; total: number; currency: string } | null
   }
 }>()
-const { showAlert } = useDialog()
+const { showAlert, showConfirm } = useDialog()
 
 function formatCurrency(amount: number, currency: string = 'EGP') {
   return new Intl.NumberFormat('ar-SA', {
@@ -52,6 +52,15 @@ function printCreditNote() {
   openExportInNewTab(`/finance/credit-notes/${props.creditNote.id}/export`, {
     format: 'print',
     autoprint: 1,
+  })
+}
+
+async function applyNote() {
+  if (!await showConfirm('اعتماد الإشعار وتطبيقه؟ سيتم إنشاء القيد المحاسبي ولن يمكن تعديله بعدها.'))
+    return
+  router.post(`/finance/credit-notes/${props.creditNote.id}/apply`, {}, {
+    preserveScroll: true,
+    onError: errors => showAlert(Object.values(errors).join(' '), 'error'),
   })
 }
 
@@ -101,6 +110,14 @@ function notifyClient() {
             <VBtn color="info" variant="tonal" @click="notifyClient">
               <VIcon icon="tabler-bell-ringing" start />
               إشعار العميل
+            </VBtn>
+            <VBtn
+              v-if="['pending', 'approved'].includes(creditNote.status)"
+              color="success"
+              @click="applyNote"
+            >
+              <VIcon icon="tabler-check" start />
+              اعتماد وتطبيق
             </VBtn>
             <VBtn
               v-if="['draft', 'pending'].includes(creditNote.status)"

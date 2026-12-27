@@ -45,7 +45,7 @@ injectSkinClasses()
 // المستثنى (Assets/Inventory/Warehouses) يستخدم FormDialogShell أصلاً.
 const page = usePage()
 const isFormPage = computed(() =>
-  /\/(Create|Edit|CreateCorrectionRequest)$/.test(page.component)
+  /\/(Create|Edit|Form|CreateCorrectionRequest)$/.test(page.component)
   && !/^(Assets|Inventory|Warehouses)\//.test(page.component))
 
 const closeForm = () => window.history.length > 1 ? window.history.back() : router.visit('/dashboard')

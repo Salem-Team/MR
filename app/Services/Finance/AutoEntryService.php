@@ -117,8 +117,9 @@ class AutoEntryService
         }
 
         LedgerGuard::run(fn () => \DB::transaction(function () use ($salary) {
-            $entry = $this->journalEntryService->createFromPayroll($salary);
-            $this->journalEntryService->postEntry($entry, auth()->id() ?? $salary->created_by ?? 1);
+            if ($entry = $this->journalEntryService->createFromPayroll($salary)) {
+                $this->journalEntryService->postEntry($entry, auth()->id() ?? $salary->created_by ?? 1);
+            }
         }), $salary->tenant_id);
     }
 

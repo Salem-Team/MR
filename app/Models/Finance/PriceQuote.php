@@ -71,6 +71,7 @@ class PriceQuote extends Model
                 $quote->created_by = auth()->id();
             }
         });
+        static::created(fn (PriceQuote $quote) => rescue(fn () => \App\Models\Deal::linkOpen($quote)));
     }
 
     public static function generateQuoteNumber(): string

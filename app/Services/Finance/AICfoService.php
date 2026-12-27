@@ -80,11 +80,12 @@ class AICfoService
         // Outstanding: unpaid invoice amounts
         $outstandingInvoices = Invoice::whereIn('status', ['sent', 'partially_paid', 'overdue'])
             ->withSum('payments as paid_total', 'amount')
+            ->withCredited()
             ->get();
         $outstandingPayments = 0.0;
         foreach ($outstandingInvoices as $inv) {
             $paid = (float) ($inv->paid_total ?? 0);
-            $outstandingPayments += (float) $inv->total - $paid;
+            $outstandingPayments += (float) $inv->total - (float) $inv->credited_total - $paid;
         }
 
         // Employee expense totals (standalone expenses by creator)
@@ -428,8 +429,9 @@ class AICfoService
         $overdueCount = Invoice::where('status', 'overdue')->count();
         $overdueAmount = (float) Invoice::where('status', 'overdue')
             ->withSum('payments as paid_total', 'amount')
+            ->withCredited()
             ->get()
-            ->sum(fn ($i) => (float) $i->total - (float) ($i->paid_total ?? 0));
+            ->sum(fn ($i) => (float) $i->total - (float) $i->credited_total - (float) ($i->paid_total ?? 0));
         if ($overdueCount > 0) {
             $alerts[] = [
                 'code' => 'unpaid_invoices',

@@ -67,7 +67,8 @@ class PriorityCrudWebTest extends TestCase
 
         $project = Project::where('name', 'مشروع اختبار')->first();
         $this->get(route('work.projects.show', $project), $this->inertiaHeaders())->assertSuccessful();
-        $this->get(route('work.projects.edit', $project), $this->inertiaHeaders())->assertSuccessful();
+        $this->get(route('work.projects.edit', $project), $this->inertiaHeaders())
+            ->assertRedirect(route('work.projects.show', ['project' => $project, 'edit' => 1]));
 
         $this->put(route('work.projects.update', $project), [
             'name' => 'مشروع محدث',

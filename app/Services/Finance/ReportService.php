@@ -3,6 +3,8 @@
 namespace App\Services\Finance;
 
 use App\Models\Client;
+use App\Models\ClientFileInvoice;
+use App\Models\ClientFileInvoicePayment;
 use App\Models\Finance\AccountAnalysis;
 use App\Models\Finance\ChartOfAccount;
 use App\Models\Finance\CreditNote;
@@ -209,6 +211,12 @@ class ReportService
         }
         $revenue = array_filter($revenue, fn ($a) => ! $direct($a));
         $expenses = array_filter($expenses, fn ($a) => ! $direct($a));
+
+        // تقرير الفرع يغطيه سطر جاري الفروع
+        $difference = $this->branchId ? 0.0 : $this->openingBalanceDifference();
+        if (abs($difference) > 0.01) {
+            $equity[] = ['account_code' => '', 'account_name' => 'فرق الأرصدة الافتتاحية', 'net_balance' => $difference, 'statement_impact' => 'balance_sheet'];
+        }
 
         $totalRevenue = collect($revenue)->sum('net_balance');
         $totalExpenses = collect($expenses)->sum('net_balance');
@@ -489,6 +497,7 @@ class ReportService
             // shortcut: الفواتير المسددة بالكامل بعد التاريخ تُستبعد بحالتها؛ حساب تاريخي كامل يحتاج سجل حالات
             ->withSum(['payments as paid_total' => fn ($q) => $q->where('status', 'completed')
                 ->whereDate('payment_date', '<=', $date)], 'amount')
+            ->withCredited($date)
             ->toBase()->get();
         $day = strtotime($date->toDateString().' UTC');
 
@@ -502,7 +511,8 @@ class ReportService
 
         foreach ($invoices as $invoice) {
             $paid = (float) ($invoice->paid_total ?? 0);
-            $remaining = (float) $invoice->total - $paid;
+            $credited = (float) ($invoice->credited_total ?? 0);
+            $remaining = round((float) $invoice->total - $credited - $paid, 2);
 
             if ($remaining <= 0) {
                 continue;
@@ -525,6 +535,7 @@ class ReportService
                 'invoice_date' => substr((string) $invoice->invoice_date, 0, 10),
                 'due_date' => $due,
                 'total' => $invoice->total,
+                'credited' => $credited,
                 'paid' => $paid,
                 'remaining' => $remaining,
                 'days_past_due' => $daysPastDue,
@@ -567,7 +578,7 @@ class ReportService
 
         // فواتير العميل حتى نهاية الفترة (استبعاد الملغاة)
         $invoices = Invoice::where('client_id', $clientId)
-            ->where('status', '!=', 'cancelled')
+            ->whereNotIn('status', ['cancelled', 'draft'])
             ->where('invoice_date', '<=', $endDate)
             ->orderBy('invoice_date')
             ->orderBy('id')
@@ -594,8 +605,27 @@ class ReportService
             ->orderBy('id')
             ->get();
 
+        // رسوم يحمّلها workflowCharges على العميل: دفعتها لا يقابلها مدين ثانٍ
+        $workflow = app(\App\Services\ClientWorkflowService::class);
+        $charged = array_filter([
+            'visit-fee-'.$workflow->visitFeeRow($client)?->id,
+            'price-3d-'.$workflow->price3dRow($client)?->id,
+        ]);
+
         foreach ($payments as $pay) {
             $date = $pay->payment_date?->toDateString() ?? $pay->created_at->toDateString();
+            // دفعة بلا فاتورة (معاينة، عرض 3D) إيراد مباشر: يقابلها مدين حتى لا يظهر العميل دائناً
+            if (! $pay->invoice_id && ! $pay->is_advance && ! in_array($pay->idempotency_key, $charged, true)) {
+                $transactions[] = [
+                    'date' => $date,
+                    'type' => 'invoice',
+                    'reference' => $pay->payment_number,
+                    'description' => $pay->description ?: 'خدمة محصلة بدون فاتورة',
+                    'debit' => (float) $pay->amount,
+                    'credit' => 0.0,
+                    'balance' => null,
+                ];
+            }
             $transactions[] = [
                 'date' => $date,
                 'type' => 'payment',
@@ -607,6 +637,30 @@ class ReportService
             ];
         }
 
+        // أتعاب ملفات العميل ودفعاتها (جدول مستقل عن فواتير المالية)
+        $ofClient = fn ($q) => $q->where('client_id', $clientId);
+        foreach (ClientFileInvoice::whereHas('clientFile', $ofClient)->whereNotIn('status', ['cancelled', 'draft'])->get() as $inv) {
+            $transactions[] = [
+                'date' => ($inv->invoice_date ?? $inv->created_at)->toDateString(),
+                'type' => 'invoice',
+                'reference' => $inv->invoice_number,
+                'description' => 'فاتورة ملف العميل رقم '.$inv->invoice_number,
+                'debit' => (float) $inv->total_amount,
+                'credit' => 0.0,
+                'balance' => null,
+            ];
+        }
+        foreach (ClientFileInvoicePayment::whereHas('clientFile', $ofClient)->get() as $pay) {
+            $transactions[] = [
+                'date' => ($pay->payment_date ?? $pay->created_at)->toDateString(),
+                'type' => 'payment',
+                'reference' => $pay->payment_number,
+                'description' => 'مدفوعة رقم '.$pay->payment_number.' - ملف العميل',
+                'debit' => 0.0,
+                'credit' => (float) $pay->amount,
+                'balance' => null,
+            ];
+        }
         array_push($transactions, ...$this->workflowCharges($client, $endDate));
 
         // إشعارات ائتمان المعتمدة أو المطبقة
@@ -930,6 +984,40 @@ class ReportService
 
     private const PROFITABILITY_METHODOLOGY = 'الربحية = المحصّل فعلياً من العميل في الفترة (دفعات كاملة وجزئية ودفعات فواتير ملفات العملاء) − (مصاريف المشروع المعتمدة/المدفوعة + مصروفات العهد + المرتبات + المواد والتكاليف الأخرى المرحّلة على مركز تكلفة المشروع + ضريبة ورسوم الفواتير). الهامش = الربح ÷ صافي الإيراد التشغيلي (قبل الضريبة). «الموازنة» و«فعليها» لمركز تكلفة المشروع عن مدة الموازنة نفسها.';
 
+    /** مصروفات جدول المصروفات لكل مشروع: بمشروعها، وإلا بمشروع مركز تكلفتها (مرة واحدة). */
+    private function projectDirectExpenses(Carbon $startDate, Carbon $endDate, ?int $projectId): \Illuminate\Support\Collection
+    {
+        $project = 'COALESCE(expenses.project_id, (SELECT cc.project_id FROM cost_centers cc WHERE cc.id = expenses.cost_center_id))';
+
+        return Expense::query()
+            ->whereRaw("{$project} IS NOT NULL")
+            ->whereBetween('expense_date', [$startDate->toDateString(), $endDate->copy()->endOfDay()->toDateTimeString()])
+            ->whereIn('status', ['approved', 'paid'])
+            ->when($projectId, fn ($q) => $q->whereRaw("{$project} = ?", [$projectId]))
+            ->groupByRaw($project)
+            ->selectRaw("{$project} as project_id, SUM(amount) as expenses")
+            ->toBase()
+            ->get()
+            ->keyBy('project_id');
+    }
+
+    /**
+     * التكلفة الفعلية الكلية لكل مشروع (نفس حساب تقرير الربحية): المصروفات + المرحّل على مركز التكلفة
+     * (مواد مصروفة صافي المرتجع، عهد، مرتبات).
+     *
+     * @return \Illuminate\Support\Collection<int, float>
+     */
+    public function projectCostTotals(): \Illuminate\Support\Collection
+    {
+        [$from, $to] = [Carbon::create(1900, 1, 1), Carbon::create(9999, 12, 31)];
+        $direct = $this->projectDirectExpenses($from, $to, null);
+        $ledger = $this->projectLedgerCosts($from, $to, null);
+
+        return $direct->keys()->merge($ledger->keys())->unique()->mapWithKeys(fn ($id) => [
+            $id => round((float) ($direct->get($id)->expenses ?? 0) + (float) ($ledger->get($id)->total ?? 0), 2),
+        ]);
+    }
+
     /**
      * تكاليف المشاريع المرحّلة على مراكز تكلفتها: عهد ومرتبات ومواد وغيرها.
      * قيود جدول المصروفات مستبعدة لأنها محسوبة من الجدول نفسه.
@@ -1008,13 +1096,14 @@ class ReportService
         $invoices = Invoice::query()
             ->whereNotNull('project_id')->where('status', 'paid')
             ->whereDate('invoice_date', '>=', $from)->whereDate('invoice_date', '<=', $to)
+            ->withCredited()
             ->get();
         $covered = \App\Models\Finance\Payment::query()->where('status', 'completed')
             ->whereIn('invoice_id', $invoices->pluck('id'))
             ->groupBy('invoice_id')->selectRaw('invoice_id, SUM(amount) as paid')
             ->pluck('paid', 'invoice_id');
         foreach ($invoices as $invoice) {
-            $rest = round((float) $invoice->total - (float) ($covered[$invoice->id] ?? 0), 2);
+            $rest = round((float) $invoice->total - (float) $invoice->credited_total - (float) ($covered[$invoice->id] ?? 0), 2);
             if ($rest > 0) {
                 $rows->push([
                     'project_id' => $invoice->project_id,
@@ -1069,15 +1158,7 @@ class ReportService
 
         $invoiceStats = $this->projectCollections($startDate, $endDate, $projectId);
 
-        $expenseStats = Expense::query()
-            ->whereNotNull('project_id')
-            ->whereBetween('expense_date', [$startDate->toDateString(), $endDate->copy()->endOfDay()->toDateTimeString()])
-            ->whereIn('status', ['approved', 'paid'])
-            ->when($projectId, fn ($q) => $q->where('project_id', $projectId))
-            ->groupBy('project_id')
-            ->selectRaw('project_id, SUM(amount) as expenses')
-            ->get()
-            ->keyBy('project_id');
+        $expenseStats = $this->projectDirectExpenses($startDate, $endDate, $projectId);
         $ledgerCosts = $this->projectLedgerCosts($startDate, $endDate, $projectId);
 
         $activeProjectIds = $invoiceStats->keys()
@@ -1274,6 +1355,13 @@ class ReportService
         }
 
         return $result;
+    }
+
+    /** صافي الأرصدة الافتتاحية (مدين − دائن) للحسابات النشطة: ما ينقصه طرف مقابل. */
+    protected function openingBalanceDifference(): float
+    {
+        return round((float) $this->activeAccounts()
+            ->sum(fn ($a) => ($a->normal_balance === 'Debit' ? 1 : -1) * (float) $a->opening_balance), 2);
     }
 
     /** بنود القيود المرحّلة بين تاريخين (الاسم المختصر l)، بمستأجر المستخدم. */

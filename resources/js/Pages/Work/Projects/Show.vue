@@ -2,6 +2,7 @@
 import { Head, Link, router, useForm, usePage } from '@inertiajs/vue3'
 import { computed, ref, watch } from 'vue'
 import { formatDate } from '@/utils/date'
+import { formatMoney } from '@/components/finance/overviewFormat'
 import FormDialogShell from '@/components/FormDialogShell.vue'
 import ProjectFormDialog from '@/components/work/ProjectFormDialog.vue'
 import ProjectChatPanel from '@/components/work/ProjectChatPanel.vue'
@@ -74,6 +75,9 @@ const props = defineProps<{
   isContractProject?: boolean
   contract?: ProjectContract | null
   projectBoq?: ProjectBoqData
+  materials?: Array<{ id: number; item: string | null; unit: string | null; kind: string; quantity: number; date: string | null; unit_cost?: number | null; cost?: number | null }>
+  materialsCost?: { total: number; unpriced: number }
+  incoming?: Array<{ id: number; item: string | null; unit: string | null; kind: string; quantity: number; date: string | null }>
   project_form?: any
 }>()
 
@@ -113,7 +117,7 @@ function submitAttachment() {
 }
 
 const requestedTab = new URLSearchParams(window.location.search).get('tab') ?? ''
-const availableTabs = ['overview', 'work', ...(props.contract ? ['contract'] : []), ...(props.projectBoq ? ['boq'] : [])]
+const availableTabs = ['overview', 'work', ...(props.contract ? ['contract'] : []), ...(props.projectBoq ? ['boq'] : []), ...(props.materials ? ['materials'] : [])]
 const tab = ref(availableTabs.includes(requestedTab) ? requestedTab : 'overview')
 
 watch(tab, value => {
@@ -267,6 +271,7 @@ const facts = computed<Fact[]>(() => {
       <VTab value="work">المهام والمرفقات</VTab>
       <VTab v-if="contract" value="contract">العقد والمستندات</VTab>
       <VTab v-if="projectBoq" value="boq">المقايسة</VTab>
+      <VTab v-if="materials" value="materials">الخامات المنصرفة</VTab>
     </VTabs>
 
     <VWindow v-model="tab" :touch="false" class="flex-shrink-0">
@@ -660,6 +665,60 @@ const facts = computed<Fact[]>(() => {
 
     <VWindowItem v-if="projectBoq" value="boq">
       <ProjectBoqTab :project-id="project.id" :boq="projectBoq" />
+    </VWindowItem>
+
+    <VWindowItem v-if="materials" value="materials">
+      <VCard>
+        <DsEmptyState v-if="!materials.length" title="لا توجد خامات منصرفة على هذا المشروع" />
+        <VTable v-else v-mobile-cards hover>
+          <thead>
+            <tr>
+              <th>الصنف</th>
+              <th>الوحدة</th>
+              <th>النوع</th>
+              <th>الكمية</th>
+              <th>التاريخ</th>
+              <th v-if="materialsCost">سعر الوحدة</th>
+              <th v-if="materialsCost">التكلفة</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr v-for="m in materials" :key="m.id">
+              <td>{{ m.item ?? '—' }}</td>
+              <td>{{ m.unit ?? '—' }}</td>
+              <td>{{ m.kind }}</td>
+              <td>{{ m.quantity }}</td>
+              <td>{{ m.date ? formatDate(m.date) : '—' }}</td>
+              <td v-if="materialsCost">{{ m.unit_cost == null ? 'بدون سعر' : formatMoney(m.unit_cost) }}</td>
+              <td v-if="materialsCost">{{ m.cost == null ? 'بدون سعر' : formatMoney(m.cost) }}</td>
+            </tr>
+          </tbody>
+        </VTable>
+        <VCardText v-if="materialsCost && materials.length">
+          <strong>صافي تكلفة الخامات: {{ formatMoney(materialsCost.total) }}</strong>
+          <span v-if="materialsCost.unpriced" class="text-warning"> — {{ materialsCost.unpriced }} سطر بدون سعر غير محسوب</span>
+        </VCardText>
+      </VCard>
+
+      <VCard class="mt-4">
+        <VCardTitle>وارد مخازن المشروع</VCardTitle>
+        <VCardSubtitle>لا يدخل في التكلفة؛ التكلفة من المنصرف فقط</VCardSubtitle>
+        <DsEmptyState v-if="!incoming?.length" title="لا يوجد وارد على مخازن مربوطة بهذا المشروع" />
+        <VTable v-else v-mobile-cards hover>
+          <thead>
+            <tr><th>الصنف</th><th>الوحدة</th><th>النوع</th><th>الكمية</th><th>التاريخ</th></tr>
+          </thead>
+          <tbody>
+            <tr v-for="m in incoming" :key="m.id">
+              <td>{{ m.item ?? '—' }}</td>
+              <td>{{ m.unit ?? '—' }}</td>
+              <td>{{ m.kind }}</td>
+              <td>{{ m.quantity }}</td>
+              <td>{{ m.date ? formatDate(m.date) : '—' }}</td>
+            </tr>
+          </tbody>
+        </VTable>
+      </VCard>
     </VWindowItem>
     </VWindow>
   </div>

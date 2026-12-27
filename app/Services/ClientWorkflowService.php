@@ -295,6 +295,42 @@ class ClientWorkflowService
         });
     }
 
+    /** عقد سارٍ = العرض قُبل: نتخطى مراحل العرض إلى الخامات (المكتب الفني) ويبقى رسم 3D غير المستلم في طابور المحاسب. */
+    public function advanceToContract(Client $c, ?User $by = null): void
+    {
+        DB::transaction(function () use ($c, $by) {
+            $this->lockClient($c);
+            $fresh = Client::query()->withoutGlobalScopes()->findOrFail($c->id);
+            if ($fresh->status === Client::STATUS_PROSPECT) {
+                $fresh->update(['status' => Client::STATUS_ACTIVE]);
+            }
+            $open = $this->lockOpen($c);
+            $all = WorkflowStage::allFor($c->tenant_id);
+            $order = array_keys($all);
+            $from = $open ? array_search($open->stage, $order, true) : false;
+            $materials = array_search('materials', $order, true);
+            if ($from === false || $materials === false || ($from >= $materials && $open->stage !== 'offer')) {
+                return;
+            }
+            $open->update(['completed_at' => now()]);
+            $this->log($c, $by, 'تخطى مرحلة «'.self::logLabel($c->tenant_id, $open->stage).'» لأن العقد أصبح سارياً');
+
+            $fee = $this->price3dRow($c)?->refresh();
+            if ($fee && empty($fee->meta['paid_at'])) {
+                $fee->update(['meta' => [...$fee->meta, 'reopened_at' => now()->toIso8601String()]]);
+            }
+
+            foreach (array_slice($all, $open->stage === 'offer' ? $from + 1 : $materials) as $key => $info) {
+                if ($info['active']) {
+                    $this->open($c, $key, $by);
+
+                    return;
+                }
+            }
+            $open->update(['meta' => [...($open->meta ?? []), 'finished' => true]]);
+        });
+    }
+
     public function closeOpen(Client $c, ?User $by = null, ?string $reason = null): void
     {
         DB::transaction(function () use ($c, $by, $reason) {
@@ -458,6 +494,7 @@ class ClientWorkflowService
             $payment = $this->receiveCash($c, $meta['price_amount'], 'عرض سعر 3D', 'price-3d-'.$row->id, $by);
             // المحاسب الذي استلم المبلغ هو الذي ينهي المرحلة
             $holder = $by->hasRole('accountant') && ! $by->isSuperAdmin() ? $by->id : $row->user_id;
+            unset($meta['reopened_at']);
             $row->update(['user_id' => $holder, 'meta' => [...$meta, 'paid_at' => now()->toIso8601String(), 'paid_by' => $by->id, 'payment_id' => $payment->id]]);
             $this->log($c, $by, 'أكد استلام مبلغ عرض سعر 3D');
         });
@@ -560,6 +597,27 @@ class ClientWorkflowService
         return ! $u->isMoneyBlind() && ($u->hasRole('accountant') || $u->isSuperAdminOrAdmin() || $u->can('finance.payments.create'));
     }
 
+    /**
+     * دفعة رسوم أُلغيت أو حُذفت: تُفتح مرحلة التأكيد من جديد (تظهر في طابور المحاسب)
+     * ويتحرر مفتاح منع التكرار لدفعة بديلة.
+     */
+    public function reopenFee(Payment $payment): void
+    {
+        if (! preg_match('/^(visit-fee|price-3d)-(\d+)$/', (string) $payment->idempotency_key, $m)) {
+            return;
+        }
+        [$idKey, $done] = $m[1] === 'visit-fee'
+            ? ['fee_payment_id', ['fee_confirmed_at', 'fee_confirmed_by', 'fee_payment_id']]
+            : ['payment_id', ['paid_at', 'paid_by', 'payment_id']];
+        $row = ClientAssignment::query()->withoutGlobalScopes()->whereKey($m[2])->lockForUpdate()->first();
+        if ($row && (int) ($row->meta[$idKey] ?? 0) === (int) $payment->id) {
+            $row->update(['meta' => [...array_diff_key($row->meta, array_flip($done)), 'reopened_at' => now()->toIso8601String()]]);
+        }
+        // تحديث بالاستعلام: saveQuietly هنا يزامن الأصل فيضيع عكس القيد
+        $payment->idempotency_key .= ':void:'.$payment->id;
+        Payment::withTrashed()->withoutGlobalScope('tenant')->whereKey($payment->id)->update(['idempotency_key' => $payment->idempotency_key]);
+    }
+
     /** المحاسب استلم المبلغ: دفعة مكتملة مرة واحدة فقط. $amount هو ما رآه على الشاشة. */
     public function confirmVisitFee(ClientAssignment $assignment, float $amount, User $by): void
     {
@@ -571,13 +629,28 @@ class ClientWorkflowService
             $this->lockClient($c);
             $row = ClientAssignment::query()->whereKey($assignment->id)->lockForUpdate()->firstOrFail();
             $meta = $row->meta ?? [];
-            if (! empty($meta['fee_confirmed_at'])) {
+            // عرض 3D الذي أُلغيت دفعته بعد تجاوز المرحلة يُستلم من نفس الطابور
+            $is3d = $row->stage === 'price3d';
+            if (! empty($meta[$is3d ? 'paid_at' : 'fee_confirmed_at'])) {
+                return;
+            }
+            // بعد إلغاء دفعة يصحح المحاسب المبلغ وهو يستلمه
+            if (! empty($meta['reopened_at']) && $amount > 0) {
+                $meta[$is3d ? 'price_amount' : 'fee_amount'] = $amount;
+            }
+            if ($is3d && ! empty($meta['reopened_at']) && $amount > 0) {
+                unset($meta['reopened_at']);
+                $payment = $this->receiveCash($c, $amount, 'عرض سعر 3D', 'price-3d-'.$row->id, $by);
+                $row->update(['meta' => [...$meta, 'paid_at' => now()->toIso8601String(), 'paid_by' => $by->id, 'payment_id' => $payment->id]]);
+                $this->log($c, $by, 'أكد استلام مبلغ عرض سعر 3D');
+
                 return;
             }
             if ($row->stage !== 'visit' || ! isset($meta['fee_amount']) || round((float) $meta['fee_amount'], 2) !== round($amount, 2)) {
                 throw ValidationException::withMessages(['amount' => 'تغيّر المبلغ المسجل، حدّث الصفحة وراجعه']);
             }
             $payment = $this->receiveCash($c, $meta['fee_amount'], 'رسوم معاينة', 'visit-fee-'.$row->id, $by);
+            unset($meta['reopened_at']);
             $row->update(['meta' => [...$meta, 'fee_confirmed_at' => now()->toIso8601String(), 'fee_confirmed_by' => $by->id, 'fee_payment_id' => $payment->id]]);
             $this->log($c, $by, 'أكد استلام رسوم المعاينة');
         });

@@ -14,9 +14,11 @@ class CostCenter extends Model
 {
     use BelongsToTenant;
 
-    protected $fillable = ['tenant_id', 'code', 'name', 'project_id', 'branch_id', 'is_active'];
+    protected $fillable = ['tenant_id', 'code', 'name', 'project_id', 'branch_id', 'is_active', 'sub_statements', 'expense_types', 'spend_parties'];
 
-    protected $casts = ['is_active' => 'boolean'];
+    public const LISTS = ['sub_statements', 'expense_types', 'spend_parties'];
+
+    protected $casts = ['is_active' => 'boolean', 'sub_statements' => 'array', 'expense_types' => 'array', 'spend_parties' => 'array'];
 
     protected static function booted(): void
     {

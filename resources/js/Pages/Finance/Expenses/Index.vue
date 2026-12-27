@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { expenseCategoryLabel } from '@/utils/financeLabels'
 import CrmPagination from '@/components/crm/CrmPagination.vue'
 import { useBreakpoints } from '@vueuse/core'
 import { computed, ref, watch } from 'vue'
@@ -52,7 +53,7 @@ const statsSafe = computed(() => ({
   rejected: props.stats?.rejected ?? 0,
 }))
 
-const categorySelectItems = computed(() => (props.categories ?? []).map(c => ({ title: c, value: c })))
+const categorySelectItems = computed(() => (props.categories ?? []).map(c => ({ title: expenseCategoryLabel(c), value: c })))
 
 const headers = [
   { title: 'رقم المصروف', key: 'expense_number', sortable: true },
@@ -435,7 +436,7 @@ const filterChips = computed(() => [
                       </VChip>
                     </div>
                     <div class="text-caption text-medium-emphasis mb-1">
-                      {{ item.category || '—' }}
+                      {{ expenseCategoryLabel(item.category) }}
                     </div>
                     <p
                       v-if="item.description"
@@ -552,6 +553,10 @@ const filterChips = computed(() => [
                 <span class="font-weight-medium">
                   {{ formatCurrency(item.amount, item.currency) }}
                 </span>
+              </template>
+
+              <template #item.category="{ item }">
+                {{ expenseCategoryLabel(item.category) }}
               </template>
 
               <template #item.status="{ item }">

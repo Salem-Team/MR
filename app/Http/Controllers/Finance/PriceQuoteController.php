@@ -74,6 +74,7 @@ class PriceQuoteController extends Controller
         return Inertia::render('Finance/PriceQuotes/Create', [
             'clients' => $clients,
             'defaultColumns' => PriceQuoteCalculationService::defaultColumns(),
+            'boqPrefill' => $this->boqPrefill(),
             'defaultTaxRate' => (float) \App\Models\ModuleSetting::get('estimation.default_tax_rate', 0),
             'defaultTaxMode' => (string) \App\Models\ModuleSetting::get('estimation.tax_mode', 'document'),
             'canOffer3d' => (bool) auth()->user()?->canOffer3d(),
@@ -84,6 +85,36 @@ class PriceQuoteController extends Controller
                 ->put('closing', $this->defaultClosing())
                 ->all(),
         ]);
+    }
+
+    /**
+     * بنود مقايسة العميل (مع الإدارية والخصم والضريبة) لعرض سعر جديد، حتى يطابق إجماليه إجمالي المقايسة.
+     *
+     * @return array{rows: list<array{description: string, unit: string, qty: float, price: float}>, vat: float}|null
+     */
+    private function boqPrefill(): ?array
+    {
+        // amount = رسم عرض 3D المتفق عليه، ليس من المقايسة
+        if (! request('client_id') || request('amount')) {
+            return null;
+        }
+        $boq = Client::forFinanceContext()->find((int) request('client_id'))?->boq()->with('items')->first();
+        if (! $boq || $boq->items->isEmpty()) {
+            return null;
+        }
+        $row = fn (string $description, ?string $unit, float $qty, float $price) => compact('description', 'qty', 'price') + ['unit' => (string) $unit];
+        $totals = $boq->totals();
+        $vat = (float) $boq->vat_pct;
+        $rows = $boq->items->map(fn ($i) => $row((string) $i->description, $i->unit, (float) $i->qty, (float) $i->unit_price))->values()->all();
+        if ($totals['admin'] > 0) {
+            $rows[] = $row('مصاريف إدارية '.(float) $boq->admin_pct.'%', '', 1, $totals['admin']);
+        }
+        if ($totals['discount'] > 0) {
+            // المقايسة تخصم بعد الضريبة، والعرض يضيف الضريبة على كل البنود
+            $rows[] = $row('خصم', '', 1, -round($totals['discount'] / (1 + $vat / 100), 2));
+        }
+
+        return ['rows' => $rows, 'vat' => $vat];
     }
 
     public function store(Request $request)
@@ -318,6 +349,12 @@ class PriceQuoteController extends Controller
 
         $client = Client::forFinanceContext()->findOrFail($validated['client_id']);
 
+        // صفحة التعديل ترسل offer بحقول فارغة: العرض العادي لا يصير عقد 3D إلا بمحتوى
+        $offer = $priceQuote->offer;
+        if (auth()->user()?->canOffer3d() && ($offer || array_filter(\Illuminate\Support\Arr::flatten($validated['offer'] ?? [])))) {
+            $offer = $validated['offer'] ?? $offer;
+        }
+
         $priceQuote->update([
             'client_id' => $validated['client_id'],
             'client_name' => $client->name,
@@ -338,7 +375,7 @@ class PriceQuoteController extends Controller
             'expiry_date' => $validated['expiry_date'] ?? null,
             'description' => $validated['description'] ?? null,
             'notes' => $validated['notes'] ?? null,
-            'offer' => auth()->user()?->canOffer3d() ? ($validated['offer'] ?? null) : $priceQuote->offer,
+            'offer' => $offer,
         ]);
 
         return redirect()->route('finance.price-quotes.show', [$priceQuote, ...$request->only('return')])

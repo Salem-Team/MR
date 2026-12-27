@@ -107,8 +107,9 @@ class Project extends Model
         $compute = static function () use ($year, $branchId, $pattern, $perBranch, $prefix): string {
             // Match by code prefix (not created_at year) so the sequence follows the setting
             // even if a row's created_at timezone/year differs from the code year.
+            // بلا أي نطاق (شركة/حذف): قيد تفرّد الكود عام، فالعدّ لازم يرى كل الصفوف
             $query = static::query()
-                ->withTrashed()
+                ->withoutGlobalScopes()
                 ->where('code', 'like', $prefix.$year.'-%');
 
             if ($perBranch) {

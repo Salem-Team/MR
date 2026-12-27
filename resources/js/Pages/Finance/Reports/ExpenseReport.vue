@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { expenseCategoryLabel } from '@/utils/financeLabels'
 import { computed, ref } from 'vue'
 import { Head, router } from '@inertiajs/vue3'
 import { useI18n } from 'vue-i18n'
@@ -397,7 +398,7 @@ const categoryDonutHasData = computed(
                             :key="category.category"
                             class="table-row-hover"
                           >
-                            <td>{{ category.category }}</td>
+                            <td>{{ expenseCategoryLabel(category.category) }}</td>
                             <td>
                               <VChip size="small" variant="tonal" color="secondary">{{ category.count }}</VChip>
                             </td>

@@ -213,6 +213,8 @@ class ContractApiController extends Controller
             return response()->json(null, 204);
         } catch (AuthorizationException $e) {
             return response()->json(['message' => 'Unauthorized'], 403);
+        } catch (\Illuminate\Validation\ValidationException $e) {
+            throw $e;
         } catch (\Throwable $e) {
             Log::channel('single')->error('ContractApiController::destroy failed', ['message' => $e->getMessage()]);
 

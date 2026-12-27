@@ -178,7 +178,7 @@ const filterChips = computed(() => [
 <template>
   <Head title="الفواتير الحكومية" />
 
-  <div class="gov-invoices-page" dir="rtl">
+  <div class="premium-page-container" dir="rtl">
 
     <!-- ─── Header ─────────────────────────────────────────────────── -->
     <AppPageHeader
@@ -416,16 +416,6 @@ const filterChips = computed(() => [
 </template>
 
 <style scoped lang="scss">
-.gov-invoices-page {
-  padding: 12px;
-  @media (min-width: 600px) { padding: 16px; }
-  @media (min-width: 960px) {
-    padding: 20px;
-    max-width: min(1400px, var(--app-content-max-width, 100%));
-    margin-inline: auto;
-  }
-}
-
 .page-header-card {
   border: 1px solid rgba(var(--v-border-color), 0.2);
   border-radius: 14px !important;

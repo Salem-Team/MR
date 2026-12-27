@@ -40,6 +40,32 @@ class Deal extends Model
         'expected_close_date' => 'date',
     ];
 
+    /**
+     * يربط صفقة العميل المفتوحة الوحيدة بعرض السعر/العقد ويقدّم مرحلتها (للأمام فقط).
+     * أكثر من صفقة مفتوحة: لا نخمّن.
+     */
+    public static function linkOpen(PriceQuote|Contract $doc): void
+    {
+        if (! $doc->client_id) {
+            return;
+        }
+        $open = static::withoutGlobalScope('tenant')->where('tenant_id', $doc->tenant_id)->where('client_id', $doc->client_id)
+            ->whereNotIn('stage', ['won', 'lost'])->limit(2)->get();
+        if ($open->count() !== 1) {
+            return;
+        }
+        $deal = $open->first();
+        [$column, $stage] = $doc instanceof PriceQuote
+            ? ['price_quote_id', 'proposal']
+            : ['contract_id', $doc->status === 'active' ? 'won' : 'negotiation'];
+        $deal->{$column} ??= $doc->id;
+        $order = array_keys(self::STAGES);
+        if (array_search($stage, $order, true) > array_search($deal->stage, $order, true)) {
+            $deal->stage = $stage;
+        }
+        $deal->save();
+    }
+
     public function client(): BelongsTo
     {
         return $this->belongsTo(Client::class);

@@ -25,7 +25,7 @@ class ChartOfAccountController extends Controller
             ->orderBy('account_code');
 
         // Search functionality
-        if ($request->has('search') && $request->search !== '') {
+        if ($request->filled('search')) {
             $search = $request->search;
             $query->where(function ($q) use ($search) {
                 $q->where('account_name', 'like', "%{$search}%")
@@ -35,13 +35,17 @@ class ChartOfAccountController extends Controller
         }
 
         // Filter by account type
-        if ($request->has('account_type') && $request->account_type !== '') {
+        if ($request->filled('account_type')) {
             $query->where('account_type', $request->account_type);
         }
 
         // Filter by status
-        if ($request->has('status') && $request->status !== '') {
+        if ($request->filled('status')) {
             $query->where('is_active', $request->status === 'active');
+        }
+
+        if (in_array($request->sort, ['account_name', 'account_type', 'is_active', 'opening_balance', 'current_balance'], true) || ($request->sort === 'account_code' && $request->direction === 'desc')) {
+            $query->reorder($request->sort, $request->direction === 'desc' ? 'desc' : 'asc')->orderBy('account_code');
         }
 
         $accounts = $query->paginate($this->perPage($request, 15))->withQueryString();
@@ -134,7 +138,10 @@ class ChartOfAccountController extends Controller
 
         $account = ChartOfAccount::create($validated);
 
-        return redirect()->route('finance.chart-of-accounts.index')
+        // القائمة مرتبة بالرمز ومقسمة صفحات: نفتح الصفحة التي فيها الحساب الجديد
+        $before = ChartOfAccount::where('account_code', '<', $account->account_code)->count();
+
+        return redirect()->route('finance.chart-of-accounts.index', ['page' => intdiv($before, 15) + 1])
             ->with('success', 'تم إنشاء الحساب بنجاح');
     }
 

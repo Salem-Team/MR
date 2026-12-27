@@ -224,6 +224,7 @@ class GovernmentInvoiceController extends Controller
 
     public function update(Request $request, GovernmentInvoice $governmentInvoice)
     {
+        $this->authorize('finance.government_invoices.edit');
         if (! in_array($governmentInvoice->status, ['draft', 'submitted'], true)) {
             return redirect()->route('finance.government-invoices.show', $governmentInvoice)
                 ->with('error', 'لا يمكن تعديل فاتورة موافق عليها أو مرفوضة أو مدفوعة.');

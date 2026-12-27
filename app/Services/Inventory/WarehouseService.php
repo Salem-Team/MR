@@ -41,7 +41,7 @@ class WarehouseService
     /**
      * Remove quantity from an item (stock out). Fails if insufficient stock.
      */
-    public function removeStock(InventoryItem $item, int $quantity, ?int $warehouseId = null, string $notes = '', ?int $clientId = null): StockMovement
+    public function removeStock(InventoryItem $item, int $quantity, ?int $warehouseId = null, string $notes = '', ?int $clientId = null, ?int $projectId = null): StockMovement
     {
         if ($quantity <= 0) {
             throw new \InvalidArgumentException('الكمية يجب أن تكون أكبر من صفر');
@@ -50,7 +50,7 @@ class WarehouseService
             throw new \InvalidArgumentException('الكمية المتاحة غير كافية. المتاح: '.$item->quantity);
         }
 
-        return DB::transaction(function () use ($item, $quantity, $warehouseId, $notes, $clientId) {
+        return DB::transaction(function () use ($item, $quantity, $warehouseId, $notes, $clientId, $projectId) {
             $previous = $item->quantity;
             $item->decrement('quantity', $quantity);
             $item->refresh();
@@ -59,6 +59,7 @@ class WarehouseService
                 'warehouse_id' => $warehouseId ?? $item->warehouse_id,
                 'item_id' => $item->id,
                 'client_id' => $clientId,
+                'project_id' => $projectId,
                 'type' => StockMovement::TYPE_OUT,
                 'quantity' => -$quantity,
                 'previous_quantity' => $previous,

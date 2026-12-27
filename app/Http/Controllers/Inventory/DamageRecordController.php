@@ -19,7 +19,7 @@ class DamageRecordController extends Controller
 
     public function index(Request $request): InertiaResponse
     {
-        $query = DamageRecord::with(['item:id,name,category,quantity', 'warehouse:id,name', 'user:id,name', 'approvedByUser:id,name'])
+        $query = DamageRecord::with(['item:id,name,category,quantity', 'warehouse:id,name', 'project:id,name', 'user:id,name', 'approvedByUser:id,name'])
             ->orderByDesc('created_at');
 
         if ($request->filled('item_id')) {
@@ -40,6 +40,7 @@ class DamageRecordController extends Controller
                 'reason' => $r->reason,
                 'reason_label' => DamageRecord::reasonLabels()[$r->reason] ?? $r->reason,
                 'notes' => $r->notes,
+                'project' => $r->project?->name,
                 'requires_approval' => $r->requires_approval,
                 'approved_at' => $r->approved_at?->format('Y-m-d H:i'),
                 'created_at' => $r->created_at?->format('Y-m-d H:i'),
@@ -59,12 +60,15 @@ class DamageRecordController extends Controller
     public function create(Request $request): InertiaResponse
     {
         $items = InventoryItem::where('quantity', '>', 0)->orderBy('name')->get(['id', 'name', 'category', 'quantity', 'reserved_quantity', 'warehouse_id']);
+        $items->load('warehouse:id,name');
         $warehouses = Cache::remember('warehouses_active_list', 300, fn () => \App\Models\Warehouse::active()->orderBy('name')->get(['id', 'name', 'code']));
 
         return Inertia::render('Warehouses/DamageRecordCreate', [
             'items' => $items,
             'warehouses' => $warehouses,
             'reasonLabels' => DamageRecord::reasonLabels(),
+            'projects' => StockMovementController::accessibleProjects($request->user())->whereNotNull('client_id')->with('client:id,name,company')->orderBy('name')->get(['id', 'name', 'client_id'])
+                ->map(fn ($p) => ['id' => $p->id, 'name' => $p->name, 'client' => $p->client?->company ?: $p->client?->name]),
             'selectedItemId' => $request->input('item_id'),
         ]);
     }
@@ -78,7 +82,9 @@ class DamageRecordController extends Controller
             'notes' => 'nullable|string',
             'warehouse_id' => 'nullable|exists:warehouses,id,deleted_at,NULL',
             'requires_approval' => 'boolean',
-        ]);
+            'responsible' => 'nullable|in:store,client',
+            'project_id' => ['exclude_unless:responsible,client', 'required', 'integer', fn ($a, $v, $fail) => StockMovementController::accessibleProjects($request->user())->whereNotNull('client_id')->whereKey($v)->exists() ?: $fail('المشروع غير متاح.')],
+        ], ['project_id.required' => 'اختر مشروع العميل المسؤول عن التلف.']);
 
         $item = InventoryItem::findOrFail($validated['item_id']);
         try {
@@ -88,7 +94,8 @@ class DamageRecordController extends Controller
                 $validated['reason'],
                 $validated['notes'] ?? null,
                 $validated['warehouse_id'] ?? null,
-                $request->boolean('requires_approval')
+                $request->boolean('requires_approval'),
+                isset($validated['project_id']) ? (int) $validated['project_id'] : null
             );
         } catch (\InvalidArgumentException $e) {
             return back()->withErrors(['error' => $e->getMessage()])->withInput();

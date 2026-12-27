@@ -16,6 +16,7 @@ const props = defineProps<{
   eligible: Array<{ id: number; name: string }>
   stockItems: StockOption[]
   warehouses: WarehouseOption[]
+  approved?: Array<{ id: number; name: string; phone: string | null; approved_at: string }>
 }>()
 
 const { hasAnyPermission } = usePermission()
@@ -119,6 +120,20 @@ const save = () => once(done => router.post('/technical-office', form.value, { .
         <VBtn v-if="can('add')" color="primary" prepend-icon="tabler-plus" @click="openDialog">إضافة طلب دراسة</VBtn>
       </DsEmptyState>
     </DsTableCard>
+
+    <VCard v-if="approved?.length" class="mt-4" title="دراسات معتمدة (قابلة للتعديل)">
+      <VTable v-mobile-cards>
+        <thead><tr><th>العميل</th><th>الموبايل</th><th>تاريخ الاعتماد</th><th>الإجراء</th></tr></thead>
+        <tbody>
+          <tr v-for="r in approved" :key="r.id">
+            <td class="font-weight-medium">{{ r.name }}</td>
+            <td><span dir="ltr">{{ r.phone || '—' }}</span></td>
+            <td class="text-no-wrap">{{ r.approved_at }}</td>
+            <td><VBtn size="small" variant="outlined" color="primary" prepend-icon="tabler-edit" @click="router.visit(`/technical-office/${r.id}`)">تعديل الدراسة</VBtn></td>
+          </tr>
+        </tbody>
+      </VTable>
+    </VCard>
 
     <VDialog v-model="dialog" max-width="520">
       <VCard title="إضافة طلب دراسة">

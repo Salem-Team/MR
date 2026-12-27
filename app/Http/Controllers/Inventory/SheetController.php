@@ -304,7 +304,7 @@ class SheetController extends Controller
             $this->mustBeOne($items, 'العنصر غير موجود', 'أكثر من صنف بهذا الاسم، استخدم الكود أو حدد المخزن');
 
             $movements->record($this->check(
-                ['item_id' => $items->first()->id, 'warehouse_id' => $warehouseId] + $d,
+                StockMovementController::withWarehouseClient(['item_id' => $items->first()->id, 'warehouse_id' => $warehouseId] + $d),
                 StockMovementController::rules(), StockMovementController::MESSAGES,
             ));
         });

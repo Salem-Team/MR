@@ -26,6 +26,9 @@ const props = defineProps<{
     tax_rate: number
     tax_amount: number
     total: number
+    credit_notes: Array<{ number: string; amount: number }>
+    paid: number
+    amount_due: number
     currency: string
     status: string
     status_label: string
@@ -576,19 +579,38 @@ function openPrintView() {
           <VCardText class="pa-6">
             <div class="d-flex justify-space-between mb-4">
               <span class="text-body-1 opacity-70">المجموع قبل الضريبة</span>
-              <span class="text-h6 font-weight-medium">{{ formatCurrency(invoice.subtotal, invoice.currency) }}</span>
+              <span class="text-h6 font-weight-medium text-no-wrap">{{ formatCurrency(invoice.subtotal, invoice.currency) }}</span>
             </div>
             <div class="d-flex justify-space-between mb-4">
               <div class="d-flex flex-column">
                 <span class="text-body-1 opacity-70">ضريبة القيمة المضافة</span>
                 <span class="text-caption text-info">{{ invoice.tax_rate }}%</span>
               </div>
-              <span class="text-h6 font-weight-medium text-info">{{ formatCurrency(invoice.tax_amount, invoice.currency) }}</span>
+              <span class="text-h6 font-weight-medium text-info text-no-wrap">{{ formatCurrency(invoice.tax_amount, invoice.currency) }}</span>
             </div>
             <VDivider class="my-4 dashed-divider" />
-            <div class="d-flex justify-space-between align-center">
+            <template v-if="invoice.credit_notes.length || invoice.paid > 0">
+              <div class="d-flex justify-space-between mb-4">
+                <span class="text-body-1 opacity-70">إجمالي الفاتورة</span>
+                <span class="text-h6 font-weight-medium text-no-wrap">{{ formatCurrency(invoice.total, invoice.currency) }}</span>
+              </div>
+              <div
+                v-for="note in invoice.credit_notes"
+                :key="note.number"
+                class="d-flex justify-space-between mb-4"
+              >
+                <span class="text-body-1 opacity-70">إشعار ائتمان <bdi>{{ note.number }}</bdi></span>
+                <span class="text-h6 font-weight-medium text-no-wrap" dir="ltr">- {{ formatCurrency(note.amount, invoice.currency) }}</span>
+              </div>
+              <div v-if="invoice.paid > 0" class="d-flex justify-space-between mb-4">
+                <span class="text-body-1 opacity-70">المدفوع</span>
+                <span class="text-h6 font-weight-medium text-success text-no-wrap" dir="ltr">- {{ formatCurrency(invoice.paid, invoice.currency) }}</span>
+              </div>
+              <VDivider class="my-4 dashed-divider" />
+            </template>
+            <div class="d-flex flex-wrap ga-2 justify-space-between align-center">
               <span class="text-h5 font-weight-bold">المبلغ المطلوب سداده</span>
-              <span class="text-h4 font-weight-black text-primary">{{ formatCurrency(invoice.total, invoice.currency) }}</span>
+              <span class="text-h4 font-weight-black text-primary text-no-wrap">{{ formatCurrency(invoice.amount_due, invoice.currency) }}</span>
             </div>
           </VCardText>
         </VCard>

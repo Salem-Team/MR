@@ -5,6 +5,7 @@ namespace App\Services\Inventory;
 use App\Models\DamageRecord;
 use App\Models\InventoryItem;
 use App\Models\StockMovement;
+use App\Services\Finance\InventoryPostingService;
 use Illuminate\Support\Facades\DB;
 
 class DamageRecordService
@@ -22,7 +23,8 @@ class DamageRecordService
         string $reason,
         ?string $notes = null,
         ?int $warehouseId = null,
-        bool $requiresApproval = false
+        bool $requiresApproval = false,
+        ?int $projectId = null
     ): DamageRecord {
         if ($quantity <= 0) {
             throw new \InvalidArgumentException('الكمية يجب أن تكون أكبر من صفر');
@@ -35,10 +37,11 @@ class DamageRecordService
             throw new \InvalidArgumentException('سبب غير صالح');
         }
 
-        return DB::transaction(function () use ($item, $quantity, $reason, $notes, $warehouseId, $requiresApproval) {
+        return DB::transaction(function () use ($item, $quantity, $reason, $notes, $warehouseId, $requiresApproval, $projectId) {
             $record = DamageRecord::create([
                 'item_id' => $item->id,
                 'warehouse_id' => $warehouseId ?? $item->warehouse_id,
+                'project_id' => $projectId,
                 'quantity' => $quantity,
                 'reason' => $reason,
                 'notes' => $notes,
@@ -49,19 +52,14 @@ class DamageRecordService
             ]);
 
             if (! $requiresApproval) {
-                $this->warehouseService->removeStock(
+                $movement = $this->warehouseService->removeStock(
                     $item,
                     $quantity,
                     $warehouseId ?? $item->warehouse_id,
                     'تالف/منتهي: '.($notes ?? $reason)
                 );
-                $lastOut = StockMovement::where('item_id', $item->id)
-                    ->where('type', StockMovement::TYPE_OUT)
-                    ->latest('id')
-                    ->first();
-                if ($lastOut) {
-                    $lastOut->update(['reference_type' => DamageRecord::class, 'reference_id' => $record->id]);
-                }
+                $movement->update(['reference_type' => DamageRecord::class, 'reference_id' => $record->id, 'project_id' => $record->project_id]);
+                app(InventoryPostingService::class)->postAdjustment($movement, $item);
             }
 
             return $record;
@@ -86,19 +84,14 @@ class DamageRecordService
             if ($item->quantity < $record->quantity) {
                 throw new \InvalidArgumentException('الكمية المتاحة غير كافية للخصم');
             }
-            $this->warehouseService->removeStock(
+            $movement = $this->warehouseService->removeStock(
                 $item,
                 $record->quantity,
                 $record->warehouse_id,
                 'اعتماد تالف: '.($record->notes ?? $record->reason)
             );
-            $mov = StockMovement::where('item_id', $item->id)
-                ->where('type', StockMovement::TYPE_OUT)
-                ->latest('id')
-                ->first();
-            if ($mov) {
-                $mov->update(['reference_type' => DamageRecord::class, 'reference_id' => $record->id]);
-            }
+            $movement->update(['reference_type' => DamageRecord::class, 'reference_id' => $record->id, 'project_id' => $record->project_id]);
+            app(InventoryPostingService::class)->postAdjustment($movement, $item);
         });
     }
 }

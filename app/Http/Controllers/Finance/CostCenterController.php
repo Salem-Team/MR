@@ -53,7 +53,7 @@ class CostCenterController extends Controller
     public function edit(CostCenter $costCenter): InertiaResponse
     {
         return Inertia::render('Finance/CostCenters/Form', [
-            'center' => $costCenter->only(['id', 'code', 'name', 'project_id', 'branch_id', 'is_active']),
+            'center' => $costCenter->only(['id', 'code', 'name', 'project_id', 'branch_id', 'is_active', ...CostCenter::LISTS]),
             'branches' => Branch::orderBy('name')->get(['id', 'name']),
         ]);
     }
@@ -62,7 +62,7 @@ class CostCenterController extends Controller
     {
         $data = $this->validated($request, $costCenter);
         // كود واسم وفرع مركز المشروع تتبع المشروع
-        $costCenter->update($costCenter->project_id ? ['is_active' => $data['is_active']] : $data);
+        $costCenter->update($costCenter->project_id ? collect($data)->except(['code', 'name', 'branch_id'])->all() : $data);
 
         return redirect()->route('finance.cost-centers.index')->with('success', 'تم تحديث مركز التكلفة بنجاح');
     }
@@ -145,7 +145,11 @@ class CostCenterController extends Controller
     {
         $isProject = (bool) $center?->project_id;
 
-        return $request->validate([
+        $data = $request->validate([
+            ...collect(CostCenter::LISTS)->mapWithKeys(fn ($list) => [
+                $list => 'sometimes|nullable|array',
+                "{$list}.*" => 'nullable|string|max:255',
+            ])->all(),
             'code' => $isProject ? 'nullable' : [
                 'required', 'string', 'max:50',
                 Rule::unique('cost_centers', 'code')->ignore($center?->id)
@@ -159,5 +163,13 @@ class CostCenterController extends Controller
             'code.unique' => 'الكود مستخدم في مركز آخر',
             'name.required' => 'اسم المركز مطلوب',
         ]);
+
+        foreach (CostCenter::LISTS as $list) {
+            if (array_key_exists($list, $data)) {
+                $data[$list] = array_values(array_filter(array_map(fn ($v) => trim((string) $v), $data[$list] ?? []), 'strlen'));
+            }
+        }
+
+        return $data;
     }
 }

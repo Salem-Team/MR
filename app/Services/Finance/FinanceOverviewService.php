@@ -103,15 +103,16 @@ class FinanceOverviewService
         return $this->reports->getIncomeStatement(null, $start, $end)['monthly_trend'];
     }
 
-    /** المتبقي على العملاء من الفواتير المفتوحة بعد خصم الدفعات المكتملة. */
+    /** المتبقي على العملاء من الفواتير المفتوحة بعد خصم الدفعات المكتملة وإشعارات الائتمان المطبقة. */
     public function receivables(?Carbon $asOf = null): array
     {
         $open = FinanceBranch::limit(Invoice::whereIn('status', ['sent', 'partially_paid', 'overdue']), $this->branchId)
             ->when($asOf, fn ($q) => $q->whereDate('invoice_date', '<=', $asOf))
             ->withSum(['payments as paid_total' => fn ($q) => $q->where('status', 'completed')
                 ->when($asOf, fn ($p) => $p->whereDate('payment_date', '<=', $asOf))], 'amount')
-            ->get(['id', 'total', 'due_date'])
-            ->map(fn ($i) => ['remaining' => max(0, (float) $i->total - (float) $i->paid_total), 'late' => $i->due_date && $i->due_date->lt(today())])
+            ->withCredited($asOf)
+            ->get()
+            ->map(fn ($i) => ['remaining' => max(0, round((float) $i->total - (float) $i->credited_total - (float) $i->paid_total, 2)), 'late' => $i->due_date && $i->due_date->lt(today())])
             ->where('remaining', '>', 0);
 
         return [

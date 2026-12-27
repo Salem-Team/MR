@@ -2,8 +2,13 @@
 
 namespace App\Services\Work;
 
+use App\Models\Client;
 use App\Models\Contract;
 use App\Models\ContractPaymentSchedule;
+use App\Models\Finance\FiscalPeriod;
+use App\Models\Finance\Payment;
+use App\Services\ClientWorkflowService;
+use App\Services\Finance\InvoiceService;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
@@ -74,6 +79,7 @@ class ContractPaymentScheduleService
                         'status' => $row['status'],
                         'sort_order' => $index,
                     ]);
+                    $this->collect($contract, $model);
                     $keptIds[] = $model->id;
                     $saved[] = $model->fresh();
 
@@ -91,6 +97,7 @@ class ContractPaymentScheduleService
                     'status' => $row['status'],
                     'sort_order' => $index,
                 ]);
+                $this->collect($contract, $created);
                 $keptIds[] = $created->id;
                 $saved[] = $created;
             }
@@ -109,6 +116,48 @@ class ContractPaymentScheduleService
 
             return $saved;
         });
+    }
+
+    /**
+     * دفعة أصبحت «مدفوعة»: فاتورة بالقسط وتحصيل نقدي مكتمل لها، مرة واحدة. تُستدعى داخل معاملة.
+     * عقد بلا عميل (موظف/جهة أخرى) ليس إيراداً فلا يُرحّل.
+     */
+    private function collect(Contract $contract, ContractPaymentSchedule $row): void
+    {
+        $key = 'contract-schedule-'.$row->id;
+        if (! $row->isPaid() || ! $contract->client_id || (float) $row->amount <= 0
+            || Payment::withTrashed()->where('idempotency_key', $key)->exists()) {
+            return;
+        }
+        $user = auth()->user();
+        if (! $user || ! app(ClientWorkflowService::class)->mayConfirmVisitFee($user)) {
+            throw ValidationException::withMessages(['rows' => 'تسجيل دفعة كمدفوعة يحتاج صلاحية إنشاء الدفعات في الحسابات.']);
+        }
+        $period = FiscalPeriod::getPeriodForDate(now());
+        if (! $period) {
+            throw ValidationException::withMessages(['rows' => 'لا توجد فترة مالية لتاريخ اليوم، أنشئها من «الفترات المالية» أولاً.']);
+        }
+        $client = Client::withoutGlobalScopes()->find($contract->client_id);
+        $currency = $contract->currency ?: 'EGP';
+        $description = 'دفعة «'.$row->title.'» من العقد '.$contract->contract_number;
+        $amount = (float) $row->amount;
+
+        $invoice = app(InvoiceService::class)->createInvoice([
+            'client_id' => $contract->client_id, 'client_name' => (string) $client?->name,
+            'contract_id' => $contract->id, 'project_id' => $contract->project_id,
+            'items' => [['description' => $description, 'quantity' => 1, 'rate' => $amount, 'amount' => $amount]],
+            'subtotal' => $amount, 'tax_rate' => 0, 'tax_amount' => 0, 'total' => $amount,
+            'currency' => $currency, 'status' => 'sent', 'due_date' => $row->due_date?->format('Y-m-d'),
+            'description' => $description, 'fiscal_period_id' => $period->id,
+        ]);
+
+        Payment::create([
+            'tenant_id' => $contract->tenant_id, 'invoice_id' => $invoice->id, 'invoice_number' => $invoice->invoice_number,
+            'client_id' => $contract->client_id, 'client_name' => (string) $client?->name,
+            'amount' => $amount, 'currency' => $currency, 'payment_method' => 'cash', 'status' => 'completed',
+            'payment_date' => now(), 'processed_at' => now(), 'description' => $description,
+            'fiscal_period_id' => $period->id, 'idempotency_key' => $key,
+        ]);
     }
 
     /**

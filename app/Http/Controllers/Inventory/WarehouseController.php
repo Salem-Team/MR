@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\Client;
 use App\Models\Warehouse;
 use Illuminate\Http\Request;
+use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response as InertiaResponse;
 
@@ -25,6 +26,7 @@ class WarehouseController extends Controller
             'name' => 'required|string|max:255',
             'type' => 'sometimes|in:main,site,sub',
             'client_id' => ['nullable', 'integer', fn ($a, $v, $fail) => Client::whereKey($v)->exists() ?: $fail('العميل/المشروع غير موجود.')],
+            'project_id' => 'nullable|integer',
             'capacity' => 'nullable|integer|min:0',
             'code' => 'nullable|string|max:50|unique:warehouses,code'.($ignoreId ? ','.$ignoreId : ''),
             'location' => 'nullable|string|max:255',
@@ -36,7 +38,7 @@ class WarehouseController extends Controller
     public function index(Request $request): InertiaResponse
     {
         $query = Warehouse::query()
-            ->with('client:id,name')
+            ->with('client:id,name', 'project:id,name')
             ->withCount('inventoryItems')
             ->withSum('inventoryItems as total_balance', 'quantity');
 
@@ -71,6 +73,7 @@ class WarehouseController extends Controller
                 'type_label' => Warehouse::TYPES[$w->type] ?? $w->type,
                 'capacity' => $w->capacity,
                 'client' => $w->client ? ['id' => $w->client->id, 'name' => $w->client->name] : null,
+                'project' => $w->project?->only(['id', 'name']),
                 'description' => $w->description,
                 'is_active' => $w->is_active,
                 'inventory_items_count' => $w->inventory_items_count,
@@ -94,9 +97,40 @@ class WarehouseController extends Controller
         ]);
     }
 
-    public function create(): InertiaResponse
+    public function create(Request $request): InertiaResponse
     {
-        return Inertia::render('Warehouses/Create', ['types' => Warehouse::TYPES, 'clients' => Client::orderBy('name')->get(['id', 'name'])]);
+        return Inertia::render('Warehouses/Create', ['types' => Warehouse::TYPES, 'clients' => Client::orderBy('name')->get(['id', 'name']), 'projects' => $this->projectOptions($request)]);
+    }
+
+    private function projectOptions(Request $request, ?Warehouse $warehouse = null): \Illuminate\Support\Collection
+    {
+        $projects = StockMovementController::accessibleProjects($request->user())->orderBy('name')->get(['id', 'name', 'client_id']);
+
+        // المشروع المربوط حالياً يبقى ظاهراً حتى لمن لا يصل إليه
+        return $warehouse?->project && ! $projects->contains('id', $warehouse->project_id)
+            ? $projects->push($warehouse->project->only(['id', 'name', 'client_id']))
+            : $projects;
+    }
+
+    /** اختيار المشروع يحدد العميل؛ وربط جديد يشترط الوصول للمشروع كما في حركات المخزون. */
+    private function linkProject(array $data, Request $request, ?Warehouse $warehouse = null): array
+    {
+        if (empty($data['project_id'])) {
+            return $data;
+        }
+        $query = (int) $data['project_id'] === (int) $warehouse?->project_id
+            ? \App\Models\Project::query()
+            : StockMovementController::accessibleProjects($request->user());
+        $project = $query->find($data['project_id'])
+            ?? throw ValidationException::withMessages(['project_id' => 'المشروع غير موجود أو لا تملك صلاحية الوصول إليه.']);
+        if (! $project->client_id) {
+            throw ValidationException::withMessages(['project_id' => 'المشروع غير مرتبط بعميل. اربط المشروع بعميل أولاً.']);
+        }
+        if (! empty($data['client_id']) && (int) $data['client_id'] !== (int) $project->client_id) {
+            throw ValidationException::withMessages(['project_id' => 'المشروع لا يخص العميل المختار.']);
+        }
+
+        return ['client_id' => $project->client_id] + $data;
     }
 
     public function store(Request $request): \Illuminate\Http\RedirectResponse
@@ -104,14 +138,14 @@ class WarehouseController extends Controller
         $validated = $request->validateForm(self::rules(), self::MESSAGES);
         $validated['is_active'] = $request->boolean('is_active', true);
 
-        Warehouse::create($validated);
+        Warehouse::create($this->linkProject($validated, $request));
 
         return redirect()->route('warehouses.index')->with('success', 'تم إنشاء المخزن بنجاح');
     }
 
     public function show(Warehouse $warehouse): InertiaResponse
     {
-        $warehouse->loadCount('inventoryItems')->load('client:id,name');
+        $warehouse->loadCount('inventoryItems')->load('client:id,name', 'project:id,name');
         $warehouse->load(['inventoryItems' => fn ($q) => $q->orderBy('name')->limit(50)]);
 
         return Inertia::render('Warehouses/Show', [
@@ -127,6 +161,7 @@ class WarehouseController extends Controller
                 'client' => $warehouse->client ? ['id' => $warehouse->client->id, 'name' => $warehouse->client->name] : null,
                 'description' => $warehouse->description,
                 'is_active' => $warehouse->is_active,
+                'project' => $warehouse->project?->only(['id', 'name']),
                 'inventory_items_count' => $warehouse->inventory_items_count,
                 'inventory_items' => $warehouse->inventoryItems->map(fn ($i) => [
                     'id' => $i->id,
@@ -138,7 +173,7 @@ class WarehouseController extends Controller
         ]);
     }
 
-    public function edit(Warehouse $warehouse): InertiaResponse
+    public function edit(Request $request, Warehouse $warehouse): InertiaResponse
     {
         return Inertia::render('Warehouses/Edit', [
             'warehouse' => [
@@ -153,9 +188,11 @@ class WarehouseController extends Controller
                 'client' => $warehouse->client ? ['id' => $warehouse->client->id, 'name' => $warehouse->client->name] : null,
                 'description' => $warehouse->description,
                 'is_active' => $warehouse->is_active,
+                'project_id' => $warehouse->project_id,
             ],
             'types' => Warehouse::TYPES,
             'clients' => Client::orderBy('name')->get(['id', 'name']),
+            'projects' => $this->projectOptions($request, $warehouse),
         ]);
     }
 
@@ -164,7 +201,7 @@ class WarehouseController extends Controller
         $validated = $request->validateForm(self::rules($warehouse->id), self::MESSAGES);
         $validated['is_active'] = $request->boolean('is_active', true);
 
-        $warehouse->update($validated);
+        $warehouse->update($this->linkProject($validated, $request, $warehouse));
 
         return redirect()->route('warehouses.show', $warehouse)->with('success', 'تم تحديث المخزن بنجاح');
     }

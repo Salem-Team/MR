@@ -7,7 +7,7 @@ import FormFeedbackSummary from '@/components/FormFeedbackSummary.vue'
 const props = defineProps<{
   costCenters?: { id: number; code: string; name: string }[]
   clients: Array<{ id: number; name: string; email: string; phone: string | null }>
-  invoices: Array<{ id: number; invoice_number: string; client_id: number; client_name: string; total: number; currency: string }>
+  invoices: Array<{ id: number; invoice_number: string; client_id: number; client_name: string; total: number; remaining?: number; currency: string }>
   bankAccounts: Array<{ id: number; account_name: string; bank_name: string; account_number: string; balance: number; currency: string }>
   /** Server-generated UUID per visit — prevents duplicate payment rows on double-submit / network retry. */
   idempotencyKey: string
@@ -48,7 +48,7 @@ watch(() => form.invoice_id, (invoiceId) => {
     form.client_id = invoice.client_id
     form.client_name = invoice.client_name
     form.currency = invoice.currency
-    form.amount = invoice.total
+    form.amount = invoice.remaining ?? invoice.total
   }
 })
 
@@ -124,6 +124,7 @@ function submit() {
                   v-model="form.invoice_id"
                   :items="invoices.map(i => ({ title: `${i.invoice_number} - ${i.client_name} (${i.total} ${i.currency})`, value: i.id }))"
                   label="الفاتورة (اختياري)"
+                  :error-messages="form.errors.invoice_id"
                   clearable
                   @update:model-value="form.client_id = null; form.client_name = ''"
                 />

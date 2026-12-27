@@ -495,9 +495,10 @@ class JournalEntryService
     }
 
     /**
-     * Create journal entry from payroll
+     * Create journal entry from payroll: Dr salaries (net + advance) / Cr cash (net) + Cr 1300 (advance).
+     * صافي وسلفة صفر: لا قيد.
      */
-    public function createFromPayroll(Salary $salary): JournalEntry
+    public function createFromPayroll(Salary $salary, float $advance = 0): ?JournalEntry
     {
         $tid = $this->tenantIdFromModel($salary);
         $salaryExpenseAccount = $this->firstMatchingChartAccount(function (Builder $q) {
@@ -509,16 +510,19 @@ class JournalEntryService
             throw new \Exception('يجب إعداد حساب مصروف الرواتب في دليل الحسابات');
         }
 
-        $cashAccount = $this->cashAccountFor($tid, $salary->payment_method, $salary->bank_account_id, $salary);
+        $net = round((float) ($salary->net_salary ?? $salary->total ?? 0), 2);
+        $gross = round($net + $advance, 2);
+        if ($gross <= 0) {
+            return null;
+        }
 
         $user = $salary->user ?? \App\Models\User::find($salary->user_id);
         $userName = $user ? $user->name : 'موظف';
 
-        $net = round((float) ($salary->net_salary ?? $salary->total ?? 0), 2);
         $period = ($salary->year ?? now()->year).'-'.($salary->month ?? now()->month);
 
         $lines = [];
-        foreach ($this->salaryCostSplit($salary, $net) as $centerId => $part) {
+        foreach ($this->salaryCostSplit($salary, $gross) as $centerId => $part) {
             $lines[] = [
                 'account_id' => $salaryExpenseAccount->id,
                 'description' => 'راتب '.$userName.' - '.$period,
@@ -528,13 +532,26 @@ class JournalEntryService
                 'cost_center_id' => $centerId ?: null,
             ];
         }
-        $lines[] = [
-            'account_id' => $cashAccount->id,
-            'description' => 'دفع راتب '.$userName,
-            'debit_amount' => 0,
-            'credit_amount' => $net,
-            'line_order' => count($lines) + 1,
-        ];
+        if ($net > 0) {
+            $lines[] = [
+                'account_id' => $this->cashAccountFor($tid, $salary->payment_method, $salary->bank_account_id, $salary)->id,
+                'description' => 'دفع راتب '.$userName,
+                'debit_amount' => 0,
+                'credit_amount' => $net,
+                'line_order' => count($lines) + 1,
+            ];
+        }
+        if ($advance > 0) {
+            $advanceAccount = $this->firstMatchingChartAccount(fn (Builder $q) => $q->where('account_type', 'assets')->where('account_code', 'like', '1300%'), $tid)
+                ?? throw new \Exception('يجب إعداد حساب عهدة موظفين (1300) في دليل الحسابات');
+            $lines[] = [
+                'account_id' => $advanceAccount->id,
+                'description' => 'خصم سلفة من راتب '.$userName,
+                'debit_amount' => 0,
+                'credit_amount' => $advance,
+                'line_order' => count($lines) + 1,
+            ];
+        }
 
         return $this->createEntry([
             'entry_date' => $salary->payment_date ?? now(),

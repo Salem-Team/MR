@@ -4,6 +4,7 @@ namespace App\Services\Work;
 
 use App\Models\Client;
 use App\Models\ClientActivity;
+use App\Models\Contract;
 use App\Models\Finance\FiscalPeriod;
 use App\Models\Finance\Invoice;
 use App\Models\Project;
@@ -33,6 +34,16 @@ class ProjectInitialInvoiceService
 
         $client = Client::query()->find($project->client_id);
         if (! $client) {
+            return null;
+        }
+
+        // عقد العميل له جدول دفعات: الفوترة تأتي منه عند التحصيل، وإلا فُوتر العميل مرتين
+        $contract = Contract::query()->where('client_id', $client->id)->whereIn('status', ['draft', 'active'])
+            ->where(fn ($q) => $q->whereNull('project_id')->orWhere('project_id', $project->id))
+            ->whereHas('paymentSchedules')->latest('id')->first();
+        if ($contract) {
+            ClientActivity::log($client->id, $actorUserId, 'invoice_skipped', 'لم تُنشأ فاتورة تلقائية للمشروع '.$project->code.': الفوترة من جدول دفعات العقد', 'Contract', $contract->id);
+
             return null;
         }
 

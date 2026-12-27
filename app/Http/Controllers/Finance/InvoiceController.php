@@ -143,6 +143,7 @@ class InvoiceController extends Controller
         if (auth()->user()->role === 'client') {
             abort(403, 'Unauthorized: Clients cannot create invoices.');
         }
+        $this->authorize('finance.invoices.create');
         $clients = Client::select('id', 'name', 'email', 'phone', 'address', 'sort_order')->registryOrdered()->get();
         $contracts = \App\Models\Contract::select('id', 'contract_number', 'subject', 'client_id', 'status')
             ->orderBy('contract_number')
@@ -166,6 +167,7 @@ class InvoiceController extends Controller
         if (auth()->user()->role === 'client') {
             abort(403, 'Unauthorized: Clients cannot create invoices.');
         }
+        $this->authorize('finance.invoices.create');
         $validated = $request->validated();
         $validated['created_by'] = auth()->id();
 
@@ -257,8 +259,11 @@ class InvoiceController extends Controller
             'download_url' => route('finance.invoices.attachments.download', [$invoice, $a]),
         ]);
 
+        $settlement = $invoice->settlement();
+
         // متأخرة فعلياً: تجاوزت الاستحقاق ولم تُدفع/تُلغَ بعد
         $isOverdue = $invoice->due_date
+            && $settlement['amount_due'] > 0
             && $invoice->due_date->isPast()
             && ! in_array($invoice->status, ['paid', 'cancelled'], true);
 
@@ -291,6 +296,7 @@ class InvoiceController extends Controller
                 'tax_rate' => (float) $invoice->tax_rate,
                 'tax_amount' => (float) $invoice->tax_amount,
                 'total' => (float) $invoice->total,
+                ...$settlement,
                 'currency' => $invoice->currency,
                 'status' => $invoice->status,
                 'status_label' => $invoice->status_label,
@@ -515,6 +521,10 @@ class InvoiceController extends Controller
             return back()->withErrors(['error' => 'لا يمكن حذف فاتورة عليها تحصيل.']);
         }
 
+        if ($invoice->creditNotes()->where('status', '!=', 'rejected')->exists()) {
+            return back()->withErrors(['error' => 'لا يمكن حذف فاتورة عليها إشعار ائتمان.']);
+        }
+
         $clientId = $invoice->client_id;
         $invoiceNumber = $invoice->invoice_number;
 
@@ -596,6 +606,7 @@ class InvoiceController extends Controller
             'notes' => $invoice->notes,
         ];
 
+        $data += $invoice->settlement();
         $data['office_name'] = (string) branding()->displayName();
         $data['generatedAt'] = now()->format('Y-m-d H:i');
         $data['logo_data_uri'] = PdfExportHelper::logoDataUri();

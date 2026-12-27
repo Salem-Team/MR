@@ -105,7 +105,8 @@ const netSalary = computed(() => {
     .filter(item => item.type === 'deduction')
     .reduce((sum, item) => sum + (Number.parseFloat(String(item.value)) || 0), 0)
 
-  return base + bonuses + overtime + breakdownIncome - deductions - breakdownDeductions
+  // الخصومات إجمالي يشمل بنود الخصم
+  return Math.max(0, base + bonuses + overtime + breakdownIncome - Math.max(deductions, breakdownDeductions))
 })
 
 function addBreakdownItem() {

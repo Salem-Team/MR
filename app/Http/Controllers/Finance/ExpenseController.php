@@ -132,6 +132,9 @@ class ExpenseController extends Controller
         $this->authorize('finance.expenses.create');
         $validated = $request->validated();
         $validated['created_by'] = auth()->id();
+        if ($request->hasFile('receipt_file')) {
+            $validated['receipt_file'] = $request->file('receipt_file')->store('expense-receipts', 'public');
+        }
 
         // Get current fiscal period
         $fiscalPeriod = \App\Models\Finance\FiscalPeriod::getPeriodForDate($validated['expense_date'] ?? now());
@@ -222,7 +225,11 @@ class ExpenseController extends Controller
         $this->authorize('finance.expenses.edit');
         $validated = $request->validated();
         // صفحة التعديل ترسل receipt_file فارغاً عند عدم اختيار ملف جديد
-        if (empty($validated['receipt_file'])) {
+        $oldReceipt = null;
+        if ($request->hasFile('receipt_file')) {
+            $oldReceipt = $expense->receipt_file;
+            $validated['receipt_file'] = $request->file('receipt_file')->store('expense-receipts', 'public');
+        } else {
             unset($validated['receipt_file']);
         }
 
@@ -234,6 +241,10 @@ class ExpenseController extends Controller
 
         // معاملة: رفض ترحيل القيد (فترة مغلقة) لا يترك مصروفاً نصف محفوظ
         DB::transaction(fn () => $expense->update($validated));
+
+        if ($oldReceipt) {
+            \Illuminate\Support\Facades\Storage::disk('public')->delete($oldReceipt);
+        }
 
         return redirect()
             ->route('finance.expenses.show', $expense)

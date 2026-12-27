@@ -19,7 +19,7 @@ export const TASK_STATUS: Record<string, { title: string; color: string; icon: s
 export const formatNumber = (v: number) => new Intl.NumberFormat('en-US', { maximumFractionDigits: 0 }).format(v)
 
 export const formatAmount = (v: number | null | undefined, currency?: string | null) =>
-  v === null || v === undefined ? '—' : `${formatNumber(v)} ${currency || ''}`.trim()
+  v === null || v === undefined ? '—' : `${new Intl.NumberFormat('en-US', { maximumFractionDigits: 2 }).format(v)} ${currency || ''}`.trim()
 
 // الصف كله يفتح الرابط؛ الروابط والأزرار داخله تعمل وحدها
 export function openRow(e: Event, href: string) {

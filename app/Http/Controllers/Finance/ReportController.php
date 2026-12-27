@@ -337,9 +337,10 @@ class ReportController extends Controller
             }
 
             try {
+                // فتح الكشف من صفحة العميل (بلا تواريخ) يعرض كل حركاته لا الشهر الحالي فقط
                 $startDate = $request->has('start_date') && $request->start_date
                     ? Carbon::parse($request->start_date)
-                    : now()->startOfMonth();
+                    : ($clientId > 0 ? Carbon::create(2000, 1, 1) : now()->startOfMonth());
             } catch (\Throwable $e) {
                 $startDate = now()->startOfMonth();
             }

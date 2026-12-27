@@ -7,7 +7,7 @@ import { useDialog } from '@/composables/useDialog'
 
 const props = defineProps<{
   centers: {
-    data: Array<{ id: number; code: string; name: string; project_id: number | null; is_active: boolean }>
+    data: Array<{ id: number; code: string; name: string; project_id: number | null; is_active: boolean; sub_statements?: string[] | null; expense_types?: string[] | null; spend_parties?: string[] | null }>
     current_page: number
     last_page: number
   }
@@ -88,6 +88,9 @@ async function destroyCenter(id: number) {
               <th>الكود</th>
               <th>الاسم</th>
               <th>النوع</th>
+              <th>البيان الفرعي</th>
+              <th>نوع الصرف</th>
+              <th>جهة الصرف</th>
               <th>الحالة</th>
               <th>الإجراءات</th>
             </tr>
@@ -100,6 +103,9 @@ async function destroyCenter(id: number) {
               <td>{{ center.code }}</td>
               <td>{{ center.name }}</td>
               <td>{{ center.project_id ? 'مشروع' : 'عام' }}</td>
+              <td>{{ center.sub_statements?.join('، ') || '—' }}</td>
+              <td>{{ center.expense_types?.join('، ') || '—' }}</td>
+              <td>{{ center.spend_parties?.join('، ') || '—' }}</td>
               <td>
                 <VChip
                   :color="center.is_active ? 'success' : 'secondary'"
@@ -121,7 +127,7 @@ async function destroyCenter(id: number) {
             </tr>
             <tr v-if="!centers.data.length">
               <td
-                colspan="5"
+                colspan="8"
                 class="text-center text-medium-emphasis"
               >
                 لا توجد مراكز تكلفة

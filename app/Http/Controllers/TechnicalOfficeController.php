@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Services\Inventory\SupplyOrderReceiving;
 use App\Contracts\StockAvailability;
 use App\Exports\SimpleTableExport;
 use App\Http\Controllers\Concerns\ImportsSheet;
@@ -61,7 +62,22 @@ class TechnicalOfficeController extends Controller
                 'shortage_count' => $a->client->materials()->where('availability', '!=', 'available')->count(),
             ])->values();
 
-        return Inertia::render('TechnicalOffice/Index', ['requests' => $requests, 'q' => $q, 'eligible' => $this->openClients($user, true), 'stockItems' => $this->stockItems((int) $user->tenant_id), 'warehouses' => $this->warehouseOptions((int) $user->tenant_id)]);
+        return Inertia::render('TechnicalOffice/Index', ['requests' => $requests, 'q' => $q, 'eligible' => $this->openClients($user, true), 'stockItems' => $this->stockItems((int) $user->tenant_id), 'warehouses' => $this->warehouseOptions((int) $user->tenant_id), 'approved' => $this->approvedStudies($user, $q)]);
+    }
+
+    /** دراسات معتمدة: تظهر فقط لمن يملك صلاحية تعديلها. */
+    private function approvedStudies(User $user, string $q): \Illuminate\Support\Collection
+    {
+        if (! $user->hasPermission('workflow.materials.edit_approved')) {
+            return collect();
+        }
+
+        return ClientAssignment::query()->with('client:id,name,phone')->where('stage', 'materials')->whereNotNull('completed_at')
+            ->when($q !== '', fn ($b) => $b->whereHas('client', fn ($c) => $c->where('name', 'like', "%{$q}%")->orWhere('phone', 'like', "%{$q}%")))
+            ->latest('completed_at')->limit(200)->get()->unique('client_id')
+            ->filter(fn ($a) => $a->client && $this->isApproved($a->client->id))
+            ->map(fn ($a) => ['id' => $a->client->id, 'name' => $a->client->name, 'phone' => $a->client->phone, 'approved_at' => $a->completed_at->toDateString()])
+            ->take(50)->values();
     }
 
     /** نظرة عامة: نفس نطاق رؤية المستخدم في صفحتي الطلبات والنواقص. */
@@ -326,6 +342,8 @@ class TechnicalOfficeController extends Controller
             ->map(fn ($a) => ['id' => $a->id, 'description' => $a->action === 'stage_note' ? $a->old_value : $a->description, 'created_at' => $a->created_at?->toDateTimeString()]);
 
         return Inertia::render('TechnicalOffice/Review', [
+            'canEdit' => $this->canEdit($client, $user),
+            'approved' => $this->isApproved($client->id),
             'client' => $client->only('id', 'name', 'phone', 'unit_type', 'unit_location', 'unit_finishing', 'unit_area'),
             'costType' => ClientWorkflowService::COST_TYPES[app(ClientWorkflowService::class)->meetingMeta($client)['cost_type'] ?? ''] ?? null,
             'engineer' => ClientAssignment::query()->where('client_id', $client->id)->where('stage', 'visit')->whereNotNull('user_id')->latest('id')->first()?->user?->name,
@@ -401,6 +419,7 @@ class TechnicalOfficeController extends Controller
             if ($short->isEmpty()) {
                 throw ValidationException::withMessages(['materials' => 'لا توجد خامات ناقصة بدون أمر توريد']);
             }
+            $short->each(fn ($m) => SupplyOrderReceiving::assertWhole($m->name, (float) $m->quantity - (float) $m->available_qty, 'materials'));
             $order = $this->createOrder($client, $user);
             ClientMaterial::query()->whereKey($short->modelKeys())->update(['supply_order_id' => $order->id, 'ordered_qty' => DB::raw('quantity - available_qty')]);
             ClientActivity::log($client->id, $user->id, 'supply_order_created', "طلب أمر توريد {$order->number} لعدد {$short->count()} خامة");
@@ -464,9 +483,12 @@ class TechnicalOfficeController extends Controller
             }
             // بعد اعتماد الدراسة لا يمكن طلب أمر جديد، فإزالة خامة تتركها ناقصة بلا أمر
             if ($order->materials()->whereNotIn('id', $allowed)->exists()
-                && ! ClientAssignment::query()->where('client_id', $order->client_id)->where('stage', 'materials')->whereNull('completed_at')->exists()) {
+                && ! ClientAssignment::query()->where('client_id', $order->client_id)->where('stage', 'materials')->whereNull('completed_at')->exists()
+                && ! $this->canEdit($order->client, $request->user())) {
                 throw ValidationException::withMessages(['materials' => 'لا يمكن إزالة خامة بعد اعتماد الدراسة']);
             }
+            ClientMaterial::query()->whereKey($lines->keys()->all())->get(['id', 'name'])
+                ->each(fn ($m) => SupplyOrderReceiving::assertWhole($m->name, (float) $lines[$m->id], 'materials'));
             $order->materials()->whereNotIn('id', $allowed)->update(['supply_order_id' => null, 'ordered_qty' => null]);
             foreach ($lines as $id => $qty) {
                 ClientMaterial::query()->whereKey($id)->update(['supply_order_id' => $order->id, 'ordered_qty' => $qty]);
@@ -500,7 +522,7 @@ class TechnicalOfficeController extends Controller
         $openIds = $this->openClientsForScope($request->user())->pluck('id')->flip();
         $delayedBefore = now()->subDays(Inventory\SupplyOrderController::DELAYED_AFTER_DAYS);
         $orders = SupplyOrder::query()->with(['client:id,name', 'supplier:id,name', 'materials'])->withCount('materials')->latest('id')->limit(200)->get()
-            ->map(fn ($o) => ['can_act' => $openIds->has($o->client_id), 'can_edit' => $o->status === 'requested' && ($openIds->has($o->client_id) || $request->user()->isSuperAdminOrAdmin() || (int) $o->requested_by === (int) $request->user()->id), 'id' => $o->id, 'number' => $o->number, 'client' => $o->client?->name, 'status' => $o->status, 'materials_count' => $o->materials_count, 'requested_at' => $o->requested_at?->toDateString(), 'received_at' => $o->received_at?->toDateString(), 'client_id' => $o->client_id, 'notes' => $o->notes,
+            ->map(fn ($o) => ['can_act' => $act = $openIds->has($o->client_id) || (in_array($o->status, ['requested', 'ordered'], true) && $o->client && $this->canEdit($o->client, $request->user())), 'can_edit' => $o->status === 'requested' && ($act || $request->user()->isSuperAdminOrAdmin() || (int) $o->requested_by === (int) $request->user()->id), 'id' => $o->id, 'number' => $o->number, 'client' => $o->client?->name, 'status' => $o->status, 'materials_count' => $o->materials_count, 'requested_at' => $o->requested_at?->toDateString(), 'received_at' => $o->received_at?->toDateString(), 'client_id' => $o->client_id, 'notes' => $o->notes,
                 'supplier' => $o->supplier?->name, 'is_delayed' => in_array($o->status, ['requested', 'ordered'], true) && $o->requested_at?->lt($delayedBefore),
                 'materials' => $o->materials->map(fn (ClientMaterial $m) => ['id' => $m->id, 'name' => $m->name, 'unit' => $m->unit, 'qty' => $m->orderQty()])->values()]);
 
@@ -584,8 +606,25 @@ class TechnicalOfficeController extends Controller
 
     private function guard(Client $client, User $user): void
     {
+        abort_unless($this->canEdit($client, $user), 403);
+    }
+
+    /** المرحلة مفتوحة: الأدمن أو مسؤولها. بعد الاعتماد: صلاحية التعديل بعد الاعتماد. */
+    private function canEdit(Client $client, User $user): bool
+    {
         $open = ClientAssignment::query()->where('client_id', $client->id)->whereNull('completed_at')->where('stage', 'materials')->first();
-        abort_unless($open && ($user->isSuperAdminOrAdmin() || app(ClientWorkflowService::class)->holds($open, $user)), 403);
+
+        return $open
+            ? $user->isSuperAdminOrAdmin() || app(ClientWorkflowService::class)->holds($open, $user)
+            : $user->hasPermission('workflow.materials.edit_approved') && $this->isApproved($client->id);
+    }
+
+    /** معتمدة = آخر صف خامات أُنهي بالاعتماد (returned=false)، لا بالإرجاع ولا بإغلاق الرحلة. */
+    private function isApproved(int $clientId): bool
+    {
+        $last = ClientAssignment::query()->where('client_id', $clientId)->where('stage', 'materials')->latest('id')->first();
+
+        return $last?->completed_at !== null && ($last->meta['returned'] ?? null) === false;
     }
 
     private function materialData(Request $request, StockAvailability $stock, Client $client, int $delivered = 0): array
@@ -595,7 +634,13 @@ class TechnicalOfficeController extends Controller
 
     private function materialDataFrom(array $input, StockAvailability $stock, Client $client, int $delivered = 0): array
     {
-        return app(\App\Services\ClientMaterialService::class)->dataFrom($input, $stock, $client, $delivered);
+        $data = app(\App\Services\ClientMaterialService::class)->dataFrom($input, $stock, $client, $delivered);
+        // كل كتابة خامة تمر من هنا؛ ما بعد الاعتماد يُسجَّل في سجل العميل
+        if ($this->isApproved($client->id)) {
+            ClientActivity::log($client->id, auth()->id(), 'workflow_updated', "تعديل بعد اعتماد الدراسة: {$data['name']} — {$data['quantity']} {$data['unit']}");
+        }
+
+        return $data;
     }
 
     /** 3 مراحل لغير المالية/الأدمن؛ الخامسة والرابعة تُحسبان من الصفوف الموجودة. */

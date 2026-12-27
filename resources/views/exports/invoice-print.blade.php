@@ -274,6 +274,24 @@
             <td class="totals-label" style="color:{{ $exportBrand }};">الإجمالي</td>
             <td>{{ number_format($total, 2) }} {{ $currency }}</td>
         </tr>
+        @if(!empty($credit_notes) || ($paid ?? 0) > 0)
+        @foreach($credit_notes as $note)
+        <tr>
+            <td class="totals-label">إشعار ائتمان {{ $note['number'] }}</td>
+            <td>- {{ number_format($note['amount'], 2) }} {{ $currency }}</td>
+        </tr>
+        @endforeach
+        @if($paid > 0)
+        <tr>
+            <td class="totals-label">المدفوع</td>
+            <td>- {{ number_format($paid, 2) }} {{ $currency }}</td>
+        </tr>
+        @endif
+        <tr class="totals-grand">
+            <td class="totals-label" style="color:{{ $exportBrand }};">المبلغ المطلوب سداده</td>
+            <td>{{ number_format($amount_due, 2) }} {{ $currency }}</td>
+        </tr>
+        @endif
     </table>
 
     @if(!empty($notes))

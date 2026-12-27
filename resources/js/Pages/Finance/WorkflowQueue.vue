@@ -2,7 +2,7 @@
 import { Head, router } from '@inertiajs/vue3'
 
 defineProps<{
-  visitFees: Array<{ id: number; code: number; phone: string | null; client: string; amount: number; engineer: string | null }>
+  visitFees: Array<{ id: number; code: number; phone: string | null; client: string; amount: number; engineer: string | null; label: string; reopened: boolean }>
   clients: Array<{
     id: number
     name: string
@@ -25,9 +25,12 @@ const STATUS: Record<string, { label: string; color: string }> = {
 const move = (id: number, action: 'order' | 'receive') =>
   router.patch(`/finance/supply-orders/${id}/${action}`, {}, { preserveScroll: true })
 
-const confirmFee = (f: { id: number; client: string; amount: number }) => {
-  if (confirm(`استلمت ${f.amount} ج.م رسوم معاينة العميل «${f.client}»؟`))
-    router.post(`/finance/visit-fees/${f.id}/confirm`, { amount: f.amount }, { preserveScroll: true, onError: e => alert(Object.values(e)[0]) })
+const confirmFee = (f: { id: number; client: string; amount: number; label: string; reopened: boolean }) => {
+  const question = `استلمت ${f.amount} ج.م ${f.label} للعميل «${f.client}»؟`
+  // بعد إلغاء دفعة يمكن تصحيح المبلغ
+  const amount = f.reopened ? Number(prompt(`${f.label} للعميل «${f.client}» — المبلغ المستلم (ج.م)`, String(f.amount))) : confirm(question) ? f.amount : 0
+  if (amount > 0)
+    router.post(`/finance/visit-fees/${f.id}/confirm`, { amount }, { preserveScroll: true, onError: e => alert(Object.values(e)[0]) })
 }
 </script>
 
@@ -37,7 +40,7 @@ const confirmFee = (f: { id: number; client: string; amount: number }) => {
   <div class="premium-page-container" dir="rtl">
     <AppPageHeader title="طلبات المالية" icon="tabler-inbox" />
 
-    <DsTableCard v-if="visitFees.length" title="رسوم معاينة بانتظار الاستلام" class="mb-6">
+    <DsTableCard v-if="visitFees.length" title="رسوم بانتظار الاستلام" class="mb-6">
       <VTable>
         <thead>
           <tr><th>الكود</th><th>العميل</th><th>رقم التليفون</th><th>المبلغ مع المهندس</th><th>المبلغ (ج.م)</th><th /></tr>
@@ -45,7 +48,7 @@ const confirmFee = (f: { id: number; client: string; amount: number }) => {
         <tbody>
           <tr v-for="f in visitFees" :key="f.id">
             <td>{{ f.code }}</td>
-            <td>{{ f.client }}</td>
+            <td>{{ f.client }} <span class="text-medium-emphasis">({{ f.label }})</span></td>
             <td dir="ltr" class="text-end">{{ f.phone ?? '—' }}</td>
             <td>{{ f.engineer ?? '—' }}</td>
             <td>{{ f.amount }}</td>

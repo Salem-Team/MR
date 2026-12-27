@@ -306,24 +306,6 @@ class SalaryController extends Controller
                 $salaryData['deductions'] = $calculated['total_deductions'];
                 $salaryData['breakdown'] = $calculated['breakdown'];
                 $salaryData['net_salary'] = $calculated['net_salary'];
-            } else {
-                $baseSalary = $request->base_salary ?? 0;
-                $bonuses = $request->bonuses ?? 0;
-                $deductions = $request->deductions ?? 0;
-                $overtime = $request->overtime ?? 0;
-                $breakdownIncome = 0;
-                $breakdownDeductions = 0;
-                if (! empty($salaryData['breakdown']) && is_array($salaryData['breakdown'])) {
-                    foreach ($salaryData['breakdown'] as $item) {
-                        $value = (float) ($item['value'] ?? 0);
-                        if (($item['type'] ?? 'income') === 'income') {
-                            $breakdownIncome += $value;
-                        } else {
-                            $breakdownDeductions += $value;
-                        }
-                    }
-                }
-                $salaryData['net_salary'] = $baseSalary + $bonuses + $overtime + $breakdownIncome - $deductions - $breakdownDeductions;
             }
 
             $salary = Salary::create($salaryData);
@@ -491,24 +473,6 @@ class SalaryController extends Controller
                 $salary->save();
             } else {
                 $updateData = $request->only(['base_salary', 'bonuses', 'deductions', 'overtime', 'notes', 'breakdown', 'payment_method', 'bank_account_id']);
-                $baseSalary = $request->base_salary ?? 0;
-                $bonuses = $request->bonuses ?? 0;
-                $deductions = $request->deductions ?? 0;
-                $overtime = $request->overtime ?? 0;
-                $breakdownIncome = 0;
-                $breakdownDeductions = 0;
-                if ($request->has('breakdown') && is_array($request->breakdown)) {
-                    foreach ($request->breakdown as $item) {
-                        $value = (float) ($item['value'] ?? 0);
-                        $type = $item['type'] ?? 'income';
-                        if ($type === 'income') {
-                            $breakdownIncome += $value;
-                        } else {
-                            $breakdownDeductions += $value;
-                        }
-                    }
-                }
-                $updateData['net_salary'] = $baseSalary + $bonuses + $overtime + $breakdownIncome - $deductions - $breakdownDeductions;
                 $updateData['processed_by'] = $user->id;
                 $salary->update($updateData);
             }
@@ -864,13 +828,13 @@ class SalaryController extends Controller
         if ($request->filled('bank_account_id')) {
             $salary->bank_account_id = (int) $request->bank_account_id;
         }
-        $salary->update([
+        DB::transaction(fn () => $salary->update([
             'status' => 'paid',
             'processed_by' => $user->id,
             'payment_date' => $paymentDate,
             'fiscal_period_id' => $fiscalPeriod?->id,
             'payment_method' => $request->input('payment_method') ?: $salary->payment_method,
-        ]);
+        ]));
 
         return redirect()
             ->route('hr.salaries.show', $salary)

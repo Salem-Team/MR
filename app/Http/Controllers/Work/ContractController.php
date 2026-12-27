@@ -352,8 +352,16 @@ class ContractController extends Controller
         $contract->load('client', 'partyUser', 'creator', 'attachments', 'priceQuote:id,quote_number,status', 'paymentSchedules');
         $scheduleService = app(ContractPaymentScheduleService::class);
         $scheduleSum = round((float) $contract->paymentSchedules->sum('amount'), 2);
+        // عرض السعر المربوط، وإلا أحدث عرض للعميل (ليس عرض 3D)
+        $quote = $user->role === 'client' || ! $contract->client_id ? null : ($contract->price_quote_id
+            ? \App\Models\Finance\PriceQuote::find($contract->price_quote_id)
+            : \App\Models\Finance\PriceQuote::where('client_id', $contract->client_id)->whereNull('offer')->latest('id')->first());
+        $value = (float) $contract->value;
 
         return Inertia::render('Work/Contracts/Show', [
+            'quote_mismatch' => $quote && $value > 0 && abs($value - (float) $quote->total) > 0.01
+                ? ['quote_number' => $quote->quote_number, 'total' => (float) $quote->total, 'value' => $value]
+                : null,
             'contract' => [
                 'id' => $contract->id,
                 'contract_number' => $contract->contract_number,

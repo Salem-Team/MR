@@ -438,6 +438,7 @@ return [
         'materials.export' => ['Export technical office Excel', 'تصدير Excel'],
         'materials.import' => ['Import technical office Excel', 'استيراد Excel'],
         'materials.complete' => ['Approve technical study', 'اعتماد الدراسة الفنية'],
+        'materials.edit_approved' => ['Edit approved technical study', 'تعديل الدراسة الفنية بعد الاعتماد'],
         'reassign' => ['Reassign workflow stage owner', 'إعادة تعيين مسؤول المرحلة'],
         'helpers.act' => ['Client helpers can work on and finish the open stage', 'المساعد يعمل على مرحلة العميل وينهيها'],
     ],

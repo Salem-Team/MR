@@ -327,6 +327,17 @@ class ChartOfAccount extends Model
                 $account->normal_balance = in_array($account->account_type, ['assets', 'expenses'], true) ? 'Debit' : 'Credit';
             }
 
+            // الرصيد الحالي = الافتتاحي + المرحّل: تعديل الافتتاحي يحرّكه بنفس الفرق
+            if ($account->isDirty('opening_balance') && ! $account->isDirty('current_balance')) {
+                $account->current_balance = round((float) $account->current_balance + (float) $account->opening_balance - (float) $account->getOriginal('opening_balance'), 2);
+            }
+
+            // أثر القوائم لا يُدخله المستخدم: يبقى كما هو ما دام صالحاً لنوع الحساب
+            if ($account->isDirty('account_type') && ! $account->isDirty('statement_impact')
+                && ! in_array($account->statement_impact, ['cash_flow', 'equity_changes'], true)) {
+                $account->statement_impact = static::defaultStatementImpact((string) $account->account_type);
+            }
+
             // Update level if parent changed
             if ($account->isDirty('parent_account_id')) {
                 if ($account->parent_account_id) {

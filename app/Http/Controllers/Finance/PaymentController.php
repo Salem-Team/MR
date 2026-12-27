@@ -122,9 +122,12 @@ class PaymentController extends Controller
         $clients = Client::select('id', 'name', 'email', 'phone', 'sort_order')->registryOrdered()->get();
         $invoices = Invoice::select('id', 'invoice_number', 'client_id', 'client_name', 'total', 'currency')
             ->where('status', '!=', 'paid')
+            ->withSum(['payments as collected' => fn ($q) => $q->completed()], 'amount')
+            ->withSum(['creditNotes as credited' => fn ($q) => $q->where('status', 'applied')], 'amount')
             ->orderBy('created_at', 'desc')
             ->limit(100)
-            ->get();
+            ->get()
+            ->each(fn (Invoice $i) => $i->setAttribute('remaining', round(max(0, (float) $i->total - (float) $i->collected - (float) $i->credited), 2)));
 
         $bankAccounts = \App\Models\Finance\BankAccount::where('status', 'active')
             ->select('id', 'account_name', 'bank_name', 'account_number', 'balance', 'currency')

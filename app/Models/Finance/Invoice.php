@@ -128,6 +128,38 @@ class Invoice extends Model
     /**
      * Get the payments for this invoice
      */
+    public function creditNotes(): HasMany
+    {
+        return $this->hasMany(CreditNote::class);
+    }
+
+    /** مجموع إشعارات الائتمان المطبقة: تخصم من المتبقي المطلوب تحصيله */
+    public function creditedAmount(?int $exceptNoteId = null): float
+    {
+        return round((float) $this->creditNotes()->where('status', 'applied')->whereKeyNot($exceptNoteId ?? 0)->sum('amount'), 2);
+    }
+
+    /** يضيف credited_total (الإشعارات المطبقة) للقوائم والتقارير بدون N+1 */
+    public function scopeWithCredited(Builder $query, ?Carbon $asOf = null): Builder
+    {
+        return $query->withSum(['creditNotes as credited_total' => fn ($q) => $q->where('status', 'applied')
+            ->when($asOf, fn ($n) => $n->whereDate('issue_date', '<=', $asOf))], 'amount');
+    }
+
+    /** ما يظهر تحت إجمالي الفاتورة: الإشعارات المطبقة والمدفوع والمطلوب. الإجمالي المخزن لا يتغير. */
+    public function settlement(): array
+    {
+        $notes = $this->creditNotes()->where('status', 'applied')->orderBy('id')->get(['credit_note_number', 'amount'])
+            ->map(fn ($n) => ['number' => $n->credit_note_number, 'amount' => (float) $n->amount]);
+        $paid = round((float) $this->payments()->completed()->sum('amount'), 2);
+
+        return [
+            'credit_notes' => $notes->all(),
+            'paid' => $paid,
+            'amount_due' => round(max(0, (float) $this->total - $notes->sum('amount') - $paid), 2),
+        ];
+    }
+
     public function payments(): HasMany
     {
         return $this->hasMany(Payment::class);
@@ -169,6 +201,9 @@ class Invoice extends Model
             }
             if (empty($invoice->created_by)) {
                 $invoice->created_by = auth()->id() ?? null;
+            }
+            if (empty($invoice->project_id) && $invoice->contract_id) {
+                $invoice->project_id = \App\Models\Contract::withoutGlobalScopes()->whereKey($invoice->contract_id)->value('project_id');
             }
             if (empty($invoice->invoice_date)) {
                 $invoice->invoice_date = now();
@@ -352,7 +387,7 @@ class Invoice extends Model
      */
     public function getPaidAmountAttribute(): float
     {
-        return (float) $this->payments()->sum('amount');
+        return (float) $this->payments()->completed()->sum('amount');
     }
 
     public function markAsPaid(): bool

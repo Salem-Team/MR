@@ -622,6 +622,11 @@ class DashboardService
                     SUM(CASE WHEN status = 'paid' THEN total ELSE 0 END) as paid_total"
                 )->first();
 
+                $creditedUnpaid = (float) \App\Models\Finance\CreditNote::query()->where('status', 'applied')
+                    ->whereIn('invoice_id', \App\Models\Finance\Invoice::query()->whereIn('status', ['sent', 'overdue'])
+                        ->when($clientId, fn ($q) => $q->where('client_id', $clientId))->select('id'))
+                    ->sum('amount');
+
                 $billed = (float) ($row->billed_total ?? 0);
 
                 $monthStart = $today->copy()->startOfMonth();
@@ -634,7 +639,7 @@ class DashboardService
 
                 $kpis['finance'] = [
                     'unpaid_count' => (int) ($row->unpaid_count ?? 0),
-                    'unpaid_amount' => (float) ($row->unpaid_amount ?? 0),
+                    'unpaid_amount' => max(0, round((float) ($row->unpaid_amount ?? 0) - $creditedUnpaid, 2)),
                     'collection_rate' => $billed > 0 ? (int) round(min(100, ((float) ($row->paid_total ?? 0)) / $billed * 100)) : null,
                     'revenue_this_month' => $revenueThisMonth,
                     'revenue_prev_month' => $revenuePrevMonth,

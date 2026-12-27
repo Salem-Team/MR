@@ -229,7 +229,7 @@ class CustodyController extends Controller
         $validated = $request->validateForm([
             'amount' => 'required|numeric|min:0.01',
             'employee_id' => ['required', 'integer', $this->custodyEmployeeExistsRule()],
-            'client_id' => 'nullable|integer|exists:clients,id',
+            'client_id' => ['nullable', 'integer', \App\Models\Client::existsInFinanceContextRule()],
             'client_file_id' => 'nullable|integer|exists:client_files,id',
             'cost_center_id' => ['nullable', 'integer', CostCenter::existsRule()],
             'company_percentage' => 'nullable|numeric|min:0|max:100',
@@ -477,7 +477,7 @@ class CustodyController extends Controller
         $validated = $request->validateForm([
             'amount' => 'required|numeric|min:0.01',
             'employee_id' => ['required', 'integer', $this->custodyEmployeeExistsRule()],
-            'client_id' => 'nullable|integer|exists:clients,id',
+            'client_id' => ['nullable', 'integer', \App\Models\Client::existsInFinanceContextRule()],
             'client_file_id' => 'nullable|integer|exists:client_files,id',
             'cost_center_id' => ['nullable', 'integer', CostCenter::existsRule()],
             'payment_method' => ($custody->status === Custody::STATUS_APPROVED ? 'required' : 'nullable').'|in:cash,bank_transfer,instapay,credit_card,cheque,online,other',
@@ -808,6 +808,8 @@ class CustodyController extends Controller
             'notes' => 'nullable|string',
             'payment_method' => 'required|in:cash,bank_transfer,instapay,credit_card,cheque,online,other',
             'cost_center_id' => ['nullable', 'integer', CostCenter::existsRule()],
+            'project_id' => ['nullable', 'integer', fn ($a, $v, $fail) => \App\Models\Project::whereKey($v)->exists() ?: $fail('المشروع غير موجود.')],
+            'client_id' => ['nullable', 'integer', fn ($a, $v, $fail) => \App\Models\Client::whereKey($v)->exists() ?: $fail('العميل غير موجود.')],
             'documents' => 'nullable|array',
             'documents.*' => 'nullable|file|max:'.$maxKb,
             // حقول الفاتورة الحكومية (اختياري)
@@ -843,11 +845,11 @@ class CustodyController extends Controller
                 'amount' => $validated['amount'],
                 'description' => $validated['description'],
                 'expense_date' => $validated['expense_date'],
-                'client_id' => $validated['client_id'] ?? null,
-                'task_id' => $validated['task_id'] ?? null,
-                'project_id' => $validated['project_id'] ?? null,
                 'notes' => $validated['notes'] ?? null,
-                'cost_center_id' => $validated['cost_center_id'] ?? null,
+                // العهدة لا تحمل مشروعاً: المشروع/العميل يُترجمان إلى مركز تكلفة
+                'cost_center_id' => $validated['cost_center_id']
+                    ?? CostCenter::idForProject($validated['project_id'] ?? null)
+                    ?? CostCenter::idForClient($validated['client_id'] ?? null),
                 'account_id' => $validated['account_id'] ?? null,
                 'analysis_id' => $validated['analysis_id'] ?? null,
                 'created_by' => Auth::id(),

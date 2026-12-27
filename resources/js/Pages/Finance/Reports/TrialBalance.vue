@@ -115,11 +115,6 @@ const tbDonutOptions = computed(() => ({
           title="ميزان المراجعة"
           icon="tabler-scale"
         >
-          <template #title-append>
-            <VChip size="small" variant="outlined" color="white">
-              Trial Balance
-            </VChip>
-          </template>
           <template #actions>
             <VBtn
               v-if="immediatePdfHref"

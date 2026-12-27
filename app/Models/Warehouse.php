@@ -19,6 +19,7 @@ class Warehouse extends Model
         'code',
         'type',
         'client_id',
+        'project_id',
         'capacity',
         'location',
         'description',
@@ -30,6 +31,21 @@ class Warehouse extends Model
     ];
 
     public const TYPES = ['main' => 'رئيسي', 'site' => 'موقع مشروع', 'sub' => 'فرعي'];
+
+    protected static function booted(): void
+    {
+        // تغيير العميل دون المشروع (استيراد Excel مثلاً) يفك ربط مشروع لا يخصه
+        static::saving(function (self $w) {
+            if ($w->project_id && $w->isDirty('client_id') && ! $w->isDirty('project_id') && (int) $w->project?->client_id !== (int) $w->client_id) {
+                $w->project_id = null;
+            }
+        });
+    }
+
+    public function project(): BelongsTo
+    {
+        return $this->belongsTo(Project::class);
+    }
 
     public function client(): BelongsTo
     {

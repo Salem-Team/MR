@@ -151,7 +151,7 @@ class ClientFileController extends Controller
 
         $validated = $request->validateForm([
             'file_number' => ['nullable', 'string', 'max:64', $this->fileNumberUniqueRule($branchId)],
-            'client_id' => 'nullable|exists:clients,id',
+            'client_id' => ['nullable', \App\Models\Client::existsInFinanceContextRule()],
             'legal_entity' => 'nullable|string|in:جمعيه,شركه,فردي',
             'ats' => 'nullable|string|max:100',
             'period' => 'nullable|string|max:64',
@@ -386,7 +386,7 @@ class ClientFileController extends Controller
 
         $validated = $request->validateForm([
             'file_number' => ['required', 'string', 'max:64', $this->fileNumberUniqueRule($branchId, $clientFile->id)],
-            'client_id' => 'nullable|exists:clients,id',
+            'client_id' => ['nullable', \App\Models\Client::existsInFinanceContextRule()],
             'legal_entity' => 'nullable|string|in:جمعيه,شركه,فردي',
             'ats' => 'nullable|string|max:100',
             'period' => 'nullable|string|max:64',

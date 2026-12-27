@@ -74,6 +74,7 @@ function goToPage(page: number) {
                   <th>العنصر</th>
                   <th>الكمية</th>
                   <th>السبب</th>
+                  <th>المسؤول</th>
                   <th>اعتماد</th>
                   <th>بواسطة</th>
                   <th>إجراء</th>
@@ -89,6 +90,7 @@ function goToPage(page: number) {
                       {{ r.reason_label ?? reasonLabels?.[r.reason] ?? r.reason }}
                     </VChip>
                   </td>
+                  <td>{{ r.project ? `العميل — ${r.project}` : 'المخزن' }}</td>
                   <td>
                     <VChip v-if="r.approved_at" color="success" size="small">
                       معتمد

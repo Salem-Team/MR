@@ -15,6 +15,7 @@ const props = defineProps<{
     type_label: string
     capacity: number | null
     client: { id: number; name: string } | null
+    project?: { id: number; name: string } | null
     description: string
     is_active: boolean
     inventory_items_count: number
@@ -31,7 +32,8 @@ const figures = computed(() => [
 
 const details = computed(() => [
   { key: 'code', label: 'الكود', value: props.warehouse.code, ltr: true },
-  { key: 'client', label: 'العميل / المشروع', value: props.warehouse.client?.name },
+  { key: 'client', label: 'العميل', value: props.warehouse.client?.name },
+  { key: 'project', label: 'المشروع', value: props.warehouse.project?.name },
   { key: 'location', label: 'الموقع', value: props.warehouse.location },
   { key: 'description', label: 'الوصف', value: props.warehouse.description, wide: true },
 ])
