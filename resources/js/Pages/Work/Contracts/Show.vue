@@ -91,9 +91,17 @@ const scheduleRows = ref<ScheduleRow[]>(cloneSchedule(props.contract.payment_sch
 const isSavingSchedule = ref(false)
 const scheduleErrors = ref<Record<string, string>>({})
 
-watch(() => props.contract.payment_schedules, (rows) => {
-  scheduleRows.value = cloneSchedule(rows)
-}, { deep: true })
+// compared by value: a failed save reloads the same rows and must not discard what was typed
+watch(() => JSON.stringify(props.contract.payment_schedules), () => {
+  scheduleRows.value = cloneSchedule(props.contract.payment_schedules)
+})
+
+const scheduleErrorText = computed(() => Object.entries(scheduleErrors.value)
+  .map(([key, message]) => {
+    const row = key.match(/^rows\.(\d+)/)
+    return row ? `الدفعة ${Number(row[1]) + 1}: ${message}` : message
+  })
+  .join(' — '))
 
 const scheduleDraftTotal = computed(() =>
   Math.round(scheduleRows.value.reduce((sum, row) => sum + (Number(row.amount) || 0), 0) * 100) / 100,
@@ -682,12 +690,12 @@ async function activateContract() {
             </VAlert>
 
             <VAlert
-              v-if="scheduleErrors.rows"
+              v-if="scheduleErrorText"
               type="error"
               variant="tonal"
               class="mb-4"
             >
-              {{ scheduleErrors.rows }}
+              {{ scheduleErrorText }}
             </VAlert>
 
             <div

@@ -989,14 +989,18 @@ class ReportService
     {
         $project = 'COALESCE(expenses.project_id, (SELECT cc.project_id FROM cost_centers cc WHERE cc.id = expenses.cost_center_id))';
 
-        return Expense::query()
-            ->whereRaw("{$project} IS NOT NULL")
+        $rows = Expense::query()
             ->whereBetween('expense_date', [$startDate->toDateString(), $endDate->copy()->endOfDay()->toDateTimeString()])
             ->whereIn('status', ['approved', 'paid'])
-            ->when($projectId, fn ($q) => $q->whereRaw("{$project} = ?", [$projectId]))
-            ->groupByRaw($project)
-            ->selectRaw("{$project} as project_id, SUM(amount) as expenses")
-            ->toBase()
+            ->selectRaw("{$project} as project_id, amount")
+            ->toBase();
+
+        // grouped from a subquery: MySQL ONLY_FULL_GROUP_BY rejects grouping by the correlated expression itself
+        return DB::query()->fromSub($rows, 'e')
+            ->whereNotNull('project_id')
+            ->when($projectId, fn ($q) => $q->where('project_id', $projectId))
+            ->groupBy('project_id')
+            ->selectRaw('project_id, SUM(amount) as expenses')
             ->get()
             ->keyBy('project_id');
     }
