@@ -17,7 +17,12 @@ class VoucherTest extends FinanceAuditTestCase
 {
     private function pay(array $extra = []): Payment
     {
+        $bank = \App\Models\Finance\BankAccount::firstOrCreate(['account_name' => 'بنك السند'], [
+            'tenant_id' => $this->tenant, 'account_number' => '1', 'bank_name' => 'ب', 'currency' => 'EGP', 'status' => 'active',
+            'account_id' => \App\Models\Finance\ChartOfAccount::where('account_code', '1100')->value('id'),
+        ]);
         $this->post(route('finance.payments.store'), array_merge([
+            'bank_account_id' => $bank->id,
             'client_name' => 'عميل السند', 'amount' => 1500, 'currency' => 'EGP', 'payment_method' => 'instapay',
             'payment_date' => now()->toDateString(), 'status' => 'completed',
         ], $extra))->assertSessionHasNoErrors()->assertRedirect();

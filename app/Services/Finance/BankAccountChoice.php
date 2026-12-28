@@ -50,4 +50,13 @@ class BankAccountChoice
 
         return ['nullable', 'integer', Rule::requiredIf(in_array($method, self::NON_CASH, true) && $ids->count() > 1), Rule::in($ids->all())];
     }
+
+    /** دفعات العملاء: غير النقدي لازم له بنك مربوط بالدليل، وإلا رُحّل القيد على الخزينة. */
+    public static function paymentRules(?string $method): array
+    {
+        $nonCash = in_array($method, self::NON_CASH, true);
+
+        return ['nullable', 'integer', Rule::requiredIf($nonCash), BankAccount::existsInFinanceContextRule()->where('status', 'active'),
+            ...($nonCash ? [Rule::in(self::linked()->pluck('id')->all())] : [])];
+    }
 }

@@ -239,7 +239,7 @@ function submit() {
                 <AppSelect
                   v-model="form.bank_account_id"
                   :items="filteredBankAccounts.map(ba => ({ title: `${ba.account_name} - ${ba.bank_name} (${ba.currency})`, value: ba.id }))"
-                  label="الحساب البنكي (اختياري)"
+                  :label="['bank_transfer', 'instapay', 'cheque', 'online', 'credit_card'].includes(form.payment_method) ? 'الحساب البنكي *' : 'الحساب البنكي (اختياري)'"
                   clearable
                   :error-messages="form.errors.bank_account_id"
                 />

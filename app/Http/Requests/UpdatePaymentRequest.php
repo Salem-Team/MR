@@ -35,7 +35,7 @@ class UpdatePaymentRequest extends BaseFormRequest
             'transaction_id' => ['nullable', 'string', 'max:255'],
             'description' => ['nullable', 'string', 'max:5000'],
             'notes' => ['nullable', 'string', 'max:5000'],
-            'bank_account_id' => ['nullable', \App\Models\Finance\BankAccount::existsInFinanceContextRule()->where('status', 'active')],
+            'bank_account_id' => \App\Services\Finance\BankAccountChoice::paymentRules($this->input('payment_method')),
             'fiscal_period_id' => ['nullable', 'exists:fiscal_periods,id'],
         ];
     }
@@ -49,6 +49,8 @@ class UpdatePaymentRequest extends BaseFormRequest
     {
         return [
             'client_name.required' => 'اسم العميل مطلوب',
+            'bank_account_id.required' => 'اختر الحساب البنكي',
+            'bank_account_id.in' => 'اختر حساباً بنكياً مربوطاً بدليل الحسابات',
             'amount.required' => 'المبلغ مطلوب',
             'amount.numeric' => 'المبلغ يجب أن يكون رقماً',
             'payment_method.required' => 'طريقة الدفع مطلوبة',
