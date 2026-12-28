@@ -266,7 +266,7 @@
         </tr>
         @if(($tax_amount ?? 0) > 0)
         <tr>
-            <td class="totals-label">الضريبة ({{ number_format($tax_rate ?? 0, 2) }}%)</td>
+            <td class="totals-label">الضريبة @if(($tax_rate ?? 0) > 0)({{ number_format($tax_rate, 2) }}%)@endif</td>
             <td>{{ number_format($tax_amount, 2) }} {{ $currency }}</td>
         </tr>
         @endif

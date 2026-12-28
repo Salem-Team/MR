@@ -198,7 +198,7 @@
         </tr>
         @if($tax_amount > 0)
         <tr>
-            <td class="totals-label">@arabic('الضريبة') (<span style="direction:ltr;unicode-bidi:embed;">{{ $tax_rate }}%</span>)</td>
+            <td class="totals-label">@arabic('الضريبة') @if(($tax_rate ?? 0) > 0)(<span style="direction:ltr;unicode-bidi:embed;">{{ $tax_rate }}%</span>)@endif</td>
             <td><span style="direction:ltr;unicode-bidi:embed;">{{ number_format($tax_amount, 2) }} {{ $currency }}</span></td>
         </tr>
         @endif

@@ -82,7 +82,7 @@ class LeaveTest extends TestCase
         LeaveBalance::create([
             'user_id' => $user->id,
             'leave_type_id' => $leaveType->id,
-            'year' => Carbon::now()->year,
+            'year' => Carbon::today()->addDays(5)->year,
             'total_allocated' => 30,
             'used' => 0,
             'remaining' => 30,
@@ -149,7 +149,7 @@ class LeaveTest extends TestCase
         $leaveBalance = LeaveBalance::create([
             'user_id' => $user->id,
             'leave_type_id' => $leaveType->id,
-            'year' => Carbon::now()->year,
+            'year' => Carbon::today()->addDays(5)->year,
             'total_allocated' => 20,
             'used' => 0,
             'remaining' => 20,
@@ -327,7 +327,7 @@ class LeaveTest extends TestCase
         LeaveBalance::create([
             'user_id' => $user->id,
             'leave_type_id' => $leaveType->id,
-            'year' => Carbon::now()->year,
+            'year' => Carbon::today()->addDays(5)->year,
             'total_allocated' => 30,
             'used' => 0,
             'remaining' => 30,

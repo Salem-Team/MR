@@ -32,6 +32,7 @@ class QaFixesTest extends FinanceAuditTestCase
         $data = ['amount' => 200, 'payment_date' => now()->toDateString(), 'payment_method' => 'cash'];
 
         $this->post(route('finance.supplier-payments.store', $supplier), $data)->assertSessionHasErrors('amount');
+        $this->fundCash();
         $this->post(route('finance.supplier-payments.store', $supplier), $data + ['is_advance' => true])->assertSessionHasNoErrors();
         $this->assertSame(1, $supplier->payments()->count());
     }

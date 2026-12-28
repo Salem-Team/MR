@@ -2,6 +2,7 @@
 
 namespace App\Services\Finance;
 
+use App\Models\Finance\CreditNote;
 use App\Models\Finance\BankInstrument;
 use App\Models\Finance\BankInstrumentMovement;
 use App\Models\Finance\CashTransfer;
@@ -125,6 +126,9 @@ class FinanceDocumentService extends InventoryPostingService
             if ($claim->status !== 'submitted') {
                 $this->fail('لا يُعتمد إلا مستخلص مقدم للاعتماد');
             }
+            if (ProgressClaim::series($claim->direction, $claim->project_id, $claim->supplier_id)->where('id', '<', $claim->id)->where('status', '!=', 'approved')->exists()) {
+                $this->fail('اعتمد المستخلص الأقدم في نفس المشروع أولاً');
+            }
             if ($claim->net < 0) {
                 $this->fail('الخصومات أكبر من قيمة المستخلص');
             }
@@ -216,6 +220,9 @@ class FinanceDocumentService extends InventoryPostingService
             }
             if (Payment::whereIn('invoice_id', $c->invoices()->select('id'))->where('status', 'completed')->exists()) {
                 $this->fail('لا يمكن إلغاء مستخلص عليه تحصيل؛ غيّر حالة التحصيل إلى «ملغى» أولاً');
+            }
+            if (CreditNote::whereIn('invoice_id', $c->invoices()->select('id'))->where('status', '!=', 'rejected')->exists()) {
+                $this->fail('لا يمكن إلغاء مستخلص على فاتورته إشعار ائتمان');
             }
             $c->forceFill(['status' => 'cancelled', 'retention_released' => 0])->save();
             $c->invoices->each->delete(); // حذف الفاتورة يعكس قيدها

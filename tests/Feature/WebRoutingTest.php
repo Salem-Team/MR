@@ -102,19 +102,16 @@ class WebRoutingTest extends TestCase
         }
     }
 
-    public function test_403_redirects_to_unauthorized_not_back(): void
+    public function test_403_shows_the_denied_screen_in_place(): void
     {
         $user = User::where('email', 'client@demo.com')->first();
         $this->actingAs($user);
 
         // Client role has work.projects.view; use a route they cannot access (RBAC-accurate).
         $response = $this->get('/roles');
-        $status = $response->status();
-        $location = $response->headers->get('Location') ?? '';
 
-        $this->assertSame(302, $status);
-        $this->assertStringContainsString('/unauthorized', $location);
-        $this->assertStringContainsString('intended', $location);
+        // شاشة «غير مسموح» الموحّدة مع بقاء الحالة 403، بلا تحويل
+        $response->assertForbidden();
     }
 
     public function test_login_page_returns_200_for_guest(): void

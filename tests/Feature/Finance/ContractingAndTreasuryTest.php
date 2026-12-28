@@ -165,8 +165,24 @@ class ContractingAndTreasuryTest extends TestCase
         $this->assertSame(['submitted', 0], [$claim->fresh()->status, Invoice::count()]);
 
         $this->post(route('finance.progress-claims.return', $claim))->assertSessionHasNoErrors();
+        // لا مستخلص جديد وفي الأقدم مسودة
+        $this->post(route('finance.client-claims.store'), $claim->only(['project_id', 'items']) + ['claim_date' => now()->toDateString(),
+            'retention_percent' => 0, 'tax_percent' => 0, 'withholding_percent' => 0, 'advance_deduction' => 0, 'other_deductions' => 0])->assertSessionHasErrors('error');
+        $this->delete(route('finance.progress-claims.destroy', $claim))->assertSessionHasNoErrors();
         $big = $this->claim('client', ['other_deductions' => 5000]);
         $this->post(route('finance.progress-claims.submit', $big))->assertSessionHasErrors('error');
+    }
+
+    #[Test]
+    public function a_claim_whose_invoice_has_a_credit_note_cannot_be_cancelled(): void
+    {
+        $claim = $this->claim('client');
+        $this->approve($claim)->assertSessionHasNoErrors();
+        \App\Models\Finance\CreditNote::create(['tenant_id' => $this->tenant, 'client_id' => $this->client->id, 'client_name' => 'عميل', 'invoice_id' => Invoice::sole()->id,
+            'credit_note_number' => 'CN-1', 'amount' => 10, 'currency' => 'EGP', 'status' => 'pending', 'issue_date' => now()]);
+
+        $this->post(route('finance.progress-claims.cancel', $claim))->assertSessionHasErrors('error');
+        $this->assertSame('approved', $claim->fresh()->status);
     }
 
     #[Test]
@@ -277,7 +293,7 @@ class ContractingAndTreasuryTest extends TestCase
         $this->assertSame(['تحويل', 'إيداع'], CashTransfer::orderBy('id')->get()->map->type_label->all());
 
         // سداد نقدي من خزينة الفرع لا من الرئيسية
-        $this->post(route('finance.supplier-payments.store', $this->contractor), ['amount' => 50, 'payment_date' => $today, 'payment_method' => 'cash', 'bank_account_id' => $treasury->id])->assertSessionHasNoErrors();
+        $this->post(route('finance.supplier-payments.store', $this->contractor), ['amount' => 50, 'payment_date' => $today, 'payment_method' => 'cash', 'bank_account_id' => $treasury->id, 'is_advance' => true])->assertSessionHasNoErrors();
         $this->assertSame([-500.0, 250.0, 200.0], $this->balances('1100', $treasury->account->account_code, '1110'));
 
         $this->get(route('finance.treasury.index'))->assertInertia(fn (AssertableInertia $p) => $p->has('accounts', 3)->has('transfers', 2)
@@ -323,10 +339,10 @@ class ContractingAndTreasuryTest extends TestCase
     {
         $this->fundCash(100);
         $day = fn (int $ago) => now()->subDays($ago)->toDateString();
-        $pay = fn (float $amount, array $x = []) => $this->post(route('finance.supplier-payments.store', $this->contractor), $x + ['amount' => $amount, 'payment_date' => $day(0), 'payment_method' => 'cash']);
+        $pay = fn (float $amount, array $x = []) => $this->post(route('finance.supplier-payments.store', $this->contractor), $x + ['amount' => $amount, 'payment_date' => $day(0), 'payment_method' => 'cash', 'is_advance' => true]);
         $expense = fn (float $amount, int $ago = 0) => ['title' => 'مصروف', 'category' => 'other', 'description' => 'مصروف', 'amount' => $amount, 'currency' => 'EGP', 'expense_date' => $day($ago), 'payment_method' => 'cash', 'status' => 'approved'];
 
-        $pay(100.01)->assertSessionHasErrors('amount');
+        $pay(100.01)->assertSessionHasErrors('ledger');
         $this->assertSame([0, 0], [SupplierPayment::count(), JournalEntry::count()]);
         $this->post(route('finance.expenses.store'), $expense(101))->assertSessionHasErrors('ledger');
         $this->assertSame(0, Expense::count());
@@ -337,7 +353,7 @@ class ContractingAndTreasuryTest extends TestCase
         $row->update(['amount' => 90]);
         $this->assertSame([-90.0], $this->balances('1100'));
         $this->assertThrows(fn () => $row->update(['amount' => 101]), \Illuminate\Validation\ValidationException::class);
-        $pay(11)->assertSessionHasErrors('amount');
+        $pay(11)->assertSessionHasErrors('ledger');
         // الرحلة: القيد مع الحفظ لا في الطابور، فالرفض يصل للمستخدم ويوقف الحفظ
         $trip = (new \App\Models\Trip)->forceFill(['id' => 1, 'tenant_id' => $this->tenant, 'trip_name' => 'رحلة', 'trip_date' => $day(0), 'cost' => 11, 'payment_method' => 'cash']);
         $this->assertThrows(fn () => event(new \App\Events\Transport\TripCreated($trip)), \Illuminate\Validation\ValidationException::class, 'لا يكفي');

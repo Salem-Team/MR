@@ -62,11 +62,12 @@ class OpeningAndBankBalanceTest extends FinanceAuditTestCase
         $this->assertEquals([1000, 1200, 200], [$flow['opening_balance'], $flow['closing_balance'], $flow['operating_activities']['net']]);
     }
 
-    public function test_one_sided_opening_flags_the_sheet_but_does_not_block_closing_the_period(): void
+    public function test_one_sided_opening_shows_a_difference_line_and_does_not_block_closing_the_period(): void
     {
         ChartOfAccount::where('account_code', '1100')->firstOrFail()->update(['opening_balance' => 500]);
 
-        $this->assertFalse(app(ReportService::class)->getBalanceSheet()['is_balanced']);
+        // الطرف المقابل الناقص يظهر سطراً صريحاً في حقوق الملكية
+        $this->assertContains('فرق الأرصدة الافتتاحية', collect(app(ReportService::class)->getBalanceSheet()['equity']['accounts'])->pluck('account_name')->all());
         $this->post(route('finance.fiscal-periods.close', $this->period))->assertSessionHasNoErrors();
         $this->assertTrue($this->period->fresh()->isClosed());
     }

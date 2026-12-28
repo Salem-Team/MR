@@ -324,7 +324,7 @@ class Invoice extends Model
         return $query->where('status', 'overdue')
             ->orWhere(function ($q) {
                 $q->where('status', 'sent')
-                    ->where('due_date', '<', Carbon::now());
+                    ->whereDate('due_date', '<', Carbon::today());
             });
     }
 

@@ -284,7 +284,7 @@ function openPrintView() {
             <div class="d-flex align-center justify-space-between">
               <div>
                 <p class="text-overline mb-1 opacity-70">
-                  قيمة الضريبة ({{ invoice.tax_rate }}%)
+                  قيمة الضريبة{{ Number(invoice.tax_rate) > 0 ? ` (${invoice.tax_rate}%)` : '' }}
                 </p>
                 <h3 class="text-h4 font-weight-bold">
                   {{ formatCurrency(invoice.tax_amount, invoice.currency) }}
@@ -584,7 +584,7 @@ function openPrintView() {
             <div class="d-flex justify-space-between mb-4">
               <div class="d-flex flex-column">
                 <span class="text-body-1 opacity-70">ضريبة القيمة المضافة</span>
-                <span class="text-caption text-info">{{ invoice.tax_rate }}%</span>
+                <span v-if="Number(invoice.tax_rate) > 0" class="text-caption text-info">{{ invoice.tax_rate }}%</span>
               </div>
               <span class="text-h6 font-weight-medium text-info text-no-wrap">{{ formatCurrency(invoice.tax_amount, invoice.currency) }}</span>
             </div>

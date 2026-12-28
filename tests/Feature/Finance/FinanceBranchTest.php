@@ -212,7 +212,7 @@ class FinanceBranchTest extends FinanceAuditTestCase
         // مستندات فرعه تُحفظ، وما لا فرع له مقبول
         $free = Client::create(['tenant_id' => $this->tenant, 'name' => 'بلا فرع', 'status' => 'active']);
         foreach ([['project_id' => $this->b[1]['project']->id], []] as $link) {
-            $this->post(route('finance.supplier-payments.store', $supplier), $link + ['amount' => 5, 'payment_date' => $today, 'payment_method' => 'cash'])->assertSessionHasNoErrors();
+            $this->post(route('finance.supplier-payments.store', $supplier), $link + ['amount' => 5, 'payment_date' => $today, 'payment_method' => 'cash', 'is_advance' => true])->assertSessionHasNoErrors();
         }
         $this->assertSame([$this->branch(1)], JournalEntry::latest('id')->limit(2)->pluck('branch_id')->unique()->values()->all());
         foreach ([[$own->id, $this->b[1]['client']->id], [null, $free->id]] as [$invoice, $client]) {
@@ -238,6 +238,7 @@ class FinanceBranchTest extends FinanceAuditTestCase
         $supplier = Supplier::create(['tenant_id' => $this->tenant, 'name' => 'مورد']);
         $center = CostCenter::idForProject($this->b[2]['project']->id);
         $this->post(route('finance.supplier-payments.store', $supplier), [
+            'is_advance' => true,
             'amount' => 80, 'payment_date' => now()->toDateString(), 'payment_method' => 'cash', 'project_id' => $this->b[2]['project']->id,
         ])->assertSessionHasNoErrors();
         $this->assertSame($center, SupplierPayment::latest('id')->first()->cost_center_id);

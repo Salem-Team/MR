@@ -39,6 +39,11 @@ watch(() => form.invoice_id, (invoiceId) => {
   }
 })
 
+// رابط «إشعار ائتمان» من الفاتورة يمرّر رقمها
+const requested = Number(new URLSearchParams(window.location.search).get('invoice_id'))
+if (props.invoices?.some(i => i.id === requested))
+  form.invoice_id = requested
+
 function submit() {
   form.post('/finance/credit-notes', {
     preserveScroll: true,

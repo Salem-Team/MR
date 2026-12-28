@@ -140,7 +140,12 @@ class ProgressClaimController extends Controller
 
     public function store(Request $request, string $direction): RedirectResponse
     {
-        $claim = ProgressClaim::create($this->validated($request, $direction) + ['direction' => $direction, 'created_by' => $request->user()->id]);
+        $data = $this->validated($request, $direction);
+        // الكمية السابقة تُنقل من آخر مستخلص: لا يُبنى على مسودة قد تتغير أو تُحذف
+        if (ProgressClaim::series($direction, (int) $data['project_id'], (int) ($data['supplier_id'] ?? 0))->whereIn('status', ['draft', 'submitted'])->exists()) {
+            throw ValidationException::withMessages(['error' => 'في مستخلص سابق لنفس المشروع لم يُعتمد بعد؛ اعتمده أو احذفه أولاً']);
+        }
+        $claim = ProgressClaim::create($data + ['direction' => $direction, 'created_by' => $request->user()->id]);
 
         return redirect()->route('finance.progress-claims.show', $claim)->with('success', 'تم حفظ المستخلص '.$claim->number);
     }

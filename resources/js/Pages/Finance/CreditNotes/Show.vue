@@ -134,6 +134,15 @@ function notifyClient() {
         <VDivider />
 
         <VCardText>
+          <VAlert
+            v-if="creditNote.status === 'draft'"
+            type="info"
+            variant="tonal"
+            density="compact"
+            class="mb-4"
+          >
+            الإشعار مسودة ولا يؤثر على الفاتورة. غيّر حالته إلى «صادرة» من التعديل ليظهر زر «اعتماد وتطبيق».
+          </VAlert>
           <VRow>
             <VCol cols="12" md="6">
               <div class="text-caption text-medium-emphasis mb-1">

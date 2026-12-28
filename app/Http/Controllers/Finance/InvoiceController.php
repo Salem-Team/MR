@@ -264,7 +264,7 @@ class InvoiceController extends Controller
         // متأخرة فعلياً: تجاوزت الاستحقاق ولم تُدفع/تُلغَ بعد
         $isOverdue = $invoice->due_date
             && $settlement['amount_due'] > 0
-            && $invoice->due_date->isPast()
+            && $invoice->due_date->lt(today())
             && ! in_array($invoice->status, ['paid', 'cancelled'], true);
 
         $can = $user->role === 'client'

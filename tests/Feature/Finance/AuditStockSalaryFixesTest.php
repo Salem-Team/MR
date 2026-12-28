@@ -129,6 +129,7 @@ class AuditStockSalaryFixesTest extends TestCase
 
     public function test_project_cost_counts_cost_center_only_expense_and_matches_profitability(): void
     {
+        $this->fundCash();
         $project = $this->project($this->client());
         $center = CostCenter::idForProject($project->id);
         foreach ([['project_id' => $project->id, 'amount' => 100], ['cost_center_id' => $center, 'amount' => 50], ['project_id' => $project->id, 'cost_center_id' => $center, 'amount' => 25]] as $i => $row) {
@@ -160,6 +161,7 @@ class AuditStockSalaryFixesTest extends TestCase
 
     public function test_custody_expense_with_project_gets_cost_center(): void
     {
+        $this->fundCash();
         $project = $this->project($this->client());
         $custody = Custody::create([
             'employee_id' => $this->admin->id, 'amount' => 1000, 'status' => Custody::STATUS_APPROVED,
