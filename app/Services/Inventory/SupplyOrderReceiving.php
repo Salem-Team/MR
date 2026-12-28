@@ -53,9 +53,10 @@ class SupplyOrderReceiving
                 self::assertWhole($m->name, $m->orderQty(), 'status');
                 $qty = (int) $m->orderQty();
                 $item = $this->stock->items($m->name, $m->unit, (int) $order->tenant_id, $warehouse->id)->first()
-                    // صنف مسجل بلا وحدة: نزوّده ونكمّل وحدته بدل تكرار الصنف
-                    ?? tap($this->stock->items($m->name, null, (int) $order->tenant_id, $warehouse->id)->first())?->update(['unit' => trim($m->unit)])
                     ?? InventoryItem::create(['warehouse_id' => $warehouse->id, 'name' => trim($m->name), 'unit' => trim($m->unit), 'quantity' => 0]);
+                if (trim((string) $item->unit) === '') {
+                    $item->update(['unit' => trim($m->unit)]); // صنف كان بلا وحدة: نكمّلها من أمر التوريد
+                }
                 $movement = $this->warehouses->addStock($item, $qty, $warehouse->id, "استلام أمر التوريد {$order->number}");
                 $amount += app(InventoryPostingService::class)->value($item, $qty);
                 $movement->forceFill(['reference_type' => SupplyOrder::class, 'reference_id' => $order->id, 'project_id' => $projectId, 'tenant_id' => $movement->tenant_id ?? $order->tenant_id])->save();

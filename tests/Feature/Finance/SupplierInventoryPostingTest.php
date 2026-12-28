@@ -118,6 +118,14 @@ class SupplierInventoryPostingTest extends TestCase
     }
 
     #[Test]
+    public function an_item_without_a_unit_counts_as_available_for_any_unit(): void
+    {
+        InventoryItem::create(['warehouse_id' => $this->wh->id, 'name' => 'جبس', 'quantity' => 5]);
+
+        $this->assertSame(5.0, app(\App\Contracts\StockAvailability::class)->availableQty('جبس', 'م2', $this->tenant));
+    }
+
+    #[Test]
     public function receipt_posts_inventory_and_supplier_payable_once(): void
     {
         $this->item(50);

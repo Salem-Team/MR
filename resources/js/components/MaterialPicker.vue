@@ -7,7 +7,9 @@ const keyOf = (name: string, unit: string | null) => `${norm(name)}|${norm(unit)
 
 /** صنف المخزون المطابق، و free = المتاح في المخزن المختار (الإجمالي لو بلا مخزن). */
 export const findStock = (options: StockOption[], name: string, unit: string | null, warehouseId?: number | null): StockOption | null => {
+  // صنف مسجل بلا وحدة يطابق أي وحدة، ما لم يوجد صنف بنفس الوحدة
   const o = options.find(o => keyOf(o.name, o.unit) === keyOf(name, unit))
+    ?? options.find(o => keyOf(o.name, o.unit) === keyOf(name, null))
   if (!o)
     return null
 

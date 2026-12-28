@@ -22,11 +22,17 @@ class InventoryStockAvailability implements StockAvailability
             ->whereIn('warehouse_id', Warehouse::withoutGlobalScope('tenant')->where('tenant_id', $tenantId)->where('is_active', true)->select('id'))
             ->when($warehouseId, fn ($q) => $q->where('warehouse_id', $warehouseId))
             ->orderBy('id');
-        $unit === null || trim($unit) === '' ? $q->whereNull('unit') : $q->whereRaw('LOWER(TRIM(unit)) = ?', [self::normalize($unit)]);
         $want = self::normalize($name);
-
         // shortcut: الاسم يُقارن في PHP بين أصناف نفس الوحدة، لو كبر المخزون كثيراً أضف عمود اسم مُطبَّع.
-        return $q->get()->filter(fn (InventoryItem $i) => self::normalize($i->name) === $want)->values();
+        $named = fn ($query) => $query->get()->filter(fn (InventoryItem $i) => self::normalize($i->name) === $want)->values();
+
+        if ($unit === null || trim($unit) === '') {
+            return $named($q->whereNull('unit'));
+        }
+        $exact = $named((clone $q)->whereRaw('LOWER(TRIM(unit)) = ?', [self::normalize($unit)]));
+
+        // صنف مسجل بلا وحدة يطابق أي وحدة، ما لم يوجد صنف بنفس الوحدة
+        return $exact->isNotEmpty() ? $exact : $named($q->whereNull('unit'));
     }
 
     /** أصناف مخازن المستأجر النشطة لاختيار الخامة، مجمّعة بالاسم والوحدة مع المتاح في كل مخزن. */
