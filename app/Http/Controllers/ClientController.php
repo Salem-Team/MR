@@ -775,7 +775,7 @@ class ClientController extends Controller
         ]);
 
         $openStage = $data['stage'] ?? \App\Models\ClientAssignment::query()->where('client_id', $client->id)->whereNull('completed_at')->value('stage');
-        $this->authorizeStage($openStage, 'act');
+        $this->authorizeStage($client, $openStage, 'act');
         abort_if($openStage === 'materials' && ! $request->user()->canAny(['workflow.materials.manage', 'workflow.materials.complete']), 403);
 
         $meta = ($data['stage'] ?? 'booking') === 'booking' && ! empty($data['visit_at']) ? ['visit_at' => $data['visit_at']] : [];
@@ -830,7 +830,7 @@ class ClientController extends Controller
     public function recordVisitFee(Request $request, Client $client, ClientWorkflowService $workflow): RedirectResponse
     {
         $this->authorize('view', $client);
-        $this->authorizeStage('visit', 'act');
+        $this->authorizeStage($client, 'visit', 'act');
         $data = $request->validate(['amount' => ['required', 'numeric', 'decimal:0,2', 'gt:0', 'max:99999999']]);
         $workflow->recordVisitFee($client, (float) $data['amount'], $request->user());
 
@@ -840,7 +840,7 @@ class ClientController extends Controller
     public function recordMeeting(Request $request, Client $client, ClientWorkflowService $workflow): RedirectResponse
     {
         $this->authorize('view', $client);
-        $this->authorizeStage('meeting', 'act');
+        $this->authorizeStage($client, 'meeting', 'act');
         $workflow->recordMeeting($client, $request->validate([
             'meeting_at' => ['sometimes', 'nullable', 'date_format:Y-m-d H:i'],
             'meeting_mode' => ['sometimes', 'nullable', Rule::in(['online', 'offline'])],
@@ -857,7 +857,7 @@ class ClientController extends Controller
     public function recordPrice3d(Request $request, Client $client, ClientWorkflowService $workflow): RedirectResponse
     {
         $this->authorize('view', $client);
-        $this->authorizeStage('price3d', 'act');
+        $this->authorizeStage($client, 'price3d', 'act');
         $data = $request->validate(['amount' => ['required', 'numeric', 'decimal:0,2', 'gt:0', 'max:99999999']]);
         $workflow->recordPrice3d($client, (float) $data['amount'], $request->user());
 
@@ -867,7 +867,7 @@ class ClientController extends Controller
     public function payPrice3d(Request $request, Client $client, ClientWorkflowService $workflow): RedirectResponse
     {
         $this->authorize('view', $client);
-        $this->authorizeStage('price3d', 'act');
+        $this->authorizeStage($client, 'price3d', 'act');
         $data = $request->validate(['amount' => ['required', 'numeric']]);
         $workflow->payPrice3d($client, (float) $data['amount'], $request->user());
 
@@ -877,7 +877,7 @@ class ClientController extends Controller
     public function waiveVisitFee(Request $request, Client $client, ClientWorkflowService $workflow): RedirectResponse
     {
         $this->authorize('view', $client);
-        $this->authorizeStage('visit', 'act');
+        $this->authorizeStage($client, 'visit', 'act');
         $workflow->waiveVisitFee($client, $request->user());
 
         return back()->with('success', 'تم تسجيل المعاينة مجانية');
@@ -886,7 +886,7 @@ class ClientController extends Controller
     public function offerSent(Request $request, Client $client, ClientWorkflowService $workflow): RedirectResponse
     {
         $this->authorize('view', $client);
-        $this->authorizeStage('offer', 'act');
+        $this->authorizeStage($client, 'offer', 'act');
         $data = $request->validate(['channel' => ['nullable', 'in:email,whatsapp']]);
         $workflow->markOfferSent($client, $request->user(), $data['channel'] ?? 'email');
 
@@ -1017,7 +1017,7 @@ class ClientController extends Controller
             'stage' => ['required', \Illuminate\Validation\Rule::in($workflow->visibleStages($request->user(), $client->tenant_id))],
             'note' => ['required', 'string', 'max:2000'],
         ], ['note.required' => 'الملاحظة مطلوبة']);
-        $this->authorizeStage($data['stage'], 'note');
+        $this->authorizeStage($client, $data['stage'], 'note');
         if ($request->user()->hasRestriction('clients.profile.hidden')) {
             abort_unless(in_array($data['stage'], $workflow->heldStages($client, $request->user()), true), 403, 'هذه المرحلة ليست مسؤوليتك');
         }
@@ -1032,7 +1032,7 @@ class ClientController extends Controller
         $this->authorize('update', $client);
         abort_unless(isset(ClientJourneyStage::STAGES[$stage]), 404);
         // المراحل الثابتة القديمة تقابل مراحل سير العمل
-        $this->authorizeStage(['site_visit' => 'visit', 'design' => 'design2d', 'drawings' => 'design3d', 'pricing' => 'price3d', 'boq' => 'materials'][$stage] ?? null, 'act');
+        $this->authorizeStage($client, ['site_visit' => 'visit', 'design' => 'design2d', 'drawings' => 'design3d', 'pricing' => 'price3d', 'boq' => 'materials'][$stage] ?? null, 'act');
         $this->authorizeStageOutputs($client);
         $data = $request->validate([
             'completed_at' => ['nullable', 'date'],
@@ -1247,7 +1247,7 @@ class ClientController extends Controller
             while ($stage && ($next = $all[$stage]['merged_into'] ?? null)) {
                 $stage = $next;
             }
-            $this->authorizeStage($stage, 'act');
+            $this->authorizeStage($client, $stage, 'act');
             $this->authorizeStageOutputs($client, $request->input('file_type'));
         }
         // ملفات تبويب «متطلبات العميل» (فيديو/كروكي/صور/2d/3d)

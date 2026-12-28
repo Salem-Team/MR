@@ -76,11 +76,32 @@ class ClientWorkflowHttpTest extends TestCase
         $data = ['stage' => 'booking', 'visit_at' => '2027-02-01 10:00'];
 
         $this->actingAs($sales, 'web');
-        $this->complete($c, $data + ['next_user_id' => $sales->id])->assertJsonValidationErrors('next_user_id');
+        $this->complete($c, $data + ['next_user_id' => $this->user('client')->id])->assertJsonValidationErrors('next_user_id');
         $this->assertSame(['booking'], $this->openStages($c));
 
         $this->complete($c, $data + ['next_user_id' => $chosen->id])->assertRedirect();
         $this->assertSame($chosen->id, ClientAssignment::where('client_id', $c->id)->where('stage', 'visit')->value('user_id'));
+    }
+
+    #[Test]
+    public function chosen_employee_without_the_stage_permission_works_on_that_client_only(): void
+    {
+        $sales = $this->user('sales');
+        $chosen = $this->user('accountant');
+        $c = $this->client();
+        $other = $this->client();
+        $this->open($c, 'booking', $sales);
+        $this->assertFalse($chosen->canStage('visit', 'act'));
+
+        $this->actingAs($sales, 'web');
+        $this->complete($c, ['stage' => 'booking', 'visit_at' => '2027-02-01 10:00', 'next_user_id' => $chosen->id])->assertRedirect();
+
+        $this->assertTrue($chosen->canStageFor($c, 'visit', 'act'));
+        $this->assertFalse($chosen->canStageFor($c, 'visit', 'rewind'));
+        $this->assertFalse($chosen->canStageFor($other, 'visit', 'act'));
+        $this->actingAs($chosen, 'web');
+        $this->postJson(route('clients.workflow.visit-free', $c), [], $this->headers())->assertRedirect();
+        $this->postJson(route('clients.workflow.visit-free', $other), [], $this->headers())->assertForbidden();
     }
 
     #[Test]

@@ -51,6 +51,13 @@ class User extends Authenticatable
         return ! isset(\App\Services\ClientWorkflowService::STAGES[$key]) || $this->hasPermission("clients.stage.$key.$action");
     }
 
+    /** صلاحية المرحلة، أو إسنادها المفتوح لهذا العميل (عرض وتنفيذ وملاحظة فقط، بلا إعادة إسناد أو رجوع). */
+    public function canStageFor(Client $client, string $key, string $action): bool
+    {
+        return $this->canStage($key, $action) || (in_array($action, ['view', 'act', 'note'], true)
+            && $client->assignments()->whereNull('completed_at')->where('stage', $key)->heldBy($this)->exists());
+    }
+
     /** من يمسك المرحلة الأساسية: يملك صلاحية تنفيذها عبر دور أو تجاوز (الأدمن بصلاحية الواجهة الكاملة لا يدخل التوزيع التلقائي). */
     public function scopeHoldingStagePermission($query, string $key)
     {

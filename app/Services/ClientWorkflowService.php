@@ -112,7 +112,7 @@ class ClientWorkflowService
                 $this->followUpAfterOffer($c); // قد تليه مراحل تعاقد وتنفيذ
             }
             if ($next = $this->nextStageKey($c->tenant_id, $open->stage)) {
-                $holder = $nextUserId ? $this->holders($c->tenant_id, $next)->find($nextUserId) : null;
+                $holder = $nextUserId ? $this->assignable($c->tenant_id, $next)->firstWhere('id', $nextUserId) : null;
                 if ($nextUserId && ! $holder) {
                     throw ValidationException::withMessages(['next_user_id' => 'المستخدم غير مناسب للمرحلة التالية']);
                 }
@@ -145,7 +145,7 @@ class ClientWorkflowService
 
         return $key === null ? null : [
             'label' => WorkflowStage::allFor($tenantId)[$key]['name'],
-            'users' => $this->holders($tenantId, $key)->orderBy('name')->get(['id', 'name'])->map->only(['id', 'name'])->all(),
+            'users' => $this->assignable($tenantId, $key)->map->only(['id', 'name'])->values()->all(),
         ];
     }
 
@@ -201,6 +201,15 @@ class ClientWorkflowService
 
             return $open;
         });
+    }
+
+    /** من يختاره منهي المرحلة يدوياً: أي موظف نشط يفتح صفحة العميل؛ مرحلتا الأرقام لمن يراها. */
+    private function assignable(int $tenantId, string $stage): \Illuminate\Support\Collection
+    {
+        return User::query()->withoutGlobalScope('tenant')->where('tenant_id', $tenantId)->where('status', 'active')
+            ->whereNotIn('role', ['client', 'partner'])->orderBy('name')->get()
+            ->filter(fn (User $u) => ($u->hasPermission('clients.view') || $u->hasPermission('leads.view'))
+                && (! in_array($stage, ['price3d', 'offer'], true) || $u->seesOffer()));
     }
 
     /** مستخدمو المرحلة النشطون: الأساسية بصلاحية تنفيذها؛ shortcut: المضافة (يدوياً) ما زالت بعمود role، تُنقل للصلاحيات إن احتاجت. */

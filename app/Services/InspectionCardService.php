@@ -48,13 +48,13 @@ class InspectionCardService
 
     public function mayView(User $u, Client $c): bool
     {
-        return $u->canStage('visit', 'view') && $this->seesFee($u, $c);
+        return $u->canStageFor($c, 'visit', 'view') && $this->seesFee($u, $c);
     }
 
     /** مسؤول المعاينة يملأ البطاقة حتى لو لا يرى المبلغ: هي شرط إنهاء مرحلته. */
     public function mayEdit(User $u, Client $c): bool
     {
-        return $u->canStage('visit', 'view') && $u->canStage('visit', 'act') && $this->workflow->mayReviewDesign($c, $u);
+        return $u->canStageFor($c, 'visit', 'view') && $u->canStageFor($c, 'visit', 'act') && $this->workflow->mayReviewDesign($c, $u);
     }
 
     /** سبب منع إنهاء المعاينة بسبب البطاقة، أو null. */
