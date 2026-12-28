@@ -258,7 +258,7 @@ function openPrintView() {
 
     <!-- Quick stats -->
     <VRow class="match-height mb-2">
-      <VCol cols="12" sm="6" md="3">
+      <VCol cols="12" sm="6" xl="3">
         <VCard class="glass-card stat-card primary-gradient">
           <VCardText>
             <div class="d-flex align-center justify-space-between">
@@ -278,7 +278,7 @@ function openPrintView() {
         </VCard>
       </VCol>
 
-      <VCol cols="12" sm="6" md="3">
+      <VCol cols="12" sm="6" xl="3">
         <VCard class="glass-card stat-card info-gradient">
           <VCardText>
             <div class="d-flex align-center justify-space-between">
@@ -298,7 +298,7 @@ function openPrintView() {
         </VCard>
       </VCol>
 
-      <VCol cols="12" sm="6" md="3">
+      <VCol cols="12" sm="6" xl="3">
         <VCard class="glass-card stat-card success-gradient">
           <VCardText>
             <div class="d-flex align-center justify-space-between">
@@ -319,7 +319,7 @@ function openPrintView() {
         </VCard>
       </VCol>
 
-      <VCol cols="12" sm="6" md="3">
+      <VCol cols="12" sm="6" xl="3">
         <VCard
           class="glass-card stat-card"
           :class="isPaid ? 'success-gradient' : isOverdue ? 'error-gradient' : 'warning-gradient'"
