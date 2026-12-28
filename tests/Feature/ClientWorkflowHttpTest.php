@@ -100,8 +100,8 @@ class ClientWorkflowHttpTest extends TestCase
         $this->assertFalse($chosen->canStageFor($c, 'visit', 'rewind'));
         $this->assertFalse($chosen->canStageFor($other, 'visit', 'act'));
         $this->actingAs($chosen, 'web');
-        $this->postJson(route('clients.workflow.visit-free', $c), [], $this->headers())->assertRedirect();
-        $this->postJson(route('clients.workflow.visit-free', $other), [], $this->headers())->assertForbidden();
+        $this->postJson(route('clients.workflow.visit-fee', $c), ['amount' => 500], $this->headers())->assertRedirect();
+        $this->postJson(route('clients.workflow.visit-fee', $other), ['amount' => 500], $this->headers())->assertForbidden();
     }
 
     #[Test]

@@ -486,9 +486,9 @@ class ClientController extends Controller
             'priorities' => CrmOption::names('priority'),
             'journey' => $this->journeyPayload($client, $blind),
             'workflow' => $this->workflowPayload($client, $user),
-            'visible_stages' => app(ClientWorkflowService::class)->visibleStages($user, $client->tenant_id),
-            'can_workflow' => $user->isSuperAdminOrAdmin() || $client->assignments()->whereNull('completed_at')->heldBy($user)->get()->contains(fn ($a) => $user->canStage($a->stage, 'act')),
-            'stage_permissions' => collect(WorkflowStage::allFor($client->tenant_id))->mapWithKeys(fn ($v, $k) => [$k => array_values(array_filter(['view', 'act', 'note', 'reassign', 'rewind'], fn ($a) => $user->canStage($k, $a)))])->all(),
+            'visible_stages' => $this->visibleStagesFor($client, $user),
+            'can_workflow' => $user->isSuperAdminOrAdmin() || $client->assignments()->whereNull('completed_at')->heldBy($user)->get()->contains(fn ($a) => $user->canStageFor($client, $a->stage, 'act')),
+            'stage_permissions' => collect(WorkflowStage::allFor($client->tenant_id))->mapWithKeys(fn ($v, $k) => [$k => array_values(array_filter(['view', 'act', 'note', 'reassign', 'rewind'], fn ($a) => $user->canStageFor($client, $k, $a)))])->all(),
             'can_assign' => Gate::allows('update', $client) && $this->mayReassign($user),
             'can_manage_workflow' => (bool) $user->isSuperAdminOrAdmin(),
             'can_start_journey' => $user->isSuperAdminOrAdmin() && ! $client->assignments()->exists(),
@@ -776,7 +776,6 @@ class ClientController extends Controller
 
         $openStage = $data['stage'] ?? \App\Models\ClientAssignment::query()->where('client_id', $client->id)->whereNull('completed_at')->value('stage');
         $this->authorizeStage($client, $openStage, 'act');
-        abort_if($openStage === 'materials' && ! $request->user()->canAny(['workflow.materials.manage', 'workflow.materials.complete']), 403);
 
         $meta = ($data['stage'] ?? 'booking') === 'booking' && ! empty($data['visit_at']) ? ['visit_at' => $data['visit_at']] : [];
         $workflow->complete($client, auth()->user(), $data['stage'] ?? null, $meta, $data['next_user_id'] ?? null);
@@ -792,10 +791,18 @@ class ClientController extends Controller
         return $this->afterStageMove($request, $client)->with('success', 'تم إنهاء المرحلة');
     }
 
-    /** إجراء على مرحلة بصلاحيتها (clients.stage.<key>.<action>). */
-    private function authorizeStage(?string $stage, string $action): void
+    /** مراحل صلاحيته، ومعها المرحلة المسندة إليه على هذا العميل. */
+    private function visibleStagesFor(Client $client, User $user): array
     {
-        abort_if($stage && ! auth()->user()->canStage($stage, $action), 403, 'لا تملك صلاحية هذا الإجراء في المرحلة');
+        $workflow = app(ClientWorkflowService::class);
+
+        return array_values(array_unique([...$workflow->visibleStages($user, $client->tenant_id), ...$workflow->heldStages($client, $user)]));
+    }
+
+    /** إجراء على مرحلة بصلاحيتها (clients.stage.<key>.<action>). */
+    private function authorizeStage(Client $client, ?string $stage, string $action): void
+    {
+        abort_if($stage && ! auth()->user()->canStageFor($client, $stage, $action), 403, 'لا تملك صلاحية هذا الإجراء في المرحلة');
     }
 
     /** لا نعيده لصفحة لم تعد متاحة له (مبيعات بعد الاتفاق، المكتب الفني بعد مرحلته). */
@@ -1014,7 +1021,7 @@ class ClientController extends Controller
     {
         $this->authorize('view', $client);
         $data = $request->validate([
-            'stage' => ['required', \Illuminate\Validation\Rule::in($workflow->visibleStages($request->user(), $client->tenant_id))],
+            'stage' => ['required', \Illuminate\Validation\Rule::in($this->visibleStagesFor($client, $request->user()))],
             'note' => ['required', 'string', 'max:2000'],
         ], ['note.required' => 'الملاحظة مطلوبة']);
         $this->authorizeStage($client, $data['stage'], 'note');
@@ -1056,7 +1063,7 @@ class ClientController extends Controller
     /** @return array<int, array{key: string, label: string, completed_at: ?string, note: ?string}> */
     private function workflowPayload(Client $client, User $user): array
     {
-        $visible = app(ClientWorkflowService::class)->visibleStages($user, $client->tenant_id);
+        $visible = $this->visibleStagesFor($client, $user);
         $all = WorkflowStage::allFor($client->tenant_id);
         $last = array_key_last(WorkflowStage::flow($client->tenant_id));
         $open = $client->assignments()->whereNull('completed_at')->latest('id')->first();
@@ -1110,7 +1117,7 @@ class ClientController extends Controller
             ])->all(),
             'current_stage' => $stage = ClientWorkflowService::currentStage($client->assignments()->get()),
             'current_stage_label' => $stage === 'done' ? 'مكتمل' : ($all[$stage]['name'] ?? null),
-            'next_stage' => $open && $user->canStage($open->stage, 'act') ? app(ClientWorkflowService::class)->nextStage($client->tenant_id, $open->stage) : null,
+            'next_stage' => $open && $user->canStageFor($client, $open->stage, 'act') ? app(ClientWorkflowService::class)->nextStage($client->tenant_id, $open->stage) : null,
             'visit_at' => $client->assignments()->where('stage', 'booking')->latest('id')->first()?->meta['visit_at'] ?? null,
             'visit_location' => $client->visit_location,
             'can_set_location' => $this->maySetVisitLocation($client, $user),

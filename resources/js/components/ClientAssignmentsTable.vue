@@ -347,7 +347,7 @@ watch([() => props.clientId, () => openRow.value?.key], () => {
 }, { immediate: true })
 
 // يطابق الخادم: الأدمن أو مسؤول المرحلة، والمقايسة تحتاج صلاحيتها أيضاً
-const canComplete = computed(() => props.canWorkflow && (openRow.value?.key !== 'materials' || hasAnyPermission(['workflow.materials.manage', 'workflow.materials.complete'])))
+const canComplete = computed(() => props.canWorkflow)
 const designDoc = computed(() => {
   const key = openRow.value?.key
   if (key !== 'design2d' && key !== 'design3d')
@@ -1299,10 +1299,16 @@ watch(() => openRow.value?.key, revealOpen)
 
     <VDialog v-model="nextOpen" content-class="journey-overlay" max-width="420" scrollable>
       <VCard :title="`مسؤول المرحلة التالية: ${nextStage?.label ?? ''}`">
-        <VCardText style="max-block-size: 50vh;">
-          <VRadioGroup v-model="nextUserId" hide-details>
-            <VRadio v-for="u in nextStage?.users ?? []" :key="u.id" :label="u.name" :value="u.id" />
-          </VRadioGroup>
+        <VCardText>
+          <AppAutocomplete
+            v-model="nextUserId"
+            :items="nextStage?.users ?? []"
+            item-title="name"
+            item-value="id"
+            label="الموظف"
+            placeholder="ابحث بالاسم"
+            clearable
+          />
         </VCardText>
         <VCardActions>
           <VBtn color="primary" variant="elevated" :disabled="nextUserId === null" @click="closeNext(nextUserId)">
