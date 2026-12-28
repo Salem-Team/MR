@@ -2,6 +2,12 @@
 import { Head, Link, router, useForm, usePage } from '@inertiajs/vue3'
 import { computed, ref, watch } from 'vue'
 import { formatDate } from '@/utils/date'
+import PmFormDialog from '@/components/work/PmFormDialog.vue'
+import PmNameCell from '@/components/work/PmNameCell.vue'
+import PmRowActions from '@/components/work/PmRowActions.vue'
+import PmStageMenu from '@/components/work/PmStageMenu.vue'
+import { PROJECT_STATUS, STAGE_STATE, TASK_STATUS, isLate as isProjectLate, openRow } from '@/components/work/projectStatus'
+import type { ProjectStage } from '@/components/work/projectStatus'
 import { formatMoney } from '@/components/finance/overviewFormat'
 import FormDialogShell from '@/components/FormDialogShell.vue'
 import ProjectFormDialog from '@/components/work/ProjectFormDialog.vue'
@@ -21,6 +27,10 @@ const props = defineProps<{
     description: string | null
     government_entity?: string | null
     city?: string | null
+    work_type?: string | null
+    unit_type?: string | null
+    unit_area?: string | null
+    site_address?: string | null
     client: {
       id: number
       name: string
@@ -71,8 +81,11 @@ const props = defineProps<{
     view_url: string
     download_url: string
   }>
-  can?: { edit?: boolean; upload?: boolean }
-  isContractProject?: boolean
+  tasks?: Array<{ id: number; name: string; status: string; assignee: string | null; due_date: string | null; overdue: boolean }> | null
+  /** وجودها = يملك إضافة مهام */
+  taskAssignees?: Array<{ id: number; name: string }> | null
+  can?: { edit?: boolean; upload?: boolean; task_edit?: boolean; task_delete?: boolean }
+  stages: ProjectStage[]
   contract?: ProjectContract | null
   projectBoq?: ProjectBoqData
   materials?: Array<{ id: number; item: string | null; unit: string | null; kind: string; quantity: number; date: string | null; unit_cost?: number | null; cost?: number | null }>
@@ -93,6 +106,23 @@ function openEdit() {
   router.reload({ data: { edit: 1 }, only: ['project_form'] })
 }
 
+const savingStatus = ref(false)
+
+function setStatus(status: string) {
+  if (status !== props.project.status)
+    router.patch(`/projects/${props.project.id}/status`, { status }, { preserveScroll: true, preserveState: true, onStart: () => { savingStatus.value = true }, onFinish: () => { savingStatus.value = false } })
+}
+
+const listUrl = sessionStorage.getItem('projects:list') || '/projects'
+
+const isTaskDialogVisible = ref(false)
+const taskFields = computed(() => [
+  { key: 'name', label: 'اسم المهمة', required: true, full: true },
+  { key: 'assigned_to', label: 'المسؤول', type: 'select' as const, items: props.taskAssignees ?? [], hint: 'من مدير المشروع وفريقه' },
+  { key: 'due_date', label: 'تاريخ التسليم', type: 'date' as const },
+  { key: 'priority', label: 'الأولوية', type: 'select' as const, required: true, items: [{ id: 'low', name: 'منخفضة' }, { id: 'medium', name: 'متوسطة' }, { id: 'high', name: 'عالية' }, { id: 'urgent', name: 'عاجلة' }] },
+])
+
 const isUploadDialogVisible = ref(false)
 const attachmentUploadForm = useForm({
   file: null as File | null,
@@ -111,7 +141,6 @@ function submitAttachment() {
     onSuccess: () => {
       isUploadDialogVisible.value = false
       attachmentUploadForm.reset()
-      router.reload()
     },
   })
 }
@@ -126,19 +155,7 @@ watch(tab, value => {
   window.history.replaceState(window.history.state, '', url)
 })
 
-const isLate = computed(() => {
-  const end = props.project.end_date?.slice(0, 10)
-  if (!end || ['completed', 'cancelled'].includes(props.project.status))
-    return false
-  return end < new Date().toLocaleDateString('en-CA')
-})
-
-// مشروع العقد: البيانات والمعاينة والتصميم سبقت توقيع العقد، فالمرحلة الحالية التنفيذ حتى الإكمال
-const steps = computed(() => {
-  const current = props.project.status === 'completed' ? 5 : 3
-  return ['البيانات', 'المعاينة', 'التصميم', 'التنفيذ', 'التسليم']
-    .map((title, i) => ({ title, done: i < current, current: i === current }))
-})
+const isLate = computed(() => isProjectLate(props.project))
 
 function getStatusColor(status: string) {
   const colors: Record<string, string> = {
@@ -164,6 +181,7 @@ interface Fact {
   icon: string
   value?: string | null
   href?: string
+  external?: boolean
   isBranch?: boolean
   late?: boolean
   note?: string | null
@@ -176,8 +194,14 @@ const facts = computed<Fact[]>(() => {
     { label: p.labels.client_id, icon: 'tabler-user', value: clientLabel.value, href: p.client ? `/leads/${p.client.id}` : undefined },
     { label: p.labels.project_manager_id, icon: 'tabler-user-star', value: p.project_manager?.name },
     { label: 'الفرع', icon: 'tabler-git-branch', isBranch: true },
-    { label: p.labels.government_entity, icon: 'tabler-building', value: p.government_entity },
-    { label: p.labels.city, icon: 'tabler-map-pin', value: p.city },
+    ...[
+      { label: p.labels.work_type, icon: 'tabler-tools', value: p.work_type },
+      { label: p.labels.unit_type, icon: 'tabler-home', value: p.unit_type },
+      { label: p.labels.unit_area, icon: 'tabler-ruler-measure', value: p.unit_area },
+      { label: p.labels.city, icon: 'tabler-map-pin', value: p.city },
+      { label: p.labels.site_address, icon: 'tabler-map-pin', value: p.site_address, external: /^https?:\/\//i.test(p.site_address ?? '') },
+      { label: p.labels.government_entity, icon: 'tabler-building', value: p.government_entity },
+    ].filter(f => f.value),
     { label: p.labels.start_date, icon: 'tabler-calendar-event', value: formatDate(p.start_date) },
     { label: p.labels.end_date, icon: 'tabler-calendar-due', value: p.end_date && formatDate(p.end_date), late: isLate.value },
     ...(p.renewal_reminder_date
@@ -207,13 +231,13 @@ const facts = computed<Fact[]>(() => {
         color="primary"
         size="small"
         class="back-to-list-btn"
-        @click="router.visit('/projects')"
+        @click="router.visit(listUrl)"
       >
         <VIcon icon="tabler-arrow-right" start size="18" />
         رجوع للقائمة
       </VBtn>
       <div class="d-flex align-center gap-1 text-body-2 text-medium-emphasis min-width-0">
-        <Link href="/projects" class="breadcrumb-link">
+        <Link :href="listUrl" class="breadcrumb-link">
           المشاريع
         </Link>
         <VIcon icon="tabler-chevron-left" size="14" class="opacity-50" />
@@ -230,7 +254,24 @@ const facts = computed<Fact[]>(() => {
       </template>
       <template #meta>
         <div class="d-flex align-center flex-wrap gap-2 mt-2 text-white">
-          <VChip color="white" size="small" variant="flat" class="font-weight-bold">
+          <VMenu v-if="canEdit">
+            <template #activator="{ props: menu }">
+              <VChip v-bind="menu" tag="button" type="button" color="white" size="small" variant="flat" class="font-weight-bold" append-icon="tabler-chevron-down" :disabled="savingStatus" :aria-label="`الحالة: ${project.status_label}، اضغط للتغيير`">
+                {{ project.status_label }}
+              </VChip>
+            </template>
+            <VList density="compact">
+              <VListItem
+                v-for="(s, key) in PROJECT_STATUS"
+                :key="key"
+                :title="s.title"
+                :prepend-icon="s.icon"
+                :active="project.status === key"
+                @click="setStatus(key)"
+              />
+            </VList>
+          </VMenu>
+          <VChip v-else color="white" size="small" variant="flat" class="font-weight-bold">
             {{ project.status_label }}
           </VChip>
           <VChip v-if="isLate" color="error" size="small" variant="flat" class="font-weight-bold" prepend-icon="tabler-alert-triangle">
@@ -250,19 +291,24 @@ const facts = computed<Fact[]>(() => {
       </template>
     </AppPageHeader>
 
-    <ol v-if="isContractProject" class="project-steps mb-4" aria-label="مراحل المشروع">
+    <ol class="project-steps mb-4" aria-label="مراحل المشروع">
       <li
-        v-for="(step, i) in steps"
-        :key="step.title"
-        :class="{ 'is-done': step.done, 'is-current': step.current }"
-        :aria-current="step.current ? 'step' : undefined"
+        v-for="(stage, i) in stages"
+        :key="stage.key"
+        :class="{ 'is-done': stage.state === 'done', 'is-current': stage.state === 'current' }"
+        :aria-current="stage.state === 'current' ? 'step' : undefined"
       >
-        <span class="project-steps__dot" aria-hidden="true">
-          <VIcon v-if="step.done" icon="tabler-check" size="18" />
-          <template v-else>{{ i + 1 }}</template>
-        </span>
-        {{ step.title }}
-        <span v-if="step.done" class="d-sr-only">(مكتملة)</span>
+        <PmStageMenu v-slot="{ menu }" :project-id="project.id" :stage="stage" :can="canEdit">
+          <component :is="menu ? 'button' : 'div'" v-bind="menu" :type="menu ? 'button' : undefined" class="project-steps__item">
+            <span class="project-steps__dot" aria-hidden="true">
+              <VIcon v-if="stage.state === 'done'" icon="tabler-check" size="18" />
+              <template v-else>{{ i + 1 }}</template>
+            </span>
+            {{ stage.title }}
+            <VIcon v-if="menu" icon="tabler-chevron-down" size="14" />
+            <span class="d-sr-only">({{ STAGE_STATE[stage.state].title }})</span>
+          </component>
+        </PmStageMenu>
       </li>
     </ol>
 
@@ -318,6 +364,7 @@ const facts = computed<Fact[]>(() => {
                 <dt class="text-body-2 text-medium-emphasis">{{ f.label }}</dt>
                 <dd class="text-body-1 font-weight-medium" :class="{ 'text-error': f.late }">
                   <BranchChip v-if="f.isBranch" :branch="project.client?.branch" />
+                  <a v-else-if="f.external" :href="f.value!" target="_blank" rel="noopener noreferrer" class="fact-link">فتح على الخريطة</a>
                   <Link v-else-if="f.href" :href="f.href" class="fact-link">{{ f.value }}</Link>
                   <template v-else>{{ f.value || '—' }}</template>
                   <span v-if="f.late" class="ms-1">(متأخر)</span>
@@ -391,6 +438,70 @@ const facts = computed<Fact[]>(() => {
 
     <VWindowItem value="work">
     <VRow>
+      <VCol v-if="tasks" cols="12">
+        <VCard class="project-surface-card" variant="flat" elevation="0">
+          <VCardTitle class="d-flex align-center justify-space-between flex-wrap gap-3 pa-4">
+            <div class="d-flex align-center gap-2">
+              <VIcon icon="tabler-checklist" color="primary" />
+              مهام المشروع
+              <VChip v-if="tasks.length" size="x-small" variant="tonal" color="primary" class="font-weight-bold">
+                {{ tasks.length }}
+              </VChip>
+            </div>
+            <div class="d-flex flex-wrap gap-2">
+              <VBtn v-if="tasks.length" variant="tonal" size="small" prepend-icon="tabler-external-link" @click="router.visit(`/work/tasks?project_id=${project.id}`)">
+                صفحة المهام
+              </VBtn>
+              <VBtn v-if="taskAssignees" size="small" prepend-icon="tabler-plus" @click="isTaskDialogVisible = true">
+                مهمة جديدة
+              </VBtn>
+            </div>
+          </VCardTitle>
+          <VDivider />
+          <VTable v-if="tasks.length" v-mobile-cards hover>
+            <thead>
+              <tr><th>المهمة</th><th>الحالة</th><th>المسؤول</th><th>التسليم</th><th>الإجراءات</th></tr>
+            </thead>
+            <tbody>
+              <tr v-for="t in tasks" :key="t.id" class="cursor-pointer" @click="openRow($event, `/work/tasks/${t.id}`)">
+                <td><PmNameCell :name="t.name" icon="tabler-checklist" :href="`/work/tasks/${t.id}`" /></td>
+                <td>
+                  <VChip size="small" variant="tonal" :color="TASK_STATUS[t.status]?.color" :prepend-icon="TASK_STATUS[t.status]?.icon">
+                    {{ TASK_STATUS[t.status]?.title ?? t.status }}
+                  </VChip>
+                </td>
+                <td>{{ t.assignee || 'غير مسند' }}</td>
+                <td class="text-no-wrap" :class="{ 'text-error': t.overdue }">
+                  {{ t.due_date ? formatDate(t.due_date) : '—' }}{{ t.overdue ? ' · متأخرة' : '' }}
+                </td>
+                <td class="text-no-wrap">
+                  <PmRowActions
+                    :name="t.name"
+                    :view="`/work/tasks/${t.id}`"
+                    :edit="can?.task_edit ? `/work/tasks/${t.id}/edit` : undefined"
+                    :remove="can?.task_delete ? { url: `/work/tasks/${t.id}`, message: `حذف المهمة «${t.name}»؟` } : null"
+                  />
+                </td>
+              </tr>
+            </tbody>
+          </VTable>
+          <DsEmptyState v-else compact class="py-4" title="لا توجد مهام بعد" description="أضف أول مهمة، ونسبة إنجاز المشروع تُحسب من مهامه تلقائياً." icon="tabler-checklist">
+            <VBtn v-if="taskAssignees" prepend-icon="tabler-plus" @click="isTaskDialogVisible = true">
+              مهمة جديدة
+            </VBtn>
+          </DsEmptyState>
+        </VCard>
+      </VCol>
+
+      <PmFormDialog
+        v-if="isTaskDialogVisible"
+        title="مهمة جديدة"
+        url="/work/tasks"
+        :fields="taskFields"
+        :initial="{ name: '', project_id: project.id, assigned_to: null, status: 'todo', priority: 'medium', due_date: null }"
+        @close="isTaskDialogVisible = false"
+      />
+
       <!-- مرفقات الملف -->
       <VCol cols="12">
         <VCard class="project-surface-card mb-4 mb-md-6" variant="flat" elevation="0">
@@ -434,24 +545,10 @@ const facts = computed<Fact[]>(() => {
                   {{ att.formatted_file_size || `${att.file_size} B` }}
                 </VListItemSubtitle>
                 <template #append>
-                  <div class="d-flex gap-2">
-                    <VBtn
-                      size="small"
-                      variant="tonal"
-                      :href="att.view_url"
-                      target="_blank"
-                      rel="noopener"
-                      icon="tabler-eye"
-                      title="عرض"
-                    />
-                    <VBtn
-                      size="small"
-                      variant="tonal"
-                      :href="att.download_url"
-                      icon="tabler-download"
-                      title="تحميل"
-                    />
-                  </div>
+                  <PmRowActions :name="att.original_filename" :remove="canEdit ? { url: `/projects/${project.id}/attachments/${att.id}`, message: `حذف «${att.original_filename}»؟` } : null">
+                    <VBtn icon variant="text" color="secondary" size="small" :href="att.view_url" target="_blank" rel="noopener" aria-label="عرض الملف" title="عرض"><VIcon icon="tabler-eye" size="20" /></VBtn>
+                    <VBtn icon variant="text" color="secondary" size="small" :href="att.download_url" aria-label="تنزيل الملف" title="تنزيل"><VIcon icon="tabler-download" size="20" /></VBtn>
+                  </PmRowActions>
                 </template>
               </VListItem>
             </VList>
@@ -460,7 +557,7 @@ const facts = computed<Fact[]>(() => {
               compact
               class="py-4"
               title="لا مرفقات للمشروع"
-              description="لم يُرفع ملف بعد — استخدم «رفع مرفق» أعلاه أو أضف المرفقات من صفحة تعديل الملف."
+              description="PDF أو صور أو Word أو Excel حتى 10 ميجا."
               icon="tabler-paperclip"
             >
               <div class="d-flex flex-wrap justify-center gap-2">
@@ -473,16 +570,6 @@ const facts = computed<Fact[]>(() => {
                   @click="isUploadDialogVisible = true"
                 >
                   رفع مرفق
-                </VBtn>
-                <VBtn
-                  v-if="canEdit"
-                  variant="tonal"
-                  color="secondary"
-                  size="small"
-                  prepend-icon="tabler-edit"
-                  @click="openEdit"
-                >
-                  تعديل المشروع
                 </VBtn>
               </div>
             </DsEmptyState>
@@ -512,35 +599,6 @@ const facts = computed<Fact[]>(() => {
           show-size
         />
       </FormDialogShell>
-
-      <!-- Task Stats Bar (quick link) -->
-      <VCol cols="12">
-        <VCard variant="tonal" color="primary" class="tasks-cta-card" elevation="0">
-          <VCardText class="pa-4 d-flex align-center justify-space-between flex-wrap gap-3">
-            <div class="d-flex align-center gap-3">
-              <VAvatar color="primary" variant="flat" size="48">
-                <VIcon icon="tabler-checklist" size="28" />
-              </VAvatar>
-              <div>
-                <h3 class="text-h6 font-weight-bold mb-0">
-                  مهام المشروع
-                </h3>
-                <p class="text-body-2 text-medium-emphasis mb-0">
-                  {{ taskStats.total }} مهمة • {{ taskStats.completed }} مكتملة • {{ taskStats.in_progress }} قيد التنفيذ
-                </p>
-              </div>
-            </div>
-            <VBtn
-              color="primary"
-              variant="flat"
-              prepend-icon="tabler-arrow-left"
-              @click="router.visit(`/work/tasks?project_id=${project.id}`)"
-            >
-              عرض المهام
-            </VBtn>
-          </VCardText>
-        </VCard>
-      </VCol>
 
       <!-- تحليل المرفقات -->
       <VCol cols="12">
@@ -745,7 +803,7 @@ const facts = computed<Fact[]>(() => {
 .project-steps li {
   position: relative;
   flex: 1;
-  min-width: 64px;
+  min-width: 88px;
   text-align: center;
   font-size: 13px;
   color: rgba(var(--v-theme-on-surface), var(--v-medium-emphasis-opacity));
@@ -759,6 +817,7 @@ const facts = computed<Fact[]>(() => {
   height: 2px;
   background: rgba(var(--v-border-color), var(--v-border-opacity));
 }
+.project-steps__item { width: 100%; }
 .project-steps__dot {
   position: relative;
   z-index: 1;
@@ -885,11 +944,6 @@ const facts = computed<Fact[]>(() => {
 }
 .attachments-analysis-table {
   min-width: 560px;
-}
-
-.tasks-cta-card {
-  border-radius: 16px;
-  overflow: hidden;
 }
 
 .project-chat-row {

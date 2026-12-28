@@ -29,7 +29,7 @@ class StoreTaskRequest extends BaseFormRequest
             'priority' => 'required|in:low,medium,high,urgent',
             'status' => 'required|in:todo,in_progress,review,completed,cancelled',
             'start_date' => 'nullable|date',
-            'due_date' => 'nullable|date|after:start_date',
+            'due_date' => 'nullable|date|after_or_equal:start_date',
             'tags' => 'nullable|array',
             'tags.*' => 'exists:tags,id',
         ];

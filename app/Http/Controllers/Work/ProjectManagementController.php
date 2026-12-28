@@ -3,9 +3,9 @@
 namespace App\Http\Controllers\Work;
 
 use App\Services\Finance\ReportService;
+use App\Support\ProjectStages;
 use App\Http\Controllers\Controller;
 use App\Models\Asset;
-use App\Models\ClientAssignment;
 use App\Models\Client;
 use App\Models\ClientDocument;
 use App\Models\Contract;
@@ -76,13 +76,9 @@ class ProjectManagementController extends Controller
         if ($tab === 'phases') {
             $page = $this->paginate($rows, $request);
             $rows = collect($page->items());
-            $done = ClientAssignment::query()
-                ->whereIn('client_id', $projects->pluck('client_id')->filter()->unique())
-                ->whereNotNull('completed_at')
-                ->get(['client_id', 'stage'])
-                ->groupBy('client_id')
-                ->map(fn (Collection $g) => $g->pluck('stage')->all());
-            $rows = $page->setCollection($rows->map(fn (array $r) => [...$r, 'phases' => $this->phases($r, $done->get($r['client_id'], []))]))->withQueryString();
+            $done = ProjectStages::clientDone($rows->pluck('client_id')->filter()->unique());
+            $byId = $projects->keyBy('id');
+            $rows = $page->setCollection($rows->map(fn (array $r) => [...$r, 'phases' => ProjectStages::of($byId[$r['id']], $done->get($r['client_id'], []))]))->withQueryString();
         }
 
         return Inertia::render('Work/ProjectManagement/Board', [
@@ -450,21 +446,6 @@ class ProjectManagementController extends Controller
             'start_date' => $p->start_date?->toDateString(),
             'end_date' => $end,
             'late' => $end !== null && $end < now()->toDateString() && ! in_array($p->status, self::CLOSED, true),
-        ];
-    }
-
-    /** مراحل من مصادر مسجلة فقط: رحلة العميل للمعاينة والتصميم، وحالة المشروع للتنفيذ والتسليم. */
-    private function phases(array $row, array $doneStages): array
-    {
-        $completed = $row['status'] === 'completed';
-        $state = fn (bool $done, bool $current = false) => $done ? 'done' : ($current ? 'current' : 'none');
-
-        return [
-            'data' => $state($row['client_id'] !== null),
-            'visit' => $state(in_array('visit', $doneStages, true)),
-            'design' => $state((bool) array_intersect(['design2d', 'design3d'], $doneStages)),
-            'execution' => $state($completed, $row['status'] === 'in_progress'),
-            'delivery' => $state($completed),
         ];
     }
 

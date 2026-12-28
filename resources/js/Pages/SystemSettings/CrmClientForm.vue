@@ -41,6 +41,8 @@ const typeLabels: Record<string, string> = {
   files: 'ملفات',
 }
 const customTypes = ['text', 'textarea', 'number', 'date', 'select', 'switch']
+/** الحقول الأساسية التي تُعدَّل اختياراتها من هنا مباشرة */
+const defaultOptions = Object.fromEntries(props.defaults.fields.filter(f => f.options.length).map(f => [f.key, f.options]))
 const stepItems = computed(() => form.steps.map(s => ({ title: s.title || 'بدون اسم', value: s.key })))
 const fieldsOf = (step: string) => form.fields.filter(f => f.step === step)
 const newKey = (prefix: string) => prefix + Math.random().toString(36).slice(2, 10)
@@ -183,7 +185,7 @@ function save() {
               <AppSelect v-model="field.step" label="الخطوة" :items="stepItems" :disabled="!canEdit" />
             </div>
             <AppCombobox
-              v-if="field.custom && field.type === 'select'"
+              v-if="field.type === 'select' && (field.custom || defaultOptions[field.key])"
               v-model="field.options"
               class="mt-3"
               label="اختيارات القائمة (اكتب الاختيار ثم Enter)"

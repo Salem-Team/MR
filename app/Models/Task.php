@@ -196,6 +196,8 @@ class Task extends Model
     {
         $calculatedProgress = $this->calculated_progress;
         $this->updateQuietly(['progress' => $calculatedProgress]);
+        // حدث saved حسب إنجاز المشروع قبل تحديث نسبة هذه المهمة
+        $this->project?->updateQuietly(['progress' => $this->project->calculateProgressFromTasks()]);
     }
 
     public function getStatusLabelAttribute(): string

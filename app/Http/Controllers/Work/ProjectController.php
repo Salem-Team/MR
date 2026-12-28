@@ -9,9 +9,11 @@ use App\Http\Traits\AuthorizesCrud;
 use App\Models\Branch;
 use App\Models\Client;
 use App\Models\ClientActivity;
+use App\Models\CrmOption;
 use App\Models\Contract;
 use App\Models\Project;
 use App\Models\ProjectAttachment;
+use App\Models\Task;
 use App\Models\User;
 use App\Models\StockMovement;
 use App\Models\Warehouse;
@@ -22,12 +24,12 @@ use App\Services\ProjectChatAuthorizationService;
 use App\Services\Work\ProjectInitialInvoiceService;
 use App\Support\Exports\StructuredListExportResponder;
 use App\Support\ProjectForm;
+use App\Support\ProjectStages;
 use App\Support\Work\ProjectTeamHelper;
 use Illuminate\Database\QueryException;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Arr;
-use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
@@ -68,10 +70,11 @@ class ProjectController extends Controller
         if ($request->has('search') && $request->get('search') !== '') {
             $search = $request->get('search');
             $query->where(function ($q) use ($search) {
-                $q->where('name', 'like', "%{$search}%")
-                    ->orWhere('code', 'like', "%{$search}%")
-                    ->orWhere('government_entity', 'like', "%{$search}%")
-                    ->orWhere('city', 'like', "%{$search}%")
+                // projects. صراحةً: الترتيب بالعميل أو الفرع يضم جدولاً فيه نفس الأسماء
+                $q->where('projects.name', 'like', "%{$search}%")
+                    ->orWhere('projects.code', 'like', "%{$search}%")
+                    ->orWhere('projects.government_entity', 'like', "%{$search}%")
+                    ->orWhere('projects.city', 'like', "%{$search}%")
                     ->orWhereHas('client', function ($q) use ($search) {
                         $q->where('name', 'like', "%{$search}%")
                             ->orWhere('company', 'like', "%{$search}%");
@@ -80,20 +83,20 @@ class ProjectController extends Controller
         }
 
         if ($request->has('status') && $request->get('status') !== '') {
-            $query->where('status', $request->get('status'));
+            $query->byStatus($request->get('status'));
         }
 
         if ($request->filled('government_entity')) {
             $ge = trim((string) $request->get('government_entity'));
             if ($ge !== '') {
-                $query->where('government_entity', 'like', '%'.$ge.'%');
+                $query->where('projects.government_entity', 'like', '%'.$ge.'%');
             }
         }
 
         if ($request->filled('city')) {
             $city = trim((string) $request->get('city'));
             if ($city !== '') {
-                $query->where('city', 'like', '%'.$city.'%');
+                $query->where('projects.city', 'like', '%'.$city.'%');
             }
         }
 
@@ -115,6 +118,7 @@ class ProjectController extends Controller
             'progress' => 'projects.progress',
             'start_date' => 'projects.start_date',
             'end_date' => 'projects.end_date',
+            'dates' => 'projects.start_date',
             'created_at' => 'projects.created_at',
             'client' => 'client',
             'branch' => 'branch',
@@ -133,6 +137,9 @@ class ProjectController extends Controller
                 ->leftJoin('branches', 'branches.id', '=', 'clients.branch_id')
                 ->select('projects.*')
                 ->orderByRaw('branches.name '.$sortDirection);
+        } elseif ($sortField === 'progress') {
+            // المكتمل يُعرض 100%
+            $query->orderByRaw("CASE WHEN projects.status = 'completed' THEN 100 ELSE projects.progress END ".$sortDirection);
         } else {
             $query->orderBy($sortable[$sortField], $sortDirection);
         }
@@ -147,28 +154,24 @@ class ProjectController extends Controller
             return $project;
         });
 
-        $statsCacheKey = 'projects_index_stats_'.$user->id;
-        $stats = Cache::remember($statsCacheKey, 120, function () use ($user) {
-            $statsQuery = Project::query();
-            $this->applyVisibilityScope($statsQuery, $user);
-            $statsRow = $statsQuery->selectRaw('
-                COUNT(*) as total,
-                SUM(CASE WHEN status = ? THEN 1 ELSE 0 END) as planning,
-                SUM(CASE WHEN status = ? THEN 1 ELSE 0 END) as in_progress,
-                SUM(CASE WHEN status = ? THEN 1 ELSE 0 END) as completed,
-                SUM(CASE WHEN status = ? THEN 1 ELSE 0 END) as on_hold,
-                SUM(CASE WHEN status = ? THEN 1 ELSE 0 END) as cancelled
-            ', ['planning', 'in_progress', 'completed', 'on_hold', 'cancelled'])->first();
-
-            return [
-                'total' => (int) ($statsRow->total ?? 0),
-                'planning' => (int) ($statsRow->planning ?? 0),
-                'in_progress' => (int) ($statsRow->in_progress ?? 0),
-                'completed' => (int) ($statsRow->completed ?? 0),
-                'on_hold' => (int) ($statsRow->on_hold ?? 0),
-                'cancelled' => (int) ($statsRow->cancelled ?? 0),
-            ];
-        });
+        $statsQuery = Project::query();
+        $this->applyVisibilityScope($statsQuery, $user);
+        $statsRow = $statsQuery->selectRaw('
+            COUNT(*) as total,
+            SUM(CASE WHEN status = ? THEN 1 ELSE 0 END) as planning,
+            SUM(CASE WHEN status = ? THEN 1 ELSE 0 END) as in_progress,
+            SUM(CASE WHEN status = ? THEN 1 ELSE 0 END) as completed,
+            SUM(CASE WHEN status = ? THEN 1 ELSE 0 END) as on_hold,
+            SUM(CASE WHEN status = ? THEN 1 ELSE 0 END) as cancelled
+        ', ['planning', 'in_progress', 'completed', 'on_hold', 'cancelled'])->first();
+        $stats = [
+            'total' => (int) ($statsRow->total ?? 0),
+            'planning' => (int) ($statsRow->planning ?? 0),
+            'in_progress' => (int) ($statsRow->in_progress ?? 0),
+            'completed' => (int) ($statsRow->completed ?? 0),
+            'on_hold' => (int) ($statsRow->on_hold ?? 0),
+            'cancelled' => (int) ($statsRow->cancelled ?? 0),
+        ];
 
         $can = $this->crudCan($request, [
             'create' => 'work.projects.create',
@@ -254,12 +257,18 @@ class ProjectController extends Controller
             'clients' => app(ClientService::class)->clientsForPicker($request, (int) $project?->client_id ?: null),
             'users' => User::query()->whereHrEmployeesRoster()->select('id', 'name')->orderBy('name')->get(),
             'definition' => ProjectForm::forUser($request->user(), $project),
+            'unit_types' => CrmOption::names('unit_type'),
         ];
 
         if (! $project) {
             $client = $payload['clients']->firstWhere('id', $request->integer('client_id'));
 
             return $payload + [
+                // بيانات الموقع لمن يرى العملاء فقط
+                'client_sites' => $request->user()->can('clients.view') || $request->user()->can('leads.view')
+                    ? Client::query()->whereIn('id', $payload['clients']->pluck('id'))->get(['id', 'unit_type', 'unit_area', 'unit_location', 'visit_location'])
+                        ->mapWithKeys(fn (Client $c) => [$c->id => Project::siteOf($c)])->filter()
+                    : [],
                 'preselected_client_id' => $client?->id,
                 'default_project_name' => $client ? implode(' — ', array_filter([$client->name, $client->company])) : null,
             ];
@@ -271,7 +280,7 @@ class ProjectController extends Controller
         return $payload + [
             'team_member_ids' => $project->teamMembers->pluck('id')->all(),
             'project' => [
-                ...$project->only(['id', 'code', 'name', 'description', 'government_entity', 'city', 'client_id', 'status', 'currency', 'project_manager_id', 'renewal_note', 'custom_fields']),
+                ...$project->only(['id', 'code', 'name', 'description', 'government_entity', 'city', 'work_type', 'unit_type', 'unit_area', 'site_address', 'client_id', 'status', 'currency', 'project_manager_id', 'renewal_note', 'custom_fields']),
                 // نص Y-m-d: التسلسل الافتراضي يحوّله إلى UTC فيتأخر يوماً
                 'start_date' => $project->start_date?->toDateString(),
                 'end_date' => $project->end_date?->toDateString(),
@@ -362,8 +371,6 @@ class ProjectController extends Controller
             }
             throw $e;
         }
-
-        Cache::forget('projects_index_stats_'.auth()->id());
 
         try {
             NotificationService::notifyUsersWithPermission(
@@ -465,13 +472,14 @@ class ProjectController extends Controller
             'client.branch:id,name',
             'projectManager:id,name',
             'teamMembers:id,name',
-            'tasks:id,project_id,name,status,progress',
+            'tasks:id,project_id,name,status,progress,assigned_to,due_date',
+            'tasks.assignedUser:id,name',
             'tasks.attachments',
             'attachments',
         ]);
 
-        // إحصاءات المهام باستعلام واحد بدل 5 استعلامات COUNT منفصلة
-        $statsRow = $project->tasks()->selectRaw('
+        // إحصاءات المهام باستعلام واحد بدل 5 استعلامات COUNT منفصلة؛ الملغاة لا تُحسب كما في نسبة الإنجاز
+        $statsRow = $project->tasks()->where('status', '!=', 'cancelled')->selectRaw('
             COUNT(*) as total,
             SUM(CASE WHEN status = ? THEN 1 ELSE 0 END) as completed,
             SUM(CASE WHEN status = ? THEN 1 ELSE 0 END) as in_progress,
@@ -524,6 +532,7 @@ class ProjectController extends Controller
                 'description' => $project->description,
                 'government_entity' => $project->government_entity,
                 'city' => $project->city,
+                ...$project->only(['work_type', 'unit_type', 'unit_area', 'site_address']),
                 'client' => $project->client ? [
                     'id' => $project->client->id,
                     'name' => $project->client->name,
@@ -556,12 +565,24 @@ class ProjectController extends Controller
                 'created_at' => $project->created_at,
                 'updated_at' => $project->updated_at,
             ],
-            'isContractProject' => $isContractProject,
+            'stages' => ProjectStages::of($project, $project->client_id ? ProjectStages::clientDone([$project->client_id])->get($project->client_id, []) : []),
             'contract' => $contract ? $this->contractPayload($contract, $user) : null,
             // أسعار المقايسة لا تُرسل أصلاً لمن لا يملك عرضها
             ...($isContractProject && $user->canBoq('view') ? ['projectBoq' => $this->boqPayload($project, $user)] : []),
             ...($user->can('warehouses.movements.view') ? $this->projectMaterials($project, $user) : []),
             'taskStats' => $taskStats,
+            'tasks' => $user->can('work.tasks.view')
+                ? $project->tasks->sortBy([fn ($a, $b) => in_array($a->status, ['completed', 'cancelled'], true) <=> in_array($b->status, ['completed', 'cancelled'], true), fn ($a, $b) => ($a->due_date ?? '9999') <=> ($b->due_date ?? '9999')])
+                    ->map(fn (Task $t) => [
+                        'id' => $t->id,
+                        'name' => $t->name,
+                        'status' => $t->status,
+                        'assignee' => $t->assignedUser?->name,
+                        'due_date' => $t->due_date?->toDateString(),
+                        'overdue' => $t->is_overdue,
+                    ])->values()
+                : null,
+            'taskAssignees' => $user->role !== 'client' && $user->can('work.tasks.create') ? $project->assignableUsersForTasks()->map->only(['id', 'name']) : null,
             'project_form' => $request->filled('edit') && $user->role !== 'client' && $user->can('work.projects.edit')
                 ? $this->formPayload($request, $project)
                 : null,
@@ -569,6 +590,8 @@ class ProjectController extends Controller
             'can' => [
                 'edit' => auth()->user()->can('work.projects.edit') && auth()->user()->role !== 'client',
                 'upload' => auth()->user()->can('work.projects.edit'),
+                'task_edit' => $user->role !== 'client' && $user->can('work.tasks.edit'),
+                'task_delete' => $user->role !== 'client' && $user->can('work.tasks.delete'),
             ],
         ]);
     }
@@ -587,14 +610,8 @@ class ProjectController extends Controller
         if (auth()->user()->role === 'client') {
             abort(403, 'Unauthorized: Clients cannot edit projects.');
         }
+        $this->ensureProjectAccess($project);
         $validated = $request->validated();
-
-        $calculatedProgress = $project->calculateProgressFromTasks();
-        $validated['progress'] = $calculatedProgress ?? 0;
-        // عند اختيار "مكتمل" نثبت نسبة الإنجاز 100% لتفادي التناقض في الواجهة
-        if (($validated['status'] ?? $project->status) === 'completed') {
-            $validated['progress'] = 100;
-        }
 
         $files = $request->file('attachments', []);
         $teamMembers = ProjectTeamHelper::mergeProjectManagerIntoTeamIds(
@@ -620,19 +637,7 @@ class ProjectController extends Controller
         }
 
         DB::transaction(function () use ($project, $validated, $files, $teamMembers) {
-            $project->update($validated);
-            if ($project->client_id) {
-                ClientActivity::log(
-                    $project->client_id,
-                    auth()->id(),
-                    'project_updated',
-                    'تم تحديث مشروع: '.$project->name.' ('.$project->code.')',
-                    'Project',
-                    $project->id,
-                    null,
-                    $project->name
-                );
-            }
+            $this->saveUpdate($project, $validated);
             $project->teamMembers()->sync($teamMembers);
             foreach ($files as $file) {
                 if (! $file->isValid()) {
@@ -654,8 +659,52 @@ class ProjectController extends Controller
             }
         });
 
-        Cache::forget('projects_index_stats_'.auth()->id());
+        $this->notifyUpdated($project);
 
+        // stay: التعديل من القائمة يرجع لها بنفس الفلاتر والصفحة
+        $redirect = $request->boolean('stay')
+            ? redirect()->route('work.projects.index', Arr::except($request->query(), ['stay', 'edit']))
+            : redirect()->route('work.projects.show', $project);
+
+        return $redirect->with('success', 'تم تحديث المشروع بنجاح');
+    }
+
+    /** تغيير الحالة وحدها من أعلى صفحة المشروع، بنفس آثار الحفظ العادي. */
+    public function updateStatus(Request $request, Project $project): RedirectResponse
+    {
+        abort_if($request->user()->role === 'client', 403);
+        $this->ensureProjectAccess($project);
+        $data = $request->validate(['status' => 'required|in:planning,in_progress,on_hold,completed,cancelled']);
+
+        if ($data['status'] !== $project->status) {
+            DB::transaction(fn () => $this->saveUpdate($project, $data));
+            $this->notifyUpdated($project);
+        }
+
+        return back()->with('success', 'تم تحديث حالة المشروع');
+    }
+
+    private function saveUpdate(Project $project, array $data): void
+    {
+        // عند اختيار "مكتمل" نثبت نسبة الإنجاز 100% لتفادي التناقض في الواجهة
+        $data['progress'] = ($data['status'] ?? $project->status) === 'completed' ? 100 : $project->calculateProgressFromTasks() ?? 0;
+        $project->update($data);
+        if ($project->client_id) {
+            ClientActivity::log(
+                $project->client_id,
+                auth()->id(),
+                'project_updated',
+                'تم تحديث مشروع: '.$project->name.' ('.$project->code.')',
+                'Project',
+                $project->id,
+                null,
+                $project->name
+            );
+        }
+    }
+
+    private function notifyUpdated(Project $project): void
+    {
         NotificationService::notifyUsersWithPermission(
             'work.projects.view',
             'activity',
@@ -666,10 +715,6 @@ class ProjectController extends Controller
             null,
             auth()->id()
         );
-
-        return redirect()
-            ->route('work.projects.show', $project)
-            ->with('success', 'تم تحديث المشروع بنجاح');
     }
 
     public function uploadAttachment(Request $request, Project $project): RedirectResponse
@@ -741,6 +786,7 @@ class ProjectController extends Controller
         if (auth()->user()->role === 'client') {
             abort(403, 'Unauthorized: Clients cannot delete projects.');
         }
+        $this->ensureProjectAccess($project);
         $clientId = $project->client_id;
         $projectName = $project->name;
 
@@ -759,8 +805,6 @@ class ProjectController extends Controller
             }
             $project->delete();
         });
-
-        Cache::forget('projects_index_stats_'.auth()->id());
 
         // الحذف من صفحات «إدارة المشاريع» يرجّع لنفس الصفحة
         $redirect = ProjectManagementController::isPmPage(url()->previous()) ? back() : redirect()->route('work.projects.index');

@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 import { router } from '@inertiajs/vue3'
+import { usePermission } from '@/composables/usePermission'
 
 const props = defineProps<{
   group: 'projects' | 'execution' | 'costs'
@@ -28,6 +29,7 @@ const GROUPS = {
 
 const tabs = computed(() => GROUPS[props.group].filter(t => !props.only || props.only.includes(t.value)))
 const loading = ref(false)
+const { hasPermission } = usePermission()
 
 const open = (tab: { value: string; href: string }) => {
   if (tab.value !== props.active)
@@ -37,11 +39,22 @@ const open = (tab: { value: string; href: string }) => {
 
 <template>
   <div class="mb-4">
-    <VTabs :model-value="active" color="primary" show-arrows height="48">
-      <VTab v-for="tab in tabs" :key="tab.value" :value="tab.value" :prepend-icon="tab.icon" @click="open(tab)">
-        {{ tab.title }}
-      </VTab>
-    </VTabs>
+    <div class="d-flex align-center gap-2">
+      <VTabs :model-value="active" color="primary" show-arrows height="48" class="flex-grow-1" style="min-inline-size: 0;">
+        <VTab v-for="tab in tabs" :key="tab.value" :value="tab.value" :prepend-icon="tab.icon" @click="open(tab)">
+          {{ tab.title }}
+        </VTab>
+      </VTabs>
+      <VMenu v-if="group === 'projects' && hasPermission('settings.system.view')">
+        <template #activator="{ props: menu }">
+          <VBtn v-bind="menu" icon="tabler-settings" variant="text" size="small" aria-label="إعدادات المشاريع" title="إعدادات المشاريع" />
+        </template>
+        <VList density="compact">
+          <VListItem prepend-icon="tabler-forms" title="إعدادات فورم المشروع" @click="router.visit('/system/settings/project-form')" />
+          <VListItem prepend-icon="tabler-route" title="إعدادات المراحل" @click="router.visit('/system/settings/project-stages')" />
+        </VList>
+      </VMenu>
+    </div>
     <VDivider />
     <VProgressLinear :active="loading" indeterminate color="primary" height="3" aria-label="جارٍ التحميل" />
   </div>

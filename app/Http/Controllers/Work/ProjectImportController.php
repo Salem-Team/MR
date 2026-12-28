@@ -170,7 +170,7 @@ class ProjectImportController extends Controller
                     'name' => 'required|string|max:255',
                     'status' => 'required',
                     'start_date' => 'required|date',
-                    'end_date' => 'nullable|date|after:start_date',
+                    'end_date' => 'nullable|date|after_or_equal:start_date',
                     'budget' => 'nullable|numeric|min:0',
                     'city' => 'nullable|string|max:255',
                 ], ['name' => 'اسم المشروع', 'status' => 'الحالة', 'start_date' => 'تاريخ البدء', 'end_date' => 'تاريخ الانتهاء', 'budget' => 'الميزانية', 'city' => 'المدينة']);

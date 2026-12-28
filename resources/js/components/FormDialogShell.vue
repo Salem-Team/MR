@@ -1,5 +1,6 @@
 <script setup lang="ts">
 // نفس شكل نافذة «عميل جديد»: عنوان + إغلاق + جسم قابل للتمرير + فوتر
+// الضغط خارجها لا يغلقها حتى لا تضيع البيانات؛ الإغلاق بـ × أو «إلغاء» أو Esc
 defineProps<{ title: string; subtitle?: string; submitLabel?: string; loading?: boolean; disabled?: boolean; maxWidth?: number | string }>()
 const emit = defineEmits<{ close: []; submit: [] }>()
 
@@ -11,7 +12,7 @@ function onEsc(e: KeyboardEvent) {
 </script>
 
 <template>
-  <VDialog :model-value="true" :max-width="maxWidth ?? 720" scrollable persistent no-click-animation class="client-wizard-overlay" @click:outside="emit('close')" @keydown.esc.capture="onEsc">
+  <VDialog :model-value="true" :max-width="maxWidth ?? 720" scrollable persistent class="client-wizard-overlay" @keydown.esc.capture="onEsc">
     <VCard tag="form" class="client-wizard" dir="rtl" novalidate @submit.prevent="emit('submit')">
       <div class="d-flex align-start gap-3 pa-4 pa-sm-6">
         <div class="flex-grow-1">

@@ -609,6 +609,8 @@ Route::prefix('system/settings')->name('system.settings.')->middleware(['auth:we
         ->whereIn('form', array_keys(\App\Http\Controllers\CrmClientFormController::FORMS))->middleware('can:settings.system.view');
     Route::put('/{form}-form', [\App\Http\Controllers\CrmClientFormController::class, 'update'])->name('forms.update')
         ->whereIn('form', array_keys(\App\Http\Controllers\CrmClientFormController::FORMS))->middleware('can:settings.system.edit');
+    Route::get('/project-stages', [\App\Http\Controllers\Work\ProjectStageController::class, 'edit'])->name('project-stages.edit')->middleware('can:settings.system.view');
+    Route::put('/project-stages', [\App\Http\Controllers\Work\ProjectStageController::class, 'update'])->name('project-stages.update')->middleware('can:settings.system.edit');
     Route::get('/crm-assignment', [\App\Http\Controllers\CrmAutoAssignmentController::class, 'edit'])->name('crm-assignment.edit')->middleware('can:settings.system.view');
     Route::put('/crm-assignment', [\App\Http\Controllers\CrmAutoAssignmentController::class, 'update'])->name('crm-assignment.update')->middleware('can:settings.system.edit');
 });
@@ -914,6 +916,10 @@ Route::middleware(['auth:web', 'ensure.user.active'])->group(function () {
         Route::resource('projects', ProjectController::class)->except(['destroy'])->middleware('can:work.projects.view');
         Route::delete('projects/{project}', [ProjectController::class, 'destroy'])
             ->name('projects.destroy')->middleware('can:work.projects.delete');
+        Route::patch('projects/{project}/status', [ProjectController::class, 'updateStatus'])
+            ->name('projects.status.update')->middleware('can:work.projects.edit');
+        Route::patch('projects/{project}/stages', [\App\Http\Controllers\Work\ProjectStageController::class, 'setState'])
+            ->name('projects.stages.update')->middleware('can:work.projects.edit');
         Route::post('projects/{project}/boq/freeze', [ProjectController::class, 'freezeBoq'])
             ->name('projects.boq.freeze')->middleware('can:work.projects.boq_freeze');
         Route::patch('projects/{project}/boq/estimated-cost', [ProjectController::class, 'updateBoqCost'])

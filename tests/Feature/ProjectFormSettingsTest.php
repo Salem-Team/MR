@@ -45,7 +45,7 @@ class ProjectFormSettingsTest extends TestCase
     #[Test]
     public function default_form_keeps_current_requirements(): void
     {
-        $this->get(self::URL)->assertOk()->assertInertia(fn ($p) => $p->where('back.module', 'projects')->has('form.steps', 1)->where('form.review', false));
+        $this->get(self::URL)->assertOk()->assertInertia(fn ($p) => $p->where('back.module', 'projects')->has('form.steps', 2)->where('form.review', false));
         $this->post('/projects', [])->assertSessionHasErrors(['name', 'status', 'start_date', 'budget.honorarium'])
             ->assertSessionDoesntHaveErrors(['code', 'client_id', 'city', 'budget.fees', 'end_date']);
         $this->post('/projects', self::PROJECT)->assertSessionHasNoErrors();
@@ -83,5 +83,16 @@ class ProjectFormSettingsTest extends TestCase
         $this->put("/projects/{$project->id}", self::PROJECT + ['code' => $project->code, 'custom_fields' => ['c_lift' => '0']])->assertSessionHasNoErrors();
         $this->assertSame(['c_floors' => '7', 'c_lift' => '0'], $project->fresh()->custom_fields);
         $this->get("/projects/{$project->id}")->assertInertia(fn ($p) => $p->where('project.custom_values', [['key' => 'c_lift', 'label' => 'أسانسير', 'value' => 'لا']]));
+    }
+
+    #[Test]
+    public function work_type_options_are_editable_per_company(): void
+    {
+        $this->saveForm(['work_type' => ['options' => ['واجهات', 'حدائق']]]);
+        $this->post('/projects', self::PROJECT + ['work_type' => 'تشطيب'])->assertSessionHasErrors('work_type');
+        $this->post('/projects', self::PROJECT + ['work_type' => 'واجهات'])->assertSessionHasNoErrors();
+        $form = ProjectForm::normalize([]);
+        $form['fields'] = array_map(fn ($f) => $f['key'] === 'work_type' ? ['options' => []] + $f : $f, $form['fields']);
+        $this->put(self::URL, $form)->assertSessionHasErrors();
     }
 }

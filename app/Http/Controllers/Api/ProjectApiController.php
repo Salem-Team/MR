@@ -9,6 +9,7 @@ use App\Models\Client;
 use App\Models\ClientActivity;
 use App\Models\Project;
 use App\Models\ProjectAttachment;
+use App\Services\ProjectChatAuthorizationService;
 use App\Services\Work\ProjectInitialInvoiceService;
 use App\Support\Work\ProjectTeamHelper;
 use Illuminate\Auth\Access\AuthorizationException;
@@ -163,6 +164,7 @@ class ProjectApiController extends Controller
     {
         try {
             $this->authorize('work.projects.view');
+            throw_unless(ProjectChatAuthorizationService::canAccessProject(auth()->user(), $project), AuthorizationException::class);
         } catch (AuthorizationException $e) {
             return response()->json(['message' => 'Unauthorized'], 403);
         }
@@ -182,6 +184,7 @@ class ProjectApiController extends Controller
     {
         try {
             $this->authorize('work.projects.edit');
+            throw_unless(ProjectChatAuthorizationService::canAccessProject(auth()->user(), $project), AuthorizationException::class);
             $validated = $request->validated();
 
             $calculatedProgress = $project->calculateProgressFromTasks();
@@ -252,6 +255,7 @@ class ProjectApiController extends Controller
     {
         try {
             $this->authorize('work.projects.view');
+            throw_unless(ProjectChatAuthorizationService::canAccessProject(auth()->user(), $project), AuthorizationException::class);
             if ((int) $attachment->project_id !== (int) $project->id) {
                 return response()->json(['message' => 'Not found.'], 404);
             }
@@ -272,6 +276,7 @@ class ProjectApiController extends Controller
     {
         try {
             $this->authorize('work.projects.delete');
+            throw_unless(ProjectChatAuthorizationService::canAccessProject(auth()->user(), $project), AuthorizationException::class);
             $project->delete();
 
             return response()->json(null, 204);

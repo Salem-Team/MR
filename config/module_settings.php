@@ -47,6 +47,7 @@ return [
         'icon' => 'tabler-briefcase',
         'links' => [
             ['group' => 'التشغيل', 'title' => 'فورم المشروع', 'description' => 'خطوات الفورم وحقوله وأنواعها والإجباري منها', 'icon' => 'tabler-forms', 'href' => '/system/settings/project-form', 'can' => ['settings.system.view']],
+            ['group' => 'التشغيل', 'title' => 'مراحل المشروع', 'description' => 'أسماء المراحل وترتيبها والظاهر منها، وإضافة مراحل جديدة', 'icon' => 'tabler-route', 'href' => '/system/settings/project-stages', 'can' => ['settings.system.view']],
         ],
         'fields' => [
             ['key' => 'projects.project_prefix', 'label' => 'بادئة كود المشروع', 'help' => 'تُضاف قبل رقم المشروع.', 'type' => 'string', 'default' => 'PRJ-'],

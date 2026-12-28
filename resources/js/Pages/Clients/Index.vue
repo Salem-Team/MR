@@ -182,7 +182,7 @@ const headers = [
   { title: 'المصدر', key: 'source', sortable: false, minWidth: '130px', align: 'start' },
   { title: 'الملاحظات', key: 'notes', sortable: false, minWidth: '220px', align: 'start' },
   { title: 'الإجراءات', key: 'actions', sortable: false, width: '200px', minWidth: '200px', align: 'start' },
-]
+] as const
 
 const selectedIds = ref<number[]>([])
 const clearSelection = () => { selectedIds.value = [] }
@@ -919,7 +919,7 @@ const filterChips = computed(() => [
         show-select
         class="premium-table clients-index-data-table"
         @update:options="updateOptions"
-        @click:row="(event: Event, { item }: { item: unknown }) => openClient(event, getClient(item).id)"
+        @click:row="(event: Event, { item }: any) => openClient(event, getClient(item).id)"
       >
         <!-- بدون حالة «−» عند التحديد الجزئي: المربع يتعلّم فقط لو كل صفوف الصفحة محددة -->
         <template #header.data-table-select="{ allSelected, selectAll }">
@@ -1000,7 +1000,7 @@ const filterChips = computed(() => [
         </template>
 
         <template #item.responsible="{ item: row }">
-          {{ row.assignee?.name ?? '—' }}
+          {{ getClient(row).assignee?.name ?? '—' }}
           <bdi v-if="getClient(row).helper_ids?.length" dir="ltr" class="text-medium-emphasis">+{{ getClient(row).helper_ids!.length }}</bdi>
         </template>
 
