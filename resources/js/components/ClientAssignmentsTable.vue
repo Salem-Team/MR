@@ -565,6 +565,12 @@ const revealOpen = () => nextTick(() => {
   strip.value!.scrollBy({ left: a.left + a.width / 2 - b.left - b.width / 2 })
 })
 onMounted(revealOpen)
+
+// زر الرجوع يعيد الصفحة بحالتها القديمة (قبل إنشاء العقد/العرض)، فنحدّثها إن كان الإرسال مقفولاً
+onMounted(() => {
+  if (props.offerReady && !props.offerReady.quote)
+    router.reload({ only: ['workflow'] })
+})
 watch(() => openRow.value?.key, revealOpen)
 </script>
 
