@@ -85,9 +85,9 @@ class ClientWorkflowService
     /**
      * يُنهي المرحلة المفتوحة ويفتح التالية. $stage اختياري: لو سبق إنهاؤها (ضغطة مكررة) لا يحدث شيء، ولو لم يصلها الدور تُرفض. $meta تُدمج في الصف المفتوح قبل فحص الشروط.
      */
-    public function complete(Client $c, User $by, ?string $stage = null, array $meta = []): ?ClientAssignment
+    public function complete(Client $c, User $by, ?string $stage = null, array $meta = [], ?int $nextUserId = null): ?ClientAssignment
     {
-        return DB::transaction(function () use ($c, $by, $stage, $meta) {
+        return DB::transaction(function () use ($c, $by, $stage, $meta, $nextUserId) {
             $this->lockClient($c);
             $open = $this->lockOpen($c);
             if (! $open || ($stage !== null && $open->stage !== $stage)) {
@@ -111,17 +111,42 @@ class ClientWorkflowService
             if ($open->stage === 'offer') {
                 $this->followUpAfterOffer($c); // قد تليه مراحل تعاقد وتنفيذ
             }
-            $all = WorkflowStage::allFor($c->tenant_id);
-            foreach (array_slice($all, array_search($open->stage, array_keys($all), true) + 1) as $key => $info) {
-                if ($info['active']) {
-                    return $this->open($c, $key, $by);
+            if ($next = $this->nextStageKey($c->tenant_id, $open->stage)) {
+                $holder = $nextUserId ? $this->holders($c->tenant_id, $next)->find($nextUserId) : null;
+                if ($nextUserId && ! $holder) {
+                    throw ValidationException::withMessages(['next_user_id' => 'المستخدم غير مناسب للمرحلة التالية']);
                 }
+
+                return $this->open($c, $next, $by, $holder);
             }
             $open->update(['meta' => [...($open->meta ?? []), 'finished' => true]]);
             $this->followUpAfterOffer($c);
 
             return null;
         });
+    }
+
+    private function nextStageKey(int $tenantId, string $stage): ?string
+    {
+        $all = WorkflowStage::allFor($tenantId);
+        foreach (array_slice($all, array_search($stage, array_keys($all), true) + 1) as $key => $info) {
+            if ($info['active']) {
+                return $key;
+            }
+        }
+
+        return null;
+    }
+
+    /** المرحلة التالية ومن يصلح لاستلامها؛ null لو لا توجد مرحلة تالية. */
+    public function nextStage(int $tenantId, string $stage): ?array
+    {
+        $key = $this->nextStageKey($tenantId, $stage);
+
+        return $key === null ? null : [
+            'label' => WorkflowStage::allFor($tenantId)[$key]['name'],
+            'users' => $this->holders($tenantId, $key)->orderBy('name')->get(['id', 'name'])->map->only(['id', 'name'])->all(),
+        ];
     }
 
     /** العرض عند العميل (أو اكتملت الرحلة)، فيخرج من المرحلة الافتراضية «جديد» إلى «متابعة»؛ «تمت» قرار المبيعات. */
@@ -408,8 +433,8 @@ class ClientWorkflowService
             'booking' => blank($open->meta['visit_at'] ?? null) && $fail('حدد تاريخ المعاينة أولاً'),
             'visit' => $this->assertVisit($c, $fail),
             'design2d' => ! $this->latestApproved($c, '2d') && $fail('لا يمكن إنهاء تصميم 2D قبل موافقة العميل على آخر نسخة منه'),
-            'meeting' => (blank($open->meta['meeting_at'] ?? null) || blank($open->meta['cost_type'] ?? null))
-                && $fail('سجّل موعد الاجتماع وطريقة التسعير أولاً'),
+            'meeting' => (blank($open->meta['meeting_at'] ?? null) || blank($open->meta['held_at'] ?? null) || blank($open->meta['cost_type'] ?? null))
+                && $fail('سجّل موعد الاجتماع وأكد أنه تم وحدد طريقة التسعير أولاً'),
             'price3d' => empty($this->price3dRow($c)?->meta['paid_at']) && $fail('لازم يدفع الأول: سجّل مبلغ عرض سعر 3D واستلامه من العميل'),
             'design3d' => ! $this->latestApproved($c, self::LABELS['design3d']) && $fail('لا يمكن إنهاء التصميم قبل موافقة العميل على آخر نسخة من تصميم 3D'),
             'materials' => $this->assertMaterials($c, $fail),
@@ -419,7 +444,17 @@ class ClientWorkflowService
         };
     }
 
-    /** المسؤول (أو الأدمن) يسجل موعد الاجتماع ثم طريقة التسعير؛ المفاتيح المرسلة فقط تتغير. */
+    /** من يمكن أن يقعد مع العميل: كل الموظفين النشطين، والمالك (الأدمن) أولاً. */
+    public function meetingAttendees(int $tenantId): \Illuminate\Support\Collection
+    {
+        return User::query()->withoutGlobalScope('tenant')->where('tenant_id', $tenantId)->where('status', 'active')
+            ->orderBy('name')->get()
+            ->reject(fn (User $u) => in_array($u->role, ['client', 'partner'], true))
+            ->map(fn (User $u) => ['id' => $u->id, 'name' => $u->name, 'owner' => $u->isSuperAdminOrAdmin()])
+            ->sortByDesc('owner')->values();
+    }
+
+    /** المسؤول (أو الأدمن) يحدد الميعاد، ثم يؤكد أن الاجتماع تم ويسجل نتيجته والتسعير؛ المفاتيح المرسلة فقط تتغير. */
     public function recordMeeting(Client $c, array $data, User $by): void
     {
         DB::transaction(function () use ($c, $data, $by) {
@@ -431,9 +466,40 @@ class ClientWorkflowService
             if (! $by->isSuperAdminOrAdmin() && ! $by->hasPermission('workflow.reassign') && ! $this->holds($open, $by)) {
                 throw new AuthorizationException('هذه المرحلة ليست مسؤوليتك');
             }
-            $open->update(['meta' => [...($open->meta ?? []), ...$data]]);
-            $this->log($c, $by, 'سجّل بيانات اجتماع المالك');
+            $old = $open->meta ?? [];
+            $held = ! empty($data['held']);
+            $meta = [...$old, ...Arr::except($data, 'held')];
+            if ($held) {
+                if (blank($meta['meeting_at'] ?? null)) {
+                    throw ValidationException::withMessages(['meeting_at' => 'حدد موعد الاجتماع أولاً']);
+                }
+                $meta['held_at'] ??= now()->toIso8601String();
+            }
+            $open->update(['meta' => $meta]);
+            $this->log($c, $by, $held ? 'أكد أن اجتماع المالك تم' : 'سجّل بيانات اجتماع المالك');
+
+            $changed = collect(['meeting_at', 'attendee_id'])->contains(fn ($k) => ($meta[$k] ?? null) != ($old[$k] ?? null));
+            if ($changed && ! empty($meta['meeting_at']) && ! empty($meta['attendee_id'])) {
+                $this->notifyAttendee($c, $meta);
+            }
         });
+    }
+
+    private function notifyAttendee(Client $c, array $meta): void
+    {
+        $user = User::query()->withoutGlobalScope('tenant')->find($meta['attendee_id']);
+        if (! $user) {
+            return;
+        }
+        $mode = ['online' => ' (أونلاين)', 'offline' => ' (أوفلاين)'][$meta['meeting_mode'] ?? ''] ?? '';
+        $note = blank($meta['notes'] ?? null) ? '' : ' — '.$meta['notes'];
+
+        NotificationService::activity(
+            $user,
+            'ميعاد ميتنج مع عميل',
+            'تم تحديد ميعاد ميتنج هتقعد فيه مع العميل '.$c->name.' يوم '.$meta['meeting_at'].$mode.$note,
+            $user->can('view', $c) ? "/clients/{$c->id}" : null,
+        );
     }
 
     /** بيانات آخر صف اجتماع؛ فارغة للعملاء الذين تخطوا المرحلة قبل إضافتها. */

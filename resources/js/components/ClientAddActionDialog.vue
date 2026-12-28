@@ -77,6 +77,7 @@ const form = useForm({
   lead_sub_status_id: null as number | null,
   loss_reason: null as string | null,
   outcome: null as 'answered' | 'no_answer' | null,
+  meeting_mode: null as 'أونلاين' | 'أوفلاين' | null,
 })
 
 const followPreset = ref<string | null>('1d')
@@ -94,6 +95,11 @@ const visibleTypes = computed(() => showMoreTypes.value
   ? typeItems.value
   : [...mainTypes.value, ...extraTypes.value.filter(t => t === form.type)])
 const isCall = computed(() => form.type === 'مكالمة')
+const isMeeting = computed(() => form.type === 'اجتماع')
+const meetingModes = [
+  { value: 'أونلاين', icon: 'tabler-video' },
+  { value: 'أوفلاين', icon: 'tabler-map-pin' },
+] as const
 
 const stage = computed(() => props.statuses.find(s => s.id === (form.lead_status_id ?? props.currentStatusId)))
 const subStatuses = computed(() => props.statuses.find(s => s.id === (form.lead_status_id ?? props.currentStatusId))?.sub_statuses ?? [])
@@ -102,7 +108,7 @@ const doneStatus = computed(() => props.statuses.find(s => s.key === 'done'))
 // العميل الخاسر أو المكتمل لا يأخذ موعد متابعة تلقائياً
 const defaultPreset = () => ['lost', 'done'].includes(stage.value?.key ?? '') ? 'none' : '1d'
 // بلا اختيار افتراضي: حتى لا يُسجَّل «تم الرد» على عميل لم يرد
-const canSave = computed(() => (!isCall.value || !!form.outcome) && !!form.note.trim() && !!form.type)
+const canSave = computed(() => (!isCall.value || !!form.outcome) && (!isMeeting.value || !!form.meeting_mode) && !!form.note.trim() && !!form.type)
 const initials = computed(() => (props.clientName ?? '').trim().split(/\s+/).slice(0, 2).map(w => w.charAt(0)).join('').toUpperCase())
 
 watch(() => form.lead_status_id, () => { form.lead_sub_status_id = null })
@@ -123,6 +129,7 @@ watch(open, (isOpen) => {
   form.lead_sub_status_id = null
   form.loss_reason = null
   form.outcome = null
+  form.meeting_mode = null
   form.clearErrors()
   patchErrors.value = {}
   followTouched.value = false
@@ -209,7 +216,8 @@ function save(completeDeal = false) {
     || (followPreset.value === 'custom' && !form.follow_up_at)
     || (completeDeal && !followTouched.value)
   const outcomeLabel = form.outcome === 'answered' ? 'تم الرد - مكالمة' : 'لم يرد'
-  const note = isCall.value ? `[${outcomeLabel}] ${form.note.trim()}` : form.note.trim()
+  const tag = isCall.value ? outcomeLabel : isMeeting.value ? `اجتماع ${form.meeting_mode}` : null
+  const note = tag ? `[${tag}] ${form.note.trim()}` : form.note.trim()
   form.transform((d) => {
     const statusId = completeDeal ? doneStatus.value!.id : d.lead_status_id
     return {
@@ -327,6 +335,27 @@ function save(completeDeal = false) {
               class="text-error text-caption mt-1"
             >
               {{ form.errors.type }}
+            </div>
+          </section>
+
+          <section v-if="isMeeting">
+            <h3 class="cad-label">
+              <span>مكان الاجتماع <span class="text-error">*</span></span>
+            </h3>
+            <div class="cad-segment">
+              <button
+                v-for="m in meetingModes"
+                :key="m.value"
+                type="button"
+                :aria-pressed="form.meeting_mode === m.value"
+                @click="form.meeting_mode = m.value"
+              >
+                <VIcon
+                  :icon="m.icon"
+                  size="16"
+                />
+                {{ m.value }}
+              </button>
             </div>
           </section>
 

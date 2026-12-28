@@ -158,7 +158,7 @@ class ClientWorkflowServiceTest extends TestCase
         $this->assertSame('meeting', $this->svc->complete($c, $eng)->stage);
 
         $fails();
-        $this->svc->recordMeeting($c, ['meeting_at' => '2026-12-22 10:00', 'cost_type' => 'cost_plus'], $admin);
+        $this->svc->recordMeeting($c, ['meeting_at' => '2026-12-22 10:00', 'held' => true, 'cost_type' => 'cost_plus'], $admin);
         $this->assertSame('price3d', $this->svc->complete($c, $admin)->stage);
 
         $fails();

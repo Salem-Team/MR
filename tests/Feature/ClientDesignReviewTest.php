@@ -88,7 +88,7 @@ class ClientDesignReviewTest extends TestCase
 
         // المكتب الفني يرى نسخة 2D المعتمدة فقط
         // المكتب الفني يفتح بعد اجتماع المالك
-        app(\App\Services\ClientWorkflowService::class)->complete($c, $this->user('admin'), 'meeting', ['meeting_at' => '2026-12-20 10:00', 'cost_type' => 'boq']);
+        app(\App\Services\ClientWorkflowService::class)->complete($c, $this->user('admin'), 'meeting', ['meeting_at' => '2026-12-20 10:00', 'held_at' => '2026-12-20 11:00', 'cost_type' => 'boq']);
         $c->assignments()->whereNull('completed_at')->update(['stage' => 'materials']); // مرحلتا 3D مغطاتان في ClientThreeDStagesTest
         $this->actingAs($this->user('admin'), 'web');
         $files = collect($this->get(route('technical-office.show', $c), $this->headers())->assertOk()->json('props.documents'));

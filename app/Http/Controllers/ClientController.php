@@ -771,6 +771,7 @@ class ClientController extends Controller
             'stage' => ['nullable', Rule::in(array_keys(WorkflowStage::allFor($client->tenant_id)))],
             'visit_at' => ['nullable', 'date_format:Y-m-d H:i'],
             'visit_location' => ['nullable', 'string', 'max:2048'],
+            'next_user_id' => ['nullable', 'integer'],
         ]);
 
         $openStage = $data['stage'] ?? \App\Models\ClientAssignment::query()->where('client_id', $client->id)->whereNull('completed_at')->value('stage');
@@ -778,7 +779,7 @@ class ClientController extends Controller
         abort_if($openStage === 'materials' && ! $request->user()->canAny(['workflow.materials.manage', 'workflow.materials.complete']), 403);
 
         $meta = ($data['stage'] ?? 'booking') === 'booking' && ! empty($data['visit_at']) ? ['visit_at' => $data['visit_at']] : [];
-        $workflow->complete($client, auth()->user(), $data['stage'] ?? null, $meta);
+        $workflow->complete($client, auth()->user(), $data['stage'] ?? null, $meta, $data['next_user_id'] ?? null);
         if ($openStage === 'visit') {
             // بعد الرد: التوليد قد يأخذ دقيقة فلا ينتظره المهندس
             defer(fn () => app(\App\Services\InspectionCardService::class)->generateQuietly($client, $request->user()));
@@ -842,8 +843,12 @@ class ClientController extends Controller
         $this->authorizeStage('meeting', 'act');
         $workflow->recordMeeting($client, $request->validate([
             'meeting_at' => ['sometimes', 'nullable', 'date_format:Y-m-d H:i'],
+            'meeting_mode' => ['sometimes', 'nullable', Rule::in(['online', 'offline'])],
             'cost_type' => ['sometimes', 'nullable', Rule::in(array_keys(ClientWorkflowService::COST_TYPES))],
             'notes' => ['sometimes', 'nullable', 'string', 'max:2000'],
+            'outcome' => ['sometimes', 'nullable', 'string', 'max:2000'],
+            'held' => ['sometimes', 'boolean'],
+            'attendee_id' => ['sometimes', 'nullable', 'integer', Rule::in($workflow->meetingAttendees($client->tenant_id)->pluck('id'))],
         ]), $request->user());
 
         return back()->with('success', 'تم حفظ بيانات الاجتماع');
@@ -1105,6 +1110,7 @@ class ClientController extends Controller
             ])->all(),
             'current_stage' => $stage = ClientWorkflowService::currentStage($client->assignments()->get()),
             'current_stage_label' => $stage === 'done' ? 'مكتمل' : ($all[$stage]['name'] ?? null),
+            'next_stage' => $open && $user->canStage($open->stage, 'act') ? app(ClientWorkflowService::class)->nextStage($client->tenant_id, $open->stage) : null,
             'visit_at' => $client->assignments()->where('stage', 'booking')->latest('id')->first()?->meta['visit_at'] ?? null,
             'visit_location' => $client->visit_location,
             'can_set_location' => $this->maySetVisitLocation($client, $user),
@@ -1112,6 +1118,8 @@ class ClientController extends Controller
             'price3d' => $this->price3dPayload($client, $user, $open?->stage === 'price3d'),
             'meeting' => app(ClientWorkflowService::class)->meetingMeta($client) + [
                 'can_record' => $open?->stage === 'meeting' && ($privileged || app(ClientWorkflowService::class)->holds($open, $user)),
+                'attendees' => $open?->stage === 'meeting' ? app(ClientWorkflowService::class)->meetingAttendees($client->tenant_id) : [],
+                'attendee_name' => ($id = app(ClientWorkflowService::class)->meetingMeta($client)['attendee_id'] ?? null) ? \App\Models\User::withoutGlobalScope('tenant')->find($id)?->name : null,
             ],
             // آخر مرحلة: زر «عرض العقد» (لعميل BOQ بدل «عرض السعر»، ولعميل Cost Plus بجانبه)
             'contract_url' => in_array($stage, ['offer', 'done'], true) && isset(ClientWorkflowService::COST_TYPES[app(ClientWorkflowService::class)->meetingMeta($client)['cost_type'] ?? ''])

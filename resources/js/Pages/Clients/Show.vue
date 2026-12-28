@@ -1315,6 +1315,7 @@ async function toggleQualified(qualified: boolean) {
             <ClientAssignmentsTable
               :stage-admin="workflow?.stage_admin ?? null"
               :visit-at="workflow?.visit_at"
+              :next-stage="workflow?.next_stage ?? null"
               :visit-location="workflow?.visit_location ?? null"
               :can-set-location="workflow?.can_set_location ?? false"
               :history="can_history ? stageHistory : null"

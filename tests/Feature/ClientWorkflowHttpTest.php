@@ -66,6 +66,24 @@ class ClientWorkflowHttpTest extends TestCase
     }
 
     #[Test]
+    public function completer_picks_who_takes_the_next_stage(): void
+    {
+        $sales = $this->user('sales');
+        $this->user('site_engineer');
+        $chosen = $this->user('site_engineer');
+        $c = $this->client();
+        $this->open($c, 'booking', $sales);
+        $data = ['stage' => 'booking', 'visit_at' => '2027-02-01 10:00'];
+
+        $this->actingAs($sales, 'web');
+        $this->complete($c, $data + ['next_user_id' => $sales->id])->assertJsonValidationErrors('next_user_id');
+        $this->assertSame(['booking'], $this->openStages($c));
+
+        $this->complete($c, $data + ['next_user_id' => $chosen->id])->assertRedirect();
+        $this->assertSame($chosen->id, ClientAssignment::where('client_id', $c->id)->where('stage', 'visit')->value('user_id'));
+    }
+
+    #[Test]
     public function owner_can_complete(): void
     {
         $sales = $this->user('sales');

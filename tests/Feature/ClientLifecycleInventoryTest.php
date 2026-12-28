@@ -85,7 +85,7 @@ class ClientLifecycleInventoryTest extends TestCase
         $this->actingAs($eng, 'web')->postJson(route('clients.workflow.complete', $c), ['stage' => 'design2d'])->assertSessionHasNoErrors();
 
         // اجتماع المالك (gate: الموعد وطريقة التسعير)
-        $this->actingAs($admin, 'web')->post("/leads/{$c->id}/workflow/meeting", ['meeting_at' => '2027-02-05 10:00', 'cost_type' => 'boq'])->assertSessionHasNoErrors();
+        $this->actingAs($admin, 'web')->post("/leads/{$c->id}/workflow/meeting", ['meeting_at' => '2027-02-05 10:00', 'held' => true, 'cost_type' => 'boq'])->assertSessionHasNoErrors();
         $this->actingAs($admin, 'web')->postJson(route('clients.workflow.complete', $c), ['stage' => 'meeting'])->assertSessionHasNoErrors();
 
         // سعر 3D ثم تصميمه (gate: الدفع ثم موافقة العميل)

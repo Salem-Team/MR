@@ -64,13 +64,31 @@ class ClientOwnerMeetingTest extends TestCase
             $this->fail('expected ValidationException');
         } catch (ValidationException) {
         }
-        $this->actingAs($secretary)->post($url, ['cost_type' => 'boq'])->assertSessionHasNoErrors();
+        $this->actingAs($secretary)->post($url, ['held' => true, 'outcome' => 'وافق', 'cost_type' => 'boq'])->assertSessionHasNoErrors();
         $this->assertSame('2026-12-20 10:00', $this->svc->meetingMeta($c)['meeting_at']);
 
         $this->assertSame('price3d', $this->svc->complete($c, $secretary)->stage);
         $this->assertSame('boq', $this->svc->meetingMeta($c)['cost_type']);
         $this->expectException(ValidationException::class);
         $this->svc->recordMeeting($c, ['cost_type' => 'cost_plus'], $this->user('admin'));
+    }
+
+    #[Test]
+    public function scheduling_notifies_the_chosen_attendee_and_done_needs_a_date(): void
+    {
+        $secretary = $this->user('owner_secretary');
+        $owner = $this->user('admin');
+        $c = $this->clientAt('meeting', $secretary);
+        $url = "/leads/{$c->id}/workflow/meeting";
+        $sent = fn () => \Illuminate\Support\Facades\DB::table('notifications')->where('data', 'like', '%2026-12-30 12:00%')->count();
+
+        $this->actingAs($secretary)->post($url, ['held' => true])->assertSessionHasErrors('meeting_at');
+        $this->actingAs($secretary)->post($url, ['attendee_id' => 999999])->assertSessionHasErrors('attendee_id');
+        $this->actingAs($secretary)->post($url, ['meeting_at' => '2026-12-30 12:00', 'attendee_id' => $owner->id])->assertSessionHasNoErrors();
+        $this->assertSame(1, $sent());
+        $this->actingAs($secretary)->post($url, ['meeting_at' => '2026-12-30 12:00', 'attendee_id' => $owner->id, 'held' => true])->assertSessionHasNoErrors();
+        $this->assertSame(1, $sent());
+        $this->assertNotEmpty($this->svc->meetingMeta($c)['held_at']);
     }
 
     #[Test]

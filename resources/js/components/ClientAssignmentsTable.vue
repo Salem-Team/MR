@@ -32,10 +32,11 @@ const props = defineProps<{
   offerReady?: { quote: boolean; boq?: boolean } | null
   contractUrl?: string | null
   visitAt?: string | null
+  nextStage?: { label: string; users: Array<{ id: number; name: string }> } | null
   visitLocation?: string | null
   canSetLocation?: boolean
   stageNotes?: Array<{ id: number; stage: string; note: string; user: string | null; created_at: string | null }>
-  meeting?: { meeting_at?: string | null; cost_type?: string | null; notes?: string | null; can_record: boolean } | null
+  meeting?: { meeting_at?: string | null; meeting_mode?: string | null; cost_type?: string | null; notes?: string | null; outcome?: string | null; held_at?: string | null; attendee_id?: number | null; attendee_name?: string | null; attendees?: { id: number; name: string; owner: boolean }[]; can_record: boolean } | null
   visitFee?: { recorded: boolean; confirmed: boolean; free: boolean; amount: number | null; can_record: boolean; can_waive: boolean } | null
   price3d?: { recorded: boolean; paid: boolean; amount: number | null; can_record: boolean; quote_id?: number | null; can_create_quote?: boolean } | null
   clientPhone?: string | null
@@ -126,6 +127,9 @@ const facts = computed<Fact[]>(() => {
       ...(fee.free ? { value: 'معاينة مجانية' } : !fee.recorded ? { value: 'لم تُسجل' } : money(fee.amount, fee.confirmed ? 'استلمها المحاسب' : 'بانتظار تأكيد المحاسب')),
     },
     !!meeting?.meeting_at && c.key === 'meeting' && { icon: 'tabler-calendar-event', label: 'موعد الاجتماع', value: stamp(meeting.meeting_at) },
+    !!meeting?.attendee_name && c.key === 'meeting' && { icon: 'tabler-user', label: 'هيقعد مع العميل', value: meeting.attendee_name },
+    !!meeting?.notes && c.key === 'meeting' && { icon: 'tabler-note', label: 'ملاحظات الميعاد', value: meeting.notes },
+    !!meeting?.outcome && c.key === 'meeting' && { icon: 'tabler-clipboard-text', label: 'ملاحظات بعد الاجتماع', value: meeting.outcome },
     !!meeting?.cost_type && ['meeting', 'materials', 'offer'].includes(c.key) && { icon: 'tabler-calculator', label: 'طريقة التسعير', value: costTypes[meeting.cost_type] },
     !!price && c.key === 'price3d' && (open || price.recorded) && {
       icon: 'tabler-cash',
@@ -322,7 +326,7 @@ const rewind = () => post('rewind', { stage: rewindTarget.value?.key }, () => { 
 const feeAmount = ref<number | string>('')
 const priceAmount = ref<number | string>('')
 const priceNote = ref('')
-const meetingForm = ref({ meeting_at: '', cost_type: null as string | null, notes: '' })
+const meetingForm = ref({ meeting_at: '', meeting_mode: null as string | null, attendee_id: null as number | null, cost_type: null as string | null, notes: '', outcome: '' })
 watch([() => props.clientId, () => openRow.value?.key], () => {
   error.value = ''
   visitInput.value = toPickerDateTime(props.visitAt)
@@ -332,7 +336,14 @@ watch([() => props.clientId, () => openRow.value?.key], () => {
   priceNote.value = ''
   revisionNote.value = ''
   revisionOpen.value = false
-  meetingForm.value = { meeting_at: toPickerDateTime(props.meeting?.meeting_at), cost_type: props.meeting?.cost_type ?? null, notes: props.meeting?.notes ?? '' }
+  meetingForm.value = {
+    meeting_at: toPickerDateTime(props.meeting?.meeting_at),
+    meeting_mode: props.meeting?.meeting_mode ?? null,
+    attendee_id: props.meeting?.attendee_id ?? props.meeting?.attendees?.find(a => a.owner)?.id ?? null,
+    cost_type: props.meeting?.cost_type ?? null,
+    notes: props.meeting?.notes ?? '',
+    outcome: props.meeting?.outcome ?? '',
+  }
 }, { immediate: true })
 
 // يطابق الخادم: الأدمن أو مسؤول المرحلة، والمقايسة تحتاج صلاحيتها أيضاً
@@ -345,10 +356,33 @@ const designDoc = computed(() => {
   return filesOf(key).filter(d => d.file_type === stageTypes(key)[0]).sort((a, b) => (b.version ?? 0) - (a.version ?? 0))[0] ?? null
 })
 
+// من يُنهي المرحلة يختار مستلم التالية؛ إلغاء الحوار يوقف النقل
+const nextOpen = ref(false)
+const nextUserId = ref<number | null>(null)
+let resolveNext: ((id: number | null) => void) | null = null
+const pickNext = () => new Promise<number | null>((resolve) => {
+  nextUserId.value = null
+  resolveNext = resolve
+  nextOpen.value = true
+})
+const closeNext = (id: number | null) => {
+  nextOpen.value = false
+  resolveNext?.(id)
+  resolveNext = null
+}
+watch(nextOpen, open => !open && closeNext(null))
+
 const finish = (extra: Record<string, unknown> = {}) => {
   const stage = openRow.value?.key
 
-  return () => workflow('complete', { stage, ...extra })
+  return async () => {
+    // لا مرشحين (أو آخر مرحلة): التعيين التلقائي على الخادم
+    if (!props.nextStage?.users.length)
+      return workflow('complete', { stage, ...extra })
+    const id = await pickNext()
+
+    return id !== null && workflow('complete', { stage, ...extra, next_user_id: id })
+  }
 }
 
 interface Action { label: string; run: () => void; disabled?: boolean }
@@ -397,8 +431,22 @@ const actions = computed<{ main?: Action; save?: Action }>(() => {
     case 'meeting': {
       const record = !!props.meeting?.can_record && (() => workflow('meeting', meetingForm.value))
 
+      // الشق الأول: تحديد الميعاد حتى يُؤكَّد أن الاجتماع تم
+      if (!props.meeting?.held_at) {
+        if (!record)
+          return {}
+        const form = meetingForm.value
+        const incomplete = !form.meeting_at || !form.meeting_mode || !form.attendee_id
+
+        return {
+          main: { label: 'تم الاجتماع', disabled: incomplete, run: () => { chain(() => workflow('meeting', { ...meetingForm.value, held: true })) } },
+          save: { label: 'حفظ الميعاد', disabled: !form.meeting_at, run: () => { chain(record) } },
+        }
+      }
+
+      // الشق الثاني: الملاحظات وطريقة التسعير ثم النقل
       return {
-        main: move('حفظ وانتقل', () => { chain(record, finish()) }, !meetingForm.value.meeting_at || !meetingForm.value.cost_type),
+        main: move('حفظ وانتقل', () => { chain(record, finish()) }, !meetingForm.value.cost_type),
         save: record ? { label: 'حفظ فقط', run: () => { chain(record) } } : undefined,
       }
     }
@@ -715,9 +763,23 @@ watch(() => openRow.value?.key, revealOpen)
               </template>
 
               <template v-else-if="openRow.key === 'meeting' && meeting?.can_record">
-                <AppDateTimePicker v-model="meetingForm.meeting_at" :config="{ enableTime: true, dateFormat: 'Y-m-d H:i' }" aria-label="موعد الاجتماع" placeholder="موعد الاجتماع" prepend-inner-icon="tabler-calendar-event" />
-                <VSelect v-model="meetingForm.cost_type" :items="Object.entries(costTypes).map(([value, title]) => ({ value, title }))" label="طريقة التسعير" clearable hide-details />
-                <VTextarea v-model="meetingForm.notes" label="ملاحظات (اختياري)" rows="2" auto-grow hide-details />
+                <template v-if="!meeting.held_at">
+                  <VBtnToggle v-model="meetingForm.meeting_mode" color="primary" variant="outlined" divided aria-label="مكان الاجتماع">
+                    <VBtn value="online" prepend-icon="tabler-video">
+                      أونلاين
+                    </VBtn>
+                    <VBtn value="offline" prepend-icon="tabler-map-pin">
+                      أوفلاين
+                    </VBtn>
+                  </VBtnToggle>
+                  <AppDateTimePicker v-model="meetingForm.meeting_at" :config="{ enableTime: true, dateFormat: 'Y-m-d H:i' }" aria-label="موعد الاجتماع" placeholder="موعد الاجتماع" prepend-inner-icon="tabler-calendar-event" />
+                  <VSelect v-model="meetingForm.attendee_id" :items="meeting.attendees" item-title="name" item-value="id" label="مين هيقعد مع العميل" hide-details />
+                  <VTextarea v-model="meetingForm.notes" label="ملاحظات (اختياري)" rows="2" auto-grow hide-details />
+                </template>
+                <template v-else>
+                  <VTextarea v-model="meetingForm.outcome" label="ملاحظات بعد الاجتماع (اختياري)" rows="2" auto-grow hide-details />
+                  <VSelect v-model="meetingForm.cost_type" :items="Object.entries(costTypes).map(([value, title]) => ({ value, title }))" label="طريقة التسعير" clearable hide-details />
+                </template>
               </template>
 
               <template v-else-if="openRow.key === 'price3d' && price3d">
@@ -1229,6 +1291,25 @@ watch(() => openRow.value?.key, revealOpen)
           </VBtn>
           <VSpacer />
           <VBtn variant="text" @click="reassignOpen = false">
+            إلغاء
+          </VBtn>
+        </VCardActions>
+      </VCard>
+    </VDialog>
+
+    <VDialog v-model="nextOpen" content-class="journey-overlay" max-width="420" scrollable>
+      <VCard :title="`مسؤول المرحلة التالية: ${nextStage?.label ?? ''}`">
+        <VCardText style="max-block-size: 50vh;">
+          <VRadioGroup v-model="nextUserId" hide-details>
+            <VRadio v-for="u in nextStage?.users ?? []" :key="u.id" :label="u.name" :value="u.id" />
+          </VRadioGroup>
+        </VCardText>
+        <VCardActions>
+          <VBtn color="primary" variant="elevated" :disabled="nextUserId === null" @click="closeNext(nextUserId)">
+            تعيين وانتقل
+          </VBtn>
+          <VSpacer />
+          <VBtn variant="text" @click="closeNext(null)">
             إلغاء
           </VBtn>
         </VCardActions>
