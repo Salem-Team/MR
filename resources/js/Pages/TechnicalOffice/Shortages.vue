@@ -89,7 +89,7 @@ const errors = ref<Record<string, string>>({})
 const blank = () => ({ client_id: null as number | null, name: '', warehouse_id: null as number | null, quantity: 1, unit: '' })
 const form = ref<Record<string, any>>(blank())
 const pickStock = (o: StockOption | null) => Object.assign(form.value, { name: o?.name ?? '', unit: o?.unit ?? '' })
-const fromStock = computed(() => form.value.unit ? findStock(props.stockItems, form.value.name, form.value.unit, form.value.warehouse_id) : null)
+const fromStock = computed(() => form.value.name ? findStock(props.stockItems, form.value.name, form.value.unit, form.value.warehouse_id) : null)
 // عرض فقط: الخادم يحسب من المخزون، وغير الموجود = صفر
 const available = computed(() => Math.min(Number(form.value.quantity || 0), fromStock.value?.free ?? 0))
 const missing = computed(() => Math.max(0, Number(form.value.quantity || 0) - available.value))

@@ -107,6 +107,17 @@ class SupplierInventoryPostingTest extends TestCase
     }
 
     #[Test]
+    public function receipt_fills_an_item_that_has_no_unit_instead_of_duplicating_it(): void
+    {
+        $item = InventoryItem::create(['warehouse_id' => $this->wh->id, 'name' => 'جبس', 'quantity' => 5, 'purchase_price' => 50]);
+        $this->receive($this->supplier());
+
+        $this->assertSame(1, InventoryItem::where('name', 'جبس')->count());
+        $this->assertSame(15, (int) $item->fresh()->quantity);
+        $this->assertSame('م2', $item->fresh()->unit);
+    }
+
+    #[Test]
     public function receipt_posts_inventory_and_supplier_payable_once(): void
     {
         $this->item(50);

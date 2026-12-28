@@ -122,7 +122,7 @@ function submit() {
               >
                 <AppSelect
                   v-model="form.invoice_id"
-                  :items="invoices.map(i => ({ title: `${i.invoice_number} - ${i.client_name} (${i.total} ${i.currency})`, value: i.id }))"
+                  :items="invoices.filter(i => form.invoice_id || !form.client_id || i.client_id === form.client_id).map(i => ({ title: `${i.invoice_number} - ${i.client_name} (${i.total} ${i.currency})`, value: i.id }))"
                   label="الفاتورة (اختياري)"
                   :error-messages="form.errors.invoice_id"
                   clearable

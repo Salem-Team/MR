@@ -46,6 +46,11 @@ class StorePaymentRequest extends BaseFormRequest
     public function after(): array
     {
         return [function (\Illuminate\Validation\Validator $validator) {
+            $invoiceClient = $this->input('invoice_id') ? \App\Models\Finance\Invoice::whereKey($this->input('invoice_id'))->value('client_id') : null;
+            if ($invoiceClient && $this->input('client_id') && (int) $invoiceClient !== (int) $this->input('client_id')) {
+                $validator->errors()->add('invoice_id', 'الفاتورة المختارة تخص عميلاً آخر.');
+            }
+
             if (! $this->input('invoice_id') && $this->input('client_id')
                 && in_array($this->input('status'), ['pending', 'processing', 'completed'], true)
                 && \App\Models\Finance\Invoice::where('client_id', $this->input('client_id'))->whereIn('status', ['sent', 'partially_paid', 'overdue'])->exists()) {

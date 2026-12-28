@@ -40,6 +40,17 @@ class UpdatePaymentRequest extends BaseFormRequest
         ];
     }
 
+    /** دفعة عميل لا تُسجل على فاتورة عميل آخر. */
+    public function after(): array
+    {
+        return [function (\Illuminate\Validation\Validator $validator) {
+            $invoiceClient = $this->input('invoice_id') ? \App\Models\Finance\Invoice::whereKey($this->input('invoice_id'))->value('client_id') : null;
+            if ($invoiceClient && $this->input('client_id') && (int) $invoiceClient !== (int) $this->input('client_id')) {
+                $validator->errors()->add('invoice_id', 'الفاتورة المختارة تخص عميلاً آخر.');
+            }
+        }];
+    }
+
     /**
      * Get custom messages for validator errors.
      *
