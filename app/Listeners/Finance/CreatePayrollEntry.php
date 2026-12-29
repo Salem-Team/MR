@@ -52,7 +52,7 @@ class CreatePayrollEntry
         $income = (float) $salary->base_salary + (float) $salary->bonuses + (float) $salary->overtime
             + (float) $items->where('type', 'income')->sum('value');
         // لا يُسدَّد أكثر مما اقتُطع فعلياً (الصافي لا ينزل تحت الصفر)
-        $left = round(min((float) $items->where('key', 'deduction_advance')->sum('value'), max(0, $income - (float) $salary->net_salary)), 2);
+        $left = round(min((float) $items->whereIn('key', \App\Services\HR\PayrollCalculationService::ADVANCE_KEYS)->sum('value'), max(0, $income - (float) $salary->net_salary)), 2);
         $repaid = 0.0;
         if ($left <= 0) {
             return $repaid;

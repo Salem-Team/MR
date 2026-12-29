@@ -132,6 +132,7 @@ class SalaryController extends Controller
                 'net_salary' => (float) $salary->net_salary,
                 'status' => $salary->status,
                 'status_label' => $salary->status_label,
+                'payment_method' => $salary->payment_method,
                 'payment_date' => $salary->payment_date?->format('Y-m-d'),
                 'created_at' => $salary->created_at?->format('Y-m-d') ?? null,
             ];
@@ -236,7 +237,7 @@ class SalaryController extends Controller
         $viewer = Auth::user();
 
         return Inertia::render('HR/Salaries/Create', [
-            'employees' => $employeesQuery->get(['id', 'name', 'employee_code', 'salary'])
+            'employees' => $employeesQuery->get(['id', 'name', 'employee_code', 'salary', 'pay_type'])
                 ->each(fn (User $u) => $viewer->canSeeSalaryOf($u) && $u->makeVisible('salary')),
             'currentYear' => now()->year,
             'currentMonth' => now()->month,
@@ -383,7 +384,42 @@ class SalaryController extends Controller
                 'updated_at' => $salary->updated_at?->format('Y-m-d H:i:s') ?? null,
             ],
             'breakdown_details' => $salary->getBreakdown(),
+            'pay_basis' => $this->payBasis($salary),
+            'cost_split' => $this->costSplit($salary),
+            'changes' => \App\Models\AuditLog::where('model_type', Salary::class)->where('model_id', $salary->id)->where('action', 'updated')->latest('id')->get()
+                ->map(fn ($log) => ['id' => $log->id, 'by' => $log->user_name, 'at' => $log->created_at?->format('Y-m-d H:i'), 'reason' => $log->description,
+                    'from' => $log->old_values['net_salary'] ?? null, 'to' => $log->new_values['net_salary'] ?? null]),
         ]);
+    }
+
+    /** "20 يوم × 300"؛ null لو تغيّر الحضور أو السعر أو عُدّل الراتب يدوياً بعد حسابه. */
+    private function payBasis(Salary $salary): ?string
+    {
+        if (! $salary->user?->isPaidByAttendance()) {
+            return null;
+        }
+        $wage = app(PayrollCalculationService::class)->attendanceWage($salary->user, (int) $salary->year, (int) $salary->month);
+
+        return abs($wage['amount'] - (float) $salary->base_salary) < 0.01 ? $wage['label'] : null;
+    }
+
+    /** مراكز تكلفة الراتب: من القيد لو صُرف، وإلا المتوقع بالساعات المعتمدة حتى الآن. */
+    private function costSplit(Salary $salary): array
+    {
+        $entry = $salary->journalEntries()->with('lines')->first();
+        if ($entry) {
+            $split = $entry->lines->where('debit_amount', '>', 0)->groupBy(fn ($l) => (int) $l->cost_center_id)->map->sum('debit_amount')->all();
+        } else {
+            $advance = (float) collect($salary->breakdown ?? [])->whereIn('key', PayrollCalculationService::ADVANCE_KEYS)->sum('value');
+            $split = app(\App\Services\Finance\JournalEntryService::class)->salaryCostSplit($salary, (float) $salary->net_salary + $advance);
+        }
+        $names = \App\Models\Finance\CostCenter::whereIn('id', array_keys($split))->pluck('name', 'id');
+
+        return [
+            'posted' => (bool) $entry,
+            'basis' => $salary->user?->projectCostBasis(),
+            'rows' => collect($split)->map(fn ($amount, $id) => ['name' => $names[$id] ?? null, 'amount' => round((float) $amount, 2)])->values(),
+        ];
     }
 
     /**
@@ -456,7 +492,9 @@ class SalaryController extends Controller
             'breakdown.*.key' => 'required_with:breakdown|string|max:255',
             'breakdown.*.value' => 'required_with:breakdown|numeric',
             'breakdown.*.type' => 'nullable|in:income,deduction',
+            'change_reason' => 'nullable|string|max:500',
         ]);
+        $before = $this->auditValues($salary);
 
         DB::beginTransaction();
         try {
@@ -485,11 +523,18 @@ class SalaryController extends Controller
             } else {
                 $updateData = $request->only(['base_salary', 'bonuses', 'deductions', 'overtime', 'notes', 'breakdown', 'payment_method', 'bank_account_id']);
                 $updateData['processed_by'] = $user->id;
+                if (isset($updateData['breakdown'])) {
+                    $updateData['breakdown'] = $this->restoreBreakdownKeys($updateData['breakdown'], $salary);
+                }
                 $approved = app(PayrollCalculationService::class)->requestedOvertime((int) $salary->user_id, (int) $salary->year, (int) $salary->month);
                 if ($approved !== null) {
                     $updateData['overtime'] = $approved;
                 }
                 $salary->update($updateData);
+            }
+            $after = $this->auditValues($salary->fresh());
+            if ($after != $before) {
+                \App\Services\AuditService::log(Salary::class, $salary->id, 'updated', $before, $after, $request->input('change_reason'));
             }
 
             DB::commit();
@@ -504,6 +549,23 @@ class SalaryController extends Controller
                 ->withInput()
                 ->withErrors(['error' => 'فشل في تحديث الراتب: '.$e->getMessage()]);
         }
+    }
+
+    /** القيم التي تغيّر الصافي، كما تظهر في سجل التعديلات. */
+    private function auditValues(Salary $salary): array
+    {
+        return array_map('floatval', $salary->only(['base_salary', 'bonuses', 'overtime', 'deductions', 'net_salary']));
+    }
+
+    /** نموذج التعديل يرسل اسم البند في key؛ نعيد مفتاحه الأصلي لأن سداد السلف يعتمد عليه. */
+    private function restoreBreakdownKeys(array $items, Salary $salary): array
+    {
+        $keys = collect(PayrollCalculationService::BREAKDOWN_KEYS)->map(fn ($item) => $item['label'])->flip()
+            ->merge(collect($salary->breakdown ?? [])->filter(fn ($item) => filled($item['label'] ?? null))->pluck('key', 'label'));
+
+        return array_map(fn ($item) => isset($keys[$item['key']])
+            ? ['key' => $keys[$item['key']], 'label' => $item['key']] + $item
+            : $item, $items);
     }
 
     /**
@@ -569,6 +631,7 @@ class SalaryController extends Controller
             'breakdown' => $calculated['breakdown'],
             'net_salary' => $calculated['net_salary'],
             'base_salary' => $calculated['base_salary'],
+            'pay_basis' => $calculated['pay_basis'],
             'bonuses' => $calculated['bonuses'],
             'overtime' => $calculated['overtime'],
             'total_deductions' => $calculated['total_deductions'],

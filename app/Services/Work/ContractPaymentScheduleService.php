@@ -79,7 +79,7 @@ class ContractPaymentScheduleService
                         'status' => $row['status'],
                         'sort_order' => $index,
                     ]);
-                    $this->collect($contract, $model);
+                    $this->collect($contract, $model, $row);
                     $keptIds[] = $model->id;
                     $saved[] = $model->fresh();
 
@@ -97,7 +97,7 @@ class ContractPaymentScheduleService
                     'status' => $row['status'],
                     'sort_order' => $index,
                 ]);
-                $this->collect($contract, $created);
+                $this->collect($contract, $created, $row);
                 $keptIds[] = $created->id;
                 $saved[] = $created;
             }
@@ -119,10 +119,10 @@ class ContractPaymentScheduleService
     }
 
     /**
-     * دفعة أصبحت «مدفوعة»: فاتورة بالقسط وتحصيل نقدي مكتمل لها، مرة واحدة. تُستدعى داخل معاملة.
+     * دفعة أصبحت «مدفوعة»: فاتورة بالقسط وتحصيل مكتمل لها (نقدي ما لم تُحدد طريقة)، مرة واحدة. تُستدعى داخل معاملة.
      * عقد بلا عميل (موظف/جهة أخرى) ليس إيراداً فلا يُرحّل.
      */
-    private function collect(Contract $contract, ContractPaymentSchedule $row): void
+    private function collect(Contract $contract, ContractPaymentSchedule $row, array $via): void
     {
         $key = 'contract-schedule-'.$row->id;
         if (! $row->isPaid() || ! $contract->client_id || (float) $row->amount <= 0
@@ -154,7 +154,8 @@ class ContractPaymentScheduleService
         Payment::create([
             'tenant_id' => $contract->tenant_id, 'invoice_id' => $invoice->id, 'invoice_number' => $invoice->invoice_number,
             'client_id' => $contract->client_id, 'client_name' => (string) $client?->name,
-            'amount' => $amount, 'currency' => $currency, 'payment_method' => 'cash', 'status' => 'completed',
+            'amount' => $amount, 'currency' => $currency, 'status' => 'completed',
+            'payment_method' => $via['payment_method'] ?? 'cash', 'bank_account_id' => $via['bank_account_id'] ?? null,
             'payment_date' => now(), 'processed_at' => now(), 'description' => $description,
             'fiscal_period_id' => $period->id, 'idempotency_key' => $key,
         ]);
@@ -240,6 +241,8 @@ class ContractPaymentScheduleService
                 'due_date' => $dueDate,
                 'milestone' => $milestone,
                 'status' => $status,
+                'payment_method' => $raw['payment_method'] ?? null,
+                'bank_account_id' => $raw['bank_account_id'] ?? null,
                 '_from_pct' => $fromPct,
             ];
             $computedFromPct[] = $fromPct;

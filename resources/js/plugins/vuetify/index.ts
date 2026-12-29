@@ -16,6 +16,7 @@ import { staticPrimaryColor, staticPrimaryDarkenColor, themes } from './theme'
 // Brand — أزرار رئيسية بلون Secondary (#1180ee) مع hover #0B2A6F
 import { readableOnDark } from '@/utils/brandContrast'
 import { getI18n } from '@/plugins/i18n/index'
+import { highlightRequiredStars } from '@/utils/requiredStar'
 
 // Styles
 import '@core/scss/template/libs/vuetify/index.scss'
@@ -43,6 +44,8 @@ function initialBrandColor(cssVar: string, fallback: string): string {
 }
 
 export default function (app: App) {
+  highlightRequiredStars()
+
   const initialTheme = getInitialThemeForVuetify()
   const runtimePrimary = initialBrandColor('--brand-primary', staticPrimaryColor)
   const runtimeSecondary = initialBrandColor('--brand-secondary', staticPrimaryDarkenColor)

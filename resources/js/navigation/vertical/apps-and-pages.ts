@@ -201,7 +201,9 @@ export default [
       { title: 'الأقسام', to: '/hr/departments', icon: { icon: 'tabler-building' }, permission: 'hr.departments.view' },
       { title: 'المسميات الوظيفية', to: '/hr/designations', icon: { icon: 'tabler-briefcase' }, permission: 'hr.designations.view' },
       { title: 'الورديات', to: '/hr/shifts', icon: { icon: 'tabler-clock-hour-4' }, permission: 'hr.shifts.view' },
+      { title: 'مواقع العمل', to: '/hr/work-sites', icon: { icon: 'tabler-map-pin' }, permission: 'hr.employees.edit' },
       { title: 'التوظيف', to: '/hr/recruitment/openings', icon: { icon: 'tabler-user-search' }, permission: 'hr.recruitment.view' },
+      { title: 'التدريب والدورات', to: '/hr/training', icon: { icon: 'tabler-school' }, permissionsAny: ['hr.training.view', 'hr.training.manage'], showIfHasTeam: true },
       { title: 'الوقت والحضور', isSection: true },
       { title: 'الإجازات', to: '/hr/leaves', icon: { icon: 'tabler-calendar-off' }, permission: 'hr.leaves.view' },
       {
@@ -216,6 +218,7 @@ export default [
         icon: { icon: 'tabler-map-pins' },
         permission: 'hr.attendance.view_all',
       },
+      { title: 'ساعات العمل على المشاريع', to: '/work/timesheet', icon: { icon: 'tabler-clock-dollar' }, permission: 'work.timesheets.view' },
       { title: 'الرواتب والطلبات', isSection: true },
       { title: 'الرواتب', to: '/hr/salaries', icon: { icon: 'tabler-wallet' }, permission: 'hr.salaries.view' },
       { title: 'قوالب سكيما المرتبات', to: '/hr/payroll-schema', icon: { icon: 'tabler-calculator' }, permission: 'hr.salaries.view_all' },
@@ -228,6 +231,7 @@ export default [
       { title: 'الحوافز والأداء', isSection: true },
       { title: 'الحوافز والتقدير', to: '/hr/appreciations', icon: { icon: 'tabler-award' }, permission: 'hr.appreciations.view' },
       { title: 'أنواع التقدير', to: '/hr/award-types', icon: { icon: 'tabler-category' }, permission: 'hr.appreciations.edit' },
+      { title: 'العقوبات', to: '/hr/penalties', icon: { icon: 'tabler-gavel' }, permission: 'hr.penalties.view' },
       { title: 'مؤشرات الأداء', to: '/kpis', icon: { icon: 'tabler-chart-bar' }, permission: 'kpis.view' },
     ],
   },
@@ -349,6 +353,7 @@ export default [
     children: [
       { title: 'النظام', isSection: true },
       { title: 'إعدادات النظام', to: '/system/settings', icon: { icon: 'tabler-settings-cog' }, permission: 'settings.system.view' },
+      { title: 'سلة المحذوفات', to: '/system/trash', icon: { icon: 'tabler-trash' }, permission: 'settings.trash.restore' },
       { title: 'حسابي', isSection: true },
       { title: 'الملف الشخصي', to: '/pages/user-profile/profile', icon: { icon: 'tabler-user-circle' } },
       { title: 'إعدادات الحساب والأمان', to: '/account/settings', icon: { icon: 'tabler-lock' } },

@@ -47,10 +47,23 @@ class ClientWorkflowService
     ];
 
     /** أقسام التسليم: المرحلة تصل لمدير القسم (صاحب الصلاحية) وهو يوزعها على موظفيه. */
+    /** roles: من يعمل تحت القسم. shortcut: ثابتة هنا، تُنقل لصفحة الأدوار لو احتاج دور جديد أن يتبع قسماً. */
     public const DEPARTMENTS = [
-        'technical_office' => ['label' => 'المكتب الفني', 'permission' => 'workflow.manager.technical_office'],
-        'accounts' => ['label' => 'الحسابات', 'permission' => 'workflow.manager.accounts'],
+        'technical_office' => ['label' => 'المكتب الفني', 'permission' => 'workflow.manager.technical_office', 'roles' => ['site_engineer', 'designer_2d', 'designer_3d', 'technical_office']],
+        'accounts' => ['label' => 'الحسابات', 'permission' => 'workflow.manager.accounts', 'roles' => ['accountant']],
     ];
+
+    /** أدوار مسؤول المرحلة وقسم كل دور (null = بلا قسم). دور «مكتب فني» يظهر بعمله حتى لا يختلط باسم القسم. */
+    public static function roleChoices(): array
+    {
+        $departments = [];
+        foreach (self::DEPARTMENTS as $key => $department) {
+            $departments += array_fill_keys($department['roles'], $key);
+        }
+
+        return \App\Models\Role::query()->where('is_active', true)->where('slug', '!=', 'client')->orderBy('id')->get(['slug', 'name', 'name_ar'])
+            ->map(fn ($r) => ['value' => $r->slug, 'title' => $r->slug === 'technical_office' ? 'موظف حصر الكميات' : ($r->name_ar ?: $r->name), 'department' => $departments[$r->slug] ?? null])->all();
+    }
 
     /** أقسام المراحل الأساسية؛ المضافة قسمها من إعدادات المرحلة. */
     public const STAGE_DEPARTMENTS = ['visit' => 'technical_office', 'design2d' => 'technical_office', 'design3d' => 'technical_office', 'materials' => 'technical_office', 'price3d' => 'accounts', 'boq_pricing' => 'accounts', 'offer' => 'accounts'];
@@ -58,7 +71,7 @@ class ClientWorkflowService
     /** المراحل التي يراها المستخدم؛ مرحلتا التسعير والعرض ماليتان فتُحجبان عن الأدوار العمياء مالياً. */
     public function visibleStages(User $u, ?int $tenantId = null): array
     {
-        $keys = array_values(array_filter(array_keys(WorkflowStage::flow($tenantId ?? $u->tenant_id)), fn (string $k) => $u->canStage($k, 'view')));
+        $keys = array_values(array_filter(array_keys(WorkflowStage::allFor($tenantId ?? $u->tenant_id)), fn (string $k) => $u->canStage($k, 'view')));
 
         return $u->seesOffer() ? $keys : array_values(array_diff($keys, self::HIDDEN_FROM_BLIND));
     }
@@ -74,7 +87,7 @@ class ClientWorkflowService
     {
         $stage = $c->assignments()->whereNull('completed_at')->heldBy($u)->latest('id')->value('stage');
 
-        return $stage ? array_values(array_diff([$stage, ...WorkflowStage::mergedKeys($c->tenant_id, $stage)], $u->seesOffer() ? [] : self::HIDDEN_FROM_BLIND)) : [];
+        return $stage ? array_values(array_diff([$stage, ...WorkflowStage::mergedKeys($c, $stage)], $u->seesOffer() ? [] : self::HIDDEN_FROM_BLIND)) : [];
     }
 
     /** أنواع ملفات تلك المراحل؛ المرحلة المضافة ملفاتها باسمها. */
@@ -123,7 +136,7 @@ class ClientWorkflowService
             }
             $stage = self::ENTRIES[$entry]['stage'];
             $keys = array_keys(WorkflowStage::forClient($c));
-            if (! isset(WorkflowStage::flow($c->tenant_id)[$stage]) || ($open && array_search($stage, $keys, true) <= array_search($open->stage, $keys, true))) {
+            if (empty(WorkflowStage::forClient($c)[$stage]['active']) || ($open && array_search($stage, $keys, true) <= array_search($open->stage, $keys, true))) {
                 throw ValidationException::withMessages(['entry' => 'العميل وصل لهذه المرحلة أو تجاوزها؛ استخدم الإرجاع']);
             }
             // المرحلة المفتوحة لم تُنجز: يُحذف صفها بدل إغلاقه، وما سُجل فيها من رسوم أو مواعيد يبقى بإغلاقه مرجَّعاً
@@ -194,14 +207,29 @@ class ClientWorkflowService
         return null;
     }
 
-    /** المرحلة التالية وقسمها (بلا أسماء موظفين)؛ null لو لا توجد مرحلة تالية. */
+    /** المرحلة التالية ومن يستلمها؛ null لو لا توجد مرحلة تالية. */
     public function nextStage(Client $c, string $stage): ?array
     {
         $key = $this->nextStageKey($c, $stage);
 
-        return $key === null ? null : [
-            'label' => WorkflowStage::forClient($c)[$key]['name'],
-            'department' => self::DEPARTMENTS[$this->departmentOf($c->tenant_id, $key)]['label'] ?? null,
+        return $key === null ? null : $this->handover($c, $key);
+    }
+
+    /** اسم المرحلة وقسمها ومستلمها بالوظيفة (بلا أسماء موظفين). */
+    public function handover(Client $c, string $key): array
+    {
+        $stage = WorkflowStage::forClient($c)[$key];
+        $department = self::DEPARTMENTS[$this->departmentOf($c->tenant_id, $key)]['label'] ?? null;
+        $role = fn () => \App\Models\Role::query()->where('slug', $stage['role'])->first(['name', 'name_ar']);
+
+        return [
+            'label' => $stage['name'],
+            'department' => $department,
+            'receiver' => match (true) {
+                $department === null => $this->assignee($key, $c) ? (($r = $role())?->name_ar ?: $r?->name ?: $stage['role']) : 'لا يوجد موظف مناسب، تبقى بلا مسؤول',
+                $this->managers($c->tenant_id, $key)->isNotEmpty() => 'مدير '.$department,
+                default => 'الأدمن (لم يُحدَّد مدير لقسم '.$department.')',
+            },
         ];
     }
 
@@ -368,7 +396,7 @@ class ClientWorkflowService
                 throw new AuthorizationException('يمكنك الرجوع من مرحلتك الحالية للمرحلة السابقة فقط');
             }
             $keys = array_keys(WorkflowStage::forClient($c));
-            if (! isset(WorkflowStage::flow($c->tenant_id)[$stage]) || ($open && array_search($stage, $keys, true) >= array_search($open->stage, $keys, true))) {
+            if (empty(WorkflowStage::forClient($c)[$stage]['active']) || ($open && array_search($stage, $keys, true) >= array_search($open->stage, $keys, true))) {
                 throw ValidationException::withMessages(['stage' => 'مرحلة غير صالحة للإرجاع']);
             }
             $open?->update(['completed_at' => now(), 'meta' => [...($open->meta ?? []), 'returned' => true]]);
@@ -390,31 +418,27 @@ class ClientWorkflowService
         return collect($before)->intersect($visited)->last();
     }
 
-    /** دمج مرحلة: ينقل كل عميل مفتوح عليها إلى $to. المسؤول يبقى إن كان يحمل دور $to. */
-    public function moveStage(int $tenantId, string $from, string $to, User $by): void
+    /** دمج مرحلة عند هذا العميل: إن كان واقفاً على $from ينتقل إلى $to. المسؤول يبقى إن كان يحمل دور $to. */
+    public function moveStage(Client $c, string $from, string $to, User $by): void
     {
-        DB::transaction(function () use ($tenantId, $from, $to, $by) {
-            $rows = fn () => ClientAssignment::query()->withoutGlobalScopes()->where('tenant_id', $tenantId)->whereNull('completed_at');
-
-            foreach ($rows()->where('stage', $from)->orderBy('client_id')->pluck('client_id')->unique() as $clientId) {
-                $c = Client::query()->withoutGlobalScopes()->findOrFail($clientId);
-                $this->lockClient($c);
-                $open = $rows()->where('client_id', $clientId)->lockForUpdate()->orderByDesc('id')->get();
-                if ($open->first()?->stage !== $from) {
-                    continue;
-                }
-                // الانتقال لقسم آخر يمر بمديره؛ داخل نفس القسم يبقى من وُزّعت عليه
-                $department = $this->departmentOf($tenantId, $to);
-                $holder = $department && $department !== $this->departmentOf($tenantId, $from) ? null : $this->holders($tenantId, $to)->find($open->first()->user_id);
-                if ($holder && in_array($to, self::MONEY_STAGES, true) && ! $holder->seesOffer()) {
-                    $holder = null;
-                }
-                // لا تبقى مرحلة مفتوحة بلا مسؤول بعد الدمج (مثلاً معاينة بلا مهندس لمنطقة العميل)
-                $holder ??= $this->assignee($to, $c) ?? $this->admin($tenantId);
-                $open->each(fn (ClientAssignment $a) => $a->update(['completed_at' => now(), 'meta' => [...($a->meta ?? []), 'returned' => false]]));
-                // الأسماء بلا «العرض» لغير الأساسية؛ logLabel يبقي الحجب المالي على السجل
-                $this->open($c, $to, $by, $holder, 'دمج مرحلة «'.self::logLabel($tenantId, $from).'»: انتقل العميل إلى «'.self::logLabel($tenantId, $to).'»');
+        DB::transaction(function () use ($c, $from, $to, $by) {
+            $this->lockClient($c);
+            $tenantId = (int) $c->tenant_id;
+            $open = ClientAssignment::query()->withoutGlobalScopes()->where('client_id', $c->id)->whereNull('completed_at')->lockForUpdate()->orderByDesc('id')->get();
+            if ($open->first()?->stage !== $from) {
+                return;
             }
+            // الانتقال لقسم آخر يمر بمديره؛ داخل نفس القسم يبقى من وُزّعت عليه
+            $department = $this->departmentOf($tenantId, $to);
+            $holder = $department && $department !== $this->departmentOf($tenantId, $from) ? null : $this->holders($tenantId, $to)->find($open->first()->user_id);
+            if ($holder && in_array($to, self::MONEY_STAGES, true) && ! $holder->seesOffer()) {
+                $holder = null;
+            }
+            // لا تبقى مرحلة مفتوحة بلا مسؤول بعد الدمج (مثلاً معاينة بلا مهندس لمنطقة العميل)
+            $holder ??= $this->assignee($to, $c) ?? $this->admin($tenantId);
+            $open->each(fn (ClientAssignment $a) => $a->update(['completed_at' => now(), 'meta' => [...($a->meta ?? []), 'returned' => false]]));
+            // الأسماء بلا «العرض» لغير الأساسية؛ logLabel يبقي الحجب المالي على السجل
+            $this->open($c, $to, $by, $holder, 'دمج مرحلة «'.self::logLabel($tenantId, $from).'»: انتقل العميل إلى «'.self::logLabel($tenantId, $to).'»');
         });
     }
 
@@ -662,9 +686,9 @@ class ClientWorkflowService
     }
 
     /** العميل دفع المبلغ كاملاً: دفعة مكتملة مرة واحدة فقط. $amount هو ما رآه المحاسب على الشاشة. */
-    public function payPrice3d(Client $c, float $amount, User $by): void
+    public function payPrice3d(Client $c, float $amount, User $by, array $via = []): void
     {
-        DB::transaction(function () use ($c, $amount, $by) {
+        DB::transaction(function () use ($c, $amount, $by, $via) {
             $row = $this->price3dForMoney($c, $by);
             $meta = $row->meta ?? [];
             if (! empty($meta['paid_at'])) {
@@ -673,7 +697,7 @@ class ClientWorkflowService
             if (! isset($meta['price_amount']) || round((float) $meta['price_amount'], 2) !== round($amount, 2)) {
                 throw ValidationException::withMessages(['amount' => 'تغيّر المبلغ المسجل، حدّث الصفحة وراجعه']);
             }
-            $payment = $this->receiveCash($c, $meta['price_amount'], 'عرض سعر 3D', 'price-3d-'.$row->id, $by);
+            $payment = $this->receivePayment($c, $meta['price_amount'], 'عرض سعر 3D', 'price-3d-'.$row->id, $by, $via);
             // المحاسب الذي استلم المبلغ هو الذي ينهي المرحلة
             $holder = $by->hasRole('accountant') && ! $by->isSuperAdmin() ? $by->id : $row->user_id;
             unset($meta['reopened_at']);
@@ -697,8 +721,12 @@ class ClientWorkflowService
         return $this->price3dRow($c) ?? $open;
     }
 
-    /** دفعة نقدية مكتملة في المالية. */
-    private function receiveCash(Client $c, float|string $amount, string $description, string $key, User $by): Payment
+    /**
+     * دفعة مكتملة في المالية؛ نقدي ما لم تُحدد طريقة أخرى.
+     *
+     * @param  array{payment_method?: ?string, bank_account_id?: ?int}  $via
+     */
+    private function receivePayment(Client $c, float|string $amount, string $description, string $key, User $by, array $via): Payment
     {
         // ترحيل القيد ينهار بدون فترة مالية، فنرفض قبل تسجيل أي شيء
         $period = FiscalPeriod::getPeriodForDate(now());
@@ -708,7 +736,8 @@ class ClientWorkflowService
 
         return Payment::create([
             'tenant_id' => $c->tenant_id, 'client_id' => $c->id, 'client_name' => $c->name,
-            'amount' => $amount, 'currency' => 'EGP', 'payment_method' => 'cash', 'status' => 'completed',
+            'amount' => $amount, 'currency' => 'EGP', 'status' => 'completed',
+            'payment_method' => $via['payment_method'] ?? 'cash', 'bank_account_id' => $via['bank_account_id'] ?? null,
             'payment_date' => now(), 'processed_at' => now(), 'description' => $description,
             'fiscal_period_id' => $period->id,
             'idempotency_key' => $key, 'created_by' => $by->id,
@@ -774,6 +803,66 @@ class ClientWorkflowService
         });
     }
 
+    /** مبلغ حقل المرحلة يُحصَّل مرة واحدة للعميل ولو أُعيدت المرحلة؛ وجود الدفعة بهذا المفتاح = تم الاستلام. */
+    private static function stageAmountKey(int $clientId, string $fieldId): string
+    {
+        return 'stage-amount-'.$clientId.'-'.$fieldId;
+    }
+
+    public function stageAmountPaid(Client $c, string $fieldId): bool
+    {
+        return Payment::query()->withoutGlobalScope('tenant')->where('tenant_id', $c->tenant_id)->where('idempotency_key', self::stageAmountKey($c->id, $fieldId))->exists();
+    }
+
+    /** @param list<string> $labels */
+    public function notifyStageAmounts(Client $c, array $labels, User $by): void
+    {
+        $names = '«'.implode('»، «', $labels).'»';
+        $this->log($c, $by, 'سجّل مبلغ '.$names); // بلا مبلغ: السجل يراه من لا يرى الأرقام
+        User::query()->withoutGlobalScope('tenant')->where('tenant_id', $c->tenant_id)->where('status', 'active')->holdingRole('accountant')->get()
+            ->each(fn (User $u) => NotificationService::activity($u, 'مبلغ بانتظار الاستلام', $names.' للعميل '.$c->name.' بانتظار تأكيد استلامك', '/finance/workflow-queue'));
+    }
+
+    /** مبالغ حقول المراحل المسجلة ولم يستلمها المحاسب؛ آخر محاولة لكل مرحلة فقط. */
+    public function pendingStageAmounts(int $tenantId): \Illuminate\Support\Collection
+    {
+        $fields = collect(array_keys(WorkflowStage::allFor($tenantId)))
+            ->mapWithKeys(fn (string $k) => [$k => array_filter(StageFieldsService::fields($tenantId, $k), fn (array $f) => $f['type'] === 'money')])->filter();
+        if ($fields->isEmpty()) {
+            return collect();
+        }
+        $paid = Payment::query()->withoutGlobalScope('tenant')->where('tenant_id', $tenantId)->where('idempotency_key', 'like', 'stage-amount-%')->pluck('idempotency_key')->flip();
+
+        return ClientAssignment::query()->where('tenant_id', $tenantId)->whereIn('stage', $fields->keys())->whereNotNull('meta->fields')
+            ->with(['client:id,name,phone', 'user:id,name'])->orderByDesc('id')->get()->filter(fn (ClientAssignment $a) => $a->client)
+            ->unique(fn (ClientAssignment $a) => $a->client_id.'|'.$a->stage)
+            ->flatMap(fn (ClientAssignment $a) => collect($fields[$a->stage])
+                ->filter(fn (array $f) => (float) ($a->meta['fields'][$f['id']] ?? 0) > 0 && ! $paid->has(self::stageAmountKey($a->client_id, $f['id'])))
+                ->map(fn (array $f) => ['row' => $a, 'field' => $f['id'], 'label' => $f['label'], 'amount' => (float) $a->meta['fields'][$f['id']]]))
+            ->reverse()->values();
+    }
+
+    /** المحاسب استلم مبلغ حقل المرحلة: دفعة مكتملة مرة واحدة. $amount هو ما رآه على الشاشة. */
+    public function confirmStageAmount(ClientAssignment $assignment, string $fieldId, float $amount, User $by, array $via = []): void
+    {
+        DB::transaction(function () use ($assignment, $fieldId, $amount, $by, $via) {
+            if (! $this->mayConfirmVisitFee($by)) {
+                throw new AuthorizationException('للمحاسب فقط');
+            }
+            $c = Client::query()->withoutGlobalScopes()->findOrFail($assignment->client_id);
+            $this->lockClient($c);
+            if ($this->stageAmountPaid($c, $fieldId)) {
+                return;
+            }
+            $item = $this->pendingStageAmounts($c->tenant_id)->first(fn (array $p) => $p['row']->is($assignment) && $p['field'] === $fieldId);
+            if (! $item || round($item['amount'], 2) !== round($amount, 2)) {
+                throw ValidationException::withMessages(['amount' => 'تغيّر المبلغ المسجل، حدّث الصفحة وراجعه']);
+            }
+            $this->receivePayment($c, $item['amount'], $item['label'], self::stageAmountKey($c->id, $fieldId), $by, $via);
+            $this->log($c, $by, 'أكد استلام مبلغ «'.$item['label'].'»');
+        });
+    }
+
     public function mayConfirmVisitFee(User $u): bool
     {
         return ! $u->isMoneyBlind() && ($u->hasRole('accountant') || $u->isSuperAdminOrAdmin() || $u->can('finance.payments.create'));
@@ -785,6 +874,12 @@ class ClientWorkflowService
      */
     public function reopenFee(Payment $payment): void
     {
+        // مبلغ حقل المرحلة: تحرير المفتاح وحده يعيده لطابور المحاسب
+        if (preg_match('/^stage-amount-\d+-f_[a-z0-9]{8}$/', (string) $payment->idempotency_key)) {
+            $this->voidKey($payment);
+
+            return;
+        }
         if (! preg_match('/^(visit-fee|price-3d)-(\d+)$/', (string) $payment->idempotency_key, $m)) {
             return;
         }
@@ -795,15 +890,20 @@ class ClientWorkflowService
         if ($row && (int) ($row->meta[$idKey] ?? 0) === (int) $payment->id) {
             $row->update(['meta' => [...array_diff_key($row->meta, array_flip($done)), 'reopened_at' => now()->toIso8601String()]]);
         }
+        $this->voidKey($payment);
+    }
+
+    private function voidKey(Payment $payment): void
+    {
         // تحديث بالاستعلام: saveQuietly هنا يزامن الأصل فيضيع عكس القيد
         $payment->idempotency_key .= ':void:'.$payment->id;
         Payment::withTrashed()->withoutGlobalScope('tenant')->whereKey($payment->id)->update(['idempotency_key' => $payment->idempotency_key]);
     }
 
     /** المحاسب استلم المبلغ: دفعة مكتملة مرة واحدة فقط. $amount هو ما رآه على الشاشة. */
-    public function confirmVisitFee(ClientAssignment $assignment, float $amount, User $by): void
+    public function confirmVisitFee(ClientAssignment $assignment, float $amount, User $by, array $via = []): void
     {
-        DB::transaction(function () use ($assignment, $amount, $by) {
+        DB::transaction(function () use ($assignment, $amount, $by, $via) {
             if (! $this->mayConfirmVisitFee($by)) {
                 throw new AuthorizationException('للمحاسب فقط');
             }
@@ -822,7 +922,7 @@ class ClientWorkflowService
             }
             if ($is3d && ! empty($meta['reopened_at']) && $amount > 0) {
                 unset($meta['reopened_at']);
-                $payment = $this->receiveCash($c, $amount, 'عرض سعر 3D', 'price-3d-'.$row->id, $by);
+                $payment = $this->receivePayment($c, $amount, 'عرض سعر 3D', 'price-3d-'.$row->id, $by, $via);
                 $row->update(['meta' => [...$meta, 'paid_at' => now()->toIso8601String(), 'paid_by' => $by->id, 'payment_id' => $payment->id]]);
                 $this->log($c, $by, 'أكد استلام مبلغ عرض سعر 3D');
 
@@ -831,7 +931,7 @@ class ClientWorkflowService
             if ($row->stage !== 'visit' || ! isset($meta['fee_amount']) || round((float) $meta['fee_amount'], 2) !== round($amount, 2)) {
                 throw ValidationException::withMessages(['amount' => 'تغيّر المبلغ المسجل، حدّث الصفحة وراجعه']);
             }
-            $payment = $this->receiveCash($c, $meta['fee_amount'], 'رسوم معاينة', 'visit-fee-'.$row->id, $by);
+            $payment = $this->receivePayment($c, $meta['fee_amount'], 'رسوم معاينة', 'visit-fee-'.$row->id, $by, $via);
             unset($meta['reopened_at']);
             $row->update(['meta' => [...$meta, 'fee_confirmed_at' => now()->toIso8601String(), 'fee_confirmed_by' => $by->id, 'fee_payment_id' => $payment->id]]);
             $this->log($c, $by, 'أكد استلام رسوم المعاينة');

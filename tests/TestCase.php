@@ -187,6 +187,9 @@ abstract class TestCase extends BaseTestCase
         $app['db']->purge('sqlite');
         $app['db']->reconnect('sqlite');
 
+        // متغير ثابت يفعّله بعض الاختبارات؛ لا يتسرب للاختبار التالي
+        \App\Models\Client::$skipJourneyStart = false;
+
         @ini_set('max_execution_time', '0');
         @set_time_limit(0);
 

@@ -1172,13 +1172,13 @@ const renewalStatus = computed(() => {
               <AppTextField v-model="entryForm.description" label="بيان الاعمال *" placeholder="وصف الخدمة أو الحركة" />
             </VCol>
             <VCol cols="12" sm="4">
-              <AppTextField v-model.number="entryForm.fees" label="اتعاب" type="number" min="0" step="0.01" />
+              <AppTextField v-model.number="entryForm.fees" label="اتعاب *" type="number" min="0" step="0.01" />
             </VCol>
             <VCol cols="12" sm="4">
-              <AppTextField v-model.number="entryForm.charges" label="رسوم" type="number" min="0" step="0.01" />
+              <AppTextField v-model.number="entryForm.charges" label="رسوم *" type="number" min="0" step="0.01" />
             </VCol>
             <VCol cols="12" sm="4">
-              <AppTextField v-model.number="entryForm.payment" label="الدفعات" type="number" min="0" step="0.01" />
+              <AppTextField v-model.number="entryForm.payment" label="الدفعات *" type="number" min="0" step="0.01" />
             </VCol>
             <VCol cols="12">
               <AppTextarea v-model="entryForm.notes" label="ملاحظات" rows="2" />

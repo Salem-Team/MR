@@ -4,7 +4,9 @@ import { computed, nextTick, onMounted, ref, watch } from 'vue'
 import AssigneePicker from '@/components/AssigneePicker.vue'
 import DesignReviewChip from '@/components/DesignReviewChip.vue'
 import InspectionCardDialog from '@/components/InspectionCardDialog.vue'
+import StageFieldRows, { type StageFieldRow, toFields } from '@/components/StageFieldRows.vue'
 import StageFields from '@/components/StageFields.vue'
+import StageHandoverDialog, { type NextStage } from '@/components/StageHandoverDialog.vue'
 import type { StageField } from '@/components/StageFields.vue'
 import { usePermission } from '@/composables/usePermission'
 import { assigneeIds } from '@/utils/assignees'
@@ -12,13 +14,14 @@ import { formatDateTimeSmart, toPickerDateTime } from '@/utils/date'
 import { costTypeItems, entryItems } from '@/utils/journeyEntry'
 import { whatsappHref } from '@/utils/phoneLinks'
 import { suggestStageIcons } from '@/utils/stageIconSuggestions'
+import { type StageRole, roleAfterDepartment, rolesFor } from '@/utils/stageRoles'
 
-interface Step { key: string; label: string; icon?: string | null; role: string; last: boolean; file_type: string | null; file_types?: string[]; merged_keys?: string[]; can_upload?: boolean; fields?: StageField[]; off?: string[]; can_fill?: boolean; role_title?: string | null; department?: string | null }
+interface Step { key: string; own?: boolean; label: string; icon?: string | null; role: string; last: boolean; file_type: string | null; file_types?: string[]; merged_keys?: string[]; can_upload?: boolean; fields?: StageField[]; off?: string[]; can_fill?: boolean; role_title?: string | null; department?: string | null }
 interface Assignment { stage: string; user: string | null; assigned_at: string | null; completed_at: string | null; sent?: boolean; returned?: boolean; values?: Record<string, any> }
 interface Doc { id: number; name: string; file_type: string | null; mime_type: string | null; download_url: string; formatted_file_size: string; version?: number | null; review_status?: 'approved' | 'revision' | null; review_note?: string | null; can_review?: boolean }
 
 const props = defineProps<{
-  stageAdmin?: { roles: Array<{ value: string; title: string }>; removed: Array<{ key: string; label: string }>; departments?: Array<{ value: string; title: string }>; can?: { add?: boolean; edit?: boolean; delete?: boolean; merge?: boolean } } | null
+  stageAdmin?: { types: Array<{ value: string; title: string }>; states: Array<{ value: string; title: string }>; roles: StageRole[]; removed: Array<{ key: string; label: string }>; departments?: Array<{ value: string; title: string }>; can?: { add?: boolean; edit?: boolean; delete?: boolean; merge?: boolean } } | null
   history?: Array<{ id: number; title: string; description?: string | null; meta: string }> | null
   clientId: number
   steps: Step[]
@@ -36,7 +39,7 @@ const props = defineProps<{
   offerReady?: { quote: boolean; boq?: boolean; contracted?: boolean } | null
   contractUrl?: string | null
   visitAt?: string | null
-  nextStage?: { label: string; department: string | null } | null
+  nextStage?: NextStage | null
   // لمدير القسم فقط: موظفو قسمه المؤهلون للمرحلة المفتوحة
   assignCandidates?: Array<{ id: number; name: string }> | null
   visitLocation?: string | null
@@ -106,8 +109,11 @@ const current = computed(() => rows.value.find(r => r.key === picked.value)
 // الأدمن يعيد فتح مرحلة سابقة للمفتوحة ليعيد إجراءها، ثم تسير الرحلة بالترتيب من عندها
 const canReopen = computed(() => {
   const r = current.value
-  if (!props.isAdmin || !r || r.status === 'open' || r.status === 'pending')
+  if (!props.isAdmin || !r || r.status === 'open')
     return false
+  // مرحلة أضيفت بعد اكتمال الرحلة: لا طريق إليها غير فتحها من هنا
+  if (r.status === 'pending')
+    return !openRow.value && rows.value.some(x => x.status === 'done')
 
   return !openRow.value || rows.value.indexOf(r) < rows.value.indexOf(openRow.value)
 })
@@ -212,7 +218,7 @@ function sendOffer(channel: 'email' | 'whatsapp') {
   chain(() => workflow('offer-sent', { channel }), finish())
 }
 const rewindOpen = ref(false)
-const rewindTarget = ref<{ key: string; label: string } | null>(null)
+const rewindTarget = ref<{ key: string; label: string; a?: unknown } | null>(null)
 const askRewind = (stage: { key: string; label: string } | null) => {
   rewindTarget.value = stage
   error.value = ''
@@ -335,6 +341,8 @@ const rewind = () => post('rewind', { stage: rewindTarget.value?.key }, () => { 
 const feeAmount = ref<number | string>('')
 const priceAmount = ref<number | string>('')
 const priceNote = ref('')
+const priceMethod = ref<string | null>('cash')
+const priceBank = ref<number | null>(null)
 const meetingForm = ref({ meeting_at: '', meeting_mode: null as string | null, attendee_id: null as number | null, cost_type: null as string | null, notes: '', outcome: '' })
 watch([() => props.clientId, () => openRow.value?.key], () => {
   error.value = ''
@@ -342,6 +350,8 @@ watch([() => props.clientId, () => openRow.value?.key], () => {
   locationInput.value = props.visitLocation ?? ''
   feeAmount.value = props.visitFee?.amount ?? ''
   priceAmount.value = props.price3d?.amount ?? ''
+  priceMethod.value = 'cash'
+  priceBank.value = null
   priceNote.value = ''
   revisionNote.value = ''
   revisionOpen.value = false
@@ -382,13 +392,14 @@ const finish = (extra: Record<string, unknown> = {}) => {
   return async () => await saveFields() && workflow('complete', { stage, ...extra })
 }
 
-interface Action { label: string; run: () => void; disabled?: boolean }
+// moves: ينقل المرحلة فيُعرض الإسناد أولاً؛ ask: سؤال التأكيد
+interface Action { label: string; run: () => void; disabled?: boolean; moves?: boolean; ask?: string }
 const actions = computed<{ main?: Action; save?: Action }>(() => {
   const stage = openRow.value
   const can = canComplete.value
   if (!stage)
     return {}
-  const move = (label: string, run = () => { chain(finish()) }, disabled = false): Action | undefined => can ? { label, run, disabled } : undefined
+  const move = (label: string, run = () => { chain(finish()) }, disabled = false): Action | undefined => can ? { label, run, disabled, moves: true } : undefined
 
   switch (stage.key) {
     case 'data': {
@@ -474,9 +485,10 @@ const actions = computed<{ main?: Action; save?: Action }>(() => {
           label: can ? 'استلمت وانتقل' : 'استلمت المبلغ',
           disabled: !(amount > 0),
           // تأكيد واحد: ينشئ دفعة حقيقية في المالية
+          moves: can,
+          ask: `استلمت ${amount} ج.م من العميل مقابل عرض سعر 3D؟`,
           run: () => {
-            if (confirm(`استلمت ${amount} ج.م من العميل مقابل عرض سعر 3D؟`))
-              chain(note, record, () => workflow('price3d-paid', { amount }), can && finish())
+            chain(note, record, () => workflow('price3d-paid', { amount, payment_method: priceMethod.value, bank_account_id: priceBank.value }), can && finish())
           },
         },
         // الدفع ليس شرطاً: الزر الأساسي ينقل، والمبلغ يُسجل بـ«حفظ فقط»
@@ -499,6 +511,15 @@ const actions = computed<{ main?: Action; save?: Action }>(() => {
       return { main: move('إنهاء وانتقل') }
   }
 })
+const handoverOpen = ref(false)
+const runMain = () => {
+  const main = actions.value.main
+  if (main?.moves && props.nextStage)
+    handoverOpen.value = true
+  else if (main && (!main.ask || confirm(main.ask)))
+    main.run()
+}
+const accountsStage = computed(() => props.steps.find(s => s.key === current.value?.key)?.department === 'accounts')
 const showAction = computed(() => {
   const key = openRow.value?.key
   if (!key || current.value?.key !== key)
@@ -516,11 +537,11 @@ const journeyLog = computed(() => [...props.assignments].reverse().map(a => ({ .
 // إدارة المراحل: الخادم يحدد المسموح في stageAdmin.can (التعديل يشمل الترتيب)
 const can = computed(() => props.stageAdmin?.can ?? {})
 const stageActions = [
-  { mode: 'add', title: 'إضافة مرحلة (كل العملاء)', icon: 'tabler-plus' },
+  { mode: 'add', title: 'إضافة مرحلة لهذا العميل', icon: 'tabler-plus' },
   { mode: 'edit', title: 'تعديل المرحلة', icon: 'tabler-pencil' },
   { mode: 'order', title: 'ترتيب المراحل لهذا العميل', icon: 'tabler-arrows-sort' },
-  { mode: 'merge', title: 'دمج مرحلة (كل العملاء)', icon: 'tabler-arrows-join' },
-  { mode: 'delete', title: 'حذف مرحلة (كل العملاء)', icon: 'tabler-trash' },
+  { mode: 'merge', title: 'دمج مرحلة عند هذا العميل', icon: 'tabler-arrows-join' },
+  { mode: 'delete', title: 'حذف مرحلة من هذا العميل', icon: 'tabler-trash' },
 ] as const
 type StageMode = typeof stageActions[number]['mode']
 const menuActions = computed(() => stageActions.filter(a => ({
@@ -552,7 +573,14 @@ watch(suggestedIcons, ([best]) => {
     stageForm.value.icon = best ?? 'tabler-flag'
 })
 const stageName = (key: string) => props.steps.find(s => s.key === key)?.label ?? ''
-const isCustom = (key: string) => !props.steps.find(s => s.key === key)?.file_type
+// مرحلة تخص هذا العميل: يُعدَّل دورها وقسمها من هنا؛ المشتركة من الإعدادات
+const isOwn = (key: string) => !!props.steps.find(s => s.key === key)?.own
+const newFields = ref<StageFieldRow[]>([])
+const stageRoles = computed(() => rolesFor(props.stageAdmin?.roles ?? [], stageForm.value.department, stageForm.value.role))
+const setDepartment = (department: string | null) => {
+  stageForm.value.department = department
+  stageForm.value.role = roleAfterDepartment(props.stageAdmin?.roles ?? [], department, stageForm.value.role)
+}
 const pickStage = (key: string) => {
   const s = props.steps.find(x => x.key === key)
 
@@ -567,6 +595,7 @@ const openStageDialog = (mode: StageMode) => {
     stageForm.value = { key: '', name: '', role: null, department: null, icon: 'tabler-flag', merge_into: null }
   else
     pickStage(mode === 'delete' || mode === 'merge' ? '' : selected) // لا يُحذف شيء دون اختيار صريح
+  newFields.value = []
   order.value = props.steps.map(s => s.key)
   error.value = ''
   stageDialog.value = mode
@@ -597,9 +626,9 @@ const closeStage = () => { stageDialog.value = null }
 const saveStage = () => {
   const { key, name, role, department, icon, merge_into } = stageForm.value
   if (stageDialog.value === 'add')
-    post('stages', { name, role, department, icon }, closeStage)
+    post('stages', { name, role, department, icon, fields: toFields(newFields.value) }, closeStage)
   else if (stageDialog.value === 'edit')
-    post(`stages/${key}`, { name, role, department, icon }, closeStage, 'put')
+    post(`stages/${key}`, isOwn(key) ? { name, role, department, icon } : { name, icon }, closeStage, 'put')
   else if (removing.value)
     post(`stages/${key}`, merge_into ? { merge_into } : {}, closeStage, 'delete')
   else
@@ -654,7 +683,7 @@ watch(() => openRow.value?.key, revealOpen)
     </VCard>
 
     <div v-if="can.add || menuActions.length" class="toolbar d-flex flex-wrap justify-space-between gap-2">
-      <VBtn v-if="can.edit" variant="text" prepend-icon="tabler-forms" @click="router.visit(`/system/settings/stage-fields?stage=${current?.key ?? ''}`)">
+      <VBtn v-if="can.edit" variant="text" prepend-icon="tabler-forms" @click="router.visit(`/system/settings/stage-fields?stage=${current?.key ?? ''}${isOwn(current?.key ?? '') ? `&client=${clientId}` : ''}`)">
         حقول المرحلة وشروطها
       </VBtn>
       <VMenu v-if="menuActions.length" content-class="journey-overlay">
@@ -668,12 +697,12 @@ watch(() => openRow.value?.key, revealOpen)
         </VList>
       </VMenu>
       <VBtn v-if="can.add" color="primary" prepend-icon="tabler-plus" class="ms-auto" @click="openStageDialog('add')">
-        إضافة مرحلة (كل العملاء)
+        إضافة مرحلة لهذا العميل
       </VBtn>
     </div>
 
-    <!-- اختصارات ظاهرة في كل المراحل، وكل زر بصلاحيته -->
-    <div v-if="canViewBoq || canViewGuide || offerTabs?.length" class="d-flex flex-wrap gap-2">
+    <!-- أوراق الحسابات: في مراحل الحسابات فقط، وكل زر بصلاحيته -->
+    <div v-if="accountsStage && (canViewBoq || canViewGuide || offerTabs?.length)" class="d-flex flex-wrap gap-2">
       <VBtn v-if="canViewBoq" variant="tonal" color="primary" prepend-icon="tabler-ruler-measure" @click="router.visit(`/leads/${clientId}/boq`)">
         فتح المقايسة
       </VBtn>
@@ -768,7 +797,7 @@ watch(() => openRow.value?.key, revealOpen)
               </template>
 
               <template v-else-if="openRow.key === 'visit'">
-                <VTextField v-if="visitFee?.can_record" v-model="feeAmount" type="number" min="0.01" step="0.01" label="رسوم المعاينة المحصّلة من العميل (ج.م)" hide-details />
+                <VTextField v-if="visitFee?.can_record" v-model="feeAmount" type="number" min="0.01" step="0.01" label="رسوم المعاينة المحصّلة من العميل (ج.م) *" hide-details />
                 <div v-if="visitFee?.can_waive">
                   <VBtn size="small" variant="text" color="primary" :loading="busy" @click="waiveFee">
                     معاينة مجانية
@@ -809,6 +838,7 @@ watch(() => openRow.value?.key, revealOpen)
               <template v-else-if="openRow.key === 'price3d' && price3d">
                 <template v-if="price3d.can_record">
                   <VTextField v-model="priceAmount" type="number" min="0.01" step="0.01" label="مبلغ عرض سعر 3D (ج.م) *" hide-details />
+                  <PaymentMethodSelect v-model="priceMethod" v-model:bank-account-id="priceBank" />
                   <VTextarea v-model="priceNote" label="ملاحظات (اختياري)" rows="2" auto-grow :maxlength="2000" hide-details />
                 </template>
                 <p v-else-if="!price3d.paid" class="text-body-2">
@@ -880,7 +910,7 @@ watch(() => openRow.value?.key, revealOpen)
               </div>
 
               <div v-if="actions.main || actions.save || designDoc?.can_review" class="d-flex flex-wrap gap-2">
-                <VBtn v-if="actions.main" color="primary" size="large" class="flex-grow-1" prepend-icon="tabler-check" :loading="busy" :disabled="actions.main.disabled" @click="actions.main.run">
+                <VBtn v-if="actions.main" color="primary" size="large" class="flex-grow-1" prepend-icon="tabler-check" :loading="busy" :disabled="actions.main.disabled" @click="runMain">
                   {{ actions.main.label }}
                 </VBtn>
                 <VBtn v-if="actions.save" variant="outlined" color="primary" size="large" :disabled="actions.save.disabled || busy" @click="actions.save.run">
@@ -890,8 +920,8 @@ watch(() => openRow.value?.key, revealOpen)
                   طلب تعديل
                 </VBtn>
               </div>
-              <div v-if="actions.main && nextStage?.department" class="text-caption text-medium-emphasis mt-2">
-                المرحلة التالية «{{ nextStage.label }}» تنتقل إلى: {{ nextStage.department }}
+              <div v-if="actions.main?.moves && nextStage" class="text-body-2 mt-2">
+                المرحلة التالية «{{ nextStage.label }}» تُسند إلى: <strong>{{ nextStage.department ?? nextStage.receiver }}</strong>
               </div>
 
               <template v-if="designDoc?.can_review && revisionOpen">
@@ -929,7 +959,7 @@ watch(() => openRow.value?.key, revealOpen)
 
             <!-- تصحيح الرسوم بعد انتهاء المعاينة (قبل تأكيد المحاسب)؛ وهي مفتوحة يتم من الكارت أعلاه -->
             <div v-if="current.key === 'visit' && openRow?.key !== 'visit' && visitFee?.can_record && (visitFee.recorded || visitFee.free)" class="d-flex flex-wrap align-center gap-2">
-              <VTextField v-model="feeAmount" type="number" min="0.01" step="0.01" label="رسوم المعاينة (ج.م)" density="compact" hide-details class="fee-input" />
+              <VTextField v-model="feeAmount" type="number" min="0.01" step="0.01" label="رسوم المعاينة (ج.م) *" density="compact" hide-details class="fee-input" />
               <VBtn variant="tonal" color="primary" :loading="busy" :disabled="!(Number(feeAmount) > 0)" @click="post('visit-fee', { amount: feeAmount })">
                 {{ visitFee.recorded ? 'تصحيح المبلغ' : 'تسجيل المبلغ' }}
               </VBtn>
@@ -1024,9 +1054,9 @@ watch(() => openRow.value?.key, revealOpen)
             <div v-if="canReopen" class="section">
               <VAlert type="warning" variant="tonal" border="start" icon="tabler-alert-triangle">
                 <div class="d-flex flex-wrap align-center justify-space-between gap-3">
-                  <span class="text-body-1 font-weight-medium">إعادة الفتح ترجّع العميل لهذه المرحلة.</span>
+                  <span class="text-body-1 font-weight-medium">{{ current.a ? 'إعادة الفتح ترجّع' : 'الفتح ينقل' }} العميل لهذه المرحلة.</span>
                   <VBtn variant="flat" color="warning" class="flex-grow-1 flex-sm-grow-0" prepend-icon="tabler-rotate-clockwise" @click="askRewind(current)">
-                    إعادة فتح المرحلة
+                    {{ current.a ? 'إعادة فتح المرحلة' : 'فتح المرحلة' }}
                   </VBtn>
                 </div>
               </VAlert>
@@ -1092,7 +1122,7 @@ watch(() => openRow.value?.key, revealOpen)
       </VCol>
     </VRow>
 
-    <VDialog :model-value="!!stageDialog" content-class="journey-overlay" max-width="480" @update:model-value="closeStage">
+    <VDialog :model-value="!!stageDialog" content-class="journey-overlay" :max-width="stageDialog === 'add' ? 640 : 480" scrollable @update:model-value="closeStage">
       <VCard :title="stageTitle">
         <VCardText class="d-flex flex-column gap-3">
           <template v-if="stageDialog === 'order'">
@@ -1120,11 +1150,13 @@ watch(() => openRow.value?.key, revealOpen)
             <VSelect v-if="stageDialog !== 'add'" :model-value="stageForm.key || null" :items="stageChoices" :label="removing ? 'المرحلة *' : 'المرحلة'" @update:model-value="pickStage" />
             <template v-if="!removing">
               <VTextField v-model="stageForm.name" label="اسم المرحلة *" :maxlength="60" />
-              <VAlert type="info" variant="tonal" density="compact">
-                {{ stageDialog === 'add' ? 'المرحلة الجديدة تضاف لرحلة كل العملاء.' : 'الاسم يخص هذا العميل فقط. الأيقونة والدور والقسم تتغير لكل العملاء.' }}
+              <VAlert type="info" variant="tonal" density="compact" class="flex-shrink-0">
+                {{ stageDialog === 'add' ? 'المرحلة الجديدة تخص هذا العميل فقط، ولا تظهر عند أي عميل آخر.' : 'التعديل يخص هذا العميل فقط.' }}
               </VAlert>
-              <VSelect v-if="stageDialog === 'add' || isCustom(stageForm.key)" v-model="stageForm.role" :items="stageAdmin?.roles ?? []" label="الدور المسؤول *" />
-              <VSelect v-if="stageDialog === 'add' || isCustom(stageForm.key)" v-model="stageForm.department" :items="stageAdmin?.departments ?? []" label="القسم المسؤول (اختياري)" hint="مع القسم تصل المرحلة لمديره وهو يوزعها" persistent-hint clearable />
+              <template v-if="stageDialog === 'add' || isOwn(stageForm.key)">
+                <VSelect :model-value="stageForm.department" :items="[...stageAdmin?.departments ?? [], { value: null, title: 'بدون قسم' }]" label="القسم المسؤول" hint="مع القسم تصل المرحلة لمديره، وهو يوزعها على أصحاب الدور" persistent-hint @update:model-value="setDepartment" />
+                <VSelect v-model="stageForm.role" :items="stageRoles" label="الدور المسؤول *" />
+              </template>
               <div>
                 <div class="text-body-2 mb-2">
                   أيقونة المرحلة
@@ -1146,10 +1178,11 @@ watch(() => openRow.value?.key, revealOpen)
                   {{ showAllIcons ? 'المناسبة للمرحلة فقط' : 'كل الأيقونات' }}
                 </VBtn>
               </div>
+              <StageFieldRows v-if="stageDialog === 'add'" v-model="newFields" :types="stageAdmin?.types ?? []" :states="stageAdmin?.states ?? []" />
             </template>
             <template v-else>
               <p class="text-body-2">
-                حذف «{{ stageName(stageForm.key) }}» من رحلة كل العملاء؟ يبقى سجلها السابق.
+                حذف «{{ stageName(stageForm.key) }}» من رحلة هذا العميل فقط؟ يبقى سجلها السابق.
               </p>
               <VSelect
                 v-if="can.merge"
@@ -1157,13 +1190,13 @@ watch(() => openRow.value?.key, revealOpen)
                 :items="mergeChoices"
                 :label="stageDialog === 'merge' ? 'دمج مع مرحلة *' : 'دمج مع مرحلة (اختياري)'"
                 :clearable="stageDialog === 'delete'"
-                hint="العملاء الواقفين فيها ينتقلوا للمرحلة المختارة، وملاحظاتها وملفاتها تظهر تحتها"
+                hint="لو العميل واقف فيها ينتقل للمرحلة المختارة، وملاحظاتها وملفاتها تظهر تحتها"
                 persistent-hint
               />
             </template>
             <div v-if="stageDialog === 'add' && stageAdmin?.removed.length">
               <div class="text-body-2 mb-2">
-                أو استعد مرحلة محذوفة:
+                أو استعد مرحلة أساسية محذوفة:
               </div>
               <VChip v-for="s in stageAdmin.removed" :key="s.key" class="me-2 mb-2" prepend-icon="tabler-restore" :disabled="busy" @click="restoreStage(s.key)">
                 {{ s.label }}
@@ -1319,6 +1352,8 @@ watch(() => openRow.value?.key, revealOpen)
       </VCard>
     </VDialog>
 
+    <StageHandoverDialog v-model="handoverOpen" :next="nextStage" :note="actions.main?.ask" :loading="busy" @confirm="actions.main?.run()" />
+
     <VDialog v-model="reassignOpen" content-class="journey-overlay" max-width="460">
       <VCard title="تغيير المسؤول">
         <VCardText>
@@ -1391,8 +1426,8 @@ watch(() => openRow.value?.key, revealOpen)
     </VDialog>
 
     <VDialog v-model="rewindOpen" content-class="journey-overlay" max-width="420">
-      <VCard title="رجوع إلى مرحلة سابقة">
-        <VCardText>إرجاع العميل إلى مرحلة «{{ rewindTarget?.label }}»؟ المراحل التي بعدها تُنفَّذ من جديد بالترتيب.</VCardText>
+      <VCard :title="rewindTarget?.a ? 'رجوع إلى مرحلة سابقة' : 'فتح المرحلة'">
+        <VCardText>{{ rewindTarget?.a ? 'إرجاع' : 'نقل' }} العميل إلى مرحلة «{{ rewindTarget?.label }}»؟ المراحل التي بعدها تُنفَّذ{{ rewindTarget?.a ? ' من جديد' : '' }} بالترتيب.</VCardText>
         <VCardText v-if="error" class="pt-0">
           <VAlert type="error" variant="tonal" density="compact">
             {{ error }}

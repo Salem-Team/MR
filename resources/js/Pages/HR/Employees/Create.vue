@@ -2,6 +2,8 @@
 import { Head, router, useForm } from '@inertiajs/vue3'
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
+import type { PayType } from '@/utils/payType'
+import { payRateLabel, payTypeHint, payTypeOptions } from '@/utils/payType'
 import EmployeePayrollBlock from '@/Pages/HR/Employees/partials/EmployeePayrollBlock.vue'
 import EmployeeShiftAssignmentBlock from '@/Pages/HR/Employees/partials/EmployeeShiftAssignmentBlock.vue'
 import FormFeedbackSummary from '@/components/FormFeedbackSummary.vue'
@@ -15,6 +17,8 @@ const props = defineProps<{
   payrollSchemas?: Array<{ id: number; name: string; name_ar: string | null; is_default: boolean }>
   canEditSalary?: boolean
   managers?: { id: number; name: string }[]
+  costCenters?: { id: number; name: string; code: string }[]
+  workSites?: { id: number; name: string }[]
   shifts?: Array<{
     id: number
     name: string
@@ -36,6 +40,10 @@ const form = useForm({
   manager_id: null as number | null,
   designation_id: null as number | null,
   branch_id: null as number | null,
+  default_cost_center_id: null as number | null,
+  work_site_id: null as number | null,
+  project_cost_basis: 'hours',
+  pay_type: 'monthly' as PayType,
   employee_code: '',
   phone: '',
   date_of_birth: '',
@@ -178,7 +186,7 @@ function submit() {
                   <VCol cols="12" md="6">
                     <VTextField
                       v-model="form.name"
-                      :label="t('hr.employees.fullName')"
+                      :label="`${t('hr.employees.fullName')} *`"
                       variant="outlined"
                       density="comfortable"
                       required
@@ -189,7 +197,7 @@ function submit() {
                   <VCol cols="12" md="6">
                     <VTextField
                       v-model="form.email"
-                      :label="t('Email')"
+                      :label="`${t('Email')} *`"
                       type="email"
                       variant="outlined"
                       density="comfortable"
@@ -201,7 +209,7 @@ function submit() {
                   <VCol cols="12" md="6">
                     <VTextField
                       v-model="form.password"
-                      :label="t('Password')"
+                      :label="`${t('Password')} *`"
                       type="password"
                       variant="outlined"
                       density="comfortable"
@@ -216,7 +224,7 @@ function submit() {
                       :items="roleOptions"
                       item-title="title"
                       item-value="value"
-                      :label="t('hr.employees.role')"
+                      :label="`${t('hr.employees.role')} *`"
                       variant="outlined"
                       density="comfortable"
                       required
@@ -284,6 +292,51 @@ function submit() {
                     />
                   </VCol>
                   <VCol cols="12" md="6">
+                    <VAutocomplete
+                      v-model="form.default_cost_center_id"
+                      :items="costCenters ?? []"
+                      :item-title="c => `${c.name} (${c.code})`"
+                      item-value="id"
+                      label="مركز تكلفة الراتب الافتراضي"
+                      hint="يُحمَّل عليه الراتب لو لا توجد ساعات معتمدة على مشاريع"
+                      persistent-hint
+                      variant="outlined"
+                      density="comfortable"
+                      clearable
+                      :error-messages="form.errors.default_cost_center_id"
+                      prepend-inner-icon="tabler-chart-pie"
+                    />
+                  </VCol>
+                  <VCol v-if="form.pay_type === 'monthly'" cols="12" md="6">
+                    <VSelect
+                      v-model="form.project_cost_basis"
+                      :items="[{ title: 'بالساعات', value: 'hours' }, { title: 'باليومية', value: 'days' }]"
+                      label="حساب شغله على المشاريع"
+                      :hint="form.project_cost_basis === 'days' ? 'كل يوم حضور في موقع المشروع = يومية كاملة عليه، مهما كانت ساعاته' : 'المشروع يتحمل عدد الساعات التي حضرها فيه'"
+                      persistent-hint
+                      variant="outlined"
+                      density="comfortable"
+                      prepend-inner-icon="tabler-clock-dollar"
+                      :error-messages="form.errors.project_cost_basis"
+                    />
+                  </VCol>
+                  <VCol cols="12" md="6">
+                    <VSelect
+                      v-model="form.work_site_id"
+                      :items="workSites ?? []"
+                      item-title="name"
+                      item-value="id"
+                      label="موقع العمل"
+                      hint="الحضور والانصراف من داخل نطاقه فقط. بدون موقع: من أي مكان"
+                      persistent-hint
+                      variant="outlined"
+                      density="comfortable"
+                      clearable
+                      :error-messages="form.errors.work_site_id"
+                      prepend-inner-icon="tabler-map-pin"
+                    />
+                  </VCol>
+                  <VCol cols="12" md="6">
                     <VSelect
                       v-model="form.designation_id"
                       :items="designations.map(d => ({ title: d.name_ar || d.name, value: d.id }))"
@@ -322,9 +375,23 @@ function submit() {
                     />
                   </VCol>
                   <VCol v-if="canEditSalary" cols="12" md="6">
+                    <VSelect
+                      v-model="form.pay_type"
+                      :items="payTypeOptions"
+                      label="نظام القبض"
+                      variant="outlined"
+                      density="comfortable"
+                      :hint="payTypeHint(form.pay_type)"
+                      persistent-hint
+                      :error-messages="form.errors.pay_type"
+                      prepend-inner-icon="tabler-calendar-dollar"
+                      @update:model-value="form.salary = null"
+                    />
+                  </VCol>
+                  <VCol v-if="canEditSalary" cols="12" md="6">
                     <VTextField
                       v-model.number="form.salary"
-                      :label="t('hr.employees.basicSalary')"
+                      :label="payRateLabel(form.pay_type) ?? t('hr.employees.basicSalary')"
                       type="number"
                       variant="outlined"
                       density="comfortable"
@@ -384,7 +451,7 @@ function submit() {
                   <VSelect
                     v-model="form.status"
                     :items="statusOptions"
-                    :label="t('hr.employees.initialStatus')"
+                    :label="`${t('hr.employees.initialStatus')} *`"
                     variant="outlined"
                     density="comfortable"
                     required

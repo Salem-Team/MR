@@ -334,7 +334,7 @@ async function deleteExpense() {
     <VDialog v-model="rejectDialog" max-width="480">
       <VCard title="رفض المصروف">
         <VCardText>
-          <VTextarea v-model="rejectionReason" label="سبب الرفض" maxlength="500" rows="3" />
+          <VTextarea v-model="rejectionReason" label="سبب الرفض *" maxlength="500" rows="3" />
         </VCardText>
         <VCardActions>
           <VSpacer />

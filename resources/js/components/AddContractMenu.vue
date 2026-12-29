@@ -54,6 +54,6 @@ const options = computed(() => [
     </VList>
   </VMenu>
   <FormDialogShell v-if="picking" :title="picking === 'boq' ? 'عقد BOQ' : 'عقد Cost Plus'" subtitle="اختر العميل" submit-label="فتح العقد" :disabled="!clientId" :max-width="480" @close="picking = null" @submit="clientId && start(clientId, picking)">
-    <AppAutocomplete v-model="clientId" :items="clients" item-title="name" item-value="id" label="العميل" />
+    <AppAutocomplete v-model="clientId" :items="clients" item-title="name" item-value="id" label="العميل *" />
   </FormDialogShell>
 </template>

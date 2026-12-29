@@ -8,6 +8,8 @@ export interface ProjectCosts {
   currency: string
   actual: number
   /** المفتاح غائب = محجوبة، null = لم تُحدد */
+  boq?: number | null
+  boq_remaining?: number | null
   estimate?: number | null
   remaining?: number | null
   spend_pct?: number | null
@@ -26,6 +28,16 @@ const money = (value: number | null | undefined) => value == null ? 'لم تُح
     <VCardTitle>مركز التكلفة</VCardTitle>
     <VCardSubtitle>{{ costs.center ? `${costs.center.code} - ${costs.center.name}` : 'لا يوجد مركز تكلفة لهذا المشروع' }}</VCardSubtitle>
     <VCardText class="d-flex flex-wrap gap-6">
+      <template v-if="'boq' in costs">
+        <div>
+          <div class="text-body-2 text-medium-emphasis">المقايسة المسعّرة</div>
+          <strong>{{ costs.boq == null ? 'لم تُجمّد' : money(costs.boq) }}</strong>
+        </div>
+        <div v-if="costs.boq_remaining != null">
+          <div class="text-body-2 text-medium-emphasis">المقايسة ناقص المصروف</div>
+          <strong :class="{ 'text-error': costs.boq_remaining < 0 }">{{ money(costs.boq_remaining) }}</strong>
+        </div>
+      </template>
       <div v-if="'estimate' in costs">
         <div class="text-body-2 text-medium-emphasis">التقديرية</div>
         <strong>{{ money(costs.estimate) }}</strong>

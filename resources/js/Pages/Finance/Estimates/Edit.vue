@@ -120,14 +120,14 @@ onMounted(() => {
                 <AppSelect
                   v-model="form.client_id"
                   :items="clients?.map(c => ({ title: c.name, value: c.id })) || []"
-                  label="العميل"
+                  label="العميل *"
                   placeholder="اختر العميل"
                 />
               </VCol>
               <VCol cols="12" md="3">
                 <AppDateTimePicker
                   v-model="form.estimate_date"
-                  label="تاريخ التقدير"
+                  label="تاريخ التقدير *"
                 />
               </VCol>
               <VCol cols="12" md="3">
@@ -139,7 +139,7 @@ onMounted(() => {
               <VCol cols="12" md="6">
                 <AppTextField
                   v-model="form.currency"
-                  label="العملة"
+                  label="العملة *"
                 />
               </VCol>
               <VCol cols="12" md="6">
@@ -178,8 +178,8 @@ onMounted(() => {
               <thead>
                 <tr>
                   <th>الوصف</th>
-                  <th>الكمية</th>
-                  <th>السعر</th>
+                  <th>الكمية <span class="required-star">*</span></th>
+                  <th>السعر <span class="required-star">*</span></th>
                   <th>المبلغ</th>
                   <th>الإجراءات</th>
                 </tr>

@@ -129,10 +129,10 @@ function goToPage(page: number) {
             <FormFeedbackSummary :inertia-form="form" />
             <VRow>
               <VCol cols="6">
-                <VTextField v-model.number="form.month" type="number" min="1" max="12" label="الشهر" :error-messages="form.errors.month" />
+                <VTextField v-model.number="form.month" type="number" min="1" max="12" label="الشهر *" :error-messages="form.errors.month" />
               </VCol>
               <VCol cols="6">
-                <VTextField v-model.number="form.year" type="number" label="السنة" :error-messages="form.errors.year" />
+                <VTextField v-model.number="form.year" type="number" label="السنة *" :error-messages="form.errors.year" />
               </VCol>
             </VRow>
             <div class="d-flex gap-3 mt-4">
@@ -148,7 +148,7 @@ function goToPage(page: number) {
       <VCard dir="rtl" title="رفض الطلب">
         <VCardText>
           <VForm @submit.prevent="reject">
-            <VTextarea v-model="rejectForm.rejection_reason" label="سبب الرفض" rows="3" :error-messages="rejectForm.errors.rejection_reason" />
+            <VTextarea v-model="rejectForm.rejection_reason" label="سبب الرفض *" rows="3" :error-messages="rejectForm.errors.rejection_reason" />
             <div class="d-flex gap-3 mt-4">
               <VBtn type="submit" color="error" :loading="rejectForm.processing">رفض</VBtn>
               <VBtn variant="tonal" color="secondary" @click="rejectUrl = null">إلغاء</VBtn>

@@ -5,6 +5,8 @@ namespace Tests\Feature;
 use App\Models\Client;
 use App\Models\ClientAssignment;
 use App\Models\ClientDocument;
+use App\Models\Finance\FiscalPeriod;
+use App\Models\Finance\Payment;
 use App\Models\Role;
 use App\Models\Tenant;
 use App\Models\User;
@@ -132,5 +134,123 @@ class ClientStageFieldsTest extends TestCase
         $this->complete($client, $holder, 'design2d')->assertSessionHasNoErrors();
 
         $this->assertNotSame('design2d', $this->openStage($client));
+    }
+
+    #[Test]
+    public function a_money_field_reaches_the_books_once_when_the_accountant_confirms(): void
+    {
+        $admin = $this->user('admin');
+        $holder = $this->user('technical_office');
+        $accountant = $this->user('accountant');
+        $id = $this->define($admin, 'materials', [['label' => 'معرفة التكلفة', 'type' => 'money', 'state' => 'required']], [['key' => 'materials', 'on' => false]])['معرفة التكلفة'];
+        $client = $this->clientAt('materials', $holder);
+        $props = fn (string $url) => $this->get($url, ['X-Inertia' => 'true', 'X-Inertia-Version' => app(\App\Http\Middleware\HandleInertiaRequests::class)->version(request())])->assertOk()->json('props');
+        $queue = fn () => $props(route('finance.workflow-queue'))['stageAmounts'];
+        $payments = fn () => Payment::where('client_id', $client->id)->where('status', 'completed');
+
+        foreach ([0, -5, 'x'] as $bad) {
+            $this->fill($client, $holder, 'materials', ['values' => [$id => $bad]])->assertSessionHasErrors('values.'.$id);
+        }
+        $this->fill($client, $holder, 'materials', ['values' => [$id => 2000]])->assertSessionHasNoErrors();
+        $this->assertGreaterThan(0, $accountant->notifications()->count());
+        $this->assertSame(0, $payments()->count());
+        $confirm = fn (User $by, float $amount) => $this->actingAs($by)->postJson(route('finance.stage-amounts.confirm', [ClientAssignment::query()->where('client_id', $client->id)->where('stage', 'materials')->max('id'), $id]), ['amount' => $amount]);
+        $confirm($holder, 2000)->assertForbidden();
+        $this->complete($client, $holder, 'materials')->assertSessionHasNoErrors();
+
+        $this->actingAs($accountant);
+        $this->assertSame([['معرفة التكلفة', 2000]], array_map(fn ($r) => [$r['label'], $r['amount']], $queue()));
+        FiscalPeriod::create(['tenant_id' => $this->tenant(), 'period_name' => 'now', 'start_date' => now()->startOfMonth(), 'end_date' => now()->endOfMonth(), 'fiscal_year' => now()->year, 'period_number' => now()->month, 'status' => 'Open']);
+        $confirm($accountant, 1500)->assertJsonValidationErrors('amount');
+        $confirm($accountant, 2000)->assertRedirect();
+        $confirm($accountant, 2000)->assertRedirect();
+        $this->assertSame([2000.0], $payments()->pluck('amount')->map(fn ($a) => (float) $a)->all());
+        $this->assertSame([], $queue());
+
+        // إعادة المرحلة لا تحصّل المبلغ مرة ثانية ولا تسمح بتغييره
+        app(\App\Services\ClientWorkflowService::class)->rewind($client, 'materials', $admin);
+        $this->actingAs($accountant);
+        $this->assertSame([], $queue());
+        $this->fill($client, $admin, 'materials', ['values' => [$id => 3000]])->assertSessionHasErrors('values.'.$id);
+
+        // إلغاء الدفعة يعيد المبلغ لطابور المحاسب
+        $payments()->first()->update(['status' => 'cancelled']);
+        $this->actingAs($accountant);
+        $this->assertCount(1, $queue());
+        $row = ClientAssignment::query()->where('client_id', $client->id)->where('stage', 'materials')->latest('id')->firstOrFail();
+        $confirm($accountant, 2000)->assertRedirect();
+        $this->assertSame(1, $payments()->count());
+
+        // من لا يرى الأرقام لا يصله المبلغ
+        $blind = $this->user('technical_office');
+        $docs = collect();
+        $this->assertArrayNotHasKey($id, \App\Services\StageFieldsService::values($this->tenant(), $row, $docs, $blind));
+        $this->assertArrayHasKey($id, \App\Services\StageFieldsService::values($this->tenant(), $row, $docs, $accountant));
+    }
+
+    #[Test]
+    public function an_added_stage_takes_any_field_type_and_can_go_back(): void
+    {
+        $admin = $this->user('admin');
+        $client = $this->clientAt('materials', $admin);
+        $this->actingAs($admin)->post("/leads/{$client->id}/workflow/stages", ['name' => 'مرحلة مضافة', 'role' => 'admin'])->assertSessionHasNoErrors();
+        $key = WorkflowStage::query()->where('tenant_id', $this->tenant())->where('name', 'مرحلة مضافة')->value('key');
+        $types = ['text' => 'نص', 'link' => 'https://example.com/a', 'number' => 7, 'money' => 2000, 'choice' => 'أ', 'checkbox' => true, 'datetime' => '2026-12-29 10:00', 'location' => 'القاهرة'];
+        $ids = $this->define($admin, $key, collect($types)->map(fn ($v, $t) => ['label' => $t, 'type' => $t, 'state' => 'required', 'options' => $t === 'choice' ? ['أ'] : []])->values()->all());
+        ClientAssignment::query()->where('client_id', $client->id)->update(['completed_at' => now()]);
+        ClientAssignment::create(['tenant_id' => $this->tenant(), 'client_id' => $client->id, 'stage' => $key, 'user_id' => $admin->id, 'assigned_at' => now()]);
+
+        $this->complete($client, $admin, $key)->assertSessionHasErrors();
+        $this->fill($client, $admin, $key, ['values' => [$ids['link'] => 'javascript:alert(1)']])->assertSessionHasErrors('values.'.$ids['link']);
+        $this->fill($client, $admin, $key, ['values' => collect($types)->mapWithKeys(fn ($v, $t) => [$ids[$t] => $v])->all()])->assertSessionHasNoErrors();
+
+        $this->actingAs($admin)->post(route('clients.workflow.rewind', $client), ['stage' => 'materials'])->assertSessionHasNoErrors();
+        $this->assertSame('materials', $client->assignments()->whereNull('completed_at')->value('stage'));
+    }
+
+    #[Test]
+    public function a_stage_role_must_belong_to_its_department(): void
+    {
+        $admin = $this->user('admin');
+        $client = $this->clientAt('materials', $admin);
+        $add = fn (string $name, string $role, ?string $department) => $this->actingAs($admin)->post("/leads/{$client->id}/workflow/stages", compact('name', 'role', 'department'));
+
+        $add('أ', 'accountant', 'technical_office')->assertSessionHasErrors('role');
+        $add('أ', 'sales', 'technical_office')->assertSessionHasErrors('role');
+        $add('أ', 'designer_3d', 'technical_office')->assertSessionHasNoErrors();
+        $add('ب', 'sales', null)->assertSessionHasNoErrors();
+
+        $key = WorkflowStage::query()->where('name', 'أ')->value('key');
+        $save = fn (array $data) => $this->put("/system/settings/stage-fields/{$key}", ['fields' => [], 'conditions' => []] + $data);
+        $save(['department' => 'accounts', 'role' => 'site_engineer'])->assertSessionHasErrors('role');
+        $save(['department' => 'accounts', 'role' => 'accountant'])->assertSessionHasNoErrors();
+        WorkflowStage::forgetCache($this->tenant());
+        $this->assertSame(['accountant', 'accounts'], [WorkflowStage::allFor($this->tenant())[$key]['role'], WorkflowStage::allFor($this->tenant())[$key]['department']]);
+
+        $roles = collect(\App\Services\ClientWorkflowService::roleChoices())->groupBy('department');
+        $this->assertEqualsCanonicalizing(['site_engineer', 'designer_2d', 'designer_3d', 'technical_office'], $roles['technical_office']->pluck('value')->all());
+    }
+
+    #[Test]
+    public function admin_changes_the_department_of_a_built_in_stage(): void
+    {
+        $admin = $this->user('admin');
+        $svc = app(\App\Services\ClientWorkflowService::class);
+        $client = $this->clientAt('visit', $admin);
+        $save = function (array $data) use ($admin) {
+            $r = $this->actingAs($admin)->put('/system/settings/stage-fields/design2d', $data + ['fields' => [], 'conditions' => []]);
+            WorkflowStage::forgetCache($this->tenant());
+
+            return $r;
+        };
+
+        $this->assertSame('المكتب الفني', $svc->nextStage($client, 'visit')['department']);
+        $save(['department' => 'accounts'])->assertSessionHasNoErrors();
+        $this->assertSame('الحسابات', $svc->nextStage($client, 'visit')['department']);
+        $save([]); // حفظ الحقول وحدها لا يمس القسم
+        $this->assertSame('الحسابات', $svc->nextStage($client, 'visit')['department']);
+        $save(['department' => null]);
+        $this->assertNull($svc->nextStage($client, 'visit')['department']);
+        $save(['department' => 'x'])->assertSessionHasErrors('department');
     }
 }

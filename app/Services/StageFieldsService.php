@@ -19,7 +19,7 @@ class StageFieldsService
 {
     public const TYPES = [
         'files' => 'ملفات (صور / PDF / تصميم)', 'video' => 'فيديو', 'datetime' => 'تاريخ ووقت', 'location' => 'موقع',
-        'text' => 'نص', 'number' => 'رقم (للتسجيل فقط)', 'choice' => 'اختيار من قائمة', 'checkbox' => 'مربع تأكيد',
+        'text' => 'نص', 'link' => 'لينك', 'number' => 'رقم (للتسجيل فقط)', 'money' => 'مبلغ (يسمع في الحسابات)', 'choice' => 'اختيار من قائمة', 'checkbox' => 'مربع تأكيد',
     ];
 
     public const STATES = ['required' => 'إلزامي', 'optional' => 'اختياري', 'hidden' => 'مخفي'];
@@ -41,6 +41,12 @@ class StageFieldsService
 
     public const FILE_TYPE = 'مرفق مرحلة';
 
+    /** @return list<array{value: string, title: string}> */
+    public static function choices(array $map): array
+    {
+        return array_map(fn (string $value, string $title) => ['value' => $value, 'title' => $title], array_keys($map), $map);
+    }
+
     /** الحقول الظاهرة للمرحلة (المخفي لا يظهر ولا يُطلب). */
     public static function fields(?int $tenantId, string $stage): array
     {
@@ -48,9 +54,12 @@ class StageFieldsService
     }
 
     /** القيم المحفوظة للعرض: الملفات تصل بأسمائها وروابطها. $docs مفهرسة بالرقم */
-    public static function values(?int $tenantId, ClientAssignment $a, \Illuminate\Support\Collection $docs): array
+    public static function values(?int $tenantId, ClientAssignment $a, \Illuminate\Support\Collection $docs, User $viewer): array
     {
-        return collect(self::fields($tenantId, $a->stage))->mapWithKeys(fn (array $f) => [$f['id'] => in_array($f['type'], ['files', 'video'], true)
+        // المبلغ لا يصل لمن لا يرى الأرقام إلا مسؤول المرحلة الذي سجّله
+        $seesMoney = ! $viewer->isMoneyBlind() || (int) $a->user_id === (int) $viewer->id;
+
+        return collect(self::fields($tenantId, $a->stage))->reject(fn (array $f) => $f['type'] === 'money' && ! $seesMoney)->mapWithKeys(fn (array $f) => [$f['id'] => in_array($f['type'], ['files', 'video'], true)
             ? collect($a->meta['fields'][$f['id']] ?? [])->map(fn ($id) => $docs->get($id))->filter()->map(fn (ClientDocument $d) => ['id' => $d->id, 'name' => $d->name, 'url' => $d->download_url])->values()->all()
             : $a->meta['fields'][$f['id']] ?? null])->all();
     }
@@ -97,9 +106,11 @@ class StageFieldsService
             $rules[$key] = ['sometimes', 'nullable', ...match ($f['type']) {
                 'datetime' => ['date_format:Y-m-d H:i'],
                 'number' => ['numeric', 'between:-999999999999,999999999999'],
+                'money' => ['numeric', 'decimal:0,2', 'gt:0', 'max:999999999'],
                 'checkbox' => ['boolean'],
                 'choice' => ['string', Rule::in($f['options'])],
                 'location' => ['string', 'max:2048'],
+                'link' => ['url:http,https', 'max:2048'],
                 default => ['string', 'max:5000'],
             }];
         }
@@ -108,6 +119,9 @@ class StageFieldsService
             'extensions' => 'نوع ملف غير مسموح في «:attribute»',
             'max' => '«:attribute» أكبر من المسموح',
             'numeric' => '«:attribute» لازم يكون رقماً',
+            'url' => '«:attribute» لازم يكون لينك كامل يبدأ بـ https://',
+            'gt' => '«:attribute» لازم يكون أكبر من صفر',
+            'decimal' => '«:attribute» يقبل قرشين فقط بعد العلامة',
             'date_format' => 'تاريخ غير صالح في «:attribute»',
         ], $names)->validate();
 
@@ -121,10 +135,18 @@ class StageFieldsService
                 throw new AuthorizationException('هذه المرحلة ليست مسؤوليتك');
             }
             $values = $open->meta['fields'] ?? [];
+            $workflow = app(ClientWorkflowService::class);
+            $recorded = [];
             foreach ($fields as $f) {
                 $id = $f['id'];
                 if (! in_array($f['type'], ['files', 'video'], true)) {
                     if (array_key_exists($id, $data['values'] ?? [])) {
+                        if ($f['type'] === 'money' && (float) ($values[$id] ?? 0) !== (float) $data['values'][$id]) {
+                            if ($workflow->stageAmountPaid($c, $id)) {
+                                throw ValidationException::withMessages(['values.'.$id => 'أكد المحاسب استلام «'.$f['label'].'» ولا يمكن تعديله']);
+                            }
+                            $data['values'][$id] && $recorded[] = $f['label'];
+                        }
                         $values[$id] = $data['values'][$id];
                     }
 
@@ -145,6 +167,7 @@ class StageFieldsService
                 $values[$id] = $docs;
             }
             $open->update(['meta' => [...($open->meta ?? []), 'fields' => $values]]);
+            $recorded && $workflow->notifyStageAmounts($c, $recorded, $by);
         });
     }
 }

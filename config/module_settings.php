@@ -67,6 +67,7 @@ return [
             ['group' => 'التنظيم', 'title' => 'الأقسام', 'description' => 'أقسام الشركة', 'icon' => 'tabler-building', 'href' => '/hr/departments', 'can' => ['hr.departments.view']],
             ['group' => 'التنظيم', 'title' => 'المسميات الوظيفية', 'description' => 'وظائف الموظفين', 'icon' => 'tabler-briefcase', 'href' => '/hr/designations', 'can' => ['hr.designations.view']],
             ['group' => 'التنظيم', 'title' => 'التوظيف', 'description' => 'الوظائف المطلوبة والمتقدمون', 'icon' => 'tabler-user-search', 'href' => '/hr/recruitment/openings', 'can' => ['hr.recruitment.view']],
+            ['group' => 'التشغيل', 'title' => 'العقوبات', 'description' => 'أنواع العقوبات وتسجيلها', 'icon' => 'tabler-gavel', 'href' => '/hr/penalties', 'can' => ['hr.penalties.view']],
             ['group' => 'التشغيل', 'title' => 'الساعات الإضافية', 'description' => 'تجميع واعتماد إضافي الشهر', 'icon' => 'tabler-clock-plus', 'href' => '/hr/overtime', 'can' => ['hr.overtime.view']],
             ['group' => 'التشغيل', 'title' => 'الإضافات والخصومات', 'description' => 'طلبات الإضافة والخصم على الراتب', 'icon' => 'tabler-plus-minus', 'href' => '/hr/salary-adjustments', 'can' => ['hr.salary_adjustment.view']],
             ['group' => 'التشغيل', 'title' => 'الورديات', 'description' => 'مواعيد العمل وتوزيع الموظفين', 'icon' => 'tabler-clock', 'href' => '/hr/shifts', 'can' => ['hr.shifts.view']],

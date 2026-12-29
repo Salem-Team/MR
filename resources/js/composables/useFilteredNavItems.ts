@@ -64,6 +64,8 @@ export interface NavItemWithPermission {
   permissionsAny?: string[]
   /** يظهر لمن لديه عهدة مسندة إليه حتى من دون صلاحية عرض كل العهد */
   showIfHasAssignedCustodies?: boolean
+  /** يظهر أيضاً لمن له مرؤوسون مباشرون حتى من دون الصلاحية */
+  showIfHasTeam?: boolean
   /** خرائط زمنية: يظهر فقط إذا show_roadmap_nav من السيرفر (مهام معيّنة على الخريطة) */
   showIfHasRoadmapTasks?: boolean
   /** عنوان مجموعة داخل قائمة منسدلة (بدون رابط) */
@@ -119,13 +121,16 @@ function hasAnyListedPermission(userPermissions: string[] | undefined, slugs: st
 function itemPassesPermission(
   userPermissions: string[] | undefined,
   item: NavItemWithPermission,
-  authUser?: { has_assigned_custodies?: boolean; role?: string; is_superadmin?: unknown; email?: string },
+  authUser?: { has_assigned_custodies?: boolean; has_team?: boolean; role?: string; is_superadmin?: unknown; email?: string },
 ): boolean {
   if (authUser && userHasUnrestrictedUiAccess(authUser))
     return true
 
   if (item.showIfHasAssignedCustodies)
     return authUser?.has_assigned_custodies === true
+
+  if (item.showIfHasTeam && authUser?.has_team === true)
+    return true
 
   if (
     item.showIfHasRoadmapTasks
@@ -197,7 +202,7 @@ function withoutDeniedModules(items: NavItemWithPermission[]): NavItemWithPermis
 function filterNavItems(
   items: NavItemWithPermission[],
   userPermissions: string[] | undefined,
-  authUser?: { has_assigned_custodies?: boolean; role?: string; is_superadmin?: unknown; email?: string },
+  authUser?: { has_assigned_custodies?: boolean; has_team?: boolean; role?: string; is_superadmin?: unknown; email?: string },
 ): NavItemWithPermission[] {
   const result: NavItemWithPermission[] = []
   let pendingHeading: NavItemWithPermission | null = null
@@ -298,7 +303,7 @@ export function useFilteredNavItems(navItems: NavItemWithPermission[]) {
   )
   const authUser = computed(
     () =>
-      (page.props as { auth?: { user?: { role?: string; client_id?: number; default_home_path?: string; permissions?: string[]; has_assigned_custodies?: boolean; show_roadmap_nav?: boolean; full_ui_access?: unknown; is_superadmin?: unknown; email?: string } } }).auth
+      (page.props as { auth?: { user?: { role?: string; client_id?: number; default_home_path?: string; permissions?: string[]; has_assigned_custodies?: boolean; has_team?: boolean; show_roadmap_nav?: boolean; full_ui_access?: unknown; is_superadmin?: unknown; email?: string } } }).auth
         ?.user,
   )
   const userPermissions = computed(() => authUser.value?.permissions ?? [])

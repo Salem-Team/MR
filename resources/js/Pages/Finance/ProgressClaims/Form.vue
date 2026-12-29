@@ -99,8 +99,8 @@ function submit() {
           <thead>
             <tr>
               <th style="min-inline-size: 240px;">
-                البند
-              </th><th>الوحدة</th><th>كمية العقد</th><th>السابق</th><th>الحالي</th><th>السعر</th><th>الإنجاز</th><th>القيمة</th><th />
+                البند <span class="required-star">*</span>
+              </th><th>الوحدة</th><th>كمية العقد</th><th>السابق</th><th>الحالي <span class="required-star">*</span></th><th>السعر <span class="required-star">*</span></th><th>الإنجاز</th><th>القيمة</th><th />
             </tr>
           </thead>
           <tbody>
@@ -126,19 +126,19 @@ function submit() {
         </h3>
         <VRow>
           <VCol cols="12" md="4">
-            <AppTextField v-model="form.tax_percent" type="number" step="0.01" min="0" max="100" label="ضريبة القيمة المضافة %" :error-messages="errors.tax_percent" />
+            <AppTextField v-model="form.tax_percent" type="number" step="0.01" min="0" max="100" label="ضريبة القيمة المضافة % *" :error-messages="errors.tax_percent" />
           </VCol>
           <VCol cols="12" md="4">
-            <AppTextField v-model="form.retention_percent" type="number" step="0.01" min="0" max="100" label="محتجز ضمان الأعمال %" :error-messages="errors.retention_percent" />
+            <AppTextField v-model="form.retention_percent" type="number" step="0.01" min="0" max="100" label="محتجز ضمان الأعمال % *" :error-messages="errors.retention_percent" />
           </VCol>
           <VCol cols="12" md="4">
-            <AppTextField v-model="form.withholding_percent" type="number" step="0.01" min="0" max="100" label="خصم وإضافة %" :error-messages="errors.withholding_percent" />
+            <AppTextField v-model="form.withholding_percent" type="number" step="0.01" min="0" max="100" label="خصم وإضافة % *" :error-messages="errors.withholding_percent" />
           </VCol>
           <VCol cols="12" md="4">
-            <AppTextField v-model="form.advance_deduction" type="number" step="0.01" min="0" label="استرداد دفعة مقدمة" :hint="`المتاح: ${money(advance_available)}`" persistent-hint :error-messages="errors.advance_deduction" />
+            <AppTextField v-model="form.advance_deduction" type="number" step="0.01" min="0" label="استرداد دفعة مقدمة *" :hint="`المتاح: ${money(advance_available)}`" persistent-hint :error-messages="errors.advance_deduction" />
           </VCol>
           <VCol cols="12" md="4">
-            <AppTextField v-model="form.other_deductions" type="number" step="0.01" min="0" label="خصومات أخرى" :error-messages="errors.other_deductions" />
+            <AppTextField v-model="form.other_deductions" type="number" step="0.01" min="0" label="خصومات أخرى *" :error-messages="errors.other_deductions" />
           </VCol>
           <VCol cols="12" md="4">
             <AppTextField v-model="form.deductions_note" label="سبب الخصم" :error-messages="errors.deductions_note" />

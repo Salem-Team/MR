@@ -111,7 +111,7 @@ class ClientJourneyToProjectTest extends TestCase
 
         $project = Project::where('client_id', $c->id)->sole();
         $this->assertSame($project->id, $contract->fresh()->project_id);
-        $this->post(route('work.projects.boq.freeze', $project))->assertSessionHasNoErrors();
+        // فتح المشروع يجمّد المقايسة المسعّرة تلقائياً
         $this->assertEqualsWithDelta(1254, (float) $project->boqs()->sole()->total, 0.01);
         $this->get(route('work.projects.show', $project))->assertOk();
     }

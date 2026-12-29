@@ -647,7 +647,7 @@ const supplierChips = computed(() => [
         <VCol cols="12" md="6">
           <AppTextField
             v-model="sForm.name"
-            label="اسم المورد"
+            label="اسم المورد *"
             required
             :error-messages="sForm.errors.name"
           />
@@ -714,7 +714,7 @@ const supplierChips = computed(() => [
         <VCol cols="12">
           <AppSelect
             v-model="sForm.status"
-            label="الحالة"
+            label="الحالة *"
             :items="[{ title: 'نشط', value: 'active' }, { title: 'غير نشط', value: 'inactive' }]"
             :error-messages="sForm.errors.status"
           />

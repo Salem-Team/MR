@@ -424,7 +424,7 @@ if (import.meta.env.DEV) {
               تحميل النموذج
             </VBtn>
             <VFileInput
-              label="ملف الموظفين"
+              label="ملف الموظفين *"
               accept=".xlsx,.xls,.csv"
               :error-messages="importForm.errors.file"
               @update:model-value="(v: File | File[] | null) => importForm.file = Array.isArray(v) ? v[0] ?? null : v"

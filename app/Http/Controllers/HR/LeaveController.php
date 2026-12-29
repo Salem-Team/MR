@@ -494,10 +494,10 @@ class LeaveController extends Controller
                     'عرض الطلب'
                 );
             }
-            // إشعار على مستوى السيستم: من لديه صلاحية الإجازات يرى الحدث
+            // لمن يعتمد الإجازات فقط: الموظفون يملكون صلاحية العرض ولا يخصهم سبب إجازة زميلهم
             $employeeName = $employee ? $employee->name : __('موظف');
             NotificationService::notifyUsersWithPermission(
-                'hr.leaves.view',
+                'hr.leaves.approve',
                 'success',
                 'تمت الموافقة على طلب إجازة',
                 $employeeName.' – من '.$leave->start_date->format('Y-m-d').' إلى '.$leave->end_date->format('Y-m-d'),
@@ -543,7 +543,7 @@ class LeaveController extends Controller
             }
             $employeeName = $employee ? $employee->name : __('موظف');
             NotificationService::notifyUsersWithPermission(
-                'hr.leaves.view',
+                'hr.leaves.approve',
                 'warning',
                 'تم رفض طلب إجازة',
                 $employeeName.($request->rejection_reason ? ' – '.$request->rejection_reason : ''),

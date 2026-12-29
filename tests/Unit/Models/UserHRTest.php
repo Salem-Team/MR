@@ -110,7 +110,7 @@ class UserHRTest extends TestCase
         $attendances = Attendance::factory()->count(3)->create(['user_id' => $user->id]);
         $leaves = Leave::factory()->count(2)->create(['user_id' => $user->id]);
         $appreciations = Appreciation::factory()->count(2)->create(['user_id' => $user->id]);
-        $salaries = Salary::factory()->count(1)->create(['user_id' => $user->id]);
+        $salaries = Salary::factory()->count(1)->create(['user_id' => $user->id, 'status' => 'pending']);
         $permissions = PermissionRequest::factory()->count(2)->create(['user_id' => $user->id]);
 
         // Act & Assert

@@ -2,6 +2,7 @@
 import { computed, useAttrs } from 'vue'
 import { useStableFormElementId } from '@core/utils/useStableFormElementId'
 import { useSearchableSelectField } from '@core/composables/useSearchableSelectField'
+import { RequiredLabel } from '@/utils/requiredStar'
 
 defineOptions({
   name: 'AppCombobox',
@@ -47,7 +48,7 @@ const bindAttrs = computed(() => ({
       v-if="label"
       :id="labelId"
       class="mb-1 text-body-2 lh-15 d-block"
-    >{{ label }}</label>
+    ><RequiredLabel :text="label" /></label>
 
     <VCombobox
       v-bind="bindAttrs"

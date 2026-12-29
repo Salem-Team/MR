@@ -333,10 +333,10 @@ if (!form.items || form.items.length === 0)
                   <VTable>
                     <thead>
                       <tr>
-                        <th>{{ invoice.is_tax_invoice ? 'البند *' : 'الوصف *' }}</th>
+                        <th>{{ invoice.is_tax_invoice ? 'البند' : 'الوصف' }} <span class="required-star">*</span></th>
                         <th v-if="invoice.is_tax_invoice">الوصف</th>
-                        <th>الكمية *</th>
-                        <th>السعر *</th>
+                        <th>الكمية <span class="required-star">*</span></th>
+                        <th>السعر <span class="required-star">*</span></th>
                         <th>المبلغ</th>
                         <th>الإجراءات</th>
                       </tr>

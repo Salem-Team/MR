@@ -17,6 +17,9 @@ type ScheduleRow = {
   status: string
   status_label?: string
   sort_order?: number
+  saved_paid?: boolean
+  payment_method?: string | null
+  bank_account_id?: number | null
 }
 
 const props = defineProps<{
@@ -84,6 +87,9 @@ function cloneSchedule(rows?: ScheduleRow[]): ScheduleRow[] {
     milestone: r.milestone ?? null,
     status: r.status || 'pending',
     status_label: r.status_label,
+    saved_paid: r.status === 'paid',
+    payment_method: 'cash',
+    bank_account_id: null,
   }))
 }
 
@@ -132,12 +138,14 @@ function addScheduleRow() {
     due_date: null,
     milestone: null,
     status: 'pending',
+    payment_method: 'cash',
+    bank_account_id: null,
   })
 }
 
 async function removeScheduleRow(index: number) {
   const row = scheduleRows.value[index]
-  if (row?.status === 'paid') {
+  if (row?.saved_paid) {
     showAlert('لا يمكن حذف دفعة مدفوعة.', 'warning')
     return
   }
@@ -165,6 +173,8 @@ function saveSchedule() {
       due_date: row.due_date || null,
       milestone: row.milestone || null,
       status: row.status,
+      payment_method: row.payment_method,
+      bank_account_id: row.bank_account_id,
     })),
   }, {
     preserveScroll: true,
@@ -731,7 +741,7 @@ async function activateContract() {
                   >
                     <td style="min-width: 140px">
                       <VTextField
-                        v-if="canEdit && row.status !== 'paid'"
+                        v-if="canEdit && !row.saved_paid"
                         v-model="row.title"
                         density="compact"
                         hide-details
@@ -741,7 +751,7 @@ async function activateContract() {
                     </td>
                     <td style="min-width: 100px">
                       <VTextField
-                        v-if="canEdit && row.status !== 'paid'"
+                        v-if="canEdit && !row.saved_paid"
                         v-model.number="row.percentage"
                         type="number"
                         @update:model-value="onPercentageInput(row, $event)"
@@ -752,7 +762,7 @@ async function activateContract() {
                     </td>
                     <td style="min-width: 120px">
                       <VTextField
-                        v-if="canEdit && row.status !== 'paid'"
+                        v-if="canEdit && !row.saved_paid"
                         v-model.number="row.amount"
                         type="number"
                         @update:model-value="onAmountInput(row, $event)"
@@ -763,7 +773,7 @@ async function activateContract() {
                     </td>
                     <td style="min-width: 140px">
                       <VTextField
-                        v-if="canEdit && row.status !== 'paid'"
+                        v-if="canEdit && !row.saved_paid"
                         v-model="row.due_date"
                         type="date"
                         density="compact"
@@ -773,7 +783,7 @@ async function activateContract() {
                     </td>
                     <td style="min-width: 120px">
                       <VTextField
-                        v-if="canEdit && row.status !== 'paid'"
+                        v-if="canEdit && !row.saved_paid"
                         v-model="row.milestone"
                         density="compact"
                         hide-details
@@ -783,7 +793,7 @@ async function activateContract() {
                     </td>
                     <td style="min-width: 140px">
                       <VSelect
-                        v-if="canEdit && row.status !== 'paid'"
+                        v-if="canEdit && !row.saved_paid"
                         v-model="row.status"
                         :items="scheduleStatusOptions"
                         item-title="title"
@@ -804,13 +814,20 @@ async function activateContract() {
                       >
                         {{ row.status_label || scheduleStatusOptions.find(s => s.value === row.status)?.title || row.status }}
                       </VChip>
+                      <PaymentMethodSelect
+                        v-if="canEdit && row.status === 'paid' && !row.saved_paid"
+                        v-model="row.payment_method"
+                        v-model:bank-account-id="row.bank_account_id"
+                        class="mt-2"
+                        label="حُصّلت بـ"
+                      />
                     </td>
                     <td
                       v-if="canEdit"
                       class="text-center"
                     >
                       <VBtn
-                        v-if="row.status !== 'paid'"
+                        v-if="!row.saved_paid"
                         icon="tabler-trash"
                         variant="text"
                         color="error"
@@ -997,7 +1014,7 @@ async function activateContract() {
         <VCardText class="pa-6">
           <VFileInput
             v-model="attachmentUploadForm.file"
-            label="اختر ملف الوثيقة"
+            label="اختر ملف الوثيقة *"
             variant="outlined"
             class="premium-input-file"
             accept=".pdf,image/*"

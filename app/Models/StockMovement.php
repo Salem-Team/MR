@@ -25,6 +25,7 @@ class StockMovement extends Model
     protected $fillable = [
         'tenant_id',
         'cost_center',
+        'cost_center_id',
         'number',
         'client_id',
         'project_id',

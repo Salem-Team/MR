@@ -8,12 +8,15 @@ use Illuminate\Database\Eloquent\Model;
 /** مرحلة رحلة مخصصة لمستأجر. المحذوفة تبقى (active=false) ليظل اسمها في السجل. المستأجر صريح دائماً: هو مستأجر العميل. */
 class WorkflowStage extends Model
 {
-    protected $fillable = ['tenant_id', 'key', 'name', 'role', 'position', 'active', 'merged_into', 'icon', 'department', 'config'];
+    protected $fillable = ['tenant_id', 'client_id', 'key', 'name', 'role', 'position', 'active', 'merged_into', 'icon', 'department', 'config'];
+
+    /** مرحلة أساسية اختار الأدمن أنها بلا قسم؛ null يعني القسم الافتراضي من الكود. */
+    public const NO_DEPARTMENT = 'none';
 
     protected $casts = ['active' => 'boolean', 'config' => 'array'];
 
     /**
-     * كل المراحل بالترتيب، ومنها المحذوفة. المراحل الأساسية دورها ثابت من الكود.
+     * كل المراحل بالترتيب، ومنها المحذوفة وما يخص عميلاً واحداً (client_id). المراحل الأساسية دورها ثابت من الكود.
      *
      * @return array<string, array{name: string, role: string, active: bool, merged_into: ?string, icon: ?string}>
      */
@@ -23,18 +26,24 @@ class WorkflowStage extends Model
         if (app()->bound($slot)) {
             return app($slot);
         }
-        $stages = static::query()->where('tenant_id', $tenantId)->orderBy('position')->get()
-            ->mapWithKeys(fn (self $s) => [$s->key => ['name' => $s->name, 'role' => ClientWorkflowService::STAGES[$s->key] ?? $s->role, 'active' => $s->active, 'merged_into' => $s->merged_into, 'icon' => $s->icon, 'department' => ClientWorkflowService::STAGE_DEPARTMENTS[$s->key] ?? $s->department, 'fields' => $s->config['fields'] ?? [], 'conditions' => $s->config['conditions'] ?? []]])
+        $stages = static::query()->where('tenant_id', $tenantId)->orderBy('position')->orderBy('id')->get()
+            ->mapWithKeys(fn (self $s) => [$s->key => ['client_id' => $s->client_id, 'name' => $s->name, 'role' => ClientWorkflowService::STAGES[$s->key] ?? $s->role, 'active' => $s->active, 'merged_into' => $s->merged_into, 'icon' => $s->icon, 'department' => $s->department === self::NO_DEPARTMENT ? null : ($s->department ?? ClientWorkflowService::STAGE_DEPARTMENTS[$s->key] ?? null), 'fields' => $s->config['fields'] ?? [], 'conditions' => $s->config['conditions'] ?? []]])
             ->all() ?: self::defaults();
         app()->instance($slot, $stages);
 
         return $stages;
     }
 
-    /** مراحل المستأجر بترتيب هذا العميل وأسمائه؛ من لم يُخصص يتبع الافتراضي. */
+    /** المراحل المشتركة ومعها ما يخص هذا العميل، بالترتيب الافتراضي. */
+    public static function defaultFor(Client $c): array
+    {
+        return array_filter(self::allFor($c->tenant_id), fn (array $s) => $s['client_id'] === null || (int) $s['client_id'] === (int) $c->id);
+    }
+
+    /** مراحل هذا العميل بترتيبه وأسمائه وما حذفه أو دمجه؛ من لم يُخصص يتبع الافتراضي. */
     public static function forClient(Client $c): array
     {
-        $all = self::allFor($c->tenant_id);
+        $all = self::defaultFor($c);
         if ($order = $c->stage_overrides['order'] ?? []) {
             $keys = array_values(array_intersect($order, array_keys($all)));
             // مرحلة أضيفت بعد تخصيص العميل تأتي بعد سابقتها في الافتراضي
@@ -47,19 +56,26 @@ class WorkflowStage extends Model
             }
             $all = array_replace(array_flip($keys), $all);
         }
-        foreach ($c->stage_overrides['names'] ?? [] as $key => $name) {
+        foreach (['names' => 'name', 'icons' => 'icon'] as $part => $attribute) {
+            foreach ($c->stage_overrides[$part] ?? [] as $key => $value) {
+                if (isset($all[$key])) {
+                    $all[$key][$attribute] = $value;
+                }
+            }
+        }
+        foreach ($c->stage_overrides['state'] ?? [] as $key => $state) {
             if (isset($all[$key])) {
-                $all[$key]['name'] = $name;
+                $all[$key] = [...$all[$key], 'active' => $state['active'], 'merged_into' => $state['merged_into']];
             }
         }
 
         return $all;
     }
 
-    /** المراحل العاملة فقط بالترتيب. */
+    /** المراحل المشتركة العاملة بالترتيب (بلا مراحل العملاء الخاصة). */
     public static function flow(?int $tenantId): array
     {
-        return array_filter(self::allFor($tenantId), fn (array $s) => $s['active']);
+        return array_filter(self::allFor($tenantId), fn (array $s) => $s['active'] && $s['client_id'] === null);
     }
 
     public static function label(?int $tenantId, string $key): ?string
@@ -68,9 +84,9 @@ class WorkflowStage extends Model
     }
 
     /** المراحل المدمجة في $key مباشرة أو عبر سلسلة دمج (أ ← ب ← ج). لا دوائر: الهدف دائماً مرحلة عاملة. */
-    public static function mergedKeys(?int $tenantId, string $key): array
+    public static function mergedKeys(Client $c, string $key): array
     {
-        $all = self::allFor($tenantId);
+        $all = self::forClient($c);
 
         return array_values(array_filter(array_keys($all), function (string $k) use ($all, $key) {
             while ($next = $all[$k]['merged_into'] ?? null) {
@@ -104,7 +120,7 @@ class WorkflowStage extends Model
     {
         $out = [];
         foreach (ClientWorkflowService::STAGES as $key => $role) {
-            $out[$key] = ['name' => ClientWorkflowService::LABELS[$key], 'role' => $role, 'active' => true, 'merged_into' => null, 'icon' => null, 'department' => ClientWorkflowService::STAGE_DEPARTMENTS[$key] ?? null, 'fields' => [], 'conditions' => []];
+            $out[$key] = ['client_id' => null, 'name' => ClientWorkflowService::LABELS[$key], 'role' => $role, 'active' => true, 'merged_into' => null, 'icon' => null, 'department' => ClientWorkflowService::STAGE_DEPARTMENTS[$key] ?? null, 'fields' => [], 'conditions' => []];
         }
 
         return $out;

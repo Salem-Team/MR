@@ -117,23 +117,23 @@ const save = () => once(done => {
         </VCol>
         <template v-else>
           <VCol cols="12" sm="6">
-            <AppSelect v-model="form.client_id" label="العميل" :items="clients" item-title="name" item-value="id" no-data-text="لا يوجد عملاء لهم خامات" :error-messages="errors.client_id" @update:model-value="pickClient" />
+            <AppSelect v-model="form.client_id" label="العميل *" :items="clients" item-title="name" item-value="id" no-data-text="لا يوجد عملاء لهم خامات" :error-messages="errors.client_id" @update:model-value="pickClient" />
           </VCol>
           <VCol cols="12" sm="6">
-            <AppSelect v-model="form.key" label="الخامة" :items="clientProducts" item-title="title" item-value="key" no-data-text="اختر العميل أولاً" :error-messages="errors.name" @update:model-value="pickProduct" />
+            <AppSelect v-model="form.key" label="الخامة *" :items="clientProducts" item-title="title" item-value="key" no-data-text="اختر العميل أولاً" :error-messages="errors.name" @update:model-value="pickProduct" />
           </VCol>
         </template>
         <VCol cols="12">
           <AppSelect v-model="form.project_id" label="المشروع (اختياري)" :items="clientProjects" item-title="name" item-value="id" clearable no-data-text="لا توجد مشاريع لهذا العميل" :error-messages="errors.project_id" />
         </VCol>
         <VCol cols="12" sm="6">
-          <AppSelect v-model="form.type" label="النوع" :items="typeItems" :error-messages="errors.type" />
+          <AppSelect v-model="form.type" label="النوع *" :items="typeItems" :error-messages="errors.type" />
         </VCol>
         <VCol cols="12" sm="6">
-          <AppTextField v-model="form.quantity" type="number" inputmode="numeric" min="1" step="1" label="الكمية" :hint="max === null ? '' : `أقصى كمية: ${max}`" persistent-hint :error-messages="errors.quantity" />
+          <AppTextField v-model="form.quantity" type="number" inputmode="numeric" min="1" step="1" label="الكمية *" :hint="max === null ? '' : `أقصى كمية: ${max}`" persistent-hint :error-messages="errors.quantity" />
         </VCol>
         <VCol v-if="form.type === 'returned'" cols="12">
-          <AppSelect v-model="form.warehouse_id" label="المخزن" :items="warehouses" item-title="name" item-value="id" :error-messages="errors.warehouse_id" />
+          <AppSelect v-model="form.warehouse_id" label="المخزن *" :items="warehouses" item-title="name" item-value="id" :error-messages="errors.warehouse_id" />
         </VCol>
         <VCol cols="12">
           <AppTextarea v-model="form.note" label="ملاحظة (اختياري)" rows="2" maxlength="1000" :error-messages="errors.note" />

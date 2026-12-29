@@ -121,11 +121,13 @@ class SalaryAdjustmentController extends Controller
             $row->update(['status' => 'approved', 'approved_by' => Auth::id(), 'approved_at' => now()]);
             if ($salary?->status === 'pending') {
                 // خصم السلوك المحفوظ قد يكون مُدخلاً يدوياً فلا يُستبدل بالافتراضي
+                $before = (float) $salary->net_salary;
                 $misconduct = collect($salary->breakdown ?? [])->firstWhere('key', 'deduction_misconduct')['value'] ?? null;
                 $payroll->applyToSalary($salary, $payroll->calculateForUser(
                     $row->user_id, $row->year, $row->month, overrideMisconduct: $misconduct === null ? null : (float) $misconduct,
                 ));
                 $salary->save();
+                \App\Services\AuditService::log(Salary::class, $salary->id, 'updated', ['net_salary' => $before], ['net_salary' => (float) $salary->net_salary], "اعتماد طلب إضافة/خصم رقم {$row->id}");
             }
 
             return null;

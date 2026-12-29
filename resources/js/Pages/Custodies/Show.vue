@@ -58,6 +58,7 @@ const props = defineProps<{
       expense_category?: string
       expense_category_label?: string
       payment_method?: string | null
+      cost_center_id?: number | null
     }>
     documents: Array<{ id: number; file_name: string; file_path: string; type: string }>
     created_at: string
@@ -419,8 +420,13 @@ const editExpenseForm = useForm({
   notes: '',
   account_id: null as number | null,
   analysis_id: null as number | null,
+  cost_center_id: null as number | null,
   payment_method: 'cash' as string | null,
 })
+
+/** مركز المصروف، وإلا مركز العهدة كما يُرحّل في القيد. */
+const centerName = (id?: number | null) => props.costCenters?.find(c => c.id === (id ?? (props.custody as any).cost_center_id))?.name
+
 const typeLabel = (type: string) => (type === 'fees' ? 'رسوم' : 'أتعاب / مصروفات')
 
 function addExpense() {
@@ -510,6 +516,7 @@ function openEditExpense(expense: any) {
   editExpenseForm.notes = expense.notes ?? ''
   editExpenseForm.account_id = expense.account_id ?? null
   editExpenseForm.analysis_id = expense.analysis_id ?? null
+  editExpenseForm.cost_center_id = expense.cost_center_id ?? null
   editExpenseForm.payment_method = expense.payment_method || 'cash'
   showEditExpenseDialog.value = true
 }
@@ -535,6 +542,7 @@ function updateExpense() {
     notes: editExpenseForm.notes,
     account_id: editExpenseForm.account_id,
     analysis_id: editExpenseForm.analysis_id,
+    cost_center_id: editExpenseForm.cost_center_id,
     payment_method: editExpenseForm.payment_method,
   }
   editExpenseForm.transform(() => payload).put(`/custodies/${props.custody.id}/expenses/${editingExpenseId.value}`, {
@@ -1037,6 +1045,9 @@ async function closeCustody() {
                 </td>
                 <td>
                   {{ row.expense.description }}
+                  <div class="text-caption" :class="centerName(row.expense.cost_center_id) ? 'text-medium-emphasis' : 'text-error'">
+                    مركز التكلفة: {{ centerName(row.expense.cost_center_id) ?? 'بدون' }}
+                  </div>
                   <div
                     v-if="row.expense.analysis_label"
                     class="text-caption text-medium-emphasis"
@@ -1161,7 +1172,7 @@ async function closeCustody() {
         <VCardText>
           <AppTextarea
             v-model="reviewForm.rejection_reason"
-            label="سبب الرفض"
+            label="سبب الرفض *"
             rows="3"
             :error-messages="reviewForm.errors.rejection_reason"
           />
@@ -1240,7 +1251,7 @@ async function closeCustody() {
               />
             </VCol>
             <VCol cols="12" md="6">
-              <PaymentMethodSelect v-model="expenseForm.payment_method" :error-messages="expenseForm.errors.payment_method" />
+              <PaymentMethodSelect v-model="expenseForm.payment_method" label="طريقة الدفع *" :error-messages="expenseForm.errors.payment_method" />
             </VCol>
             <VCol cols="12">
               <AppTextarea v-model="expenseForm.notes" label="ملاحظات" rows="2" />
@@ -1485,7 +1496,16 @@ async function closeCustody() {
               />
             </VCol>
             <VCol cols="12" md="6">
-              <PaymentMethodSelect v-model="editExpenseForm.payment_method" :error-messages="editExpenseForm.errors.payment_method" />
+              <PaymentMethodSelect v-model="editExpenseForm.payment_method" label="طريقة الدفع *" :error-messages="editExpenseForm.errors.payment_method" />
+            </VCol>
+            <VCol cols="12">
+              <AppSelect
+                v-model="editExpenseForm.cost_center_id"
+                :items="(costCenters ?? []).map(c => ({ title: `${c.code} - ${c.name}`, value: c.id }))"
+                label="مركز التكلفة (اختياري، الافتراضي مركز العهدة)"
+                clearable
+                :error-messages="editExpenseForm.errors.cost_center_id"
+              />
             </VCol>
             <VCol cols="12">
               <AppTextarea v-model="editExpenseForm.notes" label="ملاحظات" rows="2" />
@@ -1522,7 +1542,7 @@ async function closeCustody() {
           </p>
           <AppTextarea
             v-model="rejectForm.rejection_reason"
-            label="سبب الرفض (مطلوب)"
+            label="سبب الرفض *"
             rows="4"
             placeholder="مثال: بيانات ناقصة، مبلغ غير مناسب، إلخ."
           />

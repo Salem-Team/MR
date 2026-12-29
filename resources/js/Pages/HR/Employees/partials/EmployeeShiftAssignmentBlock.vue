@@ -158,7 +158,7 @@ const errFrom = computed(() => {
           <VCol cols="12" class="employee-shift-card__col employee-shift-card__col--from">
             <AppDateTimePicker
               v-model="shiftEffectiveFrom"
-              :label="t('hr.employees.shiftEffectiveFrom')"
+              :label="shiftId ? `${t('hr.employees.shiftEffectiveFrom')} *` : t('hr.employees.shiftEffectiveFrom')"
               :hint="t('hr.employees.shiftEffectiveFromHint')"
               persistent-hint
               prepend-inner-icon="tabler-calendar-event"

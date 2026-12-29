@@ -64,9 +64,11 @@ class ContractController extends Controller
 
             return $q;
         };
+        // بلا تاب محدد: افتح التاب الذي فيه عقود بالحالة المطلوبة (كارت «العقود السارية»)
+        $matching = fn () => $visible()->when($request->filled('status'), fn ($q) => $q->where('status', $request->get('status')));
         $kind = in_array($request->get('kind'), ['cost_plus', 'boq'], true)
             ? $request->get('kind')
-            : ($ofKind($visible(), 'cost_plus')->exists() || ! $visible()->exists() ? 'cost_plus' : 'boq');
+            : ($ofKind($matching(), 'cost_plus')->exists() || ! $matching()->exists() ? 'cost_plus' : 'boq');
         $ofKind($query, $kind);
 
         if ($request->has('search') && $request->get('search') !== '') {
@@ -513,6 +515,8 @@ class ContractController extends Controller
             'rows.*.due_date' => 'nullable|date',
             'rows.*.milestone' => 'nullable|string|max:255',
             'rows.*.status' => 'nullable|string|in:pending,due,paid,cancelled',
+            ...collect((array) $request->input('rows'))->filter(fn ($row) => is_array($row) && ($row['status'] ?? null) === 'paid')
+                ->flatMap(fn ($row, $i) => \App\Services\Finance\BankAccountChoice::collectRules(is_string($row['payment_method'] ?? null) ? $row['payment_method'] : null, "rows.{$i}."))->all(),
         ]);
 
         app(ContractPaymentScheduleService::class)->replace($contract, $validated['rows'] ?? []);

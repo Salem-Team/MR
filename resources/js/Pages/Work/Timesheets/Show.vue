@@ -27,6 +27,7 @@ const props = defineProps<{
     created_at: string
     updated_at: string
   }
+  canApprove: boolean
 }>()
 
 function getStatusColor(status: string) {
@@ -50,21 +51,11 @@ function getStatusLabel(status: string) {
 }
 
 function approve() {
-  router.post(`/work/timesheet/${props.timesheet.id}/approve`, {
-    preserveScroll: true,
-    onSuccess: () => {
-      router.reload()
-    },
-  })
+  router.post(`/work/timesheet/${props.timesheet.id}/approve`, {}, { preserveScroll: true })
 }
 
 function reject() {
-  router.post(`/work/timesheet/${props.timesheet.id}/reject`, {
-    preserveScroll: true,
-    onSuccess: () => {
-      router.reload()
-    },
-  })
+  router.post(`/work/timesheet/${props.timesheet.id}/reject`, {}, { preserveScroll: true })
 }
 </script>
 
@@ -89,10 +80,10 @@ function reject() {
         <VBtn variant="text" color="white" prepend-icon="tabler-arrow-right" href="/work/timesheet">
           رجوع
         </VBtn>
-        <VBtn v-if="timesheet.status === 'pending'" variant="flat" color="white" prepend-icon="tabler-check" @click="approve">
+        <VBtn v-if="canApprove" variant="flat" color="white" prepend-icon="tabler-check" @click="approve">
           موافقة
         </VBtn>
-        <VBtn v-if="timesheet.status === 'pending'" variant="tonal" color="error" prepend-icon="tabler-x" @click="reject">
+        <VBtn v-if="canApprove" variant="tonal" color="error" prepend-icon="tabler-x" @click="reject">
           رفض
         </VBtn>
         <VBtn
@@ -203,7 +194,7 @@ function reject() {
                   وقت البدء
                 </p>
                 <p class="text-body-1 font-weight-medium">
-                  {{ timesheet.start_time }}
+                  {{ timesheet.start_time || '—' }}
                 </p>
               </VCol>
               <VCol cols="12" sm="6">

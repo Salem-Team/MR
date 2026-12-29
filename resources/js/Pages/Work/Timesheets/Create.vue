@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, nextTick } from 'vue'
 import { Head, router, useForm } from '@inertiajs/vue3'
 import FormFeedbackSummary from '@/components/FormFeedbackSummary.vue'
 import AppPageHeader from '@/components/AppPageHeader.vue'
@@ -30,8 +30,6 @@ const form = useForm({
 const statusOptions = [
   { title: 'مسودة', value: 'draft' },
   { title: 'قيد الانتظار', value: 'pending' },
-  { title: 'موافق عليه', value: 'approved' },
-  { title: 'مرفوض', value: 'rejected' },
 ]
 
 const filteredTasks = computed(() => {
@@ -45,7 +43,11 @@ const userItems = computed(() =>
 )
 
 function submit() {
-  form.post('/work/timesheet', { preserveScroll: true })
+  form.post('/work/timesheet', {
+    preserveScroll: true,
+    // زر الحفظ أسفل النافذة والرسالة أعلاها
+    onError: () => nextTick(() => document.querySelector('.form-feedback-summary')?.scrollIntoView({ block: 'center' })),
+  })
 }
 
 const goBack = () => router.visit('/work/timesheet')
@@ -137,7 +139,7 @@ const goBack = () => router.visit('/work/timesheet')
                   <VCol cols="12" md="6">
                     <AppDateTimePicker
                       v-model="form.date"
-                      label="تاريخ العمل"
+                      label="تاريخ العمل *"
                       placeholder="اختر التاريخ"
                       prepend-inner-icon="tabler-calendar"
                       required
@@ -159,9 +161,8 @@ const goBack = () => router.visit('/work/timesheet')
                     <AppDateTimePicker
                       v-model="form.start_time"
                       :config="{ enableTime: true, noCalendar: true }"
-                      label="بدء العمل"
+                      :label="form.end_time || !form.hours ? 'بدء العمل *' : 'بدء العمل'"
                       prepend-inner-icon="tabler-clock"
-                      required
                       :error-messages="form.errors.start_time"
                     />
                   </VCol>
@@ -179,7 +180,9 @@ const goBack = () => router.visit('/work/timesheet')
                   <VCol cols="12" md="4">
                     <AppTextField
                       v-model.number="form.hours"
-                      label="إجمالي الساعات"
+                      :label="form.end_time ? 'إجمالي الساعات' : 'إجمالي الساعات *'"
+                      hint="اكتب الساعات، أو البداية والنهاية لتُحسب"
+                      persistent-hint
                       type="number"
                       step="0.5"
                       prepend-inner-icon="tabler-timer"
@@ -231,7 +234,7 @@ const goBack = () => router.visit('/work/timesheet')
                   <AppSelect
                     v-model="form.status"
                     :items="statusOptions"
-                    label="حالة السجل"
+                    label="حالة السجل *"
                     placeholder="اختر الحالة"
                     required
                     :error-messages="form.errors.status"

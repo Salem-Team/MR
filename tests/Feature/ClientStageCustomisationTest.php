@@ -94,6 +94,72 @@ class ClientStageCustomisationTest extends TestCase
     }
 
     #[Test]
+    public function adding_deleting_and_merging_stay_with_the_one_client(): void
+    {
+        $admin = $this->user('admin');
+        [$a, $b] = [$this->client(), $this->client()];
+        $this->actingAs($admin);
+        $url = fn (Client $c, string $path = '') => "/leads/{$c->id}/workflow/stages{$path}";
+        $active = fn (Client $c) => array_keys(array_filter(WorkflowStage::forClient($c->fresh()), fn (array $s) => $s['active']));
+        $default = $active($b);
+
+        $this->post($url($a), ['name' => 'استلام', 'role' => 'sales', 'fields' => [['label' => 'قائمة', 'type' => 'choice', 'state' => 'required']]])->assertSessionHasErrors('fields.0.options');
+        $this->post($url($a), ['name' => 'استلام', 'role' => 'sales', 'fields' => [['label' => 'دفعة', 'type' => 'money', 'state' => 'required']]])->assertSessionHasNoErrors();
+        $key = WorkflowStage::query()->where('client_id', $a->id)->value('key');
+        $this->assertSame([...$default, $key], $active($a));
+        $this->assertSame('دفعة', WorkflowStage::forClient($a)[$key]['fields'][0]['label']);
+        $this->assertSame($default, $active($b));
+        $this->assertSame($default, array_keys(WorkflowStage::flow($this->tenant())));
+
+        // عميل آخر لا يصل لها، والاسم نفسه متاح له
+        $this->put($url($b, "/{$key}"), ['name' => 'اختراق', 'role' => 'sales'])->assertNotFound();
+        $this->delete($url($b, "/{$key}"))->assertNotFound();
+        $this->post($url($b), ['key' => $key])->assertNotFound();
+        $this->post($url($b), ['name' => 'استلام', 'role' => 'sales'])->assertSessionHasNoErrors();
+        $this->post($url($a), ['name' => 'استلام', 'role' => 'sales'])->assertSessionHasErrors('name');
+        $before = $active($b);
+
+        // حذف ودمج مرحلة أساسية، وعميل ب واقف فيها
+        ClientAssignment::create(['tenant_id' => $b->tenant_id, 'client_id' => $b->id, 'stage' => 'booking', 'user_id' => $admin->id, 'assigned_at' => now()]);
+        $this->delete($url($a, '/materials'))->assertSessionHasNoErrors();
+        $this->delete($url($a, '/meeting'), ['merge_into' => 'design2d'])->assertSessionHasNoErrors();
+        $this->put($url($a, '/visit'), ['name' => 'زيارة', 'icon' => 'tabler-camera'])->assertSessionHasNoErrors();
+        $this->assertSame(array_values(array_diff([...$default, $key], ['materials', 'meeting'])), $active($a));
+        $this->assertSame(['meeting'], WorkflowStage::mergedKeys($a->fresh(), 'design2d'));
+        $this->assertSame($before, $active($b));
+        $this->assertSame([], WorkflowStage::mergedKeys($b->fresh(), 'design2d'));
+        $this->assertNull(WorkflowStage::forClient($b->fresh())['visit']['icon']);
+        $this->assertSame('booking', $b->assignments()->whereNull('completed_at')->value('stage'));
+
+        $this->post($url($a), ['key' => 'materials'])->assertSessionHasNoErrors();
+        $this->assertContains('materials', $active($a));
+        $this->get(route('clients.show', $a))->assertOk();
+        $this->get(route('clients.show', $b))->assertOk();
+
+        // الإعدادات: مراحل العميل المختار فقط، والمشتركة بلا مراحل العملاء
+        $this->get("/system/settings/stage-fields?client={$a->id}")->assertInertia(fn ($p) => $p->has('stages', 1)->where('stages.0.key', $key)->where('client.id', $a->id));
+        $this->get('/system/settings/stage-fields')->assertInertia(fn ($p) => $p->has('stages', count($default)));
+    }
+
+    #[Test]
+    public function an_own_stage_before_booking_keeps_the_client_a_lead(): void
+    {
+        $admin = $this->user('admin');
+        $client = $this->client();
+        $this->actingAs($admin)->post("/leads/{$client->id}/workflow/stages", ['name' => 'مكالمة', 'role' => 'sales'])->assertSessionHasNoErrors();
+        $key = WorkflowStage::query()->where('client_id', $client->id)->value('key');
+        $keys = array_keys(WorkflowStage::forClient($client->fresh()));
+        $this->post("/leads/{$client->id}/workflow/stages/order", ['keys' => ['data', $key, ...array_values(array_diff($keys, ['data', $key]))]])->assertSessionHasNoErrors();
+        ClientAssignment::create(['tenant_id' => $client->tenant_id, 'client_id' => $client->id, 'stage' => $key, 'user_id' => $admin->id, 'assigned_at' => now()]);
+        $this->assertTrue(\App\Services\ClientService::isPotential($client));
+
+        // تغيير الترتيب الافتراضي لا يحركها من مكانها
+        $this->post('/system/settings/stage-fields-order', ['keys' => $this->swapped('meeting', 'design2d')])->assertSessionHasNoErrors();
+        WorkflowStage::forgetCache($this->tenant());
+        $this->assertTrue(\App\Services\ClientService::isPotential($client));
+    }
+
+    #[Test]
     public function the_settings_default_applies_to_clients_without_their_own(): void
     {
         $admin = $this->user('admin');

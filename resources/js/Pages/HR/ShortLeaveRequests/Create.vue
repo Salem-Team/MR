@@ -88,7 +88,7 @@ function submit() {
               >
                 <AppDateTimePicker
                   v-model="form.date"
-                  label="التاريخ"
+                  label="التاريخ *"
                   required
                   :error-messages="form.errors.date"
                 />
@@ -103,7 +103,7 @@ function submit() {
                   :items="typeOptions"
                   item-title="title"
                   item-value="value"
-                  label="نوع الإجازة"
+                  label="نوع الإجازة *"
                   required
                   :error-messages="form.errors.type"
                 />
@@ -150,7 +150,7 @@ function submit() {
               <VCol cols="12">
                 <AppTextarea
                   v-model="form.reason"
-                  label="السبب"
+                  label="السبب *"
                   required
                   rows="4"
                   :error-messages="form.errors.reason"

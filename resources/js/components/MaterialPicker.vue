@@ -81,7 +81,7 @@ watchEffect(() => {
     :hint="hint"
     persistent-hint
     :disabled="!warehouseId && !name"
-    label="الخامة (من المخزن المختار)"
+    label="الخامة (من المخزن المختار) *"
     no-data-text="لا يوجد صنف بهذا الاسم في المخزن"
     clearable
     :error-messages="error"

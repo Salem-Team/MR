@@ -289,7 +289,7 @@ function submitReverse() {
         </p>
         <AppTextField
           v-model="reverseReason"
-          label="سبب العكس"
+          label="سبب العكس *"
           placeholder="مثال: تصحيح خطأ أو إلغاء العملية"
           multiline
           rows="3"

@@ -33,7 +33,7 @@ function save() {
         <AppDateTimePicker v-model="form.follow_up_at" label="موعد المتابعة القادم (اختياري)" clearable :error-messages="form.errors.follow_up_at" class="mb-3" />
         <VSelect v-model="form.lead_status_id" :items="statuses" item-title="label" item-value="id" label="تغيير مرحلة المتابعة (اختياري)" clearable :error-messages="form.errors.lead_status_id" />
         <VSelect v-if="subStatuses.length" v-model="form.lead_sub_status_id" :items="subStatuses" item-title="name" item-value="id" label="الحالة الفرعية (اختياري)" clearable :error-messages="form.errors.lead_sub_status_id" class="mt-3" />
-        <AppCombobox v-if="isLost" v-model="form.loss_reason" :items="lossReasons ?? []" label="سبب الخسارة" :error-messages="form.errors.loss_reason" class="mt-3" />
+        <AppCombobox v-if="isLost" v-model="form.loss_reason" :items="lossReasons ?? []" label="سبب الخسارة *" :error-messages="form.errors.loss_reason" class="mt-3" />
       </VCardText>
       <VCardActions>
         <VBtn color="primary" variant="elevated" :loading="form.processing" :disabled="!form.note.trim()" @click="save">حفظ</VBtn>

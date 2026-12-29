@@ -7,6 +7,7 @@ use App\Models\Client;
 use App\Models\ClientAssignment;
 use App\Models\ClientBoq;
 use App\Models\ModuleSetting;
+use App\Services\ClientWorkflowService;
 use App\Support\Boq\BoqAccountGuide;
 use App\Support\Boq\BoqColumns;
 use App\Support\Pdf\PdfExportHelper;
@@ -140,11 +141,18 @@ class ClientBoqController extends Controller
     public function show(Request $request, Client $client)
     {
         $this->guard($request, $client);
+        $boq = $this->boqFor($client);
+        // مقايسة لم تبدأ: كميات حصر المكتب الفني تظهر جاهزة للتسعير، ولا تُحفظ إلا مع حفظ المستخدم
+        if ($boq->items->isEmpty()) {
+            $boq->setRelation('items', $client->materials()->orderBy('id')->get()->map(fn ($m) => new \App\Models\ClientBoqItem([
+                'group_no' => 1, 'group_name' => 'حصر المكتب الفني', 'description' => trim($m->name.' '.$m->spec), 'unit' => $m->unit, 'qty' => $m->quantity, 'unit_price' => 0,
+            ])));
+        }
 
         return Inertia::render('Clients/Boq', [
             'client' => $this->clientPayload($client),
             'contractDocumentUrl' => \App\Http\Controllers\Work\BoqContractController::entryUrl($request->user(), $client),
-            'boq' => $this->boqPayload($this->boqFor($client)),
+            'boq' => $this->boqPayload($boq),
             'trades' => array_keys($this->tradeMap()),
             'canEdit' => $request->user()->canBoq('edit'),
             'canGuide' => $request->user()->canBoqGuide(),

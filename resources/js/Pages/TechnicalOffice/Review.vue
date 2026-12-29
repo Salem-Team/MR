@@ -6,6 +6,7 @@ import AppPageHeader from '@/components/AppPageHeader.vue'
 import DsEmptyState from '@/components/ds/DsEmptyState.vue'
 import TechnicalOfficeImportButton from '@/components/TechnicalOfficeImportButton.vue'
 import StageFields, { type StageField } from '@/components/StageFields.vue'
+import StageHandoverDialog, { type NextStage } from '@/components/StageHandoverDialog.vue'
 import { useBusy } from '@/composables/useBusy'
 import { usePermission } from '@/composables/usePermission'
 import { telHref } from '@/utils/phoneLinks'
@@ -35,6 +36,9 @@ const props = defineProps<{
   boqUrl?: string | null
   heldStages?: Array<{ key: string; label: string }>
   canFinishStage?: boolean
+  assignee?: { id: number; name: string } | null
+  assignCandidates?: Array<{ id: number; name: string }> | null
+  nextStage?: NextStage | null
   stageFields?: { stage: string; fields: StageField[]; values: Record<string, any> } | null
   stages: Array<{ key: string; label: string; status: 'done' | 'current' | 'upcoming' }>
 }>()
@@ -59,6 +63,11 @@ const post = (url: string, data: Record<string, any>, done: () => void) => route
 })
 const uploadStageFile = () => post(`/leads/${props.client.id}/documents`, { file: stageFile.value, file_type: props.heldStages?.find(s => s.key === stageKey.value)?.label }, () => { stageFile.value = null })
 const saveStageNote = () => post(`/leads/${props.client.id}/workflow/note`, { stage: stageKey.value, note: stageNote.value }, () => { stageNote.value = '' })
+// مدير القسم يوزع المرحلة على موظف
+const reassignOpen = ref(false)
+const newAssignee = ref<number | null>(null)
+const openReassign = () => { newAssignee.value = null; stageErrors.value = {}; reassignOpen.value = true }
+const reassign = () => post(`/leads/${props.client.id}/workflow/reassign`, { user_id: newAssignee.value }, () => { reassignOpen.value = false })
 const fieldsRef = ref<InstanceType<typeof StageFields> | null>(null)
 const saveFields = (data: Record<string, unknown>) => new Promise<boolean>((resolve) => {
   let ok = false
@@ -137,6 +146,7 @@ const complete = async () => {
   if (await fieldsRef.value?.save() !== false)
     once(done => router.post(`${base}/complete`, fromJourney ? { return: 'journey' } : {}, done)) //يعيد التوجيه للقائمة؛ back() كان يعيد لصفحة لم تعد متاحة (403) بعد إغلاق المرحلة
 }
+const handoverOpen = ref(false)
 const hasShortageWithoutOrder = computed(() => props.materials.some(m => m.availability !== 'available' && !m.supply_order_id))
 const stageColor = (s: string) => (s === 'done' ? 'success' : s === 'current' ? 'primary' : 'secondary')
 const stageLabel = (s: string) => (s === 'done' ? 'مكتملة' : s === 'current' ? 'جاري العمل' : 'قادم')
@@ -167,7 +177,8 @@ const figures = computed(() => [
         <template #eyebrow>
           <VBtn variant="text" color="white" size="small" prepend-icon="tabler-arrow-right" class="review-hero__back" @click="leave">{{ fromJourney ? 'رجوع لرحلة العميل' : 'رجوع' }}</VBtn>
         </template>
-        <template v-if="can('add') || can('export') || can('import')" #actions>
+        <template v-if="assignCandidates || can('add') || can('export') || can('import')" #actions>
+          <VBtn v-if="assignCandidates" variant="tonal" color="white" prepend-icon="tabler-user-edit" @click="openReassign">تغيير المسؤول</VBtn>
           <TechnicalOfficeImportButton v-if="can('import')" :url="`${base}/import`" :template-url="`${base}/template`" />
           <VBtn v-if="boqUrl" variant="tonal" color="white" prepend-icon="tabler-file-invoice" :href="boqUrl">المقايسة</VBtn>
           <VBtn v-if="can('export')" variant="tonal" color="white" prepend-icon="tabler-file-export" :href="`${base}/export`">تصدير Excel</VBtn>
@@ -330,11 +341,26 @@ const figures = computed(() => [
               <VIcon icon="tabler-alert-circle" size="20" />
               {{ materials.length ? 'لا يمكن الاعتماد: يوجد خامات ناقصة بدون أمر توريد' : 'لا يمكن الاعتماد: أضف خامة واحدة على الأقل' }}
             </div>
-            <VBtn v-if="can('complete')" color="primary" prepend-icon="tabler-check" :disabled="!canComplete || busy" :aria-describedby="canComplete ? undefined : 'approve-blocked-reason'" @click="complete">{{ fromJourney ? 'إنهاء المرحلة والرجوع للرحلة' : 'اعتماد الدراسة الفنية' }}</VBtn>
+            <VBtn v-if="can('complete')" color="primary" prepend-icon="tabler-check" :disabled="!canComplete || busy" :aria-describedby="canComplete ? undefined : 'approve-blocked-reason'" @click="nextStage ? handoverOpen = true : complete()">{{ fromJourney ? 'إنهاء المرحلة والرجوع للرحلة' : 'اعتماد الدراسة الفنية' }}</VBtn>
           </div>
         </VCard>
       </VCol>
     </VRow>
+
+    <StageHandoverDialog v-model="handoverOpen" :next="nextStage" :loading="busy" @confirm="complete" />
+
+    <VDialog v-model="reassignOpen" max-width="460">
+      <VCard title="تغيير المسؤول" :subtitle="`المسؤول الحالي: ${assignee?.name ?? '—'}`">
+        <VCardText>
+          <AppAutocomplete v-model="newAssignee" :items="assignCandidates ?? []" item-title="name" item-value="id" label="الموظف *" placeholder="ابحث بالاسم" :error-messages="Object.values(stageErrors)[0]" />
+        </VCardText>
+        <VCardActions>
+          <VSpacer />
+          <VBtn @click="reassignOpen = false">إلغاء</VBtn>
+          <VBtn color="primary" variant="flat" :loading="stageBusy" :disabled="!newAssignee" @click="reassign">حفظ</VBtn>
+        </VCardActions>
+      </VCard>
+    </VDialog>
 
     <VDialog v-model="dialog" max-width="520">
       <VCard :title="editId ? 'تعديل خامة' : 'إضافة خامة'">
@@ -342,8 +368,8 @@ const figures = computed(() => [
           <MaterialPicker v-model:warehouse-id="form.warehouse_id" :options="stockItems" :warehouses="warehouses" :warehouse-error="errors.warehouse_id" :name="form.name" :unit="form.unit" :error="errors.name" @select="pickStock" />
           <VTextField v-model="form.spec" label="المواصفات (اختياري)" placeholder="اللون، المقاس، الماركة" :error-messages="errors.spec" />
           <div class="d-flex gap-3">
-            <VTextField v-model="form.unit" label="الوحدة" :readonly="!!stock?.unit" :error-messages="errors.unit" />
-            <VTextField v-model="form.quantity" type="number" label="الكمية المطلوبة" :error-messages="errors.quantity" />
+            <VTextField v-model="form.unit" label="الوحدة *" :readonly="!!stock?.unit" :error-messages="errors.unit" />
+            <VTextField v-model="form.quantity" type="number" label="الكمية المطلوبة *" :error-messages="errors.quantity" />
           </div>
           <div v-if="form.name" class="d-flex flex-wrap align-center gap-3 text-body-2" role="status">
             <VChip :color="AVAIL[formStatus].color" size="small">{{ AVAIL[formStatus].label }}</VChip>

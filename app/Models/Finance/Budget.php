@@ -4,6 +4,7 @@ namespace App\Models\Finance;
 
 use App\Models\Concerns\BelongsToTenant;
 use App\Models\Project;
+use App\Models\TrainingNomination;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Support\Carbon;
@@ -18,7 +19,10 @@ class Budget extends Model
         'stores' => 'المخازن (المشتريات)',
         'sales' => 'المبيعات',
         'salaries' => 'الرواتب',
+        'training' => 'التدريب',
     ];
+
+    public const TRAINING_ACCOUNT = '5900';
 
     public const STATUSES = ['draft' => 'مسودة', 'approved' => 'معتمدة'];
 
@@ -61,6 +65,34 @@ class Budget extends Model
         return round($this->type === 'sales' ? -$net : $net, 2);
     }
 
+    /** موازنات التدريب المعتمدة التي تغطي التاريخ: السنوية وربع السنة معاً. */
+    public function scopeTrainingFor(\Illuminate\Database\Eloquent\Builder $query, \DateTimeInterface $date): void
+    {
+        $date = Carbon::instance($date);
+        $query->where('type', 'training')->where('status', 'approved')->where('year', $date->year)
+            ->where(fn ($q) => $q->whereNull('quarter')->orWhere('quarter', $date->quarter));
+    }
+
+    /** المتبقي من موازنة التدريب = المبلغ − الفعلي − مصروفات الترشيحات المعتمدة التي لم تصل الدفاتر بعد. */
+    public function remaining(): float
+    {
+        [$start, $end] = $this->range();
+        $held = (float) Expense::query()->whereIn('status', ['draft', 'pending'])
+            ->whereIn('id', TrainingNomination::query()->whereNotNull('expense_id')->select('expense_id'))
+            ->whereDate('expense_date', '>=', $start)->whereDate('expense_date', '<=', $end)
+            ->sum('amount');
+
+        return round($this->amount - $this->actual() - $held, 2);
+    }
+
+    /** @return array{0: Carbon, 1: Carbon} */
+    private function range(): array
+    {
+        $start = Carbon::create($this->year, $this->quarter ? $this->quarter * 3 - 2 : 1, 1);
+
+        return [$start, $start->copy()->addMonths($this->quarter ? 3 : 12)->subDay()];
+    }
+
     /** البنود المكوِّنة للفعلي (نفس استعلام actual فيتطابق المجموع). */
     public function actualLines(): \Illuminate\Support\Collection
     {
@@ -78,8 +110,7 @@ class Budget extends Model
 
     private function actualQuery(): \Illuminate\Database\Eloquent\Builder
     {
-        $start = Carbon::create($this->year, $this->quarter ? $this->quarter * 3 - 2 : 1, 1);
-        $end = $start->copy()->addMonths($this->quarter ? 3 : 12)->subDay();
+        [$start, $end] = $this->range();
 
         $query = JournalEntry::query()
             ->join('journal_entry_lines as l', 'l.journal_entry_id', '=', 'journal_entries.id')
@@ -95,6 +126,7 @@ class Budget extends Model
         match ($this->type) {
             'sales' => $query->where('a.account_type', 'revenue'),
             'salaries' => $query->where('a.account_type', 'expenses')->where('a.account_code', 'like', '5100%'),
+            'training' => $query->where('a.account_type', 'expenses')->where('a.account_code', 'like', self::TRAINING_ACCOUNT.'%'),
             // المشتريات: حركة حساب المخزون بدون الصرف للمشاريع ومرتجعه
             'stores' => $query->where('a.account_code', 'like', '1400%')
                 ->whereRaw("COALESCE(o.reference_type, journal_entries.reference_type, '') NOT IN ('stock_issue', 'stock_issue_return')"),

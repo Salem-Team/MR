@@ -114,6 +114,8 @@ class BoqContractController extends Controller
                 'party_type' => 'client',
                 'party_id' => $client->id,
                 'execution_type' => $type,
+                // قيمة عقد المقايسة هي إجماليها
+                'value' => $type === 'boq' ? $client->boq?->totals()['total'] : null,
                 'type' => 'other',
                 'currency' => 'EGP',
                 'status' => 'draft',

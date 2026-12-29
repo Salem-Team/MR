@@ -216,6 +216,8 @@ class EmployeeController extends Controller
             'shifts' => $shifts,
             'canEditSalary' => auth()->user()->canEditSalaries(),
             'managers' => $this->managerOptions(null),
+            'costCenters' => \App\Models\Finance\CostCenter::options(),
+            'workSites' => \App\Models\WorkSite::orderBy('name')->get(['id', 'name']),
         ]);
     }
 
@@ -229,6 +231,9 @@ class EmployeeController extends Controller
             'role' => 'required|exists:roles,slug',
             'department_id' => 'nullable|exists:departments,id',
             'manager_id' => ['nullable', 'integer', $this->managerRule(null)],
+            'default_cost_center_id' => ['nullable', \App\Models\Finance\CostCenter::existsRule()],
+            'project_cost_basis' => 'sometimes|required|in:hours,days',
+            'work_site_id' => ['nullable', \Illuminate\Validation\Rule::exists('work_sites', 'id')->where('tenant_id', $request->user()->tenant_id)],
             'designation_id' => 'nullable|exists:designations,id',
             'branch_id' => 'nullable|exists:branches,id',
             'employee_code' => 'nullable|string|unique:users,employee_code',
@@ -236,7 +241,8 @@ class EmployeeController extends Controller
             'date_of_birth' => 'nullable|date',
             'joining_date' => 'nullable|date',
             'employment_type' => 'nullable|in:full-time,part-time,contract',
-            'salary' => 'nullable|numeric|min:0',
+            'pay_type' => 'sometimes|required|in:monthly,daily,hourly',
+            'salary' => $this->payRateRules($request),
             'status' => 'required|in:active,inactive,suspended,on_leave,terminated',
             'address' => 'nullable|string',
             'emergency_contact_name' => 'nullable|string|max:255',
@@ -264,7 +270,7 @@ class EmployeeController extends Controller
 
         $this->normalizeEmployeePayroll($validated);
         if (! $request->user()->canEditSalaries()) {
-            unset($validated['salary'], $validated['payroll_mode'], $validated['payroll_schema_id'], $validated['payroll_custom_json']);
+            unset($validated['salary'], $validated['pay_type'], $validated['payroll_mode'], $validated['payroll_schema_id'], $validated['payroll_custom_json']);
         }
 
         $shiftId = isset($validated['shift_id']) ? (int) $validated['shift_id'] : null;
@@ -406,6 +412,12 @@ class EmployeeController extends Controller
             'documents' => $documents,
             'documentTypes' => \App\Models\EmployeeDocument::TYPES,
             'canManageDocuments' => (bool) $request->user()?->can('hr.employees.edit'),
+            'penalties' => \App\Models\Penalty::query()->where('user_id', $employee->id)->with(['user', 'type', 'adjustment', 'creator'])
+                ->latest('penalty_date')->latest('id')->get()->map(fn ($p) => $p->toRow($request->user())),
+            'canManagePenalties' => $request->user()->can('hr.penalties.manage') && $request->user()->id !== $employee->id,
+            // آخر شهر مكتمل: الشهر الجاري لم تكتمل أيامه فنسبة حضوره مضللة
+            'performance' => \App\Models\EmployeePerformance::calculateMetrics($employee->id, $now->copy()->subMonthNoOverflow()->year, $now->copy()->subMonthNoOverflow()->month)
+                ->only(['year', 'month', 'performance_score', 'attendance_percentage', 'late_count', 'leave_days', 'total_appreciations']),
             'employee_credentials_view' => $this->employeeCredentialsViewPayload($employee),
             'attendanceLateSummary' => [
                 'year' => $year,
@@ -503,6 +515,7 @@ class EmployeeController extends Controller
             'payrollSchemas' => $payrollSchemas,
             'shifts' => $shifts,
             'costCenters' => \App\Models\Finance\CostCenter::options([$employee->default_cost_center_id]),
+            'workSites' => \App\Models\WorkSite::orderBy('name')->get(['id', 'name']),
         ]);
     }
 
@@ -538,6 +551,14 @@ class EmployeeController extends Controller
         };
     }
 
+    /** اليومية أو الساعة بلا سعر تعني راتباً صفراً، فالسعر إلزامي لمن يملك تعديله. */
+    private function payRateRules(Request $request): string
+    {
+        return in_array($request->input('pay_type'), ['daily', 'hourly'], true) && $request->user()->canEditSalaries()
+            ? 'required|numeric|gt:0'
+            : 'nullable|numeric|min:0';
+    }
+
     public function update(Request $request, User $employee): RedirectResponse
     {
         $this->authorize('hr.employees.edit');
@@ -552,12 +573,15 @@ class EmployeeController extends Controller
             'designation_id' => 'nullable|exists:designations,id',
             'branch_id' => 'nullable|exists:branches,id',
             'default_cost_center_id' => ['nullable', \App\Models\Finance\CostCenter::existsRule()],
+            'project_cost_basis' => 'sometimes|required|in:hours,days',
+            'work_site_id' => ['nullable', \Illuminate\Validation\Rule::exists('work_sites', 'id')->where('tenant_id', $request->user()->tenant_id)],
             'employee_code' => 'nullable|string|unique:users,employee_code,'.$employee->id,
             'phone' => 'nullable|string|max:20',
             'date_of_birth' => 'nullable|date',
             'joining_date' => 'nullable|date',
             'employment_type' => 'nullable|in:full-time,part-time,contract',
-            'salary' => 'nullable|numeric|min:0',
+            'pay_type' => 'sometimes|required|in:monthly,daily,hourly',
+            'salary' => $this->payRateRules($request),
             'status' => 'required|in:active,inactive,suspended,on_leave,terminated',
             'address' => 'nullable|string',
             'emergency_contact_name' => 'nullable|string|max:255',
@@ -587,7 +611,7 @@ class EmployeeController extends Controller
         $this->normalizeEmployeePayroll($validated);
         // النموذج لا يستلم الراتب لمن لا يراه، فلا يُكتب من طلبه
         if (! $request->user()->canEditSalaries()) {
-            unset($validated['salary'], $validated['payroll_mode'], $validated['payroll_schema_id'], $validated['payroll_custom_json']);
+            unset($validated['salary'], $validated['pay_type'], $validated['payroll_mode'], $validated['payroll_schema_id'], $validated['payroll_custom_json']);
         }
 
         $shiftId = isset($validated['shift_id']) ? (int) $validated['shift_id'] : null;

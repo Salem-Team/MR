@@ -427,7 +427,7 @@ function save(completeDeal = false) {
             v-if="isLost"
             v-model="form.loss_reason"
             :items="lossReasons ?? []"
-            label="سبب الخسارة"
+            label="سبب الخسارة *"
             class="flex-grow-0"
             :error-messages="form.errors.loss_reason"
           />

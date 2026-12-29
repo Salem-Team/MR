@@ -76,7 +76,7 @@ function submit() {
                 <VCol cols="12" md="6">
                   <VTextField
                     v-model="form.name"
-                    :label="t('hr.departments.nameLabel')"
+                    :label="`${t('hr.departments.nameLabel')} *`"
                     variant="outlined"
                     density="comfortable"
                     required
@@ -88,7 +88,7 @@ function submit() {
                 <VCol cols="12" md="6">
                   <VTextField
                     v-model="form.code"
-                    :label="t('Code')"
+                    :label="`${t('Code')} *`"
                     variant="outlined"
                     density="comfortable"
                     required

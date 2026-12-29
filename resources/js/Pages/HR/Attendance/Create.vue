@@ -50,7 +50,7 @@ function submit() {
                 <AppSelect
                   v-model="form.user_id"
                   :items="users.map(u => ({ title: `${u.name}${u.employee_code ? ` (${u.employee_code})` : ''}`, value: u.id }))"
-                  label="الموظف"
+                  label="الموظف *"
                   :required="canSelectUser"
                   :disabled="!canSelectUser"
                   :error-messages="form.errors.user_id"
@@ -63,7 +63,7 @@ function submit() {
               >
                 <AppDateTimePicker
                   v-model="form.date"
-                  label="التاريخ"
+                  label="التاريخ *"
                   required
                   :error-messages="form.errors.date"
                 />

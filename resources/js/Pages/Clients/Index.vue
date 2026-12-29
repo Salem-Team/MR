@@ -1099,7 +1099,7 @@ const filterChips = computed(() => [
           <!-- المفتاح يفرغ حقل الملف بعد كل رفع -->
           <VFileInput
             :key="importResult ? 'done' : 'new'"
-            label="ملف العملاء"
+            label="ملف العملاء *"
             accept=".xlsx,.xls,.csv"
             :error-messages="importForm.errors.file"
             @update:model-value="(v: File | File[] | null) => importForm.file = Array.isArray(v) ? v[0] ?? null : v"

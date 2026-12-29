@@ -44,12 +44,17 @@ class TechnicalOfficeController extends Controller
     {
         $user = $request->user();
         $q = trim((string) $request->query('q'));
+        $stages = \App\Models\WorkflowStage::allFor($user->tenant_id);
+        $managed = $user->hasPermission(ClientWorkflowService::DEPARTMENTS['technical_office']['permission'])
+            ? array_keys(array_filter($stages, fn (array $s) => ($s['department'] ?? null) === 'technical_office')) : [];
 
-        $requests = ClientAssignment::query()->with('client')
+        $requests = ClientAssignment::query()->with(['client', 'user:id,name'])
             ->whereNull('completed_at')
             // غير الأدمن: الخامات، ومعها أي مرحلة مضافة (غير أساسية) يمسكها
-            ->when($user->isSuperAdminOrAdmin(), fn ($b) => $b->where('stage', 'materials'), fn ($b) => $b->heldBy($user)
-                ->whereNotIn('stage', array_diff(array_keys(ClientWorkflowService::STAGES), ['materials'])))
+            ->when($user->isSuperAdminOrAdmin(), fn ($b) => $b->where('stage', 'materials'), fn ($b) => $b->where(fn ($w) => $w
+                ->where(fn ($h) => $h->heldBy($user)->whereNotIn('stage', array_diff(array_keys(ClientWorkflowService::STAGES), ['materials'])))
+                // مدير القسم يتابع كل مراحل قسمه بعد توزيعها
+                ->orWhereIn('stage', $managed)))
             ->when($q !== '', fn ($b) => $b->where(fn ($w) => $w
                 ->whereHas('client', fn ($c) => $c->where('name', 'like', "%{$q}%")->orWhere('phone', 'like', "%{$q}%"))
                 ->orWhereHas('client.materials', fn ($m) => $m->where('name', 'like', "%{$q}%"))))
@@ -59,6 +64,7 @@ class TechnicalOfficeController extends Controller
                 'id' => $a->client->id, 'name' => $a->client->name, 'phone' => $a->client->phone,
                 'unit_type' => $a->client->unit_type, 'unit_area' => $a->client->unit_area,
                 'assigned_at' => $a->assigned_at?->toDateString(),
+                'holder' => $managed ? ($stages[$a->stage]['name'] ?? $a->stage).' · '.($a->user?->name ?? 'غير موزعة') : null,
                 'materials_count' => $a->client->materials()->count(),
                 'shortage_count' => $a->client->materials()->where('availability', '!=', 'available')->count(),
             ])->values();
@@ -314,12 +320,15 @@ class TechnicalOfficeController extends Controller
         // يفتح الصفحة أيضاً من يمسك مرحلة أخرى (للرفع والملاحظة)؛ الخامات تبقى خلف guard()
         $workflow = app(ClientWorkflowService::class);
         $held = $workflow->heldStages($client, $user);
-        if ($held === []) {
+        $open = $client->assignments()->whereNull('completed_at')->latest('id')->first();
+        // مدير القسم يفتحها ليوزع المرحلة ولو كانت مع موظف من قسمه
+        $candidates = $open ? $workflow->departmentCandidates($client, $open, $user) : null;
+        if ($held === [] && $candidates === null) {
             $this->guard($client, $user);
         }
         $blind = $user->isMoneyBlind();
         $heldStages = array_map(fn (string $k) => ['key' => $k, 'label' => ClientWorkflowService::logLabel($client->tenant_id, $k)], $held);
-        $openStage = $client->assignments()->whereNull('completed_at')->latest('id')->value('stage');
+        $openStage = $open?->stage;
 
         $materials = $client->materials()->with('warehouse:id,name')->orderBy('id')->get()->map(fn (ClientMaterial $m) => [
             'id' => $m->id, 'name' => $m->name, 'spec' => $m->spec, 'quantity' => (float) $m->quantity, 'unit' => $m->unit,
@@ -344,15 +353,17 @@ class TechnicalOfficeController extends Controller
             ->map(fn ($a) => ['id' => $a->id, 'description' => $a->action === 'stage_note' ? $a->old_value : $a->description, 'created_at' => $a->created_at?->toDateTimeString()]);
 
         // حقول المرحلة المفتوحة التي يمسكها: من لا يفتح صفحة العميل يعبّيها من هنا
-        $open = $client->assignments()->whereNull('completed_at')->latest('id')->first();
         $stageFields = null;
         if ($open && in_array($open->stage, $held, true) && ($fields = StageFieldsService::fields($client->tenant_id, $open->stage))) {
             $fieldDocs = $client->documents()->whereKey(collect($open->meta['fields'] ?? [])->filter(fn ($v) => is_array($v))->flatten()->all())->get()->keyBy('id');
-            $stageFields = ['stage' => $open->stage, 'fields' => $fields, 'values' => (object) StageFieldsService::values($client->tenant_id, $open, $fieldDocs)];
+            $stageFields = ['stage' => $open->stage, 'fields' => $fields, 'values' => (object) StageFieldsService::values($client->tenant_id, $open, $fieldDocs, $user)];
         }
 
         return Inertia::render('TechnicalOffice/Review', [
             'stageFields' => $stageFields,
+            'nextStage' => app(ClientWorkflowService::class)->nextStage($client, 'materials'),
+            'assignee' => $candidates ? $open->user?->only('id', 'name') : null,
+            'assignCandidates' => $candidates?->map->only(['id', 'name'])->values()->all(),
             'canEdit' => $this->canEdit($client, $user),
             'approved' => $this->isApproved($client->id),
             'client' => $client->only('id', 'name', 'phone', 'unit_type', 'unit_location', 'unit_finishing', 'unit_area'),

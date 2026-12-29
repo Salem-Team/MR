@@ -48,6 +48,8 @@ class ProjectBoqFreezeTest extends TestCase
             'client_id' => $client->id, 'party_type' => 'client', 'party_id' => $client->id, 'type' => 'service',
             'value' => 1000, 'currency' => 'EGP', 'status' => 'active', 'execution_type' => 'lump_sum',
         ]);
+        // المقايسة بعد فتح المشروع: الفتح نفسه يجمّد المقايسة المسعّرة (ProjectCostCenterJourneyTest)
+        $project = app(ProjectFromContractService::class)->create($contract, null);
         if ($withBoq) {
             $boq = ClientBoq::create(['tenant_id' => $client->tenant_id, 'client_id' => $client->id, 'number' => 'BOQ-1', 'issued_at' => '2026-12-01', 'status' => 'issued', 'admin_pct' => 10, 'vat_pct' => 14, 'discount' => 4]);
             if ($withItems) {
@@ -55,7 +57,7 @@ class ProjectBoqFreezeTest extends TestCase
             }
         }
 
-        return app(ProjectFromContractService::class)->create($contract, null);
+        return $project;
     }
 
     private function freeze(Project $project)

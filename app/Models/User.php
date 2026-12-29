@@ -179,6 +179,9 @@ class User extends Authenticatable
         'department_id',
         'branch_id',
         'default_cost_center_id',
+        'work_site_id',
+        'project_cost_basis',
+        'pay_type',
         'designation_id',
         'employee_code',
         'phone',
@@ -928,6 +931,12 @@ class User extends Authenticatable
      * بدون نطاق tenant على Department: الـ FK يحدد الصف، وفرض tenant_id الحالي على الاستعلام
      * كان يخفي القسم إذا تعارض حلّ المستأجر للطلب مع departments.tenant_id للصف المشار إليه.
      */
+    /** له مرؤوسون مباشرون. */
+    public function hasTeam(): bool
+    {
+        return self::query()->where('manager_id', $this->id)->exists();
+    }
+
     /** المدير المباشر: المرحلة الأولى في اعتماد الطلبات. */
     public function manager(): BelongsTo
     {
@@ -1194,6 +1203,22 @@ class User extends Authenticatable
     }
 
     /** كتابة الرواتب: لا تكفي رؤية المستخدم لراتبه، تلزم رؤية الكل مع التعديل. */
+    /** باليومية أو بالساعة: users.salary سعر الوحدة، والراتب من الحضور. */
+    public function isPaidByAttendance(): bool
+    {
+        return in_array($this->pay_type, ['daily', 'hourly'], true);
+    }
+
+    /** أساس تحميل الراتب على المشاريع: من يقبض باليومية أو بالساعة يتبع نظام قبضه. */
+    public function projectCostBasis(): string
+    {
+        return match ($this->pay_type) {
+            'daily' => 'days',
+            'hourly' => 'hours',
+            default => $this->project_cost_basis ?? 'hours',
+        };
+    }
+
     public function canEditSalaries(): bool
     {
         return $this->canSeeSalaryOf() && ($this->isSuperAdmin() || $this->hasPermission('hr.salaries.edit'));

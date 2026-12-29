@@ -38,15 +38,15 @@ const warehouseOptions = [{ title: '-- اختياري --', value: null }, ...(pr
   <FormDialogShell title="تسجيل تالف / منتهي الصلاحية" submit-label="تسجيل" :loading="form.processing" @close="router.visit('/inventory/warehouses/damage')" @submit="form.post('/inventory/warehouses/damage')">
     <FormSection title="بيانات التالف">
       <VCol cols="12" md="6">
-        <AppSelect v-model="form.item_id" :items="itemOptions" label="العنصر" required :error-messages="form.errors.item_id" />
+        <AppSelect v-model="form.item_id" :items="itemOptions" label="العنصر *" required :error-messages="form.errors.item_id" />
       </VCol>
 
       <VCol cols="12" md="6">
-        <AppTextField v-model.number="form.quantity" label="الكمية" type="number" inputmode="numeric" min="1" required :error-messages="form.errors.quantity" />
+        <AppTextField v-model.number="form.quantity" label="الكمية *" type="number" inputmode="numeric" min="1" required :error-messages="form.errors.quantity" />
       </VCol>
 
       <VCol cols="12" md="6">
-        <AppSelect v-model="form.reason" :items="reasonOptions" label="السبب" :error-messages="form.errors.reason" />
+        <AppSelect v-model="form.reason" :items="reasonOptions" label="السبب *" :error-messages="form.errors.reason" />
       </VCol>
 
       <VCol cols="12" md="6">
@@ -58,7 +58,7 @@ const warehouseOptions = [{ title: '-- اختياري --', value: null }, ...(pr
       </VCol>
 
       <VCol v-if="form.responsible === 'client'" cols="12" md="6">
-        <AppSelect v-model="form.project_id" :items="projectOptions" label="مشروع العميل" required :error-messages="form.errors.project_id" />
+        <AppSelect v-model="form.project_id" :items="projectOptions" label="مشروع العميل *" required :error-messages="form.errors.project_id" />
       </VCol>
     </FormSection>
 

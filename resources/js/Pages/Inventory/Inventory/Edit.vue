@@ -83,7 +83,7 @@ function submit() {
       <VCol cols="12" md="6">
         <AppTextField
           v-model="form.name"
-          label="اسم العنصر"
+          label="اسم العنصر *"
           placeholder="أدخل اسم العنصر"
           prepend-inner-icon="tabler-tag"
           required
@@ -95,7 +95,7 @@ function submit() {
         <AppCombobox
           v-model="form.category"
           :items="categoryItems"
-          label="الفئة"
+          label="الفئة *"
           placeholder="اختر من القائمة أو اكتب فئة جديدة"
           prepend-inner-icon="tabler-category"
           required
@@ -148,7 +148,7 @@ function submit() {
         <AppSelect
           v-model="form.asset_group"
           :items="Object.entries(assetGroups).map(([value, g]) => ({ value, title: g.label }))"
-          label="نوع الأصل"
+          label="نوع الأصل *"
           placeholder="اختر نوع الأصل"
           required
           :error-messages="form.errors.asset_group"
@@ -173,7 +173,7 @@ function submit() {
       <VCol cols="12" :md="item.warehouse_id === null ? 6 : 12">
         <AppTextField
           v-model.number="form.quantity"
-          label="الكمية"
+          label="الكمية *"
           type="number"
           placeholder="0"
           prepend-inner-icon="tabler-hash"

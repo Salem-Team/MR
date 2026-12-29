@@ -68,7 +68,7 @@ function submit() {
               <AppSelect
                 v-model="form.type"
                 :items="typeItems"
-                label="نوع الموازنة"
+                label="نوع الموازنة *"
                 :error-messages="form.errors.type"
               />
             </VCol>
@@ -79,7 +79,7 @@ function submit() {
               <AppTextField
                 v-model.number="form.year"
                 type="number"
-                label="السنة"
+                label="السنة *"
                 :error-messages="form.errors.year"
               />
             </VCol>
@@ -95,14 +95,14 @@ function submit() {
               />
             </VCol>
             <VCol
-              v-if="form.type !== 'stores'"
+              v-if="form.type !== 'stores' && form.type !== 'training'"
               cols="12"
               md="6"
             >
               <AppAutocomplete
                 v-model="form.project_id"
                 :items="projectItems"
-                :label="form.type === 'project' ? 'المشروع' : 'المشروع (اختياري)'"
+                :label="form.type === 'project' ? 'المشروع *' : 'المشروع (اختياري)'"
                 :hint="projectBudget !== undefined ? `موازنة ملف المشروع: ${projectBudget}` : ''"
                 persistent-hint
                 clearable
@@ -117,7 +117,7 @@ function submit() {
               <AppAutocomplete
                 v-model="form.account_id"
                 :items="accountItems"
-                :label="form.type === 'expense' ? 'بند المصروف' : 'بند المصروف (اختياري)'"
+                :label="form.type === 'expense' ? 'بند المصروف *' : 'بند المصروف (اختياري)'"
                 clearable
                 :error-messages="form.errors.account_id"
               />
@@ -131,7 +131,7 @@ function submit() {
                 type="number"
                 min="0"
                 step="0.01"
-                label="مبلغ الموازنة"
+                label="مبلغ الموازنة *"
                 :error-messages="form.errors.amount"
               />
             </VCol>

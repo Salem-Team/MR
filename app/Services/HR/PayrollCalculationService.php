@@ -30,6 +30,9 @@ class PayrollCalculationService
         'deduction_adjustment' => ['label' => 'خصومات معتمدة', 'type' => 'deduction'],
     ];
 
+    /** رواتب عُدّلت قبل إصلاح النموذج محفوظة بالاسم العربي مكان المفتاح. */
+    public const ADVANCE_KEYS = ['deduction_advance', 'خصم سلف'];
+
     /**
      * @return list<string>
      */
@@ -70,6 +73,17 @@ class PayrollCalculationService
      * @return array<string, mixed>
      */
     public function resolveConfigForUser(User $user): array
+    {
+        $config = $this->configForUser($user);
+
+        // بالساعة: دقائق التأخير غير مدفوعة أصلاً فلا تُخصم مرة ثانية
+        return $user->pay_type === 'hourly' ? ['late_deduction_value' => 0] + $config : $config;
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function configForUser(User $user): array
     {
         $defaults = $this->emptySchemaDefaults();
         $keys = $this->schemaKeys();
@@ -200,6 +214,11 @@ class PayrollCalculationService
             $overtime = $overrideOvertime ?? 0;
         }
 
+        $wage = $user->isPaidByAttendance() ? $this->attendanceWage($user, $year, $month) : null;
+        if ($wage && $overrideBaseSalary === null) {
+            $baseSalary = $wage['amount'];
+        }
+
         // متى وُجد طلب إضافي للشهر فالمعتمد منه فقط هو الإضافي، ولا يُجمع معه إدخال يدوي
         $overtime = $this->requestedOvertime($userId, $year, $month) ?? $overtime;
 
@@ -209,9 +228,10 @@ class PayrollCalculationService
         $transportAllowance = (float) ($config['transport_allowance_default'] ?? 0);
         $deductionLate = $this->calculateLateDeduction($userId, $year, $month, $config);
         $deductionAdvance = $this->calculateAdvanceDeduction($userId, $year, $month);
-        $deductionLeave = $this->calculateLeaveDeduction($userId, $year, $month, $baseSalary, $config);
+        // من يقبض على حضوره لا يُحسب له يوم الغياب أو الإجازة أصلاً، فلا يُخصم
+        $deductionLeave = $wage ? 0 : $this->calculateLeaveDeduction($userId, $year, $month, $baseSalary, $config);
         $deductionMisconduct = $overrideMisconduct ?? (float) ($config['misconduct_deduction_default'] ?? 0);
-        $deductionAbsence = $this->calculateAbsenceDeduction($user, $year, $month, $baseSalary, $config);
+        $deductionAbsence = $wage ? 0 : $this->calculateAbsenceDeduction($user, $year, $month, $baseSalary, $config);
         $deductionOther = $existing ? $this->manualDeductions($existing) : 0;
         // بعد اعتماد HR فقط
         $adjustments = SalaryAdjustmentRequest::where('user_id', $userId)
@@ -255,6 +275,7 @@ class PayrollCalculationService
 
         return [
             'base_salary' => $baseSalary,
+            'pay_basis' => $wage['label'] ?? null,
             'bonuses' => $bonuses,
             'transport_allowance' => $transportAllowance,
             'overtime' => $overtime,
@@ -271,6 +292,32 @@ class PayrollCalculationService
             'net_salary' => $netSalary,
             'breakdown' => $breakdownArray,
             'breakdown_details' => $fullDetails,
+        ];
+    }
+
+    /**
+     * أجر من يقبض باليومية أو بالساعة = الحضور × السعر. نصف اليوم الذي تسجله الموارد البشرية بنصف يومية.
+     *
+     * @return array{amount: float, label: string}
+     */
+    public function attendanceWage(User $user, int $year, int $month): array
+    {
+        $rows = Attendance::where('user_id', $user->id)->inMonth($year, $month)->worked()->get(['id', 'date', 'status', 'check_out', 'total_hours']);
+        $rate = (float) $user->salary;
+        $number = fn (float $n) => rtrim(rtrim(number_format($n, 2), '0'), '.');
+
+        if ($user->pay_type === 'daily') {
+            $days = $rows->sum(fn ($a) => $a->status === 'half_day' ? 0.5 : 1);
+
+            return ['amount' => round($days * $rate, 2), 'label' => "{$number($days)} يوم × {$number($rate)} ج.م"];
+        }
+
+        $hours = $rows->sum('total_hours') / 60; // مخزنة بالدقائق
+        $open = $rows->filter(fn ($a) => ! $a->check_out && $a->date->lt(today()))->count();
+
+        return [
+            'amount' => round($hours * $rate, 2),
+            'label' => "{$number($hours)} ساعة × {$number($rate)} ج.م".($open ? " (لم يُحسب {$open} يوم بلا انصراف)" : ''),
         ];
     }
 

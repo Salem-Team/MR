@@ -14,7 +14,7 @@ export interface ProjectContract {
   links: { contract: string; price_quote: string | null; boq: string | null; client: string | null }
 }
 
-const props = defineProps<{ contract: ProjectContract }>()
+const props = defineProps<{ contract: ProjectContract; /** التكلفة الفعلية، لمن يراها */ actual?: number | null }>()
 
 const money = (value: number | null) => value == null ? '—' : new Intl.NumberFormat('en-US', { maximumFractionDigits: 2 }).format(value)
 const typeLabel = computed(() => ({ cost_plus: 'Cost Plus', boq: 'BOQ', lump_sum: 'Lump Sum' })[props.contract.execution_type!])
@@ -53,6 +53,21 @@ const documents = computed(() => [
           </div>
           <div class="text-h5 ds-number">
             {{ contract.fee_percent != null ? `${contract.fee_percent}%` : '—' }}
+          </div>
+        </VCardText>
+      </VCard>
+    </VCol>
+    <VCol v-if="contract.execution_type === 'cost_plus' && contract.fee_percent != null && actual != null" cols="12" sm="4">
+      <VCard variant="outlined" class="fill-height">
+        <VCardText>
+          <div class="text-body-2 text-medium-emphasis">
+            المستحق على العميل حتى الآن
+          </div>
+          <div class="text-h5 ds-number">
+            {{ money(actual * (1 + contract.fee_percent / 100)) }}
+          </div>
+          <div class="text-body-2 text-medium-emphasis">
+            تكلفة فعلية {{ money(actual) }} + أتعاب {{ money(actual * contract.fee_percent / 100) }}
           </div>
         </VCardText>
       </VCard>

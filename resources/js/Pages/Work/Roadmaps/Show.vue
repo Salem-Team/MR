@@ -888,7 +888,7 @@ definePage({
               <VCol cols="12">
                 <AppTextField
                   v-model="phaseForm.name"
-                  label="اسم المرحلة"
+                  label="اسم المرحلة *"
                   required
                   :error-messages="phaseForm.errors.name"
                 />
@@ -904,7 +904,7 @@ definePage({
               <VCol cols="12">
                 <AppDateTimePicker
                   v-model="phaseForm.target_date"
-                  label="تاريخ الهدف"
+                  label="تاريخ الهدف *"
                   required
                   :error-messages="phaseForm.errors.target_date"
                 />
@@ -949,7 +949,7 @@ definePage({
               <VCol cols="12">
                 <AppTextField
                   v-model="taskForm.name"
-                  label="اسم المهمة"
+                  label="اسم المهمة *"
                   required
                   :error-messages="taskForm.errors.name"
                 />
@@ -997,7 +997,7 @@ definePage({
                     { title: 'عالي', value: 'high' },
                     { title: 'عاجل', value: 'urgent' },
                   ]"
-                  label="الأولوية"
+                  label="الأولوية *"
                   required
                   :error-messages="taskForm.errors.priority"
                 />

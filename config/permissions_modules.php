@@ -73,6 +73,7 @@ return [
         'timesheets.create' => ['Create Timesheets', 'إنشاء سجل وقت'],
         'timesheets.edit' => ['Edit Timesheets', 'تعديل سجلات الوقت'],
         'timesheets.delete' => ['Delete Timesheets', 'حذف سجلات الوقت'],
+        'timesheets.approve' => ['Approve Timesheets', 'اعتماد سجلات الوقت'],
         'timesheets.export' => ['Export Timesheets', 'تصدير سجلات الوقت'],
         /** الخرائط الزمنية: صلاحيات مستقلة عن work.projects.* لتطبيق RBAC دقيق على مستوى الموديول */
         'roadmap.view' => ['View Roadmaps', 'عرض الخرائط الزمنية'],
@@ -96,6 +97,10 @@ return [
             'salary_adjustment.create' => ['Request Salary Adjustment', 'طلب إضافة أو خصم على الراتب'],
             'salary_adjustment.approve' => ['Approve Salary Adjustments', 'اعتماد الإضافات والخصومات'],
             'recruitment.manage' => ['Manage Recruitment', 'إدارة التوظيف'],
+        'training.view' => ['View Training', 'عرض التدريب والدورات'],
+        'training.manage' => ['Manage Training And Approve Nominations', 'إدارة الدورات واعتماد الترشيحات'],
+        'penalties.view' => ['View Penalties', 'عرض العقوبات'],
+        'penalties.manage' => ['Record Penalties And Types', 'تسجيل العقوبات وإدارة أنواعها'],
         'employees.create' => ['Create Employees', 'إنشاء موظفين'],
         'employees.view' => ['View Employees', 'عرض الموظفين'],
         'employees.edit' => ['Edit Employees', 'تعديل الموظفين'],
@@ -373,6 +378,7 @@ return [
         'permissions.manage' => ['Manage Permissions', 'إدارة الصلاحيات'],
         'system.view' => ['View System Settings', 'عرض إعدادات النظام'],
         'system.edit' => ['Edit System Settings', 'تعديل إعدادات النظام'],
+        'trash.restore' => ['Restore Deleted Records', 'سلة المحذوفات والاستعادة منها'],
         'ai_brain.view' => ['View AI ERP Brain', 'عرض ذكاء النظام (AI ERP Brain)'],
     ],
     'users' => [

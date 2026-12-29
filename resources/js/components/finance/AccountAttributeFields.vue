@@ -16,7 +16,7 @@ defineProps<{ form: any }>()
     <AppSelect
       v-model="form.activity_type"
       :items="activityTypeOptions"
-      label="نوع النشاط"
+      label="نوع النشاط *"
       hint="يحدد مكان حركة الحساب في قائمة التدفقات النقدية"
       persistent-hint
       :error-messages="form.errors.activity_type"
@@ -42,7 +42,7 @@ defineProps<{ form: any }>()
     <AppSelect
       v-model="form.cost_center_policy"
       :items="costCenterPolicyOptions"
-      label="مركز التكلفة"
+      label="مركز التكلفة *"
       :error-messages="form.errors.cost_center_policy"
     />
   </VCol>
@@ -53,7 +53,7 @@ defineProps<{ form: any }>()
     <AppSelect
       v-model="form.analysis_type"
       :items="analysisTypeOptions"
-      label="نوع التحليل"
+      label="نوع التحليل *"
       :error-messages="form.errors.analysis_type"
     />
   </VCol>

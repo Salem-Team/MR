@@ -175,6 +175,8 @@ class AttendanceController extends Controller
             return response()->json(['error' => 'Location coordinates required for check-in to appear on map'], 422);
         }
 
+        $this->assertInsideWorkSite($user, $lat, $lng, (float) $request->accuracy);
+
         DB::beginTransaction();
         try {
             $log = AttendanceLog::create([
@@ -227,6 +229,22 @@ class AttendanceController extends Controller
         }
     }
 
+    /** الموظف المحدد له موقع عمل يسجّل من داخل نطاقه فقط؛ وبلا موقع يسجّل من أي مكان. */
+    private function assertInsideWorkSite(User $user, ?float $lat, ?float $lng, float $accuracy): void
+    {
+        $site = $user->work_site_id ? \App\Models\WorkSite::find($user->work_site_id) : null;
+        if (! $site) {
+            return;
+        }
+        if ($lat === null || $lng === null) {
+            throw \Illuminate\Validation\ValidationException::withMessages(['error' => 'لم يتم الحصول على إحداثيات موقعك. اسمح بالموقع ثم أعد المحاولة.']);
+        }
+        if (! $site->covers($lat, $lng, $accuracy)) {
+            $away = number_format($site->distanceTo($lat, $lng));
+            throw \Illuminate\Validation\ValidationException::withMessages(['error' => "أنت خارج نطاق موقع عملك «{$site->name}» (على بعد {$away} متر، والمسموح {$site->radius} متر)."]);
+        }
+    }
+
     /**
      * Check-out endpoint for employees. يُغلق آخر جلسة حضور مفتوحة ويُعيد حساب إجمالي الساعات تلقائياً.
      */
@@ -266,6 +284,8 @@ class AttendanceController extends Controller
             return response()->json(['error' => 'No open check-in session for today'], 422);
         }
 
+        $this->assertInsideWorkSite($user, $lat, $lng, (float) $request->accuracy);
+
         DB::beginTransaction();
         try {
             $openLog->update([
@@ -275,6 +295,7 @@ class AttendanceController extends Controller
                 'check_out_accuracy' => $request->filled('accuracy') ? (int) round((float) $request->accuracy) : null,
                 'notes' => $request->filled('notes') ? ($openLog->notes ? $openLog->notes.' | '.$request->notes : $request->notes) : $openLog->notes,
             ]);
+            $openLog->bookProjectHours();
 
             $attendance = $this->ensureTodayAttendanceRowForSelfService($user, $today);
 
@@ -659,6 +680,9 @@ class AttendanceController extends Controller
             // Auto-calculate attendance fields but don't override manual status
             $attendance->autoCalculate(false);
             $attendance->save();
+            if ($request->filled('check_out')) {
+                AttendanceLog::closeFromAttendance($attendance);
+            }
 
             DB::commit();
 
@@ -883,6 +907,7 @@ class AttendanceController extends Controller
 
                 $attendance->autoCalculate();
                 $attendance->save();
+                AttendanceLog::closeFromAttendance($attendance);
             }
 
             DB::commit();
@@ -1101,6 +1126,9 @@ class AttendanceController extends Controller
                     $attendance->update($updateData);
                     $attendance->autoCalculate();
                     $attendance->save();
+                    if ($attendanceRequest->requested_check_out) {
+                        AttendanceLog::closeFromAttendance($attendance);
+                    }
                 }
             } elseif ($attendanceRequest->request_type === 'missing_entry') {
                 // Create or update attendance (updateOrCreate avoids UNIQUE violation if record exists)

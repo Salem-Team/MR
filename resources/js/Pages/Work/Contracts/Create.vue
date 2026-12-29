@@ -253,7 +253,7 @@ function submit() {
                   <VCol cols="12" md="8">
                     <VTextField
                       v-model="form.subject"
-                      label="موضوع العقد"
+                      label="موضوع العقد *"
                       variant="outlined"
                       class="premium-input"
                       placeholder="مثال: عقد صيانة سنوي"
@@ -336,7 +336,7 @@ function submit() {
                   <VCol cols="12" md="8">
                     <VTextField
                       v-model="form.subject"
-                      label="موضوع العقد"
+                      label="موضوع العقد *"
                       variant="outlined"
                       class="premium-input"
                       placeholder="أدخل عنواناً واضحاً لمحتوى العقد..."
@@ -348,7 +348,7 @@ function submit() {
                     <VSelect
                       v-model="form.party_id"
                       :items="(props.clients || []).map(c => ({ title: c.company || c.name, value: c.id }))"
-                      label="اختر العميل"
+                      label="اختر العميل *"
                       variant="outlined"
                       class="premium-input"
                       clearable
@@ -359,7 +359,7 @@ function submit() {
                     <VSelect
                       v-model="form.party_id"
                       :items="(props.users || []).map(u => ({ title: u.name, value: u.id }))"
-                      label="اختر الموظف"
+                      label="اختر الموظف *"
                       variant="outlined"
                       class="premium-input"
                       clearable
@@ -374,7 +374,7 @@ function submit() {
                   <VCol v-else-if="form.party_type === 'other'" cols="12" md="4">
                     <VTextField
                       v-model="form.party_name"
-                      label="اسم الطرف الخارجي"
+                      label="اسم الطرف الخارجي *"
                       variant="outlined"
                       class="premium-input"
                       placeholder="اسم الشخص أو الجهة"
@@ -395,7 +395,7 @@ function submit() {
                     <VSelect
                       v-model="form.execution_type"
                       :items="executionTypeOptions"
-                      label="نوع العقد (Cost Plus / BOQ)"
+                      :label="form.party_type === 'client' ? 'نوع العقد (Cost Plus / BOQ) *' : 'نوع العقد (Cost Plus / BOQ)'"
                       variant="outlined"
                       class="premium-input"
                       :error-messages="form.errors.execution_type"

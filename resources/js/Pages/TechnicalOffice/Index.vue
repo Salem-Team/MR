@@ -11,7 +11,7 @@ import DsEmptyState from '@/components/ds/DsEmptyState.vue'
 import DsTableCard from '@/components/DsTableCard.vue'
 
 const props = defineProps<{
-  requests: Array<{ id: number; name: string; phone: string | null; unit_type: string | null; unit_area: string | null; assigned_at: string | null; materials_count: number; shortage_count: number }>
+  requests: Array<{ id: number; name: string; phone: string | null; unit_type: string | null; unit_area: string | null; assigned_at: string | null; holder?: string | null; materials_count: number; shortage_count: number }>
   q: string
   eligible: Array<{ id: number; name: string }>
   stockItems: StockOption[]
@@ -94,7 +94,7 @@ const save = () => once(done => router.post('/technical-office', form.value, { .
         </thead>
         <tbody>
           <tr v-for="r in rows" :key="r.id">
-            <td class="font-weight-medium">{{ r.name }}</td>
+            <td class="font-weight-medium">{{ r.name }}<div v-if="r.holder" class="text-caption text-medium-emphasis">{{ r.holder }}</div></td>
             <td><span dir="ltr">{{ r.phone || '—' }}</span></td>
             <td>{{ [r.unit_type, r.unit_area].filter(Boolean).join(' · ') || '—' }}</td>
             <td class="text-no-wrap">{{ r.assigned_at || '—' }}</td>
@@ -138,11 +138,11 @@ const save = () => once(done => router.post('/technical-office', form.value, { .
     <VDialog v-model="dialog" max-width="520">
       <VCard title="إضافة طلب دراسة">
         <VCardText class="d-flex flex-column gap-3">
-          <VSelect v-model="form.client_id" label="العميل" :items="eligible" item-title="name" item-value="id" no-data-text="لا يوجد" :error-messages="errors.client_id || errors.materials" />
+          <VSelect v-model="form.client_id" label="العميل *" :items="eligible" item-title="name" item-value="id" no-data-text="لا يوجد" :error-messages="errors.client_id || errors.materials" />
           <MaterialPicker v-model:warehouse-id="form.warehouse_id" :options="stockItems" :warehouses="warehouses" :warehouse-error="errors.warehouse_id" :name="form.name" :unit="form.unit" :error="errors.name" @select="pickStock" />
           <div class="d-flex gap-3">
-            <VTextField v-model="form.unit" label="الوحدة" :error-messages="errors.unit" />
-            <VTextField v-model="form.quantity" type="number" label="الكمية المطلوبة" :error-messages="errors.quantity" />
+            <VTextField v-model="form.unit" label="الوحدة *" :error-messages="errors.unit" />
+            <VTextField v-model="form.quantity" type="number" label="الكمية المطلوبة *" :error-messages="errors.quantity" />
           </div>
         </VCardText>
         <VCardActions>

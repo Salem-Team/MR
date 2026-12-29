@@ -20,11 +20,7 @@ class TimesheetController extends Controller
         $this->authorize('work.timesheets.view');
         $user = auth()->user();
 
-        $query = Timesheet::with(['user', 'project', 'task']);
-
-        if (! $user->isSuperAdminOrAdmin()) {
-            $query->where('user_id', $user->id);
-        }
+        $query = Timesheet::with(['user', 'project', 'task'])->visibleTo($user);
 
         if ($request->has('status') && $request->get('status') !== '') {
             $query->where('status', $request->get('status'));
@@ -33,10 +29,10 @@ class TimesheetController extends Controller
         $timesheets = $query->latest('date')->paginate($this->perPage($request, 15))->withQueryString();
 
         $stats = [
-            'total' => Timesheet::when(! $user->isSuperAdminOrAdmin(), fn ($q) => $q->where('user_id', $user->id))->count(),
-            'pending' => Timesheet::when(! $user->isSuperAdminOrAdmin(), fn ($q) => $q->where('user_id', $user->id))->where('status', 'pending')->count(),
-            'approved' => Timesheet::when(! $user->isSuperAdminOrAdmin(), fn ($q) => $q->where('user_id', $user->id))->where('status', 'approved')->count(),
-            'delayed' => Timesheet::when(! $user->isSuperAdminOrAdmin(), fn ($q) => $q->where('user_id', $user->id))->where('is_delayed', true)->count(),
+            'total' => Timesheet::visibleTo($user)->count(),
+            'pending' => Timesheet::visibleTo($user)->where('status', 'pending')->count(),
+            'approved' => Timesheet::visibleTo($user)->where('status', 'approved')->count(),
+            'delayed' => Timesheet::visibleTo($user)->where('is_delayed', true)->count(),
         ];
 
         return Inertia::render('Work/Timesheets/Index', [
@@ -72,7 +68,7 @@ class TimesheetController extends Controller
         $projects = Project::select('id', 'name', 'code')->get();
         $tasks = Task::select('id', 'name', 'project_id')->get();
         $users = User::select('id', 'name', 'email')->orderBy('name')->get();
-        $canAssign = $user->isSuperAdminOrAdmin();
+        $canAssign = $this->canAssign($user);
 
         return Inertia::render('Work/Timesheets/Create', [
             'projects' => $projects,
@@ -86,7 +82,7 @@ class TimesheetController extends Controller
     {
         $this->authorize('work.timesheets.create');
         $user = auth()->user();
-        $canAssign = $user->isSuperAdminOrAdmin();
+        $canAssign = $this->canAssign($user);
 
         $validated = $request->validateForm([
             'user_id' => $canAssign ? 'nullable|exists:users,id' : 'nullable',
@@ -94,18 +90,19 @@ class TimesheetController extends Controller
             'task_id' => 'nullable|exists:tasks,id',
             'date' => 'required|date',
             'due_date' => 'nullable|date',
-            'start_time' => 'required',
+            'start_time' => 'nullable|required_with:end_time|required_without:hours',
             'end_time' => 'nullable',
-            'hours' => 'nullable|numeric|min:0',
+            'hours' => 'nullable|required_without:end_time|numeric|min:0|max:24',
             'description' => 'nullable|string',
             'progress_percentage' => 'nullable|integer|min:0|max:100',
-            'status' => 'required|in:draft,pending,approved,rejected',
+            'status' => 'required|in:draft,pending',
             'is_delayed' => 'nullable|boolean',
             'delay_notes' => 'nullable|string|max:1000',
         ]);
 
         $validated['user_id'] = ($canAssign && $request->filled('user_id')) ? (int) $request->user_id : $user->id;
         $validated['is_delayed'] = (bool) ($validated['is_delayed'] ?? false);
+        $validated['hours'] ??= 0;
 
         Timesheet::create($validated);
 
@@ -117,6 +114,7 @@ class TimesheetController extends Controller
     public function show(Timesheet $timesheet): InertiaResponse
     {
         $this->authorize('work.timesheets.view');
+        $this->ensureVisible($timesheet);
         $timesheet->load(['user', 'project', 'task', 'approver']);
 
         return Inertia::render('Work/Timesheets/Show', [
@@ -127,8 +125,8 @@ class TimesheetController extends Controller
                 'task' => $timesheet->task ? ['id' => $timesheet->task->id, 'name' => $timesheet->task->name] : null,
                 'date' => $timesheet->date,
                 'due_date' => $timesheet->due_date,
-                'start_time' => $timesheet->start_time,
-                'end_time' => $timesheet->end_time,
+                'start_time' => $timesheet->start_time?->format('H:i'),
+                'end_time' => $timesheet->end_time?->format('H:i'),
                 'hours' => $timesheet->hours,
                 'description' => $timesheet->description,
                 'progress_percentage' => $timesheet->progress_percentage,
@@ -140,17 +138,19 @@ class TimesheetController extends Controller
                 'created_at' => $timesheet->created_at,
                 'updated_at' => $timesheet->updated_at,
             ],
+            'canApprove' => $timesheet->status === 'pending' && $timesheet->canBeApprovedBy(auth()->user()),
         ]);
     }
 
     public function edit(Timesheet $timesheet): InertiaResponse
     {
         $this->authorize('work.timesheets.edit');
+        $this->ensureVisible($timesheet);
         $user = auth()->user();
         $projects = Project::select('id', 'name', 'code')->get();
         $tasks = Task::select('id', 'name', 'project_id')->get();
         $users = User::select('id', 'name', 'email')->orderBy('name')->get();
-        $canAssign = $user->isSuperAdminOrAdmin();
+        $canAssign = $this->canAssign($user);
 
         return Inertia::render('Work/Timesheets/Edit', [
             'timesheet' => [
@@ -160,8 +160,8 @@ class TimesheetController extends Controller
                 'task_id' => $timesheet->task_id,
                 'date' => $timesheet->date,
                 'due_date' => $timesheet->due_date,
-                'start_time' => $timesheet->start_time,
-                'end_time' => $timesheet->end_time,
+                'start_time' => $timesheet->start_time?->format('H:i'),
+                'end_time' => $timesheet->end_time?->format('H:i'),
                 'hours' => $timesheet->hours,
                 'description' => $timesheet->description,
                 'progress_percentage' => $timesheet->progress_percentage,
@@ -179,8 +179,9 @@ class TimesheetController extends Controller
     public function update(Request $request, Timesheet $timesheet): RedirectResponse
     {
         $this->authorize('work.timesheets.edit');
+        $this->ensureVisible($timesheet);
         $user = auth()->user();
-        $canAssign = $user->isSuperAdminOrAdmin();
+        $canAssign = $this->canAssign($user);
 
         $validated = $request->validateForm([
             'user_id' => $canAssign ? 'nullable|exists:users,id' : 'nullable',
@@ -188,12 +189,12 @@ class TimesheetController extends Controller
             'task_id' => 'nullable|exists:tasks,id',
             'date' => 'required|date',
             'due_date' => 'nullable|date',
-            'start_time' => 'required',
+            'start_time' => 'nullable|required_with:end_time|required_without:hours',
             'end_time' => 'nullable',
-            'hours' => 'nullable|numeric|min:0',
+            'hours' => 'nullable|required_without:end_time|numeric|min:0|max:24',
             'description' => 'nullable|string',
             'progress_percentage' => 'nullable|integer|min:0|max:100',
-            'status' => 'required|in:draft,pending,approved,rejected',
+            'status' => 'required|in:draft,pending',
             'is_delayed' => 'nullable|boolean',
             'delay_notes' => 'nullable|string|max:1000',
         ]);
@@ -206,8 +207,13 @@ class TimesheetController extends Controller
             unset($validated['user_id']);
         }
         $validated['is_delayed'] = (bool) ($validated['is_delayed'] ?? false);
+        $validated['hours'] ??= 0;
 
-        $timesheet->update($validated);
+        if ($error = $this->lockedError($timesheet)) {
+            return back()->with('error', $error);
+        }
+        // أي تعديل يعيد السجل للاعتماد
+        $timesheet->update($validated + ['approved_by' => null, 'approved_at' => null]);
 
         return redirect()
             ->route('work.timesheet.show', $timesheet)
@@ -217,6 +223,10 @@ class TimesheetController extends Controller
     public function destroy(Timesheet $timesheet): RedirectResponse
     {
         $this->authorize('work.timesheets.delete');
+        $this->ensureVisible($timesheet);
+        if ($error = $this->lockedError($timesheet)) {
+            return back()->with('error', $error);
+        }
         $timesheet->delete();
 
         return redirect()
@@ -226,6 +236,13 @@ class TimesheetController extends Controller
 
     public function approve(Timesheet $timesheet): RedirectResponse
     {
+        abort_unless($timesheet->canBeApprovedBy(auth()->user()), 403);
+        if ($timesheet->status !== 'pending') {
+            return back()->with('error', 'تم البت في السجل');
+        }
+        if (Timesheet::payrollClosed($timesheet->user_id, $timesheet->date)) {
+            return back()->with('error', self::PAID);
+        }
         $timesheet->update([
             'status' => 'approved',
             'approved_by' => auth()->id(),
@@ -237,10 +254,32 @@ class TimesheetController extends Controller
 
     public function reject(Timesheet $timesheet): RedirectResponse
     {
+        abort_unless($timesheet->canBeApprovedBy(auth()->user()), 403);
+        if ($timesheet->status !== 'pending') {
+            return back()->with('error', 'تم البت في السجل');
+        }
         $timesheet->update([
             'status' => 'rejected',
         ]);
 
         return redirect()->back()->with('success', 'تم رفض سجل الوقت');
+    }
+
+    private const PAID = 'راتب هذا الشهر مصروف وقيده موزع على المشاريع، فلا يمكن تغيير ساعاته المعتمدة';
+
+    private function lockedError(Timesheet $timesheet): ?string
+    {
+        return $timesheet->status === 'approved' && Timesheet::payrollClosed($timesheet->user_id, $timesheet->date) ? self::PAID : null;
+    }
+
+    private function ensureVisible(Timesheet $timesheet): void
+    {
+        abort_unless(Timesheet::visibleTo(auth()->user())->whereKey($timesheet->id)->exists(), 403);
+    }
+
+    /** يسجل ساعات غيره: المدير وصاحب صلاحية الاعتماد. */
+    private function canAssign(User $user): bool
+    {
+        return $user->isSuperAdminOrAdmin() || $user->hasPermission('work.timesheets.approve');
     }
 }

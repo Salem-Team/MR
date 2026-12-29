@@ -103,7 +103,7 @@ function submit() {
                 <VCol cols="12" md="8">
                   <VTextField
                     v-model="form.name"
-                    label="اسم المهمة"
+                    label="اسم المهمة *"
                     variant="outlined"
                     class="premium-input"
                     placeholder="أدخل عنواناً واضحاً للمهمة..."
@@ -116,7 +116,7 @@ function submit() {
                   <VAutocomplete
                     v-model="form.project_id"
                     :items="projects.map(p => ({ title: `${p.name} (${p.code})`, value: p.id }))"
-                    label="المشروع المرتبط"
+                    label="المشروع المرتبط *"
                     variant="outlined"
                     class="premium-input"
                     required
@@ -194,7 +194,7 @@ function submit() {
                   <VSelect
                     v-model="form.priority"
                     :items="priorityOptions"
-                    label="تغيير الأولوية"
+                    label="تغيير الأولوية *"
                     variant="outlined"
                     class="premium-input"
                     required
@@ -206,7 +206,7 @@ function submit() {
                   <VSelect
                     v-model="form.status"
                     :items="statusOptions"
-                    label="تحديث الحالة"
+                    label="تحديث الحالة *"
                     variant="outlined"
                     class="premium-input"
                     required

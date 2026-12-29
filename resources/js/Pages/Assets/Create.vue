@@ -126,7 +126,7 @@ function submit() {
         <AppSelect
           v-model="form.inventory_item_id"
           :items="inventoryItemOptions"
-          label="عنصر المخزون"
+          label="عنصر المخزون *"
           required
           :error-messages="form.errors.inventory_item_id"
         />
@@ -147,7 +147,7 @@ function submit() {
         <AppSelect
           v-model="form.condition"
           :items="conditionOptions"
-          label="الحالة"
+          label="الحالة *"
           required
           :error-messages="form.errors.condition"
         />
@@ -251,7 +251,7 @@ function submit() {
       <VCol cols="12" md="6">
         <AppTextField
           v-model="newInventoryItemForm.name"
-          label="اسم العنصر"
+          label="اسم العنصر *"
           placeholder="مثال: سيارة تويوتا"
           required
           :error-messages="newInventoryItemForm.errors.name"
@@ -261,7 +261,7 @@ function submit() {
       <VCol cols="12" md="6">
         <AppTextField
           v-model="newInventoryItemForm.category"
-          label="الفئة"
+          label="الفئة *"
           required
           readonly
           hint="سيتم تعيين الفئة كـ 'سيارة' تلقائياً"
@@ -292,7 +292,7 @@ function submit() {
       <VCol cols="12" :md="canSeePrice !== false ? 6 : 12">
         <AppTextField
           v-model.number="newInventoryItemForm.quantity"
-          label="الكمية"
+          label="الكمية *"
           type="number"
           min="1"
           required

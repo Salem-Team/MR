@@ -5,6 +5,7 @@ namespace App\Services\Work;
 use App\Models\ClientActivity;
 use App\Models\Contract;
 use App\Models\Project;
+use App\Models\ProjectBoq;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
@@ -51,6 +52,12 @@ class ProjectFromContractService
             $locked->project_id = $project->id;
             $locked->saveQuietly();
             $locked->invoices()->whereNull('project_id')->update(['project_id' => $project->id]);
+
+            // المقايسة المسعّرة تنزل على المشروع فور فتحه. عميل بأكثر من مشروع: مقايسته واحدة ولا نعرف لأيهما، فتُجمَّد يدوياً
+            $boq = $project->client?->boq()->with('items')->first();
+            if ($boq && $boq->totals()['subtotal'] > 0 && Project::query()->where('client_id', $project->client_id)->count() === 1) {
+                ProjectBoq::freezeFor($project, $actorId);
+            }
 
             ClientActivity::log(
                 $locked->client_id,

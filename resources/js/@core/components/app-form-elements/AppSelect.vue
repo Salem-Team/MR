@@ -4,6 +4,7 @@ import { useStableFormElementId } from '@core/utils/useStableFormElementId'
 import { useSearchableSelectField } from '@core/composables/useSearchableSelectField'
 import FormFieldInlineErrors from '@/components/FormFieldInlineErrors.vue'
 import { normalizeFieldErrorMessages } from '@/utils/formFieldErrors'
+import { RequiredLabel } from '@/utils/requiredStar'
 
 defineOptions({
   name: 'AppSelect',
@@ -47,7 +48,7 @@ const bindAttrs = computed(() => ({
       v-if="label"
       :id="labelId"
       class="mb-1 text-body-2 lh-15 d-block"
-    >{{ label }}</label>
+    ><RequiredLabel :text="label" /></label>
 
     <VAutocomplete
       v-if="isSearchable"

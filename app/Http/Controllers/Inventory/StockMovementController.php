@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Inventory;
 
 use App\Http\Controllers\Controller;
 use App\Models\Client;
+use App\Models\Finance\CostCenter;
 use App\Models\InventoryItem;
 use App\Models\Project;
 use App\Models\StockMovement;
@@ -110,6 +111,8 @@ class StockMovementController extends Controller
             'projectWarehouses' => Warehouse::active()->whereNotNull('project_id')->with('project:id,client_id')->get()
                 ->filter->project
                 ->map(fn (Warehouse $w) => ['id' => $w->id, 'project_id' => $w->project_id, 'client_id' => $w->project->client_id])->values(),
+            // مراكز المشاريع تأتي من اختيار المشروع نفسه
+            'costCenters' => CostCenter::options()->whereNull('project_id')->values(),
             'typeLabels' => StockMovement::typeLabels(),
         ]);
     }
@@ -148,6 +151,7 @@ class StockMovementController extends Controller
             'project_id' => 'nullable|integer',
             'notes' => 'nullable|string',
             'cost_center' => 'nullable|string|max:150',
+            'cost_center_id' => ['nullable', 'integer', CostCenter::existsRule()],
             'supplier_id' => ['nullable', 'required_with:unit_price', 'integer', fn ($a, $v, $fail) => Supplier::whereKey($v)->exists() ?: $fail('المورد غير موجود.')],
             'unit_price' => 'nullable|required_with:supplier_id|numeric|min:0.01',
         ];
@@ -214,6 +218,15 @@ class StockMovementController extends Controller
             }
         }
 
+        // استيراد Excel يكتب اسم المركز أو كوده؛ غير المطابق يبقى بياناً على الحركة فقط
+        $text = trim((string) ($validated['cost_center'] ?? ''));
+        $center = match (true) {
+            $validated['type'] !== 'out' || (bool) $projectId => null,
+            ! empty($validated['cost_center_id']) => CostCenter::find($validated['cost_center_id']),
+            $text !== '' => CostCenter::where('is_active', true)->where(fn ($q) => $q->where('code', $text)->orWhere('name', $text))->first(),
+            default => null,
+        };
+
         try {
             if ($validated['type'] === 'in') {
                 $movement = $this->warehouseService->addStock($item, (int) $validated['quantity'], $warehouseId, $notes);
@@ -230,13 +243,13 @@ class StockMovementController extends Controller
                     app(\App\Services\Finance\InventoryPostingService::class)->postAdjustment($movement, $item);
                 }
             } elseif ($validated['type'] === 'out') {
-                $movement = $this->warehouseService->removeStock($item, (int) $validated['quantity'], $warehouseId, $notes, $validated['client_id'] ?? null, $projectId);
+                $movement = $this->warehouseService->removeStock($item, (int) $validated['quantity'], $warehouseId, $notes, $validated['client_id'] ?? null, $projectId, $center?->id);
             } else {
                 $movement = $this->warehouseService->adjustStock($item, (int) $validated['quantity'], $warehouseId, $notes);
                 app(\App\Services\Finance\InventoryPostingService::class)->postAdjustment($movement, $item);
             }
-            if (filled($validated['cost_center'] ?? null)) {
-                $movement->update(['cost_center' => trim($validated['cost_center'])]);
+            if ($label = $center?->name ?? $text) {
+                $movement->update(['cost_center' => $label]);
             }
         } catch (\InvalidArgumentException $e) {
             throw ValidationException::withMessages(['quantity' => $e->getMessage()]);

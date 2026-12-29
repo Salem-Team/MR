@@ -381,7 +381,7 @@ class CustodyController extends Controller
 
             return Inertia::render('Custodies/Show', [
                 'custody' => $custody,
-                'costCenters' => CostCenter::options(),
+                'costCenters' => CostCenter::options([$custody->cost_center_id, ...$custody->expenses->pluck('cost_center_id')]),
                 'accounts' => \App\Models\Finance\ChartOfAccount::where('account_type', 'expenses')->active()
                     ->orderBy('account_code')->get(['id', 'account_code', 'account_name']),
                 'analyses' => \App\Models\Finance\AccountAnalysis::options(),
@@ -989,6 +989,7 @@ class CustodyController extends Controller
             'type' => 'required|in:fees,expenses',
             'account_id' => ['nullable', 'integer', \App\Models\Finance\ChartOfAccount::existsActiveInFinanceContextRule()],
             'analysis_id' => ['nullable', 'integer', \App\Models\Finance\AccountAnalysis::ruleFor($request->input('account_id'))],
+            'cost_center_id' => ['nullable', 'integer', CostCenter::existsRule()],
             'expense_category' => 'required|in:fees,transportation,other',
             'amount' => 'required|numeric|min:0.01',
             'description' => 'required|string|max:1000',

@@ -454,8 +454,7 @@ class InventoryController extends Controller
      */
     public function destroy(InventoryItem $inventory): \Illuminate\Http\RedirectResponse
     {
-        $inventory->deleteImageIfUnshared();
-
+        // الصورة تبقى لأن الصنف يُستعاد من سلة المحذوفات
         $inventory->delete();
 
         return redirect()->route('inventory.items.index')

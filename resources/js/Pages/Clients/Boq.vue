@@ -134,7 +134,7 @@ function doGuide() {
           <VRow dense>
             <VCol cols="12" sm="3"><VTextField v-model="header.number" label="رقم المقايسة" :readonly="!canEdit" :error-messages="header.errors.number" /></VCol>
             <VCol cols="12" sm="3"><VTextField v-model="header.issued_at" type="date" label="التاريخ" :readonly="!canEdit" :error-messages="header.errors.issued_at" /></VCol>
-            <VCol cols="12" sm="3"><VSelect v-model="header.status" label="الحالة" :items="[{ title: 'مبدئية', value: 'draft' }, { title: 'نهائية', value: 'issued' }]" :readonly="!canEdit" /></VCol>
+            <VCol cols="12" sm="3"><VSelect v-model="header.status" label="الحالة *" :items="[{ title: 'مبدئية', value: 'draft' }, { title: 'نهائية', value: 'issued' }]" :readonly="!canEdit" /></VCol>
             <VCol cols="12" sm="3"><VTextField v-model.number="header.supervision_pct" type="number" min="0" label="نسبة الإشراف %" :readonly="!canEdit" /></VCol>
             <VCol cols="12" sm="6"><VTextField v-model="header.work_type" label="نوع العمل" :readonly="!canEdit" /></VCol>
             <VCol cols="12" sm="6"><VTextField v-model="header.project_name" label="اسم المشروع" :readonly="!canEdit" /></VCol>
@@ -146,14 +146,14 @@ function doGuide() {
         <VCard v-for="(g, gi) in groups" :key="gi" class="pa-4 mb-4">
           <div class="d-flex align-center ga-2 mb-3">
             <span class="text-h6 font-weight-bold text-primary">{{ gi + 1 }}.</span>
-            <VTextField v-model="g.name" list="boq-trades" density="compact" hide-details label="اسم المجموعة" :readonly="!canEdit" :error="!!Object.keys(header.errors).length && !g.name" />
+            <VTextField v-model="g.name" list="boq-trades" density="compact" hide-details label="اسم المجموعة *" :readonly="!canEdit" :error="!!Object.keys(header.errors).length && !g.name" />
             <VBtn v-if="canEdit" icon="tabler-trash" variant="text" color="error" size="small" aria-label="حذف المجموعة" @click="removeGroup(gi)" />
           </div>
           <div class="overflow-x-auto">
             <table class="w-100" style="min-width: 720px">
               <thead>
                 <tr class="text-body-2 text-medium-emphasis">
-                  <th v-for="c in visCols" :key="c.key" class="text-start pa-1">{{ c.label }}</th><th />
+                  <th v-for="c in visCols" :key="c.key" class="text-start pa-1">{{ c.label }} <span v-if="['description', 'unit', 'qty', 'rate'].includes(c.key)" class="required-star">*</span></th><th />
                 </tr>
               </thead>
               <tbody>
@@ -187,11 +187,11 @@ function doGuide() {
           <div class="text-h6 font-weight-bold text-primary mb-4">ملخص المقايسة</div>
           <div class="sum-row"><span class="text-medium-emphasis">إجمالي البنود</span><b class="text-no-wrap">{{ money(subtotal) }}</b></div>
           <div class="sum-row">
-            <span class="text-medium-emphasis">المصاريف الإدارية</span><b class="text-no-wrap">{{ money(admin) }}</b>
+            <span class="text-medium-emphasis">المصاريف الإدارية <span class="required-star">*</span></span><b class="text-no-wrap">{{ money(admin) }}</b>
             <VTextField v-model.number="header.admin_pct" class="sum-input" type="number" min="0" suffix="%" density="compact" hide-details aria-label="نسبة المصاريف الإدارية" :readonly="!canEdit" />
           </div>
           <div class="sum-row">
-            <span class="text-medium-emphasis">ضريبة القيمة المضافة</span><b class="text-no-wrap">{{ money(vat) }}</b>
+            <span class="text-medium-emphasis">ضريبة القيمة المضافة <span class="required-star">*</span></span><b class="text-no-wrap">{{ money(vat) }}</b>
             <VTextField v-model.number="header.vat_pct" class="sum-input" type="number" min="0" suffix="%" density="compact" hide-details aria-label="نسبة الضريبة" :readonly="!canEdit" />
           </div>
           <div class="sum-row">
@@ -239,7 +239,7 @@ function doGuide() {
         <VCardText>
           <VAlert v-if="mgrError" type="error" variant="tonal" density="compact" class="mb-3">{{ mgrError }}</VAlert>
           <div v-for="(c, i) in mgrCols" :key="c.key" class="d-flex align-center ga-2 mb-2">
-            <VTextField v-model="c.label" density="compact" hide-details label="اسم العمود" :readonly="c.system ? !mgrPerms.edit : !(mgrPerms.edit || (mgrPerms.add && !colDefs[mgrScope!].some((o) => o.key === c.key)))" />
+            <VTextField v-model="c.label" density="compact" hide-details label="اسم العمود *" :readonly="c.system ? !mgrPerms.edit : !(mgrPerms.edit || (mgrPerms.add && !colDefs[mgrScope!].some((o) => o.key === c.key)))" />
             <VSelect v-if="!c.system && !colDefs[mgrScope!].some((o) => o.key === c.key)" v-model="c.type" density="compact" hide-details style="max-width: 130px" :items="[{ title: 'نص', value: 'text' }, { title: 'رقم', value: 'number' }, { title: 'مبلغ', value: 'money' }, { title: 'تاريخ', value: 'date' }]" />
             <VCheckbox v-model="c.visible" hide-details density="compact" label="إظهار" :disabled="!mgrPerms.edit" style="flex: none" />
             <VBtn icon="tabler-arrow-up" variant="text" size="x-small" :disabled="!mgrPerms.edit || i === 0" aria-label="أعلى" @click="mgrMove(i, -1)" />

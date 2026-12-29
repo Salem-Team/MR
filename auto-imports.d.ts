@@ -22,6 +22,7 @@ declare global {
   const ROADMAP_DEADLINE_MISSED_MUTE_KEY: typeof import('./resources/js/utils/notificationPreferences')['ROADMAP_DEADLINE_MISSED_MUTE_KEY']
   const ROADMAP_PHASE_COMPLETED_MUTE_KEY: typeof import('./resources/js/utils/notificationPreferences')['ROADMAP_PHASE_COMPLETED_MUTE_KEY']
   const ROADMAP_TASK_COMPLETED_MUTE_KEY: typeof import('./resources/js/utils/notificationPreferences')['ROADMAP_TASK_COMPLETED_MUTE_KEY']
+  const RequiredLabel: typeof import('./resources/js/utils/requiredStar')['RequiredLabel']
   const SIDEBAR_ICON_SIZE: typeof import('./resources/js/utils/nav-icon')['SIDEBAR_ICON_SIZE']
   const SUPERADMIN_EMAIL_FALLBACK: typeof import('./resources/js/utils/permissionShared')['SUPERADMIN_EMAIL_FALLBACK']
   const XSRF_COOKIE_NAME: typeof import('./resources/js/utils/xsrfHeaders')['XSRF_COOKIE_NAME']
@@ -142,6 +143,7 @@ declare global {
   const hasDisallowedArticleTags: typeof import('./resources/js/utils/articleContentPlain')['hasDisallowedArticleTags']
   const hasUploadedFile: typeof import('./resources/js/composables/useVisitOptionsWithOptionalFile')['hasUploadedFile']
   const hexToRgb: typeof import('./resources/js/@core/utils/colorConverter')['hexToRgb']
+  const highlightRequiredStars: typeof import('./resources/js/utils/requiredStar')['highlightRequiredStars']
   const hrEmployeeDestroyUrl: typeof import('./resources/js/utils/route')['hrEmployeeDestroyUrl']
   const ignorableWatch: typeof import('@vueuse/core')['ignorableWatch']
   const inAppSoundsEnabled: typeof import('./resources/js/utils/inAppNotificationSound')['inAppSoundsEnabled']
@@ -215,6 +217,10 @@ declare global {
   const parseFinanceReportExportUrl: typeof import('./resources/js/utils/listExport')['parseFinanceReportExportUrl']
   const passwordValidator: typeof import('./resources/js/@core/utils/validators')['passwordValidator']
   const pausableWatch: typeof import('@vueuse/core')['pausableWatch']
+  const payRateLabel: typeof import('./resources/js/utils/payType')['payRateLabel']
+  const payTypeHint: typeof import('./resources/js/utils/payType')['payTypeHint']
+  const payTypeOptions: typeof import('./resources/js/utils/payType')['payTypeOptions']
+  const payUnit: typeof import('./resources/js/utils/payType')['payUnit']
   const plainTextToArticleHtml: typeof import('./resources/js/utils/articleContentPlain')['plainTextToArticleHtml']
   const playCriticalNotificationTone: typeof import('./resources/js/utils/exportFeedbackSound')['playCriticalNotificationTone']
   const playExportErrorSound: typeof import('./resources/js/utils/exportFeedbackSound')['playExportErrorSound']
@@ -257,8 +263,10 @@ declare global {
   const resolveVuetifyTheme: typeof import('./resources/js/@core/utils/vuetify')['resolveVuetifyTheme']
   const resumeNotificationAudio: typeof import('./resources/js/utils/exportFeedbackSound')['resumeNotificationAudio']
   const rgbaToHex: typeof import('./resources/js/@core/utils/colorConverter')['rgbaToHex']
+  const roleAfterDepartment: typeof import('./resources/js/utils/stageRoles')['roleAfterDepartment']
   const roleHasFullUiAccess: typeof import('./resources/js/utils/permissionShared')['roleHasFullUiAccess']
   const roleStringIsSuperAdmin: typeof import('./resources/js/utils/permissionShared')['roleStringIsSuperAdmin']
+  const rolesFor: typeof import('./resources/js/utils/stageRoles')['rolesFor']
   const safeRoute: typeof import('./resources/js/utils/route')['safeRoute']
   const safeRouterOn: typeof import('./resources/js/utils/inertiaRouterSafe')['safeRouterOn']
   const sanitizeBroadcastIcon: typeof import('./resources/js/utils/notificationSanitize')['sanitizeBroadcastIcon']
@@ -583,6 +591,7 @@ declare module 'vue' {
     readonly ROADMAP_DEADLINE_MISSED_MUTE_KEY: UnwrapRef<typeof import('./resources/js/utils/notificationPreferences')['ROADMAP_DEADLINE_MISSED_MUTE_KEY']>
     readonly ROADMAP_PHASE_COMPLETED_MUTE_KEY: UnwrapRef<typeof import('./resources/js/utils/notificationPreferences')['ROADMAP_PHASE_COMPLETED_MUTE_KEY']>
     readonly ROADMAP_TASK_COMPLETED_MUTE_KEY: UnwrapRef<typeof import('./resources/js/utils/notificationPreferences')['ROADMAP_TASK_COMPLETED_MUTE_KEY']>
+    readonly RequiredLabel: UnwrapRef<typeof import('./resources/js/utils/requiredStar')['RequiredLabel']>
     readonly SIDEBAR_ICON_SIZE: UnwrapRef<typeof import('./resources/js/utils/nav-icon')['SIDEBAR_ICON_SIZE']>
     readonly SUPERADMIN_EMAIL_FALLBACK: UnwrapRef<typeof import('./resources/js/utils/permissionShared')['SUPERADMIN_EMAIL_FALLBACK']>
     readonly XSRF_COOKIE_NAME: UnwrapRef<typeof import('./resources/js/utils/xsrfHeaders')['XSRF_COOKIE_NAME']>
@@ -703,6 +712,7 @@ declare module 'vue' {
     readonly hasDisallowedArticleTags: UnwrapRef<typeof import('./resources/js/utils/articleContentPlain')['hasDisallowedArticleTags']>
     readonly hasUploadedFile: UnwrapRef<typeof import('./resources/js/composables/useVisitOptionsWithOptionalFile')['hasUploadedFile']>
     readonly hexToRgb: UnwrapRef<typeof import('./resources/js/@core/utils/colorConverter')['hexToRgb']>
+    readonly highlightRequiredStars: UnwrapRef<typeof import('./resources/js/utils/requiredStar')['highlightRequiredStars']>
     readonly hrEmployeeDestroyUrl: UnwrapRef<typeof import('./resources/js/utils/route')['hrEmployeeDestroyUrl']>
     readonly ignorableWatch: UnwrapRef<typeof import('@vueuse/core')['ignorableWatch']>
     readonly inAppSoundsEnabled: UnwrapRef<typeof import('./resources/js/utils/inAppNotificationSound')['inAppSoundsEnabled']>
@@ -776,6 +786,10 @@ declare module 'vue' {
     readonly parseFinanceReportExportUrl: UnwrapRef<typeof import('./resources/js/utils/listExport')['parseFinanceReportExportUrl']>
     readonly passwordValidator: UnwrapRef<typeof import('./resources/js/@core/utils/validators')['passwordValidator']>
     readonly pausableWatch: UnwrapRef<typeof import('@vueuse/core')['pausableWatch']>
+    readonly payRateLabel: UnwrapRef<typeof import('./resources/js/utils/payType')['payRateLabel']>
+    readonly payTypeHint: UnwrapRef<typeof import('./resources/js/utils/payType')['payTypeHint']>
+    readonly payTypeOptions: UnwrapRef<typeof import('./resources/js/utils/payType')['payTypeOptions']>
+    readonly payUnit: UnwrapRef<typeof import('./resources/js/utils/payType')['payUnit']>
     readonly plainTextToArticleHtml: UnwrapRef<typeof import('./resources/js/utils/articleContentPlain')['plainTextToArticleHtml']>
     readonly playCriticalNotificationTone: UnwrapRef<typeof import('./resources/js/utils/exportFeedbackSound')['playCriticalNotificationTone']>
     readonly playExportErrorSound: UnwrapRef<typeof import('./resources/js/utils/exportFeedbackSound')['playExportErrorSound']>
@@ -818,8 +832,10 @@ declare module 'vue' {
     readonly resolveVuetifyTheme: UnwrapRef<typeof import('./resources/js/@core/utils/vuetify')['resolveVuetifyTheme']>
     readonly resumeNotificationAudio: UnwrapRef<typeof import('./resources/js/utils/exportFeedbackSound')['resumeNotificationAudio']>
     readonly rgbaToHex: UnwrapRef<typeof import('./resources/js/@core/utils/colorConverter')['rgbaToHex']>
+    readonly roleAfterDepartment: UnwrapRef<typeof import('./resources/js/utils/stageRoles')['roleAfterDepartment']>
     readonly roleHasFullUiAccess: UnwrapRef<typeof import('./resources/js/utils/permissionShared')['roleHasFullUiAccess']>
     readonly roleStringIsSuperAdmin: UnwrapRef<typeof import('./resources/js/utils/permissionShared')['roleStringIsSuperAdmin']>
+    readonly rolesFor: UnwrapRef<typeof import('./resources/js/utils/stageRoles')['rolesFor']>
     readonly safeRoute: UnwrapRef<typeof import('./resources/js/utils/route')['safeRoute']>
     readonly safeRouterOn: UnwrapRef<typeof import('./resources/js/utils/inertiaRouterSafe')['safeRouterOn']>
     readonly sanitizeBroadcastIcon: UnwrapRef<typeof import('./resources/js/utils/notificationSanitize')['sanitizeBroadcastIcon']>

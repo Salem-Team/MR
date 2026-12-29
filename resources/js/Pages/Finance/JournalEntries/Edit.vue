@@ -275,7 +275,7 @@ function submit() {
                   <thead>
                     <tr>
                       <th aria-label="الترتيب" />
-                      <th>الحساب *</th>
+                      <th>الحساب <span class="required-star">*</span></th>
                       <th>التحليل (عام › خاص)</th>
                       <th>الوصف</th>
                       <th>مدين</th>

@@ -2453,7 +2453,7 @@ async function toggleQualified(qualified: boolean) {
       <VCard title="تغيير المرحلة">
         <VCardText>
           <VSelect v-model="stageForm.lead_status_id" :items="lead_statuses ?? []" item-title="label" item-value="id" label="المرحلة *" :error-messages="stageForm.errors.lead_status_id" />
-          <AppCombobox v-if="isStageLost" v-model="stageForm.loss_reason" :items="loss_reasons ?? []" label="سبب الخسارة" class="mt-3" :error-messages="stageForm.errors.loss_reason" />
+          <AppCombobox v-if="isStageLost" v-model="stageForm.loss_reason" :items="loss_reasons ?? []" label="سبب الخسارة *" class="mt-3" :error-messages="stageForm.errors.loss_reason" />
         </VCardText>
         <VCardActions>
           <VBtn color="primary" variant="elevated" :loading="stageForm.processing" :disabled="!stageForm.lead_status_id" @click="saveStage">حفظ</VBtn>
@@ -2572,7 +2572,7 @@ async function toggleQualified(qualified: boolean) {
 
             <VFileInput
               :model-value="documentForm.file"
-              label="الملف"
+              label="الملف *"
               placeholder="انقر لاختيار ملف"
               persistent-placeholder
               :accept="uploadAccept"

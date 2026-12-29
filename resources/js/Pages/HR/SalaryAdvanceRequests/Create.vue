@@ -60,7 +60,7 @@ function submit() {
               >
                 <AppTextField
                   v-model.number="form.amount"
-                  label="المبلغ"
+                  label="المبلغ *"
                   type="number"
                   required
                   min="1"
@@ -76,7 +76,7 @@ function submit() {
                 <AppSelect
                   v-model="form.repayment_type"
                   :items="repaymentTypeOptions"
-                  label="نوع السداد"
+                  label="نوع السداد *"
                   required
                   :error-messages="form.errors.repayment_type"
                 />
@@ -89,7 +89,7 @@ function submit() {
               >
                 <AppTextField
                   v-model.number="form.installment_months"
-                  label="عدد الأشهر"
+                  label="عدد الأشهر *"
                   type="number"
                   required
                   min="1"
@@ -118,7 +118,7 @@ function submit() {
               >
                 <AppDateTimePicker
                   v-model="form.expected_repayment_date"
-                  label="تاريخ السداد المتوقع"
+                  label="تاريخ السداد المتوقع *"
                   required
                   :error-messages="form.errors.expected_repayment_date"
                 />
@@ -138,7 +138,7 @@ function submit() {
               <VCol cols="12">
                 <AppTextarea
                   v-model="form.reason"
-                  label="السبب"
+                  label="السبب *"
                   required
                   rows="4"
                   :error-messages="form.errors.reason"

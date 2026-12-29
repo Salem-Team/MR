@@ -4,6 +4,7 @@ import { useStableFormElementId } from '@core/utils/useStableFormElementId'
 import FormFieldInlineErrors from '@/components/FormFieldInlineErrors.vue'
 import { normalizeHtmlDateInputValue } from '@/utils/date'
 import { normalizeFieldErrorMessages } from '@/utils/formFieldErrors'
+import { RequiredLabel } from '@/utils/requiredStar'
 
 defineOptions({
   name: 'AppTextField',
@@ -92,7 +93,7 @@ function onClickAppendInner(event: Event) {
       v-if="label"
       :id="labelId"
       class="app-field-label text-body-2 text-wrap"
-    >{{ label }}</label>
+    ><RequiredLabel :text="label" /></label>
     <VTextField
       v-bind="mergedTextFieldAttrs"
       @click:append-inner="onClickAppendInner"

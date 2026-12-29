@@ -108,19 +108,19 @@ function saveDraft() {
               <AppSelect
                 v-model="form.client_id"
                 :items="clients?.map(c => ({ title: c.name, value: c.id })) || []"
-                label="العميل"
+                label="العميل *"
                 placeholder="اختر العميل"
                 :error-messages="form.errors.client_id"
               />
             </VCol>
             <VCol cols="12" sm="6" md="3">
-              <AppDateTimePicker v-model="form.quote_date" label="تاريخ العرض" :error-messages="form.errors.quote_date" />
+              <AppDateTimePicker v-model="form.quote_date" label="تاريخ العرض *" :error-messages="form.errors.quote_date" />
             </VCol>
             <VCol cols="12" sm="6" md="3">
               <AppDateTimePicker v-model="form.expiry_date" label="صالح حتى" />
             </VCol>
             <VCol cols="12" sm="6">
-              <AppTextField v-model="form.currency" label="العملة" />
+              <AppTextField v-model="form.currency" label="العملة *" />
             </VCol>
             <VCol cols="12" sm="6">
               <AppSelect

@@ -65,8 +65,20 @@ class Project extends Model
         return auth()->user()?->isPortalClient() ? [...parent::getHidden(), 'custom_fields'] : parent::getHidden();
     }
 
+    /** سجل الحالة هو ما يُظهر المشروع كما كان في لوحة التحكم بتاريخ سابق. */
+    private function logStatusChange(?string $from): void
+    {
+        AuditLog::log(self::class, $this->id, 'status_changed', null, ['status' => $from], ['status' => $this->status]);
+    }
+
     protected static function booted(): void
     {
+        static::updated(function (Project $project) {
+            if ($project->wasChanged('status')) {
+                $project->logStatusChange($project->getOriginal('status'));
+            }
+        });
+
         static::saved(function (Project $project) {
             if ($project->wasRecentlyCreated || $project->wasChanged(['name', 'code', 'branch_id'])) {
                 \App\Models\Finance\CostCenter::syncForProject($project);
@@ -343,6 +355,7 @@ class Project extends Model
         // If project is completed but has pending tasks, revert it to in_progress
         if ($this->status === 'completed') {
             $this->updateQuietly(['status' => 'in_progress']);
+            $this->logStatusChange('completed');
         }
     }
 

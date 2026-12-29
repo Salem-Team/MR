@@ -97,7 +97,7 @@ function submit() {
                   <AppSelect
                     v-model="form.type"
                     :items="requestTypeOptions"
-                    label="نوع الإذن"
+                    label="نوع الإذن *"
                     placeholder="اختر نوع الإذن"
                     required
                     :error-messages="form.errors.type"
@@ -108,7 +108,7 @@ function submit() {
                 <VCol cols="12" md="6">
                   <AppTextField
                     v-model="form.title"
-                    label="عنوان الطلب"
+                    label="عنوان الطلب *"
                     placeholder="مثال: إذن خروج مبكر لسبب طارئ"
                     required
                     :error-messages="form.errors.title"
@@ -119,7 +119,7 @@ function submit() {
                 <VCol cols="12">
                   <AppTextarea
                     v-model="form.description"
-                    label="التفاصيل / السبب"
+                    label="التفاصيل / السبب *"
                     placeholder="يرجى كتابة سبب طلب الإذن بالتفصيل..."
                     required
                     rows="4"

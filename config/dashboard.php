@@ -199,8 +199,8 @@ return [
     */
     'use_snapshots' => (bool) env('DASHBOARD_USE_SNAPSHOTS', true),
 
-    /** 0 = no extra TTL (rely on dashboard_cache_version match only) */
-    'snapshot_max_age_seconds' => (int) env('DASHBOARD_SNAPSHOT_MAX_AGE_SECONDS', 0),
+    /** 0 = no extra TTL (rely on dashboard_cache_version match only). المخزون والمتابعات لا ترفع الإصدار، فالعمر الأقصى هو ما يحدّثها */
+    'snapshot_max_age_seconds' => (int) env('DASHBOARD_SNAPSHOT_MAX_AGE_SECONDS', 300),
 
     'invalidate_snapshots_on_feed_push' => (bool) env('DASHBOARD_SNAPSHOT_INVALIDATE_ON_FEED', true),
 

@@ -27,19 +27,19 @@ const itemOptions = (props.items || []).filter(i => i.quantity > 0).map(i => ({
   <FormDialogShell title="تحويل بين مخازن" submit-label="تنفيذ التحويل" :loading="form.processing" @close="router.visit('/inventory/warehouses/transfers')" @submit="form.post('/inventory/warehouses/transfers')">
     <VRow>
       <VCol cols="12" md="6">
-        <AppSelect v-model="form.item_id" :items="itemOptions" label="العنصر" required :error-messages="form.errors.item_id" />
+        <AppSelect v-model="form.item_id" :items="itemOptions" label="العنصر *" required :error-messages="form.errors.item_id" />
       </VCol>
 
       <VCol cols="12" md="6">
-        <AppTextField v-model.number="form.quantity" label="الكمية" type="number" inputmode="numeric" min="1" required :error-messages="form.errors.quantity" />
+        <AppTextField v-model.number="form.quantity" label="الكمية *" type="number" inputmode="numeric" min="1" required :error-messages="form.errors.quantity" />
       </VCol>
 
       <VCol cols="12" md="6">
-        <AppSelect v-model="form.from_warehouse_id" :items="warehouseOptions" label="من مخزن" required :error-messages="form.errors.from_warehouse_id" />
+        <AppSelect v-model="form.from_warehouse_id" :items="warehouseOptions" label="من مخزن *" required :error-messages="form.errors.from_warehouse_id" />
       </VCol>
 
       <VCol cols="12" md="6">
-        <AppSelect v-model="form.to_warehouse_id" :items="warehouseOptions" label="إلى مخزن" required :error-messages="form.errors.to_warehouse_id" />
+        <AppSelect v-model="form.to_warehouse_id" :items="warehouseOptions" label="إلى مخزن *" required :error-messages="form.errors.to_warehouse_id" />
       </VCol>
 
       <VCol cols="12">

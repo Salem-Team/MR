@@ -324,7 +324,7 @@ function submit(onError: (errors: Record<string, string>) => void) {
       <VCol v-if="isLostStage" cols="12">
         <AppCombobox
           v-model="form.loss_reason"
-          label="سبب الخسارة"
+          label="سبب الخسارة *"
           :items="props.crm_options?.loss_reason ?? []"
           placeholder="اختر سببًا أو اكتبه"
           clearable

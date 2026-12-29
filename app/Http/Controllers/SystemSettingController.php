@@ -138,7 +138,7 @@ class SystemSettingController extends Controller
             if (($field['options'] ?? null) === 'workflow_stages') {
                 $field['options'] = array_map(fn (array $s) => $s['name'], array_filter(
                     WorkflowStage::allFor(auth()->user()?->tenant_id),
-                    fn (array $s, string $key) => $s['active'] || $key === $field['default'], // الافتراضية تبقى اختياراً حتى لو حُذفت: من تجاوز مكانها عميل
+                    fn (array $s, string $key) => ($s['active'] && $s['client_id'] === null) || $key === $field['default'], // الافتراضية تبقى اختياراً حتى لو حُذفت: من تجاوز مكانها عميل
                     ARRAY_FILTER_USE_BOTH,
                 ));
             }

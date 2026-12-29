@@ -121,10 +121,10 @@ class Payment extends Model
         });
     }
 
-    /** دفعة رسوم المعاينة أو عرض 3D (يسجلها مسار رحلة العميل بمفتاح ثابت). */
+    /** دفعة رسوم المعاينة أو عرض 3D أو مبلغ مرحلة (يسجلها مسار رحلة العميل بمفتاح ثابت). */
     public function isJourneyFee(): bool
     {
-        return (bool) preg_match('/^(visit-fee|price-3d)-\d+/', (string) $this->idempotency_key);
+        return (bool) preg_match('/^(visit-fee|price-3d|stage-amount)-\d+/', (string) $this->idempotency_key);
     }
 
     private function assertFeeRules(): void
@@ -133,7 +133,7 @@ class Payment extends Model
             return;
         }
         if ($this->isDirty('amount')) {
-            throw ValidationException::withMessages(['amount' => 'لا يمكن تعديل مبلغ رسوم المعاينة أو عرض 3D من هنا. ألغِ الدفعة ثم أكد الاستلام من جديد.']);
+            throw ValidationException::withMessages(['amount' => 'لا يمكن تعديل مبلغ مسجل من رحلة العميل من هنا. ألغِ الدفعة ثم أكد الاستلام من جديد.']);
         }
         if ($this->status === 'completed' && str_contains((string) $this->idempotency_key, ':void:')) {
             throw ValidationException::withMessages(['status' => 'هذه الدفعة أُلغيت وأُعيد فتح تأكيد الاستلام؛ سجّل الاستلام من رحلة العميل بدلاً من إعادة تفعيلها.']);

@@ -58,7 +58,7 @@ function submit() {
             >
               <AppTextField
                 v-model="form.code"
-                label="الكود"
+                :label="center?.project_id ? 'الكود' : 'الكود *'"
                 :disabled="!!center?.project_id"
                 :error-messages="form.errors.code"
               />
@@ -69,7 +69,7 @@ function submit() {
             >
               <AppTextField
                 v-model="form.name"
-                label="الاسم"
+                :label="center?.project_id ? 'الاسم' : 'الاسم *'"
                 :disabled="!!center?.project_id"
                 :error-messages="form.errors.name"
               />

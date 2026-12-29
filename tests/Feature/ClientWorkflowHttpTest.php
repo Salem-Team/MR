@@ -88,11 +88,13 @@ class ClientWorkflowHttpTest extends TestCase
 
         $this->actingAs($sales, 'web');
         $props = $this->get(route('clients.show', $c), $this->headers())->json('props');
-        $this->assertSame(['label', 'department'], array_keys($props['workflow']['next_stage']));
+        $this->assertSame(['label', 'department', 'receiver'], array_keys($props['workflow']['next_stage']));
         $this->assertSame('المكتب الفني', $props['workflow']['next_stage']['department']);
+        $this->assertSame('مدير المكتب الفني', $props['workflow']['next_stage']['receiver']);
         $this->assertNull($props['workflow']['assign_candidates']);
 
-        $this->complete($c, ['stage' => 'booking', 'visit_at' => '2027-02-01 10:00', 'next_user_id' => $engineer->id])->assertRedirect();
+        $this->complete($c, ['stage' => 'booking', 'visit_at' => '2027-02-01 10:00', 'next_user_id' => $engineer->id])->assertRedirect()->assertSessionHas('success', 'تم إنهاء المرحلة وإسناد «معاينة» إلى المكتب الفني');
+        $this->assertSame('الأدمن (لم يُحدَّد مدير لقسم الحسابات)', app(\App\Services\ClientWorkflowService::class)->handover($c, 'price3d')['receiver']);
         $this->assertSame($boss->id, $this->holderOf($c, 'visit'));
         $this->assertDatabaseHas('notifications', ['notifiable_id' => $boss->id]);
     }
@@ -146,7 +148,7 @@ class ClientWorkflowHttpTest extends TestCase
 
         $this->actingAs($this->user('admin'), 'web');
         $this->postJson(route('clients.workflow.stages.store', $c), ['name' => 'مراجعة', 'role' => 'sales', 'department' => 'x'], $this->headers())->assertJsonValidationErrors('department');
-        $this->postJson(route('clients.workflow.stages.store', $c), ['name' => 'مراجعة', 'role' => 'sales', 'department' => 'accounts'], $this->headers())->assertRedirect();
+        $this->postJson(route('clients.workflow.stages.store', $c), ['name' => 'مراجعة', 'role' => 'accountant', 'department' => 'accounts'], $this->headers())->assertRedirect();
         $key = \App\Models\WorkflowStage::where('name', 'مراجعة')->value('key');
 
         $this->assertSame($boss->id, app(\App\Services\ClientWorkflowService::class)->assignee($key, $c)?->id);
@@ -399,5 +401,36 @@ class ClientWorkflowHttpTest extends TestCase
         $steps = $this->actingAs($admin, 'web')->getJson(route('clients.show', $c), $this->headers())->assertOk()->json('props.workflow.steps');
 
         $this->assertSame($role->name_ar ?: $role->name, collect($steps)->firstWhere('key', 'booking')['role_title']);
+    }
+
+    /** دور المكتب الفني لا يفتح صفحة العميل؛ مديره يوزع من صفحة المكتب الفني. */
+    #[Test]
+    public function technical_office_manager_distributes_from_the_technical_office_page(): void
+    {
+        $boss = $this->makeManager($this->user('technical_office'), 'technical_office');
+        $officer = $this->user('technical_office');
+        $accountant = $this->user('accountant');
+        $c = $this->client();
+        $this->open($c, 'materials', $boss);
+        $page = fn () => $this->get("/technical-office/{$c->id}", $this->headers());
+        $reassign = fn (User $to) => $this->postJson(route('clients.workflow.reassign', $c), ['user_id' => $to->id], $this->headers());
+
+        $this->actingAs($boss, 'web');
+        $this->assertContains($officer->id, array_column($page()->assertOk()->json('props.assignCandidates'), 'id'));
+        $reassign($accountant)->assertJsonValidationErrors('to');
+        $reassign($officer)->assertRedirect();
+        $this->assertSame($officer->id, $this->holderOf($c, 'materials'));
+        $page()->assertOk()->assertJsonPath('props.assignee.id', $officer->id)->assertJsonPath('props.canEdit', false);
+        // بعد التوزيع يبقى العميل في قائمة المدير باسم من يمسكه
+        $list = $this->get('/technical-office', $this->headers())->assertOk()->json('props.requests');
+        $this->assertSame([$c->id], array_column($list, 'id'));
+        $this->assertStringContainsString($officer->name, $list[0]['holder']);
+
+        // الموظف نفسه لا يوزع
+        $this->actingAs($officer, 'web');
+        $this->assertNull($page()->assertOk()->json('props.assignCandidates'));
+        $this->assertNull($this->get('/technical-office', $this->headers())->json('props.requests.0.holder'));
+        $reassign($boss)->assertForbidden();
+        $this->assertSame($officer->id, $this->holderOf($c, 'materials'));
     }
 }

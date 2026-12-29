@@ -272,10 +272,10 @@ async function destroy(id: number) {
         </VCol>
         <template v-if="incoming ? !form.client_id : !form.supplier_id">
           <VCol cols="12" md="6">
-            <AppTextField v-model="form.party_name" label="أو اسم طرف آخر" :error-messages="form.errors.party_name" />
+            <AppTextField v-model="form.party_name" label="أو اسم طرف آخر *" :error-messages="form.errors.party_name" />
           </VCol>
           <VCol cols="12" md="6">
-            <AppAutocomplete v-model="form.account_id" :items="accounts.map(a => ({ title: `${a.account_code} - ${a.account_name}`, value: a.id }))" label="الحساب المقابل للطرف الآخر" clearable :error-messages="form.errors.account_id" />
+            <AppAutocomplete v-model="form.account_id" :items="accounts.map(a => ({ title: `${a.account_code} - ${a.account_name}`, value: a.id }))" label="الحساب المقابل للطرف الآخر *" clearable :error-messages="form.errors.account_id" />
           </VCol>
         </template>
         <VCol cols="12">

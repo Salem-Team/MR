@@ -45,7 +45,7 @@ watch(() => form.client_id, () => {
   <FormDialogShell title="تعديل المخزن" submit-label="حفظ" :loading="form.processing" @close="router.visit(`/inventory/warehouses/${props.warehouse!.id}`)" @submit="form.put(`/inventory/warehouses/${props.warehouse!.id}`)">
     <FormSection title="بيانات المخزن">
       <VCol cols="12" md="6">
-        <AppTextField v-model="form.name" label="اسم المخزن" required :error-messages="form.errors.name" />
+        <AppTextField v-model="form.name" label="اسم المخزن *" required :error-messages="form.errors.name" />
       </VCol>
 
       <VCol cols="12" md="6">

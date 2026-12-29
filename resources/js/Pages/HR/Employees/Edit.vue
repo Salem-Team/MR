@@ -4,6 +4,8 @@ import { tenantDeniesPath } from '@/utils/tenantModules'
 
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
+import type { PayType } from '@/utils/payType'
+import { payRateLabel, payTypeHint, payTypeOptions } from '@/utils/payType'
 import FormFeedbackSummary from '@/components/FormFeedbackSummary.vue'
 import EmployeePayrollBlock from '@/Pages/HR/Employees/partials/EmployeePayrollBlock.vue'
 import EmployeeShiftAssignmentBlock from '@/Pages/HR/Employees/partials/EmployeeShiftAssignmentBlock.vue'
@@ -19,6 +21,9 @@ const props = defineProps<{
     designation_id: number | null
     branch_id: number | null
     default_cost_center_id?: number | null
+    work_site_id?: number | null
+    project_cost_basis?: 'hours' | 'days'
+    pay_type?: PayType
     employee_code: string | null
     phone: string | null
     date_of_birth: string | null
@@ -38,6 +43,7 @@ const props = defineProps<{
   designations: Array<{ id: number; name: string; name_ar: string | null }>
   branches: Array<{ id: number; name: string; code?: string }>
   costCenters?: Array<{ id: number; code: string; name: string }>
+  workSites?: { id: number; name: string }[]
   custody_summary?: { total_disbursed: number; custodies_count: number; total_remaining: number }
   roles?: Array<{ id: number; name: string; name_ar: string | null; slug: string }>
   permissions?: Array<{ id: number; name: string; name_ar: string | null; slug: string; module: string }>
@@ -106,6 +112,9 @@ const form = useForm({
   designation_id: props.employee.designation_id,
   branch_id: props.employee.branch_id ?? null as number | null,
   default_cost_center_id: props.employee.default_cost_center_id ?? null as number | null,
+  work_site_id: props.employee.work_site_id ?? null as number | null,
+  project_cost_basis: props.employee.project_cost_basis ?? 'hours',
+  pay_type: (props.employee.pay_type ?? 'monthly') as PayType,
   employee_code: props.employee.employee_code || '',
   phone: props.employee.phone || '',
   date_of_birth: props.employee.date_of_birth || '',
@@ -236,7 +245,7 @@ function submit() {
                 <VCol cols="12" md="6">
                   <VTextField
                     v-model="form.name"
-                    :label="t('hr.employees.fullName')"
+                    :label="`${t('hr.employees.fullName')} *`"
                     variant="outlined"
                     density="comfortable"
                     required
@@ -247,7 +256,7 @@ function submit() {
                 <VCol cols="12" md="6">
                   <VTextField
                     v-model="form.email"
-                    :label="t('Email')"
+                    :label="`${t('Email')} *`"
                     type="email"
                     variant="outlined"
                     density="comfortable"
@@ -273,7 +282,7 @@ function submit() {
                     :items="roleOptions"
                     item-title="title"
                     item-value="value"
-                    :label="t('hr.employees.role')"
+                    :label="`${t('hr.employees.role')} *`"
                     variant="outlined"
                     density="comfortable"
                     required
@@ -362,9 +371,23 @@ function submit() {
                   />
                 </VCol>
                 <VCol v-if="canEditSalary" cols="12" md="6">
+                  <VSelect
+                    v-model="form.pay_type"
+                    :items="payTypeOptions"
+                    label="نظام القبض"
+                    variant="outlined"
+                    density="comfortable"
+                    :hint="payTypeHint(form.pay_type)"
+                    persistent-hint
+                    :error-messages="form.errors.pay_type"
+                    prepend-inner-icon="tabler-calendar-dollar"
+                    @update:model-value="form.salary = form.pay_type === (employee.pay_type ?? 'monthly') ? employee.salary : null"
+                  />
+                </VCol>
+                <VCol v-if="canEditSalary" cols="12" md="6">
                   <VTextField
                     v-model.number="form.salary"
-                    :label="t('hr.employees.basicSalary')"
+                    :label="payRateLabel(form.pay_type) ?? t('hr.employees.basicSalary')"
                     type="number"
                     variant="outlined"
                     density="comfortable"
@@ -448,6 +471,32 @@ function submit() {
                   prepend-inner-icon="tabler-chart-pie"
                   :error-messages="form.errors.default_cost_center_id"
                 />
+                <VSelect
+                  v-if="form.pay_type === 'monthly'"
+                  v-model="form.project_cost_basis"
+                  :items="[{ title: 'بالساعات', value: 'hours' }, { title: 'باليومية', value: 'days' }]"
+                  label="حساب شغله على المشاريع"
+                  :hint="form.project_cost_basis === 'days' ? 'كل يوم حضور في موقع المشروع = يومية كاملة عليه، مهما كانت ساعاته' : 'المشروع يتحمل عدد الساعات التي حضرها فيه'"
+                  persistent-hint
+                  variant="outlined"
+                  density="comfortable"
+                  prepend-inner-icon="tabler-clock-dollar"
+                  :error-messages="form.errors.project_cost_basis"
+                />
+                <VSelect
+                  v-model="form.work_site_id"
+                  :items="workSites ?? []"
+                  item-title="name"
+                  item-value="id"
+                  label="موقع العمل"
+                  hint="الحضور والانصراف من داخل نطاقه فقط. بدون موقع: من أي مكان"
+                  persistent-hint
+                  clearable
+                  variant="outlined"
+                  density="comfortable"
+                  prepend-inner-icon="tabler-map-pin"
+                  :error-messages="form.errors.work_site_id"
+                />
                 <VCard
                   v-if="props.custody_summary && (props.custody_summary.custodies_count > 0 || props.custody_summary.total_disbursed > 0)"
                   variant="tonal"
@@ -488,7 +537,7 @@ function submit() {
                 <VSelect
                   v-model="form.status"
                   :items="statusOptions"
-                  :label="t('hr.employees.status.label')"
+                  :label="`${t('hr.employees.status.label')} *`"
                   variant="outlined"
                   density="comfortable"
                   required

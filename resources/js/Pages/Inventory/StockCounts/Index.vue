@@ -48,8 +48,8 @@ const save = () => form.post('/inventory/counts', { onSuccess: () => { open.valu
 
     <FormDialogShell v-if="open" title="جرد جديد" :loading="form.processing" :max-width="520" @close="open = false" @submit="save">
       <div class="d-flex flex-column gap-3">
-        <VSelect v-model="form.warehouse_id" label="المخزن" :items="warehouses" item-title="name" item-value="id" :error-messages="form.errors.warehouse_id" />
-        <VTextField v-model="form.count_date" type="date" label="تاريخ الجرد" :error-messages="form.errors.count_date" />
+        <VSelect v-model="form.warehouse_id" label="المخزن *" :items="warehouses" item-title="name" item-value="id" :error-messages="form.errors.warehouse_id" />
+        <VTextField v-model="form.count_date" type="date" label="تاريخ الجرد *" :error-messages="form.errors.count_date" />
         <VTextarea v-model="form.notes" label="ملاحظة" rows="2" :error-messages="form.errors.notes" />
       </div>
     </FormDialogShell>

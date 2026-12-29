@@ -1381,6 +1381,13 @@ declare module 'vue-router/auto-routes' {
       Record<never, never>,
       | never
     >,
+    'hrwork-sites-index': RouteRecordInfo<
+      'hrwork-sites-index',
+      '/HR/WorkSites/Index',
+      Record<never, never>,
+      Record<never, never>,
+      | never
+    >,
     'inventory-assets-create': RouteRecordInfo<
       'inventory-assets-create',
       '/Inventory/Assets/Create',
@@ -3235,7 +3242,7 @@ declare module 'vue-router/auto-routes' {
    * @internal
    */
   export interface _RouteFileInfoMap {
-    '../..//resources/js/Pages/pages/apps/email/index.vue': {
+    '../../../../../resources/js/Pages/pages/apps/email/index.vue': {
       routes:
         | 'apps-email-filter'
         | 'apps-email-label'
@@ -4391,6 +4398,12 @@ declare module 'vue-router/auto-routes' {
     'resources/js/Pages/HR/ShortLeaveRequests/Show.vue': {
       routes:
         | 'hrshort-leave-requests-show'
+      views:
+        | never
+    }
+    'resources/js/Pages/HR/WorkSites/Index.vue': {
+      routes:
+        | 'hrwork-sites-index'
       views:
         | never
     }

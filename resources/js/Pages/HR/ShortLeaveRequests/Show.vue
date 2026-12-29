@@ -465,7 +465,7 @@ function submitRejection() {
         </VCardTitle>
         <VCardText class="py-4">
           <p class="text-body-2 mb-4">
-            يرجى توضيح سبب الرفض ليظهر للموظف:
+            يرجى توضيح سبب الرفض ليظهر للموظف: <span class="required-star">*</span>
           </p>
           <AppTextarea
             v-model="rejectionReason"

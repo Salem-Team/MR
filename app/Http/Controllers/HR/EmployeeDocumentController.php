@@ -126,10 +126,7 @@ class EmployeeDocumentController extends Controller
         $this->assertMayAccessEmployee($request, $employee);
         $this->assertDocumentBelongsToEmployee($document, $employee);
 
-        if (Storage::disk(self::STORAGE_DISK)->exists($document->file_path)) {
-            Storage::disk(self::STORAGE_DISK)->delete($document->file_path);
-        }
-
+        // الملف يبقى على القرص لأن المستند يُستعاد من سلة المحذوفات
         $name = $document->name;
         $type = $document->type_label;
         $document->delete();

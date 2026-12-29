@@ -129,13 +129,13 @@ onMounted(() => {
                 <h3 class="section-title mb-1">البيانات الأساسية</h3>
               </VCol>
               <VCol cols="12" md="6">
-                <AppTextField v-model="form.government_entity" label="الجهة الحكومية" />
+                <AppTextField v-model="form.government_entity" label="الجهة الحكومية *" />
               </VCol>
               <VCol cols="12" md="6">
                 <AppTextField v-model="form.invoice_number" label="رقم الفاتورة" />
               </VCol>
               <VCol cols="12" md="3">
-                <AppDateTimePicker v-model="form.invoice_date" label="تاريخ الفاتورة" />
+                <AppDateTimePicker v-model="form.invoice_date" label="تاريخ الفاتورة *" />
               </VCol>
               <VCol cols="12" md="3">
                 <AppDateTimePicker v-model="form.due_date" label="تاريخ الاستحقاق" />
@@ -144,7 +144,7 @@ onMounted(() => {
                 <AppSelect
                   v-model="form.currency"
                   :items="currencyOptions"
-                  label="العملة"
+                  label="العملة *"
                 />
               </VCol>
               <VCol cols="12" md="3">
@@ -173,8 +173,8 @@ onMounted(() => {
                 <thead>
                   <tr>
                     <th>الوصف</th>
-                    <th>الكمية</th>
-                    <th>السعر</th>
+                    <th>الكمية <span class="required-star">*</span></th>
+                    <th>السعر <span class="required-star">*</span></th>
                     <th>المبلغ</th>
                     <th>الإجراءات</th>
                   </tr>

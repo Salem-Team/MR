@@ -385,7 +385,7 @@ const filterChips = computed(() => [
                 </template>
               </div>
               <div class="text-caption text-medium-emphasis mb-2">
-                {{ getRow(row).start_time }}
+                {{ getRow(row).start_time || '—' }}
                 <template v-if="getRow(row).end_time">
                   — {{ getRow(row).end_time }}
                 </template>
@@ -508,7 +508,7 @@ const filterChips = computed(() => [
           <span class="text-body-2">{{ getRow(row).task?.name || '-' }}</span>
         </template>
         <template #item.start_time="{ item: row }">
-          <span class="text-body-2">{{ getRow(row).start_time }}</span>
+          <span class="text-body-2">{{ getRow(row).start_time || '—' }}</span>
         </template>
         <template #item.end_time="{ item: row }">
           <span class="text-body-2">{{ getRow(row).end_time || '-' }}</span>

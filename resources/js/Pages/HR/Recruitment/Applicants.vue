@@ -128,13 +128,13 @@ function submit() {
             <FormFeedbackSummary :inertia-form="form" />
             <VRow>
               <VCol cols="12">
-                <VSelect v-model="form.job_opening_id" :items="openJobs" item-title="title" item-value="id" label="الوظيفة" :error-messages="form.errors.job_opening_id" />
+                <VSelect v-model="form.job_opening_id" :items="openJobs" item-title="title" item-value="id" label="الوظيفة *" :error-messages="form.errors.job_opening_id" />
               </VCol>
               <VCol cols="12" md="6">
-                <VTextField v-model="form.name" label="الاسم" :error-messages="form.errors.name" />
+                <VTextField v-model="form.name" label="الاسم *" :error-messages="form.errors.name" />
               </VCol>
               <VCol cols="12" md="6">
-                <VTextField v-model="form.phone" label="الهاتف" :error-messages="form.errors.phone" />
+                <VTextField v-model="form.phone" label="الهاتف *" :error-messages="form.errors.phone" />
               </VCol>
               <VCol cols="12">
                 <VTextField v-model="form.email" type="email" label="البريد الإلكتروني (اختياري)" :error-messages="form.errors.email" />

@@ -14,6 +14,7 @@ use App\Services\ClientWorkflowService;
 use App\Services\StageFieldsService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
@@ -32,70 +33,66 @@ class WorkflowStageController extends Controller
             ->all();
     }
 
-    /** مرحلة جديدة، أو استعادة محذوفة بمفتاحها. */
+    /** مرحلة جديدة بحقولها لهذا العميل وحده، أو استعادة مرحلة محذوفة عنده. */
     public function store(Request $request, Client $client): RedirectResponse
     {
-        return $this->change($request, $client, ['add'], function (int $tenant) use ($request) {
-            if ($key = $request->input('key')) {
-                $this->row($tenant, (string) $key)->update(['active' => true, 'merged_into' => null]);
-
-                return;
-            }
-            // إضافة باسم مرحلة محذوفة = استعادتها (وإلا يُرفض الاسم كمحجوز أو مكرر)
+        return $this->change($request, $client, ['add'], function (int $tenant, Client $client) use ($request) {
             $name = $request->input('name');
-            $removed = WorkflowStage::query()->where('tenant_id', $tenant)->where('active', false)->get()
-                ->first(fn (WorkflowStage $s) => $name === $s->name || $name === (ClientWorkflowService::LABELS[$s->key] ?? null));
-            if ($removed) {
-                if (! isset(ClientWorkflowService::STAGES[$removed->key])) {
-                    $removed->fill($request->validate(\Illuminate\Support\Arr::only($this->rules($tenant), ['role', 'department']), $this->messages()));
-                }
-                $removed->fill(['active' => true, 'merged_into' => null])->save();
+            // اسم مرحلة أساسية محذوفة = استعادتها (اسمها محجوز)؛ المضافة المحذوفة لا تعود، والاسم يبدأ مرحلة جديدة
+            $key = $request->input('key') ?: collect(WorkflowStage::forClient($client))
+                ->filter(fn (array $s, string $k) => ! $s['active'] && isset(ClientWorkflowService::STAGES[$k]) && in_array($name, [$s['name'], ClientWorkflowService::LABELS[$k]], true))
+                ->keys()->first();
+            if ($key) {
+                abort_unless(isset(WorkflowStage::forClient($client)[$key]), 404);
+                $this->state($client, (string) $key, true);
 
                 return;
             }
-            $data = $request->validate($this->rules($tenant), $this->messages());
-            WorkflowStage::create($data + [
+            $data = $request->validate($this->rules($tenant, null, $client) + $this->fieldRules('sometimes'), $this->messages());
+            $row = WorkflowStage::create(Arr::except($data, 'fields') + [
                 'tenant_id' => $tenant,
+                'client_id' => $client->id,
                 'key' => 'c_'.Str::lower(Str::random(10)),
                 'position' => (int) WorkflowStage::query()->where('tenant_id', $tenant)->max('position') + 1,
+                'config' => ['fields' => $this->buildFields($data['fields'] ?? []), 'conditions' => []],
             ]);
+            // آخر رحلة العميل، لا بعد سابقتها في الترتيب الافتراضي
+            if ($order = $client->stage_overrides['order'] ?? []) {
+                $this->override($client, 'order', [...$order, $row->key]);
+            }
         });
     }
 
-    /** الاسم يخص هذا العميل وحده؛ الأيقونة والدور والقسم لكل العملاء. */
+    /** الاسم والأيقونة يخصان هذا العميل وحده؛ الدور والقسم لمرحلته الخاصة فقط (المشتركة من الإعدادات). */
     public function update(Request $request, Client $client, string $key): RedirectResponse
     {
-        return $this->change($request, $client, ['edit'], function (int $tenant) use ($request, $client, $key) {
-            $row = $this->row($tenant, $key);
-            $rules = $this->rules($tenant, $key);
-            $others = collect(WorkflowStage::forClient($client))->except($key)->pluck('name')->all();
-            $nameRules = [...array_slice($rules['name'], 0, -1), function (string $attribute, mixed $value, \Closure $fail) use ($others) {
-                if (in_array($value, $others, true)) {
-                    $fail('الاسم مستخدم لمرحلة أخرى');
-                }
-            }];
-            $name = $request->validate(['name' => $nameRules], $this->messages())['name'];
-            unset($rules['name']);
-            // دور المرحلة الأساسية وقسمها مرتبطان بها فلا يتغيران
-            if (isset(ClientWorkflowService::STAGES[$key])) {
-                unset($rules['role'], $rules['department']);
-            }
-            $row->update($request->validate($rules, $this->messages()));
+        return $this->change($request, $client, ['edit'], function (int $tenant, Client $client) use ($request, $key) {
+            $row = $this->row($tenant, $key, $client);
+            $rules = $this->rules($tenant, $key, $client);
+            if ($row->client_id) {
+                $row->update($request->validate($rules, $this->messages()));
 
-            $names = $client->stage_overrides['names'] ?? [];
-            unset($names[$key]);
-            if ($name !== $row->name) {
-                $names[$key] = $name;
+                return;
             }
-            $this->override($client, 'names', $names);
+            $data = $request->validate(['name' => $rules['name'], 'icon' => $rules['icon']], $this->messages());
+            foreach (['name' => 'names', 'icon' => 'icons'] as $attribute => $part) {
+                if (! array_key_exists($attribute, $data)) {
+                    continue;
+                }
+                $values = $client->stage_overrides[$part] ?? [];
+                unset($values[$key]);
+                if ($data[$attribute] !== null && $data[$attribute] !== $row->$attribute) {
+                    $values[$key] = $data[$attribute];
+                }
+                $this->override($client, $part, $values);
+            }
         });
     }
 
     /** ترتيب هذا العميل وحده؛ ما وصل إليه لا يتحرك ولا تتقدم قبله مرحلة. */
     public function reorder(Request $request, Client $client): RedirectResponse
     {
-        return $this->change($request, $client, ['edit'], function (int $tenant) use ($request, $client) {
-            $client = Client::query()->withoutGlobalScopes()->lockForUpdate()->findOrFail($client->id);
+        return $this->change($request, $client, ['edit'], function (int $tenant, Client $client) use ($request) {
             $all = WorkflowStage::forClient($client);
             $active = array_keys(array_filter($all, fn (array $s) => $s['active']));
             $keys = $this->orderedKeys($request, $active);
@@ -110,7 +107,17 @@ class WorkflowStageController extends Controller
                 return $all[$k]['active'] ? array_shift($keys) : $k;
             }, array_keys($all));
             // مطابقة الافتراضي = العودة لمتابعته
-            $this->override($client, 'order', $order === array_keys(WorkflowStage::allFor($tenant)) ? [] : $order);
+            $this->override($client, 'order', $order === array_keys(WorkflowStage::defaultFor($client)) ? [] : $order);
+
+            // مرحلة العميل الخاصة تلازم المشتركة التي قبلها: «محتمل» يُحسب من موضعها (ClientService::stagesUpTo)
+            $positions = WorkflowStage::query()->where('tenant_id', $tenant)->whereNull('client_id')->pluck('position', 'key');
+            $at = 0;
+            foreach ($order as $key) {
+                $at = $positions[$key] ?? $at;
+                if ($all[$key]['client_id'] !== null) {
+                    WorkflowStage::query()->where('tenant_id', $tenant)->where('key', $key)->update(['position' => $at]);
+                }
+            }
         });
     }
 
@@ -118,33 +125,47 @@ class WorkflowStageController extends Controller
     public function renameDefault(Request $request, string $key): RedirectResponse
     {
         return $this->changeDefault($request, function (int $tenant) use ($request, $key) {
-            $this->row($tenant, $key)->update($request->validate(['name' => $this->rules($tenant, $key)['name']], $this->messages()));
+            $row = $this->row($tenant, $key);
+            $row->update($request->validate(['name' => $this->rules($tenant, $key, $this->owner($row))['name']], $this->messages()));
         });
     }
 
+    /** حذف أو دمج عند هذا العميل وحده. */
     public function destroy(Request $request, Client $client, string $key): RedirectResponse
     {
         $merge = $request->filled('merge_into');
 
-        return $this->change($request, $client, $merge ? ['delete', 'merge'] : ['delete'], function (int $tenant) use ($request, $key, $merge) {
-            $row = $this->row($tenant, $key);
-            if ($key === 'data') {
-                throw ValidationException::withMessages(['stage' => 'مرحلة البيانات هي بداية الرحلة ولا يمكن حذفها']);
-            }
-            if ($key !== 'booking' && $key === ModuleSetting::get('crm.client_stage')) {
-                throw ValidationException::withMessages(['stage' => 'هذه المرحلة تحوّل المحتمل إلى عميل. اختر مرحلة أخرى من إعدادات إدارة العملاء أولاً']);
-            }
+        return $this->change($request, $client, $merge ? ['delete', 'merge'] : ['delete'], function (int $tenant, Client $client) use ($request, $key, $merge) {
+            $this->row($tenant, $key, $client);
+            $this->assertDeletable($key);
+            $all = WorkflowStage::forClient($client);
             if ($merge) {
-                $targets = array_diff(array_keys(WorkflowStage::flow($tenant)), [$key]);
+                $targets = array_diff(array_keys(array_filter($all, fn (array $s) => $s['active'])), [$key]);
                 $into = $request->validate(['merge_into' => ['required', 'string', Rule::in($targets)]], ['merge_into.in' => 'اختر مرحلة عاملة أخرى للدمج فيها'])['merge_into'];
-                if (! $row->active) {
+                if (! $all[$key]['active']) {
                     throw ValidationException::withMessages(['stage' => 'المرحلة محذوفة بالفعل']);
                 }
-                app(ClientWorkflowService::class)->moveStage($tenant, $key, $into, $request->user());
-                $row->update(['active' => false, 'merged_into' => $into]);
+                app(ClientWorkflowService::class)->moveStage($client, $key, $into, $request->user());
+                $this->state($client, $key, false, $into);
 
                 return;
             }
+            if ($client->assignments()->where('stage', $key)->whereNull('completed_at')->exists()) {
+                throw ValidationException::withMessages(['stage' => 'لا يمكن حذف المرحلة: العميل واقف فيها الآن. أنهِها أولاً']);
+            }
+            $this->state($client, $key, false);
+        });
+    }
+
+    /** حذف مرحلة مضافة مشتركة (من قبل أن تصبح الإضافة لكل عميل) من كل العملاء. */
+    public function destroyDefault(Request $request, string $key): RedirectResponse
+    {
+        abort_unless(self::abilities($request->user())['delete'], 403);
+
+        return $this->changeDefault($request, function (int $tenant) use ($key) {
+            $row = $this->row($tenant, $key);
+            abort_if($row->client_id || isset(ClientWorkflowService::STAGES[$key]), 404);
+            $this->assertDeletable($key);
             if (ClientAssignment::query()->withoutGlobalScopes()->where('tenant_id', $tenant)->where('stage', $key)->whereNull('completed_at')->exists()) {
                 throw ValidationException::withMessages(['stage' => 'لا يمكن حذف المرحلة: يوجد عملاء فيها الآن. أنهِ مرحلتهم أولاً']);
             }
@@ -156,7 +177,8 @@ class WorkflowStageController extends Controller
     public function reorderDefault(Request $request): RedirectResponse
     {
         return $this->changeDefault($request, function (int $tenant) use ($request) {
-            $rows = WorkflowStage::query()->where('tenant_id', $tenant)->orderBy('position')->get();
+            $every = WorkflowStage::query()->where('tenant_id', $tenant)->orderBy('position')->orderBy('id')->get();
+            $rows = $every->whereNull('client_id');
             $keys = $this->orderedKeys($request, $rows->where('active', true)->pluck('key')->all());
             // المحذوفة تحتفظ بمكانها لتعود إليه عند الاستعادة
             $byKey = $rows->keyBy('key');
@@ -164,24 +186,39 @@ class WorkflowStageController extends Controller
                 $target = $row->active ? $byKey[array_shift($keys)] : $row;
                 $target->update(['position' => $i]);
             }
+            // مراحل العملاء الخاصة تلازم المشتركة التي قبلها
+            $before = null;
+            foreach ($every as $row) {
+                $row->client_id ? $row->update(['position' => $before->position]) : $before = $row;
+            }
         });
     }
 
-    /** صفحة الإعدادات: حقول كل مرحلة وشروطها لمستأجر المستخدم. */
+    /** صفحة الإعدادات: المراحل المشتركة، أو مراحل عميل مختار (?client=) الخاصة به. */
     public function fields(Request $request): Response
     {
         $tenant = $this->settingsTenant($request);
+        $clients = Client::query()->where('tenant_id', $tenant)->visibleTo($request->user());
+        $client = $request->filled('client') ? (clone $clients)->findOrFail($request->integer('client')) : null;
+        $stages = $client
+            ? array_filter(WorkflowStage::forClient($client), fn (array $s) => $s['active'] && $s['client_id'] !== null)
+            : WorkflowStage::flow($tenant);
 
         return Inertia::render('SystemSettings/StageFields', [
-            'stages' => collect(WorkflowStage::flow($tenant))->map(fn (array $s, string $k) => [
-                'key' => $k, 'label' => $s['name'], 'fields' => $s['fields'],
+            'client' => $client?->only(['id', 'name']),
+            'clients' => $clients->orderBy('name')->get(['id', 'name'])->map->only(['id', 'name'])->all(),
+            'can' => self::abilities($request->user()),
+            'roles' => ClientWorkflowService::roleChoices(),
+            'stages' => collect($stages)->map(fn (array $s, string $k) => [
+                'key' => $k, 'label' => $s['name'], 'custom' => ! isset(ClientWorkflowService::STAGES[$k]), 'role' => $s['role'], 'department' => $s['department'], 'fields' => $s['fields'],
                 'conditions' => collect(StageFieldsService::CONDITIONS[$k] ?? [])->map(fn (string $label, string $c) => [
                     'key' => $c, 'default' => $label, 'label' => $s['conditions'][$c]['label'] ?? $label,
                     'on' => empty($s['conditions'][$c]['off']), 'sensitive' => in_array($c, StageFieldsService::SENSITIVE, true),
                 ])->values()->all(),
             ])->values()->all(),
-            'types' => collect(StageFieldsService::TYPES)->map(fn (string $t, string $v) => ['value' => $v, 'title' => $t])->values()->all(),
-            'states' => collect(StageFieldsService::STATES)->map(fn (string $t, string $v) => ['value' => $v, 'title' => $t])->values()->all(),
+            'departments' => collect(ClientWorkflowService::DEPARTMENTS)->map(fn (array $d, string $v) => ['value' => $v, 'title' => $d['label']])->values()->all(),
+            'types' => StageFieldsService::choices(StageFieldsService::TYPES),
+            'states' => StageFieldsService::choices(StageFieldsService::STATES),
         ]);
     }
 
@@ -190,34 +227,21 @@ class WorkflowStageController extends Controller
         $tenant = $this->settingsTenant($request);
         abort_unless(isset(WorkflowStage::allFor($tenant)[$key]), 404);
         $data = $request->validate([
-            'fields' => ['present', 'array', 'max:30'],
-            'fields.*.id' => ['nullable', 'string', 'regex:/^f_[a-z0-9]{8}$/', 'distinct'],
-            'fields.*.label' => ['required', 'string', 'max:100'],
-            'fields.*.type' => ['required', Rule::in(array_keys(StageFieldsService::TYPES))],
-            'fields.*.state' => ['required', Rule::in(array_keys(StageFieldsService::STATES))],
-            'fields.*.options' => ['nullable', 'array', 'max:50', 'required_if:fields.*.type,choice'],
-            'fields.*.options.*' => ['required', 'string', 'max:100'],
+            ...$this->fieldRules('present'),
             'conditions' => ['present', 'array'],
             'conditions.*.key' => ['required', Rule::in(array_keys(StageFieldsService::CONDITIONS[$key] ?? []))],
             'conditions.*.label' => ['nullable', 'string', 'max:100'],
             'conditions.*.on' => ['required', 'boolean'],
-        ], [
-            'fields.*.label.required' => 'اسم الحقل مطلوب',
-            'fields.*.options.required_if' => 'أضف اختياراً واحداً على الأقل لحقل القائمة',
-        ]);
+            'department' => ['sometimes', ...$this->rules($tenant, $key)['department']],
+            // دور المرحلة الأساسية ثابت من الكود
+            ...(isset(ClientWorkflowService::STAGES[$key]) ? [] : ['role' => ['sometimes', ...$this->rules($tenant, $key)['role']]]),
+        ], $this->messages());
 
         DB::transaction(function () use ($tenant, $key, $data) {
             WorkflowStage::materialize($tenant);
             $row = $this->row($tenant, $key);
-            // نوع الحقل القائم لا يتغير حتى لا تفسد قيمه المحفوظة
-            $old = collect($row->config['fields'] ?? [])->keyBy('id');
-            $fields = array_map(fn (array $f) => [
-                'id' => $id = isset($old[$f['id'] ?? '']) ? $f['id'] : 'f_'.Str::lower(Str::random(8)),
-                'label' => $f['label'],
-                'type' => $type = $old[$id]['type'] ?? $f['type'],
-                'state' => $f['state'],
-                'options' => $type === 'choice' ? array_values(array_unique($f['options'] ?? [])) : [],
-            ], array_values($data['fields']));
+            $this->owner($row);
+            $fields = $this->buildFields($data['fields'], $row->config['fields'] ?? []);
             $conditions = [];
             foreach ($data['conditions'] as $c) {
                 $label = $c['label'] ?? null;
@@ -226,11 +250,73 @@ class WorkflowStageController extends Controller
                     $conditions[$c['key']] = $changed;
                 }
             }
-            $row->update(['config' => ['fields' => $fields, 'conditions' => $conditions]]);
+            $row->update(['config' => ['fields' => $fields, 'conditions' => $conditions]]
+                + (array_key_exists('department', $data) ? ['department' => $data['department'] ?? WorkflowStage::NO_DEPARTMENT] : [])
+                + Arr::only($data, 'role'));
         });
         WorkflowStage::forgetCache($tenant);
 
         return back()->with('success', 'تم حفظ حقول المرحلة');
+    }
+
+    private function fieldRules(string $presence): array
+    {
+        return [
+            'fields' => [$presence, 'array', 'max:30'],
+            'fields.*.id' => ['nullable', 'string', 'regex:/^f_[a-z0-9]{8}$/', 'distinct'],
+            'fields.*.label' => ['required', 'string', 'max:100'],
+            'fields.*.type' => ['required', Rule::in(array_keys(StageFieldsService::TYPES))],
+            'fields.*.state' => ['required', Rule::in(array_keys(StageFieldsService::STATES))],
+            'fields.*.options' => ['nullable', 'array', 'max:50', 'required_if:fields.*.type,choice'],
+            'fields.*.options.*' => ['required', 'string', 'max:100'],
+        ];
+    }
+
+    /** نوع الحقل القائم لا يتغير حتى لا تفسد قيمه المحفوظة. */
+    private function buildFields(array $fields, array $old = []): array
+    {
+        $old = collect($old)->keyBy('id');
+
+        return array_map(fn (array $f) => [
+            'id' => $id = isset($old[$f['id'] ?? '']) ? $f['id'] : 'f_'.Str::lower(Str::random(8)),
+            'label' => $f['label'],
+            'type' => $type = $old[$id]['type'] ?? $f['type'],
+            'state' => $f['state'],
+            'options' => $type === 'choice' ? array_values(array_unique($f['options'] ?? [])) : [],
+        ], array_values($fields));
+    }
+
+    /** عميل المرحلة الخاصة (بعد التأكد أن المستخدم يراه)؛ null للمشتركة. */
+    private function owner(WorkflowStage $row): ?Client
+    {
+        if (! $row->client_id) {
+            return null;
+        }
+        $client = Client::query()->findOrFail($row->client_id);
+        $this->authorize('view', $client);
+
+        return $client;
+    }
+
+    private function assertDeletable(string $key): void
+    {
+        if ($key === 'data') {
+            throw ValidationException::withMessages(['stage' => 'مرحلة البيانات هي بداية الرحلة ولا يمكن حذفها']);
+        }
+        if ($key !== 'booking' && $key === ModuleSetting::get('crm.client_stage')) {
+            throw ValidationException::withMessages(['stage' => 'هذه المرحلة تحوّل المحتمل إلى عميل. اختر مرحلة أخرى من إعدادات إدارة العملاء أولاً']);
+        }
+    }
+
+    /** تفعيل مرحلة أو حذفها أو دمجها عند هذا العميل وحده؛ مطابقة الافتراضي لا تُخزَّن. */
+    private function state(Client $client, string $key, bool $active, ?string $into = null): void
+    {
+        $states = $client->stage_overrides['state'] ?? [];
+        unset($states[$key]);
+        if (! $active || ! WorkflowStage::allFor($client->tenant_id)[$key]['active']) {
+            $states[$key] = ['active' => $active, 'merged_into' => $into];
+        }
+        $this->override($client, 'state', $states);
     }
 
     /** @return list<string> */
@@ -278,10 +364,11 @@ class WorkflowStageController extends Controller
         abort_unless(collect($needs)->every(fn (string $a) => $can[$a]), 403);
         $tenant = (int) $client->tenant_id;
 
-        DB::transaction(function () use ($tenant, $apply) {
+        DB::transaction(function () use ($tenant, $client, $apply) {
             WorkflowStage::materialize($tenant);
             WorkflowStage::forgetCache($tenant);
-            $apply($tenant);
+            // stage_overrides عمود واحد: القراءة تحت القفل حتى لا يمسح تعديل تعديلاً متزامناً
+            $apply($tenant, Client::query()->withoutGlobalScopes()->lockForUpdate()->findOrFail($client->id));
         });
         WorkflowStage::forgetCache($tenant);
         ClientService::forgetIndexStatsCache();
@@ -289,14 +376,17 @@ class WorkflowStageController extends Controller
         return back()->with('success', 'تم تحديث مراحل الرحلة');
     }
 
-    private function row(int $tenant, string $key): WorkflowStage
+    /** مرحلة المستأجر؛ ومع عميل: المشتركة أو الخاصة به، لا مرحلة عميل آخر. */
+    private function row(int $tenant, string $key, ?Client $client = null): WorkflowStage
     {
-        return WorkflowStage::query()->where('tenant_id', $tenant)->where('key', $key)->firstOrFail();
+        return WorkflowStage::query()->where('tenant_id', $tenant)->where('key', $key)
+            ->when($client, fn ($q) => $q->where(fn ($w) => $w->whereNull('client_id')->orWhere('client_id', $client->id)))->firstOrFail();
     }
 
     /** الأسماء الأساسية محجوزة: تُستخدم كنوع ملف وفي حجب السجل المالي. */
-    private function rules(int $tenant, ?string $key = null): array
+    private function rules(int $tenant, ?string $key = null, ?Client $client = null): array
     {
+        $names = collect($client ? array_filter(WorkflowStage::forClient($client), fn (array $s) => $s['active']) : WorkflowStage::flow($tenant))->except((string) $key)->pluck('name')->all();
         $reserved = array_diff(
             [...array_values(ClientWorkflowService::LABELS), ...array_values(ClientJourneyStage::STAGES), '2d', '3d'],
             [ClientWorkflowService::LABELS[$key] ?? null],
@@ -304,8 +394,19 @@ class WorkflowStageController extends Controller
 
         return [
             'name' => ['required', 'string', 'max:60', 'not_regex:/[«»]/u', Rule::notIn($reserved),
-                Rule::unique('workflow_stages', 'name')->where('tenant_id', $tenant)->whereNot('key', (string) $key)],
-            'role' => ['required', 'string', Rule::in(Role::query()->where('is_active', true)->where('slug', '!=', 'client')->pluck('slug'))],
+                function (string $attribute, mixed $value, \Closure $fail) use ($names) {
+                    if (in_array($value, $names, true)) {
+                        $fail('الاسم مستخدم لمرحلة أخرى');
+                    }
+                }],
+            'role' => ['required', 'string', Rule::in(Role::query()->where('is_active', true)->where('slug', '!=', 'client')->pluck('slug')),
+                // الدور من أدوار القسم المختار، أو دور المرحلة المحفوظ من قبل
+                function (string $attribute, mixed $value, \Closure $fail) use ($tenant, $key) {
+                    $roles = ClientWorkflowService::DEPARTMENTS[(string) request()->input('department')]['roles'] ?? null;
+                    if ($roles && ! in_array($value, $roles, true) && $value !== (WorkflowStage::allFor($tenant)[$key]['role'] ?? null)) {
+                        $fail('الدور لا يتبع القسم المختار');
+                    }
+                }],
             'icon' => ['nullable', 'string', 'max:60', 'regex:/^tabler-[a-z0-9-]+$/'],
             'department' => ['nullable', 'string', Rule::in(array_keys(ClientWorkflowService::DEPARTMENTS))],
         ];
@@ -315,12 +416,13 @@ class WorkflowStageController extends Controller
     {
         return [
             'name.required' => 'اسم المرحلة مطلوب',
-            'name.unique' => 'الاسم مستخدم لمرحلة أخرى',
             'name.not_in' => 'الاسم محجوز، اختر اسماً آخر',
             'name.not_regex' => 'الاسم لا يقبل العلامتين « »',
             'role.required' => 'الدور المسؤول مطلوب',
             'role.in' => 'دور غير صالح',
             'department.in' => 'قسم غير صالح',
+            'fields.*.label.required' => 'اسم الحقل مطلوب',
+            'fields.*.options.required_if' => 'أضف اختياراً واحداً على الأقل لحقل القائمة',
         ];
     }
 }

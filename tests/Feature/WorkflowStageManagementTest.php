@@ -78,7 +78,7 @@ class WorkflowStageManagementTest extends TestCase
         $this->actingAs($admin)->put($this->url($client, '/booking'), ['name' => 'الموعد'])->assertSessionHasNoErrors();
         $this->actingAs($admin)->put($this->url($client, "/{$custom}"), ['name' => 'العرض', 'role' => 'sales'])->assertSessionHasErrors('name');
 
-        $keys = array_keys(WorkflowStage::flow($this->tenant()));
+        $keys = array_keys(WorkflowStage::forClient($client->fresh()));
         $order = ['data', $custom, ...array_values(array_diff($keys, ['data', $custom]))];
         $this->actingAs($admin)->post($this->url($client, '/order'), ['keys' => $order])->assertSessionHasNoErrors();
         $this->actingAs($admin)->post($this->url($client, '/order'), ['keys' => array_reverse($order)])->assertSessionHasErrors('stage');
@@ -95,7 +95,7 @@ class WorkflowStageManagementTest extends TestCase
         $this->actingAs($admin)->delete($this->url($client, "/{$custom}"))->assertSessionHasNoErrors();
         $this->actingAs($admin)->delete($this->url($client, '/data'))->assertSessionHasErrors('stage');
 
-        $this->assertArrayNotHasKey($custom, WorkflowStage::flow($this->tenant()));
+        $this->assertFalse(WorkflowStage::forClient($client->fresh())[$custom]['active']);
         $this->assertSame('مراجعة', WorkflowStage::label($this->tenant(), $custom));
         $this->actingAs($admin)->get(route('clients.show', $client))->assertOk();
     }
@@ -133,7 +133,7 @@ class WorkflowStageManagementTest extends TestCase
     }
 
     #[Test]
-    public function adding_the_name_of_a_removed_stage_restores_it(): void
+    public function a_removed_built_in_stage_can_be_restored_but_a_removed_custom_one_is_gone(): void
     {
         $admin = $this->user('admin');
         $client = $this->client();
@@ -142,16 +142,19 @@ class WorkflowStageManagementTest extends TestCase
         $custom = WorkflowStage::query()->where('name', 'مراجعة')->value('key');
         $this->actingAs($admin)->delete($this->url($client, "/{$custom}"))->assertSessionHasNoErrors();
         $this->actingAs($admin)->delete($this->url($client, '/materials'))->assertSessionHasNoErrors();
-        $count = WorkflowStage::query()->count();
+        $this->assertSame(['materials'], array_column($this->payload($client, $admin)['stage_admin']['removed'], 'key'));
+        WorkflowStage::query()->where('key', $custom)->update(['config' => ['fields' => [['id' => 'f_oldfield', 'label' => 'قديم']]]]);
 
         $this->actingAs($admin)->post($this->url($client), ['name' => 'حصر الكمية', 'role' => 'sales'])->assertSessionHasNoErrors();
         $this->actingAs($admin)->post($this->url($client), ['name' => 'مراجعة', 'role' => 'accountant'])->assertSessionHasNoErrors();
 
         WorkflowStage::forgetCache($this->tenant());
-        $flow = WorkflowStage::flow($this->tenant());
+        $flow = array_filter(WorkflowStage::forClient($client->fresh()), fn (array $s) => $s['active']);
         $this->assertSame('technical_office', $flow['materials']['role']); // دور الأساسية ثابت
-        $this->assertSame('accountant', $flow[$custom]['role']);
-        $this->assertSame($count, WorkflowStage::query()->count());
+        $this->assertArrayNotHasKey($custom, $flow);
+        $new = collect($flow)->firstWhere('name', 'مراجعة');
+        $this->assertSame('accountant', $new['role']);
+        $this->assertSame([], $new['fields']); // الاسم نفسه يبدأ مرحلة جديدة نظيفة
     }
 
     #[Test]
@@ -286,7 +289,7 @@ class WorkflowStageManagementTest extends TestCase
         $this->actingAs($admin)->get(route('clients.show', $client))->assertOk();
 
         $this->post($this->url($client), ['key' => 'booking'])->assertSessionHasNoErrors();
-        $this->assertNull(WorkflowStage::query()->where('key', 'booking')->value('merged_into'));
+        $this->assertNull(WorkflowStage::forClient($client->fresh())['booking']['merged_into']);
         $this->assertNotContains('booking', collect($this->payload($client, $admin)['steps'])->firstWhere('key', 'design2d')['merged_keys']);
     }
 

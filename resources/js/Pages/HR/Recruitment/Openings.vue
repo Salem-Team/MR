@@ -117,7 +117,7 @@ function goToPage(page: number) {
             <FormFeedbackSummary :inertia-form="form" />
             <VRow>
               <VCol cols="12">
-                <VTextField v-model="form.title" label="اسم الوظيفة" :error-messages="form.errors.title" />
+                <VTextField v-model="form.title" label="اسم الوظيفة *" :error-messages="form.errors.title" />
               </VCol>
               <VCol cols="12" md="6">
                 <VSelect v-model="form.department_id" :items="departments" item-title="name" item-value="id" label="القسم" clearable :error-messages="form.errors.department_id" />
@@ -129,7 +129,7 @@ function goToPage(page: number) {
                 <VTextarea v-model="form.description" label="الوصف" rows="3" :error-messages="form.errors.description" />
               </VCol>
               <VCol cols="12">
-                <VSelect v-model="form.status" :items="statusOptions" label="الحالة" :error-messages="form.errors.status" />
+                <VSelect v-model="form.status" :items="statusOptions" label="الحالة *" :error-messages="form.errors.status" />
               </VCol>
             </VRow>
             <div class="d-flex gap-3 mt-4">

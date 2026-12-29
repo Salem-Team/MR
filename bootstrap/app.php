@@ -733,7 +733,7 @@ return Application::configure(basePath: dirname(__DIR__))
                         return response()->json(['message' => 'انتهت صلاحية الطلب. يرجى تحديث الصفحة والمحاولة مرة أخرى.'], 419);
                     }
                     try {
-                        return redirect()->back()->with('error', 'انتهت صلاحية الصفحة. يرجى تحديث الصفحة والمحاولة مرة أخرى.');
+                        return redirect()->back(303)->with('error', 'انتهت صلاحية الصفحة. يرجى تحديث الصفحة والمحاولة مرة أخرى.');
                     } catch (\Throwable $e) {
                         return \App\Support\Http\StandaloneErrorPage::fromParagraphs(
                             419,
@@ -805,7 +805,7 @@ return Application::configure(basePath: dirname(__DIR__))
                         $errorMessage = 'لا يمكن الحذف لأن هذا السجل مرتبط ببيانات أخرى.';
                         if ($request->header('X-Inertia')) {
                             try {
-                                return redirect()->back()->with('error', $errorMessage);
+                                return redirect()->back(303)->with('error', $errorMessage);
                             } catch (\Throwable $e) {
                                 return response()->json(['message' => $errorMessage], 422);
                             }
@@ -814,7 +814,7 @@ return Application::configure(basePath: dirname(__DIR__))
                             return response()->json(['message' => $errorMessage, 'code' => 'FOREIGN_KEY_VIOLATION'], 422);
                         }
                         try {
-                            return redirect()->back()->with('error', $errorMessage);
+                            return redirect()->back(303)->with('error', $errorMessage);
                         } catch (\Throwable $e) {
                             return \App\Support\Http\StandaloneErrorPage::fromParagraphs(
                                 422,

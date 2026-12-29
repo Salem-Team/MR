@@ -125,7 +125,7 @@ addItem()
               >
                 <AppTextField
                   v-model="form.government_entity"
-                  label="الجهة الحكومية"
+                  label="الجهة الحكومية *"
                 />
               </VCol>
               <VCol
@@ -143,7 +143,7 @@ addItem()
               >
                 <AppDateTimePicker
                   v-model="form.invoice_date"
-                  label="تاريخ الفاتورة"
+                  label="تاريخ الفاتورة *"
                 />
               </VCol>
               <VCol
@@ -162,7 +162,7 @@ addItem()
                 <AppSelect
                   v-model="form.currency"
                   :items="currencyOptions"
-                  label="العملة"
+                  label="العملة *"
                 />
               </VCol>
               <VCol
@@ -202,8 +202,8 @@ addItem()
                 <thead>
                   <tr>
                     <th>الوصف</th>
-                    <th>الكمية</th>
-                    <th>السعر</th>
+                    <th>الكمية <span class="required-star">*</span></th>
+                    <th>السعر <span class="required-star">*</span></th>
                     <th>المبلغ</th>
                     <th>الإجراءات</th>
                   </tr>

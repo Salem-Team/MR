@@ -274,19 +274,19 @@ const emptyPayrollSchemaDescription = computed(() =>
 
             <VRow>
               <VCol cols="12" md="6">
-                <VTextField v-model="form.name_ar" label="اسم القالب (عربي)" variant="outlined" density="comfortable" :error-messages="form.errors.name_ar" />
+                <VTextField v-model="form.name_ar" label="اسم القالب (عربي) *" variant="outlined" density="comfortable" :error-messages="form.errors.name_ar" />
               </VCol>
               <VCol cols="12" md="6">
-                <VTextField v-model="form.name" label="المعرف (إنجليزي)" variant="outlined" density="comfortable" :error-messages="form.errors.name" hint="للمطورين والتقارير" />
+                <VTextField v-model="form.name" label="المعرف (إنجليزي) *" variant="outlined" density="comfortable" :error-messages="form.errors.name" hint="للمطورين والتقارير" />
               </VCol>
               <VCol cols="12">
                 <VCheckbox v-model="form.is_default" label="جعل هذا القالب هو الافتراضي للمستأجر (يُلغي الافتراضي السابق)" density="comfortable" hide-details />
               </VCol>
               <VCol cols="12" md="6">
-                <VSelect v-model="form.late_deduction_type" :items="lateTypeOptions" label="نوع خصم التأخير" variant="outlined" density="comfortable" :error-messages="form.errors.late_deduction_type" />
+                <VSelect v-model="form.late_deduction_type" :items="lateTypeOptions" label="نوع خصم التأخير *" variant="outlined" density="comfortable" :error-messages="form.errors.late_deduction_type" />
               </VCol>
               <VCol cols="12" md="6">
-                <VTextField v-model.number="form.late_deduction_value" label="قيمة خصم التأخير (جنيه)" type="number" min="0" step="0.01" variant="outlined" density="comfortable" :error-messages="form.errors.late_deduction_value" />
+                <VTextField v-model.number="form.late_deduction_value" label="قيمة خصم التأخير (جنيه) *" type="number" min="0" step="0.01" variant="outlined" density="comfortable" :error-messages="form.errors.late_deduction_value" />
               </VCol>
               <VCol cols="12" md="6">
                 <VSelect

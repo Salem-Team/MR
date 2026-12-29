@@ -12,6 +12,7 @@ const props = defineProps<{
   projects: Array<{ id: number; name: string; client_id: number | null }>
   projectWarehouses?: Array<{ id: number; project_id: number; client_id: number | null }>
   suppliers: Array<{ id: number; name: string }>
+  costCenters: Array<{ id: number; code: string; name: string }>
 }>()
 
 const form = useForm({
@@ -21,7 +22,7 @@ const form = useForm({
   warehouse_id: null as number | null,
   client_id: null as number | null,
   project_id: null as number | null,
-  cost_center: '',
+  cost_center_id: null as number | null,
   notes: '',
   supplier_id: null as number | null,
   unit_price: null as number | null,
@@ -36,6 +37,7 @@ const itemOptions = (props.items || []).map(i => ({
 const warehouseOptions = [{ title: '-- اختر --', value: null }, ...(props.warehouses || []).map(w => ({ title: w.name, value: w.id }))]
 const supplierOptions = (props.suppliers || []).map(s => ({ title: s.name, value: s.id }))
 const clientOptions = (props.clients || []).map(c => ({ title: c.name, value: c.id }))
+const costCenterOptions = props.costCenters.map(c => ({ title: `${c.code} - ${c.name}`, value: c.id }))
 const projectOptions = computed(() => (props.projects || [])
   .filter(p => !form.client_id || p.client_id === form.client_id)
   .map(p => ({ title: p.name, value: p.id })))
@@ -49,6 +51,11 @@ watch(() => [form.type, form.warehouse_id ?? props.items.find(i => i.id === form
     return
   form.client_id = filled = link?.client_id ?? null
   form.project_id = link && props.projects.some(p => p.id === link.project_id) ? link.project_id : null
+})
+
+watch(() => [form.type, form.project_id], () => {
+  if (form.type !== 'out' || form.project_id)
+    form.cost_center_id = null
 })
 
 watch(() => form.type, type => {
@@ -78,15 +85,15 @@ watch(() => form.client_id, () => {
 
     <FormSection title="بيانات الحركة">
       <VCol cols="12" md="6">
-        <AppSelect v-model="form.type" :items="typeOptions" label="نوع الحركة" />
+        <AppSelect v-model="form.type" :items="typeOptions" label="نوع الحركة *" />
       </VCol>
 
       <VCol cols="12" md="6">
-        <AppSelect v-model="form.item_id" :items="itemOptions" label="العنصر" required :error-messages="form.errors.item_id" />
+        <AppSelect v-model="form.item_id" :items="itemOptions" label="العنصر *" required :error-messages="form.errors.item_id" />
       </VCol>
 
       <VCol cols="12" md="6">
-        <AppTextField v-model.number="form.quantity" label="الكمية" type="number" inputmode="numeric" min="1" required :error-messages="form.errors.quantity" />
+        <AppTextField v-model.number="form.quantity" label="الكمية *" type="number" inputmode="numeric" min="1" required :error-messages="form.errors.quantity" />
       </VCol>
 
       <VCol cols="12" md="6">
@@ -96,18 +103,18 @@ watch(() => form.client_id, () => {
 
     <FormSection title="الصرف والملاحظات">
       <VCol v-if="form.type === 'in'" cols="12" md="6">
-        <AppSelect v-model="form.supplier_id" :items="supplierOptions" label="المورد (للاستلام بالأجل)" hint="مع سعر الوحدة يُسجَّل قيد مخزون / موردين" persistent-hint clearable :error-messages="form.errors.supplier_id" />
+        <AppSelect v-model="form.supplier_id" :items="supplierOptions" :label="form.unit_price ? 'المورد (للاستلام بالأجل) *' : 'المورد (للاستلام بالأجل)'" hint="مع سعر الوحدة يُسجَّل قيد مخزون / موردين" persistent-hint clearable :error-messages="form.errors.supplier_id" />
       </VCol>
 
       <VCol v-if="form.type === 'in'" cols="12" md="6">
-        <AppTextField v-model="form.unit_price" label="سعر الوحدة" type="number" min="0.01" step="0.01" :error-messages="form.errors.unit_price" />
+        <AppTextField v-model="form.unit_price" :label="form.supplier_id ? 'سعر الوحدة *' : 'سعر الوحدة'" type="number" min="0.01" step="0.01" :error-messages="form.errors.unit_price" />
       </VCol>
 
       <VCol v-if="form.type === 'out'" cols="12" :md="projects?.length ? 6 : 12">
         <AppSelect
           v-model="form.client_id"
           :items="clientOptions"
-          label="صرف إلى عميل / مشروع"
+          label="صرف إلى عميل / مشروع *"
           required
           :error-messages="form.errors.client_id"
         />
@@ -123,16 +130,15 @@ watch(() => form.client_id, () => {
         />
       </VCol>
 
-      <VCol cols="12">
-        <AppTextField
-          v-model="form.cost_center"
+      <VCol v-if="form.type === 'out' && !form.project_id" cols="12">
+        <AppSelect
+          v-model="form.cost_center_id"
+          :items="costCenterOptions"
           label="مركز التكلفة (اختياري)"
-          placeholder="مثال: مشروع الفيلا / قسم الصيانة"
-          hint="اكتبه لو عايز تعرف الصرف ده يتحمّل على مين في التقارير"
+          hint="قيد الصرف يتحمّل على المركز ده. لو اخترت مشروع، التكلفة بتروح لمركز المشروع تلقائياً"
           persistent-hint
-          maxlength="150"
-          prepend-inner-icon="tabler-building-bank"
-          :error-messages="form.errors.cost_center"
+          clearable
+          :error-messages="form.errors.cost_center_id"
         />
       </VCol>
 

@@ -4,6 +4,7 @@ import { computed, ref, watch } from 'vue'
 import { Head, router } from '@inertiajs/vue3'
 import { useI18n } from 'vue-i18n'
 import DsEmptyState from '@/components/ds/DsEmptyState.vue'
+import { paymentMethodLabel } from '@/constants/paymentMethods'
 import { useShowMobileCardsForNav } from '@/composables/useShowMobileCardsForNav'
 import { type ListExportFormat, goListExport } from '@/utils/listExport'
 
@@ -52,6 +53,7 @@ const headers = [
   { title: 'الراتب الأساسي', key: 'base_salary' },
   { title: 'صافي الراتب', key: 'net_salary' },
   { title: 'الحالة', key: 'status' },
+  { title: 'طريقة الدفع', key: 'payment_method' },
   { title: 'تاريخ الدفع', key: 'payment_date' },
   { title: 'الإجراءات', key: 'actions', sortable: false },
 ]
@@ -749,7 +751,7 @@ watch(
                   </div>
                 </div>
                 <div class="text-caption text-medium-emphasis mb-3">
-                  الدفع: {{ item.payment_date || '—' }}
+                  الدفع: {{ item.payment_date || '—' }} · {{ paymentMethodLabel(item.payment_method) }}
                 </div>
                 <div class="ds-mobile-list-card__actions d-flex flex-wrap gap-2">
                   <VBtn
@@ -876,6 +878,10 @@ watch(
           </template>
 
           <!-- Payment Date -->
+          <template #item.payment_method="{ item }: { item: any }">
+            {{ paymentMethodLabel(item.payment_method) }}
+          </template>
+
           <template #item.payment_date="{ item }: { item: any }">
             <span class="text-body-2 text-medium-emphasis">
               {{ item.payment_date || '-' }}
@@ -969,7 +975,7 @@ watch(
               <VCol cols="12">
                 <VTextField
                   v-model.number="bulkForm.year"
-                  label="السنة"
+                  label="السنة *"
                   type="number"
                   min="2020"
                   max="2030"
@@ -981,7 +987,7 @@ watch(
                 <AppSelect
                   v-model="bulkForm.month"
                   :items="monthOptionsForBulk"
-                  label="الشهر"
+                  label="الشهر *"
                   density="comfortable"
                 />
               </VCol>

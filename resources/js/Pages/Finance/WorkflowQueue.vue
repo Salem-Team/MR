@@ -1,11 +1,17 @@
 <script setup lang="ts">
-import { Head, router } from '@inertiajs/vue3'
+import { Head, router, useForm } from '@inertiajs/vue3'
+import { computed, ref } from 'vue'
 
-defineProps<{
-  visitFees: Array<{ id: number; code: number; phone: string | null; client: string; amount: number; engineer: string | null; label: string; reopened: boolean }>
+interface Fee { id: number; field?: string; code: number; phone: string | null; client: string; amount: number; engineer: string | null; label: string; reopened: boolean }
+
+const props = defineProps<{
+  visitFees: Fee[]
+  /** مبالغ حقول المراحل */
+  stageAmounts?: Fee[]
   clients: Array<{
     id: number
     name: string
+    stage?: string | null
     phone: string | null
     received_at: string | null
     officer: string | null
@@ -25,12 +31,22 @@ const STATUS: Record<string, { label: string; color: string }> = {
 const move = (id: number, action: 'order' | 'receive') =>
   router.patch(`/finance/supply-orders/${id}/${action}`, {}, { preserveScroll: true })
 
-const confirmFee = (f: { id: number; client: string; amount: number; label: string; reopened: boolean }) => {
-  const question = `استلمت ${f.amount} ج.م ${f.label} للعميل «${f.client}»؟`
-  // بعد إلغاء دفعة يمكن تصحيح المبلغ
-  const amount = f.reopened ? Number(prompt(`${f.label} للعميل «${f.client}» — المبلغ المستلم (ج.م)`, String(f.amount))) : confirm(question) ? f.amount : 0
-  if (amount > 0)
-    router.post(`/finance/visit-fees/${f.id}/confirm`, { amount }, { preserveScroll: true, onError: e => alert(Object.values(e)[0]) })
+const fees = computed(() => [...props.visitFees, ...(props.stageAmounts ?? [])])
+
+const active = ref<Fee | null>(null)
+const form = useForm({ amount: 0, payment_method: 'cash' as string | null, bank_account_id: null as number | null })
+
+const openFee = (f: Fee) => {
+  form.clearErrors()
+  form.amount = f.amount
+  form.payment_method = 'cash'
+  form.bank_account_id = null
+  active.value = f
+}
+
+const confirmFee = () => {
+  const f = active.value!
+  form.post(f.field ? `/finance/stage-amounts/${f.id}/${f.field}/confirm` : `/finance/visit-fees/${f.id}/confirm`, { preserveScroll: true, onSuccess: () => { active.value = null } })
 }
 </script>
 
@@ -40,20 +56,20 @@ const confirmFee = (f: { id: number; client: string; amount: number; label: stri
   <div class="premium-page-container" dir="rtl">
     <AppPageHeader title="طلبات المالية" icon="tabler-inbox" />
 
-    <DsTableCard v-if="visitFees.length" title="رسوم بانتظار الاستلام" class="mb-6">
+    <DsTableCard v-if="fees.length" title="مبالغ بانتظار الاستلام" class="mb-6">
       <VTable>
         <thead>
-          <tr><th>الكود</th><th>العميل</th><th>رقم التليفون</th><th>المبلغ مع المهندس</th><th>المبلغ (ج.م)</th><th /></tr>
+          <tr><th>الكود</th><th>العميل</th><th>رقم التليفون</th><th>المبلغ مع</th><th>المبلغ (ج.م)</th><th /></tr>
         </thead>
         <tbody>
-          <tr v-for="f in visitFees" :key="f.id">
+          <tr v-for="f in fees" :key="`${f.id}-${f.field ?? ''}`">
             <td>{{ f.code }}</td>
             <td>{{ f.client }} <span class="text-medium-emphasis">({{ f.label }})</span></td>
             <td dir="ltr" class="text-end">{{ f.phone ?? '—' }}</td>
             <td>{{ f.engineer ?? '—' }}</td>
             <td>{{ f.amount }}</td>
             <td class="text-end">
-              <VBtn size="small" color="success" variant="tonal" @click="confirmFee(f)">استلمت المبلغ</VBtn>
+              <VBtn size="small" color="success" variant="tonal" @click="openFee(f)">استلمت المبلغ</VBtn>
             </td>
           </tr>
         </tbody>
@@ -82,15 +98,16 @@ const confirmFee = (f: { id: number; client: string; amount: number; label: stri
       </VTable>
     </DsTableCard>
 
-    <DsTableCard title="عملاء مرحلة العرض">
+    <DsTableCard title="عملاء التسعير والعرض">
       <VTable>
         <thead>
-          <tr><th>الكود</th><th>العميل</th><th>رقم التليفون</th><th>تاريخ الاستلام</th><th>المكتب الفني</th><th>طريقة التسعير</th><th>الخامات</th><th>أوامر التوريد</th></tr>
+          <tr><th>الكود</th><th>العميل</th><th>المرحلة</th><th>رقم التليفون</th><th>تاريخ الاستلام</th><th>المكتب الفني</th><th>طريقة التسعير</th><th>الخامات</th><th>أوامر التوريد</th></tr>
         </thead>
         <tbody>
           <tr v-for="c in clients" :key="c.id">
             <td>{{ c.id }}</td>
             <td><a :href="`/clients/${c.id}`">{{ c.name }}</a></td>
+            <td>{{ c.stage ?? '—' }}</td>
             <td dir="ltr" class="text-end">{{ c.phone ?? '—' }}</td>
             <td>{{ c.received_at }}</td>
             <td>{{ c.officer }}</td>
@@ -100,9 +117,27 @@ const confirmFee = (f: { id: number; client: string; amount: number; label: stri
               <VChip v-for="o in c.supply_orders" :key="o.id" :color="STATUS[o.status]?.color" size="small" class="me-1">{{ o.number }} - {{ STATUS[o.status]?.label }}</VChip>
             </td>
           </tr>
-          <tr v-if="!clients.length"><td colspan="8" class="text-center text-medium-emphasis pa-6">لا يوجد عملاء في مرحلتك</td></tr>
+          <tr v-if="!clients.length"><td colspan="9" class="text-center text-medium-emphasis pa-6">لا يوجد عملاء في مرحلتك</td></tr>
         </tbody>
       </VTable>
     </DsTableCard>
+
+    <VDialog :model-value="!!active" max-width="460" @update:model-value="active = null">
+      <VCard v-if="active" title="استلام مبلغ" :subtitle="`${active.label} - ${active.client}`">
+        <VCardText>
+          <!-- بعد إلغاء دفعة يمكن تصحيح المبلغ -->
+          <VTextField v-model.number="form.amount" type="number" min="0.01" step="0.01" label="المبلغ (ج.م) *" :readonly="!active.reopened" :error-messages="form.errors.amount" class="mb-3" />
+          <PaymentMethodSelect
+            v-model="form.payment_method" v-model:bank-account-id="form.bank_account_id"
+            :error-messages="form.errors.payment_method" :bank-error-messages="form.errors.bank_account_id"
+          />
+        </VCardText>
+        <VCardActions>
+          <VSpacer />
+          <VBtn variant="text" @click="active = null">إلغاء</VBtn>
+          <VBtn color="success" variant="flat" :loading="form.processing" :disabled="!(form.amount > 0)" @click="confirmFee">استلمت المبلغ</VBtn>
+        </VCardActions>
+      </VCard>
+    </VDialog>
   </div>
 </template>

@@ -561,6 +561,11 @@ Route::get('/account/security', [App\Http\Controllers\AccountSecurityController:
     ->name('account.security')
     ->middleware(['auth:web', 'ensure.user.active']);
 
+Route::prefix('system/trash')->name('system.trash.')->middleware(['auth:web', 'ensure.user.active', 'can:settings.trash.restore'])->group(function () {
+    Route::get('/', [App\Http\Controllers\TrashController::class, 'index'])->name('index');
+    Route::post('{type}/{id}/restore', [App\Http\Controllers\TrashController::class, 'restore'])->name('restore')->whereNumber('id');
+});
+
 Route::prefix('system/settings')->name('system.settings.')->middleware(['auth:web', 'ensure.user.active'])->group(function () {
     Route::get('/', [\App\Http\Controllers\SystemSettingController::class, 'hub'])
         ->name('edit')
@@ -592,6 +597,7 @@ Route::prefix('system/settings')->name('system.settings.')->middleware(['auth:we
     Route::get('/stage-fields', [\App\Http\Controllers\WorkflowStageController::class, 'fields'])->name('stage-fields.index');
     Route::put('/stage-fields/{key}', [\App\Http\Controllers\WorkflowStageController::class, 'saveFields'])->name('stage-fields.update');
     Route::put('/stage-fields/{key}/name', [\App\Http\Controllers\WorkflowStageController::class, 'renameDefault'])->name('stage-fields.name');
+    Route::delete('/stage-fields/{key}', [\App\Http\Controllers\WorkflowStageController::class, 'destroyDefault'])->name('stage-fields.destroy');
     Route::post('/stage-fields-order', [\App\Http\Controllers\WorkflowStageController::class, 'reorderDefault'])->name('stage-fields.order');
     Route::prefix('crm-stages')->name('crm-stages.')->middleware('can:clients.manage_lead_statuses')
         ->controller(\App\Http\Controllers\LeadStatusController::class)->group(function () {
@@ -1011,9 +1017,9 @@ Route::middleware(['auth:web', 'ensure.user.active'])->group(function () {
         Route::delete('timesheet/{timesheet}', [TimesheetController::class, 'destroy'])
             ->name('timesheet.destroy')->middleware('can:work.timesheets.delete');
         Route::post('timesheet/{timesheet}/approve', [TimesheetController::class, 'approve'])
-            ->name('timesheet.approve')->middleware('can:work.timesheets.edit');
+            ->name('timesheet.approve')->middleware('can:work.timesheets.view');
         Route::post('timesheet/{timesheet}/reject', [TimesheetController::class, 'reject'])
-            ->name('timesheet.reject')->middleware('can:work.timesheets.edit');
+            ->name('timesheet.reject')->middleware('can:work.timesheets.view');
 
         // Roadmap — صلاحيات منفصلة لتطابق الـ controller والواجهة (السوبر أدمن: Gate::before).
         Route::get('roadmap', [RoadmapController::class, 'index'])->name('roadmap.index')->middleware('can:work.roadmap.view');
@@ -1088,6 +1094,8 @@ Route::middleware(['auth:web', 'ensure.user.active'])->group(function () {
         require __DIR__.'/hr_recruitment.php';
         require __DIR__.'/hr_adjustments.php';
         require __DIR__.'/hr_overtime.php';
+        require __DIR__.'/hr_work_sites.php';
+        require __DIR__.'/hr_training_penalties.php';
 
         // HR Dashboard
         Route::get('/', [HRController::class, 'index'])->name('index')->middleware('can:hr.dashboard.view');
@@ -1469,6 +1477,7 @@ Route::middleware(['auth:web', 'ensure.user.active'])->group(function () {
         Route::middleware('can:finance.price_quotes.view')->group(function () {
             Route::get('workflow-queue', [App\Http\Controllers\Finance\WorkflowQueueController::class, 'index'])->name('workflow-queue');
             Route::post('visit-fees/{assignment}/confirm', [App\Http\Controllers\Finance\WorkflowQueueController::class, 'confirmVisitFee'])->name('visit-fees.confirm')->whereNumber('assignment');
+            Route::post('stage-amounts/{assignment}/{field}/confirm', [App\Http\Controllers\Finance\WorkflowQueueController::class, 'confirmStageAmount'])->name('stage-amounts.confirm')->whereNumber('assignment');
             Route::patch('supply-orders/{order}/order', [App\Http\Controllers\Finance\WorkflowQueueController::class, 'order'])->name('supply-orders.order')->whereNumber('order');
             Route::patch('supply-orders/{order}/receive', [App\Http\Controllers\Finance\WorkflowQueueController::class, 'receive'])->name('supply-orders.receive')->whereNumber('order');
         });

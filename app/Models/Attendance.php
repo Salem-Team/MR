@@ -92,6 +92,12 @@ class Attendance extends Model
         return $query->where('is_late', true);
     }
 
+    /** أيام حضرها فعلاً: بصمة دخول أو حضور سجلته الموارد البشرية يدوياً. */
+    public function scopeWorked($query)
+    {
+        return $query->where(fn ($q) => $q->whereNotNull('check_in')->orWhereIn('status', ['present', 'late', 'half_day']));
+    }
+
     public function scopeInMonth($query, $year, $month)
     {
         return $query->whereYear('date', $year)

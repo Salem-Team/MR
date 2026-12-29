@@ -271,11 +271,11 @@ const saveEdit = () => once(done => router.put(`/technical-office/supply-orders/
     <VDialog v-model="shortDialog" max-width="520">
       <VCard title="إضافة نقص">
         <VCardText class="d-flex flex-column gap-3">
-          <VSelect v-model="form.client_id" label="العميل" :items="clients" item-title="name" item-value="id" no-data-text="لا يوجد عملاء في مرحلة الخامات" :error-messages="errors.client_id" />
+          <VSelect v-model="form.client_id" label="العميل *" :items="clients" item-title="name" item-value="id" no-data-text="لا يوجد عملاء في مرحلة الخامات" :error-messages="errors.client_id" />
           <MaterialPicker v-model:warehouse-id="form.warehouse_id" :options="stockItems" :warehouses="warehouses" :warehouse-error="errors.warehouse_id" :name="form.name" :unit="form.unit" :error="errors.name" @select="pickStock" />
-          <VTextField v-model="form.unit" label="الوحدة" :error-messages="errors.unit" />
+          <VTextField v-model="form.unit" label="الوحدة *" :error-messages="errors.unit" />
           <div class="d-flex gap-3">
-            <VTextField v-model="form.quantity" type="number" label="المطلوب" :error-messages="errors.quantity" />
+            <VTextField v-model="form.quantity" type="number" label="المطلوب *" :error-messages="errors.quantity" />
             <VTextField :model-value="available" label="المتاح" readonly />
             <VTextField label="الناقص" :model-value="missing" readonly />
           </div>
@@ -317,7 +317,7 @@ const saveEdit = () => once(done => router.put(`/technical-office/supply-orders/
           <VAlert v-if="editError" type="error" variant="tonal" density="compact">{{ editError }}</VAlert>
           <div v-for="l in editLines" :key="l.id" class="d-flex align-center gap-3">
             <VCheckbox v-model="l.on" :disabled="l.locked" :label="`${l.name} (${l.unit})`" hide-details class="flex-grow-1" />
-            <VTextField v-model="l.qty" type="number" min="0" label="الكمية" :disabled="!l.on" density="compact" hide-details style="max-inline-size: 120px" />
+            <VTextField v-model="l.qty" type="number" min="0" label="الكمية *" :disabled="!l.on" density="compact" hide-details style="max-inline-size: 120px" />
           </div>
           <VTextarea v-model="editNotes" label="ملاحظات" rows="2" maxlength="1000" />
         </VCardText>
@@ -332,7 +332,7 @@ const saveEdit = () => once(done => router.put(`/technical-office/supply-orders/
     <VDialog v-model="orderDialog" max-width="560">
       <VCard title="إضافة أمر توريد">
         <VCardText class="d-flex flex-column gap-3">
-          <VSelect :model-value="orderClient" label="العميل" :items="clients" item-title="name" item-value="id" no-data-text="لا يوجد عملاء في مرحلة الخامات" @update:model-value="pickClient" />
+          <VSelect :model-value="orderClient" label="العميل *" :items="clients" item-title="name" item-value="id" no-data-text="لا يوجد عملاء في مرحلة الخامات" @update:model-value="pickClient" />
           <VAlert v-if="orderErrors" type="error" variant="tonal" density="compact">{{ orderErrors }}</VAlert>
           <div v-for="s in clientShortages" :key="s.id" class="d-flex align-center gap-3">
             <VCheckbox v-model="picked[s.id]" :label="`${s.name} (${s.unit})`" hide-details class="flex-grow-1" />

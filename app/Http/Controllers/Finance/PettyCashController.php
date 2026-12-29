@@ -73,6 +73,7 @@ class PettyCashController extends Controller
                 'employee_name' => $expense->employee_name,
                 'category' => $expense->category,
                 'category_label' => $expense->category_label,
+                'payment_method' => $expense->payment_method,
                 'status' => $expense->status,
                 'status_label' => $expense->status_label,
                 'status_color' => $expense->status_color,

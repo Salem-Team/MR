@@ -461,7 +461,8 @@ class LeaveBalanceConsistencyPropertyTest extends TestCase
                         break;
                     }
 
-                    $startDate = Carbon::create($year, rand(1, 12), rand(1, 28));
+                    // شهر مستقل لكل إجازة: التداخل مرفوض في الاعتماد
+                    $startDate = Carbon::create($year, $j * 2 + 1, rand(1, 28));
                     $endDate = $startDate->copy()->addDays($leaveDays - 1);
 
                     $leave = Leave::create([

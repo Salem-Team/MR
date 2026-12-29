@@ -2,10 +2,13 @@
 import { Head, router } from '@inertiajs/vue3'
 import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
+import type { PayType } from '@/utils/payType'
+import { payRateLabel, payUnit } from '@/utils/payType'
 import UserAccessDialog from '@/components/components/dialogs/UserAccessDialog.vue'
 import DsEmptyState from '@/components/ds/DsEmptyState.vue'
 import { formatDate } from '@/utils/date'
 import { useDialog } from '@/composables/useDialog'
+import PenaltyTable from '@/Pages/HR/Penalties/PenaltyTable.vue'
 
 interface EmployeeDocumentRow {
   id: number
@@ -33,6 +36,7 @@ const props = defineProps<{
     joining_date: string | null
     employment_type: string | null
     salary: number | null
+    pay_type?: PayType
     status: string
     role?: string
     address: string | null
@@ -52,6 +56,17 @@ const props = defineProps<{
   canManageDocuments?: boolean
   canViewSalary?: boolean
   effective_permissions?: string[]
+  penalties?: any[]
+  canManagePenalties?: boolean
+  performance?: {
+    year: number
+    month: number
+    performance_score: number | string
+    attendance_percentage: number
+    late_count: number
+    leave_days: number
+    total_appreciations: number
+  }
   canManageAccess?: boolean
   canEditAccess?: boolean
   employee_credentials_view?: { email: string; password: string } | null
@@ -81,6 +96,7 @@ const props = defineProps<{
     total_income: number
     total_deductions: number
     net_salary: number
+    pay_basis?: string | null
     deduction_late: number
     deduction_advance: number
     deduction_leave: number
@@ -387,10 +403,10 @@ function documentDownloadUrl(doc: EmployeeDocumentRow): string {
 
               <VCol v-if="canViewSalary" cols="12" sm="6">
                 <div class="info-item">
-                  <span class="text-caption text-uppercase font-weight-bold text-medium-emphasis opacity-60">{{ t('hr.employees.basicSalary') }}</span>
+                  <span class="text-caption text-uppercase font-weight-bold text-medium-emphasis opacity-60">{{ payRateLabel(employee.pay_type) ?? t('hr.employees.basicSalary') }}</span>
                   <div class="d-flex align-center gap-3 mt-1">
                     <VIcon icon="tabler-currency-riyals" size="20" color="warning" />
-                    <span class="text-h6 font-weight-bold text-warning">{{ employee.salary ? `${new Intl.NumberFormat().format(employee.salary)} ${t('Currency.EGP')}` : '—' }}</span>
+                    <span class="text-h6 font-weight-bold text-warning">{{ employee.salary ? `${new Intl.NumberFormat().format(employee.salary)} ${t('Currency.EGP')}${payUnit(employee.pay_type)}` : '—' }}</span>
                   </div>
                 </div>
               </VCol>
@@ -557,6 +573,35 @@ function documentDownloadUrl(doc: EmployeeDocumentRow): string {
               </tbody>
             </VTable>
           </VCardText>
+        </VCard>
+
+        <VCard v-if="performance" class="glass-morph mt-6" elevation="4">
+          <VCardTitle class="px-6 py-4 d-flex align-center gap-2">
+            <VIcon icon="tabler-chart-bar" color="success" class="opacity-70" />
+            <span class="font-weight-bold">مؤشرات الأداء - شهر {{ performance.month }}/{{ performance.year }}</span>
+          </VCardTitle>
+          <VDivider />
+          <VCardText class="d-flex flex-wrap gap-6 pa-6">
+            <div><div class="text-caption">درجة الأداء من 100</div><div class="text-h5 font-weight-bold">{{ performance.attendance_percentage ? Number(performance.performance_score) : '-' }}</div></div>
+            <div><div class="text-caption">نسبة الحضور</div><div class="text-h5 font-weight-bold">{{ performance.attendance_percentage }}%</div></div>
+            <div><div class="text-caption">مرات التأخير</div><div class="text-h5 font-weight-bold">{{ performance.late_count }}</div></div>
+            <div><div class="text-caption">أيام الإجازة</div><div class="text-h5 font-weight-bold">{{ performance.leave_days }}</div></div>
+            <div><div class="text-caption">التقديرات</div><div class="text-h5 font-weight-bold">{{ performance.total_appreciations }}</div></div>
+          </VCardText>
+        </VCard>
+
+        <VCard class="glass-morph mt-6" elevation="4">
+          <VCardTitle class="px-6 py-4 d-flex align-center justify-space-between flex-wrap gap-2">
+            <div class="d-flex align-center gap-2">
+              <VIcon icon="tabler-gavel" color="error" class="opacity-70" />
+              <span class="font-weight-bold">العقوبات</span>
+            </div>
+            <VBtn v-if="canManagePenalties" color="primary" size="small" prepend-icon="tabler-plus" @click="router.visit(`/hr/penalties?user_id=${employee.id}`)">
+              تسجيل عقوبة
+            </VBtn>
+          </VCardTitle>
+          <VDivider />
+          <PenaltyTable :rows="penalties ?? []" />
         </VCard>
 
         <!-- Employee Documents Card -->
@@ -826,6 +871,7 @@ function documentDownloadUrl(doc: EmployeeDocumentRow): string {
           <VCardText class="pa-6">
             <div class="text-caption text-medium-emphasis mb-3">
               الشهر: {{ payrollPreview?.month || '—' }} / {{ payrollPreview?.year || '—' }}
+              <template v-if="payrollPreview?.pay_basis"> — {{ payrollPreview.pay_basis }}</template>
             </div>
 
             <div class="d-flex flex-column gap-3">
@@ -908,7 +954,7 @@ function documentDownloadUrl(doc: EmployeeDocumentRow): string {
           <VSelect
             v-model="uploadType"
             :items="documentTypeOptions"
-            label="نوع المستند"
+            label="نوع المستند *"
             variant="outlined"
             prepend-inner-icon="tabler-category"
             class="mb-4"
@@ -916,7 +962,7 @@ function documentDownloadUrl(doc: EmployeeDocumentRow): string {
           />
 
           <VFileInput
-            label="الملف (PDF، صور، Word، Excel — حتى 10MB)"
+            label="الملف (PDF، صور، Word، Excel — حتى 10MB) *"
             variant="outlined"
             prepend-icon=""
             prepend-inner-icon="tabler-paperclip"

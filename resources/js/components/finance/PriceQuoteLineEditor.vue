@@ -426,7 +426,7 @@ const totalPreview = computed(() => Math.round((subtotal.value + taxAmountPrevie
         <VCardText>
           <AppTextField
             v-model="newColLabel"
-            label="عنوان العمود"
+            label="عنوان العمود *"
             class="mb-4"
           />
           <AppSelect

@@ -79,7 +79,7 @@ function submit() {
                 <AppSelect
                   v-model="form.request_type"
                   :items="requestTypeOptions"
-                  label="نوع الطلب"
+                  label="نوع الطلب *"
                   required
                   :error-messages="form.errors.request_type"
                 />
@@ -91,7 +91,7 @@ function submit() {
               >
                 <AppDateTimePicker
                   v-model="form.date"
-                  label="التاريخ"
+                  label="التاريخ *"
                   required
                   :error-messages="form.errors.date"
                 />
@@ -142,7 +142,7 @@ function submit() {
               <VCol cols="12">
                 <AppTextarea
                   v-model="form.reason"
-                  label="السبب"
+                  label="السبب *"
                   required
                   rows="4"
                   placeholder="يرجى توضيح سبب طلب التصحيح..."

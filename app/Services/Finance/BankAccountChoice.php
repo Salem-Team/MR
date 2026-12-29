@@ -51,6 +51,15 @@ class BankAccountChoice
         return ['nullable', 'integer', Rule::requiredIf(in_array($method, self::NON_CASH, true) && $ids->count() > 1), Rule::in($ids->all())];
     }
 
+    /** تحصيل لحظي (قسط عقد): الطريقة اختيارية وبدونها نقدي. */
+    public static function collectRules(?string $method, string $prefix = ''): array
+    {
+        return [
+            $prefix.'payment_method' => ['nullable', Rule::in(['cash', 'other', ...self::NON_CASH])],
+            $prefix.'bank_account_id' => self::paymentRules($method),
+        ];
+    }
+
     /** دفعات العملاء: غير النقدي لازم له بنك مربوط بالدليل، وإلا رُحّل القيد على الخزينة. */
     public static function paymentRules(?string $method): array
     {

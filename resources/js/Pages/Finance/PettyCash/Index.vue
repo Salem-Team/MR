@@ -7,6 +7,7 @@ import { useI18n } from 'vue-i18n'
 import { formatDate } from '@/utils/date'
 import { useCrudCan } from '@/composables/useCrudCan'
 import { useDialog } from '@/composables/useDialog'
+import { paymentMethodLabel } from '@/constants/paymentMethods'
 
 const props = defineProps<{
   expenses: any
@@ -56,6 +57,7 @@ const headers = [
   { title: 'الفئة', key: 'category', sortable: true },
   { title: 'الوصف', key: 'description', sortable: true },
   { title: 'المبلغ', key: 'amount', sortable: true },
+  { title: 'طريقة الدفع', key: 'payment_method', sortable: false },
   { title: 'الحالة', key: 'status', sortable: true },
   { title: 'الإجراءات', key: 'actions', sortable: false },
 ]
@@ -448,7 +450,7 @@ const filterChips = computed(() => [
                       {{ item.employee_name || '—' }}
                     </div>
                     <div class="text-caption text-medium-emphasis mb-2">
-                      {{ item.category || '—' }}
+                      {{ item.category || '—' }} · {{ paymentMethodLabel(item.payment_method) }}
                     </div>
                     <p
                       v-if="item.description"
@@ -565,6 +567,10 @@ const filterChips = computed(() => [
                 <span class="font-weight-medium">
                   {{ formatCurrency(item.amount, item.currency) }}
                 </span>
+              </template>
+
+              <template #item.payment_method="{ item }">
+                {{ paymentMethodLabel(item.payment_method) }}
               </template>
 
               <template #item.status="{ item }">

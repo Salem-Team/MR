@@ -104,7 +104,7 @@ function submit() {
         <AppSelect
           v-model="form.condition"
           :items="conditionOptions"
-          label="الحالة الفنية"
+          label="الحالة الفنية *"
           required
           :error-messages="form.errors.condition"
         />
@@ -114,7 +114,7 @@ function submit() {
         <AppSelect
           v-model="form.status"
           :items="statusOptions"
-          label="حالة الأصل"
+          label="حالة الأصل *"
           required
           :error-messages="form.errors.status"
         />

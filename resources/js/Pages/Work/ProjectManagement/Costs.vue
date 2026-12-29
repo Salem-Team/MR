@@ -23,7 +23,7 @@ const props = defineProps<{
   projectOptions: { id: number; name: string }[]
   showActual?: boolean
   showEstimate?: boolean
-  rows?: Paged<{ id: number; code: string; name: string; currency: string | null; contract: number | null; actual: number | null; estimate?: number | null; remaining?: number | null; spend_pct?: number | null }>
+  rows?: Paged<{ id: number; code: string; name: string; currency: string | null; contract: number | null; actual: number | null; boq?: number | null; estimate?: number | null; remaining?: number | null; spend_pct?: number | null }>
   contracts?: Paged<{ id: number; number: string | null; subject: string | null; project: string | null; value: number; currency: string | null; status: string; end_date: string | null }>
   documents?: Paged<{ id: number; source: 'project' | 'client'; name: string; size: string; project: string | null; uploader: string | null; date: string | null; view_url: string; download_url: string; delete_url: string | null }>
   canCreateExpense?: boolean
@@ -134,6 +134,7 @@ function uploadDocument() {
             <tr>
               <th>#</th>
               <th>المشروع</th>
+              <th v-if="showEstimate">المقايسة المسعّرة</th>
               <th v-if="showEstimate">التكلفة التقديرية</th>
               <th>قيمة العقد / الميزانية</th>
               <th v-if="showActual">الفعلي</th>
@@ -145,6 +146,10 @@ function uploadDocument() {
             <tr v-for="(r, i) in rows.data" :key="r.id" class="cursor-pointer" @click="openRow($event, `/projects/${r.id}`)">
               <td class="text-medium-emphasis">{{ (rows.current_page - 1) * rows.per_page + i + 1 }}</td>
               <td><PmNameCell :name="r.name" icon="tabler-briefcase" :sub="r.code" :href="`/projects/${r.id}`" /></td>
+              <td v-if="showEstimate" class="ds-currency text-no-wrap">
+                <span v-if="r.boq == null" class="text-medium-emphasis">لم تُجمّد</span>
+                <bdi v-else dir="ltr">{{ formatAmount(r.boq, r.currency) }}</bdi>
+              </td>
               <td v-if="showEstimate" class="ds-currency text-no-wrap">
                 <span v-if="r.estimate === null" class="text-medium-emphasis">لم تُحدد</span>
                 <bdi v-else dir="ltr">{{ formatAmount(r.estimate ?? null, r.currency) }}</bdi>

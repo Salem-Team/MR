@@ -71,7 +71,7 @@ function submit() {
                 <AppSelect
                   v-model="form.client_id"
                   :items="props.clients?.map(c => ({ title: c.name, value: c.id })) || []"
-                  label="العميل"
+                  label="العميل *"
                   placeholder="اختر العميل"
                 />
               </VCol>
@@ -101,7 +101,7 @@ function submit() {
               >
                 <AppDateTimePicker
                   v-model="form.issue_date"
-                  label="تاريخ الإصدار"
+                  label="تاريخ الإصدار *"
                 />
               </VCol>
               <VCol
@@ -123,7 +123,7 @@ function submit() {
               >
                 <AppTextField
                   v-model.number="form.amount"
-                  label="المبلغ"
+                  label="المبلغ *"
                   type="number"
                 />
               </VCol>
@@ -133,7 +133,7 @@ function submit() {
               >
                 <AppTextField
                   v-model="form.currency"
-                  label="العملة"
+                  label="العملة *"
                 />
               </VCol>
               <VCol cols="12">

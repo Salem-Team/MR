@@ -9,6 +9,7 @@ use App\Models\ClientAssignment;
 use App\Models\SupplyOrder;
 use App\Models\User;
 use App\Services\ClientWorkflowService;
+use App\Services\Finance\BankAccountChoice;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -21,7 +22,7 @@ class WorkflowQueueController extends Controller
     public function index(Request $request): Response
     {
         $user = $request->user();
-        $assignments = ClientAssignment::query()->where('stage', 'offer')->whereNull('completed_at')
+        $assignments = ClientAssignment::query()->whereIn('stage', ['boq_pricing', 'offer'])->whereNull('completed_at')
             ->when(! $user->isSuperAdminOrAdmin(), fn ($q) => $q->heldBy($user))
             ->with(['client.materials:id,client_id,name,unit,quantity,availability,supply_order_id', 'client.supplyOrders:id,client_id,number,status'])
             ->orderBy('assigned_at')->get()->filter(fn ($a) => $a->client);
@@ -41,13 +42,18 @@ class WorkflowQueueController extends Controller
         $holders = User::query()->withoutGlobalScope('tenant')->whereIn('id', $fees->map(fn ($a) => $a->meta['fee_holder'] ?? null)->filter())->pluck('name', 'id');
 
         return Inertia::render('Finance/WorkflowQueue', [
+            'stageAmounts' => app(ClientWorkflowService::class)->mayConfirmVisitFee($user)
+                ? app(ClientWorkflowService::class)->pendingStageAmounts((int) $user->tenant_id)->map(fn (array $p) => [
+                    'id' => $p['row']->id, 'field' => $p['field'], 'code' => $p['row']->client_id, 'client' => $p['row']->client->name, 'phone' => $p['row']->client->phone,
+                    'amount' => $p['amount'], 'label' => $p['label'], 'reopened' => false, 'engineer' => $p['row']->user?->name,
+                ])->all() : [],
             'visitFees' => $fees->map(fn ($a) => [
                 'id' => $a->id, 'code' => $a->client_id, 'client' => $a->client->name, 'phone' => $a->client->phone, 'amount' => (float) $a->meta[$a->stage === 'price3d' ? 'price_amount' : 'fee_amount'],
                 'label' => $a->stage === 'price3d' ? 'عرض سعر 3D' : 'رسوم معاينة', 'reopened' => ! empty($a->meta['reopened_at']),
                 'engineer' => $holders[$a->meta['fee_holder'] ?? null] ?? null,
             ])->values(),
             'clients' => $assignments->map(fn ($a) => [
-                'id' => $a->client_id, 'name' => $a->client->name, 'phone' => $a->client->phone, 'received_at' => $a->assigned_at?->toDateString(),
+                'id' => $a->client_id, 'name' => $a->client->name, 'stage' => \App\Models\WorkflowStage::allFor($a->tenant_id)[$a->stage]['name'] ?? null, 'phone' => $a->client->phone, 'received_at' => $a->assigned_at?->toDateString(),
                 'officer' => $officers[$a->client_id]->user?->name ?? null,
                 'cost_type' => ClientWorkflowService::COST_TYPES[app(ClientWorkflowService::class)->meetingMeta($a->client)['cost_type'] ?? ''] ?? null,
                 'materials' => $a->client->materials->map(fn ($m) => ['id' => $m->id, 'name' => $m->name, 'unit' => $m->unit, 'quantity' => (float) $m->quantity, 'availability' => $m->availability])->values(),
@@ -59,8 +65,16 @@ class WorkflowQueueController extends Controller
 
     public function confirmVisitFee(Request $request, ClientAssignment $assignment, ClientWorkflowService $workflow)
     {
-        $data = $request->validate(['amount' => ['required', 'numeric']]);
-        $workflow->confirmVisitFee($assignment, (float) $data['amount'], $request->user());
+        $data = $request->validate(['amount' => ['required', 'numeric']] + BankAccountChoice::collectRules($request->string('payment_method')->toString()));
+        $workflow->confirmVisitFee($assignment, (float) $data['amount'], $request->user(), $data);
+
+        return back()->with('success', 'تم تأكيد استلام المبلغ');
+    }
+
+    public function confirmStageAmount(Request $request, ClientAssignment $assignment, string $field, ClientWorkflowService $workflow)
+    {
+        $data = $request->validate(['amount' => ['required', 'numeric']] + BankAccountChoice::collectRules($request->string('payment_method')->toString()));
+        $workflow->confirmStageAmount($assignment, $field, (float) $data['amount'], $request->user(), $data);
 
         return back()->with('success', 'تم تأكيد استلام المبلغ');
     }

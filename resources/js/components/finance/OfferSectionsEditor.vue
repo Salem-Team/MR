@@ -43,7 +43,7 @@ async function save() {
         <VAlert v-if="error" type="error" variant="tonal" density="compact" class="mb-3">{{ error }}</VAlert>
         <div v-for="(d, i) in draft" :key="d.key" class="d-flex align-start ga-2 mb-3">
           <div class="flex-grow-1">
-            <VTextField v-model="d.title" density="compact" hide-details label="عنوان القسم" :readonly="!(isNew(d) ? perms.add : perms.edit)" class="mb-2" />
+            <VTextField v-model="d.title" density="compact" hide-details label="عنوان القسم *" :readonly="!(isNew(d) ? perms.add : perms.edit)" class="mb-2" />
             <VTextarea v-model="d.default_lines" density="compact" hide-details rows="2" label="البنود الافتراضية (سطر لكل بند)" :readonly="!(isNew(d) ? perms.add : perms.edit)" />
           </div>
           <VBtn v-if="perms.delete" icon="tabler-trash" variant="text" size="x-small" color="error" aria-label="حذف القسم" @click="draft.splice(i, 1)" />

@@ -86,7 +86,7 @@ function submit() {
                   <AppSelect
                     v-model="form.leave_type_id"
                     :items="leaveTypeItems"
-                    label="نوع الإجازة"
+                    label="نوع الإجازة *"
                     placeholder="اختر نوع الإجازة"
                     required
                     :error-messages="form.errors.leave_type_id"
@@ -107,7 +107,7 @@ function submit() {
                 <VCol cols="12" md="6">
                   <AppDateTimePicker
                     v-model="form.start_date"
-                    label="من تاريخ"
+                    label="من تاريخ *"
                     placeholder="YYYY-MM-DD"
                     required
                     :error-messages="form.errors.start_date"
@@ -117,7 +117,7 @@ function submit() {
                 <VCol cols="12" md="6">
                   <AppDateTimePicker
                     v-model="form.end_date"
-                    label="إلى تاريخ"
+                    label="إلى تاريخ *"
                     placeholder="YYYY-MM-DD"
                     required
                     :error-messages="form.errors.end_date"
@@ -127,7 +127,7 @@ function submit() {
                 <VCol cols="12">
                   <AppTextarea
                     v-model="form.reason"
-                    label="سبب الإجازة"
+                    label="سبب الإجازة *"
                     placeholder="يرجى توضيح سبب طلب الإجازة..."
                     required
                     rows="4"

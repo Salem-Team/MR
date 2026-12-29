@@ -20,7 +20,8 @@ class OvertimeService
     public function generate(int $tenantId, int $year, int $month): array
     {
         return DB::transaction(function () use ($tenantId, $year, $month) {
-            $users = User::where('tenant_id', $tenantId)->get()->keyBy('id');
+            // بالساعة: ساعاته كلها مدفوعة في الراتب الأساسي، فالإضافي يدفعها مرتين
+            $users = User::where('tenant_id', $tenantId)->where('pay_type', '!=', 'hourly')->get()->keyBy('id');
             $minutes = Attendance::whereIn('user_id', $users->keys())
                 ->inMonth($year, $month)->withOvertime()
                 ->groupBy('user_id')->selectRaw('user_id, SUM(overtime_minutes) as total')
@@ -60,10 +61,14 @@ class OvertimeService
         if ($rate > 0) {
             return $rate;
         }
+        $shiftMinutes = (int) $user->currentShift(Carbon::create($year, $month, 1)->endOfMonth())?->duration_minutes;
+        $dayHours = ($shiftMinutes ?: 480) / 60;
+        if ($user->pay_type === 'daily') {
+            return (float) $user->salary / $dayHours;
+        }
         $base = Salary::where('user_id', $user->id)->where('year', $year)->where('month', $month)->value('base_salary')
             ?? $user->salary;
-        $shiftMinutes = (int) $user->currentShift(Carbon::create($year, $month, 1)->endOfMonth())?->duration_minutes;
 
-        return (float) $base / max(1, (int) ModuleSetting::get('hr.salary_day_divisor', 30)) / (($shiftMinutes ?: 480) / 60);
+        return (float) $base / max(1, (int) ModuleSetting::get('hr.salary_day_divisor', 30)) / $dayHours;
     }
 }

@@ -37,7 +37,7 @@ const form = useForm({
     value: b.value,
     type: b.type,
   })) as Array<{ key: string; value: number; type: 'income' | 'deduction' }>,
-  use_calculation_from_schema: false,
+  change_reason: '',
 })
 
 const loadingPreview = ref(false)
@@ -61,7 +61,6 @@ async function reloadFromSchema() {
       value: b.value,
       type: (b.type === 'deduction' ? 'deduction' : 'income') as 'income' | 'deduction',
     }))
-    form.use_calculation_from_schema = true
   }
   catch (e: any) {
     previewError.value = e?.response?.data?.error || e?.message || 'فشل تحميل المعاينة'
@@ -124,7 +123,6 @@ function removeBreakdownItem(index: number) {
 function submit() {
   form.put(`/hr/salaries/${props.salary.id}`, {
     preserveScroll: true,
-    forceFormData: true,
     onSuccess: () => {
       router.visit(`/hr/salaries/${props.salary.id}`)
     },
@@ -153,17 +151,17 @@ function formatCurrency(amount: number) {
             <div class="d-flex align-center gap-3 mb-2">
               <VAvatar size="48" class="glass-avatar">
                 <VImg v-if="salary.user.avatar_url" :src="salary.user.avatar_url" />
-                <span v-else class="text-h6 font-weight-bold text-white">{{ salary.user.name.charAt(0) }}</span>
+                <span v-else class="text-h6 font-weight-bold">{{ salary.user.name.charAt(0) }}</span>
               </VAvatar>
               <div>
-                <h1 class="text-h4 font-weight-bold text-white mb-0">
+                <h1 class="text-h4 font-weight-bold mb-0">
                   تعديل راتب {{ salary.user.name }}
                 </h1>
                 <div class="d-flex align-center gap-2 mt-1">
-                  <span class="text-body-2 text-white opacity-80">
+                  <span class="text-body-2 opacity-80">
                     {{ monthOptions.find(m => m.value === salary.month)?.title }} {{ salary.year }}
                   </span>
-                  <span v-if="salary.user.employee_code" class="text-caption text-white opacity-60 font-family-monospace">
+                  <span v-if="salary.user.employee_code" class="text-caption opacity-60 font-family-monospace">
                     | {{ salary.user.employee_code }}
                   </span>
                 </div>
@@ -227,7 +225,7 @@ function formatCurrency(amount: number) {
                 <VCol cols="12" md="6">
                   <AppTextField
                     v-model.number="form.base_salary"
-                    label="الراتب الأساسي"
+                    label="الراتب الأساسي *"
                     type="number"
                     required
                     min="0"
@@ -324,7 +322,7 @@ function formatCurrency(amount: number) {
                     <VCol cols="12" md="4" class="px-2 mb-2 mb-md-0">
                       <AppTextField
                         v-model="item.key"
-                        label="الوصف"
+                        label="الوصف *"
                         placeholder="مثال: بدل سكن"
                         required
                         density="compact"
@@ -334,7 +332,7 @@ function formatCurrency(amount: number) {
                     <VCol cols="12" md="3" class="px-2 mb-2 mb-md-0">
                       <AppTextField
                         v-model.number="item.value"
-                        label="القيمة"
+                        label="القيمة *"
                         type="number"
                         required
                         min="0"
@@ -397,6 +395,13 @@ function formatCurrency(amount: number) {
                 class="mb-4"
                 clearable
                 :error-messages="form.errors.payment_method"
+              />
+              <AppTextField
+                v-model="form.change_reason"
+                label="سبب التعديل"
+                placeholder="يظهر في سجل تعديلات الراتب"
+                class="mb-3"
+                :error-messages="form.errors.change_reason"
               />
               <AppTextarea
                 v-model="form.notes"
@@ -508,7 +513,7 @@ function formatCurrency(amount: number) {
     padding: 32px 40px;
     border-radius: 20px;
     background: var(--ds-background);
-    border: 1px solid rgba(255, 255, 255, 0.05);
+    border: 1px solid rgba(var(--v-theme-on-surface), 0.05);
     overflow: hidden;
     box-shadow: 0 10px 30px -10px rgba(0, 0, 0, 0.3);
 
@@ -527,19 +532,19 @@ function formatCurrency(amount: number) {
     .hero-content { position: relative; z-index: 2; }
 
      .glass-avatar {
-      border: 2px solid rgba(255, 255, 255, 0.2);
-      background: rgba(255, 255, 255, 0.1);
+      border: 2px solid rgba(var(--v-theme-on-surface), 0.2);
+      background: rgba(var(--v-theme-on-surface), 0.1);
     }
 
     .glass-btn-compact {
-      background: rgba(255, 255, 255, 0.1);
+      background: rgba(var(--v-theme-on-surface), 0.1);
       color: #fff;
-      border: 1px solid rgba(255, 255, 255, 0.2);
+      border: 1px solid rgba(var(--v-theme-on-surface), 0.2);
       backdrop-filter: blur(4px);
       transition: all 0.2s ease;
 
       &:hover {
-        background: rgba(255, 255, 255, 0.2);
+        background: rgba(var(--v-theme-on-surface), 0.2);
         transform: translateY(-1px);
       }
     }
@@ -547,9 +552,9 @@ function formatCurrency(amount: number) {
 
   // Cards & Glassmorphism
   .glass-morph {
-    background: rgba(30, 41, 59, 0.7) !important;
+    background: rgb(var(--v-theme-surface)) !important;
     backdrop-filter: blur(12px);
-    border: 1px solid rgba(255, 255, 255, 0.08) !important;
+    border: 1px solid rgba(var(--v-theme-on-surface), 0.08) !important;
     border-radius: 16px !important;
   }
 
@@ -559,9 +564,9 @@ function formatCurrency(amount: number) {
   }
 
   .bg-primary-transparent { background: rgba(var(--brand-primary-rgb), 0.1); }
-  .bg-background-transparent { background: rgba(255, 255, 255, 0.03); }
+  .bg-background-transparent { background: rgba(var(--v-theme-on-surface), 0.03); }
 
-  .border-dashed { border: 1px dashed rgba(255, 255, 255, 0.15) !important; }
+  .border-dashed { border: 1px dashed rgba(var(--v-theme-on-surface), 0.15) !important; }
 
   .enterprise-btn-primary {
       box-shadow: 0 4px 12px rgba(var(--brand-primary-rgb), 0.4);
@@ -572,7 +577,7 @@ function formatCurrency(amount: number) {
   :deep(.v-field__outline__start),
   :deep(.v-field__outline__end),
   :deep(.v-field__outline__notch) {
-     border-color: rgba(255, 255, 255, 0.15) !important;
+     border-color: rgba(var(--v-theme-on-surface), 0.15) !important;
   }
 }
 </style>

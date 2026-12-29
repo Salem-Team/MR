@@ -1543,7 +1543,7 @@ function getFileIcon(mimeType: string) {
         <VCardText class="pa-6">
           <VTextField
             v-model="subtaskForm.title"
-            label="اسم المهمة"
+            label="اسم المهمة *"
             variant="outlined"
             class="premium-input mb-4"
             placeholder="ما الذي يجب فعله؟"

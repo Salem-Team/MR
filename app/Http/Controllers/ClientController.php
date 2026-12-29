@@ -494,7 +494,7 @@ class ClientController extends Controller
             'workflow' => $this->workflowPayload($client, $user),
             'visible_stages' => $this->visibleStagesFor($client, $user),
             'can_workflow' => $user->isSuperAdminOrAdmin() || $client->assignments()->whereNull('completed_at')->heldBy($user)->get()->contains(fn ($a) => $user->canStageFor($client, $a->stage, 'act')),
-            'stage_permissions' => collect(WorkflowStage::allFor($client->tenant_id))->mapWithKeys(fn ($v, $k) => [$k => array_values(array_filter(['view', 'act', 'note', 'reassign', 'rewind'], fn ($a) => $user->canStageFor($client, $k, $a)))])->all(),
+            'stage_permissions' => collect(WorkflowStage::forClient($client))->mapWithKeys(fn ($v, $k) => [$k => array_values(array_filter(['view', 'act', 'note', 'reassign', 'rewind'], fn ($a) => $user->canStageFor($client, $k, $a)))])->all(),
             'can_assign' => Gate::allows('update', $client) && $this->mayReassign($user),
             'can_manage_workflow' => (bool) $user->isSuperAdminOrAdmin(),
             'can_set_entry' => $this->mayReassign($user),
@@ -775,7 +775,7 @@ class ClientController extends Controller
     {
         $this->authorize('view', $client);
         $data = $request->validate([
-            'stage' => ['nullable', Rule::in(array_keys(WorkflowStage::allFor($client->tenant_id)))],
+            'stage' => ['nullable', Rule::in(array_keys(WorkflowStage::forClient($client)))],
             'visit_at' => ['nullable', 'date_format:Y-m-d H:i'],
             'visit_location' => ['nullable', 'string', 'max:2048'],
         ]);
@@ -784,7 +784,7 @@ class ClientController extends Controller
         $this->authorizeStage($client, $openStage, 'act');
 
         $meta = ($data['stage'] ?? 'booking') === 'booking' && ! empty($data['visit_at']) ? ['visit_at' => $data['visit_at']] : [];
-        $workflow->complete($client, auth()->user(), $data['stage'] ?? null, $meta);
+        $next = $workflow->complete($client, auth()->user(), $data['stage'] ?? null, $meta);
         if ($openStage === 'visit') {
             // بعد الرد: التوليد قد يأخذ دقيقة فلا ينتظره المهندس
             defer(fn () => app(\App\Services\InspectionCardService::class)->generateQuietly($client, $request->user()));
@@ -794,7 +794,7 @@ class ClientController extends Controller
         }
         ClientService::forgetIndexStatsCache();
 
-        return $this->afterStageMove($request, $client)->with('success', 'تم إنهاء المرحلة');
+        return $this->afterStageMove($request, $client)->with('success', 'تم إنهاء المرحلة'.($next?->user_id ? ' وإسناد «'.($to = $workflow->handover($client, $next->stage))['label'].'» إلى '.($to['department'] ?? $to['receiver']) : ''));
     }
 
     public function saveStageFields(Request $request, Client $client, StageFieldsService $fields): RedirectResponse
@@ -812,9 +812,11 @@ class ClientController extends Controller
     {
         $workflow = app(ClientWorkflowService::class);
 
-        $visible = [...$workflow->visibleStages($user, $client->tenant_id), ...$workflow->heldStages($client, $user)];
+        $all = WorkflowStage::forClient($client);
+        $active = array_keys(array_filter($all, fn (array $s) => $s['active']));
+        $visible = [...array_intersect($active, $workflow->visibleStages($user, $client->tenant_id)), ...$workflow->heldStages($client, $user)];
 
-        return array_values(array_intersect(array_keys(WorkflowStage::forClient($client)), $visible));
+        return array_values(array_intersect(array_keys($all), $visible));
     }
 
     /** إجراء على مرحلة بصلاحيتها (clients.stage.<key>.<action>). */
@@ -893,8 +895,8 @@ class ClientController extends Controller
     {
         $this->authorize('view', $client);
         $this->authorizeStage($client, 'price3d', 'act');
-        $data = $request->validate(['amount' => ['required', 'numeric']]);
-        $workflow->payPrice3d($client, (float) $data['amount'], $request->user());
+        $data = $request->validate(['amount' => ['required', 'numeric']] + \App\Services\Finance\BankAccountChoice::collectRules($request->string('payment_method')->toString()));
+        $workflow->payPrice3d($client, (float) $data['amount'], $request->user(), $data);
 
         return back()->with('success', 'تم تأكيد استلام المبلغ');
     }
@@ -938,7 +940,7 @@ class ClientController extends Controller
     public function rewindStage(Request $request, Client $client, ClientWorkflowService $workflow): RedirectResponse
     {
         $this->authorize('view', $client);
-        $data = $request->validate(['stage' => ['required', Rule::in(array_keys(WorkflowStage::allFor($client->tenant_id)))]]);
+        $data = $request->validate(['stage' => ['required', Rule::in(array_keys(WorkflowStage::forClient($client)))]]);
 
         $workflow->rewind($client, $data['stage'], auth()->user());
         ClientService::forgetIndexStatsCache();
@@ -968,7 +970,7 @@ class ClientController extends Controller
         $data = $request->validate([
             'entry' => ['required', Rule::in(array_keys(ClientWorkflowService::ENTRIES))],
             'cost_type' => ['nullable', 'required_if:entry,2d3d', Rule::in(array_keys(ClientWorkflowService::COST_TYPES))],
-        ]);
+        ], ['cost_type.required_if' => 'اختر طريقة التسعير']);
 
         $workflow->enter($client, $data['entry'], $data['entry'] === '2d3d' ? $data['cost_type'] : null, $request->user());
         ClientService::forgetIndexStatsCache();
@@ -991,7 +993,7 @@ class ClientController extends Controller
         // ملف مرحلة سير العمل يخص المرحلة المفتوحة فقط (الأدمن مستثنى)
         $stage = array_search($fileType, ClientWorkflowService::LABELS, true) ?: null;
         abort_if($stage && $open && $open->stage !== $stage
-            && ! in_array($stage, \App\Models\WorkflowStage::mergedKeys($client->tenant_id, $open->stage), true) && ! $user->isSuperAdminOrAdmin() && ! $user->hasPermission('workflow.reassign'), 403, 'هذه المرحلة ليست مفتوحة');
+            && ! in_array($stage, \App\Models\WorkflowStage::mergedKeys($client, $open->stage), true) && ! $user->isSuperAdminOrAdmin() && ! $user->hasPermission('workflow.reassign'), 403, 'هذه المرحلة ليست مفتوحة');
         abort_if($open && ! $user->isSuperAdminOrAdmin() && ! $user->hasPermission('workflow.reassign') && ! app(ClientWorkflowService::class)->holds($open, $user), 403, 'هذه المرحلة ليست مسؤوليتك');
     }
 
@@ -1113,7 +1115,7 @@ class ClientController extends Controller
 
         // المدمج يتبع هدفه في الرؤية، ومرحلتا التسعير والعرض تبقيان محجوبتين عمّن لا يرى الأرقام
         $merged = collect($visible)->mapWithKeys(fn (string $k) => [$k => array_values(array_diff(
-            WorkflowStage::mergedKeys($client->tenant_id, $k), $user->seesOffer() ? [] : ClientWorkflowService::HIDDEN_FROM_BLIND
+            WorkflowStage::mergedKeys($client, $k), $user->seesOffer() ? [] : ClientWorkflowService::HIDDEN_FROM_BLIND
         ))]);
         // مفاتيح ملفات المرحلة: المعاينة و2D ترفع بأنواع غير اسمها
         $fileTypes = fn (string $k) => isset(ClientWorkflowService::LABELS[$k])
@@ -1124,12 +1126,12 @@ class ClientController extends Controller
 
         $fieldDocs = $client->documents()->whereKey($rows->flatMap(fn ($a) => collect($a->meta['fields'] ?? [])->filter(fn ($v) => is_array($v))->flatten())->all())->get()->keyBy('id');
         // قيم الحقول لمن له عرض المرحلة؛ الملفات تصل بأسمائها وروابطها
-        $fieldValues = fn (ClientAssignment $a) => $user->canStageFor($client, $a->stage, 'view') ? StageFieldsService::values($client->tenant_id, $a, $fieldDocs) : [];
+        $fieldValues = fn (ClientAssignment $a) => $user->canStageFor($client, $a->stage, 'view') ? StageFieldsService::values($client->tenant_id, $a, $fieldDocs, $user) : [];
 
         return [
             // label للعرض؛ file_type ثابت للمراحل الأساسية (null للمضافة: بلا ملفات)
             'steps' => array_map(fn (string $k) => [
-                'key' => $k, 'label' => $all[$k]['name'], 'icon' => $all[$k]['icon'], 'role' => $all[$k]['role'], 'department' => $all[$k]['department'], 'role_title' => $roleTitles[$all[$k]['role']] ?? null, 'last' => $k === $last,
+                'key' => $k, 'own' => $all[$k]['client_id'] !== null, 'label' => $all[$k]['name'], 'icon' => $all[$k]['icon'], 'role' => $all[$k]['role'], 'department' => $all[$k]['department'], 'role_title' => $roleTitles[$all[$k]['role']] ?? null, 'last' => $k === $last,
                 'file_type' => ClientWorkflowService::LABELS[$k] ?? null,
                 'fields' => StageFieldsService::fields($client->tenant_id, $k),
                 'off' => StageFieldsService::off($client->tenant_id, $k),
@@ -1140,10 +1142,12 @@ class ClientController extends Controller
             ], $visible),
             'stage_admin' => in_array(true, $can, true) ? [
                 'can' => $can,
+                'types' => StageFieldsService::choices(StageFieldsService::TYPES),
+                'states' => StageFieldsService::choices(StageFieldsService::STATES),
                 'departments' => collect(ClientWorkflowService::DEPARTMENTS)->map(fn (array $d, string $k) => ['value' => $k, 'title' => $d['label']])->values()->all(),
-                'roles' => \App\Models\Role::query()->where('is_active', true)->where('slug', '!=', 'client')->orderBy('id')->get(['slug', 'name', 'name_ar'])
-                    ->map(fn ($r) => ['value' => $r->slug, 'title' => $r->name_ar ?: $r->name])->all(),
-                'removed' => collect($all)->reject(fn (array $s) => $s['active'])->map(fn (array $s, string $k) => ['key' => $k, 'label' => $s['name']])->values()->all(),
+                'roles' => ClientWorkflowService::roleChoices(),
+                // المضافة المحذوفة لا تُعرض: حذفها نهائي أمام المستخدم
+                'removed' => collect($all)->reject(fn (array $s, string $k) => $s['active'] || ! isset(ClientWorkflowService::STAGES[$k]))->map(fn (array $s, string $k) => ['key' => $k, 'label' => $s['name']])->values()->all(),
             ] : null,
             'assignments' => $rows->whereIn('stage', $visible)->values()->map(fn ($a) => [
                 'stage' => $a->stage,
@@ -1298,7 +1302,7 @@ class ClientController extends Controller
         if ($isStageFile) {
             $stage = array_search($request->input('file_type'), ClientWorkflowService::LABELS, true) ?: null;
             // ملف مرحلة مدموجة: صلاحية المرحلة التي استقبلتها هي المطلوبة
-            $all = WorkflowStage::allFor($client->tenant_id);
+            $all = WorkflowStage::forClient($client);
             while ($stage && ($next = $all[$stage]['merged_into'] ?? null)) {
                 $stage = $next;
             }

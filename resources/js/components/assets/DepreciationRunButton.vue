@@ -12,6 +12,6 @@ const run = () => form.post('/assets/depreciate', { preserveScroll: true, onSucc
   <VBtn variant="tonal" color="white" class="header-btn" prepend-icon="tabler-calculator" @click="open = true">احتساب الإهلاك</VBtn>
   <FormDialogShell v-if="open" title="احتساب إهلاك شهر" :loading="form.processing" :max-width="420" @close="open = false" @submit="run">
     <p class="mb-3">يُنشأ قيد إهلاك لكل أصل مستحق. الأصل المسجَّل له قسط هذا الشهر لا يتكرر.</p>
-    <VTextField v-model="form.period" type="month" label="الشهر" :error-messages="form.errors.period" />
+    <VTextField v-model="form.period" type="month" label="الشهر *" :error-messages="form.errors.period" />
   </FormDialogShell>
 </template>

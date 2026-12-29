@@ -14,6 +14,7 @@ import { VInput, makeVInputProps } from 'vuetify/lib/components/VInput/VInput'
 import { filterInputAttrs } from 'vuetify/lib/util/helpers'
 
 import { useConfigStore } from '@core/stores/config'
+import { RequiredLabel } from '@/utils/requiredStar'
 
 // inherit Attribute make false
 defineOptions({
@@ -166,7 +167,7 @@ const labelId = useId()
       v-if="fieldProps.label"
       :id="labelId"
       class="mb-1 text-body-2 d-block"
-    >{{ fieldProps.label }}</label>
+    ><RequiredLabel :text="fieldProps.label" /></label>
 
     <VInput
       v-bind="{ ...inputProps, ...rootAttrs }"

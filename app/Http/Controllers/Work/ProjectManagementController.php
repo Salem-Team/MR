@@ -467,13 +467,14 @@ class ProjectManagementController extends Controller
         $showEstimate = $user->canBoq('view');
         $estimates = $showEstimate
             ? ProjectBoq::query()->whereIn('id', ProjectBoq::query()->whereIn('project_id', $projects->pluck('id'))->selectRaw('MAX(id)')->groupBy('project_id'))
-                ->pluck('estimated_cost', 'project_id')
+                ->get(['project_id', 'estimated_cost', 'total'])->keyBy('project_id')
             : collect();
 
         return $projects->map(function (Project $p) use ($user, $contracts, $expenses, $showEstimate, $estimates) {
             $hidden = $p->hidesBudgetFrom($user);
             $contract = $hidden ? null : ((float) ($contracts->get($p->id) ?: $p->budget_total) ?: null);
-            $estimate = $hidden || $estimates->get($p->id) === null ? null : (float) $estimates->get($p->id);
+            $estimate = $hidden ? null : $estimates->get($p->id)?->estimated_cost;
+            $boq = $hidden ? null : $estimates->get($p->id)?->total;
             $actual = $expenses === null ? null : (float) $expenses->get($p->id, 0);
 
             return [
@@ -485,6 +486,8 @@ class ProjectManagementController extends Controller
                 'actual' => $actual,
                 // المفتاح غائب = محجوبة، null = لم تُحدد
             ] + (! $showEstimate || $hidden ? [] : [
+                'boq' => $boq,
+                'boq_remaining' => $boq !== null && $actual !== null ? round($boq - $actual, 2) : null,
                 'estimate' => $estimate,
                 'remaining' => $estimate !== null && $actual !== null ? $estimate - $actual : null,
                 'spend_pct' => $estimate && $actual !== null ? (int) round($actual / $estimate * 100) : null,

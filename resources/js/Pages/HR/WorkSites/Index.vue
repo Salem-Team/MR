@@ -1,0 +1,167 @@
+<script setup lang="ts">
+import { ref } from 'vue'
+import { Head, router, useForm } from '@inertiajs/vue3'
+import DsEmptyState from '@/components/ds/DsEmptyState.vue'
+import FormFeedbackSummary from '@/components/FormFeedbackSummary.vue'
+import { useDialog } from '@/composables/useDialog'
+import { geoFailureMessage, getAccuratePosition } from '@/utils/geolocation'
+
+defineProps<{
+  sites: { id: number; name: string; lat: number; lng: number; radius: number; employees_count: number; project_id: number | null; project: { name: string; code: string | null } | null }[]
+  projects: { id: number; name: string; code: string | null }[]
+}>()
+
+const { showConfirmDelete } = useDialog()
+
+const dialog = ref(false)
+const editingId = ref<number | null>(null)
+const locating = ref(false)
+const locateError = ref('')
+const form = useForm({
+  name: '',
+  lat: null as number | string | null,
+  lng: null as number | string | null,
+  radius: 100 as number | string,
+  project_id: null as number | null,
+})
+
+function open(row?: any) {
+  editingId.value = row?.id ?? null
+  locateError.value = ''
+  form.clearErrors()
+  form.name = row?.name ?? ''
+  form.lat = row?.lat ?? null
+  form.lng = row?.lng ?? null
+  form.radius = row?.radius ?? 100
+  form.project_id = row?.project_id ?? null
+  dialog.value = true
+}
+
+function useMyLocation() {
+  locating.value = true
+  locateError.value = ''
+  getAccuratePosition()
+    .then((loc) => {
+      form.lat = loc.lat
+      form.lng = loc.lng
+    })
+    .catch((e) => { locateError.value = geoFailureMessage(e) })
+    .finally(() => { locating.value = false })
+}
+
+function submit() {
+  const options = { preserveScroll: true, onSuccess: () => { dialog.value = false } }
+  if (editingId.value)
+    form.put(`/hr/work-sites/${editingId.value}`, options)
+  else
+    form.post('/hr/work-sites', options)
+}
+
+async function remove(row: any) {
+  if (await showConfirmDelete(`حذف موقع «${row.name}»؟`))
+    router.delete(`/hr/work-sites/${row.id}`, { preserveScroll: true })
+}
+</script>
+
+<template>
+  <div class="inertia-hr-page">
+    <Head title="مواقع العمل" />
+
+    <div class="pa-4 pa-md-6" dir="rtl">
+      <AppPageHeader title="مواقع العمل" icon="tabler-map-pin">
+        <template #actions>
+          <VBtn color="primary" prepend-icon="tabler-plus" @click="open()">
+            موقع جديد
+          </VBtn>
+        </template>
+      </AppPageHeader>
+
+      <VAlert type="info" variant="tonal" class="mb-4">
+        الموظف المحدد له موقع لا يسجّل الحضور أو الانصراف إلا من داخل نطاقه. الموظف بدون موقع يسجّل من أي مكان. الموقع يُحدد من ملف الموظف.
+        لو الموقع مربوط بمشروع، ساعات الحضور فيه تُحتسب تلقائياً على مركز تكلفة المشروع.
+      </VAlert>
+
+      <VCard>
+        <VTable v-if="sites.length">
+          <thead>
+            <tr>
+              <th>الموقع</th>
+              <th>المشروع</th>
+              <th>الإحداثيات</th>
+              <th>النطاق</th>
+              <th>الموظفون</th>
+              <th />
+            </tr>
+          </thead>
+          <tbody>
+            <tr v-for="row in sites" :key="row.id">
+              <td class="font-weight-medium">{{ row.name }}</td>
+              <td>{{ row.project?.name ?? '—' }}</td>
+              <td>
+                <a :href="`https://www.google.com/maps?q=${row.lat},${row.lng}`" target="_blank" rel="noopener" dir="ltr">{{ row.lat }}, {{ row.lng }}</a>
+              </td>
+              <td>{{ row.radius }} متر</td>
+              <td>{{ row.employees_count }}</td>
+              <td class="text-end text-no-wrap">
+                <VBtn icon size="small" variant="tonal" color="warning" aria-label="تعديل" @click="open(row)">
+                  <VIcon size="18" icon="tabler-edit" />
+                </VBtn>
+                <VBtn icon size="small" variant="tonal" color="error" class="ms-2" aria-label="حذف" @click="remove(row)">
+                  <VIcon size="18" icon="tabler-trash" />
+                </VBtn>
+              </td>
+            </tr>
+          </tbody>
+        </VTable>
+        <DsEmptyState v-else compact title="لا توجد مواقع عمل" icon="tabler-map-pin" />
+      </VCard>
+    </div>
+
+    <VDialog v-model="dialog" max-width="560">
+      <VCard dir="rtl" :title="editingId ? 'تعديل موقع' : 'موقع عمل جديد'">
+        <VCardText>
+          <VForm @submit.prevent="submit">
+            <FormFeedbackSummary :inertia-form="form" />
+            <VRow>
+              <VCol cols="12">
+                <VTextField v-model="form.name" label="اسم الموقع *" :error-messages="form.errors.name" />
+              </VCol>
+              <VCol cols="12">
+                <VAutocomplete
+                  v-model="form.project_id"
+                  :items="projects"
+                  :item-title="(p: any) => p.code ? `${p.name} (${p.code})` : p.name"
+                  item-value="id"
+                  label="المشروع (اختياري)"
+                  hint="ساعات الحضور هنا تنزل على مركز تكلفة المشروع. اتركه فارغاً للمكتب"
+                  persistent-hint
+                  clearable
+                  :error-messages="form.errors.project_id"
+                />
+              </VCol>
+              <VCol cols="12">
+                <VBtn variant="tonal" prepend-icon="tabler-current-location" :loading="locating" @click="useMyLocation">
+                  استخدم موقعي الحالي
+                </VBtn>
+                <p v-if="locateError" class="text-error text-caption mt-2 mb-0">{{ locateError }}</p>
+              </VCol>
+              <VCol cols="12" sm="6">
+                <VTextField v-model="form.lat" type="number" step="any" label="خط العرض (Lat) *" dir="ltr" :error-messages="form.errors.lat" />
+              </VCol>
+              <VCol cols="12" sm="6">
+                <VTextField v-model="form.lng" type="number" step="any" label="خط الطول (Lng) *" dir="ltr" :error-messages="form.errors.lng" />
+              </VCol>
+              <VCol cols="12">
+                <VTextField v-model="form.radius" type="number" min="20" max="5000" label="النطاق المسموح (متر) *" :error-messages="form.errors.radius" />
+              </VCol>
+            </VRow>
+            <div class="d-flex gap-3 mt-4">
+              <VBtn type="submit" color="primary" :loading="form.processing">حفظ</VBtn>
+              <VBtn variant="tonal" color="secondary" @click="dialog = false">إلغاء</VBtn>
+            </div>
+          </VForm>
+        </VCardText>
+      </VCard>
+    </VDialog>
+  </div>
+</template>

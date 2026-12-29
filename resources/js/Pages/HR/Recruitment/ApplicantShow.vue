@@ -55,7 +55,7 @@ const formatDate = (d: string) => new Date(d).toLocaleString('ar-EG')
             <VCardText>
               <VForm @submit.prevent="submit">
                 <FormFeedbackSummary :inertia-form="form" />
-                <VSelect v-model="form.status" :items="statusOptions" label="الحالة" :error-messages="form.errors.status" class="mb-4" />
+                <VSelect v-model="form.status" :items="statusOptions" label="الحالة *" :error-messages="form.errors.status" class="mb-4" />
                 <VTextarea v-model="form.note" label="ملاحظة (اختياري)" rows="2" :error-messages="form.errors.note" class="mb-4" />
                 <VBtn type="submit" color="primary" :loading="form.processing" :disabled="form.status === applicant.status">
                   حفظ الحالة

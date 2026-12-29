@@ -438,10 +438,10 @@ addItem()
                   <VTable>
                     <thead>
                       <tr>
-                        <th>{{ tax_invoice ? 'البند *' : 'الوصف *' }}</th>
+                        <th>{{ tax_invoice ? 'البند' : 'الوصف' }} <span class="required-star">*</span></th>
                         <th v-if="tax_invoice">الوصف</th>
-                        <th>الكمية *</th>
-                        <th>السعر *</th>
+                        <th>الكمية <span class="required-star">*</span></th>
+                        <th>السعر <span class="required-star">*</span></th>
                         <th>المبلغ</th>
                         <th>الإجراءات</th>
                       </tr>

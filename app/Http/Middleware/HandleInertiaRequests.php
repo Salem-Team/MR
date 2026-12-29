@@ -782,6 +782,7 @@ class HandleInertiaRequests extends Middleware
             } catch (\Throwable $e) {
                 $payload['has_assigned_custodies'] = false;
             }
+            $payload['has_team'] = (bool) rescue(fn () => $user->hasTeam(), false);
             try {
                 $payload['show_roadmap_nav'] = $user->shouldShowRoadmapNavLink();
             } catch (\Throwable $e) {

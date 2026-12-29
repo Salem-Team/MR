@@ -12,6 +12,7 @@ import {
   formatMinutesToHoursMinutes,
   formatTimeOnly,
   formatTimeOnlyWithSeconds,
+  parseDate,
 } from '@/utils/date'
 import { usePermission } from '@/composables/usePermission'
 import { useDialog } from '@/composables/useDialog'
@@ -213,6 +214,7 @@ const inertiaPage = usePage()
 const liveTick = ref(0)
 let liveTimer: ReturnType<typeof setInterval> | null = null
 
+const toMs = (value: string | null | undefined) => parseDate(value)?.getTime() ?? Number.NaN
 const openTodayLog = computed(() => todayLogsList.value.find(l => l.check_in_at && !l.check_out_at) ?? null)
 
 /** إجمالي ثواني العمل اليوم — يتحدّث كل ثانية عند وجود جلسة مفتوحة (من لحظة التشيك إن) */
@@ -222,10 +224,10 @@ const liveWorkedSecondsToday = computed(() => {
   for (const log of todayLogsList.value) {
     if (!log.check_in_at)
       continue
-    const start = new Date(log.check_in_at).getTime()
+    const start = toMs(log.check_in_at)
     if (Number.isNaN(start))
       continue
-    const end = log.check_out_at ? new Date(log.check_out_at).getTime() : Date.now()
+    const end = log.check_out_at ? toMs(log.check_out_at) : Date.now()
     sec += Math.max(0, (end - start) / 1000)
   }
   return Math.floor(sec)
@@ -270,7 +272,7 @@ const firstCheckInLabel = computed(() => {
   if (!logs.length)
     return '—'
   const first = logs.reduce((a, b) =>
-    new Date(a.check_in_at!).getTime() <= new Date(b.check_in_at!).getTime() ? a : b,
+    toMs(a.check_in_at) <= toMs(b.check_in_at) ? a : b,
   )
   return formatTimeOnlyWithSeconds(first.check_in_at)
 })
@@ -280,7 +282,7 @@ const lastCheckOutLabel = computed(() => {
   if (!closed.length)
     return '—'
   const last = closed.reduce((a, b) =>
-    new Date(a.check_out_at!).getTime() >= new Date(b.check_out_at!).getTime() ? a : b,
+    toMs(a.check_out_at) >= toMs(b.check_out_at) ? a : b,
   )
   return formatTimeOnlyWithSeconds(last.check_out_at)
 })
@@ -382,7 +384,7 @@ function formatTotalHours(minutes: number | null) {
 function sessionDurationSeconds(log: TodayLogItem): number | null {
   if (!log.check_in_at || !log.check_out_at)
     return null
-  return Math.max(0, Math.floor((new Date(log.check_out_at).getTime() - new Date(log.check_in_at).getTime()) / 1000))
+  return Math.max(0, Math.floor((toMs(log.check_out_at) - toMs(log.check_in_at)) / 1000))
 }
 </script>
 

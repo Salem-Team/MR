@@ -1,2594 +1,727 @@
 <script setup lang="ts">
-import { Head, router, usePage } from '@inertiajs/vue3'
-import { computed, defineAsyncComponent, onMounted, onUnmounted, ref, watch } from 'vue'
-import MoreBtn from '@core/components/MoreBtn.vue'
-import { usePerformance } from '@/composables/usePerformance'
-import { safeRoute } from '@/utils/route'
-import { tenantDeniesPath } from '@/utils/tenantModules'
-import { navigateExportUrl } from '@/utils/listExport'
-import { useDashboardStore } from '@/stores/dashboardStore'
+/** لوحة التحكم: عرض فقط، بلا أزرار إضافة أو تعديل أو تسجيل؛ الكروت تفتح صفحاتها. الأرقام من DashboardBoardsService. */
+import { Head, Link, router, usePage } from '@inertiajs/vue3'
+import { computed, onMounted, onUnmounted, ref } from 'vue'
+import { useTheme } from 'vuetify'
+import VueApexCharts from 'vue3-apexcharts'
+import DsEmptyState from '@/components/ds/DsEmptyState.vue'
 import { usePermission } from '@/composables/usePermission'
 import { createProjectChatEcho } from '@/projectChatEcho'
-import DashboardChartSkeleton from '@/components/dashboards/DashboardChartSkeleton.vue'
-import DashboardChartError from '@/components/dashboards/DashboardChartError.vue'
 import { formatTime } from '@/utils/date'
-import { geoFailureMessage, getAccuratePosition } from '@/utils/geolocation'
+import { safeRoute } from '@/utils/route'
+import { tenantDeniesPath } from '@/utils/tenantModules'
 
-const props = defineProps<{
-  userRole?: string
-  roleLabel?: string
-  employeeStats?: {
-    my_tasks_count: number
-    my_tasks_completed: number
-    my_tasks_pending: number
-    attendance_today: string | null
-    leaves_balance: number
-    leaves_pending: number
+interface Boards {
+  clients: { total: number; new_month: number; late_follow_ups: number; pipeline: Array<{ name: string; color: string | null; count: number }> } | null
+  projects: {
+    total: number
+    active: number
+    late: number
+    /** في التاريخ السابق فقط: مشاريع حالتها مستنتجة من مواعيدها */
+    estimated?: number
+    by_status: Array<{ key: string; label: string; count: number }>
+    rows: Array<{ id: number; name: string; client: string | null; manager: string | null; progress: number | null; end_date: string | null; late: boolean }>
   } | null
-  clientInvoicesCount?: number | null
-  canViewClients?: boolean
-  canViewProjects?: boolean
-  canViewTasks?: boolean
-  canViewContracts?: boolean
-  canViewFinance?: boolean
-  clientsStats?: {
-    total_clients: number
-    active_clients: number
-    inactive_clients: number
-    prospect_clients: number
-  }
-  projectsStats?: {
-    total_projects: number
-    active_projects: number
-    completed_projects: number
-    on_hold_projects: number
-  }
-  tasksStats?: {
-    total_tasks: number
-    pending_tasks: number
-    in_progress_tasks: number
-    completed_tasks: number
-  }
-  contractsStats?: {
-    total_contracts: number
-    active_contracts: number
-    expired_contracts: number
-    total_revenue: number
-  }
-  totalRevenue?: number
-  revenueChange?: number
-  totalOrders?: number
-  ordersChange?: number
-  revenueGrowth?: number[]
-  weeklyOrders?: Array<{ day: string; count: number }>
-  weeklyTasksCompleted?: Array<{ day: string; count: number }>
-  weeklyTasksCompletedChange?: number
-  paymentsChartPeriodTotal?: number
-  activityTimeline?: Array<any>
-  activeProjects?: Array<any>
-  recentTransactions?: Array<any>
-  projectEarnings?: number
-  projectEarningsChange?: number
-  projectStatusData?: Array<any>
-  // Percentage Changes for KPI Cards
-  clientsChange?: number
-  activeProjectsChange?: number
-  pendingTasksChange?: number
-  activeContractsChange?: number
-  totalRevenueChange?: number
-  completedTasksChange?: number
-  // New props for specifically requested cards
-  periodLabel?: string
-  totalSales?: number
-  salesTrend?: number[]
-  revenueGrowthValue?: number
-  revenueGrowthChange?: number
-  salesTrendChange?: number
-  /** للموظف: إظهار بطاقة تسجيل الحضور/الانصراف في أعلى الداشبورد */
-  canRecordAttendance?: boolean
-  /** أوقات أول حضور/آخر انصراف كسلاسل ISO8601 أو قديمة H:i — العرض بـ formatTime (12 ساعة) */
-  attendanceToday?: { check_in: string | null; check_out: string | null; status: string } | null
-  /** يوجد جلسة حضور مفتوحة (لم يُسجّل انصراف لها) — لاستخدام أكثر من جلسة في اليوم */
+  tasks: {
+    open: number
+    overdue: number
+    due_week: number
+    rows: Array<{ id: number; name: string; project: string | null; assignee: string | null; due_date: string; overdue_days: number; status: string | null }>
+  } | null
+  finance: {
+    due_total: number
+    due_count: number
+    late_total: number
+    late_count: number
+    trend: Array<{ month: string; invoiced: number; collected: number }>
+    rows: Array<{ id: number; number: string; client: string | null; remaining: number; due_date: string | null; late: boolean }>
+    payments: Array<{ id: number; client: string | null; amount: number; method: string; date: string | null }>
+  } | null
+  stock: { items: number; low: number; low_enabled: boolean; rows: Array<{ id: number; name: string; warehouse: string | null; free: number; unit: string | null }> } | null
+}
+interface Live {
   hasOpenSessionToday?: boolean
-  /** ثواني الجلسات المغلقة اليوم فقط؛ مع جلسة مفتوحة يُضاف الفرق حياً من openSessionStart */
   todayWorkSeconds?: number
-  /** وقت بداية الجلسة المفتوحة (ISO) — إن وُجدت — لاحتساب الوقت الحي */
   openSessionStart?: string | null
-  /** جلسات الحضور اليوم (متعددة) — من attendance_logs */
-  todaySessions?: Array<{ check_in_at: string; check_out_at: string | null; duration_minutes: number; is_open: boolean }>
-  /** صلاحية عرض ملخص الحضور (شركة) */
-  canViewAttendanceSummary?: boolean
-  /** ملخص الحضور اليوم على مستوى الشركة (مخزن مؤقت) */
-  attendanceSummaryToday?: { date: string; present_count: number; incomplete_count: number; total_worked_minutes: number } | null
-  /** مؤشرات تنفيذية: متأخرات، استحقاقات قريبة، معدلات إنجاز وتحصيل، نمو العملاء */
-  executiveKpis?: {
-    tasks?: { overdue: number; due_this_week: number; completion_rate: number | null } | null
-    projects?: { nearing_deadline: number; past_deadline: number; avg_progress: number | null } | null
-    finance?: { unpaid_count: number; unpaid_amount: number; collection_rate: number | null; revenue_this_month: number; revenue_prev_month: number } | null
-    clients?: { new_this_month: number; new_prev_month: number } | null
-  } | null
-  /** الوحدات المفعلة حسب الصلاحيات (ديناميكي) */
-  enabledModules?: Array<{
-    key: string
-    label_ar: string
-    route: string | null
-    icon: string
-    color: string
-    stats: Array<{ label: string; value: number | string; change?: number | null }>
-  }>
-  /** إصدار التخزين المؤقت — عند تغيّره نحدّث الصفحة */
+  attendanceSummaryToday?: { present_count: number; incomplete_count: number; total_worked_minutes: number } | null
+}
+
+defineOptions({ inheritAttrs: false })
+const props = defineProps<Live & {
+  roleLabel?: string
+  /** يوم سابق معروض، أو فارغ للوحة الحية */
+  asOf?: string | null
+  boards?: Boards | null
+  canViewContracts?: boolean
+  contractsStats?: { active_contracts: number; total_revenue: number } | null
+  employeeStats?: { my_tasks_count: number; my_tasks_completed: number; my_tasks_pending: number; leaves_balance: number; leaves_pending: number } | null
+  activityTimeline?: Array<{ type: string; title: string; description: string; date: string }>
+  enabledModules?: Array<{ key: string; label_ar: string; route: string | null; icon: string; color: string; stats: Array<{ label: string; value: number | string }> }>
+  canRecordAttendance?: boolean
+  attendanceToday?: { check_in: string | null; check_out: string | null } | null
   dashboardCacheVersion?: number
-  /** مفتاح مستأجر لقناة Echo dashboard.tenant.{key} */
   dashboardBroadcastTenantKey?: string
-  // Inertia shared data (لتجنب تحذير extraneous non-props)
-  errors?: Record<string, string>
-  auth?: { user?: unknown }
-  notifications?: { notifications: unknown[]; unread_count: number }
-  appName?: string
-  csrf_token?: string
-  flash?: { success?: string; error?: string; errors?: Record<string, string[]> }
 }>()
 
-const dashboardStore = useDashboardStore()
-
-// Performance optimization
-const { debounce } = usePerformance()
-
-// Lazy load chart components: skeleton while loading, fallback on error (no crash)
-const chartAsyncOpts = {
-  loadingComponent: DashboardChartSkeleton,
-  errorComponent: DashboardChartError,
-  delay: 200,
-}
-const CrmOrderBarChart = defineAsyncComponent({
-  loader: () => import('@views/dashboards/crm/CrmOrderBarChart.vue'),
-  ...chartAsyncOpts,
-})
-const CrmRevenueGrowth = defineAsyncComponent({
-  loader: () => import('@views/dashboards/crm/CrmRevenueGrowth.vue'),
-  ...chartAsyncOpts,
-})
-const CrmWeeklyTasksChart = defineAsyncComponent({
-  loader: () => import('@views/dashboards/crm/CrmWeeklyTasksChart.vue'),
-  ...chartAsyncOpts,
-})
-const CrmProjectStatus = defineAsyncComponent({
-  loader: () => import('@views/dashboards/crm/CrmProjectStatus.vue'),
-  ...chartAsyncOpts,
-})
-const CrmActiveProject = defineAsyncComponent({
-  loader: () => import('@views/dashboards/crm/CrmActiveProject.vue'),
-  ...chartAsyncOpts,
-})
-const CrmRecentTransactions = defineAsyncComponent({
-  loader: () => import('@views/dashboards/crm/CrmRecentTransactions.vue'),
-  ...chartAsyncOpts,
-})
-const CrmActivityTimeline = defineAsyncComponent({
-  loader: () => import('@views/dashboards/crm/CrmActivityTimeline.vue'),
-  ...chartAsyncOpts,
-})
-
 const page = usePage()
-const userName = computed(() => {
-  const name = (page.props.auth as any)?.user?.name || 'عضو'
-  return name.includes(' ') ? name.split(' ')[0] : name
-})
+const theme = useTheme()
+const isDark = computed(() => theme.global.current.value.dark)
 
-const authUser = computed(() => (page.props.auth as any)?.user)
-const { hasPermission } = usePermission()
-/** يمر عبر permission store: السوبر أدمن يُعامل كامتلاك كل slug حتى لو مصفوفة الصلاحيات في الطلب ناقصة */
-const canManageRoles = computed(() => hasPermission('settings.roles.view'))
+const num = (v: number) => new Intl.NumberFormat('en-US', { maximumFractionDigits: 0 }).format(v)
+const money = (v: number) => `${num(v)} ج.م`
+const share = (n: number, total: number) => (total ? Math.round((n / total) * 100) : 0)
+// التنقل الداخلي يوصّل التاريخ 2026/1/1 والتحميل المباشر 2026-01-01
+const parseDate = (d: string) => new Date(d.replaceAll('-', '/'))
+const day = (d: string | null) => (d ? new Intl.DateTimeFormat('ar-EG-u-nu-latn', { day: 'numeric', month: 'short', year: 'numeric' }).format(parseDate(d)) : '—')
 
-function formatCurrency(amount: number) {
-  return new Intl.NumberFormat('ar-EG', {
-    style: 'currency',
-    currency: 'EGP',
-    minimumFractionDigits: 0,
-    maximumFractionDigits: 0,
-  }).format(amount)
-}
+// ——— عرض يوم سابق: ‎/dashboard?date= ———
+const localIso = (d: Date) => [d.getFullYear(), d.getMonth() + 1, d.getDate()].map(n => String(n).padStart(2, '0')).join('-')
+const maxDay = localIso(new Date())
+const selectedDay = computed(() => (props.asOf ? localIso(parseDate(props.asOf)) : maxDay))
+const longDay = computed(() => parseDate(selectedDay.value).toLocaleDateString('ar-EG-u-nu-latn', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' }))
+const loadingDay = ref(false)
 
-function formatNumber(num: number) {
-  if (num >= 1000000)
-    return `${(num / 1000000).toFixed(1)}M`
-  if (num >= 1000)
-    return `${(num / 1000).toFixed(1)}k`
-  return num.toString()
-}
-
-function formatPercentage(value: number) {
-  if (value === 0)
-    return '0.0%'
-  return `${(value > 0 ? '+' : '') + value.toFixed(1)}%`
-}
-
-type TrendDir = 'up' | 'down' | 'flat'
-
-/** شريط زخرفي يعكس اتجاه التغيير — بدون خلط بيانات الفواتير/المدفوعات مع العملاء أو المهام */
-function sparklineFromPercentChange(change: number | undefined | null, length = 12): number[] {
-  const c = typeof change === 'number' && Number.isFinite(change) ? change : 0
-  const mid = 48
-  const spread = Math.min(38, Math.abs(c) * 1.15 + 6)
-  return Array.from({ length }, (_, i) => {
-    const p = length > 1 ? i / (length - 1) : 0
-    const bias = c > 0 ? p : c < 0 ? (1 - p) : 0.5
-    const wave = Math.sin((i / Math.max(1, length - 1)) * Math.PI) * 7
-    return Math.round(Math.max(12, Math.min(88, mid + (bias - 0.5) * spread * 2 + wave)))
+function showDay(date: string) {
+  router.get(safeRoute('dashboard'), date && date < maxDay ? { date } : {}, {
+    preserveState: true,
+    preserveScroll: true,
+    onStart: () => { loadingDay.value = true },
+    onFinish: () => { loadingDay.value = false },
   })
 }
-
-function trendDirFromChange(change: number | undefined | null): TrendDir {
-  const c = typeof change === 'number' && Number.isFinite(change) ? change : 0
-  if (c > 0)
-    return 'up'
-  if (c < 0)
-    return 'down'
-  return 'flat'
+const dayMenu = ref(false)
+function pickDay(date: string) {
+  dayMenu.value = false
+  if (date && date !== selectedDay.value)
+    showDay(date)
 }
+function shiftDay(from: string, days: number) {
+  const d = parseDate(from)
+  d.setDate(d.getDate() + days)
 
-// Welcome message
+  return localIso(d)
+}
+const dayLabel = computed(() => {
+  const prefix = { [maxDay]: 'اليوم', [shiftDay(maxDay, -1)]: 'أمس' }[selectedDay.value]
+
+  return prefix
+    ? `${prefix}، ${parseDate(selectedDay.value).toLocaleDateString('ar-EG-u-nu-latn', { day: 'numeric', month: 'long' })}`
+    : longDay.value
+})
+const quickDays = [
+  { label: 'اليوم', date: maxDay },
+  { label: 'أمس', date: shiftDay(maxDay, -1) },
+  { label: 'من أسبوع', date: shiftDay(maxDay, -7) },
+  { label: 'آخر الشهر السابق', date: shiftDay(`${maxDay.slice(0, 8)}01`, -1) },
+  { label: 'آخر السنة السابقة', date: `${Number(maxDay.slice(0, 4)) - 1}-12-31` },
+]
 const greeting = computed(() => {
-  const hour = new Date().getHours()
-  if (hour < 12)
-    return 'صباح الخير'
-  return 'مساء الخير'
+  const name = String((page.props.auth as { user?: { name?: string } } | undefined)?.user?.name ?? '').split(' ')[0]
+
+  return `${new Date().getHours() < 12 ? 'صباح الخير' : 'مساء الخير'}${name ? `، ${name}` : ''}`
 })
 
-/** سطر الترحيب تحت عنوان لوحة التحكم (موحّد مع AppPageHeader) */
-const crmDashboardSubtitle = computed(() => `${greeting.value}، ${userName.value}`)
-
-// Top KPI Cards — تظهر فقط عند الصلاحية الصريحة (true)
-const topKpiCards = computed(() => {
-  const cards: Array<{ title: string; subtitle: string; value: string | number; badge: string; icon: string; color: string }> = []
-  if (props.canViewClients === true) {
-    cards.push({
-      title: 'إجمالي العملاء',
-      subtitle: `نشط ${props.clientsStats?.active_clients ?? 0}`,
-      value: props.clientsStats?.total_clients ?? 0,
-      badge: formatPercentage(props.clientsChange ?? 0),
-      icon: 'tabler-users',
-      color: 'primary',
-    })
-  }
-  if (props.canViewProjects === true) {
-    cards.push({
-      title: 'المشاريع النشطة',
-      subtitle: `إجمالي ${props.projectsStats?.total_projects ?? 0}`,
-      value: props.projectsStats?.active_projects ?? 0,
-      badge: formatPercentage(props.activeProjectsChange ?? 0),
-      icon: 'tabler-folder',
-      color: 'success',
-    })
-  }
-  if (props.canViewTasks === true) {
-    cards.push({
-      title: 'المهام المعلقة',
-      subtitle: `إجمالي ${props.tasksStats?.total_tasks ?? 0}`,
-      value: props.tasksStats?.pending_tasks ?? 0,
-      badge: formatPercentage(props.pendingTasksChange ?? 0),
-      icon: 'tabler-clock',
-      color: 'warning',
-    })
-  }
-  if (props.canViewContracts === true) {
-    cards.push({
-      title: 'العقود النشطة',
-      subtitle: `إجمالي ${props.contractsStats?.total_contracts ?? 0}`,
-      value: props.contractsStats?.active_contracts ?? 0,
-      badge: formatPercentage(props.activeContractsChange ?? 0),
-      icon: 'tabler-file-text',
-      color: 'info',
-    })
-  }
-  if (props.canViewContracts === true) {
-    cards.push({
-      title: 'إجمالي الإيرادات',
-      subtitle: 'من العقود النشطة',
-      value: formatCurrency(props.contractsStats?.total_revenue ?? 0),
-      badge: formatPercentage(props.totalRevenueChange ?? 0),
-      icon: 'tabler-currency-dollar',
-      color: 'success',
-    })
-  }
-  if (props.canViewTasks === true) {
-    cards.push({
-      title: 'المهام المكتملة',
-      subtitle: `إجمالي ${props.tasksStats?.total_tasks ?? 0}`,
-      value: props.tasksStats?.completed_tasks ?? 0,
-      badge: formatPercentage(props.completedTasksChange ?? 0),
-      icon: 'tabler-checklist',
-      color: 'primary',
-    })
-  }
-  return cards
-})
-
-// ——— المؤشرات التنفيذية: أرقام عملية تتطلب قراراً (متأخرات، استحقاقات، معدلات) ———
-interface ExecutiveKpiCard {
-  key: string
-  title: string
-  value: string
-  caption: string
-  icon: string
-  color: string
-  to: string | null
-  progress: number | null
-  critical: boolean
+// أقسام قد لا يشملها اشتراك المستأجر
+function allowed<T>(board: T | null | undefined, path: string): T | null {
+  return board && !tenantDeniesPath(path) ? board : null
 }
+const clients = computed(() => allowed(props.boards?.clients, '/leads'))
+const projects = computed(() => allowed(props.boards?.projects, '/projects'))
+const tasks = computed(() => allowed(props.boards?.tasks, '/work/tasks'))
+const finance = computed(() => allowed(props.boards?.finance, '/finance/invoices'))
+const stock = computed(() => allowed(props.boards?.stock, '/inventory'))
+const hasAttendance = !tenantDeniesPath('/hr/attendance')
 
-/** نسبة التغير شهر/شهر لعنوان فرعي مفهوم (بدل رقم خام) */
-function monthOverMonthCaption(current: number, previous: number, unitLabel: string): string {
-  if (previous <= 0)
-    return current > 0 ? `أول ${unitLabel} مسجَّلة لهذا الشهر` : `لا ${unitLabel} مسجّلة بعد`
-  const change = ((current - previous) / previous) * 100
-  const dir = change >= 0 ? 'أعلى' : 'أقل'
-  return `${dir} بنسبة ${Math.abs(change).toFixed(0)}% من الشهر الماضي`
-}
+// ——— الحضور: تحديث حي للعرض فقط، والتسجيل من صفحة الحضور ———
+const live = ref<Live | null>(null)
+const attendance = computed<Live>(() => (props.asOf ? props : live.value ?? props))
+const now = ref(Date.now())
+const showWorkClock = computed(() => hasAttendance && !!((props.canRecordAttendance && !props.asOf) || attendance.value.hasOpenSessionToday || attendance.value.todayWorkSeconds))
+const workClock = computed(() => {
+  const start = attendance.value.openSessionStart
+  const total = Math.floor((attendance.value.todayWorkSeconds ?? 0) + (start ? Math.max(0, now.value - new Date(start).getTime()) / 1000 : 0))
 
-const executiveKpiCards = computed<ExecutiveKpiCard[]>(() => {
-  const k = props.executiveKpis
-  if (!k)
-    return []
-  const cards: ExecutiveKpiCard[] = []
-
-  if (k.tasks) {
-    cards.push({
-      key: 'overdue-tasks',
-      title: 'مهام متأخرة',
-      value: formatNumber(k.tasks.overdue),
-      caption: k.tasks.overdue > 0 ? 'تجاوزت تاريخ الاستحقاق — تحتاج تدخلاً' : 'كل المهام ضمن مواعيدها',
-      icon: k.tasks.overdue > 0 ? 'tabler-alert-octagon' : 'tabler-shield-check',
-      color: k.tasks.overdue > 0 ? 'error' : 'success',
-      to: '/work/tasks',
-      progress: null,
-      critical: k.tasks.overdue > 0,
-    })
-    cards.push({
-      key: 'due-week',
-      title: 'تستحق خلال 7 أيام',
-      value: formatNumber(k.tasks.due_this_week),
-      caption: 'مهام يقترب موعد تسليمها',
-      icon: 'tabler-calendar-due',
-      color: 'warning',
-      to: '/work/tasks',
-      progress: null,
-      critical: false,
-    })
-    if (k.tasks.completion_rate !== null) {
-      cards.push({
-        key: 'completion-rate',
-        title: 'معدل إنجاز المهام',
-        value: `${k.tasks.completion_rate}%`,
-        caption: 'المهام المكتملة من الإجمالي',
-        icon: 'tabler-target-arrow',
-        color: k.tasks.completion_rate >= 70 ? 'success' : k.tasks.completion_rate >= 40 ? 'warning' : 'error',
-        to: '/work/tasks/kanban',
-        progress: k.tasks.completion_rate,
-        critical: false,
-      })
-    }
-  }
-
-  if (k.projects) {
-    cards.push({
-      key: 'nearing-deadline',
-      title: 'مشاريع تقترب من النهاية',
-      value: formatNumber(k.projects.nearing_deadline),
-      caption: k.projects.past_deadline > 0
-        ? `+ ${formatNumber(k.projects.past_deadline)} مشروع تجاوز موعده`
-        : 'خلال الأيام السبعة القادمة',
-      icon: 'tabler-hourglass-high',
-      color: k.projects.past_deadline > 0 ? 'error' : 'info',
-      to: safeRoute('work.projects.index'),
-      progress: null,
-      critical: k.projects.past_deadline > 0,
-    })
-    if (k.projects.avg_progress !== null) {
-      cards.push({
-        key: 'avg-progress',
-        title: 'متوسط تقدم المشاريع النشطة',
-        value: `${k.projects.avg_progress}%`,
-        caption: 'محسوب من تقدم كل مشروع نشط',
-        icon: 'tabler-chart-arcs',
-        color: 'info',
-        to: safeRoute('work.projects.index'),
-        progress: k.projects.avg_progress,
-        critical: false,
-      })
-    }
-  }
-
-  if (k.finance) {
-    cards.push({
-      key: 'unpaid-invoices',
-      title: 'فواتير غير مسددة',
-      value: formatNumber(k.finance.unpaid_count),
-      caption: k.finance.unpaid_amount > 0 ? `بقيمة ${formatCurrency(k.finance.unpaid_amount)}` : 'لا مستحقات معلقة',
-      icon: 'tabler-file-invoice',
-      color: k.finance.unpaid_count > 0 ? 'warning' : 'success',
-      to: '/finance/invoices',
-      progress: null,
-      critical: false,
-    })
-    if (k.finance.collection_rate !== null) {
-      cards.push({
-        key: 'collection-rate',
-        title: 'معدل التحصيل',
-        value: `${k.finance.collection_rate}%`,
-        caption: 'المُحصَّل من إجمالي الفواتير الصادرة',
-        icon: 'tabler-cash-register',
-        color: k.finance.collection_rate >= 70 ? 'success' : k.finance.collection_rate >= 40 ? 'warning' : 'error',
-        to: '/finance/invoices',
-        progress: k.finance.collection_rate,
-        critical: false,
-      })
-    }
-    cards.push({
-      key: 'month-revenue',
-      title: 'تحصيلات هذا الشهر',
-      value: formatCurrency(k.finance.revenue_this_month),
-      caption: monthOverMonthCaption(k.finance.revenue_this_month, k.finance.revenue_prev_month, 'تحصيلات'),
-      icon: 'tabler-trending-up',
-      color: k.finance.revenue_this_month >= k.finance.revenue_prev_month ? 'success' : 'warning',
-      to: '/finance/payments',
-      progress: null,
-      critical: false,
-    })
-  }
-
-  if (k.clients) {
-    cards.push({
-      key: 'new-clients',
-      title: 'عملاء جدد هذا الشهر',
-      value: formatNumber(k.clients.new_this_month),
-      caption: monthOverMonthCaption(k.clients.new_this_month, k.clients.new_prev_month, 'عملاء'),
-      icon: 'tabler-user-plus',
-      color: 'primary',
-      to: hasPermission('leads.view') ? '/leads?potential=all' : '/leads', // العدد يشمل المحتملين
-      progress: null,
-      critical: false,
-    })
-  }
-
-  return cards
+  return [Math.floor(total / 3600), Math.floor(total / 60) % 60, total % 60].map(n => String(n).padStart(2, '0')).join(':')
 })
 
-function openExecutiveKpi(card: ExecutiveKpiCard) {
-  if (card.to)
-    router.visit(card.to)
+/** لون الهوية قد يكون أسود فيختفي في الوضع الغامق: بدون لون يأخذ العنصر لون النص */
+const ink = (color?: string | null) => (!color || color === 'primary' || color === 'secondary' ? undefined : color)
+
+// ——— روابط الكروت: لا رابط لصفحة لا يفتحها المستخدم ———
+const { hasPermission, hasAllPermissions } = usePermission()
+
+function link(path: string, permissions: string[], query: Record<string, string> = {}): string | undefined {
+  if (tenantDeniesPath(path) || !hasAllPermissions(permissions))
+    return undefined
+  const q = new URLSearchParams(query).toString()
+
+  return q ? `${path}?${q}` : path
 }
+const links = computed(() => {
+  const past = !!props.asOf
+  // أرقام اللوحة تشمل العملاء المحتملين
+  const all: Record<string, string> = hasPermission('leads.view') ? { potential: 'all' } : {}
 
-// Statistics Grid — شرائح تتبع المقياس نفسه (لا نعرض تذبذب الفواتير على بطاقة العملاء مثلاً)
-const statistics = computed(() => {
-  const revGrowth = props.revenueGrowth ?? [0, 0, 0, 0, 0, 0, 0]
-  const maxRev = Math.max(...revGrowth, 1)
-  const revSparkline = revGrowth.map(v => Math.round((v / maxRev) * 100))
-  const items: Array<{ title: string; value: string | number; trend: string; trendDir: TrendDir; icon: string; color: string; sparkline: number[] }> = []
-  if (props.canViewContracts === true) {
-    const ch = props.totalRevenueChange ?? 0
-    const spark = props.canViewFinance === true ? revSparkline : sparklineFromPercentChange(ch, revSparkline.length || 12)
-    items.push({
-      title: 'إجمالي الإيرادات',
-      value: formatCurrency(props.contractsStats?.total_revenue ?? 0),
-      trend: formatPercentage(ch),
-      trendDir: trendDirFromChange(ch),
-      icon: 'tabler-currency-dollar',
-      color: 'primary',
-      sparkline: spark,
-    })
-  }
-  if (props.canViewProjects === true) {
-    const ch = props.activeProjectsChange ?? 0
-    items.push({
-      title: 'المشاريع النشطة',
-      value: props.projectsStats?.active_projects ?? 0,
-      trend: formatPercentage(ch),
-      trendDir: trendDirFromChange(ch),
-      icon: 'tabler-folder',
-      color: 'success',
-      sparkline: sparklineFromPercentChange(ch),
-    })
-  }
-  if (props.canViewClients === true) {
-    const ch = props.clientsChange ?? 0
-    items.push({
-      title: 'إجمالي العملاء',
-      value: props.clientsStats?.total_clients ?? 0,
-      trend: formatPercentage(ch),
-      trendDir: trendDirFromChange(ch),
-      icon: 'tabler-users',
-      color: 'info',
-      sparkline: sparklineFromPercentChange(ch),
-    })
-  }
-  if (props.canViewTasks === true) {
-    const ch = props.completedTasksChange ?? 0
-    items.push({
-      title: 'المهام المنجزة',
-      value: props.tasksStats?.completed_tasks ?? 0,
-      trend: formatPercentage(ch),
-      trendDir: trendDirFromChange(ch),
-      icon: 'tabler-checklist',
-      color: 'warning',
-      sparkline: sparklineFromPercentChange(ch),
-    })
-  }
-  return items
-})
-
-// Second Row Data — فواتير / مجموع فواتير / مدفوعات مكتملة (من الباكند)
-const ordersData = computed(() => {
-  const counts = props.weeklyOrders?.map(d => d.count) ?? [0, 0, 0, 0, 0, 0, 0]
-  const maxCount = Math.max(...counts, 1)
   return {
-    title: 'الفواتير',
-    subtitle: `عدد الفواتير · ${props.periodLabel ?? ''}`,
-    value: props.totalOrders ?? 0,
-    badge: formatPercentage(props.ordersChange ?? 0),
-    bars: counts.map(c => Math.round((c / maxCount) * 100)),
+    clients: link('/leads', ['clients.view'], all),
+    followUps: link('/leads', ['clients.view'], past ? all : { ...all, segment: 'overdue' }),
+    projects: link('/projects', ['work.projects.view']),
+    activeProjects: link('/projects', ['work.projects.view'], past ? {} : { status: 'in_progress' }),
+    contracts: link('/work/contracts', ['work.contracts.view'], past ? {} : { status: 'active' }),
+    payments: link('/finance/payments', ['finance.dashboard.view', 'finance.payments.view'], { status: 'completed' }),
+    invoices: link('/finance/invoices', ['finance.dashboard.view', 'finance.invoices.view']),
+    tasks: link('/work/tasks', ['work.tasks.view']),
+    lateTasks: link('/work/tasks', ['work.tasks.view'], past ? {} : { overdue: '1' }),
+    // الأقل كمية أولاً: فلتر «منخفض» هناك لا يشمل ما نفد
+    stock: link('/inventory/items', ['warehouses.main.view', 'warehouses.items.view'], { sort_by: 'quantity', sort_direction: 'asc' }),
+    attendance: link('/hr/attendance', ['hr.attendance.view'], { date_from: selectedDay.value, date_to: selectedDay.value }),
+    leaves: link('/hr/leaves', ['hr.leaves.view']),
   }
 })
+function moduleHref(m: { key: string; route: string | null }) {
+  // كارت الموارد البشرية يظهر لمن يرى الموظفين دون لوحة القسم
+  if (m.key === 'hr' && !hasPermission('hr.dashboard.view'))
+    return link('/hr/employees', ['hr.employees.view'])
 
-const salesData = computed(() => {
-  const trend = props.salesTrend ?? [0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
-  const max = Math.max(...trend, 1)
-  return {
-    title: 'مجموع مبالغ الفواتير',
-    subtitle: `إجمالي مبالغ الفواتير · ${props.periodLabel ?? ''}`,
-    value: `ج.م ${formatNumber(props.totalSales ?? 0)}`,
-    badge: formatPercentage(props.salesTrendChange ?? 0),
-    sparkline: trend.map(v => Math.round((v / max) * 100)),
+  return m.route ? safeRoute(m.route) : undefined
+}
+
+interface Card { label: string; value: string; hint: string; icon: string; color: string; href?: string; alert?: boolean }
+
+const cards = computed(() => {
+  const out: Card[] = []
+  const c = clients.value
+  const p = projects.value
+  const t = tasks.value
+  const f = finance.value
+  const s = stock.value
+  const a = hasAttendance ? attendance.value.attendanceSummaryToday : null
+  if (c) {
+    out.push({ label: 'إجمالي العملاء', href: links.value.clients, value: num(c.total), hint: `${num(c.new_month)} جديد ${props.asOf ? 'في شهرها' : 'هذا الشهر'}`, icon: 'tabler-users', color: 'primary' })
+    out.push({ label: 'متابعات متأخرة', href: links.value.followUps, value: num(c.late_follow_ups), hint: c.late_follow_ups ? 'عملاء فات موعد متابعتهم' : 'كل المتابعات في موعدها', icon: 'tabler-phone-call', color: c.late_follow_ups ? 'error' : 'success', alert: c.late_follow_ups > 0 })
   }
+  if (p)
+    out.push({ label: 'مشاريع قيد التنفيذ', href: links.value.activeProjects, value: num(p.active), hint: p.late ? `${num(p.late)} تجاوز موعد التسليم` : `من إجمالي ${num(p.total)}`, icon: 'tabler-building-community', color: 'info' })
+  if (props.canViewContracts && props.contractsStats)
+    out.push({ label: 'العقود السارية', href: links.value.contracts, value: num(props.contractsStats.active_contracts), hint: `بقيمة ${money(props.contractsStats.total_revenue)}`, icon: 'tabler-file-certificate', color: 'secondary' })
+  if (f) {
+    const [prev, current] = f.trend.slice(-2)
+    out.push({ label: 'تحصيلات الشهر', href: links.value.payments, value: money(current.collected), hint: `الشهر السابق ${money(prev.collected)}`, icon: 'tabler-cash', color: 'success' })
+    out.push({ label: 'مستحقات لم تُحصَّل', href: links.value.invoices, value: money(f.due_total), hint: f.late_count ? `${num(f.late_count)} متأخرة بقيمة ${money(f.late_total)}` : `${num(f.due_count)} فاتورة مفتوحة`, icon: 'tabler-file-invoice', color: f.late_count ? 'error' : 'warning', alert: f.late_count > 0 })
+  }
+  if (t)
+    out.push({ label: 'مهام متأخرة', href: links.value.lateTasks, value: num(t.overdue), hint: `${num(t.due_week)} تستحق خلال 7 أيام`, icon: 'tabler-clock-exclamation', color: t.overdue ? 'error' : 'success', alert: t.overdue > 0 })
+  if (s)
+    out.push({ label: 'أصناف منخفضة', href: links.value.stock, value: s.low_enabled ? num(s.low) : '—', hint: s.low_enabled ? `من ${num(s.items)} صنف` : 'حد التنبيه غير مضبوط', icon: 'tabler-package', color: s.low ? 'warning' : 'success', alert: s.low > 0 })
+  if (a)
+    out.push({ label: props.asOf ? 'الحضور' : 'حضور اليوم', href: links.value.attendance, value: num(a.present_count), hint: `${num(a.incomplete_count)} لم يسجل انصرافه`, icon: 'tabler-fingerprint', color: 'primary' })
+
+  const e = props.employeeStats
+  if (e) {
+    out.push({ label: 'مهامي', href: links.value.tasks, value: num(e.my_tasks_count), hint: `${num(e.my_tasks_completed)} مكتملة، ${num(e.my_tasks_pending)} مفتوحة`, icon: 'tabler-checklist', color: 'info' })
+    out.push({ label: 'رصيد إجازاتي', href: links.value.leaves, value: `${num(e.leaves_balance)} يوم`, hint: `${num(e.leaves_pending)} طلب معلق`, icon: 'tabler-beach', color: 'secondary' })
+  }
+
+  return out
 })
 
-const revenueGrowthData = computed(() => ({
-  title: 'التحصيل (مدفوعات مكتملة)',
-  subtitle: `حتى نهاية ${props.periodLabel ?? 'الفترة'}`,
-  value: `ج.م ${formatNumber(props.revenueGrowthValue ?? 0)}`,
-  badge: formatPercentage(props.revenueGrowthChange ?? 0),
+/** أقسام ليس لها كارت في الأعلى */
+const COVERED = ['clients', 'work_projects', 'work_tasks', 'work_contracts', 'finance', 'warehouses', 'hr_attendance', 'reports']
+const modules = computed(() => (props.enabledModules ?? [])
+  .filter(m => !COVERED.includes(m.key) && m.stats.length && !(m.route && tenantDeniesPath(safeRoute(m.route)))))
+
+// ——— الرسوم ———
+const foreColor = computed(() => (isDark.value ? '#cbd5e1' : '#475569'))
+const compact = (v: number) => new Intl.NumberFormat('en-US', { notation: 'compact', maximumFractionDigits: 1 }).format(v)
+const trendSeries = computed(() => [
+  { name: 'فواتير صادرة', data: finance.value?.trend.map(m => m.invoiced) ?? [] },
+  { name: 'تحصيلات', data: finance.value?.trend.map(m => m.collected) ?? [] },
+])
+const trendOptions = computed(() => ({
+  chart: { type: 'area', background: 'transparent', toolbar: { show: false }, zoom: { enabled: false }, fontFamily: 'inherit', foreColor: foreColor.value },
+  theme: { mode: isDark.value ? 'dark' : 'light' },
+  colors: ['#2563eb', '#16a34a'],
+  stroke: { curve: 'smooth', width: 3 },
+  fill: { type: 'gradient', gradient: { opacityFrom: 0.2, opacityTo: 0.02 } },
+  markers: { size: 4, strokeWidth: 0 },
+  dataLabels: { enabled: false },
+  grid: { borderColor: isDark.value ? '#334155' : '#e2e8f0', strokeDashArray: 4 },
+  xaxis: { categories: finance.value?.trend.map(m => new Intl.DateTimeFormat('ar-EG', { month: 'long' }).format(parseDate(m.month))) ?? [] },
+  yaxis: { opposite: true, min: 0, forceNiceScale: true, labels: { formatter: compact } },
+  tooltip: { y: { formatter: money } },
+  legend: { position: 'top', horizontalAlign: 'right' },
 }))
 
-const quickActions = computed(() => {
-  const actions: Array<{ title: string; icon: string; color: string; href: string }> = []
-  if (props.canViewProjects === true)
-    actions.push({ title: 'مشروع جديد', icon: 'tabler-plus', color: 'primary', href: '/projects/create' })
+const PROJECT_COLORS: Record<string, string> = { planning: '#d97706', in_progress: '#2563eb', on_hold: '#64748b', completed: '#16a34a', cancelled: '#dc2626' }
+const projectSlices = computed(() => (projects.value?.by_status ?? []).map(s => ({ ...s, color: PROJECT_COLORS[s.key] })))
+const donutOptions = computed(() => ({
+  chart: { type: 'donut', background: 'transparent', fontFamily: 'inherit', foreColor: foreColor.value },
+  labels: projectSlices.value.map(s => s.label),
+  colors: projectSlices.value.map(s => s.color),
+  dataLabels: { enabled: false },
+  legend: { show: false },
+  stroke: { width: 0 },
+  plotOptions: { pie: { expandOnClick: false, donut: { size: '74%', labels: { show: true, total: { show: true, showAlways: true, label: 'مشروع', formatter: () => num(projects.value?.total ?? 0) } } } } },
+}))
 
-  if (props.canViewClients === true && hasPermission('clients.create'))
-    actions.push({ title: 'إضافة عميل', icon: 'tabler-user-plus', color: 'info', href: '/leads/create' })
-
-  if (props.canViewFinance === true)
-    actions.push({ title: 'فاتورة', icon: 'tabler-file-invoice', color: 'success', href: '/finance/invoices/create' })
-
-  return actions
-})
-
-const enabledModules = computed(() => (props.enabledModules ?? []).filter(mod => !mod.route || !tenantDeniesPath(safeRoute(mod.route))))
-/** موديولات قد لا يشملها اشتراك المستأجر */
-const hasAttendance = !tenantDeniesPath('/hr/attendance')
-const hasReports = !tenantDeniesPath('/reports')
-
-const activityMoreList = [
-  { title: 'تحديث', value: 'refresh' },
-  { title: 'عرض الكل', value: 'view_all' },
-  { title: 'تصدير', value: 'download' },
-]
-
-// ——— تسجيل الحضور/الانصراف من الداشبورد (للموظف) ———
-// getAccuratePosition تجمع عدة قراءات GPS وتختار الأدق — تُستدعى مباشرة من الضغط حتى تظهر نافذة إذن المتصفح
-
-/**
- * بعد تشيك إن/تشيك أوت: نمسح الـ overlay القديم (حتى لا يحجب الـ props الجديدة)،
- * نعيد تحميل props الحضور، ثم نجلب overlay طازج (الكاش في السيرفر أُبطل لحظة التسجيل).
- */
-function refreshAttendanceAfterAction() {
-  liveOverlay.value = null
-  router.reload({
-    only: ['attendanceToday', 'hasOpenSessionToday', 'todayWorkSeconds', 'openSessionStart', 'todaySessions', 'attendanceSummaryToday', 'flash'],
-    onFinish: () => { void fetchDashboardUpdates() },
-  })
+const ACTIVITY: Record<string, { icon: string; color: string }> = {
+  invoice: { icon: 'tabler-file-invoice', color: 'primary' },
+  payment: { icon: 'tabler-cash', color: 'success' },
+  project: { icon: 'tabler-building-community', color: 'info' },
+  contract: { icon: 'tabler-file-certificate', color: 'secondary' },
+  task: { icon: 'tabler-checklist', color: 'warning' },
 }
 
-const attendanceSnackbar = ref(false)
-const attendanceSnackbarMessage = ref('')
-const attendanceSnackbarColor = ref<'success' | 'error' | 'warning'>('success')
-const checkInLoading = ref(false)
-const checkOutLoading = ref(false)
+// ——— تحديث تلقائي: بث Reverb، واستطلاع احتياطي كل 10 دقائق ———
+let echo: ReturnType<typeof createProjectChatEcho> = null
+let poll: ReturnType<typeof setInterval> | undefined
+let tick: ReturnType<typeof setInterval> | undefined
 
-function showAttendanceSnackbar(message: string, color: 'success' | 'error' | 'warning' = 'success') {
-  attendanceSnackbarMessage.value = message
-  attendanceSnackbarColor.value = color
-  attendanceSnackbar.value = true
-}
-
-function dashboardCheckIn() {
-  if (checkInLoading.value)
+async function refresh() {
+  if (document.hidden || props.asOf)
     return
-  checkInLoading.value = true
-  getAccuratePosition()
-    .then((loc) => {
-      router.post('/hr/attendance/check-in', {
-        location: loc.location,
-        lat: loc.lat,
-        lng: loc.lng,
-        accuracy: loc.accuracy,
-      }, {
-        preserveScroll: true,
-        onFinish: () => { checkInLoading.value = false },
-        onSuccess: () => refreshAttendanceAfterAction(),
-        onError: (errors) => {
-          const flat = Object.values(errors).flat()
-          const msg = (typeof flat[0] === 'string' ? flat[0] : null) ?? 'تعذّر تسجيل الحضور. تحقق من البيانات أو أعد المحاولة.'
-          showAttendanceSnackbar(msg, 'error')
-        },
-      })
-    })
-    .catch((err) => {
-      checkInLoading.value = false
-      showAttendanceSnackbar(geoFailureMessage(err), 'error')
-    })
-}
-
-function dashboardCheckOut() {
-  if (checkOutLoading.value)
-    return
-  checkOutLoading.value = true
-  getAccuratePosition()
-    .then((loc) => {
-      router.post('/hr/attendance/check-out', {
-        location: loc.location,
-        lat: loc.lat,
-        lng: loc.lng,
-        accuracy: loc.accuracy,
-      }, {
-        preserveScroll: true,
-        onFinish: () => { checkOutLoading.value = false },
-        onSuccess: () => refreshAttendanceAfterAction(),
-        onError: (errors) => {
-          const flat = Object.values(errors).flat()
-          const msg = (typeof flat[0] === 'string' ? flat[0] : null) ?? 'تعذّر تسجيل الانصراف. تحقق من البيانات أو أعد المحاولة.'
-          showAttendanceSnackbar(msg, 'error')
-        },
-      })
-    })
-    .catch((err) => {
-      checkOutLoading.value = false
-      showAttendanceSnackbar(geoFailureMessage(err), 'error')
-    })
-}
-
-// ——— وقت العمل اليوم (ساعات : دقائق : ثوانٍ) — يُحدَّث حياً عند وجود جلسة مفتوحة
-function secondsToHms(totalSeconds: number): { h: number; m: number; s: number } {
-  if (!Number.isFinite(totalSeconds) || totalSeconds <= 0)
-    return { h: 0, m: 0, s: 0 }
-
-  const h = Math.floor(totalSeconds / 3600)
-  const m = Math.floor((totalSeconds % 3600) / 60)
-  const s = Math.floor(totalSeconds % 60)
-  return { h, m, s }
-}
-
-function normalizeSeconds(value: unknown): number {
-  const numeric = typeof value === 'number' ? value : Number(value)
-  if (!Number.isFinite(numeric) || numeric <= 0)
-    return 0
-  return Math.floor(numeric)
-}
-
-/** تحليل وقت جلسة من ISO أو من سلسلة قديمة H:i (نفس يوم المتصفح) */
-function parseSessionInstant(value: string | null | undefined): number {
-  if (value == null || String(value).trim() === '')
-    return Number.NaN
-  const s = String(value).trim()
-  const direct = new Date(s).getTime()
-  if (!Number.isNaN(direct))
-    return direct
-  if (/^\d{1,2}:\d{2}(:\d{2})?$/.test(s)) {
-    const day = new Date()
-    const y = day.getFullYear()
-    const m = String(day.getMonth() + 1).padStart(2, '0')
-    const d = String(day.getDate()).padStart(2, '0')
-    return new Date(`${y}-${m}-${d}T${s}`).getTime()
-  }
-  return Number.NaN
-}
-
-// Live overlay from polling (set by fetchDashboardUpdates); used so attendance updates without full reload
-const liveOverlay = ref<{
-  todayWorkSeconds?: number
-  todaySessions?: Array<{ check_in_at: string; check_out_at: string | null; duration_minutes: number; is_open: boolean }>
-  hasOpenSessionToday?: boolean
-  openSessionStart?: string | null
-  attendanceSummaryToday?: { date: string; present_count: number; incomplete_count: number; total_worked_minutes: number } | null
-} | null>(null)
-
-// Effective attendance source: live overlay from polling, else props
-const effectiveTodayWorkSeconds = computed(() => liveOverlay.value?.todayWorkSeconds ?? props.todayWorkSeconds ?? 0)
-const effectiveTodaySessions = computed(() => liveOverlay.value?.todaySessions ?? props.todaySessions ?? [])
-const effectiveHasOpenSessionToday = computed(() => liveOverlay.value?.hasOpenSessionToday ?? props.hasOpenSessionToday ?? false)
-const effectiveOpenSessionStart = computed(() => liveOverlay.value?.openSessionStart ?? props.openSessionStart ?? null)
-const effectiveAttendanceSummaryToday = computed(() => liveOverlay.value?.attendanceSummaryToday ?? props.attendanceSummaryToday ?? null)
-
-/** نبضة كل 1ث فقط في الواجهة — لا استعلامات؛ يحدّث computed الوقت من جلسات اليوم + Date.now للجلسة المفتوحة */
-const attendanceClockTick = ref(0)
-let attendanceClockInterval: ReturnType<typeof setInterval> | null = null
-
-const showWorkDurationWidget = computed(() => {
-  return !!(props.canRecordAttendance || effectiveHasOpenSessionToday.value || normalizeSeconds(effectiveTodayWorkSeconds.value) > 0)
-})
-
-function syncAttendanceClockTimer() {
-  if (attendanceClockInterval) {
-    clearInterval(attendanceClockInterval)
-    attendanceClockInterval = null
-  }
-  if (typeof document !== 'undefined' && document.visibilityState === 'hidden')
-    return
-  if (!showWorkDurationWidget.value)
-    return
-  attendanceClockInterval = setInterval(() => {
-    attendanceClockTick.value += 1
-  }, 1000)
-}
-
-watch(showWorkDurationWidget, () => syncAttendanceClockTimer(), { immediate: true })
-
-/**
- * إجمالي ثواني العمل اليوم من جلسات attendance_logs (check_in_at/check_out_at يفضّل أن تكون ISO).
- * للجلسة المفتوحة: نهاية = Date.now(). إن فشل حساب الجلسات: ثوانٍ المغلقة من السيرفر + الفرق من openSessionStart.
- */
-const liveWorkedSecondsToday = computed(() => {
-  void attendanceClockTick.value
-  const sessions = effectiveTodaySessions.value
-  let sec = 0
-  if (Array.isArray(sessions) && sessions.length > 0) {
-    for (const log of sessions) {
-      const cin = log.check_in_at
-      if (!cin)
-        continue
-      const start = parseSessionInstant(cin)
-      if (Number.isNaN(start))
-        continue
-      const cout = log.check_out_at
-      const end = cout ? parseSessionInstant(cout) : Date.now()
-      if (Number.isNaN(end))
-        continue
-      sec += Math.max(0, (end - start) / 1000)
-    }
-  }
-  if (sec > 0)
-    return Math.floor(sec)
-  const base = normalizeSeconds(effectiveTodayWorkSeconds.value)
-  const openStart = effectiveOpenSessionStart.value
-  if (effectiveHasOpenSessionToday.value && openStart) {
-    const t = new Date(openStart).getTime()
-    if (!Number.isNaN(t))
-      return Math.floor(base + Math.max(0, (Date.now() - t) / 1000))
-  }
-  return base
-})
-
-const workDurationHms = computed(() => secondsToHms(liveWorkedSecondsToday.value))
-
-/** زر واحد يتبدّل بين تشيك إن / تشيك اوت في نفس الموضع */
-const dashboardPrimaryAttendanceLabel = computed(() => {
-  if (effectiveHasOpenSessionToday.value)
-    return 'تسجيل الانصراف'
-  return props.attendanceToday?.check_in ? 'حضور جديد (جلسة إضافية)' : 'تسجيل الحضور'
-})
-
-/** تحديثات لوحة التحكم: بثّ عبر Reverb + استطلاع احتياطي بطيء (10 د) فقط */
-const DASHBOARD_FALLBACK_POLL_MS = 600000
-let dashboardEcho: ReturnType<typeof createProjectChatEcho> = null
-let dashboardFallbackTimer: ReturnType<typeof setInterval> | null = null
-let dashboardVisibilityCleanup: (() => void) | null = null
-let dashboardUpdatesInFlight = false
-
-function stopDashboardFallbackPolling() {
-  if (dashboardFallbackTimer) {
-    clearInterval(dashboardFallbackTimer)
-    dashboardFallbackTimer = null
-  }
-}
-
-function startDashboardFallbackPolling() {
-  stopDashboardFallbackPolling()
-  if (typeof document !== 'undefined' && document.visibilityState === 'hidden')
-    return
-  dashboardFallbackTimer = setInterval(() => void fetchDashboardUpdates(), DASHBOARD_FALLBACK_POLL_MS)
-}
-
-async function fetchDashboardUpdates() {
-  if (typeof document !== 'undefined' && document.visibilityState === 'hidden')
-    return
-  if (dashboardUpdatesInFlight)
-    return
-  dashboardUpdatesInFlight = true
   try {
-    const res = await fetch(safeRoute('dashboard.updates'), {
-      headers: { 'Accept': 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
-      credentials: 'same-origin',
-    })
+    const res = await fetch(safeRoute('dashboard.updates'), { headers: { 'Accept': 'application/json', 'X-Requested-With': 'XMLHttpRequest' }, credentials: 'same-origin' })
     if (!res.ok)
       return
     const data = await res.json()
-    if (data.live)
-      liveOverlay.value = data.live
-    const serverVersion = data.version ?? 0
-    const currentVersion = props.dashboardCacheVersion ?? 0
-    if (serverVersion !== currentVersion)
-      router.reload({ only: ['enabledModules', 'clientsStats', 'projectsStats', 'tasksStats', 'contractsStats', 'activeProjects', 'weeklyOrders', 'weeklyTasksCompleted', 'weeklyTasksCompletedChange', 'revenueGrowth', 'paymentsChartPeriodTotal', 'recentTransactions', 'activityTimeline', 'totalRevenue', 'totalOrders', 'periodLabel', 'totalSales', 'salesTrend', 'revenueGrowthValue', 'revenueGrowthChange', 'projectEarnings', 'projectStatusData', 'clientsChange', 'activeProjectsChange', 'pendingTasksChange', 'activeContractsChange', 'totalRevenueChange', 'completedTasksChange', 'attendanceSummaryToday', 'dashboardCacheVersion'] })
+    live.value = data.live ?? null
+    if ((data.version ?? 0) !== (props.dashboardCacheVersion ?? 0))
+      router.reload()
   }
   catch {
-    // ignore
-  }
-  finally {
-    dashboardUpdatesInFlight = false
+    // انقطاع مؤقت: المحاولة التالية تكفي
   }
 }
 
 onMounted(() => {
-  const tenantKey = props.dashboardBroadcastTenantKey ?? '0'
-  dashboardEcho = createProjectChatEcho()
-  if (dashboardEcho) {
-    dashboardEcho.private(`dashboard.tenant.${tenantKey}`).listen('.dashboard.stale', () => {
-      void fetchDashboardUpdates()
-    })
-  }
-  void fetchDashboardUpdates()
-  if (typeof document !== 'undefined' && document.visibilityState !== 'hidden')
-    startDashboardFallbackPolling()
-
-  const onVis = () => {
-    if (document.visibilityState === 'visible') {
-      void fetchDashboardUpdates()
-      startDashboardFallbackPolling()
-    }
-    else {
-      stopDashboardFallbackPolling()
-    }
-    syncAttendanceClockTimer()
-  }
-  if (typeof document !== 'undefined') {
-    document.addEventListener('visibilitychange', onVis)
-    dashboardVisibilityCleanup = () => document.removeEventListener('visibilitychange', onVis)
-  }
+  echo = createProjectChatEcho()
+  echo?.private(`dashboard.tenant.${props.dashboardBroadcastTenantKey ?? '0'}`).listen('.dashboard.stale', () => void refresh())
+  void refresh()
+  poll = setInterval(() => void refresh(), 600000)
+  tick = setInterval(() => { now.value = Date.now() }, 1000)
+  document.addEventListener('visibilitychange', refresh)
 })
-
 onUnmounted(() => {
-  if (attendanceClockInterval) {
-    clearInterval(attendanceClockInterval)
-    attendanceClockInterval = null
-  }
-  dashboardVisibilityCleanup?.()
-  dashboardVisibilityCleanup = null
-  stopDashboardFallbackPolling()
-  if (dashboardEcho) {
-    const tenantKey = props.dashboardBroadcastTenantKey ?? '0'
-    try {
-      dashboardEcho.leave(`dashboard.tenant.${tenantKey}`)
-      dashboardEcho.disconnect()
-    }
-    catch {
-      /* ignore */
-    }
-    dashboardEcho = null
-  }
+  clearInterval(poll)
+  clearInterval(tick)
+  document.removeEventListener('visibilitychange', refresh)
+  echo?.disconnect()
 })
-
-function handleActivityMenuSelect(action: string) {
-  if (action === 'refresh') {
-    const start = typeof dashboardStore.startDate === 'string' ? dashboardStore.startDate : ''
-    const end = typeof dashboardStore.endDate === 'string' ? dashboardStore.endDate : ''
-    router.visit(safeRoute('dashboard'), {
-      data: start && end ? { start, end } : undefined,
-      preserveScroll: true,
-      preserveState: true,
-      only: ['activityTimeline'],
-    })
-  }
-  if (action === 'view_all')
-    router.visit('/finance/invoices')
-
-  if (action === 'download')
-    navigateExportUrl(safeRoute('finance.reports.export', { reportType: 'cash-flow' }))
-}
-
-// Watch for changes in the global dashboard store to fetch new data
-watch(() => [dashboardStore.startDate, dashboardStore.endDate], ([start, end]) => {
-  const s = typeof start === 'string' ? start.trim() : ''
-  const e = typeof end === 'string' ? end.trim() : ''
-  if (s && e) {
-    router.visit(window.location.pathname, {
-      data: { start: s, end: e },
-      preserveState: true,
-      preserveScroll: true,
-      only: [
-        'canViewClients', 'canViewProjects', 'canViewTasks', 'canViewContracts', 'canViewFinance',
-        'clientsStats', 'projectsStats', 'tasksStats', 'contractsStats',
-        'totalRevenue', 'revenueChange', 'totalOrders', 'ordersChange',
-        'revenueGrowth', 'paymentsChartPeriodTotal', 'weeklyOrders', 'weeklyTasksCompleted', 'weeklyTasksCompletedChange', 'activityTimeline', 'activeProjects',
-        'recentTransactions', 'projectEarnings', 'projectEarningsChange',
-        'projectStatusData', 'periodLabel', 'totalSales', 'salesTrend',
-        'revenueGrowthValue', 'revenueGrowthChange',
-        'enabledModules',
-      ],
-    })
-  }
-}, { immediate: true })
 </script>
 
 <template>
   <Head title="لوحة التحكم" />
 
-  <div class="enterprise-dashboard">
-    <div class="enterprise-dashboard__shell">
-    <AppPageHeader
-      variant="gradient"
-      class="mb-5 mb-sm-7 crm-page-hero crm-dashboard-hero"
-      title="لوحة التحكم"
-      icon="tabler-layout-dashboard"
-    >
-      <template #title-append>
-        <VChip
-          v-if="roleLabel"
-          size="x-small"
-          variant="flat"
-          class="crm-hero-role-chip"
-        >
+  <div class="home-dash premium-page-container" dir="rtl">
+    <AppPageHeader title="لوحة التحكم" icon="tabler-layout-dashboard">
+      <template v-if="roleLabel" #title-append>
+        <VChip size="small" color="white" variant="tonal">
           {{ roleLabel }}
         </VChip>
       </template>
+      <template #meta>
+        <p>{{ greeting }}</p>
+      </template>
       <template #actions>
-        <div class="d-flex flex-wrap align-center justify-md-end gap-2 crm-hero-quick-actions">
-          <VBtn
-            v-for="action in quickActions"
-            :key="action.title"
-            variant="flat"
-            size="small"
-            class="crm-hero-quick-btn"
-            @click="router.visit(action.href)"
-          >
-            <VIcon :icon="action.icon" start size="18" />
-            {{ action.title }}
-          </VBtn>
+        <div class="home-dash__date">
+          <VBtn icon="tabler-chevron-right" variant="text" color="white" rounded="lg" aria-label="اليوم السابق" :disabled="loadingDay" @click="showDay(shiftDay(selectedDay, -1))" />
+          <VMenu v-model="dayMenu" :close-on-content-click="false" location="bottom center" offset="10">
+            <template #activator="{ props: menuProps }">
+              <VBtn v-bind="menuProps" variant="text" color="white" rounded="lg" prepend-icon="tabler-calendar-event" append-icon="tabler-chevron-down" :loading="loadingDay" :aria-label="`عرض لوحة التحكم في تاريخ آخر، المعروض ${longDay}`">
+                {{ dayLabel }}
+              </VBtn>
+            </template>
+            <VCard class="home-dash__picker">
+              <div class="home-dash__quick" role="group" aria-label="اختيارات سريعة">
+                <VBtn v-for="q in quickDays" :key="q.label" :variant="q.date === selectedDay ? 'flat' : 'text'" :color="q.date === selectedDay ? 'primary' : undefined" size="small" @click="pickDay(q.date)">
+                  {{ q.label }}
+                </VBtn>
+              </div>
+              <AppDateTimePicker :model-value="selectedDay" :config="{ inline: true, minDate: '2000-01-01', maxDate: maxDay }" @update:model-value="pickDay" />
+            </VCard>
+          </VMenu>
+          <VBtn icon="tabler-chevron-left" variant="text" color="white" rounded="lg" aria-label="اليوم التالي" :disabled="loadingDay || !asOf" @click="showDay(shiftDay(selectedDay, 1))" />
         </div>
       </template>
     </AppPageHeader>
 
-    <!-- ملخص الموظف: مهامي، إجازاتي، حضور اليوم (للموظف/الموظف الإداري) -->
-    <VCard
-      v-if="employeeStats && (userRole === 'employee' || userRole === 'staff')"
-      class="mb-4 mb-sm-6 employee-summary-card"
-      variant="outlined"
-      elevation="0"
-    >
-      <VCardText class="pa-4">
-        <h3 class="text-subtitle-1 font-weight-bold mb-3 d-flex align-center gap-2">
-          <VIcon icon="tabler-user-circle" size="22" />
-          ملخص أدوارك
-        </h3>
-        <VRow dense>
-          <VCol cols="6" sm="4" md="2">
-            <div class="summary-mini-card">
-              <span class="summary-value">{{ employeeStats.my_tasks_count }}</span>
-              <span class="summary-label">إجمالي مهامي</span>
-            </div>
-          </VCol>
-          <VCol cols="6" sm="4" md="2">
-            <div class="summary-mini-card success">
-              <span class="summary-value">{{ employeeStats.my_tasks_completed }}</span>
-              <span class="summary-label">مكتملة</span>
-            </div>
-          </VCol>
-          <VCol cols="6" sm="4" md="2">
-            <div class="summary-mini-card warning">
-              <span class="summary-value">{{ employeeStats.my_tasks_pending }}</span>
-              <span class="summary-label">قيد التنفيذ</span>
-            </div>
-          </VCol>
-          <VCol cols="6" sm="4" md="2">
-            <div class="summary-mini-card info">
-              <span class="summary-value">{{ employeeStats.leaves_balance }}</span>
-              <span class="summary-label">رصيد إجازات (يوم)</span>
-            </div>
-          </VCol>
-          <VCol cols="6" sm="4" md="2">
-            <div class="summary-mini-card">
-              <span class="summary-value">{{ employeeStats.leaves_pending }}</span>
-              <span class="summary-label">طلبات إجازة معلقة</span>
-            </div>
-          </VCol>
-          <VCol v-if="employeeStats.attendance_today" cols="12" sm="4" md="2">
-            <div class="summary-mini-card primary">
-              <span class="summary-value text-caption">{{ employeeStats.attendance_today }}</span>
-              <span class="summary-label">حضور اليوم</span>
-            </div>
-          </VCol>
-        </VRow>
-        <div class="d-flex flex-wrap gap-2 mt-3">
-          <VBtn variant="tonal" size="small" color="primary" @click="router.visit('/work/tasks')">
-            <VIcon icon="tabler-list" start size="18" />
-            مهامي
-          </VBtn>
-          <VBtn v-if="hasAttendance" variant="tonal" size="small" color="info" @click="router.visit('/hr/leaves')">
-            <VIcon icon="tabler-calendar" start size="18" />
-            إجازاتي
-          </VBtn>
-        </div>
-      </VCardText>
-    </VCard>
+    <div v-if="asOf" class="home-dash__past mb-6" role="status">
+      <VIcon icon="tabler-history" size="20" aria-hidden="true" />
+      <span class="flex-grow-1">الوضع كما كان بنهاية <strong>{{ longDay }}</strong></span>
+      <VBtn variant="tonal" size="small" prepend-icon="tabler-arrow-back-up" :loading="loadingDay" @click="showDay('')">
+        رجوع لليوم
+      </VBtn>
+    </div>
 
-    <!-- ملخص العميل: فواتيري وملفاتي (للعميل فقط) -->
-    <VCard
-      v-if="userRole === 'client' && (clientInvoicesCount != null || props.canViewProjects === true)"
-      class="mb-4 mb-sm-6 client-summary-card"
-      variant="outlined"
-      elevation="0"
-    >
-      <VCardText class="pa-4">
-        <h3 class="text-subtitle-1 font-weight-bold mb-3 d-flex align-center gap-2">
-          <VIcon icon="tabler-briefcase" size="22" />
-          ملخص حسابك
-        </h3>
-        <VRow dense>
-          <VCol v-if="clientInvoicesCount != null" cols="6" sm="4">
-            <div class="summary-mini-card info">
-              <span class="summary-value">{{ clientInvoicesCount }}</span>
-              <span class="summary-label">إجمالي الفواتير</span>
-            </div>
-          </VCol>
-          <VCol cols="6" sm="4">
-            <VBtn variant="tonal" size="small" color="primary" block @click="router.visit('/finance/invoices')">
-              فواتيري
-            </VBtn>
-          </VCol>
-          <VCol cols="6" sm="4">
-            <VBtn variant="tonal" size="small" color="success" block @click="router.visit('/projects')">
-              مشاريعي
-            </VBtn>
-          </VCol>
-        </VRow>
-      </VCardText>
-    </VCard>
-
-    <!-- نظرة عامة على المنظومة (مدير عام / مدير النظام فقط) -->
-    <VCard
-      v-if="(props.userRole === 'superadmin' || props.userRole === 'admin') && (props.canViewClients === true || props.canViewProjects === true || props.canViewContracts === true || props.canViewTasks === true)"
-      class="mb-4 mb-sm-6 admin-overview-card"
-      variant="outlined"
-      elevation="0"
-    >
-      <VCardText class="pa-4">
-        <h3 class="text-subtitle-1 font-weight-bold mb-3 d-flex align-center gap-2">
-          <VIcon icon="tabler-chart-dots" size="22" />
-          نظرة عامة على المنظومة
-        </h3>
-        <VRow dense>
-          <VCol v-if="props.canViewClients === true" cols="6" sm="3">
-            <div class="summary-mini-card info">
-              <span class="summary-value">{{ props.clientsStats?.total_clients ?? 0 }}</span>
-              <span class="summary-label">إجمالي العملاء</span>
-            </div>
-          </VCol>
-          <VCol v-if="props.canViewProjects === true" cols="6" sm="3">
-            <div class="summary-mini-card success">
-              <span class="summary-value">{{ props.projectsStats?.active_projects ?? 0 }}</span>
-              <span class="summary-label">مشاريع نشطة</span>
-            </div>
-          </VCol>
-          <VCol v-if="props.canViewContracts === true" cols="6" sm="3">
-            <div class="summary-mini-card primary">
-              <span class="summary-value">{{ props.contractsStats?.active_contracts ?? 0 }}</span>
-              <span class="summary-label">عقود نشطة</span>
-            </div>
-          </VCol>
-          <VCol v-if="props.canViewTasks === true" cols="6" sm="3">
-            <div class="summary-mini-card warning">
-              <span class="summary-value">{{ props.tasksStats?.total_tasks ?? 0 }}</span>
-              <span class="summary-label">إجمالي المهام</span>
-            </div>
-          </VCol>
-        </VRow>
-        <div class="d-flex flex-wrap gap-2 mt-3">
-          <VBtn v-if="props.canViewClients === true" variant="tonal" size="small" color="info" @click="router.visit('/leads')">
-            <VIcon icon="tabler-users" start size="18" />
-            العملاء
-          </VBtn>
-          <VBtn v-if="props.canViewProjects === true" variant="tonal" size="small" color="success" @click="router.visit(safeRoute('work.projects.index'))">
-            <VIcon icon="tabler-folder" start size="18" />
-            المشاريع
-          </VBtn>
-          <VBtn v-if="props.canViewFinance === true" variant="tonal" size="small" color="primary" @click="router.visit('/finance/invoices')">
-            <VIcon icon="tabler-file-invoice" start size="18" />
-            الفواتير
-          </VBtn>
-          <VBtn v-if="hasReports" variant="tonal" size="small" @click="router.visit('/reports')">
-            <VIcon icon="tabler-report" start size="18" />
-            التقارير
-          </VBtn>
-        </div>
-      </VCardText>
-    </VCard>
-
-    <!-- وصول الشريك (روابط سريعة) -->
-    <VCard
-      v-if="props.userRole === 'partner'"
-      class="mb-4 mb-sm-6 partner-quick-card"
-      variant="outlined"
-      elevation="0"
-    >
-      <VCardText class="pa-4">
-        <h3 class="text-subtitle-1 font-weight-bold mb-3 d-flex align-center gap-2">
-          <VIcon icon="tabler-briefcase" size="22" />
-          وصول الشريك
-        </h3>
-        <div class="d-flex flex-wrap gap-2">
-          <VBtn v-if="props.canViewProjects === true" variant="tonal" size="small" color="primary" @click="router.visit(safeRoute('work.projects.index'))">
-            <VIcon icon="tabler-folder" start size="18" />
-            المشاريع
-          </VBtn>
-          <VBtn v-if="props.canViewContracts === true" variant="tonal" size="small" color="info" @click="router.visit(safeRoute('work.contracts.index'))">
-            <VIcon icon="tabler-file-text" start size="18" />
-            العقود
-          </VBtn>
-          <VBtn v-if="hasReports" variant="tonal" size="small" @click="router.visit('/reports')">
-            <VIcon icon="tabler-report" start size="18" />
-            التقارير
-          </VBtn>
-        </div>
-      </VCardText>
-    </VCard>
-
-    <!-- تسجيل الحضور والانصراف — أول عنصر للموظف لسهولة الوصول يومياً -->
-    <VCard
-      v-if="hasAttendance && props.canRecordAttendance"
-      class="mb-4 mb-sm-6 attendance-dashboard-card"
-      variant="tonal"
-      color="primary"
-      elevation="0"
-      role="region"
-      aria-labelledby="attendance-dash-heading"
-    >
-      <VCardText class="pa-4 pa-sm-6">
-        <div class="attendance-dash__top">
-          <div class="attendance-dash__intro">
-            <VAvatar color="primary" variant="tonal" size="52" class="attendance-dash__avatar">
-              <VIcon icon="tabler-fingerprint" size="28" aria-hidden="true" />
+    <div v-if="cards.length" class="home-dash__cards mb-6">
+      <VCard v-for="c in cards" :key="c.label" border flat class="overflow-hidden">
+        <component :is="c.href ? Link : 'div'" :href="c.href" class="home-dash__link pa-4">
+          <div class="d-flex align-center gap-3">
+            <VAvatar :color="ink(c.color)" variant="tonal" rounded="lg" size="44" aria-hidden="true">
+              <VIcon :icon="c.icon" size="24" />
             </VAvatar>
-            <div class="attendance-dash__titles">
-              <h3 id="attendance-dash-heading" class="text-h6 font-weight-bold mb-0">
-                الحضور والانصراف اليوم
-              </h3>
-              <p class="text-body-2 text-medium-emphasis mb-0 mt-2 attendance-dash__date">
-                {{ new Date().toLocaleDateString('ar-EG', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' }) }}
-              </p>
-              <p class="text-caption text-medium-emphasis mt-2 mb-0 attendance-dash__hint">
-                يمكنك تسجيل أكثر من جلسة حضور وانصراف في اليوم
-              </p>
-            </div>
+            <span class="text-body-2 font-weight-medium text-medium-emphasis">{{ c.label }}</span>
           </div>
-
-          <div class="attendance-dash__cta">
-            <div
-              v-if="props.attendanceToday?.check_in || props.attendanceToday?.check_out"
-              class="attendance-dash__meta-chips"
-            >
-              <VChip
-                v-if="props.attendanceToday?.check_in"
-                color="success"
-                variant="tonal"
-                size="small"
-                class="attendance-dash__chip"
-              >
-                <VIcon icon="tabler-login-2" start size="16" aria-hidden="true" />
-                <span class="text-body-2">أول حضور: {{ formatTime(props.attendanceToday.check_in) }}</span>
-              </VChip>
-              <VChip
-                v-if="props.attendanceToday?.check_out"
-                color="info"
-                variant="tonal"
-                size="small"
-                class="attendance-dash__chip"
-              >
-                <VIcon icon="tabler-logout-2" start size="16" aria-hidden="true" />
-                <span class="text-body-2">آخر انصراف: {{ formatTime(props.attendanceToday.check_out) }}</span>
-              </VChip>
-            </div>
-            <VBtn
-              class="dashboard-attendance-flip-btn dashboard-attendance-flip-btn--wide"
-              block
-              size="large"
-              rounded="lg"
-              :color="effectiveHasOpenSessionToday ? 'warning' : 'success'"
-              variant="flat"
-              :loading="effectiveHasOpenSessionToday ? checkOutLoading : checkInLoading"
-              :disabled="effectiveHasOpenSessionToday ? checkInLoading : checkOutLoading"
-              :aria-label="dashboardPrimaryAttendanceLabel"
-              @click="effectiveHasOpenSessionToday ? dashboardCheckOut() : dashboardCheckIn()"
-            >
-              <VIcon
-                :icon="effectiveHasOpenSessionToday ? 'tabler-logout-2' : 'tabler-login-2'"
-                start
-                size="22"
-                class="dashboard-attendance-flip-btn__icon"
-                aria-hidden="true"
-              />
-              <span class="dashboard-attendance-flip-btn__label">{{ dashboardPrimaryAttendanceLabel }}</span>
-            </VBtn>
+          <div class="home-dash__value my-2" :class="{ 'text-error': c.alert && c.color === 'error' }">
+            {{ c.value }}
           </div>
-        </div>
+          <div class="text-caption text-medium-emphasis">
+            {{ c.hint }}
+          </div>
+        </component>
+      </VCard>
+    </div>
 
-        <div
-          v-if="(effectiveTodaySessions?.length ?? 0) > 0"
-          class="attendance-dash__sessions"
-        >
-          <h4 class="text-subtitle-2 font-weight-bold mb-3 d-flex align-center gap-2">
-            <VIcon icon="tabler-history" size="20" aria-hidden="true" />
-            جلسات اليوم
-          </h4>
-          <ul class="attendance-dash__session-list pa-0 ma-0" role="list">
-            <li
-              v-for="(session, idx) in effectiveTodaySessions"
-              :key="idx"
-              class="attendance-dash__session-item"
-              :class="{ 'attendance-dash__session-item--open': session.is_open }"
-            >
-              <VIcon
-                :icon="session.is_open ? 'tabler-clock-play' : 'tabler-clock-check'"
-                size="20"
-                class="flex-shrink-0"
-                :color="session.is_open ? 'warning' : 'success'"
-                aria-hidden="true"
-              />
-              <div class="attendance-dash__session-body">
-                <span class="attendance-dash__session-label text-caption text-medium-emphasis">جلسة {{ idx + 1 }}</span>
-                <span class="text-body-2 font-weight-medium">{{ formatTime(session.check_in_at) }} – {{ session.is_open ? 'جاري…' : (session.check_out_at ? formatTime(session.check_out_at) : '–') }}</span>
-              </div>
-              <VChip
-                v-if="!session.is_open && session.duration_minutes > 0"
-                size="small"
-                variant="tonal"
-                color="primary"
-                class="flex-shrink-0"
-              >
-                {{ Math.floor(session.duration_minutes / 60) }}:{{ String(session.duration_minutes % 60).padStart(2, '0') }}
-              </VChip>
-            </li>
-          </ul>
-        </div>
-
-        <div class="attendance-dash__footer">
-          <VBtn
-            variant="text"
-            size="small"
-            color="primary"
-            class="attendance-dash__link"
-            @click="router.visit('/hr/attendance')"
-          >
-            عرض سجلات الحضور
-            <VIcon icon="tabler-arrow-left" end size="18" aria-hidden="true" />
-          </VBtn>
-        </div>
-      </VCardText>
-    </VCard>
-
-    <!-- ملخص الحضور اليوم (مستوى الشركة) — للمستخدمين بصلاحية hr.attendance.view -->
-    <VCard
-      v-if="hasAttendance && props.canViewAttendanceSummary && effectiveAttendanceSummaryToday"
-      class="mb-4 mb-sm-6 attendance-summary-card"
-      variant="outlined"
-      elevation="0"
-    >
-      <VCardText class="pa-4">
-        <h3 class="text-subtitle-1 font-weight-bold mb-3 d-flex align-center gap-2">
-          <VIcon icon="tabler-users-group" size="22" />
-          الحضور والانصراف اليوم — ملخص المنظومة
-        </h3>
-        <p class="text-body-2 text-medium-emphasis mb-3">
-          {{ new Date(effectiveAttendanceSummaryToday.date).toLocaleDateString('ar-EG', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' }) }}
-        </p>
-        <VRow dense>
-          <VCol cols="6" sm="3">
-            <div class="summary-mini-card success">
-              <span class="summary-value">{{ effectiveAttendanceSummaryToday.present_count }}</span>
-              <span class="summary-label">حاضرون</span>
-            </div>
-          </VCol>
-          <VCol cols="6" sm="3">
-            <div class="summary-mini-card warning">
-              <span class="summary-value">{{ effectiveAttendanceSummaryToday.incomplete_count }}</span>
-              <span class="summary-label">جلسة مفتوحة</span>
-            </div>
-          </VCol>
-          <VCol cols="6" sm="3">
-            <div class="summary-mini-card info">
-              <span class="summary-value">{{ Math.floor(effectiveAttendanceSummaryToday.total_worked_minutes / 60) }}:{{ String(effectiveAttendanceSummaryToday.total_worked_minutes % 60).padStart(2, '0') }}</span>
-              <span class="summary-label">إجمالي وقت العمل</span>
-            </div>
-          </VCol>
-          <VCol cols="12" sm="3">
-            <VBtn variant="tonal" color="primary" size="small" block @click="router.visit('/hr/attendance')">
-              <VIcon icon="tabler-list" start size="18" />
-              سجلات الحضور
-            </VBtn>
-          </VCol>
-        </VRow>
-      </VCardText>
-    </VCard>
-
-    <!-- وقت عملك اليوم — ساعات : دقائق : ثوانٍ (للأدمن والموظف، يتحدث حياً عند وجود جلسة مفتوحة) -->
-    <VCard
-      v-if="showWorkDurationWidget"
-      class="mb-4 mb-sm-6 work-duration-widget"
-      variant="tonal"
-      color="success"
-      elevation="0"
-      role="region"
-      aria-labelledby="work-duration-heading"
-    >
-      <VCardText class="pa-4 pa-sm-6">
-        <div class="work-duration-widget__grid">
-          <div class="work-duration-widget__intro">
-            <VAvatar color="success" variant="tonal" size="52" class="work-duration-widget__avatar">
-              <VIcon icon="tabler-clock-play" size="28" aria-hidden="true" />
+    <VRow class="home-dash__row">
+      <VCol v-if="showWorkClock" cols="12">
+        <VCard border flat>
+          <VCardText class="d-flex align-center flex-wrap gap-4 pa-4">
+            <VAvatar :color="attendance.hasOpenSessionToday ? 'success' : undefined" variant="tonal" rounded="lg" size="44" aria-hidden="true">
+              <VIcon icon="tabler-clock-play" size="24" />
             </VAvatar>
-            <div>
-              <h3 id="work-duration-heading" class="text-h6 font-weight-bold mb-0">
-                وقت عملك اليوم
-              </h3>
-              <p class="text-body-2 text-medium-emphasis mb-0 mt-2 work-duration-widget__desc">
-                يُحدَّث العدّ كل ثانية أثناء وجود جلسة مفتوحة — دون طلبات إضافية للخادم.
-              </p>
+            <div class="flex-grow-1">
+              <h2 class="text-subtitle-1 font-weight-bold mb-0">
+                {{ asOf ? 'وقت عملك في هذا اليوم' : 'وقت عملك اليوم' }}
+              </h2>
+              <span class="text-caption text-medium-emphasis">
+                {{ asOf ? 'إجمالي الجلسات المسجلة' : attendance.hasOpenSessionToday ? 'جلسة مفتوحة الآن' : 'لا توجد جلسة مفتوحة' }}<template v-if="attendanceToday?.check_in"> · أول حضور {{ formatTime(attendanceToday.check_in) }}</template><template v-if="attendanceToday?.check_out"> · آخر انصراف {{ formatTime(attendanceToday.check_out) }}</template>
+              </span>
             </div>
-          </div>
+            <span class="home-dash__value" dir="ltr">{{ workClock }}</span>
+            <Link v-if="links.attendance" :href="links.attendance" class="home-dash__more" aria-label="عرض سجل الحضور">
+              سجل الحضور <VIcon icon="tabler-chevron-left" size="16" aria-hidden="true" />
+            </Link>
+          </VCardText>
+        </VCard>
+      </VCol>
 
-          <div
-            class="work-duration-widget__clock"
-            aria-live="polite"
-            aria-atomic="true"
-          >
-            <div class="work-duration-widget__clock-inner">
-              <div class="d-flex align-center justify-center justify-sm-end gap-1 gap-sm-2 flex-nowrap">
-                <div class="duration-block">
-                  <span :key="`h-${attendanceClockTick}`" class="duration-num">{{ String(workDurationHms.h).padStart(2, '0') }}</span>
-                  <span class="duration-label">ساعة</span>
-                </div>
-                <span class="duration-sep" aria-hidden="true">:</span>
-                <div class="duration-block">
-                  <span :key="`m-${attendanceClockTick}`" class="duration-num">{{ String(workDurationHms.m).padStart(2, '0') }}</span>
-                  <span class="duration-label">دقيقة</span>
-                </div>
-                <span class="duration-sep" aria-hidden="true">:</span>
-                <div class="duration-block">
-                  <span :key="`s-${attendanceClockTick}`" class="duration-num">{{ String(workDurationHms.s).padStart(2, '0') }}</span>
-                  <span class="duration-label">ثانية</span>
-                </div>
-              </div>
-              <p
-                v-if="effectiveHasOpenSessionToday"
-                class="text-caption work-duration-widget__live mt-3 mb-0 d-flex align-center justify-center justify-sm-end gap-2"
-              >
-                <span class="pulse-dot-sm" aria-hidden="true" />
-                <span>جلسة مفتوحة — العدّ مستمر</span>
-              </p>
+      <VCol v-if="finance" cols="12" :lg="projects ? 8 : 12">
+        <VCard border flat class="h-100">
+          <VCardText class="pa-5">
+            <h2 class="home-dash__title">
+              <VIcon icon="tabler-chart-area-line" aria-hidden="true" /> الفواتير والتحصيلات، آخر 6 شهور
+              <Link v-if="links.invoices" :href="links.invoices" class="home-dash__more" aria-label="عرض الكل: الفواتير والتحصيلات، آخر 6 شهور">
+                عرض الكل <VIcon icon="tabler-chevron-left" size="16" aria-hidden="true" />
+              </Link>
+            </h2>
+            <div dir="ltr">
+              <VueApexCharts type="area" height="290" :options="trendOptions" :series="trendSeries" />
             </div>
-          </div>
-        </div>
-      </VCardText>
-    </VCard>
+          </VCardText>
+        </VCard>
+      </VCol>
 
-    <!-- الوحدات المتاحة حسب الصلاحيات (ديناميكي — بدون بيانات ثابتة) -->
-    <VCard v-if="(enabledModules?.length ?? 0) > 0" class="mb-4 mb-sm-6 enabled-modules-card" variant="outlined" elevation="0">
-      <VCardText class="pa-4">
-        <h3 class="text-subtitle-1 font-weight-bold mb-3 d-flex align-center gap-2">
-          <VIcon icon="tabler-apps" size="22" />
-          الوحدات المتاحة لك
-        </h3>
-        <VRow dense>
-          <VCol
-            v-for="mod in enabledModules"
-            :key="mod.key"
-            cols="6"
-            sm="4"
-            md="3"
-            lg="2"
-          >
-            <VCard
-              class="module-card h-100"
-              variant="tonal"
-              :color="mod.color"
-              elevation="0"
-              hover
-              @click="mod.route ? router.visit(safeRoute(mod.route)) : null"
-            >
-              <VCardText class="pa-3 text-center">
-                <VIcon :icon="mod.icon" size="28" :color="mod.color" class="mb-2" />
-                <div class="text-subtitle-2 font-weight-bold mb-1">
-                  {{ mod.label_ar }}
+      <VCol v-if="projects" cols="12" :md="finance ? 12 : 6" :lg="finance ? 4 : 6">
+        <VCard border flat class="h-100">
+          <VCardText class="pa-5">
+            <h2 class="home-dash__title">
+              <VIcon icon="tabler-chart-donut" aria-hidden="true" /> المشاريع حسب الحالة
+              <Link v-if="links.projects" :href="links.projects" class="home-dash__more" aria-label="عرض الكل: المشاريع حسب الحالة">
+                عرض الكل <VIcon icon="tabler-chevron-left" size="16" aria-hidden="true" />
+              </Link>
+            </h2>
+            <template v-if="projectSlices.length">
+              <VueApexCharts type="donut" height="200" :options="donutOptions" :series="projectSlices.map(s => s.count)" />
+              <div v-for="s in projectSlices" :key="s.key" class="d-flex align-center gap-2 text-body-2 mt-2">
+                <VIcon icon="tabler-point-filled" :color="s.color" aria-hidden="true" />
+                <span class="flex-grow-1">{{ s.label }}</span>
+                <strong>{{ num(s.count) }}</strong>
+                <span class="text-medium-emphasis">({{ share(s.count, projects.total) }}%)</span>
+              </div>
+              <p v-if="projects.estimated" class="text-caption text-medium-emphasis mt-3 mb-0">
+                حالة {{ num(projects.estimated) }} من المشاريع تقديرية من مواعيدها
+              </p>
+            </template>
+            <DsEmptyState v-else compact title="لا توجد مشاريع بعد" icon="tabler-building-community" />
+          </VCardText>
+        </VCard>
+      </VCol>
+
+      <VCol v-if="clients" cols="12" :lg="projects ? 4 : 6">
+        <VCard border flat class="h-100">
+          <VCardText class="pa-5">
+            <h2 class="home-dash__title">
+              <VIcon icon="tabler-filter" aria-hidden="true" /> العملاء حسب المرحلة
+              <Link v-if="links.clients" :href="links.clients" class="home-dash__more" aria-label="عرض الكل: العملاء حسب المرحلة">
+                عرض الكل <VIcon icon="tabler-chevron-left" size="16" aria-hidden="true" />
+              </Link>
+            </h2>
+            <template v-if="clients.total">
+              <div v-for="s in clients.pipeline" :key="s.name" class="mb-4">
+                <div class="d-flex justify-space-between text-body-2 mb-1">
+                  <span class="font-weight-medium">{{ s.name }}</span>
+                  <span><strong>{{ num(s.count) }}</strong> <span class="text-medium-emphasis">({{ share(s.count, clients.total) }}%)</span></span>
                 </div>
-                <div v-if="mod.stats?.length" class="module-stats text-caption text-medium-emphasis">
-                  <template v-for="(stat, i) in mod.stats.slice(0, 2)" :key="i">
-                    <span>{{ stat.label }}: {{ typeof stat.value === 'number' && stat.value >= 1000 ? formatNumber(stat.value) : stat.value }}</span>
-                    <span v-if="i < mod.stats.length - 1 && mod.stats.length > 1"> · </span>
-                  </template>
-                </div>
-              </VCardText>
-            </VCard>
-          </VCol>
-        </VRow>
-      </VCardText>
-    </VCard>
+                <VProgressLinear :model-value="share(s.count, clients.total)" :color="ink(s.color)" height="8" rounded aria-hidden="true" />
+              </div>
+            </template>
+            <DsEmptyState v-else compact title="لا يوجد عملاء بعد" icon="tabler-users" />
+          </VCardText>
+        </VCard>
+      </VCol>
 
-    <!-- وصول سريع: الأدوار والصلاحيات (للأدمن فقط) -->
-    <VCard v-if="canManageRoles" variant="tonal" color="primary" class="mb-4 mb-sm-6" elevation="0">
-      <VCardText class="pa-4">
-        <div class="d-flex flex-wrap align-center gap-3">
-          <VIcon icon="tabler-shield-lock" size="28" class="opacity-80" />
-          <div class="flex-grow-1">
-            <h3 class="text-h6 font-weight-bold mb-1">
-              إدارة الأدوار والصلاحيات
-            </h3>
-            <p class="text-body-2 text-medium-emphasis mb-0">
-              إنشاء أدوار، تعيين صلاحيات، وإدارة صلاحيات الموظفين من هنا.
-            </p>
-          </div>
-          <div class="d-flex flex-wrap gap-2">
-            <VBtn variant="flat" color="primary" size="small" @click="router.visit('/roles')">
-              <VIcon icon="tabler-shield" start size="18" />
-              الأدوار والصلاحيات
-            </VBtn>
-          </div>
-        </div>
-      </VCardText>
-    </VCard>
+      <VCol v-if="projects" cols="12" :lg="clients ? 8 : 12">
+        <VCard border flat class="h-100">
+          <VCardText class="pa-5">
+            <h2 class="home-dash__title">
+              <VIcon icon="tabler-building-community" aria-hidden="true" /> مشاريع قيد التنفيذ، الأقرب تسليمًا
+              <Link v-if="links.activeProjects" :href="links.activeProjects" class="home-dash__more" aria-label="عرض الكل: مشاريع قيد التنفيذ، الأقرب تسليمًا">
+                عرض الكل <VIcon icon="tabler-chevron-left" size="16" aria-hidden="true" />
+              </Link>
+            </h2>
+            <VTable v-if="projects.rows.length" v-mobile-cards class="home-dash__table no-sticky-actions-col">
+              <thead><tr><th>المشروع</th><th>العميل</th><th>المدير</th><th>التقدم</th><th>التسليم</th></tr></thead>
+              <tbody>
+                <tr v-for="p in projects.rows" :key="p.id">
+                  <td class="font-weight-medium">
+                    {{ p.name }}
+                  </td>
+                  <td>{{ p.client ?? '—' }}</td>
+                  <td>{{ p.manager ?? '—' }}</td>
+                  <td>
+                    <div v-if="p.progress !== null" class="d-flex align-center gap-2 home-dash__progress">
+                      <VProgressLinear :model-value="p.progress" height="6" rounded aria-hidden="true" />
+                      <span class="text-caption">{{ p.progress }}%</span>
+                    </div>
+                    <template v-else>
+                      —
+                    </template>
+                  </td>
+                  <td>
+                    <VChip size="small" :color="p.late ? 'error' : undefined" variant="tonal">
+                      {{ day(p.end_date) }}
+                    </VChip>
+                  </td>
+                </tr>
+              </tbody>
+            </VTable>
+            <DsEmptyState v-else compact title="لا توجد مشاريع قيد التنفيذ" icon="tabler-building-community" />
+          </VCardText>
+        </VCard>
+      </VCol>
 
-    <!-- 🎯 المؤشرات التنفيذية — أرقام عملية تستدعي قراراً -->
-    <section v-if="executiveKpiCards.length > 0" class="exec-kpi-section mb-4 mb-sm-6" aria-labelledby="exec-kpi-heading">
-      <div class="exec-kpi-section__head mb-3">
-        <div class="d-flex align-center gap-2">
-          <VAvatar color="primary" variant="tonal" size="38" rounded="lg">
-            <VIcon icon="tabler-gauge" size="22" />
-          </VAvatar>
-          <div>
-            <h3 id="exec-kpi-heading" class="text-subtitle-1 text-sm-h6 font-weight-bold mb-0">
-              المؤشرات التنفيذية
-            </h3>
-            <p class="text-caption text-medium-emphasis mb-0">
-              أرقام محدّثة تساعدك على اتخاذ القرار — اضغط أي بطاقة للتفاصيل
-            </p>
-          </div>
-        </div>
-      </div>
-      <VRow dense>
-        <VCol
-          v-for="card in executiveKpiCards"
-          :key="card.key"
-          cols="6"
-          sm="4"
-          lg="3"
-        >
-          <VCard
-            class="exec-kpi-card h-100"
-            :class="{ 'exec-kpi-card--critical': card.critical }"
-            elevation="0"
-            role="button"
-            :aria-label="`${card.title}: ${card.value}`"
-            tabindex="0"
-            @click="openExecutiveKpi(card)"
-            @keydown.enter="openExecutiveKpi(card)"
-          >
-            <VCardText class="pa-3 pa-sm-4 d-flex flex-column h-100">
-              <div class="d-flex align-center justify-space-between mb-2 mb-sm-3">
-                <VAvatar :color="card.color" variant="tonal" size="36" rounded="lg">
-                  <VIcon :icon="card.icon" size="20" />
-                </VAvatar>
-                <VIcon icon="tabler-chevron-left" size="16" class="exec-kpi-card__arrow" />
-              </div>
-              <div class="exec-kpi-card__value text-h5 text-sm-h4 font-weight-black mb-1" :class="`text-${card.color}`">
-                {{ card.value }}
-              </div>
-              <div class="exec-kpi-card__title text-body-2 font-weight-medium mb-1">
-                {{ card.title }}
-              </div>
-              <div class="exec-kpi-card__caption text-caption text-medium-emphasis mt-auto">
-                {{ card.caption }}
-              </div>
-              <VProgressLinear
-                v-if="card.progress !== null"
-                :model-value="card.progress"
-                :color="card.color"
-                height="6"
-                rounded
-                class="mt-2"
-              />
+      <VCol v-if="tasks" cols="12" lg="6">
+        <VCard border flat class="h-100">
+          <VCardText class="pa-5">
+            <h2 class="home-dash__title">
+              <VIcon icon="tabler-checklist" aria-hidden="true" /> مهام متأخرة وقريبة الاستحقاق
+              <Link v-if="links.tasks" :href="links.tasks" class="home-dash__more" aria-label="عرض الكل: مهام متأخرة وقريبة الاستحقاق">
+                عرض الكل <VIcon icon="tabler-chevron-left" size="16" aria-hidden="true" />
+              </Link>
+            </h2>
+            <VTable v-if="tasks.rows.length" v-mobile-cards class="home-dash__table no-sticky-actions-col">
+              <thead>
+                <tr>
+                  <th>المهمة</th><th>المسؤول</th><th v-if="!asOf">
+                    الحالة
+                  </th><th>الاستحقاق</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr v-for="t in tasks.rows" :key="t.id">
+                  <td>
+                    <div class="font-weight-medium">
+                      {{ t.name }}
+                    </div>
+                    <div v-if="t.project" class="text-caption text-medium-emphasis">
+                      {{ t.project }}
+                    </div>
+                  </td>
+                  <td>{{ t.assignee ?? '—' }}</td>
+                  <td v-if="!asOf">
+                    {{ t.status }}
+                  </td>
+                  <td>
+                    <VChip size="small" :color="t.overdue_days ? 'error' : 'warning'" variant="tonal">
+                      {{ t.overdue_days ? `متأخرة ${num(t.overdue_days)} يوم` : day(t.due_date) }}
+                    </VChip>
+                  </td>
+                </tr>
+              </tbody>
+            </VTable>
+            <DsEmptyState v-else compact title="لا توجد مهام مفتوحة لها موعد" icon="tabler-checklist" />
+          </VCardText>
+        </VCard>
+      </VCol>
+
+      <template v-if="finance">
+        <VCol cols="12" lg="6">
+          <VCard border flat class="h-100">
+            <VCardText class="pa-5">
+              <h2 class="home-dash__title">
+                <VIcon icon="tabler-file-invoice" aria-hidden="true" /> فواتير تنتظر التحصيل
+                <Link v-if="links.invoices" :href="links.invoices" class="home-dash__more" aria-label="عرض الكل: فواتير تنتظر التحصيل">
+                  عرض الكل <VIcon icon="tabler-chevron-left" size="16" aria-hidden="true" />
+                </Link>
+              </h2>
+              <VTable v-if="finance.rows.length" v-mobile-cards class="home-dash__table no-sticky-actions-col">
+                <thead><tr><th>الفاتورة</th><th>العميل</th><th>المتبقي</th><th>الاستحقاق</th></tr></thead>
+                <tbody>
+                  <tr v-for="i in finance.rows" :key="i.id">
+                    <td class="font-weight-medium text-no-wrap">
+                      {{ i.number }}
+                    </td>
+                    <td>{{ i.client ?? '—' }}</td>
+                    <td class="text-no-wrap">
+                      {{ money(i.remaining) }}
+                    </td>
+                    <td>
+                      <VChip size="small" :color="i.late ? 'error' : undefined" variant="tonal">
+                        {{ day(i.due_date) }}
+                      </VChip>
+                    </td>
+                  </tr>
+                </tbody>
+              </VTable>
+              <DsEmptyState v-else compact title="لا توجد مستحقات مفتوحة" icon="tabler-circle-check" />
             </VCardText>
           </VCard>
         </VCol>
-      </VRow>
-    </section>
-
-    <!-- 📊 Top KPI Cards Row: responsive (2 cols xs, 3 md, 6 lg) -->
-    <VRow v-if="topKpiCards.length > 0" class="mb-4 mb-sm-6 dashboard-kpi-row">
-      <VCol v-for="kpi in topKpiCards" :key="kpi.title" cols="6" sm="6" md="4" lg="2">
-        <VCard class="top-kpi-card" elevation="0">
-          <VCardText class="pa-4">
-            <div class="d-flex flex-column align-center text-center">
-              <div class="kpi-icon-wrapper mb-3">
-                <VIcon :icon="kpi.icon" size="20" :color="kpi.color" />
-              </div>
-              <h6 class="ds-card-title text-subtitle-1 font-weight-bold mb-1">
-                {{ kpi.title }}
-              </h6>
-              <p class="ds-caption text-caption text-medium-emphasis mb-2">
-                {{ kpi.subtitle }}
-              </p>
-              <h3 class="ds-number text-h4 font-weight-black mb-2">
-                {{ kpi.value }}
-              </h3>
-              <VChip
-                size="x-small"
-                :color="kpi.badge.startsWith('+') ? 'success' : kpi.badge.startsWith('-') ? 'error' : 'default'"
-                variant="tonal"
-              >
-                {{ kpi.badge }}
-              </VChip>
-            </div>
-          </VCardText>
-        </VCard>
-      </VCol>
-    </VRow>
-
-    <!-- 📈 صف المالية الثاني — فواتير / مجموع فواتير / تحصيل -->
-    <VRow v-if="props.canViewFinance === true" class="mb-8">
-      <!-- الفواتير -->
-      <VCol cols="12" md="4">
-        <VCard class="glass-morph h-100" elevation="0">
-          <VCardText class="pa-5">
-            <div class="d-flex justify-space-between align-center mb-3">
-              <div>
-                <h6 class="text-h6 font-weight-bold mb-1">
-                  {{ ordersData.title }}
-                </h6>
-                <p class="text-caption text-medium-emphasis mb-0">
-                  {{ ordersData.subtitle }}
-                </p>
-              </div>
-              <VChip size="small" :color="ordersData.badge.startsWith('+') ? 'success' : (ordersData.badge.startsWith('-') ? 'error' : 'default')" variant="tonal">
-                {{ ordersData.badge }}
-              </VChip>
-            </div>
-            <h3 class="text-h3 font-weight-black mb-4">
-              {{ ordersData.value }}
-            </h3>
-            <div class="mini-bars d-flex align-end gap-1">
-              <div
-                v-for="(bar, i) in ordersData.bars"
-                :key="i"
-                class="bar-item"
-                :style="{ height: `${bar}%` }"
-              />
-            </div>
-          </VCardText>
-        </VCard>
-      </VCol>
-
-      <!-- مجموع مبالغ الفواتير -->
-      <VCol cols="12" md="4">
-        <VCard class="glass-morph h-100" elevation="0">
-          <VCardText class="pa-5">
-            <div class="d-flex justify-space-between align-center mb-3">
-              <div>
-                <h6 class="text-h6 font-weight-bold mb-1">
-                  {{ salesData.title }}
-                </h6>
-                <p class="text-caption text-medium-emphasis mb-0">
-                  {{ salesData.subtitle }}
-                </p>
-              </div>
-              <VChip size="small" :color="salesData.badge.startsWith('+') ? 'success' : (salesData.badge.startsWith('-') ? 'error' : 'default')" variant="tonal">
-                {{ salesData.badge }}
-              </VChip>
-            </div>
-            <h3 class="text-h3 font-weight-black mb-4">
-              {{ salesData.value }}
-            </h3>
-            <svg class="sparkline-svg" viewBox="0 0 100 30" preserveAspectRatio="none">
-              <polyline
-                :points="salesData.sparkline.map((v, i) => `${i * 11},${30 - (v * 0.3)}`).join(' ')"
-                fill="rgba(var(--v-theme-primary), 0.1)"
-                stroke="rgba(var(--v-theme-primary), 0.8)"
-                stroke-width="2"
-              />
-            </svg>
-          </VCardText>
-        </VCard>
-      </VCol>
-
-      <!-- التحصيل (مدفوعات) -->
-      <VCol cols="12" md="4">
-        <VCard class="glass-morph h-100" elevation="0">
-          <VCardText class="pa-5">
-            <div class="d-flex justify-space-between align-center mb-3">
-              <div>
-                <h6 class="text-h6 font-weight-bold mb-1">
-                  {{ revenueGrowthData.title }}
-                </h6>
-                <p class="text-caption text-medium-emphasis mb-0">
-                  {{ revenueGrowthData.subtitle }}
-                </p>
-              </div>
-              <VChip size="small" :color="revenueGrowthData.badge.startsWith('+') ? 'success' : (revenueGrowthData.badge.startsWith('-') ? 'error' : 'default')" variant="tonal">
-                {{ revenueGrowthData.badge }}
-              </VChip>
-            </div>
-            <h3 class="text-h3 font-weight-black">
-              {{ revenueGrowthData.value }}
-            </h3>
-          </VCardText>
-        </VCard>
-      </VCol>
-    </VRow>
-
-    <!-- 📊 KPI Intelligence Grid -->
-    <VRow v-if="statistics.length > 0" class="mb-8">
-      <VCol v-for="stat in statistics" :key="stat.title" cols="12" sm="6" lg="3">
-        <VCard class="kpi-card glass-morph h-100" elevation="0">
-          <VCardText class="pa-6">
-            <div class="d-flex justify-space-between align-start mb-6">
-              <div class="kpi-icon-box" :class="`bg-${stat.color}-transparent`">
-                <VIcon :icon="stat.icon" size="24" :color="stat.color" />
-              </div>
-              <div
-                class="kpi-trend"
-                :class="stat.trendDir === 'up' ? 'trend-up' : stat.trendDir === 'down' ? 'trend-down' : 'trend-neutral'"
-              >
-                {{ stat.trend }}
-                <VIcon
-                  :icon="stat.trendDir === 'up' ? 'tabler-arrow-up-right' : stat.trendDir === 'down' ? 'tabler-arrow-down-right' : 'tabler-minus'"
-                  size="14"
-                  class="ms-1"
-                />
-              </div>
-            </div>
-
-            <div class="kpi-meta">
-              <h4 class="text-h2 font-weight-black mb-1 letter-spacing-tight">
-                {{ stat.value }}
-              </h4>
-              <p class="text-subtitle-2 text-medium-emphasis mb-4">
-                {{ stat.title }}
-              </p>
-            </div>
-
-            <!-- Mini Sparkline (Decorative CSS) -->
-            <div class="kpi-sparkline">
-              <div v-for="(val, i) in stat.sparkline" :key="i" class="spark-bar" :style="{ 'height': `${val}%`, '--delay': `${i * 0.1}s` }" />
-            </div>
-          </VCardText>
-        </VCard>
-      </VCol>
-    </VRow>
-
-    <!-- 💹 رسوم المالية والتشغيل — تحصيل مدفوعات + (مهام مكتملة أو توزيع فواتير) -->
-    <VRow v-if="props.canViewFinance === true || props.canViewTasks === true" class="match-height mb-8">
-      <VCol v-if="props.canViewFinance === true" cols="12" lg="8">
-        <VCard class="glass-morph overflow-hidden border-0">
-          <CrmRevenueGrowth
-            :revenue-growth="props.revenueGrowth"
-            :total-revenue="props.paymentsChartPeriodTotal ?? 0"
-            :revenue-change="props.revenueGrowthChange ?? 0"
-          />
-        </VCard>
-      </VCol>
-      <VCol v-if="props.canViewTasks === true" cols="12" :lg="props.canViewFinance === true ? 4 : 12">
-        <VCard class="glass-morph overflow-hidden border-0">
-          <CrmWeeklyTasksChart
-            :weekly-tasks="props.weeklyTasksCompleted"
-            :tasks-change="props.weeklyTasksCompletedChange ?? 0"
-          />
-        </VCard>
-      </VCol>
-      <VCol v-if="props.canViewFinance === true && props.canViewTasks !== true" cols="12" lg="4">
-        <VCard class="glass-morph overflow-hidden border-0">
-          <CrmOrderBarChart
-            :weekly-orders="props.weeklyOrders"
-            :total-orders="props.totalOrders"
-            :orders-change="props.ordersChange"
-          />
-        </VCard>
-      </VCol>
-    </VRow>
-
-    <!-- 📑 Operational Deep-Dive -->
-    <VRow class="match-height">
-      <!-- Activity Pulse — يظهر عند صلاحية المالية -->
-      <VCol v-if="props.canViewFinance === true" cols="12" lg="4">
-        <VCard class="glass-morph h-100 border-0">
-          <VCardItem class="pb-2">
-            <VCardTitle class="text-h6 font-weight-bold">
-              سجل النشاطات
-            </VCardTitle>
-            <template #append>
-              <MoreBtn
-                size="small"
-                :menu-list="activityMoreList"
-                @select="handleActivityMenuSelect"
-              />
-            </template>
-          </VCardItem>
-          <VCardText class="pa-4 pt-2 activity-timeline-scroll">
-            <CrmActivityTimeline :activities="props.activityTimeline" embedded />
-          </VCardText>
-        </VCard>
-      </VCol>
-
-      <!-- Project Intelligence — يظهر عند صلاحية الملفات أو العقود -->
-      <VCol cols="12" :lg="props.canViewFinance === true ? 8 : 12">
-        <div class="d-flex flex-column gap-6 h-100">
-          <VRow v-if="props.canViewProjects === true || props.canViewContracts === true" class="match-height">
-            <VCol cols="12" md="6">
-              <VCard class="glass-morph border-0">
-                <VCardItem>
-                  <VCardTitle class="text-h6 font-weight-bold">
-                    حالة المشاركة
-                  </VCardTitle>
-                </VCardItem>
-                <VCardText>
-                  <CrmProjectStatus
-                    :project-earnings="props.projectEarnings"
-                    :project-earnings-change="props.projectEarningsChange"
-                    :project-status-data="props.projectStatusData"
-                    :revenue-growth="props.canViewFinance === true ? props.revenueGrowth : undefined"
-                  />
-                </VCardText>
-              </VCard>
-            </VCol>
-            <VCol v-if="props.canViewProjects === true" cols="12" md="6">
-              <VCard class="glass-morph border-0 overflow-hidden">
-                <VCardItem>
-                  <div class="d-flex justify-space-between align-center">
-                    <VCardTitle class="text-h6 font-weight-bold">
-                      المشاريع الحية
-                    </VCardTitle>
-                    <VBtn
-                      variant="outlined"
-                      size="x-small"
-                      color="primary"
-                      class="crm-explore-all-btn"
-                      @click="router.visit(safeRoute('work.projects.index'))"
-                    >
-                      استكشاف الكل
-                    </VBtn>
-                  </div>
-                </VCardItem>
-                <VCardText class="pa-0">
-                  <CrmActiveProject :active-projects="props.activeProjects" />
-                </VCardText>
-              </VCard>
-            </VCol>
-          </VRow>
-
-          <VCard v-if="props.canViewFinance === true" class="glass-morph border-0 flex-grow-1 overflow-hidden">
-            <VCardItem>
-              <VCardTitle class="text-h6 font-weight-bold">
-                المعاملات الأخيرة
-              </VCardTitle>
-            </VCardItem>
-            <VCardText class="pa-0">
-              <CrmRecentTransactions :transactions="props.recentTransactions" />
+        <VCol cols="12" lg="6">
+          <VCard border flat class="h-100">
+            <VCardText class="pa-5">
+              <h2 class="home-dash__title">
+                <VIcon icon="tabler-cash" aria-hidden="true" /> آخر التحصيلات
+                <Link v-if="links.payments" :href="links.payments" class="home-dash__more" aria-label="عرض الكل: آخر التحصيلات">
+                  عرض الكل <VIcon icon="tabler-chevron-left" size="16" aria-hidden="true" />
+                </Link>
+              </h2>
+              <VTable v-if="finance.payments.length" v-mobile-cards class="home-dash__table no-sticky-actions-col">
+                <thead><tr><th>العميل</th><th>المبلغ</th><th>الطريقة</th><th>التاريخ</th></tr></thead>
+                <tbody>
+                  <tr v-for="p in finance.payments" :key="p.id">
+                    <td class="font-weight-medium">
+                      {{ p.client ?? '—' }}
+                    </td>
+                    <td class="text-no-wrap">
+                      {{ money(p.amount) }}
+                    </td>
+                    <td>{{ p.method }}</td>
+                    <td class="text-no-wrap">
+                      {{ day(p.date) }}
+                    </td>
+                  </tr>
+                </tbody>
+              </VTable>
+              <DsEmptyState v-else compact title="لا توجد تحصيلات بعد" icon="tabler-cash" />
             </VCardText>
           </VCard>
-        </div>
+        </VCol>
+      </template>
+
+      <VCol v-if="stock?.low_enabled" cols="12" lg="6">
+        <VCard border flat class="h-100">
+          <VCardText class="pa-5">
+            <h2 class="home-dash__title">
+              <VIcon icon="tabler-package" aria-hidden="true" /> أصناف منخفضة في المخزون
+              <Link v-if="links.stock" :href="links.stock" class="home-dash__more" aria-label="عرض الكل: أصناف منخفضة في المخزون">
+                عرض الكل <VIcon icon="tabler-chevron-left" size="16" aria-hidden="true" />
+              </Link>
+            </h2>
+            <VTable v-if="stock.rows.length" v-mobile-cards class="home-dash__table no-sticky-actions-col">
+              <thead><tr><th>الصنف</th><th>المخزن</th><th>المتاح</th></tr></thead>
+              <tbody>
+                <tr v-for="i in stock.rows" :key="i.id">
+                  <td class="font-weight-medium">
+                    {{ i.name }}
+                  </td>
+                  <td>{{ i.warehouse ?? '—' }}</td>
+                  <td>
+                    <VChip size="small" :color="i.free > 0 ? 'warning' : 'error'" variant="tonal">
+                      {{ i.free > 0 ? `${num(i.free)} ${i.unit ?? ''}` : 'نفد' }}
+                    </VChip>
+                  </td>
+                </tr>
+              </tbody>
+            </VTable>
+            <DsEmptyState v-else compact title="كل الأصناف فوق حد التنبيه" icon="tabler-circle-check" />
+          </VCardText>
+        </VCard>
+      </VCol>
+
+      <VCol v-if="finance && activityTimeline?.length" cols="12" :lg="!!tasks === !!stock?.low_enabled ? 12 : 6">
+        <VCard border flat class="h-100">
+          <VCardText class="pa-5">
+            <h2 class="home-dash__title">
+              <VIcon icon="tabler-activity" aria-hidden="true" /> آخر النشاطات
+            </h2>
+            <div v-for="(a, i) in activityTimeline.slice(0, 6)" :key="i" class="d-flex align-center gap-3 py-2">
+              <VAvatar :color="ink(ACTIVITY[a.type]?.color)" variant="tonal" size="36" aria-hidden="true">
+                <VIcon :icon="ACTIVITY[a.type]?.icon ?? 'tabler-point'" size="18" />
+              </VAvatar>
+              <div class="flex-grow-1 home-dash__activity">
+                <div class="text-body-2 font-weight-medium text-truncate">
+                  {{ a.title }}
+                </div>
+                <div class="text-caption text-medium-emphasis text-truncate">
+                  {{ a.description }}
+                </div>
+              </div>
+              <span class="text-caption text-medium-emphasis text-no-wrap">{{ a.date }}</span>
+            </div>
+          </VCardText>
+        </VCard>
       </VCol>
     </VRow>
 
-    <VSnackbar
-      v-model="attendanceSnackbar"
-      :color="attendanceSnackbarColor"
-      location="top"
-      :timeout="4000"
-    >
-      {{ attendanceSnackbarMessage }}
-    </VSnackbar>
-    </div>
+    <template v-if="modules.length">
+      <h2 class="home-dash__title mt-6">
+        باقي الأقسام
+      </h2>
+      <div class="home-dash__cards">
+        <VCard v-for="m in modules" :key="m.key" border flat class="overflow-hidden">
+          <component :is="moduleHref(m) ? Link : 'div'" :href="moduleHref(m)" class="home-dash__link pa-4">
+            <div class="d-flex align-center gap-3 mb-3">
+              <VAvatar :color="ink(m.color)" variant="tonal" rounded="lg" size="36" aria-hidden="true">
+                <VIcon :icon="m.icon" size="20" />
+              </VAvatar>
+              <span class="font-weight-medium">{{ m.label_ar }}</span>
+            </div>
+            <div v-for="s in m.stats" :key="s.label" class="d-flex justify-space-between text-body-2 mt-1">
+              <span class="text-medium-emphasis">{{ s.label }}</span>
+              <strong>{{ typeof s.value === 'number' ? num(s.value) : s.value }}</strong>
+            </div>
+          </component>
+        </VCard>
+      </div>
+    </template>
   </div>
 </template>
 
-<style lang="scss" scoped>
-.enterprise-dashboard {
-  /* يطابق محرك الثيم ‎--card / --text‎ على ‎html‎ إن تأخّر Vuetify — يمنع نصاً داكناً على خلفية داكنة */
-  --dash-surface: var(--card, rgb(var(--v-theme-surface)));
-  --dash-on-surface: var(--text, rgb(var(--v-theme-on-surface)));
-  --dash-border: rgba(var(--v-theme-on-surface), 0.08);
-  padding: 0.75rem;
-  min-height: 0;
-  max-width: 100%;
-  width: 100%;
-  overflow-x: hidden;
-  box-sizing: border-box;
-
-  /** محاذاة احترافية على الشاشات العريضة — يبقي الهيكل قابلاً للقراءة دون أسطر طويلة جداً */
-  .enterprise-dashboard__shell {
-    max-width: min(var(--app-content-max-width, 1600px), 100%);
-    margin-inline: auto;
-    width: 100%;
-    min-width: 0;
-    box-sizing: border-box;
-  }
-
-  @media (min-width: 375px) {
-    padding: 1rem;
-  }
-  @media (min-width: 600px) {
-    padding: 1.25rem;
-  }
-  @media (min-width: 920px) {
-    padding: 1.5rem 24px;
-  }
-
-  :deep(.crm-dashboard-hero.crm-page-hero) {
-    border-radius: 18px;
-    box-shadow: 0 12px 40px rgba(0, 0, 0, 0.08);
-  }
-
-  :deep(.crm-page-hero .crm-hero-role-chip) {
-    background: rgba(255, 255, 255, 0.22) !important;
-    color: #fff !important;
-    font-weight: 600;
-    border: 1px solid rgba(255, 255, 255, 0.35) !important;
-  }
-
-  :deep(.crm-page-hero .crm-hero-quick-btn) {
-    min-height: 40px;
-    background: rgba(255, 255, 255, 0.18) !important;
-    border: 1px solid rgba(255, 255, 255, 0.28);
-    color: #fff !important;
-    font-weight: 600;
-    @media (max-width: 599px) {
-      min-height: 44px;
-      flex: 1 1 auto;
-      min-width: 120px;
-    }
-  }
-
-  :deep(.crm-page-hero .crm-hero-quick-actions) {
-    width: 100%;
-    @media (min-width: 960px) {
-      width: auto;
-      max-width: 560px;
-      justify-content: flex-end !important;
-    }
-  }
-  .employee-summary-card,
-  .client-summary-card,
-  .attendance-summary-card {
-    border-radius: 18px !important;
-    border: 1px solid var(--dash-border) !important;
-    box-shadow:
-      0 1px 0 rgba(255, 255, 255, 0.04) inset,
-      0 8px 28px rgba(0, 0, 0, 0.05);
-    transition: box-shadow 0.25s ease, border-color 0.25s ease;
-
-    &:hover {
-      border-color: rgba(var(--v-theme-primary), 0.14) !important;
-      box-shadow:
-        0 1px 0 rgba(255, 255, 255, 0.06) inset,
-        0 12px 36px rgba(0, 0, 0, 0.07);
-    }
-  }
-
-  .summary-mini-card {
-    padding: 0.75rem;
-    border-radius: 12px;
-    background: rgba(var(--v-theme-on-surface), 0.04);
-    border: 1px solid var(--dash-border);
-    text-align: center;
-    .summary-value {
-      display: block;
-      font-size: 1.25rem;
-      font-weight: 700;
-      color: var(--dash-on-surface);
-    }
-    .summary-label {
-      font-size: 0.7rem;
-      color: rgba(var(--v-theme-on-surface), 0.7);
-      display: block;
-      margin-top: 2px;
-    }
-    &.success .summary-value { color: rgb(var(--v-theme-success)); }
-    &.warning .summary-value { color: rgb(var(--v-theme-warning)); }
-    &.info .summary-value { color: rgb(var(--v-theme-info)); }
-    &.primary .summary-value { color: rgb(var(--v-theme-primary)); font-size: 0.85rem; }
-  }
-
-  /* ——— بطاقة الحضور — تخطيط شبكي + أهداف لمس واضحة ——— */
-  .attendance-dashboard-card {
-    border-radius: 18px !important;
-    border: 1px solid rgba(var(--v-theme-primary), 0.22) !important;
-    box-shadow:
-      0 1px 0 rgba(255, 255, 255, 0.06) inset,
-      0 10px 36px rgba(0, 0, 0, 0.06);
-    overflow: hidden;
-
-    .attendance-dash__top {
-      display: grid;
-      gap: 1.25rem;
-      align-items: start;
-      width: 100%;
-
-      @media (min-width: 960px) {
-        grid-template-columns: minmax(0, 1fr) minmax(260px, 380px);
-        align-items: center;
-        gap: 1.5rem;
-      }
-    }
-
-    .attendance-dash__intro {
-      display: flex;
-      gap: 1rem;
-      align-items: flex-start;
-      min-width: 0;
-    }
-
-    .attendance-dash__avatar {
-      flex-shrink: 0;
-      box-shadow: 0 4px 14px rgba(0, 0, 0, 0.08);
-    }
-
-    .attendance-dash__titles {
-      min-width: 0;
-    }
-
-    .attendance-dash__date {
-      line-height: 1.5;
-    }
-
-    .attendance-dash__hint {
-      line-height: 1.45;
-      max-width: 42rem;
-    }
-
-    .attendance-dash__cta {
-      display: flex;
-      flex-direction: column;
-      gap: 0.875rem;
-      width: 100%;
-      min-width: 0;
-    }
-
-    .attendance-dash__meta-chips {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 0.5rem;
-      justify-content: flex-start;
-
-      @media (min-width: 960px) {
-        justify-content: flex-end;
-      }
-    }
-
-    .attendance-dash__chip {
-      max-width: 100%;
-      height: auto !important;
-      min-height: 2.25rem;
-      white-space: normal;
-      text-align: start;
-      line-height: 1.35;
-    }
-
-    .dashboard-attendance-flip-btn {
-      min-height: 48px !important;
-      font-weight: 700;
-      letter-spacing: 0.02em;
-      box-shadow: 0 4px 16px rgba(0, 0, 0, 0.12);
-      transition:
-        background-color 0.22s ease,
-        color 0.22s ease,
-        box-shadow 0.22s ease,
-        transform 0.18s ease;
-
-      @media (min-width: 600px) {
-        &.dashboard-attendance-flip-btn--wide {
-          min-width: 260px;
-        }
-      }
-
-      &:focus-visible {
-        outline: 2px solid rgb(var(--v-theme-primary));
-        outline-offset: 3px;
-      }
-
-      &:active:not(:disabled) {
-        transform: scale(0.98);
-      }
-
-      .dashboard-attendance-flip-btn__icon,
-      .dashboard-attendance-flip-btn__label {
-        transition: opacity 0.16s ease;
-      }
-    }
-
-    .attendance-dash__sessions {
-      margin-top: 1.25rem;
-      padding-top: 1.25rem;
-      border-top: 1px solid rgba(var(--v-theme-on-surface), 0.08);
-    }
-
-    .attendance-dash__session-list {
-      list-style: none;
-    }
-
-    .attendance-dash__session-item {
-      display: flex;
-      align-items: flex-start;
-      gap: 0.75rem;
-      padding: 0.75rem 1rem;
-      border-radius: 12px;
-      border: 1px solid rgba(var(--v-theme-on-surface), 0.08);
-      background: rgba(var(--v-theme-surface), 0.45);
-      margin-bottom: 0.5rem;
-      transition: border-color 0.2s ease, background 0.2s ease;
-
-      &:last-child {
-        margin-bottom: 0;
-      }
-
-      &--open {
-        border-color: rgba(var(--v-theme-warning), 0.35);
-        background: rgba(var(--v-theme-warning), 0.06);
-      }
-    }
-
-    .attendance-dash__session-body {
-      display: flex;
-      flex-direction: column;
-      gap: 0.125rem;
-      min-width: 0;
-      flex: 1;
-    }
-
-    .attendance-dash__session-label {
-      display: block;
-    }
-
-    .attendance-dash__footer {
-      margin-top: 1rem;
-      padding-top: 0.5rem;
-      display: flex;
-      justify-content: flex-start;
-
-      @media (min-width: 600px) {
-        justify-content: flex-end;
-      }
-    }
-
-    .attendance-dash__link {
-      min-height: 44px;
-      font-weight: 600;
-    }
-  }
-
-  /* ——— عدّاد وقت العمل — لوحة ساعة واضحة + تمركز على الجوال ——— */
-  .work-duration-widget {
-    border-radius: 18px !important;
-    border: 1px solid rgba(var(--v-theme-success), 0.28) !important;
-    box-shadow:
-      0 1px 0 rgba(255, 255, 255, 0.05) inset,
-      0 10px 32px rgba(0, 0, 0, 0.06);
-    overflow: hidden;
-
-    .work-duration-widget__grid {
-      display: grid;
-      gap: 1.5rem;
-      align-items: center;
-      width: 100%;
-
-      @media (min-width: 768px) {
-        grid-template-columns: minmax(0, 1fr) auto;
-        gap: 2rem;
-      }
-    }
-
-    .work-duration-widget__intro {
-      display: flex;
-      gap: 1rem;
-      align-items: flex-start;
-      min-width: 0;
-    }
-
-    .work-duration-widget__avatar {
-      flex-shrink: 0;
-      box-shadow: 0 4px 14px rgba(0, 0, 0, 0.07);
-    }
-
-    .work-duration-widget__desc {
-      line-height: 1.55;
-      max-width: 36rem;
-    }
-
-    .work-duration-widget__clock {
-      width: 100%;
-      min-width: 0;
-    }
-
-    .work-duration-widget__clock-inner {
-      padding: 1rem 1.125rem;
-      border-radius: 14px;
-      background: rgba(var(--v-theme-surface), 0.55);
-      border: 1px solid rgba(var(--v-theme-on-surface), 0.08);
-      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.04);
-
-      @media (min-width: 600px) {
-        padding: 1.125rem 1.35rem;
-      }
-    }
-
-    .work-duration-widget__live {
-      color: rgb(var(--v-theme-success));
-      font-weight: 600;
-    }
-
-    font-variant-numeric: tabular-nums;
-
-    .duration-block {
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      min-width: 2.65rem;
-    }
-
-    .duration-num {
-      font-size: 1.85rem;
-      font-weight: 800;
-      line-height: 1.15;
-      letter-spacing: 0.04em;
-      color: rgb(var(--v-theme-success));
-      font-variant-numeric: tabular-nums;
-      text-shadow: 0 1px 0 rgba(255, 255, 255, 0.06);
-
-      @media (min-width: 600px) {
-        font-size: 2.35rem;
-      }
-    }
-
-    .duration-label {
-      font-size: 0.65rem;
-      font-weight: 600;
-      text-transform: uppercase;
-      letter-spacing: 0.08em;
-      color: rgba(var(--v-theme-on-surface), 0.62);
-      margin-top: 4px;
-    }
-
-    .duration-sep {
-      font-size: 1.6rem;
-      font-weight: 700;
-      color: rgba(var(--v-theme-on-surface), 0.28);
-      align-self: flex-start;
-      padding-top: 0.2rem;
-      user-select: none;
-
-      @media (min-width: 600px) {
-        font-size: 1.9rem;
-      }
-    }
-
-    .pulse-dot-sm {
-      width: 9px;
-      height: 9px;
-      flex-shrink: 0;
-      background: rgb(var(--v-theme-success));
-      border-radius: 50%;
-      animation: dash-pulse 2s ease-in-out infinite;
-    }
-
-    @media (prefers-reduced-motion: reduce) {
-      .pulse-dot-sm {
-        animation: none;
-        opacity: 0.9;
-      }
-    }
-  }
-
-  .glass-morph {
-    background: var(--dash-surface) !important;
-    border: 1px solid var(--dash-border) !important;
-    border-radius: 16px !important;
-    transition: box-shadow 0.25s ease, border-color 0.25s ease;
-
-    &:hover {
-      border-color: rgba(var(--v-theme-primary), 0.2) !important;
-      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.08);
-    }
-  }
-
-  .kpi-card {
-    position: relative;
-    overflow: hidden;
-    background: var(--dash-surface) !important;
-    border: 1px solid var(--dash-border) !important;
-    border-radius: 16px !important;
-    transition: box-shadow 0.25s ease, border-color 0.25s ease;
-
-    &:hover {
-      border-color: rgba(var(--v-theme-primary), 0.2) !important;
-      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.08);
-
-      .spark-bar {
-        opacity: 0.9;
-      }
-    }
-
-    .kpi-icon-box {
-      width: 44px;
-      height: 44px;
-      border-radius: 12px;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      border: 1px solid var(--dash-border);
-      background: rgba(var(--v-theme-primary), 0.06);
-
-      &.bg-primary-transparent { color: rgb(var(--v-theme-primary)); background: rgba(var(--v-theme-primary), 0.1); }
-      &.bg-success-transparent { color: rgb(var(--v-theme-success)); background: rgba(var(--v-theme-success), 0.1); }
-      &.bg-info-transparent { color: rgb(var(--v-theme-info)); background: rgba(var(--v-theme-info), 0.1); }
-      &.bg-warning-transparent { color: rgb(var(--v-theme-warning)); background: rgba(var(--v-theme-warning), 0.1); }
-    }
-
-    .kpi-trend {
-      display: inline-flex;
-      align-items: center;
-      font-size: 0.75rem;
-      font-weight: 700;
-      padding: 4px 10px;
-      border-radius: 20px;
-      letter-spacing: 0.02em;
-    }
-
-    .trend-up {
-      color: rgb(var(--v-theme-success));
-      background: rgba(var(--v-theme-success), 0.1);
-      border: 1px solid rgba(var(--v-theme-success), 0.2);
-    }
-
-    .trend-down {
-      color: rgb(var(--v-theme-error));
-      background: rgba(var(--v-theme-error), 0.1);
-      border: 1px solid rgba(var(--v-theme-error), 0.2);
-    }
-
-    .trend-neutral {
-      color: rgba(var(--v-theme-on-surface), 0.72);
-      background: rgba(var(--v-theme-on-surface), 0.06);
-      border: 1px solid rgba(var(--v-theme-on-surface), 0.1);
-    }
-
-    .kpi-meta {
-      .text-h2 {
-        font-size: 1.875rem !important;
-        line-height: 1.2;
-        color: var(--dash-on-surface);
-      }
-      .text-subtitle-2 {
-        font-size: 0.75rem !important;
-        font-weight: 600;
-        text-transform: uppercase;
-        letter-spacing: 0.05em;
-        color: var(--dash-on-surface);
-        opacity: 0.8;
-      }
-    }
-
-    .kpi-sparkline {
-      display: flex;
-      align-items: flex-end;
-      gap: 2px;
-      height: 32px;
-      margin-top: 12px;
-
-      .spark-bar {
-        flex: 1;
-        background: rgba(var(--v-theme-primary), 0.25);
-        border-radius: 2px;
-        animation: grow 1s var(--delay) ease-out forwards;
-        transform: scaleY(0);
-        transform-origin: bottom;
-        transition: opacity 0.3s ease;
-      }
-    }
-  }
-
-  // Common Layout Utils
-  .match-height {
-    > .v-col > .v-card {
-      height: 100%;
-    }
-  }
-
-  .letter-spacing-tight {
-    letter-spacing: -2px;
-  }
-
-  .max-w-500 {
-    max-width: 500px;
-  }
-
-  .enterprise-timeline {
-    :deep(.v-timeline-item__body) {
-      padding-bottom: 24px !important;
-    }
-  }
-
-  /* ——— بطاقات المؤشرات التنفيذية ——— */
-  .exec-kpi-card {
-    background: var(--dash-surface) !important;
-    border: 1px solid var(--dash-border) !important;
-    border-radius: 16px !important;
-    cursor: pointer;
-    transition: transform 0.18s ease, box-shadow 0.22s ease, border-color 0.22s ease;
-
-    .exec-kpi-card__arrow {
-      opacity: 0.35;
-      transition: opacity 0.18s ease, transform 0.18s ease;
-    }
-
-    .exec-kpi-card__title {
-      color: var(--dash-on-surface);
-      line-height: 1.3;
-    }
-
-    .exec-kpi-card__value {
-      line-height: 1.15;
-      letter-spacing: -0.02em;
-      word-break: break-word;
-    }
-
-    .exec-kpi-card__caption {
-      line-height: 1.4;
-      display: -webkit-box;
-      -webkit-line-clamp: 2;
-      line-clamp: 2;
-      -webkit-box-orient: vertical;
-      overflow: hidden;
-    }
-
-    &:hover,
-    &:focus-visible {
-      transform: translateY(-2px);
-      border-color: rgba(var(--v-theme-primary), 0.28) !important;
-      box-shadow: 0 10px 28px rgba(0, 0, 0, 0.08);
-
-      .exec-kpi-card__arrow {
-        opacity: 0.9;
-        transform: translateX(-3px);
-      }
-    }
-
-    &:focus-visible {
-      outline: 2px solid rgba(var(--v-theme-primary), 0.5);
-      outline-offset: 2px;
-    }
-  }
-
-  .exec-kpi-card--critical {
-    border-color: rgba(var(--v-theme-error), 0.35) !important;
-    background:
-      linear-gradient(
-        135deg,
-        rgba(var(--v-theme-error), 0.06),
-        transparent 55%
-      ),
-      var(--dash-surface) !important;
-
-    &:hover,
-    &:focus-visible {
-      border-color: rgba(var(--v-theme-error), 0.5) !important;
-    }
-  }
-
-  @media (max-width: 599px) {
-    .exec-kpi-card {
-      .exec-kpi-card__value { font-size: 1.25rem !important; }
-      .exec-kpi-card__title { font-size: 0.78rem !important; }
-      .exec-kpi-card__caption { font-size: 0.68rem !important; }
-    }
-  }
-
-  .top-kpi-card {
-    background: var(--dash-surface) !important;
-    border: 1px solid var(--dash-border) !important;
-    border-radius: 16px !important;
-    transition: box-shadow 0.25s ease, border-color 0.25s ease;
-
-    &:hover {
-      border-color: rgba(var(--v-theme-primary), 0.2) !important;
-      box-shadow: 0 6px 16px rgba(0, 0, 0, 0.06);
-    }
-
-    .kpi-icon-wrapper {
-      width: 40px;
-      height: 40px;
-      border-radius: 10px;
-      background: rgba(var(--v-theme-primary), 0.08);
-      border: 1px solid var(--dash-border);
-      display: flex;
-      align-items: center;
-      justify-content: center;
-    }
-  }
-
-  .mini-bars {
-    height: 60px;
-    .bar-item {
-      flex: 1;
-      min-width: 4px;
-      background: rgba(var(--v-theme-primary), 0.35);
-      border-radius: 2px;
-      transition: opacity 0.2s ease;
-
-      &:hover {
-        opacity: 0.9;
-      }
-    }
-  }
-
-  .sparkline-svg {
-    width: 100%;
-    height: 60px;
-  }
-
-  .activity-timeline-scroll {
-    max-height: min(400px, 55dvh);
-    overflow-y: auto;
-    overflow-x: hidden;
-    -webkit-overflow-scrolling: touch;
-  }
-
-  .today-sessions-block {
-    border-top: 1px solid var(--dash-border);
-    .session-row {
-      background: rgba(var(--v-theme-on-surface), 0.03);
-      border-radius: 8px;
-    }
-  }
-
-  .enabled-modules-card .module-card {
-    cursor: pointer;
-    border-radius: 12px;
-    transition: transform 0.2s ease, box-shadow 0.2s ease;
-    &:hover {
-      transform: translateY(-2px);
-      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.08);
-    }
-    .module-stats {
-      line-height: 1.3;
-      display: block;
-      margin-top: 4px;
-    }
-  }
+<style scoped>
+/* الحاوية العامة flex بارتفاع محدد، فتمدّ كروت h-100 لارتفاع الصف كله */
+.home-dash { display: block; }
+.home-dash .home-dash__row.v-row { margin-inline: -12px; max-width: none; }
+.home-dash__cards { display: grid; gap: 16px; grid-template-columns: repeat(auto-fill, minmax(min(100%, 185px), 1fr)); }
+.home-dash__link { display: block; block-size: 100%; color: inherit; text-decoration: none; }
+a.home-dash__link:hover { background: rgba(var(--v-theme-on-surface), 0.04); }
+.home-dash__more { display: inline-flex; align-items: center; gap: 4px; min-block-size: 32px; margin-inline-start: auto; color: inherit; font-size: 0.8125rem; font-weight: 500; opacity: 0.8; text-decoration: none; white-space: nowrap; }
+.home-dash__more:hover { opacity: 1; text-decoration: underline; }
+a.home-dash__link:focus-visible, .home-dash__more:focus-visible { outline: 2px solid currentColor; outline-offset: -2px; }
+.home-dash__value { font-size: 1.625rem; font-weight: 700; line-height: 1.3; font-variant-numeric: tabular-nums; }
+.home-dash__title { display: flex; align-items: center; gap: 8px; margin-block-end: 16px; font-size: 1.0625rem; font-weight: 700; }
+.home-dash__date { display: inline-flex; align-items: center; border: 1px solid rgba(255, 255, 255, 0.2); border-radius: 12px; background: rgba(255, 255, 255, 0.1); }
+.home-dash__past { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; padding: 10px 16px; border: 1px solid rgba(var(--v-border-color), var(--v-border-opacity)); border-radius: 12px; background: rgb(var(--v-theme-surface)); }
+.home-dash__picker { display: flex; }
+.home-dash__picker :deep(.flatpickr-calendar) { box-shadow: none; }
+.home-dash__picker :deep(.v-input), .home-dash__picker :deep(.flatpickr-input) { display: none; }
+.home-dash__picker :deep(.flatpickr-weekday) { font-size: 0.6875rem; }
+.home-dash__quick { display: flex; flex-direction: column; gap: 4px; padding: 12px; border-inline-end: 1px solid rgba(var(--v-border-color), var(--v-border-opacity)); }
+.home-dash__quick .v-btn { justify-content: flex-start; min-block-size: 36px; }
+.home-dash__progress { min-inline-size: 110px; }
+.home-dash__activity { min-inline-size: 0; }
+.home-dash__table.v-table :deep(th) { font-weight: 700; white-space: nowrap; background: transparent !important; }
+.home-dash__table :deep(th), .home-dash__table :deep(td) { text-align: start !important; }
+@media (min-width: 600px) {
+  .home-dash__table.v-table :deep(.v-table__wrapper > table) { inline-size: 100%; min-inline-size: 100%; }
+  .home-dash__table.v-table :deep(th), .home-dash__table.v-table :deep(td) { padding-inline: 8px !important; }
 }
-
-/* وضع داكن: عمق أوضح للبطاقات، حدود وظلال مرئية، تباين أفضل من «سطح واحد مسطح» */
-html.v-theme--dark .enterprise-dashboard,
-html[data-theme='dark'] .enterprise-dashboard {
-  --dash-surface: #1a2436;
-  --dash-on-surface: #f1f5f9;
-  --dash-border: rgba(148, 163, 184, 0.2);
-
-  :deep(.crm-dashboard-hero.crm-page-hero) {
-    box-shadow:
-      0 4px 6px rgba(0, 0, 0, 0.35),
-      0 18px 48px rgba(0, 0, 0, 0.45) !important;
-    border: 1px solid rgba(148, 163, 184, 0.12);
-  }
-
-  .employee-summary-card,
-  .client-summary-card,
-  .attendance-summary-card {
-    box-shadow: 0 4px 18px rgba(0, 0, 0, 0.4) !important;
-
-    &:hover {
-      box-shadow: 0 10px 32px rgba(0, 0, 0, 0.52) !important;
-      border-color: rgba(var(--v-theme-primary), 0.28) !important;
-    }
-  }
-
-  .glass-morph,
-  .kpi-card,
-  .top-kpi-card,
-  .exec-kpi-card {
-    box-shadow: 0 4px 14px rgba(0, 0, 0, 0.38) !important;
-  }
-
-  .glass-morph:hover,
-  .kpi-card:hover,
-  .top-kpi-card:hover,
-  .exec-kpi-card:hover {
-    border-color: rgba(var(--v-theme-primary), 0.35) !important;
-    box-shadow:
-      0 8px 28px rgba(0, 0, 0, 0.5),
-      0 0 0 1px rgba(var(--v-theme-primary), 0.12) !important;
-  }
-
-  .exec-kpi-card--critical,
-  .exec-kpi-card--critical:hover {
-    border-color: rgba(var(--v-theme-error), 0.45) !important;
-  }
-
-  .kpi-card .kpi-icon-box {
-    border-color: rgba(148, 163, 184, 0.18);
-    background: rgba(var(--v-theme-primary), 0.12);
-  }
-
-  .trend-up {
-    box-shadow: 0 2px 8px rgba(16, 185, 129, 0.15);
-  }
-
-  .trend-down {
-    box-shadow: 0 2px 8px rgba(248, 113, 113, 0.12);
-  }
-
-  .enabled-modules-card .module-card:hover {
-    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.42);
-  }
-
-  .mini-bars .bar-item {
-    background: rgba(var(--v-theme-primary), 0.55);
-  }
-}
-
-// Animations
-@keyframes dash-pulse {
-  0%,
-  100% {
-    transform: scale(0.92);
-    opacity: 0.85;
-  }
-  50% {
-    transform: scale(1.05);
-    opacity: 1;
-  }
-}
-
-@keyframes grow {
-  to { transform: scaleY(1); opacity: 1; }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .enterprise-dashboard .kpi-card .kpi-sparkline .spark-bar {
-    animation: none !important;
-    transform: scaleY(1) !important;
-    opacity: 1 !important;
-  }
-}
-
-@media (max-width: 919px) {
-  .enterprise-dashboard {
-    .top-kpi-card .text-h4 {
-      font-size: 1.5rem !important;
-    }
-  }
-}
-
 @media (max-width: 599px) {
-  .enterprise-dashboard {
-    .top-kpi-card {
-      .text-subtitle-1 { font-size: 0.75rem !important; }
-      .text-h4 { font-size: 1.25rem !important; }
-    }
-    .glass-morph {
-      .text-h6 { font-size: 0.9375rem !important; }
-      .text-h3 { font-size: 1.35rem !important; }
-    }
-    .kpi-card .text-h2 {
-      font-size: 1.5rem !important;
-    }
-  }
-}
-
-[dir="rtl"] .enterprise-dashboard .kpi-card:hover,
-[dir="rtl"] .enterprise-dashboard .glass-morph:hover {
-  transform: none;
+  .home-dash__picker { flex-direction: column; }
+  .home-dash__quick { flex-flow: row wrap; border-inline-end: 0; border-block-end: 1px solid rgba(var(--v-border-color), var(--v-border-opacity)); }
+  .home-dash .home-dash__cards > .v-card.v-card { margin-block-start: 0; }
+  .home-dash__cards { gap: 12px; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .home-dash__value { font-size: 1.25rem; }
 }
 </style>

@@ -11,6 +11,7 @@ use App\Models\Leave;
 use App\Models\LeaveBalance;
 use App\Models\Task;
 use App\Models\User;
+use App\Services\Dashboard\DashboardBoardsService;
 use App\Services\Dashboard\DashboardDailyMetricsService;
 use App\Services\Dashboard\DashboardEventFeedService;
 use App\Services\Dashboard\DashboardFinancialRollupService;
@@ -108,8 +109,49 @@ class DashboardService
         return $merged;
     }
 
+    /**
+     * لوحة يوم سابق: تُحسب مباشرة بلا كاش ولا snapshot، وبنفس صلاحيات اللوحة الحية.
+     *
+     * @return array<string, mixed>
+     */
+    private function getDashboardAsOf(Request $request, User $user, Carbon $day): array
+    {
+        $ctx = $this->dashboardRequestContext($request, $user);
+        $boards = app(DashboardBoardsService::class)->buildAsOf($user, $ctx['clientId'], $ctx['canViewClients'], $ctx['canViewProjects'],
+            $ctx['canViewTasks'], $ctx['canViewContracts'], $ctx['canViewFinance'], $day);
+
+        return array_merge($this->getDashboardDataLive($user, $day->copy()->startOfDay()), [
+            'asOf' => $day->toDateString(),
+            'userRole' => $user->role,
+            'roleLabel' => $this->roleLabel($user->role),
+            'canViewContracts' => $ctx['canViewContracts'],
+            'canViewFinance' => $ctx['canViewFinance'],
+            'contractsStats' => $boards['contracts'],
+            'activityTimeline' => $ctx['canViewFinance']
+                ? $this->resolveActivityTimeline($user, $day->copy()->subDays(29)->startOfDay(), $day, $ctx['canViewProjects'], $ctx['canViewContracts'])
+                : [],
+            'boards' => $boards,
+        ]);
+    }
+
+    /** يوم سابق صالح من ‎?date=، وغير ذلك (اليوم أو المستقبل أو قيمة خاطئة) = اللوحة الحية. */
+    private function requestedPastDay(Request $request): ?Carbon
+    {
+        $date = $request->query('date');
+        if (! is_string($date) || ! Carbon::hasFormat($date, 'Y-m-d')) {
+            return null;
+        }
+        $day = Carbon::createFromFormat('Y-m-d', $date)->endOfDay();
+
+        return $day->year >= 2000 && $day->lt(today()) ? $day : null;
+    }
+
     public function getDashboardData(Request $request, User $user): array
     {
+        if ($day = $this->requestedPastDay($request)) {
+            return $this->getDashboardAsOf($request, $user, $day);
+        }
+
         $ctx = $this->dashboardRequestContext($request, $user);
 
         $cacheKey = $ctx['cacheKey'];
@@ -333,11 +375,13 @@ class DashboardService
         $canViewClients = $user->hasPermission('clients.view');
         $canViewProjects = $user->hasPermission('work.projects.view');
         $canViewTasks = $user->hasPermission('work.tasks.view');
-        $canViewContracts = $user->hasPermission('work.contracts.view');
-        $canViewFinance = $user->hasPermission('finance.invoices.view') || $user->hasPermission('finance.dashboard.view');
+        // كما في DenyMoneyBlindFinance: من قُيّد عن الأرقام لا يرى العقود ولا المالية، والعميل غير المربوط لا يرى فواتير غيره
+        $seesMoney = ! $user->isMoneyBlind() && ($user->role !== 'client' || $clientId);
+        $canViewContracts = $seesMoney && $user->hasPermission('work.contracts.view');
+        $canViewFinance = $seesMoney && ($user->hasPermission('finance.invoices.view') || $user->hasPermission('finance.dashboard.view'));
 
         $suffix = sprintf(
-            '%s_%s_%s_%d%d%d%d%d',
+            'boards_%s_%s_%s_%d%d%d%d%d',
             $user->id,
             $start->format('Y-m-d'),
             $end->format('Y-m-d'),
@@ -548,128 +592,15 @@ class DashboardService
             'projectEarnings' => $projectEarnings,
             'projectEarningsChange' => $totalRevenueChange,
             'projectStatusData' => $projectStatusData,
-            'executiveKpis' => $this->computeExecutiveKpis($user, $clientId, $canViewClients, $canViewProjects, $canViewTasks, $canViewFinance),
+            'boards' => app(DashboardBoardsService::class)->build($user, $clientId, $canViewClients, $canViewProjects, $canViewTasks, $canViewFinance),
         ];
-    }
-
-    /**
-     * مؤشرات تنفيذية عالية القيمة (متأخرات، استحقاقات قريبة، معدلات إنجاز وتحصيل، نمو العملاء).
-     * كل مجموعة permission-scoped وتُحسب باستعلام تجميعي واحد خفيف؛ أي فشل جزئي لا يُسقط اللوحة.
-     *
-     * @return array{tasks: ?array<string, mixed>, projects: ?array<string, mixed>, finance: ?array<string, mixed>, clients: ?array<string, mixed>}
-     */
-    private function computeExecutiveKpis(
-        User $user,
-        ?int $clientId,
-        bool $canViewClients,
-        bool $canViewProjects,
-        bool $canViewTasks,
-        bool $canViewFinance
-    ): array {
-        $kpis = ['tasks' => null, 'projects' => null, 'finance' => null, 'clients' => null];
-        $today = Carbon::today();
-        $weekAhead = $today->copy()->addDays(7);
-
-        if ($canViewTasks) {
-            try {
-                $row = DashboardWorkScopeQueries::tasksQuery($user, $clientId, true)->selectRaw(
-                    "COUNT(*) as total,
-                    SUM(CASE WHEN status = 'completed' THEN 1 ELSE 0 END) as completed,
-                    SUM(CASE WHEN status <> 'completed' AND due_date IS NOT NULL AND due_date < ? THEN 1 ELSE 0 END) as overdue,
-                    SUM(CASE WHEN status <> 'completed' AND due_date IS NOT NULL AND due_date >= ? AND due_date <= ? THEN 1 ELSE 0 END) as due_week",
-                    [$today->toDateString(), $today->toDateString(), $weekAhead->toDateString()]
-                )->first();
-
-                $total = (int) ($row->total ?? 0);
-                $kpis['tasks'] = [
-                    'overdue' => (int) ($row->overdue ?? 0),
-                    'due_this_week' => (int) ($row->due_week ?? 0),
-                    'completion_rate' => $total > 0 ? (int) round(((int) ($row->completed ?? 0)) / $total * 100) : null,
-                ];
-            } catch (\Throwable $e) {
-                Log::channel('single')->warning('Executive KPIs (tasks) failed', ['message' => $e->getMessage()]);
-            }
-        }
-
-        if ($canViewProjects) {
-            try {
-                $row = DashboardWorkScopeQueries::projectsQuery($user, $clientId, true)->selectRaw(
-                    "SUM(CASE WHEN status = 'active' THEN 1 ELSE 0 END) as active_count,
-                    AVG(CASE WHEN status = 'active' THEN progress END) as avg_progress,
-                    SUM(CASE WHEN status = 'active' AND end_date IS NOT NULL AND end_date >= ? AND end_date <= ? THEN 1 ELSE 0 END) as nearing_deadline,
-                    SUM(CASE WHEN status = 'active' AND end_date IS NOT NULL AND end_date < ? THEN 1 ELSE 0 END) as past_deadline",
-                    [$today->toDateString(), $weekAhead->toDateString(), $today->toDateString()]
-                )->first();
-
-                $kpis['projects'] = [
-                    'nearing_deadline' => (int) ($row->nearing_deadline ?? 0),
-                    'past_deadline' => (int) ($row->past_deadline ?? 0),
-                    'avg_progress' => $row->avg_progress !== null ? (int) round((float) $row->avg_progress) : null,
-                ];
-            } catch (\Throwable $e) {
-                Log::channel('single')->warning('Executive KPIs (projects) failed', ['message' => $e->getMessage()]);
-            }
-        }
-
-        if ($canViewFinance) {
-            try {
-                $inv = \App\Models\Finance\Invoice::query()
-                    ->when($clientId, fn ($q) => $q->where('client_id', $clientId));
-                $row = $inv->selectRaw(
-                    "SUM(CASE WHEN status IN ('sent', 'overdue') THEN 1 ELSE 0 END) as unpaid_count,
-                    SUM(CASE WHEN status IN ('sent', 'overdue') THEN total ELSE 0 END) as unpaid_amount,
-                    SUM(CASE WHEN status IN ('sent', 'overdue', 'paid') THEN total ELSE 0 END) as billed_total,
-                    SUM(CASE WHEN status = 'paid' THEN total ELSE 0 END) as paid_total"
-                )->first();
-
-                $creditedUnpaid = (float) \App\Models\Finance\CreditNote::query()->where('status', 'applied')
-                    ->whereIn('invoice_id', \App\Models\Finance\Invoice::query()->whereIn('status', ['sent', 'overdue'])
-                        ->when($clientId, fn ($q) => $q->where('client_id', $clientId))->select('id'))
-                    ->sum('amount');
-
-                $billed = (float) ($row->billed_total ?? 0);
-
-                $monthStart = $today->copy()->startOfMonth();
-                $prevMonthStart = $monthStart->copy()->subMonth();
-                $paymentsBase = \App\Models\Finance\Payment::query()
-                    ->where('status', 'completed')
-                    ->when($clientId, fn ($q) => $q->where('client_id', $clientId));
-                $revenueThisMonth = (float) (clone $paymentsBase)->whereBetween('payment_date', [$monthStart, $today->copy()->endOfDay()])->sum('amount');
-                $revenuePrevMonth = (float) (clone $paymentsBase)->whereBetween('payment_date', [$prevMonthStart, $monthStart->copy()->subSecond()])->sum('amount');
-
-                $kpis['finance'] = [
-                    'unpaid_count' => (int) ($row->unpaid_count ?? 0),
-                    'unpaid_amount' => max(0, round((float) ($row->unpaid_amount ?? 0) - $creditedUnpaid, 2)),
-                    'collection_rate' => $billed > 0 ? (int) round(min(100, ((float) ($row->paid_total ?? 0)) / $billed * 100)) : null,
-                    'revenue_this_month' => $revenueThisMonth,
-                    'revenue_prev_month' => $revenuePrevMonth,
-                ];
-            } catch (\Throwable $e) {
-                Log::channel('single')->warning('Executive KPIs (finance) failed', ['message' => $e->getMessage()]);
-            }
-        }
-
-        if ($canViewClients) {
-            try {
-                $monthStart = $today->copy()->startOfMonth();
-                $prevMonthStart = $monthStart->copy()->subMonth();
-                $kpis['clients'] = [
-                    'new_this_month' => (int) $this->visibleClients($user)->where('created_at', '>=', $monthStart)->count(),
-                    'new_prev_month' => (int) $this->visibleClients($user)->whereBetween('created_at', [$prevMonthStart, $monthStart->copy()->subSecond()])->count(),
-                ];
-            } catch (\Throwable $e) {
-                Log::channel('single')->warning('Executive KPIs (clients) failed', ['message' => $e->getMessage()]);
-            }
-        }
-
-        return $kpis;
     }
 
     /**
      * Live data that must not be cached (attendance today, open session, work duration).
      * Includes today's sessions (from AttendanceLog) and optional company-wide attendance summary.
      */
-    private function getDashboardDataLive(User $user): array
+    private function getDashboardDataLive(User $user, ?Carbon $pastDay = null): array
     {
         $canRecordAttendance = $user->hasPermission('hr.attendance.create') || $user->hasPermission('hr.attendance.checkin');
         $canViewAttendance = $user->hasPermission('hr.attendance.view') || $canRecordAttendance;
@@ -679,7 +610,7 @@ class DashboardService
         $openSessionStart = null;
         $todaySessions = [];
         $attendanceSummaryToday = null;
-        $today = Carbon::today();
+        $today = $pastDay ?? Carbon::today();
 
         $record = Attendance::where('user_id', $user->id)->whereDate('date', $today)->first();
 
@@ -687,7 +618,7 @@ class DashboardService
         if ($canViewAttendance && Schema::hasTable('attendance_logs')) {
             // Reuse today's rows if HandleInertiaRequests already loaded them for the navbar snapshot (same request).
             $attrKey = CacheKeyRegistry::requestScopedAttendanceLogsTodayAttribute();
-            $preloaded = request()->attributes->get($attrKey);
+            $preloaded = $pastDay ? null : request()->attributes->get($attrKey);
             if ($preloaded instanceof \Illuminate\Support\Collection && $preloaded->isNotEmpty()) {
                 $logs = $preloaded;
             } else {
@@ -718,8 +649,9 @@ class DashboardService
                 ->first();
         }
 
-        $hasOpenSessionToday = $openLog !== null;
-        if ($openLog) {
+        // جلسة قديمة لم تُغلق ليست «مفتوحة الآن»، وإلا عدّ العداد من يومها
+        $hasOpenSessionToday = $openLog !== null && ! $pastDay;
+        if ($hasOpenSessionToday) {
             $openSessionStart = $openLog->check_in_at->toIso8601String();
         }
         // todayWorkSeconds = closed sessions only (total_hours stores minutes from completed logs).
@@ -1073,18 +1005,6 @@ class DashboardService
         $count = \App\Models\Branch::count();
 
         return [['label' => 'الفروع', 'value' => $count]];
-    }
-
-    /** نفس نطاق قائمة العملاء حتى لا تعرض المؤشرات أرقاماً لا يراها المستخدم */
-    private function visibleClients(User $user): \Illuminate\Database\Eloquent\Builder
-    {
-        $query = \App\Models\Client::query();
-
-        return match (true) {
-            $user->shouldLimitClientsToWorkAssignments() => $query->whereAccessibleToEmployeeViaProjects($user),
-            $user->shouldScopeQueriesToBranch() => $query->where('branch_id', $user->branch_id),
-            default => $query,
-        };
     }
 
     private function roleLabel(string $role): string

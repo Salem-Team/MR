@@ -83,12 +83,13 @@ function display(f: StageField) {
       </div>
       <div v-else-if="!editable" class="d-flex flex-wrap gap-2 text-body-2">
         <span class="text-medium-emphasis">{{ f.label }}:</span>
-        <span>{{ display(f) }}</span>
+        <a v-if="f.type === 'link' && /^https?:\/\//i.test(display(f))" :href="display(f)" target="_blank" rel="noopener noreferrer" dir="ltr">{{ display(f) }}</a>
+        <span v-else>{{ display(f) }}</span>
       </div>
       <VCheckbox v-else-if="f.type === 'checkbox'" :model-value="!!form[f.id]" :label="f.state === 'required' ? `${f.label} *` : f.label" hide-details @update:model-value="set(f.id, !!$event)" />
       <AppSelect v-else-if="f.type === 'choice'" :model-value="form[f.id]" :items="f.options" :label="f.state === 'required' ? `${f.label} *` : f.label" clearable @update:model-value="set(f.id, $event)" />
       <AppDateTimePicker v-else-if="f.type === 'datetime'" :model-value="form[f.id] ?? ''" :config="{ enableTime: true, dateFormat: 'Y-m-d H:i' }" :label="f.state === 'required' ? `${f.label} *` : f.label" @update:model-value="set(f.id, $event)" />
-      <AppTextField v-else :model-value="form[f.id]" :type="f.type === 'number' ? 'number' : 'text'" :label="f.state === 'required' ? `${f.label} *` : f.label" :placeholder="f.type === 'location' ? 'رابط خرائط أو عنوان' : undefined" @update:model-value="set(f.id, $event)" />
+      <AppTextField v-else :model-value="form[f.id]" :type="['number', 'money'].includes(f.type) ? 'number' : 'text'" :label="f.state === 'required' ? `${f.label} *` : f.label" :suffix="f.type === 'money' ? 'ج.م' : undefined" :hint="f.type === 'money' ? 'يصل للمحاسب ليؤكد استلامه' : undefined" :persistent-hint="f.type === 'money'" :placeholder="f.type === 'location' ? 'رابط خرائط أو عنوان' : f.type === 'link' ? 'https://' : undefined" @update:model-value="set(f.id, $event)" />
     </template>
     <VBtn v-if="editable" variant="tonal" class="align-self-start" :disabled="!changed || busy" @click="save">
       حفظ البيانات

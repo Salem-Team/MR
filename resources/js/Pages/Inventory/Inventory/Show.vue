@@ -421,7 +421,7 @@ async function deleteItem() {
         <p class="text-body-2 mb-4">الكمية الحالية: {{ item.quantity }}</p>
         <VRow>
           <VCol cols="12" sm="6">
-            <AppSelect v-model="adjust.mode" :items="adjustModes" label="نوع التعديل" />
+            <AppSelect v-model="adjust.mode" :items="adjustModes" label="نوع التعديل *" />
           </VCol>
           <VCol cols="12" sm="6">
             <AppTextField
@@ -429,12 +429,12 @@ async function deleteItem() {
               type="number"
               inputmode="numeric"
               min="0"
-              :label="adjust.mode === 'set' ? 'الكمية المجرودة' : 'الكمية'"
+              :label="adjust.mode === 'set' ? 'الكمية المجرودة *' : 'الكمية *'"
               :error-messages="adjust.errors.quantity"
             />
           </VCol>
           <VCol cols="12">
-            <AppTextField v-model="adjust.reason" label="السبب" :error-messages="adjust.errors.reason" />
+            <AppTextField v-model="adjust.reason" label="السبب *" :error-messages="adjust.errors.reason" />
           </VCol>
         </VRow>
       </VCardText>

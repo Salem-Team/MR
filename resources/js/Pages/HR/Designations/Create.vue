@@ -136,7 +136,7 @@ function submit() {
                       <VCol cols="12" md="6">
                         <VTextField
                           v-model="form.name"
-                          :label="t('hr.designations.titleEn')"
+                          :label="`${t('hr.designations.titleEn')} *`"
                           variant="outlined"
                           density="comfortable"
                           required
@@ -173,7 +173,7 @@ function submit() {
                         <VSelect
                           v-model="form.level"
                           :items="levelOptions"
-                          :label="t('hr.designations.jobGrade')"
+                          :label="`${t('hr.designations.jobGrade')} *`"
                           variant="outlined"
                           density="comfortable"
                           required

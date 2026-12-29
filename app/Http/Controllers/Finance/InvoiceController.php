@@ -306,6 +306,9 @@ class InvoiceController extends Controller
                 'retention_amount' => (float) $invoice->retention_amount,
                 'total' => (float) $invoice->total,
                 ...$settlement,
+                'payments' => $invoice->payments()->completed()->orderBy('payment_date')->get()->map(fn ($p) => [
+                    'id' => $p->id, 'number' => $p->payment_number, 'amount' => (float) $p->amount, 'date' => $p->payment_date?->format('Y-m-d'), 'payment_method' => $p->payment_method,
+                ]),
                 'currency' => $invoice->currency,
                 'status' => $invoice->status,
                 'status_label' => $invoice->status_label,

@@ -168,7 +168,7 @@ function saveDraft() {
           label="الحالة"
           style="inline-size: 140px;"
         />
-        <AppTextField v-model="form.currency" label="العملة" style="inline-size: 100px;" />
+        <AppTextField v-model="form.currency" label="العملة *" style="inline-size: 100px;" />
         <VBtn variant="tonal" size="small" prepend-icon="tabler-table-options" @click="advanced = true">
           أعمدة البنود والضريبة
         </VBtn>
@@ -193,7 +193,7 @@ function saveDraft() {
       <Teleport :to="slots.client">
         <select v-model="form.client_id" aria-label="العميل">
           <option :value="null" disabled>
-            اختر العميل
+            اختر العميل *
           </option>
           <option v-for="c in clients" :key="c.id" :value="c.id">
             {{ c.name }}

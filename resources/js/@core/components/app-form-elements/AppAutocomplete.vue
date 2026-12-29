@@ -2,6 +2,7 @@
 import { computed, useAttrs } from 'vue'
 import { useStableFormElementId } from '@core/utils/useStableFormElementId'
 import { useSearchableSelectField } from '@core/composables/useSearchableSelectField'
+import { RequiredLabel } from '@/utils/requiredStar'
 
 defineOptions({
   name: 'AppAutocomplete',
@@ -39,7 +40,7 @@ const bindAttrs = computed(() => ({
       v-if="label"
       :id="labelId"
       class="app-field-label text-body-2"
-    >{{ label }}</label>
+    ><RequiredLabel :text="label" /></label>
     <VAutocomplete
       v-bind="bindAttrs"
     >

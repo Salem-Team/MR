@@ -110,7 +110,7 @@ function submit() {
               >
                 <AppTextField
                   v-model="form.account_code"
-                  label="رمز الحساب"
+                  label="رمز الحساب *"
                   placeholder="مثال: 1100"
                   :error-messages="form.errors.account_code"
                 />
@@ -174,7 +174,7 @@ function submit() {
               >
                 <AppTextField
                   v-model.number="form.opening_balance"
-                  label="الرصيد الافتتاحي"
+                  label="الرصيد الافتتاحي *"
                   type="number"
                   step="0.01"
                   min="0"
@@ -192,7 +192,7 @@ function submit() {
                 <AppSelect
                   v-model="form.statement_impact"
                   :items="statementImpactOptionsFor(form.account_type)"
-                  label="أثره على القوائم المالية"
+                  label="أثره على القوائم المالية *"
                   hint="إيراد أو مصروف أثره «حقوق الملكية» يظهر فيها مباشرة ولا يدخل صافي الربح"
                   persistent-hint
                   :error-messages="form.errors.statement_impact"

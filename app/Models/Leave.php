@@ -199,14 +199,8 @@ class Leave extends Model
             return false;
         }
 
-        $balance = LeaveBalance::where('user_id', $this->user_id)
-            ->where('leave_type_id', $this->leave_type_id)
-            ->where('year', $this->start_date->year)
-            ->first();
-
-        if (! $balance) {
-            return false;
-        }
+        // موظف جديد أو سنة جديدة: أول طلب يفتح رصيده السنوي بدل رفضه
+        $balance = LeaveBalance::initializeBalance($this->user_id, $this->leave_type_id, $this->start_date->year);
 
         // أيام الإجازة الأصلية ترجع للرصيد عند اعتماد التعديل
         $original = $this->replaces;

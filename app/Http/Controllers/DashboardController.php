@@ -115,7 +115,7 @@ class DashboardController extends Controller
             'projectEarningsChange' => 0,
             'projectStatusData' => [],
             'canRecordAttendance' => false,
-            'executiveKpis' => null,
+            'boards' => null,
             'attendanceToday' => null,
             'hasOpenSessionToday' => false,
             'todayWorkSeconds' => 0,

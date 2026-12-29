@@ -104,6 +104,7 @@ class StoreClientRequest extends BaseFormRequest
     {
         return [
             'loss_reason.required' => 'سبب الخسارة مطلوب عند تحويل العميل المحتمل إلى خسارة',
+            'journey_cost_type.required_if' => 'اختر طريقة التسعير',
             'phone.unique' => 'رقم الهاتف مسجل بالفعل لعميل آخر',
             'email.email' => 'البريد الإلكتروني غير صحيح',
             'email.unique' => 'هذا البريد مستخدم بالفعل (عميل أو مستخدم)',

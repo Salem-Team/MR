@@ -97,7 +97,7 @@ function submit() {
         </div>
         <div v-for="(doc, n) in form.documents" :key="n" class="d-flex align-center gap-2 mb-2">
           <VCheckbox v-model="doc.received" label="وصل" hide-details />
-          <AppTextField v-model="doc.name" aria-label="اسم المستند" hide-details class="flex-grow-1" />
+          <AppTextField v-model="doc.name" aria-label="اسم المستند" placeholder="اسم المستند *" hide-details class="flex-grow-1" />
           <VBtn icon="tabler-trash" size="small" variant="text" color="error" aria-label="حذف المستند" @click="form.documents.splice(n, 1)" />
         </div>
         <VBtn size="small" variant="tonal" prepend-icon="tabler-plus" @click="form.documents.push({ name: '', received: false })">

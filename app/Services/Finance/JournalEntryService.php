@@ -439,6 +439,9 @@ class JournalEntryService
             $cashAccountId = app(InventoryPostingService::class)->payable($tid)->id;
         } elseif ($bankAccount && $bankAccount->account_id) {
             $cashAccountId = $bankAccount->account_id;
+        } elseif (in_array($expense->payment_method, BankAccountChoice::NON_CASH, true)) {
+            // تحويل/شيك بلا بنك محدد: البنك الوحيد، وإلا يُرفض بدل خصمه من الخزينة
+            $cashAccountId = $this->cashAccountFor($tid, $expense->payment_method, null, $expense)->id;
         } elseif ($cashAccount) {
             $cashAccountId = $cashAccount->id;
         } else {
@@ -579,28 +582,51 @@ class JournalEntryService
     }
 
     /**
-     * توزيع تكلفة الراتب على مراكز التكلفة: بنسبة ساعات الجداول الزمنية المعتمدة في شهر الراتب لكل مشروع،
-     * وساعات بلا مشروع (أو بلا ساعات أصلاً) على مركز الموظف الافتراضي، وإلا بلا مركز (0). آخر سطر يأخذ الباقي.
+     * توزيع تكلفة الراتب على مراكز التكلفة من سجلات الوقت المعتمدة في شهر الراتب، بالساعات أو باليومية (User::projectCostBasis).
+     * ما حضره خارج المشاريع (أو لا سجلات أصلاً) على مركز الموظف الافتراضي، وإلا بلا مركز (0). آخر سطر يأخذ الباقي.
      *
      * @return array<int, float> [مركز => مبلغ]
      */
-    protected function salaryCostSplit(Salary $salary, float $net): array
+    public function salaryCostSplit(Salary $salary, float $net): array
     {
-        $default = (int) \App\Models\User::withoutGlobalScopes()->whereKey($salary->user_id)->value('default_cost_center_id');
-        $hours = [];
+        $user = \App\Models\User::withoutGlobalScopes()->find($salary->user_id, ['id', 'default_cost_center_id', 'project_cost_basis', 'pay_type']);
+        $default = (int) $user?->default_cost_center_id;
+        $days = []; // يوم => [مركز => ساعات]
+        $attended = []; // يوم => ساعات الحضور
         if ($salary->year && $salary->month) {
-            $rows = \App\Models\Timesheet::withoutGlobalScopes()
+            $rows = \App\Models\Timesheet::withoutGlobalScopes()->whereNull('deleted_at')
                 ->where('user_id', $salary->user_id)->where('status', 'approved')
-                ->whereYear('date', $salary->year)->whereMonth('date', $salary->month)
-                ->selectRaw('project_id, SUM(hours) as h')->groupBy('project_id')->get();
-            foreach ($rows as $r) {
-                $key = (int) (CostCenter::idForProject($r->project_id) ?? $default);
-                $hours[$key] = ($hours[$key] ?? 0) + (float) $r->h;
+                ->whereYear('date', $salary->year)->whereMonth('date', $salary->month)->get(['id', 'project_id', 'date', 'hours']);
+            $centers = $rows->pluck('project_id')->unique()->mapWithKeys(fn ($id) => [(int) $id => (int) (CostCenter::idForProject($id) ?? $default)]);
+            foreach ($rows->where('hours', '>', 0) as $r) {
+                $key = $centers[(int) $r->project_id];
+                $day = $r->date->toDateString();
+                $days[$day][$key] = ($days[$day][$key] ?? 0) + (float) $r->hours;
+            }
+            // total_hours مخزنة بالدقائق
+            $attended = \App\Models\Attendance::withoutGlobalScope('tenant')->where('user_id', $salary->user_id)->worked()
+                ->whereYear('date', $salary->year)->whereMonth('date', $salary->month)->get(['id', 'date', 'total_hours'])
+                ->mapWithKeys(fn ($a) => [$a->date->toDateString() => $a->total_hours / 60])->all();
+        }
+        if (! $days) {
+            return [$default => $net];
+        }
+
+        // يومان في مشروع لا يحمّلانه راتب الشهر كله: باقي الحضور على المركز الافتراضي
+        $byDay = $user?->projectCostBasis() === 'days';
+        $hours = [];
+        foreach ($days as $centersOfDay) {
+            $dayHours = array_sum($centersOfDay);
+            foreach ($centersOfDay as $key => $h) {
+                // اليومية: اليوم وحدة واحدة مهما كانت ساعاته، وتُقسم بين مشاريع نفس اليوم بنسبة ساعاتها
+                $hours[$key] = ($hours[$key] ?? 0) + ($byDay ? $h / $dayHours : $h);
             }
         }
         $total = array_sum($hours);
-        if ($total <= 0) {
-            return [$default => $net];
+        $outside = $byDay ? count(array_diff_key($attended, $days)) : array_sum($attended) - $total;
+        if ($outside > 0.05) { // فرق التقريب ليس وقتاً خارج المشاريع
+            $hours[$default] = ($hours[$default] ?? 0) + $outside;
+            $total += $outside;
         }
 
         $split = [];

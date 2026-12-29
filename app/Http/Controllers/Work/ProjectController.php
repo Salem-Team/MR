@@ -12,6 +12,7 @@ use App\Models\ClientActivity;
 use App\Models\CrmOption;
 use App\Models\Contract;
 use App\Models\Project;
+use App\Models\ProjectBoq;
 use App\Models\SupplierPayment;
 use App\Models\Supplier;
 use App\Models\Finance\ProgressClaim;
@@ -899,27 +900,11 @@ class ProjectController extends Controller
     {
         $this->ensureBoqAccess($project);
 
-        $boq = $project->client?->boq()->with('items')->first();
-        if (! $boq || $boq->items->isEmpty()) {
+        if (! ProjectBoq::freezeFor($project, $request->user()->id)) {
             throw ValidationException::withMessages([
-                'boq' => $boq ? 'مقايسة العميل بلا بنود: أضف البنود ثم جمّد.' : 'لا توجد مقايسة للعميل: أنشئ المقايسة ثم جمّد.',
+                'boq' => $project->client?->boq()->exists() ? 'مقايسة العميل بلا بنود: أضف البنود ثم جمّد.' : 'لا توجد مقايسة للعميل: أنشئ المقايسة ثم جمّد.',
             ]);
         }
-
-        $project->boqs()->create([
-            'tenant_id' => $project->tenant_id,
-            'number' => $boq->number,
-            'issued_at' => $boq->issued_at,
-            'admin_pct' => $boq->admin_pct,
-            'vat_pct' => $boq->vat_pct,
-            'discount' => $boq->discount,
-            'total' => $boq->totals()['total'],
-            'items' => $boq->items->map->only(['group_no', 'group_name', 'code', 'sub_statement', 'description', 'unit', 'qty', 'unit_price', 'notes', 'extra'])->all(),
-            // التكلفة التقديرية للمشروع: تنتقل للنسخة الجديدة
-            'estimated_cost' => $project->boqs()->latest('id')->first()?->estimated_cost,
-            'frozen_by' => $request->user()->id,
-            'frozen_at' => now(),
-        ]);
         $this->logBoq($project, 'تم تجميد المقايسة لمشروع: ');
 
         return back()->with('success', 'تم تجميد المقايسة');

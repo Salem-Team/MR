@@ -661,7 +661,7 @@ async function deleteTask(kpiTaskId: number) {
             <VCol cols="12">
               <AppTextField
                 v-model.number="measurementForm.measured_value"
-                label="القيمة"
+                label="القيمة *"
                 type="number"
                 step="any"
                 :error-messages="measurementForm.errors.measured_value"
@@ -670,7 +670,7 @@ async function deleteTask(kpiTaskId: number) {
             <VCol cols="12">
               <AppDateTimePicker
                 v-model="measurementForm.measured_at"
-                label="تاريخ القياس"
+                label="تاريخ القياس *"
                 :error-messages="measurementForm.errors.measured_at"
               />
             </VCol>

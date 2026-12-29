@@ -206,6 +206,7 @@ const costSummary = computed(() => {
 
   return [
     { label: 'مركز التكلفة', value: c.center?.code ?? 'لا يوجد' },
+    ...('boq' in c ? [{ label: 'المقايسة المسعّرة', value: c.boq == null ? 'لم تُجمّد' : money(c.boq) }] : []),
     ...('estimate' in c ? [{ label: 'التكلفة التقديرية', value: money(c.estimate) }] : []),
     { label: 'المصروف الفعلي', value: money(c.actual) },
     ...('estimate' in c
@@ -637,7 +638,7 @@ const facts = computed<Fact[]>(() => {
       >
         <VFileInput
           v-model="attachmentUploadForm.file"
-          label="اختر ملف"
+          label="اختر ملف *"
           accept=".pdf,.doc,.docx,.xls,.xlsx,image/jpeg,image/png,image/gif,image/webp"
           prepend-inner-icon="tabler-file-upload"
           :error-messages="attachmentUploadForm.errors.file"
@@ -764,7 +765,7 @@ const facts = computed<Fact[]>(() => {
     </VWindowItem>
 
     <VWindowItem v-if="contract" value="contract">
-      <ProjectContractTab :contract="contract" />
+      <ProjectContractTab :contract="contract" :actual="costs?.actual" />
     </VWindowItem>
 
     <VWindowItem v-if="projectBoq" value="boq">

@@ -141,7 +141,7 @@ function submit() {
               >
                 <AppTextField
                   v-model="form.name"
-                  label="اسم المؤشر"
+                  label="اسم المؤشر *"
                   placeholder="مثال: نسبة إتمام المهام"
                   required
                   :error-messages="form.errors.name"
@@ -176,7 +176,7 @@ function submit() {
                 <AppSelect
                   v-model="form.calculation_type"
                   :items="calculationTypeOptions"
-                  label="نوع الحساب"
+                  label="نوع الحساب *"
                   required
                   :error-messages="form.errors.calculation_type"
                 />
@@ -190,7 +190,7 @@ function submit() {
                 <AppSelect
                   v-model="form.calculation_rule.type"
                   :items="calculationRuleOptions"
-                  label="مصدر البيانات / قاعدة الحساب"
+                  label="مصدر البيانات / قاعدة الحساب *"
                   :error-messages="form.errors['calculation_rule.type']"
                 />
               </VCol>
@@ -252,7 +252,7 @@ function submit() {
               >
                 <AppTextField
                   v-model.number="form.target_value"
-                  label="القيمة المستهدفة"
+                  label="القيمة المستهدفة *"
                   type="number"
                   required
                   :error-messages="form.errors.target_value"
@@ -266,7 +266,7 @@ function submit() {
                 <AppSelect
                   v-model="form.unit"
                   :items="unitOptions"
-                  label="وحدة القياس"
+                  label="وحدة القياس *"
                   required
                   :error-messages="form.errors.unit"
                 />
@@ -364,7 +364,7 @@ function submit() {
                             >
                               <AppTextField
                                 v-model="period.name"
-                                label="اسم الفترة"
+                                label="اسم الفترة *"
                                 required
                               />
                             </VCol>
@@ -385,7 +385,7 @@ function submit() {
                             >
                               <AppDateTimePicker
                                 v-model="period.start_date"
-                                label="تاريخ البدء"
+                                label="تاريخ البدء *"
                                 required
                               />
                             </VCol>
@@ -395,7 +395,7 @@ function submit() {
                             >
                               <AppDateTimePicker
                                 v-model="period.end_date"
-                                label="تاريخ الانتهاء"
+                                label="تاريخ الانتهاء *"
                                 required
                               />
                             </VCol>

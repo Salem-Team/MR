@@ -109,7 +109,7 @@ const post = (url: string, data: Record<string, number> = {}) => router.post(bas
           <AppTextField
             v-model="lineForm.line_date"
             type="date"
-            label="التاريخ"
+            label="التاريخ *"
             :error-messages="lineForm.errors.line_date"
           />
         </VCol>
@@ -139,7 +139,7 @@ const post = (url: string, data: Record<string, number> = {}) => router.post(bas
             v-model="lineForm.amount"
             type="number"
             step="0.01"
-            label="المبلغ (السحب بالسالب)"
+            label="المبلغ (السحب بالسالب) *"
             :error-messages="lineForm.errors.amount"
           />
         </VCol>

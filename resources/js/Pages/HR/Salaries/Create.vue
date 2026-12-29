@@ -1,12 +1,14 @@
 <script setup lang="ts">
 import { Head, router, useForm } from '@inertiajs/vue3'
 
-import { computed, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 import axios from 'axios'
+import type { PayType } from '@/utils/payType'
+import { payUnit } from '@/utils/payType'
 import FormFeedbackSummary from '@/components/FormFeedbackSummary.vue'
 
 const props = defineProps<{
-  employees: Array<{ id: number; name: string; employee_code: string | null; salary: number | null }>
+  employees: Array<{ id: number; name: string; employee_code: string | null; salary: number | null; pay_type?: PayType }>
   currentYear: number
   currentMonth: number
 }>()
@@ -28,6 +30,7 @@ const form = useForm({
 
 const loadingPreview = ref(false)
 const previewError = ref('')
+const payBasis = ref<string | null>(null)
 
 const canCalculateFromSchema = computed(() =>
   Boolean(form.user_id && form.year && form.month),
@@ -45,6 +48,7 @@ async function loadFromSchema() {
       month: form.month,
     })
     form.base_salary = data.base_salary ?? 0
+    payBasis.value = data.pay_basis
     form.bonuses = data.bonuses ?? 0
     form.overtime = data.overtime ?? 0
     form.deductions = data.total_deductions ?? 0
@@ -66,7 +70,7 @@ async function loadFromSchema() {
 const employeeOptions = computed(() => [
   { title: 'اختر الموظف', value: null },
   ...props.employees.map(emp => ({
-    title: `${emp.name}${emp.employee_code ? ` (${emp.employee_code})` : ''}${emp.salary ? ` - ${emp.salary} ج.م` : ''}`,
+    title: `${emp.name}${emp.employee_code ? ` (${emp.employee_code})` : ''}${emp.salary ? ` - ${emp.salary} ج.م${payUnit(emp.pay_type)}` : ''}`,
     value: emp.id,
   })),
 ])
@@ -124,10 +128,20 @@ function removeBreakdownItem(index: number) {
 function loadEmployeeSalary() {
   if (form.user_id) {
     const employee = props.employees.find(emp => emp.id === form.user_id)
-    if (employee && employee.salary)
+    payBasis.value = null
+    if (employee && employee.salary && !isWage.value)
       form.base_salary = employee.salary
   }
 }
+
+// salary عنده سعر اليوم أو الساعة لا مرتب الشهر، فالأساسي يُحسب من حضور الشهر المختار
+const isWage = computed(() => (props.employees.find(emp => emp.id === form.user_id)?.pay_type ?? 'monthly') !== 'monthly')
+watch(() => [form.user_id, form.year, form.month], () => {
+  if (isWage.value) {
+    form.base_salary = 0
+    loadFromSchema()
+  }
+})
 
 function submit() {
   form.post('/hr/salaries', {
@@ -160,7 +174,7 @@ function submit() {
                 <AppSelect
                   v-model="form.user_id"
                   :items="employeeOptions"
-                  label="الموظف"
+                  label="الموظف *"
                   required
                   :error-messages="form.errors.user_id"
                   @update:model-value="loadEmployeeSalary"
@@ -173,7 +187,7 @@ function submit() {
               >
                 <AppTextField
                   v-model.number="form.year"
-                  label="السنة"
+                  label="السنة *"
                   type="number"
                   required
                   :error-messages="form.errors.year"
@@ -187,7 +201,7 @@ function submit() {
                 <AppSelect
                   v-model="form.month"
                   :items="monthOptions"
-                  label="الشهر"
+                  label="الشهر *"
                   required
                   :error-messages="form.errors.month"
                 />
@@ -226,10 +240,12 @@ function submit() {
               >
                 <AppTextField
                   v-model.number="form.base_salary"
-                  label="الراتب الأساسي"
+                  label="الراتب الأساسي *"
                   type="number"
                   required
                   min="0"
+                  :hint="payBasis ?? undefined"
+                  persistent-hint
                   :error-messages="form.errors.base_salary"
                 />
               </VCol>
@@ -314,7 +330,7 @@ function submit() {
                           >
                             <AppTextField
                               v-model="item.key"
-                              label="الاسم/الوصف"
+                              label="الاسم/الوصف *"
                               placeholder="مثال: بدل سكن"
                               required
                               density="compact"
@@ -326,7 +342,7 @@ function submit() {
                           >
                             <AppTextField
                               v-model.number="item.value"
-                              label="القيمة"
+                              label="القيمة *"
                               type="number"
                               required
                               min="0"

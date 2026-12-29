@@ -201,7 +201,7 @@ class InventoryPostingService extends AutoPostingService
     /** صرف مخزون لعميل/مشروع: Dr تكلفة مشروع (بمركزه) / Cr مخزون بسعر الشراء. */
     public function postIssue(StockMovement $movement, InventoryItem $item): ?JournalEntry
     {
-        return $this->bookIssue(self::ISSUE, $movement->id, $item, (int) $movement->quantity, $movement->client_id, true, "صرف مخزون {$item->name}", $movement->tenant_id, $movement->project_id);
+        return $this->bookIssue(self::ISSUE, $movement->id, $item, (int) $movement->quantity, $movement->client_id, true, "صرف مخزون {$item->name}", $movement->tenant_id, $movement->project_id, $movement->cost_center_id);
     }
 
     public function reverseIssue(StockMovement $movement): void
@@ -212,7 +212,10 @@ class InventoryPostingService extends AutoPostingService
     /** مرتجع عميل إلى المخزن يعكس التكلفة: Dr مخزون / Cr تكلفة المشروع. */
     public function postIssueReturn(ClientMaterialReturn $return, InventoryItem $item, int $qty, ?int $projectId = null): ?JournalEntry
     {
-        return $this->bookIssue(self::ISSUE_RETURN, $return->id, $item, $qty, $return->client_id, false, "مرتجع خامة {$item->name}", $return->tenant_id, $projectId ?? $return->project_id);
+        return $this->bookIssue(self::ISSUE_RETURN, $return->id, $item, $qty, $return->client_id, false, "مرتجع خامة {$item->name}", $return->tenant_id, $projectId ?? $return->project_id,
+            // نفس مركز آخر صرف لهذا العميل من الصنف، حتى يُخصم المرتجع من حيث حُمّل
+            StockMovement::notReversed()->where('type', StockMovement::TYPE_OUT)->where('client_id', $return->client_id)
+                ->whereIn('item_id', $item->sameProduct()->select('id'))->latest('id')->value('cost_center_id'));
     }
 
     public function reverseIssueReturn(ClientMaterialReturn $return): void
@@ -220,7 +223,7 @@ class InventoryPostingService extends AutoPostingService
         $this->reverseLive(self::ISSUE_RETURN, $return->id);
     }
 
-    private function bookIssue(string $type, int $id, InventoryItem $item, int $qty, ?int $clientId, bool $out, string $label, ?int $tenantId, ?int $projectId = null): ?JournalEntry
+    private function bookIssue(string $type, int $id, InventoryItem $item, int $qty, ?int $clientId, bool $out, string $label, ?int $tenantId, ?int $projectId = null, ?int $centerId = null): ?JournalEntry
     {
         $amount = $this->value($item, $qty);
         if ($amount <= 0 || $this->liveEntries($type, $id)->isNotEmpty()) {
@@ -228,7 +231,8 @@ class InventoryPostingService extends AutoPostingService
         }
         $cost = $this->account($tenantId, 'expenses', '5400', 'تكلفة مواد المشاريع');
         $stock = $this->inventory($tenantId);
-        $center = CostCenter::idForProject($projectId) ?? CostCenter::idForClient($clientId);
+        // المشروع أولاً، ثم المركز المختار، ثم مشروع العميل الوحيد
+        $center = CostCenter::idForProject($projectId) ?? $centerId ?? CostCenter::idForClient($clientId);
         $lines = [
             ['account_id' => $cost->id, 'description' => $label, 'debit_amount' => $out ? $amount : 0, 'credit_amount' => $out ? 0 : $amount, 'line_order' => 1, 'cost_center_id' => $center],
             ['account_id' => $stock->id, 'description' => $label, 'debit_amount' => $out ? 0 : $amount, 'credit_amount' => $out ? $amount : 0, 'line_order' => 2],

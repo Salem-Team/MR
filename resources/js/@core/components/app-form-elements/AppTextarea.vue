@@ -3,6 +3,7 @@ import { computed, useAttrs } from 'vue'
 import { useStableFormElementId } from '@core/utils/useStableFormElementId'
 import FormFieldInlineErrors from '@/components/FormFieldInlineErrors.vue'
 import { normalizeFieldErrorMessages } from '@/utils/formFieldErrors'
+import { RequiredLabel } from '@/utils/requiredStar'
 
 defineOptions({
   name: 'AppTextarea',
@@ -34,7 +35,7 @@ const vTextareaAttrs = computed(() => ({
       v-if="label"
       :id="labelId"
       class="mb-1 text-body-2 d-block"
-    >{{ label }}</label>
+    ><RequiredLabel :text="label" /></label>
     <VTextarea
       v-bind="vTextareaAttrs"
     >

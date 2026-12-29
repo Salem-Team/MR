@@ -5,6 +5,7 @@ import { formatDate } from '@/utils/date'
 import { openExportInNewTab } from '@/utils/listExport'
 import { useDialog } from '@/composables/useDialog'
 import DsEmptyState from '@/components/ds/DsEmptyState.vue'
+import { paymentMethodLabel } from '@/constants/paymentMethods'
 
 const props = defineProps<{
   invoice: {
@@ -33,6 +34,7 @@ const props = defineProps<{
     total: number
     credit_notes: Array<{ number: string; amount: number }>
     paid: number
+    payments: Array<{ id: number; number: string; amount: number; date: string | null; payment_method: string | null }>
     amount_due: number
     currency: string
     status: string
@@ -629,6 +631,10 @@ function openPrintView() {
                 <span class="text-body-1 opacity-70">المدفوع</span>
                 <span class="text-h6 font-weight-medium text-success text-no-wrap" dir="ltr">- {{ formatCurrency(invoice.paid, invoice.currency) }}</span>
               </div>
+              <div v-for="p in invoice.payments" :key="p.id" class="d-flex justify-space-between text-body-2 text-medium-emphasis mb-2">
+                <span><bdi>{{ p.number }}</bdi> · {{ paymentMethodLabel(p.payment_method) }}<template v-if="p.date"> · {{ formatDate(p.date) }}</template></span>
+                <span class="text-no-wrap">{{ formatCurrency(p.amount, invoice.currency) }}</span>
+              </div>
               <VDivider class="my-4 dashed-divider" />
             </template>
             <div class="d-flex flex-wrap ga-2 justify-space-between align-center">
@@ -741,7 +747,7 @@ function openPrintView() {
         <VCardText class="pt-0">
           <VFileInput
             v-model="attachmentForm.file"
-            label="اختر ملف (PDF أو صورة)"
+            label="اختر ملف (PDF أو صورة) *"
             accept=".pdf,image/*"
             prepend-icon=""
             prepend-inner-icon="tabler-upload"

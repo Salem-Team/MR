@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { formatDateTime } from '@/utils/date'
 import { Head, router } from '@inertiajs/vue3'
 import { computed } from 'vue'
 import { useTheme } from 'vuetify'
@@ -514,7 +515,7 @@ function visitAlertAction(url: string) {
               <strong class="text-warning">{{ formatCurrency(a.outstanding_payments || 0) }}</strong>
             </div>
             <p class="text-caption text-medium-emphasis mb-0">
-              آخر تحديث: {{ dashboard.generated_at ? new Date(dashboard.generated_at).toLocaleString('ar-SA') : '—' }}
+              آخر تحديث: {{ formatDateTime(dashboard.generated_at) }}
             </p>
           </VCardText>
         </VCard>

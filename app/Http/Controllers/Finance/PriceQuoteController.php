@@ -267,6 +267,8 @@ class PriceQuoteController extends Controller
                 'price_quote_id' => $priceQuote->id,
                 'party_type' => 'client',
                 'party_id' => $client->id,
+                // طريقة التسعير المسجلة للعميل؛ عرض تصميم 3D ليس عقد تنفيذ
+                'execution_type' => $priceQuote->offer ? null : (app(\App\Services\ClientWorkflowService::class)->meetingMeta($client)['cost_type'] ?? null),
                 'type' => 'service',
                 'value' => $priceQuote->total,
                 'currency' => $currency,

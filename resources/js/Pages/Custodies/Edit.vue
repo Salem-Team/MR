@@ -31,6 +31,7 @@ const props = defineProps<{
     cost_center_id: number | null
     purpose: string | null
     payment_method?: string | null
+    status: string
     notes: string | null
   }
   employees: Array<{ id: number; name: string; email: string }>
@@ -255,7 +256,7 @@ export default {
                         basic
                         v-model:bank-account-id="form.bank_account_id"
                         :bank-error-messages="form.errors.bank_account_id"
-                        label="طريقة الدفع"
+                        :label="custody.status === 'approved' ? 'طريقة الدفع *' : 'طريقة الدفع'"
                         clearable
                         :error-messages="form.errors.payment_method"
                       />

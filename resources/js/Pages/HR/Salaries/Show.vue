@@ -29,6 +29,9 @@ const props = defineProps<{
     updated_at: string
   }
   breakdown_details: any
+  pay_basis: string | null
+  changes: Array<{ id: number; by: string | null; at: string; reason: string | null; from: number | null; to: number | null }>
+  cost_split: { posted: boolean; basis: string | null; rows: Array<{ name: string | null; amount: number }> }
 }>()
 
 function formatCurrency(amount: number) {
@@ -91,7 +94,8 @@ function cancelSalary() {
 
 // Compute total additions for stats
 const totalAdditions = props.salary.bonuses + props.salary.overtime + (props.salary.breakdown?.filter(i => i.type === 'income').reduce((sum, i) => sum + i.value, 0) || 0)
-const totalDeductionsTotal = props.salary.deductions + (props.salary.breakdown?.filter(i => i.type === 'deduction').reduce((sum, i) => sum + i.value, 0) || 0)
+// salary.deductions إجمالي يشمل بنود الخصم فلا يُجمعان
+const totalDeductionsTotal = props.breakdown_details?._totals?.total_deductions ?? props.salary.deductions
 </script>
 
 <template>
@@ -107,17 +111,17 @@ const totalDeductionsTotal = props.salary.deductions + (props.salary.breakdown?.
             <div class="d-flex align-center gap-3 mb-2">
               <VAvatar size="48" class="glass-avatar">
                 <VImg v-if="salary.user.avatar_url" :src="salary.user.avatar_url" />
-                <span v-else class="text-h6 font-weight-bold text-white">{{ salary.user.name.charAt(0) }}</span>
+                <span v-else class="text-h6 font-weight-bold">{{ salary.user.name.charAt(0) }}</span>
               </VAvatar>
               <div>
-                <h1 class="text-h4 font-weight-bold text-white mb-0">
+                <h1 class="text-h4 font-weight-bold mb-0">
                   راتب {{ salary.user.name }}
                 </h1>
                 <div class="d-flex align-center gap-2 mt-1">
-                  <span class="text-body-2 text-white opacity-80">
+                  <span class="text-body-2 opacity-80">
                     {{ getMonthName(salary.month) }} {{ salary.year }}
                   </span>
-                  <span v-if="salary.user.employee_code" class="text-caption text-white opacity-60 font-family-monospace">
+                  <span v-if="salary.user.employee_code" class="text-caption opacity-60 font-family-monospace">
                     | {{ salary.user.employee_code }}
                   </span>
                 </div>
@@ -126,7 +130,7 @@ const totalDeductionsTotal = props.salary.deductions + (props.salary.breakdown?.
           </div>
 
           <div class="quick-access">
-            <div class="d-flex gap-2 align-center">
+            <div class="d-flex flex-wrap gap-2 align-center">
               <div class="status-badge-inline me-3">
                 <span class="pulse-dot-sm" :class="`bg-${getStatusColor(salary.status)}`" />
                 <span class="badge-text-sm" :class="`text-${getStatusColor(salary.status)}`">{{ salary.status_label }}</span>
@@ -210,7 +214,7 @@ const totalDeductionsTotal = props.salary.deductions + (props.salary.breakdown?.
     <VDialog v-model="cancelDialog" max-width="440">
       <VCard title="إلغاء الراتب">
         <VCardText>
-          <VTextarea v-model="cancelReason" label="سبب الإلغاء" rows="3" maxlength="500" />
+          <VTextarea v-model="cancelReason" label="سبب الإلغاء *" rows="3" maxlength="500" />
         </VCardText>
         <VCardActions class="justify-end">
           <VBtn variant="text" @click="cancelDialog = false">
@@ -257,7 +261,7 @@ const totalDeductionsTotal = props.salary.deductions + (props.salary.breakdown?.
               {{ formatCurrency(salary.base_salary) }}
             </h3>
             <p class="text-caption text-medium-emphasis mb-0">
-              الراتب الأساسي
+              {{ pay_basis ?? 'الراتب الأساسي' }}
             </p>
           </VCardText>
         </VCard>
@@ -403,6 +407,29 @@ const totalDeductionsTotal = props.salary.deductions + (props.salary.breakdown?.
             </VCardText>
           </VCard>
 
+          <VCard class="glass-morph" elevation="0">
+            <VCardText>
+              <span class="text-caption text-medium-emphasis d-block mb-2">
+                مراكز التكلفة {{ cost_split.posted ? '(حسب القيد)' : cost_split.basis === 'days' ? '(متوقع باليومية)' : '(متوقع حسب الساعات المعتمدة)' }}
+              </span>
+              <div v-for="(row, i) in cost_split.rows" :key="i" class="d-flex justify-space-between gap-2 mb-1">
+                <span :class="{ 'text-error': !row.name }">{{ row.name ?? 'بدون مركز تكلفة' }}</span>
+                <strong>{{ formatCurrency(row.amount) }}</strong>
+              </div>
+            </VCardText>
+          </VCard>
+
+          <VCard v-if="changes.length" class="glass-morph" elevation="0">
+            <VCardText>
+              <span class="text-caption text-medium-emphasis d-block mb-2">سجل تعديلات الراتب</span>
+              <div v-for="log in changes" :key="log.id" class="mb-3">
+                <div>الصافي من {{ formatCurrency(log.from ?? 0) }} إلى <strong>{{ formatCurrency(log.to ?? 0) }}</strong></div>
+                <div class="text-caption text-medium-emphasis">{{ log.by ?? 'النظام' }} · <bdi>{{ log.at }}</bdi></div>
+                <div v-if="log.reason" class="text-caption">{{ log.reason }}</div>
+              </div>
+            </VCardText>
+          </VCard>
+
           <!-- Notes Card -->
           <VCard v-if="salary.notes" class="glass-morph flex-grow-1" elevation="0">
             <VCardItem class="pb-2">
@@ -490,8 +517,8 @@ const totalDeductionsTotal = props.salary.deductions + (props.salary.breakdown?.
     }
 
     .glass-avatar {
-      border: 2px solid rgba(255, 255, 255, 0.2);
-      background: rgba(255, 255, 255, 0.1);
+      border: 2px solid rgba(var(--v-theme-on-surface), 0.2);
+      background: rgba(var(--v-theme-on-surface), 0.08);
     }
 
     .glass-btn-compact {
@@ -515,9 +542,9 @@ const totalDeductionsTotal = props.salary.deductions + (props.salary.breakdown?.
 
   // Cards & Glassmorphism
   .glass-morph {
-    background: rgba(30, 41, 59, 0.7) !important;
+    background: rgb(var(--v-theme-surface)) !important;
     backdrop-filter: blur(12px);
-    border: 1px solid rgba(255, 255, 255, 0.08) !important;
+    border: 1px solid rgba(var(--v-theme-on-surface), 0.08) !important;
     border-radius: 16px !important;
     transition: transform 0.2s ease, box-shadow 0.2s ease;
   }
@@ -526,7 +553,7 @@ const totalDeductionsTotal = props.salary.deductions + (props.salary.breakdown?.
     &:hover {
       transform: translateY(-4px);
       box-shadow: 0 12px 24px -10px rgba(0, 0, 0, 0.3);
-      background: rgba(30, 41, 59, 0.9) !important;
+      background: rgb(var(--v-theme-surface)) !important;
     }
 
     .kpi-icon-box {
@@ -554,7 +581,7 @@ const totalDeductionsTotal = props.salary.deductions + (props.salary.breakdown?.
   }
 
   .border-bottom-dashed {
-    border-bottom: 1px dashed rgba(255, 255, 255, 0.1);
+    border-bottom: 1px dashed rgba(var(--v-theme-on-surface), 0.15);
 
     &:last-child {
       border-bottom: none;

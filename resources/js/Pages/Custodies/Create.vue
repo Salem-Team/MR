@@ -304,7 +304,7 @@ export default {
                         basic
                         v-model:bank-account-id="form.bank_account_id"
                         :bank-error-messages="form.errors.bank_account_id"
-                        label="طريقة الدفع"
+                        :label="custodyActivatesImmediately ? 'طريقة الدفع *' : 'طريقة الدفع'"
                         clearable
                         :error-messages="form.errors.payment_method"
                       />

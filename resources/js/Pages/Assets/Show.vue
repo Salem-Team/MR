@@ -342,7 +342,7 @@ async function deleteAsset() {
                 <AppSelect
                   v-model="assignForm.user_id"
                   :items="userOptions"
-                  label="المستخدم"
+                  label="المستخدم *"
                   required
                   :error-messages="assignForm.errors.user_id"
                 />
@@ -436,7 +436,7 @@ async function deleteAsset() {
                 <AppSelect
                   v-model="transferForm.user_id"
                   :items="userOptions"
-                  label="المستخدم الجديد"
+                  label="المستخدم الجديد *"
                   required
                   :error-messages="transferForm.errors.user_id"
                 />

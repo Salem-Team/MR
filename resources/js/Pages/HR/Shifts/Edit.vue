@@ -119,7 +119,7 @@ function submit() {
                 <VCol cols="12" md="6">
                   <VTextField
                     v-model="form.name"
-                    :label="t('hr.shifts.nameLabel')"
+                    :label="`${t('hr.shifts.nameLabel')} *`"
                     variant="outlined"
                     density="comfortable"
                     required
@@ -141,7 +141,7 @@ function submit() {
                   <VSelect
                     v-model="form.shift_type"
                     :items="shiftTypeOptions"
-                    :label="t('hr.shifts.typeLabel')"
+                    :label="`${t('hr.shifts.typeLabel')} *`"
                     variant="outlined"
                     density="comfortable"
                     required
@@ -177,7 +177,7 @@ function submit() {
                   <AppDateTimePicker
                     v-model="form.start_time"
                     :config="{ enableTime: true, noCalendar: true }"
-                    :label="t('hr.shifts.startTime')"
+                    :label="`${t('hr.shifts.startTime')} *`"
                     variant="outlined"
                     density="comfortable"
                     required
@@ -189,7 +189,7 @@ function submit() {
                   <AppDateTimePicker
                     v-model="form.end_time"
                     :config="{ enableTime: true, noCalendar: true }"
-                    :label="t('hr.shifts.endTime')"
+                    :label="`${t('hr.shifts.endTime')} *`"
                     variant="outlined"
                     density="comfortable"
                     required

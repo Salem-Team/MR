@@ -233,7 +233,7 @@ class BudgetController extends Controller
         ]);
 
         // حقول لا تخص النوع تُفرَّغ حتى لا تضيّق الفعلي بالخطأ
-        $data['project_id'] = $type === 'stores' ? null : ($data['project_id'] ?? null);
+        $data['project_id'] = in_array($type, ['stores', 'training'], true) ? null : ($data['project_id'] ?? null);
         $data['account_id'] = in_array($type, ['project', 'expense'], true) ? ($data['account_id'] ?? null) : null;
         $data['quarter'] ??= null;
 

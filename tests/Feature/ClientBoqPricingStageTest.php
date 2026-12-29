@@ -52,12 +52,18 @@ class ClientBoqPricingStageTest extends TestCase
         $accountant = $this->userWithRole('accountant');
         $c = $this->clientAt('boq_pricing', $accountant);
         $this->actingAs($accountant, 'web');
+        $queue = $this->get(route('finance.workflow-queue'), ['X-Inertia' => 'true', 'X-Inertia-Version' => app(\App\Http\Middleware\HandleInertiaRequests::class)->version(request())])->assertOk()->json('props.clients');
+        $this->assertSame([[$c->id, 'التسعير']], array_map(fn ($r) => [$r['id'], $r['stage']], $queue));
         $complete = fn () => $this->postJson(route('clients.workflow.complete', $c), ['stage' => 'boq_pricing']);
         $boq = fn (float $price) => $this->put("/leads/{$c->id}/boq", ['status' => 'draft', 'admin_pct' => 0, 'vat_pct' => 0, 'items' => [
             ['group_no' => 1, 'group_name' => 'أعمال', 'description' => 'بند', 'unit' => 'م2', 'qty' => 2, 'unit_price' => $price],
         ]])->assertSessionHasNoErrors();
 
-        $this->get("/leads/{$c->id}/boq")->assertOk();
+        // كميات حصر المكتب الفني تصل للمحاسب بلا سعر، ولا تُحفظ بمجرد الفتح
+        $c->materials()->create(['tenant_id' => $this->tenant, 'name' => 'سيراميك', 'spec' => '60×60', 'quantity' => 12.5, 'unit' => 'م2', 'availability' => 'available']);
+        $items = $this->get("/leads/{$c->id}/boq", ['X-Inertia' => 'true', 'X-Inertia-Version' => app(\App\Http\Middleware\HandleInertiaRequests::class)->version(request())])->assertOk()->json('props.boq.items');
+        $this->assertEquals([['سيراميك 60×60', 'م2', 12.5, 0]], array_map(fn ($i) => [$i['description'], $i['unit'], $i['qty'], $i['unit_price']], $items));
+        $this->assertFalse($c->boq()->exists());
         $complete()->assertJsonValidationErrors('stage');
         $boq(0);
         $complete()->assertJsonValidationErrors('stage');
