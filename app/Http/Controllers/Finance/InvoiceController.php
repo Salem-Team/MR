@@ -13,6 +13,7 @@ use App\Models\Finance\InvoiceAttachment;
 use App\Services\NotificationService;
 use App\Support\Exports\StructuredListExportResponder;
 use App\Support\Pdf\PdfExportHelper;
+use App\Support\TaxInvoice;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
@@ -107,6 +108,7 @@ class InvoiceController extends Controller
             return [
                 'id' => $invoice->id,
                 'invoice_number' => $invoice->invoice_number,
+                'is_tax_invoice' => (bool) $invoice->is_tax_invoice,
                 'client_id' => $invoice->client_id,
                 'client_name' => $invoice->client_name,
                 'client_email' => $invoice->client_email,
@@ -144,7 +146,7 @@ class InvoiceController extends Controller
             abort(403, 'Unauthorized: Clients cannot create invoices.');
         }
         $this->authorize('finance.invoices.create');
-        $clients = Client::select('id', 'name', 'email', 'phone', 'address', 'sort_order')->registryOrdered()->get();
+        $clients = Client::select('id', 'name', 'email', 'phone', 'address', 'tax_number', 'sort_order')->registryOrdered()->get();
         $contracts = \App\Models\Contract::select('id', 'contract_number', 'subject', 'client_id', 'status')
             ->orderBy('contract_number')
             ->get();
@@ -159,6 +161,7 @@ class InvoiceController extends Controller
             'projects' => $projects,
             'preselected_client_id' => $preselectedClientId,
             'costCenters' => \App\Models\Finance\CostCenter::options(),
+            'tax_invoice' => $request->boolean('tax') ? TaxInvoice::formDefaults() : null,
         ]);
     }
 
@@ -171,7 +174,8 @@ class InvoiceController extends Controller
         $validated = $request->validated();
         $validated['created_by'] = auth()->id();
 
-        if (! empty($validated['client_id'])) {
+        // الفاتورة الضريبية تحمل الاسم والعنوان الرسميين كما كُتبا، لا بيانات ملف العميل
+        if (! empty($validated['client_id']) && ! $request->boolean('is_tax_invoice')) {
             $client = Client::find($validated['client_id']);
             if ($client) {
                 $validated['client_name'] = $client->name;
@@ -284,6 +288,10 @@ class InvoiceController extends Controller
                 'client_email' => $invoice->client_email,
                 'client_phone' => $invoice->client_phone,
                 'client_address' => $invoice->client_address,
+                'is_tax_invoice' => (bool) $invoice->is_tax_invoice,
+                'client_tax_number' => $invoice->client_tax_number,
+                'client_commercial_register' => $invoice->client_commercial_register,
+                'retention_percent' => (float) $invoice->retention_percent,
                 'contract_id' => $invoice->contract_id,
                 'contract_number' => $invoice->contract?->contract_number,
                 'contract_subject' => $invoice->contract?->subject,
@@ -295,6 +303,7 @@ class InvoiceController extends Controller
                 'subtotal' => (float) $invoice->subtotal,
                 'tax_rate' => (float) $invoice->tax_rate,
                 'tax_amount' => (float) $invoice->tax_amount,
+                'retention_amount' => (float) $invoice->retention_amount,
                 'total' => (float) $invoice->total,
                 ...$settlement,
                 'currency' => $invoice->currency,
@@ -412,7 +421,7 @@ class InvoiceController extends Controller
         }
         $this->authorize('finance.invoices.edit');
 
-        $clients = Client::select('id', 'name', 'email', 'company', 'phone', 'address', 'sort_order')->registryOrdered()->get();
+        $clients = Client::select('id', 'name', 'email', 'company', 'phone', 'address', 'tax_number', 'sort_order')->registryOrdered()->get();
         $contracts = \App\Models\Contract::select('id', 'contract_number', 'subject', 'client_id', 'status')
             ->orderBy('contract_number')
             ->get();
@@ -429,6 +438,10 @@ class InvoiceController extends Controller
                 'client_email' => $invoice->client_email,
                 'client_phone' => $invoice->client_phone,
                 'client_address' => $invoice->client_address,
+                'is_tax_invoice' => (bool) $invoice->is_tax_invoice,
+                'client_tax_number' => $invoice->client_tax_number,
+                'client_commercial_register' => $invoice->client_commercial_register,
+                'retention_percent' => (float) $invoice->retention_percent,
                 'contract_id' => $invoice->contract_id,
                 'project_id' => $invoice->project_id,
                 'items' => $invoice->items ?? [],
@@ -456,8 +469,11 @@ class InvoiceController extends Controller
         $this->authorize('finance.invoices.edit');
 
         $validated = $request->validated();
+        if ($invoice->is_tax_invoice && $invoice->status !== 'draft') {
+            $validated = \Illuminate\Support\Arr::only($validated, ['status', 'due_date', 'description', 'notes']);
+        }
 
-        if (! empty($validated['client_id'])) {
+        if (! empty($validated['client_id']) && ! $invoice->is_tax_invoice) {
             $client = Client::find($validated['client_id']);
             if ($client) {
                 $validated['client_name'] = $client->name;
@@ -468,7 +484,7 @@ class InvoiceController extends Controller
         }
 
         // Get current fiscal period
-        $fiscalPeriod = \App\Models\Finance\FiscalPeriod::getPeriodForDate($validated['invoice_date'] ?? now());
+        $fiscalPeriod = \App\Models\Finance\FiscalPeriod::getPeriodForDate($validated['invoice_date'] ?? $invoice->invoice_date ?? now());
         if ($fiscalPeriod) {
             $validated['fiscal_period_id'] = $fiscalPeriod->id;
         }
@@ -584,6 +600,14 @@ class InvoiceController extends Controller
     public function export(Request $request, Invoice $invoice)
     {
         $this->authorize('finance.invoices.view');
+
+        if ($invoice->is_tax_invoice) {
+            $data = TaxInvoice::printData($invoice);
+
+            return strtolower((string) $request->query('format', 'pdf')) === 'print'
+                ? response()->view('exports.tax-invoice', $data + ['autoprint' => $request->boolean('autoprint')])
+                : PdfExportHelper::downloadPrintQualityPdf('exports.tax-invoice', $data, 'exports.tax-invoice', 'tax_invoice_'.$invoice->invoice_number.'.pdf');
+        }
 
         $invoice->load(['client', 'project', 'contract']);
 

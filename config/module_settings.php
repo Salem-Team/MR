@@ -48,6 +48,7 @@ return [
         'icon' => 'tabler-briefcase',
         'links' => [
             ['group' => 'التشغيل', 'title' => 'فورم المشروع', 'description' => 'خطوات الفورم وحقوله وأنواعها والإجباري منها', 'icon' => 'tabler-forms', 'href' => '/system/settings/project-form', 'can' => ['settings.system.view']],
+            ['group' => 'التشغيل', 'title' => 'مراحل المشروع', 'description' => 'أسماء المراحل وترتيبها والظاهر منها، وإضافة مراحل جديدة', 'icon' => 'tabler-route', 'href' => '/system/settings/project-stages', 'can' => ['settings.system.view']],
         ],
         'fields' => [
             ['key' => 'projects.project_prefix', 'label' => 'بادئة كود المشروع', 'help' => 'تُضاف قبل رقم المشروع.', 'type' => 'string', 'default' => 'PRJ-'],
@@ -114,6 +115,26 @@ return [
             ['key' => 'accounting.payment_prefix', 'label' => 'بادئة المدفوعات', 'help' => 'تُضاف قبل رقم الدفعة.', 'type' => 'string', 'default' => 'PAY-'],
             ['key' => 'accounting.decimal_places', 'label' => 'عدد الخانات العشرية', 'help' => 'دقة عرض المبالغ.', 'type' => 'int', 'default' => 2, 'min' => 0, 'max' => 4],
             ['key' => 'accounting.fiscal_year_start_month', 'label' => 'شهر بداية السنة المالية', 'help' => 'الشهر الذي تبدأ فيه السنة المالية.', 'type' => 'select', 'default' => 1, 'options' => $months],
+        ],
+    ],
+    'tax_invoice' => [
+        'parent' => 'accounting',
+        'group' => 'المستندات',
+        'title' => 'الفاتورة الضريبية',
+        'subtitle' => 'بيانات المنشأة والشعار والترقيم ونسبة الضريبة وضمان الأعمال',
+        'icon' => 'tabler-receipt-tax',
+        'fields' => [
+            ['key' => 'tax_invoice.seller_name', 'label' => 'اسم المنشأة', 'help' => 'يظهر في رأس الفاتورة وفي رمز QR.', 'type' => 'text', 'default' => ''],
+            ['key' => 'tax_invoice.vat_number', 'label' => 'الرقم الضريبي', 'help' => '15 رقماً يبدأ بـ 3 وينتهي بـ 3.', 'type' => 'text', 'default' => '', 'pattern' => '/^3\d{13}3$/'],
+            ['key' => 'tax_invoice.commercial_register', 'label' => 'السجل التجاري', 'help' => '', 'type' => 'text', 'default' => '', 'nullable' => true],
+            ['key' => 'tax_invoice.phone', 'label' => 'الهاتف', 'help' => '', 'type' => 'text', 'default' => '', 'nullable' => true],
+            ['key' => 'tax_invoice.address', 'label' => 'العنوان', 'help' => 'كل سطر يظهر في سطر مستقل.', 'type' => 'textarea', 'default' => '', 'nullable' => true],
+            ['key' => 'tax_invoice.logo', 'label' => 'شعار الفاتورة', 'help' => 'PNG أو JPG حتى 2 ميجا. بدونه يظهر شعار النظام.', 'type' => 'image', 'default' => null],
+            ['key' => 'tax_invoice.prefix', 'label' => 'بادئة الرقم', 'help' => 'اختياري. فارغ = 00035', 'type' => 'text', 'default' => '', 'nullable' => true],
+            ['key' => 'tax_invoice.start_number', 'label' => 'بداية الترقيم', 'help' => 'لتكملة تسلسل سابق، اكتب الرقم التالي لآخر فاتورة.', 'type' => 'int', 'default' => 1, 'min' => 1, 'max' => 99999999],
+            ['key' => 'tax_invoice.vat_rate', 'label' => 'نسبة الضريبة %', 'help' => 'تُعبّأ في كل فاتورة ضريبية جديدة.', 'type' => 'decimal', 'default' => 15, 'min' => 0, 'max' => 100],
+            ['key' => 'tax_invoice.retention_percent', 'label' => 'نسبة خصم ضمان الأعمال %', 'help' => 'تُعبّأ في كل فاتورة جديدة وتُعدَّل لكل فاتورة. 0 = بدون.', 'type' => 'decimal', 'default' => 0, 'min' => 0, 'max' => 100],
+            ['key' => 'tax_invoice.currency', 'label' => 'العملة', 'help' => '', 'type' => 'select', 'default' => 'SAR', 'options' => array_diff_key($currencies, ['AED' => 1])],
         ],
     ],
     'estimation' => [

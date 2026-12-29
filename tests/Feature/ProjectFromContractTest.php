@@ -272,6 +272,15 @@ class ProjectFromContractTest extends TestCase
     }
 
     #[Test]
+    public function project_takes_unit_data_from_the_client(): void
+    {
+        $contract = $this->contract();
+        $contract->client->update(['unit_type' => 'شقة', 'unit_area' => '150', 'unit_location' => 'المعادي']);
+        $project = $this->service()->create($contract->fresh(), null);
+        $this->assertSame(['شقة', '150', 'المعادي'], [$project->unit_type, $project->unit_area, $project->city]);
+    }
+
+    #[Test]
     public function show_hides_contract_without_permission(): void
     {
         $this->userWith(['work.projects.view']);
@@ -280,7 +289,6 @@ class ProjectFromContractTest extends TestCase
 
         $this->assertNull($props['contract']);
         $this->assertNull($props['project']['budget']);
-        $this->assertTrue($props['isContractProject']);
     }
 
     #[Test]

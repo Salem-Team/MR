@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Models\Client;
 use App\Models\ClientAssignment;
+use App\Models\ClientMaterial;
 use App\Models\Permission;
 use App\Models\Role;
 use App\Models\Tenant;
@@ -59,18 +60,31 @@ class TechnicalOfficePermissionsTest extends TestCase
             $this->get($url)->assertForbidden();
         }
         foreach (['/technical-office', '/technical-office/import', '/technical-office/shortages', '/technical-office/shortages/import', "/technical-office/{$c->id}/materials",
-            "/technical-office/{$c->id}/supply-order", "/technical-office/{$c->id}/complete", "/leads/{$c->id}/workflow/complete"] as $url) {
+            "/technical-office/{$c->id}/supply-order", "/technical-office/{$c->id}/complete"] as $url) {
             $this->post($url, ['stage' => 'materials'])->assertForbidden();
         }
     }
 
+    /** منذ 1.8.13: المسندة إليه المرحلة ينهيها لهذا العميل فقط، ولو بلا صلاحية الاعتماد. */
     #[Test]
-    public function completing_without_stage_still_requires_complete_permission_on_materials_stage(): void
+    public function materials_stage_is_completed_from_the_journey_by_its_assignee_only(): void
     {
         $u = $this->userWith(['workflow.materials.view', 'clients.view']);
         $c = $this->client($u);
+        $other = $this->client(User::factory()->create(['role' => 'technical_office', 'status' => 'active', 'tenant_id' => $c->tenant_id]));
+        foreach ([$c, $other] as $client) {
+            ClientMaterial::create(['tenant_id' => $client->tenant_id, 'client_id' => $client->id, 'name' => 'أسمنت', 'unit' => 'شيكارة', 'quantity' => 1, 'availability' => 'available']);
+        }
+        $this->assertTrue($u->can('view', $other)); // الرفض من فحص المرحلة لا من رؤية العميل
 
-        $this->actingAs($u, 'web')->post("/leads/{$c->id}/workflow/complete")->assertForbidden();
+        $this->actingAs($u, 'web');
+        foreach ([[], ['stage' => 'materials']] as $data) {
+            $this->post("/leads/{$other->id}/workflow/complete", $data)->assertForbidden();
+        }
+        $this->assertNull(ClientAssignment::where('client_id', $other->id)->where('stage', 'materials')->value('completed_at'));
+
+        $this->post("/leads/{$c->id}/workflow/complete")->assertRedirect()->assertSessionHasNoErrors();
+        $this->assertNotNull(ClientAssignment::where('client_id', $c->id)->where('stage', 'materials')->value('completed_at'));
     }
 
     #[Test]

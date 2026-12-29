@@ -306,6 +306,15 @@ const filterChips = computed(() => [
         >
           إنشاء فاتورة
         </VBtn>
+        <VBtn
+          v-if="canCreate"
+          color="primary"
+          variant="tonal"
+          prepend-icon="tabler-receipt-tax"
+          @click="router.visit('/finance/invoices/create?tax=1')"
+        >
+          فاتورة ضريبية
+        </VBtn>
       </template>
     </AppPageHeader>
 
@@ -534,6 +543,9 @@ const filterChips = computed(() => [
               >
                 {{ item.invoice_number }}
               </Link>
+              <VChip v-if="item.is_tax_invoice" size="x-small" color="primary" variant="tonal" class="ms-2">
+                ضريبية
+              </VChip>
             </div>
           </template>
 

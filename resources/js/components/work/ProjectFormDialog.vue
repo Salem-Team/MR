@@ -5,6 +5,8 @@ import FormWizard from '@/components/FormWizard.vue'
 import { customInitial } from '@/utils/clientForm'
 import type { ClientForm, ClientFormField } from '@/utils/clientForm'
 
+type SiteField = 'unit_type' | 'unit_area' | 'city' | 'site_address'
+
 const props = defineProps<{
   /** الخطوات والحقول من إعدادات المشاريع */
   definition: ClientForm
@@ -15,6 +17,9 @@ const props = defineProps<{
   team_member_ids?: number[]
   preselected_client_id?: number | null
   default_project_name?: string | null
+  unit_types?: string[]
+  /** بيانات الوحدة والموقع المسجلة عند كل عميل */
+  client_sites?: Record<number, Partial<Record<SiteField, string>>>
 }>()
 
 const project = props.project
@@ -34,9 +39,13 @@ const form = useForm({
   description: project?.description ?? '',
   government_entity: project?.government_entity ?? '',
   city: project?.city ?? '',
+  work_type: project?.work_type ?? '',
+  unit_type: project?.unit_type ?? '',
+  unit_area: project?.unit_area ?? '',
+  site_address: project?.site_address ?? '',
   client_id: (project ? project.client_id : props.preselected_client_id) ?? null as number | null,
   status: project?.status ?? 'planning',
-  start_date: project?.start_date ?? '',
+  start_date: project ? project.start_date ?? '' : new Date().toLocaleDateString('en-CA'),
   end_date: project?.end_date ?? '',
   budget: {
     fees: project?.budget?.fees ?? null as number | null,
@@ -55,6 +64,15 @@ const form = useForm({
 watch(() => [form.budget.fees, form.budget.honorarium], ([fees, honorarium]) => {
   form.budget.total = (Number(fees) || 0) + (Number(honorarium) || 0)
 })
+
+/** عند اختيار العميل تُملأ بيانات الموقع من سجله، ولا يُستبدل ما كتبه المستخدم */
+watch(() => form.client_id, (id, old) => {
+  for (const key of ['unit_type', 'unit_area', 'city', 'site_address'] as SiteField[]) {
+    const filled = old ? props.client_sites?.[old]?.[key] : undefined
+    if (!project && (!form[key] || form[key] === filled))
+      form[key] = (id && props.client_sites?.[id]?.[key]) || ''
+  }
+}, { immediate: true })
 
 watch(() => form.project_manager_id, (id) => {
   if (id && !form.team_members.includes(Number(id)))
@@ -81,9 +99,19 @@ const statusOptions = [
 const errors = computed(() => form.errors as Record<string, string>)
 const attachmentError = computed(() => Object.entries(errors.value).find(([k]) => k.startsWith('attachments'))?.[1])
 
-const itemsOf = (f: ClientFormField) => f.key === 'status' ? statusOptions : [...new Set([...f.options, project?.custom_fields?.[f.key]].filter(Boolean))].map(v => ({ title: v, value: v }))
-/** الإجمالي يظهر بعد آخر حقل مبلغ */
-const lastMoney = props.definition.fields.filter(f => f.type === 'money' && f.visible).at(-1)?.key
+function itemsOf(f: ClientFormField): any[] {
+  if (f.key === 'status')
+    return statusOptions
+  const options = f.key === 'unit_type' ? props.unit_types ?? [] : f.options
+  // القيمة المحفوظة تبقى مختارة ولو حُذفت من القائمة
+  const names = [...new Set([...options, f.custom ? project?.custom_fields?.[f.key] : project?.[f.key]].filter(Boolean))]
+
+  // combobox يحفظ النص نفسه
+  return f.type === 'combobox' ? names : names.map(v => ({ title: v, value: v }))
+}
+const money = props.definition.fields.filter(f => f.type === 'money' && f.visible).map(f => f.key)
+/** الإجمالي بعد آخر حقل مبلغ، ولا لزوم له مع مبلغ واحد */
+const totalAfter = money.length > 1 ? money.at(-1) : undefined
 
 function reviewRows(f: ClientFormField): Array<[string, unknown]> | undefined {
   const names = (ids: unknown[]) => ids.map(id => userItems.value.find(u => u.value === id)?.title).join('، ')
@@ -95,10 +123,20 @@ function reviewRows(f: ClientFormField): Array<[string, unknown]> | undefined {
   }
 }
 
+/** التعديل من القائمة يرجع لها بنفس الفلاتر */
+function updateUrl() {
+  const query = new URLSearchParams(window.location.search)
+
+  query.delete('edit')
+  query.set('stay', '1')
+
+  return `/projects/${project!.id}${window.location.pathname === '/projects' ? `?${query}` : ''}`
+}
+
 function submit(onError: (errors: Record<string, string>) => void) {
   form
     .transform(data => project ? { ...data, _method: 'PUT' } : data)
-    .post(project ? `/projects/${project.id}` : '/projects', { forceFormData: true, preserveScroll: true, onError })
+    .post(project ? updateUrl() : '/projects', { forceFormData: true, preserveScroll: true, onError })
 }
 </script>
 
@@ -112,6 +150,7 @@ function submit(onError: (errors: Record<string, string>) => void) {
     :submit-label="project ? 'حفظ التغييرات' : 'حفظ المشروع'"
     :items="itemsOf"
     :rows="reviewRows"
+    quick-save
     @close="close"
     @submit="submit"
   >
@@ -129,8 +168,13 @@ function submit(onError: (errors: Record<string, string>) => void) {
       <VCol cols="12" :md="f.half ? 6 : 12">
         <AppTextField v-model.number="form.budget[f.key === 'budget.fees' ? 'fees' : 'honorarium']" :label="label" type="number" :error-messages="error" />
       </VCol>
-      <VCol v-if="f.key === lastMoney" cols="12" :md="f.half ? 6 : 12">
+      <VCol v-if="f.key === totalAfter" cols="12" :md="f.half ? 6 : 12">
         <AppTextField :model-value="form.budget.total" label="الإجمالي" type="number" readonly :error-messages="errors['budget.total']" />
+      </VCol>
+      <VCol v-if="f.key === money[0] && !project && form.client_id && form.budget.total" cols="12">
+        <VAlert type="info" variant="tonal" density="compact">
+          عند الحفظ تُصدر فاتورة للعميل بإجمالي {{ form.budget.total }} {{ form.currency }}، إلا إذا كان له عقد بجدول دفعات.
+        </VAlert>
       </VCol>
     </template>
     <template #employee="{ f, label, error }">

@@ -68,7 +68,7 @@ class CrmClientFormController extends Controller
             'fields.*.half' => ['required', 'boolean'],
             'fields.*.options' => ['present', 'array', 'max:100', function ($attribute, $value, $fail) use ($request, $class) {
                 $field = $request->input(str_replace('.options', '', $attribute));
-                if (! isset($class::FIELDS[$field['key'] ?? '']) && ($field['type'] ?? '') === 'select' && ! $value) {
+                if ((! isset($class::FIELDS[$field['key'] ?? '']) || isset($class::FIELDS[$field['key']]['options'])) && ($field['type'] ?? '') === 'select' && ! $value) {
                     $fail('أضف اختياراً واحداً على الأقل للقائمة');
                 }
             }],

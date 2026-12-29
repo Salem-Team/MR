@@ -10,6 +10,7 @@ use App\Models\Finance\Invoice;
 use App\Models\Project;
 use App\Services\NotificationService;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Validation\ValidationException;
 
 /**
  * When a project is created with billable budget lines, creates a linked client invoice (رسوم / أتعاب).
@@ -76,6 +77,11 @@ class ProjectInitialInvoiceService
 
         $invoiceDate = now();
         $fiscalPeriod = FiscalPeriod::getPeriodForDate($invoiceDate);
+        try {
+            FiscalPeriod::assertOpenFor($invoiceDate, 'budget.total', $fiscalPeriod);
+        } catch (ValidationException $e) {
+            throw ValidationException::withMessages(['budget.total' => 'الرسوم والأتعاب تُصدر فاتورة للعميل عند الحفظ. '.$e->getMessage().'. افتح فترة محاسبية من المالية، أو اكتب المبالغ صفراً.']);
+        }
 
         $invoice = new Invoice([
             'client_id' => $client->id,

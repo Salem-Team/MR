@@ -23,6 +23,10 @@ class Project extends Model
         'description',
         'government_entity',
         'city',
+        'work_type',
+        'unit_type',
+        'unit_area',
+        'site_address',
         'client_id',
         'branch_id',
         'status',
@@ -52,6 +56,7 @@ class Project extends Model
         'progress' => 'integer',
         'hide_progress_from_client' => 'boolean',
         'custom_fields' => 'array',
+        'stage_states' => 'array',
     ];
 
     /** الحقول الإضافية معلومات داخلية: لا تصل حساب العميل. */
@@ -91,6 +96,17 @@ class Project extends Model
                 );
             }
         });
+    }
+
+    /** بيانات الموقع والوحدة المسجلة عند العميل، لملء المشروع منها. @return array<string, string> */
+    public static function siteOf(?Client $client): array
+    {
+        return array_filter([
+            'unit_type' => $client?->unit_type,
+            'unit_area' => $client?->unit_area,
+            'city' => $client?->unit_location,
+            'site_address' => $client?->visit_location,
+        ], fn ($v) => filled($v));
     }
 
     /**
@@ -319,13 +335,13 @@ class Project extends Model
         $totalTasks = $this->tasks()->where('status', '!=', 'cancelled')->count();
         $completedTasks = $this->tasks()->where('status', 'completed')->count();
 
-        // الإقفال قرار تسليم يدوي: اكتمال المهام لا يغيّر الحالة
-        if ($totalTasks > 0 && $completedTasks === $totalTasks) {
+        // الإقفال قرار تسليم يدوي: اكتمال المهام (أو عدم وجودها) لا يغيّر الحالة
+        if ($completedTasks === $totalTasks) {
             return;
         }
 
         // If project is completed but has pending tasks, revert it to in_progress
-        if ($this->status === 'completed' && ($totalTasks === 0 || $completedTasks !== $totalTasks)) {
+        if ($this->status === 'completed') {
             $this->updateQuietly(['status' => 'in_progress']);
         }
     }
@@ -353,7 +369,14 @@ class Project extends Model
 
     public function scopeByStatus($query, $status)
     {
-        return $query->where('status', $status);
+        return $status === 'late' ? $query->late() : $query->where('projects.status', $status);
+    }
+
+    /** تجاوز تاريخ الانتهاء ولم يُغلق. */
+    public function scopeLate($query)
+    {
+        return $query->whereNotIn('projects.status', ['completed', 'cancelled'])
+            ->whereDate('projects.end_date', '<', now()->toDateString());
     }
 
     public function shouldHideProgressFromClient(): bool

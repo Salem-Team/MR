@@ -5,7 +5,6 @@ namespace App\Services\Work;
 use App\Models\ClientActivity;
 use App\Models\Contract;
 use App\Models\Project;
-use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
@@ -35,6 +34,7 @@ class ProjectFromContractService
 
             $branchId = \App\Models\Client::branchIdForClient((int) $locked->client_id);
             $project = Project::create([
+                ...Project::siteOf($locked->client),
                 'tenant_id' => $locked->tenant_id,
                 'code' => Project::allocateNextCode((int) date('Y'), $branchId),
                 'name' => mb_substr((string) ($locked->title ?: $locked->subject), 0, 255),
@@ -68,7 +68,6 @@ class ProjectFromContractService
 
         $contract->setAttribute('project_id', $project->id);
         $contract->syncOriginalAttribute('project_id');
-        Cache::forget('projects_index_stats_'.$actorId);
 
         return $project;
     }

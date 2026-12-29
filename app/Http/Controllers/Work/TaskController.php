@@ -885,8 +885,9 @@ class TaskController extends Controller
             );
         }
 
-        // الحذف من صفحات «إدارة المشاريع» يرجّع لنفس الصفحة
-        $redirect = ProjectManagementController::isPmPage(url()->previous()) ? back() : redirect()->route('work.tasks.index');
+        // الحذف من صفحات «إدارة المشاريع» أو صفحة المشروع يرجّع لنفس الصفحة
+        $previous = url()->previous();
+        $redirect = ProjectManagementController::isPmPage($previous) || preg_match('#/projects/\d+(\?|$)#', $previous) ? back() : redirect()->route('work.tasks.index');
 
         return $redirect->with('success', 'تم حذف المهمة بنجاح');
     }

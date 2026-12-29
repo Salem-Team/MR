@@ -550,11 +550,13 @@ class StructuredListExportService
             $query->where(function ($q) use ($search) {
                 $q->where('name', 'like', "%{$search}%")
                     ->orWhere('code', 'like', "%{$search}%")
+                    ->orWhere('government_entity', 'like', "%{$search}%")
+                    ->orWhere('city', 'like', "%{$search}%")
                     ->orWhereHas('client', fn ($q2) => $q2->where('name', 'like', "%{$search}%")->orWhere('company', 'like', "%{$search}%"));
             });
         }
         if (! empty($this->params['status'])) {
-            $query->where('status', $this->params['status']);
+            $query->byStatus($this->params['status']);
         }
         if (! empty($this->params['government_entity'])) {
             $ge = trim((string) $this->params['government_entity']);
@@ -575,7 +577,7 @@ class StructuredListExportService
         $sortField = $this->params['sort_by'] ?? 'created_at';
         $sortDirection = strtolower((string) ($this->params['sort_direction'] ?? 'desc'));
         $sortDirection = in_array($sortDirection, ['asc', 'desc'], true) ? $sortDirection : 'desc';
-        $sortable = ['code' => 'code', 'name' => 'name', 'status' => 'status', 'start_date' => 'start_date', 'end_date' => 'end_date', 'created_at' => 'created_at'];
+        $sortable = ['code' => 'code', 'name' => 'name', 'status' => 'status', 'start_date' => 'start_date', 'end_date' => 'end_date', 'dates' => 'start_date', 'created_at' => 'created_at'];
         if (array_key_exists($sortField, $sortable)) {
             $query->orderBy($sortable[$sortField], $sortDirection);
         } else {

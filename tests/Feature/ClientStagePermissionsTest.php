@@ -53,10 +53,13 @@ class ClientStagePermissionsTest extends TestCase
     public function recording_the_visit_fee_needs_the_visit_act_permission(): void
     {
         $engineer = $this->user('site_engineer');
-        $c = $this->visitClient($engineer);
+        $c = $this->visitClient($this->user('site_engineer'));
+        // المسند إليه المرحلة مستثنى منذ 1.8.13؛ مرحلة سابقة منتهية تكفي للرؤية لا للتنفيذ
+        ClientAssignment::create(['tenant_id' => $c->tenant_id, 'client_id' => $c->id, 'stage' => 'booking', 'user_id' => $engineer->id, 'assigned_at' => now(), 'completed_at' => now()]);
 
         $this->revoke(Role::where('slug', 'site_engineer')->first(), 'clients.stage.visit.act');
         $engineer->clearPermissionSlugsCache();
+        $this->assertTrue($engineer->can('view', $c));
         $this->actingAs($engineer)->post("/leads/{$c->id}/workflow/visit-fee", ['amount' => 100])->assertForbidden();
 
         $granted = $this->user('site_engineer');

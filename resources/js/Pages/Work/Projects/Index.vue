@@ -5,10 +5,10 @@ import PmTabs from '@/components/work/PmTabs.vue'
 import ProjectFormDialog from '@/components/work/ProjectFormDialog.vue'
 import TechnicalOfficeImportButton from '@/components/TechnicalOfficeImportButton.vue'
 import { usePmSelection } from '@/components/work/usePmList'
-import { PROJECT_STATUS, openRow } from '@/components/work/projectStatus'
+import { PROJECT_STATUS, isLate, openRow } from '@/components/work/projectStatus'
 import { useBreakpoints, useDebounceFn } from '@vueuse/core'
 import { computed, ref, watch } from 'vue'
-import { Head, Link, router } from '@inertiajs/vue3'
+import { Head, Link, router, usePage } from '@inertiajs/vue3'
 import PmNameCell from '@/components/work/PmNameCell.vue'
 import { formatDate } from '@/utils/date'
 import { formatMoney } from '@/components/finance/overviewFormat'
@@ -106,6 +106,18 @@ const headers = computed(() => [
   ...costColumns.value.map(c => ({ ...c, sortable: false })),
   { title: 'الإجراءات', key: 'actions', sortable: false },
 ])
+
+// «رجوع للقائمة» من صفحة المشروع يعيد نفس الفلاتر والصفحة
+const inertiaPage = usePage()
+watch(() => inertiaPage.url, (value) => {
+  const url = new URL(value, window.location.origin)
+
+  if (url.pathname !== '/projects')
+    return
+  for (const key of ['create', 'edit', 'client_id'])
+    url.searchParams.delete(key)
+  sessionStorage.setItem('projects:list', url.pathname + url.search)
+}, { immediate: true })
 
 const search = ref(props.filters?.search || '')
 const selectedStatus = ref(props.filters?.status || '')
@@ -229,6 +241,7 @@ const statusOptions = [
   { title: 'متوقف', value: 'on_hold' },
   { title: 'مكتمل', value: 'completed' },
   { title: 'ملغي', value: 'cancelled' },
+  { title: 'متأخر', value: 'late' },
 ]
 
 function applyFilters() {
@@ -327,12 +340,12 @@ function exportProjects(format: ListExportFormat) {
 }
 
 const kpiStats = computed(() => [
-  { key: 'total', title: 'إجمالي المشاريع', value: props.stats?.total ?? 0, icon: 'tabler-briefcase' },
-  { key: 'active', title: 'قيد التنفيذ', value: props.stats?.in_progress ?? 0, icon: 'tabler-play' },
-  { key: 'completed', title: 'مكتملة', value: props.stats?.completed ?? 0, icon: 'tabler-check' },
-  { key: 'planning', title: 'قيد التخطيط', value: props.stats?.planning ?? 0, icon: 'tabler-calendar-event' },
-  { key: 'hold', title: 'متوقف', value: props.stats?.on_hold ?? 0, icon: 'tabler-pause' },
-  { key: 'cancelled', title: 'ملغي', value: props.stats?.cancelled ?? 0, icon: 'tabler-x' },
+  { key: 'total', status: '', title: 'إجمالي المشاريع', value: props.stats?.total ?? 0 },
+  { key: 'active', status: 'in_progress', title: 'قيد التنفيذ', value: props.stats?.in_progress ?? 0 },
+  { key: 'completed', status: 'completed', title: 'مكتملة', value: props.stats?.completed ?? 0 },
+  { key: 'planning', status: 'planning', title: 'قيد التخطيط', value: props.stats?.planning ?? 0 },
+  { key: 'hold', status: 'on_hold', title: 'متوقف', value: props.stats?.on_hold ?? 0 },
+  { key: 'cancelled', status: 'cancelled', title: 'ملغي', value: props.stats?.cancelled ?? 0 },
 ])
 
 const filterChips = computed(() => [
@@ -355,7 +368,7 @@ const filterChips = computed(() => [
     >
       <template #actions>
         <div class="d-flex flex-wrap gap-2">
-          <VMenu>
+          <VMenu v-if="canExport">
             <template #activator="{ props: menuProps }">
               <VBtn
                 v-bind="menuProps"
@@ -410,19 +423,20 @@ const filterChips = computed(() => [
 
     <ProjectFormDialog v-if="project_form" :key="project_form.project?.id ?? 'new'" v-bind="project_form" />
 
-    <!-- إحصائيات: متجاوبة من 1300px للموبايل -->
-    <VRow class="stats-row mb-4 mb-md-6">
-      <VCol v-for="stat in kpiStats" :key="stat.key" cols="6" sm="4" md="4" lg="4" xl="2">
+    <!-- إحصائيات مضغوطة: الضغط على البطاقة يفلتر الجدول بحالتها -->
+    <VRow class="stats-row mb-4" dense>
+      <VCol v-for="stat in kpiStats" :key="stat.key" cols="4" lg="2">
         <VCard
-          class="project-stat-card h-100"
-          :class="`project-stat-card--${stat.key}`"
+          tag="button"
+          type="button"
+          class="project-stat-card h-100 w-100"
+          :class="[`project-stat-card--${stat.key}`, { 'project-stat-card--on': stat.status && selectedStatus === stat.status }]"
+          :aria-pressed="selectedStatus === stat.status"
           variant="flat"
           elevation="0"
+          @click="selectedStatus = stat.status"
         >
-          <VCardText class="pa-3 pa-sm-4 text-center project-stat-card__body">
-            <div class="stat-icon-box mb-2 mx-auto">
-              <VIcon :icon="stat.icon" size="22" />
-            </div>
+          <VCardText class="pa-2 pa-sm-3 text-center project-stat-card__body">
             <p class="stat-title text-caption mb-1 font-weight-medium">
               {{ stat.title }}
             </p>
@@ -514,6 +528,7 @@ const filterChips = computed(() => [
             clearable
             prepend-inner-icon="tabler-building"
             placeholder="تصفية حسب الجهة…"
+            persistent-placeholder
             class="projects-entity-combobox"
           />
         </div>
@@ -527,6 +542,7 @@ const filterChips = computed(() => [
             clearable
             prepend-inner-icon="tabler-map-pin"
             placeholder="تصفية حسب المدينة…"
+            persistent-placeholder
             class="projects-entity-combobox"
           />
         </div>
@@ -561,7 +577,7 @@ const filterChips = computed(() => [
               role="listitem"
             >
               <VCardText class="pa-4">
-                <div class="d-flex justify-space-between align-start gap-2 mb-2">
+                <div class="d-flex flex-wrap align-center gap-2 mb-2">
                   <div class="d-flex align-center gap-1">
                     <VCheckboxBtn v-if="canExport" :model-value="selectedIds.includes(getProject(row).id)" :aria-label="`تحديد ${getProject(row).name}`" @update:model-value="selection.toggle(getProject(row).id)" />
                     <span class="project-code-badge">{{ getProject(row).code }}</span>
@@ -573,6 +589,9 @@ const filterChips = computed(() => [
                     class="font-weight-bold flex-shrink-0"
                   >
                     {{ getStatusLabel(getProject(row).status) }}
+                  </VChip>
+                  <VChip v-if="isLate(getProject(row))" color="error" size="small" variant="tonal" prepend-icon="tabler-alert-triangle">
+                    متأخر
                   </VChip>
                 </div>
                 <Link
@@ -595,7 +614,7 @@ const filterChips = computed(() => [
                   />
                 </div>
                 <div class="mt-3">
-                  <div class="d-flex justify-space-between align-center mb-1">
+                  <div class="project-mobile-progress">
                     <span class="text-caption text-medium-emphasis">نسبة الإنجاز</span>
                     <span class="text-caption font-weight-bold">{{ displayProgress(getProject(row)) }}%</span>
                   </div>
@@ -609,7 +628,7 @@ const filterChips = computed(() => [
                 </div>
                 <div class="dates-cell d-flex flex-column gap-1 mt-3">
                   <div class="d-flex align-center gap-1">
-                    <VIcon icon="tabler-calendar-play" size="14" class="opacity-50 flex-shrink-0" />
+                    <VIcon icon="tabler-calendar-event" size="14" class="opacity-50 flex-shrink-0" />
                     <span class="text-caption">{{ formatDate(getProject(row).start_date) }}</span>
                   </div>
                   <div v-if="getProject(row).end_date" class="d-flex align-center gap-1">
@@ -759,6 +778,9 @@ const filterChips = computed(() => [
               >
                 {{ getStatusLabel(getProject(row).status) }}
               </VChip>
+              <VChip v-if="isLate(getProject(row))" color="error" size="small" variant="tonal" prepend-icon="tabler-alert-triangle" class="ms-1">
+                متأخر
+              </VChip>
             </template>
 
             <!-- Progress Column: مكتمل = 100% عرضاً لتفادي التناقض -->
@@ -782,7 +804,7 @@ const filterChips = computed(() => [
             <template #item.dates="{ item: row }">
               <div class="dates-cell d-flex flex-column">
                 <div class="d-flex align-center gap-1 mb-1">
-                  <VIcon icon="tabler-calendar-play" size="12" class="opacity-50 flex-shrink-0" />
+                  <VIcon icon="tabler-calendar-event" size="12" class="opacity-50 flex-shrink-0" />
                   <span class="text-body-2 text-no-wrap">{{ formatDate(getProject(row).start_date) }}</span>
                 </div>
                 <div v-if="getProject(row).end_date" class="d-flex align-center gap-1">
@@ -984,6 +1006,8 @@ const filterChips = computed(() => [
     opacity: 0.95;
   }
 
+  &--on { border-color: rgb(var(--v-theme-primary)); }
+
   &:hover {
     transform: translateY(-3px);
     box-shadow: 0 10px 28px -8px rgba(0, 0, 0, 0.12);
@@ -1013,72 +1037,29 @@ const filterChips = computed(() => [
   font-variant-numeric: tabular-nums;
 }
 
-.stat-icon-box {
-  width: 44px;
-  height: 44px;
-  border-radius: 12px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  transition: transform 0.2s ease;
-}
-.project-stat-card:hover .stat-icon-box {
-  transform: scale(1.05);
-}
-
 /* ألوان مميزة لكل KPI */
 .project-stat-card--total::before {
   background: linear-gradient(90deg, rgb(var(--v-theme-primary)), rgba(var(--v-theme-primary), 0.55));
-}
-.project-stat-card--total .stat-icon-box {
-  background: rgba(var(--v-theme-primary), 0.12);
-  color: rgb(var(--v-theme-primary));
 }
 
 .project-stat-card--active::before {
   background: linear-gradient(90deg, #0d9488, #14b8a6);
 }
-.project-stat-card--active .stat-icon-box {
-  background: rgba(13, 148, 136, 0.14);
-  color: #0f766e;
-}
-.v-theme--dark .project-stat-card--active .stat-icon-box {
-  color: #2dd4bf;
-}
 
 .project-stat-card--completed::before {
   background: linear-gradient(90deg, rgb(var(--v-theme-success)), rgba(var(--v-theme-success), 0.6));
-}
-.project-stat-card--completed .stat-icon-box {
-  background: rgba(var(--v-theme-success), 0.14);
-  color: rgb(var(--v-theme-success));
 }
 
 .project-stat-card--planning::before {
   background: linear-gradient(90deg, rgb(var(--v-theme-info)), rgba(var(--v-theme-info), 0.55));
 }
-.project-stat-card--planning .stat-icon-box {
-  background: rgba(var(--v-theme-info), 0.14);
-  color: rgb(var(--v-theme-info));
-}
 
 .project-stat-card--hold::before {
   background: linear-gradient(90deg, #d97706, #f59e0b);
 }
-.project-stat-card--hold .stat-icon-box {
-  background: rgba(217, 119, 6, 0.14);
-  color: #b45309;
-}
-.v-theme--dark .project-stat-card--hold .stat-icon-box {
-  color: #fbbf24;
-}
 
 .project-stat-card--cancelled::before {
   background: linear-gradient(90deg, rgb(var(--v-theme-error)), rgba(var(--v-theme-error), 0.55));
-}
-.project-stat-card--cancelled .stat-icon-box {
-  background: rgba(var(--v-theme-error), 0.12);
-  color: rgb(var(--v-theme-error));
 }
 
 /* فلتر */
@@ -1251,6 +1232,13 @@ const filterChips = computed(() => [
   font-size: 1.0625rem;
   line-height: 1.35;
   display: inline-block;
+}
+
+/* بلا d-flex: القاعدة العامة تحوّل justify-space-between إلى عمود على الموبايل */
+.project-mobile-progress {
+  display: flex;
+  justify-content: space-between;
+  margin-block-end: 4px;
 }
 
 .project-mobile-actions {

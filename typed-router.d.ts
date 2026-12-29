@@ -2844,6 +2844,13 @@ declare module 'vue-router/auto-routes' {
       Record<never, never>,
       | never
     >,
+    'system-settings-project-stages': RouteRecordInfo<
+      'system-settings-project-stages',
+      '/SystemSettings/ProjectStages',
+      Record<never, never>,
+      Record<never, never>,
+      | never
+    >,
     'system-settings-stage-fields': RouteRecordInfo<
       'system-settings-stage-fields',
       '/SystemSettings/StageFields',
@@ -5638,6 +5645,12 @@ declare module 'vue-router/auto-routes' {
     'resources/js/Pages/SystemSettings/Module.vue': {
       routes:
         | 'system-settings-module'
+      views:
+        | never
+    }
+    'resources/js/Pages/SystemSettings/ProjectStages.vue': {
+      routes:
+        | 'system-settings-project-stages'
       views:
         | never
     }

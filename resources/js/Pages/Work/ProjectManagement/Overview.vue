@@ -21,10 +21,10 @@ const theme = useTheme()
 
 const cards = computed(() => [
   { title: 'إجمالي المشاريع', value: props.kpis.total, icon: 'tabler-briefcase', color: 'primary', href: '/projects' },
-  { title: 'قيد التصميم / التخطيط', value: props.kpis.design, icon: 'tabler-ruler-measure', color: 'info', href: '/projects/reports?status=planning' },
-  { title: 'قيد التنفيذ', value: props.kpis.execution, icon: 'tabler-tools', color: 'warning', href: '/projects/reports?status=in_progress' },
-  { title: 'مكتملة', value: props.kpis.completed, icon: 'tabler-circle-check', color: 'success', href: '/projects/reports?status=completed' },
-  { title: 'متأخرة', value: props.kpis.late, icon: 'tabler-alert-triangle', color: 'error', href: '#late-projects' },
+  { title: 'قيد التصميم / التخطيط', value: props.kpis.design, icon: 'tabler-ruler-measure', color: 'info', href: '/projects?status=planning' },
+  { title: 'قيد التنفيذ', value: props.kpis.execution, icon: 'tabler-tools', color: 'warning', href: '/projects?status=in_progress' },
+  { title: 'مكتملة', value: props.kpis.completed, icon: 'tabler-circle-check', color: 'success', href: '/projects?status=completed' },
+  { title: 'متأخرة', value: props.kpis.late, icon: 'tabler-alert-triangle', color: 'error', href: '/projects?status=late' },
 ])
 
 const figures = computed(() => {
@@ -74,7 +74,7 @@ const monthlyOptions = computed(() => ({
 
     <VRow class="mb-2">
       <VCol v-for="c in cards" :key="c.title" cols="6" sm="4" lg="">
-        <VCard class="h-100" :href="c.href.startsWith('#') ? c.href : undefined" @click="c.href.startsWith('#') || router.visit(c.href)">
+        <VCard class="h-100" :href="c.href" @click.exact.prevent="router.visit(c.href)">
           <VCardText class="d-flex align-center justify-space-between gap-2">
             <div>
               <div class="text-body-2 text-medium-emphasis">{{ c.title }}</div>
@@ -118,7 +118,7 @@ const monthlyOptions = computed(() => ({
       </VCol>
 
       <VCol cols="12">
-        <VCard id="late-projects" title="المشاريع المتأخرة">
+        <VCard title="المشاريع المتأخرة">
           <VCardText v-if="lateProjects.length">
             <VRow dense>
               <VCol v-for="p in lateProjects" :key="p.id" cols="12" sm="6" lg="3">

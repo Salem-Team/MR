@@ -5,11 +5,13 @@ import { Head } from '@inertiajs/vue3'
 import PmNameCell from '@/components/work/PmNameCell.vue'
 import PmTableToolbar from '@/components/work/PmTableToolbar.vue'
 import PmPager from '@/components/work/PmPager.vue'
+import PmStageMenu from '@/components/work/PmStageMenu.vue'
 import PmTabs from '@/components/work/PmTabs.vue'
 import { pmVisit } from '@/components/work/usePmList'
 import type { Paged } from '@/components/work/usePmList'
 import DsEmptyState from '@/components/ds/DsEmptyState.vue'
-import { PROJECT_STATUS, openRow } from '@/components/work/projectStatus'
+import { PROJECT_STATUS, STAGE_STATE, openRow } from '@/components/work/projectStatus'
+import type { ProjectStage } from '@/components/work/projectStatus'
 import { formatDate } from '@/utils/date'
 
 interface Row {
@@ -22,7 +24,7 @@ interface Row {
   start_date: string | null
   end_date: string | null
   late: boolean
-  phases?: Record<string, 'done' | 'current' | 'none'>
+  phases?: ProjectStage[]
 }
 
 const props = defineProps<{
@@ -35,20 +37,6 @@ const props = defineProps<{
 
 const rows = computed(() => Array.isArray(props.projects) ? props.projects : props.projects.data)
 const pager = computed(() => Array.isArray(props.projects) ? null : props.projects)
-
-const PHASES = [
-  { key: 'data', title: 'البيانات' },
-  { key: 'visit', title: 'المعاينة' },
-  { key: 'design', title: 'التصميم' },
-  { key: 'execution', title: 'التنفيذ' },
-  { key: 'delivery', title: 'التسليم' },
-]
-
-const STATE = {
-  done: { title: 'تمت', color: 'success', icon: 'tabler-circle-check' },
-  current: { title: 'جارية', color: 'warning', icon: 'tabler-progress' },
-  none: { title: 'غير مسجلة', color: 'secondary', icon: 'tabler-circle-dashed' },
-}
 
 const dated = computed(() => rows.value.filter(p => p.start_date && p.end_date))
 const undated = computed(() => rows.value.length - dated.value.length)
@@ -75,8 +63,8 @@ const months = computed(() => {
     const date = new Date(d * 86400000)
     list.push({ label: `${date.getUTCFullYear()}/${date.getUTCMonth() + 1}`, start: (d - range.value.from) / range.value.span * 100 })
   }
-  // 8 عناوين كحد أقصى حتى لا تتداخل في المشاريع الطويلة
-  const step = Math.ceil(list.length / 8)
+  // 5 عناوين كحد أقصى حتى لا تتداخل في عمود بعرض 380px
+  const step = Math.ceil(list.length / 5)
 
   return list.filter((_, i) => i % step === 0)
 })
@@ -110,8 +98,8 @@ const barStyle = (p: { start_date: string | null; end_date: string | null }) => 
         <thead>
           <tr>
             <th>#</th>
-            <th>المشروع</th>
-            <th v-for="s in PHASES" :key="s.key">{{ s.title }}</th>
+            <th class="gantt__name">المشروع</th>
+            <th v-for="s in rows[0].phases" :key="s.key">{{ s.title }}</th>
             <th>الإجراءات</th>
           </tr>
         </thead>
@@ -119,10 +107,21 @@ const barStyle = (p: { start_date: string | null; end_date: string | null }) => 
           <tr v-for="(p, i) in rows" :key="p.id" class="cursor-pointer" @click="openRow($event, `/projects/${p.id}`)">
             <td class="text-medium-emphasis">{{ ((pager?.current_page ?? 1) - 1) * (pager?.per_page ?? 0) + i + 1 }}</td>
             <td><PmNameCell :name="p.name" icon="tabler-briefcase" :sub="`${p.code} — ${p.client || 'بدون عميل'}`" :href="`/projects/${p.id}`" /></td>
-            <td v-for="s in PHASES" :key="s.key">
-              <VChip size="small" variant="tonal" :color="STATE[p.phases![s.key]].color" :prepend-icon="STATE[p.phases![s.key]].icon">
-                {{ STATE[p.phases![s.key]].title }}
-              </VChip>
+            <td v-for="s in p.phases" :key="s.key">
+              <PmStageMenu v-slot="{ menu }" :project-id="p.id" :stage="s" :can="projectCan?.edit">
+                <VChip
+                  v-bind="menu"
+                  :tag="menu ? 'button' : 'span'"
+                  :type="menu ? 'button' : undefined"
+                  size="small"
+                  variant="tonal"
+                  :color="STAGE_STATE[s.state].color"
+                  :prepend-icon="STAGE_STATE[s.state].icon"
+                  :append-icon="menu ? 'tabler-chevron-down' : undefined"
+                >
+                  {{ STAGE_STATE[s.state].title }}
+                </VChip>
+              </PmStageMenu>
             </td>
             <td class="text-no-wrap"><PmProjectActions :id="p.id" :name="p.name" :can="projectCan" /></td>
           </tr>

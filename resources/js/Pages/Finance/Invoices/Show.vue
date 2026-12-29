@@ -15,13 +15,18 @@ const props = defineProps<{
     client_email: string | null
     client_phone: string | null
     client_address: string | null
+    is_tax_invoice: boolean
+    client_tax_number: string | null
+    client_commercial_register: string | null
+    retention_percent: number
+    retention_amount: number
     contract_id: number | null
     contract_number: string | null
     contract_subject: string | null
     project_id: number | null
     project_code: string | null
     project_name: string | null
-    items: Array<{ description: string; quantity: number; rate: number; amount: number }>
+    items: Array<{ description: string; details?: string | null; quantity: number; rate: number; amount: number }>
     subtotal: number
     tax_rate: number
     tax_amount: number
@@ -192,6 +197,9 @@ function openPrintView() {
                   >
                     {{ invoice.status_label }}
                   </VChip>
+                  <VChip v-if="invoice.is_tax_invoice" size="small" color="primary" variant="tonal">
+                    فاتورة ضريبية
+                  </VChip>
                   <VChip
                     v-if="isOverdue"
                     color="error"
@@ -241,7 +249,7 @@ function openPrintView() {
                 تعديل
               </VBtn>
               <VBtn
-                v-if="canDelete"
+                v-if="canDelete && !(invoice.is_tax_invoice && invoice.status !== 'draft')"
                 color="error"
                 variant="tonal"
                 prepend-icon="tabler-trash"
@@ -396,6 +404,16 @@ function openPrintView() {
                 </div>
               </div>
 
+              <div v-if="invoice.client_tax_number" class="info-item d-flex align-center mb-4">
+                <div class="info-icon-small primary-gradient me-3">
+                  <VIcon icon="tabler-receipt-tax" size="16" />
+                </div>
+                <div class="d-flex flex-column">
+                  <span class="text-caption opacity-60">الرقم الضريبي</span>
+                  <span class="text-body-1 font-weight-medium">{{ invoice.client_tax_number }}</span>
+                </div>
+              </div>
+
               <div v-if="invoice.client_address" class="info-item d-flex align-center">
                 <div class="info-icon-small info-gradient me-3">
                   <VIcon icon="tabler-map-pin" size="16" />
@@ -521,6 +539,7 @@ function openPrintView() {
             <tr v-for="(item, index) in invoice.items" :key="index" class="hover-row">
               <td class="text-right font-weight-medium">
                 {{ item.description }}
+                <div v-if="item.details" class="text-caption text-medium-emphasis">{{ item.details }}</div>
               </td>
               <td class="text-center">
                 <VChip size="small" variant="tonal" color="secondary" label>
@@ -587,6 +606,10 @@ function openPrintView() {
                 <span v-if="Number(invoice.tax_rate) > 0" class="text-caption text-info">{{ invoice.tax_rate }}%</span>
               </div>
               <span class="text-h6 font-weight-medium text-info text-no-wrap">{{ formatCurrency(invoice.tax_amount, invoice.currency) }}</span>
+            </div>
+            <div v-if="invoice.retention_amount > 0" class="d-flex justify-space-between mb-4">
+              <span class="text-body-1 opacity-70">خصم ضمان أعمال ({{ invoice.retention_percent }}%)</span>
+              <span class="text-h6 font-weight-medium text-no-wrap" dir="ltr">- {{ formatCurrency(invoice.retention_amount, invoice.currency) }}</span>
             </div>
             <VDivider class="my-4 dashed-divider" />
             <template v-if="invoice.credit_notes.length || invoice.paid > 0">

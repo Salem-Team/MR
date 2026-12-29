@@ -18,6 +18,7 @@ abstract class FormSettings
     /**
      * الحقول الأساسية. types: الأنواع المسموح التبديل بينها (الأول افتراضي).
      * locked: ما لا يمكن تغييره (visible = لا يُخفى، required = الإجباري ثابت).
+     * options: اختيارات افتراضية لقائمة تُعدَّل من الإعدادات (بديل LISTS).
      * edit_only: لا يظهر عند الإضافة، فلا يصلح إجبارياً.
      */
     public const FIELDS = [];
@@ -61,7 +62,7 @@ abstract class FormSettings
             $base = static::FIELDS[$f['key']] ?? null;
             $f += [
                 'label' => $base['label'] ?? $f['key'], 'type' => $base['types'][0] ?? 'text', 'step' => $base['step'] ?? null,
-                'required' => $base['required'] ?? false, 'visible' => true, 'half' => $base['half'] ?? false, 'options' => [],
+                'required' => $base['required'] ?? false, 'visible' => true, 'half' => $base['half'] ?? false, 'options' => $base['options'] ?? [],
             ];
             $locked = $base['locked'] ?? [];
             $types = $base['types'] ?? self::CUSTOM_TYPES;
@@ -79,7 +80,7 @@ abstract class FormSettings
                 },
                 'visible' => in_array('visible', $locked, true) || $f['visible'],
                 'half' => (bool) $f['half'],
-                'options' => ! $base && $f['type'] === 'select' ? array_values($f['options']) : [],
+                'options' => (! $base || isset($base['options'])) && $f['type'] === 'select' ? (array_values($f['options']) ?: $base['options'] ?? []) : [],
                 'custom' => ! $base,
                 'locked' => $locked,
                 'edit_only' => $base['edit_only'] ?? false,
@@ -168,6 +169,7 @@ abstract class FormSettings
         if (! $f['custom']) {
             return match (true) {
                 $f['type'] === 'number' => [$check(['numeric'], "$label يجب أن يكون رقماً")],
+                $f['type'] === 'select' && $f['options'] !== [] => [$inList($f['options'])],
                 $f['type'] === 'select' && $f['key'] === 'unit_location' => [$inList(app(ClientService::class)->areaOptions())],
                 $f['type'] === 'select' && in_array($f['key'], CrmOption::UNIT_TYPES, true) => [$inList(CrmOption::names($f['key']))],
                 default => [],

@@ -19,6 +19,8 @@ const props = defineProps<{
   rows?: (f: ClientFormField) => Array<[string, unknown]> | undefined
   /** حقول الطلب التابعة لحقل واحد في الفورم: للرجوع لأول خطأ يرجعه السيرفر */
   companions?: Record<string, string[]>
+  /** الحفظ من أي خطوة طالما الإجباري في الخطوات التالية مكتمل */
+  quickSave?: boolean
 }>()
 
 const emit = defineEmits<{ close: []; submit: [onError: (errors: Record<string, string>) => void] }>()
@@ -38,7 +40,8 @@ const bag = (f: ClientFormField): Record<string, any> => f.custom ? props.form.c
 /** المفتاح قد يكون متداخلاً مثل budget.fees */
 const valueOf = (f: ClientFormField) => f.key.split('.').reduce<any>((o, k) => o?.[k], bag(f))
 const label = (f: ClientFormField) => `${f.label}${f.required ? ' *' : ''}`
-const error = (f: ClientFormField): string | undefined => props.form.errors[f.custom ? `custom_fields.${f.key}` : f.key] || missing.value[f.key]
+const error = (f: ClientFormField): string | undefined => props.form.errors[f.custom ? `custom_fields.${f.key}` : f.key]
+  || (String(valueOf(f) ?? '').trim() ? undefined : missing.value[f.key])
 
 function reviewRows(f: ClientFormField): Array<[string, unknown]> {
   const special = props.rows?.(f)
@@ -62,10 +65,13 @@ function checkStep() {
   return !Object.keys(missing.value).length
 }
 
-function next() {
+const canSave = computed(() => step.value === LAST || (!!props.quickSave && !props.definition.review
+  && steps.slice(step.value + 1).every(s => s.fields.every(f => !f.required || String(valueOf(f) ?? '').trim()))))
+
+function next(advance = !canSave.value) {
   if (!checkStep())
     return
-  if (step.value < LAST) {
+  if (advance) {
     step.value++
 
     return
@@ -84,10 +90,10 @@ function next() {
   <FormDialogShell
     :title="title"
     :subtitle="subtitle"
-    :submit-label="step === LAST ? submitLabel : 'متابعة'"
+    :submit-label="canSave ? submitLabel : 'متابعة'"
     :loading="form.processing"
     @close="emit('close')"
-    @submit="next"
+    @submit="next()"
   >
     <div v-if="titles.length > 1" class="wizard-steps mb-5">
       <button
@@ -96,7 +102,7 @@ function next() {
         type="button"
         class="wizard-step"
         :class="{ 'wizard-step--active': i === step }"
-        :disabled="!editing && i > step"
+        :disabled="!editing && !canSave && i > step"
         :aria-current="i === step ? 'step' : undefined"
         @click="step = i"
       >
@@ -204,6 +210,11 @@ function next() {
       </VBtn>
       <VBtn v-else variant="text" color="secondary" @click="emit('close')">
         إلغاء
+      </VBtn>
+    </template>
+    <template v-if="canSave && step < LAST" #footer-extra>
+      <VBtn variant="tonal" @click="next(true)">
+        {{ titles[step + 1] }}
       </VBtn>
     </template>
   </FormDialogShell>

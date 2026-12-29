@@ -273,6 +273,18 @@ class JournalEntryService
             ],
         ];
 
+        // الفاتورة الضريبية: الإيراد بلا ضريبة، والضريبة التزام، ومحتجز الضمان أصل على العميل
+        if ($invoice->is_tax_invoice) {
+            $documents = app(FinanceDocumentService::class);
+            $lines[1]['credit_amount'] = $invoice->subtotal;
+            if ((float) $invoice->tax_amount > 0) {
+                $lines[] = ['account_id' => $documents->systemAccount('vat_output', $tid)->id, 'description' => 'ضريبة القيمة المضافة - فاتورة '.$invoice->invoice_number, 'debit_amount' => 0, 'credit_amount' => $invoice->tax_amount, 'line_order' => 3];
+            }
+            if ((float) $invoice->retention_amount > 0) {
+                $lines[] = ['account_id' => $documents->systemAccount('client_retention', $tid)->id, 'description' => 'محتجز ضمان أعمال - فاتورة '.$invoice->invoice_number, 'debit_amount' => $invoice->retention_amount, 'credit_amount' => 0, 'line_order' => 4];
+            }
+        }
+
         return $this->createEntry([
             'entry_date' => $invoice->invoice_date ?? now(),
             'description' => 'فاتورة '.$invoice->invoice_number,
