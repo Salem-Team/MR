@@ -56,6 +56,7 @@ const f = reactive({
   supplier_id: props.filters.supplier_id ? Number(props.filters.supplier_id) : null,
   assigned_to: props.filters.assigned_to ? Number(props.filters.assigned_to) : null,
   project_id: props.filters.project_id ? Number(props.filters.project_id) : null,
+  by_project: !!props.filters.by_project && props.filters.by_project !== '0',
 })
 
 watch(() => props.report, (r) => {
@@ -77,6 +78,7 @@ const tabs = [
   { key: 'assets', title: 'الأصول والعهد' },
   { key: 'returns', title: 'المرتجعات' },
   { key: 'projects', title: 'حركة المشاريع' },
+  { key: 'review', title: 'مراجعة الكميات' },
 ]
 
 const activeTab = computed(() => (props.mode === 'hub' ? 'hub' : tab.value))
@@ -110,6 +112,7 @@ const mostUsed = [
   { title: 'تقرير النواقص', report: 'shortage' },
   { title: 'تقرير المرتجعات', report: 'returns' },
   { title: 'تقرير حركة المشاريع', report: 'projects' },
+  { title: 'تقرير مراجعة الكميات', report: 'review' },
 ]
 
 const kpis = computed(() => {
@@ -536,7 +539,7 @@ const toItems = (m: Record<string, string>) => Object.entries(m).map(([value, ti
               />
             </VCol>
             <VCol
-              v-if="['balances', 'shortage', 'assets'].includes(tab)"
+              v-if="['balances', 'shortage', 'assets', 'review'].includes(tab)"
               cols="6"
               md="3"
             >
@@ -560,7 +563,18 @@ const toItems = (m: Record<string, string>) => Object.entries(m).map(([value, ti
               />
             </VCol>
             <VCol
-              v-if="tab === 'projects'"
+              v-if="tab === 'review'"
+              cols="6"
+              md="2"
+            >
+              <VCheckbox
+                v-model="f.by_project"
+                label="تفصيل حسب المشروع"
+                hide-details
+              />
+            </VCol>
+            <VCol
+              v-if="tab === 'projects' || tab === 'review'"
               cols="12"
               md="4"
             >

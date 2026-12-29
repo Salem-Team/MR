@@ -8,9 +8,9 @@ use Illuminate\Database\Eloquent\Model;
 /** مرحلة رحلة مخصصة لمستأجر. المحذوفة تبقى (active=false) ليظل اسمها في السجل. المستأجر صريح دائماً: هو مستأجر العميل. */
 class WorkflowStage extends Model
 {
-    protected $fillable = ['tenant_id', 'key', 'name', 'role', 'position', 'active', 'merged_into', 'icon'];
+    protected $fillable = ['tenant_id', 'key', 'name', 'role', 'position', 'active', 'merged_into', 'icon', 'department', 'config'];
 
-    protected $casts = ['active' => 'boolean'];
+    protected $casts = ['active' => 'boolean', 'config' => 'array'];
 
     /**
      * كل المراحل بالترتيب، ومنها المحذوفة. المراحل الأساسية دورها ثابت من الكود.
@@ -24,11 +24,36 @@ class WorkflowStage extends Model
             return app($slot);
         }
         $stages = static::query()->where('tenant_id', $tenantId)->orderBy('position')->get()
-            ->mapWithKeys(fn (self $s) => [$s->key => ['name' => $s->name, 'role' => ClientWorkflowService::STAGES[$s->key] ?? $s->role, 'active' => $s->active, 'merged_into' => $s->merged_into, 'icon' => $s->icon]])
+            ->mapWithKeys(fn (self $s) => [$s->key => ['name' => $s->name, 'role' => ClientWorkflowService::STAGES[$s->key] ?? $s->role, 'active' => $s->active, 'merged_into' => $s->merged_into, 'icon' => $s->icon, 'department' => ClientWorkflowService::STAGE_DEPARTMENTS[$s->key] ?? $s->department, 'fields' => $s->config['fields'] ?? [], 'conditions' => $s->config['conditions'] ?? []]])
             ->all() ?: self::defaults();
         app()->instance($slot, $stages);
 
         return $stages;
+    }
+
+    /** مراحل المستأجر بترتيب هذا العميل وأسمائه؛ من لم يُخصص يتبع الافتراضي. */
+    public static function forClient(Client $c): array
+    {
+        $all = self::allFor($c->tenant_id);
+        if ($order = $c->stage_overrides['order'] ?? []) {
+            $keys = array_values(array_intersect($order, array_keys($all)));
+            // مرحلة أضيفت بعد تخصيص العميل تأتي بعد سابقتها في الافتراضي
+            $prev = null;
+            foreach (array_keys($all) as $key) {
+                if (! in_array($key, $keys, true)) {
+                    array_splice($keys, $prev === null ? 0 : array_search($prev, $keys, true) + 1, 0, [$key]);
+                }
+                $prev = $key;
+            }
+            $all = array_replace(array_flip($keys), $all);
+        }
+        foreach ($c->stage_overrides['names'] ?? [] as $key => $name) {
+            if (isset($all[$key])) {
+                $all[$key]['name'] = $name;
+            }
+        }
+
+        return $all;
     }
 
     /** المراحل العاملة فقط بالترتيب. */
@@ -79,7 +104,7 @@ class WorkflowStage extends Model
     {
         $out = [];
         foreach (ClientWorkflowService::STAGES as $key => $role) {
-            $out[$key] = ['name' => ClientWorkflowService::LABELS[$key], 'role' => $role, 'active' => true, 'merged_into' => null, 'icon' => null];
+            $out[$key] = ['name' => ClientWorkflowService::LABELS[$key], 'role' => $role, 'active' => true, 'merged_into' => null, 'icon' => null, 'department' => ClientWorkflowService::STAGE_DEPARTMENTS[$key] ?? null, 'fields' => [], 'conditions' => []];
         }
 
         return $out;

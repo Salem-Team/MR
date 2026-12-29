@@ -23,9 +23,14 @@ const props = defineProps<{
     rejection_reason: string | null
     admin_notes: string | null
     created_at: string
+    awaits_manager?: boolean
+    replaces_leave_id?: number | null
+    pending_change_id?: number | null
   }
   canManage?: boolean
   canModify?: boolean
+  canManagerApprove?: boolean
+  canHrApprove?: boolean
 }>()
 
 const { showConfirm } = useDialog()
@@ -53,6 +58,13 @@ function getStatusColor(status: string) {
   return colors[status] || 'secondary'
 }
 
+const stageLabel = computed(() => {
+  if (props.leave.status !== 'pending')
+    return null
+
+  return props.leave.awaits_manager ? 'بانتظار المدير' : 'بانتظار HR'
+})
+
 const isRejectModalOpen = ref(false)
 const isApproveModalOpen = ref(false)
 const rejectionReason = ref('')
@@ -72,7 +84,7 @@ function openApproveModal() {
 
 function handleReject() {
   isSubmitting.value = true
-  router.post(`/hr/leaves/${props.leave.id}/reject`, {
+  router.post(`/hr/leaves/${props.leave.id}/${props.canManagerApprove ? 'manager-reject' : 'reject'}`, {
     rejection_reason: rejectionReason.value,
     admin_notes: adminNotes.value,
   }, {
@@ -89,7 +101,7 @@ function handleReject() {
 
 function handleApprove() {
   isSubmitting.value = true
-  router.post(`/hr/leaves/${props.leave.id}/approve`, {
+  router.post(`/hr/leaves/${props.leave.id}/${props.canManagerApprove ? 'manager-approve' : 'approve'}`, {
     admin_notes: adminNotes.value,
   }, {
     preserveScroll: true,
@@ -130,6 +142,22 @@ function cancelLeave() {
     <VRow>
       <!-- Main Details -->
       <VCol cols="12" md="8">
+        <VAlert
+          v-if="leave.pending_change_id || leave.replaces_leave_id"
+          type="info"
+          variant="tonal"
+          class="mb-4"
+        >
+          {{ leave.pending_change_id ? 'يوجد طلب تعديل لهذه الإجازة بانتظار الاعتماد، وهي سارية كما هي.' : 'هذا طلب تعديل لإجازة معتمدة.' }}
+          <VBtn
+            variant="text"
+            size="small"
+            @click="router.visit(`/hr/leaves/${leave.pending_change_id || leave.replaces_leave_id}`)"
+          >
+            {{ leave.pending_change_id ? 'عرض التعديل' : 'عرض الأصلية' }}
+          </VBtn>
+        </VAlert>
+
         <VCard class="premium-card mb-6" elevation="0">
           <VCardTitle class="px-6 pt-6 d-flex justify-space-between align-center">
             <div class="d-flex align-center gap-3">
@@ -147,6 +175,9 @@ function cancelLeave() {
             </div>
             <VChip :color="getStatusColor(leave.status)" variant="tonal" class="font-weight-bold">
               {{ statusLabel }}
+              <template v-if="stageLabel">
+                - {{ stageLabel }}
+              </template>
             </VChip>
           </VCardTitle>
 
@@ -296,29 +327,32 @@ function cancelLeave() {
           <VCardText class="px-6 pb-6">
             <div class="d-flex flex-column gap-3">
               <template v-if="leave.status === 'pending'">
-                <VBtn
-                  block
-                  color="success"
-                  variant="flat"
-                  prepend-icon="tabler-check"
-                  @click="openApproveModal"
-                >
-                  موافقة على الطلب
-                </VBtn>
+                <template v-if="canManagerApprove || canHrApprove">
+                  <VBtn
+                    block
+                    color="success"
+                    variant="flat"
+                    prepend-icon="tabler-check"
+                    @click="openApproveModal"
+                  >
+                    موافقة على الطلب
+                  </VBtn>
+
+                  <VBtn
+                    block
+                    color="error"
+                    variant="flat"
+                    prepend-icon="tabler-x"
+                    @click="openRejectModal"
+                  >
+                    رفض الطلب
+                  </VBtn>
+                </template>
+
+                <VDivider v-if="canModify" class="my-2" />
 
                 <VBtn
-                  block
-                  color="error"
-                  variant="flat"
-                  prepend-icon="tabler-x"
-                  @click="openRejectModal"
-                >
-                  رفض الطلب
-                </VBtn>
-
-                <VDivider class="my-2" />
-
-                <VBtn
+                  v-if="canModify"
                   block
                   variant="tonal"
                   color="primary"
@@ -328,6 +362,17 @@ function cancelLeave() {
                   تعديل الطلب
                 </VBtn>
               </template>
+
+              <VBtn
+                v-if="leave.status === 'approved' && canModify"
+                block
+                variant="tonal"
+                color="primary"
+                prepend-icon="tabler-edit"
+                @click="router.visit(`/hr/leaves/${leave.id}/edit`)"
+              >
+                طلب تعديل الإجازة
+              </VBtn>
 
               <VBtn
                 v-if="leave.status === 'pending' && !canManage"

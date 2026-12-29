@@ -18,8 +18,12 @@ class ProjectAttachment extends Model
 
     public const MAX_FILE_SIZE = 5 * 1024 * 1024;
 
+    /** أنواع وحجم الرفع من صفحة المشروع. */
+    public const UPLOAD_RULES = 'required|file|max:10240|mimes:pdf,jpg,jpeg,png,gif,webp,doc,docx,xls,xlsx';
+
     protected $fillable = [
         'project_id',
+        'design_type',
         'filename',
         'original_filename',
         'file_path',

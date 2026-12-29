@@ -121,6 +121,8 @@ class ProjectManagementController extends Controller
                     'assignee' => $t->assignedUser?->name,
                     'due_date' => $t->due_date?->toDateString(),
                     'overdue' => $t->is_overdue,
+                    'priority' => $t->priority,
+                    'description' => $t->description,
                 ]);
             $data['taskCan'] = $this->rowCan($user, 'work.tasks');
             $data['projectId'] = $projectId;
@@ -380,7 +382,7 @@ class ProjectManagementController extends Controller
     private function documentsOf(Collection $projects, User $user): LengthAwarePaginator
     {
         $files = ProjectAttachment::with('project:id,name', 'uploader:id,name')
-            ->whereIn('project_id', $projects->pluck('id'))->get()
+            ->whereIn('project_id', $projects->pluck('id'))->whereNull('design_type')->get()
             ->map(fn (ProjectAttachment $a) => [
                 'id' => $a->id,
                 'source' => 'project',
@@ -473,7 +475,7 @@ class ProjectManagementController extends Controller
      * الفعلي = حساب الربحية نفسه (مصروفات معتمدة + مواد + عهد + مرتبات). الفرق = التقديرية - الفعلي.
      * لا يُستدعى إلا لمن يرى الأرقام.
      */
-    private function costRows(Collection $projects, User $user): Collection
+    public function costRows(Collection $projects, User $user): Collection
     {
         $contracts = $user->can('work.contracts.view')
             ? $this->contractsOf($projects, $user)->whereIn('status', Contract::SIGNED_STATUSES)

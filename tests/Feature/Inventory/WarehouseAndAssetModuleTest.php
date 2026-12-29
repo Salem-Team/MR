@@ -220,6 +220,17 @@ class WarehouseAndAssetModuleTest extends TestCase
     }
 
     #[Test]
+    public function asset_status_follows_the_holder(): void
+    {
+        $asset = $this->createAsset($this->stockedItem(), ['status' => 'available', 'assigned_to' => $this->superadmin->id]);
+        $this->assertSame('assigned', $asset->status);
+
+        $this->put(route('assets.update', $asset), ['condition' => 'new', 'status' => 'assigned', 'assigned_to' => null])
+            ->assertSessionHasNoErrors();
+        $this->assertSame('available', $asset->fresh()->status);
+    }
+
+    /** @test */
     public function legacy_new_asset_url_keeps_the_selected_item(): void
     {
         $item = $this->stockedItem();

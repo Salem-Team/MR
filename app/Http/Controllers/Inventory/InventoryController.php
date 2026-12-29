@@ -8,7 +8,6 @@ use App\Models\InventoryItem;
 use Illuminate\Validation\Rule;
 use Illuminate\Support\Facades\DB;
 use App\Models\Warehouse;
-use App\Models\User;
 use App\Services\Inventory\WarehouseService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Storage;
@@ -20,12 +19,18 @@ class InventoryController extends Controller
     public function __construct(protected WarehouseService $warehouseService) {}
 
     /**
-     * Display main inventory page with tabs for inventory and assets
+     * Display the items list (الأصول لها صفحتها /assets)
      */
-    public function index(Request $request): InertiaResponse
+    public function index(Request $request): InertiaResponse|\Illuminate\Http\RedirectResponse
     {
-        $canAssets = (bool) $request->user()?->can('assets.main.view');
-        $activeTab = $canAssets ? $request->get('tab', 'inventory') : 'inventory'; // 'inventory' or 'assets'
+        // روابط تبويب الأصول القديم تنتقل لصفحة الأصول بنفس المرشحات
+        if ($request->query('tab') === 'assets' && $request->user()?->can('assets.main.view')) {
+            return redirect()->route('assets.index', array_filter([
+                'search' => $request->query('asset_search'), 'status' => $request->query('asset_status'),
+                'group' => $request->query('asset_group'), 'category' => $request->query('asset_category'),
+            ], 'filled'));
+        }
+
         $blind = (bool) $request->user()?->isMoneyBlind(); // الأدوار العمياء مالياً: لا أسعار
         $threshold = InventoryItem::lowStockThreshold();
 
@@ -79,50 +84,6 @@ class InventoryController extends Controller
                 ] + ($blind ? [] : ['purchase_price' => $item->purchase_price]);
             });
 
-        // Get assets for assets tab
-        $assetsQuery = \App\Models\Asset::with(['inventoryItem', 'assignedUser']);
-        if ($request->filled('asset_search')) {
-            $search = $request->string('asset_search')->toString();
-            $assetsQuery->where(function ($q) use ($search) {
-                $q->where('asset_tag', 'like', "%{$search}%")
-                    ->orWhere('serial_number', 'like', "%{$search}%")
-                    ->orWhere('location', 'like', "%{$search}%")
-                    ->orWhereHas('inventoryItem', function ($query) use ($search) {
-                        $query->where('name', 'like', "%{$search}%");
-                    })
-                    ->orWhereHas('assignedUser', function ($query) use ($search) {
-                        $query->where('name', 'like', "%{$search}%");
-                    });
-            });
-        }
-        if ($request->filled('asset_status')) {
-            $assetsQuery->where('status', $request->asset_status);
-        }
-        $assets = $assetsQuery->orderBy('created_at', 'desc')
-            ->paginate($this->perPage($request, 10))
-            ->withQueryString()
-            ->through(function ($asset) {
-                return [
-                    'id' => $asset->id,
-                    'asset_tag' => $asset->asset_tag,
-                    'serial_number' => $asset->serial_number,
-                    'condition' => $asset->condition,
-                    'status' => $asset->status,
-                    'location' => $asset->location,
-                    'inventory_item' => $asset->inventoryItem ? [
-                        'id' => $asset->inventoryItem->id,
-                        'name' => $asset->inventoryItem->name,
-                        'category' => $asset->inventoryItem->category,
-                        'image' => $asset->inventoryItem->image ? Storage::disk('public')->url($asset->inventoryItem->image) : null,
-                    ] : null,
-                    'assigned_user' => $asset->assignedUser ? [
-                        'id' => $asset->assignedUser->id,
-                        'name' => $asset->assignedUser->name,
-                        'email' => $asset->assignedUser->email,
-                    ] : null,
-                ];
-            });
-
         $totalItems = InventoryItem::count();
         $outOfStock = InventoryItem::whereRaw(InventoryItem::FREE_SQL.' <= 0')->count();
         $partial = $threshold === null
@@ -142,16 +103,6 @@ class InventoryController extends Controller
             'min_level' => $threshold,
         ];
 
-        $assetStats = [
-            'total_assets' => \App\Models\Asset::count(),
-            'available' => \App\Models\Asset::where('status', 'available')->count(),
-            'assigned' => \App\Models\Asset::where('status', 'assigned')->count(),
-            'maintenance' => \App\Models\Asset::where('status', 'maintenance')->count(),
-            'out_of_order' => \App\Models\Asset::where('status', 'out_of_order')->count(),
-            'broken' => \App\Models\Asset::where('status', 'broken')->count(),
-            'retired' => \App\Models\Asset::where('status', 'retired')->count(),
-        ];
-
         $categoryRows = InventoryItem::query()
             ->selectRaw('category, COUNT(*) as items_count')
             ->whereNotNull('category')
@@ -165,17 +116,11 @@ class InventoryController extends Controller
             'count' => (int) $row->items_count,
         ])->values();
 
-        $users = User::where('status', 'active')->select('id', 'name', 'email')->orderBy('name')->get();
-
         return Inertia::render('Inventory/Index', [
-            'activeTab' => $activeTab,
             'inventoryItems' => $inventoryItems,
-            'assets' => $canAssets ? $assets : new \Illuminate\Pagination\LengthAwarePaginator([], 0, 15),
             'inventoryStats' => $inventoryStats,
-            'assetStats' => $canAssets ? $assetStats : array_fill_keys(array_keys($assetStats), 0),
             'categories' => $categories,
-            'users' => $users,
-            'filters' => $request->only(['search', 'category', 'sort_by', 'sort_direction', 'stock_status', 'asset_search', 'asset_status', 'per_page']),
+            'filters' => $request->only(['search', 'category', 'sort_by', 'sort_direction', 'stock_status', 'per_page']),
         ]);
     }
 
@@ -263,7 +208,7 @@ class InventoryController extends Controller
         return Inertia::render('Inventory/Inventory/Create', [
             'categories' => $categories,
             'warehouses' => $this->activeWarehouses(),
-            'units' => InventoryItem::whereNotNull('unit')->distinct()->pluck('unit'),
+            ...$this->itemFormOptions(),
             'canSeePrice' => ! $request->user()?->isMoneyBlind(),
         ]);
     }
@@ -283,6 +228,30 @@ class InventoryController extends Controller
             'image' => 'nullable|image|mimes:jpeg,png,jpg,gif,svg,webp|max:10240',
             'unit' => 'nullable|string|max:50',
             'is_asset' => 'boolean',
+            'asset_group' => self::assetGroupRules(),
+        ];
+    }
+
+    private static function assetGroupRules(): array
+    {
+        return ['nullable', 'required_if_accepted:is_asset', Rule::in(array_keys(InventoryItem::ASSET_GROUPS))];
+    }
+
+    private const ASSET_GROUP_MESSAGES = [
+        'asset_group.required_if_accepted' => 'اختر نوع الأصل.',
+        'asset_group.in' => 'نوع الأصل غير صحيح.',
+    ];
+
+    /** اقتراحات نموذج الصنف (إضافة/تعديل). */
+    private function itemFormOptions(): array
+    {
+        return [
+            'units' => collect(InventoryItem::DEFAULT_UNITS)
+                ->merge(InventoryItem::whereNotNull('unit')->distinct()->pluck('unit'))->filter()->unique()->values(),
+            'assetGroups' => InventoryItem::ASSET_GROUPS,
+            'defaultCategories' => InventoryItem::DEFAULT_CATEGORIES,
+            'groupCategories' => InventoryItem::whereNotNull('asset_group')->distinct()->get(['asset_group', 'category'])
+                ->groupBy('asset_group')->map(fn ($rows) => $rows->pluck('category')->filter()->values()),
         ];
     }
 
@@ -300,7 +269,10 @@ class InventoryController extends Controller
             'stock.*.warehouse_id.distinct' => 'المخزن مكرر.',
             'stock.*.warehouse_id.in' => 'المخزن غير موجود.',
             'stock.*.quantity.required' => 'اكتب الكمية.',
-        ]);
+        ] + self::ASSET_GROUP_MESSAGES);
+        if (empty($validated['is_asset'])) {
+            $validated['asset_group'] = null;
+        }
         $stock = $validated['stock'] ?? [];
         unset($validated['stock']);
 
@@ -410,11 +382,12 @@ class InventoryController extends Controller
                 'image' => $imageUrl,
                 'unit' => $inventory->unit,
                 'is_asset' => (bool) $inventory->is_asset,
+                'asset_group' => $inventory->asset_group,
                 'warehouse_id' => $inventory->warehouse_id,
             ] + ($request->user()?->isMoneyBlind() ? [] : ['purchase_price' => $inventory->purchase_price]),
             'categories' => $categories,
             'warehouses' => $this->activeWarehouses(),
-            'units' => InventoryItem::whereNotNull('unit')->distinct()->pluck('unit'),
+            ...$this->itemFormOptions(),
         ]);
     }
 
@@ -426,7 +399,10 @@ class InventoryController extends Controller
         $validated = $request->validateForm([
             'name' => 'required|string|max:255',
             'category' => 'required|string|max:100',
-            'quantity' => 'required|integer|min:0',
+            // تغيير الكمية حركة مخزون: بدون صلاحيتها لا تُقبل إلا الكمية الحالية
+            'quantity' => $request->user()->can('warehouses.movements.create')
+                ? 'required|integer|min:0'
+                : ['sometimes', 'integer', Rule::in([(int) $inventory->quantity])],
             'description' => 'nullable|string',
             'brand' => 'nullable|string|max:255',
             'model' => 'nullable|string|max:255',
@@ -435,8 +411,12 @@ class InventoryController extends Controller
             'image' => 'nullable|image|mimes:jpeg,png,jpg,gif,svg|max:2048',
             'unit' => 'nullable|string|max:50',
             'is_asset' => 'boolean',
+            'asset_group' => self::assetGroupRules(),
             'warehouse_id' => ['nullable', Rule::in($this->activeWarehouses()->pluck('id'))],
-        ]);
+        ], self::ASSET_GROUP_MESSAGES + ['quantity.in' => 'تغيير الكمية يتطلب صلاحية تسجيل حركات المخزون.']);
+        if (array_key_exists('is_asset', $validated) && ! $validated['is_asset']) {
+            $validated['asset_group'] = null;
+        }
 
         // المخزن يُحدد هنا لصنف بلا مخزن فقط؛ النقل بعد ذلك يمر عبر التحويل
         if ($inventory->warehouse_id !== null || empty($validated['warehouse_id'])) {
@@ -451,7 +431,7 @@ class InventoryController extends Controller
             $validated['image'] = $request->file('image')->store('inventory', 'public');
         }
 
-        $newQty = (int) $validated['quantity'];
+        $newQty = (int) ($validated['quantity'] ?? $inventory->quantity);
         unset($validated['quantity']);
         $inventory->update($validated);
         if ($newQty !== (int) $inventory->quantity) { // تغيير الكمية يمر عبر حركة مخزون موثّقة

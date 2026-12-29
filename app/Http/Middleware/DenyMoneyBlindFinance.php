@@ -27,7 +27,7 @@ class DenyMoneyBlindFinance
         // من لا يملك «فتح صفحة العميل» لا يدخل صفحات العملاء (مرفقاتها قد تضم عقوداً): يرى المعاينة والخامات من صفحته فقط
         if ($request->user() && $request->user()->hasRestriction('clients.profile.hidden') && $request->routeIs('clients.*')
             // الرفع والملاحظة: الكنترولر يقصرهما على المرحلة التي يمسكها
-            && ! $request->routeIs('clients.workflow.start', 'clients.workflow.complete', 'clients.documents.upload', 'clients.workflow.note', 'clients.boq.*')) {
+            && ! $request->routeIs('clients.workflow.start', 'clients.workflow.complete', 'clients.documents.upload', 'clients.workflow.note', 'clients.workflow.fields', 'clients.boq.*')) {
             abort_unless($request->isMethod('GET') && $request->routeIs('clients.index', 'clients.show'), 403);
             $client = $request->route('client');
             $id = $client instanceof \App\Models\Client ? $client->id : $client;

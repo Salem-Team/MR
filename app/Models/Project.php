@@ -159,6 +159,24 @@ class Project extends Model
         }
     }
 
+    /** مشاريع يجوز للمستخدم تحميلها تكلفة؛ $keep المختار سابقاً على المستند. */
+    public function scopeCostPickable($query, User $user, ?int $keep = null): void
+    {
+        $allowed = \App\Support\FinanceBranch::limit(static::query()->visibleTo($user), \App\Support\FinanceBranch::lockedTo($user))->select('projects.id');
+
+        // عبر استعلام فرعي: شرط مستخدم بلا قيود مجموعة فارغة، وorWhere بها تُهمل
+        $query->where(fn ($q) => $q->whereIn('projects.id', $allowed)->orWhere('projects.id', $keep));
+    }
+
+    public static function costPickableRule(User $user, ?int $keep = null): \Closure
+    {
+        return function (string $attribute, mixed $value, \Closure $fail) use ($user, $keep): void {
+            if (! static::query()->costPickable($user, $keep)->whereKey((int) $value)->exists()) {
+                $fail('المشروع المختار غير متاح.');
+            }
+        };
+    }
+
     public function contracts(): HasMany
     {
         return $this->hasMany(Contract::class);
@@ -229,7 +247,8 @@ class Project extends Model
 
     public function attachments(): HasMany
     {
-        return $this->hasMany(ProjectAttachment::class);
+        // ملفات مراحل التصميم لها تبويبها
+        return $this->hasMany(ProjectAttachment::class)->whereNull('design_type');
     }
 
     public function chatMessages(): HasMany

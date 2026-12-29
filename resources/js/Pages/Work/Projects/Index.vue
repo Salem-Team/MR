@@ -11,6 +11,7 @@ import { computed, ref, watch } from 'vue'
 import { Head, Link, router } from '@inertiajs/vue3'
 import PmNameCell from '@/components/work/PmNameCell.vue'
 import { formatDate } from '@/utils/date'
+import { formatMoney } from '@/components/finance/overviewFormat'
 import { useCrudCan } from '@/composables/useCrudCan'
 import { useDialog } from '@/composables/useDialog'
 import { type ListExportFormat, goListExport } from '@/utils/listExport'
@@ -19,6 +20,8 @@ import DsTableCard from '@/components/DsTableCard.vue'
 
 const props = defineProps<{
   projects: any
+  /** null = لا يرى التكاليف؛ المفتاح = رقم المشروع */
+  costs?: Record<number, ProjectCostRow> | null
   stats: {
     total: number
     planning: number
@@ -50,6 +53,13 @@ const { showConfirmDelete } = useDialog()
 const layoutBp = useBreakpoints({ nav: 920 })
 const showMobileCards = layoutBp.smaller('nav')
 
+interface ProjectCostRow {
+  currency: string
+  actual: number
+  estimate?: number | null
+  remaining?: number | null
+}
+
 interface ProjectRow {
   id: number
   code: string
@@ -66,7 +76,26 @@ const { canCreate, canEdit, canDelete } = useCrudCan(
   () => props.can,
 )
 
-const headers = [
+const showEstimate = computed(() => Object.values(props.costs ?? {}).some(c => 'estimate' in c))
+
+/** أعمدة التكلفة لمن يراها فقط؛ التقديرية والمتبقي لمن يرى المقايسة */
+const costColumns = computed(() => !props.costs ? [] : [
+  ...(showEstimate.value ? [{ key: 'estimate' as const, title: 'التكلفة التقديرية' }] : []),
+  { key: 'actual' as const, title: 'المصروف الفعلي' },
+  ...(showEstimate.value ? [{ key: 'remaining' as const, title: 'المتبقي' }] : []),
+])
+
+function costText(row: unknown, key: 'estimate' | 'actual' | 'remaining') {
+  const cost = props.costs?.[getProject(row).id]
+  if (!cost || !(key in cost))
+    return '—'
+
+  return cost[key] == null ? 'لم تُحدد' : formatMoney(cost[key]!, cost.currency)
+}
+
+const isOverrun = (row: unknown, key: string) => key === 'remaining' && (props.costs?.[getProject(row).id]?.remaining ?? 0) < 0
+
+const headers = computed(() => [
   { title: '#', key: 'index', sortable: false },
   { title: 'المشروع', key: 'name' },
   { title: 'العميل', key: 'client' },
@@ -74,8 +103,9 @@ const headers = [
   { title: 'الحالة', key: 'status' },
   { title: 'التقدم', key: 'progress' },
   { title: 'التواريخ', key: 'dates' },
+  ...costColumns.value.map(c => ({ ...c, sortable: false })),
   { title: 'الإجراءات', key: 'actions', sortable: false },
-]
+])
 
 const search = ref(props.filters?.search || '')
 const selectedStatus = ref(props.filters?.status || '')
@@ -587,6 +617,12 @@ const filterChips = computed(() => [
                     <span class="text-caption">{{ formatDate(getProject(row).end_date) }}</span>
                   </div>
                 </div>
+                <div v-if="costColumns.length" class="d-flex flex-column gap-1 mt-3">
+                  <div v-for="c in costColumns" :key="c.key" class="d-flex justify-space-between text-caption">
+                    <span class="text-medium-emphasis">{{ c.title }}</span>
+                    <strong :class="{ 'text-error': isOverrun(row, c.key) }">{{ costText(row, c.key) }}</strong>
+                  </div>
+                </div>
                 <div class="d-flex justify-end mt-4 pt-2 project-mobile-actions">
                   <div class="row-actions">
                     <VBtn
@@ -754,6 +790,10 @@ const filterChips = computed(() => [
                   <span class="text-body-2 text-no-wrap">{{ formatDate(getProject(row).end_date) }}</span>
                 </div>
               </div>
+            </template>
+
+            <template v-for="c in costColumns" :key="c.key" #[`item.${c.key}`]="{ item: row }">
+              <span class="text-body-2 text-no-wrap" :class="{ 'text-error font-weight-bold': isOverrun(row, c.key) }">{{ costText(row, c.key) }}</span>
             </template>
 
             <!-- Actions Column -->

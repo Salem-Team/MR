@@ -4,6 +4,7 @@ import { useI18n } from 'vue-i18n'
 import FormFeedbackSummary from '@/components/FormFeedbackSummary.vue'
 
 const props = defineProps<{
+  projects: Array<{ id: number; name: string }>
   employees: Array<string>
 }>()
 
@@ -18,6 +19,7 @@ const form = useForm({
   category: '',
   payment_method: null as string | null,
   bank_account_id: null as number | null,
+  project_id: null as number | null,
   receipt_notes: '',
   receipt_file: null as File[] | null,
 })
@@ -154,6 +156,19 @@ function submit() {
                   accept="image/*,application/pdf"
                   prepend-icon="tabler-file"
                   :error-messages="form.errors.receipt_file"
+                />
+              </VCol>
+
+              <VCol
+                cols="12"
+                md="6"
+              >
+                <AppAutocomplete
+                  v-model="form.project_id"
+                  :items="projects.map(p => ({ title: p.name, value: p.id }))"
+                  label="المشروع (اختياري)"
+                  clearable
+                  :error-messages="form.errors.project_id"
                 />
               </VCol>
 

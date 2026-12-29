@@ -36,6 +36,11 @@ class UserController extends Controller
         // Get recent activity
         $recentActivity = $this->getRecentActivity($user);
 
+        $canViewSalary = $currentUser->canSeeSalaryOf($user);
+        if (! $canViewSalary) {
+            $stats['salary'] = null;
+        }
+
         return Inertia::render('pages/apps/user/view/[id]', [
             'user' => [
                 'id' => $user->id,
@@ -61,7 +66,7 @@ class UserController extends Controller
                 'last_activity_at' => $user->last_activity_at?->format('Y-m-d H:i:s'),
                 'created_at' => $user->created_at?->format('Y-m-d H:i:s') ?? null,
                 'updated_at' => $user->updated_at?->format('Y-m-d H:i:s') ?? null,
-                'salary' => $user->salary,
+                'salary' => $canViewSalary ? $user->salary : null,
                 'roles' => $user->roles->map(function ($role) {
                     return [
                         'id' => $role->id,

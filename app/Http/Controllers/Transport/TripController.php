@@ -7,6 +7,8 @@ use App\Models\Finance\JournalEntry;
 use App\Models\Trip;
 use App\Models\User;
 use App\Models\Vehicle;
+use App\Services\Finance\JournalEntryService;
+use App\Services\Finance\LedgerGuard;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -97,6 +99,7 @@ class TripController extends Controller
         return Inertia::render('Transport/Trips/Create', [
             'vehicles' => $this->getCachedVehiclesForDropdown(true),
             'employees' => $this->getCachedEmployeesForDropdown(),
+            'projects' => $this->projectOptions(),
         ]);
     }
 
@@ -107,6 +110,7 @@ class TripController extends Controller
     {
         $validated = $request->validateForm([
             'vehicle_id' => 'required|exists:vehicles,id',
+            'project_id' => ['nullable', 'integer', \App\Models\Project::costPickableRule($request->user())],
             'trip_name' => 'required|string|max:255',
             'description' => 'nullable|string',
             'trip_date' => 'required|date',
@@ -161,6 +165,7 @@ class TripController extends Controller
                 'notes' => $validated['notes'] ?? null,
                 'payment_method' => $validated['payment_method'] ?? null,
                 'bank_account_id' => $validated['bank_account_id'] ?? null,
+                'project_id' => $validated['project_id'] ?? null,
                 'created_by' => Auth::id(),
             ]);
 
@@ -250,6 +255,7 @@ class TripController extends Controller
                 'notes' => $trip->notes,
                 'payment_method' => $trip->payment_method,
                 'bank_account_id' => $trip->bank_account_id,
+                'project_id' => $trip->project_id,
                 'sections' => $trip->sections->map(function ($section) {
                     return [
                         'id' => $section->id,
@@ -302,6 +308,7 @@ class TripController extends Controller
                 'notes' => $trip->notes,
                 'payment_method' => $trip->payment_method,
                 'bank_account_id' => $trip->bank_account_id,
+                'project_id' => $trip->project_id,
                 'sections' => $trip->sections->map(function ($section) {
                     return [
                         'id' => $section->id,
@@ -320,6 +327,7 @@ class TripController extends Controller
             ],
             'vehicles' => $this->getCachedVehiclesForDropdown(true),
             'employees' => $this->getCachedEmployeesForDropdown(),
+            'projects' => $this->projectOptions($trip->project_id),
         ]);
     }
 
@@ -330,6 +338,7 @@ class TripController extends Controller
     {
         $validated = $request->validateForm([
             'vehicle_id' => 'required|exists:vehicles,id',
+            'project_id' => ['nullable', 'integer', \App\Models\Project::costPickableRule($request->user(), $trip->project_id)],
             'trip_name' => 'required|string|max:255',
             'description' => 'nullable|string',
             'trip_date' => 'required|date',
@@ -384,7 +393,12 @@ class TripController extends Controller
                 'notes' => $validated['notes'] ?? null,
                 'payment_method' => $validated['payment_method'] ?? null,
                 'bank_account_id' => $validated['bank_account_id'] ?? null,
+                'project_id' => $validated['project_id'] ?? null,
             ]);
+
+            if ($trip->wasChanged('project_id') || ($trip->project_id && $trip->wasChanged('cost'))) {
+                $this->repostTripEntry($trip);
+            }
 
             // Delete old sections and create new ones
             $trip->sections()->delete();
@@ -424,6 +438,29 @@ class TripController extends Controller
                 ->withInput()
                 ->withErrors(['error' => 'فشل في تحديث الرحلة: '.$e->getMessage()]);
         }
+    }
+
+    /** تغيير المشروع (أو تكلفة رحلة على مشروع) يعكس القيد القائم ويرحّل غيره؛ رحلة بلا قيد تبقى بلا قيد. */
+    private function repostTripEntry(Trip $trip): void
+    {
+        $journal = app(JournalEntryService::class);
+        $live = $journal->liveEntries('trip', $trip->id);
+        if ($live->isEmpty()) {
+            return;
+        }
+
+        LedgerGuard::run(function () use ($journal, $live, $trip) {
+            $userId = Auth::id();
+            $live->each(fn (JournalEntry $entry) => $journal->reversePosted($entry, $userId));
+            if ($trip->cost > 0) {
+                $journal->postEntry($journal->createFromTrip($trip), $userId);
+            }
+        }, $trip->tenant_id);
+    }
+
+    private function projectOptions(?int $keep = null): \Illuminate\Support\Collection
+    {
+        return \App\Models\Project::query()->costPickable(Auth::user(), $keep)->orderBy('name')->get(['id', 'name']);
     }
 
     /**

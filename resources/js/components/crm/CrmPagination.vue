@@ -6,6 +6,8 @@ const props = withDefaults(defineProps<{
   modelValue: number
   /** إجمالي عدد الصفحات */
   length: number
+  /** يعرض الترقيم حتى مع صفحة واحدة */
+  showSingle?: boolean
 }>(), {
   modelValue: 1,
   length: 1,
@@ -42,7 +44,7 @@ function go(page: number) {
 
 <template>
   <nav
-    v-if="length > 1"
+    v-if="length > 1 || showSingle"
     class="crm-pagination"
     aria-label="ترقيم الصفحات"
   >

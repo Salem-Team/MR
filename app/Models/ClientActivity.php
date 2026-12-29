@@ -127,6 +127,7 @@ class ClientActivity extends Model
 
         return $query->whereNotIn('action', self::FINANCE_ACTIONS)
             ->where('description', 'not like', '%«'.ClientWorkflowService::LABELS['offer'].'»%')
+            ->where('description', 'not like', '%«'.ClientWorkflowService::LABELS['boq_pricing'].'»%')
             ->where(function (Builder $q) use ($pricing, $boq) {
                 $q->where('action', '!=', 'journey_updated')
                     ->orWhere(function (Builder $q) use ($pricing, $boq) {

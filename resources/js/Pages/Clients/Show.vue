@@ -170,6 +170,7 @@ const props = defineProps<{
   can_workflow?: boolean
   stage_permissions?: Record<string, string[]>
   can_start_journey?: boolean
+  can_set_entry?: boolean
   can_manage_workflow?: boolean
   can_assign?: boolean
 }>()
@@ -1316,6 +1317,7 @@ async function toggleQualified(qualified: boolean) {
               :stage-admin="workflow?.stage_admin ?? null"
               :visit-at="workflow?.visit_at"
               :next-stage="workflow?.next_stage ?? null"
+              :assign-candidates="workflow?.assign_candidates ?? null"
               :visit-location="workflow?.visit_location ?? null"
               :can-set-location="workflow?.can_set_location ?? false"
               :history="can_history ? stageHistory : null"
@@ -1335,6 +1337,7 @@ async function toggleQualified(qualified: boolean) {
               :visible-stages="visible_stages ?? []"
               :can-workflow="can_workflow ?? false"
               :stage-permissions="stage_permissions ?? {}"
+              :can-set-entry="can_set_entry ?? false"
               :can-start-journey="can_start_journey ?? false"
               :is-admin="can_manage_workflow ?? false"
               :users="sales_owners ?? []"

@@ -222,6 +222,7 @@ class UserProfileProjectsTabDataService
         // مرفقات المشاريع
         ProjectAttachment::with(['project:id,name'])
             ->whereIn('project_id', $projectIds)
+            ->whereNull('design_type')
             ->get()
             ->each(function ($att) use (&$byProject) {
                 $byProject[] = [

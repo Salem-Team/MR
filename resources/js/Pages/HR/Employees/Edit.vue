@@ -15,6 +15,7 @@ const props = defineProps<{
     email: string
     role: string
     department_id: number | null
+    manager_id?: number | null
     designation_id: number | null
     branch_id: number | null
     default_cost_center_id?: number | null
@@ -41,6 +42,8 @@ const props = defineProps<{
   roles?: Array<{ id: number; name: string; name_ar: string | null; slug: string }>
   permissions?: Array<{ id: number; name: string; name_ar: string | null; slug: string; module: string }>
   payrollSchemas?: Array<{ id: number; name: string; name_ar: string | null; is_default: boolean }>
+  canEditSalary?: boolean
+  managers?: { id: number; name: string }[]
   shifts?: Array<{
     id: number
     name: string
@@ -99,6 +102,7 @@ const form = useForm({
   password: '',
   role: props.employee.role,
   department_id: props.employee.department_id,
+  manager_id: props.employee.manager_id ?? null as number | null,
   designation_id: props.employee.designation_id,
   branch_id: props.employee.branch_id ?? null as number | null,
   default_cost_center_id: props.employee.default_cost_center_id ?? null as number | null,
@@ -322,6 +326,20 @@ function submit() {
                   />
                 </VCol>
                 <VCol cols="12" md="6">
+                  <VAutocomplete
+                    v-model="form.manager_id"
+                    :items="managers ?? []"
+                    item-title="name"
+                    item-value="id"
+                    label="المدير المباشر"
+                    variant="outlined"
+                    density="comfortable"
+                    clearable
+                    :error-messages="form.errors.manager_id"
+                    prepend-inner-icon="tabler-user-check"
+                  />
+                </VCol>
+                <VCol cols="12" md="6">
                   <VSelect
                     v-model="form.designation_id"
                     :items="designations.map(d => ({ title: d.name_ar || d.name, value: d.id }))"
@@ -343,7 +361,7 @@ function submit() {
                     prepend-inner-icon="tabler-file-certificate"
                   />
                 </VCol>
-                <VCol cols="12" md="6">
+                <VCol v-if="canEditSalary" cols="12" md="6">
                   <VTextField
                     v-model.number="form.salary"
                     :label="t('hr.employees.basicSalary')"
@@ -373,7 +391,7 @@ function submit() {
                     embedded
                   />
                 </VCol>
-                <EmployeePayrollBlock :form="form" :payroll-schemas="props.payrollSchemas ?? []" />
+                <EmployeePayrollBlock v-if="canEditSalary" :form="form" :payroll-schemas="props.payrollSchemas ?? []" />
               </VRow>
             </VCardText>
           </VCard>

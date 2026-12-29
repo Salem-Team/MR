@@ -9,7 +9,7 @@ const { hasPermission } = usePermission()
 const allTabs = [
   { key: 'movements', title: 'حركات المخزون', to: '/inventory/warehouses/movements', permission: 'warehouses.movements.view' },
   { key: 'transfers', title: 'التحويلات', to: '/inventory/warehouses/transfers', permission: 'warehouses.transfers.view' },
-  { key: 'adjustment', title: 'الجرد', to: '/inventory/warehouses/movements?type=adjustment', permission: 'warehouses.count.view' },
+  { key: 'adjustment', title: 'تسويات الكمية', to: '/inventory/warehouses/movements?type=adjustment', permission: 'warehouses.count.view' },
   { key: 'damage', title: 'التالف', to: '/inventory/warehouses/damage', permission: 'warehouses.damage.view' },
 ]
 

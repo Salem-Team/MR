@@ -20,6 +20,8 @@ use Tests\TestCase;
 
 class ClientWorkflowServiceTest extends TestCase
 {
+    use \Tests\Concerns\MakesDepartmentManager;
+
     use FillsInspectionCard;
 
     private ClientWorkflowService $svc;
@@ -77,22 +79,16 @@ class ClientWorkflowServiceTest extends TestCase
     }
 
     #[Test]
-    public function visit_requires_matching_area(): void
+    public function visit_goes_to_the_technical_office_manager(): void
     {
-        $this->user('site_engineer', ['areas' => ['الشيخ زايد']]);
-        $match = $this->user('site_engineer', ['areas' => ['التجمع']]);
-        $this->assertSame($match->id, $this->svc->assignee('visit', $this->client())->id);
-        $this->assertNull($this->svc->assignee('visit', $this->client(['unit_location' => 'نص حر غريب'])));
-        $this->assertNull($this->svc->assignee('visit', $this->client(['unit_location' => null])));
+        $this->user('site_engineer', ['areas' => ['التجمع']]);
+        $boss = $this->makeManager($this->user('employee'), 'technical_office');
+        $this->assertSame($boss->id, $this->svc->assignee('visit', $this->client())->id);
     }
 
     #[Test]
-    public function area_comes_from_unit_location_not_unit_size(): void
+    public function completing_requires_the_unit_location(): void
     {
-        $this->user('site_engineer', ['areas' => ['100']]);
-        $match = $this->user('site_engineer', ['areas' => ['التجمع']]);
-        $this->assertSame($match->id, $this->svc->assignee('visit', $this->client(['unit_area' => '100']))->id);
-
         $admin = $this->user('admin');
         $c = $this->client(['unit_location' => null, 'unit_area' => '100']);
         $c->qualify($admin->id);
@@ -122,7 +118,7 @@ class ClientWorkflowServiceTest extends TestCase
     {
         $admin = $this->user('admin');
         $sales = $this->user('sales');
-        $eng = $this->user('site_engineer', ['areas' => ['التجمع']]);
+        $eng = $this->makeManager($this->user('site_engineer', ['areas' => ['التجمع']]), 'technical_office');
         $tech = $this->user('technical_office');
         $this->user('accountant');
         $c = $this->client(['is_qualified' => false]);
@@ -167,11 +163,14 @@ class ClientWorkflowServiceTest extends TestCase
 
         $fails();
         ClientDocument::create(['client_id' => $c->id, 'tenant_id' => $c->tenant_id, 'name' => 'x', 'filename' => 'x', 'original_filename' => 'x', 'file_path' => 'x', 'file_size' => 1, 'mime_type' => 'image/png', 'file_type' => ClientWorkflowService::LABELS['design3d'], 'review_status' => 'approved', 'uploaded_by' => $eng->id]);
-        $this->assertSame($tech->id, $this->svc->complete($c, $admin)->user_id);
+        $this->assertSame($eng->id, $this->svc->complete($c, $admin)->user_id); // مدير المكتب الفني يوزع
 
         $fails();
         ClientMaterial::create(['tenant_id' => $c->tenant_id, 'client_id' => $c->id, 'name' => 'رخام', 'quantity' => 1, 'unit' => 'م2', 'availability' => 'available']);
-        $this->assertSame('offer', $this->svc->complete($c, $tech)->stage);
+        $this->assertSame('boq_pricing', $this->svc->complete($c, $eng)->stage);
+        $fails();
+        $this->priceBoq($c);
+        $this->assertSame('offer', $this->svc->complete($c, $admin)->stage);
 
         $fails(); // no quote/contract/sent flag
         $this->assertNull($this->svc->complete($c, $admin, 'data'), 'stale stage is a no-op');
@@ -183,7 +182,7 @@ class ClientWorkflowServiceTest extends TestCase
         $admin = $this->user('admin');
         $c = $this->client();
         $this->svc->start($c);
-        foreach (['data', 'booking', 'visit', 'design2d', 'meeting', 'price3d', 'design3d', 'materials'] as $stage) {
+        foreach (['data', 'booking', 'visit', 'design2d', 'meeting', 'price3d', 'design3d', 'materials', 'boq_pricing'] as $stage) {
             $row = $c->assignments()->whereNull('completed_at')->first();
             $this->assertSame($stage, $row->stage);
             $row->update(['completed_at' => now()]);
@@ -214,7 +213,13 @@ class ClientWorkflowServiceTest extends TestCase
 
         $order = SupplyOrder::create(['tenant_id' => $c->tenant_id, 'client_id' => $c->id, 'number' => 'S-1', 'requested_at' => now()]);
         $m->update(['supply_order_id' => $order->id]);
-        $this->assertSame('offer', $this->svc->complete($c, $admin)->stage);
+        $this->assertSame('boq_pricing', $this->svc->complete($c, $admin)->stage);
+    }
+
+    private function priceBoq(Client $c): void
+    {
+        $boq = \App\Models\ClientBoq::create(['tenant_id' => $c->tenant_id, 'client_id' => $c->id, 'status' => 'draft']);
+        $boq->items()->create(['group_no' => 1, 'group_name' => 'g', 'description' => 'd', 'unit' => 'م2', 'qty' => 1, 'unit_price' => 100]);
     }
 
     private function expectShortage(Client $c, User $by): void

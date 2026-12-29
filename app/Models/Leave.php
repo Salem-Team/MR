@@ -3,14 +3,17 @@
 namespace App\Models;
 
 use App\Models\Concerns\BelongsToTenant;
+use App\Models\Concerns\TwoStageApproval;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Database\Eloquent\SoftDeletes;
+use Illuminate\Support\Facades\DB;
 
 class Leave extends Model
 {
-    use BelongsToTenant, HasFactory, SoftDeletes;
+    use BelongsToTenant, HasFactory, SoftDeletes, TwoStageApproval;
 
     protected $fillable = [
         'tenant_id',
@@ -27,6 +30,7 @@ class Leave extends Model
         'rejection_reason',
         'admin_notes',
         'is_paid',
+        'replaces_leave_id',
     ];
 
     protected $casts = [
@@ -50,6 +54,17 @@ class Leave extends Model
     public function approver(): BelongsTo
     {
         return $this->belongsTo(User::class, 'approved_by');
+    }
+
+    /** الإجازة المعتمدة التي يطلب هذا الصف تعديلها. */
+    public function replaces(): BelongsTo
+    {
+        return $this->belongsTo(self::class, 'replaces_leave_id');
+    }
+
+    public function pendingChange(): HasOne
+    {
+        return $this->hasOne(self::class, 'replaces_leave_id')->where('status', 'pending');
     }
 
     public function scopePending($query)
@@ -139,6 +154,10 @@ class Leave extends Model
             $query->where('id', '!=', $this->id);
         }
 
+        if ($this->replaces_leave_id) {
+            $query->where('id', '!=', $this->replaces_leave_id);
+        }
+
         return $query->exists();
     }
 
@@ -189,7 +208,13 @@ class Leave extends Model
             return false;
         }
 
-        return $balance->remaining >= $this->total_days;
+        // أيام الإجازة الأصلية ترجع للرصيد عند اعتماد التعديل
+        $original = $this->replaces;
+        $credit = $original?->status === 'approved'
+            && (int) $original->leave_type_id === (int) $this->leave_type_id
+            && $original->start_date->year === $this->start_date->year ? $original->total_days : 0;
+
+        return $balance->remaining + $credit >= $this->total_days;
     }
 
     /**
@@ -201,19 +226,53 @@ class Leave extends Model
             throw new \Exception('Only pending leaves can be approved');
         }
 
-        if (! $this->hasSufficientBalance()) {
-            throw new \Exception('Insufficient leave balance');
+        if ($this->awaitsManager()) {
+            throw new \Exception('بانتظار موافقة المدير المباشر');
         }
 
-        $this->update([
-            'status' => 'approved',
-            'approved_by' => $approverId,
-            'approved_at' => now(),
-            'admin_notes' => $adminNotes,
-        ]);
+        DB::transaction(function () use ($approverId, $adminNotes) {
+            // قفل الصف وإعادة فحصه حتى لا يُخصم الرصيد مرتين
+            $locked = static::lockForUpdate()->find($this->id);
+            if ($locked?->status !== 'pending') {
+                throw new \Exception('Only pending leaves can be approved');
+            }
+            $this->setRawAttributes($locked->getAttributes(), true);
+            if ($this->awaitsManager()) {
+                throw new \Exception('بانتظار موافقة المدير المباشر');
+            }
 
-        // Update leave balance
-        $this->updateLeaveBalance();
+            $original = $this->replaces_leave_id ? static::lockForUpdate()->find($this->replaces_leave_id) : null;
+            if ($this->replaces_leave_id) {
+                if ($original?->status !== 'approved') {
+                    throw new \Exception('الإجازة الأصلية لم تعد معتمدة');
+                }
+                if (! $original->start_date->isFuture()) {
+                    throw new \Exception('الإجازة الأصلية بدأت بالفعل ولا يمكن اعتماد تعديلها');
+                }
+                $this->setRelation('replaces', $original);
+            }
+
+            if ($this->hasOverlapWithExistingLeaves()) {
+                throw new \Exception('المواعيد تتداخل مع إجازة معتمدة أخرى');
+            }
+
+            if (! $this->hasSufficientBalance()) {
+                throw new \Exception('Insufficient leave balance');
+            }
+
+            $this->update([
+                'status' => 'approved',
+                'approved_by' => $approverId,
+                'approved_at' => now(),
+                'admin_notes' => $adminNotes,
+            ]);
+
+            // يرد رصيد الأصلية قبل خصم الجديدة
+            $original?->cancel();
+
+            // Update leave balance
+            $this->updateLeaveBalance();
+        });
     }
 
     /**
@@ -223,6 +282,10 @@ class Leave extends Model
     {
         if ($this->status !== 'pending') {
             throw new \Exception('Only pending leaves can be rejected');
+        }
+
+        if ($this->awaitsManager()) {
+            throw new \Exception('بانتظار موافقة المدير المباشر');
         }
 
         $this->update([
@@ -253,6 +316,13 @@ class Leave extends Model
         if ($wasApproved) {
             $this->restoreLeaveBalance();
         }
+
+        $this->cancelPendingChange();
+    }
+
+    public function cancelPendingChange(): void
+    {
+        $this->pendingChange()->update(['status' => 'cancelled']);
     }
 
     /**

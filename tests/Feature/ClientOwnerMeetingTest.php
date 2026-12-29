@@ -112,10 +112,10 @@ class ClientOwnerMeetingTest extends TestCase
         $done->assignments()->first()->update(['completed_at' => now(), 'meta' => ['sent_to_client' => true]]);
         $this->assertSame('done', ClientWorkflowService::currentStage($done->assignments()->get()));
 
-        // إنهاء الخامات لعميل قديم يذهب للعرض مباشرة
+        // إنهاء الخامات لعميل قديم يذهب للتسعير
         $c = $this->clientAt('materials');
         \App\Models\ClientMaterial::create(['tenant_id' => $c->tenant_id, 'client_id' => $c->id, 'name' => 'x', 'quantity' => 1, 'unit' => 'م2', 'availability' => 'available']);
-        $this->assertSame('offer', $this->svc->complete($c, $admin)->stage);
+        $this->assertSame('boq_pricing', $this->svc->complete($c, $admin)->stage);
         $this->assertSame('visit', $this->svc->rewind($c, 'visit', $admin)->stage);
     }
 }

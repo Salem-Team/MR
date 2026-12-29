@@ -233,8 +233,11 @@ class SalaryController extends Controller
             $employeesQuery->where('branch_id', $scopedBranchId);
         }
 
+        $viewer = Auth::user();
+
         return Inertia::render('HR/Salaries/Create', [
-            'employees' => $employeesQuery->get(['id', 'name', 'employee_code', 'salary']),
+            'employees' => $employeesQuery->get(['id', 'name', 'employee_code', 'salary'])
+                ->each(fn (User $u) => $viewer->canSeeSalaryOf($u) && $u->makeVisible('salary')),
             'currentYear' => now()->year,
             'currentMonth' => now()->month,
         ]);
@@ -246,6 +249,7 @@ class SalaryController extends Controller
     public function store(Request $request): \Illuminate\Http\RedirectResponse|\Illuminate\Http\JsonResponse
     {
         $this->authorize('hr.salaries.create');
+        abort_unless(Auth::user()->canSeeSalaryOf(), 403);
         $user = Auth::user();
 
         $this->normalizeLegacySalaryRequest($request);
@@ -306,6 +310,11 @@ class SalaryController extends Controller
                 $salaryData['deductions'] = $calculated['total_deductions'];
                 $salaryData['breakdown'] = $calculated['breakdown'];
                 $salaryData['net_salary'] = $calculated['net_salary'];
+            } else {
+                $approved = app(PayrollCalculationService::class)->requestedOvertime((int) $request->user_id, (int) $request->year, (int) $request->month);
+                if ($approved !== null) {
+                    $salaryData['overtime'] = $approved;
+                }
             }
 
             $salary = Salary::create($salaryData);
@@ -384,6 +393,7 @@ class SalaryController extends Controller
     {
         $this->authorize('hr.salaries.edit');
         $this->enforceBranchScopedSalaryAccess($salary);
+        abort_unless(Auth::user()->canSeeSalaryOf(), 403);
 
         // Only allow editing of pending salaries
         if ($salary->status !== 'pending') {
@@ -425,6 +435,7 @@ class SalaryController extends Controller
     public function update(Request $request, Salary $salary): \Illuminate\Http\RedirectResponse
     {
         $this->authorize('hr.salaries.edit');
+        abort_unless(Auth::user()->canSeeSalaryOf(), 403);
         $this->enforceBranchScopedSalaryAccess($salary);
         $user = Auth::user();
 
@@ -474,6 +485,10 @@ class SalaryController extends Controller
             } else {
                 $updateData = $request->only(['base_salary', 'bonuses', 'deductions', 'overtime', 'notes', 'breakdown', 'payment_method', 'bank_account_id']);
                 $updateData['processed_by'] = $user->id;
+                $approved = app(PayrollCalculationService::class)->requestedOvertime((int) $salary->user_id, (int) $salary->year, (int) $salary->month);
+                if ($approved !== null) {
+                    $updateData['overtime'] = $approved;
+                }
                 $salary->update($updateData);
             }
 
@@ -540,6 +555,7 @@ class SalaryController extends Controller
             'month' => 'required|integer|min:1|max:12',
         ]);
         $this->enforceBranchScopedUserAccess((int) $request->user_id);
+        abort_unless(Auth::user()->canSeeSalaryOf(User::find($request->user_id)), 403);
         $service = app(PayrollCalculationService::class);
         $calculated = $service->calculateForUser(
             (int) $request->user_id,
@@ -565,6 +581,7 @@ class SalaryController extends Controller
     public function calculate(Request $request): JsonResponse
     {
         $this->authorize('hr.salaries.create');
+        abort_unless(Auth::user()->canSeeSalaryOf(), 403);
         $user = Auth::user();
         $request->validateForm([
             'user_id' => 'required|exists:users,id',
@@ -682,6 +699,7 @@ class SalaryController extends Controller
     public function bulkCalculate(Request $request): \Illuminate\Http\RedirectResponse
     {
         $this->authorize('hr.salaries.create');
+        abort_unless(Auth::user()->canSeeSalaryOf(), 403);
         $user = Auth::user();
 
         $request->validateForm([
@@ -876,6 +894,7 @@ class SalaryController extends Controller
     {
         $this->authorize('hr.salaries.view');
         $this->enforceBranchScopedUserAccess((int) $user->id);
+        abort_unless(Auth::user()->canSeeSalaryOf($user), 403);
 
         $months = $request->get('months', 12);
         $startDate = now()->subMonths($months);

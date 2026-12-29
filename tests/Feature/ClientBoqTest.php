@@ -94,7 +94,7 @@ class ClientBoqTest extends TestCase
         $tech = User::find($tech->id);
         $this->assertTrue($tech->canBoq());
         $this->assertFalse($tech->canBoq('edit'));
-        $this->assertFalse($this->user('accountant')->canBoq());
+        $this->assertTrue($this->user('accountant')->canBoq('edit')); // يسعّر في مرحلة «التسعير»
         $this->save($tech, $c)->assertForbidden();
 
         // عرض السعر كذلك

@@ -2,6 +2,8 @@
 
 namespace Tests\Feature;
 
+use App\Models\InventoryItem;
+use App\Models\StockMovement;
 use App\Models\Permission;
 use App\Models\Role;
 use App\Models\Supplier;
@@ -73,7 +75,22 @@ class InventoryPermissionsTest extends TestCase
     {
         $this->actingAs($this->userWith(['warehouses.main.view', 'warehouses.items.view']), 'web')
             ->get('/inventory/items?tab=assets')
-            ->assertInertia(fn (AssertableInertia $p) => $p->where('activeTab', 'inventory')->has('assets.data', 0));
+            ->assertInertia(fn (AssertableInertia $p) => $p->component('Inventory/Index')->missing('assets'));
+    }
+
+    #[Test]
+    public function changing_quantity_from_item_card_needs_movement_permission(): void
+    {
+        $item = InventoryItem::create(['name' => 'أسمنت', 'category' => 'مواد', 'quantity' => 5]);
+        $this->actingAs($this->userWith(['warehouses.main.view', 'warehouses.items.view', 'warehouses.items.edit']), 'web');
+        $data = ['name' => 'أسمنت أبيض', 'category' => 'مواد'];
+
+        $this->put("/inventory/items/{$item->id}", $data + ['quantity' => 50])->assertSessionHasErrors('quantity');
+        $this->assertSame(['أسمنت', 5], [$item->fresh()->name, (int) $item->fresh()->quantity]);
+
+        $this->put("/inventory/items/{$item->id}", $data)->assertSessionHasNoErrors();
+        $this->assertSame(['أسمنت أبيض', 5], [$item->fresh()->name, (int) $item->fresh()->quantity]);
+        $this->assertSame(0, StockMovement::count());
     }
 
     #[Test]

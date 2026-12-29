@@ -4,8 +4,11 @@ namespace App\Services\HR;
 
 use App\Models\Attendance;
 use App\Models\Leave;
+use App\Models\ModuleSetting;
+use App\Models\OvertimeRequest;
 use App\Models\PayrollSchema;
 use App\Models\Salary;
+use App\Models\SalaryAdjustmentRequest;
 use App\Models\SalaryAdvanceRequest;
 use App\Models\User;
 use Carbon\Carbon;
@@ -21,7 +24,10 @@ class PayrollCalculationService
         'deduction_advance' => ['label' => 'خصم سلف', 'type' => 'deduction'],
         'deduction_leave' => ['label' => 'خصم إجازة', 'type' => 'deduction'],
         'deduction_misconduct' => ['label' => 'خصم سوء سلوك', 'type' => 'deduction'],
+        'deduction_absence' => ['label' => 'خصم غياب', 'type' => 'deduction'],
         'deduction_other' => ['label' => 'خصومات أخرى', 'type' => 'deduction'],
+        'adjustment_addition' => ['label' => 'إضافات معتمدة', 'type' => 'income'],
+        'deduction_adjustment' => ['label' => 'خصومات معتمدة', 'type' => 'deduction'],
     ];
 
     /**
@@ -194,6 +200,9 @@ class PayrollCalculationService
             $overtime = $overrideOvertime ?? 0;
         }
 
+        // متى وُجد طلب إضافي للشهر فالمعتمد منه فقط هو الإضافي، ولا يُجمع معه إدخال يدوي
+        $overtime = $this->requestedOvertime($userId, $year, $month) ?? $overtime;
+
         // الحوافز بنود مستقلة في breakdown، لا تدخل في bonuses
         $incentiveSum = $this->sumIncentiveItems($config['incentive_items'] ?? []);
 
@@ -202,10 +211,17 @@ class PayrollCalculationService
         $deductionAdvance = $this->calculateAdvanceDeduction($userId, $year, $month);
         $deductionLeave = $this->calculateLeaveDeduction($userId, $year, $month, $baseSalary, $config);
         $deductionMisconduct = $overrideMisconduct ?? (float) ($config['misconduct_deduction_default'] ?? 0);
+        $deductionAbsence = $this->calculateAbsenceDeduction($user, $year, $month, $baseSalary, $config);
         $deductionOther = $existing ? $this->manualDeductions($existing) : 0;
+        // بعد اعتماد HR فقط
+        $adjustments = SalaryAdjustmentRequest::where('user_id', $userId)
+            ->where('year', $year)->where('month', $month)->where('status', 'approved')
+            ->get(['type', 'amount']);
+        $adjustmentAddition = round((float) $adjustments->where('type', 'addition')->sum('amount'), 2);
+        $adjustmentDeduction = round((float) $adjustments->where('type', 'deduction')->sum('amount'), 2);
 
-        $totalIncome = $baseSalary + $bonuses + $transportAllowance + $overtime + $incentiveSum;
-        $totalDeductions = $deductionLate + $deductionAdvance + $deductionLeave + $deductionMisconduct + $deductionOther;
+        $totalIncome = $baseSalary + $bonuses + $transportAllowance + $overtime + $incentiveSum + $adjustmentAddition;
+        $totalDeductions = $deductionLate + $deductionAdvance + $deductionLeave + $deductionMisconduct + $deductionAbsence + $deductionOther + $adjustmentDeduction;
         $netSalary = max(0, $totalIncome - $totalDeductions);
 
         // Store only items not already on salary model (base_salary, bonuses, overtime, deductions)
@@ -215,7 +231,10 @@ class PayrollCalculationService
             'deduction_advance' => $deductionAdvance,
             'deduction_leave' => $deductionLeave,
             'deduction_misconduct' => $deductionMisconduct,
+            'deduction_absence' => $deductionAbsence,
             'deduction_other' => $deductionOther,
+            'adjustment_addition' => $adjustmentAddition,
+            'deduction_adjustment' => $adjustmentDeduction,
         ]);
         $breakdownArray = array_merge($breakdownArray, $this->incentiveBreakdownEntries($config['incentive_items'] ?? []));
 
@@ -228,7 +247,10 @@ class PayrollCalculationService
             'deduction_advance' => $deductionAdvance,
             'deduction_leave' => $deductionLeave,
             'deduction_misconduct' => $deductionMisconduct,
+            'deduction_absence' => $deductionAbsence,
             'deduction_other' => $deductionOther,
+            'adjustment_addition' => $adjustmentAddition,
+            'deduction_adjustment' => $adjustmentDeduction,
         ], $netSalary);
 
         return [
@@ -240,7 +262,10 @@ class PayrollCalculationService
             'deduction_advance' => $deductionAdvance,
             'deduction_leave' => $deductionLeave,
             'deduction_misconduct' => $deductionMisconduct,
+            'deduction_absence' => $deductionAbsence,
             'deduction_other' => $deductionOther,
+            'adjustment_addition' => $adjustmentAddition,
+            'deduction_adjustment' => $adjustmentDeduction,
             'total_income' => $totalIncome,
             'total_deductions' => $totalDeductions,
             'net_salary' => $netSalary,
@@ -253,7 +278,7 @@ class PayrollCalculationService
     protected function manualDeductions(Salary $salary): float
     {
         $computed = [];
-        foreach (['deduction_late', 'deduction_advance', 'deduction_leave', 'deduction_misconduct'] as $key) {
+        foreach (['deduction_late', 'deduction_advance', 'deduction_leave', 'deduction_misconduct', 'deduction_absence', 'deduction_adjustment'] as $key) {
             // الفورم يحفظ الاسم العربي مكان المفتاح
             array_push($computed, $key, self::BREAKDOWN_KEYS[$key]['label']);
         }
@@ -410,6 +435,62 @@ class PayrollCalculationService
         return round($unpaidDays * $dailyRate, 2);
     }
 
+    /**
+     * خصم أيام العمل الماضية بلا حضور ولا إجازة معتمدة. مقفول ما لم يُفعّل hr.deduct_absence.
+     *
+     * @param  array<string, mixed>  $config
+     */
+    protected function calculateAbsenceDeduction(User $user, int $year, int $month, float $baseSalary, array $config): float
+    {
+        if (! ModuleSetting::get('hr.deduct_absence', false) || ! $user->hasPermission('hr.attendance.checkin')) {
+            return 0;
+        }
+
+        $firstDay = Carbon::createFromDate($year, $month, 1)->startOfDay();
+        $from = $user->joining_date ? $firstDay->copy()->max($user->joining_date) : $firstDay;
+        $to = $firstDay->copy()->endOfMonth()->min(Carbon::yesterday());
+        if ($from->gt($to)) {
+            return 0;
+        }
+
+        $attended = Attendance::where('user_id', $user->id)
+            ->whereYear('date', $year)
+            ->whereMonth('date', $month)
+            ->where(fn ($q) => $q->whereNotNull('check_in')
+                ->orWhereIn('status', ['present', 'late', 'half_day', 'on_leave', 'sick_leave', 'casual_leave']))
+            ->get(['date'])
+            ->map(fn ($a) => $a->date->toDateString())
+            ->flip();
+
+        // غير المدفوعة مخصومة في deduction_leave فلا تُخصم هنا مرة ثانية
+        $leaves = Leave::where('user_id', $user->id)
+            ->where('status', 'approved')
+            ->where('start_date', '<=', $to)
+            ->where('end_date', '>=', $from)
+            ->get();
+
+        $holidays = array_flip(preg_split('/\s+/', (string) ModuleSetting::get('hr.official_holidays', ''), -1, PREG_SPLIT_NO_EMPTY));
+        $weekend = (array) ModuleSetting::get('hr.weekend_days', ['fri', 'sat']);
+
+        $absentDays = 0;
+        for ($day = $from->copy(); $day->lte($to); $day->addDay()) {
+            $date = $day->toDateString();
+            $shift = $user->currentShift($date);
+            $isWorkingDay = $shift?->is_active && $shift->working_days
+                ? $shift->isWorkingDay($day->englishDayOfWeek)
+                : ! in_array(strtolower($day->shortEnglishDayOfWeek), $weekend, true);
+
+            if ($isWorkingDay && ! isset($holidays[$date]) && ! isset($attended[$date])
+                && ! $leaves->contains(fn ($l) => $day->betweenIncluded($l->start_date, $l->end_date))) {
+                $absentDays++;
+            }
+        }
+
+        $ratio = (float) ($config['leave_deduction_daily_ratio'] ?? (1 / max(1, (int) ModuleSetting::get('hr.salary_day_divisor', 30))));
+
+        return round($absentDays * $baseSalary * $ratio, 2);
+    }
+
     protected function buildBreakdownArray(array $values): array
     {
         $out = [];
@@ -419,7 +500,7 @@ class PayrollCalculationService
                 continue;
             }
             $v = (float) $value;
-            if ($v == 0 && in_array($key, ['deduction_other'], true)) {
+            if ($v == 0 && in_array($key, ['deduction_absence', 'deduction_other', 'adjustment_addition', 'deduction_adjustment'], true)) {
                 continue;
             }
             $out[] = [
@@ -441,7 +522,7 @@ class PayrollCalculationService
         $details = [];
         foreach ($values as $key => $value) {
             $info = self::BREAKDOWN_KEYS[$key] ?? null;
-            if (! $info || ((float) $value == 0 && $key === 'deduction_other')) {
+            if (! $info || ((float) $value == 0 && in_array($key, ['deduction_absence', 'deduction_other', 'adjustment_addition', 'deduction_adjustment'], true))) {
                 continue;
             }
             $details[$key] = [
@@ -472,13 +553,24 @@ class PayrollCalculationService
             'deduction_advance' => 0,
             'deduction_leave' => 0,
             'deduction_misconduct' => 0,
+            'deduction_absence' => 0,
             'deduction_other' => 0,
+            'adjustment_addition' => 0,
+            'deduction_adjustment' => 0,
             'total_income' => 0,
             'total_deductions' => 0,
             'net_salary' => 0,
             'breakdown' => [],
             'breakdown_details' => ['_totals' => ['total_income' => 0, 'total_deductions' => 0, 'net_salary' => 0]],
         ];
+    }
+
+    /** null = لا يوجد طلب إضافي للشهر؛ وإلا فالمعتمد منه. */
+    public function requestedOvertime(int $userId, int $year, int $month): ?float
+    {
+        $requests = OvertimeRequest::where('user_id', $userId)->where('year', $year)->where('month', $month)->get(['status', 'amount']);
+
+        return $requests->isEmpty() ? null : round((float) $requests->where('status', 'approved')->sum('amount'), 2);
     }
 
     /**
@@ -490,7 +582,7 @@ class PayrollCalculationService
         $salary->bonuses = $calculated['bonuses'];
         $salary->overtime = $calculated['overtime'];
         $totalDeductions = $calculated['deduction_late'] + $calculated['deduction_advance']
-            + $calculated['deduction_leave'] + $calculated['deduction_misconduct'] + $calculated['deduction_other'];
+            + $calculated['deduction_leave'] + $calculated['deduction_misconduct'] + $calculated['deduction_absence'] + $calculated['deduction_other'] + $calculated['deduction_adjustment'];
         $salary->deductions = $totalDeductions;
         $salary->breakdown = $calculated['breakdown'];
         $salary->net_salary = $calculated['net_salary'];

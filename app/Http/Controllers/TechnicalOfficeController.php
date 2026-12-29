@@ -15,6 +15,7 @@ use App\Models\SupplyOrder;
 use App\Models\User;
 use App\Services\ClientWorkflowService;
 use App\Services\NotificationService;
+use App\Services\StageFieldsService;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -337,11 +338,21 @@ class TechnicalOfficeController extends Controller
         $activities = ClientActivity::query()->where('client_id', $client->id)
             ->where(fn ($b) => $b->whereIn('action', self::ACTIVITY_ACTIONS)
                 ->orWhere(fn ($n) => $n->where('action', 'stage_note')->whereIn('new_value', $held)))
-            ->when($blind, fn ($b) => $b->where('description', 'not like', '%«'.ClientWorkflowService::LABELS['offer'].'»%'))
+            ->when($blind, fn ($b) => $b->where('description', 'not like', '%«'.ClientWorkflowService::LABELS['offer'].'»%')
+                ->where('description', 'not like', '%«'.ClientWorkflowService::LABELS['boq_pricing'].'»%'))
             ->latest('id')->limit(50)->get()
             ->map(fn ($a) => ['id' => $a->id, 'description' => $a->action === 'stage_note' ? $a->old_value : $a->description, 'created_at' => $a->created_at?->toDateTimeString()]);
 
+        // حقول المرحلة المفتوحة التي يمسكها: من لا يفتح صفحة العميل يعبّيها من هنا
+        $open = $client->assignments()->whereNull('completed_at')->latest('id')->first();
+        $stageFields = null;
+        if ($open && in_array($open->stage, $held, true) && ($fields = StageFieldsService::fields($client->tenant_id, $open->stage))) {
+            $fieldDocs = $client->documents()->whereKey(collect($open->meta['fields'] ?? [])->filter(fn ($v) => is_array($v))->flatten()->all())->get()->keyBy('id');
+            $stageFields = ['stage' => $open->stage, 'fields' => $fields, 'values' => (object) StageFieldsService::values($client->tenant_id, $open, $fieldDocs)];
+        }
+
         return Inertia::render('TechnicalOffice/Review', [
+            'stageFields' => $stageFields,
             'canEdit' => $this->canEdit($client, $user),
             'approved' => $this->isApproved($client->id),
             'client' => $client->only('id', 'name', 'phone', 'unit_type', 'unit_location', 'unit_finishing', 'unit_area'),

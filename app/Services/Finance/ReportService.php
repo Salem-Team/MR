@@ -984,14 +984,21 @@ class ReportService
 
     private const PROFITABILITY_METHODOLOGY = 'الربحية = المحصّل فعلياً من العميل في الفترة (دفعات كاملة وجزئية ودفعات فواتير ملفات العملاء) − (مصاريف المشروع المعتمدة/المدفوعة + مصروفات العهد + المرتبات + المواد والتكاليف الأخرى المرحّلة على مركز تكلفة المشروع + ضريبة ورسوم الفواتير). الهامش = الربح ÷ صافي الإيراد التشغيلي (قبل الضريبة). «الموازنة» و«فعليها» لمركز تكلفة المشروع عن مدة الموازنة نفسها.';
 
+    private const EXPENSE_PROJECT = 'COALESCE(expenses.project_id, (SELECT cc.project_id FROM cost_centers cc WHERE cc.id = expenses.cost_center_id))';
+
+    private function directExpenseQuery(Carbon $startDate, Carbon $endDate): Builder
+    {
+        return Expense::query()
+            ->whereBetween('expense_date', [$startDate->toDateString(), $endDate->copy()->endOfDay()->toDateTimeString()])
+            ->whereIn('status', ['approved', 'paid']);
+    }
+
     /** مصروفات جدول المصروفات لكل مشروع: بمشروعها، وإلا بمشروع مركز تكلفتها (مرة واحدة). */
     private function projectDirectExpenses(Carbon $startDate, Carbon $endDate, ?int $projectId): \Illuminate\Support\Collection
     {
-        $project = 'COALESCE(expenses.project_id, (SELECT cc.project_id FROM cost_centers cc WHERE cc.id = expenses.cost_center_id))';
+        $project = self::EXPENSE_PROJECT;
 
-        $rows = Expense::query()
-            ->whereBetween('expense_date', [$startDate->toDateString(), $endDate->copy()->endOfDay()->toDateTimeString()])
-            ->whereIn('status', ['approved', 'paid'])
+        $rows = $this->directExpenseQuery($startDate, $endDate)
             ->selectRaw("{$project} as project_id, amount")
             ->toBase();
 
@@ -1028,10 +1035,27 @@ class ReportService
      */
     private function projectLedgerCosts(Carbon $startDate, Carbon $endDate, ?int $projectId): \Illuminate\Support\Collection
     {
-        // القيد العكسي يأخذ مرجع القيد الأصلي
-        $reference = "COALESCE(o.reference_type, journal_entries.reference_type, '')";
-        $net = 'l.debit_amount - l.credit_amount';
+        $reference = self::LEDGER_REFERENCE;
+        $net = self::LEDGER_NET;
 
+        return $this->ledgerCostQuery($startDate, $endDate, $projectId)
+            ->groupBy('c.project_id')
+            ->selectRaw("c.project_id, SUM({$net}) as total")
+            ->selectRaw("SUM(CASE WHEN {$reference} IN (?, ?) THEN {$net} ELSE 0 END) as custody", [Custody::class, CustodyExpense::class])
+            ->selectRaw("SUM(CASE WHEN {$reference} = 'salary' THEN {$net} ELSE 0 END) as salaries")
+            ->toBase()
+            ->get()
+            ->keyBy('project_id');
+    }
+
+    // القيد العكسي يأخذ مرجع القيد الأصلي
+    private const LEDGER_REFERENCE = "COALESCE(o.reference_type, journal_entries.reference_type, '')";
+
+    private const LEDGER_NET = 'l.debit_amount - l.credit_amount';
+
+    /** بنود المصروفات المرحّلة على مراكز تكلفة المشاريع. */
+    private function ledgerCostQuery(Carbon $startDate, Carbon $endDate, ?int $projectId): Builder
+    {
         return JournalEntry::query()
             ->join('journal_entry_lines as l', 'l.journal_entry_id', '=', 'journal_entries.id')
             ->join('chart_of_accounts as a', 'a.id', '=', 'l.account_id')
@@ -1044,14 +1068,65 @@ class ReportService
             ->where('a.account_type', 'expenses')
             ->whereNotNull('c.project_id')
             ->when($projectId, fn ($q) => $q->where('c.project_id', $projectId))
-            ->whereRaw("{$reference} != 'expense'")
-            ->groupBy('c.project_id')
-            ->selectRaw("c.project_id, SUM({$net}) as total")
-            ->selectRaw("SUM(CASE WHEN {$reference} IN (?, ?) THEN {$net} ELSE 0 END) as custody", [Custody::class, CustodyExpense::class])
-            ->selectRaw("SUM(CASE WHEN {$reference} = 'salary' THEN {$net} ELSE 0 END) as salaries")
-            ->toBase()
-            ->get()
-            ->keyBy('project_id');
+            ->whereRaw(self::LEDGER_REFERENCE." != 'expense'");
+    }
+
+    private const COST_SOURCES = [
+        'expenses' => 'المصروفات', 'materials' => 'الخامات', 'supplier_invoices' => 'فواتير الموردين', 'claims' => 'مستخلصات مقاولي الباطن',
+        'salaries' => 'المرتبات', 'trips' => 'الرحلات', 'petty_cash' => 'النثريات', 'custody' => 'العهد', 'manual' => 'قيود يدوية وأخرى',
+    ];
+
+    /** تكلفة كل مستخلص مقاول في دفتر المشروع (مصدر claims في التفصيل). @return \Illuminate\Support\Collection<int, float> */
+    public function projectClaimCosts(int $projectId): \Illuminate\Support\Collection
+    {
+        return $this->ledgerCostQuery(Carbon::create(1900, 1, 1), Carbon::create(9999, 12, 31), $projectId)
+            ->whereRaw(self::LEDGER_REFERENCE." = 'progress_claim'")
+            ->selectRaw('COALESCE(o.reference_id, journal_entries.reference_id) as claim_id, '.self::LEDGER_NET.' as amount')
+            ->toBase()->get()->groupBy('claim_id')->map(fn ($g) => round($g->sum('amount'), 2));
+    }
+
+    /**
+     * تفصيل تكلفة المشروع الفعلية بالمصدر وبنودها؛ من نفس استعلامي projectCostTotals فيتطابق المجموع.
+     *
+     * @return array{sources: array, lines: array, lines_count: int}
+     */
+    public function projectCostBreakdown(int $projectId, int $limit = 200): array
+    {
+        [$from, $to] = [Carbon::create(1900, 1, 1), Carbon::create(9999, 12, 31)];
+
+        $direct = $this->directExpenseQuery($from, $to)->whereRaw(self::EXPENSE_PROJECT.' = ?', [$projectId])
+            ->toBase()->get(['expense_date', 'description', 'amount'])
+            ->map(fn ($e) => ['date' => substr((string) $e->expense_date, 0, 10), 'source' => 'expenses', 'description' => $e->description, 'amount' => (float) $e->amount]);
+
+        $ledger = $this->ledgerCostQuery($from, $to, $projectId)
+            ->select(['journal_entries.entry_date', 'journal_entries.description as entry_description', 'l.description'])
+            ->selectRaw(self::LEDGER_REFERENCE.' as reference, '.self::LEDGER_NET.' as amount')
+            ->toBase()->get()
+            ->map(fn ($l) => [
+                'date' => substr((string) $l->entry_date, 0, 10),
+                'source' => match ($l->reference) {
+                    'stock_issue', 'stock_issue_return', 'stock_adjustment' => 'materials',
+                    'supplier_invoice' => 'supplier_invoices',
+                    'progress_claim' => 'claims',
+                    'salary' => 'salaries',
+                    'trip' => 'trips',
+                    'petty_cash' => 'petty_cash',
+                    Custody::class, CustodyExpense::class => 'custody',
+                    default => 'manual',
+                },
+                'description' => $l->description ?: $l->entry_description,
+                'amount' => (float) $l->amount,
+            ]);
+
+        $lines = $direct->concat($ledger);
+        $totals = $lines->groupBy('source')->map(fn ($g) => round($g->sum('amount'), 2));
+
+        return [
+            'sources' => collect(self::COST_SOURCES)->map(fn ($label, $key) => ['key' => $key, 'label' => $label, 'amount' => $totals->get($key, 0.0)])->values()->all(),
+            'lines' => $lines->sortByDesc('date')->take($limit)
+                ->map(fn ($l) => ['source' => self::COST_SOURCES[$l['source']]] + $l)->values()->all(),
+            'lines_count' => $lines->count(),
+        ];
     }
 
     /**

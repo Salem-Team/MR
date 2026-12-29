@@ -157,7 +157,7 @@ class WarehouseService
 
         $row = InventoryItem::firstOrCreate(
             ['warehouse_id' => $warehouseId] + $item->only(['name', 'category', 'unit']),
-            ['quantity' => 0] + $item->only(['brand', 'model', 'description', 'purchase_price', 'depreciation_rate', 'image']),
+            ['quantity' => 0, 'is_asset' => (bool) $item->is_asset] + $item->only(['asset_group', 'brand', 'model', 'description', 'purchase_price', 'depreciation_rate', 'image']),
         );
 
         return $row->refresh();
@@ -183,6 +183,9 @@ class WarehouseService
                     \Illuminate\Support\Arr::only($data, ['brand', 'model', 'description', 'purchase_price', 'depreciation_rate', 'image']),
                     fn ($v, $k) => $v !== null && blank($first->{$k}), ARRAY_FILTER_USE_BOTH
                 );
+                if ($first->is_asset && blank($first->asset_group) && ! empty($data['asset_group'])) {
+                    $fill['asset_group'] = $data['asset_group'];
+                }
                 $first->update($fill);
                 if (isset($data['image']) && ! isset($fill['image'])) {
                     \Illuminate\Support\Facades\Storage::disk('public')->delete($data['image']);

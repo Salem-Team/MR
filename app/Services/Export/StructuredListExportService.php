@@ -338,7 +338,7 @@ class StructuredListExportService
             'تاريخ الإنشاء',
         ];
 
-        $rows = $employees->map(function (User $employee) {
+        $rows = $employees->map(function (User $employee) use ($actor) {
             return [
                 $employee->id,
                 $employee->employee_code,
@@ -350,7 +350,7 @@ class StructuredListExportService
                 $employee->designation?->name_ar ?? $employee->designation?->name,
                 $employee->branch?->name,
                 $employee->employment_type,
-                $employee->salary,
+                $actor?->canSeeSalaryOf($employee) ? $employee->salary : null,
                 $employee->status,
                 $employee->joining_date?->format('Y-m-d'),
                 $employee->date_of_birth?->format('Y-m-d'),
@@ -584,9 +584,15 @@ class StructuredListExportService
 
         $this->onlySelected($query);
         $projects = $query->withExists('contracts')->limit($limit)->get();
+        $costs = ! $user->isMoneyBlind() && $user->can('finance.expenses.view')
+            ? app(\App\Http\Controllers\Work\ProjectManagementController::class)->costRows($projects, $user)->keyBy('id')
+            : null;
 
         $headers = ['ID', 'الكود', 'اسم المشروع', 'العميل', 'الفرع', 'الجهة', 'المدينة', 'الحالة', 'التقدم', 'تاريخ البدء', 'تاريخ الانتهاء', 'المدير', 'الفريق', 'المهام', 'المكتملة', 'المرفقات', 'الميزانية', 'العملة', 'الوصف', 'تاريخ الإنشاء'];
-        $rows = $projects->map(function (Project $p) use ($user) {
+        if ($costs !== null) {
+            array_push($headers, 'التكلفة التقديرية', 'المصروف الفعلي', 'المتبقي');
+        }
+        $rows = $projects->map(function (Project $p) use ($user, $costs) {
             $teamNames = $p->teamMembers?->pluck('name')->filter()->implode(' | ');
             $clientName = $p->client?->name ?: $p->client?->company;
             $progress = method_exists($p, 'calculateProgressFromTasks') ? $p->calculateProgressFromTasks() : ($p->progress ?? 0);
@@ -595,10 +601,19 @@ class StructuredListExportService
                 $p->id, $p->code, $p->name, $clientName, $p->client?->branch?->name ?? '—', $p->government_entity, $p->city, $p->status_label ?? $p->status, $progress,
                 $p->start_date?->format('Y-m-d'), $p->end_date?->format('Y-m-d'), $p->projectManager?->name, $teamNames,
                 $p->tasks_count ?? 0, $p->completed_tasks_count ?? 0, $p->attachments_count ?? 0, $p->hidesBudgetFrom($user) ? '' : ($p->budget_total ?? ''), $p->currency, $p->description, $p->created_at?->format('Y-m-d H:i'),
+                ...($costs === null ? [] : $this->projectCostCells($costs->get($p->id))),
             ];
         })->all();
 
         return ['title' => 'تقرير المشاريع', 'columns' => $headers, 'rows' => $rows, 'filters' => $this->params, 'filename' => 'projects_'.now()->format('Y-m-d_H-i-s').'.pdf'];
+    }
+
+    /** التقديرية/الفعلي/المتبقي: المفتاح غائب = محجوبة (خانة فارغة)، null = لم تُحدد. */
+    private function projectCostCells(array $row): array
+    {
+        $cell = fn (string $key) => array_key_exists($key, $row) ? ($row[$key] ?? 'لم تُحدد') : '';
+
+        return [$cell('estimate'), $row['actual'], $cell('remaining')];
     }
 
     private function getTasksData(int $limit): array

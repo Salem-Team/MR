@@ -214,6 +214,8 @@ class EmployeeController extends Controller
             'permissions' => $permissions,
             'payrollSchemas' => $payrollSchemas,
             'shifts' => $shifts,
+            'canEditSalary' => auth()->user()->canEditSalaries(),
+            'managers' => $this->managerOptions(null),
         ]);
     }
 
@@ -226,6 +228,7 @@ class EmployeeController extends Controller
             'password' => 'required|string|min:8',
             'role' => 'required|exists:roles,slug',
             'department_id' => 'nullable|exists:departments,id',
+            'manager_id' => ['nullable', 'integer', $this->managerRule(null)],
             'designation_id' => 'nullable|exists:designations,id',
             'branch_id' => 'nullable|exists:branches,id',
             'employee_code' => 'nullable|string|unique:users,employee_code',
@@ -260,6 +263,9 @@ class EmployeeController extends Controller
         $validated['password'] = Hash::make($validated['password']);
 
         $this->normalizeEmployeePayroll($validated);
+        if (! $request->user()->canEditSalaries()) {
+            unset($validated['salary'], $validated['payroll_mode'], $validated['payroll_schema_id'], $validated['payroll_custom_json']);
+        }
 
         $shiftId = isset($validated['shift_id']) ? (int) $validated['shift_id'] : null;
         $shiftEffectiveFrom = $validated['shift_effective_from'] ?? null;
@@ -329,13 +335,17 @@ class EmployeeController extends Controller
     {
         $this->authorize('hr.employees.view');
         $this->assertBranchManagerMayAccessEmployee($request, $employee);
-        $employee->load(['department', 'designation', 'leaves', 'attendances', 'salaries', 'roles']);
+        $canViewSalary = $request->user()->canSeeSalaryOf($employee);
+        $employee->load(['department', 'designation', 'leaves', 'attendances', 'roles']);
+        if ($canViewSalary) {
+            $employee->load('salaries')->makeVisible(['salary', 'payroll_custom_json']);
+        }
         $now = now();
         $year = (int) $now->year;
         $month = (int) $now->month;
 
         $payrollService = app(PayrollCalculationService::class);
-        $payrollPreview = $payrollService->calculateForUser($employee->id, $year, $month);
+        $payrollPreview = $canViewSalary ? $payrollService->calculateForUser($employee->id, $year, $month) : null;
         $schemaConfig = $payrollService->resolveConfigForUser($employee);
 
         $graceMinutes = (bool) ($schemaConfig['late_strict_mode'] ?? false)
@@ -350,7 +360,7 @@ class EmployeeController extends Controller
             ->orderByDesc('date')
             ->limit(12)
             ->get()
-            ->map(function (Attendance $row) use ($graceMinutes, $schemaConfig) {
+            ->map(function (Attendance $row) use ($graceMinutes, $schemaConfig, $canViewSalary) {
                 $lateMinutes = max(0, (int) ($row->late_minutes ?? 0));
                 $effectiveLate = max(0, $lateMinutes - $graceMinutes);
                 $deductionType = (string) ($schemaConfig['late_deduction_type'] ?? 'per_occurrence');
@@ -366,7 +376,7 @@ class EmployeeController extends Controller
                     'late_minutes' => $lateMinutes,
                     'effective_late_minutes' => $effectiveLate,
                     'grace_applied_minutes' => max(0, $lateMinutes - $effectiveLate),
-                    'deduction_amount' => $deductionAmount,
+                    'deduction_amount' => $canViewSalary ? $deductionAmount : null,
                 ];
             })
             ->values();
@@ -403,16 +413,17 @@ class EmployeeController extends Controller
                 'strict_mode' => (bool) ($schemaConfig['late_strict_mode'] ?? false),
                 'grace_minutes' => $graceMinutes,
                 'late_deduction_type' => (string) ($schemaConfig['late_deduction_type'] ?? 'per_occurrence'),
-                'late_deduction_value' => (float) ($schemaConfig['late_deduction_value'] ?? 0),
+                'late_deduction_value' => $canViewSalary ? (float) ($schemaConfig['late_deduction_value'] ?? 0) : null,
                 'late_movements' => $lateMovements,
                 'total_late_minutes' => (int) $lateMovements->sum('late_minutes'),
                 'total_effective_late_minutes' => (int) $lateMovements->sum('effective_late_minutes'),
-                'total_late_deduction' => (float) $payrollPreview['deduction_late'],
+                'total_late_deduction' => $canViewSalary ? (float) $payrollPreview['deduction_late'] : null,
             ],
-            'payrollPreview' => array_merge($payrollPreview, [
+            'payrollPreview' => $canViewSalary ? array_merge($payrollPreview, [
                 'year' => $year,
                 'month' => $month,
-            ]),
+            ]) : null,
+            'canViewSalary' => $canViewSalary,
             'effective_permissions' => $employee->getPermissionSlugs(),
             'canManageAccess' => request()->user()?->can('settings.roles.view') ?? false,
             'canEditAccess' => request()->user()?->can('settings.roles.edit') ?? false,
@@ -440,6 +451,10 @@ class EmployeeController extends Controller
         $directPermissionSlugs = \is_array($rawPermissions)
             ? array_values(array_filter($rawPermissions, fn ($p) => \is_string($p) && $p !== '' && ! str_starts_with($p, '!')))
             : [];
+        $canViewSalary = $request->user()->canSeeSalaryOf($employee);
+        if ($canViewSalary) {
+            $employee->makeVisible(['salary', 'payroll_custom_json']);
+        }
         $employeeForView = array_merge($employee->toArray(), [
             'role' => $roleForEdit,
             'permissions' => $directPermissionSlugs,
@@ -478,6 +493,8 @@ class EmployeeController extends Controller
 
         return Inertia::render('HR/Employees/Edit', [
             'employee' => $employeeForView,
+            'canEditSalary' => $request->user()->canEditSalaries(),
+            'managers' => $this->managerOptions($employee),
             'departments' => $departments,
             'designations' => $designations,
             'branches' => $branches,
@@ -487,6 +504,38 @@ class EmployeeController extends Controller
             'shifts' => $shifts,
             'costCenters' => \App\Models\Finance\CostCenter::options([$employee->default_cost_center_id]),
         ]);
+    }
+
+    private function managerOptions(?User $employee)
+    {
+        return User::query()
+            ->where('tenant_id', $employee?->tenant_id ?? auth()->user()->tenant_id)
+            ->where('status', 'active')
+            ->when($employee, fn ($q) => $q->whereKeyNot($employee->id))
+            ->orderBy('name')
+            ->get(['id', 'name']);
+    }
+
+    /** المدير موظف من نفس الشركة، وليس الموظف نفسه ولا أحداً تحت إدارته (منع الحلقة). */
+    private function managerRule(?User $employee): \Closure
+    {
+        return function (string $attribute, mixed $value, \Closure $fail) use ($employee): void {
+            $manager = User::query()->where('tenant_id', $employee?->tenant_id ?? auth()->user()->tenant_id)->find($value);
+            if (! $manager) {
+                $fail('المدير المختار غير موجود');
+
+                return;
+            }
+            $seen = [];
+            for ($node = $manager; $employee && $node && ! isset($seen[$node->id]); $node = $node->manager) {
+                if ($node->id === $employee->id) {
+                    $fail('لا يمكن أن يكون الموظف مديراً لنفسه أو أحد مرؤوسيه مديراً له');
+
+                    return;
+                }
+                $seen[$node->id] = true;
+            }
+        };
     }
 
     public function update(Request $request, User $employee): RedirectResponse
@@ -499,6 +548,7 @@ class EmployeeController extends Controller
             'password' => 'nullable|string|min:8',
             'role' => 'required|exists:roles,slug',
             'department_id' => 'nullable|exists:departments,id',
+            'manager_id' => ['nullable', 'integer', $this->managerRule($employee)],
             'designation_id' => 'nullable|exists:designations,id',
             'branch_id' => 'nullable|exists:branches,id',
             'default_cost_center_id' => ['nullable', \App\Models\Finance\CostCenter::existsRule()],
@@ -521,6 +571,12 @@ class EmployeeController extends Controller
             'shift_effective_from' => 'nullable|date|required_with:shift_id',
         ]);
 
+        // هنا لا في managerRule: قواعد الـ closure لا تعمل على null، وتفريغ المدير يلغي مرحلته
+        if ($employee->is($request->user()) && ! $request->user()->isSuperAdmin()
+            && array_key_exists('manager_id', $validated) && (int) $validated['manager_id'] !== (int) $employee->manager_id) {
+            throw \Illuminate\Validation\ValidationException::withMessages(['manager_id' => 'لا يمكنك تغيير مديرك المباشر']);
+        }
+
         if (! empty($validated['password'])) {
             $validated['portal_password_recoverable'] = (string) $request->input('password');
             $validated['password'] = Hash::make($validated['password']);
@@ -529,6 +585,10 @@ class EmployeeController extends Controller
         }
 
         $this->normalizeEmployeePayroll($validated);
+        // النموذج لا يستلم الراتب لمن لا يراه، فلا يُكتب من طلبه
+        if (! $request->user()->canEditSalaries()) {
+            unset($validated['salary'], $validated['payroll_mode'], $validated['payroll_schema_id'], $validated['payroll_custom_json']);
+        }
 
         $shiftId = isset($validated['shift_id']) ? (int) $validated['shift_id'] : null;
         $shiftEffectiveFrom = $validated['shift_effective_from'] ?? null;

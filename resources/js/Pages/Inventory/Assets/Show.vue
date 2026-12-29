@@ -151,7 +151,7 @@ async function deleteAsset() {
     router.delete(`/inventory/assets/${props.asset.id}`, {
       preserveScroll: true,
       onSuccess: () => {
-        router.visit('/inventory?tab=assets')
+        router.visit('/assets')
       },
     })
   }
@@ -210,7 +210,7 @@ async function deleteAsset() {
               </VBtn>
               <VBtn
                 variant="tonal"
-                @click="router.visit('/inventory?tab=assets')"
+                @click="router.visit('/assets')"
               >
                 رجوع
               </VBtn>

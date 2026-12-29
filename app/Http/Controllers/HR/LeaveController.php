@@ -15,6 +15,7 @@ use Carbon\Carbon;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Storage;
 use Inertia\Inertia;
@@ -39,13 +40,16 @@ class LeaveController extends Controller
         }
 
         $query = Leave::with([
-            'user' => fn ($q) => $q->withTrashed()->select(['id', 'name', 'email', 'employee_code', 'profile_picture']),
+            'user' => fn ($q) => $q->withTrashed()->select(['id', 'name', 'email', 'employee_code', 'profile_picture', 'manager_id']),
+            'user.manager:id',
             'leaveType',
             'approver' => fn ($q) => $q->withTrashed()->select(['id', 'name']),
+            'replaces',
+            'pendingChange',
         ]);
 
         if (! $canViewAll) {
-            $query->where('user_id', $user->id);
+            $query->ownOrTeamOf($user);
         }
 
         if ($request->filled('status')) {
@@ -83,7 +87,7 @@ class LeaveController extends Controller
 
         $statsQuery = Leave::query();
         if (! $canViewAll) {
-            $statsQuery->where('user_id', $user->id);
+            $statsQuery->ownOrTeamOf($user);
         }
         $stats = [
             'total' => $statsQuery->count(),
@@ -246,6 +250,7 @@ class LeaveController extends Controller
             'status' => 'pending',
             'is_paid' => $leaveType->is_paid,
         ]);
+        $this->notifyNext($leave);
 
         return redirect()->route('hr.leaves.index')->with('success', 'Leave request submitted successfully');
     }
@@ -259,7 +264,7 @@ class LeaveController extends Controller
         $user = Auth::user();
         $canViewAll = $user->hasPermission('hr.leaves.view_all') || $user->isSuperAdmin();
 
-        if (! $canViewAll && $leave->user_id !== $user->id) {
+        if (! $canViewAll && $leave->user_id !== $user->id && ! $this->managesRequester($leave)) {
             abort(403, 'Unauthorized access to this leave request');
         }
 
@@ -270,9 +275,11 @@ class LeaveController extends Controller
         ]);
 
         return Inertia::render('HR/Leaves/Show', [
-            'leave' => new LeaveResource($leave),
+            'leave' => (new LeaveResource($leave))->resolve(),
             'canManage' => $canViewAll,
-            'canModify' => $leave->canBeModified(),
+            'canModify' => $leave->canBeModified() && ! $leave->pendingChange && ($canViewAll || $leave->user_id === $user->id),
+            'canManagerApprove' => $leave->canManagerAct($user),
+            'canHrApprove' => $user->hasPermission('hr.leaves.approve') && $leave->canHrAct($user),
         ]);
     }
 
@@ -296,6 +303,10 @@ class LeaveController extends Controller
                 ->with('error', 'This leave request cannot be modified');
         }
 
+        if ($pending = $leave->pendingChange) {
+            return redirect()->route('hr.leaves.show', $pending)->with('error', 'يوجد طلب تعديل لهذه الإجازة بانتظار الاعتماد');
+        }
+
         $leave->load(['user', 'leaveType']);
 
         $leaveTypes = LeaveType::query()
@@ -305,7 +316,7 @@ class LeaveController extends Controller
             ->get(['id', 'name', 'name_ar', 'is_paid', 'color']);
 
         return Inertia::render('HR/Leaves/Edit', [
-            'leave' => $leave,
+            'leave' => ['start_date' => $leave->start_date->toDateString(), 'end_date' => $leave->end_date->toDateString()] + $leave->toArray(),
             'leaveTypes' => $leaveTypes,
         ]);
     }
@@ -340,6 +351,10 @@ class LeaveController extends Controller
 
         $updateData = $request->only(['leave_type_id', 'start_date', 'end_date', 'reason']);
 
+        $changesPeriod = (int) ($updateData['leave_type_id'] ?? $leave->leave_type_id) !== (int) $leave->leave_type_id
+            || Carbon::parse($updateData['start_date'] ?? $leave->start_date)->toDateString() !== $leave->start_date->toDateString()
+            || Carbon::parse($updateData['end_date'] ?? $leave->end_date)->toDateString() !== $leave->end_date->toDateString();
+
         // Recalculate total days if dates changed
         if (isset($updateData['start_date']) || isset($updateData['end_date'])) {
             $startDate = Carbon::parse($updateData['start_date'] ?? $leave->start_date);
@@ -347,18 +362,107 @@ class LeaveController extends Controller
             $updateData['total_days'] = $startDate->diffInDays($endDate) + 1;
         }
 
+        // تغيير المدة أو النوع في إجازة معتمدة طلب جديد، والأصلية تبقى كما هي حتى اعتماده
+        if ($changesPeriod && $leave->status === 'approved') {
+            return $this->requestChange($request, $leave, $updateData);
+        }
+
+        if (isset($updateData['leave_type_id']) && (int) $updateData['leave_type_id'] !== (int) $leave->leave_type_id) {
+            $updateData['is_paid'] = LeaveType::findOrFail($updateData['leave_type_id'])->is_paid;
+        }
+
+        if ($changesPeriod) {
+            $errors = $this->changeErrors((clone $leave)->fill($updateData));
+            if ($errors !== []) {
+                return back()->withErrors(['error' => implode('، ', $errors)])->withInput();
+            }
+        }
+
         // Handle file attachment
         if ($request->hasFile('attachment')) {
-            // Delete old attachment if exists
-            if ($leave->attachment) {
+            // Delete old attachment if exists, unless the other side of a change still uses it
+            if ($leave->attachment && Leave::withTrashed()->where('attachment', $leave->attachment)->count() === 1) {
                 Storage::disk('public')->delete($leave->attachment);
             }
             $updateData['attachment'] = $request->file('attachment')->store('leave-attachments', 'public');
         }
 
-        $leave->update($updateData);
+        // تعديل الطلب المعلق يعيده لموافقة المدير
+        $reset = $leave->status === 'pending' ? ['manager_approved_by' => null, 'manager_approved_at' => null] : [];
+        $leave->update($updateData + $reset);
 
         return redirect()->route('hr.leaves.show', $leave)->with('success', 'Leave request updated successfully');
+    }
+
+    private function requestChange(Request $request, Leave $leave, array $data)
+    {
+        return DB::transaction(function () use ($request, $leave, $data) {
+            Leave::lockForUpdate()->find($leave->id);
+            if ($leave->pendingChange()->exists()) {
+                return back()->withErrors(['error' => 'يوجد طلب تعديل لهذه الإجازة بانتظار الاعتماد'])->withInput();
+            }
+
+            $change = $leave->replicate(['status', 'approved_by', 'approved_at', 'rejection_reason', 'admin_notes', 'manager_approved_by', 'manager_approved_at'])
+                ->fill($data + ['status' => 'pending', 'replaces_leave_id' => $leave->id]);
+            $change->is_paid = LeaveType::findOrFail($change->leave_type_id)->is_paid;
+            $errors = $this->changeErrors($change);
+            if ($errors !== []) {
+                return back()->withErrors(['error' => implode('، ', $errors)])->withInput();
+            }
+
+            if ($request->hasFile('attachment')) {
+                $change->attachment = $request->file('attachment')->store('leave-attachments', 'public');
+            }
+            $change->save();
+            $this->notifyNext($change);
+
+            return redirect()->route('hr.leaves.show', $change)->with('success', 'أُرسل التعديل للاعتماد، والإجازة الأصلية سارية حتى الموافقة');
+        });
+    }
+
+    /** يحسب أيام طلب التعديل ويتحقق منه بنفس قواعد الطلب الجديد. */
+    private function changeErrors(Leave $change): array
+    {
+        $change->total_days = $change->start_date->diffInDays($change->end_date) + 1;
+        $change->unsetRelation('leaveType');
+        $errors = [...$change->validateDates(), ...$change->leaveType->validateLeaveRequest($change->start_date, $change->end_date, $change->total_days)];
+
+        if (! $change->hasSufficientBalance()) {
+            $errors[] = 'You do not have sufficient leave balance for this request';
+        }
+
+        return $errors;
+    }
+
+    public function managerApprove(Leave $leave)
+    {
+        abort_unless($leave->canManagerAct(Auth::user()), 403);
+        $leave->managerApprove(Auth::user());
+        $this->notifyNext($leave);
+
+        return back()->with('success', 'تمت موافقة المدير وأُرسل الطلب للموارد البشرية');
+    }
+
+    public function managerReject(Request $request, Leave $leave)
+    {
+        $request->validateForm(['rejection_reason' => 'nullable|string|max:500']);
+        abort_unless($leave->canManagerAct(Auth::user()), 403);
+        $leave->managerReject(Auth::user(), $request->rejection_reason);
+        if ($leave->user) {
+            NotificationService::warning($leave->user, 'تم رفض طلب الإجازة', 'رفض مديرك المباشر طلب الإجازة', route('hr.leaves.show', $leave), 'عرض');
+        }
+
+        return back()->with('success', 'تم رفض الطلب');
+    }
+
+    private function managesRequester(Leave $leave): bool
+    {
+        return (int) $leave->user?->manager_id === (int) Auth::id();
+    }
+
+    private function notifyNext(Leave $leave): void
+    {
+        $leave->notifyNextApprover('hr.leaves.approve', 'طلب إجازة جديد', "طلب إجازة من {$leave->user?->name} بانتظار اعتمادك", route('hr.leaves.show', $leave));
     }
 
     /**
@@ -368,13 +472,7 @@ class LeaveController extends Controller
     {
         $this->authorize('hr.leaves.approve');
         // Check authorization
-        $user = Auth::user();
-        $isAdmin = $user->isSuperAdminOrAdmin() ||
-                   (method_exists($user, 'isAdmin') && $user->isAdmin());
-
-        if (! $isAdmin && ! $user->hasRole('hr_manager')) {
-            abort(403, 'Unauthorized access');
-        }
+        abort_if($leave->user_id === Auth::id(), 403, 'لا يمكنك اعتماد طلبك');
 
         $validator = validator_merged($request->all(), [
             'admin_notes' => 'nullable|string|max:1000',
@@ -420,13 +518,7 @@ class LeaveController extends Controller
     {
         $this->authorize('hr.leaves.approve');
         // Check authorization
-        $user = Auth::user();
-        $isAdmin = $user->isSuperAdminOrAdmin() ||
-                   (method_exists($user, 'isAdmin') && $user->isAdmin());
-
-        if (! $isAdmin && ! $user->hasRole('hr_manager')) {
-            abort(403, 'Unauthorized access');
-        }
+        abort_if($leave->user_id === Auth::id(), 403, 'لا يمكنك اعتماد طلبك');
 
         $validator = validator_merged($request->all(), [
             'rejection_reason' => 'nullable|string|max:1000',
@@ -511,6 +603,7 @@ class LeaveController extends Controller
             $leave->restoreLeaveBalance();
         }
 
+        $leave->cancelPendingChange();
         $leave->delete();
 
         return redirect()->route('hr.leaves.index')->with('success', 'Leave request deleted successfully');
@@ -719,7 +812,7 @@ class LeaveController extends Controller
         $isAdmin = $user->isSuperAdminOrAdmin() ||
                    (method_exists($user, 'isAdmin') && $user->isAdmin());
 
-        if (! $isAdmin && ! $user->hasRole('hr_manager') && $leave->user_id !== $user->id) {
+        if (! $isAdmin && ! $user->hasRole('hr_manager') && $leave->user_id !== $user->id && ! $this->managesRequester($leave)) {
             return response()->json([
                 'success' => false,
                 'message' => 'Unauthorized access',

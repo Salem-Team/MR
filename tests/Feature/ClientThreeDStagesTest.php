@@ -21,6 +21,8 @@ use Tests\TestCase;
 /** مرحلتا 3D: الدفع قبل الإنهاء، إخفاء المبلغ، رفع نسخ التصميم وموافقة العميل على آخرها. */
 class ClientThreeDStagesTest extends TestCase
 {
+    use \Tests\Concerns\MakesDepartmentManager;
+
     private int $tenant;
 
     protected function setUp(): void
@@ -57,7 +59,7 @@ class ClientThreeDStagesTest extends TestCase
     {
         Storage::fake('public');
         $acc = $this->user('accountant');
-        $designer = $this->user('designer_3d');
+        $designer = $this->makeManager($this->user('designer_3d'), 'technical_office');
         $secretary = $this->user('owner_secretary');
         $c = Client::create(['tenant_id' => $this->tenant, 'name' => 'عميل 3D', 'phone' => '01000000000', 'email' => uniqid().'@e.com', 'status' => 'prospect']);
         ClientAssignment::create(['tenant_id' => $this->tenant, 'client_id' => $c->id, 'stage' => 'meeting', 'user_id' => $secretary->id, 'assigned_at' => now(), 'completed_at' => now()]);
@@ -128,6 +130,7 @@ class ClientThreeDStagesTest extends TestCase
         $complete('design3d')->assertSessionHasNoErrors();
         $this->assertSame('materials', $c->assignments()->whereNull('completed_at')->value('stage'));
         // العرض المالي يرجع لنفس المحاسب الذي استلم رسوم الـ3D
-        $this->assertSame($collector->id, app(\App\Services\ClientWorkflowService::class)->assignee('offer', $c->fresh())?->id);
+        $boss = $this->makeManager($this->user('accountant'), 'accounts');
+        $this->assertSame($boss->id, app(\App\Services\ClientWorkflowService::class)->assignee('offer', $c->fresh())?->id);
     }
 }

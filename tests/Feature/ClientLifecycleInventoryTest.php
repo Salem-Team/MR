@@ -24,6 +24,8 @@ class ClientLifecycleInventoryTest extends TestCase
 {
     use FillsInspectionCard;
 
+    use \Tests\Concerns\MakesDepartmentManager;
+
     private int $tenant;
 
     protected function setUp(): void
@@ -58,7 +60,7 @@ class ClientLifecycleInventoryTest extends TestCase
         $admin = $this->user('admin');
         $mod = $this->user('moderator');
         $sales = $this->user('sales');
-        $eng = $this->user('site_engineer'); $eng->forceFill(['areas' => ['التجمع']])->save();
+        $eng = $this->makeManager($this->user('site_engineer'), 'technical_office'); $eng->forceFill(['areas' => ['التجمع']])->save();
         $tech = $this->user('technical_office');
         $fin = $this->user('accountant');
         $wf = app(ClientWorkflowService::class);
@@ -96,6 +98,9 @@ class ClientLifecycleInventoryTest extends TestCase
         ClientDocument::create(['client_id' => $c->id, 'tenant_id' => $c->tenant_id, 'name' => 'x', 'filename' => 'x', 'original_filename' => 'x', 'file_path' => 'x', 'file_size' => 1, 'mime_type' => 'image/png', 'file_type' => 'تصميم 3D', 'review_status' => 'approved', 'uploaded_by' => $eng->id]);
         $this->actingAs($admin, 'web')->postJson(route('clients.workflow.complete', $c), ['stage' => 'design3d'])->assertSessionHasNoErrors();
 
+        // مدير المكتب الفني يوزع حصر الكمية على موظف المكتب الفني
+        $this->actingAs($eng, 'web')->postJson(route('clients.workflow.reassign', $c), ['user_id' => $tech->id])->assertSessionHasNoErrors();
+
         // 4) الخامات: المكتب الفني (gate: خامة واحدة على الأقل ثم ربط الناقص بأمر)
         $this->actingAs($tech, 'web')->post("/technical-office/{$c->id}/complete")->assertSessionHasErrors('stage');
         $this->actingAs($tech, 'web')->post("/technical-office/{$c->id}/materials", $this->mat('جبس', 20))->assertSessionHasNoErrors();
@@ -120,7 +125,7 @@ class ClientLifecycleInventoryTest extends TestCase
 
         // المكتب الفني يكمل المرحلة (الأمر مربوط) فتنتقل للعرض والعقد
         $this->actingAs($tech, 'web')->post("/technical-office/{$c->id}/complete")->assertRedirect('/technical-office');
-        $this->assertSame(['offer'], ClientAssignment::where('client_id', $c->id)->whereNull('completed_at')->pluck('stage')->all());
+        $this->assertSame(['boq_pricing'], ClientAssignment::where('client_id', $c->id)->whereNull('completed_at')->pluck('stage')->all());
 
         // 5) المالية: بدء الشراء ثم الاستلام (لا استلام قبل الشراء، ولا للمكتب الفني)
         $this->actingAs($tech, 'web')->patchJson("/finance/supply-orders/{$order->id}/order")->assertForbidden();
@@ -138,6 +143,10 @@ class ClientLifecycleInventoryTest extends TestCase
         $this->assertSame(50, $stocked->fresh()->quantity);
         $this->actingAs($fin, 'web')->patch("/finance/supply-orders/{$order->id}/receive")->assertSessionHasErrors('status');
         $this->assertSame(1, StockMovement::count()); // لا إدخال مكرر
+
+        $boq = \App\Models\ClientBoq::create(['tenant_id' => $this->tenant, 'client_id' => $c->id, 'status' => 'draft']);
+        $boq->items()->create(['group_no' => 1, 'group_name' => 'g', 'description' => 'd', 'unit' => 'م2', 'qty' => 1, 'unit_price' => 100]);
+        $this->actingAs($admin, 'web')->postJson(route('clients.workflow.complete', $c), ['stage' => 'boq_pricing'])->assertSessionHasNoErrors();
 
         // 7) العرض والعقد (gate: عرض سعر وتأكيد إرسال)
         $this->actingAs($admin, 'web')->postJson(route('clients.workflow.complete', $c), ['stage' => 'offer'])->assertStatus(422);

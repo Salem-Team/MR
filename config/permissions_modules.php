@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 // صلاحيات كل مرحلة من رحلة العميل بإجراءاتها: clients.stage.<key>.<view|act|note|reassign|rewind>
 $stagePermissions = [];
-foreach (['data' => ['Data', 'بيانات'], 'booking' => ['Visit booking', 'اتفاق على معاينة'], 'visit' => ['Visit', 'معاينة'], 'design2d' => ['2D design', 'تصميم 2D'], 'meeting' => ['Owner meeting', 'اجتماع المالك'], 'price3d' => ['3D price offer', 'عرض سعر 3D'], 'design3d' => ['3D design', 'تصميم 3D'], 'materials' => ['BOQ (materials)', 'المقايسة'], 'offer' => ['Offer', 'العرض']] as $key => [$en, $ar]) {
+foreach (['data' => ['Data', 'بيانات'], 'booking' => ['Visit booking', 'اتفاق على معاينة'], 'visit' => ['Visit', 'معاينة'], 'design2d' => ['2D design', 'تصميم 2D'], 'meeting' => ['Owner meeting', 'اجتماع المالك'], 'price3d' => ['3D price offer', 'عرض سعر 3D'], 'design3d' => ['3D design', 'تصميم 3D'], 'materials' => ['Quantity take-off', 'حصر الكمية'], 'boq_pricing' => ['BOQ pricing', 'التسعير'], 'offer' => ['Offer', 'العرض']] as $key => [$en, $ar]) {
     $stagePermissions["stage.$key.view"] = ["View stage: $en", "عرض مرحلة $ar وبياناتها"];
     $stagePermissions["stage.$key.act"] = ["Act on stage: $en (record, upload, complete)", "تنفيذ إجراءات مرحلة $ar (تسجيل، رفع ملفات، إنهاء)"];
     $stagePermissions["stage.$key.note"] = ["Add notes on stage: $en", "إضافة ملاحظات على مرحلة $ar"];
@@ -89,6 +89,13 @@ return [
         'export' => ['Export Branches', 'تصدير الفروع'],
     ],
     'hr' => [
+        'recruitment.view' => ['View Recruitment', 'عرض التوظيف'],
+        'overtime.view' => ['View Overtime', 'عرض الساعات الإضافية'],
+        'overtime.approve' => ['Generate and Approve Overtime', 'تجميع واعتماد الساعات الإضافية'],
+        'salary_adjustment.view' => ['View Salary Adjustments', 'عرض الإضافات والخصومات'],
+            'salary_adjustment.create' => ['Request Salary Adjustment', 'طلب إضافة أو خصم على الراتب'],
+            'salary_adjustment.approve' => ['Approve Salary Adjustments', 'اعتماد الإضافات والخصومات'],
+            'recruitment.manage' => ['Manage Recruitment', 'إدارة التوظيف'],
         'employees.create' => ['Create Employees', 'إنشاء موظفين'],
         'employees.view' => ['View Employees', 'عرض الموظفين'],
         'employees.edit' => ['Edit Employees', 'تعديل الموظفين'],
@@ -440,6 +447,8 @@ return [
         'materials.complete' => ['Approve technical study', 'اعتماد الدراسة الفنية'],
         'materials.edit_approved' => ['Edit approved technical study', 'تعديل الدراسة الفنية بعد الاعتماد'],
         'reassign' => ['Reassign workflow stage owner', 'إعادة تعيين مسؤول المرحلة'],
+        'manager.technical_office' => ['Technical office manager', 'مدير المكتب الفني'],
+        'manager.accounts' => ['Accounts manager', 'مدير الحسابات'],
         'helpers.act' => ['Client helpers can work on and finish the open stage', 'المساعد يعمل على مرحلة العميل وينهيها'],
     ],
 ];

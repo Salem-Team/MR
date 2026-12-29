@@ -10,6 +10,9 @@ const props = defineProps<{
   canSeePrice?: boolean
   warehouses: Array<{ id: number; name: string }>
   units: string[]
+  assetGroups: Record<string, { label: string; subtypes: string[] }>
+  defaultCategories: string[]
+  groupCategories: Record<string, string[]>
 }>()
 
 const hasWarehouses = props.warehouses.length > 0
@@ -21,6 +24,7 @@ const form = useForm({
   quantity: 0,
   unit: null as string | null,
   is_asset: false,
+  asset_group: null as string | null,
   // الصف الأول ضمن القيم الافتراضية كي تُبقيه «إعادة تعيين»
   stock: (hasWarehouses ? [newRow(props.warehouses.length === 1 ? props.warehouses[0].id : null)] : []) as Array<{ warehouse_id: number | null; quantity: number }>,
   description: '',
@@ -48,6 +52,15 @@ function addAllWarehouses() {
 }
 
 const stockError = (i: number, field: string) => (form.errors as Record<string, string>)[`stock.${i}.${field}`]
+
+const categoryItems = computed(() => {
+  const group = form.asset_group || ''
+  const items = !form.is_asset
+    ? [...props.defaultCategories, ...props.categories]
+    : group ? [...props.assetGroups[group].subtypes, ...(props.groupCategories[group] ?? [])] : props.categories
+
+  return [...new Set(items)]
+})
 
 function handleImageUpload(event: Event) {
   const target = event.target as HTMLInputElement
@@ -90,7 +103,7 @@ function submit() {
       <VCol cols="12" md="6">
         <AppCombobox
           v-model="form.category"
-          :items="categories"
+          :items="categoryItems"
           label="الفئة"
           placeholder="اختر من القائمة أو اكتب فئة جديدة"
           prepend-inner-icon="tabler-category"
@@ -124,7 +137,7 @@ function submit() {
           v-model="form.unit"
           :items="units"
           label="الوحدة (اختياري)"
-          placeholder="قطعة، متر، كيلو..."
+          placeholder="اختر أو اكتب وحدة جديدة"
           :error-messages="form.errors.unit"
         />
       </VCol>
@@ -137,6 +150,17 @@ function submit() {
           persistent-hint
           color="primary"
           :error-messages="form.errors.is_asset"
+        />
+      </VCol>
+
+      <VCol v-if="form.is_asset" cols="12" md="6">
+        <AppSelect
+          v-model="form.asset_group"
+          :items="Object.entries(assetGroups).map(([value, g]) => ({ value, title: g.label }))"
+          label="نوع الأصل"
+          placeholder="اختر نوع الأصل"
+          required
+          :error-messages="form.errors.asset_group"
         />
       </VCol>
     </FormSection>

@@ -15,6 +15,7 @@ class Trip extends Model
     protected $fillable = [
         'payment_method',
         'bank_account_id',
+        'project_id',
         'vehicle_id',
         'trip_name',
         'description',

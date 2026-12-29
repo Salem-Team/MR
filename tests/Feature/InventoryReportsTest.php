@@ -183,7 +183,7 @@ class InventoryReportsTest extends TestCase
         $logs = $this->actingAs($u)->get("/assets/{$asset->id}")->assertOk()->viewData('page')['props']['custody_logs'];
         $this->assertCount(3, $logs);
 
-        $this->actingAs($u)->put("/inventory/items/{$this->item->id}", ['name' => 'س', 'category' => 'ك', 'quantity' => 3, 'is_asset' => true])->assertSessionHasNoErrors();
+        $this->actingAs($u)->put("/inventory/items/{$this->item->id}", ['name' => 'س', 'category' => 'ك', 'quantity' => 3, 'is_asset' => true, 'asset_group' => 'office'])->assertSessionHasNoErrors();
         $this->assertTrue((bool) $this->item->fresh()->is_asset);
 
         $client = \App\Models\Client::create(['name' => 'عميل', 'phone' => '0100']);
@@ -194,5 +194,38 @@ class InventoryReportsTest extends TestCase
         \App\Models\Finance\FiscalPeriod::create(['tenant_id' => $this->tid, 'period_name' => (string) now()->year, 'start_date' => now()->startOfYear(), 'end_date' => now()->endOfYear(), 'fiscal_year' => now()->year, 'period_number' => 1, 'status' => 'Open']);
         $issue()->assertSessionHasNoErrors();
         $this->assertSame('مشروع أ', StockMovement::latest('id')->first()->cost_center);
+    }
+
+    #[Test]
+    public function review_report_nets_returns_and_ignores_transfers_and_reversals(): void
+    {
+        $u = $this->user();
+        $client = Client::create(['tenant_id' => $this->tid, 'name' => 'عميل', 'email' => 'v@b.test', 'status' => 'prospect']);
+        $project = \App\Models\Project::create(['tenant_id' => $this->tid, 'name' => 'فيلا', 'code' => 'P-1', 'client_id' => $client->id, 'status' => 'planning', 'start_date' => now()]);
+        $move = fn (string $type, int $qty, ?int $projectId = null, ?string $refType = null, ?int $refId = null) => StockMovement::create([
+            'tenant_id' => $this->tid, 'warehouse_id' => $this->wh->id, 'item_id' => $this->item->id, 'project_id' => $projectId,
+            'type' => $type, 'quantity' => $qty, 'previous_quantity' => 0, 'new_quantity' => 0,
+            'reference_type' => $refType, 'reference_id' => $refId, 'movement_date' => now(),
+        ]);
+        $move('in', 10, $project->id, SupplyOrder::class, 1);
+        $move('out', -14, $project->id); // 4 من المخزون العام
+        $move('in', 3, $project->id, ClientMaterialReturn::class, 1);
+        $move('out', -1, $project->id, ClientMaterialReturn::class, 1); // تعديل المرتجع إلى 2
+        $move('transfer', -5);
+        $move('transfer', 5);
+        $undone = $move('out', -7, $project->id);
+        $move('in', 7, $project->id, 'stock_movement', $undone->id);
+        $move('adjustment', -2);
+
+        $row = $this->props($u, 'report=review')['rows']['data'][0];
+        $this->assertSame([10, 16, 2, 3], [$row['received'], $row['issued'], $row['returned'], $row['balance']]);
+
+        foreach (['by_project=1', "project_id={$project->id}"] as $qs) {
+            $rows = $this->props($u, "report=review&{$qs}")['rows'];
+            $this->assertSame(1, $rows['total']);
+            $row = $rows['data'][0];
+            $this->assertSame(['فيلا', 10, 14, 2, -2], [$row['project'], $row['received'], $row['issued'], $row['returned'], $row['remaining']]);
+        }
+        $this->actingAs($u)->get('/inventory/reports/export?report=review&by_project=1')->assertOk();
     }
 }

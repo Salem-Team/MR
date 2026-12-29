@@ -19,6 +19,8 @@ use Tests\TestCase;
 
 class FinanceQueueTest extends TestCase
 {
+    use \Tests\Concerns\MakesDepartmentManager;
+
     protected function setUp(): void
     {
         parent::setUp();
@@ -143,14 +145,14 @@ class FinanceQueueTest extends TestCase
     public function opening_offer_stage_notifies_assignee(): void
     {
         Notification::fake();
-        $fin = $this->user('accountant');
+        $fin = $this->makeManager($this->user('accountant'), 'accounts');
         $tech = $this->user('technical_office');
         $c = $this->client('عميل العرض', $tech, 'materials');
         ClientMaterial::create(['tenant_id' => $c->tenant_id, 'client_id' => $c->id, 'name' => 'جبس', 'quantity' => 1, 'unit' => 'م2', 'availability' => 'available', 'available_qty' => 1]);
 
         app(ClientWorkflowService::class)->complete($c, $tech, 'materials');
 
-        Notification::assertSentTo($fin, SystemNotification::class, fn ($n) => $n->toArray($fin)['message'] === 'وصلك عميل من المكتب الفني: عميل العرض');
+        Notification::assertSentTo($fin, SystemNotification::class, fn ($n) => $n->toArray($fin)['message'] === 'مرحلة «التسعير» للعميل عميل العرض');
     }
 
     #[Test]

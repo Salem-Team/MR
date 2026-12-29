@@ -4,7 +4,9 @@ import { computed, ref } from 'vue'
 import FormFeedbackSummary from '@/components/FormFeedbackSummary.vue'
 
 const props = defineProps<{
+  projects: Array<{ id: number; name: string }>
   trip: {
+    project_id: number | null
     id: number
     vehicle_id: number
     trip_name: string
@@ -51,6 +53,7 @@ const form = useForm({
   notes: props.trip.notes || '',
   payment_method: (props.trip.payment_method ?? null) as string | null,
   bank_account_id: (props.trip.bank_account_id ?? null) as number | null,
+  project_id: (props.trip.project_id ?? null) as number | null,
   sections: props.trip.sections || [] as Array<{
     name: string
     fields: Array<{ key: string; value: string }>
@@ -470,6 +473,19 @@ function submit() {
                 >
                   يمكنك إضافة أقسام ديناميكية لتسجيل معلومات إضافية
                 </VAlert>
+              </VCol>
+
+              <VCol
+                cols="12"
+                md="6"
+              >
+                <AppAutocomplete
+                  v-model="form.project_id"
+                  :items="projects.map(p => ({ title: p.name, value: p.id }))"
+                  label="المشروع (اختياري)"
+                  clearable
+                  :error-messages="form.errors.project_id"
+                />
               </VCol>
 
               <VCol cols="12" md="6">

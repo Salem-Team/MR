@@ -29,9 +29,7 @@ class ClientBoqController extends Controller
 
     private function costType(Client $client): ?string
     {
-        $a = ClientAssignment::where('client_id', $client->id)->where('stage', 'meeting')->latest('id')->first();
-
-        return $a?->meta['cost_type'] ?? null;
+        return app(ClientWorkflowService::class)->meetingMeta($client)['cost_type'] ?? null;
     }
 
     /** @return array<string, list<string>> اسم الحساب (بعد التطبيع) => البنود الفرعية مدموجة */

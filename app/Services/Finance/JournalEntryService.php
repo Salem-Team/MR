@@ -641,6 +641,7 @@ class JournalEntryService
                 'description' => 'تكلفة رحلة: '.$trip->trip_name.' - '.$vehicleName.' - '.$driverName,
                 'debit_amount' => $trip->cost,
                 'credit_amount' => 0,
+                'cost_center_id' => CostCenter::idForProject($trip->project_id),
                 'line_order' => 1,
             ],
             [
@@ -983,6 +984,7 @@ class JournalEntryService
                 'description' => 'مصروف نثريات '.$pettyCash->expense_number.' - '.($pettyCash->description ?? ''),
                 'debit_amount' => $amount,
                 'credit_amount' => 0,
+                'cost_center_id' => CostCenter::idForProject($pettyCash->project_id),
                 'line_order' => 1,
             ],
             [

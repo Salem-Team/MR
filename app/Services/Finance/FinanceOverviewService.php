@@ -160,7 +160,7 @@ class FinanceOverviewService
             ['عهد بانتظار الموافقة', 'tabler-shield-dollar', '/custodies', 'finance.custodies.view', fn () => $this->sum($this->custodies($user)->whereIn('status', [Custody::STATUS_PENDING_ACCOUNTANT_APPROVAL, Custody::STATUS_PENDING_ADMIN_APPROVAL]), 'amount')],
             ['مصروفات عهد بانتظار الاعتماد', 'tabler-receipt', '/custodies', 'finance.custodies.view', fn () => $this->sum(CustodyExpense::where('status', 'pending')->whereIn('custody_id', $this->custodies($user)->select('custodies.id')), 'amount')],
             ['مصروفات صندوق صغير معلّقة', 'tabler-wallet', '/finance/petty-cash?status=pending', 'finance.petty_cash.view', fn () => $this->sum(PettyCash::where('status', 'pending'), 'amount', true)],
-            ['رواتب لم تُصرف', 'tabler-users', '/hr/salaries?status=pending', 'hr.salaries.view', fn () => $this->sum($this->salaries($user)->where('status', '!=', 'paid'), 'net_salary')],
+            ['رواتب لم تُصرف', 'tabler-users', '/hr/salaries?status=pending', 'hr.salaries.view_all', fn () => $this->sum($this->salaries($user)->where('status', '!=', 'paid'), 'net_salary')],
             ['تسويات بنكية بها فروق', 'tabler-building-bank', '/finance/reconciliations', 'finance.reconciliations.view', fn () => $this->sum(Reconciliation::whereRaw('ABS(difference) > 0.01'), 'ABS(difference)')],
             ['إشعارات ائتمان معلّقة', 'tabler-file-minus', '/finance/credit-notes?status=pending', 'finance.credit_notes.view', fn () => $this->sum(CreditNote::where('status', 'pending'), 'amount', true)],
         ];
@@ -187,7 +187,7 @@ class FinanceOverviewService
             ['الصندوق الصغير', 'tabler-wallet', '/finance/petty-cash', 'finance.petty_cash.view', 'المعتمد والمسترد', fn () => $this->sum($in(PettyCash::whereIn('status', ['approved', 'reimbursed']), 'expense_date'), 'amount', true)],
             ['دفعات الموردين', 'tabler-truck', '/finance/supplier-payments', 'finance.supplier_payments.view', null, fn () => $this->sum($in(SupplierPayment::query(), 'payment_date'), 'amount')],
             ['العهد المفتوحة', 'tabler-shield-dollar', '/custodies', 'finance.custodies.view', 'المتبقي مع الموظفين الآن', fn () => $this->sum($this->custodies($user)->where('status', Custody::STATUS_APPROVED), 'remaining_amount')],
-            ['الرواتب المصروفة', 'tabler-users', '/hr/salaries', 'hr.salaries.view', null, fn () => $this->sum($this->salaries($user)->where('status', 'paid')->whereRaw('year * 100 + month BETWEEN ? AND ?', [$salaryMonth($start), $salaryMonth($end)]), 'net_salary')],
+            ['الرواتب المصروفة', 'tabler-users', '/hr/salaries', 'hr.salaries.view_all', null, fn () => $this->sum($this->salaries($user)->where('status', 'paid')->whereRaw('year * 100 + month BETWEEN ? AND ?', [$salaryMonth($start), $salaryMonth($end)]), 'net_salary')],
             ['قيود اليومية', 'tabler-notebook', '/finance/journal-entries', 'finance.journal_entries.view', 'المرحّلة', fn () => $this->sum($in(JournalEntry::where('status', 'posted'), 'entry_date'), 'total_debit')],
             ['سندات القبض والصرف', 'tabler-file-certificate', '/finance/vouchers', 'finance.vouchers.view', 'حسب تاريخ الإصدار', fn () => ['count' => $in(Voucher::query(), 'created_at')->count(), 'amounts' => []]],
             ['دليل الحسابات', 'tabler-list-tree', '/finance/chart-of-accounts', 'finance.chart_of_accounts.view', 'الحسابات النشطة', fn () => ['count' => ChartOfAccount::where('is_active', true)->count(), 'amounts' => []]],

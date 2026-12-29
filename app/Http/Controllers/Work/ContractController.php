@@ -195,7 +195,7 @@ class ContractController extends Controller
             'preselected_client_id' => $preselectedClientId,
             'preselected_execution_type' => in_array($request->get('execution_type'), ['cost_plus', 'boq'], true) ? $request->get('execution_type') : null,
             // اختيار العميل المسجَّل في الاجتماع (آخر تسجيل يغلب)
-            'client_cost_types' => \App\Models\ClientAssignment::query()->where('stage', 'meeting')->orderBy('id')->get(['client_id', 'meta'])
+            'client_cost_types' => \App\Models\ClientAssignment::query()->whereNotNull('meta->cost_type')->orderBy('id')->get(['client_id', 'meta'])
                 ->mapWithKeys(fn ($a) => [$a->client_id => $a->meta['cost_type'] ?? null])->filter(),
             'default_contract_subject' => $defaultContractSubject !== '' ? $defaultContractSubject : null,
         ]);

@@ -50,6 +50,7 @@ const props = defineProps<{
   documents?: EmployeeDocumentRow[]
   documentTypes?: Record<string, string>
   canManageDocuments?: boolean
+  canViewSalary?: boolean
   effective_permissions?: string[]
   canManageAccess?: boolean
   canEditAccess?: boolean
@@ -74,7 +75,7 @@ const props = defineProps<{
       deduction_amount: number
     }>
   }
-  payrollPreview?: {
+  payrollPreview?: null | {
     year: number
     month: number
     total_income: number
@@ -84,6 +85,7 @@ const props = defineProps<{
     deduction_advance: number
     deduction_leave: number
     deduction_misconduct: number
+    deduction_absence: number
     deduction_other: number
   }
   // Inertia shared data (declared to avoid "extraneous non-props" warning)
@@ -383,7 +385,7 @@ function documentDownloadUrl(doc: EmployeeDocumentRow): string {
                 </div>
               </VCol>
 
-              <VCol cols="12" sm="6">
+              <VCol v-if="canViewSalary" cols="12" sm="6">
                 <div class="info-item">
                   <span class="text-caption text-uppercase font-weight-bold text-medium-emphasis opacity-60">{{ t('hr.employees.basicSalary') }}</span>
                   <div class="d-flex align-center gap-3 mt-1">
@@ -424,7 +426,7 @@ function documentDownloadUrl(doc: EmployeeDocumentRow): string {
               </div>
             </VCard>
           </VCol>
-          <VCol cols="12" sm="4">
+          <VCol v-if="canViewSalary" cols="12" sm="4">
             <VCard class="glass-morph pa-6 text-center h-100" elevation="2">
               <VAvatar color="success" variant="tonal" size="48" class="mb-1">
                 <VIcon icon="tabler-wallet" size="24" />
@@ -467,7 +469,7 @@ function documentDownloadUrl(doc: EmployeeDocumentRow): string {
                   </div>
                 </VCard>
               </VCol>
-              <VCol cols="12" sm="6" md="3">
+              <VCol v-if="canViewSalary" cols="12" sm="6" md="3">
                 <VCard variant="tonal" color="error" class="pa-4 text-center h-100">
                   <div class="text-caption">
                     خصم التأخير
@@ -514,7 +516,7 @@ function documentDownloadUrl(doc: EmployeeDocumentRow): string {
                 <div class="text-caption text-medium-emphasis mt-2">
                   الدخول: {{ row.check_in || '—' }}
                 </div>
-                <div class="text-caption text-medium-emphasis">
+                <div v-if="canViewSalary" class="text-caption text-medium-emphasis">
                   خصم: {{ formatMoney(row.deduction_amount) }}
                 </div>
               </VCard>
@@ -528,7 +530,7 @@ function documentDownloadUrl(doc: EmployeeDocumentRow): string {
                   <th>التأخير (د)</th>
                   <th>سماح (د)</th>
                   <th>المحتسب (د)</th>
-                  <th>الخصم</th>
+                  <th v-if="canViewSalary">الخصم</th>
                 </tr>
               </thead>
               <tbody>
@@ -538,7 +540,7 @@ function documentDownloadUrl(doc: EmployeeDocumentRow): string {
                   <td>{{ row.late_minutes }}</td>
                   <td>{{ row.grace_applied_minutes }}</td>
                   <td>{{ row.effective_late_minutes }}</td>
-                  <td class="text-error font-weight-medium">
+                  <td v-if="canViewSalary" class="text-error font-weight-medium">
                     {{ formatMoney(row.deduction_amount) }}
                   </td>
                 </tr>
@@ -815,7 +817,7 @@ function documentDownloadUrl(doc: EmployeeDocumentRow): string {
           </VCardText>
         </VCard>
 
-        <VCard class="glass-morph mt-6" elevation="4">
+        <VCard v-if="canViewSalary" class="glass-morph mt-6" elevation="4">
           <VCardTitle class="px-6 py-4 d-flex align-center gap-2">
             <VIcon icon="tabler-calculator" color="success" class="opacity-70" />
             <span class="font-weight-bold">ملخص الراتب المتوقع (بعد تطبيق الاسكيما)</span>
@@ -861,6 +863,10 @@ function documentDownloadUrl(doc: EmployeeDocumentRow): string {
                   <div class="text-body-2 d-flex justify-space-between py-1">
                     <span>خصم سوء السلوك</span>
                     <span>{{ formatMoney(payrollPreview?.deduction_misconduct) }}</span>
+                  </div>
+                  <div class="text-body-2 d-flex justify-space-between py-1">
+                    <span>خصم الغياب</span>
+                    <span>{{ formatMoney(payrollPreview?.deduction_absence) }}</span>
                   </div>
                   <div class="text-body-2 d-flex justify-space-between py-1">
                     <span>خصومات أخرى</span>

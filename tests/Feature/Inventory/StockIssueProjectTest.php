@@ -246,8 +246,9 @@ class StockIssueProjectTest extends TestCase
             ->where('materials.data', fn ($rows) => collect($rows)->where('kind', 'تحويل وارد')->where('project', $project->name)->where('quantity', 3)->count() === 1
                 && collect($rows)->where('item', 'أسمنت')->count() === 1));
 
+        // الحركات المرحّلة تبقى بسعر وقت الصرف
         $this->item->update(['purchase_price' => null]);
-        $this->get(route('work.projects.show', $project))->assertInertia(fn ($p) => $p->where('materialsCost.unpriced', 2)->where('materials.0.cost', null));
+        $this->get(route('work.projects.show', $project))->assertInertia(fn ($p) => $p->where('materialsCost.unpriced', 0)->where('materialsCost.total', 30));
     }
 }
 

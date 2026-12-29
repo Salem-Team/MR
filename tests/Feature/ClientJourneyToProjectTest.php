@@ -78,10 +78,13 @@ class ClientJourneyToProjectTest extends TestCase
         $this->post("/technical-office/{$c->id}/materials", ['name' => 'جبس', 'quantity' => 10, 'unit' => 'م2'])->assertSessionHasNoErrors();
         $complete('materials')->assertJsonValidationErrors('stage');
         $this->post("/technical-office/{$c->id}/supply-order")->assertSessionHasNoErrors();
+        $complete('materials')->assertRedirect()->assertSessionHasNoErrors();
+
+        $complete('boq_pricing')->assertJsonValidationErrors('stage');
         $this->put("/leads/{$c->id}/boq", ['status' => 'issued', 'admin_pct' => 10, 'vat_pct' => 14, 'discount' => 0, 'project_name' => 'فيلا', 'items' => [
             ['group_no' => 1, 'group_name' => 'أعمال جبس', 'description' => 'توريد وتركيب', 'unit' => 'م2', 'qty' => 10, 'unit_price' => 100],
         ]])->assertSessionHasNoErrors();
-        $complete('materials')->assertRedirect()->assertSessionHasNoErrors();
+        $complete('boq_pricing')->assertRedirect()->assertSessionHasNoErrors();
 
         $complete('offer')->assertJsonValidationErrors('stage');
         $this->post(route('finance.price-quotes.store'), [

@@ -11,14 +11,19 @@ use App\Models\Client;
 use App\Models\ClientActivity;
 use App\Models\Contract;
 use App\Models\Project;
+use App\Models\SupplierPayment;
+use App\Models\Supplier;
+use App\Models\Finance\ProgressClaim;
 use App\Models\ProjectAttachment;
 use App\Models\User;
 use App\Models\StockMovement;
 use App\Models\Warehouse;
 use App\Services\Finance\InventoryPostingService;
+use App\Services\Finance\ReportService;
 use App\Services\ClientService;
 use App\Services\NotificationService;
 use App\Services\ProjectChatAuthorizationService;
+use App\Services\ProjectDesignService;
 use App\Services\Work\ProjectInitialInvoiceService;
 use App\Support\Exports\StructuredListExportResponder;
 use App\Support\ProjectForm;
@@ -147,6 +152,11 @@ class ProjectController extends Controller
             return $project;
         });
 
+        // أرقام التكلفة بنفس مصدر تبويب التكاليف وبنفس شرط ظهوره، دفعة واحدة للصفحة
+        $costs = ! $user->isMoneyBlind() && $user->can('finance.expenses.view')
+            ? app(ProjectManagementController::class)->costRows($projects->getCollection(), $user)->keyBy('id')
+            : null;
+
         $statsCacheKey = 'projects_index_stats_'.$user->id;
         $stats = Cache::remember($statsCacheKey, 120, function () use ($user) {
             $statsQuery = Project::query();
@@ -216,6 +226,7 @@ class ProjectController extends Controller
             'all_ids' => Inertia::lazy(fn () => $filtered->limit(500)->pluck('projects.id')),
             'canExport' => $user->can('work.projects.export'),
             'projects' => $projects,
+            'costs' => $costs,
             'stats' => $stats,
             'filters' => $request->only(['search', 'status', 'government_entity', 'city', 'branch_id', 'sort_by', 'sort_direction']),
             'governmentEntityFilterOptions' => $governmentEntityFilterOptions,
@@ -441,18 +452,83 @@ class ProjectController extends Controller
             return $data + ['materials' => $issued->map(fn (StockMovement $m) => $m->materialRow())];
         }
 
-        // بسعر الشراء الحالي كما في قيد الصرف؛ المرتجع (كمية موجبة) يُطرح
+        // من القيد المرحّل (سعر وقت الصرف)، وبسعر الشراء الحالي فقط لما لا قيد له؛ المرتجع (كمية موجبة) يُطرح
         $posting = app(InventoryPostingService::class);
-        $rows = $issued->map(function (StockMovement $m) use ($posting) {
-            $priced = (float) $m->item?->purchase_price > 0;
+        $posted = $posting->postedCosts($issued);
+        $rows = $issued->map(function (StockMovement $m) use ($posting, $posted) {
+            $cost = $posted[$m->id] ?? ((float) $m->item?->purchase_price > 0 ? ($m->quantity > 0 ? -1 : 1) * $posting->value($m->item, $m->quantity) : null);
 
             return $m->materialRow() + [
-                'unit_cost' => $priced ? (float) $m->item->purchase_price : null,
-                'cost' => $priced ? ($m->quantity > 0 ? -1 : 1) * $posting->value($m->item, $m->quantity) : null,
+                'unit_cost' => $cost === null ? null : round(abs($cost) / max(1, abs($m->quantity)), 2),
+                'cost' => $cost,
             ];
         });
 
         return $data + ['materials' => $rows, 'materialsCost' => ['total' => round($rows->sum('cost'), 2), 'unpriced' => $rows->whereNull('cost')->count()]];
+    }
+
+    private function projectCosts(Project $project, \App\Models\User $user): array
+    {
+        $center = \App\Models\Finance\CostCenter::query()->where('project_id', $project->id)->first(['code', 'name']);
+
+        return [
+            'center' => $center?->only(['code', 'name']),
+            'currency' => $project->currency,
+        ] + app(ProjectManagementController::class)->costRows(collect([$project]), $user)->first()
+            + app(ReportService::class)->projectCostBreakdown($project->id);
+    }
+
+    /**
+     * مقاولو الباطن على المشروع. المستحق = ما قيّده اعتماد المستخلصات على حساب المقاول،
+     * والمدفوع = دفعاته المسجلة على هذا المشروع فقط؛ الدفعة غير المربوطة بمشروع تُعرض منفصلة ولا توزَّع.
+     */
+    private function projectSubcontractors(Project $project, \App\Models\User $user): array
+    {
+        $claims = ProgressClaim::where('direction', 'subcontractor')->where('project_id', $project->id)->latest('claim_date')->latest('id')->get();
+        $onProject = 'COALESCE(supplier_payments.project_id, (SELECT cc.project_id FROM cost_centers cc WHERE cc.id = supplier_payments.cost_center_id))';
+        $suppliers = Supplier::withTrashed()->where('kind', 'subcontractor')->pluck('id');
+        $paid = SupplierPayment::whereIn('supplier_id', $suppliers)->whereRaw("{$onProject} = ?", [$project->id])->get(['supplier_id', 'amount'])->groupBy('supplier_id');
+        $ids = $claims->pluck('supplier_id')->merge($paid->keys())->unique();
+        $unlinked = SupplierPayment::whereIn('supplier_id', $ids)->whereRaw("{$onProject} IS NULL")->get(['supplier_id', 'amount'])->groupBy('supplier_id');
+        // التكلفة الدفترية لمن يرى «الفعلي» في تبويب التكاليف فقط
+        $costs = $user->can('finance.expenses.view') ? app(ReportService::class)->projectClaimCosts($project->id) : null;
+
+        $rows = Supplier::withTrashed()->whereIn('id', $ids)->orderBy('name')->get(['id', 'name'])->map(function (Supplier $s) use ($claims, $paid, $unlinked, $costs) {
+            $own = $claims->where('supplier_id', $s->id);
+            $approved = $own->where('status', 'approved');
+            $due = round($approved->sum(fn ($c) => $c->net + $c->advance_deduction + $c->retention_released), 2);
+            $settled = round((float) ($paid->get($s->id)?->sum('amount') ?? 0), 2);
+
+            return [
+                'id' => $s->id,
+                'name' => $s->name,
+                'gross' => round($approved->sum('gross'), 2),
+                'due' => $due,
+                'paid' => $settled,
+                'remaining' => round($due - $settled, 2),
+                'retention' => round($approved->sum(fn ($c) => $c->retention_amount - $c->retention_released), 2),
+                'pending' => round($own->whereIn('status', ['draft', 'submitted'])->sum('gross'), 2),
+                'unlinked_paid' => round((float) ($unlinked->get($s->id)?->sum('amount') ?? 0), 2),
+                ...($costs ? ['cost' => round($own->sum(fn ($c) => $costs->get($c->id, 0)), 2)] : []),
+                'claims' => $own->map(fn ($c) => [
+                    'id' => $c->id,
+                    'number' => $c->number,
+                    'date' => $c->claim_date->toDateString(),
+                    'status' => $c->status,
+                    'status_label' => ProgressClaim::STATUSES[$c->status],
+                    'gross' => $c->gross,
+                    'net' => $c->net,
+                ])->values(),
+            ];
+        });
+
+        return [
+            'currency' => $project->currency,
+            'canCreate' => $user->can('finance.progress_claims.create'),
+            'rows' => $rows,
+            'totals' => collect(['gross', 'due', 'paid', 'remaining', 'retention', 'pending', 'unlinked_paid', ...($costs ? ['cost'] : [])])
+                ->mapWithKeys(fn ($k) => [$k => round($rows->sum($k), 2)]),
+        ];
     }
 
     public function show(Request $request, Project $project): InertiaResponse
@@ -561,6 +637,13 @@ class ProjectController extends Controller
             // أسعار المقايسة لا تُرسل أصلاً لمن لا يملك عرضها
             ...($isContractProject && $user->canBoq('view') ? ['projectBoq' => $this->boqPayload($project, $user)] : []),
             ...($user->can('warehouses.movements.view') ? $this->projectMaterials($project, $user) : []),
+            // نفس شرط «الفعلي» في صفحة تكاليف المشاريع
+            ...(! $user->isMoneyBlind() && $user->can('finance.expenses.view') ? ['costs' => $this->projectCosts($project, $user)] : []),
+            ...(! $user->isMoneyBlind() && $user->can('finance.progress_claims.view') ? ['subcontractors' => $this->projectSubcontractors($project, $user)] : []),
+            'design' => app(ProjectDesignService::class)->cards($project, $user),
+            'designUsers' => $user->role !== 'client' && $user->can('work.projects.edit')
+                ? User::query()->whereHrEmployeesRoster()->select('id', 'name')->orderBy('name')->get()
+                : [],
             'taskStats' => $taskStats,
             'project_form' => $request->filled('edit') && $user->role !== 'client' && $user->can('work.projects.edit')
                 ? $this->formPayload($request, $project)
@@ -676,7 +759,7 @@ class ProjectController extends Controller
     {
         $this->ensureProjectAccess($project);
         $request->validateForm([
-            'file' => 'required|file|max:10240|mimes:pdf,jpg,jpeg,png,gif,webp,doc,docx,xls,xlsx',
+            'file' => ProjectAttachment::UPLOAD_RULES,
         ]);
 
         $file = $request->file('file');

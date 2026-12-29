@@ -4,7 +4,9 @@ import { useI18n } from 'vue-i18n'
 import FormFeedbackSummary from '@/components/FormFeedbackSummary.vue'
 
 const props = defineProps<{
+  projects: Array<{ id: number; name: string }>
   expense: {
+    project_id: number | null
     id: number
     expense_number: string
     expense_date: string
@@ -32,6 +34,7 @@ const form = useForm({
   category: props.expense.category || '',
   payment_method: (props.expense.payment_method ?? null) as string | null,
   bank_account_id: (props.expense.bank_account_id ?? null) as number | null,
+  project_id: (props.expense.project_id ?? null) as number | null,
   receipt_notes: props.expense.receipt_notes || '',
   receipt_file: null as File[] | null,
   remove_receipt: false,
@@ -190,6 +193,19 @@ function submit() {
                   v-model="form.remove_receipt"
                   label="حذف ملف الإيصال الموجود"
                   class="mt-2"
+                />
+              </VCol>
+
+              <VCol
+                cols="12"
+                md="6"
+              >
+                <AppAutocomplete
+                  v-model="form.project_id"
+                  :items="projects.map(p => ({ title: p.name, value: p.id }))"
+                  label="المشروع (اختياري)"
+                  clearable
+                  :error-messages="form.errors.project_id"
                 />
               </VCol>
 

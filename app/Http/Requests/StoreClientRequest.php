@@ -81,6 +81,8 @@ class StoreClientRequest extends BaseFormRequest
             'helper_ids' => ['sometimes', 'array'],
             'helper_ids.*' => ['integer', Rule::exists('users', 'id')->where('tenant_id', $this->user()?->tenant_id)],
             'pipeline' => ['sometimes', 'boolean'],
+            'journey_entry' => ['nullable', Rule::in(array_keys(\App\Services\ClientWorkflowService::ENTRIES))],
+            'journey_cost_type' => ['nullable', 'required_if:journey_entry,2d3d', Rule::in(array_keys(\App\Services\ClientWorkflowService::COST_TYPES))],
             'create_portal_account' => ['sometimes', 'boolean'],
             'portal_force_password_change' => ['sometimes', 'boolean'],
             'portal_password' => [

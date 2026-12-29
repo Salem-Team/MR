@@ -12,6 +12,12 @@ import type { ProjectContract } from '@/components/work/ProjectContractTab.vue'
 import ProjectBoqTab from '@/components/work/ProjectBoqTab.vue'
 import type { ProjectBoqData } from '@/components/work/ProjectBoqTab.vue'
 import AppPageHeader from '@/components/AppPageHeader.vue'
+import ProjectDesignTab from '@/components/work/ProjectDesignTab.vue'
+import type { DesignStage } from '@/components/work/ProjectDesignTab.vue'
+import ProjectCostsTab from '@/components/work/ProjectCostsTab.vue'
+import type { ProjectCosts } from '@/components/work/ProjectCostsTab.vue'
+import ProjectSubcontractorsTab from '@/components/work/ProjectSubcontractorsTab.vue'
+import type { ProjectSubcontractors } from '@/components/work/ProjectSubcontractorsTab.vue'
 
 const props = defineProps<{
   project: {
@@ -77,8 +83,12 @@ const props = defineProps<{
   projectBoq?: ProjectBoqData
   materials?: Array<{ id: number; item: string | null; unit: string | null; kind: string; quantity: number; date: string | null; unit_cost?: number | null; cost?: number | null }>
   materialsCost?: { total: number; unpriced: number }
+  costs?: ProjectCosts
+  subcontractors?: ProjectSubcontractors
   incoming?: Array<{ id: number; item: string | null; unit: string | null; kind: string; quantity: number; date: string | null }>
   project_form?: any
+  design: DesignStage[]
+  designUsers: Array<{ id: number; name: string }>
 }>()
 
 const page = usePage()
@@ -117,7 +127,7 @@ function submitAttachment() {
 }
 
 const requestedTab = new URLSearchParams(window.location.search).get('tab') ?? ''
-const availableTabs = ['overview', 'work', ...(props.contract ? ['contract'] : []), ...(props.projectBoq ? ['boq'] : []), ...(props.materials ? ['materials'] : [])]
+const availableTabs = ['overview', 'design', 'work', ...(props.contract ? ['contract'] : []), ...(props.projectBoq ? ['boq'] : []), ...(props.costs ? ['costs'] : []), ...(props.subcontractors ? ['subcontractors'] : []), ...(props.materials ? ['materials'] : [])]
 const tab = ref(availableTabs.includes(requestedTab) ? requestedTab : 'overview')
 
 watch(tab, value => {
@@ -169,6 +179,25 @@ interface Fact {
   note?: string | null
   chip?: string
 }
+
+const costSummary = computed(() => {
+  const c = props.costs
+  if (!c)
+    return []
+  const money = (v: number | null | undefined) => v == null ? 'لم تُحدد' : formatMoney(v, c.currency)
+
+  return [
+    { label: 'مركز التكلفة', value: c.center?.code ?? 'لا يوجد' },
+    ...('estimate' in c ? [{ label: 'التكلفة التقديرية', value: money(c.estimate) }] : []),
+    { label: 'المصروف الفعلي', value: money(c.actual) },
+    ...('estimate' in c
+      ? [
+          { label: 'المتبقي', value: money(c.remaining), over: (c.remaining ?? 0) < 0 },
+          { label: 'نسبة الصرف', value: c.spend_pct == null ? 'لم تُحدد' : `${c.spend_pct}%` },
+        ]
+      : []),
+  ] as Array<{ label: string; value: string; over?: boolean }>
+})
 
 const facts = computed<Fact[]>(() => {
   const p = props.project
@@ -250,6 +279,16 @@ const facts = computed<Fact[]>(() => {
       </template>
     </AppPageHeader>
 
+    <!-- ملخص التكلفة: يظهر بنفس شرط تبويب التكاليف (الباك لا يرسل costs لغيره) -->
+    <VCard v-if="costs" class="mb-4" aria-label="ملخص تكلفة المشروع">
+      <VCardText class="d-flex flex-wrap align-center gap-6">
+        <div v-for="f in costSummary" :key="f.label">
+          <div class="text-body-2 text-medium-emphasis">{{ f.label }}</div>
+          <strong :class="{ 'text-error': f.over }">{{ f.value }}</strong>
+        </div>
+      </VCardText>
+    </VCard>
+
     <ol v-if="isContractProject" class="project-steps mb-4" aria-label="مراحل المشروع">
       <li
         v-for="(step, i) in steps"
@@ -268,9 +307,12 @@ const facts = computed<Fact[]>(() => {
 
     <VTabs v-model="tab" color="on-surface" class="mb-4 flex-shrink-0" show-arrows height="48">
       <VTab value="overview">نظرة عامة</VTab>
+      <VTab value="design">التصميم</VTab>
       <VTab value="work">المهام والمرفقات</VTab>
       <VTab v-if="contract" value="contract">العقد والمستندات</VTab>
       <VTab v-if="projectBoq" value="boq">المقايسة</VTab>
+      <VTab v-if="costs" value="costs">التكاليف</VTab>
+      <VTab v-if="subcontractors" value="subcontractors">مقاولي الباطن</VTab>
       <VTab v-if="materials" value="materials">الخامات المنصرفة</VTab>
     </VTabs>
 
@@ -387,6 +429,10 @@ const facts = computed<Fact[]>(() => {
           :current-user-id="currentUserId"
         />
     </div>
+    </VWindowItem>
+
+    <VWindowItem value="design">
+      <ProjectDesignTab :project-id="project.id" :stages="design" :users="designUsers" :can-edit="canEdit" />
     </VWindowItem>
 
     <VWindowItem value="work">
@@ -665,6 +711,14 @@ const facts = computed<Fact[]>(() => {
 
     <VWindowItem v-if="projectBoq" value="boq">
       <ProjectBoqTab :project-id="project.id" :boq="projectBoq" />
+    </VWindowItem>
+
+    <VWindowItem v-if="costs" value="costs">
+      <ProjectCostsTab :costs="costs" />
+    </VWindowItem>
+
+    <VWindowItem v-if="subcontractors" value="subcontractors">
+      <ProjectSubcontractorsTab :project-id="project.id" :data="subcontractors" />
     </VWindowItem>
 
     <VWindowItem v-if="materials" value="materials">

@@ -107,7 +107,7 @@ function submit() {
     preserveScroll: true,
     onSuccess: () => {
       form.reset()
-      router.visit('/inventory?tab=assets')
+      router.visit('/assets')
     },
   })
 }
@@ -116,7 +116,7 @@ function submit() {
 <template>
   <Head title="إضافة أصل" />
 
-  <FormDialogShell title="إضافة أصل" submit-label="حفظ" :loading="form.processing" @close="router.visit('/inventory?tab=assets')" @submit="submit">
+  <FormDialogShell title="إضافة أصل" submit-label="حفظ" :loading="form.processing" @close="router.visit('/assets')" @submit="submit">
     <VRow>
       <VCol
         cols="12"

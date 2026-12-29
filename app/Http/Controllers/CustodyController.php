@@ -135,6 +135,7 @@ class CustodyController extends Controller
                 $params['per_page'] = 15;
             }
 
+            $request->session()->reflash(); // التحويلة دي كانت بتضيّع رسائل الحذف
             return redirect()->route('custodies.index', $params);
         }
 
@@ -163,6 +164,7 @@ class CustodyController extends Controller
                 $params['per_page'] = 15;
             }
 
+            $request->session()->reflash(); // التحويلة دي كانت بتضيّع رسائل الحذف
             return redirect()->route('custodies.mine', $params);
         }
 

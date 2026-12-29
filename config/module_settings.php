@@ -21,6 +21,7 @@ return [
             ['group' => 'التنظيم', 'title' => 'الأدوار والصلاحيات', 'description' => 'أدوار المستخدمين وصلاحيات كل دور', 'icon' => 'tabler-shield', 'href' => '/roles', 'can' => ['settings.roles.view']],
             ['group' => 'التنظيم', 'title' => 'الفرق', 'description' => 'فرق المبيعات وأعضاؤها', 'icon' => 'tabler-users-group', 'href' => '/system/settings/crm-teams', 'can' => ['settings.system.view']],
             ['group' => 'مسار المبيعات', 'title' => 'إدارة المراحل', 'description' => 'مراحل متابعة العملاء المحتملين', 'icon' => 'tabler-git-branch', 'href' => '/system/settings/crm-stages', 'can' => ['clients.manage_lead_statuses']],
+            ['group' => 'مسار المبيعات', 'title' => 'حقول مراحل الرحلة', 'description' => 'حقول كل مرحلة وشروط إنهائها', 'icon' => 'tabler-forms', 'href' => '/system/settings/stage-fields', 'can' => ['clients.stages.edit']],
             ['group' => 'مسار المبيعات', 'title' => 'فورم العميل', 'description' => 'خطوات الفورم وحقوله وأنواعها والإجباري منها', 'icon' => 'tabler-forms', 'href' => '/system/settings/crm-client-form', 'can' => ['settings.system.view']],
             ['group' => 'مسار المبيعات', 'title' => 'فورم العميل المحتمل', 'description' => 'خطوات فورم الليد وحقوله وأنواعها والإجباري منها', 'icon' => 'tabler-user-plus', 'href' => '/system/settings/crm-lead-form', 'can' => ['settings.system.view']],
             ['group' => 'مسار المبيعات', 'title' => 'مصادر العملاء', 'description' => 'من أين يصل العملاء إليك', 'icon' => 'tabler-antenna', 'href' => '/system/settings/crm-options/lead_source', 'can' => ['settings.system.view']],
@@ -64,6 +65,9 @@ return [
         'links' => [
             ['group' => 'التنظيم', 'title' => 'الأقسام', 'description' => 'أقسام الشركة', 'icon' => 'tabler-building', 'href' => '/hr/departments', 'can' => ['hr.departments.view']],
             ['group' => 'التنظيم', 'title' => 'المسميات الوظيفية', 'description' => 'وظائف الموظفين', 'icon' => 'tabler-briefcase', 'href' => '/hr/designations', 'can' => ['hr.designations.view']],
+            ['group' => 'التنظيم', 'title' => 'التوظيف', 'description' => 'الوظائف المطلوبة والمتقدمون', 'icon' => 'tabler-user-search', 'href' => '/hr/recruitment/openings', 'can' => ['hr.recruitment.view']],
+            ['group' => 'التشغيل', 'title' => 'الساعات الإضافية', 'description' => 'تجميع واعتماد إضافي الشهر', 'icon' => 'tabler-clock-plus', 'href' => '/hr/overtime', 'can' => ['hr.overtime.view']],
+            ['group' => 'التشغيل', 'title' => 'الإضافات والخصومات', 'description' => 'طلبات الإضافة والخصم على الراتب', 'icon' => 'tabler-plus-minus', 'href' => '/hr/salary-adjustments', 'can' => ['hr.salary_adjustment.view']],
             ['group' => 'التشغيل', 'title' => 'الورديات', 'description' => 'مواعيد العمل وتوزيع الموظفين', 'icon' => 'tabler-clock', 'href' => '/hr/shifts', 'can' => ['hr.shifts.view']],
             ['group' => 'التشغيل', 'title' => 'أنواع المكافآت', 'description' => 'أنواع التقدير والتكريم', 'icon' => 'tabler-award', 'href' => '/hr/award-types', 'can' => ['hr.appreciations.view']],
         ],
@@ -72,7 +76,10 @@ return [
             ['key' => 'hr.attendance_edit_days', 'label' => 'مهلة تعديل الحضور (أيام)', 'help' => 'عدد الأيام المسموح فيها بتعديل سجل الحضور.', 'type' => 'int', 'default' => 7, 'min' => 0, 'max' => 365],
             ['key' => 'hr.leave_past_days', 'label' => 'مهلة طلب إجازة بأثر رجعي (أيام)', 'help' => 'أقصى عدد أيام سابقة يمكن طلب إجازة عنها.', 'type' => 'int', 'default' => 7, 'min' => 0, 'max' => 365],
             ['key' => 'hr.salary_day_divisor', 'label' => 'مقسوم أيام الراتب', 'help' => 'عدد الأيام المستخدم لحساب أجر اليوم.', 'type' => 'int', 'default' => 30, 'min' => 1, 'max' => 31],
+            ['key' => 'hr.basic_hour_rate', 'label' => 'سعر الساعة الأساسي', 'help' => 'يُستخدم لحساب الساعات الإضافية. اتركه فارغًا لحسابه من الراتب.', 'type' => 'decimal', 'default' => null, 'min' => 0, 'max' => 100000, 'nullable' => true],
             ['key' => 'hr.late_grace_minutes', 'label' => 'سماحية التأخير (دقائق)', 'help' => 'دقائق مسموحة قبل احتساب التأخير.', 'type' => 'int', 'default' => 0, 'min' => 0, 'max' => 240],
+            ['key' => 'hr.deduct_absence', 'label' => 'خصم الغياب بدون إذن', 'help' => 'يخصم من المرتب أيام العمل التي لا حضور فيها ولا إجازة معتمدة، لمن له صلاحية تسجيل الحضور.', 'type' => 'bool', 'default' => false],
+            ['key' => 'hr.official_holidays', 'label' => 'العطلات الرسمية', 'help' => 'تاريخ في كل سطر بالصيغة 2026-01-07.', 'type' => 'textarea', 'default' => '', 'nullable' => true, 'rules' => ['regex:/^(\s*\d{4}-\d{2}-\d{2})*\s*$/']],
         ],
     ],
     'inventory' => [

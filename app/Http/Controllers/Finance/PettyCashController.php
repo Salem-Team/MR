@@ -137,6 +137,7 @@ class PettyCashController extends Controller
 
         return Inertia::render('Finance/PettyCash/Create', [
             'employees' => $employees,
+            'projects' => \App\Models\Project::query()->costPickable(auth()->user())->orderBy('name')->get(['id', 'name']),
         ]);
     }
 
@@ -153,6 +154,7 @@ class PettyCashController extends Controller
             'currency' => 'required|string|max:3',
             'employee_name' => 'required|string|max:255',
             'category' => 'nullable|string|max:100',
+            'project_id' => ['nullable', 'integer', \App\Models\Project::costPickableRule($request->user())],
             'payment_method' => 'nullable|in:cash,bank_transfer,instapay,credit_card,cheque,online,other',
             'bank_account_id' => \App\Services\Finance\BankAccountChoice::rules($request->input('payment_method')),
             'receipt_notes' => 'nullable|string',
@@ -181,7 +183,13 @@ class PettyCashController extends Controller
         $this->authorize('finance.petty_cash.view');
         $pettyCash->load(['creator:id,name', 'approver:id,name', 'reimbursedBy:id,name']);
 
+        $user = auth()->user();
+
         return Inertia::render('Finance/PettyCash/Show', [
+            'can' => [
+                'approve' => $user->can('finance.petty_cash.approve'),
+                'reimburse' => $user->can('finance.petty_cash.edit'),
+            ],
             'expense' => [
                 'id' => $pettyCash->id,
                 'expense_number' => $pettyCash->expense_number,
@@ -248,10 +256,12 @@ class PettyCashController extends Controller
                 'receipt_notes' => $pettyCash->receipt_notes,
                 'payment_method' => $pettyCash->payment_method,
                 'bank_account_id' => $pettyCash->bank_account_id,
+                'project_id' => $pettyCash->project_id,
                 'receipt_file' => $pettyCash->receipt_file,
                 'receipt_file_url' => $pettyCash->receipt_file ? Storage::disk('public')->url($pettyCash->receipt_file) : null,
             ],
             'employees' => $employees,
+            'projects' => \App\Models\Project::query()->costPickable(auth()->user(), $pettyCash->project_id)->orderBy('name')->get(['id', 'name']),
         ]);
     }
 
@@ -275,6 +285,7 @@ class PettyCashController extends Controller
             'currency' => 'required|string|max:3',
             'employee_name' => 'required|string|max:255',
             'category' => 'nullable|string|max:100',
+            'project_id' => ['nullable', 'integer', \App\Models\Project::costPickableRule($request->user(), $pettyCash->project_id)],
             'payment_method' => 'nullable|in:cash,bank_transfer,instapay,credit_card,cheque,online,other',
             'bank_account_id' => \App\Services\Finance\BankAccountChoice::rules($request->input('payment_method')),
             'receipt_notes' => 'nullable|string',

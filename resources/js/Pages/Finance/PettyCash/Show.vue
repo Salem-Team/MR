@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { Head, router } from '@inertiajs/vue3'
+import { ref } from 'vue'
 import { formatDate, formatDateTime } from '@/utils/date'
 import { useDialog } from '@/composables/useDialog'
 import { paymentMethodLabel } from '@/constants/paymentMethods'
@@ -31,6 +32,7 @@ const props = defineProps<{
     created_at: string
     updated_at: string
   }
+  can: { approve: boolean; reimburse: boolean }
 }>()
 
 function formatCurrency(amount: number, currency: string = 'EGP') {
@@ -41,7 +43,30 @@ function formatCurrency(amount: number, currency: string = 'EGP') {
   }).format(amount)
 }
 
-const { showConfirmDelete } = useDialog()
+const { showConfirmDelete, showConfirm, showAlert } = useDialog()
+
+const processing = ref(false)
+const rejectDialog = ref(false)
+const rejectionReason = ref('')
+
+function act(action: 'approve' | 'reject' | 'reimburse', data: Record<string, string> = {}) {
+  router.post(`/finance/petty-cash/${props.expense.id}/${action}`, data, {
+    preserveScroll: true,
+    onStart: () => (processing.value = true),
+    onFinish: () => (processing.value = false),
+    onSuccess: () => (rejectDialog.value = false),
+    // خطأ القيد (ledger) يعرضه FlashToast
+    onError: ({ ledger, ...rest }) => {
+      if (Object.keys(rest).length)
+        showAlert(Object.values(rest).join(' '), 'error')
+    },
+  })
+}
+
+async function confirmAct(action: 'approve' | 'reimburse', message: string) {
+  if (await showConfirm(message))
+    act(action)
+}
 
 async function deleteExpense() {
   if (await showConfirmDelete('هل أنت متأكد من حذف هذا المصروف؟')) {
@@ -82,7 +107,35 @@ async function deleteExpense() {
                 </p>
               </div>
             </div>
-            <div class="d-flex gap-2">
+            <div class="d-flex flex-wrap gap-2">
+              <VBtn
+                v-if="expense.status === 'pending' && can.approve"
+                color="success"
+                prepend-icon="tabler-check"
+                :loading="processing"
+                @click="confirmAct('approve', 'اعتماد هذا المصروف؟')"
+              >
+                اعتماد
+              </VBtn>
+              <VBtn
+                v-if="expense.status === 'pending' && can.approve"
+                color="error"
+                variant="outlined"
+                prepend-icon="tabler-x"
+                :disabled="processing"
+                @click="rejectDialog = true"
+              >
+                رفض
+              </VBtn>
+              <VBtn
+                v-if="expense.status === 'approved' && can.reimburse"
+                color="success"
+                prepend-icon="tabler-cash"
+                :loading="processing"
+                @click="confirmAct('reimburse', 'صرف هذا المصروف وتسجيل قيده المحاسبي؟')"
+              >
+                صرف
+              </VBtn>
               <VBtn
                 v-if="expense.status === 'pending'"
                 color="primary"
@@ -277,5 +330,28 @@ async function deleteExpense() {
         </VCard>
       </VCol>
     </VRow>
+
+    <VDialog v-model="rejectDialog" max-width="480">
+      <VCard title="رفض المصروف">
+        <VCardText>
+          <VTextarea v-model="rejectionReason" label="سبب الرفض" maxlength="500" rows="3" />
+        </VCardText>
+        <VCardActions>
+          <VSpacer />
+          <VBtn variant="text" @click="rejectDialog = false">
+            إلغاء
+          </VBtn>
+          <VBtn
+            color="error"
+            variant="flat"
+            :disabled="!rejectionReason.trim()"
+            :loading="processing"
+            @click="act('reject', { rejection_reason: rejectionReason })"
+          >
+            رفض
+          </VBtn>
+        </VCardActions>
+      </VCard>
+    </VDialog>
   </div>
 </template>

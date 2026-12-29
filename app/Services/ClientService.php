@@ -90,7 +90,7 @@ class ClientService
             }
 
             $stage = ClientWorkflowService::currentStage($client->assignments);
-            $client->setAttribute('workflow_stage_label', $stage === 'done' ? 'مكتمل' : ($stage ? \App\Models\WorkflowStage::label($client->tenant_id, $stage) : null));
+            $client->setAttribute('workflow_stage_label', $stage === 'done' ? 'مكتمل' : ($stage ? \App\Models\WorkflowStage::forClient($client)[$stage]['name'] ?? null : null));
             $client->setAttribute('visit_at', $stage === 'visit'
                 ? ($client->assignments->where('stage', 'booking')->sortBy('id')->last()?->meta['visit_at'] ?? null)
                 : null);

@@ -13,6 +13,7 @@ class InventoryItem extends Model
     protected $fillable = [
         'warehouse_id',
         'is_asset',
+        'asset_group',
         'invoice_id',
         'name',
         'asset_tag',
@@ -36,6 +37,20 @@ class InventoryItem extends Model
         'notes',
         'image',
     ];
+
+    /** أنواع الأصول والأنواع الفرعية المقترحة (الفرعي هو عمود category). */
+    public const ASSET_GROUPS = [
+        'vehicles' => ['label' => 'سيارات', 'subtypes' => ['ملاكي', 'نقل', 'ربع نقل', 'ميكروباص', 'موتوسيكل']],
+        'site_equipment' => ['label' => 'معدات موقع', 'subtypes' => ['خلاطة', 'مولد', 'ضاغط هوا', 'هزاز خرسانة']],
+        'power_tools' => ['label' => 'عدد كهربائية', 'subtypes' => ['شنيور', 'هيلتي', 'صاروخ', 'منشار']],
+        'painting' => ['label' => 'معدات دهان', 'subtypes' => ['ماكينة رش', 'صنفرة']],
+        'wiring' => ['label' => 'معدات سلك وكهرباء', 'subtypes' => ['أجهزة قياس', 'سحب سلك', 'ماكينة لحام']],
+        'office' => ['label' => 'أجهزة مكتب', 'subtypes' => ['لابتوب', 'شاشة', 'طابعة', 'موبايل']],
+    ];
+
+    public const DEFAULT_UNITS = ['قطعة', 'وحدة', 'سيارة', 'جهاز', 'طقم', 'متر', 'متر مربع', 'متر مكعب', 'كجم', 'طن', 'لتر', 'شيكارة', 'كرتونة'];
+
+    public const DEFAULT_CATEGORIES = ['خامات بناء', 'كهرباء', 'سباكة', 'دهانات', 'سيراميك', 'عدد وأدوات', 'أثاث'];
 
     protected $casts = [
         'purchase_date' => 'date',

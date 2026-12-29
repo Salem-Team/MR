@@ -21,7 +21,7 @@ type Option = { id: number; name: string }
 const props = defineProps<{
   tab: string
   tabs: string[]
-  tasks?: Paged<{ id: number; name: string; status: string; project: string | null; assignee: string | null; due_date: string | null; overdue: boolean }>
+  tasks?: Paged<{ id: number; name: string; status: string; project: string | null; assignee: string | null; due_date: string | null; overdue: boolean; priority: string | null; description: string | null }>
   taskCounts?: Record<string, number>
   taskProjects?: { id: number; name: string; assignable_users: Option[] }[]
   projectId?: number | null
@@ -53,7 +53,13 @@ type Dialog = { title: string; url: string | ((d: Record<string, any>) => string
 const dialog = ref<Dialog | null>(null)
 
 const statusItems = columns.map(id => ({ id, name: TASK_STATUS[id].title }))
-const priorityItems = [{ id: 'low', name: 'منخفضة' }, { id: 'medium', name: 'متوسطة' }, { id: 'high', name: 'عالية' }, { id: 'urgent', name: 'عاجلة' }]
+const PRIORITY: Record<string, { title: string; color: string; icon: string }> = {
+  low: { title: 'منخفضة', color: 'default', icon: 'tabler-arrow-down' },
+  medium: { title: 'متوسطة', color: 'info', icon: 'tabler-minus' },
+  high: { title: 'عالية', color: 'warning', icon: 'tabler-arrow-up' },
+  urgent: { title: 'عاجلة', color: 'error', icon: 'tabler-flame' },
+}
+const priorityItems = Object.entries(PRIORITY).map(([id, p]) => ({ id, name: p.title }))
 
 const canAddTask = computed(() => !!props.taskProjects?.length)
 
@@ -130,6 +136,8 @@ function editSupplier(s?: Supplier) {
           item-title="name"
           item-value="id"
           label="المشروع"
+          placeholder="الكل"
+          persistent-placeholder
           clearable
           :loading="loading"
           hide-details
@@ -137,7 +145,7 @@ function editSupplier(s?: Supplier) {
           style="max-inline-size: 360px;"
           @update:model-value="filterProject"
         />
-        <VBtn href="/work/tasks/kanban" variant="tonal" prepend-icon="tabler-layout-kanban" min-height="44">
+        <VBtn href="/work/tasks/kanban" variant="tonal" color="default" prepend-icon="tabler-layout-grid" min-height="44">
           فتح لوحة المهام
         </VBtn>
         <VSpacer />
@@ -145,39 +153,59 @@ function editSupplier(s?: Supplier) {
           مهمة جديدة
         </VBtn>
       </div>
-      <VRow>
-        <VCol v-for="col in columns" :key="col" cols="12" sm="6" lg="3">
-          <VCard variant="outlined" class="h-100">
-            <VCardText class="pa-3" :aria-busy="loading">
-              <div class="d-flex align-center gap-2 mb-3">
-                <VIcon :icon="TASK_STATUS[col].icon" :color="TASK_STATUS[col].color" size="20" />
-                <span class="font-weight-medium">{{ TASK_STATUS[col].title }}</span>
-                <VChip size="small" :color="TASK_STATUS[col].color" variant="tonal">{{ taskCounts?.[col] ?? 0 }}</VChip>
-              </div>
-              <VCard v-for="t in tasks!.data.filter(t => t.status === col)" :key="t.id" border variant="flat" class="mb-2">
-                <Link :href="`/work/tasks/${t.id}`" class="d-block text-decoration-none text-high-emphasis pa-3 pb-0">
-                  <div class="font-weight-medium">{{ t.name }}</div>
-                  <div class="text-body-2 text-medium-emphasis">{{ t.project }} — {{ t.assignee || 'غير مسند' }}</div>
-                  <div v-if="t.due_date" class="d-flex align-center gap-1 text-body-2" :class="t.overdue ? 'text-error' : 'text-medium-emphasis'">
-                    <VIcon :icon="t.overdue ? 'tabler-alert-triangle' : 'tabler-calendar-due'" size="16" />
-                    {{ t.overdue ? 'متأخرة · ' : '' }}{{ formatDate(t.due_date) }}
-                  </div>
-                </Link>
-                <div class="d-flex justify-end">
-                  <PmRowActions
-                    :name="t.name"
-                    :view="`/work/tasks/${t.id}`"
-                    :edit="taskCan?.edit ? `/work/tasks/${t.id}/edit` : undefined"
-                    :remove="taskCan?.delete ? { url: `/work/tasks/${t.id}`, message: `حذف المهمة «${t.name}»؟` } : null"
-                  />
-                </div>
-              </VCard>
-              <p v-if="!tasks!.data.some(t => t.status === col)" class="text-body-2 text-center text-medium-emphasis py-4 mb-0">{{ taskCounts?.[col] ? 'في صفحات أخرى' : 'لا توجد مهام' }}</p>
-            </VCardText>
-          </VCard>
-        </VCol>
-      </VRow>
-      <PmPager v-if="tasks" :page="tasks.current_page" :last-page="tasks.last_page" :per-page="tasks.per_page" :total="tasks.total" @page="goTo" @per-page="setPerPage" />
+      <VCard v-if="tasks" class="glass-card data-table-card tasks-card" variant="flat" :aria-busy="loading">
+        <VTable v-if="tasks.data.length" v-mobile-cards hover class="tasks-table">
+          <thead>
+            <tr>
+              <th>#</th>
+              <th>المهمة</th>
+              <th>الأولوية</th>
+              <th><VIcon icon="tabler-calendar" size="18" class="me-1" />تاريخ الاستحقاق</th>
+              <th><VIcon icon="tabler-clock-check" size="18" class="me-1" />الحالة</th>
+              <th>الملاحظات</th>
+              <th>الإجراءات</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr v-for="(t, i) in tasks.data" :key="t.id">
+              <td><span class="tasks-number">{{ (tasks.current_page - 1) * tasks.per_page + i + 1 }}</span></td>
+              <td class="tasks-name">
+                <Link :href="`/work/tasks/${t.id}`" class="font-weight-bold text-high-emphasis text-decoration-none">{{ t.name }}</Link>
+                <div class="text-body-2 text-medium-emphasis">{{ t.project }} — {{ t.assignee || 'غير مسند' }}</div>
+              </td>
+              <td>
+                <VChip v-if="t.priority && PRIORITY[t.priority]" :color="PRIORITY[t.priority].color" :prepend-icon="PRIORITY[t.priority].icon" variant="tonal">{{ PRIORITY[t.priority].title }}</VChip>
+                <span v-else class="text-medium-emphasis">— غير محدد</span>
+              </td>
+              <td class="text-no-wrap">
+                <span v-if="t.due_date" :class="{ 'text-error': t.overdue }">
+                  <VIcon :icon="t.overdue ? 'tabler-alert-triangle' : 'tabler-calendar'" size="18" class="me-1" />
+                  {{ t.overdue ? 'متأخرة · ' : '' }}{{ formatDate(t.due_date) }}
+                </span>
+                <span v-else class="text-medium-emphasis">— غير محدد</span>
+              </td>
+              <td>
+                <!-- primary قد يكون أسود فيختفي في الوضع الداكن -->
+                <VChip :color="TASK_STATUS[t.status]?.color === 'primary' ? 'info' : TASK_STATUS[t.status]?.color" :prepend-icon="TASK_STATUS[t.status]?.icon" variant="tonal">{{ TASK_STATUS[t.status]?.title ?? t.status }}</VChip>
+              </td>
+              <td>
+                <div v-if="t.description" class="tasks-notes" :title="t.description">{{ t.description }}</div>
+                <span v-else class="text-medium-emphasis">— غير محدد</span>
+              </td>
+              <td class="text-no-wrap">
+                <PmRowActions
+                  :name="t.name"
+                  :view="`/work/tasks/${t.id}`"
+                  :edit="taskCan?.edit ? `/work/tasks/${t.id}/edit` : undefined"
+                  :remove="taskCan?.delete ? { url: `/work/tasks/${t.id}`, message: `حذف المهمة «${t.name}»؟` } : null"
+                />
+              </td>
+            </tr>
+          </tbody>
+        </VTable>
+        <DsEmptyState v-else icon="tabler-clipboard-off" title="لا توجد مهام" />
+        <PmPager :page="tasks.current_page" :last-page="tasks.last_page" :per-page="tasks.per_page" :total="tasks.total" noun="مهمة" @page="goTo" @per-page="setPerPage" />
+      </VCard>
     </template>
 
     <template v-else-if="tab === 'resources'">
@@ -275,3 +303,72 @@ function editSupplier(s?: Supplier) {
     <PmFormDialog v-if="dialog" v-bind="dialog" @close="dialog = null" />
   </div>
 </template>
+
+<style scoped lang="scss">
+/* كحلي لهذه الصفحة بدل الأسود الافتراضي؛ لون العلامة إن وُجد يبقى */
+:deep(.app-page-header__bar) {
+  background: linear-gradient(135deg, color-mix(in srgb, var(--brand-panel-color, #0f1b3d) 88%, #fff) 0%, var(--brand-panel-color, #0f1b3d) 55%);
+}
+
+.tasks-table {
+  :deep(:is(th, td) + :is(th, td)) {
+    border-inline-start: 1px solid rgba(var(--v-border-color), var(--v-border-opacity));
+  }
+
+  :deep(th) {
+    white-space: nowrap;
+  }
+
+  :deep(:is(th, td):not(.tasks-name)) {
+    text-align: center !important;
+  }
+
+  /* عمود المهمة محاذى لبداية السطر */
+  :deep(:is(th:nth-child(2), td.tasks-name)) {
+    min-inline-size: 16rem;
+    text-align: start !important;
+  }
+
+  :deep(td) {
+    padding-block: 0.75rem !important;
+  }
+
+  :deep(.row-actions) {
+    justify-content: center;
+    gap: 0.5rem;
+
+    .v-btn {
+      background: rgba(var(--v-theme-on-surface), 0.05);
+      border-radius: 10px;
+    }
+
+    .v-btn[aria-label^='تعديل'] {
+      background: rgba(var(--v-theme-info), 0.1);
+      color: rgb(var(--v-theme-info)) !important;
+    }
+
+    .v-btn.text-error {
+      background: rgba(var(--v-theme-error), 0.1);
+    }
+  }
+}
+
+.tasks-number {
+  display: inline-grid;
+  place-items: center;
+  min-inline-size: 2rem;
+  block-size: 2rem;
+  border-radius: 8px;
+  background: rgba(var(--v-theme-primary), 0.08);
+  font-weight: 700;
+}
+
+.tasks-notes {
+  display: -webkit-box;
+  overflow: hidden;
+  max-inline-size: 16rem;
+  margin-inline: auto;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+</style>

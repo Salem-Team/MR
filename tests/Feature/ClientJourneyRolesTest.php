@@ -17,6 +17,8 @@ class ClientJourneyRolesTest extends TestCase
 {
     use RefreshDatabase;
 
+    use \Tests\Concerns\MakesDepartmentManager;
+
     protected function setUp(): void
     {
         parent::setUp();
@@ -39,7 +41,7 @@ class ClientJourneyRolesTest extends TestCase
         $designer = $this->user('employee', ['employee', 'designer_3d']);
         $client = Client::create(['tenant_id' => $designer->tenant_id, 'name' => 'عميل', 'phone' => '01000000000']);
 
-        $this->assertSame($designer->id, app(ClientWorkflowService::class)->assignee('design3d', $client)?->id);
+        $this->assertContains($designer->id, $this->offered($client, 'design3d'));
         $this->assertTrue($designer->isMoneyBlind());
         // القيد يسري إن حمله أي دور (المحاسب لم يعد يلغيه)
         $this->assertTrue($this->user('employee', ['employee', 'designer_3d', 'accountant'])->isMoneyBlind());
@@ -51,7 +53,20 @@ class ClientJourneyRolesTest extends TestCase
         $designer = $this->user('designer_2d');
         $client = Client::create(['tenant_id' => $designer->tenant_id, 'name' => 'عميل', 'phone' => '01000000009']);
 
-        $this->assertSame($designer->id, app(ClientWorkflowService::class)->assignee('design2d', $client)?->id);
+        $accountant = $this->user('accountant');
+
+        $offered = $this->offered($client, 'design2d');
+        $this->assertContains($designer->id, $offered);
+        $this->assertNotContains($accountant->id, $offered);
+    }
+
+    /** من يعرضهم النظام على مدير المكتب الفني لهذه المرحلة. */
+    private function offered(Client $client, string $stage): array
+    {
+        $boss = $this->makeManager($this->user('employee'), 'technical_office');
+        $open = \App\Models\ClientAssignment::create(['tenant_id' => $client->tenant_id, 'client_id' => $client->id, 'stage' => $stage, 'user_id' => $boss->id, 'assigned_at' => now()]);
+
+        return app(ClientWorkflowService::class)->departmentCandidates($client, $open, $boss)->pluck('id')->all();
     }
 
     #[Test]

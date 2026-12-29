@@ -165,16 +165,19 @@ const currentLeaveId = ref<number | null>(null)
 const rejectionReason = ref('')
 const adminNotes = ref('')
 const isSubmitting = ref(false)
+const managerStage = ref(false)
 
-function openRejectModal(id: number) {
-  currentLeaveId.value = id
+function openRejectModal(item: any) {
+  currentLeaveId.value = item.id
+  managerStage.value = item.can_manager_approve
   rejectionReason.value = ''
   adminNotes.value = ''
   isRejectModalOpen.value = true
 }
 
-function openApproveModal(id: number) {
-  currentLeaveId.value = id
+function openApproveModal(item: any) {
+  currentLeaveId.value = item.id
+  managerStage.value = item.can_manager_approve
   adminNotes.value = ''
   isApproveModalOpen.value = true
 }
@@ -208,7 +211,7 @@ function handleReject() {
     return
 
   isSubmitting.value = true
-  router.post(safeRoute('hr.leaves.reject', { leave: currentLeaveId.value }), {
+  router.post(safeRoute(managerStage.value ? 'hr.leaves.manager-reject' : 'hr.leaves.reject', { leave: currentLeaveId.value }), {
     rejection_reason: rejectionReason.value,
     admin_notes: adminNotes.value,
   }, {
@@ -228,7 +231,7 @@ function handleApprove() {
     return
 
   isSubmitting.value = true
-  router.post(safeRoute('hr.leaves.approve', { leave: currentLeaveId.value }), {
+  router.post(safeRoute(managerStage.value ? 'hr.leaves.manager-approve' : 'hr.leaves.approve', { leave: currentLeaveId.value }), {
     admin_notes: adminNotes.value,
   }, {
     preserveScroll: true,
@@ -445,7 +448,7 @@ function handleApprove() {
                   size="small"
                   class="font-weight-bold flex-shrink-0"
                 >
-                  {{ getStatusLabel(item.status) }}
+                  {{ getStatusLabel(item.status) }}<template v-if="item.status === 'pending'"> - {{ item.awaits_manager ? 'بانتظار المدير' : 'بانتظار HR' }}</template><template v-if="item.replaces_leave_id && item.status === 'pending'"> (تعديل)</template><template v-if="item.pending_change_id"> (تعديل معلق)</template>
                 </VChip>
               </div>
               <VChip size="small" label variant="outlined" color="primary" class="mb-2">
@@ -468,12 +471,12 @@ function handleApprove() {
                   عرض
                 </VBtn>
                 <template v-if="item.status === 'pending'">
-                  <template v-if="canManageAll">
-                    <VBtn size="small" variant="tonal" color="success" @click="openApproveModal(item.id)">
+                  <template v-if="item.can_manager_approve || item.can_hr_approve">
+                    <VBtn size="small" variant="tonal" color="success" @click="openApproveModal(item)">
                       <VIcon icon="tabler-check" start size="18" />
                       موافقة
                     </VBtn>
-                    <VBtn size="small" variant="tonal" color="error" @click="openRejectModal(item.id)">
+                    <VBtn size="small" variant="tonal" color="error" @click="openRejectModal(item)">
                       <VIcon icon="tabler-x" start size="18" />
                       رفض
                     </VBtn>
@@ -583,7 +586,7 @@ function handleApprove() {
               size="small"
               class="font-weight-bold"
             >
-              {{ getStatusLabel(item.status) }}
+              {{ getStatusLabel(item.status) }}<template v-if="item.status === 'pending'"> - {{ item.awaits_manager ? 'بانتظار المدير' : 'بانتظار HR' }}</template><template v-if="item.replaces_leave_id && item.status === 'pending'"> (تعديل)</template><template v-if="item.pending_change_id"> (تعديل معلق)</template>
             </VChip>
           </template>
 
@@ -606,7 +609,7 @@ function handleApprove() {
               </VTooltip>
 
               <template v-if="item.status === 'pending'">
-                <template v-if="canManageAll">
+                <template v-if="item.can_manager_approve || item.can_hr_approve">
                   <VTooltip text="موافقة" location="top">
                     <template #activator="{ props }">
                       <VBtn
@@ -615,7 +618,7 @@ function handleApprove() {
                         size="small"
                         variant="text"
                         color="success"
-                        @click="openApproveModal(item.id)"
+                        @click="openApproveModal(item)"
                       >
                         <VIcon size="20" icon="tabler-check" />
                       </VBtn>
@@ -630,7 +633,7 @@ function handleApprove() {
                         size="small"
                         variant="text"
                         color="error"
-                        @click="openRejectModal(item.id)"
+                        @click="openRejectModal(item)"
                       >
                         <VIcon size="20" icon="tabler-x" />
                       </VBtn>

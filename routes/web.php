@@ -588,6 +588,11 @@ Route::prefix('system/settings')->name('system.settings.')->middleware(['auth:we
             Route::delete('/{crmOption}', 'destroy')->name('destroy');
             Route::post('/restore-defaults', 'restoreDefaults')->name('restore-defaults');
         });
+    // الصلاحية (clients.stages.edit) داخل الكنترولر
+    Route::get('/stage-fields', [\App\Http\Controllers\WorkflowStageController::class, 'fields'])->name('stage-fields.index');
+    Route::put('/stage-fields/{key}', [\App\Http\Controllers\WorkflowStageController::class, 'saveFields'])->name('stage-fields.update');
+    Route::put('/stage-fields/{key}/name', [\App\Http\Controllers\WorkflowStageController::class, 'renameDefault'])->name('stage-fields.name');
+    Route::post('/stage-fields-order', [\App\Http\Controllers\WorkflowStageController::class, 'reorderDefault'])->name('stage-fields.order');
     Route::prefix('crm-stages')->name('crm-stages.')->middleware('can:clients.manage_lead_statuses')
         ->controller(\App\Http\Controllers\LeadStatusController::class)->group(function () {
             Route::get('/', 'index')->name('index');
@@ -841,6 +846,8 @@ Route::middleware(['auth:web', 'ensure.user.active'])->group(function () {
             ->name('workflow.reassign')->middleware('can:viewAny,App\Models\Client');
         Route::post('/{client}/workflow/rewind', [ClientController::class, 'rewindStage'])
             ->name('workflow.rewind')->middleware('can:viewAny,App\Models\Client');
+        Route::post('/{client}/workflow/entry', [ClientController::class, 'enterJourney'])
+            ->name('workflow.entry')->middleware('can:viewAny,App\Models\Client');
         Route::post('/{client}/workflow/start', [ClientController::class, 'startJourney'])
             ->name('workflow.start')->middleware('can:viewAny,App\Models\Client');
         Route::middleware('can:viewAny,App\Models\Client')->controller(\App\Http\Controllers\WorkflowStageController::class)->group(function () {
@@ -849,6 +856,8 @@ Route::middleware(['auth:web', 'ensure.user.active'])->group(function () {
             Route::put('/{client}/workflow/stages/{key}', 'update')->name('workflow.stages.update');
             Route::delete('/{client}/workflow/stages/{key}', 'destroy')->name('workflow.stages.destroy');
         });
+        Route::post('/{client}/workflow/fields', [ClientController::class, 'saveStageFields'])
+            ->name('workflow.fields')->middleware('can:viewAny,App\Models\Client');
         Route::post('/{client}/workflow/note', [ClientController::class, 'storeStageNote'])
             ->name('workflow.note')->middleware('can:viewAny,App\Models\Client');
         Route::post('/{client}/activities', [ClientController::class, 'storeActivity'])
@@ -918,6 +927,12 @@ Route::middleware(['auth:web', 'ensure.user.active'])->group(function () {
             ->name('projects.boq.freeze')->middleware('can:work.projects.boq_freeze');
         Route::patch('projects/{project}/boq/estimated-cost', [ProjectController::class, 'updateBoqCost'])
             ->name('projects.boq.estimated-cost')->middleware('can:work.projects.boq_freeze');
+        Route::put('projects/{project}/design/{type}', [\App\Http\Controllers\Work\ProjectDesignController::class, 'update'])
+            ->name('projects.design.update')->middleware('can:work.projects.edit')
+            ->whereIn('type', array_keys(\App\Models\ProjectDesignStage::TYPES));
+        Route::post('projects/{project}/design/{type}/files', [\App\Http\Controllers\Work\ProjectDesignController::class, 'upload'])
+            ->name('projects.design.files')->middleware('can:work.projects.edit')
+            ->whereIn('type', array_keys(\App\Models\ProjectDesignStage::TYPES));
         Route::post('projects/{project}/attachments', [ProjectController::class, 'uploadAttachment'])
             ->name('projects.attachments.upload')->middleware('can:work.projects.edit');
         Route::delete('projects/{project}/attachments/{attachment}', [ProjectController::class, 'destroyAttachment'])
@@ -1064,6 +1079,10 @@ Route::middleware(['auth:web', 'ensure.user.active'])->group(function () {
 
     // HR Module
     Route::prefix('hr')->name('hr.')->middleware(['auth:web'])->group(function () {
+        require __DIR__.'/hr_recruitment.php';
+        require __DIR__.'/hr_adjustments.php';
+        require __DIR__.'/hr_overtime.php';
+
         // HR Dashboard
         Route::get('/', [HRController::class, 'index'])->name('index')->middleware('can:hr.dashboard.view');
         Route::get('/dashboard-data', [HRController::class, 'getDashboardData'])->name('dashboard-data')->middleware('can:hr.dashboard.view');
@@ -1167,9 +1186,11 @@ Route::middleware(['auth:web', 'ensure.user.active'])->group(function () {
         Route::post('leaves/initialize-balances', [LeaveController::class, 'initializeBalances'])->name('leaves.initialize-balances')->middleware('can:hr.leaves.create');
         Route::post('leaves/carry-forward', [LeaveController::class, 'carryForward'])->name('leaves.carry-forward')->middleware('can:hr.leaves.create');
         Route::get('leaves/export', [LeaveController::class, 'export'])->name('leaves.export')->middleware('can:hr.leaves.export');
-        Route::resource('leaves', LeaveController::class)->middleware('can:hr.leaves.view');
+        Route::resource('leaves', LeaveController::class)->parameters(['leaves' => 'leave'])->middleware('can:hr.leaves.view');
         Route::post('leaves/{leave}/approve', [LeaveController::class, 'approve'])->name('leaves.approve')->middleware('can:hr.leaves.approve');
         Route::post('leaves/{leave}/reject', [LeaveController::class, 'reject'])->name('leaves.reject')->middleware('can:hr.leaves.approve');
+        Route::post('leaves/{leave}/manager-approve', [LeaveController::class, 'managerApprove'])->name('leaves.manager-approve')->middleware('can:hr.leaves.view');
+        Route::post('leaves/{leave}/manager-reject', [LeaveController::class, 'managerReject'])->name('leaves.manager-reject')->middleware('can:hr.leaves.view');
         Route::post('leaves/{leave}/cancel', [LeaveController::class, 'cancel'])->name('leaves.cancel')->middleware('can:hr.leaves.edit');
         Route::get('leaves/{leave}/download-attachment', [LeaveController::class, 'downloadAttachment'])->name('leaves.download-attachment')->middleware('can:hr.leaves.view');
 
@@ -1484,7 +1505,7 @@ Route::middleware(['auth:web', 'ensure.user.active'])->group(function () {
         Route::prefix('hr')->name('hr.')->group(function () {
             Route::get('employee-summary/export', [App\Http\Controllers\ComprehensiveReportController::class, 'employeeSummaryExport'])->name('employee-summary.export');
             Route::get('employee-summary', [App\Http\Controllers\ComprehensiveReportController::class, 'employeeSummary'])->name('employee-summary');
-            Route::get('salary', [App\Http\Controllers\ComprehensiveReportController::class, 'salaryReport'])->name('salary');
+            Route::get('salary', [App\Http\Controllers\ComprehensiveReportController::class, 'salaryReport'])->name('salary')->middleware('can:hr.salaries.view_all');
             Route::get('attendance', [App\Http\Controllers\ComprehensiveReportController::class, 'attendanceReport'])->name('attendance');
             Route::get('leaves', [App\Http\Controllers\ComprehensiveReportController::class, 'leaveReport'])->name('leaves');
         });

@@ -29,6 +29,11 @@ class LeaveResource extends JsonResource
             'rejected_reason' => $this->rejection_reason, // Frontend expects rejection_reason
             'rejection_reason' => $this->rejection_reason,
             'admin_notes' => $this->admin_notes,
+            'awaits_manager' => $this->resource->awaitsManager(),
+            'can_manager_approve' => $request->user() !== null && $this->resource->canManagerAct($request->user()),
+            'can_hr_approve' => $request->user() !== null && $request->user()->hasPermission('hr.leaves.approve') && $this->resource->canHrAct($request->user()),
+            'replaces_leave_id' => $this->resource->replaces_leave_id,
+            'pending_change_id' => $this->resource->pendingChange?->id,
             'approved_at' => $this->approved_at?->toIso8601String(),
             'created_at' => $this->created_at?->toIso8601String(),
 

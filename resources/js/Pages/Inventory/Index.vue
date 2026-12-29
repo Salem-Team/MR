@@ -12,9 +12,7 @@ type StockStatus = 'available' | 'partial' | 'unavailable'
 type CategoryRow = { name: string; count: number }
 
 const props = defineProps<{
-  activeTab: 'inventory' | 'assets'
   inventoryItems: any
-  assets: any
   inventoryStats: {
     total_items: number
     available: number
@@ -26,52 +24,30 @@ const props = defineProps<{
     low_stock_enabled?: boolean
     min_level?: number | null
   }
-  assetStats: {
-    total_assets: number
-    available: number
-    assigned: number
-    maintenance: number
-    out_of_order: number
-    broken: number
-    retired: number
-  }
   categories: CategoryRow[] | string[]
-  users: Array<{ id: number; name: string; email: string }>
   filters: {
     search?: string
     category?: string
     stock_status?: string
-    asset_search?: string
-    asset_status?: string
     per_page?: number | string
   }
 }>()
 
-const { hasPermission, hasAnyPermission } = usePermission()
+const { hasAnyPermission } = usePermission()
 const { showConfirmDelete } = useDialog()
 
 const canCreateItem = computed(() => hasAnyPermission(['warehouses.items.create', 'inventory.items.create']))
 const canEditItem = computed(() => hasAnyPermission(['warehouses.items.edit', 'inventory.items.edit']))
 const canDeleteItem = computed(() => hasAnyPermission(['warehouses.items.delete', 'inventory.items.delete']))
 
-const canCreateAsset = computed(() => hasPermission('assets.main.create'))
-const canEditAsset = computed(() => hasPermission('assets.main.edit'))
-const canDeleteAsset = computed(() => hasPermission('assets.main.delete'))
-
-const activeTab = ref(props.activeTab || 'inventory')
 const search = ref(props.filters?.search || '')
 const categoryFilter = ref(props.filters?.category || '')
 const stockStatusFilter = ref(props.filters?.stock_status || '')
-const assetSearch = ref(props.filters?.asset_search || '')
-const assetStatusFilter = ref(props.filters?.asset_status || '')
 const itemsPerPage = ref(Number(props.filters?.per_page) || props.inventoryItems?.per_page || 10)
 
-watch(() => props.activeTab, v => { activeTab.value = v || 'inventory' })
 watch(() => props.filters, f => {
   categoryFilter.value = f?.category || ''
   stockStatusFilter.value = f?.stock_status || ''
-  assetSearch.value = f?.asset_search || ''
-  assetStatusFilter.value = f?.asset_status || ''
   if (f?.per_page)
     itemsPerPage.value = Number(f.per_page)
 }, { deep: true })
@@ -91,17 +67,6 @@ const inventoryHeaders = [
   { title: 'الإجراءات', key: 'actions', sortable: false, width: '90px', align: 'center' as const },
 ]
 
-const assetHeaders = [
-  { title: 'رقم الأصل', key: 'asset_tag', width: '140px' },
-  { title: 'الرقم التسلسلي', key: 'serial_number', width: '150px' },
-  { title: 'العنصر', key: 'inventory_item', width: '200px' },
-  { title: 'الحالة الفنية', key: 'condition', width: '130px' },
-  { title: 'حالة الأصل', key: 'status', width: '130px' },
-  { title: 'الموقع', key: 'location', width: '200px' },
-  { title: 'المعين إلى', key: 'assigned_user', width: '180px' },
-  { title: 'الإجراءات', key: 'actions', sortable: false, width: '120px', align: 'center' as const },
-]
-
 const categoryList = computed<CategoryRow[]>(() => {
   const raw = props.categories || []
   if (!raw.length)
@@ -115,16 +80,6 @@ const categoryOptions = computed(() => [
   { title: `كل التصنيفات (${props.inventoryStats.total_items})`, value: '' },
   ...categoryList.value.map(c => ({ title: c.count ? `${c.name} (${c.count})` : c.name, value: c.name })),
 ])
-
-const assetStatusOptions = [
-  { title: 'الكل', value: '' },
-  { title: 'متاح', value: 'available' },
-  { title: 'معين', value: 'assigned' },
-  { title: 'في الصيانة', value: 'maintenance' },
-  { title: 'متعطل', value: 'out_of_order' },
-  { title: 'تالف', value: 'broken' },
-  { title: 'متقاعد', value: 'retired' },
-]
 
 const stockMeta: Record<StockStatus, { title: string; color: string; icon: string }> = {
   available: { title: 'متوفر', color: 'success', icon: 'tabler-circle-check' },
@@ -147,17 +102,8 @@ const perPageItems = [
   { title: '50 صف', value: 50 },
 ]
 
-function switchTab(tab: 'inventory' | 'assets') {
-  activeTab.value = tab
-  router.get('/inventory/items', { tab }, {
-    preserveState: true,
-    preserveScroll: true,
-  })
-}
-
 function inventoryQuery(extra: Record<string, unknown> = {}) {
   return {
-    tab: 'inventory' as const,
     search: search.value || undefined,
     category: categoryFilter.value || undefined,
     stock_status: stockStatusFilter.value || undefined,
@@ -183,19 +129,6 @@ function selectStockStatus(status: string) {
   applyInventoryFilters(1)
 }
 
-function applyAssetFilters(page?: number) {
-  router.get('/inventory/items', {
-    tab: 'assets',
-    asset_search: assetSearch.value || undefined,
-    asset_status: assetStatusFilter.value || undefined,
-    per_page: itemsPerPage.value || undefined,
-    page: page || undefined,
-  }, {
-    preserveState: true,
-    preserveScroll: true,
-  })
-}
-
 const hasInventoryItemsFilters = computed(() =>
   !!(String(search.value || '').trim() || categoryFilter.value || stockStatusFilter.value),
 )
@@ -204,7 +137,7 @@ function resetInventoryItemsFilters() {
   search.value = ''
   categoryFilter.value = ''
   stockStatusFilter.value = ''
-  router.get('/inventory/items', { tab: 'inventory', per_page: itemsPerPage.value || undefined }, {
+  router.get('/inventory/items', { per_page: itemsPerPage.value || undefined }, {
     preserveState: true,
     preserveScroll: true,
   })
@@ -216,25 +149,6 @@ const emptyInventoryItemsDescription = computed(() =>
     : 'لم تُسجَّل أي أصناف بعد. يمكنك إضافة أول صنف ومتابعة الأرصدة من هذه القائمة.',
 )
 
-const hasInventoryAssetsFilters = computed(() =>
-  !!(String(assetSearch.value || '').trim() || assetStatusFilter.value),
-)
-
-function resetInventoryAssetsFilters() {
-  assetSearch.value = ''
-  assetStatusFilter.value = ''
-  router.get('/inventory/items', { tab: 'assets', per_page: itemsPerPage.value || undefined }, {
-    preserveState: true,
-    preserveScroll: true,
-  })
-}
-
-const emptyInventoryAssetsDescription = computed(() =>
-  hasInventoryAssetsFilters.value
-    ? 'لا توجد نتائج تطابق المرشحات الحالية. جرّب توسيع البحث أو مسح المرشحات لإظهار كل الأصول.'
-    : 'لم تُسجَّل أي أصول بعد. يمكنك إدارتها من صفحة الأصول والعهد.',
-)
-
 function clearStockStatusFilter() {
   stockStatusFilter.value = ''
   applyInventoryFilters(1)
@@ -242,10 +156,7 @@ function clearStockStatusFilter() {
 
 function changePerPage(per: number) {
   itemsPerPage.value = per
-  if (activeTab.value === 'assets')
-    applyAssetFilters(1)
-  else
-    applyInventoryFilters(1)
+  applyInventoryFilters(1)
 }
 
 function printItems() {
@@ -267,71 +178,12 @@ async function deleteInventoryItem(id: number) {
   }
 }
 
-async function deleteAsset(id: number) {
-  if (await showConfirmDelete('هل أنت متأكد من حذف هذا الأصل؟')) {
-    router.delete(`/assets/${id}`, {
-      preserveScroll: true,
-      onSuccess: () => router.reload(),
-    })
-  }
-}
-
-function getStatusColor(status: string) {
-  const colors: Record<string, string> = {
-    available: 'success',
-    assigned: 'primary',
-    maintenance: 'warning',
-    out_of_order: 'error',
-    broken: 'error',
-    retired: 'secondary',
-  }
-  return colors[status] || 'secondary'
-}
-
-function getStatusLabel(status: string) {
-  const labels: Record<string, string> = {
-    available: 'متاح',
-    assigned: 'معين',
-    maintenance: 'في الصيانة',
-    out_of_order: 'متعطل',
-    broken: 'تالف',
-    retired: 'متقاعد',
-  }
-  return labels[status] || 'غير محدد'
-}
-
-function getConditionColor(condition: string) {
-  const colors: Record<string, string> = {
-    new: 'success',
-    good: 'primary',
-    fair: 'warning',
-    damaged: 'error',
-    retired: 'secondary',
-  }
-  return colors[condition] || 'secondary'
-}
-
-function getConditionLabel(condition: string) {
-  const labels: Record<string, string> = {
-    new: 'جديد',
-    good: 'جيد',
-    fair: 'متوسط',
-    damaged: 'تالف',
-    retired: 'متقاعد',
-  }
-  return labels[condition] || condition
-}
-
 const itemChips = computed(() => [
   String(search.value || '').trim() && { label: `بحث: ${search.value}`, search: true, clear: () => { search.value = ''; applyInventoryFilters(1) } },
   categoryFilter.value && { label: `التصنيف: ${categoryFilter.value}`, clear: () => { categoryFilter.value = ''; applyInventoryFilters(1) } },
   stockStatusFilter.value && { label: `الحالة: ${stockMeta[stockStatusFilter.value as StockStatus]?.title}`, clear: clearStockStatusFilter },
 ].filter(Boolean) as Array<{ label: string; clear: () => void; search?: boolean }>)
 
-const assetChips = computed(() => [
-  String(assetSearch.value || '').trim() && { label: `بحث: ${assetSearch.value}`, search: true, clear: () => { assetSearch.value = ''; applyAssetFilters(1) } },
-  assetStatusFilter.value && { label: `حالة الأصل: ${getStatusLabel(assetStatusFilter.value)}`, clear: () => { assetStatusFilter.value = ''; applyAssetFilters(1) } },
-].filter(Boolean) as Array<{ label: string; clear: () => void; search?: boolean }>)
 </script>
 
 <template>
@@ -346,7 +198,6 @@ const assetChips = computed(() => [
         icon="tabler-package"
       >
         <template #actions>
-          <template v-if="activeTab === 'inventory'">
             <VBtn
               variant="tonal"
               color="white"
@@ -372,50 +223,10 @@ const assetChips = computed(() => [
             >
               إضافة صنف
             </VBtn>
-          </template>
-          <template v-else>
-            <VBtn
-              variant="tonal"
-              color="white"
-              class="header-btn"
-              prepend-icon="tabler-external-link"
-              @click="router.visit('/assets')"
-            >
-              صفحة الأصول
-            </VBtn>
-            <VBtn
-              v-if="canCreateAsset"
-              color="white"
-              class="header-btn"
-              prepend-icon="tabler-plus"
-              @click="router.visit('/inventory/assets/create')"
-            >
-              إضافة أصل
-            </VBtn>
-          </template>
         </template>
       </AppPageHeader>
     </div>
 
-    <VTabs
-      :model-value="activeTab"
-      class="items-page__tabs mb-4"
-      density="comfortable"
-      @update:model-value="(v: unknown) => switchTab(String(v) as 'inventory' | 'assets')"
-    >
-      <VTab value="inventory" prepend-icon="tabler-package">
-        الأصناف
-      </VTab>
-      <VTab
-        v-if="hasPermission('assets.main.view')"
-        value="assets"
-        prepend-icon="tabler-device-desktop"
-      >
-        الأصول
-      </VTab>
-    </VTabs>
-
-    <template v-if="activeTab === 'inventory'">
       <DsTableCard
       title="قائمة الأصناف"
       class="items-table-card"
@@ -620,228 +431,6 @@ const assetChips = computed(() => [
                     </VDataTableServer>
                   </VCardText>
     </DsTableCard>
-    </template>
-
-    <!-- تبويب الأصول (موجود مسبقاً) -->
-    <template v-else>
-      <VRow class="mb-4">
-        <VCol cols="12" sm="6" md="3">
-          <VCard>
-            <VCardText class="d-flex align-center justify-space-between">
-              <div>
-                <div class="text-body-2 text-medium-emphasis mb-1">إجمالي الأصول</div>
-                <div class="text-h4 font-weight-bold">{{ nf.format(assetStats.total_assets) }}</div>
-              </div>
-              <VAvatar color="primary" variant="tonal" size="48" rounded="lg">
-                <VIcon icon="tabler-device-desktop" size="24" />
-              </VAvatar>
-            </VCardText>
-          </VCard>
-        </VCol>
-        <VCol cols="12" sm="6" md="3">
-          <VCard>
-            <VCardText class="d-flex align-center justify-space-between">
-              <div>
-                <div class="text-body-2 text-medium-emphasis mb-1">متاح</div>
-                <div class="text-h4 font-weight-bold text-success">{{ nf.format(assetStats.available) }}</div>
-              </div>
-              <VAvatar color="success" variant="tonal" size="48" rounded="lg">
-                <VIcon icon="tabler-check" size="24" />
-              </VAvatar>
-            </VCardText>
-          </VCard>
-        </VCol>
-        <VCol cols="12" sm="6" md="3">
-          <VCard>
-            <VCardText class="d-flex align-center justify-space-between">
-              <div>
-                <div class="text-body-2 text-medium-emphasis mb-1">معين</div>
-                <div class="text-h4 font-weight-bold">{{ nf.format(assetStats.assigned) }}</div>
-              </div>
-              <VAvatar color="primary" variant="tonal" size="48" rounded="lg">
-                <VIcon icon="tabler-user" size="24" />
-              </VAvatar>
-            </VCardText>
-          </VCard>
-        </VCol>
-        <VCol cols="12" sm="6" md="3">
-          <VCard>
-            <VCardText class="d-flex align-center justify-space-between">
-              <div>
-                <div class="text-body-2 text-medium-emphasis mb-1">صيانة / متعطل</div>
-                <div class="text-h4 font-weight-bold text-warning">
-                  {{ nf.format(assetStats.maintenance + assetStats.out_of_order + assetStats.broken) }}
-                </div>
-              </div>
-              <VAvatar color="warning" variant="tonal" size="48" rounded="lg">
-                <VIcon icon="tabler-tools" size="24" />
-              </VAvatar>
-            </VCardText>
-          </VCard>
-        </VCol>
-      </VRow>
-
-      <DsTableCard
-      title="قائمة الأصول"
-      :chips="assetChips"
-      @reset="resetInventoryAssetsFilters"
-      body-class="pa-0"
-    >
-      <template #search>
-        <AppTextField
-          v-model="assetSearch"
-          placeholder="ابحث عن أصل، رقم تسلسلي، موقع..."
-          aria-label="بحث في الأصول"
-          prepend-inner-icon="tabler-search"
-          density="compact"
-          hide-details
-          class="inv-toolbar__search"
-          @keyup.enter="applyAssetFilters(1)"
-        />
-      </template>
-      <template #filters>
-        <AppSelect
-          v-model="assetStatusFilter"
-          :items="assetStatusOptions"
-          aria-label="حالة الأصل"
-          placeholder="حالة الأصل"
-          density="compact"
-          hide-details
-          style="max-inline-size: 240px; min-inline-size: 160px"
-          @update:model-value="applyAssetFilters(1)"
-        />
-      </template>
-              <VCardText>
-                <VDataTableServer v-mobile-cards
-                  :headers="assetHeaders"
-                  :items="assets?.data || []"
-                  :items-length="assets?.total || 0"
-                  :page="assets?.current_page || 1"
-                  :items-per-page="assets?.per_page || itemsPerPage"
-                  item-value="id"
-                  class="text-no-wrap"
-                  dir="rtl"
-                >
-                  <template #item.asset_tag="{ item }: { item: any }">
-                    <VChip size="small" color="primary" variant="tonal" class="font-weight-medium">
-                      {{ item.asset_tag }}
-                    </VChip>
-                  </template>
-
-                  <template #item.serial_number="{ item }: { item: any }">
-                    <span class="text-body-2 text-medium-emphasis">{{ item.serial_number || '—' }}</span>
-                  </template>
-
-                  <template #item.inventory_item="{ item }: { item: any }">
-                    <div v-if="item.inventory_item" class="d-flex align-center gap-2">
-                      <VAvatar
-                        v-if="item.inventory_item.image"
-                        size="32"
-                        rounded="lg"
-                        :image="item.inventory_item.image"
-                      />
-                      <VAvatar v-else size="32" rounded="lg" color="secondary" variant="tonal">
-                        <VIcon icon="tabler-package" size="16" />
-                      </VAvatar>
-                      <div>
-                        <div class="text-body-2 font-weight-medium">{{ item.inventory_item.name }}</div>
-                        <div class="text-caption text-medium-emphasis">{{ item.inventory_item.category }}</div>
-                      </div>
-                    </div>
-                    <span v-else class="text-body-2">—</span>
-                  </template>
-
-                  <template #item.condition="{ item }: { item: any }">
-                    <VChip :color="getConditionColor(item.condition)" size="small" variant="tonal">
-                      {{ getConditionLabel(item.condition) }}
-                    </VChip>
-                  </template>
-
-                  <template #item.status="{ item }: { item: any }">
-                    <VChip :color="getStatusColor(item.status)" size="small" variant="tonal">
-                      {{ getStatusLabel(item.status) }}
-                    </VChip>
-                  </template>
-
-                  <template #item.location="{ item }: { item: any }">
-                    <span class="text-body-2">{{ item.location || 'غير محدد' }}</span>
-                  </template>
-
-                  <template #item.assigned_user="{ item }: { item: any }">
-                    <span v-if="item.assigned_user" class="text-body-2">{{ item.assigned_user.name }}</span>
-                    <VChip v-else size="small" color="secondary" variant="tonal">غير معين</VChip>
-                  </template>
-
-                  <template #item.actions="{ item }: { item: any }">
-                    <div class="d-flex gap-1">
-                      <VBtn class="rounded-lg" color="primary" icon size="small" variant="tonal" @click="router.visit(`/inventory/assets/${item.id}`)">
-                        <VIcon size="20" icon="tabler-eye" />
-                      </VBtn>
-                      <VBtn
-                        class="rounded-lg"
-                        color="info"
-                        v-if="canEditAsset"
-                        icon
-                        size="small"
-                        variant="tonal"
-                        @click="router.visit(`/inventory/assets/${item.id}/edit`)"
-                      >
-                        <VIcon size="20" icon="tabler-edit" />
-                      </VBtn>
-                      <VBtn
-                        class="rounded-lg"
-                        v-if="canDeleteAsset"
-                        icon
-                        size="small"
-                        color="error"
-                        variant="tonal"
-                        @click="deleteAsset(item.id)"
-                      >
-                        <VIcon size="20" icon="tabler-trash" />
-                      </VBtn>
-                    </div>
-                  </template>
-
-                  <template #no-data>
-                    <DsEmptyState
-                      compact
-                      title="لا توجد أصول"
-                      :description="emptyInventoryAssetsDescription"
-                      icon="tabler-device-desktop"
-                    >
-                      <VBtn
-                        v-if="hasInventoryAssetsFilters"
-                        variant="tonal"
-                        color="secondary"
-                        @click="resetInventoryAssetsFilters"
-                      >
-                        مسح المرشحات
-                      </VBtn>
-                      <VBtn
-                        v-else
-                        color="secondary"
-                        variant="tonal"
-                        prepend-icon="tabler-external-link"
-                        @click="router.visit('/assets')"
-                      >
-                        فتح صفحة الأصول
-                      </VBtn>
-                    </DsEmptyState>
-                  </template>
-
-                  <template #bottom>
-                    <div class="d-flex justify-center pa-4 pt-2">
-      <InventoryPagination
-                          :model-value="assets?.current_page || 1"
-                          :length="assets?.last_page || 1"
-                          @update:model-value="(p: number) => applyAssetFilters(p)"
-                        />
-      </div>
-                  </template>
-                </VDataTableServer>
-              </VCardText>
-    </DsTableCard>
-    </template>
   </div>
 </template>
 
@@ -880,7 +469,6 @@ const assetChips = computed(() => [
 }
 
 @media print {
-  .items-page__tabs,
   .items-table-card__tools,
   .items-table-card .v-btn,
   .inv-pagination,

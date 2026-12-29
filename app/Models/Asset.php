@@ -71,6 +71,45 @@ class Asset extends Model
         return $this->belongsTo(User::class, 'assigned_to');
     }
 
+    /** $group: مفتاح من ASSET_GROUPS أو none (غير مصنّف)؛ غير ذلك = الكل. */
+    public function scopeInGroup($query, string $group): void
+    {
+        if ($group === 'none') {
+            $query->whereDoesntHave('inventoryItem', fn ($q) => $q->whereNotNull('asset_group'));
+        } elseif (isset(InventoryItem::ASSET_GROUPS[$group])) {
+            $query->whereHas('inventoryItem', fn ($q) => $q->where('asset_group', $group));
+        }
+    }
+
+    /** تبويبات الأنواع وعدد كل منها داخل الاستعلام الممرر (بنفس نطاق المستخدم وفلاتره). */
+    public static function groupTabs(\Illuminate\Database\Eloquent\Builder $query): array
+    {
+        $perItem = (clone $query)->reorder()->toBase()
+            ->selectRaw('inventory_item_id, count(*) as cnt')->groupBy('inventory_item_id')
+            ->pluck('cnt', 'inventory_item_id');
+        $groupOf = InventoryItem::whereIn('id', $perItem->keys())->pluck('asset_group', 'id');
+        $counts = [];
+        foreach ($perItem as $itemId => $cnt) {
+            $key = isset(InventoryItem::ASSET_GROUPS[$groupOf[$itemId] ?? '']) ? $groupOf[$itemId] : 'none';
+            $counts[$key] = ($counts[$key] ?? 0) + (int) $cnt;
+        }
+
+        $labels = ['all' => 'الكل'] + array_map(fn ($g) => $g['label'], InventoryItem::ASSET_GROUPS) + ['none' => 'غير مصنّف'];
+
+        return collect($labels)->map(fn ($label, $key) => [
+            'key' => $key,
+            'label' => $label,
+            'count' => $key === 'all' ? array_sum($counts) : ($counts[$key] ?? 0),
+        ])->values()->all();
+    }
+
+    /** الأنواع الفرعية (category) الموجودة فعلاً داخل الاستعلام الممرر. */
+    public static function subtypesOf(\Illuminate\Database\Eloquent\Builder $query): \Illuminate\Support\Collection
+    {
+        return InventoryItem::whereIn('id', (clone $query)->reorder()->select('inventory_item_id'))
+            ->distinct()->pluck('category')->filter()->values();
+    }
+
     /**
      * Scope for available assets
      */
@@ -195,6 +234,19 @@ class Asset extends Model
         $this->logCustody('transferred', $newUserId, $notes);
 
         return $this;
+    }
+
+    /** سجل العهدة لتغيير المستلم من شاشة الإضافة/التعديل أو استيراد Excel. */
+    public function logAssignmentChange($previous): void
+    {
+        if ((int) $previous === (int) $this->assigned_to) {
+            return;
+        }
+        match (true) {
+            ! $this->assigned_to => $this->logCustody('returned', $previous, null),
+            ! $previous => $this->logCustody('assigned', $this->assigned_to, null),
+            default => $this->logCustody('transferred', $this->assigned_to, null),
+        };
     }
 
     public function custodyLogs(): \Illuminate\Database\Eloquent\Relations\HasMany

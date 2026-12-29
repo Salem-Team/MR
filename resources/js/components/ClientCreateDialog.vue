@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { router, useForm, usePage } from '@inertiajs/vue3'
+import { costTypeItems, entryItems } from '@/utils/journeyEntry'
 import { computed, ref, watch } from 'vue'
 import FormWizard from '@/components/FormWizard.vue'
 import AssigneePicker from '@/components/AssigneePicker.vue'
@@ -39,6 +40,8 @@ const emit = defineEmits<{ close: [] }>()
 
 const client = props.client
 
+const journeyEntries = [{ title: 'مفيش حاجة', value: null }, ...entryItems]
+
 function close() {
   if (!client)
     return emit('close')
@@ -75,7 +78,7 @@ const form = useForm({
   // حساب البوابة عند الإنشاء فقط — المالك طلب ألا يُزال هذا الخيار أبداً
   ...(client
     ? { follow_up_at: toPickerDateTime(client.follow_up_at), portal_password: '', portal_password_confirmation: '' }
-    : { create_portal_account: false, portal_force_password_change: true, portal_password: '', portal_password_confirmation: '' }),
+    : { journey_entry: null as string | null, journey_cost_type: null as string | null, create_portal_account: false, portal_force_password_change: true, portal_password: '', portal_password_confirmation: '' }),
 })
 
 const latinDigits = (v: string) => v.replace(/[٠-٩]/g, d => String(d.charCodeAt(0) - 0x0660))
@@ -191,6 +194,14 @@ function submit(onError: (errors: Record<string, string>) => void) {
     @close="close"
     @submit="submit"
   >
+    <template v-if="!client && can_helpers" #first-step>
+      <VCol cols="12" md="6">
+        <AppSelect v-model="(form as any).journey_entry" :items="journeyEntries" label="العميل معاه إيه؟" :error-messages="(form.errors as any).journey_entry" />
+      </VCol>
+      <VCol v-if="(form as any).journey_entry === '2d3d'" cols="12" md="6">
+        <AppSelect v-model="(form as any).journey_cost_type" :items="costTypeItems" label="طريقة التسعير *" :error-messages="(form.errors as any).journey_cost_type" />
+      </VCol>
+    </template>
     <template #portal="{ f }">
       <template v-if="client">
         <VCol cols="12" md="6">

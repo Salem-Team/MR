@@ -1213,6 +1213,13 @@ declare module 'vue-router/auto-routes' {
       Record<never, never>,
       | never
     >,
+    'hrovertime-index': RouteRecordInfo<
+      'hrovertime-index',
+      '/HR/Overtime/Index',
+      Record<never, never>,
+      Record<never, never>,
+      | never
+    >,
     'hrpayroll-schema-index': RouteRecordInfo<
       'hrpayroll-schema-index',
       '/HR/PayrollSchema/Index',
@@ -1237,6 +1244,27 @@ declare module 'vue-router/auto-routes' {
     'hrpermission-requests-show': RouteRecordInfo<
       'hrpermission-requests-show',
       '/HR/PermissionRequests/Show',
+      Record<never, never>,
+      Record<never, never>,
+      | never
+    >,
+    'hrrecruitment-applicants': RouteRecordInfo<
+      'hrrecruitment-applicants',
+      '/HR/Recruitment/Applicants',
+      Record<never, never>,
+      Record<never, never>,
+      | never
+    >,
+    'hrrecruitment-applicant-show': RouteRecordInfo<
+      'hrrecruitment-applicant-show',
+      '/HR/Recruitment/ApplicantShow',
+      Record<never, never>,
+      Record<never, never>,
+      | never
+    >,
+    'hrrecruitment-openings': RouteRecordInfo<
+      'hrrecruitment-openings',
+      '/HR/Recruitment/Openings',
       Record<never, never>,
       Record<never, never>,
       | never
@@ -1272,6 +1300,13 @@ declare module 'vue-router/auto-routes' {
     'hrsalaries-show': RouteRecordInfo<
       'hrsalaries-show',
       '/HR/Salaries/Show',
+      Record<never, never>,
+      Record<never, never>,
+      | never
+    >,
+    'hrsalary-adjustments-index': RouteRecordInfo<
+      'hrsalary-adjustments-index',
+      '/HR/SalaryAdjustments/Index',
       Record<never, never>,
       Record<never, never>,
       | never
@@ -2809,6 +2844,13 @@ declare module 'vue-router/auto-routes' {
       Record<never, never>,
       | never
     >,
+    'system-settings-stage-fields': RouteRecordInfo<
+      'system-settings-stage-fields',
+      '/SystemSettings/StageFields',
+      Record<never, never>,
+      Record<never, never>,
+      | never
+    >,
     'technical-office-index': RouteRecordInfo<
       'technical-office-index',
       '/TechnicalOffice/Index',
@@ -4201,6 +4243,12 @@ declare module 'vue-router/auto-routes' {
       views:
         | never
     }
+    'resources/js/Pages/HR/Overtime/Index.vue': {
+      routes:
+        | 'hrovertime-index'
+      views:
+        | never
+    }
     'resources/js/Pages/HR/PayrollSchema/Index.vue': {
       routes:
         | 'hrpayroll-schema-index'
@@ -4222,6 +4270,24 @@ declare module 'vue-router/auto-routes' {
     'resources/js/Pages/HR/PermissionRequests/Show.vue': {
       routes:
         | 'hrpermission-requests-show'
+      views:
+        | never
+    }
+    'resources/js/Pages/HR/Recruitment/Applicants.vue': {
+      routes:
+        | 'hrrecruitment-applicants'
+      views:
+        | never
+    }
+    'resources/js/Pages/HR/Recruitment/ApplicantShow.vue': {
+      routes:
+        | 'hrrecruitment-applicant-show'
+      views:
+        | never
+    }
+    'resources/js/Pages/HR/Recruitment/Openings.vue': {
+      routes:
+        | 'hrrecruitment-openings'
       views:
         | never
     }
@@ -4252,6 +4318,12 @@ declare module 'vue-router/auto-routes' {
     'resources/js/Pages/HR/Salaries/Show.vue': {
       routes:
         | 'hrsalaries-show'
+      views:
+        | never
+    }
+    'resources/js/Pages/HR/SalaryAdjustments/Index.vue': {
+      routes:
+        | 'hrsalary-adjustments-index'
       views:
         | never
     }
@@ -5566,6 +5638,12 @@ declare module 'vue-router/auto-routes' {
     'resources/js/Pages/SystemSettings/Module.vue': {
       routes:
         | 'system-settings-module'
+      views:
+        | never
+    }
+    'resources/js/Pages/SystemSettings/StageFields.vue': {
+      routes:
+        | 'system-settings-stage-fields'
       views:
         | never
     }

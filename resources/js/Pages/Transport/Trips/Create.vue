@@ -5,6 +5,7 @@ import FormFeedbackSummary from '@/components/FormFeedbackSummary.vue'
 import DsEmptyState from '@/components/ds/DsEmptyState.vue'
 
 const props = defineProps<{
+  projects: Array<{ id: number; name: string }>
   vehicles: Array<{ id: number; name: string; plate_number: string; type: string | null }>
   employees: Array<{ id: number; name: string; employee_code: string | null }>
 }>()
@@ -28,6 +29,7 @@ const form = useForm({
   notes: '',
   payment_method: null as string | null,
   bank_account_id: null as number | null,
+  project_id: null as number | null,
   sections: [] as Array<{
     name: string
     fields: Array<{ key: string; value: string }>
@@ -447,6 +449,19 @@ function submit() {
                   title="لا أقسام إضافية"
                   description="يمكنك إضافة أقسام ديناميكية لتسجيل تفاصيل إضافية (وقود، صيانة، إلخ) عبر «إضافة قسم»."
                   icon="tabler-layout-list"
+                />
+              </VCol>
+
+              <VCol
+                cols="12"
+                md="6"
+              >
+                <AppAutocomplete
+                  v-model="form.project_id"
+                  :items="projects.map(p => ({ title: p.name, value: p.id }))"
+                  label="المشروع (اختياري)"
+                  clearable
+                  :error-messages="form.errors.project_id"
                 />
               </VCol>
 

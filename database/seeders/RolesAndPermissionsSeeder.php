@@ -178,7 +178,10 @@ class RolesAndPermissionsSeeder extends Seeder
                 || str_contains($key, '.edit')
                 || str_contains($key, '.create');
         }, ARRAY_FILTER_USE_KEY);
-        $staffRole->assignPermissions(array_column($staffPermissions, 'id'));
+        // الموظف لا يرى رواتب غيره ولا يعدّلها؛ المدير والشريك كما هم
+        $staffRole->assignPermissions(array_column(array_diff_key($staffPermissions, array_flip([
+            'hr.salaries.view_all', 'hr.salaries.create', 'hr.salaries.edit', 'hr.salaries.approve',
+        ])), 'id'));
 
         // Manager: same as staff (view, create, edit; no delete, no landing/site by default)
         $managerRole->assignPermissions(array_column($staffPermissions, 'id'));
@@ -291,7 +294,8 @@ class RolesAndPermissionsSeeder extends Seeder
             'technical_office' => ['Technical Office', 'مكتب فني', ['dashboard.view', 'notifications.view', 'clients.view', 'clients.edit', 'workflow.materials.manage', 'workflow.materials.view', 'workflow.materials.add', 'workflow.materials.export', 'workflow.materials.import', 'workflow.materials.complete']],
             'accountant' => ['Accountant', 'محاسب', ['dashboard.view', 'notifications.view', 'clients.view',
                 'finance.price_quotes.view', 'finance.price_quotes.create', 'finance.price_quotes.edit', 'finance.price_quotes.delete',
-                'work.contracts.view', 'work.contracts.create', 'work.contracts.edit', 'work.contracts.delete']],
+                'work.contracts.view', 'work.contracts.create', 'work.contracts.edit', 'work.contracts.delete',
+                'clients.boq.view', 'clients.boq.edit']],
         ];
         $workflowRoleModels = [];
         foreach ($workflowRoles as $slug => [$name, $nameAr, $slugs]) {

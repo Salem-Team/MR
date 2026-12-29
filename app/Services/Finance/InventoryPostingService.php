@@ -237,6 +237,40 @@ class InventoryPostingService extends AutoPostingService
         return $this->book(['tenant_id' => $tenantId, 'description' => $label, 'narration' => 'قيد تلقائي من حركة مخزون', 'reference_type' => $type, 'reference_id' => $id], $lines);
     }
 
+    /**
+     * تكلفة حركات خامات المشروع من قيودها المرحّلة بسعر وقت الصرف (الصرف موجب والمرتجع سالب).
+     * حركة لم يُرحَّل لها قيد قط لا تظهر في النتيجة.
+     *
+     * @return array<int, float>
+     */
+    public function postedCosts(\Illuminate\Support\Collection $movements): array
+    {
+        [$returns, $issues] = $movements->partition(fn (StockMovement $m) => $m->reference_type === ClientMaterialReturn::class);
+        $entries = JournalEntry::query()->where('status', 'posted')->where(fn ($q) => $q
+            ->where(fn ($w) => $w->whereIn('reference_type', [self::ISSUE, self::ADJUSTMENT])->whereIn('reference_id', $issues->pluck('id')))
+            ->orWhere(fn ($w) => $w->where('reference_type', self::ISSUE_RETURN)->whereIn('reference_id', $returns->pluck('reference_id'))))
+            ->get(['id', 'reference_type', 'reference_id', 'total_debit']);
+        $reversed = JournalEntry::query()->where('reference_type', 'journal_entry_reversal')->where('status', 'posted')
+            ->whereIn('reference_id', $entries->pluck('id'))->pluck('reference_id')->flip();
+        $live = fn (\Illuminate\Support\Collection $group) => round((float) $group->reject(fn ($e) => $reversed->has($e->id))->sum('total_debit'), 2);
+        [$returned, $out] = $entries->partition(fn ($e) => $e->reference_type === self::ISSUE_RETURN);
+
+        $costs = $out->groupBy('reference_id')->map($live)->all();
+        $returned = $returned->groupBy('reference_id')->map($live);
+        foreach ($returns->groupBy('reference_id') as $returnId => $rows) {
+            if (! $returned->has($returnId)) {
+                continue;
+            }
+            // تعديل المرتجع يعكس قيده: القائم يخص آخر حركة دخول، وما قبلها صافيه صفر
+            $latest = $rows->where('quantity', '>', 0)->max('id');
+            foreach ($rows as $m) {
+                $costs[$m->id] = $m->id === $latest ? -$returned[$returnId] : 0.0;
+            }
+        }
+
+        return $costs;
+    }
+
     /** أرصدة الموردين المستحقة (دائن − مدين) من القيود المرحّلة حتى تاريخ معين. */
     public function supplierBalances(?Carbon $date = null): array
     {

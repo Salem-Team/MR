@@ -1,5 +1,7 @@
 <script setup lang="ts">
 import { Head, useForm } from '@inertiajs/vue3'
+import { computed } from 'vue'
+import { usePermission } from '@/composables/usePermission'
 import FormDialogShell from '@/components/FormDialogShell.vue'
 import FormSection from '@/components/FormSection.vue'
 import FormFeedbackSummary from '@/components/FormFeedbackSummary.vue'
@@ -18,11 +20,15 @@ const props = defineProps<{
     image: string | null
     unit: string | null
     is_asset: boolean
+    asset_group: string | null
     warehouse_id: number | null
   }
   categories: string[]
   warehouses: Array<{ id: number; name: string }>
   units: string[]
+  assetGroups: Record<string, { label: string; subtypes: string[] }>
+  defaultCategories: string[]
+  groupCategories: Record<string, string[]>
 }>()
 
 const form = useForm({
@@ -31,6 +37,7 @@ const form = useForm({
   quantity: props.item.quantity,
   unit: props.item.unit,
   is_asset: !!props.item.is_asset,
+  asset_group: props.item.asset_group,
   warehouse_id: props.item.warehouse_id,
   description: props.item.description || '',
   brand: props.item.brand || '',
@@ -40,6 +47,18 @@ const form = useForm({
   image: null as File | null,
 })
 
+const { hasPermission } = usePermission()
+const canMoveStock = hasPermission('warehouses.movements.create')
+
+const categoryItems = computed(() => {
+  const group = form.asset_group || ''
+  const items = !form.is_asset
+    ? [...props.defaultCategories, ...props.categories]
+    : group ? [...props.assetGroups[group].subtypes, ...(props.groupCategories[group] ?? [])] : props.categories
+
+  return [...new Set(items)]
+})
+
 function handleImageUpload(event: Event) {
   const target = event.target as HTMLInputElement
   if (target.files && target.files[0])
@@ -47,7 +66,7 @@ function handleImageUpload(event: Event) {
 }
 
 function submit() {
-  form.transform(data => ({ ...data, _method: 'put' })).post(`/inventory/items/${props.item.id}`, {
+  form.transform(({ quantity, ...data }) => ({ ...data, ...(canMoveStock ? { quantity } : {}), _method: 'put' })).post(`/inventory/items/${props.item.id}`, {
     preserveScroll: true,
     forceFormData: true,
   })
@@ -75,7 +94,7 @@ function submit() {
       <VCol cols="12" md="6">
         <AppCombobox
           v-model="form.category"
-          :items="categories"
+          :items="categoryItems"
           label="الفئة"
           placeholder="اختر من القائمة أو اكتب فئة جديدة"
           prepend-inner-icon="tabler-category"
@@ -109,7 +128,7 @@ function submit() {
           v-model="form.unit"
           :items="units"
           label="الوحدة (اختياري)"
-          placeholder="قطعة، متر، كيلو..."
+          placeholder="اختر أو اكتب وحدة جديدة"
           :error-messages="form.errors.unit"
         />
       </VCol>
@@ -122,6 +141,17 @@ function submit() {
           persistent-hint
           color="primary"
           :error-messages="form.errors.is_asset"
+        />
+      </VCol>
+
+      <VCol v-if="form.is_asset" cols="12" md="6">
+        <AppSelect
+          v-model="form.asset_group"
+          :items="Object.entries(assetGroups).map(([value, g]) => ({ value, title: g.label }))"
+          label="نوع الأصل"
+          placeholder="اختر نوع الأصل"
+          required
+          :error-messages="form.errors.asset_group"
         />
       </VCol>
     </FormSection>
@@ -150,6 +180,9 @@ function submit() {
           required
           min="0"
           inputmode="numeric"
+          :readonly="!canMoveStock"
+          :hint="canMoveStock ? undefined : 'تغيير الكمية يتطلب صلاحية تسجيل حركات المخزون'"
+          :persistent-hint="!canMoveStock"
           :error-messages="form.errors.quantity"
         />
       </VCol>

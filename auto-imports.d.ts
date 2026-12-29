@@ -70,6 +70,7 @@ declare global {
   const controlledComputed: typeof import('@vueuse/core')['controlledComputed']
   const controlledRef: typeof import('@vueuse/core')['controlledRef']
   const costCenterPolicyOptions: typeof import('./resources/js/utils/accountAttributes')['costCenterPolicyOptions']
+  const costTypeItems: typeof import('./resources/js/utils/journeyEntry')['costTypeItems']
   const createApp: typeof import('vue')['createApp']
   const createEventHook: typeof import('@vueuse/core')['createEventHook']
   const createGenericProjection: typeof import('@vueuse/math')['createGenericProjection']
@@ -101,6 +102,7 @@ declare global {
   const effectScope: typeof import('vue')['effectScope']
   const emailValidator: typeof import('./resources/js/@core/utils/validators')['emailValidator']
   const enableWebPushFromBrowser: typeof import('./resources/js/utils/webPush')['enableWebPushFromBrowser']
+  const entryItems: typeof import('./resources/js/utils/journeyEntry')['entryItems']
   const entryTypeLabel: typeof import('./resources/js/utils/financeLabels')['entryTypeLabel']
   const expandTabs: typeof import('./resources/js/composables/useFilteredNavItems')['expandTabs']
   const expenseCategoryLabel: typeof import('./resources/js/utils/financeLabels')['expenseCategoryLabel']
@@ -629,6 +631,7 @@ declare module 'vue' {
     readonly controlledComputed: UnwrapRef<typeof import('@vueuse/core')['controlledComputed']>
     readonly controlledRef: UnwrapRef<typeof import('@vueuse/core')['controlledRef']>
     readonly costCenterPolicyOptions: UnwrapRef<typeof import('./resources/js/utils/accountAttributes')['costCenterPolicyOptions']>
+    readonly costTypeItems: UnwrapRef<typeof import('./resources/js/utils/journeyEntry')['costTypeItems']>
     readonly createApp: UnwrapRef<typeof import('vue')['createApp']>
     readonly createEventHook: UnwrapRef<typeof import('@vueuse/core')['createEventHook']>
     readonly createGenericProjection: UnwrapRef<typeof import('@vueuse/math')['createGenericProjection']>
@@ -660,6 +663,7 @@ declare module 'vue' {
     readonly effectScope: UnwrapRef<typeof import('vue')['effectScope']>
     readonly emailValidator: UnwrapRef<typeof import('./resources/js/@core/utils/validators')['emailValidator']>
     readonly enableWebPushFromBrowser: UnwrapRef<typeof import('./resources/js/utils/webPush')['enableWebPushFromBrowser']>
+    readonly entryItems: UnwrapRef<typeof import('./resources/js/utils/journeyEntry')['entryItems']>
     readonly entryTypeLabel: UnwrapRef<typeof import('./resources/js/utils/financeLabels')['entryTypeLabel']>
     readonly expandTabs: UnwrapRef<typeof import('./resources/js/composables/useFilteredNavItems')['expandTabs']>
     readonly expenseCategoryLabel: UnwrapRef<typeof import('./resources/js/utils/financeLabels')['expenseCategoryLabel']>

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import AssetGroupTabs from '@/components/assets/AssetGroupTabs.vue'
 import TechnicalOfficeImportButton from '@/components/TechnicalOfficeImportButton.vue'
 import DepreciationRunButton from '@/components/assets/DepreciationRunButton.vue'
 import InventoryPagination from '@/components/inventory/InventoryPagination.vue'
@@ -11,9 +12,10 @@ const props = defineProps<{
   assets: { data: any[]; total: number; current_page: number; last_page: number; per_page: number }
   stats: Record<string, number>
   categories: string[]
+  groupTabs: Array<{ key: string; label: string; count: number }>
   users: Array<{ id: number; name: string; email: string }>
   places: Record<string, string>
-  filters: { search?: string; status?: string; category?: string; place?: string }
+  filters: { search?: string; status?: string; category?: string; group?: string; place?: string }
 }>()
 
 const { hasPermission } = usePermission()
@@ -23,6 +25,7 @@ const page = usePage()
 const search = ref(props.filters?.search || '')
 const statusFilter = ref(props.filters?.status || '')
 const categoryFilter = ref(props.filters?.category || '')
+const groupFilter = ref(props.filters?.group || '')
 const placeFilter = ref(props.filters?.place || '')
 const currentPage = ref((props.assets?.current_page || 1) - 1)
 const itemsPerPage = ref(props.assets?.per_page || 15)
@@ -57,6 +60,8 @@ const assetHeaders = [
   { title: '#', key: 'index', sortable: false, width: '56px' },
   { title: 'كود الأصل', key: 'asset_tag', width: '130px' },
   { title: 'اسم الأصل', key: 'inventory_item' },
+  { title: 'الرقم التسلسلي', key: 'serial_number', width: '150px' },
+  { title: 'الحالة الفنية', key: 'condition', width: '130px' },
   { title: 'تاريخ الشراء', key: 'created_at', width: '130px' },
   { title: 'التصنيف', key: 'category', width: '160px' },
   { title: 'الموظف الحالي / الموقع', key: 'assignee_location' },
@@ -119,6 +124,7 @@ function applyFilters(pageNum = 1) {
     search: search.value || undefined,
     status: statusFilter.value || undefined,
     category: categoryFilter.value || undefined,
+    group: groupFilter.value || undefined,
     place: placeFilter.value || undefined,
     page: pageNum,
     per_page: itemsPerPage.value,
@@ -129,7 +135,14 @@ function resetFilters() {
   search.value = ''
   statusFilter.value = ''
   categoryFilter.value = ''
+  groupFilter.value = ''
   placeFilter.value = ''
+  applyFilters(1)
+}
+
+function selectGroup(group: string) {
+  groupFilter.value = group
+  categoryFilter.value = ''
   applyFilters(1)
 }
 
@@ -221,7 +234,7 @@ async function deleteAsset(id: number) {
 }
 
 const hasAssetsFilters = computed(() =>
-  !!(String(search.value || '').trim() || statusFilter.value || categoryFilter.value || placeFilter.value),
+  !!(String(search.value || '').trim() || statusFilter.value || categoryFilter.value || groupFilter.value || placeFilter.value),
 )
 
 const emptyAssetsDescription = computed(() =>
@@ -229,6 +242,14 @@ const emptyAssetsDescription = computed(() =>
     ? 'لا توجد نتائج تطابق المرشحات الحالية. جرّب توسيع البحث أو مسح المرشحات لإظهار كل الأصول.'
     : 'لم تُسجَّل أي أصول بعد. يمكنك إضافة أول أصل ومتابعة تعيينه من هذه القائمة.',
 )
+
+const conditionMeta: Record<string, { title: string; color: string }> = {
+  new: { title: 'جديد', color: 'success' },
+  good: { title: 'جيد', color: 'primary' },
+  fair: { title: 'متوسط', color: 'warning' },
+  damaged: { title: 'تالف', color: 'error' },
+  retired: { title: 'متقاعد', color: 'secondary' },
+}
 
 function assigneeLocation(item: any) {
   if (item.assigned_user?.name)
@@ -368,6 +389,8 @@ function assigneeLocation(item: any) {
       </VCol>
     </VRow>
 
+    <AssetGroupTabs :model-value="groupFilter" :tabs="groupTabs" @update:model-value="selectGroup" />
+
     <!-- جدول الأصول -->
     <VCard class="assets-table-card">
       <VCardText class="pa-4">
@@ -418,6 +441,16 @@ function assigneeLocation(item: any) {
             <span v-else class="text-body-2">—</span>
           </template>
 
+          <template #item.serial_number="{ item }">
+            <span class="text-body-2">{{ item.serial_number || '—' }}</span>
+          </template>
+
+          <template #item.condition="{ item }">
+            <VChip size="small" :color="conditionMeta[item.condition]?.color || 'secondary'" variant="tonal">
+              {{ conditionMeta[item.condition]?.title || item.condition || '—' }}
+            </VChip>
+          </template>
+
           <template #item.created_at="{ item }">
             <span class="text-body-2">{{ formatDate(item.created_at) }}</span>
           </template>
@@ -428,6 +461,7 @@ function assigneeLocation(item: any) {
 
           <template #item.assignee_location="{ item }">
             <span class="text-body-2">{{ assigneeLocation(item) }}</span>
+            <div v-if="item.assigned_user && item.location" class="text-caption text-medium-emphasis">{{ item.location }}</div>
           </template>
 
           <template #item.place="{ item }">

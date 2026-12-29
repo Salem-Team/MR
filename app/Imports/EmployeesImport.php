@@ -162,7 +162,7 @@ class EmployeesImport implements ToCollection, WithMultipleSheets
             'date_of_birth' => $row['date_of_birth'],
             'gender' => $row['gender'] ?? null,
             'address' => $row['address'] ?? null,
-            'salary' => $row['basic_salary'] ?? 0,
+            'salary' => auth()->user()?->canEditSalaries() ? ($row['basic_salary'] ?? 0) : 0,
             'status' => $row['status'] ?? 'active',
             'role' => 'employee',
             'password' => Hash::make($password),

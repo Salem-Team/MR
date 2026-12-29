@@ -23,6 +23,8 @@ use Tests\TestCase;
 
 class WorkflowStageManagementTest extends TestCase
 {
+    use \Tests\Concerns\MakesDepartmentManager;
+
     use RefreshDatabase;
 
     protected function setUp(): void
@@ -80,8 +82,8 @@ class WorkflowStageManagementTest extends TestCase
         $order = ['data', $custom, ...array_values(array_diff($keys, ['data', $custom]))];
         $this->actingAs($admin)->post($this->url($client, '/order'), ['keys' => $order])->assertSessionHasNoErrors();
         $this->actingAs($admin)->post($this->url($client, '/order'), ['keys' => array_reverse($order)])->assertSessionHasErrors('stage');
-        $this->assertSame($order, array_keys(WorkflowStage::flow($this->tenant())));
-        $this->assertSame('الموعد', WorkflowStage::label($this->tenant(), 'booking'));
+        $this->assertSame($order, array_keys(WorkflowStage::forClient($client->fresh())));
+        $this->assertSame('الموعد', WorkflowStage::forClient($client->fresh())['booking']['name']);
 
         $client->forceFill(['phone' => '01000000000', 'unit_type' => 'شقة', 'unit_location' => 'المعادي', 'is_qualified' => true])->saveQuietly();
         $this->open($client, 'data', $admin);
@@ -142,7 +144,7 @@ class WorkflowStageManagementTest extends TestCase
         $this->actingAs($admin)->delete($this->url($client, '/materials'))->assertSessionHasNoErrors();
         $count = WorkflowStage::query()->count();
 
-        $this->actingAs($admin)->post($this->url($client), ['name' => 'المقايسة', 'role' => 'sales'])->assertSessionHasNoErrors();
+        $this->actingAs($admin)->post($this->url($client), ['name' => 'حصر الكمية', 'role' => 'sales'])->assertSessionHasNoErrors();
         $this->actingAs($admin)->post($this->url($client), ['name' => 'مراجعة', 'role' => 'accountant'])->assertSessionHasNoErrors();
 
         WorkflowStage::forgetCache($this->tenant());
@@ -239,7 +241,7 @@ class WorkflowStageManagementTest extends TestCase
     {
         $admin = $this->user('admin');
         $sales = $this->user('sales');
-        $designer = $this->user('designer_2d');
+        $designer = $this->makeManager($this->user('designer_2d'), 'technical_office');
         $blind = $this->user('site_engineer');
         $client = $this->client();
         $this->open($client, 'booking', $sales);

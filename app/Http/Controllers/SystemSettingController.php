@@ -93,6 +93,7 @@ class SystemSettingController extends Controller
                 'select' => ['required', Rule::in(array_keys($f['options']))],
                 'multiselect' => ['present', 'array'],
             };
+            array_push($rules[$name], ...($f['rules'] ?? []));
             if ($f['type'] === 'multiselect') {
                 $rules[$name.'.*'] = [Rule::in(array_keys($f['options']))];
             }

@@ -29,9 +29,6 @@ class WorkflowQueueController extends Controller
         $officers = ClientAssignment::query()->whereIn('client_id', $assignments->pluck('client_id'))->where('stage', 'materials')
             ->whereNotNull('user_id')->with('user:id,name')->orderBy('id')->get()->keyBy('client_id');
 
-        $meetings = ClientAssignment::query()->whereIn('client_id', $assignments->pluck('client_id'))->where('stage', 'meeting')
-            ->orderBy('id')->get()->keyBy('client_id');
-
         $orders = SupplyOrder::query()->whereIn('status', ['requested', 'ordered'])->with('client:id,name,phone')->oldest('id')->get()
             ->map(fn (SupplyOrder $o) => ['id' => $o->id, 'number' => $o->number, 'status' => $o->status, 'client' => $o->client?->name, 'code' => $o->client?->id, 'phone' => $o->client?->phone]);
 
@@ -52,7 +49,7 @@ class WorkflowQueueController extends Controller
             'clients' => $assignments->map(fn ($a) => [
                 'id' => $a->client_id, 'name' => $a->client->name, 'phone' => $a->client->phone, 'received_at' => $a->assigned_at?->toDateString(),
                 'officer' => $officers[$a->client_id]->user?->name ?? null,
-                'cost_type' => ClientWorkflowService::COST_TYPES[$meetings->get($a->client_id)?->meta['cost_type'] ?? ''] ?? null,
+                'cost_type' => ClientWorkflowService::COST_TYPES[app(ClientWorkflowService::class)->meetingMeta($a->client)['cost_type'] ?? ''] ?? null,
                 'materials' => $a->client->materials->map(fn ($m) => ['id' => $m->id, 'name' => $m->name, 'unit' => $m->unit, 'quantity' => (float) $m->quantity, 'availability' => $m->availability])->values(),
                 'supply_orders' => $a->client->supplyOrders->map(fn ($o) => ['id' => $o->id, 'number' => $o->number, 'status' => $o->status])->values(),
             ])->values(),

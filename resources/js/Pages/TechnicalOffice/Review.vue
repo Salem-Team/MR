@@ -5,6 +5,7 @@ import { computed, ref } from 'vue'
 import AppPageHeader from '@/components/AppPageHeader.vue'
 import DsEmptyState from '@/components/ds/DsEmptyState.vue'
 import TechnicalOfficeImportButton from '@/components/TechnicalOfficeImportButton.vue'
+import StageFields, { type StageField } from '@/components/StageFields.vue'
 import { useBusy } from '@/composables/useBusy'
 import { usePermission } from '@/composables/usePermission'
 import { telHref } from '@/utils/phoneLinks'
@@ -34,6 +35,7 @@ const props = defineProps<{
   boqUrl?: string | null
   heldStages?: Array<{ key: string; label: string }>
   canFinishStage?: boolean
+  stageFields?: { stage: string; fields: StageField[]; values: Record<string, any> } | null
   stages: Array<{ key: string; label: string; status: 'done' | 'current' | 'upcoming' }>
 }>()
 
@@ -57,7 +59,22 @@ const post = (url: string, data: Record<string, any>, done: () => void) => route
 })
 const uploadStageFile = () => post(`/leads/${props.client.id}/documents`, { file: stageFile.value, file_type: props.heldStages?.find(s => s.key === stageKey.value)?.label }, () => { stageFile.value = null })
 const saveStageNote = () => post(`/leads/${props.client.id}/workflow/note`, { stage: stageKey.value, note: stageNote.value }, () => { stageNote.value = '' })
-const finishStage = () => router.post(`/leads/${props.client.id}/workflow/complete`)
+const fieldsRef = ref<InstanceType<typeof StageFields> | null>(null)
+const saveFields = (data: Record<string, unknown>) => new Promise<boolean>((resolve) => {
+  let ok = false
+  router.post(`/leads/${props.client.id}/workflow/fields`, { stage: props.stageFields?.stage, ...data } as any, {
+    preserveScroll: true,
+    onStart: () => { stageBusy.value = true; stageErrors.value = {} },
+    onSuccess: () => { ok = true },
+    onError: (e: Record<string, string>) => { stageErrors.value = e },
+    onFinish: () => { stageBusy.value = false; resolve(ok) },
+  })
+})
+// حقول المرحلة تُحفظ قبل الإنهاء
+const finishStage = async () => {
+  if (await fieldsRef.value?.save() !== false)
+    router.post(`/leads/${props.client.id}/workflow/complete`)
+}
 const tab = ref('stock')
 const search = ref('')
 const shown = computed(() => props.materials.filter(m => !search.value || `${m.name} ${m.spec ?? ''}`.includes(search.value)))
@@ -116,7 +133,10 @@ const save = () => once((done) => {
 
 const orderErrors = ref('')
 const requestOrder = () => once(done => router.post(`${base}/supply-order`, {}, { ...done, preserveScroll: true, onError: (e) => { orderErrors.value = Object.values(e)[0] as string } }))
-const complete = () => once(done => router.post(`${base}/complete`, fromJourney ? { return: 'journey' } : {}, done)) //يعيد التوجيه للقائمة؛ back() كان يعيد لصفحة لم تعد متاحة (403) بعد إغلاق المرحلة
+const complete = async () => {
+  if (await fieldsRef.value?.save() !== false)
+    once(done => router.post(`${base}/complete`, fromJourney ? { return: 'journey' } : {}, done)) //يعيد التوجيه للقائمة؛ back() كان يعيد لصفحة لم تعد متاحة (403) بعد إغلاق المرحلة
+}
 const hasShortageWithoutOrder = computed(() => props.materials.some(m => m.availability !== 'available' && !m.supply_order_id))
 const stageColor = (s: string) => (s === 'done' ? 'success' : s === 'current' ? 'primary' : 'secondary')
 const stageLabel = (s: string) => (s === 'done' ? 'مكتملة' : s === 'current' ? 'جاري العمل' : 'قادم')
@@ -188,6 +208,12 @@ const figures = computed(() => [
       </ol>
     </VCard>
 
+    <VCard v-if="stageFields" class="mb-4" title="حقول المرحلة">
+      <VCardText>
+        <StageFields ref="fieldsRef" :fields="stageFields.fields" :values="stageFields.values" editable :busy="stageBusy" :submit="saveFields" />
+        <VAlert v-if="Object.keys(stageErrors).length" type="error" variant="tonal" class="mt-3">{{ Object.values(stageErrors)[0] }}</VAlert>
+      </VCardText>
+    </VCard>
     <VCard v-if="heldStages?.length" class="mb-4" title="ملفات وملاحظات المرحلة">
       <VCardText>
         <VRow dense>

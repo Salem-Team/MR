@@ -289,7 +289,7 @@ function getStatusLabel(status: string) {
               </VListItemTitle>
             </VListItem>
 
-            <VListItem v-if="props.stats.salary.latest">
+            <VListItem v-if="props.stats.salary?.latest">
               <VListItemTitle>
                 <h6 class="text-h6">
                   آخر راتب:
@@ -415,7 +415,7 @@ function getStatusLabel(status: string) {
             </VCol>
 
             <!-- Salary Widget -->
-            <VCol cols="12" sm="6" md="3">
+            <VCol v-if="stats.salary" cols="12" sm="6" md="3">
               <VCard variant="tonal" color="warning">
                 <VCardText>
                   <div class="d-flex align-center justify-space-between">

@@ -7,6 +7,7 @@ use App\Models\Asset;
 use App\Models\Client;
 use App\Models\ClientMaterialReturn;
 use App\Models\InventoryItem;
+use App\Models\Project;
 use App\Models\StockMovement;
 use App\Models\Supplier;
 use App\Models\SupplyOrder;
@@ -20,7 +21,7 @@ use Illuminate\Support\Collection;
 use Inertia\Inertia;
 use Inertia\Response as InertiaResponse;
 
-/** صفحة تقارير المخزون: سبعة تقارير بنفس المرشحات في العرض والتصدير. */
+/** صفحة تقارير المخزون: تقارير بنفس المرشحات في العرض والتصدير. */
 class InventoryReportController extends Controller
 {
     public const REPORTS = [
@@ -32,6 +33,7 @@ class InventoryReportController extends Controller
         'assets' => 'الأصول والعهد',
         'returns' => 'المرتجعات',
         'projects' => 'حركة المشاريع',
+        'review' => 'مراجعة الكميات',
     ];
 
     private const EXPORT_LIMIT = 10000; // shortcut: سقف صفوف التصدير، حوّله لتدفق chunked عند الحاجة لأكثر
@@ -77,7 +79,7 @@ class InventoryReportController extends Controller
             'reports' => self::REPORTS,
             'columns' => collect($cols)->map(fn ($t, $k) => ['title' => $t, 'key' => $k, 'sortable' => false])->values(),
             'rows' => $page,
-            'filters' => $request->only(['warehouse_id', 'search', 'low_only', 'item_id', 'from', 'to', 'status', 'supplier_id', 'assigned_to', 'project_id']),
+            'filters' => $request->only(['warehouse_id', 'search', 'low_only', 'item_id', 'from', 'to', 'status', 'supplier_id', 'assigned_to', 'project_id', 'by_project']),
             'options' => [
                 'warehouses' => Warehouse::query()->orderBy('name')->get(['id', 'name']),
                 'items' => $report === 'movement' ? $this->items()->orderBy('name')->limit(500)->get(['id', 'name']) : [],
@@ -86,7 +88,7 @@ class InventoryReportController extends Controller
                 'supplyStatuses' => ['requested' => 'مطلوب', 'ordered' => 'تم الطلب', 'received' => 'تم الاستلام', 'cancelled' => 'ملغي'],
                 'assetStatuses' => ['available' => 'متاح', 'assigned' => 'مسلّم', 'maintenance' => 'صيانة', 'out_of_order' => 'خارج الخدمة', 'broken' => 'تالف', 'retired' => 'مُخرج'],
                 'returnTypes' => ClientMaterialReturn::TYPES,
-                'projects' => $report === 'projects' ? StockMovementController::accessibleProjects($request->user())->orderBy('name')->get(['id', 'name']) : [],
+                'projects' => in_array($report, ['projects', 'review'], true) ? StockMovementController::accessibleProjects($request->user())->orderBy('name')->get(['id', 'name']) : [],
             ],
             'canSeePrice' => ! $request->user()->isMoneyBlind(),
         ]);
@@ -228,6 +230,7 @@ class InventoryReportController extends Controller
             'assets' => $this->assets($request),
             'returns' => $this->returns($request),
             'projects' => $this->projects($request),
+            'review' => $this->review($request),
         };
     }
 
@@ -350,6 +353,57 @@ class InventoryReportController extends Controller
         $map = fn (Collection $c) => $c->map(fn (StockMovement $m) => ['id' => $m->id, 'number' => $m->number, 'date' => $m->movement_date?->format('Y-m-d H:i'),
             'project' => $m->project?->name, 'type' => $kinds[$m->reference_type] ?? $labels[$m->type] ?? $m->type, 'item' => $m->item?->name,
             'quantity' => abs((int) $m->quantity), 'warehouse' => $m->warehouse?->name, 'notes' => $m->notes]);
+
+        return [$q, $cols, $map];
+    }
+
+    /**
+     * مراجعة الكميات لكل صنف (كل مخازنه)، أو لكل صنف ومشروع. من حركات المخزون:
+     * الوارد = حركة موجبة، المنصرف = حركة سالبة، المرتجع = صافي حركات المرتجع (بعد تعديلاته).
+     * التحويلات والحركة المعكوسة وعكسها لا تُحتسب.
+     */
+    private function review(Request $request): array
+    {
+        $byProject = $request->boolean('by_project') || $request->filled('project_id');
+        $return = ClientMaterialReturn::class;
+        $moves = StockMovement::query()->notReversed()
+            ->where(fn ($w) => $w->whereNull('reference_type')->orWhere('reference_type', '!=', 'stock_movement'))
+            ->where('type', '!=', StockMovement::TYPE_TRANSFER)
+            ->when($request->filled('from'), fn ($q) => $q->whereDate('movement_date', '>=', $request->from))
+            ->when($request->filled('to'), fn ($q) => $q->whereDate('movement_date', '<=', $request->to))
+            ->when($byProject, fn ($q) => $q
+                ->whereIn('project_id', StockMovementController::accessibleProjects($request->user())->select('projects.id'))
+                ->when($request->filled('project_id'), fn ($q) => $q->where('project_id', (int) $request->project_id))
+                ->select('project_id')->groupBy('project_id'))
+            ->addSelect('item_id')->groupBy('item_id')
+            ->selectRaw("SUM(CASE WHEN COALESCE(reference_type, '') <> ? AND quantity > 0 THEN quantity ELSE 0 END) as received", [$return])
+            ->selectRaw("SUM(CASE WHEN COALESCE(reference_type, '') <> ? AND quantity < 0 THEN -quantity ELSE 0 END) as issued", [$return])
+            ->selectRaw('SUM(CASE WHEN reference_type = ? THEN quantity ELSE 0 END) as returned', [$return]);
+
+        $q = $this->items()->withTrashed()
+            ->{$byProject ? 'joinSub' : 'leftJoinSub'}($moves, 'm', 'm.item_id', '=', 'inventory_items.id')
+            ->when($request->filled('search'), fn ($q) => $q->where(fn ($w) => $w->where('name', 'like', '%'.$request->search.'%')->orWhere('category', 'like', '%'.$request->search.'%')))
+            ->selectRaw('MIN(inventory_items.id) as id, name, category, unit, COALESCE(SUM(m.received), 0) as received, COALESCE(SUM(m.issued), 0) as issued, COALESCE(SUM(m.returned), 0) as returned')
+            ->selectRaw('SUM(CASE WHEN inventory_items.deleted_at IS NULL THEN quantity ELSE 0 END) as balance')
+            ->groupBy('name', 'category', 'unit');
+        if ($byProject) {
+            $q->addSelect('m.project_id')->groupBy('m.project_id')->orderBy('m.project_id');
+        } else {
+            // صنف محذوف بلا أي حركة لا يظهر
+            $q->havingRaw('MIN(CASE WHEN inventory_items.deleted_at IS NULL THEN 0 ELSE 1 END) = 0 OR COUNT(m.item_id) > 0');
+        }
+        $q->orderBy('name');
+
+        $cols = $byProject
+            ? ['project' => 'المشروع', 'name' => 'الصنف', 'unit' => 'الوحدة', 'received' => 'المستلم للمشروع', 'issued' => 'المنصرف للمشروع', 'returned' => 'المرتجع من المشروع', 'remaining' => 'المتبقي من المستلم (السالب = صرف من المخزون العام)']
+            : ['name' => 'الصنف', 'unit' => 'الوحدة', 'received' => 'الوارد', 'issued' => 'المنصرف', 'returned' => 'المرتجع', 'balance' => 'الرصيد الحالي'];
+        $map = function (Collection $c) use ($byProject) {
+            $projects = $byProject ? Project::withTrashed()->whereIn('id', $c->pluck('project_id'))->pluck('name', 'id') : collect();
+
+            return $c->map(fn ($r) => ['id' => $r->project_id.'-'.$r->id, 'project' => $projects[$r->project_id] ?? null, 'name' => $r->name, 'unit' => $r->unit,
+                'received' => (int) $r->received, 'issued' => (int) $r->issued, 'returned' => (int) $r->returned, 'balance' => (int) $r->balance,
+                'remaining' => (int) $r->received - ((int) $r->issued - (int) $r->returned)]);
+        };
 
         return [$q, $cols, $map];
     }

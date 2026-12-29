@@ -18,6 +18,8 @@ use Tests\TestCase;
 
 class ClientWorkflowHttpTest extends TestCase
 {
+    use \Tests\Concerns\MakesDepartmentManager;
+
     protected function setUp(): void
     {
         parent::setUp();
@@ -65,37 +67,100 @@ class ClientWorkflowHttpTest extends TestCase
         return $this->postJson(route('clients.workflow.complete', $c), $data, $this->headers());
     }
 
-    #[Test]
-    public function completer_picks_who_takes_the_next_stage(): void
+    private function manager(string $department): User
     {
-        $sales = $this->user('sales');
-        $this->user('site_engineer');
-        $chosen = $this->user('site_engineer');
-        $c = $this->client();
-        $this->open($c, 'booking', $sales);
-        $data = ['stage' => 'booking', 'visit_at' => '2027-02-01 10:00'];
+        return $this->makeManager($this->user('employee'), $department);
+    }
 
-        $this->actingAs($sales, 'web');
-        $this->complete($c, $data + ['next_user_id' => $this->user('client')->id])->assertJsonValidationErrors('next_user_id');
-        $this->assertSame(['booking'], $this->openStages($c));
-
-        $this->complete($c, $data + ['next_user_id' => $chosen->id])->assertRedirect();
-        $this->assertSame($chosen->id, ClientAssignment::where('client_id', $c->id)->where('stage', 'visit')->value('user_id'));
+    private function holderOf(Client $c, string $stage): ?int
+    {
+        return ClientAssignment::where('client_id', $c->id)->where('stage', $stage)->whereNull('completed_at')->value('user_id');
     }
 
     #[Test]
-    public function chosen_employee_without_the_stage_permission_works_on_that_client_only(): void
+    public function department_stage_goes_to_the_manager_and_finisher_gets_no_employee_names(): void
     {
         $sales = $this->user('sales');
+        $engineer = $this->user('site_engineer');
+        $boss = $this->manager('technical_office');
+        $c = $this->client();
+        $this->open($c, 'booking', $sales);
+
+        $this->actingAs($sales, 'web');
+        $props = $this->get(route('clients.show', $c), $this->headers())->json('props');
+        $this->assertSame(['label', 'department'], array_keys($props['workflow']['next_stage']));
+        $this->assertSame('المكتب الفني', $props['workflow']['next_stage']['department']);
+        $this->assertNull($props['workflow']['assign_candidates']);
+
+        $this->complete($c, ['stage' => 'booking', 'visit_at' => '2027-02-01 10:00', 'next_user_id' => $engineer->id])->assertRedirect();
+        $this->assertSame($boss->id, $this->holderOf($c, 'visit'));
+        $this->assertDatabaseHas('notifications', ['notifiable_id' => $boss->id]);
+    }
+
+    #[Test]
+    public function department_manager_assigns_own_department_employees_only(): void
+    {
+        $engineer = $this->user('site_engineer');
+        $accountant = $this->user('accountant');
+        $boss = $this->manager('technical_office');
+        $c = $this->client();
+        $this->open($c, 'visit', $boss);
+
+        $this->actingAs($boss, 'web');
+        $ids = array_column($this->get(route('clients.show', $c), $this->headers())->json('props.workflow.assign_candidates'), 'id');
+        $this->assertEqualsCanonicalizing([$engineer->id, $boss->id], $ids);
+
+        $reassign = fn (Client $client, User $to) => $this->postJson(route('clients.workflow.reassign', $client), ['user_id' => $to->id], $this->headers());
+        $reassign($c, $accountant)->assertJsonValidationErrors('to');
+        $reassign($c, $engineer)->assertRedirect();
+        $this->assertSame($engineer->id, $this->holderOf($c, 'visit'));
+
+        $money = $this->client();
+        $this->open($money, 'price3d', $accountant);
+        $reassign($money, $engineer)->assertForbidden();
+        $this->assertSame($accountant->id, $this->holderOf($money, 'price3d'));
+    }
+
+    #[Test]
+    public function department_stage_without_a_manager_goes_to_the_admin(): void
+    {
+        $sales = $this->user('sales');
+        $this->user('site_engineer');
+        $admin = $this->user('admin');
+        $c = $this->client();
+        $this->open($c, 'booking', $sales);
+
+        $this->actingAs($sales, 'web');
+        $this->complete($c, ['stage' => 'booking', 'visit_at' => '2027-02-01 10:00'])->assertRedirect();
+
+        $this->assertSame($admin->id, $this->holderOf($c, 'visit'));
+        $this->assertDatabaseHas('notifications', ['notifiable_id' => $admin->id]);
+    }
+
+    #[Test]
+    public function custom_stage_takes_its_department_from_settings(): void
+    {
+        $boss = $this->manager('accounts');
+        $c = $this->client();
+        $this->open($c, 'data', null);
+
+        $this->actingAs($this->user('admin'), 'web');
+        $this->postJson(route('clients.workflow.stages.store', $c), ['name' => 'مراجعة', 'role' => 'sales', 'department' => 'x'], $this->headers())->assertJsonValidationErrors('department');
+        $this->postJson(route('clients.workflow.stages.store', $c), ['name' => 'مراجعة', 'role' => 'sales', 'department' => 'accounts'], $this->headers())->assertRedirect();
+        $key = \App\Models\WorkflowStage::where('name', 'مراجعة')->value('key');
+
+        $this->assertSame($boss->id, app(\App\Services\ClientWorkflowService::class)->assignee($key, $c)?->id);
+    }
+
+    #[Test]
+    public function assigned_employee_without_the_stage_permission_works_on_that_client_only(): void
+    {
         $chosen = $this->user('accountant');
         $c = $this->client();
         $other = $this->client();
-        $this->open($c, 'booking', $sales);
+        $this->open($c, 'visit', $chosen);
+
         $this->assertFalse($chosen->canStage('visit', 'act'));
-
-        $this->actingAs($sales, 'web');
-        $this->complete($c, ['stage' => 'booking', 'visit_at' => '2027-02-01 10:00', 'next_user_id' => $chosen->id])->assertRedirect();
-
         $this->assertTrue($chosen->canStageFor($c, 'visit', 'act'));
         $this->assertFalse($chosen->canStageFor($c, 'visit', 'rewind'));
         $this->assertFalse($chosen->canStageFor($other, 'visit', 'act'));

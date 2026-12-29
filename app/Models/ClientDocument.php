@@ -21,6 +21,9 @@ class ClientDocument extends Model
     /** عقد يحمل مبالغ: لا تراه الأدوار العمياء مالياً. */
     public const CONTRACT_TYPE = 'عقد';
 
+    /** امتدادات ملفات المراحل (CAD/3D بلا MIME موثوق). */
+    public const STAGE_EXTENSIONS = 'pdf,jpg,jpeg,png,webp,doc,docx,xls,xlsx,zip,rar,dwg,dxf,skp,max,3ds,obj,stl,fbx,glb';
+
     /** أنواع الملفات المالية المخفية عن الأدوار العمياء مالياً. */
     public static function hiddenTypesFor(?User $user, ?Client $client = null): array
     {
@@ -32,6 +35,7 @@ class ClientDocument extends Model
             $user->seesOffer() ? null : ClientJourneyStage::STAGES['pricing'],
             $user->canBoq() ? null : ClientJourneyStage::STAGES['boq'],
             $user->seesOffer() ? null : ClientWorkflowService::LABELS['offer'],
+            $user->seesOffer() ? null : ClientWorkflowService::LABELS['boq_pricing'],
             // تحمل مبلغ المعاينة: تظهر لمن يرى المبلغ فقط
             $client && app(InspectionCardService::class)->seesFee($user, $client) ? null : self::INSPECTION_CARD,
             self::CONTRACT_TYPE,

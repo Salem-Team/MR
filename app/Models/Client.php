@@ -79,6 +79,7 @@ class Client extends Model
     protected function casts(): array
     {
         return [
+            'stage_overrides' => 'array',
             'created_at' => 'datetime',
             'updated_at' => 'datetime',
             'deleted_at' => 'datetime',
@@ -93,6 +94,9 @@ class Client extends Model
 
     /** المسؤول الذي اختاره منشئ العميل صراحةً؛ لا يغيّره التوزيع التلقائي. */
     public ?int $chosenAssignee = null;
+
+    /** «العميل معاه إيه؟» من فورم الإضافة: [entry, cost_type]. */
+    public array $journeyEntry = [null, null];
 
     protected static function booted(): void
     {
@@ -149,7 +153,7 @@ class Client extends Model
         static::created(function (Client $client) {
             if (! static::$skipJourneyStart && ! $client->isLost()) {
                 try {
-                    app(ClientWorkflowService::class)->start($client, $client->chosenAssignee);
+                    app(ClientWorkflowService::class)->start($client, $client->chosenAssignee, ...$client->journeyEntry);
                 } catch (\Throwable $e) {
                     report($e); // فشل بدء الرحلة لا يُسقط إنشاء العميل
                 }

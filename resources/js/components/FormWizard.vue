@@ -114,6 +114,7 @@ function next() {
     />
 
     <VRow v-for="(s, i) in steps" v-show="step === i" :key="i" dense>
+      <slot v-if="i === 0" name="first-step" />
       <template v-for="f in s.fields" :key="f.key">
         <slot :name="f.type" :f="f" :label="label(f)" :error="error(f)">
           <VCol cols="12" :md="f.half ? 6 : 12">

@@ -61,7 +61,12 @@ class User extends Authenticatable
     /** من يمسك المرحلة الأساسية: يملك صلاحية تنفيذها عبر دور أو تجاوز (الأدمن بصلاحية الواجهة الكاملة لا يدخل التوزيع التلقائي). */
     public function scopeHoldingStagePermission($query, string $key)
     {
-        $slug = "clients.stage.$key.act";
+        return $query->holdingPermission("clients.stage.$key.act");
+    }
+
+    /** من مُنح الصلاحية صراحةً (دور أو تجاوز)، بلا الأدمن. */
+    public function scopeHoldingPermission($query, string $slug)
+    {
         $override = fn ($granted) => fn ($q) => $q->selectRaw('1')->from('user_permission_overrides as upo')->join('permissions as pp', 'pp.id', '=', 'upo.permission_id')
             ->whereColumn('upo.user_id', 'users.id')->where('pp.slug', $slug)->where('upo.granted', $granted);
 
@@ -193,6 +198,7 @@ class User extends Authenticatable
         'emergency_contact_phone',
         'profile_picture',
         'last_activity_at',
+        'manager_id',
         'notify_project_chat',
         'notification_preferences',
     ];
@@ -208,6 +214,9 @@ class User extends Authenticatable
         'remember_token',
         'two_factor_secret',
         'two_factor_recovery_codes',
+        // الراتب لا يُرسل إلا بـ makeVisible بعد canSeeSalaryOf()
+        'salary',
+        'payroll_custom_json',
     ];
 
     /** @var list<string> */
@@ -919,6 +928,12 @@ class User extends Authenticatable
      * بدون نطاق tenant على Department: الـ FK يحدد الصف، وفرض tenant_id الحالي على الاستعلام
      * كان يخفي القسم إذا تعارض حلّ المستأجر للطلب مع departments.tenant_id للصف المشار إليه.
      */
+    /** المدير المباشر: المرحلة الأولى في اعتماد الطلبات. */
+    public function manager(): BelongsTo
+    {
+        return $this->belongsTo(self::class, 'manager_id');
+    }
+
     public function department(): BelongsTo
     {
         return $this->belongsTo(Department::class)->withoutGlobalScope('tenant');
@@ -1168,6 +1183,20 @@ class User extends Authenticatable
         }
 
         return false;
+    }
+
+    /** بيانات راتب شخص: صاحبها، أو من يملك عرض كل الرواتب. */
+    public function canSeeSalaryOf(?User $target = null): bool
+    {
+        return ($target && (int) $target->id === (int) $this->id)
+            || $this->isSuperAdmin()
+            || $this->hasPermission('hr.salaries.view_all');
+    }
+
+    /** كتابة الرواتب: لا تكفي رؤية المستخدم لراتبه، تلزم رؤية الكل مع التعديل. */
+    public function canEditSalaries(): bool
+    {
+        return $this->canSeeSalaryOf() && ($this->isSuperAdmin() || $this->hasPermission('hr.salaries.edit'));
     }
 
     public function hasPermission(string $permissionSlug): bool

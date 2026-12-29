@@ -15,9 +15,9 @@ const GROUPS = {
     { value: 'gantt', title: 'المخطط الزمني', icon: 'tabler-chart-bar', href: '/projects/phases?tab=gantt' },
   ],
   execution: [
-    { value: 'tasks', title: 'المهام', icon: 'tabler-checklist', href: '/projects/execution?tab=tasks' },
+    { value: 'tasks', title: 'المهام', icon: 'tabler-clipboard-check', href: '/projects/execution?tab=tasks' },
     { value: 'resources', title: 'المعدات والموارد', icon: 'tabler-tools', href: '/projects/execution?tab=resources' },
-    { value: 'partners', title: 'المقاولون والموردون', icon: 'tabler-truck', href: '/projects/execution?tab=partners' },
+    { value: 'partners', title: 'المقاولون والموردون', icon: 'tabler-users', href: '/projects/execution?tab=partners' },
   ],
   costs: [
     { value: 'costs', title: 'التكاليف', icon: 'tabler-report-money', href: '/projects/costs?tab=costs' },

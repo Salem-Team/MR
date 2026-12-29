@@ -28,13 +28,6 @@ class AssetController extends Controller
             $query->where('status', $request->status);
         }
 
-        // Filter by category (through inventory item)
-        if ($request->has('category') && $request->category !== '') {
-            $query->whereHas('inventoryItem', function ($q) use ($request) {
-                $q->where('category', $request->category);
-            });
-        }
-
         if ($request->filled('place')) {
             $query->where('place', $request->place);
         }
@@ -53,6 +46,18 @@ class AssetController extends Controller
                     ->orWhereHas('assignedUser', function ($query) use ($search) {
                         $query->where('name', 'like', "%{$search}%");
                     });
+            });
+        }
+
+        $groupTabs = Asset::groupTabs($query);
+        $group = $request->string('group')->toString();
+        $query->inGroup($group);
+        $subtypes = $group !== '' && $group !== 'all' ? Asset::subtypesOf($query) : null;
+
+        // Filter by category (through inventory item)
+        if ($request->has('category') && $request->category !== '') {
+            $query->whereHas('inventoryItem', function ($q) use ($request) {
+                $q->where('category', $request->category);
             });
         }
 
@@ -80,7 +85,7 @@ class AssetController extends Controller
         ];
 
         // Get categories for filter (cached 5 min)
-        $categories = \Illuminate\Support\Facades\Cache::remember('inventory_categories_list', 300, fn () => InventoryItem::distinct('category')->pluck('category')->filter()->values());
+        $categories = $subtypes ?? \Illuminate\Support\Facades\Cache::remember('inventory_categories_list', 300, fn () => InventoryItem::distinct('category')->pluck('category')->filter()->values());
 
         // Get users for assignment (إدارة كاملة فقط)
         $users = ($user && $user->shouldLimitAssetsToAssignedOnly())
@@ -91,9 +96,10 @@ class AssetController extends Controller
             'assets' => $assets,
             'stats' => $stats,
             'categories' => $categories,
+            'groupTabs' => $groupTabs,
             'users' => $users,
             'places' => Asset::PLACES,
-            'filters' => $request->only(['search', 'status', 'category', 'place', 'sort_by', 'sort_direction']),
+            'filters' => $request->only(['search', 'status', 'category', 'group', 'place', 'sort_by', 'sort_direction']),
         ]);
     }
 
@@ -257,9 +263,7 @@ class AssetController extends Controller
 
         // Set default status if not provided
         $validated['assigned_to'] ??= null;
-        if (! isset($validated['status'])) {
-            $validated['status'] = $validated['assigned_to'] ? 'assigned' : 'available';
-        }
+        $validated['status'] = self::statusFor($validated['status'] ?? 'available', $validated['assigned_to']);
 
         $inventoryItem = InventoryItem::findOrFail($validated['inventory_item_id']);
 
@@ -284,6 +288,7 @@ class AssetController extends Controller
 
         // Create asset
         $asset = Asset::create($validated);
+        $asset->logAssignmentChange(null);
 
         // Decrease inventory quantity
         $inventoryItem->decrement('quantity');
@@ -308,7 +313,21 @@ class AssetController extends Controller
             $validated['assigned_at'] = now();
         }
 
+        $validated['status'] = self::statusFor($validated['status'] ?? $asset->status, $validated['assigned_to']);
+
+        $previous = $asset->assigned_to;
         $asset->update($validated);
+        $asset->logAssignmentChange($previous);
+    }
+
+    /** «متاح» و«معين» يتبعان وجود الحامل (النموذج يرسل «متاح» مع حامل مختار). */
+    private static function statusFor(string $status, $holder): string
+    {
+        if (! in_array($status, ['available', 'assigned'], true)) {
+            return $status;
+        }
+
+        return $holder ? 'assigned' : 'available';
     }
 
     /**
