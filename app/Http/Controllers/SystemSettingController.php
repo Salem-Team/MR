@@ -11,6 +11,7 @@ use App\Models\WorkflowStage;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Schema;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\Rule;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -36,7 +37,7 @@ class SystemSettingController extends Controller
 
         $children = collect(config('module_settings'))
             ->where('parent', $module)
-            ->map(fn ($m, $slug) => ['group' => 'عروض الأسعار والمقايسة', 'title' => $m['title'], 'description' => $m['subtitle'], 'icon' => $m['icon'], 'href' => "/system/settings/modules/$slug"])
+            ->map(fn ($m, $slug) => ['group' => $module === 'crm' ? 'عروض الأسعار والمقايسة' : $m['group'], 'title' => $m['title'], 'description' => $m['subtitle'], 'icon' => $m['icon'], 'href' => "/system/settings/modules/$slug"])
             ->values();
         $parent = $def['parent'] ?? null;
 
@@ -51,7 +52,9 @@ class SystemSettingController extends Controller
                 'options' => collect($f['options'] ?? [])->map(fn ($label, $value) => ['value' => $value, 'title' => $label])->values(),
                 'min' => $f['min'] ?? null,
                 'max' => $f['max'] ?? null,
-                'value' => ModuleSetting::get($f['key']),
+                'value' => $f['type'] === 'image'
+                    ? (ModuleSetting::get($f['key']) ? Storage::disk('public')->url(ModuleSetting::get($f['key'])) : null)
+                    : ModuleSetting::get($f['key']),
             ])->values(),
             'canEdit' => request()->user()?->can('settings.system.edit') ?? false,
             'links' => collect($def['links'] ?? [])
@@ -71,7 +74,7 @@ class SystemSettingController extends Controller
         $normalized = [];
         foreach ($def['fields'] as $f) {
             $name = $this->shortName($f['key']);
-            $raw = $request->input($name);
+            $raw = $f['type'] === 'image' ? $request->file($name) : $request->input($name);
             $nullable = ! empty($f['nullable']);
             $range = array_filter(['min:'.($f['min'] ?? ''), 'max:'.($f['max'] ?? '')], fn ($r) => ! str_ends_with($r, ':'));
 
@@ -88,7 +91,8 @@ class SystemSettingController extends Controller
                 'int' => [$nullable ? 'nullable' : 'required', 'integer', ...$range],
                 'decimal' => [$nullable ? 'nullable' : 'required', 'numeric', ...$range],
                 'string' => ['required', 'string', 'max:20'],
-                'text' => [$nullable ? 'nullable' : 'required', 'string', 'max:255'],
+                'text' => [$nullable ? 'nullable' : 'required', 'string', 'max:255', ...(isset($f['pattern']) ? ['regex:'.$f['pattern']] : [])],
+                'image' => ['nullable', 'image', 'mimes:png,jpg,jpeg,webp', 'max:2048'],
                 'textarea' => [$nullable ? 'nullable' : 'required', 'string', 'max:20000'],
                 'select' => ['required', Rule::in(array_keys($f['options']))],
                 'multiselect' => ['present', 'array'],
@@ -103,6 +107,14 @@ class SystemSettingController extends Controller
         foreach ($def['fields'] as $f) {
             $name = $this->shortName($f['key']);
             $v = $validated[$name] ?? null;
+            if ($f['type'] === 'image') {
+                // لا نحذف القديم: الفواتير الصادرة تشير إليه
+                if ($v) {
+                    ModuleSetting::set($f['key'], $v->store('settings', 'public'));
+                }
+
+                continue;
+            }
             if ($v !== null) {
                 $v = match ($f['type']) {
                     'int' => (int) $v,

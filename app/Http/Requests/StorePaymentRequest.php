@@ -26,7 +26,7 @@ class StorePaymentRequest extends BaseFormRequest
             'client_id' => ['nullable', \App\Models\Client::existsInFinanceContextRule()],
             'client_name' => ['required', 'string', 'max:255'],
             'amount' => ['required', 'numeric', 'min:0'],
-            'currency' => ['required', 'string', 'in:EGP,USD,EUR,GBP'],
+            'currency' => ['required', 'string', 'in:EGP,SAR,USD,EUR,GBP'],
             'payment_method' => ['required', 'in:cash,bank_transfer,instapay,credit_card,cheque,online,custody,other'],
             'custody_id' => ['required_if:payment_method,custody', 'nullable', 'integer', \App\Models\Custody::collectableRule()],
             'payment_date' => ['required', 'date'],

@@ -29,6 +29,10 @@ class Invoice extends Model
         'client_email',
         'client_phone',
         'client_address',
+        'is_tax_invoice',
+        'client_tax_number',
+        'client_commercial_register',
+        'retention_percent',
         'contract_id', // العقد المرتبط بالفاتورة
         'project_id',  // المشروع المرتبط بالفاتورة
         'items',
@@ -52,6 +56,10 @@ class Invoice extends Model
     {
         return [
             'items' => 'array',
+            'is_tax_invoice' => 'boolean',
+            'seller' => 'array',
+            'retention_percent' => 'decimal:2',
+            'retention_amount' => 'decimal:2',
             'subtotal' => 'decimal:2',
             'tax_rate' => 'decimal:2',
             'tax_amount' => 'decimal:2',
@@ -197,7 +205,7 @@ class Invoice extends Model
 
         static::creating(function ($invoice) {
             if (empty($invoice->invoice_number)) {
-                $invoice->invoice_number = static::generateInvoiceNumber();
+                $invoice->invoice_number = $invoice->is_tax_invoice ? \App\Support\TaxInvoice::nextNumber() : static::generateInvoiceNumber();
             }
             if (empty($invoice->created_by)) {
                 $invoice->created_by = auth()->id() ?? null;
@@ -221,7 +229,7 @@ class Invoice extends Model
 
         // القيد يتبع الحالة والإجمالي من أي مسار (إنشاء، تعديل، دفعة، حذف)
         static::saved(function ($invoice) {
-            if ($invoice->wasRecentlyCreated || $invoice->wasChanged(['status', 'total'])) {
+            if ($invoice->wasRecentlyCreated || $invoice->wasChanged(['status', 'total', ...($invoice->is_tax_invoice ? ['subtotal', 'tax_amount', 'retention_amount'] : [])])) {
                 event(new \App\Events\Finance\InvoiceCreated($invoice));
             }
         });
@@ -240,6 +248,25 @@ class Invoice extends Model
         static::updating(function ($invoice) use ($guard) {
             if ($invoice->isDirty(['total', 'client_id', 'project_id']) || ($invoice->isDirty('status') && in_array($invoice->status, ['draft', 'cancelled'], true))) {
                 $guard($invoice);
+            }
+        });
+
+        // الفاتورة الضريبية بعد إصدارها لا تُعدَّل ولا تُحذف: تُلغى وتصدر غيرها، أو يصدر لها إشعار دائن
+        $issued = fn ($invoice) => $invoice->is_tax_invoice && $invoice->getOriginal('status') !== 'draft';
+        $locked = fn () => throw \Illuminate\Validation\ValidationException::withMessages(['error' => 'الفاتورة الضريبية الصادرة لا تُعدَّل ولا تُحذف؛ ألغِها وأصدر غيرها، أو سجّل لها إشعار ائتمان']);
+        static::deleting(fn ($invoice) => $issued($invoice) ? $locked() : null);
+        static::updating(function ($invoice) use ($issued, $locked) {
+            if ($issued($invoice) && ($invoice->isDirty([
+                'client_id', 'client_name', 'client_address', 'client_tax_number', 'client_commercial_register', 'items', 'subtotal',
+                'tax_rate', 'tax_amount', 'retention_percent', 'retention_amount', 'total', 'currency', 'invoice_date', 'invoice_number',
+            ]) || $invoice->status === 'draft' || ($invoice->isDirty('status') && $invoice->getOriginal('status') === 'cancelled'))) {
+                $locked();
+            }
+        });
+        // بيانات المنشأة تتبع الإعدادات حتى الإصدار ثم تثبت
+        static::saving(function ($invoice) {
+            if ($invoice->is_tax_invoice && (! $invoice->exists || $invoice->getOriginal('status') === 'draft')) {
+                $invoice->seller = \App\Support\TaxInvoice::seller();
             }
         });
 
@@ -281,14 +308,19 @@ class Invoice extends Model
         foreach ($items as $item) {
             $quantity = floatval($item['quantity'] ?? 0);
             $rate = floatval($item['rate'] ?? 0);
-            $amount = $quantity * $rate;
+            $amount = $this->is_tax_invoice ? round($quantity * $rate, 2) : $quantity * $rate;
             $subtotal += $amount;
             $item['amount'] = $amount;
         }
 
         $this->subtotal = $subtotal;
         $this->tax_amount = ($subtotal * ($this->tax_rate ?? 0)) / 100;
-        $this->total = $subtotal + $this->tax_amount;
+        if ($this->is_tax_invoice) {
+            $this->tax_amount = round($subtotal * ($this->tax_rate ?? 0) / 100, 2);
+            $this->retention_amount = round($subtotal * ($this->retention_percent ?? 0) / 100, 2);
+        }
+        // محتجز الضمان يُخصم من المطلوب الآن فقط، والضريبة على كامل القيمة
+        $this->total = $subtotal + $this->tax_amount - ($this->retention_amount ?? 0);
     }
 
     /**

@@ -5,14 +5,16 @@ import { useI18n } from 'vue-i18n'
 import FormFeedbackSummary from '@/components/FormFeedbackSummary.vue'
 
 import { useDialog } from '@/composables/useDialog'
+import TaxInvoiceFields from '@/components/finance/TaxInvoiceFields.vue'
 import DsEmptyState from '@/components/ds/DsEmptyState.vue'
 
 const props = defineProps<{
   costCenters?: { id: number; code: string; name: string }[]
-  clients: Array<{ id: number; name: string; email: string; phone: string | null; address: string | null }>
+  clients: Array<{ id: number; name: string; email: string; phone: string | null; address: string | null; tax_number?: string | null }>
   contracts: Array<{ id: number; contract_number: string; subject: string; client_id: number; status: string }>
   projects: Array<{ id: number; code: string; name: string; client_id: number; status: string }>
   preselected_client_id?: number | null
+  tax_invoice?: { configured: boolean; tax_rate: number; retention_percent: number; currency: string } | null
 }>()
 const { t } = useI18n()
 const { showAlert } = useDialog()
@@ -27,9 +29,13 @@ const form = useForm({
   client_address: '',
   contract_id: null as number | null,
   project_id: null as number | null,
-  currency: 'EGP',
-  items: [] as Array<{ description: string; quantity: number; rate: number; amount: number }>,
-  tax_rate: 0,
+  is_tax_invoice: !!props.tax_invoice,
+  client_tax_number: '',
+  client_commercial_register: '',
+  retention_percent: props.tax_invoice?.retention_percent ?? 0,
+  currency: props.tax_invoice?.currency ?? 'EGP',
+  items: [] as Array<{ description: string; details?: string | null; quantity: number; rate: number; amount: number }>,
+  tax_rate: props.tax_invoice?.tax_rate ?? 0,
   status: 'draft',
   invoice_date: new Date().toLocaleDateString('en-CA'),
   due_date: '',
@@ -61,8 +67,10 @@ const calculatedTaxAmount = computed(() => {
   return (calculatedSubtotal.value * taxRate) / 100
 })
 
+const calculatedRetention = computed(() => (calculatedSubtotal.value * (Number(form.retention_percent) || 0)) / 100)
+
 const calculatedTotal = computed(() => {
-  return calculatedSubtotal.value + calculatedTaxAmount.value
+  return calculatedSubtotal.value + calculatedTaxAmount.value - calculatedRetention.value
 })
 
 const hasLineItemsErrors = computed(() => {
@@ -70,7 +78,7 @@ const hasLineItemsErrors = computed(() => {
 })
 
 const canSubmitInvoice = computed(() => {
-  return !!String(form.client_name || '').trim() && !!form.items?.length
+  return !!String(form.client_name || '').trim() && !!form.items?.length && props.tax_invoice?.configured !== false
 })
 
 function applyInvoiceClientPreset() {
@@ -85,6 +93,7 @@ function applyInvoiceClientPreset() {
   form.client_email = c.email
   form.client_phone = c.phone ?? ''
   form.client_address = c.address ?? ''
+  form.client_tax_number = c.tax_number ?? ''
   if (!String(form.description || '').trim())
     form.description = `فاتورة — ${c.name}`
 }
@@ -94,6 +103,7 @@ watch(() => props.preselected_client_id, () => applyInvoiceClientPreset())
 
 const currencyOptions = [
   { title: 'جنيه مصري (EGP)', value: 'EGP' },
+  { title: 'ريال سعودي (SAR)', value: 'SAR' },
   { title: 'دولار أمريكي (USD)', value: 'USD' },
   { title: 'يورو (EUR)', value: 'EUR' },
   { title: 'جنيه إسترليني (GBP)', value: 'GBP' },
@@ -146,6 +156,7 @@ function onClientChange() {
       form.client_email = client.email || ''
       form.client_phone = client.phone || ''
       form.client_address = client.address || ''
+      form.client_tax_number = client.tax_number || ''
     }
   }
   else {
@@ -153,6 +164,7 @@ function onClientChange() {
     form.client_email = ''
     form.client_phone = ''
     form.client_address = ''
+    form.client_tax_number = ''
   }
 }
 
@@ -170,6 +182,7 @@ function submit() {
 
   const itemsToSubmit = form.items.map(item => ({
     description: item.description,
+    details: item.details || null,
     quantity: Number.parseFloat(String(item.quantity)) || 0,
     rate: Number.parseFloat(String(item.rate)) || 0,
     amount: Number.parseFloat(String(item.amount)) || 0,
@@ -199,7 +212,7 @@ addItem()
         <VCardText class="d-flex flex-wrap align-center justify-space-between gap-3">
           <div>
             <h2 class="text-h5 mb-1">
-              إنشاء فاتورة جديدة
+              {{ tax_invoice ? 'إنشاء فاتورة ضريبية' : 'إنشاء فاتورة جديدة' }}
             </h2>
           </div>
           <VBtn
@@ -225,6 +238,15 @@ addItem()
         <VCardText>
           <VForm @submit.prevent="submit">
             <FormFeedbackSummary :inertia-form="form" />
+            <VAlert
+              v-if="tax_invoice && !tax_invoice.configured"
+              type="warning"
+              variant="tonal"
+              class="mb-4"
+            >
+              أكمل اسم المنشأة ورقمها الضريبي أولاً من
+              <a href="/system/settings/modules/tax_invoice">إعدادات الفاتورة الضريبية</a>.
+            </VAlert>
             <VAlert
               type="info"
               variant="tonal"
@@ -347,6 +369,7 @@ addItem()
                   :error-messages="form.errors.client_address"
                 />
               </VCol>
+              <TaxInvoiceFields v-if="tax_invoice" :form="form" />
             </VRow>
 
             <VDivider class="my-4" />
@@ -415,7 +438,8 @@ addItem()
                   <VTable>
                     <thead>
                       <tr>
-                        <th>الوصف *</th>
+                        <th>{{ tax_invoice ? 'البند *' : 'الوصف *' }}</th>
+                        <th v-if="tax_invoice">الوصف</th>
                         <th>الكمية *</th>
                         <th>السعر *</th>
                         <th>المبلغ</th>
@@ -433,6 +457,14 @@ addItem()
                             placeholder="وصف العنصر"
                             density="compact"
                             :error-messages="form.errors[`items.${index}.description`]"
+                          />
+                        </td>
+                        <td v-if="tax_invoice">
+                          <AppTextField
+                            v-model="item.details"
+                            placeholder="تفاصيل (اختياري)"
+                            density="compact"
+                            :error-messages="form.errors[`items.${index}.details`]"
                           />
                         </td>
                         <td>
@@ -526,6 +558,23 @@ addItem()
                       <span class="font-weight-medium">
                         {{ formatNumber(calculatedTaxAmount) }} {{ form.currency }}
                       </span>
+                    </div>
+                    <div v-if="tax_invoice" class="d-flex justify-space-between align-center mb-2">
+                      <span>خصم ضمان أعمال (%):</span>
+                      <AppTextField
+                        v-model.number="form.retention_percent"
+                        type="number"
+                        step="0.01"
+                        min="0"
+                        max="100"
+                        density="compact"
+                        class="col-min-120"
+                        :error-messages="form.errors.retention_percent"
+                      />
+                    </div>
+                    <div v-if="tax_invoice" class="d-flex justify-space-between mb-2">
+                      <span>مبلغ خصم الضمان:</span>
+                      <span class="font-weight-medium">{{ formatNumber(calculatedRetention) }} {{ form.currency }}</span>
                     </div>
                     <VDivider class="my-2" />
                     <div class="d-flex justify-space-between">

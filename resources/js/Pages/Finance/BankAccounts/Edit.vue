@@ -48,6 +48,7 @@ const form = useForm({
 
 const currencyOptions = [
   { title: 'جنيه مصري (EGP)', value: 'EGP' },
+  { title: 'ريال سعودي (SAR)', value: 'SAR' },
   { title: 'دولار أمريكي (USD)', value: 'USD' },
   { title: 'يورو (EUR)', value: 'EUR' },
   { title: 'جنيه إسترليني (GBP)', value: 'GBP' },

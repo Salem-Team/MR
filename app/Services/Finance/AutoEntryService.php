@@ -29,7 +29,8 @@ class AutoEntryService
             $userId = auth()->id() ?? $invoice->created_by ?? 1;
             $live = $this->journalEntryService->liveEntries('invoice', $invoice->id);
 
-            if ($issued && $live->count() === 1 && abs((float) $live->first()->total_debit - (float) $invoice->total) < 0.01) {
+            if ($issued && $live->count() === 1 && ! $invoice->wasChanged('tax_amount')
+                && abs((float) $live->first()->total_debit - (float) $invoice->total - (float) $invoice->retention_amount) < 0.01) {
                 return;
             }
             \DB::transaction(function () use ($invoice, $issued, $live, $userId) {

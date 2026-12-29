@@ -8,7 +8,7 @@ type Field = {
   name: string
   label: string
   help: string
-  type: 'bool' | 'int' | 'decimal' | 'string' | 'select' | 'multiselect'
+  type: 'bool' | 'int' | 'decimal' | 'string' | 'select' | 'multiselect' | 'text' | 'textarea' | 'image'
   options: Array<{ value: string | number; title: string }>
   min: number | null
   max: number | null
@@ -32,10 +32,13 @@ const page = usePage()
 const flashSuccess = computed(() => (page.props.flash as { success?: string } | undefined)?.success)
 
 const form = useForm<Record<string, any>>(
-  Object.fromEntries(props.fields.map(f => [f.name, f.type === 'multiselect' ? [...(f.value ?? [])] : f.value])),
+  Object.fromEntries(props.fields.map(f => [f.name, f.type === 'multiselect' ? [...(f.value ?? [])] : f.type === 'image' ? null : f.value])),
 )
 
-const save = () => form.put(`${ROUTES.SYSTEM_SETTINGS}/modules/${props.module.slug}`, { preserveScroll: true })
+const url = `${ROUTES.SYSTEM_SETTINGS}/modules/${props.module.slug}`
+const save = () => props.fields.some(f => f.type === 'image')
+  ? form.transform(data => ({ ...data, _method: 'put' })).post(url, { preserveScroll: true, forceFormData: true }) // PHP لا يقرأ الملفات مع PUT
+  : form.put(url, { preserveScroll: true })
 </script>
 
 <template>
@@ -113,6 +116,24 @@ const save = () => form.put(`${ROUTES.SYSTEM_SETTINGS}/modules/${props.module.sl
               :disabled="!canEdit"
               :error-messages="form.errors[f.name]"
             />
+            <template v-else-if="f.type === 'image'">
+              <img
+                v-if="f.value"
+                :src="f.value"
+                :alt="f.label"
+                style="max-block-size: 80px; max-inline-size: 200px;"
+                class="d-block mb-2"
+              >
+              <VFileInput
+                v-model="form[f.name]"
+                accept="image/png,image/jpeg,image/webp"
+                :label="f.value ? 'تغيير الصورة' : 'اختر صورة'"
+                prepend-icon=""
+                prepend-inner-icon="tabler-photo"
+                :disabled="!canEdit"
+                :error-messages="form.errors[f.name]"
+              />
+            </template>
             <AppTextarea
               v-else-if="f.type === 'textarea'"
               v-model="form[f.name]"
