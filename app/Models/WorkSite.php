@@ -5,6 +5,7 @@ namespace App\Models;
 use App\Models\Concerns\BelongsToTenant;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\SoftDeletes;
 
@@ -25,17 +26,22 @@ class WorkSite extends Model
         return $this->hasMany(User::class);
     }
 
+    public function extraEmployees(): BelongsToMany
+    {
+        return $this->belongsToMany(User::class);
+    }
+
     /** ساعات الحضور في الموقع تُحمَّل على مركز تكلفة هذا المشروع. */
     public function project(): BelongsTo
     {
         return $this->belongsTo(Project::class);
     }
 
-    /** موقع الموظف المحدد، وإلا أقرب موقع يغطي النقطة (موظف يتنقل بين المواقع). */
+    /** أحد مواقع الموظف المحددة، وإلا أقرب موقع يغطي النقطة (موظف يتنقل بين المواقع). */
     public static function forPunch(User $user, float $lat, float $lng, float $accuracy = 0): ?self
     {
         return static::query()->where('tenant_id', $user->tenant_id)
-            ->when($user->work_site_id, fn ($q, $id) => $q->whereKey($id))->get()
+            ->when($user->allowedWorkSiteIds(), fn ($q, $ids) => $q->whereKey($ids))->get()
             ->filter(fn (self $s) => $s->covers($lat, $lng, $accuracy))
             ->sortBy(fn (self $s) => $s->distanceTo($lat, $lng))->first();
     }

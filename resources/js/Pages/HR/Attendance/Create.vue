@@ -1,11 +1,13 @@
 <script setup lang="ts">
 import { Head, useForm } from '@inertiajs/vue3'
 import AppPageHeader from '@/components/AppPageHeader.vue'
+import AttendanceLocations, { type AttendanceLocation } from '@/components/AttendanceLocations.vue'
 import FormFeedbackSummary from '@/components/FormFeedbackSummary.vue'
 
 const props = defineProps<{
   users: Array<{ id: number; name: string; employee_code: string | null }>
   canSelectUser: boolean
+  workSites: { id: number; name: string }[]
 }>()
 
 const form = useForm({
@@ -15,6 +17,7 @@ const form = useForm({
   check_out: '',
   work_from: 'office',
   notes: '',
+  locations: [] as AttendanceLocation[],
 })
 
 const workFromOptions = [
@@ -107,6 +110,14 @@ function submit() {
                   :items="workFromOptions"
                   label="مكان العمل"
                   :error-messages="form.errors.work_from"
+                />
+              </VCol>
+
+              <VCol cols="12">
+                <AttendanceLocations
+                  v-model="form.locations"
+                  :work-sites="workSites"
+                  :errors="form.errors"
                 />
               </VCol>
 

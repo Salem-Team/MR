@@ -116,6 +116,9 @@ class ClientWorkflowService
             if ($entry) {
                 $by = auth()->user();
                 $stage = self::ENTRIES[$entry]['stage'];
+                if (empty(WorkflowStage::forClient($c)[$stage]['active'])) {
+                    throw ValidationException::withMessages(['entry' => 'مرحلة البداية لهذا الاختيار محذوفة من الرحلة']);
+                }
 
                 // مسؤول المبيعات المختار يمسك المعاينة فقط؛ غيرها يوزَّع بقاعدته
                 return $this->markEntry($c, $this->open($c, $stage, $by, $stage === 'booking' ? $holder : null), $by, $entry, $costType);

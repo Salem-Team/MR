@@ -20,7 +20,8 @@ class WorkSiteController extends Controller
     public function data(): array
     {
         return [
-            'sites' => WorkSite::withCount('employees')->with('project:id,name,code')->orderBy('name')->get(),
+            'sites' => WorkSite::withCount(['employees', 'extraEmployees'])->with('project:id,name,code')->orderBy('name')->get()
+                ->each(fn (WorkSite $s) => $s->employees_count += $s->extra_employees_count),
             'projects' => Project::orderBy('name')->get(['id', 'name', 'code']),
         ];
     }
@@ -42,7 +43,7 @@ class WorkSiteController extends Controller
     public function destroy(WorkSite $workSite): RedirectResponse
     {
         // حذفه وعليه موظفون يلغي التحقق من موقعهم دون أن ينتبه أحد
-        if ($workSite->employees()->exists()) {
+        if ($workSite->employees()->exists() || $workSite->extraEmployees()->exists()) {
             return back()->with('error', 'الموقع محدد لموظفين. انقلهم إلى موقع آخر أولاً');
         }
         $workSite->delete();

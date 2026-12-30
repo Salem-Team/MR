@@ -42,6 +42,7 @@ declare module 'vue' {
     AssetDepreciationCard: typeof import('./components/assets/AssetDepreciationCard.vue')['default']
     AssetGroupTabs: typeof import('./components/assets/AssetGroupTabs.vue')['default']
     AssigneePicker: typeof import('./components/AssigneePicker.vue')['default']
+    AttendanceLocations: typeof import('./components/AttendanceLocations.vue')['default']
     AuthRootkFooter: typeof import('./components/auth/AuthRootkFooter.vue')['default']
     BankInstrumentDialog: typeof import('./components/finance/BankInstrumentDialog.vue')['default']
     BankStatementMatching: typeof import('./components/finance/BankStatementMatching.vue')['default']

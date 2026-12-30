@@ -91,6 +91,7 @@ return [
     ],
     'hr' => [
         'settings.manage' => ['Manage HR Settings', 'إدارة إعدادات الموارد البشرية'],
+        'requests.approve_as_manager' => ['Approve Requests For The Direct Manager', 'الاعتماد مكان المدير المباشر'],
         'recruitment.view' => ['View Recruitment', 'عرض التوظيف'],
         'overtime.view' => ['View Overtime', 'عرض الساعات الإضافية'],
         'overtime.approve' => ['Generate and Approve Overtime', 'تجميع واعتماد الساعات الإضافية'],
