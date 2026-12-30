@@ -20,6 +20,7 @@ const props = defineProps<{
     appreciations_count?: number
   }>
   can?: { create?: boolean; edit?: boolean }
+  embedded?: boolean
 }>()
 
 const page = usePage()
@@ -173,17 +174,18 @@ const headers = [
 
 <template>
   <div class="inertia-hr-page">
-    <Head title="أنواع التقدير" />
+    <Head v-if="!embedded" title="أنواع التقدير" />
 
     <div class="enterprise-dashboard award-types-dashboard" dir="rtl">
       <AppPageHeader
-        variant="gradient"
+        :variant="embedded ? undefined : 'gradient'"
         title="أنواع التقدير"
         icon="tabler-rosette"
       >
         <template #actions>
           <div class="d-flex flex-wrap gap-2 justify-end">
             <VBtn
+              v-if="!embedded"
               variant="flat"
               class="glass-btn-compact"
               prepend-icon="tabler-arrow-right"
@@ -205,14 +207,14 @@ const headers = [
         </template>
       </AppPageHeader>
 
-      <VAlert v-if="flashSuccess" type="success" variant="tonal" class="mb-4" closable>
+      <VAlert v-if="flashSuccess && !embedded" type="success" variant="tonal" class="mb-4" closable>
         {{ flashSuccess }}
       </VAlert>
-      <VAlert v-if="flashError" type="error" variant="tonal" class="mb-4" closable>
+      <VAlert v-if="flashError && !embedded" type="error" variant="tonal" class="mb-4" closable>
         {{ flashError }}
       </VAlert>
 
-      <VRow class="mb-5 award-types-kpi-row" dense>
+      <VRow v-if="!embedded" class="mb-5 award-types-kpi-row" dense>
         <VCol cols="12" sm="6" md="4">
           <VCard class="award-kpi-card glass-morph" elevation="0" rounded="lg">
             <VCardText class="d-flex align-center gap-3 pa-4">

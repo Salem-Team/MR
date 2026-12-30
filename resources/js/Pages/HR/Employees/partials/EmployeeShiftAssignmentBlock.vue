@@ -134,7 +134,7 @@ const errFrom = computed(() => {
               :items="selectItems"
               item-title="title"
               item-value="value"
-              :label="t('hr.employees.shiftSelectLabel')"
+              :label="`${t('hr.employees.shiftSelectLabel')} *`"
               variant="outlined"
               density="comfortable"
               clearable

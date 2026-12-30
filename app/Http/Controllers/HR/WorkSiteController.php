@@ -14,10 +14,15 @@ class WorkSiteController extends Controller
 {
     public function index(): InertiaResponse
     {
-        return Inertia::render('HR/WorkSites/Index', [
+        return Inertia::render('HR/WorkSites/Index', $this->data());
+    }
+
+    public function data(): array
+    {
+        return [
             'sites' => WorkSite::withCount('employees')->with('project:id,name,code')->orderBy('name')->get(),
             'projects' => Project::orderBy('name')->get(['id', 'name', 'code']),
-        ]);
+        ];
     }
 
     public function store(Request $request): RedirectResponse

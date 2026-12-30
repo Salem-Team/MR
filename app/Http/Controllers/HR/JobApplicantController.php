@@ -5,6 +5,9 @@ namespace App\Http\Controllers\HR;
 use App\Http\Controllers\Controller;
 use App\Models\JobApplicant;
 use App\Models\JobOpening;
+use App\Models\User;
+use App\Services\HR\CvParserService;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -50,13 +53,12 @@ class JobApplicantController extends Controller
     public function store(Request $request): RedirectResponse
     {
         $this->authorize('hr.recruitment.manage');
-        $validated = $request->validateForm([
+        $validated = $request->validateForm(User::profileRules() + [
             'job_opening_id' => [
                 'required', 'integer',
                 Rule::exists('job_openings', 'id')->where('tenant_id', $request->user()->tenant_id)->where('status', 'open'),
             ],
             'name' => ['required', 'string', 'max:255'],
-            'phone' => ['required', 'string', 'max:50'],
             'email' => ['nullable', 'email', 'max:255'],
             'notes' => ['nullable', 'string', 'max:2000'],
             'cv' => ['nullable', 'file', 'mimes:pdf,doc,docx', 'extensions:pdf,doc,docx', 'max:'.self::CV_MAX_KB],
@@ -73,6 +75,24 @@ class JobApplicantController extends Controller
         return back()->with('success', 'تم إضافة المتقدم');
     }
 
+    /** يقرأ السيرة لتعبئة النموذج فقط: لا تُحفظ ولا يُسجَّل محتواها. */
+    public function parseCv(Request $request, CvParserService $parser): JsonResponse
+    {
+        $this->authorize('hr.recruitment.manage');
+        $request->validate([
+            'cv' => ['required', 'file', 'mimes:pdf,docx', 'extensions:pdf,docx', 'max:'.self::CV_MAX_KB],
+        ]);
+        $file = $request->file('cv');
+
+        try {
+            $fields = $parser->parse($parser->extractText($file->getRealPath(), $file->getClientOriginalExtension()));
+        } catch (\RuntimeException $e) {
+            return response()->json(['message' => $e->getMessage()], 422);
+        }
+
+        return response()->json(['fields' => (object) $fields]);
+    }
+
     public function show(Request $request, JobApplicant $applicant): InertiaResponse
     {
         $this->authorize('hr.recruitment.view');
@@ -80,7 +100,10 @@ class JobApplicantController extends Controller
 
         return Inertia::render('HR/Recruitment/ApplicantShow', [
             'applicant' => $applicant,
-            'can' => ['manage' => $request->user()->can('hr.recruitment.manage')],
+            'can' => [
+                'manage' => $request->user()->can('hr.recruitment.manage'),
+                'hire' => $request->user()->can('hr.employees.create'),
+            ],
         ]);
     }
 

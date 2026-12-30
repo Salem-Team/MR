@@ -406,17 +406,11 @@ class SalaryController extends Controller
     /** مراكز تكلفة الراتب: من القيد لو صُرف، وإلا المتوقع بالساعات المعتمدة حتى الآن. */
     private function costSplit(Salary $salary): array
     {
-        $entry = $salary->journalEntries()->with('lines')->first();
-        if ($entry) {
-            $split = $entry->lines->where('debit_amount', '>', 0)->groupBy(fn ($l) => (int) $l->cost_center_id)->map->sum('debit_amount')->all();
-        } else {
-            $advance = (float) collect($salary->breakdown ?? [])->whereIn('key', PayrollCalculationService::ADVANCE_KEYS)->sum('value');
-            $split = app(\App\Services\Finance\JournalEntryService::class)->salaryCostSplit($salary, (float) $salary->net_salary + $advance);
-        }
+        [$posted, $split] = app(\App\Services\Finance\JournalEntryService::class)->salaryCenterAmounts($salary);
         $names = \App\Models\Finance\CostCenter::whereIn('id', array_keys($split))->pluck('name', 'id');
 
         return [
-            'posted' => (bool) $entry,
+            'posted' => $posted,
             'basis' => $salary->user?->projectCostBasis(),
             'rows' => collect($split)->map(fn ($amount, $id) => ['name' => $names[$id] ?? null, 'amount' => round((float) $amount, 2)])->values(),
         ];

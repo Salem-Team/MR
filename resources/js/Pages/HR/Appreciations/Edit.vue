@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { ref, watch } from 'vue'
 import { Head, router } from '@inertiajs/vue3'
+import AppPageHeader from '@/components/AppPageHeader.vue'
 
 const props = defineProps<{
   appreciation: {
@@ -65,9 +66,10 @@ function submit() {
 <template>
   <Head title="تعديل التقدير" />
   <div class="form-page" dir="rtl">
-    <h1 class="text-h4 font-weight-bold mb-6">
-      تعديل التقدير
-    </h1>
+    <AppPageHeader
+      title="تعديل التقدير"
+      icon="tabler-edit"
+    />
     <VCard class="pa-6">
       <VForm @submit.prevent="submit">
         <VRow>

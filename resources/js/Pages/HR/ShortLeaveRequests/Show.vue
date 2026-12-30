@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { ref } from 'vue'
 import { Head, router } from '@inertiajs/vue3'
+import AppPageHeader from '@/components/AppPageHeader.vue'
 import DsEmptyState from '@/components/ds/DsEmptyState.vue'
 import { formatDate } from '@/utils/date'
 
@@ -137,27 +138,14 @@ function submitRejection() {
   <Head :title="`تفاصيل الإجازة القصيرة - ${request.user?.name || ''}`" />
 
   <div class="short-leave-show" dir="rtl">
-    <!-- Header -->
-    <div class="d-flex justify-space-between align-center mb-6">
-      <div>
-        <div class="d-flex align-center gap-2 mb-1">
-          <VBtn
-            icon="tabler-arrow-right"
-            variant="text"
-            size="small"
-            color="secondary"
-            @click="router.visit('/hr/short-leave-requests')"
-          />
-          <h4 class="text-h4 font-weight-bold">
-            تفاصيل الإجازة القصيرة
-          </h4>
-        </div>
-        <p class="text-subtitle-1 text-medium-emphasis ms-10 mb-0">
-          رقم الطلب #{{ request.id }}
-        </p>
-      </div>
-
-      <div class="d-flex gap-3">
+    <AppPageHeader
+      title="تفاصيل الإجازة القصيرة"
+      icon="tabler-clock"
+    >
+      <template #meta>
+        <p>رقم الطلب #{{ request.id }}</p>
+      </template>
+      <template #actions>
         <VBtn
           variant="tonal"
           color="secondary"
@@ -166,13 +154,13 @@ function submitRejection() {
         >
           قائمة الطلبات
         </VBtn>
-      </div>
-    </div>
+      </template>
+    </AppPageHeader>
 
     <VRow>
       <!-- Left Column: Details -->
       <VCol cols="12" lg="8">
-        <VCard class="glass-card border-0 shadow-sm mb-6">
+        <VCard class="mb-6">
           <VCardTitle class="pa-6 border-bottom d-flex align-center gap-3">
             <VIcon icon="tabler-info-circle" color="primary" />
             <span>معلومات الطلب</span>
@@ -261,7 +249,7 @@ function submitRejection() {
         </VCard>
 
         <!-- Attachment Section -->
-        <VCard v-if="request.attachment" class="glass-card border-0 shadow-sm mb-6">
+        <VCard v-if="request.attachment" class="mb-6">
           <VCardTitle class="pa-6 border-bottom d-flex align-center gap-3">
             <VIcon icon="tabler-paperclip" size="20" color="primary" />
             <span>المرفقات</span>
@@ -293,7 +281,7 @@ function submitRejection() {
       <!-- Right Column: Approval Status -->
       <VCol cols="12" lg="4">
         <!-- Approval Workflow -->
-        <VCard class="glass-card border-0 shadow-sm mb-6">
+        <VCard class="mb-6">
           <VCardTitle class="pa-6 border-bottom">
             حالة الاعتمادات
           </VCardTitle>
@@ -359,7 +347,7 @@ function submitRejection() {
         </VCard>
 
         <!-- Actions Card -->
-        <VCard v-if="canApprove" class="glass-card border-0 shadow-sm border-primary-left">
+        <VCard v-if="canApprove" class="border-primary-left">
           <VCardText class="pa-6">
             <h6 class="text-subtitle-1 font-weight-bold mb-4">
               إجراءات المدير
@@ -428,7 +416,7 @@ function submitRejection() {
     <!-- Dialogs -->
     <!-- Approval Confirmation -->
     <VDialog v-model="isApprovalDialogOpen" max-width="500">
-      <VCard class="pa-4 glass-card border-0 shadow-xl">
+      <VCard class="pa-4 shadow-xl">
         <VCardTitle class="text-center text-h5 font-weight-bold pt-6">
           تأكيد الموافقة
         </VCardTitle>
@@ -459,7 +447,7 @@ function submitRejection() {
 
     <!-- Rejection Dialog -->
     <VDialog v-model="isRejectionDialogOpen" max-width="500">
-      <VCard class="pa-4 glass-card border-0 shadow-xl">
+      <VCard class="pa-4 shadow-xl">
         <VCardTitle class="text-h5 font-weight-bold pt-6">
           رفض الطلب
         </VCardTitle>
@@ -494,12 +482,6 @@ function submitRejection() {
 </template>
 
 <style scoped>
-.glass-card {
-  background: rgba(var(--v-theme-surface), 0.8) !important;
-  backdrop-filter: blur(12px) !important;
-  border: 1px solid rgba(var(--v-border-color), 0.1) !important;
-}
-
 .border-bottom {
   border-bottom: 1px solid rgba(var(--v-border-color), 0.1) !important;
 }

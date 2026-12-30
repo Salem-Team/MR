@@ -1,11 +1,12 @@
 <script setup lang="ts">
-import { ref } from 'vue'
+import { computed, ref } from 'vue'
 import { Head, router, useForm } from '@inertiajs/vue3'
+import BulkApproveBar from '@/components/BulkApproveBar.vue'
 import CrmPagination from '@/components/crm/CrmPagination.vue'
 import DsEmptyState from '@/components/ds/DsEmptyState.vue'
 import FormFeedbackSummary from '@/components/FormFeedbackSummary.vue'
 
-defineProps<{
+const props = defineProps<{
   requests: any
   can: { generate: boolean }
 }>()
@@ -60,6 +61,9 @@ function statusText(row: any) {
 function goToPage(page: number) {
   router.get('/hr/overtime', { page }, { preserveState: true })
 }
+
+const selected = ref<number[]>([])
+const approvableIds = computed<number[]>(() => props.requests.data.filter((r: any) => r.can_manager_act || r.can_hr_act).map((r: any) => r.id))
 </script>
 
 <template>
@@ -76,6 +80,7 @@ function goToPage(page: number) {
       </AppPageHeader>
 
       <VCard>
+        <BulkApproveBar v-model="selected" :ids="approvableIds" url="/hr/overtime/bulk-approve" />
         <VTable v-if="requests.data.length">
           <thead>
             <tr>
@@ -103,6 +108,7 @@ function goToPage(page: number) {
               </td>
               <td class="text-end text-no-wrap">
                 <template v-if="row.can_manager_act || row.can_hr_act">
+                  <VCheckbox v-if="approvableIds.includes(row.id)" v-model="selected" :value="row.id" class="d-inline-flex align-middle me-2" density="compact" hide-details aria-label="تحديد للموافقة" />
                   <VBtn icon size="small" variant="tonal" color="success" class="me-2" aria-label="موافقة" :disabled="processing" @click="approve(row)">
                     <VIcon size="18" icon="tabler-check" />
                   </VBtn>

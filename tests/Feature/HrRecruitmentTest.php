@@ -58,7 +58,7 @@ class HrRecruitmentTest extends FinanceAuditTestCase
     private function postApplicant(JobOpening $opening, array $extra = [])
     {
         return $this->post('/hr/recruitment/applicants', $extra + [
-            'job_opening_id' => $opening->id, 'name' => 'أحمد', 'phone' => '01000000000',
+            'job_opening_id' => $opening->id, 'name' => 'أحمد', 'phone' => '01000000000', 'date_of_birth' => '1990-01-01', 'experience_years' => 3, 'marital_status' => 'single', 'gender' => 'male',
         ]);
     }
 

@@ -25,6 +25,7 @@ class LeaveTypesSeeder extends Seeder
                 'name' => 'Sick Leave',
                 'name_ar' => 'إجازة مرضية',
                 'description' => 'إجازة مرضية',
+                'requires_attachment' => true,
                 'max_days_per_year' => 30,
                 'is_paid' => true,
                 'requires_approval' => true,
@@ -57,7 +58,8 @@ class LeaveTypesSeeder extends Seeder
         ];
 
         foreach ($leaveTypes as $lt) {
-            LeaveType::updateOrCreate(['name' => $lt['name']], $lt);
+            // firstOrCreate: إعادة تشغيل الـ seeder لا تمسح ما ضبطه المستخدم من الإعدادات
+            LeaveType::firstOrCreate(['name' => $lt['name']], $lt);
         }
     }
 }

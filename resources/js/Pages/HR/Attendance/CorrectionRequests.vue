@@ -1,7 +1,10 @@
 <script setup lang="ts">
-import CrmPagination from '@/components/crm/CrmPagination.vue'
 import { computed, ref, watch } from 'vue'
 import { Head, router } from '@inertiajs/vue3'
+import AppPageHeader from '@/components/AppPageHeader.vue'
+import CrmPagination from '@/components/crm/CrmPagination.vue'
+import BulkApproveBar from '@/components/BulkApproveBar.vue'
+import { useCan } from '@/composables/useCan'
 import { useDialog } from '@/composables/useDialog'
 import DsEmptyState from '@/components/ds/DsEmptyState.vue'
 import { useShowMobileCardsForNav } from '@/composables/useShowMobileCardsForNav'
@@ -196,29 +199,35 @@ function rejectRequest(requestId: number) {
     })
   }
 }
+
+const { can } = useCan()
+const selected = ref<number[]>([])
+const approvableIds = computed<number[]>(() => can('hr.attendance.edit')
+  ? requestsList.value.filter((r: any) => r.status === 'pending' && props.canManageAll).map((r: any) => r.id)
+  : [])
 </script>
 
 <template>
   <div class="inertia-hr-page">
     <Head title="تصحيحات الحضور" />
 
+    <AppPageHeader
+      title="تصحيحات الحضور"
+      icon="tabler-clock-edit"
+    >
+      <template #actions>
+        <VBtn
+          prepend-icon="tabler-plus"
+          @click="router.visit('/hr/attendance/correction-requests/create')"
+        >
+          إضافة جديد
+        </VBtn>
+      </template>
+    </AppPageHeader>
+
     <VRow>
       <VCol cols="12">
         <VCard>
-          <VCardText class="d-flex align-center justify-space-between flex-wrap gap-4">
-            <h5 class="text-h5 mb-0">
-              تصحيحات الحضور
-            </h5>
-            <VBtn
-              prepend-icon="tabler-plus"
-              @click="router.visit('/hr/attendance/correction-requests/create')"
-            >
-              إضافة جديد
-            </VBtn>
-          </VCardText>
-
-          <VDivider />
-
           <!-- Filters -->
           <VCardText>
             <VRow>
@@ -274,6 +283,7 @@ function rejectRequest(requestId: number) {
 
           <VDivider />
 
+          <BulkApproveBar v-model="selected" :ids="approvableIds" url="/hr/attendance/correction-requests/bulk-approve" />
           <div
             v-if="showMobileCards"
             class="correction-req-mobile-wrap pa-3"
@@ -284,7 +294,6 @@ function rejectRequest(requestId: number) {
                 :key="item.id"
                 variant="outlined"
                 class="correction-req-mobile-card mb-3"
-                elevation="0"
               >
                 <VCardText class="pa-4">
                   <div class="d-flex justify-space-between align-start gap-2 mb-2">
@@ -332,6 +341,7 @@ function rejectRequest(requestId: number) {
                     v-if="item.status === 'pending' && canManageAll"
                     class="d-flex flex-wrap gap-2 mt-4 pt-3 correction-req-card-actions"
                   >
+                    <VCheckbox v-if="approvableIds.includes(item.id)" v-model="selected" :value="item.id" class="flex-grow-0" density="compact" hide-details aria-label="تحديد للموافقة" />
                     <VBtn
                       size="small"
                       variant="tonal"
@@ -442,6 +452,7 @@ function rejectRequest(requestId: number) {
             <!-- Actions -->
             <template #item.actions="{ item }">
               <div class="d-flex gap-2">
+                <VCheckbox v-if="approvableIds.includes(item.id)" v-model="selected" :value="item.id" class="flex-grow-0" density="compact" hide-details aria-label="تحديد للموافقة" />
                 <VBtn
                   v-if="item.status === 'pending' && canManageAll"
                   icon

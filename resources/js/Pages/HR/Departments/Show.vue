@@ -118,7 +118,7 @@ const getStatusLabel = (active: boolean) => active ? t('hr.employees.status.acti
                       class="color-swatch-md elevation-2"
                       :style="{ backgroundColor: department.color || primaryColor }"
                     />
-                    <span class="text-h6 font-family-monospace">{{ department.color || 'Default' }}</span>
+                    <span class="text-h6">{{ department.color || 'Default' }}</span>
                   </div>
                 </div>
               </VCol>

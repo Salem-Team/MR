@@ -220,6 +220,14 @@ class Salary extends Model
     {
         parent::boot();
 
+        // حصة صاحب العمل تأتي مع بند التأمينات من الحساب؛ التعديل اليدوي (بلا employer) يبقيها
+        static::saving(function ($salary) {
+            $item = collect($salary->breakdown ?? [])->firstWhere('key', 'deduction_insurance');
+            if ($salary->isDirty('breakdown') && (isset($item['employer']) || (! $item && $salary->employer_insurance > 0))) {
+                $salary->employer_insurance = $item['employer'] ?? 0;
+            }
+        });
+
         static::creating(function ($salary) {
             if (empty($salary->net_salary)) {
                 $salary->net_salary = $salary->computeNet();

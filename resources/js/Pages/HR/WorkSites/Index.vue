@@ -7,6 +7,7 @@ import { useDialog } from '@/composables/useDialog'
 import { geoFailureMessage, getAccuratePosition } from '@/utils/geolocation'
 
 defineProps<{
+  embedded?: boolean
   sites: { id: number; name: string; lat: number; lng: number; radius: number; employees_count: number; project_id: number | null; project: { name: string; code: string | null } | null }[]
   projects: { id: number; name: string; code: string | null }[]
 }>()
@@ -65,9 +66,9 @@ async function remove(row: any) {
 
 <template>
   <div class="inertia-hr-page">
-    <Head title="مواقع العمل" />
+    <Head v-if="!embedded" title="مواقع العمل" />
 
-    <div class="pa-4 pa-md-6" dir="rtl">
+    <div :class="embedded ? '' : 'pa-4 pa-md-6'" dir="rtl">
       <AppPageHeader title="مواقع العمل" icon="tabler-map-pin">
         <template #actions>
           <VBtn color="primary" prepend-icon="tabler-plus" @click="open()">

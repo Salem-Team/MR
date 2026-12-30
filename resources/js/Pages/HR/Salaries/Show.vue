@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { Head, router } from '@inertiajs/vue3'
+import AppPageHeader from '@/components/AppPageHeader.vue'
 import { usePayBank } from '@/composables/usePayBank'
 import { paymentMethodLabel } from '@/constants/paymentMethods'
 import { useCan } from '@/composables/useCan'
@@ -102,94 +103,79 @@ const totalDeductionsTotal = props.breakdown_details?._totals?.total_deductions 
   <Head :title="`راتب ${salary.user.name}`" />
 
   <div class="enterprise-dashboard" dir="rtl">
-    <!-- Hero Section -->
-    <div class="dashboard-hero mb-6">
-      <div class="hero-mesh" />
-      <div class="hero-content">
-        <div class="d-flex flex-column flex-md-row justify-space-between align-md-center gap-4">
-          <div class="greeting-zone">
-            <div class="d-flex align-center gap-3 mb-2">
-              <VAvatar size="48" class="glass-avatar">
-                <VImg v-if="salary.user.avatar_url" :src="salary.user.avatar_url" />
-                <span v-else class="text-h6 font-weight-bold">{{ salary.user.name.charAt(0) }}</span>
-              </VAvatar>
-              <div>
-                <h1 class="text-h4 font-weight-bold mb-0">
-                  راتب {{ salary.user.name }}
-                </h1>
-                <div class="d-flex align-center gap-2 mt-1">
-                  <span class="text-body-2 opacity-80">
-                    {{ getMonthName(salary.month) }} {{ salary.year }}
-                  </span>
-                  <span v-if="salary.user.employee_code" class="text-caption opacity-60 font-family-monospace">
-                    | {{ salary.user.employee_code }}
-                  </span>
-                </div>
-              </div>
-            </div>
-          </div>
-
-          <div class="quick-access">
-            <div class="d-flex flex-wrap gap-2 align-center">
-              <div class="status-badge-inline me-3">
-                <span class="pulse-dot-sm" :class="`bg-${getStatusColor(salary.status)}`" />
-                <span class="badge-text-sm" :class="`text-${getStatusColor(salary.status)}`">{{ salary.status_label }}</span>
-              </div>
-
-              <VBtn
-                v-if="salary.status === 'pending' && can('hr.salaries.approve')"
-                color="info"
-                variant="flat"
-                @click="act('approve', 'اعتماد هذا الراتب؟')"
-              >
-                <VIcon icon="tabler-check" start size="16" />
-                اعتماد
-              </VBtn>
-
-              <VBtn
-                v-if="salary.status === 'approved' && can('hr.salaries.approve')"
-                color="success"
-                variant="flat"
-                @click="pay"
-              >
-                <VIcon icon="tabler-cash" start size="16" />
-                صرف
-              </VBtn>
-
-              <VBtn
-                v-if="['pending', 'approved'].includes(salary.status) && can('hr.salaries.delete')"
-                color="error"
-                variant="flat"
-                @click="cancelDialog = true"
-              >
-                <VIcon icon="tabler-x" start size="16" />
-                إلغاء الراتب
-              </VBtn>
-
-              <VBtn
-                v-if="salary.status === 'pending'"
-                color="primary"
-                variant="flat"
-                class="enterprise-btn-primary"
-                @click="router.visit(`/hr/salaries/${salary.id}/edit`)"
-              >
-                <VIcon icon="tabler-edit" start size="16" />
-                تعديل
-              </VBtn>
-
-              <VBtn
-                variant="flat"
-                class="glass-btn-compact"
-                @click="router.visit('/hr/salaries')"
-              >
-                <VIcon icon="tabler-arrow-back-up" start size="16" />
-                رجوع
-              </VBtn>
-            </div>
-          </div>
+    <AppPageHeader
+      :title="`راتب ${salary.user.name}`"
+      icon="tabler-cash"
+    >
+      <template #title-append>
+        <VChip
+          :color="getStatusColor(salary.status)"
+          size="small"
+          variant="flat"
+        >
+          {{ salary.status_label }}
+        </VChip>
+      </template>
+      <template #meta>
+        <div class="d-flex align-center gap-2 mt-1">
+          <span class="text-body-2">
+            {{ getMonthName(salary.month) }} {{ salary.year }}
+          </span>
+          <span v-if="salary.user.employee_code" class="text-caption">
+            | {{ salary.user.employee_code }}
+          </span>
         </div>
-      </div>
-    </div>
+      </template>
+      <template #actions>
+        <VBtn
+          v-if="salary.status === 'pending' && can('hr.salaries.approve')"
+          color="info"
+          variant="flat"
+          @click="act('approve', 'اعتماد هذا الراتب؟')"
+        >
+          <VIcon icon="tabler-check" start size="16" />
+          اعتماد
+        </VBtn>
+
+        <VBtn
+          v-if="salary.status === 'approved' && can('hr.salaries.approve')"
+          color="success"
+          variant="flat"
+          @click="pay"
+        >
+          <VIcon icon="tabler-cash" start size="16" />
+          صرف
+        </VBtn>
+
+        <VBtn
+          v-if="['pending', 'approved'].includes(salary.status) && can('hr.salaries.delete')"
+          color="error"
+          variant="flat"
+          @click="cancelDialog = true"
+        >
+          <VIcon icon="tabler-x" start size="16" />
+          إلغاء الراتب
+        </VBtn>
+
+        <VBtn
+          v-if="salary.status === 'pending'"
+          color="primary"
+          variant="flat"
+          @click="router.visit(`/hr/salaries/${salary.id}/edit`)"
+        >
+          <VIcon icon="tabler-edit" start size="16" />
+          تعديل
+        </VBtn>
+
+        <VBtn
+          variant="flat"
+          @click="router.visit('/hr/salaries')"
+        >
+          <VIcon icon="tabler-arrow-back-up" start size="16" />
+          رجوع
+        </VBtn>
+      </template>
+    </AppPageHeader>
 
     <VDialog v-model="payDialog" max-width="440">
       <VCard title="صرف الراتب">
@@ -230,7 +216,7 @@ const totalDeductionsTotal = props.breakdown_details?._totals?.total_deductions 
     <!-- Stats Row -->
     <VRow class="mb-6">
       <VCol cols="12" sm="6" lg="3">
-        <VCard class="kpi-card glass-morph h-100" elevation="0">
+        <VCard class="kpi-card h-100">
           <VCardText class="pa-5">
             <div class="d-flex justify-space-between align-start mb-4">
               <div class="kpi-icon-box bg-primary-transparent">
@@ -249,7 +235,7 @@ const totalDeductionsTotal = props.breakdown_details?._totals?.total_deductions 
       </VCol>
 
       <VCol cols="12" sm="6" lg="3">
-        <VCard class="kpi-card glass-morph h-100" elevation="0">
+        <VCard class="kpi-card h-100">
           <VCardText class="pa-5">
             <div class="d-flex justify-space-between align-start mb-4">
               <div class="kpi-icon-box bg-info-transparent">
@@ -268,7 +254,7 @@ const totalDeductionsTotal = props.breakdown_details?._totals?.total_deductions 
       </VCol>
 
       <VCol cols="12" sm="6" lg="3">
-        <VCard class="kpi-card glass-morph h-100" elevation="0">
+        <VCard class="kpi-card h-100">
           <VCardText class="pa-5">
             <div class="d-flex justify-space-between align-start mb-4">
               <div class="kpi-icon-box bg-success-transparent">
@@ -287,7 +273,7 @@ const totalDeductionsTotal = props.breakdown_details?._totals?.total_deductions 
       </VCol>
 
       <VCol cols="12" sm="6" lg="3">
-        <VCard class="kpi-card glass-morph h-100" elevation="0">
+        <VCard class="kpi-card h-100">
           <VCardText class="pa-5">
             <div class="d-flex justify-space-between align-start mb-4">
               <div class="kpi-icon-box bg-error-transparent">
@@ -309,7 +295,7 @@ const totalDeductionsTotal = props.breakdown_details?._totals?.total_deductions 
     <VRow>
       <!-- Breakdown Details -->
       <VCol cols="12" lg="8">
-        <VCard class="glass-morph h-100" elevation="0">
+        <VCard class="h-100">
           <VCardItem class="pb-2">
             <VCardTitle class="text-h6 font-weight-bold d-flex align-center gap-2">
               <VIcon icon="tabler-report-money" size="20" color="primary" />
@@ -357,7 +343,7 @@ const totalDeductionsTotal = props.breakdown_details?._totals?.total_deductions 
       <VCol cols="12" lg="4">
         <div class="d-flex flex-column gap-4 h-100">
           <!-- Payment Info Card -->
-          <VCard class="glass-morph" elevation="0">
+          <VCard>
             <VCardItem class="pb-2">
               <VCardTitle class="text-h6 font-weight-bold d-flex align-center gap-2">
                 <VIcon icon="tabler-info-circle" size="20" color="warning" />
@@ -400,14 +386,14 @@ const totalDeductionsTotal = props.breakdown_details?._totals?.total_deductions 
             </VCardText>
           </VCard>
 
-          <VCard class="glass-morph" elevation="0">
+          <VCard>
             <VCardText>
               <span class="text-caption text-medium-emphasis d-block mb-1">طريقة الدفع</span>
               <p class="text-body-1 mb-0">{{ paymentMethodLabel(salary.payment_method) }}</p>
             </VCardText>
           </VCard>
 
-          <VCard class="glass-morph" elevation="0">
+          <VCard>
             <VCardText>
               <span class="text-caption text-medium-emphasis d-block mb-2">
                 مراكز التكلفة {{ cost_split.posted ? '(حسب القيد)' : cost_split.basis === 'days' ? '(متوقع باليومية)' : '(متوقع حسب الساعات المعتمدة)' }}
@@ -419,7 +405,7 @@ const totalDeductionsTotal = props.breakdown_details?._totals?.total_deductions 
             </VCardText>
           </VCard>
 
-          <VCard v-if="changes.length" class="glass-morph" elevation="0">
+          <VCard v-if="changes.length">
             <VCardText>
               <span class="text-caption text-medium-emphasis d-block mb-2">سجل تعديلات الراتب</span>
               <div v-for="log in changes" :key="log.id" class="mb-3">
@@ -431,7 +417,7 @@ const totalDeductionsTotal = props.breakdown_details?._totals?.total_deductions 
           </VCard>
 
           <!-- Notes Card -->
-          <VCard v-if="salary.notes" class="glass-morph flex-grow-1" elevation="0">
+          <VCard v-if="salary.notes" class="flex-grow-1">
             <VCardItem class="pb-2">
               <VCardTitle class="text-h6 font-weight-bold d-flex align-center gap-2">
                 <VIcon icon="tabler-notes" size="20" />
@@ -460,94 +446,8 @@ const totalDeductionsTotal = props.breakdown_details?._totals?.total_deductions 
   min-height: 100vh;
 
   // Hero Section
-  .dashboard-hero {
-    position: relative;
-    padding: 32px 40px;
-    border-radius: 20px;
-    background: var(--ds-background);
-    border: 1px solid rgba(255, 255, 255, 0.05);
-    overflow: hidden;
-    box-shadow: 0 10px 30px -10px rgba(0, 0, 0, 0.3);
-
-    .hero-mesh {
-      position: absolute;
-      top: 0;
-      left: 0;
-      width: 100%;
-      height: 100%;
-      background:
-        radial-gradient(circle at 10% 20%, rgba(var(--brand-primary-rgb), 0.15) 0%, transparent 40%),
-        radial-gradient(circle at 90% 80%, rgba(16, 185, 129, 0.1) 0%, transparent 40%);
-      opacity: 0.8;
-      pointer-events: none;
-    }
-
-    .hero-content {
-      position: relative;
-      z-index: 2;
-    }
-
-    .status-badge-inline {
-      display: inline-flex;
-      align-items: center;
-      gap: 6px;
-      padding: 4px 10px;
-      background: rgba(255, 255, 255, 0.05);
-      border-radius: 20px;
-      border: 1px solid rgba(255, 255, 255, 0.1);
-
-      .pulse-dot-sm {
-        width: 6px;
-        height: 6px;
-        border-radius: 50%;
-
-        &.bg-success { background: #10B981; box-shadow: 0 0 0 0 rgba(16, 185, 129, 0.7); animation: pulse-success 2s infinite; }
-        &.bg-warning { background: #F59E0B; box-shadow: 0 0 0 0 rgba(245, 158, 11, 0.7); animation: pulse-warning 2s infinite; }
-        &.bg-error { background: #EF4444; }
-      }
-
-      .badge-text-sm {
-        font-size: 0.75rem;
-        font-weight: 700;
-
-        &.text-success { color: #10B981; }
-        &.text-warning { color: #F59E0B; }
-        &.text-error { color: #EF4444; }
-      }
-    }
-
-    .glass-avatar {
-      border: 2px solid rgba(var(--v-theme-on-surface), 0.2);
-      background: rgba(var(--v-theme-on-surface), 0.08);
-    }
-
-    .glass-btn-compact {
-      background: rgba(255, 255, 255, 0.1);
-      color: #fff;
-      border: 1px solid rgba(255, 255, 255, 0.2);
-      backdrop-filter: blur(4px);
-      transition: all 0.2s ease;
-
-      &:hover {
-        background: rgba(255, 255, 255, 0.2);
-        transform: translateY(-1px);
-      }
-    }
-
-    .enterprise-btn-primary {
-       box-shadow: 0 4px 12px rgba(var(--brand-primary-rgb), 0.4);
-       font-weight: 700;
-    }
-  }
 
   // Cards & Glassmorphism
-  .glass-morph {
-    background: rgb(var(--v-theme-surface)) !important;
-    backdrop-filter: blur(12px);
-    border: 1px solid rgba(var(--v-theme-on-surface), 0.08) !important;
-    border-radius: 16px !important;
-    transition: transform 0.2s ease, box-shadow 0.2s ease;
-  }
 
   .kpi-card {
     &:hover {

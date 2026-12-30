@@ -5,10 +5,12 @@ namespace App\Http\Controllers\HR;
 use App\Http\Controllers\Controller;
 use App\Models\Finance\JournalEntry;
 use App\Models\SalaryAdvanceRequest;
+use App\Services\HR\PayrollCalculationService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\Rule;
 use Inertia\Inertia;
@@ -16,6 +18,8 @@ use Inertia\Response;
 
 class SalaryAdvanceRequestController extends Controller
 {
+    use \App\Http\Controllers\Concerns\BulkApproves;
+
     /**
      * Display a listing of salary advance requests
      */
@@ -171,6 +175,9 @@ class SalaryAdvanceRequestController extends Controller
         return Inertia::render('HR/SalaryAdvanceRequests/Show', [
             'request' => $salaryAdvanceRequest,
             'canApprove' => $canApprove,
+            'schedule' => $salaryAdvanceRequest->schedule(),
+            'canPostpone' => $user->hasPermission('hr.salary_advance.approve') && (int) $salaryAdvanceRequest->user_id !== (int) $user->id
+                && in_array($salaryAdvanceRequest->status, ['approved', 'disbursed'], true),
         ]);
     }
 
@@ -390,6 +397,50 @@ class SalaryAdvanceRequestController extends Controller
             ->with('success', 'تم صرف السلفة');
     }
 
+    /** ترحيل قسط شهر: لا يُخصم فيه ويمتد السداد شهراً. */
+    public function postpone(Request $request, SalaryAdvanceRequest $salaryAdvanceRequest, PayrollCalculationService $payroll): RedirectResponse
+    {
+        return $this->changePostponement($request, $salaryAdvanceRequest, $payroll, true);
+    }
+
+    public function unpostpone(Request $request, SalaryAdvanceRequest $salaryAdvanceRequest, PayrollCalculationService $payroll): RedirectResponse
+    {
+        return $this->changePostponement($request, $salaryAdvanceRequest, $payroll, false);
+    }
+
+    private function changePostponement(Request $request, SalaryAdvanceRequest $advance, PayrollCalculationService $payroll, bool $postpone): RedirectResponse
+    {
+        abort_if((int) $advance->user_id === (int) Auth::id(), 403, 'لا يمكنك ترحيل أقساط سلفتك');
+        $data = $request->validate(['month' => 'required|integer|between:1,12', 'year' => 'required|integer|between:2020,2100']);
+        [$month, $year] = [(int) $data['month'], (int) $data['year']];
+
+        $error = DB::transaction(function () use ($advance, $payroll, $postpone, $month, $year) {
+            $advance = SalaryAdvanceRequest::whereKey($advance->id)->lockForUpdate()->firstOrFail();
+            if (! in_array($advance->status, ['approved', 'disbursed'], true)) {
+                return 'لا توجد أقساط قابلة للترحيل';
+            }
+            $salary = $payroll->lockedSalary($advance->user_id, $year, $month);
+            if (in_array($salary?->status, ['approved', 'paid'], true)) {
+                return 'راتب هذا الشهر معتمد بالفعل';
+            }
+            $row = collect($advance->schedule())->first(fn ($r) => $r['month'] === $month && $r['year'] === $year);
+            if (($row['status'] ?? null) !== ($postpone ? 'due' : 'postponed')) {
+                return $postpone ? 'هذا الشهر ليس عليه قسط مستحق' : 'هذا الشهر غير مرحّل';
+            }
+            $key = ['month' => $month, 'year' => $year];
+            $postpone
+                ? $advance->postponements()->create($key + ['created_by' => Auth::id()])
+                : $advance->postponements()->where($key)->delete();
+            $payroll->recalculatePending($salary, ($postpone ? 'ترحيل' : 'إلغاء ترحيل')." قسط السلفة رقم {$advance->id}");
+
+            return null;
+        });
+
+        return $error !== null
+            ? back()->with('error', $error)
+            : back()->with('success', $postpone ? "تم ترحيل قسط {$month}/{$year}" : "تم إلغاء ترحيل {$month}/{$year}");
+    }
+
     /**
      * Process repayment
      */
@@ -467,5 +518,12 @@ class SalaryAdvanceRequestController extends Controller
             ->get();
 
         return response()->json($requests);
+    }
+
+    public function bulkApprove(Request $request): \Illuminate\Http\RedirectResponse
+    {
+        return $this->bulkApproveEach($request, SalaryAdvanceRequest::class, fn (SalaryAdvanceRequest $row) => $row->canBeApprovedByHR()
+            ? $this->approveByHR($request, $row)
+            : $this->approveByAdmin($request, $row));
     }
 }

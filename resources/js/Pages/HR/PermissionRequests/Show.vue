@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { Head, router } from '@inertiajs/vue3'
 import { computed, ref } from 'vue'
+import AppPageHeader from '@/components/AppPageHeader.vue'
 import { formatDate } from '@/utils/date'
 
 const props = defineProps<{
@@ -88,31 +89,32 @@ function downloadAttachment() {
   <Head title="تفاصيل طلب الإذن" />
 
   <div class="permission-request-show" dir="rtl">
-    <!-- Header/Back Navigation -->
-    <div class="d-flex align-center gap-4 mb-6">
-      <VBtn
-        icon="tabler-arrow-right"
-        variant="tonal"
-        color="secondary"
-        rounded="lg"
-        @click="router.visit('/hr/permission-requests')"
-      />
-      <div>
-        <h2 class="text-h4 font-weight-bold mb-0">
-          تفاصيل طلب الإذن
-        </h2>
-        <div class="d-flex align-center gap-2 text-medium-emphasis">
+    <AppPageHeader
+      title="تفاصيل طلب الإذن"
+      icon="tabler-file-check"
+    >
+      <template #meta>
+        <div class="d-flex align-center gap-2">
           <span>طلب رقم #{{ request.id }}</span>
-          <VIcon icon="tabler-circle-filled" size="4" color="disabled" />
+          <VIcon icon="tabler-circle-filled" size="4" />
           <span>{{ formatDate(request.created_at) }}</span>
         </div>
-      </div>
-    </div>
+      </template>
+      <template #actions>
+        <VBtn
+          variant="tonal"
+          prepend-icon="tabler-arrow-right"
+          @click="router.visit('/hr/permission-requests')"
+        >
+          رجوع
+        </VBtn>
+      </template>
+    </AppPageHeader>
 
     <VRow>
       <!-- Main Content -->
       <VCol cols="12" md="8">
-        <VCard class="glass-card mb-6">
+        <VCard class="mb-6">
           <VCardText>
             <div class="d-flex align-center justify-space-between mb-6">
               <h3 class="text-h5 font-weight-bold">
@@ -197,7 +199,7 @@ function downloadAttachment() {
         </VCard>
 
         <!-- Admin History / Notes -->
-        <VCard v-if="request.status !== 'pending'" class="glass-card">
+        <VCard v-if="request.status !== 'pending'">
           <VCardText>
             <h4 class="text-h6 font-weight-bold mb-4 d-flex align-center gap-2">
               <VIcon :icon="request.status === 'approved' ? 'tabler-circle-check' : 'tabler-circle-x'" :color="getStatusColor(request.status)" />
@@ -264,7 +266,7 @@ function downloadAttachment() {
 
       <!-- Sidebar Info -->
       <VCol cols="12" md="4">
-        <VCard class="glass-card mb-6">
+        <VCard class="mb-6">
           <VCardText>
             <h4 class="text-subtitle-1 font-weight-bold mb-6">
               بيانات الموظف
@@ -308,7 +310,7 @@ function downloadAttachment() {
 
     <!-- Reject Modal -->
     <VDialog v-model="isRejectModalOpen" max-width="500">
-      <VCard class="glass-card">
+      <VCard>
         <VCardTitle class="pa-6 d-flex align-center gap-2">
           <VIcon icon="tabler-circle-x" color="error" />
           <span>رفض طلب الإذن</span>
@@ -350,7 +352,7 @@ function downloadAttachment() {
 
     <!-- Approve Modal -->
     <VDialog v-model="isApproveModalOpen" max-width="500">
-      <VCard class="glass-card">
+      <VCard>
         <VCardTitle class="pa-6 d-flex align-center gap-2">
           <VIcon icon="tabler-circle-check" color="success" />
           <span>الموافقة على الطلب</span>
@@ -384,15 +386,6 @@ function downloadAttachment() {
 </template>
 
 <style scoped lang="scss">
-.glass-card {
-  background: rgba(var(--v-theme-surface), 0.7) !important;
-  backdrop-filter: blur(12px) saturate(180%) !important;
-  -webkit-backdrop-filter: blur(12px) saturate(180%) !important;
-  border: 1px solid rgba(255, 255, 255, 0.1) !important;
-  border-radius: 20px !important;
-  box-shadow: 0 8px 32px 0 rgba(0, 0, 0, 0.08) !important;
-}
-
 .bg-light-primary { background: rgba(var(--v-theme-primary), 0.08); }
 .bg-light-info { background: rgba(var(--v-theme-info), 0.08); }
 .bg-light-error { background: rgba(var(--v-theme-error), 0.08); }

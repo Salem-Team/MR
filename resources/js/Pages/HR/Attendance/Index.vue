@@ -117,8 +117,13 @@ watch([search, selectedStatus, selectedEmployee, dateFrom, dateTo], () => {
   debouncedApplyFilters({ page: 0, per_page: itemsPerPage.value })
 }, { immediate: false })
 
-const getStatusColor = (status: string) => ({ present: 'success', absent: 'error', late: 'warning', incomplete: 'info' }[status] || 'secondary')
-const getStatusLabel = (status: string) => ({ present: 'حاضر', absent: 'غائب', late: 'متأخر', incomplete: 'غير مكتمل' }[status] || 'غير محدد')
+const getStatusColor = (status: string) => ({ present: 'success', absent: 'error', late: 'warning', incomplete: 'info', on_leave: 'info' }[status] || 'secondary')
+const getStatusLabel = (status: string) => ({ present: 'حاضر', absent: 'غائب', late: 'متأخر', incomplete: 'غير مكتمل', on_leave: 'في إجازة' }[status] || 'غير محدد')
+
+function canTurnIntoLeave(item: any): boolean {
+  return item.status === 'absent' && hasPermission('hr.leaves.create')
+    && (hasPermission('hr.leaves.view_all') || item.user_id === (inertiaPage.props as any).auth?.user?.id)
+}
 
 function coordsMapUrl(lat: number | null, lng: number | null): string | null {
   if (lat == null || lng == null)
@@ -784,6 +789,9 @@ function sessionDurationSeconds(log: TodayLogItem): number | null {
                   </a>
                   <span v-else class="text-caption text-disabled">بدون موقع</span>
                   <div class="d-flex gap-1">
+                    <VBtn v-if="canTurnIntoLeave(item)" size="small" variant="tonal" color="info" @click="router.visit(`/hr/leaves/create?attendance=${item.id}`)">
+                      تحويل لإجازة
+                    </VBtn>
                     <VBtn icon size="small" variant="tonal" color="primary" @click="router.visit(`/hr/attendance/${item.id}`)">
                       <VIcon size="20" icon="tabler-eye" />
                     </VBtn>
@@ -876,6 +884,9 @@ function sessionDurationSeconds(log: TodayLogItem): number | null {
             </template>
             <template #item.actions="{ item }">
               <div class="actions-cell">
+                <VBtn v-if="canTurnIntoLeave(item)" size="small" variant="tonal" color="info" @click="router.visit(`/hr/leaves/create?attendance=${item.id}`)">
+                  تحويل لإجازة
+                </VBtn>
                 <VTooltip text="عرض" location="top">
                   <template #activator="{ props: tipProps }">
                     <VBtn v-bind="tipProps" icon size="small" variant="text" @click="router.visit(`/hr/attendance/${item.id}`)">

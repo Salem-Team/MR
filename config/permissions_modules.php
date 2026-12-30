@@ -90,6 +90,7 @@ return [
         'export' => ['Export Branches', 'تصدير الفروع'],
     ],
     'hr' => [
+        'settings.manage' => ['Manage HR Settings', 'إدارة إعدادات الموارد البشرية'],
         'recruitment.view' => ['View Recruitment', 'عرض التوظيف'],
         'overtime.view' => ['View Overtime', 'عرض الساعات الإضافية'],
         'overtime.approve' => ['Generate and Approve Overtime', 'تجميع واعتماد الساعات الإضافية'],

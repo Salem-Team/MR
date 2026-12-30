@@ -402,7 +402,7 @@ class HrTwoStageApprovalTest extends FinanceAuditTestCase
         $role = Role::where('slug', $this->employee->roles()->value('slug'))->firstOrFail();
         $role->permissions()->attach(Permission::whereIn('slug', ['hr.employees.view', 'hr.employees.edit'])->pluck('id'));
         $this->employee->clearPermissionSlugsCache();
-        $data = ['name' => $this->employee->name, 'email' => $this->employee->email, 'role' => $role->slug, 'status' => 'active'];
+        $data = ['name' => $this->employee->name, 'email' => $this->employee->email, 'role' => $role->slug, 'status' => 'active', 'phone' => '01000000000', 'date_of_birth' => '1990-01-01', 'experience_years' => 3, 'marital_status' => 'single', 'gender' => 'male'];
 
         foreach ([null, $this->hr->id] as $managerId) {
             $this->actingAs($this->employee)->put("/hr/employees/{$this->employee->id}", $data + ['manager_id' => $managerId])

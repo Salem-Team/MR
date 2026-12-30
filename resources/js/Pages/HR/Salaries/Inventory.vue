@@ -637,7 +637,7 @@ function deltaClass(n: number) {
             </template>
 
             <template #item.employee_code="{ item }: { item: any }">
-              <span class="text-body-2 font-family-monospace text-medium-emphasis">
+              <span class="text-body-2 text-medium-emphasis">
                 {{ item.user?.employee_code || '-' }}
               </span>
             </template>

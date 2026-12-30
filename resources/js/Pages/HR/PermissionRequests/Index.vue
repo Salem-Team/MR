@@ -1,7 +1,10 @@
 <script setup lang="ts">
-import CrmPagination from '@/components/crm/CrmPagination.vue'
 import { computed, ref, watch } from 'vue'
 import { Head, router } from '@inertiajs/vue3'
+import AppPageHeader from '@/components/AppPageHeader.vue'
+import CrmPagination from '@/components/crm/CrmPagination.vue'
+import BulkApproveBar from '@/components/BulkApproveBar.vue'
+import { useCan } from '@/composables/useCan'
 import { formatDate } from '@/utils/date'
 
 const props = defineProps<{
@@ -277,31 +280,34 @@ const statsCards = computed(() => [
     trend: 'طلبات غير مقبولة',
   },
 ])
+
+const { can } = useCan()
+const selected = ref<number[]>([])
+const approvableIds = computed<number[]>(() => can('hr.permission_requests.approve')
+  ? requestsList.value.filter((r: any) => r.status === 'pending').map((r: any) => r.id)
+  : [])
 </script>
 
 <template>
   <Head title="طلبات الأذونات" />
 
   <div class="permission-requests-container" dir="rtl">
-    <!-- Header -->
-    <div class="d-flex align-center justify-space-between mb-8">
-      <div>
-        <h1 class="text-h3 font-weight-bold mb-1 gradient-text">
-          طلبات الأذونات
-        </h1>
-        <p class="text-subtitle-1 text-medium-emphasis">
-          إدارة وتتبع طلبات التصاريح والأذونات الخاصة بالموظفين
-        </p>
-      </div>
-      <VBtn
-        prepend-icon="tabler-plus"
-        size="large"
-        class="glass-button elevated"
-        @click="router.visit('/hr/permission-requests/create')"
-      >
-        تقديم طلب جديد
-      </VBtn>
-    </div>
+    <AppPageHeader
+      title="طلبات الأذونات"
+      icon="tabler-file-check"
+    >
+      <template #meta>
+        <p>إدارة وتتبع طلبات التصاريح والأذونات الخاصة بالموظفين</p>
+      </template>
+      <template #actions>
+        <VBtn
+          prepend-icon="tabler-plus"
+          @click="router.visit('/hr/permission-requests/create')"
+        >
+          تقديم طلب جديد
+        </VBtn>
+      </template>
+    </AppPageHeader>
 
     <!-- Stats Section -->
     <VRow class="mb-8">
@@ -312,7 +318,7 @@ const statsCards = computed(() => [
         sm="6"
         lg="3"
       >
-        <VCard class="stats-card glass-card h-100 overflow-visible">
+        <VCard class="stats-card h-100 overflow-visible">
           <VCardText class="d-flex align-center gap-4">
             <div :class="`icon-box bg-light-${card.color} text-${card.color}`">
               <VIcon :icon="card.icon" size="28" />
@@ -332,7 +338,7 @@ const statsCards = computed(() => [
     </VRow>
 
     <!-- Filters Section -->
-    <VCard class="filters-card glass-card mb-8">
+    <VCard class="filters-card mb-8">
       <VCardText>
         <div class="d-flex align-center gap-2 mb-4">
           <VIcon icon="tabler-filter" color="primary" />
@@ -397,7 +403,8 @@ const statsCards = computed(() => [
     </VCard>
 
     <!-- Content Card -->
-    <VCard class="table-card glass-card overflow-hidden">
+    <VCard class="table-card overflow-hidden">
+      <BulkApproveBar v-model="selected" :ids="approvableIds" url="/hr/permission-requests/bulk-approve" param="request_ids" />
       <div class="permreq-mobile-records pa-3">
         <template v-if="requestsList.length">
           <VCard
@@ -405,7 +412,6 @@ const statsCards = computed(() => [
             :key="item.id"
             variant="outlined"
             class="permreq-mobile-card mb-3"
-            elevation="0"
           >
             <VCardText class="pa-3">
               <div class="d-flex align-center justify-space-between gap-2 mb-2">
@@ -465,6 +471,7 @@ const statsCards = computed(() => [
                   عرض
                 </VBtn>
                 <template v-if="item.status === 'pending' && canManageAll">
+                  <VCheckbox v-if="approvableIds.includes(item.id)" v-model="selected" :value="item.id" class="flex-grow-0" density="compact" hide-details aria-label="تحديد للموافقة" />
                   <VBtn size="small" variant="tonal" color="success" @click="openApproveModal(item.id)">
                     <VIcon icon="tabler-check" start size="18" />
                     موافقة
@@ -630,6 +637,7 @@ const statsCards = computed(() => [
           <!-- Actions -->
           <template #item.actions="{ item }">
             <div class="d-flex justify-end gap-1">
+              <VCheckbox v-if="approvableIds.includes(item.id)" v-model="selected" :value="item.id" class="flex-grow-0" density="compact" hide-details aria-label="تحديد للموافقة" />
               <VTooltip text="عرض التفاصيل" location="top">
                 <template #activator="{ props }">
                   <VBtn
@@ -713,7 +721,7 @@ const statsCards = computed(() => [
 
     <!-- Reject Modal -->
     <VDialog v-model="isRejectModalOpen" max-width="500">
-      <VCard class="glass-card">
+      <VCard>
         <VCardTitle class="pa-6 d-flex align-center gap-2">
           <VIcon icon="tabler-circle-x" color="error" />
           <span>رفض طلب الإذن #{{ currentRequestId }}</span>
@@ -755,7 +763,7 @@ const statsCards = computed(() => [
 
     <!-- Approve Modal -->
     <VDialog v-model="isApproveModalOpen" max-width="500">
-      <VCard class="glass-card">
+      <VCard>
         <VCardTitle class="pa-6 d-flex align-center gap-2">
           <VIcon icon="tabler-circle-check" color="success" />
           <span>الموافقة على الطلب #{{ currentRequestId }}</span>
@@ -792,23 +800,6 @@ const statsCards = computed(() => [
 .permission-requests-container {
   padding: 1.5rem;
   background: transparent;
-}
-
-.gradient-text {
-  background: linear-gradient(135deg, var(--brand-secondary) 0%, var(--brand-primary) 100%);
-  -webkit-background-clip: text;
-  -webkit-text-fill-color: transparent;
-  display: inline-block;
-}
-
-.glass-card {
-  background: rgba(var(--v-theme-surface), 0.7) !important;
-  backdrop-filter: blur(12px) saturate(180%) !important;
-  -webkit-backdrop-filter: blur(12px) saturate(180%) !important;
-  border: 1px solid rgba(255, 255, 255, 0.1) !important;
-  border-radius: 16px !important;
-  box-shadow: 0 8px 32px 0 rgba(0, 0, 0, 0.08) !important;
-  transition: transform 0.3s ease, box-shadow 0.3s ease;
 }
 
 .stats-card {

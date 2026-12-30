@@ -95,7 +95,7 @@ class AttendancePayTypeTest extends FinanceAuditTestCase
     public function test_only_salary_editors_set_pay_type_and_rate_is_required(): void
     {
         $user = $this->worker('monthly', 8000);
-        $payload = ['name' => $user->name, 'email' => $user->email, 'role' => 'employee', 'status' => 'active'];
+        $payload = ['name' => $user->name, 'email' => $user->email, 'role' => 'employee', 'status' => 'active', 'phone' => '01000000000', 'date_of_birth' => '1990-01-01', 'experience_years' => 3, 'marital_status' => 'single', 'gender' => 'male'];
         $url = "/hr/employees/{$user->id}";
 
         $this->put($url, $payload + ['pay_type' => 'weekly'])->assertSessionHasErrors('pay_type');

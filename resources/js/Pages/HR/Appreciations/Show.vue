@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { Head, Link } from '@inertiajs/vue3'
+import AppPageHeader from '@/components/AppPageHeader.vue'
 
 const props = defineProps<{
   appreciation: {
@@ -22,19 +23,19 @@ const props = defineProps<{
 <template>
   <Head :title="(appreciation?.award_name as string) || 'تفاصيل التقدير'" />
   <div class="show-page" dir="rtl">
-    <div class="d-flex flex-column flex-sm-row align-start align-sm-center justify-space-between mb-5 gap-2">
-      <h1 class="text-h5 text-sm-h4 font-weight-bold mb-0">
-        شهادة التقدير
-      </h1>
-      <div class="d-flex flex-wrap gap-2 w-100 w-sm-auto">
-        <VBtn variant="tonal" :href="`/hr/appreciations/${appreciation?.id}/edit`" class="flex-grow-1 flex-sm-grow-0">
+    <AppPageHeader
+      title="شهادة التقدير"
+      icon="tabler-certificate"
+    >
+      <template #actions>
+        <VBtn variant="tonal" :href="`/hr/appreciations/${appreciation?.id}/edit`">
           تعديل
         </VBtn>
-        <VBtn variant="outlined" href="/hr/appreciations" class="flex-grow-1 flex-sm-grow-0">
+        <VBtn variant="outlined" href="/hr/appreciations">
           العودة للقائمة
         </VBtn>
-      </div>
-    </div>
+      </template>
+    </AppPageHeader>
 
     <VCard class="certificate-card mb-4">
       <VCardText class="pa-4 pa-sm-6">

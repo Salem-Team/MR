@@ -4,6 +4,7 @@ namespace App\Services\HR;
 
 use App\Models\Attendance;
 use App\Models\Leave;
+use App\Models\MedicalInsurancePlan;
 use App\Models\ModuleSetting;
 use App\Models\OvertimeRequest;
 use App\Models\PayrollSchema;
@@ -26,6 +27,7 @@ class PayrollCalculationService
         'deduction_misconduct' => ['label' => 'خصم سوء سلوك', 'type' => 'deduction'],
         'deduction_absence' => ['label' => 'خصم غياب', 'type' => 'deduction'],
         'deduction_other' => ['label' => 'خصومات أخرى', 'type' => 'deduction'],
+        'deduction_insurance' => ['label' => 'التأمينات (حصة الموظف)', 'type' => 'deduction'],
         'adjustment_addition' => ['label' => 'إضافات معتمدة', 'type' => 'income'],
         'deduction_adjustment' => ['label' => 'خصومات معتمدة', 'type' => 'deduction'],
     ];
@@ -242,6 +244,10 @@ class PayrollCalculationService
 
         $totalIncome = $baseSalary + $bonuses + $transportAllowance + $overtime + $incentiveSum + $adjustmentAddition;
         $totalDeductions = $deductionLate + $deductionAdvance + $deductionLeave + $deductionMisconduct + $deductionAbsence + $deductionOther + $adjustmentDeduction;
+        $insurance = $this->insuranceShares($user, $lastDay);
+        // لا يزيد خصم الموظف على ما تبقى من دخله، وإلا اختل قيد الراتب
+        $deductionInsurance = round(min($insurance['employee'], max(0, $totalIncome - $totalDeductions)), 2);
+        $totalDeductions += $deductionInsurance;
         $netSalary = max(0, $totalIncome - $totalDeductions);
 
         // Store only items not already on salary model (base_salary, bonuses, overtime, deductions)
@@ -253,9 +259,10 @@ class PayrollCalculationService
             'deduction_misconduct' => $deductionMisconduct,
             'deduction_absence' => $deductionAbsence,
             'deduction_other' => $deductionOther,
+            'deduction_insurance' => $deductionInsurance,
             'adjustment_addition' => $adjustmentAddition,
             'deduction_adjustment' => $adjustmentDeduction,
-        ]);
+        ], $insurance['employer']);
         $breakdownArray = array_merge($breakdownArray, $this->incentiveBreakdownEntries($config['incentive_items'] ?? []));
 
         $fullDetails = $this->buildFullBreakdownDetails([
@@ -269,6 +276,7 @@ class PayrollCalculationService
             'deduction_misconduct' => $deductionMisconduct,
             'deduction_absence' => $deductionAbsence,
             'deduction_other' => $deductionOther,
+            'deduction_insurance' => $deductionInsurance,
             'adjustment_addition' => $adjustmentAddition,
             'deduction_adjustment' => $adjustmentDeduction,
         ], $netSalary);
@@ -285,6 +293,7 @@ class PayrollCalculationService
             'deduction_misconduct' => $deductionMisconduct,
             'deduction_absence' => $deductionAbsence,
             'deduction_other' => $deductionOther,
+            'deduction_insurance' => $deductionInsurance,
             'adjustment_addition' => $adjustmentAddition,
             'deduction_adjustment' => $adjustmentDeduction,
             'total_income' => $totalIncome,
@@ -325,7 +334,7 @@ class PayrollCalculationService
     protected function manualDeductions(Salary $salary): float
     {
         $computed = [];
-        foreach (['deduction_late', 'deduction_advance', 'deduction_leave', 'deduction_misconduct', 'deduction_absence', 'deduction_adjustment'] as $key) {
+        foreach (['deduction_late', 'deduction_advance', 'deduction_leave', 'deduction_misconduct', 'deduction_absence', 'deduction_insurance', 'deduction_adjustment'] as $key) {
             // الفورم يحفظ الاسم العربي مكان المفتاح
             array_push($computed, $key, self::BREAKDOWN_KEYS[$key]['label']);
         }
@@ -333,6 +342,33 @@ class PayrollCalculationService
         $lumpSum = max(0, (float) $salary->deductions - (float) $items->sum('value'));
 
         return round($lumpSum + (float) $items->whereNotIn('key', $computed)->sum('value'), 2);
+    }
+
+    /**
+     * حصتا التأمين الاجتماعي والطبي للشهر المنتهي في $monthEnd (صفر لغير المؤمَّن عليه).
+     *
+     * @return array{social_employee: float, social_employer: float, medical_employee: float, medical_employer: float, employee: float, employer: float}
+     */
+    public function insuranceShares(User $user, Carbon $monthEnd): array
+    {
+        $started = fn ($date) => ! $date || Carbon::parse($date)->lte($monthEnd);
+        $shares = ['social_employee' => 0.0, 'social_employer' => 0.0, 'medical_employee' => 0.0, 'medical_employer' => 0.0];
+
+        if ($user->social_insured && $started($user->social_insurance_start_date)) {
+            $wage = (float) $user->social_insurable_wage;
+            $shares['social_employee'] = round($wage * (float) ModuleSetting::get('hr.insurance_employee_rate') / 100, 2);
+            $shares['social_employer'] = round($wage * (float) ModuleSetting::get('hr.insurance_employer_rate') / 100, 2);
+        }
+        if ($user->medical_insured && $started($user->medical_insurance_start_date)
+            && $plan = MedicalInsurancePlan::withoutGlobalScopes()->find($user->medical_plan_id)) {
+            $shares['medical_employee'] = round($plan->employee_share, 2);
+            $shares['medical_employer'] = round(max(0, $plan->monthly_cost - $plan->employee_share), 2);
+        }
+
+        return $shares + [
+            'employee' => round($shares['social_employee'] + $shares['medical_employee'], 2),
+            'employer' => round($shares['social_employer'] + $shares['medical_employer'], 2),
+        ];
     }
 
     /**
@@ -436,6 +472,7 @@ class PayrollCalculationService
         $advances = SalaryAdvanceRequest::where('user_id', $userId)
             ->where('status', 'disbursed') // المعتمدة غير المصروفة لا تُخصم
             ->where('remaining_balance', '>', 0)
+            ->dueIn($year, $month)
             ->get();
 
         $total = 0;
@@ -538,7 +575,7 @@ class PayrollCalculationService
         return round($absentDays * $baseSalary * $ratio, 2);
     }
 
-    protected function buildBreakdownArray(array $values): array
+    protected function buildBreakdownArray(array $values, float $employerShare = 0): array
     {
         $out = [];
         foreach ($values as $key => $value) {
@@ -547,7 +584,7 @@ class PayrollCalculationService
                 continue;
             }
             $v = (float) $value;
-            if ($v == 0 && in_array($key, ['deduction_absence', 'deduction_other', 'adjustment_addition', 'deduction_adjustment'], true)) {
+            if ($v == 0 && ! ($key === 'deduction_insurance' && $employerShare > 0) && in_array($key, ['deduction_absence', 'deduction_other', 'deduction_insurance', 'adjustment_addition', 'deduction_adjustment'], true)) {
                 continue;
             }
             $out[] = [
@@ -555,7 +592,7 @@ class PayrollCalculationService
                 'label' => $info['label'],
                 'value' => $v,
                 'type' => $info['type'],
-            ];
+            ] + ($key === 'deduction_insurance' ? ['employer' => $employerShare] : []);
         }
 
         return $out;
@@ -569,7 +606,7 @@ class PayrollCalculationService
         $details = [];
         foreach ($values as $key => $value) {
             $info = self::BREAKDOWN_KEYS[$key] ?? null;
-            if (! $info || ((float) $value == 0 && in_array($key, ['deduction_absence', 'deduction_other', 'adjustment_addition', 'deduction_adjustment'], true))) {
+            if (! $info || ((float) $value == 0 && in_array($key, ['deduction_absence', 'deduction_other', 'deduction_insurance', 'adjustment_addition', 'deduction_adjustment'], true))) {
                 continue;
             }
             $details[$key] = [
@@ -602,6 +639,7 @@ class PayrollCalculationService
             'deduction_misconduct' => 0,
             'deduction_absence' => 0,
             'deduction_other' => 0,
+            'deduction_insurance' => 0,
             'adjustment_addition' => 0,
             'deduction_adjustment' => 0,
             'total_income' => 0,
@@ -620,6 +658,28 @@ class PayrollCalculationService
         return $requests->isEmpty() ? null : round((float) $requests->where('status', 'approved')->sum('amount'), 2);
     }
 
+    /** راتب الشهر مقفولاً للتعديل؛ يُستدعى داخل transaction. */
+    public function lockedSalary(int $userId, int $year, int $month): ?Salary
+    {
+        return Salary::where('user_id', $userId)->where('year', $year)->where('month', $month)->lockForUpdate()->first();
+    }
+
+    /** يعيد حساب راتب معلق بعد تغيير في السلف أو الإضافات والخصومات. غير المعلق لا يُمس. */
+    public function recalculatePending(?Salary $salary, string $reason): void
+    {
+        if ($salary?->status !== 'pending') {
+            return;
+        }
+        // خصم السلوك المحفوظ قد يكون مُدخلاً يدوياً فلا يُستبدل بالافتراضي
+        $before = (float) $salary->net_salary;
+        $misconduct = collect($salary->breakdown ?? [])->firstWhere('key', 'deduction_misconduct')['value'] ?? null;
+        $this->applyToSalary($salary, $this->calculateForUser(
+            $salary->user_id, $salary->year, $salary->month, overrideMisconduct: $misconduct === null ? null : (float) $misconduct,
+        ));
+        $salary->save();
+        \App\Services\AuditService::log(Salary::class, $salary->id, 'updated', ['net_salary' => $before], ['net_salary' => (float) $salary->net_salary], $reason);
+    }
+
     /**
      * Apply calculated breakdown to a Salary model (persist breakdown and sync base_salary, bonuses, overtime, deductions, net_salary).
      */
@@ -629,7 +689,7 @@ class PayrollCalculationService
         $salary->bonuses = $calculated['bonuses'];
         $salary->overtime = $calculated['overtime'];
         $totalDeductions = $calculated['deduction_late'] + $calculated['deduction_advance']
-            + $calculated['deduction_leave'] + $calculated['deduction_misconduct'] + $calculated['deduction_absence'] + $calculated['deduction_other'] + $calculated['deduction_adjustment'];
+            + $calculated['deduction_leave'] + $calculated['deduction_misconduct'] + $calculated['deduction_absence'] + $calculated['deduction_other'] + $calculated['deduction_adjustment'] + ($calculated['deduction_insurance'] ?? 0);
         $salary->deductions = $totalDeductions;
         $salary->breakdown = $calculated['breakdown'];
         $salary->net_salary = $calculated['net_salary'];

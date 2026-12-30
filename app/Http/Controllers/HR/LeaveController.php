@@ -5,6 +5,7 @@ namespace App\Http\Controllers\HR;
 use App\Http\Controllers\Controller;
 use App\Http\Resources\LeaveResource;
 use App\Http\Traits\AuthorizesCrud;
+use App\Models\Attendance;
 use App\Models\Leave;
 use App\Models\LeaveBalance;
 use App\Models\LeaveType;
@@ -23,7 +24,11 @@ use Inertia\Response as InertiaResponse;
 
 class LeaveController extends Controller
 {
+    use \App\Http\Controllers\Concerns\BulkApproves;
+
     use AuthorizesCrud;
+
+    private const PROOF_REQUIRED = 'يجب إرفاق إثبات مرضي (روشتة أو تقرير طبي) مع هذا النوع من الإجازات';
 
     /**
      * Display a listing of leaves
@@ -155,10 +160,12 @@ class LeaveController extends Controller
     /**
      * Show the form for creating a new leave request
      */
-    public function create(): InertiaResponse
+    public function create(Request $request): InertiaResponse
     {
         $this->authorize('hr.leaves.create');
-        $user = Auth::user();
+        // القادم من صف غياب: الموظف واليوم من سجل الحضور نفسه
+        $absence = $request->filled('attendance') ? Attendance::findOrFail($request->integer('attendance')) : null;
+        $user = $this->requester($absence?->user_id);
         $year = (int) now()->year;
 
         $leaveBalance = LeaveBalance::query()
@@ -172,9 +179,11 @@ class LeaveController extends Controller
             ->where('is_active', true)
             ->orderBy('name_ar')
             ->orderBy('name')
-            ->get(['id', 'name', 'name_ar', 'is_paid', 'color']);
+            ->get(['id', 'name', 'name_ar', 'is_paid', 'color', 'requires_attachment']);
 
         return Inertia::render('HR/Leaves/Create', [
+            'employee' => $user->id === Auth::id() ? null : $user->only('id', 'name'),
+            'date' => $absence?->date->toDateString(),
             'leaveTypes' => $leaveTypes,
             'leaveBalance' => $leaveBalance,
         ]);
@@ -191,11 +200,16 @@ class LeaveController extends Controller
             'leave_type_id' => 'required|exists:leave_types,id',
             'start_date' => 'required|date',
             'end_date' => 'required|date|after_or_equal:start_date',
-            'reason' => 'required|string|max:1000',
+            'user_id' => 'nullable|integer',
+            'reason' => 'nullable|string|max:1000',
             'attachment' => 'nullable|file|mimes:pdf,doc,docx,jpg,jpeg,png|max:5120', // 5MB max
         ]);
 
+        $userId = $this->requester($request->integer('user_id') ?: null)->id;
         $leaveType = LeaveType::findOrFail($request->leave_type_id);
+        if ($leaveType->requires_attachment && ! $request->hasFile('attachment')) {
+            return back()->withErrors(['attachment' => self::PROOF_REQUIRED])->withInput();
+        }
         $startDate = Carbon::parse($request->start_date);
         $endDate = Carbon::parse($request->end_date);
 
@@ -204,7 +218,7 @@ class LeaveController extends Controller
 
         // Create leave instance for validation
         $leave = new Leave([
-            'user_id' => Auth::id(),
+            'user_id' => $userId,
             'leave_type_id' => $request->leave_type_id,
             'start_date' => $startDate,
             'end_date' => $endDate,
@@ -240,7 +254,7 @@ class LeaveController extends Controller
 
         // Create the leave request
         $leave = Leave::create([
-            'user_id' => Auth::id(),
+            'user_id' => $userId,
             'leave_type_id' => $request->leave_type_id,
             'start_date' => $startDate,
             'end_date' => $endDate,
@@ -313,7 +327,7 @@ class LeaveController extends Controller
             ->where('is_active', true)
             ->orderBy('name_ar')
             ->orderBy('name')
-            ->get(['id', 'name', 'name_ar', 'is_paid', 'color']);
+            ->get(['id', 'name', 'name_ar', 'is_paid', 'color', 'requires_attachment']);
 
         return Inertia::render('HR/Leaves/Edit', [
             'leave' => ['start_date' => $leave->start_date->toDateString(), 'end_date' => $leave->end_date->toDateString()] + $leave->toArray(),
@@ -345,11 +359,16 @@ class LeaveController extends Controller
             'leave_type_id' => 'sometimes|exists:leave_types,id',
             'start_date' => 'sometimes|date',
             'end_date' => 'sometimes|date|after_or_equal:start_date',
-            'reason' => 'sometimes|string|max:1000',
+            'reason' => 'sometimes|nullable|string|max:1000',
             'attachment' => 'nullable|file|mimes:pdf,doc,docx,jpg,jpeg,png|max:5120',
         ]);
 
         $updateData = $request->only(['leave_type_id', 'start_date', 'end_date', 'reason']);
+
+        if (! $request->hasFile('attachment') && ! $leave->attachment
+            && LeaveType::findOrFail($updateData['leave_type_id'] ?? $leave->leave_type_id)->requires_attachment) {
+            return back()->withErrors(['attachment' => self::PROOF_REQUIRED])->withInput();
+        }
 
         $changesPeriod = (int) ($updateData['leave_type_id'] ?? $leave->leave_type_id) !== (int) $leave->leave_type_id
             || Carbon::parse($updateData['start_date'] ?? $leave->start_date)->toDateString() !== $leave->start_date->toDateString()
@@ -453,6 +472,18 @@ class LeaveController extends Controller
         }
 
         return back()->with('success', 'تم رفض الطلب');
+    }
+
+    /** صاحب الطلب: الموظف نفسه، أو غيره لمن يرى إجازات الجميع. */
+    private function requester(?int $userId): User
+    {
+        $user = Auth::user();
+        if (! $userId || $userId === (int) $user->id) {
+            return $user;
+        }
+        abort_unless($user->hasPermission('hr.leaves.view_all') || $user->isSuperAdmin(), 403);
+
+        return User::findOrFail($userId);
     }
 
     private function managesRequester(Leave $leave): bool
@@ -827,5 +858,12 @@ class LeaveController extends Controller
         }
 
         return Storage::disk('public')->download($leave->attachment);
+    }
+
+    public function bulkApprove(Request $request): \Illuminate\Http\RedirectResponse
+    {
+        return $this->bulkApproveEach($request, Leave::class, fn (Leave $leave) => $leave->canManagerAct(Auth::user())
+            ? $this->managerApprove($leave)
+            : $this->approve($request, $leave));
     }
 }

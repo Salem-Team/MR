@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 import { Head, router } from '@inertiajs/vue3'
+import AppPageHeader from '@/components/AppPageHeader.vue'
 
 const props = defineProps<{
   appreciations: { data: any[] }
@@ -28,9 +29,10 @@ const awardTypeOptions = computed(() => [
 <template>
   <Head title="لوحة التقدير" />
   <div class="board-page" dir="rtl">
-    <h1 class="text-h4 font-weight-bold mb-4">
-      لوحة الحوافز والتقدير
-    </h1>
+    <AppPageHeader
+      title="لوحة الحوافز والتقدير"
+      icon="tabler-award"
+    />
     <div class="d-flex flex-wrap gap-4 mb-6">
       <VSelect v-model="selectedType" :items="awardTypeOptions" label="نوع التقدير" density="comfortable" hide-details class="input-cap-200" />
       <VTextField v-model="selectedYear" type="number" label="السنة" density="comfortable" hide-details class="input-cap-120" />

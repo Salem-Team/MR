@@ -445,7 +445,7 @@ class ContractingAndTreasuryTest extends TestCase
         $this->movement($f, 'drawdown', 600)->assertSessionHasNoErrors();
         $this->movement($f, 'fee', 20)->assertSessionHasNoErrors();
         $this->movement($f, 'repayment', 300, ['scheduled' => true, 'installments' => 2, 'due_date' => now()->startOfYear()->toDateString()])->assertSessionHasNoErrors();
-        $this->assertSame([580.0, -600.0, 20.0], $this->balances('1110', '2500', '5800'));
+        $this->assertSame([580.0, -600.0, 20.0], $this->balances('1110', '2500', '5801')); // 5800 لحصة التأمينات، فالعمولات تأخذ التالي
 
         $installment = BankInstrumentMovement::whereNull('posted_on')->first();
         $post = route('finance.bank-instruments.movements.post', $installment);

@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { Head, router } from '@inertiajs/vue3'
 import { computed, ref } from 'vue'
+import AppPageHeader from '@/components/AppPageHeader.vue'
 import { formatDate, formatDateTime } from '@/utils/date'
 import { useDialog } from '@/composables/useDialog'
 
@@ -127,17 +128,21 @@ function cancelLeave() {
   <Head :title="`تفاصيل طلب إجازة - ${leave.user?.name || ''}`" />
 
   <div class="show-page-wrapper" dir="rtl">
-    <!-- Breadcrumbs/Back -->
-    <div class="mb-6">
-      <VBtn
-        variant="text"
-        color="secondary"
-        prepend-icon="tabler-arrow-left"
-        @click="router.visit('/hr/leaves')"
-      >
-        العودة للقائمة
-      </VBtn>
-    </div>
+    <AppPageHeader
+      title="تفاصيل طلب الإجازة"
+      icon="tabler-calendar"
+    >
+      <template #actions>
+        <VBtn
+          variant="text"
+          color="secondary"
+          prepend-icon="tabler-arrow-left"
+          @click="router.visit('/hr/leaves')"
+        >
+          العودة للقائمة
+        </VBtn>
+      </template>
+    </AppPageHeader>
 
     <VRow>
       <!-- Main Details -->
@@ -158,7 +163,7 @@ function cancelLeave() {
           </VBtn>
         </VAlert>
 
-        <VCard class="premium-card mb-6" elevation="0">
+        <VCard class="mb-6">
           <VCardTitle class="px-6 pt-6 d-flex justify-space-between align-center">
             <div class="d-flex align-center gap-3">
               <VAvatar size="48" color="primary" variant="tonal">
@@ -267,7 +272,7 @@ function cancelLeave() {
         </VCard>
 
         <!-- Approval Details Card -->
-        <VCard v-if="leave.status !== 'pending' && leave.status !== 'cancelled'" class="premium-card mb-6" elevation="0" border>
+        <VCard v-if="leave.status !== 'pending' && leave.status !== 'cancelled'" class="mb-6" border>
           <VCardText class="px-6 py-4">
             <h6 class="text-h6 mb-4">
               تفاصيل القرار
@@ -320,7 +325,7 @@ function cancelLeave() {
 
       <!-- Sidebar Actions -->
       <VCol cols="12" md="4">
-        <VCard class="premium-card" elevation="0">
+        <VCard>
           <VCardTitle class="px-6 pt-6">
             الإجراءات
           </VCardTitle>
@@ -399,7 +404,7 @@ function cancelLeave() {
 
     <!-- Reject Modal -->
     <VDialog v-model="isRejectModalOpen" max-width="500">
-      <VCard class="premium-card">
+      <VCard>
         <VCardTitle class="pa-6 d-flex align-center gap-2">
           <VIcon icon="tabler-circle-x" color="error" />
           <span>رفض طلب الإجازة</span>
@@ -441,7 +446,7 @@ function cancelLeave() {
 
     <!-- Approve Modal -->
     <VDialog v-model="isApproveModalOpen" max-width="500">
-      <VCard class="premium-card">
+      <VCard>
         <VCardTitle class="pa-6 d-flex align-center gap-2">
           <VIcon icon="tabler-circle-check" color="success" />
           <span>الموافقة على الطلب</span>
@@ -475,11 +480,6 @@ function cancelLeave() {
 </template>
 
 <style lang="scss" scoped>
-.premium-card {
-  border-radius: 16px;
-  box-shadow: 0 4px 18px -4px rgba(var(--v-theme-on-surface), 0.05) !important;
-}
-
 .bg-error-subtle {
     background-color: rgba(var(--v-theme-error), 0.1);
 }

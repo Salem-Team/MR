@@ -3,6 +3,7 @@ import { Head, router, useForm } from '@inertiajs/vue3'
 
 import { computed, ref, watch } from 'vue'
 import axios from 'axios'
+import AppPageHeader from '@/components/AppPageHeader.vue'
 import type { PayType } from '@/utils/payType'
 import { payUnit } from '@/utils/payType'
 import FormFeedbackSummary from '@/components/FormFeedbackSummary.vue'
@@ -157,11 +158,14 @@ function submit() {
 <template>
   <Head title="إضافة راتب جديد" />
 
+  <AppPageHeader
+    title="إضافة راتب جديد"
+    icon="tabler-cash"
+  />
+
   <VRow>
     <VCol cols="12">
       <VCard>
-        <VCardTitle>إضافة راتب جديد</VCardTitle>
-        <VDivider />
         <VCardText>
           <VForm @submit.prevent="submit">
             <FormFeedbackSummary :inertia-form="form" />

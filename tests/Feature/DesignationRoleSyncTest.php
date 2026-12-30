@@ -44,7 +44,7 @@ class DesignationRoleSyncTest extends TestCase
     {
         return $extra + [
             'name' => 'New Hire', 'email' => 'hire@example.test', 'password' => 'password123',
-            'role' => 'employee', 'status' => 'active',
+            'role' => 'employee', 'status' => 'active', 'phone' => '01000000000', 'date_of_birth' => '1990-01-01', 'experience_years' => 3, 'marital_status' => 'single', 'gender' => 'male',
         ];
     }
 

@@ -2,10 +2,11 @@
 import { computed, ref, watch } from 'vue'
 import { Head, Link, router, useForm } from '@inertiajs/vue3'
 import { useDebounceFn } from '@vueuse/core'
+import { APPLICANT_STATUSES, statusOptions } from './status'
 import CrmPagination from '@/components/crm/CrmPagination.vue'
 import DsEmptyState from '@/components/ds/DsEmptyState.vue'
 import FormFeedbackSummary from '@/components/FormFeedbackSummary.vue'
-import { APPLICANT_STATUSES, statusOptions } from './status'
+import PersonProfileFields from '@/components/PersonProfileFields.vue'
 
 const props = defineProps<{
   applicants: any
@@ -36,8 +37,60 @@ const form = useForm({
   name: '',
   phone: '',
   email: '',
+  date_of_birth: '',
+  experience_years: null as number | null,
+  marital_status: null as string | null,
+  gender: null as string | null,
   notes: '',
   cv: null as File | File[] | null,
+})
+
+// قراءة السيرة: تملأ الحقول الفارغة فقط
+const CV_FIELDS = { name: 'الاسم', phone: 'الهاتف', email: 'البريد الإلكتروني', date_of_birth: 'تاريخ الميلاد', experience_years: 'سنوات الخبرة', marital_status: 'الحالة الاجتماعية', gender: 'النوع' } as const
+const parsing = ref(false)
+const cvNote = ref<{ type: 'info' | 'warning'; text: string } | null>(null)
+const cvFile = () => (Array.isArray(form.cv) ? form.cv[0] : form.cv) ?? null
+
+watch(() => form.cv, async () => {
+  const file = cvFile()
+  cvNote.value = null
+  parsing.value = false
+  if (!file)
+    return
+  if (!/\.(pdf|docx)$/i.test(file.name)) {
+    cvNote.value = { type: 'warning', text: 'القراءة التلقائية لملفات PDF و DOCX فقط — أدخل البيانات يدوياً.' }
+
+    return
+  }
+
+  parsing.value = true
+  const body = new FormData()
+  body.append('cv', file)
+  try {
+    const { data } = await window.axios.post('/hr/recruitment/applicants/parse-cv', body)
+    if (cvFile() !== file)
+      return
+    const filled: string[] = []
+    for (const key of Object.keys(CV_FIELDS) as (keyof typeof CV_FIELDS)[]) {
+      const value = data.fields[key]
+      if (value === undefined || (form[key] !== null && form[key] !== ''))
+        continue
+      ;(form as any)[key] = value
+      filled.push(CV_FIELDS[key])
+    }
+    const age = data.fields.age && !form.date_of_birth ? ` السن المكتوب في السيرة ${data.fields.age}، أدخل تاريخ الميلاد.` : ''
+    cvNote.value = filled.length
+      ? { type: 'info', text: `تم ملء: ${filled.join('، ')}. راجع البيانات قبل الحفظ.${age}` }
+      : { type: 'warning', text: `لم تُملأ أي حقول من السيرة.${age}` }
+  }
+  catch (error: any) {
+    if (cvFile() === file)
+      cvNote.value = { type: 'warning', text: error.response?.data?.message ?? 'تعذرت قراءة السيرة — أدخل البيانات يدوياً.' }
+  }
+  finally {
+    if (cvFile() === file)
+      parsing.value = false
+  }
 })
 
 function open() {
@@ -96,6 +149,7 @@ function submit() {
               <th>الهاتف</th>
               <th>الوظيفة</th>
               <th>الحالة</th>
+              <th>تاريخ التقديم</th>
             </tr>
           </thead>
           <tbody>
@@ -110,6 +164,7 @@ function submit() {
                   {{ APPLICANT_STATUSES[row.status]?.title ?? row.status }}
                 </VChip>
               </td>
+              <td>{{ new Date(row.created_at).toLocaleDateString('ar-EG') }}</td>
             </tr>
           </tbody>
         </VTable>
@@ -136,6 +191,7 @@ function submit() {
               <VCol cols="12" md="6">
                 <VTextField v-model="form.phone" label="الهاتف *" :error-messages="form.errors.phone" />
               </VCol>
+              <PersonProfileFields :form="form" />
               <VCol cols="12">
                 <VTextField v-model="form.email" type="email" label="البريد الإلكتروني (اختياري)" :error-messages="form.errors.email" />
               </VCol>
@@ -147,7 +203,13 @@ function submit() {
                   prepend-icon=""
                   prepend-inner-icon="tabler-paperclip"
                   :error-messages="form.errors.cv"
+                  :loading="parsing"
+                  hint="ارفع PDF أو DOCX لتعبئة الحقول الفارغة تلقائياً"
+                  persistent-hint
                 />
+                <VAlert v-if="cvNote" :type="cvNote.type" variant="tonal" density="compact" class="mt-2" role="status">
+                  {{ cvNote.text }}
+                </VAlert>
               </VCol>
               <VCol cols="12">
                 <VTextarea v-model="form.notes" label="ملاحظات" rows="3" :error-messages="form.errors.notes" />

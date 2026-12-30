@@ -15,6 +15,7 @@ Route::prefix('training')->name('training.')->controller(TrainingController::cla
         Route::post('/', 'store')->name('store');
         Route::put('{course}', 'update')->name('update')->whereNumber('course');
         Route::delete('{course}', 'destroy')->name('destroy')->whereNumber('course');
+        Route::post('nominations/bulk-approve', 'bulkApprove')->name('bulk-approve');
         Route::post('nominations/{nomination}/approve', 'approve')->name('approve');
         Route::post('nominations/{nomination}/reject', 'reject')->name('reject');
     });

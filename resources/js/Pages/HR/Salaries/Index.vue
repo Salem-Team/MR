@@ -1,8 +1,8 @@
 <script setup lang="ts">
-import CrmPagination from '@/components/crm/CrmPagination.vue'
 import { computed, ref, watch } from 'vue'
 import { Head, router } from '@inertiajs/vue3'
 import { useI18n } from 'vue-i18n'
+import CrmPagination from '@/components/crm/CrmPagination.vue'
 import DsEmptyState from '@/components/ds/DsEmptyState.vue'
 import { paymentMethodLabel } from '@/constants/paymentMethods'
 import { useShowMobileCardsForNav } from '@/composables/useShowMobileCardsForNav'
@@ -715,7 +715,7 @@ watch(
                     </div>
                     <div
                       v-if="item.user?.employee_code"
-                      class="text-caption text-medium-emphasis font-family-monospace"
+                      class="text-caption text-medium-emphasis"
                     >
                       {{ item.user.employee_code }}
                     </div>
@@ -840,7 +840,7 @@ watch(
                 <h6 class="text-body-2 font-weight-bold mb-0 text-high-emphasis">
                   {{ item.user.name }}
                 </h6>
-                <span v-if="item.user.employee_code" class="text-caption text-medium-emphasis font-family-monospace">
+                <span v-if="item.user.employee_code" class="text-caption text-medium-emphasis">
                   {{ item.user.employee_code }}
                 </span>
               </div>

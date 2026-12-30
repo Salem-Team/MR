@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 import { Head, router, useForm } from '@inertiajs/vue3'
+import BulkApproveBar from '@/components/BulkApproveBar.vue'
 import DsEmptyState from '@/components/ds/DsEmptyState.vue'
 
 const props = defineProps<{
@@ -40,6 +41,9 @@ function openReject(row: any) {
 function reject() {
   rejectForm.post(`/hr/training/nominations/${rejecting.value.id}/reject`, { preserveScroll: true, onSuccess: () => { rejecting.value = null } })
 }
+
+const selected = ref<number[]>([])
+const approvableIds = computed<number[]>(() => props.nominations.filter(r => r.can_decide && r.status === 'pending').map(r => r.id))
 </script>
 
 <template>
@@ -88,6 +92,7 @@ function reject() {
       </VCard>
 
       <VCard title="الترشيحات">
+        <BulkApproveBar v-model="selected" :ids="approvableIds" url="/hr/training/nominations/bulk-approve" />
         <VTable v-if="nominations.length">
           <thead>
             <tr>
@@ -110,6 +115,7 @@ function reject() {
               </td>
               <td v-if="can.manage">{{ row.expense_status || '-' }}</td>
               <td class="text-end">
+                <VCheckbox v-if="approvableIds.includes(row.id)" v-model="selected" :value="row.id" class="d-inline-flex align-middle me-2" density="compact" hide-details aria-label="تحديد للموافقة" />
                 <VBtn v-if="row.can_decide && row.status === 'pending'" size="small" variant="tonal" color="success" class="ma-1" :disabled="processing" @click="approve(row.id)">
                   اعتماد
                 </VBtn>

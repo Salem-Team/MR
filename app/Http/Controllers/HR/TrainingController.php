@@ -18,6 +18,8 @@ use Inertia\Response as InertiaResponse;
 /** الدورات تظهر لكل مدير له مرؤوسون ليرشّح منهم، والموارد البشرية تضيف الدورات وتعتمد الترشيحات. */
 class TrainingController extends Controller
 {
+    use \App\Http\Controllers\Concerns\BulkApproves;
+
     private const URL = '/hr/training';
 
     private const MANAGE = 'hr.training.manage';
@@ -210,5 +212,10 @@ class TrainingController extends Controller
             'cost_per_person' => ['required', 'numeric', 'min:0', 'max:9999999'],
             'status' => ['required', Rule::in(TrainingCourse::STATUSES)],
         ]);
+    }
+
+    public function bulkApprove(Request $request, TrainingService $training): \Illuminate\Http\RedirectResponse
+    {
+        return $this->bulkApproveEach($request, TrainingNomination::class, fn (TrainingNomination $row) => $this->approve($request, $row, $training));
     }
 }

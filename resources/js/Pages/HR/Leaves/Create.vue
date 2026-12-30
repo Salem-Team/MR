@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { Head, router, useForm } from '@inertiajs/vue3'
 import { computed, ref } from 'vue'
+import AppPageHeader from '@/components/AppPageHeader.vue'
 import FormFeedbackSummary from '@/components/FormFeedbackSummary.vue'
 
 import { visitOptionsWithOptionalFile } from '@/composables/useVisitOptionsWithOptionalFile'
@@ -8,7 +9,7 @@ import DsEmptyState from '@/components/ds/DsEmptyState.vue'
 import { safeRoute } from '@/utils/route'
 
 const props = defineProps<{
-  leaveTypes: Array<{ id: number; name: string; name_ar: string | null }>
+  leaveTypes: Array<{ id: number; name: string; name_ar: string | null; requires_attachment?: boolean }>
   leaveBalance?: Array<{
     id: number
     leave_type_id: number
@@ -18,14 +19,17 @@ const props = defineProps<{
     carried_forward: number
     leaveType: { name: string; name_ar: string | null }
   }>
+  employee?: { id: number; name: string } | null
+  date?: string | null
 }>()
 
 const attachmentFiles = ref<File[]>([])
 
 const form = useForm({
+  user_id: props.employee?.id ?? null,
   leave_type_id: null as number | null,
-  start_date: '',
-  end_date: '',
+  start_date: props.date ?? '',
+  end_date: props.date ?? '',
   reason: '',
   attachment: null as File | null,
   is_paid: false,
@@ -47,6 +51,10 @@ const leaveTypeItems = computed(() =>
   props.leaveTypes.map(lt => ({ title: lt.name_ar || lt.name, value: lt.id })),
 )
 
+const needsProof = computed(() =>
+  !!props.leaveTypes.find(lt => lt.id === form.leave_type_id)?.requires_attachment,
+)
+
 function submit() {
   form.post(safeRoute('hr.leaves.store'), visitOptionsWithOptionalFile(form.attachment, {
     preserveScroll: true,
@@ -60,6 +68,22 @@ function submit() {
   <VContainer fluid class="fill-height justify-center pa-0 page-content-shell leaves-form-page">
     <VRow justify="center">
       <VCol cols="12" md="10" lg="8">
+        <AppPageHeader
+          title="طلب إجازة جديد"
+          icon="tabler-calendar-plus"
+        >
+          <template #actions>
+            <VBtn
+              variant="text"
+              color="secondary"
+              prepend-icon="tabler-arrow-left"
+              @click="router.visit(safeRoute('hr.leaves.index'))"
+            >
+              رجوع
+            </VBtn>
+          </template>
+        </AppPageHeader>
+
         <!-- Balance Info -->
         <div v-if="props.leaveBalance && props.leaveBalance.length > 0" class="mb-6">
           <h6 class="text-h6 mb-3 text-medium-emphasis">
@@ -73,7 +97,7 @@ function submit() {
               sm="6"
               md="4"
             >
-              <VCard elevation="0" border class="balance-card">
+              <VCard border class="balance-card">
                 <VCardText>
                   <div class="d-flex align-center justify-space-between mb-2">
                     <span class="text-subtitle-1 font-weight-medium">
@@ -111,24 +135,14 @@ function submit() {
           icon="tabler-calendar-off"
         />
 
-        <VCard class="pa-2 premium-form-card" elevation="0">
-          <VCardTitle class="px-6 pt-6 pb-2 d-flex align-center justify-space-between">
-            <span class="text-h5 font-weight-bold">طلب إجازة جديد</span>
-            <VBtn
-              variant="text"
-              color="secondary"
-              prepend-icon="tabler-arrow-left"
-              @click="router.visit(safeRoute('hr.leaves.index'))"
-            >
-              رجوع
-            </VBtn>
-          </VCardTitle>
-
-          <VDivider class="mx-6 my-2" />
-
+        <VCard class="pa-2">
           <VCardText class="px-6 py-4">
             <VForm @submit.prevent="submit">
               <FormFeedbackSummary :inertia-form="form" />
+
+              <VAlert v-if="props.employee" type="info" variant="tonal" density="compact" class="mb-4">
+                طلب إجازة للموظف: {{ props.employee.name }}
+              </VAlert>
 
               <VRow>
                 <VCol cols="12" md="6">
@@ -176,9 +190,8 @@ function submit() {
                 <VCol cols="12">
                   <AppTextarea
                     v-model="form.reason"
-                    label="سبب الإجازة *"
-                    placeholder="يرجى توضيح سبب طلب الإجازة..."
-                    required
+                    label="سبب الإجازة"
+                    placeholder="سبب طلب الإجازة (اختياري)"
                     rows="4"
                     :error-messages="form.errors.reason"
                     auto-grow
@@ -188,8 +201,9 @@ function submit() {
                 <VCol cols="12">
                   <VFileInput
                     v-model="attachmentFiles"
-                    label="المرفقات"
-                    placeholder="قم بإرفاق ملف (اختياري)"
+                    :label="needsProof ? 'الإثبات المرضي (روشتة أو تقرير طبي) *' : 'المرفقات'"
+                    :placeholder="needsProof ? 'قم بإرفاق الإثبات المرضي' : 'قم بإرفاق ملف (اختياري)'"
+                    :required="needsProof"
                     prepend-icon=""
                     prepend-inner-icon="tabler-paperclip"
                     accept=".pdf,.jpg,.jpeg,.png,.doc,.docx"
@@ -255,10 +269,5 @@ function submit() {
         box-shadow: 0 4px 12px rgba(0,0,0,0.05);
         border-color: rgb(var(--v-theme-primary));
     }
-}
-
-.premium-form-card {
-    border-radius: 16px;
-    box-shadow: 0 4px 24px -4px rgba(var(--v-theme-on-surface), 0.08) !important;
 }
 </style>

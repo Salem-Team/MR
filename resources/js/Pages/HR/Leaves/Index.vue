@@ -1,8 +1,10 @@
 <script setup lang="ts">
-import CrmPagination from '@/components/crm/CrmPagination.vue'
 import { useDebounceFn } from '@vueuse/core'
 import { computed, ref, watch } from 'vue'
 import { Head, router } from '@inertiajs/vue3'
+import CrmPagination from '@/components/crm/CrmPagination.vue'
+import AppPageHeader from '@/components/AppPageHeader.vue'
+import BulkApproveBar from '@/components/BulkApproveBar.vue'
 import { formatDate } from '@/utils/date'
 import { useCrudCan } from '@/composables/useCrudCan'
 import { useDialog } from '@/composables/useDialog'
@@ -244,12 +246,51 @@ function handleApprove() {
     },
   })
 }
+
+const selected = ref<number[]>([])
+const approvableIds = computed<number[]>(() => leavesList.value.filter((r: any) => r.status === 'pending' && (r.can_manager_approve || r.can_hr_approve)).map((r: any) => r.id))
 </script>
 
 <template>
   <Head title="الإجازات" />
 
   <div class="leaves-page-wrapper" dir="rtl">
+    <AppPageHeader
+      title="سجل الإجازات"
+      icon="tabler-calendar"
+    >
+      <template #actions>
+        <VMenu location="bottom end">
+          <template #activator="{ props }">
+            <VBtn
+              v-bind="props"
+              variant="tonal"
+              color="secondary"
+              prepend-icon="tabler-download"
+            >
+              تصدير
+              <VIcon icon="tabler-chevron-down" end />
+            </VBtn>
+          </template>
+          <VList min-width="140">
+            <VListItem prepend-icon="tabler-file-type-pdf" title="PDF" @click="exportLeaves('pdf')" />
+            <VListItem prepend-icon="tabler-file-type-xls" title="Excel" @click="exportLeaves('excel')" />
+            <VListItem prepend-icon="tabler-file-type-csv" title="CSV" @click="exportLeaves('csv')" />
+            <VListItem prepend-icon="tabler-printer" title="طباعة" @click="exportLeaves('print')" />
+          </VList>
+        </VMenu>
+
+        <VBtn
+          v-if="canCreate"
+          prepend-icon="tabler-plus"
+          color="primary"
+          @click="router.visit(safeRoute('hr.leaves.create'))"
+        >
+          طلب إجازة جديد
+        </VBtn>
+      </template>
+    </AppPageHeader>
+
     <!-- Stats Cards -->
     <VRow class="mb-6">
       <VCol cols="12" sm="6" md="3">
@@ -325,52 +366,9 @@ function handleApprove() {
       </VCol>
     </VRow>
 
-    <VCard class="premium-card" elevation="0">
-      <!-- Header & Actions -->
-      <div class="d-flex flex-wrap align-center justify-space-between gap-4 pa-6 pb-2">
-        <div class="d-flex align-center gap-2">
-          <h5 class="text-h5 font-weight-bold text-primary">
-            سجل الإجازات
-          </h5>
-        </div>
-
-        <div class="d-flex gap-3 flex-wrap">
-          <VMenu location="bottom end">
-            <template #activator="{ props }">
-              <VBtn
-                v-bind="props"
-                variant="tonal"
-                color="secondary"
-                prepend-icon="tabler-download"
-              >
-                تصدير
-                <VIcon icon="tabler-chevron-down" end />
-              </VBtn>
-            </template>
-            <VList min-width="140">
-              <VListItem prepend-icon="tabler-file-type-pdf" title="PDF" @click="exportLeaves('pdf')" />
-              <VListItem prepend-icon="tabler-file-type-xls" title="Excel" @click="exportLeaves('excel')" />
-              <VListItem prepend-icon="tabler-file-type-csv" title="CSV" @click="exportLeaves('csv')" />
-              <VListItem prepend-icon="tabler-printer" title="طباعة" @click="exportLeaves('print')" />
-            </VList>
-          </VMenu>
-
-          <VBtn
-            v-if="canCreate"
-            prepend-icon="tabler-plus"
-            color="primary"
-            elevation="2"
-            @click="router.visit(safeRoute('hr.leaves.create'))"
-          >
-            طلب إجازة جديد
-          </VBtn>
-        </div>
-      </div>
-
-      <VDivider class="mx-6 mb-4" />
-
+    <VCard>
       <!-- Filters -->
-      <div class="px-6 pb-6">
+      <div class="pa-6">
         <VRow>
           <VCol cols="12" md="4" lg="3">
             <AppTextField
@@ -418,6 +416,7 @@ function handleApprove() {
         </VRow>
       </div>
 
+      <BulkApproveBar v-model="selected" :ids="approvableIds" url="/hr/leaves/bulk-approve" />
       <!-- موبايل: بطاقات (≤919px) — نفس breakpoint السايدبار والشريط السفلي -->
       <div class="leaves-mobile-records px-4 pb-4">
         <template v-if="leavesList.length">
@@ -426,7 +425,6 @@ function handleApprove() {
             :key="item.id"
             variant="outlined"
             class="leaves-mobile-card mb-3"
-            elevation="0"
           >
             <VCardText class="pa-3">
               <div class="d-flex align-center justify-space-between gap-2 mb-2">
@@ -472,6 +470,7 @@ function handleApprove() {
                 </VBtn>
                 <template v-if="item.status === 'pending'">
                   <template v-if="item.can_manager_approve || item.can_hr_approve">
+                    <VCheckbox v-if="approvableIds.includes(item.id)" v-model="selected" :value="item.id" class="flex-grow-0" density="compact" hide-details aria-label="تحديد للموافقة" />
                     <VBtn size="small" variant="tonal" color="success" @click="openApproveModal(item)">
                       <VIcon icon="tabler-check" start size="18" />
                       موافقة
@@ -593,6 +592,7 @@ function handleApprove() {
           <!-- Actions -->
           <template #item.actions="{ item }">
             <div class="d-flex justify-end gap-1">
+              <VCheckbox v-if="approvableIds.includes(item.id)" v-model="selected" :value="item.id" class="flex-grow-0" density="compact" hide-details aria-label="تحديد للموافقة" />
               <VTooltip text="عرض التفاصيل" location="top">
                 <template #activator="{ props }">
                   <VBtn
@@ -705,7 +705,7 @@ function handleApprove() {
 
     <!-- Reject Modal -->
     <VDialog v-model="isRejectModalOpen" max-width="500">
-      <VCard class="glass-card">
+      <VCard>
         <VCardTitle class="pa-6 d-flex align-center gap-2">
           <VIcon icon="tabler-circle-x" color="error" />
           <span>رقم طلب رفض #{{ currentLeaveId }}</span>
@@ -747,7 +747,7 @@ function handleApprove() {
 
     <!-- Approve Modal -->
     <VDialog v-model="isApproveModalOpen" max-width="500">
-      <VCard class="glass-card">
+      <VCard>
         <VCardTitle class="pa-6 d-flex align-center gap-2">
           <VIcon icon="tabler-circle-check" color="success" />
           <span>الموافقة على الطلب #{{ currentLeaveId }}</span>
@@ -790,12 +790,6 @@ function handleApprove() {
     transform: translateY(-4px);
     box-shadow: 0 12px 24px -10px rgba(var(--v-theme-on-surface), 0.1) !important;
   }
-}
-
-.premium-card {
-  border-radius: 16px;
-  overflow: hidden;
-  box-shadow: 0 4px 18px -4px rgba(var(--v-theme-on-surface), 0.05) !important;
 }
 
 .premium-input {

@@ -537,8 +537,10 @@ class JournalEntryService
         }
 
         $net = round((float) ($salary->net_salary ?? $salary->total ?? 0), 2);
-        $gross = round($net + $advance, 2);
-        if ($gross <= 0) {
+        $employeeShare = round((float) collect($salary->breakdown ?? [])->where('key', 'deduction_insurance')->sum('value'), 2);
+        $employerShare = round((float) $salary->employer_insurance, 2);
+        $gross = round($net + $advance + $employeeShare, 2);
+        if ($gross <= 0 && $employerShare <= 0) {
             return null;
         }
 
@@ -548,7 +550,7 @@ class JournalEntryService
         $period = ($salary->year ?? now()->year).'-'.($salary->month ?? now()->month);
 
         $lines = [];
-        foreach ($this->salaryCostSplit($salary, $gross) as $centerId => $part) {
+        foreach ($gross > 0 ? $this->salaryCostSplit($salary, $gross) : [] as $centerId => $part) {
             $lines[] = [
                 'account_id' => $salaryExpenseAccount->id,
                 'description' => 'راتب '.$userName.' - '.$period,
@@ -579,6 +581,32 @@ class JournalEntryService
             ];
         }
 
+        if ($employeeShare + $employerShare > 0) {
+            $account = fn (string $type, string $code, string $name) => $this->firstMatchingChartAccount(fn (Builder $q) => $q->where('account_type', $type)->where('account_code', $code), $tid)
+                ?? throw new \Exception("يجب إعداد حساب {$name} ({$code}) في دليل الحسابات");
+            $payable = $account('liabilities', '2400', 'التأمينات المستحقة');
+            if ($employerShare > 0) {
+                $expense = $account('expenses', '5800', 'حصة صاحب العمل في التأمينات');
+                foreach ($this->salaryCostSplit($salary, $employerShare) as $centerId => $part) {
+                    $lines[] = [
+                        'account_id' => $expense->id,
+                        'description' => 'حصة صاحب العمل في تأمينات '.$userName.' - '.$period,
+                        'debit_amount' => $part,
+                        'credit_amount' => 0,
+                        'line_order' => count($lines) + 1,
+                        'cost_center_id' => $centerId ?: null,
+                    ];
+                }
+            }
+            $lines[] = [
+                'account_id' => $payable->id,
+                'description' => 'تأمينات مستحقة عن '.$userName.' - '.$period,
+                'debit_amount' => 0,
+                'credit_amount' => round($employeeShare + $employerShare, 2),
+                'line_order' => count($lines) + 1,
+            ];
+        }
+
         return $this->createEntry([
             'entry_date' => $salary->payment_date ?? now(),
             'description' => 'راتب - '.($salary->year ?? now()->year).'-'.($salary->month ?? now()->month),
@@ -590,6 +618,25 @@ class JournalEntryService
             'created_by' => auth()->id() ?? $salary->created_by ?? 1,
             'fiscal_period_id' => $salary->fiscal_period_id ?? null,
         ], $lines);
+    }
+
+    /**
+     * مراكز تكلفة الراتب: من القيد لو صُرف، وإلا المتوقع بالساعات المعتمدة حتى الآن.
+     *
+     * @return array{0: bool, 1: array<int, float>} [مرحّل؟، مركز => مبلغ]
+     */
+    public function salaryCenterAmounts(Salary $salary): array
+    {
+        $entry = $salary->journalEntries()->with('lines')->first();
+        if ($entry) {
+            return [true, $entry->lines->where('debit_amount', '>', 0)->groupBy(fn ($l) => (int) $l->cost_center_id)->map->sum('debit_amount')->all()];
+        }
+        $breakdown = collect($salary->breakdown ?? []);
+
+        return [false, $this->salaryCostSplit($salary, (float) $salary->net_salary
+            + (float) $breakdown->whereIn('key', \App\Services\HR\PayrollCalculationService::ADVANCE_KEYS)->sum('value')
+            + (float) $breakdown->where('key', 'deduction_insurance')->sum('value')
+            + (float) $salary->employer_insurance)];
     }
 
     /**

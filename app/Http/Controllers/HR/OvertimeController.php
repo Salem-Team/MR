@@ -19,6 +19,8 @@ use Inertia\Response;
 /** اعتماد الإضافي الشهري. السعر والمبلغ لا يراهما إلا صاحب الطلب ومن يرى راتبه. */
 class OvertimeController extends Controller
 {
+    use \App\Http\Controllers\Concerns\BulkApproves;
+
     private const URL = '/hr/overtime';
 
     public function index(): Response
@@ -183,5 +185,17 @@ class OvertimeController extends Controller
         if ($row->user) {
             NotificationService::info($row->user, $title, "الساعات الإضافية لشهر {$row->month}/{$row->year}", self::URL, 'عرض');
         }
+    }
+
+    public function bulkApprove(Request $request, PayrollCalculationService $payroll): \Illuminate\Http\RedirectResponse
+    {
+        return $this->bulkApproveEach($request, OvertimeRequest::class, function (OvertimeRequest $row) use ($payroll) {
+            if ($row->canManagerAct(Auth::user())) {
+                return $this->managerApprove($row);
+            }
+            $this->authorize('hr.overtime.approve');
+
+            return $this->approve($row, $payroll);
+        });
     }
 }

@@ -2,11 +2,14 @@
 import { Head, router, useForm } from '@inertiajs/vue3'
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
+import AppPageHeader from '@/components/AppPageHeader.vue'
 import type { PayType } from '@/utils/payType'
 import { payRateLabel, payTypeHint, payTypeOptions } from '@/utils/payType'
 import EmployeePayrollBlock from '@/Pages/HR/Employees/partials/EmployeePayrollBlock.vue'
+import EmployeeInsuranceFields from '@/Pages/HR/Employees/partials/EmployeeInsuranceFields.vue'
 import EmployeeShiftAssignmentBlock from '@/Pages/HR/Employees/partials/EmployeeShiftAssignmentBlock.vue'
 import FormFeedbackSummary from '@/components/FormFeedbackSummary.vue'
+import PersonProfileFields from '@/components/PersonProfileFields.vue'
 
 const props = defineProps<{
   departments: Array<{ id: number; name: string }>
@@ -15,7 +18,9 @@ const props = defineProps<{
   roles?: Array<{ id: number; name: string; name_ar: string | null; slug: string }>
   permissions?: Array<{ id: number; name: string; name_ar: string | null; slug: string; module: string }>
   payrollSchemas?: Array<{ id: number; name: string; name_ar: string | null; is_default: boolean }>
+  medicalPlans?: Array<{ id: number; name: string }>
   canEditSalary?: boolean
+  prefill?: { name: string; phone: string; email: string | null; date_of_birth: string | null; experience_years: number | null; marital_status: string | null; gender: string | null } | null
   managers?: { id: number; name: string }[]
   costCenters?: { id: number; name: string; code: string }[]
   workSites?: { id: number; name: string }[]
@@ -32,8 +37,8 @@ const props = defineProps<{
 const { t } = useI18n()
 
 const form = useForm({
-  name: '',
-  email: '',
+  name: props.prefill?.name ?? '',
+  email: props.prefill?.email ?? '',
   password: '',
   role: 'employee',
   department_id: null as number | null,
@@ -45,8 +50,11 @@ const form = useForm({
   project_cost_basis: 'hours',
   pay_type: 'monthly' as PayType,
   employee_code: '',
-  phone: '',
-  date_of_birth: '',
+  phone: props.prefill?.phone ?? '',
+  date_of_birth: props.prefill?.date_of_birth ?? '',
+  experience_years: props.prefill?.experience_years ?? null as number | null,
+  marital_status: props.prefill?.marital_status ?? null as string | null,
+  gender: props.prefill?.gender ?? null as string | null,
   joining_date: '',
   employment_type: 'full-time',
   salary: null as number | null,
@@ -64,6 +72,14 @@ const form = useForm({
     bonus_default: null as number | null,
     incentive_items: [] as { label: string; amount: number | null }[],
   },
+  social_insured: false,
+  social_insurance_number: '',
+  social_insurable_wage: null as number | null,
+  social_insurance_start_date: '',
+  medical_insured: false,
+  medical_card_number: '',
+  medical_plan_id: null as number | null,
+  medical_insurance_start_date: '',
   shift_id: null as number | null,
   shift_effective_from: '',
 })
@@ -126,40 +142,26 @@ function submit() {
 
   <div class="hr-employee-create enterprise-dashboard" dir="rtl">
     <div class="hr-employee-create__shell">
-      <!-- Hero: عمودي على الموبايل، صف واحد من md فما فوق -->
-      <header class="hr-employee-create__hero dashboard-hero mb-5 mb-md-6 mb-lg-8">
-        <div class="hr-employee-create__hero-inner d-flex flex-column flex-sm-row align-stretch align-sm-center justify-space-between gap-3 gap-sm-4 gap-md-6">
-          <div class="hr-employee-create__hero-text min-width-0 flex-grow-1">
-            <div class="d-flex align-start gap-3 gap-sm-4">
-              <div class="brand-logo flex-shrink-0">
-                <VIcon icon="tabler-user-plus" size="28" class="d-sm-none" color="primary" />
-                <VIcon icon="tabler-user-plus" size="32" class="d-none d-sm-block" color="primary" />
-              </div>
-              <div class="min-width-0">
-                <h1 class="hr-employee-create__title text-h5 text-sm-h4 text-lg-h4 font-weight-bold letter-spacing-tight mb-1">
-                  {{ t('hr.employees.add') }}
-                </h1>
-                <p class="text-body-2 text-sm-body-1 text-medium-emphasis mb-0 hr-employee-create__subtitle">
-                  {{ t('hr.employees.createSubtitle') }}
-                </p>
-              </div>
-            </div>
-          </div>
-
-          <div class="hr-employee-create__hero-actions flex-shrink-0 align-self-stretch align-self-sm-auto">
-            <VBtn
-              variant="tonal"
-              color="secondary"
-              size="large"
-              class="glass-btn-compact hr-employee-create__back-btn"
-              prepend-icon="tabler-arrow-narrow-right"
-              @click="router.visit('/hr/employees')"
-            >
-              {{ t('CancelAndBack') }}
-            </VBtn>
-          </div>
-        </div>
-      </header>
+      <AppPageHeader
+        :title="t('hr.employees.add')"
+        icon="tabler-user-plus"
+      >
+        <template #meta>
+          <p>
+            {{ t('hr.employees.createSubtitle') }}
+          </p>
+        </template>
+        <template #actions>
+          <VBtn
+            variant="tonal"
+            color="secondary"
+            prepend-icon="tabler-arrow-narrow-right"
+            @click="router.visit('/hr/employees')"
+          >
+            {{ t('CancelAndBack') }}
+          </VBtn>
+        </template>
+      </AppPageHeader>
 
       <VForm
         id="hr-employee-create-form"
@@ -175,7 +177,7 @@ function submit() {
           <!-- المحتوى الرئيسي: عمود كامل تحت 1400px ثم تقسيم مع الشريط الجانبي (أوسع للوردية/المرتب) -->
           <VCol cols="12" class="hr-employee-form__main-col">
             <!-- Account & Basic Info -->
-            <VCard class="glass-morph hr-employee-create__card mb-4 mb-md-5" elevation="2" rounded="lg">
+            <VCard class="hr-employee-create__card mb-4 mb-md-5" rounded="lg">
               <VCardTitle class="hr-employee-create__card-title px-4 py-3 px-sm-6 py-sm-4 d-flex align-center gap-2">
                 <VIcon icon="tabler-id" color="primary" class="opacity-70 flex-shrink-0" size="22" />
                 <span class="font-weight-bold text-body-1 text-sm-h6">{{ t('hr.employees.basicInfoAndAccount') }}</span>
@@ -246,19 +248,20 @@ function submit() {
                   <VCol cols="12" md="6">
                     <VTextField
                       v-model="form.phone"
-                      :label="t('hr.employees.phoneNumber')"
+                      :label="`${t('hr.employees.phoneNumber')} *`"
                       variant="outlined"
                       density="comfortable"
                       :error-messages="form.errors.phone"
                       prepend-inner-icon="tabler-phone"
                     />
                   </VCol>
+                  <PersonProfileFields :form="form" />
                 </VRow>
               </VCardText>
             </VCard>
 
             <!-- Professional Info -->
-            <VCard class="glass-morph hr-employee-create__card mb-4 mb-md-5 mb-lg-0" elevation="2" rounded="lg">
+            <VCard class="hr-employee-create__card mb-4 mb-md-5 mb-lg-0" rounded="lg">
               <VCardTitle class="hr-employee-create__card-title px-4 py-3 px-sm-6 py-sm-4 d-flex align-center gap-2">
                 <VIcon icon="tabler-briefcase" color="secondary" class="opacity-70 flex-shrink-0" size="22" />
                 <span class="font-weight-bold text-body-1 text-sm-h6">{{ t('hr.employees.professionalAndFinancialInfo') }}</span>
@@ -419,6 +422,7 @@ function submit() {
                     />
                   </VCol>
                   <EmployeePayrollBlock v-if="canEditSalary" :form="form" :payroll-schemas="props.payrollSchemas ?? []" />
+                  <EmployeeInsuranceFields v-if="canEditSalary" :form="form" :medical-plans="props.medicalPlans ?? []" />
                 </VRow>
               </VCardText>
             </VCard>
@@ -426,7 +430,7 @@ function submit() {
 
           <!-- Sidebar: على الديسكتوب لاصق بحد أقصى للارتفاع؛ على الموبايل أسفل النموذج -->
           <VCol cols="12" class="hr-employee-form__aside-col">
-            <VCard class="glass-morph hr-employee-create__card hr-employee-create__sidebar-card" elevation="2" rounded="lg">
+            <VCard class="hr-employee-create__card hr-employee-create__sidebar-card" rounded="lg">
               <VCardTitle class="hr-employee-create__card-title px-4 py-3 px-sm-6 py-sm-4 d-flex align-center gap-2">
                 <VIcon icon="tabler-settings" color="info" class="opacity-70 flex-shrink-0" size="22" />
                 <span class="font-weight-bold text-body-1 text-sm-h6">{{ t('hr.employees.settingsAndStatus') }}</span>
@@ -457,14 +461,6 @@ function submit() {
                     required
                     :error-messages="form.errors.status"
                     prepend-inner-icon="tabler-circle-dotted"
-                  />
-
-                  <AppDateTimePicker
-                    v-model="form.date_of_birth"
-                    :label="t('hr.employees.birthDate')"
-                    :placeholder="t('SelectDate')"
-                    prepend-inner-icon="tabler-cake"
-                    :error-messages="form.errors.date_of_birth"
                   />
 
                   <VTextarea
@@ -571,60 +567,7 @@ function submit() {
   }
 }
 
-.hr-employee-create__hero.dashboard-hero {
-  background: linear-gradient(135deg, rgba(var(--v-theme-primary), 0.12) 0%, rgba(var(--v-theme-surface), 0.06) 100%);
-  backdrop-filter: blur(10px);
-  -webkit-backdrop-filter: blur(10px);
-  border: 1px solid rgba(var(--v-theme-on-surface), 0.08);
-  border-radius: 16px;
-  padding: 16px;
-  position: relative;
-  overflow: hidden;
-
-  @media (min-width: 600px) {
-    border-radius: 20px;
-    padding: 24px;
-  }
-
-  @media (min-width: 960px) {
-    border-radius: 24px;
-    padding: 28px 32px;
-  }
-
-  &::before {
-    content: '';
-    position: absolute;
-    top: -40%;
-    inset-inline-end: -8%;
-    width: min(280px, 70vw);
-    height: min(280px, 70vw);
-    background: radial-gradient(circle, rgba(var(--v-theme-primary), 0.12) 0%, transparent 70%);
-    pointer-events: none;
-  }
-}
-
-.hr-employee-create__subtitle {
-  line-height: 1.5;
-  display: -webkit-box;
-  -webkit-line-clamp: 3;
-  -webkit-box-orient: vertical;
-  overflow: hidden;
-}
-
 @media (min-width: 600px) {
-  .hr-employee-create__subtitle {
-    -webkit-line-clamp: unset;
-    display: block;
-  }
-}
-
-.hr-employee-create__hero-actions :deep(.v-btn) {
-  width: 100%;
-  min-height: 48px;
-  @media (min-width: 600px) {
-    width: auto;
-    min-width: min(100%, 220px);
-  }
 }
 
 .hr-employee-create__layout-row {
@@ -732,17 +675,6 @@ function submit() {
     flex: 1 1 auto;
     min-height: 0;
   }
-}
-
-.letter-spacing-tight {
-  letter-spacing: -0.02em;
-}
-
-.glass-btn-compact {
-  backdrop-filter: blur(4px);
-  -webkit-backdrop-filter: blur(4px);
-  border: 1px solid rgba(var(--v-theme-on-surface), 0.1);
-  background: rgba(var(--v-theme-surface), 0.5);
 }
 
 :deep(.v-field) {

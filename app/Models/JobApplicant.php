@@ -13,7 +13,9 @@ class JobApplicant extends Model
 
     public const STATUSES = ['new', 'screening', 'interview', 'offer', 'hired', 'rejected'];
 
-    protected $fillable = ['tenant_id', 'job_opening_id', 'name', 'phone', 'email', 'cv_path', 'notes', 'status'];
+    protected $fillable = ['tenant_id', 'job_opening_id', 'name', 'phone', 'email', 'cv_path', 'notes', 'status', 'date_of_birth', 'gender', 'marital_status', 'experience_years'];
+
+    protected $casts = ['date_of_birth' => 'date:Y-m-d'];
 
     protected $attributes = ['status' => 'new'];
 

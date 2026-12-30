@@ -180,6 +180,7 @@ class RolesAndPermissionsSeeder extends Seeder
         }, ARRAY_FILTER_USE_KEY);
         // الموظف لا يرى رواتب غيره ولا يعدّلها؛ المدير والشريك كما هم
         $staffRole->assignPermissions(array_column(array_diff_key($staffPermissions, array_flip([
+            'hr.reports.view',
             'hr.salaries.view_all', 'hr.salaries.create', 'hr.salaries.edit', 'hr.salaries.approve',
         ])), 'id'));
 
@@ -251,7 +252,7 @@ class RolesAndPermissionsSeeder extends Seeder
         $clientRole->assignPermissions(array_column($clientPermissions, 'id'));
 
         // Assign partner permissions (similar to staff but limited)
-        $partnerRole->assignPermissions(array_column($staffPermissions, 'id'));
+        $partnerRole->assignPermissions(array_column(array_diff_key($staffPermissions, ['hr.reports.view' => 1]), 'id'));
 
         // المشرف: يستقبل العملاء المحتملين ويؤهلهم فقط (التأهيل والأنشطة ضمن clients.edit)
         $moderatorRole = Role::updateOrCreate(

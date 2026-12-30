@@ -13,10 +13,12 @@ declare global {
   const EXPORT_COMPLETE_MUTE_KEY: typeof import('./resources/js/utils/notificationPreferences')['EXPORT_COMPLETE_MUTE_KEY']
   const EXPORT_FAILED_MUTE_KEY: typeof import('./resources/js/utils/notificationPreferences')['EXPORT_FAILED_MUTE_KEY']
   const EffectScope: typeof import('vue')['EffectScope']
+  const GENDERS: typeof import('./resources/js/utils/personProfile')['GENDERS']
   const GeoError: typeof import('./resources/js/utils/geolocation')['GeoError']
   const IN_APP_SOUNDS_MUTE_KEY: typeof import('./resources/js/utils/notificationPreferences')['IN_APP_SOUNDS_MUTE_KEY']
   const IN_APP_SOUND_PRESET_IDS: typeof import('./resources/js/utils/notificationPreferences')['IN_APP_SOUND_PRESET_IDS']
   const LOGIN_SUCCESS_MUTE_KEY: typeof import('./resources/js/utils/notificationPreferences')['LOGIN_SUCCESS_MUTE_KEY']
+  const MARITAL_STATUSES: typeof import('./resources/js/utils/personProfile')['MARITAL_STATUSES']
   const NEUTRAL_BRANDING: typeof import('./resources/js/composables/useBranding')['NEUTRAL_BRANDING']
   const NOTIFICATION_ACTION_URL_MAX_LENGTH: typeof import('./resources/js/utils/notificationActionUrlPolicy')['NOTIFICATION_ACTION_URL_MAX_LENGTH']
   const ROADMAP_DEADLINE_MISSED_MUTE_KEY: typeof import('./resources/js/utils/notificationPreferences')['ROADMAP_DEADLINE_MISSED_MUTE_KEY']
@@ -31,6 +33,7 @@ declare global {
   const accuracyQualityLabel: typeof import('./resources/js/utils/geolocation')['accuracyQualityLabel']
   const activityLabel: typeof import('./resources/js/utils/accountAttributes')['activityLabel']
   const activityTypeOptions: typeof import('./resources/js/utils/accountAttributes')['activityTypeOptions']
+  const ageFrom: typeof import('./resources/js/utils/personProfile')['ageFrom']
   const alphaDashValidator: typeof import('./resources/js/@core/utils/validators')['alphaDashValidator']
   const alphaValidator: typeof import('./resources/js/@core/utils/validators')['alphaValidator']
   const analysisTypeOptions: typeof import('./resources/js/utils/accountAttributes')['analysisTypeOptions']
@@ -300,6 +303,7 @@ declare global {
   const tenantDeniesPermission: typeof import('./resources/js/utils/tenantModules')['tenantDeniesPermission']
   const throttledRef: typeof import('@vueuse/core')['throttledRef']
   const throttledWatch: typeof import('@vueuse/core')['throttledWatch']
+  const toOptions: typeof import('./resources/js/utils/personProfile')['toOptions']
   const toPickerDateTime: typeof import('./resources/js/utils/date')['toPickerDateTime']
   const toRaw: typeof import('vue')['toRaw']
   const toReactive: typeof import('@vueuse/core')['toReactive']
@@ -582,10 +586,12 @@ declare module 'vue' {
     readonly EXPORT_COMPLETE_MUTE_KEY: UnwrapRef<typeof import('./resources/js/utils/notificationPreferences')['EXPORT_COMPLETE_MUTE_KEY']>
     readonly EXPORT_FAILED_MUTE_KEY: UnwrapRef<typeof import('./resources/js/utils/notificationPreferences')['EXPORT_FAILED_MUTE_KEY']>
     readonly EffectScope: UnwrapRef<typeof import('vue')['EffectScope']>
+    readonly GENDERS: UnwrapRef<typeof import('./resources/js/utils/personProfile')['GENDERS']>
     readonly GeoError: UnwrapRef<typeof import('./resources/js/utils/geolocation')['GeoError']>
     readonly IN_APP_SOUNDS_MUTE_KEY: UnwrapRef<typeof import('./resources/js/utils/notificationPreferences')['IN_APP_SOUNDS_MUTE_KEY']>
     readonly IN_APP_SOUND_PRESET_IDS: UnwrapRef<typeof import('./resources/js/utils/notificationPreferences')['IN_APP_SOUND_PRESET_IDS']>
     readonly LOGIN_SUCCESS_MUTE_KEY: UnwrapRef<typeof import('./resources/js/utils/notificationPreferences')['LOGIN_SUCCESS_MUTE_KEY']>
+    readonly MARITAL_STATUSES: UnwrapRef<typeof import('./resources/js/utils/personProfile')['MARITAL_STATUSES']>
     readonly NEUTRAL_BRANDING: UnwrapRef<typeof import('./resources/js/composables/useBranding')['NEUTRAL_BRANDING']>
     readonly NOTIFICATION_ACTION_URL_MAX_LENGTH: UnwrapRef<typeof import('./resources/js/utils/notificationActionUrlPolicy')['NOTIFICATION_ACTION_URL_MAX_LENGTH']>
     readonly ROADMAP_DEADLINE_MISSED_MUTE_KEY: UnwrapRef<typeof import('./resources/js/utils/notificationPreferences')['ROADMAP_DEADLINE_MISSED_MUTE_KEY']>
@@ -600,6 +606,7 @@ declare module 'vue' {
     readonly accuracyQualityLabel: UnwrapRef<typeof import('./resources/js/utils/geolocation')['accuracyQualityLabel']>
     readonly activityLabel: UnwrapRef<typeof import('./resources/js/utils/accountAttributes')['activityLabel']>
     readonly activityTypeOptions: UnwrapRef<typeof import('./resources/js/utils/accountAttributes')['activityTypeOptions']>
+    readonly ageFrom: UnwrapRef<typeof import('./resources/js/utils/personProfile')['ageFrom']>
     readonly alphaDashValidator: UnwrapRef<typeof import('./resources/js/@core/utils/validators')['alphaDashValidator']>
     readonly alphaValidator: UnwrapRef<typeof import('./resources/js/@core/utils/validators')['alphaValidator']>
     readonly analysisTypeOptions: UnwrapRef<typeof import('./resources/js/utils/accountAttributes')['analysisTypeOptions']>
@@ -869,6 +876,7 @@ declare module 'vue' {
     readonly tenantDeniesPermission: UnwrapRef<typeof import('./resources/js/utils/tenantModules')['tenantDeniesPermission']>
     readonly throttledRef: UnwrapRef<typeof import('@vueuse/core')['throttledRef']>
     readonly throttledWatch: UnwrapRef<typeof import('@vueuse/core')['throttledWatch']>
+    readonly toOptions: UnwrapRef<typeof import('./resources/js/utils/personProfile')['toOptions']>
     readonly toPickerDateTime: UnwrapRef<typeof import('./resources/js/utils/date')['toPickerDateTime']>
     readonly toRaw: UnwrapRef<typeof import('vue')['toRaw']>
     readonly toReactive: UnwrapRef<typeof import('@vueuse/core')['toReactive']>

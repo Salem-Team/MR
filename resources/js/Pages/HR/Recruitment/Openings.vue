@@ -10,6 +10,7 @@ const props = defineProps<{
   departments: { id: number; name: string }[]
   designations: { id: number; name: string }[]
   can: { manage: boolean }
+  embedded?: boolean
 }>()
 
 const statusOptions = [
@@ -47,15 +48,18 @@ function submit() {
 }
 
 function goToPage(page: number) {
-  router.get('/hr/recruitment/openings', { page }, { preserveState: true })
+  if (props.embedded)
+    router.get('/hr/settings', { category: 'recruitment', page }, { preserveState: true, preserveScroll: true })
+  else
+    router.get('/hr/recruitment/openings', { page }, { preserveState: true })
 }
 </script>
 
 <template>
   <div class="inertia-hr-page">
-    <Head title="الوظائف المطلوبة" />
+    <Head v-if="!embedded" title="الوظائف المطلوبة" />
 
-    <div class="pa-4 pa-md-6" dir="rtl">
+    <div :class="embedded ? '' : 'pa-4 pa-md-6'" dir="rtl">
       <AppPageHeader title="الوظائف المطلوبة" icon="tabler-briefcase">
         <template #actions>
           <VBtn variant="tonal" color="secondary" prepend-icon="tabler-users" @click="router.visit('/hr/recruitment/applicants')">
