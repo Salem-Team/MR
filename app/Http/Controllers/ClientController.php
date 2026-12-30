@@ -1122,6 +1122,7 @@ class ClientController extends Controller
             ? [ClientWorkflowService::LABELS[$k], ...match ($k) { 'visit' => ['فيديو', 'رسم كروكي'], 'design2d' => ['2d'], default => [] }]
             : [];
         $can = WorkflowStageController::abilities($user);
+        $passed = app(ClientWorkflowService::class)->passedByEntry($client);
         $roleTitles = \App\Models\Role::query()->get(['slug', 'name', 'name_ar'])->mapWithKeys(fn ($r) => [$r->slug => $r->name_ar ?: $r->name]);
 
         $fieldDocs = $client->documents()->whereKey($rows->flatMap(fn ($a) => collect($a->meta['fields'] ?? [])->filter(fn ($v) => is_array($v))->flatten())->all())->get()->keyBy('id');
@@ -1132,6 +1133,7 @@ class ClientController extends Controller
             // label للعرض؛ file_type ثابت للمراحل الأساسية (null للمضافة: بلا ملفات)
             'steps' => array_map(fn (string $k) => [
                 'key' => $k, 'own' => $all[$k]['client_id'] !== null, 'label' => $all[$k]['name'], 'icon' => $all[$k]['icon'], 'role' => $all[$k]['role'], 'department' => $all[$k]['department'], 'role_title' => $roleTitles[$all[$k]['role']] ?? null, 'last' => $k === $last,
+                'passed' => in_array($k, $passed, true),
                 'file_type' => ClientWorkflowService::LABELS[$k] ?? null,
                 'fields' => StageFieldsService::fields($client->tenant_id, $k),
                 'off' => StageFieldsService::off($client->tenant_id, $k),

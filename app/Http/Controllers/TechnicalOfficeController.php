@@ -88,6 +88,16 @@ class TechnicalOfficeController extends Controller
             ->take(50)->values();
     }
 
+    /** أرقام كارت المكتب الفني في الداشبورد — بنفس نطاق رؤية صفحة المكتب. */
+    public function cardStats(User $user): array
+    {
+        return [
+            ['label' => 'طلبات دراسة', 'value' => $this->openClientsForScope($user)->count()],
+            ['label' => 'نواقص', 'value' => $this->shortageQuery($user)->count()],
+            ['label' => 'أوامر توريد مفتوحة', 'value' => $this->ordersQuery($user)->whereIn('status', ['requested', 'ordered'])->count()],
+        ];
+    }
+
     /** نظرة عامة: نفس نطاق رؤية المستخدم في صفحتي الطلبات والنواقص. */
     public function overview(Request $request): InertiaResponse
     {

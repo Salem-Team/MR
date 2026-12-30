@@ -784,6 +784,8 @@ class DashboardService
                     ['label' => 'إجمالي العملاء', 'value' => $s['total_clients'] ?? 0, 'change' => $computedResult['clientsChange'] ?? 0],
                     ['label' => 'نشط', 'value' => $s['active_clients'] ?? 0],
                 ];
+            case 'technical_office':
+                return app(\App\Http\Controllers\TechnicalOfficeController::class)->cardStats($user);
             case 'work_projects':
                 $s = $computedResult['projectsStats'] ?? [];
 
@@ -819,16 +821,8 @@ class DashboardService
                 return $this->getModuleStatsWarehouses();
             case 'assets':
                 return $this->getModuleStatsAssets();
-            case 'tickets':
-                return $this->getModuleStatsTickets($user);
-            case 'calendar':
-                return $this->getModuleStatsCalendar($user);
             case 'custodies':
                 return $this->getModuleStatsCustodies();
-            case 'branches':
-                return $this->getModuleStatsBranches();
-            case 'reports':
-                return [['label' => 'التقارير', 'value' => '-', 'change' => null]];
             default:
                 return [];
         }
@@ -913,69 +907,6 @@ class DashboardService
         return [['label' => 'إجمالي الأصول', 'value' => $total]];
     }
 
-    private function getModuleStatsTickets(User $user): array
-    {
-        if (! Schema::hasTable('tickets')) {
-            return [];
-        }
-
-        $query = $this->ticketDashboardQueryForUser($user);
-        $open = (clone $query)->whereIn('status', ['open', 'pending'])->count();
-        $total = (clone $query)->count();
-
-        return [
-            ['label' => 'مفتوحة', 'value' => $open],
-            ['label' => 'إجمالي', 'value' => $total],
-        ];
-    }
-
-    private function getModuleStatsCalendar(User $user): array
-    {
-        if (! Schema::hasTable('calendar_events')) {
-            return [];
-        }
-
-        $query = \App\Models\CalendarEvent::query();
-        if (! $user->isSuperAdminOrAdmin()) {
-            $query->where(function ($q) use ($user) {
-                $q->where('user_id', $user->id)
-                    ->orWhere('is_public', true)
-                    ->orWhereJsonContains('attendees', $user->id);
-            });
-        }
-
-        $today = Carbon::today();
-        $upcoming = (clone $query)->where('start_date', '>=', $today)->count();
-
-        return [['label' => 'فعاليات قادمة', 'value' => $upcoming]];
-    }
-
-    private function ticketDashboardQueryForUser(?User $user)
-    {
-        $query = \App\Models\Ticket::query();
-        if (! $user instanceof User) {
-            return $query->whereRaw('1 = 0');
-        }
-
-        if ($user->role === 'client') {
-            $clientId = $user->resolveLinkedClientId();
-            if ($clientId) {
-                return $query->where('client_id', $clientId);
-            }
-
-            return $query->where('requester_id', $user->id);
-        }
-
-        if ($user->isSuperAdmin() || $user->hasPermission('tickets.view_all')) {
-            return $query;
-        }
-
-        return $query->where(function ($q) use ($user) {
-            $q->where('requester_id', $user->id)
-                ->orWhere('assigned_to', $user->id);
-        });
-    }
-
     private function getModuleStatsCustodies(): array
     {
         if (! Schema::hasTable('custodies')) {
@@ -995,16 +926,6 @@ class DashboardService
             ['label' => 'مفتوحة', 'value' => (int) ($row->open ?? 0)],
             ['label' => 'إجمالي', 'value' => (int) ($row->total ?? 0)],
         ];
-    }
-
-    private function getModuleStatsBranches(): array
-    {
-        if (! Schema::hasTable('branches')) {
-            return [];
-        }
-        $count = \App\Models\Branch::count();
-
-        return [['label' => 'الفروع', 'value' => $count]];
     }
 
     private function roleLabel(string $role): string

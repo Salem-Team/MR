@@ -226,7 +226,7 @@ const cards = computed(() => {
 })
 
 /** أقسام ليس لها كارت في الأعلى */
-const COVERED = ['clients', 'work_projects', 'work_tasks', 'work_contracts', 'finance', 'warehouses', 'hr_attendance', 'reports']
+const COVERED = ['clients', 'work_projects', 'work_tasks', 'work_contracts', 'finance', 'warehouses', 'hr_attendance']
 const modules = computed(() => (props.enabledModules ?? [])
   .filter(m => !COVERED.includes(m.key) && m.stats.length && !(m.route && tenantDeniesPath(safeRoute(m.route)))))
 

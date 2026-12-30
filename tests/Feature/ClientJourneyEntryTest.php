@@ -64,8 +64,15 @@ class ClientJourneyEntryTest extends TestCase
         $service->enter($client, '2d', null, $admin);
 
         $this->assertSame(['meeting'], $client->assignments()->pluck('stage')->all());
+        $this->assertSame(['data', 'booking', 'visit', 'design2d'], $service->passedByEntry($client));
         $this->assertDatabaseHas('client_activities', ['client_id' => $client->id, 'description' => 'بداية الرحلة: معاه تصميم 2D سليم']);
 
+        // الرجوع لمرحلة سابقة للبداية يعمل، والمراحل قبلها تبقى منجزة
+        $service->rewind($client, 'design2d', $admin);
+        $this->assertSame('design2d', $client->assignments()->whereNull('completed_at')->value('stage'));
+        $this->assertSame(['data', 'booking', 'visit', 'design2d'], $service->passedByEntry($client));
+
+        $service->enter($client, '2d', null, $admin);
         $this->expectException(ValidationException::class);
         $service->enter($client, 'visit', null, $admin); // رجوع: بزر الإرجاع لا من هنا
     }
