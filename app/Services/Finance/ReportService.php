@@ -820,7 +820,7 @@ class ReportService
         // الحساب الرئيسي يشمل كل ما تحته من حسابات
         $children = collect();
         for ($parents = [$accountId]; $parents !== [];) {
-            $level = $this->chartOfAccountsQuery()->whereIn('parent_id', $parents)->get();
+            $level = $this->chartOfAccountsQuery()->whereIn('parent_account_id', $parents)->get();
             $children = $children->concat($level);
             $parents = $level->pluck('id')->all();
         }

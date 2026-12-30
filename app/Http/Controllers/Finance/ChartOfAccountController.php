@@ -450,7 +450,9 @@ class ChartOfAccountController extends Controller
         $defaultAccounts = [
             ['code' => '1100', 'name' => 'النقدية', 'type' => 'assets'],
             ['code' => '1200', 'name' => 'العملاء', 'type' => 'assets'],
+            ['code' => '1300', 'name' => 'عهدة موظفين / سلف', 'type' => 'assets'],
             ['code' => '2100', 'name' => 'الموردين', 'type' => 'liabilities'],
+            ['code' => '5200', 'name' => 'مصروفات عامة', 'type' => 'expenses'],
             ['code' => '4100', 'name' => 'إيرادات المبيعات', 'type' => 'revenue'],
             ['code' => '5100', 'name' => 'مصروفات عامة', 'type' => 'expenses'],
         ];

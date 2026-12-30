@@ -111,6 +111,33 @@ class AccountAnalysisTest extends TestCase
     }
 
     #[Test]
+    public function general_ledger_of_a_parent_account_includes_its_children(): void
+    {
+        [$parent, $child, $other] = ChartOfAccount::where('account_type', 'expenses')->orderBy('account_code')->take(3)->get()->all();
+        $child->update(['parent_account_id' => $parent->id]);
+        $this->post('/finance/journal-entries', ['entry_date' => now()->toDateString(), 'description' => 'قيد', 'lines' => [
+            ['account_id' => $child->id, 'debit_amount' => 25],
+            ['account_id' => $other->id, 'credit_amount' => 25],
+        ]])->assertSessionHasNoErrors();
+        JournalEntry::latest('id')->first()->update(['status' => 'posted']);
+
+        $ledger = app(ReportService::class)->getGeneralLedger($parent->id, null, now()->startOfDay(), now()->endOfDay());
+        $this->assertSame(25.0, $ledger['total_debit']);
+    }
+
+    #[Test]
+    public function migration_adds_the_custody_and_expense_accounts_once(): void
+    {
+        ChartOfAccount::withoutGlobalScopes()->whereIn('account_code', ['1300', '5200'])->forceDelete();
+        $migration = require database_path('migrations/2026_12_30_120000_add_custody_and_general_expense_accounts.php');
+        $migration->up();
+        $migration->up();
+
+        $this->assertSame(1, ChartOfAccount::withoutGlobalScopes()->where('account_code', '1300')->count());
+        $this->assertSame(1, ChartOfAccount::withoutGlobalScopes()->where('account_code', '5200')->count());
+    }
+
+    #[Test]
     public function general_ledger_filters_by_analysis_and_keeps_the_chosen_dates(): void
     {
         [$a, $b] = ChartOfAccount::where('account_type', 'expenses')->orderBy('account_code')->take(2)->get()->all();
