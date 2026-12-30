@@ -110,7 +110,9 @@ function submit() {
               >
                 <AppTextField
                   v-model.number="form.system_balance"
-                  label="الرصيد النظامي *"
+                  label="الرصيد النظامي"
+                  hint="يُحسب من الدفاتر للحساب البنكي المربوط"
+                  persistent-hint
                   type="number"
                   step="0.01"
                   placeholder="0.00"

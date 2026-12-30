@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 import { Head, router } from '@inertiajs/vue3'
+import BranchPicker from '@/components/finance/BranchPicker.vue'
 import ReportPageToolbar from '@/components/reports/ReportPageToolbar.vue'
 import { useCrudCan } from '@/composables/useCrudCan'
 import { useDialog } from '@/composables/useDialog'
@@ -95,6 +96,7 @@ function formatNumber(amount: number) {
       back-label="المالية"
     >
       <template #actions>
+        <BranchPicker />
         <VBtn
           v-for="f in (['xlsx', 'pdf'] as const)"
           :key="f"

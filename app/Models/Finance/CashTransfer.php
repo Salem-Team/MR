@@ -11,7 +11,7 @@ class CashTransfer extends Model
 {
     use BelongsToTenant;
 
-    protected $fillable = ['tenant_id', 'from_bank_account_id', 'to_bank_account_id', 'amount', 'transfer_date', 'reference', 'notes', 'created_by'];
+    protected $fillable = ['tenant_id', 'from_bank_account_id', 'to_bank_account_id', 'amount', 'transfer_date', 'reference', 'project_id', 'cost_center_id', 'notes', 'created_by'];
 
     protected $casts = ['amount' => 'float', 'transfer_date' => 'date:Y-m-d'];
 

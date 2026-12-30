@@ -56,7 +56,7 @@ class BankAccountController extends Controller
                 'iban' => $bankAccount->iban,
                 'swift_code' => $bankAccount->swift_code,
                 'currency' => $bankAccount->currency,
-                'balance' => (float) $bankAccount->balance,
+                'balance' => $bankAccount->followsLedger() ? $bankAccount->ledgerBalance() : (float) $bankAccount->balance,
                 'opening_balance' => (float) $bankAccount->opening_balance,
                 'status' => $bankAccount->status,
                 'status_label' => $bankAccount->status_label,
@@ -72,7 +72,9 @@ class BankAccountController extends Controller
             'active' => BankAccount::active()->count(),
             'inactive' => BankAccount::inactive()->count(),
             'closed' => BankAccount::ofStatus('closed')->count(),
-            'total_balance' => BankAccount::active()->sum('balance'),
+            // كل عملة وحدها: جمع عملات مختلفة رقم بلا معنى
+            'balances' => BankAccount::active()->selectRaw('currency, SUM(balance) as total')->groupBy('currency')->get()
+                ->map(fn ($r) => ['currency' => $r->currency ?: 'EGP', 'total' => (float) $r->total])->values(),
         ];
 
         $can = $this->crudCan($request, [
@@ -142,7 +144,7 @@ class BankAccountController extends Controller
                 'iban' => $bankAccount->iban,
                 'swift_code' => $bankAccount->swift_code,
                 'currency' => $bankAccount->currency,
-                'balance' => (float) $bankAccount->balance,
+                'balance' => $bankAccount->followsLedger() ? $bankAccount->ledgerBalance() : (float) $bankAccount->balance,
                 'opening_balance' => (float) $bankAccount->opening_balance,
                 'status' => $bankAccount->status,
                 'status_label' => $bankAccount->status_label,
@@ -172,7 +174,7 @@ class BankAccountController extends Controller
                 'iban' => $bankAccount->iban,
                 'swift_code' => $bankAccount->swift_code,
                 'currency' => $bankAccount->currency,
-                'balance' => (float) $bankAccount->balance,
+                'balance' => $bankAccount->followsLedger() ? $bankAccount->ledgerBalance() : (float) $bankAccount->balance,
                 'opening_balance' => (float) $bankAccount->opening_balance,
                 'status' => $bankAccount->status,
                 'opening_date' => $bankAccount->opening_date?->format('Y-m-d'),

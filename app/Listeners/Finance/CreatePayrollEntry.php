@@ -60,13 +60,16 @@ class CreatePayrollEntry
 
         $advances = SalaryAdvanceRequest::where('user_id', $salary->user_id)->where('status', 'disbursed')
             ->where('remaining_balance', '>', 0)->orderBy('id')->lockForUpdate()->get();
-        foreach ($advances as $advance) {
-            $part = round(min($left - $repaid, (float) $advance->remaining_balance), 2);
-            if ($part <= 0) {
-                break;
+        // قسط كل سلفة أولاً، وما زاد عن الأقساط يسدد الأقدم
+        foreach ([true, false] as $installmentOnly) {
+            foreach ($advances as $advance) {
+                $cap = $installmentOnly ? $advance->calculateMonthlyDeduction() : $left;
+                $part = round(min($cap, $left - $repaid, (float) $advance->remaining_balance), 2);
+                if ($part > 0) {
+                    $advance->processRepayment($part);
+                    $repaid = round($repaid + $part, 2);
+                }
             }
-            $advance->processRepayment($part);
-            $repaid = round($repaid + $part, 2);
         }
 
         return $repaid;

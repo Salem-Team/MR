@@ -141,6 +141,7 @@ class PaymentController extends Controller
             'collectableCustodies' => \App\Models\Custody::collectableOptions(),
             'idempotencyKey' => (string) Str::uuid(),
             'costCenters' => \App\Models\Finance\CostCenter::options(),
+            'accounts' => \App\Models\Finance\ChartOfAccount::query()->forFinanceContext()->active()->orderBy('account_code')->get(['id', 'account_code', 'account_name']),
         ]);
     }
 
@@ -155,6 +156,9 @@ class PaymentController extends Controller
         unset($validated['idempotency_key']);
 
         $validated['created_by'] = auth()->id();
+        if (! empty($validated['invoice_id']) || ! empty($validated['is_advance'])) {
+            $validated['counter_account_id'] = null;
+        }
         if ($validated['payment_method'] !== 'custody') {
             $validated['custody_id'] = null;
         } else {
@@ -302,6 +306,7 @@ class PaymentController extends Controller
                 'transaction_id' => $payment->transaction_id,
                 'is_advance' => $payment->is_advance,
                 'cost_center_id' => $payment->cost_center_id,
+                'counter_account_id' => $payment->counter_account_id,
                 'bank_account_id' => $payment->bank_account_id,
                 'description' => $payment->description,
                 'notes' => $payment->notes,
@@ -313,6 +318,7 @@ class PaymentController extends Controller
                 ->orderBy('account_name')->get(),
             'collectableCustodies' => \App\Models\Custody::collectableOptions(),
             'costCenters' => \App\Models\Finance\CostCenter::options([$payment->cost_center_id]),
+            'accounts' => \App\Models\Finance\ChartOfAccount::query()->forFinanceContext()->active()->orderBy('account_code')->get(['id', 'account_code', 'account_name']),
         ]);
     }
 
@@ -320,6 +326,9 @@ class PaymentController extends Controller
     {
         $this->authorize('finance.payments.edit');
         $validated = $request->validated();
+        if (! empty($validated['invoice_id']) || ! empty($validated['is_advance'])) {
+            $validated['counter_account_id'] = null;
+        }
 
         if (! empty($validated['invoice_id'])) {
             $invoice = Invoice::find($validated['invoice_id']);

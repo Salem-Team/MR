@@ -14,7 +14,7 @@ class SupplierInvoice extends Model
 {
     use BelongsToTenant;
 
-    protected $fillable = ['tenant_id', 'supplier_id', 'invoice_number', 'invoice_date', 'due_date', 'supply_order_id', 'project_id', 'account_id', 'subtotal', 'tax_amount', 'notes', 'created_by'];
+    protected $fillable = ['tenant_id', 'supplier_id', 'invoice_number', 'invoice_date', 'due_date', 'supply_order_id', 'project_id', 'cost_center_id', 'account_id', 'subtotal', 'tax_amount', 'notes', 'created_by'];
 
     protected $casts = ['invoice_date' => 'date:Y-m-d', 'due_date' => 'date:Y-m-d', 'subtotal' => 'float', 'tax_amount' => 'float'];
 

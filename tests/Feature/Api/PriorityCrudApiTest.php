@@ -201,7 +201,7 @@ class PriorityCrudApiTest extends TestCase
             'title' => 'API Contract Title',
             'client_id' => $client->id,
             'type' => 'service',
-            'status' => 'active',
+            'value' => 1000, 'status' => 'active',
         ])->assertOk();
         $this->deleteJson("/api/v1/contracts/{$contractId}")->assertStatus(204);
         $this->assertSoftDeleted('contracts', ['id' => $contractId]);

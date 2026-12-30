@@ -338,13 +338,13 @@ class ClientController extends Controller
             ];
         });
 
-        $canPriceQuotes = (bool) $user?->can('finance.price_quotes.view');
+        $canCostQuotes = (bool) $user?->can('finance.price_quotes.view');
         $canEstimates = ! $blind && $user?->can('finance.estimates.view');
         $canBoq = ! $blind && $user?->canBoq();
         $canDeals = ! $blind && $user?->can('crm.deals.view');
         $extraProps = $blind
-            ? ($canPriceQuotes ? ['can_price_quotes' => true] : [])
-            : ['can_price_quotes' => $canPriceQuotes, 'can_estimates' => $canEstimates || $canBoq, 'can_deals' => (bool) $canDeals];
+            ? ($canCostQuotes ? ['can_price_quotes' => true] : [])
+            : ['can_price_quotes' => $canCostQuotes, 'can_estimates' => $canEstimates || $canBoq, 'can_deals' => (bool) $canDeals];
         $extraStats = [];
 
         if ($canDeals) {
@@ -362,7 +362,7 @@ class ClientController extends Controller
             ]);
         }
 
-        if ($canPriceQuotes) {
+        if ($canCostQuotes) {
             $extraStats['price_quotes_count'] = $client->priceQuotes()->count();
             $extraProps['priceQuotes'] = $client->priceQuotes()->latest()->limit(50)->get()->map(fn ($q) => [
                 'id' => $q->id,

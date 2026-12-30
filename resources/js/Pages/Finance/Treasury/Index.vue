@@ -12,6 +12,8 @@ const props = defineProps<{
   movements: any[]
   transfers: any[]
   moneyAccounts: { value: number; title: string }[]
+  projects: { id: number; name: string }[]
+  costCenters: { id: number; code: string; name: string }[]
   filters: { from: string; to: string; account: number | null }
 }>()
 
@@ -23,7 +25,7 @@ const load = () => router.get('/finance/treasury', { ...filter, account: filter.
 // value 0 = النقدية الرئيسية (تُرسل فارغة)
 const places = computed(() => [{ value: 0, title: 'النقدية الرئيسية' }, ...props.moneyAccounts])
 const open = ref(false)
-const form = useForm({ from_bank_account_id: 0, to_bank_account_id: null as number | null, amount: '', transfer_date: today(), reference: '', notes: '' })
+const form = useForm({ from_bank_account_id: 0, to_bank_account_id: null as number | null, amount: '', transfer_date: today(), reference: '', notes: '', project_id: null as number | null, cost_center_id: null as number | null })
 
 function submit() {
   if (form.to_bank_account_id === null) {
@@ -171,6 +173,12 @@ async function destroy(id: number) {
         </VCol>
         <VCol cols="12">
           <AppTextField v-model="form.reference" label="رقم المرجع" :error-messages="form.errors.reference" />
+        </VCol>
+        <VCol cols="12" md="6">
+          <AppAutocomplete v-model="form.project_id" :items="projects" item-title="name" item-value="id" label="المشروع" clearable :error-messages="form.errors.project_id" />
+        </VCol>
+        <VCol cols="12" md="6">
+          <AppAutocomplete v-model="form.cost_center_id" :items="costCenters.map(c => ({ title: `${c.code} - ${c.name}`, value: c.id }))" label="مركز التكلفة (بلا مشروع)" :disabled="!!form.project_id" clearable :error-messages="form.errors.cost_center_id" />
         </VCol>
         <VCol cols="12">
           <AppTextarea v-model="form.notes" label="ملاحظات" rows="2" :error-messages="form.errors.notes" />

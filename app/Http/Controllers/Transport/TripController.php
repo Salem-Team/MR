@@ -451,7 +451,7 @@ class TripController extends Controller
 
         LedgerGuard::run(function () use ($journal, $live, $trip) {
             $userId = Auth::id();
-            $live->each(fn (JournalEntry $entry) => $journal->reversePosted($entry, $userId));
+            $live->each(fn (JournalEntry $entry) => $journal->reversePosted($entry, $userId, onOriginalDate: $trip->cost > 0));
             if ($trip->cost > 0) {
                 $journal->postEntry($journal->createFromTrip($trip), $userId);
             }

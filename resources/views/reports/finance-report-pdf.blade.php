@@ -418,12 +418,13 @@
                 <td>{{ number_format($row['total'] ?? 0, 2) }}</td>
                 <td>{{ number_format($row['paid'] ?? 0, 2) }}</td>
                 <td>{{ number_format($row['remaining'] ?? 0, 2) }}</td>
-                <td>@php echo $row['age_category'] === 'current' ? '0-30' : ($row['age_category'] === '31_60' ? '31-60' : ($row['age_category'] === '61_90' ? '61-90' : '90+')); @endphp</td>
+                <td>@php echo $row['age_category'] === 'not_due' ? '-' : ($row['age_category'] === 'current' ? '0-30' : ($row['age_category'] === '31_60' ? '31-60' : ($row['age_category'] === '61_90' ? '61-90' : '90+'))); @endphp</td>
             </tr>
             @endforeach
         </tbody>
     </table>
     <table>
+        <tr class="total-row"><td>@arabic('لم يحل موعده')</td><td>{{ number_format($data['totals']['not_due'] ?? 0, 2) }} ج.م</td></tr>
         <tr class="total-row"><td>@arabic('0-30 يوم')</td><td>{{ number_format($data['totals']['current'] ?? 0, 2) }} ج.م</td></tr>
         <tr class="total-row"><td>@arabic('31-60 يوم')</td><td>{{ number_format($data['totals']['31_60'] ?? 0, 2) }} ج.م</td></tr>
         <tr class="total-row"><td>@arabic('61-90 يوم')</td><td>{{ number_format($data['totals']['61_90'] ?? 0, 2) }} ج.م</td></tr>

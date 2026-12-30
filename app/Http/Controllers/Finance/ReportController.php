@@ -118,6 +118,7 @@ class ReportController extends Controller
         $endDate = null;
         $accountId = (int) $request->get('account_id', 0);
         $analysisId = (int) $request->get('analysis_id', 0);
+        $partyFilters = array_map(fn ($v) => (int) $v ?: null, $request->only(['cost_center_id', 'supplier_id', 'client_id']));
 
         if ($request->has('start_date') && $request->start_date && $request->has('end_date') && $request->end_date) {
             $startDate = Carbon::parse($request->start_date);
@@ -135,7 +136,7 @@ class ReportController extends Controller
         $data = null;
         if ($accountId > 0) {
             try {
-                $data = $this->reports()->getGeneralLedger($accountId, $period, $startDate, $endDate, $analysisId ?: null);
+                $data = $this->reports()->getGeneralLedger($accountId, $period, $startDate, $endDate, $analysisId ?: null, $partyFilters);
             } catch (\Throwable $e) {
                 // invalid account or missing period
             }
@@ -151,7 +152,10 @@ class ReportController extends Controller
             'periods' => $periods,
             'accounts' => $accounts,
             'analyses' => \App\Models\Finance\AccountAnalysis::options(),
-            'filters' => [
+            'costCenters' => \App\Models\Finance\CostCenter::options(),
+            'suppliers' => \App\Models\Supplier::orderBy('name')->get(['id', 'name']),
+            'clients' => \App\Models\Client::orderBy('name')->get(['id', 'name']),
+            'filters' => $partyFilters + [
                 'account_id' => $accountId ? (string) $accountId : '',
                 'analysis_id' => $analysisId ?: null,
                 'period_id' => $period?->id ?? '',

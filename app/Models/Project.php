@@ -68,11 +68,19 @@ class Project extends Model
     /** سجل الحالة هو ما يُظهر المشروع كما كان في لوحة التحكم بتاريخ سابق. */
     private function logStatusChange(?string $from): void
     {
-        AuditLog::log(self::class, $this->id, 'status_changed', null, ['status' => $from], ['status' => $this->status]);
+        AuditLog::log(self::class, $this->id, 'status_changed', null, ['status' => $from], array_filter(['status' => $this->status,
+            'cancel_reason' => $this->status === 'cancelled' ? request('cancel_reason') : null]));
     }
 
     protected static function booted(): void
     {
+        // مشروع له حركة لا يُحذف من أي مسار
+        static::deleting(function (Project $project) {
+            if ($why = $project->deletionBlockers()) {
+                throw \Illuminate\Validation\ValidationException::withMessages(['error' => 'لا يمكن حذف المشروع «'.$project->name.'» لأن له '.implode('، ', $why).'. غيّر حالته إلى «ملغي» بدلاً من حذفه.']);
+            }
+        });
+
         static::updated(function (Project $project) {
             if ($project->wasChanged('status')) {
                 $project->logStatusChange($project->getOriginal('status'));
@@ -108,6 +116,35 @@ class Project extends Model
                 );
             }
         });
+    }
+
+    /** ما يلزم تسويته قبل إلغاء المشروع؛ يظهر في تأكيد الإلغاء. */
+    public function openCommitments(): ?string
+    {
+        $invoices = \App\Models\Finance\Invoice::withoutGlobalScope('tenant')->where('project_id', $this->id)
+            ->whereNotIn('status', ['draft', 'cancelled', 'paid'])->count();
+        $parts = array_filter([
+            $invoices ? $invoices.' فاتورة غير محصلة' : null,
+            $this->contracts()->withoutGlobalScope('tenant')->where('status', 'active')->exists() ? 'عقد نشط' : null,
+        ]);
+
+        return $parts ? 'تنبيه: على المشروع '.implode(' و', $parts).'، ولن تُلغى تلقائياً. سوِّها بعد الإلغاء.' : null;
+    }
+
+    /** @return list<string> */
+    public function deletionBlockers(): array
+    {
+        $of = fn (string $model) => $model::query()->withoutGlobalScope('tenant')->where('project_id', $this->id)->exists();
+        $center = \App\Models\Finance\CostCenter::idForProject($this->id);
+
+        return array_keys(array_filter([
+            'عقود' => $of(Contract::class),
+            'مستخلصات' => $of(\App\Models\Finance\ProgressClaim::class),
+            'فواتير' => $of(\App\Models\Finance\Invoice::class),
+            'مصروفات' => $of(\App\Models\Finance\Expense::class),
+            'صرف خامات' => $of(StockMovement::class),
+            'قيود يومية' => $center && DB::table('journal_entry_lines')->where('cost_center_id', $center)->exists(),
+        ]));
     }
 
     /** بيانات الموقع والوحدة المسجلة عند العميل، لملء المشروع منها. @return array<string, string> */

@@ -13,6 +13,9 @@ class SupplyOrder extends Model
 
     protected $fillable = ['tenant_id', 'project_id', 'client_id', 'supplier_id', 'notes', 'number', 'status', 'requested_by', 'requested_at', 'received_at'];
 
+    /** أسعار الوحدات من نموذج الاستلام [material_id => price]؛ لا تُحفظ على الأمر. */
+    public array $unitCosts = [];
+
     protected $casts = ['requested_at' => 'datetime', 'received_at' => 'datetime'];
 
     /** كل مسار يغيّر الحالة يمر من هنا فلا يمكن تخطي إدخال المخزون أو تحرير الحجز. */

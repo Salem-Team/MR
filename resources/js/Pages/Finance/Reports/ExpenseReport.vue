@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { expenseCategoryLabel } from '@/utils/financeLabels'
 import { computed, ref } from 'vue'
-import { Head, router } from '@inertiajs/vue3'
+import { Head, Link, router } from '@inertiajs/vue3'
 import { useI18n } from 'vue-i18n'
 import { useTheme } from 'vuetify'
 import { getBarChartConfig, getDonutChartConfig } from '@core/libs/apex-chart/apexCharConfig'
@@ -284,6 +284,11 @@ const categoryDonutHasData = computed(
                 </div>
               </VExpandTransition>
             </div>
+
+            <VAlert type="info" variant="tonal" density="compact" class="mb-4 d-print-none">
+              أرقام هذا التقرير من وحدة المصروفات فقط؛ لا تشمل المواد والرواتب والمستخلصات والعهد وفواتير الموردين.
+              تكلفة المشروع الكاملة في <Link href="/finance/reports/project-profitability">تقرير ربحية المشاريع</Link>.
+            </VAlert>
 
             <!-- Summary Cards: horizontal scroll on mobile -->
             <div class="stats-scroll-row mb-4">

@@ -69,10 +69,18 @@ class SupplierAccountController extends Controller
         return back()->with('success', 'تمت الإضافة بنجاح');
     }
 
+    public function update(Request $request, Supplier $supplier): RedirectResponse
+    {
+        $supplier->update($request->validateForm(SupplierController::rules()));
+
+        return back()->with('success', 'تم تحديث المورد بنجاح');
+    }
+
     public function show(Request $request, Supplier $supplier): InertiaResponse
     {
         return Inertia::render('Finance/Suppliers/Show', [
-            'supplier' => $supplier->only(['id', 'name', 'phone', 'email', 'address', 'tax_number', 'commercial_register', 'kind']) + ['kind_label' => Supplier::KINDS[$supplier->kind] ?? ''],
+            'supplier' => $supplier->only(['id', 'name', 'phone', 'email', 'address', 'tax_number', 'commercial_register', 'kind', 'notes', 'status']) + ['kind_label' => Supplier::KINDS[$supplier->kind] ?? ''],
+            'kinds' => Supplier::KINDS,
             'statement' => $this->statement($request, $supplier),
             'open' => collect($this->documents->payableAging(now()->addYears(50))['invoices'])->where('supplier_id', $supplier->id)
                 ->map(fn ($r) => ['label' => $r['invoice_number'], 'date' => $r['invoice_date'], 'due_date' => $r['due_date'], 'total' => $r['total'], 'remaining' => $r['remaining'], 'late' => $r['due_date'] < now()->toDateString()])->values(),
@@ -133,6 +141,7 @@ class SupplierAccountController extends Controller
             'filters' => ['supplier_id' => $supplierId],
             'suppliers' => Supplier::orderBy('name')->get(['id', 'name']),
             'projects' => Project::orderBy('name')->get(['id', 'name']),
+            'costCenters' => \App\Models\Finance\CostCenter::options(),
             'accounts' => $this->accounts()->get(['id', 'account_code', 'account_name']),
             // المستلَم فقط: قيده على المورد موجود، والفاتورة تكمله بالضريبة والفرق وموعد السداد
             'orders' => SupplyOrder::whereNotNull('supplier_id')->where('status', 'received')->latest('id')->get(['id', 'number', 'supplier_id'])
@@ -178,6 +187,7 @@ class SupplierAccountController extends Controller
             'supply_order_id' => ['nullable', Rule::in(SupplyOrder::where('supplier_id', $supplierId)->pluck('id')), Rule::unique('supplier_invoices')->ignore($invoice?->id)],
             'project_id' => ['nullable', Rule::in(Project::pluck('id'))],
             'account_id' => ['required', Rule::in($this->accounts()->pluck('id'))],
+            'cost_center_id' => ['nullable', \App\Models\Finance\CostCenter::existsRule()],
             'subtotal' => 'required|numeric|gt:0|max:9999999999999',
             'tax_amount' => 'nullable|numeric|min:0|max:9999999999999',
             'notes' => 'nullable|string|max:1000',

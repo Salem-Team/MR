@@ -111,8 +111,9 @@ class StockAvailabilityStatusTest extends TestCase
         app(DamageRecordService::class)->recordDamage($item, 4, 'damage');
         $this->assertLine($a, 'partial', 6);
 
-        $item->fresh()->delete();
-        $this->assertLine($a, 'unavailable', 0);
+        // صنف له رصيد/حركات لا يُحذف، فيبقى حجز السطر
+        $this->assertThrows(fn () => $item->fresh()->delete(), \Illuminate\Validation\ValidationException::class);
+        $this->assertLine($a, 'partial', 6);
     }
 
     #[Test]

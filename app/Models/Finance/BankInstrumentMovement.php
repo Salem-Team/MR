@@ -10,9 +10,14 @@ class BankInstrumentMovement extends Model
 {
     use BelongsToTenant;
 
-    protected $fillable = ['tenant_id', 'bank_instrument_id', 'type', 'amount', 'exchange_rate', 'due_date', 'posted_on', 'bank_account_id', 'notes', 'created_by'];
+    protected $fillable = ['tenant_id', 'bank_instrument_id', 'type', 'amount', 'exchange_rate', 'due_date', 'posted_on', 'bank_account_id', 'account_id', 'notes', 'created_by'];
 
     protected $casts = ['amount' => 'float', 'exchange_rate' => 'float', 'due_date' => 'date:Y-m-d', 'posted_on' => 'date:Y-m-d'];
+
+    public function bankAccount(): BelongsTo
+    {
+        return $this->belongsTo(BankAccount::class)->withTrashed();
+    }
 
     public function instrument(): BelongsTo
     {

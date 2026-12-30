@@ -4,7 +4,6 @@ namespace App\Services\Finance;
 
 use App\Models\ClientFileInvoice;
 use App\Models\ClientFileInvoicePayment;
-use App\Models\Finance\FiscalPeriod;
 use App\Models\Custody;
 use App\Models\CustodyExpense;
 use App\Models\Finance\BankAccount;
@@ -12,11 +11,13 @@ use App\Models\Finance\ChartOfAccount;
 use App\Models\Finance\CostCenter;
 use App\Models\Finance\CreditNote;
 use App\Models\Finance\Expense;
+use App\Models\Finance\FiscalPeriod;
 use App\Models\Finance\Invoice;
 use App\Models\Finance\JournalEntry;
 use App\Models\Finance\JournalEntryLine;
 use App\Models\Finance\Payment;
 use App\Models\Finance\PettyCash;
+use App\Models\ModuleSetting;
 use App\Models\Salary;
 use App\Models\SalaryAdvanceRequest;
 use App\Models\Trip;
@@ -273,16 +274,15 @@ class JournalEntryService
             ],
         ];
 
-        // الفاتورة الضريبية: الإيراد بلا ضريبة، والضريبة التزام، ومحتجز الضمان أصل على العميل
-        if ($invoice->is_tax_invoice) {
-            $documents = app(FinanceDocumentService::class);
-            $lines[1]['credit_amount'] = $invoice->subtotal;
-            if ((float) $invoice->tax_amount > 0) {
-                $lines[] = ['account_id' => $documents->systemAccount('vat_output', $tid)->id, 'description' => 'ضريبة القيمة المضافة - فاتورة '.$invoice->invoice_number, 'debit_amount' => 0, 'credit_amount' => $invoice->tax_amount, 'line_order' => 3];
-            }
-            if ((float) $invoice->retention_amount > 0) {
-                $lines[] = ['account_id' => $documents->systemAccount('client_retention', $tid)->id, 'description' => 'محتجز ضمان أعمال - فاتورة '.$invoice->invoice_number, 'debit_amount' => $invoice->retention_amount, 'credit_amount' => 0, 'line_order' => 4];
-            }
+        // الضريبة التزام لا إيراد (فاتورة المستخلص ضريبتها في قيد المستخلص)، ومحتجز الضمان أصل على العميل
+        $documents = app(FinanceDocumentService::class);
+        $tax = $invoice->progress_claim_id ? 0.0 : (float) $invoice->tax_amount;
+        $lines[1]['credit_amount'] = $invoice->is_tax_invoice ? $invoice->subtotal : round((float) $invoice->total - $tax, 2);
+        if ($tax > 0) {
+            $lines[] = ['account_id' => $documents->systemAccount('vat_output', $tid)->id, 'description' => 'ضريبة القيمة المضافة - فاتورة '.$invoice->invoice_number, 'debit_amount' => 0, 'credit_amount' => $tax, 'line_order' => 3];
+        }
+        if ($invoice->is_tax_invoice && (float) $invoice->retention_amount > 0) {
+            $lines[] = ['account_id' => $documents->systemAccount('client_retention', $tid)->id, 'description' => 'محتجز ضمان أعمال - فاتورة '.$invoice->invoice_number, 'debit_amount' => $invoice->retention_amount, 'credit_amount' => 0, 'line_order' => 4];
         }
 
         return $this->createEntry([
@@ -334,12 +334,15 @@ class JournalEntryService
         return $entries->whereNotIn('id', $reversed)->values();
     }
 
-    /** يعكس قيداً مرحّلاً بقيد جديد في فترة اليوم. */
-    public function reversePosted(JournalEntry $entry, int $userId, string $reason = ''): JournalEntry
+    /** يعكس قيداً مرحّلاً بقيد جديد في فترة اليوم، أو بتاريخ الأصل ($onOriginalDate: تعديل مستند) ما دامت فترته مفتوحة. */
+    public function reversePosted(JournalEntry $entry, int $userId, string $reason = '', bool $onOriginalDate = false): JournalEntry
     {
-        return DB::transaction(function () use ($entry, $userId, $reason) {
+        return DB::transaction(function () use ($entry, $userId, $reason, $onOriginalDate) {
             $reversal = $entry->reverse($userId, $reason);
-            $reversal->update(['fiscal_period_id' => FiscalPeriod::getPeriodForDate(now())?->id ?? $entry->fiscal_period_id]);
+            $open = $onOriginalDate ? FiscalPeriod::where('status', 'Open')->covering($entry->entry_date)->first() : null;
+            $reversal->update($open
+                ? ['entry_date' => $entry->entry_date, 'fiscal_period_id' => $open->id]
+                : ['fiscal_period_id' => FiscalPeriod::getPeriodForDate(now())?->id ?? $entry->fiscal_period_id]);
             $this->postEntry($reversal->load('lines', 'fiscalPeriod'), $userId);
 
             return $reversal;
@@ -371,6 +374,11 @@ class JournalEntryService
             $q->where('account_type', $type)
                 ->where('account_code', 'like', $code);
         }, $tid);
+
+        // قبض بلا فاتورة: المحاسب يقدر يحدد الحساب المقابل بدل الإيراد
+        if ($payment->counter_account_id && ! $payment->invoice_id) {
+            $creditAccount = ChartOfAccount::find($payment->counter_account_id) ?? $creditAccount;
+        }
 
         if ($payment->is_advance && ! $payment->invoice_id) {
             // دفعة مقدمة: التزام للعميل حتى تُسترد من مستخلصاته، لا إيراد
@@ -589,7 +597,7 @@ class JournalEntryService
      */
     public function salaryCostSplit(Salary $salary, float $net): array
     {
-        $user = \App\Models\User::withoutGlobalScopes()->find($salary->user_id, ['id', 'default_cost_center_id', 'project_cost_basis', 'pay_type']);
+        $user = \App\Models\User::withoutGlobalScopes()->find($salary->user_id);
         $default = (int) $user?->default_cost_center_id;
         $days = []; // يوم => [مركز => ساعات]
         $attended = []; // يوم => ساعات الحضور
@@ -629,6 +637,12 @@ class JournalEntryService
             $total += $outside;
         }
 
+        // صاحب الراتب الشهري: المشروع يحمل نسبة ساعاته/أيامه من شهر العمل القياسي، والباقي مصاريف عامة
+        if ($user && ! $user->isPaidByAttendance() && ($rest = $this->standardWorkUnits($user, (int) $salary->year, (int) $salary->month, $byDay) - $total) > 0.05) {
+            $hours[$default] = ($hours[$default] ?? 0) + $rest;
+            $total += $rest;
+        }
+
         $split = [];
         $left = $net;
         $last = array_key_last($hours);
@@ -638,6 +652,26 @@ class JournalEntryService
         }
 
         return $split;
+    }
+
+    /** أيام (أو ساعات) العمل القياسية في شهر الراتب: ورديته أو العطلة الأسبوعية، ناقص العطلات الرسمية، من تاريخ التعيين. */
+    private function standardWorkUnits(\App\Models\User $user, int $year, int $month, bool $byDay): float
+    {
+        $first = \Illuminate\Support\Carbon::create($year, $month, 1);
+        $last = $first->copy()->endOfMonth();
+        $shift = $user->currentShift($last);
+        $holidays = array_flip(preg_split('/\s+/', (string) ModuleSetting::get('hr.official_holidays', ''), -1, PREG_SPLIT_NO_EMPTY));
+        $weekend = (array) ModuleSetting::get('hr.weekend_days', ['fri', 'sat']);
+
+        $days = 0;
+        for ($day = $user->joining_date ? $first->copy()->max($user->joining_date) : $first->copy(); $day->lte($last); $day->addDay()) {
+            $works = $shift?->is_active && $shift->working_days
+                ? $shift->isWorkingDay($day->englishDayOfWeek)
+                : ! in_array(strtolower($day->shortEnglishDayOfWeek), $weekend, true);
+            $days += $works && ! isset($holidays[$day->toDateString()]) ? 1 : 0;
+        }
+
+        return $byDay ? $days : $days * ($shift?->total_working_hours > 0 ? $shift->total_working_hours : 8);
     }
 
     /**
@@ -980,6 +1014,19 @@ class JournalEntryService
             ],
         ];
 
+        $invoiceLines = $this->liveEntries('invoice', (int) $creditNote->invoice_id)->flatMap->lines;
+        // إشعار على فاتورة رُحّلت ضريبتها يعكس من الضريبة المستحقة بنفس النسبة
+        $invoice = $creditNote->invoice;
+        if ($invoice && (float) $invoice->tax_amount > 0) {
+            $vatAccount = app(FinanceDocumentService::class)->systemAccount('vat_output', $tid)->id;
+            $gross = (float) $invoice->total + (float) $invoice->retention_amount;
+            if ($gross > 0 && ($invoice->progress_claim_id || $invoiceLines->contains('account_id', $vatAccount))) {
+                $vat = round($amount * min((float) $invoice->tax_amount / $gross, 1), 2);
+                $lines[0]['debit_amount'] = round($amount - $vat, 2);
+                $lines[] = ['account_id' => $vatAccount, 'description' => 'إشعار ائتمان '.$creditNote->credit_note_number.' - عكس ضريبة', 'debit_amount' => $vat, 'credit_amount' => 0, 'line_order' => 3];
+            }
+        }
+
         $issueDate = $creditNote->issue_date ?? now();
         $fiscalPeriod = \App\Models\Finance\FiscalPeriod::covering($issueDate)
             ->where('status', 'Open')
@@ -995,7 +1042,8 @@ class JournalEntryService
             'status' => 'draft',
             'created_by' => auth()->id() ?? $creditNote->approved_by ?? $creditNote->created_by ?? 1,
             'fiscal_period_id' => $fiscalPeriod?->id,
-        ], $lines, $this->costCenterFor($creditNote));
+        ], $lines, $invoiceLines->firstWhere('cost_center_id')?->cost_center_id
+            ?? $this->costCenterFor($creditNote));
     }
 
     /**
@@ -1022,7 +1070,7 @@ class JournalEntryService
                 'description' => 'مصروف نثريات '.$pettyCash->expense_number.' - '.($pettyCash->description ?? ''),
                 'debit_amount' => $amount,
                 'credit_amount' => 0,
-                'cost_center_id' => CostCenter::idForProject($pettyCash->project_id),
+                'cost_center_id' => CostCenter::idForProject($pettyCash->project_id) ?? $pettyCash->cost_center_id,
                 'line_order' => 1,
             ],
             [

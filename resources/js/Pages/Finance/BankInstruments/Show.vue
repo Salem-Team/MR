@@ -13,6 +13,7 @@ const props = defineProps<{
   config: { title: string; types: Record<string, string>; statuses: Record<string, string>; movements: Record<string, string> }
   movements: any[]
   banks: any[]
+  expenseAccounts: { value: number; title: string }[]
   suppliers: { id: number; name: string }[]
   projects: { id: number; name: string }[]
 }>()
@@ -38,6 +39,7 @@ const form = useForm({
   due_date: today(),
   end_date: props.instrument.end_date,
   bank_account_id: props.instrument.bank_account_id,
+  account_id: null as number | null,
   scheduled: false,
   installments: 1,
   notes: '',
@@ -89,6 +91,7 @@ async function destroy(url: string, message: string) {
     <VCard class="mb-4">
       <VCardText class="d-flex flex-wrap gap-6">
         <span>البنك: {{ instrument.bank_name }}</span>
+        <span v-if="instrument.bank_contact">التواصل: {{ instrument.bank_contact }}</span>
         <span>الحالة: {{ instrument.status_label }}</span>
         <span>العملة: {{ instrument.currency }}<template v-if="foreign"> (سعر {{ instrument.exchange_rate }})</template></span>
         <span>من {{ instrument.start_date }} إلى <span :class="{ 'text-error': instrument.expired }">{{ instrument.end_date }}</span></span>
@@ -160,7 +163,10 @@ async function destroy(url: string, message: string) {
           <AppDateTimePicker v-model="form.end_date" label="تاريخ الانتهاء الجديد *" :error-messages="form.errors.end_date" />
         </VCol>
         <template v-else>
-          <VCol cols="12" md="6">
+          <VCol v-if="form.type === 'forfeit'" cols="12" md="6">
+            <AppAutocomplete v-model="form.account_id" :items="expenseAccounts" label="حساب المصروف *" :error-messages="form.errors.account_id" />
+          </VCol>
+          <VCol v-else cols="12" md="6">
             <AppSelect v-model="form.bank_account_id" :items="banks" label="الحساب البنكي" clearable :error-messages="form.errors.bank_account_id" />
           </VCol>
           <VCol v-if="foreign" cols="12" md="6">

@@ -492,7 +492,7 @@ class ReportService
         $date = $date ?? now();
 
         $invoices = Invoice::whereIn('status', ['sent', 'partially_paid', 'overdue'])
-            ->where('due_date', '<=', $date)
+            ->whereDate('invoice_date', '<=', $date)
             ->when($this->branchId, fn ($q) => $this->inBranch($q, 'invoice'))
             // shortcut: الفواتير المسددة بالكامل بعد التاريخ تُستبعد بحالتها؛ حساب تاريخي كامل يحتاج سجل حالات
             ->withSum(['payments as paid_total' => fn ($q) => $q->where('status', 'completed')
@@ -503,6 +503,7 @@ class ReportService
 
         $aging = [];
         $totalByAge = [
+            'not_due' => 0,      // لم يحل موعده
             'current' => 0,      // 0-30 days
             '31_60' => 0,        // 31-60 days
             '61_90' => 0,        // 61-90 days
@@ -520,7 +521,7 @@ class ReportService
 
             $due = substr($invoice->due_date, 0, 10);
             $daysPastDue = intdiv($day - strtotime($due.' UTC'), 86400);
-            $ageCategory = 'current';
+            $ageCategory = $daysPastDue < 0 ? 'not_due' : 'current';
             if ($daysPastDue > 90) {
                 $ageCategory = 'over_90';
             } elseif ($daysPastDue > 60) {
@@ -787,7 +788,8 @@ class ReportService
         ?FiscalPeriod $period = null,
         ?Carbon $startDate = null,
         ?Carbon $endDate = null,
-        ?int $analysisId = null
+        ?int $analysisId = null,
+        array $filters = []
     ): array {
         $account = $this->chartOfAccountsQuery()->whereKey($accountId)->first();
         if (! $account) {
@@ -813,21 +815,42 @@ class ReportService
         $analysisIds = $analysis
             ? AccountAnalysis::where('parent_id', $analysis->id)->pluck('id')->push($analysis->id)->all()
             : null;
+        // الحساب الرئيسي يشمل كل ما تحته من حسابات
+        $children = collect();
+        for ($parents = [$accountId]; $parents !== [];) {
+            $level = $this->chartOfAccountsQuery()->whereIn('parent_id', $parents)->get();
+            $children = $children->concat($level);
+            $parents = $level->pluck('id')->all();
+        }
+        $accounts = $children->concat([$account])->keyBy('id');
+
+        $costCenterId = (int) ($filters['cost_center_id'] ?? 0) ?: null;
+        $supplierId = (int) ($filters['supplier_id'] ?? 0) ?: null;
+        $clientId = (int) ($filters['client_id'] ?? 0) ?: null;
         $accountLines = fn (?Carbon $from, Carbon $to) => $this->postedLines($from, $to)
-            ->where('l.account_id', $accountId)
-            ->when($analysisIds, fn ($q) => $q->whereIn('l.analysis_id', $analysisIds));
+            ->whereIn('l.account_id', $accounts->keys())
+            ->when($analysisIds, fn ($q) => $q->whereIn('l.analysis_id', $analysisIds))
+            ->when($costCenterId, fn ($q) => $q->where('l.cost_center_id', $costCenterId))
+            // طرف المورد قد يكون على بند آخر في نفس القيد (مصروف أو نقدية)
+            ->when($supplierId, fn ($q) => $q->where(fn ($w) => $w->where('l.supplier_id', $supplierId)
+                ->orWhere(fn ($o) => $o->whereNull('l.supplier_id')->whereIn('journal_entries.id', DB::table('journal_entry_lines')->where('supplier_id', $supplierId)->select('journal_entry_id')))))
+            ->when($clientId, fn ($q) => $this->whereClient($q, $clientId));
 
         $lines = $accountLines($startDate, $endDate)
             ->orderBy('journal_entries.entry_date')->orderBy('journal_entries.id')->orderBy('l.id')
-            ->get(['journal_entries.id as entry_id', 'journal_entries.entry_date', 'journal_entries.entry_number', 'journal_entries.description as entry_description', 'l.description', 'l.debit_amount', 'l.credit_amount']);
+            ->get(['journal_entries.id as entry_id', 'journal_entries.entry_date', 'journal_entries.entry_number', 'journal_entries.description as entry_description', 'l.description', 'l.debit_amount', 'l.credit_amount', 'l.account_id']);
 
         $before = $accountLines(null, $startDate->copy()->subDay())->selectRaw('SUM(l.debit_amount) as debit, SUM(l.credit_amount) as credit')->first();
         // رصيد الحساب الافتتاحي غير موزع على التحليلات: مع التحليل يُحسب من قيوده السابقة فقط
-        $openingBalance = ($analysis ? 0 : $this->openingOf($account))
+        $openingBalance = ($analysis || $costCenterId || $supplierId || $clientId ? 0 : $accounts->sum(
+            fn (ChartOfAccount $a) => ($a->normal_balance === $account->normal_balance ? 1 : -1) * $this->openingOf($a)
+        ))
             + $this->journalLineNetAmount($account, (float) $before->debit, (float) $before->credit);
 
         $runningBalance = $openingBalance;
         $entries = [];
+
+        $methods = JournalEntry::paymentMethodLabels($lines->pluck('entry_id'));
 
         foreach ($lines as $line) {
             $debit = (float) $line->debit_amount;
@@ -844,6 +867,8 @@ class ReportService
                 'date' => substr((string) $line->entry_date, 0, 10),
                 'entry_number' => $line->entry_number,
                 'description' => $line->description ?: $line->entry_description,
+                'account' => (int) $line->account_id === $accountId ? null : $accounts[$line->account_id]->account_code.' '.$accounts[$line->account_id]->account_name,
+                'payment_method' => $methods[$line->entry_id] ?? null,
                 'debit' => $debit,
                 'credit' => $credit,
                 'balance' => round($runningBalance, 2),
@@ -868,6 +893,24 @@ class ReportService
             'total_credit' => round(array_sum(array_column($entries, 'credit')), 2),
             'closing_balance' => round($runningBalance, 2),
         ];
+    }
+
+    /** حركة العميل: بند مسمى باسمه، أو قيد من مستنداته (ومعكوسها)، أو على مركز تكلفة أحد مشاريعه. */
+    private function whereClient(\Illuminate\Database\Query\Builder $query, int $clientId): \Illuminate\Database\Query\Builder
+    {
+        $sources = ['invoice' => 'invoices', 'payment' => 'payments', CreditNote::class => 'credit_notes'];
+        $documents = DB::table('journal_entries')->where(function ($q) use ($sources, $clientId) {
+            foreach ($sources as $type => $table) {
+                $q->orWhere(fn ($w) => $w->where('reference_type', $type)
+                    ->whereIn('reference_id', DB::table($table)->select('id')->where('client_id', $clientId)));
+            }
+        })->pluck('id');
+        $documents = $documents->merge(DB::table('journal_entries')->where('reference_type', 'journal_entry_reversal')->whereIn('reference_id', $documents)->pluck('id'));
+        $centers = DB::table('cost_centers')->whereIn('project_id', DB::table('projects')->where('client_id', $clientId)->select('id'))->pluck('id');
+
+        return $query->where(fn ($w) => $w->where('l.client_id', $clientId)
+            ->orWhereIn('journal_entries.id', $documents)
+            ->orWhereIn('l.cost_center_id', $centers));
     }
 
     /** إجماليات تقرير المصروفات فقط، الأعلى أولاً. */

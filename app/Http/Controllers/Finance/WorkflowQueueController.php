@@ -6,10 +6,12 @@ use App\Http\Controllers\Controller;
 use App\Models\Client;
 use App\Models\ClientActivity;
 use App\Models\ClientAssignment;
+use App\Models\Supplier;
 use App\Models\SupplyOrder;
 use App\Models\User;
 use App\Services\ClientWorkflowService;
 use App\Services\Finance\BankAccountChoice;
+use App\Services\Inventory\SupplyOrderReceiving;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -30,8 +32,9 @@ class WorkflowQueueController extends Controller
         $officers = ClientAssignment::query()->whereIn('client_id', $assignments->pluck('client_id'))->where('stage', 'materials')
             ->whereNotNull('user_id')->with('user:id,name')->orderBy('id')->get()->keyBy('client_id');
 
-        $orders = SupplyOrder::query()->whereIn('status', ['requested', 'ordered'])->with('client:id,name,phone')->oldest('id')->get()
-            ->map(fn (SupplyOrder $o) => ['id' => $o->id, 'number' => $o->number, 'status' => $o->status, 'client' => $o->client?->name, 'code' => $o->client?->id, 'phone' => $o->client?->phone]);
+        $orders = SupplyOrder::query()->whereIn('status', ['requested', 'ordered'])->with(['client:id,name,phone', 'materials'])->oldest('id')->get()
+            ->map(fn (SupplyOrder $o) => ['id' => $o->id, 'number' => $o->number, 'status' => $o->status, 'client' => $o->client?->name, 'code' => $o->client?->id, 'phone' => $o->client?->phone,
+                'supplier_id' => $o->supplier_id, 'materials' => $o->materials->map(fn ($m) => ['id' => $m->id, 'name' => $m->name, 'unit' => $m->unit, 'qty' => $m->orderQty()])->values()]);
 
         $fees = app(ClientWorkflowService::class)->mayConfirmVisitFee($user)
             ? ClientAssignment::query()->where(fn ($q) => $q
@@ -60,6 +63,8 @@ class WorkflowQueueController extends Controller
                 'supply_orders' => $a->client->supplyOrders->map(fn ($o) => ['id' => $o->id, 'number' => $o->number, 'status' => $o->status])->values(),
             ])->values(),
             'orders' => $orders,
+            'suppliers' => Supplier::query()->orderBy('name')->get(['id', 'name']),
+            'canCost' => ! $user->isMoneyBlind(),
         ]);
     }
 
@@ -95,6 +100,9 @@ class WorkflowQueueController extends Controller
             $locked = SupplyOrder::query()->whereKey($order->id)->lockForUpdate()->firstOrFail(); // النطاق يمنع التسرب بين المستأجرين
             if ($locked->status !== $from) {
                 throw ValidationException::withMessages(['status' => 'لا يمكن تغيير حالة الأمر']);
+            }
+            if ($to === 'received') {
+                SupplyOrderReceiving::applyForm($locked, $request);
             }
             $locked->update(['status' => $to, 'received_at' => $to === 'received' ? now() : null]);
             ClientActivity::log($locked->client_id, $request->user()->id, 'supply_order_'.$to, "{$label} أمر التوريد {$locked->number}");

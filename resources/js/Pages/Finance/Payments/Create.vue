@@ -6,6 +6,7 @@ import FormFeedbackSummary from '@/components/FormFeedbackSummary.vue'
 
 const props = defineProps<{
   costCenters?: { id: number; code: string; name: string }[]
+  accounts?: { id: number; account_code: string; account_name: string }[]
   clients: Array<{ id: number; name: string; email: string; phone: string | null }>
   invoices: Array<{ id: number; invoice_number: string; client_id: number; client_name: string; total: number; remaining?: number; currency: string }>
   bankAccounts: Array<{ id: number; account_name: string; bank_name: string; account_number: string; balance: number; currency: string }>
@@ -19,6 +20,7 @@ const { t } = useI18n()
 const form = useForm({
   cost_center_id: null as number | null,
   invoice_id: null as number | null,
+  counter_account_id: null as number | null,
   is_advance: false,
   client_id: null as number | null,
   client_name: '',
@@ -265,6 +267,19 @@ function submit() {
                   v-model="form.is_advance"
                   label="دفعة مقدمة تُسترد من مستخلصات العميل (تُسجل التزاماً لا إيراداً)"
                   hide-details
+                />
+              </VCol>
+
+              <VCol
+                v-if="!form.invoice_id && !form.is_advance"
+                cols="12"
+              >
+                <AppAutocomplete
+                  v-model="form.counter_account_id"
+                  :items="(accounts ?? []).map(a => ({ title: `${a.account_code} - ${a.account_name}`, value: a.id }))"
+                  label="الحساب المقابل (اختياري، الافتراضي حساب الإيرادات)"
+                  clearable
+                  :error-messages="form.errors.counter_account_id"
                 />
               </VCol>
 

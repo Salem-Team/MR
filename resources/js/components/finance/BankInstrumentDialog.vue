@@ -21,6 +21,7 @@ const form = useForm({
   type: i?.type ?? Object.keys(props.config.types)[0],
   number: i?.number ?? '',
   bank_name: i?.bank_name ?? '',
+  bank_contact: i?.bank_contact ?? '',
   bank_account_id: i?.bank_account_id ?? null,
   beneficiary: i?.beneficiary ?? '',
   supplier_id: i?.supplier_id ?? null,
@@ -57,6 +58,9 @@ function submit() {
       </VCol>
       <VCol cols="12" md="6">
         <AppTextField v-model="form.bank_name" :label="kind === 'facility' ? 'البنك أو جهة التمويل *' : 'البنك المُصدر *'" :error-messages="form.errors.bank_name" />
+      </VCol>
+      <VCol cols="12" md="6">
+        <AppTextField v-model="form.bank_contact" label="مسؤول التواصل في الجهة (الاسم / الهاتف)" :error-messages="form.errors.bank_contact" />
       </VCol>
       <VCol cols="12" md="6">
         <AppSelect v-model="form.bank_account_id" :items="banks" label="حسابنا البنكي للحركات" clearable :error-messages="form.errors.bank_account_id" />

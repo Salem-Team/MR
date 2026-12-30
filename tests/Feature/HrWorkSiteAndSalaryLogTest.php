@@ -65,7 +65,9 @@ class HrWorkSiteAndSalaryLogTest extends FinanceAuditTestCase
 
         $salary = Salary::create(['tenant_id' => $this->tenant, 'user_id' => $this->admin->id, 'year' => now()->year, 'month' => now()->month, 'base_salary' => 8000, 'status' => 'pending', 'processed_by' => $this->admin->id]);
         $split = app(\App\Services\Finance\JournalEntryService::class)->salaryCostSplit($salary, 8000);
-        $this->assertEquals([\App\Models\Finance\CostCenter::idForProject($project->id) => 6000, 0 => 2000], $split);
+        $std = (8 * collect(\Carbon\CarbonPeriod::create(now()->startOfMonth(), now()->endOfMonth()))->reject(fn ($d) => $d->isFriday() || $d->isSaturday())->count());
+        $part = round(8000 * 6 / $std, 2);
+        $this->assertEquals([\App\Models\Finance\CostCenter::idForProject($project->id) => $part, 0 => 8000 - $part], $split);
 
         // انصرف من خارج الموقع: تنتظر المدير ولا تدخل التكلفة
         $this->travel(12)->hours();
@@ -105,13 +107,15 @@ class HrWorkSiteAndSalaryLogTest extends FinanceAuditTestCase
         $split = fn () => app(\App\Services\Finance\JournalEntryService::class)->salaryCostSplit($salary, 6000);
         $center = fn (Project $p) => \App\Models\Finance\CostCenter::idForProject($p->id);
 
-        $this->assertEquals([$center($a) => 2700, $center($b) => 600, 0 => 2700], $split()); // 9 : 2 : 9 من 20 ساعة
+        $std = (8 * collect(\Carbon\CarbonPeriod::create(now()->startOfMonth(), now()->endOfMonth()))->reject(fn ($d) => $d->isFriday() || $d->isSaturday())->count());
+        $rows = fn (float $first, float $second, int $units) => [$center($a) => $x = round(6000 * $first / $units, 2), $center($b) => $y = round(6000 * $second / $units, 2), 0 => round(6000 - $x - $y, 2)];
+        $this->assertEquals($rows(9, 2, $std), $split()); // 9 و2 من ساعات الشهر القياسية
 
         $payload = ['name' => $user->name, 'email' => $user->email, 'role' => 'employee', 'status' => 'active'];
         $this->put("/hr/employees/{$user->id}", $payload + ['project_cost_basis' => 'weeks'])->assertSessionHasErrors('project_cost_basis');
         $this->put("/hr/employees/{$user->id}", $payload + ['project_cost_basis' => 'days'])->assertSessionDoesntHaveErrors('project_cost_basis');
         $this->assertSame('days', $user->fresh()->project_cost_basis);
-        $this->assertEquals([$center($a) => 3500, $center($b) => 500, 0 => 2000], $split()); // 1.75 : 0.25 : 1 من 3 أيام
+        $this->assertEquals($rows(1.75, 0.25, $std / 8), $split()); // 1.75 و0.25 من أيام الشهر القياسية
         $this->get("/hr/salaries/{$salary->id}")->assertInertia(fn (AssertableInertia $p) => $p->where('cost_split.basis', 'days'));
     }
 

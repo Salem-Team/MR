@@ -27,6 +27,7 @@ const props = defineProps<{
       age_category: string
     }>
     totals: {
+      not_due: number
       current: number
       '31_60': number
       '61_90': number
@@ -74,6 +75,7 @@ function formatCurrency(amount: number) {
 
 function getAgeCategoryLabel(category: string) {
   const labels: Record<string, string> = {
+    'not_due': 'لم يحل موعده',
     'current': '0-30 يوم',
     '31_60': '31-60 يوم',
     '61_90': '61-90 يوم',
@@ -84,6 +86,7 @@ function getAgeCategoryLabel(category: string) {
 
 function getAgeCategoryColor(category: string) {
   const colors: Record<string, string> = {
+    'not_due': 'secondary',
     'current': 'success',
     '31_60': 'info',
     '61_90': 'warning',
@@ -93,6 +96,7 @@ function getAgeCategoryColor(category: string) {
 }
 
 const agingSeries = computed(() => [
+  Number(props.data?.totals?.not_due ?? 0),
   Number(props.data?.totals?.current ?? 0),
   Number(props.data?.totals?.['31_60'] ?? 0),
   Number(props.data?.totals?.['61_90'] ?? 0),
@@ -103,7 +107,7 @@ const agingSum = computed(() => agingSeries.value.reduce((a, b) => a + b, 0))
 
 const agingDonutOptions = computed(() => ({
   ...getDonutChartConfig(vuetifyTheme.current.value),
-  labels: ['0-30 يوم', '31-60 يوم', '61-90 يوم', '+90 يوم'],
+  labels: ['لم يحل موعده', '0-30 يوم', '31-60 يوم', '61-90 يوم', '+90 يوم'],
 }))
 </script>
 
@@ -188,6 +192,13 @@ const agingDonutOptions = computed(() => ({
 
             <!-- Summary Cards: horizontal scroll on mobile -->
             <div class="stats-scroll-row mb-4">
+              <div class="stat-card">
+                <div class="stat-card__icon-wrap">
+                  <VIcon icon="tabler-calendar" size="22" />
+                </div>
+                <div class="stat-card__label">لم يحل موعده</div>
+                <div class="stat-card__value">{{ formatCurrency(data.totals.not_due) }}</div>
+              </div>
               <div class="stat-card stat-card--success">
                 <div class="stat-card__icon-wrap">
                   <VIcon icon="tabler-checks" size="22" />

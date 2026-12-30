@@ -21,6 +21,8 @@ const props = defineProps<{
   suppliers: { id: number; name: string }[]
   accounts: { id: number; account_code: string; account_name: string }[]
   banks: any[]
+  projects: { id: number; name: string }[]
+  costCenters: { id: number; code: string; name: string }[]
 }>()
 
 const { can } = useCan()
@@ -45,6 +47,8 @@ const form = useForm({
   supplier_id: null as number | null,
   party_name: '' as string | null,
   account_id: null as number | null,
+  project_id: null as number | null,
+  cost_center_id: null as number | null,
   notes: '' as string | null,
 })
 const incoming = computed(() => form.direction === 'incoming')
@@ -264,7 +268,7 @@ async function destroy(id: number) {
             <AppAutocomplete v-model="form.client_id" :items="clients" item-title="name" item-value="id" label="العميل" clearable :error-messages="form.errors.client_id" @update:model-value="form.invoice_id = null" />
           </VCol>
           <VCol v-if="form.client_id" cols="12" md="6">
-            <AppSelect v-model="form.invoice_id" :items="invoiceItems" label="الفاتورة" clearable hint="بدونها يُسجل التحصيل إيراداً مباشراً" persistent-hint :error-messages="form.errors.invoice_id" />
+            <AppSelect v-model="form.invoice_id" :items="invoiceItems" label="الفاتورة" clearable hint="بدونها يُسجل التحصيل دفعة مقدمة من العميل" persistent-hint :error-messages="form.errors.invoice_id" />
           </VCol>
         </template>
         <VCol v-else cols="12" md="6">
@@ -278,6 +282,12 @@ async function destroy(id: number) {
             <AppAutocomplete v-model="form.account_id" :items="accounts.map(a => ({ title: `${a.account_code} - ${a.account_name}`, value: a.id }))" label="الحساب المقابل للطرف الآخر *" clearable :error-messages="form.errors.account_id" />
           </VCol>
         </template>
+        <VCol cols="12" md="6">
+          <AppAutocomplete v-model="form.project_id" :items="projects" item-title="name" item-value="id" label="المشروع" clearable :error-messages="form.errors.project_id" />
+        </VCol>
+        <VCol cols="12" md="6">
+          <AppAutocomplete v-model="form.cost_center_id" :items="costCenters.map(c => ({ title: `${c.code} - ${c.name}`, value: c.id }))" label="مركز التكلفة (بلا مشروع)" :disabled="!!form.project_id" clearable :error-messages="form.errors.cost_center_id" />
+        </VCol>
         <VCol cols="12">
           <AppTextarea v-model="form.notes" label="ملاحظات" rows="2" :error-messages="form.errors.notes" />
         </VCol>

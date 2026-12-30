@@ -3,14 +3,16 @@
 namespace App\Http\Controllers\Finance;
 
 use App\Exports\SimpleTableExport;
-use App\Support\Pdf\PdfExportHelper;
 use App\Http\Controllers\Controller;
 use App\Http\Traits\AuthorizesCrud;
-use App\Models\Finance\Budget;
 use App\Models\Custody;
+use App\Models\Finance\Budget;
 use App\Models\Finance\ChartOfAccount;
 use App\Models\Project;
 use App\Models\User;
+use App\Support\FinanceBranch;
+use App\Support\Pdf\PdfExportHelper;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
@@ -44,10 +46,12 @@ class BudgetController extends Controller
     public function show(Request $request, Budget $budget): InertiaResponse
     {
         abort_if($request->user()->isMoneyBlind(), 403);
+        $this->ensureInBranch($request, $budget);
         $budget->load(['project', 'account', 'approver:id,name']);
         $user = $request->user();
+        $branchId = FinanceBranch::current($request);
 
-        $lines = $budget->actualLines()->map(fn ($l) => [
+        $lines = $budget->actualLines($branchId)->map(fn ($l) => [
             'entry_id' => $l->entry_id,
             'entry_number' => $l->entry_number,
             'date' => substr((string) $l->entry_date, 0, 10),
@@ -59,7 +63,7 @@ class BudgetController extends Controller
         ]);
 
         return Inertia::render('Finance/Budgets/Show', [
-            'budget' => $this->row($budget) + ['year' => $budget->year, 'approver_name' => $budget->approver?->name, 'approved_at' => $budget->approved_at?->toDateString()],
+            'budget' => $this->row($budget, $branchId) + ['year' => $budget->year, 'approver_name' => $budget->approver?->name, 'approved_at' => $budget->approved_at?->toDateString()],
             'lines' => $lines,
         ]);
     }
@@ -67,6 +71,7 @@ class BudgetController extends Controller
     public function approve(Request $request, Budget $budget): RedirectResponse
     {
         abort_if($request->user()->isMoneyBlind(), 403);
+        $this->ensureInBranch($request, $budget);
         $budget->forceFill(['status' => 'approved', 'approved_by' => $request->user()->id, 'approved_at' => now()])->save();
 
         return back()->with('success', 'تم اعتماد الموازنة');
@@ -107,21 +112,41 @@ class BudgetController extends Controller
         $period = $filters['period'] ?? null;
 
         // shortcut: استعلام فعلي لكل موازنة؛ يُجمَّع في استعلام واحد إذا صارت بالمئات
-        $rows = Budget::query()
+        $branchId = FinanceBranch::current($request);
+        $rows = $this->visibleInBranch($request, $branchId)
             ->with(['project', 'account'])
             ->where('year', $filters['year'])
             ->when($filters['type'] ?? null, fn ($q, $t) => $q->where('type', $t))
             ->when($period, fn ($q) => $period === 'yearly' ? $q->whereNull('quarter') : $q->where('quarter', (int) $period))
             ->orderBy('type')->orderBy('quarter')->orderBy('id')
             ->get()
-            ->map(fn (Budget $b) => $this->row($b));
+            ->map(fn (Budget $b) => $this->row($b, $branchId));
 
         return [$filters, $rows];
     }
 
-    private function row(Budget $b): array
+    /**
+     * موازنة المشروع تتبع فرع مشروعها. ما لا فرع له (بلا مشروع أو مشروعه بلا فرع) لا يراه المقصور على فرع.
+     */
+    private function visibleInBranch(Request $request, ?int $branchId): Builder
     {
-        $actual = $b->actual();
+        $locked = FinanceBranch::lockedTo($request->user());
+
+        return Budget::query()->when($branchId, fn ($q) => $q->where(fn ($w) => $w
+            ->whereHas('project', fn ($p) => $p->where('branch_id', $branchId))
+            ->when(! $locked, fn ($w) => $w->orWhereNull('project_id')
+                ->orWhereHas('project', fn ($p) => $p->whereNull('branch_id')))));
+    }
+
+    private function ensureInBranch(Request $request, Budget $budget): void
+    {
+        $locked = FinanceBranch::lockedTo($request->user());
+        abort_if($locked && ! $this->visibleInBranch($request, $locked)->whereKey($budget->id)->exists(), 404);
+    }
+
+    private function row(Budget $b, ?int $branchId = null): array
+    {
+        $actual = $b->actual($branchId);
         $variance = round($actual - $b->amount, 2);
 
         return [
@@ -169,6 +194,8 @@ class BudgetController extends Controller
 
     public function edit(Request $request, Budget $budget): InertiaResponse
     {
+        $this->ensureInBranch($request, $budget);
+
         return $this->form($request, $budget);
     }
 
@@ -182,6 +209,7 @@ class BudgetController extends Controller
 
     public function update(Request $request, Budget $budget): RedirectResponse
     {
+        $this->ensureInBranch($request, $budget);
         $data = $this->validated($request, $budget);
         $budget->update($data);
 
@@ -191,6 +219,7 @@ class BudgetController extends Controller
     public function destroy(Request $request, Budget $budget): RedirectResponse
     {
         abort_if($request->user()->isMoneyBlind(), 403);
+        $this->ensureInBranch($request, $budget);
         $budget->delete();
 
         return back()->with('success', 'تم حذف الموازنة بنجاح');

@@ -315,6 +315,10 @@ const rejectingExpenseId = ref<number | null>(null)
 function approveExpense(id: number) {
   reviewForm.post(`/custodies/${props.custody.id}/expenses/${id}/approve`, { preserveScroll: true })
 }
+function voidExpense(id: number) {
+  if (window.confirm('إلغاء المصروف المعتمد؟ سيُعكس قيده ويعود مبلغه لرصيد العهدة.'))
+    reviewForm.post(`/custodies/${props.custody.id}/expenses/${id}/void`, { preserveScroll: true })
+}
 function submitRejectExpense() {
   reviewForm.post(`/custodies/${props.custody.id}/expenses/${rejectingExpenseId.value}/reject`, {
     preserveScroll: true,
@@ -1110,6 +1114,19 @@ async function closeCustody() {
                         <VIcon icon="tabler-x" size="18" />
                       </VBtn>
                     </template>
+                    <VBtn
+                      v-if="row.expense.journal_entry_id && row.expense.status === 'approved' && custody.status === 'approved' && canApproveCustodyStrict"
+                      icon
+                      variant="text"
+                      class="row-action-btn text-warning"
+                      size="small"
+                      aria-label="إلغاء اعتماد المصروف"
+                      title="إلغاء اعتماد المصروف"
+                      :disabled="reviewForm.processing"
+                      @click="voidExpense(row.expense.id)"
+                    >
+                      <VIcon icon="tabler-arrow-back-up" size="18" />
+                    </VBtn>
                     <VBtn
                       icon
                       variant="text"

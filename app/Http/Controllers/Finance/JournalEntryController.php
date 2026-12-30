@@ -13,8 +13,8 @@ use App\Services\Finance\AutoEntryService;
 use App\Services\Finance\JournalEntryService;
 use App\Support\FinanceBranch;
 use Illuminate\Http\Request;
-use Illuminate\Validation\ValidationException;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response as InertiaResponse;
 
@@ -70,6 +70,8 @@ class JournalEntryController extends Controller
 
         FinanceBranch::limit($query, FinanceBranch::current($request));
         $entries = $query->paginate($this->perPage($request, 15))->withQueryString();
+        $methods = JournalEntry::paymentMethodLabels($entries->getCollection()->pluck('id'));
+        $entries->getCollection()->each(fn (JournalEntry $e) => $e->setAttribute('payment_method_label', $methods[$e->id] ?? null));
 
         // Get statistics including data from existing finance modules
         $stats = [
@@ -124,6 +126,8 @@ class JournalEntryController extends Controller
         return Inertia::render('Finance/JournalEntries/Create', [
             'accounts' => $accounts,
             'costCenters' => CostCenter::options(),
+            'suppliers' => \App\Models\Supplier::orderBy('name')->get(['id', 'name']),
+            'clients' => \App\Models\Client::orderBy('name')->get(['id', 'name']),
             'analyses' => AccountAnalysis::options(),
             'entryNumber' => JournalEntry::generateEntryNumber(),
             'branches' => FinanceBranch::picker(request()),
@@ -149,6 +153,8 @@ class JournalEntryController extends Controller
             'lines.*.credit_amount' => 'nullable|numeric|min:0',
             'lines.*.notes' => 'nullable|string|max:500',
             'lines.*.cost_center_id' => ['nullable', CostCenter::existsRule()],
+            'lines.*.supplier_id' => ['nullable', \Illuminate\Validation\Rule::in(\App\Models\Supplier::pluck('id'))],
+            'lines.*.client_id' => ['nullable', \Illuminate\Validation\Rule::in(\App\Models\Client::pluck('id'))],
             'lines.*.analysis_id' => 'nullable|integer',
             'lines.*.tax_rate' => 'nullable|numeric|min:0|max:100',
             'lines.*.tax_amount' => 'nullable|numeric|min:0',
@@ -197,6 +203,8 @@ class JournalEntryController extends Controller
                 'notes' => $line['notes'] ?? '',
                 'line_order' => $index + 1,
                 'cost_center_id' => $line['cost_center_id'] ?? null,
+                'supplier_id' => $line['supplier_id'] ?? null,
+                'client_id' => $line['client_id'] ?? null,
                 'analysis_id' => $line['analysis_id'] ?? null,
                 'tax_rate' => $line['tax_rate'] ?? null,
                 'tax_amount' => $line['tax_amount'] ?? null,
@@ -305,6 +313,8 @@ class JournalEntryController extends Controller
                         'notes' => $line->notes,
                         'line_order' => $line->line_order,
                         'cost_center_id' => $line->cost_center_id,
+                        'supplier_id' => $line->supplier_id,
+                        'client_id' => $line->client_id,
                         'analysis_id' => $line->analysis_id,
                         'tax_rate' => $line->tax_rate === null ? null : (float) $line->tax_rate,
                         'tax_amount' => $line->tax_amount === null ? null : (float) $line->tax_amount,
@@ -313,6 +323,8 @@ class JournalEntryController extends Controller
             ],
             'accounts' => $accounts,
             'costCenters' => CostCenter::options($journalEntry->lines->pluck('cost_center_id')->all()),
+            'suppliers' => \App\Models\Supplier::orderBy('name')->get(['id', 'name']),
+            'clients' => \App\Models\Client::orderBy('name')->get(['id', 'name']),
             'analyses' => AccountAnalysis::options(),
             'branches' => FinanceBranch::picker(request()),
             'canLineActions' => $user?->isSuperAdmin() || $user?->can('finance.journal_entries.line_actions'),
@@ -346,6 +358,8 @@ class JournalEntryController extends Controller
             'lines.*.credit_amount' => 'nullable|numeric|min:0',
             'lines.*.notes' => 'nullable|string|max:500',
             'lines.*.cost_center_id' => ['nullable', CostCenter::existsRule()],
+            'lines.*.supplier_id' => ['nullable', \Illuminate\Validation\Rule::in(\App\Models\Supplier::pluck('id'))],
+            'lines.*.client_id' => ['nullable', \Illuminate\Validation\Rule::in(\App\Models\Client::pluck('id'))],
             'lines.*.analysis_id' => 'nullable|integer',
             'lines.*.tax_rate' => 'nullable|numeric|min:0|max:100',
             'lines.*.tax_amount' => 'nullable|numeric|min:0',
@@ -374,6 +388,12 @@ class JournalEntryController extends Controller
         // Validate that debits equal credits
         if (abs($totalDebit - $totalCredit) > 0.01) {
             return back()->withErrors(['lines' => 'يجب أن يكون إجمالي المدين مساوياً لإجمالي الدائن']);
+        }
+
+        // لا تُنقل مسودة خارج فترة مغلقة ولا إليها
+        $old = \App\Models\Finance\FiscalPeriod::getPeriodForDate($journalEntry->entry_date);
+        if ($old?->isLocked()) {
+            \App\Models\Finance\FiscalPeriod::assertOpenFor($journalEntry->entry_date, 'entry_date', $old);
         }
 
         // التاريخ الجديد له فترته، لا فترة القيد القديمة
@@ -406,6 +426,8 @@ class JournalEntryController extends Controller
                     'notes' => $lineData['notes'],
                     'line_order' => $index + 1,
                     'cost_center_id' => $lineData['cost_center_id'] ?? null,
+                    'supplier_id' => $lineData['supplier_id'] ?? null,
+                    'client_id' => $lineData['client_id'] ?? null,
                     'analysis_id' => $lineData['analysis_id'] ?? null,
                     'tax_rate' => $lineData['tax_rate'] ?? null,
                     'tax_amount' => $lineData['tax_amount'] ?? null,
@@ -494,8 +516,46 @@ class JournalEntryController extends Controller
         return match (true) {
             $statuses->contains('posted') => 'القيد معكوس بالفعل',
             $statuses->contains('draft') => 'يوجد قيد عكسي مسودة لهذا القيد، رحّله أو احذفه أولاً',
+            $this->sourceIsActive($entry) => 'هذا قيد تلقائي من مستند ما زال قائماً؛ ألغِه من المصدر',
             default => null,
         };
+    }
+
+    /** عكس القيد التلقائي من هنا يترك مستنده قائماً بلا قيد. */
+    private function sourceIsActive(JournalEntry $entry): bool
+    {
+        $class = match ($entry->reference_type) {
+            'expense', 'expense_payment' => \App\Models\Finance\Expense::class,
+            'invoice' => \App\Models\Finance\Invoice::class,
+            'payment' => \App\Models\Finance\Payment::class,
+            'client_file_invoice_payment' => \App\Models\ClientFileInvoicePayment::class,
+            'salary' => \App\Models\Salary::class,
+            \App\Models\CustodyExpense::class => \App\Models\CustodyExpense::class,
+            'supplier_payment' => \App\Models\SupplierPayment::class,
+            'supplier_invoice' => \App\Models\Finance\SupplierInvoice::class,
+            'liability' => \App\Models\Finance\Liability::class,
+            'liability_payment' => \App\Models\Finance\LiabilityPayment::class,
+            'cash_transfer' => \App\Models\Finance\CashTransfer::class,
+            'cheque' => \App\Models\Finance\Cheque::class,
+            'bank_instrument' => \App\Models\Finance\BankInstrumentMovement::class,
+            'progress_claim', 'progress_claim_retention' => \App\Models\Finance\ProgressClaim::class,
+            'trip' => \App\Models\Trip::class,
+            'stock_receipt', 'stock_adjustment', 'stock_issue' => \App\Models\StockMovement::class,
+            default => null,
+        };
+        $source = $class ? $class::withoutGlobalScopes()->find($entry->reference_id) : null;
+        if (! $source || (method_exists($source, 'trashed') && $source->trashed())) {
+            return false;
+        }
+        // حالات المستند التي لا قيد لها أصلاً
+        $inactive = match ($entry->reference_type) {
+            'expense', 'expense_payment', \App\Models\CustodyExpense::class => ['draft', 'pending', 'rejected', 'cancelled'],
+            'invoice' => ['draft', 'cancelled'],
+            'payment' => ['pending', 'processing', 'failed', 'refunded', 'cancelled'],
+            default => ['cancelled'],
+        };
+
+        return ! in_array($source->getRawOriginal('status'), $inactive, true);
     }
 
     /**

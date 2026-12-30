@@ -182,6 +182,10 @@ class Client extends Model
 
         // قواعد الانتقال هنا لتسري على كل مسار يغيّر المرحلة
         static::updating(function (Client $client) {
+            if ($client->isDirty('lead_status_id') && $client->isLost() && ($why = $client->lossBlocker())) {
+                $msg = 'لا يمكن تحويل العميل «'.$client->name.'» إلى خسارة لأن '.$why.'. حصّل أو ألغِ أولاً.';
+                throw ValidationException::withMessages(['lead_status_id' => $msg, 'error' => $msg]);
+            }
             if ($client->isDirty('lead_status_id') && blank($client->loss_reason)
                 && LeadStatus::requiresLossReason((int) $client->lead_status_id ?: null)) {
                 throw ValidationException::withMessages(['loss_reason' => 'سبب الخسارة مطلوب عند تحويل العميل المحتمل إلى خسارة']);
@@ -267,6 +271,21 @@ class Client extends Model
     private function isLost(): bool
     {
         return $this->lead_status_id && LeadStatus::withoutGlobalScopes()->whereKey($this->lead_status_id)->value('key') === 'lost';
+    }
+
+    /** ما يمنع إغلاق العميل بالخسارة: فاتورة غير محصلة أو عقد نشط أو مشروع قائم. */
+    public function lossBlocker(): ?string
+    {
+        $unpaid = \App\Models\Finance\Invoice::withoutGlobalScope('tenant')->where('client_id', $this->id)
+            ->whereNotIn('status', ['draft', 'cancelled', 'paid'])->get()
+            ->contains(fn ($invoice) => $invoice->settlement()['amount_due'] > 0);
+
+        return match (true) {
+            $unpaid => 'عليه فواتير غير محصلة',
+            Contract::withoutGlobalScope('tenant')->where('client_id', $this->id)->where('status', 'active')->exists() => 'له عقد نشط',
+            Project::withoutGlobalScope('tenant')->where('client_id', $this->id)->whereNotIn('status', ['completed', 'cancelled'])->exists() => 'له مشروع قائم',
+            default => null,
+        };
     }
 
     /** إضافة ملاحظة تصبح هي الأحدث؛ تكرار نفس النص يُسجل مرة أخرى. */

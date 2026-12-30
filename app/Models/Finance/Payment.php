@@ -17,6 +17,7 @@ class Payment extends Model
 
     protected $fillable = [
         'cost_center_id',
+        'counter_account_id',
         'tenant_id',
         'payment_number',
         'invoice_id',
@@ -186,7 +187,7 @@ class Payment extends Model
         $live = $this->status === 'completed';
 
         return $live !== ($this->getOriginal('status') === 'completed')
-            || ($live && $this->isDirty(['amount', 'payment_date', 'bank_account_id', 'invoice_id', 'custody_id', 'cost_center_id', 'client_id', 'is_advance']));
+            || ($live && $this->isDirty(['amount', 'payment_date', 'bank_account_id', 'invoice_id', 'custody_id', 'cost_center_id', 'client_id', 'is_advance', 'counter_account_id']));
     }
 
     public function invoice(): BelongsTo

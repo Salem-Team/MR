@@ -65,6 +65,25 @@ class Contract extends Model
             }
         });
 
+        // قيمة عقد المقايسة هي إجمالي مقايسة العميل لو لم تُكتب
+        static::saving(function (Contract $contract): void {
+            if ((float) $contract->value <= 0 && $contract->client_id && in_array($contract->execution_type, ['boq', 'cost_plus'], true)
+                && in_array($contract->status, ['draft', 'active'], true)) {
+                $total = Client::query()->withoutGlobalScopes()->find($contract->client_id)?->boq?->totals()['total'] ?? 0;
+                if ($total > 0) {
+                    $contract->value = $total;
+                }
+            }
+        });
+
+        // لا يُفعَّل عقد بلا قيمة؛ Cost Plus قيمته غير محددة سلفاً (أتعاب على التكلفة)
+        static::saving(function (Contract $contract): void {
+            if ($contract->status === 'active' && $contract->isDirty('status') && $contract->execution_type !== 'cost_plus' && (float) $contract->value <= 0) {
+                $msg = 'لا يمكن تفعيل العقد بدون قيمة أكبر من صفر.';
+                throw \Illuminate\Validation\ValidationException::withMessages(['value' => $msg, 'status' => $msg, 'error' => $msg]);
+            }
+        });
+
         // عقد عليه فلوس لا يُحذف (من الويب أو API)
         static::deleting(function (Contract $contract): void {
             if (\App\Models\Finance\Invoice::withoutGlobalScope('tenant')->where('contract_id', $contract->id)->exists()

@@ -11,6 +11,7 @@ use App\Models\ClientActivity;
 use App\Models\ClientAssignment;
 use App\Models\ClientDocument;
 use App\Models\ClientMaterial;
+use App\Models\Supplier;
 use App\Models\SupplyOrder;
 use App\Models\User;
 use App\Services\ClientWorkflowService;
@@ -464,6 +465,9 @@ class TechnicalOfficeController extends Controller
             if (! in_array($order->status, $allowed, true)) {
                 throw ValidationException::withMessages(['status' => 'لا يمكن تغيير حالة الأمر']);
             }
+            if ($status === 'received') {
+                SupplyOrderReceiving::applyForm($order, $request);
+            }
             $order->update(['status' => $status, 'received_at' => $status === 'received' ? now() : null]);
             if ($status === 'cancelled') {
                 $order->materials()->update(['supply_order_id' => null]);
@@ -544,11 +548,11 @@ class TechnicalOfficeController extends Controller
         $openIds = $this->openClientsForScope($request->user())->pluck('id')->flip();
         $delayedBefore = now()->subDays(Inventory\SupplyOrderController::DELAYED_AFTER_DAYS);
         $orders = SupplyOrder::query()->with(['client:id,name', 'supplier:id,name', 'materials'])->withCount('materials')->latest('id')->limit(200)->get()
-            ->map(fn ($o) => ['can_act' => $act = $openIds->has($o->client_id) || (in_array($o->status, ['requested', 'ordered'], true) && $o->client && $this->canEdit($o->client, $request->user())), 'can_edit' => $o->status === 'requested' && ($act || $request->user()->isSuperAdminOrAdmin() || (int) $o->requested_by === (int) $request->user()->id), 'id' => $o->id, 'number' => $o->number, 'client' => $o->client?->name, 'status' => $o->status, 'materials_count' => $o->materials_count, 'requested_at' => $o->requested_at?->toDateString(), 'received_at' => $o->received_at?->toDateString(), 'client_id' => $o->client_id, 'notes' => $o->notes,
+            ->map(fn ($o) => ['can_act' => $act = $openIds->has($o->client_id) || (in_array($o->status, ['requested', 'ordered'], true) && $o->client && $this->canEdit($o->client, $request->user())), 'can_edit' => $o->status === 'requested' && ($act || $request->user()->isSuperAdminOrAdmin() || (int) $o->requested_by === (int) $request->user()->id), 'id' => $o->id, 'number' => $o->number, 'client' => $o->client?->name, 'status' => $o->status, 'materials_count' => $o->materials_count, 'supplier_id' => $o->supplier_id, 'requested_at' => $o->requested_at?->toDateString(), 'received_at' => $o->received_at?->toDateString(), 'client_id' => $o->client_id, 'notes' => $o->notes,
                 'supplier' => $o->supplier?->name, 'is_delayed' => in_array($o->status, ['requested', 'ordered'], true) && $o->requested_at?->lt($delayedBefore),
                 'materials' => $o->materials->map(fn (ClientMaterial $m) => ['id' => $m->id, 'name' => $m->name, 'unit' => $m->unit, 'qty' => $m->orderQty()])->values()]);
 
-        return Inertia::render('TechnicalOffice/Shortages', ['shortages' => $shortages, 'orders' => $orders, 'clients' => $this->openClients($request->user()), 'stockItems' => $this->stockItems((int) $request->user()->tenant_id), 'warehouses' => $this->warehouseOptions((int) $request->user()->tenant_id), 'tab' => $request->query('tab') === 'orders' ? 'orders' : 'shortages']);
+        return Inertia::render('TechnicalOffice/Shortages', ['shortages' => $shortages, 'orders' => $orders, 'suppliers' => Supplier::query()->orderBy('name')->get(['id', 'name']), 'canCost' => ! $request->user()->isMoneyBlind(), 'clients' => $this->openClients($request->user()), 'stockItems' => $this->stockItems((int) $request->user()->tenant_id), 'warehouses' => $this->warehouseOptions((int) $request->user()->tenant_id), 'tab' => $request->query('tab') === 'orders' ? 'orders' : 'shortages']);
     }
 
     /** نواقص يراها المستخدم: الأدمن الكل، وغيره عملاؤه المفتوحون فقط (التصدير لا يوسع ما تعرضه الصفحة). */

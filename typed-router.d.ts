@@ -1227,6 +1227,20 @@ declare module 'vue-router/auto-routes' {
       Record<never, never>,
       | never
     >,
+    'hrpenalties-index': RouteRecordInfo<
+      'hrpenalties-index',
+      '/HR/Penalties/Index',
+      Record<never, never>,
+      Record<never, never>,
+      | never
+    >,
+    'hrpenalties-penalty-table': RouteRecordInfo<
+      'hrpenalties-penalty-table',
+      '/HR/Penalties/PenaltyTable',
+      Record<never, never>,
+      Record<never, never>,
+      | never
+    >,
     'hrpermission-requests-create': RouteRecordInfo<
       'hrpermission-requests-create',
       '/HR/PermissionRequests/Create',
@@ -1377,6 +1391,20 @@ declare module 'vue-router/auto-routes' {
     'hrshort-leave-requests-show': RouteRecordInfo<
       'hrshort-leave-requests-show',
       '/HR/ShortLeaveRequests/Show',
+      Record<never, never>,
+      Record<never, never>,
+      | never
+    >,
+    'hrtraining-index': RouteRecordInfo<
+      'hrtraining-index',
+      '/HR/Training/Index',
+      Record<never, never>,
+      Record<never, never>,
+      | never
+    >,
+    'hrtraining-show': RouteRecordInfo<
+      'hrtraining-show',
+      '/HR/Training/Show',
       Record<never, never>,
       Record<never, never>,
       | never
@@ -2795,6 +2823,13 @@ declare module 'vue-router/auto-routes' {
       Record<never, never>,
       | never
     >,
+    'system-trash': RouteRecordInfo<
+      'system-trash',
+      '/System/Trash',
+      Record<never, never>,
+      Record<never, never>,
+      | never
+    >,
     'system-settings-crm-assignment': RouteRecordInfo<
       'system-settings-crm-assignment',
       '/SystemSettings/CrmAssignment',
@@ -3242,7 +3277,7 @@ declare module 'vue-router/auto-routes' {
    * @internal
    */
   export interface _RouteFileInfoMap {
-    '../../../../../resources/js/Pages/pages/apps/email/index.vue': {
+    '../..//resources/js/Pages/pages/apps/email/index.vue': {
       routes:
         | 'apps-email-filter'
         | 'apps-email-label'
@@ -4269,6 +4304,18 @@ declare module 'vue-router/auto-routes' {
       views:
         | never
     }
+    'resources/js/Pages/HR/Penalties/Index.vue': {
+      routes:
+        | 'hrpenalties-index'
+      views:
+        | never
+    }
+    'resources/js/Pages/HR/Penalties/PenaltyTable.vue': {
+      routes:
+        | 'hrpenalties-penalty-table'
+      views:
+        | never
+    }
     'resources/js/Pages/HR/PermissionRequests/Create.vue': {
       routes:
         | 'hrpermission-requests-create'
@@ -4398,6 +4445,18 @@ declare module 'vue-router/auto-routes' {
     'resources/js/Pages/HR/ShortLeaveRequests/Show.vue': {
       routes:
         | 'hrshort-leave-requests-show'
+      views:
+        | never
+    }
+    'resources/js/Pages/HR/Training/Index.vue': {
+      routes:
+        | 'hrtraining-index'
+      views:
+        | never
+    }
+    'resources/js/Pages/HR/Training/Show.vue': {
+      routes:
+        | 'hrtraining-show'
       views:
         | never
     }
@@ -5610,6 +5669,12 @@ declare module 'vue-router/auto-routes' {
     'resources/js/Pages/SiteServices/Index.vue': {
       routes:
         | 'site-services-index'
+      views:
+        | never
+    }
+    'resources/js/Pages/System/Trash.vue': {
+      routes:
+        | 'system-trash'
       views:
         | never
     }

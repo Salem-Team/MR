@@ -25,6 +25,10 @@ class SupplyOrderStockTest extends TestCase
         Client::$skipJourneyStart = true;
         $this->beforeApplicationDestroyed(fn () => Client::$skipJourneyStart = false);
         $this->tenant = Tenant::query()->value('id');
+        $this->actingAs(\App\Models\User::factory()->create(['tenant_id' => $this->tenant]), 'web'); // منشئ قيد الاستلام
+        $this->seed(\Database\Seeders\ChartOfAccountsSeeder::class); // الاستلام بسعر يرحّل قيد المخزون
+        \App\Models\Finance\ChartOfAccount::query()->withoutGlobalScopes()->update(["tenant_id" => Tenant::query()->value("id")]);
+        \App\Models\Finance\FiscalPeriod::create(["tenant_id" => Tenant::query()->value("id"), "period_name" => now()->format("Y-m"), "start_date" => now()->startOfMonth(), "end_date" => now()->endOfMonth(), "fiscal_year" => now()->year, "period_number" => now()->month, "status" => "Open"]);
     }
 
     private function wh(): Warehouse
@@ -40,7 +44,9 @@ class SupplyOrderStockTest extends TestCase
     private function order(Client $c, string $name = 'جبس', float $qty = 10): SupplyOrder
     {
         $o = SupplyOrder::create(['tenant_id' => $this->tenant, 'client_id' => $c->id, 'number' => 'SO-'.uniqid(), 'status' => 'ordered', 'requested_at' => now()]);
-        ClientMaterial::create(['tenant_id' => $this->tenant, 'client_id' => $c->id, 'name' => $name, 'quantity' => $qty, 'unit' => 'م2', 'availability' => 'unavailable', 'available_qty' => 0, 'supply_order_id' => $o->id]);
+        $m = ClientMaterial::create(['tenant_id' => $this->tenant, 'client_id' => $c->id, 'name' => $name, 'quantity' => $qty, 'unit' => 'م2', 'availability' => 'unavailable', 'available_qty' => 0, 'supply_order_id' => $o->id]);
+        $o->update(['supplier_id' => \App\Models\Supplier::create(['tenant_id' => $this->tenant, 'name' => 'مورد'])->id]);
+        $o->unitCosts = [$m->id => 10];
 
         return $o;
     }
@@ -116,7 +122,8 @@ class SupplyOrderStockTest extends TestCase
         $m = ClientMaterial::create(['tenant_id' => $this->tenant, 'client_id' => $c->id, 'name' => 'جبس', 'quantity' => 150, 'unit' => 'م2', 'availability' => 'partial', 'available_qty' => 100, 'supply_order_id' => $o->id]);
         $this->assertSame(50.0, $m->fresh()->orderQty());
 
-        $o->update(['status' => 'received']);
+        $o->unitCosts = [$m->id => 10];
+        $o->update(['status' => 'received', 'supplier_id' => \App\Models\Supplier::create(['tenant_id' => $this->tenant, 'name' => 'مورد'])->id]);
 
         $this->assertSame(150, $item->fresh()->quantity);
         $this->assertSame(150, $item->fresh()->reserved_quantity);

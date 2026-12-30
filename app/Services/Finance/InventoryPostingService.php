@@ -64,9 +64,9 @@ class InventoryPostingService extends AutoPostingService
         return $entry;
     }
 
-    protected function reverseLive(string $type, int $id): void
+    protected function reverseLive(string $type, int $id, bool $edit = false): void
     {
-        $this->liveEntries($type, $id)->each(fn ($e) => $this->reversePosted($e, auth()->id() ?? 1));
+        $this->liveEntries($type, $id)->each(fn ($e) => $this->reversePosted($e, auth()->id() ?? 1, onOriginalDate: $edit));
     }
 
     /** قيمة الصنف بسعر الشراء (صفر إن لم يُسجَّل سعر: لا قيد لما لا قيمة له). */
@@ -125,6 +125,10 @@ class InventoryPostingService extends AutoPostingService
         $qty = (int) $movement->quantity;
         $amount = $this->value($item, $qty);
         if ($amount <= 0) {
+            if ($qty < 0) {
+                $this->warnNoCost($item);
+            }
+
             return;
         }
         $tid = $movement->tenant_id;
@@ -137,8 +141,14 @@ class InventoryPostingService extends AutoPostingService
                 'description' => "تسوية مخزون {$item->name}", 'narration' => 'قيد تلقائي من حركة مخزون',
             ], $qty > 0 ? $stock : $variance, $qty > 0 ? $variance : $stock, $amount,
                 // تالف على العميل: الحركة تحمل مشروعه فيدخل تكلفته
-                CostCenter::idForProject($movement->project_id));
+                CostCenter::idForProject($movement->project_id) ?? $movement->cost_center_id);
         }, $tid);
+    }
+
+    /** صنف بلا سعر: الخصم يتم بلا قيد ولا تكلفة على المشروع، فننبه المستخدم. */
+    private function warnNoCost(InventoryItem $item): void
+    {
+        session()->flash('warning', "تم الخصم بدون تكلفة: الصنف «{$item->name}» ليس له سعر شراء، فلم يُسجل قيد ولم تُحمَّل تكلفة على المشروع. سجّل سعر الصنف.");
     }
 
     public function reverseAdjustment(StockMovement $movement): void
@@ -176,7 +186,7 @@ class InventoryPostingService extends AutoPostingService
         if ($same) {
             return;
         }
-        $live->each(fn ($e) => $this->reversePosted($e, auth()->id() ?? 1));
+        $live->each(fn ($e) => $this->reversePosted($e, auth()->id() ?? 1, onOriginalDate: ! $gone && $amount > 0));
         if ($gone || $amount <= 0) {
             return;
         }
@@ -226,6 +236,9 @@ class InventoryPostingService extends AutoPostingService
     private function bookIssue(string $type, int $id, InventoryItem $item, int $qty, ?int $clientId, bool $out, string $label, ?int $tenantId, ?int $projectId = null, ?int $centerId = null): ?JournalEntry
     {
         $amount = $this->value($item, $qty);
+        if ($out && $amount <= 0) {
+            $this->warnNoCost($item);
+        }
         if ($amount <= 0 || $this->liveEntries($type, $id)->isNotEmpty()) {
             return null;
         }

@@ -43,6 +43,13 @@ class PayrollCostAllocationTest extends TestCase
         ]);
     }
 
+    /** ساعات العمل القياسية للشهر الحالي: غير الجمعة والسبت × 8. */
+    private function std(): int
+    {
+        return 8 * collect(\Carbon\CarbonPeriod::create(now()->startOfMonth(), now()->endOfMonth()))
+            ->reject(fn ($d) => $d->isFriday() || $d->isSaturday())->count();
+    }
+
     private function project(string $name, string $code): int
     {
         return Project::create(['tenant_id' => $this->tenant, 'name' => $name, 'code' => $code, 'start_date' => now()])->id;
@@ -84,11 +91,12 @@ class PayrollCostAllocationTest extends TestCase
         $this->hours($u, $a, 1);
         $this->hours($u, $b, 2);
 
-        $split = $this->paidSalary($u, 1000);
+        // المشروع يحمل ساعاته من الشهر القياسي فقط والباقي مصاريف عامة
+        $split = $this->paidSalary($u, $this->std() * 3);
 
-        $this->assertSame([CostCenter::idForProject($a), CostCenter::idForProject($b)], array_keys($split));
-        $this->assertEqualsWithDelta(333.33, $split[CostCenter::idForProject($a)], 0.001);
-        $this->assertEqualsWithDelta(666.67, $split[CostCenter::idForProject($b)], 0.001);
+        $this->assertSame([CostCenter::idForProject($a), CostCenter::idForProject($b), 'none'], array_keys($split));
+        $this->assertEqualsWithDelta(3, $split[CostCenter::idForProject($a)], 0.001);
+        $this->assertEqualsWithDelta(6, $split[CostCenter::idForProject($b)], 0.001);
     }
 
     #[Test]
@@ -100,9 +108,9 @@ class PayrollCostAllocationTest extends TestCase
         $mixed = $this->employee(['default_cost_center_id' => $general->id]);
         $this->hours($mixed, $p, 1);
         $this->hours($mixed, null, 1);
-        $split = $this->paidSalary($mixed, 1000);
-        $this->assertEqualsWithDelta(500, $split[$general->id], 0.001);
-        $this->assertEqualsWithDelta(500, $split[CostCenter::idForProject($p)], 0.001);
+        $split = $this->paidSalary($mixed, $this->std() * 2);
+        $this->assertEqualsWithDelta($this->std() * 2 - 2, $split[$general->id], 0.001);
+        $this->assertEqualsWithDelta(2, $split[CostCenter::idForProject($p)], 0.001);
 
         $this->assertSame([$general->id => 800.0], $this->paidSalary($this->employee(['default_cost_center_id' => $general->id]), 800));
         $this->assertSame(['none' => 700.0], $this->paidSalary($this->employee(), 700));
@@ -114,7 +122,7 @@ class PayrollCostAllocationTest extends TestCase
         $p = $this->project('برج النيل', 'PN');
         $u = $this->employee();
         $this->hours($u, $p, 5);
-        $this->paidSalary($u, 1200);
+        $this->paidSalary($u, $this->std() * 240);
 
         $this->get('/finance/reports/cost-centers')->assertOk()->assertInertia(fn (Assert $page) => $page
             ->where('rows', fn ($rows) => collect($rows)->firstWhere('name', 'برج النيل')['expense'] == 1200));

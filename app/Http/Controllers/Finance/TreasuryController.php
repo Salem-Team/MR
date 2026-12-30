@@ -40,6 +40,8 @@ class TreasuryController extends Controller
                     'from' => $t->from?->account_name ?? 'النقدية الرئيسية', 'to' => $t->to?->account_name ?? 'النقدية الرئيسية',
                 ]),
             'moneyAccounts' => BankAccountChoice::moneyOptions(),
+            'projects' => \App\Models\Project::orderBy('name')->get(['id', 'name']),
+            'costCenters' => \App\Models\Finance\CostCenter::options(),
             'filters' => ['from' => $from, 'to' => $to, 'account' => $selected],
         ]);
     }
@@ -127,6 +129,8 @@ class TreasuryController extends Controller
             'amount' => 'required|numeric|gt:0|max:9999999999999',
             'transfer_date' => 'required|date',
             'reference' => 'nullable|string|max:100',
+            'project_id' => ['nullable', Rule::in(\App\Models\Project::pluck('id'))],
+            'cost_center_id' => ['nullable', \App\Models\Finance\CostCenter::existsRule()],
             'notes' => 'nullable|string|max:1000',
         ]));
 

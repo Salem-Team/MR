@@ -8,11 +8,13 @@ use App\Models\InventoryItem;
 use App\Models\ModuleSetting;
 use App\Models\Project;
 use App\Models\StockMovement;
+use App\Models\Supplier;
 use App\Models\SupplyOrder;
 use App\Models\Warehouse;
 use App\Services\ClientMaterialService;
 use App\Services\Finance\InventoryPostingService;
 use App\Services\InventoryStockAvailability;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
@@ -34,11 +36,32 @@ class SupplyOrderReceiving
         }
     }
 
+    /** نموذج الاستلام (المورد وسعر الوحدة) لكل المسارات؛ يُقرأ قبل تغيير الحالة. */
+    public static function applyForm(SupplyOrder $order, Request $request): void
+    {
+        $data = $request->validate([
+            'supplier_id' => ['nullable', 'integer'],
+            'unit_costs' => ['nullable', 'array'],
+            'unit_costs.*' => ['nullable', 'numeric', 'min:0.01', 'max:999999999'],
+        ], ['unit_costs.*.min' => 'سعر الوحدة يجب أن يكون أكبر من صفر']);
+        if (! empty($data['supplier_id'])) {
+            if (! Supplier::query()->whereKey($data['supplier_id'])->exists()) {
+                throw ValidationException::withMessages(['supplier_id' => 'المورد غير موجود']);
+            }
+            $order->supplier_id = (int) $data['supplier_id'];
+        }
+        $order->unitCosts = array_filter($data['unit_costs'] ?? []);
+    }
+
     public function receive(SupplyOrder $order): void
     {
         DB::transaction(function () use ($order) {
             if (StockMovement::withoutGlobalScopes()->where('reference_type', SupplyOrder::class)->where('reference_id', $order->id)->exists()) {
                 return; // سبق الإدخال
+            }
+            if (! $order->supplier_id) {
+                $msg = 'حدد المورد قبل استلام أمر التوريد';
+                throw ValidationException::withMessages(['supplier_id' => $msg, 'error' => $msg]);
             }
             $default = null;
             $amount = 0.0;
@@ -57,8 +80,19 @@ class SupplyOrderReceiving
                 if (trim((string) $item->unit) === '') {
                     $item->update(['unit' => trim($m->unit)]); // صنف كان بلا وحدة: نكمّلها من أمر التوريد
                 }
+                $cost = (float) ($order->unitCosts[$m->id] ?? $item->purchase_price);
+                if ($cost <= 0) {
+                    $msg = "أدخل سعر الوحدة للخامة «{$m->name}» قبل الاستلام";
+                    throw ValidationException::withMessages(['unit_costs' => $msg, 'error' => $msg]);
+                }
+                if (isset($order->unitCosts[$m->id])) {
+                    // متوسط مرجح كما في الاستلام اليدوي
+                    $had = max(0, (int) $item->quantity);
+                    $old = (float) $item->purchase_price;
+                    $item->update(['purchase_price' => round($old > 0 ? ($had * $old + $qty * $cost) / ($had + $qty) : $cost, 2)]);
+                }
                 $movement = $this->warehouses->addStock($item, $qty, $warehouse->id, "استلام أمر التوريد {$order->number}");
-                $amount += app(InventoryPostingService::class)->value($item, $qty);
+                $amount += round($qty * $cost, 2);
                 $movement->forceFill(['reference_type' => SupplyOrder::class, 'reference_id' => $order->id, 'project_id' => $projectId, 'tenant_id' => $movement->tenant_id ?? $order->tenant_id])->save();
             }
 

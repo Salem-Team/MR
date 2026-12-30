@@ -178,7 +178,7 @@ final class FinanceReportFileGenerator
         $data = match ($reportType) {
             'trial-balance' => $reports->getTrialBalance($period, $startDate, $endDate),
             'general-ledger' => $accountId > 0
-                ? $reports->getGeneralLedger($accountId, $period, $startDate, $endDate, (int) ($params['analysis_id'] ?? 0) ?: null)
+                ? $reports->getGeneralLedger($accountId, $period, $startDate, $endDate, (int) ($params['analysis_id'] ?? 0) ?: null, $params)
                 : null,
             'balance-sheet' => $reports->getBalanceSheet($period, $date),
             'income-statement' => $reports->getIncomeStatement($period, $startDate, $endDate),

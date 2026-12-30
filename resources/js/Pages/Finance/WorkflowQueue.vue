@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { Head, router, useForm } from '@inertiajs/vue3'
 import { computed, ref } from 'vue'
+import ReceiveOrderDialog from '@/components/inventory/ReceiveOrderDialog.vue'
 
 interface Fee { id: number; field?: string; code: number; phone: string | null; client: string; amount: number; engineer: string | null; label: string; reopened: boolean }
 
@@ -19,7 +20,9 @@ const props = defineProps<{
     materials: Array<{ id: number; name: string; unit: string; quantity: number; availability: string }>
     supply_orders: Array<{ id: number; number: string; status: string }>
   }>
-  orders: Array<{ id: number; number: string; code: number | null; phone: string | null; client: string | null; status: string }>
+  orders: Array<{ id: number; number: string; code: number | null; phone: string | null; client: string | null; status: string; supplier_id: number | null; materials: Array<{ id: number; name: string; unit: string; qty: number }> }>
+  suppliers: Array<{ id: number; name: string }>
+  canCost: boolean
 }>()
 
 const STATUS: Record<string, { label: string; color: string }> = {
@@ -28,8 +31,10 @@ const STATUS: Record<string, { label: string; color: string }> = {
   received: { label: 'تم الاستلام', color: 'success' },
 }
 
-const move = (id: number, action: 'order' | 'receive') =>
+const move = (id: number, action: 'order') =>
   router.patch(`/finance/supply-orders/${id}/${action}`, {}, { preserveScroll: true })
+
+const receiving = ref<(typeof props.orders)[number] | null>(null)
 
 const fees = computed(() => [...props.visitFees, ...(props.stageAmounts ?? [])])
 
@@ -90,7 +95,7 @@ const confirmFee = () => {
             <td><VChip :color="STATUS[o.status]?.color" size="small">{{ STATUS[o.status]?.label }}</VChip></td>
             <td class="text-end">
               <VBtn v-if="o.status === 'requested'" size="small" color="primary" variant="tonal" @click="move(o.id, 'order')">بدء الشراء</VBtn>
-              <VBtn v-if="o.status === 'ordered'" size="small" color="success" variant="tonal" @click="move(o.id, 'receive')">تم الاستلام</VBtn>
+              <VBtn v-if="o.status === 'ordered'" size="small" color="success" variant="tonal" @click="receiving = o">تم الاستلام</VBtn>
             </td>
           </tr>
           <tr v-if="!orders.length"><td colspan="6" class="text-center text-medium-emphasis pa-6">لا توجد أوامر توريد مفتوحة</td></tr>
@@ -121,6 +126,8 @@ const confirmFee = () => {
         </tbody>
       </VTable>
     </DsTableCard>
+
+    <ReceiveOrderDialog v-if="receiving" :order="receiving" :suppliers="suppliers" :can-cost="canCost" :url="`/finance/supply-orders/${receiving.id}/receive`" @close="receiving = null" />
 
     <VDialog :model-value="!!active" max-width="460" @update:model-value="active = null">
       <VCard v-if="active" title="استلام مبلغ" :subtitle="`${active.label} - ${active.client}`">

@@ -30,7 +30,7 @@ class Cheque extends Model
 
     protected $fillable = [
         'tenant_id', 'direction', 'number', 'bank_name', 'bank_account_id', 'amount', 'issue_date', 'due_date', 'status', 'client_id', 'invoice_id',
-        'supplier_id', 'party_name', 'account_id', 'payment_id', 'supplier_payment_id', 'settled_at', 'notes', 'created_by',
+        'supplier_id', 'party_name', 'account_id', 'project_id', 'cost_center_id', 'payment_id', 'supplier_payment_id', 'settled_at', 'notes', 'created_by',
     ];
 
     protected $casts = ['amount' => 'float', 'issue_date' => 'date:Y-m-d', 'due_date' => 'date:Y-m-d', 'settled_at' => 'date:Y-m-d'];
