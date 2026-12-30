@@ -103,7 +103,7 @@ class AttendanceController extends Controller
         $attendances = $query->paginate($this->perPage($request, 50));
 
         $users = $canViewAll
-            ? Cache::remember('attendance_users_dropdown', 120, fn () => User::where('status', 'active')->get(['id', 'name', 'employee_code']))
+            ? Cache::remember('attendance_users_dropdown', 120, fn () => User::working()->get(['id', 'name', 'employee_code']))
             : [];
 
         $today = Carbon::today()->toDateString();
@@ -1080,7 +1080,7 @@ class AttendanceController extends Controller
             'requests' => $requests,
             'filters' => $request->only(['status', 'user_id', 'date_from', 'date_to']),
             'employees' => $canViewAll
-                ? User::where('status', 'active')->get(['id', 'name', 'employee_code'])
+                ? User::working()->get(['id', 'name', 'employee_code'])
                 : [],
             'canManageAll' => $canViewAll,
         ]);
@@ -1343,7 +1343,7 @@ class AttendanceController extends Controller
         $canViewAll = $user->hasPermission('hr.attendance.view_all') || $user->isSuperAdmin();
 
         $users = $canViewAll
-            ? User::where('status', 'active')
+            ? User::working()
                 ->with(['department', 'designation'])
                 ->orderBy('name')
                 ->get()

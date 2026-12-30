@@ -42,6 +42,18 @@ class AttendancePayTypeTest extends FinanceAuditTestCase
         return app(PayrollCalculationService::class)->calculateForUser($user->id, 2026, 11);
     }
 
+    public function test_monthly_payroll_includes_on_leave_and_skips_terminated(): void
+    {
+        $this->travelTo('2026-12-05 12:00');
+        [$leave, $gone] = [$this->worker('monthly', 9000), $this->worker('monthly', 9000)];
+        $leave->update(['status' => 'on_leave']);
+        $gone->update(['status' => 'terminated']);
+
+        $this->artisan('hr:generate-monthly-salaries', ['--year' => 2026, '--month' => 11])->assertSuccessful();
+        $this->assertEquals(9000, Salary::where('user_id', $leave->id)->where('month', 11)->sole()->base_salary);
+        $this->assertFalse(Salary::where('user_id', $gone->id)->exists());
+    }
+
     public function test_daily_and_hourly_salaries_come_from_attendance(): void
     {
         $this->travelTo('2026-12-05 12:00');

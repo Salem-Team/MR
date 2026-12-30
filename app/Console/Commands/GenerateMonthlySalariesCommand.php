@@ -41,7 +41,7 @@ class GenerateMonthlySalariesCommand extends Command
         $force = (bool) $this->option('force');
 
         $users = User::query()
-            ->where('status', 'active')
+            ->working()
             ->where(function ($q) {
                 $q->where('salary', '>', 0)
                     ->orWhereNotNull('payroll_schema_id')
