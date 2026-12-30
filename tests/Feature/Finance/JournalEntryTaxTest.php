@@ -24,7 +24,7 @@ class JournalEntryTaxTest extends FinanceAuditTestCase
         ];
 
         ChartOfAccount::where('account_name', 'like', '%ضريب%')->update(['is_active' => false]);
-        $this->post(route('finance.journal-entries.store'), $payload(114))->assertSessionHasErrors('lines');
+        $this->post(route('finance.journal-entries.store'), $payload(114))->assertSessionHasNoErrors(); // بلا حساب مسمّى: حساب ضريبة الفواتير
 
         $vat = ChartOfAccount::create(['account_code' => '9203', 'account_name' => 'ضريبة القيمة المضافة - مدخلات', 'account_type' => 'assets', 'is_active' => true]);
         $this->post(route('finance.journal-entries.store'), $payload(100))->assertSessionHasErrors('lines');

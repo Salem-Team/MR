@@ -82,6 +82,9 @@ class ProjectUsabilityTest extends TestCase
     public function missing_fiscal_period_explains_the_invoice_and_saves_nothing(): void
     {
         $this->actAs('manager');
+        // سنة لها فترات وينقصها شهر اليوم؛ السنة الخالية تُفتح فتراتها وحدها
+        $month = now()->startOfYear()->addMonths(now()->month === 6 ? 6 : 5);
+        \App\Models\Finance\FiscalPeriod::create(['period_name' => 'شهر آخر', 'start_date' => $month, 'end_date' => $month->copy()->endOfMonth(), 'fiscal_year' => $month->year, 'period_number' => $month->month, 'status' => 'Open']);
         $client = Client::create(['name' => 'عميل', 'email' => uniqid().'@example.com', 'status' => 'active']);
         $this->post(route('work.projects.store'), ['name' => 'مفوتر', 'client_id' => $client->id, 'status' => 'planning', 'start_date' => '2026-01-01', 'budget' => ['honorarium' => 100]])
             ->assertSessionHasErrors('budget.total');

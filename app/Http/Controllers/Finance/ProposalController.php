@@ -43,7 +43,7 @@ class ProposalController extends Controller
         $this->authorize('finance.proposals.view');
         [$sortField, $sortDirection] = $this->safeSort($request);
         $query = Proposal::query()
-            ->orderBy($sortField, $sortDirection);
+            ->orderBy($sortField, $sortDirection)->orderByDesc('id');
 
         $query->search($request->search);
         $query->ofStatus($request->status);
@@ -175,7 +175,7 @@ class ProposalController extends Controller
         ]);
     }
 
-    public function edit(Proposal $proposal): InertiaResponse
+    public function edit(Proposal $proposal): InertiaResponse|\Illuminate\Http\RedirectResponse
     {
         $this->authorize('finance.proposals.edit');
         if (! in_array($proposal->status, ['draft', 'sent'], true)) {

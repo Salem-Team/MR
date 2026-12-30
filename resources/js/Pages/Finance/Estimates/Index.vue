@@ -197,7 +197,7 @@ const emptyEstimatesDescription = computed(() =>
     ? 'لا توجد تقديرات تطابق المرشحات الحالية. جرّب مسحها أو توسيع البحث.'
     : 'لا توجد تقديرات مالية بعد. أنشئ أول تقديراً لمشاركته مع العميل ومتابعة حالته.',
 )
-const reload = () => updateOptions({ page: 0, itemsPerPage: itemsPerPage.value, sortBy: [{ key: sortBy.value, order: orderBy.value }] })
+const reload = () => updateOptions({ page: 1, itemsPerPage: itemsPerPage.value, sortBy: [{ key: sortBy.value, order: orderBy.value }] })
 
 const filterChips = computed(() => [
   search.value && { label: `بحث: ${search.value}`, search: true, clear: () => { search.value = ''; reload() } },
@@ -277,7 +277,7 @@ const filterChips = computed(() => [
                 placeholder="ابحث عن تقدير..."
                 prepend-inner-icon="tabler-search"
                 clearable
-                @update:model-value="updateOptions({ page: 0, itemsPerPage, sortBy: [{ key: sortBy, order: orderBy }] })"
+                @update:model-value="updateOptions({ page: 1, itemsPerPage, sortBy: [{ key: sortBy, order: orderBy }] })"
               />
           </template>
           <template #filters>
@@ -290,7 +290,7 @@ const filterChips = computed(() => [
                 :items="statusOptions"
                 placeholder="حالة التقدير"
                 clearable
-                @update:model-value="updateOptions({ page: 0, itemsPerPage, sortBy: [{ key: sortBy, order: orderBy }] })"
+                @update:model-value="updateOptions({ page: 1, itemsPerPage, sortBy: [{ key: sortBy, order: orderBy }] })"
               />
               <AppSelect
                 v-if="clients"
@@ -301,7 +301,7 @@ const filterChips = computed(() => [
                 :items="clients.map(c => ({ title: c.name, value: c.id }))"
                 placeholder="العميل"
                 clearable
-                @update:model-value="updateOptions({ page: 0, itemsPerPage, sortBy: [{ key: sortBy, order: orderBy }] })"
+                @update:model-value="updateOptions({ page: 1, itemsPerPage, sortBy: [{ key: sortBy, order: orderBy }] })"
               />
           </template>
 

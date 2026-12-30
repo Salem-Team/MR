@@ -72,8 +72,11 @@ class UserHRTest extends TestCase
         $this->assertEquals('inactive', $user->status);
         $this->assertFalse($user->isActive());
 
+        $user->update(['status' => 'on_leave']);
+        $this->assertEquals('on_leave', $user->fresh()->status);
+
         $user->update(['status' => 'terminated']);
-        $this->assertEquals('terminated', $user->status);
+        $this->assertEquals('terminated', $user->fresh()->status);
         $this->assertFalse($user->isActive());
     }
 

@@ -51,7 +51,7 @@ class TaxInvoiceTest extends TestCase
         return $override + [
             'is_tax_invoice' => true, 'client_name' => 'عميل', 'client_tax_number' => '300000000000013', 'client_commercial_register' => '7000000001',
             'items' => [['description' => 'تنفيذ اعمال كهربائية', 'details' => 'المرحلة الأولى', 'quantity' => 1, 'rate' => 134947, 'amount' => 134947]],
-            'tax_rate' => 15, 'retention_percent' => 10, 'currency' => 'SAR', 'status' => 'sent', 'invoice_date' => now()->toDateString(),
+            'tax_rate' => 15, 'retention_percent' => 10, 'currency' => 'SAR', 'exchange_rate' => 1, 'status' => 'sent', 'invoice_date' => now()->toDateString(),
         ];
     }
 

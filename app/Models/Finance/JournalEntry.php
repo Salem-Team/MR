@@ -3,11 +3,11 @@
 namespace App\Models\Finance;
 
 use App\Models\Concerns\BelongsToTenant;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Support\Facades\DB;
 
 class JournalEntry extends Model
 {
@@ -41,6 +41,12 @@ class JournalEntry extends Model
         'posted_at' => 'datetime',
         'approved_at' => 'datetime',
     ];
+
+    /** يوم بلا وقت دائماً: SQLite يحفظ النص كما هو، فيختل ترتيب قيود اليوم الواحد وفلاترها. */
+    public function setEntryDateAttribute(mixed $value): void
+    {
+        $this->attributes['entry_date'] = $value ? \Carbon\Carbon::parse($value)->toDateString() : null;
+    }
 
     /**
      * Get the user who created this entry
@@ -178,7 +184,7 @@ class JournalEntry extends Model
      */
     public function isBalanced(): bool
     {
-        return abs($this->total_debit - $this->total_credit) < 0.01;
+        return round((float) $this->total_debit - (float) $this->total_credit, 2) == 0;
     }
 
     /**
@@ -198,11 +204,16 @@ class JournalEntry extends Model
         // التاريخ يحكم: مسودة غُيّر تاريخها لا تُرحّل على فترتها القديمة
         $period = FiscalPeriod::getPeriodForDate($this->entry_date) ?? $this->fiscalPeriod;
         if ($this->entry_type !== 'Closing') { // قيد الإقفال نفسه يقع في آخر فترة ولو كانت مغلقة
-            FiscalPeriod::assertOpenFor($this->entry_date, 'error', $period);
+            $period = FiscalPeriod::assertOpenFor($this->entry_date, 'error', $period);
         }
         $this->fiscal_period_id = $period->id;
 
         \Illuminate\Support\Facades\DB::transaction(function () use ($userId) {
+            // ضغطتان أو مستخدمان معاً: الثاني ينتظر ثم يجده مرحّلاً، فلا تتضاعف الأرصدة
+            if (static::withoutGlobalScopes()->whereKey($this->id)->lockForUpdate()->value('status') === 'posted') {
+                throw new \Exception('القيد مرحل بالفعل');
+            }
+
             // Update account balances using AccountBalanceService
             $balanceService = new \App\Services\Finance\AccountBalanceService;
             foreach ($this->lines as $line) {

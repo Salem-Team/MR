@@ -206,7 +206,7 @@ const emptyPaymentsDescription = computed(() =>
     ? 'لا توجد نتائج تطابق المرشحات الحالية. جرّب توسيع البحث أو مسح المرشحات لإظهار كل المدفوعات.'
     : 'لم يتم تسجيل أي مدفوعات بعد. يمكنك إضافة أول دفعة ومتابعة حالتها من هذه القائمة.',
 )
-const reload = () => updateOptions({ page: 0, itemsPerPage: itemsPerPage.value, sortBy: [{ key: sortBy.value, order: orderBy.value }] })
+const reload = () => updateOptions({ page: 1, itemsPerPage: itemsPerPage.value, sortBy: [{ key: sortBy.value, order: orderBy.value }] })
 
 const filterChips = computed(() => [
   search.value && { label: `بحث: ${search.value}`, search: true, clear: () => { search.value = ''; reload() } },
@@ -379,7 +379,7 @@ const filterChips = computed(() => [
                 placeholder="ابحث عن دفعة..."
                 prepend-inner-icon="tabler-search"
                 clearable
-                @update:model-value="updateOptions({ page: 0, itemsPerPage, sortBy: [{ key: sortBy, order: orderBy }] })"
+                @update:model-value="updateOptions({ page: 1, itemsPerPage, sortBy: [{ key: sortBy, order: orderBy }] })"
               />
           </template>
           <template #filters>
@@ -391,7 +391,7 @@ const filterChips = computed(() => [
                 :items="statusOptions"
                 placeholder="حالة الدفعة"
                 clearable
-                @update:model-value="updateOptions({ page: 0, itemsPerPage, sortBy: [{ key: sortBy, order: orderBy }] })"
+                @update:model-value="updateOptions({ page: 1, itemsPerPage, sortBy: [{ key: sortBy, order: orderBy }] })"
               />
               <AppSelect
                 hide-details
@@ -401,7 +401,7 @@ const filterChips = computed(() => [
                 :items="clients.map(c => ({ title: c.name, value: c.id }))"
                 placeholder="العميل"
                 clearable
-                @update:model-value="updateOptions({ page: 0, itemsPerPage, sortBy: [{ key: sortBy, order: orderBy }] })"
+                @update:model-value="updateOptions({ page: 1, itemsPerPage, sortBy: [{ key: sortBy, order: orderBy }] })"
               />
               <AppSelect
                 hide-details
@@ -411,7 +411,7 @@ const filterChips = computed(() => [
                 :items="invoices.map(i => ({ title: `${i.invoice_number} - ${i.client_name}`, value: i.id }))"
                 placeholder="الفاتورة"
                 clearable
-                @update:model-value="updateOptions({ page: 0, itemsPerPage, sortBy: [{ key: sortBy, order: orderBy }] })"
+                @update:model-value="updateOptions({ page: 1, itemsPerPage, sortBy: [{ key: sortBy, order: orderBy }] })"
               />
           </template>
 

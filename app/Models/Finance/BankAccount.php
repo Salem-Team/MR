@@ -190,6 +190,18 @@ class BankAccount extends Model
         return $this->account_id && ! static::where('account_id', $this->account_id)->whereKeyNot($this->id)->exists();
     }
 
+    /** مبلغ مستند بعملة هذا البنك: بنك الجنيه يستلم المعادل. */
+    public function inOwnCurrency(float $amount, float $rate): float
+    {
+        return $this->currency === 'EGP' ? round($amount * $rate, 2) : $amount;
+    }
+
+    /** الدفاتر بالجنيه، فرصيد البنك المربوط بها بالجنيه مهما كانت عملته. */
+    public function balanceCurrency(): string
+    {
+        return $this->followsLedger() ? 'EGP' : ($this->currency ?: 'EGP');
+    }
+
     /** رصيد حساب الدليل، ومعه افتتاحي البنك إن لم يُسجَّل افتتاحي في الدليل (لا يُجمع الاثنان). */
     public function ledgerBalance(): float
     {
@@ -197,6 +209,14 @@ class BankAccount extends Model
         $opening = (float) $account?->opening_balance ? 0 : (float) $this->opening_balance;
 
         return round((float) $account?->current_balance + $opening, 2);
+    }
+
+    /** الافتتاحي المكتوب في شاشة البنك هو افتتاحي حسابه في الدليل، وإلا ظهر في الخزينة وغاب عن الميزانية والتدفق النقدي. */
+    public function pushOpeningToLedger(): void
+    {
+        if ($this->followsLedger() && ((float) $this->opening_balance || $this->wasChanged('opening_balance'))) {
+            $this->account?->update(['opening_balance' => $this->opening_balance ?? 0]);
+        }
     }
 
     /** الرصيد الدفتري للبنك المربوط في تاريخ معين. */

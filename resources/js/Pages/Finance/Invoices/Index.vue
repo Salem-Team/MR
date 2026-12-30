@@ -363,7 +363,7 @@ const filterChips = computed(() => [
           prepend-inner-icon="tabler-search"
           aria-label="بحث في الفواتير"
           clearable
-          @update:model-value="updateOptions({ page: 0, itemsPerPage, sortBy })"
+          @update:model-value="updateOptions({ page: 1, itemsPerPage, sortBy })"
         />
       </template>
       <template #filters>
@@ -375,7 +375,7 @@ const filterChips = computed(() => [
           placeholder="تصفية حسب الحالة"
           prepend-inner-icon="tabler-filter"
           clearable
-          @update:model-value="updateOptions({ page: 0, itemsPerPage, sortBy })"
+          @update:model-value="updateOptions({ page: 1, itemsPerPage, sortBy })"
         />
         <AppSelect
           style="min-inline-size: 180px; max-inline-size: 240px;"
@@ -385,7 +385,7 @@ const filterChips = computed(() => [
           placeholder="تصفية حسب العميل"
           prepend-inner-icon="tabler-user"
           clearable
-          @update:model-value="updateOptions({ page: 0, itemsPerPage, sortBy })"
+          @update:model-value="updateOptions({ page: 1, itemsPerPage, sortBy })"
         />
       </template>
       <template #tools>

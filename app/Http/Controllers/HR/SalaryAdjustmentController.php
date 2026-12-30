@@ -237,7 +237,7 @@ class SalaryAdjustmentController extends Controller
     {
         return User::query()
             ->where('tenant_id', $user->tenant_id)
-            ->where('status', 'active')
+            ->working()
             ->when(! $user->canSeeSalaryOf(), fn ($q) => $q->where(fn ($w) => $w->where('id', $user->id)->orWhere('manager_id', $user->id)));
     }
 

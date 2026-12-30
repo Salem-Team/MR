@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import AccountAnalysisSelect from '@/components/finance/AccountAnalysisSelect.vue'
+import ExchangeRateField from '@/components/finance/ExchangeRateField.vue'
 import { computed, ref, watch } from 'vue'
 import { Head, useForm } from '@inertiajs/vue3'
 import { useI18n } from 'vue-i18n'
@@ -24,6 +25,7 @@ const form = useForm({
   description: '',
   amount: 0,
   currency: 'EGP',
+  exchange_rate: null as number | null,
   expense_date: new Date().toLocaleDateString('en-CA'),
   status: 'draft',
   receipt_number: '',
@@ -165,6 +167,7 @@ function submit() {
                   :error-messages="form.errors.currency"
                 />
               </VCol>
+              <ExchangeRateField :form="form" :amount="form.amount" />
 
               <VCol
                 cols="12"

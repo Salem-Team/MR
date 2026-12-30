@@ -12,6 +12,7 @@ use Illuminate\Database\Eloquent\SoftDeletes;
 
 class CreditNote extends Model
 {
+    use \App\Models\Concerns\HasExchangeRate;
     use \App\Models\Concerns\SavesWithLedger;
     use BelongsToTenant, HasFactory, SoftDeletes;
 
@@ -61,6 +62,13 @@ class CreditNote extends Model
             }
             if (empty($creditNote->issue_date)) {
                 $creditNote->issue_date = now();
+            }
+        });
+
+        // الإشعار يخفض ذمة الفاتورة بسعرها هي
+        static::saving(function ($creditNote) {
+            if ($creditNote->invoice_id && (! $creditNote->exists || $creditNote->isDirty(['invoice_id', 'exchange_rate']))) {
+                $creditNote->exchange_rate = Invoice::query()->whereKey($creditNote->invoice_id)->value('exchange_rate') ?? 1;
             }
         });
 

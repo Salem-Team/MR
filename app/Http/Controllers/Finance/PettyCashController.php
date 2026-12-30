@@ -9,6 +9,7 @@ use App\Models\Finance\PettyCash;
 use App\Models\User;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Inertia\Inertia;
 use Inertia\Response as InertiaResponse;
@@ -26,38 +27,36 @@ class PettyCashController extends Controller
         $query = PettyCash::query()->with(['creator:id,name', 'approver:id,name', 'reimbursedBy:id,name']);
 
         // Search
-        if ($request->has('search') && $request->get('search') !== '') {
+        if ($request->filled('search')) {
             $query->search($request->get('search'));
         }
 
         // Filter by status
-        if ($request->has('status') && $request->get('status') !== '') {
+        if ($request->filled('status')) {
             $query->where('status', $request->get('status'));
         }
 
         // Filter by category
-        if ($request->has('category') && $request->get('category') !== '') {
+        if ($request->filled('category')) {
             $query->ofCategory($request->get('category'));
         }
 
         // Filter by employee
-        if ($request->has('employee') && $request->get('employee') !== '') {
+        if ($request->filled('employee')) {
             $query->ofEmployee($request->get('employee'));
         }
 
         // Filter by date range
-        if ($request->has('date_from') && $request->get('date_from') !== '') {
-            $query->where('expense_date', '>=', $request->get('date_from'));
+        if ($request->filled('date_from')) {
+            $query->whereDate('expense_date', '>=', $request->get('date_from'));
         }
 
-        if ($request->has('date_to') && $request->get('date_to') !== '') {
-            $query->where('expense_date', '<=', $request->get('date_to'));
+        if ($request->filled('date_to')) {
+            $query->whereDate('expense_date', '<=', $request->get('date_to'));
         }
 
         // Sorting
-        $sortField = $request->get('sort', 'expense_date');
-        $sortDirection = $request->get('direction', 'desc');
-        $query->orderBy($sortField, $sortDirection);
+        $this->sortByRequest($query, $request, 'expense_date');
 
         $expenses = $query->paginate($this->perPage($request, 15))->withQueryString();
 
@@ -70,6 +69,7 @@ class PettyCashController extends Controller
                 'description' => $expense->description,
                 'amount' => (float) $expense->amount,
                 'currency' => $expense->currency,
+                'exchange_rate' => $expense->rate(),
                 'employee_name' => $expense->employee_name,
                 'category' => $expense->category,
                 'category_label' => $expense->category_label,
@@ -94,10 +94,10 @@ class PettyCashController extends Controller
             'approved' => PettyCash::approved()->count(),
             'rejected' => PettyCash::rejected()->count(),
             'reimbursed' => PettyCash::reimbursed()->count(),
-            'total_amount' => PettyCash::sum('amount'),
-            'pending_amount' => PettyCash::pending()->sum('amount'),
-            'approved_amount' => PettyCash::approved()->sum('amount'),
-            'reimbursed_amount' => PettyCash::reimbursed()->sum('amount'),
+            'total_amount' => PettyCash::sum(DB::raw('amount * exchange_rate')),
+            'pending_amount' => PettyCash::pending()->sum(DB::raw('amount * exchange_rate')),
+            'approved_amount' => PettyCash::approved()->sum(DB::raw('amount * exchange_rate')),
+            'reimbursed_amount' => PettyCash::reimbursed()->sum(DB::raw('amount * exchange_rate')),
         ];
 
         // Get unique categories and employees for filters
@@ -154,6 +154,7 @@ class PettyCashController extends Controller
             'description' => 'required|string|max:255',
             'amount' => 'required|numeric|min:0.01',
             'currency' => 'required|string|max:3',
+            'exchange_rate' => PettyCash::exchangeRateRules(),
             'employee_name' => 'required|string|max:255',
             'category' => 'nullable|string|max:100',
             'project_id' => ['nullable', 'integer', \App\Models\Project::costPickableRule($request->user())],
@@ -200,6 +201,7 @@ class PettyCashController extends Controller
                 'description' => $pettyCash->description,
                 'amount' => (float) $pettyCash->amount,
                 'currency' => $pettyCash->currency,
+                'exchange_rate' => $pettyCash->rate(),
                 'employee_name' => $pettyCash->employee_name,
                 'category' => $pettyCash->category,
                 'category_label' => $pettyCash->category_label,
@@ -226,7 +228,7 @@ class PettyCashController extends Controller
     /**
      * Show the form for editing the specified resource.
      */
-    public function edit(PettyCash $pettyCash): InertiaResponse
+    public function edit(PettyCash $pettyCash): InertiaResponse|RedirectResponse
     {
         $this->authorize('finance.petty_cash.edit');
         // Only allow editing pending expenses
@@ -254,6 +256,7 @@ class PettyCashController extends Controller
                 'description' => $pettyCash->description,
                 'amount' => (float) $pettyCash->amount,
                 'currency' => $pettyCash->currency,
+                'exchange_rate' => $pettyCash->rate(),
                 'employee_name' => $pettyCash->employee_name,
                 'category' => $pettyCash->category,
                 'receipt_notes' => $pettyCash->receipt_notes,
@@ -288,6 +291,7 @@ class PettyCashController extends Controller
             'description' => 'required|string|max:255',
             'amount' => 'required|numeric|min:0.01',
             'currency' => 'required|string|max:3',
+            'exchange_rate' => PettyCash::exchangeRateRules(),
             'employee_name' => 'required|string|max:255',
             'category' => 'nullable|string|max:100',
             'project_id' => ['nullable', 'integer', \App\Models\Project::costPickableRule($request->user(), $pettyCash->project_id)],

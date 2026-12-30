@@ -1457,7 +1457,7 @@ Route::middleware(['auth:web', 'ensure.user.active'])->group(function () {
             Route::post('fiscal-years/{year}/close', [App\Http\Controllers\Finance\FiscalPeriodController::class, 'closeYear'])->name('fiscal-years.close')->middleware('can:finance.fiscal_periods.close')->whereNumber('year');
             Route::post('fiscal-years/{year}/undo-close', [App\Http\Controllers\Finance\FiscalPeriodController::class, 'undoYearClose'])->name('fiscal-years.undo-close')->middleware('can:finance.fiscal_periods.post_closed')->whereNumber('year');
 
-            Route::resource('reconciliations', App\Http\Controllers\Finance\ReconciliationController::class)->middleware('can:finance.reconciliations.view');
+            Route::resource('reconciliations', App\Http\Controllers\Finance\ReconciliationController::class)->only(['index', 'create', 'store', 'show'])->middleware('can:finance.reconciliations.view');
             Route::post('reconciliations/{reconciliation}/reconcile', [App\Http\Controllers\Finance\ReconciliationController::class, 'reconcile'])->name('reconciliations.reconcile')->middleware('can:finance.reconciliations.create');
             Route::get('reconciliations/bank/{bankAccount}/statement', [App\Http\Controllers\Finance\ReconciliationController::class, 'getBankStatement'])->name('reconciliations.bank-statement')->middleware('can:finance.reconciliations.view');
             Route::controller(App\Http\Controllers\Finance\BankStatementLineController::class)->prefix('reconciliations/{reconciliation}')->name('reconciliations.')->middleware('can:finance.reconciliations.create')->group(function () {

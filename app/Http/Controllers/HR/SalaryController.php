@@ -154,7 +154,7 @@ class SalaryController extends Controller
             'total_amount' => (float) (clone $statsQuery)->where('status', 'paid')->sum('net_salary'),
         ];
 
-        $employees = ! $canViewAll ? [] : User::where('status', 'active')
+        $employees = ! $canViewAll ? [] : User::working()
             ->when($scopedBranchId !== null, fn ($q) => $q->where('branch_id', $scopedBranchId))
             ->with('branch:id,name')->get(['id', 'name', 'employee_code', 'branch_id'])->map(function ($u) {
                 return [
@@ -229,7 +229,7 @@ class SalaryController extends Controller
     {
         $this->authorize('hr.salaries.create');
         $scopedBranchId = $this->scopedBranchId();
-        $employeesQuery = User::where('status', 'active');
+        $employeesQuery = User::working();
         if ($scopedBranchId !== null) {
             $employeesQuery->where('branch_id', $scopedBranchId);
         }
@@ -792,7 +792,7 @@ class SalaryController extends Controller
 
             if (! $userIds) {
                 // Get all active users or users from specific department
-                $query = User::where('status', 'active');
+                $query = User::working();
                 $scopedBranchId = $this->scopedBranchId();
                 if ($scopedBranchId !== null) {
                     $query->where('branch_id', $scopedBranchId);
@@ -1305,7 +1305,7 @@ class SalaryController extends Controller
         $missingPayrollRecords = 0;
         if ($canViewAll) {
             $missingPayrollRecords = User::query()
-                ->where('status', 'active')
+                ->working()
                 ->when($scopeId !== null, fn ($q) => $q->where('branch_id', $scopeId))
                 ->where(function ($q) {
                     $q->where('salary', '>', 0)
@@ -1350,7 +1350,7 @@ class SalaryController extends Controller
         $scopeId = $this->scopedBranchId();
 
         $users = User::query()
-            ->where('status', 'active')
+            ->working()
             ->when($scopeId !== null, fn ($q) => $q->where('branch_id', $scopeId))
             ->where(function ($q) {
                 $q->where('salary', '>', 0)

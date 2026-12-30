@@ -17,6 +17,7 @@ use Illuminate\Validation\Rule;
 
 class Invoice extends Model
 {
+    use \App\Models\Concerns\HasExchangeRate;
     use \App\Models\Concerns\SavesWithLedger;
     use BelongsToTenant, HasFactory, SoftDeletes;
 
@@ -229,8 +230,11 @@ class Invoice extends Model
 
         // القيد يتبع الحالة والإجمالي من أي مسار (إنشاء، تعديل، دفعة، حذف)
         static::saved(function ($invoice) {
-            if ($invoice->wasRecentlyCreated || $invoice->wasChanged(['status', 'total', 'cost_center_id', 'project_id', 'client_id', 'invoice_date', 'tax_amount', ...($invoice->is_tax_invoice ? ['subtotal', 'retention_amount'] : [])])) {
+            if ($invoice->wasRecentlyCreated || $invoice->wasChanged(['status', 'total', 'cost_center_id', 'project_id', 'client_id', 'invoice_date', 'tax_amount', 'exchange_rate', ...($invoice->is_tax_invoice ? ['subtotal', 'retention_amount'] : [])])) {
                 event(new \App\Events\Finance\InvoiceCreated($invoice));
+            }
+            if (! $invoice->wasRecentlyCreated && $invoice->wasChanged('exchange_rate')) {
+                app(\App\Services\Finance\AutoEntryService::class)->repostInvoiceSettlements($invoice);
             }
         });
 
@@ -261,6 +265,12 @@ class Invoice extends Model
                 'tax_rate', 'tax_amount', 'retention_percent', 'retention_amount', 'total', 'currency', 'invoice_date', 'invoice_number',
             ]) || $invoice->status === 'draft' || ($invoice->isDirty('status') && $invoice->getOriginal('status') === 'cancelled'))) {
                 $locked();
+            }
+        });
+        // المدفوعات والإشعارات بعملة الفاتورة، فلا تتغير من تحتها
+        static::updating(function ($invoice) {
+            if ($invoice->isDirty('currency') && ($invoice->payments()->exists() || $invoice->creditNotes()->exists())) {
+                throw \Illuminate\Validation\ValidationException::withMessages(['currency' => 'لا يمكن تغيير عملة فاتورة عليها مدفوعات أو إشعارات ائتمان']);
             }
         });
         // بيانات المنشأة تتبع الإعدادات حتى الإصدار ثم تثبت

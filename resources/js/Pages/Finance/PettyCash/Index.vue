@@ -188,7 +188,7 @@ const emptyPettyDescription = computed(() =>
     ? 'لا توجد نثريات تطابق المرشحات الحالية. جرّب مسحها أو توسيع نطاق التاريخ.'
     : 'لا توجد مصروفات نثرية مسجّلة بعد. سجّل أول عملية لمتابعة الموافقات والتسوية.',
 )
-const reload = () => updateOptions({ page: 0, itemsPerPage: itemsPerPage.value, sortBy: [{ key: sortBy.value, order: orderBy.value }] })
+const reload = () => updateOptions({ page: 1, itemsPerPage: itemsPerPage.value, sortBy: [{ key: sortBy.value, order: orderBy.value }] })
 
 const filterChips = computed(() => [
   search.value && { label: `بحث: ${search.value}`, search: true, clear: () => { search.value = ''; reload() } },
@@ -363,7 +363,7 @@ const filterChips = computed(() => [
                 placeholder="ابحث عن نثرية..."
                 prepend-inner-icon="tabler-search"
                 clearable
-                @update:model-value="updateOptions({ page: 0, itemsPerPage, sortBy: [{ key: sortBy, order: orderBy }] })"
+                @update:model-value="updateOptions({ page: 1, itemsPerPage, sortBy: [{ key: sortBy, order: orderBy }] })"
               />
           </template>
           <template #filters>
@@ -375,7 +375,7 @@ const filterChips = computed(() => [
                 :items="statusOptions"
                 placeholder="الحالة"
                 clearable
-                @update:model-value="updateOptions({ page: 0, itemsPerPage, sortBy: [{ key: sortBy, order: orderBy }] })"
+                @update:model-value="updateOptions({ page: 1, itemsPerPage, sortBy: [{ key: sortBy, order: orderBy }] })"
               />
               <AppSelect
                 hide-details
@@ -385,7 +385,7 @@ const filterChips = computed(() => [
                 :items="categories.map(c => ({ title: c, value: c }))"
                 placeholder="الفئة"
                 clearable
-                @update:model-value="updateOptions({ page: 0, itemsPerPage, sortBy: [{ key: sortBy, order: orderBy }] })"
+                @update:model-value="updateOptions({ page: 1, itemsPerPage, sortBy: [{ key: sortBy, order: orderBy }] })"
               />
               <AppSelect
                 hide-details
@@ -395,7 +395,7 @@ const filterChips = computed(() => [
                 :items="employees.map(e => ({ title: e, value: e }))"
                 placeholder="الموظف"
                 clearable
-                @update:model-value="updateOptions({ page: 0, itemsPerPage, sortBy: [{ key: sortBy, order: orderBy }] })"
+                @update:model-value="updateOptions({ page: 1, itemsPerPage, sortBy: [{ key: sortBy, order: orderBy }] })"
               />
               <AppDateTimePicker
                 hide-details
@@ -403,7 +403,7 @@ const filterChips = computed(() => [
                 style="max-inline-size: 240px; min-inline-size: 180px"
                 v-model="dateFrom"
                 label="من تاريخ"
-                @update:model-value="updateOptions({ page: 0, itemsPerPage, sortBy: [{ key: sortBy, order: orderBy }] })"
+                @update:model-value="updateOptions({ page: 1, itemsPerPage, sortBy: [{ key: sortBy, order: orderBy }] })"
               />
               <AppDateTimePicker
                 hide-details
@@ -411,7 +411,7 @@ const filterChips = computed(() => [
                 style="max-inline-size: 240px; min-inline-size: 180px"
                 v-model="dateTo"
                 label="إلى تاريخ"
-                @update:model-value="updateOptions({ page: 0, itemsPerPage, sortBy: [{ key: sortBy, order: orderBy }] })"
+                @update:model-value="updateOptions({ page: 1, itemsPerPage, sortBy: [{ key: sortBy, order: orderBy }] })"
               />
           </template>
 

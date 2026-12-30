@@ -73,7 +73,7 @@ class ApiRefreshTokenService
         }
 
         $user = User::query()->find($row->user_id);
-        if ($user === null || $user->status !== 'active') {
+        if ($user === null || ! $user->isActive()) {
             return null;
         }
 

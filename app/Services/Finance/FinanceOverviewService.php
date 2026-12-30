@@ -112,7 +112,7 @@ class FinanceOverviewService
                 ->when($asOf, fn ($p) => $p->whereDate('payment_date', '<=', $asOf))], 'amount')
             ->withCredited($asOf)
             ->get()
-            ->map(fn ($i) => ['remaining' => max(0, round((float) $i->total - (float) $i->credited_total - (float) $i->paid_total, 2)), 'late' => $i->due_date && $i->due_date->lt(today())])
+            ->map(fn ($i) => ['remaining' => $i->toEgp(max(0, (float) $i->total - (float) $i->credited_total - (float) $i->paid_total)), 'late' => $i->due_date && $i->due_date->lt(today())])
             ->where('remaining', '>', 0);
 
         return [
@@ -224,7 +224,7 @@ class FinanceOverviewService
     public function bankAccounts(): array
     {
         return FinanceBranch::limit(BankAccount::where('status', 'active'), $this->branchId)->orderByDesc('balance')->get()
-            ->map(fn ($a) => ['id' => $a->id, 'name' => $a->account_name, 'bank' => $a->bank_name, 'balance' => (float) $a->balance, 'currency' => $a->currency])
+            ->map(fn ($a) => ['id' => $a->id, 'name' => $a->account_name, 'bank' => $a->bank_name, 'balance' => (float) $a->balance, 'currency' => $a->balanceCurrency()])
             ->all();
     }
 

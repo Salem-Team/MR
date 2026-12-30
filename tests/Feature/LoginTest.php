@@ -212,6 +212,23 @@ class LoginTest extends TestCase
         $this->assertTrue($response->isRedirection() || $response->getStatusCode() === 422, 'Expected redirect or 422 for invalid email format');
     }
 
+    public function test_employee_on_leave_can_login_and_stay_in_but_terminated_cannot(): void
+    {
+        User::where('email', 'employee@demo.com')->update(['status' => 'on_leave']);
+        $this->postLogin('employee@demo.com', 'employee');
+        $this->assertAuthenticated();
+        $this->get('/dashboard');
+        $this->assertAuthenticated();
+
+        // المُنهى عقده وجلسته مفتوحة يخرج عند أول طلب
+        $user = User::where('email', 'employee@demo.com')->first();
+        $user->update(['status' => 'terminated']);
+        $this->actingAs($user->fresh())->get('/dashboard');
+        $this->assertGuest();
+        $this->postLogin('employee@demo.com', 'employee');
+        $this->assertGuest();
+    }
+
     public function test_inactive_user_cannot_login(): void
     {
         User::where('email', 'admin@demo.com')->update(['status' => 'inactive']);

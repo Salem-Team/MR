@@ -6,6 +6,7 @@ use App\Models\AuditLog;
 use App\Models\AutonomousSystemInsight;
 use App\Models\Finance\Invoice;
 use App\Models\User;
+use Illuminate\Support\Facades\DB;
 
 /**
  * Phase 10 — AI Insight Engine
@@ -63,8 +64,8 @@ class InsightEngine
     {
         try {
             $invoicesCount = Invoice::count();
-            $totalRevenue = (float) Invoice::sum('total');
-            $unpaid = (float) Invoice::whereNotIn('status', ['paid', 'cancelled'])->sum('total');
+            $totalRevenue = (float) Invoice::sum(DB::raw('total * exchange_rate'));
+            $unpaid = (float) Invoice::whereNotIn('status', ['paid', 'cancelled'])->sum(DB::raw('total * exchange_rate'));
 
             return [
                 'type' => 'trend',

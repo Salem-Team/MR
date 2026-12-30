@@ -61,7 +61,7 @@ class DashboardDailyMetricsService
             ->selectRaw("{$tenantExprInv} as tenant_id")
             ->selectRaw("{$dateColInv} as stat_date")
             ->selectRaw('COUNT(*) as invoices_created_count')
-            ->selectRaw('COALESCE(SUM(total), 0) as invoices_total')
+            ->selectRaw('COALESCE(SUM(total * exchange_rate), 0) as invoices_total')
             ->groupBy(DB::raw($tenantExprInv), DB::raw($dateColInv));
 
         $paymentQ = DB::table('payments')
@@ -79,7 +79,7 @@ class DashboardDailyMetricsService
             ->when($onlyTenantId !== null, fn ($q) => $q->where('tenant_id', $onlyTenantId))
             ->selectRaw("{$tenantExprPay} as tenant_id")
             ->selectRaw("{$dateColPay} as stat_date")
-            ->selectRaw('COALESCE(SUM(amount), 0) as payments_total')
+            ->selectRaw('COALESCE(SUM(amount * exchange_rate), 0) as payments_total')
             ->groupBy(DB::raw($tenantExprPay), DB::raw($dateColPay));
 
         $taskAgg = DB::table('tasks')
@@ -218,8 +218,8 @@ class DashboardDailyMetricsService
         $visibleAfter = $after->deleted_at === null;
         $visibleBefore = $before === null ? false : $before->deleted_at === null;
 
-        $amtAfter = (float) ($after->total ?? 0);
-        $amtBefore = (float) ($before?->total ?? 0);
+        $amtAfter = (float) $after->toEgp($after->total);
+        $amtBefore = (float) $before?->toEgp($before->total);
         $dayAfter = $this->dayStringFromModelDate($after->created_at);
         $dayBefore = $before ? $this->dayStringFromModelDate($before->created_at) : $dayAfter;
 
@@ -272,8 +272,8 @@ class DashboardDailyMetricsService
 
         $prevStatus = $before?->status;
         $newStatus = $after->status;
-        $prevAmt = (float) ($before?->amount ?? 0);
-        $newAmt = (float) ($after->amount ?? 0);
+        $prevAmt = (float) $before?->toEgp($before->amount);
+        $newAmt = (float) $after->toEgp($after->amount);
 
         $dayAfter = $this->paymentDay($after);
         $dayBefore = $before ? $this->paymentDay($before) : $dayAfter;

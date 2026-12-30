@@ -55,7 +55,7 @@ class DashboardFinancialRollupService
             ->selectRaw("{$tenantExprInv} as tenant_id")
             ->selectRaw("{$dateColInv} as stat_date")
             ->selectRaw('COUNT(*) as invoices_created_count')
-            ->selectRaw('COALESCE(SUM(total), 0) as invoices_created_total')
+            ->selectRaw('COALESCE(SUM(total * exchange_rate), 0) as invoices_created_total')
             ->groupBy(DB::raw($tenantExprInv), DB::raw($dateColInv));
 
         $invoiceRows = $invoiceAgg->get();
@@ -74,7 +74,7 @@ class DashboardFinancialRollupService
         $paymentAgg = $paymentQ
             ->selectRaw("{$tenantExprPay} as tenant_id")
             ->selectRaw("{$dateColPay} as stat_date")
-            ->selectRaw('COALESCE(SUM(amount), 0) as payments_completed_sum')
+            ->selectRaw('COALESCE(SUM(amount * exchange_rate), 0) as payments_completed_sum')
             ->groupBy(DB::raw($tenantExprPay), DB::raw($dateColPay));
 
         $paymentRows = $paymentAgg->get();

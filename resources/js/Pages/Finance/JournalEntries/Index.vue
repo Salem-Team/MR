@@ -194,7 +194,7 @@ const emptyJournalDescription = computed(() =>
     ? 'لا توجد قيود تطابق البحث أو الفترة أو الحالة المحددة. جرّب توسيع المعايير أو مسح المرشحات.'
     : 'لا توجد قيود يومية مسجّلة بعد. أضف أول قيد لبدء دفتر الأستاذ العام.',
 )
-const reload = () => updateOptions({ page: 0, itemsPerPage: itemsPerPage.value, sortBy: [{ key: sortBy.value, order: orderBy.value }] })
+const reload = () => updateOptions({ page: 1, itemsPerPage: itemsPerPage.value, sortBy: [{ key: sortBy.value, order: orderBy.value }] })
 
 const filterChips = computed(() => [
   search.value && { label: `بحث: ${search.value}`, search: true, clear: () => { search.value = ''; reload() } },
@@ -372,7 +372,7 @@ const filterChips = computed(() => [
                 placeholder="ابحث عن قيد..."
                 prepend-inner-icon="tabler-search"
                 clearable
-                @update:model-value="updateOptions({ page: 0, itemsPerPage, sortBy: [{ key: sortBy, order: orderBy }] })"
+                @update:model-value="updateOptions({ page: 1, itemsPerPage, sortBy: [{ key: sortBy, order: orderBy }] })"
               />
           </template>
           <template #filters>
@@ -384,7 +384,7 @@ const filterChips = computed(() => [
                 :items="statusOptions"
                 placeholder="الحالة"
                 clearable
-                @update:model-value="updateOptions({ page: 0, itemsPerPage, sortBy: [{ key: sortBy, order: orderBy }] })"
+                @update:model-value="updateOptions({ page: 1, itemsPerPage, sortBy: [{ key: sortBy, order: orderBy }] })"
               />
               <AppDateTimePicker
                 hide-details
@@ -392,7 +392,7 @@ const filterChips = computed(() => [
                 style="max-inline-size: 240px; min-inline-size: 180px"
                 v-model="dateFrom"
                 label="من تاريخ"
-                @update:model-value="updateOptions({ page: 0, itemsPerPage, sortBy: [{ key: sortBy, order: orderBy }] })"
+                @update:model-value="updateOptions({ page: 1, itemsPerPage, sortBy: [{ key: sortBy, order: orderBy }] })"
               />
               <AppDateTimePicker
                 hide-details
@@ -400,7 +400,7 @@ const filterChips = computed(() => [
                 style="max-inline-size: 240px; min-inline-size: 180px"
                 v-model="dateTo"
                 label="إلى تاريخ"
-                @update:model-value="updateOptions({ page: 0, itemsPerPage, sortBy: [{ key: sortBy, order: orderBy }] })"
+                @update:model-value="updateOptions({ page: 1, itemsPerPage, sortBy: [{ key: sortBy, order: orderBy }] })"
               />
           </template>
 
@@ -461,7 +461,7 @@ const filterChips = computed(() => [
                         عرض
                       </VBtn>
                       <VBtn
-                        v-if="canEdit"
+                        v-if="canEdit && item.status === 'draft'"
                         size="small"
                         variant="tonal"
                         color="info"
@@ -471,7 +471,7 @@ const filterChips = computed(() => [
                         تعديل
                       </VBtn>
                       <VBtn
-                        v-if="canDelete"
+                        v-if="canDelete && item.status === 'draft'"
                         size="small"
                         variant="tonal"
                         color="error"
@@ -576,8 +576,8 @@ const filterChips = computed(() => [
                 <AppCrudActions
                   :can="{ edit: true, delete: true }"
                   :show-url="`/finance/journal-entries/${item.id}`"
-                  :edit-url="canEdit ? `/finance/journal-entries/${item.id}/edit` : undefined"
-                  :show-delete-button="canDelete"
+                  :edit-url="canEdit && item.status === 'draft' ? `/finance/journal-entries/${item.id}/edit` : undefined"
+                  :show-delete-button="canDelete && item.status === 'draft'"
                   external-confirm
                   @delete="deleteEntry(item.id)"
                 />

@@ -63,21 +63,21 @@ class InvoiceController extends Controller
                 $query->forClient($clientId);
             }
         } else {
-            if ($request->has('client_id') && $request->get('client_id') !== '') {
-                $query->forClient($request->get('client_id'));
+            if ($request->filled('client_id')) {
+                $query->forClient($request->integer('client_id'));
             }
         }
 
-        if ($request->has('search') && $request->get('search') !== '') {
+        if ($request->filled('search')) {
             $query->search($request->get('search'));
         }
 
-        if ($request->has('status') && $request->get('status') !== '') {
+        if ($request->filled('status')) {
             $query->ofStatus($request->get('status'));
         }
 
         [$sortField, $sortDirection] = $this->safeSort($request);
-        $query->orderBy($sortField, $sortDirection);
+        $query->orderBy($sortField, $sortDirection)->orderByDesc('id');
 
         $invoices = $query->paginate($this->perPage($request, 15))->withQueryString();
 
@@ -114,6 +114,7 @@ class InvoiceController extends Controller
                 'client_email' => $invoice->client_email,
                 'amount' => (float) $invoice->total,
                 'currency' => $invoice->currency,
+                'exchange_rate' => $invoice->rate(),
                 'status' => $invoice->status,
                 'invoice_date' => $invoice->invoice_date?->format('Y-m-d'),
                 'due_date' => $invoice->due_date?->format('Y-m-d'),
@@ -186,7 +187,7 @@ class InvoiceController extends Controller
         }
 
         $invoiceDate = isset($validated['invoice_date']) ? \Carbon\Carbon::parse($validated['invoice_date']) : now();
-        $fiscalPeriod = \App\Models\Finance\FiscalPeriod::getPeriodForDate($invoiceDate);
+        $fiscalPeriod = \App\Models\Finance\FiscalPeriod::forPosting($invoiceDate);
         if ($fiscalPeriod) {
             $validated['fiscal_period_id'] = $fiscalPeriod->id;
         }
@@ -310,6 +311,7 @@ class InvoiceController extends Controller
                     'id' => $p->id, 'number' => $p->payment_number, 'amount' => (float) $p->amount, 'date' => $p->payment_date?->format('Y-m-d'), 'payment_method' => $p->payment_method,
                 ]),
                 'currency' => $invoice->currency,
+                'exchange_rate' => $invoice->rate(),
                 'status' => $invoice->status,
                 'status_label' => $invoice->status_label,
                 'invoice_date' => $invoice->invoice_date?->format('Y-m-d'),
@@ -451,6 +453,7 @@ class InvoiceController extends Controller
                 'items' => $invoice->items ?? [],
                 'tax_rate' => (float) $invoice->tax_rate,
                 'currency' => $invoice->currency,
+                'exchange_rate' => $invoice->rate(),
                 'status' => $invoice->status,
                 'invoice_date' => $invoice->invoice_date?->format('Y-m-d'),
                 'due_date' => $invoice->due_date?->format('Y-m-d'),
@@ -474,7 +477,7 @@ class InvoiceController extends Controller
 
         $validated = $request->validated();
         if ($invoice->is_tax_invoice && $invoice->status !== 'draft') {
-            $validated = \Illuminate\Support\Arr::only($validated, ['status', 'due_date', 'description', 'notes']);
+            $validated = \Illuminate\Support\Arr::only($validated, ['status', 'due_date', 'description', 'notes', 'exchange_rate']);
         }
 
         if (! empty($validated['client_id']) && ! $invoice->is_tax_invoice) {
@@ -488,7 +491,7 @@ class InvoiceController extends Controller
         }
 
         // Get current fiscal period
-        $fiscalPeriod = \App\Models\Finance\FiscalPeriod::getPeriodForDate($validated['invoice_date'] ?? $invoice->invoice_date ?? now());
+        $fiscalPeriod = \App\Models\Finance\FiscalPeriod::forPosting($validated['invoice_date'] ?? $invoice->invoice_date ?? now());
         if ($fiscalPeriod) {
             $validated['fiscal_period_id'] = $fiscalPeriod->id;
         }

@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
+import ExchangeRateField from '@/components/finance/ExchangeRateField.vue'
 import { Head, useForm } from '@inertiajs/vue3'
 import { useI18n } from 'vue-i18n'
 import FormFeedbackSummary from '@/components/FormFeedbackSummary.vue'
@@ -17,6 +18,7 @@ const form = useForm({
   credit_note_number: '',
   amount: 0,
   currency: 'EGP',
+  exchange_rate: null as number | null,
   status: 'draft',
   issue_date: new Date().toLocaleDateString('en-CA'),
   reason: '',
@@ -136,6 +138,7 @@ function submit() {
                   label="العملة *"
                 />
               </VCol>
+              <ExchangeRateField v-if="!form.invoice_id" :form="form" :amount="form.amount" />
               <VCol cols="12">
                 <AppTextarea
                   v-model="form.reason"

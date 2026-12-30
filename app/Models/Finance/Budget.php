@@ -9,6 +9,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\DB;
 
 class Budget extends Model
 {
@@ -87,7 +88,7 @@ class Budget extends Model
         $held = (float) Expense::query()->whereIn('status', ['draft', 'pending'])
             ->whereIn('id', TrainingNomination::query()->whereNotNull('expense_id')->select('expense_id'))
             ->whereDate('expense_date', '>=', $start)->whereDate('expense_date', '<=', $end)
-            ->sum('amount');
+            ->sum(DB::raw('amount * exchange_rate'));
 
         return round($this->amount - $this->actual() - $held, 2);
     }
