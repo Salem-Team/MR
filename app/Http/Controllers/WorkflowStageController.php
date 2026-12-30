@@ -39,9 +39,7 @@ class WorkflowStageController extends Controller
         return $this->change($request, $client, ['add'], function (int $tenant, Client $client) use ($request) {
             $name = $request->input('name');
             // اسم مرحلة أساسية محذوفة = استعادتها (اسمها محجوز)؛ المضافة المحذوفة لا تعود، والاسم يبدأ مرحلة جديدة
-            $key = $request->input('key') ?: collect(WorkflowStage::forClient($client))
-                ->filter(fn (array $s, string $k) => ! $s['active'] && isset(ClientWorkflowService::STAGES[$k]) && in_array($name, [$s['name'], ClientWorkflowService::LABELS[$k]], true))
-                ->keys()->first();
+            $key = $request->input('key') ?: $this->removedBaseKey(WorkflowStage::forClient($client), $name);
             if ($key) {
                 abort_unless(isset(WorkflowStage::forClient($client)[$key]), 404);
                 $this->state($client, (string) $key, true);
@@ -49,17 +47,27 @@ class WorkflowStageController extends Controller
                 return;
             }
             $data = $request->validate($this->rules($tenant, null, $client) + $this->fieldRules('sometimes'), $this->messages());
-            $row = WorkflowStage::create(Arr::except($data, 'fields') + [
-                'tenant_id' => $tenant,
-                'client_id' => $client->id,
-                'key' => 'c_'.Str::lower(Str::random(10)),
-                'position' => (int) WorkflowStage::query()->where('tenant_id', $tenant)->max('position') + 1,
-                'config' => ['fields' => $this->buildFields($data['fields'] ?? []), 'conditions' => []],
-            ]);
+            $row = $this->createStage($tenant, $client->id, $data);
             // آخر رحلة العميل، لا بعد سابقتها في الترتيب الافتراضي
             if ($order = $client->stage_overrides['order'] ?? []) {
                 $this->override($client, 'order', [...$order, $row->key]);
             }
+        });
+    }
+
+    /** مرحلة مشتركة لكل العملاء في آخر الرحلة، أو استعادة مرحلة أساسية محذوفة من الجميع. */
+    public function storeDefault(Request $request): RedirectResponse
+    {
+        abort_unless(self::abilities($request->user())['add'], 403);
+
+        return $this->changeDefault($request, function (int $tenant) use ($request) {
+            if ($key = $this->removedBaseKey(WorkflowStage::allFor($tenant), $request->input('name'))) {
+                $this->row($tenant, $key)->update(['active' => true, 'merged_into' => null]);
+
+                return;
+            }
+            $data = $request->validate($this->rules($tenant) + $this->fieldRules('sometimes'), $this->messages());
+            $this->createStage($tenant, null, $data);
         });
     }
 
@@ -97,9 +105,7 @@ class WorkflowStageController extends Controller
             $active = array_keys(array_filter($all, fn (array $s) => $s['active']));
             $keys = $this->orderedKeys($request, $active);
 
-            $touched = $client->assignments()->get()->filter(fn (ClientAssignment $a) => ! $a->completed_at || empty($a->meta['returned']))->pluck('stage')->all();
-            $reached = array_keys(array_intersect(array_keys($all), $touched));
-            $frozen = $reached ? count(array_intersect(array_slice(array_keys($all), 0, max($reached) + 1), $active)) : 0;
+            $frozen = $this->frozenCount($client, $all);
             if (array_slice($keys, 0, $frozen) !== array_slice($active, 0, $frozen)) {
                 throw ValidationException::withMessages(['stage' => 'لا يمكن تغيير ترتيب المراحل التي وصل لها العميل أو تقديم مرحلة قبلها']);
             }
@@ -157,15 +163,16 @@ class WorkflowStageController extends Controller
         });
     }
 
-    /** حذف مرحلة مضافة مشتركة (من قبل أن تصبح الإضافة لكل عميل) من كل العملاء. */
+    /** حذف مرحلة مشتركة (أساسية أو مضافة) من كل العملاء؛ تبقى بـ active=false. */
     public function destroyDefault(Request $request, string $key): RedirectResponse
     {
         abort_unless(self::abilities($request->user())['delete'], 403);
 
         return $this->changeDefault($request, function (int $tenant) use ($key) {
             $row = $this->row($tenant, $key);
-            abort_if($row->client_id || isset(ClientWorkflowService::STAGES[$key]), 404);
-            $this->assertDeletable($key);
+            abort_if((bool) $row->client_id, 404);
+            // من كل العملاء لا استثناء لـ booking: حذفها وهي مرحلة التحويل يجعل المحتمل عميلاً بعد «البيانات»
+            $this->assertDeletable($key, everyone: true);
             if (ClientAssignment::query()->withoutGlobalScopes()->where('tenant_id', $tenant)->where('stage', $key)->whereNull('completed_at')->exists()) {
                 throw ValidationException::withMessages(['stage' => 'لا يمكن حذف المرحلة: يوجد عملاء فيها الآن. أنهِ مرحلتهم أولاً']);
             }
@@ -201,16 +208,19 @@ class WorkflowStageController extends Controller
         $clients = Client::query()->where('tenant_id', $tenant)->visibleTo($request->user());
         $client = $request->filled('client') ? (clone $clients)->findOrFail($request->integer('client')) : null;
         $stages = $client
-            ? array_filter(WorkflowStage::forClient($client), fn (array $s) => $s['active'] && $s['client_id'] !== null)
+            ? array_filter(WorkflowStage::forClient($client), fn (array $s) => $s['active'])
             : WorkflowStage::flow($tenant);
 
         return Inertia::render('SystemSettings/StageFields', [
             'client' => $client?->only(['id', 'name']),
             'clients' => $clients->orderBy('name')->get(['id', 'name'])->map->only(['id', 'name'])->all(),
             'can' => self::abilities($request->user()),
+            // «البيانات» ثابتة أولاً دائماً
+            'frozen' => $client ? max(1, $this->frozenCount($client, WorkflowStage::forClient($client))) : 1,
             'roles' => ClientWorkflowService::roleChoices(),
             'stages' => collect($stages)->map(fn (array $s, string $k) => [
-                'key' => $k, 'label' => $s['name'], 'custom' => ! isset(ClientWorkflowService::STAGES[$k]), 'role' => $s['role'], 'department' => $s['department'], 'fields' => $s['fields'],
+                // shared: مشتركة تُعرض في رحلة العميل للقراءة؛ حقولها وإعداداتها لكل العملاء
+                'key' => $k, 'label' => $s['name'], 'shared' => $client && $s['client_id'] === null, 'custom' => ! isset(ClientWorkflowService::STAGES[$k]), 'role' => $s['role'], 'department' => $s['department'], 'fields' => $s['fields'],
                 'conditions' => collect(StageFieldsService::CONDITIONS[$k] ?? [])->map(fn (string $label, string $c) => [
                     'key' => $c, 'default' => $label, 'label' => $s['conditions'][$c]['label'] ?? $label,
                     'on' => empty($s['conditions'][$c]['off']), 'sensitive' => in_array($c, StageFieldsService::SENSITIVE, true),
@@ -272,18 +282,45 @@ class WorkflowStageController extends Controller
         ];
     }
 
-    /** نوع الحقل القائم لا يتغير حتى لا تفسد قيمه المحفوظة. */
+    /** اسم مرحلة أساسية محذوفة = استعادتها (اسمها محجوز)؛ المضافة المحذوفة لا تعود، والاسم يبدأ مرحلة جديدة. */
+    private function removedBaseKey(array $stages, mixed $name): ?string
+    {
+        return collect($stages)
+            ->filter(fn (array $s, string $k) => ! $s['active'] && isset(ClientWorkflowService::STAGES[$k]) && in_array($name, [$s['name'], ClientWorkflowService::LABELS[$k]], true))
+            ->keys()->first();
+    }
+
+    private function createStage(int $tenant, ?int $clientId, array $data): WorkflowStage
+    {
+        return WorkflowStage::create(Arr::except($data, 'fields') + [
+            'tenant_id' => $tenant,
+            'client_id' => $clientId,
+            'key' => 'c_'.Str::lower(Str::random(10)),
+            'position' => (int) WorkflowStage::query()->where('tenant_id', $tenant)->max('position') + 1,
+            'config' => ['fields' => $this->buildFields($data['fields'] ?? []), 'conditions' => []],
+        ]);
+    }
+
+    /**
+     * تغيير النوع يعطي الحقل معرّفاً جديداً: قيمه القديمة تبقى محفوظة ولا تُقرأ بالنوع الجديد.
+     * «المبلغ» لا يتغير نوعه: طابور المحاسب والقيود مربوطة بمعرّفه.
+     */
     private function buildFields(array $fields, array $old = []): array
     {
         $old = collect($old)->keyBy('id');
 
-        return array_map(fn (array $f) => [
-            'id' => $id = isset($old[$f['id'] ?? '']) ? $f['id'] : 'f_'.Str::lower(Str::random(8)),
-            'label' => $f['label'],
-            'type' => $type = $old[$id]['type'] ?? $f['type'],
-            'state' => $f['state'],
-            'options' => $type === 'choice' ? array_values(array_unique($f['options'] ?? [])) : [],
-        ], array_values($fields));
+        return array_map(function (array $f) use ($old) {
+            $prev = $old[$f['id'] ?? ''] ?? null;
+            $type = ($prev['type'] ?? null) === 'money' ? 'money' : $f['type'];
+
+            return [
+                'id' => ($prev['type'] ?? null) === $type ? $f['id'] : 'f_'.Str::lower(Str::random(8)),
+                'label' => $f['label'],
+                'type' => $type,
+                'state' => $f['state'],
+                'options' => $type === 'choice' ? array_values(array_unique($f['options'] ?? [])) : [],
+            ];
+        }, array_values($fields));
     }
 
     /** عميل المرحلة الخاصة (بعد التأكد أن المستخدم يراه)؛ null للمشتركة. */
@@ -298,12 +335,12 @@ class WorkflowStageController extends Controller
         return $client;
     }
 
-    private function assertDeletable(string $key): void
+    private function assertDeletable(string $key, bool $everyone = false): void
     {
         if ($key === 'data') {
             throw ValidationException::withMessages(['stage' => 'مرحلة البيانات هي بداية الرحلة ولا يمكن حذفها']);
         }
-        if ($key !== 'booking' && $key === ModuleSetting::get('crm.client_stage')) {
+        if (($everyone || $key !== 'booking') && $key === ModuleSetting::get('crm.client_stage')) {
             throw ValidationException::withMessages(['stage' => 'هذه المرحلة تحوّل المحتمل إلى عميل. اختر مرحلة أخرى من إعدادات إدارة العملاء أولاً']);
         }
     }
@@ -320,6 +357,15 @@ class WorkflowStageController extends Controller
     }
 
     /** @return list<string> */
+    /** عدد المراحل العاملة من أول الرحلة حتى آخر ما وصل له العميل؛ لا تتحرك. */
+    private function frozenCount(Client $client, array $all): int
+    {
+        $touched = $client->assignments()->get()->filter(fn (ClientAssignment $a) => ! $a->completed_at || empty($a->meta['returned']))->pluck('stage')->all();
+        $reached = array_keys(array_intersect(array_keys($all), $touched));
+
+        return $reached ? count(array_intersect(array_slice(array_keys($all), 0, max($reached) + 1), array_keys(array_filter($all, fn (array $s) => $s['active'])))) : 0;
+    }
+
     private function orderedKeys(Request $request, array $active): array
     {
         $keys = $request->validate(['keys' => ['required', 'array'], 'keys.*' => ['required', 'string', 'distinct']])['keys'];

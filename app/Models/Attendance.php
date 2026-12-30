@@ -36,10 +36,12 @@ class Attendance extends Model
         'check_in_lng',
         'check_out_lat',
         'check_out_lng',
+        'locations',
     ];
 
     protected $casts = [
         'date' => 'date',
+        'locations' => 'array',
         'check_in' => 'datetime:H:i:s',
         'check_out' => 'datetime:H:i:s',
         'is_late' => 'boolean',

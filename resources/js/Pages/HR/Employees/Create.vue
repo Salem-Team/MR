@@ -47,6 +47,7 @@ const form = useForm({
   branch_id: null as number | null,
   default_cost_center_id: null as number | null,
   work_site_id: null as number | null,
+  extra_work_site_ids: [] as number[],
   project_cost_basis: 'hours',
   pay_type: 'monthly' as PayType,
   employee_code: '',
@@ -337,6 +338,24 @@ function submit() {
                       clearable
                       :error-messages="form.errors.work_site_id"
                       prepend-inner-icon="tabler-map-pin"
+                    />
+                  </VCol>
+                  <VCol cols="12" md="6">
+                    <VSelect
+                      v-model="form.extra_work_site_ids"
+                      :items="workSites ?? []"
+                      item-title="name"
+                      item-value="id"
+                      label="مواقع عمل إضافية"
+                      hint="يُقبل الحضور من داخل أي موقع منها أيضاً"
+                      persistent-hint
+                      multiple
+                      chips
+                      closable-chips
+                      variant="outlined"
+                      density="comfortable"
+                      :error-messages="Object.entries(form.errors).filter(([k]) => k.startsWith('extra_work_site_ids')).map(([, v]) => v)"
+                      prepend-inner-icon="tabler-map-pins"
                     />
                   </VCol>
                   <VCol cols="12" md="6">

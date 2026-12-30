@@ -90,10 +90,9 @@ function submit() {
                 <VCol cols="12" md="6">
                   <VTextField
                     v-model="form.code"
-                    :label="`${t('Code')} *`"
+                    :label="`${t('Code')} (تلقائي لو سبته فاضي)`"
                     variant="outlined"
                     density="comfortable"
-                    required
                     :error-messages="form.errors.code"
                     prepend-inner-icon="tabler-hash"
                   />

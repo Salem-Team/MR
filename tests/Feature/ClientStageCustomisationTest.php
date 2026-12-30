@@ -137,7 +137,26 @@ class ClientStageCustomisationTest extends TestCase
         $this->get(route('clients.show', $b))->assertOk();
 
         // الإعدادات: مراحل العميل المختار فقط، والمشتركة بلا مراحل العملاء
-        $this->get("/system/settings/stage-fields?client={$a->id}")->assertInertia(fn ($p) => $p->has('stages', 1)->where('stages.0.key', $key)->where('client.id', $a->id));
+        $this->get("/system/settings/stage-fields?client={$a->id}")->assertInertia(function ($p) use ($a, $key) {
+            // كل مراحل العميل: المشتركة للقراءة ثم الخاصة به، بحقولها
+            $stages = collect($p->toArray()['props']['stages']);
+            $active = array_keys(array_filter(WorkflowStage::forClient($a->fresh()), fn (array $s) => $s['active']));
+            $this->assertSame($active, $stages->pluck('key')->all());
+            $this->assertTrue($stages->firstWhere('key', 'data')['shared']);
+            $this->assertFalse($stages->firstWhere('key', $key)['shared']);
+            $this->assertIsArray($stages->firstWhere('key', 'data')['fields']);
+            $p->where('client.id', $a->id)->where('frozen', 1);
+        });
+
+        // ترتيب من صفحة الإعدادات لعميل واحد، وما وصل له لا يتحرك
+        $order = $active($a);
+        [$order[1], $order[2]] = [$order[2], $order[1]];
+        $this->post($url($a, '/order'), ['keys' => $order])->assertSessionHasNoErrors();
+        $this->assertSame($order, $active($a));
+        $reached = $active($b);
+        [$reached[1], $reached[2]] = [$reached[2], $reached[1]];
+        $this->post($url($b, '/order'), ['keys' => $reached])->assertSessionHasErrors('stage');
+        $this->get("/system/settings/stage-fields?client={$b->id}")->assertInertia(fn ($p) => $p->where('frozen', array_search('booking', $active($b)) + 1));
         $this->get('/system/settings/stage-fields')->assertInertia(fn ($p) => $p->has('stages', count($default)));
     }
 

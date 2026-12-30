@@ -595,6 +595,7 @@ Route::prefix('system/settings')->name('system.settings.')->middleware(['auth:we
         });
     // الصلاحية (clients.stages.edit) داخل الكنترولر
     Route::get('/stage-fields', [\App\Http\Controllers\WorkflowStageController::class, 'fields'])->name('stage-fields.index');
+    Route::post('/stage-fields', [\App\Http\Controllers\WorkflowStageController::class, 'storeDefault'])->name('stage-fields.store');
     Route::put('/stage-fields/{key}', [\App\Http\Controllers\WorkflowStageController::class, 'saveFields'])->name('stage-fields.update');
     Route::put('/stage-fields/{key}/name', [\App\Http\Controllers\WorkflowStageController::class, 'renameDefault'])->name('stage-fields.name');
     Route::delete('/stage-fields/{key}', [\App\Http\Controllers\WorkflowStageController::class, 'destroyDefault'])->name('stage-fields.destroy');
@@ -854,6 +855,8 @@ Route::middleware(['auth:web', 'ensure.user.active'])->group(function () {
             ->name('workflow.reassign')->middleware('can:viewAny,App\Models\Client');
         Route::post('/{client}/workflow/rewind', [ClientController::class, 'rewindStage'])
             ->name('workflow.rewind')->middleware('can:viewAny,App\Models\Client');
+        Route::post('/{client}/workflow/end', [ClientController::class, 'endJourney'])
+            ->name('workflow.end')->middleware('can:viewAny,App\Models\Client');
         Route::post('/{client}/workflow/entry', [ClientController::class, 'enterJourney'])
             ->name('workflow.entry')->middleware('can:viewAny,App\Models\Client');
         Route::post('/{client}/workflow/start', [ClientController::class, 'startJourney'])

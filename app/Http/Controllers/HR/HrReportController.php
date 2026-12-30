@@ -80,26 +80,18 @@ class HrReportController extends Controller
 
     public function index(Request $request): InertiaResponse
     {
-        $report = $this->reportKey($request);
-        $employees = $this->employees($request);
+        $report = $this->reportKey($request) ?? 'employees';
+        [$cols, $all] = $this->build($report, $request, $this->employees($request));
+        $page = max(1, (int) $request->query('page', 1));
         $money = $this->money($request);
-        $rows = ['data' => [], 'total' => 0, 'current_page' => 1, 'per_page' => 20];
-        $columns = [];
-
-        if ($report) {
-            [$cols, $all] = $this->build($report, $request, $employees);
-            $page = max(1, (int) $request->query('page', 1));
-            $rows = new LengthAwarePaginator($all->forPage($page, 20)->values(), $all->count(), 20, $page);
-            $columns = collect($cols)->map(fn ($t, $k) => ['title' => $t, 'key' => $k, 'sortable' => false])->values();
-        }
 
         $tid = $request->user()->tenant_id;
 
         return Inertia::render('HR/Reports/Index', [
             'report' => $report,
             'reports' => $money ? self::REPORTS : array_diff_key(self::REPORTS, array_flip(self::MONEY_REPORTS)),
-            'columns' => $columns,
-            'rows' => $rows,
+            'columns' => collect($cols)->map(fn ($t, $k) => ['title' => $t, 'key' => $k, 'sortable' => false])->values(),
+            'rows' => new LengthAwarePaginator($all->forPage($page, 20)->values(), $all->count(), 20, $page),
             'filters' => $request->only(['from', 'to', 'department_id', 'employee_id']),
             'options' => [
                 'departments' => Department::query()->orderBy('name')->get(['id', 'name']),
@@ -108,7 +100,6 @@ class HrReportController extends Controller
                     ->when($request->user()->shouldScopeQueriesToBranch(), fn ($q) => $q->where('branch_id', $request->user()->branch_id))
                     ->orderBy('name')->get(['id', 'name']),
             ],
-            'dash' => $report ? null : $this->dash($request, $employees),
         ]);
     }
 
@@ -387,37 +378,5 @@ class HrReportController extends Controller
         }
 
         abort(404);
-    }
-
-    /** أرقام لوحة التقارير (بدون ?report). */
-    private function dash(Request $request, Collection $employees): array
-    {
-        $ids = $employees->keys();
-        $late = $this->between(Attendance::query()->whereIn('user_id', $ids), $request, 'date')->where('is_late', true)->pluck('user_id');
-        $end = Carbon::parse($request->to ?: now())->startOfMonth();
-        $types = LeaveType::query()->get()->keyBy('id');
-
-        return [
-            'employees' => $employees->count(),
-            'active' => $employees->where('status', 'active')->count(),
-            'late' => $late->count(),
-            'pending_leaves' => Leave::query()->whereIn('user_id', $ids)->where('status', 'pending')->count(),
-            'open_openings' => JobOpening::query()->where('status', 'open')->count(),
-            'net' => $this->money($request)
-                ? round((float) $this->months(Salary::query()->whereIn('user_id', $ids), $request)->where('status', '!=', 'cancelled')->sum('net_salary'), 2)
-                : null,
-            'top_late' => $late->countBy()->sortDesc()->take(4)->map(fn ($count, $id) => ['id' => $id, 'name' => $employees[$id]->name, 'count' => $count])->values(),
-            'hires' => collect(range(5, 0))->map(function (int $i) use ($employees, $end) {
-                $m = $end->copy()->subMonths($i);
-
-                return ['label' => $m->translatedFormat('F'), 'from' => $m->toDateString(), 'to' => $m->copy()->endOfMonth()->toDateString(),
-                    'value' => $employees->filter(fn (User $u) => $this->day($u->joining_date) && Carbon::parse($u->joining_date)->isSameMonth($m))->count()];
-            }),
-            'departments' => $employees->groupBy(fn (User $u) => (int) $u->department_id)->sortByDesc->count()
-                ->map(fn (Collection $g) => ['id' => $g->first()->department_id, 'name' => $g->first()->department?->name ?? 'بدون قسم', 'count' => $g->count()])->values(),
-            'latest' => Leave::query()->whereIn('user_id', $ids)->orderByDesc('id')->limit(5)->get()
-                ->map(fn (Leave $l) => ['id' => $l->id, 'employee' => $employees[$l->user_id]->name, 'type' => $types[$l->leave_type_id]?->name_ar ?? $types[$l->leave_type_id]?->name ?? '-',
-                    'start' => $this->day($l->start_date), 'days' => (float) $l->total_days, 'status' => $this->label($l->status), 'tone' => $l->status === 'approved' ? 'in' : ($l->status === 'rejected' ? 'out' : 'neutral')]),
-        ];
     }
 }

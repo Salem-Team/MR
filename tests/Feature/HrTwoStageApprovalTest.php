@@ -111,6 +111,20 @@ class HrTwoStageApprovalTest extends FinanceAuditTestCase
         $this->actingAs($this->hr)->post("/hr/leaves/{$leave->id}/manager-reject", ['rejection_reason' => 'x'])->assertForbidden();
     }
 
+    public function test_override_permission_passes_the_manager_stage_but_not_on_own_request(): void
+    {
+        Permission::firstOrCreate(['slug' => 'hr.requests.approve_as_manager'], ['name' => 'Approve as manager', 'module' => 'hr']);
+        $boss = $this->userWith(['hr.leaves.view', 'hr.requests.approve_as_manager']);
+        $leave = $this->leave($this->employee);
+
+        $this->actingAs($boss)->post("/hr/leaves/{$leave->id}/manager-approve")->assertSessionHasNoErrors();
+        $this->assertSame($boss->id, (int) $leave->fresh()->manager_approved_by);
+
+        $boss->update(['manager_id' => $this->manager->id]);
+        $own = $this->leave($boss->fresh());
+        $this->actingAs($boss)->post("/hr/leaves/{$own->id}/manager-approve")->assertForbidden();
+    }
+
     public function test_leave_without_manager_goes_straight_to_hr(): void
     {
         $leave = $this->leave($this->manager);

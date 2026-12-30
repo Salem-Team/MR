@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 // صلاحيات كل مرحلة من رحلة العميل بإجراءاتها: clients.stage.<key>.<view|act|note|reassign|rewind>
 $stagePermissions = [];
-foreach (['data' => ['Data', 'بيانات'], 'booking' => ['Visit booking', 'اتفاق على معاينة'], 'visit' => ['Visit', 'معاينة'], 'design2d' => ['2D design', 'تصميم 2D'], 'meeting' => ['Owner meeting', 'اجتماع المالك'], 'price3d' => ['3D price offer', 'عرض سعر 3D'], 'design3d' => ['3D design', 'تصميم 3D'], 'materials' => ['Quantity take-off', 'حصر الكمية'], 'boq_pricing' => ['BOQ pricing', 'التسعير'], 'offer' => ['Offer', 'العرض']] as $key => [$en, $ar]) {
+foreach (['data' => ['Data', 'بيانات'], 'booking' => ['Visit booking', 'اتفاق على معاينة'], 'visit' => ['Visit', 'معاينة'], 'design2d' => ['2D design', 'تصميم 2D'], 'meeting' => ['Owner meeting', 'اجتماع المالك'], 'price3d' => ['3D price offer', 'عرض سعر 3D'], 'design3d' => ['3D design', 'تصميم 3D'], 'shop_drawing' => ['Shop drawing', 'شوب دروينج'], 'materials' => ['Quantity take-off', 'حصر الكمية'], 'boq_pricing' => ['BOQ pricing', 'التسعير'], 'offer' => ['Offer', 'العرض']] as $key => [$en, $ar]) {
     $stagePermissions["stage.$key.view"] = ["View stage: $en", "عرض مرحلة $ar وبياناتها"];
     $stagePermissions["stage.$key.act"] = ["Act on stage: $en (record, upload, complete)", "تنفيذ إجراءات مرحلة $ar (تسجيل، رفع ملفات، إنهاء)"];
     $stagePermissions["stage.$key.note"] = ["Add notes on stage: $en", "إضافة ملاحظات على مرحلة $ar"];
@@ -37,6 +37,7 @@ return [
         'boq.guide.columns.edit' => ['Edit account guide columns', 'تعديل أعمدة دليل الحسابات'],
         'boq.guide.columns.delete' => ['Delete account guide column', 'حذف عمود من دليل الحسابات'],
         ...$stagePermissions,
+        'end_journey' => ['End client journey at current stage', 'إنهاء رحلة العميل عند المرحلة الحالية'],
         'stages.add' => ['Add/restore journey stages', 'إضافة واستعادة مراحل رحلة العميل'],
         'stages.edit' => ['Edit/reorder journey stages', 'تعديل وترتيب مراحل رحلة العميل'],
         'stages.delete' => ['Delete journey stages', 'حذف مراحل رحلة العميل'],
@@ -91,6 +92,7 @@ return [
     ],
     'hr' => [
         'settings.manage' => ['Manage HR Settings', 'إدارة إعدادات الموارد البشرية'],
+        'requests.approve_as_manager' => ['Approve Requests For The Direct Manager', 'الاعتماد مكان المدير المباشر'],
         'recruitment.view' => ['View Recruitment', 'عرض التوظيف'],
         'overtime.view' => ['View Overtime', 'عرض الساعات الإضافية'],
         'overtime.approve' => ['Generate and Approve Overtime', 'تجميع واعتماد الساعات الإضافية'],

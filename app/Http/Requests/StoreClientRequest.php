@@ -81,7 +81,14 @@ class StoreClientRequest extends BaseFormRequest
             'helper_ids' => ['sometimes', 'array'],
             'helper_ids.*' => ['integer', Rule::exists('users', 'id')->where('tenant_id', $this->user()?->tenant_id)],
             'pipeline' => ['sometimes', 'boolean'],
-            'journey_entry' => ['nullable', Rule::in(array_keys(\App\Services\ClientWorkflowService::ENTRIES))],
+            'journey_entry' => ['nullable', Rule::in(array_keys(\App\Services\ClientWorkflowService::ENTRIES)),
+                // بدء الرحلة بعد الحفظ يبتلع الخطأ (Client::created)، فالرفض هنا
+                function (string $attribute, mixed $value, \Closure $fail) {
+                    $stage = \App\Services\ClientWorkflowService::ENTRIES[(string) $value]['stage'] ?? null;
+                    if ($stage && empty(\App\Models\WorkflowStage::allFor($this->user()?->tenant_id)[$stage]['active'])) {
+                        $fail('مرحلة البداية لهذا الاختيار محذوفة من الرحلة');
+                    }
+                }],
             'journey_cost_type' => ['nullable', 'required_if:journey_entry,2d3d', Rule::in(array_keys(\App\Services\ClientWorkflowService::COST_TYPES))],
             'create_portal_account' => ['sometimes', 'boolean'],
             'portal_force_password_change' => ['sometimes', 'boolean'],
