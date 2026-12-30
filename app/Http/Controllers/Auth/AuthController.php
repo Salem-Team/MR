@@ -120,7 +120,7 @@ class AuthController extends Controller
         }
 
         // Same status code/message family as credential failure to reduce account-state oracle (OWASP).
-        if ($user->status !== 'active') {
+        if (! $user->isActive()) {
             RateLimiter::hit($ipKey, 900);
             Log::warning('Login blocked: inactive account', [
                 'user_id' => $user->id,

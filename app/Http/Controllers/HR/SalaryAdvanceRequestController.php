@@ -105,7 +105,7 @@ class SalaryAdvanceRequestController extends Controller
             'canApprove' => $canApprove,
             'canViewAll' => $canViewAll,
             'employees' => ($canViewAll)
-                ? \App\Models\User::where('status', 'active')->orderBy('name')->get(['id', 'name', 'employee_code'])
+                ? \App\Models\User::working()->orderBy('name')->get(['id', 'name', 'employee_code'])
                 : [],
         ]);
     }

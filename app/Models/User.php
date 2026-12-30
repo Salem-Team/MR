@@ -1093,13 +1093,21 @@ class User extends Authenticatable
     }
 
     // Helper Methods
+    public const WORKING_STATUSES = ['active', 'on_leave'];
+
     /**
      * Whether the user account is active (can log in and use the app).
      * Used by EnsureUserIsActive middleware.
      */
     public function isActive(): bool
     {
-        return ($this->status ?? 'active') === 'active';
+        return in_array($this->status ?? 'active', self::WORKING_STATUSES, true);
+    }
+
+    /** على رأس العمل أو في إجازة: يدخل النظام ويُحسب راتبه. */
+    public function scopeWorking(Builder $query): Builder
+    {
+        return $query->whereIn('status', self::WORKING_STATUSES);
     }
 
     public function isActiveEmployee(): bool
