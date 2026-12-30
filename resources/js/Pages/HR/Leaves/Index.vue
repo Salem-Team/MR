@@ -11,6 +11,7 @@ import { useDialog } from '@/composables/useDialog'
 import { type ListExportFormat, goListExport } from '@/utils/listExport'
 import DsEmptyState from '@/components/ds/DsEmptyState.vue'
 import { safeRoute } from '@/utils/route'
+import { employeeLabel } from '@/utils/employeeLabel'
 
 const props = defineProps<{
   leaves: any
@@ -405,7 +406,7 @@ const approvableIds = computed<number[]>(() => leavesList.value.filter((r: any) 
           <VCol v-if="canManageAll" cols="12" md="4" lg="3">
             <AppSelect
               v-model="selectedEmployee"
-              :items="employees.map(e => ({ title: e.name, value: e.id }))"
+              :items="employees.map(e => ({ title: employeeLabel(e), value: e.id }))"
               placeholder="الموظف"
               prepend-inner-icon="tabler-user"
               clearable

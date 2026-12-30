@@ -5,6 +5,7 @@ import BulkApproveBar from '@/components/BulkApproveBar.vue'
 import CrmPagination from '@/components/crm/CrmPagination.vue'
 import DsEmptyState from '@/components/ds/DsEmptyState.vue'
 import FormFeedbackSummary from '@/components/FormFeedbackSummary.vue'
+import { employeeLabel } from '@/utils/employeeLabel'
 
 const props = defineProps<{
   requests: any
@@ -119,7 +120,12 @@ const approvableIds = computed<number[]>(() => props.requests.data.filter((r: an
           </thead>
           <tbody>
             <tr v-for="row in requests.data" :key="row.id">
-              <td class="font-weight-medium">{{ row.user?.name ?? '-' }}</td>
+              <td class="font-weight-medium">
+                {{ row.user?.name ?? '-' }}
+                <div v-if="row.user?.employee_code" class="text-caption text-disabled">
+                  {{ row.user?.employee_code }}
+                </div>
+              </td>
               <td>{{ row.type === 'addition' ? 'إضافة' : 'خصم' }}</td>
               <td>{{ row.amount }}</td>
               <td>
@@ -168,7 +174,7 @@ const approvableIds = computed<number[]>(() => props.requests.data.filter((r: an
             <FormFeedbackSummary :inertia-form="form" />
             <VRow>
               <VCol cols="12" md="6">
-                <VAutocomplete v-model="form.user_id" :items="employees" item-title="name" item-value="id" label="الموظف *" :error-messages="form.errors.user_id" />
+                <VAutocomplete v-model="form.user_id" :items="employees" :item-title="employeeLabel" item-value="id" label="الموظف *" :error-messages="form.errors.user_id" />
               </VCol>
               <VCol cols="12" md="6">
                 <VSelect v-model="form.type" :items="typeOptions" label="النوع *" :error-messages="form.errors.type" />

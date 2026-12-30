@@ -764,7 +764,7 @@ function sessionDurationSeconds(log: TodayLogItem): number | null {
             >
               <VCardText class="pa-3">
                 <div class="d-flex align-center justify-space-between gap-2 mb-2">
-                  <span v-if="canManageAll" class="text-body-2 font-weight-bold text-truncate">{{ item.user?.name || '—' }}</span>
+                  <span v-if="canManageAll" class="text-body-2 font-weight-bold text-truncate">{{ item.user?.name || '—' }}<span v-if="item.user?.employee_code" class="text-caption text-disabled ms-2">{{ item.user.employee_code }}</span></span>
                   <span v-else class="text-body-2 font-weight-bold text-primary">يوم عملك</span>
                   <VChip :color="getStatusColor(item.status)" size="small" variant="tonal">
                     {{ getStatusLabel(item.status) }}
@@ -852,6 +852,9 @@ function sessionDurationSeconds(log: TodayLogItem): number | null {
           >
             <template #item.user="{ item }">
               {{ item.user?.name || '—' }}
+              <div v-if="item.user?.employee_code" class="text-caption text-disabled">
+                {{ item.user?.employee_code }}
+              </div>
             </template>
             <template #item.date="{ item }">
               {{ formatDate(item.date) }}

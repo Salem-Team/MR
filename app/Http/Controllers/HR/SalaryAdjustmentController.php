@@ -31,7 +31,7 @@ class SalaryAdjustmentController extends Controller
         $user = Auth::user();
         $approves = $user->hasPermission('hr.salary_adjustment.approve');
 
-        $query = SalaryAdjustmentRequest::with(['user:id,name,manager_id', 'user.manager:id,name'])->latest('id');
+        $query = SalaryAdjustmentRequest::with(['user:id,name,employee_code,manager_id', 'user.manager:id,name'])->latest('id');
         // canSeeSalaryOf(null) يعني: يرى رواتب الجميع
         if (! $user->canSeeSalaryOf()) {
             $query->ownOrTeamOf($user);
@@ -43,7 +43,7 @@ class SalaryAdjustmentController extends Controller
 
         $requests = $page->through(fn (SalaryAdjustmentRequest $r) => [
             'id' => $r->id,
-            'user' => $r->user?->only(['id', 'name']),
+            'user' => $r->user?->only(['id', 'name', 'employee_code']),
             'type' => $r->type,
             'amount' => (float) $r->amount,
             'month' => $r->month,
@@ -63,7 +63,7 @@ class SalaryAdjustmentController extends Controller
 
         return Inertia::render('HR/SalaryAdjustments/Index', [
             'requests' => $requests,
-            'employees' => $this->targets($user)->orderBy('name')->get(['id', 'name']),
+            'employees' => $this->targets($user)->orderBy('name')->get(['id', 'name', 'employee_code']),
             'can' => ['create' => $user->hasPermission('hr.salary_adjustment.create')],
         ]);
     }

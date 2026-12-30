@@ -95,7 +95,12 @@ const approvableIds = computed<number[]>(() => props.requests.data.filter((r: an
           </thead>
           <tbody>
             <tr v-for="row in requests.data" :key="row.id">
-              <td class="font-weight-medium">{{ row.user?.name ?? '-' }}</td>
+              <td class="font-weight-medium">
+                {{ row.user?.name ?? '-' }}
+                <div v-if="row.user?.employee_code" class="text-caption text-disabled">
+                  {{ row.user?.employee_code }}
+                </div>
+              </td>
               <td>{{ row.month }}/{{ row.year }}</td>
               <td>{{ hours(row.minutes) }}</td>
               <td>{{ row.hour_rate ?? '-' }}</td>

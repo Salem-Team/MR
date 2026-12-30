@@ -27,7 +27,12 @@ const DEDUCTION: Record<string, { title: string; color: string }> = {
     </thead>
     <tbody>
       <tr v-for="row in rows" :key="row.id">
-        <td v-if="showEmployee"><Link :href="`/hr/employees/${row.user?.id}`" class="font-weight-medium">{{ row.user?.name }}</Link></td>
+        <td v-if="showEmployee">
+          <Link :href="`/hr/employees/${row.user?.id}`" class="font-weight-medium">{{ row.user?.name }}</Link>
+          <div v-if="row.user?.employee_code" class="text-caption text-disabled">
+            {{ row.user?.employee_code }}
+          </div>
+        </td>
         <td>{{ row.type }}</td>
         <td><bdi dir="ltr">{{ row.date }}</bdi></td>
         <td>{{ row.reason }}</td>

@@ -74,7 +74,6 @@ class DepartmentController extends Controller
         $this->authorize('hr.departments.create');
         $validated = $request->validateForm([
             'name' => 'required|string|max:255',
-            'code' => 'nullable|string|max:50|unique:departments,code',
             'description' => 'nullable|string',
             'color' => 'nullable|string|max:7',
             'icon' => 'nullable|string|max:50',
@@ -125,16 +124,11 @@ class DepartmentController extends Controller
         $this->authorize('hr.departments.edit');
         $validated = $request->validateForm([
             'name' => 'required|string|max:255',
-            'code' => 'nullable|string|max:50|unique:departments,code,'.$department->id,
             'description' => 'nullable|string',
             'color' => 'nullable|string|max:7',
             'icon' => 'nullable|string|max:50',
             'is_active' => 'boolean',
         ]);
-
-        if (blank($validated['code'] ?? null)) {
-            unset($validated['code']); // التعديل بكود فاضي يحتفظ بالكود الحالي
-        }
 
         DB::transaction(fn () => $department->update($validated));
 

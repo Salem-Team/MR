@@ -10,6 +10,7 @@ import EmployeeInsuranceFields from '@/Pages/HR/Employees/partials/EmployeeInsur
 import EmployeeShiftAssignmentBlock from '@/Pages/HR/Employees/partials/EmployeeShiftAssignmentBlock.vue'
 import FormFeedbackSummary from '@/components/FormFeedbackSummary.vue'
 import PersonProfileFields from '@/components/PersonProfileFields.vue'
+import { employeeLabel } from '@/utils/employeeLabel'
 
 const props = defineProps<{
   departments: Array<{ id: number; name: string }>
@@ -50,7 +51,6 @@ const form = useForm({
   extra_work_site_ids: [] as number[],
   project_cost_basis: 'hours',
   pay_type: 'monthly' as PayType,
-  employee_code: '',
   phone: props.prefill?.phone ?? '',
   date_of_birth: props.prefill?.date_of_birth ?? '',
   experience_years: props.prefill?.experience_years ?? null as number | null,
@@ -237,12 +237,13 @@ function submit() {
                   </VCol>
                   <VCol cols="12" md="6">
                     <VTextField
-                      v-model="form.employee_code"
-                      :label="t('hr.employees.employeeCodeOptional')"
+                      :model-value="t('hr.employees.autoCode')"
+                      :label="t('hr.employees.employeeCode')"
                       variant="outlined"
                       density="comfortable"
-                      :placeholder="t('hr.employees.autoGeneratePlaceholder')"
-                      :error-messages="form.errors.employee_code"
+                      disabled
+                      :hint="t('hr.employees.autoCodeHint')"
+                      persistent-hint
                       prepend-inner-icon="tabler-hash"
                     />
                   </VCol>
@@ -285,7 +286,7 @@ function submit() {
                     <VAutocomplete
                       v-model="form.manager_id"
                       :items="managers ?? []"
-                      item-title="name"
+                      :item-title="employeeLabel"
                       item-value="id"
                       label="المدير المباشر"
                       variant="outlined"

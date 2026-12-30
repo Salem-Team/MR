@@ -98,7 +98,7 @@ class HrReportController extends Controller
                 'employees' => User::query()->whereHrEmployeesRoster()
                     ->when($tid, fn ($q) => $q->where('tenant_id', $tid))
                     ->when($request->user()->shouldScopeQueriesToBranch(), fn ($q) => $q->where('branch_id', $request->user()->branch_id))
-                    ->orderBy('name')->get(['id', 'name']),
+                    ->orderBy('name')->get(['id', 'name', 'employee_code']),
             ],
         ]);
     }
@@ -180,10 +180,11 @@ class HrReportController extends Controller
         $ids = $employees->keys();
         $money = $this->money($request);
         $who = fn ($userId) => [
+            'code' => $employees[$userId]->employee_code,
             'employee' => $employees[$userId]->name,
             'department' => $employees[$userId]->department?->name,
         ];
-        $base = ['employee' => 'الموظف', 'department' => 'القسم'];
+        $base = ['code' => 'الكود', 'employee' => 'الموظف', 'department' => 'القسم'];
         $of = fn (string $model) => $model::query()->whereIn('user_id', $ids);
         $rows = fn (Collection $c, \Closure $map) => $c->map(fn ($m) => $who($m->user_id) + $map($m))->values();
 
@@ -196,8 +197,8 @@ class HrReportController extends Controller
                         && (! $request->filled('to') || ($joined && $joined <= $request->to));
                 });
 
-                return [['code' => 'الكود'] + $base + ['designation' => 'المسمى', 'status' => 'الحالة', 'joined' => 'تاريخ التعيين', 'left' => 'تاريخ انتهاء الخدمة'],
-                    $list->map(fn (User $u) => $who($u->id) + ['code' => $u->employee_code, 'designation' => $u->designation?->name_ar ?: $u->designation?->name,
+                return [$base + ['designation' => 'المسمى', 'status' => 'الحالة', 'joined' => 'تاريخ التعيين', 'left' => 'تاريخ انتهاء الخدمة'],
+                    $list->map(fn (User $u) => $who($u->id) + ['designation' => $u->designation?->name_ar ?: $u->designation?->name,
                         'status' => $this->label($u->status), 'joined' => $this->day($u->joining_date), 'left' => $this->day($u->termination_date)])->values()];
 
             case 'headcount':
