@@ -1,7 +1,8 @@
 <script setup lang="ts">
-import { usePayBank } from '@/composables/usePayBank'
 import { ref } from 'vue'
 import { Head, router } from '@inertiajs/vue3'
+import AppPageHeader from '@/components/AppPageHeader.vue'
+import { usePayBank } from '@/composables/usePayBank'
 import DsEmptyState from '@/components/ds/DsEmptyState.vue'
 import { paymentMethodLabel } from '@/constants/paymentMethods'
 
@@ -33,7 +34,29 @@ const props = defineProps<{
     created_at: string
   }
   canApprove: boolean
+  schedule: { month: number; year: number; amount: number; status: 'paid' | 'due' | 'postponed'; locked: boolean }[]
+  canPostpone: boolean
 }>()
+
+const scheduleStatus = {
+  paid: { label: 'مدفوع', color: 'success' },
+  due: { label: 'مستحق', color: 'warning' },
+  postponed: { label: 'مرحّل', color: 'secondary' },
+}
+
+function togglePostpone(row: { month: number; year: number; status: string }) {
+  const url = `/hr/salary-advance-requests/${props.request.id}/postpone`
+  const data = { month: row.month, year: row.year }
+  const options = {
+    preserveScroll: true,
+    onStart: () => { processing.value = true },
+    onFinish: () => { processing.value = false },
+  }
+  if (row.status === 'postponed')
+    router.delete(url, { data, ...options })
+  else
+    router.post(url, data, options)
+}
 
 const isApprovalDialogOpen = ref(false)
 const isRejectionDialogOpen = ref(false)
@@ -131,27 +154,14 @@ function submitRejection() {
   <Head :title="`تفاصيل السلفة - ${request.user?.name || ''}`" />
 
   <div class="salary-advance-show" dir="rtl">
-    <!-- Header with Breadcrumbs & Actions -->
-    <div class="d-flex justify-space-between align-center mb-6">
-      <div>
-        <div class="d-flex align-center gap-2 mb-1">
-          <VBtn
-            icon="tabler-arrow-right"
-            variant="text"
-            size="small"
-            color="secondary"
-            @click="router.visit('/hr/salary-advance-requests')"
-          />
-          <h4 class="text-h4 font-weight-bold">
-            تفاصيل طلب السلفة
-          </h4>
-        </div>
-        <p class="text-subtitle-1 text-medium-emphasis ms-10 mb-0">
-          رقم الطلب #{{ request.id }}
-        </p>
-      </div>
-
-      <div class="d-flex gap-3">
+    <AppPageHeader
+      title="تفاصيل طلب السلفة"
+      icon="tabler-report-money"
+    >
+      <template #meta>
+        <p>رقم الطلب #{{ request.id }}</p>
+      </template>
+      <template #actions>
         <VBtn
           variant="tonal"
           color="secondary"
@@ -160,13 +170,13 @@ function submitRejection() {
         >
           سجل الطلبات
         </VBtn>
-      </div>
-    </div>
+      </template>
+    </AppPageHeader>
 
     <VRow>
       <!-- Left Column: Details -->
       <VCol cols="12" lg="8">
-        <VCard class="glass-card border-0 shadow-sm mb-6">
+        <VCard class="mb-6">
           <VCardTitle class="pa-6 border-bottom d-flex align-center gap-3">
             <VIcon icon="tabler-info-circle" color="primary" />
             <span>معلومات الطلب</span>
@@ -266,8 +276,46 @@ function submitRejection() {
           </VCardText>
         </VCard>
 
+        <VCard v-if="schedule.length" class="mb-6">
+          <VCardTitle class="pa-6 border-bottom">
+            جدول السداد
+          </VCardTitle>
+          <VTable>
+            <thead>
+              <tr>
+                <th>الشهر</th>
+                <th>المبلغ</th>
+                <th>الحالة</th>
+                <th />
+              </tr>
+            </thead>
+            <tbody>
+              <tr v-for="row in schedule" :key="`${row.year}-${row.month}`">
+                <td>{{ row.month }}/{{ row.year }}</td>
+                <td>{{ formatCurrency(row.amount) }}</td>
+                <td>
+                  <VChip size="small" variant="tonal" :color="scheduleStatus[row.status].color">
+                    {{ scheduleStatus[row.status].label }}
+                  </VChip>
+                </td>
+                <td class="text-end">
+                  <VBtn
+                    v-if="canPostpone && row.status !== 'paid' && !row.locked"
+                    size="small"
+                    variant="text"
+                    :disabled="processing"
+                    @click="togglePostpone(row)"
+                  >
+                    {{ row.status === 'postponed' ? 'إلغاء الترحيل' : 'ترحيل' }}
+                  </VBtn>
+                </td>
+              </tr>
+            </tbody>
+          </VTable>
+        </VCard>
+
         <!-- Attachment Section -->
-        <VCard v-if="request.attachment" class="glass-card border-0 shadow-sm mb-6">
+        <VCard v-if="request.attachment" class="mb-6">
           <VCardTitle class="pa-6 border-bottom d-flex align-center gap-3">
             <VIcon icon="tabler-paperclip" size="20" color="primary" />
             <span>المرفقات</span>
@@ -299,7 +347,7 @@ function submitRejection() {
       <!-- Right Column: Approval Status & Summary -->
       <VCol cols="12" lg="4">
         <!-- Progress Summary -->
-        <VCard v-if="request.status === 'disbursed' || request.status === 'repaid'" class="glass-card border-0 shadow-sm mb-6 overflow-hidden">
+        <VCard v-if="request.status === 'disbursed' || request.status === 'repaid'" class="mb-6 overflow-hidden">
           <VCardText class="pa-6">
             <h6 class="text-subtitle-1 font-weight-bold mb-4">
               حالة السداد
@@ -323,7 +371,7 @@ function submitRejection() {
         </VCard>
 
         <!-- Approval Workflow -->
-        <VCard class="glass-card border-0 shadow-sm mb-6">
+        <VCard class="mb-6">
           <VCardTitle class="pa-6 border-bottom">
             حالة الاعتمادات
           </VCardTitle>
@@ -389,7 +437,7 @@ function submitRejection() {
         </VCard>
 
         <!-- Actions Card -->
-        <VCard v-if="canApprove" class="glass-card border-0 shadow-sm border-primary-left">
+        <VCard v-if="canApprove" class="border-primary-left">
           <VCardText class="pa-6">
             <h6 class="text-subtitle-1 font-weight-bold mb-4">
               إجراءات المدير
@@ -470,7 +518,7 @@ function submitRejection() {
     <!-- Dialogs -->
     <!-- Approval Confirmation -->
     <VDialog v-model="isApprovalDialogOpen" max-width="500">
-      <VCard class="pa-4 glass-card border-0 shadow-xl">
+      <VCard class="pa-4 shadow-xl">
         <VCardTitle class="text-center text-h5 font-weight-bold pt-6">
           تأكيد الموافقة
         </VCardTitle>
@@ -505,7 +553,7 @@ function submitRejection() {
 
     <!-- Rejection Dialog -->
     <VDialog v-model="isRejectionDialogOpen" max-width="500">
-      <VCard class="pa-4 glass-card border-0 shadow-xl">
+      <VCard class="pa-4 shadow-xl">
         <VCardTitle class="text-h5 font-weight-bold pt-6">
           رفض الطلب
         </VCardTitle>
@@ -540,12 +588,6 @@ function submitRejection() {
 </template>
 
 <style scoped>
-.glass-card {
-  background: rgba(var(--v-theme-surface), 0.8) !important;
-  backdrop-filter: blur(12px) !important;
-  border: 1px solid rgba(var(--v-border-color), 0.1) !important;
-}
-
 .border-bottom {
   border-bottom: 1px solid rgba(var(--v-border-color), 0.1) !important;
 }

@@ -177,7 +177,7 @@ class PriorityCrudWebTest extends TestCase
             'password' => 'password123',
             'password_confirmation' => 'password123',
             'role' => 'employee',
-            'status' => 'active',
+            'status' => 'active', 'phone' => '01000000000', 'date_of_birth' => '1990-01-01', 'experience_years' => 3, 'marital_status' => 'single', 'gender' => 'male',
         ], $this->inertiaHeaders());
         $create->assertRedirect();
         $this->assertDatabaseHas('users', ['email' => $email, 'role' => 'employee']);
@@ -190,7 +190,7 @@ class PriorityCrudWebTest extends TestCase
             'name' => 'موظف محدث',
             'email' => $email,
             'role' => 'employee',
-            'status' => 'active',
+            'status' => 'active', 'phone' => '01000000000', 'date_of_birth' => '1990-01-01', 'experience_years' => 3, 'marital_status' => 'single', 'gender' => 'male',
         ], $this->inertiaHeaders())->assertRedirect();
         $this->assertDatabaseHas('users', ['id' => $employee->id, 'name' => 'موظف محدث']);
 

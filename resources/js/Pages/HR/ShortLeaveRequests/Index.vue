@@ -3,6 +3,7 @@ import CrmPagination from '@/components/crm/CrmPagination.vue'
 import { useDebounceFn } from '@vueuse/core'
 import { computed, ref, watch } from 'vue'
 import { Head, router, usePage } from '@inertiajs/vue3'
+import BulkApproveBar from '@/components/BulkApproveBar.vue'
 import DsEmptyState from '@/components/ds/DsEmptyState.vue'
 import { useDialog } from '@/composables/useDialog'
 import { useShowMobileCardsForNav } from '@/composables/useShowMobileCardsForNav'
@@ -204,6 +205,11 @@ const emptyShortLeaveDescription = computed(() =>
     ? 'لا توجد نتائج تطابق المرشحات الحالية. جرّب توسيع البحث أو مسح المرشحات لإظهار كل الطلبات.'
     : 'لم يُسجَّل أي طلب إجازة قصيرة بعد. يمكنك تقديم أول طلب ومتابعة حالته من هذه القائمة.',
 )
+
+const selected = ref<number[]>([])
+const approvableIds = computed<number[]>(() => props.canApprove
+  ? requestsList.value.filter((r: any) => ['pending_hr_review', 'pending_admin_review'].includes(r.status)).map((r: any) => r.id)
+  : [])
 </script>
 
 <template>
@@ -379,6 +385,7 @@ const emptyShortLeaveDescription = computed(() =>
           </div>
         </div>
 
+        <BulkApproveBar v-model="selected" :ids="approvableIds" url="/hr/short-leave-requests/bulk-approve" />
         <div
           v-if="showMobileCards"
           class="px-4 px-sm-6 pb-6"
@@ -425,6 +432,7 @@ const emptyShortLeaveDescription = computed(() =>
                   {{ item.reason || 'لا يوجد سبب مذكور' }}
                 </p>
                 <div class="short-leave-card-actions d-flex flex-wrap gap-2 pt-3 mt-3">
+                  <VCheckbox v-if="approvableIds.includes(item.id)" v-model="selected" :value="item.id" class="flex-grow-0" density="compact" hide-details aria-label="تحديد للموافقة" />
                   <VBtn size="small" variant="tonal" color="info" prepend-icon="tabler-eye" @click="router.visit(`/hr/short-leave-requests/${item.id}`)">
                     عرض
                   </VBtn>
@@ -544,6 +552,7 @@ const emptyShortLeaveDescription = computed(() =>
           <!-- Actions -->
           <template #item.actions="{ item }">
             <div class="d-flex gap-2">
+              <VCheckbox v-if="approvableIds.includes(item.id)" v-model="selected" :value="item.id" class="flex-grow-0" density="compact" hide-details aria-label="تحديد للموافقة" />
               <VTooltip text="عرض" location="top">
                 <template #activator="{ props: tProps }">
                   <VBtn

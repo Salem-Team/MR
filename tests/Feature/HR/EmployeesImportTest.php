@@ -20,7 +20,7 @@ class EmployeesImportTest extends TestCase
         $import->collection(new Collection([
             array_values(EmployeesImport::COLUMNS),
             // Numbers and an Excel serial date, as a real sheet returns them; no employee code.
-            ['Ali', 'Hassan', 'ali@example.com', 1012345678, null, 'HR', 'Accountant', 45306, 'male', null, null, 5000, null, null],
+            ['Ali', 'Hassan', 'ali@example.com', 1012345678, null, 'HR', 'Accountant', 45306, 'male', '1990-01-01', null, 5000, null, null, 'single', 4],
             ['Evil', 'Row', 'boss@example.com'],
             ['Bad', 'Date', 'bad@example.com', null, null, null, null, '31/02/2024'],
         ]));
@@ -43,7 +43,7 @@ class EmployeesImportTest extends TestCase
         file_put_contents($path, $this->get('/hr/employees/import/template')->assertOk()->getContent());
 
         $book = \PhpOffice\PhpSpreadsheet\IOFactory::load($path);
-        $book->getSheet(0)->fromArray(['Mona', 'Adel', 'mona@example.com'], null, 'A2');
+        $book->getSheet(0)->fromArray([['Mona', 'Adel', 'mona@example.com', '01000000000', null, null, null, null, 'female', '1995-05-05', null, null, null, null, 'married', '2']], null, 'A2');
         \PhpOffice\PhpSpreadsheet\IOFactory::createWriter($book, 'Xlsx')->save($path);
 
         $this->post('/hr/employees/import', ['file' => new \Illuminate\Http\UploadedFile($path, 'e.xlsx', null, null, true)])

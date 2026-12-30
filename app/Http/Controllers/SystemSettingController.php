@@ -44,18 +44,7 @@ class SystemSettingController extends Controller
         return Inertia::render('SystemSettings/Module', [
             'module' => ['slug' => $module, 'title' => $def['title'], 'subtitle' => $def['subtitle']],
             'parent' => $parent ? ['slug' => $parent, 'title' => config("module_settings.$parent.title")] : null,
-            'fields' => collect($def['fields'])->map(fn ($f) => [
-                'name' => $this->shortName($f['key']),
-                'label' => $f['label'],
-                'help' => $f['help'],
-                'type' => $f['type'],
-                'options' => collect($f['options'] ?? [])->map(fn ($label, $value) => ['value' => $value, 'title' => $label])->values(),
-                'min' => $f['min'] ?? null,
-                'max' => $f['max'] ?? null,
-                'value' => $f['type'] === 'image'
-                    ? (ModuleSetting::get($f['key']) ? Storage::disk('public')->url(ModuleSetting::get($f['key'])) : null)
-                    : ModuleSetting::get($f['key']),
-            ])->values(),
+            'fields' => $this->moduleFields($module),
             'canEdit' => request()->user()?->can('settings.system.edit') ?? false,
             'links' => collect($def['links'] ?? [])
                 ->filter(fn ($l) => collect($l['can'])->every(fn ($p) => request()->user()?->can($p)))
@@ -65,10 +54,31 @@ class SystemSettingController extends Controller
         ]);
     }
 
+    public function moduleFields(string $module): \Illuminate\Support\Collection
+    {
+        return collect($this->moduleDef($module)['fields'])->map(fn ($f) => [
+            'name' => $this->shortName($f['key']),
+            'label' => $f['label'],
+            'section' => $f['section'] ?? null,
+            'help' => $f['help'],
+            'type' => $f['type'],
+            'options' => collect($f['options'] ?? [])->map(fn ($label, $value) => ['value' => $value, 'title' => $label])->values(),
+            'min' => $f['min'] ?? null,
+            'max' => $f['max'] ?? null,
+            'value' => $f['type'] === 'image'
+                ? (ModuleSetting::get($f['key']) ? Storage::disk('public')->url(ModuleSetting::get($f['key'])) : null)
+                : ModuleSetting::get($f['key']),
+        ])->values();
+    }
+
     public function updateModule(Request $request, string $module): RedirectResponse
     {
         $this->authorize('settings.system.edit');
         $def = $this->moduleDef($module);
+        // تبويب يرسل حقوله فقط (_partial): غير المرسل يبقى كما هو
+        if ($request->boolean('_partial')) {
+            $def['fields'] = array_filter($def['fields'], fn ($f) => $request->has($this->shortName($f['key'])));
+        }
 
         $rules = [];
         $normalized = [];

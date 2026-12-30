@@ -59,7 +59,7 @@ class CreatePayrollEntry
         }
 
         $advances = SalaryAdvanceRequest::where('user_id', $salary->user_id)->where('status', 'disbursed')
-            ->where('remaining_balance', '>', 0)->orderBy('id')->lockForUpdate()->get();
+            ->where('remaining_balance', '>', 0)->dueIn((int) $salary->year, (int) $salary->month)->orderBy('id')->lockForUpdate()->get();
         // قسط كل سلفة أولاً، وما زاد عن الأقساط يسدد الأقدم
         foreach ([true, false] as $installmentOnly) {
             foreach ($advances as $advance) {

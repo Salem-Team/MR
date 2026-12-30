@@ -23,6 +23,7 @@ interface SchemaRow {
 
 const props = defineProps<{
   schemas: SchemaRow[]
+  embedded?: boolean
 }>()
 
 const dialog = ref(false)
@@ -133,11 +134,11 @@ const emptyPayrollSchemaDescription = computed(() =>
 </script>
 
 <template>
-  <Head title="قوالب سكيما المرتبات" />
+  <Head v-if="!embedded" title="قوالب سكيما المرتبات" />
 
   <div class="enterprise-dashboard" dir="rtl">
     <AppPageHeader
-      variant="gradient"
+      :variant="embedded ? undefined : 'gradient'"
       title="قوالب سكيما المرتبات"
       icon="tabler-calculator"
     >
@@ -150,7 +151,7 @@ const emptyPayrollSchemaDescription = computed(() =>
             <VIcon icon="tabler-file-analytics" start />
             جرد المرتبات
           </VBtn>
-          <VBtn variant="tonal" class="glass-btn-compact" @click="router.visit('/hr/salaries')">
+          <VBtn v-if="!embedded" variant="tonal" class="glass-btn-compact" @click="router.visit('/hr/salaries')">
             <VIcon icon="tabler-arrow-right" start />
             رجوع للمرتبات
           </VBtn>

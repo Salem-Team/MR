@@ -1,6 +1,7 @@
 <script setup lang="ts">
-import { ref } from 'vue'
+import { computed, ref } from 'vue'
 import { Head, router, useForm } from '@inertiajs/vue3'
+import BulkApproveBar from '@/components/BulkApproveBar.vue'
 import CrmPagination from '@/components/crm/CrmPagination.vue'
 import DsEmptyState from '@/components/ds/DsEmptyState.vue'
 import FormFeedbackSummary from '@/components/FormFeedbackSummary.vue'
@@ -23,6 +24,7 @@ const form = useForm({
   amount: null as number | null,
   month: new Date().getMonth() + 1,
   year: new Date().getFullYear(),
+  months: 1,
   reason: '',
 })
 
@@ -61,6 +63,16 @@ function approve(row: any) {
   })
 }
 
+function postpone(row: any) {
+  if (!confirm(`ترحيل خصم ${row.month}/${row.year} إلى ما بعد آخر قسط؟`))
+    return
+  router.post(`/hr/salary-adjustments/${row.id}/postpone`, {}, {
+    preserveScroll: true,
+    onStart: () => { processing.value = true },
+    onFinish: () => { processing.value = false },
+  })
+}
+
 function statusText(row: any) {
   if (row.status === 'approved')
     return 'معتمد'
@@ -73,6 +85,9 @@ function statusText(row: any) {
 function goToPage(page: number) {
   router.get('/hr/salary-adjustments', { page }, { preserveState: true })
 }
+
+const selected = ref<number[]>([])
+const approvableIds = computed<number[]>(() => props.requests.data.filter((r: any) => r.can_manager_act || r.can_hr_act).map((r: any) => r.id))
 </script>
 
 <template>
@@ -89,6 +104,7 @@ function goToPage(page: number) {
       </AppPageHeader>
 
       <VCard>
+        <BulkApproveBar v-model="selected" :ids="approvableIds" url="/hr/salary-adjustments/bulk-approve" />
         <VTable v-if="requests.data.length">
           <thead>
             <tr>
@@ -106,7 +122,11 @@ function goToPage(page: number) {
               <td class="font-weight-medium">{{ row.user?.name ?? '-' }}</td>
               <td>{{ row.type === 'addition' ? 'إضافة' : 'خصم' }}</td>
               <td>{{ row.amount }}</td>
-              <td>{{ row.month }}/{{ row.year }}</td>
+              <td>
+                {{ row.month }}/{{ row.year }}
+                <div v-if="row.installment" class="text-caption text-medium-emphasis">قسط</div>
+                <div v-if="row.original" class="text-caption text-warning">مرحّل من {{ row.original }}</div>
+              </td>
               <td>
                 {{ row.reason }}
                 <div v-if="row.rejection_reason" class="text-caption text-error">سبب الرفض: {{ row.rejection_reason }}</div>
@@ -117,7 +137,11 @@ function goToPage(page: number) {
                 </VChip>
               </td>
               <td class="text-end text-no-wrap">
+                <VBtn v-if="row.can_postpone" size="small" variant="text" class="me-2" :disabled="processing" @click="postpone(row)">
+                  ترحيل
+                </VBtn>
                 <template v-if="row.can_manager_act || row.can_hr_act">
+                  <VCheckbox v-if="approvableIds.includes(row.id)" v-model="selected" :value="row.id" class="d-inline-flex align-middle me-2" density="compact" hide-details aria-label="تحديد للموافقة" />
                   <VBtn icon size="small" variant="tonal" color="success" class="me-2" aria-label="موافقة" :disabled="processing" @click="approve(row)">
                     <VIcon size="18" icon="tabler-check" />
                   </VBtn>
@@ -157,6 +181,9 @@ function goToPage(page: number) {
               </VCol>
               <VCol cols="6" md="4">
                 <VTextField v-model.number="form.year" type="number" label="السنة *" :error-messages="form.errors.year" />
+              </VCol>
+              <VCol v-if="form.type === 'deduction'" cols="12" md="4">
+                <VTextField v-model.number="form.months" type="number" min="1" max="24" label="عدد أشهر الخصم" :error-messages="form.errors.months" />
               </VCol>
               <VCol cols="12">
                 <VTextarea v-model="form.reason" label="السبب *" rows="3" :error-messages="form.errors.reason" />

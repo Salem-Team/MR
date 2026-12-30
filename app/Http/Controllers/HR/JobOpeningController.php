@@ -18,7 +18,12 @@ class JobOpeningController extends Controller
     {
         $this->authorize('hr.recruitment.view');
 
-        return Inertia::render('HR/Recruitment/Openings', [
+        return Inertia::render('HR/Recruitment/Openings', $this->data($request));
+    }
+
+    public function data(Request $request): array
+    {
+        return [
             'openings' => JobOpening::query()
                 ->with(['department:id,name', 'designation:id,name'])
                 ->withCount('applicants')
@@ -28,7 +33,7 @@ class JobOpeningController extends Controller
             'departments' => Department::active()->orderBy('name')->get(['id', 'name']),
             'designations' => Designation::active()->orderBy('name')->get(['id', 'name']),
             'can' => ['manage' => $request->user()->can('hr.recruitment.manage')],
-        ]);
+        ];
     }
 
     public function store(Request $request): RedirectResponse

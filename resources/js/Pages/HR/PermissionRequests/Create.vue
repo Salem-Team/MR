@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { Head, router, useForm } from '@inertiajs/vue3'
 import { computed } from 'vue'
+import AppPageHeader from '@/components/AppPageHeader.vue'
 import FormFeedbackSummary from '@/components/FormFeedbackSummary.vue'
 
 import { visitOptionsWithOptionalFile } from '@/composables/useVisitOptionsWithOptionalFile'
@@ -53,28 +54,27 @@ function submit() {
   <Head title="تقديم طلب إذن جديد" />
 
   <div class="permission-request-create" dir="rtl">
-    <!-- Header -->
-    <div class="d-flex align-center gap-4 mb-8">
-      <VBtn
-        icon="tabler-arrow-right"
-        variant="tonal"
-        color="secondary"
-        rounded="lg"
-        @click="router.visit('/hr/permission-requests')"
-      />
-      <div>
-        <h1 class="text-h3 font-weight-bold mb-1 gradient-text">
-          طلب إذن جديد
-        </h1>
-        <p class="text-subtitle-1 text-medium-emphasis">
-          يرجى ملء النموذج أدناه لتقديم طلب إذن أو تصريح جديد
-        </p>
-      </div>
-    </div>
+    <AppPageHeader
+      title="طلب إذن جديد"
+      icon="tabler-file-plus"
+    >
+      <template #meta>
+        <p>يرجى ملء النموذج أدناه لتقديم طلب إذن أو تصريح جديد</p>
+      </template>
+      <template #actions>
+        <VBtn
+          variant="tonal"
+          prepend-icon="tabler-arrow-right"
+          @click="router.visit('/hr/permission-requests')"
+        >
+          رجوع
+        </VBtn>
+      </template>
+    </AppPageHeader>
 
     <VRow justify="center">
       <VCol cols="12" lg="10">
-        <VCard class="glass-card mb-6 overflow-hidden">
+        <VCard class="mb-6 overflow-hidden">
           <!-- Card Header Decor -->
           <div class="header-decor" />
 
@@ -247,23 +247,6 @@ function submit() {
 <style scoped lang="scss">
 .permission-request-create {
   padding: 1rem;
-}
-
-.gradient-text {
-  background: linear-gradient(135deg, var(--brand-secondary) 0%, var(--brand-primary) 100%);
-  -webkit-background-clip: text;
-  -webkit-text-fill-color: transparent;
-  display: inline-block;
-}
-
-.glass-card {
-  background: rgba(var(--v-theme-surface), 0.7) !important;
-  backdrop-filter: blur(12px) saturate(180%) !important;
-  -webkit-backdrop-filter: blur(12px) saturate(180%) !important;
-  border: 1px solid rgba(255, 255, 255, 0.1) !important;
-  border-radius: 20px !important;
-  box-shadow: 0 8px 32px 0 rgba(0, 0, 0, 0.08) !important;
-  position: relative;
 }
 
 .header-decor {

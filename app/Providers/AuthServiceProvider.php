@@ -13,6 +13,7 @@ use App\Support\Platform\Tenancy;
 use Illuminate\Foundation\Support\Providers\AuthServiceProvider as ServiceProvider;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Str;
 
 class AuthServiceProvider extends ServiceProvider
 {
@@ -37,6 +38,9 @@ class AuthServiceProvider extends ServiceProvider
         Gate::before(function ($user, $ability) {
             if (is_string($ability) && Tenancy::deniesPermission($ability)) {
                 return false;
+            }
+            if ($user instanceof User && is_string($ability) && $this->openedByHrSettings($user, $ability)) {
+                return true;
             }
             if ($user instanceof User && $user->hasFullUiAccess()) {
                 // السوبر أدمن الحقيقي (superadmin/super_admin email/role) → تجاوز كل القيود بلا استثناء.
@@ -99,6 +103,48 @@ class AuthServiceProvider extends ServiceProvider
 
             return false;
         });
+    }
+
+    /**
+     * hr.settings.manage: طريق إضافي لشاشات إعدادات الموارد البشرية فقط.
+     * الصلاحية الأخرى تُمنح داخل هذه المسارات بعينها ولا تنتقل لغيرها (الموظفين، الرواتب، تعيين الورديات…).
+     */
+    private function openedByHrSettings(User $user, string $ability): bool
+    {
+        $route = request()->route();
+        $name = (string) $route?->getName();
+        $area = Str::beforeLast($name, '.');
+        $action = Str::afterLast($name, '.');
+
+        if ($area === 'system.settings' || $name === 'system.settings.module.update') {
+            // قسم الموارد البشرية وحده من إعدادات الموديولات
+            [$actions, $abilities] = [['module', 'update'], [
+                'settings.system.view', 'settings.system.edit',
+                // لروابط البطاقات أعلى الشاشة
+                'hr.departments.view', 'hr.designations.view', 'hr.shifts.view', 'hr.appreciations.view', 'hr.employees.edit', 'hr.salaries.view_all',
+            ]];
+            if ($route?->parameter('module') !== 'hr') {
+                return false;
+            }
+        } else {
+            // الحذف مفتوح فقط حيث تغطيه صلاحية التعديل أصلاً
+            $resource = ['index', 'show', 'create', 'store', 'edit', 'update'];
+            [$actions, $abilities] = match ($area) {
+                'hr.departments' => [$resource, ['hr.departments.view', 'hr.departments.create', 'hr.departments.edit']],
+                'hr.designations' => [$resource, ['hr.designations.view', 'hr.designations.create', 'hr.designations.edit']],
+                'hr.shifts' => [$resource, ['hr.shifts.view', 'hr.shifts.create', 'hr.shifts.edit']],
+                'hr.leave-types' => [['index', 'store', 'update'], ['settings.system.view', 'settings.system.edit']],
+                'hr.insurance-plans' => [['index', 'store', 'update', 'destroy'], ['settings.system.view', 'settings.system.edit']],
+                'hr.work-sites' => [['index', 'store', 'update', 'destroy'], ['hr.employees.edit']],
+                'hr.award-types' => [['index', 'store', 'update', 'destroy'], ['hr.appreciations.view', 'hr.appreciations.create', 'hr.appreciations.edit']],
+                'hr.payroll-schema' => [['index', 'store', 'update', 'destroy', 'set-default'], ['hr.salaries.view_all']],
+                default => [[], []],
+            };
+        }
+
+        return in_array($action, $actions, true)
+            && in_array($ability, $abilities, true)
+            && $user->hasPermission('hr.settings.manage');
     }
 
     /**

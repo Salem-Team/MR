@@ -20,6 +20,8 @@ use Inertia\Response as InertiaResponse;
 
 class AttendanceController extends Controller
 {
+    use \App\Http\Controllers\Concerns\BulkApproves;
+
     private function canSelfCheckInOut(): bool
     {
         $user = Auth::user();
@@ -1371,5 +1373,12 @@ class AttendanceController extends Controller
             'canModify' => $attendance->canBeModified(),
             'canManage' => $canViewAll,
         ]);
+    }
+
+    public function bulkApproveCorrectionRequests(Request $request): \Illuminate\Http\RedirectResponse
+    {
+        $this->authorize('hr.attendance.edit');
+
+        return $this->bulkApproveEach($request, AttendanceRequest::class, fn (AttendanceRequest $row) => $this->approveCorrectionRequest($request, $row));
     }
 }

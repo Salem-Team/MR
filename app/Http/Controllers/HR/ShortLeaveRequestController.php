@@ -15,6 +15,8 @@ use Inertia\Response;
 
 class ShortLeaveRequestController extends Controller
 {
+    use \App\Http\Controllers\Concerns\BulkApproves;
+
     /**
      * Display a listing of short leave requests
      */
@@ -345,5 +347,12 @@ class ShortLeaveRequestController extends Controller
             ->get();
 
         return response()->json($requests);
+    }
+
+    public function bulkApprove(Request $request): \Illuminate\Http\RedirectResponse
+    {
+        return $this->bulkApproveEach($request, ShortLeaveRequest::class, fn (ShortLeaveRequest $row) => $row->canBeApprovedByHR()
+            ? $this->approveByHR($request, $row)
+            : $this->approveByAdmin($request, $row));
     }
 }

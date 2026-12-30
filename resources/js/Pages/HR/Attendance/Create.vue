@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { Head, useForm } from '@inertiajs/vue3'
+import AppPageHeader from '@/components/AppPageHeader.vue'
 import FormFeedbackSummary from '@/components/FormFeedbackSummary.vue'
 
 const props = defineProps<{
@@ -32,11 +33,14 @@ function submit() {
 <template>
   <Head title="إضافة سجل حضور" />
 
+  <AppPageHeader
+    title="إضافة سجل حضور"
+    icon="tabler-calendar-plus"
+  />
+
   <VRow>
     <VCol cols="12">
       <VCard>
-        <VCardTitle>إضافة سجل حضور</VCardTitle>
-        <VDivider />
         <VCardText>
           <VForm @submit.prevent="submit">
             <FormFeedbackSummary :inertia-form="form" />

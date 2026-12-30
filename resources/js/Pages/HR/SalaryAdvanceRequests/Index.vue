@@ -1,7 +1,9 @@
 <script setup lang="ts">
-import CrmPagination from '@/components/crm/CrmPagination.vue'
 import { computed, ref, watch } from 'vue'
 import { Head, router, usePage } from '@inertiajs/vue3'
+import AppPageHeader from '@/components/AppPageHeader.vue'
+import CrmPagination from '@/components/crm/CrmPagination.vue'
+import BulkApproveBar from '@/components/BulkApproveBar.vue'
 import { formatDate, formatTime } from '@/utils/date'
 import { usePermission } from '@/composables/usePermission'
 import { useDialog } from '@/composables/useDialog'
@@ -248,39 +250,41 @@ const emptySalaryAdvanceDescription = computed(() =>
     ? 'لا توجد نتائج تطابق المرشحات الحالية. جرّب توسيع البحث أو مسح المرشحات لإظهار كل طلبات السلف.'
     : 'لم يُسجَّل أي طلب سلفة بعد. يمكنك تقديم طلب جديد ومتابعة مراحل الموافقة من هذه القائمة.',
 )
+
+const selected = ref<number[]>([])
+const approvableIds = computed<number[]>(() => props.canApprove
+  ? requestsList.value.filter((r: any) => ['pending_hr_review', 'pending_admin_review'].includes(r.status) && r.user_id !== authUser.value?.id).map((r: any) => r.id)
+  : [])
 </script>
 
 <template>
   <Head title="طلبات السلف" />
 
   <div class="salary-advance-index" dir="rtl">
-    <!-- Header Area -->
-    <div class="d-flex justify-space-between align-center mb-6">
-      <div>
-        <h4 class="text-h4 font-weight-bold mb-1">
-          إدارة طلبات السلف
-        </h4>
-        <p class="text-subtitle-1 text-medium-emphasis mb-0">
-          متابعة ومعالجة طلبات السلف المالية للموظفين
-        </p>
-      </div>
-      <VBtn
-        v-if="hasPermission('hr.salary_advance.view')"
-        prepend-icon="tabler-plus"
-        size="large"
-        variant="elevated"
-        color="primary"
-        class="bg-gradient-primary shadow-sm"
-        @click="router.visit('/hr/salary-advance-requests/create')"
-      >
-        تقديم طلب جديد
-      </VBtn>
-    </div>
+    <AppPageHeader
+      title="إدارة طلبات السلف"
+      icon="tabler-report-money"
+    >
+      <template #meta>
+        <p>متابعة ومعالجة طلبات السلف المالية للموظفين</p>
+      </template>
+      <template #actions>
+        <VBtn
+          v-if="hasPermission('hr.salary_advance.view')"
+          prepend-icon="tabler-plus"
+          variant="elevated"
+          color="primary"
+          @click="router.visit('/hr/salary-advance-requests/create')"
+        >
+          تقديم طلب جديد
+        </VBtn>
+      </template>
+    </AppPageHeader>
 
     <!-- KPI Cards -->
     <VRow class="mb-6">
       <VCol v-for="card in kpiCards" :key="card.title" cols="12" sm="6" lg="3">
-        <VCard class="glass-card position-relative overflow-hidden h-100 border-0 shadow-sm">
+        <VCard class="position-relative overflow-hidden h-100">
           <VCardText class="pa-5">
             <div class="d-flex align-center justify-space-between mb-2">
               <div :class="`rounded-lg pa-2 bg-light-${card.color} text-${card.color}`">
@@ -310,7 +314,7 @@ const emptySalaryAdvanceDescription = computed(() =>
       </VCol>
     </VRow>
 
-    <VCard class="glass-card border-0 shadow-sm overflow-visible">
+    <VCard class="overflow-visible">
       <VCardText class="pa-0">
         <!-- Filters Area -->
         <div class="pa-6 border-bottom">
@@ -357,6 +361,7 @@ const emptySalaryAdvanceDescription = computed(() =>
           </VRow>
         </div>
 
+        <BulkApproveBar v-model="selected" :ids="approvableIds" url="/hr/salary-advance-requests/bulk-approve" />
         <!-- موبايل: بطاقات (≤919px) -->
         <div class="salary-adv-mobile-records pa-3">
           <template v-if="requestsList.length">
@@ -365,7 +370,6 @@ const emptySalaryAdvanceDescription = computed(() =>
               :key="item.id"
               variant="outlined"
               class="salary-adv-mobile-card mb-3"
-              elevation="0"
             >
               <VCardText class="pa-3">
                 <div class="d-flex align-center justify-space-between gap-2 mb-2">
@@ -407,6 +411,7 @@ const emptySalaryAdvanceDescription = computed(() =>
                   <span v-if="item.created_at"> · {{ formatTime(item.created_at) }}</span>
                 </div>
                 <div class="d-flex flex-wrap gap-2 justify-end">
+                  <VCheckbox v-if="approvableIds.includes(item.id)" v-model="selected" :value="item.id" class="flex-grow-0" density="compact" hide-details aria-label="تحديد للموافقة" />
                   <VBtn size="small" variant="tonal" color="primary" @click="router.visit(`/hr/salary-advance-requests/${item.id}`)">
                     <VIcon icon="tabler-eye" start size="18" />
                     عرض
@@ -529,6 +534,7 @@ const emptySalaryAdvanceDescription = computed(() =>
             <!-- Actions -->
             <template #item.actions="{ item }">
               <div class="d-flex justify-end gap-2">
+                <VCheckbox v-if="approvableIds.includes(item.id)" v-model="selected" :value="item.id" class="flex-grow-0" density="compact" hide-details aria-label="تحديد للموافقة" />
                 <VTooltip text="عرض التفاصيل" location="top">
                   <template #activator="{ props: tProps }">
                     <VBtn
@@ -610,12 +616,6 @@ const emptySalaryAdvanceDescription = computed(() =>
 </template>
 
 <style scoped>
-.glass-card {
-  background: rgba(var(--v-theme-surface), 0.8) !important;
-  backdrop-filter: blur(12px) !important;
-  border: 1px solid rgba(var(--v-border-color), 0.1) !important;
-}
-
 .bg-gradient-primary {
   background: linear-gradient(135deg, var(--brand-primary) 0%, #94A3B8 100%) !important;
 }

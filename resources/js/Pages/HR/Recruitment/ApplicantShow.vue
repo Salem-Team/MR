@@ -1,11 +1,12 @@
 <script setup lang="ts">
 import { Head, router, useForm } from '@inertiajs/vue3'
 import FormFeedbackSummary from '@/components/FormFeedbackSummary.vue'
+import { GENDERS, MARITAL_STATUSES, ageFrom } from '@/utils/personProfile'
 import { APPLICANT_STATUSES, statusOptions } from './status'
 
 const props = defineProps<{
   applicant: any
-  can: { manage: boolean }
+  can: { manage: boolean; hire: boolean }
 }>()
 
 const form = useForm({ status: props.applicant.status as string, note: '' })
@@ -28,6 +29,9 @@ const formatDate = (d: string) => new Date(d).toLocaleString('ar-EG')
     <div class="pa-4 pa-md-6" dir="rtl">
       <AppPageHeader :title="applicant.name" icon="tabler-user">
         <template #actions>
+          <VBtn v-if="can.hire" color="success" prepend-icon="tabler-user-plus" @click="router.visit(`/hr/employees/create?applicant=${applicant.id}`)">
+            تعيين كموظف
+          </VBtn>
           <VBtn v-if="applicant.has_cv" color="primary" prepend-icon="tabler-download" :href="`/hr/recruitment/applicants/${applicant.id}/cv`">
             تنزيل السيرة الذاتية
           </VBtn>
@@ -43,6 +47,10 @@ const formatDate = (d: string) => new Date(d).toLocaleString('ar-EG')
             <VCardText>
               <p><strong>الوظيفة:</strong> {{ applicant.opening?.title }}</p>
               <p><strong>الهاتف:</strong> <bdi dir="ltr">{{ applicant.phone }}</bdi></p>
+              <p><strong>تاريخ الميلاد:</strong> {{ applicant.date_of_birth || '-' }}<template v-if="ageFrom(applicant.date_of_birth) !== null"> ({{ ageFrom(applicant.date_of_birth) }} سنة)</template></p>
+              <p><strong>سنوات الخبرة:</strong> {{ applicant.experience_years ?? '-' }}</p>
+              <p><strong>الحالة الاجتماعية:</strong> {{ MARITAL_STATUSES[applicant.marital_status] ?? '-' }}</p>
+              <p><strong>النوع:</strong> {{ GENDERS[applicant.gender] ?? '-' }}</p>
               <p><strong>البريد:</strong> {{ applicant.email || '-' }}</p>
               <p><strong>ملاحظات:</strong> {{ applicant.notes || '-' }}</p>
               <VChip variant="tonal" :color="APPLICANT_STATUSES[applicant.status]?.color">

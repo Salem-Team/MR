@@ -24,17 +24,19 @@ class EmployeesImport implements ToCollection, WithMultipleSheets
         'first_name' => 'الاسم الأول *',
         'last_name' => 'اسم العائلة *',
         'email' => 'البريد الإلكتروني *',
-        'phone' => 'الهاتف',
+        'phone' => 'الهاتف *',
         'employee_code' => 'كود الموظف',
         'department' => 'القسم',
         'designation' => 'المسمى الوظيفي',
         'joining_date' => 'تاريخ التعيين (Y-m-d)',
-        'gender' => 'النوع (male/female)',
-        'date_of_birth' => 'تاريخ الميلاد (Y-m-d)',
+        'gender' => 'النوع (male/female) *',
+        'date_of_birth' => 'تاريخ الميلاد (Y-m-d) *',
         'address' => 'العنوان',
         'basic_salary' => 'الراتب الأساسي',
         'password' => 'كلمة المرور',
         'status' => 'الحالة (active/inactive/on_leave/terminated)',
+        'marital_status' => 'الحالة الاجتماعية (single/married/divorced/widowed) *',
+        'experience_years' => 'سنوات الخبرة *',
     ];
 
     // shortcut: rows are imported inside the web request, move to a queued job if files need more than this.
@@ -90,17 +92,14 @@ class EmployeesImport implements ToCollection, WithMultipleSheets
             $row['joining_date'] = $this->parseDate($row['joining_date'] ?? null);
             $row['date_of_birth'] = $this->parseDate($row['date_of_birth'] ?? null);
 
-            $validator = Validator::make($row, [
+            $validator = Validator::make($row, User::profileRules() + [
                 'first_name' => 'required|max:255',
                 'last_name' => 'required|max:255',
                 'email' => 'required|email|max:255',
-                'phone' => 'nullable|max:20',
                 'employee_code' => 'nullable|max:50',
                 'department' => 'nullable|max:255',
                 'designation' => 'nullable|max:255',
                 'joining_date' => 'nullable|date_format:Y-m-d',
-                'date_of_birth' => 'nullable|date_format:Y-m-d',
-                'gender' => 'nullable|in:male,female',
                 'basic_salary' => 'nullable|numeric|min:0',
                 'password' => 'nullable|min:8',
                 'status' => 'nullable|in:active,inactive,on_leave,terminated',
@@ -151,7 +150,7 @@ class EmployeesImport implements ToCollection, WithMultipleSheets
             'last_name' => $row['last_name'],
             'name' => $row['first_name'].' '.$row['last_name'],
             'email' => $row['email'],
-            'phone' => $row['phone'] ?? null,
+            'phone' => $row['phone'],
             'employee_code' => $row['employee_code'] ?? User::generateEmployeeCode(),
             'department_id' => ($name = $row['department'] ?? null)
                 ? Department::firstOrCreate(['name' => $name], ['code' => 'DEP-'.Str::upper(Str::random(6)), 'is_active' => true])->id
@@ -160,7 +159,9 @@ class EmployeesImport implements ToCollection, WithMultipleSheets
             'branch_id' => $this->branchId,
             'joining_date' => $row['joining_date'],
             'date_of_birth' => $row['date_of_birth'],
-            'gender' => $row['gender'] ?? null,
+            'gender' => $row['gender'],
+            'marital_status' => $row['marital_status'],
+            'experience_years' => (int) $row['experience_years'],
             'address' => $row['address'] ?? null,
             'salary' => auth()->user()?->canEditSalaries() ? ($row['basic_salary'] ?? 0) : 0,
             'status' => $row['status'] ?? 'active',

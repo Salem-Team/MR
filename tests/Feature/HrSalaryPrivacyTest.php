@@ -83,7 +83,7 @@ class HrSalaryPrivacyTest extends FinanceAuditTestCase
     public function test_employee_update_without_salary_access_keeps_salary(): void
     {
         $this->actingAs($this->me)->put("/hr/employees/{$this->other->id}", [
-            'name' => 'Renamed', 'email' => $this->other->email, 'role' => 'employee', 'status' => 'active', 'salary' => 1,
+            'name' => 'Renamed', 'email' => $this->other->email, 'role' => 'employee', 'status' => 'active', 'phone' => '01000000000', 'date_of_birth' => '1990-01-01', 'experience_years' => 3, 'marital_status' => 'single', 'gender' => 'male', 'salary' => 1,
         ])->assertSessionHasNoErrors();
         $this->assertSame('Renamed', $this->other->fresh()->name);
         $this->assertEquals(9000, $this->other->fresh()->salary);
@@ -106,7 +106,7 @@ class HrSalaryPrivacyTest extends FinanceAuditTestCase
 
     private function payload(array $extra = []): array
     {
-        return array_merge(['name' => 'N', 'email' => uniqid().'@t.test', 'role' => 'employee', 'status' => 'active'], $extra);
+        return array_merge(['name' => 'N', 'email' => uniqid().'@t.test', 'role' => 'employee', 'status' => 'active', 'phone' => '01000000000', 'date_of_birth' => '1990-01-01', 'experience_years' => 3, 'marital_status' => 'single', 'gender' => 'male'], $extra);
     }
 
     public function test_salary_writes_need_view_all_and_edit(): void

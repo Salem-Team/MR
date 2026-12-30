@@ -15,7 +15,7 @@ class SalaryAdjustmentRequest extends Model
 
     protected $fillable = [
         'tenant_id', 'user_id', 'created_by', 'type', 'amount', 'month', 'year', 'reason',
-        'status', 'approved_by', 'approved_at', 'rejection_reason',
+        'status', 'approved_by', 'approved_at', 'rejection_reason', 'group_id', 'original_month', 'original_year',
     ];
 
     protected $casts = [
@@ -28,5 +28,11 @@ class SalaryAdjustmentRequest extends Model
     public function user(): BelongsTo
     {
         return $this->belongsTo(User::class);
+    }
+
+    /** أقساط الخصم المقسم تُعتمد وتُرفض معاً؛ الطلب المفرد مجموعة من صف واحد. */
+    public function group(): \Illuminate\Database\Eloquent\Builder
+    {
+        return $this->group_id ? self::where('group_id', $this->group_id) : self::whereKey($this->id);
     }
 }

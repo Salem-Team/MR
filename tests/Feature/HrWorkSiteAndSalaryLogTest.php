@@ -111,7 +111,7 @@ class HrWorkSiteAndSalaryLogTest extends FinanceAuditTestCase
         $rows = fn (float $first, float $second, int $units) => [$center($a) => $x = round(6000 * $first / $units, 2), $center($b) => $y = round(6000 * $second / $units, 2), 0 => round(6000 - $x - $y, 2)];
         $this->assertEquals($rows(9, 2, $std), $split()); // 9 و2 من ساعات الشهر القياسية
 
-        $payload = ['name' => $user->name, 'email' => $user->email, 'role' => 'employee', 'status' => 'active'];
+        $payload = ['name' => $user->name, 'email' => $user->email, 'role' => 'employee', 'status' => 'active', 'phone' => '01000000000', 'date_of_birth' => '1990-01-01', 'experience_years' => 3, 'marital_status' => 'single', 'gender' => 'male'];
         $this->put("/hr/employees/{$user->id}", $payload + ['project_cost_basis' => 'weeks'])->assertSessionHasErrors('project_cost_basis');
         $this->put("/hr/employees/{$user->id}", $payload + ['project_cost_basis' => 'days'])->assertSessionDoesntHaveErrors('project_cost_basis');
         $this->assertSame('days', $user->fresh()->project_cost_basis);

@@ -147,7 +147,8 @@ class ShiftController extends Controller
                 'formatted_working_days' => $shift->formatted_working_days,
                 'active_employee_count' => $shift->active_employee_count,
                 'can_be_deleted' => $shift->canBeDeleted(),
-                'employees' => $shift->employees,
+                // حامل إعدادات الموارد البشرية وحدها لا يرى سجلات الموظفين
+                'employees' => ! auth()->user()->hasPermission('hr.shifts.view') && auth()->user()->hasPermission('hr.settings.manage') ? [] : $shift->employees,
                 'created_at' => $shift->created_at,
             ],
         ]);
@@ -230,13 +231,14 @@ class ShiftController extends Controller
 
         $user = User::findOrFail($validated['user_id']);
 
-        // Check for overlapping assignments
+        $from = Carbon::parse($validated['effective_from'])->toDateString();
+        $to = $validated['effective_to'] ?? null;
+
+        // تعيين يبدأ في نفس التاريخ أو بعده تعارض؛ الأقدم منه يُغلق ليحتفظ الحضور السابق بورديته
         $overlapping = EmployeeShift::where('user_id', $user->id)
             ->where('is_active', true)
-            ->overlapping(
-                Carbon::parse($validated['effective_from']),
-                $validated['effective_to'] ? Carbon::parse($validated['effective_to']) : null
-            )
+            ->whereDate('effective_from', '>=', $from)
+            ->when($to, fn ($q) => $q->whereDate('effective_from', '<=', $to))
             ->exists();
 
         if ($overlapping) {
@@ -245,17 +247,18 @@ class ShiftController extends Controller
             ]);
         }
 
-        // Deactivate any current active assignments for this user
         EmployeeShift::where('user_id', $user->id)
             ->where('is_active', true)
-            ->update(['is_active' => false]);
+            ->whereDate('effective_from', '<', $from)
+            ->where(fn ($q) => $q->whereNull('effective_to')->orWhereDate('effective_to', '>=', $from))
+            ->update(['effective_to' => Carbon::parse($from)->subDay()->toDateString()]);
 
         // Create new assignment
         $assignment = EmployeeShift::create([
             'user_id' => $user->id,
             'shift_id' => $shift->id,
             'effective_from' => $validated['effective_from'],
-            'effective_to' => $validated['effective_to'],
+            'effective_to' => $to,
             'is_active' => true,
         ]);
 

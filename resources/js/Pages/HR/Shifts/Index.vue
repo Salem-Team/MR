@@ -20,6 +20,8 @@ const props = defineProps<{
 }>()
 const { t } = useI18n()
 const { hasPermission } = usePermission()
+const canCreate = computed(() => hasPermission('hr.shifts.create') || hasPermission('hr.settings.manage'))
+const canEdit = computed(() => hasPermission('hr.shifts.edit') || hasPermission('hr.settings.manage'))
 const { showConfirmDelete } = useDialog()
 
 const showMobileCards = useShowMobileCardsForNav()
@@ -218,7 +220,7 @@ async function deleteShift(shiftId: number) {
           </VMenu>
 
           <VBtn
-            v-if="hasPermission('hr.shifts.create')"
+            v-if="canCreate"
             color="primary"
             prepend-icon="tabler-plus"
             size="large"
@@ -343,7 +345,7 @@ async function deleteShift(shiftId: number) {
                     {{ t('Preview') }}
                   </VBtn>
                   <VBtn
-                    v-if="hasPermission('hr.shifts.edit')"
+                    v-if="canEdit"
                     size="small"
                     variant="tonal"
                     color="warning"
@@ -372,7 +374,7 @@ async function deleteShift(shiftId: number) {
             icon="tabler-clock-off"
           >
             <VBtn
-              v-if="hasPermission('hr.shifts.create') && !search && !selectedType && !selectedStatus"
+              v-if="canCreate && !search && !selectedType && !selectedStatus"
               color="primary"
               prepend-icon="tabler-plus"
               @click="router.visit('/hr/shifts/create')"
@@ -471,7 +473,7 @@ async function deleteShift(shiftId: number) {
                 </template>
               </VTooltip>
 
-              <VTooltip v-if="hasPermission('hr.shifts.edit')" :text="t('Edit')" location="top">
+              <VTooltip v-if="canEdit" :text="t('Edit')" location="top">
                 <template #activator="{ props: tooltipProps }">
                   <VBtn v-bind="tooltipProps" icon size="small" variant="tonal" color="warning" @click="router.visit(`/hr/shifts/${getRow(item).id}/edit`)">
                     <VIcon size="18" icon="tabler-edit" />
@@ -497,7 +499,7 @@ async function deleteShift(shiftId: number) {
             >
               <div class="d-flex gap-3 justify-center flex-wrap">
                 <VBtn
-                  v-if="hasPermission('hr.shifts.create') && !search && !selectedType && !selectedStatus"
+                  v-if="canCreate && !search && !selectedType && !selectedStatus"
                   color="primary"
                   size="large"
                   prepend-icon="tabler-plus"

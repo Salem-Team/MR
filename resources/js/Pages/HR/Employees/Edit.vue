@@ -1,13 +1,16 @@
 <script setup lang="ts">
 import { Head, router, useForm } from '@inertiajs/vue3'
+import { computed, watch } from 'vue'
+import { useI18n } from 'vue-i18n'
+import AppPageHeader from '@/components/AppPageHeader.vue'
 import { tenantDeniesPath } from '@/utils/tenantModules'
 
-import { computed } from 'vue'
-import { useI18n } from 'vue-i18n'
 import type { PayType } from '@/utils/payType'
 import { payRateLabel, payTypeHint, payTypeOptions } from '@/utils/payType'
 import FormFeedbackSummary from '@/components/FormFeedbackSummary.vue'
+import PersonProfileFields from '@/components/PersonProfileFields.vue'
 import EmployeePayrollBlock from '@/Pages/HR/Employees/partials/EmployeePayrollBlock.vue'
+import EmployeeInsuranceFields from '@/Pages/HR/Employees/partials/EmployeeInsuranceFields.vue'
 import EmployeeShiftAssignmentBlock from '@/Pages/HR/Employees/partials/EmployeeShiftAssignmentBlock.vue'
 
 const props = defineProps<{
@@ -27,6 +30,9 @@ const props = defineProps<{
     employee_code: string | null
     phone: string | null
     date_of_birth: string | null
+    experience_years?: number | null
+    marital_status?: string | null
+    gender?: string | null
     joining_date: string | null
     employment_type: string | null
     salary: number | null
@@ -48,6 +54,7 @@ const props = defineProps<{
   roles?: Array<{ id: number; name: string; name_ar: string | null; slug: string }>
   permissions?: Array<{ id: number; name: string; name_ar: string | null; slug: string; module: string }>
   payrollSchemas?: Array<{ id: number; name: string; name_ar: string | null; is_default: boolean }>
+  medicalPlans?: Array<{ id: number; name: string }>
   canEditSalary?: boolean
   managers?: { id: number; name: string }[]
   shifts?: Array<{
@@ -118,6 +125,9 @@ const form = useForm({
   employee_code: props.employee.employee_code || '',
   phone: props.employee.phone || '',
   date_of_birth: props.employee.date_of_birth || '',
+  experience_years: props.employee.experience_years ?? null as number | null,
+  marital_status: props.employee.marital_status ?? null as string | null,
+  gender: props.employee.gender ?? null as string | null,
   joining_date: props.employee.joining_date || '',
   employment_type: props.employee.employment_type || 'full-time',
   salary: props.employee.salary,
@@ -129,8 +139,23 @@ const form = useForm({
   payroll_mode: (props.employee.payroll_mode === 'custom' ? 'custom' : 'schema') as 'schema' | 'custom',
   payroll_schema_id: props.employee.payroll_schema_id ?? null,
   payroll_custom_json: normalizePayrollCustom(props.employee.payroll_custom_json ?? null),
+  social_insured: !!props.employee.social_insured,
+  social_insurance_number: props.employee.social_insurance_number ?? '',
+  social_insurable_wage: props.employee.social_insurable_wage ?? null as number | null,
+  social_insurance_start_date: props.employee.social_insurance_start_date ?? '',
+  medical_insured: !!props.employee.medical_insured,
+  medical_card_number: props.employee.medical_card_number ?? '',
+  medical_plan_id: props.employee.medical_plan_id ?? null as number | null,
+  medical_insurance_start_date: props.employee.medical_insurance_start_date ?? '',
   shift_id: props.employee.shift_id ?? null,
   shift_effective_from: props.employee.shift_effective_from ?? '',
+})
+
+// وردية جديدة تبدأ من اليوم حتى لا تمسح تاريخ الوردية السابقة
+watch(() => form.shift_id, (id) => {
+  form.shift_effective_from = id === (props.employee.shift_id ?? null)
+    ? props.employee.shift_effective_from ?? ''
+    : new Date().toLocaleDateString('en-CA')
 })
 
 const permissionOptions = computed(() => {
@@ -195,37 +220,26 @@ function submit() {
   <Head :title="`${t('EditTitle')}: ${employee.name}`" />
 
   <div class="enterprise-dashboard" dir="rtl">
-    <!-- Hero Header -->
-    <div class="dashboard-hero mb-8">
-      <div class="hero-content d-flex align-center justify-space-between flex-wrap gap-6">
-        <div class="greeting-zone">
-          <div class="d-flex align-center gap-4 mb-2">
-            <div class="brand-logo">
-              <VIcon icon="tabler-user-edit" size="32" color="primary" />
-            </div>
-            <h1 class="text-h4 font-weight-bold letter-spacing-tight mb-0">
-              {{ t('hr.employees.editTitle') }}
-            </h1>
-          </div>
-          <p class="text-body-1 text-medium-emphasis opacity-80 mb-0">
-            {{ t('hr.employees.updateSubtitle') }} <span class="font-weight-bold text-primary">{{ employee.name }}</span>
-          </p>
-        </div>
-
-        <div class="quick-access">
-          <VBtn
-            variant="tonal"
-            color="secondary"
-            size="large"
-            class="glass-btn-compact"
-            prepend-icon="tabler-arrow-narrow-right"
-            @click="router.visit(`/hr/employees/${employee.id}`)"
-          >
-            {{ t('CancelAndBack') }}
-          </VBtn>
-        </div>
-      </div>
-    </div>
+    <AppPageHeader
+      :title="t('hr.employees.editTitle')"
+      icon="tabler-user-edit"
+    >
+      <template #meta>
+        <p>
+          {{ t('hr.employees.updateSubtitle') }} <span class="font-weight-bold">{{ employee.name }}</span>
+        </p>
+      </template>
+      <template #actions>
+        <VBtn
+          variant="tonal"
+          color="secondary"
+          prepend-icon="tabler-arrow-narrow-right"
+          @click="router.visit(`/hr/employees/${employee.id}`)"
+        >
+          {{ t('CancelAndBack') }}
+        </VBtn>
+      </template>
+    </AppPageHeader>
 
     <VForm @submit.prevent="submit">
       <FormFeedbackSummary :inertia-form="form" />
@@ -234,7 +248,7 @@ function submit() {
         <!-- Info Cards -->
         <VCol cols="12" class="hr-employee-form__main-col">
           <!-- Account & Basic Info -->
-          <VCard class="glass-morph mb-6" elevation="4">
+          <VCard class="mb-6">
             <VCardTitle class="px-6 py-4 d-flex align-center gap-2">
               <VIcon icon="tabler-id" color="primary" class="opacity-70" />
               <span class="font-weight-bold">{{ t('hr.employees.basicInfoAndAccount') }}</span>
@@ -303,19 +317,20 @@ function submit() {
                 <VCol cols="12" md="6">
                   <VTextField
                     v-model="form.phone"
-                    :label="t('hr.employees.phoneNumber')"
+                    :label="`${t('hr.employees.phoneNumber')} *`"
                     variant="outlined"
                     density="comfortable"
                     :error-messages="form.errors.phone"
                     prepend-inner-icon="tabler-phone"
                   />
                 </VCol>
+                <PersonProfileFields :form="form" />
               </VRow>
             </VCardText>
           </VCard>
 
           <!-- Professional Info -->
-          <VCard class="glass-morph mb-6" elevation="4">
+          <VCard class="mb-6">
             <VCardTitle class="px-6 py-4 d-flex align-center gap-2">
               <VIcon icon="tabler-briefcase" color="secondary" class="opacity-70" />
               <span class="font-weight-bold">{{ t('hr.employees.professionalAndFinancialInfo') }}</span>
@@ -415,6 +430,7 @@ function submit() {
                   />
                 </VCol>
                 <EmployeePayrollBlock v-if="canEditSalary" :form="form" :payroll-schemas="props.payrollSchemas ?? []" />
+                <EmployeeInsuranceFields v-if="canEditSalary" :form="form" :medical-plans="props.medicalPlans ?? []" />
               </VRow>
             </VCardText>
           </VCard>
@@ -422,7 +438,7 @@ function submit() {
 
         <!-- Sidebar Actions & Status -->
         <VCol cols="12" class="hr-employee-form__aside-col">
-          <VCard class="glass-morph sticky-top hr-employee-edit__sidebar-card" elevation="4">
+          <VCard class="sticky-top hr-employee-edit__sidebar-card">
             <VCardTitle class="px-6 py-4 d-flex align-center gap-2">
               <VIcon icon="tabler-settings" color="info" class="opacity-70" />
               <span class="font-weight-bold">{{ t('hr.employees.settingsAndStatus') }}</span>
@@ -545,13 +561,6 @@ function submit() {
                   prepend-inner-icon="tabler-circle-dotted"
                 />
 
-                <AppDateTimePicker
-                  v-model="form.date_of_birth"
-                  :label="t('hr.employees.birthDate')"
-                  prepend-inner-icon="tabler-cake"
-                  :error-messages="form.errors.date_of_birth"
-                />
-
                 <VTextarea
                   v-model="form.address"
                   :label="t('hr.employees.address')"
@@ -601,60 +610,11 @@ function submit() {
   background: transparent;
   min-height: 100vh;
 
-  .dashboard-hero {
-    background: linear-gradient(135deg, rgba(var(--v-theme-primary), 0.15) 0%, rgba(var(--v-theme-surface), 0.05) 100%);
-    backdrop-filter: blur(10px);
-    border: 1px solid rgba(255, 255, 255, 0.1);
-    border-radius: 24px;
-    padding: 32px;
-    position: relative;
-    overflow: hidden;
-
-    &::before {
-      content: '';
-      position: absolute;
-      top: -50%;
-      right: -10%;
-      width: 400px;
-      height: 400px;
-      background: radial-gradient(circle, rgba(var(--v-theme-primary), 0.1) 0%, transparent 70%);
-      pointer-events: none;
-    }
-  }
-
-  .brand-logo {
-    width: 64px;
-    height: 64px;
-    background: rgb(var(--v-theme-surface));
-    border-radius: 16px;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    box-shadow: 0 8px 16px rgba(0, 0, 0, 0.1);
-    transition: transform 0.3s ease;
-  }
-
-  .glass-morph {
-    background: rgba(var(--v-theme-surface), 0.8) !important;
-    backdrop-filter: blur(12px) !important;
-    border: 1px solid rgba(255, 255, 255, 0.08) !important;
-    border-radius: 20px !important;
-  }
-
   .sticky-top {
     position: sticky;
     top: 24px;
   }
 
-  .letter-spacing-tight {
-    letter-spacing: -0.025em;
-  }
-
-  .glass-btn-compact {
-    backdrop-filter: blur(4px);
-    border: 1px solid rgba(255, 255, 255, 0.1);
-    background: rgba(255, 255, 255, 0.05);
-  }
 }
 
 :deep(.v-field) {
@@ -670,10 +630,6 @@ function submit() {
 @media (max-width: 960px) {
   .enterprise-dashboard {
     padding: 16px;
-
-    .dashboard-hero {
-      padding: 24px;
-    }
 
     .sticky-top {
       position: static;

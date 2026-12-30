@@ -87,7 +87,7 @@ class EmployeeModuleTest extends TestCase
             'password' => 'password123',
             'password_confirmation' => 'password123',
             'role' => 'employee',
-            'status' => 'active',
+            'status' => 'active', 'phone' => '01000000000', 'date_of_birth' => '1990-01-01', 'experience_years' => 3, 'marital_status' => 'single', 'gender' => 'male',
             'joining_date' => $today,
             'shift_id' => $shift->id,
             'shift_effective_from' => $today,
@@ -116,7 +116,7 @@ class EmployeeModuleTest extends TestCase
             'password' => 'password123',
             'password_confirmation' => 'password123',
             'role' => 'superadmin',
-            'status' => 'active',
+            'status' => 'active', 'phone' => '01000000000', 'date_of_birth' => '1990-01-01', 'experience_years' => 3, 'marital_status' => 'single', 'gender' => 'male',
         ];
 
         $this->actingAs($this->adminUser(), 'web');
@@ -134,7 +134,7 @@ class EmployeeModuleTest extends TestCase
             'password' => 'password123',
             'password_confirmation' => 'password123',
             'role' => 'employee',
-            'status' => 'active',
+            'status' => 'active', 'phone' => '01000000000', 'date_of_birth' => '1990-01-01', 'experience_years' => 3, 'marital_status' => 'single', 'gender' => 'male',
         ];
 
         $this->actingAs($this->adminUser(), 'web');
@@ -201,7 +201,7 @@ class EmployeeModuleTest extends TestCase
             'name' => 'اسم محدث للموظف',
             'email' => $employee->email,
             'role' => 'employee',
-            'status' => 'active',
+            'status' => 'active', 'phone' => '01000000000', 'date_of_birth' => '1990-01-01', 'experience_years' => 3, 'marital_status' => 'single', 'gender' => 'male',
         ];
 
         $this->actingAs($this->adminUser(), 'web');

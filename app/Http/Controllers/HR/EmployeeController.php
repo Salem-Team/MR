@@ -169,7 +169,7 @@ class EmployeeController extends Controller
         );
     }
 
-    public function create(): InertiaResponse
+    public function create(Request $request): InertiaResponse
     {
         $this->authorize('hr.employees.create');
         $roles = Role::where('is_active', true)
@@ -206,7 +206,16 @@ class EmployeeController extends Controller
             ])
             : collect();
 
+        // تعيين متقدم كموظف: الرابط يحمل رقمه فقط، والبيانات تُقرأ هنا
+        $applicant = $request->query('applicant') && $user->can('hr.recruitment.view')
+            ? \App\Models\JobApplicant::find((int) $request->query('applicant'))
+            : null;
+
         return Inertia::render('HR/Employees/Create', [
+            'prefill' => $applicant ? [
+                ...$applicant->only(['name', 'phone', 'email', 'experience_years', 'marital_status', 'gender']),
+                'date_of_birth' => $applicant->date_of_birth?->toDateString(),
+            ] : null,
             'departments' => $departments,
             'designations' => $designations,
             'branches' => $branches,
@@ -218,13 +227,14 @@ class EmployeeController extends Controller
             'managers' => $this->managerOptions(null),
             'costCenters' => \App\Models\Finance\CostCenter::options(),
             'workSites' => \App\Models\WorkSite::orderBy('name')->get(['id', 'name']),
+            'medicalPlans' => \App\Models\MedicalInsurancePlan::orderBy('name')->get(['id', 'name']),
         ]);
     }
 
     public function store(Request $request): RedirectResponse
     {
         $this->authorize('hr.employees.create');
-        $validated = $request->validateForm([
+        $validated = $request->validateForm(User::profileRules() + $this->insuranceRules($request) + [
             'name' => 'required|string|max:255',
             'email' => 'required|email|unique:users,email',
             'password' => 'required|string|min:8',
@@ -237,8 +247,6 @@ class EmployeeController extends Controller
             'designation_id' => 'nullable|exists:designations,id',
             'branch_id' => 'nullable|exists:branches,id',
             'employee_code' => 'nullable|string|unique:users,employee_code',
-            'phone' => 'nullable|string|max:20',
-            'date_of_birth' => 'nullable|date',
             'joining_date' => 'nullable|date',
             'employment_type' => 'nullable|in:full-time,part-time,contract',
             'pay_type' => 'sometimes|required|in:monthly,daily,hourly',
@@ -252,7 +260,7 @@ class EmployeeController extends Controller
             'payroll_mode' => 'nullable|in:schema,custom',
             'payroll_schema_id' => 'nullable|exists:payroll_schema,id',
             'payroll_custom_json' => 'nullable|array',
-            'shift_id' => 'nullable|exists:shifts,id',
+            'shift_id' => $this->shiftRule(),
             'shift_effective_from' => 'nullable|date|required_with:shift_id',
         ]);
 
@@ -344,7 +352,7 @@ class EmployeeController extends Controller
         $canViewSalary = $request->user()->canSeeSalaryOf($employee);
         $employee->load(['department', 'designation', 'leaves', 'attendances', 'roles']);
         if ($canViewSalary) {
-            $employee->load('salaries')->makeVisible(['salary', 'payroll_custom_json']);
+            $employee->load('salaries')->makeVisible(['salary', 'payroll_custom_json', 'social_insurable_wage']);
         }
         $now = now();
         $year = (int) $now->year;
@@ -409,6 +417,10 @@ class EmployeeController extends Controller
 
         return Inertia::render('HR/Employees/Show', [
             'employee' => $employee,
+            'insurance' => [
+                'plan' => \App\Models\MedicalInsurancePlan::find($employee->medical_plan_id)?->name,
+                'shares' => $canViewSalary ? $payrollService->insuranceShares($employee, $now->copy()->endOfMonth()) : null,
+            ],
             'documents' => $documents,
             'documentTypes' => \App\Models\EmployeeDocument::TYPES,
             'canManageDocuments' => (bool) $request->user()?->can('hr.employees.edit'),
@@ -465,9 +477,10 @@ class EmployeeController extends Controller
             : [];
         $canViewSalary = $request->user()->canSeeSalaryOf($employee);
         if ($canViewSalary) {
-            $employee->makeVisible(['salary', 'payroll_custom_json']);
+            $employee->makeVisible(['salary', 'payroll_custom_json', 'social_insurable_wage']);
         }
         $employeeForView = array_merge($employee->toArray(), [
+            'date_of_birth' => $employee->date_of_birth?->toDateString(),
             'role' => $roleForEdit,
             'permissions' => $directPermissionSlugs,
         ]);
@@ -516,6 +529,7 @@ class EmployeeController extends Controller
             'shifts' => $shifts,
             'costCenters' => \App\Models\Finance\CostCenter::options([$employee->default_cost_center_id]),
             'workSites' => \App\Models\WorkSite::orderBy('name')->get(['id', 'name']),
+            'medicalPlans' => \App\Models\MedicalInsurancePlan::orderBy('name')->get(['id', 'name']),
         ]);
     }
 
@@ -551,6 +565,12 @@ class EmployeeController extends Controller
         };
     }
 
+    /** كل موظف على وردية، متى وُجدت ورديات فعّالة. */
+    private function shiftRule(): string
+    {
+        return (Shift::query()->active()->exists() ? 'required' : 'nullable').'|exists:shifts,id';
+    }
+
     /** اليومية أو الساعة بلا سعر تعني راتباً صفراً، فالسعر إلزامي لمن يملك تعديله. */
     private function payRateRules(Request $request): string
     {
@@ -559,11 +579,33 @@ class EmployeeController extends Controller
             : 'nullable|numeric|min:0';
     }
 
+    /** التأمينات تغيّر الصافي مثل الراتب، فلا تُقرأ من طلب من لا يعدّل الرواتب. */
+    private function insuranceRules(Request $request): array
+    {
+        if (! $request->user()->canEditSalaries()) {
+            return [];
+        }
+        $min = (float) \App\Models\ModuleSetting::get('hr.insurance_min_wage');
+        $max = (float) \App\Models\ModuleSetting::get('hr.insurance_max_wage');
+
+        return [
+            'social_insured' => 'sometimes|boolean',
+            'social_insurance_number' => 'nullable|string|max:50',
+            'social_insurable_wage' => $request->boolean('social_insured') ? "required|numeric|min:{$min}|max:{$max}" : 'nullable|numeric|min:0',
+            'social_insurance_start_date' => 'nullable|date',
+            'medical_insured' => 'sometimes|boolean',
+            'medical_card_number' => 'nullable|string|max:50',
+            'medical_plan_id' => [$request->boolean('medical_insured') ? 'required' : 'nullable',
+                \Illuminate\Validation\Rule::exists('medical_insurance_plans', 'id')->where('tenant_id', $request->user()->tenant_id)],
+            'medical_insurance_start_date' => 'nullable|date',
+        ];
+    }
+
     public function update(Request $request, User $employee): RedirectResponse
     {
         $this->authorize('hr.employees.edit');
         $this->assertBranchManagerMayAccessEmployee($request, $employee);
-        $validated = $request->validateForm([
+        $validated = $request->validateForm(User::profileRules() + $this->insuranceRules($request) + [
             'name' => 'required|string|max:255',
             'email' => 'required|email|unique:users,email,'.$employee->id,
             'password' => 'nullable|string|min:8',
@@ -576,8 +618,6 @@ class EmployeeController extends Controller
             'project_cost_basis' => 'sometimes|required|in:hours,days',
             'work_site_id' => ['nullable', \Illuminate\Validation\Rule::exists('work_sites', 'id')->where('tenant_id', $request->user()->tenant_id)],
             'employee_code' => 'nullable|string|unique:users,employee_code,'.$employee->id,
-            'phone' => 'nullable|string|max:20',
-            'date_of_birth' => 'nullable|date',
             'joining_date' => 'nullable|date',
             'employment_type' => 'nullable|in:full-time,part-time,contract',
             'pay_type' => 'sometimes|required|in:monthly,daily,hourly',
@@ -591,7 +631,7 @@ class EmployeeController extends Controller
             'payroll_mode' => 'nullable|in:schema,custom',
             'payroll_schema_id' => 'nullable|exists:payroll_schema,id',
             'payroll_custom_json' => 'nullable|array',
-            'shift_id' => 'nullable|exists:shifts,id',
+            'shift_id' => $this->shiftRule(),
             'shift_effective_from' => 'nullable|date|required_with:shift_id',
         ]);
 

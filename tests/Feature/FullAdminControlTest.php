@@ -276,7 +276,7 @@ class FullAdminControlTest extends TestCase
             'password' => 'password123',
             'password_confirmation' => 'password123',
             'role' => 'employee',
-            'status' => 'active',
+            'status' => 'active', 'phone' => '01000000000', 'date_of_birth' => '1990-01-01', 'experience_years' => 3, 'marital_status' => 'single', 'gender' => 'male',
         ], $this->inertiaHeaders());
 
         $response->assertRedirect();
@@ -299,7 +299,7 @@ class FullAdminControlTest extends TestCase
             'name' => 'موظف محدث',
             'email' => $employee->email,
             'role' => 'employee',
-            'status' => 'active',
+            'status' => 'active', 'phone' => '01000000000', 'date_of_birth' => '1990-01-01', 'experience_years' => 3, 'marital_status' => 'single', 'gender' => 'male',
         ], $this->inertiaHeaders());
 
         $response->assertRedirect();

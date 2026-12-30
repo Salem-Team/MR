@@ -2,11 +2,13 @@
 import { Head, router } from '@inertiajs/vue3'
 import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
+import AppPageHeader from '@/components/AppPageHeader.vue'
 import type { PayType } from '@/utils/payType'
 import { payRateLabel, payUnit } from '@/utils/payType'
 import UserAccessDialog from '@/components/components/dialogs/UserAccessDialog.vue'
 import DsEmptyState from '@/components/ds/DsEmptyState.vue'
 import { formatDate } from '@/utils/date'
+import { GENDERS, MARITAL_STATUSES, ageFrom } from '@/utils/personProfile'
 import { useDialog } from '@/composables/useDialog'
 import PenaltyTable from '@/Pages/HR/Penalties/PenaltyTable.vue'
 
@@ -33,6 +35,9 @@ const props = defineProps<{
     employee_code: string | null
     phone: string | null
     date_of_birth: string | null
+    experience_years?: number | null
+    marital_status?: string | null
+    gender?: string | null
     joining_date: string | null
     employment_type: string | null
     salary: number | null
@@ -40,6 +45,13 @@ const props = defineProps<{
     status: string
     role?: string
     address: string | null
+    social_insured?: boolean
+    social_insurance_number?: string | null
+    social_insurable_wage?: number | null
+    social_insurance_start_date?: string | null
+    medical_insured?: boolean
+    medical_card_number?: string | null
+    medical_insurance_start_date?: string | null
     department: { id: number; name: string } | null
     designation: { id: number; name: string; name_ar: string | null } | null
     leaves: any[]
@@ -55,6 +67,7 @@ const props = defineProps<{
   documentTypes?: Record<string, string>
   canManageDocuments?: boolean
   canViewSalary?: boolean
+  insurance?: { plan: string | null; shares: { social_employee: number; social_employer: number; medical_employee: number; medical_employer: number } | null }
   effective_permissions?: string[]
   penalties?: any[]
   canManagePenalties?: boolean
@@ -116,6 +129,12 @@ const props = defineProps<{
 const { t, locale } = useI18n()
 
 const isUserAccessDialogVisible = ref(false)
+
+const profileRows = computed(() => [
+  { label: 'النوع', icon: 'tabler-gender-bigender', value: GENDERS[props.employee.gender ?? ''] },
+  { label: 'الحالة الاجتماعية', icon: 'tabler-heart', value: MARITAL_STATUSES[props.employee.marital_status ?? ''] },
+  { label: 'سنوات الخبرة', icon: 'tabler-briefcase', value: props.employee.experience_years },
+])
 const userForAccess = computed(() => ({
   id: props.employee.id,
   name: props.employee.name,
@@ -279,81 +298,73 @@ function documentDownloadUrl(doc: EmployeeDocumentRow): string {
   <Head :title="employee.name" />
 
   <div class="enterprise-dashboard" dir="rtl">
-    <!-- Profile Hero Header -->
-    <div class="dashboard-hero mb-8">
-      <div class="hero-content d-flex align-center justify-space-between flex-wrap gap-6">
-        <div class="d-flex align-center gap-6">
-          <div class="brand-logo profile-avatar">
-            <VAvatar size="80" color="primary" variant="tonal" class="elevation-4">
-              <span v-if="!employee.avatar" class="text-h3 font-weight-bold">{{ employee.name?.charAt(0) || 'U' }}</span>
-              <VImg v-else :src="employee.avatar" />
-            </VAvatar>
+    <AppPageHeader
+      :title="employee.name"
+      icon="tabler-user"
+    >
+      <template #title-append>
+        <VChip
+          :color="getStatusColor(employee.status)"
+          size="small"
+          variant="tonal"
+          class="px-4 font-weight-medium"
+        >
+          {{ getStatusLabel(employee.status) }}
+        </VChip>
+      </template>
+      <template #meta>
+        <div class="d-flex align-center gap-4 flex-wrap mt-1">
+          <div class="d-flex align-center gap-2">
+            <VIcon icon="tabler-hash" size="18" />
+            <span class="text-h6 font-weight-medium">{{ employee.employee_code || '—' }}</span>
           </div>
-          <div class="greeting-zone">
-            <div class="d-flex align-center gap-3 mb-1">
-              <h1 class="text-h3 font-weight-bold letter-spacing-tight mb-0">
-                {{ employee.name }}
-              </h1>
-              <VChip
-                :color="getStatusColor(employee.status)"
-                size="small"
-                variant="tonal"
-                class="px-4 font-weight-medium"
-              >
-                {{ getStatusLabel(employee.status) }}
-              </VChip>
-            </div>
-            <div class="d-flex align-center gap-4 flex-wrap">
-              <div class="d-flex align-center gap-2 opacity-80">
-                <VIcon icon="tabler-hash" size="18" color="primary" />
-                <span class="text-h6 font-weight-medium">{{ employee.employee_code || '—' }}</span>
-              </div>
-              <div class="d-flex align-center gap-2 opacity-80">
-                <VIcon icon="tabler-mail" size="18" color="secondary" />
-                <span class="text-body-1">{{ employee.email }}</span>
-              </div>
-            </div>
+          <div class="d-flex align-center gap-2">
+            <VIcon icon="tabler-mail" size="18" />
+            <span class="text-body-1">{{ employee.email }}</span>
           </div>
         </div>
-
-        <div class="quick-access d-flex gap-3 flex-wrap">
-          <VBtn
-            variant="tonal"
-            color="secondary"
-            size="large"
-            class="glass-btn-compact"
-            prepend-icon="tabler-arrow-narrow-right"
-            @click="router.visit('/hr/employees')"
-          >
-            {{ t('Back') }}
-          </VBtn>
-          <VBtn
-            v-if="canManageAccess"
-            variant="tonal"
-            color="primary"
-            size="large"
-            prepend-icon="tabler-shield-lock"
-            @click="isUserAccessDialogVisible = true"
-          >
-            {{ canEditAccess ? 'إدارة الصلاحيات' : 'عرض الصلاحيات' }}
-          </VBtn>
-          <VBtn
-            color="primary"
-            prepend-icon="tabler-edit"
-            size="large"
-            class="elevation-8"
-            @click="router.visit(`/hr/employees/${employee.id}/edit`)"
-          >
-            {{ t('EditData') }}
-          </VBtn>
-        </div>
-      </div>
-    </div>
+      </template>
+      <template #actions>
+        <VBtn
+          variant="tonal"
+          color="secondary"
+          prepend-icon="tabler-arrow-narrow-right"
+          @click="router.visit('/hr/employees')"
+        >
+          {{ t('Back') }}
+        </VBtn>
+        <VBtn
+          v-if="canViewSalary"
+          variant="tonal"
+          color="primary"
+          prepend-icon="tabler-report-money"
+          @click="router.visit(`/hr/employees/${employee.id}/statement`)"
+        >
+          كشف الحساب
+        </VBtn>
+        <VBtn
+          v-if="canManageAccess"
+          variant="tonal"
+          color="primary"
+          prepend-icon="tabler-shield-lock"
+          @click="isUserAccessDialogVisible = true"
+        >
+          {{ canEditAccess ? 'إدارة الصلاحيات' : 'عرض الصلاحيات' }}
+        </VBtn>
+        <VBtn
+          color="primary"
+          prepend-icon="tabler-edit"
+          @click="router.visit(`/hr/employees/${employee.id}/edit`)"
+        >
+          {{ t('EditData') }}
+        </VBtn>
+      </template>
+    </AppPageHeader>
 
     <VRow>
       <!-- Employment Details Card -->
       <VCol cols="12" md="8">
-        <VCard class="glass-morph mb-6 overflow-hidden" elevation="4">
+        <VCard class="mb-6 overflow-hidden">
           <VCardTitle class="px-6 py-4 d-flex align-center gap-2">
             <VIcon icon="tabler-briefcase" color="primary" class="opacity-70" />
             <span class="font-weight-bold">{{ t('hr.employees.employmentDetails') }}</span>
@@ -414,10 +425,48 @@ function documentDownloadUrl(doc: EmployeeDocumentRow): string {
           </VCardText>
         </VCard>
 
+        <VCard class="mb-6">
+          <VCardTitle class="d-flex align-center gap-2">
+            <VIcon icon="tabler-shield-check" color="primary" size="22" />
+            <span class="font-weight-bold">التأمينات</span>
+          </VCardTitle>
+          <VDivider />
+          <VCardText>
+            <VRow>
+              <VCol cols="12" sm="6">
+                <div class="font-weight-bold mb-1">
+                  التأمين الاجتماعي: {{ employee.social_insured ? 'مؤمَّن' : 'غير مؤمَّن' }}
+                </div>
+                <template v-if="employee.social_insured">
+                  <div>الرقم التأميني: {{ employee.social_insurance_number || '—' }}</div>
+                  <div>تاريخ البدء: {{ employee.social_insurance_start_date || '—' }}</div>
+                  <template v-if="insurance?.shares">
+                    <div>أجر الاشتراك (الشريحة): {{ employee.social_insurable_wage }}</div>
+                    <div>حصة الموظف: {{ insurance.shares.social_employee }} · حصة الشركة: {{ insurance.shares.social_employer }}</div>
+                  </template>
+                </template>
+              </VCol>
+              <VCol cols="12" sm="6">
+                <div class="font-weight-bold mb-1">
+                  التأمين الطبي: {{ employee.medical_insured ? 'مؤمَّن' : 'غير مؤمَّن' }}
+                </div>
+                <template v-if="employee.medical_insured">
+                  <div>رقم البطاقة: {{ employee.medical_card_number || '—' }}</div>
+                  <div>الفئة: {{ insurance?.plan || '—' }}</div>
+                  <div>تاريخ البدء: {{ employee.medical_insurance_start_date || '—' }}</div>
+                  <div v-if="insurance?.shares">
+                    حصة الموظف: {{ insurance.shares.medical_employee }} · حصة الشركة: {{ insurance.shares.medical_employer }}
+                  </div>
+                </template>
+              </VCol>
+            </VRow>
+          </VCardText>
+        </VCard>
+
         <!-- Stats Section -->
         <VRow>
           <VCol cols="12" sm="4">
-            <VCard class="glass-morph pa-6 text-center h-100" elevation="2">
+            <VCard class="pa-6 text-center h-100">
               <VAvatar color="primary" variant="tonal" size="48" class="mb-3">
                 <VIcon icon="tabler-calendar-stats" size="24" />
               </VAvatar>
@@ -430,7 +479,7 @@ function documentDownloadUrl(doc: EmployeeDocumentRow): string {
             </VCard>
           </VCol>
           <VCol cols="12" sm="4">
-            <VCard class="glass-morph pa-6 text-center h-100" elevation="2">
+            <VCard class="pa-6 text-center h-100">
               <VAvatar color="warning" variant="tonal" size="48" class="mb-3">
                 <VIcon icon="tabler-plane-departure" size="24" />
               </VAvatar>
@@ -443,7 +492,7 @@ function documentDownloadUrl(doc: EmployeeDocumentRow): string {
             </VCard>
           </VCol>
           <VCol v-if="canViewSalary" cols="12" sm="4">
-            <VCard class="glass-morph pa-6 text-center h-100" elevation="2">
+            <VCard class="pa-6 text-center h-100">
               <VAvatar color="success" variant="tonal" size="48" class="mb-1">
                 <VIcon icon="tabler-wallet" size="24" />
               </VAvatar>
@@ -457,7 +506,7 @@ function documentDownloadUrl(doc: EmployeeDocumentRow): string {
           </VCol>
         </VRow>
 
-        <VCard class="glass-morph mt-6" elevation="4">
+        <VCard class="mt-6">
           <VCardTitle class="px-6 py-4 d-flex align-center gap-2">
             <VIcon icon="tabler-timeline-event" color="warning" class="opacity-70" />
             <span class="font-weight-bold">حركة التأخير والخصم - الشهر الحالي</span>
@@ -575,7 +624,7 @@ function documentDownloadUrl(doc: EmployeeDocumentRow): string {
           </VCardText>
         </VCard>
 
-        <VCard v-if="performance" class="glass-morph mt-6" elevation="4">
+        <VCard v-if="performance" class="mt-6">
           <VCardTitle class="px-6 py-4 d-flex align-center gap-2">
             <VIcon icon="tabler-chart-bar" color="success" class="opacity-70" />
             <span class="font-weight-bold">مؤشرات الأداء - شهر {{ performance.month }}/{{ performance.year }}</span>
@@ -590,7 +639,8 @@ function documentDownloadUrl(doc: EmployeeDocumentRow): string {
           </VCardText>
         </VCard>
 
-        <VCard class="glass-morph mt-6" elevation="4">
+        <!-- العقوبات مخفية بطلب العميل -->
+        <VCard v-if="false" class="mt-6">
           <VCardTitle class="px-6 py-4 d-flex align-center justify-space-between flex-wrap gap-2">
             <div class="d-flex align-center gap-2">
               <VIcon icon="tabler-gavel" color="error" class="opacity-70" />
@@ -605,7 +655,7 @@ function documentDownloadUrl(doc: EmployeeDocumentRow): string {
         </VCard>
 
         <!-- Employee Documents Card -->
-        <VCard class="glass-morph mt-6" elevation="4">
+        <VCard class="mt-6">
           <VCardTitle class="px-6 py-4 d-flex align-center justify-space-between flex-wrap gap-2">
             <div class="d-flex align-center gap-2">
               <VIcon icon="tabler-folder-open" color="info" class="opacity-70" />
@@ -727,7 +777,7 @@ function documentDownloadUrl(doc: EmployeeDocumentRow): string {
       <!-- Personal Information Card -->
       <VCol cols="12" md="4">
         <!-- Roles & Permissions Card -->
-        <VCard v-if="employee.roles !== undefined" class="glass-morph mb-6" elevation="4">
+        <VCard v-if="employee.roles !== undefined" class="mb-6">
           <VCardTitle class="px-6 py-4 d-flex align-center gap-2">
             <VIcon icon="tabler-shield-lock" color="primary" class="opacity-70" />
             <span class="font-weight-bold">الأدوار والصلاحيات</span>
@@ -785,7 +835,7 @@ function documentDownloadUrl(doc: EmployeeDocumentRow): string {
           </VCardText>
         </VCard>
 
-        <VCard class="glass-morph sticky-top" elevation="4">
+        <VCard class="sticky-top">
           <VCardTitle class="px-6 py-4 d-flex align-center gap-2">
             <VIcon icon="tabler-user-circle" color="secondary" class="opacity-70" />
             <span class="font-weight-bold">{{ t('hr.employees.personalInformation') }}</span>
@@ -805,7 +855,15 @@ function documentDownloadUrl(doc: EmployeeDocumentRow): string {
                 <span class="text-caption text-uppercase font-weight-bold text-medium-emphasis opacity-60 d-block mb-1">{{ t('hr.employees.birthDate') }}</span>
                 <div class="d-flex align-center gap-2">
                   <VIcon icon="tabler-cake" size="18" color="medium-emphasis" />
-                  <span class="text-body-1 font-weight-medium">{{ employee.date_of_birth || '—' }}</span>
+                  <span class="text-body-1 font-weight-medium">{{ employee.date_of_birth?.slice(0, 10) || '—' }}<template v-if="ageFrom(employee.date_of_birth) !== null"> ({{ ageFrom(employee.date_of_birth) }} سنة)</template></span>
+                </div>
+              </div>
+
+              <div v-for="item in profileRows" :key="item.label" class="info-block">
+                <span class="text-caption text-uppercase font-weight-bold text-medium-emphasis opacity-60 d-block mb-1">{{ item.label }}</span>
+                <div class="d-flex align-center gap-2">
+                  <VIcon :icon="item.icon" size="18" color="medium-emphasis" />
+                  <span class="text-body-1 font-weight-medium">{{ item.value ?? '—' }}</span>
                 </div>
               </div>
 
@@ -829,7 +887,7 @@ function documentDownloadUrl(doc: EmployeeDocumentRow): string {
           </VCardText>
         </VCard>
 
-        <VCard v-if="employeeCredentials" class="glass-morph mt-6" elevation="4">
+        <VCard v-if="employeeCredentials" class="mt-6">
           <VCardTitle class="px-6 py-4 d-flex align-center gap-2">
             <VIcon icon="tabler-key" color="warning" class="opacity-70" />
             <span class="font-weight-bold">بيانات دخول الموظف</span>
@@ -862,7 +920,7 @@ function documentDownloadUrl(doc: EmployeeDocumentRow): string {
           </VCardText>
         </VCard>
 
-        <VCard v-if="canViewSalary" class="glass-morph mt-6" elevation="4">
+        <VCard v-if="canViewSalary" class="mt-6">
           <VCardTitle class="px-6 py-4 d-flex align-center gap-2">
             <VIcon icon="tabler-calculator" color="success" class="opacity-70" />
             <span class="font-weight-bold">ملخص الراتب المتوقع (بعد تطبيق الاسكيما)</span>
@@ -1018,68 +1076,9 @@ function documentDownloadUrl(doc: EmployeeDocumentRow): string {
   background: transparent;
   min-height: 100vh;
 
-  .dashboard-hero {
-    background: linear-gradient(135deg, rgba(var(--v-theme-primary), 0.15) 0%, rgba(var(--v-theme-surface), 0.05) 100%);
-    backdrop-filter: blur(10px);
-    border: 1px solid rgba(255, 255, 255, 0.1);
-    border-radius: 24px;
-    padding: 32px;
-    position: relative;
-    overflow: hidden;
-
-    &::before {
-      content: '';
-      position: absolute;
-      top: -50%;
-      right: -10%;
-      width: min(400px, 90vmin);
-      height: min(400px, 90vmin);
-      max-width: 100%;
-      background: radial-gradient(circle, rgba(var(--v-theme-primary), 0.1) 0%, transparent 70%);
-      pointer-events: none;
-    }
-  }
-
-  .brand-logo {
-    width: 64px;
-    min-width: 48px;
-    height: 64px;
-    background: rgb(var(--v-theme-surface));
-    border-radius: 16px;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    box-shadow: 0 8px 16px rgba(0, 0, 0, 0.1);
-    transition: transform 0.3s ease;
-
-    &.profile-avatar {
-      width: auto;
-      height: auto;
-      background: transparent;
-      box-shadow: none;
-    }
-  }
-
-  .glass-morph {
-    background: rgba(var(--v-theme-surface), 0.8) !important;
-    backdrop-filter: blur(12px) !important;
-    border: 1px solid rgba(255, 255, 255, 0.08) !important;
-    border-radius: 20px !important;
-  }
-
   .sticky-top {
     position: sticky;
     top: 24px;
-  }
-
-  .letter-spacing-tight {
-    letter-spacing: -0.025em;
-  }
-
-  .glass-btn-compact {
-    backdrop-filter: blur(4px);
-    border: 1px solid rgba(255, 255, 255, 0.1);
-    background: rgba(255, 255, 255, 0.05);
   }
 
   .info-item {
@@ -1170,10 +1169,6 @@ function documentDownloadUrl(doc: EmployeeDocumentRow): string {
 @media (max-width: 960px) {
   .enterprise-dashboard {
     padding: 16px;
-
-    .dashboard-hero {
-      padding: 24px;
-    }
 
     .sticky-top {
       position: static;

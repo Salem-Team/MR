@@ -187,6 +187,8 @@ class User extends Authenticatable
         'phone',
         'date_of_birth',
         'gender',
+        'marital_status',
+        'experience_years',
         'joining_date',
         'termination_date',
         'employment_type',
@@ -204,6 +206,14 @@ class User extends Authenticatable
         'manager_id',
         'notify_project_chat',
         'notification_preferences',
+        'social_insured',
+        'social_insurance_number',
+        'social_insurable_wage',
+        'social_insurance_start_date',
+        'medical_insured',
+        'medical_card_number',
+        'medical_plan_id',
+        'medical_insurance_start_date',
     ];
 
     /**
@@ -220,6 +230,7 @@ class User extends Authenticatable
         // الراتب لا يُرسل إلا بـ makeVisible بعد canSeeSalaryOf()
         'salary',
         'payroll_custom_json',
+        'social_insurable_wage',
     ];
 
     /** @var list<string> */
@@ -1101,6 +1112,20 @@ class User extends Authenticatable
         return $this->attendances()->where('date', $date)->first();
     }
 
+    public const MARITAL_STATUSES = ['single', 'married', 'divorced', 'widowed'];
+
+    /** البيانات الشخصية الإلزامية للموظف والمتقدم للوظيفة. */
+    public static function profileRules(): array
+    {
+        return [
+            'phone' => ['required', 'string', 'max:20'],
+            'date_of_birth' => ['required', 'date_format:Y-m-d', 'before:today'],
+            'experience_years' => ['required', 'integer', 'min:0', 'max:60'],
+            'marital_status' => ['required', \Illuminate\Validation\Rule::in(self::MARITAL_STATUSES)],
+            'gender' => ['required', 'in:male,female'],
+        ];
+    }
+
     /**
      * Get current shift for a specific date
      */
@@ -1115,6 +1140,8 @@ class User extends Authenticatable
                 $q->whereNull('employee_shifts.effective_to')
                     ->orWhere('employee_shifts.effective_to', '>=', $targetDate);
             })
+            ->orderByPivot('effective_from', 'desc')
+            ->orderByDesc('employee_shifts.id')
             ->first();
     }
 

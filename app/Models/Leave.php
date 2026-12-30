@@ -4,6 +4,7 @@ namespace App\Models;
 
 use App\Models\Concerns\BelongsToTenant;
 use App\Models\Concerns\TwoStageApproval;
+use App\Services\HR\PayrollCalculationService;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -266,7 +267,36 @@ class Leave extends Model
 
             // Update leave balance
             $this->updateLeaveBalance();
+
+            $this->turnAbsenceIntoLeave();
         });
+    }
+
+    /** أيام الغياب المسجلة داخل الإجازة تصبح إجازة، وراتب الشهر المعلق يعاد حسابه. */
+    private function turnAbsenceIntoLeave(): void
+    {
+        Attendance::where('user_id', $this->user_id)
+            ->whereDate('date', '>=', $this->start_date)
+            ->whereDate('date', '<=', $this->end_date)
+            ->where('status', 'absent')
+            ->whereNull('check_in')
+            ->get()
+            ->each->update(['status' => 'on_leave']);
+
+        $payroll = app(PayrollCalculationService::class);
+        for ($month = $this->start_date->copy()->startOfMonth(); $month->lte($this->end_date); $month->addMonth()) {
+            $salary = Salary::where('user_id', $this->user_id)->where('year', $month->year)->where('month', $month->month)
+                ->where('status', 'pending')->lockForUpdate()->first();
+            if (! $salary) {
+                continue;
+            }
+            // خصم السلوك المحفوظ قد يكون مُدخلاً يدوياً فلا يُستبدل بالافتراضي
+            $misconduct = collect($salary->breakdown ?? [])->firstWhere('key', 'deduction_misconduct')['value'] ?? null;
+            $payroll->applyToSalary($salary, $payroll->calculateForUser(
+                $this->user_id, $month->year, $month->month, overrideMisconduct: $misconduct === null ? null : (float) $misconduct,
+            ));
+            $salary->save();
+        }
     }
 
     /**

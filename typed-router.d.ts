@@ -1164,6 +1164,13 @@ declare module 'vue-router/auto-routes' {
       Record<never, never>,
       | never
     >,
+    'hremployees-partials-employee-insurance-fields': RouteRecordInfo<
+      'hremployees-partials-employee-insurance-fields',
+      '/HR/Employees/partials/EmployeeInsuranceFields',
+      Record<never, never>,
+      Record<never, never>,
+      | never
+    >,
     'hremployees-partials-employee-payroll-block': RouteRecordInfo<
       'hremployees-partials-employee-payroll-block',
       '/HR/Employees/partials/EmployeePayrollBlock',
@@ -1181,6 +1188,20 @@ declare module 'vue-router/auto-routes' {
     'hremployees-show': RouteRecordInfo<
       'hremployees-show',
       '/HR/Employees/Show',
+      Record<never, never>,
+      Record<never, never>,
+      | never
+    >,
+    'hremployees-statement': RouteRecordInfo<
+      'hremployees-statement',
+      '/HR/Employees/Statement',
+      Record<never, never>,
+      Record<never, never>,
+      | never
+    >,
+    'hrinsurance-index': RouteRecordInfo<
+      'hrinsurance-index',
+      '/HR/Insurance/Index',
       Record<never, never>,
       Record<never, never>,
       | never
@@ -1283,6 +1304,13 @@ declare module 'vue-router/auto-routes' {
       Record<never, never>,
       | never
     >,
+    'hrreports-index': RouteRecordInfo<
+      'hrreports-index',
+      '/HR/Reports/Index',
+      Record<never, never>,
+      Record<never, never>,
+      | never
+    >,
     'hrsalaries-create': RouteRecordInfo<
       'hrsalaries-create',
       '/HR/Salaries/Create',
@@ -1342,6 +1370,13 @@ declare module 'vue-router/auto-routes' {
     'hrsalary-advance-requests-show': RouteRecordInfo<
       'hrsalary-advance-requests-show',
       '/HR/SalaryAdvanceRequests/Show',
+      Record<never, never>,
+      Record<never, never>,
+      | never
+    >,
+    'hrsettings': RouteRecordInfo<
+      'hrsettings',
+      '/HR/Settings',
       Record<never, never>,
       Record<never, never>,
       | never
@@ -2879,6 +2914,20 @@ declare module 'vue-router/auto-routes' {
       Record<never, never>,
       | never
     >,
+    'system-settings-insurance-plans': RouteRecordInfo<
+      'system-settings-insurance-plans',
+      '/SystemSettings/InsurancePlans',
+      Record<never, never>,
+      Record<never, never>,
+      | never
+    >,
+    'system-settings-leave-types': RouteRecordInfo<
+      'system-settings-leave-types',
+      '/SystemSettings/LeaveTypes',
+      Record<never, never>,
+      Record<never, never>,
+      | never
+    >,
     'system-settings-module': RouteRecordInfo<
       'system-settings-module',
       '/SystemSettings/Module',
@@ -3277,7 +3326,7 @@ declare module 'vue-router/auto-routes' {
    * @internal
    */
   export interface _RouteFileInfoMap {
-    '../../../../../resources/js/Pages/pages/apps/email/index.vue': {
+    '../..//resources/js/Pages/pages/apps/email/index.vue': {
       routes:
         | 'apps-email-filter'
         | 'apps-email-label'
@@ -4250,6 +4299,12 @@ declare module 'vue-router/auto-routes' {
       views:
         | never
     }
+    'resources/js/Pages/HR/Employees/partials/EmployeeInsuranceFields.vue': {
+      routes:
+        | 'hremployees-partials-employee-insurance-fields'
+      views:
+        | never
+    }
     'resources/js/Pages/HR/Employees/partials/EmployeePayrollBlock.vue': {
       routes:
         | 'hremployees-partials-employee-payroll-block'
@@ -4265,6 +4320,18 @@ declare module 'vue-router/auto-routes' {
     'resources/js/Pages/HR/Employees/Show.vue': {
       routes:
         | 'hremployees-show'
+      views:
+        | never
+    }
+    'resources/js/Pages/HR/Employees/Statement.vue': {
+      routes:
+        | 'hremployees-statement'
+      views:
+        | never
+    }
+    'resources/js/Pages/HR/Insurance/Index.vue': {
+      routes:
+        | 'hrinsurance-index'
       views:
         | never
     }
@@ -4352,6 +4419,12 @@ declare module 'vue-router/auto-routes' {
       views:
         | never
     }
+    'resources/js/Pages/HR/Reports/Index.vue': {
+      routes:
+        | 'hrreports-index'
+      views:
+        | never
+    }
     'resources/js/Pages/HR/Salaries/Create.vue': {
       routes:
         | 'hrsalaries-create'
@@ -4403,6 +4476,12 @@ declare module 'vue-router/auto-routes' {
     'resources/js/Pages/HR/SalaryAdvanceRequests/Show.vue': {
       routes:
         | 'hrsalary-advance-requests-show'
+      views:
+        | never
+    }
+    'resources/js/Pages/HR/Settings.vue': {
+      routes:
+        | 'hrsettings'
       views:
         | never
     }
@@ -5717,6 +5796,18 @@ declare module 'vue-router/auto-routes' {
     'resources/js/Pages/SystemSettings/Index.vue': {
       routes:
         | 'system-settings-index'
+      views:
+        | never
+    }
+    'resources/js/Pages/SystemSettings/InsurancePlans.vue': {
+      routes:
+        | 'system-settings-insurance-plans'
+      views:
+        | never
+    }
+    'resources/js/Pages/SystemSettings/LeaveTypes.vue': {
+      routes:
+        | 'system-settings-leave-types'
       views:
         | never
     }

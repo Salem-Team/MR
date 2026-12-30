@@ -3,6 +3,7 @@ import { Head, router, useForm } from '@inertiajs/vue3'
 
 import { computed, ref } from 'vue'
 import axios from 'axios'
+import AppPageHeader from '@/components/AppPageHeader.vue'
 import FormFeedbackSummary from '@/components/FormFeedbackSummary.vue'
 
 const props = defineProps<{
@@ -142,46 +143,30 @@ function formatCurrency(amount: number) {
   <Head title="تعديل الراتب" />
 
   <div class="enterprise-dashboard" dir="rtl">
-    <!-- Hero Section -->
-    <div class="dashboard-hero mb-6">
-      <div class="hero-mesh" />
-      <div class="hero-content">
-        <div class="d-flex flex-column flex-md-row justify-space-between align-md-center gap-4">
-          <div class="greeting-zone">
-            <div class="d-flex align-center gap-3 mb-2">
-              <VAvatar size="48" class="glass-avatar">
-                <VImg v-if="salary.user.avatar_url" :src="salary.user.avatar_url" />
-                <span v-else class="text-h6 font-weight-bold">{{ salary.user.name.charAt(0) }}</span>
-              </VAvatar>
-              <div>
-                <h1 class="text-h4 font-weight-bold mb-0">
-                  تعديل راتب {{ salary.user.name }}
-                </h1>
-                <div class="d-flex align-center gap-2 mt-1">
-                  <span class="text-body-2 opacity-80">
-                    {{ monthOptions.find(m => m.value === salary.month)?.title }} {{ salary.year }}
-                  </span>
-                  <span v-if="salary.user.employee_code" class="text-caption opacity-60 font-family-monospace">
-                    | {{ salary.user.employee_code }}
-                  </span>
-                </div>
-              </div>
-            </div>
-          </div>
-
-          <div class="quick-access">
-            <VBtn
-              variant="flat"
-              class="glass-btn-compact"
-              @click="router.visit(`/hr/salaries/${salary.id}`)"
-            >
-              <VIcon icon="tabler-arrow-back-up" start size="16" />
-              إلغاء
-            </VBtn>
-          </div>
+    <AppPageHeader
+      :title="`تعديل راتب ${salary.user.name}`"
+      icon="tabler-cash"
+    >
+      <template #meta>
+        <div class="d-flex align-center gap-2 mt-1">
+          <span class="text-body-2">
+            {{ monthOptions.find(m => m.value === salary.month)?.title }} {{ salary.year }}
+          </span>
+          <span v-if="salary.user.employee_code" class="text-caption">
+            | {{ salary.user.employee_code }}
+          </span>
         </div>
-      </div>
-    </div>
+      </template>
+      <template #actions>
+        <VBtn
+          variant="flat"
+          @click="router.visit(`/hr/salaries/${salary.id}`)"
+        >
+          <VIcon icon="tabler-arrow-back-up" start size="16" />
+          إلغاء
+        </VBtn>
+      </template>
+    </AppPageHeader>
 
     <VForm @submit.prevent="submit">
       <FormFeedbackSummary :inertia-form="form" />
@@ -189,7 +174,7 @@ function formatCurrency(amount: number) {
       <VRow>
         <!-- Main Form Card -->
         <VCol cols="12" md="8">
-          <VCard class="glass-morph mb-6" elevation="0">
+          <VCard class="mb-6">
             <VCardItem class="pb-2">
               <VCardTitle class="text-h6 font-weight-bold d-flex align-center gap-2">
                 <VIcon icon="tabler-edit" size="20" color="primary" />
@@ -291,7 +276,7 @@ function formatCurrency(amount: number) {
           </VCard>
 
           <!-- Breakdown Section -->
-          <VCard class="glass-morph mb-6" elevation="0">
+          <VCard class="mb-6">
             <VCardItem class="pb-2">
               <div class="d-flex align-center justify-space-between w-100">
                 <VCardTitle class="text-h6 font-weight-bold d-flex align-center gap-2">
@@ -378,7 +363,7 @@ function formatCurrency(amount: number) {
           </VCard>
 
           <!-- Notes Section -->
-          <VCard class="glass-morph" elevation="0">
+          <VCard>
             <VCardItem class="pb-2">
               <VCardTitle class="text-h6 font-weight-bold d-flex align-center gap-2">
                 <VIcon icon="tabler-notes" size="20" />
@@ -417,7 +402,7 @@ function formatCurrency(amount: number) {
 
         <!-- Summary Sidebar -->
         <VCol cols="12" md="4">
-          <VCard class="glass-morph sticky-card" elevation="0">
+          <VCard class="sticky-card">
             <VCardItem class="pb-2 bg-primary-transparent">
               <VCardTitle class="text-h6 font-weight-bold d-flex align-center gap-2 text-primary">
                 <VIcon icon="tabler-calculator" size="20" />
@@ -508,55 +493,8 @@ function formatCurrency(amount: number) {
   min-height: 100vh;
 
   // Hero Section
-  .dashboard-hero {
-    position: relative;
-    padding: 32px 40px;
-    border-radius: 20px;
-    background: var(--ds-background);
-    border: 1px solid rgba(var(--v-theme-on-surface), 0.05);
-    overflow: hidden;
-    box-shadow: 0 10px 30px -10px rgba(0, 0, 0, 0.3);
-
-    .hero-mesh {
-      position: absolute;
-      top: 0;
-      left: 0;
-      width: 100%;
-      height: 100%;
-      background:
-        radial-gradient(circle at 10% 20%, rgba(var(--brand-primary-rgb), 0.15) 0%, transparent 40%),
-        radial-gradient(circle at 90% 80%, rgba(16, 185, 129, 0.1) 0%, transparent 40%);
-      opacity: 0.8;
-      pointer-events: none;
-    }
-    .hero-content { position: relative; z-index: 2; }
-
-     .glass-avatar {
-      border: 2px solid rgba(var(--v-theme-on-surface), 0.2);
-      background: rgba(var(--v-theme-on-surface), 0.1);
-    }
-
-    .glass-btn-compact {
-      background: rgba(var(--v-theme-on-surface), 0.1);
-      color: #fff;
-      border: 1px solid rgba(var(--v-theme-on-surface), 0.2);
-      backdrop-filter: blur(4px);
-      transition: all 0.2s ease;
-
-      &:hover {
-        background: rgba(var(--v-theme-on-surface), 0.2);
-        transform: translateY(-1px);
-      }
-    }
-  }
 
   // Cards & Glassmorphism
-  .glass-morph {
-    background: rgb(var(--v-theme-surface)) !important;
-    backdrop-filter: blur(12px);
-    border: 1px solid rgba(var(--v-theme-on-surface), 0.08) !important;
-    border-radius: 16px !important;
-  }
 
   .sticky-card {
     position: sticky;

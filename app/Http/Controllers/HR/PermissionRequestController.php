@@ -16,6 +16,8 @@ use Inertia\Response as InertiaResponse;
 
 class PermissionRequestController extends Controller
 {
+    use \App\Http\Controllers\Concerns\BulkApproves;
+
     /**
      * Display permission requests dashboard
      */
@@ -469,33 +471,9 @@ class PermissionRequestController extends Controller
     {
         $this->authorize('hr.permission_requests.approve');
 
-        $request->validateForm([
-            'request_ids' => 'required|array',
-            'request_ids.*' => 'exists:permission_requests,id',
-            'admin_notes' => 'nullable|string|max:500',
-        ]);
+        $request->validateForm(['admin_notes' => 'nullable|string|max:500']);
 
-        DB::beginTransaction();
-        try {
-            $requests = PermissionRequest::whereIn('id', $request->request_ids)
-                ->where('status', PermissionRequest::STATUS_PENDING)
-                ->get();
-
-            $approvedCount = 0;
-            foreach ($requests as $permissionRequest) {
-                if ($permissionRequest->approve(Auth::id(), $request->admin_notes)) {
-                    $approvedCount++;
-                }
-            }
-
-            DB::commit();
-
-            return redirect()->back()->with('success', "تمت الموافقة على {$approvedCount} طلب بنجاح");
-        } catch (\Exception $e) {
-            DB::rollBack();
-
-            return redirect()->back()->with('error', 'فشل في الموافقة الجماعية');
-        }
+        return $this->bulkApproveEach($request, PermissionRequest::class, fn (PermissionRequest $row) => $this->approve($request, $row), key: 'request_ids');
     }
 
     /**

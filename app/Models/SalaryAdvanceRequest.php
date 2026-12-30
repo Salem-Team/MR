@@ -87,6 +87,65 @@ class SalaryAdvanceRequest extends Model
             ->where('reference_type', 'salary_advance_request');
     }
 
+    public function postponements(): HasMany
+    {
+        return $this->hasMany(SalaryAdvancePostponement::class);
+    }
+
+    /** السلف التي لم يُرحَّل قسطها لهذا الشهر. */
+    public function scopeDueIn($query, int $year, int $month)
+    {
+        return $query->whereDoesntHave('postponements', fn ($q) => $q->where('year', $year)->where('month', $month));
+    }
+
+    /**
+     * جدول الأقساط المتوقع من شهر الصرف. لا توجد صفوف مخزنة: المدفوع من رواتب الأشهر والباقي من الرصيد.
+     *
+     * @return list<array{month: int, year: int, amount: float, status: string, locked: bool}>
+     */
+    public function schedule(): array
+    {
+        if (! in_array($this->status, ['approved', 'disbursed', 'repaid'], true)) {
+            return [];
+        }
+        $postponed = $this->postponements()->get()->keyBy(fn ($p) => $p->year * 12 + $p->month);
+        $salaries = Salary::where('user_id', $this->user_id)->get()->keyBy(fn ($s) => $s->year * 12 + $s->month);
+        $start = $this->disbursement_date ?? now();
+        $start = $start->year * 12 + $start->month;
+        $current = now()->year * 12 + now()->month;
+        $monthly = (float) $this->calculateMonthlyDeduction();
+        $left = $monthly > 0 ? (float) $this->remaining_balance : 0.0;
+        $last = (int) max($postponed->keys()->max(), $salaries->where('status', 'paid')->keys()->max());
+
+        $rows = [];
+        for ($i = $start; $i <= $last || $left > 0; $i++) {
+            $salary = $salaries->get($i);
+            $locked = in_array($salary?->status, ['approved', 'paid'], true);
+            $deducted = $locked
+                ? (float) collect($salary->breakdown ?? [])->whereIn('key', \App\Services\HR\PayrollCalculationService::ADVANCE_KEYS)->sum('value')
+                : 0.0;
+            $amount = 0.0;
+            if ($postponed->has($i)) {
+                $status = 'postponed';
+            } elseif ($salary?->status === 'paid') {
+                if ($deducted <= 0) {
+                    continue;
+                }
+                [$status, $amount] = ['paid', min($monthly, $deducted)];
+            } else {
+                // شهر فات بلا راتب، أو راتبه اعتُمد بلا قسط: ليس مستحقاً
+                if ($left <= 0 || ($locked && $deducted <= 0) || (! $salary && $i < $current)) {
+                    continue;
+                }
+                [$status, $amount] = ['due', round(min($monthly, $left), 2)];
+                $left = round($left - $amount, 2);
+            }
+            $rows[] = ['month' => ($i - 1) % 12 + 1, 'year' => intdiv($i - 1, 12), 'amount' => $amount, 'status' => $status, 'locked' => $locked];
+        }
+
+        return $rows;
+    }
+
     /**
      * Calculate monthly deduction if not set
      */

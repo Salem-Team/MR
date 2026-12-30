@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
 import { Head, useForm } from '@inertiajs/vue3'
+import AppPageHeader from '@/components/AppPageHeader.vue'
 import FormFeedbackSummary from '@/components/FormFeedbackSummary.vue'
 
 const props = defineProps<{
@@ -158,28 +159,23 @@ function submit() {
   <Head title="إضافة تقدير" />
   <div class="appreciation-create-page" dir="rtl">
     <VContainer fluid class="pa-4 pa-sm-6 appreciation-create-page__container">
-      <div class="d-flex flex-column flex-sm-row align-start align-sm-center justify-space-between gap-3 mb-4 mb-sm-6">
-        <div class="min-w-0">
-          <div class="d-flex align-center gap-2 mb-1">
-            <a href="/hr/appreciations" class="text-decoration-none flex-shrink-0" aria-label="العودة لقائمة التقديرات">
-              <VBtn icon variant="text" density="comfortable">
-                <VIcon icon="tabler-arrow-right" />
-              </VBtn>
-            </a>
-            <h1 class="text-h5 text-sm-h4 font-weight-bold text-truncate">
-              إضافة تقدير / حافز
-            </h1>
-          </div>
-          <p class="text-body-2 text-medium-emphasis mb-0 ps-1 ps-sm-0">
-            اختر موظفاً معتمداً، راجع ملخص أدائه من النظام، ثم سجّل التقدير.
-          </p>
-        </div>
-        <a href="/hr/appreciations" class="text-decoration-none align-self-stretch align-sm-auto">
-          <VBtn variant="tonal" color="secondary" class="text-none" block>
+      <AppPageHeader
+        title="إضافة تقدير / حافز"
+        icon="tabler-award"
+      >
+        <template #meta>
+          <p>اختر موظفاً معتمداً، راجع ملخص أدائه من النظام، ثم سجّل التقدير.</p>
+        </template>
+        <template #actions>
+          <VBtn
+            variant="tonal"
+            prepend-icon="tabler-arrow-right"
+            href="/hr/appreciations"
+          >
             العودة للقائمة
           </VBtn>
-        </a>
-      </div>
+        </template>
+      </AppPageHeader>
 
       <VForm @submit.prevent="submit">
         <FormFeedbackSummary :inertia-form="form" />

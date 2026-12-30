@@ -3,6 +3,7 @@ import { Head, router } from '@inertiajs/vue3'
 import L from 'leaflet'
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import axios from 'axios'
+import AppPageHeader from '@/components/AppPageHeader.vue'
 
 const props = defineProps<{
   liveMapScope?: 'all' | 'self'
@@ -449,14 +450,11 @@ onUnmounted(() => {
   <Head title="خريطة الحضور المباشر" />
 
   <div class="live-map-page" dir="rtl">
-    <div class="d-flex align-center justify-space-between flex-wrap gap-3 mb-4">
-      <div class="d-flex align-center gap-2">
-        <VIcon icon="tabler-map-pins" size="28" color="primary" />
-        <h1 class="text-h4 font-weight-bold">
-          خريطة الحضور المباشر
-        </h1>
-      </div>
-      <div class="d-flex flex-wrap gap-2 align-center">
+    <AppPageHeader
+      title="خريطة الحضور المباشر"
+      icon="tabler-map-pins"
+    >
+      <template #actions>
         <VChip
           v-if="!loading && !noPermission"
           color="success"
@@ -471,7 +469,6 @@ onUnmounted(() => {
           variant="tonal"
           color="primary"
           prepend-icon="tabler-focus-2"
-          class="text-none"
           @click="markEngaged(); fitToMarkers()"
         >
           عرض الكل
@@ -482,7 +479,6 @@ onUnmounted(() => {
           prepend-icon="tabler-refresh"
           :loading="refreshing"
           :disabled="loading || noPermission"
-          class="text-none"
           @click="manualRefresh"
         >
           تحديث الآن
@@ -491,13 +487,12 @@ onUnmounted(() => {
           variant="tonal"
           color="secondary"
           prepend-icon="tabler-arrow-right"
-          class="text-none"
           @click="router.visit('/hr/attendance')"
         >
           العودة للحضور
         </VBtn>
-      </div>
-    </div>
+      </template>
+    </AppPageHeader>
 
     <VAlert
       v-if="error"

@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { Head, router, useForm } from '@inertiajs/vue3'
 import { computed } from 'vue'
+import AppPageHeader from '@/components/AppPageHeader.vue'
 import FormFeedbackSummary from '@/components/FormFeedbackSummary.vue'
 
 const form = useForm({
@@ -44,11 +45,14 @@ function submit() {
 <template>
   <Head title="طلب سلف جديد" />
 
+  <AppPageHeader
+    title="طلب سلف جديد"
+    icon="tabler-report-money"
+  />
+
   <VRow>
     <VCol cols="12">
       <VCard>
-        <VCardTitle>طلب سلف جديد</VCardTitle>
-        <VDivider />
         <VCardText>
           <VForm @submit.prevent="submit">
             <FormFeedbackSummary :inertia-form="form" />

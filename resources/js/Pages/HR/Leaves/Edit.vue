@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { Head, router, useForm } from '@inertiajs/vue3'
 import { computed, ref } from 'vue'
+import AppPageHeader from '@/components/AppPageHeader.vue'
 import FormFeedbackSummary from '@/components/FormFeedbackSummary.vue'
 import { visitOptionsWithOptionalFile } from '@/composables/useVisitOptionsWithOptionalFile'
 import { safeRoute } from '@/utils/route'
@@ -15,7 +16,7 @@ const props = defineProps<{
     attachment: string | null
     is_paid: boolean
   }
-  leaveTypes: Array<{ id: number; name: string; name_ar: string | null }>
+  leaveTypes: Array<{ id: number; name: string; name_ar: string | null; requires_attachment?: boolean }>
 }>()
 
 const attachmentFiles = ref<File[]>([])
@@ -45,6 +46,10 @@ const leaveTypeItems = computed(() =>
   props.leaveTypes.map(lt => ({ title: lt.name_ar || lt.name, value: lt.id })),
 )
 
+const needsProof = computed(() =>
+  !!props.leaveTypes.find(lt => lt.id === form.leave_type_id)?.requires_attachment,
+)
+
 function submit() {
   form.post(
     safeRoute('hr.leaves.update', { leave: props.leave.id }),
@@ -62,9 +67,11 @@ function submit() {
   <VContainer fluid class="fill-height justify-center pa-0 page-content-shell leaves-form-page">
     <VRow justify="center">
       <VCol cols="12" md="10" lg="8">
-        <VCard class="pa-2 premium-form-card" elevation="0">
-          <VCardTitle class="px-6 pt-6 pb-2 d-flex align-center justify-space-between">
-            <span class="text-h5 font-weight-bold">تعديل طلب إجازة</span>
+        <AppPageHeader
+          title="تعديل طلب إجازة"
+          icon="tabler-edit"
+        >
+          <template #actions>
             <VBtn
               variant="text"
               color="secondary"
@@ -73,10 +80,10 @@ function submit() {
             >
               رجوع
             </VBtn>
-          </VCardTitle>
+          </template>
+        </AppPageHeader>
 
-          <VDivider class="mx-6 my-2" />
-
+        <VCard class="pa-2">
           <VCardText class="px-6 py-4">
             <VForm @submit.prevent="submit">
               <FormFeedbackSummary :inertia-form="form" />
@@ -127,9 +134,8 @@ function submit() {
                 <VCol cols="12">
                   <AppTextarea
                     v-model="form.reason"
-                    label="سبب الإجازة *"
-                    placeholder="يرجى توضيح سبب طلب الإجازة..."
-                    required
+                    label="سبب الإجازة"
+                    placeholder="سبب طلب الإجازة (اختياري)"
                     rows="4"
                     :error-messages="form.errors.reason"
                     auto-grow
@@ -139,8 +145,9 @@ function submit() {
                 <VCol cols="12">
                   <VFileInput
                     v-model="attachmentFiles"
-                    label="تحديث المرفق (اختياري)"
+                    :label="needsProof && !leave.attachment ? 'الإثبات المرضي (روشتة أو تقرير طبي) *' : 'تحديث المرفق (اختياري)'"
                     placeholder="قم بإرفاق ملف لاستبدال المرفق الحالي"
+                    :required="needsProof && !leave.attachment"
                     prepend-icon=""
                     prepend-inner-icon="tabler-paperclip"
                     accept=".pdf,.jpg,.jpeg,.png,.doc,.docx"
@@ -196,11 +203,6 @@ function submit() {
 <style lang="scss" scoped>
 .leaves-form-page {
   padding-block: clamp(0.5rem, 2vw, 1.25rem);
-}
-
-.premium-form-card {
-    border-radius: 16px;
-    box-shadow: 0 4px 24px -4px rgba(var(--v-theme-on-surface), 0.08) !important;
 }
 
 .border-dashed {

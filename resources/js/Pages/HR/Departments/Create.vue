@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { Head, router, useForm } from '@inertiajs/vue3'
 import { useI18n } from 'vue-i18n'
+import AppPageHeader from '@/components/AppPageHeader.vue'
 import FormFeedbackSummary from '@/components/FormFeedbackSummary.vue'
 import { useBranding } from '@/composables/useBranding'
 
@@ -27,44 +28,33 @@ function submit() {
   <Head :title="t('hr.departments.add')" />
 
   <div class="enterprise-dashboard" dir="rtl">
-    <!-- Hero Header section -->
-    <div class="dashboard-hero mb-8">
-      <div class="hero-content d-flex align-center justify-space-between flex-wrap gap-6">
-        <div class="greeting-zone">
-          <div class="d-flex align-center gap-4 mb-2">
-            <div class="brand-logo">
-              <VIcon icon="tabler-hierarchy-2" size="32" color="primary" />
-            </div>
-            <h1 class="text-h4 font-weight-bold letter-spacing-tight mb-0">
-              {{ t('hr.departments.createTitle') }}
-            </h1>
-          </div>
-          <p class="text-body-1 text-medium-emphasis opacity-80 mb-0">
-            {{ t('hr.departments.createSubtitle') }}
-          </p>
-        </div>
-
-        <div class="quick-access">
-          <VBtn
-            variant="tonal"
-            color="secondary"
-            size="large"
-            class="glass-btn-compact"
-            prepend-icon="tabler-arrow-narrow-right"
-            @click="router.visit('/hr/departments')"
-          >
-            {{ t('CancelAndBack') }}
-          </VBtn>
-        </div>
-      </div>
-    </div>
+    <AppPageHeader
+      :title="t('hr.departments.createTitle')"
+      icon="tabler-hierarchy-2"
+    >
+      <template #meta>
+        <p>
+          {{ t('hr.departments.createSubtitle') }}
+        </p>
+      </template>
+      <template #actions>
+        <VBtn
+          variant="tonal"
+          color="secondary"
+          prepend-icon="tabler-arrow-narrow-right"
+          @click="router.visit('/hr/departments')"
+        >
+          {{ t('CancelAndBack') }}
+        </VBtn>
+      </template>
+    </AppPageHeader>
 
     <VForm @submit.prevent="submit">
       <FormFeedbackSummary :inertia-form="form" />
 
       <VRow justify="center">
         <VCol cols="12" lg="8">
-          <VCard class="glass-morph py-6 px-4" elevation="4">
+          <VCard class="py-6 px-4">
             <VCardTitle class="px-6 py-4 d-flex align-center gap-2">
               <VIcon icon="tabler-settings-automation" color="primary" class="opacity-70" />
               <span class="font-weight-bold">{{ t('hr.departments.settings') }}</span>
@@ -198,57 +188,6 @@ function submit() {
   background: transparent;
   min-height: 100vh;
 
-  .dashboard-hero {
-    background: linear-gradient(135deg, rgba(var(--v-theme-primary), 0.15) 0%, rgba(var(--v-theme-surface), 0.05) 100%);
-    backdrop-filter: blur(10px);
-    border: 1px solid rgba(255, 255, 255, 0.1);
-    border-radius: 24px;
-    padding: 32px;
-    position: relative;
-    overflow: hidden;
-
-    &::before {
-      content: '';
-      position: absolute;
-      top: -50%;
-      right: -10%;
-      width: min(400px, 90vmin);
-      height: min(400px, 90vmin);
-      max-width: 100%;
-      background: radial-gradient(circle, rgba(var(--v-theme-primary), 0.1) 0%, transparent 70%);
-      pointer-events: none;
-    }
-  }
-
-  .brand-logo {
-    width: 64px;
-    min-width: 48px;
-    height: 64px;
-    background: rgb(var(--v-theme-surface));
-    border-radius: 16px;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    box-shadow: 0 8px 16px rgba(0, 0, 0, 0.1);
-  }
-
-  .glass-morph {
-    background: rgba(var(--v-theme-surface), 0.8) !important;
-    backdrop-filter: blur(12px) !important;
-    border: 1px solid rgba(255, 255, 255, 0.08) !important;
-    border-radius: 24px !important;
-  }
-
-  .letter-spacing-tight {
-    letter-spacing: -0.025em;
-  }
-
-  .glass-btn-compact {
-    backdrop-filter: blur(4px);
-    border: 1px solid rgba(255, 255, 255, 0.1);
-    background: rgba(255, 255, 255, 0.05);
-  }
-
   .bg-surface-variant-opacity {
     background: rgba(var(--v-theme-on-surface), 0.04);
   }
@@ -266,7 +205,6 @@ function submit() {
 @media (max-width: 960px) {
   .enterprise-dashboard {
     padding: 16px;
-    .dashboard-hero { padding: 24px; }
   }
 }
 </style>

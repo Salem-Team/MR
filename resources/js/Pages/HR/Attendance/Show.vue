@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { Head, router } from '@inertiajs/vue3'
 import { computed } from 'vue'
+import AppPageHeader from '@/components/AppPageHeader.vue'
 import { formatDate, formatMinutesToHoursMinutes, formatTimeOnlyWithSeconds } from '@/utils/date'
 import DsEmptyState from '@/components/ds/DsEmptyState.vue'
 
@@ -106,52 +107,38 @@ const earlyLeaveRemainingLabel = computed(() => {
   <Head :title="`سجل حضور - ${attendance.user?.name || ''}`" />
 
   <div class="attendance-show attendance-show--rtl" dir="rtl">
-    <!-- Hero header -->
-    <div class="attendance-show__hero">
-      <div class="attendance-show__hero-inner">
-        <div class="attendance-show__hero-left">
-          <div
-            class="attendance-show__avatar"
-            :class="`attendance-show__avatar--${getStatusColor(attendance.status)}`"
-          >
-            <VIcon icon="tabler-calendar-check" size="32" />
-          </div>
-          <div class="attendance-show__hero-text">
-            <h1 class="attendance-show__title">
-              {{ attendance.user?.name || '—' }}
-            </h1>
-            <p class="attendance-show__subtitle">
-              <VIcon icon="tabler-calendar" size="18" class="me-1" />
-              {{ formatDate(attendance.date) }}
-            </p>
-            <div v-if="attendance.user?.employee_code" class="attendance-show__code text-body-2 text-medium-emphasis">
-              كود الموظف: {{ attendance.user.employee_code }}
-            </div>
-          </div>
-        </div>
-        <div class="attendance-show__hero-actions">
-          <VBtn
-            v-if="canModify !== false && canManage !== false"
-            color="primary"
-            variant="flat"
-            prepend-icon="tabler-edit"
-            size="large"
-            class="attendance-show__btn-edit"
-            @click="router.visit(`/hr/attendance/${attendance.id}/edit`)"
-          >
-            تعديل
-          </VBtn>
-          <VBtn
-            variant="tonal"
-            prepend-icon="tabler-arrow-right"
-            size="large"
-            @click="router.visit('/hr/attendance')"
-          >
-            رجوع
-          </VBtn>
-        </div>
-      </div>
-    </div>
+    <AppPageHeader
+      :title="attendance.user?.name || '—'"
+      icon="tabler-calendar-check"
+    >
+      <template #meta>
+        <p>
+          <VIcon icon="tabler-calendar" size="18" class="me-1" />
+          {{ formatDate(attendance.date) }}
+        </p>
+        <p v-if="attendance.user?.employee_code">
+          كود الموظف: {{ attendance.user.employee_code }}
+        </p>
+      </template>
+      <template #actions>
+        <VBtn
+          v-if="canModify !== false && canManage !== false"
+          color="primary"
+          variant="flat"
+          prepend-icon="tabler-edit"
+          @click="router.visit(`/hr/attendance/${attendance.id}/edit`)"
+        >
+          تعديل
+        </VBtn>
+        <VBtn
+          variant="tonal"
+          prepend-icon="tabler-arrow-right"
+          @click="router.visit('/hr/attendance')"
+        >
+          رجوع
+        </VBtn>
+      </template>
+    </AppPageHeader>
 
     <!-- KPI strip: responsive grid -->
     <div class="attendance-show__kpi-strip">
@@ -374,119 +361,32 @@ const earlyLeaveRemainingLabel = computed(() => {
 }
 
 /* Hero */
-.attendance-show__hero {
-  background: linear-gradient(135deg, rgb(var(--v-theme-primary)) 0%, rgba(var(--v-theme-primary), 0.85) 100%);
-  color: rgb(var(--v-theme-on-primary));
-  border-radius: 16px;
-  padding: 1.5rem 1.25rem;
-  margin-bottom: 1.5rem;
-  box-shadow: 0 4px 20px rgba(0, 0, 0, 0.08);
+
+@media (min-width: 600px) {
+}
+
+@media (min-width: 960px) {
+}
+
+@media (min-width: 960px) {
 }
 
 @media (min-width: 600px) {
-  .attendance-show__hero { padding: 1.75rem 1.5rem; }
-}
-
-@media (min-width: 960px) {
-  .attendance-show__hero { padding: 2rem 2rem; margin-bottom: 1.75rem; }
-}
-
-.attendance-show__hero-inner {
-  display: flex;
-  flex-direction: column;
-  gap: 1.25rem;
-  align-items: flex-start;
-}
-
-@media (min-width: 960px) {
-  .attendance-show__hero-inner {
-    flex-direction: row;
-    align-items: center;
-    justify-content: space-between;
-  }
-}
-
-.attendance-show__hero-left {
-  display: flex;
-  align-items: center;
-  gap: 1rem;
 }
 
 @media (min-width: 600px) {
-  .attendance-show__hero-left { gap: 1.25rem; }
-}
-
-.attendance-show__avatar {
-  width: 56px;
-  height: 56px;
-  border-radius: 14px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  flex-shrink: 0;
-  background: rgba(255, 255, 255, 0.2);
 }
 
 @media (min-width: 600px) {
-  .attendance-show__avatar { width: 64px; height: 64px; border-radius: 16px; }
-}
-
-.attendance-show__avatar--success { background: rgba(76, 175, 80, 0.3); }
-.attendance-show__avatar--error { background: rgba(244, 67, 54, 0.3); }
-.attendance-show__avatar--warning { background: rgba(255, 152, 0, 0.3); }
-.attendance-show__avatar--info { background: rgba(33, 150, 243, 0.3); }
-.attendance-show__avatar--secondary { background: rgba(158, 158, 158, 0.3); }
-
-.attendance-show__title {
-  font-size: 1.35rem;
-  font-weight: 700;
-  margin: 0 0 0.25rem 0;
-  line-height: 1.3;
-}
-
-@media (min-width: 600px) {
-  .attendance-show__title { font-size: 1.5rem; }
 }
 
 @media (min-width: 960px) {
-  .attendance-show__title { font-size: 1.75rem; }
-}
-
-.attendance-show__subtitle {
-  font-size: 0.95rem;
-  opacity: 0.95;
-  margin: 0;
-  display: flex;
-  align-items: center;
-}
-
-.attendance-show__code {
-  margin-top: 0.35rem;
-  opacity: 0.85;
-}
-
-.attendance-show__hero-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.75rem;
-  width: 100%;
 }
 
 @media (min-width: 960px) {
-  .attendance-show__hero-actions { width: auto; }
-}
-
-.attendance-show__hero-actions .v-btn {
-  flex: 1;
-  min-width: 120px;
 }
 
 @media (min-width: 960px) {
-  .attendance-show__hero-actions .v-btn { flex: none; }
-}
-
-.attendance-show__hero-actions .v-btn:deep(.v-btn__content) {
-  color: inherit;
 }
 
 /* KPI strip */

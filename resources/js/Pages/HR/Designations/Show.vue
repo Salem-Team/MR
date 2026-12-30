@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { Head, Link, router } from '@inertiajs/vue3'
 import { useI18n } from 'vue-i18n'
+import AppPageHeader from '@/components/AppPageHeader.vue'
 import { formatDate } from '@/utils/date'
 
 const props = defineProps<{
@@ -63,72 +64,57 @@ const levelIndex = (level: string) => props.levelOrder?.indexOf(level) ?? -1
   <Head :title="designation.name_ar || designation.name" />
 
   <div class="enterprise-dashboard" dir="rtl">
-    <!-- Profile Hero Header -->
-    <div class="dashboard-hero mb-8">
-      <div class="hero-content d-flex align-center justify-space-between flex-wrap gap-6">
-        <div class="d-flex align-center gap-6">
-          <div class="brand-logo profile-avatar">
-            <VAvatar size="80" color="primary" variant="tonal" class="elevation-4">
-              <VIcon icon="tabler-briefcase" size="40" />
-            </VAvatar>
+    <AppPageHeader
+      :title="designation.name_ar || designation.name"
+      icon="tabler-briefcase"
+    >
+      <template #title-append>
+        <VChip
+          :color="designation.is_active ? 'success' : 'error'"
+          size="small"
+          variant="tonal"
+          class="px-4 font-weight-medium"
+        >
+          {{ designation.is_active ? t('hr.employees.status.active') : t('hr.employees.status.inactive') }}
+        </VChip>
+      </template>
+      <template #meta>
+        <div class="d-flex align-center gap-4 flex-wrap mt-1">
+          <div class="d-flex align-center gap-2">
+            <VIcon icon="tabler-align-justify" size="18" />
+            <span class="text-h6 font-weight-medium">{{ getLevelLabel(designation.level) }}</span>
           </div>
-          <div class="greeting-zone">
-            <div class="d-flex align-center gap-3 mb-1">
-              <h1 class="text-h3 font-weight-bold letter-spacing-tight mb-0">
-                {{ designation.name_ar || designation.name }}
-              </h1>
-              <VChip
-                :color="designation.is_active ? 'success' : 'error'"
-                size="small"
-                variant="tonal"
-                class="px-4 font-weight-medium"
-              >
-                {{ designation.is_active ? t('hr.employees.status.active') : t('hr.employees.status.inactive') }}
-              </VChip>
-            </div>
-            <div class="d-flex align-center gap-4 flex-wrap">
-              <div class="d-flex align-center gap-2 opacity-80">
-                <VIcon icon="tabler-align-justify" size="18" color="primary" />
-                <span class="text-h6 font-weight-medium">{{ getLevelLabel(designation.level) }}</span>
-              </div>
-              <div class="d-flex align-center gap-4">
-                <div class="d-flex align-center gap-2 opacity-80">
-                  <VIcon icon="tabler-users" size="18" color="secondary" />
-                  <span class="text-body-1">{{ designation.employees_count ?? 0 }} {{ t('hr.employees.currentEmployee') }}</span>
-                </div>
-              </div>
+          <div class="d-flex align-center gap-4">
+            <div class="d-flex align-center gap-2">
+              <VIcon icon="tabler-users" size="18" />
+              <span class="text-body-1">{{ designation.employees_count ?? 0 }} {{ t('hr.employees.currentEmployee') }}</span>
             </div>
           </div>
         </div>
-
-        <div class="quick-access d-flex gap-3">
-          <VBtn
-            variant="tonal"
-            color="secondary"
-            size="large"
-            class="glass-btn-compact"
-            prepend-icon="tabler-arrow-narrow-right"
-            @click="router.visit('/hr/designations')"
-          >
-            {{ t('Back') }}
-          </VBtn>
-          <VBtn
-            color="primary"
-            prepend-icon="tabler-edit"
-            size="large"
-            class="elevation-8"
-            @click="router.visit(`/hr/designations/${designation.id}/edit`)"
-          >
-            {{ t('hr.designations.editTitle') }}
-          </VBtn>
-        </div>
-      </div>
-    </div>
+      </template>
+      <template #actions>
+        <VBtn
+          variant="tonal"
+          color="secondary"
+          prepend-icon="tabler-arrow-narrow-right"
+          @click="router.visit('/hr/designations')"
+        >
+          {{ t('Back') }}
+        </VBtn>
+        <VBtn
+          color="primary"
+          prepend-icon="tabler-edit"
+          @click="router.visit(`/hr/designations/${designation.id}/edit`)"
+        >
+          {{ t('hr.designations.editTitle') }}
+        </VBtn>
+      </template>
+    </AppPageHeader>
 
     <VRow>
       <VCol cols="12" md="8">
         <!-- Hierarchy & Details Card -->
-        <VCard class="glass-morph mb-6 overflow-hidden" elevation="4">
+        <VCard class="mb-6 overflow-hidden">
           <VCardTitle class="px-6 py-4 d-flex align-center gap-2">
             <VIcon icon="tabler-binary-tree" color="primary" class="opacity-70" />
             <span class="font-weight-bold">{{ t('hr.designations.jobGradeHierarchy') }}</span>
@@ -201,7 +187,7 @@ const levelIndex = (level: string) => props.levelOrder?.indexOf(level) ?? -1
         </VCard>
 
         <!-- Sub-Designations Card -->
-        <VCard class="glass-morph mb-6 overflow-hidden" elevation="4">
+        <VCard class="mb-6 overflow-hidden">
           <VCardTitle class="px-6 py-4 d-flex align-center gap-2">
             <VIcon icon="tabler-topology-complex" color="secondary" class="opacity-70" />
             <span class="font-weight-bold">{{ t('hr.designations.subDesignations') }}</span>
@@ -253,7 +239,7 @@ const levelIndex = (level: string) => props.levelOrder?.indexOf(level) ?? -1
 
       <VCol cols="12" md="4">
         <!-- Sidebar Stats -->
-        <VCard class="glass-morph sticky-top" elevation="4">
+        <VCard class="sticky-top">
           <VCardTitle class="px-6 py-4 d-flex align-center gap-2">
             <VIcon icon="tabler-chart-dots" color="info" class="opacity-70" />
             <span class="font-weight-bold">{{ t('Overview') }}</span>
@@ -285,7 +271,7 @@ const levelIndex = (level: string) => props.levelOrder?.indexOf(level) ?? -1
                 <span class="text-caption text-uppercase font-weight-bold text-medium-emphasis opacity-60 d-block mb-1">{{ t('hr.designations.designationId') }}</span>
                 <div class="d-flex align-center gap-3">
                   <VIcon icon="tabler-hash" size="18" color="medium-emphasis" />
-                  <span class="text-body-1 font-weight-medium text-family-monospace">DES-{{ designation.id.toString().padStart(4, '0') }}</span>
+                  <span class="text-body-1 font-weight-medium">DES-{{ designation.id.toString().padStart(4, '0') }}</span>
                 </div>
               </div>
 
@@ -306,48 +292,9 @@ const levelIndex = (level: string) => props.levelOrder?.indexOf(level) ?? -1
   background: transparent;
   min-height: 100vh;
 
-  .dashboard-hero {
-    background: linear-gradient(135deg, rgba(var(--v-theme-primary), 0.15) 0%, rgba(var(--v-theme-surface), 0.05) 100%);
-    backdrop-filter: blur(10px);
-    border: 1px solid rgba(255, 255, 255, 0.1);
-    border-radius: 24px;
-    padding: 32px;
-    position: relative;
-    overflow: hidden;
-
-    &::before {
-      content: '';
-      position: absolute;
-      top: -50%;
-      right: -10%;
-      width: min(400px, 90vmin);
-      height: min(400px, 90vmin);
-      max-width: 100%;
-      background: radial-gradient(circle, rgba(var(--v-theme-primary), 0.1) 0%, transparent 70%);
-      pointer-events: none;
-    }
-  }
-
-  .glass-morph {
-    background: rgba(var(--v-theme-surface), 0.8) !important;
-    backdrop-filter: blur(12px) !important;
-    border: 1px solid rgba(255, 255, 255, 0.08) !important;
-    border-radius: 20px !important;
-  }
-
   .sticky-top {
     position: sticky;
     top: 24px;
-  }
-
-  .letter-spacing-tight {
-    letter-spacing: -0.025em;
-  }
-
-  .glass-btn-compact {
-    backdrop-filter: blur(4px);
-    border: 1px solid rgba(255, 255, 255, 0.1);
-    background: rgba(255, 255, 255, 0.05);
   }
 
   .bg-surface-variant-opacity {
@@ -385,7 +332,6 @@ const levelIndex = (level: string) => props.levelOrder?.indexOf(level) ?? -1
 @media (max-width: 960px) {
   .enterprise-dashboard {
     padding: 16px;
-    .dashboard-hero { padding: 24px; }
     .sticky-top { position: static; }
   }
 }

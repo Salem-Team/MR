@@ -18,7 +18,15 @@ class PayrollSchemaController extends Controller
     public function index(): InertiaResponse
     {
         $this->authorize('hr.salaries.view_all');
-        $schemas = PayrollSchema::query()
+
+        return Inertia::render('HR/PayrollSchema/Index', [
+            'schemas' => $this->schemas(),
+        ]);
+    }
+
+    public function schemas(): \Illuminate\Support\Collection
+    {
+        return PayrollSchema::query()
             ->orderByDesc('is_default')
             ->orderBy('name_ar')
             ->orderBy('name')
@@ -39,10 +47,6 @@ class PayrollSchemaController extends Controller
                 'incentive_items' => $s->incentive_items ?? [],
                 'users_count' => User::where('payroll_schema_id', $s->id)->count(),
             ]);
-
-        return Inertia::render('HR/PayrollSchema/Index', [
-            'schemas' => $schemas,
-        ]);
     }
 
     /**

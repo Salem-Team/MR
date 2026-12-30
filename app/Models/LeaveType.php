@@ -19,6 +19,7 @@ class LeaveType extends Model
         'max_days_per_year',
         'is_paid',
         'requires_approval',
+        'requires_attachment',
         'is_carry_forward',
         'color',
         'is_active',
@@ -28,6 +29,7 @@ class LeaveType extends Model
         'max_days_per_year' => 'integer',
         'is_paid' => 'boolean',
         'requires_approval' => 'boolean',
+        'requires_attachment' => 'boolean',
         'is_carry_forward' => 'boolean',
         'is_active' => 'boolean',
     ];
