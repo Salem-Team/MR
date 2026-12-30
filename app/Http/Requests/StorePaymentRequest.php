@@ -21,6 +21,7 @@ class StorePaymentRequest extends BaseFormRequest
     {
         return [
             'is_advance' => ['sometimes', 'boolean'],
+            'account_id' => ['nullable', \App\Models\Finance\ChartOfAccount::existsActiveInFinanceContextRule()],
             'cost_center_id' => ['nullable', \App\Models\Finance\CostCenter::existsRule()],
             'invoice_id' => ['nullable', \App\Models\Finance\Invoice::existsInFinanceContextRule()],
             'client_id' => ['nullable', \App\Models\Client::existsInFinanceContextRule()],
@@ -42,7 +43,7 @@ class StorePaymentRequest extends BaseFormRequest
         ];
     }
 
-    /** عميل عليه فواتير غير مسددة: الدفعة بلا فاتورة تُحسب إيراداً مرتين. */
+    /** عميل عليه فواتير غير مسددة: الدفعة بلا فاتورة تُحسب إيراداً مرتين. الدفعة المقدمة التزام، وما حُدد حسابه المقابل قرار المحاسب: لا يُمنعان. */
     public function after(): array
     {
         return [function (\Illuminate\Validation\Validator $validator) {
@@ -51,10 +52,10 @@ class StorePaymentRequest extends BaseFormRequest
                 $validator->errors()->add('invoice_id', 'الفاتورة المختارة تخص عميلاً آخر.');
             }
 
-            if (! $this->input('invoice_id') && $this->input('client_id')
+            if (! $this->input('invoice_id') && $this->input('client_id') && ! $this->boolean('is_advance') && ! $this->input('account_id')
                 && in_array($this->input('status'), ['pending', 'processing', 'completed'], true)
                 && \App\Models\Finance\Invoice::where('client_id', $this->input('client_id'))->whereIn('status', ['sent', 'partially_paid', 'overdue'])->exists()) {
-                $validator->errors()->add('invoice_id', 'على هذا العميل فواتير غير مسددة، اختر الفاتورة التي تخصها الدفعة.');
+                $validator->errors()->add('invoice_id', 'على هذا العميل فواتير غير مسددة، اختر الفاتورة التي تخصها الدفعة، أو علّمها «دفعة مقدمة»، أو حدد الحساب المقابل.');
             }
         }];
     }

@@ -1418,6 +1418,8 @@ Route::middleware(['auth:web', 'ensure.user.active'])->group(function () {
             Route::resource('fiscal-periods', App\Http\Controllers\Finance\FiscalPeriodController::class)->middleware('can:finance.fiscal_periods.view');
             Route::post('fiscal-periods/{fiscalPeriod}/close', [App\Http\Controllers\Finance\FiscalPeriodController::class, 'close'])->name('fiscal-periods.close')->middleware('can:finance.fiscal_periods.close');
             Route::post('fiscal-periods/{fiscalPeriod}/reopen', [App\Http\Controllers\Finance\FiscalPeriodController::class, 'reopen'])->name('fiscal-periods.reopen')->middleware('can:finance.fiscal_periods.post_closed');
+            Route::post('fiscal-years/{year}/close', [App\Http\Controllers\Finance\FiscalPeriodController::class, 'closeYear'])->name('fiscal-years.close')->middleware('can:finance.fiscal_periods.close')->whereNumber('year');
+            Route::post('fiscal-years/{year}/undo-close', [App\Http\Controllers\Finance\FiscalPeriodController::class, 'undoYearClose'])->name('fiscal-years.undo-close')->middleware('can:finance.fiscal_periods.post_closed')->whereNumber('year');
 
             Route::resource('reconciliations', App\Http\Controllers\Finance\ReconciliationController::class)->middleware('can:finance.reconciliations.view');
             Route::post('reconciliations/{reconciliation}/reconcile', [App\Http\Controllers\Finance\ReconciliationController::class, 'reconcile'])->name('reconciliations.reconcile')->middleware('can:finance.reconciliations.create');

@@ -86,14 +86,14 @@ class JournalEntryLine extends Model
         return $this->credit_amount > 0;
     }
 
-    /** سياسة مركز التكلفة للحساب. قيود العكس تنسخ الأصل كما هو فلا تُفحص. */
+    /** سياسة مركز التكلفة للحساب. قيود العكس والإقفال تتبع الأرصدة كما هي فلا تُفحص. */
     private function assertCostCenterPolicy(): void
     {
         if ($this->exists && ! $this->isDirty(['account_id', 'cost_center_id'])) {
             return;
         }
         $account = ChartOfAccount::find($this->account_id);
-        if (! $account || $this->journalEntry?->reference_type === 'journal_entry_reversal') {
+        if (! $account || $this->journalEntry?->reference_type === 'journal_entry_reversal' || $this->journalEntry?->entry_type === 'Closing') {
             return;
         }
         $error = match (true) {

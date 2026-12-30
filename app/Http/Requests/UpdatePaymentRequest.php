@@ -21,6 +21,7 @@ class UpdatePaymentRequest extends BaseFormRequest
     {
         return [
             'is_advance' => ['sometimes', 'boolean'],
+            'account_id' => ['nullable', \App\Models\Finance\ChartOfAccount::existsActiveInFinanceContextRule()],
             'cost_center_id' => ['nullable', \App\Models\Finance\CostCenter::existsRule()],
             'invoice_id' => ['nullable', \App\Models\Finance\Invoice::existsInFinanceContextRule()],
             'client_id' => ['nullable', \App\Models\Client::existsInFinanceContextRule()],

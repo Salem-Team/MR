@@ -5,6 +5,7 @@ import { computed, ref, watch } from 'vue'
 import { Head, Link, router } from '@inertiajs/vue3'
 import { useI18n } from 'vue-i18n'
 import { formatDate } from '@/utils/date'
+import { money as formatCurrency } from '@/components/finance/overviewFormat'
 import { useCrudCan } from '@/composables/useCrudCan'
 import { useDialog } from '@/composables/useDialog'
 
@@ -23,7 +24,18 @@ const props = defineProps<{
     sort?: string
     direction?: string
   }
-  can?: { create?: boolean; edit?: boolean; delete?: boolean }
+  can?: { create?: boolean; edit?: boolean; delete?: boolean; close?: boolean; undo_close?: boolean }
+  years: Array<{
+    fiscal_year: number
+    start_date: string
+    end_date: string
+    revenue: number
+    expenses: number
+    net_income: number
+    closing_entry: { id: number; entry_number: string } | null
+    can_close: boolean
+    can_undo: boolean
+  }>
 }>()
 const { t } = useI18n()
 const { canCreate, canEdit, canDelete } = useCrudCan(
@@ -34,7 +46,7 @@ const { canCreate, canEdit, canDelete } = useCrudCan(
   },
   () => (props as { can?: { create?: boolean; edit?: boolean; delete?: boolean } }).can,
 )
-const { showConfirmDelete } = useDialog()
+const { showConfirm, showConfirmDelete } = useDialog()
 
 const layoutBp = useBreakpoints({ nav: 920 })
 const showMobileCards = layoutBp.smaller('nav')
@@ -151,6 +163,28 @@ async function deletePeriod(periodId: number) {
       preserveScroll: true,
     })
   }
+}
+
+async function closeYear(year: { fiscal_year: number; net_income: number }) {
+  const ok = await showConfirm({
+    title: `إقفال السنة المالية ${year.fiscal_year}`,
+    message: `سيُرحَّل صافي النتيجة (${formatCurrency(year.net_income)}) إلى الأرباح المرحلة، وتُغلق كل فترات السنة على الجميع. هل أنت متأكد؟`,
+    confirmText: 'إقفال السنة',
+    variant: 'warning',
+  })
+  if (ok)
+    router.post(`/finance/fiscal-years/${year.fiscal_year}/close`, {}, { preserveScroll: true })
+}
+
+async function undoYearClose(year: number) {
+  const ok = await showConfirm({
+    title: `إلغاء إقفال السنة المالية ${year}`,
+    message: 'سيُعكس قيد الإقفال بنفس تاريخه. الفترات تبقى مغلقة حتى تعيد فتح ما تحتاجه منها. هل أنت متأكد؟',
+    confirmText: 'إلغاء الإقفال',
+    variant: 'warning',
+  })
+  if (ok)
+    router.post(`/finance/fiscal-years/${year}/undo-close`, {}, { preserveScroll: true })
 }
 
 const hasFiscalPeriodsFilters = computed(() =>
@@ -327,6 +361,94 @@ const filterChips = computed(() => [
               </VAvatar>
             </div>
           </VCardText>
+        </VCard>
+      </VCol>
+
+      <VCol
+        v-if="years.length"
+        cols="12"
+      >
+        <VCard>
+          <VCardTitle>الحسابات الختامية</VCardTitle>
+          <VCardSubtitle>نتيجة كل سنة مالية وإقفالها في الأرباح المرحلة</VCardSubtitle>
+          <VTable class="mt-2">
+            <thead>
+              <tr>
+                <th>السنة المالية</th>
+                <th>الإيرادات</th>
+                <th>المصروفات</th>
+                <th>صافي النتيجة</th>
+                <th>الإجراءات</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr
+                v-for="year in years"
+                :key="year.fiscal_year"
+              >
+                <td>
+                  <div class="d-flex align-center gap-2 font-weight-medium">
+                    {{ year.fiscal_year }}
+                    <VChip
+                      :color="year.closing_entry ? 'error' : 'success'"
+                      size="x-small"
+                      label
+                    >
+                      {{ year.closing_entry ? 'مقفلة' : 'غير مقفلة' }}
+                    </VChip>
+                  </div>
+                  <div class="text-caption text-medium-emphasis text-no-wrap">
+                    {{ formatDate(year.start_date) }} – {{ formatDate(year.end_date) }}
+                  </div>
+                </td>
+                <td class="text-no-wrap">
+                  {{ formatCurrency(year.revenue) }}
+                </td>
+                <td class="text-no-wrap">
+                  {{ formatCurrency(year.expenses) }}
+                </td>
+                <td
+                  class="text-no-wrap font-weight-medium"
+                  :class="year.net_income < 0 ? 'text-error' : 'text-success'"
+                >
+                  {{ formatCurrency(year.net_income) }}
+                </td>
+                <td>
+                  <div class="d-flex flex-wrap gap-2 py-2">
+                    <VBtn
+                      v-if="year.can_close"
+                      size="small"
+                      color="error"
+                      variant="tonal"
+                      prepend-icon="tabler-lock"
+                      @click="closeYear(year)"
+                    >
+                      إقفال السنة
+                    </VBtn>
+                    <VBtn
+                      v-if="year.closing_entry"
+                      size="small"
+                      variant="tonal"
+                      prepend-icon="tabler-file-text"
+                      @click="router.visit(`/finance/journal-entries/${year.closing_entry.id}`)"
+                    >
+                      قيد الإقفال
+                    </VBtn>
+                    <VBtn
+                      v-if="year.can_undo && can?.undo_close"
+                      size="small"
+                      color="warning"
+                      variant="tonal"
+                      prepend-icon="tabler-lock-open"
+                      @click="undoYearClose(year.fiscal_year)"
+                    >
+                      إلغاء الإقفال
+                    </VBtn>
+                  </div>
+                </td>
+              </tr>
+            </tbody>
+          </VTable>
         </VCard>
       </VCol>
 

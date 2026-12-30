@@ -11,7 +11,7 @@ class DenyMoneyBlindFinance
 {
     private const ROUTE_PATTERN = ['finance.estimates.*', 'finance.invoices.*', 'finance.payments.*', 'finance.client-files.*', 'finance.government-invoices.*', 'work.contracts.*', 'finance.reports.client-statement',
         'finance.client-claims.*', 'finance.subcontractor-claims.*', 'finance.progress-claims.*', 'finance.suppliers.*', 'finance.supplier-invoices.*', 'finance.liabilities.*',
-        'finance.treasury.*', 'finance.cheques.*', 'finance.facilities.*', 'finance.guarantees.*', 'finance.letters-of-credit.*', 'finance.bank-instruments.*'];
+        'finance.treasury.*', 'finance.cheques.*', 'finance.facilities.*', 'finance.guarantees.*', 'finance.letters-of-credit.*', 'finance.bank-instruments.*', 'finance.fiscal-years.*'];
 
     public function handle(Request $request, Closure $next): Response
     {

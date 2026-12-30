@@ -8,11 +8,12 @@ use App\Models\Supplier;
 use App\Models\SupplyOrder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\SoftDeletes;
 
 /** فاتورة مورد: ذمة دائنة بتاريخ استحقاق. المرتبطة بأمر توريد مستلَم يُرحَّل منها الفرق فقط. */
 class SupplierInvoice extends Model
 {
-    use BelongsToTenant;
+    use BelongsToTenant, SoftDeletes;
 
     protected $fillable = ['tenant_id', 'supplier_id', 'invoice_number', 'invoice_date', 'due_date', 'supply_order_id', 'project_id', 'account_id', 'subtotal', 'tax_amount', 'notes', 'created_by'];
 

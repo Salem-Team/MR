@@ -377,6 +377,13 @@ class JournalEntryService
             $creditAccount = app(FinanceDocumentService::class)->systemAccount('client_advances', $tid);
         }
 
+        if ($payment->account_id) {
+            $creditAccount = $payment->account;
+            if ((int) $payment->account_id === (int) $cashAccountId) {
+                throw ValidationException::withMessages(['account_id' => 'الحساب المقابل هو نفسه حساب الاستلام']);
+            }
+        }
+
         if (! $creditAccount) {
             throw new \Exception('يجب إعداد حسابي الذمم المدينة (1200) والإيرادات (4100) في دليل الحسابات');
         }

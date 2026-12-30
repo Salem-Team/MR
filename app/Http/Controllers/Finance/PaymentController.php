@@ -116,6 +116,14 @@ class PaymentController extends Controller
         ]);
     }
 
+    /** حسابات تصلح مقابلاً للتحصيل: كل الدليل النشط عدا البنوك والخزائن. */
+    private function counterAccounts(): \Illuminate\Support\Collection
+    {
+        return \App\Models\Finance\ChartOfAccount::query()->forFinanceContext()->active()
+            ->whereNotIn('id', \App\Models\Finance\BankAccount::whereNotNull('account_id')->select('account_id'))
+            ->orderBy('account_code')->get(['id', 'account_code', 'account_name']);
+    }
+
     public function create(): InertiaResponse
     {
         $this->authorize('finance.payments.create');
@@ -141,6 +149,7 @@ class PaymentController extends Controller
             'collectableCustodies' => \App\Models\Custody::collectableOptions(),
             'idempotencyKey' => (string) Str::uuid(),
             'costCenters' => \App\Models\Finance\CostCenter::options(),
+            'accounts' => $this->counterAccounts(),
         ]);
     }
 
@@ -265,6 +274,7 @@ class PaymentController extends Controller
                 'reference_number' => $payment->reference_number,
                 'transaction_id' => $payment->transaction_id,
                 'is_advance' => $payment->is_advance,
+                'account_name' => $payment->account ? $payment->account->account_code.' - '.$payment->account->account_name : null,
                 'cost_center_id' => $payment->cost_center_id,
                 'description' => $payment->description,
                 'notes' => $payment->notes,
@@ -301,6 +311,7 @@ class PaymentController extends Controller
                 'reference_number' => $payment->reference_number,
                 'transaction_id' => $payment->transaction_id,
                 'is_advance' => $payment->is_advance,
+                'account_id' => $payment->account_id,
                 'cost_center_id' => $payment->cost_center_id,
                 'bank_account_id' => $payment->bank_account_id,
                 'description' => $payment->description,
@@ -313,6 +324,7 @@ class PaymentController extends Controller
                 ->orderBy('account_name')->get(),
             'collectableCustodies' => \App\Models\Custody::collectableOptions(),
             'costCenters' => \App\Models\Finance\CostCenter::options([$payment->cost_center_id]),
+            'accounts' => $this->counterAccounts(),
         ]);
     }
 

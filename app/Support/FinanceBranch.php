@@ -34,6 +34,7 @@ class FinanceBranch
         'supplier_payment' => \App\Models\SupplierPayment::class,
         'supplier_invoice' => \App\Models\Finance\SupplierInvoice::class,
         'progress_claim' => \App\Models\Finance\ProgressClaim::class,
+        'progress_claim_retention' => \App\Models\Finance\ProgressClaim::class,
         'liability' => \App\Models\Finance\Liability::class,
         'liability_payment' => \App\Models\Finance\LiabilityPayment::class,
         'cheque' => \App\Models\Finance\Cheque::class,

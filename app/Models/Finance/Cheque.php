@@ -7,11 +7,12 @@ use App\Models\Concerns\BelongsToTenant;
 use App\Models\Supplier;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\SoftDeletes;
 
 /** شيك وارد أو صادر. لا يُرحَّل ولا يغيّر ذمة إلا عند تحصيله/صرفه، والارتداد بعدها يعكس القيد. */
 class Cheque extends Model
 {
-    use BelongsToTenant;
+    use BelongsToTenant, SoftDeletes;
 
     public const DIRECTIONS = ['incoming' => 'وارد', 'outgoing' => 'صادر'];
 

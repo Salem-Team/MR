@@ -32,11 +32,11 @@ watch(
   { immediate: true },
 )
 
-// أخطاء العمليات (errors.error) في صفحات المخزون والفواتير والمستخلصات والخزينة فقط؛ باقي الوحدات تعرضها بنفسها.
+// أخطاء العمليات (errors.error) في صفحات المخزون والمالية وسلة المحذوفات فقط؛ باقي الوحدات تعرضها بنفسها.
 watch(() => page.props.errors, (errors) => {
   const { error, ledger } = (errors ?? {}) as { error?: string; ledger?: string }
   // ledger: فشل القيد المحاسبي، يظهر في أي صفحة
-  const val = ledger || (/^((Inventory|Warehouses|Assets|Finance\/(Invoices|ProgressClaims|Suppliers|Liabilities|Treasury|Cheques|BankInstruments))\/|Finance\/(Expenses|CostCenters)\/(Index|Show))/.test(page.component) ? error : undefined)
+  const val = ledger || (/^((Inventory|Warehouses|Assets|Finance\/(Invoices|ProgressClaims|Suppliers|Liabilities|Treasury|Cheques|BankInstruments))\/|Finance\/(Expenses|CostCenters|FiscalPeriods|Payments)\/(Index|Show)|System\/Trash$)/.test(page.component) ? error : undefined)
   if (val) {
     message.value = val
     isError.value = true

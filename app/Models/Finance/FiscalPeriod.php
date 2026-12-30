@@ -13,6 +13,9 @@ class FiscalPeriod extends Model
 {
     use BelongsToTenant, HasFactory;
 
+    /** مرجع قيد إقفال السنة، ورقمه السنة المالية. */
+    public const YEAR_CLOSE = 'fiscal_year_close';
+
     protected $fillable = [
         'tenant_id',
         'period_name',
@@ -90,10 +93,38 @@ class FiscalPeriod extends Model
         return $this->status === 'Closed';
     }
 
-    /** مقفولة على المستخدم الحالي: مغلقة وليس معه إذن مدير النظام بالتسجيل فيها. */
+    /** مقفولة على المستخدم الحالي: مغلقة وليس معه إذن مدير النظام بالتسجيل فيها، أو سنتها مقفلة على الجميع. */
     public function isLocked(): bool
     {
-        return $this->isClosed() && ! auth()->user()?->can('finance.fiscal_periods.post_closed');
+        return $this->isClosed() && (! auth()->user()?->can('finance.fiscal_periods.post_closed') || $this->inClosedYear());
+    }
+
+    /** ضمن سنة رُحّلت نتائجها للأرباح المرحلة: أي قيد فيها يفسد الإقفال. */
+    public function inClosedYear(): bool
+    {
+        return $this->start_date->toDateString() <= (string) self::closedThrough();
+    }
+
+    /** آخر يوم في أحدث سنة مقفلة، أو null. */
+    public static function closedThrough(): ?string
+    {
+        $date = JournalEntry::where('reference_type', self::YEAR_CLOSE)->where('status', 'posted')
+            ->whereNotIn('id', JournalEntry::where('reference_type', 'journal_entry_reversal')->where('status', 'posted')->select('reference_id'))
+            ->max('entry_date');
+
+        return $date ? substr((string) $date, 0, 10) : null;
+    }
+
+    /** عدد القيود المسودة حتى تاريخ (ومن تاريخ إن حُدد). */
+    public static function draftsUntil(\DateTimeInterface $end, ?\DateTimeInterface $start = null): int
+    {
+        return JournalEntry::where('status', 'draft')->whereDate('entry_date', '<=', $end->format('Y-m-d'))
+            ->when($start, fn ($q) => $q->whereDate('entry_date', '>=', $start->format('Y-m-d')))->count();
+    }
+
+    public function scopeOverlapping($query, \DateTimeInterface|string $start, \DateTimeInterface|string $end)
+    {
+        return $query->whereDate('start_date', '<=', \Carbon\Carbon::parse($end)->toDateString())->whereDate('end_date', '>=', \Carbon\Carbon::parse($start)->toDateString());
     }
 
     /**
@@ -238,6 +269,10 @@ class FiscalPeriod extends Model
             ];
             if ($tenantId !== null) {
                 $match['tenant_id'] = $tenantId;
+            }
+            // شهر تغطيه فترة أخرى لا يُنشأ مرتين: التاريخ الواحد له فترة واحدة
+            if (self::overlapping($startDate, $endDate)->exists()) {
+                continue;
             }
 
             self::firstOrCreate(

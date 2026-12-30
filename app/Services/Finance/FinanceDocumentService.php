@@ -35,8 +35,10 @@ class FinanceDocumentService extends InventoryPostingService
         'client_advances' => ['2300', 'liabilities', 'دفعات مقدمة من العملاء'],
         'subcontractor_retention' => ['2350', 'liabilities', 'محتجز ضمان أعمال المقاولين'],
         'bank_loans' => ['2500', 'liabilities', 'قروض وتسهيلات بنكية'],
+        'retained_earnings' => ['3200', 'equity', 'أرباح مرحلة'],
         'subcontractor_cost' => ['5700', 'expenses', 'تكلفة مقاولي الباطن'],
         'bank_charges' => ['5800', 'expenses', 'عمولات ومصروفات بنكية'],
+        'guarantee_loss' => ['5850', 'expenses', 'خسائر تسييل خطابات ضمان'],
     ];
 
     /** كل العملية وقيودها وحدة واحدة، وأخطاء القيود (حساب ناقص، فترة مغلقة) ترجع للمستخدم كرسالة. */
@@ -277,14 +279,19 @@ class FinanceDocumentService extends InventoryPostingService
             if (! $liability->wasRecentlyCreated && ! $liability->wasChanged(['amount', 'account_id', 'offset_account_id', 'issue_date', 'project_id', 'cost_center_id'])) {
                 return;
             }
-            $this->reverseLive('liability', $liability->id);
-            if ($liability->offset_account_id) {
-                $this->entry('liability', $liability->id, $liability->tenant_id, $liability->issue_date, 'التزام: '.$liability->description.' - '.$liability->party, [
-                    [ChartOfAccount::findOrFail($liability->offset_account_id), $liability->amount],
-                    [ChartOfAccount::findOrFail($liability->account_id), -$liability->amount],
-                ], $liability->project_id, $liability->cost_center_id);
-            }
+            $this->postLiability($liability);
         });
+    }
+
+    private function postLiability(Liability $liability): void
+    {
+        $this->reverseLive('liability', $liability->id);
+        if ($liability->offset_account_id) {
+            $this->entry('liability', $liability->id, $liability->tenant_id, $liability->issue_date, 'التزام: '.$liability->description.' - '.$liability->party, [
+                [ChartOfAccount::findOrFail($liability->offset_account_id), $liability->amount],
+                [ChartOfAccount::findOrFail($liability->account_id), -$liability->amount],
+            ], $liability->project_id, $liability->cost_center_id);
+        }
     }
 
     public function payLiability(Liability $liability, array $data): void
@@ -343,22 +350,26 @@ class FinanceDocumentService extends InventoryPostingService
     public function transfer(array $data): CashTransfer
     {
         return $this->atomic(function () use ($data) {
-            $transfer = CashTransfer::create($data + ['created_by' => auth()->id()]);
-            $from = $this->moneyAccount($transfer->tenant_id, $transfer->from_bank_account_id);
-            $to = $this->moneyAccount($transfer->tenant_id, $transfer->to_bank_account_id);
-            if ($from->is($to)) {
-                $this->fail('اختر حسابين مختلفين للتحويل');
-            }
-            // shortcut: لا تحويل بين عملتين؛ يحتاج سعر صرف وحساب فروق عملة
-            if (($transfer->from?->currency ?? 'EGP') !== ($transfer->to?->currency ?? 'EGP')) {
-                $this->fail('التحويل بين حسابين بعملتين مختلفتين غير مدعوم؛ سجّله بقيد يومية');
-            }
-            $this->entry('cash_transfer', $transfer->id, $transfer->tenant_id, $transfer->transfer_date, "{$transfer->type_label} من {$from->account_name} إلى {$to->account_name}", [
-                [$to, $transfer->amount], [$from, -$transfer->amount],
-            ]);
-
-            return $transfer;
+            return $this->postTransfer(CashTransfer::create($data + ['created_by' => auth()->id()]));
         });
+    }
+
+    private function postTransfer(CashTransfer $transfer): CashTransfer
+    {
+        $from = $this->moneyAccount($transfer->tenant_id, $transfer->from_bank_account_id);
+        $to = $this->moneyAccount($transfer->tenant_id, $transfer->to_bank_account_id);
+        if ($from->is($to)) {
+            $this->fail('اختر حسابين مختلفين للتحويل');
+        }
+        // shortcut: لا تحويل بين عملتين؛ يحتاج سعر صرف وحساب فروق عملة
+        if (($transfer->from?->currency ?? 'EGP') !== ($transfer->to?->currency ?? 'EGP')) {
+            $this->fail('التحويل بين حسابين بعملتين مختلفتين غير مدعوم؛ سجّله بقيد يومية');
+        }
+        $this->entry('cash_transfer', $transfer->id, $transfer->tenant_id, $transfer->transfer_date, "{$transfer->type_label} من {$from->account_name} إلى {$to->account_name}", [
+            [$to, $transfer->amount], [$from, -$transfer->amount],
+        ]);
+
+        return $transfer;
     }
 
     public function deleteTransfer(CashTransfer $transfer): void
@@ -457,13 +468,14 @@ class FinanceDocumentService extends InventoryPostingService
                 'repayment' => [$this->systemAccount('bank_loans', $tid), -1],
                 'cover_hold' => [$this->systemAccount('guarantee_cover', $tid), -1],
                 'cover_release' => [$this->systemAccount('guarantee_cover', $tid), 1],
-                'payment' => [$this->payable($tid), -1],
+                // تسييل الضمان خسارة على مشروعه، وسداد الاعتماد من ذمة المورد
+                'payment' => [$doc->kind === 'guarantee' ? $this->systemAccount('guarantee_loss', $tid) : $this->payable($tid), -1],
                 'fee' => [$this->systemAccount('bank_charges', $tid), -1],
             };
             $value = round($m->amount * $m->exchange_rate, 2);
             $label = BankInstrument::KINDS[$doc->kind]['movements'][$m->type].' - '.$doc->number;
             $this->entry('bank_instrument', $m->id, $tid, $date, $label, [
-                [$bank, $bankSign * $value], [$other, -$bankSign * $value, $m->type === 'payment' ? $doc->supplier_id : null],
+                [$bank, $bankSign * $value], [$other, -$bankSign * $value, $m->type === 'payment' && $doc->kind === 'lc' ? $doc->supplier_id : null],
             ], $doc->project_id);
         });
     }
@@ -474,10 +486,44 @@ class FinanceDocumentService extends InventoryPostingService
             $this->reverseLive('bank_instrument', $m->id);
             $instrumentId = $m->bank_instrument_id;
             $m->delete();
-            $position = BankInstrument::with('movements')->findOrFail($instrumentId)->position();
+            $doc = BankInstrument::with('movements')->findOrFail($instrumentId);
+            $position = $doc->position();
+            if ($doc->status === 'called' && $position['used'] <= 0) {
+                $this->fail('الخطاب حالته «مُسيَّل»؛ غيّر حالته قبل حذف حركة التسييل');
+            }
             if ($position['cover'] < 0 || $position['used'] < 0) {
                 $this->fail('احذف السداد أو تحرير الغطاء المترتب على هذه الحركة أولاً');
             }
+        });
+    }
+
+    // ─── الاستعادة من سلة المحذوفات ───────────────────────────────
+
+    /** الحذف عكس القيد، فالاستعادة ترحّله من جديد بنفس تاريخ المستند (وتُرفض إن كانت فترته مغلقة). */
+    public function restore(\Illuminate\Database\Eloquent\Model $doc): void
+    {
+        $this->atomic(function () use ($doc) {
+            $taken = match (true) {
+                $doc instanceof SupplierInvoice => match (true) {
+                    SupplierInvoice::where('supplier_id', $doc->supplier_id)->where('invoice_number', $doc->invoice_number)->exists() => 'سُجلت فاتورة بنفس الرقم لنفس المورد بعد حذف هذه',
+                    $doc->supply_order_id && SupplierInvoice::where('supply_order_id', $doc->supply_order_id)->exists() => 'أمر التوريد له فاتورة أخرى الآن',
+                    default => null,
+                },
+                $doc instanceof BankInstrument => BankInstrument::where($doc->only(['kind', 'bank_name', 'number']))->exists() ? 'سُجل مستند بنفس الرقم لنفس البنك بعد حذف هذا' : null,
+                // كميات المستخلص التالي بُنيت على ما قبله: لا يُحشر بينهما
+                $doc instanceof ProgressClaim => ProgressClaim::series($doc->direction, $doc->project_id, $doc->supplier_id)
+                    ->where(fn ($q) => $q->where('id', '>', $doc->id)->orWhereIn('status', ['draft', 'submitted']))->exists() ? 'يوجد مستخلص أحدث أو غير معتمد لنفس المشروع' : null,
+                default => null,
+            };
+            $taken && $this->fail("لا يمكن الاستعادة: {$taken}");
+
+            $doc->restore();
+            match (true) {
+                $doc instanceof SupplierInvoice => $this->saveSupplierInvoice($doc),
+                $doc instanceof Liability => $this->postLiability($doc),
+                $doc instanceof CashTransfer => $this->postTransfer($doc),
+                default => null, // الشيك المعلق والمستند البنكي بلا حركات والمستخلص المسودة: لا قيد لها
+            };
         });
     }
 }

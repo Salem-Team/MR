@@ -205,7 +205,7 @@ class FinanceOverviewService
         [$start, $end] = $this->dates($range);
         $names = CostCenter::pluck('name', 'id');
 
-        return JournalEntry::query()
+        return JournalEntry::query()->withoutClosing()
             ->join('journal_entry_lines as l', 'l.journal_entry_id', '=', 'journal_entries.id')
             ->join('chart_of_accounts as a', 'a.id', '=', 'l.account_id')
             ->where('journal_entries.status', 'posted')

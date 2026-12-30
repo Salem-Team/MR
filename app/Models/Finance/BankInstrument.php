@@ -8,11 +8,12 @@ use App\Models\Supplier;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\SoftDeletes;
 
 /** تسهيل بنكي أو خطاب ضمان أو اعتماد مستندي؛ أرقامه المستخدمة والمحجوزة تُحسب من حركاته. */
 class BankInstrument extends Model
 {
-    use BelongsToTenant;
+    use BelongsToTenant, SoftDeletes;
 
     /** نوع المستند => الاسم، الأنواع، الحالات، والحركات المسموحة. */
     public const KINDS = [
@@ -26,7 +27,7 @@ class BankInstrument extends Model
             'title' => 'خطابات الضمان',
             'types' => ['bid' => 'ابتدائي', 'performance' => 'نهائي (حسن تنفيذ)', 'advance' => 'دفعة مقدمة', 'maintenance' => 'صيانة', 'other' => 'أخرى'],
             'statuses' => ['active' => 'ساري', 'released' => 'مسترد', 'called' => 'مُسيَّل', 'cancelled' => 'ملغى'],
-            'movements' => ['cover_hold' => 'حجز غطاء', 'cover_release' => 'تحرير غطاء', 'fee' => 'عمولة / مصروف', 'amendment' => 'تعديل أو تجديد'],
+            'movements' => ['cover_hold' => 'حجز غطاء', 'cover_release' => 'تحرير غطاء', 'payment' => 'تسييل لصالح المستفيد', 'fee' => 'عمولة / مصروف', 'amendment' => 'تعديل أو تجديد'],
         ],
         'lc' => [
             'title' => 'الاعتمادات المستندية',

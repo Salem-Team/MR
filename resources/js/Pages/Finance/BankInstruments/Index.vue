@@ -51,6 +51,9 @@ const load = (extra: Record<string, unknown>) => router.get(props.path, { ...pro
             <template v-if="hasUsed">
               <th>المستخدم</th><th>المتاح</th>
             </template>
+            <th v-else>
+              المُسيَّل
+            </th>
             <th v-if="hasCover">
               الغطاء المحجوز
             </th><th>العمولات</th><th>الانتهاء</th><th>الحالة</th>
@@ -73,6 +76,9 @@ const load = (extra: Record<string, unknown>) => router.get(props.path, { ...pro
               <td>{{ money(r.used) }}</td>
               <td>{{ money(r.available) }}</td>
             </template>
+            <td v-else>
+              {{ money(r.used) }}
+            </td>
             <td v-if="hasCover">
               {{ money(r.cover) }}
             </td>

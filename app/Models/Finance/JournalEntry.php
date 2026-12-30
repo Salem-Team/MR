@@ -118,6 +118,12 @@ class JournalEntry extends Model
         return $query->whereNotNull('approved_by');
     }
 
+    /** بلا قيود إقفال السنة: تنقل الأرصدة إلى الأرباح المرحلة وليست إيراداً ولا مصروفاً. */
+    public function scopeWithoutClosing($query)
+    {
+        return $query->where(fn ($q) => $q->whereNull('journal_entries.entry_type')->orWhere('journal_entries.entry_type', '!=', 'Closing'));
+    }
+
     /**
      * Scope by entry type
      */
@@ -190,7 +196,9 @@ class JournalEntry extends Model
         // القيد بلا فترة كان يسقط 500 عند تحديث الأرصدة
         // التاريخ يحكم: مسودة غُيّر تاريخها لا تُرحّل على فترتها القديمة
         $period = FiscalPeriod::getPeriodForDate($this->entry_date) ?? $this->fiscalPeriod;
-        FiscalPeriod::assertOpenFor($this->entry_date, 'error', $period);
+        if ($this->entry_type !== 'Closing') { // قيد الإقفال نفسه يقع في آخر فترة ولو كانت مغلقة
+            FiscalPeriod::assertOpenFor($this->entry_date, 'error', $period);
+        }
         $this->fiscal_period_id = $period->id;
 
         \Illuminate\Support\Facades\DB::transaction(function () use ($userId) {
@@ -326,11 +334,12 @@ class JournalEntry extends Model
         // entry_number is globally unique — never scope by tenant when allocating the next sequence.
         $lastEntry = static::withoutGlobalScope('tenant')
             ->where('entry_number', 'like', "JE-{$year}{$month}-%")
+            ->orderByRaw('LENGTH(entry_number) DESC') // 10000 بعد 9999 لا قبلها
             ->orderBy('entry_number', 'desc')
             ->first();
 
         if ($lastEntry) {
-            $lastNumber = (int) substr($lastEntry->entry_number, -4);
+            $lastNumber = (int) substr($lastEntry->entry_number, strlen("JE-{$year}{$month}-"));
             $newNumber = $lastNumber + 1;
         } else {
             $newNumber = 1;

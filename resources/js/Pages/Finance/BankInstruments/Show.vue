@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { Head, router, useForm } from '@inertiajs/vue3'
 import FormDialogShell from '@/components/FormDialogShell.vue'
 import FormFeedbackSummary from '@/components/FormFeedbackSummary.vue'
@@ -25,7 +25,7 @@ const foreign = computed(() => props.instrument.currency !== 'EGP')
 
 const figures = computed(() => [
   { label: props.instrument.kind === 'facility' ? 'الحد' : 'القيمة', value: props.instrument.amount },
-  ...(props.instrument.kind === 'guarantee' ? [] : [{ label: 'المستخدم', value: props.instrument.used, color: 'warning' }, { label: 'المتاح', value: props.instrument.available, color: 'success' }]),
+  ...(props.instrument.kind === 'guarantee' ? [{ label: 'المُسيَّل', value: props.instrument.used, color: 'error' }] : [{ label: 'المستخدم', value: props.instrument.used, color: 'warning' }, { label: 'المتاح', value: props.instrument.available, color: 'success' }]),
   ...(props.instrument.kind === 'facility' ? [] : [{ label: 'الغطاء المحجوز', value: props.instrument.cover }]),
   { label: 'العمولات والمصروفات', value: props.instrument.fees },
 ])
@@ -47,8 +47,9 @@ const canSchedule = computed(() => ['repayment', 'fee'].includes(form.type))
 
 function pickType() {
   form.scheduled = false
-  form.amount = amendment.value ? props.instrument.amount : ''
 }
+// المبلغ المكتوب يبقى عند تغيير النوع، إلا مع التعديل فهو القيمة الجديدة كاملة
+watch(amendment, (on) => { form.amount = on ? props.instrument.amount : '' })
 
 function submit() {
   form.post(`/finance/bank-instruments/${props.instrument.id}/movements`, { preserveScroll: true, onSuccess: () => { adding.value = false; form.reset() } })

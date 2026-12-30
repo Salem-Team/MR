@@ -172,10 +172,10 @@ class SupplierAccountController extends Controller
 
         return $request->validateForm([
             'supplier_id' => ['required', Rule::in(Supplier::pluck('id'))],
-            'invoice_number' => ['required', 'string', 'max:100', Rule::unique('supplier_invoices')->where('supplier_id', $supplierId)->ignore($invoice?->id)],
+            'invoice_number' => ['required', 'string', 'max:100', Rule::unique('supplier_invoices')->where('supplier_id', $supplierId)->withoutTrashed()->ignore($invoice?->id)],
             'invoice_date' => 'required|date',
             'due_date' => 'required|date|after_or_equal:invoice_date',
-            'supply_order_id' => ['nullable', Rule::in(SupplyOrder::where('supplier_id', $supplierId)->pluck('id')), Rule::unique('supplier_invoices')->ignore($invoice?->id)],
+            'supply_order_id' => ['nullable', Rule::in(SupplyOrder::where('supplier_id', $supplierId)->pluck('id')), Rule::unique('supplier_invoices')->withoutTrashed()->ignore($invoice?->id)],
             'project_id' => ['nullable', Rule::in(Project::pluck('id'))],
             'account_id' => ['required', Rule::in($this->accounts()->pluck('id'))],
             'subtotal' => 'required|numeric|gt:0|max:9999999999999',

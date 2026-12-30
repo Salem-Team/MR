@@ -14,6 +14,8 @@ const props = defineProps<{
     client_name: string
     invoice_id: number | null
     invoice_number: string | null
+    is_advance: boolean
+    account_name: string | null
     amount: number
     currency: string
     payment_method: string
@@ -207,6 +209,12 @@ async function deletePayment() {
                       >
                         {{ payment.invoice_number }}
                       </Link>
+                    </div>
+                    <div
+                      v-if="payment.is_advance || payment.account_name"
+                      class="mb-2"
+                    >
+                      <strong>الحساب المقابل:</strong> {{ payment.account_name || 'دفعة مقدمة من العميل' }}
                     </div>
                     <div
                       v-if="payment.reference_number"

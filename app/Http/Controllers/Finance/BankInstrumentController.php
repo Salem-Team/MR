@@ -45,10 +45,10 @@ class BankInstrumentController extends Controller
     public function export(Request $request, string $kind)
     {
         $facility = $kind === 'facility';
-        $columns = ['الرقم', 'النوع', 'البنك', ...($facility ? [] : ['المستفيد']), 'القيمة', 'العملة', ...($kind === 'guarantee' ? [] : ['المستخدم', 'المتاح']), ...($facility ? [] : ['الغطاء المحجوز']), 'العمولات والمصروفات', 'البداية', 'الانتهاء', 'الحالة'];
+        $columns = ['الرقم', 'النوع', 'البنك', ...($facility ? [] : ['المستفيد']), 'القيمة', 'العملة', ...($kind === 'guarantee' ? ['المُسيَّل'] : ['المستخدم', 'المتاح']), ...($facility ? [] : ['الغطاء المحجوز']), 'العمولات والمصروفات', 'البداية', 'الانتهاء', 'الحالة'];
 
         return $this->exportTable($request, BankInstrument::KINDS[$kind]['title'], $kind, $columns, $this->rows($request, $kind)->map(fn ($r) => [
-            $r['number'], $r['type_label'], $r['bank_name'], ...($facility ? [] : [$r['beneficiary']]), $r['amount'], $r['currency'], ...($kind === 'guarantee' ? [] : [$r['used'], $r['available']]),
+            $r['number'], $r['type_label'], $r['bank_name'], ...($facility ? [] : [$r['beneficiary']]), $r['amount'], $r['currency'], ...($kind === 'guarantee' ? [$r['used']] : [$r['used'], $r['available']]),
             ...($facility ? [] : [$r['cover']]), $r['fees'], $r['start_date'], $r['end_date'], $r['status_label'],
         ]));
     }
@@ -93,6 +93,9 @@ class BankInstrumentController extends Controller
         if (in_array($data['status'], BankInstrument::FINAL, true) && ($position['cover'] > 0 || ($instrument->kind === 'facility' && $position['used'] > 0))) {
             throw ValidationException::withMessages(['status' => $position['cover'] > 0 ? 'حرّر الغطاء المحجوز أولاً' : 'سدّد المستخدم من التسهيل أولاً']);
         }
+        if ($instrument->kind === 'guarantee' && $data['status'] === 'called' && $position['used'] <= 0) {
+            throw ValidationException::withMessages(['status' => 'سجّل حركة «تسييل لصالح المستفيد» أولاً حتى يُرحَّل المبلغ المدفوع']);
+        }
         $instrument->update($data);
 
         return back()->with('success', 'تم التحديث بنجاح');
@@ -103,7 +106,7 @@ class BankInstrumentController extends Controller
         $config = BankInstrument::KINDS[$kind];
         $data = $request->validateForm([
             'type' => ['required', Rule::in(array_keys($config['types']))],
-            'number' => ['required', 'string', 'max:100', Rule::unique('bank_instruments')->where('kind', $kind)->where('bank_name', $request->input('bank_name'))->ignore($instrument?->id)],
+            'number' => ['required', 'string', 'max:100', Rule::unique('bank_instruments')->where('kind', $kind)->where('bank_name', $request->input('bank_name'))->withoutTrashed()->ignore($instrument?->id)],
             'bank_name' => 'required|string|max:255',
             'bank_account_id' => ['nullable', Rule::in(BankAccountChoice::linked()->pluck('id'))],
             'beneficiary' => [Rule::requiredIf($kind === 'guarantee'), 'nullable', 'string', 'max:255'],

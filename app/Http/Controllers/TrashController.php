@@ -3,15 +3,19 @@
 namespace App\Http\Controllers;
 
 use App\Models;
+use App\Models\Finance;
 use App\Services\AuditService;
+use App\Services\Finance\FinanceDocumentService;
+use App\Support\FinanceBranch;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
 use Inertia\Response as InertiaResponse;
 
 /**
- * سلة المحذوفات. المستندات المالية ليست هنا عمداً: حذفها يعكس قيودها، فاستعادتها تترك مستنداً بلا قيد.
- * والأصل كذلك: حذفه يعيد وحدته للمخزون.
+ * سلة المحذوفات. مستندات الخزينة والموردين تُستعاد عبر FinanceDocumentService الذي يعيد ترحيل قيودها.
+ * الفواتير والمدفوعات والمصروفات والأصول ليست هنا عمداً: حذفها يعكس أثرها، فاستعادتها تترك مستنداً بلا قيد.
  */
 class TrashController extends Controller
 {
@@ -33,12 +37,34 @@ class TrashController extends Controller
         'warehouses' => [Models\Warehouse::class, 'المخازن', 'name', 'warehouses.main.delete', null],
         'items' => [Models\InventoryItem::class, 'الأصناف', 'name', 'warehouses.items.delete', 'warehouse'],
         'suppliers' => [Models\Supplier::class, 'الموردون', 'name', 'warehouses.suppliers.delete', null],
+        'supplier-invoices' => [Finance\SupplierInvoice::class, 'فواتير الموردين', 'invoice_number', 'finance.supplier_invoices.delete', 'supplier'],
+        'progress-claims' => [Finance\ProgressClaim::class, 'المستخلصات', 'number', 'finance.progress_claims.delete', 'project'],
+        'liabilities' => [Finance\Liability::class, 'الالتزامات', 'description', 'finance.liabilities.delete', 'project'],
+        'cash-transfers' => [Finance\CashTransfer::class, 'تحويلات الخزينة', 'label', 'finance.treasury.delete', null],
+        'cheques' => [Finance\Cheque::class, 'الشيكات', 'number', 'finance.cheques.delete', null],
+        'bank-instruments' => [Finance\BankInstrument::class, 'التسهيلات والضمانات والاعتمادات', 'number', 'finance.bank_instruments.delete', 'project'],
     ];
+
+    private static function isFinance(array $type): bool
+    {
+        return str_starts_with($type[3], 'finance.');
+    }
+
+    /** المحذوف الذي يراه المستخدم: المستند المالي لمن يرى الأرقام، ومن فرعه إن كان مقصوراً عليه. */
+    private function trashed(Request $request, array $type): Builder
+    {
+        return self::isFinance($type) ? FinanceBranch::limit($type[0]::onlyTrashed(), FinanceBranch::lockedTo($request->user())) : $type[0]::onlyTrashed();
+    }
+
+    private function allows(Request $request, array $type): bool
+    {
+        return $request->user()->can($type[3]) && ! (self::isFinance($type) && $request->user()->isMoneyBlind());
+    }
 
     public function index(Request $request): InertiaResponse
     {
-        $allowed = array_filter(self::TYPES, fn (array $t) => $request->user()->can($t[3]));
-        $types = collect($allowed)->map(fn (array $t, string $key) => ['value' => $key, 'title' => $t[1], 'count' => $t[0]::onlyTrashed()->count()])->values();
+        $allowed = array_filter(self::TYPES, fn (array $t) => $this->allows($request, $t));
+        $types = collect($allowed)->map(fn (array $t, string $key) => ['value' => $key, 'title' => $t[1], 'count' => $this->trashed($request, $t)->count()])->values();
         $type = $request->query('type');
         if (! isset($allowed[$type])) {
             $type = ($types->firstWhere('count', '>', 0) ?? $types->first())['value'] ?? null;
@@ -47,7 +73,7 @@ class TrashController extends Controller
         return Inertia::render('System/Trash', [
             'types' => $types,
             'type' => $type,
-            'rows' => $type ? $allowed[$type][0]::onlyTrashed()->latest('deleted_at')
+            'rows' => $type ? $this->trashed($request, $allowed[$type])->latest('deleted_at')
                 ->paginate($this->perPage($request, 20))->withQueryString()
                 ->through(fn ($row) => [
                     'id' => $row->getKey(),
@@ -57,17 +83,17 @@ class TrashController extends Controller
         ]);
     }
 
-    public function restore(Request $request, string $type, int $id): RedirectResponse
+    public function restore(Request $request, FinanceDocumentService $documents, string $type, int $id): RedirectResponse
     {
         abort_unless(isset(self::TYPES[$type]), 404);
-        [$model, $label, $nameColumn, $permission, $parent] = self::TYPES[$type];
-        $this->authorize($permission);
-        $row = $model::onlyTrashed()->findOrFail($id);
+        [$model, $label, $nameColumn, , $parent] = self::TYPES[$type];
+        abort_unless($this->allows($request, self::TYPES[$type]), 403);
+        $row = $this->trashed($request, self::TYPES[$type])->findOrFail($id);
 
         if ($parent && $row->{$parent}()->onlyTrashed()->exists()) {
             return back()->with('error', 'السجل المرتبط به «'.$row->{$parent}()->onlyTrashed()->value('name').'» محذوف، استعده أولاً');
         }
-        $row->restore();
+        self::isFinance(self::TYPES[$type]) ? $documents->restore($row) : $row->restore();
         AuditService::log($model, $id, 'restored', null, null, "استعادة من سلة المحذوفات ({$label}): {$row->{$nameColumn}}");
 
         return back()->with('success', 'تمت الاستعادة');

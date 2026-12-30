@@ -505,4 +505,264 @@ class ContractingAndTreasuryTest extends TestCase
             $this->getJson("/finance/{$path}")->assertForbidden();
         }
     }
+
+    #[Test]
+    public function a_called_guarantee_books_its_loss_and_needs_the_call_before_the_status(): void
+    {
+        $g = $this->instrument('guarantees', ['type' => 'performance', 'status' => 'active', 'beneficiary' => 'جهة', 'project_id' => $this->project->id]);
+        $row = ['type' => 'performance', 'beneficiary' => 'جهة', 'project_id' => $this->project->id, 'number' => 'N1', 'bank_name' => 'مصر', 'bank_account_id' => $this->bank->id, 'amount' => 1000, 'currency' => 'EGP', 'exchange_rate' => 1, 'start_date' => now()->toDateString(), 'end_date' => now()->addYear()->toDateString()];
+        $this->movement($g, 'cover_hold', 200)->assertSessionHasNoErrors();
+        $this->put(route('finance.bank-instruments.update', $g), ['status' => 'called'] + $row)->assertSessionHasErrors('status'); // غطاء محجوز
+        $this->movement($g, 'cover_release', 200)->assertSessionHasNoErrors();
+        $this->put(route('finance.bank-instruments.update', $g), ['status' => 'called'] + $row)->assertSessionHasErrors('status'); // بلا تسييل
+        $this->movement($g, 'payment', 1001)->assertSessionHasErrors('error');
+        $this->movement($g, 'payment', 400)->assertSessionHasNoErrors();
+        $this->assertSame([-400.0, 0.0, 400.0, 0.0], $this->balances('1110', '1700', '5850', '2100'));
+        $this->assertSame(\App\Models\Finance\CostCenter::idForProject($this->project->id), JournalEntryLine::where('account_id', $this->id('5850'))->sole()->cost_center_id);
+        $this->put(route('finance.bank-instruments.update', $g), ['status' => 'called'] + $row)->assertSessionHasNoErrors();
+
+        $call = BankInstrumentMovement::where('type', 'payment')->sole();
+        $this->delete(route('finance.bank-instruments.movements.destroy', $call))->assertSessionHasErrors('error');
+        $this->put(route('finance.bank-instruments.update', $g), ['status' => 'active'] + $row)->assertSessionHasNoErrors();
+        $this->delete(route('finance.bank-instruments.movements.destroy', $call))->assertSessionHasNoErrors();
+        $this->assertSame([0.0, 0.0], $this->balances('1110', '5850'));
+        $this->get('/finance/guarantees/export?format=xlsx')->assertOk();
+    }
+
+    #[Test]
+    public function a_cheque_of_an_unregistered_party_gets_a_voucher_of_its_direction(): void
+    {
+        $base = ['bank_name' => 'مصر', 'amount' => 70, 'issue_date' => now()->toDateString(), 'due_date' => now()->toDateString(), 'party_name' => 'شريك خارجي', 'account_id' => $this->id('3100'), 'bank_account_id' => $this->bank->id];
+        foreach (['incoming' => ['collected', 'receipt'], 'outgoing' => ['cleared', 'payment']] as $direction => [$status, $type]) {
+            $this->post(route('finance.cheques.store'), $base + ['number' => "CH-{$direction}", 'direction' => $direction])->assertSessionHasNoErrors();
+            $cheque = Cheque::latest('id')->first();
+            $this->assertSame(0, Voucher::where('source_type', 'cheque')->where('source_id', $cheque->id)->count());
+            $this->post(route('finance.cheques.move', $cheque), ['status' => $status])->assertSessionHasNoErrors();
+            $voucher = Voucher::where('source_type', 'cheque')->where('source_id', $cheque->id)->sole();
+            $this->assertSame($type, $voucher->type);
+            $data = \App\Services\Finance\VoucherService::describe($voucher);
+            $this->assertSame(['شريك خارجي', 70.0, 'cheque', '3100', false], [$data['party'], $data['amount'], $data['method'], $data['account_code'], $data['cancelled']]);
+            $this->get(route('finance.vouchers.print', $voucher))->assertOk();
+            $this->get(route('finance.vouchers.index', ['search' => "CH-{$direction}"]))->assertInertia(fn (AssertableInertia $p) => $p->has('vouchers.data', 1));
+            $this->post(route('finance.cheques.move', $cheque), ['status' => 'bounced'])->assertSessionHasNoErrors();
+            $this->assertTrue(\App\Services\Finance\VoucherService::describe($voucher)['cancelled']);
+        }
+
+        // شيك العميل سنده من تحصيله، لا سندان
+        $this->post(route('finance.cheques.store'), ['number' => 'C1', 'direction' => 'incoming', 'client_id' => $this->client->id] + $base)->assertSessionHasNoErrors();
+        $this->post(route('finance.cheques.move', Cheque::latest('id')->first()), ['status' => 'collected'])->assertSessionHasNoErrors();
+        $this->assertSame(['payment'], Voucher::where('source_type', '!=', 'cheque')->pluck('source_type')->all());
+    }
+
+    private function receipt(array $data): array
+    {
+        return $data + ['client_id' => $this->client->id, 'client_name' => 'عميل', 'amount' => 100, 'currency' => 'EGP', 'payment_method' => 'bank_transfer', 'bank_account_id' => $this->bank->id,
+            'payment_date' => now()->toDateString(), 'status' => 'completed'];
+    }
+
+    #[Test]
+    public function a_receipt_can_name_its_counter_account(): void
+    {
+        $this->post(route('finance.payments.store'), $this->receipt(['account_id' => $this->id('3100')]))->assertSessionHasNoErrors();
+        $this->assertSame([100.0, -100.0, 0.0], $this->balances('1110', '3100', '4100'));
+        $payment = Payment::sole();
+        $this->get(route('finance.payments.show', $payment))->assertInertia(fn (AssertableInertia $p) => $p->where('payment.account_name', '3100 - حقوق الملكية'));
+        $this->get(route('finance.payments.create'))->assertInertia(fn (AssertableInertia $p) => $p->where('accounts', fn ($a) => collect($a)->pluck('account_code')->contains('3100') && ! collect($a)->pluck('account_code')->contains('1110')));
+        $statement = app(ReportService::class)->getClientStatement($this->client->id, now()->startOfYear(), now()->endOfYear());
+        $this->assertCount(1, collect($statement['transactions'])->where('reference', $payment->payment_number));
+
+        // تغيير الحساب يعيد الترحيل، وتفريغه يرجعه إيراداً
+        $this->put(route('finance.payments.update', $payment), $this->receipt(['account_id' => $this->id('1200')]))->assertSessionHasNoErrors();
+        $this->assertSame([100.0, 0.0, -100.0], $this->balances('1110', '3100', '1200'));
+        $this->put(route('finance.payments.update', $payment), $this->receipt(['account_id' => null]))->assertSessionHasNoErrors();
+        $this->assertSame([100.0, 0.0, -100.0], $this->balances('1110', '1200', '4100'));
+        $this->get(route('finance.payments.edit', $payment))->assertOk();
+
+        // نفس حساب الاستلام مرفوض ولا يترك أثراً
+        $this->post(route('finance.payments.store'), $this->receipt(['account_id' => $this->id('1110')]))->assertSessionHasErrors();
+        $this->assertSame(1, Payment::count());
+        // الدفعة المقدمة لها حسابها ولو اختير غيره
+        $this->post(route('finance.payments.store'), $this->receipt(['is_advance' => true, 'account_id' => $this->id('3100')]))->assertSessionHasNoErrors();
+        $this->assertSame([0.0, -100.0], $this->balances('3100', '2300'));
+    }
+
+    #[Test]
+    public function an_advance_or_a_named_account_is_accepted_beside_open_invoices(): void
+    {
+        $this->assertSame('approved', tap($this->claim('client'), fn ($c) => $this->approve($c)->assertSessionHasNoErrors())->fresh()->status);
+        $this->post(route('finance.payments.store'), $this->receipt([]))->assertSessionHasErrors('invoice_id');
+        $this->post(route('finance.payments.store'), $this->receipt(['is_advance' => true]))->assertSessionHasNoErrors();
+        $this->post(route('finance.payments.store'), $this->receipt(['account_id' => $this->id('3100')]))->assertSessionHasNoErrors();
+        $this->assertSame([-100.0, -100.0], $this->balances('2300', '3100'));
+    }
+
+    private function restore(string $type, int $id): \Illuminate\Testing\TestResponse
+    {
+        return $this->post("/system/trash/{$type}/{$id}/restore");
+    }
+
+    #[Test]
+    public function deleted_documents_come_back_with_their_entries(): void
+    {
+        $invoiceData = ['supplier_id' => $this->contractor->id, 'invoice_number' => 'A1', 'invoice_date' => now()->toDateString(), 'due_date' => now()->toDateString(), 'account_id' => $this->id('5200'), 'subtotal' => 100, 'tax_amount' => 14];
+        $this->post(route('finance.supplier-invoices.store'), $invoiceData)->assertSessionHasNoErrors();
+        $invoice = SupplierInvoice::sole();
+        $this->delete(route('finance.supplier-invoices.destroy', $invoice))->assertSessionHasNoErrors();
+        $this->assertSoftDeleted($invoice);
+        $this->assertSame([0.0, 0.0], $this->balances('2100', '5200'));
+        $this->get('/system/trash?type=supplier-invoices')->assertInertia(fn (AssertableInertia $p) => $p->where('rows.data.0.name', 'A1'));
+        $this->restore('supplier-invoices', $invoice->id)->assertSessionHas('success');
+        $this->assertSame([-114.0, 100.0, 14.0], $this->balances('2100', '5200', '1270'));
+        $this->restore('supplier-invoices', $invoice->id)->assertNotFound(); // مرتين لا ترحّل مرتين
+
+        // الرقم أُعيد استخدامه بعد الحذف
+        $this->delete(route('finance.supplier-invoices.destroy', $invoice))->assertSessionHasNoErrors();
+        $this->post(route('finance.supplier-invoices.store'), $invoiceData)->assertSessionHasNoErrors();
+        $this->restore('supplier-invoices', $invoice->id)->assertSessionHasErrors('error');
+        $this->assertSoftDeleted($invoice);
+
+        $this->post(route('finance.liabilities.store'), ['type' => 'rent', 'party' => 'المالك', 'description' => 'إيجار', 'amount' => 50, 'account_id' => $this->id('2100'), 'offset_account_id' => $this->id('5300'), 'issue_date' => now()->toDateString(), 'due_date' => now()->toDateString()])->assertSessionHasNoErrors();
+        $liability = Liability::sole();
+        $this->delete(route('finance.liabilities.destroy', $liability))->assertSessionHasNoErrors();
+        $this->assertSame([0.0], $this->balances('5300'));
+        $this->restore('liabilities', $liability->id)->assertSessionHas('success');
+        $this->assertSame([50.0], $this->balances('5300'));
+
+        ChartOfAccount::where('account_code', '1100')->first()->update(['opening_balance' => 500]);
+        $this->post(route('finance.treasury.transfers.store'), ['from_bank_account_id' => null, 'to_bank_account_id' => $this->bank->id, 'amount' => 200, 'transfer_date' => now()->toDateString()])->assertSessionHasNoErrors();
+        $transfer = CashTransfer::sole();
+        $this->delete(route('finance.treasury.transfers.destroy', $transfer))->assertSessionHasNoErrors();
+        $this->get('/system/trash?type=cash-transfers')->assertInertia(fn (AssertableInertia $p) => $p->where('rows.data.0.name', fn ($n) => str_starts_with($n, 'إيداع 200.00')));
+        $this->restore('cash-transfers', $transfer->id)->assertSessionHas('success');
+        $this->assertSame([-200.0, 200.0], $this->balances('1100', '1110'));
+
+        $this->post(route('finance.cheques.store'), ['number' => '9', 'bank_name' => 'مصر', 'amount' => 70, 'issue_date' => now()->toDateString(), 'due_date' => now()->toDateString(), 'direction' => 'incoming', 'client_id' => $this->client->id])->assertSessionHasNoErrors();
+        $cheque = Cheque::sole();
+        $this->delete(route('finance.cheques.destroy', $cheque))->assertSessionHasNoErrors();
+        $this->restore('cheques', $cheque->id)->assertSessionHas('success');
+        $this->assertSame('in_hand', $cheque->fresh()->status);
+
+        $g = $this->instrument('guarantees', ['type' => 'bid', 'status' => 'active', 'beneficiary' => 'جهة']);
+        $this->delete(route('finance.bank-instruments.destroy', $g))->assertSessionHasNoErrors();
+        $again = $this->instrument('guarantees', ['type' => 'bid', 'status' => 'active', 'beneficiary' => 'جهة']);
+        $this->restore('bank-instruments', $g->id)->assertSessionHasErrors('error');
+        $this->delete(route('finance.bank-instruments.destroy', $again))->assertSessionHasNoErrors();
+        $this->restore('bank-instruments', $g->id)->assertSessionHas('success');
+
+        $claim = $this->claim('client');
+        $this->delete(route('finance.progress-claims.destroy', $claim))->assertSessionHasNoErrors();
+        $newer = $this->claim('client');
+        $this->restore('progress-claims', $claim->id)->assertSessionHasErrors('error');
+        $this->delete(route('finance.progress-claims.destroy', $newer))->assertSessionHasNoErrors();
+        $this->restore('progress-claims', $claim->id)->assertSessionHas('success');
+    }
+
+    #[Test]
+    public function restore_respects_closed_periods_branches_and_permissions(): void
+    {
+        $branches = [\App\Models\Branch::create(['name' => 'أ', 'tenant_id' => $this->tenant]), \App\Models\Branch::create(['name' => 'ب', 'tenant_id' => $this->tenant])];
+        $this->project->update(['branch_id' => $branches[0]->id]);
+        $this->post(route('finance.liabilities.store'), ['type' => 'rent', 'party' => 'المالك', 'description' => 'إيجار', 'amount' => 50, 'account_id' => $this->id('2100'), 'offset_account_id' => $this->id('5300'), 'issue_date' => now()->toDateString(), 'due_date' => now()->toDateString(), 'project_id' => $this->project->id])->assertSessionHasNoErrors();
+        $liability = Liability::sole();
+        $this->delete(route('finance.liabilities.destroy', $liability))->assertSessionHasNoErrors();
+        FiscalPeriod::query()->update(['status' => 'Closed']);
+
+        $user = function (?int $branch, string ...$slugs) {
+            $role = Role::create(['name' => uniqid(), 'slug' => 'r'.uniqid(), 'is_system' => false, 'is_active' => true]);
+            $role->permissions()->attach(Permission::whereIn('slug', ['settings.trash.restore', ...$slugs])->pluck('id'));
+            $u = User::factory()->create(['role' => 'employee', 'status' => 'active', 'tenant_id' => $this->tenant, 'branch_id' => $branch]);
+            $u->syncRoles([$role->id]);
+            $u->clearPermissionSlugsCache();
+            $this->actingAs($u->fresh(), 'web');
+        };
+        $user(null);
+        $this->restore('liabilities', $liability->id);
+        $this->assertSoftDeleted($liability); // بلا صلاحية حذف الالتزامات
+        $user($branches[1]->id, 'finance.liabilities.delete');
+        $this->restore('liabilities', $liability->id)->assertNotFound(); // فرع آخر
+        $user($branches[0]->id, 'finance.liabilities.delete');
+        $this->get('/system/trash?type=liabilities')->assertInertia(fn (AssertableInertia $p) => $p->has('rows.data', 1));
+        $this->restore('liabilities', $liability->id)->assertSessionHasErrors('error'); // فترة مغلقة
+        $this->assertSoftDeleted($liability);
+        FiscalPeriod::query()->update(['status' => 'Open']);
+        $this->restore('liabilities', $liability->id)->assertSessionHas('success');
+        $this->assertSame([50.0], $this->balances('5300'));
+    }
+
+    /** دورة سنة كاملة بكل أقسام الملحق ثم الحسابات الختامية: الدفاتر متوازنة بعد كل خطوة. */
+    #[Test]
+    public function a_full_year_across_every_section_ends_in_balanced_final_accounts(): void
+    {
+        $year = now()->year;
+        $reports = fn () => app(ReportService::class);
+        [$from, $to] = [now()->startOfYear(), now()->endOfYear()];
+        $healthy = function (string $step) use ($reports, $from, $to) {
+            $this->balances();
+            $this->assertTrue($reports()->getTrialBalance(null, $from, $to)['is_balanced'], "ميزان المراجعة بعد {$step}");
+            $this->assertTrue($reports()->getBalanceSheet(null, $to)['is_balanced'], "الميزانية بعد {$step}");
+        };
+        $entry = fn (array $lines) => tap($this->post(route('finance.journal-entries.store'), ['entry_date' => now()->toDateString(), 'description' => 'رأس المال', 'lines' => $lines])->assertSessionHasNoErrors(),
+            fn () => $this->post(route('finance.journal-entries.post', JournalEntry::latest('id')->first()))->assertSessionHasNoErrors());
+        $entry([['account_id' => $this->id('1110'), 'debit_amount' => 100000], ['account_id' => $this->id('3100'), 'credit_amount' => 100000]]);
+        $healthy('رأس المال');
+
+        $this->post(route('finance.treasury.transfers.store'), ['from_bank_account_id' => $this->bank->id, 'to_bank_account_id' => null, 'amount' => 10000, 'transfer_date' => now()->toDateString()])->assertSessionHasNoErrors();
+        $healthy('سحب للخزينة');
+
+        $this->post(route('finance.payments.store'), $this->receipt(['is_advance' => true, 'amount' => 300]))->assertSessionHasNoErrors();
+        $claim = $this->claim('client', ['advance_deduction' => 300]);
+        $this->approve($claim)->assertSessionHasNoErrors();
+        $invoice = $claim->invoices()->sole();
+        $this->post(route('finance.payments.store'), $this->receipt(['invoice_id' => $invoice->id, 'amount' => (float) $invoice->total]))->assertSessionHasNoErrors();
+        $this->post(route('finance.progress-claims.release-retention', $claim), ['amount' => 50, 'date' => now()->toDateString()])->assertSessionHasNoErrors();
+        $healthy('مستخلص العميل وتحصيله والإفراج عن المحتجز');
+
+        $sub = $this->claim('subcontractor', ['items' => [['description' => 'محارة', 'contract_quantity' => 100, 'previous_quantity' => 0, 'quantity' => 5, 'unit_price' => 100]]]);
+        $this->approve($sub)->assertSessionHasNoErrors();
+        $this->post(route('finance.supplier-payments.store', $this->contractor), ['amount' => 100, 'payment_date' => now()->toDateString(), 'payment_method' => 'cash'])->assertSessionHasNoErrors();
+        $healthy('مستخلص المقاول وسداده');
+
+        $this->post(route('finance.supplier-invoices.store'), ['supplier_id' => $this->contractor->id, 'invoice_number' => 'F1', 'invoice_date' => now()->toDateString(), 'due_date' => now()->toDateString(), 'account_id' => $this->id('5200'), 'subtotal' => 40, 'tax_amount' => 5.6, 'project_id' => $this->project->id])->assertSessionHasNoErrors();
+        $this->post(route('finance.liabilities.store'), ['type' => 'rent', 'party' => 'المالك', 'description' => 'إيجار', 'amount' => 60, 'account_id' => $this->id('2100'), 'offset_account_id' => $this->id('5200'), 'issue_date' => now()->toDateString(), 'due_date' => now()->toDateString()])->assertSessionHasNoErrors();
+        $this->post(route('finance.liabilities.pay', Liability::sole()), ['amount' => 25, 'payment_date' => now()->toDateString(), 'payment_method' => 'cash'])->assertSessionHasNoErrors();
+        $healthy('فاتورة المورد والالتزام');
+
+        $loan = $this->instrument('facilities', ['type' => 'loan', 'status' => 'active', 'number' => 'F']);
+        $this->movement($loan, 'drawdown', 500)->assertSessionHasNoErrors();
+        $this->movement($loan, 'fee', 15)->assertSessionHasNoErrors();
+        $guarantee = $this->instrument('guarantees', ['type' => 'bid', 'status' => 'active', 'beneficiary' => 'جهة', 'number' => 'G', 'project_id' => $this->project->id]);
+        $this->movement($guarantee, 'cover_hold', 100)->assertSessionHasNoErrors();
+        $this->movement($guarantee, 'payment', 30)->assertSessionHasNoErrors();
+        $lc = $this->instrument('letters-of-credit', ['type' => 'local', 'status' => 'opened', 'supplier_id' => $this->contractor->id, 'number' => 'L']);
+        $this->movement($lc, 'payment', 45)->assertSessionHasNoErrors();
+        $healthy('التسهيل والضمان والاعتماد');
+
+        // الإيراد: أعمال المستخلص 1000. المصروفات: مقاول 500 + مورد 40 + إيجار 60 + عمولة 15 + تسييل 30
+        $income = $reports()->getIncomeStatement(null, $from, $to);
+        $this->assertEquals([1000.0, 645.0, 355.0], [$income['revenue']['total'], $income['expenses']['total'], $income['net_income']]);
+        // مركز المشروع يحمل إيراده وتكلفته، والإيجار والعمولة خارجه
+        $center = \App\Models\Finance\CostCenter::idForProject($this->project->id);
+        $net = fn (string $code) => (float) JournalEntryLine::where('cost_center_id', $center)->where('account_id', $this->id($code))->sum(\DB::raw('debit_amount - credit_amount'));
+        $this->assertEquals([-1000.0, 500.0, 40.0, 30.0, 0.0], [$net('4100'), $net('5700'), $net('5200'), $net('5850'), $net('5800')]);
+
+        $this->travelTo(now()->addYear()->startOfYear()->addDays(3));
+        $before = $reports()->getBalanceSheet(null, $to);
+        $this->post(route('finance.fiscal-years.close', $year))->assertSessionHasNoErrors();
+        $after = $reports()->getBalanceSheet(null, $to);
+        $this->assertSame([-355.0, 0.0, 0.0, 0.0, 0.0], $this->balances('3200', '4100', '5200', '5700', '5850'));
+        $this->assertTrue($after['is_balanced']);
+        $this->assertEqualsWithDelta([$before['assets']['total'], $before['equity']['total']], [$after['assets']['total'], $after['equity']['total']], 0.001);
+        $this->assertEquals(355.0, $reports()->getIncomeStatement(null, $from, $to)['net_income']);
+        foreach (['trial-balance', 'income-statement', 'balance-sheet', 'cash-flow'] as $report) {
+            $this->get("/finance/reports/{$report}?start_date={$from->toDateString()}&end_date={$to->toDateString()}")->assertOk();
+        }
+        foreach (['fiscal-periods', 'cost-centers', 'vouchers', 'budgets', 'treasury'] as $page) {
+            $this->followingRedirects()->get("/finance/{$page}")->assertOk();
+        }
+        $this->get("/finance/reports/cost-centers?start_date={$from->toDateString()}&end_date={$to->toDateString()}")->assertOk();
+
+        // سنة مقفلة: لا إلغاء ولا تعديل بأثر رجعي من أي مستند
+        $this->post(route('finance.supplier-invoices.store'), ['supplier_id' => $this->contractor->id, 'invoice_number' => 'F2', 'invoice_date' => $to->toDateString(), 'due_date' => $to->toDateString(), 'account_id' => $this->id('5200'), 'subtotal' => 1])->assertSessionHasErrors('error');
+        $this->post(route('finance.payments.store'), $this->receipt(['payment_date' => $to->toDateString(), 'account_id' => $this->id('3100')]))->assertSessionHasErrors();
+    }
 }

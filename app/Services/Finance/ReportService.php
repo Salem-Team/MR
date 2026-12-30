@@ -269,7 +269,7 @@ class ReportService
 
         $revenueAccounts = $this->activeAccounts()->filter(fn ($a) => ($a->account_type === 'revenue' || $a->category === 'Revenue') && $inIncome($a));
 
-        $sums = $this->ledgerSums($startDate, $endDate);
+        $sums = $this->ledgerSums($startDate, $endDate, false);
         $revenue = [];
         $totalRevenue = 0;
 
@@ -297,9 +297,9 @@ class ReportService
                 $expenses[] = [
                     'account_code' => $account->account_code,
                     'account_name' => $account->account_name,
-                    'amount' => abs($balance),
+                    'amount' => $balance, // السالب مصروف رصيده دائن (عكس أو زيادة جرد): يخفض المصروفات
                 ];
-                $totalExpenses += abs($balance);
+                $totalExpenses += $balance;
             }
         }
 
@@ -341,7 +341,7 @@ class ReportService
         }
 
         $accounts = $revenueAccounts->concat($expenseAccounts)->unique('id')->keyBy('id');
-        $rows = $this->monthlySums($startDate, $endDate)->whereIn('account_id', $allIds);
+        $rows = $this->monthlySums($startDate, $endDate, false)->whereIn('account_id', $allIds);
         $buckets = [];
         foreach ($rows as $row) {
             $net = $this->journalLineNetAmount($accounts[$row->account_id], (float) $row->debit, (float) $row->credit);
@@ -449,7 +449,7 @@ class ReportService
             $a->account_type === 'liabilities' && str_starts_with($a->account_code, '2100') => 'payable',
             default => null,
         };
-        $byBranch = fn (?Carbon $from) => $this->postedLines($from, $endDate)->groupBy('l.branch_id', 'l.account_id')
+        $byBranch = fn (?Carbon $from) => $this->postedLines($from, $endDate, $from === null)->groupBy('l.branch_id', 'l.account_id')
             ->selectRaw('l.branch_id, l.account_id, SUM(l.debit_amount) as debit, SUM(l.credit_amount) as credit')->get();
 
         foreach ($byBranch($startDate) as $r) {
@@ -598,7 +598,7 @@ class ReportService
         }
 
         // مدفوعات العميل (المكتملة فقط)
-        $payments = Payment::where('client_id', $clientId)
+        $payments = Payment::with('account:id,account_type')->where('client_id', $clientId)
             ->where('status', 'completed')
             ->where('payment_date', '<=', $endDate)
             ->orderBy('payment_date')
@@ -615,7 +615,9 @@ class ReportService
         foreach ($payments as $pay) {
             $date = $pay->payment_date?->toDateString() ?? $pay->created_at->toDateString();
             // دفعة بلا فاتورة (معاينة، عرض 3D) إيراد مباشر: يقابلها مدين حتى لا يظهر العميل دائناً
-            if (! $pay->invoice_id && ! $pay->is_advance && ! in_array($pay->idempotency_key, $charged, true)) {
+            // أما ما قُيّد على حساب غير نتائج (ذمة، أمانات) فهو له فعلاً
+            $direct = ! $pay->account_id || in_array($pay->account?->account_type, ['revenue', 'expenses'], true);
+            if (! $pay->invoice_id && ! $pay->is_advance && $direct && ! in_array($pay->idempotency_key, $charged, true)) {
                 $transactions[] = [
                     'date' => $date,
                     'type' => 'invoice',
@@ -1443,8 +1445,8 @@ class ReportService
             ->sum(fn ($a) => ($a->normal_balance === 'Debit' ? 1 : -1) * (float) $a->opening_balance), 2);
     }
 
-    /** بنود القيود المرحّلة بين تاريخين (الاسم المختصر l)، بمستأجر المستخدم. */
-    protected function postedLines(?Carbon $from, Carbon $to): \Illuminate\Database\Query\Builder
+    /** بنود القيود المرحّلة بين تاريخين (الاسم المختصر l)، بمستأجر المستخدم. نتائج الأعمال تُقرأ بلا قيود إقفال السنة. */
+    protected function postedLines(?Carbon $from, Carbon $to, bool $withClosing = true): \Illuminate\Database\Query\Builder
     {
         $query = JournalEntry::query()
             ->join('journal_entry_lines as l', 'l.journal_entry_id', '=', 'journal_entries.id')
@@ -1452,6 +1454,7 @@ class ReportService
             ->whereBetween('journal_entries.entry_date', [$from?->toDateString() ?? '2000-01-01', $to->copy()->endOfDay()->toDateTimeString()]);
         $this->constrainJournalEntryRelationForReport($query);
         $query->when($this->branchId, fn ($q) => $q->where('l.branch_id', $this->branchId));
+        $query->when(! $withClosing, fn ($q) => $q->withoutClosing());
 
         return $query->toBase();
     }
@@ -1461,13 +1464,13 @@ class ReportService
      *
      * @return array<int, array{debit: float, credit: float}>
      */
-    protected function ledgerSums(?Carbon $from, Carbon $to): array
+    protected function ledgerSums(?Carbon $from, Carbon $to, bool $withClosing = true): array
     {
         $end = $to->toDateString();
 
-        return $this->remember("sums:{$from?->toDateString()}:{$end}", function () use ($from, $to, $end) {
+        return $this->remember(($withClosing ? '' : 'activity-')."sums:{$from?->toDateString()}:{$end}", function () use ($from, $to, $end, $withClosing) {
             if ($this->memo !== null && $from) {
-                return $this->addSums($this->monthlySums($from, $to));
+                return $this->addSums($this->monthlySums($from, $to, $withClosing));
             }
             // فترة تنتهي بنفس التاريخ مقروءة من قبل: يكفي ما قبلها
             foreach ($from ? [] : array_keys($this->memo ?? []) as $key) {
@@ -1478,14 +1481,14 @@ class ReportService
                 }
             }
 
-            return $this->addSums($this->postedLines($from, $to)->groupBy('l.account_id')
+            return $this->addSums($this->postedLines($from, $to, $withClosing)->groupBy('l.account_id')
                 ->selectRaw('l.account_id, SUM(l.debit_amount) as debit, SUM(l.credit_amount) as credit')->get());
         });
     }
 
-    private function monthlySums(Carbon $from, Carbon $to): \Illuminate\Support\Collection
+    private function monthlySums(Carbon $from, Carbon $to, bool $withClosing = true): \Illuminate\Support\Collection
     {
-        return $this->remember("months:{$from->toDateString()}:{$to->toDateString()}", fn () => $this->postedLines($from, $to)
+        return $this->remember(($withClosing ? '' : 'activity-')."months:{$from->toDateString()}:{$to->toDateString()}", fn () => $this->postedLines($from, $to, $withClosing)
             ->groupByRaw('l.account_id, substr(journal_entries.entry_date, 1, 7)')
             ->selectRaw('l.account_id, substr(journal_entries.entry_date, 1, 7) as ym, SUM(l.debit_amount) as debit, SUM(l.credit_amount) as credit')
             ->get());

@@ -7,11 +7,12 @@ use App\Models\Project;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\SoftDeletes;
 
 /** التزام على الشركة بموعد استحقاق (غير الموردين). بلا حساب مقابل لا يُرحَّل إلا سداده. */
 class Liability extends Model
 {
-    use BelongsToTenant;
+    use BelongsToTenant, SoftDeletes;
 
     public const TYPES = ['rent' => 'إيجار', 'tax' => 'ضرائب', 'insurance' => 'تأمينات', 'loan' => 'قرض', 'utilities' => 'مرافق', 'other' => 'أخرى'];
 

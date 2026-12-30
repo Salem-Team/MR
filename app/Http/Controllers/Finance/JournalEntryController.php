@@ -7,6 +7,7 @@ use App\Http\Traits\AuthorizesCrud;
 use App\Models\Finance\AccountAnalysis;
 use App\Models\Finance\ChartOfAccount;
 use App\Models\Finance\CostCenter;
+use App\Models\Finance\FiscalPeriod;
 use App\Models\Finance\JournalEntry;
 use App\Models\Finance\JournalEntryLine;
 use App\Services\Finance\AutoEntryService;
@@ -488,6 +489,9 @@ class JournalEntryController extends Controller
     {
         if ($entry->reference_type === 'journal_entry_reversal') {
             return 'هذا قيد عكسي ولا يمكن عكسه';
+        }
+        if ($entry->reference_type === FiscalPeriod::YEAR_CLOSE) {
+            return 'قيد إقفال سنة: ألغِ إقفال السنة من صفحة الفترات المالية';
         }
         $statuses = JournalEntry::where('reference_type', 'journal_entry_reversal')->where('reference_id', $entry->id)->pluck('status');
 

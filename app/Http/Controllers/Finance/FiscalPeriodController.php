@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Finance;
 use App\Http\Controllers\Controller;
 use App\Http\Traits\AuthorizesCrud;
 use App\Models\Finance\FiscalPeriod;
+use App\Services\Finance\YearCloseService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -58,7 +59,13 @@ class FiscalPeriodController extends Controller
             'periods' => $periods,
             'stats' => $stats,
             'filters' => $request->only(['year', 'status']),
-            'can' => $can,
+            'can' => $can + [
+                'close' => (bool) $request->user()?->can('finance.fiscal_periods.close'),
+                'undo_close' => (bool) $request->user()?->can('finance.fiscal_periods.post_closed'),
+            ],
+            // نتائج السنة لكل الفروع: لمن يقفل ويرى كل الفروع فقط
+            'years' => $request->user()?->can('finance.fiscal_periods.close') && ! \App\Support\FinanceBranch::lockedTo($request->user()) && ! $request->user()->isMoneyBlind()
+                ? app(YearCloseService::class)->years() : [],
         ]);
     }
 
@@ -96,8 +103,9 @@ class FiscalPeriodController extends Controller
                 'start_date' => 'required|date',
                 'end_date' => 'required|date|after:start_date',
                 'fiscal_year' => 'required|integer',
-                'period_number' => 'required|integer|min:1|max:12',
-            ]);
+                'period_number' => ['required', 'integer', 'min:1', 'max:12', \Illuminate\Validation\Rule::unique('fiscal_periods')->where('fiscal_year', $request->input('fiscal_year'))],
+            ], ['period_number.unique' => 'رقم الفترة مستخدم في نفس السنة المالية']);
+            $this->assertDates($validated);
 
             FiscalPeriod::create($validated);
 
@@ -183,11 +191,43 @@ class FiscalPeriodController extends Controller
             'end_date' => 'required|date|after:start_date',
             'notes' => 'nullable|string',
         ]);
+        $this->assertDates($validated, $fiscalPeriod);
 
         $fiscalPeriod->update($validated);
 
         return redirect()->route('finance.fiscal-periods.index')
             ->with('success', 'تم تحديث الفترة بنجاح');
+    }
+
+    /** التاريخ الواحد له فترة واحدة، ولا فترة جديدة داخل سنة مقفلة، ولا قيد يخرج من فترته. */
+    private function assertDates(array $data, ?FiscalPeriod $period = null): void
+    {
+        [$start, $end] = [\Carbon\Carbon::parse($data['start_date'])->toDateString(), \Carbon\Carbon::parse($data['end_date'])->toDateString()];
+        $other = FiscalPeriod::overlapping($start, $end)->when($period, fn ($q) => $q->whereKeyNot($period->id))->first();
+        $error = match (true) {
+            $other !== null => "التواريخ تتداخل مع الفترة ({$other->period_name})",
+            $start <= (string) FiscalPeriod::closedThrough() => 'هذه التواريخ داخل سنة مالية مقفلة',
+            (bool) $period?->journalEntries()->where(fn ($q) => $q->whereDate('entry_date', '<', $start)->orWhereDate('entry_date', '>', $end))->exists() => 'على الفترة قيود خارج التواريخ الجديدة',
+            default => null,
+        };
+        if ($error) {
+            throw \Illuminate\Validation\ValidationException::withMessages(['start_date' => $error]);
+        }
+    }
+
+    /** إقفال السنة: ترحيل نتائجها للأرباح المرحلة وإغلاق كل فتراتها. */
+    public function closeYear(int $year, YearCloseService $service): RedirectResponse
+    {
+        $entry = $service->close($year, auth()->user());
+
+        return back()->with('success', "تم إقفال السنة المالية {$year} بالقيد {$entry->entry_number}");
+    }
+
+    public function undoYearClose(int $year, YearCloseService $service): RedirectResponse
+    {
+        $service->undo($year, auth()->user());
+
+        return back()->with('success', "تم إلغاء إقفال السنة المالية {$year}");
     }
 
     /**
@@ -225,6 +265,10 @@ class FiscalPeriodController extends Controller
             'notes' => 'nullable|string',
         ]);
 
+        if ($drafts = FiscalPeriod::draftsUntil($fiscalPeriod->end_date, $fiscalPeriod->start_date)) {
+            return back()->withErrors(['error' => "لا يمكن إغلاق الفترة: يوجد {$drafts} قيد مسودة داخلها. رحّلها أو احذفها أولاً"]);
+        }
+
         try {
             $reportService = app(\App\Services\Finance\ReportService::class);
             $trialBalance = $reportService->getTrialBalance($fiscalPeriod, null, null);
@@ -256,6 +300,9 @@ class FiscalPeriodController extends Controller
     {
         if (! $fiscalPeriod->isClosed()) {
             return back()->withErrors(['error' => 'الفترة مفتوحة بالفعل']);
+        }
+        if ($fiscalPeriod->inClosedYear()) {
+            return back()->withErrors(['error' => 'سنة هذه الفترة مقفلة. ألغِ إقفال السنة أولاً']);
         }
 
         $fiscalPeriod->update([
