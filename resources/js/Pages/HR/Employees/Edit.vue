@@ -12,6 +12,7 @@ import PersonProfileFields from '@/components/PersonProfileFields.vue'
 import EmployeePayrollBlock from '@/Pages/HR/Employees/partials/EmployeePayrollBlock.vue'
 import EmployeeInsuranceFields from '@/Pages/HR/Employees/partials/EmployeeInsuranceFields.vue'
 import EmployeeShiftAssignmentBlock from '@/Pages/HR/Employees/partials/EmployeeShiftAssignmentBlock.vue'
+import { employeeLabel } from '@/utils/employeeLabel'
 
 const props = defineProps<{
   employee: {
@@ -124,7 +125,6 @@ const form = useForm({
   extra_work_site_ids: props.employee.extra_work_site_ids ?? [] as number[],
   project_cost_basis: props.employee.project_cost_basis ?? 'hours',
   pay_type: (props.employee.pay_type ?? 'monthly') as PayType,
-  employee_code: props.employee.employee_code || '',
   phone: props.employee.phone || '',
   date_of_birth: props.employee.date_of_birth || '',
   experience_years: props.employee.experience_years ?? null as number | null,
@@ -308,11 +308,13 @@ function submit() {
                 </VCol>
                 <VCol cols="12" md="6">
                   <VTextField
-                    v-model="form.employee_code"
-                    :label="t('hr.employees.employeeCodeOptional')"
+                    :model-value="employee.employee_code"
+                    :label="t('hr.employees.employeeCode')"
                     variant="outlined"
                     density="comfortable"
-                    :error-messages="form.errors.employee_code"
+                    disabled
+                    :hint="t('hr.employees.autoCodeHint')"
+                    persistent-hint
                     prepend-inner-icon="tabler-hash"
                   />
                 </VCol>
@@ -355,7 +357,7 @@ function submit() {
                   <VAutocomplete
                     v-model="form.manager_id"
                     :items="managers ?? []"
-                    item-title="name"
+                    :item-title="employeeLabel"
                     item-value="id"
                     label="المدير المباشر"
                     variant="outlined"

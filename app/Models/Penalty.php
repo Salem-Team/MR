@@ -43,7 +43,7 @@ class Penalty extends Model
 
         return [
             'id' => $this->id,
-            'user' => $this->user?->only(['id', 'name']),
+            'user' => $this->user?->only(['id', 'name', 'employee_code']),
             'type' => $this->type?->name,
             'date' => $this->penalty_date?->toDateString(),
             'reason' => $this->reason,

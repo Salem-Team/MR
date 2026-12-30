@@ -403,6 +403,9 @@ const approvableIds = computed<number[]>(() => props.canApprove
                   <div class="min-width-0">
                     <div class="text-body-1 font-weight-bold text-high-emphasis text-truncate">
                       {{ item.user?.name || '-' }}
+                      <div v-if="item.user?.employee_code" class="text-caption text-disabled">
+                        {{ item.user?.employee_code }}
+                      </div>
                     </div>
                     <div class="text-caption text-medium-emphasis">
                       {{ item.date || '-' }}
@@ -511,6 +514,9 @@ const approvableIds = computed<number[]>(() => props.canApprove
           <!-- User -->
           <template #item.user="{ item }">
             <span class="text-body-2">{{ item.user?.name || '-' }}</span>
+            <div v-if="item.user?.employee_code" class="text-caption text-disabled">
+              {{ item.user?.employee_code }}
+            </div>
           </template>
 
           <!-- Date -->

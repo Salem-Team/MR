@@ -248,7 +248,6 @@ class EmployeeController extends Controller
             'extra_work_site_ids.*' => ['integer', 'distinct', \Illuminate\Validation\Rule::exists('work_sites', 'id')->where('tenant_id', $request->user()->tenant_id)],
             'designation_id' => 'nullable|exists:designations,id',
             'branch_id' => 'nullable|exists:branches,id',
-            'employee_code' => 'nullable|string|unique:users,employee_code',
             'joining_date' => 'nullable|date',
             'employment_type' => 'nullable|in:full-time,part-time,contract',
             'pay_type' => 'sometimes|required|in:monthly,daily,hourly',
@@ -265,11 +264,6 @@ class EmployeeController extends Controller
             'shift_id' => $this->shiftRule(),
             'shift_effective_from' => 'nullable|date|required_with:shift_id',
         ]);
-
-        // Auto-generate employee code if not provided
-        if (empty($validated['employee_code'])) {
-            $validated['employee_code'] = User::generateEmployeeCode();
-        }
 
         if ($request->user()?->shouldScopeQueriesToBranch()) {
             $validated['branch_id'] = $request->user()->branch_id;
@@ -555,7 +549,7 @@ class EmployeeController extends Controller
             ->where('status', 'active')
             ->when($employee, fn ($q) => $q->whereKeyNot($employee->id))
             ->orderBy('name')
-            ->get(['id', 'name']);
+            ->get(['id', 'name', 'employee_code']);
     }
 
     /** المدير موظف من نفس الشركة، وليس الموظف نفسه ولا أحداً تحت إدارته (منع الحلقة). */
@@ -634,7 +628,6 @@ class EmployeeController extends Controller
             'work_site_id' => ['nullable', \Illuminate\Validation\Rule::exists('work_sites', 'id')->where('tenant_id', $request->user()->tenant_id)],
             'extra_work_site_ids' => 'sometimes|array',
             'extra_work_site_ids.*' => ['integer', 'distinct', \Illuminate\Validation\Rule::exists('work_sites', 'id')->where('tenant_id', $request->user()->tenant_id)],
-            'employee_code' => 'nullable|string|unique:users,employee_code,'.$employee->id,
             'joining_date' => 'nullable|date',
             'employment_type' => 'nullable|in:full-time,part-time,contract',
             'pay_type' => 'sometimes|required|in:monthly,daily,hourly',

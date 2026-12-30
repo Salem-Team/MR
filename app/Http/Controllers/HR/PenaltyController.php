@@ -33,7 +33,7 @@ class PenaltyController extends Controller
                 ->paginate($this->perPage($request, 20))->withQueryString()
                 ->through(fn (Penalty $p) => $p->toRow($user)),
             'types' => PenaltyType::query()->withCount('penalties')->orderBy('id')->get(),
-            'employees' => $this->employees($user)->orderBy('name')->get(['id', 'name']),
+            'employees' => $this->employees($user)->orderBy('name')->get(['id', 'name', 'employee_code']),
             'filters' => $filters,
             'can' => ['manage' => $user->can('hr.penalties.manage'), 'deduct' => $user->canSeeSalaryOf()],
         ]);

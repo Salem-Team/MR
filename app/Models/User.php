@@ -274,6 +274,10 @@ class User extends Authenticatable
         }
 
         $model = new static($safe);
+        // الدور يلزم قبل أول حفظ حتى لا يأخذ العميل كود موظف
+        if (($privileged['role'] ?? null) === 'client') {
+            $model->forceFill(['role' => 'client']);
+        }
         $model->save();
         if ($privileged !== []) {
             $model->forceFill($privileged)->save();
@@ -330,6 +334,13 @@ class User extends Authenticatable
 
     protected static function booted(): void
     {
+        // الكود تلقائي لكل موظف ولا يأتي من المستخدم؛ العميل ليس موظفاً
+        static::creating(function (User $user) {
+            if (blank($user->employee_code) && $user->role !== 'client') {
+                $user->employee_code = static::generateEmployeeCode();
+            }
+        });
+
         // مستخدم بلا tenant_id يُرفض عند اختياره مسؤولاً لعميل، فيرث مستأجر من أنشأه أو الافتراضي
         static::creating(function (User $user) {
             if (! empty($user->tenant_id) || ! Schema::hasColumn('users', 'tenant_id')) {

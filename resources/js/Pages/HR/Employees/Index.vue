@@ -576,6 +576,9 @@ if (import.meta.env.DEV) {
                     >
                       {{ getRow(item).name }}
                     </Link>
+                    <div v-if="getRow(item).employee_code" class="text-caption text-disabled">
+                      {{ getRow(item).employee_code }}
+                    </div>
                     <div class="text-caption text-medium-emphasis text-truncate">
                       {{ getRow(item).email || '—' }}
                     </div>
@@ -685,6 +688,9 @@ if (import.meta.env.DEV) {
                 <Link :href="`/hr/employees/${getRow(item).id}`" class="text-body-1 font-weight-bold text-high-emphasis text-decoration-none hover-link">
                   {{ getRow(item).name }}
                 </Link>
+                <div v-if="getRow(item).employee_code" class="text-caption text-disabled">
+                  {{ getRow(item).employee_code }}
+                </div>
                 <span class="text-caption text-medium-emphasis">{{ getRow(item).email }}</span>
               </div>
             </div>

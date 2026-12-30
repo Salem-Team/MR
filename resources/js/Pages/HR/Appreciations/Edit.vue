@@ -2,6 +2,7 @@
 import { ref, watch } from 'vue'
 import { Head, router } from '@inertiajs/vue3'
 import AppPageHeader from '@/components/AppPageHeader.vue'
+import { employeeLabel } from '@/utils/employeeLabel'
 
 const props = defineProps<{
   appreciation: {
@@ -74,7 +75,7 @@ function submit() {
       <VForm @submit.prevent="submit">
         <VRow>
           <VCol cols="12" md="6">
-            <VSelect v-model="form.user_id" :items="(employees || []).map(e => ({ title: e.name, value: e.id }))" label="الموظف *" :error-messages="errors.user_id" required />
+            <VSelect v-model="form.user_id" :items="(employees || []).map(e => ({ title: employeeLabel(e), value: e.id }))" label="الموظف *" :error-messages="errors.user_id" required />
           </VCol>
           <VCol cols="12" md="6">
             <VSelect v-model="form.award_type_id" :items="(awardTypes || []).map(t => ({ title: t.name, value: t.id }))" label="نوع التقدير *" :error-messages="errors.award_type_id" required />

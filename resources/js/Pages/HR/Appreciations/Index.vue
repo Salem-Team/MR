@@ -167,6 +167,9 @@ const emptyAppreciationsDescription = computed(() =>
       >
         <template #item.user="{ item }">
           <span>{{ (item as any).user?.name || '-' }}</span>
+          <div v-if="(item as any).user?.employee_code" class="text-caption text-disabled">
+            {{ (item as any).user?.employee_code }}
+          </div>
         </template>
         <template #item.awardType="{ item }">
           <span>{{ awardTypeLabel((item as any).award_type || (item as any).awardType || {}) }}</span>

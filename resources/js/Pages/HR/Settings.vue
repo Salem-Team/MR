@@ -72,7 +72,7 @@ const active: CrudField = { key: 'is_active', label: 'مفعل', type: 'switch' 
 
 const departmentFields: CrudField[] = [
   { key: 'name', label: 'اسم القسم' },
-  { key: 'code', label: 'الكود (تلقائي لو سبته فاضي)' },
+  { key: 'code', label: 'الكود', disabled: true, placeholder: 'تلقائي', hint: 'يتولد تلقائياً ولا يمكن تعديله' },
   { key: 'color', label: 'اللون', type: 'color', default: '#808080' },
   { key: 'description', label: 'الوصف', type: 'textarea' },
   active,

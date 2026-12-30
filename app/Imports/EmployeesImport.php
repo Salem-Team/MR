@@ -151,7 +151,6 @@ class EmployeesImport implements ToCollection, WithMultipleSheets
             'name' => $row['first_name'].' '.$row['last_name'],
             'email' => $row['email'],
             'phone' => $row['phone'],
-            'employee_code' => $row['employee_code'] ?? User::generateEmployeeCode(),
             'department_id' => ($name = $row['department'] ?? null)
                 ? Department::firstOrCreate(['name' => $name], ['code' => 'DEP-'.Str::upper(Str::random(6)), 'is_active' => true])->id
                 : null,

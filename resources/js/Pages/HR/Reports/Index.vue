@@ -3,6 +3,7 @@ import { computed, reactive, watch } from 'vue'
 import { Head, router } from '@inertiajs/vue3'
 import PeriodFilter from '@/components/PeriodFilter.vue'
 import InventoryPagination from '@/components/inventory/InventoryPagination.vue'
+import { employeeLabel } from '@/utils/employeeLabel'
 
 const props = defineProps<{
   report: string
@@ -121,7 +122,7 @@ const lastPage = computed(() => Math.max(1, Math.ceil((props.rows.total || 0) / 
         <VAutocomplete
           v-model="f.employee_id"
           :items="options.employees"
-          item-title="name"
+          :item-title="employeeLabel"
           item-value="id"
           label="الموظف"
           clearable
