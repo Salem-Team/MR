@@ -19,6 +19,7 @@ const props = defineProps<{
     account_name: string | null
     amount: number
     currency: string
+    exchange_rate: number
     payment_method: string
     payment_method_label: string
     custody_code?: string | null
@@ -173,6 +174,9 @@ async function deletePayment() {
                     </div>
                     <div class="mb-2">
                       <strong>العملة:</strong> {{ payment.currency }}
+                    </div>
+                    <div v-if="payment.currency !== 'EGP'" class="mb-2">
+                      <strong>سعر الصرف:</strong> {{ payment.exchange_rate }} (المعادل {{ formatCurrency(payment.amount * payment.exchange_rate, 'EGP') }})
                     </div>
                     <div class="mb-2">
                       <strong>طريقة الدفع:</strong> {{ payment.payment_method_label }}<span v-if="payment.custody_code"> ({{ payment.custody_code }})</span>

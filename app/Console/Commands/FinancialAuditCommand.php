@@ -15,6 +15,7 @@ use App\Models\SalaryAdvanceRequest;
 use App\Models\Trip;
 use App\Services\Finance\ReportService;
 use Illuminate\Console\Command;
+use Illuminate\Support\Facades\DB;
 
 /**
  * Professional Financial Auditor Agent — automated consistency checks.
@@ -159,9 +160,9 @@ class FinancialAuditCommand extends Command
      */
     protected function checkDashboardReconciliation(): void
     {
-        $revenue = (float) Invoice::where('status', 'paid')->sum('total');
-        $paymentsReceived = (float) Payment::where('status', 'completed')->sum('amount');
-        $expenses = (float) Expense::whereIn('status', ['paid', 'approved'])->sum('amount');
+        $revenue = (float) Invoice::where('status', 'paid')->sum(DB::raw('total * exchange_rate'));
+        $paymentsReceived = (float) Payment::where('status', 'completed')->sum(DB::raw('amount * exchange_rate'));
+        $expenses = (float) Expense::whereIn('status', ['paid', 'approved'])->sum(DB::raw('amount * exchange_rate'));
         $netProfit = $revenue - $expenses;
 
         if ($revenue < 0 || $paymentsReceived < 0 || $expenses < 0) {

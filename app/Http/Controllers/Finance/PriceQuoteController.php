@@ -32,7 +32,7 @@ class PriceQuoteController extends Controller
                 'amount' => 'total', // اسم العمود في الجدول المعروض
                 'quote_number', 'client_name', 'status', 'quote_date', 'expiry_date' => $request->get('sort'),
                 default => 'created_at',
-            }, $request->get('direction') === 'asc' ? 'asc' : 'desc');
+            }, $request->get('direction') === 'asc' ? 'asc' : 'desc')->orderByDesc('id');
 
         $query->search($request->search);
         $query->ofStatus($request->status);

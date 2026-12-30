@@ -208,7 +208,7 @@ const emptyExpensesDescription = computed(() =>
     ? 'لا توجد مصروفات تطابق البحث أو الحالة أو الفئة. جرّب تعديل المرشحات أو مسحها.'
     : 'لا توجد مصروفات مسجّلة بعد. سجّل أول مصروف لمتابعة الموافقات والدفع من مكان واحد.',
 )
-const reload = () => updateOptions({ page: 0, itemsPerPage: itemsPerPage.value, sortBy: [{ key: sortBy.value, order: orderBy.value }] })
+const reload = () => updateOptions({ page: 1, itemsPerPage: itemsPerPage.value, sortBy: [{ key: sortBy.value, order: orderBy.value }] })
 
 const filterChips = computed(() => [
   search.value && { label: `بحث: ${search.value}`, search: true, clear: () => { search.value = ''; reload() } },
@@ -385,7 +385,7 @@ const filterChips = computed(() => [
                 placeholder="ابحث عن مصروف..."
                 prepend-inner-icon="tabler-search"
                 clearable
-                @update:model-value="updateOptions({ page: 0, itemsPerPage, sortBy: [{ key: sortBy, order: orderBy }] })"
+                @update:model-value="updateOptions({ page: 1, itemsPerPage, sortBy: [{ key: sortBy, order: orderBy }] })"
               />
           </template>
           <template #filters>
@@ -397,7 +397,7 @@ const filterChips = computed(() => [
                 :items="statusOptions"
                 placeholder="حالة المصروف"
                 clearable
-                @update:model-value="updateOptions({ page: 0, itemsPerPage, sortBy: [{ key: sortBy, order: orderBy }] })"
+                @update:model-value="updateOptions({ page: 1, itemsPerPage, sortBy: [{ key: sortBy, order: orderBy }] })"
               />
               <AppSelect
                 hide-details
@@ -407,7 +407,7 @@ const filterChips = computed(() => [
                 :items="categorySelectItems"
                 placeholder="الفئة"
                 clearable
-                @update:model-value="updateOptions({ page: 0, itemsPerPage, sortBy: [{ key: sortBy, order: orderBy }] })"
+                @update:model-value="updateOptions({ page: 1, itemsPerPage, sortBy: [{ key: sortBy, order: orderBy }] })"
               />
           </template>
 

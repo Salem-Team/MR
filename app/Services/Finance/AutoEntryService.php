@@ -2,6 +2,7 @@
 
 namespace App\Services\Finance;
 
+use App\Models\Finance\CreditNote;
 use App\Models\Finance\Expense;
 use App\Models\Finance\Invoice;
 use App\Models\Finance\Payment;
@@ -30,7 +31,7 @@ class AutoEntryService
             $live = $this->journalEntryService->liveEntries('invoice', $invoice->id);
 
             if ($issued && $live->count() === 1 && ! $invoice->wasChanged(['tax_amount', 'cost_center_id', 'project_id', 'client_id', 'invoice_date'])
-                && abs((float) $live->first()->total_debit - (float) $invoice->total - (float) $invoice->retention_amount) < 0.01) {
+                && abs((float) $live->first()->total_debit - $invoice->toEgp($invoice->total) - $invoice->toEgp($invoice->retention_amount)) < 0.01) {
                 return;
             }
             \DB::transaction(function () use ($invoice, $issued, $live, $userId) {
@@ -41,6 +42,26 @@ class AutoEntryService
                 }
             });
         }, $invoice->tenant_id);
+    }
+
+    /** تغيّر سعر الفاتورة: دفعاتها وإشعاراتها تسدد ذمتها بالسعر الجديد، فيُعاد ترحيلها. */
+    public function repostInvoiceSettlements(Invoice $invoice): void
+    {
+        foreach ($invoice->payments()->completed()->get() as $payment) {
+            $this->createEntryFromPayment($payment, true);
+        }
+        foreach ($invoice->creditNotes()->get() as $note) {
+            $note->update(['exchange_rate' => $invoice->exchange_rate]);
+            $live = $this->journalEntryService->liveEntries(CreditNote::class, $note->id);
+            if ($live->isEmpty()) {
+                continue;
+            }
+            LedgerGuard::run(fn () => \DB::transaction(function () use ($note, $live, $invoice) {
+                $userId = auth()->id() ?? $invoice->created_by ?? 1;
+                $live->each(fn ($entry) => $this->journalEntryService->reversePosted($entry, $userId, onOriginalDate: true));
+                $this->journalEntryService->postEntry($this->journalEntryService->createFromCreditNote($note), $userId);
+            }), $note->tenant_id);
+        }
     }
 
     /**

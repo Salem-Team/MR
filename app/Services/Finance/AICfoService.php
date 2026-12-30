@@ -72,8 +72,8 @@ class AICfoService
      */
     public function getRealTimeAnalysis(): array
     {
-        $totalRevenue = (float) Invoice::where('status', 'paid')->sum('total');
-        $totalExpenses = (float) Expense::whereIn('status', ['paid', 'approved'])->sum('amount');
+        $totalRevenue = (float) Invoice::where('status', 'paid')->sum(DB::raw('total * exchange_rate'));
+        $totalExpenses = (float) Expense::whereIn('status', ['paid', 'approved'])->sum(DB::raw('amount * exchange_rate'));
         $netProfitLoss = $totalRevenue - $totalExpenses;
         $totalBankBalance = (float) BankAccount::where('status', 'active')->sum('balance');
 
@@ -85,12 +85,12 @@ class AICfoService
         $outstandingPayments = 0.0;
         foreach ($outstandingInvoices as $inv) {
             $paid = (float) ($inv->paid_total ?? 0);
-            $outstandingPayments += (float) $inv->total - (float) $inv->credited_total - $paid;
+            $outstandingPayments += $inv->toEgp((float) $inv->total - (float) $inv->credited_total - $paid);
         }
 
         // Employee expense totals (standalone expenses by creator)
         $employeeExpenseTotals = Expense::whereIn('status', ['paid', 'approved'])
-            ->selectRaw('created_by, SUM(amount) as total')
+            ->selectRaw('created_by, SUM(amount * exchange_rate) as total')
             ->groupBy('created_by')
             ->with('creator:id,name')
             ->get()
@@ -180,18 +180,18 @@ class AICfoService
         }
 
         // Suspicious expenses: single expense > 2x average
-        $avgExpense = Expense::whereIn('status', ['paid', 'approved'])->avg('amount');
+        $avgExpense = Expense::whereIn('status', ['paid', 'approved'])->avg(DB::raw('amount * exchange_rate'));
         if ($avgExpense && $avgExpense > 0) {
             $threshold = (float) $avgExpense * 2;
             $suspicious = Expense::whereIn('status', ['paid', 'approved'])
-                ->where('amount', '>=', $threshold)
-                ->get(['id', 'expense_number', 'amount', 'category', 'expense_date']);
+                ->where(DB::raw('amount * exchange_rate'), '>=', $threshold)
+                ->get(['id', 'expense_number', 'amount', 'exchange_rate', 'category', 'expense_date']);
             foreach ($suspicious as $e) {
                 $findings[] = [
                     'type' => 'suspicious_expense',
                     'severity' => 'warning',
                     'title' => 'مصروف غير اعتيادي',
-                    'message' => "مصروف {$e->expense_number} بمبلغ ".(float) $e->amount.' (أعلى من ضعف المتوسط)',
+                    'message' => "مصروف {$e->expense_number} بمبلغ ".$e->toEgp($e->amount).' (أعلى من ضعف المتوسط)',
                     'reference_type' => 'expense',
                     'reference_id' => $e->id,
                 ];
@@ -202,9 +202,9 @@ class AICfoService
         $thisMonthStart = now()->startOfMonth();
         $lastMonthStart = now()->subMonth()->startOfMonth();
         $thisMonthExp = (float) Expense::whereIn('status', ['paid', 'approved'])
-            ->whereBetween('expense_date', [$thisMonthStart, now()])->sum('amount');
+            ->whereBetween('expense_date', [$thisMonthStart, now()])->sum(DB::raw('amount * exchange_rate'));
         $lastMonthExp = (float) Expense::whereIn('status', ['paid', 'approved'])
-            ->whereBetween('expense_date', [$lastMonthStart, $thisMonthStart->copy()->subDay()])->sum('amount');
+            ->whereBetween('expense_date', [$lastMonthStart, $thisMonthStart->copy()->subDay()])->sum(DB::raw('amount * exchange_rate'));
         if ($lastMonthExp > 0 && $thisMonthExp > $lastMonthExp * 1.5) {
             $findings[] = [
                 'type' => 'expense_spike',
@@ -249,7 +249,7 @@ class AICfoService
         $revenueByClient = Invoice::where('status', 'paid')
             ->whereNotNull('paid_date')
             ->whereBetween('paid_date', [$startDate, $endDate])
-            ->selectRaw('client_id, SUM(total) as total')
+            ->selectRaw('client_id, SUM(total * exchange_rate) as total')
             ->groupBy('client_id')
             ->with('client:id,name')
             ->get()
@@ -266,7 +266,7 @@ class AICfoService
         // Expense categories
         $expenseByCategory = Expense::whereIn('status', ['paid', 'approved'])
             ->whereBetween('expense_date', [$startDate, $endDate])
-            ->selectRaw('category, SUM(amount) as total')
+            ->selectRaw('category, SUM(amount * exchange_rate) as total')
             ->groupBy('category')
             ->get()
             ->map(fn ($r) => ['category' => $r->category ?: '—', 'amount' => (float) $r->total])
@@ -277,7 +277,7 @@ class AICfoService
         $expenseByDepartment = Expense::whereIn('status', ['paid', 'approved'])
             ->whereBetween('expense_date', [$startDate, $endDate])
             ->whereNotNull('department_id')
-            ->selectRaw('department_id, SUM(amount) as total')
+            ->selectRaw('department_id, SUM(amount * exchange_rate) as total')
             ->groupBy('department_id')
             ->with('department:id,name')
             ->get()
@@ -292,7 +292,7 @@ class AICfoService
         // Employee spending (creator of expense)
         $expenseByEmployee = Expense::whereIn('status', ['paid', 'approved'])
             ->whereBetween('expense_date', [$startDate, $endDate])
-            ->selectRaw('created_by, SUM(amount) as total')
+            ->selectRaw('created_by, SUM(amount * exchange_rate) as total')
             ->groupBy('created_by')
             ->with('creator:id,name')
             ->get()
@@ -332,10 +332,10 @@ class AICfoService
             $end = Carbon::now()->subMonths($i)->endOfMonth();
             $revenueMonthly[] = (float) Invoice::where('status', 'paid')
                 ->whereBetween('paid_date', [$start, $end])
-                ->sum('total');
+                ->sum(DB::raw('total * exchange_rate'));
             $expenseMonthly[] = (float) Expense::whereIn('status', ['paid', 'approved'])
                 ->whereBetween('expense_date', [$start, $end])
-                ->sum('amount');
+                ->sum(DB::raw('amount * exchange_rate'));
         }
 
         $avgRevenue = count($revenueMonthly) ? array_sum($revenueMonthly) / count($revenueMonthly) : 0;
@@ -375,9 +375,9 @@ class AICfoService
         $thisMonth = now()->startOfMonth();
         $lastMonth = now()->subMonth()->startOfMonth();
         $thisMonthExp = (float) Expense::whereIn('status', ['paid', 'approved'])
-            ->where('expense_date', '>=', $thisMonth)->sum('amount');
+            ->where('expense_date', '>=', $thisMonth)->sum(DB::raw('amount * exchange_rate'));
         $lastMonthExp = (float) Expense::whereIn('status', ['paid', 'approved'])
-            ->whereBetween('expense_date', [$lastMonth, $thisMonth->copy()->subDay()])->sum('amount');
+            ->whereBetween('expense_date', [$lastMonth, $thisMonth->copy()->subDay()])->sum(DB::raw('amount * exchange_rate'));
         if ($lastMonthExp > 0 && $thisMonthExp > $lastMonthExp * 1.5) {
             $alerts[] = [
                 'code' => 'expense_spike',
@@ -390,12 +390,12 @@ class AICfoService
         }
 
         // Large employee spending (e.g. any single user > 30% of total expenses)
-        $totalExp = (float) Expense::whereIn('status', ['paid', 'approved'])->sum('amount');
+        $totalExp = (float) Expense::whereIn('status', ['paid', 'approved'])->sum(DB::raw('amount * exchange_rate'));
         if ($totalExp > 0) {
             $byUser = Expense::whereIn('status', ['paid', 'approved'])
-                ->selectRaw('created_by, SUM(amount) as total')
+                ->selectRaw('created_by, SUM(amount * exchange_rate) as total')
                 ->groupBy('created_by')
-                ->havingRaw('SUM(amount) > ?', [$totalExp * 0.3])
+                ->havingRaw('SUM(amount * exchange_rate) > ?', [$totalExp * 0.3])
                 ->with('creator:id,name')
                 ->get();
             foreach ($byUser as $r) {
@@ -413,7 +413,7 @@ class AICfoService
         // Low cash balance (e.g. < 10% of monthly expenses)
         $cash = (float) BankAccount::where('status', 'active')->sum('balance');
         $monthlyExp = (float) Expense::whereIn('status', ['paid', 'approved'])
-            ->where('expense_date', '>=', now()->startOfMonth())->sum('amount');
+            ->where('expense_date', '>=', now()->startOfMonth())->sum(DB::raw('amount * exchange_rate'));
         if ($monthlyExp > 0 && $cash < $monthlyExp * 0.1) {
             $alerts[] = [
                 'code' => 'low_cash_balance',
@@ -431,7 +431,7 @@ class AICfoService
             ->withSum('payments as paid_total', 'amount')
             ->withCredited()
             ->get()
-            ->sum(fn ($i) => (float) $i->total - (float) $i->credited_total - (float) ($i->paid_total ?? 0));
+            ->sum(fn ($i) => $i->toEgp((float) $i->total - (float) $i->credited_total - (float) ($i->paid_total ?? 0)));
         if ($overdueCount > 0) {
             $alerts[] = [
                 'code' => 'unpaid_invoices',
@@ -490,8 +490,8 @@ class AICfoService
         for ($i = 5; $i >= 0; $i--) {
             $start = Carbon::now()->subMonths($i)->startOfMonth();
             $end = Carbon::now()->subMonths($i)->endOfMonth();
-            $rev = (float) Invoice::where('status', 'paid')->whereBetween('paid_date', [$start, $end])->sum('total');
-            $exp = (float) Expense::whereIn('status', ['paid', 'approved'])->whereBetween('expense_date', [$start, $end])->sum('amount');
+            $rev = (float) Invoice::where('status', 'paid')->whereBetween('paid_date', [$start, $end])->sum(DB::raw('total * exchange_rate'));
+            $exp = (float) Expense::whereIn('status', ['paid', 'approved'])->whereBetween('expense_date', [$start, $end])->sum(DB::raw('amount * exchange_rate'));
             $monthlyPerformance[] = [
                 'month' => $start->locale('ar')->translatedFormat('F Y'),
                 'revenue' => $rev,

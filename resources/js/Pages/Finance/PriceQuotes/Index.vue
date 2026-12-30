@@ -200,7 +200,7 @@ const emptyQuotesDescription = computed(() =>
     ? 'لا توجد عروض أسعار تطابق المرشحات. جرّب مسح البحث أو تغيير الحالة أو العميل.'
     : 'لا توجد عروض أسعار بعد. أنشئ أول عرض لمشاركته مع العميل ومتابعة القبول أو الرفض.',
 )
-const reload = () => updateOptions({ page: 0, itemsPerPage: itemsPerPage.value, sortBy: sortBy.value as any })
+const reload = () => updateOptions({ page: 1, itemsPerPage: itemsPerPage.value, sortBy: sortBy.value as any })
 
 const filterChips = computed(() => [
   search.value && { label: `بحث: ${search.value}`, search: true, clear: () => { search.value = ''; reload() } },
@@ -281,7 +281,7 @@ const filterChips = computed(() => [
                 placeholder="بحث برقم العرض أو العميل..."
                 prepend-inner-icon="tabler-search"
                 clearable
-                @update:model-value="updateOptions({ page: 0, itemsPerPage, sortBy })"
+                @update:model-value="updateOptions({ page: 1, itemsPerPage, sortBy })"
               />
           </template>
           <template #filters>
@@ -293,7 +293,7 @@ const filterChips = computed(() => [
                 :items="statusOptions"
                 placeholder="الحالة"
                 clearable
-                @update:model-value="updateOptions({ page: 0, itemsPerPage, sortBy })"
+                @update:model-value="updateOptions({ page: 1, itemsPerPage, sortBy })"
               />
               <AppSelect
                 v-if="clients"
@@ -304,7 +304,7 @@ const filterChips = computed(() => [
                 :items="clients.map(c => ({ title: c.name, value: c.id }))"
                 placeholder="العميل"
                 clearable
-                @update:model-value="updateOptions({ page: 0, itemsPerPage, sortBy })"
+                @update:model-value="updateOptions({ page: 1, itemsPerPage, sortBy })"
               />
           </template>
 

@@ -209,7 +209,7 @@ const emptyFiscalPeriodsDescription = computed(() =>
     ? 'لا توجد نتائج تطابق المرشحات الحالية. جرّب توسيع البحث أو مسح المرشحات لإظهار كل الفترات المالية.'
     : 'لم تُعرَّف أي فترات مالية بعد. يمكنك إضافة أول فترة ومتابعة إغلاقها وفتحها من هذه القائمة.',
 )
-const reload = () => updateOptions({ page: 0, itemsPerPage: itemsPerPage.value, sortBy: sortBy.value as any })
+const reload = () => updateOptions({ page: 1, itemsPerPage: itemsPerPage.value, sortBy: sortBy.value as any })
 
 const filterChips = computed(() => [
   selectedYear.value && { label: `السنة المالية: ${(yearOptions.value as any[]).find(o => (o?.value ?? o) == selectedYear.value)?.title ?? selectedYear.value}`, clear: () => { selectedYear.value = ''; reload() } },
@@ -468,7 +468,7 @@ const filterChips = computed(() => [
                 :items="yearOptions"
                 placeholder="السنة المالية"
                 clearable
-                @update:model-value="updateOptions({ page: 0, itemsPerPage, sortBy })"
+                @update:model-value="updateOptions({ page: 1, itemsPerPage, sortBy })"
               />
               <AppSelect
                 hide-details
@@ -478,7 +478,7 @@ const filterChips = computed(() => [
                 :items="statusOptions"
                 placeholder="الحالة"
                 clearable
-                @update:model-value="updateOptions({ page: 0, itemsPerPage, sortBy })"
+                @update:model-value="updateOptions({ page: 1, itemsPerPage, sortBy })"
               />
           </template>
 

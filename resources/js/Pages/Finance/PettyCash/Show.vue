@@ -13,6 +13,7 @@ const props = defineProps<{
     description: string
     amount: number
     currency: string
+    exchange_rate: number
     employee_name: string
     category: string | null
     payment_method?: string | null
@@ -208,6 +209,9 @@ async function deleteExpense() {
                     </div>
                     <div class="mb-2">
                       <strong>العملة:</strong> {{ expense.currency }}
+                    </div>
+                    <div v-if="expense.currency !== 'EGP'" class="mb-2">
+                      <strong>سعر الصرف:</strong> {{ expense.exchange_rate }} (المعادل {{ formatCurrency(expense.amount * expense.exchange_rate, 'EGP') }})
                     </div>
                     <div class="mb-2">
                       <strong>تاريخ المصروف:</strong> {{ formatDate(expense.expense_date) }}

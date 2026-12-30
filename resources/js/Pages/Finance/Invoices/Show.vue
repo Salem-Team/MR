@@ -37,6 +37,7 @@ const props = defineProps<{
     payments: Array<{ id: number; number: string; amount: number; date: string | null; payment_method: string | null }>
     amount_due: number
     currency: string
+    exchange_rate: number
     status: string
     status_label: string
     invoice_date: string
@@ -487,6 +488,7 @@ function openPrintView() {
                 <div class="d-flex flex-column">
                   <span class="text-caption opacity-60">عملة الفاتورة</span>
                   <span class="text-body-1 font-weight-bold text-primary">{{ invoice.currency }}</span>
+                  <span v-if="invoice.currency !== 'EGP'" class="text-caption">سعر الصرف {{ invoice.exchange_rate }} (المعادل {{ formatCurrency(invoice.total * invoice.exchange_rate, 'EGP') }})</span>
                 </div>
               </div>
 

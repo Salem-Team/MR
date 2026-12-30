@@ -36,7 +36,7 @@ class JournalEntryService
     public function createEntry(array $data, array $lines, ?int $costCenterId = null): JournalEntry
     {
         if (empty($data['fiscal_period_id'])) {
-            $data['fiscal_period_id'] = FiscalPeriod::getPeriodForDate(\Carbon\Carbon::parse($data['entry_date']))?->id;
+            $data['fiscal_period_id'] = FiscalPeriod::forPosting(\Carbon\Carbon::parse($data['entry_date']))?->id;
         }
 
         $data['branch_id'] ??= FinanceBranch::forEntry($data, $costCenterId ?? (array_column($lines, 'cost_center_id')[0] ?? null));
@@ -261,7 +261,7 @@ class JournalEntryService
             [
                 'account_id' => $receivableAccount->id,
                 'description' => 'ذمم مدينة - فاتورة '.$invoice->invoice_number,
-                'debit_amount' => $invoice->total,
+                'debit_amount' => $invoice->toEgp($invoice->total),
                 'credit_amount' => 0,
                 'line_order' => 1,
             ],
@@ -269,20 +269,22 @@ class JournalEntryService
                 'account_id' => $revenueAccount->id,
                 'description' => 'إيرادات - فاتورة '.$invoice->invoice_number,
                 'debit_amount' => 0,
-                'credit_amount' => $invoice->total,
+                'credit_amount' => 0, // يُحسب بعد الضريبة والمحتجز
                 'line_order' => 2,
             ],
         ];
 
         // الضريبة التزام لا إيراد (فاتورة المستخلص ضريبتها في قيد المستخلص)، ومحتجز الضمان أصل على العميل
         $documents = app(FinanceDocumentService::class);
-        $tax = $invoice->progress_claim_id ? 0.0 : (float) $invoice->tax_amount;
-        $lines[1]['credit_amount'] = $invoice->is_tax_invoice ? $invoice->subtotal : round((float) $invoice->total - $tax, 2);
+        $tax = $invoice->progress_claim_id ? 0.0 : $invoice->toEgp($invoice->tax_amount);
+        $retention = $invoice->is_tax_invoice ? $invoice->toEgp($invoice->retention_amount) : 0.0;
+        // الإيراد هو الباقي: كسور التقريب بعد التحويل لا تُخل بتوازن القيد
+        $lines[1]['credit_amount'] = round($lines[0]['debit_amount'] + $retention - $tax, 2);
         if ($tax > 0) {
             $lines[] = ['account_id' => $documents->systemAccount('vat_output', $tid)->id, 'description' => 'ضريبة القيمة المضافة - فاتورة '.$invoice->invoice_number, 'debit_amount' => 0, 'credit_amount' => $tax, 'line_order' => 3];
         }
-        if ($invoice->is_tax_invoice && (float) $invoice->retention_amount > 0) {
-            $lines[] = ['account_id' => $documents->systemAccount('client_retention', $tid)->id, 'description' => 'محتجز ضمان أعمال - فاتورة '.$invoice->invoice_number, 'debit_amount' => $invoice->retention_amount, 'credit_amount' => 0, 'line_order' => 4];
+        if ($retention > 0) {
+            $lines[] = ['account_id' => $documents->systemAccount('client_retention', $tid)->id, 'description' => 'محتجز ضمان أعمال - فاتورة '.$invoice->invoice_number, 'debit_amount' => $retention, 'credit_amount' => 0, 'line_order' => 4];
         }
 
         return $this->createEntry([
@@ -342,7 +344,7 @@ class JournalEntryService
             $open = $onOriginalDate ? FiscalPeriod::where('status', 'Open')->covering($entry->entry_date)->first() : null;
             $reversal->update($open
                 ? ['entry_date' => $entry->entry_date, 'fiscal_period_id' => $open->id]
-                : ['fiscal_period_id' => FiscalPeriod::getPeriodForDate(now())?->id ?? $entry->fiscal_period_id]);
+                : ['fiscal_period_id' => FiscalPeriod::forPosting(now())?->id ?? $entry->fiscal_period_id]);
             $this->postEntry($reversal->load('lines', 'fiscalPeriod'), $userId);
 
             return $reversal;
@@ -392,11 +394,14 @@ class JournalEntryService
             throw new \Exception('يجب إعداد حسابي الذمم المدينة (1200) والإيرادات (4100) في دليل الحسابات');
         }
 
+        // shortcut: تحويل كل دفعة يُقرَّب وحده، فقد يبقى قرش على ذمة فاتورة أجنبية سُددت على دفعات؛ يُسوّى بقيد يدوي إن لزم
+        $received = $payment->toEgp($payment->amount);
+        $settled = $payment->settledEgp();
         $lines = [
             [
                 'account_id' => $cashAccountId,
                 'description' => 'استلام دفعة - فاتورة '.($payment->invoice_number ?? ''),
-                'debit_amount' => $payment->amount,
+                'debit_amount' => $received,
                 'credit_amount' => 0,
                 'line_order' => 1,
             ],
@@ -404,10 +409,21 @@ class JournalEntryService
                 'account_id' => $creditAccount->id,
                 'description' => 'دفعة - فاتورة '.($payment->invoice_number ?? ''),
                 'debit_amount' => 0,
-                'credit_amount' => $payment->amount,
+                'credit_amount' => $settled,
                 'line_order' => 2,
             ],
         ];
+
+        // سعر القبض غير سعر الفاتورة: الزيادة ربح (دائن) والنقص خسارة (مدين)
+        if (abs($difference = round($received - $settled, 2)) >= 0.01) {
+            $lines[] = [
+                'account_id' => app(FinanceDocumentService::class)->systemAccount('fx_difference', $tid)->id,
+                'description' => 'فرق سعر العملة - فاتورة '.($payment->invoice_number ?? ''),
+                'debit_amount' => max(-$difference, 0),
+                'credit_amount' => max($difference, 0),
+                'line_order' => 3,
+            ];
+        }
 
         return $this->createEntry([
             'entry_date' => $payment->payment_date ?? now(),
@@ -464,7 +480,7 @@ class JournalEntryService
                 'account_id' => $expenseAccount->id,
                 'analysis_id' => $expense->analysis_id,
                 'description' => $expense->description,
-                'debit_amount' => $expense->amount,
+                'debit_amount' => $expense->toEgp($expense->amount),
                 'credit_amount' => 0,
                 'line_order' => 1,
             ],
@@ -473,7 +489,7 @@ class JournalEntryService
                 'supplier_id' => $supplierId,
                 'description' => ($supplierId ? 'مستحق للمورد: ' : 'دفع مصروف: ').$expense->description,
                 'debit_amount' => 0,
-                'credit_amount' => $expense->amount,
+                'credit_amount' => $expense->toEgp($expense->amount),
                 'line_order' => 2,
             ],
         ];
@@ -496,9 +512,11 @@ class JournalEntryService
     {
         $tid = $this->tenantIdFromModel($expense);
         $inventory = app(InventoryPostingService::class);
+        // shortcut: السداد بنفس سعر الاستحقاق؛ سعر سداد مستقل حين يطلبه المحاسب
+        $amount = $expense->toEgp($expense->amount);
         // رصيد المورد يشمل استحقاق هذا المصروف؛ لو أقل فقد سُدد من دفعات الموردين ولا يُدفع مرتين
         $outstanding = $inventory->supplierBalances(\Illuminate\Support\Carbon::create(9999, 12, 31))[$expense->supplier_id] ?? 0;
-        if ($outstanding + 0.005 < (float) $expense->amount) {
+        if ($outstanding + 0.005 < $amount) {
             throw new \Exception('المستحق للمورد أقل من قيمة المصروف؛ راجع دفعات الموردين حتى لا يُسدد مرتين');
         }
         $date = $expense->paid_at ?? $expense->expense_date ?? now();
@@ -513,10 +531,10 @@ class JournalEntryService
             'entry_type' => 'AutoExpense',
             'status' => 'draft',
             'created_by' => auth()->id() ?? $expense->created_by ?? 1,
-            'fiscal_period_id' => FiscalPeriod::getPeriodForDate($date)?->id,
+            'fiscal_period_id' => FiscalPeriod::forPosting($date)?->id,
         ], [
-            ['account_id' => $inventory->payable($tid)->id, 'supplier_id' => $expense->supplier_id, 'description' => $label, 'debit_amount' => $expense->amount, 'credit_amount' => 0, 'line_order' => 1],
-            ['account_id' => $this->cashAccountFor($tid, $expense->payment_method, $expense->bank_account_id, $expense)->id, 'description' => $label, 'debit_amount' => 0, 'credit_amount' => $expense->amount, 'line_order' => 2],
+            ['account_id' => $inventory->payable($tid)->id, 'supplier_id' => $expense->supplier_id, 'description' => $label, 'debit_amount' => $amount, 'credit_amount' => 0, 'line_order' => 1],
+            ['account_id' => $this->cashAccountFor($tid, $expense->payment_method, $expense->bank_account_id, $expense)->id, 'description' => $label, 'debit_amount' => 0, 'credit_amount' => $amount, 'line_order' => 2],
         ], $this->costCenterFor($expense));
     }
 
@@ -586,7 +604,9 @@ class JournalEntryService
                 ?? throw new \Exception("يجب إعداد حساب {$name} ({$code}) في دليل الحسابات");
             $payable = $account('liabilities', '2400', 'التأمينات المستحقة');
             if ($employerShare > 0) {
-                $expense = $account('expenses', '5800', 'حصة صاحب العمل في التأمينات');
+                // 5800 قد يكون «عمولات بنكية» فتحها النظام قبل ظهور التأمينات
+                $expense = $this->firstMatchingChartAccount(fn (Builder $q) => $q->where('account_type', 'expenses')->where('account_code', '5800')->whereNull('system_key'), $tid)
+                    ?? app(FinanceDocumentService::class)->systemAccount('employer_insurance', $tid);
                 foreach ($this->salaryCostSplit($salary, $employerShare) as $centerId => $part) {
                     $lines[] = [
                         'account_id' => $expense->id,
@@ -1046,7 +1066,7 @@ class JournalEntryService
             throw new \Exception('يجب إعداد حساب الذمم المدينة (1200) في دليل الحسابات');
         }
 
-        $amount = (float) $creditNote->amount;
+        $amount = $creditNote->toEgp($creditNote->amount);
         $lines = [
             [
                 'account_id' => $revenueAccount->id,
@@ -1113,7 +1133,7 @@ class JournalEntryService
 
         $cashAccount = $this->cashAccountFor($tid, $pettyCash->payment_method, $pettyCash->bank_account_id, $pettyCash);
 
-        $amount = (float) $pettyCash->amount;
+        $amount = $pettyCash->toEgp($pettyCash->amount);
         $lines = [
             [
                 'account_id' => $expenseAccount->id,

@@ -187,7 +187,7 @@ const emptyReconciliationsDescription = computed(() =>
     ? 'لا توجد نتائج تطابق المرشحات الحالية. جرّب توسيع النطاق الزمني أو مسح المرشحات لإظهار كل التسويات.'
     : 'لم تُسجَّل أي تسويات بعد. يمكنك إضافة أول تسوية ومتابعة الفروقات من هذه القائمة.',
 )
-const reload = () => updateOptions({ page: 0, itemsPerPage: itemsPerPage.value, sortBy: [{ key: sortBy.value, order: orderBy.value }] })
+const reload = () => updateOptions({ page: 1, itemsPerPage: itemsPerPage.value, sortBy: [{ key: sortBy.value, order: orderBy.value }] })
 
 const filterChips = computed(() => [
   selectedType.value && { label: `نوع التسوية: ${(typeOptions as any[]).find(o => (o?.value ?? o) == selectedType.value)?.title ?? selectedType.value}`, clear: () => { selectedType.value = ''; reload() } },
@@ -360,7 +360,7 @@ const filterChips = computed(() => [
                 :items="typeOptions"
                 placeholder="نوع التسوية"
                 clearable
-                @update:model-value="updateOptions({ page: 0, itemsPerPage, sortBy: [{ key: sortBy, order: orderBy }] })"
+                @update:model-value="updateOptions({ page: 1, itemsPerPage, sortBy: [{ key: sortBy, order: orderBy }] })"
               />
               <AppSelect
                 hide-details
@@ -370,7 +370,7 @@ const filterChips = computed(() => [
                 :items="statusOptions"
                 placeholder="الحالة"
                 clearable
-                @update:model-value="updateOptions({ page: 0, itemsPerPage, sortBy: [{ key: sortBy, order: orderBy }] })"
+                @update:model-value="updateOptions({ page: 1, itemsPerPage, sortBy: [{ key: sortBy, order: orderBy }] })"
               />
               <AppDateTimePicker
                 hide-details
@@ -378,7 +378,7 @@ const filterChips = computed(() => [
                 style="max-inline-size: 240px; min-inline-size: 180px"
                 v-model="dateFrom"
                 label="من تاريخ"
-                @update:model-value="updateOptions({ page: 0, itemsPerPage, sortBy: [{ key: sortBy, order: orderBy }] })"
+                @update:model-value="updateOptions({ page: 1, itemsPerPage, sortBy: [{ key: sortBy, order: orderBy }] })"
               />
               <AppDateTimePicker
                 hide-details
@@ -386,7 +386,7 @@ const filterChips = computed(() => [
                 style="max-inline-size: 240px; min-inline-size: 180px"
                 v-model="dateTo"
                 label="إلى تاريخ"
-                @update:model-value="updateOptions({ page: 0, itemsPerPage, sortBy: [{ key: sortBy, order: orderBy }] })"
+                @update:model-value="updateOptions({ page: 1, itemsPerPage, sortBy: [{ key: sortBy, order: orderBy }] })"
               />
           </template>
 

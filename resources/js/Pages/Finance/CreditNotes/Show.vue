@@ -11,6 +11,7 @@ const props = defineProps<{
     invoice_number: string | null
     amount: number
     currency: string
+    exchange_rate: number
     status: string
     status_label: string
     issue_date: string
@@ -199,6 +200,7 @@ function notifyClient() {
               <p class="text-h6 font-weight-bold">
                 {{ formatCurrency(creditNote.amount, creditNote.currency) }}
               </p>
+              <span v-if="creditNote.currency !== 'EGP'" class="text-caption">سعر الصرف {{ creditNote.exchange_rate }} (المعادل {{ formatCurrency(creditNote.amount * creditNote.exchange_rate, 'EGP') }})</span>
             </VCol>
             <VCol cols="12" md="4">
               <div class="text-caption text-medium-emphasis mb-1">

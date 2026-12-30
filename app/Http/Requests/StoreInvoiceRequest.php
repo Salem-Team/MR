@@ -44,6 +44,7 @@ class StoreInvoiceRequest extends BaseFormRequest
             'tax_amount' => ['nullable', 'numeric', 'min:0'],
             'total' => ['nullable', 'numeric', 'min:0'],
             'currency' => ['required', 'string', 'in:EGP,SAR,USD,EUR,GBP'],
+            'exchange_rate' => \App\Models\Finance\Invoice::exchangeRateRules(),
             'status' => ['required', 'in:draft,sent,paid,partially_paid,overdue,cancelled'],
             'invoice_date' => ['required', 'date'],
             'due_date' => ['nullable', 'date', 'after_or_equal:invoice_date'],
@@ -69,6 +70,7 @@ class StoreInvoiceRequest extends BaseFormRequest
             'items.*.quantity.required' => 'الكمية مطلوبة',
             'items.*.rate.required' => 'السعر مطلوب',
             'currency.required' => 'العملة مطلوبة',
+            'exchange_rate.required' => 'اكتب سعر الصرف: كم جنيهاً للوحدة الواحدة من العملة',
             'invoice_date.required' => 'تاريخ الفاتورة مطلوب',
             'due_date.after_or_equal' => 'تاريخ الاستحقاق يجب أن يكون بعد أو يساوي تاريخ الفاتورة',
         ];

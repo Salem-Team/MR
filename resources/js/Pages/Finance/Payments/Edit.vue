@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
+import ExchangeRateField from '@/components/finance/ExchangeRateField.vue'
 import { Head, useForm } from '@inertiajs/vue3'
 import { useI18n } from 'vue-i18n'
 import FormFeedbackSummary from '@/components/FormFeedbackSummary.vue'
@@ -16,6 +17,7 @@ const props = defineProps<{
     invoice_number: string | null
     amount: number
     currency: string
+    exchange_rate: number
     payment_method: string
     custody_id: number | null
     status: string
@@ -27,7 +29,7 @@ const props = defineProps<{
     bank_account_id: number | null
   }
   clients: Array<{ id: number; name: string; email: string; phone: string | null }>
-  invoices: Array<{ id: number; invoice_number: string; client_id: number; client_name: string; total: number; currency: string }>
+  invoices: Array<{ id: number; invoice_number: string; client_id: number; client_name: string; total: number; currency: string; exchange_rate: number }>
   bankAccounts: Array<{ id: number; account_name: string; bank_name: string; account_number: string; balance: number; currency: string }>
   collectableCustodies: { value: number; title: string }[]
 }>()
@@ -43,6 +45,7 @@ const form = useForm({
   client_name: props.payment.client_name,
   amount: props.payment.amount,
   currency: props.payment.currency,
+  exchange_rate: Number(props.payment.exchange_rate) === 1 ? null : props.payment.exchange_rate, // 1 = لم يُكتب سعر بعد
   payment_method: props.payment.payment_method,
   custody_id: props.payment.custody_id as number | null,
   payment_date: props.payment.payment_date,
@@ -197,6 +200,7 @@ function submit() {
                   :error-messages="form.errors.currency"
                 />
               </VCol>
+              <ExchangeRateField :form="form" :amount="form.amount" :invoice-rate="selectedInvoice?.exchange_rate" />
 
               <VCol
                 cols="12"

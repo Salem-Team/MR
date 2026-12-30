@@ -18,6 +18,7 @@ use App\Support\FinanceBranch;
 use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
 
 /** كروت ورسوم وجداول لوحة التحكم (عرض فقط). كل قسم null لمن لا يملك صلاحيته، وفشل قسم لا يُسقط اللوحة. */
 final class DashboardBoardsService
@@ -296,18 +297,18 @@ final class DashboardBoardsService
                 'id' => $i->id,
                 'number' => $i->invoice_number,
                 'client' => $i->client?->name ?? $i->client_name,
-                'remaining' => round(max(0, (float) $i->total - (float) $i->credited_total - (float) $i->paid_total), 2),
+                'remaining' => $i->toEgp(max(0, (float) $i->total - (float) $i->credited_total - (float) $i->paid_total)),
                 'due_date' => $i->due_date?->toDateString(),
                 'late' => (bool) $i->due_date?->lt($day),
             ])->where('remaining', '>', 0);
 
         $until = fn ($from) => $asOf ? $from->copy()->endOfMonth()->min($asOf) : $from->copy()->endOfMonth();
         $collected = fn ($from) => (float) $scope(Payment::query())->where('status', 'completed')
-            ->whereBetween('payment_date', [$from, $until($from)])->sum('amount');
+            ->whereBetween('payment_date', [$from, $until($from)])->sum(DB::raw('amount * exchange_rate'));
         $trend = collect(range(5, 0))->map(fn ($i) => $day->copy()->startOfMonth()->subMonths($i))->map(fn ($from) => [
             'month' => $from->toDateString(),
             'invoiced' => (float) $scope(Invoice::query())->whereIn('status', [...self::OPEN_INVOICES, 'paid'])
-                ->whereBetween('invoice_date', [$from, $until($from)])->sum('total'),
+                ->whereBetween('invoice_date', [$from, $until($from)])->sum(DB::raw('total * exchange_rate')),
             'collected' => $collected($from),
         ]);
 
@@ -324,7 +325,7 @@ final class DashboardBoardsService
                 ->latest('payment_date')->latest('id')->limit(self::ROWS)->get()
                 ->map(fn (Payment $p) => [
                     'id' => $p->id, 'client' => $p->client?->name ?? $p->client_name,
-                    'amount' => (float) $p->amount, 'method' => $p->payment_method_label, 'date' => $p->payment_date?->toDateString(),
+                    'amount' => $p->toEgp($p->amount), 'method' => $p->payment_method_label, 'date' => $p->payment_date?->toDateString(),
                 ])->all(),
         ];
     }

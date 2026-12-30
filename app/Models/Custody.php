@@ -334,7 +334,7 @@ class Custody extends Model
         foreach (array_unique(array_filter($ids)) as $id) {
             $custody = static::withoutGlobalScopes()->find($id);
             if ($custody) {
-                $custody->collected_amount = $custody->collectedPayments()->withoutGlobalScopes()->whereNull('deleted_at')->sum('amount')
+                $custody->collected_amount = $custody->collectedPayments()->withoutGlobalScopes()->whereNull('deleted_at')->sum(DB::raw('amount * exchange_rate'))
                     + $custody->collectedFilePayments()->withoutGlobalScopes()->whereNull('deleted_at')->sum('amount');
                 $custody->save();
             }

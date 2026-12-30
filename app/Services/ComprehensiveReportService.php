@@ -376,7 +376,7 @@ class ComprehensiveReportService
             }
 
             $revenueByProject = $revenueQuery
-                ->select('project_id', DB::raw('SUM(total) as total_revenue'))
+                ->select('project_id', DB::raw('SUM(total * exchange_rate) as total_revenue'))
                 ->groupBy('project_id')
                 ->pluck('total_revenue', 'project_id')
                 ->map(fn ($v) => (float) $v)
@@ -399,7 +399,7 @@ class ComprehensiveReportService
             }
 
             $orphanRevenueByClient = $orphanQuery
-                ->select('client_id', DB::raw('SUM(total) as total_revenue'))
+                ->select('client_id', DB::raw('SUM(total * exchange_rate) as total_revenue'))
                 ->groupBy('client_id')
                 ->pluck('total_revenue', 'client_id')
                 ->map(fn ($v) => (float) $v)
@@ -421,7 +421,7 @@ class ComprehensiveReportService
             }
 
             $costsByProject = $costsQuery
-                ->select('project_id', DB::raw('SUM(amount) as total_costs'))
+                ->select('project_id', DB::raw('SUM(amount * exchange_rate) as total_costs'))
                 ->groupBy('project_id')
                 ->pluck('total_costs', 'project_id')
                 ->all();
@@ -786,14 +786,14 @@ class ComprehensiveReportService
         }
 
         $invoiceQuery = Invoice::query()
-            ->select(['id', 'invoice_number', 'client_id', 'invoice_date', 'total', 'status', 'paid_amount'])
+            ->select(['id', 'invoice_number', 'client_id', 'invoice_date', 'total', 'exchange_rate', 'status'])
             ->whereBetween('invoice_date', [$startDate, $endDate]);
 
         $invoiceTotals = (clone $invoiceQuery)
-            ->selectRaw('COUNT(*) as total_invoices')
-            ->selectRaw('COALESCE(SUM(total), 0) as total_amount')
-            ->selectRaw("COALESCE(SUM(CASE WHEN status = 'paid' THEN total ELSE 0 END), 0) as paid_amount")
-            ->selectRaw("COALESCE(SUM(CASE WHEN status IN ('sent', 'partially_paid') THEN total ELSE 0 END), 0) as pending_amount")
+            ->select(DB::raw('COUNT(*) as total_invoices')) // select يمسح أعمدة القائمة: MySQL يرفضها مع المجاميع
+            ->selectRaw('COALESCE(SUM(total * exchange_rate), 0) as total_amount')
+            ->selectRaw("COALESCE(SUM(CASE WHEN status = 'paid' THEN total * exchange_rate ELSE 0 END), 0) as paid_amount")
+            ->selectRaw("COALESCE(SUM(CASE WHEN status IN ('sent', 'partially_paid') THEN total * exchange_rate ELSE 0 END), 0) as pending_amount")
             ->first();
 
         $invoices = (clone $invoiceQuery)
@@ -802,15 +802,15 @@ class ComprehensiveReportService
             ->get();
 
         $expenseQuery = Expense::query()
-            ->select(['id', 'expense_number', 'description', 'category', 'project_id', 'expense_date', 'amount', 'status'])
+            ->select(['id', 'expense_number', 'description', 'category', 'project_id', 'expense_date', 'amount', 'exchange_rate', 'status'])
             ->whereBetween('expense_date', [$startDate, $endDate]);
 
         $expenseTotals = (clone $expenseQuery)
-            ->selectRaw('COUNT(*) as total_expenses')
-            ->selectRaw('COALESCE(SUM(amount), 0) as total_amount')
-            ->selectRaw("COALESCE(SUM(CASE WHEN status = 'approved' THEN amount ELSE 0 END), 0) as approved_amount")
-            ->selectRaw("COALESCE(SUM(CASE WHEN status = 'paid' THEN amount ELSE 0 END), 0) as paid_amount")
-            ->selectRaw("COALESCE(SUM(CASE WHEN status IN ('approved', 'paid') THEN amount ELSE 0 END), 0) as approved_or_paid_amount")
+            ->select(DB::raw('COUNT(*) as total_expenses'))
+            ->selectRaw('COALESCE(SUM(amount * exchange_rate), 0) as total_amount')
+            ->selectRaw("COALESCE(SUM(CASE WHEN status = 'approved' THEN amount * exchange_rate ELSE 0 END), 0) as approved_amount")
+            ->selectRaw("COALESCE(SUM(CASE WHEN status = 'paid' THEN amount * exchange_rate ELSE 0 END), 0) as paid_amount")
+            ->selectRaw("COALESCE(SUM(CASE WHEN status IN ('approved', 'paid') THEN amount * exchange_rate ELSE 0 END), 0) as approved_or_paid_amount")
             ->first();
 
         $expenses = (clone $expenseQuery)
@@ -819,23 +819,23 @@ class ComprehensiveReportService
             ->get();
 
         $expensesByCategory = (clone $expenseQuery)
-            ->selectRaw("COALESCE(category, 'غير محدد') as category")
+            ->select(DB::raw("COALESCE(category, 'غير محدد') as category"))
             ->selectRaw('COUNT(*) as count')
-            ->selectRaw('COALESCE(SUM(amount), 0) as total')
+            ->selectRaw('COALESCE(SUM(amount * exchange_rate), 0) as total')
             ->groupBy('category')
             ->get();
 
         $paymentQuery = Payment::query()
-            ->select(['id', 'payment_number', 'invoice_id', 'bank_account_id', 'payment_date', 'amount', 'payment_method', 'status'])
+            ->select(['id', 'payment_number', 'invoice_id', 'bank_account_id', 'payment_date', 'amount', 'exchange_rate', 'payment_method', 'status'])
             ->whereBetween('payment_date', [$startDate, $endDate]);
 
         $paymentTotals = (clone $paymentQuery)
-            ->selectRaw('COUNT(*) as total_payments')
-            ->selectRaw('COALESCE(SUM(amount), 0) as total_amount')
+            ->select(DB::raw('COUNT(*) as total_payments'))
+            ->selectRaw('COALESCE(SUM(amount * exchange_rate), 0) as total_amount')
             ->first();
 
         $payments = (clone $paymentQuery)
-            ->with(['invoice:id,invoice_number', 'bankAccount:id,name'])
+            ->with(['invoice:id,invoice_number', 'bankAccount:id,account_name'])
             ->orderByDesc('payment_date')
             ->get();
 
@@ -852,9 +852,9 @@ class ComprehensiveReportService
                     'invoice_number' => $inv->invoice_number ?? '-',
                     'client_name' => $inv->client?->name ?? 'غير محدد',
                     'invoice_date' => $inv->invoice_date?->format('Y-m-d') ?? '-',
-                    'total' => $inv->total ?? 0,
+                    'total' => $inv->toEgp($inv->total),
                     'status' => $inv->status ?? 'draft',
-                    'paid_amount' => $inv->paid_amount ?? 0,
+                    'paid_amount' => $inv->toEgp($inv->paid_amount),
                 ]),
             ],
             'expenses' => [
@@ -870,7 +870,7 @@ class ComprehensiveReportService
                     'project_name' => $exp->project?->name ?? '-',
                     'client_name' => $exp->project?->client?->name ?? '-',
                     'expense_date' => $exp->expense_date?->format('Y-m-d') ?? '-',
-                    'amount' => $exp->amount ?? 0,
+                    'amount' => $exp->toEgp($exp->amount),
                     'status' => $exp->status ?? 'pending',
                 ]),
                 'by_category' => $expensesByCategory->map(fn ($row) => [
@@ -886,9 +886,9 @@ class ComprehensiveReportService
                     'id' => $pay->id,
                     'payment_number' => $pay->payment_number ?? '-',
                     'invoice_number' => $pay->invoice?->invoice_number ?? '-',
-                    'bank_account' => $pay->bankAccount?->name ?? '-',
+                    'bank_account' => $pay->bankAccount?->account_name ?? '-',
                     'payment_date' => $pay->payment_date?->format('Y-m-d') ?? '-',
-                    'amount' => $pay->amount ?? 0,
+                    'amount' => $pay->toEgp($pay->amount),
                     'payment_method' => $pay->payment_method ?? '-',
                     'status' => $pay->status ?? 'pending',
                 ]),

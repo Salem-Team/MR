@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import AccountAnalysisSelect from '@/components/finance/AccountAnalysisSelect.vue'
+import ExchangeRateField from '@/components/finance/ExchangeRateField.vue'
 import { computed, ref, watch } from 'vue'
 import { Head, useForm } from '@inertiajs/vue3'
 import { useI18n } from 'vue-i18n'
@@ -13,6 +14,7 @@ const props = defineProps<{
     description: string
     amount: number
     currency: string
+    exchange_rate: number
     expense_date: string
     status: string
     receipt_number: string | null
@@ -45,6 +47,7 @@ const form = useForm({
   description: props.expense.description,
   amount: props.expense.amount,
   currency: props.expense.currency,
+  exchange_rate: Number(props.expense.exchange_rate) === 1 ? null : props.expense.exchange_rate, // 1 = لم يُكتب سعر بعد
   expense_date: props.expense.expense_date,
   status: props.expense.status,
   receipt_number: props.expense.receipt_number || '',
@@ -187,6 +190,7 @@ function submit() {
                   :error-messages="form.errors.currency"
                 />
               </VCol>
+              <ExchangeRateField :form="form" :amount="form.amount" />
 
               <VCol
                 cols="12"

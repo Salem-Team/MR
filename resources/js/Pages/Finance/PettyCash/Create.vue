@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { Head, useForm } from '@inertiajs/vue3'
+import ExchangeRateField from '@/components/finance/ExchangeRateField.vue'
 import { useI18n } from 'vue-i18n'
 import FormFeedbackSummary from '@/components/FormFeedbackSummary.vue'
 
@@ -16,6 +17,7 @@ const form = useForm({
   description: '',
   amount: 0,
   currency: 'EGP',
+  exchange_rate: null as number | null,
   employee_name: '',
   category: '',
   payment_method: null as string | null,
@@ -124,6 +126,7 @@ function submit() {
                   :error-messages="form.errors.currency"
                 />
               </VCol>
+              <ExchangeRateField :form="form" :amount="form.amount" />
 
               <VCol
                 cols="12"

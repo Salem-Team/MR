@@ -56,21 +56,19 @@ class ExpenseController extends Controller
         $this->authorize('finance.expenses.view');
         $query = Expense::query()->with(['creator:id,name', 'approver:id,name', 'payer:id,name', 'bankAccount:id,account_name,bank_name', 'account:id,account_code,account_name', 'project:id,name', 'department:id,name', 'supplier:id,name']);
 
-        if ($request->has('search') && $request->get('search') !== '') {
+        if ($request->filled('search')) {
             $query->search($request->get('search'));
         }
 
-        if ($request->has('status') && $request->get('status') !== '') {
+        if ($request->filled('status')) {
             $query->ofStatus($request->get('status'));
         }
 
-        if ($request->has('category') && $request->get('category') !== '') {
+        if ($request->filled('category')) {
             $query->ofCategory($request->get('category'));
         }
 
-        $sortField = $request->get('sort', 'created_at');
-        $sortDirection = $request->get('direction', 'desc');
-        $query->orderBy($sortField, $sortDirection);
+        $this->sortByRequest($query, $request, 'created_at');
 
         $expenses = $query->paginate($this->perPage($request, 15))->withQueryString();
 
@@ -82,6 +80,7 @@ class ExpenseController extends Controller
                 'description' => $expense->description,
                 'amount' => (float) $expense->amount,
                 'currency' => $expense->currency,
+                'exchange_rate' => $expense->rate(),
                 'status' => $expense->status,
                 'status_label' => $expense->status_label,
                 'payment_method' => $expense->payment_method,
@@ -131,6 +130,7 @@ class ExpenseController extends Controller
     public function create(): InertiaResponse
     {
         $this->authorize('finance.expenses.create');
+
         return Inertia::render('Finance/Expenses/Create', $this->formOptions());
     }
 
@@ -144,7 +144,7 @@ class ExpenseController extends Controller
         }
 
         // Get current fiscal period
-        $fiscalPeriod = \App\Models\Finance\FiscalPeriod::getPeriodForDate($validated['expense_date'] ?? now());
+        $fiscalPeriod = \App\Models\Finance\FiscalPeriod::forPosting($validated['expense_date'] ?? now());
         if ($fiscalPeriod) {
             $validated['fiscal_period_id'] = $fiscalPeriod->id;
         }
@@ -193,7 +193,7 @@ class ExpenseController extends Controller
             $valid = Validator::make($data, $form->rules(), $form->messages() + validation_short_messages(), validation_attribute_labels())->validate();
             Expense::create($valid + [
                 'created_by' => auth()->id(),
-                'fiscal_period_id' => \App\Models\Finance\FiscalPeriod::getPeriodForDate($valid['expense_date'])?->id,
+                'fiscal_period_id' => \App\Models\Finance\FiscalPeriod::forPosting($valid['expense_date'])?->id,
             ]);
         }), self::SHEET);
     }
@@ -211,6 +211,7 @@ class ExpenseController extends Controller
                 'description' => $expense->description,
                 'amount' => (float) $expense->amount,
                 'currency' => $expense->currency,
+                'exchange_rate' => $expense->rate(),
                 'status' => $expense->status,
                 'status_label' => $expense->status_label,
                 'expense_date' => $expense->expense_date?->format('Y-m-d'),
@@ -247,6 +248,7 @@ class ExpenseController extends Controller
                 'description' => $expense->description,
                 'amount' => (float) $expense->amount,
                 'currency' => $expense->currency,
+                'exchange_rate' => $expense->rate(),
                 'status' => $expense->status,
                 'expense_date' => $expense->expense_date?->format('Y-m-d'),
                 'receipt_number' => $expense->receipt_number,
@@ -278,7 +280,7 @@ class ExpenseController extends Controller
         }
 
         // Get current fiscal period
-        $fiscalPeriod = \App\Models\Finance\FiscalPeriod::getPeriodForDate($validated['expense_date'] ?? $expense->expense_date ?? now());
+        $fiscalPeriod = \App\Models\Finance\FiscalPeriod::forPosting($validated['expense_date'] ?? $expense->expense_date ?? now());
         if ($fiscalPeriod) {
             $validated['fiscal_period_id'] = $fiscalPeriod->id;
         }
@@ -298,14 +300,10 @@ class ExpenseController extends Controller
     public function destroy(Expense $expense): RedirectResponse
     {
         $this->authorize('finance.expenses.delete');
-        if (app(\App\Services\Finance\JournalEntryService::class)->liveEntries('expense', $expense->id)->isNotEmpty()) {
-            return back()->withErrors(['error' => 'لا يمكن حذف المصروف لأنه له قيد مرحّل في الدفاتر. يرجى عكس القيد أولاً إن لزم.']);
-        }
-
-        $expense->delete();
+        \Illuminate\Support\Facades\DB::transaction(fn () => $expense->delete());
 
         return redirect()
             ->route('finance.expenses.index')
-            ->with('success', 'تم حذف المصروف بنجاح');
+            ->with('success', 'تم حذف المصروف وعكس قيده إن وُجد');
     }
 }

@@ -22,8 +22,9 @@ class StoreExpenseRequest extends BaseFormRequest
         return [
             'category' => ['required', 'string', 'max:255', \App\Models\Project::boqCategoryRule($this->input('project_id'))],
             'description' => ['required', 'string', 'max:5000'],
-            'amount' => ['required', 'numeric', 'min:0'],
+            'amount' => ['required', 'numeric', 'gt:0'],
             'currency' => ['required', 'string', 'in:EGP,USD,EUR,GBP'],
+            'exchange_rate' => \App\Models\Finance\Expense::exchangeRateRules(),
             'expense_date' => ['required', 'date'],
             'status' => ['required', 'in:draft,pending,approved,rejected,paid', \App\Models\Finance\Expense::approvalRule()],
             'receipt_number' => ['nullable', 'string', 'max:255'],
@@ -58,9 +59,11 @@ class StoreExpenseRequest extends BaseFormRequest
             'payment_method.required' => 'طريقة الدفع مطلوبة عند الصرف',
             'description.required' => 'وصف المصروف مطلوب',
             'amount.required' => 'المبلغ مطلوب',
+            'amount.gt' => 'المبلغ يجب أن يكون أكبر من صفر',
             'amount.numeric' => 'المبلغ يجب أن يكون رقماً',
             'expense_date.required' => 'تاريخ المصروف مطلوب',
             'currency.required' => 'العملة مطلوبة',
+            'exchange_rate.required' => 'اكتب سعر الصرف: كم جنيهاً للوحدة الواحدة من العملة',
         ];
     }
 }

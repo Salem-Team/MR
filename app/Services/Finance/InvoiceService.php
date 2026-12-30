@@ -31,6 +31,7 @@ class InvoiceService
             $invoice->tax_amount = (float) ($data['tax_amount'] ?? 0);
             $invoice->total = (float) ($data['total'] ?? 0);
             $invoice->currency = $data['currency'] ?? \App\Models\ModuleSetting::get('accounting.default_currency', 'EGP');
+            $invoice->exchange_rate = $data['exchange_rate'] ?? 1;
             $invoice->status = $data['status'] ?? 'draft';
             $invoice->invoice_date = $data['invoice_date'] ?? now()->toDateString();
             $invoice->due_date = $data['due_date'] ?? null;
@@ -61,6 +62,7 @@ class InvoiceService
             $invoice->tax_amount = isset($data['tax_amount']) ? (float) $data['tax_amount'] : $invoice->tax_amount;
             $invoice->total = isset($data['total']) ? (float) $data['total'] : $invoice->total;
             $invoice->currency = $data['currency'] ?? $invoice->currency;
+            $invoice->exchange_rate = $data['exchange_rate'] ?? $invoice->exchange_rate;
             $invoice->status = $data['status'] ?? $invoice->status;
             $invoice->invoice_date = $data['invoice_date'] ?? $invoice->invoice_date?->format('Y-m-d');
             $invoice->due_date = $data['due_date'] ?? $invoice->due_date?->format('Y-m-d');

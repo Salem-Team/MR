@@ -24,7 +24,7 @@ class ReconciliationController extends Controller
         $query = Reconciliation::with(['reconciledBy', 'account'])
             ->when(in_array($request->get('sort'), ['reconciliation_type', 'reconciliation_date', 'system_balance', 'actual_balance', 'difference', 'status'], true),
                 fn ($q) => $q->orderBy($request->get('sort'), $request->get('direction') === 'asc' ? 'asc' : 'desc'))
-            ->orderBy('reconciliation_date', 'desc');
+            ->orderBy('reconciliation_date', 'desc')->orderByDesc('id');
 
         // Filter by type
         if ($request->has('type') && $request->type) {

@@ -12,6 +12,7 @@ use Illuminate\Support\Facades\Log;
 
 class Expense extends Model
 {
+    use \App\Models\Concerns\HasExchangeRate;
     use \App\Models\Concerns\SavesWithLedger;
     use BelongsToTenant, HasFactory, SoftDeletes;
 
@@ -225,6 +226,13 @@ class Expense extends Model
                     ->createEntryFromExpense($expense, $expense->accrualChanged(), $expense->paymentChanged());
             }
         });
+
+        // المحذوف يُعكس قيده وقيد سداده، ورصيد البنك غير المربوط بالدليل يرجع (والاستعادة تعيد الاثنين)
+        static::deleted(function ($expense) {
+            app(\App\Services\Finance\AutoEntryService::class)->createEntryFromExpense($expense, true, true);
+            $expense->status === 'paid' && $expense->updateBankAccountBalance('add');
+        });
+        static::restored(fn ($expense) => $expense->status === 'paid' && $expense->updateBankAccountBalance('subtract'));
     }
 
     /** مصروف المشروع لا يُقيّد على حساب لا يقبل مراكز التكلفة، وإلا سقط من تكلفة المشروع. */
@@ -269,7 +277,7 @@ class Expense extends Model
     {
         $live = in_array($this->status, self::LEDGER_STATUSES, true);
         $was = in_array($this->getOriginal('status'), self::LEDGER_STATUSES, true);
-        $fields = ['amount', 'expense_date', 'account_id', 'analysis_id', 'cost_center_id', 'project_id', 'supplier_id'];
+        $fields = ['amount', 'exchange_rate', 'expense_date', 'account_id', 'analysis_id', 'cost_center_id', 'project_id', 'supplier_id'];
 
         return $live !== $was
             || ($live && $this->isDirty($this->supplier_id ? $fields : [...$fields, 'bank_account_id']));
@@ -282,7 +290,7 @@ class Expense extends Model
         $was = $this->getOriginal('status') === 'paid' && $this->getOriginal('supplier_id');
 
         return (bool) $due !== (bool) $was
-            || ($due && $this->isDirty(['amount', 'supplier_id', 'bank_account_id', 'payment_method', 'paid_at', 'cost_center_id', 'project_id']));
+            || ($due && $this->isDirty(['amount', 'exchange_rate', 'supplier_id', 'bank_account_id', 'payment_method', 'paid_at', 'cost_center_id', 'project_id']));
     }
 
     public static function generateExpenseNumber(): string
@@ -383,11 +391,7 @@ class Expense extends Model
         }
 
         try {
-            if ($type === 'subtract') {
-                $bankAccount->updateBalance($this->amount, 'subtract');
-            } else {
-                $bankAccount->updateBalance($this->amount, 'add');
-            }
+            $bankAccount->updateBalance($bankAccount->inOwnCurrency((float) $this->amount, $this->rate()), $type);
         } catch (\Exception $e) {
             Log::error('Failed to update bank account balance for expense', [
                 'expense_id' => $this->id,

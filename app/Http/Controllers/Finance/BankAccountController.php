@@ -27,21 +27,19 @@ class BankAccountController extends Controller
         $this->authorize('finance.bank_accounts.view');
         $query = BankAccount::query()->with(['creator:id,name', 'branch:id,name']);
 
-        if ($request->has('search') && $request->get('search') !== '') {
+        if ($request->filled('search')) {
             $query->search($request->get('search'));
         }
 
-        if ($request->has('status') && $request->get('status') !== '') {
+        if ($request->filled('status')) {
             $query->ofStatus($request->get('status'));
         }
 
-        if ($request->has('currency') && $request->get('currency') !== '') {
+        if ($request->filled('currency')) {
             $query->ofCurrency($request->get('currency'));
         }
 
-        $sortField = $request->get('sort', 'created_at');
-        $sortDirection = $request->get('direction', 'desc');
-        $query->orderBy($sortField, $sortDirection);
+        $this->sortByRequest($query, $request, 'created_at');
 
         $bankAccounts = $query->paginate($this->perPage($request, 15))->withQueryString();
 
@@ -56,6 +54,7 @@ class BankAccountController extends Controller
                 'iban' => $bankAccount->iban,
                 'swift_code' => $bankAccount->swift_code,
                 'currency' => $bankAccount->currency,
+                'balance_currency' => $bankAccount->balanceCurrency(),
                 'balance' => $bankAccount->followsLedger() ? $bankAccount->ledgerBalance() : (float) $bankAccount->balance,
                 'opening_balance' => (float) $bankAccount->opening_balance,
                 'status' => $bankAccount->status,
@@ -73,8 +72,8 @@ class BankAccountController extends Controller
             'inactive' => BankAccount::inactive()->count(),
             'closed' => BankAccount::ofStatus('closed')->count(),
             // كل عملة وحدها: جمع عملات مختلفة رقم بلا معنى
-            'balances' => BankAccount::active()->selectRaw('currency, SUM(balance) as total')->groupBy('currency')->get()
-                ->map(fn ($r) => ['currency' => $r->currency ?: 'EGP', 'total' => (float) $r->total])->values(),
+            'balances' => BankAccount::active()->get()->groupBy(fn (BankAccount $b) => $b->balanceCurrency())
+                ->map(fn ($banks, $currency) => ['currency' => $currency, 'total' => (float) $banks->sum('balance')])->values(),
         ];
 
         $can = $this->crudCan($request, [
@@ -116,14 +115,15 @@ class BankAccountController extends Controller
         }
 
         $bankAccount = DB::transaction(function () use ($validated) {
-            if (($validated['kind'] ?? 'bank') === 'cash') {
-                // خزينة بلا حساب في الدليل لا يُعرف رصيدها: يُفتح لها حساب نقدية
-                $validated['account_id'] ??= app(FinanceDocumentService::class)
-                    ->openAccount(ChartOfAccount::financeTenantId(), '1101', 'assets', $validated['account_name'])->id;
+            $cash = ($validated['kind'] ?? 'bank') === 'cash';
+            // بلا حساب في الدليل لا يُختار في أي دفعة أو تحويل: يُفتح له حساب
+            $validated['account_id'] ??= app(FinanceDocumentService::class)
+                ->openAccount(ChartOfAccount::financeTenantId(), $cash ? '1101' : '1151', 'assets', $validated['account_name'])->id;
+            if ($cash) {
                 $validated += ['bank_name' => 'خزينة', 'account_number' => '-'];
             }
 
-            return BankAccount::create($validated);
+            return tap(BankAccount::create($validated))->pushOpeningToLedger();
         });
 
         return redirect()
@@ -144,6 +144,7 @@ class BankAccountController extends Controller
                 'iban' => $bankAccount->iban,
                 'swift_code' => $bankAccount->swift_code,
                 'currency' => $bankAccount->currency,
+                'balance_currency' => $bankAccount->balanceCurrency(),
                 'balance' => $bankAccount->followsLedger() ? $bankAccount->ledgerBalance() : (float) $bankAccount->balance,
                 'opening_balance' => (float) $bankAccount->opening_balance,
                 'status' => $bankAccount->status,
@@ -174,6 +175,7 @@ class BankAccountController extends Controller
                 'iban' => $bankAccount->iban,
                 'swift_code' => $bankAccount->swift_code,
                 'currency' => $bankAccount->currency,
+                'balance_currency' => $bankAccount->balanceCurrency(),
                 'balance' => $bankAccount->followsLedger() ? $bankAccount->ledgerBalance() : (float) $bankAccount->balance,
                 'opening_balance' => (float) $bankAccount->opening_balance,
                 'status' => $bankAccount->status,
@@ -188,7 +190,12 @@ class BankAccountController extends Controller
     public function update(UpdateBankAccountRequest $request, BankAccount $bankAccount): RedirectResponse
     {
         $this->authorize('finance.bank_accounts.edit');
-        $bankAccount->update($request->validated());
+        DB::transaction(function () use ($request, $bankAccount) {
+            $bankAccount->update($request->validated());
+            if ($bankAccount->wasChanged(['opening_balance', 'account_id'])) {
+                $bankAccount->pushOpeningToLedger();
+            }
+        });
 
         return redirect()
             ->route('finance.bank-accounts.show', $bankAccount)

@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
+import ExchangeRateField from '@/components/finance/ExchangeRateField.vue'
 import { Head, useForm } from '@inertiajs/vue3'
 import { useI18n } from 'vue-i18n'
 import FormFeedbackSummary from '@/components/FormFeedbackSummary.vue'
@@ -34,6 +35,7 @@ const form = useForm({
   client_commercial_register: '',
   retention_percent: props.tax_invoice?.retention_percent ?? 0,
   currency: props.tax_invoice?.currency ?? 'EGP',
+  exchange_rate: null as number | null,
   items: [] as Array<{ description: string; details?: string | null; quantity: number; rate: number; amount: number }>,
   tax_rate: props.tax_invoice?.tax_rate ?? 0,
   status: 'draft',
@@ -359,6 +361,7 @@ addItem()
                   :error-messages="form.errors.currency"
                 />
               </VCol>
+              <ExchangeRateField :form="form" :amount="calculatedTotal" />
 
               <VCol cols="12">
                 <AppTextarea

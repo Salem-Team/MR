@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, watch } from 'vue'
+import ExchangeRateField from '@/components/finance/ExchangeRateField.vue'
 import { Head, useForm } from '@inertiajs/vue3'
 import { useI18n } from 'vue-i18n'
 import FormFeedbackSummary from '@/components/FormFeedbackSummary.vue'
@@ -14,6 +15,7 @@ const props = defineProps<{
     invoice_number: string | null
     amount: number
     currency: string
+    exchange_rate: number
     status: string
     issue_date: string
     reason: string | null
@@ -30,6 +32,7 @@ const form = useForm({
   invoice_id: props.creditNote.invoice_id,
   amount: props.creditNote.amount,
   currency: props.creditNote.currency,
+  exchange_rate: Number(props.creditNote.exchange_rate) === 1 ? null : props.creditNote.exchange_rate, // 1 = لم يُكتب سعر بعد
   status: props.creditNote.status,
   issue_date: props.creditNote.issue_date,
   reason: props.creditNote.reason ?? '',
@@ -108,6 +111,7 @@ function submit() {
                   label="العملة *"
                 />
               </VCol>
+              <ExchangeRateField v-if="!form.invoice_id" :form="form" :amount="form.amount" />
               <VCol cols="12" md="4">
                 <AppDateTimePicker
                   v-model="form.issue_date"
