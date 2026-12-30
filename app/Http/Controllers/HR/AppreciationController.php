@@ -496,7 +496,7 @@ class AppreciationController extends Controller
 
         // Monthly distribution
         $monthlyData = (clone $query)
-            ->selectRaw('MONTH(award_date) as month, COUNT(*) as count, SUM(value) as total_value')
+            ->selectRaw('substr(CAST(award_date AS CHAR(10)), 6, 2) as month, COUNT(*) as count, SUM(value) as total_value')
             ->groupBy('month')
             ->orderBy('month')
             ->get();

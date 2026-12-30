@@ -236,7 +236,7 @@ class ContractingAndTreasuryTest extends TestCase
     #[Test]
     public function a_received_order_invoice_posts_only_the_difference(): void
     {
-        $order = \App\Models\SupplyOrder::create(['tenant_id' => $this->tenant, 'supplier_id' => $this->contractor->id, 'number' => 'S1', 'status' => 'new', 'requested_at' => now(), 'client_id' => $this->client->id]);
+        $order = \App\Models\SupplyOrder::create(['tenant_id' => $this->tenant, 'supplier_id' => $this->contractor->id, 'number' => 'S1', 'status' => 'requested', 'requested_at' => now(), 'client_id' => $this->client->id]);
         $data = ['supplier_id' => $this->contractor->id, 'invoice_number' => 'B1', 'invoice_date' => now()->toDateString(), 'due_date' => now()->toDateString(),
             'supply_order_id' => $order->id, 'account_id' => $this->id('5200'), 'subtotal' => 110, 'tax_amount' => 14];
         $this->post(route('finance.supplier-invoices.store'), $data)->assertSessionHasErrors('error');

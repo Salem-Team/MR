@@ -2,6 +2,7 @@
 
 namespace App\Console\Commands;
 
+use App\Support\PgDump;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\Config;
 use Illuminate\Support\Facades\Storage;
@@ -25,6 +26,18 @@ class DbBackupCommand extends Command
 
         if ($driver === 'mysql' && $this->hasMysqldump()) {
             return $this->backupMysql($filename);
+        }
+
+        if ($driver === 'pgsql') {
+            $path = $this->option('path').'/'.$filename;
+            if ($error = PgDump::run(Config::get('database.connections.pgsql'), Storage::disk($this->option('disk'))->path($path))) {
+                $this->error('Backup failed: '.$error);
+
+                return self::FAILURE;
+            }
+            $this->info("Backup saved: {$path}");
+
+            return self::SUCCESS;
         }
 
         $this->warn('mysqldump not found or non-MySQL driver. Skipping file backup. Run mysqldump manually if needed.');

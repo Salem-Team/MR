@@ -211,8 +211,8 @@ class KpiCalculationService
         $endYm = $periodEnd->year * 100 + $periodEnd->month;
 
         $query = EmployeePerformance::query()
-            ->whereRaw('(`year` * 100 + `month`) >= ?', [$startYm])
-            ->whereRaw('(`year` * 100 + `month`) <= ?', [$endYm]);
+            ->whereRaw('(year * 100 + month) >= ?', [$startYm])
+            ->whereRaw('(year * 100 + month) <= ?', [$endYm]);
 
         if ($kpi->department_id) {
             $query->whereHas('user', function ($q) use ($kpi) {

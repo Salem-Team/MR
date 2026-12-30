@@ -166,7 +166,7 @@ class AICfoService
         $dupePayments = Payment::where('status', 'completed')
             ->selectRaw('amount, DATE(payment_date) as d, COUNT(*) as cnt')
             ->groupBy('amount', 'd')
-            ->having('cnt', '>', 1)
+            ->havingRaw('COUNT(*) > 1')
             ->get();
         foreach ($dupePayments as $p) {
             $findings[] = [

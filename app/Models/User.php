@@ -277,6 +277,12 @@ class User extends Authenticatable
         return \Illuminate\Database\Eloquent\Casts\Attribute::get(fn ($v) => $v === null ? [] : (is_array($v) ? $v : json_decode($v, true) ?? []));
     }
 
+    /** MySQL تقارن الإيميل دون تفرقة بين الحروف وPostgreSQL تفرّق؛ التخزين الموحّد يحفظ الدخول والتفرّد. */
+    public function setEmailAttribute(?string $value): void
+    {
+        $this->attributes['email'] = $value === null ? null : mb_strtolower(trim($value));
+    }
+
     /**
      * Get the attributes that should be cast.
      *

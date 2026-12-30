@@ -192,7 +192,7 @@ class UserProfileConnectionsTabDataService
             ->where('id', '!=', $current->id)
             ->where('status', 'active')
             ->where(function ($sub) {
-                $sub->whereRaw('LOWER(COALESCE(role, "")) IN (?, ?)', ['superadmin', 'admin'])
+                $sub->whereRaw("LOWER(COALESCE(role, '')) IN (?, ?)", ['superadmin', 'admin'])
                     ->orWhereHas('roles', fn ($r) => $r->whereIn('slug', ['superadmin', 'admin']));
             })
             ->orderBy('name');

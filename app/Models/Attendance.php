@@ -186,7 +186,7 @@ class Attendance extends Model
         if ($checkInTime->gt($shiftStartTime->copy()->addMinutes((int) \App\Models\ModuleSetting::get('hr.late_grace_minutes', 0)))) {
             return [
                 'is_late' => true,
-                'late_minutes' => $shiftStartTime->diffInMinutes($checkInTime),
+                'late_minutes' => (int) round($shiftStartTime->diffInMinutes($checkInTime)),
             ];
         }
 
@@ -220,7 +220,7 @@ class Attendance extends Model
         if ($checkOutTime->lt($shiftEndTime)) {
             return [
                 'is_early_leave' => true,
-                'early_leave_minutes' => $checkOutTime->diffInMinutes($shiftEndTime),
+                'early_leave_minutes' => (int) round($checkOutTime->diffInMinutes($shiftEndTime)),
             ];
         }
 

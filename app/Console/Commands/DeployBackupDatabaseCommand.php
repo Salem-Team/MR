@@ -2,6 +2,7 @@
 
 namespace App\Console\Commands;
 
+use App\Support\PgDump;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\Config;
 use Symfony\Component\Process\Exception\ProcessFailedException;
@@ -15,7 +16,7 @@ class DeployBackupDatabaseCommand extends Command
     protected $signature = 'deploy:backup-database
                             {--output= : Absolute path to .sql.gz file (optional; default under storage/app/backups)}';
 
-    protected $description = 'Create a gzipped SQL dump before migrations (MySQL/MariaDB) or copy SQLite file';
+    protected $description = 'Create a gzipped SQL dump before migrations (MySQL/MariaDB/PostgreSQL) or copy SQLite file';
 
     public function handle(): int
     {
@@ -52,6 +53,17 @@ class DeployBackupDatabaseCommand extends Command
                 return self::FAILURE;
             }
             $this->info("SQLite backup: {$dest}");
+
+            return self::SUCCESS;
+        }
+
+        if ($driver === 'pgsql') {
+            if ($error = PgDump::run(Config::get("database.connections.{$connection}"), $out, gzip: true)) {
+                $this->error('Backup failed: '.$error);
+
+                return self::FAILURE;
+            }
+            $this->info('Backup OK: '.$out.' ('.filesize($out).' bytes)');
 
             return self::SUCCESS;
         }

@@ -2,6 +2,7 @@
 
 namespace App\Console\Commands;
 
+use App\Support\PgDump;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Storage;
@@ -109,6 +110,16 @@ class BackupCommand extends Command
             exec($cmd, $out, $code);
 
             return $code === 0 && file_exists($dumpPath);
+        }
+
+        if ($connection === 'pgsql') {
+            if ($error = PgDump::run(config('database.connections.pgsql'), $dir.DIRECTORY_SEPARATOR.'database.sql')) {
+                $this->error($error);
+
+                return false;
+            }
+
+            return true;
         }
 
         $this->warn('Unsupported database driver for backup: '.$connection);

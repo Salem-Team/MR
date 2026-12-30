@@ -92,7 +92,7 @@ class UserHRTest extends TestCase
             'employee_code' => 'EMP001',
             'phone' => '+1234567890',
             'joining_date' => now()->format('Y-m-d'),
-            'employment_type' => 'full_time',
+            'employment_type' => 'full-time',
             'salary' => 5000.00,
             'status' => 'active',
         ];

@@ -86,7 +86,7 @@ class AccountingIntelligenceEngine
             ->whereNotNull('entry_number')
             ->where('entry_number', '!=', '')
             ->groupBy('entry_number')
-            ->having('c', '>', 1)
+            ->havingRaw('COUNT(*) > 1')
             ->get();
 
         foreach ($duplicates as $d) {

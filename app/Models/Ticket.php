@@ -191,7 +191,7 @@ class Ticket extends Model
 
         // Get the highest sequence number for today
         $lastTicket = self::withTrashed()->where('ticket_number', 'like', $prefix.$date.'%')
-            ->orderByRaw('CAST(SUBSTRING(ticket_number, -4) AS UNSIGNED) DESC')
+            ->orderByDesc('ticket_number')
             ->first();
 
         $sequence = $lastTicket

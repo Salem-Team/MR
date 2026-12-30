@@ -76,8 +76,8 @@ class PublicResourceArticleController extends Controller
             match ($sort) {
                 'oldest' => $query->orderBy('published_at')->orderBy('id'),
                 'title_asc' => $query->orderBy('title')->orderByDesc('published_at')->orderByDesc('id'),
-                'price_asc' => $query->orderByRaw('CASE WHEN is_free = 1 THEN 0 ELSE 1 END')->orderBy('price')->orderByDesc('published_at'),
-                'price_desc' => $query->orderByRaw('CASE WHEN is_free = 1 THEN 0 ELSE 1 END')->orderByDesc('price')->orderByDesc('published_at'),
+                'price_asc' => $query->orderByRaw('CASE WHEN is_free THEN 0 ELSE 1 END')->orderBy('price')->orderByDesc('published_at'),
+                'price_desc' => $query->orderByRaw('CASE WHEN is_free THEN 0 ELSE 1 END')->orderByDesc('price')->orderByDesc('published_at'),
                 default => $query->orderByDesc('published_at')->orderByDesc('id'),
             };
 
@@ -118,7 +118,7 @@ class PublicResourceArticleController extends Controller
         if (Schema::hasTable('resource_articles')) {
             $row = ResourceArticle::query()
                 ->published()
-                ->selectRaw('COUNT(*) as total, SUM(CASE WHEN is_free = 1 THEN 1 ELSE 0 END) as free_count, SUM(CASE WHEN is_free = 0 THEN 1 ELSE 0 END) as paid_count')
+                ->selectRaw('COUNT(*) as total, SUM(CASE WHEN is_free THEN 1 ELSE 0 END) as free_count, SUM(CASE WHEN NOT is_free THEN 1 ELSE 0 END) as paid_count')
                 ->first();
             if ($row) {
                 $totalStats = [

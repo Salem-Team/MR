@@ -63,7 +63,7 @@ class DataIntegrityGuard
         $duplicates = Invoice::select('invoice_number')
             ->selectRaw('COUNT(*) as c')
             ->groupBy('invoice_number')
-            ->having('c', '>', 1)
+            ->havingRaw('COUNT(*) > 1')
             ->pluck('c', 'invoice_number')
             ->toArray();
         $issuesCount = array_sum($duplicates) - count($duplicates); // extra occurrences

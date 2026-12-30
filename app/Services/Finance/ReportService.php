@@ -1532,8 +1532,8 @@ class ReportService
     private function monthlySums(Carbon $from, Carbon $to, bool $withClosing = true): \Illuminate\Support\Collection
     {
         return $this->remember(($withClosing ? '' : 'activity-')."months:{$from->toDateString()}:{$to->toDateString()}", fn () => $this->postedLines($from, $to, $withClosing)
-            ->groupByRaw('l.account_id, substr(journal_entries.entry_date, 1, 7)')
-            ->selectRaw('l.account_id, substr(journal_entries.entry_date, 1, 7) as ym, SUM(l.debit_amount) as debit, SUM(l.credit_amount) as credit')
+            ->groupByRaw('l.account_id, substr(CAST(journal_entries.entry_date AS CHAR(10)), 1, 7)')
+            ->selectRaw('l.account_id, substr(CAST(journal_entries.entry_date AS CHAR(10)), 1, 7) as ym, SUM(l.debit_amount) as debit, SUM(l.credit_amount) as credit')
             ->get());
     }
 

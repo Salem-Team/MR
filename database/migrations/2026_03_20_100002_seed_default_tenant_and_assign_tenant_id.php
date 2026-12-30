@@ -31,6 +31,10 @@ return new class extends Migration
                 'created_at' => now(),
                 'updated_at' => now(),
             ]);
+            // PostgreSQL لا يحرّك العدّاد عند إدخال رقم صريح، فتتكرر 1 مع أول شركة جديدة
+            if (DB::getDriverName() === 'pgsql') {
+                DB::statement("SELECT setval(pg_get_serial_sequence('tenants', 'id'), (SELECT MAX(id) FROM tenants))");
+            }
         }
 
         $tables = [
