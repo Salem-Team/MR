@@ -57,7 +57,7 @@ class HrSettingsPermissionTest extends FinanceAuditTestCase
 
         $this->get('/hr/departments')->assertOk();
         $ok($this->post('/hr/departments', ['name' => 'D1', 'code' => 'D1', 'description' => null, 'color' => '#000000', 'icon' => 'tabler-building', 'is_active' => true]));
-        $department = Department::where('code', 'D1')->sole();
+        $department = Department::where('name', 'D1')->sole();
         $ok($this->put("/hr/departments/{$department->id}", ['name' => 'D2', 'code' => 'D1', 'description' => null, 'color' => '#000000', 'icon' => 'tabler-building', 'is_active' => true]));
         $this->deleteJson("/hr/departments/{$department->id}")->assertForbidden();
 

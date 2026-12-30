@@ -2,7 +2,6 @@
 
 namespace App\Services\Finance;
 
-use App\Models\Finance\CreditNote;
 use App\Models\Finance\BankInstrument;
 use App\Models\Finance\BankInstrumentMovement;
 use App\Models\Finance\Budget;
@@ -10,6 +9,7 @@ use App\Models\Finance\CashTransfer;
 use App\Models\Finance\ChartOfAccount;
 use App\Models\Finance\Cheque;
 use App\Models\Finance\CostCenter;
+use App\Models\Finance\CreditNote;
 use App\Models\Finance\Expense;
 use App\Models\Finance\FiscalPeriod;
 use App\Models\Finance\Invoice;
@@ -40,6 +40,8 @@ class FinanceDocumentService extends InventoryPostingService
         'retained_earnings' => ['3200', 'equity', 'أرباح مرحلة'],
         'subcontractor_cost' => ['5700', 'expenses', 'تكلفة مقاولي الباطن'],
         'bank_charges' => ['5800', 'expenses', 'عمولات ومصروفات بنكية'],
+        'employer_insurance' => ['5800', 'expenses', 'حصة صاحب العمل في التأمينات'],
+        'fx_difference' => ['5860', 'expenses', 'فروق أسعار العملات (أرباح وخسائر)'],
         'guarantee_loss' => ['5850', 'expenses', 'خسائر تسييل خطابات ضمان'],
     ];
 
@@ -115,7 +117,7 @@ class FinanceDocumentService extends InventoryPostingService
     public function advanceAvailable(string $direction, ?int $partyId): float
     {
         $paid = $direction === 'client'
-            ? Payment::where('client_id', $partyId)->where('is_advance', true)->whereNull('invoice_id')->where('status', 'completed')->sum('amount')
+            ? Payment::where('client_id', $partyId)->where('is_advance', true)->whereNull('invoice_id')->where('status', 'completed')->sum(DB::raw('amount * exchange_rate'))
             : SupplierPayment::where('supplier_id', $partyId)->where('is_advance', true)->sum('amount');
         $recovered = ProgressClaim::where('direction', $direction)->where('status', 'approved')
             ->where($direction === 'client' ? 'client_id' : 'supplier_id', $partyId)->sum('advance_deduction');
@@ -188,7 +190,7 @@ class FinanceDocumentService extends InventoryPostingService
             'items' => [['description' => $label, 'quantity' => 1, 'rate' => $amount, 'amount' => $amount]],
             'subtotal' => $amount - min($tax, $amount), 'tax_rate' => 0, 'tax_amount' => min($tax, $amount), 'total' => $amount, 'currency' => 'EGP', 'status' => 'sent',
             'invoice_date' => $date, 'due_date' => $due ?? $date, 'description' => $label, 'sent_at' => now(),
-            'fiscal_period_id' => FiscalPeriod::getPeriodForDate($date)?->id,
+            'fiscal_period_id' => FiscalPeriod::forPosting($date)?->id,
         ])->save();
     }
 
@@ -439,7 +441,7 @@ class FinanceDocumentService extends InventoryPostingService
                 'is_advance' => ! $c->invoice_id,
                 'client_id' => $c->client_id, 'client_name' => $c->client->name, 'invoice_id' => $c->invoice_id, 'invoice_number' => $c->invoice?->invoice_number,
                 'currency' => 'EGP', 'status' => 'completed', 'processed_at' => now(), 'reference_number' => $c->number,
-                'fiscal_period_id' => FiscalPeriod::getPeriodForDate($c->settled_at)?->id,
+                'fiscal_period_id' => FiscalPeriod::forPosting($c->settled_at)?->id,
             ])->id;
         } elseif ($c->supplier_id) {
             $c->supplier_payment_id = SupplierPayment::create($common + ['supplier_id' => $c->supplier_id, 'project_id' => $c->project_id])->id;

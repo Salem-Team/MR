@@ -948,6 +948,23 @@ class ClientController extends Controller
         return $this->afterStageMove($request, $client)->with('success', 'تم إرجاع العميل للمرحلة');
     }
 
+    public function endJourney(Request $request, Client $client, ClientWorkflowService $workflow): RedirectResponse
+    {
+        $this->authorize('view', $client);
+        abort_unless($this->mayEndJourney($request->user()), 403);
+        $data = $request->validate(['stage' => ['required', 'string'], 'reason' => ['nullable', 'string', 'max:500']]);
+
+        $workflow->end($client, $request->user(), $data['stage'], $data['reason'] ?? null);
+        ClientService::forgetIndexStatsCache();
+
+        return $this->afterStageMove($request, $client)->with('success', 'تم إنهاء رحلة العميل');
+    }
+
+    private function mayEndJourney(User $user): bool
+    {
+        return $user->isSuperAdminOrAdmin() || $user->hasPermission('clients.end_journey');
+    }
+
     /** بدء الرحلة (مرحلة البيانات): للأدمن ومن يملك clients.create (المودريتور). */
     public function startJourney(Request $request, Client $client, ClientWorkflowService $workflow): RedirectResponse
     {
@@ -1167,6 +1184,7 @@ class ClientController extends Controller
                 'user' => $a->user?->name,
                 'created_at' => $a->created_at?->toIso8601String(),
             ])->all(),
+            'can_end' => $open && $this->mayEndJourney($user),
             'current_stage' => $stage = ClientWorkflowService::currentStage($client->assignments()->get()),
             'current_stage_label' => $stage === 'done' ? 'مكتمل' : ($all[$stage]['name'] ?? null),
             'next_stage' => $open && $user->canStageFor($client, $open->stage, 'act') ? app(ClientWorkflowService::class)->nextStage($client, $open->stage) : null,

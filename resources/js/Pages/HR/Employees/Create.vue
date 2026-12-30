@@ -10,6 +10,7 @@ import EmployeeInsuranceFields from '@/Pages/HR/Employees/partials/EmployeeInsur
 import EmployeeShiftAssignmentBlock from '@/Pages/HR/Employees/partials/EmployeeShiftAssignmentBlock.vue'
 import FormFeedbackSummary from '@/components/FormFeedbackSummary.vue'
 import PersonProfileFields from '@/components/PersonProfileFields.vue'
+import { employeeLabel } from '@/utils/employeeLabel'
 
 const props = defineProps<{
   departments: Array<{ id: number; name: string }>
@@ -47,9 +48,9 @@ const form = useForm({
   branch_id: null as number | null,
   default_cost_center_id: null as number | null,
   work_site_id: null as number | null,
+  extra_work_site_ids: [] as number[],
   project_cost_basis: 'hours',
   pay_type: 'monthly' as PayType,
-  employee_code: '',
   phone: props.prefill?.phone ?? '',
   date_of_birth: props.prefill?.date_of_birth ?? '',
   experience_years: props.prefill?.experience_years ?? null as number | null,
@@ -236,12 +237,13 @@ function submit() {
                   </VCol>
                   <VCol cols="12" md="6">
                     <VTextField
-                      v-model="form.employee_code"
-                      :label="t('hr.employees.employeeCodeOptional')"
+                      :model-value="t('hr.employees.autoCode')"
+                      :label="t('hr.employees.employeeCode')"
                       variant="outlined"
                       density="comfortable"
-                      :placeholder="t('hr.employees.autoGeneratePlaceholder')"
-                      :error-messages="form.errors.employee_code"
+                      disabled
+                      :hint="t('hr.employees.autoCodeHint')"
+                      persistent-hint
                       prepend-inner-icon="tabler-hash"
                     />
                   </VCol>
@@ -284,7 +286,7 @@ function submit() {
                     <VAutocomplete
                       v-model="form.manager_id"
                       :items="managers ?? []"
-                      item-title="name"
+                      :item-title="employeeLabel"
                       item-value="id"
                       label="المدير المباشر"
                       variant="outlined"
@@ -337,6 +339,24 @@ function submit() {
                       clearable
                       :error-messages="form.errors.work_site_id"
                       prepend-inner-icon="tabler-map-pin"
+                    />
+                  </VCol>
+                  <VCol cols="12" md="6">
+                    <VSelect
+                      v-model="form.extra_work_site_ids"
+                      :items="workSites ?? []"
+                      item-title="name"
+                      item-value="id"
+                      label="مواقع عمل إضافية"
+                      hint="يُقبل الحضور من داخل أي موقع منها أيضاً"
+                      persistent-hint
+                      multiple
+                      chips
+                      closable-chips
+                      variant="outlined"
+                      density="comfortable"
+                      :error-messages="Object.entries(form.errors).filter(([k]) => k.startsWith('extra_work_site_ids')).map(([, v]) => v)"
+                      prepend-inner-icon="tabler-map-pins"
                     />
                   </VCol>
                   <VCol cols="12" md="6">

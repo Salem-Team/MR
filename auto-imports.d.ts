@@ -105,6 +105,7 @@ declare global {
   const eagerComputed: typeof import('@vueuse/core')['eagerComputed']
   const effectScope: typeof import('vue')['effectScope']
   const emailValidator: typeof import('./resources/js/@core/utils/validators')['emailValidator']
+  const employeeLabel: typeof import('./resources/js/utils/employeeLabel')['employeeLabel']
   const enableWebPushFromBrowser: typeof import('./resources/js/utils/webPush')['enableWebPushFromBrowser']
   const entryItems: typeof import('./resources/js/utils/journeyEntry')['entryItems']
   const entryTypeLabel: typeof import('./resources/js/utils/financeLabels')['entryTypeLabel']
@@ -678,6 +679,7 @@ declare module 'vue' {
     readonly eagerComputed: UnwrapRef<typeof import('@vueuse/core')['eagerComputed']>
     readonly effectScope: UnwrapRef<typeof import('vue')['effectScope']>
     readonly emailValidator: UnwrapRef<typeof import('./resources/js/@core/utils/validators')['emailValidator']>
+    readonly employeeLabel: UnwrapRef<typeof import('./resources/js/utils/employeeLabel')['employeeLabel']>
     readonly enableWebPushFromBrowser: UnwrapRef<typeof import('./resources/js/utils/webPush')['enableWebPushFromBrowser']>
     readonly entryItems: UnwrapRef<typeof import('./resources/js/utils/journeyEntry')['entryItems']>
     readonly entryTypeLabel: UnwrapRef<typeof import('./resources/js/utils/financeLabels')['entryTypeLabel']>

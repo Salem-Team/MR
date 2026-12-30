@@ -316,7 +316,7 @@ const filterChips = computed(() => [
           density="compact"
           variant="outlined"
           hide-details
-          @update:model-value="updateOptions({ page: 0, itemsPerPage, sortBy: [{ key: sortBy, order: orderBy }] })"
+          @update:model-value="updateOptions({ page: 1, itemsPerPage, sortBy: [{ key: sortBy, order: orderBy }] })"
         />
       </template>
       <template #filters>
@@ -329,7 +329,7 @@ const filterChips = computed(() => [
           density="compact"
           variant="outlined"
           hide-details
-          @update:model-value="updateOptions({ page: 0, itemsPerPage, sortBy: [{ key: sortBy, order: orderBy }] })"
+          @update:model-value="updateOptions({ page: 1, itemsPerPage, sortBy: [{ key: sortBy, order: orderBy }] })"
         />
         <VSelect
           style="min-inline-size: 180px; max-inline-size: 240px;"
@@ -340,7 +340,7 @@ const filterChips = computed(() => [
           density="compact"
           variant="outlined"
           hide-details
-          @update:model-value="updateOptions({ page: 0, itemsPerPage, sortBy: [{ key: sortBy, order: orderBy }] })"
+          @update:model-value="updateOptions({ page: 1, itemsPerPage, sortBy: [{ key: sortBy, order: orderBy }] })"
         />
       </template>
 
@@ -383,7 +383,7 @@ const filterChips = computed(() => [
                 </template>
               </div>
               <div class="text-h6 font-weight-bold text-primary">
-                {{ formatCurrency(item.balance, item.currency) }}
+                {{ formatCurrency(item.balance, item.balance_currency) }}
                 <span class="text-caption text-medium-emphasis ms-1">{{ item.currency }}</span>
               </div>
               <div class="text-caption text-medium-emphasis mt-1">
@@ -480,7 +480,7 @@ const filterChips = computed(() => [
         </template>
 
         <template #item.balance="{ item }">
-          <span class="font-weight-medium">{{ formatCurrency(item.balance, item.currency) }}</span>
+          <span class="font-weight-medium">{{ formatCurrency(item.balance, item.balance_currency) }}</span>
         </template>
 
         <template #item.status="{ item }">

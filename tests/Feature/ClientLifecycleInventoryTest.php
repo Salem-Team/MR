@@ -99,6 +99,7 @@ class ClientLifecycleInventoryTest extends TestCase
         $this->actingAs($admin, 'web')->postJson(route('clients.workflow.complete', $c), ['stage' => 'price3d'])->assertSessionHasNoErrors();
         ClientDocument::create(['client_id' => $c->id, 'tenant_id' => $c->tenant_id, 'name' => 'x', 'filename' => 'x', 'original_filename' => 'x', 'file_path' => 'x', 'file_size' => 1, 'mime_type' => 'image/png', 'file_type' => 'تصميم 3D', 'review_status' => 'approved', 'uploaded_by' => $eng->id]);
         $this->actingAs($admin, 'web')->postJson(route('clients.workflow.complete', $c), ['stage' => 'design3d'])->assertSessionHasNoErrors();
+        $this->actingAs($admin, 'web')->postJson(route('clients.workflow.complete', $c), ['stage' => 'shop_drawing'])->assertSessionHasNoErrors();
 
         // مدير المكتب الفني يوزع حصر الكمية على موظف المكتب الفني
         $this->actingAs($eng, 'web')->postJson(route('clients.workflow.reassign', $c), ['user_id' => $tech->id])->assertSessionHasNoErrors();

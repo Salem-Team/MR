@@ -1342,6 +1342,7 @@ async function toggleQualified(qualified: boolean) {
               :is-admin="can_manage_workflow ?? false"
               :users="sales_owners ?? []"
               :documents="documents"
+              :can-end="workflow?.can_end ?? false"
               :offer-ready="workflow?.offer_ready ?? null"
               :contract-url="workflow?.contract_url ?? null"
               :offer-tabs="[

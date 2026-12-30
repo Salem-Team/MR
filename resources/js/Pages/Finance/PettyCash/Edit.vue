@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { Head, useForm } from '@inertiajs/vue3'
+import ExchangeRateField from '@/components/finance/ExchangeRateField.vue'
 import { useI18n } from 'vue-i18n'
 import FormFeedbackSummary from '@/components/FormFeedbackSummary.vue'
 
@@ -15,6 +16,7 @@ const props = defineProps<{
     description: string
     amount: number
     currency: string
+    exchange_rate: number
     employee_name: string
     category: string | null
     payment_method?: string | null
@@ -32,6 +34,7 @@ const form = useForm({
   description: props.expense.description,
   amount: props.expense.amount,
   currency: props.expense.currency,
+  exchange_rate: Number(props.expense.exchange_rate) === 1 ? null : props.expense.exchange_rate, // 1 = لم يُكتب سعر بعد
   employee_name: props.expense.employee_name,
   category: props.expense.category || '',
   payment_method: (props.expense.payment_method ?? null) as string | null,
@@ -142,6 +145,7 @@ function submit() {
                   :error-messages="form.errors.currency"
                 />
               </VCol>
+              <ExchangeRateField :form="form" :amount="form.amount" />
 
               <VCol
                 cols="12"

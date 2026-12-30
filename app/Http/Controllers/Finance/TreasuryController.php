@@ -75,7 +75,7 @@ class TreasuryController extends Controller
         $rows = BankAccount::with(['account', 'branch:id,name'])->whereNotNull('account_id')->when($branchId, fn ($q) => $q->where('branch_id', $branchId))->where('status', '!=', 'closed')
             ->whereHas('account', fn ($q) => $q->forFinanceContext())->orderBy('kind')->orderBy('account_name')->get()
             ->groupBy('account_id')->map(fn ($banks) => [
-                'account' => $banks[0]->account, 'name' => $banks->pluck('account_name')->implode(' + '), 'kind' => $banks[0]->kind, 'branch' => $banks[0]->branch?->name, 'currency' => $banks[0]->currency,
+                'account' => $banks[0]->account, 'name' => $banks->pluck('account_name')->implode(' + '), 'kind' => $banks[0]->kind, 'branch' => $banks[0]->branch?->name, 'currency' => 'EGP', // من القيود، والدفاتر بالجنيه
                 // نفس قاعدة رصيد البنك: افتتاحي البنك يُحسب فقط إن لم يُسجل افتتاحي على الحساب
                 'opening' => (float) $banks[0]->account->opening_balance ?: ($banks->count() === 1 ? (float) $banks[0]->opening_balance : 0.0),
             ])->values();

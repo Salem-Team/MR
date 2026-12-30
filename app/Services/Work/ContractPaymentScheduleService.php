@@ -139,6 +139,9 @@ class ContractPaymentScheduleService
         }
         $client = Client::withoutGlobalScopes()->find($contract->client_id);
         $currency = $contract->currency ?: 'EGP';
+        if (in_array(strtoupper($currency), ['USD', 'EUR', 'GBP', 'SAR', 'AED'], true)) {
+            throw ValidationException::withMessages(['rows' => 'العقد بعملة أجنبية ('.$currency.')؛ سجّل فاتورة الدفعة وتحصيلها من الحسابات لتكتب سعر الصرف.']);
+        }
         $description = 'دفعة «'.$row->title.'» من العقد '.$contract->contract_number;
         $amount = (float) $row->amount;
 

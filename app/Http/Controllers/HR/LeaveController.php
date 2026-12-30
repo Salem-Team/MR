@@ -112,7 +112,7 @@ class LeaveController extends Controller
                     })
                     ->get(['id', 'name', 'employee_code']);
             } catch (\Throwable $e) {
-                $employees = User::query()->get(['id', 'name']);
+                $employees = User::query()->get(['id', 'name', 'employee_code']);
             }
         }
 

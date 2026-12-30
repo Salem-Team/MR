@@ -52,24 +52,24 @@ class PaymentController extends Controller
         $this->authorize('finance.payments.view');
         $query = Payment::query()->with(['client:id,name,email', 'invoice:id,invoice_number', 'creator:id,name', 'bankAccount:id,account_name,bank_name']);
 
-        if ($request->has('search') && $request->get('search') !== '') {
+        if ($request->filled('search')) {
             $query->search($request->get('search'));
         }
 
-        if ($request->has('status') && $request->get('status') !== '') {
+        if ($request->filled('status')) {
             $query->ofStatus($request->get('status'));
         }
 
-        if ($request->has('client_id') && $request->get('client_id') !== '') {
-            $query->forClient($request->get('client_id'));
+        if ($request->filled('client_id')) {
+            $query->forClient($request->integer('client_id'));
         }
 
-        if ($request->has('invoice_id') && $request->get('invoice_id') !== '') {
-            $query->forInvoice($request->get('invoice_id'));
+        if ($request->filled('invoice_id')) {
+            $query->forInvoice($request->integer('invoice_id'));
         }
 
         [$sortField, $sortDirection] = $this->safeSort($request);
-        $query->orderBy($sortField, $sortDirection);
+        $query->orderBy($sortField, $sortDirection)->orderByDesc('id');
 
         $payments = $query->paginate($this->perPage($request, 15))->withQueryString();
 
@@ -83,6 +83,7 @@ class PaymentController extends Controller
                 'invoice_number' => $payment->invoice_number,
                 'amount' => (float) $payment->amount,
                 'currency' => $payment->currency,
+                'exchange_rate' => $payment->rate(),
                 'payment_method' => $payment->payment_method,
                 'payment_method_label' => $payment->payment_method_label,
                 'bank_account_id' => $payment->bank_account_id,
@@ -128,7 +129,7 @@ class PaymentController extends Controller
     {
         $this->authorize('finance.payments.create');
         $clients = Client::select('id', 'name', 'email', 'phone', 'sort_order')->registryOrdered()->get();
-        $invoices = Invoice::select('id', 'invoice_number', 'client_id', 'client_name', 'total', 'currency')
+        $invoices = Invoice::select('id', 'invoice_number', 'client_id', 'client_name', 'total', 'currency', 'exchange_rate')
             ->where('status', '!=', 'paid')
             ->withSum(['payments as collected' => fn ($q) => $q->completed()], 'amount')
             ->withSum(['creditNotes as credited' => fn ($q) => $q->where('status', 'applied')], 'amount')
@@ -192,7 +193,7 @@ class PaymentController extends Controller
         }
 
         // Get current fiscal period
-        $fiscalPeriod = \App\Models\Finance\FiscalPeriod::getPeriodForDate($validated['payment_date'] ?? now());
+        $fiscalPeriod = \App\Models\Finance\FiscalPeriod::forPosting($validated['payment_date'] ?? now());
         if ($fiscalPeriod) {
             $validated['fiscal_period_id'] = $fiscalPeriod->id;
         }
@@ -267,6 +268,7 @@ class PaymentController extends Controller
                 'invoice_number' => $payment->invoice_number,
                 'amount' => (float) $payment->amount,
                 'currency' => $payment->currency,
+                'exchange_rate' => $payment->rate(),
                 'payment_method' => $payment->payment_method,
                 'payment_method_label' => $payment->payment_method_label,
                 'custody_id' => $payment->custody_id,
@@ -292,7 +294,7 @@ class PaymentController extends Controller
     {
         $this->authorize('finance.payments.edit');
         $clients = Client::select('id', 'name', 'email', 'phone', 'sort_order')->registryOrdered()->get();
-        $invoices = Invoice::select('id', 'invoice_number', 'client_id', 'client_name', 'total', 'currency')
+        $invoices = Invoice::select('id', 'invoice_number', 'client_id', 'client_name', 'total', 'currency', 'exchange_rate')
             ->orderBy('created_at', 'desc')
             ->limit(100)
             ->get();
@@ -307,6 +309,7 @@ class PaymentController extends Controller
                 'invoice_number' => $payment->invoice_number,
                 'amount' => (float) $payment->amount,
                 'currency' => $payment->currency,
+                'exchange_rate' => $payment->rate(),
                 'payment_method' => $payment->payment_method,
                 'custody_id' => $payment->custody_id,
                 'status' => $payment->status,
@@ -358,7 +361,7 @@ class PaymentController extends Controller
         }
 
         // Get current fiscal period
-        $fiscalPeriod = \App\Models\Finance\FiscalPeriod::getPeriodForDate($validated['payment_date'] ?? $payment->payment_date ?? now());
+        $fiscalPeriod = \App\Models\Finance\FiscalPeriod::forPosting($validated['payment_date'] ?? $payment->payment_date ?? now());
         if ($fiscalPeriod) {
             $validated['fiscal_period_id'] = $fiscalPeriod->id;
         }
@@ -389,31 +392,14 @@ class PaymentController extends Controller
     public function destroy(Payment $payment): RedirectResponse
     {
         $this->authorize('finance.payments.delete');
-        // تحصيل على عهدة: نعكس قيده ثم نحذف (العهدة المسواة مقفلة)
-        if ($payment->custody_id) {
-            if ($payment->custody?->status !== \App\Models\Custody::STATUS_APPROVED) {
-                return back()->withErrors(['error' => 'لا يمكن حذف تحصيل مرتبط بعهدة غير مفتوحة (مسواة أو مغلقة).']);
-            }
-            $jes = app(\App\Services\Finance\JournalEntryService::class);
-            \Illuminate\Support\Facades\DB::transaction(function () use ($jes, $payment) {
-                foreach ($jes->liveEntries('payment', $payment->id) as $entry) {
-                    $jes->reversePosted($entry, auth()->id() ?? 1);
-                }
-                $payment->delete();
-            });
-
-            return redirect()->route('finance.payments.index')->with('success', 'تم حذف الدفعة وعكس قيدها');
+        if ($payment->custody_id && $payment->custody?->status !== \App\Models\Custody::STATUS_APPROVED) {
+            return back()->withErrors(['error' => 'لا يمكن حذف تحصيل مرتبط بعهدة غير مفتوحة (مسواة أو مغلقة).']);
         }
 
-        // لا يمكن حذف دفعة لها قيد مرحّل (سلامة المحاسبة)
-        if (app(\App\Services\Finance\JournalEntryService::class)->liveEntries('payment', $payment->id)->isNotEmpty()) {
-            return back()->withErrors(['error' => 'لا يمكن حذف الدفعة لأن لها قيداً مرحّلاً في الدفاتر. يرجى عكس القيد أولاً إن لزم.']);
-        }
-
-        $payment->delete();
+        \Illuminate\Support\Facades\DB::transaction(fn () => $payment->delete());
 
         return redirect()
             ->route('finance.payments.index')
-            ->with('success', 'تم حذف الدفعة بنجاح');
+            ->with('success', 'تم حذف الدفعة وعكس قيدها إن وُجد');
     }
 }

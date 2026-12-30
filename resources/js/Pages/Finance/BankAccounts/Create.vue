@@ -172,7 +172,7 @@ function submit() {
                   v-model="form.account_id"
                   :items="accounts.map(a => ({ title: `${a.account_code} - ${a.account_name}`, value: a.id }))"
                   label="الحساب في دليل الحسابات"
-                  :hint="form.kind === 'cash' ? 'يُفتح حساب جديد تلقائياً لو تركته فارغاً' : 'حركات البنك تترحل عليه وتتطابق مع كشف البنك. بدونه تترحل على النقدية.'"
+                  hint="حركاته تترحل على هذا الحساب. يُفتح حساب جديد تلقائياً لو تركته فارغاً"
                   persistent-hint
                   clearable
                   :error-messages="form.errors.account_id"
@@ -197,7 +197,7 @@ function submit() {
               >
                 <AppTextField
                   v-model.number="form.opening_balance"
-                  label="الرصيد الافتتاحي"
+                  :label="form.currency === 'EGP' ? 'الرصيد الافتتاحي' : 'الرصيد الافتتاحي (بالجنيه المصري)'"
                   type="number"
                   step="0.01"
                   min="0"

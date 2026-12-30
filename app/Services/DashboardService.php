@@ -27,6 +27,7 @@ use Carbon\Carbon;
 use Illuminate\Contracts\Cache\LockTimeoutException;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Schema;
 
@@ -1144,7 +1145,7 @@ class DashboardService
             if ($clientId) {
                 $query->whereHas('invoice', fn ($q) => $q->where('client_id', $clientId));
             }
-            $result[] = (float) $query->sum('amount');
+            $result[] = (float) $query->sum(DB::raw('amount * exchange_rate'));
         }
 
         return $result;
@@ -1322,7 +1323,7 @@ class DashboardService
             if ($clientId) {
                 $q->where('client_id', $clientId);
             }
-            $points[] = (float) $q->sum('total');
+            $points[] = (float) $q->sum(DB::raw('total * exchange_rate'));
         }
 
         return $points;

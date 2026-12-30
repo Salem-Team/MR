@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
+import ExchangeRateField from '@/components/finance/ExchangeRateField.vue'
 import { Head, router, useForm } from '@inertiajs/vue3'
 import { useI18n } from 'vue-i18n'
 import FormFeedbackSummary from '@/components/FormFeedbackSummary.vue'
@@ -27,6 +28,7 @@ const props = defineProps<{
     items: Array<{ description: string; details?: string | null; quantity: number; rate: number; amount: number }>
     tax_rate: number
     currency: string
+    exchange_rate: number
     status: string
     invoice_date: string
     due_date: string | null
@@ -53,6 +55,7 @@ const form = useForm({
   contract_id: props.invoice.contract_id,
   project_id: props.invoice.project_id,
   currency: props.invoice.currency,
+  exchange_rate: Number(props.invoice.exchange_rate) === 1 ? null : props.invoice.exchange_rate, // 1 = لم يُكتب سعر بعد
   items: (props.invoice.items && Array.isArray(props.invoice.items)
     ? props.invoice.items.map(i => ({
       description: i.description || '',
@@ -299,6 +302,10 @@ if (!form.items || form.items.length === 0)
                 <AppTextarea v-model="form.client_address" label="العنوان" rows="2" :error-messages="form.errors.client_address" />
               </VCol>
               <TaxInvoiceFields v-if="invoice.is_tax_invoice" :form="form" />
+            </VRow>
+            <!-- خارج الجزء المقفول: السعر قيمة دفترية تُصحَّح حتى بعد إصدار الفاتورة الضريبية -->
+            <VRow>
+              <ExchangeRateField :form="form" :amount="calculatedTotal" />
             </VRow>
 
             <VDivider class="my-4" />

@@ -39,6 +39,17 @@ class User extends Authenticatable
     /** مراحل رحلة العميل بالترتيب (دور المسؤول عن كل مرحلة). */
     public const WORKFLOW_ROLES = ['moderator', 'sales', 'site_engineer', 'owner_secretary', 'designer_2d', 'designer_3d', 'technical_office', 'accountant'];
 
+    public function extraWorkSites(): \Illuminate\Database\Eloquent\Relations\BelongsToMany
+    {
+        return $this->belongsToMany(WorkSite::class);
+    }
+
+    /** الأساسي + الإضافية؛ فارغة = يسجّل من أي مكان. */
+    public function allowedWorkSiteIds(): array
+    {
+        return array_values(array_filter([$this->work_site_id, ...$this->extraWorkSites()->pluck('work_sites.id')->all()]));
+    }
+
     /** المقايسة بالصلاحية لا بالدور؛ التعديل يشمل العرض. */
     public function canBoq(string $action = 'view'): bool
     {
@@ -263,6 +274,10 @@ class User extends Authenticatable
         }
 
         $model = new static($safe);
+        // الدور يلزم قبل أول حفظ حتى لا يأخذ العميل كود موظف
+        if (($privileged['role'] ?? null) === 'client') {
+            $model->forceFill(['role' => 'client']);
+        }
         $model->save();
         if ($privileged !== []) {
             $model->forceFill($privileged)->save();
@@ -325,6 +340,13 @@ class User extends Authenticatable
 
     protected static function booted(): void
     {
+        // الكود تلقائي لكل موظف ولا يأتي من المستخدم؛ العميل ليس موظفاً
+        static::creating(function (User $user) {
+            if (blank($user->employee_code) && $user->role !== 'client') {
+                $user->employee_code = static::generateEmployeeCode();
+            }
+        });
+
         // مستخدم بلا tenant_id يُرفض عند اختياره مسؤولاً لعميل، فيرث مستأجر من أنشأه أو الافتراضي
         static::creating(function (User $user) {
             if (! empty($user->tenant_id) || ! Schema::hasColumn('users', 'tenant_id')) {

@@ -12,6 +12,7 @@ const props = defineProps<{
     iban: string | null
     swift_code: string | null
     currency: string
+    balance_currency: string
     balance: number
     opening_balance: number
     status: string
@@ -176,12 +177,12 @@ async function deleteBankAccount() {
                     <div class="mb-2">
                       <strong>الرصيد الحالي:</strong>
                       <span class="font-weight-bold text-h6">
-                        {{ formatCurrency(bankAccount.balance, bankAccount.currency) }}
+                        {{ formatCurrency(bankAccount.balance, bankAccount.balance_currency) }}
                       </span>
                     </div>
                     <div class="mb-2">
                       <strong>الرصيد الافتتاحي:</strong>
-                      {{ formatCurrency(bankAccount.opening_balance, bankAccount.currency) }}
+                      {{ formatCurrency(bankAccount.opening_balance, bankAccount.balance_currency) }}
                     </div>
                     <div class="mb-2">
                       <strong>تاريخ الافتتاح:</strong> {{ formatDate(bankAccount.opening_date) }}

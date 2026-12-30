@@ -595,6 +595,7 @@ Route::prefix('system/settings')->name('system.settings.')->middleware(['auth:we
         });
     // الصلاحية (clients.stages.edit) داخل الكنترولر
     Route::get('/stage-fields', [\App\Http\Controllers\WorkflowStageController::class, 'fields'])->name('stage-fields.index');
+    Route::post('/stage-fields', [\App\Http\Controllers\WorkflowStageController::class, 'storeDefault'])->name('stage-fields.store');
     Route::put('/stage-fields/{key}', [\App\Http\Controllers\WorkflowStageController::class, 'saveFields'])->name('stage-fields.update');
     Route::put('/stage-fields/{key}/name', [\App\Http\Controllers\WorkflowStageController::class, 'renameDefault'])->name('stage-fields.name');
     Route::delete('/stage-fields/{key}', [\App\Http\Controllers\WorkflowStageController::class, 'destroyDefault'])->name('stage-fields.destroy');
@@ -854,6 +855,8 @@ Route::middleware(['auth:web', 'ensure.user.active'])->group(function () {
             ->name('workflow.reassign')->middleware('can:viewAny,App\Models\Client');
         Route::post('/{client}/workflow/rewind', [ClientController::class, 'rewindStage'])
             ->name('workflow.rewind')->middleware('can:viewAny,App\Models\Client');
+        Route::post('/{client}/workflow/end', [ClientController::class, 'endJourney'])
+            ->name('workflow.end')->middleware('can:viewAny,App\Models\Client');
         Route::post('/{client}/workflow/entry', [ClientController::class, 'enterJourney'])
             ->name('workflow.entry')->middleware('can:viewAny,App\Models\Client');
         Route::post('/{client}/workflow/start', [ClientController::class, 'startJourney'])
@@ -1446,7 +1449,7 @@ Route::middleware(['auth:web', 'ensure.user.active'])->group(function () {
             Route::post('fiscal-years/{year}/close', [App\Http\Controllers\Finance\FiscalPeriodController::class, 'closeYear'])->name('fiscal-years.close')->middleware('can:finance.fiscal_periods.close')->whereNumber('year');
             Route::post('fiscal-years/{year}/undo-close', [App\Http\Controllers\Finance\FiscalPeriodController::class, 'undoYearClose'])->name('fiscal-years.undo-close')->middleware('can:finance.fiscal_periods.post_closed')->whereNumber('year');
 
-            Route::resource('reconciliations', App\Http\Controllers\Finance\ReconciliationController::class)->middleware('can:finance.reconciliations.view');
+            Route::resource('reconciliations', App\Http\Controllers\Finance\ReconciliationController::class)->only(['index', 'create', 'store', 'show'])->middleware('can:finance.reconciliations.view');
             Route::post('reconciliations/{reconciliation}/reconcile', [App\Http\Controllers\Finance\ReconciliationController::class, 'reconcile'])->name('reconciliations.reconcile')->middleware('can:finance.reconciliations.create');
             Route::get('reconciliations/bank/{bankAccount}/statement', [App\Http\Controllers\Finance\ReconciliationController::class, 'getBankStatement'])->name('reconciliations.bank-statement')->middleware('can:finance.reconciliations.view');
             Route::controller(App\Http\Controllers\Finance\BankStatementLineController::class)->prefix('reconciliations/{reconciliation}')->name('reconciliations.')->middleware('can:finance.reconciliations.create')->group(function () {

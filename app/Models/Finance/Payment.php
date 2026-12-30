@@ -12,6 +12,7 @@ use Illuminate\Validation\ValidationException;
 
 class Payment extends Model
 {
+    use \App\Models\Concerns\HasExchangeRate;
     use \App\Models\Concerns\SavesWithLedger;
     use BelongsToTenant, HasFactory, SoftDeletes;
 
@@ -74,6 +75,7 @@ class Payment extends Model
                 $payment->counter_account_id = null;
             }
             $payment->assertFeeRules();
+            $payment->assertInvoiceCurrency();
             $payment->assertWithinInvoiceRemaining();
         });
 
@@ -81,10 +83,10 @@ class Payment extends Model
         static::saved(function (Payment $payment) {
             if ($payment->ledgerChanged()) {
                 if ($payment->getOriginal('status') === 'completed') {
-                    self::moveBankBalance($payment->getOriginal('bank_account_id'), (float) $payment->getOriginal('amount'), 'subtract');
+                    self::moveBankBalance($payment->getOriginal('bank_account_id'), (float) $payment->getOriginal('amount'), 'subtract', (float) $payment->getOriginal('exchange_rate'));
                 }
                 if ($payment->status === 'completed') {
-                    self::moveBankBalance($payment->bank_account_id, (float) $payment->amount, 'add');
+                    self::moveBankBalance($payment->bank_account_id, (float) $payment->amount, 'add', $payment->rate());
                 }
                 foreach (array_unique(array_filter([$payment->invoice_id, $payment->getOriginal('invoice_id')])) as $invoiceId) {
                     self::syncInvoiceStatus((int) $invoiceId);
@@ -110,16 +112,17 @@ class Payment extends Model
         static::restored(function (Payment $payment) {
             \App\Models\Custody::syncCollected($payment->custody_id);
             if ($payment->status === 'completed') {
-                self::moveBankBalance($payment->bank_account_id, (float) $payment->amount, 'add');
+                self::moveBankBalance($payment->bank_account_id, (float) $payment->amount, 'add', $payment->rate());
                 self::syncInvoiceStatus($payment->invoice_id);
             }
         });
 
         static::deleted(function (Payment $payment) {
+            app(\App\Services\Finance\AutoEntryService::class)->createEntryFromPayment($payment, true); // المحذوف يُعكس قيده
             Cheque::uncollect($payment->id);
             \App\Models\Custody::syncCollected($payment->custody_id);
             if ($payment->status === 'completed') {
-                self::moveBankBalance($payment->bank_account_id, (float) $payment->amount, 'subtract');
+                self::moveBankBalance($payment->bank_account_id, (float) $payment->amount, 'subtract', $payment->rate());
                 self::syncInvoiceStatus($payment->invoice_id);
             }
             app(\App\Services\ClientWorkflowService::class)->reopenFee($payment);
@@ -143,6 +146,24 @@ class Payment extends Model
         if ($this->status === 'completed' && str_contains((string) $this->idempotency_key, ':void:')) {
             throw ValidationException::withMessages(['status' => 'هذه الدفعة أُلغيت وأُعيد فتح تأكيد الاستلام؛ سجّل الاستلام من رحلة العميل بدلاً من إعادة تفعيلها.']);
         }
+    }
+
+    /** المتبقي وحالة الفاتورة يُحسبان بعملتها، فالدفعة عليها بنفس العملة. */
+    private function assertInvoiceCurrency(): void
+    {
+        if (! $this->invoice_id || ($this->exists && ! $this->isDirty(['currency', 'invoice_id']))) {
+            return;
+        }
+        $currency = Invoice::query()->whereKey($this->invoice_id)->value('currency');
+        if ($currency && $currency !== ($this->currency ?: 'EGP')) {
+            throw ValidationException::withMessages(['currency' => 'عملة الدفعة يجب أن تكون نفس عملة الفاتورة ('.$currency.')']);
+        }
+    }
+
+    /** ما تسدده الدفعة من ذمة العميل بالجنيه: بسعر الفاتورة إن وُجدت، والفرق عن سعر القبض فروق عملة. */
+    public function settledEgp(): float
+    {
+        return $this->invoice_id && $this->invoice ? $this->invoice->toEgp($this->amount) : $this->toEgp($this->amount);
     }
 
     private function assertWithinInvoiceRemaining(): void
@@ -178,10 +199,10 @@ class Payment extends Model
         }
     }
 
-    private static function moveBankBalance(int|string|null $bankAccountId, float $amount, string $type): void
+    private static function moveBankBalance(int|string|null $bankAccountId, float $amount, string $type, float $rate): void
     {
-        if ($bankAccountId) {
-            BankAccount::find($bankAccountId)?->updateBalance($amount, $type);
+        if ($bankAccountId && $bank = BankAccount::find($bankAccountId)) {
+            $bank->updateBalance($bank->inOwnCurrency($amount, $rate), $type);
         }
     }
 
@@ -191,7 +212,7 @@ class Payment extends Model
         $live = $this->status === 'completed';
 
         return $live !== ($this->getOriginal('status') === 'completed')
-            || ($live && $this->isDirty(['amount', 'payment_date', 'bank_account_id', 'invoice_id', 'custody_id', 'cost_center_id', 'client_id', 'is_advance', 'counter_account_id']));
+            || ($live && $this->isDirty(['amount', 'exchange_rate', 'currency', 'payment_date', 'bank_account_id', 'invoice_id', 'custody_id', 'cost_center_id', 'client_id', 'is_advance', 'counter_account_id']));
     }
 
     public function invoice(): BelongsTo

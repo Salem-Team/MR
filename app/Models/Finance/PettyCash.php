@@ -10,6 +10,7 @@ use Illuminate\Database\Eloquent\SoftDeletes;
 
 class PettyCash extends Model
 {
+    use \App\Models\Concerns\HasExchangeRate;
     use HasFactory, SoftDeletes;
 
     protected $fillable = [

@@ -20,6 +20,7 @@ const props = defineProps<{
     status: string
     work_from: string | null
     notes: string | null
+    locations?: { label: string }[] | null
     is_late: boolean
     late_minutes: number | null
     is_early_leave: boolean
@@ -320,6 +321,18 @@ const earlyLeaveRemainingLabel = computed(() => {
             </div>
           </div>
         </div>
+      </div>
+    </div>
+
+    <div v-if="attendance.locations?.length" class="attendance-show__card mb-6">
+      <div class="attendance-show__card-head">
+        <VIcon icon="tabler-map-pins" size="22" />
+        <span>المواقع</span>
+      </div>
+      <div class="attendance-show__card-body d-flex flex-wrap gap-2">
+        <VChip v-for="(location, i) in attendance.locations" :key="i" variant="tonal" prepend-icon="tabler-map-pin">
+          {{ location.label }}
+        </VChip>
       </div>
     </div>
 

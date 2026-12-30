@@ -10,8 +10,8 @@ use App\Models\Finance\ChartOfAccount;
 use App\Models\Finance\CostCenter;
 use App\Models\Finance\FiscalPeriod;
 use App\Models\Finance\JournalEntry;
-use App\Models\Finance\JournalEntryLine;
 use App\Services\Finance\AutoEntryService;
+use App\Services\Finance\FinanceDocumentService;
 use App\Services\Finance\JournalEntryService;
 use App\Support\FinanceBranch;
 use Illuminate\Http\Request;
@@ -46,10 +46,10 @@ class JournalEntryController extends Controller
             ->when(in_array($request->get('sort'), ['entry_number', 'entry_date', 'description', 'total_debit', 'total_credit', 'status', 'entry_type'], true),
                 fn ($q) => $q->orderBy($request->get('sort'), $request->get('direction') === 'asc' ? 'asc' : 'desc'))
             ->orderBy('entry_date', 'desc')
-            ->orderBy('created_at', 'desc');
+            ->orderByDesc('id'); // قيود اليوم الواحد: الأحدث أولاً
 
         // Search functionality
-        if ($request->has('search') && $request->search !== '') {
+        if ($request->filled('search')) {
             $search = $request->search;
             $query->where(function ($q) use ($search) {
                 $q->where('entry_number', 'like', "%{$search}%")
@@ -59,17 +59,17 @@ class JournalEntryController extends Controller
         }
 
         // Filter by status
-        if ($request->has('status') && $request->status !== '') {
+        if ($request->filled('status')) {
             $query->where('status', $request->status);
         }
 
         // Filter by date range
-        if ($request->has('date_from') && $request->date_from !== '') {
-            $query->where('entry_date', '>=', $request->date_from);
+        if ($request->filled('date_from')) {
+            $query->whereDate('entry_date', '>=', $request->date_from);
         }
 
-        if ($request->has('date_to') && $request->date_to !== '') {
-            $query->where('entry_date', '<=', $request->date_to);
+        if ($request->filled('date_to')) {
+            $query->whereDate('entry_date', '<=', $request->date_to);
         }
 
         FinanceBranch::limit($query, FinanceBranch::current($request));
@@ -103,7 +103,7 @@ class JournalEntryController extends Controller
             'entries' => $entries,
             'stats' => $stats,
             'suggestedEntries' => $suggestedEntries,
-            'filters' => $request->only(['search', 'status', 'date_from', 'date_to']),
+            'filters' => $request->only(['search', 'status', 'date_from', 'date_to', 'sort', 'direction']),
             'can' => $can,
         ]);
     }
@@ -203,7 +203,24 @@ class JournalEntryController extends Controller
     /** قيد يدوي مسودة، من النموذج أو من ملف. */
     private function createManual(Request $request): JournalEntry
     {
-        $validated = $request->validateForm([
+        $data = $this->manualData($request);
+        $period = FiscalPeriod::assertOpenFor($data['entry_date'], 'entry_date');
+
+        return $this->journalEntryService->createEntry([
+            'entry_date' => $data['entry_date'],
+            'description' => $data['description'],
+            'narration' => $data['narration'] ?? null,
+            'branch_id' => $data['branch_id'] ?? null,
+            'entry_type' => 'Manual',
+            'fiscal_period_id' => $period->id,
+            'created_by' => $request->user()->id,
+        ], $data['lines']);
+    }
+
+    /** بيانات القيد اليدوي بعد التحقق، للإضافة والتعديل والاستيراد: سطور مقرّبة لقرشين ومتوازنة ومعها سطور الضريبة. */
+    private function manualData(Request $request): array
+    {
+        $data = $request->validateForm([
             'entry_date' => 'required|date',
             'description' => 'required|string|max:1000',
             'narration' => 'nullable|string',
@@ -220,69 +237,46 @@ class JournalEntryController extends Controller
             'lines.*.analysis_id' => 'nullable|integer',
             'lines.*.tax_rate' => 'nullable|numeric|min:0|max:100',
             'lines.*.tax_amount' => 'nullable|numeric|min:0',
+        ], [
+            'lines.*.account_id.required' => 'اختر الحساب في السطر :position',
+            'lines.*.account_id.exists' => 'حساب السطر :position غير نشط أو حساب عام تحته حسابات فرعية؛ اختر حساباً فرعياً',
         ]);
 
-        // Validate that each line has either debit or credit (not both, not neither)
-        foreach ($validated['lines'] as $index => $line) {
-            $debit = (float) ($line['debit_amount'] ?? 0);
-            $credit = (float) ($line['credit_amount'] ?? 0);
+        // التقريب قبل الجمع: العمود قرشان، وإلا وُزن القيد هنا واختل بعد حفظه
+        foreach ($data['lines'] as $index => $line) {
+            $data['lines'][$index]['debit_amount'] = $debit = round((float) ($line['debit_amount'] ?? 0), 2);
+            $data['lines'][$index]['credit_amount'] = $credit = round((float) ($line['credit_amount'] ?? 0), 2);
 
             if ($debit > 0 && $credit > 0) {
                 throw ValidationException::withMessages(["lines.{$index}" => 'لا يمكن أن يحتوي السطر على مدين ودائن في نفس الوقت']);
             }
-
             if ($debit == 0 && $credit == 0) {
                 throw ValidationException::withMessages(["lines.{$index}" => 'يجب أن يحتوي السطر على مبلغ مدين أو دائن']);
             }
         }
 
-        $validated['lines'] = $this->withTaxLines($validated['lines']);
-
-        // Calculate totals
-        $totalDebit = collect($validated['lines'])->sum('debit_amount');
-        $totalCredit = collect($validated['lines'])->sum('credit_amount');
-
-        // Validate that debits equal credits
-        if (abs($totalDebit - $totalCredit) > 0.01) {
+        $lines = $this->withTaxLines($data['lines']);
+        if (round(array_sum(array_column($lines, 'debit_amount')) - array_sum(array_column($lines, 'credit_amount')), 2) != 0) {
             throw ValidationException::withMessages(['lines' => 'يجب أن يكون إجمالي المدين مساوياً لإجمالي الدائن']);
         }
 
-        // Get fiscal period (must exist and not be closed)
-        $period = \App\Models\Finance\FiscalPeriod::getPeriodForDate($validated['entry_date']);
-        if (! $period) {
-            throw ValidationException::withMessages(['entry_date' => 'لا توجد فترة محاسبية مفتوحة لهذا التاريخ']);
-        }
-        if ($period->isLocked()) {
-            throw ValidationException::withMessages(['entry_date' => 'لا يمكن إنشاء قيود في فترة محاسبية مغلقة']);
-        }
+        $data['lines'] = array_map(fn ($line, $index) => [
+            'account_id' => $line['account_id'],
+            'description' => $line['description'] ?? '',
+            'debit_amount' => $line['debit_amount'],
+            'credit_amount' => $line['credit_amount'],
+            'notes' => $line['notes'] ?? '',
+            'line_order' => $index + 1,
+            'cost_center_id' => $line['cost_center_id'] ?? null,
+            'supplier_id' => $line['supplier_id'] ?? null,
+            'client_id' => $line['client_id'] ?? null,
+            'analysis_id' => $line['analysis_id'] ?? null,
+            'tax_rate' => $line['tax_rate'] ?? null,
+            'tax_amount' => $line['tax_amount'] ?? null,
+            'is_tax_line' => $line['is_tax_line'] ?? false,
+        ], $lines, array_keys($lines));
 
-        $lines = array_map(function ($line, $index) {
-            return [
-                'account_id' => $line['account_id'],
-                'description' => $line['description'] ?? '',
-                'debit_amount' => $line['debit_amount'] ?? 0,
-                'credit_amount' => $line['credit_amount'] ?? 0,
-                'notes' => $line['notes'] ?? '',
-                'line_order' => $index + 1,
-                'cost_center_id' => $line['cost_center_id'] ?? null,
-                'supplier_id' => $line['supplier_id'] ?? null,
-                'client_id' => $line['client_id'] ?? null,
-                'analysis_id' => $line['analysis_id'] ?? null,
-                'tax_rate' => $line['tax_rate'] ?? null,
-                'tax_amount' => $line['tax_amount'] ?? null,
-                'is_tax_line' => $line['is_tax_line'] ?? false,
-            ];
-        }, $validated['lines'], array_keys($validated['lines']));
-
-        return $this->journalEntryService->createEntry([
-            'entry_date' => $validated['entry_date'],
-            'description' => $validated['description'],
-            'narration' => $validated['narration'] ?? null,
-            'branch_id' => $validated['branch_id'] ?? null,
-            'entry_type' => 'Manual',
-            'fiscal_period_id' => $period->id,
-            'created_by' => $request->user()->id,
-        ], $lines);
+        return $data;
     }
 
     /**
@@ -406,49 +400,7 @@ class JournalEntryController extends Controller
             return back()->withErrors(['update' => 'لا يمكن تعديل قيود في فترة محاسبية مغلقة']);
         }
 
-        $validated = $request->validateForm([
-            'entry_date' => 'required|date',
-            'description' => 'required|string|max:1000',
-            'narration' => 'nullable|string',
-            'branch_id' => $this->branchRule($request),
-            'lines' => 'required|array|min:2',
-            'lines.*.account_id' => ['required', ChartOfAccount::existsActiveInFinanceContextRule()],
-            'lines.*.description' => 'nullable|string|max:500',
-            'lines.*.debit_amount' => 'nullable|numeric|min:0',
-            'lines.*.credit_amount' => 'nullable|numeric|min:0',
-            'lines.*.notes' => 'nullable|string|max:500',
-            'lines.*.cost_center_id' => ['nullable', CostCenter::existsRule()],
-            'lines.*.supplier_id' => ['nullable', \Illuminate\Validation\Rule::in(\App\Models\Supplier::pluck('id'))],
-            'lines.*.client_id' => ['nullable', \Illuminate\Validation\Rule::in(\App\Models\Client::pluck('id'))],
-            'lines.*.analysis_id' => 'nullable|integer',
-            'lines.*.tax_rate' => 'nullable|numeric|min:0|max:100',
-            'lines.*.tax_amount' => 'nullable|numeric|min:0',
-        ]);
-
-        // Validate that each line has either debit or credit (not both, not neither)
-        foreach ($validated['lines'] as $index => $line) {
-            $debit = (float) ($line['debit_amount'] ?? 0);
-            $credit = (float) ($line['credit_amount'] ?? 0);
-
-            if ($debit > 0 && $credit > 0) {
-                return back()->withErrors(["lines.{$index}" => 'لا يمكن أن يحتوي السطر على مدين ودائن في نفس الوقت']);
-            }
-
-            if ($debit == 0 && $credit == 0) {
-                return back()->withErrors(["lines.{$index}" => 'يجب أن يحتوي السطر على مبلغ مدين أو دائن']);
-            }
-        }
-
-        $validated['lines'] = $this->withTaxLines($validated['lines']);
-
-        // Calculate totals
-        $totalDebit = collect($validated['lines'])->sum('debit_amount');
-        $totalCredit = collect($validated['lines'])->sum('credit_amount');
-
-        // Validate that debits equal credits
-        if (abs($totalDebit - $totalCredit) > 0.01) {
-            return back()->withErrors(['lines' => 'يجب أن يكون إجمالي المدين مساوياً لإجمالي الدائن']);
-        }
+        $validated = $this->manualData($request);
 
         // لا تُنقل مسودة خارج فترة مغلقة ولا إليها
         $old = \App\Models\Finance\FiscalPeriod::getPeriodForDate($journalEntry->entry_date);
@@ -457,43 +409,21 @@ class JournalEntryController extends Controller
         }
 
         // التاريخ الجديد له فترته، لا فترة القيد القديمة
-        $period = \App\Models\Finance\FiscalPeriod::getPeriodForDate($validated['entry_date']);
-        \App\Models\Finance\FiscalPeriod::assertOpenFor($validated['entry_date'], 'entry_date', $period);
+        $period = FiscalPeriod::assertOpenFor($validated['entry_date'], 'entry_date');
 
-        DB::transaction(function () use ($validated, $totalDebit, $totalCredit, $journalEntry, $period) {
-            // Update journal entry
+        DB::transaction(function () use ($validated, $journalEntry, $period) {
             $journalEntry->update([
                 'fiscal_period_id' => $period->id,
                 'entry_date' => $validated['entry_date'],
                 'description' => $validated['description'],
                 'narration' => $validated['narration'] ?? null,
                 'branch_id' => array_key_exists('branch_id', $validated) ? $validated['branch_id'] : $journalEntry->branch_id,
-                'total_debit' => $totalDebit,
-                'total_credit' => $totalCredit,
+                'approved_by' => null, // الموافقة كانت على المحتوى القديم
+                'approved_at' => null,
             ]);
-
-            // Delete existing lines
             $journalEntry->lines()->delete();
-
-            // Create new lines
-            foreach ($validated['lines'] as $index => $lineData) {
-                JournalEntryLine::create([
-                    'journal_entry_id' => $journalEntry->id,
-                    'account_id' => $lineData['account_id'],
-                    'description' => $lineData['description'],
-                    'debit_amount' => $lineData['debit_amount'] ?? 0,
-                    'credit_amount' => $lineData['credit_amount'] ?? 0,
-                    'notes' => $lineData['notes'],
-                    'line_order' => $index + 1,
-                    'cost_center_id' => $lineData['cost_center_id'] ?? null,
-                    'supplier_id' => $lineData['supplier_id'] ?? null,
-                    'client_id' => $lineData['client_id'] ?? null,
-                    'analysis_id' => $lineData['analysis_id'] ?? null,
-                    'tax_rate' => $lineData['tax_rate'] ?? null,
-                    'tax_amount' => $lineData['tax_amount'] ?? null,
-                    'is_tax_line' => $lineData['is_tax_line'] ?? false,
-                ]);
-            }
+            $journalEntry->lines()->createMany($validated['lines']);
+            $journalEntry->recalculateTotals();
         });
 
         return redirect()->route('finance.journal-entries.index')
@@ -665,9 +595,7 @@ class JournalEntryController extends Controller
             if ($amount <= 0) {
                 continue;
             }
-            $account = $this->taxAccount($side === 'debit_amount') ?? throw ValidationException::withMessages([
-                'lines' => 'لا يوجد حساب ضريبة في دليل الحسابات. أضف حساب أصول أو خصوم يحتوي اسمه على "ضريبة".',
-            ]);
+            $account = $this->taxAccount($side === 'debit_amount');
             $taxLines[] = [
                 'account_id' => $account->id,
                 'description' => 'ضريبة - '.($line['description'] ?? ''),
@@ -683,18 +611,16 @@ class JournalEntryController extends Controller
         return array_merge(array_values($lines), $taxLines);
     }
 
-    /** shortcut: حساب الضريبة يُعرف من اسمه (مدخلات للمدين، مخرجات للدائن)؛ أضف إعداداً صريحاً إن تعددت الأنواع. */
-    private function taxAccount(bool $isDebit): ?ChartOfAccount
+    /** ضريبة القيمة المضافة: حساب المدخلات أو المخرجات المسمّى في الدليل، وإلا نفس حساب الفواتير (يفتحه النظام). */
+    private function taxAccount(bool $isDebit): ChartOfAccount
     {
-        $side = $isDebit ? 'مدخلات' : 'مخرجات';
-
         return ChartOfAccount::active()
             ->whereIn('account_type', ['assets', 'liabilities'])
             ->where('account_name', 'like', '%ضريب%')
+            ->where('account_name', 'like', $isDebit ? '%مدخلات%' : '%مخرجات%')
             ->orderBy('account_code')
-            ->get()
-            ->sortBy(fn (ChartOfAccount $a) => (str_contains($a->account_name, $side) ? 0 : 2) + (str_contains($a->account_name, 'القيمة المضافة') ? 0 : 1))
-            ->first();
+            ->first()
+            ?? app(FinanceDocumentService::class)->systemAccount($isDebit ? 'vat_input' : 'vat_output', ChartOfAccount::financeTenantId());
     }
 
     private function getAutoEntriesCount()

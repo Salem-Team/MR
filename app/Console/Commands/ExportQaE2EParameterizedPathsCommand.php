@@ -247,7 +247,6 @@ class ExportQaE2EParameterizedPathsCommand extends Command
             'finance.fiscal-periods.edit' => fn () => ($f = FiscalPeriod::query()->value('id')) ? ['fiscal_period' => $f] : null,
 
             'finance.reconciliations.show' => fn () => ($r = Reconciliation::query()->value('id')) ? ['reconciliation' => $r] : null,
-            'finance.reconciliations.edit' => fn () => ($r = Reconciliation::query()->value('id')) ? ['reconciliation' => $r] : null,
 
             'landing.contacts.show' => fn () => ($c = LandingContact::query()->value('id')) ? ['contact' => $c] : null,
             'landing.contacts.edit' => fn () => ($c = LandingContact::query()->value('id')) ? ['contact' => $c] : null,

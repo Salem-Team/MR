@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
+import ExchangeRateField from '@/components/finance/ExchangeRateField.vue'
 import { Head, useForm } from '@inertiajs/vue3'
 import { useI18n } from 'vue-i18n'
 import FormFeedbackSummary from '@/components/FormFeedbackSummary.vue'
@@ -8,7 +9,7 @@ const props = defineProps<{
   costCenters?: { id: number; code: string; name: string }[]
   accounts: { id: number; account_code: string; account_name: string }[]
   clients: Array<{ id: number; name: string; email: string; phone: string | null }>
-  invoices: Array<{ id: number; invoice_number: string; client_id: number; client_name: string; total: number; remaining?: number; currency: string }>
+  invoices: Array<{ id: number; invoice_number: string; client_id: number; client_name: string; total: number; remaining?: number; currency: string; exchange_rate: number }>
   bankAccounts: Array<{ id: number; account_name: string; bank_name: string; account_number: string; balance: number; currency: string }>
   /** Server-generated UUID per visit — prevents duplicate payment rows on double-submit / network retry. */
   idempotencyKey: string
@@ -26,6 +27,7 @@ const form = useForm({
   client_name: '',
   amount: 0,
   currency: 'EGP',
+  exchange_rate: null as number | null,
   payment_method: 'bank_transfer',
   custody_id: null as number | null,
   payment_date: new Date().toLocaleDateString('en-CA'),
@@ -184,6 +186,7 @@ function submit() {
                   :error-messages="form.errors.currency"
                 />
               </VCol>
+              <ExchangeRateField :form="form" :amount="form.amount" :invoice-rate="selectedInvoice?.exchange_rate" />
 
               <VCol
                 cols="12"

@@ -511,9 +511,12 @@ class ReportService
         ];
 
         foreach ($invoices as $invoice) {
-            $paid = (float) ($invoice->paid_total ?? 0);
-            $credited = (float) ($invoice->credited_total ?? 0);
-            $remaining = round((float) $invoice->total - $credited - $paid, 2);
+            // المبالغ بعملة الفاتورة، والتقرير بالجنيه بسعرها
+            $egp = fn ($amount) => round((float) $amount * (float) $invoice->exchange_rate, 2);
+            $total = $egp($invoice->total);
+            $paid = $egp($invoice->paid_total);
+            $credited = $egp($invoice->credited_total);
+            $remaining = round($total - $credited - $paid, 2);
 
             if ($remaining <= 0) {
                 continue;
@@ -535,7 +538,7 @@ class ReportService
                 'client_name' => $invoice->client_name,
                 'invoice_date' => substr((string) $invoice->invoice_date, 0, 10),
                 'due_date' => $due,
-                'total' => $invoice->total,
+                'total' => $total,
                 'credited' => $credited,
                 'paid' => $paid,
                 'remaining' => $remaining,
@@ -592,14 +595,14 @@ class ReportService
                 'type' => 'invoice',
                 'reference' => $inv->invoice_number,
                 'description' => 'فاتورة رقم '.$inv->invoice_number,
-                'debit' => (float) $inv->total,
+                'debit' => $inv->toEgp($inv->total),
                 'credit' => 0.0,
                 'balance' => null,
             ];
         }
 
         // مدفوعات العميل (المكتملة فقط)
-        $payments = Payment::with('counterAccount:id,account_type')->where('client_id', $clientId)
+        $payments = Payment::with(['counterAccount:id,account_type', 'invoice'])->where('client_id', $clientId)
             ->where('status', 'completed')
             ->where('payment_date', '<=', $endDate)
             ->orderBy('payment_date')
@@ -624,7 +627,7 @@ class ReportService
                     'type' => 'invoice',
                     'reference' => $pay->payment_number,
                     'description' => $pay->description ?: 'خدمة محصلة بدون فاتورة',
-                    'debit' => (float) $pay->amount,
+                    'debit' => $pay->settledEgp(),
                     'credit' => 0.0,
                     'balance' => null,
                 ];
@@ -635,7 +638,7 @@ class ReportService
                 'reference' => $pay->payment_number,
                 'description' => 'مدفوعة رقم '.$pay->payment_number.($pay->invoice_number ? ' - فاتورة '.$pay->invoice_number : (str_starts_with((string) $pay->idempotency_key, 'visit-fee-') || str_starts_with((string) $pay->idempotency_key, 'price-3d-') ? ' - '.$pay->description : '')),
                 'debit' => 0.0,
-                'credit' => (float) $pay->amount,
+                'credit' => $pay->settledEgp(),
                 'balance' => null,
             ];
         }
@@ -682,7 +685,7 @@ class ReportService
                 'reference' => $cn->credit_note_number,
                 'description' => 'إشعار ائتمان '.$cn->credit_note_number.($cn->reason ? ' - '.$cn->reason : ''),
                 'debit' => 0.0,
-                'credit' => (float) $cn->amount,
+                'credit' => $cn->toEgp($cn->amount),
                 'balance' => null,
             ];
         }
@@ -919,7 +922,7 @@ class ReportService
     public function expensesByCategory(Carbon $startDate, Carbon $endDate): \Illuminate\Support\Collection
     {
         return $this->inBranch($this->expensesIn($startDate, $endDate), 'expense')->toBase()
-            ->groupBy('category')->selectRaw('category, COUNT(*) as count, SUM(amount) as total')->orderByDesc('total')->get();
+            ->groupBy('category')->selectRaw('category, COUNT(*) as count, SUM(amount * exchange_rate) as total')->orderByDesc('total')->get();
     }
 
     private function expensesIn(Carbon $startDate, Carbon $endDate): Builder
@@ -962,17 +965,19 @@ class ReportService
 
         $expenses = $query->with(['account', 'project', 'department'])->get();
 
+        $egp = fn (Expense $e) => $e->toEgp($e->amount);
+
         // Group by category
-        $byCategory = $expenses->groupBy('category')->map(function ($group) {
+        $byCategory = $expenses->groupBy('category')->map(function ($group) use ($egp) {
             return [
                 'category' => $group->first()->category,
                 'count' => $group->count(),
-                'total' => $group->sum('amount'),
+                'total' => $group->sum($egp),
                 'expenses' => $group->map(fn ($e) => [
                     'id' => $e->id,
                     'expense_number' => $e->expense_number,
                     'description' => $e->description,
-                    'amount' => $e->amount,
+                    'amount' => $egp($e),
                     'date' => $e->expense_date?->toDateString() ?? '',
                     'payment_method' => $e->payment_method,
                 ])->values(),
@@ -983,19 +988,19 @@ class ReportService
             'payment_method' => $group->first()->payment_method,
             'label' => $group->first()->payment_method ? $group->first()->payment_method_label : 'غير محدد',
             'count' => $group->count(),
-            'total' => $group->sum('amount'),
+            'total' => $group->sum($egp),
         ])->values();
 
         // Group by project
         $byProject = $expenses->whereNotNull('project_id')
             ->groupBy('project_id')
-            ->map(function ($group) {
+            ->map(function ($group) use ($egp) {
                 $project = $group->first()->project;
 
                 return [
                     'project_id' => $project?->id,
                     'project_name' => $project?->name,
-                    'total' => $group->sum('amount'),
+                    'total' => $group->sum($egp),
                     'count' => $group->count(),
                 ];
             })->values();
@@ -1003,13 +1008,13 @@ class ReportService
         // Group by department
         $byDepartment = $expenses->whereNotNull('department_id')
             ->groupBy('department_id')
-            ->map(function ($group) {
+            ->map(function ($group) use ($egp) {
                 $department = $group->first()->department;
 
                 return [
                     'department_id' => $department?->id,
                     'department_name' => $department?->name,
-                    'total' => $group->sum('amount'),
+                    'total' => $group->sum($egp),
                     'count' => $group->count(),
                 ];
             })->values();
@@ -1018,7 +1023,7 @@ class ReportService
             'period' => $period,
             'start_date' => $startDate->toDateString(),
             'end_date' => $endDate->toDateString(),
-            'total_expenses' => $expenses->sum('amount'),
+            'total_expenses' => $expenses->sum($egp),
             'total_count' => $expenses->count(),
             'by_category' => $byCategory,
             'by_project' => $byProject,
@@ -1044,7 +1049,7 @@ class ReportService
         $project = self::EXPENSE_PROJECT;
 
         $rows = $this->directExpenseQuery($startDate, $endDate)
-            ->selectRaw("{$project} as project_id, amount")
+            ->selectRaw("{$project} as project_id, amount * exchange_rate as amount")
             ->toBase();
 
         // grouped from a subquery: MySQL ONLY_FULL_GROUP_BY rejects grouping by the correlated expression itself
@@ -1140,7 +1145,7 @@ class ReportService
         [$from, $to] = [Carbon::create(1900, 1, 1), Carbon::create(9999, 12, 31)];
 
         $direct = $this->directExpenseQuery($from, $to)->whereRaw(self::EXPENSE_PROJECT.' = ?', [$projectId])
-            ->toBase()->get(['expense_date', 'description', 'amount'])
+            ->toBase()->get(['expense_date', 'description', DB::raw('amount * exchange_rate as amount')])
             ->map(fn ($e) => ['date' => substr((string) $e->expense_date, 0, 10), 'source' => 'expenses', 'description' => $e->description, 'amount' => (float) $e->amount]);
 
         $ledger = $this->ledgerCostQuery($from, $to, $projectId)
@@ -1194,7 +1199,7 @@ class ReportService
             ->get();
         foreach ($payments as $p) {
             $invoice = $p->invoice;
-            $amount = (float) $p->amount;
+            $amount = $p->toEgp($p->amount);
             $rows->push([
                 'project_id' => $invoice?->project_id
                     ?? $centers->get($p->cost_center_id ?? $invoice?->cost_center_id)
@@ -1229,6 +1234,7 @@ class ReportService
         foreach ($invoices as $invoice) {
             $rest = round((float) $invoice->total - (float) $invoice->credited_total - (float) ($covered[$invoice->id] ?? 0), 2);
             if ($rest > 0) {
+                $rest = $invoice->toEgp($rest);
                 $rows->push([
                     'project_id' => $invoice->project_id,
                     'amount' => $rest,

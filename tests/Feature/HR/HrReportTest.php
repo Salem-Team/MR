@@ -51,7 +51,7 @@ class HrReportTest extends FinanceAuditTestCase
 
         $this->actingAs($this->holder(['hr.reports.view']));
         $this->get('/hr/reports')->assertOk()->assertInertia(fn (AssertableInertia $p) => $p->component('HR/Reports/Index')
-            ->missing('reports.salaries')->where('dash.net', null));
+            ->missing('reports.salaries')->where('report', 'employees'));
         foreach (HrReportController::MONEY_REPORTS as $report) {
             $this->getJson("/hr/reports?report={$report}")->assertForbidden();
             $this->getJson("/hr/reports/export?report={$report}")->assertForbidden();
@@ -79,7 +79,5 @@ class HrReportTest extends FinanceAuditTestCase
             ->assertInertia(fn (AssertableInertia $p) => $p->has('rows.data', 1)->where('rows.data.0.net', 8500)->where('rows.data.0.deductions', 500));
         $this->get('/hr/reports?report=salary_cost&employee_id='.$worker->id)
             ->assertInertia(fn (AssertableInertia $p) => $p->where('rows.data.0.amount', 8500)->where('rows.data.0.employees', 1));
-        $this->get('/hr/reports?from=2026-11-01&to=2026-11-30')
-            ->assertInertia(fn (AssertableInertia $p) => $p->where('dash.net', 8500)->where('dash.late', 1));
     }
 }

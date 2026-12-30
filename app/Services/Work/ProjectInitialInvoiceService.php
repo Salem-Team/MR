@@ -92,7 +92,7 @@ class ProjectInitialInvoiceService
             'project_id' => $project->id,
             'items' => $items,
             'currency' => $currency,
-            'status' => 'sent',
+            'status' => $currency === 'EGP' ? 'sent' : 'draft', // الأجنبية تنتظر سعر الصرف قبل ترحيلها
             'invoice_date' => $invoiceDate,
             'due_date' => $invoiceDate->copy()->addDays(30),
             'tax_rate' => 0,

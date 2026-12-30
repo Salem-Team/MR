@@ -11,6 +11,7 @@ use App\Models\Project;
 use App\Models\Task;
 use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Facades\DB;
 
 /**
  * Central KPI calculation engine: task overlap windows, HR, finance, projects.
@@ -251,7 +252,7 @@ class KpiCalculationService
             $query->where('project_id', (int) $rule['project_id']);
         }
 
-        return round((float) $query->sum('total'), 2);
+        return round((float) $query->sum(DB::raw('total * exchange_rate')), 2);
     }
 
     protected function financeExpenseTotal(KPI $kpi, $startDate, $endDate, array $rule): float
@@ -275,7 +276,7 @@ class KpiCalculationService
             $query->where('project_id', (int) $rule['project_id']);
         }
 
-        return round((float) $query->sum('amount'), 2);
+        return round((float) $query->sum(DB::raw('amount * exchange_rate')), 2);
     }
 
     /**

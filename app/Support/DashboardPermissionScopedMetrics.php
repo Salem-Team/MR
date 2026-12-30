@@ -314,10 +314,10 @@ final class DashboardPermissionScopedMetrics
         callable $calculatePoPChange
     ): array {
         $endRow = (clone $invoiceScopeForEnd)->selectRaw(
-            'COUNT(*) as cnt, COALESCE(SUM(total), 0) as sales_sum'
+            'COUNT(*) as cnt, COALESCE(SUM(total * exchange_rate), 0) as sales_sum'
         )->first();
         $compRow = (clone $invoiceScopeForComp)->selectRaw(
-            'COUNT(*) as cnt, COALESCE(SUM(total), 0) as sales_sum'
+            'COUNT(*) as cnt, COALESCE(SUM(total * exchange_rate), 0) as sales_sum'
         )->first();
 
         $totalOrders = (int) ($endRow->cnt ?? 0);
@@ -339,8 +339,8 @@ final class DashboardPermissionScopedMetrics
         Builder $paymentScopeForComp,
         callable $calculatePoPChange
     ): array {
-        $curr = (float) (clone $paymentScopeForEnd)->sum('amount');
-        $prev = (float) (clone $paymentScopeForComp)->sum('amount');
+        $curr = (float) (clone $paymentScopeForEnd)->sum(\Illuminate\Support\Facades\DB::raw('amount * exchange_rate'));
+        $prev = (float) (clone $paymentScopeForComp)->sum(\Illuminate\Support\Facades\DB::raw('amount * exchange_rate'));
 
         return [
             'revenueGrowthValue' => $curr,

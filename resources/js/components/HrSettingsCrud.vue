@@ -12,6 +12,9 @@ export type CrudField = {
   items?: Array<{ value: string | number | null; title: string }>
   multiple?: boolean
   default?: any
+  disabled?: boolean
+  placeholder?: string
+  hint?: string
 }
 
 const props = defineProps<{
@@ -174,6 +177,10 @@ async function remove(row: any) {
                   v-model="form[f.key]"
                   :label="f.label"
                   :type="f.type ?? 'text'"
+                  :disabled="f.disabled"
+                  :placeholder="f.placeholder"
+                  :hint="f.hint"
+                  :persistent-hint="!!f.hint"
                   :error-messages="form.errors[f.key]"
                 />
               </VCol>

@@ -3,6 +3,7 @@ import { computed, ref } from 'vue'
 import { Head, router, useForm } from '@inertiajs/vue3'
 import BulkApproveBar from '@/components/BulkApproveBar.vue'
 import DsEmptyState from '@/components/ds/DsEmptyState.vue'
+import { employeeLabel } from '@/utils/employeeLabel'
 
 const props = defineProps<{
   course: any
@@ -77,7 +78,7 @@ const approvableIds = computed<number[]>(() => props.nominations.filter(r => r.c
             <VAutocomplete
               v-model="form.user_ids"
               :items="employees"
-              item-title="name"
+              :item-title="employeeLabel"
               item-value="id"
               label="الموظفون"
               multiple
@@ -106,7 +107,12 @@ const approvableIds = computed<number[]>(() => props.nominations.filter(r => r.c
           </thead>
           <tbody>
             <tr v-for="row in nominations" :key="row.id">
-              <td class="font-weight-medium">{{ row.employee }}</td>
+              <td class="font-weight-medium">
+                {{ row.employee }}
+                <div v-if="row.employee_code" class="text-caption text-disabled">
+                  {{ row.employee_code }}
+                </div>
+              </td>
               <td>{{ row.department || '-' }}</td>
               <td>{{ row.nominated_by || '-' }}</td>
               <td>

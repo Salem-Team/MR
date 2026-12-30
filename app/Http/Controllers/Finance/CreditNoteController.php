@@ -63,7 +63,7 @@ class CreditNoteController extends Controller
         try {
             [$sortField, $sortDirection] = $this->safeSort($request);
             $query = CreditNote::with(['client:id,name,email', 'invoice:id,invoice_number,total'])
-                ->orderBy($sortField, $sortDirection);
+                ->orderBy($sortField, $sortDirection)->orderByDesc('id');
 
             if ($request->filled('search')) {
                 $query->search($request->search);
@@ -117,7 +117,7 @@ class CreditNoteController extends Controller
     {
         $this->authorize('finance.credit_notes.create');
         $clients = Client::forFinanceContext()->select('id', 'name', 'email', 'sort_order')->registryOrdered()->get();
-        $invoices = Invoice::forFinanceContext()->select('id', 'invoice_number', 'client_id', 'total', 'currency')
+        $invoices = Invoice::forFinanceContext()->select('id', 'invoice_number', 'client_id', 'total', 'currency', 'exchange_rate')
             ->orderBy('invoice_number')
             ->get();
 
@@ -135,6 +135,7 @@ class CreditNoteController extends Controller
             'invoice_id' => ['nullable', Invoice::existsInFinanceContextRule()],
             'amount' => 'required|numeric|gt:0',
             'currency' => 'required|string|max:3',
+            'exchange_rate' => $request->filled('invoice_id') ? 'exclude' : CreditNote::exchangeRateRules(),
             'status' => 'nullable|in:draft,issued,pending',
             'issue_date' => 'required|date',
             'reason' => 'nullable|string|max:1000',
@@ -164,6 +165,7 @@ class CreditNoteController extends Controller
             'invoice_number' => $invoiceNumber,
             'amount' => $validated['amount'],
             'currency' => $validated['currency'],
+            'exchange_rate' => $validated['exchange_rate'] ?? 1, // المرتبط بفاتورة يأخذ سعرها
             'status' => $status,
             'issue_date' => $validated['issue_date'],
             'reason' => $validated['reason'] ?? null,
@@ -196,6 +198,7 @@ class CreditNoteController extends Controller
                 'invoice_number' => $creditNote->invoice_number,
                 'amount' => (float) $creditNote->amount,
                 'currency' => $creditNote->currency,
+                'exchange_rate' => $creditNote->rate(),
                 'status' => $creditNote->status,
                 'status_label' => $creditNote->status_label,
                 'issue_date' => $creditNote->issue_date?->format('Y-m-d'),
@@ -215,7 +218,7 @@ class CreditNoteController extends Controller
         ]);
     }
 
-    public function edit(CreditNote $creditNote): InertiaResponse
+    public function edit(CreditNote $creditNote): InertiaResponse|\Illuminate\Http\RedirectResponse
     {
         $this->authorize('finance.credit_notes.edit');
         if (! in_array($creditNote->status, ['draft', 'pending'])) {
@@ -226,7 +229,7 @@ class CreditNoteController extends Controller
         $creditNote->load(['invoice:id,invoice_number,client_id,total,currency']);
 
         $clients = Client::forFinanceContext()->select('id', 'name', 'email', 'sort_order')->registryOrdered()->get();
-        $invoices = Invoice::forFinanceContext()->select('id', 'invoice_number', 'client_id', 'total', 'currency')
+        $invoices = Invoice::forFinanceContext()->select('id', 'invoice_number', 'client_id', 'total', 'currency', 'exchange_rate')
             ->orderBy('invoice_number')
             ->get();
 
@@ -240,6 +243,7 @@ class CreditNoteController extends Controller
                 'invoice_number' => $creditNote->invoice_number,
                 'amount' => (float) $creditNote->amount,
                 'currency' => $creditNote->currency,
+                'exchange_rate' => $creditNote->rate(),
                 'status' => $creditNote->status === 'pending' ? 'issued' : $creditNote->status,
                 'issue_date' => $creditNote->issue_date?->format('Y-m-d'),
                 'reason' => $creditNote->reason,
@@ -262,6 +266,7 @@ class CreditNoteController extends Controller
             'invoice_id' => ['nullable', Invoice::existsInFinanceContextRule()],
             'amount' => 'required|numeric|gt:0',
             'currency' => 'required|string|max:3',
+            'exchange_rate' => $request->filled('invoice_id') ? 'exclude' : CreditNote::exchangeRateRules(),
             'status' => 'nullable|in:draft,issued,pending',
             'issue_date' => 'required|date',
             'reason' => 'nullable|string|max:1000',
@@ -289,6 +294,7 @@ class CreditNoteController extends Controller
             'invoice_number' => $invoiceNumber,
             'amount' => $validated['amount'],
             'currency' => $validated['currency'],
+            'exchange_rate' => $validated['exchange_rate'] ?? 1, // المرتبط بفاتورة يأخذ سعرها
             'status' => $status,
             'issue_date' => $validated['issue_date'],
             'reason' => $validated['reason'] ?? null,
@@ -396,6 +402,7 @@ class CreditNoteController extends Controller
             'invoice_currency' => $creditNote->invoice?->currency,
             'amount' => (float) $creditNote->amount,
             'currency' => $creditNote->currency,
+            'exchange_rate' => $creditNote->rate(),
             'status' => $creditNote->status,
             'status_label' => $creditNote->status_label,
             'issue_date' => $creditNote->issue_date?->format('Y-m-d'),

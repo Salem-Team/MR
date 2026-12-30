@@ -26,8 +26,9 @@ class UpdatePaymentRequest extends BaseFormRequest
             'invoice_id' => ['nullable', \App\Models\Finance\Invoice::existsInFinanceContextRule()],
             'client_id' => ['nullable', \App\Models\Client::existsInFinanceContextRule()],
             'client_name' => ['required', 'string', 'max:255'],
-            'amount' => ['required', 'numeric', 'min:0'],
+            'amount' => ['required', 'numeric', 'gt:0'],
             'currency' => ['required', 'string', 'in:EGP,SAR,USD,EUR,GBP'],
+            'exchange_rate' => \App\Models\Finance\Payment::exchangeRateRules(),
             'payment_method' => ['required', 'in:cash,bank_transfer,instapay,credit_card,cheque,online,custody,other'],
             'custody_id' => ['required_if:payment_method,custody', 'nullable', 'integer', \App\Models\Custody::collectableRule()],
             'payment_date' => ['required', 'date'],
@@ -73,10 +74,12 @@ class UpdatePaymentRequest extends BaseFormRequest
             'bank_account_id.required' => 'اختر الحساب البنكي',
             'bank_account_id.in' => 'اختر حساباً بنكياً مربوطاً بدليل الحسابات',
             'amount.required' => 'المبلغ مطلوب',
+            'amount.gt' => 'المبلغ يجب أن يكون أكبر من صفر',
             'amount.numeric' => 'المبلغ يجب أن يكون رقماً',
             'payment_method.required' => 'طريقة الدفع مطلوبة',
             'payment_date.required' => 'تاريخ الدفع مطلوب',
             'currency.required' => 'العملة مطلوبة',
+            'exchange_rate.required' => 'اكتب سعر الصرف: كم جنيهاً للوحدة الواحدة من العملة',
         ];
     }
 }

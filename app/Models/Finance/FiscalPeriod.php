@@ -232,19 +232,45 @@ class FiscalPeriod extends Model
             ?? $covering(self::withoutGlobalScope('tenant')->whereNull('tenant_id'));
     }
 
+    /**
+     * فترة الحفظ والترحيل: سنة اليوم التي لم تُنشأ لها أي فترة تُفتح فتراتها تلقائياً،
+     * وإلا توقفت كل الحسابات أول كل سنة. السنوات الأخرى تُنشأ بقرار من شاشة الفترات.
+     */
+    public static function forPosting(\DateTimeInterface|string $date): ?self
+    {
+        $date = \Carbon\Carbon::parse($date);
+        if ($period = self::getPeriodForDate($date)) {
+            return $period;
+        }
+        $month = self::yearStartMonth();
+        $start = now()->startOfMonth()->subMonthsNoOverflow((now()->month - $month + 12) % 12);
+        $end = $start->copy()->addMonthsNoOverflow(11)->endOfMonth();
+        if (! $date->between($start, $end) || self::overlapping($start, $end)->exists()) {
+            return null;
+        }
+        self::createPeriodsForYear($start->year);
+
+        return self::getPeriodForDate($date);
+    }
+
+    private static function yearStartMonth(): int
+    {
+        return min(12, max(1, (int) \App\Models\ModuleSetting::get('accounting.fiscal_year_start_month', 1)));
+    }
+
     /** يمنع حفظ مستند يترحّل تلقائياً في تاريخ بلا فترة مفتوحة (وإلا يُحفظ بلا قيد). */
-    public static function assertOpenFor(\DateTimeInterface|string|null $date, string $field = 'error', ?self $period = null): void
+    public static function assertOpenFor(\DateTimeInterface|string|null $date, string $field = 'error', ?self $period = null): self
     {
         $day = \Carbon\Carbon::parse($date ?? now());
-        $period ??= self::getPeriodForDate($day);
+        $period ??= self::forPosting($day);
 
         if ($period && ! $period->isLocked()) {
-            return;
+            return $period;
         }
 
         $message = $period
             ? "لا يمكن الحفظ: الفترة المحاسبية ({$period->period_name}) مغلقة. أعد فتحها من شاشة الفترات المالية (بصلاحية إعادة الفتح)"
-            : 'لا يمكن الحفظ: لا توجد فترة محاسبية تغطي التاريخ '.$day->toDateString();
+            : 'لا يمكن الحفظ: لا توجد فترة محاسبية تغطي التاريخ '.$day->toDateString().'. أنشئ فترات السنة من شاشة الفترات المالية';
 
         throw \Illuminate\Validation\ValidationException::withMessages([$field => $message]);
     }
@@ -255,7 +281,7 @@ class FiscalPeriod extends Model
     public static function createPeriodsForYear(int $year): void
     {
         $tenantId = static::currentTenantId();
-        $startMonth = min(12, max(1, (int) \App\Models\ModuleSetting::get('accounting.fiscal_year_start_month', 1)));
+        $startMonth = self::yearStartMonth();
         // Fiscal year $year starts at $startMonth of calendar year $year; period_number counts from it.
         for ($number = 1; $number <= 12; $number++) {
             $startDate = \Carbon\Carbon::create($year, $startMonth, 1)->addMonthsNoOverflow($number - 1)->startOfMonth();

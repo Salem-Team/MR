@@ -12,6 +12,7 @@ import PersonProfileFields from '@/components/PersonProfileFields.vue'
 import EmployeePayrollBlock from '@/Pages/HR/Employees/partials/EmployeePayrollBlock.vue'
 import EmployeeInsuranceFields from '@/Pages/HR/Employees/partials/EmployeeInsuranceFields.vue'
 import EmployeeShiftAssignmentBlock from '@/Pages/HR/Employees/partials/EmployeeShiftAssignmentBlock.vue'
+import { employeeLabel } from '@/utils/employeeLabel'
 
 const props = defineProps<{
   employee: {
@@ -25,6 +26,7 @@ const props = defineProps<{
     branch_id: number | null
     default_cost_center_id?: number | null
     work_site_id?: number | null
+    extra_work_site_ids?: number[]
     project_cost_basis?: 'hours' | 'days'
     pay_type?: PayType
     employee_code: string | null
@@ -120,9 +122,9 @@ const form = useForm({
   branch_id: props.employee.branch_id ?? null as number | null,
   default_cost_center_id: props.employee.default_cost_center_id ?? null as number | null,
   work_site_id: props.employee.work_site_id ?? null as number | null,
+  extra_work_site_ids: props.employee.extra_work_site_ids ?? [] as number[],
   project_cost_basis: props.employee.project_cost_basis ?? 'hours',
   pay_type: (props.employee.pay_type ?? 'monthly') as PayType,
-  employee_code: props.employee.employee_code || '',
   phone: props.employee.phone || '',
   date_of_birth: props.employee.date_of_birth || '',
   experience_years: props.employee.experience_years ?? null as number | null,
@@ -306,11 +308,13 @@ function submit() {
                 </VCol>
                 <VCol cols="12" md="6">
                   <VTextField
-                    v-model="form.employee_code"
-                    :label="t('hr.employees.employeeCodeOptional')"
+                    :model-value="employee.employee_code"
+                    :label="t('hr.employees.employeeCode')"
                     variant="outlined"
                     density="comfortable"
-                    :error-messages="form.errors.employee_code"
+                    disabled
+                    :hint="t('hr.employees.autoCodeHint')"
+                    persistent-hint
                     prepend-inner-icon="tabler-hash"
                   />
                 </VCol>
@@ -353,7 +357,7 @@ function submit() {
                   <VAutocomplete
                     v-model="form.manager_id"
                     :items="managers ?? []"
-                    item-title="name"
+                    :item-title="employeeLabel"
                     item-value="id"
                     label="المدير المباشر"
                     variant="outlined"
@@ -512,6 +516,22 @@ function submit() {
                   density="comfortable"
                   prepend-inner-icon="tabler-map-pin"
                   :error-messages="form.errors.work_site_id"
+                />
+                <VSelect
+                  v-model="form.extra_work_site_ids"
+                  :items="workSites ?? []"
+                  item-title="name"
+                  item-value="id"
+                  label="مواقع عمل إضافية"
+                  hint="يُقبل الحضور من داخل أي موقع منها أيضاً"
+                  persistent-hint
+                  multiple
+                  chips
+                  closable-chips
+                  variant="outlined"
+                  density="comfortable"
+                  prepend-inner-icon="tabler-map-pins"
+                  :error-messages="Object.entries(form.errors).filter(([k]) => k.startsWith('extra_work_site_ids')).map(([, v]) => v)"
                 />
                 <VCard
                   v-if="props.custody_summary && (props.custody_summary.custodies_count > 0 || props.custody_summary.total_disbursed > 0)"

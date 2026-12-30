@@ -6,6 +6,7 @@ import CrmPagination from '@/components/crm/CrmPagination.vue'
 import DsEmptyState from '@/components/ds/DsEmptyState.vue'
 import FormFeedbackSummary from '@/components/FormFeedbackSummary.vue'
 import { useDialog } from '@/composables/useDialog'
+import { employeeLabel } from '@/utils/employeeLabel'
 
 const props = defineProps<{
   penalties: any
@@ -109,7 +110,7 @@ async function removeType(row: any) {
         <VCardText>
           <VRow>
             <VCol cols="12" md="6">
-              <VAutocomplete v-model="userId" :items="employees" item-title="name" item-value="id" label="الموظف" clearable hide-details @update:model-value="refresh()" />
+              <VAutocomplete v-model="userId" :items="employees" :item-title="employeeLabel" item-value="id" label="الموظف" clearable hide-details @update:model-value="refresh()" />
             </VCol>
             <VCol cols="12" md="6">
               <VSelect v-model="typeId" :items="types" item-title="name" item-value="id" label="النوع" clearable hide-details @update:model-value="refresh()" />
@@ -165,7 +166,7 @@ async function removeType(row: any) {
             <FormFeedbackSummary :inertia-form="form" />
             <VRow>
               <VCol cols="12" md="6">
-                <VAutocomplete v-model="form.user_id" :items="employees" item-title="name" item-value="id" label="الموظف *" :error-messages="form.errors.user_id" />
+                <VAutocomplete v-model="form.user_id" :items="employees" :item-title="employeeLabel" item-value="id" label="الموظف *" :error-messages="form.errors.user_id" />
               </VCol>
               <VCol cols="12" md="6">
                 <VSelect v-model="form.penalty_type_id" :items="activeTypes" item-title="name" item-value="id" label="نوع العقوبة *" :error-messages="form.errors.penalty_type_id" @update:model-value="pickType" />

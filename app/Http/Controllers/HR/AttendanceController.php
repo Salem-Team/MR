@@ -234,14 +234,16 @@ class AttendanceController extends Controller
     /** الموظف المحدد له موقع عمل يسجّل من داخل نطاقه فقط؛ وبلا موقع يسجّل من أي مكان. */
     private function assertInsideWorkSite(User $user, ?float $lat, ?float $lng, float $accuracy): void
     {
-        $site = $user->work_site_id ? \App\Models\WorkSite::find($user->work_site_id) : null;
-        if (! $site) {
+        $ids = $user->allowedWorkSiteIds();
+        $sites = $ids ? \App\Models\WorkSite::findMany($ids) : collect();
+        if ($sites->isEmpty()) {
             return;
         }
         if ($lat === null || $lng === null) {
             throw \Illuminate\Validation\ValidationException::withMessages(['error' => 'لم يتم الحصول على إحداثيات موقعك. اسمح بالموقع ثم أعد المحاولة.']);
         }
-        if (! $site->covers($lat, $lng, $accuracy)) {
+        if (! $sites->contains(fn ($s) => $s->covers($lat, $lng, $accuracy))) {
+            $site = $sites->sortBy(fn ($s) => $s->distanceTo($lat, $lng))->first();
             $away = number_format($site->distanceTo($lat, $lng));
             throw \Illuminate\Validation\ValidationException::withMessages(['error' => "أنت خارج نطاق موقع عملك «{$site->name}» (على بعد {$away} متر، والمسموح {$site->radius} متر)."]);
         }
@@ -580,7 +582,7 @@ class AttendanceController extends Controller
     public function store(Request $request)
     {
         $this->authorize('hr.attendance.create');
-        $request->validateForm([
+        $validated = $request->validateForm($this->locationRules($request) + [
             'user_id' => 'required|exists:users,id',
             'date' => 'required|date|before_or_equal:today',
             'check_in' => 'nullable|date_format:H:i,H:i:s',
@@ -600,6 +602,10 @@ class AttendanceController extends Controller
             'notes' => $request->notes,
             'status' => $request->status ?? 'present',
         ];
+        // لا تُمسح المواقع المحفوظة إن لم يرسلها الطلب
+        if ($request->has('locations')) {
+            $createData['locations'] = array_values($validated['locations'] ?? []);
+        }
 
         DB::beginTransaction();
         try {
@@ -647,7 +653,7 @@ class AttendanceController extends Controller
     public function update(Request $request, Attendance $attendance)
     {
         $this->authorize('hr.attendance.edit');
-        $request->validateForm([
+        $validated = $request->validateForm($this->locationRules($request) + [
             'check_in' => 'nullable|date_format:H:i,H:i:s',
             'check_out' => 'nullable|date_format:H:i,H:i:s|after:check_in',
             'work_from' => 'nullable|in:office,remote,hybrid,field,home',
@@ -668,6 +674,9 @@ class AttendanceController extends Controller
         DB::beginTransaction();
         try {
             $updateData = $request->only(['work_from', 'notes', 'status']);
+            if ($request->has('locations')) {
+                $updateData['locations'] = array_values($validated['locations'] ?? []);
+            }
 
             if ($request->filled('check_in')) {
                 $updateData['check_in'] = Carbon::parse($attendance->date->toDateString().' '.$request->check_in);
@@ -704,6 +713,16 @@ class AttendanceController extends Controller
 
             return response()->json(['error' => 'Failed to update attendance record'], 500);
         }
+    }
+
+    /** مواقع متعددة على سجل حضور واحد (إدخال يدوي). */
+    private function locationRules(Request $request): array
+    {
+        return [
+            'locations' => 'nullable|array|max:10',
+            'locations.*.label' => 'required|string|max:255',
+            'locations.*.work_site_id' => ['nullable', 'integer', \Illuminate\Validation\Rule::exists('work_sites', 'id')->where('tenant_id', $request->user()->tenant_id)],
+        ];
     }
 
     /**
@@ -1352,6 +1371,7 @@ class AttendanceController extends Controller
         return Inertia::render('HR/Attendance/Create', [
             'users' => $users,
             'canSelectUser' => $canViewAll,
+            'workSites' => \App\Models\WorkSite::orderBy('name')->get(['id', 'name']),
         ]);
     }
 
@@ -1369,6 +1389,7 @@ class AttendanceController extends Controller
         }
 
         return Inertia::render('HR/Attendance/Edit', [
+            'workSites' => \App\Models\WorkSite::orderBy('name')->get(['id', 'name']),
             'attendance' => $attendance->load(['user.department', 'user.designation']),
             'canModify' => $attendance->canBeModified(),
             'canManage' => $canViewAll,

@@ -10,7 +10,6 @@ const { primaryColor } = useBranding()
 
 const form = useForm({
   name: '',
-  code: '',
   description: '',
   color: primaryColor.value,
   icon: '',
@@ -77,12 +76,13 @@ function submit() {
 
                 <VCol cols="12" md="6">
                   <VTextField
-                    v-model="form.code"
-                    :label="`${t('Code')} *`"
+                    model-value="تلقائي"
+                    :label="t('Code')"
                     variant="outlined"
                     density="comfortable"
-                    required
-                    :error-messages="form.errors.code"
+                    disabled
+                    hint="يتولد تلقائياً ولا يمكن تعديله"
+                    persistent-hint
                     prepend-inner-icon="tabler-hash"
                   />
                 </VCol>

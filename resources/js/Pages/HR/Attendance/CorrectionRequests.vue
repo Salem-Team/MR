@@ -299,6 +299,9 @@ const approvableIds = computed<number[]>(() => can('hr.attendance.edit')
                   <div class="d-flex justify-space-between align-start gap-2 mb-2">
                     <div class="font-weight-bold text-body-1 min-width-0">
                       {{ item.user?.name || '—' }}
+                      <div v-if="item.user?.employee_code" class="text-caption text-disabled">
+                        {{ item.user?.employee_code }}
+                      </div>
                     </div>
                     <VChip
                       :color="getStatusColor(item.status)"
@@ -406,6 +409,9 @@ const approvableIds = computed<number[]>(() => can('hr.attendance.edit')
             <!-- User -->
             <template #item.user="{ item }">
               <span class="text-body-2">{{ item.user?.name || '-' }}</span>
+              <div v-if="item.user?.employee_code" class="text-caption text-disabled">
+                {{ item.user?.employee_code }}
+              </div>
             </template>
 
             <!-- Date -->

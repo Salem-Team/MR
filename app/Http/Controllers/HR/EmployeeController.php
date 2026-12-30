@@ -244,9 +244,10 @@ class EmployeeController extends Controller
             'default_cost_center_id' => ['nullable', \App\Models\Finance\CostCenter::existsRule()],
             'project_cost_basis' => 'sometimes|required|in:hours,days',
             'work_site_id' => ['nullable', \Illuminate\Validation\Rule::exists('work_sites', 'id')->where('tenant_id', $request->user()->tenant_id)],
+            'extra_work_site_ids' => 'sometimes|array',
+            'extra_work_site_ids.*' => ['integer', 'distinct', \Illuminate\Validation\Rule::exists('work_sites', 'id')->where('tenant_id', $request->user()->tenant_id)],
             'designation_id' => 'nullable|exists:designations,id',
             'branch_id' => 'nullable|exists:branches,id',
-            'employee_code' => 'nullable|string|unique:users,employee_code',
             'joining_date' => 'nullable|date',
             'employment_type' => 'nullable|in:full-time,part-time,contract',
             'pay_type' => 'sometimes|required|in:monthly,daily,hourly',
@@ -263,11 +264,6 @@ class EmployeeController extends Controller
             'shift_id' => $this->shiftRule(),
             'shift_effective_from' => 'nullable|date|required_with:shift_id',
         ]);
-
-        // Auto-generate employee code if not provided
-        if (empty($validated['employee_code'])) {
-            $validated['employee_code'] = User::generateEmployeeCode();
-        }
 
         if ($request->user()?->shouldScopeQueriesToBranch()) {
             $validated['branch_id'] = $request->user()->branch_id;
@@ -288,6 +284,9 @@ class EmployeeController extends Controller
         $directPermissions = $validated['permissions'] ?? null;
         unset($validated['permissions']);
 
+        $extraSiteIds = $validated['extra_work_site_ids'] ?? null;
+        unset($validated['extra_work_site_ids']);
+
         if ($directPermissions !== null) {
             RbacEscalationGuard::assertCanGrantPermissionSlugs($request->user(), array_values($directPermissions));
         }
@@ -298,8 +297,9 @@ class EmployeeController extends Controller
         }
         $this->assertCanAssignDesignation($request, $validated);
 
-        $user = DB::transaction(function () use ($validated, $directPermissions, $shiftId, $shiftEffectiveFrom) {
+        $user = DB::transaction(function () use ($validated, $directPermissions, $shiftId, $shiftEffectiveFrom, $extraSiteIds) {
             $user = User::createTrusted($validated);
+            $this->syncExtraWorkSites($user, $extraSiteIds);
             $role = Role::where('slug', $validated['role'])->first();
             if ($role) {
                 $this->syncEmployeeRole($user, $role, ! empty($validated['designation_id']));
@@ -511,6 +511,7 @@ class EmployeeController extends Controller
             ->wherePivot('is_active', true)
             ->orderByPivot('effective_from', 'desc')
             ->first();
+        $employeeForView['extra_work_site_ids'] = $employee->extraWorkSites()->pluck('work_sites.id');
         $employeeForView['shift_id'] = $currentShiftRow?->id;
         $employeeForView['shift_effective_from'] = $currentShiftRow?->pivot?->effective_from
             ? \Carbon\Carbon::parse($currentShiftRow->pivot->effective_from)->toDateString()
@@ -533,6 +534,14 @@ class EmployeeController extends Controller
         ]);
     }
 
+    /** null = الطلب لم يرسل الحقل فيبقى كما هو؛ والأساسي لا يُكرَّر في الإضافية. */
+    private function syncExtraWorkSites(User $employee, ?array $ids): void
+    {
+        if ($ids !== null) {
+            $employee->extraWorkSites()->sync(array_diff($ids, [$employee->work_site_id]));
+        }
+    }
+
     private function managerOptions(?User $employee)
     {
         return User::query()
@@ -540,7 +549,7 @@ class EmployeeController extends Controller
             ->where('status', 'active')
             ->when($employee, fn ($q) => $q->whereKeyNot($employee->id))
             ->orderBy('name')
-            ->get(['id', 'name']);
+            ->get(['id', 'name', 'employee_code']);
     }
 
     /** المدير موظف من نفس الشركة، وليس الموظف نفسه ولا أحداً تحت إدارته (منع الحلقة). */
@@ -617,7 +626,8 @@ class EmployeeController extends Controller
             'default_cost_center_id' => ['nullable', \App\Models\Finance\CostCenter::existsRule()],
             'project_cost_basis' => 'sometimes|required|in:hours,days',
             'work_site_id' => ['nullable', \Illuminate\Validation\Rule::exists('work_sites', 'id')->where('tenant_id', $request->user()->tenant_id)],
-            'employee_code' => 'nullable|string|unique:users,employee_code,'.$employee->id,
+            'extra_work_site_ids' => 'sometimes|array',
+            'extra_work_site_ids.*' => ['integer', 'distinct', \Illuminate\Validation\Rule::exists('work_sites', 'id')->where('tenant_id', $request->user()->tenant_id)],
             'joining_date' => 'nullable|date',
             'employment_type' => 'nullable|in:full-time,part-time,contract',
             'pay_type' => 'sometimes|required|in:monthly,daily,hourly',
@@ -661,6 +671,9 @@ class EmployeeController extends Controller
         $directPermissions = $validated['permissions'] ?? null;
         unset($validated['permissions']);
 
+        $extraSiteIds = $validated['extra_work_site_ids'] ?? null;
+        unset($validated['extra_work_site_ids']);
+
         $newRoleModel = Role::where('slug', $validated['role'])->first();
         if ($newRoleModel) {
             RbacEscalationGuard::assertCanAssignRole($request->user(), $newRoleModel);
@@ -677,12 +690,13 @@ class EmployeeController extends Controller
         $previousRole = $employee->role;
         $previousStatus = $employee->status;
 
-        DB::transaction(function () use ($employee, $validated, $directPermissions, $shiftId, $shiftEffectiveFrom) {
+        DB::transaction(function () use ($employee, $validated, $directPermissions, $shiftId, $shiftEffectiveFrom, $extraSiteIds) {
             $roleSlug = $validated['role'];
             $designationChanged = array_key_exists('designation_id', $validated)
                 && (int) $validated['designation_id'] !== (int) $employee->designation_id;
             $safe = Arr::except($validated, ['role', 'salary']);
             $employee->update($safe);
+            $this->syncExtraWorkSites($employee, $extraSiteIds);
             $privileged = ['role' => $roleSlug];
             if (array_key_exists('salary', $validated)) {
                 $privileged['salary'] = $validated['salary'];

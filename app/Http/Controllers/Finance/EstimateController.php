@@ -43,7 +43,7 @@ class EstimateController extends Controller
         $this->authorize('finance.estimates.view');
         [$sortField, $sortDirection] = $this->safeSort($request);
         $query = Estimate::query()
-            ->orderBy($sortField, $sortDirection);
+            ->orderBy($sortField, $sortDirection)->orderByDesc('id');
 
         $query->search($request->search);
         $query->ofStatus($request->status);
@@ -177,7 +177,7 @@ class EstimateController extends Controller
         ]);
     }
 
-    public function edit(Estimate $estimate): InertiaResponse
+    public function edit(Estimate $estimate): InertiaResponse|\Illuminate\Http\RedirectResponse
     {
         $this->authorize('finance.estimates.edit');
         if (! in_array($estimate->status, ['draft', 'sent'], true)) {
