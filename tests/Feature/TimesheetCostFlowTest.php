@@ -94,14 +94,14 @@ class TimesheetCostFlowTest extends TestCase
         $hr = $this->user([...self::OWN, 'work.timesheets.approve', 'work.timesheets.delete', 'hr.salaries.view', 'hr.salaries.view_all']);
         $u = $this->user([]);
         $sheet = Timesheet::create($this->payload(['tenant_id' => $this->tenant, 'user_id' => $u->id]));
-        $salary = Salary::create(['tenant_id' => $this->tenant, 'user_id' => $u->id, 'year' => now()->year, 'month' => now()->month, 'base_salary' => 9000, 'status' => 'pending', 'processed_by' => $hr->id]);
+        $salary = Salary::create(['tenant_id' => $this->tenant, 'user_id' => $u->id, 'year' => now()->year, 'month' => now()->month, 'base_salary' => 1000 * (8 * collect(\Carbon\CarbonPeriod::create(now()->startOfMonth(), now()->endOfMonth()))->reject(fn ($d) => $d->isFriday() || $d->isSaturday())->count()), 'status' => 'pending', 'processed_by' => $hr->id]);
 
         $this->actingAs($hr)->get("/hr/salaries/{$salary->id}")->assertInertia(fn (Assert $p) => $p->where('cost_split.rows.0.name', null));
         $this->post("/work/timesheet/{$sheet->id}/approve")->assertSessionHas('success');
         $this->get("/hr/salaries/{$salary->id}")->assertInertia(fn (Assert $p) => $p
             ->where('cost_split.posted', false)
             ->where('cost_split.rows.0.name', CostCenter::find(CostCenter::idForProject($this->project->id))->name)
-            ->where('cost_split.rows.0.amount', 9000));
+            ->where('cost_split.rows.0.amount', 8500));
 
         Salary::withoutEvents(fn () => $salary->update(['status' => 'paid']));
         $this->put("/work/timesheet/{$sheet->id}", $this->payload(['hours' => 1]))->assertSessionHas('error');

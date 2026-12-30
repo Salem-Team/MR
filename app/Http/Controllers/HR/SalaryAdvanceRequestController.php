@@ -149,7 +149,7 @@ class SalaryAdvanceRequestController extends Controller
         SalaryAdvanceRequest::create($validated);
 
         return redirect()->route('hr.salary-advance-requests.index')
-            ->with('success', 'Salary advance request submitted successfully. It will be reviewed by HR.');
+            ->with('success', 'تم إرسال طلب السلفة لمراجعة الموارد البشرية');
     }
 
     /**
@@ -257,7 +257,7 @@ class SalaryAdvanceRequestController extends Controller
         $salaryAdvanceRequest->delete();
 
         return redirect()->route('hr.salary-advance-requests.index')
-            ->with('success', 'Salary advance request deleted successfully.');
+            ->with('success', 'تم حذف طلب السلفة');
     }
 
     /**
@@ -266,11 +266,12 @@ class SalaryAdvanceRequestController extends Controller
     public function approveByHR(Request $request, SalaryAdvanceRequest $salaryAdvanceRequest): RedirectResponse
     {
         $this->authorize('hr.salary_advance.approve');
+        abort_if((int) $salaryAdvanceRequest->user_id === (int) Auth::id(), 403, 'لا يمكنك اعتماد سلفتك');
 
         if (! $salaryAdvanceRequest->canBeApprovedByHR()) {
             return redirect()
                 ->route('hr.salary-advance-requests.show', $salaryAdvanceRequest)
-                ->withErrors(['error' => 'Request cannot be approved at this stage.']);
+                ->withErrors(['error' => 'لا يمكن اعتماد الطلب في هذه المرحلة']);
         }
 
         $validated = $request->validateForm([
@@ -281,7 +282,7 @@ class SalaryAdvanceRequestController extends Controller
 
         return redirect()
             ->route('hr.salary-advance-requests.show', $salaryAdvanceRequest)
-            ->with('success', 'Request approved by HR. Forwarded to Admin for final approval.');
+            ->with('success', 'تم اعتماد الموارد البشرية وأُرسل الطلب للإدارة');
     }
 
     /**
@@ -294,7 +295,7 @@ class SalaryAdvanceRequestController extends Controller
         if (! $salaryAdvanceRequest->canBeApprovedByHR()) {
             return redirect()
                 ->route('hr.salary-advance-requests.show', $salaryAdvanceRequest)
-                ->withErrors(['error' => 'Request cannot be rejected at this stage.']);
+                ->withErrors(['error' => 'لا يمكن رفض الطلب في هذه المرحلة']);
         }
 
         $validated = $request->validateForm([
@@ -306,7 +307,7 @@ class SalaryAdvanceRequestController extends Controller
 
         return redirect()
             ->route('hr.salary-advance-requests.show', $salaryAdvanceRequest)
-            ->with('success', 'Request rejected by HR.');
+            ->with('success', 'تم رفض الطلب من الموارد البشرية');
     }
 
     /**
@@ -315,11 +316,12 @@ class SalaryAdvanceRequestController extends Controller
     public function approveByAdmin(Request $request, SalaryAdvanceRequest $salaryAdvanceRequest): RedirectResponse
     {
         $this->authorize('hr.salary_advance.approve');
+        abort_if((int) $salaryAdvanceRequest->user_id === (int) Auth::id(), 403, 'لا يمكنك اعتماد سلفتك');
 
         if (! $salaryAdvanceRequest->canBeApprovedByAdmin()) {
             return redirect()
                 ->route('hr.salary-advance-requests.show', $salaryAdvanceRequest)
-                ->withErrors(['error' => 'Request cannot be approved at this stage.']);
+                ->withErrors(['error' => 'لا يمكن اعتماد الطلب في هذه المرحلة']);
         }
 
         $validated = $request->validateForm([
@@ -330,7 +332,7 @@ class SalaryAdvanceRequestController extends Controller
 
         return redirect()
             ->route('hr.salary-advance-requests.show', $salaryAdvanceRequest)
-            ->with('success', 'Request approved by Admin. Ready for disbursement.');
+            ->with('success', 'تم اعتماد الإدارة والطلب جاهز للصرف');
     }
 
     /**
@@ -343,7 +345,7 @@ class SalaryAdvanceRequestController extends Controller
         if (! $salaryAdvanceRequest->canBeApprovedByAdmin()) {
             return redirect()
                 ->route('hr.salary-advance-requests.show', $salaryAdvanceRequest)
-                ->withErrors(['error' => 'Request cannot be rejected at this stage.']);
+                ->withErrors(['error' => 'لا يمكن رفض الطلب في هذه المرحلة']);
         }
 
         $validated = $request->validateForm([
@@ -355,7 +357,7 @@ class SalaryAdvanceRequestController extends Controller
 
         return redirect()
             ->route('hr.salary-advance-requests.show', $salaryAdvanceRequest)
-            ->with('success', 'Request rejected by Admin.');
+            ->with('success', 'تم رفض الطلب من الإدارة');
     }
 
     /**
@@ -364,11 +366,12 @@ class SalaryAdvanceRequestController extends Controller
     public function markAsDisbursed(Request $request, SalaryAdvanceRequest $salaryAdvanceRequest): RedirectResponse
     {
         $this->authorize('hr.salary_advance.approve');
+        abort_if((int) $salaryAdvanceRequest->user_id === (int) Auth::id(), 403, 'لا يمكنك اعتماد سلفتك');
 
         if ($salaryAdvanceRequest->status !== 'approved') {
             return redirect()
                 ->route('hr.salary-advance-requests.show', $salaryAdvanceRequest)
-                ->withErrors(['error' => 'Only approved requests can be marked as disbursed.']);
+                ->withErrors(['error' => 'لا يُصرف إلا الطلب المعتمد']);
         }
 
         $request->validateForm(['bank_account_id' => \App\Services\Finance\BankAccountChoice::payRules()]);
@@ -384,7 +387,7 @@ class SalaryAdvanceRequestController extends Controller
 
         return redirect()
             ->route('hr.salary-advance-requests.show', $salaryAdvanceRequest)
-            ->with('success', 'Request marked as disbursed successfully.');
+            ->with('success', 'تم صرف السلفة');
     }
 
     /**

@@ -110,6 +110,8 @@ class LedgerSyncTest extends FinanceAuditTestCase
         $this->fundCash();
         $this->post(route('finance.expenses.store'), $this->expense());
         $entry = JournalEntry::where('reference_type', 'expense')->sole();
+        // مستند ما زال قائماً يُلغى من مصدره؛ العكس من هنا لقيد بلا مستند
+        \Illuminate\Support\Facades\DB::table('expenses')->delete();
 
         $this->post(route('finance.journal-entries.reverse', $entry), ['reason' => 'خطأ'])->assertSessionHasNoErrors();
         $this->assertSame(0.0, $this->balance('5200'));

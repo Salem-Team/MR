@@ -128,8 +128,11 @@ class ClientFileInvoiceController extends Controller
             'custody_id'       => ['required_if:payment_method,custody', 'nullable', 'integer', Custody::collectableRule()],
             'reference_number' => 'nullable|string|max:100',
             'notes'            => 'nullable|string|max:500',
-            'cost_center_id'   => ['nullable', \App\Models\Finance\CostCenter::existsRule()],
-        ]);
+            'cost_center_id'   => [
+                \Illuminate\Validation\Rule::requiredIf(fn () => \App\Models\Finance\CostCenter::collectionNeedsChoice(null, $clientFile->client_id)),
+                'nullable', \App\Models\Finance\CostCenter::existsRule(),
+            ],
+        ], ['cost_center_id.required' => 'للعميل أكثر من مشروع؛ اختر المشروع (مركز التكلفة).']);
 
         DB::beginTransaction();
         try {

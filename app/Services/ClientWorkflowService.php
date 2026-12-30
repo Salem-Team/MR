@@ -148,6 +148,17 @@ class ClientWorkflowService
         });
     }
 
+    /** المراحل السابقة لنقطة بداية الرحلة: تُعد منجزة (بلا صفوف) ويمكن الرجوع إليها. */
+    public function passedByEntry(Client $c): array
+    {
+        $entry = ClientAssignment::query()->where('client_id', $c->id)->orderByDesc('id')->get(['stage', 'meta'])
+            ->first(fn (ClientAssignment $a) => ! empty($a->meta['entry']))?->stage;
+        $keys = array_keys(WorkflowStage::forClient($c));
+        $at = array_search($entry, $keys, true);
+
+        return $at === false ? [] : array_slice($keys, 0, $at);
+    }
+
     private function markEntry(Client $c, ClientAssignment $row, ?User $by, string $entry, ?string $costType): ClientAssignment
     {
         $row->update(['meta' => [...($row->meta ?? []), 'entry' => $entry, ...($costType ? ['cost_type' => $costType] : [])]]);
@@ -413,7 +424,7 @@ class ClientWorkflowService
     {
         $flow = array_keys(array_filter(WorkflowStage::forClient($c), fn (array $s) => $s['active']));
         $before = array_slice($flow, 0, (int) array_search($stage, $flow, true));
-        $visited = ClientAssignment::query()->where('client_id', $c->id)->pluck('stage')->all();
+        $visited = [...ClientAssignment::query()->where('client_id', $c->id)->pluck('stage')->all(), ...$this->passedByEntry($c)];
 
         return collect($before)->intersect($visited)->last();
     }

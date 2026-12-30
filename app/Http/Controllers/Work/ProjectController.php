@@ -606,6 +606,7 @@ class ProjectController extends Controller
                 'id' => $project->id,
                 'code' => $project->code,
                 'name' => $project->name,
+                'cancel_warning' => $project->openCommitments(),
                 'description' => $project->description,
                 'government_entity' => $project->government_entity,
                 'city' => $project->city,
@@ -758,7 +759,10 @@ class ProjectController extends Controller
     {
         abort_if($request->user()->role === 'client', 403);
         $this->ensureProjectAccess($project);
-        $data = $request->validate(['status' => 'required|in:planning,in_progress,on_hold,completed,cancelled']);
+        $data = $request->validate([
+            'status' => 'required|in:planning,in_progress,on_hold,completed,cancelled',
+            'cancel_reason' => ['nullable', 'string', 'max:1000', \Illuminate\Validation\Rule::requiredIf(fn () => $request->input('status') === 'cancelled' && $project->status !== 'cancelled')],
+        ], ['cancel_reason.required' => 'سبب إلغاء المشروع مطلوب']);
 
         if ($data['status'] !== $project->status) {
             DB::transaction(fn () => $this->saveUpdate($project, $data));
@@ -773,12 +777,13 @@ class ProjectController extends Controller
         // عند اختيار "مكتمل" نثبت نسبة الإنجاز 100% لتفادي التناقض في الواجهة
         $data['progress'] = ($data['status'] ?? $project->status) === 'completed' ? 100 : $project->calculateProgressFromTasks() ?? 0;
         $project->update($data);
+        $reason = $project->wasChanged('status') && $project->status === 'cancelled' ? (string) request('cancel_reason') : '';
         if ($project->client_id) {
             ClientActivity::log(
                 $project->client_id,
                 auth()->id(),
                 'project_updated',
-                'تم تحديث مشروع: '.$project->name.' ('.$project->code.')',
+                'تم تحديث مشروع: '.$project->name.' ('.$project->code.')'.($reason !== '' ? ' — سبب الإلغاء: '.$reason : ''),
                 'Project',
                 $project->id,
                 null,

@@ -3,7 +3,6 @@
 namespace App\Models;
 
 use App\Models\Concerns\BelongsToTenant;
-use App\Models\Client;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -304,6 +303,12 @@ class Custody extends Model
         $this->total_expenses = $this->approvedExpenses()->sum('amount');
         $this->remaining_amount = $this->amount + $this->collected_amount - $this->total_expenses;
         $this->save();
+    }
+
+    /** العهدة المسواة رُدّ متبقيها: لا متبقي مع الموظف. */
+    public function getRemainingAmountAttribute($value): string
+    {
+        return number_format($this->status === self::STATUS_SETTLED ? 0 : (float) $value, 2, '.', '');
     }
 
     /** المتاح للصرف: المصروف بالعهدة + ما حصّله الموظف من العملاء. */

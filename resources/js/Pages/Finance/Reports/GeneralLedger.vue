@@ -31,6 +31,8 @@ const props = defineProps<{
       date: string
       entry_number: string
       description: string
+      account?: string | null
+      payment_method?: string | null
       debit: number
       credit: number
       balance: number
@@ -42,7 +44,13 @@ const props = defineProps<{
   periods: Array<{ id: number; fiscal_year: number; period_number: number; name?: string }>
   accounts: Array<{ id: number; account_code: string; account_name: string; account_type: string }>
   analyses?: Array<{ id: number; account_id: number; label: string }>
+  costCenters: Array<{ id: number; code: string; name: string }>
+  suppliers: Array<{ id: number; name: string }>
+  clients: Array<{ id: number; name: string }>
   filters: {
+    cost_center_id?: number | null
+    supplier_id?: number | null
+    client_id?: number | null
     account_id?: string
     analysis_id?: number | null
     period_id?: string
@@ -58,6 +66,14 @@ const selectedAnalysis = ref<number | null>(props.filters?.analysis_id ?? null)
 const selectedPeriod = ref(props.filters?.period_id || '')
 const startDate = ref(props.filters?.start_date || '')
 const endDate = ref(props.filters?.end_date || '')
+const costCenter = ref<number | null>(props.filters?.cost_center_id ?? null)
+const supplier = ref<number | null>(props.filters?.supplier_id ?? null)
+const client = ref<number | null>(props.filters?.client_id ?? null)
+const partyQuery = () => ({
+  cost_center_id: costCenter.value || undefined,
+  supplier_id: supplier.value || undefined,
+  client_id: client.value || undefined,
+})
 
 function applyFilters() {
   router.get('/finance/reports/general-ledger', {
@@ -66,6 +82,7 @@ function applyFilters() {
     period_id: selectedPeriod.value || undefined,
     start_date: startDate.value || undefined,
     end_date: endDate.value || undefined,
+    ...partyQuery(),
   }, {
     preserveState: true,
     preserveScroll: true,
@@ -129,6 +146,7 @@ const exportQuery = computed(() => ({
   period_id: startDate.value && endDate.value ? undefined : selectedPeriod.value || undefined,
   start_date: startDate.value || undefined,
   end_date: endDate.value || undefined,
+  ...partyQuery(),
 }))
 
 const {
@@ -186,6 +204,7 @@ const tableHeaders = [
   { title: 'التاريخ', key: 'date', width: '110px' },
   { title: 'رقم القيد', key: 'entry_number', width: '120px' },
   { title: 'البيان', key: 'description', minWidth: '200px' },
+  { title: 'طريقة الدفع', key: 'payment_method', width: '110px' },
   { title: 'مدين', key: 'debit', align: 'end' as const },
   { title: 'دائن', key: 'credit', align: 'end' as const },
   { title: 'الرصيد التراكمي', key: 'balance', align: 'end' as const },
@@ -210,6 +229,7 @@ const tableRows = computed(() => {
       id: `e-${idx}`,
       _rowKind: 'entry',
       ...e,
+      description: [e.account, e.description].filter(Boolean).join(' — '),
     })
   })
   rows.push({
@@ -318,6 +338,35 @@ const tableRows = computed(() => {
                   :items="periodOptions"
                   label="الفترة المالية"
                   density="compact"
+                />
+              </VCol>
+              <VCol cols="12" md="4">
+                <CostCenterSelect
+                  v-model="costCenter"
+                  :cost-centers="costCenters"
+                  density="compact"
+                />
+              </VCol>
+              <VCol cols="12" md="4">
+                <AppAutocomplete
+                  v-model="supplier"
+                  :items="suppliers"
+                  item-title="name"
+                  item-value="id"
+                  label="المورد"
+                  density="compact"
+                  clearable
+                />
+              </VCol>
+              <VCol cols="12" md="4">
+                <AppAutocomplete
+                  v-model="client"
+                  :items="clients"
+                  item-title="name"
+                  item-value="id"
+                  label="العميل"
+                  density="compact"
+                  clearable
                 />
               </VCol>
               <VCol cols="12" md="5">
@@ -521,7 +570,7 @@ const tableRows = computed(() => {
                 >
                   <VCardText class="pa-3">
                     <div class="text-caption text-medium-emphasis">
-                      {{ row.date }} · {{ row.entry_number }}
+                      {{ row.date }} · {{ row.entry_number }}{{ row.payment_method ? ` · ${row.payment_method}` : '' }}
                     </div>
                     <div class="font-weight-medium mb-2">
                       {{ row.description }}

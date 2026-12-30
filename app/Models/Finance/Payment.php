@@ -17,6 +17,7 @@ class Payment extends Model
 
     protected $fillable = [
         'cost_center_id',
+        'counter_account_id',
         'tenant_id',
         'payment_number',
         'invoice_id',
@@ -39,7 +40,6 @@ class Payment extends Model
         'bank_account_id',
         'custody_id',
         'is_advance',
-        'account_id',
     ];
 
     protected $casts = [
@@ -71,7 +71,7 @@ class Payment extends Model
         static::saving(function (Payment $payment) {
             // تحصيل الفاتورة على ذمة العميل، والدفعة المقدمة على حسابها: لا حساب مقابل معهما
             if ($payment->invoice_id || $payment->is_advance) {
-                $payment->account_id = null;
+                $payment->counter_account_id = null;
             }
             $payment->assertFeeRules();
             $payment->assertWithinInvoiceRemaining();
@@ -191,7 +191,7 @@ class Payment extends Model
         $live = $this->status === 'completed';
 
         return $live !== ($this->getOriginal('status') === 'completed')
-            || ($live && $this->isDirty(['amount', 'payment_date', 'bank_account_id', 'invoice_id', 'custody_id', 'cost_center_id', 'client_id', 'is_advance', 'account_id']));
+            || ($live && $this->isDirty(['amount', 'payment_date', 'bank_account_id', 'invoice_id', 'custody_id', 'cost_center_id', 'client_id', 'is_advance', 'counter_account_id']));
     }
 
     public function invoice(): BelongsTo
@@ -220,7 +220,7 @@ class Payment extends Model
     }
 
     /** الحساب المقابل لتحصيل بلا فاتورة؛ الفارغ = الإيرادات. */
-    public function account(): BelongsTo
+    public function counterAccount(): BelongsTo
     {
         return $this->belongsTo(ChartOfAccount::class);
     }

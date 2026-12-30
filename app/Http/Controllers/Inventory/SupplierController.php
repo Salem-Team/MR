@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Inventory;
 use App\Http\Controllers\Controller;
 use App\Models\Supplier;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 
@@ -45,6 +46,11 @@ class SupplierController extends Controller
     {
         if ($supplier->supplyOrders()->exists()) {
             throw ValidationException::withMessages(['supplier' => 'لا يمكن حذف مورد لديه أوامر توريد']);
+        }
+        foreach (['supplier_invoices', 'supplier_payments', 'progress_claims', 'expenses', 'cheques', 'bank_instruments', 'journal_entry_lines'] as $table) {
+            if (DB::table($table)->where('supplier_id', $supplier->id)->exists()) {
+                throw ValidationException::withMessages(['supplier' => 'لا يمكن حذف مورد له فواتير أو دفعات أو مستخلصات أو قيود. غيّر حالته إلى غير نشط']);
+            }
         }
         $supplier->delete();
 

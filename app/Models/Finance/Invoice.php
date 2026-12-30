@@ -229,7 +229,7 @@ class Invoice extends Model
 
         // القيد يتبع الحالة والإجمالي من أي مسار (إنشاء، تعديل، دفعة، حذف)
         static::saved(function ($invoice) {
-            if ($invoice->wasRecentlyCreated || $invoice->wasChanged(['status', 'total', ...($invoice->is_tax_invoice ? ['subtotal', 'tax_amount', 'retention_amount'] : [])])) {
+            if ($invoice->wasRecentlyCreated || $invoice->wasChanged(['status', 'total', 'cost_center_id', 'project_id', 'client_id', 'invoice_date', 'tax_amount', ...($invoice->is_tax_invoice ? ['subtotal', 'retention_amount'] : [])])) {
                 event(new \App\Events\Finance\InvoiceCreated($invoice));
             }
         });

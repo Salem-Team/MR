@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { usePermission } from '@/composables/usePermission'
 import CrmPagination from '@/components/crm/CrmPagination.vue'
 import { useBreakpoints } from '@vueuse/core'
 import { computed, ref, watch } from 'vue'
@@ -6,6 +7,7 @@ import { Head, Link, router } from '@inertiajs/vue3'
 import { useI18n } from 'vue-i18n'
 import { formatDate } from '@/utils/date'
 
+const canCreate = usePermission().hasPermission('finance.reconciliations.create')
 const props = defineProps<{
   reconciliations: any
   stats: {
@@ -205,6 +207,7 @@ const filterChips = computed(() => [
     >
       <template #actions>
         <VBtn
+          v-if="canCreate"
           color="primary"
           prepend-icon="tabler-plus"
           @click="$inertia.visit('/finance/reconciliations/create')"
@@ -456,7 +459,7 @@ const filterChips = computed(() => [
                   مسح المرشحات
                 </VBtn>
                 <VBtn
-                  v-else
+                  v-else-if="canCreate"
                   color="primary"
                   prepend-icon="tabler-plus"
                   @click="router.visit('/finance/reconciliations/create')"
@@ -546,7 +549,7 @@ const filterChips = computed(() => [
                     مسح المرشحات
                   </VBtn>
                   <VBtn
-                    v-else
+                    v-else-if="canCreate"
                     color="primary"
                     prepend-icon="tabler-plus"
                     @click="router.visit('/finance/reconciliations/create')"

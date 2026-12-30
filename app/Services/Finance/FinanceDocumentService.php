@@ -226,6 +226,13 @@ class FinanceDocumentService extends InventoryPostingService
             if (CreditNote::whereIn('invoice_id', $c->invoices()->select('id'))->where('status', '!=', 'rejected')->exists()) {
                 $this->fail('لا يمكن إلغاء مستخلص على فاتورته إشعار ائتمان');
             }
+            if ($c->direction === 'subcontractor') {
+                $open = collect($this->payableAging(now()->addYears(50))['invoices'])->whereIn('reference_type', ['progress_claim', 'progress_claim_retention'])
+                    ->where('reference_id', $c->id)->sum('remaining');
+                if ($open < $c->net + $c->retention_released - 0.005) {
+                    $this->fail('لا يمكن إلغاء مستخلص مقاول مسدد كلياً أو جزئياً؛ احذف دفعاته أولاً');
+                }
+            }
             $c->forceFill(['status' => 'cancelled', 'retention_released' => 0])->save();
             $c->invoices->each->delete(); // حذف الفاتورة يعكس قيدها
             $this->reverseLive('progress_claim', $c->id);
@@ -239,7 +246,7 @@ class FinanceDocumentService extends InventoryPostingService
     {
         $this->atomic(function () use ($invoice) {
             $invoice->save();
-            $this->reverseLive('supplier_invoice', $invoice->id);
+            $this->reverseLive('supplier_invoice', $invoice->id, edit: true);
             $tid = $invoice->tenant_id;
             // بضاعة الأمر المستلَم مسجلة على المورد من يوم الاستلام: يُرحَّل الفرق فقط
             $received = 0.0;
@@ -255,7 +262,7 @@ class FinanceDocumentService extends InventoryPostingService
                 [ChartOfAccount::findOrFail($invoice->account_id), $base],
                 ...($invoice->tax_amount ? [[$this->systemAccount('vat_input', $tid), $invoice->tax_amount]] : []),
                 [$this->payable($tid), -($base + $invoice->tax_amount), $invoice->supplier_id],
-            ], $invoice->project_id);
+            ], $invoice->project_id, CostCenter::idForProject($invoice->project_id) ?? $invoice->cost_center_id);
         });
     }
 
@@ -285,7 +292,7 @@ class FinanceDocumentService extends InventoryPostingService
 
     private function postLiability(Liability $liability): void
     {
-        $this->reverseLive('liability', $liability->id);
+        $this->reverseLive('liability', $liability->id, edit: true);
         if ($liability->offset_account_id) {
             $this->entry('liability', $liability->id, $liability->tenant_id, $liability->issue_date, 'التزام: '.$liability->description.' - '.$liability->party, [
                 [ChartOfAccount::findOrFail($liability->offset_account_id), $liability->amount],
@@ -367,7 +374,7 @@ class FinanceDocumentService extends InventoryPostingService
         }
         $this->entry('cash_transfer', $transfer->id, $transfer->tenant_id, $transfer->transfer_date, "{$transfer->type_label} من {$from->account_name} إلى {$to->account_name}", [
             [$to, $transfer->amount], [$from, -$transfer->amount],
-        ]);
+        ], $transfer->project_id, CostCenter::idForProject($transfer->project_id) ?? $transfer->cost_center_id);
 
         return $transfer;
     }
@@ -421,19 +428,24 @@ class FinanceDocumentService extends InventoryPostingService
             'bank_account_id' => $c->bank_account_id, 'notes' => 'شيك رقم '.$c->number, 'created_by' => auth()->id(),
         ];
         $bank = $this->moneyAccount($c->tenant_id, $c->bank_account_id);
+        // المشروع يحدد مركزه؛ وبلا مشروع المركز المختار على الشيك
+        $center = CostCenter::idForProject($c->project_id) ?? $c->cost_center_id;
+        $common += array_filter(['cost_center_id' => $center]);
         if ($c->client_id) {
             $c->payment_id = Payment::create($common + [
+                // بلا فاتورة = دفعة مقدمة من العميل، لا إيراد
+                'is_advance' => ! $c->invoice_id,
                 'client_id' => $c->client_id, 'client_name' => $c->client->name, 'invoice_id' => $c->invoice_id, 'invoice_number' => $c->invoice?->invoice_number,
                 'currency' => 'EGP', 'status' => 'completed', 'processed_at' => now(), 'reference_number' => $c->number,
                 'fiscal_period_id' => FiscalPeriod::getPeriodForDate($c->settled_at)?->id,
             ])->id;
         } elseif ($c->supplier_id) {
-            $c->supplier_payment_id = SupplierPayment::create($common + ['supplier_id' => $c->supplier_id])->id;
+            $c->supplier_payment_id = SupplierPayment::create($common + ['supplier_id' => $c->supplier_id, 'project_id' => $c->project_id])->id;
         } else {
             $sign = $c->direction === 'incoming' ? 1 : -1;
             $this->entry('cheque', $c->id, $c->tenant_id, $c->settled_at, 'شيك '.Cheque::DIRECTIONS[$c->direction]." رقم {$c->number} - {$c->party}", [
                 [$bank, $sign * $c->amount], [ChartOfAccount::findOrFail($c->account_id), -$sign * $c->amount],
-            ]);
+            ], $c->project_id, $center);
         }
     }
 
@@ -446,22 +458,36 @@ class FinanceDocumentService extends InventoryPostingService
             if ($m->fresh()?->posted_on) {
                 $this->fail('الحركة مسجلة بالفعل');
             }
+            if (in_array($doc->status, BankInstrument::FINAL, true)) {
+                $this->fail('المستند مغلق: لا تُرحّل عليه حركات');
+            }
             $position = $doc->position();
             $limit = match ($m->type) {
                 'drawdown', 'payment' => [$position['available'], 'المبلغ أكبر من المتاح'],
                 'repayment' => [$position['used'], 'المبلغ أكبر من المستخدم من التسهيل'],
                 'cover_hold' => [round($doc->amount - $position['cover'], 2), 'الغطاء أكبر من قيمة المستند'],
-                'cover_release' => [$position['cover'], 'المبلغ أكبر من الغطاء المحجوز'],
+                'cover_release', 'forfeit' => [$position['cover'], 'المبلغ أكبر من الغطاء المحجوز'],
                 default => null,
             };
             if ($limit && $m->amount > $limit[0]) {
                 $this->fail("{$limit[1]} ({$limit[0]})");
             }
-            $m->fill(['posted_on' => $date, 'tenant_id' => $doc->tenant_id, 'bank_account_id' => $m->bank_account_id ?? $doc->bank_account_id])->save();
+            // المصادرة: الغطاء محجوز أصلاً فلا تمر على البنك، وتُحمَّل على حساب المصروف المختار
+            $forfeit = $m->type === 'forfeit';
+            $m->fill(['posted_on' => $date, 'tenant_id' => $doc->tenant_id, 'bank_account_id' => $forfeit ? null : ($m->bank_account_id ?? $doc->bank_account_id)])->save();
+            $tid = $doc->tenant_id;
+            $value = round($m->amount * $m->exchange_rate, 2);
+            $label = BankInstrument::KINDS[$doc->kind]['movements'][$m->type].' - '.$doc->number;
+            if ($forfeit) {
+                $this->entry('bank_instrument', $m->id, $tid, $date, $label, [
+                    [ChartOfAccount::findOrFail($m->account_id), $value], [$this->systemAccount('guarantee_cover', $tid), -$value],
+                ], $doc->project_id);
+
+                return;
+            }
             if (! $m->bank_account_id) {
                 $this->fail('اختر الحساب البنكي الذي تمت عليه الحركة');
             }
-            $tid = $doc->tenant_id;
             $bank = $this->moneyAccount($tid, $m->bank_account_id);
             [$other, $bankSign] = match ($m->type) {
                 'drawdown' => [$this->systemAccount('bank_loans', $tid), 1],
@@ -472,8 +498,6 @@ class FinanceDocumentService extends InventoryPostingService
                 'payment' => [$doc->kind === 'guarantee' ? $this->systemAccount('guarantee_loss', $tid) : $this->payable($tid), -1],
                 'fee' => [$this->systemAccount('bank_charges', $tid), -1],
             };
-            $value = round($m->amount * $m->exchange_rate, 2);
-            $label = BankInstrument::KINDS[$doc->kind]['movements'][$m->type].' - '.$doc->number;
             $this->entry('bank_instrument', $m->id, $tid, $date, $label, [
                 [$bank, $bankSign * $value], [$other, -$bankSign * $value, $m->type === 'payment' && $doc->kind === 'lc' ? $doc->supplier_id : null],
             ], $doc->project_id);

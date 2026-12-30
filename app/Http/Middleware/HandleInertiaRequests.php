@@ -412,6 +412,7 @@ class HandleInertiaRequests extends Middleware
             'flash' => [
                 'success' => $request->session()->get('success'),
                 'error' => $flashError,
+                'warning' => $request->session()->get('warning'),
                 'errors' => $flashErrors,
                 'export_feedback' => $request->session()->get('export_feedback'),
                 'export_dialog_title' => $request->session()->get('export_dialog_title'),

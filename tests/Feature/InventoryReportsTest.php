@@ -111,7 +111,7 @@ class InventoryReportsTest extends TestCase
     {
         $u = $this->user();
         StockMovement::create(['tenant_id' => $this->tid, 'warehouse_id' => $this->wh->id, 'item_id' => $this->item->id, 'type' => 'out', 'quantity' => -1, 'previous_quantity' => 4, 'new_quantity' => 3, 'movement_date' => now()]);
-        $this->item->delete();
+        $this->item->deleteQuietly(); // بيانات قديمة: الحذف العادي مرفوض الآن
         $this->wh->delete();
 
         $dash = $this->actingAs($u)->get('/inventory')->assertOk()->viewData('page')['props'];

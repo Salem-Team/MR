@@ -164,6 +164,9 @@ class PaymentController extends Controller
         unset($validated['idempotency_key']);
 
         $validated['created_by'] = auth()->id();
+        if (! empty($validated['invoice_id']) || ! empty($validated['is_advance'])) {
+            $validated['counter_account_id'] = null;
+        }
         if ($validated['payment_method'] !== 'custody') {
             $validated['custody_id'] = null;
         } else {
@@ -274,7 +277,7 @@ class PaymentController extends Controller
                 'reference_number' => $payment->reference_number,
                 'transaction_id' => $payment->transaction_id,
                 'is_advance' => $payment->is_advance,
-                'account_name' => $payment->account ? $payment->account->account_code.' - '.$payment->account->account_name : null,
+                'account_name' => $payment->counterAccount ? $payment->counterAccount->account_code.' - '.$payment->counterAccount->account_name : null,
                 'cost_center_id' => $payment->cost_center_id,
                 'description' => $payment->description,
                 'notes' => $payment->notes,
@@ -311,8 +314,8 @@ class PaymentController extends Controller
                 'reference_number' => $payment->reference_number,
                 'transaction_id' => $payment->transaction_id,
                 'is_advance' => $payment->is_advance,
-                'account_id' => $payment->account_id,
                 'cost_center_id' => $payment->cost_center_id,
+                'counter_account_id' => $payment->counter_account_id,
                 'bank_account_id' => $payment->bank_account_id,
                 'description' => $payment->description,
                 'notes' => $payment->notes,
@@ -332,6 +335,9 @@ class PaymentController extends Controller
     {
         $this->authorize('finance.payments.edit');
         $validated = $request->validated();
+        if (! empty($validated['invoice_id']) || ! empty($validated['is_advance'])) {
+            $validated['counter_account_id'] = null;
+        }
 
         if (! empty($validated['invoice_id'])) {
             $invoice = Invoice::find($validated['invoice_id']);

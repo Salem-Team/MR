@@ -330,7 +330,7 @@ class CreditNoteController extends Controller
     /**
      * Apply credit note (set status to applied) — creates accounting entry.
      */
-    /** الإشعار المربوط بفاتورة: نفس العميل والعملة، ولا يتخطى قيمتها مع ما سبق تطبيقه */
+    /** الإشعار المربوط بفاتورة: نفس العميل والعملة، ولا يتخطى المتبقي (الإجمالي - المحصل - الإشعارات المطبقة) */
     private function assertFitsInvoice($invoiceId, int $clientId, string $currency, float $amount, ?int $exceptId = null): void
     {
         if (! $invoiceId) {
@@ -346,9 +346,10 @@ class CreditNoteController extends Controller
         if ($invoice->currency && $invoice->currency !== $currency) {
             throw ValidationException::withMessages(['currency' => 'عملة الإشعار يجب أن تطابق عملة الفاتورة ('.$invoice->currency.').']);
         }
-        $available = round((float) $invoice->total - $invoice->creditedAmount($exceptId), 2);
+        $collected = (float) $invoice->payments()->completed()->sum('amount');
+        $available = round((float) $invoice->total - $collected - $invoice->creditedAmount($exceptId), 2);
         if (round($amount, 2) > $available) {
-            throw ValidationException::withMessages(['amount' => 'المبلغ أكبر من المتاح على الفاتورة ('.number_format(max(0, $available), 2).').']);
+            throw ValidationException::withMessages(['amount' => 'المبلغ أكبر من المتبقي غير المحصل على الفاتورة ('.number_format(max(0, $available), 2).').']);
         }
     }
 

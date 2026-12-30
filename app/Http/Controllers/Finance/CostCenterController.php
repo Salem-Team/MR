@@ -115,7 +115,7 @@ class CostCenterController extends Controller
         ])->sortBy('name')->values();
 
         $selected = $filters['center'] ?? null;
-        $details = $selected === null ? [] : $lines()->toBase()
+        $details = $selected === null ? collect() : $lines()->toBase()
             ->when($selected === 'none', fn ($q) => $q->whereNull('l.cost_center_id'), fn ($q) => $q->where('l.cost_center_id', (int) $selected))
             ->orderBy('journal_entries.entry_date')
             ->orderBy('journal_entries.id')
@@ -133,6 +133,8 @@ class CostCenterController extends Controller
                 'debit' => (float) $l->debit_amount,
                 'credit' => (float) $l->credit_amount,
             ]);
+        $methods = JournalEntry::paymentMethodLabels($details->pluck('entry_id'));
+        $details = $details->map(fn ($d) => $d + ['payment_method' => $methods[$d['entry_id']] ?? null]);
 
         return Inertia::render('Finance/Reports/CostCenters', [
             'rows' => $rows,

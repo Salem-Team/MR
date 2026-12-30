@@ -7,7 +7,7 @@ import OverviewColumnChart from '@/components/finance/OverviewColumnChart.vue'
 
 const props = defineProps<{
   rows: Array<{ key: string; code: string; name: string; revenue: number; expense: number; net: number }>
-  details: Array<{ id: number; entry_id: number; date: string; entry_number: string; account: string; description: string | null; debit: number; credit: number }>
+  details: Array<{ id: number; entry_id: number; date: string; entry_number: string; account: string; description: string | null; debit: number; credit: number; payment_method?: string | null }>
   filters: { start_date?: string; end_date?: string; center?: string }
 }>()
 
@@ -81,9 +81,9 @@ function formatNumber(amount: number) {
 
     <OverviewColumnChart
       class="mb-4"
-      title="الإيرادات والمصروفات حسب مركز التكلفة"
+      title="الإيرادات المستحقة والمصروفات حسب مركز التكلفة"
       :categories="rows.map(r => r.name)"
-      :series="[{ name: 'الإيرادات', data: rows.map(r => Number(r.revenue)) }, { name: 'المصروفات', data: rows.map(r => Number(r.expense)) }]"
+      :series="[{ name: 'الإيرادات (مستحق)', data: rows.map(r => Number(r.revenue)) }, { name: 'المصروفات', data: rows.map(r => Number(r.expense)) }]"
       empty-text="لا توجد قيود مرحلة في هذه الفترة."
     />
 
@@ -92,7 +92,7 @@ function formatNumber(amount: number) {
         <thead>
           <tr>
             <th>مركز التكلفة</th>
-            <th>الإيرادات</th>
+            <th>الإيرادات (مستحق)</th>
             <th>المصروفات</th>
             <th>الصافي</th>
           </tr>
@@ -145,6 +145,7 @@ function formatNumber(amount: number) {
             <th>رقم القيد</th>
             <th>الحساب</th>
             <th>الوصف</th>
+            <th>طريقة الدفع</th>
             <th>مدين</th>
             <th>دائن</th>
           </tr>
@@ -165,6 +166,7 @@ function formatNumber(amount: number) {
             </td>
             <td>{{ line.account }}</td>
             <td>{{ line.description }}</td>
+            <td>{{ line.payment_method || '—' }}</td>
             <td>{{ formatNumber(line.debit) }}</td>
             <td>{{ formatNumber(line.credit) }}</td>
           </tr>

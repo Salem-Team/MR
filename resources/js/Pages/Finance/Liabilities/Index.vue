@@ -64,6 +64,7 @@ const form = useForm({
   amount: '' as string | number,
   account_id: null as number | null,
   offset_account_id: null as number | null,
+  already_booked: false,
   issue_date: today(),
   due_date: today(),
   project_id: null as number | null,
@@ -81,6 +82,7 @@ function show(row: any = null) {
       if (key in row)
         (form as any)[key] = row[key]
     }
+    form.already_booked = !row.offset_account_id
   }
   open.value = true
 }
@@ -156,7 +158,7 @@ async function destroy(url: string, message: string) {
       </VTable>
       <VTable v-else hover>
         <thead>
-          <tr><th>النوع</th><th>الجهة</th><th>البيان</th><th>المشروع / المركز</th><th>الاستحقاق</th><th>المبلغ</th><th>المسدد</th><th>المتبقي</th><th>الحالة</th><th /></tr>
+          <tr><th>النوع</th><th>الجهة</th><th>البيان</th><th>المشروع / المركز</th><th>الاستحقاق</th><th>المبلغ</th><th>المسدد</th><th>طريقة الدفع</th><th>المتبقي</th><th>الحالة</th><th /></tr>
         </thead>
         <tbody>
           <tr v-for="r in rows" :key="r.id">
@@ -167,6 +169,7 @@ async function destroy(url: string, message: string) {
             <td>{{ r.due_date }}</td>
             <td>{{ money(r.amount) }}</td>
             <td>{{ money(r.paid) }}</td>
+            <td>{{ [...new Set(r.payments.map((p: any) => paymentMethodLabel(p.payment_method)))].join('، ') || '—' }}</td>
             <td>{{ money(r.remaining) }}</td>
             <td>
               <VChip size="small" :color="colors[r.status]">
@@ -182,7 +185,7 @@ async function destroy(url: string, message: string) {
             </td>
           </tr>
           <tr v-if="!rows.length">
-            <td colspan="10" class="text-center text-medium-emphasis">
+            <td colspan="11" class="text-center text-medium-emphasis">
               لا توجد التزامات
             </td>
           </tr>
@@ -218,7 +221,8 @@ async function destroy(url: string, message: string) {
           <AppAutocomplete v-model="form.account_id" :items="accountItems" label="حساب الالتزام *" hint="يصبح مديناً عند السداد" persistent-hint :error-messages="form.errors.account_id" />
         </VCol>
         <VCol cols="12" md="6">
-          <AppAutocomplete v-model="form.offset_account_id" :items="accountItems" label="الحساب المقابل" clearable hint="اتركه فارغاً لو الالتزام مسجل من قبل أو للمتابعة فقط؛ باختياره يُرحَّل قيد إثبات الآن" persistent-hint :error-messages="form.errors.offset_account_id" />
+          <AppAutocomplete v-model="form.offset_account_id" :items="accountItems" label="الحساب المقابل" clearable hint="باختياره يُرحَّل قيد إثبات الآن" persistent-hint :error-messages="form.errors.offset_account_id" />
+          <VCheckbox v-model="form.already_booked" label="الالتزام مسجل بالدفاتر من قبل (بدون قيد إثبات)" hide-details />
         </VCol>
         <VCol cols="12" md="6">
           <AppAutocomplete v-model="form.project_id" :items="projects" item-title="name" item-value="id" label="المشروع" clearable :error-messages="form.errors.project_id" @update:model-value="form.cost_center_id = null" />

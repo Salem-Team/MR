@@ -77,17 +77,13 @@ class ClosedPeriodOverrideTest extends TestCase
     }
 
     #[Test]
-    public function the_permission_allows_posting_in_a_closed_period_and_is_logged(): void
+    public function even_the_permission_cannot_post_in_a_closed_period_without_reopening(): void
     {
         $this->actingWith('finance.fiscal_periods.post_closed', ...self::BASE);
         $closed = now()->startOfMonth()->subDays(3)->toDateString();
 
-        $this->post('/finance/journal-entries', $this->payload($closed))->assertSessionHasNoErrors();
-        $entry = JournalEntry::sole();
-        $this->post("/finance/journal-entries/{$entry->id}/post")->assertSessionHasNoErrors();
-
-        $this->assertSame('posted', $entry->fresh()->status);
-        $this->assertDatabaseHas('audit_logs', ['model_id' => $entry->id, 'action' => 'posted_in_closed_period']);
+        $this->post('/finance/journal-entries', $this->payload($closed))->assertSessionHasErrors();
+        $this->assertSame(0, JournalEntry::count());
     }
 
     #[Test]

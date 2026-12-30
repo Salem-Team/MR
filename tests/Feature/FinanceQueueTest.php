@@ -29,6 +29,9 @@ class FinanceQueueTest extends TestCase
         $this->seed(\Database\Seeders\RolesAndPermissionsSeeder::class);
         Cache::forget('app_permission_slugs');
         \App\Models\Warehouse::create(['tenant_id' => Tenant::query()->value('id'), 'name' => 'رئيسي', 'code' => 'W1', 'is_active' => true]);
+        $this->seed(\Database\Seeders\ChartOfAccountsSeeder::class); // الاستلام بسعر يرحّل قيد المخزون
+        \App\Models\Finance\ChartOfAccount::query()->withoutGlobalScopes()->update(["tenant_id" => Tenant::query()->value("id")]);
+        \App\Models\Finance\FiscalPeriod::create(["tenant_id" => Tenant::query()->value("id"), "period_name" => now()->format("Y-m"), "start_date" => now()->startOfMonth(), "end_date" => now()->endOfMonth(), "fiscal_year" => now()->year, "period_number" => now()->month, "status" => "Open"]);
     }
 
     private function user(string $slug): User
@@ -120,7 +123,8 @@ class FinanceQueueTest extends TestCase
 
         $this->actingAs($fin, 'web')->patch("/finance/supply-orders/{$o->id}/receive")->assertSessionHasErrors('status');
         $o->update(['status' => 'ordered']);
-        $this->actingAs($fin, 'web')->patch("/finance/supply-orders/{$o->id}/receive")->assertRedirect();
+        $m = ClientMaterial::where('supply_order_id', $o->id)->firstOrFail();
+        $this->actingAs($fin, 'web')->patch("/finance/supply-orders/{$o->id}/receive", ['supplier_id' => \App\Models\Supplier::create(['tenant_id' => $c->tenant_id, 'name' => 'مورد'])->id, 'unit_costs' => [$m->id => 10]])->assertRedirect();
         $o->refresh();
         $this->assertSame('received', $o->status);
         $this->assertNotNull($o->received_at);

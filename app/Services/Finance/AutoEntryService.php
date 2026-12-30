@@ -29,12 +29,12 @@ class AutoEntryService
             $userId = auth()->id() ?? $invoice->created_by ?? 1;
             $live = $this->journalEntryService->liveEntries('invoice', $invoice->id);
 
-            if ($issued && $live->count() === 1 && ! $invoice->wasChanged('tax_amount')
+            if ($issued && $live->count() === 1 && ! $invoice->wasChanged(['tax_amount', 'cost_center_id', 'project_id', 'client_id', 'invoice_date'])
                 && abs((float) $live->first()->total_debit - (float) $invoice->total - (float) $invoice->retention_amount) < 0.01) {
                 return;
             }
             \DB::transaction(function () use ($invoice, $issued, $live, $userId) {
-                $live->each(fn ($entry) => $this->journalEntryService->reversePosted($entry, $userId));
+                $live->each(fn ($entry) => $this->journalEntryService->reversePosted($entry, $userId, onOriginalDate: $issued));
 
                 if ($issued) {
                     $this->journalEntryService->postEntry($this->journalEntryService->createFromInvoice($invoice), $userId);
@@ -91,7 +91,7 @@ class AutoEntryService
         LedgerGuard::run(function () use ($live, $due, $make, $document) {
             $userId = auth()->id() ?? $document->approved_by ?? $document->created_by ?? 1;
             \DB::transaction(function () use ($live, $due, $make, $userId) {
-                $live->each(fn ($entry) => $this->journalEntryService->reversePosted($entry, $userId));
+                $live->each(fn ($entry) => $this->journalEntryService->reversePosted($entry, $userId, onOriginalDate: $due));
                 if ($due) {
                     $this->journalEntryService->postEntry($make(), $userId);
                 }

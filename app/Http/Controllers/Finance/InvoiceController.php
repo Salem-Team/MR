@@ -447,6 +447,7 @@ class InvoiceController extends Controller
                 'retention_percent' => (float) $invoice->retention_percent,
                 'contract_id' => $invoice->contract_id,
                 'project_id' => $invoice->project_id,
+                'cost_center_id' => $invoice->cost_center_id,
                 'items' => $invoice->items ?? [],
                 'tax_rate' => (float) $invoice->tax_rate,
                 'currency' => $invoice->currency,

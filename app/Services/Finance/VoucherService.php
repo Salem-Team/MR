@@ -6,6 +6,8 @@ use App\Models\Finance\AccountAnalysis;
 use App\Models\ClientFileInvoicePayment;
 use App\Models\Custody;
 use App\Models\CustodyRenewal;
+use App\Models\Finance\BankInstrument;
+use App\Models\Finance\BankInstrumentMovement;
 use App\Models\Finance\Cheque;
 use App\Models\Finance\CostCenter;
 use App\Models\Finance\Expense;
@@ -34,12 +36,14 @@ class VoucherService
         'expense' => [Expense::class, 'payment'],
         'supplier_payment' => [SupplierPayment::class, 'payment'],
         'liability_payment' => [LiabilityPayment::class, 'payment'],
-        'cheque' => [Cheque::class, 'receipt'], // الصادر سند صرف: انظر issue
         'custody' => [Custody::class, 'payment'],
         'custody_renewal' => [CustodyRenewal::class, 'payment'],
         'salary' => [Salary::class, 'payment'],
         'salary_advance_request' => [SalaryAdvanceRequest::class, 'payment'],
         'petty_cash' => [PettyCash::class, 'payment'],
+        // النوع من اتجاه الحركة نفسها
+        'cheque' => [Cheque::class, null],
+        'bank_instrument' => [BankInstrumentMovement::class, null],
     ];
 
     /** تكشف رواتب الموظفين: لا تظهر إلا لمن يرى كل الرواتب. */
@@ -63,9 +67,11 @@ class VoucherService
             $m instanceof Salary => $m->status === 'paid',
             $m instanceof SalaryAdvanceRequest => in_array($m->status, ['disbursed', 'repaid'], true),
             $m instanceof PettyCash => $m->status === 'reimbursed',
-            // شيك العميل أو المورد سنده من دفعته نفسها
-            $m instanceof Cheque => (bool) $m->settled_at && ! $m->client_id && ! $m->supplier_id,
             $m instanceof CustodyRenewal => (float) $m->amount_added > 0,
+            // شيك العميل والمورد سنده من دفعته؛ هنا الشيك العام وحده
+            $m instanceof Cheque => in_array($m->status, ['collected', 'cleared'], true) && ! $m->client_id && ! $m->supplier_id,
+            // المصادرة من غطاء محجوز سلفاً، والتعديل سجل فقط: لا مال يتحرك فيهما
+            $m instanceof BankInstrumentMovement => $m->posted_on && ! in_array($m->type, ['forfeit', 'amendment'], true),
             default => true,
         };
     }
@@ -81,7 +87,10 @@ class VoucherService
             return $existing;
         }
 
-        $type = $source instanceof Cheque && $source->direction === 'outgoing' ? 'payment' : self::SOURCES[$key][1];
+        $type = self::SOURCES[$key][1] ?? match (true) {
+            $source instanceof Cheque => $source->direction === 'incoming' ? 'receipt' : 'payment',
+            default => in_array($source->type, ['drawdown', 'cover_release'], true) ? 'receipt' : 'payment',
+        };
         $tenant = $source->getAttribute('tenant_id')
             ?? ($source instanceof CustodyRenewal ? Custody::withoutGlobalScopes()->whereKey($source->custody_id)->value('tenant_id') : null);
 
@@ -148,7 +157,6 @@ class VoucherService
             'expense' => [$m->expense_date, null, $m->amount, $m->description],
             'supplier_payment' => [$m->payment_date, $m->supplier()->withoutGlobalScopes()->value('name'), $m->amount, $m->notes ?: 'سداد مورد'],
             'liability_payment' => [$m->payment_date, $m->liability()->withoutGlobalScopes()->value('party'), $m->amount, $m->liability()->withoutGlobalScopes()->value('description')],
-            'cheque' => [$m->settled_at, $m->party, $m->amount, $m->notes ?: "شيك رقم {$m->number}"],
             'custody' => [
                 $m->given_at ?? $m->admin_approved_at ?? $m->created_at,
                 $user($m->employee_id),
@@ -164,9 +172,23 @@ class VoucherService
             'salary' => [$m->payment_date, $user($m->user_id), $m->net_salary, 'راتب'.($m->month ? ' شهر '.$m->month.'/'.$m->year : '')],
             'salary_advance_request' => [$m->disbursement_date, $user($m->user_id), $m->amount, 'سلفة راتب'],
             'petty_cash' => [$m->reimbursed_at, $m->employee_name, $m->amount, $m->description],
+            'cheque' => [$m->settled_at, $m->party_name, $m->amount, 'شيك '.Cheque::DIRECTIONS[$m->direction].' رقم '.$m->number.($m->notes ? ' - '.$m->notes : '')],
+            'bank_instrument' => (function () use ($m) {
+                $doc = BankInstrument::withoutGlobalScopes()->find($m->bank_instrument_id);
+
+                return [
+                    $m->posted_on, $doc?->beneficiary ?: $doc?->bank_name, round($m->amount * $m->exchange_rate, 2),
+                    BankInstrument::KINDS[$doc->kind]['movements'][$m->type].' - '.$doc->number,
+                ];
+            })(),
         };
 
-        $method = match (true) { $m instanceof CustodyRenewal => null, $m instanceof Cheque => 'cheque', default => $m->payment_method };
+        $method = match (true) {
+            $m instanceof CustodyRenewal => null,
+            $m instanceof Cheque => 'cheque',
+            $m instanceof BankInstrumentMovement => 'bank_transfer',
+            default => $m->payment_method,
+        };
         $bank = $m->getAttribute('bank_account_id') ? $m->bankAccount()->withoutGlobalScopes()->first() : null;
 
         // الحساب ومركز التكلفة من القيد المرحّل: المدين في الصرف، الدائن في القبض
@@ -206,12 +228,14 @@ class VoucherService
             'expense' => fn ($q) => $q->where('description', 'like', $like)->orWhere('expense_number', 'like', $like),
             'supplier_payment' => fn ($q) => $q->whereIn('supplier_id', \App\Models\Supplier::withoutGlobalScopes()->where('name', 'like', $like)->select('id')),
             'liability_payment' => fn ($q) => $q->whereIn('liability_id', Liability::withoutGlobalScopes()->where('party', 'like', $like)->orWhere('description', 'like', $like)->select('id')),
-            'cheque' => fn ($q) => $q->where('party_name', 'like', $like)->orWhere('number', 'like', $like),
             'custody' => fn ($q) => $byUser($q, 'employee_id')->orWhere('code', 'like', $like),
             'custody_renewal' => fn ($q) => $q->whereIn('custody_id', $byUser(Custody::withoutGlobalScopes(), 'employee_id')->select('id')),
             'salary' => fn ($q) => $byUser($q, 'user_id'),
             'salary_advance_request' => fn ($q) => $byUser($q, 'user_id'),
             'petty_cash' => fn ($q) => $q->where('employee_name', 'like', $like)->orWhere('description', 'like', $like),
+            'cheque' => fn ($q) => $q->where('party_name', 'like', $like)->orWhere('number', 'like', $like),
+            'bank_instrument' => fn ($q) => $q->whereIn('bank_instrument_id', BankInstrument::withoutGlobalScopes()
+                ->where('number', 'like', $like)->orWhere('bank_name', 'like', $like)->orWhere('beneficiary', 'like', $like)->select('id')),
         ];
         $number = preg_match('/^(?:[RP]V-)?0*(\d+)$/i', $term, $found) ? (int) $found[1] : null;
 

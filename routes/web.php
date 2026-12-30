@@ -1731,6 +1731,7 @@ Route::middleware(['auth:web', 'ensure.user.active'])->group(function () {
             Route::get('suppliers/export', 'export')->name('suppliers.export')->middleware('can:finance.suppliers.view');
             Route::post('suppliers', 'store')->name('suppliers.store')->middleware('can:finance.suppliers.create');
             Route::get('suppliers/{supplier}', 'show')->name('suppliers.show')->middleware('can:finance.suppliers.view')->whereNumber('supplier');
+            Route::put('suppliers/{supplier}', 'update')->name('suppliers.update')->middleware('can:finance.suppliers.edit')->whereNumber('supplier');
             Route::get('suppliers/{supplier}/export', 'exportStatement')->name('suppliers.statement.export')->middleware('can:finance.suppliers.view')->whereNumber('supplier');
             Route::get('supplier-invoices', 'invoices')->name('supplier-invoices.index')->middleware('can:finance.suppliers.view');
             Route::post('supplier-invoices', 'storeInvoice')->name('supplier-invoices.store')->middleware('can:finance.supplier_invoices.create');
@@ -1891,6 +1892,7 @@ Route::middleware(['auth:web', 'ensure.user.active'])->group(function () {
         Route::post('/{custody}/add-expense', [CustodyController::class, 'addExpense'])->name('add-expense');
         Route::put('/{custody}/expenses/{expense}', [CustodyController::class, 'updateExpense'])->name('expenses.update');
         Route::post('/{custody}/expenses/{expense}/approve', [CustodyController::class, 'approveExpense'])->name('expenses.approve');
+        Route::post('/{custody}/expenses/{expense}/void', [CustodyController::class, 'voidExpense'])->name('expenses.void');
         Route::post('/{custody}/expenses/{expense}/reject', [CustodyController::class, 'rejectExpense'])->name('expenses.reject');
         Route::delete('/{custody}/expenses/{expense}', [CustodyController::class, 'destroyExpense'])->name('expenses.destroy');
         Route::get('/{custody}', [CustodyController::class, 'show'])->name('show');

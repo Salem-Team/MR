@@ -15,7 +15,7 @@ const props = defineProps<{
     active: number
     inactive: number
     closed: number
-    total_balance: number
+    balances: { currency: string; total: number }[]
   }
   filters: {
     search?: string
@@ -267,7 +267,9 @@ const filterChips = computed(() => [
                   إجمالي الرصيد
                 </p>
                 <h3 class="text-h4 font-weight-bold text-primary">
-                  {{ formatCurrency(stats.total_balance) }}
+                  <div v-for="b in stats.balances" :key="b.currency">
+                    {{ new Intl.NumberFormat('ar-EG', { style: 'currency', currency: b.currency }).format(b.total) }}
+                  </div>
                 </h3>
               </div>
               <VAvatar color="primary" variant="tonal" size="52" class="rounded-xl">

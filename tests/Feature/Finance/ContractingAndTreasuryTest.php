@@ -526,6 +526,12 @@ class ContractingAndTreasuryTest extends TestCase
         $this->put(route('finance.bank-instruments.update', $g), ['status' => 'active'] + $row)->assertSessionHasNoErrors();
         $this->delete(route('finance.bank-instruments.movements.destroy', $call))->assertSessionHasNoErrors();
         $this->assertSame([0.0, 0.0], $this->balances('1110', '5850'));
+
+        // مصادرة الغطاء تسييل أيضاً: تُحسب من قيمة الخطاب وتسمح بالحالة
+        $this->movement($g, 'cover_hold', 300)->assertSessionHasNoErrors();
+        $this->post(route('finance.bank-instruments.movements.store', $g), ['type' => 'forfeit', 'amount' => 300, 'account_id' => $this->id('5200'), 'due_date' => now()->toDateString()])->assertSessionHasNoErrors();
+        $this->movement($g, 'payment', 701)->assertSessionHasErrors('error');
+        $this->put(route('finance.bank-instruments.update', $g), ['status' => 'called'] + $row)->assertSessionHasNoErrors();
         $this->get('/finance/guarantees/export?format=xlsx')->assertOk();
     }
 
@@ -563,7 +569,7 @@ class ContractingAndTreasuryTest extends TestCase
     #[Test]
     public function a_receipt_can_name_its_counter_account(): void
     {
-        $this->post(route('finance.payments.store'), $this->receipt(['account_id' => $this->id('3100')]))->assertSessionHasNoErrors();
+        $this->post(route('finance.payments.store'), $this->receipt(['counter_account_id' => $this->id('3100')]))->assertSessionHasNoErrors();
         $this->assertSame([100.0, -100.0, 0.0], $this->balances('1110', '3100', '4100'));
         $payment = Payment::sole();
         $this->get(route('finance.payments.show', $payment))->assertInertia(fn (AssertableInertia $p) => $p->where('payment.account_name', '3100 - حقوق الملكية'));
@@ -572,17 +578,17 @@ class ContractingAndTreasuryTest extends TestCase
         $this->assertCount(1, collect($statement['transactions'])->where('reference', $payment->payment_number));
 
         // تغيير الحساب يعيد الترحيل، وتفريغه يرجعه إيراداً
-        $this->put(route('finance.payments.update', $payment), $this->receipt(['account_id' => $this->id('1200')]))->assertSessionHasNoErrors();
+        $this->put(route('finance.payments.update', $payment), $this->receipt(['counter_account_id' => $this->id('1200')]))->assertSessionHasNoErrors();
         $this->assertSame([100.0, 0.0, -100.0], $this->balances('1110', '3100', '1200'));
-        $this->put(route('finance.payments.update', $payment), $this->receipt(['account_id' => null]))->assertSessionHasNoErrors();
+        $this->put(route('finance.payments.update', $payment), $this->receipt(['counter_account_id' => null]))->assertSessionHasNoErrors();
         $this->assertSame([100.0, 0.0, -100.0], $this->balances('1110', '1200', '4100'));
         $this->get(route('finance.payments.edit', $payment))->assertOk();
 
         // نفس حساب الاستلام مرفوض ولا يترك أثراً
-        $this->post(route('finance.payments.store'), $this->receipt(['account_id' => $this->id('1110')]))->assertSessionHasErrors();
+        $this->post(route('finance.payments.store'), $this->receipt(['counter_account_id' => $this->id('1110')]))->assertSessionHasErrors();
         $this->assertSame(1, Payment::count());
         // الدفعة المقدمة لها حسابها ولو اختير غيره
-        $this->post(route('finance.payments.store'), $this->receipt(['is_advance' => true, 'account_id' => $this->id('3100')]))->assertSessionHasNoErrors();
+        $this->post(route('finance.payments.store'), $this->receipt(['is_advance' => true, 'counter_account_id' => $this->id('3100')]))->assertSessionHasNoErrors();
         $this->assertSame([0.0, -100.0], $this->balances('3100', '2300'));
     }
 
@@ -592,7 +598,7 @@ class ContractingAndTreasuryTest extends TestCase
         $this->assertSame('approved', tap($this->claim('client'), fn ($c) => $this->approve($c)->assertSessionHasNoErrors())->fresh()->status);
         $this->post(route('finance.payments.store'), $this->receipt([]))->assertSessionHasErrors('invoice_id');
         $this->post(route('finance.payments.store'), $this->receipt(['is_advance' => true]))->assertSessionHasNoErrors();
-        $this->post(route('finance.payments.store'), $this->receipt(['account_id' => $this->id('3100')]))->assertSessionHasNoErrors();
+        $this->post(route('finance.payments.store'), $this->receipt(['counter_account_id' => $this->id('3100')]))->assertSessionHasNoErrors();
         $this->assertSame([-100.0, -100.0], $this->balances('2300', '3100'));
     }
 
@@ -763,6 +769,6 @@ class ContractingAndTreasuryTest extends TestCase
 
         // سنة مقفلة: لا إلغاء ولا تعديل بأثر رجعي من أي مستند
         $this->post(route('finance.supplier-invoices.store'), ['supplier_id' => $this->contractor->id, 'invoice_number' => 'F2', 'invoice_date' => $to->toDateString(), 'due_date' => $to->toDateString(), 'account_id' => $this->id('5200'), 'subtotal' => 1])->assertSessionHasErrors('error');
-        $this->post(route('finance.payments.store'), $this->receipt(['payment_date' => $to->toDateString(), 'account_id' => $this->id('3100')]))->assertSessionHasErrors();
+        $this->post(route('finance.payments.store'), $this->receipt(['payment_date' => $to->toDateString(), 'counter_account_id' => $this->id('3100')]))->assertSessionHasErrors();
     }
 }

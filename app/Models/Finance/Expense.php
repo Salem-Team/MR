@@ -211,6 +211,13 @@ class Expense extends Model
             $expense->payment_method ??= 'cash';
         });
 
+        // مصروف المشروع تكلفته على مركز المشروع دائماً
+        static::saving(function ($expense) {
+            if ($center = CostCenter::idForProject($expense->project_id)) {
+                $expense->cost_center_id = $center;
+            }
+        });
+
         // الدفاتر تتبع المصروف من أي مسار حفظ
         static::saved(function ($expense) {
             if ($expense->ledgerChanged()) {
@@ -218,6 +225,16 @@ class Expense extends Model
                     ->createEntryFromExpense($expense, $expense->accrualChanged(), $expense->paymentChanged());
             }
         });
+    }
+
+    /** مصروف المشروع لا يُقيّد على حساب لا يقبل مراكز التكلفة، وإلا سقط من تكلفة المشروع. */
+    public static function projectAccountRule(mixed $projectId): \Closure
+    {
+        return function (string $attribute, mixed $value, \Closure $fail) use ($projectId) {
+            if ($projectId && ChartOfAccount::whereKey($value)->value('cost_center_policy') === 'not_accepted') {
+                $fail('هذا الحساب لا يقبل مراكز التكلفة؛ اختر حساباً آخر أو أزل المشروع');
+            }
+        };
     }
 
     /**

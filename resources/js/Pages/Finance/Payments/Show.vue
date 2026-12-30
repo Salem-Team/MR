@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { usePermission } from '@/composables/usePermission'
 import { Head, Link, router } from '@inertiajs/vue3'
 import { useLayoutConfigStore } from '@layouts/stores/config'
 import { ContentWidth } from '@layouts/enums'
@@ -35,6 +36,7 @@ const props = defineProps<{
 }>()
 const layoutStore = useLayoutConfigStore()
 const { showConfirmDelete } = useDialog()
+const { hasPermission } = usePermission()
 const originalContentWidth = layoutStore.appContentWidth
 
 onMounted(() => {
@@ -106,6 +108,7 @@ async function deletePayment() {
             </div>
             <div class="d-flex gap-2">
               <VBtn
+                v-if="hasPermission('finance.payments.edit')"
                 color="primary"
                 prepend-icon="tabler-edit"
                 @click="$inertia.visit(`/finance/payments/${payment.id}/edit`)"
@@ -113,6 +116,7 @@ async function deletePayment() {
                 تعديل
               </VBtn>
               <VBtn
+                v-if="hasPermission('finance.payments.delete')"
                 color="error"
                 variant="tonal"
                 prepend-icon="tabler-trash"

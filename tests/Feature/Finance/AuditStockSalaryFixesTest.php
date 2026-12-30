@@ -201,7 +201,7 @@ class AuditStockSalaryFixesTest extends TestCase
     public function test_fractional_supply_quantity_is_rejected_not_rounded_up(): void
     {
         $client = $this->client();
-        $order = SupplyOrder::create(['client_id' => $client->id, 'number' => 'PO-1', 'status' => 'ordered', 'requested_by' => $this->admin->id, 'requested_at' => now()]);
+        $order = SupplyOrder::create(['client_id' => $client->id, 'number' => 'PO-1', 'supplier_id' => $this->supplier()->id, 'status' => 'ordered', 'requested_by' => $this->admin->id, 'requested_at' => now()]);
         ClientMaterial::create(['client_id' => $client->id, 'supply_order_id' => $order->id, 'name' => 'خشب', 'quantity' => 10.4, 'unit' => 'لوح', 'availability' => 'unavailable', 'available_qty' => 0]);
 
         try {

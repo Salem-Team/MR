@@ -16,6 +16,7 @@ class PettyCash extends Model
         'payment_method',
         'bank_account_id',
         'project_id',
+        'cost_center_id',
         'expense_number',
         'expense_date',
         'description',

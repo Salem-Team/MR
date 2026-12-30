@@ -93,12 +93,6 @@ class FiscalPeriod extends Model
         return $this->status === 'Closed';
     }
 
-    /** مقفولة على المستخدم الحالي: مغلقة وليس معه إذن مدير النظام بالتسجيل فيها، أو سنتها مقفلة على الجميع. */
-    public function isLocked(): bool
-    {
-        return $this->isClosed() && (! auth()->user()?->can('finance.fiscal_periods.post_closed') || $this->inClosedYear());
-    }
-
     /** ضمن سنة رُحّلت نتائجها للأرباح المرحلة: أي قيد فيها يفسد الإقفال. */
     public function inClosedYear(): bool
     {
@@ -125,6 +119,12 @@ class FiscalPeriod extends Model
     public function scopeOverlapping($query, \DateTimeInterface|string $start, \DateTimeInterface|string $end)
     {
         return $query->whereDate('start_date', '<=', \Carbon\Carbon::parse($end)->toDateString())->whereDate('end_date', '>=', \Carbon\Carbon::parse($start)->toDateString());
+    }
+
+    /** لا أحد يسجّل في فترة مغلقة؛ صاحب إذن post_closed يعيد فتحها أولاً. */
+    public function isLocked(): bool
+    {
+        return $this->isClosed();
     }
 
     /**
@@ -243,7 +243,7 @@ class FiscalPeriod extends Model
         }
 
         $message = $period
-            ? "لا يمكن الحفظ: الفترة المحاسبية ({$period->period_name}) مغلقة"
+            ? "لا يمكن الحفظ: الفترة المحاسبية ({$period->period_name}) مغلقة. أعد فتحها من شاشة الفترات المالية (بصلاحية إعادة الفتح)"
             : 'لا يمكن الحفظ: لا توجد فترة محاسبية تغطي التاريخ '.$day->toDateString();
 
         throw \Illuminate\Validation\ValidationException::withMessages([$field => $message]);

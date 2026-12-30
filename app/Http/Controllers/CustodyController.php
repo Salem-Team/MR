@@ -136,6 +136,7 @@ class CustodyController extends Controller
             }
 
             $request->session()->reflash(); // التحويلة دي كانت بتضيّع رسائل الحذف
+
             return redirect()->route('custodies.index', $params);
         }
 
@@ -165,6 +166,7 @@ class CustodyController extends Controller
             }
 
             $request->session()->reflash(); // التحويلة دي كانت بتضيّع رسائل الحذف
+
             return redirect()->route('custodies.mine', $params);
         }
 
@@ -1090,17 +1092,33 @@ class CustodyController extends Controller
         });
     }
 
-    private function reviewExpense(Custody $custody, CustodyExpense $expense, \Closure $decide): RedirectResponse
+    /** إلغاء مصروف معتمد من مصدره: يعكس قيده ويعيده لرصيد العهدة. */
+    public function voidExpense(Custody $custody, CustodyExpense $expense): RedirectResponse
+    {
+        if ($custody->status !== Custody::STATUS_APPROVED) {
+            return back()->withErrors(['error' => 'لا يمكن إلغاء مصروف من عهدة غير مفتوحة.']);
+        }
+
+        return $this->reviewExpense($custody, $expense, function (CustodyExpense $row) {
+            $journal = app(JournalEntryService::class);
+            $journal->liveEntries(CustodyExpense::class, $row->id)->each(fn ($entry) => $journal->reversePosted($entry, Auth::id(), 'إلغاء اعتماد مصروف عهدة'));
+            $row->update(['status' => 'rejected', 'rejection_reason' => 'أُلغي بعد الاعتماد', 'approved_by' => Auth::id(), 'approved_at' => now(), 'journal_entry_id' => null]);
+
+            return 'تم إلغاء المصروف وعكس قيده.';
+        }, from: 'approved');
+    }
+
+    private function reviewExpense(Custody $custody, CustodyExpense $expense, \Closure $decide, string $from = 'pending'): RedirectResponse
     {
         $this->authorizeFinanceCustodyApproveOrPlatformAdmin();
         $this->ensureUserCanAccessCustody(Auth::user(), $custody);
         abort_unless((int) $expense->custody_id === (int) $custody->id, 404);
 
         try {
-            $message = DB::transaction(function () use ($expense, $decide) {
+            $message = DB::transaction(function () use ($expense, $decide, $from) {
                 $row = CustodyExpense::whereKey($expense->id)->lockForUpdate()->firstOrFail();
 
-                return $row->status === 'pending' ? $decide($row) : null;
+                return $row->status === $from ? $decide($row) : null;
             });
         } catch (\Exception $e) {
             return back()->withErrors(['error' => 'فشل في مراجعة المصروف: '.$e->getMessage()]);
@@ -1314,6 +1332,9 @@ class CustodyController extends Controller
             ->withSum(['custodies as total_custody_spent' => function ($q) {
                 $q->whereNotIn('status', [Custody::STATUS_REJECTED]);
             }], 'total_expenses')
+            ->withSum(['custodies as total_custody_remaining' => function ($q) {
+                $q->whereNotIn('status', [Custody::STATUS_REJECTED, Custody::STATUS_SETTLED]);
+            }], 'remaining_amount')
             ->orderBy('name');
         if ($actor->shouldScopeQueriesToBranch()) {
             $employeesQuery->where('branch_id', (int) $actor->branch_id);
@@ -1329,7 +1350,7 @@ class CustodyController extends Controller
                     'email' => $user->email,
                     'total_given' => $totalGiven,
                     'total_spent' => $totalSpent,
-                    'total_remaining' => (float) ($totalGiven - $totalSpent),
+                    'total_remaining' => (float) ($user->total_custody_remaining ?? 0),
                     'custodies_count' => (int) ($user->custodies_count ?? 0),
                 ];
             })
@@ -1363,7 +1384,7 @@ class CustodyController extends Controller
 
         $totalGiven = $custodies->sum('amount') + $custodies->sum('collected_amount');
         $totalSpent = $custodies->sum('total_expenses');
-        $totalRemaining = $totalGiven - $totalSpent;
+        $totalRemaining = $custodies->sum(fn ($c) => (float) $c->remaining_amount);
 
         $custodiesPayload = $custodies->map(function ($c) {
             return [

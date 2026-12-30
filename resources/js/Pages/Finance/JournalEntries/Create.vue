@@ -14,6 +14,8 @@ const props = defineProps<{
   canLineActions?: boolean
   branches?: { selected: number | null; locked: boolean; options: Array<{ id: number; name: string }> } | null
   costCenters?: Array<{ id: number; code: string; name: string; project_id: number | null }>
+  suppliers?: Array<{ id: number; name: string }>
+  clients?: Array<{ id: number; name: string }>
   analyses?: Array<{ id: number; account_id: number; label: string }>
 }>()
 const { t } = useI18n()
@@ -32,9 +34,9 @@ const form = useForm({
   narration: '',
   branch_id: (props.branches?.locked ? props.branches.selected : null) as number | null,
   lines: [
-    { account_id: null, description: '', debit_amount: 0, credit_amount: 0, notes: '', line_order: 1, cost_center_id: null, analysis_id: null, tax_rate: null, tax_amount: null },
-    { account_id: null, description: '', debit_amount: 0, credit_amount: 0, notes: '', line_order: 2, cost_center_id: null, analysis_id: null, tax_rate: null, tax_amount: null },
-  ] as Array<{ account_id: number | null; description: string; debit_amount: number; credit_amount: number; notes: string; line_order: number; cost_center_id: number | null; analysis_id: number | null; tax_rate: number | null; tax_amount: number | null }>,
+    { account_id: null, description: '', debit_amount: 0, credit_amount: 0, notes: '', line_order: 1, cost_center_id: null, supplier_id: null, client_id: null, analysis_id: null, tax_rate: null, tax_amount: null },
+    { account_id: null, description: '', debit_amount: 0, credit_amount: 0, notes: '', line_order: 2, cost_center_id: null, supplier_id: null, client_id: null, analysis_id: null, tax_rate: null, tax_amount: null },
+  ] as Array<{ account_id: number | null; description: string; debit_amount: number; credit_amount: number; notes: string; line_order: number; cost_center_id: number | null; supplier_id: number | null; client_id: number | null; analysis_id: number | null; tax_rate: number | null; tax_amount: number | null }>,
 })
 
 const calculatedTotalDebit = computed(() => {
@@ -64,6 +66,8 @@ function addLine() {
     notes: '',
     line_order: form.lines.length + 1,
     cost_center_id: null,
+    supplier_id: null,
+    client_id: null,
     analysis_id: null,
     tax_rate: null,
     tax_amount: null,
@@ -119,6 +123,8 @@ function submit() {
     notes: line.notes,
     line_order: index + 1,
     cost_center_id: line.cost_center_id,
+    supplier_id: line.supplier_id,
+    client_id: line.client_id,
     analysis_id: line.analysis_id,
     tax_rate: line.tax_rate || null,
     tax_amount: line.tax_amount || null,
@@ -240,7 +246,9 @@ function submit() {
                       <th>ضريبة % (اختياري)</th>
                       <th>قيمة الضريبة (اختياري)</th>
                       <th>ملاحظات</th>
-                      <th>مركز التكلفة</th>
+                      <th>مركز التكلفة (المشروع)</th>
+                      <th>المورد</th>
+                      <th>العميل</th>
                       <th v-if="props.canLineActions">
                         الإجراءات
                       </th>
@@ -367,6 +375,32 @@ function submit() {
                           hide-details
                           aria-label="مركز التكلفة"
                           :error-messages="form.errors[`lines.${index}.cost_center_id`]"
+                        />
+                      </td>
+                      <td style="min-inline-size: 180px;">
+                        <AppAutocomplete
+                          v-model="line.supplier_id"
+                          :items="suppliers ?? []"
+                          item-title="name"
+                          item-value="id"
+                          density="compact"
+                          clearable
+                          hide-details
+                          aria-label="المورد"
+                          :error-messages="form.errors[`lines.${index}.supplier_id`]"
+                        />
+                      </td>
+                      <td style="min-inline-size: 180px;">
+                        <AppAutocomplete
+                          v-model="line.client_id"
+                          :items="clients ?? []"
+                          item-title="name"
+                          item-value="id"
+                          density="compact"
+                          clearable
+                          hide-details
+                          aria-label="العميل"
+                          :error-messages="form.errors[`lines.${index}.client_id`]"
                         />
                       </td>
                       <td v-if="props.canLineActions">

@@ -81,6 +81,7 @@ class UpdateProjectRequest extends BaseFormRequest
             'site_address' => 'nullable|string|max:2048',
             'client_id' => 'nullable|exists:clients,id',
             'status' => 'required|in:planning,in_progress,on_hold,completed,cancelled',
+            'cancel_reason' => ['nullable', 'string', 'max:1000', \Illuminate\Validation\Rule::requiredIf(fn () => $this->input('status') === 'cancelled' && $this->route('project')?->status !== 'cancelled')],
             'start_date' => 'required|date',
             'end_date' => 'nullable|date|after_or_equal:start_date',
             'budget' => 'nullable|array',
@@ -106,7 +107,7 @@ class UpdateProjectRequest extends BaseFormRequest
     /** @return array<string, string> */
     public function messages(): array
     {
-        return ProjectForm::messages($this->user()?->tenant_id);
+        return ProjectForm::messages($this->user()?->tenant_id) + ['cancel_reason.required' => 'سبب إلغاء المشروع مطلوب'];
     }
 
     private function projectCodeUniqueRule(?int $branchId, ?int $ignoreId = null): \Illuminate\Validation\Rules\Unique

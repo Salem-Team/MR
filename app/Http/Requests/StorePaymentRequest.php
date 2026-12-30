@@ -21,7 +21,7 @@ class StorePaymentRequest extends BaseFormRequest
     {
         return [
             'is_advance' => ['sometimes', 'boolean'],
-            'account_id' => ['nullable', \App\Models\Finance\ChartOfAccount::existsActiveInFinanceContextRule()],
+            'counter_account_id' => ['nullable', \App\Models\Finance\ChartOfAccount::existsActiveInFinanceContextRule()],
             'cost_center_id' => ['nullable', \App\Models\Finance\CostCenter::existsRule()],
             'invoice_id' => ['nullable', \App\Models\Finance\Invoice::existsInFinanceContextRule()],
             'client_id' => ['nullable', \App\Models\Client::existsInFinanceContextRule()],
@@ -47,12 +47,21 @@ class StorePaymentRequest extends BaseFormRequest
     public function after(): array
     {
         return [function (\Illuminate\Validation\Validator $validator) {
+            if (! $this->boolean('is_advance') && ! $this->input('cost_center_id')
+                && in_array($this->input('status'), ['pending', 'processing', 'completed'], true)
+                && \App\Models\Finance\CostCenter::collectionNeedsChoice(
+                    $this->input('invoice_id') ? \App\Models\Finance\Invoice::find($this->input('invoice_id')) : null,
+                    (int) $this->input('client_id') ?: null,
+                )) {
+                $validator->errors()->add('cost_center_id', 'للعميل أكثر من مشروع؛ اختر المشروع (مركز التكلفة).');
+            }
+
             $invoiceClient = $this->input('invoice_id') ? \App\Models\Finance\Invoice::whereKey($this->input('invoice_id'))->value('client_id') : null;
             if ($invoiceClient && $this->input('client_id') && (int) $invoiceClient !== (int) $this->input('client_id')) {
                 $validator->errors()->add('invoice_id', 'الفاتورة المختارة تخص عميلاً آخر.');
             }
 
-            if (! $this->input('invoice_id') && $this->input('client_id') && ! $this->boolean('is_advance') && ! $this->input('account_id')
+            if (! $this->input('invoice_id') && ! $this->boolean('is_advance') && ! $this->input('counter_account_id') && $this->input('client_id')
                 && in_array($this->input('status'), ['pending', 'processing', 'completed'], true)
                 && \App\Models\Finance\Invoice::where('client_id', $this->input('client_id'))->whereIn('status', ['sent', 'partially_paid', 'overdue'])->exists()) {
                 $validator->errors()->add('invoice_id', 'على هذا العميل فواتير غير مسددة، اختر الفاتورة التي تخصها الدفعة، أو علّمها «دفعة مقدمة»، أو حدد الحساب المقابل.');

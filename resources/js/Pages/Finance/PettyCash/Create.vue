@@ -5,6 +5,7 @@ import FormFeedbackSummary from '@/components/FormFeedbackSummary.vue'
 
 const props = defineProps<{
   projects: Array<{ id: number; name: string }>
+  costCenters: Array<{ id: number; code: string; name: string }>
   employees: Array<string>
 }>()
 
@@ -20,6 +21,7 @@ const form = useForm({
   payment_method: null as string | null,
   bank_account_id: null as number | null,
   project_id: null as number | null,
+  cost_center_id: null as number | null,
   receipt_notes: '',
   receipt_file: null as File[] | null,
 })
@@ -170,6 +172,10 @@ function submit() {
                   clearable
                   :error-messages="form.errors.project_id"
                 />
+              </VCol>
+
+              <VCol cols="12" md="6">
+                <AppAutocomplete v-model="form.cost_center_id" :items="costCenters.map(c => ({ title: `${c.code} - ${c.name}`, value: c.id }))" label="مركز التكلفة (بلا مشروع)" :disabled="!!form.project_id" clearable :error-messages="form.errors.cost_center_id" />
               </VCol>
 
               <VCol cols="12" md="6">

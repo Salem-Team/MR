@@ -57,7 +57,10 @@ class ClosedPeriodBlocksSaveTest extends FinanceAuditTestCase
         $this->delete(route('finance.expenses.destroy', $expense))->assertSessionHasErrors('error');
         $this->assertNotNull($expense->fresh());
 
+        // حتى الأدمن: يعيد فتح الفترة أولاً
         $this->actingAs($this->admin);
+        $this->delete(route('finance.expenses.destroy', $expense))->assertSessionHasErrors('error');
+        $period->update(['status' => 'Open']);
         $this->delete(route('finance.expenses.destroy', $expense))->assertSessionHasNoErrors();
     }
 }

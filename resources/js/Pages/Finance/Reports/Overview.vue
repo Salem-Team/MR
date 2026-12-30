@@ -9,7 +9,7 @@ import { formatCompact, formatDay, formatMoney, formatNumber } from '@/component
 import { brandPalette } from '@/utils/brandContrast'
 
 interface Figure { value: number; previous: number }
-type Aging = Record<'current' | '31_60' | '61_90' | 'over_90', number>
+type Aging = Record<'not_due' | 'current' | '31_60' | '61_90' | 'over_90', number>
 interface Card {
   title: string
   icon: string
@@ -48,8 +48,8 @@ function setPeriod(from: string, to: string) {
 
 const RANGES = [{ value: 'month', title: 'هذا الشهر' }, { value: 'quarter', title: 'هذا الربع' }, { value: 'year', title: 'هذه السنة' }]
 
-const buckets = ['current', '31_60', '61_90', 'over_90'] as const
-const BUCKET_TITLES = ['حتى 30 يوماً', '31–60', '61–90', 'أكثر من 90']
+const buckets = ['not_due', 'current', '31_60', '61_90', 'over_90'] as const
+const BUCKET_TITLES = ['لم يحل موعده', 'حتى 30 يوماً', '31–60', '61–90', 'أكثر من 90']
 const theme = useTheme()
 const palette = computed(() => brandPalette(theme.current.value.dark))
 
@@ -57,7 +57,7 @@ const receivable = computed(() => buckets.map(b => Number(props.aging.receivable
 const receivableTotal = computed(() => receivable.value.reduce((sum, v) => sum + v, 0))
 const agingSeries = computed(() => [
   { name: 'على العملاء', data: receivable.value },
-  { name: 'للموردين', data: buckets.map(b => Number(props.aging.payable[b])) },
+  { name: 'للموردين', data: buckets.map(b => Number(props.aging.payable[b] ?? 0)) },
 ])
 const donutStyle = computed(() => {
   let acc = 0

@@ -78,6 +78,11 @@ class InventoryItem extends Model
             }
         });
         static::deleted(fn (self $item) => $drop($item, $item->name, $item->unit));
+        static::deleting(function (self $item) {
+            if ((int) $item->quantity > 0 || $item->stockMovements()->withoutGlobalScopes()->exists()) {
+                throw \Illuminate\Validation\ValidationException::withMessages(['error' => 'لا يمكن حذف الصنف «'.$item->name.'» لأن له رصيداً أو حركات مخزنية.']);
+            }
+        });
     }
 
     /**

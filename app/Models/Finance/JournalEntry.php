@@ -3,6 +3,7 @@
 namespace App\Models\Finance;
 
 use App\Models\Concerns\BelongsToTenant;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -221,11 +222,6 @@ class JournalEntry extends Model
                 'posted_by' => $userId,
                 'posted_at' => now(),
             ]);
-
-            if ($this->fiscalPeriod()->first()?->isClosed()) {
-                \App\Models\AuditLog::log(self::class, $this->id, 'posted_in_closed_period', $userId, null, ['fiscal_period_id' => $this->fiscal_period_id],
-                    "ترحيل القيد {$this->entry_number} في فترة مغلقة");
-            }
         });
 
         return true;
@@ -236,6 +232,12 @@ class JournalEntry extends Model
      */
     public function reverse(int $userId, string $reason = ''): JournalEntry
     {
+        // عكس قيد مؤرخ في فترة مغلقة يغيّر أرصدتها؛ قيد الإقفال يُعكس وفتراته مغلقة (YearCloseService::undo)
+        $period = FiscalPeriod::getPeriodForDate($this->entry_date);
+        if ($this->entry_type !== 'Closing' && $period?->isLocked()) {
+            FiscalPeriod::assertOpenFor($this->entry_date, 'error', $period);
+        }
+
         $reversingEntry = static::create([
             'entry_number' => $this->generateEntryNumber(),
             'entry_date' => now()->toDateString(),
@@ -263,6 +265,7 @@ class JournalEntry extends Model
                 'branch_id' => $line->branch_id,
                 'analysis_id' => $line->analysis_id,
                 'supplier_id' => $line->supplier_id,
+                'client_id' => $line->client_id,
             ]);
         }
 
@@ -346,5 +349,37 @@ class JournalEntry extends Model
         }
 
         return "JE-{$year}{$month}-".str_pad($newNumber, 4, '0', STR_PAD_LEFT);
+    }
+
+    /**
+     * طريقة دفع المستند الذي ولّد كل قيد (القيد العكسي يأخذ طريقة أصله).
+     *
+     * @return array<int, string> [رقم القيد => اسم الطريقة]
+     */
+    public static function paymentMethodLabels(iterable $entryIds): array
+    {
+        $tables = [
+            'payment' => 'payments', 'expense' => 'expenses', 'expense_payment' => 'expenses',
+            'liability_payment' => 'liability_payments', 'supplier_payment' => 'supplier_payments',
+            'client_file_invoice_payment' => 'client_file_invoice_payments',
+        ];
+        $fixed = ['cheque' => 'cheque', 'petty_cash' => 'cash'];
+        $labels = [
+            'cash' => 'نقدي', 'bank_transfer' => 'تحويل بنكي', 'instapay' => 'إنستاباي', 'credit_card' => 'بطاقة ائتمانية',
+            'cheque' => 'شيك', 'online' => 'دفع إلكتروني', 'custody' => 'على العهدة', 'other' => 'أخرى',
+        ];
+        $columns = ['id', 'reference_type', 'reference_id'];
+        $entries = static::whereIn('id', collect($entryIds)->unique()->values())->get($columns)->keyBy('id');
+        $originals = static::whereIn('id', $entries->where('reference_type', 'journal_entry_reversal')->pluck('reference_id'))->get($columns)->keyBy('id');
+        $sources = $entries->map(fn ($e) => $e->reference_type === 'journal_entry_reversal' ? $originals->get($e->reference_id) : $e)->filter();
+        $methods = $sources->toBase()->groupBy('reference_type')->only(array_keys($tables))->map(
+            fn ($group, $type) => DB::table($tables[$type])->whereIn('id', $group->pluck('reference_id'))->pluck('payment_method', 'id')
+        );
+
+        return $sources->map(function ($e) use ($methods, $fixed, $labels) {
+            $method = $fixed[$e->reference_type] ?? ($methods[$e->reference_type][$e->reference_id] ?? null);
+
+            return $labels[$method] ?? $method;
+        })->filter()->all();
     }
 }

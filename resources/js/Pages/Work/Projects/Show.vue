@@ -10,6 +10,7 @@ import { PROJECT_STATUS, STAGE_STATE, TASK_STATUS, isLate as isProjectLate, open
 import type { ProjectStage } from '@/components/work/projectStatus'
 import { formatMoney } from '@/components/finance/overviewFormat'
 import FormDialogShell from '@/components/FormDialogShell.vue'
+import CancelProjectDialog from '@/components/work/CancelProjectDialog.vue'
 import ProjectFormDialog from '@/components/work/ProjectFormDialog.vue'
 import ProjectChatPanel from '@/components/work/ProjectChatPanel.vue'
 import DsEmptyState from '@/components/ds/DsEmptyState.vue'
@@ -30,6 +31,7 @@ const props = defineProps<{
     id: number
     code: string
     name: string
+    cancel_warning?: string | null
     description: string | null
     government_entity?: string | null
     city?: string | null
@@ -118,9 +120,19 @@ function openEdit() {
 
 const savingStatus = ref(false)
 
+const isCancelDialogVisible = ref(false)
+
+function patchStatus(data: { status: string; cancel_reason?: string }) {
+  router.patch(`/projects/${props.project.id}/status`, data, { preserveScroll: true, preserveState: true, onStart: () => { savingStatus.value = true }, onSuccess: () => { isCancelDialogVisible.value = false }, onFinish: () => { savingStatus.value = false } })
+}
+
 function setStatus(status: string) {
-  if (status !== props.project.status)
-    router.patch(`/projects/${props.project.id}/status`, { status }, { preserveScroll: true, preserveState: true, onStart: () => { savingStatus.value = true }, onFinish: () => { savingStatus.value = false } })
+  if (status === props.project.status)
+    return
+  if (status === 'cancelled')
+    isCancelDialogVisible.value = true
+  else
+    patchStatus({ status })
 }
 
 const listUrl = sessionStorage.getItem('projects:list') || '/projects'
@@ -834,6 +846,14 @@ const facts = computed<Fact[]>(() => {
       </VCard>
     </VWindowItem>
     </VWindow>
+
+    <CancelProjectDialog
+      v-if="isCancelDialogVisible"
+      :warning="project.cancel_warning"
+      :loading="savingStatus"
+      @close="isCancelDialogVisible = false"
+      @confirm="patchStatus({ status: 'cancelled', cancel_reason: $event })"
+    />
   </div>
 </template>
 

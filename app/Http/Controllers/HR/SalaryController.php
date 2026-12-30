@@ -919,7 +919,18 @@ class SalaryController extends Controller
 
         return redirect()
             ->route('hr.salaries.show', $salary)
-            ->with('success', 'تم تحديث حالة الراتب بنجاح');
+            ->with('success', 'تم تحديث حالة الراتب بنجاح'.$this->unapprovedHoursNote([$salary]));
+    }
+
+    /** تنبيه لا يمنع الصرف: ساعات مشاريع غير معتمدة في شهر الراتب لا تدخل توزيع تكلفته. */
+    private function unapprovedHoursNote(iterable $salaries): string
+    {
+        $count = collect($salaries)->filter(fn (Salary $salary) => $salary->year && $salary->month
+            && \App\Models\Timesheet::withoutGlobalScopes()->whereNull('deleted_at')->where('user_id', $salary->user_id)
+                ->whereNotIn('status', ['approved', 'rejected'])->whereNotNull('project_id')->where('hours', '>', 0)
+                ->whereYear('date', $salary->year)->whereMonth('date', $salary->month)->exists())->count();
+
+        return $count ? " — تنبيه: {$count} موظف لديه ساعات مشاريع غير معتمدة في شهر الراتب، فلن تدخل في توزيع تكلفته على المشاريع" : '';
     }
 
     /**
@@ -1148,7 +1159,7 @@ class SalaryController extends Controller
 
             return redirect()
                 ->route('hr.salaries.index')
-                ->with('success', "تم تحديث حالة {$paidCount} راتب بنجاح");
+                ->with('success', "تم تحديث حالة {$paidCount} راتب بنجاح".$this->unapprovedHoursNote($salaries));
         } catch (\Illuminate\Validation\ValidationException $e) {
             DB::rollBack();
 

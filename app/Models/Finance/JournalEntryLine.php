@@ -22,6 +22,7 @@ class JournalEntryLine extends Model
         'branch_id',
         'analysis_id',
         'supplier_id',
+        'client_id',
         'tax_rate',
         'tax_amount',
         'is_tax_line',

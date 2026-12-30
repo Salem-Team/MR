@@ -67,6 +67,8 @@ class ReconciliationController extends Controller
      */
     public function create(Request $request): InertiaResponse
     {
+        $this->authorize('finance.reconciliations.create');
+
         $type = $request->get('type', 'Bank');
 
         // Get entities based on type
@@ -102,11 +104,14 @@ class ReconciliationController extends Controller
             'entity_type' => 'nullable|string',
             'entity_id' => 'nullable|integer',
             'account_id' => 'nullable|integer|exists:chart_of_accounts,id',
-            'system_balance' => 'required|numeric',
+            'system_balance' => 'nullable|numeric',
             'actual_balance' => 'required|numeric',
             'notes' => 'nullable|string',
         ]);
 
+        // الرصيد الدفتري للبنك المربوط من القيود لا مما يُكتب
+        $validated['system_balance'] = $this->bookBalance($validated['reconciliation_type'], $validated['entity_id'] ?? null, $validated['reconciliation_date'])
+            ?? $validated['system_balance'] ?? 0;
         $validated['difference'] = $validated['actual_balance'] - $validated['system_balance'];
         $validated['status'] = abs($validated['difference']) > 0.01 ? 'Adjustments Needed' : 'Pending';
 
@@ -191,10 +196,30 @@ class ReconciliationController extends Controller
             return back()->withErrors(['error' => 'التسوية معتمدة بالفعل']);
         }
 
+        $reconciliation->system_balance = $this->bookBalance($reconciliation->reconciliation_type, $reconciliation->entity_id, $reconciliation->reconciliation_date->toDateString())
+            ?? $reconciliation->system_balance;
+        $reconciliation->calculateDifference();
+
+        // الفرق المقبول ما تفسره الأسطر غير المطابقة في الكشف والدفاتر
+        $matching = app(BankMatchingService::class);
+        $lines = $matching->lines($reconciliation);
+        $explained = $lines->isEmpty() ? 0 : (float) $lines->whereNull('journal_entry_line_id')->sum('amount') - (float) $matching->unmatchedMovements($reconciliation)->sum('amount');
+        $unexplained = round((float) $reconciliation->difference - $explained, 2);
+        if (abs($unexplained) > 0.01) {
+            return back()->withErrors(['error' => 'لا يمكن اعتماد التسوية: فرق غير مفسر '.number_format($unexplained, 2)]);
+        }
+
         $reconciliation->markAsReconciled(auth()->user());
 
         return redirect()->route('finance.reconciliations.index')
             ->with('success', 'تم اعتماد التسوية بنجاح');
+    }
+
+    private function bookBalance(?string $type, ?int $id, string $date): ?float
+    {
+        $bank = $type === 'Bank' && $id ? BankAccount::find($id) : null;
+
+        return $bank?->followsLedger() ? $bank->bookBalance($date) : null;
     }
 
     /**

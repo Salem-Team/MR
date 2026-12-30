@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { usePermission } from '@/composables/usePermission'
 import { Head, router } from '@inertiajs/vue3'
 import { useI18n } from 'vue-i18n'
 import { formatDate, formatDateTime } from '@/utils/date'
@@ -24,6 +25,7 @@ const props = defineProps<{
 }>()
 const { t } = useI18n()
 const { showConfirm } = useDialog()
+const canReconcile = usePermission().hasPermission('finance.reconciliations.create')
 
 function formatCurrency(amount: number) {
   return new Intl.NumberFormat('ar-SA', {
@@ -91,7 +93,7 @@ function reconcile() {
             </div>
             <div class="d-flex gap-2">
               <VBtn
-                v-if="reconciliation.status === 'Pending' || reconciliation.status === 'Adjustments Needed'"
+                v-if="canReconcile && (reconciliation.status === 'Pending' || reconciliation.status === 'Adjustments Needed')"
                 color="success"
                 prepend-icon="tabler-check"
                 @click="reconcile"
@@ -205,7 +207,7 @@ function reconcile() {
             <BankStatementMatching
               v-if="statement"
               :reconciliation-id="reconciliation.id"
-              :editable="reconciliation.status !== 'Reconciled'"
+              :editable="canReconcile && reconciliation.status !== 'Reconciled'"
               :statement="statement"
               class="mb-4"
             />

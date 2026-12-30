@@ -108,7 +108,7 @@ function submit() {
               <td><AppTextField v-model="item.description" aria-label="البند" hide-details="auto" :error-messages="errors[`items.${i}.description`]" /></td>
               <td><AppTextField v-model="item.unit" aria-label="الوحدة" hide-details /></td>
               <td><AppTextField v-model="item.contract_quantity" type="number" step="any" min="0" aria-label="كمية العقد" hide-details /></td>
-              <td><AppTextField v-model="item.previous_quantity" type="number" step="any" min="0" aria-label="الكمية السابقة" hide-details /></td>
+              <td><AppTextField v-model="item.previous_quantity" :readonly="!!previous" type="number" step="any" min="0" aria-label="الكمية السابقة" hide-details /></td>
               <td><AppTextField v-model="item.quantity" type="number" step="any" aria-label="الكمية الحالية" hide-details="auto" :error-messages="errors[`items.${i}.quantity`]" /></td>
               <td><AppTextField v-model="item.unit_price" type="number" step="any" min="0" aria-label="السعر" hide-details="auto" :error-messages="errors[`items.${i}.unit_price`]" /></td>
               <td>{{ progress(item) }}</td>

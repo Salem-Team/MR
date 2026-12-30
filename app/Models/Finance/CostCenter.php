@@ -90,6 +90,16 @@ class CostCenter extends Model
         return $ids->count() === 1 ? static::idForProject($ids->first()) : null;
     }
 
+    /** تحصيل لا يُعرف مشروعه: لا الفاتورة تحدده وللعميل أكثر من مشروع. */
+    public static function collectionNeedsChoice(?Invoice $invoice, ?int $clientId): bool
+    {
+        $clientId = $invoice?->client_id ?? $clientId;
+
+        return $clientId
+            && ! app(\App\Services\Finance\JournalEntryService::class)->costCenterFor($invoice)
+            && Project::query()->where('client_id', $clientId)->limit(2)->pluck('id')->count() > 1;
+    }
+
     /** خيارات القوائم المنسدلة: النشطة، مع المختار حالياً ولو أوقف. */
     public static function options(array $include = []): Collection
     {

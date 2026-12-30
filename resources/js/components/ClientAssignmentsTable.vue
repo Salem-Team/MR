@@ -16,7 +16,7 @@ import { whatsappHref } from '@/utils/phoneLinks'
 import { suggestStageIcons } from '@/utils/stageIconSuggestions'
 import { type StageRole, roleAfterDepartment, rolesFor } from '@/utils/stageRoles'
 
-interface Step { key: string; own?: boolean; label: string; icon?: string | null; role: string; last: boolean; file_type: string | null; file_types?: string[]; merged_keys?: string[]; can_upload?: boolean; fields?: StageField[]; off?: string[]; can_fill?: boolean; role_title?: string | null; department?: string | null }
+interface Step { key: string; own?: boolean; label: string; icon?: string | null; role: string; last: boolean; file_type: string | null; file_types?: string[]; merged_keys?: string[]; can_upload?: boolean; fields?: StageField[]; off?: string[]; can_fill?: boolean; role_title?: string | null; department?: string | null; passed?: boolean }
 interface Assignment { stage: string; user: string | null; assigned_at: string | null; completed_at: string | null; sent?: boolean; returned?: boolean; values?: Record<string, any> }
 interface Doc { id: number; name: string; file_type: string | null; mime_type: string | null; download_url: string; formatted_file_size: string; version?: number | null; review_status?: 'approved' | 'revision' | null; review_note?: string | null; can_review?: boolean }
 
@@ -70,8 +70,10 @@ const rows = computed(() => {
   return steps.map((s, i) => {
     const a = lastOf(s.key)
     // مرحلة مرّ العميل من مكانها دون صف (أضيفت أو نُقلت بعده): لا تُعرض منتظرة ولا يرجع إليها زر «السابقة»
-    const skipped = !a && (openIndex >= 0 ? i < openIndex : steps.slice(i + 1).some(n => lastOf(n.key)))
-    const status = skipped ? 'skipped' : !a ? 'pending' : a.returned ? 'returned' : a.completed_at ? 'done' : 'open'
+    // سابقة لنقطة البداية: منجزة ما لم تكن الرحلة رجعت إليها أو قبلها
+    const passed = !!s.passed && (openIndex < 0 || i < openIndex) && (!a || a.returned)
+    const skipped = !a && !passed && (openIndex >= 0 ? i < openIndex : steps.slice(i + 1).some(n => lastOf(n.key)))
+    const status = passed ? 'done' : skipped ? 'skipped' : !a ? 'pending' : a.returned ? 'returned' : a.completed_at ? 'done' : 'open'
 
     return { ...s, a, status }
   })
@@ -218,7 +220,7 @@ function sendOffer(channel: 'email' | 'whatsapp') {
   chain(() => workflow('offer-sent', { channel }), finish())
 }
 const rewindOpen = ref(false)
-const rewindTarget = ref<{ key: string; label: string; a?: unknown } | null>(null)
+const rewindTarget = ref<{ key: string; label: string; a?: unknown; status?: string } | null>(null)
 const askRewind = (stage: { key: string; label: string } | null) => {
   rewindTarget.value = stage
   error.value = ''
@@ -1426,8 +1428,8 @@ watch(() => openRow.value?.key, revealOpen)
     </VDialog>
 
     <VDialog v-model="rewindOpen" content-class="journey-overlay" max-width="420">
-      <VCard :title="rewindTarget?.a ? 'رجوع إلى مرحلة سابقة' : 'فتح المرحلة'">
-        <VCardText>{{ rewindTarget?.a ? 'إرجاع' : 'نقل' }} العميل إلى مرحلة «{{ rewindTarget?.label }}»؟ المراحل التي بعدها تُنفَّذ{{ rewindTarget?.a ? ' من جديد' : '' }} بالترتيب.</VCardText>
+      <VCard :title="rewindTarget?.a || rewindTarget?.status === 'done' ? 'رجوع إلى مرحلة سابقة' : 'فتح المرحلة'">
+        <VCardText>{{ rewindTarget?.a || rewindTarget?.status === 'done' ? 'إرجاع' : 'نقل' }} العميل إلى مرحلة «{{ rewindTarget?.label }}»؟ المراحل التي بعدها تُنفَّذ{{ rewindTarget?.a || rewindTarget?.status === 'done' ? ' من جديد' : '' }} بالترتيب.</VCardText>
         <VCardText v-if="error" class="pt-0">
           <VAlert type="error" variant="tonal" density="compact">
             {{ error }}

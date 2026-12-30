@@ -130,12 +130,12 @@ class ProjectCostCenterJourneyTest extends TestCase
         $this->post(route('finance.progress-claims.submit', $claim))->assertSessionHasNoErrors();
         $this->post(route('finance.progress-claims.approve', $claim))->assertSessionHasNoErrors();
 
-        // الموارد البشرية: مرتب 600 نصف ساعاته على المشروع
+        // الموارد البشرية: 4 ساعات على المشروع من ساعات الشهر القياسية، بسعر ساعة 75
         $worker = User::factory()->create(['status' => 'active', 'tenant_id' => $this->tenant]);
         foreach ([$project->id, null] as $id) {
             Timesheet::create(['tenant_id' => $this->tenant, 'user_id' => $worker->id, 'project_id' => $id, 'date' => now()->toDateString(), 'start_time' => '08:00', 'hours' => 4, 'status' => 'approved']);
         }
-        Salary::create(['tenant_id' => $this->tenant, 'user_id' => $worker->id, 'year' => now()->year, 'month' => now()->month, 'base_salary' => 600, 'status' => 'paid', 'payment_date' => now(), 'processed_by' => $this->admin->id]);
+        Salary::create(['tenant_id' => $this->tenant, 'user_id' => $worker->id, 'year' => now()->year, 'month' => now()->month, 'base_salary' => 75 * 8 * collect(\Carbon\CarbonPeriod::create(now()->startOfMonth(), now()->endOfMonth()))->reject(fn ($d) => $d->isFriday() || $d->isSaturday())->count(), 'status' => 'paid', 'payment_date' => now(), 'processed_by' => $this->admin->id]);
 
         $expected = ['expenses' => 100, 'materials' => 40, 'supplier_invoices' => 200, 'claims' => 400, 'salaries' => 300, 'petty_cash' => 50, 'custody' => 70, 'trips' => 0, 'manual' => 0];
         $actual = array_sum($expected);

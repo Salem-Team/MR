@@ -153,18 +153,21 @@ class ProgressClaimController extends Controller
     public function update(Request $request, ProgressClaim $claim): RedirectResponse
     {
         $this->ensure($claim, 'draft', 'لا يُعدَّل إلا مستخلص مسودة');
-        $claim->update($this->validated($request, $claim->direction));
+        $claim->update($this->validated($request, $claim->direction, $claim));
 
         return redirect()->route('finance.progress-claims.show', $claim)->with('success', 'تم تحديث المستخلص');
     }
 
-    private function validated(Request $request, string $direction): array
+    private function validated(Request $request, string $direction, ?ProgressClaim $claim = null): array
     {
         $client = $direction === 'client';
+        $projectId = (int) $request->input('project_id');
+        $clientId = Project::whereKey($projectId)->value('client_id');
         $data = $request->validateForm([
             'project_id' => ['required', Rule::in(Project::when($client, fn ($q) => $q->whereNotNull('client_id'))->pluck('id'))],
             'supplier_id' => $client ? 'exclude' : ['required', Rule::in($this->subcontractors()->pluck('id'))],
-            'contract_id' => ['nullable', Rule::in(Contract::pluck('id'))],
+            'contract_id' => ['nullable', Rule::in(Contract::where(fn ($q) => $q->where('project_id', $projectId)
+                ->when($clientId, fn ($q) => $q->orWhere('client_id', $clientId)))->pluck('id'))],
             'claim_date' => 'required|date',
             'due_date' => 'nullable|date|after_or_equal:claim_date',
             'items' => 'required|array|min:1|max:500',
@@ -181,12 +184,38 @@ class ProgressClaimController extends Controller
             'other_deductions' => 'required|numeric|min:0|max:9999999999999',
             'deductions_note' => 'nullable|string|max:255',
             'notes' => 'nullable|string|max:2000',
-        ], ['items.required' => 'أضف بنداً واحداً على الأقل', 'project_id.in' => 'اختر مشروعاً له عميل']);
+        ], ['items.required' => 'أضف بنداً واحداً على الأقل', 'project_id.in' => 'اختر مشروعاً له عميل', 'contract_id.in' => 'العقد لا يخص هذا المشروع أو عميله']);
+        $data['items'] = $this->carryQuantities($data['items'], ProgressClaim::series($direction, $projectId, (int) ($data['supplier_id'] ?? 0))
+            ->when($claim, fn ($q) => $q->where('id', '<', $claim->id))->latest('id')->first());
         if ($client) {
             $data['client_id'] = Project::whereKey($data['project_id'])->value('client_id');
         }
 
         return $data;
+    }
+
+    /** الكمية السابقة من آخر مستخلص لا مما يُكتب، والتراكمي لا يتعدى كمية العقد. */
+    private function carryQuantities(array $items, ?ProgressClaim $last): array
+    {
+        // shortcut: البنود تُطابق بالبيان والوحدة؛ لو احتجنا إعادة تسمية بند يلزم معرّف ثابت للبند
+        $key = fn (array $i) => trim($i['description']).'|'.trim((string) ($i['unit'] ?? ''));
+        $done = [];
+        foreach ($last?->items ?? [] as $i) {
+            $done[$key($i)][] = round($i['previous_quantity'] + $i['quantity'], 4);
+        }
+
+        foreach ($items as &$item) {
+            if ($last) {
+                $item['previous_quantity'] = isset($done[$key($item)]) ? (array_shift($done[$key($item)]) ?? 0) : 0;
+            }
+            $total = (float) ($item['previous_quantity'] ?? 0) + (float) $item['quantity'];
+            $contract = (float) ($item['contract_quantity'] ?? 0);
+            if ($total < -0.0001 || ($contract > 0 && $total > $contract + 0.0001)) {
+                throw ValidationException::withMessages(['error' => "البند «{$item['description']}»: الإجمالي المنفذ ".round($total, 4).' خارج كمية العقد '.round($contract, 4)]);
+            }
+        }
+
+        return $items;
     }
 
     private function ensure(ProgressClaim $claim, string $status, string $message): void

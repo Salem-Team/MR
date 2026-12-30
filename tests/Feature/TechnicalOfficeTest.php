@@ -27,6 +27,9 @@ class TechnicalOfficeTest extends TestCase
         $this->seed(\Database\Seeders\RolesAndPermissionsSeeder::class);
         Cache::forget('app_permission_slugs');
         \App\Models\Warehouse::create(['tenant_id' => Tenant::query()->value('id'), 'name' => 'رئيسي', 'code' => 'W1', 'is_active' => true]);
+        $this->seed(\Database\Seeders\ChartOfAccountsSeeder::class); // الاستلام بسعر يرحّل قيد المخزون
+        \App\Models\Finance\ChartOfAccount::query()->withoutGlobalScopes()->update(["tenant_id" => Tenant::query()->value("id")]);
+        \App\Models\Finance\FiscalPeriod::create(["tenant_id" => Tenant::query()->value("id"), "period_name" => now()->format("Y-m"), "start_date" => now()->startOfMonth(), "end_date" => now()->endOfMonth(), "fiscal_year" => now()->year, "period_number" => now()->month, "status" => "Open"]);
     }
 
     private function headers(): array
@@ -373,7 +376,7 @@ class TechnicalOfficeTest extends TestCase
 
         $this->actingAs($other, 'web')->patchJson("/technical-office/supply-orders/{$o->id}", ['status' => 'cancelled'])->assertForbidden();
         $this->assertSame('requested', $o->fresh()->status);
-        $this->actingAs($this->user('admin'), 'web')->patchJson("/technical-office/supply-orders/{$o->id}", ['status' => 'received'])->assertRedirect();
+        $this->actingAs($this->user('admin'), 'web')->patchJson("/technical-office/supply-orders/{$o->id}", ['status' => 'received', 'supplier_id' => \App\Models\Supplier::create(['tenant_id' => $c->tenant_id, 'name' => 'مورد'])->id, 'unit_costs' => [ClientMaterial::where('supply_order_id', $o->id)->value('id') => 10]])->assertRedirect();
         $this->assertSame('received', $o->fresh()->status);
     }
 

@@ -191,12 +191,22 @@ class BankAccount extends Model
     }
 
     /** رصيد حساب الدليل، ومعه افتتاحي البنك إن لم يُسجَّل افتتاحي في الدليل (لا يُجمع الاثنان). */
-    private function ledgerBalance(): float
+    public function ledgerBalance(): float
     {
         $account = ChartOfAccount::withoutGlobalScopes()->find($this->account_id);
         $opening = (float) $account?->opening_balance ? 0 : (float) $this->opening_balance;
 
         return round((float) $account?->current_balance + $opening, 2);
+    }
+
+    /** الرصيد الدفتري للبنك المربوط في تاريخ معين. */
+    public function bookBalance(string $date): float
+    {
+        $after = \App\Models\Finance\JournalEntryLine::where('account_id', $this->account_id)
+            ->whereHas('journalEntry', fn ($q) => $q->where('status', 'posted')->whereDate('entry_date', '>', $date))
+            ->selectRaw('COALESCE(SUM(debit_amount - credit_amount), 0) as net')->value('net');
+
+        return round($this->ledgerBalance() - (float) $after, 2);
     }
 
     /**

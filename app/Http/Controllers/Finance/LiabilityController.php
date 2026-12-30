@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Finance;
 
 use App\Http\Controllers\Controller;
 use App\Http\Traits\ExportsTable;
+use App\Models\Finance\BankAccount;
 use App\Models\Finance\ChartOfAccount;
 use App\Models\Finance\CostCenter;
 use App\Models\Finance\Liability;
@@ -116,20 +117,34 @@ class LiabilityController extends Controller
     private function validated(Request $request): array
     {
         $ids = $this->accounts()->pluck('id');
+        // حساب الالتزام يُقفل بالسداد، فلا يكون خزينة ولا بنكاً
+        $money = BankAccount::query()->pluck('account_id')->merge($this->accounts()->where('account_type', 'assets')
+            ->where(fn ($q) => $q->where('account_code', 'like', '1100%')->orWhere('account_code', 'like', '1000%'))->pluck('id'));
+        // التزام على حساب خصوم بلا قيد إثبات يصبح رصيده مديناً عند السداد
+        $needsOffset = ! $request->boolean('already_booked') && $this->accounts()->whereKey((int) $request->input('account_id'))->value('account_type') === 'liabilities';
 
-        return $request->validateForm([
+        $data = $request->validateForm([
             'type' => ['required', Rule::in(array_keys(Liability::TYPES))],
             'party' => 'required|string|max:255',
             'description' => 'required|string|max:200',
             'amount' => 'required|numeric|gt:0|max:9999999999999',
-            'account_id' => ['required', Rule::in($ids)],
-            'offset_account_id' => ['nullable', 'different:account_id', Rule::in($ids)],
+            'account_id' => ['required', Rule::in($ids), Rule::notIn($money)],
+            'offset_account_id' => [Rule::requiredIf($needsOffset), 'nullable', 'different:account_id', Rule::in($ids)],
+            'already_booked' => 'sometimes|boolean',
             'issue_date' => 'required|date',
             'due_date' => 'required|date|after_or_equal:issue_date',
             'project_id' => ['nullable', Rule::in(Project::pluck('id'))],
             'cost_center_id' => ['nullable', 'prohibits:project_id', Rule::in(CostCenter::where('is_active', true)->pluck('id'))],
             'notes' => 'nullable|string|max:1000',
-        ], ['offset_account_id.different' => 'الحساب المقابل لازم يختلف عن حساب الالتزام', 'cost_center_id.prohibits' => 'المشروع له مركز تكلفة خاص به: اختر المشروع أو المركز، لا الاثنين']);
+        ], [
+            'account_id.not_in' => 'حساب الالتزام لا يكون خزينة ولا بنكاً',
+            'offset_account_id.required' => 'اختر الحساب المقابل لإثبات الالتزام، أو علّم أنه مسجل بالدفاتر من قبل',
+            'offset_account_id.different' => 'الحساب المقابل لازم يختلف عن حساب الالتزام',
+            'cost_center_id.prohibits' => 'المشروع له مركز تكلفة خاص به: اختر المشروع أو المركز، لا الاثنين',
+        ]);
+        unset($data['already_booked']);
+
+        return $data;
     }
 
     public function pay(Request $request, Liability $liability): RedirectResponse

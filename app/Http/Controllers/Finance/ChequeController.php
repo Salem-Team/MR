@@ -7,7 +7,9 @@ use App\Http\Traits\ExportsTable;
 use App\Models\Client;
 use App\Models\Finance\ChartOfAccount;
 use App\Models\Finance\Cheque;
+use App\Models\Finance\CostCenter;
 use App\Models\Finance\Invoice;
+use App\Models\Project;
 use App\Models\Supplier;
 use App\Services\Finance\BankAccountChoice;
 use App\Services\Finance\FinanceDocumentService;
@@ -41,6 +43,8 @@ class ChequeController extends Controller
             'suppliers' => Supplier::orderBy('name')->get(['id', 'name']),
             'accounts' => ChartOfAccount::query()->forFinanceContext()->active()->orderBy('account_code')->get(['id', 'account_code', 'account_name']),
             'banks' => BankAccountChoice::options(),
+            'projects' => Project::orderBy('name')->get(['id', 'name']),
+            'costCenters' => CostCenter::options(),
         ]);
     }
 
@@ -81,7 +85,7 @@ class ChequeController extends Controller
 
     private function row(Cheque $c): array
     {
-        return $c->only(['id', 'direction', 'number', 'bank_name', 'bank_account_id', 'amount', 'status', 'client_id', 'invoice_id', 'supplier_id', 'party_name', 'account_id', 'notes', 'party']) + [
+        return $c->only(['id', 'direction', 'number', 'bank_name', 'bank_account_id', 'amount', 'status', 'client_id', 'invoice_id', 'supplier_id', 'party_name', 'account_id', 'project_id', 'cost_center_id', 'notes', 'party']) + [
             'direction_label' => Cheque::DIRECTIONS[$c->direction], 'status_label' => Cheque::STATUSES[$c->status],
             'bank' => implode(' / ', array_filter([$c->bank_name, $c->bankAccount?->account_name])),
             'issue_date' => $c->issue_date->toDateString(), 'due_date' => $c->due_date->toDateString(), 'settled_at' => $c->settled_at?->toDateString(),
@@ -128,6 +132,8 @@ class ChequeController extends Controller
             'supplier_id' => $incoming ? 'exclude' : ['nullable', Rule::in(Supplier::pluck('id'))],
             'party_name' => [Rule::requiredIf(! $request->filled($party)), 'nullable', 'string', 'max:255'],
             'account_id' => [Rule::requiredIf(! $request->filled($party)), 'nullable', Rule::in(ChartOfAccount::query()->forFinanceContext()->active()->pluck('id'))],
+            'project_id' => ['nullable', Rule::in(Project::pluck('id'))],
+            'cost_center_id' => ['nullable', CostCenter::existsRule()],
             'notes' => 'nullable|string|max:1000',
         ], [
             'party_name.required' => 'اختر الطرف أو اكتب اسمه', 'account_id.required' => 'اختر الحساب المقابل لطرف غير مسجل',

@@ -10,6 +10,7 @@ const props = defineProps<{
   path: string
   config: { title: string; types: Record<string, string>; statuses: Record<string, string> }
   rows: any[]
+  installments: { id: number; instrument_id: number; number: string; bank_name: string; type_label: string; amount: number; currency: string; due_date: string; late: boolean }[]
   filters: Record<string, any>
   banks: any[]
   suppliers: { id: number; name: string }[]
@@ -95,6 +96,34 @@ const load = (extra: Record<string, unknown>) => router.get(props.path, { ...pro
           <tr v-if="!rows.length">
             <td colspan="11" class="text-center text-medium-emphasis">
               لا توجد بيانات
+            </td>
+          </tr>
+        </tbody>
+      </VTable>
+    </DsTableCard>
+
+    <DsTableCard v-if="installments.length" title="الأقساط المتأخرة والقادمة" class="mt-4">
+      <VTable>
+        <thead>
+          <tr><th>الاستحقاق</th><th>المستند</th><th>الجهة</th><th>النوع</th><th>المبلغ</th><th>الحالة</th></tr>
+        </thead>
+        <tbody>
+          <tr v-for="m in installments" :key="m.id">
+            <td :class="{ 'text-error': m.late }">
+              {{ m.due_date }}
+            </td>
+            <td>
+              <Link :href="`/finance/bank-instruments/${m.instrument_id}`">
+                {{ m.number }}
+              </Link>
+            </td>
+            <td>{{ m.bank_name }}</td>
+            <td>{{ m.type_label }}</td>
+            <td>{{ money(m.amount) }} {{ m.currency }}</td>
+            <td>
+              <VChip size="small" :color="m.late ? 'error' : 'info'">
+                {{ m.late ? 'متأخر' : 'قادم' }}
+              </VChip>
             </td>
           </tr>
         </tbody>

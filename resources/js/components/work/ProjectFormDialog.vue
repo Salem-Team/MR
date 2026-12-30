@@ -1,9 +1,10 @@
 <script setup lang="ts">
 import { router, useForm } from '@inertiajs/vue3'
-import { computed, watch } from 'vue'
+import { computed, ref, watch } from 'vue'
 import FormWizard from '@/components/FormWizard.vue'
 import { customInitial } from '@/utils/clientForm'
 import type { ClientForm, ClientFormField } from '@/utils/clientForm'
+import CancelProjectDialog from '@/components/work/CancelProjectDialog.vue'
 
 type SiteField = 'unit_type' | 'unit_area' | 'city' | 'site_address'
 
@@ -133,14 +134,25 @@ function updateUrl() {
   return `/projects/${project!.id}${window.location.pathname === '/projects' ? `?${query}` : ''}`
 }
 
-function submit(onError: (errors: Record<string, string>) => void) {
+// الإلغاء من الفورم يمر بنفس نافذة السبب
+const pendingCancel = ref<((errors: Record<string, string>) => void) | null>(null)
+
+function submit(onError: (errors: Record<string, string>) => void, cancelReason?: string) {
+  if (project && form.status === 'cancelled' && project.status !== 'cancelled' && !cancelReason) {
+    pendingCancel.value = onError
+
+    return
+  }
+  pendingCancel.value = null
   form
-    .transform(data => project ? { ...data, _method: 'PUT' } : data)
+    .transform(data => project ? { ...data, _method: 'PUT', cancel_reason: cancelReason } : data)
     .post(project ? updateUrl() : '/projects', { forceFormData: true, preserveScroll: true, onError })
 }
 </script>
 
 <template>
+  <CancelProjectDialog v-if="pendingCancel" @close="pendingCancel = null" @confirm="submit(pendingCancel!, $event)" />
+
   <FormWizard
     :definition="definition"
     :form="form"

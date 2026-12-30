@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import ReceiveOrderDialog from '@/components/inventory/ReceiveOrderDialog.vue'
 import MaterialPicker, { type StockOption, type WarehouseOption, findStock } from '@/components/MaterialPicker.vue'
 import { Head, router } from '@inertiajs/vue3'
 import { computed, ref, watch } from 'vue'
@@ -13,8 +14,10 @@ const { hasPermission, hasAnyPermission } = usePermission()
 const can = (a: string) => hasAnyPermission(['workflow.materials.manage', `workflow.materials.${a}`])
 
 const props = defineProps<{
+  suppliers: Array<{ id: number; name: string }>
+  canCost: boolean
   shortages: Array<{ id: number; client_id: number; client: string | null; name: string; unit: string; quantity: number; missing: number; order_number: string | null; order_status: string | null }>
-  orders: Array<{ id: number; number: string; client_id: number; client: string | null; status: string; supplier: string | null; is_delayed: boolean; can_act: boolean; can_edit: boolean; materials_count: number; requested_at: string | null; received_at: string | null; notes: string | null; materials: Array<{ id: number; name: string; unit: string; qty: number }> }>
+  orders: Array<{ id: number; number: string; client_id: number; client: string | null; status: string; supplier: string | null; is_delayed: boolean; can_act: boolean; can_edit: boolean; materials_count: number; supplier_id: number | null; requested_at: string | null; received_at: string | null; notes: string | null; materials: Array<{ id: number; name: string; unit: string; qty: number }> }>
   tab: 'shortages' | 'orders'
   clients: Array<{ id: number; name: string }>
   stockItems: StockOption[]
@@ -80,7 +83,7 @@ const orderHeaders = [
 ]
 
 const { busy, once } = useBusy()
-const setStatus = (id: number, status: 'cancelled' | 'received') =>
+const setStatus = (id: number, status: 'cancelled') =>
   once(done => router.patch(`/technical-office/supply-orders/${id}`, { status }, { ...done, preserveScroll: true }))
 
 // إضافة نقص: الحالة تُشتق من الكميات
@@ -121,8 +124,8 @@ const receiveTitle = (o: Order) => ({ direct: 'تم الاستلام', finance: 
 const receive = async (o: Order) => {
   if (receiveMode(o) === 'finance')
     router.visit('/finance/workflow-queue')
-  else if (await showConfirm({ title: 'تأكيد الاستلام', message: `استلام أمر التوريد ${o.number}؟ ستدخل خاماته المخزون.`, confirmText: 'تم الاستلام', cancelText: 'رجوع', variant: 'success' }))
-    setStatus(o.id, 'received')
+  else
+    receiving.value = o
 }
 const canCancel = (o: Order) => o.status === 'requested' && o.can_act && can('add')
 const cancel = async (o: Order) => {
@@ -131,6 +134,7 @@ const cancel = async (o: Order) => {
 }
 
 const viewing = ref<Order | null>(null)
+const receiving = ref<Order | null>(null)
 
 // تعديل الأمر: خاماته الحالية + ناقص العميل الذي بلا أمر
 const editing = ref<Order | null>(null)
@@ -154,6 +158,8 @@ const saveEdit = () => once(done => router.put(`/technical-office/supply-orders/
 
 <template>
   <Head :title="current === 'orders' ? 'أوامر التوريد' : 'النواقص'" />
+
+  <ReceiveOrderDialog v-if="receiving" :order="receiving" :suppliers="suppliers" :can-cost="canCost" :url="`/technical-office/supply-orders/${receiving.id}`" :data="{ status: 'received' }" @close="receiving = null" />
 
   <div class="premium-page-container" dir="rtl">
     <div class="page-header-wrapper">

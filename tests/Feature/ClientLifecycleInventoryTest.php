@@ -36,6 +36,8 @@ class ClientLifecycleInventoryTest extends TestCase
         $this->seed(\Database\Seeders\RolesAndPermissionsSeeder::class);
         Cache::forget('app_permission_slugs');
         $this->tenant = Tenant::query()->value('id');
+        $this->seed(\Database\Seeders\ChartOfAccountsSeeder::class); // الاستلام بسعر يرحّل قيد المخزون
+        \App\Models\Finance\ChartOfAccount::query()->withoutGlobalScopes()->update(["tenant_id" => Tenant::query()->value("id")]);
     }
 
     private function user(string $slug): User
@@ -132,7 +134,8 @@ class ClientLifecycleInventoryTest extends TestCase
         $this->actingAs($fin, 'web')->patch("/finance/supply-orders/{$order->id}/receive")->assertSessionHasErrors('status');
         $this->actingAs($fin, 'web')->patch("/finance/supply-orders/{$order->id}/order")->assertSessionHasNoErrors();
         $this->assertSame(0, StockMovement::count());
-        $this->actingAs($fin, 'web')->patch("/finance/supply-orders/{$order->id}/receive")->assertSessionHasNoErrors();
+        $form = ['supplier_id' => \App\Models\Supplier::create(['tenant_id' => $c->tenant_id, 'name' => 'مورد'])->id, 'unit_costs' => ClientMaterial::where('supply_order_id', $order->id)->pluck('id')->mapWithKeys(fn ($id) => [$id => 10])->all()];
+        $this->actingAs($fin, 'web')->patch("/finance/supply-orders/{$order->id}/receive", $form)->assertSessionHasNoErrors();
 
         // 6) المخزون بعد الاستلام: صنف جديد بالكمية، حركة واحدة، الخامة متوفرة ومحجوزة
         $new = InventoryItem::where('name', 'بلاط')->firstOrFail();

@@ -58,9 +58,9 @@ class Budget extends Model
     }
 
     /** الفعلي من بنود القيود المرحّلة خلال فترة الموازنة. المبيعات: دائن − مدين، وغيرها: مدين − دائن. */
-    public function actual(): float
+    public function actual(?int $branchId = null): float
     {
-        $net = (float) $this->actualQuery()->toBase()->selectRaw('COALESCE(SUM(l.debit_amount - l.credit_amount), 0) as net')->value('net');
+        $net = (float) $this->actualQuery($branchId)->toBase()->selectRaw('COALESCE(SUM(l.debit_amount - l.credit_amount), 0) as net')->value('net');
 
         return round($this->type === 'sales' ? -$net : $net, 2);
     }
@@ -94,9 +94,9 @@ class Budget extends Model
     }
 
     /** البنود المكوِّنة للفعلي (نفس استعلام actual فيتطابق المجموع). */
-    public function actualLines(): \Illuminate\Support\Collection
+    public function actualLines(?int $branchId = null): \Illuminate\Support\Collection
     {
-        return $this->actualQuery()
+        return $this->actualQuery($branchId)
             ->select(['journal_entries.id as entry_id', 'journal_entries.entry_number', 'journal_entries.entry_date', 'a.account_code', 'a.account_name'])
             ->selectRaw('COALESCE(l.description, journal_entries.description) as line_description')
             ->selectRaw('l.debit_amount - l.credit_amount as net')
@@ -108,7 +108,7 @@ class Budget extends Model
             ->each(fn ($row) => $row->net = round($this->type === 'sales' ? -$row->net : $row->net, 2));
     }
 
-    private function actualQuery(): \Illuminate\Database\Eloquent\Builder
+    private function actualQuery(?int $branchId = null): \Illuminate\Database\Eloquent\Builder
     {
         [$start, $end] = $this->range();
 
@@ -139,6 +139,9 @@ class Budget extends Model
         if ($this->project_id) {
             // مشروع بلا مركز تكلفة = لا فعلي (صفر)، لا كل الحسابات
             $query->where('l.cost_center_id', CostCenter::idForProject($this->project_id) ?? 0);
+        } elseif ($branchId) {
+            // موازنة المشروع فرعها من مشروعها، وغيرها يُحصر فعليها ببنود الفرع
+            $query->where('l.branch_id', $branchId);
         }
 
         return $query;

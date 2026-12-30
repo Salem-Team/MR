@@ -37,8 +37,8 @@ const { t } = useI18n()
 const form = useForm({
   cost_center_id: (props.payment as any).cost_center_id as number | null,
   invoice_id: props.payment.invoice_id,
+  counter_account_id: (props.payment as any).counter_account_id as number | null,
   is_advance: !!(props.payment as any).is_advance,
-  account_id: (props.payment as any).account_id as number | null,
   client_id: props.payment.client_id,
   client_name: props.payment.client_name,
   amount: props.payment.amount,
@@ -288,14 +288,14 @@ function submit() {
                 cols="12"
               >
                 <AppAutocomplete
-                  v-model="form.account_id"
+                  v-model="form.counter_account_id"
                   :items="accounts.map(a => ({ title: `${a.account_code} - ${a.account_name}`, value: a.id }))"
                   label="الحساب المقابل (اختياري)"
                   placeholder="الإيرادات"
                   hint="اتركه فارغاً ليُسجل إيراداً، أو اختر الحساب الذي يخصه التحصيل"
                   persistent-hint
                   clearable
-                  :error-messages="form.errors.account_id"
+                  :error-messages="form.errors.counter_account_id"
                 />
               </VCol>
 

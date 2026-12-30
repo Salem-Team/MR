@@ -45,7 +45,12 @@ class ProgressClaim extends Model
             $claim->number = $prefix.str_pad((string) ((int) substr((string) $last, strlen($prefix)) + 1), 4, '0', STR_PAD_LEFT);
         });
         // الإجماليات تُحسب هنا فقط؛ لا تُقبل من النموذج
-        static::saving(fn (self $claim) => $claim->calculate());
+        static::saving(function (self $claim): void {
+            $claim->calculate();
+            if ($claim->direction === 'subcontractor' && $claim->net < 0) {
+                throw \Illuminate\Validation\ValidationException::withMessages(['error' => 'صافي مستخلص المقاول سالب: الخصومات أكبر من قيمة الأعمال']);
+            }
+        });
     }
 
     private function calculate(): void

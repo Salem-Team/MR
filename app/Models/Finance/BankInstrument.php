@@ -27,7 +27,7 @@ class BankInstrument extends Model
             'title' => 'خطابات الضمان',
             'types' => ['bid' => 'ابتدائي', 'performance' => 'نهائي (حسن تنفيذ)', 'advance' => 'دفعة مقدمة', 'maintenance' => 'صيانة', 'other' => 'أخرى'],
             'statuses' => ['active' => 'ساري', 'released' => 'مسترد', 'called' => 'مُسيَّل', 'cancelled' => 'ملغى'],
-            'movements' => ['cover_hold' => 'حجز غطاء', 'cover_release' => 'تحرير غطاء', 'payment' => 'تسييل لصالح المستفيد', 'fee' => 'عمولة / مصروف', 'amendment' => 'تعديل أو تجديد'],
+            'movements' => ['cover_hold' => 'حجز غطاء', 'cover_release' => 'تحرير غطاء', 'payment' => 'تسييل لصالح المستفيد', 'forfeit' => 'مصادرة الغطاء', 'fee' => 'عمولة / مصروف', 'amendment' => 'تعديل أو تجديد'],
         ],
         'lc' => [
             'title' => 'الاعتمادات المستندية',
@@ -41,7 +41,7 @@ class BankInstrument extends Model
     public const FINAL = ['closed', 'released', 'called', 'settled', 'cancelled'];
 
     protected $fillable = [
-        'tenant_id', 'kind', 'type', 'number', 'bank_name', 'bank_account_id', 'beneficiary', 'supplier_id', 'project_id', 'amount', 'currency',
+        'tenant_id', 'kind', 'type', 'number', 'bank_name', 'bank_contact', 'bank_account_id', 'beneficiary', 'supplier_id', 'project_id', 'amount', 'currency',
         'exchange_rate', 'start_date', 'end_date', 'due_date', 'status', 'documents', 'notes', 'created_by',
     ];
 
@@ -69,11 +69,11 @@ class BankInstrument extends Model
     public function position(): array
     {
         $sum = fn (string $type) => (float) $this->movements->whereNotNull('posted_on')->where('type', $type)->sum('amount');
-        $used = round($this->kind === 'facility' ? $sum('drawdown') - $sum('repayment') : $sum('payment'), 2);
+        $used = round($this->kind === 'facility' ? $sum('drawdown') - $sum('repayment') : $sum('payment') + $sum('forfeit'), 2);
 
         return [
             'used' => $used, 'available' => round($this->amount - $used, 2),
-            'cover' => round($sum('cover_hold') - $sum('cover_release'), 2), 'fees' => round($sum('fee'), 2),
+            'cover' => round($sum('cover_hold') - $sum('cover_release') - $sum('forfeit'), 2), 'fees' => round($sum('fee'), 2),
         ];
     }
 }

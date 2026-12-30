@@ -54,6 +54,7 @@ const headers = [
   { title: 'الدائن', key: 'total_credit', sortable: true },
   { title: 'الحالة', key: 'status', sortable: true },
   { title: 'النوع', key: 'entry_type' },
+  { title: 'طريقة الدفع', key: 'payment_method_label' },
   { title: 'الإجراءات', key: 'actions', sortable: false },
 ]
 

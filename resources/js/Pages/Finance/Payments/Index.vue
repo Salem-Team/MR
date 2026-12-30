@@ -477,7 +477,7 @@ const filterChips = computed(() => [
                         عرض
                       </VBtn>
                       <VBtn
-                        v-if="hasPermission('finance.payments.view') || canEdit"
+                        v-if="canEdit"
                         size="small"
                         variant="tonal"
                         color="info"
@@ -487,7 +487,7 @@ const filterChips = computed(() => [
                         تعديل
                       </VBtn>
                       <VBtn
-                        v-if="hasPermission('finance.payments.view') || canEdit"
+                        v-if="canDelete"
                         size="small"
                         variant="tonal"
                         color="error"
@@ -595,10 +595,10 @@ const filterChips = computed(() => [
 
               <template #item.actions="{ item }">
                 <AppCrudActions
-                  :can="{ edit: true, delete: true }"
+                  :can="{ edit: canEdit, delete: canDelete }"
                   :show-url="`/finance/payments/${item.id}`"
-                  :edit-url="hasPermission('finance.payments.view') || canEdit ? `/finance/payments/${item.id}/edit` : undefined"
-                  :show-delete-button="hasPermission('finance.payments.view') || canEdit"
+                  :edit-url="canEdit ? `/finance/payments/${item.id}/edit` : undefined"
+                  :show-delete-button="canDelete"
                   external-confirm
                   @delete="deletePayment(item.id)"
                 />

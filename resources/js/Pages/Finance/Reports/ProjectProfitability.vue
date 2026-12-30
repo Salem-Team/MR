@@ -200,7 +200,7 @@ const ppDonutSeries = computed(() => [
 
 const ppDonutOptions = computed(() => ({
   ...getDonutChartConfig(vuetifyTheme.current.value),
-  labels: ['صافي الإيراد التشغيلي', 'مصاريف المشاريع', 'ضريبة ورسوم (على الفواتير)'],
+  labels: ['صافي الإيراد المحصل', 'مصاريف المشاريع', 'ضريبة ورسوم (على الفواتير)'],
   plotOptions: {
     pie: {
       donut: {
@@ -467,7 +467,7 @@ function rowNetRevenue(item: ProjectRow) {
                   <div class="stat-card__icon-wrap">
                     <VIcon icon="tabler-trending-up" size="22" />
                   </div>
-                  <div class="stat-card__label">صافي الإيراد</div>
+                  <div class="stat-card__label">صافي الإيراد المحصل</div>
                   <div class="stat-card__value text-primary">{{ formatCurrency(totalNetRev) }}</div>
                   <div class="stat-card__hint">قبل الضريبة</div>
                 </div>
@@ -652,7 +652,7 @@ function rowNetRevenue(item: ProjectRow) {
                             </span>
                           </div>
                           <div class="pp-mobile-metric">
-                            <span class="pp-mobile-metric__label">صافي إيراد</span>
+                            <span class="pp-mobile-metric__label">صافي محصل</span>
                             <span class="pp-money">
                               <span class="pp-money__value">{{ formatMoneyValue(rowNetRevenue(item)) }}</span>
                               <span class="pp-money__cur">ج.م</span>
@@ -696,7 +696,7 @@ function rowNetRevenue(item: ProjectRow) {
                           ضريبة
                         </th>
                         <th class="pp-col-money text-end">
-                          صافي إيراد
+                          صافي محصل
                         </th>
                         <th class="pp-col-money text-end">
                           الربحية
