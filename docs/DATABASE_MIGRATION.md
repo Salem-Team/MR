@@ -1,0 +1,34 @@
+# Moving the data to PostgreSQL
+
+State: the structure is ready and tested. **No production data has been moved.** `db:import-from-sqlite` reads SQLite and writes MySQL only, so a new import command is still needed.
+
+## Rules
+
+- Laravel's migrations own the structure until Laravel is removed. Prisma only reads it: run `npm run prisma:pull` and `npm run prisma:generate` after a new migration. Never run `prisma migrate` or `prisma db push`.
+- The MySQL server stays untouched, read-only after the switch, until the owner accepts the result.
+
+## Steps for each company database
+
+1. Take a MySQL backup and restore it to a separate server. All rehearsals use that copy.
+2. Create an empty PostgreSQL 16 database and run Laravel's migrations.
+3. Empty the rows the migrations seeded, then copy table by table in foreign key order.
+4. On the way: lowercase and trim user emails (stop if two become equal), turn `0000-00-00` dates into null, convert 0/1 to booleans.
+5. Set every sequence to the highest id.
+6. Validate, then compare Laravel's reports on both databases.
+7. Repeat for the registry database.
+
+## Validation: every line must match
+
+- Row count of each table, including deleted rows.
+- No foreign key without its parent, and no value outside a CHECK constraint.
+- Sum of every money column, per table and per year.
+- Trial balance, general ledger totals, client balances, bank balances, payroll totals per month.
+- Rows per `tenant_id`, and rows where it is empty.
+
+## Going back
+
+Until the switch: nothing to undo. After it: MySQL holds the data as of the switch, so work entered later would be lost by going back. Rehearse the switch, do it in a quiet period, and decide within hours, not days.
+
+## Demo databases for the company test
+
+`test/parity/companies.mjs` needs a registry with `acme` (active, own database where branch `MAIN` is renamed to `ACME only`), `closed` (suspended) and `ended` (end date in the past), with `PLATFORM_APEX=rootk.test` and `PLATFORM_ADMIN_DOMAIN=admin.rootk.test`.

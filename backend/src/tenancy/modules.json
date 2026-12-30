@@ -1,0 +1,157 @@
+{
+    "modules": {
+        "crm": {
+            "permissions": [
+                "leads",
+                "clients",
+                "crm",
+                "workflow"
+            ],
+            "paths": [
+                "leads",
+                "clients",
+                "crm",
+                "api/crm",
+                "api/v1/crm",
+                "api/v1/clients",
+                "reports/clients"
+            ]
+        },
+        "work": {
+            "permissions": [
+                "work"
+            ],
+            "paths": [
+                "work",
+                "projects",
+                "api/tasks",
+                "api/v1/projects",
+                "api/v1/tasks",
+                "api/v1/contracts",
+                "reports/projects"
+            ]
+        },
+        "finance": {
+            "permissions": [
+                "finance",
+                "financial_records"
+            ],
+            "paths": [
+                "finance",
+                "custodies",
+                "reports/finance",
+                "reports/custodies"
+            ]
+        },
+        "hr": {
+            "permissions": [
+                "hr",
+                "kpis"
+            ],
+            "paths": [
+                "hr",
+                "kpis",
+                "reports/hr"
+            ]
+        },
+        "inventory": {
+            "permissions": [
+                "inventory",
+                "warehouses",
+                "assets",
+                "workflow"
+            ],
+            "paths": [
+                "inventory",
+                "assets",
+                "reports/inventory"
+            ]
+        },
+        "technical_office": {
+            "permissions": [
+                "workflow"
+            ],
+            "paths": [
+                "technical-office"
+            ]
+        },
+        "calendar": {
+            "permissions": [
+                "calendar"
+            ],
+            "paths": [
+                "calendar"
+            ]
+        },
+        "tickets": {
+            "permissions": [
+                "tickets"
+            ],
+            "paths": [
+                "tickets"
+            ]
+        },
+        "qr": {
+            "permissions": [
+                "qr"
+            ],
+            "paths": [
+                "qr"
+            ]
+        },
+        "reports": {
+            "permissions": [
+                "reports"
+            ],
+            "paths": [
+                "reports"
+            ]
+        },
+        "website": {
+            "permissions": [
+                "landing",
+                "site"
+            ],
+            "paths": [
+                "landing",
+                "site",
+                "services",
+                "locations",
+                "resources",
+                "contact"
+            ]
+        },
+        "ai": {
+            "permissions": [
+                "ai_brain",
+                "settings.ai_brain"
+            ],
+            "paths": [
+                "ai-erp-brain",
+                "finance/ai-cfo"
+            ]
+        }
+    },
+    "core_permissions": [
+        "hr.employees",
+        "hr.departments",
+        "hr.designations"
+    ],
+    "core_paths": [
+        "hr/employees",
+        "hr/departments",
+        "hr/designations",
+        "hr/user-access",
+        "autonomous-system/report-frontend-error",
+        "autonomous-system/sync-client-logs"
+    ],
+    "server_paths": [
+        "autonomous-system",
+        "api/internal",
+        "api/deployment"
+    ],
+    "server_permissions": [
+        "api",
+        "transport"
+    ]
+}

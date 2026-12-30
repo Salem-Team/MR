@@ -1,0 +1,88 @@
+import { Inject, Injectable, OnApplicationShutdown } from '@nestjs/common';
+import { Prisma, PrismaClient } from '@prisma/client';
+import { context, currentUser } from '../common/context';
+import { ENV, Env } from '../config/env';
+
+/** One client per company database. */
+@Injectable()
+export class Databases implements OnApplicationShutdown {
+  private readonly clients = new Map<string, PrismaClient>();
+
+  constructor(@Inject(ENV) private readonly env: Env) {}
+
+  /** shortcut: clients stay open until shutdown, close idle ones when companies outnumber PostgreSQL connections. */
+  open(database?: string): PrismaClient {
+    const url = new URL(this.env.databaseUrl);
+    if (database) url.pathname = `/${database}`;
+    return this.client(url.toString());
+  }
+
+  registry(): PrismaClient {
+    return this.client(this.env.platform!.url);
+  }
+
+  private client(url: string): PrismaClient {
+    let client = this.clients.get(url);
+    if (!client) this.clients.set(url, (client = new PrismaClient({ datasourceUrl: url })));
+    return client;
+  }
+
+  async onApplicationShutdown() {
+    await Promise.all([...this.clients.values()].map((client) => client.$disconnect()));
+  }
+}
+
+const columns = new Map(Prisma.dmmf.datamodel.models.map((model) => [model.name, new Set(model.fields.map((field) => field.name))]));
+
+type Args = { where?: Record<string, unknown>; data?: unknown; create?: Record<string, unknown> };
+
+/**
+ * Adds the caller's tenant and "not deleted" to every operation, so a query cannot forget them.
+ * It cannot see inside `include`, `_count` or raw SQL: filter those with `owned()`.
+ */
+export function scopeArgs(model: string, operation: string, args: Args, tenantId: bigint | null): Args {
+  const has = columns.get(model)!;
+  const tenant = has.has('tenant_id') && tenantId !== null ? { tenant_id: tenantId } : {};
+  const live = has.has('deleted_at') ? { deleted_at: null } : {};
+  const scoped = { ...args };
+
+  if (operation === 'create') scoped.data = { ...(args.data as object), ...tenant };
+  else if (operation.startsWith('createMany')) scoped.data = [args.data].flat().map((row) => ({ ...(row as object), ...tenant }));
+  else scoped.where = { AND: [args.where ?? {}, live], ...pickUnique(args.where), ...tenant };
+  if (operation === 'upsert') scoped.create = { ...args.create, ...tenant };
+  return scoped;
+}
+
+/** findUnique, update and delete need the unique field at the top level of `where`. */
+const pickUnique = (where?: Record<string, unknown>) => (where && 'id' in where ? { id: where.id } : {});
+
+const scopeTo = (db: PrismaClient, tenantId: bigint | null) => db.$extends({
+  query: {
+    $allModels: {
+      $allOperations: ({ model, operation, args, query }) => query(scopeArgs(model, operation, args, tenantId)),
+    },
+  },
+});
+type ScopedClient = ReturnType<typeof scopeTo>;
+
+/** Database access for feature modules: always limited to the signed-in user's tenant. */
+@Injectable()
+export class TenantPrisma {
+  private readonly scoped = new WeakMap<object, Map<bigint | null, ScopedClient>>();
+
+  get db() {
+    const { db } = context();
+    const { tenantId } = currentUser();
+    let byTenant = this.scoped.get(db);
+    if (!byTenant) this.scoped.set(db, (byTenant = new Map<bigint | null, ScopedClient>()));
+    let client = byTenant.get(tenantId);
+    if (!client) byTenant.set(tenantId, (client = scopeTo(db, tenantId)));
+    return client;
+  }
+
+  /** For relations inside `include` and `_count`, which the scoped client cannot reach. */
+  owned() {
+    const { tenantId } = currentUser();
+    return { deleted_at: null, ...(tenantId === null ? {} : { tenant_id: tenantId }) };
+  }
+}
