@@ -105,6 +105,6 @@ test('times keep their moment on the way to the screen', () => {
   const winter = new Date('2026-12-30T10:15:00Z');
   assert.equal(iso8601('Africa/Cairo', winter), '2026-12-30T10:15:00+02:00');
   assert.equal(iso8601('Africa/Cairo', new Date('2026-07-01T10:15:00Z')), '2026-07-01T10:15:00+03:00');
-  assert.deepEqual(plainRows('Africa/Cairo', { id: 5n, at: winter }), { id: 5, at: '2026-12-30T10:15:00+02:00' });
+  assert.deepEqual(plainRows('Africa/Cairo', { id: 5n, at: winter }), { id: 5, at: '2026-12-30T08:15:00.000000Z' });
   assert.deepEqual(formatDates('Africa/Cairo', { at: '2026-12-30T10:15:00+02:00', day: '2026-12-30', text: '2026' }, true), { at: systemDateTime(winter), day: '2026-12-30', text: '2026' });
 });

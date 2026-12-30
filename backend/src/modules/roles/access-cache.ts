@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { context, web } from '../../common/context';
 
 const YEAR = 31_536_000;
@@ -13,3 +14,5 @@ export async function accessChanged(userIds?: bigint[]) {
 export const permissionListChanged = () => web().cache.forget('app_permission_slugs');
 export const designationListChanged = (tenantId: bigint | null) => web().cache.forget(`hr_designations_list_t${tenantId ?? 0}`, 'hr_designations_list');
 export const profileChanged = (id: bigint) => web().cache.forget(...['profile', 'teams', 'projects', 'connections'].map((tab) => `user_profile_${id}_${tab}`));
+/** Laravel's sign-in keeps the account row for a moment. */
+export const signInChanged = (...emails: string[]) => web().cache.forget(...emails.map((email) => `auth:login-user:${createHash('sha1').update(email.toLowerCase()).digest('hex')}`));

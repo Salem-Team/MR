@@ -278,6 +278,7 @@ model attendances {
   check_out_lat       Decimal?              @db.Decimal(10, 8)
   check_out_lng       Decimal?              @db.Decimal(11, 8)
   tenant_id           BigInt?
+  locations           Json?                 @db.Json
   attendance_requests attendance_requests[]
   tenants             tenants?              @relation(fields: [tenant_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "attendances_tenant_id_foreign")
   users               users                 @relation(fields: [user_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "attendances_user_id_foreign")
@@ -1272,6 +1273,7 @@ model credit_notes {
   updated_at                            DateTime? @db.Timestamp(0)
   deleted_at                            DateTime? @db.Timestamp(0)
   tenant_id                             BigInt?
+  exchange_rate                         Decimal   @default(1) @db.Decimal(14, 6)
   users_credit_notes_approved_byTousers users?    @relation("credit_notes_approved_byTousers", fields: [approved_by], references: [id], onUpdate: NoAction, map: "credit_notes_approved_by_foreign")
   clients                               clients?  @relation(fields: [client_id], references: [id], onUpdate: NoAction, map: "credit_notes_client_id_foreign")
   users_credit_notes_created_byTousers  users?    @relation("credit_notes_created_byTousers", fields: [created_by], references: [id], onUpdate: NoAction, map: "credit_notes_created_by_foreign")
@@ -1913,6 +1915,7 @@ model expenses {
   cost_center_id                    BigInt?
   analysis_id                       BigInt?
   supplier_id                       BigInt?
+  exchange_rate                     Decimal                @default(1) @db.Decimal(14, 6)
   chart_of_accounts                 chart_of_accounts?     @relation(fields: [account_id], references: [id], onUpdate: NoAction, map: "expenses_account_id_foreign")
   account_analyses                  account_analyses?      @relation(fields: [analysis_id], references: [id], onDelete: Restrict, onUpdate: NoAction, map: "expenses_analysis_id_foreign")
   users_expenses_approved_byTousers users?                 @relation("expenses_approved_byTousers", fields: [approved_by], references: [id], onUpdate: NoAction, map: "expenses_approved_by_foreign")
@@ -2179,6 +2182,7 @@ model invoices {
   retention_percent          Decimal               @default(0) @db.Decimal(5, 2)
   retention_amount           Decimal               @default(0) @db.Decimal(15, 2)
   seller                     Json?                 @db.Json
+  exchange_rate              Decimal               @default(1) @db.Decimal(14, 6)
   credit_notes               credit_notes[]
   custodies                  custodies[]
   invoice_attachments        invoice_attachments[]
@@ -2923,6 +2927,7 @@ model payments {
   cost_center_id     BigInt?
   is_advance         Boolean         @default(false)
   counter_account_id BigInt?
+  exchange_rate      Decimal         @default(1) @db.Decimal(14, 6)
   bank_accounts      bank_accounts?  @relation(fields: [bank_account_id], references: [id], onUpdate: NoAction, map: "payments_bank_account_id_foreign")
   clients            clients?        @relation(fields: [client_id], references: [id], onUpdate: NoAction, map: "payments_client_id_foreign")
   users              users?          @relation(fields: [created_by], references: [id], onUpdate: NoAction, map: "payments_created_by_foreign")
@@ -3097,6 +3102,7 @@ model petty_cashes {
   bank_account_id                         BigInt?
   project_id                              BigInt?
   cost_center_id                          BigInt?
+  exchange_rate                           Decimal   @default(1) @db.Decimal(14, 6)
   users_petty_cashes_approved_byTousers   users?    @relation("petty_cashes_approved_byTousers", fields: [approved_by], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "petty_cashes_approved_by_foreign")
   users_petty_cashes_created_byTousers    users     @relation("petty_cashes_created_byTousers", fields: [created_by], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "petty_cashes_created_by_foreign")
   projects                                projects? @relation(fields: [project_id], references: [id], onUpdate: NoAction, map: "petty_cashes_project_id_foreign")
@@ -5096,6 +5102,7 @@ model users {
   user_security_events                                                             user_security_events[]
   user_security_profiles                                                           user_security_profiles?
   user_sessions                                                                    user_sessions[]
+  user_work_site                                                                   user_work_site[]
   branches_users_branch_idTobranches                                               branches?                         @relation("users_branch_idTobranches", fields: [branch_id], references: [id], onUpdate: NoAction, map: "users_branch_id_foreign")
   users                                                                            users?                            @relation("usersTousers", fields: [manager_id], references: [id], onUpdate: NoAction, map: "users_manager_id_foreign")
   other_users                                                                      users[]                           @relation("usersTousers")
@@ -5207,17 +5214,18 @@ model warehouses {
 }
 
 model work_sites {
-  id         BigInt    @id @default(autoincrement())
-  tenant_id  BigInt?
-  name       String    @db.VarChar(255)
-  lat        Decimal   @db.Decimal(10, 7)
-  lng        Decimal   @db.Decimal(10, 7)
-  radius     Int       @default(100)
-  created_at DateTime? @db.Timestamp(0)
-  updated_at DateTime? @db.Timestamp(0)
-  project_id BigInt?
-  deleted_at DateTime? @db.Timestamp(0)
-  tenants    tenants?  @relation(fields: [tenant_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "work_sites_tenant_id_foreign")
+  id             BigInt           @id @default(autoincrement())
+  tenant_id      BigInt?
+  name           String           @db.VarChar(255)
+  lat            Decimal          @db.Decimal(10, 7)
+  lng            Decimal          @db.Decimal(10, 7)
+  radius         Int              @default(100)
+  created_at     DateTime?        @db.Timestamp(0)
+  updated_at     DateTime?        @db.Timestamp(0)
+  project_id     BigInt?
+  deleted_at     DateTime?        @db.Timestamp(0)
+  user_work_site user_work_site[]
+  tenants        tenants?         @relation(fields: [tenant_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "work_sites_tenant_id_foreign")
 
   @@index([project_id], map: "work_sites_project_id_index")
 }
@@ -5240,4 +5248,13 @@ model workflow_stages {
 
   @@unique([tenant_id, key], map: "workflow_stages_tenant_id_key_unique")
   @@index([client_id], map: "workflow_stages_client_id_index")
+}
+
+model user_work_site {
+  user_id      BigInt
+  work_site_id BigInt
+  users        users      @relation(fields: [user_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "user_work_site_user_id_foreign")
+  work_sites   work_sites @relation(fields: [work_site_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "user_work_site_work_site_id_foreign")
+
+  @@id([user_id, work_site_id])
 }

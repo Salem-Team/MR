@@ -13,6 +13,7 @@
     "test": "npm run build && node --test --enable-source-maps \"dist/test/**/*.test.js\"",
     "test:parity": "node --test test/parity/branches.mjs test/parity/companies.mjs",
     "test:parity:web": "node --test test/parity/web.mjs",
+    "test:parity:hr": "node --test test/parity/hr.mjs",
     "prisma:pull": "prisma db pull",
     "prisma:generate": "prisma generate"
   },

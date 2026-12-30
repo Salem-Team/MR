@@ -29,6 +29,13 @@ const SCREENS: [methods: string[], path: RegExp][] = [
   [['GET'], /^\/permissions\/(dashboard|matrix)$/],
   [['POST'], /^\/permissions\/matrix\/toggle$/],
   [['PUT', 'DELETE'], /^\/permissions\/\d{1,18}$/],
+  // Exports, the Excel import and employee documents stay in Laravel.
+  [['GET', 'POST'], /^\/(branches|hr\/departments|hr\/employees)$/],
+  [['GET'], /^\/(branches|hr\/departments|hr\/employees)\/create$/],
+  [['GET', 'PUT', 'PATCH', 'DELETE'], /^\/(branches|hr\/departments|hr\/employees)\/\d{1,18}$/],
+  [['GET'], /^\/(branches|hr\/departments|hr\/employees)\/\d{1,18}\/edit$/],
+  [['POST'], /^\/hr\/employees\/\d{1,18}\/(terminate|reactivate)$/],
+  [['GET'], /^\/hr\/employees\/\d{1,18}\/statement$/],
 ];
 
 const listed = (list: typeof MIGRATED, method: string, path: string) => list.some(([methods, pattern]) => methods.includes(method) && pattern.test(path));

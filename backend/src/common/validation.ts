@@ -12,10 +12,12 @@ const LABELS: Record<string, string> = labels;
 const ORDER = ['required', 'string', 'integer', 'boolean', 'email', 'min', 'max', 'unique', 'exists'] as const;
 type RuleName = (typeof ORDER)[number];
 
+export const labelOf = (field: string) => LABELS[field] ?? field.replaceAll('_', ' ');
+
 function rule(name: RuleName, check: (value: unknown, args: ValidationArguments) => boolean | Promise<boolean>, message: string) {
   return (target: object, property: string | symbol) => registerDecorator({
     name, target: target.constructor, propertyName: String(property),
-    validator: { validate: check, defaultMessage: (args) => message.replace(':attribute', LABELS[args?.property ?? ''] ?? (args?.property ?? '').replaceAll('_', ' ')) },
+    validator: { validate: check, defaultMessage: (args) => message.replace(':attribute', labelOf(args?.property ?? '')) },
   });
 }
 
@@ -70,7 +72,7 @@ export async function missingIds(table: 'roles' | 'permissions', field: string, 
 }
 
 /** Laravel trims every string and turns empty ones into null before validating. */
-function clean(value: unknown): unknown {
+export function clean(value: unknown): unknown {
   if (typeof value === 'string') return value.trim() === '' ? null : value.trim();
   if (Array.isArray(value)) return value.map(clean);
   if (value !== null && typeof value === 'object') return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, clean(v)]));

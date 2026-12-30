@@ -14,10 +14,10 @@ export interface Account { user: CurrentUser; active: boolean; password: string;
 export class UsersService {
   constructor(@Inject(ENV) private readonly env: Env) {}
 
-  async find(id: bigint): Promise<Account | null> {
+  async find(id: bigint, withDeleted = false): Promise<Account | null> {
     const { db, company } = context();
     const row = await db.users.findFirst({
-      where: { id, deleted_at: null },
+      where: { id, ...(withDeleted ? {} : { deleted_at: null }) },
       select: { id: true, email: true, role: true, status: true, tenant_id: true, branch_id: true, permissions: true, password: true, remember_token: true },
     });
     if (!row) return null;

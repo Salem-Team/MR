@@ -66,11 +66,16 @@ export class BranchesService {
   async remove(id: bigint) {
     await this.find(id);
     if (currentUser().branchScope !== null) throw new ApiError(403, OWN_BRANCH_ONLY);
-    const { db } = this.prisma;
-    const linked = await Promise.all([db.users.count({ where: { branch_id: id } }), db.custodies.count({ where: { branch_id: id } }), db.clients.count({ where: { branch_id: id } })]);
-    if (linked.some((count) => count > 0)) throw new ApiError(422, 'لا يمكن حذف الفرع لأنه مرتبط ببيانات أخرى.');
+    if (Object.values(await this.linked(id)).some((count) => count > 0)) throw new ApiError(422, 'لا يمكن حذف الفرع لأنه مرتبط ببيانات أخرى.');
     const now = wallClockNow(this.env.timezone);
-    await db.branches.update({ where: { id }, data: { deleted_at: now, updated_at: now } });
+    await this.prisma.db.branches.update({ where: { id }, data: { deleted_at: now, updated_at: now } });
+  }
+
+  async linked(id: bigint) {
+    const { db } = this.prisma;
+    const where = { branch_id: id };
+    const [users, custodies, clients] = await Promise.all([db.users.count({ where }), db.custodies.count({ where }), db.clients.count({ where })]);
+    return { users_count: users, custodies_count: custodies, clients_count: clients };
   }
 
   /** 404 outside the tenant; 403 for another branch of the same tenant. */
@@ -97,7 +102,7 @@ export class BranchesService {
     return new Map<bigint | null, (typeof users)[number]>(users.map((user) => [user.id, user]));
   }
 
-  private async manager(id: bigint | null) {
+  async manager(id: bigint | null) {
     return (await this.managers([id])).get(id) ?? null;
   }
 }

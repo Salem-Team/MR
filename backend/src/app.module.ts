@@ -13,8 +13,16 @@ import { LaravelValidationPipe } from './common/validation';
 import { ENV, loadEnv } from './config/env';
 import { Stores } from './laravel/stores';
 import { HealthController } from './health/health.controller';
+import { NotificationsService } from './common/notifications.service';
+import { BranchScreensController } from './modules/branches/branch-screens.controller';
 import { BranchesController } from './modules/branches/branches.controller';
 import { BranchesService } from './modules/branches/branches.service';
+import { DepartmentsController } from './modules/hr/departments.controller';
+import { EmployeeFormReader } from './modules/hr/employee-form';
+import { EmployeesController } from './modules/hr/employees.controller';
+import { EmployeesService } from './modules/hr/employees.service';
+import { PayrollService } from './modules/hr/payroll.service';
+import { StatementController } from './modules/hr/statement.controller';
 import { PermissionsController } from './modules/roles/permissions.controller';
 import { RolesController } from './modules/roles/roles.controller';
 import { RolesService } from './modules/roles/roles.service';
@@ -26,10 +34,10 @@ import { ShellService } from './web/shell';
 import { WebService } from './web/web.service';
 
 @Module({
-  controllers: [HealthController, SignInController, RolesController, PermissionsController, UserAccessController, BranchesController],
+  controllers: [HealthController, SignInController, RolesController, PermissionsController, UserAccessController, BranchesController, BranchScreensController, DepartmentsController, EmployeesController, StatementController],
   providers: [
     { provide: ENV, useFactory: loadEnv },
-    Databases, TenantPrisma, Tenancy, RateLimiter, Stores, UsersService, ActivityService, ShellService, SharedProps, WebService, SignInService, RolesService, BranchesService,
+    Databases, TenantPrisma, Tenancy, RateLimiter, Stores, UsersService, ActivityService, ShellService, SharedProps, WebService, SignInService, RolesService, BranchesService, NotificationsService, EmployeesService, EmployeeFormReader, PayrollService,
     { provide: APP_GUARD, useClass: AuthGuard },
     { provide: APP_PIPE, useClass: LaravelValidationPipe },
     { provide: APP_FILTER, useClass: ErrorFilter },

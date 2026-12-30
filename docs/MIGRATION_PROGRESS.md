@@ -20,9 +20,13 @@ VERIFIED here means: the same requests gave the same answers from Laravel and Ne
 | Forgot and reset password, confirm password, two-step setup, invites | NOT STARTED | Laravel still does this |
 | Branches API: list, create, update, delete | VERIFIED | `test/parity/branches.mjs`, 83 checks |
 | Branches API: show one | BLOCKED | Returns custody totals. Moves with custody |
-| Branches screens | NOT STARTED | |
+| Branches screens | VERIFIED | `test/parity/hr.mjs`: 9 kinds of user, then every row both systems wrote |
+| Departments screens | VERIFIED | Same test, saving from the HR settings screen included |
+| Employees screens: list, file, create, edit, delete, end and resume service | VERIFIED | Same test. Job titles, roles, shifts, work sites and notifications are compared row by row |
+| Pay preview and employee statement | VERIFIED | Same test, for monthly, daily, hourly and custom pay, and once more with absence deduction, holidays and other insurance rates on. December 2026 only: other months were not run |
+| Employee documents (upload, open, delete), Excel import, exports | NOT STARTED | Laravel still does this |
 | Inertia responses and shared page data | VERIFIED | Pages, partial reloads, redirects, error screens, old-version reload. `test/parity/web.mjs` |
-| CRM, Inventory, Finance, HR, Work, Site, other modules | NOT STARTED | |
+| CRM, Inventory, Finance, the rest of HR, Work, Site, other modules | NOT STARTED | |
 | Jobs, schedule, real time, exports | NOT STARTED | |
 | Swagger and `API_DOCUMENTATION.md` | NOT STARTED | `API_INVENTORY.md` lists the current routes |
 | Security review, load test, Docker, restore test | NOT STARTED | |
@@ -40,9 +44,26 @@ VERIFIED here means: the same requests gave the same answers from Laravel and Ne
 - "Remember me" keeps one token per account. Laravel makes a new one at every such sign-in, which ends it on the other devices. Signing out still ends it everywhere.
 - Every answer carries the protection headers. Laravel leaves them out when it refuses a request early.
 - Laravel falls back to files when Redis is down. NestJS answers with an error.
+- Employee lists, files and choices (manager, department, shift, site, cost centre, plan) show one company only. Laravel filters some of them and not others.
+- The branch and employee screens get only the columns they show. Laravel also sends the browser every column of each person: address, insurance number and more.
+- The employee edit form gets the joining date in a form it can send back. Laravel sends "2024/2/1 12:00 ص" and refuses that same text on saving.
+- Ending or resuming an employee's service follows the branch rule. Laravel lets a branch manager do it to another branch's employee.
+- An email that differs only in capital letters counts as used. Laravel compares it as written on PostgreSQL.
+- A blank filter in the address shows everything. Laravel searches for an empty value.
+- Refusing an employee's statement uses the usual "not allowed" screen. Laravel's refusal has no words.
+- Dates are accepted as year-month-day, with or without a time. Laravel also takes English phrases such as "tomorrow".
 - `/api/v1/branches/{not a number}` still goes to Laravel, which answers 500.
 
+## Laravel faults kept as they are
+
+Salaries are still made in Laravel, so the preview must show the same amount. Fix these there first, then here.
+
+- An unpaid leave that runs past the end of the month deducts one day too many (`PayrollCalculationService`, leave days). Here: `PayrollService.unpaidLeave`.
+- Saving an employee's form removes permissions that were blocked for that person (`!slug`), so they get them back. Here: `EmployeeFormReader`.
+
 ## Known limits
+
+- Browser push notices are not sent for what is done on the moved screens. The notice inside the system is.
 
 - The rate limit counts per process and apart from Laravel's.
 - API requests signed in by browser session go to Laravel even on finished routes.
@@ -70,4 +91,10 @@ The screens need two fresh copies of that database, after `test/parity/seed-web.
 
 ```bash
 cd backend && LARAVEL_URL=http://127.0.0.1:8010 LARAVEL_DB=postgresql://.../reference NEST_URL=http://127.0.0.1:3001 LIVE_URL=http://127.0.0.1:8000 NEST_DB=postgresql://.../shared WEB_PASSWORD=... npm run test:parity:web
+```
+
+The branch, department and employee screens use the same variables on two more fresh copies, which also have `test/parity/seed-hr.sql` (`psql <database> -f test/parity/seed-hr.sql`):
+
+```bash
+cd backend && ... npm run test:parity:hr
 ```

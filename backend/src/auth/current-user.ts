@@ -27,6 +27,7 @@ export class CurrentUser {
   readonly role: string;
   readonly isSuperAdmin: boolean;
   private readonly roles: Set<string>;
+  private opened: string[] = [];
 
   constructor(readonly facts: UserFacts, private readonly company: Company | null, superadminEmails: string[]) {
     this.id = facts.id;
@@ -63,8 +64,16 @@ export class CurrentUser {
     return this.role === 'technical_office' ? '/technical-office/overview' : '/dashboard';
   }
 
+  /** Extra permissions for this request only. */
+  open(slugs: string[]) { this.opened = slugs; }
+
+  get seesAllSalaries() { return this.can('hr.salaries.view_all'); }
+  get editsSalaries() { return this.seesAllSalaries && this.can('hr.salaries.edit'); }
+  seesSalaryOf = (employeeId: bigint) => employeeId === this.id || this.seesAllSalaries;
+
   can(slug: string): boolean {
     if (deniesPermission(this.company, slug)) return false;
+    if (this.opened.includes(slug)) return true;
     if (this.isSuperAdmin) return true;
     if (this.hasFullAccess && !needsExplicitGrant(slug)) return true;
     return this.facts.permissions.has(slug);

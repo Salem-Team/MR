@@ -1,4 +1,3 @@
-import { createHash } from 'node:crypto';
 import { Controller, Get, Param, Put, Res } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import type { Response } from 'express';
@@ -11,8 +10,8 @@ import { missingIds } from '../../common/validation';
 import { Screen } from '../../web/screen';
 import { NotFound } from '../../web/web-errors';
 import { WebService } from '../../web/web.service';
-import { accessChanged, profileChanged } from './access-cache';
-import { followRoles } from './job-titles';
+import { accessChanged, profileChanged, signInChanged } from './access-cache';
+import { syncRoles } from './job-titles';
 import { brief, byModule, inSubscription, RolesService } from './roles.service';
 
 type Override = { permission_id: string | number; granted?: boolean | number | string };
@@ -115,13 +114,7 @@ export class UserAccessController {
         await tx.user_permission_overrides.deleteMany({ where: { user_id: user.id } });
       }
       if (roleIds) {
-        const held = (await tx.user_role.findMany({ where: { user_id: user.id } })).map((r) => r.role_id);
-        const [given, taken] = [roleIds.filter((r) => !held.includes(r)), held.filter((r) => !roleIds.includes(r))];
-        const pivot = { assigned_at: now, assigned_by: actor.id, updated_at: now };
-        await tx.user_role.deleteMany({ where: { user_id: user.id, role_id: { in: taken } } });
-        await tx.user_role.updateMany({ where: { user_id: user.id }, data: pivot });
-        await tx.user_role.createMany({ data: given.map((roleId) => ({ user_id: user.id, role_id: roleId, ...pivot, created_at: now })) });
-        await followRoles(tx, user.id, given, taken, now);
+        await syncRoles(tx, user.id, roleIds, actor.id, now);
         await save({ role: chosen.find((r) => r.id === roleIds[0])?.slug ?? 'employee' });
       }
       if (form.permissions) await save({ permissions: form.permissions });
@@ -137,7 +130,7 @@ export class UserAccessController {
     });
     await accessChanged([user.id]);
     await profileChanged(user.id);
-    await web().cache.forget(`auth:login-user:${createHash('sha1').update(user.email.toLowerCase()).digest('hex')}`);
+    await signInChanged(user.email);
     if (form.permission_overrides) {
       await this.activity.audit({
         type: 'user', id: user.id, action: 'permission_overrides_updated',

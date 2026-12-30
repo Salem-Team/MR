@@ -17,6 +17,11 @@ import { UsersService } from './users.service';
 
 const PERMISSION = 'permission';
 export const RequirePermission = (slug: string) => SetMetadata(PERMISSION, slug);
+/** For a screen that decides by itself, because no single permission describes who may open it. */
+export const OWN_RULE = '';
+const OPENED = 'opened';
+/** The HR settings screen opens these pages, so managing the settings gives these permissions on them, and only on them. */
+export const OpenedByHrSettings = (...slugs: string[]) => SetMetadata(OPENED, slugs);
 
 /** Reads the tokens Laravel issues (Sanctum), so one login works on both. Every route needs a permission: a route without one is refused. */
 @Injectable()
@@ -71,7 +76,9 @@ export class AuthGuard implements CanActivate {
     if (access === 'guest' && account) throw new RedirectTo(account.user.homePath);
 
     const slug = this.reflector.getAllAndOverride<string | undefined>(PERMISSION, targets);
-    if (access === 'signed-in' && !slug) throw new Error(`${req.method} ${req.path} names no permission`);
+    if (access === 'signed-in' && slug === undefined) throw new Error(`${req.method} ${req.path} names no permission`);
+    const opened = this.reflector.get<string[] | undefined>(OPENED, execution.getHandler());
+    if (opened && account?.user.can('hr.settings.manage')) account.user.open(opened);
     if (slug && !account?.user.can(slug)) throw new Denied();
     return true;
   }

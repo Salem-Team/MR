@@ -15,7 +15,7 @@ const HOST_PROPS = ['appName', 'branding', 'locale', 'seo', 'footer_contact_info
 
 type Lazy = () => unknown;
 
-const plain = (value: unknown, max: number) => {
+export const plain = (value: unknown, max: number) => {
   const text = typeof value === 'string' ? value : typeof value === 'number' ? String(value) : '';
   const clean = text.replace(/<\/?[a-z!?][^>]*>/gi, '').replace(/[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]/g, '').replace(/\s+/g, ' ').trim();
   return [...clean].slice(0, max).join('');

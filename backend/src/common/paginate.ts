@@ -7,6 +7,21 @@ export function pageOf(req: Request): number {
   return typeof page === 'string' && /^[1-9]\d{0,8}$/.test(page) ? Number(page) : 1;
 }
 
+const DEFAULT_MAX = 100;
+/** Zero or less means "as many as allowed", as Laravel's Pagination helper does. */
+export function perPageOf(req: Request, fallback = 15): number {
+  const { per_page: raw } = req.query;
+  const value = typeof raw === 'string' && raw.trim() !== '' ? Math.trunc(Number(raw)) : NaN;
+  if (Number.isNaN(value)) return fallback;
+  return value <= 0 ? DEFAULT_MAX : Math.min(value, DEFAULT_MAX);
+}
+
+/** The filters present in the address, for the screen to show again. A blank one is null and filters nothing. */
+export function filtersOf<T extends string>(req: Request, names: T[]): Partial<Record<T, string | null>> {
+  const sent = names.filter((name) => name in req.query);
+  return Object.fromEntries(sent.map((name) => { const value = req.query[name]; return [name, (typeof value === 'string' && value.trim()) || null]; })) as Partial<Record<T, string | null>>;
+}
+
 const range = (from: number, to: number) => Array.from({ length: to - from + 1 }, (_, i) => from + i);
 
 /** Page numbers Laravel shows: all up to 13 pages, otherwise both ends and three on each side. */

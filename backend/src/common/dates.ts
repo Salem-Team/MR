@@ -9,6 +9,9 @@ export function wallClockNow(timezone: string, now = new Date()): Date {
   return new Date(Date.UTC(parts.year!, parts.month! - 1, parts.day, parts.hour, parts.minute, parts.second));
 }
 
+/** 2026-12-30, from a date column or a wall-clock time. */
+export const dayText = (value: Date) => value.toISOString().slice(0, 10);
+
 /** Same text as Laravel's system_datetime(): 2026/12/3 12:30 ص */
 export function systemDateTime(value: Date): string {
   const hour = value.getUTCHours();
@@ -29,10 +32,10 @@ export function iso8601(timezone: string, wall: Date): string {
   return `${wall.toISOString().slice(0, 19)}${offset < 0 ? '-' : '+'}${two(offset / 60)}:${two(offset % 60)}`;
 }
 
-/** Database rows as JSON values: ids become numbers and times get the zone's offset. */
+/** Database rows as JSON values: ids become numbers and times are in UTC, as Laravel's models send them: 2026-12-30T08:15:00.000000Z */
 export const plainRows = (timezone: string, data: unknown) => JSON.parse(JSON.stringify(data ?? null, function (this: Record<string, unknown>, key, value: unknown) {
   const raw = this[key];
-  return typeof raw === 'bigint' ? Number(raw) : raw instanceof Date ? iso8601(timezone, raw) : value;
+  return typeof raw === 'bigint' ? Number(raw) : raw instanceof Date ? new Date(raw.getTime() - offsetAt(timezone, raw) * 60_000).toISOString().replace('Z', '000Z') : value;
 })) as unknown;
 
 /** Every JSON answer shows times in the system format. Screens keep plain dates as they are, for date inputs. */
