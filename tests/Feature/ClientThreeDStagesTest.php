@@ -128,6 +128,7 @@ class ClientThreeDStagesTest extends TestCase
         $this->assertSame([2, true], [$docs[$latest->id]['version'], $docs[$latest->id]['can_review']]);
         $review($latest, 'approved')->assertSessionHasNoErrors();
         $complete('design3d')->assertSessionHasNoErrors();
+        $complete('shop_drawing')->assertSessionHasNoErrors();
         $this->assertSame('materials', $c->assignments()->whereNull('completed_at')->value('stage'));
         // العرض المالي يرجع لنفس المحاسب الذي استلم رسوم الـ3D
         $boss = $this->makeManager($this->user('accountant'), 'accounts');

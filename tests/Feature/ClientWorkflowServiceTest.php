@@ -163,6 +163,7 @@ class ClientWorkflowServiceTest extends TestCase
 
         $fails();
         ClientDocument::create(['client_id' => $c->id, 'tenant_id' => $c->tenant_id, 'name' => 'x', 'filename' => 'x', 'original_filename' => 'x', 'file_path' => 'x', 'file_size' => 1, 'mime_type' => 'image/png', 'file_type' => ClientWorkflowService::LABELS['design3d'], 'review_status' => 'approved', 'uploaded_by' => $eng->id]);
+        $this->assertSame('shop_drawing', $this->svc->complete($c, $admin)->stage);
         $this->assertSame($eng->id, $this->svc->complete($c, $admin)->user_id); // مدير المكتب الفني يوزع
 
         $fails();
@@ -182,7 +183,7 @@ class ClientWorkflowServiceTest extends TestCase
         $admin = $this->user('admin');
         $c = $this->client();
         $this->svc->start($c);
-        foreach (['data', 'booking', 'visit', 'design2d', 'meeting', 'price3d', 'design3d', 'materials', 'boq_pricing'] as $stage) {
+        foreach (['data', 'booking', 'visit', 'design2d', 'meeting', 'price3d', 'design3d', 'shop_drawing', 'materials', 'boq_pricing'] as $stage) {
             $row = $c->assignments()->whereNull('completed_at')->first();
             $this->assertSame($stage, $row->stage);
             $row->update(['completed_at' => now()]);

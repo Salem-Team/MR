@@ -855,6 +855,8 @@ Route::middleware(['auth:web', 'ensure.user.active'])->group(function () {
             ->name('workflow.reassign')->middleware('can:viewAny,App\Models\Client');
         Route::post('/{client}/workflow/rewind', [ClientController::class, 'rewindStage'])
             ->name('workflow.rewind')->middleware('can:viewAny,App\Models\Client');
+        Route::post('/{client}/workflow/end', [ClientController::class, 'endJourney'])
+            ->name('workflow.end')->middleware('can:viewAny,App\Models\Client');
         Route::post('/{client}/workflow/entry', [ClientController::class, 'enterJourney'])
             ->name('workflow.entry')->middleware('can:viewAny,App\Models\Client');
         Route::post('/{client}/workflow/start', [ClientController::class, 'startJourney'])

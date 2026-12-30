@@ -3,9 +3,11 @@
 namespace Tests\Feature;
 
 use App\Models\Client;
+use App\Models\ClientDocument;
 use App\Models\Role;
 use App\Models\Tenant;
 use App\Models\User;
+use App\Models\WorkflowStage;
 use App\Services\ClientWorkflowService;
 use Database\Seeders\RolesAndPermissionsSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -32,6 +34,48 @@ class ClientJourneyEntryTest extends TestCase
         $user->clearPermissionSlugsCache();
 
         return $user;
+    }
+
+    #[Test]
+    public function end_button_closes_journey_at_open_stage_only_with_permission(): void
+    {
+        $admin = $this->user('admin');
+        $this->actingAs($admin);
+        $client = Client::create(['tenant_id' => $admin->tenant_id, 'name' => 'عميل', 'phone' => '01000000008']);
+        $service = app(ClientWorkflowService::class);
+        $service->enter($client, '2d', null, $admin);
+        $url = route('clients.workflow.end', $client);
+
+        $this->actingAs($this->user('moderator'))->post($url, ['stage' => 'meeting'])->assertForbidden();
+        $this->actingAs($admin)->post($url, ['stage' => 'design2d'])->assertSessionHasErrors('stage');
+        $this->post($url, ['stage' => 'meeting', 'reason' => 'اكتفى بالتصميم'])->assertSessionHasNoErrors();
+
+        $this->assertSame('done', ClientWorkflowService::currentStage($client->assignments()->get()));
+        $this->assertDatabaseHas('client_activities', ['client_id' => $client->id, 'action' => 'workflow_closed']);
+        $service->rewind($client, 'design2d', $admin);
+        $this->assertSame('design2d', $client->assignments()->whereNull('completed_at')->value('stage'));
+    }
+
+    #[Test]
+    public function journey_can_end_after_2d_by_removing_the_rest_for_this_client(): void
+    {
+        $admin = $this->user('admin');
+        $this->actingAs($admin);
+        $client = Client::create(['tenant_id' => $admin->tenant_id, 'name' => 'عميل', 'phone' => '01000000009']);
+        $service = app(ClientWorkflowService::class);
+        $service->enter($client, '2d', null, $admin);
+        $service->rewind($client, 'design2d', $admin);
+        WorkflowStage::materialize($admin->tenant_id);
+        ClientDocument::create(['tenant_id' => $admin->tenant_id, 'client_id' => $client->id, 'name' => 'x', 'filename' => 'x', 'original_filename' => 'x', 'file_path' => 'x', 'file_size' => 1, 'mime_type' => 'image/png', 'file_type' => '2d', 'uploaded_by' => $admin->id, 'version' => 1, 'review_status' => 'approved']);
+
+        $order = array_keys(WorkflowStage::forClient($client));
+        $this->assertSame('shop_drawing', $order[array_search('design3d', $order, true) + 1]);
+        foreach (array_slice($order, array_search('design2d', $order, true) + 1) as $key) {
+            $this->delete(route('clients.workflow.stages.destroy', [$client, $key]))->assertSessionHasNoErrors();
+        }
+
+        $service->complete($client->fresh(), $admin, 'design2d');
+        $this->assertSame('done', ClientWorkflowService::currentStage($client->assignments()->get()));
     }
 
     #[Test]

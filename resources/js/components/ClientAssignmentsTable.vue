@@ -28,6 +28,7 @@ const props = defineProps<{
   assignments: Assignment[]
   visibleStages: string[]
   canWorkflow: boolean
+  canEnd?: boolean
   stagePermissions?: Record<string, string[]>
   canStartJourney: boolean
   canSetEntry?: boolean
@@ -92,7 +93,7 @@ const statusMeta: Record<string, { text: string; color: string; icon: string }> 
   skipped: { text: 'لم تمر بها', color: 'secondary', icon: 'tabler-player-skip-forward' },
   returned: { text: 'اترجّعت', color: 'error', icon: 'tabler-arrow-back-up' },
 }
-const stageIcons: Record<string, string> = { data: 'tabler-id', booking: 'tabler-calendar-event', visit: 'tabler-helmet', design2d: 'tabler-ruler-2', meeting: 'tabler-users', price3d: 'tabler-stack-2', design3d: 'tabler-cube', materials: 'tabler-calculator', boq_pricing: 'tabler-cash', offer: 'tabler-file-text' }
+const stageIcons: Record<string, string> = { data: 'tabler-id', booking: 'tabler-calendar-event', visit: 'tabler-helmet', design2d: 'tabler-ruler-2', meeting: 'tabler-users', price3d: 'tabler-stack-2', design3d: 'tabler-cube', shop_drawing: 'tabler-ruler-measure', materials: 'tabler-calculator', boq_pricing: 'tabler-cash', offer: 'tabler-file-text' }
 const iconOf = (key: string, icon?: string | null) => icon || stageIcons[key] || 'tabler-flag'
 const iconChoices = [...new Set([...Object.values(stageIcons), 'tabler-flag', 'tabler-user', 'tabler-phone', 'tabler-message', 'tabler-brand-whatsapp', 'tabler-mail', 'tabler-map-pin', 'tabler-home', 'tabler-building', 'tabler-eye', 'tabler-camera', 'tabler-pencil', 'tabler-palette', 'tabler-ruler-measure', 'tabler-armchair', 'tabler-sofa', 'tabler-lamp', 'tabler-paint', 'tabler-hammer', 'tabler-tools', 'tabler-truck', 'tabler-package', 'tabler-shopping-cart', 'tabler-cash', 'tabler-receipt', 'tabler-file-invoice', 'tabler-clipboard-check', 'tabler-signature', 'tabler-heart-handshake', 'tabler-rosette-discount-check', 'tabler-key', 'tabler-star'])]
 
@@ -219,6 +220,14 @@ function sendOffer(channel: 'email' | 'whatsapp') {
   sendOpen.value = false
   chain(() => workflow('offer-sent', { channel }), finish())
 }
+const endOpen = ref(false)
+const endReason = ref('')
+function askEnd() {
+  endReason.value = ''
+  error.value = ''
+  endOpen.value = true
+}
+const endJourney = () => post('end', { stage: openRow.value?.key, reason: endReason.value.trim() || null }, () => { endOpen.value = false; picked.value = null })
 const rewindOpen = ref(false)
 const rewindTarget = ref<{ key: string; label: string; a?: unknown; status?: string } | null>(null)
 const askRewind = (stage: { key: string; label: string } | null) => {
@@ -530,7 +539,7 @@ const showAction = computed(() => {
   return canComplete.value || !!actions.value.main || !!actions.value.save
     || (key === 'materials' && props.canWorkflow)
     || (!!openRow.value?.can_fill && !!openRow.value.fields?.length)
-    || (['visit', 'design2d', 'design3d'].includes(key) && (!!openRow.value?.can_upload || !!designDoc.value?.can_review))
+    || (['visit', 'design2d', 'design3d', 'shop_drawing'].includes(key) && (!!openRow.value?.can_upload || !!designDoc.value?.can_review))
 })
 
 // سجل الرحلة من صفوف المراحل (بلا مبالغ)، الأحدث أولاً
@@ -769,7 +778,7 @@ watch(() => openRow.value?.key, revealOpen)
               </VChip>
             </div>
 
-            <VAlert v-if="error && !reassignOpen && !rewindOpen && !stageDialog && !notesFor && !locationOpen" ref="errorAlert" type="error" variant="tonal" density="compact" role="alert">
+            <VAlert v-if="error && !reassignOpen && !rewindOpen && !endOpen && !stageDialog && !notesFor && !locationOpen" ref="errorAlert" type="error" variant="tonal" density="compact" role="alert">
               {{ error }}
             </VAlert>
 
@@ -893,7 +902,7 @@ watch(() => openRow.value?.key, revealOpen)
                 </div>
               </template>
 
-              <div v-if="openRow.can_upload && ['visit', 'design2d', 'design3d'].includes(openRow.key)" class="d-flex flex-wrap align-center gap-2">
+              <div v-if="openRow.can_upload && ['visit', 'design2d', 'design3d', 'shop_drawing'].includes(openRow.key)" class="d-flex flex-wrap align-center gap-2">
                 <VBtnToggle v-if="openRow.key === 'visit'" v-model="visitType" mandatory density="compact">
                   <VBtn v-for="type in visitTypes" :key="type" :value="type">
                     {{ type }}
@@ -911,7 +920,7 @@ watch(() => openRow.value?.key, revealOpen)
                 </div>
               </div>
 
-              <div v-if="actions.main || actions.save || designDoc?.can_review" class="d-flex flex-wrap gap-2">
+              <div v-if="actions.main || actions.save || designDoc?.can_review || canEnd" class="d-flex flex-wrap gap-2">
                 <VBtn v-if="actions.main" color="primary" size="large" class="flex-grow-1" prepend-icon="tabler-check" :loading="busy" :disabled="actions.main.disabled" @click="runMain">
                   {{ actions.main.label }}
                 </VBtn>
@@ -920,6 +929,9 @@ watch(() => openRow.value?.key, revealOpen)
                 </VBtn>
                 <VBtn v-if="designDoc?.can_review" variant="outlined" color="warning" size="large" :aria-expanded="revisionOpen" @click="revisionOpen = !revisionOpen">
                   طلب تعديل
+                </VBtn>
+                <VBtn v-if="canEnd" variant="outlined" color="error" size="large" prepend-icon="tabler-player-stop" :disabled="busy" @click="askEnd">
+                  إنهاء العميل عند هذه المرحلة
                 </VBtn>
               </div>
               <div v-if="actions.main?.moves && nextStage" class="text-body-2 mt-2">
@@ -1064,12 +1076,15 @@ watch(() => openRow.value?.key, revealOpen)
               </VAlert>
             </div>
 
-            <div v-if="openRow && current.key === openRow.key && ((canWorkflow && prevStage && stageCan(current.key, 'rewind')) || isAdmin || !!assignCandidates || !!stagePermissions?.[current.key]?.includes('reassign'))" class="section d-flex flex-wrap gap-2">
+            <div v-if="openRow && current.key === openRow.key && ((canWorkflow && prevStage && stageCan(current.key, 'rewind')) || isAdmin || !!assignCandidates || !!stagePermissions?.[current.key]?.includes('reassign') || (canEnd && !showAction))" class="section d-flex flex-wrap gap-2">
               <VBtn v-if="canWorkflow && prevStage && stageCan(current.key, 'rewind')" variant="outlined" color="primary" class="flex-grow-1 flex-sm-grow-0" prepend-icon="tabler-arrow-back-up" @click="askRewind(prevStage)">
                 رجوع للمرحلة السابقة
               </VBtn>
               <VBtn v-if="isAdmin || !!assignCandidates || !!stagePermissions?.[current.key]?.includes('reassign')" variant="outlined" color="primary" class="flex-grow-1 flex-sm-grow-0" prepend-icon="tabler-user-edit" @click="openReassign">
                 تغيير المسؤول
+              </VBtn>
+              <VBtn v-if="canEnd && !showAction" variant="outlined" color="error" class="flex-grow-1 flex-sm-grow-0" prepend-icon="tabler-player-stop" @click="askEnd">
+                إنهاء العميل عند هذه المرحلة
               </VBtn>
             </div>
           </VCardText>
@@ -1421,6 +1436,29 @@ watch(() => openRow.value?.key, revealOpen)
         <VCardActions>
           <VSpacer />
           <VBtn variant="text" @click="sendOpen = false">
+            إلغاء
+          </VBtn>
+        </VCardActions>
+      </VCard>
+    </VDialog>
+
+    <VDialog v-model="endOpen" content-class="journey-overlay" max-width="420">
+      <VCard title="إنهاء العميل عند هذه المرحلة">
+        <VCardText>إنهاء رحلة العميل عند مرحلة «{{ openRow?.label }}»؟ المراحل التي بعدها لن تُنفَّذ.</VCardText>
+        <VCardText class="pt-0">
+          <VTextarea v-model="endReason" label="السبب (اختياري)" rows="2" auto-grow maxlength="500" hide-details />
+        </VCardText>
+        <VCardText v-if="error" class="pt-0">
+          <VAlert type="error" variant="tonal" density="compact">
+            {{ error }}
+          </VAlert>
+        </VCardText>
+        <VCardActions>
+          <VBtn color="error" variant="elevated" :loading="busy" @click="endJourney">
+            تأكيد الإنهاء
+          </VBtn>
+          <VSpacer />
+          <VBtn variant="text" @click="endOpen = false">
             إلغاء
           </VBtn>
         </VCardActions>

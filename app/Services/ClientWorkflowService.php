@@ -27,9 +27,9 @@ use Illuminate\Validation\ValidationException;
 /** كل قواعد انتقال رحلة العميل والتعيين التلقائي؛ المتحكمات تناديها فقط. */
 class ClientWorkflowService
 {
-    public const STAGES = ['data' => 'moderator', 'booking' => 'sales', 'visit' => 'site_engineer', 'design2d' => 'designer_2d', 'meeting' => 'owner_secretary', 'price3d' => 'accountant', 'design3d' => 'designer_3d', 'materials' => 'technical_office', 'boq_pricing' => 'accountant', 'offer' => 'accountant'];
+    public const STAGES = ['data' => 'moderator', 'booking' => 'sales', 'visit' => 'site_engineer', 'design2d' => 'designer_2d', 'meeting' => 'owner_secretary', 'price3d' => 'accountant', 'design3d' => 'designer_3d', 'shop_drawing' => 'technical_office', 'materials' => 'technical_office', 'boq_pricing' => 'accountant', 'offer' => 'accountant'];
 
-    public const LABELS = ['data' => 'بيانات', 'booking' => 'اتفاق على معاينة', 'visit' => 'معاينة', 'design2d' => 'تصميم 2D', 'meeting' => 'اجتماع المالك', 'price3d' => 'عرض سعر 3D', 'design3d' => 'تصميم 3D', 'materials' => 'حصر الكمية', 'boq_pricing' => 'التسعير', 'offer' => 'العرض'];
+    public const LABELS = ['data' => 'بيانات', 'booking' => 'اتفاق على معاينة', 'visit' => 'معاينة', 'design2d' => 'تصميم 2D', 'meeting' => 'اجتماع المالك', 'price3d' => 'عرض سعر 3D', 'design3d' => 'تصميم 3D', 'shop_drawing' => 'شوب دروينج', 'materials' => 'حصر الكمية', 'boq_pricing' => 'التسعير', 'offer' => 'العرض'];
 
     /** مراحل أرقام تُحجب كلها عن الأدوار العمياء مالياً. */
     public const HIDDEN_FROM_BLIND = ['boq_pricing', 'offer'];
@@ -66,7 +66,7 @@ class ClientWorkflowService
     }
 
     /** أقسام المراحل الأساسية؛ المضافة قسمها من إعدادات المرحلة. */
-    public const STAGE_DEPARTMENTS = ['visit' => 'technical_office', 'design2d' => 'technical_office', 'design3d' => 'technical_office', 'materials' => 'technical_office', 'price3d' => 'accounts', 'boq_pricing' => 'accounts', 'offer' => 'accounts'];
+    public const STAGE_DEPARTMENTS = ['visit' => 'technical_office', 'design2d' => 'technical_office', 'design3d' => 'technical_office', 'shop_drawing' => 'technical_office', 'materials' => 'technical_office', 'price3d' => 'accounts', 'boq_pricing' => 'accounts', 'offer' => 'accounts'];
 
     /** المراحل التي يراها المستخدم؛ مرحلتا التسعير والعرض ماليتان فتُحجبان عن الأدوار العمياء مالياً. */
     public function visibleStages(User $u, ?int $tenantId = null): array
@@ -489,6 +489,21 @@ class ClientWorkflowService
                 }
             }
             $open->update(['meta' => [...($open->meta ?? []), 'finished' => true]]);
+        });
+    }
+
+    /** العميل لا يكمل: تُقفل الرحلة عند مرحلتها المفتوحة بلا شروط إنهائها؛ الرجوع لأي مرحلة يعيد فتحها. */
+    public function end(Client $c, User $by, string $stage, ?string $reason = null): void
+    {
+        DB::transaction(function () use ($c, $by, $stage, $reason) {
+            $this->lockClient($c);
+            $open = $this->lockOpen($c);
+            if ($open?->stage !== $stage) {
+                throw ValidationException::withMessages(['stage' => 'هذه المرحلة ليست مفتوحة الآن، حدّث الصفحة']);
+            }
+            $open->update(['completed_at' => now(), 'meta' => [...($open->meta ?? []), 'finished' => true, 'returned' => false]]);
+            $this->log($c, $by, 'أنهى رحلة العميل عند مرحلة «'.self::logLabel($c->tenant_id, $stage).'»'.($reason ? ': '.$reason : ''), 'workflow_closed');
+            $this->followUpAfterOffer($c);
         });
     }
 
