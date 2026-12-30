@@ -26,6 +26,21 @@ class Department extends Model
         'is_active' => 'boolean',
     ];
 
+    protected static function booted(): void
+    {
+        // الكود اختياري: لو فاضي يتولد (العمود فريد على الجدول كله، فيشمل المحذوف وباقي الشركات)
+        static::creating(function (Department $department) {
+            if (filled($department->code)) {
+                return;
+            }
+            $n = (int) static::withoutGlobalScopes()->max('id');
+            do {
+                $code = 'DEP-'.str_pad((string) ++$n, 3, '0', STR_PAD_LEFT);
+            } while (static::withoutGlobalScopes()->where('code', $code)->exists());
+            $department->code = $code;
+        });
+    }
+
     public function users(): HasMany
     {
         return $this->hasMany(User::class);

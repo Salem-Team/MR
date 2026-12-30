@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, ref } from 'vue'
 import { Head, Link, router, usePage } from '@inertiajs/vue3'
 import AppPageHeader from '@/components/AppPageHeader.vue'
 import HrSettingsCrud, { type CrudField } from '@/components/HrSettingsCrud.vue'
@@ -31,7 +31,7 @@ const tabs: Record<string, { title: string; icon: string; section?: string }> = 
   recruitment: { title: 'التوظيف', icon: 'tabler-user-search' },
 }
 
-const select = (category: unknown) => {
+function select(category: unknown) {
   if (category !== props.category)
     router.get('/hr/settings', { category: category as string }, { preserveScroll: true })
 }
@@ -44,6 +44,24 @@ const groups = computed(() => {
   return section && fields.length ? [{ title: section, fields }] : []
 })
 
+// حاجة واحدة في الصفحة: القسم المختار من قائمة أعلى التبويب
+const sections = computed(() => {
+  const a = props.access
+
+  const all: Record<string, [string, string, unknown][]> = {
+    organization: [['departments', 'الأقسام', a.departments.view], ['designations', 'المسميات الوظيفية', a.designations.view], ['awardTypes', 'أنواع التقدير', a.awardTypes.view]],
+    leaves: [['leaveTypes', 'أنواع الإجازات', a.system.view], ['values', 'إعدادات الإجازات', groups.value.length]],
+    attendance: [['shifts', 'الورديات', a.shifts.view], ['workSites', 'مواقع العمل', props.data.workSites], ['values', 'أيام العمل والحضور', groups.value.length]],
+    salaries: [['schemas', 'هياكل الرواتب', a.payroll.view], ['values', 'إعدادات الرواتب', groups.value.length]],
+    insurance: [['plans', 'خطط التأمين الطبي', a.system.view], ['values', 'التأمينات الاجتماعية', groups.value.length]],
+  }
+
+  return (all[props.category] ?? []).filter(s => s[2]).map(([value, title]) => ({ value, title }))
+})
+
+const picked = ref('')
+const section = computed(() => sections.value.some(s => s.value === picked.value) ? picked.value : sections.value[0]?.value)
+
 const page = usePage()
 const flash = computed(() => page.props.flash as { success?: string; error?: string } | undefined)
 const { hasPermission } = usePermission()
@@ -54,7 +72,7 @@ const active: CrudField = { key: 'is_active', label: 'مفعل', type: 'switch' 
 
 const departmentFields: CrudField[] = [
   { key: 'name', label: 'اسم القسم' },
-  { key: 'code', label: 'الكود' },
+  { key: 'code', label: 'الكود (تلقائي لو سبته فاضي)' },
   { key: 'color', label: 'اللون', type: 'color', default: '#808080' },
   { key: 'description', label: 'الوصف', type: 'textarea' },
   active,
@@ -106,7 +124,7 @@ const shiftFields: CrudField[] = [
 ]
 
 // المدة تُحسب هنا لأن الخادم عند التعديل يحسبها من المواعيد القديمة
-const minutes = (from: string, to: string) => {
+function minutes(from: string, to: string) {
   if (!from || !to)
     return null
   const value = (time: string) => Number(time.slice(0, 2)) * 60 + Number(time.slice(3, 5))
@@ -114,11 +132,13 @@ const minutes = (from: string, to: string) => {
   return (value(to) - value(from) + 1440) % 1440
 }
 
-const shiftPayload = (data: Record<string, any>) => ({
-  ...data,
-  duration_minutes: minutes(data.start_time, data.end_time),
-  break_duration_minutes: minutes(data.break_start_time, data.break_end_time),
-})
+function shiftPayload(data: Record<string, any>) {
+  return {
+    ...data,
+    duration_minutes: minutes(data.start_time, data.end_time),
+    break_duration_minutes: minutes(data.break_start_time, data.break_end_time),
+  }
+}
 </script>
 
 <template>
@@ -175,8 +195,19 @@ const shiftPayload = (data: Record<string, any>) => ({
       {{ flash?.error || flash?.success }}
     </VAlert>
 
+    <VSelect
+      v-if="sections.length > 1"
+      :model-value="section"
+      :items="sections"
+      label="اعرض"
+      hide-details
+      class="mb-4"
+      style="max-inline-size: 320px;"
+      @update:model-value="(value: string) => picked = value"
+    />
+
     <ModuleSettingsFields
-      v-if="groups.length"
+      v-if="section === 'values' && groups.length"
       :key="category"
       class="mb-4"
       :groups="groups"
@@ -187,7 +218,7 @@ const shiftPayload = (data: Record<string, any>) => ({
 
     <template v-if="category === 'organization'">
       <HrSettingsCrud
-        v-if="access.departments.view"
+        v-if="section === 'departments'"
         title="الأقسام"
         url="/hr/departments"
         :rows="data.departments"
@@ -196,7 +227,7 @@ const shiftPayload = (data: Record<string, any>) => ({
         :can="access.departments"
       />
       <HrSettingsCrud
-        v-if="access.designations.view"
+        v-if="section === 'designations'"
         title="المسميات الوظيفية"
         url="/hr/designations"
         :rows="data.designations"
@@ -205,7 +236,7 @@ const shiftPayload = (data: Record<string, any>) => ({
         :can="access.designations"
       />
       <AwardTypes
-        v-if="access.awardTypes.view"
+        v-if="section === 'awardTypes'"
         embedded
         :award-types="data.awardTypes"
         :can="access.awardTypes"
@@ -213,7 +244,7 @@ const shiftPayload = (data: Record<string, any>) => ({
     </template>
 
     <LeaveTypes
-      v-else-if="category === 'leaves' && access.system.view"
+      v-else-if="section === 'leaveTypes'"
       embedded
       :types="data.leaveTypes"
       :can-edit="access.system.edit"
@@ -221,7 +252,7 @@ const shiftPayload = (data: Record<string, any>) => ({
 
     <template v-else-if="category === 'attendance'">
       <HrSettingsCrud
-        v-if="access.shifts.view"
+        v-if="section === 'shifts'"
         title="الورديات"
         url="/hr/shifts"
         :rows="data.shifts"
@@ -231,20 +262,20 @@ const shiftPayload = (data: Record<string, any>) => ({
         :payload="shiftPayload"
       />
       <WorkSites
-        v-if="data.workSites"
+        v-if="section === 'workSites'"
         embedded
-        v-bind="(data.workSites as any)"
+        v-bind="data.workSites as any"
       />
     </template>
 
     <PayrollSchema
-      v-else-if="category === 'salaries' && access.payroll.view"
+      v-else-if="section === 'schemas'"
       embedded
       :schemas="data.schemas"
     />
 
     <InsurancePlans
-      v-else-if="category === 'insurance' && access.system.view"
+      v-else-if="section === 'plans'"
       embedded
       :plans="data.plans"
       :can-edit="access.system.edit"
@@ -253,7 +284,7 @@ const shiftPayload = (data: Record<string, any>) => ({
     <Openings
       v-else-if="category === 'recruitment'"
       embedded
-      v-bind="(data.openings as any)"
+      v-bind="data.openings as any"
       :can="access.recruitment"
     />
   </div>
