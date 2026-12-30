@@ -283,7 +283,7 @@ const approvableIds = computed<number[]>(() => can('hr.attendance.edit')
 
           <VDivider />
 
-          <BulkApproveBar v-model="selected" :ids="approvableIds" url="/hr/attendance/correction-requests/bulk-approve" />
+          <BulkApproveBar v-model="selected" reason-required :ids="approvableIds" url="/hr/attendance/correction-requests/bulk-approve" />
           <div
             v-if="showMobileCards"
             class="correction-req-mobile-wrap pa-3"

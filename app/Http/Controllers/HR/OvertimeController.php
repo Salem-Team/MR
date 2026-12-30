@@ -198,4 +198,16 @@ class OvertimeController extends Controller
             return $this->approve($row, $payroll);
         });
     }
+
+    public function bulkReject(Request $request, PayrollCalculationService $payroll): \Illuminate\Http\RedirectResponse
+    {
+        return $this->bulkApproveEach($request, OvertimeRequest::class, function (OvertimeRequest $row) use ($request, $payroll) {
+            if ($row->canManagerAct(Auth::user())) {
+                return $this->managerReject($request, $row, $payroll);
+            }
+            $this->authorize('hr.overtime.approve');
+
+            return $this->reject($request, $row, $payroll);
+        }, done_label: 'تم رفض');
+    }
 }

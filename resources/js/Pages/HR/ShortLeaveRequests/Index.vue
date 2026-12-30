@@ -385,7 +385,7 @@ const approvableIds = computed<number[]>(() => props.canApprove
           </div>
         </div>
 
-        <BulkApproveBar v-model="selected" :ids="approvableIds" url="/hr/short-leave-requests/bulk-approve" />
+        <BulkApproveBar v-model="selected" reason-required :ids="approvableIds" url="/hr/short-leave-requests/bulk-approve" />
         <div
           v-if="showMobileCards"
           class="px-4 px-sm-6 pb-6"

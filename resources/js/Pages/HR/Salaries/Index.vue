@@ -972,7 +972,7 @@ watch(
               سيتم حساب رواتب الموظفين النشطين للشهر المحدد بناءً على السكيما (حضور، إجازات، سلف، تأخير).
             </p>
             <VRow>
-              <VCol cols="12">
+              <VCol cols="12" md="6">
                 <VTextField
                   v-model.number="bulkForm.year"
                   label="السنة *"
@@ -983,7 +983,7 @@ watch(
                   variant="outlined"
                 />
               </VCol>
-              <VCol cols="12">
+              <VCol cols="12" md="6">
                 <AppSelect
                   v-model="bulkForm.month"
                   :items="monthOptionsForBulk"

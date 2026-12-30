@@ -6,7 +6,10 @@ import FormFeedbackSummary from '@/components/FormFeedbackSummary.vue'
 import { useDialog } from '@/composables/useDialog'
 import { geoFailureMessage, getAccuratePosition } from '@/utils/geolocation'
 
-defineProps<{
+const props = defineProps<{
+  employees: { id: number; name: string; employee_code: string | null }[]
+  assignments: { id: number; date: string; user: { name: string; employee_code: string | null }; work_site: { name: string } | null }[]
+  today: string
   embedded?: boolean
   sites: { id: number; name: string; lat: number; lng: number; radius: number; employees_count: number; project_id: number | null; project: { name: string; code: string | null } | null }[]
   projects: { id: number; name: string; code: string | null }[]
@@ -25,6 +28,22 @@ const form = useForm({
   radius: 100 as number | string,
   project_id: null as number | null,
 })
+
+const daily = useForm({
+  user_id: null as number | null,
+  date: props.today,
+  work_site_id: null as number | null,
+})
+const employeeTitle = (e: { name: string; employee_code: string | null }) => e.employee_code ? `${e.employee_code} - ${e.name}` : e.name
+
+function saveDaily() {
+  daily.post('/hr/work-sites/daily', { preserveScroll: true, onSuccess: () => daily.reset('user_id') })
+}
+
+async function removeDaily(row: any) {
+  if (await showConfirmDelete(`حذف لوكيشن «${row.user.name}» ليوم ${row.date.slice(0, 10)}؟`))
+    router.delete(`/hr/work-sites/daily/${row.id}`, { preserveScroll: true })
+}
 
 function open(row?: any) {
   editingId.value = row?.id ?? null
@@ -115,6 +134,49 @@ async function remove(row: any) {
           </tbody>
         </VTable>
         <DsEmptyState v-else compact title="لا توجد مواقع عمل" icon="tabler-map-pin" />
+      </VCard>
+
+      <VCard class="mt-4" title="لوكيشن اليوم" subtitle="الموظف المحدد له لوكيشن في يوم يسجّل منه وحده في ذلك اليوم">
+        <VCardText>
+          <VForm @submit.prevent="saveDaily">
+            <FormFeedbackSummary :inertia-form="daily" />
+            <VRow>
+              <VCol cols="12" md="4">
+                <VAutocomplete v-model="daily.user_id" :items="employees" :item-title="employeeTitle" item-value="id" label="الموظف *" :error-messages="daily.errors.user_id" />
+              </VCol>
+              <VCol cols="12" md="4">
+                <VTextField v-model="daily.date" type="date" :min="today" label="التاريخ *" :error-messages="daily.errors.date" />
+              </VCol>
+              <VCol cols="12" md="4">
+                <VAutocomplete v-model="daily.work_site_id" :items="sites" item-title="name" item-value="id" label="الموقع *" :error-messages="daily.errors.work_site_id" />
+              </VCol>
+            </VRow>
+            <VBtn type="submit" color="primary" class="mt-4" :loading="daily.processing">حفظ</VBtn>
+          </VForm>
+        </VCardText>
+        <VTable v-if="assignments.length">
+          <thead>
+            <tr>
+              <th>التاريخ</th>
+              <th>الموظف</th>
+              <th>الموقع</th>
+              <th />
+            </tr>
+          </thead>
+          <tbody>
+            <tr v-for="row in assignments" :key="row.id">
+              <td>{{ row.date.slice(0, 10) }}</td>
+              <td>{{ employeeTitle(row.user) }}</td>
+              <td>{{ row.work_site?.name ?? '—' }}</td>
+              <td class="text-end">
+                <VBtn icon size="small" variant="tonal" color="error" aria-label="حذف" @click="removeDaily(row)">
+                  <VIcon size="18" icon="tabler-trash" />
+                </VBtn>
+              </td>
+            </tr>
+          </tbody>
+        </VTable>
+        <DsEmptyState v-else compact title="لا توجد تحديدات قادمة" icon="tabler-calendar-pin" />
       </VCard>
     </div>
 

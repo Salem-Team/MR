@@ -11,7 +11,7 @@ use Illuminate\Validation\ValidationException;
 use Symfony\Component\HttpKernel\Exception\HttpExceptionInterface;
 
 /**
- * اعتماد جماعي: يستدعي دالة الاعتماد الفردية نفسها لكل طلب، وفشل طلب لا يوقف الباقي.
+ * اعتماد (أو رفض) جماعي: يستدعي الدالة الفردية نفسها لكل طلب، وفشل طلب لا يوقف الباقي.
  * تنبيه: middleware المسار الفردي لا يعمل هنا، فأي صلاحية لا تفحصها الدالة نفسها تُفحص في $approve.
  */
 trait BulkApproves
@@ -21,7 +21,7 @@ trait BulkApproves
      * @param  callable  $approve  يستقبل الطلب ويعيد رد دالة الاعتماد الفردية
      * @param  callable|null  $groupOf  طلبات لها نفس المفتاح تُعتمد مرة واحدة (أقساط الطلب الواحد)
      */
-    private function bulkApproveEach(Request $request, string $model, callable $approve, ?callable $groupOf = null, string $key = 'ids'): RedirectResponse
+    private function bulkApproveEach(Request $request, string $model, callable $approve, ?callable $groupOf = null, string $key = 'ids', string $done_label = 'تمت الموافقة على'): RedirectResponse
     {
         $ids = $request->validate([$key => 'required|array|max:200', "$key.*" => 'integer'])[$key];
         $done = 0;
@@ -50,7 +50,7 @@ trait BulkApproves
         }
 
         session()->forget(['success', 'error', 'errors']);
-        $message = "تمت الموافقة على {$done}";
+        $message = "{$done_label} {$done}";
         if ($failures) {
             $message .= '، وتعذر '.count($failures).' — '.implode('، ', $failures);
         }

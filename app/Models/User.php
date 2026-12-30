@@ -44,9 +44,15 @@ class User extends Authenticatable
         return $this->belongsToMany(WorkSite::class);
     }
 
-    /** الأساسي + الإضافية؛ فارغة = يسجّل من أي مكان. */
-    public function allowedWorkSiteIds(): array
+    /** لوكيشن اليوم إن وُجد وحده، وإلا الأساسي + الإضافية؛ فارغة = يسجّل من أي مكان. */
+    public function allowedWorkSiteIds(?string $date = null): array
     {
+        $daily = DailyWorkSite::where('user_id', $this->id)->where('tenant_id', $this->tenant_id)
+            ->whereDate('date', $date ?? today()->toDateString())->value('work_site_id');
+        if ($daily) {
+            return [$daily];
+        }
+
         return array_values(array_filter([$this->work_site_id, ...$this->extraWorkSites()->pluck('work_sites.id')->all()]));
     }
 

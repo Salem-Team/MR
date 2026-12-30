@@ -265,4 +265,16 @@ class SalaryAdjustmentController extends Controller
             return $this->approve($row, $payroll);
         }, fn (SalaryAdjustmentRequest $row) => $row->group_id);
     }
+
+    public function bulkReject(Request $request): \Illuminate\Http\RedirectResponse
+    {
+        return $this->bulkApproveEach($request, SalaryAdjustmentRequest::class, function (SalaryAdjustmentRequest $row) use ($request) {
+            if ($row->canManagerAct(Auth::user())) {
+                return $this->managerReject($request, $row);
+            }
+            $this->authorize('hr.salary_adjustment.approve');
+
+            return $this->reject($request, $row);
+        }, fn (SalaryAdjustmentRequest $row) => $row->group_id, done_label: 'تم رفض');
+    }
 }

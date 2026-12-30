@@ -114,6 +114,8 @@ return [
         'links' => [
             ['group' => 'التنظيم', 'title' => 'دليل الحسابات', 'description' => 'شجرة الحسابات المحاسبية', 'icon' => 'tabler-list-tree', 'href' => '/finance/chart-of-accounts', 'can' => ['finance.dashboard.view', 'finance.chart_of_accounts.view']],
             ['group' => 'التنظيم', 'title' => 'الحسابات البنكية', 'description' => 'حسابات البنوك والخزائن', 'icon' => 'tabler-building-bank', 'href' => '/finance/bank-accounts', 'can' => ['finance.dashboard.view', 'finance.bank_accounts.view']],
+            ['group' => 'التنظيم', 'title' => 'مراكز التكلفة', 'description' => 'المراكز وقوايم البيان الفرعي ونوع الصرف وجهة الصرف', 'icon' => 'tabler-sitemap', 'href' => '/finance/cost-centers', 'can' => ['finance.dashboard.view', 'finance.cost_centers.view']],
+            ['group' => 'التنظيم', 'title' => 'الفترات المالية', 'description' => 'فتح وإقفال الفترات والسنوات المالية', 'icon' => 'tabler-calendar-stats', 'href' => '/finance/fiscal-periods', 'can' => ['finance.dashboard.view', 'finance.fiscal_periods.view']],
         ],
         'fields' => [
             ['key' => 'accounting.default_currency', 'label' => 'العملة الافتراضية', 'help' => 'العملة الأساسية للحسابات.', 'type' => 'select', 'default' => 'EGP', 'options' => $currencies],

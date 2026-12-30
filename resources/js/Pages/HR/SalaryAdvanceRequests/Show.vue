@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref } from 'vue'
+import { computed, ref } from 'vue'
 import { Head, router } from '@inertiajs/vue3'
 import AppPageHeader from '@/components/AppPageHeader.vue'
 import { usePayBank } from '@/composables/usePayBank'
@@ -31,12 +31,64 @@ const props = defineProps<{
     disbursement_date: string | null
     remaining_balance: number
     attachment: string | null
+    repayment_start_date?: string | null
     created_at: string
   }
   canApprove: boolean
   schedule: { month: number; year: number; amount: number; status: 'paid' | 'due' | 'postponed'; locked: boolean }[]
   canPostpone: boolean
+  canRequestPostpone: boolean
+  postponeRequests: { id: number; month: number; year: number; status: 'pending' | 'approved' | 'rejected'; reason: string | null; rejection_reason: string | null }[]
 }>()
+
+const requestStatus = {
+  pending: { label: 'بانتظار الاعتماد', color: 'warning' },
+  approved: { label: 'مقبول', color: 'success' },
+  rejected: { label: 'مرفوض', color: 'error' },
+}
+
+const isPending = (row: { month: number; year: number }) =>
+  props.postponeRequests.some(r => r.status === 'pending' && r.month === row.month && r.year === row.year)
+
+const startMonth = computed(() => {
+  const [year, month] = (props.request.repayment_start_date ?? '').split('-').map(Number)
+
+  return year ? `${month}/${year}` : ''
+})
+
+const endMonth = computed(() => {
+  const last = props.schedule.at(-1)
+  if (last)
+    return `${last.month}/${last.year}`
+  const [year, month] = (props.request.repayment_start_date ?? '').split('-').map(Number)
+  if (!year || !props.request.installment_months)
+    return ''
+  const d = new Date(year, month - 1 + props.request.installment_months - 1, 1)
+
+  return `${d.getMonth() + 1}/${d.getFullYear()}`
+})
+
+// نافذة السبب: طلب ترحيل شهر، أو رفض طلب
+const reasonDialog = ref<{ title: string; url: string; data: Record<string, number>; field: string } | null>(null)
+const reasonText = ref('')
+
+function askPostpone(row: { month: number; year: number }) {
+  reasonText.value = ''
+  reasonDialog.value = { title: `طلب ترحيل قسط ${row.month}/${row.year}`, url: `/hr/salary-advance-requests/${props.request.id}/postpone-request`, data: { month: row.month, year: row.year }, field: 'reason' }
+}
+
+function askRejectPostpone(r: { id: number; month: number; year: number }) {
+  reasonText.value = ''
+  reasonDialog.value = { title: `رفض ترحيل قسط ${r.month}/${r.year}`, url: `/hr/salary-advance-requests/${props.request.id}/postponements/${r.id}/reject`, data: {}, field: 'rejection_reason' }
+}
+
+function sendPostpone(url: string, data: Record<string, any> = {}) {
+  router.post(url, data, {
+    preserveScroll: true,
+    onStart: () => { processing.value = true },
+    onFinish: () => { processing.value = false; reasonDialog.value = null },
+  })
+}
 
 const scheduleStatus = {
   paid: { label: 'مدفوع', color: 'success' },
@@ -255,6 +307,15 @@ function submitRejection() {
                 </div>
               </VCol>
 
+              <VCol v-if="request.repayment_type === 'installments' && (startMonth || endMonth)" cols="12" sm="4">
+                <div class="detail-item">
+                  <span class="text-caption text-medium-emphasis d-block mb-1">بداية الخصم / آخر قسط</span>
+                  <p class="text-body-1 font-weight-medium">
+                    {{ startMonth || 'شهر الصرف' }}<template v-if="endMonth"> — {{ endMonth }}</template>
+                  </p>
+                </div>
+              </VCol>
+
               <VCol v-if="request.repayment_type === 'single'" cols="12" sm="8">
                 <div class="detail-item">
                   <span class="text-caption text-medium-emphasis d-block mb-1">تاريخ السداد المتوقع</span>
@@ -308,6 +369,49 @@ function submitRejection() {
                   >
                     {{ row.status === 'postponed' ? 'إلغاء الترحيل' : 'ترحيل' }}
                   </VBtn>
+                  <VBtn
+                    v-if="canRequestPostpone && row.status === 'due' && !row.locked && !isPending(row)"
+                    size="small"
+                    variant="text"
+                    :disabled="processing"
+                    @click="askPostpone(row)"
+                  >
+                    طلب ترحيل
+                  </VBtn>
+                </td>
+              </tr>
+            </tbody>
+          </VTable>
+        </VCard>
+
+        <VCard v-if="postponeRequests.some(r => r.status !== 'approved' || r.reason)" class="mb-6">
+          <VCardTitle class="pa-6 border-bottom">
+            طلبات الترحيل
+          </VCardTitle>
+          <VTable>
+            <tbody>
+              <tr v-for="r in postponeRequests" :key="r.id">
+                <td>{{ r.month }}/{{ r.year }}</td>
+                <td>
+                  <VChip size="small" variant="tonal" :color="requestStatus[r.status].color">
+                    {{ requestStatus[r.status].label }}
+                  </VChip>
+                </td>
+                <td>
+                  {{ r.reason }}
+                  <div v-if="r.rejection_reason" class="text-error">
+                    سبب الرفض: {{ r.rejection_reason }}
+                  </div>
+                </td>
+                <td class="text-end">
+                  <template v-if="canPostpone && r.status === 'pending'">
+                    <VBtn size="small" variant="tonal" color="success" class="ma-1" :disabled="processing" @click="sendPostpone(`/hr/salary-advance-requests/${request.id}/postponements/${r.id}/approve`)">
+                      قبول
+                    </VBtn>
+                    <VBtn size="small" variant="tonal" color="error" class="ma-1" :disabled="processing" @click="askRejectPostpone(r)">
+                      رفض
+                    </VBtn>
+                  </template>
                 </td>
               </tr>
             </tbody>
@@ -516,6 +620,22 @@ function submitRejection() {
     </VRow>
 
     <!-- Dialogs -->
+    <VDialog :model-value="!!reasonDialog" max-width="500" @update:model-value="reasonDialog = null">
+      <VCard v-if="reasonDialog">
+        <VCardTitle>{{ reasonDialog.title }}</VCardTitle>
+        <VCardText>
+          <AppTextarea v-model="reasonText" label="السبب (اختياري)" maxlength="500" rows="3" />
+        </VCardText>
+        <VCardActions class="justify-end">
+          <VBtn variant="text" color="secondary" @click="reasonDialog = null">
+            إلغاء
+          </VBtn>
+          <VBtn color="primary" :loading="processing" @click="sendPostpone(reasonDialog.url, { ...reasonDialog.data, [reasonDialog.field]: reasonText.trim() })">
+            تأكيد
+          </VBtn>
+        </VCardActions>
+      </VCard>
+    </VDialog>
     <!-- Approval Confirmation -->
     <VDialog v-model="isApprovalDialogOpen" max-width="500">
       <VCard class="pa-4 shadow-xl">

@@ -124,6 +124,7 @@ class AttendanceController extends Controller
             'filters' => $request->only(['user_id', 'department_id', 'date_from', 'date_to', 'status', 'is_late']),
             'canManageAll' => $canViewAll,
             'selfAttendanceOnly' => $selfAttendanceOnly,
+            'todayWorkSite' => \App\Models\DailyWorkSite::where('user_id', $user->id)->whereDate('date', $today)->first()?->workSite?->name,
             'todayStatus' => [
                 'can_check_in' => true,
                 'can_check_out' => (bool) $openLog,
@@ -1401,5 +1402,12 @@ class AttendanceController extends Controller
         $this->authorize('hr.attendance.edit');
 
         return $this->bulkApproveEach($request, AttendanceRequest::class, fn (AttendanceRequest $row) => $this->approveCorrectionRequest($request, $row));
+    }
+
+    public function bulkRejectCorrectionRequests(Request $request): \Illuminate\Http\RedirectResponse
+    {
+        $this->authorize('hr.attendance.edit');
+
+        return $this->bulkApproveEach($request, AttendanceRequest::class, fn (AttendanceRequest $row) => $this->rejectCorrectionRequest($request, $row), done_label: 'تم رفض');
     }
 }

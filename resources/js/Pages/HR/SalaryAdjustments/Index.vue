@@ -105,7 +105,7 @@ const approvableIds = computed<number[]>(() => props.requests.data.filter((r: an
       </AppPageHeader>
 
       <VCard>
-        <BulkApproveBar v-model="selected" :ids="approvableIds" url="/hr/salary-adjustments/bulk-approve" />
+        <BulkApproveBar v-model="selected" reason-required :ids="approvableIds" url="/hr/salary-adjustments/bulk-approve" />
         <VTable v-if="requests.data.length">
           <thead>
             <tr>

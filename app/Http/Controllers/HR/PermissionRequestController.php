@@ -476,6 +476,13 @@ class PermissionRequestController extends Controller
         return $this->bulkApproveEach($request, PermissionRequest::class, fn (PermissionRequest $row) => $this->approve($request, $row), key: 'request_ids');
     }
 
+    public function bulkReject(Request $request): \Illuminate\Http\RedirectResponse
+    {
+        $this->authorize('hr.permission_requests.approve');
+
+        return $this->bulkApproveEach($request, PermissionRequest::class, fn (PermissionRequest $row) => $this->reject($request, $row), key: 'request_ids', done_label: 'تم رفض');
+    }
+
     /**
      * Get request types
      */

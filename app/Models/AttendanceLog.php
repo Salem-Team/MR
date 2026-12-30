@@ -51,7 +51,7 @@ class AttendanceLog extends Model
             return;
         }
         $user = User::withoutGlobalScopes()->findOrFail($this->user_id);
-        $site = WorkSite::forPunch($user, (float) $this->check_in_lat, (float) $this->check_in_lng, (float) $this->check_in_accuracy);
+        $site = WorkSite::forPunch($user, (float) $this->check_in_lat, (float) $this->check_in_lng, (float) $this->check_in_accuracy, $this->date->toDateString());
         if (! $site?->project_id) {
             return;
         }

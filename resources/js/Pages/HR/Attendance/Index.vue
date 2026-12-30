@@ -25,6 +25,7 @@ const props = withDefaults(
     users: Array<{ id: number; name: string; employee_code?: string }>
     filters: { search?: string; status?: string; user_id?: string; date_from?: string; date_to?: string }
     todayStatus?: { can_check_in: boolean; can_check_out: boolean }
+    todayWorkSite?: string | null
     todayLogs?: TodayLogItem[]
     errors?: Record<string, string>
     auth?: { user?: any }
@@ -437,6 +438,10 @@ function sessionDurationSeconds(log: TodayLogItem): number | null {
     </VAlert>
     <VAlert v-if="$page.props.errors?.error" type="error" variant="tonal" closable class="mb-4">
       {{ $page.props.errors.error }}
+    </VAlert>
+
+    <VAlert v-if="todayWorkSite" type="info" variant="tonal" icon="tabler-map-pin" class="mb-4">
+      لوكيشن اليوم: سجّل الحضور والانصراف من «{{ todayWorkSite }}» فقط.
     </VAlert>
 
     <!-- القسم الأول: الوقت + الموقع + أزرار التشيك إن/أوت -->

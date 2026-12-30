@@ -21,7 +21,18 @@ const props = defineProps<{
   }>
   employee?: { id: number; name: string } | null
   date?: string | null
+  team?: Array<{ id: number; name: string; employee_code: string | null }>
 }>()
+
+const teamItems = computed(() => [
+  { title: 'لنفسي', value: null },
+  ...(props.team ?? []).map(u => ({ title: u.employee_code ? `${u.name} (${u.employee_code})` : u.name, value: u.id })),
+])
+
+// إعادة تحميل الصفحة ليظهر رصيد الموظف المختار
+function pickEmployee(id: number | null) {
+  router.get(safeRoute('hr.leaves.create'), id ? { user_id: id } : {})
+}
 
 const attachmentFiles = ref<File[]>([])
 
@@ -83,6 +94,15 @@ function submit() {
             </VBtn>
           </template>
         </AppPageHeader>
+
+        <AppSelect
+          v-if="props.team?.length"
+          :model-value="props.employee?.id ?? null"
+          :items="teamItems"
+          label="الموظف"
+          class="mb-6"
+          @update:model-value="pickEmployee"
+        />
 
         <!-- Balance Info -->
         <div v-if="props.leaveBalance && props.leaveBalance.length > 0" class="mb-6">

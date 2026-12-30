@@ -355,4 +355,13 @@ class ShortLeaveRequestController extends Controller
             ? $this->approveByHR($request, $row)
             : $this->approveByAdmin($request, $row));
     }
+
+    public function bulkReject(Request $request): \Illuminate\Http\RedirectResponse
+    {
+        $request->merge(['reason' => $request->input('rejection_reason')]);
+
+        return $this->bulkApproveEach($request, ShortLeaveRequest::class, fn (ShortLeaveRequest $row) => $row->canBeApprovedByHR()
+            ? $this->rejectByHR($request, $row)
+            : $this->rejectByAdmin($request, $row), done_label: 'تم رفض');
+    }
 }

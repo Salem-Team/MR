@@ -4,6 +4,7 @@ import { Head, Link, router, usePage } from '@inertiajs/vue3'
 import AppPageHeader from '@/components/AppPageHeader.vue'
 import HrSettingsCrud, { type CrudField } from '@/components/HrSettingsCrud.vue'
 import ModuleSettingsFields, { type Field } from '@/components/ModuleSettingsFields.vue'
+import SettingsCardGrid from '@/components/SettingsCardGrid.vue'
 import { usePermission } from '@/composables/usePermission'
 import AwardTypes from '@/Pages/HR/AwardTypes/Index.vue'
 import PayrollSchema from '@/Pages/HR/PayrollSchema/Index.vue'
@@ -49,7 +50,7 @@ const sections = computed(() => {
   const a = props.access
 
   const all: Record<string, [string, string, unknown][]> = {
-    organization: [['departments', 'الأقسام', a.departments.view], ['designations', 'المسميات الوظيفية', a.designations.view], ['awardTypes', 'أنواع التقدير', a.awardTypes.view]],
+    organization: [['departments', 'الأقسام', a.departments.view], ['designations', 'المسميات الوظيفية', a.designations.view], ['awardTypes', 'أنواع التقدير', a.awardTypes.view], ['penaltyTypes', 'أنواع الجزاءات', a.penaltyTypes.view]],
     leaves: [['leaveTypes', 'أنواع الإجازات', a.system.view], ['values', 'إعدادات الإجازات', groups.value.length]],
     attendance: [['shifts', 'الورديات', a.shifts.view], ['workSites', 'مواقع العمل', props.data.workSites], ['values', 'أيام العمل والحضور', groups.value.length]],
     salaries: [['schemas', 'هياكل الرواتب', a.payroll.view], ['values', 'إعدادات الرواتب', groups.value.length]],
@@ -69,6 +70,17 @@ const { hasPermission } = usePermission()
 const name = (row: any) => row.name_ar || row.name
 const status = { title: 'الحالة', value: (row: any) => (row.is_active ? 'مفعل' : 'معطل') }
 const active: CrudField = { key: 'is_active', label: 'مفعل', type: 'switch' }
+
+const salaryLinks = computed(() => [
+  { title: 'الساعات الإضافية', description: 'تجميع واعتماد إضافي الشهر', icon: 'tabler-clock-plus', href: '/hr/overtime', can: 'hr.overtime.view' },
+  { title: 'الإضافات والخصومات', description: 'طلبات الإضافة والخصم على الراتب', icon: 'tabler-plus-minus', href: '/hr/salary-adjustments', can: 'hr.salary_adjustment.view' },
+].filter(l => hasPermission(l.can)))
+
+const penaltyTypeFields: CrudField[] = [
+  { key: 'name', label: 'نوع الجزاء' },
+  { key: 'default_deduction', label: 'الخصم الافتراضي', type: 'number' },
+  active,
+]
 
 const departmentFields: CrudField[] = [
   { key: 'name', label: 'اسم القسم' },
@@ -206,6 +218,11 @@ function shiftPayload(data: Record<string, any>) {
       @update:model-value="(value: string) => picked = value"
     />
 
+    <SettingsCardGrid
+      v-if="category === 'salaries' && salaryLinks.length"
+      :sections="[{ title: 'الإضافي والخصومات', cards: salaryLinks }]"
+    />
+
     <ModuleSettingsFields
       v-if="section === 'values' && groups.length"
       :key="category"
@@ -240,6 +257,16 @@ function shiftPayload(data: Record<string, any>) {
         embedded
         :award-types="data.awardTypes"
         :can="access.awardTypes"
+      />
+      <HrSettingsCrud
+        v-if="section === 'penaltyTypes'"
+        title="أنواع الجزاءات"
+        url="/hr/penalties/types"
+        :rows="data.penaltyTypes"
+        :columns="[{ title: 'النوع', value: row => row.name }, { title: 'الخصم الافتراضي', value: row => row.default_deduction ?? '—' }, status]"
+        :fields="penaltyTypeFields"
+        :can="access.penaltyTypes"
+        no-details
       />
     </template>
 

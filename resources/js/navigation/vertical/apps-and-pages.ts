@@ -187,6 +187,7 @@ export default [
           { title: 'تقرير الإيرادات', to: '/finance/reports/revenue', permission: 'finance.reports.view' },
         ],
       },
+      { title: 'إعدادات الحسابات', to: '/finance/settings', icon: { icon: 'tabler-settings' }, permission: 'settings.system.view' },
     ],
   },
 

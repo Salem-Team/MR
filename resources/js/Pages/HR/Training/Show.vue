@@ -93,7 +93,7 @@ const approvableIds = computed<number[]>(() => props.nominations.filter(r => r.c
       </VCard>
 
       <VCard title="الترشيحات">
-        <BulkApproveBar v-model="selected" :ids="approvableIds" url="/hr/training/nominations/bulk-approve" />
+        <BulkApproveBar v-model="selected" reason-required :ids="approvableIds" url="/hr/training/nominations/bulk-approve" />
         <VTable v-if="nominations.length">
           <thead>
             <tr>

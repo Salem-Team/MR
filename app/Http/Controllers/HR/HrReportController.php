@@ -297,7 +297,7 @@ class HrReportController extends Controller
 
             case 'advances':
                 $list = $this->between($of(SalaryAdvanceRequest::class), $request, 'created_at')->orderByDesc('created_at')->get();
-                $postponed = SalaryAdvancePostponement::whereIn('salary_advance_request_id', $list->pluck('id'))->pluck('salary_advance_request_id')->countBy();
+                $postponed = SalaryAdvancePostponement::whereIn('salary_advance_request_id', $list->pluck('id'))->where('status', 'approved')->pluck('salary_advance_request_id')->countBy();
 
                 return [$base + ['date' => 'تاريخ الطلب', 'amount' => 'المبلغ', 'months' => 'عدد الأقساط', 'installment' => 'القسط الشهري', 'remaining' => 'المتبقي', 'postponed' => 'مرات التأجيل', 'status' => 'الحالة'],
                     $rows($list, fn ($a) => ['date' => $this->day($a->created_at), 'amount' => (float) $a->amount,

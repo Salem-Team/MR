@@ -34,6 +34,7 @@ class SalaryAdvanceRequest extends Model
         'disbursement_date',
         'remaining_balance',
         'attachment',
+        'repayment_start_date',
     ];
 
     protected $casts = [
@@ -42,6 +43,7 @@ class SalaryAdvanceRequest extends Model
         'remaining_balance' => 'decimal:2',
         'expected_repayment_date' => 'date',
         'disbursement_date' => 'date',
+        'repayment_start_date' => 'date:Y-m-d',
         'hr_reviewed_at' => 'datetime',
         'admin_reviewed_at' => 'datetime',
     ];
@@ -92,14 +94,20 @@ class SalaryAdvanceRequest extends Model
         return $this->hasMany(SalaryAdvancePostponement::class);
     }
 
-    /** السلف التي لم يُرحَّل قسطها لهذا الشهر. */
+    /** السلف المستحق قسطها هذا الشهر: بدأ سدادها ولم يُرحَّل. */
     public function scopeDueIn($query, int $year, int $month)
     {
-        return $query->whereDoesntHave('postponements', fn ($q) => $q->where('year', $year)->where('month', $month));
+        $end = now()->setDate($year, $month, 1)->endOfMonth()->toDateString();
+
+        // مع شهر بداية محدد لا خصم قبله ولا قبل الصرف؛ بدونه السلوك القديم
+        return $query->where(fn ($q) => $q->whereNull('repayment_start_date')
+            ->orWhere(fn ($w) => $w->whereDate('repayment_start_date', '<=', $end)
+                ->where(fn ($d) => $d->whereNull('disbursement_date')->orWhereDate('disbursement_date', '<=', $end))))
+            ->whereDoesntHave('postponements', fn ($q) => $q->where('status', 'approved')->where('year', $year)->where('month', $month));
     }
 
     /**
-     * جدول الأقساط المتوقع من شهر الصرف. لا توجد صفوف مخزنة: المدفوع من رواتب الأشهر والباقي من الرصيد.
+     * جدول الأقساط المتوقع من شهر الصرف أو شهر البداية المختار (الأبعد). لا توجد صفوف مخزنة: المدفوع من رواتب الأشهر والباقي من الرصيد.
      *
      * @return list<array{month: int, year: int, amount: float, status: string, locked: bool}>
      */
@@ -108,10 +116,13 @@ class SalaryAdvanceRequest extends Model
         if (! in_array($this->status, ['approved', 'disbursed', 'repaid'], true)) {
             return [];
         }
-        $postponed = $this->postponements()->get()->keyBy(fn ($p) => $p->year * 12 + $p->month);
+        $postponed = $this->postponements()->where('status', 'approved')->get()->keyBy(fn ($p) => $p->year * 12 + $p->month);
         $salaries = Salary::where('user_id', $this->user_id)->get()->keyBy(fn ($s) => $s->year * 12 + $s->month);
         $start = $this->disbursement_date ?? now();
         $start = $start->year * 12 + $start->month;
+        if ($from = $this->repayment_start_date) {
+            $start = max($start, $from->year * 12 + $from->month);
+        }
         $current = now()->year * 12 + now()->month;
         $monthly = (float) $this->calculateMonthlyDeduction();
         $left = $monthly > 0 ? (float) $this->remaining_balance : 0.0;

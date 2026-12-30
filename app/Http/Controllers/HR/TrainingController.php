@@ -219,4 +219,9 @@ class TrainingController extends Controller
     {
         return $this->bulkApproveEach($request, TrainingNomination::class, fn (TrainingNomination $row) => $this->approve($request, $row, $training));
     }
+
+    public function bulkReject(Request $request, TrainingService $training): \Illuminate\Http\RedirectResponse
+    {
+        return $this->bulkApproveEach($request, TrainingNomination::class, fn (TrainingNomination $row) => $this->reject($request, $row, $training), done_label: 'تم رفض');
+    }
 }
