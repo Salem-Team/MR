@@ -142,7 +142,7 @@ class HrTrainingAndPenaltiesTest extends FinanceAuditTestCase
             $this->get("/system/trash?type={$type}")->assertOk()->assertInertia(fn (AssertableInertia $p) => $p->where('type', $type));
             $this->post("/system/trash/{$type}/999999/restore")->assertNotFound();
         }
-        $client = Client::create(['tenant_id' => $this->tenant, 'name' => 'عميل', 'phone' => '01000000000', 'status' => 'new']);
+        $client = Client::create(['tenant_id' => $this->tenant, 'name' => 'عميل', 'phone' => '01000000000', 'status' => 'prospect']);
         $project = Project::create(['tenant_id' => $this->tenant, 'client_id' => $client->id, 'name' => 'مشروع', 'code' => 'P-T1', 'status' => 'planning', 'start_date' => now()]);
         $project->delete();
         $client->delete();

@@ -20,7 +20,8 @@ return new class extends Migration
             $table->uuid('id')->primary();
             $table->string('type');
             $table->morphs('notifiable');
-            $table->text('data');
+            // الفلترة بـ data->type لا تعمل على عمود نصي في PostgreSQL
+            Schema::getConnection()->getDriverName() === 'pgsql' ? $table->jsonb('data') : $table->text('data');
             $table->timestamp('read_at')->nullable();
             $table->timestamps();
         });

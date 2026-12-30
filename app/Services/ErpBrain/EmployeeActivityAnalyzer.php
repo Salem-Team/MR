@@ -89,7 +89,7 @@ class EmployeeActivityAnalyzer
         $grouped = Expense::where('created_at', '>=', $recent)
             ->select('created_by', DB::raw('DATE(created_at) as day'), DB::raw('COUNT(*) as cnt'))
             ->groupBy('created_by', DB::raw('DATE(created_at)'))
-            ->having('cnt', '>', 10)
+            ->havingRaw('COUNT(*) > 10')
             ->get();
 
         $unusual = $grouped->map(fn ($r) => [

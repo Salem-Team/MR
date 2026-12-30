@@ -2,6 +2,7 @@
 
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 
 return new class extends Migration
@@ -20,6 +21,11 @@ return new class extends Migration
             $t->string('payment_method', 30)->default('cash')->change();
             $t->unsignedBigInteger('custody_id')->nullable()->index();
         });
+        // PostgreSQL يحتفظ بقيد enum القديم بعد تحويل العمود لنص
+        if (DB::getDriverName() === 'pgsql') {
+            DB::statement('ALTER TABLE payments DROP CONSTRAINT IF EXISTS payments_payment_method_check');
+            DB::statement('ALTER TABLE client_file_invoice_payments DROP CONSTRAINT IF EXISTS client_file_invoice_payments_payment_method_check');
+        }
         Schema::table('custodies', fn (Blueprint $t) => $t->decimal('collected_amount', 15, 2)->default(0));
 
         foreach (self::METHOD_TABLES as $name) {

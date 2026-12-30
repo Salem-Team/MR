@@ -125,7 +125,7 @@ class FinanceDocumentsCollectionBankSmokeTest extends TestCase
     public function bank_account_form_links_and_keeps_its_ledger_account(): void
     {
         $this->actingAs($this->superadmin, 'web');
-        $ledger = \App\Models\Finance\ChartOfAccount::create(['account_code' => '1111', 'account_name' => 'بنك', 'account_type' => 'assets', 'normal_balance' => 'debit', 'status' => 'active']);
+        $ledger = \App\Models\Finance\ChartOfAccount::create(['account_code' => '1111', 'account_name' => 'بنك', 'account_type' => 'assets', 'normal_balance' => 'Debit', 'status' => 'active']);
         $data = ['account_name' => 'جاري', 'bank_name' => 'بنك', 'account_number' => 'T-1', 'currency' => 'EGP', 'opening_date' => '2026-01-01', 'account_id' => $ledger->id];
 
         $this->post(route('finance.bank-accounts.store'), $data)->assertSessionHasNoErrors();

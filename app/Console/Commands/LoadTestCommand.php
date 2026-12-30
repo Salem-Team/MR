@@ -62,7 +62,7 @@ class LoadTestCommand extends Command
         $dupes = Client::where('email', 'like', $base.'%@loadtest.local')
             ->selectRaw('email, COUNT(*) as c')
             ->groupBy('email')
-            ->having('c', '>', 1)
+            ->havingRaw('COUNT(*) > 1')
             ->count();
         if ($dupes > 0) {
             $this->error("  FAIL: {$dupes} duplicate email(s) detected.");

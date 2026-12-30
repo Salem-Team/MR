@@ -142,7 +142,7 @@ class TripController extends Controller
             if ($request->start_time && $request->end_time) {
                 $start = \Carbon\Carbon::parse($request->trip_date.' '.$request->start_time);
                 $end = \Carbon\Carbon::parse($request->trip_date.' '.$request->end_time);
-                $durationMinutes = $start->diffInMinutes($end);
+                $durationMinutes = (int) round($start->diffInMinutes($end));
             }
 
             $trip = Trip::create([
@@ -370,7 +370,7 @@ class TripController extends Controller
             if ($request->start_time && $request->end_time) {
                 $start = \Carbon\Carbon::parse($request->trip_date.' '.$request->start_time);
                 $end = \Carbon\Carbon::parse($request->trip_date.' '.$request->end_time);
-                $durationMinutes = $start->diffInMinutes($end);
+                $durationMinutes = (int) round($start->diffInMinutes($end));
             }
 
             $trip->update([

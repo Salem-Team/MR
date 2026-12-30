@@ -118,7 +118,7 @@ class HrBulkApprovalTest extends FinanceAuditTestCase
     public function test_bulk_advances_move_one_stage_per_click(): void
     {
         [$a, $own] = array_map(fn (User $user) => SalaryAdvanceRequest::create([
-            'user_id' => $user->id, 'amount' => 500, 'reason' => 'test', 'repayment_type' => 'one_time', 'status' => 'pending_hr_review',
+            'user_id' => $user->id, 'amount' => 500, 'reason' => 'test', 'repayment_type' => 'single', 'status' => 'pending_hr_review',
         ]), [$this->employee, $this->hr]);
 
         $this->bulk($this->hr, '/hr/salary-advance-requests/bulk-approve', [$a->id, $own->id]);
@@ -135,8 +135,8 @@ class HrBulkApprovalTest extends FinanceAuditTestCase
         $approver = $this->userWith(['hr.short_leave.view', 'hr.short_leave.approve']);
         [$a, $done] = array_map(fn (string $status) => ShortLeaveRequest::create([
             'user_id' => $this->employee->id, 'date' => now()->toDateString(), 'start_time' => '10:00', 'end_time' => '11:00',
-            'duration_minutes' => 60, 'type' => 'personal', 'reason' => 'test', 'status' => $status,
-        ]), ['pending_hr_review', 'rejected_by_hr']);
+            'duration_minutes' => 60, 'type' => 'other', 'reason' => 'test', 'status' => $status,
+        ]), ['pending_hr_review', 'rejected']);
 
         $this->bulk($approver, '/hr/short-leave-requests/bulk-approve', [$a->id, $done->id]);
         $this->assertStringContainsString('تمت الموافقة على 1، وتعذر 1', session('success'));

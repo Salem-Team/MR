@@ -23,7 +23,7 @@ class ShiftFactory extends Factory
             $end->addDay();
         }
 
-        $durationMinutes = $start->diffInMinutes($end);
+        $durationMinutes = (int) round($start->diffInMinutes($end));
 
         return [
             'name' => $this->faker->randomElement(['Morning Shift', 'Evening Shift', 'Night Shift']),

@@ -73,6 +73,14 @@ class AppServiceProvider extends ServiceProvider
      */
     public function register(): void
     {
+        \Illuminate\Database\Connection::resolverFor('pgsql', fn (...$args) => new class(...$args) extends \Illuminate\Database\PostgresConnection
+        {
+            protected function getDefaultQueryGrammar()
+            {
+                return new \App\Support\CaseInsensitivePostgresGrammar($this);
+            }
+        });
+
         $this->app->singleton(FortifyLoginResponseContract::class, \App\Http\Responses\Fortify\LoginResponse::class);
         $this->app->singleton(FortifyTwoFactorLoginResponseContract::class, \App\Http\Responses\Fortify\TwoFactorLoginResponse::class);
 

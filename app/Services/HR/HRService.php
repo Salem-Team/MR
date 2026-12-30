@@ -380,10 +380,9 @@ class HRService
      */
     protected function getUserAttendanceSummary(int $userId): array
     {
-        $currentMonth = now()->format('Y-m');
-
         $attendances = \App\Models\Attendance::where('user_id', $userId)
-            ->whereRaw("DATE_FORMAT(date, '%Y-%m') = ?", [$currentMonth])
+            ->whereYear('date', now()->year)
+            ->whereMonth('date', now()->month)
             ->get();
 
         return [

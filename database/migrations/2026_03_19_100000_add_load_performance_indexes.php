@@ -26,7 +26,7 @@ return new class extends Migration
         $driver = Schema::getConnection()->getDriverName();
         $columns = is_array($columns) ? $columns : [$columns];
 
-        if ($driver === 'sqlite') {
+        if (in_array($driver, ['sqlite', 'pgsql'], true)) {
             $cols = implode(', ', array_map(fn ($c) => '"'.$c.'"', $columns));
             $sql = "CREATE INDEX IF NOT EXISTS \"{$indexName}\" ON \"{$table}\" ({$cols})";
             DB::statement($sql);

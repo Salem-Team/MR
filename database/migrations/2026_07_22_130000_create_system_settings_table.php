@@ -20,7 +20,6 @@ return new class extends Migration
         });
 
         DB::table('system_settings')->insert([
-            'id' => 1,
             'reset_file_numbering_per_branch' => false,
             'created_at' => now(),
             'updated_at' => now(),

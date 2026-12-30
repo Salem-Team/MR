@@ -79,6 +79,13 @@ class TenantProvisioner
 
             return;
         }
+        if ($connection->getDriverName() === 'pgsql') {
+            if (! $connection->selectOne('SELECT 1 FROM pg_database WHERE datname = ?', [$name])) {
+                $connection->statement('CREATE DATABASE "'.str_replace('"', '', $name).'" ENCODING \'UTF8\'');
+            }
+
+            return;
+        }
         $connection->statement(sprintf(
             'CREATE DATABASE IF NOT EXISTS `%s` CHARACTER SET %s COLLATE %s',
             str_replace('`', '', $name),

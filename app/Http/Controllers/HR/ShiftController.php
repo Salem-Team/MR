@@ -96,7 +96,7 @@ class ShiftController extends Controller
                 $end->addDay();
             }
 
-            $validated['duration_minutes'] = $start->diffInMinutes($end);
+            $validated['duration_minutes'] = (int) round($start->diffInMinutes($end));
         }
 
         // Auto-calculate break duration if not provided
@@ -108,7 +108,7 @@ class ShiftController extends Controller
                 $breakEnd->addDay();
             }
 
-            $validated['break_duration_minutes'] = $breakStart->diffInMinutes($breakEnd);
+            $validated['break_duration_minutes'] = (int) round($breakStart->diffInMinutes($breakEnd));
         }
 
         $shift = Shift::create($validated);

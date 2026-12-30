@@ -20,7 +20,12 @@ return new class extends Migration
 
             // تحديث enum status لإضافة حالات جديدة
             // Laravel لا يدعم تعديل enum مباشرة، لذلك سنستخدم DB::statement
-            DB::statement("ALTER TABLE assets MODIFY COLUMN status ENUM('available', 'assigned', 'maintenance', 'out_of_order', 'broken', 'retired') DEFAULT 'available'");
+            if (DB::getDriverName() === 'pgsql') {
+                DB::statement('ALTER TABLE assets DROP CONSTRAINT IF EXISTS assets_status_check');
+                DB::statement("ALTER TABLE assets ADD CONSTRAINT assets_status_check CHECK (status IN ('available', 'assigned', 'maintenance', 'out_of_order', 'broken', 'retired'))");
+            } else {
+                DB::statement("ALTER TABLE assets MODIFY COLUMN status ENUM('available', 'assigned', 'maintenance', 'out_of_order', 'broken', 'retired') DEFAULT 'available'");
+            }
         }
     }
 
@@ -36,7 +41,12 @@ return new class extends Migration
             });
 
             // إعادة enum status للحالات القديمة
-            DB::statement("ALTER TABLE assets MODIFY COLUMN status ENUM('available', 'assigned', 'maintenance', 'retired') DEFAULT 'available'");
+            if (DB::getDriverName() === 'pgsql') {
+                DB::statement('ALTER TABLE assets DROP CONSTRAINT IF EXISTS assets_status_check');
+                DB::statement("ALTER TABLE assets ADD CONSTRAINT assets_status_check CHECK (status IN ('available', 'assigned', 'maintenance', 'retired'))");
+            } else {
+                DB::statement("ALTER TABLE assets MODIFY COLUMN status ENUM('available', 'assigned', 'maintenance', 'retired') DEFAULT 'available'");
+            }
         }
     }
 };

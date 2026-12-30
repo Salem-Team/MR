@@ -45,14 +45,14 @@ class DepartmentPropertyTest extends TestCase
         // Attempt to create another department with the same code
         $duplicateCreated = false;
         try {
-            Department::factory()->create([
+            \Illuminate\Support\Facades\DB::transaction(fn () => Department::factory()->create([
                 'code' => $uniqueCode, // Same code as existing department
                 'name' => 'Duplicate Test Department '.$iteration,
-            ]);
+            ]));
             $duplicateCreated = true;
         } catch (QueryException $e) {
             // Expected behavior - unique constraint violation
-            $this->assertStringContainsString('UNIQUE constraint failed', $e->getMessage());
+            $this->assertInstanceOf(\Illuminate\Database\UniqueConstraintViolationException::class, $e);
         }
 
         // Assert that duplicate was not created
