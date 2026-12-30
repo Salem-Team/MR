@@ -220,7 +220,7 @@ class BankInstrumentController extends Controller
 
     private function expenseAccounts()
     {
-        return ChartOfAccount::query()->forFinanceContext()->active()->where('account_type', 'expenses')->orderBy('account_code');
+        return ChartOfAccount::query()->forFinanceContext()->active()->postable()->where('account_type', 'expenses')->orderBy('account_code');
     }
 
     public function postMovement(Request $request, BankInstrumentMovement $bankMovement): RedirectResponse

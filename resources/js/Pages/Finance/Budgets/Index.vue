@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import TechnicalOfficeImportButton from '@/components/TechnicalOfficeImportButton.vue'
 import { computed, ref } from 'vue'
 import { Head, router } from '@inertiajs/vue3'
 import BranchPicker from '@/components/finance/BranchPicker.vue'
@@ -106,6 +107,11 @@ function formatNumber(amount: number) {
         >
           {{ f === 'pdf' ? 'PDF' : 'Excel' }}
         </VBtn>
+        <TechnicalOfficeImportButton
+          v-if="canCreate"
+          url="/finance/budgets/import"
+          template-url="/finance/budgets/import/template"
+        />
         <VBtn
           v-if="canCreate"
           prepend-icon="tabler-plus"

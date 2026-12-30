@@ -151,7 +151,7 @@ class SupplierAccountController extends Controller
 
     private function accounts()
     {
-        return ChartOfAccount::query()->forFinanceContext()->active()->whereIn('account_type', ['expenses', 'assets'])->orderBy('account_code');
+        return ChartOfAccount::query()->forFinanceContext()->active()->postable()->whereIn('account_type', ['expenses', 'assets'])->orderBy('account_code');
     }
 
     public function storeInvoice(Request $request): RedirectResponse

@@ -2,17 +2,20 @@
 
 namespace App\Models\Finance;
 
+use App\Support\AccountLog;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\SoftDeletes;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Validation\Rule;
 
 class ChartOfAccount extends Model
 {
-    use HasFactory;
+    use HasFactory, SoftDeletes;
 
     protected $fillable = [
         'tenant_id',
@@ -34,6 +37,7 @@ class ChartOfAccount extends Model
         'cost_center_policy',
         'analysis_type',
         'statement_impact',
+        'branch_id',
     ];
 
     protected $casts = [
@@ -42,6 +46,21 @@ class ChartOfAccount extends Model
         'current_balance' => 'decimal:2',
         'level' => 'integer',
         'accepts_costs' => 'boolean',
+    ];
+
+    public const TYPES = ['assets', 'liabilities', 'equity', 'revenue', 'expenses'];
+
+    /** أكواد تبحث عنها القيود التلقائية: لا تُحذف، ولا تُقترح لحساب جديد فيُرحَّل عليه ما ليس له. */
+    private const SYSTEM_CODES = [
+        '1000', '1100', '1200', '1250', '1260', '1270', '1300', '1400', '1590', '1700', '2100', '2210', '2220', '2300', '2350', '2500',
+        '3200', '4100', '5100', '5200', '5300', '5500', '5600', '5700', '5800', '5850', Budget::TRAINING_ACCOUNT,
+    ];
+
+    /** مستندات تشير لحساب: [الجدول، العمود]. */
+    private const REFERENCES = [
+        ['bank_accounts', 'account_id'], ['budgets', 'account_id'], ['expenses', 'account_id'], ['custody_expenses', 'account_id'],
+        ['liabilities', 'account_id'], ['liabilities', 'offset_account_id'], ['supplier_invoices', 'account_id'], ['cheques', 'account_id'],
+        ['payments', 'counter_account_id'], ['reconciliations', 'account_id'], ['bank_instrument_movements', 'account_id'],
     ];
 
     /** قواعد خصائص الترحيل المشتركة بين الإنشاء والتعديل. */
@@ -53,6 +72,20 @@ class ChartOfAccount extends Model
         'analysis_type' => 'sometimes|required|in:general,special',
         'statement_impact' => 'sometimes|required|in:balance_sheet,income_statement,cash_flow,equity_changes',
     ];
+
+    /** مسميات القيم الثابتة: في السجل وملف التصدير والاستيراد. */
+    public const LABELS = [
+        'account_type' => ['assets' => 'الأصول', 'liabilities' => 'الخصوم', 'equity' => 'حقوق الملكية', 'revenue' => 'الإيرادات', 'expenses' => 'المصروفات'],
+        'cost_center_policy' => ['optional' => 'اختياري', 'required' => 'إلزامي', 'not_accepted' => 'غير مقبول'],
+        'activity_type' => ['operating' => 'تشغيلي', 'investing' => 'استثماري', 'financing' => 'تمويلي', 'other' => 'أخرى'],
+        'analysis_type' => ['general' => 'عام', 'special' => 'خاص'],
+        'statement_impact' => ['balance_sheet' => 'الميزانية العمومية', 'income_statement' => 'قائمة الدخل', 'cash_flow' => 'قائمة التدفقات النقدية', 'equity_changes' => 'قائمة حقوق الملكية'],
+        'is_active' => [1 => 'نشط', 0 => 'غير نشط'],
+        'accepts_costs' => [1 => 'نعم', 0 => 'لا'],
+    ];
+
+    /** مصدر التغيير كما يظهر في السجل (استيراد، سحب...). */
+    public ?string $logSource = null;
 
     /** الإيراد والمصروف لا يذهبان للميزانية مباشرة، وباقي الأنواع لا تدخل قائمة الدخل. */
     public static function statementImpactRule(?string $accountType): array
@@ -75,6 +108,64 @@ class ChartOfAccount extends Model
     public static function defaultStatementImpact(string $accountType): string
     {
         return in_array($accountType, ['revenue', 'expenses'], true) ? 'income_statement' : 'balance_sheet';
+    }
+
+    /** لماذا لا يُحذف الحساب؛ null = يُحذف. */
+    public function deletionBlocker(): ?string
+    {
+        // الجداول مباشرة: المستند المحذوف مؤقتاً ما زال يشير للحساب وقد يُستعاد
+        $referenced = fn () => collect(self::REFERENCES)->contains(fn (array $r) => DB::table($r[0])->where($r[1], $this->id)->exists());
+
+        return match (true) {
+            $this->journalEntryLines()->exists() => 'لا يمكن حذف حساب يحتوي على معاملات',
+            $this->children()->exists() => 'لا يمكن حذف حساب يحتوي على حسابات فرعية',
+            $this->system_key || in_array($this->account_code, self::SYSTEM_CODES, true) => 'هذا حساب أساسي يستخدمه النظام في القيود التلقائية ولا يمكن حذفه',
+            abs((float) $this->opening_balance) >= 0.01 => 'لا يمكن حذف حساب له رصيد افتتاحي',
+            $referenced() => 'لا يمكن حذف حساب مستخدم في مستندات (خزينة أو بنك أو مصروف أو موازنة أو التزام)',
+            default => null,
+        };
+    }
+
+    /** لماذا لا يوضع الحساب تحت هذا الأب؛ null = مقبول. */
+    public function parentError(?int $parentId, string $type): ?string
+    {
+        if (! $parentId) {
+            return null;
+        }
+        $parent = static::find($parentId);
+        if (! $parent) {
+            return 'الحساب الرئيسي غير موجود';
+        }
+        if ($parent->account_type !== $type) {
+            return 'الحساب الرئيسي لازم يكون من نفس نوع الحساب';
+        }
+        $seen = [];
+        for ($up = $parent; $up && ! isset($seen[$up->id]); $up = $up->parent) {
+            $seen[$up->id] = true;
+            if ($up->id === $this->id) {
+                return 'لا يمكن وضع الحساب تحت نفسه أو تحت حساب متفرع منه';
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * ما لا يجوز تغييره في حساب قائم، من الشاشة أو من ملف.
+     *
+     * @return array<string, string>
+     */
+    public function changeErrors(array $data): array
+    {
+        $type = $data['account_type'] ?? $this->account_type;
+
+        return array_filter([
+            'parent_account_id' => $this->parentError(array_key_exists('parent_account_id', $data) ? $data['parent_account_id'] : $this->parent_account_id, $type),
+            'account_type' => $type !== $this->account_type && $this->children()->exists() ? 'لا يمكن تغيير نوع حساب تحته حسابات فرعية' : null,
+            'is_active' => ($data['is_active'] ?? true) == false && $this->is_active
+                && $this->journalEntryLines()->whereHas('journalEntry', fn ($q) => $q->where('status', 'posted'))->exists()
+                ? 'لا يمكن تعطيل حساب له حركات في قيود مرحّلة. حفاظاً على الدفاتر يرجى إبقاء الحساب نشطاً أو عدم استخدامه في قيود جديدة فقط.' : null,
+        ]);
     }
 
     /**
@@ -171,6 +262,12 @@ class ChartOfAccount extends Model
         return $query->where('is_active', true);
     }
 
+    /** الحساب العام يجمع ما تحته ولا يُختار في قيد؛ ومن عليه حركة سابقة يبقى متاحاً ليُنقل رصيده للفرعي. */
+    public function scopePostable($query)
+    {
+        return $query->where(fn ($q) => $q->whereDoesntHave('children')->orWhereHas('journalEntryLines'));
+    }
+
     /**
      * HTTP / queue worker tenant for finance (matches JournalEntryService / ReportService).
      * Non-test console returns null (full ledger / maintenance).
@@ -209,7 +306,9 @@ class ChartOfAccount extends Model
     public static function existsActiveInFinanceContextRule(): \Illuminate\Validation\Rules\Exists
     {
         return Rule::exists('chart_of_accounts', 'id')->where(function ($query) {
-            $query->where('is_active', true);
+            $query->where('is_active', true)->whereNull('deleted_at')
+                ->where(fn ($q) => $q->whereNotExists(fn ($c) => $c->from('chart_of_accounts as c')->whereColumn('c.parent_account_id', 'chart_of_accounts.id')->whereNull('c.deleted_at'))
+                    ->orWhereExists(fn ($l) => $l->from('journal_entry_lines as l')->whereColumn('l.account_id', 'chart_of_accounts.id')));
             $tid = static::financeTenantId();
             if ($tid !== null && Schema::hasColumn((new static)->getTable(), 'tenant_id')) {
                 $query->where(function ($q) use ($tid) {
@@ -290,7 +389,9 @@ class ChartOfAccount extends Model
         static::creating(function ($account) {
             // Auto-generate account code if not provided
             if (empty($account->account_code)) {
-                $account->account_code = static::generateAccountCode($account->account_type);
+                $account->account_code = $account->parent_account_id
+                    ? static::suggestCode($account->account_type, static::find($account->parent_account_id))
+                    : static::generateAccountCode($account->account_type);
             }
 
             $account->statement_impact ??= static::defaultStatementImpact((string) $account->account_type);
@@ -321,6 +422,16 @@ class ChartOfAccount extends Model
             }
         });
 
+        // السجل من هنا لا من الشاشات: كل طريق للتغيير يُسجَّل، وحركة الرصيد من القيود ليست تعديلاً
+        static::created(fn ($account) => AccountLog::write($account, 'created', null, $account->only(AccountLog::CREATED)));
+        static::updated(function ($account) {
+            $fields = array_keys(array_intersect_key($account->getChanges(), AccountLog::FIELDS));
+            if ($fields) {
+                AccountLog::write($account, 'updated', collect($fields)->mapWithKeys(fn ($f) => [$f => $account->getOriginal($f)])->all(), $account->only($fields));
+            }
+        });
+        static::deleted(fn ($account) => AccountLog::write($account, 'deleted'));
+
         static::updating(function ($account) {
             // الرصيد الطبيعي يتبع نوع الحساب، والتقارير تعتمد عليه في الإشارة
             if ($account->isDirty('account_type') && ! $account->isDirty('normal_balance')) {
@@ -350,6 +461,27 @@ class ChartOfAccount extends Model
         });
     }
 
+    /** كود داخل نطاق الأب (1100 ← 1110، 1110 ← 1111)، وللرئيسي أول مئة متاحة لنوعه. */
+    public static function suggestCode(string $accountType, ?self $parent = null): string
+    {
+        $base = $parent?->account_code ?? ['assets' => '1', 'liabilities' => '2', 'equity' => '3', 'revenue' => '4', 'expenses' => '5'][$accountType].'000';
+        $taken = static::withoutGlobalScopes()->pluck('account_code')->merge(self::SYSTEM_CODES)->flip();
+        $size = ctype_digit($base) ? strlen($base) - strlen(rtrim($base, '0')) : 0;
+        for ($step = 10 ** ($size - 1); $size && $step >= ($parent ? 1 : 100); $step = intdiv($step, 10)) {
+            for ($code = (int) $base + $step; $code < (int) $base + 10 ** $size; $code += $step) {
+                if (! $taken->has((string) $code)) {
+                    return (string) $code;
+                }
+            }
+        }
+        if (! $parent) {
+            return static::generateAccountCode($accountType);
+        }
+        for ($n = 1; $taken->has($base.$n); $n++);
+
+        return $base.$n;
+    }
+
     /**
      * Generate account code
      */
@@ -373,7 +505,7 @@ class ChartOfAccount extends Model
         if (! str_starts_with((string) $code, $prefix)) {
             $code = (int) ($prefix.'0000');
         }
-        while ($taken->has($code)) {
+        while ($taken->has($code) || in_array((string) $code, self::SYSTEM_CODES, true)) {
             $code++;
         }
 

@@ -27,12 +27,12 @@ class AccountAndStatementBugsTest extends FinanceAuditTestCase
 
     private string $newAccountRedirect;
 
-    public function test_new_account_is_on_the_page_shown_after_saving(): void
+    public function test_new_account_is_open_on_the_page_shown_after_saving(): void
     {
         $account = $this->newAccount();
 
         $this->get($this->newAccountRedirect)->assertInertia(fn (AssertableInertia $p) => $p
-            ->where('accounts.data', fn ($rows) => collect($rows)->contains('id', $account->id)));
+            ->where('detail.id', $account->id)->where('accounts', fn ($rows) => collect($rows)->contains('id', $account->id)));
     }
 
     public function test_new_account_is_selectable_and_usable_without_tax(): void

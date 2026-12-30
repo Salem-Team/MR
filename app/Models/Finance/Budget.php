@@ -7,11 +7,12 @@ use App\Models\Project;
 use App\Models\TrainingNomination;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Support\Carbon;
 
 class Budget extends Model
 {
-    use BelongsToTenant;
+    use BelongsToTenant, SoftDeletes;
 
     public const TYPES = [
         'project' => 'مشروع',
@@ -40,6 +41,12 @@ class Budget extends Model
                 $budget->forceFill(['status' => 'draft', 'approved_by' => null, 'approved_at' => null]);
             }
         });
+    }
+
+    /** اسم الموازنة في سلة المحذوفات. */
+    public function getLabelAttribute(): string
+    {
+        return implode(' — ', array_filter([self::TYPES[$this->type] ?? $this->type, $this->project?->name, $this->account?->account_name, $this->year.($this->quarter ? " ربع {$this->quarter}" : '')]));
     }
 
     public function approver(): BelongsTo

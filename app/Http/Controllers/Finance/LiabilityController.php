@@ -87,7 +87,7 @@ class LiabilityController extends Controller
 
     private function accounts()
     {
-        return ChartOfAccount::query()->forFinanceContext()->active()->whereIn('account_type', ['liabilities', 'expenses', 'assets'])->orderBy('account_code');
+        return ChartOfAccount::query()->forFinanceContext()->active()->postable()->whereIn('account_type', ['liabilities', 'expenses', 'assets'])->orderBy('account_code');
     }
 
     public function store(Request $request): RedirectResponse

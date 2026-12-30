@@ -176,7 +176,7 @@ class JournalEntryService
         $tid = $tenantId ?? $this->resolveFinanceTenantId();
         $q = $this->coaQuery($tid);
         $scope($q);
-        $found = $q->first();
+        $found = $q->orderBy('account_code')->first(); // 1100 قبل 110001
         if ($found) {
             return $found;
         }
@@ -185,7 +185,7 @@ class JournalEntryService
             $scope($q2);
             $q2->whereNull($this->coaTable().'.tenant_id');
 
-            return $q2->first();
+            return $q2->orderBy('account_code')->first();
         }
 
         return null;

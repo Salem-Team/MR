@@ -5,6 +5,7 @@ namespace App\Models\Finance;
 use App\Models\Concerns\BelongsToTenant;
 use App\Models\Project;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
@@ -12,7 +13,7 @@ use Illuminate\Validation\Rules\Exists;
 
 class CostCenter extends Model
 {
-    use BelongsToTenant;
+    use BelongsToTenant, SoftDeletes;
 
     protected $fillable = ['tenant_id', 'code', 'name', 'project_id', 'branch_id', 'is_active', 'sub_statements', 'expense_types', 'spend_parties'];
 
@@ -111,7 +112,7 @@ class CostCenter extends Model
 
     public static function existsRule(): Exists
     {
-        return Rule::exists('cost_centers', 'id')->where(function ($query) {
+        return Rule::exists('cost_centers', 'id')->whereNull('deleted_at')->where(function ($query) {
             if (($tid = static::currentTenantId()) !== null) {
                 $query->where('tenant_id', $tid);
             }

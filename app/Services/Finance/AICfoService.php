@@ -37,7 +37,7 @@ class AICfoService
     {
         $accountTypes = ['assets', 'liabilities', 'equity', 'revenue', 'expenses'];
         $accountCounts = DB::table('chart_of_accounts')
-            ->where('is_active', true)
+            ->whereNull('deleted_at')->where('is_active', true)
             ->selectRaw('account_type, count(*) as cnt')
             ->groupBy('account_type')
             ->pluck('cnt', 'account_type')

@@ -31,7 +31,7 @@ class UpdateExpenseRequest extends BaseFormRequest
             'receipt_number' => ['nullable', 'string', 'max:255'],
             'receipt_file' => ['nullable', 'file', 'mimes:pdf,jpg,jpeg,png', 'max:10240'],
             'notes' => ['nullable', 'string', 'max:5000'],
-            'account_id' => ['nullable', 'exists:chart_of_accounts,id', \App\Models\Finance\Expense::projectAccountRule($this->input('project_id'))],
+            'account_id' => ['nullable', 'exists:chart_of_accounts,id,deleted_at,NULL', \App\Models\Finance\Expense::projectAccountRule($this->input('project_id'))],
             'analysis_id' => ['nullable', 'integer', \App\Models\Finance\AccountAnalysis::ruleFor($this->input('account_id'))],
             'bank_account_id' => ['nullable', \App\Models\Finance\BankAccount::existsInFinanceContextRule()],
             'payment_method' => \App\Models\Finance\Expense::paymentMethodRules($this->input('status'), $this->input('supplier_id')),

@@ -384,7 +384,7 @@ class CustodyController extends Controller
             return Inertia::render('Custodies/Show', [
                 'custody' => $custody,
                 'costCenters' => CostCenter::options([$custody->cost_center_id, ...$custody->expenses->pluck('cost_center_id')]),
-                'accounts' => \App\Models\Finance\ChartOfAccount::where('account_type', 'expenses')->active()
+                'accounts' => \App\Models\Finance\ChartOfAccount::where('account_type', 'expenses')->active()->postable()
                     ->orderBy('account_code')->get(['id', 'account_code', 'account_name']),
                 'analyses' => \App\Models\Finance\AccountAnalysis::options(),
             ]);
@@ -1139,7 +1139,7 @@ class CustodyController extends Controller
         $this->authorizeFinanceCustodyApproveOrPlatformAdmin();
         $this->ensureUserCanAccessCustody(Auth::user(), $custody);
         if (! $custody->canBeClosed()) {
-            return back()->withErrors(['error' => 'لا يمكن إغلاق العهدة. يجب أن تكون معتمدة ولها مصروفات.']);
+            return back()->withErrors(['error' => 'لا يمكن إغلاق العهدة. يجب أن تكون معتمدة.']);
         }
 
         if ($custody->expenses()->where('status', 'pending')->exists()) {

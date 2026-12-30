@@ -181,7 +181,7 @@ const canAddExpenses = computed(() => {
 })
 
 const canClose = computed(() => {
-  return props.custody.status === 'approved' && props.custody.total_expenses > 0
+  return props.custody.status === 'approved'
 })
 
 const canSettle = computed(() => {

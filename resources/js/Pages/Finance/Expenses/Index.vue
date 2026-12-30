@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import TechnicalOfficeImportButton from '@/components/TechnicalOfficeImportButton.vue'
 import { expenseCategoryLabel } from '@/utils/financeLabels'
 import CrmPagination from '@/components/crm/CrmPagination.vue'
 import { useBreakpoints } from '@vueuse/core'
@@ -225,6 +226,11 @@ const filterChips = computed(() => [
       icon="tabler-cash"
     >
       <template #actions>
+        <TechnicalOfficeImportButton
+          v-if="canCreate"
+          url="/finance/expenses/import"
+          template-url="/finance/expenses/import/template"
+        />
         <VBtn
           v-if="canCreate"
           color="primary"

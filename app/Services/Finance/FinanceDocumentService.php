@@ -5,10 +5,12 @@ namespace App\Services\Finance;
 use App\Models\Finance\CreditNote;
 use App\Models\Finance\BankInstrument;
 use App\Models\Finance\BankInstrumentMovement;
+use App\Models\Finance\Budget;
 use App\Models\Finance\CashTransfer;
 use App\Models\Finance\ChartOfAccount;
 use App\Models\Finance\Cheque;
 use App\Models\Finance\CostCenter;
+use App\Models\Finance\Expense;
 use App\Models\Finance\FiscalPeriod;
 use App\Models\Finance\Invoice;
 use App\Models\Finance\Liability;
@@ -66,7 +68,7 @@ class FinanceDocumentService extends InventoryPostingService
     /** حساب جديد بأول كود متاح ابتداءً من المقترح. */
     public function openAccount(?int $tid, string $code, string $type, string $name, ?string $key = null): ChartOfAccount
     {
-        while (ChartOfAccount::where('account_code', $code)->exists()) {
+        while (ChartOfAccount::withoutGlobalScopes()->where('account_code', $code)->exists()) {
             $code = (string) ((int) $code + 1);
         }
 
@@ -537,12 +539,30 @@ class FinanceDocumentService extends InventoryPostingService
                 // كميات المستخلص التالي بُنيت على ما قبله: لا يُحشر بينهما
                 $doc instanceof ProgressClaim => ProgressClaim::series($doc->direction, $doc->project_id, $doc->supplier_id)
                     ->where(fn ($q) => $q->where('id', '>', $doc->id)->orWhereIn('status', ['draft', 'submitted']))->exists() ? 'يوجد مستخلص أحدث أو غير معتمد لنفس المشروع' : null,
+                $doc instanceof Payment => match (true) {
+                    $doc->isJourneyFee() => 'دفعة من رحلة العميل؛ سجّل الاستلام من الرحلة',
+                    $doc->custody_id && $doc->custody?->status !== \App\Models\Custody::STATUS_APPROVED => 'العهدة المحصَّل عليها لم تعد مفتوحة',
+                    $doc->invoice?->status === 'cancelled' => 'الفاتورة ملغاة',
+                    // حذف التحصيل أعاد الشيك «مودع»: الاستعادة ثم تحصيله تسجّل المبلغ مرتين
+                    $doc->payment_method === 'cheque' && $doc->reference_number && Cheque::where('direction', 'incoming')->where('number', $doc->reference_number)->exists() => 'تحصيل شيك؛ حصّله من صفحة الشيكات',
+                    default => null,
+                },
+                $doc instanceof Expense => $doc->category === 'تدريب' && ! \App\Models\TrainingNomination::where('expense_id', $doc->id)->exists() ? 'ترشيح التدريب الخاص به أُلغي' : null,
+                $doc instanceof Budget => Budget::where($doc->only(['type', 'year', 'quarter', 'project_id', 'account_id']))->exists() ? 'توجد موازنة لنفس البند والفترة' : null,
+                $doc instanceof CostCenter => CostCenter::where('code', $doc->code)->exists() ? 'الكود مستخدم في مركز آخر' : null,
                 default => null,
             };
             $taken && $this->fail("لا يمكن الاستعادة: {$taken}");
 
             $doc->restore();
+            if ($doc instanceof Payment && $doc->invoice && $doc->status === 'completed'
+                && round((float) $doc->invoice->payments()->completed()->sum('amount'), 2) > round((float) $doc->invoice->total - $doc->invoice->creditedAmount(), 2)) {
+                $this->fail('لا يمكن الاستعادة: المبلغ أكبر من المتبقي على الفاتورة');
+            }
             match (true) {
+                $doc instanceof Invoice => app(AutoEntryService::class)->createEntryFromInvoice($doc),
+                $doc instanceof Payment => app(AutoEntryService::class)->createEntryFromPayment($doc, true),
+                $doc instanceof Expense => app(AutoEntryService::class)->createEntryFromExpense($doc, true, true),
                 $doc instanceof SupplierInvoice => $this->saveSupplierInvoice($doc),
                 $doc instanceof Liability => $this->postLiability($doc),
                 $doc instanceof CashTransfer => $this->postTransfer($doc),

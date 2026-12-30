@@ -14,8 +14,8 @@ use Inertia\Inertia;
 use Inertia\Response as InertiaResponse;
 
 /**
- * سلة المحذوفات. مستندات الخزينة والموردين تُستعاد عبر FinanceDocumentService الذي يعيد ترحيل قيودها.
- * الفواتير والمدفوعات والمصروفات والأصول ليست هنا عمداً: حذفها يعكس أثرها، فاستعادتها تترك مستنداً بلا قيد.
+ * سلة المحذوفات. المستندات المالية تُستعاد عبر FinanceDocumentService الذي يعيد ترحيل قيودها.
+ * الأصول ليست هنا عمداً: حذفها يعكس أثرها.
  */
 class TrashController extends Controller
 {
@@ -40,8 +40,16 @@ class TrashController extends Controller
         'supplier-invoices' => [Finance\SupplierInvoice::class, 'فواتير الموردين', 'invoice_number', 'finance.supplier_invoices.delete', 'supplier'],
         'progress-claims' => [Finance\ProgressClaim::class, 'المستخلصات', 'number', 'finance.progress_claims.delete', 'project'],
         'liabilities' => [Finance\Liability::class, 'الالتزامات', 'description', 'finance.liabilities.delete', 'project'],
+        'invoices' => [Finance\Invoice::class, 'الفواتير', 'invoice_number', 'finance.invoices.delete', 'client'],
+        'payments' => [Finance\Payment::class, 'المقبوضات', 'payment_number', 'finance.payments.delete', 'invoice'],
+        'expenses' => [Finance\Expense::class, 'المصروفات', 'expense_number', 'finance.expenses.delete', 'project'],
+        'petty-cash' => [Finance\PettyCash::class, 'النثريات', 'expense_number', 'finance.petty_cash.delete', null],
+        'custodies' => [Models\Custody::class, 'العهد', 'code', 'finance.custodies.delete', 'employee'],
+        'budgets' => [Finance\Budget::class, 'الموازنات', 'label', 'finance.budgets.delete', 'project'],
+        'cost-centers' => [Finance\CostCenter::class, 'مراكز التكلفة', 'name', 'finance.cost_centers.delete', null],
         'cash-transfers' => [Finance\CashTransfer::class, 'تحويلات الخزينة', 'label', 'finance.treasury.delete', null],
         'cheques' => [Finance\Cheque::class, 'الشيكات', 'number', 'finance.cheques.delete', null],
+        'accounts' => [Finance\ChartOfAccount::class, 'دليل الحسابات', 'account_name', 'finance.chart_of_accounts.delete', 'parent'],
         'bank-instruments' => [Finance\BankInstrument::class, 'التسهيلات والضمانات والاعتمادات', 'number', 'finance.bank_instruments.delete', 'project'],
     ];
 
@@ -91,7 +99,9 @@ class TrashController extends Controller
         $row = $this->trashed($request, self::TYPES[$type])->findOrFail($id);
 
         if ($parent && $row->{$parent}()->onlyTrashed()->exists()) {
-            return back()->with('error', 'السجل المرتبط به «'.$row->{$parent}()->onlyTrashed()->value('name').'» محذوف، استعده أولاً');
+            $deleted = $row->{$parent}()->onlyTrashed()->first();
+
+            return back()->with('error', 'السجل المرتبط به «'.($deleted->name ?? $deleted->account_name ?? $deleted->invoice_number).'» محذوف، استعده أولاً');
         }
         self::isFinance(self::TYPES[$type]) ? $documents->restore($row) : $row->restore();
         AuditService::log($model, $id, 'restored', null, null, "استعادة من سلة المحذوفات ({$label}): {$row->{$nameColumn}}");

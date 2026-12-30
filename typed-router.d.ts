@@ -366,23 +366,16 @@ declare module 'vue-router/auto-routes' {
       Record<never, never>,
       | never
     >,
-    'finance-chart-of-accounts-create': RouteRecordInfo<
-      'finance-chart-of-accounts-create',
-      '/Finance/ChartOfAccounts/Create',
-      Record<never, never>,
-      Record<never, never>,
-      | never
-    >,
-    'finance-chart-of-accounts-edit': RouteRecordInfo<
-      'finance-chart-of-accounts-edit',
-      '/Finance/ChartOfAccounts/Edit',
-      Record<never, never>,
-      Record<never, never>,
-      | never
-    >,
     'finance-chart-of-accounts-index': RouteRecordInfo<
       'finance-chart-of-accounts-index',
       '/Finance/ChartOfAccounts/Index',
+      Record<never, never>,
+      Record<never, never>,
+      | never
+    >,
+    'finance-chart-of-accounts-log': RouteRecordInfo<
+      'finance-chart-of-accounts-log',
+      '/Finance/ChartOfAccounts/Log',
       Record<never, never>,
       Record<never, never>,
       | never
@@ -3566,21 +3559,15 @@ declare module 'vue-router/auto-routes' {
       views:
         | never
     }
-    'resources/js/Pages/Finance/ChartOfAccounts/Create.vue': {
-      routes:
-        | 'finance-chart-of-accounts-create'
-      views:
-        | never
-    }
-    'resources/js/Pages/Finance/ChartOfAccounts/Edit.vue': {
-      routes:
-        | 'finance-chart-of-accounts-edit'
-      views:
-        | never
-    }
     'resources/js/Pages/Finance/ChartOfAccounts/Index.vue': {
       routes:
         | 'finance-chart-of-accounts-index'
+      views:
+        | never
+    }
+    'resources/js/Pages/Finance/ChartOfAccounts/Log.vue': {
+      routes:
+        | 'finance-chart-of-accounts-log'
       views:
         | never
     }

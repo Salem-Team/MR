@@ -7,14 +7,16 @@ use App\Http\Controllers\Controller;
 use App\Models\Finance\AccountAnalysis;
 use App\Models\Finance\ChartOfAccount;
 use App\Models\Finance\JournalEntryLine;
-use App\Support\FinanceBranch;
+use App\Support\AccountLog;
 use App\Support\Boq\BoqAccountGuide;
+use App\Support\FinanceBranch;
 use App\Support\Pdf\PdfExportHelper;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Maatwebsite\Excel\Facades\Excel;
 
@@ -25,22 +27,45 @@ class AccountAnalysisController extends Controller
     public function store(Request $request, ChartOfAccount $chartOfAccount)
     {
         $this->authorize('finance.chart_of_accounts.edit');
+        $data = $this->validated($request, $chartOfAccount);
+        $analysis = AccountAnalysis::create($data + ['tenant_id' => $chartOfAccount->tenant_id, 'account_id' => $chartOfAccount->id]);
+        AccountLog::write($chartOfAccount, 'analysis', null, null, "إضافة تحليل: {$analysis->label}");
+
+        return back()->with('success', 'تم إضافة التحليل');
+    }
+
+    /** تغيير الاسم، أو نقل الخاص لعام آخر بالسحب؛ حركاته تنتقل معه لأنها مسجلة عليه. */
+    public function update(Request $request, ChartOfAccount $chartOfAccount, AccountAnalysis $analysis)
+    {
+        $this->authorize('finance.chart_of_accounts.edit');
+        abort_unless($analysis->account_id === $chartOfAccount->id, 404);
+        $old = $analysis->label;
+        $analysis->update($this->validated($request, $chartOfAccount, $analysis));
+        AccountLog::write($chartOfAccount, 'analysis', null, null, "تعديل تحليل: {$old} ← {$analysis->fresh('parent')->label}");
+
+        return back()->with('success', 'تم تعديل التحليل');
+    }
+
+    private function validated(Request $request, ChartOfAccount $account, ?AccountAnalysis $analysis = null): array
+    {
         $data = $request->validateForm([
             'name' => 'required|string|max:150',
             'parent_id' => 'nullable|integer',
-        ]);
-        $parentId = $data['parent_id'] ?? null;
+        ]) + ['parent_id' => null];
+        $data['name'] = Str::squish($data['name']);
         // الخاص يتبع عامّاً من نفس الحساب فقط، ولا مستوى ثالث
-        abort_if($parentId && ! AccountAnalysis::where('account_id', $chartOfAccount->id)->whereNull('parent_id')->whereKey($parentId)->exists(), 422);
+        abort_if($data['parent_id'] && ! AccountAnalysis::where('account_id', $account->id)->whereNull('parent_id')->whereKey($data['parent_id'])->exists(), 422);
+        $siblings = AccountAnalysis::where('account_id', $account->id)->when($analysis, fn ($q) => $q->whereKeyNot($analysis->id));
+        $error = match (true) {
+            $data['parent_id'] && $analysis && ((int) $data['parent_id'] === $analysis->id || AccountAnalysis::where('parent_id', $analysis->id)->exists()) => 'تحليل عام تحته تحليلات خاصة لا يصبح خاصاً',
+            $siblings->where('parent_id', $data['parent_id'])->where('name', $data['name'])->exists() => 'يوجد تحليل بنفس الاسم',
+            default => null,
+        };
+        if ($error) {
+            throw ValidationException::withMessages(['name' => $error]);
+        }
 
-        AccountAnalysis::create([
-            'tenant_id' => $chartOfAccount->tenant_id,
-            'account_id' => $chartOfAccount->id,
-            'parent_id' => $parentId,
-            'name' => $data['name'],
-        ]);
-
-        return back()->with('success', 'تم إضافة التحليل');
+        return $data;
     }
 
     /** أسماء حسابات دليل المقايسة (قد يتكرر الحساب في الدليل). */
@@ -56,6 +81,9 @@ class AccountAnalysisController extends Controller
         $data = $request->validateForm(['trade' => ['required', Rule::in(self::boqTrades())]]);
 
         $added = DB::transaction(fn () => $this->addBoqAnalyses($chartOfAccount, $data['trade']));
+        if ($added) {
+            AccountLog::write($chartOfAccount, 'analysis', null, null, "إضافة {$added} تحليل من المقايسة: {$data['trade']}");
+        }
 
         return back()->with('success', $added ? "تم إضافة {$added} تحليل من المقايسة" : 'بنود هذا الحساب مضافة من قبل');
     }
@@ -150,7 +178,9 @@ class AccountAnalysisController extends Controller
         if ($used) {
             return back()->withErrors(['analysis' => 'التحليل مستخدم في حركات ولا يمكن حذفه']);
         }
+        $label = $analysis->label;
         $analysis->delete();
+        AccountLog::write($chartOfAccount, 'analysis', null, null, "حذف تحليل: {$label}");
 
         return back()->with('success', 'تم حذف التحليل');
     }

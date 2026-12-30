@@ -1341,6 +1341,14 @@ Route::middleware(['auth:web', 'ensure.user.active'])->group(function () {
         Route::middleware('can:finance.dashboard.view')->group(function () {
             Route::get('/', [App\Http\Controllers\Finance\DashboardController::class, 'index'])->name('index');
 
+            Route::get('chart-of-accounts/import/template', [App\Http\Controllers\Finance\ChartOfAccountController::class, 'importTemplate'])
+                ->name('chart-of-accounts.import-template')->middleware('can:finance.chart_of_accounts.create');
+            Route::post('chart-of-accounts/import', [App\Http\Controllers\Finance\ChartOfAccountController::class, 'import'])
+                ->name('chart-of-accounts.import')->middleware('can:finance.chart_of_accounts.create');
+            Route::get('chart-of-accounts/export', [App\Http\Controllers\Finance\ChartOfAccountController::class, 'export'])
+                ->name('chart-of-accounts.export')->middleware('can:finance.chart_of_accounts.view');
+            Route::get('chart-of-accounts/log', [App\Http\Controllers\Finance\ChartOfAccountController::class, 'log'])
+                ->name('chart-of-accounts.log')->middleware('can:finance.chart_of_accounts.view');
             Route::resource('chart-of-accounts', App\Http\Controllers\Finance\ChartOfAccountController::class)
                 ->middleware('can:finance.chart_of_accounts.view');
             Route::patch('chart-of-accounts/{chartOfAccount}/parent', [App\Http\Controllers\Finance\ChartOfAccountController::class, 'move'])
@@ -1351,6 +1359,8 @@ Route::middleware(['auth:web', 'ensure.user.active'])->group(function () {
                 ->name('chart-of-accounts.analyses.store')->middleware('can:finance.chart_of_accounts.edit');
             Route::post('chart-of-accounts/{chartOfAccount}/analyses/from-boq', [App\Http\Controllers\Finance\AccountAnalysisController::class, 'importFromBoq'])
                 ->name('chart-of-accounts.analyses.from-boq')->middleware('can:finance.chart_of_accounts.edit');
+            Route::patch('chart-of-accounts/{chartOfAccount}/analyses/{analysis}', [App\Http\Controllers\Finance\AccountAnalysisController::class, 'update'])
+                ->name('chart-of-accounts.analyses.update')->middleware('can:finance.chart_of_accounts.edit');
             Route::delete('chart-of-accounts/{chartOfAccount}/analyses/{analysis}', [App\Http\Controllers\Finance\AccountAnalysisController::class, 'destroy'])
                 ->name('chart-of-accounts.analyses.destroy')->middleware('can:finance.chart_of_accounts.edit');
             Route::resource('journal-entries', App\Http\Controllers\Finance\JournalEntryController::class)
@@ -1374,6 +1384,10 @@ Route::middleware(['auth:web', 'ensure.user.active'])->group(function () {
 
             Route::resource('payments', App\Http\Controllers\Finance\PaymentController::class)->middleware('can:finance.payments.view');
             Route::resource('expenses', App\Http\Controllers\Finance\ExpenseController::class)->middleware('can:finance.expenses.view');
+            foreach (['expenses' => ['expenses', App\Http\Controllers\Finance\ExpenseController::class], 'budgets' => ['budgets', App\Http\Controllers\Finance\BudgetController::class], 'journal-entries' => ['journal_entries', App\Http\Controllers\Finance\JournalEntryController::class]] as $path => [$slug, $controller]) {
+                Route::get("{$path}/import/template", [$controller, 'importTemplate'])->name("{$path}.import-template")->middleware("can:finance.{$slug}.create");
+                Route::post("{$path}/import", [$controller, 'import'])->name("{$path}.import")->middleware("can:finance.{$slug}.create");
+            }
             Route::resource('bank-accounts', App\Http\Controllers\Finance\BankAccountController::class)->middleware('can:finance.bank_accounts.view');
             Route::resource('credit-notes', App\Http\Controllers\Finance\CreditNoteController::class)->middleware('can:finance.credit_notes.view');
             Route::get('credit-notes/{creditNote}/export', [App\Http\Controllers\Finance\CreditNoteController::class, 'export'])

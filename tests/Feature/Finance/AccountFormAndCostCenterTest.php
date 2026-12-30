@@ -42,8 +42,9 @@ class AccountFormAndCostCenterTest extends FinanceAuditTestCase
             ->assertSessionHasNoErrors();
         $account = ChartOfAccount::where('account_code', '5990')->firstOrFail();
         $this->assertSame(['other', 'نشاط خيري', 'income_statement'], [$account->activity_type, $account->activity_type_other, $account->statement_impact]);
-        $this->get(route('finance.chart-of-accounts.edit', $account))
-            ->assertInertia(fn ($page) => $page->where('account.activity_type_other', 'نشاط خيري'));
+        $this->followingRedirects()->get(route('finance.chart-of-accounts.edit', $account))
+            ->assertInertia(fn ($page) => $page->where('detail.id', $account->id)
+                ->where('accounts', fn ($rows) => collect($rows)->firstWhere('id', $account->id)['activity_type_other'] === 'نشاط خيري'));
 
         $account->update(['statement_impact' => 'equity_changes']);
         $this->put(route('finance.chart-of-accounts.update', $account), $base + ['activity_type' => 'operating', 'activity_type_other' => 'نشاط خيري'])

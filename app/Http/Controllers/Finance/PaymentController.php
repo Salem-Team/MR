@@ -119,7 +119,7 @@ class PaymentController extends Controller
     /** حسابات تصلح مقابلاً للتحصيل: كل الدليل النشط عدا البنوك والخزائن. */
     private function counterAccounts(): \Illuminate\Support\Collection
     {
-        return \App\Models\Finance\ChartOfAccount::query()->forFinanceContext()->active()
+        return \App\Models\Finance\ChartOfAccount::query()->forFinanceContext()->active()->postable()
             ->whereNotIn('id', \App\Models\Finance\BankAccount::whereNotNull('account_id')->select('account_id'))
             ->orderBy('account_code')->get(['id', 'account_code', 'account_name']);
     }

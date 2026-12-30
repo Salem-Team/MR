@@ -19,7 +19,7 @@ class LedgerGuard
             Log::error('Automatic journal entry failed: '.$e->getMessage(), ['tenant_id' => $tenantId]);
 
             // شركة لم تُنشئ دليل حسابات أصلاً لا تستخدم المحاسبة بعد: لا نوقف عملها
-            if (! ChartOfAccount::withoutGlobalScopes()->when($tenantId, fn ($q) => $q->where(fn ($w) => $w->where('tenant_id', $tenantId)->orWhereNull('tenant_id')))->exists()) {
+            if (! ChartOfAccount::withoutGlobalScopes()->whereNull('deleted_at')->when($tenantId, fn ($q) => $q->where(fn ($w) => $w->where('tenant_id', $tenantId)->orWhereNull('tenant_id')))->exists()) {
                 return null;
             }
 

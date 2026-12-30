@@ -344,11 +344,7 @@ class PettyCashController extends Controller
                 ->with('error', 'لا يمكن حذف مصروف النثريات لأنه مرتبط بقيد يومية مرحّل. حفاظاً على سلامة الدفاتر يرجى عدم الحذف.');
         }
 
-        // Delete receipt file if exists
-        if ($pettyCash->receipt_file) {
-            Storage::disk('public')->delete($pettyCash->receipt_file);
-        }
-
+        // ملف الإيصال يبقى: المصروف يُستعاد من سلة المحذوفات
         $pettyCash->delete();
 
         return redirect()

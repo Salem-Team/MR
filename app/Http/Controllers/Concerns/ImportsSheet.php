@@ -3,11 +3,13 @@
 namespace App\Http\Controllers\Concerns;
 
 use App\Support\Exports\CsvFormulaSafe;
+use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 use Maatwebsite\Excel\Concerns\ToArray;
 use Maatwebsite\Excel\Facades\Excel;
+use PhpOffice\PhpSpreadsheet\Shared\Date as ExcelDate;
 
 trait ImportsSheet
 {
@@ -79,5 +81,18 @@ trait ImportsSheet
     private function safeExportRow(array $row): array
     {
         return array_map(fn ($v) => is_string($v) ? CsvFormulaSafe::neutralize($v) : $v, $row);
+    }
+
+    /** خلية التاريخ: رقم إكسل، أو يوم/شهر/سنة، أو صيغة قياسية. */
+    private function sheetDate(mixed $value): mixed
+    {
+        if (is_numeric($value)) {
+            return ExcelDate::excelToDateTimeObject((float) $value)->format('Y-m-d');
+        }
+        if (is_string($value) && preg_match('#^\d{1,2}/\d{1,2}/\d{4}$#', $value)) {
+            return Carbon::createFromFormat('d/m/Y', $value)->toDateString();
+        }
+
+        return $value;
     }
 }

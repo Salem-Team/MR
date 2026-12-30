@@ -103,7 +103,7 @@ class ReconciliationController extends Controller
             'reconciliation_date' => 'required|date',
             'entity_type' => 'nullable|string',
             'entity_id' => 'nullable|integer',
-            'account_id' => 'nullable|integer|exists:chart_of_accounts,id',
+            'account_id' => 'nullable|integer|exists:chart_of_accounts,id,deleted_at,NULL',
             'system_balance' => 'nullable|numeric',
             'actual_balance' => 'required|numeric',
             'notes' => 'nullable|string',

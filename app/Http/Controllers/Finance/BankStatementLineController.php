@@ -7,12 +7,10 @@ use App\Http\Controllers\Controller;
 use App\Models\Finance\BankStatementLine;
 use App\Models\Finance\Reconciliation;
 use App\Services\Finance\BankMatchingService;
-use Carbon\Carbon;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\ValidationException;
-use PhpOffice\PhpSpreadsheet\Shared\Date as ExcelDate;
 
 class BankStatementLineController extends Controller
 {
@@ -106,18 +104,5 @@ class BankStatementLineController extends Controller
         if ($reconciliation->status === 'Reconciled' || ! $this->matching->accountId($reconciliation)) {
             throw ValidationException::withMessages(['error' => 'التسوية معتمدة أو الحساب البنكي غير مربوط بحساب في دليل الحسابات.']);
         }
-    }
-
-    /** خلية التاريخ: رقم إكسل، أو يوم/شهر/سنة، أو صيغة قياسية. */
-    private function sheetDate(mixed $value): mixed
-    {
-        if (is_numeric($value)) {
-            return ExcelDate::excelToDateTimeObject((float) $value)->format('Y-m-d');
-        }
-        if (is_string($value) && preg_match('#^\d{1,2}/\d{1,2}/\d{4}$#', $value)) {
-            return Carbon::createFromFormat('d/m/Y', $value)->toDateString();
-        }
-
-        return $value;
     }
 }

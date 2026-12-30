@@ -117,7 +117,7 @@ class BudgetTest extends TestCase
             ->where('rows.0.variance_reason', 'ارتفاع الأسعار'));
         $this->get("/finance/budgets/{$id}/edit")->assertOk();
         $this->delete("/finance/budgets/{$id}")->assertSessionHasNoErrors();
-        $this->assertDatabaseMissing('budgets', ['id' => $id]);
+        $this->assertSoftDeleted('budgets', ['id' => $id]);
     }
 
     #[Test]

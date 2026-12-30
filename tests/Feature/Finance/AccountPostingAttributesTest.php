@@ -33,7 +33,7 @@ class AccountPostingAttributesTest extends FinanceAuditTestCase
     #[Test]
     public function generated_codes_continue_the_existing_series_and_never_repeat(): void
     {
-        ChartOfAccount::query()->where('account_code', 'like', '2%')->delete();
+        ChartOfAccount::query()->where('account_code', 'like', '2%')->forceDelete();
         $new = fn () => ChartOfAccount::create(['account_name' => 'خصوم', 'account_type' => 'liabilities'])->account_code;
 
         $this->assertSame('2000', $new());

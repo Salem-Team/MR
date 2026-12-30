@@ -361,14 +361,17 @@ class JournalEntry extends Model
         $tables = [
             'payment' => 'payments', 'expense' => 'expenses', 'expense_payment' => 'expenses',
             'liability_payment' => 'liability_payments', 'supplier_payment' => 'supplier_payments',
-            'client_file_invoice_payment' => 'client_file_invoice_payments',
+            'client_file_invoice_payment' => 'client_file_invoice_payments', 'salary' => 'salaries', 'petty_cash' => 'petty_cashes',
+            'salary_advance_request' => 'salary_advance_requests', 'trip' => 'trips',
+            \App\Models\Custody::class => 'custodies', \App\Models\CustodyExpense::class => 'custody_expenses',
         ];
-        $fixed = ['cheque' => 'cheque', 'petty_cash' => 'cash'];
+        $fixed = ['cheque' => 'cheque'];
+        $default = ['petty_cash' => 'cash']; // نثريات سُجلت قبل عمود الطريقة
         $labels = [
             'cash' => 'نقدي', 'bank_transfer' => 'تحويل بنكي', 'instapay' => 'إنستاباي', 'credit_card' => 'بطاقة ائتمانية',
             'cheque' => 'شيك', 'online' => 'دفع إلكتروني', 'custody' => 'على العهدة', 'other' => 'أخرى',
         ];
-        $columns = ['id', 'reference_type', 'reference_id'];
+        $columns = ['id', 'reference_type', 'reference_id', 'narration'];
         $entries = static::whereIn('id', collect($entryIds)->unique()->values())->get($columns)->keyBy('id');
         $originals = static::whereIn('id', $entries->where('reference_type', 'journal_entry_reversal')->pluck('reference_id'))->get($columns)->keyBy('id');
         $sources = $entries->map(fn ($e) => $e->reference_type === 'journal_entry_reversal' ? $originals->get($e->reference_id) : $e)->filter();
@@ -376,8 +379,10 @@ class JournalEntry extends Model
             fn ($group, $type) => DB::table($tables[$type])->whereIn('id', $group->pluck('reference_id'))->pluck('payment_method', 'id')
         );
 
-        return $sources->map(function ($e) use ($methods, $fixed, $labels) {
-            $method = $fixed[$e->reference_type] ?? ($methods[$e->reference_type][$e->reference_id] ?? null);
+        return $sources->map(function ($e) use ($methods, $fixed, $default, $labels) {
+            // تسوية العهدة استهلاك منها، لا دفع جديد
+            $method = $e->narration === 'قيد تلقائي من تسوية العهدة' ? 'custody'
+                : $fixed[$e->reference_type] ?? $methods[$e->reference_type][$e->reference_id] ?? $default[$e->reference_type] ?? null;
 
             return $labels[$method] ?? $method;
         })->filter()->all();

@@ -1,667 +1,510 @@
 <script setup lang="ts">
-import AccountTree from '@/components/finance/AccountTree.vue'
-import CrmPagination from '@/components/crm/CrmPagination.vue'
-import { useBreakpoints } from '@vueuse/core'
-import { computed, ref, watch } from 'vue'
-import { Head, Link, router } from '@inertiajs/vue3'
+import { computed, nextTick, ref, watch } from 'vue'
+import { Head, Link, router, usePage } from '@inertiajs/vue3'
 import { useI18n } from 'vue-i18n'
+import AccountAnalyses from '@/components/finance/AccountAnalyses.vue'
+import AccountForm from '@/components/finance/AccountForm.vue'
+import AccountImportDialog from '@/components/finance/AccountImportDialog.vue'
+import AccountLogList, { type AccountLogRow } from '@/components/finance/AccountLogList.vue'
+import AccountTree from '@/components/finance/AccountTree.vue'
+import BranchPicker from '@/components/finance/BranchPicker.vue'
+import { type AccountRow, buildTree, isOdd } from '@/components/finance/accountRows'
+import { accountTypes, money } from '@/components/finance/overviewFormat'
 import { useCrudCan } from '@/composables/useCrudCan'
 import { useDialog } from '@/composables/useDialog'
-
 import { activityLabel, analysisTypeOptions, attributeLabel, costCenterPolicyOptions, statementImpactOptions } from '@/utils/accountAttributes'
 
 const props = defineProps<{
-  boqTradesCount: number
-  accounts: any
-  accountTree: any[] | null
-  stats: {
-    total_accounts: number
-    active_accounts: number
-    assets: number
-    liabilities: number
-    equity: number
-    revenue: number
-    expenses: number
-    total_invoices: number
-    total_payments: number
-    total_expenses: number
-    pending_invoices: number
-    total_revenue: number
-    total_expense_amount: number
-  }
-  recentActivities: any[]
-  filters: {
-    search?: string
-    account_type?: string
-    status?: string
-    sort?: string
-    direction?: string
-  }
+  accounts: AccountRow[]
+  detail: {
+    id: number
+    opening: number
+    debit: number
+    credit: number
+    subledger: { title: string; rows: Array<{ name: string; amount: number }> } | null
+    analyses: Array<{ id: number; parent_id: number | null; name: string; amount: number }>
+    log: AccountLogRow[]
+  } | null
+  suggestedCode: string | null
+  period: { period_name: string; status: string } | null
+  trashCount: number
+  boqTrades: string[]
+  canLedger: boolean
   can?: { create?: boolean; edit?: boolean; delete?: boolean }
 }>()
+
+const URL = '/finance/chart-of-accounts'
 const { t } = useI18n()
 const { canCreate, canEdit, canDelete } = useCrudCan(
-  {
-    create: 'finance.chart_of_accounts.create',
-    edit: 'finance.chart_of_accounts.edit',
-    delete: 'finance.chart_of_accounts.delete',
-  },
-  () => (props as { can?: { create?: boolean; edit?: boolean; delete?: boolean } }).can,
+  { create: 'finance.chart_of_accounts.create', edit: 'finance.chart_of_accounts.edit', delete: 'finance.chart_of_accounts.delete' },
+  () => props.can,
 )
-const { showConfirm, showConfirmDelete } = useDialog()
+const { showConfirm } = useDialog()
+const page = usePage()
+const branchData = computed(() => page.props.finance_branches as { selected: number | null; options: Array<{ id: number; name: string }> } | null)
+const branches = computed(() => branchData.value?.options ?? [])
 
-const layoutBp = useBreakpoints({ nav: 920 })
-const showMobileCards = layoutBp.smaller('nav')
+const tree = computed(() => buildTree(props.accounts))
+const kidsOf = (id: number) => tree.value.children.get(id) ?? []
+const totalOf = (id: number) => tree.value.totals.get(id) ?? 0
+const isDebit = (type: string) => ['assets', 'expenses'].includes(type)
 
-const headers = [
-  { title: 'رمز الحساب', key: 'account_code', sortable: true },
-  { title: 'اسم الحساب', key: 'account_name', sortable: true },
-  { title: 'نوع الحساب', key: 'account_type', sortable: true },
-  { title: 'النشاط / مركز التكلفة', key: 'attributes', sortable: false },
-  { title: 'الحالة', key: 'is_active', sortable: true },
-  { title: 'الرصيد الافتتاحي', key: 'opening_balance', sortable: true },
-  { title: 'الرصيد الحالي', key: 'current_balance', sortable: true },
-  { title: 'الإجراءات', key: 'actions', sortable: false },
-]
+const search = ref('')
+const type = ref('')
+const typeTabs = computed(() => Object.entries(accountTypes).map(([value, title]) => ({
+  value, title, total: kidsOf(0).filter(a => a.account_type === value).reduce((sum, a) => sum + totalOf(a.id), 0),
+})))
 
-const search = ref(props.filters?.search || '')
-const selectedAccountType = ref(props.filters?.account_type || '')
-const selectedStatus = ref(props.filters?.status || '')
-const itemsPerPage = ref(props.accounts?.per_page || 15)
-const page = ref((props.accounts?.current_page || 1) - 1)
-// الفلاتر الفارغة تصل من PHP كـ [] فيصبح .sort دالة المصفوفة وليس اسم عمود
-const sortBy = ref(typeof props.filters?.sort === 'string' ? props.filters.sort : 'account_code')
-const orderBy = ref(props.filters?.direction || 'asc')
-
-watch(() => props.accounts?.current_page, (newPage) => {
-  if (newPage)
-    page.value = newPage - 1
-})
-
-const accountsList = computed(() => {
-  if (!props.accounts?.data)
-    return []
-  return props.accounts.data.map((account: any) => ({
-    ...account,
-    account_type_label: getAccountTypeLabel(account.account_type),
-    account_type_color: getAccountTypeColor(account.account_type),
-  }))
-})
-
-const totalAccounts = computed(() => {
-  return props.accounts?.total || 0
-})
-
-const coaTotalPages = computed(() => {
-  const per = itemsPerPage.value || 15
-  return Math.max(1, Math.ceil(totalAccounts.value / per))
-})
-
-function goToCoaPage(oneBased: number) {
-  if (oneBased < 1 || oneBased === page.value + 1)
-    return
-  page.value = oneBased - 1
-  router.get('/finance/chart-of-accounts', {
-    search: search.value || undefined,
-    account_type: selectedAccountType.value || undefined,
-    status: selectedStatus.value || undefined,
-    page: oneBased,
-    per_page: itemsPerPage.value,
-    sort: sortBy.value,
-    direction: orderBy.value,
-  }, { preserveState: true, preserveScroll: true })
-}
-
-function updateOptions(options: any) {
-  if (options.sortBy && options.sortBy.length > 0) {
-    sortBy.value = options.sortBy[0]?.key
-    orderBy.value = options.sortBy[0]?.order
+/** كل رصيد في طرفه، بالافتتاحي: نفس ما يعرضه ميزان المراجعة. */
+const trial = computed(() => {
+  let debit = 0
+  let credit = 0
+  for (const a of props.accounts) {
+    const net = isDebit(a.account_type) ? a.balance : -a.balance
+    net > 0 ? debit += net : credit -= net
   }
 
-  page.value = options.page - 1
-  itemsPerPage.value = options.itemsPerPage
+  return { debit, credit, gap: Math.abs(debit - credit) }
+})
 
-  router.get('/finance/chart-of-accounts', {
-    search: search.value || undefined,
-    account_type: selectedAccountType.value || undefined,
-    status: selectedStatus.value || undefined,
-    page: options.page,
-    per_page: options.itemsPerPage,
-    sort: sortBy.value,
-    direction: orderBy.value,
-  }, {
-    preserveState: true,
-    preserveScroll: true,
+const selectedId = ref<number | null>(props.detail?.id ?? null)
+// بعد الحفظ أو الحذف يحدد الخادم الحساب المفتوح
+watch(() => props.detail?.id, (id) => { selectedId.value = id ?? null })
+const selected = computed(() => tree.value.byId.get(selectedId.value ?? 0))
+const loaded = computed(() => props.detail?.id === selectedId.value ? props.detail : null)
+const query = new URLSearchParams(window.location.search).get('form')
+const formTarget = ref<{ key: string; account?: AccountRow; parent?: AccountRow; type?: string } | null>(
+  query === 'new' && canCreate.value ? { key: 'new' } : query === 'edit' && canEdit.value && selected.value ? { key: 'edit', account: selected.value } : null,
+)
+
+const path = computed(() => {
+  const names: string[] = []
+  for (let up = selected.value && tree.value.parentOf(selected.value); up; up = tree.value.parentOf(up))
+    names.unshift(up.account_name)
+
+  return [accountTypes[selected.value?.account_type ?? ''], ...names].join(' ‹ ')
+})
+const kids = computed(() => selected.value ? kidsOf(selected.value.id) : [])
+
+const facts = computed(() => {
+  const a = selected.value
+
+  return a
+    ? [
+        ['النوع', `${accountTypes[a.account_type]}، ${kids.value.length ? 'حساب عام' : 'حساب فرعي'}`],
+        ...(branches.value.length ? [['الفرع', branches.value.find(b => b.id === a.effective_branch_id)?.name ?? 'كل الفروع']] : []),
+        ['يظهر في', attributeLabel(statementImpactOptions, a.statement_impact)],
+        ['مركز التكلفة', attributeLabel(costCenterPolicyOptions, a.cost_center_policy)],
+        ['نوع النشاط', activityLabel(a)],
+        ['نوع التحليل', attributeLabel(analysisTypeOptions, a.analysis_type)],
+        ['الحالة', a.is_active ? 'نشط' : 'غير نشط'],
+      ]
+    : []
+})
+
+const calc = computed(() => {
+  const [a, d] = [selected.value, loaded.value]
+  if (!a || !d)
+    return []
+
+  const debit = isDebit(a.account_type)
+  const signed = (up: boolean, amount: number) => amount ? `${up ? '+' : '-'}${money(amount)}` : money(0)
+
+  return [
+    ['الرصيد الافتتاحي', money(d.opening)],
+    [debit ? 'زاد (مدين)' : 'نقص (مدين)', signed(debit, d.debit)],
+    [debit ? 'نقص (دائن)' : 'زاد (دائن)', signed(!debit, d.credit)],
+  ]
+})
+
+/** «مدين» أو «دائن» كما في عمودي الشجرة. */
+function side(a: AccountRow) {
+  const total = totalOf(a.id)
+
+  return Math.abs(total) < 0.005 ? '' : `، ${(total > 0) === isDebit(a.account_type) ? 'مدين' : 'دائن'}`
+}
+
+const panel = ref<HTMLElement | null>(null)
+
+/** على الشاشة الضيقة اللوحة تحت الشجرة: ننزل إليها. */
+function reveal() {
+  nextTick(() => {
+    if (window.innerWidth < 1280)
+      panel.value?.scrollIntoView({ behavior: 'smooth' })
   })
 }
 
-const accountTypeOptions = [
-  { title: 'الكل', value: '' },
-  { title: 'الأصول', value: 'assets' },
-  { title: 'الخصوم', value: 'liabilities' },
-  { title: 'حقوق الملكية', value: 'equity' },
-  { title: 'الإيرادات', value: 'revenue' },
-  { title: 'المصروفات', value: 'expenses' },
-]
+function pick(id: number) {
+  selectedId.value = id
+  formTarget.value = null
+  router.get(URL, { account: id }, { only: ['detail'], preserveState: true, preserveScroll: true, replace: true })
+  reveal()
+}
 
-const statusOptions = [
-  { title: 'الكل', value: '' },
-  { title: 'نشط', value: 'active' },
-  { title: 'غير نشط', value: 'inactive' },
-]
+function openForm(target: { account?: AccountRow; parent?: AccountRow; type?: string }) {
+  formTarget.value = { ...target, key: `${target.account?.id ?? 'new'}-${target.parent?.id ?? target.type ?? ''}` }
+}
 
-function getAccountTypeLabel(type: string) {
-  const labels: Record<string, string> = {
-    assets: 'الأصول',
-    liabilities: 'الخصوم',
-    equity: 'حقوق الملكية',
-    revenue: 'الإيرادات',
-    expenses: 'المصروفات',
+const excluded = computed(() => {
+  const ids: number[] = []
+  const walk = (a: AccountRow) => {
+    ids.push(a.id)
+    kidsOf(a.id).forEach(walk)
   }
-  return labels[type] || type
+  if (formTarget.value?.account)
+    walk(formTarget.value.account)
+
+  return ids
+})
+
+async function remove(a: AccountRow) {
+  if (await showConfirm(`حذف «${a.account_name}»؟ ينتقل إلى سلة المحذوفات ويمكن استعادته منها.`))
+    router.delete(`${URL}/${a.id}`, { preserveScroll: true, preserveState: true })
 }
 
-function getAccountTypeColor(type: string) {
-  const colors: Record<string, string> = {
-    assets: 'success',
-    liabilities: 'error',
-    equity: 'primary',
-    revenue: 'info',
-    expenses: 'warning',
-  }
-  return colors[type] || 'default'
-}
-
-function formatCurrency(amount: number) {
-  return new Intl.NumberFormat('ar-SA', {
-    style: 'currency',
-    currency: 'EGP',
-    minimumFractionDigits: 2,
-  }).format(amount)
-}
-
-async function deleteAccount(accountId: number) {
-  if (await showConfirmDelete('هل أنت متأكد من حذف هذا الحساب؟')) {
-    router.delete(`/finance/chart-of-accounts/${accountId}`, {
-      preserveScroll: true,
-    })
-  }
-}
-
-const hasCoaFilters = computed(() =>
-  !!(String(search.value || '').trim() || selectedAccountType.value || selectedStatus.value),
-)
-
-function resetCoaFilters() {
-  search.value = ''
-  selectedAccountType.value = ''
-  selectedStatus.value = ''
-  page.value = 0
-  router.get('/finance/chart-of-accounts', {
-    page: 1,
-    per_page: itemsPerPage.value,
-    sort: sortBy.value,
-    direction: orderBy.value,
-  }, { preserveState: true, preserveScroll: true })
-}
-
-const emptyCoaDescription = computed(() =>
-  hasCoaFilters.value
-    ? 'لا توجد حسابات تطابق البحث أو نوع الحساب أو الحالة. جرّب مسح المرشحات.'
-    : 'لا توجد حسابات في دليل الحسابات بعد. أضف الحسابات الأساسية لبدء القيود والتقارير المالية.',
-)
-
+const importOpen = ref(false)
 const creatingBoq = ref(false)
 
 async function createBoqAccounts() {
-  const message = `سيتم إنشاء حساب مصروفات لكل حساب في دليل المقايسة (${props.boqTradesCount}) بتحليلاته. الحساب الموجود بنفس الاسم لن يتكرر. متابعة؟`
-  if (!await showConfirm(message))
+  if (!await showConfirm(`سيتم إنشاء حساب مصروفات لكل حساب في دليل المقايسة (${props.boqTrades.length}) بتحليلاته. الحساب الموجود بنفس الاسم لن يتكرر. متابعة؟`))
     return
-  router.post('/finance/chart-of-accounts/boq-accounts', {}, {
+  router.post(`${URL}/boq-accounts`, {}, {
     preserveScroll: true,
-    onStart: () => creatingBoq.value = true,
-    onFinish: () => creatingBoq.value = false,
+    onStart: () => { creatingBoq.value = true },
+    onFinish: () => { creatingBoq.value = false },
   })
 }
-const reload = () => updateOptions({ page: 0, itemsPerPage: itemsPerPage.value, sortBy: [{ key: sortBy.value, order: orderBy.value }] })
-
-const filterChips = computed(() => [
-  search.value && { label: `بحث: ${search.value}`, search: true, clear: () => { search.value = ''; reload() } },
-  selectedAccountType.value && { label: `نوع الحساب: ${(accountTypeOptions as any[]).find(o => (o?.value ?? o) == selectedAccountType.value)?.title ?? selectedAccountType.value}`, clear: () => { selectedAccountType.value = ''; reload() } },
-  selectedStatus.value && { label: `الحالة: ${(statusOptions as any[]).find(o => (o?.value ?? o) == selectedStatus.value)?.title ?? selectedStatus.value}`, clear: () => { selectedStatus.value = ''; reload() } },
-].filter(Boolean) as Array<{ label: string; clear: () => void; search?: boolean }>)
 </script>
 
 <template>
   <Head :title="t('Chart of Accounts')" />
 
-  <div class="index-page-layout" dir="rtl">
-    <AppPageHeader
-      title="دليل الحسابات"
-      icon="tabler-list-tree"
-    >
+  <div class="index-page-layout accounts-page" dir="rtl">
+    <AppPageHeader title="دليل الحسابات" icon="tabler-list-tree">
       <template #actions>
-        <VBtnToggle :model-value="accountTree ? 'tree' : 'list'" mandatory density="comfortable" divided class="bg-surface" color="primary" aria-label="طريقة العرض" @update:model-value="router.get('/finance/chart-of-accounts', $event === 'tree' ? { view: 'tree' } : {})">
-          <VBtn value="list" icon="tabler-list" aria-label="قائمة" title="قائمة" />
-          <VBtn value="tree" icon="tabler-list-tree" aria-label="شجرة" title="شجرة بالسحب والإفلات" />
-        </VBtnToggle>
-        <VBtn
-          v-if="canCreate && boqTradesCount"
-          variant="tonal"
-          prepend-icon="tabler-download"
-          :loading="creatingBoq"
-          @click="createBoqAccounts"
-        >
+        <VBtn v-if="canCreate" variant="tonal" prepend-icon="tabler-upload" @click="importOpen = true">
+          استيراد
+        </VBtn>
+        <VMenu>
+          <template #activator="{ props: menu }">
+            <VBtn v-bind="menu" variant="tonal" prepend-icon="tabler-download">
+              تصدير
+            </VBtn>
+          </template>
+          <VList>
+            <VListItem title="Excel للتعديل وإعادة الرفع" prepend-icon="tabler-file-spreadsheet" :href="`${URL}/export?format=xlsx`" />
+            <VListItem title="PDF للطباعة" prepend-icon="tabler-file-type-pdf" :href="`${URL}/export?format=pdf`" />
+          </VList>
+        </VMenu>
+        <VBtn variant="tonal" prepend-icon="tabler-history" @click="router.visit(`${URL}/log`)">
+          السجل
+        </VBtn>
+        <VBtn v-if="canCreate && boqTrades.length" variant="tonal" prepend-icon="tabler-building" :loading="creatingBoq" @click="createBoqAccounts">
           إنشاء حسابات المقايسة
         </VBtn>
-        <VBtn
-          v-if="canCreate"
-          color="primary"
-          prepend-icon="tabler-plus"
-          @click="$inertia.visit('/finance/chart-of-accounts/create')"
-        >
+        <VBtn v-if="canCreate" prepend-icon="tabler-plus" @click="openForm({ type: type || 'assets' })">
           إضافة حساب
         </VBtn>
       </template>
     </AppPageHeader>
 
-    <VRow>
-      <!-- Statistics Cards -->
-      <VCol
-        cols="12"
-        sm="6"
-        md="3"
+    <div class="d-flex flex-wrap align-center gap-4 mb-4">
+      <AppTextField v-model="search" placeholder="ابحث برقم الحساب أو اسمه" aria-label="ابحث برقم الحساب أو اسمه" prepend-inner-icon="tabler-search" clearable hide-details class="search" @click:clear="search = ''" />
+      <BranchPicker />
+      <span class="text-medium-emphasis">
+        الفترة المالية:
+        {{ period ? `${period.period_name}، ${period.status === 'Open' ? 'مفتوحة' : 'مقفلة'}` : 'لا توجد فترة لتاريخ اليوم' }}
+      </span>
+    </div>
+
+    <div class="types mb-4" role="group" aria-label="نوع الحساب">
+      <button type="button" class="type" :class="{ 'is-on': !type }" :aria-pressed="!type" @click="type = ''">
+        <span>كل الحسابات</span>
+        <b>{{ accounts.length }}</b>
+      </button>
+      <button v-for="tab in typeTabs" :key="tab.value" type="button" class="type" :class="[`acc-${tab.value}`, { 'is-on': type === tab.value }]" :aria-pressed="type === tab.value" @click="type = tab.value">
+        <span>{{ tab.title }}</span>
+        <b dir="ltr">{{ money(tab.total) }}</b>
+      </button>
+    </div>
+
+    <div class="layout">
+      <AccountTree
+        :accounts="accounts"
+        :children="tree.children"
+        :totals="tree.totals"
+        :type="type"
+        :search="search ?? ''"
+        :selected="selectedId"
+        :can-add="canCreate"
+        :can-move="canEdit"
+        @pick="pick"
+        @add="openForm"
       >
+        <template #toolbar>
+          <VBtn v-if="trashCount" variant="text" @click="router.visit('/system/trash?type=accounts')">
+            المحذوفات ({{ trashCount }})
+          </VBtn>
+        </template>
+        <template #footer>
+          <p class="pa-4 mb-0 font-weight-medium" :class="trial.gap < 0.01 ? 'text-success' : branchData?.selected ? '' : 'text-error'">
+            <template v-if="trial.gap < 0.01">
+              ميزان المراجعة متوازن: مدين <bdi dir="ltr">{{ money(trial.debit) }}</bdi> = دائن <bdi dir="ltr">{{ money(trial.credit) }}</bdi>
+            </template>
+            <template v-else-if="branchData?.selected">
+              الفرق <bdi dir="ltr">{{ money(trial.gap) }}</bdi> جاري مع باقي الفروع، ويتلاشى في عرض كل الفروع.
+            </template>
+            <template v-else>
+              ميزان المراجعة غير متوازن، الفرق <bdi dir="ltr">{{ money(trial.gap) }}</bdi> ج.م. راجع الأرصدة الافتتاحية.
+            </template>
+          </p>
+        </template>
+      </AccountTree>
+
+      <div ref="panel" class="panel" :class="selected && `acc-${selected.account_type}`">
         <VCard>
           <VCardText>
-            <div class="d-flex align-center justify-space-between">
-              <div>
-                <p class="text-body-2 mb-1">
-                  إجمالي الحسابات
-                </p>
-                <h3 class="text-h5 font-weight-bold">
-                  {{ stats.total_accounts }}
-                </h3>
-              </div>
-              <VAvatar
-                color="primary"
-                variant="tonal"
-                size="56"
-              >
-                <VIcon
-                  icon="tabler-list"
-                  size="28"
-                />
-              </VAvatar>
-            </div>
-          </VCardText>
-        </VCard>
-      </VCol>
-
-      <VCol
-        cols="12"
-        sm="6"
-        md="3"
-      >
-        <VCard>
-          <VCardText>
-            <div class="d-flex align-center justify-space-between">
-              <div>
-                <p class="text-body-2 mb-1">
-                  نشطة
-                </p>
-                <h3 class="text-h5 font-weight-bold text-success">
-                  {{ stats.active_accounts }}
-                </h3>
-              </div>
-              <VAvatar
-                color="success"
-                variant="tonal"
-                size="56"
-              >
-                <VIcon
-                  icon="tabler-check"
-                  size="28"
-                />
-              </VAvatar>
-            </div>
-          </VCardText>
-        </VCard>
-      </VCol>
-
-      <VCol
-        cols="12"
-        sm="6"
-        md="3"
-      >
-        <VCard>
-          <VCardText>
-            <div class="d-flex align-center justify-space-between">
-              <div>
-                <p class="text-body-2 mb-1">
-                  إجمالي الإيرادات
-                </p>
-                <h3 class="text-h6 font-weight-bold text-info">
-                  {{ formatCurrency(stats.total_revenue) }}
-                </h3>
-              </div>
-              <VAvatar
-                color="info"
-                variant="tonal"
-                size="56"
-              >
-                <VIcon
-                  icon="tabler-arrow-up"
-                  size="28"
-                />
-              </VAvatar>
-            </div>
-          </VCardText>
-        </VCard>
-      </VCol>
-
-      <VCol
-        cols="12"
-        sm="6"
-        md="3"
-      >
-        <VCard>
-          <VCardText>
-            <div class="d-flex align-center justify-space-between">
-              <div>
-                <p class="text-body-2 mb-1">
-                  إجمالي المصروفات
-                </p>
-                <h3 class="text-h6 font-weight-bold text-warning">
-                  {{ formatCurrency(stats.total_expense_amount) }}
-                </h3>
-              </div>
-              <VAvatar
-                color="warning"
-                variant="tonal"
-                size="56"
-              >
-                <VIcon
-                  icon="tabler-arrow-down"
-                  size="28"
-                />
-              </VAvatar>
-            </div>
-          </VCardText>
-        </VCard>
-      </VCol>
-
-      <VCol v-if="accountTree" cols="12">
-        <AccountTree :accounts="accountTree" :can-move="canEdit" />
-      </VCol>
-
-      <!-- Accounts Table -->
-      <VCol v-else cols="12">
-        <DsTableCard
-          title="دليل الحسابات"
-          :chips="filterChips"
-          @reset="resetCoaFilters"
-        >
-          <template #search>
-              <AppTextField
-                aria-label="ابحث عن حساب..."
-                hide-details
-                density="compact"
-                v-model="search"
-                placeholder="ابحث عن حساب..."
-                prepend-inner-icon="tabler-search"
-                clearable
-                @update:model-value="updateOptions({ page: 0, itemsPerPage, sortBy: [{ key: sortBy, order: orderBy }] })"
-              />
-          </template>
-          <template #filters>
-              <AppSelect
-                hide-details
-                density="compact"
-                style="max-inline-size: 240px; min-inline-size: 180px"
-                v-model="selectedAccountType"
-                :items="accountTypeOptions"
-                placeholder="نوع الحساب"
-                clearable
-                @update:model-value="updateOptions({ page: 0, itemsPerPage, sortBy: [{ key: sortBy, order: orderBy }] })"
-              />
-              <AppSelect
-                hide-details
-                density="compact"
-                style="max-inline-size: 240px; min-inline-size: 180px"
-                v-model="selectedStatus"
-                :items="statusOptions"
-                placeholder="الحالة"
-                clearable
-                @update:model-value="updateOptions({ page: 0, itemsPerPage, sortBy: [{ key: sortBy, order: orderBy }] })"
-              />
-          </template>
-
-            <div
-              v-if="showMobileCards"
-              class="coa-mobile-stack"
-            >
-              <template v-if="accountsList.length">
-                <VCard
-                  v-for="item in accountsList"
-                  :key="item.id"
-                  variant="outlined"
-                  class="coa-mobile-card mb-3"
-                  elevation="0"
-                >
-                  <VCardText class="pa-4">
-                    <div class="d-flex justify-space-between align-start gap-2 mb-2">
-                      <Link
-                        :href="`/finance/chart-of-accounts/${item.id}`"
-                        class="text-primary font-weight-bold text-decoration-none"
-                      >
-                        {{ item.account_code }}
-                      </Link>
-                      <VChip
-                        :color="item.is_active ? 'success' : 'default'"
-                        size="small"
-                        label
-                        class="flex-shrink-0"
-                      >
-                        {{ item.is_active ? 'نشط' : 'غير نشط' }}
-                      </VChip>
-                    </div>
-                    <div class="text-body-2 font-weight-medium mb-2">
-                      {{ item.account_name }}
-                    </div>
-                    <VChip
-                      :color="item.account_type_color"
-                      size="small"
-                      label
-                      class="mb-2"
-                    >
-                      {{ item.account_type_label }}
-                    </VChip>
-                    <div class="text-h6 font-weight-bold text-primary">
-                      {{ formatCurrency(item.current_balance || 0) }}
-                    </div>
-                    <div class="text-caption text-medium-emphasis">
-                      الرصيد الافتتاحي: {{ formatCurrency(item.opening_balance || 0) }}
-                    </div>
-                    <div class="d-flex flex-wrap gap-2 mt-4 pt-3 finance-card-actions">
-                      <VBtn
-                        size="small"
-                        variant="tonal"
-                        color="primary"
-                        prepend-icon="tabler-eye"
-                        @click="router.visit(`/finance/chart-of-accounts/${item.id}`)"
-                      >
-                        عرض
-                      </VBtn>
-                      <VBtn
-                        v-if="canEdit"
-                        size="small"
-                        variant="tonal"
-                        color="info"
-                        prepend-icon="tabler-edit"
-                        @click="router.visit(`/finance/chart-of-accounts/${item.id}/edit`)"
-                      >
-                        تعديل
-                      </VBtn>
-                      <VBtn
-                        v-if="canDelete"
-                        size="small"
-                        variant="tonal"
-                        color="error"
-                        prepend-icon="tabler-trash"
-                        @click="deleteAccount(item.id)"
-                      >
-                        حذف
-                      </VBtn>
-                    </div>
-                  </VCardText>
-                </VCard>
-              </template>
-              <DsEmptyState
-                v-else
-                compact
-                title="لا توجد حسابات"
-                :description="emptyCoaDescription"
-                icon="tabler-chart-dots"
-              >
-                <VBtn
-                  v-if="hasCoaFilters"
-                  variant="tonal"
-                  color="secondary"
-                  @click="resetCoaFilters"
-                >
-                  مسح المرشحات
-                </VBtn>
-                <VBtn
-                  v-else-if="canCreate"
-                  color="primary"
-                  prepend-icon="tabler-plus"
-                  @click="router.visit('/finance/chart-of-accounts/create')"
-                >
-                  إضافة حساب
-                </VBtn>
-              </DsEmptyState>
-              <div
-                v-if="accountsList.length && coaTotalPages > 1"
-                class="d-flex justify-center pt-2"
-              >
-                <CrmPagination
-                  :model-value="page + 1"
-                  :length="coaTotalPages"
-                  @update:model-value="goToCoaPage"
-                />
-              </div>
-            </div>
-
-            <!-- Data Table -->
-            <VDataTableServer
-              v-else
-              :page="page + 1" @update:page="(v: number) => page = v - 1"
-              v-model:items-per-page="itemsPerPage"
-              :sort-by="[{ key: sortBy, order: orderBy }]"
-              must-sort
-              :headers="headers"
-              :items="accountsList"
-              :items-length="totalAccounts"
-              :loading="false"
-              @update:options="updateOptions"
-            >
-              <template #item.account_code="{ item }">
-                <Link
-                  :href="`/finance/chart-of-accounts/${item.id}`"
-                  class="text-primary font-weight-medium"
-                >
-                  {{ item.account_code }}
+            <template v-if="selected">
+              <p class="text-body-2 text-medium-emphasis mb-0">
+                {{ path }}
+              </p>
+              <h2 class="text-h5 mb-3">
+                {{ selected.account_code }} {{ selected.account_name }}
+              </h2>
+              <p class="text-body-2 text-medium-emphasis mb-0">
+                {{ kids.length ? 'إجمالي الرصيد مع الحسابات الفرعية' : 'الرصيد الحالي' }}{{ side(selected) }} (ج.م)
+              </p>
+              <p class="balance" :class="{ 'is-odd': isOdd(selected, totalOf(selected.id)) }">
+                {{ money(Math.abs(totalOf(selected.id))) }}
+              </p>
+              <p v-if="isOdd(selected, totalOf(selected.id))" class="text-error">
+                الرصيد عكس طبيعة الحساب، راجع حركاته في كشف الحساب.
+              </p>
+              <div class="d-flex flex-wrap gap-2 mb-5">
+                <Link :href="canLedger ? `/finance/reports/general-ledger?account_id=${selected.id}` : `${URL}/${selected.id}`">
+                  <VBtn tag="span" prepend-icon="tabler-file-text">
+                    كشف الحساب
+                  </VBtn>
                 </Link>
-              </template>
+                <VBtn v-if="canCreate" variant="tonal" prepend-icon="tabler-plus" @click="openForm({ parent: selected })">
+                  إضافة حساب تحته
+                </VBtn>
+                <VBtn v-if="canEdit" variant="tonal" prepend-icon="tabler-edit" @click="openForm({ account: selected })">
+                  تعديل
+                </VBtn>
+                <VBtn v-if="canDelete" variant="tonal" color="error" prepend-icon="tabler-trash" @click="remove(selected)">
+                  حذف
+                </VBtn>
+              </div>
 
-              <template #item.account_type="{ item }">
-                <VChip
-                  :color="item.account_type_color"
-                  size="small"
-                  label
-                >
-                  {{ item.account_type_label }}
-                </VChip>
-              </template>
-
-              <template #item.attributes="{ item }">
-                <div class="text-body-2">
-                  {{ activityLabel(item) }} · مركز التكلفة: {{ attributeLabel(costCenterPolicyOptions, item.cost_center_policy) }}
+              <section v-if="kids.length">
+                <h3>الحسابات الفرعية</h3>
+                <div v-if="Math.abs(selected.balance) >= 0.005" class="line">
+                  <span>مسجل على الحساب نفسه</span><b dir="ltr">{{ money(selected.balance) }}</b>
                 </div>
-                <div class="text-caption text-medium-emphasis">
-                  {{ attributeLabel(statementImpactOptions, item.statement_impact) }} · تحليل {{ attributeLabel(analysisTypeOptions, item.analysis_type) }} · {{ item.accepts_costs ? 'يقبل التكاليف' : 'لا يقبل التكاليف' }}
+                <button v-for="kid in kids" :key="kid.id" type="button" class="line" @click="pick(kid.id)">
+                  <span>{{ kid.account_name }}</span><b dir="ltr">{{ money(totalOf(kid.id)) }}</b>
+                </button>
+              </section>
+              <section v-else-if="calc.length">
+                <h3>من أين جاء الرصيد</h3>
+                <div v-for="[label, value] in calc" :key="label" class="line">
+                  <span>{{ label }}</span><b dir="ltr">{{ value }}</b>
                 </div>
-              </template>
+              </section>
+              <section v-if="loaded?.subledger">
+                <h3>{{ loaded.subledger.title }}</h3>
+                <div class="subledger">
+                  <div v-for="(row, i) in loaded.subledger.rows" :key="i" class="line">
+                    <span>{{ row.name }}</span><b dir="ltr">{{ money(row.amount) }}</b>
+                  </div>
+                </div>
+              </section>
+              <AccountAnalyses
+                v-if="loaded && (loaded.analyses.length || (canEdit && !kids.length))"
+                :key="selected.id"
+                :account-id="selected.id"
+                :balance="selected.balance"
+                :analyses="loaded.analyses"
+                :boq-trades="selected.account_type === 'expenses' ? boqTrades : []"
+                :can-edit="canEdit"
+                :can-ledger="canLedger"
+              />
+              <section>
+                <h3>إعدادات الحساب</h3>
+                <div v-for="[label, value] in facts" :key="label" class="line">
+                  <span class="text-medium-emphasis">{{ label }}</span><span>{{ value }}</span>
+                </div>
+              </section>
+              <section v-if="loaded">
+                <div class="d-flex align-center">
+                  <h3 class="mb-0">
+                    سجل التعديلات
+                  </h3>
+                  <VSpacer />
+                  <Link v-if="loaded.log.length" :href="`${URL}/log?account=${selected.id}`">
+                    السجل كاملاً
+                  </Link>
+                </div>
+                <AccountLogList v-if="loaded.log.length" :logs="loaded.log" />
+                <p v-else class="text-body-2 text-medium-emphasis mb-0">
+                  لا توجد تعديلات مسجلة.
+                </p>
+              </section>
+            </template>
+            <p v-else class="text-center text-medium-emphasis py-8 mb-0">
+              اختر حساباً من الشجرة لعرض رصيده وتفاصيله.
+            </p>
+          </VCardText>
+        </VCard>
+      </div>
+    </div>
 
-              <template #item.is_active="{ item }">
-                <VChip
-                  :color="item.is_active ? 'success' : 'default'"
-                  size="small"
-                  label
-                >
-                  {{ item.is_active ? 'نشط' : 'غير نشط' }}
-                </VChip>
-              </template>
-
-              <template #item.opening_balance="{ item }">
-                {{ formatCurrency(item.opening_balance || 0) }}
-              </template>
-
-              <template #item.current_balance="{ item }">
-                <span class="font-weight-medium">
-                  {{ formatCurrency(item.current_balance || 0) }}
-                </span>
-              </template>
-
-              <template #item.actions="{ item }">
-                <AppCrudActions
-                  :can="{ edit: true, delete: true }"
-                  :show-url="`/finance/chart-of-accounts/${item.id}`"
-                  :edit-url="canEdit ? `/finance/chart-of-accounts/${item.id}/edit` : undefined"
-                  :show-delete-button="canDelete"
-                  external-confirm
-                  @delete="deleteAccount(item.id)"
-                />
-              </template>
-
-              <template #no-data>
-                <DsEmptyState
-                  compact
-                  title="لا توجد حسابات"
-                  :description="emptyCoaDescription"
-                  icon="tabler-chart-dots"
-                >
-                  <VBtn
-                    v-if="hasCoaFilters"
-                    variant="tonal"
-                    color="secondary"
-                    @click="resetCoaFilters"
-                  >
-                    مسح المرشحات
-                  </VBtn>
-                  <VBtn
-                    v-else-if="canCreate"
-                    color="primary"
-                    prepend-icon="tabler-plus"
-                    @click="router.visit('/finance/chart-of-accounts/create')"
-                  >
-                    إضافة حساب
-                  </VBtn>
-                </DsEmptyState>
-              </template>
-            </VDataTableServer>
-        </DsTableCard>
-      </VCol>
-    </VRow>
+    <AccountForm
+      v-if="formTarget"
+      :key="formTarget.key"
+      :accounts="accounts"
+      :account="formTarget.account"
+      :parent="formTarget.parent"
+      :type="formTarget.type"
+      :suggested-code="suggestedCode"
+      :branches="branches"
+      :branch="branchData?.selected ?? null"
+      :excluded="excluded"
+      @close="formTarget = null"
+    />
+    <AccountImportDialog v-model="importOpen" />
   </div>
 </template>
 
-<style scoped lang="scss">
-.coa-mobile-card {
-  border-radius: 12px;
+<style scoped>
+.search {
+  flex: 0 1 420px;
+  min-inline-size: 240px;
 }
-.finance-card-actions {
-  border-top: 1px solid rgba(var(--v-theme-on-surface), 0.08);
+
+.types {
+  display: grid;
+  gap: 10px;
+  grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+}
+
+.type {
+  border: 1px solid rgba(var(--v-theme-on-surface), 0.14);
+  border-radius: 10px;
+  background: rgb(var(--v-theme-surface));
+  padding-block: 10px;
+  padding-inline: 14px;
+  text-align: start;
+}
+
+.type span,
+.type b {
+  display: block;
+}
+
+.type b {
+  font-size: 1.0625rem;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+.type[class*="acc-"] {
+  border-inline-start: 5px solid var(--acc);
+}
+
+.type[class*="acc-"] b {
+  color: var(--acc);
+}
+
+.type.is-on {
+  border-color: rgb(var(--v-theme-primary));
+  background: rgb(var(--v-theme-primary));
+  color: rgb(var(--v-theme-on-primary));
+}
+
+.type.is-on[class*="acc-"] {
+  border-color: var(--acc);
+  background: var(--acc);
+}
+
+.type.is-on[class*="acc-"],
+.type.is-on[class*="acc-"] b {
+  color: rgb(var(--v-theme-surface));
+}
+
+.type:focus-visible,
+.line:focus-visible {
+  outline: 2px solid rgb(var(--v-theme-primary));
+  outline-offset: 2px;
+}
+
+.layout {
+  display: grid;
+  align-items: start;
+  gap: 16px;
+}
+
+.layout > * {
+  min-inline-size: 0;
+}
+
+@media (min-width: 1280px) {
+  .layout {
+    grid-template-columns: minmax(0, 1fr) 400px;
+  }
+
+  .panel {
+    position: sticky;
+    inset-block-start: 80px;
+    max-block-size: calc(100vh - 96px);
+    overflow-y: auto;
+  }
+}
+
+.panel {
+  scroll-margin-block-start: 80px;
+}
+
+.balance {
+  color: var(--acc);
+  direction: ltr;
+  font-size: 1.875rem;
+  font-variant-numeric: tabular-nums;
+  font-weight: 700;
+  text-align: right;
+}
+
+.balance.is-odd {
+  color: rgb(var(--v-theme-error));
+}
+
+.panel section {
+  margin-block-end: 20px;
+}
+
+.panel h3 {
+  font-size: 1rem;
+}
+
+.line {
+  display: flex;
+  justify-content: space-between;
+  border-block-end: 1px solid rgba(var(--v-theme-on-surface), 0.08);
+  gap: 12px;
+  inline-size: 100%;
+  min-block-size: 42px;
+  padding-block: 9px;
+  text-align: start;
+}
+
+.line b {
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+}
+
+.subledger {
+  max-block-size: 340px;
+  overflow-y: auto;
 }
 </style>

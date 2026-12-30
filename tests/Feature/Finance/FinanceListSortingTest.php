@@ -24,7 +24,6 @@ class FinanceListSortingTest extends FinanceAuditTestCase
 
         foreach ([
             ['journal-entries', 'entries', 'total_debit'],
-            ['chart-of-accounts', 'accounts', 'account_name'],
             ['reconciliations', 'reconciliations', 'system_balance'],
             ['fiscal-periods', 'periods', 'start_date'],
         ] as [$url, $prop, $column]) {

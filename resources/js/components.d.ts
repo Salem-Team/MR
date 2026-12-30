@@ -7,8 +7,12 @@ export {}
 /* prettier-ignore */
 declare module 'vue' {
   export interface GlobalComponents {
+    AccountAnalyses: typeof import('./components/finance/AccountAnalyses.vue')['default']
     AccountAnalysisSelect: typeof import('./components/finance/AccountAnalysisSelect.vue')['default']
     AccountAttributeFields: typeof import('./components/finance/AccountAttributeFields.vue')['default']
+    AccountForm: typeof import('./components/finance/AccountForm.vue')['default']
+    AccountImportDialog: typeof import('./components/finance/AccountImportDialog.vue')['default']
+    AccountLogList: typeof import('./components/finance/AccountLogList.vue')['default']
     AccountTree: typeof import('./components/finance/AccountTree.vue')['default']
     AdaptiveInsightsBar: typeof import('./components/AdaptiveInsightsBar.vue')['default']
     AddAuthenticatorAppDialog: typeof import('./components/components/dialogs/AddAuthenticatorAppDialog.vue')['default']
@@ -45,6 +49,7 @@ declare module 'vue' {
     BranchPicker: typeof import('./components/finance/BranchPicker.vue')['default']
     BrandMark: typeof import('./components/branding/BrandMark.vue')['default']
     BuyNow: typeof import('./@core/components/BuyNow.vue')['default']
+    CancelProjectDialog: typeof import('./components/work/CancelProjectDialog.vue')['default']
     CardAddEditDialog: typeof import('./components/components/dialogs/CardAddEditDialog.vue')['default']
     CardStatisticsHorizontal: typeof import('./@core/components/cards/CardStatisticsHorizontal.vue')['default']
     CardStatisticsVertical: typeof import('./@core/components/cards/CardStatisticsVertical.vue')['default']
@@ -479,6 +484,7 @@ declare module 'vue' {
     ProjectSubcontractorsTab: typeof import('./components/work/ProjectSubcontractorsTab.vue')['default']
     PublicSiteFooter: typeof import('./components/public/PublicSiteFooter.vue')['default']
     PublicSiteNavbar: typeof import('./components/public/PublicSiteNavbar.vue')['default']
+    ReceiveOrderDialog: typeof import('./components/inventory/ReceiveOrderDialog.vue')['default']
     ReferAndEarnDialog: typeof import('./components/components/dialogs/ReferAndEarnDialog.vue')['default']
     ReportApplyFiltersButton: typeof import('./components/reports/ReportApplyFiltersButton.vue')['default']
     ReportPageToolbar: typeof import('./components/reports/ReportPageToolbar.vue')['default']

@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Finance;
 
 use App\Exports\SimpleTableExport;
+use App\Http\Controllers\Concerns\ImportsFinanceSheet;
 use App\Http\Controllers\Controller;
 use App\Http\Traits\AuthorizesCrud;
 use App\Models\Custody;
@@ -23,7 +24,9 @@ use Maatwebsite\Excel\Facades\Excel;
 
 class BudgetController extends Controller
 {
-    use AuthorizesCrud;
+    use AuthorizesCrud, ImportsFinanceSheet;
+
+    private const SHEET = ['النوع', 'السنة', 'الربع', 'المشروع', 'رقم الحساب', 'المبلغ', 'سبب الانحراف'];
 
     /** الموازنة مقابل الفعلي والانحراف. */
     public function index(Request $request): InertiaResponse
@@ -205,6 +208,31 @@ class BudgetController extends Controller
         Budget::create($data);
 
         return redirect()->route('finance.budgets.index', ['year' => $data['year']])->with('success', 'تم إنشاء الموازنة بنجاح');
+    }
+
+    public function importTemplate()
+    {
+        return $this->sheetTemplate(self::SHEET, [[Budget::TYPES['salaries'], now()->year, '', '', '', 100000, '']], 'الموازنات', 'budgets-template');
+    }
+
+    /** المستوردة مسودات تنتظر الاعتماد كالمُدخلة يدوياً. */
+    public function import(Request $request)
+    {
+        abort_if($request->user()->isMoneyBlind(), 403);
+
+        return $this->importSheet($request, count(self::SHEET), fn (array $lines, array &$errors) => $this->eachRow($lines, $errors, function (array $r) use ($request) {
+            [$type, $year, $quarter, $project, $account, $amount, $reason] = $r;
+            Budget::create($this->validated($this->sheetRowRequest($request, [
+                'type' => $this->sheetKey(Budget::TYPES, $type),
+                'year' => $year,
+                'quarter' => $quarter,
+                'project_id' => $this->sheetId(Project::query(), ['code', 'name'], $project, 'المشروع'),
+                // الموازنة تقبل الحساب العام: فعليها يجمع ما تحته
+                'account_id' => $this->sheetId(ChartOfAccount::query()->where('account_type', 'expenses'), ['account_code'], $account, 'حساب المصروف'),
+                'amount' => $this->sheetNumber($amount),
+                'variance_reason' => $reason === null ? null : (string) $reason,
+            ])));
+        }), self::SHEET);
     }
 
     public function update(Request $request, Budget $budget): RedirectResponse

@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Finance;
 
+use App\Http\Controllers\Concerns\ImportsFinanceSheet;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\StoreExpenseRequest;
 use App\Http\Requests\UpdateExpenseRequest;
@@ -10,12 +11,19 @@ use App\Models\Finance\Expense;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Validator;
 use Inertia\Inertia;
 use Inertia\Response as InertiaResponse;
 
 class ExpenseController extends Controller
 {
-    use AuthorizesCrud;
+    use AuthorizesCrud, ImportsFinanceSheet;
+
+    private const SHEET = ['التاريخ', 'البيان', 'الفئة', 'المبلغ', 'طريقة الدفع', 'رقم الحساب', 'المشروع', 'مركز التكلفة', 'المورد', 'رقم الإيصال', 'ملاحظات'];
+
+    private const SHEET_CATEGORIES = ['operating' => 'مصروفات تشغيلية', 'administrative' => 'مصروفات إدارية', 'marketing' => 'مصروفات تسويقية', 'maintenance' => 'مصروفات صيانة', 'travel' => 'مصروفات سفر', 'other' => 'مصروفات أخرى'];
+
+    private const SHEET_METHODS = ['cash' => 'نقدي', 'bank_transfer' => 'تحويل بنكي', 'instapay' => 'إنستاباي', 'credit_card' => 'بطاقة ائتمانية', 'cheque' => 'شيك', 'online' => 'دفع إلكتروني', 'other' => 'أخرى'];
 
     private function formOptions(?int $costCenterId = null): array
     {
@@ -28,9 +36,8 @@ class ExpenseController extends Controller
                 ->select('id', 'account_name', 'bank_name', 'account_number', 'balance', 'currency')
                 ->orderBy('account_name')
                 ->get(),
-            'accounts' => \App\Models\Finance\ChartOfAccount::where('account_type', 'expenses')
-                ->orWhere('category', 'Expense')
-                ->active()
+            'accounts' => \App\Models\Finance\ChartOfAccount::where(fn ($q) => $q->where('account_type', 'expenses')->orWhere('category', 'Expense'))
+                ->active()->postable()
                 ->select('id', 'account_code', 'account_name')
                 ->orderBy('account_code')
                 ->get(),
@@ -152,6 +159,43 @@ class ExpenseController extends Controller
         return redirect()
             ->route('finance.expenses.show', $expense)
             ->with('success', 'تم إنشاء المصروف بنجاح');
+    }
+
+    public function importTemplate()
+    {
+        return $this->sheetTemplate(self::SHEET, [[now()->toDateString(), 'فاتورة كهرباء', 'مصروفات إدارية', 1500, 'نقدي', '', '', '', '', '', '']], 'المصروفات', 'expenses-template');
+    }
+
+    /** المستورد يدخل «قيد الاعتماد»: لا يمس الدفاتر حتى يعتمده صاحب الصلاحية. */
+    public function import(Request $request)
+    {
+        $this->authorize('finance.expenses.create');
+
+        return $this->importSheet($request, count(self::SHEET), fn (array $lines, array &$errors) => $this->eachRow($lines, $errors, function (array $r) use ($request) {
+            [$date, $description, $category, $amount, $method, $account, $project, $center, $supplier, $receipt, $notes] = $r;
+            $data = [
+                'expense_date' => $this->sheetDate($date),
+                'description' => $description === null ? null : (string) $description,
+                'category' => $this->sheetKey(self::SHEET_CATEGORIES, $category) ?? 'other',
+                'amount' => $this->sheetNumber($amount),
+                'payment_method' => $this->sheetKey(self::SHEET_METHODS, $method),
+                'account_id' => $this->sheetAccountId($account),
+                'project_id' => $this->sheetId(\App\Models\Project::query(), ['code', 'name'], $project, 'المشروع'),
+                'cost_center_id' => $this->sheetId(\App\Models\Finance\CostCenter::query()->where('is_active', true), ['code', 'name'], $center, 'مركز التكلفة'),
+                'supplier_id' => $this->sheetId(\App\Models\Supplier::query(), ['name'], $supplier, 'المورد'),
+                'receipt_number' => $receipt === null ? null : (string) $receipt,
+                'notes' => $notes === null ? null : (string) $notes,
+                'currency' => 'EGP',
+                'status' => 'pending',
+            ];
+            $this->sheetRowRequest($request, $data);
+            $form = StoreExpenseRequest::create($request->url(), 'POST', $data);
+            $valid = Validator::make($data, $form->rules(), $form->messages() + validation_short_messages(), validation_attribute_labels())->validate();
+            Expense::create($valid + [
+                'created_by' => auth()->id(),
+                'fiscal_period_id' => \App\Models\Finance\FiscalPeriod::getPeriodForDate($valid['expense_date'])?->id,
+            ]);
+        }), self::SHEET);
     }
 
     public function show(Expense $expense): InertiaResponse

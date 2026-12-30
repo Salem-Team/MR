@@ -81,7 +81,8 @@ class AccountingWorkflowTest extends TestCase
             'X-Requested-With' => 'XMLHttpRequest',
         ]);
 
-        $response->assertSessionHasErrors('lines');
+        $response->assertUnprocessable()->assertJsonValidationErrors('lines');
+        $this->post(route('finance.journal-entries.store'), $payload)->assertRedirect()->assertSessionHasErrors('lines');
         $this->assertEquals(0, JournalEntry::where('description', 'Unbalanced test')->count());
     }
 

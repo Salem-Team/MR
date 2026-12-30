@@ -27,7 +27,7 @@ class StoreBankAccountRequest extends BaseFormRequest
             'opening_date' => ['required', 'date'],
             'closing_date' => ['nullable', 'date', 'after_or_equal:opening_date'],
             'notes' => ['nullable', 'string'],
-            'account_id' => ['nullable', 'exists:chart_of_accounts,id'],
+            'account_id' => ['nullable', 'exists:chart_of_accounts,id,deleted_at,NULL'],
         ];
     }
 

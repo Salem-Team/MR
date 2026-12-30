@@ -139,6 +139,9 @@ class FinanceBranch
                 if ($table === 'journal_entries') {
                     $q->orWhereIn("$table.id", DB::table('journal_entry_lines')->where('branch_id', $branchId)->select('journal_entry_id'));
                 }
+                if ($table === 'chart_of_accounts') { // بلا فرع = مشترك بين كل الفروع
+                    $q->orWhereNull("$table.branch_id");
+                }
 
                 return;
             }
@@ -160,7 +163,7 @@ class FinanceBranch
             $foreign = match (true) {
                 $key === 'branch_id' => (int) $id !== $branchId,
                 $key === 'source_id' => self::isForeign(self::REFERENCES[$request->input('type')] ?? null, (int) $id, $branchId),
-                in_array($key, ['account_id', 'offset_account_id'], true) => ! in_array(self::ofMoneyAccount((int) $id), [null, $branchId], true),
+                in_array($key, ['account_id', 'offset_account_id'], true) => ! in_array(self::ofAccount((int) $id), [null, $branchId], true),
                 default => self::isForeign(self::INPUTS[$key] ?? null, (int) $id, $branchId),
             };
             if ($foreign && ! Arr::first($documents, fn (Model $d) => (int) $d->getAttribute($key) === (int) $id)) {
@@ -209,10 +212,10 @@ class FinanceBranch
             ?? self::ofRow('users', $a['created_by'] ?? null);
     }
 
-    /** فرع سطر القيد: الخزينة أو البنك الذي تحرّك، ثم مركز التكلفة، ثم فرع القيد. */
+    /** فرع سطر القيد: فرع الحساب (أو خزينته أو بنكه)، ثم مركز التكلفة، ثم فرع القيد. */
     public static function forLine(int $accountId, ?int $costCenterId, ?int $entryBranchId): ?int
     {
-        return self::ofMoneyAccount($accountId) ?? self::ofCenter($costCenterId) ?? $entryBranchId;
+        return self::ofAccount($accountId) ?? self::ofCenter($costCenterId) ?? $entryBranchId;
     }
 
     /** فرع حساب الدليل المربوط بخزينة أو بنك؛ حساب يشترك فيه أكثر من فرع لا يُنسب لأحدها. */
@@ -221,6 +224,21 @@ class FinanceBranch
         $branches = BankAccount::withoutGlobalScopes()->whereNull('deleted_at')->where('account_id', $accountId)->distinct()->pluck('branch_id');
 
         return $branches->count() === 1 ? $branches[0] : null;
+    }
+
+    /** فرع الحساب: خزينته أو بنكه، وإلا المخصص له في الدليل. */
+    public static function ofAccount(int $accountId): ?int
+    {
+        return self::ofMoneyAccount($accountId) ?? self::ofRow('chart_of_accounts', $accountId);
+    }
+
+    /** ofAccount لكل الدليل في استعلامين: [الحساب => الفرع]. */
+    public static function ofAccounts(): array
+    {
+        $money = BankAccount::withoutGlobalScopes()->whereNull('deleted_at')->whereNotNull('account_id')->get(['account_id', 'branch_id'])->groupBy('account_id')
+            ->map(fn ($rows) => $rows->pluck('branch_id')->unique()->count() === 1 ? $rows[0]->branch_id : null)->filter();
+
+        return $money->all() + DB::table('chart_of_accounts')->whereNotNull('branch_id')->pluck('branch_id', 'id')->all();
     }
 
     /** نقدية الفرع: خزينته النشطة الوحيدة، وإلا null فتُستخدم النقدية الرئيسية. */

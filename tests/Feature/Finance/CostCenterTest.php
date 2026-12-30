@@ -167,7 +167,7 @@ class CostCenterTest extends TestCase
 
         $unused = $this->general('X');
         $this->delete("/finance/cost-centers/{$unused->id}")->assertSessionHasNoErrors();
-        $this->assertDatabaseMissing('cost_centers', ['id' => $unused->id]);
+        $this->assertSoftDeleted('cost_centers', ['id' => $unused->id]);
     }
 
     #[Test]

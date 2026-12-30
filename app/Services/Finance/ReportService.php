@@ -1563,12 +1563,92 @@ class ReportService
         return round($this->openingOf($account) + $this->movementOf($account, $sums), 2);
     }
 
-    /** الافتتاحي مسجل على الحساب بلا فرع: يدخل تقرير الفرع لخزائنه وبنوكه، وغيرها في المجمع فقط. */
+    /** الافتتاحي مسجل على الحساب بلا فرع: يدخل تقرير الفرع لحساباته وخزائنه وبنوكه، وغيرها في المجمع فقط. */
     protected function openingOf(ChartOfAccount $account): float
     {
         $opening = (float) $account->opening_balance;
 
-        return $opening && $this->branchId && FinanceBranch::ofMoneyAccount($account->id) !== $this->branchId ? 0.0 : $opening;
+        return $opening && $this->branchId && FinanceBranch::ofAccount($account->id) !== $this->branchId ? 0.0 : $opening;
+    }
+
+    /**
+     * افتتاحي ومدين ودائن ورصيد كل حساب بطبيعة نوعه، للفرع المختار أو مجمعاً.
+     *
+     * @return array<int, array{opening: float, debit: float, credit: float, balance: float}>
+     */
+    public function accountBalances(): array
+    {
+        $sums = $this->ledgerSums(null, Carbon::create(2999, 12, 31));
+        $branches = $this->branchId ? FinanceBranch::ofAccounts() : [];
+
+        return $this->chartOfAccountsQuery()->get()->mapWithKeys(function ($a) use ($sums, $branches) {
+            $opening = $this->branchId && ($branches[$a->id] ?? null) !== $this->branchId ? 0.0 : (float) $a->opening_balance;
+            ['debit' => $debit, 'credit' => $credit] = $sums[$a->id] ?? ['debit' => 0.0, 'credit' => 0.0];
+            $net = in_array($a->account_type, ['assets', 'expenses'], true) ? $debit - $credit : $credit - $debit;
+
+            return [$a->id => ['opening' => $opening, 'debit' => $debit, 'credit' => $credit, 'balance' => round($opening + $net, 2)]];
+        })->all();
+    }
+
+    /**
+     * الأستاذ المساعد: رصيد الحساب موزعاً على العملاء أو الموردين (ذمم)، أو مراكز التكلفة (إيراد ومصروف).
+     *
+     * @return array{title: string, rows: array<int, array{name: string, amount: float}>}|null
+     */
+    public function accountSubledger(ChartOfAccount $account): ?array
+    {
+        $result = in_array($account->account_type, ['revenue', 'expenses'], true);
+        if (! $result && (! in_array($account->account_type, ['assets', 'liabilities'], true) || $this->cashAccounts()->contains($account))) {
+            return null;
+        }
+        $lines = $this->postedLines(null, Carbon::create(2999, 12, 31))->where('l.account_id', $account->id);
+        $party = 'l.cost_center_id';
+        $names = fn ($ids) => DB::table('cost_centers')->whereIn('id', $ids)->pluck('name', 'id');
+        if (! $result && (clone $lines)->whereNotNull('l.supplier_id')->exists()) {
+            $party = 'l.supplier_id';
+            $names = fn ($ids) => DB::table('suppliers')->whereIn('id', $ids)->pluck('name', 'id');
+        } elseif (! $result) {
+            // عميل القيد التلقائي مسجل على مستنده، وعكسه يشير للقيد الأصلي
+            $lines->leftJoin('journal_entries as o', fn ($j) => $j->on('o.id', '=', 'journal_entries.reference_id')->where('journal_entries.reference_type', 'journal_entry_reversal'));
+            $columns = ['l.client_id'];
+            foreach (['invoice' => 'invoices', 'payment' => 'payments', CreditNote::class => 'credit_notes', 'progress_claim' => 'progress_claims', 'progress_claim_retention' => 'progress_claims'] as $type => $table) {
+                $alias = 'd'.count($columns);
+                $lines->leftJoin("$table as $alias", fn ($j) => $j->on("$alias.id", '=', DB::raw('COALESCE(o.reference_id, journal_entries.reference_id)'))
+                    ->where(DB::raw('COALESCE(o.reference_type, journal_entries.reference_type)'), $type));
+                $columns[] = "$alias.client_id";
+            }
+            $party = 'COALESCE('.implode(', ', $columns).')';
+            $names = fn ($ids) => DB::table('clients')->whereIn('id', $ids)->pluck('name', 'id');
+        }
+        $rows = $lines->groupByRaw($party)->selectRaw("$party as party, SUM(l.debit_amount - l.credit_amount) as net")->get();
+        $names = $names($rows->pluck('party')->filter());
+        if ($names->isEmpty()) {
+            return null;
+        }
+        $sign = in_array($account->account_type, ['assets', 'expenses'], true) ? 1 : -1;
+        $named = $rows->filter(fn ($r) => isset($names[$r->party]))->map(fn ($r) => ['name' => $names[$r->party], 'amount' => round($sign * (float) $r->net, 2)])
+            ->filter(fn ($r) => abs($r['amount']) >= 0.01)->sortByDesc('amount')->values();
+        $rest = round(($this->accountBalances()[$account->id]['balance'] ?? 0.0) - $named->sum('amount'), 2);
+
+        return [
+            'title' => $result ? 'حسب المشروع ومركز التكلفة' : 'الأستاذ المساعد',
+            'rows' => $named->when(abs($rest) >= 0.01, fn ($r) => $r->push(['name' => 'رصيد افتتاحي أو غير محدد', 'amount' => $rest]))->all(),
+        ];
+    }
+
+    /**
+     * التحليل العام والخاص للحساب بصافي حركته المرحّلة في طبيعة الحساب.
+     *
+     * @return array<int, array{id: int, parent_id: int|null, name: string, amount: float}>
+     */
+    public function accountAnalyses(ChartOfAccount $account): array
+    {
+        $net = $this->postedLines(null, Carbon::create(2999, 12, 31))->where('l.account_id', $account->id)->whereNotNull('l.analysis_id')
+            ->groupBy('l.analysis_id')->selectRaw('l.analysis_id, SUM(l.debit_amount - l.credit_amount) as net')->pluck('net', 'analysis_id');
+        $sign = in_array($account->account_type, ['assets', 'expenses'], true) ? 1 : -1;
+
+        return AccountAnalysis::where('account_id', $account->id)->orderBy('name')->get(['id', 'parent_id', 'name'])
+            ->map(fn ($a) => $a->toArray() + ['amount' => round($sign * (float) ($net[$a->id] ?? 0), 2)])->all();
     }
 
     /** مستندات الفرع بفرع قيدها، فتطابق أرقامها القوائم المالية. */

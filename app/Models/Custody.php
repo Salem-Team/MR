@@ -433,7 +433,7 @@ class Custody extends Model
      */
     public function canBeClosed(): bool
     {
-        return $this->status === 'approved' && $this->total_expenses > 0;
+        return $this->status === self::STATUS_APPROVED; // بلا مصروفات: التسوية ترد المبلغ كله
     }
 
     /**

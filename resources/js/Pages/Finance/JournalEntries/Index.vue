@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import TechnicalOfficeImportButton from '@/components/TechnicalOfficeImportButton.vue'
 import { entryTypeLabel } from '@/utils/financeLabels'
 import CrmPagination from '@/components/crm/CrmPagination.vue'
 import { useBreakpoints } from '@vueuse/core'
@@ -212,6 +213,11 @@ const filterChips = computed(() => [
       icon="tabler-book"
     >
       <template #actions>
+        <TechnicalOfficeImportButton
+          v-if="canCreate"
+          url="/finance/journal-entries/import"
+          template-url="/finance/journal-entries/import/template"
+        />
         <VBtn
           v-if="canCreate"
           color="primary"

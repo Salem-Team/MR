@@ -154,7 +154,7 @@ class CostCenterController extends Controller
             ])->all(),
             'code' => $isProject ? 'nullable' : [
                 'required', 'string', 'max:50',
-                Rule::unique('cost_centers', 'code')->ignore($center?->id)
+                Rule::unique('cost_centers', 'code')->ignore($center?->id)->whereNull('deleted_at')
                     ->where(fn ($q) => $q->where('tenant_id', $center?->tenant_id ?? $request->user()?->tenant_id)),
             ],
             'name' => $isProject ? 'nullable' : 'required|string|max:255',

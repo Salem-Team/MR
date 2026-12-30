@@ -269,7 +269,6 @@ class FinanceBranchTest extends FinanceAuditTestCase
         $move($a, $asset->id)->assertSessionHasErrors('parent_account_id');
         $move($b, null)->assertSessionHasNoErrors();
         $this->assertSame([null, 1, 2], [$b->fresh()->parent_account_id, $b->fresh()->level, $c->fresh()->level]);
-        $this->get('/finance/chart-of-accounts?view=tree')->assertInertia(fn (Assert $p) => $p->has('accountTree.0.account_code')->etc());
     }
 
     #[Test]

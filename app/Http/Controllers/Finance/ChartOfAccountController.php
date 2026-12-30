@@ -2,113 +2,89 @@
 
 namespace App\Http\Controllers\Finance;
 
+use App\Exports\ChartOfAccountsExport;
+use App\Exports\SimpleTableExport;
 use App\Http\Controllers\Controller;
+use App\Http\Controllers\ImportTemplateController;
 use App\Http\Traits\AuthorizesCrud;
+use App\Imports\ChartOfAccountsImport;
 use App\Models\Finance\ChartOfAccount;
+use App\Models\Finance\FiscalPeriod;
+use App\Services\Finance\ReportService;
+use App\Support\AccountLog;
+use App\Support\FinanceBranch;
+use App\Support\Pdf\PdfExportHelper;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Collection;
+use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response as InertiaResponse;
+use Maatwebsite\Excel\Facades\Excel;
 
 class ChartOfAccountController extends Controller
 {
     use AuthorizesCrud;
 
-    /**
-     * Display a listing of the resource.
-     */
-    public function index(Request $request): InertiaResponse
+    /** الدليل كله شجرة بأرصدة الفرع المختار؛ ?account يفتح حساباً في اللوحة، و?form يفتح نموذجه. */
+    public function index(Request $request, ReportService $reports): InertiaResponse
     {
         $this->authorize('finance.chart_of_accounts.view');
-        $query = ChartOfAccount::with(['parent', 'children'])
-            ->when(in_array($request->get('sort'), ['account_code', 'account_name', 'account_type', 'is_active', 'opening_balance', 'current_balance'], true),
-                fn ($q) => $q->orderBy($request->get('sort'), $request->get('direction') === 'asc' ? 'asc' : 'desc'))
-            ->orderBy('account_code');
-
-        // Search functionality
-        if ($request->filled('search')) {
-            $search = $request->search;
-            $query->where(function ($q) use ($search) {
-                $q->where('account_name', 'like', "%{$search}%")
-                    ->orWhere('account_code', 'like', "%{$search}%")
-                    ->orWhere('description', 'like', "%{$search}%");
-            });
-        }
-
-        // Filter by account type
-        if ($request->filled('account_type')) {
-            $query->where('account_type', $request->account_type);
-        }
-
-        // Filter by status
-        if ($request->filled('status')) {
-            $query->where('is_active', $request->status === 'active');
-        }
-
-        if (in_array($request->sort, ['account_name', 'account_type', 'is_active', 'opening_balance', 'current_balance'], true) || ($request->sort === 'account_code' && $request->direction === 'desc')) {
-            $query->reorder($request->sort, $request->direction === 'desc' ? 'desc' : 'asc')->orderBy('account_code');
-        }
-
-        $accounts = $query->paginate($this->perPage($request, 15))->withQueryString();
-
-        // Get account tree for sidebar
-        $accountTree = $request->get('view') === 'tree'
-            ? ChartOfAccount::orderBy('account_code')->get(['id', 'account_code', 'account_name', 'account_type', 'parent_account_id', 'current_balance', 'is_active'])
-            : null;
-
-        // Get statistics including data from existing finance modules
-        $stats = [
-            'total_accounts' => ChartOfAccount::count(),
-            'active_accounts' => ChartOfAccount::where('is_active', true)->count(),
-            'assets' => ChartOfAccount::where('account_type', 'assets')->count(),
-            'liabilities' => ChartOfAccount::where('account_type', 'liabilities')->count(),
-            'equity' => ChartOfAccount::where('account_type', 'equity')->count(),
-            'revenue' => ChartOfAccount::where('account_type', 'revenue')->count(),
-            'expenses' => ChartOfAccount::where('account_type', 'expenses')->count(),
-            // Integration with existing finance modules
-            'total_invoices' => \App\Models\Finance\Invoice::count(),
-            'total_payments' => \App\Models\Finance\Payment::count(),
-            'total_expenses' => \App\Models\Finance\Expense::count(),
-            'pending_invoices' => \App\Models\Finance\Invoice::where(function ($q) {
-                $q->where('status', 'sent')->orWhere('status', 'draft');
-            })->count(),
-            // من أرصدة الدليل نفسها حتى يطابق الكارت الجدول والشجرة
-            'total_revenue' => (float) ChartOfAccount::where('account_type', 'revenue')->sum('current_balance'),
-            'total_expense_amount' => (float) ChartOfAccount::where('account_type', 'expenses')->sum('current_balance'),
-        ];
-
-        // Get recent finance activities from existing modules
-        $recentActivities = $this->getRecentFinanceActivities();
-
-        $can = $this->crudCan($request, [
-            'create' => 'finance.chart_of_accounts.create',
-            'edit' => 'finance.chart_of_accounts.edit',
-            'delete' => 'finance.chart_of_accounts.delete',
+        $reports = $reports->remembering()->forBranch(FinanceBranch::current($request));
+        $accounts = ChartOfAccount::orderBy('account_code')->get([
+            'id', 'account_code', 'account_name', 'account_type', 'parent_account_id', 'branch_id', 'description', 'opening_balance', 'is_active',
+            ...array_keys(ChartOfAccount::ATTRIBUTE_RULES),
         ]);
+        $balances = $reports->accountBalances();
+        $branches = FinanceBranch::ofAccounts();
+        $selected = $accounts->firstWhere('id', (int) $request->query('account'));
+        $period = FiscalPeriod::getPeriodForDate(now());
 
         return Inertia::render('Finance/ChartOfAccounts/Index', [
-            'boqTradesCount' => count(AccountAnalysisController::boqTrades()),
-            'accounts' => $accounts,
-            'accountTree' => $accountTree,
-            'stats' => $stats,
-            'recentActivities' => $recentActivities,
-            'filters' => $request->only(['search', 'account_type', 'status']),
-            'can' => $can,
+            'accounts' => $accounts->map(fn (ChartOfAccount $a) => [
+                ...$a->toArray(),
+                'opening_balance' => (float) $a->opening_balance,
+                'balance' => $balances[$a->id]['balance'] ?? 0.0,
+                // فرع الخزينة أو البنك يأتي من شاشة الخزائن ولا يُغيَّر من هنا
+                'effective_branch_id' => $branches[$a->id] ?? null,
+            ]),
+            'detail' => fn () => $selected ? [
+                'id' => $selected->id,
+                ...($balances[$selected->id] ?? ['opening' => 0.0, 'debit' => 0.0, 'credit' => 0.0]),
+                'subledger' => $reports->accountSubledger($selected),
+                'analyses' => $reports->accountAnalyses($selected),
+                'log' => AccountLog::present(AccountLog::query()->where('model_id', $selected->id)->limit(5)->get()),
+            ] : null,
+            'suggestedCode' => fn () => $this->suggestedCode($request, $accounts),
+            'period' => $period?->only(['period_name', 'status']),
+            'trashCount' => fn () => $request->user()->can('finance.chart_of_accounts.delete')
+                ? FinanceBranch::limit(ChartOfAccount::onlyTrashed(), FinanceBranch::lockedTo($request->user()))->count() : 0,
+            'boqTrades' => AccountAnalysisController::boqTrades(),
+            'importPreview' => fn () => $request->session()->get('accounts_import'),
+            'canLedger' => (bool) $request->user()->can('finance.reports.view'),
+            'can' => $this->crudCan($request, [
+                'create' => 'finance.chart_of_accounts.create',
+                'edit' => 'finance.chart_of_accounts.edit',
+                'delete' => 'finance.chart_of_accounts.delete',
+            ]),
         ]);
     }
 
-    /**
-     * Show the form for creating a new resource.
-     */
-    public function create(): InertiaResponse
+    /** الكود الذي سيأخذه حساب جديد تحت ?under، أو رئيسي من نوع ?type. */
+    private function suggestedCode(Request $request, Collection $accounts): ?string
+    {
+        $parent = $accounts->firstWhere('id', (int) $request->query('under'));
+        $type = $parent?->account_type ?? $request->query('type');
+
+        return in_array($type, ChartOfAccount::TYPES, true) ? ChartOfAccount::suggestCode($type, $parent) : null;
+    }
+
+    /** الإضافة والتعديل في لوحة الدليل نفسها. */
+    public function create(): RedirectResponse
     {
         $this->authorize('finance.chart_of_accounts.create');
-        $parentAccounts = ChartOfAccount::active()
-            ->orderBy('account_code')
-            ->get(['id', 'account_code', 'account_name', 'account_type', 'level']);
 
-        return Inertia::render('Finance/ChartOfAccounts/Create', [
-            'parentAccounts' => $parentAccounts,
-        ]);
+        return redirect()->route('finance.chart-of-accounts.index', ['form' => 'new']);
     }
 
     /**
@@ -117,11 +93,13 @@ class ChartOfAccountController extends Controller
     public function store(Request $request)
     {
         $this->authorize('finance.chart_of_accounts.create');
+        $this->inheritType($request);
         $validated = $request->validateForm([
             'account_code' => 'nullable|string|max:20|unique:chart_of_accounts',
             'account_name' => 'required|string|max:255',
             'account_type' => 'required|in:assets,liabilities,equity,revenue,expenses',
-            'parent_account_id' => 'nullable|exists:chart_of_accounts,id',
+            'parent_account_id' => 'nullable|exists:chart_of_accounts,id,deleted_at,NULL',
+            'branch_id' => 'nullable|exists:branches,id',
             'description' => 'nullable|string',
             'opening_balance' => 'nullable|numeric|min:0',
             'is_active' => 'boolean',
@@ -136,12 +114,13 @@ class ChartOfAccountController extends Controller
             $validated['normal_balance'] = in_array($validated['account_type'], ['assets', 'expenses']) ? 'Debit' : 'Credit';
         }
 
+        $this->ensureValidParent(new ChartOfAccount, $validated['parent_account_id'] ?? null, $validated['account_type']);
+        $parent = isset($validated['parent_account_id']) ? ChartOfAccount::find($validated['parent_account_id']) : null;
+        $validated['account_code'] = $validated['account_code'] ?? ChartOfAccount::suggestCode($validated['account_type'], $parent);
+
         $account = ChartOfAccount::create($validated);
 
-        // القائمة مرتبة بالرمز ومقسمة صفحات: نفتح الصفحة التي فيها الحساب الجديد
-        $before = ChartOfAccount::where('account_code', '<', $account->account_code)->count();
-
-        return redirect()->route('finance.chart-of-accounts.index', ['page' => intdiv($before, 15) + 1])
+        return redirect()->route('finance.chart-of-accounts.index', ['account' => $account->id])
             ->with('success', 'تم إنشاء الحساب بنجاح');
     }
 
@@ -206,32 +185,11 @@ class ChartOfAccountController extends Controller
         ]);
     }
 
-    /**
-     * Show the form for editing the specified resource.
-     */
-    public function edit(ChartOfAccount $chartOfAccount): InertiaResponse
+    public function edit(ChartOfAccount $chartOfAccount): RedirectResponse
     {
         $this->authorize('finance.chart_of_accounts.edit');
-        $parentAccounts = ChartOfAccount::active()
-            ->where('id', '!=', $chartOfAccount->id)
-            ->orderBy('account_code')
-            ->get(['id', 'account_code', 'account_name', 'account_type', 'level']);
 
-        return Inertia::render('Finance/ChartOfAccounts/Edit', [
-            'account' => [
-                'id' => $chartOfAccount->id,
-                'account_code' => $chartOfAccount->account_code,
-                'account_name' => $chartOfAccount->account_name,
-                'account_type' => $chartOfAccount->account_type,
-                'parent_account_id' => $chartOfAccount->parent_account_id,
-                'description' => $chartOfAccount->description,
-                'opening_balance' => (float) $chartOfAccount->opening_balance,
-                'is_active' => $chartOfAccount->is_active,
-                'normal_balance' => $chartOfAccount->normal_balance,
-                ...$chartOfAccount->only(array_keys(ChartOfAccount::ATTRIBUTE_RULES)),
-            ],
-            'parentAccounts' => $parentAccounts,
-        ]);
+        return redirect()->route('finance.chart-of-accounts.index', ['account' => $chartOfAccount->id, 'form' => 'edit']);
     }
 
     /**
@@ -240,11 +198,13 @@ class ChartOfAccountController extends Controller
     public function update(Request $request, ChartOfAccount $chartOfAccount)
     {
         $this->authorize('finance.chart_of_accounts.edit');
+        $this->inheritType($request);
         $validated = $request->validateForm([
             'account_code' => 'required|string|max:20|unique:chart_of_accounts,account_code,'.$chartOfAccount->id,
             'account_name' => 'required|string|max:255',
             'account_type' => 'required|in:assets,liabilities,equity,revenue,expenses',
-            'parent_account_id' => 'nullable|exists:chart_of_accounts,id',
+            'parent_account_id' => 'nullable|exists:chart_of_accounts,id,deleted_at,NULL',
+            'branch_id' => 'nullable|exists:branches,id',
             'description' => 'nullable|string',
             'opening_balance' => 'sometimes|required|numeric|min:0',
             'is_active' => 'boolean',
@@ -252,18 +212,8 @@ class ChartOfAccountController extends Controller
             'statement_impact' => ChartOfAccount::statementImpactRule($request->string('account_type')->value()),
         ]);
 
-        if ((int) ($validated['parent_account_id'] ?? 0) !== (int) $chartOfAccount->parent_account_id) {
-            $this->ensureValidParent($chartOfAccount, $validated['parent_account_id'] ?? null, $validated['account_type']);
-        }
-
-        // Prevent deactivating account that has lines in posted journal entries
-        if (isset($validated['is_active']) && $validated['is_active'] === false && $chartOfAccount->is_active) {
-            $hasPostedLines = $chartOfAccount->journalEntryLines()
-                ->whereHas('journalEntry', fn ($q) => $q->where('status', 'posted'))
-                ->exists();
-            if ($hasPostedLines) {
-                return back()->withErrors(['is_active' => 'لا يمكن تعطيل حساب له حركات في قيود مرحّلة. حفاظاً على الدفاتر يرجى إبقاء الحساب نشطاً أو عدم استخدامه في قيود جديدة فقط.']);
-            }
+        if ($errors = $chartOfAccount->changeErrors($validated + ['parent_account_id' => null])) {
+            throw ValidationException::withMessages($errors);
         }
 
         // الرصيد الحالي = الافتتاحي + الحركات
@@ -271,19 +221,9 @@ class ChartOfAccountController extends Controller
             $validated['current_balance'] = round((float) $chartOfAccount->current_balance + $validated['opening_balance'] - (float) $chartOfAccount->opening_balance, 2);
         }
 
-        $old = $chartOfAccount->only(array_keys($validated));
         $chartOfAccount->update($validated);
-        \App\Models\AuditLog::log(
-            ChartOfAccount::class,
-            $chartOfAccount->id,
-            'updated',
-            auth()->id(),
-            $old,
-            $validated,
-            "تعديل حساب: {$chartOfAccount->account_code} - {$chartOfAccount->account_name}"
-        );
 
-        return redirect()->route('finance.chart-of-accounts.index')
+        return redirect()->route('finance.chart-of-accounts.index', ['account' => $chartOfAccount->id])
             ->with('success', 'تم تحديث الحساب بنجاح');
     }
 
@@ -293,31 +233,14 @@ class ChartOfAccountController extends Controller
     public function destroy(ChartOfAccount $chartOfAccount)
     {
         $this->authorize('finance.chart_of_accounts.delete');
-        // Check if account has transactions
-        if ($chartOfAccount->journalEntryLines()->exists()) {
-            return back()->with('error', 'لا يمكن حذف حساب يحتوي على معاملات');
+        if ($reason = $chartOfAccount->deletionBlocker()) {
+            return back()->with('error', $reason);
         }
 
-        // Check if account has children
-        if ($chartOfAccount->children()->exists()) {
-            return back()->with('error', 'لا يمكن حذف حساب يحتوي على حسابات فرعية');
-        }
-
-        $accountCode = $chartOfAccount->account_code;
-        $accountName = $chartOfAccount->account_name;
         $chartOfAccount->delete();
-        \App\Models\AuditLog::log(
-            ChartOfAccount::class,
-            $chartOfAccount->id,
-            'deleted',
-            auth()->id(),
-            ['account_code' => $accountCode, 'account_name' => $accountName],
-            null,
-            "حذف حساب: {$accountCode} - {$accountName}"
-        );
 
-        return redirect()->route('finance.chart-of-accounts.index')
-            ->with('success', 'تم حذف الحساب بنجاح');
+        return redirect()->route('finance.chart-of-accounts.index', array_filter(['account' => $chartOfAccount->parent_account_id]))
+            ->with('success', 'تم نقل الحساب إلى سلة المحذوفات، ويمكن استعادته منها');
     }
 
     /**
@@ -340,11 +263,10 @@ class ChartOfAccountController extends Controller
     public function move(Request $request, ChartOfAccount $chartOfAccount)
     {
         $this->authorize('finance.chart_of_accounts.edit');
-        $parentId = $request->validateForm(['parent_account_id' => 'nullable|integer|exists:chart_of_accounts,id'])['parent_account_id'] ?? null;
+        $parentId = $request->validateForm(['parent_account_id' => 'nullable|integer|exists:chart_of_accounts,id,deleted_at,NULL'])['parent_account_id'] ?? null;
         $this->ensureValidParent($chartOfAccount, $parentId, $chartOfAccount->account_type);
-        $old = $chartOfAccount->only('parent_account_id');
+        $chartOfAccount->logSource = 'نقل بالسحب في الشجرة';
         $chartOfAccount->update(['parent_account_id' => $parentId]);
-        \App\Models\AuditLog::log(ChartOfAccount::class, $chartOfAccount->id, 'updated', auth()->id(), $old, ['parent_account_id' => $parentId], "نقل حساب في الشجرة: {$chartOfAccount->account_code} - {$chartOfAccount->account_name}");
 
         return back()->with('success', "تم نقل حساب {$chartOfAccount->account_name}");
     }
@@ -352,93 +274,91 @@ class ChartOfAccountController extends Controller
     /** الرئيسي من نفس النوع، وليس الحساب نفسه ولا حساباً تحته. */
     private function ensureValidParent(ChartOfAccount $account, ?int $parentId, string $type): void
     {
-        if (! $parentId) {
-            return;
-        }
-        $parent = ChartOfAccount::find($parentId);
-        $message = match (true) {
-            ! $parent => 'الحساب الرئيسي غير موجود',
-            $parent->account_type !== $type => 'الحساب الرئيسي لازم يكون من نفس نوع الحساب',
-            default => null,
-        };
-        $seen = [];
-        for ($up = $parent; ! $message && $up && ! isset($seen[$up->id]); $up = $up->parent) {
-            $seen[$up->id] = true;
-            if ($up->id === $account->id) {
-                $message = 'لا يمكن وضع الحساب تحت نفسه أو تحت حساب متفرع منه';
-            }
-        }
-        if ($message) {
-            throw \Illuminate\Validation\ValidationException::withMessages(['parent_account_id' => $message]);
+        if ($message = $account->parentError($parentId, $type)) {
+            throw ValidationException::withMessages(['parent_account_id' => $message]);
         }
     }
 
-    /**
-     * Get recent finance activities from existing modules
-     */
-    private function getRecentFinanceActivities()
+    /** الفرعي يأخذ نوع حسابه العام، فلا يُطلب من المستخدم. */
+    private function inheritType(Request $request): void
     {
-        $activities = collect();
+        if ($type = ChartOfAccount::find($request->integer('parent_account_id'))?->account_type) {
+            $request->merge(['account_type' => $request->input('account_type') ?: $type]);
+        }
+    }
 
-        // Recent invoices
-        $recentInvoices = \App\Models\Finance\Invoice::with('client')
-            ->orderBy('created_at', 'desc')
-            ->limit(5)
-            ->get()
-            ->map(function ($invoice) {
-                return [
-                    'type' => 'invoice',
-                    'title' => "فاتورة #{$invoice->invoice_number}",
-                    'description' => $invoice->client_name ?? 'عميل غير محدد',
-                    'amount' => $invoice->total,
-                    'date' => $invoice->created_at,
-                    'status' => $invoice->status,
-                    'url' => "/finance/invoices/{$invoice->id}",
-                ];
-            });
+    /** بلا confirm: معاينة بما سيتغير ولا يُحفظ شيء. */
+    public function import(Request $request): RedirectResponse
+    {
+        $this->authorize('finance.chart_of_accounts.create');
+        $request->validateForm(['file' => 'required|file|mimes:xlsx,xls,csv|max:10240', 'confirm' => 'boolean']);
+        $confirm = $request->boolean('confirm');
+        $import = new ChartOfAccountsImport(FinanceBranch::lockedTo($request->user()), $request->user()->can('finance.chart_of_accounts.edit'));
+        $result = $import->run(Excel::toArray(new \stdClass, $request->file('file')), $confirm);
 
-        // Recent payments
-        $recentPayments = \App\Models\Finance\Payment::orderBy('created_at', 'desc')
-            ->limit(5)
-            ->get()
-            ->map(function ($payment) {
-                return [
-                    'type' => 'payment',
-                    'title' => 'دفعة #'.($payment->reference_number ?? $payment->id),
-                    'description' => $payment->client_name ?? 'عميل غير محدد',
-                    'amount' => $payment->amount,
-                    'date' => $payment->created_at,
-                    'status' => $payment->status,
-                    'url' => "/finance/payments/{$payment->id}",
-                ];
-            });
+        if ($errors = $result['errors']) {
+            $more = count($errors) > 20 ? [(count($errors) - 20).' أخطاء أخرى'] : [];
 
-        // Recent expenses
-        $recentExpenses = \App\Models\Finance\Expense::orderBy('created_at', 'desc')
-            ->limit(5)
-            ->get()
-            ->map(function ($expense) {
-                return [
-                    'type' => 'expense',
-                    'title' => 'مصروف #'.($expense->receipt_number ?? $expense->id),
-                    'description' => $expense->description,
-                    'amount' => $expense->amount,
-                    'date' => $expense->created_at,
-                    'status' => $expense->status,
-                    'url' => "/finance/expenses/{$expense->id}",
-                ];
-            });
+            return back()->withErrors(['file' => implode("\n", [...array_slice($errors, 0, 20), ...$more])]);
+        }
+        if (! $confirm) {
+            return back()->with('accounts_import', $result);
+        }
 
-        // Merge and sort by date
-        $activities = $activities
-            ->merge($recentInvoices)
-            ->merge($recentPayments)
-            ->merge($recentExpenses)
-            ->sortByDesc('date')
-            ->take(10)
-            ->values();
+        return redirect()->route('finance.chart-of-accounts.index')
+            ->with('success', "تم الاستيراد: {$result['added']} حساب جديد، {$result['updated']} حساب معدّل، {$result['analyses']} تحليل جديد");
+    }
 
-        return $activities;
+    /** Excel بأعمدة الاستيراد نفسها فيُعدَّل ويُرفع، أو PDF للطباعة. */
+    public function export(Request $request, ReportService $reports)
+    {
+        $this->authorize('finance.chart_of_accounts.view');
+        $format = $request->validate(['format' => 'required|in:xlsx,pdf'])['format'];
+        $export = new ChartOfAccountsExport($reports->remembering()->forBranch(FinanceBranch::current($request)));
+        $name = 'chart_of_accounts_'.now()->toDateString();
+
+        return $format === 'xlsx'
+            ? Excel::download($export, "{$name}.xlsx")
+            : PdfExportHelper::generatePdf('exports.table-pdf', $export->pdf() + ['title' => 'دليل الحسابات', 'filters' => ['التاريخ' => now()->toDateString()]])->download("{$name}.pdf");
+    }
+
+    /** سجل كل ما تغير في الدليل، بنفس الفلاتر على الشاشة وفي Excel. */
+    public function log(Request $request)
+    {
+        $this->authorize('finance.chart_of_accounts.view');
+        $filters = $request->validate([
+            'account' => 'nullable|integer', 'action' => 'nullable|in:'.implode(',', array_keys(AccountLog::ACTIONS)),
+            'start_date' => 'nullable|date', 'end_date' => 'nullable|date', 'format' => 'nullable|in:xlsx',
+        ]);
+        $query = AccountLog::query()
+            ->when($filters['account'] ?? null, fn ($q, $id) => $q->where('model_id', $id))
+            ->when($filters['action'] ?? null, fn ($q, $action) => $q->where('action', $action))
+            ->when($filters['start_date'] ?? null, fn ($q, $date) => $q->whereDate('created_at', '>=', $date))
+            ->when($filters['end_date'] ?? null, fn ($q, $date) => $q->whereDate('created_at', '<=', $date));
+
+        if (isset($filters['format'])) {
+            if ($query->count() > AccountLog::MAX_EXPORT) {
+                return back()->with('error', 'السجل أكبر من '.AccountLog::MAX_EXPORT.' عملية، حدد فترة أقصر');
+            }
+
+            return Excel::download(new SimpleTableExport(['الوقت', 'المستخدم', 'العملية', 'الحساب', 'البيان', 'الحقل', 'قبل', 'بعد'], AccountLog::table($query->get()), 'سجل دليل الحسابات'), 'chart_of_accounts_log_'.now()->toDateString().'.xlsx');
+        }
+
+        $page = $query->paginate(50)->withQueryString();
+
+        return Inertia::render('Finance/ChartOfAccounts/Log', [
+            'logs' => $page->setCollection(AccountLog::present($page->getCollection())),
+            'filters' => (object) $filters,
+            'actions' => AccountLog::ACTIONS,
+            'accounts' => ChartOfAccount::withTrashed()->orderBy('account_code')->get(['id', 'account_code', 'account_name']),
+        ]);
+    }
+
+    public function importTemplate(): \Illuminate\Http\Response
+    {
+        $this->authorize('finance.chart_of_accounts.create');
+
+        return app(ImportTemplateController::class)->accountsTemplate();
     }
 
     /**

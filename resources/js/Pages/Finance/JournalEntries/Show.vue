@@ -12,6 +12,7 @@ const props = defineProps<{
     narration: string | null
     status: string
     status_label: string
+    payment_method_label: string | null
     total_debit: number
     total_credit: number
     created_at: string
@@ -107,7 +108,7 @@ function submitReverse() {
                 {{ entry.entry_number }}
               </h2>
               <p class="text-body-2 text-medium-emphasis mb-0">
-                {{ entry.entry_date }} — {{ entry.status_label }}
+                {{ entry.entry_date }} — {{ entry.status_label }}<template v-if="entry.payment_method_label"> — طريقة الدفع: {{ entry.payment_method_label }}</template>
               </p>
             </div>
           </div>

@@ -108,6 +108,39 @@ class ImportTemplateController extends Controller
         return $this->downloadExcel($spreadsheet, 'employees_import_template.xlsx');
     }
 
+    public function accountsTemplate(): Response
+    {
+        $spreadsheet = new Spreadsheet;
+        $sheet = $spreadsheet->getActiveSheet();
+        $sheet->setRightToLeft(true);
+        $sheet->setTitle('نموذج دليل الحسابات');
+        $this->buildSheet($sheet, \App\Imports\ChartOfAccountsImport::COLUMNS, []);
+        $analyses = $spreadsheet->createSheet();
+        $analyses->setRightToLeft(true);
+        $analyses->setTitle('التحليلات');
+        $this->buildSheet($analyses, \App\Imports\ChartOfAccountsImport::ANALYSIS_COLUMNS, []);
+
+        $this->addInstructionsSheet($spreadsheet, 'تعليمات دليل الحسابات', [
+            ['الحقل', 'الوصف', 'مطلوب/اختياري', 'ملاحظات'],
+            ['رقم الحساب', 'رقم لا يتكرر', 'اختياري', 'فارغ = يتحدد تلقائياً من الحساب العام. رقم موجود = تعديل الحساب نفسه، والخانة الفارغة لا تغيّر قيمته'],
+            ['اسم الحساب', 'اسم الحساب', 'مطلوب', ''],
+            ['رقم الحساب العام', 'الحساب الذي يتبعه', 'اختياري', 'مسجل في النظام أو في صف سابق من الملف'],
+            ['النوع', 'الأصول، الخصوم، حقوق الملكية، الإيرادات، المصروفات', 'مطلوب للحساب الرئيسي', 'الفرعي يأخذ نوع حسابه العام'],
+            ['الرصيد الافتتاحي', 'رقم موجب', 'اختياري', ''],
+            ['الفرع', 'اسم الفرع كما في النظام', 'اختياري', 'فارغ = كل الفروع'],
+            ['مركز التكلفة', 'اختياري، إلزامي، غير مقبول', 'اختياري', ''],
+            ['الحالة', 'نشط، غير نشط', 'اختياري', 'فارغ = نشط'],
+            ['نوع التحليل', 'عام، خاص', 'اختياري', ''],
+            ['نوع النشاط', 'تشغيلي، استثماري، تمويلي، أخرى', 'اختياري', 'مع «أخرى» اكتب اسم النشاط الآخر'],
+            ['يظهر في', 'الميزانية العمومية، قائمة الدخل، قائمة التدفقات النقدية، قائمة حقوق الملكية', 'اختياري', 'فارغ = حسب النوع'],
+            ['يقبل التكاليف', 'نعم، لا', 'اختياري', ''],
+            ['ورقة التحليلات', 'رقم الحساب والتحليل العام والتحليل الخاص', 'اختياري', 'الموجود لا يتكرر، ولا يُحذف تحليل بالاستيراد'],
+            ['', 'أي خطأ في صف يوقف الملف كله، فلا يُحفظ نصف الدليل', '', ''],
+        ]);
+
+        return $this->downloadExcel($spreadsheet, 'chart_of_accounts_template.xlsx');
+    }
+
     /**
      * Build sheet with headers and sample data
      */

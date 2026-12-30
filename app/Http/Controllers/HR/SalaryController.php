@@ -734,6 +734,25 @@ class SalaryController extends Controller
             route('hr.salaries.index', $query),
             $query,
         );
+        $this->notifyAccountantsPayrollApproved($salaries->count(), $months->implode('، '), $query);
+    }
+
+    /** المحاسب ومن يعتمد المصروفات بلا صلاحية صرف الرواتب: إشعار بلا مبالغ، ورابط لمن يفتح الصفحة فقط. */
+    private function notifyAccountantsPayrollApproved(int $count, string $months, array $query): void
+    {
+        try {
+            $payers = \App\Services\NotificationService::usersWithPermission('hr.salaries.approve')->pluck('id');
+            $users = \App\Models\User::query()->where('status', 'active')->holdingRole('accountant')->get()
+                ->concat(\App\Services\NotificationService::usersWithPermission('finance.expenses.approve'))
+                ->unique('id')->whereNotIn('id', $payers)->where('id', '!=', Auth::id());
+            foreach ($users as $user) {
+                $opens = $user->can('hr.salaries.view_all');
+                \App\Services\NotificationService::notify($user, 'payroll_approved', 'رواتب معتمدة للإجراء المالي', "تم اعتماد {$count} راتب لشهر {$months}",
+                    $opens ? route('hr.salaries.index', $query) : null, $opens ? 'فتح الرواتب' : null, $query, now: true);
+            }
+        } catch (\Throwable $e) {
+            \Illuminate\Support\Facades\Log::warning('Payroll notification failed', ['type' => 'payroll_approved', 'error' => $e->getMessage()]);
+        }
     }
 
     /**

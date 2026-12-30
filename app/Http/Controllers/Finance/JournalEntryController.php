@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Finance;
 
+use App\Http\Controllers\Concerns\ImportsFinanceSheet;
 use App\Http\Controllers\Controller;
 use App\Http\Traits\AuthorizesCrud;
 use App\Models\Finance\AccountAnalysis;
@@ -21,7 +22,9 @@ use Inertia\Response as InertiaResponse;
 
 class JournalEntryController extends Controller
 {
-    use AuthorizesCrud;
+    use AuthorizesCrud, ImportsFinanceSheet;
+
+    private const SHEET = ['رقم القيد', 'التاريخ', 'البيان', 'رقم الحساب', 'مدين', 'دائن', 'مركز التكلفة', 'بيان السطر'];
 
     protected JournalEntryService $journalEntryService;
 
@@ -120,7 +123,7 @@ class JournalEntryController extends Controller
     {
         $this->authorize('finance.journal_entries.create');
         $user = auth()->user();
-        $accounts = ChartOfAccount::active()
+        $accounts = ChartOfAccount::active()->postable()
             ->orderBy('account_code')
             ->get(['id', 'account_code', 'account_name', 'account_type', 'analysis_type']);
 
@@ -142,6 +145,64 @@ class JournalEntryController extends Controller
     public function store(Request $request)
     {
         $this->authorize('finance.journal_entries.create');
+        $this->createManual($request);
+
+        return redirect()->route('finance.journal-entries.index')
+            ->with('success', 'تم إنشاء القيد بنجاح');
+    }
+
+    public function importTemplate()
+    {
+        return $this->sheetTemplate(self::SHEET, [
+            [1, now()->toDateString(), 'قيد افتتاحي', '1100', 1000, '', '', ''],
+            [1, now()->toDateString(), 'قيد افتتاحي', '3100', '', 1000, '', ''],
+        ], 'قيود اليومية', 'journal-entries-template');
+    }
+
+    /** الصفوف بنفس «رقم القيد» قيد واحد؛ المستورد مسودة تُراجع ثم تُرحّل. */
+    public function import(Request $request)
+    {
+        $this->authorize('finance.journal_entries.create');
+
+        return $this->importSheet($request, count(self::SHEET), function (array $lines, array &$errors) use ($request) {
+            $groups = [];
+            $first = [];
+            foreach ($lines as $line => $r) {
+                if ($r[0] === null) {
+                    $errors[] = "الصف {$line}: رقم القيد مطلوب";
+
+                    continue;
+                }
+                $first[(string) $r[0]] ??= $line;
+                $groups[$first[(string) $r[0]]][$line] = $r;
+            }
+            $count = 0;
+            $this->eachRow($groups, $errors, function (array $rows) use ($request, &$count) {
+                $head = reset($rows);
+                $data = ['entry_date' => $this->sheetDate($head[1]), 'description' => $head[2] === null ? null : (string) $head[2], 'lines' => []];
+                foreach ($rows as $line => $r) {
+                    if ($r[1] !== null && $this->sheetDate($r[1]) !== $data['entry_date']) {
+                        throw ValidationException::withMessages(['file' => "تاريخ الصف {$line} مختلف عن باقي القيد"]);
+                    }
+                    $data['lines'][] = [
+                        'account_id' => $this->sheetAccountId($r[3]),
+                        'debit_amount' => $this->sheetNumber($r[4]),
+                        'credit_amount' => $this->sheetNumber($r[5]),
+                        'cost_center_id' => $this->sheetId(CostCenter::query()->where('is_active', true), ['code', 'name'], $r[6], 'مركز التكلفة'),
+                        'description' => $r[7] === null ? null : (string) $r[7],
+                    ];
+                }
+                $this->createManual($this->sheetRowRequest($request, $data));
+                $count += count($rows);
+            });
+
+            return $count;
+        }, self::SHEET);
+    }
+
+    /** قيد يدوي مسودة، من النموذج أو من ملف. */
+    private function createManual(Request $request): JournalEntry
+    {
         $validated = $request->validateForm([
             'entry_date' => 'required|date',
             'description' => 'required|string|max:1000',
@@ -167,11 +228,11 @@ class JournalEntryController extends Controller
             $credit = (float) ($line['credit_amount'] ?? 0);
 
             if ($debit > 0 && $credit > 0) {
-                return back()->withErrors(["lines.{$index}" => 'لا يمكن أن يحتوي السطر على مدين ودائن في نفس الوقت']);
+                throw ValidationException::withMessages(["lines.{$index}" => 'لا يمكن أن يحتوي السطر على مدين ودائن في نفس الوقت']);
             }
 
             if ($debit == 0 && $credit == 0) {
-                return back()->withErrors(["lines.{$index}" => 'يجب أن يحتوي السطر على مبلغ مدين أو دائن']);
+                throw ValidationException::withMessages(["lines.{$index}" => 'يجب أن يحتوي السطر على مبلغ مدين أو دائن']);
             }
         }
 
@@ -183,16 +244,16 @@ class JournalEntryController extends Controller
 
         // Validate that debits equal credits
         if (abs($totalDebit - $totalCredit) > 0.01) {
-            return back()->withErrors(['lines' => 'يجب أن يكون إجمالي المدين مساوياً لإجمالي الدائن']);
+            throw ValidationException::withMessages(['lines' => 'يجب أن يكون إجمالي المدين مساوياً لإجمالي الدائن']);
         }
 
         // Get fiscal period (must exist and not be closed)
         $period = \App\Models\Finance\FiscalPeriod::getPeriodForDate($validated['entry_date']);
         if (! $period) {
-            return back()->withErrors(['entry_date' => 'لا توجد فترة محاسبية مفتوحة لهذا التاريخ']);
+            throw ValidationException::withMessages(['entry_date' => 'لا توجد فترة محاسبية مفتوحة لهذا التاريخ']);
         }
         if ($period->isLocked()) {
-            return back()->withErrors(['entry_date' => 'لا يمكن إنشاء قيود في فترة محاسبية مغلقة']);
+            throw ValidationException::withMessages(['entry_date' => 'لا يمكن إنشاء قيود في فترة محاسبية مغلقة']);
         }
 
         $lines = array_map(function ($line, $index) {
@@ -213,7 +274,7 @@ class JournalEntryController extends Controller
             ];
         }, $validated['lines'], array_keys($validated['lines']));
 
-        $entry = $this->journalEntryService->createEntry([
+        return $this->journalEntryService->createEntry([
             'entry_date' => $validated['entry_date'],
             'description' => $validated['description'],
             'narration' => $validated['narration'] ?? null,
@@ -222,9 +283,6 @@ class JournalEntryController extends Controller
             'fiscal_period_id' => $period->id,
             'created_by' => $request->user()->id,
         ], $lines);
-
-        return redirect()->route('finance.journal-entries.index')
-            ->with('success', 'تم إنشاء القيد بنجاح');
     }
 
     /**
@@ -243,6 +301,7 @@ class JournalEntryController extends Controller
                 'narration' => $journalEntry->narration,
                 'status' => $journalEntry->status,
                 'status_label' => $journalEntry->status_label,
+                'payment_method_label' => JournalEntry::paymentMethodLabels([$journalEntry->id])[$journalEntry->id] ?? null,
                 'total_debit' => (float) $journalEntry->total_debit,
                 'total_credit' => (float) $journalEntry->total_credit,
                 'created_at' => $journalEntry->created_at?->format('Y-m-d') ?? null,
@@ -287,7 +346,7 @@ class JournalEntryController extends Controller
 
         $journalEntry->load('lines.account');
 
-        $accounts = ChartOfAccount::active()
+        $accounts = ChartOfAccount::active()->postable()
             ->orderBy('account_code')
             ->get(['id', 'account_code', 'account_name', 'account_type', 'analysis_type']);
 
