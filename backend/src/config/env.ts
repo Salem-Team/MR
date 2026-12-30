@@ -6,6 +6,84 @@ function required(name: string): string {
   return value;
 }
 
+const number = (name: string, fallback: number) => Number(process.env[name] || fallback);
+const flag = (name: string, fallback: boolean) => (process.env[name] ? ['true', '1', 'on', 'yes'].includes(process.env[name].toLowerCase()) : fallback);
+
+/** Screens and session sign-in. Every value has Laravel's own name: copy them from its .env. */
+function loadWeb() {
+  const { APP_KEY } = process.env;
+  // Without the key no cookie can be read, so every screen stays with Laravel.
+  if (!APP_KEY) return null;
+
+  const fixed: Record<string, string[]> = {
+    SESSION_ENCRYPT: ['false'], SESSION_PATH: ['/'], SESSION_SAME_SITE: ['lax'], SESSION_HTTP_ONLY: ['true'], SESSION_PARTITIONED_COOKIE: ['false'],
+    SESSION_EXPIRE_ON_CLOSE: ['false'], SESSION_STORE: [], TENANT_SUBDOMAIN_REQUIRED: ['false'], RESILIENCE_WEB_THROTTLE_TRUSTED_IPS: [],
+    USER_SECURITY_GEO_LOOKUP: ['false'], NOTIFICATION_LOGIN_SUCCESS: ['false'], REDIS_CLUSTER: ['redis'],
+  };
+  for (const [name, allowed] of Object.entries(fixed)) {
+    const value = process.env[name]?.toLowerCase();
+    if (value && !allowed.includes(value)) throw new Error(`${name}=${value} is not supported by NestJS yet`);
+  }
+
+  const driver = (name: string, value: string | undefined) => {
+    if (value !== undefined && value !== 'file' && value !== 'redis') throw new Error(`${name}=${value} is not supported by NestJS, use file or redis`);
+    return value ?? 'file';
+  };
+  // Laravel builds these names from APP_NAME and spells Arabic out in Latin letters, which is not repeated here.
+  const appName = process.env.APP_NAME ?? 'laravel';
+  const named = (name: string, suffix: string) => {
+    if (process.env[name]) return process.env[name];
+    if (!/^[\w -]+$/.test(appName)) throw new Error(`Set ${name}: it cannot be worked out from APP_NAME`);
+    return `${appName.toLowerCase().replace(/[\s_-]+/g, '-').replace(/^-|-$/g, '')}${suffix}`;
+  };
+  const keys = [APP_KEY, ...(process.env.APP_PREVIOUS_KEYS ?? '').split(',').filter(Boolean)]
+    .map((key) => (key.startsWith('base64:') ? Buffer.from(key.slice(7), 'base64') : Buffer.from(key)));
+  if (keys.some((key) => key.length !== 32)) throw new Error('APP_KEY must be a 32 byte key');
+  const secret = (name: string) => (process.env[name] && process.env[name] !== 'null' ? process.env[name] : undefined);
+
+  const env = process.env.APP_ENV ?? 'production';
+  const sessionConnection = process.env.SESSION_CONNECTION || 'default';
+  const databases: Record<string, number> = { default: number('REDIS_DB', 0), cache: number('REDIS_CACHE_DB', 1), session: number('REDIS_SESSION_DB', 0) };
+  const database = (name: string) => {
+    if (databases[name] === undefined) throw new Error(`Redis connection ${name} is not supported by NestJS`);
+    return databases[name];
+  };
+
+  return {
+    /** As written in .env: Laravel signs the remember cookie with this text, not with the decoded key. */
+    appKey: APP_KEY,
+    keys,
+    storagePath: required('LARAVEL_STORAGE_PATH'),
+    sessionDriver: driver('SESSION_DRIVER', process.env.SESSION_DRIVER || undefined),
+    cacheStore: driver('CACHE_STORE', process.env.CACHE_STORE || process.env.CACHE_DRIVER || undefined),
+    cachePrefix: named('CACHE_PREFIX', '-cache-'),
+    lifetimeMinutes: number('SESSION_LIFETIME', 480),
+    cookie: {
+      name: named('SESSION_COOKIE', '-session'),
+      domain: secret('SESSION_DOMAIN'),
+      secure: flag('SESSION_SECURE_COOKIE', !['local', 'testing'].includes(env) && (process.env.APP_URL ?? '').startsWith('https://')),
+    },
+    /** shortcut: one Redis server for sessions and cache; separate REDIS_CACHE_HOST or REDIS_SESSION_HOST servers are refused below. */
+    redis: {
+      url: secret('REDIS_URL'), host: process.env.REDIS_HOST || '127.0.0.1', port: number('REDIS_PORT', 6379),
+      username: secret('REDIS_USERNAME'), password: secret('REDIS_PASSWORD'), keyPrefixText: named('REDIS_PREFIX', '-database-'),
+    },
+    redisDatabases: { cache: database(process.env.REDIS_CACHE_CONNECTION || 'cache'), session: database(sessionConnection) },
+    appHost: process.env.APP_URL ? new URL(process.env.APP_URL).hostname : null,
+    lockout: {
+      enabled: flag('LOGIN_LOCKOUT_ENABLED', true), maxAttempts: Math.max(1, number('LOGIN_LOCKOUT_MAX_ATTEMPTS', 5)),
+      windowSeconds: Math.max(60, number('LOGIN_LOCKOUT_WINDOW_SECONDS', 900)),
+      lockSeconds: (process.env.LOGIN_LOCKOUT_SECONDS ?? '60,300,900,3600').split(',').map(Number).filter((n) => n > 0),
+    },
+    limits: {
+      user: number('RESILIENCE_WEB_THROTTLE_USER_PER_MINUTE', 800), guest: number('RESILIENCE_WEB_THROTTLE_PER_MINUTE', 200),
+      guestLogin: number('RESILIENCE_WEB_THROTTLE_GUEST_LOGIN_PER_MINUTE', 900),
+      login: number('RESILIENCE_FORTIFY_LOGIN_PER_MINUTE', 10), loginPerIp: number('RESILIENCE_LOGIN_POST_IP_PER_MINUTE', 20),
+    },
+  };
+}
+export type WebEnv = NonNullable<ReturnType<typeof loadWeb>>;
+
 export function loadEnv() {
   // Off in Laravel by default and not ported yet: starting without them would silently drop a protection.
   const on = (name: string, off: string[]) => !off.includes((process.env[name] ?? '').toLowerCase());
@@ -16,7 +94,12 @@ export function loadEnv() {
   const set = Object.values(platform).filter(Boolean).length;
   if (set !== 0 && set !== 3) throw new Error('Set all of PLATFORM_DATABASE_URL, PLATFORM_ADMIN_DOMAIN and PLATFORM_APEX, or none');
 
+  for (const name of ['REDIS_CACHE_HOST', 'REDIS_SESSION_HOST', 'REDIS_CACHE_URL', 'REDIS_SESSION_URL']) {
+    if (process.env[name]) throw new Error(`${name} is not supported by NestJS yet: sessions and cache must share one Redis server`);
+  }
+
   return {
+    web: loadWeb(),
     port: Number(process.env.PORT ?? 3001),
     legacyUrl: required('LEGACY_URL'),
     databaseUrl: required('DATABASE_URL'),

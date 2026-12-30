@@ -10,7 +10,7 @@ export class RateLimiter {
   constructor(@Inject(ENV) private readonly env: Env) {}
 
   /** Requests left in this minute; negative means refused. */
-  hit(key: string, now = Date.now()): number {
+  hit(key: string, limit = this.env.rateLimit, now = Date.now()): number {
     const minute = Math.floor(now / 60_000);
     if (minute !== this.minute) {
       this.minute = minute;
@@ -18,6 +18,6 @@ export class RateLimiter {
     }
     const count = (this.hits.get(key) ?? 0) + 1;
     this.hits.set(key, count);
-    return this.env.rateLimit - count;
+    return limit - count;
   }
 }

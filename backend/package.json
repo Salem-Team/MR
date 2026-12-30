@@ -12,6 +12,7 @@
     "lint": "eslint src test",
     "test": "npm run build && node --test --enable-source-maps \"dist/test/**/*.test.js\"",
     "test:parity": "node --test test/parity/branches.mjs test/parity/companies.mjs",
+    "test:parity:web": "node --test test/parity/web.mjs",
     "prisma:pull": "prisma db pull",
     "prisma:generate": "prisma generate"
   },
@@ -20,12 +21,15 @@
     "@nestjs/core": "^11.2.16",
     "@nestjs/platform-express": "^11.2.16",
     "@prisma/client": "^6.19.3",
+    "bcrypt": "^6.0.0",
     "class-transformer": "^0.5.1",
     "class-validator": "^0.15.1",
+    "ioredis": "^5.11.1",
     "reflect-metadata": "^0.2.2",
     "rxjs": "^7.8.2"
   },
   "devDependencies": {
+    "@types/bcrypt": "^6.0.0",
     "@types/express": "^5.0.6",
     "@types/node": "^22.20.8",
     "eslint": "^9.39.5",

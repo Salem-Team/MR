@@ -4,7 +4,8 @@ import { Logger } from '@nestjs/common';
 import type { NextFunction, Request, Response } from 'express';
 import { runInContext } from '../common/context';
 import type { Env } from '../config/env';
-import type { Tenancy } from '../tenancy/tenancy';
+import { deniesPath, Tenancy } from '../tenancy/tenancy';
+import type { WebService } from '../web/web.service';
 
 /** Routes NestJS owns. Everything else is still Laravel's. Add a route here only after its parity test passes. */
 const MIGRATED: [methods: string[], path: RegExp][] = [
@@ -14,18 +15,38 @@ const MIGRATED: [methods: string[], path: RegExp][] = [
   [['GET'], /^\/nest\/health$/],
 ];
 
-export const isMigrated = (method: string, path: string) => MIGRATED.some(([methods, pattern]) => methods.includes(method) && pattern.test(path));
+/** Screens, signed in by session cookie. */
+const SCREENS: [methods: string[], path: RegExp][] = [
+  [['GET', 'POST'], /^\/(login|register|logout|two-factor-challenge)$/],
+  [['GET', 'POST'], /^\/roles$/],
+  [['GET'], /^\/roles\/(create|dashboard)$/],
+  [['GET', 'PUT', 'DELETE'], /^\/roles\/\d{1,18}$/],
+  [['GET'], /^\/roles\/\d{1,18}\/edit$/],
+  [['POST'], /^\/roles\/\d{1,18}\/(duplicate|assign-user|remove-user)$/],
+  [['GET'], /^\/user-access\/\d{1,18}\/edit$/],
+  [['PUT'], /^\/user-access\/\d{1,18}$/],
+  [['GET', 'POST'], /^\/permissions$/],
+  [['GET'], /^\/permissions\/(dashboard|matrix)$/],
+  [['POST'], /^\/permissions\/matrix\/toggle$/],
+  [['PUT', 'DELETE'], /^\/permissions\/\d{1,18}$/],
+];
+
+const listed = (list: typeof MIGRATED, method: string, path: string) => list.some(([methods, pattern]) => methods.includes(method) && pattern.test(path));
+export const isScreen = (method: string, path: string) => listed(SCREENS, method, path);
+export const isMigrated = (method: string, path: string) => listed(MIGRATED, method, path);
 
 const HOP_BY_HOP = ['connection', 'keep-alive', 'proxy-authenticate', 'proxy-authorization', 'te', 'trailer', 'transfer-encoding', 'upgrade'];
+
+const idIn = (path: string) => { const id = /\/(\d{1,18})(\/|$)/.exec(path)?.[1]; return id ? BigInt(id) : undefined; };
 
 /** From Host only: req.hostname would accept a forged X-Forwarded-Host and open another company. */
 const hostOf = (req: Request) => (req.get('host') ?? '').replace(/:\d+$/, '');
 
 /**
  * First middleware, before the body is read: opens the company's context for a migrated route, or streams the request to Laravel.
- * Requests signed in by session cookie have no bearer token, so they go to Laravel until sessions move.
+ * An API call without a bearer token is signed in by session cookie, and those stay with Laravel.
  */
-export function gateway(env: Env, tenancy: Tenancy) {
+export function gateway(env: Env, tenancy: Tenancy, web: WebService) {
   const log = new Logger('Gateway');
 
   return async (req: Request, res: Response, next: NextFunction) => {
@@ -34,8 +55,15 @@ export function gateway(env: Env, tenancy: Tenancy) {
       if (isMigrated(req.method, req.path) && (health || /^Bearer /i.test(req.get('authorization') ?? ''))) {
         const found = await tenancy.resolve(hostOf(req));
         if (found) {
-          const id = /\/(\d+)$/.exec(req.path)?.[1];
-          runInContext({ ...found, routeId: id ? BigInt(id) : undefined }, next);
+          runInContext({ ...found, routeId: idIn(req.path) }, next);
+          return;
+        }
+      }
+      if (isScreen(req.method, req.path)) {
+        const found = await tenancy.resolve(hostOf(req));
+        const opened = found && !deniesPath(found.company, req.path) ? await web.open(found, req, res) : null;
+        if (opened) {
+          runInContext({ ...opened, routeId: idIn(req.path) }, next);
           return;
         }
       }

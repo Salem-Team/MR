@@ -5,13 +5,14 @@ import { AppModule } from './app.module';
 import { ENV, Env } from './config/env';
 import { gateway } from './legacy/gateway';
 import { Tenancy } from './tenancy/tenancy';
+import { WebService } from './web/web.service';
 
 export async function createApp() {
   const app = await NestFactory.create<NestExpressApplication>(AppModule, { bodyParser: false, logger: ['error', 'warn', 'log'] });
   app.disable('x-powered-by');
   // Only nginx on this machine may say who the client is.
   app.set('trust proxy', 'loopback');
-  app.use(gateway(app.get<Env>(ENV), app.get(Tenancy)));
+  app.use(gateway(app.get<Env>(ENV), app.get(Tenancy), app.get(WebService)));
   app.use(json({ limit: '1mb' }), urlencoded({ extended: true, limit: '1mb' }));
   // Laravel reads broken JSON as an empty body, so the answer is the normal validation message.
   app.use((error: { type?: string }, req: Request, _res: Response, next: NextFunction) => {

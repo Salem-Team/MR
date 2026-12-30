@@ -3,15 +3,18 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { CurrentUser, UserFacts } from '../src/auth/current-user';
 import { RateLimiter } from '../src/auth/rate-limiter';
-import { systemDateTime, wallClockNow } from '../src/common/dates';
+import { normalizeLogin } from '../src/auth/sign-in.service';
+import { currentStep, matchTotp, totp } from '../src/auth/totp';
+import { formatDates, iso8601, plainRows, systemDateTime, wallClockNow } from '../src/common/dates';
 import { pageWindow } from '../src/common/paginate';
 import { Env, loadEnv } from '../src/config/env';
-import { isMigrated } from '../src/legacy/gateway';
+import { isMigrated, isScreen } from '../src/legacy/gateway';
+import { safeLink } from '../src/web/shared-props';
 import { scopeArgs } from '../src/prisma/databases';
 import { deniesPath, deniesPermission } from '../src/tenancy/tenancy';
 
 const user = (facts: Partial<UserFacts>, modules?: string[]) => new CurrentUser(
-  { id: 1n, email: 'a@b.test', tenantId: 1n, branchId: null, roles: [], permissions: new Set(), ...facts }, modules ? { slug: 'x', modules } : null, ['root@b.test']);
+  { id: 1n, role: '', email: 'a@b.test', tenantId: 1n, branchId: null, roles: [], permissions: new Set(), ...facts }, modules ? { slug: 'x', modules } : null, ['root@b.test']);
 
 test('roles decide access as in Laravel', () => {
   assert.equal(user({ roles: ['employee'] }).can('branches.view'), false);
@@ -63,11 +66,45 @@ test('only finished routes leave Laravel', () => {
 
 test('rate limit refuses after the quota and resets each minute', () => {
   const limiter = new RateLimiter({ rateLimit: 2 } as Env);
-  assert.deepEqual([limiter.hit('a', 0), limiter.hit('a', 1), limiter.hit('a', 2), limiter.hit('b', 3), limiter.hit('a', 60_000)], [1, 0, -1, 1, 1]);
+  assert.deepEqual([limiter.hit('a', 2, 0), limiter.hit('a', 2, 1), limiter.hit('a', 2, 2), limiter.hit('b', 2, 3), limiter.hit('a', 2, 60_000)], [1, 0, -1, 1, 1]);
 });
 
 test('refuses to start where it would drop a protection Laravel has on', () => {
   process.env.SECURITY_ADAPTIVE_ENABLED = 'true';
   assert.throws(loadEnv, /SECURITY_ADAPTIVE_ENABLED/);
   delete process.env.SECURITY_ADAPTIVE_ENABLED;
+});
+
+test('screens that moved, and nothing beside them', () => {
+  for (const [method, path] of [['GET', '/login'], ['PUT', '/roles/5'], ['POST', '/roles/5/assign-user'], ['POST', '/permissions/matrix/toggle']] as const) assert.ok(isScreen(method, path), path);
+  for (const [method, path] of [['GET', '/roles/abc'], ['GET', '/login/x'], ['POST', '/forgot-password'], ['DELETE', '/roles'], ['GET', '/user/two-factor-qr-code']] as const) assert.ok(!isScreen(method, path), path);
+});
+
+test('phone numbers sign in however they are typed', () => {
+  const cases = { ' Me@X.com ': 'me@x.com', '01000000001': '01000000001', '٠١٠٠٠٠٠٠٠٠١': '01000000001', '+20 100 000 0001': '01000000001', '00966512345678': '+966512345678', '1000000001': '01000000001', '12': '12', '': '' };
+  for (const [typed, stored] of Object.entries(cases)) assert.equal(normalizeLogin(typed), stored, typed);
+});
+
+test('two-step codes follow RFC 6238 and work once', () => {
+  const secret = 'GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ';
+  assert.equal(totp(secret, currentStep(59_000)), '287082');
+  const now = currentStep(1_111_111_109_000);
+  assert.equal(totp(secret, now), '081804');
+  assert.equal(matchTotp(secret, '081804', null, now + 1), now);
+  assert.equal(matchTotp(secret, '081804', null, now + 2), null);
+  assert.equal(matchTotp(secret, '081804', now, now), null);
+  for (const bad of ['', '81804', '08180a', '0818041']) assert.equal(matchTotp(secret, bad, null, now), null);
+});
+
+test('stored links cannot lead out of the system', () => {
+  assert.deepEqual(['/roles', 'https://erp.test/x', '//evil.test', '/\\evil.test', 'javascript:alert(1)', 'https://evil.test', 'https://erp.test@evil.test', 5].map((link) => safeLink(link, 'erp.test')),
+    ['/roles', 'https://erp.test/x', null, null, null, null, null, null]);
+});
+
+test('times keep their moment on the way to the screen', () => {
+  const winter = new Date('2026-12-30T10:15:00Z');
+  assert.equal(iso8601('Africa/Cairo', winter), '2026-12-30T10:15:00+02:00');
+  assert.equal(iso8601('Africa/Cairo', new Date('2026-07-01T10:15:00Z')), '2026-07-01T10:15:00+03:00');
+  assert.deepEqual(plainRows('Africa/Cairo', { id: 5n, at: winter }), { id: 5, at: '2026-12-30T10:15:00+02:00' });
+  assert.deepEqual(formatDates('Africa/Cairo', { at: '2026-12-30T10:15:00+02:00', day: '2026-12-30', text: '2026' }, true), { at: systemDateTime(winter), day: '2026-12-30', text: '2026' });
 });

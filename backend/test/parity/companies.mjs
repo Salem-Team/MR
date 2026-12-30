@@ -36,3 +36,39 @@ test('a forged X-Forwarded-Host does not switch company', async () => {
   const { text } = await get(NEST_URL, 'nobody.rootk.test', '/api/v1/branches', { 'X-Forwarded-Host': 'acme.rootk.test', 'X-Forwarded-For': '9.9.9.9, 127.0.0.1' });
   assert.doesNotMatch(text, /ACME only/);
 });
+
+// Screens. Both servers share one database and one storage folder here, so a session made by one must open on the other.
+const { WEB_PASSWORD } = process.env;
+const web = (base, host, method, path, cookies, body, headers = {}) => new Promise((resolve, reject) => {
+  const { hostname, port } = new URL(base);
+  const token = cookies['MR-XSRF-TOKEN'];
+  request({ hostname, port, path, method, headers: {
+    Host: host, Accept: 'text/html', 'Content-Type': 'application/json', Cookie: Object.entries(cookies).map((c) => c.join('=')).join('; '), ...(token ? { 'X-XSRF-TOKEN': decodeURIComponent(token) } : {}), ...headers,
+  } }, (res) => {
+    for (const cookie of res.headers['set-cookie'] ?? []) { const [, name, value] = /^([^=]+)=([^;]*)/.exec(cookie); cookies[name] = value; }
+    let text = '';
+    res.on('data', (chunk) => (text += chunk)).on('end', () => {
+      const data = /data-page="([^"]*)"/.exec(text)?.[1].replace(/&(amp|lt|gt|quot|#0?39);/g, (_, n) => ({ amp: '&', lt: '<', gt: '>', quot: '"' })[n] ?? "'");
+      resolve({ status: res.statusCode, location: res.headers.location, php: Boolean(res.headers['x-powered-by']), page: data && JSON.parse(data) });
+    });
+  }).on('error', reject).end(body && JSON.stringify(body));
+});
+test('company screens', { skip: !WEB_PASSWORD && 'WEB_PASSWORD is not set' }, async () => {
+  const cookies = {};
+  await web(NEST_URL, 'acme.rootk.test', 'GET', '/login', cookies);
+  const signedIn = await web(NEST_URL, 'acme.rootk.test', 'POST', '/login', cookies, { email: 'super@parity.test', password: WEB_PASSWORD });
+  assert.equal(signedIn.php, false);
+  assert.match(signedIn.location, /acme\.rootk\.test\/dashboard$/);
+  const [laravel, nest] = [await web(LARAVEL_URL, 'acme.rootk.test', 'GET', '/roles', cookies), await web(NEST_URL, 'acme.rootk.test', 'GET', '/roles', cookies)];
+  assert.equal(laravel.php, true); assert.equal(nest.php, false);
+  assert.equal(nest.page.component, 'pages/apps/roles/index');
+  assert.ok(nest.page.props.subscription_notice.days_left > 0);
+  const slugs = (p) => { p.auth.user.permissions.sort(); return p; };
+  assert.deepEqual(slugs(nest.page.props), slugs(laravel.page.props));
+  // The same cookies on another host open nothing.
+  const elsewhere = await web(NEST_URL, 'localhost', 'GET', '/roles', { ...cookies });
+  assert.match(elsewhere.location, /\/login$/);
+});
+test('screens of closed companies and the platform panel stay with Laravel', async () => {
+  for (const host of ['closed.rootk.test', 'ended.rootk.test', 'nobody.rootk.test', 'admin.rootk.test']) assert.equal((await web(NEST_URL, host, 'GET', '/login', {})).php, true, host);
+});

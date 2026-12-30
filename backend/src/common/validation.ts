@@ -37,7 +37,7 @@ export const Int = (min: number, max: number) => applyDecorators(
   rule('max', (v) => !(Number(text(v)) > max), `يجب ألا تتجاوز قيمة :attribute ${max}.`),
 );
 
-type Table = 'branches' | 'users';
+type Table = 'branches' | 'users' | 'roles' | 'permissions';
 const count = async (table: Table, where: Record<string, unknown>) => (context().db[table] as unknown as { count(a: object): Promise<number> }).count({ where });
 
 /** Counts deleted rows and other tenants too: the database's unique index does. Skips the record in the URL. */
@@ -52,6 +52,22 @@ export const Exists = (table: Table) => rule('exists', async (value) => {
   const tenant = context().user?.tenantId;
   return (await count(table, { id: BigInt(text(value)), ...(tenant == null ? {} : { tenant_id: tenant }) })) > 0;
 }, 'القيمة المختارة في :attribute غير موجودة.');
+
+/** A row id sent by the browser, or null when it cannot be one. */
+export const rowId = (value: unknown) => ((typeof value === 'string' || typeof value === 'number') && /^\d{1,18}$/.test(String(value)) ? BigInt(value) : null);
+
+/** For roles and permissions, which belong to the whole database. Errors are named like Laravel's: permissions.0 */
+export async function missingIds(table: 'roles' | 'permissions', field: string, ids: unknown[], suffix = ''): Promise<Record<string, string[]>> {
+  const valid = ids.map(rowId);
+  const { db } = context();
+  const where = { where: { id: { in: valid.filter((id) => id !== null) } }, select: { id: true } };
+  const found = new Set((table === 'roles' ? await db.roles.findMany(where) : await db.permissions.findMany(where)).map((row) => row.id));
+  return Object.fromEntries(valid.flatMap((id, i) => {
+    const name = `${field}.${i}${suffix}`;
+    if (suffix && (ids[i] ?? '') === '') return [[name, [`${name} مطلوب.`]]];
+    return id !== null && found.has(id) ? [] : [[name, [`القيمة المختارة في ${name} غير موجودة.`]]];
+  }));
+}
 
 /** Laravel trims every string and turns empty ones into null before validating. */
 function clean(value: unknown): unknown {

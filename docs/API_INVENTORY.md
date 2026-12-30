@@ -1,5 +1,7 @@
 # API inventory (Laravel routes at the start of the migration)
 
+Moved to NestJS so far: `/api/v1/branches` (list, create, update, delete), `/login`, `/logout`, `/register`, `/two-factor-challenge`, and everything under roles, permissions and user-access. The rest is still Laravel's.
+
 1182 routes, generated from `php artisan route:list --json`. Permission is the route-level one; many controllers check more inside.
 
 ## finance (275)

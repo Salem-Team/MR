@@ -1,6 +1,7 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
 import type { PrismaClient } from '@prisma/client';
 import type { CurrentUser } from '../auth/current-user';
+import type { WebRequest } from '../web/web-request';
 
 export interface Company { slug: string; modules: string[] }
 
@@ -11,6 +12,8 @@ export interface RequestContext {
   db: PrismaClient;
   user?: CurrentUser;
   routeId?: bigint;
+  /** Set on screens, which sign in with Laravel's session cookie. */
+  web?: WebRequest;
 }
 
 const storage = new AsyncLocalStorage<RequestContext>();
@@ -27,4 +30,10 @@ export function currentUser(): CurrentUser {
   const { user } = context();
   if (!user) throw new Error('No authenticated user in this request');
   return user;
+}
+
+export function web(): WebRequest {
+  const { web: request } = context();
+  if (!request) throw new Error('Not a screen request');
+  return request;
 }

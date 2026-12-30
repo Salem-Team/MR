@@ -1,29 +1,34 @@
 import { createHash, timingSafeEqual } from 'node:crypto';
 import { CanActivate, ExecutionContext, Inject, Injectable, SetMetadata } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
-import type { PrismaClient } from '@prisma/client';
 import type { Request, Response } from 'express';
-import { context } from '../common/context';
+import { context, web } from '../common/context';
 import { wallClockNow } from '../common/dates';
 import { ApiError } from '../common/errors';
 import { ENV, Env } from '../config/env';
 import { PUBLIC } from '../health/health.controller';
 import { modulePathClosed } from '../tenancy/tenancy';
-import { CurrentUser } from './current-user';
+import type { CurrentUser } from './current-user';
+import { Denied, NotSignedIn, RedirectTo, TooManyRequests } from '../web/web-errors';
+import { Access, NO_CSRF, SCREEN, WebService } from '../web/web.service';
 import { RateLimiter } from './rate-limiter';
+import { SignInService } from './sign-in.service';
+import { UsersService } from './users.service';
 
 const PERMISSION = 'permission';
 export const RequirePermission = (slug: string) => SetMetadata(PERMISSION, slug);
 
-const WORKING_STATUSES = ['active', 'on_leave'];
-
 /** Reads the tokens Laravel issues (Sanctum), so one login works on both. Every route needs a permission: a route without one is refused. */
 @Injectable()
 export class AuthGuard implements CanActivate {
-  constructor(private readonly reflector: Reflector, private readonly limiter: RateLimiter, @Inject(ENV) private readonly env: Env) {}
+  constructor(
+    private readonly reflector: Reflector, private readonly limiter: RateLimiter, private readonly users: UsersService,
+    private readonly web: WebService, private readonly signIn: SignInService, @Inject(ENV) private readonly env: Env,
+  ) {}
 
   async canActivate(execution: ExecutionContext): Promise<boolean> {
     if (this.reflector.get<boolean>(PUBLIC, execution.getHandler())) return true;
+    if (context().web) return this.screen(execution);
     const req = execution.switchToHttp().getRequest<Request>();
     const res = execution.switchToHttp().getResponse<Response>();
     const store = context();
@@ -45,8 +50,34 @@ export class AuthGuard implements CanActivate {
     return true;
   }
 
+  /** Screens sign in with the session cookie, and every refusal is a page or a redirect. */
+  private async screen(execution: ExecutionContext): Promise<boolean> {
+    const targets = [execution.getHandler(), execution.getClass()];
+    const access = this.reflector.getAllAndOverride<Access | undefined>(SCREEN, targets);
+    const { req, account, remembered, ip } = web();
+    if (!access) throw new Error(`${req.method} ${req.path} is not marked with Screen()`);
+
+    if (req.method !== 'GET' && !this.reflector.get<boolean>(NO_CSRF, execution.getHandler())) this.web.checkCsrf();
+    if (account && remembered) await this.signIn.enter(account);
+    if (access === 'signed-in') {
+      if (!account) throw new NotSignedIn();
+      if (!account.active) return this.signIn.expel(account);
+    }
+    if (!account?.user.isSuperAdmin) {
+      const { limits } = this.env.web!;
+      const [key, limit] = account ? [`user:${account.user.id}`, limits.user] : req.path === '/login' ? [`login:${ip}`, limits.guestLogin] : [`ip:${ip}`, limits.guest];
+      if (this.limiter.hit(`web:${context().company?.slug ?? ''}:${key}`, limit) < 0) throw new TooManyRequests(limit);
+    }
+    if (access === 'guest' && account) throw new RedirectTo(account.user.homePath);
+
+    const slug = this.reflector.getAllAndOverride<string | undefined>(PERMISSION, targets);
+    if (access === 'signed-in' && !slug) throw new Error(`${req.method} ${req.path} names no permission`);
+    if (slug && !account?.user.can(slug)) throw new Denied();
+    return true;
+  }
+
   private async authenticate(req: Request): Promise<CurrentUser | null> {
-    const { db, company } = context();
+    const { db } = context();
     const [, id, secret] = /^Bearer (\d{1,18})\|(\S+)$/i.exec(req.get('authorization') ?? '') ?? [];
     if (!id || !secret) return null;
 
@@ -60,39 +91,15 @@ export class AuthGuard implements CanActivate {
     if (token.expires_at && token.expires_at <= now) return null;
     if (token.created_at && now.getTime() - token.created_at.getTime() >= this.env.tokenMaxAgeMinutes * 60_000) return null;
 
-    const row = await db.users.findFirst({
-      where: { id: token.tokenable_id, deleted_at: null },
-      select: { id: true, email: true, role: true, status: true, tenant_id: true, branch_id: true, permissions: true },
-    });
+    const account = await this.users.find(token.tokenable_id);
     // Laravel's API skips this check, so a token outlives the employee's account there.
-    if (!row || !WORKING_STATUSES.includes(row.status)) return null;
+    if (!account?.active) return null;
 
-    const { roles, permissions } = await this.grants(db, row.id, row.permissions);
     await db.$transaction([
       db.personal_access_tokens.updateMany({ where: { id: token.id }, data: { last_used_at: now, updated_at: now } }),
       db.user_sessions.updateMany({ where: { personal_access_token_id: token.id }, data: { last_seen_at: now, updated_at: now } }),
     ]);
 
-    return new CurrentUser({
-      id: row.id, email: row.email, tenantId: row.tenant_id, branchId: row.branch_id, roles: [row.role ?? '', ...roles], permissions,
-    }, company, this.env.superadminEmails);
-  }
-
-  /** Order matters: roles, then per-user overrides, then the old JSON list where "!slug" revokes. */
-  private async grants(db: PrismaClient, userId: bigint, legacy: unknown) {
-    const [roles, viaRoles, overrides] = await Promise.all([
-      db.$queryRaw<{ slug: string }[]>`select r.slug from user_role ur join roles r on r.id = ur.role_id and r.deleted_at is null where ur.user_id = ${userId}`,
-      db.$queryRaw<{ slug: string }[]>`
-        select distinct p.slug from user_role ur join role_permission rp on rp.role_id = ur.role_id
-        join permissions p on p.id = rp.permission_id and p.is_active and p.deleted_at is null where ur.user_id = ${userId}`,
-      db.$queryRaw<{ slug: string; granted: boolean }[]>`
-        select p.slug, o.granted from user_permission_overrides o join permissions p on p.id = o.permission_id where o.user_id = ${userId}`,
-    ]);
-    const permissions = new Set(viaRoles.map((r) => r.slug));
-    for (const { slug, granted } of overrides) if (granted) permissions.add(slug); else permissions.delete(slug);
-    const direct = Array.isArray(legacy) ? legacy.map(String) : [];
-    for (const slug of direct) if (!slug.startsWith('!')) permissions.add(slug);
-    for (const slug of direct) if (slug.startsWith('!')) permissions.delete(slug.replace(/^!+/, ''));
-    return { roles: roles.map((r) => r.slug), permissions };
+    return account.user;
   }
 }

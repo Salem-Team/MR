@@ -10,14 +10,18 @@ VERIFIED here means: the same requests gave the same answers from Laravel and Ne
 | Production data on PostgreSQL | BLOCKED | Needs a copy of production data |
 | Prisma schema | IMPLEMENTED | Read from the database. CHECK constraints stay in the database only |
 | Gateway to Laravel | TESTED | Pages, assets, sign-in and four signed-in screens through NestJS |
-| Company by host | VERIFIED | `test/parity/companies.mjs`, 6 checks |
+| Company by host | VERIFIED | `test/parity/companies.mjs`, 8 checks, screens included |
 | API token check | VERIFIED | Valid, expired, wrong, malformed and missing tokens |
 | Permission check | VERIFIED | 10 kinds of user on the branches routes |
-| Sign-in, refresh, two-factor, sessions | NOT STARTED | Laravel still does this |
+| Website sign-in, sign-out, remember me, sessions | VERIFIED | `test/parity/web.mjs`. Sessions, cookies and the account lock are shared with Laravel both ways, in files and on a small Redis stand-in. No real Redis server was tried |
+| Website two-step sign-in | TESTED | Code, reuse, recovery code, five tries a minute. Not comparable: Laravel skips the step (see below) |
+| Roles, permissions and user-access screens | VERIFIED | `test/parity/web.mjs`: 4 kinds of user, 3 kinds of request, then every row both systems wrote |
+| API sign-in and refresh tokens (`/api/auth/*`) | NOT STARTED | Laravel still does this |
+| Forgot and reset password, confirm password, two-step setup, invites | NOT STARTED | Laravel still does this |
 | Branches API: list, create, update, delete | VERIFIED | `test/parity/branches.mjs`, 83 checks |
 | Branches API: show one | BLOCKED | Returns custody totals. Moves with custody |
-| Branches screens | NOT STARTED | Need Inertia responses |
-| Inertia responses | NOT STARTED | |
+| Branches screens | NOT STARTED | |
+| Inertia responses and shared page data | VERIFIED | Pages, partial reloads, redirects, error screens, old-version reload. `test/parity/web.mjs` |
 | CRM, Inventory, Finance, HR, Work, Site, other modules | NOT STARTED | |
 | Jobs, schedule, real time, exports | NOT STARTED | |
 | Swagger and `API_DOCUMENTATION.md` | NOT STARTED | `API_INVENTORY.md` lists the current routes |
@@ -28,12 +32,24 @@ VERIFIED here means: the same requests gave the same answers from Laravel and Ne
 - A terminated, suspended or inactive user's token stops working (401 instead of 200).
 - A user without a tenant is refused unless super admin.
 - A manager from another tenant is refused when saving a branch.
+- Accounts with two-step verification are asked for the code on the website. Laravel signs them in with the password alone: `FortifyServiceProvider::authenticateUsing` does not load `two_factor_secret`, so Fortify thinks there is none.
+- Someone without the permission gets "not allowed" for a missing role or user. Laravel answers "not found", which tells them what exists.
+- Ids that are not numbers, and lists sent instead of text, get a message naming the field. Laravel answers 500.
+- A notification link starting with `/\` is dropped, because browsers open it as another site.
+- The device list stores the session's final id. Laravel stores the id from before it changes, so its rows never match a session.
+- "Remember me" keeps one token per account. Laravel makes a new one at every such sign-in, which ends it on the other devices. Signing out still ends it everywhere.
+- Every answer carries the protection headers. Laravel leaves them out when it refuses a request early.
+- Laravel falls back to files when Redis is down. NestJS answers with an error.
 - `/api/v1/branches/{not a number}` still goes to Laravel, which answers 500.
 
 ## Known limits
 
 - The rate limit counts per process and apart from Laravel's.
-- Requests signed in by browser session go to Laravel even on finished routes.
+- API requests signed in by browser session go to Laravel even on finished routes.
+- The page around each screen (scripts, colours, company name) is read from Laravel's sign-in page every 30 seconds, so screens stop if Laravel is down.
+- Client portal users, file uploads and sessions holding PHP objects go to Laravel, even on moved screens.
+- Without `APP_KEY`, NestJS leaves every screen to Laravel. With it, `APP_KEY`, the storage folder, session, cookie, cache, Redis and login limit settings must be the same as Laravel's (`backend/.env.example`), and both must run as the same system user to share the storage folder.
+- Role names and permissions are shared by everyone in one company database, and the roles screen lists all its users, as in Laravel.
 - NestJS refuses to start if adaptive security, sliding tokens or token fingerprinting is on, because it does not support them yet. Its environment must match Laravel's.
 - Laravel must list `127.0.0.1` in its trusted proxies, or it logs NestJS as the visitor's address.
 - `npm audit` reports 4 high findings, all inside the Prisma 6 command-line tool (`deepmerge-ts`, `effect`). The fix is Prisma 8, outside the requested version.
@@ -48,4 +64,10 @@ The comparison needs both systems on one throwaway database filled by `test/pari
 
 ```bash
 cd backend && LARAVEL_URL=http://127.0.0.1:8000 NEST_URL=http://127.0.0.1:3001 PARITY_FILE=parity.json npm run test:parity
+```
+
+The screens need two fresh copies of that database, after `test/parity/seed-web.php`: one for a reference Laravel, one shared by NestJS and a second Laravel. Both Laravels need `RESILIENCE_FORTIFY_LOGIN_PER_MINUTE` and `RESILIENCE_LOGIN_POST_IP_PER_MINUTE` raised to 200 or more, and so does NestJS:
+
+```bash
+cd backend && LARAVEL_URL=http://127.0.0.1:8010 LARAVEL_DB=postgresql://.../reference NEST_URL=http://127.0.0.1:3001 LIVE_URL=http://127.0.0.1:8000 NEST_DB=postgresql://.../shared WEB_PASSWORD=... npm run test:parity:web
 ```
