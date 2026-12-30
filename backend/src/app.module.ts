@@ -17,6 +17,29 @@ import { NotificationsService } from './common/notifications.service';
 import { BranchScreensController } from './modules/branches/branch-screens.controller';
 import { BranchesController } from './modules/branches/branches.controller';
 import { BranchesService } from './modules/branches/branches.service';
+import { ClientActionsController } from './modules/clients/client-actions.controller';
+import { ClientBoqController } from './modules/clients/client-boq.controller';
+import { ClientFile } from './modules/clients/client-file.service';
+import { ClientFormReader, PortalAccounts } from './modules/clients/client-form.service';
+import { ClientLists } from './modules/clients/client-lists.service';
+import { ClientScope } from './modules/clients/client-scope';
+import { ClientsController } from './modules/clients/clients.controller';
+import { DocumentRules } from './modules/clients/documents';
+import { InspectionCard } from './modules/clients/inspection-card.service';
+import { JourneyService } from './modules/clients/journey.service';
+import { JourneyView } from './modules/clients/journey-view.service';
+import { ClientRecords } from './modules/clients/records.service';
+import { StageEditor } from './modules/clients/stage-editor.service';
+import { StagesService } from './modules/clients/stages.service';
+import { WorkflowStagesController } from './modules/clients/workflow-stages.controller';
+import { CrmDashboardController } from './modules/crm/dashboard.controller';
+import { DealsController } from './modules/crm/deals.controller';
+import { ClientForms } from './modules/crm/forms';
+import { CrmFormsController } from './modules/crm/forms.controller';
+import { LeadStatusesController } from './modules/crm/lead-statuses.controller';
+import { LeadStatusesService } from './modules/crm/lead-statuses.service';
+import { CrmOptionsController } from './modules/crm/options.controller';
+import { CrmTeamsController } from './modules/crm/teams.controller';
 import { DepartmentsController } from './modules/hr/departments.controller';
 import { EmployeeFormReader } from './modules/hr/employee-form';
 import { EmployeesController } from './modules/hr/employees.controller';
@@ -34,10 +57,13 @@ import { ShellService } from './web/shell';
 import { WebService } from './web/web.service';
 
 @Module({
-  controllers: [HealthController, SignInController, RolesController, PermissionsController, UserAccessController, BranchesController, BranchScreensController, DepartmentsController, EmployeesController, StatementController],
+  controllers: [HealthController, SignInController, RolesController, PermissionsController, UserAccessController, BranchesController, BranchScreensController, DepartmentsController, EmployeesController, StatementController,
+    CrmOptionsController, CrmTeamsController, LeadStatusesController, CrmFormsController, DealsController, CrmDashboardController, WorkflowStagesController, ClientActionsController, ClientsController, ClientBoqController,
+  ],
   providers: [
     { provide: ENV, useFactory: loadEnv },
     Databases, TenantPrisma, Tenancy, RateLimiter, Stores, UsersService, ActivityService, ShellService, SharedProps, WebService, SignInService, RolesService, BranchesService, NotificationsService, EmployeesService, EmployeeFormReader, PayrollService,
+    StagesService, ClientScope, ClientRecords, JourneyService, StageEditor, JourneyView, ClientLists, ClientFile, ClientFormReader, PortalAccounts, InspectionCard, ClientForms, DocumentRules, LeadStatusesService,
     { provide: APP_GUARD, useClass: AuthGuard },
     { provide: APP_PIPE, useClass: LaravelValidationPipe },
     { provide: APP_FILTER, useClass: ErrorFilter },

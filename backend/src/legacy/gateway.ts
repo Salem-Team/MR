@@ -36,6 +36,36 @@ const SCREENS: [methods: string[], path: RegExp][] = [
   [['GET'], /^\/(branches|hr\/departments|hr\/employees)\/\d{1,18}\/edit$/],
   [['POST'], /^\/hr\/employees\/\d{1,18}\/(terminate|reactivate)$/],
   [['GET'], /^\/hr\/employees\/\d{1,18}\/statement$/],
+  [['GET', 'POST'], /^\/system\/settings\/crm-options\/(lead_source|loss_reason|activity_type|meeting_type|priority|area|unit_type|unit_finishing)$/],
+  [['POST'], /^\/system\/settings\/crm-options\/\w+\/restore-defaults$/],
+  [['PUT', 'DELETE'], /^\/system\/settings\/crm-options\/\w+\/\d{1,18}$/],
+  [['GET', 'POST'], /^\/system\/settings\/crm-teams$/],
+  [['PUT', 'DELETE'], /^\/system\/settings\/crm-teams\/\d{1,18}$/],
+  // The project form stays in Laravel, with the projects.
+  [['GET', 'PUT'], /^\/system\/settings\/(crm-assignment|crm-client-form|crm-lead-form)$/],
+  [['GET'], /^\/system\/settings\/crm-stages$/],
+  [['POST'], /^\/system\/settings\/crm-stages\/(reorder|pipelines|\d{1,18}\/sub-statuses)$/],
+  [['PUT', 'DELETE'], /^\/system\/settings\/crm-stages\/(pipelines|sub-statuses)\/\d{1,18}$/],
+  [['POST'], /^\/leads\/lead-statuses$/],
+  [['PUT', 'DELETE'], /^\/leads\/lead-statuses\/\d{1,18}$/],
+  [['GET', 'POST'], /^\/system\/settings\/stage-fields$/],
+  [['PUT', 'DELETE'], /^\/system\/settings\/stage-fields\/\w+$/],
+  [['PUT'], /^\/system\/settings\/stage-fields\/\w+\/name$/],
+  [['POST'], /^\/system\/settings\/stage-fields-order$/],
+  // Import, export, files, PDFs and deleting stay in Laravel.
+  [['GET', 'POST'], /^\/leads$/],
+  [['GET'], /^\/leads\/(create|\d{1,18}\/(edit|portal-password|inspection-card))$/],
+  [['GET', 'PUT'], /^\/leads\/\d{1,18}(\/boq)?$/],
+  [['PUT'], /^\/leads\/\d{1,18}\/boq\/columns$/],
+  [['PATCH'], /^\/leads\/(bulk\/assign|\d{1,18}\/(lead-status|assign|classification))$/],
+  [['POST', 'DELETE'], /^\/leads\/\d{1,18}\/qualify$/],
+  // Finishing a stage, its uploaded files, payments and sending offers stay in Laravel.
+  [['POST'], /^\/leads\/\d{1,18}\/(activities|notes|workflow\/(visit-location|visit-fee|visit-free|price3d|meeting|reassign|rewind|end|entry|start|note|stages|stages\/order)|documents\/\d{1,18}\/review)$/],
+  [['PUT', 'DELETE'], /^\/leads\/\d{1,18}\/workflow\/stages\/\w+$/],
+  [['PUT'], /^\/leads\/\d{1,18}\/journey\/\w+$/],
+  [['GET'], /^\/crm\/(dashboard|deals\/create|deals\/\d{1,18}\/edit)$/],
+  [['GET', 'POST'], /^\/crm\/deals$/],
+  [['GET', 'PUT', 'DELETE'], /^\/crm\/deals\/\d{1,18}$/],
 ];
 
 const listed = (list: typeof MIGRATED, method: string, path: string) => list.some(([methods, pattern]) => methods.includes(method) && pattern.test(path));

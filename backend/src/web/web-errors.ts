@@ -1,4 +1,4 @@
-/** abort(403): the visitor sees the reason. */
+/** abort(403): the visitor sees the reason, if there is one, and stays on the page after a form. */
 export class Refused extends Error {}
 /** A missing permission: the visitor sees the standard "not allowed" screen. */
 export class Denied extends Error {}

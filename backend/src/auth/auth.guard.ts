@@ -9,7 +9,7 @@ import { ENV, Env } from '../config/env';
 import { PUBLIC } from '../health/health.controller';
 import { modulePathClosed } from '../tenancy/tenancy';
 import type { CurrentUser } from './current-user';
-import { Denied, NotSignedIn, RedirectTo, TooManyRequests } from '../web/web-errors';
+import { Denied, NotSignedIn, RedirectTo, Refused, TooManyRequests } from '../web/web-errors';
 import { Access, NO_CSRF, SCREEN, WebService } from '../web/web.service';
 import { RateLimiter } from './rate-limiter';
 import { SignInService } from './sign-in.service';
@@ -79,8 +79,16 @@ export class AuthGuard implements CanActivate {
     if (access === 'signed-in' && slug === undefined) throw new Error(`${req.method} ${req.path} names no permission`);
     const opened = this.reflector.get<string[] | undefined>(OPENED, execution.getHandler());
     if (opened && account?.user.can('hr.settings.manage')) account.user.open(opened);
+    if (account?.user.hidesProfiles) this.keepOutOfProfiles(req);
     if (slug && !account?.user.can(slug)) throw new Denied();
     return true;
+  }
+  /** Someone who may not open a client's file works from the technical office's page instead. The BOQ and their own stage stay open to them. */
+  private keepOutOfProfiles({ method, path }: Request) {
+    if (!/^\/leads(\/|$)/.test(path) || /^\/leads\/\d+\/(boq(\/.*)?|workflow\/(start|note|reassign))$/.test(path)) return;
+    const [, id] = /^\/leads(?:\/(\d+))?$/.exec(path) ?? [null];
+    if (method !== 'GET' || id === null) throw new Refused();
+    throw new RedirectTo(id ? `/technical-office/${id}` : '/technical-office');
   }
 
   private async authenticate(req: Request): Promise<CurrentUser | null> {

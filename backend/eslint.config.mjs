@@ -4,5 +4,5 @@ export default tseslint.config(...tseslint.configs.recommendedTypeChecked, {
   languageOptions: { parserOptions: { project: './tsconfig.json', tsconfigRootDir: import.meta.dirname } },
 }, {
   // @Res() tells Nest the handler answers by itself, even when it never touches the object.
-  rules: { '@typescript-eslint/no-unused-vars': ['error', { argsIgnorePattern: '^_' }] },
+  rules: { '@typescript-eslint/no-unused-vars': ['error', { argsIgnorePattern: '^_', ignoreRestSiblings: true }] },
 }, { files: ['test/parity/*.mjs'], ...tseslint.configs.disableTypeChecked }, { files: ['test/**'], rules: { '@typescript-eslint/no-floating-promises': 'off' } });

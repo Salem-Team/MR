@@ -1,4 +1,5 @@
 import { Company } from '../common/context';
+import { isBaseStage } from '../modules/clients/stages';
 import { deniesPermission } from '../tenancy/tenancy';
 
 /** Not implied by admin access: only a role or an override can give them. */
@@ -18,6 +19,8 @@ export interface UserFacts {
   roles: string[];
   /** Granted by roles and overrides, with revoked ones already removed. */
   permissions: Set<string>;
+  /** Restrictions held by the role in users.role, whatever roles are attached. */
+  restrictions: Set<string>;
 }
 
 /** Same rules as App\Models\User and AuthServiceProvider's Gate::before. */
@@ -53,6 +56,31 @@ export class CurrentUser {
   /** A branch manager sees only this branch; null means no limit. */
   get branchScope(): bigint | null {
     return this.roles.has('branch_manager') ? this.facts.branchId : null;
+  }
+
+  get isBranchManager() { return this.roles.has('branch_manager'); }
+
+  /** A restriction is a permission that takes something away. Admins are never restricted. */
+  private restricted(slug: string) {
+    return (!['superadmin', 'admin'].includes(this.role) && this.facts.restrictions.has(slug)) || (!this.hasFullAccess && this.facts.permissions.has(slug));
+  }
+  /** Sees no amounts. */
+  get isMoneyBlind() { return this.restricted('finance.figures.hidden'); }
+  /** Sees only their own clients. */
+  get isSalesOnly() { return !this.isPortalClient && this.restricted('clients.own_only'); }
+  /** Works from the technical office's own page instead of client files. */
+  get hidesProfiles() { return this.restricted('clients.profile.hidden'); }
+  get seesOffer() { return !this.isMoneyBlind || this.can('finance.price_quotes.view'); }
+  get canOpenClients() { return this.can('clients.view') || this.can('leads.view'); }
+  canBoq = (action: 'view' | 'edit' = 'view') => this.can('clients.boq.edit') || (action === 'view' && this.can('clients.boq.view'));
+  /** Stages a company added have no permissions of their own. */
+  canStage = (key: string, action: string) => !isBaseStage(key) || this.can(`clients.stage.${key}.${action}`);
+
+  /** Sees only clients they work on: assigned, helping, holding a stage, or on a project of theirs. */
+  get limitedToOwnWork(): boolean {
+    if (this.isAdmin) return false;
+    if (['employee', 'sales', 'site_engineer', 'owner_secretary', 'designer_2d', 'designer_3d', 'technical_office'].includes(this.role)) return true;
+    return this.role !== 'branch_manager' && this.roles.has('employee') && !this.hasRole('superadmin', 'admin', 'manager', 'branch_manager', 'staff', 'accountant');
   }
 
   hasRole = (...slugs: string[]) => slugs.some((slug) => this.roles.has(slug));

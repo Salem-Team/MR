@@ -26,7 +26,11 @@ VERIFIED here means: the same requests gave the same answers from Laravel and Ne
 | Pay preview and employee statement | VERIFIED | Same test, for monthly, daily, hourly and custom pay, and once more with absence deduction, holidays and other insurance rates on. December 2026 only: other months were not run |
 | Employee documents (upload, open, delete), Excel import, exports | NOT STARTED | Laravel still does this |
 | Inertia responses and shared page data | VERIFIED | Pages, partial reloads, redirects, error screens, old-version reload. `test/parity/web.mjs` |
-| CRM, Inventory, Finance, the rest of HR, Work, Site, other modules | NOT STARTED | |
+| Sales screens: deals, client overview, lists of choices, sales teams, handing out new clients, follow-up statuses, client form, journey stages | VERIFIED | `test/parity/crm.mjs`: up to 18 kinds of user, then every row both systems wrote |
+| Client screens: list, file, create, edit, assign, qualify, follow-up, notes, journey steps, inspection card, portal password | VERIFIED | Same test |
+| Client's bill of quantities and its columns | VERIFIED | Same test. Totals and column rights also in the unit tests |
+| Clients: delete, restore, import, export, file upload, change and delete, the steps that take a file or finish a stage (`workflow/complete`, `workflow/fields`, `price3d-paid`, `offer-sent`), saving the inspection card, PDF and Excel files, the accounts guide | NOT STARTED | Laravel still does this |
+| Inventory, Finance, the rest of HR, Work, Site, other modules | NOT STARTED | |
 | Jobs, schedule, real time, exports | NOT STARTED | |
 | Swagger and `API_DOCUMENTATION.md` | NOT STARTED | `API_INVENTORY.md` lists the current routes |
 | Security review, load test, Docker, restore test | NOT STARTED | |
@@ -51,6 +55,9 @@ VERIFIED here means: the same requests gave the same answers from Laravel and Ne
 - An email that differs only in capital letters counts as used. Laravel compares it as written on PostgreSQL.
 - A blank filter in the address shows everything. Laravel searches for an empty value.
 - Refusing an employee's statement uses the usual "not allowed" screen. Laravel's refusal has no words.
+- The client list, the client form and its choices show one company's staff only. Laravel also lists other companies' staff kept in the same database.
+- The client form no longer sends the client's branch, status and people a second time with every column. No screen reads them.
+- The numbers above the client list are counted on every visit. Laravel keeps them for two minutes.
 - Dates are accepted as year-month-day, with or without a time. Laravel also takes English phrases such as "tomorrow".
 - `/api/v1/branches/{not a number}` still goes to Laravel, which answers 500.
 
@@ -63,6 +70,7 @@ Salaries are still made in Laravel, so the preview must show the same amount. Fi
 
 ## Known limits
 
+- Whoever may change a client's data but not the portal password gets "not allowed" for sending a password after the other changes are saved, as in Laravel.
 - Browser push notices are not sent for what is done on the moved screens. The notice inside the system is.
 
 - The rate limit counts per process and apart from Laravel's.
@@ -97,4 +105,10 @@ The branch, department and employee screens use the same variables on two more f
 
 ```bash
 cd backend && ... npm run test:parity:hr
+```
+
+The client and sales screens need two more fresh copies, which also have `test/parity/seed-crm.sql` after `seed-hr.sql`. `ONLY=form,boq` runs some parts, so that they can run side by side on their own copies. PostgreSQL needs `max_connections` above 100 for that:
+
+```bash
+cd backend && ... npm run test:parity:crm
 ```

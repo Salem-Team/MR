@@ -134,5 +134,7 @@
     "tax_mode": "طريقة الضريبة",
     "document_tax_rate": "نسبة الضريبة",
     "quote_date": "تاريخ العرض",
-    "expiry_date": "تاريخ انتهاء العرض"
+    "expiry_date": "تاريخ انتهاء العرض",
+    "probability": "الاحتمالية",
+    "expected_days": "الأيام المتوقعة"
 }

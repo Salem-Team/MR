@@ -1,19 +1,26 @@
-import { context } from './context';
-import { labelOf } from './validation';
+import { context, web } from './context';
+import { ValidationError } from './errors';
+import { clean, entryLabel, labelOf } from './validation';
 
 /** Returns what is wrong with a value, or null. The message is Laravel's, with the field's label in it. */
-type Check = (value: unknown, label: string) => string | null | Promise<string | null>;
-type Presence = 'required' | 'filled' | 'nullable' | 'sometimes';
+export type Check = (value: unknown, label: string) => string | string[] | null | Promise<string | string[] | null>;
+type Presence = 'required' | 'filled' | 'nullable' | 'sometimes' | 'present';
 export interface Rule { presence: Presence; checks: Check[] }
 
-/** required: must be sent. filled: may be left out, but not empty. nullable: may be empty. sometimes: checked whenever it is sent. */
+/** required: must be sent. filled: may be left out, but not empty. nullable: may be empty. sometimes: checked whenever it is sent. present: must be sent, but may be empty. */
 const rule = (presence: Presence) => (...checks: Check[]): Rule => ({ presence, checks });
 export const required = rule('required');
 export const filled = rule('filled');
 export const nullable = rule('nullable');
 export const sometimes = rule('sometimes');
+export const present = rule('present');
+/** The same check with the form's own words. */
+export const say = (message: string, check: Check): Check => async (value, label) => ((await check(value, label)) ? message : null);
 
-const text = (value: unknown) => (typeof value === 'string' || typeof value === 'number' ? String(value) : '');
+/** Laravel names every check that fails, where `wrongFields` stops at the first. */
+export const every = (...checks: Check[]): Check => async (value, label) => { const found = (await Promise.all(checks.map(async (check) => check(value, label)))).flatMap((message) => message ?? []); return found.length ? found : null; };
+
+export const text = (value: unknown) => (typeof value === 'string' || typeof value === 'number' ? String(value) : '');
 const number = (value: unknown) => (/^[+-]?(\d+(\.\d*)?|\.\d+)$/.test(text(value)) ? Number(text(value)) : null);
 
 /** A day as the date pickers send it, with or without a time after it. */
@@ -24,6 +31,13 @@ export function parseDay(value: unknown): Date | null {
   return date.getUTCMonth() === Number(month) - 1 && date.getUTCDate() === Number(day) ? date : null;
 }
 
+/** The clock time as written, whatever zone follows it: Laravel stores it that way too. */
+export function parseTime(value: unknown): Date | null {
+  const day = parseDay(value);
+  const [, hour = '0', minute = '0', second = '0'] = /[ T](\d{1,2}):(\d{2})(?::(\d{2}))?/.exec(text(value)) ?? [];
+  return day && new Date(day.getTime() + ((Number(hour) * 60 + Number(minute)) * 60 + Number(second)) * 1000);
+}
+
 export const string = (max?: number, min?: number): Check => (value, label) => {
   if (typeof value !== 'string') return `${label} يجب أن يكون نصاً.`;
   const { length } = [...value];
@@ -32,12 +46,16 @@ export const string = (max?: number, min?: number): Check => (value, label) => {
 };
 export const oneOf = (...allowed: string[]): Check => (value, label) => (allowed.includes(text(value)) ? null : `قيمة ${label} غير مدعومة.`);
 export const flag: Check = (value, label) => ([true, false, 0, 1, '0', '1'].includes(value as never) ? null : `قيمة ${label} غير صحيحة.`);
+export const matches = (pattern: RegExp): Check => (value, label) => (pattern.test(text(value)) ? null : `صيغة ${label} غير صحيحة.`);
 export const list: Check = (value, label) => (value !== null && typeof value === 'object' ? null : `تنسيق ${label} غير صحيح.`);
 export const integer: Check = (value, label) => (/^-?\d{1,18}$/.test(text(value)) ? null : `${label} يجب أن يكون رقمًا صحيحًا.`);
 export const between = (min: number, max: number): Check => (value, label) => {
   if (Number(text(value)) < min) return `يجب ألا تقل قيمة ${label} عن ${min}.`;
   return Number(text(value)) > max ? `يجب ألا تتجاوز قيمة ${label} ${max}.` : null;
 };
+export const maxItems = (max: number): Check => (value, label) => (Object.keys(value as object).length > max ? `يجب ألا يحتوي ${label} على أكثر من ${max} عناصر.` : null);
+/** No value twice in the list the field belongs to. */
+export const distinct = (all: unknown[]): Check => (value, label) => (all.filter((other) => text(other) === text(value)).length > 1 ? `قيم مكررة في ${label}.` : null);
 /** An amount that fits the money columns. */
 export const amount = (min = 0, max = 99_999_999.99): Check => (value, label) => (number(value) === null ? `${label} يجب أن يكون رقمًا.` : between(min, max)(value, label));
 export const positive: Check = (value, label) => ((number(value) ?? 0) > 0 ? null : `يجب أن تكون قيمة ${label} أكبر من 0.`);
@@ -47,7 +65,7 @@ export const dayBefore = (today: Date): Check => (value, label) => {
   return parseDay(value)! < new Date(today.toISOString().slice(0, 10)) ? null : `يجب أن يكون ${label} قبل التاريخ المرجعي.`;
 };
 
-type Table = 'departments' | 'designations' | 'branches' | 'shifts' | 'payroll_schema' | 'work_sites' | 'cost_centers' | 'medical_insurance_plans' | 'roles' | 'permissions';
+type Table = 'departments' | 'designations' | 'branches' | 'shifts' | 'payroll_schema' | 'work_sites' | 'cost_centers' | 'medical_insurance_plans' | 'roles' | 'permissions' | 'users' | 'clients' | 'crm_teams' | 'crm_options' | 'lead_pipelines' | 'price_quotes' | 'contracts';
 /** `where` limits the rows that may be chosen, usually to the caller's own company. */
 export const exists = (table: Table, where: object, column: 'id' | 'slug' = 'id'): Check => async (value, label) => {
   const message = `القيمة المختارة في ${label} غير موجودة.`;
@@ -56,19 +74,57 @@ export const exists = (table: Table, where: object, column: 'id' | 'slug' = 'id'
   return (await model.count({ where: { AND: [{ [column]: column === 'id' ? BigInt(text(value)) : text(value) }, where] } })) ? null : message;
 };
 
-/** Checks a body field by field, one message each. Returns the wrong ones, in the order of the rules. */
-export async function wrongFields(body: Record<string, unknown>, rules: Record<string, Rule>): Promise<Record<string, string[]>> {
+/** The form as Laravel reads it: trimmed, with empty texts as null. */
+export const formBody = () => clean(web().req.body ?? {}) as Record<string, unknown>;
+
+const valueAt = (body: Record<string, unknown>, field: string) => field.split('.').reduce<unknown>((at, key) => (at !== null && typeof at === 'object' ? (at as Record<string, unknown>)[key] : undefined), body);
+
+/** The same rules for each entry of a list, one field of the entries after the other, as Laravel orders them. '' stands for the entry itself. */
+export function eachOf(body: Record<string, unknown>, field: string, rules: Record<string, (all: unknown[]) => Rule>): Record<string, Rule> {
+  const given = valueAt(body, field);
+  const entries = given !== null && typeof given === 'object' ? Object.keys(given) : [];
+  return Object.fromEntries(Object.entries(rules).flatMap(([name, build]) => {
+    const paths = entries.map((key) => `${field}.${key}${name && `.${name}`}`);
+    const made = build(paths.map((path) => valueAt(body, path)));
+    return paths.map((path) => [path, made]);
+  }));
+}
+
+/** Checks a body field by field, one message each. Returns the wrong ones, in the order of the rules. `needed` holds the form's own words for a missing field. */
+export async function wrongFields(body: Record<string, unknown>, rules: Record<string, Rule>, needed: Record<string, string> = {}): Promise<Record<string, string[]>> {
   const errors: Record<string, string[]> = {};
   for (const [field, { presence, checks }] of Object.entries(rules)) {
-    const value = body[field];
-    const label = labelOf(field);
+    const value = valueAt(body, field);
+    // An entry of a list is named by its place in it.
+    const label = field.includes('.') ? entryLabel(field) : labelOf(field);
     const empty = value === undefined || value === null || (Array.isArray(value) && !value.length);
-    if (empty && (presence === 'required' || (presence === 'filled' && value !== undefined))) errors[field] = [`${label} مطلوب.`];
+    if (empty && (presence === 'required' || (presence === 'filled' && value !== undefined))) errors[field] = [needed[field.replace(/\.\d+/g, '.*')] ?? `${label} مطلوب.`];
+    if (presence === 'present' && value === undefined) errors[field] = [`يرجى إرسال ${label}.`];
     if (field in errors || value === undefined || (value === null && presence === 'nullable')) continue;
     for (const check of checks) {
       const message = await check(value, label);
-      if (message) { errors[field] = [message]; break; }
+      if (message) { errors[field] = [message].flat(); break; }
     }
   }
   return errors;
 }
+
+/** Laravel has two wordings: `validateForm` uses the short one above, a plain `validate` this one. */
+const PLAIN: [RegExp, string][] = [
+  [/^القيمة المختارة في (.*) غير موجودة\.$/, 'القيمة المحددة في $1 غير موجودة.'], [/^قيم مكررة في (.*)\.$/, 'قيمة $1 مكررة.'], [/^قيمة (.*) غير مدعومة\.$/, 'القيمة المحددة في $1 غير مسموح بها.'],
+  [/^(.*) يجب أن يكون رقمًا\.$/, 'يجب أن تكون قيمة $1 رقماً.'], [/^(.*) يجب أن يكون رقمًا صحيحًا\.$/, 'يجب أن تكون قيمة $1 رقماً صحيحاً.'], [/^قيمة (.*) ليست تاريخًا صحيحًا\.$/, 'قيمة $1 ليست تاريخاً صحيحاً.'],
+];
+const plainly = (message: string) => { const [from, to] = PLAIN.find(([pattern]) => pattern.test(message)) ?? []; return from ? message.replace(from, to!) : message; };
+
+export const inPlainWords = (errors: Record<string, string[]>) => Object.fromEntries(Object.entries(errors).map(([field, messages]) => [field, messages.map(plainly)]));
+
+type Rules = Record<string, Rule> | ((body: Record<string, unknown>) => Record<string, Rule>);
+/** Reads the form, or stops with the wrong fields. */
+export async function validForm(rules: Rules, needed?: Record<string, string>, wording: (message: string) => string = String) {
+  const body = formBody();
+  const errors = await wrongFields(body, typeof rules === 'function' ? rules(body) : rules, needed);
+  if (Object.keys(errors).length) throw new ValidationError(Object.fromEntries(Object.entries(errors).map(([field, messages]) => [field, messages.map(wording)])));
+  return body;
+}
+/** The same for a screen that calls Laravel's plain `validate`. */
+export const plainForm = (rules: Rules, needed?: Record<string, string>) => validForm(rules, needed, plainly);

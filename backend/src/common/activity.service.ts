@@ -32,7 +32,7 @@ export class ActivityService {
     try { await work(); } catch (error) { this.log.error(error instanceof Error ? error.stack : String(error)); }
   }
 
-  audit(row: { type: string; id: number | bigint; action: string; before?: Json; after?: Json; description: string; userId?: bigint | null }) {
+  audit(row: { type: string; id: number | bigint; action: string; before?: Json; after?: Json; description: string | null; userId?: bigint | null }) {
     const { db, user } = context();
     const { ip, agent } = web();
     const now = wallClockNow(this.env.timezone);

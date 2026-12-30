@@ -122,7 +122,7 @@ export class EmployeeFormReader {
         const label = `${field}.${index}`;
         const repeated = field === 'extra_work_site_ids' && values.filter(([, other]) => String(other) === String(value)).length > 1;
         const message = repeated ? `قيم مكررة في ${label}.` : await check(value, label);
-        if (message) found[`${field}.${index}`] = [message];
+        if (message) found[`${field}.${index}`] = [message].flat();
       }
     };
     await each('extra_work_site_ids', exists('work_sites', tenantId === null ? {} : { tenant_id: tenantId }));

@@ -72,7 +72,7 @@ export function differences(actual, expected, path = '') {
   }
   return actual === expected ? [] : [`${path}: ${JSON.stringify(actual)?.slice(0, 160)} <> ${JSON.stringify(expected)?.slice(0, 160)}`];
 }
-export async function same([laravel, nest], method, path, { allow = (found) => found, headers, ...rest } = {}) {
+export async function same([laravel, nest], method, path, { allow = (found) => found, tidy = () => {}, headers, ...rest } = {}) {
   const request = [method, path];
   // Headers that name the visitor's own address are given as a function.
   const send = (visitor) => visitor.send(method, path, { ...rest, headers: typeof headers === 'function' ? headers(visitor) : headers });
@@ -83,6 +83,7 @@ export async function same([laravel, nest], method, path, { allow = (found) => f
   const renewed = actual.cookies.find((c) => c.startsWith('mr-xsrf-token')); if (renewed && !expected.cookies.includes(renewed)) expected.cookies = [...expected.cookies, renewed].sort();
   // Laravel's 401 and 404 screens carry an empty version, which makes the browser reload once for nothing.
   if (expected.body?.version === '') expected.body.version = version;
+  tidy(expected.body); tidy(actual.body);
   const found = allow(differences({ ...actual, nest: 0 }, { ...expected, nest: 0 }));
   assert.equal(found.length, 0, `\n${found.slice(0, 14).join('\n')}`);
   return actual;

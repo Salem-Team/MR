@@ -10,15 +10,18 @@ import { pageWindow } from '../src/common/paginate';
 import { Env, loadEnv } from '../src/config/env';
 import { isMigrated, isScreen } from '../src/legacy/gateway';
 import { safeLink } from '../src/web/shared-props';
+import { boqTotals, columnActions, columnsOf } from '../src/modules/clients/boq';
+import { phoneLogin } from '../src/modules/clients/records.service';
+import { currentStage } from '../src/modules/clients/stages';
 import { scopeArgs } from '../src/prisma/databases';
 import { deniesPath, deniesPermission } from '../src/tenancy/tenancy';
 
 const user = (facts: Partial<UserFacts>, modules?: string[]) => new CurrentUser(
-  { id: 1n, role: '', email: 'a@b.test', tenantId: 1n, branchId: null, roles: [], permissions: new Set(), ...facts }, modules ? { slug: 'x', modules } : null, ['root@b.test']);
+  { id: 1n, role: '', email: 'a@b.test', tenantId: 1n, branchId: null, roles: [], restrictions: new Set(), permissions: new Set(), ...facts }, modules ? { slug: 'x', modules } : null, ['root@b.test']);
 
 test('roles decide access as in Laravel', () => {
   assert.equal(user({ roles: ['employee'] }).can('branches.view'), false);
-  assert.equal(user({ roles: ['employee'], permissions: new Set(['branches.view']) }).can('branches.view'), true);
+  assert.equal(user({ roles: ['employee'], restrictions: new Set(), permissions: new Set(['branches.view']) }).can('branches.view'), true);
   assert.equal(user({ roles: ['admin'] }).can('anything.at.all'), true);
   assert.equal(user({ roles: ['admin'] }).can('hr.employees.copy_credentials'), false);
   assert.equal(user({ roles: ['Super-Admin'] }).can('hr.employees.copy_credentials'), true);
@@ -76,8 +79,8 @@ test('refuses to start where it would drop a protection Laravel has on', () => {
 });
 
 test('screens that moved, and nothing beside them', () => {
-  for (const [method, path] of [['GET', '/login'], ['PUT', '/roles/5'], ['POST', '/roles/5/assign-user'], ['POST', '/permissions/matrix/toggle']] as const) assert.ok(isScreen(method, path), path);
-  for (const [method, path] of [['GET', '/roles/abc'], ['GET', '/login/x'], ['POST', '/forgot-password'], ['DELETE', '/roles'], ['GET', '/user/two-factor-qr-code']] as const) assert.ok(!isScreen(method, path), path);
+  for (const [method, path] of [['GET', '/login'], ['PUT', '/roles/5'], ['POST', '/roles/5/assign-user'], ['POST', '/permissions/matrix/toggle'], ['PUT', '/leads/5'], ['GET', '/leads/5/boq'], ['GET', '/crm/deals']] as const) assert.ok(isScreen(method, path), path);
+  for (const [method, path] of [['GET', '/roles/abc'], ['GET', '/login/x'], ['POST', '/forgot-password'], ['DELETE', '/roles'], ['DELETE', '/leads/5'], ['POST', '/leads/import'], ['GET', '/leads/export'], ['GET', '/leads/5/export'], ['GET', '/user/two-factor-qr-code']] as const) assert.ok(!isScreen(method, path), path);
 });
 
 test('phone numbers sign in however they are typed', () => {
@@ -107,4 +110,37 @@ test('times keep their moment on the way to the screen', () => {
   assert.equal(iso8601('Africa/Cairo', new Date('2026-07-01T10:15:00Z')), '2026-07-01T10:15:00+03:00');
   assert.deepEqual(plainRows('Africa/Cairo', { id: 5n, at: winter }), { id: 5, at: '2026-12-30T08:15:00.000000Z' });
   assert.deepEqual(formatDates('Africa/Cairo', { at: '2026-12-30T10:15:00+02:00', day: '2026-12-30', text: '2026' }, true), { at: systemDateTime(winter), day: '2026-12-30', text: '2026' });
+});
+
+test('a client signs in with one form of their phone number', () => {
+  for (const typed of ['01001234567', '+20 100 123 4567', '00201001234567', '٠١٠٠١٢٣٤٥٦٧']) assert.equal(phoneLogin(typed), '01001234567', typed);
+  assert.equal(phoneLogin('+971 50 123 4567'), '+971501234567');
+  for (const wrong of [null, '', '123', '1234567890123456']) assert.equal(phoneLogin(wrong), null);
+});
+
+test('a bill of quantities adds the fee, then VAT on both, then takes the discount', () => {
+  const line = (group_no: number, qty: unknown, unit_price: unknown) => ({ group_no, group_name: `g${group_no}`, qty, unit_price });
+  const totals = boqTotals({ admin_pct: 10, vat_pct: '14.00', discount: 50 }, [line(1, 2, 100), line(2, '1.5', '200'), line(1, 1, 100)]);
+  assert.deepEqual([totals.subtotal, totals.admin, totals.vat, totals.discount, totals.total], [600, 60, 92.4, 50, 702.4]);
+  assert.deepEqual(totals.groups.map(({ total, pct }) => [total, pct]), [[300, 50], [300, 50]]);
+  assert.equal(boqTotals({ admin_pct: 10, vat_pct: 14, discount: 0 }, []).total, 0);
+});
+
+test('changing the columns asks for the right to that change only', () => {
+  const now = columnsOf('boq', null);
+  const mine = { ...now[0]!, key: 'c_mine', label: 'x', system: false };
+  assert.deepEqual(columnActions(now, now), []);
+  assert.deepEqual(columnActions(now, [...now, mine]), ['add']);
+  assert.deepEqual(columnActions([...now, mine], now), ['delete']);
+  assert.deepEqual(columnActions(now, [...now].reverse()), ['edit']);
+  assert.deepEqual(columnActions(now, now.map((column, i) => (i ? column : { ...column, label: 'y' }))), ['edit']);
+});
+
+test('a journey ends only with a sent offer or a finished last stage', () => {
+  const row = (id: bigint, stage: string, closed: boolean, meta: unknown = null) => ({ id, stage, completed_at: closed ? new Date() : null, meta });
+  assert.equal(currentStage([]), null);
+  assert.equal(currentStage([row(2n, 'visit', false), row(1n, 'data', true)]), 'visit');
+  assert.equal(currentStage([row(3n, 'offer', true, { sent_to_client: true })]), 'done');
+  assert.equal(currentStage([row(3n, 'offer', true)]), null);
+  assert.equal(currentStage([row(3n, 'c_extra', true, { finished: true })]), 'done');
 });

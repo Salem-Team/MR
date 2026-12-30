@@ -14,6 +14,7 @@
     "test:parity": "node --test test/parity/branches.mjs test/parity/companies.mjs",
     "test:parity:web": "node --test test/parity/web.mjs",
     "test:parity:hr": "node --test test/parity/hr.mjs",
+    "test:parity:crm": "node --test test/parity/crm.mjs",
     "prisma:pull": "prisma db pull",
     "prisma:generate": "prisma generate"
   },

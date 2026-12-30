@@ -12,6 +12,8 @@ const LABELS: Record<string, string> = labels;
 const ORDER = ['required', 'string', 'integer', 'boolean', 'email', 'min', 'max', 'unique', 'exists'] as const;
 type RuleName = (typeof ORDER)[number];
 
+/** items.0.qty has the label of items.*.qty. */
+export const entryLabel = (field: string) => LABELS[field.replace(/\.\d+/g, '.*')] ?? field;
 export const labelOf = (field: string) => LABELS[field] ?? field.replaceAll('_', ' ');
 
 function rule(name: RuleName, check: (value: unknown, args: ValidationArguments) => boolean | Promise<boolean>, message: string) {
