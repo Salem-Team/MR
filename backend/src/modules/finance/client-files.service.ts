@@ -84,7 +84,7 @@ export class ClientFilesService {
     const { db } = context();
     return (await db.client_files.count({ where: { file_number: number, ...(except !== null && { id: { not: except } }), ...((await this.perBranch(db)) && { branch_id: await this.branchOf(db, clientId) }) } })) > 0;
   }
-  private async nextFileNumber(tx: Tx, branch: bigint | null) {
+  async nextFileNumber(tx: Tx, branch: bigint | null) {
     const prefix = `${this.records.now().getUTCFullYear()}-`;
     const rows = await tx.$queryRaw<{ file_number: string; branch_id: bigint | null }[]>`select file_number, branch_id from client_files where starts_with(file_number, ${prefix}) for update`;
     const own = (await this.perBranch(tx)) ? rows.filter((row) => row.branch_id === branch) : rows;

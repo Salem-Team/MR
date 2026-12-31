@@ -149,7 +149,7 @@ export class Contracts {
     return project;
   }
   /** One series for all, or for each branch if the settings say so. It counts every company, as codes are unique in the whole database. */
-  private async nextCode(tx: Tx, year: number, branch: bigint | null): Promise<string> {
+  async nextCode(tx: Tx, year: number, branch: bigint | null): Promise<string> {
     const start = `${text(await setting('projects.project_prefix'))}${year}-`;
     const perBranch = (await tx.system_settings.findFirst({ orderBy: { id: 'asc' } }))?.reset_file_numbering_per_branch ?? false;
     const rows = await tx.$queryRaw<{ rest: string }[]>`select substr(code, ${start.length + 1}::int) as rest from projects where starts_with(code, ${start}) and (${!perBranch} or branch_id is not distinct from ${branch}::bigint) for update`;

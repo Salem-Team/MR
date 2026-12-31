@@ -73,12 +73,13 @@ VERIFIED here means: the same requests gave the same answers from Laravel and Ne
 | Calendar: its four views, own events, days of leave, attendance, shifts, projects, tasks, roadmaps, contracts, invoices, payments, quotes and follow-ups, what comes first, advice, adding, changing and deleting | VERIFIED | `test/parity/calendar.mjs`, 9 kinds of user, then every row both systems wrote. Partners and clients keep their own calendar in Laravel |
 | Fixed assets: list, page, adding, changing, handing out, taking back, moving, deleting, terms of depreciation, additions, posting a month | TESTED | `npm run test:parity:assets`. Excel import, export and template stay in Laravel |
 | System log, and the list of deleted records | TESTED | `npm run test:parity:assets`, parts `logs` and `trash` |
-| Technical office: studies, overview, shortages, a client's materials, asking for a supply order, changing, cancelling and receiving it | TESTED | `npm run test:parity:office`. Its Excel files and finishing the study stay in Laravel |
+| Technical office: studies, overview, shortages, a client's materials, asking for a supply order, changing, cancelling and receiving it | TESTED | `npm run test:parity:office`. Its Excel files stay in Laravel |
 | QR codes: list, each code, statistics, adding, changing, deleting, cleaning, meetings, the page a phone lands on, and the picture itself | TESTED | `npm run test:parity:qr`. The PDF, the download and a code sent with a logo file stay in Laravel |
 | Own account: settings, security log, profile with its four tabs, name and phone, notification choices, browser notifications (subscribing), password, second sign-in step | TESTED | `npm run test:parity:account`: 0 differences in 311 checks against Laravel. Sending a trial browser notification stays in Laravel |
 | Errors and alerts of the system, errors that browsers report, alerts of the assistant, invitations, pages of errors, health checks | TESTED | Same test. The two dashboards of the checking programs and starting them stay in Laravel |
 | A client's journey with files or money: finishing a stage, the fields of a stage, money received for a visit, a 3D design and a stage, documents, the inspection card and its PDF; deleting, restoring and wiping clients, one or many | TESTED | `npm run test:parity:journey`: 0 unexplained differences in 224 checks, then every row both systems wrote. The PDFs were compared by headers and size only, not by eye |
 | Bringing back a deleted record, all 30 kinds, with its entries, balances, reservations and counters | TESTED | `npm run test:parity:trash`: 0 unexplained differences in 127 checks, then every row both systems wrote |
+| System settings: the hub, a page for each of the modules with its picture, how files are numbered, the stages of projects, the form of projects | TESTED | `npm run test:parity:settings`: 0 unexplained differences in 206 checks, then every row both systems wrote |
 
 ## Different from Laravel on purpose
 
@@ -234,6 +235,8 @@ Custodies:
 - The trash shows and brings back employees and accounts of the user's company only. Laravel lists those of all companies.
 - A record brought back twice at once is brought back, and posted, once. Laravel posts it again.
 - Bringing a task back is logged once. Laravel also logs it as "changed", in its deletion date.
+- The row of the general settings is made once when it is missing. Laravel adds another each time it is read.
+- A number of the settings written as `1e3` is refused as not a number. Laravel accepts it. For a value that is no number, only that is said; Laravel also compares its length with the limits.
 
 ## Laravel faults kept as they are
 
@@ -442,3 +445,5 @@ npm run test:parity:journey
 npm run test:parity:trash
 ONLY=better npm run test:parity:trash
 ```
+
+The settings run on the same data as the client's journey: `npm run test:parity:settings`.

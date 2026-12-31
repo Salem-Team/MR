@@ -26,6 +26,7 @@
     "test:parity:desk": "node --test test/parity/desk.mjs",
     "test:parity:journey": "node --test test/parity/journey.mjs",
     "test:parity:trash": "node --test test/parity/trash.mjs",
+    "test:parity:settings": "node --test test/parity/settings.mjs",
     "test:parity:office": "node --test test/parity/office.mjs",
     "test:parity:qr": "node --test test/parity/qr.mjs",
     "test:parity:account": "node --test test/parity/account.mjs",

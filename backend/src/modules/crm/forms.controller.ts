@@ -7,21 +7,27 @@ import { TenantPrisma } from '../../prisma/databases';
 import { Screen } from '../../web/screen';
 import { WebService } from '../../web/web.service';
 import { ClientScope } from '../clients/client-scope';
-import { CLIENT_FIELDS, ClientForms, CUSTOM_TYPES, FORM_LISTS, FormKind, normalizeForm, settingsChanged } from './forms';
+import { ProjectSettings, PROJECT_FIELDS } from '../work/project-settings.service';
+import { BaseField, CLIENT_FIELDS, ClientForms, CUSTOM_TYPES, FORM_LISTS, FormKind, normalizeForm, Saved, settingsChanged } from './forms';
 import { optionNames } from './people';
 
-/** The project form has the same screen, and stays in Laravel with the projects. */
-const FORMS: Record<string, { kind: FormKind; title: string }> = { 'crm-client-form': { kind: 'client', title: 'فورم العميل' }, 'crm-lead-form': { kind: 'lead', title: 'فورم العميل المحتمل' } };
+interface Form { kind: FormKind | null; title: string; back: { module: string; title: string }; fields: Record<string, BaseField>; lists: Record<string, string> }
+const CRM = { back: { module: 'crm', title: 'إعدادات CRM' }, fields: CLIENT_FIELDS, lists: FORM_LISTS };
+/** A form without a kind is that of projects. */
+const FORMS: Record<string, Form> = {
+  'crm-client-form': { kind: 'client', title: 'فورم العميل', ...CRM }, 'crm-lead-form': { kind: 'lead', title: 'فورم العميل المحتمل', ...CRM },
+  'project-form': { kind: null, title: 'فورم المشروع', back: { module: 'projects', title: 'إعدادات المشاريع' }, fields: PROJECT_FIELDS, lists: { unit_type: 'unit_type' } },
+};
 type Entry = Record<string, unknown>;
 
 @Controller('system/settings')
 @Screen('signed-in')
 @RequirePermission('settings.system.edit')
 export class CrmFormsController {
-  constructor(private readonly web: WebService, private readonly prisma: TenantPrisma, private readonly scope: ClientScope, private readonly forms: ClientForms) {}
+  constructor(private readonly web: WebService, private readonly prisma: TenantPrisma, private readonly scope: ClientScope, private readonly forms: ClientForms, private readonly projects: ProjectSettings) {}
 
   /** The unit lists have a permission of their own. */
-  private editableLists = () => Object.entries(FORM_LISTS).filter(([, type]) => !['unit_type', 'unit_finishing'].includes(type) || currentUser().can('clients.manage_unit_options'));
+  private editableLists = ({ lists }: Form) => Object.entries(lists).filter(([, type]) => !['unit_type', 'unit_finishing'].includes(type) || currentUser().can('clients.manage_unit_options'));
 
   private asked() {
     const slug = web().req.path.split('/').at(-1)!;
@@ -31,28 +37,29 @@ export class CrmFormsController {
   @Get(Object.keys(FORMS)) @RequirePermission('settings.system.view')
   async edit(@Res() _res: Response) {
     const { slug, form } = this.asked();
-    const lists = await Promise.all(this.editableLists().map(async ([field, type]) => [field, await optionNames(this.prisma, type)] as const));
+    const lists = await Promise.all(this.editableLists(form).map(async ([field, type]) => [field, await optionNames(this.prisma, type)] as const));
     return this.web.page('SystemSettings/CrmClientForm', {
-      slug: slug.replace(/-form$/, ''), title: form.title, back: { module: 'crm', title: 'إعدادات CRM' }, form: await this.forms.get(form.kind), lists: Object.fromEntries(lists),
-      defaults: normalizeForm({}), canEdit: currentUser().can('settings.system.edit'),
+      slug: slug.replace(/-form$/, ''), title: form.title, back: form.back, form: await (form.kind ? this.forms.get(form.kind) : this.projects.form()), lists: Object.fromEntries(lists),
+      defaults: form.kind ? normalizeForm({}) : this.projects.defaults(), canEdit: currentUser().can('settings.system.edit'),
     });
   }
 
   @Put(Object.keys(FORMS))
   async update(@Res() _res: Response) {
     const { form } = this.asked();
-    const body = await plainForm((sent) => this.rules(sent), {
+    const body = await plainForm((sent) => this.rules(sent, form), {
       steps: 'يجب أن يحتوي الفورم على خطوة واحدة على الأقل', 'steps.*.title': 'اسم الخطوة مطلوب', 'fields.*.label': 'اسم الحقل مطلوب',
     });
     const now = this.scope.now();
     const pick = (rows: unknown, keys: string[]) => Object.values(rows as object).map((row: Entry) => Object.fromEntries(keys.map((key) => [key, row[key]])));
     await context().db.$transaction(async (tx) => {
-      await this.forms.save(tx, form.kind, {
+      const given: Saved = {
         steps: pick(body.steps, ['key', 'title']) as never, review: body.review, fields: pick(body.fields, ['key', 'label', 'type', 'step', 'required', 'visible', 'half', 'options']),
-      }, now);
+      };
+      await (form.kind ? this.forms.save(tx, form.kind, given, now) : this.projects.saveForm(tx, given, now));
       for (const [field, given] of Object.entries((body.lists ?? {}) as Record<string, unknown[]>)) {
         const names = Object.values(given) as string[];
-        const mine = { tenant_id: currentUser().tenantId, type: FORM_LISTS[field]! };
+        const mine = { tenant_id: currentUser().tenantId, type: form.lists[field]! };
         // Clients may still use a name taken off the list, so it is only turned off.
         await tx.crm_options.updateMany({ where: { ...mine, name: { notIn: names } }, data: { is_active: false, updated_at: now } });
         for (const [i, name] of names.entries()) {
@@ -66,17 +73,17 @@ export class CrmFormsController {
     return this.web.back({ success: `تم حفظ ${form.title}` });
   }
 
-  private rules(sent: Entry): Record<string, Rule> {
+  private rules(sent: Entry, form: Form): Record<string, Rule> {
     const entries = (value: unknown) => Object.values((value ?? {})).filter((row): row is Entry => row !== null && typeof row === 'object');
     const steps = entries(sent.steps).map((step) => String(step.key));
-    const lists = this.editableLists().map(([field]) => field);
+    const lists = this.editableLists(form).map(([field]) => field);
     const fieldRules = Object.fromEntries(Object.entries((sent.fields ?? {})).flatMap(([i, field]: [string, Entry]) => {
-      const base = CLIENT_FIELDS[String(field?.key)];
+      const base = Object.hasOwn(form.fields, String(field?.key)) ? form.fields[String(field?.key)] : undefined;
       const type: Check = (value) => ((base?.types ?? CUSTOM_TYPES).includes(value as string) ? null : 'نوع الحقل غير مسموح');
-      const options: Check = (value) => (!base && field.type === 'select' && !Object.keys(value as object).length ? 'أضف اختياراً واحداً على الأقل للقائمة' : null);
+      const options: Check = (value) => ((!base || base.options) && field.type === 'select' && !Object.keys(value as object).length ? 'أضف اختياراً واحداً على الأقل للقائمة' : null);
       return [[`fields.${i}.type`, required(string(), type)], [`fields.${i}.options`, present(list, maxItems(100), options)]] as const;
     }));
-    const key: Check = (value) => (CLIENT_FIELDS[String(value)] || /^c_[a-z0-9]{1,30}$/.test(String(value)) ? null : 'مفتاح الحقل غير صحيح');
+    const key: Check = (value) => (Object.hasOwn(form.fields, String(value)) || /^c_[a-z0-9]{1,30}$/.test(String(value)) ? null : 'مفتاح الحقل غير صحيح');
     const each = (field: string, name: string, build: (all: unknown[]) => Rule) => eachOf(sent, field, { [name]: build });
     const typed = (name: string) => Object.fromEntries(Object.entries(fieldRules).filter(([path]) => path.endsWith(`.${name}`)));
     const repeated: Check = (value) => { const names = Object.values(value as object); return new Set(names).size < names.length ? 'يوجد اختيار مكرر في القائمة' : null; };

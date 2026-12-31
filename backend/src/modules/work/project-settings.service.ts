@@ -1,20 +1,21 @@
 import { Injectable } from '@nestjs/common';
 import type { projects } from '@prisma/client';
-import { currentUser } from '../../common/context';
+import { context, currentUser } from '../../common/context';
 import { truthy } from '../../common/numbers';
 import { setting } from '../../common/settings';
 import { TenantPrisma } from '../../prisma/databases';
-import { BaseField, ClientForms, FormDefinition, normalizeForm } from '../crm/forms';
+import { BaseField, ClientForms, FormDefinition, normalizeForm, Saved, saveSetting } from '../crm/forms';
 
+interface SavedStage { key: string; title?: string; visible?: unknown }
 interface BaseStage { title: string; source: 'data' | 'client' | 'project' | 'manual'; visible?: boolean }
 /** source: client follows the client's journey, project the status of the project, and manual is set by hand. */
-const STAGES: Record<string, BaseStage> = {
+export const PROJECT_STAGES: Record<string, BaseStage> = {
   data: { title: 'البيانات', source: 'data', visible: false }, visit: { title: 'المعاينة والمقاسات', source: 'client' }, design2d: { title: 'تصميم 2D', source: 'client' }, design3d: { title: 'تصميم 3D', source: 'client' },
   drawings: { title: 'اللوحات الفنية', source: 'manual' }, execution: { title: 'التنفيذ', source: 'project' }, delivery: { title: 'التسليم', source: 'project' },
 };
 export const STAGE_STATES = ['none', 'current', 'done'];
 
-const FIELDS: Record<string, BaseField> = {
+export const PROJECT_FIELDS: Record<string, BaseField> = {
   name: { label: 'اسم المشروع', types: ['text'], step: 'project', required: true, half: true, locked: ['visible', 'required'] },
   client_id: { label: 'العميل', types: ['client'], step: 'project', half: true },
   work_type: { label: 'نوع الأعمال', types: ['select', 'text'], step: 'project', half: true, options: ['تشطيب', 'تصميم وتنفيذ', 'تصميم فقط', 'مقاولات وإنشاءات', 'ترميم ورفع كفاءة', 'أخرى'] },
@@ -37,13 +38,15 @@ const FIELDS: Record<string, BaseField> = {
   renewal_reminder_date: { label: 'تاريخ تذكير التجديد / المراجعة', types: ['date'], step: 'more', half: true, locked: ['required'], edit_only: true },
   renewal_note: { label: 'وصف التذكير', types: ['text', 'textarea'], step: 'more', half: true, locked: ['required'], edit_only: true },
 };
-const FORM = { steps: [{ key: 'project', title: 'بيانات المشروع' }, { key: 'more', title: 'تفاصيل أكتر' }], fields: FIELDS, review: false };
+const FORM = { steps: [{ key: 'project', title: 'بيانات المشروع' }, { key: 'more', title: 'تفاصيل أكتر' }], fields: PROJECT_FIELDS, review: false };
 
 /** The stages of projects and their form, as the settings screens left them: App\Support\ProjectStages and ProjectForm. */
 @Injectable()
 export class ProjectSettings {
   constructor(private readonly prisma: TenantPrisma, private readonly forms: ClientForms) {}
 
+  defaults = () => normalizeForm({}, FORM);
+  saveForm = (db: Pick<ReturnType<typeof context>['db'], 'module_settings'>, form: Saved, now: Date) => saveSetting(db, `projects.project_form.${currentUser().tenantId ?? 0}`, normalizeForm(form, FORM), now);
   form = async (tenantId = currentUser().tenantId): Promise<FormDefinition> => normalizeForm(((await setting(`projects.project_form.${tenantId ?? 0}`)) ?? {}), FORM);
   /** Someone who may not see the budget is not asked for it. */
   async formFor(hidesBudget: boolean): Promise<FormDefinition> {
@@ -59,10 +62,10 @@ export class ProjectSettings {
   }
 
   /** Every stage the settings lack is added at the end. */
-  private async stages(tenantId: bigint | null) {
-    const saved = Object.values((await setting(`projects.stages.${tenantId ?? 0}`)) ?? {}) as { key: string; title?: string; visible?: unknown }[];
-    return [...saved, ...Object.keys(STAGES).filter((key) => !saved.some((stage) => stage.key === key)).map((key) => ({ key, title: undefined, visible: undefined }))]
-      .map(({ key, title, visible }) => { const base = STAGES[key]; return { key, title: title ?? base?.title, source: base?.source ?? 'manual', visible: truthy(visible ?? base?.visible ?? true) }; });
+  stages = async (tenantId: bigint | null) => this.completed(Object.values((await setting(`projects.stages.${tenantId ?? 0}`)) ?? {}) as SavedStage[]);
+  completed(saved: SavedStage[]) {
+    return [...saved, ...Object.keys(PROJECT_STAGES).filter((key) => !saved.some((stage) => stage.key === key)).map((key) => ({ key, title: undefined, visible: undefined }))]
+      .map(({ key, title, visible }) => { const base = PROJECT_STAGES[key]; return { key, title: title ?? base?.title, custom: !base, source: base?.source ?? 'manual', visible: truthy(visible ?? base?.visible ?? true) }; });
   }
   /** The visible stages of each project and where it stands in them. What a client's journey has finished is not undone from here. */
   async stagesOf(projects: projects[]) {

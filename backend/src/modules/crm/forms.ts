@@ -136,7 +136,7 @@ export class ClientForms {
 /** Laravel keeps every module setting in its cache for a minute. Call after the change is stored. */
 export const settingsChanged = () => web().cache.forget('module_settings.all');
 export async function saveSetting(db: Pick<ReturnType<typeof context>['db'], 'module_settings'>, key: string, value: unknown, now: Date) {
-  const data = { value: value as Prisma.InputJsonValue, updated_at: now };
+  const data = { value: value === null ? Prisma.DbNull : (value as Prisma.InputJsonValue), updated_at: now };
   await db.module_settings.upsert({ where: { key }, update: data, create: { key, ...data, created_at: now } });
 }
 

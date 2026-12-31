@@ -73,8 +73,7 @@ const SCREENS: [methods: string[], path: RegExp][] = [
   [['PUT', 'DELETE'], /^\/system\/settings\/crm-options\/\w+\/\d{1,18}$/],
   [['GET', 'POST'], /^\/system\/settings\/crm-teams$/],
   [['PUT', 'DELETE'], /^\/system\/settings\/crm-teams\/\d{1,18}$/],
-  // The project form stays in Laravel, with the projects.
-  [['GET', 'PUT'], /^\/system\/settings\/(crm-assignment|crm-client-form|crm-lead-form)$/],
+  [['GET', 'PUT'], /^\/system\/settings\/(crm-assignment|(crm-client|crm-lead|project)-form|project-stages|modules\/[\w-]+)$/], [['GET', 'PUT'], /^\/system\/settings$/], [['GET'], /^\/system\/settings\/general$/],
   [['GET'], /^\/system\/settings\/crm-stages$/],
   [['POST'], /^\/system\/settings\/crm-stages\/(reorder|pipelines|\d{1,18}\/sub-statuses)$/],
   [['PUT', 'DELETE'], /^\/system\/settings\/crm-stages\/(pipelines|sub-statuses)\/\d{1,18}$/],
@@ -179,7 +178,7 @@ const DRAWS = /^\/finance\/price-quotes\/(create|\d{1,18}\/edit)$/;
 const listed = (list: typeof MIGRATED, method: string, path: string) => list.some(([methods, pattern]) => methods.includes(method) && pattern.test(path));
 /** Forms that may come with files, sent as POST whatever they mean. Any other form sent as files is still Laravel's, although the same form without them has moved. */
 const TAKES_FILES: typeof SCREENS = [
-  [['POST'], /^\/leads\/\d{1,18}\/(documents|workflow\/fields)$/],
+  [['POST'], /^\/leads\/\d{1,18}\/(documents|workflow\/fields)$/], [['POST'], /^\/system\/settings\/modules\/[\w-]+$/],
 ];
 export const isScreen = (method: string, path: string) => listed(SCREENS, method, path);
 export const isMigrated = (method: string, path: string) => listed(MIGRATED, method, path);
