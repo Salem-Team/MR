@@ -15,6 +15,7 @@ import { boqTotals, columnActions, columnsOf } from '../src/modules/clients/boq'
 import { phoneLogin } from '../src/modules/clients/records.service';
 import { currentStage } from '../src/modules/clients/stages';
 import { freeCode } from '../src/modules/finance/chart.service';
+import { quoteTotals } from '../src/modules/finance/quote-totals';
 import { productKey } from '../src/modules/inventory/stock.service';
 import { scopeArgs } from '../src/prisma/databases';
 import { deniesPath, deniesPermission } from '../src/tenancy/tenancy';
@@ -168,4 +169,13 @@ test('a new account gets the first free code of its own range', () => {
   assert.equal(freeCode('expenses', '5210', ['5210', '5211']), '5212');
   assert.equal(freeCode('expenses', '5211', ['5211', '52111']), '52112');
   assert.ok(!['1100', '1200'].includes(freeCode('assets', null, ['1100', '1200'])));
+});
+
+test('a price quote is added up by its columns and its kind of tax', () => {
+  const old = quoteTotals(null, [{ quantity: 3, rate: 33.335, amount: 1 }, { quantity: '2', rate: '10' }], 'document', 14, 2);
+  assert.deepEqual([old.items.map((line) => line.amount), old.subtotal, old.tax_amount, old.total], [[100.01, 20], 120.01, 16.8, 136.81]);
+  const columns = [['q', 'qty'], ['p', 'unit_price'], ['vat', 'line_tax'], ['sum', 'line_total']].map(([key, role]) => ({ key: key!, label: key!, kind: 'number', role: role! }));
+  const own = quoteTotals(columns, [{ q: 2, p: 10, vat: 14 }, { q: 1, p: 5, vat: 5 }], 'per_line', 99, 2);
+  assert.deepEqual([own.items.map((line) => line.sum), own.tax_amount, own.total], [[20, 5], 3.05, 28.05]);
+  assert.equal(quoteTotals(columns, [{ q: 2, p: 10, vat: 14 }], 'none', 14, 2).total, 20);
 });

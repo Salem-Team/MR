@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import { bank_accounts, cash_transfers, expenses, invoices, payments, Prisma } from '@prisma/client';
+import { bank_accounts, cash_transfers, credit_notes, expenses, invoices, payments, Prisma } from '@prisma/client';
 import { currentUser, web } from '../../common/context';
 import { dayText } from '../../common/dates';
 import { ValidationError } from '../../common/errors';
@@ -36,12 +36,12 @@ export class PapersService {
   /** With whose it is, who made it and when. */
   stamped = <T extends object>(data: T) => { const now = this.records.now(); return { ...this.own(), created_by: currentUser().id, ...data, created_at: now, updated_at: now }; };
 
-  /** The next number of the year. One another company took is passed over, as numbers are unique in the whole database. */
-  private async nextNumber(tx: Tx, table: 'invoices' | 'payments' | 'expenses', column: string, key: string): Promise<string> {
+  /** The next number of the year, in a series of the company's own or one that all of them share. One another company took is passed over, as numbers are unique in the whole database. */
+  async nextNumber(tx: Tx, table: 'invoices' | 'payments' | 'expenses' | 'credit_notes' | 'petty_cashes' | 'government_invoices' | 'price_quotes' | 'client_file_invoices' | 'client_file_invoice_payments', column: string, start: string, shared = false): Promise<string> {
     const year = this.records.now().getUTCFullYear();
-    const prefix = `${text(await setting(key))}${year}-`;
+    const prefix = `${start}${year}-`;
     const { tenantId } = currentUser();
-    const [last] = await tx.$queryRaw<{ number: string }[]>`select ${raw(column)} as number from ${raw(table)} where (${tenantId}::bigint is null or tenant_id = ${tenantId}::bigint) and starts_with(${raw(column)}, ${prefix}) and extract(year from created_at) = ${year} order by id desc limit 1 for update`;
+    const [last] = await tx.$queryRaw<{ number: string }[]>`select ${raw(column)} as number from ${raw(table)} where (${shared || tenantId === null} or tenant_id = ${tenantId}::bigint) and starts_with(${raw(column)}, ${prefix}) and (${shared} or extract(year from created_at) = ${year}) order by id desc limit 1 for update`;
     let next = parseInt(last?.number.slice(prefix.length) ?? '', 10) || 0;
     let number: string;
     do number = prefix + String(++next).padStart(4, '0');
@@ -49,7 +49,7 @@ export class PapersService {
     return number;
   }
   /** 1 for pounds. */
-  private rate(paper: { currency: string; exchange_rate: Prisma.Decimal }) { return paper.currency !== 'EGP' && Number(paper.exchange_rate) > 0 ? paper.exchange_rate : new Prisma.Decimal(1); }
+  rate(paper: { currency: string; exchange_rate: Prisma.Decimal }) { return paper.currency !== 'EGP' && Number(paper.exchange_rate) > 0 ? paper.exchange_rate : new Prisma.Decimal(1); }
   /** Sums and rates as their columns keep them, so that what is compared is what is stored. */
   rounded<T extends object>(row: T): T {
     return Object.fromEntries(Object.entries(row).map(([key, value]) => [key, value instanceof Prisma.Decimal ? value.toDecimalPlaces(key === 'exchange_rate' ? 6 : 2, Prisma.Decimal.ROUND_HALF_UP) : value])) as T;
@@ -91,7 +91,7 @@ export class PapersService {
   }
   private async addInvoice(tx: Tx, next: invoices): Promise<invoices> {
     const contract = !next.project_id && next.contract_id ? await tx.contracts.findUnique({ where: { id: next.contract_id }, select: { project_id: true } }) : null;
-    const number = next.is_tax_invoice ? await this.nextTaxNumber(tx) : await this.nextNumber(tx, 'invoices', 'invoice_number', 'accounting.invoice_prefix');
+    const number = next.is_tax_invoice ? await this.nextTaxNumber(tx) : await this.nextNumber(tx, 'invoices', 'invoice_number', text(await setting('accounting.invoice_prefix')));
     return tx.invoices.create({ data: this.stamped({ ...next, invoice_number: number, ...(contract && { project_id: contract.project_id }) }) as Prisma.invoicesUncheckedCreateInput });
   }
   private async changeInvoice(tx: Tx, before: invoices, next: invoices): Promise<invoices | null> {
@@ -135,7 +135,7 @@ export class PapersService {
   }
 
   /** Notes taken off an invoice. */
-  credited = async (tx: Tx, invoiceId: bigint) => round(Number((await tx.credit_notes.aggregate({ where: { invoice_id: invoiceId, status: 'applied', deleted_at: null }, _sum: { amount: true } }))._sum.amount ?? 0));
+  credited = async (tx: Tx, invoiceId: bigint, but = 0n) => round(Number((await tx.credit_notes.aggregate({ where: { invoice_id: invoiceId, status: 'applied', deleted_at: null, id: { not: but } }, _sum: { amount: true } }))._sum.amount ?? 0));
   collected = async (tx: Tx, invoiceId: bigint, but = 0n) => round(Number((await tx.payments.aggregate({ where: { invoice_id: invoiceId, status: 'completed', deleted_at: null, id: { not: but } }, _sum: { amount: true } }))._sum.amount ?? 0));
   /** An invoice is paid, partly paid or back to sent by what was collected on it. */
   private async followInvoice(work: Work, id: bigint | null) {
@@ -145,6 +145,49 @@ export class PapersService {
     const [paid, credited, total] = [await this.collected(tx, invoice.id), await this.credited(tx, invoice.id), Number(invoice.total)];
     const status = paid > 0 ? (paid >= round(total - credited) ? 'paid' : 'partially_paid') : invoice.status !== 'draft' && credited > 0 && credited >= total ? 'paid' : ['paid', 'partially_paid'].includes(invoice.status) ? 'sent' : null;
     if (status && status !== invoice.status) await this.saveInvoice(work, invoice, { status });
+  }
+
+  // Credit notes: App\Models\Finance\CreditNote
+
+  /** A note on an invoice is of the same client and currency, and no more than is still to be collected. */
+  private async assertNoteFits(tx: Tx, note: Pick<credit_notes, 'invoice_id' | 'client_id' | 'currency' | 'amount'>, but = 0n): Promise<invoices | null> {
+    if (!note.invoice_id) return null;
+    // A payment and a note at once: the second waits, then sees what the first left.
+    await tx.$queryRaw`select id from invoices where id = ${note.invoice_id} for update`;
+    const invoice = (await tx.invoices.findFirst({ where: { ...this.own(), id: note.invoice_id, deleted_at: null } })) ?? refuse('invoice_id', 'الفاتورة المرتبطة غير موجودة.');
+    if (invoice.client_id && invoice.client_id !== note.client_id) refuse('invoice_id', 'الفاتورة لا تخص العميل المختار.');
+    if (invoice.currency !== note.currency) refuse('currency', `عملة الإشعار يجب أن تطابق عملة الفاتورة (${invoice.currency}).`);
+    const left = round(Number(invoice.total) - (await this.collected(tx, invoice.id)) - (await this.credited(tx, invoice.id, but)));
+    if (round(Number(note.amount)) > left) refuse('amount', `المبلغ أكبر من المتبقي غير المحصل على الفاتورة (${money(Math.max(0, left))}).`);
+    return invoice;
+  }
+  async saveNote({ tx }: Work, before: credit_notes | null, given: Data<credit_notes>): Promise<credit_notes> {
+    const next = this.rounded({ ...(before ?? {}), ...given } as credit_notes);
+    const invoice = await this.assertNoteFits(tx, next, before?.id);
+    // It takes from the invoice at the invoice's own rate.
+    next.exchange_rate = invoice?.exchange_rate ?? this.rate(next);
+    next.invoice_number = invoice?.invoice_number ?? null;
+    if (before === null) return tx.credit_notes.create({ data: this.stamped({ ...next, credit_note_number: await this.nextNumber(tx, 'credit_notes', 'credit_note_number', 'CN-') }) });
+    const changes = changesOf(before, next);
+    return Object.keys(changes).length ? tx.credit_notes.update({ where: { id: before.id }, data: { ...changes, updated_at: this.records.now() } }) : before;
+  }
+  async applyNote(work: Work, id: bigint): Promise<credit_notes> {
+    const { tx } = work;
+    await tx.$queryRaw`select id from credit_notes where id = ${id} for update`;
+    const note = await tx.credit_notes.findUniqueOrThrow({ where: { id } });
+    if (!['pending', 'approved'].includes(note.status) || note.deleted_at) refuse('apply', 'الإشعار المصدر فقط (غير المسودة وغير المطبق) هو الذي يمكن اعتماده');
+    const invoice = await this.assertNoteFits(tx, note, note.id);
+    await this.ledger.assertOpen(work, note.issue_date, 'issue_date');
+    const now = this.records.now();
+    const applied = await tx.credit_notes.update({ where: { id }, data: { status: 'applied', approved_by: currentUser().id, approved_at: now, updated_at: now } });
+    await this.ledger.guarded(work, note.tenant_id, () => this.postings.creditNote(work, applied, invoice));
+    await this.followInvoice(work, note.invoice_id);
+    return applied;
+  }
+  async removeNote({ tx }: Work, note: credit_notes) {
+    await this.ledger.assertNotClosed(tx, note.issue_date);
+    const now = this.records.now();
+    await tx.credit_notes.update({ where: { id: note.id }, data: { deleted_at: now, updated_at: now } });
   }
 
   // Payments: App\Models\Finance\Payment
@@ -159,7 +202,7 @@ export class PapersService {
     const booked = this.isBooked(before, next);
     if (next.status === 'completed' && booked) await this.ledger.assertOpen(work, next.payment_date, 'payment_date');
     let saved: payments;
-    if (before === null) saved = await tx.payments.create({ data: this.stamped({ ...next, payment_number: await this.nextNumber(tx, 'payments', 'payment_number', 'accounting.payment_prefix') }) });
+    if (before === null) saved = await tx.payments.create({ data: this.stamped({ ...next, payment_number: await this.nextNumber(tx, 'payments', 'payment_number', text(await setting('accounting.payment_prefix'))) }) });
     else {
       const changes = changesOf(before, next);
       saved = Object.keys(changes).length ? await tx.payments.update({ where: { id: before.id }, data: { ...changes, updated_at: this.records.now() } }) : before;
@@ -238,7 +281,7 @@ export class PapersService {
   /** A cheque whose collection was taken back is at the bank again. */
   private uncollect = (tx: Tx, paymentId: bigint) => tx.cheques.updateMany({ where: { payment_id: paymentId, deleted_at: null }, data: { status: 'deposited', payment_id: null, settled_at: null, updated_at: this.records.now() } });
   /** What an employee holds includes what was collected into it. */
-  private async followCustodies(tx: Tx, ...ids: (bigint | null)[]) {
+  async followCustodies(tx: Tx, ...ids: (bigint | null)[]) {
     for (const id of new Set(ids)) {
       const custody = id === null ? null : await tx.custodies.findFirst({ where: { id, deleted_at: null } });
       if (!custody) continue;
@@ -267,7 +310,7 @@ export class PapersService {
     const [cost, payment] = [this.costMoved(before, next), this.payingMoved(before, next)];
     if (SPENT.includes(next.status) && (cost || payment)) await this.ledger.assertOpen(work, next.expense_date, 'expense_date');
     let saved: expenses;
-    if (before === null) saved = await tx.expenses.create({ data: this.stamped({ ...next, expense_number: await this.nextNumber(tx, 'expenses', 'expense_number', 'accounting.expense_prefix') }) });
+    if (before === null) saved = await tx.expenses.create({ data: this.stamped({ ...next, expense_number: await this.nextNumber(tx, 'expenses', 'expense_number', text(await setting('accounting.expense_prefix'))) }) });
     else {
       const changes = changesOf(before, next);
       if (!Object.keys(changes).length) return before;

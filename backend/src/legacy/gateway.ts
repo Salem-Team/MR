@@ -102,7 +102,17 @@ const SCREENS: [methods: string[], path: RegExp][] = [
   [['DELETE'], /^\/finance\/(liabilities\/payments\/\d{1,18}|bank-instrument-movements\/\d{1,18}|supplier-payments\/\d{1,18}\/\d{1,18})$/],
   [['GET', 'PUT'], /^\/finance\/suppliers\/\d{1,18}$/],
   [['GET'], /^\/finance\/((bank-instruments|progress-claims)\/\d{1,18}|progress-claims\/\d{1,18}\/edit|(client|subcontractor)-claims\/create|supplier-payments(\/create)?)$/],
+  [['GET', 'POST'], /^\/finance\/(credit-notes|price-quotes|petty-cash|government-invoices|reconciliations|client-files)$/],
+  [['GET'], /^\/finance\/((credit-notes|price-quotes|petty-cash|government-invoices|estimates|proposals)\/(create|\d{1,18}(\/edit)?)|reconciliations\/(create|\d{1,18}|bank\/\d{1,18}\/statement)|estimates|proposals|workflow-queue|ai-cfo|ai-cfo\/alerts)$/],
+  [['PUT', 'PATCH', 'DELETE'], /^\/finance\/(credit-notes|price-quotes|government-invoices|client-files)\/\d{1,18}$/],
+  [['DELETE'], /^\/finance\/((petty-cash|estimates|proposals)\/\d{1,18}|reconciliations\/\d{1,18}\/lines\/\d{1,18}|client-files\/\d{1,18}\/invoices\/\d{1,18}(\/payments\/\d{1,18})?)$/],
+  [['PUT'], /^\/finance\/(price-quote-sections|client-files\/\d{1,18}\/invoices\/\d{1,18})$/], [['PATCH'], /^\/finance\/supply-orders\/\d{1,18}\/order$/],
+  [['POST'], /^\/finance\/(credit-notes\/\d{1,18}\/(apply|notify-client)|price-quotes\/\d{1,18}\/accept|petty-cash\/\d{1,18}\/(approve|reject|reimburse)|reconciliations\/\d{1,18}\/(reconcile|lines|auto-match|lines\/\d{1,18}\/(match|unmatch))|ai-cfo\/clear-cache)$/],
+  [['GET'], /^\/finance\/client-files\/(create|\d{1,18}(\/edit)?|\d{1,18}\/invoices(\/create)?)$/], [['POST'], /^\/finance\/client-files\/\d{1,18}\/(entries|renewal|honorarium|invoices|invoices\/\d{1,18}\/payments)$/],
 ];
+
+/** Whoever makes 3D offers writes quotes on a screen of their own, with pictures, which stays in Laravel. */
+const DRAWS = /^\/finance\/price-quotes\/(create|\d{1,18}\/edit)$/;
 
 const listed = (list: typeof MIGRATED, method: string, path: string) => list.some(([methods, pattern]) => methods.includes(method) && pattern.test(path));
 export const isScreen = (method: string, path: string) => listed(SCREENS, method, path);
@@ -136,7 +146,7 @@ export function gateway(env: Env, tenancy: Tenancy, web: WebService) {
       if (isScreen(req.method, req.path) && !('format' in req.query)) {
         const found = await tenancy.resolve(hostOf(req));
         const opened = found && !deniesPath(found.company, req.path) ? await web.open(found, req, res) : null;
-        if (opened) {
+        if (opened && !(DRAWS.test(req.path) && opened.user?.can('finance.price_quotes.offer3d'))) {
           runInContext({ ...opened, routeId: idIn(req.path) }, next);
           return;
         }

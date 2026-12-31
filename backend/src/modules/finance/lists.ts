@@ -80,6 +80,18 @@ export class FinanceLists {
   bankChoices = async () => (await this.linked('bank')).map((bank) => ({ value: bank.id, title: titleOf(bank) }));
   /** The same with the treasuries. */
   moneyChoices = async () => (await this.linked(null)).map((bank) => ({ value: bank.id, kind: bank.kind, title: bank.kind === 'cash' ? `خزينة: ${bank.account_name}` : titleOf(bank) }));
+  /** Custodies that are open. A branch manager reaches those of the branch's own people. */
+  openCustodies(): Sql {
+    const { isBranchManager, facts } = currentUser();
+    return isBranchManager && facts.branchId !== null ? sql`t.status = 'approved' and t.employee_id in (select id from users where branch_id = ${facts.branchId})` : sql`t.status = 'approved'`;
+  }
+  async collectableCustodies() {
+    const rows = await context().db.$queryRaw<{ id: bigint; code: string; employee_id: bigint }[]>`select t.id, t.code, t.employee_id from custodies t where ${this.scope.rows('custodies', 't')} and ${this.openCustodies()} order by t.code, t.id`;
+    const people = await this.people(rows.map((row) => row.employee_id));
+    return rows.map((row) => ({ value: row.id, title: `${row.code} — ${people(row.employee_id)?.name ?? '—'}` }));
+  }
+  /** Money of such a client is on one of the projects, and the user says which. */
+  hasManyProjects = async (clientId: bigint) => { const { tenantId } = currentUser(); return (await context().db.projects.count({ where: { ...(tenantId !== null && { tenant_id: tenantId }), client_id: clientId, deleted_at: null } })) > 1; };
   /** Names of the people behind ids. */
   people = async (ids: (bigint | null)[]) => {
     const wanted = ids.filter((id) => id !== null);

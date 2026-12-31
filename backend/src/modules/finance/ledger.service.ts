@@ -33,8 +33,8 @@ type Account = chart_of_accounts;
 /** `center` undefined takes the document's own center; null means none. */
 export interface Line { account: bigint; description: string; debit: number; credit: number; center?: bigint | null; supplier?: bigint | null; analysis?: bigint | null }
 /** What says which branch a document belongs to. */
-export interface Source { invoice_id?: bigint | null; custody_id?: bigint | null; cost_center_id?: bigint | null; project_id?: bigint | null; client_id?: bigint | null; user_id?: bigint | null; created_by?: bigint | null }
-export interface EntryData { tenantId: bigint | null; date?: Date; description: string; narration: string; reference: [type: string, id: bigint]; source?: Source; createdBy?: bigint; type?: string }
+export interface Source { branch_id?: bigint | null; client_file_id?: bigint | null; employee_id?: bigint | null; invoice_id?: bigint | null; custody_id?: bigint | null; cost_center_id?: bigint | null; project_id?: bigint | null; client_id?: bigint | null; user_id?: bigint | null; created_by?: bigint | null }
+export interface EntryData { tenantId: bigint | null; date?: Date; description: string; narration?: string; reference: [type: string, id: bigint]; source?: Source; createdBy?: bigint; type?: string }
 
 export type EntryLine = Omit<Prisma.journal_entry_linesUncheckedCreateInput, 'journal_entry_id'>;
 const totals = (lines: EntryLine[]) => ({ total_debit: round(sum(lines.map((line) => line.debit_amount))), total_credit: round(sum(lines.map((line) => line.credit_amount))) });
@@ -112,7 +112,7 @@ export class LedgerService {
 
   // Branches: App\Support\FinanceBranch
 
-  private async branchIn(tx: Tx, table: 'cost_centers' | 'projects' | 'clients' | 'custodies' | 'users', id: bigint | null | undefined): Promise<bigint | null> {
+  private async branchIn(tx: Tx, table: 'cost_centers' | 'projects' | 'clients' | 'client_files' | 'custodies' | 'users', id: bigint | null | undefined): Promise<bigint | null> {
     if (!id) return null;
     const model = tx[table] as unknown as { findUnique(args: object): Promise<{ branch_id: bigint | null } | null> };
     return (await model.findUnique({ where: { id }, select: { branch_id: true } }))?.branch_id ?? null;
@@ -120,8 +120,8 @@ export class LedgerService {
   private async branchOf(tx: Tx, source: Source): Promise<bigint | null> {
     // A payment that names no client is of its invoice's.
     const invoice = source.invoice_id && !source.client_id ? await tx.invoices.findUnique({ where: { id: source.invoice_id }, select: { project_id: true, client_id: true } }) : null;
-    return (await this.branchIn(tx, 'cost_centers', source.cost_center_id)) ?? (await this.branchIn(tx, 'projects', source.project_id ?? invoice?.project_id)) ?? (await this.branchIn(tx, 'clients', source.client_id ?? invoice?.client_id))
-      ?? (await this.branchIn(tx, 'custodies', source.custody_id)) ?? (await this.branchIn(tx, 'users', source.user_id)) ?? this.branchIn(tx, 'users', source.created_by);
+    return source.branch_id ?? (await this.branchIn(tx, 'cost_centers', source.cost_center_id)) ?? (await this.branchIn(tx, 'projects', source.project_id ?? invoice?.project_id)) ?? (await this.branchIn(tx, 'clients', source.client_id ?? invoice?.client_id))
+      ?? (await this.branchIn(tx, 'client_files', source.client_file_id)) ?? (await this.branchIn(tx, 'custodies', source.custody_id)) ?? (await this.branchIn(tx, 'users', source.employee_id ?? source.user_id)) ?? this.branchIn(tx, 'users', source.created_by);
   }
   /** An account's branch is its treasury's or bank's, unless several share it, else its own. */
   private async branchOfAccount(tx: Tx, account: Account): Promise<bigint | null> {
@@ -321,7 +321,7 @@ export class LedgerService {
     await tx.journal_entry_lines.createMany({ data: lines.map((line) => ({ ...line, journal_entry_id: entry.id, created_at: now, updated_at: now })) });
     await this.moveAll(tx, lines, period, now);
     const { total_debit: _d, total_credit: _c, posted_by: _p, posted_at: _t, approved_by: _a, approved_at: _w, entry_type: _y, ...drafted } = entry;
-    this.audit(work, { type: ENTRY, id: entry.id, action: 'created', after: { ...this.plain({ ...drafted, ...(data.entry_type && { entry_type: data.entry_type }), status: 'draft' }), entry_date: dayText(entry.entry_date) }, description: `تم إنشاء قيد محاسبي: ${entry.entry_number}` });
+    this.audit(work, { type: ENTRY, id: entry.id, action: 'created', after: { ...this.plain({ ...drafted, narration: data.narration, ...(data.entry_type && { entry_type: data.entry_type }), status: 'draft' }), entry_date: dayText(entry.entry_date) }, description: `تم إنشاء قيد محاسبي: ${entry.entry_number}` });
     this.audit(work, { type: ENTRY, id: entry.id, action: 'updated', before: { status: 'draft' }, after: { status: 'posted', posted_by: Number(entry.posted_by) }, description: 'تغيير الحالة من draft إلى posted - تم ترحيل القيد' });
     return entry;
   }

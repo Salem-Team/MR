@@ -69,16 +69,6 @@ export class PaymentsController {
     (select sum(p.amount) from payments p where p.invoice_id = t.id and p.status = 'completed' and ${this.scope.rows('payments', 'p')}) as collected, (select sum(n.amount) from credit_notes n where n.invoice_id = t.id and n.status = 'applied' and ${this.scope.rows('credit_notes', 'n')}) as credited
     from invoices t where ${this.scope.rows('invoices', 't')} and ${where} order by t.created_at desc nulls last, t.id desc limit ${RECENT_INVOICES}`;
   private choice = ({ id, invoice_number, client_id, client_name, total, currency, exchange_rate }: Choice) => ({ id, invoice_number, client_id, client_name, total: total.toFixed(2), currency, exchange_rate: exchange_rate.toFixed(6) });
-  /** Custodies that are open. A branch manager reaches those of the branch's own people. */
-  private openCustodies(): Sql {
-    const { isBranchManager, facts } = currentUser();
-    return isBranchManager && facts.branchId !== null ? sql`t.status = 'approved' and t.employee_id in (select id from users where branch_id = ${facts.branchId})` : sql`t.status = 'approved'`;
-  }
-  private async custodies() {
-    const rows = await context().db.$queryRaw<{ id: bigint; code: string; employee_id: bigint }[]>`select t.id, t.code, t.employee_id from custodies t where ${this.scope.rows('custodies', 't')} and ${this.openCustodies()} order by t.code, t.id`;
-    const people = await this.lists.people(rows.map((row) => row.employee_id));
-    return rows.map((row) => ({ value: row.id, title: `${row.code} — ${people(row.employee_id)?.name ?? '—'}` }));
-  }
   /** What a payment may be for, other than an invoice: any account but those of the money itself. */
   private accounts = async () => (await this.lists.accounts(sql`${this.lists.taking} and t.id not in (select b.account_id from bank_accounts b where b.account_id is not null and ${this.scope.rows('bank_accounts', 'b')})`)).map(({ id, account_code, account_name }) => ({ id, account_code, account_name }));
 
@@ -87,7 +77,7 @@ export class PaymentsController {
     return this.web.page('Finance/Payments/Create', {
       clients: await this.lists.register('id, name, email, phone, sort_order'),
       invoices: (await this.recent(sql`t.status <> 'paid'`)).map((row) => ({ ...this.choice(row), collected: row.collected?.toFixed(2) ?? null, credited: row.credited?.toFixed(2) ?? null, remaining: round(Math.max(0, Number(row.total) - Number(row.collected ?? 0) - Number(row.credited ?? 0))) })),
-      bankAccounts: (await this.lists.banks()).map((bank) => ({ ...bank, balance: bank.balance.toFixed(2) })), collectableCustodies: await this.custodies(), idempotencyKey: randomUUID(), costCenters: await this.lists.costCenters(), accounts: await this.accounts(),
+      bankAccounts: (await this.lists.banks()).map((bank) => ({ ...bank, balance: bank.balance.toFixed(2) })), collectableCustodies: await this.lists.collectableCustodies(), idempotencyKey: randomUUID(), costCenters: await this.lists.costCenters(), accounts: await this.accounts(),
     });
   }
   private shown = (row: payments) => ({
@@ -99,7 +89,7 @@ export class PaymentsController {
     const row = await this.find(id);
     return this.web.page('Finance/Payments/Edit', {
       payment: { ...this.shown(row), counter_account_id: row.counter_account_id, bank_account_id: row.bank_account_id }, clients: await this.lists.register('id, name, email, phone, sort_order'), invoices: (await this.recent(sql`true`)).map(this.choice),
-      bankAccounts: (await this.lists.banks()).map(({ id: bank, account_name, bank_name, currency }) => ({ id: bank, account_name, bank_name, currency })), collectableCustodies: await this.custodies(), costCenters: await this.lists.costCenters([row.cost_center_id]), accounts: await this.accounts(),
+      bankAccounts: (await this.lists.banks()).map(({ id: bank, account_name, bank_name, currency }) => ({ id: bank, account_name, bank_name, currency })), collectableCustodies: await this.lists.collectableCustodies(), costCenters: await this.lists.costCenters([row.cost_center_id]), accounts: await this.accounts(),
     });
   }
   @Get(':id')
@@ -120,7 +110,7 @@ export class PaymentsController {
     const banks = nonCash ? (await this.ledger.linked(context().db, currentUser().tenantId, 'bank')).map((bank) => String(bank.id)) : [];
     return {
       is_advance: sometimes(flag), counter_account_id: idIn(this.scope, 'chart_of_accounts', this.lists.taking), cost_center_id: idIn(this.scope, 'cost_centers'), invoice_id: idIn(this.scope, 'invoices'), client_id: idIn(this.scope, 'clients'), client_name: required(string(255)), amount: paid,
-      currency: required(every(string(), oneOf(...CURRENCIES))), ...exchangeRate(body), payment_method: required(oneOf(...PAY_METHODS, 'custody', 'other')), custody_id: (method === 'custody' ? required : nullable)(wholeId(this.scope.chosen('custodies', this.openCustodies()))), payment_date: required(date),
+      currency: required(every(string(), oneOf(...CURRENCIES))), ...exchangeRate(body), payment_method: required(oneOf(...PAY_METHODS, 'custody', 'other')), custody_id: (method === 'custody' ? required : nullable)(wholeId(this.scope.chosen('custodies', this.lists.openCustodies()))), payment_date: required(date),
       status: required(oneOf(...Object.keys(STATUSES))), reference_number: upTo(255), transaction_id: upTo(255), description: upTo(5000), notes: upTo(5000),
       bank_account_id: nonCash ? required(every(wholeId(active), (value) => (banks.includes(text(value)) ? null : 'اختر حساباً بنكياً مربوطاً بدليل الحسابات'))) : nullable(wholeId(active)), fiscal_period_id: idIn(this.scope, 'fiscal_periods'), ...(isNew && { idempotency_key: upTo(128) }),
     };
@@ -134,7 +124,7 @@ export class PaymentsController {
     const invoice = invoiceId && (await db.invoices.findFirst({ where: { ...own, id: invoiceId, deleted_at: null } }));
     const client = (invoice || null)?.client_id ?? clientId;
     const found: [string, string][] = [];
-    if (!advance && !id('cost_center_id') && collecting && client && !(invoice && (await this.ledger.centerOf(db, invoice))) && (await db.projects.count({ where: { ...own, client_id: client, deleted_at: null } })) > 1) found.push(['cost_center_id', 'للعميل أكثر من مشروع؛ اختر المشروع (مركز التكلفة).']);
+    if (!advance && !id('cost_center_id') && collecting && client && !(invoice && (await this.ledger.centerOf(db, invoice))) && (await this.lists.hasManyProjects(client))) found.push(['cost_center_id', 'للعميل أكثر من مشروع؛ اختر المشروع (مركز التكلفة).']);
     if (invoice && invoice.client_id && clientId && invoice.client_id !== clientId) found.push(['invoice_id', 'الفاتورة المختارة تخص عميلاً آخر.']);
     if (isNew && !invoiceId && !advance && !id('counter_account_id') && clientId && collecting && (await db.invoices.count({ where: { ...own, client_id: clientId, deleted_at: null, status: { in: ['sent', 'partially_paid', 'overdue'] } } }))) {
       found.push(['invoice_id', 'على هذا العميل فواتير غير مسددة، اختر الفاتورة التي تخصها الدفعة، أو علّمها «دفعة مقدمة»، أو حدد الحساب المقابل.']);

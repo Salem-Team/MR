@@ -37,7 +37,10 @@ VERIFIED here means: the same requests gave the same answers from Laravel and Ne
 | Chart of accounts with its analyses and log, entries by hand (write, approve, post, reverse), periods and closing a year, cost centers, budgets | VERIFIED | Same test: every form with good and bad input, then every row both systems wrote, balances and audit log included |
 | Invoices (tax invoices too), payments, expenses, banks and treasuries, transfers between them, with their ledger entries, currency differences and the dashboard figures they feed | VERIFIED | Same test: up to 9 kinds of user, good and bad forms, foreign currency, advances, custodies, suppliers and closed periods, then every row both systems wrote. For NestJS alone: six payments at once never take more than the invoice has left, one form sent four times is one payment, and the money of each day on the dashboard follows the payments |
 | Invoices, payments and expenses sent with a file, invoice attachments, printed invoices | NOT STARTED | Laravel still does this |
-| Other finance papers: credit notes, price quotes, vouchers, cheques, bank instruments, reconciliations, liabilities, progress claims, petty cash, government invoices, supplier invoices, AI CFO | NOT STARTED | Laravel still does this, their entries in the ledger too |
+| Suppliers and their invoices, liabilities, cheques, bank instruments, client and subcontractor claims, vouchers | VERIFIED | Same test: up to 9 kinds of user, good and bad forms, then every row both systems wrote |
+| Credit notes, price quotes with the redirects of old estimates and proposals, the accountant's queue, petty cash, government invoices, reconciliations with the bank's statement, settlement files with their invoices and payments | VERIFIED | Same test. For NestJS alone: another company's petty cash, government invoices, reconciliations and files are neither shown nor changed |
+| Financial assistant (AI CFO) and its alerts | VERIFIED | Same test, with Laravel started on `test/parity/whole-months.php` (see below) |
+| Finance papers that stay for now: writing a price quote for those who make 3D offers, turning a quote into a contract, saving the edit of a petty expense, receipts, importing a bank statement, the assistant's Excel and PDF, confirming visit fees and stage amounts from the queue | NOT STARTED | Laravel still does this |
 | Finance: Excel and PDF in and out, templates, an entry made from a paper (`journal-entries/from-transaction`), accounts and analyses made from the bill of quantities | NOT STARTED | Laravel still does this |
 | The rest of HR, Work, Site, other modules | NOT STARTED | |
 | Jobs, schedule, real time, exports | NOT STARTED | |
@@ -96,6 +99,14 @@ VERIFIED here means: the same requests gave the same answers from Laravel and Ne
 - The numbers above the invoices are counted on every visit. Laravel keeps them for two minutes.
 - The next number of a paper skips one that another company in the same database already has. Laravel answers 500.
 - Papers without the date they are sorted by come first going up and last going down, as on MySQL. Laravel on PostgreSQL does the opposite.
+- The assistant counts every month once. On the 29th to the 31st Laravel skips the short months and counts others twice (`subMonths` in `AICfoService`), so its forecast, chart and "spending jumped" alert are wrong on those days.
+- The assistant's figures are worked out on every visit and count one company's custodies. Laravel keeps one copy for five minutes for every company in the same database.
+- A settlement file's page gets its entries and invoices once, with the names of who wrote them. Laravel sends them a second time with every column of those people. A reconciliation, in the same way, gets the name of its account and of who closed it.
+- New petty expenses, government invoices, reconciliations, settlement files and their entries carry the company's id. Laravel leaves it empty.
+- A government invoice numbered by hand does not start the numbers again. Laravel then gives out GOV-year-0001 a second time.
+- The description of a settlement entry takes 255 letters, the size of its column. Laravel allows 500 and then answers 500. Amounts too large for their column are refused the same way.
+- A payment on a settlement invoice that changed meanwhile is refused with a message, so two payments never take more than what is left.
+- A supplier invoice with an empty tax is saved with none. Laravel answers 500.
 
 ## Laravel faults kept as they are
 
@@ -108,6 +119,11 @@ Stock:
 
 - The transfers screen shows filters that do not filter.
 - After a count is approved its screen keeps the approve button until it is opened again. That is in the page itself (`StockCounts/Show.vue`). A second approval is refused.
+
+Finance:
+
+- `finance.suppliers.edit` is not among the permissions that can be given, so only a super admin can edit a supplier from the finance screens.
+- Saving the edit of a petty expense is still in Laravel, which does not check whose company it is.
 
 ## Known limits
 
@@ -128,6 +144,8 @@ Stock:
 - Closing a year is compared on two trial years only, 2025 and 2026. No real year was closed.
 - The finance comparison ran on 31 December 2026 with trial rows only.
 - Saving an invoice or a payment in NestJS does not tell open calendars and dashboards at once, nor prepare the dashboard's snapshots. They show it when opened or refreshed.
+- Before commit `b635820`, NestJS gave no voucher to the client payments, expenses and supplier payments it saved. Now it does, and vouchers are compared. A database that ran an older copy of this branch lacks them.
+- A renewal date saved on a settlement file reaches open calendars when they are refreshed.
 - A payment form sent twice is not noted in Laravel's log file.
 
 ## Checks after each step
@@ -171,3 +189,5 @@ The finance screens need two more fresh copies, which also have `test/parity/see
 ```bash
 cd backend && ... npm run test:parity:finance
 ```
+
+The `cfo` part, on the 29th to the 31st, needs the reference Laravel started on `test/parity/whole-months.php`: its first lines say how. Use a new storage folder for every run, as Laravel keeps cached lists there.

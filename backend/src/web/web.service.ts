@@ -199,7 +199,7 @@ export class WebService {
     // Redirects and data carry no script, so the layout's old nonce must not look valid for them.
     else res.set('Content-Security-Policy', (shell.headers['content-security-policy'] ?? '').replace(/'nonce-[^']*' ?/g, ''));
     res.set('Vary', 'X-Inertia');
-    res.set('Cache-Control', account && type?.startsWith('text/html') ? NEVER_STORE : 'no-cache, private');
+    res.set('Cache-Control', account && (status === 204 || type?.startsWith('text/html')) ? NEVER_STORE : 'no-cache, private');
 
     if (req.method === 'GET' && req.get('x-requested-with') !== 'XMLHttpRequest' && !/prefetch/i.test(`${req.get('purpose')} ${req.get('sec-purpose')}`)) {
       session.put('_previous.url', origin + req.originalUrl);

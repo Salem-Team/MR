@@ -7,7 +7,7 @@ import type { Tx, Work } from '../clients/records.service';
 import { ownOrShared } from './chart.service';
 import { LedgerService, Line, NON_CASH, Rejected } from './ledger.service';
 
-const CREDIT_NOTE = 'App\\Models\\Finance\\CreditNote';
+export const CREDIT_NOTE = 'App\\Models\\Finance\\CreditNote';
 /** States in which an invoice is income, and an expense a cost. */
 export const ISSUED = ['sent', 'paid', 'partially_paid', 'overdue'];
 export const SPENT = ['approved', 'paid'];
@@ -65,17 +65,18 @@ export class PaperPostings {
       });
     }
   }
-  private async creditNote(work: Work, note: credit_notes, invoice: invoices) {
+  /** Takes from the client's debt and from income. */
+  async creditNote(work: Work, note: credit_notes, invoice: invoices | null) {
     const { tx } = work;
     const income = await this.ledger.needAccount(tx, note.tenant_id, 'revenue', '4100', 'إيرادات');
     const owed = await this.ledger.needAccount(tx, note.tenant_id, 'assets', '1200', 'الذمم المدينة');
     const amount = inPounds(note.amount, note);
-    const live = (await this.ledger.live(tx, ['invoice', invoice.id])).map((entry) => entry.id);
+    const live = invoice ? (await this.ledger.live(tx, ['invoice', invoice.id])).map((entry) => entry.id) : [];
     const posted = await tx.journal_entry_lines.findMany({ where: { journal_entry_id: { in: live } }, orderBy: { id: 'asc' } });
     const label = `إشعار ائتمان ${note.credit_note_number}`;
     const lines = [debit(income.id, `${label} - تخفيض إيرادات`, amount), credit(owed.id, `${label} - تخفيض ذمم مدينة`, amount)];
-    const gross = Number(invoice.total) + Number(invoice.retention_amount);
-    if (Number(invoice.tax_amount) > 0) {
+    if (invoice && Number(invoice.tax_amount) > 0) {
+      const gross = Number(invoice.total) + Number(invoice.retention_amount);
       const { id: tax } = await this.ledger.systemAccount(work, 'vat_output');
       // An invoice posted with its tax gives back the same share of it.
       if (gross > 0 && (invoice.progress_claim_id || posted.some((line) => line.account_id === tax))) {
@@ -85,7 +86,7 @@ export class PaperPostings {
       }
     }
     await this.ledger.book(work, { tenantId: note.tenant_id, date: note.issue_date, description: label, narration: 'قيد تلقائي من تطبيق إشعار الائتمان', reference: [CREDIT_NOTE, note.id], source: note }, lines,
-      posted.find((line) => line.cost_center_id !== null)?.cost_center_id ?? (await this.ledger.centerOf(tx, invoice)));
+      posted.find((line) => line.cost_center_id !== null)?.cost_center_id ?? (invoice && (await this.ledger.centerOf(tx, invoice))));
   }
 
   /** Reverses what a paper has in the books, then posts it again if it is due. */

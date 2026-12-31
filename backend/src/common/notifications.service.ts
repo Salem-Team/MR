@@ -1,12 +1,13 @@
 import { randomUUID } from 'node:crypto';
 import { Inject, Injectable, Logger } from '@nestjs/common';
+import type { Prisma } from '@prisma/client';
 import { ENV, Env } from '../config/env';
 import { plain, safeLink } from '../web/shared-props';
 import { context, currentUser, web } from './context';
 import { wallClockNow } from './dates';
 
 /** `literal` keeps the path as it is, without the address of the site. */
-interface Message { type: 'info' | 'activity' | 'warning' | 'success'; title: string; message: string; path: string | null; label: string | null; priority?: 'normal' | 'high'; icon?: string; literal?: boolean }
+interface Message { type: 'info' | 'activity' | 'warning' | 'success'; title: string; message: string; path: string | null; label: string | null; priority?: 'normal' | 'high'; icon?: string; literal?: boolean; meta?: Record<string, unknown> }
 const PANEL_SIZES = [10, 15, 20, 25, 30, 50, 100];
 
 /**
@@ -19,13 +20,13 @@ export class NotificationsService {
 
   constructor(@Inject(ENV) private readonly env: Env) {}
 
-  async send(userIds: bigint[], { type, title, message, path, label, priority = 'normal', icon, literal = false }: Message) {
+  async send(userIds: bigint[], { type, title, message, path, label, priority = 'normal', icon, literal = false, meta }: Message) {
     if (!userIds.length) return;
     const { origin, cache } = web();
     // A company's own address is trusted there; on the main install only the configured one is.
     const host = context().company ? new URL(origin).hostname : this.env.web!.appHost;
     const now = wallClockNow(this.env.timezone);
-    const data = { type, title: plain(title, 500), message: plain(message, 2000), action_url: path === null ? null : safeLink(literal ? path : origin + path, host), action_label: label && plain(label, 160), meta: [], priority, icon: icon ?? null };
+    const data = { type, title: plain(title, 500), message: plain(message, 2000), action_url: path === null ? null : safeLink(literal ? path : origin + path, host), action_label: label && plain(label, 160), meta: (meta ?? []) as Prisma.InputJsonObject, priority, icon: icon ?? null };
     try {
       await context().db.notifications.createMany({ data: userIds.map((id) => ({
         id: randomUUID(), type: 'App\\Notifications\\SystemNotification', notifiable_type: 'App\\Models\\User', notifiable_id: id, data, created_at: now, updated_at: now,
