@@ -41,7 +41,7 @@ export class AuthGuard implements CanActivate {
   ) {}
 
   async canActivate(execution: ExecutionContext): Promise<boolean> {
-    if (this.reflector.get<boolean>(PUBLIC, execution.getHandler())) return true;
+    if (this.reflector.getAllAndOverride<boolean | undefined>(PUBLIC, [execution.getHandler(), execution.getClass()])) return true;
     if (context().web) return this.screen(execution);
     const req = execution.switchToHttp().getRequest<Request>();
     const res = execution.switchToHttp().getResponse<Response>();

@@ -72,6 +72,13 @@ function loadWeb() {
     appHost: process.env.APP_URL ? new URL(process.env.APP_URL).hostname : null,
     /** For the attendance map. The browser gets it, as map tokens are meant to be. */
     mapboxToken: process.env.MAPBOX_ACCESS_TOKEN ?? '',
+    appName: process.env.APP_NAME || process.env.ROOTK_TENANT_DISPLAY_NAME || 'Default Company',
+    /** The public half of the browser-notification keys: browsers need it to subscribe. */
+    pushKey: process.env.VAPID_PUBLIC_KEY ?? '',
+    passwordConfirmedSeconds: number('AUTH_PASSWORD_TIMEOUT', 10_800),
+    inviteHours: number('INVITE_EXPIRY_HOURS', 168),
+    securityRows: Math.max(10, Math.min(200, number('USER_SECURITY_ACTIVITY_LIMIT', 80))),
+    observability: { enabled: flag('OBSERVABILITY_ENABLED', true), alerts: flag('OBSERVABILITY_ALERTS_ENABLED', true), errorsPerMinute: number('OBSERVABILITY_ALERT_ERROR_RATE', 10) },
     lockout: {
       enabled: flag('LOGIN_LOCKOUT_ENABLED', true), maxAttempts: Math.max(1, number('LOGIN_LOCKOUT_MAX_ATTEMPTS', 5)),
       windowSeconds: Math.max(60, number('LOGIN_LOCKOUT_WINDOW_SECONDS', 900)),

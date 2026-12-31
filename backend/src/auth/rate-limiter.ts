@@ -4,20 +4,21 @@ import { ENV, Env } from '../config/env';
 /** shortcut: counts per process and apart from Laravel's counter, move to Redis when more than one NestJS process runs. */
 @Injectable()
 export class RateLimiter {
-  private minute = 0;
-  private hits = new Map<string, number>();
+  private hits = new Map<string, { count: number; until: number }>();
+  private swept = 0;
 
   constructor(@Inject(ENV) private readonly env: Env) {}
 
-  /** Requests left in this minute; negative means refused. */
+  /** Requests left in the minute that began with the first of them; negative means refused. */
   hit(key: string, limit = this.env.rateLimit, now = Date.now()): number {
-    const minute = Math.floor(now / 60_000);
-    if (minute !== this.minute) {
-      this.minute = minute;
-      this.hits = new Map();
+    if (now >= this.swept + 60_000) {
+      for (const [old, { until }] of this.hits) if (until <= now) this.hits.delete(old);
+      this.swept = now;
     }
-    const count = (this.hits.get(key) ?? 0) + 1;
-    this.hits.set(key, count);
-    return limit - count;
+    const held = this.hits.get(key);
+    const entry = held && held.until > now ? held : { count: 0, until: now + 60_000 };
+    entry.count++;
+    this.hits.set(key, entry);
+    return limit - entry.count;
   }
 }

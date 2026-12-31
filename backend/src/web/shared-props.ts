@@ -74,7 +74,7 @@ export class SharedProps {
     return wanted ? { [wanted]: bags.default } : bags.default;
   }
 
-  private async profile({ user }: Account) {
+  async profile({ user }: Account) {
     const { db } = context();
     const [row, permissions, custodies, team, roadmap] = await Promise.all([
       db.users.findUniqueOrThrow({ where: { id: user.id }, select: {

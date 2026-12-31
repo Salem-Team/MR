@@ -66,9 +66,9 @@ export class Session {
   /** Kept for the next request only. */
   flash(name: string, value: Plain) { this.flashRaw(name, toPhp(value)); }
 
-  flashErrors(errors: Record<string, string[]>) {
+  flashErrors(errors: Record<string, string[]>, name = 'default') {
     const bag = new PhpObject('Illuminate\\Support\\MessageBag', new Map<string, PhpValue>([['\0*\0messages', toPhp(errors)], ['\0*\0format', ':message']]));
-    this.flashRaw('errors', new PhpObject('Illuminate\\Support\\ViewErrorBag', new Map([['\0*\0bags', new Map([['default', bag]])]])));
+    this.flashRaw('errors', new PhpObject('Illuminate\\Support\\ViewErrorBag', new Map([['\0*\0bags', new Map([[name, bag]])]])));
   }
 
   private flashRaw(name: string, value: PhpValue) {

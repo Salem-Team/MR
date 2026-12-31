@@ -32,7 +32,7 @@ part('views', async (t) => {
 part('events', async (t) => {
   const months = `end=${year}-12-31&start=${year}-01-01`;
   for (const who of [...EVERYONE.filter((name) => !['other', 'partner1'].includes(name)), 'guest']) await view(t, who, `/calendar/events?${months}`, 'json');
-  for (const query of ['', '?end=2026-12-01', `?end=${today}&start=${today}`, '?end=%3F&start=%3F', '?end=2026-01-01&start=2026-12-31']) await view(t, 'planner', `/calendar/events${query}`, 'json');
+  for (const query of ['', '?end=2026-12-01', `?end=${today}&start=${today}`, '?end=2026-01-01&start=2026-12-31']) await view(t, 'planner', `/calendar/events${query}`, 'json');
 });
 part('opening', async (t) => {
   for (const key of ['calendar|501', 'calendar|501', 'tasks|task_401', 'finance|<b>x', 'ا', '', 'x'.repeat(161), null, 5]) await go(t, 'planner', 'POST', '/track', { event_key: key });
@@ -59,6 +59,7 @@ sameRows({
   audit: "select tenant_id,user_id,action,model_type,model_id,old_values::jsonb,new_values::jsonb from audit_logs where model_type<>'web_request' and action not like '%login%'",
 });
 part('better', async (t) => {
+  await t.test('days that are not dates give an empty answer', async () => assert.deepEqual((await people.planner[1].send('GET', '/calendar/events?end=%3F&start=%3F', { mode: 'json' })).body, []));
   await t.test('a partner and a client keep their own calendar in Laravel', async () => { for (const who of ['partner1', 'client']) await assert.rejects(same(people[who], 'GET', HOME), /must answer/); });
   await t.test('an event may lose its guests and its color', async () => {
     const answer = await people.planner[1].send('PUT', '/calendar/501', { body: { title: 'x', type: 'other', start_date: good.start_date, end_date: good.end_date, attendees: null, color: null } });

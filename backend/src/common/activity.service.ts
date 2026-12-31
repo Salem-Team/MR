@@ -48,7 +48,7 @@ export class ActivityService {
     });
   }
 
-  security(type: 'login' | 'logout' | 'login_failed', userId: bigint | null, sessionId: string | null, meta: Json = null) {
+  security(type: 'login' | 'logout' | 'login_failed' | 'password_changed' | 'password_reset', userId: bigint | null, sessionId: string | null, meta: Json = null) {
     const { ip, agent } = web();
     const now = wallClockNow(this.env.timezone);
     return this.attempt(() => context().db.user_security_events.create({ data: {

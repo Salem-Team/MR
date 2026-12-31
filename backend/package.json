@@ -26,6 +26,7 @@
     "test:parity:desk": "node --test test/parity/desk.mjs",
     "test:parity:office": "node --test test/parity/office.mjs",
     "test:parity:qr": "node --test test/parity/qr.mjs",
+    "test:parity:account": "node --test test/parity/account.mjs",
     "test:parity:assets": "node --test test/parity/assets.mjs",
     "test:parity:calendar": "node --test test/parity/calendar.mjs",
     "test:parity:custodies": "node --test test/parity/custodies.mjs",

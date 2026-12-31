@@ -12,6 +12,14 @@ import { asked, askedNumber, Lookups } from '../inventory/lookups';
 const { sql } = Prisma;
 const WEEK = 7 * 86_400_000;
 
+/** Laravel shows these rows to every company. A row belongs to the company of the person in it; one with nobody in it can be told apart only where there is a single company. */
+export function own(table: 'audit_logs' | 'auth_audit_logs' | 'observability_error_logs'): Sql {
+  const { tenantId } = currentUser();
+  if (tenantId === null) return sql`true`;
+  const user = Prisma.raw(`${table}.user_id`);
+  return sql`(${user} in (select id from users where tenant_id = ${tenantId}) or (${user} is null and (${table === 'audit_logs' ? sql`audit_logs.tenant_id = ${tenantId} or ` : Prisma.empty}not exists (select 1 from tenants where id <> ${tenantId}))))`;
+}
+
 /** What happened in the system: work on clients, changes to records, and sign-ins. */
 @Controller()
 @Screen('signed-in')
@@ -19,13 +27,6 @@ const WEEK = 7 * 86_400_000;
 export class LogsController {
   constructor(private readonly web: WebService, private readonly scope: ClientScope, private readonly lookups: Lookups) {}
 
-  /** Laravel shows these rows to every company. A row belongs to the company of the person in it; one with nobody in it can be told apart only where there is a single company. */
-  private own(table: 'audit_logs' | 'auth_audit_logs'): Sql {
-    const { tenantId } = currentUser();
-    if (tenantId === null) return sql`true`;
-    const user = Prisma.raw(`${table}.user_id`);
-    return sql`(${user} in (select id from users where tenant_id = ${tenantId}) or (${user} is null and (${table === 'audit_logs' ? sql`audit_logs.tenant_id = ${tenantId} or ` : Prisma.empty}not exists (select 1 from tenants where id <> ${tenantId}))))`;
-  }
 
   @Get('system-log')
   async index(@Res() _res: Response) {
@@ -35,10 +36,10 @@ export class LogsController {
     const [client, action, model, sign] = [askedNumber('client_id'), asked('audit_action'), asked('audit_model_type'), asked('auth_action')];
     const newest = (table: string) => sql`${Prisma.raw(table)}.created_at desc, ${Prisma.raw(table)}.id desc`;
     const word = (name: string) => { const value = req.query[name]; return (typeof value === 'string' && value.trim()) || null; };
-    const signs = this.own('auth_audit_logs');
+    const signs = own('auth_audit_logs');
     const [activities, changes, entries, [week], clients] = await Promise.all([
       this.lookups.page<client_activities>('client_activities', all(sql`exists (select 1 from clients c where c.id = client_activities.client_id and ${this.scope.own('c')})`, client === null ? sql`true` : sql`client_activities.client_id = ${client}`), newest('client_activities'), perPage, 'activity_page'),
-      this.lookups.page<audit_logs>('audit_logs', all(this.own('audit_logs'), action ? sql`audit_logs.action = ${action}` : sql`true`, model ? sql`audit_logs.model_type like ${`%${model}%`}` : sql`true`), newest('audit_logs'), perPage, 'audit_page'),
+      this.lookups.page<audit_logs>('audit_logs', all(own('audit_logs'), action ? sql`audit_logs.action = ${action}` : sql`true`, model ? sql`audit_logs.model_type like ${`%${model}%`}` : sql`true`), newest('audit_logs'), perPage, 'audit_page'),
       this.lookups.page<auth_audit_logs>('auth_audit_logs', all(signs, sign ? sql`auth_audit_logs.action = ${sign}` : sql`true`), newest('auth_audit_logs'), perPage, 'auth_page'),
       db.$queryRaw<Record<'high' | 'medium' | 'replay' | 'mismatch', bigint>[]>`select count(*) filter (where risk_level = 'high') as high, count(*) filter (where risk_level = 'medium') as medium, count(*) filter (where action = 'refresh_token_replay') as replay, count(*) filter (where action = 'fingerprint_mismatch') as mismatch
         from auth_audit_logs where ${signs} and created_at >= ${new Date(this.scope.now().getTime() - WEEK)}`,

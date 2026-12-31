@@ -1,4 +1,4 @@
-import { createHmac, timingSafeEqual } from 'node:crypto';
+import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
 
 const ALPHABET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
 
@@ -18,6 +18,9 @@ export function totp(secret: string, step: number): string {
   const offset = hash[19]! & 15;
   return String((hash.readUInt32BE(offset) & 0x7fffffff) % 1_000_000).padStart(6, '0');
 }
+
+/** For the phone's app: 16 letters, as Laravel makes them. */
+export const newSecret = () => [...randomBytes(16)].map((byte) => ALPHABET[byte & 31]).join('');
 
 export const currentStep = (now = Date.now()) => Math.floor(now / 30_000);
 

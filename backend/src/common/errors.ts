@@ -9,7 +9,8 @@ export class ApiError extends HttpException {
 }
 
 export class ValidationError extends HttpException {
-  constructor(errors: Record<string, string[]>) {
+  /** `bag`: the form's own name, when a page has more than one. */
+  constructor(errors: Record<string, string[]>, readonly bag = 'default') {
     const all = Object.values(errors).flat();
     const more = all.length - 1;
     super({ message: more > 0 ? `${all[0]} (and ${more} more error${more > 1 ? 's' : ''})` : all[0], errors }, 422);

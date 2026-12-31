@@ -14,7 +14,7 @@ type RuleName = (typeof ORDER)[number];
 
 /** items.0.qty has the label of items.*.qty. */
 export const entryLabel = (field: string) => LABELS[field.replace(/\.\d+/g, '.*')] ?? field;
-export const labelOf = (field: string) => LABELS[field] ?? field.replaceAll('_', ' ');
+export const labelOf = (field: string) => LABELS[field] ?? field.replace(/(.)(?=[A-Z])/g, '$1_').toLowerCase().replaceAll('_', ' ');
 
 function rule(name: RuleName, check: (value: unknown, args: ValidationArguments) => boolean | Promise<boolean>, message: string) {
   return (target: object, property: string | symbol) => registerDecorator({

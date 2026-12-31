@@ -31,6 +31,7 @@ export function normalizeLogin(login: string): string {
 const lockKeys = (email: string) => ({
   attempts: `login.lockout.attempts:${email}`, locked: `login.lockout.locked:${email}`, until: `login.lockout.until:${email}`, count: `login.lockout.count:${email}`,
 });
+export const newRecoveryCode = () => `${randomText(10)}-${randomText(10)}`;
 const loginError = (message: string) => new ValidationError({ email: [message] });
 
 @Injectable()
@@ -127,9 +128,20 @@ export class SignInService {
     return id === null ? null : this.users.find(BigInt(id));
   }
 
+  /** The code of the phone's app. One code opens the door once. */
+  async rightCode(stored: string, code: string) {
+    const { cache } = web();
+    const secret = this.web.encrypter.decryptValue(stored);
+    const key = `fortify.2fa_codes.${createHash('md5').update(code).digest('hex')}`;
+    const step = typeof secret === 'string' ? matchTotp(secret, code, await cache.get(key)) : null;
+    // A code from the next step stays valid for 90 seconds.
+    if (step !== null) await cache.put(key, step, 90);
+    return step !== null;
+  }
+
   async verify(account: Account, code: string, recoveryCode: string): Promise<void> {
     const { db } = context();
-    const { session, cache } = web();
+    const { session } = web();
     const { user } = account;
     const row = await db.users.findUniqueOrThrow({ where: { id: user.id }, select: { two_factor_secret: true, two_factor_recovery_codes: true } });
     let passed = false;
@@ -138,18 +150,13 @@ export class SignInService {
       const list = stored && this.web.encrypter.decryptValue(stored);
       const codes = typeof list === 'string' ? (JSON.parse(list) as string[]) : [];
       if (stored && codes.includes(recoveryCode)) {
-        const next = codes.map((c) => (c === recoveryCode ? `${randomText(10)}-${randomText(10)}` : c));
+        const next = codes.map((c) => (c === recoveryCode ? newRecoveryCode() : c));
         // Matching the old value lets only one of two simultaneous tries use the code.
         const { count } = await db.users.updateMany({ where: { id: user.id, two_factor_recovery_codes: stored }, data: { two_factor_recovery_codes: this.web.encrypter.encryptValue(JSON.stringify(next)) } });
         passed = count === 1;
       }
     } else if (code && row.two_factor_secret) {
-      const secret = this.web.encrypter.decryptValue(row.two_factor_secret);
-      const key = `fortify.2fa_codes.${createHash('md5').update(code).digest('hex')}`;
-      const step = typeof secret === 'string' ? matchTotp(secret, code, await cache.get(key)) : null;
-      // A code from the next step stays valid for 90 seconds.
-      if (step !== null) await cache.put(key, step, 90);
-      passed = step !== null;
+      passed = await this.rightCode(row.two_factor_secret, code);
     }
     if (!passed) {
       throw recoveryCode

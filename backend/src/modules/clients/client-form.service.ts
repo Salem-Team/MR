@@ -26,11 +26,11 @@ const FACEBOOK = /^https?:\/\/([a-z0-9-]+\.)?(facebook\.com|fb\.com|fb\.me)\//i;
 const INSTAGRAM = /^https?:\/\/(www\.)?instagram\.com\//i;
 
 /** All that is wrong with it at once, so that nobody has to guess what is next. */
-const password = (repeated: unknown): Check => (value, label) => {
-  if (typeof value !== 'string') return `${label} يجب أن يكون نصاً.`;
+export const strongPassword = (repeated: unknown, symbols = false): Check => (value, label) => {
+  if (typeof value !== 'string') return [`${label} يجب أن يكون نصاً.`, ...(symbols ? [`يجب ألا يقل طول ${label} عن 8 حروف.`] : [])];
   const wrong = [
     [...value].length < 8 && `يجب ألا يقل طول ${label} عن 8 حروف.`, !(/\p{Ll}/u.test(value) && /\p{Lu}/u.test(value)) && `يجب أن تحتوي ${label} على حرف كبير وحرف صغير على الأقل (أحرف إنجليزية)، مع رقم. مثال: SecureP1ss`,
-    !/\p{N}/u.test(value) && `يجب أن تحتوي ${label} على رقم واحد على الأقل.`, value !== repeated && `تأكيد ${label} غير مطابق.`,
+    symbols && !/[\p{Z}\p{S}\p{P}]/u.test(value) && `يجب أن تحتوي ${label} على رمز خاص واحد على الأقل.`, !/\p{N}/u.test(value) && `يجب أن تحتوي ${label} على رقم واحد على الأقل.`, value !== repeated && `تأكيد ${label} غير مطابق.`,
   ].filter((message) => message !== false);
   return wrong.length ? wrong : null;
 };
@@ -88,7 +88,7 @@ export class ClientFormReader {
         pipeline: sometimes(flag), journey_entry: nullable(oneOf(...Object.keys(ENTRIES)), async (value) => ((await this.stages.all(tenantId))[ENTRIES[text(value)]!.stage]?.active ? null : 'مرحلة البداية لهذا الاختيار محذوفة من الرحلة')),
         journey_cost_type: (body.journey_entry === '2d3d' ? required : nullable)(oneOf(...Object.keys(COST_TYPES))), create_portal_account: sometimes(flag),
       }),
-      portal_force_password_change: sometimes(flag), portal_password: (portal ? required : nullable)(password(body.portal_password_confirmation)),
+      portal_force_password_change: sometimes(flag), portal_password: (portal ? required : nullable)(strongPassword(body.portal_password_confirmation)),
     };
     const stored = (client?.custom_fields ?? {}) as Body;
     const current = (path: string) => (path.startsWith('custom_fields.') ? stored[path.slice(14)] : client?.[path as keyof clients]);

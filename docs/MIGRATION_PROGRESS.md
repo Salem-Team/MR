@@ -75,6 +75,8 @@ VERIFIED here means: the same requests gave the same answers from Laravel and Ne
 | System log, and the list of deleted records | TESTED | `npm run test:parity:assets`, parts `logs` and `trash`. Bringing a record back stays in Laravel |
 | Technical office: studies, overview, shortages, a client's materials, asking for a supply order, changing, cancelling and receiving it | TESTED | `npm run test:parity:office`. Its Excel files and finishing the study stay in Laravel |
 | QR codes: list, each code, statistics, adding, changing, deleting, cleaning, meetings, the page a phone lands on, and the picture itself | TESTED | `npm run test:parity:qr`. The PDF, the download and a code sent with a logo file stay in Laravel |
+| Own account: settings, security log, profile with its four tabs, name and phone, notification choices, browser notifications (subscribing), password, second sign-in step | TESTED | `npm run test:parity:account`: 0 differences in 311 checks against Laravel. Sending a trial browser notification stays in Laravel |
+| Errors and alerts of the system, errors that browsers report, alerts of the assistant, invitations, pages of errors, health checks | TESTED | Same test. The two dashboards of the checking programs and starting them stay in Laravel |
 
 ## Different from Laravel on purpose
 
@@ -214,6 +216,13 @@ Custodies:
 - Changing a QR code without a size, colour or status keeps the one it has. Laravel fails with a server error when they are sent empty.
 - Cleaning removes every code without a picture at once. Laravel skips some when there are more than a hundred.
 - A missing code opens the not-found screen of the system. Laravel shows a plain page for the scan address.
+- The profile page is read afresh each time. Laravel keeps it for ten minutes.
+- Errors of the system belong to the company of the person they happened to. Laravel shows them to every company.
+- In a colleague's list of shared tasks each task is named once. Laravel names it twice when the colleague both runs the project and is on its team.
+- Reports of browser errors (30 a minute) and their logs (10 a minute) are counted apart. Laravel counts them together, so ten errors stop the logs.
+- `/ok` and `/ping` open no session.
+- A filter by day that is not a day limits nothing in the list of errors. Laravel stops with an error.
+- The minute of a request limit begins with the first request, as in Laravel. It used to begin with the clock's minute.
 
 ## Laravel faults kept as they are
 
@@ -261,6 +270,8 @@ Tickets and indicators:
 - Saving an indicator's periods makes them anew, so what was measured in the old ones stays without a period.
 - Calendar: the message says that guests were notified, and no notice is sent: Laravel's own code for it looks for a class that does not exist.
 - The table `qr_codes` refuses the type `location`, though the form offers it, so saving one fails in Laravel with a server error. NestJS answers that the type is not valid. The cure is a change to the table's check, which was not made.
+- A colleague's role on the profile's connections tab is always the word for "user": Laravel forgets to read the role.
+- Asking for a new second-step secret with `force` leaves the step confirmed, so the new secret counts before anyone tried it.
 
 ## Known limits
 
@@ -301,6 +312,7 @@ Tickets and indicators:
 - Calendar: a day is read as `2026-12-31` or a time of it. PHP also understands words such as `tomorrow`.
 - When several assets are posted for a month at once, the numbers of their entries follow the order of the assets, which in Laravel follows the order the table keeps. The amounts are the same.
 - `qrcode` and `sharp` were added for pictures, `jsqr` for the tests. `sharp` brings a ready-made binary for the server's system: install packages on the server, not by copying `node_modules`.
+- Request times on the observability page are those of the pages Laravel still answers. NestJS does not count its own yet.
 
 ## Checks after each step
 

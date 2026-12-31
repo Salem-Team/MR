@@ -88,7 +88,9 @@ test('only finished routes leave Laravel', () => {
 
 test('rate limit refuses after the quota and resets each minute', () => {
   const limiter = new RateLimiter({ rateLimit: 2 } as Env);
-  assert.deepEqual([limiter.hit('a', 2, 0), limiter.hit('a', 2, 1), limiter.hit('a', 2, 2), limiter.hit('b', 2, 3), limiter.hit('a', 2, 60_000)], [1, 0, -1, 1, 1]);
+  assert.deepEqual([limiter.hit('a', 2, 0), limiter.hit('a', 2, 1), limiter.hit('a', 2, 2), limiter.hit('b', 2, 3), limiter.hit('a', 2, 59_999), limiter.hit('a', 2, 60_000)], [1, 0, -1, 1, -2, 1]);
+  // The minute begins with the first request, not with the clock's.
+  assert.deepEqual([limiter.hit('c', 2, 119_000), limiter.hit('c', 2, 119_001), limiter.hit('c', 2, 121_000)], [1, 0, -1]);
 });
 
 test('refuses to start where it would drop a protection Laravel has on', () => {
@@ -99,7 +101,7 @@ test('refuses to start where it would drop a protection Laravel has on', () => {
 
 test('screens that moved, and nothing beside them', () => {
   for (const [method, path] of [['GET', '/login'], ['PUT', '/roles/5'], ['POST', '/roles/5/assign-user'], ['POST', '/permissions/matrix/toggle'], ['PUT', '/leads/5'], ['GET', '/leads/5/boq'], ['GET', '/crm/deals']] as const) assert.ok(isScreen(method, path), path);
-  for (const [method, path] of [['GET', '/roles/abc'], ['GET', '/login/x'], ['POST', '/forgot-password'], ['DELETE', '/roles'], ['DELETE', '/leads/5'], ['POST', '/leads/import'], ['GET', '/leads/export'], ['GET', '/leads/5/export'], ['GET', '/user/two-factor-qr-code']] as const) assert.ok(!isScreen(method, path), path);
+  for (const [method, path] of [['GET', '/roles/abc'], ['GET', '/login/x'], ['POST', '/forgot-password'], ['DELETE', '/roles'], ['DELETE', '/leads/5'], ['POST', '/leads/import'], ['GET', '/leads/export'], ['GET', '/leads/5/export'], ['GET', '/user-profile/push/test']] as const) assert.ok(!isScreen(method, path), path);
 });
 
 test('phone numbers sign in however they are typed', () => {

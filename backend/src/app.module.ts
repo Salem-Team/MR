@@ -12,7 +12,10 @@ import { serialize } from './common/serialize';
 import { LaravelValidationPipe } from './common/validation';
 import { ENV, loadEnv } from './config/env';
 import { Stores } from './laravel/stores';
-import { HealthController } from './health/health.controller';
+import { HealthController, ProbesController } from './health/health.controller';
+import { AccountController } from './modules/account/account.controller';
+import { ProfileTabs } from './modules/account/profile.service';
+import { ErrorPagesController, ObservabilityController } from './modules/system/observability.controller';
 import { NotificationsService } from './common/notifications.service';
 import { BranchScreensController } from './modules/branches/branch-screens.controller';
 import { BranchesController } from './modules/branches/branches.controller';
@@ -176,7 +179,7 @@ import { SiteServicesController } from './modules/site/site-services.controller'
 import { SiteContent } from './modules/site/site';
 
 @Module({
-  controllers: [HealthController, SignInController, RolesController, PermissionsController, UserAccessController, BranchesController, BranchScreensController, DepartmentsController, EmployeesController, StatementController, AttendanceController, ShiftsController, WorkSitesController, LeavesController, OvertimeController, PermissionRequestsController, ShortLeavesController, SalariesController, SalaryAdjustmentsController, SalaryAdvancesController,
+  controllers: [HealthController, ProbesController, AccountController, ObservabilityController, ErrorPagesController, SignInController, RolesController, PermissionsController, UserAccessController, BranchesController, BranchScreensController, DepartmentsController, EmployeesController, StatementController, AttendanceController, ShiftsController, WorkSitesController, LeavesController, OvertimeController, PermissionRequestsController, ShortLeavesController, SalariesController, SalaryAdjustmentsController, SalaryAdvancesController,
     AppreciationsController, AwardTypesController, DesignationsController, LeaveTypesController, InsuranceController, PayrollSchemaController, PenaltiesController, RecruitmentController, TrainingController, HrReportsController, HrSettingsController, HrDashboardController,
     CrmOptionsController, CrmTeamsController, LeadStatusesController, CrmFormsController, DealsController, CrmDashboardController, WorkflowStagesController, ClientActionsController, ClientsController, ClientBoqController,
     InventoryReportsController, ItemsController, MovementsController, DamageController, WarehousesController, CountsController, ReturnsController, SupplyController,
@@ -186,7 +189,7 @@ import { SiteContent } from './modules/site/site';
     NotificationsController, TicketsController, KpisController, CustodiesController, CalendarController, QrController, QrScanController, AssetsController, LogsController, TrashController, TechnicalOfficeController,
     AiCfoController, ClientFilesController, ClientFileInvoicesController, CreditNotesController, GovernmentInvoicesController, PettyCashController, PriceQuotesController, ReconciliationsController, WorkflowQueueController,
   ],
-  providers: [
+  providers: [ProfileTabs, 
     { provide: ENV, useFactory: loadEnv },
     Contracts, Projects, ProjectCosts, ProjectSettings, ProjectFile, Roadmaps, Tasks, SiteContent, SeoService, WebsiteLeads, KpiValues, CustodiesService, CalendarService, EventForms, QrImages, PublicFiles,
     Databases, TenantPrisma, Tenancy, RateLimiter, Stores, UsersService, ActivityService, ShellService, SharedProps, WebService, SignInService, RolesService, BranchesService, NotificationsService, EmployeesService, EmployeeFormReader, PayrollService, HrService, HrLists, AttendanceService, LeavesService, SalaryBooksService, WorkSites,

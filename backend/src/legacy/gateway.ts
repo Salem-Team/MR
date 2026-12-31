@@ -7,17 +7,27 @@ import type { Env } from '../config/env';
 import { deniesPath, Tenancy } from '../tenancy/tenancy';
 import type { WebService } from '../web/web.service';
 
+/** Asked by whatever watches the server, without signing in. */
+const PROBES = /^\/(nest\/health|health(\/(db|cache))?|ok|ping)$/;
+
 /** Routes NestJS owns. Everything else is still Laravel's. Add a route here only after its parity test passes. */
 const MIGRATED: [methods: string[], path: RegExp][] = [
   [['GET', 'POST'], /^\/api\/v1\/branches$/],
   // GET one branch stays in Laravel: it returns custody totals, which move with the custody module.
   [['PUT', 'PATCH', 'DELETE'], /^\/api\/v1\/branches\/\d{1,18}$/],
-  [['GET'], /^\/nest\/health$/],
+  [['GET'], PROBES],
 ];
 
 /** Screens, signed in by session cookie. */
 const SCREENS: [methods: string[], path: RegExp][] = [
   [['GET', 'POST'], /^\/(login|register|logout|two-factor-challenge)$/],
+  // Trying a browser notification stays in Laravel, with the sending itself.
+  [['GET'], /^\/(account\/(settings|security)|pages\/user-profile\/[^/]+|user-profile\/push\/status)$/], [['PUT'], /^\/user-profile\/basic$/], [['PATCH'], /^\/user-profile\/notification-preferences$/], [['POST'], /^\/user-profile\/push\/(un)?subscribe$/],
+  [['PUT'], /^\/user\/password$/], [['GET', 'POST'], /^\/user\/(confirm-password|two-factor-recovery-codes)$/], [['GET'], /^\/user\/(confirmed-password-status|two-factor-(qr-code|secret-key))$/],
+  [['POST', 'DELETE'], /^\/user\/two-factor-authentication$/], [['POST'], /^\/(user\/confirmed-two-factor-authentication|user-invites)$/],
+  // The two dashboards of the checking programs, and starting them, stay in Laravel.
+  [['GET'], /^\/(observability(\/(api\/dashboard|errors(\/\d{1,18})?|alerts))?|ai-erp-brain\/alerts|unauthorized|errors\/(unified|offline))$/],
+  [['POST'], /^\/(observability\/(errors\/\d{1,18}\/resolve|alerts\/\d{1,18}\/acknowledge)|(ai-erp-brain|autonomous-system)\/alerts\/\d{1,18}\/resolve|autonomous-system\/(report-frontend-error|sync-client-logs))$/],
   [['GET', 'POST'], /^\/roles$/],
   [['GET'], /^\/roles\/(create|dashboard)$/],
   [['GET', 'PUT', 'DELETE'], /^\/roles\/\d{1,18}$/],
@@ -185,7 +195,7 @@ export function gateway(env: Env, tenancy: Tenancy, web: WebService) {
 
   return async (req: Request, res: Response, next: NextFunction) => {
     try {
-      const health = req.path === '/nest/health';
+      const health = PROBES.test(req.path);
       if (isMigrated(req.method, req.path) && (health || /^Bearer /i.test(req.get('authorization') ?? ''))) {
         const found = await tenancy.resolve(hostOf(req));
         if (found) {

@@ -177,13 +177,15 @@ export class WebService {
 
   /** To the page the visitor came from, but never to another site. */
   back(flash: Record<string, Plain> = {}, status = 302): Promise<void> {
+    return this.redirect(this.previous() ?? '/', flash, status);
+  }
+  previous() {
     const { req, session, origin } = web();
-    const from = [req.get('referer'), session.string('_previous.url')].find((url) => url && URL.canParse(url) && new URL(url).origin === origin);
-    return this.redirect(from ?? '/', flash, status);
+    return [req.get('referer'), session.string('_previous.url')].find((url) => url && URL.canParse(url) && new URL(url).origin === origin);
   }
 
-  backWithErrors(errors: Record<string, string[]>): Promise<void> {
-    web().session.flashErrors(errors);
+  backWithErrors(errors: Record<string, string[]>, bag?: string): Promise<void> {
+    web().session.flashErrors(errors, bag);
     return this.back();
   }
 
@@ -233,7 +235,7 @@ export class WebService {
     if (error instanceof AccountDisabled) return this.json({ message: 'تم تعطيل حسابك. يرجى التواصل مع المسؤول.', logout: true }, 403);
     if (error instanceof ValidationError) {
       const body = error.getResponse() as { errors: Record<string, string[]> };
-      return expectsJson ? this.json(body, 422) : this.backWithErrors(body.errors);
+      return expectsJson ? this.json(body, 422) : this.backWithErrors(body.errors, error.bag);
     }
     if (error instanceof PageExpired) {
       return expectsJson
