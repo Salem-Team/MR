@@ -62,12 +62,18 @@ export const distinct = (all: unknown[]): Check => (value, label) => (all.filter
 export const amount = (min = 0, max = 99_999_999.99): Check => (value, label) => (number(value) === null ? `${label} يجب أن يكون رقمًا.` : between(min, max)(value, label));
 export const positive: Check = (value, label) => ((number(value) ?? 0) > 0 ? null : `يجب أن تكون قيمة ${label} أكبر من 0.`);
 export const date: Check = (value, label) => (parseDay(value) ? null : `قيمة ${label} ليست تاريخًا صحيحًا.`);
+/** 08:30, and 08:30:15 where the form takes seconds. */
+export const clockTime = (seconds = false): Check => (value, label) => ((seconds ? /^([01]\d|2[0-3]):[0-5]\d(:[0-5]\d)?$/ : /^([01]\d|2[0-3]):[0-5]\d$/).test(text(value)) ? null : `صيغة ${label} غير صحيحة.`);
+/** Later in the day than another time of the form. One that was not sent limits nothing. */
+export const laterThan = (start: unknown): Check => (value, label) => (!text(start) || text(value).padEnd(8, ':00') > text(start).padEnd(8, ':00') ? null : `يجب أن يكون ${label} بعد التاريخ المرجعي.`);
+/** A checked time as its column keeps it. */
+export const timeOfDay = (value: unknown) => (text(value) ? new Date(`1970-01-01T${text(value).padEnd(8, ':00')}Z`) : null);
 export const dayBefore = (today: Date): Check => (value, label) => {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(text(value)) || !parseDay(value)) return `صيغة ${label} غير صحيحة.`;
   return parseDay(value)! < new Date(today.toISOString().slice(0, 10)) ? null : `يجب أن يكون ${label} قبل التاريخ المرجعي.`;
 };
 
-type Table = 'departments' | 'designations' | 'branches' | 'shifts' | 'payroll_schema' | 'work_sites' | 'cost_centers' | 'medical_insurance_plans' | 'roles' | 'permissions' | 'users' | 'clients' | 'crm_teams' | 'crm_options' | 'lead_pipelines' | 'price_quotes' | 'contracts' | 'warehouses' | 'suppliers' | 'projects' | 'bank_accounts' | 'inventory_items';
+type Table = 'departments' | 'designations' | 'branches' | 'shifts' | 'payroll_schema' | 'work_sites' | 'cost_centers' | 'medical_insurance_plans' | 'roles' | 'permissions' | 'users' | 'clients' | 'crm_teams' | 'crm_options' | 'lead_pipelines' | 'price_quotes' | 'contracts' | 'warehouses' | 'suppliers' | 'projects' | 'bank_accounts' | 'inventory_items' | 'attendances' | 'leave_types' | 'award_types';
 /** `where` limits the rows that may be chosen, usually to the caller's own company. */
 export const exists = (table: Table, where: object, column: 'id' | 'slug' = 'id'): Check => async (value, label) => {
   const message = `القيمة المختارة في ${label} غير موجودة.`;

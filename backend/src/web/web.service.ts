@@ -1,5 +1,6 @@
 import { createHash, createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
 import { HttpException, Inject, Injectable, Logger } from '@nestjs/common';
+import type { Plain } from '../laravel/php';
 import type { Request, Response } from 'express';
 import { Account, UsersService } from '../auth/users.service';
 import { context, RequestContext, runInContext, web } from '../common/context';
@@ -165,7 +166,7 @@ export class WebService {
     return this.finish(409, 'text/html; charset=utf-8', '');
   }
 
-  async redirect(path: string, flash: Record<string, string> = {}, status = 302): Promise<void> {
+  async redirect(path: string, flash: Record<string, Plain> = {}, status = 302): Promise<void> {
     const { req, res, session, inertia, origin } = web();
     for (const [name, text] of Object.entries(flash)) session.flash(name, text);
     if (inertia && this.outdated((await this.shell.current()).page.version)) return this.reload();
@@ -175,7 +176,7 @@ export class WebService {
   }
 
   /** To the page the visitor came from, but never to another site. */
-  back(flash: Record<string, string> = {}, status = 302): Promise<void> {
+  back(flash: Record<string, Plain> = {}, status = 302): Promise<void> {
     const { req, session, origin } = web();
     const from = [req.get('referer'), session.string('_previous.url')].find((url) => url && URL.canParse(url) && new URL(url).origin === origin);
     return this.redirect(from ?? '/', flash, status);

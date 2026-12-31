@@ -42,7 +42,9 @@ VERIFIED here means: the same requests gave the same answers from Laravel and Ne
 | Financial assistant (AI CFO) and its alerts | VERIFIED | Same test, with Laravel started on `test/parity/whole-months.php` (see below) |
 | Finance papers that stay for now: writing a price quote for those who make 3D offers, turning a quote into a contract, saving the edit of a petty expense, receipts, importing a bank statement, the assistant's Excel and PDF, confirming visit fees and stage amounts from the queue | NOT STARTED | Laravel still does this |
 | Finance: Excel and PDF in and out, templates, an entry made from a paper (`journal-entries/from-transaction`), accounts and analyses made from the bill of quantities | NOT STARTED | Laravel still does this |
-| The rest of HR, Work, Site, other modules | NOT STARTED | |
+| Attendance, corrections, live map, shifts, work sites | VERIFIED | `attendance.mjs`: 392 checks against Laravel, 0 differences |
+| The rest of HR | IN PROGRESS | |
+| Work, Site, other modules | NOT STARTED | |
 | Jobs, schedule, real time, exports | NOT STARTED | |
 | Swagger and `API_DOCUMENTATION.md` | NOT STARTED | `API_INVENTORY.md` lists the current routes |
 | Security review, load test, Docker, restore test | NOT STARTED | |

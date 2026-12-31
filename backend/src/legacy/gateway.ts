@@ -36,6 +36,13 @@ const SCREENS: [methods: string[], path: RegExp][] = [
   [['GET'], /^\/(branches|hr\/departments|hr\/employees)\/\d{1,18}\/edit$/],
   [['POST'], /^\/hr\/employees\/\d{1,18}\/(terminate|reactivate)$/],
   [['GET'], /^\/hr\/employees\/\d{1,18}\/statement$/],
+  // Sheets out, and the addresses no screen calls, stay in Laravel.
+  [['GET', 'POST'], /^\/hr\/(attendance|shifts|work-sites)$/],
+  [['GET'], /^\/hr\/(attendance|shifts)\/(create|\d{1,18}\/edit)$/],
+  [['GET', 'PUT', 'PATCH', 'DELETE'], /^\/hr\/(attendance|shifts)\/\d{1,18}$/],
+  [['PUT', 'PATCH', 'DELETE'], /^\/hr\/work-sites\/\d{1,18}$/],
+  [['GET'], /^\/hr\/attendance\/(live-map|live-map-data|correction-requests|correction-requests\/create)$/],
+  [['POST'], /^\/hr\/attendance\/(check-in|check-out|correction-request|correction-requests\/(bulk-approve|\d{1,18}\/(approve|reject)))$/],
   [['GET', 'POST'], /^\/system\/settings\/crm-options\/(lead_source|loss_reason|activity_type|meeting_type|priority|area|unit_type|unit_finishing)$/],
   [['POST'], /^\/system\/settings\/crm-options\/\w+\/restore-defaults$/],
   [['PUT', 'DELETE'], /^\/system\/settings\/crm-options\/\w+\/\d{1,18}$/],

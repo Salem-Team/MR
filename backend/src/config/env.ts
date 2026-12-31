@@ -70,6 +70,8 @@ function loadWeb() {
     },
     redisDatabases: { cache: database(process.env.REDIS_CACHE_CONNECTION || 'cache'), session: database(sessionConnection) },
     appHost: process.env.APP_URL ? new URL(process.env.APP_URL).hostname : null,
+    /** For the attendance map. The browser gets it, as map tokens are meant to be. */
+    mapboxToken: process.env.MAPBOX_ACCESS_TOKEN ?? '',
     lockout: {
       enabled: flag('LOGIN_LOCKOUT_ENABLED', true), maxAttempts: Math.max(1, number('LOGIN_LOCKOUT_MAX_ATTEMPTS', 5)),
       windowSeconds: Math.max(60, number('LOGIN_LOCKOUT_WINDOW_SECONDS', 900)),

@@ -1,6 +1,7 @@
 import 'reflect-metadata';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { covers, dayFigures, distance } from '../src/modules/hr/attendance.service';
 import { amount, dayBefore, filled, nullable, parseDay, required, string, wrongFields } from '../src/common/fields';
 import { float, round, short, truthy } from '../src/common/numbers';
 import { isScreen } from '../src/legacy/gateway';
@@ -55,4 +56,30 @@ test('form fields', async () => {
 test('which HR addresses are answered here', () => {
   for (const [method, path] of [['GET', '/branches'], ['PATCH', '/hr/departments/5'], ['POST', '/hr/employees/5/terminate'], ['GET', '/hr/employees/5/statement'], ['GET', '/hr/employees/create']] as const) assert.ok(isScreen(method, path), path);
   for (const [method, path] of [['GET', '/hr/employees/export'], ['POST', '/hr/employees/import'], ['GET', '/branches/export'], ['POST', '/hr/employees/5/documents'], ['GET', '/hr/employees/5/terminate']] as const) assert.ok(!isScreen(method, path), path);
+});
+
+const at = (text: string) => new Date(`1970-01-01T${text}Z`);
+const shift = (from: string, to: string, minutes: number) => ({ start_time: at(from), end_time: at(to), duration_minutes: minutes });
+
+test('attendance figures', () => {
+  const day = shift('08:30:00', '16:30:00', 480);
+  const figures = (from: string | null, to: string | null, on: Parameters<typeof dayFigures>[1] = day, grace = 0, worked?: number) => Object.values(dayFigures({ check_in: from ? at(from) : null, check_out: to ? at(to) : null }, on, grace, worked));
+  assert.deepEqual(figures('08:30:00', '16:30:00'), [480, 0, false, 0, false, 0]);
+  assert.deepEqual(figures('09:00:00', '18:30:59'), [570, 90, true, 30, false, 0]);
+  assert.deepEqual(figures('08:40:00', '15:00:00', day, 10), [380, 0, false, 0, true, 90]);
+  // Past the allowance the whole delay counts, not only what is over it.
+  assert.deepEqual(figures('08:41:00', null, day, 10), [0, 0, true, 11, false, 0]);
+  assert.deepEqual(figures('09:00:00', '18:00:00', null), [540, 0, false, 0, false, 0]);
+  assert.deepEqual(figures('08:00:00', '17:00:00', day, 0, 500), [500, 20, false, 0, false, 0]);
+  // A night shift ends the next day, so 23:30 is early.
+  assert.deepEqual(figures('20:00:00', '23:30:00', shift('20:00:00', '04:00:00', 480)), [210, 0, false, 0, true, 270]);
+});
+
+test('a place inside a work site', () => {
+  const site = { lat: 30.1, lng: 31.3, radius: 150 };
+  assert.ok(Math.abs(distance(site, 30.101, 31.3) - 111.19) < 0.1);
+  assert.equal(distance(site, 30.1, 31.3), 0);
+  assert.ok(covers(site, 30.101, 31.3, 0));
+  // 189 m away: a phone's stated accuracy adds 50 m at most.
+  assert.ok(!covers(site, 30.1017, 31.3, 30)); assert.ok(covers(site, 30.1017, 31.3, 900)); assert.ok(!covers(site, 30.102, 31.3, 900));
 });

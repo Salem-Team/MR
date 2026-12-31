@@ -45,6 +45,11 @@ import { EmployeeFormReader } from './modules/hr/employee-form';
 import { EmployeesController } from './modules/hr/employees.controller';
 import { EmployeesService } from './modules/hr/employees.service';
 import { PayrollService } from './modules/hr/payroll.service';
+import { AttendanceController } from './modules/hr/attendance.controller';
+import { AttendanceService } from './modules/hr/attendance.service';
+import { HrService } from './modules/hr/hr.service';
+import { ShiftsController } from './modules/hr/shifts.controller';
+import { WorkSites, WorkSitesController } from './modules/hr/work-sites.controller';
 import { StatementController } from './modules/hr/statement.controller';
 import { FinanceScope } from './modules/finance/finance-scope';
 import { FinanceLists } from './modules/finance/lists';
@@ -107,7 +112,7 @@ import { ShellService } from './web/shell';
 import { WebService } from './web/web.service';
 
 @Module({
-  controllers: [HealthController, SignInController, RolesController, PermissionsController, UserAccessController, BranchesController, BranchScreensController, DepartmentsController, EmployeesController, StatementController,
+  controllers: [HealthController, SignInController, RolesController, PermissionsController, UserAccessController, BranchesController, BranchScreensController, DepartmentsController, EmployeesController, StatementController, AttendanceController, ShiftsController, WorkSitesController,
     CrmOptionsController, CrmTeamsController, LeadStatusesController, CrmFormsController, DealsController, CrmDashboardController, WorkflowStagesController, ClientActionsController, ClientsController, ClientBoqController,
     InventoryReportsController, ItemsController, MovementsController, DamageController, WarehousesController, CountsController, ReturnsController, SupplyController,
     FinanceReportsController, AccountsController, EntriesController, PeriodsController, CostCentersController, BudgetsController, InvoicesController, PaymentsController, ExpensesController, BankAccountsController, TreasuryController, BankInstrumentsController, ChequesController, ClaimsController, LiabilitiesController, SuppliersController, VouchersController,
@@ -115,7 +120,7 @@ import { WebService } from './web/web.service';
   ],
   providers: [
     { provide: ENV, useFactory: loadEnv },
-    Databases, TenantPrisma, Tenancy, RateLimiter, Stores, UsersService, ActivityService, ShellService, SharedProps, WebService, SignInService, RolesService, BranchesService, NotificationsService, EmployeesService, EmployeeFormReader, PayrollService,
+    Databases, TenantPrisma, Tenancy, RateLimiter, Stores, UsersService, ActivityService, ShellService, SharedProps, WebService, SignInService, RolesService, BranchesService, NotificationsService, EmployeesService, EmployeeFormReader, PayrollService, HrService, AttendanceService, WorkSites,
     StagesService, ClientScope, ClientRecords, JourneyService, StageEditor, JourneyView, ClientLists, ClientFile, ClientFormReader, PortalAccounts, InspectionCard, ClientForms, DocumentRules, LeadStatusesService,
     ChartService, LedgerService, StockPostings, StockService, Lookups, FinanceScope, FinanceLists, YearClose, PaperPostings, PapersService, BankPapers, ClaimsService, SupplierPapers, VoucherService, ClientFilesService, PettyCashService,
     { provide: APP_GUARD, useClass: AuthGuard },
