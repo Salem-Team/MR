@@ -89,11 +89,10 @@ export class TreasuryController {
     const { from, to, account } = await this.filters();
     const branch = await this.scope.current();
     const holders = await this.holders(branch);
-    const linked = await this.ledger.linked(context().db, currentUser().tenantId, null, this.scope.limit('bank_accounts', this.scope.locked(), 'b'));
     return this.web.page('Finance/Treasury/Index', {
       accounts: await this.balances(holders, from, to), movements: await this.movements(holders, from, to, account), transfers: await this.transfers(branch, from, to),
-      moneyAccounts: linked.map((bank) => ({ value: bank.id, kind: bank.kind, title: bank.kind === 'cash' ? `خزينة: ${bank.account_name}` : `${bank.account_name} - ${bank.bank_name}`.replace(/^[ -]+|[ -]+$/g, '') })),
-      projects: (await this.lists.projects()).map(({ id, name }) => ({ id, name })), costCenters: await this.lists.costCenters(), filters: { from, to, account },
+      moneyAccounts: await this.lists.moneyChoices(),
+      projects: await this.lists.projectNames(), costCenters: await this.lists.costCenters(), filters: { from, to, account },
     });
   }
 

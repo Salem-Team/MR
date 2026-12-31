@@ -20,7 +20,7 @@ export class StockPostings {
   constructor(private readonly ledger: LedgerService) {}
 
   private inventory = (work: Work, tenantId: bigint | null) => this.ledger.needAccount(work.tx, tenantId, 'assets', '1400', 'المخزون');
-  private payable = (work: Work, tenantId: bigint | null) => this.ledger.needAccount(work.tx, tenantId, 'liabilities', '2100', 'الموردين / الذمم الدائنة');
+  payable = (work: Work, tenantId: bigint | null) => this.ledger.needAccount(work.tx, tenantId, 'liabilities', '2100', 'الموردين / الذمم الدائنة');
 
   /** Stock went out and nothing was charged, because the item has no price. */
   private warnNoCost({ name }: Item) {

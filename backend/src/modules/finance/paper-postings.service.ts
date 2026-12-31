@@ -173,7 +173,7 @@ export class PaperPostings {
   // Cash transfers
 
   /** An empty side is the main cash. */
-  private async moneyAccount(tx: Tx, tenantId: bigint | null, id: bigint | null): Promise<bigint> {
+  async moneyAccount(tx: Tx, tenantId: bigint | null, id: bigint | null): Promise<bigint> {
     if (id === null) return this.ledger.payFrom(tx, tenantId, 'cash', null, {});
     const found = (await this.ledger.linked(tx, tenantId, null)).find((row) => row.id === id);
     if (!found) throw new Rejected('الحساب البنكي أو الخزينة غير نشط أو غير مربوط بدليل الحسابات');

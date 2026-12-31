@@ -1,7 +1,9 @@
 import { Prisma } from '@prisma/client';
 import { isEmail } from 'class-validator';
-import { currentUser } from '../../common/context';
-import { amount, Check, every, integer, nullable, parseDay, positive, Rule, required, say, string, text } from '../../common/fields';
+import { currentUser, web } from '../../common/context';
+import { ValidationError } from '../../common/errors';
+import { amount, Check, every, inPlainWords, integer, nullable, parseDay, positive, Rule, required, say, string, text, wrongFields } from '../../common/fields';
+import { clean, labelOf } from '../../common/validation';
 import { Denied } from '../../web/web-errors';
 import { idOf } from '../clients/checks';
 import type { FinanceScope } from './finance-scope';
@@ -19,6 +21,15 @@ export const email: Check = (value, label) => (isEmail(value, { require_tld: fal
 export const upTo = (max: number) => nullable(every(string(max)));
 /** Not before another day of the form. One that was not sent limits nothing. */
 export const notBefore = (start: unknown, message: string): Check => (value) => ((parseDay(value)?.getTime() ?? 0) >= (parseDay(start)?.getTime() ?? 0) ? null : message);
+/** The same in Laravel's own words. */
+export const fromOn = (body: Record<string, unknown>, field: string, start: string) => notBefore(body[start], `يجب أن يكون ${labelOf(field)} بعد أو يساوي ${labelOf(start)}.`);
+/** How many monthly instalments. */
+export const instalments = every(integer, (value, label) => (!/^-?\d{1,18}$/.test(text(value)) || (Number(text(value)) >= 1 && Number(text(value)) <= 120) ? null : `يجب أن تكون قيمة ${label} بين 1 و 120.`));
+/** Checks what the address filters by. A wrong filter sends the visitor back. */
+export async function askedFilters(rules: Record<string, Rule>) {
+  const errors = await wrongFields(clean(web().req.query) as Record<string, unknown>, rules);
+  if (Object.keys(errors).length) throw new ValidationError(inPlainWords(errors));
+}
 const numeric = amount(-Infinity, Infinity);
 export const paid = required(every(say('المبلغ يجب أن يكون رقماً', numeric), say('المبلغ يجب أن يكون أكبر من صفر', positive), (value, label) => (numeric(value, label) ? null : amount(-Infinity, LARGEST)(value, label))));
 /** Pounds need no rate, and one that is sent with them is left out. */

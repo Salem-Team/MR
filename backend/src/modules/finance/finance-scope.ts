@@ -33,7 +33,7 @@ export const inList = (column: Sql, ids: (bigint | number | string)[]) => (ids.l
 const EVERY_BRANCH = new Set(['chart_of_accounts', 'account_analyses', 'fiscal_periods', 'budgets']);
 /** What a form may choose that belongs to a branch. */
 const CHOICES: Record<string, string> = {
-  project_id: 'projects', client_id: 'clients', cost_center_id: 'cost_centers', bank_account_id: 'bank_accounts', from_bank_account_id: 'bank_accounts', to_bank_account_id: 'bank_accounts', invoice_id: 'invoices', contract_id: 'contracts', custody_id: 'custodies',
+  project_id: 'projects', client_id: 'clients', cost_center_id: 'cost_centers', bank_account_id: 'bank_accounts', from_bank_account_id: 'bank_accounts', to_bank_account_id: 'bank_accounts', invoice_id: 'invoices', contract_id: 'contracts', custody_id: 'custodies', supply_order_id: 'supply_orders',
 };
 /** Where the branch of a row is found when it names none itself. */
 const OWNERS: [column: string, table: string][] = [['cost_center_id', 'cost_centers'], ['project_id', 'projects'], ['client_id', 'clients'], ['custody_id', 'custodies'], ['employee_id', 'users'], ['user_id', 'users'], ['created_by', 'users']];
@@ -126,7 +126,7 @@ export class FinanceScope {
   }
   private async isForeign(key: string, id: bigint, branch: bigint): Promise<boolean> {
     if (key === 'branch_id') return id !== branch;
-    if (key === 'account_id') return ![null, branch].includes((await this.moneyBranches()).get(id) ?? (await this.one<{ branch_id: bigint | null }>('chart_of_accounts', id))?.branch_id ?? null);
+    if (['account_id', 'offset_account_id'].includes(key)) return ![null, branch].includes((await this.moneyBranches()).get(id) ?? (await this.one<{ branch_id: bigint | null }>('chart_of_accounts', id))?.branch_id ?? null);
     const table = CHOICES[key];
     if (!table) return false;
     const columns = COLUMNS.get(table)!;

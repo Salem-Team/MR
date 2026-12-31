@@ -3,6 +3,7 @@ import { context, currentUser } from '../../common/context';
 import { dayText } from '../../common/dates';
 import { float, round, sum } from '../../common/numbers';
 import { all, Sql } from '../clients/client-scope';
+import type { Tx } from '../clients/records.service';
 import type { ClientScope } from '../clients/client-scope';
 import { metaOf } from '../clients/stages';
 import { Books, NOT_CLOSING, ORIGINAL, Period, spanOf } from './books';
@@ -58,25 +59,28 @@ export class MoneyReports {
     return { total: round(sum(open.map((row) => row.remaining))), overdue: round(sum(late.map((row) => row.remaining))), overdue_count: late.length };
   }
 
-  /** What suppliers are owed: each payment settles the oldest entries, and what is left is aged from its due date. */
-  async payable(day: Day) {
-    const { db } = context();
-    const totals: Record<string, number> = { current: 0, '31_60': 0, '61_90': 0, over_90: 0 };
+  /** Posted lines of what suppliers are owed, in order, without those that were reversed. */
+  async payableLines(day: Day, db: Tx = context().db) {
     const accounts = (await this.books.allAccounts()).filter((one) => one.account_type === 'liabilities' && one.account_code.startsWith('2100')).sort((a, b) => (a.account_code < b.account_code ? -1 : 1));
     const account = accounts.find((one) => one.tenant_id !== null) ?? accounts[0];
-    const found = account ? await db.$queryRaw<{ supplier_id: bigint | null; debit_amount: Money; credit_amount: Money; journal_entry_id: bigint; entry_number: string; entry_date: Date; reference_type: string | null; reference_id: bigint | null }[]>`
-      select l.supplier_id, l.debit_amount, l.credit_amount, l.journal_entry_id, e.entry_number, e.entry_date, e.reference_type, e.reference_id from journal_entries e join journal_entry_lines l on l.journal_entry_id = e.id
+    const found = account ? await db.$queryRaw<{ supplier_id: bigint | null; description: string | null; debit_amount: Money; credit_amount: Money; journal_entry_id: bigint; entry_number: string; entry_date: Date; reference_type: string | null; reference_id: bigint | null }[]>`
+      select l.supplier_id, l.description, l.debit_amount, l.credit_amount, l.journal_entry_id, e.entry_number, e.entry_date, e.reference_type, e.reference_id from journal_entries e join journal_entry_lines l on l.journal_entry_id = e.id
       where ${this.rows('journal_entries', 'e')} and l.account_id = ${account.id} and e.status = 'posted' and e.entry_date <= ${day}::date and ${this.branch === null ? sql`true` : sql`l.branch_id = ${this.branch}`} order by e.entry_date, l.id` : [];
     // An entry and its reversal leave together, or the reversal would settle the oldest debt instead of its own.
     const entries = new Set(found.map((line) => line.journal_entry_id));
     const cancelled = new Set(found.filter((line) => line.reference_type === 'journal_entry_reversal' && entries.has(line.reference_id!)).flatMap((line) => [line.journal_entry_id, line.reference_id!]));
+    return found.filter((line) => !cancelled.has(line.journal_entry_id));
+  }
+  /** What suppliers are owed: each payment settles the oldest entries, and what is left is aged from its due date. */
+  async payable(day: Day, db: Tx = context().db) {
+    const totals: Record<string, number> = { current: 0, '31_60': 0, '61_90': 0, over_90: 0 };
     const names = new Map((await db.$queryRaw<{ id: bigint; name: string }[]>`select s.id, s.name from suppliers s where ${this.rows('suppliers', 's', true)}`).map((row) => [row.id, row.name]));
     const due = new Map((await db.$queryRaw<{ key: string; due_date: Date | null }[]>`
       select 'supplier_invoice:' || s.id as key, s.due_date from supplier_invoices s where ${this.rows('supplier_invoices', 's')}
       union all select ${'App\\Models\\SupplyOrder:'} || s.supply_order_id, s.due_date from supplier_invoices s where ${this.rows('supplier_invoices', 's')} and s.supply_order_id is not null
       union all select 'progress_claim:' || c.id, c.due_date from progress_claims c where ${this.rows('progress_claims', 'c')} and c.direction = 'subcontractor' and c.due_date is not null`).map((row) => [row.key, row.due_date]));
     const invoices = [];
-    for (const [supplier, lines] of groupBy(found.filter((line) => !cancelled.has(line.journal_entry_id)), (line) => line.supplier_id ?? 0n)) {
+    for (const [supplier, lines] of groupBy(await this.payableLines(day, db), (line) => line.supplier_id ?? 0n)) {
       let paid = sum(lines.map((line) => line.debit_amount));
       for (const line of lines) {
         const total = Number(line.credit_amount);

@@ -195,7 +195,7 @@ test('both wrote the same rows', () => {
     // Laravel leaves the company of a new item empty.
     items: plain('inventory_items', ',deleted_at,tenant_id'), gone: 'select id from inventory_items where deleted_at is not null union all select -id from warehouses where deleted_at is not null union all select 100000 + id from suppliers where deleted_at is not null',
     movements: plain('stock_movements', ',movement_date'), warehouses: plain('warehouses', ',deleted_at'), suppliers: plain('suppliers', ',deleted_at'), orders: plain('supply_orders'), materials: plain('client_materials'), returns: plain('client_material_returns'),
-    damage: plain('damage_records', ',approved_at'), counts: plain('stock_counts', ',approved_at'), lines: plain('stock_count_lines'), payments: plain('supplier_payments'), cheques: plain('cheques'), assets: plain('assets'),
+    damage: plain('damage_records', ',approved_at'), counts: plain('stock_counts', ',approved_at'), lines: plain('stock_count_lines'), payments: plain('supplier_payments'), vouchers: plain('vouchers', ',id'), cheques: plain('cheques'), assets: plain('assets'),
     periods: plain('fiscal_periods'), entries: plain('journal_entries', ',posted_at,approved_at'), entryLines: plain('journal_entry_lines'), accounts: plain('chart_of_accounts'), balances: plain('account_balances', ',id'), banks: plain('bank_accounts'),
     activities: "select client_id,user_id,action,subject_type,subject_id,description,old_value,new_value,tenant_id,count(*) from client_activities group by 1,2,3,4,5,6,7,8,9",
     notifications: "select notifiable_id,regexp_replace(data::text,'127.0.0.1:[0-9]+','P','g')::jsonb,read_at is null,count(*) from notifications group by 1,2,3",

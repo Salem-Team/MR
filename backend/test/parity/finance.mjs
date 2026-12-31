@@ -40,6 +40,7 @@ const tidy = (body) => {
   // Laravel shows the chart of every company in the database. NestJS keeps to the user's own.
   if (/ChartOfAccounts/.test(body?.component)) body.props.accounts = body.props.accounts?.filter((row) => ![322, 324].includes(row.id));
   if (/BankAccounts|ChartOfAccounts/.test(body?.component)) body.props.accounts = body.props.accounts?.filter((row) => ![322, 324].includes(row.id) && row.account_name !== 'Other');
+  for (const column of body?.props?.board ?? []) column.cheques.sort((a, b) => a.id - b.id); // Laravel leaves cheques due on one day in any order.
   if (body?.component === 'Finance/Treasury/Index') body.props.accounts.sort((a, b) => a.account_id - b.account_id);
   for (const list of [body?.props?.modules, body?.props?.actions]) if (Array.isArray(list)) for (const row of list) row.amounts?.sort((a, b) => (a.currency < b.currency ? -1 : 1));
 };
@@ -54,7 +55,7 @@ const views = async (t, who, paths) => { for (const one of who) for (const path 
 const only = process.env.ONLY?.split(',');
 const part = (name, work) => (!only || only.includes(name)) && test(name, work);
 /** Papers of the other branch. */
-const REFUSED = /^finbranch \/finance\/(cost-centers\/302|budgets\/302|journal-entries\/(1011|1055|331)|invoices\/303|payments\/303|expenses\/303|bank-accounts\/30[12]|treasury\/transfers\/303)|^manager \/finance\/payments$/;
+const REFUSED = /^finbranch \/finance\/(cost-centers\/302|budgets\/302|journal-entries\/(1011|1055|331)|invoices\/303|payments\/303|expenses\/303|bank-accounts\/30[12]|bank-instruments\/301|treasury\/transfers\/303)|^manager \/finance\/(payments$|bank-instruments\/301)/;
 const STAFF = ['super', 'finboss', 'finview', 'finblind', 'finbranch', 'finother', 'manager', 'accounts', 'worker'];
 const today = new Date();
 const day = (back) => new Date(today.getTime() - back * 86_400_000).toISOString().slice(0, 10);
@@ -108,7 +109,8 @@ part('overview', async (t) => {
   await view(t, 'finboss', '/finance', 'html');
 });
 
-const PAPERS = ['invoices', 'payments', 'expenses', 'bank_accounts', 'cash_transfers', 'chart_of_accounts', 'dashboard_event_feed', 'client_activities'];
+const PAPERS = ['invoices', 'payments', 'expenses', 'bank_accounts', 'cash_transfers', 'chart_of_accounts', 'dashboard_event_feed', 'client_activities',
+  'vouchers', 'suppliers', 'supplier_invoices', 'supplier_payments', 'liabilities', 'liability_payments', 'cheques', 'bank_instruments', 'bank_instrument_movements', 'progress_claims'];
 /** One change on both, then the page that shows what came of it. */
 const step = async (t, who, method, path, body, look, referer = look) => {
   await t.test(`${method} ${path} ${JSON.stringify(body)?.slice(0, 140) ?? ''} as ${who}`, async () => {
@@ -116,7 +118,7 @@ const step = async (t, who, method, path, body, look, referer = look) => {
     // Both sort by the second a row was made, so rows of one second come in any order.
     if (body && answer.status < 400) await new Promise((done) => setTimeout(done, 1000 - (Date.now() % 1000)));
     // Laravel writes some rows before it refuses them, which uses up their numbers.
-    const papers = /^\/finance\/(invoices|payments|expenses|bank-accounts|treasury)/.test(path) ? PAPERS : [];
+    const papers = /^\/finance\/(invoices|payments|expenses|bank-|treasury|vouchers|suppliers|supplier-|liabilities|cheques|facilities|guarantees|letters|client-claims|subcontractor-claims|progress-claims)/.test(path) ? PAPERS : [];
     if (path.startsWith('/finance/journal-entries') || papers.length) both(['journal_entries', 'journal_entry_lines', ...papers].map((table) => `select setval('${table}_id_seq', (select max(id) from ${table}))`).join(';'));
     const seen = await same(people[who], 'GET', look, { tidy, allow: (found) => allow(found).filter((line) => (!REFUSED.test(`${who} ${look}`) || !refused(line)) && !known(who, look)(line) && !known(who, path)(line)
       // Laravel keeps the counts above the invoices for two minutes. NestJS counts them each time.
@@ -201,7 +203,7 @@ part('periods', async (t) => {
   for (const body of [row, { ...row, start_date: '2024-02-01', end_date: '2024-02-29' }, row]) await add(body);
   await add({ fiscal_year: 2025, create_all_periods: true }); await add({ fiscal_year: 2025, create_all_periods: '1' });
   const id = idOf('fiscal_periods', 'fiscal_year=2024');
-  const put = (key, body, who = 'finboss') => step(t, who, 'PUT', `${at}/${key}`, body, `${at}/${key}`, `${at}/${key}/edit`);
+  const put = (key, body, who = 'finboss') => step(t, who, 'PUT', `${at}/${key}`, body, bare ? at : `${at}/${key}`, bare ? at : `${at}/${key}/edit`);
   for (const [key, body] of [[id, {}], [id, { ...row, period_name: 'اسم آخر', notes: 'ملاحظة' }], [id, { ...row, end_date: '2025-06-01' }], [12, { ...row, period_name: 'ديسمبر', start_date: '2026-12-01', end_date: '2026-12-15' }], [1, row], [9999, row]]) await put(key, body);
   await put(id, row, 'finview');
   const act = (key, what, body = {}, who = 'finboss') => step(t, who, 'POST', `${at}/${key}/${what}`, body, `${at}/${key}`, at);
@@ -229,7 +231,7 @@ part('entries', async (t) => {
   await add(row, 'finview'); await add({ ...row, branch_id: 2 }, 'finbranch'); await add({ ...row, branch_id: 1 }, 'finbranch'); await add(swap(0, { cost_center_id: 302 }), 'finbranch'); await add({ ...row, branch_id: 1 }, 'finblind');
   const [id] = [last('journal_entries')]; const taxed = idOf('journal_entries', "description='قيد يدوي' and total_debit=114");
   await views(t, ['finboss'], [`${at}/${id}`, `${at}/${id}/edit`, `${at}/${taxed}`, `${at}/${taxed}/edit`]);
-  const put = (key, body, who = 'finboss') => step(t, who, 'PUT', `${at}/${key}`, body, `${at}/${key}`, `${at}/${key}/edit`);
+  const put = (key, body, who = 'finboss') => step(t, who, 'PUT', `${at}/${key}`, body, bare ? at : `${at}/${key}`, bare ? at : `${at}/${key}/edit`);
   const act = (key, what, body = {}, who = 'finboss') => step(t, who, 'POST', `${at}/${key}/${what}`, body, `${at}/${key}`);
   await act(id, 'approve'); await act(id, 'approve'); await act(id, 'approve', {}, 'finview');
   for (const body of [{}, { ...row, branch_id: 1, description: 'معدل' }, { ...swap(0, { debit_amount: 50, analysis_id: null }), lines: [{ ...lines[0], debit_amount: 50, analysis_id: null }, { ...lines[1], credit_amount: 50 }] }, { ...row, entry_date: '2026-05-05' }]) await put(id, body);
@@ -243,8 +245,9 @@ part('entries', async (t) => {
 });
 
 /** A form screen for papers: what each kind of user sees, and helpers that send one change and look at the paper after it. */
-const papers = (t, at) => ({
-  add: (body, who = 'finboss', look = at) => step(t, who, 'POST', at, body, look, `${at}/create`), put: (key, body, who = 'finboss') => step(t, who, 'PUT', `${at}/${key}`, body, `${at}/${key}`, `${at}/${key}/edit`), drop: (key, who = 'finboss') => step(t, who, 'DELETE', `${at}/${key}`, undefined, at),
+/** `bare`: the paper has no page of its own. */
+const papers = (t, at, bare = false) => ({
+  add: (body, who = 'finboss', look = at) => step(t, who, 'POST', at, body, look, `${at}/create`), put: (key, body, who = 'finboss') => step(t, who, 'PUT', `${at}/${key}`, body, bare ? at : `${at}/${key}`, bare ? at : `${at}/${key}/edit`), drop: (key, who = 'finboss') => step(t, who, 'DELETE', `${at}/${key}`, undefined, at),
 });
 const x = (n) => 'x'.repeat(n);
 part('invoices', async (t) => {
@@ -344,10 +347,114 @@ part('treasury', async (t) => {
   await views(t, ['finboss'], [at, `${cash}?from=${day(90)}&to=${day(0)}`, `${r}/trial-balance`, '/finance/chart-of-accounts']);
 });
 
-test('both wrote the same rows', { skip: only && !only.some((name) => ['centers', 'budgets', 'periods', 'entries', 'accounts', 'invoices', 'payments', 'expenses', 'treasury'].includes(name)) }, () => {
+part('vouchers', async (t) => {
+  const at = '/finance/vouchers';
+  await views(t, [...SEES, 'finother'], [at]); await views(t, ['finboss'], ['type=receipt', 'type=payment&page=2', 'type=x', 'search=RV-1', 'search=pv-00003', 'search=2', 'search=%D8%B9%D9%87%D8%AF%D8%A9', 'search=%D9%81%D9%86%D9%8A', 'search=CH-1', 'search=zzz', 'search=%25'].map((q) => `${at}?${q}`));
+  const put = (key, body, who = 'finboss') => step(t, who, 'PUT', `${at}/${key}`, body, at);
+  await put(1, { book_number: '٤٥/أ' }); await put(1, { book_number: x(51) }); await put(1, { book_number: '' }); await put(3, { book_number: 77 }); await put(3, {}); await put(9999, { book_number: 'x' }); await put(1, { book_number: 'x' }, 'finview'); await put(1, { book_number: 'فرع' }, 'finbranch'); await put(2, { book_number: 'ع' }, 'finother');
+});
+part('suppliers', async (t) => {
+  const at = '/finance/suppliers'; const bills = '/finance/supplier-invoices'; const paid = '/finance/supplier-payments';
+  await views(t, [...SEES, 'finother'], [at, `${at}/202`, bills, paid, `${paid}/create`]);
+  await views(t, ['finboss'], [`${at}?kind=subcontractor`, `${at}?kind=x`, ...[201, 203, 204, 205, 206, 230, 9999].map((id) => `${at}/${id}`), `${at}/202?from=${day(60)}&to=${day(10)}`, `${at}/202?from=${day(1)}&to=${day(9)}`, `${at}/202?from=x`, `${bills}?supplier_id=202&per_page=1`, `${bills}?supplier_id=x`, `${paid}?supplier_id=201`, `${paid}?page=2`, `${paid}/create?supplier_id=202`]);
+  const row = { name: 'مورد من الحسابات', phone: '011', email: 'a@x.test', address: 'ع', notes: 'ن', status: 'active', kind: 'subcontractor', tax_number: '12', commercial_register: '34' };
+  const put = (path, body, who = 'finboss', look = path) => step(t, who, 'PUT', path, body, look); const add = (path, body, who = 'finboss', look = path) => step(t, who, 'POST', path, body, look);
+  for (const body of [{}, { ...row, name: x(256), email: 'x', status: 'x', kind: 'x', tax_number: x(51) }, row]) await add(at, body); await add(at, row, 'finview'); await add(at, row, 'finblind');
+  // No company was given `finance.suppliers.edit`, so only a super admin may.
+  await put(`${at}/201`, {}, 'super'); await put(`${at}/201`, { ...row, name: 'مورد أسمنت ٢', kind: 'supplier' }, 'super'); await put(`${at}/206`, row, 'super'); await put(`${at}/201`, row); await put(`${at}/201`, row, 'finview');
+  const bill = { supplier_id: 202, invoice_number: 'B-1', invoice_date: day(4), due_date: day(-9), supply_order_id: null, project_id: 201, account_id: 302, cost_center_id: null, subtotal: '1200.505', tax_amount: 168, notes: 'ن' };
+  for (const body of [{}, { ...bill, supplier_id: 206, invoice_number: x(101), invoice_date: 'x', due_date: 'x', supply_order_id: 206, project_id: 303, account_id: 103, cost_center_id: 103, subtotal: 0, tax_amount: -1, notes: x(1001) }, { ...bill, due_date: day(9) }, bill, bill, { ...bill, invoice_number: 'B-2', project_id: null, cost_center_id: 302, tax_amount: 0 }, { ...bill, invoice_number: 'B-3', supply_order_id: 330, project_id: null, subtotal: 650, tax_amount: 0 },
+    { ...bill, invoice_number: 'B-4', supply_order_id: 330 }, { ...bill, invoice_number: 'B-5', supply_order_id: 202 }, { ...bill, supplier_id: 201, invoice_number: 'B-5', supply_order_id: 202 }, { ...bill, invoice_number: 'OLD', invoice_date: '2026-05-01' }]) await add(bills, body);
+  await add(bills, { ...bill, invoice_number: 'B-6' }, 'finview'); await add(bills, { ...bill, invoice_number: 'B-7', project_id: 202 }, 'finbranch'); await add(bills, { ...bill, invoice_number: 'B-8' }, 'finbranch');
+  const [one, two, three] = ['B-1', 'B-2', 'B-3'].map((name) => idOf('supplier_invoices', `invoice_number='${name}'`));
+  await put(`${bills}/${one}`, { ...bill, subtotal: 900 }, 'finboss', bills); await put(`${bills}/${one}`, { ...bill, subtotal: 900 }, 'finboss', bills); await put(`${bills}/${two}`, { ...bill }, 'finboss', bills); await put(`${bills}/${three}`, { ...bill, invoice_number: 'B-3', supply_order_id: 330, project_id: null, subtotal: 550, tax_amount: 0 }, 'finboss', bills); await put(`${bills}/301`, bill, 'finview', bills); await put(`${bills}/9999`, bill, 'finboss', bills);
+  const pay = { amount: 100, payment_date: day(0), payment_method: 'cash', bank_account_id: 201, notes: 'ن', is_advance: false, project_id: null, cost_center_id: null };
+  for (const [key, body] of [[202, {}], [202, { ...pay, amount: 0, payment_date: 'x', payment_method: 'credit_card', bank_account_id: 203, notes: x(1001), project_id: 303, cost_center_id: 103 }], [202, pay], [202, { ...pay, amount: 1e9 }], [202, { ...pay, amount: 1e6, is_advance: true, project_id: 201 }], [202, { ...pay, amount: 20.25, payment_method: 'bank_transfer', bank_account_id: 202, cost_center_id: 302 }], [202, { ...pay, amount: 5, payment_method: 'cheque', bank_account_id: null }], [206, pay], [202, { ...pay, payment_date: '2026-05-01' }]]) await add(`${paid}/${key}`, body, 'finboss', paid);
+  await add(`${paid}/202`, pay, 'finview', paid); await add(`${paid}/202`, { ...pay, amount: 7 }, 'finbranch', paid);
+  const drop = (path, look, who = 'finboss') => step(t, who, 'DELETE', path, undefined, look); const made = idOf('supplier_payments', 'supplier_id=202 and amount=20.25');
+  await drop(`${paid}/201/${made}`, paid); await drop(`${paid}/202/${made}`, paid, 'finview'); await drop(`${paid}/202/${made}`, paid); await drop(`${paid}/202/${made}`, paid); await drop(`${paid}/202/202`, paid);
+  await drop(`${bills}/${two}`, bills, 'finview'); await drop(`${bills}/${two}`, bills); await drop(`${bills}/${three}`, bills); await drop(`${bills}/301`, bills); await drop(`${bills}/${two}`, bills);
+  await views(t, ['finboss'], [at, `${at}/202`, '/finance/vouchers', `${r}/accounts-payable`, `${r}/trial-balance`]);
+});
+part('liabilities', async (t) => {
+  const at = '/finance/liabilities'; const { add, put, drop } = papers(t, at, true);
+  await views(t, [...SEES, 'finother'], [at]); await views(t, ['finboss'], ['type=rent', 'type=x', 'party=%D8%A8%D9%86%D9%83', 'status=open', 'status=overdue', 'status=paid', 'status=upcoming', 'status=x', `from=${day(20)}&to=${day(0)}`, 'from=x'].map((q) => `${at}?${q}`));
+  const row = { type: 'rent', party: 'مالك', description: 'إيجار', amount: '300.255', account_id: 306, offset_account_id: 313, already_booked: false, issue_date: day(3), due_date: '2027-01-31', project_id: null, cost_center_id: 302, notes: 'ن', installments: null };
+  for (const body of [{}, { ...row, type: 'x', party: x(256), description: x(201), amount: 0, account_id: 105, offset_account_id: 105, issue_date: 'x', due_date: 'x', project_id: 303, cost_center_id: 103, notes: x(1001) }, { ...row, installments: 121 }, { ...row, installments: 'x' }, { ...row, installments: 0 }, { ...row, due_date: day(9) }, { ...row, project_id: 201 }, { ...row, offset_account_id: null }, { ...row, offset_account_id: 306 }, row,
+    { ...row, description: 'أقساط', installments: 3, cost_center_id: null, project_id: 201 }, { ...row, description: 'سابق', offset_account_id: null, already_booked: true }, { ...row, description: 'مصروف', account_id: 313, offset_account_id: null }, { ...row, description: 'قديم', issue_date: '2026-05-01' }]) await add(body);
+  await add(row, 'finview'); await add(row, 'finblind'); await add({ ...row, description: 'فرع' }, 'finbranch');
+  const [id, third, booked] = ['إيجار', 'أقساط - قسط 3 من 3', 'سابق'].map((name) => idOf('liabilities', `description='${name}' and tenant_id=1 and id>304 and created_by=230`));
+  await put(id, { ...row, amount: 400 }); await put(id, { ...row, amount: 400, notes: 'ت' }); await put(id, { ...row, amount: 400, notes: 'ت' }); await put(302, { ...row, amount: 100 }); await put(302, { ...row, amount: 600, already_booked: true, offset_account_id: null }); await put(id, row, 'finview'); await put(9999, row); await put(304, row);
+  const pay = (key, body, who = 'finboss') => step(t, who, 'POST', `${at}/${key}/pay`, body, at); const sum = { amount: 50, payment_date: day(0), payment_method: 'bank_transfer', bank_account_id: 202 };
+  for (const [key, body] of [[id, {}], [id, { amount: 0, payment_date: 'x', payment_method: 'x', bank_account_id: 201 }], [id, sum], [id, { ...sum, amount: 9999 }], [id, { ...sum, payment_method: 'cash', bank_account_id: null, amount: 10.5 }], [id, { ...sum, payment_method: 'cash', bank_account_id: 201, amount: 5 }], [third, { ...sum, amount: 300.26 }], [booked, sum], [303, sum], [9999, sum], [id, { ...sum, payment_date: '2026-05-01' }]]) await pay(key, body);
+  await pay(id, sum, 'finview'); await pay(id, { ...sum, amount: 1 }, 'finbranch');
+  const undo = (key, who = 'finboss') => step(t, who, 'DELETE', `${at}/payments/${key}`, undefined, at); const paid = idOf('liability_payments', `liability_id=${id} and amount=10.5`);
+  await drop(id); await undo(paid, 'finview'); await undo(paid); await undo(paid); await undo(301); await drop(303, 'finview'); await drop(303); await drop(301); await drop(third); await drop(9999);
+  await views(t, ['finboss'], [at, '/finance/vouchers', `${r}/trial-balance`]);
+});
+part('cheques', async (t) => {
+  const at = '/finance/cheques'; const { add, put, drop } = papers(t, at, true);
+  await views(t, [...SEES, 'finother'], [at, `${at}?view=board`]); await views(t, ['finboss'], ['direction=incoming', 'direction=x', 'status=in_hand', 'status=x', `due_to=${day(0)}`, 'due_to=x', 'view=board&direction=outgoing&status=issued', `view=board&due_to=${day(3)}`, 'per_page=2&page=2'].map((q) => `${at}?${q}`));
+  const row = { direction: 'incoming', number: 'N-1', bank_name: 'بنك', bank_account_id: null, amount: '250.505', issue_date: day(9), due_date: day(-3), client_id: 216, invoice_id: null, supplier_id: null, party_name: null, account_id: null, project_id: 201, cost_center_id: null, notes: 'ن' }; const out = { ...row, direction: 'outgoing', number: 'N-9', client_id: null, supplier_id: 202, bank_account_id: 202, bank_name: null };
+  for (const body of [{}, { ...row, direction: 'x', number: x(51), amount: 0, issue_date: 'x', due_date: 'x' }, { ...row, bank_name: x(256), bank_account_id: 201, client_id: 218, invoice_id: 303, project_id: 303, cost_center_id: 103, notes: x(1001) }, { ...row, due_date: day(20) }, { ...row, client_id: null }, { ...row, client_id: null, party_name: 'طرف', account_id: 319 }, row, { ...row, number: 'N-2', client_id: null, party_name: 'طرف', account_id: 309, project_id: null, cost_center_id: 302 },
+    { ...row, number: 'N-3', party_name: 'زائد', account_id: 309, invoice_id: idOf('invoices', "client_id=216 and tenant_id=1 and status='sent' and id=(select min(id) from invoices where client_id=216 and tenant_id=1 and status='sent' and deleted_at is null)") }, { ...out, bank_account_id: null }, { ...out, supplier_id: 206 }, out, { ...out, number: 'N-10', supplier_id: null, party_name: 'طرف', account_id: 313 }, { ...out, number: 'N-11' }]) await add(body);
+  await add(row, 'finview'); await add(row, 'finblind'); await add({ ...row, number: 'B-1' }, 'finbranch'); await add({ ...row, number: 'O-1', client_id: 218, project_id: null }, 'finother');
+  const id = Object.fromEntries(['N-1', 'N-2', 'N-3', 'N-9', 'N-10', 'N-11'].map((name) => [name, idOf('cheques', `number='${name}'`)]));
+  await put(id['N-1'], { ...row, amount: 260 }); await put(id['N-1'], { ...row, amount: 260 }); await put(id['N-1'], {}); await put(id['N-1'], { ...row, direction: 'outgoing' }); await put(301, out); await put(id['N-1'], row, 'finview'); await put(9999, row); await put(335, row);
+  const move = (key, status, more = {}, who = 'finboss') => step(t, who, 'POST', `${at}/${key}/move`, { status, ...more }, at);
+  await move(id['N-1'], 'x', { date: 'x', bank_account_id: 201 }); await move(id['N-1'], 'cleared'); await move(id['N-1'], 'deposited'); await move(id['N-1'], 'deposited', { bank_account_id: 202 }); await move(id['N-1'], 'collected', { date: day(1) }); await move(id['N-1'], 'bounced'); await move(id['N-1'], 'in_hand');
+  await move(id['N-2'], 'collected', { bank_account_id: 202 }); await move(id['N-3'], 'collected', { bank_account_id: 202, date: '2026-05-01' }); await move(id['N-3'], 'collected', { bank_account_id: 202 }); await move(id['N-3'], 'bounced'); await move(id['N-2'], 'bounced');
+  await move(id['N-9'], 'cleared', { date: day(0) }); await move(id['N-10'], 'cleared'); await move(id['N-9'], 'bounced'); await move(id['N-10'], 'bounced', {}, 'finview'); await move(id['N-10'], 'bounced'); await move(id['N-11'], 'cancelled'); await move(330, 'deposited', { bank_account_id: 202 }); await move(330, 'in_hand'); await move(330, 'collected'); await move(331, 'collected'); await move(332, 'cleared'); await move(333, 'cleared'); await move(9999, 'cleared'); await move(335, 'collected');
+  const paid = idOf('supplier_payments', "notes='شيك رقم CH-332'"); await step(t, 'finboss', 'DELETE', `/finance/supplier-payments/202/${paid}`, undefined, at);
+  await drop(id['N-11']); await drop(332, 'finview'); await drop(332); await drop(332); await drop(9999);
+  await views(t, ['finboss'], [at, `${at}?view=board`, '/finance/vouchers', '/finance/payments', '/finance/supplier-payments', `${r}/trial-balance`]);
+});
+part('instruments', async (t) => {
+  const lists = ['facilities', 'guarantees', 'letters-of-credit'].map((name) => `/finance/${name}`); const [loans, , credits] = lists; const [, letters] = lists; const one = '/finance/bank-instruments'; const moves = '/finance/bank-instrument-movements';
+  await views(t, [...SEES, 'finother'], [...lists, `${one}/301`]); await views(t, ['finboss'], [302, 303, 304, 305, 9999].map((id) => `${one}/${id}`)); await views(t, ['finboss'], ['type=bid', 'type=x', 'status=active', 'validity=expired', 'validity=valid', 'validity=x'].map((q) => `${letters}?${q}`));
+  const row = { type: 'loan', number: 'NF-1', bank_name: 'بنك أ', bank_contact: 'م', bank_account_id: 202, beneficiary: null, supplier_id: null, project_id: 201, amount: 5000, currency: 'EGP', exchange_rate: 1, start_date: day(5), end_date: day(-90), due_date: null, status: 'active', documents: null, notes: 'ن' };
+  const letter = { ...row, type: 'performance', number: 'NG-1', beneficiary: 'جهة' }; const credit = { ...row, type: 'foreign', number: 'NC-1', supplier_id: 202, currency: 'USD', exchange_rate: '48.75', status: 'opened', documents: [{ name: 'بوليصة', received: false }, { name: 'فاتورة', received: true }] };
+  const add = (path, body, who = 'finboss') => step(t, who, 'POST', path, body, path); const put = (key, body, who = 'finboss') => step(t, who, 'PUT', `${one}/${key}`, body, `${one}/${key}`);
+  for (const [path, body] of [[loans, {}], [loans, { ...row, type: 'bid', number: x(101), bank_name: x(256), bank_contact: x(256), bank_account_id: 201, project_id: 303, amount: 0, currency: 'XXX', exchange_rate: 0, start_date: 'x', end_date: 'x', due_date: 'x', status: 'opened', documents: [{ name: '', received: 'x' }], notes: x(2001) }], [loans, { ...row, end_date: day(9) }], [loans, row], [loans, row], [letters, { ...letter, beneficiary: null }], [letters, letter], [credits, { ...credit, supplier_id: null }], [credits, credit], [credits, { ...credit, number: 'NC-2', currency: 'EGP', beneficiary: 'آخر', documents: [] }]]) await add(path, body);
+  await add(loans, row, 'finview'); await add(loans, { ...row, number: 'NF-2' }, 'finblind'); await add(loans, { ...row, number: 'NF-3' }, 'finbranch');
+  const [loan, guarantee, lc] = ['NF-1', 'NG-1', 'NC-1'].map((name) => idOf('bank_instruments', `number='${name}'`));
+  const move = (key, body, who = 'finboss') => step(t, who, 'POST', `${one}/${key}/movements`, { amount: 100, due_date: day(1), ...body }, `${one}/${key}`);
+  for (const [key, body] of [[loan, { type: 'x', amount: 0, due_date: 'x' }], [loan, { type: 'drawdown', amount: 6000 }], [loan, { type: 'drawdown', amount: 1000.505, notes: 'س' }], [loan, { type: 'repayment', amount: 2000 }], [loan, { type: 'repayment', amount: 200, bank_account_id: 202 }], [loan, { type: 'fee', amount: 15 }], [loan, { type: 'drawdown', scheduled: true }], [loan, { type: 'repayment', scheduled: true, installments: 3, due_date: '2027-01-31' }], [loan, { type: 'repayment', scheduled: true, installments: 200 }], [loan, { type: 'amendment', amount: 7000 }], [loan, { type: 'amendment', amount: 10, end_date: day(-100) }], [loan, { type: 'amendment', amount: '7000.50', end_date: day(-100), notes: 'تجديد' }],
+    [loan, { type: 'fee', due_date: '2026-05-01' }], [guarantee, { type: 'cover_hold', amount: 500 }], [guarantee, { type: 'cover_hold', amount: 6000 }], [guarantee, { type: 'cover_release', amount: 100 }], [guarantee, { type: 'cover_release', amount: 1000 }], [guarantee, { type: 'forfeit', amount: 50 }], [guarantee, { type: 'forfeit', amount: 50, account_id: 319 }], [guarantee, { type: 'forfeit', amount: 50, account_id: 313 }], [guarantee, { type: 'payment', amount: 75 }], [lc, { type: 'cover_hold', amount: 100, exchange_rate: 49 }], [lc, { type: 'payment', amount: 40 }], [lc, { type: 'fee', amount: 2, exchange_rate: 'x' }], [304, { type: 'fee' }], [305, { type: 'fee' }]]) await move(key, body);
+  await move(loan, { type: 'fee' }, 'finview'); await move(loan, { type: 'fee', amount: 3 }, 'finbranch');
+  await put(loan, {}); await put(loan, { ...row, amount: 10 }); await put(loan, { ...row, amount: 8000, status: 'closed' }); await put(loan, { ...row, amount: 8000 }); await put(loan, { ...row, amount: 8000 }); await put(guarantee, { ...letter, status: 'released' }); await put(guarantee, { ...letter, status: 'called' }); await put(302, { ...letter, number: 'LG-302', status: 'called' }); await put(lc, { ...credit, documents: [{ name: 'بوليصة', received: true }] }); await put(loan, row, 'finview'); await put(9999, row);
+  const post = (key, body, who = 'finboss') => step(t, who, 'POST', `${moves}/${key}/post`, body, `${one}/301`); const undo = (key, look, who = 'finboss') => step(t, who, 'DELETE', `${moves}/${key}`, undefined, `${one}/${look}`);
+  await post(302, {}); await post(302, { date: 'x', bank_account_id: 201 }); await post(302, { date: day(0) }, 'finview'); await post(302, { date: day(0) }); await post(302, { date: day(0) }); await post(303, { date: day(0), bank_account_id: 202 }); await post(9999, { date: day(0) });
+  const of = (key, type) => idOf('bank_instrument_movements', `bank_instrument_id=${key} and type='${type}' and id=(select min(id) from bank_instrument_movements where bank_instrument_id=${key} and type='${type}')`);
+  await undo(of(loan, 'amendment'), loan); await undo(of(loan, 'drawdown'), loan); await undo(of(loan, 'fee'), loan, 'finview'); await undo(of(loan, 'fee'), loan); await undo(of(guarantee, 'cover_hold'), guarantee); await undo(of(guarantee, 'payment'), guarantee); await undo(of(lc, 'payment'), lc); await undo(9999, loan);
+  const drop = (key, who = 'finboss') => step(t, who, 'DELETE', `${one}/${key}`, undefined, loans); await drop(304, 'finview'); await drop(304); await drop(loan); await drop(idOf('bank_instruments', "number='NC-2'")); await drop(9999);
+  await views(t, ['finboss'], [...lists, '/finance/vouchers', `${r}/trial-balance`]);
+});
+part('claims', async (t) => {
+  const [mine, theirs, one] = ['client-claims', 'subcontractor-claims', 'progress-claims'].map((name) => `/finance/${name}`);
+  await views(t, [...SEES, 'finother'], [mine, theirs, `${mine}/create`, `${theirs}/create`, `${one}/301`, `${one}/302/edit`]);
+  await views(t, ['finboss'], [`${mine}?status=draft`, `${mine}?status=x`, `${mine}?project_id=201&party_id=216`, `${mine}?party_id=x`, `${theirs}?party_id=204&per_page=1`, `${mine}/create?project_id=201`, `${mine}/create?project_id=301`, `${mine}/create?project_id=9999`, `${theirs}/create?project_id=201&supplier_id=204`, `${one}/303`, `${one}/301/edit`, `${one}/9999`]);
+  const line = { description: 'حفر', unit: 'م٣', contract_quantity: 100, previous_quantity: 10, quantity: 20.5, unit_price: 33.335 };
+  const row = { project_id: 301, contract_id: null, claim_date: day(3), due_date: day(-20), items: [line, { description: 'ردم', unit: null, contract_quantity: null, previous_quantity: null, quantity: 5, unit_price: 100 }], retention_percent: 10, tax_percent: 14, withholding_percent: 1, advance_deduction: 0, other_deductions: 0, deductions_note: null, notes: 'ن' }; const sub = { ...row, supplier_id: 204 };
+  const add = (path, body, who = 'finboss') => step(t, who, 'POST', path, body, path); const act = (key, name, body, who = 'finboss') => step(t, who, 'POST', `${one}/${key}/${name}`, body, `${one}/${key}`); const put = (key, body, who = 'finboss') => step(t, who, 'PUT', `${one}/${key}`, body, `${one}/${key}`); const drop = (key, look, who = 'finboss') => step(t, who, 'DELETE', `${one}/${key}`, undefined, look);
+  for (const [path, body] of [[mine, {}], [mine, { ...row, project_id: 303, contract_id: 204, claim_date: 'x', due_date: 'x', items: [{}], retention_percent: 101, tax_percent: -1, withholding_percent: 'x', advance_deduction: -1, other_deductions: 'x', deductions_note: x(256), notes: x(2001) }], [mine, { ...row, items: [] }], [mine, { ...row, due_date: day(9) }], [mine, { ...row, contract_id: 201 }], [mine, { ...row, items: [{ ...line, quantity: 95 }] }], [mine, { ...row, project_id: 201 }], [mine, row], [mine, row], [theirs, { ...sub, supplier_id: 202 }], [theirs, { ...sub, other_deductions: 9999 }], [theirs, sub], [theirs, { ...sub, project_id: 201 }]]) await add(path, body);
+  await add(mine, row, 'finview'); await add(mine, { ...row, project_id: 202 }, 'finblind'); await add(mine, { ...row, project_id: 202 }, 'finbranch');
+  const of = (direction) => idOf('progress_claims', `id=(select max(id) from progress_claims where direction='${direction}' and project_id=301 and deleted_at is null)`); const [c, s] = [of('client'), of('subcontractor')];
+  await views(t, ['finboss'], [`${one}/${c}/edit`, `${mine}/create?project_id=301`, `${theirs}/create?project_id=301&supplier_id=204`]);
+  await put(c, {}); await put(c, { ...row, other_deductions: 25.5, deductions_note: 'خصم' }); await put(c, { ...row, advance_deduction: 100 }); await put(s, { ...sub, advance_deduction: 10 }); await put(c, row, 'finview'); await put(301, row); await put(9999, row);
+  await act(c, 'approve'); await act(c, 'submit', undefined, 'finview'); await act(c, 'submit'); await act(c, 'submit'); await act(c, 'approve'); await act(c, 'return'); await act(c, 'return'); await put(c, row); await act(c, 'submit'); await act(c, 'approve', undefined, 'finview'); await act(c, 'approve'); await act(c, 'approve'); await act(s, 'submit'); await act(s, 'approve'); await act(s, 'return'); await put(s, sub); await act(s, 'submit'); await act(s, 'approve');
+  for (const key of [c, s]) for (const body of [{}, { amount: 99999, date: day(0) }, { amount: 50.255, date: day(0) }]) await act(key, 'release-retention', body);
+  await add(mine, { ...row, items: [{ ...line, previous_quantity: 0, quantity: 60 }, { description: 'جديد', unit: null, quantity: 1, unit_price: 10 }], retention_percent: 0 }); const next = of('client'); await act(c, 'cancel'); await act(next, 'submit'); await act(next, 'approve'); await drop(next, mine); await act(next, 'cancel', undefined, 'finview'); await act(next, 'cancel');
+  await step(t, 'finboss', 'POST', '/finance/supplier-payments/204', { amount: 100, payment_date: day(0), payment_method: 'cash', bank_account_id: 201, is_advance: false }, '/finance/supplier-payments'); await act(s, 'cancel'); await step(t, 'finboss', 'DELETE', `/finance/supplier-payments/204/${idOf('supplier_payments', 'supplier_id=204 and amount=100')}`, undefined, theirs); await act(s, 'cancel');
+  await act(c, 'cancel'); await act(302, 'submit'); await act(302, 'approve'); await act(302, 'return'); await drop(302, mine, 'finview'); await drop(302, mine); await drop(303, theirs); await drop(9999, mine);
+  await views(t, ['finboss'], [mine, theirs, '/finance/invoices', '/finance/suppliers/204', `${r}/trial-balance`]);
+});
+
+test('both wrote the same rows', { skip: only && !only.some((name) => ['centers', 'budgets', 'periods', 'entries', 'accounts', 'invoices', 'payments', 'expenses', 'treasury', 'vouchers', 'suppliers', 'liabilities', 'cheques', 'instruments', 'claims'].includes(name)) }, () => {
   const plain = (table, drop = '', where = '') => `select to_jsonb(x) - '{created_at,updated_at,deleted_at${drop}}'::text[], ${/deleted_at/.test(sql(NEST_DB, `select column_name from information_schema.columns where table_name='${table}'`)) ? 'x.deleted_at is null' : '1'} from ${table} x ${where}`;
   const rows = {
     centers: plain('cost_centers'), budgets: plain('budgets', ',approved_at'), periods: plain('fiscal_periods', ',closed_at'), entries: plain('journal_entries', ',posted_at,approved_at').replace('to_jsonb(x)', "to_jsonb(x) - (case when x.reference_type = 'fiscal_year_close' then 'branch_id' else '' end)"), banks: plain('bank_accounts'), invoices: plain('invoices', ',id'), payments: plain('payments', ',processed_at'), expenses: plain('expenses', ',approved_at'), transfers: plain('cash_transfers'), notes: plain('credit_notes'), custodies: plain('custodies'), cheques: plain('cheques'), days: plain('dashboard_daily_metrics', ',id,payments_total,revenue_sum', 'where x.invoices_created_count <> 0 or x.invoices_total <> 0'),
+    vouchers: plain('vouchers', ',id'), counters: 'select type, last from voucher_counters', ...Object.fromEntries(['suppliers', 'supplier_invoices', 'supplier_payments', 'liabilities', 'liability_payments', 'bank_instruments', 'bank_instrument_movements'].map((name) => [name, plain(name)])), progress_claims: plain('progress_claims', ',approved_at'),
     news: plain('dashboard_event_feed', ',id').replace('to_jsonb(x)', "to_jsonb(x) - (case when x.type = 'invoice' then 'created_at' else '' end)"), stages: "select id, meta::jsonb - 'reopened_at', meta::jsonb ? 'reopened_at' from client_assignments", activity: plain('client_activities', ',id'), told: "select notifiable_id, data::jsonb - 'action_url', split_part(data->>'action_url', '/', 4) from notifications", // Laravel gives a new account no company, then passes it over when a period closes.
     balances: plain('account_balances', ',id', 'where x.account_id < 5000'),
     // Laravel leaves the lines that close a year in any order, and gives them numbers in that order.

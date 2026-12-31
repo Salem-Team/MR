@@ -16,6 +16,8 @@ export const PERIOD = 'App\\Models\\Finance\\FiscalPeriod';
 const REVERSAL = 'journal_entry_reversal';
 const SYSTEM = {
   vat_input: [1270, 'assets', 'ضريبة قيمة مضافة على المشتريات'], vat_output: [2210, 'liabilities', 'ضريبة قيمة مضافة مستحقة'], retained_earnings: [3200, 'equity', 'أرباح مرحلة'],
+  withholding_asset: [1260, 'assets', 'ضريبة خصم وإضافة لدى الغير'], guarantee_cover: [1700, 'assets', 'غطاء خطابات الضمان والاعتمادات'], withholding_payable: [2220, 'liabilities', 'ضريبة خصم وإضافة مستحقة'], subcontractor_retention: [2350, 'liabilities', 'محتجز ضمان أعمال المقاولين'],
+  bank_loans: [2500, 'liabilities', 'قروض وتسهيلات بنكية'], subcontractor_cost: [5700, 'expenses', 'تكلفة مقاولي الباطن'], bank_charges: [5800, 'expenses', 'عمولات ومصروفات بنكية'], guarantee_loss: [5850, 'expenses', 'خسائر تسييل خطابات ضمان'],
   client_retention: [1250, 'assets', 'محتجز ضمان أعمال لدى العملاء'], client_advances: [2300, 'liabilities', 'دفعات مقدمة من العملاء'], fx_difference: [5860, 'expenses', 'فروق أسعار العملات (أرباح وخسائر)'],
 } as const;
 const DEBIT_TYPES = ['assets', 'expenses'];
@@ -277,6 +279,12 @@ export class LedgerService {
     await this.post(work, {
       tenant_id: data.tenantId ?? tenantId ?? period.tenant_id, entry_date: day, description: data.description, narration: data.narration, entry_type: data.type ?? 'Adjustment', reference_type: data.reference[0], reference_id: data.reference[1], created_by: createdBy, branch_id: branch,
     }, rows, this.open(period, day));
+  }
+
+  /** An entry from amounts alone: above zero is a debit and below it a credit. Zero is left out. */
+  async entry(work: Work, data: Pick<EntryData, 'tenantId' | 'date' | 'reference' | 'source'> & { label: string }, lines: [account: bigint, amount: number, supplier?: bigint | null][], center: bigint | null) {
+    const rows = lines.map(([account, value, supplier = null]) => ({ account, description: data.label, supplier, debit: Math.max(round(value), 0), credit: Math.max(-round(value), 0) })).filter((line) => line.debit + line.credit >= 0.01);
+    if (rows.length) await this.book(work, { ...data, description: data.label, narration: 'قيد تلقائي' }, rows, center);
   }
 
   /** Cancels a posted entry with its mirror, dated today, or on the entry's own day when a document is corrected and that period is open. */

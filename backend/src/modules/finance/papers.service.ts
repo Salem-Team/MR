@@ -10,6 +10,7 @@ import { ClientRecords, Tx, Work } from '../clients/records.service';
 import { ChartService, ownOrShared } from './chart.service';
 import { LedgerService, NON_CASH } from './ledger.service';
 import { inPounds, ISSUED, PaperPostings, SPENT } from './paper-postings.service';
+import { VoucherService } from './voucher.service';
 
 const { raw } = Prisma;
 type Data<T> = Partial<Record<keyof T, unknown>>;
@@ -24,15 +25,16 @@ const comparable = (value: unknown): unknown => (value instanceof Prisma.Decimal
 /** Whether any of these differ. A new paper differs in all. */
 function moved<T extends object>(before: T | null, after: T, ...keys: (keyof T)[]) { return before === null || keys.some((key) => comparable(before[key]) !== comparable(after[key])); }
 /** Only what a form really changed is stored. */
-const changesOf = <T extends object>(before: T, given: Data<T>) => Object.fromEntries(Object.entries(given).filter(([key, value]) => value !== undefined && comparable(value) !== comparable(before[key as keyof T])));
+export const changesOf = <T extends object>(before: T, given: Data<T>) => Object.fromEntries(Object.entries(given).filter(([key, value]) => value !== undefined && comparable(value) !== comparable(before[key as keyof T])));
 
 /** Every change to an invoice, a payment, an expense, a bank or a transfer goes through here, so that the rules of the App\Models\Finance models, their entries and the figures of the dashboard hold on every path. */
 @Injectable()
 export class PapersService {
-  constructor(private readonly ledger: LedgerService, private readonly postings: PaperPostings, private readonly records: ClientRecords, private readonly chart: ChartService) {}
+  constructor(private readonly ledger: LedgerService, private readonly postings: PaperPostings, private readonly records: ClientRecords, private readonly chart: ChartService, private readonly vouchers: VoucherService) {}
 
-  private own = () => { const { tenantId } = currentUser(); return tenantId === null ? {} : { tenant_id: tenantId }; };
-  private stamped = <T extends object>(data: T) => { const now = this.records.now(); return { ...this.own(), created_by: currentUser().id, ...data, created_at: now, updated_at: now }; };
+  own = () => { const { tenantId } = currentUser(); return tenantId === null ? {} : { tenant_id: tenantId }; };
+  /** With whose it is, who made it and when. */
+  stamped = <T extends object>(data: T) => { const now = this.records.now(); return { ...this.own(), created_by: currentUser().id, ...data, created_at: now, updated_at: now }; };
 
   /** The next number of the year. One another company took is passed over, as numbers are unique in the whole database. */
   private async nextNumber(tx: Tx, table: 'invoices' | 'payments' | 'expenses', column: string, key: string): Promise<string> {
@@ -49,7 +51,7 @@ export class PapersService {
   /** 1 for pounds. */
   private rate(paper: { currency: string; exchange_rate: Prisma.Decimal }) { return paper.currency !== 'EGP' && Number(paper.exchange_rate) > 0 ? paper.exchange_rate : new Prisma.Decimal(1); }
   /** Sums and rates as their columns keep them, so that what is compared is what is stored. */
-  private rounded<T extends object>(row: T): T {
+  rounded<T extends object>(row: T): T {
     return Object.fromEntries(Object.entries(row).map(([key, value]) => [key, value instanceof Prisma.Decimal ? value.toDecimalPlaces(key === 'exchange_rate' ? 6 : 2, Prisma.Decimal.ROUND_HALF_UP) : value])) as T;
   }
 
@@ -173,6 +175,7 @@ export class PapersService {
     }
     if (saved.status !== 'completed') await this.reopenFee(tx, saved);
     if (booked) await this.postings.payment(work, saved, true);
+    await this.vouchers.issue(work, 'payment', saved.id);
     if (before && saved !== before && saved.status !== 'completed') await this.uncollect(tx, saved.id);
     await this.followCustodies(tx, saved.custody_id, before?.custody_id ?? null);
     return saved;
@@ -272,6 +275,7 @@ export class PapersService {
       if (saved.status === 'paid' && before.status !== 'paid') await this.moveExpense(tx, saved, -1);
     }
     if (cost || payment) await this.postings.expense(work, saved, cost, payment);
+    await this.vouchers.issue(work, 'expense', saved.id);
     return saved;
   }
   async removeExpense(work: Work, expense: expenses) {

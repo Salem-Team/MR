@@ -57,6 +57,16 @@ import { InvoicesController } from './modules/finance/invoices.controller';
 import { PaperPostings } from './modules/finance/paper-postings.service';
 import { PapersService } from './modules/finance/papers.service';
 import { PaymentsController } from './modules/finance/payments.controller';
+import { BankInstrumentsController } from './modules/finance/bank-instruments.controller';
+import { BankPapers } from './modules/finance/bank-papers.service';
+import { ChequesController } from './modules/finance/cheques.controller';
+import { ClaimsController } from './modules/finance/claims.controller';
+import { ClaimsService } from './modules/finance/claims.service';
+import { LiabilitiesController } from './modules/finance/liabilities.controller';
+import { SupplierPapers } from './modules/finance/supplier-papers.service';
+import { SuppliersController } from './modules/finance/suppliers.controller';
+import { VoucherService } from './modules/finance/voucher.service';
+import { VouchersController } from './modules/finance/vouchers.controller';
 import { TreasuryController } from './modules/finance/treasury.controller';
 import { CostCentersController } from './modules/finance/cost-centers.controller';
 import { EntriesController } from './modules/finance/entries.controller';
@@ -89,13 +99,13 @@ import { WebService } from './web/web.service';
   controllers: [HealthController, SignInController, RolesController, PermissionsController, UserAccessController, BranchesController, BranchScreensController, DepartmentsController, EmployeesController, StatementController,
     CrmOptionsController, CrmTeamsController, LeadStatusesController, CrmFormsController, DealsController, CrmDashboardController, WorkflowStagesController, ClientActionsController, ClientsController, ClientBoqController,
     InventoryReportsController, ItemsController, MovementsController, DamageController, WarehousesController, CountsController, ReturnsController, SupplyController,
-    FinanceReportsController, AccountsController, EntriesController, PeriodsController, CostCentersController, BudgetsController, InvoicesController, PaymentsController, ExpensesController, BankAccountsController, TreasuryController,
+    FinanceReportsController, AccountsController, EntriesController, PeriodsController, CostCentersController, BudgetsController, InvoicesController, PaymentsController, ExpensesController, BankAccountsController, TreasuryController, BankInstrumentsController, ChequesController, ClaimsController, LiabilitiesController, SuppliersController, VouchersController,
   ],
   providers: [
     { provide: ENV, useFactory: loadEnv },
     Databases, TenantPrisma, Tenancy, RateLimiter, Stores, UsersService, ActivityService, ShellService, SharedProps, WebService, SignInService, RolesService, BranchesService, NotificationsService, EmployeesService, EmployeeFormReader, PayrollService,
     StagesService, ClientScope, ClientRecords, JourneyService, StageEditor, JourneyView, ClientLists, ClientFile, ClientFormReader, PortalAccounts, InspectionCard, ClientForms, DocumentRules, LeadStatusesService,
-    ChartService, LedgerService, StockPostings, StockService, Lookups, FinanceScope, FinanceLists, YearClose, PaperPostings, PapersService,
+    ChartService, LedgerService, StockPostings, StockService, Lookups, FinanceScope, FinanceLists, YearClose, PaperPostings, PapersService, BankPapers, ClaimsService, SupplierPapers, VoucherService,
     { provide: APP_GUARD, useClass: AuthGuard },
     { provide: APP_PIPE, useClass: LaravelValidationPipe },
     { provide: APP_FILTER, useClass: ErrorFilter },

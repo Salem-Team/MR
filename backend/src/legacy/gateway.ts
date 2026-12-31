@@ -94,6 +94,14 @@ const SCREENS: [methods: string[], path: RegExp][] = [
   [['GET'], /^\/finance\/(invoices|payments|expenses|bank-accounts)\/(create|\d{1,18}(\/edit)?)$/],
   [['PUT', 'PATCH', 'DELETE'], /^\/finance\/(invoices|payments|expenses|bank-accounts)\/\d{1,18}$/],
   [['GET'], /^\/finance\/treasury$/], [['POST'], /^\/finance\/treasury\/transfers$/], [['DELETE'], /^\/finance\/treasury\/transfers\/\d{1,18}$/],
+  // Printed papers, attached files and sheets stay in Laravel.
+  [['GET'], /^\/finance\/vouchers$/], [['PUT'], /^\/finance\/vouchers\/\d{1,18}$/],
+  [['GET', 'POST'], /^\/finance\/(cheques|liabilities|suppliers|supplier-invoices|facilities|guarantees|letters-of-credit|client-claims|subcontractor-claims)$/],
+  [['PUT', 'DELETE'], /^\/finance\/(cheques|liabilities|supplier-invoices|bank-instruments|progress-claims)\/\d{1,18}$/],
+  [['POST'], /^\/finance\/(cheques\/\d{1,18}\/move|liabilities\/\d{1,18}\/pay|bank-instruments\/\d{1,18}\/movements|bank-instrument-movements\/\d{1,18}\/post|progress-claims\/\d{1,18}\/(submit|approve|cancel|return|release-retention)|supplier-payments\/\d{1,18})$/],
+  [['DELETE'], /^\/finance\/(liabilities\/payments\/\d{1,18}|bank-instrument-movements\/\d{1,18}|supplier-payments\/\d{1,18}\/\d{1,18})$/],
+  [['GET', 'PUT'], /^\/finance\/suppliers\/\d{1,18}$/],
+  [['GET'], /^\/finance\/((bank-instruments|progress-claims)\/\d{1,18}|progress-claims\/\d{1,18}\/edit|(client|subcontractor)-claims\/create|supplier-payments(\/create)?)$/],
 ];
 
 const listed = (list: typeof MIGRATED, method: string, path: string) => list.some(([methods, pattern]) => methods.includes(method) && pattern.test(path));

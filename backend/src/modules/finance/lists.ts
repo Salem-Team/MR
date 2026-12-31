@@ -9,18 +9,20 @@ import { asked } from '../inventory/lookups';
 import { Books, Period } from './books';
 import type { Day, Range } from './days';
 import { FinanceScope } from './finance-scope';
+import { LedgerService } from './ledger.service';
 import { MoneyReports } from './money-reports';
 
 const { sql, raw } = Prisma;
 /** A day in the address. One that cannot be read is taken as not sent. */
 export const askedDay = (name: string): Day | null => { const day = parseDay(asked(name)); return day && dayText(day); };
 export const askedRange = (): Range | null => { const [start, end] = [askedDay('start_date'), askedDay('end_date')]; return start && end ? { start, end } : null; };
+const titleOf = (bank: { account_name: string; bank_name: string | null }) => `${bank.account_name} - ${bank.bank_name ?? ''}`.replace(/^[ -]+|[ -]+$/g, '');
 export type Option = { id: bigint; name: string };
 
 /** What the finance screens choose from, and the reports for the branch on screen. */
 @Injectable()
 export class FinanceLists {
-  constructor(readonly scope: FinanceScope, readonly clientScope: ClientScope) {}
+  constructor(readonly scope: FinanceScope, readonly clientScope: ClientScope, private readonly ledger: LedgerService) {}
 
   today = (): Day => dayText(this.clientScope.now());
   books = async (branch?: bigint | null) => new Books(this.scope, branch === undefined ? await this.scope.current() : branch, this.today());
@@ -31,10 +33,12 @@ export class FinanceLists {
   clients = async () => context().db.$queryRaw<Option[]>`select clients.id, clients.name from clients where ${await this.visibleClients()} order by name, id`;
   clientRegister = async () => context().db.$queryRaw<object[]>`select clients.id, clients.name, clients.company, clients.sort_order from clients where ${await this.visibleClients()} order by sort_order, id`;
   projects = async (order = 'name') => context().db.$queryRaw<(Option & { code: string | null })[]>`select t.id, t.name, t.code from projects t where ${this.scope.rows('projects', 't')} order by ${raw(order)}, t.id`;
+  projectNames = async () => (await this.projects()).map(({ id, name }) => ({ id, name }));
   periods = async () => context().db.$queryRaw<Period[]>`select t.* from fiscal_periods t where ${this.scope.rows('fiscal_periods', 't')} order by t.fiscal_year desc, t.period_number desc, t.id`;
 
   accounts = async (where: Sql = sql`t.is_active`) => context().db.$queryRaw<Pick<chart_of_accounts, 'id' | 'account_code' | 'account_name' | 'account_type' | 'analysis_type'>[]>`
     select t.id, t.account_code, t.account_name, t.account_type, t.analysis_type from chart_of_accounts t where ${this.scope.rows('chart_of_accounts', 't')} and ${where} order by t.account_code, t.id`;
+  accountNames = async (where: Sql) => (await this.accounts(where)).map(({ id, account_code, account_name }) => ({ id, account_code, account_name }));
   /** Active ones, and those already chosen even if stopped since. */
   costCenters = async (chosen: (bigint | null)[] = []) => {
     const kept = chosen.filter((id) => id !== null);
@@ -71,6 +75,11 @@ export class FinanceLists {
   /** Banks and treasuries that may be used, for a form to choose from. */
   banks = async (where: Sql = sql`true`) => context().db.$queryRaw<Pick<bank_accounts, 'id' | 'account_name' | 'bank_name' | 'account_number' | 'balance' | 'currency'>[]>`
     select t.id, t.account_name, t.bank_name, t.account_number, t.balance, t.currency from bank_accounts t where ${this.scope.rows('bank_accounts', 't')} and t.status = 'active' and ${where} order by t.account_name, t.id`;
+  private linked = (kind: 'bank' | null) => this.ledger.linked(context().db, currentUser().tenantId, kind, this.scope.limit('bank_accounts', this.scope.locked(), 'b'));
+  /** Banks tied to an account of the chart, for a form to choose from. */
+  bankChoices = async () => (await this.linked('bank')).map((bank) => ({ value: bank.id, title: titleOf(bank) }));
+  /** The same with the treasuries. */
+  moneyChoices = async () => (await this.linked(null)).map((bank) => ({ value: bank.id, kind: bank.kind, title: bank.kind === 'cash' ? `خزينة: ${bank.account_name}` : titleOf(bank) }));
   /** Names of the people behind ids. */
   people = async (ids: (bigint | null)[]) => {
     const wanted = ids.filter((id) => id !== null);

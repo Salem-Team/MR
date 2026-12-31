@@ -4,7 +4,7 @@ import type { Response } from 'express';
 import { RequireAnyPermission, RequirePermission } from '../../auth/auth.guard';
 import { context, currentUser, web } from '../../common/context';
 import { NOT_FOUND_MESSAGE, ValidationError } from '../../common/errors';
-import { amount, Check, date, every, exists, flag, integer, nullable, oneOf, parseDay, positive, required, sometimes, string, text, validForm } from '../../common/fields';
+import { integer, nullable, string, validForm } from '../../common/fields';
 import { float } from '../../common/numbers';
 import { filtersOf, paginate, perPageOf } from '../../common/paginate';
 import { Screen } from '../../web/screen';
@@ -13,17 +13,14 @@ import { WebService } from '../../web/web.service';
 import { idOf } from '../clients/checks';
 import { all, any, at, ClientScope } from '../clients/client-scope';
 import { ClientRecords } from '../clients/records.service';
-import { LedgerService } from '../finance/ledger.service';
-import { StockPostings } from '../finance/stock-postings.service';
-import { asked, contains, DAY, day, DELAYED_AFTER_DAYS, flagged, Lookups, onField, OPEN_ORDERS } from './lookups';
+import { SupplierPapers } from '../finance/supplier-papers.service';
+import { supplierForm } from './supplier-form';
+import { asked, contains, DAY, day, DELAYED_AFTER_DAYS, Lookups, OPEN_ORDERS } from './lookups';
 import { StockService, SUPPLY_ORDER } from './stock.service';
 
 const { sql } = Prisma;
 const wrong = (field: string, message: string) => new ValidationError({ [field]: [message] });
 const OPEN = sql`status in ('requested', 'ordered')`;
-/** Must be in a list the form offers. */
-const listed = (...which: Parameters<typeof exists>): Check => async (value, label) => ((await exists(...which)(value, label)) ? `قيمة ${label} غير مدعومة.` : null);
-const SUPPLIER_FIELDS = ['name', 'phone', 'email', 'contact_person', 'category', 'address', 'notes', 'status', 'kind', 'tax_number', 'commercial_register'];
 const SUPPLIER_PAPERS = ['supplier_invoices', 'supplier_payments', 'progress_claims', 'expenses', 'cheques', 'bank_instruments', 'journal_entry_lines'] as const;
 /** What an order asks for. Orders older than that column take what is missing now. */
 export const orderedQuantity = (m: { quantity: Prisma.Decimal; available_qty: Prisma.Decimal; ordered_qty: Prisma.Decimal | null }) => Number(m.ordered_qty ?? (Number(m.quantity) - Number(m.available_qty) || m.quantity));
@@ -33,7 +30,7 @@ export const orderedQuantity = (m: { quantity: Prisma.Decimal; available_qty: Pr
 @Screen('signed-in')
 export class SupplyController {
   constructor(
-    private readonly web: WebService, private readonly stock: StockService, private readonly records: ClientRecords, private readonly postings: StockPostings, private readonly ledger: LedgerService, private readonly lookups: Lookups, private readonly scope: ClientScope,
+    private readonly web: WebService, private readonly stock: StockService, private readonly records: ClientRecords, private readonly papers: SupplierPapers, private readonly lookups: Lookups, private readonly scope: ClientScope,
   ) {}
 
   private delayedBefore = () => new Date(this.stock.now().getTime() - DELAYED_AFTER_DAYS * DAY);
@@ -156,14 +153,14 @@ export class SupplyController {
   @Post('supply/suppliers') @RequirePermission('warehouses.suppliers.create')
   async storeSupplier(@Res() _res: Response) {
     const now = this.stock.now();
-    await context().db.suppliers.create({ data: { ...(await this.supplierForm()), tenant_id: currentUser().tenantId, created_at: now, updated_at: now } as Prisma.suppliersUncheckedCreateInput });
+    await context().db.suppliers.create({ data: { ...(await supplierForm()), tenant_id: currentUser().tenantId, created_at: now, updated_at: now } as Prisma.suppliersUncheckedCreateInput });
     return this.web.back({ success: 'تم إضافة المورد بنجاح' });
   }
 
   @Put('supply/suppliers/:id') @RequirePermission('warehouses.suppliers.edit')
   async updateSupplier(@Res() _res: Response, @Param('id') id: string) {
     const supplier = await this.supplier(id);
-    await context().db.suppliers.update({ where: { id: supplier.id }, data: { ...(await this.supplierForm()), updated_at: this.stock.now() } });
+    await context().db.suppliers.update({ where: { id: supplier.id }, data: { ...(await supplierForm()), updated_at: this.stock.now() } });
     return this.web.back({ success: 'تم تحديث المورد بنجاح' });
   }
 
@@ -185,45 +182,13 @@ export class SupplyController {
     if (!supplier) throw new NotFound();
     return supplier;
   }
-  private async supplierForm(): Promise<Prisma.suppliersUncheckedUpdateInput> {
-    const [short, long] = [nullable(string(50)), nullable(string(255))];
-    const body = await validForm({
-      name: required(string(255)), phone: short, email: nullable((value, label) => (/^[^\s@]+@[^\s@]+$/.test(text(value)) ? null : `صيغة ${label} غير صحيحة.`), string(255)), contact_person: long, category: long, address: long, notes: nullable(string()),
-      status: required(oneOf('active', 'inactive')), kind: sometimes(oneOf('supplier', 'subcontractor')), tax_number: short, commercial_register: short,
-    });
-    return Object.fromEntries(SUPPLIER_FIELDS.filter((key) => key in body).map((key) => [key, body[key]]));
-  }
 
   // What was paid
 
   @Post('supply/suppliers/:id/payments') @RequirePermission('warehouses.suppliers.edit')
   async pay(@Res() _res: Response, @Param('id') id: string) {
     const supplier = await this.supplier(id);
-    const live = { ...this.stock.own(), deleted_at: null };
-    const { tenantId, id: me } = currentUser();
-    const bankOf = tenantId === null ? {} : { OR: [{ tenant_id: tenantId }, { tenant_id: null }] };
-    const body = await validForm({
-      amount: required(every(amount(-Infinity, 9_999_999_999_999.99), positive)), payment_date: required(date), payment_method: required(oneOf('cash', 'bank_transfer', 'instapay', 'cheque')), bank_account_id: nullable(integer, exists('bank_accounts', bankOf)), notes: nullable(string(1000)),
-      is_advance: sometimes(flag), project_id: nullable(integer, listed('projects', live)), cost_center_id: nullable(integer, listed('cost_centers', { ...live, is_active: true })),
-    });
-    const project = idOf(body.project_id);
-    const method = text(body.payment_method);
-    await onField('amount', () => this.records.transaction(async (work) => {
-      const { tx } = work;
-      // Two payments at once never go beyond what is due.
-      await tx.$queryRaw`select id from suppliers where id = ${supplier.id} for update`;
-      const due = await this.ledger.dueTo(tx, supplier.id);
-      if (!flagged(body.is_advance) && float(body.amount) > due + 0.001) throw wrong('amount', `المبلغ أكبر من المستحق للمورد (${Math.max(0, due).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })})`);
-      // Cash comes from a treasury, anything else from a bank.
-      const bank = await tx.bank_accounts.findFirst({ where: { id: idOf(body.bank_account_id) ?? 0n, kind: method === 'cash' ? 'cash' : 'bank', deleted_at: null, ...bankOf }, select: { id: true } });
-      const center = idOf(body.cost_center_id) ?? (await this.ledger.centerOfProject(tx, project));
-      const now = this.stock.now();
-      await this.ledger.assertOpen(work, parseDay(body.payment_date)!, 'payment_date');
-      await this.postings.payment(work, await tx.supplier_payments.create({ data: {
-        tenant_id: supplier.tenant_id, supplier_id: supplier.id, amount: text(body.amount), payment_date: parseDay(body.payment_date)!, payment_method: method, bank_account_id: bank?.id ?? null, notes: (body.notes as string | undefined) ?? null, created_by: me,
-        is_advance: flagged(body.is_advance), project_id: project, cost_center_id: center, created_at: now, updated_at: now,
-      } }));
-    }));
+    await this.papers.pay(supplier);
     return this.web.back({ success: 'تم تسجيل دفعة المورد' });
   }
 
@@ -233,14 +198,7 @@ export class SupplyController {
     const payment = await context().db.supplier_payments.findFirst({ where: { ...this.stock.own(), id: BigInt(paymentId) } });
     if (!payment) throw new NotFound();
     if (payment.supplier_id !== supplier.id) throw new NotFound(NOT_FOUND_MESSAGE);
-    await onField('payment', () => this.records.transaction(async (work) => {
-      const { tx } = work;
-      await this.ledger.assertNotClosed(tx, payment.payment_date);
-      if (!(await tx.supplier_payments.deleteMany({ where: { id: payment.id } })).count) return;
-      await this.postings.reversePayment(work, payment.id);
-      // Cheques this payment had settled are due again.
-      await tx.cheques.updateMany({ where: { ...this.stock.own(), supplier_payment_id: payment.id }, data: { status: 'issued', supplier_payment_id: null, settled_at: null, updated_at: this.stock.now() } });
-    }), true);
+    await this.papers.unpay(payment);
     return this.web.back({ success: 'تم حذف الدفعة وعكس قيدها' });
   }
 
