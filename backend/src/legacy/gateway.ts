@@ -131,6 +131,11 @@ const SCREENS: [methods: string[], path: RegExp][] = [
   [['PUT'], /^\/finance\/(price-quote-sections|client-files\/\d{1,18}\/invoices\/\d{1,18})$/], [['PATCH'], /^\/finance\/supply-orders\/\d{1,18}\/order$/],
   [['POST'], /^\/finance\/(credit-notes\/\d{1,18}\/(apply|notify-client)|price-quotes\/\d{1,18}\/accept|petty-cash\/\d{1,18}\/(approve|reject|reimburse)|reconciliations\/\d{1,18}\/(reconcile|lines|auto-match|lines\/\d{1,18}\/(match|unmatch))|ai-cfo\/clear-cache)$/],
   [['GET'], /^\/finance\/client-files\/(create|\d{1,18}(\/edit)?|\d{1,18}\/invoices(\/create)?)$/], [['POST'], /^\/finance\/client-files\/\d{1,18}\/(entries|renewal|honorarium|invoices|invoices\/\d{1,18}\/payments)$/],
+  // The form of a project carries files: saving it stays in Laravel, as do its files, its chat, export and import.
+  [['GET'], /^\/projects(\/(create|overview|phases|execution|costs|reports|\d{1,18}(\/edit)?))?$/], [['DELETE'], /^\/projects\/\d{1,18}$/], [['PATCH'], /^\/projects\/\d{1,18}\/(status|stages|boq\/estimated-cost)$/],
+  [['POST'], /^\/projects\/\d{1,18}\/boq\/freeze$/], [['PUT'], /^\/projects\/\d{1,18}\/design\/(design_2d|design_3d|technical_drawings|measurements)$/],
+  [['GET', 'POST'], /^\/work\/tasks$/], [['GET'], /^\/work\/tasks\/(create|kanban|\d{1,18}(\/edit)?)$/], [['PUT', 'PATCH', 'DELETE'], /^\/work\/tasks\/\d{1,18}$/],
+  [['POST'], /^\/(work\/tasks\/complete-all|api\/tasks\/\d{1,18}\/(subtasks|subtasks\/\d{1,18}\/toggle|toggle-completion|attachments\/\d{1,18}\/toggle-completion|comments))$/],
 ];
 
 /** Whoever makes 3D offers writes quotes on a screen of their own, with pictures, which stays in Laravel. */

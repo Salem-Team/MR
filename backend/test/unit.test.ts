@@ -188,3 +188,8 @@ test('a title becomes the short name of its role as Laravel writes it', () => {
     ['مُشرِف  عام', 'mshrf_aaam'], ['Dev/Ops & QA', 'devops_qa'], ['؟؟', ''], ['ش ث ذ خ غ ظ ض', 'sh_th_th_kh_gh_th_d'],
   ] as const) assert.equal(slugOf(name), slug);
 });
+
+test('screens of projects and tasks are open, and what stays in Laravel is not', () => {
+  for (const [method, path] of [['GET', '/projects'], ['GET', '/projects/create'], ['GET', '/projects/costs'], ['GET', '/projects/5/edit'], ['PATCH', '/projects/5/status'], ['PUT', '/projects/5/design/design_2d'], ['POST', '/projects/5/boq/freeze'], ['PUT', '/work/tasks/5'], ['GET', '/work/tasks/kanban'], ['POST', '/api/tasks/5/subtasks/6/toggle'], ['POST', '/api/tasks/5/comments']] as const) assert.ok(isScreen(method, path), `${method} ${path}`);
+  for (const [method, path] of [['POST', '/projects'], ['PUT', '/projects/5'], ['GET', '/projects/export'], ['GET', '/projects/5/chat/messages'], ['POST', '/projects/5/design/design_2d/files'], ['GET', '/work/tasks/export'], ['GET', '/work/contracts'], ['PUT', '/api/tasks/5/subtasks/6'], ['DELETE', '/api/tasks/5/comments/6'], ['GET', '/api/tasks/5/attachments/6/view']] as const) assert.ok(!isScreen(method, path), `${method} ${path}`);
+});

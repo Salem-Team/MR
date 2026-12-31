@@ -7,7 +7,7 @@ import { setting } from '../../common/settings';
 import { TenantPrisma } from '../../prisma/databases';
 import { optionNames } from './people';
 
-interface BaseField { label: string; types: string[]; step: string; required?: boolean; half?: boolean; locked?: string[]; edit_only?: boolean }
+export interface BaseField { label: string; types: string[]; step: string; required?: boolean; half?: boolean; locked?: string[]; options?: string[]; edit_only?: boolean }
 export interface FormField { key: string; label: string; type: string; types: string[]; step: string; required: boolean; visible: boolean; half: boolean; options: string[]; custom: boolean; locked: string[]; edit_only: boolean }
 export interface FormStep { key: string; title: string }
 export interface FormDefinition { steps: FormStep[]; review: boolean; fields: FormField[] }
@@ -38,17 +38,17 @@ export const CUSTOM_TYPES = ['text', 'textarea', 'number', 'date', 'select', 'sw
 export const FORM_LISTS: Record<string, string> = { unit_type: 'unit_type', unit_location: 'area', unit_finishing: 'unit_finishing', source: 'lead_source', priority: 'priority' };
 export type FormKind = 'client' | 'lead';
 
-type Saved = { steps?: FormStep[]; review?: unknown; fields?: Record<string, unknown>[] };
+export type Saved = { steps?: FormStep[]; review?: unknown; fields?: Record<string, unknown>[] };
 
 /** Fills in what a saved form lacks and puts back what may not change, so that an old saved form never breaks the screen. */
-export function normalizeForm(form: Saved): FormDefinition {
-  const steps = form.steps?.length ? Object.values(form.steps) : STEPS;
+export function normalizeForm(form: Saved, kind: { steps: FormStep[]; fields: Record<string, BaseField>; review: boolean } = { steps: STEPS, fields: CLIENT_FIELDS, review: true }): FormDefinition {
+  const steps = form.steps?.length ? Object.values(form.steps) : kind.steps;
   const saved = form.fields ?? [];
-  const missing = Object.keys(CLIENT_FIELDS).filter((key) => !saved.some((field) => field.key === key)).map((key) => ({ key }));
+  const missing = Object.keys(kind.fields).filter((key) => !saved.some((field) => field.key === key)).map((key) => ({ key }));
   const fields = [...saved, ...missing].map((given) => {
     const key = String(given.key);
-    const base = CLIENT_FIELDS[key];
-    const field = { label: base?.label ?? key, type: base?.types[0] ?? 'text', step: base?.step ?? null, required: base?.required ?? false, visible: true, half: base?.half ?? false, options: [], ...given } as unknown as FormField;
+    const base = kind.fields[key];
+    const field = { label: base?.label ?? key, type: base?.types[0] ?? 'text', step: base?.step ?? null, required: base?.required ?? false, visible: true, half: base?.half ?? false, options: base?.options ?? [], ...given } as unknown as FormField;
     const locked = base?.locked ?? [];
     const types = base?.types ?? CUSTOM_TYPES;
     return {
@@ -56,11 +56,11 @@ export function normalizeForm(form: Saved): FormDefinition {
       step: steps.some((step) => step.key === field.step) ? field.step : steps.at(-1)!.key,
       required: locked.includes('required') ? base?.required ?? false : field.type !== 'switch' && truthy(field.required),
       visible: locked.includes('visible') || truthy(field.visible), half: truthy(field.half),
-      options: !base && field.type === 'select' ? Object.values(field.options) : [],
+      options: (!base || base.options) && field.type === 'select' ? (Object.values(field.options).length ? Object.values(field.options) : base?.options ?? []) : [],
       custom: !base, locked, edit_only: base?.edit_only ?? false,
     };
   });
-  return { steps: steps.map((step) => step), review: form.review === undefined || form.review === null ? true : truthy(form.review), fields };
+  return { steps: steps.map((step) => step), review: form.review === undefined || form.review === null ? kind.review : truthy(form.review), fields };
 }
 
 const pathOf = (field: FormField) => `${field.custom ? 'custom_fields.' : ''}${field.key}`;

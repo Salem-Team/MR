@@ -3,7 +3,7 @@ import { context } from './context';
 /** From config/module_settings.php. */
 const DEFAULTS: Record<string, unknown> = {
   'crm.default_currency': 'EGP', 'crm.client_stage': 'booking', 'crm.unique_phone': false, 'crm.require_loss_reason': false, 'crm.allow_reopen_lost': true, 'crm.allow_leave_done': false,
-  'boq.default_admin_pct': 10, 'boq.default_vat_pct': 14, 'projects.progress_in_progress': 50, 'projects.progress_review': 75,
+  'boq.default_admin_pct': 10, 'boq.default_vat_pct': 14, 'projects.progress_in_progress': 50, 'projects.progress_review': 75, 'projects.task_prefix': 'TSK-', 'projects.non_overdue_statuses': ['completed', 'cancelled'],
   'inventory.allow_negative_stock': false, 'inventory.low_stock_threshold': null, 'accounting.fiscal_year_start_month': 1,
   'accounting.decimal_places': 2, 'estimation.price_quote_prefix': 'PSQ-', 'estimation.default_tax_rate': 0, 'estimation.tax_mode': 'document',
   'accounting.invoice_prefix': 'INV-', 'accounting.payment_prefix': 'PAY-', 'accounting.expense_prefix': 'EXP-', 'tax_invoice.start_number': 1, 'tax_invoice.vat_rate': 15, 'tax_invoice.retention_percent': 0, 'tax_invoice.currency': 'SAR',

@@ -1,0 +1,38 @@
+import { Prisma } from '@prisma/client';
+import type { Work } from '../modules/clients/records.service';
+import { web } from './context';
+import { dayText } from './dates';
+
+// The figures and news of the dashboard, which Laravel still draws. It keeps them counted, so every change here has to count too.
+const { raw } = Prisma;
+
+/** A line in the dashboard's news. Snapshots taken before it are dropped; Laravel makes new ones when the page is opened. */
+export async function announce({ tx }: Work, tenantId: bigint | null, type: string, id: bigint, clientId: bigint | null, payload: Prisma.InputJsonObject, at: Date) {
+  if (!tenantId) return;
+  await tx.dashboard_event_feed.create({ data: { tenant_id: tenantId, type, entity_id: id, client_id: clientId, payload, created_at: at } });
+  await tx.dashboard_snapshots.deleteMany({ where: { tenant_id: tenantId } });
+}
+/** Laravel keeps figures and news under a version: the next one makes it read them again. */
+export function dashboardChanged(work: Work, newsOf: bigint | null, figures = true) {
+  const next = async (key: string, seconds: number) => { const { cache } = web(); await cache.put(key, ((await cache.get(key)) ?? 0) + 1, seconds); };
+  work.after.push(async () => {
+    if (figures) await next('dashboard_cache_version', 86_400);
+    if (newsOf) await next(`dashboard_feed_ver:${newsOf}`, 315_360_000);
+  });
+}
+
+const STATUSES = { projects: ['planning', 'in_progress', 'on_hold', 'completed', 'cancelled'], tasks: ['todo', 'in_progress', 'review', 'completed', 'cancelled'] };
+/** Moves one project or task from a status to another in the company's counters; null is not there. A counter never goes below zero. */
+export async function countStatus({ tx }: Work, tenantId: bigint | null, table: keyof typeof STATUSES, from: string | null, to: string | null, now: Date) {
+  if (!tenantId || from === to) return;
+  const column = (status: string) => `${table}_${STATUSES[table].includes(status) ? status : STATUSES[table][0]}`;
+  const steps = [...(from === null ? [] : [[column(from), -1] as const]), ...(to === null ? [] : [[column(to), 1] as const]), ...(from === null ? [[`${table}_total`, 1] as const] : to === null ? [[`${table}_total`, -1] as const] : [])];
+  await tx.tenant_work_counters.createMany({ data: { tenant_id: tenantId, created_at: now, updated_at: now }, skipDuplicates: true });
+  await tx.$executeRaw`update tenant_work_counters set ${Prisma.join(steps.map(([name, by]) => raw(`${name} = greatest(0, ${name} + ${by})`)))}, updated_at = ${now.toISOString().slice(0, 19)}::timestamp where tenant_id = ${tenantId}`;
+}
+/** Tasks finished on a day. */
+export async function countFinished({ tx }: Work, tenantId: bigint | null, day: Date, by: 1 | -1, now: Date) {
+  if (!tenantId) return;
+  const where = { tenant_id: tenantId, stat_date: new Date(dayText(day)) };
+  await tx.dashboard_daily_metrics.upsert({ where: { tenant_id_stat_date: where }, create: { ...where, tasks_completed_count: by, created_at: now, updated_at: now }, update: { tasks_completed_count: { increment: by }, updated_at: now } });
+}

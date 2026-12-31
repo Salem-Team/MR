@@ -1,12 +1,20 @@
 import { Injectable } from '@nestjs/common';
 import type { CurrentUser } from '../../auth/current-user';
 import { currentUser } from '../../common/context';
+import { round } from '../../common/numbers';
 import { JOURNEY, STAGE_LABELS } from './stages';
 
 export const INSPECTION_CARD = 'بطاقة معاينة';
 export const CONTRACT_TYPE = 'عقد';
 /** Laravel's public disk. */
 export const fileUrl = (path: string) => `/storage/${path.replace(/^\/+/, '')}`;
+
+/** A size as people read it. Laravel writes exactly 1024 of a unit of a client's file as it is, and that of a project's file as one of the next. */
+export function fileSize(bytes: number | bigint, roundUp = false) {
+  let [size, unit] = [Number(bytes), 0];
+  while ((roundUp ? size >= 1024 : size > 1024) && unit < 3) { size /= 1024; unit++; }
+  return `${round(size)} ${['B', 'KB', 'MB', 'GB'][unit]}`;
+}
 
 /** Files that carry amounts are kept from people who may not see any. */
 @Injectable()

@@ -76,6 +76,9 @@ export class CurrentUser {
   /** Stages a company added have no permissions of their own. */
   canStage = (key: string, action: string) => !isBaseStage(key) || this.can(`clients.stage.${key}.${action}`);
 
+  /** Sees only projects they manage or are on the team of. */
+  get limitedToOwnProjects() { return !this.isAdmin && this.hasRole('employee', 'staff', 'partner', 'branch_manager'); }
+
   /** Sees only clients they work on: assigned, helping, holding a stage, or on a project of theirs. */
   get limitedToOwnWork(): boolean {
     if (this.isAdmin) return false;

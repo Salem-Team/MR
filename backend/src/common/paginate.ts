@@ -34,8 +34,7 @@ export function pageWindow(current: number, last: number): (number | '...')[] {
 }
 
 /** Same body as Laravel's LengthAwarePaginator with withQueryString(). */
-export function paginate(req: Request, data: unknown[], total: number, perPage: number, name = 'page') {
-  const current = pageOf(req, name);
+export function paginate(req: Request, data: unknown[], total: number, perPage: number, name = 'page', current = pageOf(req, name)) {
   const last = Math.max(1, Math.ceil(total / perPage));
   const path = `${req.protocol}://${req.get('host')}${req.path}`;
   const kept = Object.entries(req.query).filter(([key, value]) => key !== name && typeof value === 'string' && value !== '').map(([key, value]) => `${encode(key)}=${encode(value as string)}`);

@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { bank_accounts, cash_transfers, credit_notes, expenses, invoices, payments, Prisma } from '@prisma/client';
-import { currentUser, web } from '../../common/context';
+import { currentUser } from '../../common/context';
+import { announce, dashboardChanged } from '../../common/dashboard';
 import { dayText } from '../../common/dates';
 import { ValidationError } from '../../common/errors';
 import { text } from '../../common/fields';
@@ -80,10 +81,10 @@ export class PapersService {
     const saved = before === null ? await this.addInvoice(tx, next) : await this.changeInvoice(tx, before, next);
     if (!saved) return before!;
     await this.countInvoice(tx, before, saved);
-    if (before === null) await this.announce(work, saved.tenant_id, 'invoice', saved.id, saved.client_id, {
+    if (before === null) await announce(work, saved.tenant_id, 'invoice', saved.id, saved.client_id, {
       title: `فاتورة جديدة: ${saved.invoice_number ?? 'N/A'}`, description: `فاتورة للعميل: ${(await this.clientName(tx, saved.client_id)) ?? 'غير محدد'}`, amount: Number(saved.total), status: saved.status,
     }, saved.created_at!);
-    this.dashboardChanged(work, before === null ? saved.tenant_id : null);
+    dashboardChanged(work, before === null ? saved.tenant_id : null);
     const facts = ['cost_center_id', 'project_id', 'client_id', 'invoice_date', 'tax_amount'] as const;
     if (moved(before, saved, ...facts, 'status', 'total', 'exchange_rate', ...(saved.is_tax_invoice ? ['subtotal', 'retention_amount'] as const : []))) await this.postings.invoice(work, saved, before !== null && moved(before, saved, ...facts));
     if (before !== null && moved(before, saved, 'exchange_rate')) await this.postings.settledAgain(work, saved, this.records.now());
@@ -118,7 +119,7 @@ export class PapersService {
     const now = this.records.now();
     const gone = await tx.invoices.update({ where: { id: invoice.id }, data: { deleted_at: now, updated_at: now } });
     await this.countInvoice(tx, invoice, gone);
-    this.dashboardChanged(work, null);
+    dashboardChanged(work, null);
     await this.postings.invoice(work, gone, true);
   }
 
@@ -431,24 +432,10 @@ export class PapersService {
     const invoice = payment.invoice_id === null ? null : await tx.invoices.findFirst({ where: { id: payment.invoice_id, deleted_at: null } });
     const [name, number] = [(await this.clientName(tx, payment.client_id)) ?? 'غير محدد', payment.invoice_number ?? invoice?.invoice_number ?? 'N/A'];
     const day = payment.payment_date;
-    await this.announce(work, payment.tenant_id, 'payment', payment.id, payment.client_id ?? invoice?.client_id ?? null, {
+    await announce(work, payment.tenant_id, 'payment', payment.id, payment.client_id ?? invoice?.client_id ?? null, {
       title: `دفعة: ${number}`, description: `دفعة من العميل: ${name}`, amount: Number(payment.amount), status: payment.status, client_name: name, invoice_number: number,
       payment_date_label: `${String(day.getUTCDate()).padStart(2, '0')} ${day.toLocaleString('en-US', { month: 'short', timeZone: 'UTC' })} ${day.getUTCFullYear()}`, payment_method: payment.payment_method,
     }, new Date(day.getTime() + 43_200_000));
-    this.dashboardChanged(work, payment.tenant_id, false);
-  }
-  /** A line in the dashboard's news. Snapshots taken before it are dropped; Laravel makes new ones when the page is opened. */
-  private async announce({ tx }: Work, tenantId: bigint | null, type: string, id: bigint, clientId: bigint | null, payload: Prisma.InputJsonObject, at: Date) {
-    if (!tenantId) return;
-    await tx.dashboard_event_feed.create({ data: { tenant_id: tenantId, type, entity_id: id, client_id: clientId, payload, created_at: at } });
-    await tx.dashboard_snapshots.deleteMany({ where: { tenant_id: tenantId } });
-  }
-  /** Laravel keeps figures and news under a version: the next one makes it read them again. */
-  private dashboardChanged(work: Work, newsOf: bigint | null, figures = true) {
-    const next = async (key: string, seconds: number) => { const { cache } = web(); await cache.put(key, ((await cache.get(key)) ?? 0) + 1, seconds); };
-    work.after.push(async () => {
-      if (figures) await next('dashboard_cache_version', 86_400);
-      if (newsOf) await next(`dashboard_feed_ver:${newsOf}`, 315_360_000);
-    });
+    dashboardChanged(work, payment.tenant_id, false);
   }
 }

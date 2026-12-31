@@ -10,10 +10,11 @@ import { DEAL_STAGES } from '../crm/deals.controller';
 import { ClientForms } from '../crm/forms';
 import { LeadStatusesService } from '../crm/lead-statuses.service';
 import { NAMED } from '../crm/people';
+import { CONTRACT_STATUSES, PROJECT_STATUSES, TASK_STATUSES } from '../work/labels';
 import { boqTotals } from './boq';
 import { ClientLists, initials, isTrue } from './client-lists.service';
 import { ClientScope } from './client-scope';
-import { DocumentRules, fileUrl } from './documents';
+import { DocumentRules, fileSize, fileUrl } from './documents';
 import { Journey, JourneyService, mayReassign } from './journey.service';
 import { JourneyView } from './journey-view.service';
 import { ClientRecords, filled } from './records.service';
@@ -25,10 +26,7 @@ const latest = { orderBy: [{ created_at: DOWN }, { id: DOWN }], take: LAST };
 const day = (value: Date | null) => value && dayText(value);
 const money = (value: Prisma.Decimal | null) => value && value.toFixed(2);
 const CLIENT_STATUSES: Record<string, [label: string, color: string]> = { active: ['نشط', 'success'], inactive: ['غير نشط', 'error'], pending: ['قيد المراجعة', 'warning'], prospect: ['عميل محتمل', 'info'] };
-const PROJECT: Record<string, string> = { planning: 'قيد التخطيط', in_progress: 'قيد التنفيذ', on_hold: 'متوقف', completed: 'مكتمل', cancelled: 'ملغي' };
-const TASK: Record<string, string> = { todo: 'قيد الانتظار', in_progress: 'قيد التنفيذ', review: 'قيد المراجعة', completed: 'مكتمل', cancelled: 'ملغي' };
 const INVOICE: Record<string, string> = { draft: 'مسودة', sent: 'مرسلة', paid: 'مدفوعة', overdue: 'متأخرة', cancelled: 'ملغاة', partially_paid: 'مدفوعة جزئياً' };
-const CONTRACT: Record<string, string> = { draft: 'مسودة', active: 'نشط', completed: 'مكتمل', cancelled: 'ملغي', expired: 'منتهي' };
 const TICKET: Record<string, string> = { open: 'مفتوحة', pending: 'معلقة', resolved: 'محلولة', closed: 'مغلقة' };
 /** Log entries that speak of amounts, kept from people who may not see any. */
 const FINANCE_ACTIONS = ['contract_created', 'contract_updated', 'contract_deleted', 'invoice_created', 'invoice_updated', 'invoice_deleted', 'contract_emailed', 'contract_signed', 'client_file_created', 'client_file_updated', 'price_quote_sent', 'payment_received'];
@@ -37,11 +35,6 @@ const WITHOUT_FINANCE: Prisma.client_activitiesWhereInput = {
   NOT: [{ description: { contains: `«${STAGE_LABELS.offer}»` } }, { description: { contains: `«${STAGE_LABELS.boq_pricing}»` } }, { action: 'journey_updated', OR: [{ description: { startsWith: 'تسعير:' } }, { description: { startsWith: 'مقايسة:' } }] }],
 };
 
-function fileSize(bytes: number) {
-  let [size, unit] = [bytes, 0];
-  while (size > 1024 && unit < 3) { size /= 1024; unit++; }
-  return `${round(size)} ${['B', 'KB', 'MB', 'GB'][unit]}`;
-}
 export const mayCopyPassword = () => currentUser().isSuperAdmin || currentUser().can('clients.copy_portal_credentials');
 
 /** Everything on the client's own page, as far as this user may see it. */
@@ -111,7 +104,7 @@ export class ClientFile {
         return {
           id: row.id, name: row.name, filename: row.filename, original_filename: row.original_filename, file_size: row.file_size, mime_type: row.mime_type, file_type: row.file_type, ...design(row), review_status: row.review_status, review_note: row.review_note, notes: row.notes,
           renew_at: day(row.renew_at), renewal_title: row.renewal_title, renewal_description: row.renewal_description, has_calendar_reminder: row.calendar_event_id !== null, created_at: row.created_at, download_url: fileUrl(row.file_path),
-          formatted_file_size: fileSize(Number(row.file_size)), uploader: uploader ? { name: uploader.name } : null,
+          formatted_file_size: fileSize(row.file_size), uploader: uploader ? { name: uploader.name } : null,
         };
       }),
     };
@@ -130,7 +123,7 @@ export class ClientFile {
         const own = parts.filter((part) => part.task_id === row.id);
         const { id, name } = projects.find((project) => project.id === row.project_id)!;
         return {
-          id: row.id, name: row.name, status: row.status, status_label: TASK[row.status] ?? row.status, priority: row.priority, progress: own.length ? round((own.filter((part) => part.is_completed).length / own.length) * 100, 0) : byStatus[row.status] ?? 0,
+          id: row.id, name: row.name, status: row.status, status_label: TASK_STATUSES[row.status] ?? row.status, priority: row.priority, progress: own.length ? round((own.filter((part) => part.is_completed).length / own.length) * 100, 0) : byStatus[row.status] ?? 0,
           due_date: day(row.due_date), project: { id, name }, url: `/work/tasks/${row.id}`, edit_url: `/work/tasks/${row.id}/edit`,
         };
       }),
@@ -213,14 +206,14 @@ export class ClientFile {
         id: row.id, invoice_number: row.invoice_number, total: money(row.total), currency: row.currency ?? currency, status: row.status, status_label: INVOICE[row.status] ?? 'غير محدد', invoice_date: day(row.invoice_date), due_date: day(row.due_date), url: `/finance/invoices/${row.id}`, edit_url: `/finance/invoices/${row.id}/edit`,
       })),
       contracts: async () => (await db.contracts.findMany({ where: own, ...latest })).map((row) => ({
-        id: row.id, contract_number: row.contract_number, subject: row.subject, value: money(row.value), currency: row.currency ?? currency, status: row.status, status_label: CONTRACT[row.status] ?? row.status, start_date: day(row.start_date), end_date: day(row.end_date), url: `/work/contracts/${row.id}`, edit_url: `/work/contracts/${row.id}/edit`,
+        id: row.id, contract_number: row.contract_number, subject: row.subject, value: money(row.value), currency: row.currency ?? currency, status: row.status, status_label: CONTRACT_STATUSES[row.status] ?? row.status, start_date: day(row.start_date), end_date: day(row.end_date), url: `/work/contracts/${row.id}`, edit_url: `/work/contracts/${row.id}/edit`,
       })),
     };
     return {
       can_history: canHistory, client: () => this.details(client), portal_credentials_view: () => this.credentials(client), edit_form: () => (isTrue(web().req.query.edit) && mayChange ? this.lists.editForm(client, mayReassign(user)) : null),
       documents: files.documents, tasks: tasks.tasks, ...amounts,
       projects: async () => (await db.projects.findMany({ where: own, ...latest })).map((row) => ({
-        id: row.id, code: row.code, name: row.name, status: row.status, status_label: PROJECT[row.status] ?? row.status, progress: row.progress ?? 0, start_date: day(row.start_date), end_date: day(row.end_date), url: `/projects/${row.id}`, edit_url: `/projects/${row.id}/edit`,
+        id: row.id, code: row.code, name: row.name, status: row.status, status_label: PROJECT_STATUSES[row.status] ?? row.status, progress: row.progress ?? 0, start_date: day(row.start_date), end_date: day(row.end_date), url: `/projects/${row.id}`, edit_url: `/projects/${row.id}/edit`,
       })),
       tickets: async () => (await db.tickets.findMany({ where: own, ...latest })).map((row) => ({ id: row.id, ticket_number: row.ticket_number, subject: row.subject, status: row.status, status_label: TICKET[row.status] ?? row.status, priority: row.priority, created_at: row.created_at && this.scope.iso(row.created_at), url: `/tickets/${row.id}` })),
       stats: async () => ({ ...sales.stats, projects_count: await count.projects(), tasks_count: tasks.count, ...(blind ? {} : { invoices_count: await count.invoices(), contracts_count: await count.contracts() }), tickets_count: await count.tickets(), documents_count: files.count }),

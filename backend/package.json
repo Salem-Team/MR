@@ -18,6 +18,7 @@
     "test:parity:leaves": "node --test test/parity/leaves.mjs",
     "test:parity:salaries": "node --test test/parity/salaries.mjs",
     "test:parity:hr-rest": "node --test test/parity/hr-rest.mjs",
+    "test:parity:work": "node --test test/parity/work.mjs",
     "test:parity:crm": "node --test test/parity/crm.mjs",
     "test:parity:inventory": "node --test test/parity/inventory.mjs",
     "test:parity:finance": "node --test test/parity/finance.mjs",

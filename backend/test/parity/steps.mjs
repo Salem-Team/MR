@@ -14,8 +14,8 @@ const only = process.env.ONLY?.split(',').filter(Boolean);
 /** One part of a suite. ONLY=name runs it alone, so that parts can run side by side on their own databases. */
 export const part = (name, work) => test(name, { skip: Boolean(only?.length) && !only.includes(name) }, work);
 
-/** `hidden`: columns Laravel sends though no screen reads them. `other`: differences that are meant, each a pattern of the whole line. */
-export function visits({ hidden = [], other = [] } = {}) {
+/** `tidy`: gives what puts a screen's unordered lists in order after a step, for that person. `hidden`: columns Laravel sends though no screen reads them. `other`: differences that are meant, each a pattern of the whole line. */
+export function visits({ hidden = [], other = [], tidy: always = () => undefined } = {}) {
   const people = {};
   const allow = (found) => found.filter((line) => {
     const [, path, nest, laravel] = /^(\S+): (.*?) <> (.*)$/s.exec(line) ?? [];
@@ -28,7 +28,7 @@ export function visits({ hidden = [], other = [] } = {}) {
     const answer = await same(people[who], method, path, { body, mode, headers: (v) => ({ Referer: `${v.base}${referer}` }), allow });
     // Laravel sorts by the second a row was made, so rows of one second come in any order.
     if (method === 'POST' && answer.status < 400) await new Promise((done) => setTimeout(done, 1000 - (Date.now() % 1000)));
-    await same(people[who], 'GET', look, { allow });
+    await same(people[who], 'GET', look, { allow, tidy: always(who) });
   });
   return { people, enter, view, step };
 }

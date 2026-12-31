@@ -57,12 +57,15 @@ export class StockService {
   /** Live warehouses in use, for the lists to choose from. Laravel keeps this list for five minutes; here it is always as it stands. */
   activeWarehouses = () => context().db.warehouses.findMany({ where: { ...this.own(), deleted_at: null, is_active: true }, orderBy: { name: 'asc' }, select: { id: true, name: true, code: true } });
 
-  /** Projects the user works with, as a condition on `projects`. */
+  /** Projects the user manages or is on the team of, as a condition on `projects`. */
+  ownProjects(): Sql {
+    const user = currentUser();
+    return sql`projects.project_manager_id = ${user.id} or exists (select 1 from project_user pu join users u on u.id = pu.user_id and u.deleted_at is null and ${this.scope.own('u')} where pu.project_id = projects.id and pu.user_id = ${user.id})`;
+  }
+  /** Projects the user works with. */
   accessibleProjects(): Sql {
     const user = currentUser();
-    const mine = sql`projects.project_manager_id = ${user.id} or exists (select 1 from project_user pu join users u on u.id = pu.user_id and u.deleted_at is null and ${this.scope.own('u')} where pu.project_id = projects.id and pu.user_id = ${user.id})`;
-    const limited = (!user.isAdmin && user.hasRole('employee', 'staff', 'partner', 'branch_manager')) || !user.can('work.projects.view');
-    return all(sql`projects.deleted_at is null`, this.scope.own('projects'), limited ? mine : sql`true`);
+    return all(sql`projects.deleted_at is null`, this.scope.own('projects'), user.limitedToOwnProjects || !user.can('work.projects.view') ? this.ownProjects() : sql`true`);
   }
   projects = (where: Sql = sql`true`) => context().db.$queryRaw<{ id: bigint; name: string; client_id: bigint | null }[]>`select id, name, client_id from projects where ${all(this.accessibleProjects(), where)} order by name`;
 

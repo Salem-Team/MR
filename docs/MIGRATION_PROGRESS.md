@@ -47,7 +47,10 @@ VERIFIED here means: the same requests gave the same answers from Laravel and Ne
 | Salaries, salary adjustments, advances and their entries | VERIFIED | `salaries.mjs`: 0 differences in 728 checks against Laravel, entries, vouchers and bank balances included |
 | Job titles with their roles, award types, awards, penalties, leave types, insurance and its plans, salary templates, training with its budget, recruitment, HR settings, the 20 HR reports, the HR overview | VERIFIED | `hr-rest.mjs`: 0 differences in 1,003 checks against Laravel, or only those listed below |
 | HR that stays for now: giving an award (it makes the certificate's PDF) and deleting one, certificates, adding an applicant and reading a CV, employee documents, downloads, exports | NOT STARTED | Laravel still does this |
-| Work, Site, other modules | NOT STARTED | |
+| Projects: the list, a project with its stages, design cards, contract, frozen estimate, costs, materials and subcontractors; status, stages, design cards, freezing and pricing the estimate, deleting; and the management screens (overview, phases, execution, costs, reports) | VERIFIED | `work.mjs`: 0 differences in 738 checks against Laravel, or only those listed below. The rows written, the logs, the notices and the dashboard's counters are compared too |
+| Tasks: the list, the board, a task, create, edit, delete, finish all, subtasks, finishing a task or a file, comments without files | VERIFIED | Same test |
+| Projects and tasks that stay for now: saving the form of a project (it carries files), files, the project's chat, comments with files, import and export, the settings of stages and of the form, and the task addresses no screen calls (editing and deleting a subtask or a comment, tags, dependencies) | NOT STARTED | Laravel still does this |
+| Contracts, timesheets, roadmaps, Site, other modules | NOT STARTED | |
 | Jobs, schedule, real time, exports | NOT STARTED | |
 | Swagger and `API_DOCUMENTATION.md` | NOT STARTED | `API_INVENTORY.md` lists the current routes |
 | Security review, load test, Docker, restore test | NOT STARTED | |
@@ -131,6 +134,14 @@ VERIFIED here means: the same requests gave the same answers from Laravel and Ne
 - Rows of one month or one day in the HR reports come in a fixed order.
 - A supplier invoice with an empty tax is saved with none. Laravel answers 500.
 
+- The people to choose from for a project are the company's own. Laravel offers those of every company in the database.
+- The assets to hand out and the items to issue on the execution screen are the company's own. Laravel offers every company's.
+- The status of a project with fields of the company's own can be changed. Laravel answers 500 (`ProjectWorkCounterObserver` passes a text where a list is expected).
+- A task cannot be moved to another company's project, nor take its tags. Laravel only checks that they exist.
+- A project number in the filter of tasks that is not a number shows no tasks. Laravel empties the whole screen.
+- A refusal on the page of a task sends the user back with the reason. Laravel shows a bare error page.
+- A place outside the map is refused in a comment. Laravel stores it, or answers 500 when the number does not fit its column.
+
 ## Laravel faults kept as they are
 
 Salaries are still made in Laravel, so the preview must show the same amount. Fix these there first, then here.
@@ -147,6 +158,12 @@ Finance:
 
 - `finance.suppliers.edit` is not among the permissions that can be given, so only a super admin can edit a supplier from the finance screens.
 - Saving the edit of a petty expense is still in Laravel, which does not check whose company it is.
+
+Projects and tasks:
+
+- The board of tasks is empty for whoever is neither an administrator nor limited to their own work.
+- Finishing all tasks at once does not move the progress of their projects, the task's log or the dashboard's counters. Finishing the last subtask finishes the task, but is not logged or counted either.
+- A task moved to another project leaves the old project's progress as it was.
 
 ## Known limits
 
@@ -171,6 +188,8 @@ Finance:
 - A renewal date saved on a settlement file reaches open calendars when they are refreshed.
 - A payment form sent twice is not noted in Laravel's log file.
 
+- The management screens of projects read all projects and cut them into pages after, as in Laravel.
+- The comparison of projects and tasks ran on 31 December 2026 with trial rows only.
 - HR settings are shown by NestJS and saved by Laravel (`/system/settings/modules/hr`).
 - The HR comparison ran on 31 December 2026 with trial rows only. A report reads all its rows before it cuts them into pages.
 
@@ -220,6 +239,12 @@ Attendance and leaves need `seed-hr-time.sql` after `seed-hr.sql`; salaries need
 
 ```bash
 cd backend && ... npm run test:parity:hr-rest
+```
+
+Projects and tasks need `seed-work.sql` after `seed-finance.sql`:
+
+```bash
+cd backend && ... npm run test:parity:work
 ```
 
 The `cfo` part, on the 29th to the 31st, needs the reference Laravel started on `test/parity/whole-months.php`: its first lines say how. Use a new storage folder for every run, as Laravel keeps cached lists there.
