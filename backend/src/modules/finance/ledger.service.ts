@@ -6,14 +6,17 @@ import { dayText } from '../../common/dates';
 import { ValidationError } from '../../common/errors';
 import { round, sum } from '../../common/numbers';
 import { setting } from '../../common/settings';
-import { all, ClientScope } from '../clients/client-scope';
+import { all, at, ClientScope } from '../clients/client-scope';
 import type { Tx, Work } from '../clients/records.service';
+import { ChartService, ownOrShared } from './chart.service';
 
 const { sql } = Prisma;
 const ENTRY = 'App\\Models\\Finance\\JournalEntry';
-const PERIOD = 'App\\Models\\Finance\\FiscalPeriod';
-const ACCOUNT = 'App\\Models\\Finance\\ChartOfAccount';
+export const PERIOD = 'App\\Models\\Finance\\FiscalPeriod';
 const REVERSAL = 'journal_entry_reversal';
+const SYSTEM = {
+  vat_input: [1270, 'assets', 'ضريبة قيمة مضافة على المشتريات'], vat_output: [2210, 'liabilities', 'ضريبة قيمة مضافة مستحقة'], retained_earnings: [3200, 'equity', 'أرباح مرحلة'],
+} as const;
 const DEBIT_TYPES = ['assets', 'expenses'];
 
 /** The operation is not allowed as things stand. The screen that asked decides which field shows it, as with Laravel's InvalidArgumentException. */
@@ -27,6 +30,9 @@ export interface Line { account: bigint; description: string; debit: number; cre
 export interface Source { cost_center_id?: bigint | null; project_id?: bigint | null; client_id?: bigint | null; user_id?: bigint | null; created_by?: bigint | null }
 export interface EntryData { tenantId: bigint | null; date?: Date; description: string; narration: string; reference: [type: string, id: bigint]; source?: Source; createdBy?: bigint }
 
+export type EntryLine = Omit<Prisma.journal_entry_linesUncheckedCreateInput, 'journal_entry_id'>;
+const totals = (lines: EntryLine[]) => ({ total_debit: round(sum(lines.map((line) => line.debit_amount))), total_credit: round(sum(lines.map((line) => line.credit_amount))) });
+const seconds = (time: Date) => time.toISOString().slice(0, 19).replace('T', ' ');
 const pounds = (value: number) => value.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 /** Day 0 is the last day of the month before. */
 const monthStart = (year: number, month: number, day = 1) => new Date(Date.UTC(year, month, day));
@@ -36,7 +42,7 @@ const monthStart = (year: number, month: number, day = 1) => new Date(Date.UTC(y
 export class LedgerService {
   private readonly log = new Logger('Ledger');
 
-  constructor(private readonly scope: ClientScope, private readonly activity: ActivityService) {}
+  constructor(private readonly scope: ClientScope, private readonly activity: ActivityService, private readonly chart: ChartService) {}
 
   private now = () => this.scope.now();
   private today = () => new Date(dayText(this.now()));
@@ -69,13 +75,18 @@ export class LedgerService {
     const found = await this.account(tx, tenantId, type, code);
     if (found) return found;
     if (await tx.chart_of_accounts.count({ where: { account_code: code } })) throw new Rejected(`يجب إعداد حساب ${name} (${code}) في دليل الحسابات`);
-    const now = this.now();
-    const account = await tx.chart_of_accounts.create({ data: {
-      tenant_id: tenantId, account_code: code, account_name: name, account_type: type, normal_balance: 'Debit', is_active: true, activity_type: 'operating',
-      statement_impact: type === 'expenses' ? 'income_statement' : 'balance_sheet', accepts_costs: type === 'expenses', created_at: now, updated_at: now,
-    } });
-    this.audit(work, { type: ACCOUNT, id: account.id, action: 'created', after: { account_code: code, account_name: name, account_type: type, parent_account_id: null, branch_id: null, opening_balance: '0.00' }, description: `إضافة حساب (${code} ${name})` });
-    return account;
+    return this.chart.create(work, { tenant_id: tenantId, account_code: code, account_name: name, account_type: type });
+  }
+
+  /** Accounts the system opens by itself, found by their key whatever their code became. */
+  async systemAccount({ tx, after }: Work, key: keyof typeof SYSTEM): Promise<Account> {
+    const { tenantId } = currentUser();
+    const found = await tx.chart_of_accounts.findFirst({ where: { system_key: key, deleted_at: null, ...(tenantId === null ? {} : { OR: [{ tenant_id: tenantId }, { tenant_id: null }] }) }, orderBy: { id: 'asc' } });
+    if (found) return found;
+    const [first, type, name] = SYSTEM[key];
+    let code = first;
+    while (await tx.chart_of_accounts.count({ where: { account_code: String(code) } })) code++;
+    return this.chart.create({ tx, after }, { tenant_id: tenantId, account_code: String(code), account_name: name, account_type: type, system_key: key });
   }
 
   // Cost centers
@@ -105,35 +116,72 @@ export class LedgerService {
 
   // Periods
 
-  private async periodOf(tx: Tx, day: Date): Promise<fiscal_periods | null> {
+  async periodOf(tx: Tx, day: Date): Promise<fiscal_periods | null> {
     const covering = (owner: object) => tx.fiscal_periods.findFirst({ where: { ...owner, start_date: { lte: day }, end_date: { gte: day } }, orderBy: { id: 'asc' } });
     return (await covering(this.own())) ?? covering({ tenant_id: null });
   }
+  private firstMonth = async () => Math.min(12, Math.max(1, Math.trunc(Number(await setting('accounting.fiscal_year_start_month')) || 0)));
+  overlapping = (tx: Tx, start: Date, end: Date, but: bigint = 0n) => tx.fiscal_periods.findFirst({ where: { ...this.own(), id: { not: but }, start_date: { lte: end }, end_date: { gte: start } }, orderBy: { id: 'asc' } });
+  /** The twelve periods of a year, counted from the company's first month. A month another period covers is left out. */
+  async openYear(work: Work, year: number) {
+    const first = await this.firstMonth();
+    for (let number = 1; number <= 12; number++) {
+      const [from, to] = [monthStart(year, first + number - 2), monthStart(year, first + number - 1, 0)];
+      if ((await this.overlapping(work.tx, from, to)) || (await work.tx.fiscal_periods.count({ where: { ...this.own(), fiscal_year: year, period_number: number } }))) continue;
+      await this.openPeriod(work, { fiscal_year: year, period_number: number, period_name: from.toLocaleString('en-US', { month: 'long', year: 'numeric', timeZone: 'UTC' }), start_date: from, end_date: to, status: 'Open' });
+    }
+  }
+  async openPeriod(work: Work, data: Omit<Prisma.fiscal_periodsUncheckedCreateInput, 'tenant_id'>) {
+    const now = this.now();
+    // Numbered once in the whole database, whatever the company.
+    if (await work.tx.fiscal_periods.count({ where: { fiscal_year: data.fiscal_year, period_number: data.period_number } })) throw new ValidationError({ period_number: ['رقم الفترة مستخدم في نفس السنة المالية'] });
+    const period = await work.tx.fiscal_periods.create({ data: { ...this.own(), ...data, created_at: now, updated_at: now } });
+    const { closed_by: _b, closed_at: _a, notes: _n, status, ...opened } = period;
+    this.auditPeriod(work, period, 'created', null, this.plain({ ...opened, ...(data.status && { status }) }), 'تم إنشاء فترة محاسبية');
+    this.periodsChanged(work);
+  }
+  /** Closes a period and counts its balances afresh. */
+  async closePeriod(work: Work, period: fiscal_periods, notes: string | null = null) {
+    const now = this.now();
+    const by = currentUser().id;
+    await work.tx.fiscal_periods.update({ where: { id: period.id }, data: { status: 'Closed', closed_by: by, closed_at: now, notes: notes ?? period.notes, updated_at: now } });
+    const closed = { status: 'Closed', closed_by: Number(by) };
+    this.auditPeriod(work, period, 'updated', this.plain({ status: period.status, closed_by: period.closed_by, closed_at: period.closed_at }), { ...closed, closed_at: seconds(now) }, 'تم إغلاق الفترة المحاسبية');
+    this.auditPeriod(work, period, 'closed', { status: period.status }, this.plain({ ...closed, closed_at: now }), 'تم إغلاق الفترة المحاسبية');
+    await this.recount(work, period);
+    this.periodsChanged(work);
+  }
+  async reopenPeriod(work: Work, period: fiscal_periods) {
+    const opened = { status: 'Open', closed_by: null, closed_at: null };
+    await work.tx.fiscal_periods.update({ where: { id: period.id }, data: { ...opened, updated_at: this.now() } });
+    this.auditPeriod(work, period, 'updated', this.plain({ status: period.status, closed_by: period.closed_by, closed_at: period.closed_at }), opened, 'تم إعادة فتح الفترة المحاسبية');
+    this.periodsChanged(work);
+  }
+  async removePeriod(work: Work, period: fiscal_periods) {
+    await work.tx.fiscal_periods.delete({ where: { id: period.id } });
+    this.auditPeriod(work, period, 'deleted', this.plain(period), null, 'تم حذف فترة محاسبية');
+    this.periodsChanged(work);
+  }
+  auditPeriod = (work: Work, period: Pick<fiscal_periods, 'id' | 'period_name'>, action: string, before: Record<string, unknown> | null, after: Record<string, unknown> | null, about: string) =>
+    this.audit(work, { type: PERIOD, id: period.id, action, before, after, description: `${about}: ${period.period_name}` });
+  /** Laravel keeps the list of periods for an hour. */
+  periodsChanged = (work: Work) => work.after.push(async () => { for (const key of ['fiscal_periods_list', `fiscal_periods_list_${currentUser().tenantId ?? 'global'}`]) await web().cache.forget(key); });
+
   /** The first entry of a new year opens that year's twelve periods. Other years are opened on the periods screen. */
   private async periodForPosting(work: Work, day: Date): Promise<fiscal_periods | null> {
     const { tx } = work;
     const found = await this.periodOf(tx, day);
     if (found) return found;
     const now = this.now();
-    const first = Math.min(12, Math.max(1, Math.trunc(Number(await setting('accounting.fiscal_year_start_month')) || 0)));
+    const first = await this.firstMonth();
     const start = monthStart(now.getUTCFullYear(), now.getUTCMonth() - ((now.getUTCMonth() + 1 - first + 12) % 12));
-    const [year, month] = [start.getUTCFullYear(), start.getUTCMonth()];
-    const end = monthStart(year, month + 12);
-    if (day < start || day >= end || (await tx.fiscal_periods.count({ where: { ...this.own(), start_date: { lt: end }, end_date: { gte: start } } }))) return null;
-    for (let number = 1; number <= 12; number++) {
-      const from = monthStart(year, month + number - 1);
-      const period = await tx.fiscal_periods.create({ data: {
-        ...this.own(), fiscal_year: year, period_number: number, period_name: from.toLocaleString('en-US', { month: 'long', year: 'numeric', timeZone: 'UTC' }),
-        start_date: from, end_date: monthStart(year, month + number, 0), status: 'Open', created_at: now, updated_at: now,
-      } });
-      const { closed_by: _b, closed_at: _a, notes: _n, ...opened } = period;
-      this.audit(work, { type: PERIOD, id: period.id, action: 'created', after: this.plain(opened), description: `تم إنشاء فترة محاسبية: ${period.period_name}` });
-    }
-    work.after.push(async () => { for (const key of ['fiscal_periods_list', `fiscal_periods_list_${currentUser().tenantId ?? 'global'}`]) await web().cache.forget(key); });
+    const end = monthStart(start.getUTCFullYear(), start.getUTCMonth() + 12);
+    if (day < start || day >= end || (await this.overlapping(tx, start, monthStart(end.getUTCFullYear(), end.getUTCMonth(), 0)))) return null;
+    await this.openYear(work, start.getUTCFullYear());
     return this.periodOf(tx, day);
   }
   /** Refuses a paper that would post itself on a day that has no open period, and names the paper's own field. */
-  assertOpen = async (work: Work, day: Date, field: string) => { this.open(await this.periodForPosting(work, day), day, field); };
+  assertOpen = async (work: Work, day: Date, field: string) => this.open(await this.periodForPosting(work, day), day, field);
   /** A paper dated in a closed period is not deleted. */
   async assertNotClosed(tx: Tx, day: Date) {
     const period = await this.periodOf(tx, day);
@@ -150,7 +198,7 @@ export class LedgerService {
   private plain = (row: object) => this.scope.plain(row);
 
   /** shortcut: the last number plus one, as Laravel does; two entries in the same instant collide on the unique index and one fails. Use a counter when that shows. */
-  private async nextNumber(tx: Tx): Promise<string> {
+  async nextNumber(tx: Tx): Promise<string> {
     const prefix = `JE-${dayText(this.now()).slice(0, 7).replace('-', '')}-`;
     const [last] = await tx.$queryRaw<{ entry_number: string }[]>`select entry_number from journal_entries where entry_number like ${`${prefix}%`} order by length(entry_number) desc, entry_number desc limit 1`;
     return prefix + String((last ? parseInt(last.entry_number.slice(prefix.length), 10) || 0 : 0) + 1).padStart(4, '0');
@@ -194,26 +242,28 @@ export class LedgerService {
   }
 
   /** Cancels a posted entry with its mirror, dated today, or on the entry's own day when a document is corrected and that period is open. */
-  async reverse(work: Work, entry: journal_entries, onOriginalDate = false): Promise<void> {
+  async reverse(work: Work, entry: journal_entries, onOriginalDate = false, reason = `عكس القيد رقم: ${entry.entry_number}`): Promise<journal_entries> {
     const { tx } = work;
     const original = await this.periodOf(tx, entry.entry_date);
-    if (entry.entry_type !== 'Closing' && original?.status === 'Closed') this.open(original, entry.entry_date);
-    const day = onOriginalDate && original?.status === 'Open' ? entry.entry_date : this.today();
-    const period = (await this.periodForPosting(work, day)) ?? (entry.fiscal_period_id ? await tx.fiscal_periods.findUnique({ where: { id: entry.fiscal_period_id } }) : null);
+    // The entry that closes a year is undone on its own day, while its periods are still closed.
+    const closing = entry.entry_type === 'Closing';
+    if (!closing && original?.status === 'Closed') this.open(original, entry.entry_date);
+    const day = closing || (onOriginalDate && original?.status === 'Open') ? entry.entry_date : this.today();
+    const period = closing ? original : (await this.periodForPosting(work, day)) ?? (entry.fiscal_period_id ? await tx.fiscal_periods.findUnique({ where: { id: entry.fiscal_period_id } }) : null);
     const lines = await tx.journal_entry_lines.findMany({ where: { journal_entry_id: entry.id }, orderBy: [{ line_order: 'asc' }, { id: 'asc' }] });
-    await this.post(work, {
-      tenant_id: entry.tenant_id, entry_date: day, description: `عكس قيد: ${entry.description}`, narration: `عكس القيد رقم: ${entry.entry_number}`, reference_type: REVERSAL, reference_id: entry.id, created_by: currentUser().id, branch_id: entry.branch_id,
+    return this.post(work, {
+      ...(closing && { entry_type: 'Closing' }), tenant_id: entry.tenant_id, entry_date: day, description: `عكس قيد: ${entry.description}`, narration: reason, reference_type: REVERSAL, reference_id: entry.id, created_by: currentUser().id, branch_id: entry.branch_id,
     }, lines.map((line) => ({
       account_id: line.account_id, description: line.description, debit_amount: line.credit_amount, credit_amount: line.debit_amount, notes: `عكس: ${line.notes ?? ''}`, line_order: line.line_order, cost_center_id: line.cost_center_id, branch_id: line.branch_id,
       analysis_id: line.analysis_id, supplier_id: line.supplier_id, client_id: line.client_id,
-    })), this.open(period, day));
+    })), closing && period ? period : this.open(period, day));
   }
   async reverseLive(work: Work, reference: [string, bigint], onOriginalDate = false) {
     for (const entry of await this.live(work.tx, reference)) await this.reverse(work, entry, onOriginalDate);
   }
 
   /** The draft and the posting are one step here, so the audit trail has one row for each, without Laravel's rows for totals still being added up. */
-  private async post(work: Work, data: Omit<Prisma.journal_entriesUncheckedCreateInput, 'entry_number'>, lines: Omit<Prisma.journal_entry_linesUncheckedCreateInput, 'journal_entry_id'>[], period: fiscal_periods) {
+  private async post(work: Work, data: Omit<Prisma.journal_entriesUncheckedCreateInput, 'entry_number'>, lines: EntryLine[], period: fiscal_periods): Promise<journal_entries> {
     const { tx } = work;
     const now = this.now();
     const [debit, credit] = [round(sum(lines.map((line) => line.debit_amount))), round(sum(lines.map((line) => line.credit_amount)))];
@@ -223,11 +273,94 @@ export class LedgerService {
       ...data, entry_number: await this.nextNumber(tx), status: 'posted', total_debit: debit, total_credit: credit, fiscal_period_id: period.id, posted_by: data.created_by ?? userId, posted_at: now, created_at: now, updated_at: now,
     } });
     await tx.journal_entry_lines.createMany({ data: lines.map((line) => ({ ...line, journal_entry_id: entry.id, created_at: now, updated_at: now })) });
-    // Always in the same order, so that two entries never wait for each other.
-    for (const line of [...lines].sort((a, b) => (a.account_id < b.account_id ? -1 : 1))) await this.move(tx, BigInt(line.account_id), period, round(Number(line.debit_amount)), round(Number(line.credit_amount)), now);
+    await this.moveAll(tx, lines, period, now);
     const { total_debit: _d, total_credit: _c, posted_by: _p, posted_at: _t, approved_by: _a, approved_at: _w, entry_type: _y, ...drafted } = entry;
     this.audit(work, { type: ENTRY, id: entry.id, action: 'created', after: { ...this.plain({ ...drafted, ...(data.entry_type && { entry_type: data.entry_type }), status: 'draft' }), entry_date: dayText(entry.entry_date) }, description: `تم إنشاء قيد محاسبي: ${entry.entry_number}` });
     this.audit(work, { type: ENTRY, id: entry.id, action: 'updated', before: { status: 'draft' }, after: { status: 'posted', posted_by: Number(entry.posted_by) }, description: 'تغيير الحالة من draft إلى posted - تم ترحيل القيد' });
+    return entry;
+  }
+  /** Always in the same order, so that two entries never wait for each other. */
+  private async moveAll(tx: Tx, lines: Pick<EntryLine, 'account_id' | 'debit_amount' | 'credit_amount'>[], period: fiscal_periods, now: Date) {
+    for (const line of [...lines].sort((a, b) => (a.account_id < b.account_id ? -1 : 1))) await this.move(tx, BigInt(line.account_id), period, round(Number(line.debit_amount)), round(Number(line.credit_amount)), now);
+  }
+
+  // Entries written by hand: a draft that is reviewed, then posted
+
+  /** Gives each line its branch, and refuses a center or an analysis that its account does not take. */
+  async lined(tx: Tx, lines: EntryLine[], branch: bigint | null): Promise<EntryLine[]> {
+    const rows = [];
+    for (const line of lines) {
+      const account = await tx.chart_of_accounts.findUniqueOrThrow({ where: { id: BigInt(line.account_id) } });
+      const center = line.cost_center_id === null || line.cost_center_id === undefined ? null : BigInt(line.cost_center_id);
+      const refuse = (message: string) => { throw new ValidationError({ lines: [message] }); };
+      if (account.cost_center_policy === 'required' && center === null) refuse(`الحساب ${account.account_code} - ${account.account_name}: مركز التكلفة إلزامي`);
+      if (account.cost_center_policy === 'not_accepted' && center !== null) refuse(`الحساب ${account.account_code} - ${account.account_name}: لا يقبل مركز تكلفة`);
+      if (line.analysis_id && !(await tx.account_analyses.count({ where: { ...this.own(), id: BigInt(line.analysis_id), account_id: account.id } }))) refuse('التحليل المختار لا يتبع الحساب');
+      rows.push({ ...line, branch_id: (await this.branchOfAccount(tx, account)) ?? (await this.branchIn(tx, 'cost_centers', center)) ?? branch });
+    }
+    return rows;
+  }
+  /** The branch of an entry that names none: its first line's center, else whoever writes it. */
+  branchOfDraft = async (tx: Tx, lines: EntryLine[]) => { const center = lines[0]?.cost_center_id; return (await this.branchIn(tx, 'cost_centers', center ? BigInt(center) : null)) ?? this.branchIn(tx, 'users', currentUser().id); };
+
+  async draft(work: Work, data: Omit<Prisma.journal_entriesUncheckedCreateInput, 'entry_number' | 'created_by'>, lines: EntryLine[]): Promise<journal_entries> {
+    const { tx } = work;
+    const now = this.now();
+    const entry = await tx.journal_entries.create({ data: { tenant_id: currentUser().tenantId, ...data, created_by: currentUser().id, entry_number: await this.nextNumber(tx), status: 'draft', ...totals(lines), created_at: now, updated_at: now } });
+    await tx.journal_entry_lines.createMany({ data: lines.map((line) => ({ ...line, journal_entry_id: entry.id, created_at: now, updated_at: now })) });
+    this.auditEntry(work, entry, 'created', null, Object.fromEntries(Object.entries(this.shown(entry)).filter(([key]) => key in data || ['id', 'tenant_id', 'entry_number', 'created_by', 'created_at', 'updated_at'].includes(key))), 'تم إنشاء قيد محاسبي');
+    return entry;
+  }
+  /** Rewrites a draft. An approval was of what it said before. */
+  async rewrite(work: Work, entry: journal_entries, data: Prisma.journal_entriesUncheckedUpdateInput, lines: EntryLine[]) {
+    const { tx } = work;
+    const now = this.now();
+    const next = await tx.journal_entries.update({ where: { id: entry.id }, data: { ...data, approved_by: null, approved_at: null, ...totals(lines), updated_at: now } });
+    await tx.journal_entry_lines.deleteMany({ where: { journal_entry_id: entry.id } });
+    await tx.journal_entry_lines.createMany({ data: lines.map((line) => ({ ...line, journal_entry_id: entry.id, created_at: now, updated_at: now })) });
+    if (entry.approved_by !== null) this.auditEntry(work, entry, 'updated', { approved_by: Number(entry.approved_by) }, { approved_by: null }, 'تعديل قيد محاسبي');
+    const [before, after] = [entry, next].map((row) => ({ total_debit: row.total_debit.toFixed(2), total_credit: row.total_credit.toFixed(2) }));
+    if (before!.total_debit !== after!.total_debit || before!.total_credit !== after!.total_credit) this.audit(work, { type: ENTRY, id: entry.id, action: 'updated', before: before!, after: after!, description: 'تغيير في المبالغ' });
+  }
+  /** Posts a draft on the period of its day. The entry that closes a year falls in the last period, even when that is closed. */
+  async postDraft(work: Work, { id }: Pick<journal_entries, 'id'>): Promise<void> {
+    const { tx } = work;
+    // Two people pressing at once: the second waits, then finds it posted, so no balance moves twice.
+    await tx.$queryRaw`select id from journal_entries where id = ${id} for update`;
+    const entry = await tx.journal_entries.findUniqueOrThrow({ where: { id }, include: { journal_entry_lines: { orderBy: [{ line_order: 'asc' }, { id: 'asc' }] } } });
+    if (entry.status === 'posted') throw new Rejected('القيد مرحل بالفعل');
+    if (entry.status !== 'draft') throw new Rejected('لا يمكن ترحيل إلا القيود المسودة');
+    if (Number(entry.total_debit) !== Number(entry.total_credit)) throw new Rejected('لا يمكن ترحيل قيد غير متوازن');
+    const { journal_entry_lines: lines } = entry;
+    // An entry by hand is the accountant's own, and a reversal corrects: neither is held back by the cash there is.
+    if (entry.reference_type && entry.reference_type !== REVERSAL) {
+      for (const accountId of new Set(lines.map((line) => line.account_id))) {
+        const own = lines.filter((line) => line.account_id === accountId);
+        await this.ensureCash(tx, await tx.chart_of_accounts.findUniqueOrThrow({ where: { id: accountId } }), sum(own.map((line) => line.credit_amount)) - sum(own.map((line) => line.debit_amount)), entry.entry_date);
+      }
+    }
+    const found = (await this.periodOf(tx, entry.entry_date)) ?? (entry.fiscal_period_id ? await tx.fiscal_periods.findUnique({ where: { id: entry.fiscal_period_id } }) : null) ?? (await this.periodForPosting(work, entry.entry_date));
+    const period = entry.entry_type === 'Closing' && found ? found : this.open(found, entry.entry_date);
+    const now = this.now();
+    await this.moveAll(tx, lines, period, now);
+    const { id: userId } = currentUser();
+    await tx.journal_entries.update({ where: { id }, data: { status: 'posted', posted_by: userId, posted_at: now, fiscal_period_id: period.id, updated_at: now } });
+    this.audit(work, { type: ENTRY, id, action: 'updated', before: { status: 'draft', posted_by: null }, after: { status: 'posted', posted_by: Number(userId) }, description: 'تغيير الحالة من draft إلى posted - تم ترحيل القيد' });
+  }
+  shown = (entry: journal_entries): Record<string, unknown> => ({ ...this.plain(entry), entry_date: dayText(entry.entry_date), total_debit: entry.total_debit.toFixed(2), total_credit: entry.total_credit.toFixed(2) });
+  auditEntry = (work: Work, entry: Pick<journal_entries, 'id' | 'entry_number'>, action: string, before: Record<string, unknown> | null, after: Record<string, unknown> | null, about: string) =>
+    this.audit(work, { type: ENTRY, id: entry.id, action, before, after, description: `${about}: ${entry.entry_number}` });
+
+  /** Counts a closed period's balances afresh from its posted entries. */
+  async recount({ tx }: Work, period: fiscal_periods) {
+    const now = this.now();
+    const whose = period.tenant_id === null ? this.owned('a') : sql`a.tenant_id = ${period.tenant_id}`;
+    await tx.$executeRaw`insert into account_balances as b (account_id, fiscal_period_id, tenant_id, debit_balance, credit_balance, net_balance, created_at, updated_at)
+      select a.id, ${period.id}, ${period.tenant_id}, coalesce(m.debit, 0), coalesce(m.credit, 0), case when a.normal_balance = 'Debit' then coalesce(m.debit, 0) - coalesce(m.credit, 0) else coalesce(m.credit, 0) - coalesce(m.debit, 0) end, ${at(now)}, ${at(now)}
+      from chart_of_accounts a left join (select l.account_id, sum(l.debit_amount) as debit, sum(l.credit_amount) as credit from journal_entry_lines l join journal_entries e on e.id = l.journal_entry_id
+        where e.fiscal_period_id = ${period.id} and e.status = 'posted' and ${period.tenant_id === null ? sql`true` : sql`e.tenant_id = ${period.tenant_id}`} group by 1) m on m.account_id = a.id
+      where a.deleted_at is null and a.is_active and ${whose}
+      on conflict (account_id, fiscal_period_id) do update set tenant_id = coalesce(b.tenant_id, excluded.tenant_id), debit_balance = excluded.debit_balance, credit_balance = excluded.credit_balance, net_balance = excluded.net_balance, updated_at = excluded.updated_at`;
   }
 
   /** Adds a line to the account, to its balance in the period, and to the bank or treasury that follows it. */
@@ -241,17 +374,13 @@ export class LedgerService {
     const balance = await tx.account_balances.findUnique({ where });
     if (balance) await tx.account_balances.update({ where, data: { ...changes, tenant_id: balance.tenant_id ?? period.tenant_id } });
     else await tx.account_balances.create({ data: { account_id: accountId, fiscal_period_id: period.id, tenant_id: period.tenant_id, debit_balance: debit, credit_balance: credit, net_balance: own, created_at: now, updated_at: now } });
-    if (!net) return;
-    // An account shared by several banks cannot say which of them moved.
-    const banks = await tx.bank_accounts.findMany({ where: { account_id: accountId, deleted_at: null, ...this.visibleBank() } });
-    if (banks.length === 1) await tx.bank_accounts.update({ where: { id: banks[0]!.id }, data: { balance: round(Number(account.current_balance) + (Number(account.opening_balance) ? 0 : Number(banks[0]!.opening_balance))), updated_at: now } });
+    if (net) await this.chart.followBank(tx, account);
   }
-  private visibleBank = () => { const { tenantId } = currentUser(); return tenantId === null ? {} : { OR: [{ tenant_id: tenantId }, { tenant_id: null }] }; };
 
   /** Cash never goes below zero, on the day or on any later one. A bank may be overdrawn. */
   private async ensureCash(tx: Tx, account: Account, amount: number, day: Date) {
     if (amount < 0.01) return;
-    const money = await tx.bank_accounts.findMany({ where: { account_id: account.id, deleted_at: null, status: { not: 'closed' }, ...this.visibleBank() }, select: { kind: true, opening_balance: true } });
+    const money = await tx.bank_accounts.findMany({ where: { account_id: account.id, deleted_at: null, status: { not: 'closed' }, ...ownOrShared() }, select: { kind: true, opening_balance: true } });
     if (money.length ? !money.some((row) => row.kind === 'cash') : (await this.cashAccount(tx, account.tenant_id))?.id !== account.id) return;
     await tx.$queryRaw`select id from chart_of_accounts where id = ${account.id} for update`;
     const opening = Number(account.opening_balance) || (money.length === 1 ? Number(money[0]!.opening_balance) : 0);

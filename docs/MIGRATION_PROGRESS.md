@@ -31,9 +31,13 @@ VERIFIED here means: the same requests gave the same answers from Laravel and Ne
 | Client's bill of quantities and its columns | VERIFIED | Same test. Totals and column rights also in the unit tests |
 | Clients: delete, restore, import, export, file upload, change and delete, the steps that take a file or finish a stage (`workflow/complete`, `workflow/fields`, `price3d-paid`, `offer-sent`), saving the inspection card, PDF and Excel files, the accounts guide | NOT STARTED | Laravel still does this |
 | Inventory screens: overview, items, warehouses, movements, transfers, damage, yearly counts, returns, shortages, supply orders, suppliers and their payments, and the nine reports | VERIFIED | `test/parity/inventory.mjs`: up to 9 kinds of user, then every row both systems wrote, stock and ledger included. Two checks for NestJS alone: another company sees nothing, and five people taking the same stock at once never take more than there is |
-| Ledger entries made by the stock and by supplier payments, with their reversal and the opening of a new year's periods | VERIFIED | Same test. Only what the inventory screens need: the finance screens are not moved |
+| Ledger entries made by the stock and by supplier payments, with their reversal and the opening of a new year's periods | VERIFIED | Same test. Entries by hand are compared with the finance screens below |
 | Inventory: adding or editing an item from its own screen (sent as files), Excel import, export and templates, receiving a supply order, adding a shortage, assets | NOT STARTED | Laravel still does this |
-| Finance, the rest of HR, Work, Site, other modules | NOT STARTED | |
+| Finance overview and reports: trial balance, general ledger, balance sheet, income statement, cash flow, receivables, payables, client statement, expenses, project profitability, revenue, cost centers, analyses, branches, custom | VERIFIED | `test/parity/finance.mjs`: up to 9 kinds of user, ten spans of days, each branch, a user kept to one branch, one who may not see money, and another company |
+| Chart of accounts with its analyses and log, entries by hand (write, approve, post, reverse), periods and closing a year, cost centers, budgets | VERIFIED | Same test: every form with good and bad input, then every row both systems wrote, balances and audit log included |
+| Finance papers: invoices, payments, expenses, credit notes, price quotes, vouchers, treasury and banks, cheques, transfers, reconciliations, liabilities, progress claims, petty cash, government invoices, supplier invoices, AI CFO | NOT STARTED | Laravel still does this, their entries in the ledger too |
+| Finance: Excel and PDF in and out, templates, an entry made from a paper (`journal-entries/from-transaction`), accounts and analyses made from the bill of quantities | NOT STARTED | Laravel still does this |
+| The rest of HR, Work, Site, other modules | NOT STARTED | |
 | Jobs, schedule, real time, exports | NOT STARTED | |
 | Swagger and `API_DOCUMENTATION.md` | NOT STARTED | `API_INVENTORY.md` lists the current routes |
 | Security review, load test, Docker, restore test | NOT STARTED | |
@@ -72,6 +76,16 @@ VERIFIED here means: the same requests gave the same answers from Laravel and Ne
 - The audit log has one row for a new ledger entry and one for posting it. Laravel adds rows for totals still being added up.
 - The report's groups put a group without prices last, as on MySQL. Laravel on PostgreSQL puts it first.
 - Choices of warehouses are read on every visit. Laravel keeps them for five minutes.
+- The chart of accounts, petty cash, reconciliations and government invoices in the finance screens and reports are one company's own, with the accounts shared by all. Laravel also shows those of other companies kept in the same database.
+- A new account and its analyses carry the company's id. Laravel leaves it empty, so such an account is seen by every company in that database and is passed over when a period closes.
+- The entry that closes a year has no branch of its own; its lines keep theirs. Laravel gives it the branch of whichever line the database returns first.
+- A bad day in a report's address counts as not sent. Laravel answers 500 for some.
+- A number of a period that another company already uses, and an analysis placed under a wrong one, are said on the form. Laravel answers 500 or a bare 422.
+- The list of entries gets only the columns it shows. Laravel also sends the browser every column of the people who wrote and posted each entry. The list of periods sends the name of who closed one, and no more.
+- Days past due count calendar days. Laravel loses a day when the clocks change in between.
+- A reversal is written and posted in one step, so the audit log shows its final period from the start.
+- The list of periods is read on every visit. Laravel keeps it for a while.
+- Rows that Laravel returns in any order come by code or id.
 
 ## Laravel faults kept as they are
 
@@ -101,6 +115,8 @@ Stock:
 - `npm audit` reports 4 high findings, all inside the Prisma 6 command-line tool (`deepmerge-ts`, `effect`). The fix is Prisma 8, outside the requested version.
 - A closed month and a missing ledger account stop a stock movement or a payment, as in Laravel.
 - The stock comparison ran on December 2026 data, with trial rows only.
+- Closing a year is compared on two trial years only, 2025 and 2026. No real year was closed.
+- The finance comparison ran on 31 December 2026 with trial rows only.
 
 ## Checks after each step
 
@@ -136,4 +152,10 @@ The inventory screens need two more fresh copies, which also have `test/parity/s
 
 ```bash
 cd backend && ... npm run test:parity:inventory
+```
+
+The finance screens need two more fresh copies, which also have `test/parity/seed-finance.sql` after `seed-inventory.sql`. `ONLY=statements,branch` and the like run some parts:
+
+```bash
+cd backend && ... npm run test:parity:finance
 ```

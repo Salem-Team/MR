@@ -1,9 +1,11 @@
 import { Inject, Injectable } from '@nestjs/common';
+import { Prisma } from '@prisma/client';
 import type { Account } from '../auth/users.service';
 import { UsersService } from '../auth/users.service';
 import { context, web } from '../common/context';
 import { iso8601, systemDateTime, timeAgo, wallClockNow } from '../common/dates';
 import { ENV, Env } from '../config/env';
+import { FinanceScope } from '../modules/finance/finance-scope';
 import { Databases } from '../prisma/databases';
 import adaptive from './adaptive-ux.json';
 import { ShellService } from './shell';
@@ -12,6 +14,8 @@ const day = 86_400_000;
 const FLASH = ['success', 'error', 'warning', 'export_feedback', 'export_dialog_title', 'portal_credentials', 'import_result', 'attendance_checkout_celebration'];
 /** Depend on the host only, so they come with the page layout. */
 const HOST_PROPS = ['appName', 'branding', 'locale', 'seo', 'footer_contact_infos', 'blog_section', 'tenant_modules'];
+
+const inFinance = () => /^\/finance(\/|$)/.test(web().req.path);
 
 type Lazy = () => unknown;
 
@@ -37,7 +41,7 @@ export function safeLink(value: unknown, appHost: string | null): string | null 
 /** What HandleInertiaRequests sends with every screen. Each value is built only when the screen asks for it. */
 @Injectable()
 export class SharedProps {
-  constructor(private readonly users: UsersService, private readonly shell: ShellService, private readonly databases: Databases, @Inject(ENV) private readonly env: Env) {}
+  constructor(private readonly users: UsersService, private readonly shell: ShellService, private readonly databases: Databases, private readonly finance: FinanceScope, @Inject(ENV) private readonly env: Env) {}
 
   async build(): Promise<Record<string, Lazy>> {
     const { session, account } = web();
@@ -55,8 +59,7 @@ export class SharedProps {
       attendance_today_snapshot: () => this.attendance(account),
       adaptive_ux: () => this.shortcuts(account),
       subscription_notice: () => this.subscription(account),
-      // Only finance screens need it, and those are still Laravel's.
-      finance_branches: () => null,
+      finance_branches: () => (account && inFinance() ? this.finance.picker() : null),
       bank_account_options: () => this.banks(account),
     };
   }
@@ -208,7 +211,7 @@ export class SharedProps {
     const tenant = account.user.tenantId;
     const rows = await context().db.$queryRaw<{ value: number; account_name: string; bank_name: string }[]>`
       select b.id::int as value, b.account_name, b.bank_name from bank_accounts b join chart_of_accounts a on a.id = b.account_id and a.deleted_at is null
-      where b.deleted_at is null and b.status = 'active' and b.kind = 'bank' and (${tenant}::bigint is null or b.tenant_id is null or b.tenant_id = ${tenant}::bigint)
+      where b.deleted_at is null and b.status = 'active' and b.kind = 'bank' and (${tenant}::bigint is null or b.tenant_id is null or b.tenant_id = ${tenant}::bigint) and ${inFinance() ? this.finance.limit('bank_accounts', this.finance.locked(account.user), 'b') : Prisma.sql`true`}
       order by b.account_name`;
     return rows.map((row) => ({ value: row.value, title: `${row.account_name} - ${row.bank_name}`.replace(/^[ -]+|[ -]+$/g, '') }));
   }

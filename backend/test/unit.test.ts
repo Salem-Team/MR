@@ -14,6 +14,7 @@ import { safeLink } from '../src/web/shared-props';
 import { boqTotals, columnActions, columnsOf } from '../src/modules/clients/boq';
 import { phoneLogin } from '../src/modules/clients/records.service';
 import { currentStage } from '../src/modules/clients/stages';
+import { freeCode } from '../src/modules/finance/chart.service';
 import { productKey } from '../src/modules/inventory/stock.service';
 import { scopeArgs } from '../src/prisma/databases';
 import { deniesPath, deniesPermission } from '../src/tenancy/tenancy';
@@ -160,4 +161,11 @@ test('a journey ends only with a sent offer or a finished last stage', () => {
 test('a product is the same whatever the case and spaces of its name, but not in another unit', () => {
   assert.equal(productKey('  Steel   Bar ', ' TON '), productKey('steel bar', 'ton'));
   assert.notEqual(productKey('أسمنت', 'طن'), productKey('أسمنت', 'شيكارة'));
+});
+
+test('a new account gets the first free code of its own range', () => {
+  assert.equal(freeCode('expenses', '5200', ['5200', '5210']), '5220');
+  assert.equal(freeCode('expenses', '5210', ['5210', '5211']), '5212');
+  assert.equal(freeCode('expenses', '5211', ['5211', '52111']), '52112');
+  assert.ok(!['1100', '1200'].includes(freeCode('assets', null, ['1100', '1200'])));
 });

@@ -54,6 +54,8 @@ export const between = (min: number, max: number): Check => (value, label) => {
   return Number(text(value)) > max ? `يجب ألا تتجاوز قيمة ${label} ${max}.` : null;
 };
 export const maxItems = (max: number): Check => (value, label) => (Object.keys(value as object).length > max ? `يجب ألا يحتوي ${label} على أكثر من ${max} عناصر.` : null);
+export const atLeast = (min: number): Check => (value, label) => (Object.keys(value as object).length < min ? `يجب أن يحتوي ${label} على ${min} عناصر على الأقل.` : null);
+export const after = (start: unknown): Check => (value, label) => ((parseDay(value) ?? 0) > (parseDay(start) ?? 0) ? null : `يجب أن يكون ${label} بعد التاريخ المرجعي.`);
 /** No value twice in the list the field belongs to. */
 export const distinct = (all: unknown[]): Check => (value, label) => (all.filter((other) => text(other) === text(value)).length > 1 ? `قيم مكررة في ${label}.` : null);
 /** An amount that fits the money columns. */
@@ -98,7 +100,7 @@ export async function wrongFields(body: Record<string, unknown>, rules: Record<s
     // An entry of a list is named by its place in it.
     const label = field.includes('.') ? entryLabel(field) : labelOf(field);
     const empty = value === undefined || value === null || (Array.isArray(value) && !value.length);
-    if (empty && (presence === 'required' || (presence === 'filled' && value !== undefined))) errors[field] = [needed[field.replace(/\.\d+/g, '.*')] ?? `${label} مطلوب.`];
+    if (empty && (presence === 'required' || (presence === 'filled' && value !== undefined))) errors[field] = [needed[field] ?? needed[field.replace(/\.\d+/g, '.*')] ?? `${label} مطلوب.`];
     if (presence === 'present' && value === undefined) errors[field] = [`يرجى إرسال ${label}.`];
     if (field in errors || value === undefined || (value === null && presence === 'nullable')) continue;
     for (const check of checks) {

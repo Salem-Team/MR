@@ -244,7 +244,7 @@ export class WebService {
     if (error instanceof Refused) {
       if (expectsJson) return this.json({ message: error.message }, 403);
       if (inertia && req.method !== 'GET') return this.back({ error: error.message || 'ليس لديك صلاحية تنفيذ هذا الإجراء.' }, 303);
-      return screen({ type: 'permission_denied', ...(error.message && { message: error.message }) }, 403);
+      return screen({ type: 'permission_denied', ...(error.message && { message: error.message }) }, 403, error.early);
     }
     if (error instanceof Denied) {
       if (inertia) return screen({ type: 'permission_denied' }, 403);
@@ -257,7 +257,7 @@ export class WebService {
     }
     if (error instanceof TooManyRequests) {
       res.set({ 'Retry-After': '60', 'X-RateLimit-Limit': String(error.limit), 'X-RateLimit-Remaining': '0' });
-      if (wantsJson) return this.json({ message: error.message }, 429);
+      if (wantsJson || (inertia && error.reason)) return this.json({ message: error.message }, 429);
       return this.finish(429, 'text/html; charset=utf-8', '<!DOCTYPE html><html dir="rtl" lang="ar"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>عدد الطلبات كبير</title></head>'
         + '<body style="font-family:system-ui,sans-serif;max-width:560px;margin:2rem auto;padding:1rem"><h1>عدد الطلبات كبير</h1><p>يرجى الانتظار دقيقة ثم <a href="/">إعادة المحاولة</a>.</p></body></html>');
     }

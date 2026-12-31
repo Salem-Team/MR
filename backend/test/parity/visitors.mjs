@@ -60,7 +60,7 @@ function clean(value, base, key = '') {
   if (['duration_seconds', 'total_worked_seconds'].includes(key)) return value;
   if (typeof value !== 'string') return value;
   const text = value.replaceAll(base, 'BASE').replaceAll(base.replaceAll('/', '\\/'), 'BASE');
-  if (['created_at', 'updated_at', 'assigned_at', 'time_ago'].includes(key)) return text.replace(/\d/g, '0').replace(/0+/g, '0');
+  if (['created_at', 'updated_at', 'assigned_at', 'time_ago'].includes(key)) return text.replace(/\d/g, '0').replace(/0+/g, '0').replace(/منذ (0 )?(ثانية|ثانيتين|ثواني)/, 'منذ ثواني');
   return text.replace(/-copy-[a-z0-9]{5}/i, '-copy-X');
 }
 

@@ -1,0 +1,66 @@
+import { Injectable } from '@nestjs/common';
+import { chart_of_accounts, Prisma } from '@prisma/client';
+import { context, currentUser, web } from '../../common/context';
+import { dayText } from '../../common/dates';
+import { parseDay } from '../../common/fields';
+import { pageOf } from '../../common/paginate';
+import { all, ClientScope, Sql } from '../clients/client-scope';
+import { asked } from '../inventory/lookups';
+import { Books, Period } from './books';
+import type { Day, Range } from './days';
+import { FinanceScope } from './finance-scope';
+import { MoneyReports } from './money-reports';
+
+const { sql, raw } = Prisma;
+/** A day in the address. One that cannot be read is taken as not sent. */
+export const askedDay = (name: string): Day | null => { const day = parseDay(asked(name)); return day && dayText(day); };
+export const askedRange = (): Range | null => { const [start, end] = [askedDay('start_date'), askedDay('end_date')]; return start && end ? { start, end } : null; };
+export type Option = { id: bigint; name: string };
+
+/** What the finance screens choose from, and the reports for the branch on screen. */
+@Injectable()
+export class FinanceLists {
+  constructor(readonly scope: FinanceScope, readonly clientScope: ClientScope) {}
+
+  today = (): Day => dayText(this.clientScope.now());
+  books = async (branch?: bigint | null) => new Books(this.scope, branch === undefined ? await this.scope.current() : branch, this.today());
+  money = (books: Books) => new MoneyReports(books, this.scope, this.clientScope);
+
+  names = async (table: 'suppliers' | 'branches' | 'departments', order = 'name') => context().db.$queryRaw<Option[]>`select t.id, t.name from ${raw(table)} t where ${this.scope.rows(table, 't')} order by ${raw(order)}, t.id`;
+  private visibleClients = async () => all(await this.clientScope.base(), this.scope.limit('clients', this.scope.locked()));
+  clients = async () => context().db.$queryRaw<Option[]>`select clients.id, clients.name from clients where ${await this.visibleClients()} order by name, id`;
+  clientRegister = async () => context().db.$queryRaw<object[]>`select clients.id, clients.name, clients.company, clients.sort_order from clients where ${await this.visibleClients()} order by sort_order, id`;
+  projects = async (order = 'name') => context().db.$queryRaw<(Option & { code: string | null })[]>`select t.id, t.name, t.code from projects t where ${this.scope.rows('projects', 't')} order by ${raw(order)}, t.id`;
+  periods = async () => context().db.$queryRaw<Period[]>`select t.* from fiscal_periods t where ${this.scope.rows('fiscal_periods', 't')} order by t.fiscal_year desc, t.period_number desc, t.id`;
+
+  accounts = async (where: Sql = sql`t.is_active`) => context().db.$queryRaw<Pick<chart_of_accounts, 'id' | 'account_code' | 'account_name' | 'account_type' | 'analysis_type'>[]>`
+    select t.id, t.account_code, t.account_name, t.account_type, t.analysis_type from chart_of_accounts t where ${this.scope.rows('chart_of_accounts', 't')} and ${where} order by t.account_code, t.id`;
+  /** Active ones, and those already chosen even if stopped since. */
+  costCenters = async (chosen: (bigint | null)[] = []) => {
+    const kept = chosen.filter((id) => id !== null);
+    return context().db.$queryRaw<object[]>`select t.id, t.code, t.name, t.project_id from cost_centers t where ${this.scope.rows('cost_centers', 't')} and (t.is_active ${kept.length ? sql`or t.id in (${Prisma.join(kept)})` : Prisma.empty}) order by t.name, t.id`;
+  };
+  /** Accounts an entry may be written on. One that sums up others takes none, unless it already has some to be moved. */
+  postable = () => this.accounts(sql`t.is_active and (not exists (select 1 from chart_of_accounts c where c.parent_account_id = t.id and c.deleted_at is null) or exists (select 1 from journal_entry_lines l where l.account_id = t.id))`);
+  /** One page of a table with the number of all its rows. */
+  async page<T>(table: string, where: Sql, order: Sql, perPage: number): Promise<{ rows: T[]; total: number }> {
+    const { db } = context();
+    const rows = await db.$queryRaw<T[]>`select t.* from ${raw(table)} t where ${where} order by ${order} limit ${perPage} offset ${(pageOf(web().req) - 1) * perPage}`;
+    const [count] = await db.$queryRaw<{ n: bigint }[]>`select count(*) as n from ${raw(table)} t where ${where}`;
+    return { rows, total: Number(count!.n) };
+  }
+  /** The column the address sorts by, when it is one of these. */
+  sorted = (columns: string[], then: Sql) => (columns.includes(asked('sort')) ? sql`t.${raw(asked('sort'))} ${raw(asked('direction') === 'asc' ? 'asc nulls first' : 'desc nulls last')}, ${then}` : then);
+  /** Names of the people behind ids. */
+  people = async (ids: (bigint | null)[]) => {
+    const wanted = ids.filter((id) => id !== null);
+    const found = new Map(wanted.length ? (await context().db.$queryRaw<Option[]>`select t.id, t.name from users t where ${this.scope.rows('users', 't')} and t.id in (${Prisma.join(wanted)})`).map((row) => [row.id, row]) : []);
+    return (id: bigint | null) => (id === null ? null : found.get(id) ?? null);
+  };
+  /** What the user may do with the rows of a screen. */
+  can = (slug: string) => { const user = currentUser(); return Object.fromEntries(['create', 'edit', 'delete'].map((name) => [name, user.hasFullAccess || user.can(`finance.${slug}.${name}`)])); };
+
+  analyses = async () => (await context().db.$queryRaw<{ id: bigint; account_id: bigint; label: string }[]>`
+    select t.id, t.account_id, case when p.id is null then t.name else p.name || ' › ' || t.name end as label from account_analyses t left join account_analyses p on p.id = t.parent_id and ${this.scope.rows('account_analyses', 'p')} where ${this.scope.rows('account_analyses', 't')} order by t.id`)
+    .sort((a, b) => (a.label < b.label ? -1 : a.label > b.label ? 1 : 0));
+}

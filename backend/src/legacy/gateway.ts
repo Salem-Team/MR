@@ -78,6 +78,17 @@ const SCREENS: [methods: string[], path: RegExp][] = [
   [['POST'], /^\/inventory\/supply\/(suppliers|suppliers\/\d{1,18}\/payments|orders\/\d{1,18}\/cancel)$/],
   [['PUT', 'DELETE'], /^\/inventory\/supply\/(suppliers|orders)\/\d{1,18}$/],
   [['DELETE'], /^\/inventory\/supply\/suppliers\/\d{1,18}\/payments\/\d{1,18}$/],
+  // Reports as files stay in Laravel.
+  [['GET'], /^\/finance(\/reports(\/(trial-balance|general-ledger|balance-sheet|income-statement|cash-flow|client-statement|accounts-receivable|accounts-payable|expense-report|project-profitability|custom|branches|revenue|cost-centers|analyses))?)?$/],
+  // Sheets in and out, entries made from a paper and the accounts of the bill of quantities stay in Laravel.
+  [['GET', 'POST'], /^\/finance\/(chart-of-accounts|journal-entries|fiscal-periods|cost-centers|budgets)$/],
+  [['GET'], /^\/finance\/(chart-of-accounts|journal-entries|fiscal-periods|cost-centers|budgets)\/(create|\d{1,18}\/edit)$/],
+  [['PUT', 'PATCH', 'DELETE'], /^\/finance\/(chart-of-accounts|journal-entries|fiscal-periods|cost-centers|budgets)\/\d{1,18}$/],
+  [['GET'], /^\/finance\/((chart-of-accounts|journal-entries|fiscal-periods|budgets)\/\d{1,18}|chart-of-accounts\/log)$/],
+  [['PATCH'], /^\/finance\/chart-of-accounts\/\d{1,18}\/parent$/],
+  [['POST'], /^\/finance\/chart-of-accounts\/\d{1,18}\/analyses$/],
+  [['PATCH', 'DELETE'], /^\/finance\/chart-of-accounts\/\d{1,18}\/analyses\/\d{1,18}$/],
+  [['POST'], /^\/finance\/(journal-entries\/\d{1,18}\/(post|approve|reverse)|fiscal-periods\/\d{1,18}\/(close|reopen)|fiscal-years\/\d{1,4}\/(close|undo-close)|budgets\/\d{1,18}\/approve)$/],
 ];
 
 const listed = (list: typeof MIGRATED, method: string, path: string) => list.some(([methods, pattern]) => methods.includes(method) && pattern.test(path));
@@ -108,7 +119,8 @@ export function gateway(env: Env, tenancy: Tenancy, web: WebService) {
           return;
         }
       }
-      if (isScreen(req.method, req.path)) {
+      // The same address asked for as a file is Laravel's.
+      if (isScreen(req.method, req.path) && !('format' in req.query)) {
         const found = await tenancy.resolve(hostOf(req));
         const opened = found && !deniesPath(found.company, req.path) ? await web.open(found, req, res) : null;
         if (opened) {
