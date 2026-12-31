@@ -52,7 +52,7 @@ VERIFIED here means: the same requests gave the same answers from Laravel and Ne
 | Projects and tasks that stay for now: saving the form of a project (it carries files), files, the project's chat, comments with files, import and export, the settings of stages and of the form, and the task addresses no screen calls (editing and deleting a subtask or a comment, tags, dependencies) | NOT STARTED | Laravel still does this |
 | Contracts: the list with the 3D tab, a contract, its log, the pages of the forms, activating, opening its project, the payment schedule with the invoice and collection it makes, deleting, the text of BOQ and cost plus contracts with the company's own template, starting one from the client's journey, and turning a price quote into a contract | VERIFIED | `test/parity/contracts.mjs`: 0 differences in 550 checks, 10 kinds of user, then every row both systems wrote, entries, projects, deals, journeys and counters included. The company's name in the text: `companies.mjs` |
 | Contracts that stay for now: saving the form of a contract (it carries files), attachments, print, preview and PDF of the text, saving it among the client's files, mail, export, `/api/v1/contracts` | NOT STARTED | Laravel still does this |
-| Timesheets: the list, a record, writing, changing, deleting, approving and rejecting | VERIFIED | `test/parity/hours.mjs`: 0 differences in 416 checks (with roadmaps), 9 kinds of user, then every row both systems wrote. Hours from attendance at a project's site stay as they were moved with attendance |
+| Timesheets: the list, a record, writing, changing, deleting, approving and rejecting | VERIFIED | `test/parity/hours.mjs`: 0 differences in 418 checks (with roadmaps), 9 kinds of user, then every row both systems wrote. Hours from attendance at a project's site stay as they were moved with attendance |
 | Roadmaps: the list, a roadmap with its phases, tasks and milestones, and adding, changing and deleting each of them but milestones, with progress climbing to the phase and the roadmap, and the three notices | VERIFIED | Same test |
 | Export of timesheets, and assigning a roadmap task to one person at a time (no screen calls it) | NOT STARTED | Laravel still does this |
 | Site, other modules | NOT STARTED | |
@@ -184,7 +184,8 @@ Projects and tasks:
 
 Timesheets and roadmaps:
 
-- Saving the edit form of a time record right after its page was loaded whole (a link, a refresh) moves its date and due date one day back, even when nobody touched them: the page gets the day as a time in UTC (`TimesheetController`, `show` and `edit`). Roadmaps had the same fault, which also refused a new status for a task with dates. It is fixed in both systems: the pages of a roadmap now get plain days.
+- Fixed in both systems: the pages of a roadmap and of a time record got their days as a time in UTC, so saving after a page was loaded whole (a link, a refresh) moved the days one back, and a roadmap task with dates refused a new status. They now get plain days. Rows moved before the fix are not put right.
+- The edit form of an appreciation has the same fault with its award date (`AppreciationController::edit` sends the whole row); read from the code, not fixed.
 - Someone limited to their own work sees only roadmaps with a task of theirs, but with the edit permission can open the form of any roadmap of the company and change it.
 - Deleting a part of a roadmap task does not move the progress of the task it was part of. A part of a part moves only the one above it.
 - A roadmap task with parts can be set back to "waiting" while all its parts are finished.

@@ -12,7 +12,7 @@ import { NotFound, Refused } from '../../web/web-errors';
 import { WebService } from '../../web/web.service';
 import { idOf } from '../clients/checks';
 import { asked } from '../inventory/lookups';
-import { Projects } from './projects.service';
+import { day, Projects } from './projects.service';
 
 const HOME = '/work/timesheet';
 const [VIEW, CREATE, EDIT, DELETE, APPROVE] = ['view', 'create', 'edit', 'delete', 'approve'].map((action) => `work.timesheets.${action}`) as [string, string, string, string, string];
@@ -70,6 +70,9 @@ export class TimesheetsController {
     status: row.status, is_delayed: row.is_delayed, delay_notes: row.delay_notes,
   });
 
+  /** Days without a time: the edit form sends them back as it got them. */
+  private opened = (row: timesheets) => ({ ...this.shown(row), date: day(row.date), due_date: day(row.due_date) });
+
   @Get()
   async index(@Res() _res: Response) {
     const { req } = web();
@@ -101,13 +104,13 @@ export class TimesheetsController {
   async show(@Param('id') id: string, @Res() _res: Response) {
     const sheet = await this.open(id);
     return this.web.page('Work/Timesheets/Show', {
-      timesheet: { ...this.shown(sheet), ...(await this.named([sheet]))(sheet), approved_at: sheet.approved_at, created_at: sheet.created_at, updated_at: sheet.updated_at }, canApprove: sheet.status === 'pending' && (await this.mayApprove(sheet)),
+      timesheet: { ...this.opened(sheet), ...(await this.named([sheet]))(sheet), approved_at: sheet.approved_at, created_at: sheet.created_at, updated_at: sheet.updated_at }, canApprove: sheet.status === 'pending' && (await this.mayApprove(sheet)),
     });
   }
   @Get(':id/edit') @RequirePermission(VIEW, EDIT)
   async edit(@Param('id') id: string, @Res() _res: Response) {
     const sheet = await this.open(id);
-    return this.web.page('Work/Timesheets/Edit', { timesheet: { ...this.shown(sheet), user_id: sheet.user_id, project_id: sheet.project_id, task_id: sheet.task_id }, ...(await this.choices()) });
+    return this.web.page('Work/Timesheets/Edit', { timesheet: { ...this.opened(sheet), user_id: sheet.user_id, project_id: sheet.project_id, task_id: sheet.task_id }, ...(await this.choices()) });
   }
 
   // Changes

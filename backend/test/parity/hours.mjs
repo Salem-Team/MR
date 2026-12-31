@@ -51,6 +51,16 @@ part('writing', async (t) => {
   await go('other', 'POST', SHEETS, { ...good, project_id: 408, task_id: 407 });
   const change = (who, id, body) => at(t, `${SHEETS}/${id}`)(who, 'PUT', `${SHEETS}/${id}`, body);
   for (const [who, id] of [['idler', 507], ['hand', 505], ['planner', 510], ['planner', 512], ['planner', 99999], ['boss', 506]]) await change(who, id, good);
+  // The edit form sends back the days it got, whether it was opened by a link or loaded whole.
+  for (const mode of ['inertia', 'html']) await t.test(`saving an untouched form keeps the dates, page as ${mode}`, async () => {
+    for (const [i, db] of [LARAVEL_DB, NEST_DB].entries()) {
+      const days = () => sql(db, 'select date,due_date from timesheets where id=501');
+      const { id: _, ...form } = (await people.planner[i].send('GET', `${SHEETS}/501/edit`, { mode })).body.props.timesheet;
+      assert.deepEqual([form.date, form.due_date], ['2026-12-05', '2026-12-10']);
+      assert.equal((await people.planner[i].send('PUT', `${SHEETS}/501`, { body: form })).location, `BASE${SHEETS}/501`);
+      assert.equal(days(), '2026-12-05|2026-12-10');
+    }
+  });
   await change('hand', 501, {}); await change('hand', 501, { ...good, user_id: 261, hours: 4 }); await change('hand', 502, { date: '2026-12-06', hours: 0, status: 'pending' }); await change('hand', 502, { date: '2026-12-06', status: 'pending' });
   await change('hand', 502, { date: '2026/12/6 12:00 ص', hours: 2, status: 'draft' });
   for (const id of [503, 504, 509]) await change('hand', id, good);
@@ -120,7 +130,7 @@ part('tasks', async (t) => {
       const [start, due] = dates().split('|').map((date) => date || null);
       const page = (await people.planner[i].send('GET', `${MAPS}/501`, { mode })).body;
       const task = page.props.roadmap.phases.flatMap((phase) => phase.tasks).find(({ id }) => id === 502);
-      assert.deepEqual([task.start_date, task.due_date, page.props.roadmap.start_date, page.props.roadmap.phases.find(({ id }) => id === 501).target_date], [start, due, '2026-07-01', '2026-09-01']);
+      assert.deepEqual([task.start_date, task.due_date, page.props.roadmap.start_date, page.props.roadmap.phases.find(({ id }) => id === 501).target_date], [start, due, ...sql(db, 'select start_date,(select target_date from roadmap_phases where id=501) from roadmaps where id=501').split('|')]);
       await people.planner[i].send('PUT', `${MAPS}/501/tasks/502`, { body: { name: task.name, description: '', status: 'review', priority: task.priority, start_date: task.start_date, due_date: task.due_date, assignees: task.assignees.map(({ id }) => id) } });
       assert.equal(dates(), `${start ?? ''}|${due}|review`);
     }
