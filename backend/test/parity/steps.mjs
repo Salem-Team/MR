@@ -23,7 +23,7 @@ export function visits({ hidden = [], other = [] } = {}) {
   });
   // Laravel lists people in the order the table keeps them, which every change of a row moves.
   const enter = async (...names) => { for (const name of names) people[name] = await signIn(name); both('cluster users using users_pkey'); };
-  const view = (t, who, path, mode = 'inertia') => t.test(`${path} ${mode} as ${who}`, () => same(people[who], 'GET', path, { mode, allow }));
+  const view = (t, who, path, mode = 'inertia', tidy = undefined) => t.test(`${path} ${mode} as ${who}`, () => same(people[who], 'GET', path, { mode, allow, tidy }));
   const step = (t, who, method, path, body, { referer = '/hr/attendance', look = referer, mode } = {}) => t.test(`${method} ${path} ${JSON.stringify(body)?.slice(0, 160) ?? ''} as ${who}`, async () => {
     const answer = await same(people[who], method, path, { body, mode, headers: (v) => ({ Referer: `${v.base}${referer}` }), allow });
     // Laravel sorts by the second a row was made, so rows of one second come in any order.

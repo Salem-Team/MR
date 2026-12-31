@@ -17,6 +17,9 @@ export const present = rule('present');
 /** The same check with the form's own words. */
 export const say = (message: string, check: Check): Check => async (value, label) => ((await check(value, label)) ? message : null);
 
+/** The same rule under the form's own name for the field. */
+export const called = (label: string, { presence, checks }: Rule): Rule => ({ presence, checks: checks.map((check): Check => (value) => check(value, label)) });
+
 /** Laravel names every check that fails, where `wrongFields` stops at the first. */
 export const every = (...checks: Check[]): Check => async (value, label) => { const found = (await Promise.all(checks.map(async (check) => check(value, label)))).flatMap((message) => message ?? []); return found.length ? found : null; };
 

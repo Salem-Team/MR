@@ -38,6 +38,11 @@ export const inRange = (min: number, max: number): Check => every(integer, (valu
 /** Today or later. */
 export const fromToday = (today: Date, message = (label: string) => `يجب أن يكون ${label} بعد أو يساوي today.`): Check => (value, label) => ((parseDay(value) ?? 0) >= today ? null : message(label));
 
+/** Today or earlier. */
+export const upToToday = (today: Date): Check => (value, label) => ((parseDay(value) ?? Infinity) <= today ? null : `يجب أن يكون ${label} قبل أو يساوي today.`);
+/** Everyone but clients and partners is an employee to the HR lists. */
+export const ROSTER = { role: { notIn: ['client', 'partner'] } };
+
 /** What every HR request screen needs: the clock, people's names, and approving several requests at once. */
 @Injectable()
 export class HrService {

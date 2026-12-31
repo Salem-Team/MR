@@ -20,7 +20,7 @@ import { PapersService } from './papers.service';
 const { sql } = Prisma;
 const [VIEW, CREATE, EDIT, APPROVE] = ['finance.expenses.view', 'finance.expenses.create', 'finance.expenses.edit', 'finance.expenses.approve'];
 const HOME = '/finance/expenses';
-const STATUSES: Record<string, string> = { draft: 'مسودة', pending: 'قيد المراجعة', approved: 'موافق عليه', rejected: 'مرفوض', paid: 'مدفوعة' };
+export const STATUSES: Record<string, string> = { draft: 'مسودة', pending: 'قيد المراجعة', approved: 'موافق عليه', rejected: 'مرفوض', paid: 'مدفوعة' };
 const METHODS = { ...METHOD_LABELS, cash: 'نقد', custody: UNKNOWN };
 const SORTS = [
   'id', 'created_at', 'updated_at', 'tenant_id', 'expense_number', 'category', 'description', 'amount', 'currency', 'status', 'expense_date', 'receipt_number', 'receipt_file', 'notes', 'created_by', 'approved_by', 'approved_at', 'rejected_at', 'rejection_reason', 'paid_by', 'paid_at', 'fiscal_period_id',

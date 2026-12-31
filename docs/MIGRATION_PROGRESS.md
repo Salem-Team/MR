@@ -45,7 +45,8 @@ VERIFIED here means: the same requests gave the same answers from Laravel and Ne
 | Attendance, corrections, live map, shifts, work sites | VERIFIED | `attendance.mjs`: 392 checks against Laravel, 0 differences |
 | Leaves, overtime, permissions, short leaves | VERIFIED | `leaves.mjs`: 0 differences in 544 checks against Laravel |
 | Salaries, salary adjustments, advances and their entries | VERIFIED | `salaries.mjs`: 0 differences in 728 checks against Laravel, entries, vouchers and bank balances included |
-| The rest of HR | IN PROGRESS | |
+| Job titles with their roles, award types, awards, penalties, leave types, insurance and its plans, salary templates, training with its budget, recruitment, HR settings, the 20 HR reports, the HR overview | VERIFIED | `hr-rest.mjs`: 0 differences in 1,003 checks against Laravel, or only those listed below |
+| HR that stays for now: giving an award (it makes the certificate's PDF) and deleting one, certificates, adding an applicant and reading a CV, employee documents, downloads, exports | NOT STARTED | Laravel still does this |
 | Work, Site, other modules | NOT STARTED | |
 | Jobs, schedule, real time, exports | NOT STARTED | |
 | Swagger and `API_DOCUMENTATION.md` | NOT STARTED | `API_INVENTORY.md` lists the current routes |
@@ -118,6 +119,16 @@ VERIFIED here means: the same requests gave the same answers from Laravel and Ne
 - Asking to work out a salary without a real employee, and a month in the address that is not a number, no longer give 500.
 - An advance shows its person and reviewers by name and code. Laravel sends the browser every column of each.
 - A voucher for a salary or an advance takes the company of whoever paid it, when the paper itself has none.
+- Award screens and the answer to a saved award carry the name and code of the people in them. Laravel sends every column of their accounts.
+- Awards, permissions, short leaves, advances and leave balances in the reports and the overview belong to the company of their employee. Laravel keeps no company on them. The insurance screen and the overview's numbers no longer count another company's people.
+- A job title cannot be placed under itself, only under one of its own company. Laravel accepts both, and a title above itself never stops loading.
+- A new title may be saved without naming a title above it. Laravel answers 500 when the field is missing altogether.
+- The short name of a title's role leaves out letters that are neither Arabic nor Latin. Laravel writes those in Latin letters too.
+- An emptied value on an award counts as zero. Laravel answers 500.
+- A share above the cost of an insurance plan says so in words. Laravel shows `validation.lte.numeric`.
+- Page links in the HR reports lead to the report with its filters. Laravel's lead to `/`.
+- The HR overview is worked out on every visit. Laravel keeps it for a minute and a half.
+- Rows of one month or one day in the HR reports come in a fixed order.
 - A supplier invoice with an empty tax is saved with none. Laravel answers 500.
 
 ## Laravel faults kept as they are
@@ -160,6 +171,9 @@ Finance:
 - A renewal date saved on a settlement file reaches open calendars when they are refreshed.
 - A payment form sent twice is not noted in Laravel's log file.
 
+- HR settings are shown by NestJS and saved by Laravel (`/system/settings/modules/hr`).
+- The HR comparison ran on 31 December 2026 with trial rows only. A report reads all its rows before it cuts them into pages.
+
 ## Checks after each step
 
 ```bash
@@ -200,6 +214,12 @@ The finance screens need two more fresh copies, which also have `test/parity/see
 
 ```bash
 cd backend && ... npm run test:parity:finance
+```
+
+Attendance and leaves need `seed-hr-time.sql` after `seed-hr.sql`; salaries need `seed-hr-pay.sql` after that; the rest of HR needs `seed-hr-rest.sql` last. Each on two fresh copies, and each takes `ONLY`:
+
+```bash
+cd backend && ... npm run test:parity:hr-rest
 ```
 
 The `cfo` part, on the 29th to the 31st, needs the reference Laravel started on `test/parity/whole-months.php`: its first lines say how. Use a new storage folder for every run, as Laravel keeps cached lists there.

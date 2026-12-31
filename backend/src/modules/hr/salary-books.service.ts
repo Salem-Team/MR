@@ -85,7 +85,7 @@ export class SalaryBooksService {
   }
 
   /** Which centers carry a salary: from its entry once paid, until then as the approved hours say so far. */
-  async costSplit(salary: Salary, employee: Employee | null) {
+  async centersOf(salary: Salary): Promise<{ posted: boolean; split: Map<Center, number> }> {
     const { db } = context();
     const entry = await db.journal_entries.findFirst({ where: { reference_type: SALARY, reference_id: salary.id }, orderBy: { id: 'asc' }, include: { journal_entry_lines: { orderBy: [{ line_order: 'asc' }, { id: 'asc' }] } } });
     let split: Map<Center, number>;
@@ -93,8 +93,12 @@ export class SalaryBooksService {
       split = new Map();
       for (const line of entry.journal_entry_lines.filter((l) => float(l.debit_amount) > 0)) split.set(line.cost_center_id, (split.get(line.cost_center_id) ?? 0) + float(line.debit_amount));
     } else split = await this.split(db, salary, float(salary.net_salary) + advanceIn(salary.breakdown) + insuranceIn(salary) + float(salary.employer_insurance));
+    return { posted: entry !== null, split };
+  }
+  async costSplit(salary: Salary, employee: Employee | null) {
+    const { posted, split } = await this.centersOf(salary);
     const names = new Map((await this.prisma.db.cost_centers.findMany({ where: { id: { in: [...split.keys()].filter((id) => id !== null) } }, select: { id: true, name: true } })).map((row) => [row.id, row.name]));
-    return { posted: entry !== null, basis: employee && costBasis(employee), rows: [...split].map(([id, amount]) => ({ name: id === null ? null : names.get(id) ?? null, amount: round(amount) })) };
+    return { posted, basis: employee && costBasis(employee), rows: [...split].map(([id, amount]) => ({ name: id === null ? null : names.get(id) ?? null, amount: round(amount) })) };
   }
 
   private has = async (tx: Tx, type: string, id: bigint) => (await tx.journal_entries.count({ where: { reference_type: type, reference_id: id } })) > 0;

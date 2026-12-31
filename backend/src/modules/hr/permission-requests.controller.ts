@@ -13,7 +13,7 @@ import { asked, askedId } from '../inventory/lookups';
 import { timeText } from './employees.service';
 import { fromToday, HrService, PENDING, Person, refuse } from './hr.service';
 
-const TYPES: Record<string, string> = {
+export const TYPES: Record<string, string> = {
   early_leave: 'إذن انصراف مبكر', late_arrival: 'إذن تأخير', work_from_home: 'العمل من المنزل', overtime: 'ساعات إضافية', meeting_permission: 'إذن اجتماع', training: 'تدريب', personal: 'شخصي', medical: 'طبي', other: 'أخرى',
 };
 const isImage = (file: string | null) => /\.(jpe?g|png|gif|webp|svg)$/i.test(file ?? '');

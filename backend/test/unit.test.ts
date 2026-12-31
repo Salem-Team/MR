@@ -12,6 +12,7 @@ import { Env, loadEnv } from '../src/config/env';
 import { isMigrated, isScreen } from '../src/legacy/gateway';
 import { safeLink } from '../src/web/shared-props';
 import { boqTotals, columnActions, columnsOf } from '../src/modules/clients/boq';
+import { slugOf } from '../src/modules/roles/job-titles';
 import { phoneLogin } from '../src/modules/clients/records.service';
 import { currentStage } from '../src/modules/clients/stages';
 import { freeCode } from '../src/modules/finance/chart.service';
@@ -178,4 +179,12 @@ test('a price quote is added up by its columns and its kind of tax', () => {
   const own = quoteTotals(columns, [{ q: 2, p: 10, vat: 14 }, { q: 1, p: 5, vat: 5 }], 'per_line', 99, 2);
   assert.deepEqual([own.items.map((line) => line.sum), own.tax_amount, own.total], [[20, 5], 3.05, 28.05]);
   assert.equal(quoteTotals(columns, [{ q: 2, p: 10, vat: 14 }], 'none', 14, 2).total, 20);
+});
+
+test('a title becomes the short name of its role as Laravel writes it', () => {
+  // Expected values printed by Str::slug($name, '_').
+  for (const [name, slug] of [
+    ['مهندس موقع', 'mhnds_mokaa'], ['مدير-مشروع @ الفرع', 'mdyr_mshroaa_at_alfraa'], ['رسّام أوّل', 'rsam_aol'], ['محاسب ١٢', 'mhasb_12'], ['Señor Größe Æ', 'senor_grosse_ae'], ['Site Engineer (A)', 'site_engineer_a'],
+    ['مُشرِف  عام', 'mshrf_aaam'], ['Dev/Ops & QA', 'devops_qa'], ['؟؟', ''], ['ش ث ذ خ غ ظ ض', 'sh_th_th_kh_gh_th_d'],
+  ] as const) assert.equal(slugOf(name), slug);
 });

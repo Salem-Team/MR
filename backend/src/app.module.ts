@@ -54,6 +54,19 @@ import { OvertimeController } from './modules/hr/overtime.controller';
 import { PermissionRequestsController } from './modules/hr/permission-requests.controller';
 import { SalariesController } from './modules/hr/salaries.controller';
 import { SalaryAdjustmentsController } from './modules/hr/salary-adjustments.controller';
+import { AppreciationsController } from './modules/hr/appreciations.controller';
+import { AwardTypesController } from './modules/hr/award-types.controller';
+import { DesignationsController } from './modules/hr/designations.controller';
+import { LeaveTypesController } from './modules/hr/leave-types.controller';
+import { InsuranceController } from './modules/hr/insurance.controller';
+import { PayrollSchemaController } from './modules/hr/payroll-schema.controller';
+import { PenaltiesController } from './modules/hr/penalties.controller';
+import { RecruitmentController } from './modules/hr/recruitment.controller';
+import { TrainingController } from './modules/hr/training.controller';
+import { HrReportsController } from './modules/hr/hr-reports.controller';
+import { HrSettingsController } from './modules/hr/settings.controller';
+import { HrDashboardController } from './modules/hr/dashboard.controller';
+import { HrLists } from './modules/hr/hr-lists.service';
 import { SalaryAdvancesController } from './modules/hr/salary-advances.controller';
 import { SalaryBooksService } from './modules/hr/salary-books.service';
 import { ShiftsController } from './modules/hr/shifts.controller';
@@ -122,6 +135,7 @@ import { WebService } from './web/web.service';
 
 @Module({
   controllers: [HealthController, SignInController, RolesController, PermissionsController, UserAccessController, BranchesController, BranchScreensController, DepartmentsController, EmployeesController, StatementController, AttendanceController, ShiftsController, WorkSitesController, LeavesController, OvertimeController, PermissionRequestsController, ShortLeavesController, SalariesController, SalaryAdjustmentsController, SalaryAdvancesController,
+    AppreciationsController, AwardTypesController, DesignationsController, LeaveTypesController, InsuranceController, PayrollSchemaController, PenaltiesController, RecruitmentController, TrainingController, HrReportsController, HrSettingsController, HrDashboardController,
     CrmOptionsController, CrmTeamsController, LeadStatusesController, CrmFormsController, DealsController, CrmDashboardController, WorkflowStagesController, ClientActionsController, ClientsController, ClientBoqController,
     InventoryReportsController, ItemsController, MovementsController, DamageController, WarehousesController, CountsController, ReturnsController, SupplyController,
     FinanceReportsController, AccountsController, EntriesController, PeriodsController, CostCentersController, BudgetsController, InvoicesController, PaymentsController, ExpensesController, BankAccountsController, TreasuryController, BankInstrumentsController, ChequesController, ClaimsController, LiabilitiesController, SuppliersController, VouchersController,
@@ -129,7 +143,7 @@ import { WebService } from './web/web.service';
   ],
   providers: [
     { provide: ENV, useFactory: loadEnv },
-    Databases, TenantPrisma, Tenancy, RateLimiter, Stores, UsersService, ActivityService, ShellService, SharedProps, WebService, SignInService, RolesService, BranchesService, NotificationsService, EmployeesService, EmployeeFormReader, PayrollService, HrService, AttendanceService, LeavesService, SalaryBooksService, WorkSites,
+    Databases, TenantPrisma, Tenancy, RateLimiter, Stores, UsersService, ActivityService, ShellService, SharedProps, WebService, SignInService, RolesService, BranchesService, NotificationsService, EmployeesService, EmployeeFormReader, PayrollService, HrService, HrLists, AttendanceService, LeavesService, SalaryBooksService, WorkSites,
     StagesService, ClientScope, ClientRecords, JourneyService, StageEditor, JourneyView, ClientLists, ClientFile, ClientFormReader, PortalAccounts, InspectionCard, ClientForms, DocumentRules, LeadStatusesService,
     ChartService, LedgerService, StockPostings, StockService, Lookups, FinanceScope, FinanceLists, YearClose, PaperPostings, PapersService, BankPapers, ClaimsService, SupplierPapers, VoucherService, ClientFilesService, PettyCashService,
     { provide: APP_GUARD, useClass: AuthGuard },

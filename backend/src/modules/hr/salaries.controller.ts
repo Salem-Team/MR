@@ -19,7 +19,7 @@ import { idOf } from '../clients/checks';
 import { ClientRecords, Work } from '../clients/records.service';
 import { LedgerService } from '../finance/ledger.service';
 import { asked, askedId } from '../inventory/lookups';
-import { HrService, PENDING, refusalIn, refuse, Tx } from './hr.service';
+import { HrService, PENDING, refusalIn, refuse, Tx, upToToday } from './hr.service';
 import { employerShare, Item, LINE_KEYS, linesOf, netOf, PayrollService, Typed } from './payroll.service';
 import { LOCKED, SalaryBooksService } from './salary-books.service';
 import { bankRule, method } from './salary-money';
@@ -411,7 +411,7 @@ export class SalariesController {
   async pay(@Res() _res: Response, @Param('id') id: string) {
     await this.find(id);
     const today = this.hr.today();
-    const body = await validForm({ payment_date: nullable(every(date, (value, label) => ((parseDay(value) ?? Infinity) <= today ? null : `يجب أن يكون ${label} قبل أو يساوي today.`))), payment_method: method, bank_account_id: await bankRule(this.ledger) });
+    const body = await validForm({ payment_date: nullable(every(date, upToToday(today))), payment_method: method, bank_account_id: await bankRule(this.ledger) });
     const [day, bank] = [parseDay(body.payment_date) ?? today, idOf(body.bank_account_id)];
     const salary = await this.move(id, (status) => (status === 'approved' ? null : 'لا يمكن صرف الراتب قبل اعتماده'), async (row, { tx }) => {
       const paying = text(body.payment_method) || row.payment_method;

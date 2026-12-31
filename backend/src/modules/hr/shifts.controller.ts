@@ -20,14 +20,14 @@ const DAY = 1440;
 /** Minutes from one time to the other, which may be on the next day. */
 const length = (from: Date, to: Date) => (Math.round((to.getTime() - from.getTime()) / 60_000) + DAY) % DAY;
 
+export const shiftRow = ({ start_time: start, end_time: end, break_start_time: rest, break_end_time: back, deleted_at: _, ...shift }: Shift) =>
+  ({ ...shift, start_time: timeText(start), end_time: timeText(end), break_start_time: timeText(rest), break_end_time: timeText(back) });
+
 @Controller('hr/shifts')
 @Screen('signed-in')
 @RequirePermission('hr.shifts.view')
 export class ShiftsController {
   constructor(private readonly web: WebService, private readonly prisma: TenantPrisma, private readonly hr: HrService) {}
-
-  private row = ({ start_time: start, end_time: end, break_start_time: rest, break_end_time: back, deleted_at: _, ...shift }: Shift) =>
-    ({ ...shift, start_time: timeText(start), end_time: timeText(end), break_start_time: timeText(rest), break_end_time: timeText(back) });
 
   @Get() @OpenedByHrSettings(...OPENED)
   async index(@Res() _res: Response) {
@@ -41,7 +41,7 @@ export class ShiftsController {
     const [total, rows] = await Promise.all([shifts.count({ where }), shifts.findMany({ where, orderBy: [{ created_at: 'desc' }, { id: 'desc' }], skip: (pageOf(req) - 1) * perPage, take: perPage })]);
     const people = await context().db.employee_shifts.groupBy({ by: ['shift_id'], where: { shift_id: { in: rows.map((row) => row.id) }, is_active: true, users: { deleted_at: null } }, _count: true });
     return this.web.page('HR/Shifts/Index', {
-      shifts: paginate(req, rows.map((row) => ({ ...this.row(row), active_employees_count: people.find((p) => p.shift_id === row.id)?._count ?? 0 })), total, perPage),
+      shifts: paginate(req, rows.map((row) => ({ ...shiftRow(row), active_employees_count: people.find((p) => p.shift_id === row.id)?._count ?? 0 })), total, perPage),
       filters: filtersOf(req, ['search', 'shift_type', 'is_active']),
     });
   }
@@ -51,12 +51,12 @@ export class ShiftsController {
 
   @Get(':id') @OpenedByHrSettings(...OPENED)
   async show(@Res() _res: Response, @Param('id') id: string) {
-    const { tenant_id: _, updated_at: __, ...shift } = this.row(await this.find(id));
+    const { tenant_id: _, updated_at: __, ...shift } = shiftRow(await this.find(id));
     return this.web.page('HR/Shifts/Show', { shift });
   }
 
   @Get(':id/edit') @RequirePermission('hr.shifts.view', 'hr.shifts.edit') @OpenedByHrSettings(...OPENED)
-  async edit(@Res() _res: Response, @Param('id') id: string) { return this.web.page('HR/Shifts/Edit', { shift: this.row(await this.find(id)) }); }
+  async edit(@Res() _res: Response, @Param('id') id: string) { return this.web.page('HR/Shifts/Edit', { shift: shiftRow(await this.find(id)) }); }
 
   /** A length that was left empty is worked out from the times of the same form. */
   private async form() {
