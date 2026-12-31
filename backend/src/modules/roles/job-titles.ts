@@ -40,8 +40,8 @@ const ARABIC: Record<string, string> = {
   پ: 'p', چ: 'ch', ژ: 'zh', ک: 'k', گ: 'g', ی: 'y', ß: 'ss', æ: 'ae', ø: 'o', '٠': '0', '١': '1', '٢': '2', '٣': '3', '٤': '4', '٥': '5', '٦': '6', '٧': '7', '٨': '8', '٩': '9',
 };
 /** A name in Latin letters, as Laravel's Str::slug writes it. shortcut: Arabic and Latin only, letters of other scripts are left out; add them when a company uses one. */
-export const slugOf = (name: string) => [...name.normalize('NFC').toLowerCase()].map((letter) => ARABIC[letter] ?? letter.normalize('NFD').replace(/[^ -~]/g, '')).join('')
-  .replace(/-+/g, '_').replaceAll('@', '_at_').replace(/[^\w\s]+/g, '').replace(/[_\s]+/g, '_').replace(/^_|_$/g, '');
+export const slugOf = (name: string, between: '_' | '-' = '_') => [...name.normalize('NFC').toLowerCase()].map((letter) => ARABIC[letter] ?? letter.normalize('NFD').replace(/[^ -~]/g, '')).join('')
+  .replace(/[-_]+/g, '_').replaceAll('@', '_at_').replace(/[^\w\s]+/g, '').replace(/[_\s]+/g, '_').replace(/^_|_$/g, '').replaceAll('_', between);
 
 /** A new title takes the free job role of the same name, or brings a role of its own that starts with what every employee may do. */
 export async function titleCreated(tx: Tx, roles: RolesService, title: { id: bigint; name: string; name_ar: string | null }, now: Date) {

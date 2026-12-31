@@ -21,7 +21,7 @@ const IDS = ['branch_id', 'lead_status_id', 'lead_sub_status_id', 'assigned_to']
 const LINKS = ['website', 'facebook', 'instagram'];
 /** Laravel's `url` rule, for the web addresses the form keeps. */
 const URL_SHAPE = /^https?:\/\/((%[0-9a-f]{2}|[\p{L}\p{N}\-._~!$&'()*+,;=:])+@)?((xn--[a-z0-9-]+\.)*xn--[a-z0-9-]+|[\p{L}\p{N}\p{S}\-_.]+(\.?([\p{L}\p{N}]|xn--[\p{L}\p{N}-]+)+\.?)|\d{1,3}(\.\d{1,3}){3}|localhost)(:\d+)?([/?#]\S*)?$/iu;
-const url = (message: string): Check => (value) => (URL_SHAPE.test(text(value)) ? null : message);
+export const url = (message: string): Check => (value) => (URL_SHAPE.test(text(value)) ? null : message);
 const FACEBOOK = /^https?:\/\/([a-z0-9-]+\.)?(facebook\.com|fb\.com|fb\.me)\//i;
 const INSTAGRAM = /^https?:\/\/(www\.)?instagram\.com\//i;
 

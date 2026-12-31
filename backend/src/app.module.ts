@@ -146,6 +146,13 @@ import { RoadmapsController } from './modules/work/roadmaps.controller';
 import { Roadmaps } from './modules/work/roadmaps.service';
 import { TimesheetsController } from './modules/work/timesheets.controller';
 import { Tasks } from './modules/work/tasks.service';
+import { ArticlesController } from './modules/site/articles.controller';
+import { ContactInfosController } from './modules/site/contact-infos.controller';
+import { LandingAboutController } from './modules/site/landing-about.controller';
+import { LandingStatsController } from './modules/site/landing-stats.controller';
+import { LandingController } from './modules/site/landing.controller';
+import { SiteServicesController } from './modules/site/site-services.controller';
+import { SiteContent } from './modules/site/site';
 
 @Module({
   controllers: [HealthController, SignInController, RolesController, PermissionsController, UserAccessController, BranchesController, BranchScreensController, DepartmentsController, EmployeesController, StatementController, AttendanceController, ShiftsController, WorkSitesController, LeavesController, OvertimeController, PermissionRequestsController, ShortLeavesController, SalariesController, SalaryAdjustmentsController, SalaryAdvancesController,
@@ -154,11 +161,12 @@ import { Tasks } from './modules/work/tasks.service';
     InventoryReportsController, ItemsController, MovementsController, DamageController, WarehousesController, CountsController, ReturnsController, SupplyController,
     FinanceReportsController, AccountsController, EntriesController, PeriodsController, CostCentersController, BudgetsController, InvoicesController, PaymentsController, ExpensesController, BankAccountsController, TreasuryController, BankInstrumentsController, ChequesController, ClaimsController, LiabilitiesController, SuppliersController, VouchersController,
     ProjectManagementController, ContractDocumentsController, ContractsController, ProjectsController, TasksController, TaskActionsController, RoadmapsController, TimesheetsController,
+    ContactInfosController, SiteServicesController, ArticlesController, LandingController, LandingStatsController, LandingAboutController,
     AiCfoController, ClientFilesController, ClientFileInvoicesController, CreditNotesController, GovernmentInvoicesController, PettyCashController, PriceQuotesController, ReconciliationsController, WorkflowQueueController,
   ],
   providers: [
     { provide: ENV, useFactory: loadEnv },
-    Contracts, Projects, ProjectCosts, ProjectSettings, ProjectFile, Roadmaps, Tasks,
+    Contracts, Projects, ProjectCosts, ProjectSettings, ProjectFile, Roadmaps, Tasks, SiteContent,
     Databases, TenantPrisma, Tenancy, RateLimiter, Stores, UsersService, ActivityService, ShellService, SharedProps, WebService, SignInService, RolesService, BranchesService, NotificationsService, EmployeesService, EmployeeFormReader, PayrollService, HrService, HrLists, AttendanceService, LeavesService, SalaryBooksService, WorkSites,
     StagesService, ClientScope, ClientRecords, JourneyService, StageEditor, JourneyView, ClientLists, ClientFile, ClientFormReader, PortalAccounts, InspectionCard, ClientForms, DocumentRules, LeadStatusesService,
     ChartService, LedgerService, StockPostings, StockService, Lookups, FinanceScope, FinanceLists, YearClose, PaperPostings, PapersService, BankPapers, ClaimsService, SupplierPapers, VoucherService, ClientFilesService, PettyCashService,

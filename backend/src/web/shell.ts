@@ -40,6 +40,9 @@ export class ShellService {
     return reading;
   }
 
+  /** The contact details or the name of the articles changed: the next screen must show them. shortcut: this process only, others follow within 30 seconds. */
+  forget() { this.shells.delete(web().origin); }
+
   render(shell: Shell, page: PageObject, nonce: string, token: string): { html: string; csp: string } {
     const { origin } = web();
     const swap = (text: string) => text.replaceAll(shell.nonce, nonce);

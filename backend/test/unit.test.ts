@@ -187,11 +187,16 @@ test('a title becomes the short name of its role as Laravel writes it', () => {
     ['مهندس موقع', 'mhnds_mokaa'], ['مدير-مشروع @ الفرع', 'mdyr_mshroaa_at_alfraa'], ['رسّام أوّل', 'rsam_aol'], ['محاسب ١٢', 'mhasb_12'], ['Señor Größe Æ', 'senor_grosse_ae'], ['Site Engineer (A)', 'site_engineer_a'],
     ['مُشرِف  عام', 'mshrf_aaam'], ['Dev/Ops & QA', 'devops_qa'], ['؟؟', ''], ['ش ث ذ خ غ ظ ض', 'sh_th_th_kh_gh_th_d'],
   ] as const) assert.equal(slugOf(name), slug);
+  assert.deepEqual(['حي الدقي_1', 'Nasr  City', '؟؟'].map((name) => slugOf(name, '-')), ['hy-aldky-1', 'nasr-city', '']);
 });
 
 test('screens of projects and tasks are open, and what stays in Laravel is not', () => {
   for (const [method, path] of [['GET', '/projects'], ['GET', '/projects/create'], ['GET', '/projects/costs'], ['GET', '/projects/5/edit'], ['PATCH', '/projects/5/status'], ['PUT', '/projects/5/design/design_2d'], ['POST', '/projects/5/boq/freeze'], ['PUT', '/work/tasks/5'], ['GET', '/work/tasks/kanban'], ['POST', '/api/tasks/5/subtasks/6/toggle'], ['POST', '/api/tasks/5/comments']] as const) assert.ok(isScreen(method, path), `${method} ${path}`);
   for (const [method, path] of [['POST', '/projects'], ['PUT', '/projects/5'], ['GET', '/projects/export'], ['GET', '/projects/5/chat/messages'], ['POST', '/projects/5/design/design_2d/files'], ['GET', '/work/tasks/export'], ['PUT', '/api/tasks/5/subtasks/6'], ['DELETE', '/api/tasks/5/comments/6'], ['GET', '/api/tasks/5/attachments/6/view']] as const) assert.ok(!isScreen(method, path), `${method} ${path}`);
+});
+test('website: its screens are ours, what visitors open and what comes with a picture is not', () => {
+  for (const [method, path] of [['GET', '/site/contact-infos'], ['PUT', '/site/services/5'], ['GET', '/site/resource-articles/5/edit'], ['DELETE', '/site/article-leads/5'], ['PUT', '/site/blog-settings'], ['GET', '/landing/content'], ['GET', '/landing/contacts/5'], ['PUT', '/landing/trust/heading'], ['POST', '/landing/about/process'], ['PUT', '/landing/stats/section'], ['DELETE', '/landing/stats/items/5']] as const) assert.ok(isScreen(method, path), `${method} ${path}`);
+  for (const [method, path] of [['GET', '/'], ['POST', '/landing/contact'], ['GET', '/services'], ['POST', '/site/resource-articles'], ['PUT', '/site/resource-articles/5'], ['DELETE', '/site/resource-articles/5'], ['POST', '/landing/trust/partners'], ['PUT', '/landing/trust/partners/5'], ['DELETE', '/landing/trust/partners/5'], ['POST', '/landing/about/other']] as const) assert.ok(!isScreen(method, path), `${method} ${path}`);
 });
 test('timesheets and roadmaps: what the screens call is ours, exports and assigning one by one are not', () => {
   for (const [method, path] of [['GET', '/work/timesheet'], ['POST', '/work/timesheet'], ['GET', '/work/timesheet/5/edit'], ['PUT', '/work/timesheet/5'], ['POST', '/work/timesheet/5/approve'], ['GET', '/work/roadmap/create'], ['DELETE', '/work/roadmap/5'], ['POST', '/work/roadmap/5/phases'], ['PUT', '/work/roadmap/5/tasks/6'], ['DELETE', '/work/roadmap/5/phases/6']] as const) assert.ok(isScreen(method, path), `${method} ${path}`);

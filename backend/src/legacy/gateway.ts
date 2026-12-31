@@ -141,6 +141,11 @@ const SCREENS: [methods: string[], path: RegExp][] = [
   [['POST'], /^\/(work\/(contracts\/\d{1,18}\/(activate|open-project)|boq-contract\/\d{1,18})|finance\/price-quotes\/\d{1,18}\/convert-to-contract)$/],
   [['GET', 'POST'], /^\/work\/(timesheet|roadmap)$/], [['GET'], /^\/work\/(timesheet|roadmap)\/(create|\d{1,18}(\/edit)?)$/], [['PUT', 'DELETE'], /^\/work\/(timesheet\/\d{1,18}|roadmap\/\d{1,18}(\/(phases|tasks)\/\d{1,18})?)$/],
   [['POST'], /^\/work\/(timesheet\/\d{1,18}\/(approve|reject)|roadmap\/\d{1,18}\/(phases|tasks))$/],
+  // The website: what visitors see, and saving an article or a partner with its picture, stay in Laravel.
+  [['GET', 'POST'], /^\/site\/(contact-infos|services)$/], [['GET'], /^\/site\/(contact-infos|services|resource-articles)\/(create|\d{1,18}\/edit)$/], [['PUT', 'DELETE'], /^\/site\/(contact-infos|services)\/\d{1,18}$/],
+  [['GET'], /^\/site\/(resource-articles|article-leads)$/], [['GET', 'PUT'], /^\/(site\/blog-settings|landing\/footer)$/], [['DELETE'], /^\/site\/article-leads\/\d{1,18}$/],
+  [['GET'], /^\/landing\/(content|contacts|trust|stats|about)$/], [['GET'], /^\/landing\/contacts\/\d{1,18}(\/edit)?$/], [['PUT', 'DELETE'], /^\/landing\/(contacts|stats\/items|about\/(features|process))\/\d{1,18}$/],
+  [['GET'], /^\/landing\/(trust\/partners|stats\/items|about\/(features|process))\/(create|\d{1,18}\/edit)$/], [['POST'], /^\/landing\/(stats\/items|about\/(features|process))$/], [['PUT'], /^\/landing\/(trust\/heading|(stats|about)\/section)$/],
 ];
 
 /** Whoever makes 3D offers writes quotes on a screen of their own, with pictures, which stays in Laravel. */

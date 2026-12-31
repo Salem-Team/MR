@@ -55,7 +55,10 @@ VERIFIED here means: the same requests gave the same answers from Laravel and Ne
 | Timesheets: the list, a record, writing, changing, deleting, approving and rejecting | VERIFIED | `test/parity/hours.mjs`: 0 differences in 418 checks (with roadmaps), 9 kinds of user, then every row both systems wrote. Hours from attendance at a project's site stay as they were moved with attendance |
 | Roadmaps: the list, a roadmap with its phases, tasks and milestones, and adding, changing and deleting each of them but milestones, with progress climbing to the phase and the roadmap, and the three notices | VERIFIED | Same test |
 | Export of timesheets, and assigning a roadmap task to one person at a time (no screen calls it) | NOT STARTED | Laravel still does this |
-| Site, other modules | NOT STARTED | |
+| The website's management screens: contact details and branches, services, the title of the articles, who asked from an article, visitors' messages, the map of the screens, the heading of "who trusts us", our numbers, the texts of the home page with its features and steps, the footer | VERIFIED | `test/parity/site.mjs`: 0 differences in 497 checks, 9 kinds of user, then every row both systems wrote |
+| Website: the lists of articles and of partners, and their pages for adding and editing | VERIFIED | Same test |
+| Website: saving and deleting an article or a partner (each comes with a picture), everything visitors open, their messages and requests, the site map | NOT STARTED | Laravel still does this |
+| Other modules | NOT STARTED | |
 | Jobs, schedule, real time, exports | NOT STARTED | |
 | Swagger and `API_DOCUMENTATION.md` | NOT STARTED | `API_INVENTORY.md` lists the current routes |
 | Security review, load test, Docker, restore test | NOT STARTED | |
@@ -158,6 +161,10 @@ VERIFIED here means: the same requests gave the same answers from Laravel and Ne
 - A start or end time that is no time is refused with a reason, and so is a person that is no number. A person named twice on a roadmap task is added once. An empty status, priority or order leaves what was there. Laravel answers 500 to each.
 - A time record with neither hours nor an end says so in words. Laravel shows `validation.required_without`.
 - Two decisions on one time record at once: the first stands. Changes to one roadmap at once wait for each other, so its progress is never an average of old numbers.
+- Articles that are not published come last in their list, as on MySQL. Laravel on PostgreSQL puts them first.
+- A place in the order above 32,767 is refused with a reason. A number, a feature or a step sent without an icon gets the usual one. Laravel answers 500 to each.
+- The external link of the map takes `http` and `https` only. Laravel takes other kinds too, though its own message asks for https.
+- The first look at a settings screen of the website makes row 1, whatever number is next in the table (see the fault below).
 
 ## Laravel faults kept as they are
 
@@ -190,6 +197,12 @@ Timesheets and roadmaps:
 - Deleting a part of a roadmap task does not move the progress of the task it was part of. A part of a part moves only the one above it.
 - A roadmap task with parts can be set back to "waiting" while all its parts are finished.
 
+Website:
+
+- The form of an article gets its publish time in UTC when its page is loaded whole (a link, a refresh), so saving it unchanged moves the time two or three hours back. Seen in the browser. Opened from the list, the form cuts the morning or evening letter off the time; read from the code. The list shows "Invalid Date" for every published article. Saving is Laravel's, and the form is shared.
+- The settings of the website (home page texts, numbers, footer, articles) live in row 1. Where a table is empty but its next number is not 1, Laravel makes a new row at every look and never finds what was saved. NestJS makes row 1.
+- The website's tables name no company. Companies that share one database share one website, and whoever has the permission in any of them changes it.
+
 ## Known limits
 
 - Whoever may change a client's data but not the portal password gets "not allowed" for sending a password after the other changes are saved, as in Laravel.
@@ -216,6 +229,7 @@ Timesheets and roadmaps:
 - The management screens of projects read all projects and cut them into pages after, as in Laravel.
 - The comparison of projects and tasks ran on 31 December 2026 with trial rows only.
 - The comparison of timesheets and roadmaps ran on 31 December 2026 with trial rows only. An open calendar shows a changed roadmap when it is refreshed.
+- The comparison of the website's screens ran on 31 December 2026 with trial rows only. A change of the contact details made here shows on the moved screens at once; one made by another NestJS process shows within 30 seconds.
 - The comparison of contracts ran on 31 December 2026 with trial rows only. The hooks of a saved contract run here for what is done here; saving the form still runs Laravel's.
 - HR settings are shown by NestJS and saved by Laravel (`/system/settings/modules/hr`).
 - The HR comparison ran on 31 December 2026 with trial rows only. A report reads all its rows before it cuts them into pages.
@@ -278,6 +292,12 @@ Timesheets and roadmaps need `seed-hours.sql` after `seed-work.sql`:
 
 ```bash
 cd backend && ... npm run test:parity:hours
+```
+
+The website needs `seed-site.sql` after `seed-work.sql`:
+
+```bash
+cd backend && ... npm run test:parity:site
 ```
 
 The `cfo` part, on the 29th to the 31st, needs the reference Laravel started on `test/parity/whole-months.php`: its first lines say how. Use a new storage folder for every run, as Laravel keeps cached lists there.
