@@ -80,6 +80,7 @@ VERIFIED here means: the same requests gave the same answers from Laravel and Ne
 | A client's journey with files or money: finishing a stage, the fields of a stage, money received for a visit, a 3D design and a stage, documents, the inspection card and its PDF; deleting, restoring and wiping clients, one or many | TESTED | `npm run test:parity:journey`: 0 unexplained differences in 224 checks, then every row both systems wrote. The PDFs were compared by headers and size only, not by eye |
 | Bringing back a deleted record, all 30 kinds, with its entries, balances, reservations and counters | TESTED | `npm run test:parity:trash`: 0 unexplained differences in 127 checks, then every row both systems wrote |
 | System settings: the hub, a page for each of the modules with its picture, how files are numbered, the stages of projects, the form of projects | TESTED | `npm run test:parity:settings`: 0 unexplained differences in 206 checks, then every row both systems wrote |
+| التقارير العامة `/reports` (الموظفين، المرتبات، الحضور، الإجازات، المشاريع، المهام، المخزون، الأصول، الفروع، العهد، الملخص المالي، والقوائم المالية) | TESTED | `npm run test:parity:reports` (doors 128، people 66، work 45، money 107، better 7) |
 
 ## Different from Laravel on purpose
 
@@ -237,6 +238,11 @@ Custodies:
 - Bringing a task back is logged once. Laravel also logs it as "changed", in its deletion date.
 - The row of the general settings is made once when it is missing. Laravel adds another each time it is read.
 - A number of the settings written as `1e3` is refused as not a number. Laravel accepts it. For a value that is no number, only that is said; Laravel also compares its length with the limits.
+التقارير: عدد كل مجموعة (قسم، مسمى، فرع، حالة…) بيتحسب بعدد صفوفها. Laravel بيعد على عمود `user_id` مش موجود في الجداول دي فبيطلع ١ دايماً.
+تقرير العهد والفروع: آخر يوم في المدة داخل كله. Laravel بيقف عند أول ثانية فيه.
+الملخص المالي: الفواتير المدفوعة وصافي الدخل محسوبين. Laravel بيرجع المدفوع صفر لأن `getPaidAmountAttribute` بيغطي على المجموع، فالصافي ناقص كل الإيراد.
+أعمار الموردين والعملاء: يوم تغيير الساعة (٢٤ أبريل ٢٠٢٦) بيتحسب يوم كامل، وLaravel بينقصه.
+تقرير الإجازات والحضور فيه موظف محذوف: الاسم «غير محدد»، وLaravel بيقع بخطأ ٥٠٠.
 
 ## Laravel faults kept as they are
 
@@ -286,6 +292,8 @@ Tickets and indicators:
 - The table `qr_codes` refuses the type `location`, though the form offers it, so saving one fails in Laravel with a server error. NestJS answers that the type is not valid. The cure is a change to the table's check, which was not made.
 - A colleague's role on the profile's connections tab is always the word for "user": Laravel forgets to read the role.
 - Asking for a new second-step secret with `force` leaves the step confirmed, so the new secret counts before anyone tried it.
+`ComprehensiveReportService`: `unique('user_id')->count()` على موظفين ومشاريع وأصناف وعهد.
+`ComprehensiveReportService::getFinancialSummary`: `paid_amount` من الاستعلام المجمّع بيروح للـ accessor بتاع `Invoice`.
 
 ## Known limits
 
@@ -328,6 +336,7 @@ Tickets and indicators:
 - `qrcode` and `sharp` were added for pictures, `jsqr` for the tests. `sharp` brings a ready-made binary for the server's system: install packages on the server, not by copying `node_modules`.
 - Request times on the observability page are those of the pages Laravel still answers. NestJS does not count its own yet.
 - PDFs need Chromium on the server (`EXPORT_CHROMIUM_BINARY`). Laravel falls back to DomPDF; here the request fails with a clear message.
+ملفات التقارير (Excel/CSV) لسه في Laravel.
 
 ## Checks after each step
 
@@ -447,3 +456,4 @@ ONLY=better npm run test:parity:trash
 ```
 
 The settings run on the same data as the client's journey: `npm run test:parity:settings`.
+npm run test:parity:reports

@@ -25,7 +25,7 @@ import { idIn, PAY_METHODS, wholeId } from './paper-form';
 const { sql, join } = Prisma;
 const HOME = '/custodies';
 const [VIEW, CREATE, EDIT, DELETE, APPROVE] = ['finance.custodies.view', 'finance.custodies.create', 'finance.custodies.edit', 'finance.custodies.delete', 'finance.custodies.approve'] as const;
-const STATUSES: Record<string, string> = { pending_accountant_approval: 'في انتظار موافقة المحاسب', pending_admin_approval: 'في انتظار موافقة الأدمن', approved: 'معتمدة', closed: 'مغلقة', settled: 'مسواة', rejected: 'مرفوضة' };
+export const CUSTODY_STATUSES: Record<string, string> = { pending_accountant_approval: 'في انتظار موافقة المحاسب', pending_admin_approval: 'في انتظار موافقة الأدمن', approved: 'معتمدة', closed: 'مغلقة', settled: 'مسواة', rejected: 'مرفوضة' };
 const COUNTED = { pending_accountant: 'pending_accountant_approval', pending_admin: 'pending_admin_approval', approved: 'approved', closed: 'closed', settled: 'settled' };
 const DONE = ['closed', 'settled'];
 const TYPES: Record<string, string> = { fees: 'رسوم', expenses: 'أتعاب / مصروفات' };
@@ -93,7 +93,7 @@ export class CustodiesController {
     const spent = rows.length ? await context().db.$queryRaw<{ id: bigint; fees: unknown; expenses: unknown }[]>`select custody_id as id, sum(amount) filter (where type = 'fees') as fees, sum(amount) filter (where type = 'expenses') as expenses from custody_expenses where status = 'approved' and deleted_at is null and custody_id in (${join(rows.map((row) => row.id))}) group by 1` : [];
     return rows.map((row) => {
       const own = spent.find(({ id }) => id === row.id);
-      return { ...fixed(row), ...(row.status === 'settled' && { remaining_amount: '0.00' }), total_fees: float(own?.fees), total_expenses_operating: float(own?.expenses), status_label: STATUSES[row.status] ?? 'غير محدد' };
+      return { ...fixed(row), ...(row.status === 'settled' && { remaining_amount: '0.00' }), total_fees: float(own?.fees), total_expenses_operating: float(own?.expenses), status_label: CUSTODY_STATUSES[row.status] ?? 'غير محدد' };
     });
   }
 
@@ -170,7 +170,7 @@ export class CustodiesController {
     return this.web.page('Custodies/EmployeeCustodyFileShow', {
       employee, summary: { total_given: round(sum(rows.flatMap((row) => [row.amount, row.collected_amount]))), total_spent: round(sum(rows.map((row) => row.total_expenses))), total_remaining: round(sum(rows.map(left))), custodies_count: rows.length },
       custodies: rows.map((row) => ({
-        id: row.id, code: row.code, amount: Number(row.amount), collected_amount: Number(row.collected_amount), total_expenses: Number(row.total_expenses), remaining_amount: left(row), status: row.status, status_label: STATUSES[row.status] ?? 'غير محدد',
+        id: row.id, code: row.code, amount: Number(row.amount), collected_amount: Number(row.collected_amount), total_expenses: Number(row.total_expenses), remaining_amount: left(row), status: row.status, status_label: CUSTODY_STATUSES[row.status] ?? 'غير محدد',
         given_at: minutes(row.given_at), renewed_at: minutes(row.renewed_at), branch_id: place(row.branch_id)?.id ?? null, branch_name: place(row.branch_id)?.name ?? null,
         expenses: expenses.filter((one) => one.custody_id === row.id).map((one) => ({
           id: one.id, expense_category: one.expense_category, expense_category_label: KINDS[one.expense_category] ?? KINDS.other, type: one.type, type_label: TYPES[one.type] ?? TYPES.expenses, amount: Number(one.amount), description: one.description,
