@@ -68,6 +68,15 @@ type ScopedClient = ReturnType<typeof scopeTo>;
 /** Database access for feature modules: always limited to the signed-in user's tenant. */
 @Injectable()
 export class TenantPrisma {
+  /** The same limits on a transaction, which Prisma cannot extend. */
+  within(tx: Prisma.TransactionClient): Prisma.TransactionClient {
+    const { tenantId } = currentUser();
+    return new Proxy(tx, { get: (target, model: string) => {
+      const table = (target as unknown as Record<string, Record<string, (args: Args) => unknown>>)[model]!;
+      return columns.has(model) ? new Proxy(table, { get: (_, operation: string) => (args: Args = {}) => table[operation]!(scopeArgs(model, operation, args, tenantId)) }) : table;
+    } });
+  }
+
   private readonly scoped = new WeakMap<object, Map<bigint | null, ScopedClient>>();
 
   get db() {

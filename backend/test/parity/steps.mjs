@@ -9,7 +9,7 @@ const seconds = (text) => { const m = /^"(\d\d):(\d\d):(\d\d)"$/.exec(text); ret
 const sameMoment = (path, a, b) => /(check_(in|out)(_at)?|_seconds(_today)?|_since)$/.test(path) && ((seconds(a) !== null && Math.abs(seconds(a) - seconds(b)) <= 5) || (/ [صم]"$/.test(a) && a.slice(0, 10) === b.slice(0, 10)));
 
 /** Laravel forgets the filters in some lists' page links. NestJS keeps them. */
-const keptFilters = (path, a, b) => /(_page_url|\.links\.\d+\.url)$/.test(path) && /[?&](\w+=\d+)"$/.exec(a)?.[1] === /\?(\w+=\d+)"$/.exec(b)?.[1];
+const keptFilters = (path, a, b) => /(_page_url|\.links\.(\d+\.url|first|last|prev|next))$/.test(path) && /[?&](\w+=\d+)"$/.exec(a)?.[1] === /\?(\w+=\d+)"$/.exec(b)?.[1];
 const only = process.env.ONLY?.split(',').filter(Boolean);
 /** One part of a suite. ONLY=name runs it alone, so that parts can run side by side on their own databases. */
 export const part = (name, work) => test(name, { skip: Boolean(only?.length) && !only.includes(name) }, work);
@@ -21,7 +21,8 @@ export function visits({ hidden = [], other = [] } = {}) {
     const [, path, nest, laravel] = /^(\S+): (.*?) <> (.*)$/s.exec(line) ?? [];
     return !(other.some((p) => p.test(line)) || sameMoment(path, nest, laravel) || keptFilters(path, nest, laravel) || (nest === 'undefined' && hidden.some((p) => p.test(path))) || /^\.body\.props\.notifications\.notifications\.\d+\.id$/.test(path));
   });
-  const enter = async (...names) => { for (const name of names) people[name] = await signIn(name); };
+  // Laravel lists people in the order the table keeps them, which every change of a row moves.
+  const enter = async (...names) => { for (const name of names) people[name] = await signIn(name); both('cluster users using users_pkey'); };
   const view = (t, who, path, mode = 'inertia') => t.test(`${path} ${mode} as ${who}`, () => same(people[who], 'GET', path, { mode, allow }));
   const step = (t, who, method, path, body, { referer = '/hr/attendance', look = referer, mode } = {}) => t.test(`${method} ${path} ${JSON.stringify(body)?.slice(0, 160) ?? ''} as ${who}`, async () => {
     const answer = await same(people[who], method, path, { body, mode, headers: (v) => ({ Referer: `${v.base}${referer}` }), allow });

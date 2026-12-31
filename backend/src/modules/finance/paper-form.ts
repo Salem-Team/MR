@@ -20,7 +20,7 @@ const NOT_FOREIGN = 'EGP';
 export const email: Check = (value, label) => (isEmail(value, { require_tld: false }) ? null : `يرجى إدخال بريد إلكتروني صحيح في ${label}.`);
 export const upTo = (max: number) => nullable(every(string(max)));
 /** Not before another day of the form. One that was not sent limits nothing. */
-export const notBefore = (start: unknown, message: string): Check => (value) => ((parseDay(value)?.getTime() ?? 0) >= (parseDay(start)?.getTime() ?? 0) ? null : message);
+export const notBefore = (start: unknown, message: string): Check => (value) => ((parseDay(value)?.getTime() ?? 0) >= (parseDay(start)?.getTime() ?? (text(start) ? Infinity : 0)) ? null : message);
 /** The same in Laravel's own words. */
 export const fromOn = (body: Record<string, unknown>, field: string, start: string) => notBefore(body[start], `يجب أن يكون ${labelOf(field)} بعد أو يساوي ${labelOf(start)}.`);
 /** How many monthly instalments. */

@@ -13,7 +13,7 @@ import { Screen } from '../../web/screen';
 import { Denied } from '../../web/web-errors';
 import { WebService } from '../../web/web.service';
 import { EmployeesService } from './employees.service';
-import { advanceIn, items, monthIndex, monthlyDeduction, PayrollService } from './payroll.service';
+import { advanceIn, linesOf, monthIndex, monthlyDeduction, PayrollService } from './payroll.service';
 
 const STATUS: Record<string, string> = { pending: 'قيد الانتظار', approved: 'معتمدة', paid: 'مدفوعة', cancelled: 'ملغية' };
 type PaidMonth = Pick<Salary, 'year' | 'month' | 'status' | 'breakdown'>;
@@ -51,7 +51,7 @@ export function schedule(advance: Pick<Advance, 'status' | 'disbursement_date' |
 /** Totals as on the salary screen: a repeated line key counts once, and what the lines do not explain is "other". */
 export function salaryTotals(salary: { base_salary: unknown; bonuses: unknown; overtime: unknown; deductions: unknown; breakdown: unknown }) {
   const lines = new Map<string, { value: number; type: string }>();
-  for (const { key, value, type } of items(salary.breakdown)) if (key && float(value) !== 0) lines.set(key, { value: float(value), type: type ?? 'income' });
+  for (const { key, value, type } of linesOf(salary.breakdown)) if (key && float(value) !== 0) lines.set(key, { value: float(value), type: type ?? 'income' });
   const of = (type: string) => sum([...lines.values()].filter((line) => line.type === type).map((line) => line.value));
   const [listed, saved] = [of('deduction'), float(salary.deductions)];
   return { income: float(salary.base_salary) + Math.max(0, float(salary.bonuses)) + Math.max(0, float(salary.overtime)) + of('income'), deductions: saved - listed > 0.01 ? listed + round(saved - listed) : listed };
@@ -104,7 +104,7 @@ export class StatementController {
     const changes = adjustments.filter(inRange).map((r) => ({
       id: r.id, type: r.type, amount: float(r.amount), month: r.month, year: r.year, reason: r.reason, status: r.status, installment: r.group_id !== null,
       original: r.original_month ? `${r.original_month}/${r.original_year}` : null,
-      applied: r.status === 'approved' && items(paid.get(monthIndex(r.year, r.month))?.breakdown).some((i) => i.key === (r.type === 'addition' ? 'adjustment_addition' : 'deduction_adjustment')),
+      applied: r.status === 'approved' && linesOf(paid.get(monthIndex(r.year, r.month))?.breakdown).some((i) => i.key === (r.type === 'addition' ? 'adjustment_addition' : 'deduction_adjustment')),
     }));
     const rows = salaries.filter(inRange).map((s) => ({
       id: s.id, month: s.month, year: s.year, ...salaryTotals(s), advance: advanceIn(s.breakdown), net: float(s.net_salary),

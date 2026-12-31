@@ -161,7 +161,7 @@ export class InvoicesController {
       return saved;
     });
     await this.statsChanged();
-    await this.notifications.sendToHolders(VIEW, { type: 'activity', title: 'تم إنشاء فاتورة جديدة', message: `فاتورة رقم ${row.invoice_number} – المبلغ: ${money(Number(row.total))}`, path: `${HOME}/${row.id}`, label: 'عرض الفاتورة' }, true);
+    await this.notifications.sendToHolders(VIEW, { type: 'activity', title: 'تم إنشاء فاتورة جديدة', message: `فاتورة رقم ${row.invoice_number} – المبلغ: ${money(Number(row.total))}`, path: `${HOME}/${row.id}`, label: 'عرض الفاتورة' }, null);
     return this.web.redirect(`${HOME}/${row.id}`, { success: 'تم إنشاء الفاتورة بنجاح' });
   }
 

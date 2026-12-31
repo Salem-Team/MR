@@ -94,7 +94,7 @@ export class ClientsController {
       return { client: now, login: name };
     });
 
-    await this.notifications.sendToHolders('leads.view', { type: 'activity', title: 'عميل جديد', message: `${client.name}${client.company ? ` – ${client.company}` : ''}`, path: `/leads/${client.id}`, label: 'عرض العميل' }, true);
+    await this.notifications.sendToHolders('leads.view', { type: 'activity', title: 'عميل جديد', message: `${client.name}${client.company ? ` – ${client.company}` : ''}`, path: `/leads/${client.id}`, label: 'عرض العميل' }, null);
     await this.changed();
     if (login && mayCopyPassword()) web().session.flash('portal_credentials', { email: login, has_password: true });
     return this.web.redirect(`/leads/${client.id}`, { success: `تم إنشاء العميل بنجاح.${login ? ` تم تفعيل حساب الدخول للبوابة باسم الدخول: ${login}.` : ''}` });

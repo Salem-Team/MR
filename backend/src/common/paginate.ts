@@ -64,3 +64,9 @@ export function paginate(req: Request, data: unknown[], total: number, perPage: 
     total,
   };
 }
+
+/** The same page as Laravel's resource collections shape it. */
+export function collected(page: ReturnType<typeof paginate>) {
+  const { data, first_page_url: first, last_page_url: last, prev_page_url: prev, next_page_url: next, ...meta } = page;
+  return { data, links: { first, last, prev, next }, meta };
+}

@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { Prisma, vouchers } from '@prisma/client';
-import { context } from '../../common/context';
+import { context, currentUser } from '../../common/context';
 import { all, any, ClientScope, Sql } from '../clients/client-scope';
 import type { Work } from '../clients/records.service';
 
@@ -76,7 +76,7 @@ export class VoucherService {
     if (!(await due())) return;
     const { last } = await tx.voucher_counters.update({ where: { type: found.type }, data: { last: { increment: 1 } } });
     const now = this.scope.now();
-    await tx.vouchers.create({ data: { tenant_id: found.tenant_id, type: found.type, number: last, source_type: key, source_id: id, created_at: now, updated_at: now } });
+    await tx.vouchers.create({ data: { tenant_id: found.tenant_id ?? currentUser().tenantId, type: found.type, number: last, source_type: key, source_id: id, created_at: now, updated_at: now } });
   }
 
   /** What the vouchers say, from the movements themselves. One whose movement is gone or was taken back keeps its number, and is shown as cancelled. */

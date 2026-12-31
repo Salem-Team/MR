@@ -18,7 +18,7 @@ const SYSTEM = {
   vat_input: [1270, 'assets', 'ضريبة قيمة مضافة على المشتريات'], vat_output: [2210, 'liabilities', 'ضريبة قيمة مضافة مستحقة'], retained_earnings: [3200, 'equity', 'أرباح مرحلة'],
   withholding_asset: [1260, 'assets', 'ضريبة خصم وإضافة لدى الغير'], guarantee_cover: [1700, 'assets', 'غطاء خطابات الضمان والاعتمادات'], withholding_payable: [2220, 'liabilities', 'ضريبة خصم وإضافة مستحقة'], subcontractor_retention: [2350, 'liabilities', 'محتجز ضمان أعمال المقاولين'],
   bank_loans: [2500, 'liabilities', 'قروض وتسهيلات بنكية'], subcontractor_cost: [5700, 'expenses', 'تكلفة مقاولي الباطن'], bank_charges: [5800, 'expenses', 'عمولات ومصروفات بنكية'], guarantee_loss: [5850, 'expenses', 'خسائر تسييل خطابات ضمان'],
-  client_retention: [1250, 'assets', 'محتجز ضمان أعمال لدى العملاء'], client_advances: [2300, 'liabilities', 'دفعات مقدمة من العملاء'], fx_difference: [5860, 'expenses', 'فروق أسعار العملات (أرباح وخسائر)'],
+  client_retention: [1250, 'assets', 'محتجز ضمان أعمال لدى العملاء'], client_advances: [2300, 'liabilities', 'دفعات مقدمة من العملاء'], employer_insurance: [5800, 'expenses', 'حصة صاحب العمل في التأمينات'], fx_difference: [5860, 'expenses', 'فروق أسعار العملات (أرباح وخسائر)'],
 } as const;
 const DEBIT_TYPES = ['assets', 'expenses'];
 /** Ways of paying that go through a bank. */

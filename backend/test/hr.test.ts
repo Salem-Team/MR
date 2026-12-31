@@ -1,4 +1,5 @@
 import 'reflect-metadata';
+import { instalments, splitCost } from '../src/modules/hr/salary-books.service';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { covers, dayFigures, distance } from '../src/modules/hr/attendance.service';
@@ -82,4 +83,20 @@ test('a place inside a work site', () => {
   assert.ok(covers(site, 30.101, 31.3, 0));
   // 189 m away: a phone's stated accuracy adds 50 m at most.
   assert.ok(!covers(site, 30.1017, 31.3, 30)); assert.ok(covers(site, 30.1017, 31.3, 900)); assert.ok(!covers(site, 30.102, 31.3, 900));
+});
+
+test('a salary is shared between projects to the last piastre', () => {
+  const worked = [{ day: '2026-12-01', center: 1n, hours: 3 }, { day: '2026-12-01', center: 2n, hours: 6 }, { day: '2026-12-02', center: 1n, hours: 4 }];
+  const share = (...args: Parameters<typeof splitCost>) => [...splitCost(...args)];
+  assert.deepEqual(share(100, null, [], new Map(), false, 0), [[null, 100]]);
+  assert.deepEqual(share(100, 9n, worked, new Map(), false, 0), [[1n, 53.85], [2n, 46.15]]);
+  // By days: a day counts once, and days at work outside projects go to the person's own center.
+  assert.deepEqual(share(100, 9n, worked, new Map([['2026-12-01', 9], ['2026-12-03', 8]]), true, 0), [[1n, 44.44], [2n, 22.22], [9n, 33.34]]);
+  assert.deepEqual(share(2600, 9n, worked, new Map(), false, 26), [[1n, 700], [2n, 600], [9n, 1300]]);
+});
+
+test('instalments move a month on when one is postponed', () => {
+  const advance = { disbursement_date: new Date('2026-11-05'), remaining_balance: 700 as never, monthly_deduction: 300 as never, repayment_type: 'installments', installment_months: 4, amount: 1000 as never };
+  const salaries = [{ year: 2026, month: 11, status: 'paid', breakdown: [{ key: 'deduction_advance', value: 300, type: 'deduction' }] }];
+  assert.deepEqual(instalments(advance, [{ year: 2027, month: 1 }], salaries, new Date('2026-12-31')).map((r) => [r.month, r.amount, r.status]), [[11, 300, 'paid'], [12, 300, 'due'], [1, 0, 'postponed'], [2, 300, 'due'], [3, 100, 'due']]);
 });

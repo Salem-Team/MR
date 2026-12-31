@@ -3,8 +3,9 @@ import { Prisma } from '@prisma/client';
 import { context, currentUser, web } from '../../common/context';
 import { dayText, wallClockNow } from '../../common/dates';
 import { ValidationError } from '../../common/errors';
-import { eachOf, integer, list, maxItems, plainForm, required } from '../../common/fields';
+import { Check, eachOf, every, integer, list, maxItems, parseDay, plainForm, required, text } from '../../common/fields';
 import { ENV, Env } from '../../config/env';
+import { NotificationsService } from '../../common/notifications.service';
 import { TenantPrisma } from '../../prisma/databases';
 import { Denied, NotFound, Refused } from '../../web/web-errors';
 import { WebService } from '../../web/web.service';
@@ -12,22 +13,44 @@ import { WebService } from '../../web/web.service';
 export type Tx = Prisma.TransactionClient;
 export interface Person { id: bigint; name: string; employee_code: string | null }
 
+/** A person with what the two stages of approval need to know: their direct manager, if there still is one. */
+export interface Owner extends Person { email: string; profile_picture: string | null; manager_id: bigint | null; manager: Person | null }
+/** A request that the direct manager answers first, then HR. It stays `pending` in between. */
+export interface TwoStage { user_id: bigint; status: string; manager_approved_at: Date | null }
+export const PENDING = 'pending';
+export const WAITS_FOR_MANAGER = 'بانتظار موافقة المدير المباشر';
+export const OWN_REQUEST = 'لا يمكنك اعتماد طلبك';
+/** Without a manager, or once the manager is deleted, a request goes straight to HR. */
+export const awaitsManager = (row: TwoStage, owner: Owner | null) => row.status === PENDING && !row.manager_approved_at && Boolean(owner?.manager);
+export const managerMayAct = (row: TwoStage, owner: Owner | null, user = currentUser()) => awaitsManager(row, owner) && row.user_id !== user.id && (owner!.manager_id === user.id || user.can('hr.requests.approve_as_manager'));
+/** The HR permission itself is checked apart. */
+export const hrMayAct = (row: TwoStage, owner: Owner | null) => row.status === PENDING && !awaitsManager(row, owner) && row.user_id !== currentUser().id;
+
 /** Stops the request and says why at the top of the form. */
 export const refuse = (message: string): never => { throw new ValidationError({ error: [message] }); };
+/** The reason given to `refuse`, or null for any other error. */
+export const refusalIn = (error: unknown): string | null => (error instanceof ValidationError ? (error.getResponse() as { errors: Record<string, string[]> }).errors.error?.[0] ?? null : null);
+/** A whole number between two others. Laravel measures what is not a number by its letters. */
+export const inRange = (min: number, max: number): Check => every(integer, (value, label) => {
+  const size = /^-?\d+$/.test(text(value)) ? Number(text(value)) : text(value).length;
+  return size >= min && size <= max ? null : `يجب أن تكون قيمة ${label} بين ${min} و ${max}.`;
+});
+/** Today or later. */
+export const fromToday = (today: Date, message = (label: string) => `يجب أن يكون ${label} بعد أو يساوي today.`): Check => (value, label) => ((parseDay(value) ?? 0) >= today ? null : message(label));
 
 /** What every HR request screen needs: the clock, people's names, and approving several requests at once. */
 @Injectable()
 export class HrService {
   private readonly log = new Logger('Hr');
 
-  constructor(private readonly prisma: TenantPrisma, private readonly web: WebService, @Inject(ENV) private readonly env: Env) {}
+  constructor(private readonly prisma: TenantPrisma, private readonly web: WebService, private readonly notifications: NotificationsService, @Inject(ENV) private readonly env: Env) {}
 
   now = () => wallClockNow(this.env.timezone);
   today = () => new Date(dayText(this.now()));
   /** The caller's own company. For tables that Laravel fills without a company, use it on the person instead. */
   company = () => { const { tenantId } = currentUser(); return tenantId === null ? {} : { tenant_id: tenantId }; };
 
-  transaction = <T>(work: (tx: Tx) => Promise<T>) => context().db.$transaction(work, { timeout: 20_000 });
+  transaction = <T>(work: (tx: Tx) => Promise<T>, timeout = 20_000) => context().db.$transaction(work, { timeout });
 
   /** The people behind these ids. Deleted ones only when asked for. */
   async people(ids: (bigint | null)[], deleted = false): Promise<(id: bigint | null) => Person | null> {
@@ -35,6 +58,39 @@ export class HrService {
     const found = new Map(rows.map((row) => [row.id, row]));
     return (id) => (id === null ? null : found.get(id) ?? null);
   }
+
+  /** The same people with their managers. */
+  async owners(ids: bigint[], deleted = false): Promise<(id: bigint) => Owner | null> {
+    const rows = await context().db.users.findMany({ where: { id: { in: [...new Set(ids)] }, ...this.company(), ...(deleted ? {} : { deleted_at: null }) }, select: { id: true, name: true, employee_code: true, email: true, profile_picture: true, manager_id: true } });
+    const manager = await this.people(rows.map((row) => row.manager_id));
+    const found = new Map(rows.map((row) => [row.id, { ...row, manager: manager(row.manager_id) }]));
+    return (id) => found.get(id) ?? null;
+  }
+  owner = async (id: bigint) => (await this.owners([id]))(id);
+
+  /** Whoever answers next hears about it: the direct manager on their turn, then everyone who may approve. */
+  async tellNext(row: TwoStage, permission: string, title: string, message: (name: string) => string, path: string, literal = false) {
+    const owner = await this.owner(row.user_id);
+    const notice = { type: 'warning' as const, title, message: message(owner?.name ?? ''), path, label: 'عرض', literal };
+    await (awaitsManager(row, owner) ? this.notifications.send([owner!.manager!.id], notice) : this.notifications.sendToHolders(permission, notice, row.user_id));
+  }
+
+  /** Does the work and shows its message. A refusal is shown as a notice, not on the form. */
+  async told(work: () => Promise<string>) {
+    let success: string;
+    try { success = await work(); } catch (error) {
+      const refusal = refusalIn(error);
+      if (refusal === null) throw error;
+      return this.web.back({ error: refusal });
+    }
+    return this.web.back({ success });
+  }
+
+  /** Roles that HR screens treat as managers of everyone. */
+  managesPeople = () => { const user = currentUser(); return user.isAdmin || user.hasRole('manager', 'branch_manager', 'staff', 'hr_manager'); };
+
+  /** Takes a row for this transaction, so that two answers to one request come one after the other. */
+  hold = (tx: Tx, table: string, id: bigint) => tx.$queryRaw`select id from ${Prisma.raw(table)} where id = ${id} for update`;
 
   /** People to choose from in a filter. */
   choices = (...statuses: string[]): Promise<Person[]> => this.prisma.db.users.findMany({ where: { status: { in: statuses } }, select: { id: true, name: true, employee_code: true }, orderBy: { id: 'asc' } });

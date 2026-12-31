@@ -7,7 +7,7 @@ import { context, currentUser, web } from './context';
 import { wallClockNow } from './dates';
 
 /** `literal` keeps the path as it is, without the address of the site. */
-interface Message { type: 'info' | 'activity' | 'warning' | 'success'; title: string; message: string; path: string | null; label: string | null; priority?: 'normal' | 'high'; icon?: string; literal?: boolean; meta?: Record<string, unknown> }
+export interface Message { type: 'info' | 'activity' | 'warning' | 'success'; title: string; message: string; path: string | null; label: string | null; priority?: 'normal' | 'high'; icon?: string; literal?: boolean; meta?: Record<string, unknown> }
 const PANEL_SIZES = [10, 15, 20, 25, 30, 50, 100];
 
 /**
@@ -37,16 +37,17 @@ export class NotificationsService {
     }
   }
 
-  /** Everyone in the company whose role gives the permission, and its super admins, except the person who acted unless `self`. */
-  async sendToHolders(permission: string, message: Message, self = false) {
-    const { id, tenantId } = currentUser();
+  /** Everyone in the company whose role gives the permission, and its super admins, leaving out one person: whoever acted, unless told otherwise. */
+  sendToHolders = async (permission: string, message: Message, except: bigint | null = currentUser().id) => this.send(await this.holders(permission, except), message);
+  async holders(permission: string, except: bigint | null = currentUser().id): Promise<bigint[]> {
+    const { tenantId } = currentUser();
     const rows = await context().db.$queryRaw<{ id: bigint }[]>`
-      select u.id from users u where u.deleted_at is null and (${self} or u.id <> ${id}) and (${tenantId}::bigint is null or u.tenant_id = ${tenantId}::bigint) and (lower(u.role) = 'superadmin' or exists (
+      select u.id from users u where u.deleted_at is null and u.id is distinct from ${except}::bigint and (${tenantId}::bigint is null or u.tenant_id = ${tenantId}::bigint) and (lower(u.role) = 'superadmin' or exists (
         select 1 from user_role ur join roles r on r.id = ur.role_id and r.deleted_at is null where ur.user_id = u.id and (r.slug = 'superadmin' or exists (
           select 1 from role_permission rp join permissions p on p.id = rp.permission_id and p.deleted_at is null where rp.role_id = r.id and p.slug = ${permission}))))`;
-    await this.send(rows.map((row) => row.id), message);
+    return rows.map((row) => row.id);
   }
 
   /** For people who review the audit log. */
-  important = (title: string, message: string, path: string, label: string, { self = false, literal = false } = {}) => this.sendToHolders('audit_logs.view', { type: 'warning', title, message, path, label, priority: 'high', icon: 'tabler-alert-triangle', literal }, self);
+  important = (title: string, message: string, path: string, label: string, { self = false, literal = false } = {}) => this.sendToHolders('audit_logs.view', { type: 'warning', title, message, path, label, priority: 'high', icon: 'tabler-alert-triangle', literal }, self ? null : currentUser().id);
 }

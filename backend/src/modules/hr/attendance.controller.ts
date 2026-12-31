@@ -18,12 +18,11 @@ import { mustBeAllowed, wholeId } from '../finance/paper-form';
 import { asked, askedId, flagged } from '../inventory/lookups';
 import { AttendanceService, Place } from './attendance.service';
 import { timeText } from './employees.service';
-import { HrService, Person, refuse, Tx } from './hr.service';
+import { HrService, PENDING, Person, refuse, Tx } from './hr.service';
 
 const FILTERS = ['user_id', 'department_id', 'date_from', 'date_to', 'status', 'is_late'] as const;
 const WORK_FROM = ['office', 'remote', 'hybrid', 'field', 'home'];
 const STATUSES = ['present', 'absent', 'late', 'on_leave', 'half_day', 'sick_leave', 'casual_leave'];
-const PENDING = 'pending';
 const isTaken = (error: unknown) => error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002';
 /** Not after today. */
 const untilToday = (today: Date) => (value: unknown, label: string) => ((parseDay(value) ?? 0) <= today ? null : `قيمة ${label} ليست تاريخًا صحيحًا.`);
@@ -147,7 +146,7 @@ export class AttendanceController {
     // Laravel keeps no company on these requests, so the person's own is asked.
     const where: Prisma.attendance_requestsWhereInput = {
       users_attendance_requests_user_idTousers: this.hr.company(), ...days(), ...(asked('status') ? { status: asked('status') } : {}),
-      AND: [chosen !== null && (user.isAdmin || user.hasRole('manager', 'branch_manager', 'staff', 'hr_manager')) ? { user_id: chosen } : {}, all ? {} : { user_id: user.id }],
+      AND: [chosen !== null && this.hr.managesPeople() ? { user_id: chosen } : {}, all ? {} : { user_id: user.id }],
     };
     const { attendance_requests: requests } = context().db;
     const [total, rows, employees] = await Promise.all([requests.count({ where }), requests.findMany({ where, orderBy: [{ created_at: 'desc' }, { id: 'desc' }], skip: (pageOf(req) - 1) * 20, take: 20 }), all ? this.hr.choices('active', 'on_leave') : []]);

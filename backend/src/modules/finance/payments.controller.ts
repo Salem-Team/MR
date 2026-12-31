@@ -168,7 +168,7 @@ export class PaymentsController {
       if (!first) throw error;
       return this.web.redirect(`${HOME}/${first.id}`, { info: 'تم تسجيل هذه الدفعة مسبقاً.' });
     }
-    await this.notifications.sendToHolders(VIEW, { type: 'success', title: 'تم تسجيل دفعة جديدة', message: `دفعة رقم ${row.payment_number} – المبلغ: ${money(Number(row.amount))} ${row.currency}`, path: `${HOME}/${row.id}`, label: 'عرض الدفعة' }, true);
+    await this.notifications.sendToHolders(VIEW, { type: 'success', title: 'تم تسجيل دفعة جديدة', message: `دفعة رقم ${row.payment_number} – المبلغ: ${money(Number(row.amount))} ${row.currency}`, path: `${HOME}/${row.id}`, label: 'عرض الدفعة' }, null);
     return this.web.redirect(`${HOME}/${row.id}`, { success: 'تم إنشاء الدفعة بنجاح' });
   }
 

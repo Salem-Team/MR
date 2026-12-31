@@ -43,6 +43,8 @@ VERIFIED here means: the same requests gave the same answers from Laravel and Ne
 | Finance papers that stay for now: writing a price quote for those who make 3D offers, turning a quote into a contract, saving the edit of a petty expense, receipts, importing a bank statement, the assistant's Excel and PDF, confirming visit fees and stage amounts from the queue | NOT STARTED | Laravel still does this |
 | Finance: Excel and PDF in and out, templates, an entry made from a paper (`journal-entries/from-transaction`), accounts and analyses made from the bill of quantities | NOT STARTED | Laravel still does this |
 | Attendance, corrections, live map, shifts, work sites | VERIFIED | `attendance.mjs`: 392 checks against Laravel, 0 differences |
+| Leaves, overtime, permissions, short leaves | VERIFIED | `leaves.mjs`: 0 differences in 544 checks against Laravel |
+| Salaries, salary adjustments, advances and their entries | VERIFIED | `salaries.mjs`: 0 differences in 728 checks against Laravel, entries, vouchers and bank balances included |
 | The rest of HR | IN PROGRESS | |
 | Work, Site, other modules | NOT STARTED | |
 | Jobs, schedule, real time, exports | NOT STARTED | |
@@ -108,6 +110,14 @@ VERIFIED here means: the same requests gave the same answers from Laravel and Ne
 - A government invoice numbered by hand does not start the numbers again. Laravel then gives out GOV-year-0001 a second time.
 - The description of a settlement entry takes 255 letters, the size of its column. Laravel allows 500 and then answers 500. Amounts too large for their column are refused the same way.
 - A payment on a settlement invoice that changed meanwhile is refused with a message, so two payments never take more than what is left.
+- Attendance, corrections, shifts given to people, permissions, short leaves and salary advances show one company's own. Laravel keeps no company on them and does not look at it.
+- A correction request for another person's attendance is refused. Laravel accepts it.
+- The edit address of a leave that may not be edited goes to the leave it stands for. Laravel answers 500.
+- An emptied amount on a salary counts as zero. Laravel says "فشل في إنشاء الراتب" with the database's own error in it.
+- Generating a month's salaries takes months 1 to 12 of the years 2020 to 2030, as the other salary forms do. Laravel also makes salaries for month 0.
+- Asking to work out a salary without a real employee, and a month in the address that is not a number, no longer give 500.
+- An advance shows its person and reviewers by name and code. Laravel sends the browser every column of each.
+- A voucher for a salary or an advance takes the company of whoever paid it, when the paper itself has none.
 - A supplier invoice with an empty tax is saved with none. Laravel answers 500.
 
 ## Laravel faults kept as they are

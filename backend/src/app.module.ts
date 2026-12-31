@@ -48,7 +48,16 @@ import { PayrollService } from './modules/hr/payroll.service';
 import { AttendanceController } from './modules/hr/attendance.controller';
 import { AttendanceService } from './modules/hr/attendance.service';
 import { HrService } from './modules/hr/hr.service';
+import { LeavesController } from './modules/hr/leaves.controller';
+import { LeavesService } from './modules/hr/leaves.service';
+import { OvertimeController } from './modules/hr/overtime.controller';
+import { PermissionRequestsController } from './modules/hr/permission-requests.controller';
+import { SalariesController } from './modules/hr/salaries.controller';
+import { SalaryAdjustmentsController } from './modules/hr/salary-adjustments.controller';
+import { SalaryAdvancesController } from './modules/hr/salary-advances.controller';
+import { SalaryBooksService } from './modules/hr/salary-books.service';
 import { ShiftsController } from './modules/hr/shifts.controller';
+import { ShortLeavesController } from './modules/hr/short-leaves.controller';
 import { WorkSites, WorkSitesController } from './modules/hr/work-sites.controller';
 import { StatementController } from './modules/hr/statement.controller';
 import { FinanceScope } from './modules/finance/finance-scope';
@@ -112,7 +121,7 @@ import { ShellService } from './web/shell';
 import { WebService } from './web/web.service';
 
 @Module({
-  controllers: [HealthController, SignInController, RolesController, PermissionsController, UserAccessController, BranchesController, BranchScreensController, DepartmentsController, EmployeesController, StatementController, AttendanceController, ShiftsController, WorkSitesController,
+  controllers: [HealthController, SignInController, RolesController, PermissionsController, UserAccessController, BranchesController, BranchScreensController, DepartmentsController, EmployeesController, StatementController, AttendanceController, ShiftsController, WorkSitesController, LeavesController, OvertimeController, PermissionRequestsController, ShortLeavesController, SalariesController, SalaryAdjustmentsController, SalaryAdvancesController,
     CrmOptionsController, CrmTeamsController, LeadStatusesController, CrmFormsController, DealsController, CrmDashboardController, WorkflowStagesController, ClientActionsController, ClientsController, ClientBoqController,
     InventoryReportsController, ItemsController, MovementsController, DamageController, WarehousesController, CountsController, ReturnsController, SupplyController,
     FinanceReportsController, AccountsController, EntriesController, PeriodsController, CostCentersController, BudgetsController, InvoicesController, PaymentsController, ExpensesController, BankAccountsController, TreasuryController, BankInstrumentsController, ChequesController, ClaimsController, LiabilitiesController, SuppliersController, VouchersController,
@@ -120,7 +129,7 @@ import { WebService } from './web/web.service';
   ],
   providers: [
     { provide: ENV, useFactory: loadEnv },
-    Databases, TenantPrisma, Tenancy, RateLimiter, Stores, UsersService, ActivityService, ShellService, SharedProps, WebService, SignInService, RolesService, BranchesService, NotificationsService, EmployeesService, EmployeeFormReader, PayrollService, HrService, AttendanceService, WorkSites,
+    Databases, TenantPrisma, Tenancy, RateLimiter, Stores, UsersService, ActivityService, ShellService, SharedProps, WebService, SignInService, RolesService, BranchesService, NotificationsService, EmployeesService, EmployeeFormReader, PayrollService, HrService, AttendanceService, LeavesService, SalaryBooksService, WorkSites,
     StagesService, ClientScope, ClientRecords, JourneyService, StageEditor, JourneyView, ClientLists, ClientFile, ClientFormReader, PortalAccounts, InspectionCard, ClientForms, DocumentRules, LeadStatusesService,
     ChartService, LedgerService, StockPostings, StockService, Lookups, FinanceScope, FinanceLists, YearClose, PaperPostings, PapersService, BankPapers, ClaimsService, SupplierPapers, VoucherService, ClientFilesService, PettyCashService,
     { provide: APP_GUARD, useClass: AuthGuard },

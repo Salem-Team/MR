@@ -126,11 +126,11 @@ const plainly = (message: string) => { const [from, to] = PLAIN.find(([pattern])
 
 export const inPlainWords = (errors: Record<string, string[]>) => Object.fromEntries(Object.entries(errors).map(([field, messages]) => [field, messages.map(plainly)]));
 
-type Rules = Record<string, Rule> | ((body: Record<string, unknown>) => Record<string, Rule>);
+type Rules = Record<string, Rule> | ((body: Record<string, unknown>) => Record<string, Rule> | Promise<Record<string, Rule>>);
 /** Reads the form, or stops with the wrong fields. */
 export async function validForm(rules: Rules, needed?: Record<string, string>, wording: (message: string) => string = String) {
   const body = formBody();
-  const errors = await wrongFields(body, typeof rules === 'function' ? rules(body) : rules, needed);
+  const errors = await wrongFields(body, typeof rules === 'function' ? await rules(body) : rules, needed);
   if (Object.keys(errors).length) throw new ValidationError(Object.fromEntries(Object.entries(errors).map(([field, messages]) => [field, messages.map(wording)])));
   return body;
 }
