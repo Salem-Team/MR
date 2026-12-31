@@ -25,6 +25,7 @@
     "test:parity:public": "node --test test/parity/public.mjs",
     "test:parity:desk": "node --test test/parity/desk.mjs",
     "test:parity:office": "node --test test/parity/office.mjs",
+    "test:parity:qr": "node --test test/parity/qr.mjs",
     "test:parity:assets": "node --test test/parity/assets.mjs",
     "test:parity:calendar": "node --test test/parity/calendar.mjs",
     "test:parity:custodies": "node --test test/parity/custodies.mjs",
@@ -43,14 +44,18 @@
     "class-transformer": "^0.5.1",
     "class-validator": "^0.15.1",
     "ioredis": "^5.11.1",
+    "qrcode": "^1.5.4",
     "reflect-metadata": "^0.2.2",
-    "rxjs": "^7.8.2"
+    "rxjs": "^7.8.2",
+    "sharp": "^0.35.6"
   },
   "devDependencies": {
     "@types/bcrypt": "^6.0.0",
     "@types/express": "^5.0.6",
     "@types/node": "^22.20.8",
+    "@types/qrcode": "^1.5.6",
     "eslint": "^9.39.5",
+    "jsqr": "^1.4.0",
     "prisma": "^6.19.3",
     "typescript": "^5.9.3",
     "typescript-eslint": "^8.79.0"

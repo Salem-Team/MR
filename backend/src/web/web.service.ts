@@ -192,8 +192,8 @@ export class WebService {
     return this.finish(status, 'application/json', JSON.stringify(formatDates(this.env.timezone, plainRows(this.env.timezone, body), web().inertia)));
   }
 
-  /** A file for search engines, the same for everyone. */
-  file = (type: string, body: string) => this.finish(200, type, body);
+  /** A file for search engines, or a page without the layout. */
+  file = (type: string, body: string, status = 200) => this.finish(status, type, body);
 
   private async finish(status: number, type: string | null, body: string, csp?: string): Promise<void> {
     const { req, res, session, account, origin, cookies, keepFor } = web();

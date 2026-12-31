@@ -74,6 +74,7 @@ VERIFIED here means: the same requests gave the same answers from Laravel and Ne
 | Fixed assets: list, page, adding, changing, handing out, taking back, moving, deleting, terms of depreciation, additions, posting a month | TESTED | `npm run test:parity:assets`. Excel import, export and template stay in Laravel |
 | System log, and the list of deleted records | TESTED | `npm run test:parity:assets`, parts `logs` and `trash`. Bringing a record back stays in Laravel |
 | Technical office: studies, overview, shortages, a client's materials, asking for a supply order, changing, cancelling and receiving it | TESTED | `npm run test:parity:office`. Its Excel files and finishing the study stay in Laravel |
+| QR codes: list, each code, statistics, adding, changing, deleting, cleaning, meetings, the page a phone lands on, and the picture itself | TESTED | `npm run test:parity:qr`. The PDF, the download and a code sent with a logo file stay in Laravel |
 
 ## Different from Laravel on purpose
 
@@ -208,6 +209,11 @@ Custodies:
 - An order cannot be received twice, nor two orders take one number, when asked at the same moment.
 - A supply order of a client the user may not see answers 404 in the technical office. Laravel fails with a server error.
 - The unit of a material takes 30 letters, as its column does. Laravel's form allows 50 and then fails.
+- QR codes belong to the company of whoever made them. Laravel shows, changes, deletes and cleans those of every company.
+- The picture of a QR code holds the same address and has the same size and colours, but not the same squares: Laravel's library adds a mark for the encoding of the letters. Both were read back with a decoder. On a picture of 100 pixels a logo can hide too much of either.
+- Changing a QR code without a size, colour or status keeps the one it has. Laravel fails with a server error when they are sent empty.
+- Cleaning removes every code without a picture at once. Laravel skips some when there are more than a hundred.
+- A missing code opens the not-found screen of the system. Laravel shows a plain page for the scan address.
 
 ## Laravel faults kept as they are
 
@@ -254,6 +260,7 @@ Tickets and indicators:
 - The line of measurements in an indicator's report runs from the newest to the oldest day (`KPI::measurements` already sorts, and the second order never counts).
 - Saving an indicator's periods makes them anew, so what was measured in the old ones stays without a period.
 - Calendar: the message says that guests were notified, and no notice is sent: Laravel's own code for it looks for a class that does not exist.
+- The table `qr_codes` refuses the type `location`, though the form offers it, so saving one fails in Laravel with a server error. NestJS answers that the type is not valid. The cure is a change to the table's check, which was not made.
 
 ## Known limits
 
@@ -293,6 +300,7 @@ Tickets and indicators:
 - Calendar: other open screens are not refreshed by a change made through NestJS, until real-time messages move.
 - Calendar: a day is read as `2026-12-31` or a time of it. PHP also understands words such as `tomorrow`.
 - When several assets are posted for a month at once, the numbers of their entries follow the order of the assets, which in Laravel follows the order the table keeps. The amounts are the same.
+- `qrcode` and `sharp` were added for pictures, `jsqr` for the tests. `sharp` brings a ready-made binary for the server's system: install packages on the server, not by copying `node_modules`.
 
 ## Checks after each step
 
@@ -395,4 +403,10 @@ The technical office needs `seed-office.sql` after `seed-work.sql`; the part `be
 
 ```sh
 npm run test:parity:office
+```
+
+QR codes need `seed-qr.sql` after `seed-work.sql`; the part `better` runs alone:
+
+```sh
+npm run test:parity:qr
 ```

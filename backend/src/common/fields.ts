@@ -22,6 +22,8 @@ export const called = (label: string, { presence, checks }: Rule): Rule => ({ pr
 
 /** Laravel names every check that fails, where `wrongFields` stops at the first. */
 export const every = (...checks: Check[]): Check => async (value, label) => { const found = (await Promise.all(checks.map(async (check) => check(value, label)))).flatMap((message) => message ?? []); return found.length ? found : null; };
+/** The second check only when the first passes. */
+export const both = (one: Check, other: Check): Check => async (value, label) => (await one(value, label)) ?? other(value, label);
 
 export const text = (value: unknown) => (typeof value === 'string' || typeof value === 'number' ? String(value) : '');
 const number = (value: unknown) => (/^[+-]?(\d+(\.\d*)?|\.\d+)$/.test(text(value)) ? Number(text(value)) : null);

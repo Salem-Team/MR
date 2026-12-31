@@ -157,6 +157,7 @@ const SCREENS: [methods: string[], path: RegExp][] = [
   [['GET', 'POST'], /^\/assets$/], [['GET'], /^\/(inventory\/)?assets\/(create|\d{1,18}(\/edit)?)$/], [['POST'], /^\/assets\/(generate-(tag|serial)|depreciate|\d{1,18}\/(assign|unassign|transfer|additions))$/], [['PUT', 'DELETE'], /^\/assets\/\d{1,18}$/], [['PUT'], /^\/assets\/\d{1,18}\/depreciation$/],
   [['GET'], /^\/(system-log|audit-logs|system\/trash)$/],
   [['GET', 'POST'], /^\/calendar$/], [['GET'], /^\/calendar\/events$/], [['POST'], /^\/calendar\/track$/], [['PUT', 'PATCH', 'DELETE'], /^\/calendar\/\d{1,18}$/],
+  [['GET', 'POST'], /^\/qr$/], [['GET'], /^\/qr\/(create|statistics|\d{1,18}\/(edit|scan))$/], [['GET', 'PUT', 'DELETE'], /^\/qr\/\d{1,18}$/], [['POST'], /^\/qr\/(cleanup|\d{1,18}\/(toggle-status|meeting))$/],
   [['GET', 'POST'], /^\/custodies$/], [['GET'], /^\/custodies\/(mine|create|\d{1,18}\/edit|reports\/employee-file(\/\d{1,18})?)$/], [['GET', 'PUT', 'DELETE'], /^\/custodies\/\d{1,18}$/],
   [['POST'], /^\/custodies\/\d{1,18}\/((approve|reject)-(accountant|admin)|close|settle|renew)$/], [['PUT'], /^\/custodies\/\d{1,18}\/expenses\/\d{1,18}$/], [['POST'], /^\/custodies\/\d{1,18}\/expenses\/\d{1,18}\/(approve|reject|void)$/],
 ];

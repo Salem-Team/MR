@@ -70,7 +70,7 @@ export function differences(actual, expected, path = '') {
   if (actual && expected && typeof actual === 'object' && typeof expected === 'object') {
     return [...new Set([...Object.keys(actual), ...Object.keys(expected)])].flatMap((key) => differences(actual[key], expected[key], `${path}.${key}`));
   }
-  return actual === expected ? [] : [`${path}: ${JSON.stringify(actual)?.slice(0, 160)} <> ${JSON.stringify(expected)?.slice(0, 160)}`];
+  return actual === expected ? [] : [`${path}: ${JSON.stringify(actual)?.slice(0, Number(process.env.WIDE ?? 160))} <> ${JSON.stringify(expected)?.slice(0, Number(process.env.WIDE ?? 160))}`];
 }
 export async function same([laravel, nest], method, path, { allow = (found) => found, tidy = () => {}, headers, ...rest } = {}) {
   const request = [method, path];

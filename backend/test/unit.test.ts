@@ -10,6 +10,7 @@ import { formatDates, iso8601, plainRows, systemDateTime, wallClockNow } from '.
 import { pageWindow } from '../src/common/paginate';
 import { depreciation } from '../src/modules/assets/assets.controller';
 import { assertWhole } from '../src/modules/inventory/supply-orders.service';
+import { contentOf } from '../src/modules/qr/content';
 import { Env, loadEnv } from '../src/config/env';
 import { isMigrated, isScreen } from '../src/legacy/gateway';
 import { safeLink } from '../src/web/shared-props';
@@ -248,6 +249,16 @@ test('the technical office is ours, its Excel files and finishing a study are no
 test('the stock takes whole units only', () => {
   assert.throws(() => assertWhole('رخام', 1.5, 'status'));
   assert.doesNotThrow(() => assertWhole('رخام', 10.5 - 0.5, 'status'));
+});
+test('a scanned code says what its type means', () => {
+  assert.equal(contentOf('location', '{"latitude":"30.05","longitude":31.2}'), 'https://www.google.com/maps?q=30.05,31.2');
+  assert.equal(contentOf('sms', '{"phone":"010 1","message":"a b&c~"}'), 'sms:0101?body=a+b%26c%7E');
+  assert.equal(contentOf('url', 'example.com/a'), 'https://example.com/a');
+  for (const [type, content] of [['url', 'not an address'], ['url', 'x.com/\r\nSet-Cookie: a'], ['phone', 'abc'], ['wifi', '{}'], ['wifi', 'x'], ['email', '{"email":"x"}'], ['location', '{"latitude":95,"longitude":0}']] as const) assert.throws(() => contentOf(type, content), `${type} ${content}`);
+});
+test('the QR codes are ours, their PDF and download are not', () => {
+  for (const [method, path] of [['GET', '/qr'], ['POST', '/qr/5/meeting'], ['GET', '/qr/5/scan'], ['POST', '/qr/cleanup']] as const) assert.ok(isScreen(method, path), `${method} ${path}`);
+  for (const path of ['/qr/export', '/qr/5/download']) assert.ok(!isScreen('GET', path), path);
 });
 test('custodies are ours, adding and deleting an expense are not', () => {
   for (const [method, path] of [['GET', '/custodies'], ['GET', '/custodies/mine'], ['GET', '/custodies/reports/employee-file/5'], ['PUT', '/custodies/5'], ['POST', '/custodies/5/approve-admin'], ['POST', '/custodies/5/settle'], ['PUT', '/custodies/5/expenses/6'], ['POST', '/custodies/5/expenses/6/void']] as const) assert.ok(isScreen(method, path), `${method} ${path}`);
