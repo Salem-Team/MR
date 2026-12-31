@@ -247,8 +247,10 @@ export class WebService {
     }
     if (error instanceof Refused) {
       if (expectsJson) return this.json({ message: error.message }, 403);
-      if (inertia && req.method !== 'GET') return this.back({ error: error.message || 'ليس لديك صلاحية تنفيذ هذا الإجراء.' }, 303);
-      return screen({ type: 'permission_denied', ...(error.message && { message: error.message }) }, 403, error.early);
+      // Only a reason in the visitor's language is shown.
+      const reason = /\p{Script=Arabic}/u.test(error.message) ? error.message : '';
+      if (inertia && req.method !== 'GET') return this.back({ error: reason || 'ليس لديك صلاحية تنفيذ هذا الإجراء.' }, 303);
+      return screen({ type: 'permission_denied', ...(reason && { message: reason }) }, 403, error.early);
     }
     if (error instanceof Denied) {
       if (inertia) return screen({ type: 'permission_denied' }, 403);

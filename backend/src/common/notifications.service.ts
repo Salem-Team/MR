@@ -22,7 +22,7 @@ export class NotificationsService {
 
   async send(userIds: bigint[], { type, title, message, path, label, priority = 'normal', icon, literal = false, kind = 'SystemNotification', meta }: Message) {
     if (!userIds.length) return;
-    const { origin, cache } = web();
+    const { origin } = web();
     // A company's own address is trusted there; on the main install only the configured one is.
     const host = context().company ? new URL(origin).hostname : this.env.web!.appHost;
     const now = wallClockNow(this.env.timezone);
@@ -31,11 +31,14 @@ export class NotificationsService {
       await context().db.notifications.createMany({ data: userIds.map((id) => ({
         id: randomUUID(), type: `App\\Notifications\\${kind}`, notifiable_type: 'App\\Models\\User', notifiable_id: id, data, created_at: now, updated_at: now,
       })) });
-      await cache.forget(...userIds.flatMap((id) => [`notifications_payload_${id}`, ...PANEL_SIZES.map((size) => `notifications_panel_json_${id}_${size}`)]));
+      await this.changed(...userIds);
     } catch (error) {
       this.log.error(error instanceof Error ? error.stack : String(error));
     }
   }
+
+  /** Laravel keeps each person's list for some seconds. */
+  changed = (...userIds: bigint[]) => web().cache.forget(...userIds.flatMap((id) => [`notifications_payload_${id}`, ...PANEL_SIZES.map((size) => `notifications_panel_json_${id}_${size}`)]));
 
   /** Everyone in the company whose role gives the permission, and its super admins, leaving out one person: whoever acted, unless told otherwise. */
   sendToHolders = async (permission: string, message: Message, except: bigint | null = currentUser().id) => this.send(await this.holders(permission, except), message);

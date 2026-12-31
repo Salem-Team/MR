@@ -149,6 +149,9 @@ const SCREENS: [methods: string[], path: RegExp][] = [
   // What visitors read, and the two forms they send.
   [['GET'], /^\/((services|locations|resources)|sitemap\.xml|robots\.txt)?$/], [['GET'], /^\/services\/[a-z0-9][a-z0-9-]{0,118}$/], [['GET'], /^\/locations\/[a-z0-9][a-z0-9-]{0,80}(\/[a-z0-9][a-z0-9-]{0,118})?$/],
   [['GET'], /^\/resources\/[a-z0-9][a-z0-9-]{0,158}$/], [['POST'], /^\/(landing\/contact|resources\/[a-z0-9][a-z0-9-]{0,158}\/register)$/],
+  [['GET'], /^\/notifications(\/history)?$/], [['POST'], /^\/notifications\/(read-all|[\w-]{1,64}\/read)$/], [['DELETE'], /^\/notifications\/[\w-]{1,64}$/],
+  [['GET', 'POST'], /^\/(tickets|kpis)$/], [['GET'], /^\/(tickets|kpis)\/(create|\d{1,18}\/edit)$/], [['GET', 'PUT', 'DELETE'], /^\/(tickets|kpis)\/\d{1,18}$/], [['PATCH'], /^\/tickets\/\d{1,18}\/(status|assign)$/], [['POST'], /^\/tickets\/\d{1,18}\/reply$/],
+  [['GET'], /^\/kpis\/\d{1,18}\/report$/], [['POST'], /^\/kpis\/\d{1,18}\/(calculate|measurements|tasks)$/], [['DELETE'], /^\/kpis\/\d{1,18}\/(measurements|tasks)\/\d{1,18}$/], [['PUT'], /^\/kpis\/\d{1,18}\/tasks\/\d{1,18}$/],
 ];
 
 /** Whoever makes 3D offers writes quotes on a screen of their own, with pictures, which stays in Laravel. */

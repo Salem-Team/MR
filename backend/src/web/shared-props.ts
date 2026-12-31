@@ -1,5 +1,5 @@
 import { Inject, Injectable } from '@nestjs/common';
-import { Prisma } from '@prisma/client';
+import { notifications as StoredNotice, Prisma } from '@prisma/client';
 import type { Account } from '../auth/users.service';
 import { UsersService } from '../auth/users.service';
 import { context, web } from '../common/context';
@@ -114,28 +114,27 @@ export class SharedProps {
       db.notifications.findMany({ where: mine, orderBy: { created_at: 'desc' }, take: 15 }),
       db.notifications.count({ where: { ...mine, read_at: null } }),
     ]);
-    const now = wallClockNow(this.env.timezone);
-    return {
-      notifications: rows.map((row) => {
-        const data = (row.data !== null && typeof row.data === 'object' && !Array.isArray(row.data) ? row.data : {}) as Record<string, unknown>;
-        const icon = typeof data.icon === 'string' ? data.icon.trim() : '';
-        return {
-          id: row.id,
-          type: oneOf(data.type, ['success', 'info', 'warning', 'error', 'activity', 'system', 'security'], 'activity'),
-          title: plain(data.title, 500), message: plain(data.message, 2000),
-          action_url: safeLink(data.action_url, this.env.web!.appHost), action_label: plain(data.action_label, 160),
-          meta: data.meta !== null && typeof data.meta === 'object' ? data.meta : [],
-          priority: oneOf(data.priority, ['low', 'normal', 'high', 'critical'], 'normal'),
-          icon: /^[\w\-:.]{1,120}$/.test(icon) ? icon : null,
-          read: row.read_at !== null,
-          read_at: row.read_at && systemDateTime(row.read_at),
-          created_at: row.created_at && systemDateTime(row.created_at),
-          time_ago: row.created_at ? timeAgo(row.created_at, now) : '',
-        };
-      }),
-      unread_count: unread,
-    };
+    return { notifications: rows.map(this.notice), unread_count: unread };
   }
+
+  /** A stored notification as the bell and the list show it. */
+  readonly notice = (row: Pick<StoredNotice, 'id' | 'data' | 'read_at' | 'created_at'>) => {
+    const data = (row.data !== null && typeof row.data === 'object' && !Array.isArray(row.data) ? row.data : {}) as Record<string, unknown>;
+    const icon = typeof data.icon === 'string' ? data.icon.trim() : '';
+    return {
+      id: row.id,
+      type: oneOf(data.type, ['success', 'info', 'warning', 'error', 'activity', 'system', 'security'], 'activity'),
+      title: plain(data.title, 500), message: plain(data.message, 2000),
+      action_url: safeLink(data.action_url, this.env.web!.appHost), action_label: plain(data.action_label, 160),
+      meta: data.meta !== null && typeof data.meta === 'object' ? data.meta : [],
+      priority: oneOf(data.priority, ['low', 'normal', 'high', 'critical'], 'normal'),
+      icon: /^[\w\-:.]{1,120}$/.test(icon) ? icon : null,
+      read: row.read_at !== null,
+      read_at: row.read_at && systemDateTime(row.read_at),
+      created_at: row.created_at && systemDateTime(row.created_at),
+      time_ago: row.created_at ? timeAgo(row.created_at, wallClockNow(this.env.timezone)) : '',
+    };
+  };
 
   private async attendance(account: Account | null) {
     if (!account || !(account.user.can('hr.attendance.checkin') || account.user.can('hr.attendance.create'))) return null;

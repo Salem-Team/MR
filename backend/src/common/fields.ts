@@ -107,7 +107,7 @@ export async function wrongFields(body: Record<string, unknown>, rules: Record<s
   for (const [field, { presence, checks }] of Object.entries(rules)) {
     const value = valueAt(body, field);
     // An entry of a list is named by its place in it.
-    const label = field.includes('.') ? entryLabel(field) : labelOf(field);
+    const label = /\.\d+(\.|$)/.test(field) ? entryLabel(field) : labelOf(field);
     const empty = value === undefined || value === null || (Array.isArray(value) && !value.length);
     if (empty && (presence === 'required' || (presence === 'filled' && value !== undefined))) errors[field] = [needed[field] ?? needed[field.replace(/\.\d+/g, '.*')] ?? `${label} مطلوب.`];
     if (presence === 'present' && value === undefined) errors[field] = [`يرجى إرسال ${label}.`];

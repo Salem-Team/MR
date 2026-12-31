@@ -60,6 +60,10 @@ VERIFIED here means: the same requests gave the same answers from Laravel and Ne
 | Website, what visitors open: home page, services, branches, a service in a branch, articles with their filters, `sitemap.xml`, `robots.txt` | VERIFIED | `test/parity/public.mjs`: 0 unexplained differences in 248 checks, as a visitor and signed in, on a full and on an empty website, page layout included. The differences below are meant and named in the test |
 | Website, what visitors send: the contact form and asking from an article, with the client each becomes, its journey, log and notices | VERIFIED | Same test, then every row both systems wrote. The contact form was also sent from the browser |
 | Website: saving and deleting an article or a partner (each comes with a picture) | NOT STARTED | Laravel still does this |
+| Notifications: the bell, the list with its filters, reading one or all, deleting | VERIFIED | `test/parity/desk.mjs`: 0 differences in 335 checks, 8 kinds of user, then every row both systems wrote |
+| Support tickets: the list, a ticket, opening, editing, answering, status, who follows it, deleting | VERIFIED | Same test |
+| Indicators (KPIs): the list with a chosen time, an indicator, its report, periods, measurements, tasks and calculating, all ten kinds of rule | VERIFIED | Same test |
+| Tickets: the export, and everything people of the client portal do | NOT STARTED | Laravel still does this |
 | Other modules | NOT STARTED | |
 | Jobs, schedule, real time, exports | NOT STARTED | |
 | Swagger and `API_DOCUMENTATION.md` | NOT STARTED | `API_INVENTORY.md` lists the current routes |
@@ -174,6 +178,14 @@ VERIFIED here means: the same requests gave the same answers from Laravel and Ne
 - The two forms name the first rule a field breaks. Laravel names them all. After too many forms the wait is always given as a full minute.
 - Someone whose account was closed is signed out on `sitemap.xml` and `robots.txt` too, not only on the pages.
 
+Tickets, indicators and notifications:
+
+- The number of a ticket is one series for the whole database, as its column is unique there. Laravel counts per company, so two companies in one database cannot both open a ticket on one day: the second gets an error.
+- A ticket can be given only to someone of the same company. Laravel accepts anyone and offers the people of all companies.
+- A period of an unknown kind is refused in words. Laravel lets PostgreSQL refuse it with an error page. The same for calculating with the period of another indicator, which Laravel accepts.
+- The figures of the indicators' list are counted at every look, where Laravel keeps them for a minute.
+- Whoever lacks the permission gets "not allowed" for a ticket or an indicator of another company too, where Laravel says "not found".
+
 ## Laravel faults kept as they are
 
 Salaries are still made in Laravel, so the preview must show the same amount. Fix these there first, then here.
@@ -214,6 +226,11 @@ Website:
 - Every look at an article moves its "last changed" time, which the site map and the search engines then read.
 - The page of a service in a branch shows the tags of the service's description as text.
 
+Tickets and indicators:
+
+- The line of measurements in an indicator's report runs from the newest to the oldest day (`KPI::measurements` already sorts, and the second order never counts).
+- Saving an indicator's periods makes them anew, so what was measured in the old ones stays without a period.
+
 ## Known limits
 
 - Whoever may change a client's data but not the portal password gets "not allowed" for sending a password after the other changes are saved, as in Laravel.
@@ -242,6 +259,7 @@ Website:
 - The comparison of timesheets and roadmaps ran on 31 December 2026 with trial rows only. An open calendar shows a changed roadmap when it is refreshed.
 - The comparison of the website's screens ran on 31 December 2026 with trial rows only. A change of the contact details made here shows on the moved screens at once; one made by another NestJS process shows within 30 seconds.
 - The comparison of the visitors' pages ran on 31 December 2026 with trial rows only, and not under load. What search engines make of the pages was not checked.
+- The comparison of tickets, indicators and notifications ran on 31 December 2026 with trial rows only.
 - The limit of ten forms a minute is counted apart from Laravel's, and per process. Every form a visitor sends reads the numbers of all clients, as in Laravel.
 - The pages need the `SEO_*` settings of Laravel in `backend/.env` too, where Laravel has any.
 - The comparison of contracts ran on 31 December 2026 with trial rows only. The hooks of a saved contract run here for what is done here; saving the form still runs Laravel's.
@@ -312,6 +330,12 @@ The website needs `seed-site.sql` after `seed-work.sql`:
 
 ```bash
 cd backend && ... npm run test:parity:site
+```
+
+Tickets, indicators and notifications need `seed-desk.sql` after `seed-work.sql`; the part `better` runs alone:
+
+```bash
+cd backend && ... npm run test:parity:desk
 ```
 
 What visitors open and send needs `seed-public.sql` after `seed-site.sql`. The part `better` runs alone (`ONLY=better`), and so does `empty`, which empties the website:

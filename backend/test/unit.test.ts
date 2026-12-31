@@ -221,3 +221,8 @@ test('visitors reach the public pages, and only those', () => {
   for (const path of ['/services/Bad', '/services/a/b', '/resources/-a', '/ping', '/landing']) assert.equal(isScreen('GET', path), false, path);
   assert.equal(isScreen('POST', '/'), false);
 });
+
+test('tickets, indicators and notifications are ours, the export of tickets is not', () => {
+  for (const [method, path] of [['GET', '/notifications'], ['GET', '/notifications/history'], ['POST', '/notifications/read-all'], ['DELETE', '/notifications/ab-1'], ['GET', '/tickets/5/edit'], ['PATCH', '/tickets/5/assign'], ['POST', '/tickets/5/reply'], ['GET', '/kpis/5/report'], ['DELETE', '/kpis/5/measurements/6'], ['PUT', '/kpis/5/tasks/6']] as const) assert.ok(isScreen(method, path), `${method} ${path}`);
+  for (const [method, path] of [['GET', '/tickets/export'], ['PATCH', '/tickets/5'], ['POST', '/kpis/5'], ['GET', '/notifications/5']] as const) assert.ok(!isScreen(method, path), `${method} ${path}`);
+});
