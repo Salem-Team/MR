@@ -926,13 +926,6 @@ declare module 'vue-router/auto-routes' {
       Record<never, never>,
       | never
     >,
-    'finance-settings': RouteRecordInfo<
-      'finance-settings',
-      '/Finance/Settings',
-      Record<never, never>,
-      Record<never, never>,
-      | never
-    >,
     'finance-supplier-payments-create': RouteRecordInfo<
       'finance-supplier-payments-create',
       '/Finance/SupplierPayments/Create',
@@ -4092,12 +4085,6 @@ declare module 'vue-router/auto-routes' {
     'resources/js/Pages/Finance/Reports/TrialBalance.vue': {
       routes:
         | 'finance-reports-trial-balance'
-      views:
-        | never
-    }
-    'resources/js/Pages/Finance/Settings.vue': {
-      routes:
-        | 'finance-settings'
       views:
         | never
     }
