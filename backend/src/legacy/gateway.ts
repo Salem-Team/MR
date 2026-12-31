@@ -90,6 +90,8 @@ const SCREENS: [methods: string[], path: RegExp][] = [
   [['GET', 'PUT', 'DELETE'], /^\/crm\/deals\/\d{1,18}$/],
   // Sheets in and out, receiving an order and the assets stay in Laravel. So does an item form with its picture, as every form sent as files.
   [['GET'], /^\/inventory(\/(reports|shortages|supply))?$/],
+  // Its Excel files and finishing the stage are Laravel's.
+  [['GET'], /^\/technical-office(\/(overview|shortages|\d{1,18}))?$/], [['POST'], /^\/technical-office(\/shortages|\/\d{1,18}\/(materials|supply-order))?$/], [['PATCH'], /^\/technical-office\/\d{1,18}\/materials\/\d{1,18}$/], [['PATCH', 'PUT'], /^\/technical-office\/supply-orders\/\d{1,18}$/],
   [['GET', 'POST'], /^\/inventory\/(items|counts|returns|warehouses|warehouses\/(movements|transfers|damage))$/],
   [['GET'], /^\/inventory\/(items|warehouses|warehouses\/(movements|transfers|damage))\/create$/],
   [['GET', 'PUT', 'DELETE'], /^\/inventory\/(items|warehouses)\/\d{1,18}$/],
@@ -128,7 +130,7 @@ const SCREENS: [methods: string[], path: RegExp][] = [
   [['GET'], /^\/finance\/((credit-notes|price-quotes|petty-cash|government-invoices|estimates|proposals)\/(create|\d{1,18}(\/edit)?)|reconciliations\/(create|\d{1,18}|bank\/\d{1,18}\/statement)|estimates|proposals|workflow-queue|ai-cfo|ai-cfo\/alerts)$/],
   [['PUT', 'PATCH', 'DELETE'], /^\/finance\/(credit-notes|price-quotes|government-invoices|client-files)\/\d{1,18}$/],
   [['DELETE'], /^\/finance\/((petty-cash|estimates|proposals)\/\d{1,18}|reconciliations\/\d{1,18}\/lines\/\d{1,18}|client-files\/\d{1,18}\/invoices\/\d{1,18}(\/payments\/\d{1,18})?)$/],
-  [['PUT'], /^\/finance\/(price-quote-sections|client-files\/\d{1,18}\/invoices\/\d{1,18})$/], [['PATCH'], /^\/finance\/supply-orders\/\d{1,18}\/order$/],
+  [['PUT'], /^\/finance\/(price-quote-sections|client-files\/\d{1,18}\/invoices\/\d{1,18})$/], [['PATCH'], /^\/finance\/supply-orders\/\d{1,18}\/(order|receive)$/],
   [['POST'], /^\/finance\/(credit-notes\/\d{1,18}\/(apply|notify-client)|price-quotes\/\d{1,18}\/accept|petty-cash\/\d{1,18}\/(approve|reject|reimburse)|reconciliations\/\d{1,18}\/(reconcile|lines|auto-match|lines\/\d{1,18}\/(match|unmatch))|ai-cfo\/clear-cache)$/],
   [['GET'], /^\/finance\/client-files\/(create|\d{1,18}(\/edit)?|\d{1,18}\/invoices(\/create)?)$/], [['POST'], /^\/finance\/client-files\/\d{1,18}\/(entries|renewal|honorarium|invoices|invoices\/\d{1,18}\/payments)$/],
   // The form of a project carries files: saving it stays in Laravel, as do its files, its chat, export and import.

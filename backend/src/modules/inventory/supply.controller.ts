@@ -5,7 +5,6 @@ import { RequireAnyPermission, RequirePermission } from '../../auth/auth.guard';
 import { context, currentUser, web } from '../../common/context';
 import { NOT_FOUND_MESSAGE, ValidationError } from '../../common/errors';
 import { integer, nullable, string, validForm } from '../../common/fields';
-import { float } from '../../common/numbers';
 import { filtersOf, paginate, perPageOf } from '../../common/paginate';
 import { Screen } from '../../web/screen';
 import { NotFound } from '../../web/web-errors';
@@ -14,27 +13,24 @@ import { idOf } from '../clients/checks';
 import { all, any, at, ClientScope } from '../clients/client-scope';
 import { ClientRecords } from '../clients/records.service';
 import { SupplierPapers } from '../finance/supplier-papers.service';
+import { orderedQuantity, SupplyOrders } from './supply-orders.service';
 import { supplierForm } from './supplier-form';
-import { asked, contains, DAY, day, DELAYED_AFTER_DAYS, Lookups, OPEN_ORDERS } from './lookups';
+import { asked, contains, day, Lookups, OPEN_ORDERS } from './lookups';
 import { StockService, SUPPLY_ORDER } from './stock.service';
 
 const { sql } = Prisma;
 const wrong = (field: string, message: string) => new ValidationError({ [field]: [message] });
 const OPEN = sql`status in ('requested', 'ordered')`;
 const SUPPLIER_PAPERS = ['supplier_invoices', 'supplier_payments', 'progress_claims', 'expenses', 'cheques', 'bank_instruments', 'journal_entry_lines'] as const;
-/** What an order asks for. Orders older than that column take what is missing now. */
-export const orderedQuantity = (m: { quantity: Prisma.Decimal; available_qty: Prisma.Decimal; ordered_qty: Prisma.Decimal | null }) => Number(m.ordered_qty ?? (Number(m.quantity) - Number(m.available_qty) || m.quantity));
 
-/** Supply orders, suppliers and what was paid to them. Receiving an order, import and export stay in Laravel. */
+/** Supply orders, suppliers and what was paid to them. Import and export stay in Laravel. */
 @Controller('inventory')
 @Screen('signed-in')
 export class SupplyController {
   constructor(
-    private readonly web: WebService, private readonly stock: StockService, private readonly records: ClientRecords, private readonly papers: SupplierPapers, private readonly lookups: Lookups, private readonly scope: ClientScope,
+    private readonly web: WebService, private readonly stock: StockService, private readonly records: ClientRecords, private readonly papers: SupplierPapers, private readonly lookups: Lookups, private readonly scope: ClientScope, private readonly supply: SupplyOrders,
   ) {}
 
-  private delayedBefore = () => new Date(this.stock.now().getTime() - DELAYED_AFTER_DAYS * DAY);
-  private isDelayed = (row: supply_orders, before = this.delayedBefore()) => OPEN_ORDERS.includes(row.status) && row.requested_at < before;
 
   @Get('supply') @RequireAnyPermission('warehouses.supply_orders.view', 'warehouses.suppliers.view')
   index(@Res() _res: Response) {
@@ -51,7 +47,7 @@ export class SupplyController {
 
   private async orders() {
     const { req } = web();
-    const before = this.delayedBefore();
+    const before = this.supply.delayedBefore();
     const where = [this.lookups.own('supply_orders')];
     const status = asked('status');
     if (status === 'delayed') where.push(sql`${OPEN} and requested_at < ${at(before)}`);
@@ -64,17 +60,16 @@ export class SupplyController {
     }
     const perPage = perPageOf(req);
     const { rows, total } = await this.lookups.page<supply_orders>('supply_orders', all(...where), sql`id desc`, perPage, 'orders_page');
-    const materials = await this.materials(rows);
+    const materials = await this.supply.materials(rows);
     const [client, supplier] = await Promise.all([this.lookups.named('clients', rows.map((row) => row.client_id)), this.lookups.named('suppliers', rows.map((row) => row.supplier_id))]);
     return paginate(req, rows.map((row) => {
       const own = materials.filter((m) => m.supply_order_id === row.id);
       return {
         id: row.id, number: row.number, status: row.status, notes: row.notes, client: client(row.client_id)?.name ?? null, client_id: row.client_id, project_id: row.project_id, supplier_id: row.supplier_id, supplier: supplier(row.supplier_id)?.name ?? null,
-        materials_count: own.length, requested_at: day(row.requested_at), is_delayed: this.isDelayed(row, before), materials: own.map((m) => ({ id: m.id, name: m.name, quantity: orderedQuantity(m), unit: m.unit, availability: m.availability })),
+        materials_count: own.length, requested_at: day(row.requested_at), is_delayed: this.supply.isDelayed(row, before), materials: own.map((m) => ({ id: m.id, name: m.name, quantity: orderedQuantity(m), unit: m.unit, availability: m.availability })),
       };
     }), total, perPage, 'orders_page');
   }
-  private materials = (rows: { id: bigint }[]) => context().db.client_materials.findMany({ where: { ...this.stock.own(), supply_order_id: { in: rows.map((row) => row.id) } }, orderBy: { id: 'asc' } });
 
   private async suppliers() {
     const { req } = web();
@@ -88,7 +83,7 @@ export class SupplyController {
   }
 
   private async stats() {
-    const before = at(this.delayedBefore());
+    const before = at(this.supply.delayedBefore());
     const [row] = await context().db.$queryRaw<Record<'received' | 'in_progress' | 'delayed', bigint>[]>`select count(*) filter (where status = 'received') as received, count(*) filter (where ${OPEN} and requested_at >= ${before}) as in_progress,
       count(*) filter (where ${OPEN} and requested_at < ${before}) as delayed from supply_orders where ${this.lookups.own('supply_orders')}`;
     const { received, in_progress, delayed } = row!;
@@ -118,19 +113,7 @@ export class SupplyController {
   @Post('supply/orders/:id/cancel') @RequirePermission('warehouses.supply_orders.edit')
   async cancel(@Res() _res: Response, @Param('id') id: string) {
     const order = await this.order(id);
-    await this.records.transaction(async (work) => {
-      const { tx } = work;
-      const now = this.stock.now();
-      const { count } = await tx.supply_orders.updateMany({ where: { id: order.id, status: 'requested' }, data: { status: 'cancelled', updated_at: now } });
-      if (!count) throw wrong('status', 'لا يمكن إلغاء الأمر إلا وهو في حالة مطلوب');
-      const where = { ...this.stock.own(), supply_order_id: order.id };
-      for (const material of await tx.client_materials.findMany({ where: { ...where, reserved_qty: { gt: 0 } }, orderBy: { id: 'asc' } })) {
-        await this.stock.releaseMaterial(tx, material);
-        await this.stock.hold(tx, material, 0);
-      }
-      await tx.client_materials.updateMany({ where, data: { supply_order_id: null, updated_at: now } });
-      await this.records.log(work, order.client_id, { action: 'supply_order_cancelled', description: `إلغاء أمر التوريد ${order.number}` });
-    });
+    await this.records.transaction((work) => this.supply.cancel(work, order, 'لا يمكن إلغاء الأمر إلا وهو في حالة مطلوب'));
     return this.web.back({ success: 'تم إلغاء أمر التوريد' });
   }
 
@@ -200,58 +183,5 @@ export class SupplyController {
     if (payment.supplier_id !== supplier.id) throw new NotFound(NOT_FOUND_MESSAGE);
     await this.papers.unpay(payment);
     return this.web.back({ success: 'تم حذف الدفعة وعكس قيدها' });
-  }
-
-  // What the technical office asked for and the stock lacks
-
-  @Get('shortages') @RequireAnyPermission('workflow.materials.manage', 'workflow.materials.view')
-  shortages(@Res() _res: Response) {
-    const { db } = context();
-    return this.web.page('TechnicalOffice/Shortages', {
-      shortages: async () => {
-        const rows = await db.client_materials.findMany({ where: { ...this.stock.own(), availability: { not: 'available' } }, orderBy: { id: 'desc' }, take: 500, include: { supply_orders: { select: { number: true, status: true } } } });
-        const client = await this.lookups.named('clients', rows.map((row) => row.client_id));
-        return rows.map((m) => ({
-          id: m.id, client_id: m.client_id, client: client(m.client_id)?.name ?? null, name: m.name, unit: m.unit, quantity: Number(m.quantity), missing: float(m.quantity.minus(m.available_qty)), order_number: m.supply_orders?.number ?? null, order_status: m.supply_orders?.status ?? null,
-        }));
-      },
-      orders: () => this.shortageOrders(), suppliers: () => this.lookups.list('suppliers'), canCost: !currentUser().isMoneyBlind,
-      clients: async () => (await this.openClients()).slice(0, 200), stockItems: () => this.stock.options(),
-      warehouses: () => db.warehouses.findMany({ where: { ...this.stock.own(), is_active: true, deleted_at: null }, orderBy: { id: 'asc' }, select: { id: true, name: true } }), tab: web().req.query.tab === 'orders' ? 'orders' : 'shortages',
-    });
-  }
-
-  private openStage = () => all(this.scope.own('a'), sql`a.stage = 'materials'`, sql`a.completed_at is null`);
-  /** Clients at the materials stage whom the user may work on, the latest to arrive first. */
-  private async openClients() {
-    const user = currentUser();
-    const rows = await context().db.$queryRaw<{ id: bigint; name: string }[]>`select clients.id, clients.name from client_assignments a join clients on clients.id = a.client_id and ${await this.scope.base()}
-      where ${this.openStage()} and ${user.isAdmin ? sql`true` : sql`(${this.scope.heldBy(user)})`} order by a.assigned_at desc, a.id desc`;
-    return [...new Map(rows.map((row) => [row.id, row])).values()];
-  }
-  /** Clients whose materials were approved, for those allowed to change them after that. */
-  private async approvedClients(ids: bigint[]): Promise<Set<bigint>> {
-    if (!ids.length || !currentUser().can('workflow.materials.edit_approved')) return new Set();
-    const rows = await context().db.$queryRaw<{ client_id: bigint; approved: boolean | null }[]>`select distinct on (a.client_id) a.client_id, a.completed_at is not null and (a.meta::jsonb -> 'returned') = 'false'::jsonb as approved from client_assignments a
-      where ${this.scope.own('a')} and a.stage = 'materials' and a.client_id = any(${ids}::bigint[]) and not exists (select 1 from client_assignments o where o.client_id = a.client_id and o.stage = 'materials' and o.completed_at is null) order by a.client_id, a.id desc`;
-    return new Set(rows.filter((row) => row.approved).map((row) => row.client_id));
-  }
-  private async shortageOrders() {
-    const user = currentUser();
-    const rows = await context().db.supply_orders.findMany({ where: this.stock.own(), orderBy: { id: 'desc' }, take: 200 });
-    const before = this.delayedBefore();
-    const [client, supplier, materials, open, approved] = await Promise.all([
-      this.lookups.named('clients', rows.map((row) => row.client_id)), this.lookups.named('suppliers', rows.map((row) => row.supplier_id)), this.materials(rows), this.openClients(), this.approvedClients(rows.map((row) => row.client_id)),
-    ]);
-    const mine = new Set(open.map((row) => row.id));
-    return rows.map((row) => {
-      const acts = mine.has(row.client_id) || (OPEN_ORDERS.includes(row.status) && client(row.client_id) !== null && approved.has(row.client_id));
-      const own = materials.filter((m) => m.supply_order_id === row.id);
-      return {
-        can_act: acts, can_edit: row.status === 'requested' && (acts || user.isAdmin || row.requested_by === user.id), id: row.id, number: row.number, client: client(row.client_id)?.name ?? null, status: row.status, materials_count: own.length, supplier_id: row.supplier_id,
-        requested_at: day(row.requested_at), received_at: day(row.received_at), client_id: row.client_id, notes: row.notes, supplier: supplier(row.supplier_id)?.name ?? null, is_delayed: this.isDelayed(row, before),
-        materials: own.map((m) => ({ id: m.id, name: m.name, unit: m.unit, qty: orderedQuantity(m) })),
-      };
-    });
   }
 }

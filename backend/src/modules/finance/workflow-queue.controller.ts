@@ -12,6 +12,7 @@ import { WebService } from '../../web/web.service';
 import { ClientRecords } from '../clients/records.service';
 import { mayConfirmFees } from '../clients/journey.service';
 import { COST_TYPES, metaOf } from '../clients/stages';
+import { SupplyOrders } from '../inventory/supply-orders.service';
 import { StagesService } from '../clients/stages.service';
 import { OPEN_ORDERS } from '../inventory/lookups';
 import { inList } from './finance-scope';
@@ -25,7 +26,7 @@ interface Known { id: bigint; name: string; phone: string | null }
 @Screen('signed-in')
 @RequirePermission('finance.price_quotes.view')
 export class WorkflowQueueController {
-  constructor(private readonly web: WebService, private readonly lists: FinanceLists, private readonly records: ClientRecords, private readonly stages: StagesService) {}
+  constructor(private readonly web: WebService, private readonly lists: FinanceLists, private readonly records: ClientRecords, private readonly stages: StagesService, private readonly supply: SupplyOrders) {}
   private get clients() { return this.lists.clientScope; }
 
   /** Rows of a journey whose client the user may see, with the client. */
@@ -119,6 +120,15 @@ export class WorkflowQueueController {
       if (!count) throw new ValidationError({ status: ['لا يمكن تغيير حالة الأمر'] });
       await this.records.log(work, order.client_id, { action: 'supply_order_ordered', description: `بدء شراء أمر التوريد ${order.number}` });
     });
+    return this.web.back();
+  }
+
+  /** It arrived: its materials enter the stock and the supplier is owed for them. */
+  @Patch('supply-orders/:id/receive')
+  async receive(@Res() _res: Response, @Param('id') id: string) {
+    const order = await this.lists.scope.find<supply_orders>('supply_orders', id);
+    await this.lists.scope.mayWrite(order);
+    await this.records.transaction((work) => this.supply.receive(work, order.id, ['ordered']));
     return this.web.back();
   }
 }

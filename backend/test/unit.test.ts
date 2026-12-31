@@ -9,6 +9,7 @@ import { currentStep, matchTotp, totp } from '../src/auth/totp';
 import { formatDates, iso8601, plainRows, systemDateTime, wallClockNow } from '../src/common/dates';
 import { pageWindow } from '../src/common/paginate';
 import { depreciation } from '../src/modules/assets/assets.controller';
+import { assertWhole } from '../src/modules/inventory/supply-orders.service';
 import { Env, loadEnv } from '../src/config/env';
 import { isMigrated, isScreen } from '../src/legacy/gateway';
 import { safeLink } from '../src/web/shared-props';
@@ -239,6 +240,14 @@ test('an asset wears off in equal parts or by double the rate, never below its s
 test('assets, the log and the trash are ours, their files and bringing back are not', () => {
   for (const [method, path] of [['GET', '/assets'], ['PUT', '/assets/5'], ['POST', '/assets/depreciate'], ['GET', '/system-log'], ['GET', '/system/trash']] as const) assert.ok(isScreen(method, path), `${method} ${path}`);
   for (const [method, path] of [['GET', '/assets/export'], ['POST', '/assets/import'], ['POST', '/system/trash/clients/5/restore']] as const) assert.ok(!isScreen(method, path), `${method} ${path}`);
+});
+test('the technical office is ours, its Excel files and finishing a study are not', () => {
+  for (const [method, path] of [['GET', '/technical-office'], ['GET', '/technical-office/5'], ['POST', '/technical-office/5/materials'], ['PATCH', '/technical-office/supply-orders/5'], ['PATCH', '/finance/supply-orders/5/receive']] as const) assert.ok(isScreen(method, path), `${method} ${path}`);
+  for (const [method, path] of [['GET', '/technical-office/export'], ['GET', '/technical-office/5/template'], ['POST', '/technical-office/shortages/import'], ['POST', '/technical-office/5/complete']] as const) assert.ok(!isScreen(method, path), `${method} ${path}`);
+});
+test('the stock takes whole units only', () => {
+  assert.throws(() => assertWhole('رخام', 1.5, 'status'));
+  assert.doesNotThrow(() => assertWhole('رخام', 10.5 - 0.5, 'status'));
 });
 test('custodies are ours, adding and deleting an expense are not', () => {
   for (const [method, path] of [['GET', '/custodies'], ['GET', '/custodies/mine'], ['GET', '/custodies/reports/employee-file/5'], ['PUT', '/custodies/5'], ['POST', '/custodies/5/approve-admin'], ['POST', '/custodies/5/settle'], ['PUT', '/custodies/5/expenses/6'], ['POST', '/custodies/5/expenses/6/void']] as const) assert.ok(isScreen(method, path), `${method} ${path}`);

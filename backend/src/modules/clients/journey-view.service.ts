@@ -56,7 +56,7 @@ export class JourneyView {
   }
 
   /** What was written in a stage's own fields; files come with their names and addresses. */
-  private values(journey: Journey, row: client_assignments, files: client_documents[]) {
+  values(journey: Journey, row: client_assignments, files: client_documents[]) {
     const user = currentUser();
     if (!journey.can(user, row.stage, 'view')) return {};
     // Whoever holds the stage wrote the amount down.
@@ -66,7 +66,7 @@ export class JourneyView {
       ? Object.values(held[id] ?? {}).map((key) => files.find((file) => Number(file.id) === Number(key))).filter((file) => file !== undefined).map((file) => ({ id: file.id, name: file.name, url: fileUrl(file.file_path) }))
       : held[id] ?? null]));
   }
-  private fields = (journey: Journey, stage: string) => (journey.all[stage]?.fields ?? []).filter((field) => field.state !== 'hidden');
+  fields = (journey: Journey, stage: string) => (journey.all[stage]?.fields ?? []).filter((field) => field.state !== 'hidden');
 
   async workflow(journey: Journey) {
     const { client, stages, open, rows, all } = journey;

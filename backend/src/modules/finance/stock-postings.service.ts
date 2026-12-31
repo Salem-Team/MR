@@ -1,9 +1,9 @@
 import { Injectable } from '@nestjs/common';
-import { client_material_returns, stock_counts, stock_movements, supplier_payments } from '@prisma/client';
+import { client_material_returns, stock_counts, stock_movements, supplier_payments, supply_orders } from '@prisma/client';
 import { web } from '../../common/context';
 import { round } from '../../common/numbers';
 import type { Work } from '../clients/records.service';
-import { COUNT, Item } from '../inventory/stock.service';
+import { COUNT, Item, SUPPLY_ORDER } from '../inventory/stock.service';
 import { EntryData, LedgerService, Rejected } from './ledger.service';
 
 const ISSUE = 'stock_issue';
@@ -36,6 +36,16 @@ export class StockPostings {
     await this.ledger.book(work, { tenantId, description, narration: 'قيد تلقائي من استلام مخزون يدوي', reference: [RECEIPT, movement.id] }, [
       { account: (await this.inventory(work, tenantId)).id, description, debit: amount, credit: 0 },
       { account: (await this.payable(work, tenantId)).id, description, debit: 0, credit: amount, supplier },
+    ]);
+  }
+
+  /** A supply order arrived. */
+  async supplied(work: Work, { id, number, tenant_id: tenantId, supplier_id: supplier, project_id, client_id }: supply_orders, amount: number) {
+    const reference: [string, bigint] = [SUPPLY_ORDER, id];
+    if (amount <= 0 || (await this.ledger.live(work.tx, reference)).length) return;
+    const [stock, payable] = [await this.inventory(work, tenantId), await this.payable(work, tenantId)];
+    await this.ledger.book(work, { tenantId, description: `استلام أمر التوريد ${number}`, narration: 'قيد تلقائي من استلام أمر توريد', reference, source: { project_id, client_id } }, [
+      { account: stock.id, description: `مخزون - ${number}`, debit: amount, credit: 0 }, { account: payable.id, description: `مورد - ${number}`, debit: 0, credit: amount, supplier },
     ]);
   }
 

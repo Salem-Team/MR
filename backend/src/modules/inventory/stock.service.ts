@@ -83,6 +83,8 @@ export class StockService {
     const exact = measured ? named.filter((item) => item.unit !== null && item.unit.trim().toLowerCase() === measured) : [];
     return exact.length ? exact : named.filter((item) => item.unit === null);
   }
+  /** What is free of a product; one the stock does not know has none. */
+  free = async (tx: Tx, name: string, unit: string | null, tenantId: bigint | null, warehouseId: bigint | null) => freeIn(await this.items(tx, name, unit, tenantId, warehouseId));
   /** Items to choose a material from, one per name and unit, with what is free in each warehouse. */
   async options() {
     const { tenantId } = currentUser();
@@ -196,7 +198,7 @@ export class StockService {
     const { name, category, unit, is_asset, asset_group, brand, model, description, purchase_price, depreciation_rate, image } = item;
     return found ?? this.create(tx, { warehouse_id: warehouseId, name, category, unit, is_asset, asset_group, brand, model, description, purchase_price, depreciation_rate, image });
   }
-  private create(tx: Tx, data: Prisma.inventory_itemsUncheckedCreateInput) {
+  create(tx: Tx, data: Prisma.inventory_itemsUncheckedCreateInput) {
     const now = this.now();
     return tx.inventory_items.create({ data: { ...data, quantity: 0, tenant_id: currentUser().tenantId, created_at: now, updated_at: now } });
   }
@@ -330,7 +332,8 @@ export class StockService {
     await this.setMaterial(tx, material, { reserved_qty: wanted > 0 ? await this.reserve(tx, material.name, material.unit, material.tenant_id, wanted, material.warehouse_id) : 0 });
   }
   /** Saves a material, with its reservation and, while its order is open, what is still to be supplied. */
-  async saveMaterial(tx: Tx, material: Material, data: { quantity: number; available_qty: number; delivered_qty: number; availability: string; supply_order_id: bigint | null }) {
+  async saveMaterial(tx: Tx, material: Material, given: Prisma.client_materialsUncheckedUpdateInput & { quantity?: number; available_qty: number; supply_order_id?: bigint | null }) {
+    const data = { quantity: Number(material.quantity), supply_order_id: material.supply_order_id, ...given };
     const moved = data.quantity !== Number(material.quantity) || data.supply_order_id !== material.supply_order_id;
     const open = moved && data.supply_order_id !== null && (await this.orderOpen(tx, data.supply_order_id));
     await this.setMaterial(tx, material, { ...data, ...(open && { ordered_qty: Math.max(0, round(data.quantity - data.available_qty)) }) });
