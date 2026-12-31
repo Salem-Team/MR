@@ -52,7 +52,10 @@ VERIFIED here means: the same requests gave the same answers from Laravel and Ne
 | Projects and tasks that stay for now: saving the form of a project (it carries files), files, the project's chat, comments with files, import and export, the settings of stages and of the form, and the task addresses no screen calls (editing and deleting a subtask or a comment, tags, dependencies) | NOT STARTED | Laravel still does this |
 | Contracts: the list with the 3D tab, a contract, its log, the pages of the forms, activating, opening its project, the payment schedule with the invoice and collection it makes, deleting, the text of BOQ and cost plus contracts with the company's own template, starting one from the client's journey, and turning a price quote into a contract | VERIFIED | `test/parity/contracts.mjs`: 0 differences in 550 checks, 10 kinds of user, then every row both systems wrote, entries, projects, deals, journeys and counters included. The company's name in the text: `companies.mjs` |
 | Contracts that stay for now: saving the form of a contract (it carries files), attachments, print, preview and PDF of the text, saving it among the client's files, mail, export, `/api/v1/contracts` | NOT STARTED | Laravel still does this |
-| Timesheets, roadmaps, Site, other modules | NOT STARTED | |
+| Timesheets: the list, a record, writing, changing, deleting, approving and rejecting | VERIFIED | `test/parity/hours.mjs`: 0 differences in 414 checks (with roadmaps), 9 kinds of user, then every row both systems wrote. Hours from attendance at a project's site stay as they were moved with attendance |
+| Roadmaps: the list, a roadmap with its phases, tasks and milestones, and adding, changing and deleting each of them but milestones, with progress climbing to the phase and the roadmap, and the three notices | VERIFIED | Same test |
+| Export of timesheets, and assigning a roadmap task to one person at a time (no screen calls it) | NOT STARTED | Laravel still does this |
+| Site, other modules | NOT STARTED | |
 | Jobs, schedule, real time, exports | NOT STARTED | |
 | Swagger and `API_DOCUMENTATION.md` | NOT STARTED | `API_INVENTORY.md` lists the current routes |
 | Security review, load test, Docker, restore test | NOT STARTED | |
@@ -150,6 +153,11 @@ VERIFIED here means: the same requests gave the same answers from Laravel and Ne
 - The list of contracts comes in the order they were made. Laravel gives it no order, so pages may repeat a row.
 - The list of contracts gets three fields of each client. Laravel sends every column of the client. No screen reads the rest.
 - Someone without the permission gets "not allowed" for a missing contract too. Laravel answers "not found".
+- A roadmap is seen and changed by its own company only. Laravel writes no company on roadmaps and shows them all to every company in the database. New ones get their company here. Old ones without one belong to the company of their project, or else of who made them. One with neither is hidden: count those on the real data before the switch (`DATABASE_MIGRATION.md`).
+- The people, project and task of a time record, and the project of a roadmap, are the company's own, and lists send their names only. Laravel accepts those of other companies and sends every column of the person.
+- A start or end time that is no time is refused with a reason, and so is a person that is no number. A person named twice on a roadmap task is added once. An empty status, priority or order leaves what was there. Laravel answers 500 to each.
+- A time record with neither hours nor an end says so in words. Laravel shows `validation.required_without`.
+- Two decisions on one time record at once: the first stands. Changes to one roadmap at once wait for each other, so its progress is never an average of old numbers.
 
 ## Laravel faults kept as they are
 
@@ -173,6 +181,13 @@ Projects and tasks:
 - The board of tasks is empty for whoever is neither an administrator nor limited to their own work.
 - Finishing all tasks at once does not move the progress of their projects, the task's log or the dashboard's counters. Finishing the last subtask finishes the task, but is not logged or counted either.
 - A task moved to another project leaves the old project's progress as it was.
+
+Timesheets and roadmaps:
+
+- Changing the status of a roadmap task from its list is refused when the task has a start or due date: the page sends the date back as it is shown (`2026/12/1 12:00 ص`), which is no date to the form (`Roadmaps/Show.vue`, `updateTaskStatus`).
+- Someone limited to their own work sees only roadmaps with a task of theirs, but with the edit permission can open the form of any roadmap of the company and change it.
+- Deleting a part of a roadmap task does not move the progress of the task it was part of. A part of a part moves only the one above it.
+- A roadmap task with parts can be set back to "waiting" while all its parts are finished.
 
 ## Known limits
 
@@ -199,6 +214,7 @@ Projects and tasks:
 
 - The management screens of projects read all projects and cut them into pages after, as in Laravel.
 - The comparison of projects and tasks ran on 31 December 2026 with trial rows only.
+- The comparison of timesheets and roadmaps ran on 31 December 2026 with trial rows only. An open calendar shows a changed roadmap when it is refreshed.
 - The comparison of contracts ran on 31 December 2026 with trial rows only. The hooks of a saved contract run here for what is done here; saving the form still runs Laravel's.
 - HR settings are shown by NestJS and saved by Laravel (`/system/settings/modules/hr`).
 - The HR comparison ran on 31 December 2026 with trial rows only. A report reads all its rows before it cuts them into pages.
@@ -255,6 +271,12 @@ Projects and tasks need `seed-work.sql` after `seed-finance.sql`:
 
 ```bash
 cd backend && ... npm run test:parity:work
+```
+
+Timesheets and roadmaps need `seed-hours.sql` after `seed-work.sql`:
+
+```bash
+cd backend && ... npm run test:parity:hours
 ```
 
 The `cfo` part, on the 29th to the 31st, needs the reference Laravel started on `test/parity/whole-months.php`: its first lines say how. Use a new storage folder for every run, as Laravel keeps cached lists there.

@@ -24,6 +24,7 @@ State: the structure is ready and tested. **No production data has been moved.**
 - Sum of every money column, per table and per year.
 - Trial balance, general ledger totals, client balances, bank balances, payroll totals per month.
 - Rows per `tenant_id`, and rows where it is empty.
+- Roadmaps that belong to no company, which would be hidden: `select id, name from roadmaps r where deleted_at is null and tenant_id is null and not exists (select 1 from projects p where p.id = r.project_id and p.tenant_id is not null) and not exists (select 1 from users u where u.id = r.created_by and u.tenant_id is not null)`.
 
 ## Going back
 

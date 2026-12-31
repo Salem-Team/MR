@@ -104,7 +104,8 @@ sameRows({
   subtasks: 'select id,task_id,title,government_entity,city,is_completed,assigned_to,order_index,created_by,tenant_id from task_subtasks',
   tags: 'select task_id,tag_id from task_tag', files: 'select id,is_completed,view_count from task_attachments', links: 'select id,task_id from task_dependencies',
   comments: 'select id,task_id,user_id,content,type,is_edited,location_lat,location_lng,location_label,read_at is null,tenant_id from task_comments',
-  'task log': 'select task_id,user_id,action,field_name,old_value,new_value,description,tenant_id from task_activities',
+  // The two servers may finish a task on either side of a second.
+  'task log': `select task_id,user_id,action,field_name,${['old', 'new'].map((side) => `regexp_replace(${side}_value,'^([0-9]{4}-[0-9]{2}-[0-9]{2}) [0-9:]{8}$','\\1')`)},description,tenant_id from task_activities`,
   'client log': "select client_id,user_id,action,description,old_value,new_value,subject_type,subject_id from client_activities where id > 9000",
   audit: "select action,old_values::jsonb,new_values::jsonb,description from audit_logs where action = 'status_changed'",
   counters: "select to_jsonb(c) - '{id,created_at,updated_at}'::text[] from tenant_work_counters c", days: 'select tenant_id,stat_date,tasks_completed_count from dashboard_daily_metrics where tasks_completed_count <> 0',

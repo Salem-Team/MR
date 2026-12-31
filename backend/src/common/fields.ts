@@ -76,7 +76,7 @@ export const dayBefore = (today: Date): Check => (value, label) => {
   return parseDay(value)! < new Date(today.toISOString().slice(0, 10)) ? null : `يجب أن يكون ${label} قبل التاريخ المرجعي.`;
 };
 
-type Table = 'departments' | 'designations' | 'branches' | 'shifts' | 'payroll_schema' | 'work_sites' | 'cost_centers' | 'medical_insurance_plans' | 'roles' | 'permissions' | 'users' | 'clients' | 'crm_teams' | 'crm_options' | 'lead_pipelines' | 'price_quotes' | 'contracts' | 'warehouses' | 'suppliers' | 'projects' | 'bank_accounts' | 'inventory_items' | 'attendances' | 'leave_types' | 'award_types' | 'tags';
+type Table = 'departments' | 'designations' | 'branches' | 'shifts' | 'payroll_schema' | 'work_sites' | 'cost_centers' | 'medical_insurance_plans' | 'roles' | 'permissions' | 'users' | 'clients' | 'crm_teams' | 'crm_options' | 'lead_pipelines' | 'price_quotes' | 'contracts' | 'warehouses' | 'suppliers' | 'projects' | 'bank_accounts' | 'inventory_items' | 'attendances' | 'leave_types' | 'award_types' | 'tags' | 'tasks' | 'roadmap_phases' | 'roadmap_tasks';
 /** `where` limits the rows that may be chosen, usually to the caller's own company. */
 export const exists = (table: Table, where: object, column: 'id' | 'slug' = 'id'): Check => async (value, label) => {
   const message = `القيمة المختارة في ${label} غير موجودة.`;

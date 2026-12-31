@@ -139,6 +139,8 @@ const SCREENS: [methods: string[], path: RegExp][] = [
   // The form of a contract carries files: saving it stays in Laravel, as do attachments, printing, the preview of its text, mail and export.
   [['GET'], /^\/work\/contracts(\/(create|\d{1,18}(\/(edit|activities|boq-document))?))?$/], [['DELETE'], /^\/work\/contracts\/\d{1,18}$/], [['PUT'], /^\/work\/contracts\/\d{1,18}\/(payment-schedule|boq-document(\/template)?)$/],
   [['POST'], /^\/(work\/(contracts\/\d{1,18}\/(activate|open-project)|boq-contract\/\d{1,18})|finance\/price-quotes\/\d{1,18}\/convert-to-contract)$/],
+  [['GET', 'POST'], /^\/work\/(timesheet|roadmap)$/], [['GET'], /^\/work\/(timesheet|roadmap)\/(create|\d{1,18}(\/edit)?)$/], [['PUT', 'DELETE'], /^\/work\/(timesheet\/\d{1,18}|roadmap\/\d{1,18}(\/(phases|tasks)\/\d{1,18})?)$/],
+  [['POST'], /^\/work\/(timesheet\/\d{1,18}\/(approve|reject)|roadmap\/\d{1,18}\/(phases|tasks))$/],
 ];
 
 /** Whoever makes 3D offers writes quotes on a screen of their own, with pictures, which stays in Laravel. */
