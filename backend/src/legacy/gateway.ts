@@ -152,6 +152,7 @@ const SCREENS: [methods: string[], path: RegExp][] = [
   [['GET'], /^\/notifications(\/history)?$/], [['POST'], /^\/notifications\/(read-all|[\w-]{1,64}\/read)$/], [['DELETE'], /^\/notifications\/[\w-]{1,64}$/],
   [['GET', 'POST'], /^\/(tickets|kpis)$/], [['GET'], /^\/(tickets|kpis)\/(create|\d{1,18}\/edit)$/], [['GET', 'PUT', 'DELETE'], /^\/(tickets|kpis)\/\d{1,18}$/], [['PATCH'], /^\/tickets\/\d{1,18}\/(status|assign)$/], [['POST'], /^\/tickets\/\d{1,18}\/reply$/],
   [['GET'], /^\/kpis\/\d{1,18}\/report$/], [['POST'], /^\/kpis\/\d{1,18}\/(calculate|measurements|tasks)$/], [['DELETE'], /^\/kpis\/\d{1,18}\/(measurements|tasks)\/\d{1,18}$/], [['PUT'], /^\/kpis\/\d{1,18}\/tasks\/\d{1,18}$/],
+  [['GET', 'POST'], /^\/calendar$/], [['GET'], /^\/calendar\/events$/], [['POST'], /^\/calendar\/track$/], [['PUT', 'PATCH', 'DELETE'], /^\/calendar\/\d{1,18}$/],
   [['GET', 'POST'], /^\/custodies$/], [['GET'], /^\/custodies\/(mine|create|\d{1,18}\/edit|reports\/employee-file(\/\d{1,18})?)$/], [['GET', 'PUT', 'DELETE'], /^\/custodies\/\d{1,18}$/],
   [['POST'], /^\/custodies\/\d{1,18}\/((approve|reject)-(accountant|admin)|close|settle|renew)$/], [['PUT'], /^\/custodies\/\d{1,18}\/expenses\/\d{1,18}$/], [['POST'], /^\/custodies\/\d{1,18}\/expenses\/\d{1,18}\/(approve|reject|void)$/],
 ];
@@ -191,7 +192,8 @@ export function gateway(env: Env, tenancy: Tenancy, web: WebService) {
       if (isScreen(req.method, req.path) && !('format' in req.query)) {
         const found = await tenancy.resolve(hostOf(req));
         const opened = found && !deniesPath(found.company, req.path) ? await web.open(found, req, res) : null;
-        if (opened && !(DRAWS.test(req.path) && opened.user?.can('finance.price_quotes.offer3d'))) {
+        // A partner's calendar is that of the client portal.
+        if (opened && !(opened.user?.role === 'partner' && /^\/calendar(\/|$)/.test(req.path)) && !(DRAWS.test(req.path) && opened.user?.can('finance.price_quotes.offer3d'))) {
           runInContext({ ...opened, routeId: idIn(req.path) }, next);
           return;
         }

@@ -5,7 +5,7 @@ import { RequirePermission } from '../../auth/auth.guard';
 import { context, currentUser } from '../../common/context';
 import { dayText } from '../../common/dates';
 import { NOT_FOUND_MESSAGE } from '../../common/errors';
-import { amount, Check, date, eachOf, every, list, maxItems, nullable, oneOf, plainForm, required, Rule, string, text } from '../../common/fields';
+import { called, amount, Check, date, eachOf, every, list, maxItems, nullable, oneOf, plainForm, required, Rule, string, text } from '../../common/fields';
 import { float, round } from '../../common/numbers';
 import { setting } from '../../common/settings';
 import { TenantPrisma } from '../../prisma/databases';
@@ -116,8 +116,8 @@ export class ContractDocumentsController {
     const body = await plainForm((sent) => ({
       title: required(string(255)), basmala: nullable(string(255)), sign_first: nullable(string(100)), sign_second: nullable(string(100)),
       fields: required(list, (value, label) => (Object.keys(value as object).every((key) => FIELDS.includes(key)) ? null : `تنسيق ${label} غير صحيح.`)),
-      ...eachOf(sent, 'fields', { '': () => nullable(brief) }),
-      'fields.date': nullable(every(date, brief)), 'fields.total': nullable(amount(0, Infinity)), ...Object.fromEntries(['pct1', 'pct2', 'fee_pct', 'finishing_pct', 'furniture_pct'].map((field): [string, Rule] => [`fields.${field}`, nullable(share)])),
+      // Named by their place, as entries of a list are.
+      ...Object.fromEntries(Object.entries({ ...eachOf(sent, 'fields', { '': () => nullable(brief) }), 'fields.date': nullable(every(date, brief)), 'fields.total': nullable(amount(0, Infinity)), ...Object.fromEntries(['pct1', 'pct2', 'fee_pct', 'finishing_pct', 'furniture_pct'].map((field): [string, Rule] => [`fields.${field}`, nullable(share)])) }).map(([field, checks]) => [field, called(field, checks)])),
       sections: required(list, maxItems(100), eachWritten), ...eachOf(sent, 'sections', { heading: () => nullable(string(255)), body: () => nullable(string(20_000)) }),
     }));
     return {

@@ -70,6 +70,7 @@ VERIFIED here means: the same requests gave the same answers from Laravel and Ne
 | Jobs, schedule, real time, exports | NOT STARTED | |
 | Swagger and `API_DOCUMENTATION.md` | NOT STARTED | `API_INVENTORY.md` lists the current routes |
 | Security review, load test, Docker, restore test | NOT STARTED | |
+| Calendar: its four views, own events, days of leave, attendance, shifts, projects, tasks, roadmaps, contracts, invoices, payments, quotes and follow-ups, what comes first, advice, adding, changing and deleting | VERIFIED | `test/parity/calendar.mjs`, 9 kinds of user, then every row both systems wrote. Partners and clients keep their own calendar in Laravel |
 
 ## Different from Laravel on purpose
 
@@ -195,6 +196,8 @@ Custodies:
 - Employees, client files and expense accounts to choose from are those of the same company, and only its people can be given a custody. Laravel offers and accepts those of every company.
 - A renewal is stored with its company. Laravel leaves it empty.
 - A word in place of an employee's number in the address finds nothing. Laravel shows an error page.
+- Calendar: roadmap days of another company are not shown, and nobody of another company can be invited. Guests or a color may be emptied, and an unknown guest is refused, where Laravel answers with an error 500.
+- A database whose time zone is not UTC no longer moves the times that raw queries write or compare: every connection asks for UTC.
 
 ## Laravel faults kept as they are
 
@@ -240,6 +243,7 @@ Tickets and indicators:
 
 - The line of measurements in an indicator's report runs from the newest to the oldest day (`KPI::measurements` already sorts, and the second order never counts).
 - Saving an indicator's periods makes them anew, so what was measured in the old ones stays without a period.
+- Calendar: the message says that guests were notified, and no notice is sent: Laravel's own code for it looks for a class that does not exist.
 
 ## Known limits
 
@@ -276,6 +280,8 @@ Tickets and indicators:
 - The comparison of contracts ran on 31 December 2026 with trial rows only. The hooks of a saved contract run here for what is done here; saving the form still runs Laravel's.
 - HR settings are shown by NestJS and saved by Laravel (`/system/settings/modules/hr`).
 - The HR comparison ran on 31 December 2026 with trial rows only. A report reads all its rows before it cuts them into pages.
+- Calendar: other open screens are not refreshed by a change made through NestJS, until real-time messages move.
+- Calendar: a day is read as `2026-12-31` or a time of it. PHP also understands words such as `tomorrow`.
 
 ## Checks after each step
 

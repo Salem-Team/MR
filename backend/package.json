@@ -24,6 +24,7 @@
     "test:parity:site": "node --test test/parity/site.mjs",
     "test:parity:public": "node --test test/parity/public.mjs",
     "test:parity:desk": "node --test test/parity/desk.mjs",
+    "test:parity:calendar": "node --test test/parity/calendar.mjs",
     "test:parity:custodies": "node --test test/parity/custodies.mjs",
     "test:parity:crm": "node --test test/parity/crm.mjs",
     "test:parity:inventory": "node --test test/parity/inventory.mjs",

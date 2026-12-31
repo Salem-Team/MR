@@ -50,7 +50,7 @@ export class Tenancy {
     const slug = host.endsWith(suffix) ? host.slice(0, -suffix.length) : null;
     // Laravel knows the grace days, so anything past its end date is left to it.
     const [row] = await this.databases.registry().$queryRaw<RegistryRow[]>`
-      select slug, name, database, modules, status, coalesce(ends_at < current_date, false) as expired
+      select slug, name, database, modules, status, coalesce(ends_at < (now() at time zone ${this.env.timezone})::date, false) as expired
       from platform_tenants where domain = ${bare} or slug = ${slug} order by id limit 1`;
     if (!row || row.status !== 'active' || row.expired) return null;
 

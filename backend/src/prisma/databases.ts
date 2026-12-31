@@ -21,9 +21,12 @@ export class Databases implements OnApplicationShutdown {
     return this.client(this.env.platform!.url);
   }
 
-  private client(url: string): PrismaClient {
-    let client = this.clients.get(url);
-    if (!client) this.clients.set(url, (client = new PrismaClient({ datasourceUrl: url })));
+  private client(address: string): PrismaClient {
+    const url = new URL(address);
+    // Times are kept as wall clocks. In a database with a zone of its own, a time given to raw SQL would move by that zone's hours.
+    url.searchParams.set('options', [url.searchParams.get('options'), '-c TimeZone=UTC'].filter(Boolean).join(' '));
+    let client = this.clients.get(address);
+    if (!client) this.clients.set(address, (client = new PrismaClient({ datasourceUrl: url.toString() })));
     return client;
   }
 

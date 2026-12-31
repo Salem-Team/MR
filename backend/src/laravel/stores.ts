@@ -5,7 +5,7 @@ import { Inject, Injectable, OnApplicationShutdown } from '@nestjs/common';
 import { Redis } from 'ioredis';
 import { Company } from '../common/context';
 import { ENV, Env, WebEnv } from '../config/env';
-import { serialize, unserialize } from './php';
+import { Plain, serialize, toJs, toPhp, unserialize } from './php';
 
 const missing = (error: unknown) => (error as NodeJS.ErrnoException).code === 'ENOENT';
 const read = (path: string) => readFile(path).catch((error: unknown) => { if (missing(error)) return null; throw error; });
@@ -27,7 +27,9 @@ export interface SessionStore {
 /** Only numbers and flags: anything richer Laravel caches is computed here, never read from its cache. */
 export interface Cache {
   get(key: string): Promise<number | null>;
-  put(key: string, value: number | true, seconds: number): Promise<void>;
+  /** For what is kept as a PHP array. */
+  load(key: string): Promise<Plain>;
+  put(key: string, value: Plain, seconds: number): Promise<void>;
   forget(...keys: string[]): Promise<void>;
 }
 
@@ -84,15 +86,17 @@ export class Stores implements OnApplicationShutdown {
 
   cache(company: Company | null): Cache {
     const { cacheStore, storagePath, redisDatabases } = this.web;
+    const plain = (raw: Buffer | null) => (raw && (/^-?\d+$/.test(raw.toString()) ? Number(raw.toString()) : toJs(unserialize(raw))));
     const number = (raw: Buffer) => {
-      const value = /^-?\d+$/.test(raw.toString()) ? Number(raw.toString()) : unserialize(raw);
+      const value = plain(raw);
       return typeof value === 'number' ? value : value === true ? 1 : null;
     };
     if (cacheStore === 'redis') {
       const redis = this.redis(redisDatabases.cache);
       return {
         get: async (key) => { const raw = await redis.getBuffer(this.redisKey(company, key)); return raw && number(raw); },
-        put: async (key, value, seconds) => { await redis.setex(this.redisKey(company, key), seconds, value === true ? serialize(true) : String(value)); },
+        load: async (key) => plain(await redis.getBuffer(this.redisKey(company, key))),
+        put: async (key, value, seconds) => { await redis.setex(this.redisKey(company, key), seconds, typeof value === 'number' ? String(value) : serialize(toPhp(value))); },
         forget: async (...keys) => { if (keys.length) await redis.del(keys.map((key) => this.redisKey(company, key))); },
       };
     }
@@ -100,12 +104,11 @@ export class Stores implements OnApplicationShutdown {
       const hash = createHash('sha1').update(key).digest('hex');
       return join(storagePath, 'framework/cache', ...(company ? ['tenants', company.slug] : ['data']), hash.slice(0, 2), hash.slice(2, 4), hash);
     };
+    const live = async (key: string) => { const raw = await read(path(key)); return raw && Number(raw.toString('latin1', 0, 10)) > Date.now() / 1000 ? raw.subarray(10) : null; };
     return {
-      get: async (key) => {
-        const raw = await read(path(key));
-        return raw && Number(raw.toString('latin1', 0, 10)) > Date.now() / 1000 ? number(raw.subarray(10)) : null;
-      },
-      put: (key, value, seconds) => write(path(key), `${Math.floor(Date.now() / 1000) + seconds}${serialize(value)}`),
+      get: async (key) => { const raw = await live(key); return raw && number(raw); },
+      load: async (key) => plain(await live(key)),
+      put: (key, value, seconds) => write(path(key), `${Math.floor(Date.now() / 1000) + seconds}${serialize(toPhp(value))}`),
       forget: async (...keys) => { await Promise.all(keys.map((key) => rm(path(key), { force: true }))); },
     };
   }
