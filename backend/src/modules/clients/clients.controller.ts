@@ -1,4 +1,4 @@
-import { Controller, Get, Logger, Param, Post, Put, Res } from '@nestjs/common';
+import { Controller, Get, Param, Post, Put, Res } from '@nestjs/common';
 import type { clients } from '@prisma/client';
 import type { Response } from 'express';
 import { OWN_RULE, RequirePermission } from '../../auth/auth.guard';
@@ -16,7 +16,7 @@ import { ClientLists } from './client-lists.service';
 import { ClientScope } from './client-scope';
 import { InspectionCard } from './inspection-card.service';
 import { mayReassign, JourneyService } from './journey.service';
-import { ClientRecords, Work } from './records.service';
+import { ClientRecords } from './records.service';
 
 const PORTAL_CREATED = 'client_portal_created';
 /** 2027-02-01 10:30 */
@@ -27,7 +27,6 @@ const minutes = (time: Date) => time.toISOString().slice(0, 16).replace('T', ' '
 @Screen('signed-in')
 @RequirePermission(OWN_RULE)
 export class ClientsController {
-  private readonly log = new Logger('Clients');
   constructor(
     private readonly web: WebService, private readonly scope: ClientScope, private readonly lists: ClientLists, private readonly file: ClientFile, private readonly form: ClientFormReader, private readonly portal: PortalAccounts,
     private readonly records: ClientRecords, private readonly journeys: JourneyService, private readonly notifications: NotificationsService, private readonly card: InspectionCard,
@@ -81,7 +80,7 @@ export class ClientsController {
 
     const { client, login } = await this.records.transaction(async (work) => {
       const { client: added, chosen, lost } = await this.records.create(work, data);
-      if (!lost) await this.begin(work, added, chosen, entry, entry === '2d3d' ? text(body.journey_cost_type) : null);
+      if (!lost) await this.records.attempt(work, `Client ${added.id} has no journey`, () => this.journeys.start(work, added, chosen, entry, entry === '2d3d' ? text(body.journey_cost_type) : null));
       // The journey may have put someone else in charge.
       const now = await work.tx.clients.findUniqueOrThrow({ where: { id: added.id } });
       await this.records.created(work, now);
@@ -98,19 +97,6 @@ export class ClientsController {
     await this.changed();
     if (login && mayCopyPassword()) web().session.flash('portal_credentials', { email: login, has_password: true });
     return this.web.redirect(`/leads/${client.id}`, { success: `تم إنشاء العميل بنجاح.${login ? ` تم تفعيل حساب الدخول للبوابة باسم الدخول: ${login}.` : ''}` });
-  }
-  /** A journey that cannot start does not lose the client: it is undone on its own and reported. */
-  private async begin(work: Work, client: clients, holder: bigint | null, entry: string | null, costType: string | null) {
-    const planned = work.after.length;
-    await work.tx.$executeRaw`savepoint journey`;
-    try {
-      await this.journeys.start(work, client, holder, entry, costType);
-      await work.tx.$executeRaw`release savepoint journey`;
-    } catch (error) {
-      await work.tx.$executeRaw`rollback to savepoint journey`;
-      work.after.length = planned;
-      this.log.error(`Client ${client.id} has no journey`, error instanceof Error ? error.stack : String(error));
-    }
   }
 
   @Get(':id')

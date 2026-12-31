@@ -32,7 +32,7 @@ export function deniesPath(company: Company | null, path: string): boolean {
   return winner ? !winner[1] : false;
 }
 
-interface RegistryRow { slug: string; database: string; modules: string[]; status: string; expired: boolean }
+interface RegistryRow { slug: string; name: string; database: string; modules: string[]; status: string; expired: boolean }
 
 @Injectable()
 export class Tenancy {
@@ -50,11 +50,11 @@ export class Tenancy {
     const slug = host.endsWith(suffix) ? host.slice(0, -suffix.length) : null;
     // Laravel knows the grace days, so anything past its end date is left to it.
     const [row] = await this.databases.registry().$queryRaw<RegistryRow[]>`
-      select slug, database, modules, status, coalesce(ends_at < current_date, false) as expired
+      select slug, name, database, modules, status, coalesce(ends_at < current_date, false) as expired
       from platform_tenants where domain = ${bare} or slug = ${slug} order by id limit 1`;
     if (!row || row.status !== 'active' || row.expired) return null;
 
-    return { company: { slug: row.slug, modules: row.modules }, db: this.databases.open(row.database) };
+    return { company: { slug: row.slug, name: row.name, modules: row.modules }, db: this.databases.open(row.database) };
   }
 }
 

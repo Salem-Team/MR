@@ -136,6 +136,9 @@ import { ProjectCosts } from './modules/work/project-costs.service';
 import { ProjectFile } from './modules/work/project-file.service';
 import { ProjectManagementController } from './modules/work/project-management.controller';
 import { ProjectSettings } from './modules/work/project-settings.service';
+import { ContractDocumentsController } from './modules/work/contract-documents.controller';
+import { ContractsController } from './modules/work/contracts.controller';
+import { Contracts } from './modules/work/contracts.service';
 import { ProjectsController } from './modules/work/projects.controller';
 import { Projects } from './modules/work/projects.service';
 import { TaskActionsController, TasksController } from './modules/work/tasks.controller';
@@ -147,12 +150,12 @@ import { Tasks } from './modules/work/tasks.service';
     CrmOptionsController, CrmTeamsController, LeadStatusesController, CrmFormsController, DealsController, CrmDashboardController, WorkflowStagesController, ClientActionsController, ClientsController, ClientBoqController,
     InventoryReportsController, ItemsController, MovementsController, DamageController, WarehousesController, CountsController, ReturnsController, SupplyController,
     FinanceReportsController, AccountsController, EntriesController, PeriodsController, CostCentersController, BudgetsController, InvoicesController, PaymentsController, ExpensesController, BankAccountsController, TreasuryController, BankInstrumentsController, ChequesController, ClaimsController, LiabilitiesController, SuppliersController, VouchersController,
-    ProjectManagementController, ProjectsController, TasksController, TaskActionsController,
+    ProjectManagementController, ContractDocumentsController, ContractsController, ProjectsController, TasksController, TaskActionsController,
     AiCfoController, ClientFilesController, ClientFileInvoicesController, CreditNotesController, GovernmentInvoicesController, PettyCashController, PriceQuotesController, ReconciliationsController, WorkflowQueueController,
   ],
   providers: [
     { provide: ENV, useFactory: loadEnv },
-    Projects, ProjectCosts, ProjectSettings, ProjectFile, Tasks,
+    Contracts, Projects, ProjectCosts, ProjectSettings, ProjectFile, Tasks,
     Databases, TenantPrisma, Tenancy, RateLimiter, Stores, UsersService, ActivityService, ShellService, SharedProps, WebService, SignInService, RolesService, BranchesService, NotificationsService, EmployeesService, EmployeeFormReader, PayrollService, HrService, HrLists, AttendanceService, LeavesService, SalaryBooksService, WorkSites,
     StagesService, ClientScope, ClientRecords, JourneyService, StageEditor, JourneyView, ClientLists, ClientFile, ClientFormReader, PortalAccounts, InspectionCard, ClientForms, DocumentRules, LeadStatusesService,
     ChartService, LedgerService, StockPostings, StockService, Lookups, FinanceScope, FinanceLists, YearClose, PaperPostings, PapersService, BankPapers, ClaimsService, SupplierPapers, VoucherService, ClientFilesService, PettyCashService,

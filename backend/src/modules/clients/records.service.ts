@@ -1,4 +1,4 @@
-import { Inject, Injectable } from '@nestjs/common';
+import { Inject, Injectable, Logger } from '@nestjs/common';
 import { clients, Prisma } from '@prisma/client';
 import type { CurrentUser } from '../../auth/current-user';
 import { UsersService } from '../../auth/users.service';
@@ -39,9 +39,14 @@ export function phoneLogin(value: string | null): string | null {
   return digits.startsWith('0') ? digits : `${digits.length >= 11 ? '+' : '0'}${digits}`;
 }
 
+/** A deal moves forward along these, never back. */
+const DEAL_STAGES = ['qualification', 'proposal', 'negotiation', 'won', 'lost'];
+
 /** Every change to a client goes through here, so that the rules of App\Models\Client hold on every path. */
 @Injectable()
 export class ClientRecords {
+  private readonly failures = new Logger('Clients');
+
   constructor(
     private readonly scope: ClientScope, private readonly stages: StagesService, private readonly users: UsersService, private readonly notifications: NotificationsService,
     private readonly activity: ActivityService, @Inject(ENV) private readonly env: Env,
@@ -56,6 +61,20 @@ export class ClientRecords {
     const result = await context().db.$transaction((tx) => work({ tx, after }), { timeout: 20_000 });
     for (const task of after) await task();
     return result;
+  }
+
+  /** Something that follows a change without being part of it: when it fails it is undone on its own and reported. */
+  async attempt(work: Work, failure: string, follow: () => Promise<unknown>) {
+    const planned = work.after.length;
+    await work.tx.$executeRaw`savepoint follow`;
+    try {
+      await follow();
+      await work.tx.$executeRaw`release savepoint follow`;
+    } catch (error) {
+      await work.tx.$executeRaw`rollback to savepoint follow`;
+      work.after.length = planned;
+      this.failures.error(failure, error instanceof Error ? error.stack : String(error));
+    }
   }
 
   /** Other requests on this client wait until this one is done. */
@@ -154,6 +173,17 @@ export class ClientRecords {
         client_id: client.id, tenant_id: client.tenant_id, title: `صفقة ${client.name}`, stage: 'won', currency: text((await setting('crm.default_currency')) ?? 'EGP'), owner_id: client.assigned_to, created_by: currentUser().id, created_at: now, updated_at: now,
       } });
     }
+  }
+
+  /** The client's only open deal takes the quote or contract, and moves on to that stage. */
+  async linkDeal({ tx }: Work, { id, client_id, tenant_id }: { id: bigint; client_id: bigint | null; tenant_id: bigint | null }, link: 'price_quote_id' | 'contract_id', stage: string) {
+    if (client_id === null) return;
+    const open = await tx.deals.findMany({ where: { tenant_id, client_id, stage: { notIn: ['won', 'lost'] }, deleted_at: null }, take: 2 });
+    const [deal] = open;
+    if (open.length !== 1 || !deal) return;
+    const moves = DEAL_STAGES.indexOf(stage) > DEAL_STAGES.indexOf(deal.stage);
+    if (deal[link] && !moves) return;
+    await tx.deals.update({ where: { id: deal.id }, data: { [link]: deal[link] ?? id, ...(moves && { stage }), updated_at: this.now() } });
   }
 
   /** Closes the open stage as it stands. */

@@ -136,6 +136,9 @@ const SCREENS: [methods: string[], path: RegExp][] = [
   [['POST'], /^\/projects\/\d{1,18}\/boq\/freeze$/], [['PUT'], /^\/projects\/\d{1,18}\/design\/(design_2d|design_3d|technical_drawings|measurements)$/],
   [['GET', 'POST'], /^\/work\/tasks$/], [['GET'], /^\/work\/tasks\/(create|kanban|\d{1,18}(\/edit)?)$/], [['PUT', 'PATCH', 'DELETE'], /^\/work\/tasks\/\d{1,18}$/],
   [['POST'], /^\/(work\/tasks\/complete-all|api\/tasks\/\d{1,18}\/(subtasks|subtasks\/\d{1,18}\/toggle|toggle-completion|attachments\/\d{1,18}\/toggle-completion|comments))$/],
+  // The form of a contract carries files: saving it stays in Laravel, as do attachments, printing, the preview of its text, mail and export.
+  [['GET'], /^\/work\/contracts(\/(create|\d{1,18}(\/(edit|activities|boq-document))?))?$/], [['DELETE'], /^\/work\/contracts\/\d{1,18}$/], [['PUT'], /^\/work\/contracts\/\d{1,18}\/(payment-schedule|boq-document(\/template)?)$/],
+  [['POST'], /^\/(work\/(contracts\/\d{1,18}\/(activate|open-project)|boq-contract\/\d{1,18})|finance\/price-quotes\/\d{1,18}\/convert-to-contract)$/],
 ];
 
 /** Whoever makes 3D offers writes quotes on a screen of their own, with pictures, which stays in Laravel. */

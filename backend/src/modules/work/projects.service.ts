@@ -7,8 +7,9 @@ import { round } from '../../common/numbers';
 import { setting } from '../../common/settings';
 import { TenantPrisma } from '../../prisma/databases';
 import { NotFound, Refused } from '../../web/web-errors';
+import { boqTotals } from '../clients/boq';
 import { all, ClientScope, Sql } from '../clients/client-scope';
-import type { Work } from '../clients/records.service';
+import type { Tx, Work } from '../clients/records.service';
 import { NAMED, ROSTER } from '../crm/people';
 import { askedId, DAY } from '../inventory/lookups';
 import { StockService } from '../inventory/stock.service';
@@ -130,6 +131,22 @@ export class Projects {
   }
 
   // Changes
+
+  /** The client's bill of quantities with its lines, for whoever sees the client. */
+  async estimateOf(clientId: bigint | null, tx: Tx = context().db) {
+    const boq = clientId !== null && (await this.clients([clientId])).size ? await tx.client_boqs.findUnique({ where: { client_id: clientId } }) : null;
+    return boq && { boq, items: await tx.client_boq_items.findMany({ where: { client_boq_id: boq.id }, orderBy: [{ group_no: 'asc' }, { sort: 'asc' }] }) };
+  }
+  newestEstimate = (work: Work, id: bigint) => this.prisma.within(work.tx).project_boqs.findFirst({ where: { project_id: id }, orderBy: { id: 'desc' } });
+  /** The project keeps a copy of the client's estimate as it is now. */
+  async freeze(work: Work, project: projects, { boq, items }: NonNullable<Awaited<ReturnType<Projects['estimateOf']>>>) {
+    const now = this.now();
+    await work.tx.project_boqs.create({ data: {
+      project_id: project.id, tenant_id: project.tenant_id, number: boq.number, issued_at: boq.issued_at, admin_pct: boq.admin_pct, vat_pct: boq.vat_pct, discount: boq.discount, total: boqTotals(boq, items).total,
+      items: items.map(({ group_no, group_name, code, sub_statement, description, unit, qty, unit_price, notes, extra }) => ({ group_no, group_name, code, sub_statement, description, unit, qty: qty.toFixed(3), unit_price: unit_price.toFixed(2), notes, extra })),
+      estimated_cost: (await this.newestEstimate(work, project.id))?.estimated_cost ?? null, frozen_by: currentUser().id, frozen_at: now, created_at: now, updated_at: now,
+    } });
+  }
 
   statusChanged = (work: Work, id: bigint, from: string, after: Record<string, unknown>) => work.after.push(() => this.activity.audit({ type: PROJECT, id, action: 'status_changed', before: { status: from }, after, description: null }));
 

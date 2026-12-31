@@ -20,7 +20,7 @@ export const DESIGNS: Record<string, { label: string; stage: string | null; file
   design_2d: { label: 'تصميمات 2D', stage: 'design2d', files: ['2d', STAGE_LABELS.design2d!] }, design_3d: { label: 'تصميمات 3D', stage: 'design3d', files: ['3d', STAGE_LABELS.design3d!] },
   technical_drawings: { label: 'اللوحات الفنية', stage: null, files: [] }, measurements: { label: 'المقاسات والمعاينات', stage: null, files: [INSPECTION_CARD] },
 };
-const SCHEDULE_STATUSES: Record<string, string> = { pending: 'قيد الانتظار', due: 'مستحق', paid: 'مدفوع', cancelled: 'ملغي' };
+export const SCHEDULE_STATUSES: Record<string, string> = { pending: 'قيد الانتظار', due: 'مستحق', paid: 'مدفوع', cancelled: 'ملغي' };
 export const attachmentLinks = ({ id, project_id: project }: Pick<project_attachments, 'id' | 'project_id'>) => ({ view_url: url(`/projects/${project}/attachments/${id}/view`), download_url: url(`/projects/${project}/attachments/${id}/download`) });
 
 /** The page of one project and the form that opens over it. */

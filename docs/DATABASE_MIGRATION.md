@@ -31,4 +31,4 @@ Until the switch: nothing to undo. After it: MySQL holds the data as of the swit
 
 ## Demo databases for the company test
 
-`test/parity/companies.mjs` needs a registry with `acme` (active, own database where branch `MAIN` is renamed to `ACME only`), `closed` (suspended) and `ended` (end date in the past), with `PLATFORM_APEX=rootk.test` and `PLATFORM_ADMIN_DOMAIN=admin.rootk.test`.
+`test/parity/companies.mjs` needs a registry with `acme` (active, named `ACME`, modules `crm`, `hr` and `work`, own database where branch `MAIN` is renamed to `ACME only`), `closed` (suspended) and `ended` (end date in the past), with `PLATFORM_APEX=rootk.test` and `PLATFORM_ADMIN_DOMAIN=admin.rootk.test`.

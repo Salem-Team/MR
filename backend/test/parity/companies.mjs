@@ -65,6 +65,14 @@ test('company screens', { skip: !WEB_PASSWORD && 'WEB_PASSWORD is not set' }, as
   assert.ok(nest.page.props.subscription_notice.days_left > 0);
   const slugs = (p) => { p.auth.user.permissions.sort(); return p; };
   assert.deepEqual(slugs(nest.page.props), slugs(laravel.page.props));
+  // The text of a contract starts with the company's own name.
+  const made = await web(NEST_URL, 'acme.rootk.test', 'POST', '/work/boq-contract/1', cookies, {});
+  assert.equal(made.php, false);
+  const { pathname } = new URL(made.location);
+  const [old, text] = [await web(LARAVEL_URL, 'acme.rootk.test', 'GET', pathname, cookies), await web(NEST_URL, 'acme.rootk.test', 'GET', pathname, cookies)];
+  assert.equal(old.php, true); assert.equal(text.php, false);
+  assert.equal(text.page.props.document.fields.company_name, 'ACME');
+  assert.deepEqual(text.page.props.document, old.page.props.document);
   // The same cookies on another host open nothing.
   const elsewhere = await web(NEST_URL, 'localhost', 'GET', '/roles', { ...cookies });
   assert.match(elsewhere.location, /\/login$/);

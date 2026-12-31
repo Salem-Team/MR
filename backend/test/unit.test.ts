@@ -22,7 +22,7 @@ import { scopeArgs } from '../src/prisma/databases';
 import { deniesPath, deniesPermission } from '../src/tenancy/tenancy';
 
 const user = (facts: Partial<UserFacts>, modules?: string[]) => new CurrentUser(
-  { id: 1n, role: '', email: 'a@b.test', tenantId: 1n, branchId: null, roles: [], restrictions: new Set(), permissions: new Set(), ...facts }, modules ? { slug: 'x', modules } : null, ['root@b.test']);
+  { id: 1n, role: '', email: 'a@b.test', tenantId: 1n, branchId: null, roles: [], restrictions: new Set(), permissions: new Set(), ...facts }, modules ? { slug: 'x', name: 'x', modules } : null, ['root@b.test']);
 
 test('roles decide access as in Laravel', () => {
   assert.equal(user({ roles: ['employee'] }).can('branches.view'), false);
@@ -48,11 +48,11 @@ test('a screen may ask for all of its permissions, or any of them', () => {
 test('a module the company did not buy is closed, even for its super admin', () => {
   assert.equal(user({ roles: ['superadmin'] }, ['crm']).can('finance.invoices.view'), false);
   assert.equal(user({ roles: ['superadmin'] }, ['finance']).can('finance.invoices.view'), true);
-  assert.equal(deniesPermission({ slug: 'x', modules: [] }, 'hr.employees.view'), false);
-  assert.equal(deniesPermission({ slug: 'x', modules: [] }, 'hr.salaries.view'), true);
-  assert.equal(deniesPath({ slug: 'x', modules: ['crm'] }, '/finance/ai-cfo'), true);
-  assert.equal(deniesPath({ slug: 'x', modules: [] }, '/hr/employees/5'), false);
-  assert.equal(deniesPath({ slug: 'x', modules: [] }, '/hr/salaries'), true);
+  assert.equal(deniesPermission({ slug: 'x', name: 'x', modules: [] }, 'hr.employees.view'), false);
+  assert.equal(deniesPermission({ slug: 'x', name: 'x', modules: [] }, 'hr.salaries.view'), true);
+  assert.equal(deniesPath({ slug: 'x', name: 'x', modules: ['crm'] }, '/finance/ai-cfo'), true);
+  assert.equal(deniesPath({ slug: 'x', name: 'x', modules: [] }, '/hr/employees/5'), false);
+  assert.equal(deniesPath({ slug: 'x', name: 'x', modules: [] }, '/hr/salaries'), true);
   assert.equal(deniesPath(null, '/finance'), false);
 });
 
@@ -191,5 +191,9 @@ test('a title becomes the short name of its role as Laravel writes it', () => {
 
 test('screens of projects and tasks are open, and what stays in Laravel is not', () => {
   for (const [method, path] of [['GET', '/projects'], ['GET', '/projects/create'], ['GET', '/projects/costs'], ['GET', '/projects/5/edit'], ['PATCH', '/projects/5/status'], ['PUT', '/projects/5/design/design_2d'], ['POST', '/projects/5/boq/freeze'], ['PUT', '/work/tasks/5'], ['GET', '/work/tasks/kanban'], ['POST', '/api/tasks/5/subtasks/6/toggle'], ['POST', '/api/tasks/5/comments']] as const) assert.ok(isScreen(method, path), `${method} ${path}`);
-  for (const [method, path] of [['POST', '/projects'], ['PUT', '/projects/5'], ['GET', '/projects/export'], ['GET', '/projects/5/chat/messages'], ['POST', '/projects/5/design/design_2d/files'], ['GET', '/work/tasks/export'], ['GET', '/work/contracts'], ['PUT', '/api/tasks/5/subtasks/6'], ['DELETE', '/api/tasks/5/comments/6'], ['GET', '/api/tasks/5/attachments/6/view']] as const) assert.ok(!isScreen(method, path), `${method} ${path}`);
+  for (const [method, path] of [['POST', '/projects'], ['PUT', '/projects/5'], ['GET', '/projects/export'], ['GET', '/projects/5/chat/messages'], ['POST', '/projects/5/design/design_2d/files'], ['GET', '/work/tasks/export'], ['PUT', '/api/tasks/5/subtasks/6'], ['DELETE', '/api/tasks/5/comments/6'], ['GET', '/api/tasks/5/attachments/6/view']] as const) assert.ok(!isScreen(method, path), `${method} ${path}`);
+});
+test('contracts: the pages and what is done on them are ours, the forms and papers are not', () => {
+  for (const [method, path] of [['GET', '/work/contracts'], ['GET', '/work/contracts/create'], ['GET', '/work/contracts/5/edit'], ['DELETE', '/work/contracts/5'], ['POST', '/work/contracts/5/activate'], ['PUT', '/work/contracts/5/payment-schedule'], ['PUT', '/work/contracts/5/boq-document/template'], ['POST', '/work/boq-contract/5'], ['POST', '/finance/price-quotes/5/convert-to-contract']] as const) assert.ok(isScreen(method, path), `${method} ${path}`);
+  for (const [method, path] of [['POST', '/work/contracts'], ['PUT', '/work/contracts/5'], ['GET', '/work/contracts/export'], ['GET', '/work/contracts/5/print'], ['POST', '/work/contracts/5/attachments'], ['GET', '/work/contracts/5/boq-document/pdf'], ['POST', '/work/contracts/5/send-email']] as const) assert.ok(!isScreen(method, path), `${method} ${path}`);
 });

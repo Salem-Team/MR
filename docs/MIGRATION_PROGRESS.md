@@ -40,7 +40,7 @@ VERIFIED here means: the same requests gave the same answers from Laravel and Ne
 | Suppliers and their invoices, liabilities, cheques, bank instruments, client and subcontractor claims, vouchers | VERIFIED | Same test: up to 9 kinds of user, good and bad forms, then every row both systems wrote |
 | Credit notes, price quotes with the redirects of old estimates and proposals, the accountant's queue, petty cash, government invoices, reconciliations with the bank's statement, settlement files with their invoices and payments | VERIFIED | Same test. For NestJS alone: another company's petty cash, government invoices, reconciliations and files are neither shown nor changed |
 | Financial assistant (AI CFO) and its alerts | VERIFIED | Same test, with Laravel started on `test/parity/whole-months.php` (see below) |
-| Finance papers that stay for now: writing a price quote for those who make 3D offers, turning a quote into a contract, saving the edit of a petty expense, receipts, importing a bank statement, the assistant's Excel and PDF, confirming visit fees and stage amounts from the queue | NOT STARTED | Laravel still does this |
+| Finance papers that stay for now: writing a price quote for those who make 3D offers, saving the edit of a petty expense, receipts, importing a bank statement, the assistant's Excel and PDF, confirming visit fees and stage amounts from the queue | NOT STARTED | Laravel still does this |
 | Finance: Excel and PDF in and out, templates, an entry made from a paper (`journal-entries/from-transaction`), accounts and analyses made from the bill of quantities | NOT STARTED | Laravel still does this |
 | Attendance, corrections, live map, shifts, work sites | VERIFIED | `attendance.mjs`: 392 checks against Laravel, 0 differences |
 | Leaves, overtime, permissions, short leaves | VERIFIED | `leaves.mjs`: 0 differences in 544 checks against Laravel |
@@ -50,7 +50,9 @@ VERIFIED here means: the same requests gave the same answers from Laravel and Ne
 | Projects: the list, a project with its stages, design cards, contract, frozen estimate, costs, materials and subcontractors; status, stages, design cards, freezing and pricing the estimate, deleting; and the management screens (overview, phases, execution, costs, reports) | VERIFIED | `work.mjs`: 0 differences in 738 checks against Laravel, or only those listed below. The rows written, the logs, the notices and the dashboard's counters are compared too |
 | Tasks: the list, the board, a task, create, edit, delete, finish all, subtasks, finishing a task or a file, comments without files | VERIFIED | Same test |
 | Projects and tasks that stay for now: saving the form of a project (it carries files), files, the project's chat, comments with files, import and export, the settings of stages and of the form, and the task addresses no screen calls (editing and deleting a subtask or a comment, tags, dependencies) | NOT STARTED | Laravel still does this |
-| Contracts, timesheets, roadmaps, Site, other modules | NOT STARTED | |
+| Contracts: the list with the 3D tab, a contract, its log, the pages of the forms, activating, opening its project, the payment schedule with the invoice and collection it makes, deleting, the text of BOQ and cost plus contracts with the company's own template, starting one from the client's journey, and turning a price quote into a contract | VERIFIED | `test/parity/contracts.mjs`: 0 differences in 550 checks, 10 kinds of user, then every row both systems wrote, entries, projects, deals, journeys and counters included. The company's name in the text: `companies.mjs` |
+| Contracts that stay for now: saving the form of a contract (it carries files), attachments, print, preview and PDF of the text, saving it among the client's files, mail, export, `/api/v1/contracts` | NOT STARTED | Laravel still does this |
+| Timesheets, roadmaps, Site, other modules | NOT STARTED | |
 | Jobs, schedule, real time, exports | NOT STARTED | |
 | Swagger and `API_DOCUMENTATION.md` | NOT STARTED | `API_INVENTORY.md` lists the current routes |
 | Security review, load test, Docker, restore test | NOT STARTED | |
@@ -142,6 +144,13 @@ VERIFIED here means: the same requests gave the same answers from Laravel and Ne
 - A refusal on the page of a task sends the user back with the reason. Laravel shows a bare error page.
 - A place outside the map is refused in a comment. Laravel stores it, or answers 500 when the number does not fit its column.
 
+- A payment of a contract that is marked as paid stays where it was put in the schedule. Laravel moves it to the top (`validate` gives the rows back in the order of its rules).
+- A section of a contract's text without a heading or a body, or a list sent in place of a field, is refused with a reason. Laravel answers 500.
+- The people to name in a contract are the company's own. Laravel offers those of every company in the database.
+- The list of contracts comes in the order they were made. Laravel gives it no order, so pages may repeat a row.
+- The list of contracts gets three fields of each client. Laravel sends every column of the client. No screen reads the rest.
+- Someone without the permission gets "not allowed" for a missing contract too. Laravel answers "not found".
+
 ## Laravel faults kept as they are
 
 Salaries are still made in Laravel, so the preview must show the same amount. Fix these there first, then here.
@@ -190,6 +199,7 @@ Projects and tasks:
 
 - The management screens of projects read all projects and cut them into pages after, as in Laravel.
 - The comparison of projects and tasks ran on 31 December 2026 with trial rows only.
+- The comparison of contracts ran on 31 December 2026 with trial rows only. The hooks of a saved contract run here for what is done here; saving the form still runs Laravel's.
 - HR settings are shown by NestJS and saved by Laravel (`/system/settings/modules/hr`).
 - The HR comparison ran on 31 December 2026 with trial rows only. A report reads all its rows before it cuts them into pages.
 

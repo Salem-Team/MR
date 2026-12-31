@@ -3,7 +3,7 @@ import type { PrismaClient } from '@prisma/client';
 import type { CurrentUser } from '../auth/current-user';
 import type { WebRequest } from '../web/web-request';
 
-export interface Company { slug: string; modules: string[] }
+export interface Company { slug: string; name: string; modules: string[] }
 
 export interface RequestContext {
   /** null on a single-company install, where nothing is fenced. */

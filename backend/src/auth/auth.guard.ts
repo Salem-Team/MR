@@ -26,7 +26,7 @@ export const RequireAnyPermission = (...slugs: string[]) => SetMetadata(PERMISSI
 /** For a screen that decides by itself, because no single permission describes who may open it. */
 export const OWN_RULE = '';
 /** Someone kept from money may not open these, whatever else they may do. */
-const MONEY = /^\/finance\/(invoices|payments|treasury|client-claims|subcontractor-claims|progress-claims|suppliers|supplier-invoices|liabilities|cheques|facilities|guarantees|letters-of-credit|bank-instruments|bank-instrument-movements|client-files|government-invoices|estimates)(\/|$)/;
+const MONEY = /^\/(work\/contracts|finance\/(invoices|payments|treasury|client-claims|subcontractor-claims|progress-claims|suppliers|supplier-invoices|liabilities|cheques|facilities|guarantees|letters-of-credit|bank-instruments|bank-instrument-movements|client-files|government-invoices|estimates))(\/|$)/;
 const OPENED = 'opened';
 /** The HR settings screen opens these pages, so managing the settings gives these permissions on them, and only on them. */
 export const OpenedByHrSettings = (...slugs: string[]) => SetMetadata(OPENED, slugs);

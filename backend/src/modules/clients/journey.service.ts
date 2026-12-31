@@ -277,6 +277,24 @@ export class JourneyService {
     if (next && (client.lead_status_id === null || client.lead_status_id === statuses.find((status) => status.is_default)?.id)) await this.records.update(work, client, { lead_status_id: next.id });
   }
 
+  /** The client's contract is running: they are a client now, and whatever the journey still had before the materials is behind them. */
+  async advanceToContract(work: Work, id: bigint) {
+    let client = await this.records.lock(work, id);
+    if (client.status === 'prospect') client = await this.records.update(work, client, { status: 'active' });
+    const journey = await this.load(client, work.tx);
+    const { open, keys } = journey;
+    const [from, materials] = [open ? keys.indexOf(open.stage) : -1, keys.indexOf('materials')];
+    if (!open || from < 0 || materials < 0 || (from >= materials && open.stage !== 'offer')) return;
+    await this.setRow(work, open.id, { completed_at: this.records.now() });
+    await this.log(work, client, `تخطى مرحلة «${this.label(journey, open.stage)}» لأن العقد أصبح سارياً`);
+    // What is still owed for the 3D design waits on the finance screen.
+    const { price3d } = journey;
+    if (price3d && !has(metaOf(price3d).paid_at)) await this.setRow(work, price3d.id, { meta: { ...metaOf(price3d), reopened_at: this.records.iso(this.records.now()) } });
+    const next = keys.slice(open.stage === 'offer' ? from + 1 : materials).find((key) => journey.isActive(key));
+    if (next) await this.begin(work, journey, next, currentUser());
+    else await this.setRow(work, open.id, { meta: { ...metaOf(open), finished: true } });
+  }
+
   /** Everyone who could sit with the client, the owners first. */
   async attendees(tenantId: bigint | null) {
     const users = await context().db.users.findMany({ where: { tenant_id: tenantId, status: 'active', deleted_at: null, role: { notIn: ['client', 'partner'] } }, orderBy: { name: 'asc' }, select: { id: true, name: true } });

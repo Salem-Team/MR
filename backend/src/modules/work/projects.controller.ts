@@ -12,7 +12,6 @@ import { TenantPrisma } from '../../prisma/databases';
 import { Screen } from '../../web/screen';
 import { NotFound, Refused } from '../../web/web-errors';
 import { WebService } from '../../web/web.service';
-import { boqTotals } from '../clients/boq';
 import { idOf } from '../clients/checks';
 import { all, any, Sql } from '../clients/client-scope';
 import { ClientRecords, Work } from '../clients/records.service';
@@ -174,23 +173,14 @@ export class ProjectsController {
   }
   /** Without amounts: people who may not see the estimate read the client's log too. */
   private logEstimate = (work: Work, project: projects, words: string) => this.log(work, project, 'project_updated', `${words} لمشروع: ${this.named(project)}`);
-  private newest = (work: Work, id: bigint) => this.prisma.within(work.tx).project_boqs.findFirst({ where: { project_id: id }, orderBy: { id: 'desc' } });
 
   @Post(':id/boq/freeze') @RequirePermission(FREEZE)
   async freeze(@Param('id') id: string, @Res() _res: Response) {
     const project = await this.withContract(id);
-    const { db } = context();
-    const client = (await this.projects.clients([project.client_id])).get(project.client_id!);
-    const boq = client && (await db.client_boqs.findUnique({ where: { client_id: client.id } }));
-    const items = boq ? await db.client_boq_items.findMany({ where: { client_boq_id: boq.id }, orderBy: [{ group_no: 'asc' }, { sort: 'asc' }] }) : [];
-    if (!boq || !items.length) throw new ValidationError({ boq: [boq ? 'مقايسة العميل بلا بنود: أضف البنود ثم جمّد.' : 'لا توجد مقايسة للعميل: أنشئ المقايسة ثم جمّد.'] });
-    const now = this.projects.now();
+    const boq = await this.projects.estimateOf(project.client_id);
+    if (!boq?.items.length) throw new ValidationError({ boq: [boq ? 'مقايسة العميل بلا بنود: أضف البنود ثم جمّد.' : 'لا توجد مقايسة للعميل: أنشئ المقايسة ثم جمّد.'] });
     await this.records.transaction(async (work) => {
-      await work.tx.project_boqs.create({ data: {
-        project_id: project.id, tenant_id: project.tenant_id, number: boq.number, issued_at: boq.issued_at, admin_pct: boq.admin_pct, vat_pct: boq.vat_pct, discount: boq.discount, total: boqTotals(boq, items).total,
-        items: items.map(({ group_no, group_name, code, sub_statement, description, unit, qty, unit_price, notes, extra }) => ({ group_no, group_name, code, sub_statement, description, unit, qty: qty.toFixed(3), unit_price: unit_price.toFixed(2), notes, extra })),
-        estimated_cost: (await this.newest(work, project.id))?.estimated_cost ?? null, frozen_by: currentUser().id, frozen_at: now, created_at: now, updated_at: now,
-      } });
+      await this.projects.freeze(work, project, boq);
       await this.logEstimate(work, project, 'تم تجميد المقايسة');
     });
     return this.web.back({ success: 'تم تجميد المقايسة' });
@@ -201,7 +191,7 @@ export class ProjectsController {
     const project = await this.withContract(id);
     const form = await plainForm({ estimated_cost: present((value, label) => (value === null ? null : amount(0, LARGEST)(value, label))) });
     await this.records.transaction(async (work) => {
-      const newest = await this.newest(work, project.id);
+      const newest = await this.projects.newestEstimate(work, project.id);
       if (!newest) throw new ValidationError({ boq: ['جمّد المقايسة أولاً.'] });
       await work.tx.project_boqs.update({ where: { id: newest.id }, data: { estimated_cost: form.estimated_cost === null ? null : text(form.estimated_cost), updated_at: this.projects.now() } });
       await this.logEstimate(work, project, 'تم تعديل التكلفة التقديرية');

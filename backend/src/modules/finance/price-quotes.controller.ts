@@ -9,15 +9,17 @@ import { amount, atLeast, date, eachOf, every, flag, list, matches, maxItems, nu
 import { float, round } from '../../common/numbers';
 import { filtersOf, paginate, perPageOf } from '../../common/paginate';
 import { setting } from '../../common/settings';
+import { NotificationsService } from '../../common/notifications.service';
 import { Screen } from '../../web/screen';
 import { NotFound, Refused } from '../../web/web-errors';
 import { WebService } from '../../web/web.service';
 import { boqTotals } from '../clients/boq';
 import { idOf } from '../clients/checks';
 import { all } from '../clients/client-scope';
-import { ClientRecords, Work } from '../clients/records.service';
+import { ClientRecords } from '../clients/records.service';
 import { saveSetting, settingsChanged } from '../crm/forms';
 import { asked, askedNumber, contains, flagged, minutes } from '../inventory/lookups';
+import { Contracts } from '../work/contracts.service';
 import { FinanceLists } from './lists';
 import { readForm, upTo } from './paper-form';
 import { PapersService } from './papers.service';
@@ -28,8 +30,6 @@ const [VIEW, CREATE, EDIT, DELETE, OFFER_3D] = ['view', 'create', 'edit', 'delet
 const HOME = '/finance/price-quotes';
 const STATUSES: Record<string, string> = { draft: 'مسودة', sent: 'مرسلة', accepted: 'مقبولة', rejected: 'مرفوضة', expired: 'منتهية' };
 const SORTS = ['quote_number', 'client_name', 'status', 'quote_date', 'expiry_date'];
-/** A deal moves forward along these, never back. */
-const DEAL_STAGES = ['qualification', 'proposal', 'negotiation', 'won', 'lost'];
 const SHORT = ['subtitle', 'city', 'project', 'owner', 'area', 'duration'];
 const LONG = ['works_3d', 'works_interior', 'scope', 'payment'];
 const isOpen = (quote: price_quotes) => ['draft', 'sent'].includes(quote.status);
@@ -38,12 +38,12 @@ const written = (value: unknown): boolean => (value !== null && typeof value ===
 const refuse = (field: string, message: string): never => { throw new ValidationError({ [field]: [message] }); };
 type Section = { key: string; title: string; default_lines?: string };
 
-/** Price quotes. The printed quote, turning one into a contract, and the forms of those who write 3D offers inside the document itself stay in Laravel. */
+/** Price quotes. The printed quote and the forms of those who write 3D offers inside the document itself stay in Laravel. */
 @Controller('finance')
 @Screen('signed-in')
 @RequirePermission(VIEW)
 export class PriceQuotesController {
-  constructor(private readonly web: WebService, private readonly lists: FinanceLists, private readonly records: ClientRecords, private readonly papers: PapersService) {}
+  constructor(private readonly web: WebService, private readonly lists: FinanceLists, private readonly records: ClientRecords, private readonly papers: PapersService, private readonly contracts: Contracts, private readonly notifications: NotificationsService) {}
   private get scope() { return this.lists.scope; }
   private find = (id: string) => this.scope.find<price_quotes>('price_quotes', id);
   private clients = () => this.lists.register('id, name, email, phone, address, sort_order');
@@ -171,20 +171,10 @@ export class PriceQuotesController {
     const row = await this.records.transaction(async (work) => {
       const number = await this.papers.nextNumber(work.tx, 'price_quotes', 'quote_number', text(await setting('estimation.price_quote_prefix')), true);
       const made = await work.tx.price_quotes.create({ data: this.papers.stamped({ ...data, tenant_id: tenantId, offer: json(currentUser().can(OFFER_3D) ? offer : null), quote_number: number }) as unknown as Prisma.price_quotesUncheckedCreateInput });
-      await this.linkDeal(work, made);
+      await this.records.linkDeal(work, made, 'price_quote_id', 'proposal');
       return made;
     });
     return this.to(row.id, { success: 'تم إنشاء عرض السعر بنجاح' });
-  }
-  /** The client's only open deal takes the quote, and moves on to that stage. */
-  private async linkDeal({ tx }: Work, { id, client_id, tenant_id }: price_quotes) {
-    if (client_id === null) return;
-    const open = await tx.deals.findMany({ where: { tenant_id, client_id, stage: { notIn: ['won', 'lost'] }, deleted_at: null }, take: 2 });
-    const [deal] = open;
-    if (open.length !== 1 || !deal) return;
-    const moves = DEAL_STAGES.indexOf('proposal') > DEAL_STAGES.indexOf(deal.stage);
-    if (deal.price_quote_id && !moves) return;
-    await tx.deals.update({ where: { id: deal.id }, data: { price_quote_id: deal.price_quote_id ?? id, ...(moves && { stage: 'proposal' }), updated_at: this.records.now() } });
   }
 
   @Put('price-quotes/:id') @RequirePermission(VIEW, EDIT)
@@ -211,6 +201,38 @@ export class PriceQuotesController {
     await this.scope.mayWrite(row);
     return this.to(row.id, (await this.change(row, { status: 'accepted' })) ? { success: 'تم قبول عرض السعر بنجاح' } : { error: 'لا يمكن قبول عرض سعر في هذه الحالة.' });
   }
+
+  /** An accepted quote becomes a draft contract of the same value, once. */
+  @Post('price-quotes/:id/convert-to-contract') @RequirePermission('work.contracts.create')
+  async convert(@Res() _res: Response, @Param('id') id: string) {
+    const quote = await this.find(id);
+    await this.scope.mayWrite(quote);
+    if (quote.status !== 'accepted') refuse('status', 'يمكن تحويل عرض السعر المقبول فقط إلى عقد.');
+    if (!quote.client_id) return refuse('client_id', 'عرض السعر يجب أن يكون مرتبطاً بعميل قبل التحويل إلى عقد.');
+    const clientId = quote.client_id;
+    const contract = await this.records.transaction(async (work) => {
+      const { tx } = work;
+      // Two at once: the second waits, then finds the contract of the first.
+      await tx.$queryRaw`select id from price_quotes where id = ${quote.id} for update`;
+      if (await tx.contracts.count({ where: { price_quote_id: quote.id, deleted_at: null } })) refuse('contract', 'تم تحويل هذا العرض إلى عقد مسبقاً.');
+      const client = await tx.clients.findFirst({ where: { id: clientId, deleted_at: null, OR: [this.papers.own(), { tenant_id: null }] } });
+      if (!client) return refuse('client_id', 'العميل المرتبط بعرض السعر غير متاح.');
+      const made = await this.contracts.save(work, null, {
+        tenant_id: client.tenant_id ?? currentUser().tenantId ?? quote.tenant_id, contract_number: this.contracts.newNumber(), subject: `عقد من عرض سعر ${quote.quote_number}`, title: [...(quote.description ?? '')].slice(0, 500).join('') || null,
+        // A 3D design is not work to be carried out.
+        execution_type: quote.offer ? null : await this.contracts.pricedBy(client), client_id: client.id, price_quote_id: quote.id, party_type: 'client', party_id: client.id, type: 'service', value: quote.total,
+        currency: (quote.currency || 'EGP').slice(0, 3).toUpperCase(), status: 'draft', description: quote.description,
+      });
+      await this.records.log(work, client.id, {
+        action: 'contract_created', description: `تم إنشاء عقد من عرض سعر ${quote.quote_number}: ${made.contract_number!}`, old: quote.quote_number, new: made.contract_number!, subject: ['Contract', made.id],
+      });
+      return made;
+    });
+    const path = `/work/contracts/${contract.id}`;
+    await this.notifications.sendToHolders('work.contracts.view', { type: 'activity', title: 'تم إنشاء عقد من عرض سعر', message: `${contract.subject} - ${contract.contract_number!}`, path, label: 'عرض العقد' });
+    return this.web.redirect(path, { success: 'تم تحويل عرض السعر إلى عقد بنجاح' });
+  }
+
   @Delete('price-quotes/:id') @RequirePermission(VIEW, DELETE)
   async destroy(@Res() _res: Response, @Param('id') id: string) {
     const row = await this.find(id);
