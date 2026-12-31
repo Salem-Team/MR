@@ -15,6 +15,7 @@ import { all } from '../clients/client-scope';
 import { ClientRecords, Tx } from '../clients/records.service';
 import { fromOn } from '../finance/paper-form';
 import { asked, askedNumber } from '../inventory/lookups';
+import { day } from './projects.service';
 import { Roadmaps, STATUS_LABELS, TYPE_LABELS } from './roadmaps.service';
 
 const { sql } = Prisma;
@@ -27,6 +28,8 @@ const words = (form: Form, ...names: string[]) => Object.fromEntries(names.filte
 const days = (form: Form, ...names: string[]) => Object.fromEntries(names.filter((name) => form[name] !== undefined).map((name) => [name, parseDay(form[name])]));
 /** A column that cannot be empty keeps what it has when the form sends nothing for it. */
 const kept = (form: Form, ...names: string[]) => Object.fromEntries(names.filter((name) => text(form[name])).map((name) => [name, name === 'order' ? Number(text(form[name])) : text(form[name])]));
+/** Days without a time: the page sends them back as it got them. */
+const plainDays = (roadmap: roadmaps) => ({ start_date: day(roadmap.start_date), end_date: day(roadmap.end_date) });
 const own = () => ({ tenant_id: currentUser().tenantId ?? undefined });
 
 @Controller('work/roadmap')
@@ -65,12 +68,15 @@ export class RoadmapsController {
     return this.web.page('Work/Roadmaps/Show', {
       roadmap: {
         id: roadmap.id, name: roadmap.name, description: roadmap.description, type: roadmap.type, type_label: TYPE_LABELS[roadmap.type] ?? roadmap.type, project: project || null, status: roadmap.status, status_label: STATUS_LABELS[roadmap.status] ?? roadmap.status,
-        progress: roadmap.progress, start_date: roadmap.start_date, end_date: roadmap.end_date, ...parts, created_at: roadmap.created_at, updated_at: roadmap.updated_at,
+        progress: roadmap.progress, ...plainDays(roadmap), ...parts, created_at: roadmap.created_at, updated_at: roadmap.updated_at,
       }, users,
     });
   }
   @Get(':id/edit') @RequirePermission(EDIT)
-  async edit(@Param('id') id: string, @Res() _res: Response) { return this.web.page('Work/Roadmaps/Edit', { roadmap: await this.roadmaps.open(id), projects: await this.projects() }); }
+  async edit(@Param('id') id: string, @Res() _res: Response) {
+    const roadmap = await this.roadmaps.open(id);
+    return this.web.page('Work/Roadmaps/Edit', { roadmap: { ...roadmap, ...plainDays(roadmap) }, projects: await this.projects() });
+  }
 
   // The roadmap itself
 

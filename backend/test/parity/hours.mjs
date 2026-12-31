@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { both, NOTIFICATIONS, part, sameRows, visits } from './steps.mjs';
-import { NEST_DB, sql } from './visitors.mjs';
+import { LARAVEL_DB, NEST_DB, sql } from './visitors.mjs';
 
 // Laravel offers the people of every company to choose from, and gives some lists no order of their own.
 const own = Object.groupBy(sql(NEST_DB, 'select id,tenant_id from users').split('\n').map((row) => row.split('|')), ([, tenant]) => tenant);
@@ -113,7 +113,19 @@ part('tasks', async (t) => {
   const edit = (id, more) => ['PUT', `/${id}`, { name: `مهمة ${id}`, description: null, priority: 'high', start_date: '', due_date: '', assignees: [263], ...more }];
   await villa('planner', ...edit(508)); await villa('planner', ...edit(99999)); await villa('idler', ...edit(506));
   for (const [id, more] of [[506, { status: 'review' }], [506, { status: 'completed', assignees: [264, 262] }], [506, { status: 'todo' }], [506, {}], [504, { status: 'completed' }], [505, { status: 'completed' }], [503, { status: 'completed' }], [503, { status: 'todo' }], [502, { status: 'todo', assignees: undefined }], [502, { status: 'completed', due_date: '2026-08-30' }], [507, { status: 'in_progress', due_date: '2026-01-01' }], [507, { status: 'cancelled', due_date: '2026-01-01' }]]) await villa('planner', ...edit(id, more));
-  // Dates as the pages show them, which their forms send back.
+  // What the page got goes back unchanged when only the status is chosen, whether it was opened by a link or loaded whole.
+  for (const mode of ['inertia', 'html']) await t.test(`choosing a status keeps the dates, page as ${mode}`, async () => {
+    for (const [i, db] of [LARAVEL_DB, NEST_DB].entries()) {
+      const dates = () => sql(db, 'select start_date,due_date,status from roadmap_tasks where id=502');
+      const [start, due] = dates().split('|').map((date) => date || null);
+      const page = (await people.planner[i].send('GET', `${MAPS}/501`, { mode })).body;
+      const task = page.props.roadmap.phases.flatMap((phase) => phase.tasks).find(({ id }) => id === 502);
+      assert.deepEqual([task.start_date, task.due_date, page.props.roadmap.start_date, page.props.roadmap.phases.find(({ id }) => id === 501).target_date], [start, due, '2026-07-01', '2026-09-01']);
+      await people.planner[i].send('PUT', `${MAPS}/501/tasks/502`, { body: { name: task.name, description: '', status: 'review', priority: task.priority, start_date: task.start_date, due_date: task.due_date, assignees: task.assignees.map(({ id }) => id) } });
+      assert.equal(dates(), `${start ?? ''}|${due}|review`);
+    }
+  });
+  // A date that is none is refused.
   await villa('planner', ...edit(506, { status: 'review', due_date: '2027/1/5 12:00 ص' }));
   await firm('planner', ...edit(508, { status: 'in_progress', due_date: '2026-12-01', assignees: [262, 264] })); await firm('boss', ...edit(508, { status: 'completed', due_date: '2026-12-31', assignees: [] })); await firm('planner', ...edit(511, { status: 'completed' })); await firm('planner', ...edit(509, { status: 'completed', due_date: '2026-12-31' }));
   for (const [who, id] of [['boss', 506], ['planner', 508], ['planner', 506], ['planner', 506], ['planner', 502], ['planner', 501]]) await villa(who, 'DELETE', `/${id}`);

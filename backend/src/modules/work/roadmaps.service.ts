@@ -8,6 +8,7 @@ import { TenantPrisma } from '../../prisma/databases';
 import { NotFound, Refused } from '../../web/web-errors';
 import { all, ClientScope, Sql } from '../clients/client-scope';
 import type { Tx } from '../clients/records.service';
+import { day } from './projects.service';
 
 const { sql } = Prisma;
 /** How far a task without parts is, by its status alone. */
@@ -104,11 +105,11 @@ export class Roadmaps {
     ]);
     const shown = (task: roadmap_tasks): object => ({
       id: task.id, name: task.name, description: task.description, phase_id: task.phase_id, progress: task.progress, status: task.status, status_label: TASK_LABELS[task.status] ?? task.status, priority: task.priority,
-      priority_label: PRIORITIES[task.priority] ?? task.priority, start_date: task.start_date, due_date: task.due_date, order: task.order, parent_task_id: task.parent_task_id,
+      priority_label: PRIORITIES[task.priority] ?? task.priority, start_date: day(task.start_date), due_date: day(task.due_date), order: task.order, parent_task_id: task.parent_task_id,
       assignees: assignees.filter((one) => one.task === task.id).map(({ task: _, ...person }) => person), subtasks: tasks.filter((one) => one.parent_task_id === task.id).map(shown),
     });
     const under = (phaseId: bigint | null) => tasks.filter((task) => task.phase_id === phaseId && task.parent_task_id === null).map(shown);
-    const step = ({ id, name, description, target_date, progress, status }: Pick<roadmap_phases, 'id' | 'name' | 'description' | 'target_date' | 'progress' | 'status'>) => ({ id, name, description, target_date, progress, status, status_label: STEP_LABELS[status] ?? status });
+    const step = ({ id, name, description, target_date, progress, status }: Pick<roadmap_phases, 'id' | 'name' | 'description' | 'target_date' | 'progress' | 'status'>) => ({ id, name, description, target_date: day(target_date), progress, status, status_label: STEP_LABELS[status] ?? status });
     return { milestones: milestones.map(step), phases: phases.map((phase) => ({ ...step(phase), order: phase.order, tasks: under(phase.id) })), tasks: under(null) };
   }
 
