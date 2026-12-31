@@ -16,7 +16,9 @@ const DEDUCTION: Record<string, { title: string; color: string }> = {
   <VTable v-if="rows.length">
     <thead>
       <tr>
+        <th v-if="showEmployee">الكود</th>
         <th v-if="showEmployee">الموظف</th>
+        <th v-if="showEmployee">الموبايل</th>
         <th>النوع</th>
         <th>التاريخ</th>
         <th>السبب</th>
@@ -27,12 +29,14 @@ const DEDUCTION: Record<string, { title: string; color: string }> = {
     </thead>
     <tbody>
       <tr v-for="row in rows" :key="row.id">
+        <td v-if="showEmployee">{{ row.user?.employee_code || '—' }}</td>
         <td v-if="showEmployee">
           <Link :href="`/hr/employees/${row.user?.id}`" class="font-weight-medium">{{ row.user?.name }}</Link>
-          <div v-if="row.user?.employee_code" class="text-caption text-disabled">
-            {{ row.user?.employee_code }}
+          <div v-if="row.user?.email" class="text-caption text-disabled">
+            {{ row.user?.email }}
           </div>
         </td>
+        <td v-if="showEmployee"><bdi dir="ltr">{{ row.user?.phone || '—' }}</bdi></td>
         <td>{{ row.type }}</td>
         <td><bdi dir="ltr">{{ row.date }}</bdi></td>
         <td>{{ row.reason }}</td>

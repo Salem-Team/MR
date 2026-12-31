@@ -70,11 +70,6 @@ const pageItems = computed(() => sorted.value.slice((current.value - 1) * perPag
 const lateCount = computed(() => props.progress.filter(p => p.late).length)
 const costById = computed(() => new Map((props.costs || []).map(c => [c.id, c])))
 
-function setPerPage(n: number) {
-  perPage.value = n
-  page.value = 1
-}
-
 // الرسم يعرض أعلى 8 مشاريع تكلفة؛ الباقي في جدول المشاريع
 const topCosts = computed(() => (props.costs || []).filter(c => c.estimate || c.actual)
   .sort((a, b) => Math.max(b.actual ?? 0, b.estimate ?? 0) - Math.max(a.actual ?? 0, a.estimate ?? 0))
@@ -351,7 +346,7 @@ function filterStatus(status: string) {
               </tr>
             </tbody>
           </VTable>
-          <PmPager :page="current" :last-page="lastPage" :per-page="perPage" :total="progress.length" @page="page = $event" @per-page="setPerPage" />
+          <PmPager :page="current" :last-page="lastPage" :per-page="perPage" :total="progress.length" @page="page = $event" />
         </template>
         <DsEmptyState v-else icon="tabler-filter-off" title="لا توجد مشاريع تطابق الفلاتر" description="امسح فلتر المشروع أو اختر كل الحالات." />
       </VCard>

@@ -597,8 +597,9 @@ function deltaClass(n: number) {
           <VDataTable
             v-if="!mdAndDown"
             :headers="[
+              { title: 'الكود', key: 'employee_code', value: 'user.employee_code', width: '100px' },
               { title: 'الموظف', key: 'user', minWidth: '200px' },
-              { title: 'كود', key: 'employee_code', width: '100px' },
+              { title: 'الموبايل', key: 'phone', value: 'user.phone', width: '140px' },
               { title: 'أساسي', key: 'base_salary' },
               { title: 'زيادات', key: 'additions_total' },
               { title: 'إجمالي استحقاق', key: 'gross_income' },
@@ -629,11 +630,15 @@ function deltaClass(n: number) {
                   <h6 class="text-body-2 font-weight-bold mb-0 text-high-emphasis">
                     {{ item.user?.name || '—' }}
                   </h6>
+                  <div class="text-caption text-medium-emphasis">{{ item.user?.email }}</div>
                   <span class="text-caption text-medium-emphasis">
                     {{ item.user?.department?.name || 'غير محدد' }}
                   </span>
                 </div>
               </div>
+            </template>
+            <template #item.phone="{ item }: { item: any }">
+              <bdi dir="ltr" class="text-body-2 text-no-wrap">{{ item.user?.phone || '—' }}</bdi>
             </template>
 
             <template #item.employee_code="{ item }: { item: any }">
@@ -751,6 +756,9 @@ function deltaClass(n: number) {
                       <div class="font-weight-bold">
                         {{ salary.user?.name || '—' }}
                       </div>
+                      <div v-if="salary.user?.employee_code" class="text-caption text-medium-emphasis">{{ salary.user.employee_code }}</div>
+                      <div v-if="salary.user?.email" class="text-caption text-medium-emphasis">{{ salary.user.email }}</div>
+                      <div v-if="salary.user?.phone" class="text-caption text-medium-emphasis"><bdi dir="ltr">{{ salary.user.phone }}</bdi></div>
                       <div class="text-caption text-medium-emphasis">
                         {{ salary.user?.department?.name || 'غير محدد' }}
                       </div>

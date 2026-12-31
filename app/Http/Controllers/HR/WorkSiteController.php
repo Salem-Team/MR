@@ -30,7 +30,7 @@ class WorkSiteController extends Controller
             'projects' => Project::orderBy('name')->get(['id', 'name', 'code']),
             'employees' => $this->employees()->where('status', 'active')->orderBy('name')->get(['id', 'name', 'employee_code']),
             'assignments' => DailyWorkSite::whereDate('date', '>=', today()->toDateString())->whereHas('user')
-                ->with(['user:id,name,employee_code', 'workSite:id,name'])->orderBy('date')->get(),
+                ->with(['user:id,name,email,phone,employee_code', 'workSite:id,name'])->orderBy('date')->get(),
             'today' => today()->toDateString(),
         ];
     }

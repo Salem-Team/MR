@@ -182,6 +182,8 @@ class ComprehensiveReportService
                 'id' => $s->id,
                 'employee_name' => $s->user->name ?? 'غير محدد',
                 'employee_code' => $s->user->employee_code ?? '-',
+                'email' => $s->user?->email,
+                'phone' => $s->user?->phone,
                 'department' => $s->user->department?->name,
                 'designation' => $s->user->designation?->name,
                 'gross_salary' => ($s->base_salary ?? 0) + ($s->bonuses ?? 0) + ($s->overtime ?? 0),
@@ -240,6 +242,9 @@ class ComprehensiveReportService
             return [
                 'employee_id' => $user->id,
                 'employee_name' => $user->name,
+                'employee_code' => $user->employee_code ?? '-',
+                'email' => $user->email,
+                'phone' => $user->phone,
                 'department' => $user->department?->name,
                 'total_days' => $totalDays,
                 'present' => $present,
@@ -312,6 +317,9 @@ class ComprehensiveReportService
             'leaves' => $leaves->map(fn ($l) => [
                 'id' => $l->id,
                 'employee_name' => $l->user->name,
+                'employee_code' => $l->user->employee_code ?? '-',
+                'email' => $l->user->email,
+                'phone' => $l->user->phone,
                 'department' => $l->user->department?->name,
                 'leave_type' => $l->leaveType?->name_ar ?? $l->leaveType?->name ?? 'غير محدد',
                 'start_date' => $l->start_date->toDateString(),
@@ -727,7 +735,7 @@ class ComprehensiveReportService
             $query->where('employee_id', $employeeId);
         }
 
-        $custodies = $query->with(['employee:id,name', 'branch:id,name'])
+        $custodies = $query->with(['employee:id,name,email,phone,employee_code', 'branch:id,name'])
             ->orderBy('created_at', 'desc')
             ->get();
 
@@ -764,6 +772,9 @@ class ComprehensiveReportService
                 'id' => $c->id,
                 'code' => $c->code,
                 'employee_name' => $c->employee?->name,
+                'employee_code' => $c->employee?->employee_code ?? '-',
+                'email' => $c->employee?->email,
+                'phone' => $c->employee?->phone,
                 'branch_id' => $c->branch?->id,
                 'branch_name' => $c->branch?->name,
                 'amount' => $c->amount,

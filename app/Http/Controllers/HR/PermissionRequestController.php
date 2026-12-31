@@ -31,7 +31,7 @@ class PermissionRequestController extends Controller
             || $user->isSuperAdmin();
 
         // Build query
-        $queryBuilder = PermissionRequest::with(['user:id,name,employee_code', 'approver:id,name'])
+        $queryBuilder = PermissionRequest::with(['user:id,name,email,phone,employee_code','approver:id,name'])
             ->orderByDesc('created_at');
 
         // Filter by user permissions

@@ -69,8 +69,10 @@ const statsSafe = computed(() => ({
 }))
 
 const headers = [
-  { title: 'الكود', key: 'code', sortable: false },
+  { title: 'كود الموظف', key: 'employee_code', sortable: false },
   { title: 'الموظف', key: 'employee', sortable: false },
+  { title: 'الموبايل', key: 'phone', sortable: false },
+  { title: 'كود العهدة', key: 'code', sortable: false },
   { title: 'المبلغ', key: 'amount', sortable: false },
   { title: 'طريقة الدفع', key: 'payment_method', sortable: false },
   { title: 'المصروفات', key: 'expenses', sortable: false },
@@ -207,25 +209,6 @@ function formatCurrency(amount: number) {
     currency: 'EGP',
     minimumFractionDigits: 2,
   }).format(amount)
-}
-
-const perPageItems = [
-  { value: 10, title: '10' },
-  { value: 15, title: '15' },
-  { value: 25, title: '25' },
-  { value: 50, title: '50' },
-]
-
-function updatePerPage(val: number) {
-  itemsPerPage.value = val
-  router.get('/custodies', {
-    search: search.value || undefined,
-    status: selectedStatus.value || undefined,
-    employee_id: selectedEmployee.value || undefined,
-    branch_id: selectedBranch.value || undefined,
-    page: 1,
-    per_page: val,
-  }, { preserveState: true, preserveScroll: true })
 }
 
 const deletingCustodyId = ref<number | null>(null)
@@ -559,21 +542,6 @@ function custodyMetaLine(item: any): string {
                   مسح
                 </VBtn>
               </VCol>
-              <VCol cols="12" md="2" class="d-flex align-center">
-                <div class="d-flex align-center gap-2 w-100 flex-wrap">
-                  <span class="text-caption opacity-70 text-no-wrap">عرض:</span>
-                  <AppSelect
-                    :model-value="itemsPerPage"
-                    :items="perPageItems"
-                    item-title="title"
-                    item-value="value"
-                    density="compact"
-                    class="flex-grow-1 custody-per-page-select"
-                    hide-details
-                    @update:model-value="(v) => updatePerPage(Number(v))"
-                  />
-                </div>
-              </VCol>
             </VRow>
           </div>
         </VExpandTransition>
@@ -615,6 +583,11 @@ function custodyMetaLine(item: any): string {
 
                 <div class="text-body-1 font-weight-semibold">
                   {{ item.employee?.name || '—' }}
+                </div>
+                <div v-if="item.employee" class="text-caption text-medium-emphasis">
+                  {{ item.employee.employee_code || '—' }}
+                  <span v-if="item.employee.email"> · {{ item.employee.email }}</span>
+                  · <bdi dir="ltr">{{ item.employee.phone || '—' }}</bdi>
                 </div>
                 <div v-if="item.branch?.name" class="mt-1">
                   <BranchChip :branch="item.branch" sm />
@@ -777,10 +750,19 @@ function custodyMetaLine(item: any): string {
               </VChip>
             </template>
 
+            <template #item.employee_code="{ item }">
+              {{ item.employee?.employee_code || '—' }}
+            </template>
+
+            <template #item.phone="{ item }">
+              <bdi dir="ltr">{{ item.employee?.phone || '—' }}</bdi>
+            </template>
+
             <template #item.employee="{ item }">
               <div class="d-flex flex-column gap-1 py-1">
                 <span v-if="item.employee" class="font-weight-medium">{{ item.employee.name }}</span>
                 <span v-else class="text-medium-emphasis">—</span>
+                <span v-if="item.employee?.email" class="text-caption text-medium-emphasis">{{ item.employee.email }}</span>
                 <BranchChip v-if="item.branch" :branch="item.branch" sm />
               </div>
             </template>
@@ -1082,11 +1064,6 @@ function custodyMetaLine(item: any): string {
 
 .custody-mobile-actions {
   border-top: 1px solid rgba(var(--v-border-color), 0.35);
-}
-
-.custody-per-page-select {
-  min-width: 72px;
-  max-width: 120px;
 }
 
 .custodies-empty-icon {

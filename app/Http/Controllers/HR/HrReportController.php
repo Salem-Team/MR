@@ -87,6 +87,11 @@ class HrReportController extends Controller
 
         $tid = $request->user()->tenant_id;
 
+        if (isset($cols['employee'])) {
+            $at = array_search('employee', array_keys($cols), true) + 1;
+            $cols = array_slice($cols, 0, $at, true) + ['phone' => 'الموبايل'] + array_slice($cols, $at, null, true);
+        }
+
         return Inertia::render('HR/Reports/Index', [
             'report' => $report,
             'reports' => $money ? self::REPORTS : array_diff_key(self::REPORTS, array_flip(self::MONEY_REPORTS)),
@@ -183,6 +188,9 @@ class HrReportController extends Controller
             'code' => $employees[$userId]->employee_code,
             'employee' => $employees[$userId]->name,
             'department' => $employees[$userId]->department?->name,
+            // للعرض على الشاشة فقط؛ التصدير يأخذ مفاتيح الأعمدة دون غيرها.
+            'email' => $employees[$userId]->email,
+            'phone' => $employees[$userId]->phone,
         ];
         $base = ['code' => 'الكود', 'employee' => 'الموظف', 'department' => 'القسم'];
         $of = fn (string $model) => $model::query()->whereIn('user_id', $ids);

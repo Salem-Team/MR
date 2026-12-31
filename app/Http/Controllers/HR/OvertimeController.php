@@ -28,7 +28,7 @@ class OvertimeController extends Controller
         $user = Auth::user();
         $approves = $user->hasPermission('hr.overtime.approve');
 
-        $query = OvertimeRequest::with(['user:id,name,employee_code,manager_id', 'user.manager:id,name'])
+        $query = OvertimeRequest::with(['user:id,name,email,phone,employee_code,manager_id','user.manager:id,name'])
             ->orderByDesc('year')->orderByDesc('month')->orderBy('user_id');
         if (! $user->canSeeSalaryOf()) {
             $query->ownOrTeamOf($user);
@@ -39,7 +39,7 @@ class OvertimeController extends Controller
 
             return [
                 'id' => $r->id,
-                'user' => $r->user?->only(['id', 'name', 'employee_code']),
+                'user' => $r->user?->only(['id', 'name', 'email', 'phone', 'employee_code']),
                 'month' => $r->month,
                 'year' => $r->year,
                 'minutes' => $r->minutes,

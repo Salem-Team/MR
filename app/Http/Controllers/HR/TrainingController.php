@@ -51,7 +51,7 @@ class TrainingController extends Controller
         $manages = $user->can(self::MANAGE);
         abort_if(! $manages && $course->status !== 'open', 404);
 
-        $nominations = $course->nominations()->with(['user:id,name,employee_code,manager_id,department_id', 'user.department:id,name', 'nominator:id,name', 'expense:id,status'])
+        $nominations = $course->nominations()->with(['user:id,name,email,phone,employee_code,manager_id,department_id','user.department:id,name', 'nominator:id,name', 'expense:id,status'])
             ->when(! $manages, fn ($q) => $q->where(fn ($w) => $w->where('user_id', $user->id)
                 ->orWhere('nominated_by', $user->id)->orWhereHas('user', fn ($u) => $u->where('manager_id', $user->id))))
             ->latest('id')->get();
@@ -63,6 +63,8 @@ class TrainingController extends Controller
                 'id' => $n->id,
                 'employee' => $n->user?->name,
                 'employee_code' => $n->user?->employee_code,
+                'email' => $n->user?->email,
+                'phone' => $n->user?->phone,
                 'department' => $n->user?->department?->name,
                 'nominated_by' => $n->nominator?->name,
                 'status' => $n->status,

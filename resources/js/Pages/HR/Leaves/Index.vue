@@ -44,7 +44,9 @@ const { canCreate, canEdit, canDelete } = useCrudCan(
 const { showConfirmDelete, showAlert } = useDialog()
 
 const headers = [
+  { title: 'الكود', key: 'employee_code', sortable: false },
   { title: 'الموظف', key: 'user' },
+  { title: 'الموبايل', key: 'phone', sortable: false },
   { title: 'نوع الإجازة', key: 'leave_type' },
   { title: 'المدة', key: 'duration' },
   { title: 'التواريخ', key: 'dates' },
@@ -440,6 +442,8 @@ const approvableIds = computed<number[]>(() => leavesList.value.filter((r: any) 
                     <div v-if="item.user?.employee_code" class="text-caption text-disabled">
                       {{ item.user.employee_code }}
                     </div>
+                    <div v-if="item.user?.email" class="text-caption text-medium-emphasis text-truncate">{{ item.user.email }}</div>
+                    <div v-if="item.user?.phone" class="text-caption text-medium-emphasis"><bdi dir="ltr">{{ item.user.phone }}</bdi></div>
                   </div>
                 </div>
                 <VChip
@@ -541,6 +545,9 @@ const approvableIds = computed<number[]>(() => leavesList.value.filter((r: any) 
           @update:options="updateOptions"
         >
           <!-- User Column -->
+          <template #item.employee_code="{ item }">
+            {{ item.user?.employee_code || '—' }}
+          </template>
           <template #item.user="{ item }">
             <div class="d-flex align-center">
               <VAvatar size="32" class="me-2" color="primary" variant="tonal">
@@ -548,9 +555,12 @@ const approvableIds = computed<number[]>(() => leavesList.value.filter((r: any) 
               </VAvatar>
               <div class="d-flex flex-column">
                 <span class="font-weight-medium text-body-1">{{ item.user?.name || '-' }}</span>
-                <span class="text-caption text-disabled">{{ item.user?.employee_code }}</span>
+                <span class="text-caption text-disabled">{{ item.user?.email }}</span>
               </div>
             </div>
+          </template>
+          <template #item.phone="{ item }">
+            <bdi dir="ltr">{{ item.user?.phone || '—' }}</bdi>
           </template>
 
           <!-- Leave Type -->

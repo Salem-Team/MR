@@ -45,7 +45,9 @@ async function deleteRequest(item: { id: number; user_id?: number; status: strin
 }
 
 const headers = [
+  { title: 'الكود', key: 'employee_code', sortable: false },
   { title: 'الموظف', key: 'user' },
+  { title: 'الموبايل', key: 'phone', sortable: false },
   { title: 'التاريخ', key: 'date' },
   { title: 'من وقت', key: 'start_time' },
   { title: 'إلى وقت', key: 'end_time' },
@@ -406,6 +408,8 @@ const approvableIds = computed<number[]>(() => props.canApprove
                       <div v-if="item.user?.employee_code" class="text-caption text-disabled">
                         {{ item.user?.employee_code }}
                       </div>
+                      <div v-if="item.user?.email" class="text-caption text-medium-emphasis text-truncate">{{ item.user.email }}</div>
+                      <div v-if="item.user?.phone" class="text-caption text-medium-emphasis"><bdi dir="ltr">{{ item.user.phone }}</bdi></div>
                     </div>
                     <div class="text-caption text-medium-emphasis">
                       {{ item.date || '-' }}
@@ -512,11 +516,17 @@ const approvableIds = computed<number[]>(() => props.canApprove
           @update:options="updateOptions"
         >
           <!-- User -->
+          <template #item.employee_code="{ item }">
+            <span class="text-body-2">{{ item.user?.employee_code || '—' }}</span>
+          </template>
           <template #item.user="{ item }">
             <span class="text-body-2">{{ item.user?.name || '-' }}</span>
-            <div v-if="item.user?.employee_code" class="text-caption text-disabled">
-              {{ item.user?.employee_code }}
+            <div v-if="item.user?.email" class="text-caption text-disabled">
+              {{ item.user?.email }}
             </div>
+          </template>
+          <template #item.phone="{ item }">
+            <bdi dir="ltr" class="text-body-2">{{ item.user?.phone || '—' }}</bdi>
           </template>
 
           <!-- Date -->

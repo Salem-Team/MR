@@ -61,7 +61,7 @@ class SalaryController extends Controller
         $this->authorize('hr.salaries.view');
         $user = Auth::user();
 
-        $query = Salary::with(['user:id,name,employee_code,department_id,branch_id', 'user.branch:id,name', 'processor:id,name'])
+        $query = Salary::with(['user:id,name,email,phone,employee_code,department_id,branch_id','user.branch:id,name', 'processor:id,name'])
             ->orderByDesc('year')
             ->orderByDesc('month')
             ->orderBy('user_id');
@@ -123,6 +123,8 @@ class SalaryController extends Controller
                     'id' => $u->id,
                     'name' => $u->name,
                     'employee_code' => $u->employee_code,
+                    'email' => $u->email,
+                    'phone' => $u->phone,
                     'branch_id' => $u->branch_id,
                     'branch' => $u->branch ? ['id' => $u->branch->id, 'name' => $u->branch->name] : null,
                 ] : null,
@@ -1237,6 +1239,8 @@ class SalaryController extends Controller
                     'id' => $u->id,
                     'name' => $u->name,
                     'employee_code' => $u->employee_code,
+                    'email' => $u->email,
+                    'phone' => $u->phone,
                     'avatar_url' => $u->profile_picture,
                     'department' => $u->department ? [
                         'id' => $u->department->id,

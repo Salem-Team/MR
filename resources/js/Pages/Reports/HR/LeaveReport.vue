@@ -122,7 +122,9 @@ const donutHeight = computed(() => (display.xs.value ? 240 : 280))
 const barHeight = computed(() => (display.xs.value ? 260 : 280))
 
 const leaveListHeaders = [
+  { title: 'الكود', key: 'employee_code' },
   { title: 'اسم الموظف', key: 'employee_name' },
+  { title: 'الموبايل', key: 'phone' },
   { title: 'القسم', key: 'department' },
   { title: 'نوع الإجازة', key: 'leave_type' },
   { title: 'من تاريخ', key: 'start_date' },
@@ -410,6 +412,13 @@ const deptBreakdownHeaders = [
                       :items-per-page="10"
                       mobile-breakpoint="md"
                     >
+                      <template #item.employee_name="{ item }">
+                        {{ item.employee_name }}
+                        <div v-if="item.email" class="text-caption text-medium-emphasis">{{ item.email }}</div>
+                      </template>
+                      <template #item.phone="{ item }">
+                        <bdi dir="ltr">{{ item.phone || '—' }}</bdi>
+                      </template>
                       <template #item.status="{ item }">
                         <VChip
                           :color="getStatusColor(item.status)"

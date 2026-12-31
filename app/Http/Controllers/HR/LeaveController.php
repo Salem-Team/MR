@@ -45,7 +45,7 @@ class LeaveController extends Controller
         }
 
         $query = Leave::with([
-            'user' => fn ($q) => $q->withTrashed()->select(['id', 'name', 'email', 'employee_code', 'profile_picture', 'manager_id']),
+            'user' => fn ($q) => $q->withTrashed()->select(['id', 'name', 'email', 'phone', 'employee_code', 'profile_picture', 'manager_id']),
             'user.manager:id',
             'leaveType',
             'approver' => fn ($q) => $q->withTrashed()->select(['id', 'name']),

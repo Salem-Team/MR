@@ -53,7 +53,9 @@ interface TodayLogItem {
 }
 
 const headersFull = [
+  { title: 'الكود', key: 'employee_code', sortable: false },
   { title: 'الموظف', key: 'user' },
+  { title: 'الموبايل', key: 'phone', sortable: false },
   { title: 'التاريخ', key: 'date' },
   { title: 'وقت الحضور', key: 'check_in' },
   { title: 'وقت الانصراف', key: 'check_out' },
@@ -67,7 +69,7 @@ const headersFull = [
 const headers = computed(() => {
   if (props.canManageAll)
     return headersFull
-  return headersFull.filter(h => h.key !== 'user')
+  return headersFull.filter(h => !['employee_code', 'user', 'phone'].includes(h.key))
 })
 
 /**
@@ -775,6 +777,10 @@ function sessionDurationSeconds(log: TodayLogItem): number | null {
                     {{ getStatusLabel(item.status) }}
                   </VChip>
                 </div>
+                <div v-if="canManageAll && (item.user?.email || item.user?.phone)" class="d-flex flex-wrap gap-x-3 text-caption text-medium-emphasis mb-2">
+                  <span v-if="item.user.email">{{ item.user.email }}</span>
+                  <bdi v-if="item.user.phone" dir="ltr">{{ item.user.phone }}</bdi>
+                </div>
                 <div class="attendance-mobile-card__grid text-caption text-medium-emphasis">
                   <div><span class="font-weight-medium text-high-emphasis">التاريخ</span> {{ formatDate(item.date) }}</div>
                   <div><span class="font-weight-medium text-high-emphasis">الحضور</span> {{ formatTimeOnly(item.check_in) }}</div>
@@ -855,11 +861,17 @@ function sessionDurationSeconds(log: TodayLogItem): number | null {
             class="attendance-datatable"
             @update:options="updateOptions"
           >
+            <template #item.employee_code="{ item }">
+              <span class="text-no-wrap">{{ item.user?.employee_code || '—' }}</span>
+            </template>
             <template #item.user="{ item }">
               {{ item.user?.name || '—' }}
-              <div v-if="item.user?.employee_code" class="text-caption text-disabled">
-                {{ item.user?.employee_code }}
+              <div v-if="item.user?.email" class="text-caption text-disabled">
+                {{ item.user?.email }}
               </div>
+            </template>
+            <template #item.phone="{ item }">
+              <bdi dir="ltr" class="text-no-wrap">{{ item.user?.phone || '—' }}</bdi>
             </template>
             <template #item.date="{ item }">
               {{ formatDate(item.date) }}

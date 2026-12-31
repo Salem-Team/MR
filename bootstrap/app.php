@@ -58,6 +58,7 @@ return Application::configure(basePath: dirname(__DIR__))
         ]);
         $middleware->web(append: [
             \App\Http\Middleware\Platform\EnsureTenantModule::class,
+            \App\Http\Middleware\BlockExecutableUploads::class,
             \App\Http\Middleware\DenyMoneyBlindFinance::class,
             \App\Http\Middleware\InitializeTenant::class,
             \App\Http\Middleware\SecurityRequestHardening::class,
@@ -89,6 +90,7 @@ return Application::configure(basePath: dirname(__DIR__))
         ]);
         $middleware->api(append: [
             \App\Http\Middleware\Platform\EnsureTenantModule::class,
+            \App\Http\Middleware\BlockExecutableUploads::class,
             \App\Http\Middleware\RestrictPortalClient::class,
             \App\Http\Middleware\LogAuthSessionFailures::class,
             \App\Http\Middleware\EnforceApiTokenSecurity::class,

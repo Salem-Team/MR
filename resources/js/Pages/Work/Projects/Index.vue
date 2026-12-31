@@ -304,20 +304,6 @@ const emptyProjectsDescription = computed(() =>
     : 'لا توجد مشاريع بعد. أنشئ مشروعاً جديداً لبدء المتابعة والعمل.',
 )
 
-const perPageItems = [
-  { value: 5, title: '5' },
-  { value: 15, title: '15' },
-  { value: 25, title: '25' },
-  { value: 50, title: '50' },
-  { value: 100, title: '100' },
-]
-
-function updatePerPage(val: number) {
-  itemsPerPage.value = val
-  page.value = 1
-  router.get('/projects', buildQuery({ page: 1, per_page: val }), { preserveState: true, preserveScroll: true })
-}
-
 function getProject(row: unknown): ProjectRow {
   return row as ProjectRow
 }
@@ -467,20 +453,6 @@ const filterChips = computed(() => [
           class="search-field"
           prepend-inner-icon="tabler-search"
         />
-      </template>
-      <template #tools>
-        <div class="d-flex align-center gap-2">
-          <span class="text-caption text-medium-emphasis">عرض:</span>
-          <VSelect
-            v-model="itemsPerPage"
-            :items="perPageItems"
-            density="compact"
-            variant="outlined"
-            hide-details
-            class="per-page-select"
-            @update:model-value="updatePerPage"
-          />
-        </div>
       </template>
       <template #filters>
         <div style="flex: 1 1 220px; max-inline-size: 300px">
@@ -1103,14 +1075,6 @@ const filterChips = computed(() => [
 @media (min-width: 600px) {
   .branch-select { min-width: 175px; }
 }
-.per-page-wrap {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-.per-page-label { font-weight: 600; }
-.per-page-select { width: 84px; flex-shrink: 0; }
-
 .projects-entity-filter-block {
   padding: 12px 14px;
   border-radius: 14px;

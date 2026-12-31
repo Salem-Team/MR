@@ -145,7 +145,7 @@ const errFrom = computed(() => {
               :menu-props="{ maxWidth: 520, maxHeight: 360 }"
             >
               <template #selection="{ item }">
-                <div v-if="item" class="employee-shift-card__selection min-w-0 py-1">
+                <div v-if="item" class="employee-shift-card__selection min-w-0">
                   <span class="employee-shift-card__selection-name">{{ item.raw?.shiftName ?? item.title }}</span>
                   <span
                     v-if="item.raw?.timeRange"
@@ -283,15 +283,6 @@ const errFrom = computed(() => {
   max-width: 100%;
 }
 
-.employee-shift-card__field :deep(.v-field__input) {
-  flex-wrap: wrap;
-  align-items: flex-start;
-  align-self: stretch;
-  min-width: 0;
-  min-height: 2.75rem;
-  padding-block: 6px;
-}
-
 /* اختيار الوردية متعدد الأسطر دون قص */
 .employee-shift-card__field :deep(.v-field--variant-outlined .v-field__outline) {
   align-items: stretch;
@@ -305,9 +296,8 @@ const errFrom = computed(() => {
 
 .employee-shift-card__selection {
   display: flex;
-  flex-direction: column;
-  align-items: stretch;
-  gap: 2px;
+  align-items: baseline;
+  gap: 8px;
   max-width: 100%;
   text-align: start;
 }
@@ -345,10 +335,6 @@ const errFrom = computed(() => {
   text-align: center;
   line-height: 1.25;
   overflow-wrap: anywhere;
-}
-
-.employee-shift-card__field :deep(.v-select .v-field) {
-  min-height: 56px;
 }
 
 @media (max-width: 599px) {

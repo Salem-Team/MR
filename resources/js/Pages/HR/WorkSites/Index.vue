@@ -8,7 +8,7 @@ import { geoFailureMessage, getAccuratePosition } from '@/utils/geolocation'
 
 const props = defineProps<{
   employees: { id: number; name: string; employee_code: string | null }[]
-  assignments: { id: number; date: string; user: { name: string; employee_code: string | null }; work_site: { name: string } | null }[]
+  assignments: { id: number; date: string; user: { name: string; employee_code: string | null; email?: string | null; phone?: string | null }; work_site: { name: string } | null }[]
   today: string
   embedded?: boolean
   sites: { id: number; name: string; lat: number; lng: number; radius: number; employees_count: number; project_id: number | null; project: { name: string; code: string | null } | null }[]
@@ -160,16 +160,20 @@ async function remove(row: any) {
         <VTable v-if="assignments.length">
           <thead>
             <tr>
-              <th>التاريخ</th>
+              <th>الكود</th>
               <th>الموظف</th>
+              <th>الموبايل</th>
+              <th>التاريخ</th>
               <th>الموقع</th>
               <th />
             </tr>
           </thead>
           <tbody>
             <tr v-for="row in assignments" :key="row.id">
+              <td>{{ row.user.employee_code || '—' }}</td>
+              <td>{{ row.user.name }}<div v-if="row.user.email" class="text-caption text-medium-emphasis">{{ row.user.email }}</div></td>
+              <td><bdi dir="ltr">{{ row.user.phone || '—' }}</bdi></td>
               <td>{{ row.date.slice(0, 10) }}</td>
-              <td>{{ employeeTitle(row.user) }}</td>
               <td>{{ row.work_site?.name ?? '—' }}</td>
               <td class="text-end">
                 <VBtn icon size="small" variant="tonal" color="error" aria-label="حذف" @click="removeDaily(row)">

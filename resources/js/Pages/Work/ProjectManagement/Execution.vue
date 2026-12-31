@@ -44,7 +44,6 @@ const loading = ref(false)
 
 const filterProject = (id: number | null) => pmVisit({ project_id: id, page: null }, loading)
 const goTo = (page: number, key = 'page') => pmVisit({ [key]: page }, loading)
-const setPerPage = (perPage: number) => pmVisit({ per_page: perPage, page: null, assets_page: null }, loading)
 
 const materialSelection = usePmSelection(() => props.materials?.data.map(m => m.id) ?? [], () => props.tab)
 const supplierSelection = usePmSelection(() => props.suppliers?.data.map(s => s.id) ?? [], () => props.tab)
@@ -204,7 +203,7 @@ function editSupplier(s?: Supplier) {
           </tbody>
         </VTable>
         <DsEmptyState v-else icon="tabler-clipboard-off" title="لا توجد مهام" />
-        <PmPager :page="tasks.current_page" :last-page="tasks.last_page" :per-page="tasks.per_page" :total="tasks.total" noun="مهمة" @page="goTo" @per-page="setPerPage" />
+        <PmPager :page="tasks.current_page" :last-page="tasks.last_page" :per-page="tasks.per_page" :total="tasks.total" noun="مهمة" @page="goTo" />
       </VCard>
     </template>
 
@@ -231,7 +230,7 @@ function editSupplier(s?: Supplier) {
           </tbody>
         </VTable>
         <DsEmptyState v-else icon="tabler-device-laptop-off" title="لا توجد أصول في عهدة فرق المشاريع" description="تظهر الأصول عند تسليم عهدة لمدير أو عضو في أحد المشاريع." />
-        <PmPager :page="assets.current_page" :last-page="assets.last_page" :per-page="assets.per_page" :total="assets.total" @page="(p: number) => goTo(p, 'assets_page')" @per-page="setPerPage" />
+        <PmPager :page="assets.current_page" :last-page="assets.last_page" :per-page="assets.per_page" :total="assets.total" @page="(p: number) => goTo(p, 'assets_page')" />
       </VCard>
       <VCard v-if="materials" class="glass-card data-table-card" variant="flat">
         <PmTableToolbar title="خامات منصرفة ووارد مخازن المشاريع" icon="tabler-package">
@@ -264,7 +263,7 @@ function editSupplier(s?: Supplier) {
           </tbody>
         </VTable>
         <DsEmptyState v-else icon="tabler-package-off" title="لا توجد حركات خامات" description="تظهر بعد صرف خامة لعميل أحد المشاريع أو دخولها مخزناً مربوطاً بمشروع." />
-        <PmPager :page="materials.current_page" :last-page="materials.last_page" :per-page="materials.per_page" :total="materials.total" @page="goTo" @per-page="setPerPage" />
+        <PmPager :page="materials.current_page" :last-page="materials.last_page" :per-page="materials.per_page" :total="materials.total" @page="goTo" />
       </VCard>
     </template>
 
@@ -293,7 +292,7 @@ function editSupplier(s?: Supplier) {
           </tbody>
         </VTable>
         <DsEmptyState v-else icon="tabler-truck-off" title="لا توجد أوامر توريد من موردين لعملاء المشاريع" description="يظهر المورد بعد إنشاء أمر توريد له لعميل أحد المشاريع." />
-        <PmPager :page="suppliers.current_page" :last-page="suppliers.last_page" :per-page="suppliers.per_page" :total="suppliers.total" @page="goTo" @per-page="setPerPage" />
+        <PmPager :page="suppliers.current_page" :last-page="suppliers.last_page" :per-page="suppliers.per_page" :total="suppliers.total" @page="goTo" />
       </VCard>
       <VCard title="المقاولون">
         <DsEmptyState icon="tabler-users-group" title="لا يوجد سجل مقاولين في النظام بعد" description="المعروض حالياً الموردون فقط من أوامر التوريد." />

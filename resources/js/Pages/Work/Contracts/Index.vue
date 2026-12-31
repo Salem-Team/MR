@@ -193,20 +193,6 @@ const statusOptions = computed(() => is3d.value
   ? ['', 'draft', 'sent', 'accepted', 'rejected', 'expired'].map(value => ({ value, title: value ? getStatusLabel(value) : 'الكل' }))
   : finalStatusOptions)
 
-const perPageItems = [
-  { value: 5, title: '5' },
-  { value: 15, title: '15' },
-  { value: 25, title: '25' },
-  { value: 50, title: '50' },
-  { value: 100, title: '100' },
-]
-
-function updatePerPage(val: number) {
-  itemsPerPage.value = val
-  page.value = 1
-  refresh()
-}
-
 function switchKind(kind: unknown) {
   if (!kind || kind === props.kind)
     return
@@ -373,20 +359,6 @@ const filterChips = computed(() => [
           clearable
           prepend-inner-icon="tabler-search"
         />
-      </template>
-      <template #tools>
-        <div class="d-flex align-center gap-2">
-          <span class="text-caption opacity-60 font-weight-bold">عرض:</span>
-          <VSelect
-            :model-value="itemsPerPage"
-            :items="perPageItems"
-            variant="plain"
-            density="compact"
-            hide-details
-            class="page-size-selector col-min-60"
-            @update:model-value="updatePerPage"
-          />
-        </div>
       </template>
       <template #filters>
         <VSelect

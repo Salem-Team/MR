@@ -16,6 +16,8 @@ defineProps<{
     id: number
     name: string
     employee_code: string | null
+    email: string | null
+    phone: string | null
     social_insured: boolean
     social_insurance_number: string | null
     wage: number | null
@@ -51,7 +53,9 @@ const money = (n: number | null | undefined) => n ? n.toLocaleString('en-US', { 
       <VTable>
         <thead>
           <tr>
+            <th>الكود</th>
             <th>الموظف</th>
+            <th>الموبايل</th>
             <th>التأمين الاجتماعي</th>
             <th>أجر الاشتراك</th>
             <th>حصة الموظف (اجتماعي)</th>
@@ -68,7 +72,9 @@ const money = (n: number | null | undefined) => n ? n.toLocaleString('en-US', { 
             class="cursor-pointer"
             @click="router.visit(`/hr/employees/${r.id}`)"
           >
-            <td>{{ r.name }}<span class="text-caption text-medium-emphasis ms-2">{{ r.employee_code }}</span></td>
+            <td>{{ r.employee_code || '—' }}</td>
+            <td>{{ r.name }}<div v-if="r.email" class="text-caption text-medium-emphasis">{{ r.email }}</div></td>
+            <td><bdi dir="ltr">{{ r.phone || '—' }}</bdi></td>
             <td>
               <VChip
                 size="small"
@@ -95,7 +101,7 @@ const money = (n: number | null | undefined) => n ? n.toLocaleString('en-US', { 
           </tr>
           <tr v-if="!rows.length">
             <td
-              colspan="8"
+              colspan="10"
               class="text-center text-medium-emphasis"
             >
               لا يوجد موظفون
@@ -104,7 +110,7 @@ const money = (n: number | null | undefined) => n ? n.toLocaleString('en-US', { 
         </tbody>
         <tfoot v-if="totals && rows.length">
           <tr class="font-weight-bold">
-            <td colspan="3">
+            <td colspan="5">
               الإجمالي (الموظفين {{ money(totals.employee) }} · الشركة {{ money(totals.employer) }})
             </td>
             <td>{{ money(totals.social_employee) }}</td>

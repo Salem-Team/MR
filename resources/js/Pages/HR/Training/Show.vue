@@ -97,7 +97,9 @@ const approvableIds = computed<number[]>(() => props.nominations.filter(r => r.c
         <VTable v-if="nominations.length">
           <thead>
             <tr>
+              <th>الكود</th>
               <th>الموظف</th>
+              <th>الموبايل</th>
               <th>القسم</th>
               <th>رشّحه</th>
               <th>الحالة</th>
@@ -107,12 +109,14 @@ const approvableIds = computed<number[]>(() => props.nominations.filter(r => r.c
           </thead>
           <tbody>
             <tr v-for="row in nominations" :key="row.id">
+              <td>{{ row.employee_code || '—' }}</td>
               <td class="font-weight-medium">
                 {{ row.employee }}
-                <div v-if="row.employee_code" class="text-caption text-disabled">
-                  {{ row.employee_code }}
+                <div v-if="row.email" class="text-caption text-disabled">
+                  {{ row.email }}
                 </div>
               </td>
+              <td><bdi dir="ltr">{{ row.phone || '—' }}</bdi></td>
               <td>{{ row.department || '-' }}</td>
               <td>{{ row.nominated_by || '-' }}</td>
               <td>

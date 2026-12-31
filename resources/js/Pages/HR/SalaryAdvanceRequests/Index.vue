@@ -50,7 +50,9 @@ async function deleteRequest(item: { id: number; user_id?: number; status: strin
 }
 
 const headers = [
+  { title: 'الكود', key: 'employee_code', sortable: false },
   { title: 'الموظف', key: 'user' },
+  { title: 'الموبايل', key: 'phone', sortable: false },
   { title: 'المبلغ', key: 'amount' },
   { title: 'نوع السداد', key: 'repayment_type' },
   { title: 'الحالة', key: 'status' },
@@ -385,6 +387,8 @@ const approvableIds = computed<number[]>(() => props.canApprove
                       <div class="text-caption text-disabled">
                         {{ item.user?.employee_code || '' }}
                       </div>
+                      <div v-if="item.user?.email" class="text-caption text-medium-emphasis text-truncate">{{ item.user.email }}</div>
+                      <div v-if="item.user?.phone" class="text-caption text-medium-emphasis"><bdi dir="ltr">{{ item.user.phone }}</bdi></div>
                     </div>
                   </div>
                   <VChip
@@ -484,9 +488,15 @@ const approvableIds = computed<number[]>(() => props.canApprove
                 </VAvatar>
                 <div class="d-flex flex-column">
                   <span class="text-body-1 font-weight-medium mb-0">{{ item.user?.name || 'غير معروف' }}</span>
-                  <span class="text-caption text-medium-emphasis">{{ item.user?.employee_code || '---' }}</span>
+                  <span class="text-caption text-medium-emphasis">{{ item.user?.email }}</span>
                 </div>
               </div>
+            </template>
+            <template #item.employee_code="{ item }">
+              <span class="text-no-wrap">{{ item.user?.employee_code || '—' }}</span>
+            </template>
+            <template #item.phone="{ item }">
+              <bdi dir="ltr" class="text-no-wrap">{{ item.user?.phone || '—' }}</bdi>
             </template>
 
             <!-- Amount -->

@@ -433,19 +433,6 @@ watch(
   { deep: true },
 )
 
-const perPageItems = [
-  { value: 5, title: '5 صف' },
-  { value: 15, title: '15 صف' },
-  { value: 25, title: '25 صف' },
-  { value: 50, title: '50 صف' },
-  { value: 100, title: '100 صف' },
-]
-
-function updatePerPage(val: number) {
-  itemsPerPage.value = val
-  navigate({ page: 1, per_page: val })
-}
-
 function exportClients(format: ListExportFormat) {
   goListExport('/leads/export', format, buildQuery({ page: undefined, per_page: undefined }))
 }
@@ -693,7 +680,6 @@ const filterChips = computed(() => [
           <AppSelect v-model="createdFilter" :items="createdOptions" aria-label="تاريخ الإنشاء" density="compact" hide-details />
           <AppSelect v-model="areaFilter" :items="props.areas ?? []" aria-label="المنطقة" placeholder="كل المناطق" density="compact" hide-details clearable />
           <AppSelect v-model="stageFilter" :items="stageOptions" aria-label="المرحلة" density="compact" hide-details />
-          <AppSelect :model-value="itemsPerPage" :items="perPageItems" aria-label="عدد الصفوف" density="compact" hide-details @update:model-value="updatePerPage" />
           <VBtn class="clients-filter-row__reset" variant="tonal" color="secondary" prepend-icon="tabler-filter-off" :disabled="!hasClientsFilters" @click="resetClientsFilters">
             مسح الفلاتر
           </VBtn>
@@ -710,22 +696,6 @@ const filterChips = computed(() => [
           @click="setStage(card.id)"
         >
           {{ card.name }} ({{ card.count }})
-        </VChip>
-      </div>
-
-      <!-- تبويبات الشرائح + فلاتر الحالة والتأهيل -->
-      <VDivider />
-      <div class="d-flex flex-wrap align-center gap-2 pa-3">
-        <VChip
-          v-for="tab in segmentTabs"
-          :key="tab.key"
-          color="primary"
-          :variant="segment === tab.key ? 'flat' : 'outlined'"
-          :prepend-icon="segment === tab.key ? 'tabler-check' : undefined"
-          :aria-pressed="segment === tab.key"
-          @click="setSegment(tab.key)"
-        >
-          {{ tab.label }} ({{ tab.count }})
         </VChip>
         <VSpacer />
         <div v-if="!showMobileCards && selectedIds.length" class="d-flex flex-wrap align-center gap-2">
@@ -750,6 +720,23 @@ const filterChips = computed(() => [
             إلغاء التحديد
           </VBtn>
         </div>
+      </div>
+
+      <!-- تبويبات الشرائح + فلاتر الحالة والتأهيل -->
+      <VDivider />
+      <div class="d-flex flex-wrap align-center gap-2 pa-3">
+        <VChip
+          v-for="tab in segmentTabs"
+          :key="tab.key"
+          color="primary"
+          :variant="segment === tab.key ? 'flat' : 'outlined'"
+          :prepend-icon="segment === tab.key ? 'tabler-check' : undefined"
+          :aria-pressed="segment === tab.key"
+          @click="setSegment(tab.key)"
+        >
+          {{ tab.label }} ({{ tab.count }})
+        </VChip>
+        <VSpacer />
         <VMenu>
           <template #activator="{ props: menuProps }">
             <VBtn v-bind="menuProps" :variant="selectedStatus || qualifiedOnly ? 'tonal' : 'text'" append-icon="tabler-chevron-down">
@@ -916,7 +903,7 @@ const filterChips = computed(() => [
         :items-length="totalClients"
         item-value="id"
         v-model="selectedIds"
-        show-select
+        :show-select="canDelete || canAssign"
         class="premium-table clients-index-data-table"
         @update:options="updateOptions"
         @click:row="(event: Event, { item }: any) => openClient(event, getClient(item).id)"

@@ -305,7 +305,7 @@ const emptyPayrollSchemaDescription = computed(() =>
                   :error-messages="form.errors.late_grace_minutes"
                 />
               </VCol>
-              <VCol cols="12" md="6" class="d-flex align-end">
+              <VCol cols="12" md="6" class="d-flex align-start pt-md-8">
                 <VCheckbox
                   v-model="form.late_strict_mode"
                   label="التزام بالدقيقة (بدون سماح)"
@@ -323,7 +323,7 @@ const emptyPayrollSchemaDescription = computed(() =>
                 <AppTextField v-model.number="form.misconduct_deduction_default" label="خصم سوء السلوك الافتراضي (جنيه)" type="number" min="0" step="0.01" variant="outlined" density="comfortable" :error-messages="form.errors.misconduct_deduction_default" />
               </VCol>
               <VCol cols="12" md="6">
-                <AppTextField v-model.number="form.leave_deduction_daily_ratio" label="نسبة يوم لخصم الإجازة غير المدفوعة (من الراتب الأساسي)" type="number" min="0" max="1" step="0.0001" variant="outlined" density="comfortable" :error-messages="form.errors.leave_deduction_daily_ratio" hint="مثال 0.0333 ≈ 1/30" />
+                <AppTextField v-model.number="form.leave_deduction_daily_ratio" label="نسبة خصم يوم الإجازة غير المدفوعة" type="number" min="0" max="1" step="0.0001" variant="outlined" density="comfortable" :error-messages="form.errors.leave_deduction_daily_ratio" hint="من الراتب الأساسي، مثال 0.0333 ≈ 1/30" />
               </VCol>
               <VCol cols="12">
                 <div class="d-flex align-center justify-space-between mb-2">

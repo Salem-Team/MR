@@ -284,7 +284,8 @@ function submit() {
                 <VCol cols="12" md="6">
                   <AppTextField
                     v-model="form.password"
-                    :label="t('hr.employees.passwordUpdatePlaceholder')"
+                    :label="t('Password')"
+                    :placeholder="t('hr.employees.passwordUpdatePlaceholder')"
                     type="password"
                     variant="outlined"
                     density="comfortable"

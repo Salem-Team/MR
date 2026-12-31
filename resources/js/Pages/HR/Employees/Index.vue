@@ -58,6 +58,7 @@ watch(viewMode, (mode) => {
 })
 
 interface EmployeeRow {
+  phone?: string | null
   id: number
   name: string
   email: string | null
@@ -74,7 +75,9 @@ const { canCreate, canEdit, canDelete } = useCrudCan(
 )
 
 const headers = [
+  { title: 'الكود', key: 'employee_code', align: 'start' as const, width: '130px' },
   { title: t('hr.employees.title'), key: 'name', align: 'start' as const, minWidth: '220px' },
+  { title: 'الموبايل', key: 'phone', align: 'start' as const, width: '140px' },
   { title: 'الفرع', key: 'branch', align: 'start' as const, minWidth: '140px' },
   { title: t('hr.employees.departments'), key: 'department', align: 'start' as const, minWidth: '140px' },
   { title: t('hr.employees.designations'), key: 'designation', align: 'start' as const, minWidth: '140px' },
@@ -190,20 +193,6 @@ const applyFiltersDebounced = useDebounceFn(() => {
 }, 400)
 
 watch([search, selectedStatus, selectedDepartment, selectedBranch], applyFiltersDebounced)
-
-const perPageItems = [
-  { value: 5, title: '5' },
-  { value: 15, title: '15' },
-  { value: 25, title: '25' },
-  { value: 50, title: '50' },
-  { value: 100, title: '100' },
-]
-
-function updatePerPage(val: number) {
-  itemsPerPage.value = val
-  page.value = 1
-  refresh()
-}
 
 function exportEmployees(format: ListExportFormat) {
   goListExport('/hr/employees/export', format, {
@@ -519,20 +508,6 @@ if (import.meta.env.DEV) {
               </VBtn>
             </VBtnToggle>
           </div>
-
-          <div class="d-flex align-center gap-2 per-page-wrap employees-index-toolbar__perpage">
-            <span class="text-subtitle-2 text-medium-emphasis">{{ t('filters.view') }}</span>
-            <VSelect
-              :model-value="itemsPerPage"
-              :items="perPageItems"
-              density="compact"
-              hide-details
-              variant="outlined"
-              class="per-page-select employees-per-page"
-              @update:model-value="updatePerPage"
-            />
-            <span class="text-subtitle-2 text-medium-emphasis">{{ t('filters.perPage') }}</span>
-          </div>
         </div>
 
         <div
@@ -581,6 +556,9 @@ if (import.meta.env.DEV) {
                     </div>
                     <div class="text-caption text-medium-emphasis text-truncate">
                       {{ getRow(item).email || '—' }}
+                    </div>
+                    <div v-if="getRow(item).phone" class="text-caption text-medium-emphasis">
+                      <bdi dir="ltr">{{ getRow(item).phone }}</bdi>
                     </div>
                   </div>
                 </div>
@@ -688,12 +666,17 @@ if (import.meta.env.DEV) {
                 <Link :href="`/hr/employees/${getRow(item).id}`" class="text-body-1 font-weight-bold text-high-emphasis text-decoration-none hover-link">
                   {{ getRow(item).name }}
                 </Link>
-                <div v-if="getRow(item).employee_code" class="text-caption text-disabled">
-                  {{ getRow(item).employee_code }}
-                </div>
                 <span class="text-caption text-medium-emphasis">{{ getRow(item).email }}</span>
               </div>
             </div>
+          </template>
+
+          <template #item.phone="{ item }">
+            <bdi dir="ltr" class="text-body-2 text-no-wrap">{{ getRow(item).phone || '—' }}</bdi>
+          </template>
+
+          <template #item.employee_code="{ item }">
+            <span class="text-body-2 text-no-wrap">{{ getRow(item).employee_code || '—' }}</span>
           </template>
 
           <!-- Branch Slot: شارة ملونة موحّدة على مستوى النظام -->
@@ -934,10 +917,6 @@ if (import.meta.env.DEV) {
     flex: 0 0 auto;
   }
 
-  .employees-index-toolbar__perpage {
-    flex: 0 0 auto;
-  }
-
   .employees-view-toggle {
     :deep(.v-btn) {
       min-inline-size: 92px;
@@ -972,14 +951,6 @@ if (import.meta.env.DEV) {
       width: 100%;
       justify-content: space-between;
       margin-top: 2px;
-      padding-top: 10px;
-      border-top: 1px dashed rgba(var(--v-theme-on-surface), 0.12);
-    }
-
-    .employees-index-toolbar__perpage {
-      width: 100%;
-      justify-content: space-between;
-      margin-top: 0;
       padding-top: 10px;
       border-top: 1px dashed rgba(var(--v-theme-on-surface), 0.12);
     }
@@ -1044,7 +1015,6 @@ if (import.meta.env.DEV) {
   .employees-filter-status { min-width: min(140px, 100%); }
   .employees-filter-dept { min-width: min(180px, 100%); }
   .employees-filter-branch { min-width: min(180px, 100%); }
-  .employees-per-page { width: 85px; min-width: 72px; }
 }
 @media (max-width: 639px) {
   .employees-filter-search { width: 100% !important; flex: 1 1 100% !important; }
@@ -1053,7 +1023,6 @@ if (import.meta.env.DEV) {
   .employees-filter-branch { min-width: 0 !important; flex: 1 1 100%; }
   .employees-view-toggle { width: 100%; }
   .employees-view-toggle :deep(.v-btn) { min-inline-size: 0; }
-  .employees-per-page { width: auto !important; min-width: 72px; }
 }
 
 @media (max-width: 960px) {

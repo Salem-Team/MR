@@ -169,11 +169,6 @@ function getRow(row: unknown) {
   }
 }
 
-function updatePerPage(val: number) {
-  itemsPerPage.value = val
-  page.value = 1
-}
-
 const desigTotalPages = computed(() => {
   const per = itemsPerPage.value || 15
   return Math.max(1, Math.ceil(totalDesignations.value / per))
@@ -365,20 +360,6 @@ const emptyDesigDescription = computed(() =>
               :label="t('filters.status')"
               class="filter-select designation-filter-status"
             />
-          </div>
-
-          <div class="d-flex align-center gap-2 per-page-wrap ms-auto">
-            <span class="text-subtitle-2">{{ t('filters.view') }}</span>
-            <VSelect
-              :model-value="itemsPerPage"
-              :items="[5, 15, 25, 50, 100]"
-              density="compact"
-              hide-details
-              variant="outlined"
-              class="per-page-select designation-per-page"
-              @update:model-value="updatePerPage"
-            />
-            <span class="text-subtitle-2">{{ t('filters.perPage') }}</span>
           </div>
         </div>
 
@@ -774,22 +755,16 @@ const emptyDesigDescription = computed(() =>
       flex-direction: column;
       align-items: stretch;
     }
-
-    .per-page-wrap {
-      justify-content: center;
-    }
   }
 }
 
 @media (min-width: 640px) {
   .designation-filter-level { min-width: min(160px, 100%); }
   .designation-filter-status { min-width: min(120px, 100%); }
-  .designation-per-page { width: 85px; min-width: 72px; }
 }
 @media (max-width: 639px) {
   .designation-filter-level,
   .designation-filter-status { min-width: 0 !important; flex: 1 1 100%; }
-  .designation-per-page { width: auto !important; min-width: 72px; }
 }
 
 .desig-mobile-card {

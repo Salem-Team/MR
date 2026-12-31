@@ -43,6 +43,7 @@ class LeaveResource extends JsonResource
                     'id' => $this->user->id,
                     'name' => $this->user->name,
                     'email' => $this->user->email,
+                    'phone' => $this->user->phone,
                     'employee_code' => $this->user->employee_code,
                     'profile_picture' => $this->user->profile_picture,
                 ] : null;

@@ -109,7 +109,9 @@ const approvableIds = computed<number[]>(() => props.requests.data.filter((r: an
         <VTable v-if="requests.data.length">
           <thead>
             <tr>
+              <th>الكود</th>
               <th>الموظف</th>
+              <th>الموبايل</th>
               <th>النوع</th>
               <th>المبلغ</th>
               <th>الشهر</th>
@@ -120,12 +122,14 @@ const approvableIds = computed<number[]>(() => props.requests.data.filter((r: an
           </thead>
           <tbody>
             <tr v-for="row in requests.data" :key="row.id">
+              <td>{{ row.user?.employee_code || '—' }}</td>
               <td class="font-weight-medium">
                 {{ row.user?.name ?? '-' }}
-                <div v-if="row.user?.employee_code" class="text-caption text-disabled">
-                  {{ row.user?.employee_code }}
+                <div v-if="row.user?.email" class="text-caption text-disabled">
+                  {{ row.user?.email }}
                 </div>
               </td>
+              <td><bdi dir="ltr">{{ row.user?.phone || '—' }}</bdi></td>
               <td>{{ row.type === 'addition' ? 'إضافة' : 'خصم' }}</td>
               <td>{{ row.amount }}</td>
               <td>

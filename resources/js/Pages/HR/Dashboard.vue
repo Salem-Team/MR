@@ -42,6 +42,9 @@ const props = withDefaults(
     top_performers?: Array<{
       user_id: number
       name: string
+      employee_code?: string | null
+      email?: string | null
+      phone?: string | null
       department: string
       score: number
       grade: string
@@ -291,10 +294,11 @@ function gradeColor(grade: string): string {
               <VIcon icon="tabler-trophy" aria-hidden="true" /> الأفضل أداءً
             </h2>
             <VTable v-if="top_performers?.length" v-mobile-cards class="hr-dash__table no-sticky-actions-col">
-              <thead><tr><th>#</th><th>الموظف</th><th>القسم</th><th>التقدير</th><th>الدرجة</th></tr></thead>
+              <thead><tr><th>#</th><th>الكود</th><th>الموظف</th><th>الموبايل</th><th>القسم</th><th>التقدير</th><th>الدرجة</th></tr></thead>
               <tbody>
                 <tr v-for="(p, idx) in top_performers" :key="p.user_id">
                   <td>{{ idx + 1 }}</td>
+                  <td>{{ p.employee_code || '—' }}</td>
                   <td class="font-weight-medium">
                     <Link v-if="link('employees', `/hr/employees/${p.user_id}`)" :href="`/hr/employees/${p.user_id}`" class="hr-dash__name">
                       {{ p.name }}
@@ -302,7 +306,9 @@ function gradeColor(grade: string): string {
                     <template v-else>
                       {{ p.name }}
                     </template>
+                    <div v-if="p.email" class="text-caption text-medium-emphasis">{{ p.email }}</div>
                   </td>
+                  <td><bdi dir="ltr">{{ p.phone || '—' }}</bdi></td>
                   <td>{{ p.department }}</td>
                   <td>
                     <VChip size="small" :color="gradeColor(p.grade)" variant="tonal">

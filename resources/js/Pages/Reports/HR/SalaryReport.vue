@@ -91,8 +91,9 @@ const donutStyle = computed(() => {
 })
 
 const headers = [
-  { title: 'الموظف', key: 'employee_name' },
   { title: 'الكود', key: 'employee_code' },
+  { title: 'الموظف', key: 'employee_name' },
+  { title: 'الموبايل', key: 'phone' },
   { title: 'القسم', key: 'department' },
   { title: 'المسمى الوظيفي', key: 'designation' },
   { title: 'الإجمالي', key: 'gross_salary' },
@@ -211,7 +212,14 @@ const headers = [
     <VCard v-else class="glass-card data-table-card" variant="flat">
       <PmTableToolbar title="تفاصيل الرواتب" icon="tabler-list-details" />
       <VDataTable v-if="data.salaries.length" :headers="headers" :items="data.salaries" :items-per-page="15" class="text-no-wrap no-sticky-actions-col" mobile-breakpoint="md">
-        <template v-for="key in ['gross_salary', 'total_deductions', 'net_salary']" :key="key" #[`item.${key}`]="{ item }">
+        <template #item.employee_name="{ item }">
+          {{ item.employee_name }}
+          <div v-if="item.email" class="text-caption text-medium-emphasis">{{ item.email }}</div>
+        </template>
+        <template #item.phone="{ item }">
+          <bdi dir="ltr">{{ item.phone || '—' }}</bdi>
+        </template>
+        <template v-for="key in ['gross_salary','total_deductions', 'net_salary']" :key="key" #[`item.${key}`]="{ item }">
           <bdi dir="ltr">{{ num(item[key]) }}</bdi>
         </template>
       </VDataTable>
