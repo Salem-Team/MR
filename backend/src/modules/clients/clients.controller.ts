@@ -5,11 +5,12 @@ import { OWN_RULE, RequirePermission } from '../../auth/auth.guard';
 import { context, currentUser, web } from '../../common/context';
 import { NotificationsService } from '../../common/notifications.service';
 import { NOT_FOUND_MESSAGE } from '../../common/errors';
-import { text } from '../../common/fields';
+import { clockTime, flag, nullable, plainForm, sometimes, string, text } from '../../common/fields';
 import { truthy } from '../../common/numbers';
 import { Screen } from '../../web/screen';
 import { Denied, NotFound, Refused } from '../../web/web-errors';
 import { WebService } from '../../web/web.service';
+import { realTime } from './checks';
 import { ClientFile, mayCopyPassword } from './client-file.service';
 import { ClientFormReader, PortalAccounts } from './client-form.service';
 import { ClientLists } from './client-lists.service';
@@ -22,7 +23,7 @@ const PORTAL_CREATED = 'client_portal_created';
 /** 2027-02-01 10:30 */
 const minutes = (time: Date) => time.toISOString().slice(0, 16).replace('T', ' ');
 
-/** The list of clients and leads, the client's file, and the form that adds or changes one. Import, export, files and deleting stay in Laravel. */
+/** The list of clients and leads, the client's file, and the form that adds or changes one. Import and export stay in Laravel. */
 @Controller('leads')
 @Screen('signed-in')
 @RequirePermission(OWN_RULE)
@@ -152,5 +153,27 @@ export class ClientsController {
   @Get(':id/inspection-card')
   async inspection(@Res() _res: Response, @Param('id') id: string) {
     return this.web.json(await this.card.shown(await this.scope.open(id)));
+  }
+  @Post(':id/inspection-card')
+  async saveInspection(@Res() _res: Response, @Param('id') id: string) {
+    const client = await this.scope.open(id);
+    const refused = await this.card.mayBeSaved(client);
+    if (refused) return this.web.json({ message: refused }, 422);
+    const body = await plainForm({
+      client_name: nullable(string(120)), client_phone: nullable(string(40)), address: nullable(string(200)), area: nullable(string(60)), location: nullable(string(2048)), visit_at: nullable(realTime), visit_to: nullable(clockTime()),
+      engineer_name: nullable(string(80)), engineer_phone: nullable(string(40)), delivery_text: nullable(string(80)), delivery_note: nullable(string(80)), bullets: nullable(string(1000)), generate: sometimes(flag),
+    });
+    await this.card.save(client, body);
+    if (truthy(body.generate) && !(await this.card.generate(client))) return this.web.json({ message: 'حُفظت البيانات، لكن تعذّر إنشاء ملف PDF' }, 503);
+    return this.web.json(await this.card.shown(client));
+  }
+  @Get(':id/inspection-card/pdf')
+  async inspectionPdf(@Res() _res: Response, @Param('id') id: string) {
+    const client = await this.scope.open(id);
+    const bytes = await this.card.pdf(client);
+    if (!bytes) return this.web.json({ message: 'تعذّر إنشاء ملف PDF' }, 503);
+    const saved = truthy(web().req.query.download);
+    // It changes with every save.
+    return this.web.download(saved ? `بطاقة_معاينة_${client.id}.pdf` : `inspection-card-${client.id}.pdf`, 'application/pdf', bytes, { inline: !saved, headers: { 'Cache-Control': 'no-store, private' } });
   }
 }

@@ -13,9 +13,7 @@ import { Screen } from '../../web/screen';
 import { WebService } from '../../web/web.service';
 import { all, ClientScope, Sql } from '../clients/client-scope';
 import { ClientRecords, Work } from '../clients/records.service';
-import { LedgerService, NON_CASH } from '../finance/ledger.service';
 import { FinanceLists } from '../finance/lists';
-import { wholeId } from '../finance/paper-form';
 import { asked, askedNumber, contains } from '../inventory/lookups';
 import { Contracts, isDocumented, Row } from './contracts.service';
 import { CONTRACT_STATUSES } from './labels';
@@ -42,7 +40,7 @@ type Party = { id: bigint; name: string; company?: string | null };
 export class ContractsController {
   constructor(
     private readonly web: WebService, private readonly prisma: TenantPrisma, private readonly scope: ClientScope, private readonly contracts: Contracts, private readonly projects: Projects, private readonly records: ClientRecords,
-    private readonly notifications: NotificationsService, private readonly ledger: LedgerService, private readonly lists: FinanceLists,
+    private readonly notifications: NotificationsService, private readonly lists: FinanceLists,
   ) {}
 
   /** Who the other side of each contract is. */
@@ -239,11 +237,7 @@ export class ContractsController {
     const rules: Record<string, Rule> = {};
     for (const [key, row] of Object.entries((rows ?? {}) as Record<string, Row | null>)) {
       if (row === null || typeof row !== 'object' || row.status !== 'paid') continue;
-      const nonCash = NON_CASH.includes(text(row.payment_method));
-      const banks = nonCash ? (await this.ledger.linked(context().db, currentUser().tenantId, 'bank')).map((bank) => String(bank.id)) : [];
-      const active = wholeId(this.lists.scope.chosen('bank_accounts', sql`t.status = 'active'`));
-      rules[`rows.${key}.payment_method`] = nullable(oneOf('cash', 'other', ...NON_CASH));
-      rules[`rows.${key}.bank_account_id`] = nonCash ? { presence: 'required', checks: [every(active, oneOf(...banks))] } : nullable(active);
+      Object.assign(rules, await this.lists.receiptRules(row.payment_method, `rows.${key}.`));
     }
     return rules;
   }

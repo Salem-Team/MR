@@ -57,11 +57,7 @@ export class Contracts {
     const next = { ...(before ?? { status: 'draft' }), ...given } as contracts;
     const changed = (...keys: (keyof contracts)[]) => { const changes = changesOf<Partial<contracts>>(before ?? {}, next); return keys.some((key) => key in changes); };
     if (changed('execution_type', 'fee_percent') && next.execution_type !== 'cost_plus') next.fee_percent = null;
-    if (float(next.value) <= 0 && next.client_id && isDocumented(next.execution_type) && OPEN.includes(next.status)) {
-      const boq = await tx.client_boqs.findUnique({ where: { client_id: next.client_id }, include: { client_boq_items: true } });
-      const total = boq ? boqTotals(boq, boq.client_boq_items).total : 0;
-      if (total > 0) next.value = new Prisma.Decimal(total);
-    }
+    next.value = await this.valueOf(tx, next);
     const started = changed('status');
     // The value of a cost plus contract is not known ahead: it is a fee on what is spent.
     if (next.status === 'active' && started && next.execution_type !== 'cost_plus' && float(next.value) <= 0) {
@@ -78,7 +74,7 @@ export class Contracts {
     const { id, client_id: clientId } = saved;
     if (OPEN.includes(saved.status) && started) await this.records.attempt(work, `Contract ${id} was not linked to its deal`, () => this.records.linkDeal(work, saved, 'contract_id', saved.status === 'active' ? 'won' : 'negotiation'));
     if (saved.status === 'active' && saved.execution_type && clientId && (started || retyped)) await this.records.attempt(work, `Client ${clientId} did not move on with contract ${id}`, () => this.journeys.advanceToContract(work, clientId));
-    if (this.mayOpenProject(saved) && (await tx.system_settings.findFirst({ orderBy: { id: 'asc' } }))?.auto_create_project_from_contract) await this.records.attempt(work, `Contract ${id} has no project`, () => this.openProject(work, saved));
+    await this.openByItself(work, saved);
     if (told) {
       await announce(work, saved.tenant_id, 'contract', id, clientId, {
         title: `عقد: ${saved.subject || saved.title || (saved.contract_number ?? '')}`, description: `العميل: ${(await this.clientOf(saved))?.name ?? 'غير محدد'}`, status: saved.status, amount: saved.value && float(saved.value),
@@ -86,6 +82,14 @@ export class Contracts {
       dashboardChanged(work, saved.tenant_id, false);
     }
     return saved;
+  }
+
+  /** An open contract without a value takes the total of its client's bill of quantities. */
+  async valueOf(tx: Work['tx'], { value, client_id: client, execution_type: type, status }: contracts) {
+    if (float(value) > 0 || !client || !isDocumented(type) || !OPEN.includes(status)) return value;
+    const boq = await tx.client_boqs.findUnique({ where: { client_id: client }, include: { client_boq_items: true } });
+    const total = boq ? boqTotals(boq, boq.client_boq_items).total : 0;
+    return total > 0 ? new Prisma.Decimal(total) : value;
   }
 
   /** A contract with money on it stays. The quote it came from may become a contract again. */
@@ -101,6 +105,17 @@ export class Contracts {
   // The project of a signed contract: App\Services\Work\ProjectFromContractService. It is collected by the contract's payments, so it starts without an invoice.
 
   mayOpenProject = (contract: contracts) => contract.status === 'active' && Boolean(contract.execution_type?.trim()) && contract.client_id !== null && contract.project_id === null;
+
+  /** Where the settings say so. A failure does not undo the contract. */
+  private async openByItself(work: Work, contract: contracts) {
+    if (this.mayOpenProject(contract) && (await work.tx.system_settings.findFirst({ orderBy: { id: 'asc' } }))?.auto_create_project_from_contract) await this.records.attempt(work, `Contract ${contract.id} has no project`, () => this.openProject(work, contract));
+  }
+  async restored(work: Work, contract: contracts, now: Date) {
+    const value = await this.valueOf(work.tx, contract);
+    if (value !== contract.value) await work.tx.contracts.update({ where: { id: contract.id }, data: { value } });
+    await countContract(work, contract.tenant_id, null, { ...contract, value }, now);
+    await this.openByItself(work, { ...contract, value });
+  }
 
   async openProject(work: Work, { id }: Pick<contracts, 'id'>): Promise<projects> {
     const { tx } = work;

@@ -84,15 +84,16 @@ const SCREENS: [methods: string[], path: RegExp][] = [
   [['PUT', 'DELETE'], /^\/system\/settings\/stage-fields\/\w+$/],
   [['PUT'], /^\/system\/settings\/stage-fields\/\w+\/name$/],
   [['POST'], /^\/system\/settings\/stage-fields-order$/],
-  // Import, export, files, PDFs and deleting stay in Laravel.
+  // Import, export and the other PDFs stay in Laravel.
   [['GET', 'POST'], /^\/leads$/],
-  [['GET'], /^\/leads\/(create|\d{1,18}\/(edit|portal-password|inspection-card))$/],
-  [['GET', 'PUT'], /^\/leads\/\d{1,18}(\/boq)?$/],
+  [['GET'], /^\/leads\/(create|\d{1,18}\/(edit|portal-password|inspection-card(\/pdf)?))$/],
+  [['GET', 'PUT'], /^\/leads\/\d{1,18}(\/boq)?$/], [['DELETE'], /^\/leads\/(bulk|\d{1,18}(\/force-delete)?)$/],
   [['PUT'], /^\/leads\/\d{1,18}\/boq\/columns$/],
   [['PATCH'], /^\/leads\/(bulk\/assign|\d{1,18}\/(lead-status|assign|classification))$/],
   [['POST', 'DELETE'], /^\/leads\/\d{1,18}\/qualify$/],
-  // Finishing a stage, its uploaded files, payments and sending offers stay in Laravel.
-  [['POST'], /^\/leads\/\d{1,18}\/(activities|notes|workflow\/(visit-location|visit-fee|visit-free|price3d|meeting|reassign|rewind|end|entry|start|note|stages|stages\/order)|documents\/\d{1,18}\/review)$/],
+  // Sending offers stays in Laravel.
+  [['POST'], /^\/leads\/\d{1,18}\/(activities|notes|restore|inspection-card|documents|workflow\/(complete|fields|price3d-paid|visit-location|visit-fee|visit-free|price3d|meeting|reassign|rewind|end|entry|start|note|stages|stages\/order)|documents\/\d{1,18}\/review)$/],
+  [['PATCH', 'DELETE'], /^\/leads\/\d{1,18}\/documents\/\d{1,18}$/],
   [['PUT', 'DELETE'], /^\/leads\/\d{1,18}\/workflow\/stages\/\w+$/],
   [['PUT'], /^\/leads\/\d{1,18}\/journey\/\w+$/],
   [['GET'], /^\/crm\/(dashboard|deals\/create|deals\/\d{1,18}\/edit)$/],
@@ -101,7 +102,7 @@ const SCREENS: [methods: string[], path: RegExp][] = [
   // Sheets in and out, receiving an order and the assets stay in Laravel. So does an item form with its picture, as every form sent as files.
   [['GET'], /^\/inventory(\/(reports|shortages|supply))?$/],
   // Its Excel files and finishing the stage are Laravel's.
-  [['GET'], /^\/technical-office(\/(overview|shortages|\d{1,18}))?$/], [['POST'], /^\/technical-office(\/shortages|\/\d{1,18}\/(materials|supply-order))?$/], [['PATCH'], /^\/technical-office\/\d{1,18}\/materials\/\d{1,18}$/], [['PATCH', 'PUT'], /^\/technical-office\/supply-orders\/\d{1,18}$/],
+  [['GET'], /^\/technical-office(\/(overview|shortages|\d{1,18}))?$/], [['POST'], /^\/technical-office(\/shortages|\/\d{1,18}\/(materials|supply-order|complete))?$/], [['PATCH'], /^\/technical-office\/\d{1,18}\/materials\/\d{1,18}$/], [['PATCH', 'PUT'], /^\/technical-office\/supply-orders\/\d{1,18}$/],
   [['GET', 'POST'], /^\/inventory\/(items|counts|returns|warehouses|warehouses\/(movements|transfers|damage))$/],
   [['GET'], /^\/inventory\/(items|warehouses|warehouses\/(movements|transfers|damage))\/create$/],
   [['GET', 'PUT', 'DELETE'], /^\/inventory\/(items|warehouses)\/\d{1,18}$/],
@@ -137,7 +138,7 @@ const SCREENS: [methods: string[], path: RegExp][] = [
   [['GET', 'PUT'], /^\/finance\/suppliers\/\d{1,18}$/],
   [['GET'], /^\/finance\/((bank-instruments|progress-claims)\/\d{1,18}|progress-claims\/\d{1,18}\/edit|(client|subcontractor)-claims\/create|supplier-payments(\/create)?)$/],
   [['GET', 'POST'], /^\/finance\/(credit-notes|price-quotes|petty-cash|government-invoices|reconciliations|client-files)$/],
-  [['GET'], /^\/finance\/((credit-notes|price-quotes|petty-cash|government-invoices|estimates|proposals)\/(create|\d{1,18}(\/edit)?)|reconciliations\/(create|\d{1,18}|bank\/\d{1,18}\/statement)|estimates|proposals|workflow-queue|ai-cfo|ai-cfo\/alerts)$/],
+  [['GET'], /^\/finance\/((credit-notes|price-quotes|petty-cash|government-invoices|estimates|proposals)\/(create|\d{1,18}(\/edit)?)|reconciliations\/(create|\d{1,18}|bank\/\d{1,18}\/statement)|estimates|proposals|workflow-queue|ai-cfo|ai-cfo\/alerts)$/], [['POST'], /^\/finance\/(visit-fees\/\d{1,18}|stage-amounts\/\d{1,18}\/[^/]+)\/confirm$/],
   [['PUT', 'PATCH', 'DELETE'], /^\/finance\/(credit-notes|price-quotes|government-invoices|client-files)\/\d{1,18}$/],
   [['DELETE'], /^\/finance\/((petty-cash|estimates|proposals)\/\d{1,18}|reconciliations\/\d{1,18}\/lines\/\d{1,18}|client-files\/\d{1,18}\/invoices\/\d{1,18}(\/payments\/\d{1,18})?)$/],
   [['PUT'], /^\/finance\/(price-quote-sections|client-files\/\d{1,18}\/invoices\/\d{1,18})$/], [['PATCH'], /^\/finance\/supply-orders\/\d{1,18}\/(order|receive)$/],
@@ -165,7 +166,7 @@ const SCREENS: [methods: string[], path: RegExp][] = [
   [['GET', 'POST'], /^\/(tickets|kpis)$/], [['GET'], /^\/(tickets|kpis)\/(create|\d{1,18}\/edit)$/], [['GET', 'PUT', 'DELETE'], /^\/(tickets|kpis)\/\d{1,18}$/], [['PATCH'], /^\/tickets\/\d{1,18}\/(status|assign)$/], [['POST'], /^\/tickets\/\d{1,18}\/reply$/],
   [['GET'], /^\/kpis\/\d{1,18}\/report$/], [['POST'], /^\/kpis\/\d{1,18}\/(calculate|measurements|tasks)$/], [['DELETE'], /^\/kpis\/\d{1,18}\/(measurements|tasks)\/\d{1,18}$/], [['PUT'], /^\/kpis\/\d{1,18}\/tasks\/\d{1,18}$/],
   [['GET', 'POST'], /^\/assets$/], [['GET'], /^\/(inventory\/)?assets\/(create|\d{1,18}(\/edit)?)$/], [['POST'], /^\/assets\/(generate-(tag|serial)|depreciate|\d{1,18}\/(assign|unassign|transfer|additions))$/], [['PUT', 'DELETE'], /^\/assets\/\d{1,18}$/], [['PUT'], /^\/assets\/\d{1,18}\/depreciation$/],
-  [['GET'], /^\/(system-log|audit-logs|system\/trash)$/],
+  [['GET'], /^\/(system-log|audit-logs|system\/trash)$/], [['POST'], /^\/system\/trash\/[\w-]+\/\d{1,18}\/restore$/],
   [['GET', 'POST'], /^\/calendar$/], [['GET'], /^\/calendar\/events$/], [['POST'], /^\/calendar\/track$/], [['PUT', 'PATCH', 'DELETE'], /^\/calendar\/\d{1,18}$/],
   [['GET', 'POST'], /^\/qr$/], [['GET'], /^\/qr\/(create|statistics|\d{1,18}\/(edit|scan))$/], [['GET', 'PUT', 'DELETE'], /^\/qr\/\d{1,18}$/], [['POST'], /^\/qr\/(cleanup|\d{1,18}\/(toggle-status|meeting))$/],
   [['GET', 'POST'], /^\/custodies$/], [['GET'], /^\/custodies\/(mine|create|\d{1,18}\/edit|reports\/employee-file(\/\d{1,18})?)$/], [['GET', 'PUT', 'DELETE'], /^\/custodies\/\d{1,18}$/],
@@ -176,6 +177,10 @@ const SCREENS: [methods: string[], path: RegExp][] = [
 const DRAWS = /^\/finance\/price-quotes\/(create|\d{1,18}\/edit)$/;
 
 const listed = (list: typeof MIGRATED, method: string, path: string) => list.some(([methods, pattern]) => methods.includes(method) && pattern.test(path));
+/** Forms that may come with files, sent as POST whatever they mean. Any other form sent as files is still Laravel's, although the same form without them has moved. */
+const TAKES_FILES: typeof SCREENS = [
+  [['POST'], /^\/leads\/\d{1,18}\/(documents|workflow\/fields)$/],
+];
 export const isScreen = (method: string, path: string) => listed(SCREENS, method, path);
 export const isMigrated = (method: string, path: string) => listed(MIGRATED, method, path);
 
@@ -204,7 +209,8 @@ export function gateway(env: Env, tenancy: Tenancy, web: WebService) {
         }
       }
       // The same address asked for as a file is Laravel's.
-      if (isScreen(req.method, req.path) && !('format' in req.query)) {
+      const withFiles = /^multipart\//i.test(req.get('content-type') ?? '');
+      if ((withFiles ? listed(TAKES_FILES, req.method, req.path) : isScreen(req.method, req.path)) && !('format' in req.query)) {
         const found = await tenancy.resolve(hostOf(req));
         const opened = found && !deniesPath(found.company, req.path) ? await web.open(found, req, res) : null;
         // A partner's calendar is that of the client portal.

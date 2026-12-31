@@ -1,19 +1,33 @@
 import { context } from './context';
+import registry from './module-settings.json';
 
-/** From config/module_settings.php. */
-const DEFAULTS: Record<string, unknown> = {
-  'crm.default_currency': 'EGP', 'crm.client_stage': 'booking', 'crm.unique_phone': false, 'crm.require_loss_reason': false, 'crm.allow_reopen_lost': true, 'crm.allow_leave_done': false,
-  'boq.default_admin_pct': 10, 'boq.default_vat_pct': 14, 'projects.progress_in_progress': 50, 'projects.progress_review': 75, 'projects.task_prefix': 'TSK-', 'projects.project_prefix': 'PRJ-', 'projects.non_overdue_statuses': ['completed', 'cancelled'],
-  'inventory.allow_negative_stock': false, 'inventory.low_stock_threshold': null, 'accounting.fiscal_year_start_month': 1,
-  'accounting.decimal_places': 2, 'estimation.price_quote_prefix': 'PSQ-', 'estimation.default_tax_rate': 0, 'estimation.tax_mode': 'document',
-  'accounting.invoice_prefix': 'INV-', 'accounting.payment_prefix': 'PAY-', 'accounting.expense_prefix': 'EXP-', 'tax_invoice.start_number': 1, 'tax_invoice.vat_rate': 15, 'tax_invoice.retention_percent': 0, 'tax_invoice.currency': 'SAR',
-  'hr.weekend_days': ['fri', 'sat'], 'hr.attendance_edit_days': 7, 'hr.leave_past_days': 7, 'hr.salary_day_divisor': 30, 'hr.basic_hour_rate': null, 'hr.late_grace_minutes': 0,
-  'inspection_card.bullets': 'انتقالات المهندسين من الشركه لموقع الوحده\nمناقشه العميل من خلال المهندس في الموقع الخاص به\nرفع مقاسات\nرسم بلان 2D بتوضيح اماكن الفرش بالمقاسات والتعديل المعماري\nمناقشه حضرتك داخل الشركه مع المهندس محمد رفعت\nالمقايسه الي بيتم ارسالها لحضرتك بعد المناقشه',
-  'inspection_card.engineer_name': 'م. سيد رفعت', 'inspection_card.engineer_phone': '', 'inspection_card.delivery_text': 'من 15 إلى 20 يوم', 'inspection_card.delivery_note': 'من معد المعاينة',
-};
+export interface SettingField {
+  key: string; label: string; section?: string; help: string | null; type: 'bool' | 'int' | 'decimal' | 'string' | 'text' | 'textarea' | 'select' | 'multiselect' | 'image'; default: unknown;
+  options?: Record<string, string> | 'workflow_stages'; min?: number; max?: number; nullable?: boolean; pattern?: string; rules?: string[];
+}
+export interface SettingModule {
+  parent?: string; group: string; title: string; subtitle: string; icon: string; fields: SettingField[]; links?: { group: string; title: string; description: string; icon: string; href: string; can: string[] }[];
+}
+/** config/module_settings.php as it stands: `php -r 'echo json_encode(require "config/module_settings.php", 256|64);'`. */
+export const MODULES = registry as unknown as Record<string, SettingModule>;
+const DEFAULTS = new Map(Object.values(MODULES).flatMap(({ fields }) => fields.map((field) => [field.key, field.default] as const)));
+
+// The defaults describe the company the system was first written for; no other company may show them. From config/platform.php.
+const NAMED = ['boq.company_name', 'inspection_card.company_name'];
+const BLANK = ['boq.company_tagline', 'boq.footer_address', 'boq.footer_email', 'boq.footer_phone', 'boq.footer_website', 'inspection_card.company_numbers', 'inspection_card.engineer_name'];
+const STRIPPED = ' مع المهندس محمد رفعت';
+
+export function settingDefault(key: string): unknown {
+  const value = DEFAULTS.get(key);
+  const { company } = context();
+  if (!company) return value;
+  if (NAMED.includes(key)) return company.name;
+  if (BLANK.includes(key)) return '';
+  return typeof value === 'string' ? value.replaceAll(STRIPPED, '') : value;
+}
 
 /** One module setting, read from the table each time so that a change made in Laravel counts at once. */
 export async function setting(key: string): Promise<unknown> {
   const row = await context().db.module_settings.findUnique({ where: { key }, select: { value: true } });
-  return row ? row.value : DEFAULTS[key];
+  return row ? row.value : settingDefault(key);
 }

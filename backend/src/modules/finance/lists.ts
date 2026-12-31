@@ -2,15 +2,16 @@ import { Injectable } from '@nestjs/common';
 import { bank_accounts, chart_of_accounts, Prisma } from '@prisma/client';
 import { context, currentUser, web } from '../../common/context';
 import { dayText } from '../../common/dates';
-import { parseDay } from '../../common/fields';
+import { amount, every, nullable, oneOf, parseDay, plainForm, required, Rule, text } from '../../common/fields';
 import { pageOf } from '../../common/paginate';
 import { all, ClientScope, Sql } from '../clients/client-scope';
 import { asked } from '../inventory/lookups';
 import { Books, Period } from './books';
 import type { Day, Range } from './days';
 import { FinanceScope } from './finance-scope';
-import { LedgerService } from './ledger.service';
+import { LedgerService, NON_CASH } from './ledger.service';
 import { MoneyReports } from './money-reports';
+import { wholeId } from './paper-form';
 
 const { sql, raw } = Prisma;
 /** A day in the address. One that cannot be read is taken as not sent. */
@@ -27,6 +28,19 @@ export class FinanceLists {
   today = (): Day => dayText(this.clientScope.now());
   books = async (branch?: bigint | null) => new Books(this.scope, branch === undefined ? await this.scope.current() : branch, this.today());
   money = (books: Books) => new MoneyReports(books, this.scope, this.clientScope);
+
+  /** How money that was received came in. Anything but cash needs a bank that the chart of accounts knows, or it would be posted to the cash. */
+  async receiptRules(method: unknown, prefix = ''): Promise<Record<string, Rule>> {
+    const nonCash = NON_CASH.includes(text(method));
+    const banks = nonCash ? (await this.ledger.linked(context().db, currentUser().tenantId, 'bank')).map((bank) => String(bank.id)) : [];
+    const active = wholeId(this.scope.chosen('bank_accounts', sql`t.status = 'active'`));
+    return {
+      [`${prefix}payment_method`]: nullable(oneOf('cash', 'other', ...NON_CASH)),
+      [`${prefix}bank_account_id`]: nonCash ? { presence: 'required', checks: [every(active, oneOf(...banks))] } : nullable(active),
+    };
+  }
+  /** What the accountant received, and how. */
+  receipt = () => plainForm(async (body) => ({ amount: required(amount(-Infinity, Infinity)), ...(await this.receiptRules(body.payment_method)) }));
 
   names = async (table: 'suppliers' | 'branches' | 'departments', order = 'name') => context().db.$queryRaw<Option[]>`select t.id, t.name from ${raw(table)} t where ${this.scope.rows(table, 't')} order by ${raw(order)}, t.id`;
   private visibleClients = async () => all(await this.clientScope.base(), this.scope.limit('clients', this.scope.viewing()));

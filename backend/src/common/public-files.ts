@@ -1,15 +1,18 @@
 import { randomBytes } from 'node:crypto';
-import { access, mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
+import { access, copyFile, mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { dirname, resolve, sep } from 'node:path';
 import { Inject, Injectable } from '@nestjs/common';
 import { ENV, Env } from '../config/env';
 import { context } from './context';
+import { storedAs, Upload } from './uploads';
 
 /** Laravel's "public" disk: the files that the web server shows under /storage. Every company has a folder of its own. */
 @Injectable()
 export class PublicFiles {
   constructor(@Inject(ENV) private readonly env: Env) {}
 
+  /** The most that one file may weigh. */
+  get maxKilobytes() { return this.env.uploadKilobytes; }
   private path(name: string) {
     const { company } = context();
     const root = resolve(this.env.web!.storagePath, 'app', ...(company ? ['tenants', company.slug] : []), 'public');
@@ -26,6 +29,15 @@ export class PublicFiles {
     await mkdir(dirname(path), { recursive: true });
     await writeFile(part, body);
     await rename(part, path);
+  }
+  /** Moves a file that came with a form into a folder, under a name of our own. Returns its place there. */
+  async keep(file: Upload, folder: string, name = storedAs(file)) {
+    const path = this.path(`${folder}/${name}`);
+    await mkdir(dirname(path), { recursive: true });
+    // The temporary folder may be on another disk, where a rename does not work.
+    await copyFile(file.path, `${path}.part`);
+    await rename(`${path}.part`, path);
+    return `${folder}/${name}`;
   }
   async remove(...names: (string | null | undefined)[]) { for (const name of names) if (name) await rm(this.path(name), { force: true }); }
 }

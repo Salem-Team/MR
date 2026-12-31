@@ -1,4 +1,4 @@
-import { Controller, Get, Param, Patch, Res } from '@nestjs/common';
+import { Controller, Get, Param, Patch, Post, Res } from '@nestjs/common';
 import { client_assignments, Prisma, supply_orders } from '@prisma/client';
 import type { Response } from 'express';
 import { RequirePermission } from '../../auth/auth.guard';
@@ -8,8 +8,10 @@ import { ValidationError } from '../../common/errors';
 import { text } from '../../common/fields';
 import { float } from '../../common/numbers';
 import { Screen } from '../../web/screen';
+import { NotFound } from '../../web/web-errors';
 import { WebService } from '../../web/web.service';
 import { ClientRecords } from '../clients/records.service';
+import { JourneyCompletion } from '../clients/journey-completion.service';
 import { mayConfirmFees } from '../clients/journey.service';
 import { COST_TYPES, metaOf } from '../clients/stages';
 import { SupplyOrders } from '../inventory/supply-orders.service';
@@ -21,12 +23,12 @@ import { FinanceLists } from './lists';
 const { sql } = Prisma;
 interface Known { id: bigint; name: string; phone: string | null }
 
-/** What the clients' journeys wait for from the accountant. Taking the money and receiving an order stay in Laravel. */
+/** What the clients' journeys wait for from the accountant. Receiving an order with its prices stays in Laravel. */
 @Controller('finance')
 @Screen('signed-in')
 @RequirePermission('finance.price_quotes.view')
 export class WorkflowQueueController {
-  constructor(private readonly web: WebService, private readonly lists: FinanceLists, private readonly records: ClientRecords, private readonly stages: StagesService, private readonly supply: SupplyOrders) {}
+  constructor(private readonly web: WebService, private readonly lists: FinanceLists, private readonly records: ClientRecords, private readonly stages: StagesService, private readonly supply: SupplyOrders, private readonly completion: JourneyCompletion) {}
   private get clients() { return this.lists.clientScope; }
 
   /** Rows of a journey whose client the user may see, with the client. */
@@ -41,6 +43,26 @@ export class WorkflowQueueController {
       stageAmounts: confirms ? await this.stageAmounts() : [], visitFees: confirms ? await this.visitFees() : [], clients: await this.waiting(), orders: await this.orders(),
       suppliers: await this.lists.names('suppliers'), canCost: !user.isMoneyBlind,
     });
+  }
+
+  private async assignment(id: string) {
+    const [row] = await context().db.$queryRaw<client_assignments[]>`select t.* from client_assignments t where t.id = ${BigInt(id)} and ${this.clients.own('t')}`;
+    if (!row) throw new NotFound();
+    return row;
+  }
+  @Post('visit-fees/:assignment/confirm')
+  async confirmFee(@Res() _res: Response, @Param('assignment') id: string) {
+    const row = await this.assignment(id);
+    const body = await this.lists.receipt();
+    await this.completion.confirmFee(row, float(body.amount), body);
+    return this.web.back({ success: 'تم تأكيد استلام المبلغ' });
+  }
+  @Post('stage-amounts/:assignment/:field/confirm')
+  async confirmAmount(@Res() _res: Response, @Param('assignment') id: string, @Param('field') field: string) {
+    const row = await this.assignment(id);
+    const body = await this.lists.receipt();
+    await this.completion.confirmAmount(row, field, float(body.amount), body);
+    return this.web.back({ success: 'تم تأكيد استلام المبلغ' });
   }
 
   private async visitFees() {

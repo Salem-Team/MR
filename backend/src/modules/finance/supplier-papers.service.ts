@@ -75,6 +75,10 @@ export class SupplierPapers {
     const { tx } = work;
     const invoice = before === null ? await tx.supplier_invoices.create({ data: this.papers.stamped(this.papers.rounded(given)) as Prisma.supplier_invoicesUncheckedCreateInput })
       : await tx.supplier_invoices.update({ where: { id: before.id }, data: this.changed(before, given) });
+    await this.postInvoice(work, invoice);
+  }
+  async postInvoice(work: Work, invoice: supplier_invoices) {
+    const { tx } = work;
     const { id, tenant_id: tenantId, supplier_id: supplier } = invoice;
     await this.ledger.reverseLive(work, ['supplier_invoice', id], true);
     const base = round(Number(invoice.subtotal) - (invoice.supply_order_id === null ? 0 : await this.received(work, invoice.supply_order_id)));
@@ -104,6 +108,9 @@ export class SupplierPapers {
     const changes = before && this.changed(before, given);
     const row = before === null ? await tx.liabilities.create({ data: this.papers.stamped(this.papers.rounded(given)) as Prisma.liabilitiesUncheckedCreateInput }) : await tx.liabilities.update({ where: { id: before.id }, data: changes! });
     if (changes && !['amount', 'account_id', 'offset_account_id', 'issue_date', 'project_id', 'cost_center_id'].some((key) => key in changes)) return;
+    await this.postLiability(work, row);
+  }
+  async postLiability(work: Work, row: liabilities) {
     await this.ledger.reverseLive(work, ['liability', row.id], true);
     const { offset_account_id: against } = row;
     if (against !== null) await this.ledger.entry(work, { tenantId: row.tenant_id, date: row.issue_date, label: `التزام: ${row.description} - ${row.party}`, reference: ['liability', row.id], source: row }, [[against, Number(row.amount)], [row.account_id, -Number(row.amount)]], await this.centerOf(work, row));

@@ -56,7 +56,7 @@ export class WebService {
 
   /** Reads the session without changing anything. null means Laravel must answer this request. */
   async open(base: RequestContext, req: Request, res: Response): Promise<RequestContext | null> {
-    if (!this.crypt || /^multipart\//i.test(req.get('content-type') ?? '')) return null;
+    if (!this.crypt) return null;
     const cookies = readCookies(req.headers.cookie);
     const cookie = (name: string) => (cookies.has(name) ? this.crypt!.decryptCookie(name, cookies.get(name)!) : null);
 
@@ -196,8 +196,14 @@ export class WebService {
 
   /** A file for search engines, or a page without the layout. */
   file = (type: string, body: string, status = 200) => this.finish(status, type, body);
+  /** A file to open in the browser, or to save under the given name. */
+  download(name: string, type: string, body: Buffer, { inline = false, headers = {} }: { inline?: boolean; headers?: Record<string, string> } = {}) {
+    const plain = name.replace(/[^\w.-]+/g, '_').replace(/^_+|_+$/g, '') || 'file';
+    const encoded = encodeURIComponent(name).replace(/['()*!]/g, (c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`);
+    return this.finish(200, type, body, undefined, { 'Content-Disposition': `${inline ? 'inline' : 'attachment'}; filename=${plain}${plain === name ? '' : `; filename*=utf-8''${encoded}`}`, 'Content-Length': String(body.length), ...headers });
+  }
 
-  private async finish(status: number, type: string | null, body: string, csp?: string): Promise<void> {
+  private async finish(status: number, type: string | null, body: string | Buffer, csp?: string, own: Record<string, string> = {}): Promise<void> {
     const { req, res, session, account, origin, cookies, keepFor } = web();
     const shell = await this.shell.current();
     for (const [name, value] of Object.entries(shell.headers)) res.set(name, value);
@@ -222,6 +228,7 @@ export class WebService {
       else res.cookie(name, this.encrypter.encryptCookie(name, value), { ...options, maxAge: REMEMBER_MINUTES * 60_000, httpOnly: true });
     }
     res.status(status);
+    res.set(own);
     if (type) res.setHeader('Content-Type', type);
     res.end(body);
   }

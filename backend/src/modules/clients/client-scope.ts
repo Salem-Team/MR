@@ -5,6 +5,7 @@ import { context, currentUser, web } from '../../common/context';
 import { iso8601, plainRows, wallClockNow } from '../../common/dates';
 import { setting } from '../../common/settings';
 import { ENV, Env } from '../../config/env';
+import { NOT_FOUND_MESSAGE } from '../../common/errors';
 import { NotFound, Denied, Refused } from '../../web/web-errors';
 import { HIDDEN_FROM_BLIND, stagesUpTo } from './stages';
 import { StagesService } from './stages.service';
@@ -189,11 +190,14 @@ export class ClientScope {
     return user.can('workflow.helpers.act') ? any(own, user.seesOffer ? helps : sql`${helps} and ${column('stage')} not in (${join(HIDDEN_FROM_BLIND)})`) : own;
   }
 
-  private async mayOpen(user: CurrentUser, client: { id: bigint; tenant_id: bigint | null; branch_id: bigint | null }): Promise<boolean> {
+  private async reaches(user: CurrentUser, client: { id: bigint; tenant_id: bigint | null; branch_id: bigint | null }): Promise<boolean> {
     if (!(await this.isVisible(client, user))) return false;
     if (user.isBranchManager && (user.facts.branchId === null || user.facts.branchId !== client.branch_id)) return false;
     if (user.limitedToOwnWork && !(await this.matches(client.id, this.onOwnWork(user)))) return false;
-    if (client.tenant_id !== null && client.tenant_id !== user.tenantId) return false;
+    return client.tenant_id === null || client.tenant_id === user.tenantId;
+  }
+  private async mayOpen(user: CurrentUser, client: { id: bigint; tenant_id: bigint | null; branch_id: bigint | null }): Promise<boolean> {
+    if (!(await this.reaches(user, client))) return false;
     if (user.isAdmin || user.can('leads.view')) return true;
     return !(await this.matches(client.id, await this.beforeVisit(client.tenant_id))) || this.matches(client.id, this.assignment(sql`a.completed_at is null and (${this.heldBy(user)})`));
   }
@@ -203,6 +207,16 @@ export class ClientScope {
     if (user.isSuperAdmin) return true;
     if (!(action === 'view' ? user.canOpenClients : user.can(action === 'update' ? 'clients.edit' : 'clients.delete'))) return false;
     return (await this.mayOpen(user, client)) && (action === 'view' || !(await this.isReadOnly(client, user)));
+  }
+
+  /** A client for whoever may delete them, also one deleted already. */
+  async findDeleted(id: string) {
+    const user = currentUser();
+    const key = BigInt(id);
+    const client = (await this.matches(key, all(this.own('clients'), await this.visibleTo(user)))) ? await context().db.clients.findUnique({ where: { id: key } }) : null;
+    if (!client) throw new NotFound(NOT_FOUND_MESSAGE);
+    if (!user.isSuperAdmin && !(user.can('clients.delete') && (await this.reaches(user, client)))) throw new Denied();
+    return client;
   }
 
   async open(id: string | bigint, action: 'view' | 'update' | 'delete' = 'view') {

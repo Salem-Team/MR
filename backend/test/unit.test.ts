@@ -101,7 +101,7 @@ test('refuses to start where it would drop a protection Laravel has on', () => {
 
 test('screens that moved, and nothing beside them', () => {
   for (const [method, path] of [['GET', '/login'], ['PUT', '/roles/5'], ['POST', '/roles/5/assign-user'], ['POST', '/permissions/matrix/toggle'], ['PUT', '/leads/5'], ['GET', '/leads/5/boq'], ['GET', '/crm/deals']] as const) assert.ok(isScreen(method, path), path);
-  for (const [method, path] of [['GET', '/roles/abc'], ['GET', '/login/x'], ['POST', '/forgot-password'], ['DELETE', '/roles'], ['DELETE', '/leads/5'], ['POST', '/leads/import'], ['GET', '/leads/export'], ['GET', '/leads/5/export'], ['GET', '/user-profile/push/test']] as const) assert.ok(!isScreen(method, path), path);
+  for (const [method, path] of [['GET', '/roles/abc'], ['GET', '/login/x'], ['POST', '/forgot-password'], ['DELETE', '/roles'], ['DELETE', '/leads/5/x'], ['POST', '/leads/import'], ['GET', '/leads/export'], ['GET', '/leads/5/export'], ['GET', '/user-profile/push/test']] as const) assert.ok(!isScreen(method, path), path);
 });
 
 test('phone numbers sign in however they are typed', () => {
@@ -240,13 +240,13 @@ test('an asset wears off in equal parts or by double the rate, never below its s
   assert.equal(depreciation({ ...asset, method: 'declining_balance' }), 216.67);
   assert.equal(depreciation({ ...asset, method: 'declining_balance', posted: 1100, times: 5 }), 33.33);
 });
-test('assets, the log and the trash are ours, their files and bringing back are not', () => {
-  for (const [method, path] of [['GET', '/assets'], ['PUT', '/assets/5'], ['POST', '/assets/depreciate'], ['GET', '/system-log'], ['GET', '/system/trash']] as const) assert.ok(isScreen(method, path), `${method} ${path}`);
-  for (const [method, path] of [['GET', '/assets/export'], ['POST', '/assets/import'], ['POST', '/system/trash/clients/5/restore']] as const) assert.ok(!isScreen(method, path), `${method} ${path}`);
+test('assets, the log and the trash are ours, their files are not', () => {
+  for (const [method, path] of [['GET', '/assets'], ['PUT', '/assets/5'], ['POST', '/assets/depreciate'], ['GET', '/system-log'], ['GET', '/system/trash'], ['POST', '/system/trash/clients/5/restore']] as const) assert.ok(isScreen(method, path), `${method} ${path}`);
+  for (const [method, path] of [['GET', '/assets/export'], ['POST', '/assets/import']] as const) assert.ok(!isScreen(method, path), `${method} ${path}`);
 });
-test('the technical office is ours, its Excel files and finishing a study are not', () => {
-  for (const [method, path] of [['GET', '/technical-office'], ['GET', '/technical-office/5'], ['POST', '/technical-office/5/materials'], ['PATCH', '/technical-office/supply-orders/5'], ['PATCH', '/finance/supply-orders/5/receive']] as const) assert.ok(isScreen(method, path), `${method} ${path}`);
-  for (const [method, path] of [['GET', '/technical-office/export'], ['GET', '/technical-office/5/template'], ['POST', '/technical-office/shortages/import'], ['POST', '/technical-office/5/complete']] as const) assert.ok(!isScreen(method, path), `${method} ${path}`);
+test('the technical office is ours, its Excel files are not', () => {
+  for (const [method, path] of [['GET', '/technical-office'], ['GET', '/technical-office/5'], ['POST', '/technical-office/5/materials'], ['PATCH', '/technical-office/supply-orders/5'], ['PATCH', '/finance/supply-orders/5/receive'], ['POST', '/technical-office/5/complete'], ['DELETE', '/leads/5']] as const) assert.ok(isScreen(method, path), `${method} ${path}`);
+  for (const [method, path] of [['GET', '/technical-office/export'], ['GET', '/technical-office/5/template'], ['POST', '/technical-office/shortages/import']] as const) assert.ok(!isScreen(method, path), `${method} ${path}`);
 });
 test('the stock takes whole units only', () => {
   assert.throws(() => assertWhole('رخام', 1.5, 'status'));

@@ -6,6 +6,10 @@ import { JOURNEY, STAGE_LABELS } from './stages';
 
 export const INSPECTION_CARD = 'بطاقة معاينة';
 export const CONTRACT_TYPE = 'عقد';
+/** The files of the tab with what the client asked for. */
+export const REQUIREMENT_TYPES = ['2d', '3d', 'فيديو', 'رسم كروكي', 'صور', INSPECTION_CARD];
+/** Drawings have no type that their content tells, so these go by the file's ending. */
+export const STAGE_FILES = ['pdf', 'jpg', 'jpeg', 'png', 'webp', 'doc', 'docx', 'xls', 'xlsx', 'zip', 'rar', 'dwg', 'dxf', 'skp', 'max', '3ds', 'obj', 'stl', 'fbx', 'glb'];
 /** Laravel's public disk. */
 export const fileUrl = (path: string) => `/storage/${path.replace(/^\/+/, '')}`;
 

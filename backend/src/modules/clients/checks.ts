@@ -1,5 +1,5 @@
 import { context, currentUser } from '../../common/context';
-import { amount, Check, every, exists, nullable, positive, required, Rule, sometimes, integer, list, text } from '../../common/fields';
+import { amount, Check, every, matches, parseDay, exists, nullable, positive, required, Rule, sometimes, integer, list, text } from '../../common/fields';
 import { float } from '../../common/numbers';
 import { TenantPrisma } from '../../prisma/databases';
 import { optionNames } from '../crm/people';
@@ -24,6 +24,10 @@ export const keysOf = (value: unknown) => (value !== null && typeof value === 'o
 export const idOf = (value: unknown) => (value === null || value === undefined || value === '' ? null : typeof value === 'bigint' ? value : BigInt(text(value)));
 export const idsOf = (value: unknown) => (value === undefined || value === null ? null : Object.values(value).map((id) => BigInt(text(id))));
 
+const minute = matches(/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}$/);
+/** Checked the way a date picker sends it: a real day and a real time. */
+export const realTime: Check = (value, label) => minute(value, label) ?? (parseDay(value) && /(0\d|1\d|2[0-3]):[0-5]\d$/.test(text(value)) ? null : `صيغة ${label} غير صحيحة.`);
+
 /** An amount someone took from the client, to the piastre. */
-const PIASTRES = /^[-+]?\d*(\.\d{0,2})?$/;
+export const PIASTRES = /^[-+]?\d*(\.\d{0,2})?$/;
 export const paid = required(every(amount(-Infinity, Infinity), (value, label) => (!PIASTRES.test(text(value)) ? `يجب أن يحتوي ${label} على 0-2 خانات عشرية.` : null), positive, (value, label) => (float(value) > 99_999_999 ? amount(-Infinity, 99_999_999)(value, label) : null)));

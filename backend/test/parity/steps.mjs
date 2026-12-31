@@ -24,8 +24,8 @@ export function visits({ hidden = [], other = [], tidy: always = () => undefined
   // Laravel lists people in the order the table keeps them, which every change of a row moves.
   const enter = async (...names) => { for (const name of names) people[name] = await signIn(name); both('cluster users using users_pkey'); };
   const view = (t, who, path, mode = 'inertia', tidy = undefined) => t.test(`${path} ${mode} as ${who}`, () => same(people[who], 'GET', path, { mode, allow, tidy }));
-  const step = (t, who, method, path, body, { referer = '/hr/attendance', look = referer, mode } = {}) => t.test(`${method} ${path} ${JSON.stringify(body)?.slice(0, 160) ?? ''} as ${who}`, async () => {
-    const answer = await same(people[who], method, path, { body, mode, headers: (v) => ({ Referer: `${v.base}${referer}` }), allow });
+  const step = (t, who, method, path, body, { referer = '/hr/attendance', look = referer, mode, files } = {}) => t.test(`${method} ${path} ${JSON.stringify(body)?.slice(0, 160) ?? ''}${files ? ` with ${Object.values(files).flat().filter((name) => typeof name === 'string').map((name) => name.slice(0, 20)).join(' ')}` : ''} as ${who}`, async () => {
+    const answer = await same(people[who], method, path, { body, files, mode, headers: (v) => ({ Referer: `${v.base}${referer}` }), allow });
     // Laravel sorts by the second a row was made, so rows of one second come in any order.
     if (method === 'POST' && answer.status < 400) await new Promise((done) => setTimeout(done, 1000 - (Date.now() % 1000)));
     await same(people[who], 'GET', look, { allow, tidy: always(who) });

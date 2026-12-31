@@ -72,11 +72,13 @@ VERIFIED here means: the same requests gave the same answers from Laravel and Ne
 | Security review, load test, Docker, restore test | NOT STARTED | |
 | Calendar: its four views, own events, days of leave, attendance, shifts, projects, tasks, roadmaps, contracts, invoices, payments, quotes and follow-ups, what comes first, advice, adding, changing and deleting | VERIFIED | `test/parity/calendar.mjs`, 9 kinds of user, then every row both systems wrote. Partners and clients keep their own calendar in Laravel |
 | Fixed assets: list, page, adding, changing, handing out, taking back, moving, deleting, terms of depreciation, additions, posting a month | TESTED | `npm run test:parity:assets`. Excel import, export and template stay in Laravel |
-| System log, and the list of deleted records | TESTED | `npm run test:parity:assets`, parts `logs` and `trash`. Bringing a record back stays in Laravel |
+| System log, and the list of deleted records | TESTED | `npm run test:parity:assets`, parts `logs` and `trash` |
 | Technical office: studies, overview, shortages, a client's materials, asking for a supply order, changing, cancelling and receiving it | TESTED | `npm run test:parity:office`. Its Excel files and finishing the study stay in Laravel |
 | QR codes: list, each code, statistics, adding, changing, deleting, cleaning, meetings, the page a phone lands on, and the picture itself | TESTED | `npm run test:parity:qr`. The PDF, the download and a code sent with a logo file stay in Laravel |
 | Own account: settings, security log, profile with its four tabs, name and phone, notification choices, browser notifications (subscribing), password, second sign-in step | TESTED | `npm run test:parity:account`: 0 differences in 311 checks against Laravel. Sending a trial browser notification stays in Laravel |
 | Errors and alerts of the system, errors that browsers report, alerts of the assistant, invitations, pages of errors, health checks | TESTED | Same test. The two dashboards of the checking programs and starting them stay in Laravel |
+| A client's journey with files or money: finishing a stage, the fields of a stage, money received for a visit, a 3D design and a stage, documents, the inspection card and its PDF; deleting, restoring and wiping clients, one or many | TESTED | `npm run test:parity:journey`: 0 unexplained differences in 224 checks, then every row both systems wrote. The PDFs were compared by headers and size only, not by eye |
+| Bringing back a deleted record, all 30 kinds, with its entries, balances, reservations and counters | TESTED | `npm run test:parity:trash`: 0 unexplained differences in 127 checks, then every row both systems wrote |
 
 ## Different from Laravel on purpose
 
@@ -223,6 +225,15 @@ Custodies:
 - `/ok` and `/ping` open no session.
 - A filter by day that is not a day limits nothing in the list of errors. Laravel stops with an error.
 - The minute of a request limit begins with the first request, as in Laravel. It used to begin with the clock's minute.
+- A wrong file among a client's documents is refused with its real reason (size or kind). Laravel says "attach a valid file" for all.
+- Wiping a client that was brought back releases the stock held for it. Laravel leaves it held.
+- A client's document is stored with the company of the client. Laravel leaves the company empty.
+- The counts of the clients page are fresh after bringing one back; Laravel's come from a cache. People of sales are those of the same company only.
+- An uploaded file is stored under the ending of its content, whatever its name says, so a page or a script never becomes one.
+- A company other than the first is no longer shown the first company's name, phone and address as its defaults.
+- The trash shows and brings back employees and accounts of the user's company only. Laravel lists those of all companies.
+- A record brought back twice at once is brought back, and posted, once. Laravel posts it again.
+- Bringing a task back is logged once. Laravel also logs it as "changed", in its deletion date.
 
 ## Laravel faults kept as they are
 
@@ -313,6 +324,7 @@ Tickets and indicators:
 - When several assets are posted for a month at once, the numbers of their entries follow the order of the assets, which in Laravel follows the order the table keeps. The amounts are the same.
 - `qrcode` and `sharp` were added for pictures, `jsqr` for the tests. `sharp` brings a ready-made binary for the server's system: install packages on the server, not by copying `node_modules`.
 - Request times on the observability page are those of the pages Laravel still answers. NestJS does not count its own yet.
+- PDFs need Chromium on the server (`EXPORT_CHROMIUM_BINARY`). Laravel falls back to DomPDF; here the request fails with a clear message.
 
 ## Checks after each step
 
@@ -421,4 +433,12 @@ QR codes need `seed-qr.sql` after `seed-work.sql`; the part `better` runs alone:
 
 ```sh
 npm run test:parity:qr
+```
+
+The client's journey needs `seed-journey.sql` after `seed-office.sql`, and the trash `seed-trash.sql` after that; the part `better` of each runs alone:
+
+```bash
+npm run test:parity:journey
+npm run test:parity:trash
+ONLY=better npm run test:parity:trash
 ```

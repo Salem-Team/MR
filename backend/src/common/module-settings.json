@@ -1,0 +1,1316 @@
+{
+ "crm": {
+  "group": "مسار المبيعات",
+  "title": "إدارة العملاء",
+  "subtitle": "العملة الافتراضية وقواعد العملاء المحتملين",
+  "icon": "tabler-users",
+  "links": [
+   {
+    "group": "التنظيم",
+    "title": "المستخدمون",
+    "description": "حسابات الموظفين وبياناتهم",
+    "icon": "tabler-users",
+    "href": "/hr/employees",
+    "can": [
+     "hr.employees.view"
+    ]
+   },
+   {
+    "group": "التنظيم",
+    "title": "الأدوار والصلاحيات",
+    "description": "أدوار المستخدمين وصلاحيات كل دور",
+    "icon": "tabler-shield",
+    "href": "/roles",
+    "can": [
+     "settings.roles.view"
+    ]
+   },
+   {
+    "group": "التنظيم",
+    "title": "الفرق",
+    "description": "فرق المبيعات وأعضاؤها",
+    "icon": "tabler-users-group",
+    "href": "/system/settings/crm-teams",
+    "can": [
+     "settings.system.view"
+    ]
+   },
+   {
+    "group": "مسار المبيعات",
+    "title": "إدارة المراحل",
+    "description": "مراحل متابعة العملاء المحتملين",
+    "icon": "tabler-git-branch",
+    "href": "/system/settings/crm-stages",
+    "can": [
+     "clients.manage_lead_statuses"
+    ]
+   },
+   {
+    "group": "مسار المبيعات",
+    "title": "حقول مراحل الرحلة",
+    "description": "حقول كل مرحلة وشروط إنهائها",
+    "icon": "tabler-forms",
+    "href": "/system/settings/stage-fields",
+    "can": [
+     "clients.stages.edit"
+    ]
+   },
+   {
+    "group": "مسار المبيعات",
+    "title": "فورم العميل",
+    "description": "خطوات الفورم وحقوله وأنواعها والإجباري منها",
+    "icon": "tabler-forms",
+    "href": "/system/settings/crm-client-form",
+    "can": [
+     "settings.system.view"
+    ]
+   },
+   {
+    "group": "مسار المبيعات",
+    "title": "فورم العميل المحتمل",
+    "description": "خطوات فورم الليد وحقوله وأنواعها والإجباري منها",
+    "icon": "tabler-user-plus",
+    "href": "/system/settings/crm-lead-form",
+    "can": [
+     "settings.system.view"
+    ]
+   },
+   {
+    "group": "مسار المبيعات",
+    "title": "مصادر العملاء",
+    "description": "من أين يصل العملاء إليك",
+    "icon": "tabler-antenna",
+    "href": "/system/settings/crm-options/lead_source",
+    "can": [
+     "settings.system.view"
+    ]
+   },
+   {
+    "group": "مسار المبيعات",
+    "title": "أسباب الخسارة",
+    "description": "أسباب مقترحة عند خسارة العميل",
+    "icon": "tabler-mood-sad",
+    "href": "/system/settings/crm-options/loss_reason",
+    "can": [
+     "settings.system.view"
+    ]
+   },
+   {
+    "group": "مسار المبيعات",
+    "title": "الأولويات",
+    "description": "درجات أولوية العملاء",
+    "icon": "tabler-flag",
+    "href": "/system/settings/crm-options/priority",
+    "can": [
+     "settings.system.view"
+    ]
+   },
+   {
+    "group": "التشغيل",
+    "title": "أنواع الأنشطة",
+    "description": "تصنيف أنشطة المتابعة",
+    "icon": "tabler-activity",
+    "href": "/system/settings/crm-options/activity_type",
+    "can": [
+     "settings.system.view"
+    ]
+   },
+   {
+    "group": "التشغيل",
+    "title": "أنواع الاجتماعات",
+    "description": "تصنيف الاجتماعات في التقويم",
+    "icon": "tabler-calendar-event",
+    "href": "/system/settings/crm-options/meeting_type",
+    "can": [
+     "settings.system.view"
+    ]
+   },
+   {
+    "group": "التشغيل",
+    "title": "التوزيع التلقائي",
+    "description": "توزيع العملاء الجدد بالدور",
+    "icon": "tabler-arrows-shuffle",
+    "href": "/system/settings/crm-assignment",
+    "can": [
+     "settings.system.view"
+    ]
+   }
+  ],
+  "fields": [
+   {
+    "key": "crm.default_currency",
+    "label": "العملة الافتراضية",
+    "help": "العملة المستخدمة افتراضيًا للعملاء.",
+    "type": "select",
+    "default": "EGP",
+    "options": {
+     "EGP": "جنيه مصري (EGP)",
+     "SAR": "ريال سعودي (SAR)",
+     "AED": "درهم إماراتي (AED)",
+     "USD": "دولار أمريكي (USD)",
+     "EUR": "يورو (EUR)"
+    }
+   },
+   {
+    "key": "crm.client_stage",
+    "label": "يتحول المحتمل إلى عميل بعد إتمام مرحلة",
+    "help": "قبل إتمامها يظهر في «عميل محتمل» فقط، وبعدها في «العملاء» فقط. من له عقد سارٍ أو صفقة مكتملة يُعد عميلاً في كل الأحوال.",
+    "type": "select",
+    "default": "booking",
+    "options": "workflow_stages"
+   },
+   {
+    "key": "crm.unique_phone",
+    "label": "منع تكرار رقم الهاتف",
+    "help": "عدم السماح بتسجيل عميلين بنفس رقم الهاتف.",
+    "type": "bool",
+    "default": false
+   },
+   {
+    "key": "crm.require_loss_reason",
+    "label": "إلزام سبب الخسارة",
+    "help": "طلب سبب عند تحويل العميل المحتمل إلى خسارة.",
+    "type": "bool",
+    "default": false
+   },
+   {
+    "key": "crm.allow_reopen_lost",
+    "label": "السماح بإعادة فتح العميل المفقود",
+    "help": "عند الإيقاف لا يمكن نقل العميل من مرحلة الفقد.",
+    "type": "bool",
+    "default": true
+   },
+   {
+    "key": "crm.allow_leave_done",
+    "label": "السماح بنقل العميل بعد إتمام الصفقة",
+    "help": "عند الإيقاف لا يمكن نقل العميل من مرحلة الصفقة المكتملة.",
+    "type": "bool",
+    "default": false
+   }
+  ]
+ },
+ "projects": {
+  "group": "التشغيل",
+  "title": "إدارة المشاريع",
+  "subtitle": "بادئات الترقيم وقواعد التقدم والتأخير",
+  "icon": "tabler-briefcase",
+  "links": [
+   {
+    "group": "التشغيل",
+    "title": "فورم المشروع",
+    "description": "خطوات الفورم وحقوله وأنواعها والإجباري منها",
+    "icon": "tabler-forms",
+    "href": "/system/settings/project-form",
+    "can": [
+     "settings.system.view"
+    ]
+   },
+   {
+    "group": "التشغيل",
+    "title": "مراحل المشروع",
+    "description": "أسماء المراحل وترتيبها والظاهر منها، وإضافة مراحل جديدة",
+    "icon": "tabler-route",
+    "href": "/system/settings/project-stages",
+    "can": [
+     "settings.system.view"
+    ]
+   }
+  ],
+  "fields": [
+   {
+    "key": "projects.project_prefix",
+    "label": "بادئة كود المشروع",
+    "help": "تُضاف قبل رقم المشروع.",
+    "type": "string",
+    "default": "PRJ-"
+   },
+   {
+    "key": "projects.task_prefix",
+    "label": "بادئة كود المهمة",
+    "help": "تُضاف قبل رقم المهمة.",
+    "type": "string",
+    "default": "TSK-"
+   },
+   {
+    "key": "projects.progress_in_progress",
+    "label": "نسبة التقدم عند «قيد التنفيذ» %",
+    "help": "نسبة الإنجاز الافتراضية للمهمة قيد التنفيذ.",
+    "type": "int",
+    "default": 50,
+    "min": 0,
+    "max": 100
+   },
+   {
+    "key": "projects.progress_review",
+    "label": "نسبة التقدم عند «المراجعة» %",
+    "help": "نسبة الإنجاز الافتراضية للمهمة قيد المراجعة.",
+    "type": "int",
+    "default": 75,
+    "min": 0,
+    "max": 100
+   },
+   {
+    "key": "projects.non_overdue_statuses",
+    "label": "حالات لا تُعد متأخرة",
+    "help": "المهام بهذه الحالات لا تُحتسب متأخرة.",
+    "type": "multiselect",
+    "default": [
+     "completed",
+     "cancelled"
+    ],
+    "options": {
+     "todo": "قيد الانتظار",
+     "in_progress": "قيد التنفيذ",
+     "review": "قيد المراجعة",
+     "completed": "مكتملة",
+     "cancelled": "ملغاة"
+    }
+   }
+  ]
+ },
+ "hr": {
+  "group": "التشغيل",
+  "title": "الموارد البشرية",
+  "subtitle": "أيام العمل والحضور والإجازات والرواتب والتأمينات والتوظيف",
+  "icon": "tabler-id-badge-2",
+  "links": [
+   {
+    "group": "الموظفين والتنظيم",
+    "title": "الأقسام",
+    "description": "أقسام الشركة",
+    "icon": "tabler-building",
+    "href": "/hr/departments",
+    "can": [
+     "hr.departments.view"
+    ]
+   },
+   {
+    "group": "الموظفين والتنظيم",
+    "title": "المسميات الوظيفية",
+    "description": "وظائف الموظفين",
+    "icon": "tabler-briefcase",
+    "href": "/hr/designations",
+    "can": [
+     "hr.designations.view"
+    ]
+   },
+   {
+    "group": "التوظيف",
+    "title": "التوظيف",
+    "description": "الوظائف المطلوبة والمتقدمون",
+    "icon": "tabler-user-search",
+    "href": "/hr/recruitment/openings",
+    "can": [
+     "hr.recruitment.view"
+    ]
+   },
+   {
+    "group": "الرواتب",
+    "title": "الساعات الإضافية",
+    "description": "تجميع واعتماد إضافي الشهر",
+    "icon": "tabler-clock-plus",
+    "href": "/hr/overtime",
+    "can": [
+     "hr.overtime.view"
+    ]
+   },
+   {
+    "group": "الرواتب",
+    "title": "الإضافات والخصومات",
+    "description": "طلبات الإضافة والخصم على الراتب",
+    "icon": "tabler-plus-minus",
+    "href": "/hr/salary-adjustments",
+    "can": [
+     "hr.salary_adjustment.view"
+    ]
+   },
+   {
+    "group": "أيام العمل والحضور",
+    "title": "الورديات",
+    "description": "مواعيد العمل وتوزيع الموظفين",
+    "icon": "tabler-clock",
+    "href": "/hr/shifts",
+    "can": [
+     "hr.shifts.view"
+    ]
+   },
+   {
+    "group": "الموظفين والتنظيم",
+    "title": "أنواع المكافآت",
+    "description": "أنواع التقدير والتكريم",
+    "icon": "tabler-award",
+    "href": "/hr/award-types",
+    "can": [
+     "hr.appreciations.view"
+    ]
+   },
+   {
+    "group": "الإجازات",
+    "title": "أنواع الإجازات",
+    "description": "أيام كل نوع في السنة، والأجر وطلب الإثبات",
+    "icon": "tabler-calendar-off",
+    "href": "/hr/leave-types",
+    "can": [
+     "settings.system.view"
+    ]
+   },
+   {
+    "group": "التأمينات",
+    "title": "فئات التأمين الطبي",
+    "description": "تكلفة كل فئة وحصة الموظف",
+    "icon": "tabler-heart-plus",
+    "href": "/hr/insurance-plans",
+    "can": [
+     "settings.system.view"
+    ]
+   },
+   {
+    "group": "أيام العمل والحضور",
+    "title": "مواقع العمل",
+    "description": "أماكن تسجيل الحضور",
+    "icon": "tabler-map-pin",
+    "href": "/hr/work-sites",
+    "can": [
+     "hr.employees.edit"
+    ]
+   },
+   {
+    "group": "الرواتب",
+    "title": "قوالب المرتبات",
+    "description": "بنود الراتب وحساب الإضافي",
+    "icon": "tabler-file-dollar",
+    "href": "/hr/payroll-schema",
+    "can": [
+     "hr.salaries.view_all"
+    ]
+   }
+  ],
+  "fields": [
+   {
+    "key": "hr.weekend_days",
+    "section": "أيام العمل والحضور",
+    "label": "أيام العطلة الأسبوعية",
+    "help": "الأيام التي لا تُحتسب أيام عمل.",
+    "type": "multiselect",
+    "default": [
+     "fri",
+     "sat"
+    ],
+    "options": {
+     "sun": "الأحد",
+     "mon": "الاثنين",
+     "tue": "الثلاثاء",
+     "wed": "الأربعاء",
+     "thu": "الخميس",
+     "fri": "الجمعة",
+     "sat": "السبت"
+    }
+   },
+   {
+    "key": "hr.attendance_edit_days",
+    "section": "أيام العمل والحضور",
+    "label": "مهلة تعديل الحضور (أيام)",
+    "help": "عدد الأيام المسموح فيها بتعديل سجل الحضور.",
+    "type": "int",
+    "default": 7,
+    "min": 0,
+    "max": 365
+   },
+   {
+    "key": "hr.leave_past_days",
+    "section": "الإجازات",
+    "label": "مهلة طلب إجازة بأثر رجعي (أيام)",
+    "help": "أقصى عدد أيام سابقة يمكن طلب إجازة عنها.",
+    "type": "int",
+    "default": 7,
+    "min": 0,
+    "max": 365
+   },
+   {
+    "key": "hr.salary_day_divisor",
+    "section": "الرواتب",
+    "label": "مقسوم أيام الراتب",
+    "help": "عدد الأيام المستخدم لحساب أجر اليوم.",
+    "type": "int",
+    "default": 30,
+    "min": 1,
+    "max": 31
+   },
+   {
+    "key": "hr.basic_hour_rate",
+    "section": "الرواتب",
+    "label": "سعر الساعة الأساسي",
+    "help": "يُستخدم لحساب الساعات الإضافية. اتركه فارغًا لحسابه من الراتب.",
+    "type": "decimal",
+    "default": null,
+    "min": 0,
+    "max": 100000,
+    "nullable": true
+   },
+   {
+    "key": "hr.late_grace_minutes",
+    "section": "أيام العمل والحضور",
+    "label": "سماحية التأخير (دقائق)",
+    "help": "دقائق مسموحة قبل احتساب التأخير.",
+    "type": "int",
+    "default": 0,
+    "min": 0,
+    "max": 240
+   },
+   {
+    "key": "hr.deduct_absence",
+    "section": "أيام العمل والحضور",
+    "label": "خصم الغياب بدون إذن",
+    "help": "يخصم من المرتب أيام العمل التي لا حضور فيها ولا إجازة معتمدة، لمن له صلاحية تسجيل الحضور.",
+    "type": "bool",
+    "default": false
+   },
+   {
+    "key": "hr.official_holidays",
+    "section": "أيام العمل والحضور",
+    "label": "العطلات الرسمية",
+    "help": "تاريخ في كل سطر بالصيغة 2026-01-07.",
+    "type": "textarea",
+    "default": "",
+    "nullable": true,
+    "rules": [
+     "regex:/^(\\s*\\d{4}-\\d{2}-\\d{2})*\\s*$/"
+    ]
+   },
+   {
+    "key": "hr.insurance_min_wage",
+    "section": "التأمينات الاجتماعية",
+    "label": "التأمينات: الحد الأدنى لأجر الاشتراك",
+    "help": "حدود الهيئة المعلنة من 1 يناير 2027: 3200 (قبلها 2700).",
+    "type": "decimal",
+    "default": 3200,
+    "min": 0,
+    "max": 1000000
+   },
+   {
+    "key": "hr.insurance_max_wage",
+    "section": "التأمينات الاجتماعية",
+    "label": "التأمينات: الحد الأقصى لأجر الاشتراك",
+    "help": "حدود الهيئة المعلنة من 1 يناير 2027: 19300 (قبلها 16700).",
+    "type": "decimal",
+    "default": 19300,
+    "min": 0,
+    "max": 1000000
+   },
+   {
+    "key": "hr.insurance_employee_rate",
+    "section": "التأمينات الاجتماعية",
+    "label": "التأمينات: نسبة حصة الموظف %",
+    "help": "النسبة الافتراضية لم يتم التحقق منها رسمياً، راجعها مع الهيئة.",
+    "type": "decimal",
+    "default": 11,
+    "min": 0,
+    "max": 100
+   },
+   {
+    "key": "hr.insurance_employer_rate",
+    "section": "التأمينات الاجتماعية",
+    "label": "التأمينات: نسبة حصة صاحب العمل %",
+    "help": "النسبة الافتراضية لم يتم التحقق منها رسمياً، راجعها مع الهيئة.",
+    "type": "decimal",
+    "default": 18.75,
+    "min": 0,
+    "max": 100
+   }
+  ]
+ },
+ "inventory": {
+  "group": "التشغيل",
+  "title": "المخزون",
+  "subtitle": "الرصيد السالب وحد التنبيه",
+  "icon": "tabler-package",
+  "links": [
+   {
+    "group": "التنظيم",
+    "title": "المخازن",
+    "description": "المخازن ومواقعها",
+    "icon": "tabler-building-warehouse",
+    "href": "/inventory/warehouses",
+    "can": [
+     "warehouses.main.view"
+    ]
+   },
+   {
+    "group": "التنظيم",
+    "title": "إضافة صنف",
+    "description": "تسجيل صنف مخزني جديد",
+    "icon": "tabler-package",
+    "href": "/inventory/items/create",
+    "can": [
+     "warehouses.main.view",
+     "warehouses.items.create"
+    ]
+   },
+   {
+    "group": "التنظيم",
+    "title": "إعدادات الوحدات",
+    "description": "أنواع الوحدات وحالاتها في بيانات العميل",
+    "icon": "tabler-building",
+    "href": "/system/settings/crm-options/unit_type",
+    "can": [
+     "clients.manage_unit_options"
+    ]
+   }
+  ],
+  "fields": [
+   {
+    "key": "inventory.allow_negative_stock",
+    "label": "السماح بالرصيد السالب",
+    "help": "السماح بصرف كمية أكبر من الرصيد المتاح.",
+    "type": "bool",
+    "default": false
+   },
+   {
+    "key": "inventory.low_stock_threshold",
+    "label": "حد انخفاض المخزون",
+    "help": "اتركه فارغًا لتعطيل التنبيه.",
+    "type": "int",
+    "default": null,
+    "min": 0,
+    "max": 1000000,
+    "nullable": true
+   }
+  ]
+ },
+ "accounting": {
+  "group": "التشغيل",
+  "title": "الحسابات",
+  "subtitle": "العملة والضريبة وبادئات المستندات",
+  "icon": "tabler-calculator",
+  "links": [
+   {
+    "group": "التنظيم",
+    "title": "دليل الحسابات",
+    "description": "شجرة الحسابات المحاسبية",
+    "icon": "tabler-list-tree",
+    "href": "/finance/chart-of-accounts",
+    "can": [
+     "finance.dashboard.view",
+     "finance.chart_of_accounts.view"
+    ]
+   },
+   {
+    "group": "التنظيم",
+    "title": "الحسابات البنكية",
+    "description": "حسابات البنوك والخزائن",
+    "icon": "tabler-building-bank",
+    "href": "/finance/bank-accounts",
+    "can": [
+     "finance.dashboard.view",
+     "finance.bank_accounts.view"
+    ]
+   }
+  ],
+  "fields": [
+   {
+    "key": "accounting.default_currency",
+    "label": "العملة الافتراضية",
+    "help": "العملة الأساسية للحسابات.",
+    "type": "select",
+    "default": "EGP",
+    "options": {
+     "EGP": "جنيه مصري (EGP)",
+     "SAR": "ريال سعودي (SAR)",
+     "AED": "درهم إماراتي (AED)",
+     "USD": "دولار أمريكي (USD)",
+     "EUR": "يورو (EUR)"
+    }
+   },
+   {
+    "key": "accounting.default_tax_rate",
+    "label": "نسبة الضريبة الافتراضية %",
+    "help": "تُطبق افتراضيًا على المستندات.",
+    "type": "decimal",
+    "default": 0,
+    "min": 0,
+    "max": 100
+   },
+   {
+    "key": "accounting.invoice_prefix",
+    "label": "بادئة الفواتير",
+    "help": "تُضاف قبل رقم الفاتورة.",
+    "type": "string",
+    "default": "INV-"
+   },
+   {
+    "key": "accounting.expense_prefix",
+    "label": "بادئة المصروفات",
+    "help": "تُضاف قبل رقم المصروف.",
+    "type": "string",
+    "default": "EXP-"
+   },
+   {
+    "key": "accounting.payment_prefix",
+    "label": "بادئة المدفوعات",
+    "help": "تُضاف قبل رقم الدفعة.",
+    "type": "string",
+    "default": "PAY-"
+   },
+   {
+    "key": "accounting.decimal_places",
+    "label": "عدد الخانات العشرية",
+    "help": "دقة عرض المبالغ.",
+    "type": "int",
+    "default": 2,
+    "min": 0,
+    "max": 4
+   },
+   {
+    "key": "accounting.fiscal_year_start_month",
+    "label": "شهر بداية السنة المالية",
+    "help": "الشهر الذي تبدأ فيه السنة المالية.",
+    "type": "select",
+    "default": 1,
+    "options": {
+     "1": "يناير",
+     "2": "فبراير",
+     "3": "مارس",
+     "4": "أبريل",
+     "5": "مايو",
+     "6": "يونيو",
+     "7": "يوليو",
+     "8": "أغسطس",
+     "9": "سبتمبر",
+     "10": "أكتوبر",
+     "11": "نوفمبر",
+     "12": "ديسمبر"
+    }
+   }
+  ]
+ },
+ "tax_invoice": {
+  "parent": "accounting",
+  "group": "المستندات",
+  "title": "الفاتورة الضريبية",
+  "subtitle": "بيانات المنشأة والشعار والترقيم ونسبة الضريبة وضمان الأعمال",
+  "icon": "tabler-receipt-tax",
+  "fields": [
+   {
+    "key": "tax_invoice.seller_name",
+    "label": "اسم المنشأة",
+    "help": "يظهر في رأس الفاتورة وفي رمز QR.",
+    "type": "text",
+    "default": ""
+   },
+   {
+    "key": "tax_invoice.vat_number",
+    "label": "الرقم الضريبي",
+    "help": "15 رقماً يبدأ بـ 3 وينتهي بـ 3.",
+    "type": "text",
+    "default": "",
+    "pattern": "/^3\\d{13}3$/"
+   },
+   {
+    "key": "tax_invoice.commercial_register",
+    "label": "السجل التجاري",
+    "help": "",
+    "type": "text",
+    "default": "",
+    "nullable": true
+   },
+   {
+    "key": "tax_invoice.phone",
+    "label": "الهاتف",
+    "help": "",
+    "type": "text",
+    "default": "",
+    "nullable": true
+   },
+   {
+    "key": "tax_invoice.address",
+    "label": "العنوان",
+    "help": "كل سطر يظهر في سطر مستقل.",
+    "type": "textarea",
+    "default": "",
+    "nullable": true
+   },
+   {
+    "key": "tax_invoice.logo",
+    "label": "شعار الفاتورة",
+    "help": "PNG أو JPG حتى 2 ميجا. بدونه يظهر شعار النظام.",
+    "type": "image",
+    "default": null
+   },
+   {
+    "key": "tax_invoice.prefix",
+    "label": "بادئة الرقم",
+    "help": "اختياري. فارغ = 00035",
+    "type": "text",
+    "default": "",
+    "nullable": true
+   },
+   {
+    "key": "tax_invoice.start_number",
+    "label": "بداية الترقيم",
+    "help": "لتكملة تسلسل سابق، اكتب الرقم التالي لآخر فاتورة.",
+    "type": "int",
+    "default": 1,
+    "min": 1,
+    "max": 99999999
+   },
+   {
+    "key": "tax_invoice.vat_rate",
+    "label": "نسبة الضريبة %",
+    "help": "تُعبّأ في كل فاتورة ضريبية جديدة.",
+    "type": "decimal",
+    "default": 15,
+    "min": 0,
+    "max": 100
+   },
+   {
+    "key": "tax_invoice.retention_percent",
+    "label": "نسبة خصم ضمان الأعمال %",
+    "help": "تُعبّأ في كل فاتورة جديدة وتُعدَّل لكل فاتورة. 0 = بدون.",
+    "type": "decimal",
+    "default": 0,
+    "min": 0,
+    "max": 100
+   },
+   {
+    "key": "tax_invoice.currency",
+    "label": "العملة",
+    "help": "",
+    "type": "select",
+    "default": "SAR",
+    "options": {
+     "EGP": "جنيه مصري (EGP)",
+     "SAR": "ريال سعودي (SAR)",
+     "USD": "دولار أمريكي (USD)",
+     "EUR": "يورو (EUR)"
+    }
+   }
+  ]
+ },
+ "estimation": {
+  "parent": "crm",
+  "group": "مسار المبيعات",
+  "title": "المقايسة",
+  "subtitle": "بنود المقايسة والأسعار والضريبة",
+  "icon": "tabler-ruler-measure",
+  "fields": [
+   {
+    "key": "estimation.price_quote_prefix",
+    "label": "بادئة عرض السعر",
+    "help": "تُضاف قبل رقم عرض السعر.",
+    "type": "string",
+    "default": "PSQ-"
+   },
+   {
+    "key": "estimation.estimate_prefix",
+    "label": "بادئة التقدير",
+    "help": "تُضاف قبل رقم التقدير.",
+    "type": "string",
+    "default": "EST-"
+   },
+   {
+    "key": "estimation.default_tax_rate",
+    "label": "نسبة الضريبة الافتراضية %",
+    "help": "تُطبق افتراضيًا على التقديرات.",
+    "type": "decimal",
+    "default": 0,
+    "min": 0,
+    "max": 100
+   },
+   {
+    "key": "estimation.tax_mode",
+    "label": "طريقة احتساب الضريبة",
+    "help": "على مستوى كل بند أو على المستند ككل.",
+    "type": "select",
+    "default": "document",
+    "options": {
+     "per_line": "لكل بند",
+     "document": "على المستند"
+    }
+   },
+   {
+    "key": "estimation.estimate_validity_days",
+    "label": "مدة صلاحية التقدير (أيام)",
+    "help": "اتركه فارغًا لعدم تحديد مدة.",
+    "type": "int",
+    "default": null,
+    "min": 1,
+    "max": 3650,
+    "nullable": true
+   }
+  ]
+ },
+ "boq": {
+  "parent": "crm",
+  "group": "التشغيل",
+  "title": "ملف المقايسة",
+  "subtitle": "النصوص الثابتة في ملف المقايسة الذي يُرسل للعميل",
+  "icon": "tabler-file-invoice",
+  "fields": [
+   {
+    "key": "boq.company_name",
+    "label": "اسم الشركة",
+    "help": "يظهر في رأس الملف.",
+    "type": "text",
+    "default": "MR Architecture Studio"
+   },
+   {
+    "key": "boq.company_tagline",
+    "label": "وصف الشركة",
+    "help": "سطر تحت اسم الشركة.",
+    "type": "text",
+    "default": "للاستشارات الهندسية وإدارة المشاريع",
+    "nullable": true
+   },
+   {
+    "key": "boq.title",
+    "label": "عنوان المقايسة",
+    "help": "العنوان الرئيسي في الملف.",
+    "type": "text",
+    "default": "مقايسة أعمال وتشطيبات"
+   },
+   {
+    "key": "boq.subtitle",
+    "label": "العنوان الفرعي",
+    "help": "تحت العنوان الرئيسي.",
+    "type": "text",
+    "default": "(BOQ) بيان كميات وأسعار",
+    "nullable": true
+   },
+   {
+    "key": "boq.intro",
+    "label": "فقرة تمهيدية",
+    "help": "نص اختياري يظهر تحت العنوان.",
+    "type": "textarea",
+    "default": "",
+    "nullable": true
+   },
+   {
+    "key": "boq.notes",
+    "label": "الملاحظات الثابتة",
+    "help": "كل سطر ملاحظة مستقلة.",
+    "type": "textarea",
+    "default": "الأسعار شاملة توريد وتنفيذ الأعمال حسب المواصفات.\nالأسعار سارية لمدة 30 يوم من تاريخ الإصدار.\nأي تعديلات في الكميات أو المواصفات يتم إعادة التسعير.",
+    "nullable": true
+   },
+   {
+    "key": "boq.footer_address",
+    "label": "العنوان (التذييل)",
+    "help": "",
+    "type": "text",
+    "default": "القاهرة الجديدة - التجمع الخامس",
+    "nullable": true
+   },
+   {
+    "key": "boq.footer_email",
+    "label": "البريد (التذييل)",
+    "help": "",
+    "type": "text",
+    "default": "info@mr-arch.com",
+    "nullable": true
+   },
+   {
+    "key": "boq.footer_phone",
+    "label": "الهاتف (التذييل)",
+    "help": "",
+    "type": "text",
+    "default": "+20 100 123 4567",
+    "nullable": true
+   },
+   {
+    "key": "boq.footer_website",
+    "label": "الموقع الإلكتروني (التذييل)",
+    "help": "",
+    "type": "text",
+    "default": "www.mr-arch.com",
+    "nullable": true
+   },
+   {
+    "key": "boq.default_admin_pct",
+    "label": "نسبة المصاريف الإدارية الافتراضية %",
+    "help": "للمقايسات الجديدة.",
+    "type": "decimal",
+    "default": 10,
+    "min": 0,
+    "max": 100
+   },
+   {
+    "key": "boq.default_vat_pct",
+    "label": "نسبة الضريبة الافتراضية %",
+    "help": "للمقايسات الجديدة.",
+    "type": "decimal",
+    "default": 14,
+    "min": 0,
+    "max": 100
+   }
+  ]
+ },
+ "boq_guide": {
+  "group": "التشغيل",
+  "title": "دليل الحسابات للمشاريع",
+  "subtitle": "البنود والبيانات الفرعية التي تظهر في دليل الحسابات الداخلي لكل مقايسة",
+  "icon": "tabler-list-tree",
+  "fields": [
+   {
+    "key": "boq_guide.template",
+    "label": "الحسابات والبيانات الفرعية",
+    "help": "اكتب اسم الحساب (نوع الأعمال) في سطر، وتحته كل بيان فرعي في سطر يبدأ بـ \"- \".",
+    "type": "textarea",
+    "default": "اعمال تكسير وإزالة\n- نقل رتش\n- يومية عمال تكسير\n- ايجار ونش - تكسير و إزالة\n- ايجار معدات تكسير\n- مستلزمات اخري (اعمال تكسير)\n- مصروفات اخري(اعمال تكسير)\n- ملحق اعمال - تكسير و إزالة\n- تفريغ الموقع من الأثاث\nاعمال تعديلات معمارية\n- اسمنت - تعديلات معمارية\n- طوب - تعديلات معمارية\n- جبس - تعديلات معمارية\n- رمال - تعديلات معمارية\n- ايجار ونش - تعديلات معمارية\n- يوميات عمال - تعديلات معمارية\n- يوميات بنا - تعديلات معمارية\n- مستلزمات اخري - تعديلات معمارية\n- مصروفات اخري - تعديلات معمارية\n- ملحق اعمال - تعديلات معمارية\nاعمال المحارة\n- اسمنت - اعمال محارة\n- طوب - اعمال محارة\n- جبس - اعمال محارة\n- رمال - اعمال محارة\n- مستلزمات اخري - اعمال محارة\n- مصنعيات محارة\n- ملحق اعمال - اعمال محارة\n- مصروفات اخري - اعمال محارة\nاعمال السباكة و العزل\n- اعمال تأسيس سباكة\n- اعمال الصرف\n- اعمال العزل\n- اعمال تشطيب سباكة\n- ملحق اعمال - سباكة\n- مستلزمات اخري - سباكة\n- مصروفات اخري - سباكة\nاعمال الكهرباء\n- اعمال تأسيس كهرباء\n- اعمال تشطيب كهرباء\n- ملحق اعمال - كهرباء\n- مستلزمات اخري - كهرباء\n- مصروفات اخري - كهرباء\nاعمال تأسيس التكييفات\n- اعمال تأسيس التكييفات\n- ملحق اعمال - تأسيس تكييفات\n- مستلزمات اخري - تأسيس تكييفات\n- مصروفات اخري - تأسيس تكييفات\nاعمال البورسلين\n- اعمال تأسيس البورسلين\n- مستلزمات اخري - بورسلين\n- اعمال ال Built in\n- ملحق اعمال بورسلين\n- مصروفات اخري - بورسلين\nاعمال الباركيه\n- اعمال تأسيس الباركيه\n- ملحق اعمال باركية\n- مستلزمات اخري - باركيه\n- مصروفات اخري - باركيه\nأعمال الجبسمبورد\n- اعمال تأسيس الجبسمبورد\n- ملحق اعمال جبسمبورد\n- مستلزمات اخري - جبسمبورد\n- مصروفات اخري - جبسمبورد\nالنقاشة\n- اعمال تأسيس و تشطيب دهانات\n- اعمال تأسيس دهانات\n- اعمال تشطيب دهانات\n- ملحق اعمال نقاشة\n- مستلزمات اخري - نقاشة\n- مصروفات اخري - نقاشة\nالاجهزة الكهربائية\n- تكييفات\n- ثلاجات\n- ديب فريزير\n- مكروويف\n- بوتجازات\n- سخانات\n- شاشات\n- غسالات\n- غسالات اطباق\n- افران\n- خلاطات\n- شفاطات\n- أجهزة اخري\n- نقل الأجهزة\n- اكراميات نقل\n- تطليع و مشال الأجهزة\n- ملحق اعمال أجهزة كهربائية\n- ملحق اعمال تكييفات\n- مصروفات اخري - أجهزة كهربائية\nأعمال النجارة\n- اعمال تأسيس نجارة\n- ملحق اعمال نجارة\n- مستلزمات اخري - نجارة\n- مصروفات اخري - نجارة\nاعمال المطبخ\n- اعمال تأسيس المطبخ\n- ملحق اعمال مطبخ\n- مصروفات اخري - مطبخ\n- مستلزمات اخري مطبخ\nأعمال الرخام\n- اعمال تأسيس الرخام\n- ملحق اعمال - رخام\n- مستلزمات اخري - رخام\n- مصروفات اخري - رخام\nأعمال الالموتال\n- اعمال تأسيس الالموتال\n- ملحق اعمال الالموتال\n- مستلزمات اخري - الالموتال\n- مصروفات اخري - الالموتال\nأعمال السكوريت\n- اعمال تأسيس السكوريت\n- ملحق اعمال سكوريت\n- مستلزمات اخري - سكوريت\n- مصروفات اخري - سكوريت\nاعمال اللاندسكيب\n- اعمال الري (لاندسكيب)\n- اعمال الزراعة (لاندسكيب)\n- ملحق اعمال لاندسكيب\n- مصروفات اخري لاند سكيب\n- مستلزمات اخري لاند سكيب\nأعمال الشاتر\n- اعمال تأسيس الشاتر\n- ملحق اعمال شاتر\n- مستلزمات اخري - شاتر\n- مصروفات اخري - شاتر\nأعمال الفرش\n- اعمال ستائر\n- اعمال سجاد\n- اعمال اثاث\n- مراتب\n- لوازم مطبخ\n- اعمال مرايات\n- اعمال ديكورات و زرع\n- اعمال التجاليد\n- كراسي و ترابيزات\n- سفرة و انتريهات\n- ملحق اعمال فرش\n- مستلزمات اخري - فرش\n- مصروفات اخري - فرش\nاعمال التهويه و المواتير\n- اعمال تأسيس التهوية\n- ملحق اعمال تهوية و مواتير\n- مستلزمات اخري - تهوية و مواتير\n- مصروفات اخري - تهوية و مواتير\nاعمال حديد\n- اعمال حديد\n- ملحق اعمال حديد\n- مستلزمات اخري - حديد\n- مصروفات اخري - حديد\nاعمال الاكليرك\n- اعمال تأسيس الاكليرك\n- ملحق اعمال الاكليرك\n- مستلزمات اخري - اكليرك\n- مصروفات اخري - اكليرك\nاعمال لوجوهات\n- اعمال تأسيس لوجوهات\n- ملحق اعمال لوجوهات\n- مستلزمات اخري - لوجوهات\n- مصروفات اخري - لوجوهات\nاعمال الكاتون وول\n- اعمال  تأسيس الكاتون وول\n- ملحق اعمال الكاتون وول\n- مستلزمات اخري كاتون وول\n- مصروفات اخري كاتون وول\nاعمال الكلادينج\n- اعمال تأسيس الكلادينج\nاعمال الكلادينج\n- ملحق اعمال الكلادينج\nاعمال الكلادينج\n- مستلزمات اخري الكلادينج\nاعمال الكلادينج\n- مصروفات اخري الكلادينج\nم . مرافق\n- تصريح الحي\n- اكراميات حي\n- فواتير كهرباء\n- فواتير غاز\n- فواتير مياه\n- ملحق اعمال - م مرافق\n- مصروفات اخري - م مرافق\nمستلزمات موقع\n- خراطيم\n- براميل\nاعمال نظافة والنثريات\n- مستلزمات نظافة\n- يوميات نظافة الموقع\n- ملحق اعمال - نثريات\n- مصروفات اخري - نثريات\nاعمال الفيوتك\n- اعمال تأسيس الفيوتك\n- ملحق اعمال فيوتك\n- مصروفات اخري فيوتك\nاعمال صب المحارة و الارضيات\n- اعمال الصب (محارة و ارضيات)\n- ملحق اعمال - اعمال صب\n- مصروفات اخري - اعمال صب\n- مستلزمات اخري - اعمال صب",
+    "nullable": true
+   },
+   {
+    "key": "boq_guide.expense_types",
+    "label": "أنواع الصرف",
+    "help": "كل نوع في سطر.",
+    "type": "textarea",
+    "default": "توريد مواد و مستلزمات\nتوريد و تركيب\nمصنعيات او تركيب\nمصنعيات او تركيب  ( مقطوعية )\nمصنعيات او تركيب ( متر )",
+    "nullable": true
+   },
+   {
+    "key": "boq_guide.sources",
+    "label": "جهات الصرف",
+    "help": "كل جهة في سطر.",
+    "type": "textarea",
+    "default": "فاتورة\nكشف اعمال\nمخزن",
+    "nullable": true
+   }
+  ]
+ },
+ "inspection_card": {
+  "parent": "crm",
+  "group": "مسار المبيعات",
+  "title": "بطاقة المعاينة",
+  "subtitle": "النصوص الثابتة في بطاقة المعاينة",
+  "icon": "tabler-clipboard-text",
+  "fields": [
+   {
+    "key": "inspection_card.title",
+    "label": "عنوان البطاقة",
+    "help": "",
+    "type": "text",
+    "default": "معاينة شقة سكنية",
+    "nullable": true
+   },
+   {
+    "key": "inspection_card.company_name",
+    "label": "اسم الشركة",
+    "help": "",
+    "type": "text",
+    "default": "شركة MR للديكور والتشطيب المعماري",
+    "nullable": true
+   },
+   {
+    "key": "inspection_card.company_numbers",
+    "label": "أرقام الشركة",
+    "help": "كل رقم في سطر.",
+    "type": "textarea",
+    "default": "0227252720",
+    "nullable": true
+   },
+   {
+    "key": "inspection_card.benefits_title",
+    "label": "عنوان قائمة المزايا",
+    "help": "",
+    "type": "text",
+    "default": "مقابل المعاينة",
+    "nullable": true
+   },
+   {
+    "key": "inspection_card.bullets",
+    "label": "بنود مقابل المعاينة",
+    "help": "كل بند في سطر (حتى 7 بنود قصيرة لتبقى البطاقة صفحة واحدة).",
+    "type": "textarea",
+    "default": "انتقالات المهندسين من الشركه لموقع الوحده\nمناقشه العميل من خلال المهندس في الموقع الخاص به\nرفع مقاسات\nرسم بلان 2D بتوضيح اماكن الفرش بالمقاسات والتعديل المعماري\nمناقشه حضرتك داخل الشركه مع المهندس محمد رفعت\nالمقايسه الي بيتم ارسالها لحضرتك بعد المناقشه",
+    "nullable": true
+   },
+   {
+    "key": "inspection_card.payment_note",
+    "label": "ملاحظة الدفع",
+    "help": "",
+    "type": "text",
+    "default": "كاش فقط لا غير (كاش في حالة التعاقد)",
+    "nullable": true
+   },
+   {
+    "key": "inspection_card.engineer_name",
+    "label": "المهندس الافتراضي",
+    "help": "",
+    "type": "text",
+    "default": "م. سيد رفعت",
+    "nullable": true
+   },
+   {
+    "key": "inspection_card.engineer_phone",
+    "label": "موبايل المهندس الافتراضي",
+    "help": "",
+    "type": "text",
+    "default": "",
+    "nullable": true
+   },
+   {
+    "key": "inspection_card.delivery_text",
+    "label": "مدة تسليم الباكج 2D",
+    "help": "",
+    "type": "text",
+    "default": "من 15 إلى 20 يوم",
+    "nullable": true
+   },
+   {
+    "key": "inspection_card.delivery_note",
+    "label": "ملاحظة التسليم",
+    "help": "",
+    "type": "text",
+    "default": "من معد المعاينة",
+    "nullable": true
+   },
+   {
+    "key": "inspection_card.footer_title",
+    "label": "عبارة الختام",
+    "help": "",
+    "type": "text",
+    "default": "سعداء بمتابعة حضرتكم والتواصل معنا",
+    "nullable": true
+   },
+   {
+    "key": "inspection_card.footer_scheduled",
+    "label": "سطر تحديد الموعد",
+    "help": "",
+    "type": "text",
+    "default": "تم تحديد المعاينة يوم/الساعة:",
+    "nullable": true
+   }
+  ]
+ },
+ "quote3d": {
+  "parent": "crm",
+  "group": "مسار المبيعات",
+  "title": "تصميم عرض سعر 3D",
+  "subtitle": "النصوص الثابتة في ملف عرض السعر",
+  "icon": "tabler-cube",
+  "fields": [
+   {
+    "key": "quote3d.title",
+    "label": "عنوان العرض",
+    "help": "",
+    "type": "text",
+    "default": "العرض الفني والمالي"
+   },
+   {
+    "key": "quote3d.project_label",
+    "label": "عنوان المشروع",
+    "help": "",
+    "type": "text",
+    "default": "المشروع"
+   },
+   {
+    "key": "quote3d.owner_label",
+    "label": "عنوان المالك",
+    "help": "",
+    "type": "text",
+    "default": "المالك"
+   },
+   {
+    "key": "quote3d.area_label",
+    "label": "عنوان مساحة الوحدة",
+    "help": "",
+    "type": "text",
+    "default": "مساحة الوحدة"
+   },
+   {
+    "key": "quote3d.description_title",
+    "label": "عنوان وصف الأعمال",
+    "help": "",
+    "type": "text",
+    "default": "وصف الأعمال"
+   },
+   {
+    "key": "quote3d.works_3d_title",
+    "label": "عنوان أعمال 3D",
+    "help": "",
+    "type": "text",
+    "default": "أعمال التصميمات ثلاثية الأبعاد (3D)"
+   },
+   {
+    "key": "quote3d.works_interior_title",
+    "label": "عنوان أعمال التصميم الداخلي",
+    "help": "",
+    "type": "text",
+    "default": "أعمال التصميم الداخلي للوحدة بالكامل"
+   },
+   {
+    "key": "quote3d.scope_title",
+    "label": "عنوان نطاق الأعمال",
+    "help": "",
+    "type": "text",
+    "default": "نطاق الأعمال"
+   },
+   {
+    "key": "quote3d.greeting",
+    "label": "التحية",
+    "help": "",
+    "type": "text",
+    "default": "تحية طيبة وبعد ....",
+    "nullable": true
+   },
+   {
+    "key": "quote3d.intro",
+    "label": "فقرة المقدمة",
+    "help": "تظهر إذا لم يُكتب وصف للعرض.",
+    "type": "textarea",
+    "default": "تتشرف الشركة بتقديم العرض الفني والمالي لأعمال التصميمات الداخلية للوحدة الخاصة بسيادتكم، وفيما يلي الوصف الفني لمكونات الأعمال:",
+    "nullable": true
+   },
+   {
+    "key": "quote3d.components_title",
+    "label": "عنوان مكونات العرض",
+    "help": "",
+    "type": "text",
+    "default": "يتكون العرض الفني من:",
+    "nullable": true
+   },
+   {
+    "key": "quote3d.drawing_line",
+    "label": "بند الرسم المعماري",
+    "help": "",
+    "type": "text",
+    "default": "أعمال الرسم المعماري للوحدة بعد مراجعة الرفع المساحي",
+    "nullable": true
+   },
+   {
+    "key": "quote3d.financial_title",
+    "label": "عنوان العرض المالي",
+    "help": "",
+    "type": "text",
+    "default": "العرض المالي"
+   },
+   {
+    "key": "quote3d.cost_label",
+    "label": "نص تكلفة الأعمال",
+    "help": "",
+    "type": "text",
+    "default": "تكلفة إجمالي الأعمال السابق ذكرها:"
+   },
+   {
+    "key": "quote3d.duration_prefix",
+    "label": "نص قبل المدة الزمنية",
+    "help": "يظهر قبل مدة التنفيذ.",
+    "type": "text",
+    "default": "وذلك في مدة زمنية قدرها"
+   },
+   {
+    "key": "quote3d.duration_suffix",
+    "label": "نص بعد المدة الزمنية",
+    "help": "يظهر بعد مدة التنفيذ.",
+    "type": "text",
+    "default": "لا يشمل العطلات والإجازات الرسمية.",
+    "nullable": true
+   },
+   {
+    "key": "quote3d.payment_title",
+    "label": "عنوان طريقة السداد",
+    "help": "",
+    "type": "text",
+    "default": "طريقة السداد"
+   },
+   {
+    "key": "quote3d.notes_title",
+    "label": "عنوان الملاحظات",
+    "help": "",
+    "type": "text",
+    "default": "ملاحظات"
+   },
+   {
+    "key": "quote3d.thanks",
+    "label": "عبارة الختام",
+    "help": "",
+    "type": "text",
+    "default": "وتفضلوا بقبول وافر التحية والتقدير..",
+    "nullable": true
+   },
+   {
+    "key": "quote3d.sign_left",
+    "label": "خانة التوقيع (الأولى)",
+    "help": "",
+    "type": "text",
+    "default": "مدير المكتب الفني",
+    "nullable": true
+   },
+   {
+    "key": "quote3d.sign_right",
+    "label": "خانة التوقيع (الثانية)",
+    "help": "",
+    "type": "text",
+    "default": "اسم العميل",
+    "nullable": true
+   },
+   {
+    "key": "quote3d.default_subtitle",
+    "label": "العنوان الفرعي الافتراضي",
+    "help": "يُعبّأ في كل عرض جديد.",
+    "type": "text",
+    "default": "أعمال التصميمات الوحدة السكنية"
+   },
+   {
+    "key": "quote3d.default_city",
+    "label": "المدينة الافتراضية",
+    "help": "",
+    "type": "text",
+    "default": "القاهرة"
+   },
+   {
+    "key": "quote3d.default_project",
+    "label": "المشروع الافتراضي",
+    "help": "",
+    "type": "text",
+    "default": "تشطيب وحدة سكنية"
+   },
+   {
+    "key": "quote3d.default_duration",
+    "label": "مدة التنفيذ الافتراضية",
+    "help": "مثال: 45 يوم عمل (شهر ونصف).",
+    "type": "text",
+    "default": "45 يوم عمل (شهر ونصف)"
+   },
+   {
+    "key": "quote3d.default_works_3d",
+    "label": "بنود أعمال 3D",
+    "help": "كل بند في سطر.",
+    "type": "textarea",
+    "default": "لقطات الريسبشن.\nلقطات الليفنج.\nلقطات من التراس.\nلقطات المطبخ.\nلقطات من السلم.\nلقطات من غرفة الماستر شامل الدريسنج والحمام.\nلقطات من الحمام الرئيسي.\nلقطات من الغرف.",
+    "nullable": true
+   },
+   {
+    "key": "quote3d.default_works_interior",
+    "label": "بنود أعمال التصميم الداخلي",
+    "help": "كل بند في سطر.",
+    "type": "textarea",
+    "default": "لوحات الأعمال الصحية.\nلوحات الأسقف.\nلوحات تجاليد وديكورات الحوائط.\nلوحات الكهرباء.\nلوحات الإضاءة.\nلوحات التكييفات.\nمقايسة أعمال متكاملة تشمل جداول الكميات والمساحات وتوصيف البنود.",
+    "nullable": true
+   },
+   {
+    "key": "quote3d.default_scope",
+    "label": "نطاق الأعمال",
+    "help": "كل فقرة في سطر.",
+    "type": "textarea",
+    "default": "مراجعة الرفع المساحي للوحدة وعمل معاينة لها عن طريق المهندسين المختصين وضبط اللوحات المعمارية للوحدة بالمقاسات الحقيقية من الواقع لتقديم لوحات As Built.\nدراسة متطلبات العميل واحتياجاته والعمل على الوصول إلى تصميم معماري متكامل مع دراسة جميع الفراغات لتقديم أفضل الحلول للمساحات وتوزيع الفرش والإضاءة طبقاً للطراز المعماري الذي يفضله العميل مع التعديل مرتين فقط مع مراعاة المواصفات الفنية والكود المصري للمنشآت السكنية.\nتقديم اقتراحات للطراز المعماري المختار ( Mood board ) مع عرض الاقتراحات للألوان وأشكال الديكورات والفرش ووحدات الإضاءة ووحدات الحمام والخلاطات والاكسسوارات وأدوات الزينة وأنواع الأرضيات.\nتقديم باكدج متكامل يتكون من ملف PDF لعدد من اللوحات المعمارية لكل دور، مع ملف PDF لعرض التصميم بصورة ثلاثية الأبعاد 3D.",
+    "nullable": true
+   },
+   {
+    "key": "quote3d.default_payment",
+    "label": "طريقة السداد (النسب)",
+    "help": "كل دفعة في سطر، ويمكن تغيير النسب والنصوص.",
+    "type": "textarea",
+    "default": "85% دفعة مقدمة بقيمة ...... ج.م.\n15% عند تقديم الباكج متكامل.",
+    "nullable": true
+   },
+   {
+    "key": "quote3d.default_notes",
+    "label": "الملاحظات",
+    "help": "كل ملاحظة في سطر (مثل نسبة الضريبة ومدة سريان العرض).",
+    "type": "textarea",
+    "default": "العرض لا يشمل ضريبة القيمة المضافة وتمثل 14%.\nالعرض ساري لمدة 14 يوماً من تاريخ التقديم.\nالأعمال تشمل فقط الأعمال المذكورة في العرض الفني، وأي أعمال إضافية يُقدَّم لها عرض منفصل.\nيتم تقديم جميع الأعمال المتفق عليها في ملفات PDF وإرسالها للعميل بأي وسيلة يتم الاتفاق عليها.",
+    "nullable": true
+   }
+  ]
+ }
+}

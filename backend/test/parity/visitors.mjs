@@ -14,19 +14,32 @@ export const idOf = (table, where) => {
 export const pageOf = (html) => JSON.parse(/data-page="([^"]*)"/.exec(html)[1].replace(/&(amp|lt|gt|quot|#0?39);/g, (_, n) => ({ amp: '&', lt: '<', gt: '>', quot: '"' })[n] ?? "'"));
 export const version = pageOf(await (await fetch(`${LARAVEL_URL}/login`)).text()).version;
 
+/** A form with files, as browsers send it: { 'rows[0][receipt]': ['name.pdf', bytes] }. */
+const form = (body, files) => {
+  const data = new FormData();
+  for (const [name, value] of Object.entries(body ?? {})) data.append(name, value === null ? '' : String(value));
+  for (const [field, sent] of Object.entries(files)) for (const [name, bytes] of Array.isArray(sent[0]) ? sent : [sent]) data.append(field, new Blob([bytes]), name);
+  return data;
+};
+/** The smallest bytes that PHP's fileinfo tells apart. */
+export const FILES = {
+  pdf: '%PDF-1.4\n1 0 obj<</Type/Catalog>>endobj\ntrailer<</Root 1 0 R>>\n%%EOF', png: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64'),
+  jpg: Buffer.from('/9j/4AAQSkZJRgABAQEASABIAAD/2wBDAP//////////////////////////////////////////////////////////////////////////////////////wgALCAABAAEBAREA/8QAFBABAAAAAAAAAAAAAAAAAAAAAP/aAAgBAQABPxA=', 'base64'), text: 'just words\n', html: '<!DOCTYPE html><html><script>alert(1)</script></html>', empty: '',
+};
+
 /** A browser with its own cookies. */
 export class Visitor {
   constructor(base) { this.base = base; this.cookies = {}; }
-  async send(method, path, { body, mode = 'inertia', headers = {} } = {}) {
+  async send(method, path, { body, files, mode = 'inertia', headers = {} } = {}) {
     const send = {
       ...(mode === 'inertia' ? { 'X-Inertia': 'true', 'X-Requested-With': 'XMLHttpRequest', 'X-Inertia-Version': version, Accept: 'text/html, application/xhtml+xml' } : {}),
       ...(mode === 'json' ? { 'X-Requested-With': 'XMLHttpRequest', Accept: 'application/json' } : {}),
       ...(mode === 'html' ? { Accept: 'text/html' } : {}),
       Cookie: Object.entries(this.cookies).map((c) => c.join('=')).join('; '), Referer: `${this.base}/roles`,
       ...(this.cookies['MR-XSRF-TOKEN'] ? { 'X-XSRF-TOKEN': decodeURIComponent(this.cookies['MR-XSRF-TOKEN']) } : {}),
-      ...(body === undefined ? {} : { 'Content-Type': 'application/json' }), ...headers,
+      ...(body === undefined || files ? {} : { 'Content-Type': 'application/json' }), ...headers,
     };
-    const res = await fetch(this.base + path, { method, headers: send, body: body === undefined ? undefined : JSON.stringify(body), redirect: 'manual' });
+    const res = await fetch(this.base + path, { method, headers: send, body: files ? form(body, files) : body === undefined ? undefined : JSON.stringify(body), redirect: 'manual' });
     const set = res.headers.getSetCookie();
     for (const cookie of set) {
       const [, name, value] = /^([^=]+)=([^;]*)/.exec(cookie);

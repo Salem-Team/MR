@@ -123,6 +123,28 @@ export class PapersService {
     await this.postings.invoice(work, gone, true);
   }
 
+  async invoiceBack(work: Work, invoice: invoices) {
+    if (invoice.is_tax_invoice && invoice.status === 'draft') await work.tx.invoices.update({ where: { id: invoice.id }, data: { seller: await this.seller() } });
+    await this.countInvoice(work.tx, null, invoice);
+    dashboardChanged(work, null);
+    await this.postings.invoice(work, invoice, false);
+  }
+  async paymentBack(work: Work, payment: payments) {
+    const { tx } = work;
+    await this.countPayment(tx, null, payment);
+    await this.followCustodies(tx, payment.custody_id);
+    if (payment.status === 'completed') {
+      await this.moveBank(tx, payment.bank_account_id, Number(payment.amount), payment);
+      await this.followInvoice(work, payment.invoice_id);
+      const invoice = payment.invoice_id === null ? null : await tx.invoices.findFirst({ where: { ...this.own(), id: payment.invoice_id, deleted_at: null } });
+      if (invoice && (await this.collected(tx, invoice.id)) > round(Number(invoice.total) - (await this.credited(tx, invoice.id)))) refuse('error', 'لا يمكن الاستعادة: المبلغ أكبر من المتبقي على الفاتورة');
+    }
+    await this.postings.payment(work, payment, true);
+  }
+  async expenseBack(work: Work, expense: expenses) {
+    if (expense.status === 'paid') await this.moveExpense(work.tx, expense, -1);
+    await this.postings.expense(work, expense, true, true);
+  }
   async seller() {
     const of = async (key: string) => text(await setting(`tax_invoice.${key}`));
     return { name: await of('seller_name'), vat_number: await of('vat_number'), commercial_register: await of('commercial_register'), phone: await of('phone'), address: await of('address'), logo: await of('logo') };

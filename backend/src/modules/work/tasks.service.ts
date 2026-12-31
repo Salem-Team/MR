@@ -214,6 +214,14 @@ export class Tasks {
     await this.projects.tasksChanged(work, task.project_id);
   }
 
+  async restored(work: Work, task: tasks, now: Date) {
+    await countStatus(work, task.tenant_id, 'tasks', null, task.status, now);
+    if (task.status === 'completed') await countFinished(work, task.tenant_id, now, 1, now);
+    await this.log(work, task.id, 'restored', null, 'تم استعادة المهمة');
+    await this.logForClient(work, task, 'task_restored', `تم استعادة مهمة: ${task.name}`, ['Task', task.id], task.name);
+    await this.projects.tasksChanged(work, task.project_id);
+  }
+
   /** After a subtask changed. Finishing the last one finishes the task; that is neither logged nor counted, as in Laravel. */
   async partsChanged({ tx, after }: Work, task: tasks, toggled: boolean) {
     const now = this.projects.now();

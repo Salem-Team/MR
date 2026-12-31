@@ -17,8 +17,8 @@ import { StagesService } from './stages.service';
 export type Meta = Record<string, unknown>;
 const { sql, empty } = Prisma;
 const refuse = (field: string, message: string): never => { throw new ValidationError({ [field]: [message] }); };
-/** PHP's empty(). */
-const has = (value: unknown) => Boolean(value) && value !== '0' && !(Array.isArray(value) && !value.length);
+/** The opposite of PHP's empty(). */
+export const has = (value: unknown) => Boolean(value) && value !== '0' && !(Array.isArray(value) && !value.length);
 export interface Person { id: bigint; name: string }
 
 /** A client's journey as it stood when it was read: the stages, and the rows of the ones reached. */
@@ -83,7 +83,7 @@ export class Journey {
 export const mayReassign = (user: CurrentUser) => user.isAdmin || user.can('workflow.reassign');
 export const mayConfirmFees = (user: CurrentUser) => !user.isMoneyBlind && (user.hasRole('accountant') || user.isAdmin || user.can('finance.payments.create'));
 
-/** Moves clients along their journey: App\Services\ClientWorkflowService. Finishing a stage, and whatever takes money or sends mail, is still Laravel's. */
+/** Moves clients along their journey: App\Services\ClientWorkflowService. Finishing a stage and taking its money are in JourneyCompletion. */
 @Injectable()
 export class JourneyService {
   constructor(private readonly records: ClientRecords, private readonly stages: StagesService, private readonly users: UsersService, private readonly notifications: NotificationsService) {}
@@ -98,9 +98,9 @@ export class JourneyService {
   /** One change at a time per client, on the journey as it stands once the earlier one is stored. */
   change = <T>(client: Pick<clients, 'id'>, work: (journey: Journey, work: Work) => Promise<T>) => this.records.transaction(async (own) => work(await this.load(await this.records.lock(own, client.id), own.tx), own));
 
-  private label = (journey: Pick<Journey, 'all'>, stage: string) => this.stages.logLabel(journey.all, stage);
-  private log = (work: Work, client: Pick<clients, 'id'>, description: string, action = 'workflow_updated') => this.records.log(work, client.id, { action, description });
-  private setRow = ({ tx }: Work, id: bigint, data: { meta?: Meta; completed_at?: Date; user_id?: bigint; assigned_at?: Date }) => tx.client_assignments.update({ where: { id }, data: { ...data, meta: data.meta as Prisma.InputJsonValue | undefined, updated_at: this.records.now() } });
+  label = (journey: Pick<Journey, 'all'>, stage: string) => this.stages.logLabel(journey.all, stage);
+  log = (work: Work, client: Pick<clients, 'id'>, description: string, action = 'workflow_updated') => this.records.log(work, client.id, { action, description });
+  setRow = ({ tx }: Work, id: bigint, data: { meta?: Meta; completed_at?: Date; user_id?: bigint; assigned_at?: Date }) => tx.client_assignments.update({ where: { id }, data: { ...data, meta: data.meta as Prisma.InputJsonValue | undefined, updated_at: this.records.now() } });
 
   // Who a stage goes to.
   private people = (tx: Tx, tenantId: bigint | null, where: Prisma.Sql) => tx.$queryRaw<Person[]>`
@@ -158,7 +158,7 @@ export class JourneyService {
   }
 
   // Changes.
-  private async begin(work: Work, journey: Journey, stage: string, by: CurrentUser | null, given: Person | null = null, log?: string): Promise<client_assignments> {
+  async begin(work: Work, journey: Journey, stage: string, by: CurrentUser | null, given: Person | null = null, log?: string): Promise<client_assignments> {
     const { client } = journey;
     const holder = given ?? (await this.assignee(work.tx, journey, stage));
     // A stage done again starts from the values of its last attempt.
@@ -271,7 +271,7 @@ export class JourneyService {
   });
 
   /** The offer is with the client, so they leave the first status for "follow up". Winning is the sales team's call. */
-  private async followUp(work: Work, client: clients) {
+  async followUp(work: Work, client: clients) {
     const statuses = await work.tx.lead_statuses.findMany({ where: { tenant_id: client.tenant_id, OR: [{ is_default: true }, { key: 'follow_up', is_active: true }] }, select: { id: true, key: true, is_default: true, is_active: true } });
     const next = statuses.find((status) => status.key === 'follow_up' && status.is_active);
     if (next && (client.lead_status_id === null || client.lead_status_id === statuses.find((status) => status.is_default)?.id)) await this.records.update(work, client, { lead_status_id: next.id });
@@ -343,9 +343,11 @@ export class JourneyService {
     await this.setRow(work, row.id, { meta: { ...meta, fee_amount: amount, fee_holder: Number(holder), fee_by: Number(me.id), fee_at: meta.fee_at ?? dayText(this.records.now()) } });
     // Without the amount: people who may not see amounts read the log.
     await this.log(work, client, 'سجّل تحصيل رسوم المعاينة');
-    const accountants = await this.people(work.tx, client.tenant_id, this.inRole('accountant'));
-    for (const { id } of accountants) this.records.tell(work, id, 'رسوم معاينة بانتظار الاستلام', `رسوم معاينة العميل ${client.name} بانتظار تأكيد استلامك`, '/finance/workflow-queue');
+    await this.tellAccountants(work, client, 'رسوم معاينة بانتظار الاستلام', `رسوم معاينة العميل ${client.name} بانتظار تأكيد استلامك`);
   });
+  async tellAccountants(work: Work, client: clients, title: string, message: string) {
+    for (const { id } of await this.people(work.tx, client.tenant_id, this.inRole('accountant'))) this.records.tell(work, id, title, message, '/finance/workflow-queue');
+  }
 
   waiveVisitFee = (client: clients) => this.change(client, async (journey, work) => {
     if (!currentUser().isAdmin) throw new Denied();

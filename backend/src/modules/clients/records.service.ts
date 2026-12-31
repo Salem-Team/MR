@@ -17,7 +17,7 @@ export type Tx = Prisma.TransactionClient;
 /** What a change has to do once it is stored: notifications and the audit trail. */
 export interface Work { tx: Tx; after: (() => Promise<unknown>)[] }
 export type ClientData = Omit<Prisma.clientsUncheckedUpdateInput, 'id' | 'custom_fields' | 'project_names'> & { custom_fields?: unknown; project_names?: unknown };
-export interface Entry { action: string; description: string; userId?: bigint | null; old?: string | null; new?: string | null; subject?: [string, bigint]; at?: Date }
+export interface Entry { action: string; description: string; userId?: bigint | null; old?: string | null; new?: string | null; subject?: [string, bigint?]; at?: Date }
 
 const CLIENT = 'App\\Models\\Client';
 const comparable = (value: unknown): string => JSON.stringify(value ?? null, (_, v: unknown) => (typeof v === 'bigint' ? Number(v) : v));

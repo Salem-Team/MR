@@ -1,3 +1,4 @@
+import { resolve } from 'node:path';
 const list = (value: string | undefined) => (value ?? '').split(',').map((v) => v.trim().toLowerCase()).filter(Boolean);
 
 function required(name: string): string {
@@ -110,6 +111,11 @@ export function loadEnv() {
   const words = (name: string, fallback: string) => process.env[name] || fallback;
   return {
     web: loadWeb(),
+    /** Laravel's own folder, for its fonts and pictures. This one lies inside it. */
+    laravelPath: process.env.LARAVEL_PATH || resolve(__dirname, '../../../..'),
+    /** The most that one file may weigh. */
+    uploadKilobytes: number('MAX_UPLOAD_FILE_KB', 61_440),
+    pdf: { enabled: flag('EXPORT_CHROMIUM_PDF', true), binary: process.env.EXPORT_CHROMIUM_BINARY ?? '', timeout: number('EXPORT_CHROMIUM_TIMEOUT', 60) },
     /** With it on, Laravel tells browsers to keep no page. */
     debug: flag('APP_DEBUG', false),
     /** Words of the public pages that are not in the page layout. From config/seo.php. */

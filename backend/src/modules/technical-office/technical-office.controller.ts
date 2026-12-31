@@ -4,7 +4,7 @@ import type { Response } from 'express';
 import { RequireAnyPermission } from '../../auth/auth.guard';
 import { context, currentUser, web } from '../../common/context';
 import { NOT_FOUND_MESSAGE, ValidationError } from '../../common/errors';
-import { amount, distinct, eachOf, every, integer, list, atLeast, nullable, oneOf, positive, required, say, sometimes, string, plainForm } from '../../common/fields';
+import { amount, distinct, eachOf, every, integer, list, atLeast, nullable, oneOf, positive, required, say, sometimes, string, plainForm, formBody } from '../../common/fields';
 import { float } from '../../common/numbers';
 import { Screen } from '../../web/screen';
 import { Denied, NotFound, Refused } from '../../web/web-errors';
@@ -12,6 +12,7 @@ import { WebService } from '../../web/web.service';
 import { idOf } from '../clients/checks';
 import { all, any, ClientScope } from '../clients/client-scope';
 import { fileUrl } from '../clients/documents';
+import { JourneyCompletion } from '../clients/journey-completion.service';
 import { JourneyView } from '../clients/journey-view.service';
 import { JourneyService } from '../clients/journey.service';
 import { ClientRecords } from '../clients/records.service';
@@ -29,13 +30,13 @@ const FILES = ['2d', '3d', 'site_visit', 'design', 'drawings'];
 const EVENTS = ['workflow_updated', 'supply_order_created', 'supply_order_received', 'supply_order_cancelled', 'client_created', 'transferred_to_sales'];
 interface Row { id: bigint; name: string; phone: string | null; unit_type: string | null; unit_area: unknown; assigned_at: Date | null; stage: string; person: string | null; materials: bigint; short: bigint }
 
-/** The technical office: what each client's work needs, what is missing, and ordering it. No prices here. Its Excel files, and finishing the stage, stay in Laravel. */
+/** The technical office: what each client's work needs, what is missing, and ordering it. No prices here. Its Excel files stay in Laravel. */
 @Controller()
 @Screen('signed-in')
 export class TechnicalOfficeController {
   constructor(
     private readonly web: WebService, private readonly studies: Studies, private readonly scope: ClientScope, private readonly journeys: JourneyService, private readonly view: JourneyView, private readonly stages: StagesService,
-    private readonly stock: StockService, private readonly supply: SupplyOrders, private readonly records: ClientRecords, private readonly lookups: Lookups,
+    private readonly stock: StockService, private readonly supply: SupplyOrders, private readonly records: ClientRecords, private readonly lookups: Lookups, private readonly completion: JourneyCompletion,
   ) {}
 
   private warehouses = () => context().db.warehouses.findMany({ where: { ...this.stock.own(), is_active: true, deleted_at: null }, orderBy: { id: 'asc' }, select: { id: true, name: true } });
@@ -216,6 +217,15 @@ export class TechnicalOfficeController {
     if (row.client_id !== client.id) throw new NotFound(NOT_FOUND_MESSAGE);
     await this.records.transaction((work) => this.studies.change(work, journey, row));
     return this.web.back();
+  }
+
+  /** Ends the study. */
+  @Post('technical-office/:client/complete') @RequireAnyPermission(...WRITE)
+  async complete(@Res() _res: Response, @Param('client') id: string) {
+    const client = await this.studies.client(id);
+    await this.studies.guard(client);
+    await this.completion.complete(client, 'materials');
+    return this.web.redirect(formBody().return === 'journey' ? `/leads/${client.id}?tab=journey` : '/technical-office');
   }
 
   // Supply orders

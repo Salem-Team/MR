@@ -3,16 +3,20 @@ import { clients, Prisma } from '@prisma/client';
 import type { Response } from 'express';
 import type { CurrentUser } from '../../auth/current-user';
 import { OWN_RULE, RequirePermission } from '../../auth/auth.guard';
-import { context, currentUser } from '../../common/context';
+import { context, currentUser, web } from '../../common/context';
 import { NOT_FOUND_MESSAGE, ValidationError } from '../../common/errors';
-import { every, date, distinct, eachOf, flag, formBody, integer, list, matches, maxItems, nullable, oneOf, parseDay, parseTime, plainForm, present, required, sometimes, string, text } from '../../common/fields';
+import { every, date, distinct, eachOf, flag, formBody, integer, list, maxItems, nullable, oneOf, parseDay, parseTime, plainForm, present, required, sometimes, string, text } from '../../common/fields';
 import { float, truthy } from '../../common/numbers';
 import { TenantPrisma } from '../../prisma/databases';
 import { Screen } from '../../web/screen';
 import { Denied, NotFound, Refused } from '../../web/web-errors';
 import { WebService } from '../../web/web.service';
-import { activeStatus, assigneeRules, colleague, idOf, idsOf, keysOf, option, paid, subStatusOf } from './checks';
+import { FinanceLists } from '../finance/lists';
+import { activeStatus, assigneeRules, colleague, idOf, idsOf, keysOf, option, paid, realTime, subStatusOf } from './checks';
+import { ClientRemoval } from './client-removal.service';
 import { ClientScope } from './client-scope';
+import { InspectionCard } from './inspection-card.service';
+import { JourneyCompletion } from './journey-completion.service';
 import { Journey, JourneyService, mayReassign } from './journey.service';
 import { ClientData, ClientRecords, Work } from './records.service';
 import { COST_TYPES, ENTRIES, JOURNEY, STAGE_LABELS } from './stages';
@@ -21,10 +25,6 @@ import { StagesService } from './stages.service';
 const LOSS_REASON = { loss_reason: 'سبب الخسارة مطلوب عند تحويل العميل المحتمل إلى خسارة' };
 /** The older list of steps, and the stage each one stands for. */
 const JOURNEY_STAGE: Record<string, string> = { site_visit: 'visit', design: 'design2d', drawings: 'design3d', pricing: 'price3d', boq: 'materials' };
-const MINUTE = /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}$/;
-const minute = matches(MINUTE);
-/** Checked the way a date picker sends it: a real day and a real time. */
-const time = (value: unknown, label: string) => minute(value, label) ?? (parseDay(value) && /(0\d|1\d|2[0-3]):[0-5]\d$/.test(text(value)) ? null : `صيغة ${label} غير صحيحة.`);
 const given = (values: Record<string, unknown>) => Object.fromEntries(Object.entries(values).filter(([, value]) => truthy(value)));
 export const mayEndJourney = (user: CurrentUser) => user.isAdmin || user.can('clients.end_journey');
 export const maySetLocation = (journey: Journey, user: CurrentUser) => mayReassign(user) || journey.holdsStage(user, 'booking', 'visit');
@@ -37,6 +37,7 @@ export const NOT_YOURS = 'هذه المرحلة ليست مسؤوليتك';
 export class ClientActionsController {
   constructor(
     private readonly web: WebService, private readonly prisma: TenantPrisma, private readonly scope: ClientScope, private readonly records: ClientRecords, private readonly journeys: JourneyService, private readonly stages: StagesService,
+    private readonly completion: JourneyCompletion, private readonly card: InspectionCard, private readonly removal: ClientRemoval, private readonly finance: FinanceLists,
   ) {}
 
   private async done(message: string) {
@@ -80,6 +81,40 @@ export class ClientActionsController {
   private async hand(work: Work, client: clients, body: Record<string, unknown>) {
     const saved = await this.records.update(work, client, 'assigned_to' in body ? { assigned_to: idOf(body.assigned_to) } : {});
     await this.records.syncAssignees(work, saved, idsOf(body.helper_ids), client.assigned_to);
+  }
+
+  @Delete('bulk')
+  @RequirePermission('clients.delete')
+  async bulkRemove(@Res() _res: Response) {
+    const { ids } = await plainForm((form) => ({ ids: required(list, maxItems(500)), ...eachOf(form, 'ids', { '': () => sometimes(integer) }) }));
+    const seen = await this.scope.ids(Prisma.sql`${await this.scope.base()} and clients.id in (${Prisma.join([...new Set(idsOf(ids))])})`);
+    const rows = await context().db.clients.findMany({ where: { id: { in: seen } }, orderBy: { id: 'asc' } });
+    for (const row of rows) if (!(await this.scope.may('delete', row))) throw new Denied();
+    await this.records.transaction((work) => this.removal.remove(work, rows));
+    await web().cache.forget('clients_dropdown');
+    return this.done(`تم حذف ${rows.length} عميل`);
+  }
+  @Delete(':id')
+  @RequirePermission('clients.delete')
+  async remove(@Res() _res: Response, @Param('id') id: string) {
+    const client = await this.scope.open(id, 'delete');
+    await this.records.transaction((work) => this.removal.remove(work, [client]));
+    await Promise.all([web().cache.forget('clients_dropdown'), this.records.countsChanged()]);
+    return this.web.redirect('/leads', { success: 'تم حذف العميل بنجاح' });
+  }
+  @Post(':id/restore')
+  @RequirePermission('clients.delete')
+  async restore(@Res() _res: Response, @Param('id') id: string) {
+    const client = await this.scope.findDeleted(id);
+    await this.records.transaction((work) => this.removal.restore(work, client));
+    return this.web.redirect('/leads', { success: 'تم استعادة العميل بنجاح' });
+  }
+  @Delete(':id/force-delete')
+  @RequirePermission('clients.delete')
+  async erase(@Res() _res: Response, @Param('id') id: string) {
+    const client = await this.scope.findDeleted(id);
+    await this.records.transaction((work) => this.removal.erase(work, client));
+    return this.web.redirect('/leads', { success: 'تم حذف العميل نهائياً' });
   }
 
   @Patch(':id/assign')
@@ -195,6 +230,37 @@ export class ClientActionsController {
   }
 
   // The journey.
+  @Post(':id/workflow/complete')
+  async complete(@Res() _res: Response, @Param('id') id: string) {
+    const client = await this.scope.open(id);
+    const journey = await this.journeys.load(client);
+    const { stage, visit_at: at, visit_location: place } = await plainForm({ stage: nullable(oneOf(...journey.keys)), visit_at: nullable(realTime), visit_location: nullable(string(2048)) }) as Record<string, string | null | undefined>;
+    const open = stage ?? journey.rows.find((row) => !row.completed_at)?.stage;
+    if (open && !journey.can(currentUser(), open, 'act')) throw new Refused('لا تملك صلاحية هذا الإجراء في المرحلة');
+    const next = await this.completion.complete(client, stage ?? null, (stage ?? 'booking') === 'booking' && at ? { visit_at: at } : {});
+    if (open === 'visit') this.card.generateLater(client);
+    const saved = await context().db.clients.findUniqueOrThrow({ where: { id: client.id } });
+    if (open === 'booking' && place) await this.records.transaction((work) => this.records.update(work, saved, { visit_location: place }));
+    const to = next?.user_id ? await this.journeys.handover(await this.journeys.load(saved), next.stage) : null;
+    return this.moved(saved, `تم إنهاء المرحلة${to ? ` وإسناد «${to.label}» إلى ${to.department ?? to.receiver}` : ''}`);
+  }
+  @Post(':id/workflow/fields')
+  async fields(@Res() _res: Response, @Param('id') id: string) {
+    const client = await this.scope.open(id);
+    const { stage } = await plainForm({ stage: required(oneOf(...(await this.journeys.load(client)).visible(currentUser()))) });
+    await this.stage(client, stage as string);
+    await this.completion.saveFields(client, stage as string);
+    return this.web.back({ success: 'تم حفظ بيانات المرحلة' });
+  }
+  @Post(':id/workflow/price3d-paid')
+  async payPrice3d(@Res() _res: Response, @Param('id') id: string) {
+    const client = await this.scope.open(id);
+    await this.stage(client, 'price3d');
+    const body = await this.finance.receipt();
+    await this.completion.payPrice3d(client, float(body.amount), body);
+    return this.web.back({ success: 'تم تأكيد استلام المبلغ' });
+  }
+
   @Post(':id/workflow/visit-location')
   async location(@Res() _res: Response, @Param('id') id: string) {
     const client = await this.scope.open(id);
@@ -235,7 +301,7 @@ export class ClientActionsController {
     await this.stage(client, 'meeting');
     const attendees = (await this.journeys.attendees(client.tenant_id)).map((person) => String(person.id));
     const rules = {
-      meeting_at: nullable(time), meeting_mode: nullable(oneOf('online', 'offline')), cost_type: nullable(oneOf(...Object.keys(COST_TYPES))), notes: nullable(string(2000)), outcome: nullable(string(2000)),
+      meeting_at: nullable(realTime), meeting_mode: nullable(oneOf('online', 'offline')), cost_type: nullable(oneOf(...Object.keys(COST_TYPES))), notes: nullable(string(2000)), outcome: nullable(string(2000)),
       held: sometimes(flag), attendee_id: nullable(integer, oneOf(...attendees)),
     };
     const body = await plainForm(rules);
