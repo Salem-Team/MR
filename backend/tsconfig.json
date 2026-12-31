@@ -1,6 +1,6 @@
 {
   "compilerOptions": {
-    "target": "ES2023", "module": "commonjs", "moduleResolution": "node", "rootDir": ".", "outDir": "dist",
+    "target": "ES2023", "lib": ["ES2023", "ES2024.Collection"], "module": "commonjs", "moduleResolution": "node", "rootDir": ".", "outDir": "dist",
     "strict": true, "useDefineForClassFields": false, "noUncheckedIndexedAccess": true, "noImplicitOverride": true, "noUnusedLocals": true, "noUnusedParameters": true,
     "experimentalDecorators": true, "emitDecoratorMetadata": true, "resolveJsonModule": true, "esModuleInterop": true,
     "sourceMap": true, "skipLibCheck": true

@@ -1,6 +1,7 @@
 import 'reflect-metadata';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { meets, RequireAnyPermission, RequirePermission } from '../src/auth/auth.guard';
 import { CurrentUser, UserFacts } from '../src/auth/current-user';
 import { RateLimiter } from '../src/auth/rate-limiter';
 import { normalizeLogin } from '../src/auth/sign-in.service';
@@ -13,6 +14,7 @@ import { safeLink } from '../src/web/shared-props';
 import { boqTotals, columnActions, columnsOf } from '../src/modules/clients/boq';
 import { phoneLogin } from '../src/modules/clients/records.service';
 import { currentStage } from '../src/modules/clients/stages';
+import { productKey } from '../src/modules/inventory/stock.service';
 import { scopeArgs } from '../src/prisma/databases';
 import { deniesPath, deniesPermission } from '../src/tenancy/tenancy';
 
@@ -28,6 +30,16 @@ test('roles decide access as in Laravel', () => {
   assert.equal(user({ email: 'Root@b.test' }).isSuperAdmin, true);
   assert.equal(user({ roles: ['client'] }).isPortalClient, true);
   assert.equal(user({ roles: ['branch-manager'], branchId: 7n }).branchScope, 7n);
+});
+
+test('a screen may ask for all of its permissions, or any of them', () => {
+  const allowed = (rule: MethodDecorator & ClassDecorator, ...has: string[]) => {
+    class Target {}
+    rule(Target);
+    return meets({ can: (slug) => has.includes(slug) }, Reflect.getMetadata('permission', Target) as string[][]);
+  };
+  const [both, either] = [RequirePermission('a', 'b'), RequireAnyPermission('a', 'b')];
+  assert.deepEqual([allowed(both, 'a'), allowed(both, 'a', 'b'), allowed(either, 'b'), allowed(either, 'c')], [false, true, true, false]);
 });
 
 test('a module the company did not buy is closed, even for its super admin', () => {
@@ -143,4 +155,9 @@ test('a journey ends only with a sent offer or a finished last stage', () => {
   assert.equal(currentStage([row(3n, 'offer', true, { sent_to_client: true })]), 'done');
   assert.equal(currentStage([row(3n, 'offer', true)]), null);
   assert.equal(currentStage([row(3n, 'c_extra', true, { finished: true })]), 'done');
+});
+
+test('a product is the same whatever the case and spaces of its name, but not in another unit', () => {
+  assert.equal(productKey('  Steel   Bar ', ' TON '), productKey('steel bar', 'ton'));
+  assert.notEqual(productKey('أسمنت', 'طن'), productKey('أسمنت', 'شيكارة'));
 });

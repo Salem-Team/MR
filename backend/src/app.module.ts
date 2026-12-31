@@ -46,6 +46,18 @@ import { EmployeesController } from './modules/hr/employees.controller';
 import { EmployeesService } from './modules/hr/employees.service';
 import { PayrollService } from './modules/hr/payroll.service';
 import { StatementController } from './modules/hr/statement.controller';
+import { LedgerService } from './modules/finance/ledger.service';
+import { StockPostings } from './modules/finance/stock-postings.service';
+import { CountsController } from './modules/inventory/counts.controller';
+import { DamageController } from './modules/inventory/damage.controller';
+import { ItemsController } from './modules/inventory/items.controller';
+import { Lookups } from './modules/inventory/lookups';
+import { MovementsController } from './modules/inventory/movements.controller';
+import { InventoryReportsController } from './modules/inventory/reports.controller';
+import { ReturnsController } from './modules/inventory/returns.controller';
+import { StockService } from './modules/inventory/stock.service';
+import { SupplyController } from './modules/inventory/supply.controller';
+import { WarehousesController } from './modules/inventory/warehouses.controller';
 import { PermissionsController } from './modules/roles/permissions.controller';
 import { RolesController } from './modules/roles/roles.controller';
 import { RolesService } from './modules/roles/roles.service';
@@ -59,11 +71,13 @@ import { WebService } from './web/web.service';
 @Module({
   controllers: [HealthController, SignInController, RolesController, PermissionsController, UserAccessController, BranchesController, BranchScreensController, DepartmentsController, EmployeesController, StatementController,
     CrmOptionsController, CrmTeamsController, LeadStatusesController, CrmFormsController, DealsController, CrmDashboardController, WorkflowStagesController, ClientActionsController, ClientsController, ClientBoqController,
+    InventoryReportsController, ItemsController, MovementsController, DamageController, WarehousesController, CountsController, ReturnsController, SupplyController,
   ],
   providers: [
     { provide: ENV, useFactory: loadEnv },
     Databases, TenantPrisma, Tenancy, RateLimiter, Stores, UsersService, ActivityService, ShellService, SharedProps, WebService, SignInService, RolesService, BranchesService, NotificationsService, EmployeesService, EmployeeFormReader, PayrollService,
     StagesService, ClientScope, ClientRecords, JourneyService, StageEditor, JourneyView, ClientLists, ClientFile, ClientFormReader, PortalAccounts, InspectionCard, ClientForms, DocumentRules, LeadStatusesService,
+    LedgerService, StockPostings, StockService, Lookups,
     { provide: APP_GUARD, useClass: AuthGuard },
     { provide: APP_PIPE, useClass: LaravelValidationPipe },
     { provide: APP_FILTER, useClass: ErrorFilter },

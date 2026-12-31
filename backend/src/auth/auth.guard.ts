@@ -16,7 +16,13 @@ import { SignInService } from './sign-in.service';
 import { UsersService } from './users.service';
 
 const PERMISSION = 'permission';
-export const RequirePermission = (slug: string) => SetMetadata(PERMISSION, slug);
+/** Every group must be met, by any one permission of the group. */
+export type Needs = string[][];
+export const meets = (user: Pick<CurrentUser, 'can'>, needs: Needs) => needs.every((group) => group.some((slug) => user.can(slug)));
+/** All of these permissions. */
+export const RequirePermission = (...slugs: string[]) => SetMetadata(PERMISSION, slugs.filter(Boolean).map((slug) => [slug]) satisfies Needs);
+/** Any one of these permissions. */
+export const RequireAnyPermission = (...slugs: string[]) => SetMetadata(PERMISSION, [slugs] satisfies Needs);
 /** For a screen that decides by itself, because no single permission describes who may open it. */
 export const OWN_RULE = '';
 const OPENED = 'opened';
@@ -50,8 +56,8 @@ export class AuthGuard implements CanActivate {
     res.set({ 'X-RateLimit-Limit': String(this.env.rateLimit), 'X-RateLimit-Remaining': String(Math.max(0, left)) });
     if (left < 0) throw new ApiError(429, 'Too Many Attempts.');
 
-    const slug = this.reflector.getAllAndOverride<string | undefined>(PERMISSION, [execution.getHandler(), execution.getClass()]);
-    if (!slug || !user.can(slug)) throw new ApiError(403, 'عذراً، ليس لديك الصلاحية لهذا الإجراء.', { success: false, code: 'UNAUTHORIZED' });
+    const needs = this.reflector.getAllAndOverride<Needs | undefined>(PERMISSION, [execution.getHandler(), execution.getClass()]);
+    if (!needs?.length || !meets(user, needs)) throw new ApiError(403, 'عذراً، ليس لديك الصلاحية لهذا الإجراء.', { success: false, code: 'UNAUTHORIZED' });
     return true;
   }
 
@@ -75,12 +81,13 @@ export class AuthGuard implements CanActivate {
     }
     if (access === 'guest' && account) throw new RedirectTo(account.user.homePath);
 
-    const slug = this.reflector.getAllAndOverride<string | undefined>(PERMISSION, targets);
-    if (access === 'signed-in' && slug === undefined) throw new Error(`${req.method} ${req.path} names no permission`);
+    const needs = this.reflector.getAllAndOverride<Needs | undefined>(PERMISSION, targets);
+    if (access === 'signed-in' && !needs) throw new Error(`${req.method} ${req.path} names no permission`);
     const opened = this.reflector.get<string[] | undefined>(OPENED, execution.getHandler());
     if (opened && account?.user.can('hr.settings.manage')) account.user.open(opened);
     if (account?.user.hidesProfiles) this.keepOutOfProfiles(req);
-    if (slug && !account?.user.can(slug)) throw new Denied();
+    // Laravel answers these two rules differently: the second sends a form back with a message.
+    if (needs?.length && !(account && meets(account.user, needs))) throw needs.some((group) => group.length > 1) ? new Refused() : new Denied();
     return true;
   }
   /** Someone who may not open a client's file works from the technical office's page instead. The BOQ and their own stage stay open to them. */

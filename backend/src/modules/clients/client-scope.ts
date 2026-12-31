@@ -2,7 +2,7 @@ import { Inject, Injectable } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import type { CurrentUser } from '../../auth/current-user';
 import { context, currentUser, web } from '../../common/context';
-import { iso8601, wallClockNow } from '../../common/dates';
+import { iso8601, plainRows, wallClockNow } from '../../common/dates';
 import { setting } from '../../common/settings';
 import { ENV, Env } from '../../config/env';
 import { NotFound, Denied, Refused } from '../../web/web-errors';
@@ -26,6 +26,7 @@ export class ClientScope {
   constructor(private readonly stages: StagesService, @Inject(ENV) private readonly env: Env) {}
 
   now = () => wallClockNow(this.env.timezone);
+  plain = (row: object) => plainRows(this.env.timezone, row) as Record<string, unknown>;
   iso = (time: Date) => iso8601(this.env.timezone, time);
 
   /** Rows of the signed-in user's company. */

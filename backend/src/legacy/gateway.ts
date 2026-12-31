@@ -66,6 +66,18 @@ const SCREENS: [methods: string[], path: RegExp][] = [
   [['GET'], /^\/crm\/(dashboard|deals\/create|deals\/\d{1,18}\/edit)$/],
   [['GET', 'POST'], /^\/crm\/deals$/],
   [['GET', 'PUT', 'DELETE'], /^\/crm\/deals\/\d{1,18}$/],
+  // Sheets in and out, receiving an order and the assets stay in Laravel. So does an item form with its picture, as every form sent as files.
+  [['GET'], /^\/inventory(\/(reports|shortages|supply))?$/],
+  [['GET', 'POST'], /^\/inventory\/(items|counts|returns|warehouses|warehouses\/(movements|transfers|damage))$/],
+  [['GET'], /^\/inventory\/(items|warehouses|warehouses\/(movements|transfers|damage))\/create$/],
+  [['GET', 'PUT', 'DELETE'], /^\/inventory\/(items|warehouses)\/\d{1,18}$/],
+  [['GET'], /^\/inventory\/(items|warehouses)\/\d{1,18}\/edit$/],
+  [['POST'], /^\/inventory\/(items\/\d{1,18}\/(distribute|adjust-stock)|warehouses\/movements\/\d{1,18}\/reverse|warehouses\/damage\/\d{1,18}\/approve|counts\/\d{1,18}\/approve)$/],
+  [['GET', 'PUT'], /^\/inventory\/counts\/\d{1,18}$/],
+  [['PUT'], /^\/inventory\/returns\/\d{1,18}$/],
+  [['POST'], /^\/inventory\/supply\/(suppliers|suppliers\/\d{1,18}\/payments|orders\/\d{1,18}\/cancel)$/],
+  [['PUT', 'DELETE'], /^\/inventory\/supply\/(suppliers|orders)\/\d{1,18}$/],
+  [['DELETE'], /^\/inventory\/supply\/suppliers\/\d{1,18}\/payments\/\d{1,18}$/],
 ];
 
 const listed = (list: typeof MIGRATED, method: string, path: string) => list.some(([methods, pattern]) => methods.includes(method) && pattern.test(path));

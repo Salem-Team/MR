@@ -30,7 +30,10 @@ VERIFIED here means: the same requests gave the same answers from Laravel and Ne
 | Client screens: list, file, create, edit, assign, qualify, follow-up, notes, journey steps, inspection card, portal password | VERIFIED | Same test |
 | Client's bill of quantities and its columns | VERIFIED | Same test. Totals and column rights also in the unit tests |
 | Clients: delete, restore, import, export, file upload, change and delete, the steps that take a file or finish a stage (`workflow/complete`, `workflow/fields`, `price3d-paid`, `offer-sent`), saving the inspection card, PDF and Excel files, the accounts guide | NOT STARTED | Laravel still does this |
-| Inventory, Finance, the rest of HR, Work, Site, other modules | NOT STARTED | |
+| Inventory screens: overview, items, warehouses, movements, transfers, damage, yearly counts, returns, shortages, supply orders, suppliers and their payments, and the nine reports | VERIFIED | `test/parity/inventory.mjs`: up to 9 kinds of user, then every row both systems wrote, stock and ledger included. Two checks for NestJS alone: another company sees nothing, and five people taking the same stock at once never take more than there is |
+| Ledger entries made by the stock and by supplier payments, with their reversal and the opening of a new year's periods | VERIFIED | Same test. Only what the inventory screens need: the finance screens are not moved |
+| Inventory: adding or editing an item from its own screen (sent as files), Excel import, export and templates, receiving a supply order, adding a shortage, assets | NOT STARTED | Laravel still does this |
+| Finance, the rest of HR, Work, Site, other modules | NOT STARTED | |
 | Jobs, schedule, real time, exports | NOT STARTED | |
 | Swagger and `API_DOCUMENTATION.md` | NOT STARTED | `API_INVENTORY.md` lists the current routes |
 | Security review, load test, Docker, restore test | NOT STARTED | |
@@ -60,6 +63,15 @@ VERIFIED here means: the same requests gave the same answers from Laravel and Ne
 - The numbers above the client list are counted on every visit. Laravel keeps them for two minutes.
 - Dates are accepted as year-month-day, with or without a time. Laravel also takes English phrases such as "tomorrow".
 - `/api/v1/branches/{not a number}` still goes to Laravel, which answers 500.
+- Items of the stock, and all that is done with them, belong to one company. Laravel keeps no company on an item and does not look at it. NestJS saves it on new items. Older items without one are placed by their warehouse; those without a warehouse either are seen by every company in the same database.
+- An item or warehouse that was deleted or belongs to another company gives a message on the field. Laravel accepts some and answers 500 for others.
+- A new item and its first quantity are saved together or not at all. Laravel can leave the item without its quantity.
+- An item without a warehouse cannot be shared out, and an approved count cannot be changed: both say so on the form. Laravel shows a bare error page.
+- Approving damage of a deleted item says the stock is not enough. Laravel answers 500.
+- An asset on an item's screen carries its user's name and email only. Laravel sends every column of the asset and the user.
+- The audit log has one row for a new ledger entry and one for posting it. Laravel adds rows for totals still being added up.
+- The report's groups put a group without prices last, as on MySQL. Laravel on PostgreSQL puts it first.
+- Choices of warehouses are read on every visit. Laravel keeps them for five minutes.
 
 ## Laravel faults kept as they are
 
@@ -67,6 +79,11 @@ Salaries are still made in Laravel, so the preview must show the same amount. Fi
 
 - An unpaid leave that runs past the end of the month deducts one day too many (`PayrollCalculationService`, leave days). Here: `PayrollService.unpaidLeave`.
 - Saving an employee's form removes permissions that were blocked for that person (`!slug`), so they get them back. Here: `EmployeeFormReader`.
+
+Stock:
+
+- The transfers screen shows filters that do not filter.
+- After a count is approved its screen keeps the approve button until it is opened again. That is in the page itself (`StockCounts/Show.vue`). A second approval is refused.
 
 ## Known limits
 
@@ -82,6 +99,8 @@ Salaries are still made in Laravel, so the preview must show the same amount. Fi
 - NestJS refuses to start if adaptive security, sliding tokens or token fingerprinting is on, because it does not support them yet. Its environment must match Laravel's.
 - Laravel must list `127.0.0.1` in its trusted proxies, or it logs NestJS as the visitor's address.
 - `npm audit` reports 4 high findings, all inside the Prisma 6 command-line tool (`deepmerge-ts`, `effect`). The fix is Prisma 8, outside the requested version.
+- A closed month and a missing ledger account stop a stock movement or a payment, as in Laravel.
+- The stock comparison ran on December 2026 data, with trial rows only.
 
 ## Checks after each step
 
@@ -111,4 +130,10 @@ The client and sales screens need two more fresh copies, which also have `test/p
 
 ```bash
 cd backend && ... npm run test:parity:crm
+```
+
+The inventory screens need two more fresh copies, which also have `test/parity/seed-inventory.sql` after `seed-crm.sql`. `ONLY=items` and the like run some parts:
+
+```bash
+cd backend && ... npm run test:parity:inventory
 ```

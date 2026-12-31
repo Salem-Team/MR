@@ -2,8 +2,9 @@ import type { Request } from 'express';
 
 const encode = (value: string) => encodeURIComponent(value).replace(/[!'()*]/g, (c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`);
 
-export function pageOf(req: Request): number {
-  const { page } = req.query;
+/** `name` is the word for the page in the address, for screens with two lists. */
+export function pageOf(req: Request, name = 'page'): number {
+  const { [name]: page } = req.query;
   return typeof page === 'string' && /^[1-9]\d{0,8}$/.test(page) ? Number(page) : 1;
 }
 
@@ -33,12 +34,12 @@ export function pageWindow(current: number, last: number): (number | '...')[] {
 }
 
 /** Same body as Laravel's LengthAwarePaginator with withQueryString(). */
-export function paginate(req: Request, data: unknown[], total: number, perPage: number) {
-  const current = pageOf(req);
+export function paginate(req: Request, data: unknown[], total: number, perPage: number, name = 'page') {
+  const current = pageOf(req, name);
   const last = Math.max(1, Math.ceil(total / perPage));
   const path = `${req.protocol}://${req.get('host')}${req.path}`;
-  const kept = Object.entries(req.query).filter(([key, value]) => key !== 'page' && typeof value === 'string' && value !== '').map(([key, value]) => `${encode(key)}=${encode(value as string)}`);
-  const url = (page: number) => `${path}?${[...kept, `page=${page}`].join('&')}`;
+  const kept = Object.entries(req.query).filter(([key, value]) => key !== name && typeof value === 'string' && value !== '').map(([key, value]) => `${encode(key)}=${encode(value as string)}`);
+  const url = (page: number) => `${path}?${[...kept, `${name}=${page}`].join('&')}`;
   const previous = current > 1 ? current - 1 : null;
   const next = current < last ? current + 1 : null;
   const from = data.length ? (current - 1) * perPage + 1 : null;
