@@ -29,7 +29,7 @@ export class FinanceLists {
   money = (books: Books) => new MoneyReports(books, this.scope, this.clientScope);
 
   names = async (table: 'suppliers' | 'branches' | 'departments', order = 'name') => context().db.$queryRaw<Option[]>`select t.id, t.name from ${raw(table)} t where ${this.scope.rows(table, 't')} order by ${raw(order)}, t.id`;
-  private visibleClients = async () => all(await this.clientScope.base(), this.scope.limit('clients', this.scope.locked()));
+  private visibleClients = async () => all(await this.clientScope.base(), this.scope.limit('clients', this.scope.viewing()));
   clients = async () => context().db.$queryRaw<Option[]>`select clients.id, clients.name from clients where ${await this.visibleClients()} order by name, id`;
   clientRegister = async () => context().db.$queryRaw<object[]>`select clients.id, clients.name, clients.company, clients.sort_order from clients where ${await this.visibleClients()} order by sort_order, id`;
   projects = async (order = 'name') => context().db.$queryRaw<(Option & { code: string | null })[]>`select t.id, t.name, t.code from projects t where ${this.scope.rows('projects', 't')} order by ${raw(order)}, t.id`;
@@ -75,7 +75,7 @@ export class FinanceLists {
   /** Banks and treasuries that may be used, for a form to choose from. */
   banks = async (where: Sql = sql`true`) => context().db.$queryRaw<Pick<bank_accounts, 'id' | 'account_name' | 'bank_name' | 'account_number' | 'balance' | 'currency'>[]>`
     select t.id, t.account_name, t.bank_name, t.account_number, t.balance, t.currency from bank_accounts t where ${this.scope.rows('bank_accounts', 't')} and t.status = 'active' and ${where} order by t.account_name, t.id`;
-  private linked = (kind: 'bank' | null) => this.ledger.linked(context().db, currentUser().tenantId, kind, this.scope.limit('bank_accounts', this.scope.locked(), 'b'));
+  private linked = (kind: 'bank' | null) => this.ledger.linked(context().db, currentUser().tenantId, kind, this.scope.limit('bank_accounts', this.scope.viewing(), 'b'));
   /** Banks tied to an account of the chart, for a form to choose from. */
   bankChoices = async () => (await this.linked('bank')).map((bank) => ({ value: bank.id, title: titleOf(bank) }));
   /** The same with the treasuries. */

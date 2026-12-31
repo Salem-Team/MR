@@ -151,6 +151,8 @@ import { ContactInfosController } from './modules/site/contact-infos.controller'
 import { LandingAboutController } from './modules/site/landing-about.controller';
 import { LandingStatsController } from './modules/site/landing-stats.controller';
 import { LandingController } from './modules/site/landing.controller';
+import { CustodiesController } from './modules/finance/custodies.controller';
+import { CustodiesService } from './modules/finance/custodies.service';
 import { KpiValues } from './modules/kpis/kpi-values.service';
 import { KpisController } from './modules/kpis/kpis.controller';
 import { NotificationsController } from './modules/support/notifications.controller';
@@ -169,12 +171,12 @@ import { SiteContent } from './modules/site/site';
     FinanceReportsController, AccountsController, EntriesController, PeriodsController, CostCentersController, BudgetsController, InvoicesController, PaymentsController, ExpensesController, BankAccountsController, TreasuryController, BankInstrumentsController, ChequesController, ClaimsController, LiabilitiesController, SuppliersController, VouchersController,
     ProjectManagementController, ContractDocumentsController, ContractsController, ProjectsController, TasksController, TaskActionsController, RoadmapsController, TimesheetsController,
     ContactInfosController, SiteServicesController, ArticlesController, LandingController, LandingStatsController, LandingAboutController, PublicController, PublicFormsController,
-    NotificationsController, TicketsController, KpisController,
+    NotificationsController, TicketsController, KpisController, CustodiesController,
     AiCfoController, ClientFilesController, ClientFileInvoicesController, CreditNotesController, GovernmentInvoicesController, PettyCashController, PriceQuotesController, ReconciliationsController, WorkflowQueueController,
   ],
   providers: [
     { provide: ENV, useFactory: loadEnv },
-    Contracts, Projects, ProjectCosts, ProjectSettings, ProjectFile, Roadmaps, Tasks, SiteContent, SeoService, WebsiteLeads, KpiValues,
+    Contracts, Projects, ProjectCosts, ProjectSettings, ProjectFile, Roadmaps, Tasks, SiteContent, SeoService, WebsiteLeads, KpiValues, CustodiesService,
     Databases, TenantPrisma, Tenancy, RateLimiter, Stores, UsersService, ActivityService, ShellService, SharedProps, WebService, SignInService, RolesService, BranchesService, NotificationsService, EmployeesService, EmployeeFormReader, PayrollService, HrService, HrLists, AttendanceService, LeavesService, SalaryBooksService, WorkSites,
     StagesService, ClientScope, ClientRecords, JourneyService, StageEditor, JourneyView, ClientLists, ClientFile, ClientFormReader, PortalAccounts, InspectionCard, ClientForms, DocumentRules, LeadStatusesService,
     ChartService, LedgerService, StockPostings, StockService, Lookups, FinanceScope, FinanceLists, YearClose, PaperPostings, PapersService, BankPapers, ClaimsService, SupplierPapers, VoucherService, ClientFilesService, PettyCashService,

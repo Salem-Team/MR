@@ -226,3 +226,8 @@ test('tickets, indicators and notifications are ours, the export of tickets is n
   for (const [method, path] of [['GET', '/notifications'], ['GET', '/notifications/history'], ['POST', '/notifications/read-all'], ['DELETE', '/notifications/ab-1'], ['GET', '/tickets/5/edit'], ['PATCH', '/tickets/5/assign'], ['POST', '/tickets/5/reply'], ['GET', '/kpis/5/report'], ['DELETE', '/kpis/5/measurements/6'], ['PUT', '/kpis/5/tasks/6']] as const) assert.ok(isScreen(method, path), `${method} ${path}`);
   for (const [method, path] of [['GET', '/tickets/export'], ['PATCH', '/tickets/5'], ['POST', '/kpis/5'], ['GET', '/notifications/5']] as const) assert.ok(!isScreen(method, path), `${method} ${path}`);
 });
+
+test('custodies are ours, adding and deleting an expense are not', () => {
+  for (const [method, path] of [['GET', '/custodies'], ['GET', '/custodies/mine'], ['GET', '/custodies/reports/employee-file/5'], ['PUT', '/custodies/5'], ['POST', '/custodies/5/approve-admin'], ['POST', '/custodies/5/settle'], ['PUT', '/custodies/5/expenses/6'], ['POST', '/custodies/5/expenses/6/void']] as const) assert.ok(isScreen(method, path), `${method} ${path}`);
+  for (const [method, path] of [['POST', '/custodies/5/add-expense'], ['DELETE', '/custodies/5/expenses/6'], ['POST', '/custodies/5'], ['GET', '/custodies/export']] as const) assert.ok(!isScreen(method, path), `${method} ${path}`);
+});

@@ -63,6 +63,8 @@ VERIFIED here means: the same requests gave the same answers from Laravel and Ne
 | Notifications: the bell, the list with its filters, reading one or all, deleting | VERIFIED | `test/parity/desk.mjs`: 0 differences in 335 checks, 8 kinds of user, then every row both systems wrote |
 | Support tickets: the list, a ticket, opening, editing, answering, status, who follows it, deleting | VERIFIED | Same test |
 | Indicators (KPIs): the list with a chosen time, an indicator, its report, periods, measurements, tasks and calculating, all ten kinds of rule | VERIFIED | Same test |
+| Custodies: the list, my own, one with its history, the form, both approvals, closing, settling with two signatures, renewing, editing and deciding on expenses, the file of an employee, with their entries and vouchers | VERIFIED | `test/parity/custodies.mjs`: 0 unexplained differences in 345 checks, 8 kinds of user, then every row both systems wrote, entries and vouchers included |
+| Custodies: adding and deleting an expense (both move files) | NOT STARTED | Laravel still does this |
 | Tickets: the export, and everything people of the client portal do | NOT STARTED | Laravel still does this |
 | Other modules | NOT STARTED | |
 | Jobs, schedule, real time, exports | NOT STARTED | |
@@ -186,6 +188,14 @@ Tickets, indicators and notifications:
 - The figures of the indicators' list are counted at every look, where Laravel keeps them for a minute.
 - Whoever lacks the permission gets "not allowed" for a ticket or an indicator of another company too, where Laravel says "not found".
 
+Custodies:
+
+- Whoever may not see a custody gets "not allowed" with the reason. Laravel answers that the server failed (its page catches its own refusal).
+- The counts above the list belong to the company that looks. Laravel keeps one copy for two minutes for every company in the same database.
+- Employees, client files and expense accounts to choose from are those of the same company, and only its people can be given a custody. Laravel offers and accepts those of every company.
+- A renewal is stored with its company. Laravel leaves it empty.
+- A word in place of an employee's number in the address finds nothing. Laravel shows an error page.
+
 ## Laravel faults kept as they are
 
 Salaries are still made in Laravel, so the preview must show the same amount. Fix these there first, then here.
@@ -260,6 +270,7 @@ Tickets and indicators:
 - The comparison of the website's screens ran on 31 December 2026 with trial rows only. A change of the contact details made here shows on the moved screens at once; one made by another NestJS process shows within 30 seconds.
 - The comparison of the visitors' pages ran on 31 December 2026 with trial rows only, and not under load. What search engines make of the pages was not checked.
 - The comparison of tickets, indicators and notifications ran on 31 December 2026 with trial rows only.
+- The comparison of custodies ran on 31 December 2026 with trial rows only, and the screens were not opened in a browser.
 - The limit of ten forms a minute is counted apart from Laravel's, and per process. Every form a visitor sends reads the numbers of all clients, as in Laravel.
 - The pages need the `SEO_*` settings of Laravel in `backend/.env` too, where Laravel has any.
 - The comparison of contracts ran on 31 December 2026 with trial rows only. The hooks of a saved contract run here for what is done here; saving the form still runs Laravel's.
@@ -336,6 +347,12 @@ Tickets, indicators and notifications need `seed-desk.sql` after `seed-work.sql`
 
 ```bash
 cd backend && ... npm run test:parity:desk
+```
+
+Custodies need `seed-custodies.sql` after `seed-work.sql`; the part `better` runs alone:
+
+```bash
+cd backend && ... npm run test:parity:custodies
 ```
 
 What visitors open and send needs `seed-public.sql` after `seed-site.sql`. The part `better` runs alone (`ONLY=better`), and so does `empty`, which empties the website:

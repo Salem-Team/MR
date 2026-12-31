@@ -48,6 +48,9 @@ export class FinanceScope {
   /** A user tied to a branch sees only that branch, unless allowed to see them all. A branch manager always does. */
   locked = (user: CurrentUser = currentUser()): bigint | null => (user.facts.branchId !== null && (user.isBranchManager || !user.can('finance.branches.view_all')) ? user.facts.branchId : null);
 
+  /** The branch the lists keep to. Only the finance screens do, as in Laravel: others share their lists without it. */
+  viewing = (): bigint | null => (/^\/finance(\/|$)/.test(web().req.path) ? this.locked() : null);
+
   /** The branch on screen: the user's only one, else the chosen one, kept in the session. Null is all of them. */
   async current(): Promise<bigint | null> {
     const locked = this.locked();
@@ -94,7 +97,7 @@ export class FinanceScope {
     return all(columns.has('tenant_id') ? (SHARED.has(table) ? any(own, sql`${raw(alias)}.tenant_id is null`) : own) : sql`true`, columns.has('deleted_at') && !trashed ? sql`${raw(alias)}.deleted_at is null` : sql`true`);
   }
   /** Rows this user may read: of the company, and of the user's branch when kept to one. A change counts and checks the papers of every branch, as in Laravel. */
-  rows = (table: string, alias = table, trashed = false): Sql => all(this.ofCompany(table, alias, trashed), SCOPED.has(table) && web().req.method === 'GET' ? this.limit(table, this.locked(), alias) : sql`true`);
+  rows = (table: string, alias = table, trashed = false): Sql => all(this.ofCompany(table, alias, trashed), SCOPED.has(table) && web().req.method === 'GET' ? this.limit(table, this.viewing(), alias) : sql`true`);
 
   private async one<T>(table: string, id: bigint, where: Sql = sql`true`): Promise<T | null> {
     return (await context().db.$queryRaw<T[]>`select t.* from ${raw(table)} t where ${this.ofCompany(table, 't')} and t.id = ${id} and ${where}`)[0] ?? null;
