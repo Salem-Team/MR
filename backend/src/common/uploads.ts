@@ -54,14 +54,16 @@ const RUNS = /^(x?html?|shtml|svgz?|xml|m?js|php\d?|phtml|phar)$/i;
 /** Its own ending, unless that would make the web server show it as a page. */
 export const storedAs = (file: Upload) => { const ending = RUNS.test(file.extension) ? file.kind || 'bin' : file.extension; return `${Math.floor(Date.now() / 1000)}_${randomName(10)}${ending && `.${ending}`}`; };
 
-/** Enough for the stream names of an old Office file and the first entries of a new one. */
+/** Enough for the stream names of an old Office file. A new one lists what is in it at its end. */
 const HEAD = 65_536;
 async function read(file: Express.Multer.File): Promise<Upload> {
   const handle = await open(file.path);
   try {
-    const { buffer, bytesRead } = await handle.read(Buffer.alloc(HEAD), 0, HEAD, 0);
+    const part = async (from: number) => { const { buffer, bytesRead } = await handle.read(Buffer.alloc(HEAD), 0, HEAD, from); return buffer.subarray(0, bytesRead); };
+    const head = await part(0);
+    const bytes = head.toString('latin1', 0, 2) === 'PK' && file.size > HEAD ? Buffer.concat([head, await part(Math.max(HEAD, file.size - HEAD))]) : head;
     // A folder in the name is dropped, as PHP does.
-    return new Upload(file.originalname.split(/[\\/]/).at(-1)!, file.path, file.size, typeOf(buffer.subarray(0, bytesRead)));
+    return new Upload(file.originalname.split(/[\\/]/).at(-1)!, file.path, file.size, typeOf(bytes));
   } finally { await handle.close(); }
 }
 

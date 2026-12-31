@@ -11,7 +11,8 @@ import { WebService } from '../../web/web.service';
 import { idOf } from '../clients/checks';
 import { ClientRecords, Tx, Work } from '../clients/records.service';
 import { StockPostings } from '../finance/stock-postings.service';
-import { day, Lookups, onField, whole } from './lookups';
+import { day, Lookups, onField, RETURN_TYPES, whole } from './lookups';
+import { StockSheets } from './stock-sheets.service';
 import { normalize, productKey, RETURN, StockService } from './stock.service';
 
 type Return = client_material_returns;
@@ -19,6 +20,7 @@ interface Change { type: string; quantity: number; warehouse: bigint | null; not
 const VIEW = ['workflow.materials.manage', 'workflow.materials.view'];
 const ADD = ['workflow.materials.manage', 'workflow.materials.add'];
 const NEEDED = { warehouse_id: 'المخزن مطلوب في هذه الحالة.' };
+const SHEET = { client: 'العميل', name: 'الخامة', unit: 'الوحدة', type: 'النوع', quantity: 'الكمية', warehouse: 'المخزن', note: 'ملاحظة' };
 const wrong = (field: string, message: string) => new ValidationError({ [field]: [message] });
 const keyOf = (clientId: bigint, name: string, unit: string | null) => `${clientId}|${normalize(name)}|${normalize(unit)}`;
 
@@ -26,7 +28,7 @@ const keyOf = (clientId: bigint, name: string, unit: string | null) => `${client
 @Controller('inventory/returns')
 @Screen('signed-in')
 export class ReturnsController {
-  constructor(private readonly web: WebService, private readonly stock: StockService, private readonly records: ClientRecords, private readonly postings: StockPostings, private readonly lookups: Lookups) {}
+  constructor(private readonly web: WebService, private readonly stock: StockService, private readonly records: ClientRecords, private readonly postings: StockPostings, private readonly lookups: Lookups, private readonly sheets: StockSheets) {}
 
   @Get() @RequireAnyPermission(...VIEW)
   index(@Res() _res: Response) {
@@ -61,7 +63,11 @@ export class ReturnsController {
 
   @Post() @RequireAnyPermission(...ADD)
   async store(@Res() _res: Response) {
-    const body = await plainForm((sent) => ({ client_id: required(integer, exists('clients', this.stock.own())), name: required(string(255)), unit: nullable(string(50)), ...this.rules(sent) }), NEEDED);
+    await this.add(await plainForm(this.adding, NEEDED));
+    return this.web.back();
+  }
+  private adding = (sent: Record<string, unknown>): Record<string, Rule> => ({ client_id: required(integer, exists('clients', this.stock.own())), name: required(string(255)), unit: nullable(string(50)), ...this.rules(sent) });
+  private async add(body: Record<string, unknown>) {
     const clientId = idOf(body.client_id)!;
     const change = { ...this.change(body), project: await this.project(clientId, body.project_id) };
     await onField('quantity', () => this.records.transaction(async (work) => {
@@ -72,7 +78,26 @@ export class ReturnsController {
       } });
       await this.apply(work, row, change);
     }));
-    return this.web.back();
+  }
+
+  @Get('export') @RequireAnyPermission(...VIEW)
+  async export(@Res() _res: Response) {
+    const rows = await context().db.client_material_returns.findMany({ where: this.stock.own(), orderBy: { id: 'desc' }, take: 500 });
+    const [client, warehouse, user] = await Promise.all([this.lookups.named('clients', rows.map((row) => row.client_id)), this.lookups.named('warehouses', rows.map((row) => row.warehouse_id)), this.lookups.named('users', rows.map((row) => row.user_id))]);
+    return this.sheets.export('material-returns', 'المرتجع', ['التاريخ', 'العميل', 'الخامة', 'الوحدة', 'النوع', 'الكمية', 'المخزن', 'المستخدم', 'ملاحظة'], rows.map((row) => [
+      day(row.created_at), client(row.client_id)?.name, row.name, row.unit, RETURN_TYPES[row.type] ?? row.type, row.quantity, warehouse(row.warehouse_id)?.name, user(row.user_id)?.name, row.note,
+    ]));
+  }
+  @Get('template') @RequireAnyPermission(...ADD)
+  template(@Res() _res: Response) { return this.sheets.export('material-returns-template', 'المرتجع', Object.values(SHEET), [['اسم العميل أو رقمه', 'جبس', 'م2', 'رجعت للمخزن', 5, 'اسم المخزن', '']]); }
+  @Post('import') @RequireAnyPermission(...ADD)
+  import(@Res() _res: Response) {
+    return this.sheets.import(SHEET, async ({ client, warehouse, ...given }) => {
+      const data: Record<string, string> = this.sheets.keys(given, { type: RETURN_TYPES });
+      if (client !== undefined) data.client_id = String(await this.sheets.client(client));
+      if (warehouse !== undefined) data.warehouse_id = String((await this.sheets.warehouse(warehouse)).id);
+      return this.add(await this.sheets.form(data, this.adding(data)));
+    });
   }
 
   @Put(':id') @RequireAnyPermission(...ADD)

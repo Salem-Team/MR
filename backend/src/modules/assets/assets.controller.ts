@@ -19,6 +19,7 @@ import { fileUrl } from '../clients/documents';
 import { LedgerService } from '../finance/ledger.service';
 import { ASSET_GROUPS } from '../inventory/items.controller';
 import { asked, contains, Lookups, minutes, onField } from '../inventory/lookups';
+import { only, StockSheets } from '../inventory/stock-sheets.service';
 import { StockService } from '../inventory/stock.service';
 
 const { sql, raw } = Prisma;
@@ -27,6 +28,10 @@ const HOME = '/assets';
 const PLACES = { technical_office: 'المكتب الفني', site: 'الموقع', hr: 'الموارد البشرية', management: 'الإدارة', purchasing: 'المشتريات' };
 const CONDITIONS = ['new', 'good', 'fair', 'damaged', 'retired'];
 const STATUSES = ['available', 'assigned', 'maintenance', 'out_of_order', 'broken', 'retired'];
+const [CONDITION_NAMES, STATUS_NAMES] = [{ new: 'جديد', good: 'جيد', fair: 'مقبول', damaged: 'تالف', retired: 'متقاعد' }, { available: 'نشط', assigned: 'معهود', maintenance: 'صيانة', out_of_order: 'متعطل', broken: 'تالف', retired: 'متقاعد' }] as Record<string, string>[] as [Record<string, string>, Record<string, string>];
+const SHEET = {
+  asset_tag: 'كود الأصل', item: 'الصنف', warehouse: 'المخزن', serial_number: 'الرقم التسلسلي', condition: 'حالة الأصل', status: 'الوضع', assigned_to: 'المستلم (البريد أو الاسم)', location: 'الموقع', notes: 'ملاحظات',
+};
 /** Out of use: does not go back to the stock, and is not depreciated. */
 const FINISHED = ['broken', 'retired'];
 const DEPRECIATION = 'App\\Models\\AssetDepreciation';
@@ -38,7 +43,7 @@ type Item = Prisma.inventory_itemsGetPayload<object>;
 @Controller()
 @Screen('signed-in')
 export class AssetsController {
-  constructor(private readonly web: WebService, private readonly prisma: TenantPrisma, private readonly records: ClientRecords, private readonly stock: StockService, private readonly ledger: LedgerService, private readonly lookups: Lookups) {}
+  constructor(private readonly web: WebService, private readonly prisma: TenantPrisma, private readonly records: ClientRecords, private readonly stock: StockService, private readonly ledger: LedgerService, private readonly lookups: Lookups, private readonly sheets: StockSheets) {}
 
   private get ownOnly() { const user = currentUser(); return !user.isAdmin && ['employee', 'branch_manager'].includes(user.role); }
   private scope = () => all(sql`assets.deleted_at is null`, sql`exists (select 1 from inventory_items where inventory_items.id = assets.inventory_item_id and ${this.stock.itemsSql()})`, ...(this.ownOnly ? [sql`assets.assigned_to = ${currentUser().id}`] : []));
@@ -125,6 +130,10 @@ export class AssetsController {
 
   @Post('assets') @RequirePermission(VIEW, CREATE)
   async store(@Res() _res: Response) {
+    await this.register();
+    return this.web.redirect(HOME, { success: 'تم إنشاء الأصل بنجاح' });
+  }
+  private async register() {
     const unused: Check = async (value, label) => ((await context().db.assets.count({ where: { asset_tag: text(value) } })) ? `قيمة ${label} مستخدمة من قبل.` : null);
     const { condition, ...rest } = this.shared();
     const body = await validForm({ inventory_item_id: required(exists('inventory_items', this.stock.ownItems())), asset_tag: nullable(string(255), unused), serial_number: nullable(string(255)), condition, status: nullable(oneOf(...STATUSES)), ...rest });
@@ -139,7 +148,44 @@ export class AssetsController {
       await this.moved(tx, asset, null);
       await this.stock.unit(tx, item, -1);
     });
-    return this.web.redirect(HOME, { success: 'تم إنشاء الأصل بنجاح' });
+  }
+
+  @Get('assets/export') @RequirePermission(VIEW)
+  async export(@Res() _res: Response) {
+    const { db } = context();
+    const ids = (await db.$queryRaw<{ id: bigint }[]>`select assets.id from assets where ${this.scope()}`).map((row) => row.id);
+    const rows = await db.assets.findMany({ where: { id: { in: ids } }, orderBy: [{ created_at: { sort: 'desc', nulls: 'first' } }, { id: 'desc' }], include: { inventory_items: true, users: true } });
+    const warehouse = await this.lookups.named('warehouses', rows.map((row) => row.inventory_items.warehouse_id));
+    return this.sheets.export('assets', 'الأصول', Object.values(SHEET), rows.map(({ inventory_items: item, users, ...row }) => [
+      row.asset_tag, ...(item.deleted_at ? [null, null] : [item.name, warehouse(item.warehouse_id)?.name]), row.serial_number, CONDITION_NAMES[row.condition] ?? row.condition, STATUS_NAMES[row.status] ?? row.status, users && !users.deleted_at ? users.email : null, row.location, row.notes,
+    ]));
+  }
+  @Get('assets/template') @RequirePermission(VIEW, CREATE)
+  template(@Res() _res: Response) { return this.sheets.export('assets-template', 'الأصول', Object.values(SHEET), [['', 'لابتوب', 'اسم المخزن', '', 'جديد', 'نشط', '', '', '']]); }
+  /** An asset is known by its tag, then by its serial number. The name of its item does not tell one from another. */
+  @Post('assets/import') @RequirePermission(VIEW, CREATE)
+  import(@Res() _res: Response) {
+    return this.sheets.import(SHEET, async ({ item: name, warehouse: place, ...given }) => {
+      const { db } = context();
+      const data = this.sheets.keys(given, { condition: CONDITION_NAMES, status: STATUS_NAMES });
+      if (data.assigned_to !== undefined) {
+        const people = await db.users.findMany({ where: { tenant_id: currentUser().tenantId, status: 'active', deleted_at: null, OR: [{ email: data.assigned_to }, { name: data.assigned_to }] }, select: { id: true } });
+        data.assigned_to = String(this.sheets.one(people, 'المستلم غير موجود', 'أكثر من موظف بنفس الاسم، استخدم البريد').id);
+      }
+      const known = (where: Sql) => db.$queryRaw<{ id: bigint; assigned_to: bigint | null }[]>`select assets.id, assets.assigned_to from assets where ${this.scope()} and ${where} order by assets.id`;
+      let matches = data.asset_tag === undefined ? [] : await known(sql`assets.asset_tag = ${data.asset_tag}`);
+      if (!matches.length && data.serial_number !== undefined) matches = await known(sql`assets.serial_number = ${data.serial_number}`);
+      const asset = this.sheets.unique(matches, 'أكثر من أصل بنفس الرقم التسلسلي، حدد كود الأصل');
+      if (asset) {
+        this.sheets.mayEdit(EDIT);
+        const rules = only(this.changing(), data);
+        // An empty holder leaves the asset with whoever has it.
+        return this.apply(asset.id, { assigned_to: asset.assigned_to, ...(await this.sheets.form(data, rules)) });
+      }
+      const warehouse = place === undefined ? null : await this.sheets.warehouse(place);
+      const item = this.sheets.one(await this.sheets.items(name, name, warehouse?.id), 'الصنف غير موجود', 'الصنف موجود في أكثر من مخزن، حدد المخزن');
+      return this.sheets.asForm({ inventory_item_id: String(item.id), ...data }, () => this.register());
+    });
   }
 
   @Get('assets/:id') @RequirePermission(VIEW)
@@ -183,14 +229,16 @@ export class AssetsController {
   @Put('assets/:id') @RequirePermission(VIEW, EDIT)
   async update(@Param('id') id: string, @Res() _res: Response) {
     const { id: key } = await this.find(id);
-    const { condition, ...rest } = this.shared();
-    const body = await validForm({ condition, status: required(oneOf(...STATUSES)), ...rest });
+    await this.apply(key, await validForm(this.changing()));
+    return this.web.redirect(`/inventory/assets/${key}`, { success: 'تم تحديث الأصل بنجاح' });
+  }
+  private changing() { const { condition, ...rest } = this.shared(); return { condition, status: required(oneOf(...STATUSES)), ...rest }; }
+  private async apply(key: bigint, body: Record<string, unknown>) {
     const holder = idOf(body.assigned_to);
     await this.change(key, async ({ tx }, asset) => {
-      const saved = await this.save(tx, key, { ...this.given(body), assigned_to: holder, ...(holder !== asset.assigned_to && { assigned_at: holder === null ? null : this.records.now() }), status: this.stateFor(text(body.status), holder) });
+      const saved = await this.save(tx, key, { ...this.given(body), assigned_to: holder, ...(holder !== asset.assigned_to && { assigned_at: holder === null ? null : this.records.now() }), status: this.stateFor(body.status === undefined ? asset.status : text(body.status), holder) });
       await this.moved(tx, saved, asset.assigned_to);
     });
-    return this.web.redirect(`/inventory/assets/${key}`, { success: 'تم تحديث الأصل بنجاح' });
   }
 
   private async hand(id: string, action: 'assigned' | 'returned' | 'transferred', success: string) {

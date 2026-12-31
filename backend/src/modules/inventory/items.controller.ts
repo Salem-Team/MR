@@ -16,6 +16,7 @@ import { fileUrl } from '../clients/documents';
 import { ClientRecords } from '../clients/records.service';
 import { StockPostings } from '../finance/stock-postings.service';
 import { asked, contains, flagged, Lookups, onField, whole } from './lookups';
+import { only, StockSheets } from './stock-sheets.service';
 import { FREE, freeOf, Item, lowStockLimit, StockService } from './stock.service';
 
 const { sql, raw } = Prisma;
@@ -33,12 +34,17 @@ export const ASSET_GROUPS: Record<string, { label: string; subtypes: string[] }>
 const FIELDS = ['name', 'category', 'description', 'brand', 'model', 'purchase_price', 'depreciation_rate', 'unit', 'is_asset', 'asset_group'] as const;
 const money = (value: Prisma.Decimal | null) => value && value.toFixed(2);
 
+/** The columns of the item sheet. The price is last, and is not there for those who may not see money. */
+const SHEET = {
+  code: 'الكود', name: 'الصنف', category: 'الفئة', unit: 'الوحدة', warehouse: 'المخزن', quantity: 'الكمية', brand: 'الماركة', model: 'الموديل', description: 'الوصف', depreciation_rate: 'نسبة الإهلاك', purchase_price: 'سعر الشراء',
+};
+
 /** Items of the stock, a row for each warehouse that has one. Forms with a picture are sent as files and stay in Laravel. */
 @Controller('inventory/items')
 @Screen('signed-in')
 @RequirePermission(...VIEW)
 export class ItemsController {
-  constructor(private readonly web: WebService, private readonly stock: StockService, private readonly records: ClientRecords, private readonly postings: StockPostings, private readonly lookups: Lookups) {}
+  constructor(private readonly web: WebService, private readonly stock: StockService, private readonly records: ClientRecords, private readonly postings: StockPostings, private readonly lookups: Lookups, private readonly sheets: StockSheets) {}
 
   @Get()
   async index(@Res() _res: Response) {
@@ -108,6 +114,39 @@ export class ItemsController {
     // The asset form adds the item it needs, and goes on with it.
     if (web().req.get('referer')?.includes('/assets/create')) return this.web.redirect(`/assets/create?inventory_item_id=${item.id}`, { success: 'تم إضافة العنصر بنجاح. يمكنك الآن اختياره من القائمة.' });
     return this.web.redirect('/inventory/items', { success: existed ? 'الصنف موجود بالفعل، تمت إضافة الكمية على رصيده' : 'تم إضافة العنصر بنجاح' });
+  }
+
+  private columns = () => Object.values(SHEET).slice(0, currentUser().isMoneyBlind ? -1 : undefined);
+  @Get('export')
+  async export(@Res() _res: Response) {
+    const rows = await context().db.inventory_items.findMany({ where: this.stock.ownItems(), orderBy: [{ name: 'asc' }, { id: 'asc' }] });
+    const warehouse = await this.lookups.named('warehouses', rows.map((row) => row.warehouse_id));
+    return this.sheets.export('items', 'الأصناف', this.columns(), rows.map((row) => [
+      row.asset_tag || `IT-${String(row.id).padStart(5, '0')}`, row.name, row.category, row.unit, warehouse(row.warehouse_id)?.name, row.quantity, row.brand, row.model, row.description, row.depreciation_rate, row.purchase_price,
+    ]));
+  }
+  @Get('template') @RequirePermission('warehouses.main.view', 'warehouses.items.create')
+  template(@Res() _res: Response) { return this.sheets.export('items-template', 'الأصناف', this.columns(), [['', 'جبس', 'خامات', 'م2', 'اسم المخزن', 10, '', '', '', '', 50]]); }
+  /** A row whose item is there changes it, but never its quantity: that takes a movement. */
+  @Post('import') @RequirePermission('warehouses.main.view', 'warehouses.items.create')
+  import(@Res() _res: Response) {
+    return this.sheets.import(SHEET, async ({ code, warehouse: place, ...data }) => {
+      const warehouse = place === undefined ? null : await this.sheets.warehouse(place);
+      const matches = await this.sheets.items(code, data.name, warehouse?.id);
+      const item = this.sheets.unique(matches, 'أكثر من صنف بنفس الاسم، حدد الكود أو المخزن');
+      const active = () => (warehouse ? this.sheets.active(warehouse).id : null);
+      if (item) {
+        this.sheets.mayEdit('warehouses.items.edit');
+        delete data.quantity;
+        const changes = this.sent(await this.sheets.form(data, only(this.rules(data), data))) as Prisma.inventory_itemsUncheckedUpdateInput;
+        if (warehouse && item.warehouse_id === null) changes.warehouse_id = active();
+        return this.records.transaction(({ tx }) => this.stock.save(tx, item, changes));
+      }
+      const body = await this.sheets.form({ quantity: '0', ...data }, { ...this.rules(data), quantity: required(whole(0)) });
+      const tag = code !== undefined && !/^IT-\d+$/i.test(code) ? { asset_tag: code } : {};
+      const first = [{ warehouse: active(), quantity: Number(body.quantity) }];
+      return this.records.transaction(({ tx }) => this.stock.createItem(tx, { ...this.sent(body), ...tag } as Prisma.inventory_itemsUncheckedCreateInput, first));
+    }, this.columns());
   }
 
   @Get(':id')

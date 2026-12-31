@@ -14,7 +14,8 @@ import { idOf } from '../clients/checks';
 import { all } from '../clients/client-scope';
 import { ClientRecords, Work } from '../clients/records.service';
 import { StockPostings } from '../finance/stock-postings.service';
-import { asked, askedId, flagged, Lookups, MOVEMENT_TYPES, onDays, onField, whole } from './lookups';
+import { asked, askedId, flagged, Lookups, minutes, MOVEMENT_TYPES, onDays, onField, whole } from './lookups';
+import { ids, StockSheets } from './stock-sheets.service';
 import { Item, Movement, productKey, REVERSED, StockService } from './stock.service';
 
 const { sql } = Prisma;
@@ -22,12 +23,14 @@ const MAIN = 'warehouses.main.view';
 type Form = Record<string, unknown>;
 const wrong = (field: string, message: string) => new ValidationError({ [field]: [message] });
 
-/** Stock in, out and counted. Import and export stay in Laravel. */
+const SHEET = { item: 'الصنف (كود أو اسم)', warehouse: 'المخزن', type: 'النوع', quantity: 'الكمية', client: 'العميل', notes: 'ملاحظات', cost_center: 'مركز التكلفة' };
+
+/** Stock in, out and counted. */
 @Controller('inventory/warehouses')
 @Screen('signed-in')
 export class MovementsController {
   private readonly log = new Logger('Stock');
-  constructor(private readonly web: WebService, private readonly stock: StockService, private readonly records: ClientRecords, private readonly postings: StockPostings, private readonly lookups: Lookups) {}
+  constructor(private readonly web: WebService, private readonly stock: StockService, private readonly records: ClientRecords, private readonly postings: StockPostings, private readonly lookups: Lookups, private readonly sheets: StockSheets) {}
 
   @Get('movements') @RequirePermission(MAIN, 'warehouses.movements.view')
   index(@Res() _res: Response) {
@@ -36,14 +39,17 @@ export class MovementsController {
       filters: filtersOf(web().req, ['client_id', 'warehouse_id', 'item_id', 'type', 'from_date', 'to_date']),
     });
   }
-  private async list() {
-    const { req } = web();
+  private found() {
     const where = [this.lookups.own('stock_movements')];
     for (const [name, column] of [['warehouse_id', sql`warehouse_id`], ['client_id', sql`client_id`], ['item_id', sql`item_id`]] as const) if (asked(name)) where.push(sql`${column} = ${askedId(name)}`);
     if (asked('type')) where.push(sql`type = ${asked('type')}`);
     where.push(...onDays('movement_date', asked('from_date'), asked('to_date')));
+    return all(...where);
+  }
+  private async list() {
+    const { req } = web();
     const perPage = perPageOf(req, 20);
-    const { rows, total } = await this.lookups.page<Movement>('stock_movements', all(...where), sql`movement_date desc, id desc`, perPage);
+    const { rows, total } = await this.lookups.page<Movement>('stock_movements', this.found(), sql`movement_date desc, id desc`, perPage);
     const reversed = new Set((await context().db.stock_movements.findMany({ where: { ...this.stock.own(), reference_type: REVERSED, reference_id: { in: rows.map((row) => row.id) } }, select: { reference_id: true } })).map((row) => row.reference_id));
     const [items, warehouse, other, user, client] = await Promise.all([
       context().db.inventory_items.findMany({ where: { id: { in: rows.map((row) => row.item_id) }, deleted_at: null }, select: { id: true, name: true, category: true } }),
@@ -55,6 +61,35 @@ export class MovementsController {
       can_reverse: row.reference_type === null && ['in', 'out', 'adjustment'].includes(row.type) && !reversed.has(row.id), item: items.find((item) => item.id === row.item_id) ?? null,
       warehouse: warehouse(row.warehouse_id), from_warehouse: other(row.from_warehouse_id), to_warehouse: other(row.to_warehouse_id), user: user(row.user_id),
     })), total, perPage);
+  }
+
+  @Get('movements/export') @RequirePermission(MAIN, 'warehouses.movements.view')
+  async export(@Res() _res: Response) {
+    const rows = await context().db.$queryRaw<Movement[]>`select * from stock_movements where ${this.found()} and ${ids()} order by movement_date desc, id desc`;
+    const [items, warehouse, user, client] = await Promise.all([
+      this.lookups.named('inventory_items', rows.map((row) => row.item_id), true), this.lookups.named('warehouses', rows.map((row) => row.warehouse_id), true), this.lookups.named('users', rows.map((row) => row.user_id)), this.lookups.named('clients', rows.map((row) => row.client_id)),
+    ]);
+    return this.sheets.export('stock-movements', 'حركة المخزون', ['الرقم', 'التاريخ', 'الصنف', 'المخزن', 'النوع', 'الكمية', 'العميل', 'المستخدم', 'ملاحظات', 'مركز التكلفة'], rows.map((row) => [
+      row.number, minutes(row.movement_date), items(row.item_id)?.name, warehouse(row.warehouse_id)?.name, MOVEMENT_TYPES[row.type] ?? row.type, row.quantity, client(row.client_id)?.name, user(row.user_id)?.name, row.notes, row.cost_center,
+    ]));
+  }
+  @Get('movements/template') @RequirePermission(MAIN, 'warehouses.movements.create')
+  template(@Res() _res: Response) { return this.sheets.export('stock-movements-template', 'حركة المخزون', Object.values(SHEET), [['اسم الصنف أو كوده', 'اسم المخزن', 'إدخال', 5, '', '', '']]); }
+  @Post('movements/import') @RequirePermission(MAIN, 'warehouses.movements.create')
+  import(@Res() _res: Response) {
+    return this.sheets.import(SHEET, async ({ item: key, warehouse: place, client, ...given }) => {
+      const warehouse = place === undefined ? null : this.sheets.active(await this.sheets.warehouse(place)).id;
+      const data = this.sheets.keys(given, { type: MOVEMENT_TYPES });
+      const clientId = client === undefined ? null : await this.sheets.client(client);
+      // The item's row in that warehouse, or else any row of the same product: the movement then falls on its own warehouse, as when it is typed.
+      const found = await this.sheets.items(key, key);
+      const here = found.filter((row) => row.warehouse_id === warehouse);
+      const { id } = this.sheets.one(here.length ? here : [...new Map(found.map((row) => [`${row.name}|${row.category}|${row.unit}`, row])).values()], 'العنصر غير موجود', 'أكثر من صنف بهذا الاسم، استخدم الكود أو حدد المخزن');
+      return this.sheets.asForm({ ...data, item_id: String(id), ...(warehouse && { warehouse_id: String(warehouse) }), ...(clientId && { client_id: String(clientId) }) }, async () => {
+        const body = await this.form();
+        await onField('quantity', () => this.records.transaction((work) => this.record(work, body)));
+      });
+    });
   }
 
   @Get('movements/create') @RequirePermission(MAIN, 'warehouses.movements.create')

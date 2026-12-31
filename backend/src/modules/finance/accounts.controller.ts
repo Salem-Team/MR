@@ -18,7 +18,8 @@ import { all } from '../clients/client-scope';
 import { ClientRecords, Tx } from '../clients/records.service';
 import { asked, askedNumber, flagged } from '../inventory/lookups';
 import { LABELS, LOG_ACTIONS, shownLogs, typeLabel } from './account-log';
-import { ANALYSIS_COLUMNS, COLUMNS } from './account-sheets';
+import { ANALYSIS_COLUMNS, COLUMNS, HELP } from './account-sheets';
+import { AccountsImport } from './accounts-import.service';
 import { ACCOUNT, ACCOUNT_TYPES, ChartService, defaultImpact } from './chart.service';
 import { inList } from './finance-scope';
 import { LedgerService } from './ledger.service';
@@ -34,11 +35,11 @@ type Account = chart_of_accounts;
 const squish = (value: string) => value.trim().replace(/\s+/gu, ' ');
 const refuse = (field: string, message: string): never => { throw new ValidationError({ [field]: [message] }); };
 
-/** The chart of accounts. Sheets in and out and the accounts of the bill of quantities stay in Laravel. */
+/** The chart of accounts. The accounts of the bill of quantities stay in Laravel. */
 @Controller('finance/chart-of-accounts')
 @Screen('signed-in')
 export class AccountsController {
-  constructor(private readonly web: WebService, private readonly lists: FinanceLists, private readonly records: ClientRecords, private readonly chart: ChartService, private readonly ledger: LedgerService, private readonly exports: Exports) {}
+  constructor(private readonly web: WebService, private readonly lists: FinanceLists, private readonly records: ClientRecords, private readonly chart: ChartService, private readonly ledger: LedgerService, private readonly exports: Exports, private readonly sheets: AccountsImport) {}
   private get scope() { return this.lists.scope; }
   private find = (id: string) => this.scope.find<Account>('chart_of_accounts', id);
 
@@ -144,6 +145,19 @@ export class AccountsController {
     ]);
   }
 
+  @Get('import/template') @RequirePermission(DASHBOARD, 'finance.chart_of_accounts.create')
+  template(@Res() _res: Response) {
+    return this.exports.template('chart_of_accounts_template', [['نموذج دليل الحسابات', Object.values(COLUMNS)], ['التحليلات', Object.values(ANALYSIS_COLUMNS)]], 'تعليمات دليل الحسابات', HELP);
+  }
+  /** First what would change, then, once confirmed, the change itself. */
+  @Post('import') @RequirePermission(DASHBOARD, 'finance.chart_of_accounts.create')
+  async import(@Res() _res: Response) {
+    await this.scope.mayWrite();
+    const { confirmed, ...result } = await this.sheets.run();
+    if (!confirmed) return this.web.back({ accounts_import: result });
+    return this.web.redirect(HOME, { success: `تم الاستيراد: ${result.added} حساب جديد، ${result.updated} حساب معدّل، ${result.analyses} تحليل جديد` });
+  }
+
   @Get('create') @RequirePermission(DASHBOARD, VIEW, 'finance.chart_of_accounts.create')
   create(@Res() _res: Response) { return this.web.redirect(`${HOME}?form=new`); }
   @Get(':id/edit') @RequirePermission(DASHBOARD, VIEW, EDIT)
@@ -208,7 +222,7 @@ export class AccountsController {
     const account = await this.find(id);
     await this.scope.mayWrite(account);
     const parentId = idOf((await validForm({ parent_account_id: nullable(integer, this.scope.chosen('chart_of_accounts')) })).parent_account_id);
-    const error = await this.parentError(account, parentId, account.account_type);
+    const error = await this.chart.parentError(account, parentId, account.account_type);
     if (error) refuse('parent_account_id', error);
     await this.records.transaction(async (work) => this.chart.update(work, await this.hold(work.tx, account), { parent_account_id: parentId }, 'نقل بالسحب في الشجرة'));
     return this.web.back({ success: `تم نقل حساب ${account.account_name}` });
@@ -226,21 +240,6 @@ export class AccountsController {
       this.chart.log(work, account, 'deleted');
     });
     return this.web.redirect(account.parent_account_id ? `${HOME}?account=${account.parent_account_id}` : HOME, { success: 'تم نقل الحساب إلى سلة المحذوفات، ويمكن استعادته منها' });
-  }
-
-  /** Why an account may not stand under another. */
-  private async parentError(account: Account | null, parentId: bigint | null, type: string): Promise<string | null> {
-    if (!parentId) return null;
-    const accounts = new Map((await (await this.lists.books(null)).allAccounts()).map((row) => [row.id, row]));
-    const parent = accounts.get(parentId);
-    if (!parent) return 'الحساب الرئيسي غير موجود';
-    if (parent.account_type !== type) return 'الحساب الرئيسي لازم يكون من نفس نوع الحساب';
-    const seen = new Set<bigint>();
-    for (let up: Account | undefined = parent; up && !seen.has(up.id); up = up.parent_account_id === null ? undefined : accounts.get(up.parent_account_id)) {
-      if (up.id === account?.id) return 'لا يمكن وضع الحساب تحت نفسه أو تحت حساب متفرع منه';
-      seen.add(up.id);
-    }
-    return null;
   }
 
   private async form(account: Account | null) {
@@ -265,15 +264,9 @@ export class AccountsController {
     const id = (name: string) => (name in body ? { [name]: idOf(body[name]) } : {});
     const yes = (name: string) => (name in body ? { [name]: flagged(body[name]) } : {});
 
-    const errors: Record<string, string[]> = {};
-    const add = (field: string, message: string | null) => { if (message) errors[field] = [message]; };
-    add('parent_account_id', await this.parentError(account, idOf(body.parent_account_id), type));
-    if (account) {
-      if (type !== account.account_type && (await db.chart_of_accounts.count({ where: { parent_account_id: account.id, deleted_at: null } }))) add('account_type', 'لا يمكن تغيير نوع حساب تحته حسابات فرعية');
-      if (account.is_active && !flagged(body.is_active, true) && (await db.journal_entry_lines.count({ where: { account_id: account.id, journal_entries: { status: 'posted' } } }))) {
-        add('is_active', 'لا يمكن تعطيل حساب له حركات في قيود مرحّلة. حفاظاً على الدفاتر يرجى إبقاء الحساب نشطاً أو عدم استخدامه في قيود جديدة فقط.');
-      }
-    }
+    const parentId = idOf(body.parent_account_id);
+    const parentError = account ? null : await this.chart.parentError(null, parentId, type);
+    const errors: Record<string, string[]> = account ? await this.chart.changeErrors(account, { type, parentId, active: flagged(body.is_active, true) }) : parentError ? { parent_account_id: [parentError] } : {};
     if (Object.keys(errors).length) throw new ValidationError(errors);
     return {
       account_code: body.account_code ? text(body.account_code) : null, account_name: text(body.account_name), account_type: type,

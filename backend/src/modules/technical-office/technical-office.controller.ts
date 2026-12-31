@@ -5,6 +5,7 @@ import { RequireAnyPermission } from '../../auth/auth.guard';
 import { context, currentUser, web } from '../../common/context';
 import { NOT_FOUND_MESSAGE, ValidationError } from '../../common/errors';
 import { amount, distinct, eachOf, every, integer, list, atLeast, nullable, oneOf, positive, required, say, sometimes, string, plainForm, formBody } from '../../common/fields';
+import { Cell, Imports, words } from '../../common/imports.service';
 import { float } from '../../common/numbers';
 import { Screen } from '../../web/screen';
 import { Denied, NotFound, Refused } from '../../web/web-errors';
@@ -14,29 +15,32 @@ import { all, any, ClientScope } from '../clients/client-scope';
 import { fileUrl } from '../clients/documents';
 import { JourneyCompletion } from '../clients/journey-completion.service';
 import { JourneyView } from '../clients/journey-view.service';
-import { JourneyService } from '../clients/journey.service';
-import { ClientRecords } from '../clients/records.service';
+import { Journey, JourneyService } from '../clients/journey.service';
+import { ClientRecords, Work } from '../clients/records.service';
 import { COST_TYPES, DEPARTMENTS, STAGE_LABELS, STAGES } from '../clients/stages';
 import { StagesService } from '../clients/stages.service';
 import { asked, day, Lookups, OPEN_ORDERS } from '../inventory/lookups';
+import { StockSheets } from '../inventory/stock-sheets.service';
 import { StockService } from '../inventory/stock.service';
 import { orderedQuantity, SupplyOrders } from '../inventory/supply-orders.service';
 import { SHORT, Studies } from './studies.service';
 
 const { sql, join } = Prisma;
-const [SEE, WRITE] = [['workflow.materials.manage', 'workflow.materials.view'], ['workflow.materials.manage', 'workflow.materials.add']] as const;
+const [SEE, WRITE, TAKE, BRING] = [['workflow.materials.manage', 'workflow.materials.view'], ['workflow.materials.manage', 'workflow.materials.add'], ['workflow.materials.manage', 'workflow.materials.export'], ['workflow.materials.manage', 'workflow.materials.import']] as const;
+const ORDER_STATES: Record<string, string> = { requested: 'مطلوب', ordered: 'تم الطلب من المورد', received: 'تم الاستلام', cancelled: 'ملغي' };
+const COVER: Record<string, string> = { available: 'متوفر', partial: 'متوفر جزئياً', unavailable: 'غير متوفر' };
 /** The only files and events the technical office sees: the type of a file is free text, and a price could be behind any other. */
 const FILES = ['2d', '3d', 'site_visit', 'design', 'drawings'];
 const EVENTS = ['workflow_updated', 'supply_order_created', 'supply_order_received', 'supply_order_cancelled', 'client_created', 'transferred_to_sales'];
 interface Row { id: bigint; name: string; phone: string | null; unit_type: string | null; unit_area: unknown; assigned_at: Date | null; stage: string; person: string | null; materials: bigint; short: bigint }
 
-/** The technical office: what each client's work needs, what is missing, and ordering it. No prices here. Its Excel files stay in Laravel. */
+/** The technical office: what each client's work needs, what is missing, and ordering it. No prices here. */
 @Controller()
 @Screen('signed-in')
 export class TechnicalOfficeController {
   constructor(
     private readonly web: WebService, private readonly studies: Studies, private readonly scope: ClientScope, private readonly journeys: JourneyService, private readonly view: JourneyView, private readonly stages: StagesService,
-    private readonly stock: StockService, private readonly supply: SupplyOrders, private readonly records: ClientRecords, private readonly lookups: Lookups, private readonly completion: JourneyCompletion,
+    private readonly stock: StockService, private readonly supply: SupplyOrders, private readonly records: ClientRecords, private readonly lookups: Lookups, private readonly completion: JourneyCompletion, private readonly sheets: StockSheets, private readonly file: Imports,
   ) {}
 
   private warehouses = () => context().db.warehouses.findMany({ where: { ...this.stock.own(), is_active: true, deleted_at: null }, orderBy: { id: 'asc' }, select: { id: true, name: true } });
@@ -135,6 +139,97 @@ export class TechnicalOfficeController {
         materials: own.map((m) => ({ id: m.id, name: m.name, unit: m.unit, qty: orderedQuantity(m) })),
       };
     });
+  }
+
+  // Excel files, in and out
+
+  private missing = (m: { quantity: Prisma.Decimal; available_qty: Prisma.Decimal }) => Math.max(0, float(m.quantity.minus(m.available_qty)));
+  @Get('technical-office/export') @RequireAnyPermission(...TAKE)
+  async exportRequests(@Res() _res: Response) {
+    const user = currentUser();
+    const rows = await this.rows(all(this.studies.openStage(), user.isAdmin ? sql`true` : this.scope.heldBy(user)), sql`a.assigned_at desc, a.id desc`);
+    return this.sheets.export('study-requests', 'طلبات الدراسة', ['العميل', 'الموبايل', 'الوحدة', 'تاريخ الاستلام', 'الخامات', 'النواقص'], rows.map((row) => [row.name, row.phone, [row.unit_type, row.unit_area].filter(Boolean).join(' · '), row.assigned_at && day(row.assigned_at), row.materials, row.short]));
+  }
+  @Get('technical-office/template') @RequireAnyPermission(...BRING)
+  requestsTemplate(@Res() _res: Response) { return this.sheets.export('study-requests-template', 'طلبات الدراسة', ['العميل', 'الخامة', 'الوحدة', 'الكمية المطلوبة'], [['اسم العميل أو رقمه', 'جبس', 'م2', 100]]); }
+  @Get('technical-office/shortages/export') @RequireAnyPermission(...TAKE)
+  async exportShortages(@Res() _res: Response) {
+    const rows = await context().db.client_materials.findMany({ where: { ...this.stock.own(), ...(await this.studies.own()), ...SHORT }, orderBy: { id: 'desc' }, include: { supply_orders: { select: { number: true, status: true } } } });
+    const client = await this.lookups.named('clients', rows.map((row) => row.client_id));
+    return this.sheets.export('shortages', 'النواقص', ['العميل', 'الخامة', 'الوحدة', 'المطلوب', 'المتاح', 'الناقص', 'أمر التوريد', 'الحالة'], rows.map((m) => [client(m.client_id)?.name, m.name, m.unit, m.quantity, m.available_qty, this.missing(m), m.supply_orders?.number ?? '—', ORDER_STATES[m.supply_orders?.status ?? ''] ?? 'بدون أمر']));
+  }
+  @Get('technical-office/shortages/template') @RequireAnyPermission(...BRING)
+  shortagesTemplate(@Res() _res: Response) { return this.sheets.export('shortages-template', 'نواقص', ['العميل', 'الخامة', 'الوحدة', 'المطلوب'], [['اسم العميل', 'جبس', 'م2', 100]]); }
+  @Get('technical-office/supply-orders/export') @RequireAnyPermission(...TAKE)
+  async exportOrders(@Res() _res: Response) {
+    const rows = await context().db.supply_orders.findMany({ where: { ...this.stock.own(), ...(await this.studies.own()) }, orderBy: { id: 'desc' }, include: { _count: { select: { client_materials: true } } } });
+    const client = await this.lookups.named('clients', rows.map((row) => row.client_id));
+    return this.sheets.export('supply-orders', 'أوامر التوريد', ['رقم الأمر', 'العميل', 'عدد الخامات', 'تاريخ الطلب', 'الحالة'], rows.map((row) => [row.number, client(row.client_id)?.name, row._count.client_materials, day(row.requested_at), ORDER_STATES[row.status] ?? row.status]));
+  }
+  @Get('technical-office/supply-orders/template') @RequireAnyPermission(...BRING)
+  ordersTemplate(@Res() _res: Response) { return this.sheets.export('supply-orders-template', 'أوامر التوريد', ['العميل (اسم أو رقم)', 'الخامة (رقم أو اسم)', 'الوحدة (اختياري)'], [['اسم العميل', 'جبس', 'م2']]); }
+  @Get('technical-office/:client/export') @RequireAnyPermission(...TAKE)
+  async exportReview(@Res() _res: Response, @Param('client') id: string) {
+    const client = await this.studies.client(id);
+    await this.studies.guard(client);
+    const rows = await context().db.client_materials.findMany({ where: { ...this.stock.own(), client_id: client.id }, orderBy: { id: 'asc' } });
+    return this.sheets.export(`study-${client.id}`, 'حصر الخامات', ['#', 'الخامة', 'الوحدة', 'الكمية المطلوبة', 'الكمية المتاحة', 'الناقص', 'حالة التوفر'], rows.map((m, i) => [i + 1, m.name, m.unit, m.quantity, m.available_qty, this.missing(m), COVER[m.availability] ?? m.availability]));
+  }
+  @Get('technical-office/:client/template') @RequireAnyPermission(...BRING)
+  async reviewTemplate(@Res() _res: Response, @Param('client') id: string) {
+    const client = await this.studies.client(id);
+    await this.studies.guard(client);
+    return this.sheets.export(`study-${client.id}-template`, 'حصر الخامات', ['#', 'الخامة', 'الوحدة', 'الكمية المطلوبة'], [[1, 'جبس', 'م2', 100]]);
+  }
+
+  /** A material in each row, through the steps of its form. */
+  private bring(find: (client: Cell) => Promise<Journey>, save: (work: Work, journey: Journey) => Promise<unknown>) {
+    return this.file.rows(4, async ([client, name, unit, quantity]) => {
+      const journey = await find(client ?? null);
+      return this.file.asForm({ name, unit, quantity }, () => this.records.transaction((work) => save(work, journey)));
+    });
+  }
+  @Post('technical-office/import') @RequireAnyPermission(...BRING)
+  async importRequests(@Res() _res: Response) {
+    const clients = await this.studies.openClients(true);
+    return this.bring(async (key) => this.journeys.load(await this.studies.picked(clients, key, 'عميل غير موجود ضمن عملائك في مرحلة الخامات أو لديه خامات بالفعل')), (work, journey) => this.studies.add(work, journey));
+  }
+  @Post('technical-office/shortages/import') @RequireAnyPermission(...BRING)
+  async importShortages(@Res() _res: Response) {
+    const clients = await this.studies.openClients();
+    return this.bring(async (key) => this.journeys.load(await this.studies.picked(clients, key)), (work, journey) => this.studies.addShortage(work, journey));
+  }
+  /** A material in each row, and one order for each client of the file. */
+  @Post('technical-office/supply-orders/import') @RequireAnyPermission(...BRING)
+  async importOrders(@Res() _res: Response) {
+    const clients = await this.studies.openClients();
+    return this.file.run(3, async (lines, errors) => {
+      const orders = new Map<bigint, { client: Awaited<ReturnType<Studies['picked']>>; lines: Map<number, bigint> }>();
+      const count = await this.file.each(lines, errors, async ([key, material, unit], line) => {
+        const client = await this.studies.picked(clients, key ?? null);
+        const own = await context().db.client_materials.findMany({ where: { ...this.stock.own(), client_id: client.id }, orderBy: { id: 'asc' } });
+        const numbered = own.filter((m) => /^\d+$/.test(words(material)) && String(m.id) === words(material));
+        const found = numbered.length ? numbered : own.filter((m) => m.name === words(material) && (unit === null || m.unit === words(unit)));
+        const [m] = found;
+        if (!m || found.length > 1) throw new ValidationError({ material: [m ? 'اسم الخامة مكرر، استخدم رقم الخامة' : 'خامة غير موجودة للعميل'] });
+        if (m.availability === 'available' || m.supply_order_id !== null) throw new ValidationError({ material: ['خامة غير ناقصة أو عليها أمر توريد بالفعل'] });
+        const order = orders.get(client.id) ?? { client, lines: new Map<number, bigint>() };
+        orders.set(client.id, order);
+        order.lines.set(line, m.id);
+      });
+      if (errors.length) return count;
+      for (const { client, lines: own } of orders.values()) {
+        const refused: string[] = [];
+        await this.file.each(new Map([[0, client]]), refused, () => this.records.transaction((work) => this.studies.order(work, client, [...new Set(own.values())])));
+        for (const said of refused) errors.push(...[...own.keys()].map((line) => said.replace('الصف 0', `الصف ${line}`)));
+      }
+      return count;
+    });
+  }
+  @Post('technical-office/:client/import') @RequireAnyPermission(...BRING)
+  async importReview(@Res() _res: Response, @Param('client') id: string) {
+    const journey = await this.studies.guard(await this.studies.client(id));
+    return this.bring(() => Promise.resolve(journey), (work) => this.studies.addRow(work, journey));
   }
 
   @Get('technical-office/:client') @RequireAnyPermission(...SEE)

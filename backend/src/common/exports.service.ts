@@ -75,6 +75,10 @@ export class Exports {
     return format || 'xlsx';
   }
   sheets = async (name: string, sheets: Sheet[]) => this.web.download(`${name}.xlsx`, XLSX, await this.workbook(sheets));
+  /** An empty sheet to fill in, with a page of help. `phones`: the column whose zeros must stay, `sample`: a first row. */
+  template(name: string, pages: [title: string, columns: string[]][], helpTitle: string, [head, ...help]: string[][], { phones = [], sample = [] }: { phones?: number[]; sample?: unknown[][] } = {}) {
+    return this.sheets(name, [...pages.map(([title, columns]): Sheet => ({ title, columns, rows: sample, asText: phones, header: { color: '4472C4', framed: true } })), { title: helpTitle, columns: head!, rows: help, written: true, header: { color: '70AD47' } }]);
+  }
   /** Every page in the company's colour. */
   workbook = async (sheets: Sheet[]) => { const color = await this.color(); return writeSheets(sheets.map((sheet) => ({ ...sheet, header: { color, ...sheet.header } }))); };
   private pdf = (name: string, bytes: Buffer | null) => (bytes ? this.web.download(`${name}.pdf`, 'application/pdf', bytes) : this.web.back({ error: FAILED }));

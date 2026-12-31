@@ -185,6 +185,8 @@ import { Boards } from './modules/dashboard/boards.service';
 import { DashboardController } from './modules/dashboard/dashboard.controller';
 import { Exports } from './common/exports.service';
 import { Imports } from './common/imports.service';
+import { StockSheets } from './modules/inventory/stock-sheets.service';
+import { AccountsImport } from './modules/finance/accounts-import.service';
 import { FinanceSheets } from './modules/finance/finance-sheets.service';
 import { ExportDownloadController, ListExportsController } from './modules/exports/lists.controller';
 import { ReportsController } from './modules/reports/reports.controller';
@@ -206,7 +208,7 @@ import { SiteContent } from './modules/site/site';
   providers: [ProfileTabs, Boards, 
     { provide: ENV, useFactory: loadEnv },
     Contracts, Projects, ProjectCosts, ProjectSettings, ProjectFile, Roadmaps, Tasks, SiteContent, SeoService, WebsiteLeads, KpiValues, CustodiesService, CalendarService, EventForms, QrImages, PublicFiles,
-    Databases, TenantPrisma, Tenancy, RateLimiter, Stores, Exports, Imports, FinanceSheets, UsersService, ActivityService, ShellService, SharedProps, WebService, SignInService, RolesService, BranchesService, NotificationsService, EmployeesService, EmployeeFormReader, PayrollService, HrService, HrLists, AttendanceService, LeavesService, SalaryBooksService, WorkSites,
+    Databases, TenantPrisma, Tenancy, RateLimiter, Stores, Exports, Imports, FinanceSheets, AccountsImport, StockSheets, UsersService, ActivityService, ShellService, SharedProps, WebService, SignInService, RolesService, BranchesService, NotificationsService, EmployeesService, EmployeeFormReader, PayrollService, HrService, HrLists, AttendanceService, LeavesService, SalaryBooksService, WorkSites,
     StagesService, ClientScope, ClientRecords, JourneyService, StageEditor, JourneyView, ClientLists, ClientFile, ClientFormReader, PortalAccounts, InspectionCard, JourneyCompletion, ClientRemoval, Restore, PdfPrinter, PrintParts, ClientForms, DocumentRules, LeadStatusesService,
     ChartService, LedgerService, StockPostings, StockService, SupplyOrders, Studies, Lookups, FinanceScope, FinanceLists, YearClose, PaperPostings, PapersService, BankPapers, ClaimsService, SupplierPapers, VoucherService, ClientFilesService, PettyCashService,
     { provide: APP_GUARD, useClass: AuthGuard },

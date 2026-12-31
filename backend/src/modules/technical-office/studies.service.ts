@@ -1,8 +1,9 @@
 import { Injectable } from '@nestjs/common';
 import { client_materials, clients, Prisma, supply_orders } from '@prisma/client';
-import { context, currentUser } from '../../common/context';
+import { context, currentUser, web } from '../../common/context';
 import { NOT_FOUND_MESSAGE, ValidationError } from '../../common/errors';
 import { amount, every, exists, formBody, integer, nullable, plainForm, positive, required, string } from '../../common/fields';
+import { Cell, words } from '../../common/imports.service';
 import { NotFound, Refused } from '../../web/web-errors';
 import { idOf } from '../clients/checks';
 import { all, ClientScope } from '../clients/client-scope';
@@ -58,15 +59,15 @@ export class Studies {
   }
 
   /** Reads a material from the form. The stock alone says how much of it is available; without a warehouse, all of them count. */
-  private async read(work: Work, journey: Journey, delivered = 0, kept: bigint | null = null) {
+  private async read(work: Work, journey: Journey, delivered = 0) {
     const active = exists('warehouses', { ...this.stock.own(), is_active: true, deleted_at: null });
     const body = await plainForm({ name: required(string(255)), spec: nullable(string(255)), quantity: required(every(amount(-Infinity, Infinity), positive)), unit: required(string(30)), note: nullable(string(1000)), warehouse_id: nullable(integer, active) });
     const [name, unit, quantity] = [String(body.name), String(body.unit), Number(body.quantity)];
-    const warehouse = 'warehouse_id' in body ? idOf(body.warehouse_id) : kept;
+    const warehouse = idOf(body.warehouse_id);
     const measured = await this.supply.measure(work.tx, { name, unit, quantity, warehouse }, delivered);
     if (this.isApproved(journey)) await this.records.log(work, journey.client.id, { action: 'workflow_updated', description: `تعديل بعد اعتماد الدراسة: ${name} — ${String(body.quantity)} ${unit}` });
-    const words: { spec?: string | null; note?: string | null } = Object.fromEntries(['spec', 'note'].filter((key) => key in body).map((key) => [key, body[key]]));
-    return { ...words, name, unit, quantity, ...('warehouse_id' in body && { warehouse_id: warehouse }), ...measured };
+    const said: { spec?: string | null; note?: string | null } = Object.fromEntries(['spec', 'note'].filter((key) => key in body).map((key) => [key, body[key]]));
+    return { ...said, name, unit, quantity, ...('warehouse_id' in body && { warehouse_id: warehouse }), ...measured };
   }
   async add(work: Work, journey: Journey) {
     const columns = await this.read(work, journey);
@@ -74,22 +75,40 @@ export class Studies {
     const row = await work.tx.client_materials.create({ data: { ...columns, tenant_id: journey.client.tenant_id, client_id: journey.client.id, created_at: now, updated_at: now } });
     await this.stock.syncMaterial(work.tx, row);
   }
+  /** The client a row of a sheet names, by number or by name, among those the user may work on. */
+  async picked(clients: { id: bigint; name: string }[], key: Cell, missing = 'عميل غير موجود ضمن عملائك في مرحلة الخامات'): Promise<clients> {
+    const found = clients.filter((client) => [String(client.id), client.name].includes(words(key)));
+    if (found.length !== 1) throw wrong('client', found.length ? 'اسم العميل مكرر، استخدم رقم العميل' : missing);
+    return this.scope.find(String(found[0]!.id));
+  }
   /** Its own reservation goes first, so that it is not taken off what is available to it. */
   async change(work: Work, journey: Journey, old: client_materials) {
     await this.stock.releaseMaterial(work.tx, old);
     const columns = await this.read(work, journey, old.delivered_qty);
     await this.stock.saveMaterial(work.tx, old, { ...columns, ...(columns.availability === 'available' && { supply_order_id: null }) });
   }
-  /** The same product for the same client is brought up to date rather than added twice. */
-  async addShortage(work: Work, journey: Journey) {
+  private async same(work: Work, journey: Journey) {
     const { name, unit } = formBody();
     const text = (value: unknown) => (typeof value === 'string' || typeof value === 'number' ? String(value) : null);
     const [found, measure] = [text(name), text(unit)];
     const old = found === null || measure === null ? null : await work.tx.client_materials.findFirst({ where: { ...this.stock.own(), client_id: journey.client.id, name: found, unit: measure }, orderBy: { id: 'asc' } });
+    // It stays in its warehouse, unless the form names another.
+    const { req } = web();
+    if (old?.warehouse_id) req.body = { warehouse_id: String(old.warehouse_id), ...(req.body as object) };
+    return old;
+  }
+  /** A row of the study's own sheet: a material the client has is changed, any other is added. */
+  async addRow(work: Work, journey: Journey) {
+    const old = await this.same(work, journey);
+    return old ? this.change(work, journey, old) : this.add(work, journey);
+  }
+  /** The same product for the same client is brought up to date rather than added twice. */
+  async addShortage(work: Work, journey: Journey) {
+    const old = await this.same(work, journey);
     if (!old) return this.add(work, journey);
     await this.stock.releaseMaterial(work.tx, old);
     if (old.supply_order_id) throw wrong('name', 'الخامة عليها أمر توريد بالفعل ولا يمكن تعديل كمياتها');
-    await this.stock.saveMaterial(work.tx, old, await this.read(work, journey, old.delivered_qty, old.warehouse_id));
+    await this.stock.saveMaterial(work.tx, old, await this.read(work, journey, old.delivered_qty));
   }
 
   /** One order for what is missing and not ordered yet: the chosen materials, or all of them. */

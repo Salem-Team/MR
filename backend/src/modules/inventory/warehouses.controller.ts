@@ -4,7 +4,7 @@ import type { Response } from 'express';
 import { RequirePermission } from '../../auth/auth.guard';
 import { context, web } from '../../common/context';
 import { ValidationError } from '../../common/errors';
-import { Check, flag, integer, nullable, oneOf, required, say, sometimes, string, text, validForm } from '../../common/fields';
+import { Check, flag, integer, nullable, oneOf, required, Rule, say, sometimes, string, text, validForm } from '../../common/fields';
 import { filtersOf, paginate, perPageOf } from '../../common/paginate';
 import { Screen } from '../../web/screen';
 import { NotFound } from '../../web/web-errors';
@@ -13,15 +13,17 @@ import { idOf } from '../clients/checks';
 import { all } from '../clients/client-scope';
 import { asked, contains, flagged, Lookups, WAREHOUSE_TYPES } from './lookups';
 import { StockService } from './stock.service';
+import { only, StockSheets, YES_NO } from './stock-sheets.service';
 
 const { sql, join } = Prisma;
 const MAIN = 'warehouses.main.view';
+const SHEET = { code: 'الكود', name: 'اسم المخزن', type: 'النوع', location: 'الموقع', capacity: 'السعة', client: 'العميل', description: 'الوصف', is_active: 'نشط' };
 
 @Controller('inventory/warehouses')
 @Screen('signed-in')
 @RequirePermission(MAIN)
 export class WarehousesController {
-  constructor(private readonly web: WebService, private readonly stock: StockService, private readonly lookups: Lookups) {}
+  constructor(private readonly web: WebService, private readonly stock: StockService, private readonly lookups: Lookups, private readonly sheets: StockSheets) {}
 
   @Get()
   index(@Res() _res: Response) {
@@ -59,9 +61,37 @@ export class WarehousesController {
 
   @Post() @RequirePermission(MAIN, 'warehouses.main.create')
   async store(@Res() _res: Response) {
+    await this.add();
+    return this.web.redirect('/inventory/warehouses', { success: 'تم إنشاء المخزن بنجاح' });
+  }
+
+  private async add() {
     const now = this.lookups.now();
     await context().db.warehouses.create({ data: { ...(await this.form()), tenant_id: this.lookups.tenant(), created_at: now, updated_at: now } as Prisma.warehousesUncheckedCreateInput });
-    return this.web.redirect('/inventory/warehouses', { success: 'تم إنشاء المخزن بنجاح' });
+  }
+
+  @Get('export')
+  async export(@Res() _res: Response) {
+    const rows = await context().db.warehouses.findMany({ where: { ...this.stock.own(), deleted_at: null }, orderBy: [{ name: 'asc' }, { id: 'asc' }] });
+    const client = await this.lookups.named('clients', rows.map((row) => row.client_id));
+    return this.sheets.export('warehouses', 'المخازن', Object.values(SHEET), rows.map((row) => [row.code, row.name, WAREHOUSE_TYPES[row.type] ?? row.type, row.location, row.capacity, client(row.client_id)?.name, row.description, YES_NO[Number(row.is_active)]]));
+  }
+  @Get('template') @RequirePermission(MAIN, 'warehouses.main.create')
+  template(@Res() _res: Response) { return this.sheets.export('warehouses-template', 'المخازن', Object.values(SHEET), [['WH-01', 'المخزن الرئيسي', 'رئيسي', '', '', '', '', 'نعم']]); }
+  @Post('import') @RequirePermission(MAIN, 'warehouses.main.create')
+  import(@Res() _res: Response) {
+    return this.sheets.import(SHEET, async ({ client, ...given }) => {
+      const data: Record<string, string> = this.sheets.keys(given, { type: WAREHOUSE_TYPES, is_active: YES_NO });
+      if (client !== undefined) data.client_id = String(await this.sheets.client(client));
+      const { db } = context();
+      const named = (where: Prisma.warehousesWhereInput) => db.warehouses.findMany({ where: { ...this.stock.own(), deleted_at: null, ...where }, orderBy: { id: 'asc' } });
+      let matches = data.code === undefined ? [] : await named({ code: data.code });
+      if (!matches.length && data.name !== undefined) matches = await named({ name: data.name });
+      const row = this.sheets.unique(matches, 'أكثر من مخزن بنفس الاسم، حدد الكود');
+      if (!row) return this.sheets.asForm(data, () => this.add());
+      this.sheets.mayEdit('warehouses.main.edit');
+      return db.warehouses.update({ where: { id: row.id }, data: { ...(await this.sheets.asForm(data, () => this.form(row, true))), updated_at: this.lookups.now() } });
+    });
   }
 
   @Get(':id')
@@ -119,21 +149,22 @@ export class WarehousesController {
     description: row.description, is_active: row.is_active,
   });
 
-  private async form(row: warehouses | null = null): Promise<Prisma.warehousesUncheckedUpdateInput> {
+  /** `some`: a row of a sheet changes only the fields it fills in. */
+  private async form(row: warehouses | null = null, some = false): Promise<Prisma.warehousesUncheckedUpdateInput> {
     const client: Check = async (value) => ((await this.lookups.clientExists(value)) ? null : 'العميل/المشروع غير موجود.');
     // Codes are unique in the whole table, deleted warehouses included.
     const free: Check = async (value) => ((await context().db.warehouses.count({ where: { code: text(value), ...(row && { id: { not: row.id } }) } })) ? 'كود المخزن مستخدم من قبل.' : null);
-    const body = await validForm({
+    const body = await validForm((sent) => (some ? (rules: Record<string, Rule>) => only(rules, sent) : (rules: Record<string, Rule>) => rules)({
       name: required(string(255)), type: sometimes(say('نوع المخزن غير صالح.', oneOf(...Object.keys(WAREHOUSE_TYPES)))), client_id: nullable(integer, client), project_id: nullable(integer),
       capacity: nullable(say('السعة يجب أن تكون رقماً صحيحاً.', integer), (value) => (Number(value) < 0 ? 'السعة لا يمكن أن تكون سالبة.' : null), (value, label) => (Number(value) > 2_147_483_647 ? `يجب ألا تتجاوز قيمة ${label} 2147483647.` : null)),
       code: nullable(string(50), free), location: nullable(string(255)), description: nullable(string()), is_active: sometimes(flag),
-    }, { name: 'اسم المخزن مطلوب.' });
+    }), { name: 'اسم المخزن مطلوب.' });
     const data: Prisma.warehousesUncheckedUpdateInput = Object.fromEntries(['name', 'type', 'code', 'location', 'description'].filter((key) => key in body).map((key) => [key, body[key]]));
     if ('capacity' in body) data.capacity = body.capacity === null ? null : Number(body.capacity);
     const [clientId, projectId] = [idOf(body.client_id), idOf(body.project_id) || null];
     if ('client_id' in body) data.client_id = clientId;
     if ('project_id' in body) data.project_id = projectId;
-    data.is_active = flagged(body.is_active, true);
+    if (!some || 'is_active' in body) data.is_active = flagged(body.is_active, true);
     if (projectId === null) return data;
 
     // The project says who the client is; a new link needs access to the project.

@@ -14,6 +14,7 @@ import { all, any, at, ClientScope } from '../clients/client-scope';
 import { ClientRecords } from '../clients/records.service';
 import { SupplierPapers } from '../finance/supplier-papers.service';
 import { orderedQuantity, SupplyOrders } from './supply-orders.service';
+import { ids, StockSheets } from './stock-sheets.service';
 import { supplierForm } from './supplier-form';
 import { asked, contains, day, Lookups, OPEN_ORDERS } from './lookups';
 import { StockService, SUPPLY_ORDER } from './stock.service';
@@ -21,14 +22,15 @@ import { StockService, SUPPLY_ORDER } from './stock.service';
 const { sql } = Prisma;
 const wrong = (field: string, message: string) => new ValidationError({ [field]: [message] });
 const OPEN = sql`status in ('requested', 'ordered')`;
+const [SHEET, STATES] = [{ name: 'اسم المورد', phone: 'الهاتف', email: 'البريد', contact_person: 'مسؤول التواصل', category: 'الفئة', address: 'العنوان', notes: 'ملاحظات', status: 'الحالة' }, { active: 'نشط', inactive: 'غير نشط' } as Record<string, string>];
 const SUPPLIER_PAPERS = ['supplier_invoices', 'supplier_payments', 'progress_claims', 'expenses', 'cheques', 'bank_instruments', 'journal_entry_lines'] as const;
 
-/** Supply orders, suppliers and what was paid to them. Import and export stay in Laravel. */
+/** Supply orders, suppliers and what was paid to them. */
 @Controller('inventory')
 @Screen('signed-in')
 export class SupplyController {
   constructor(
-    private readonly web: WebService, private readonly stock: StockService, private readonly records: ClientRecords, private readonly papers: SupplierPapers, private readonly lookups: Lookups, private readonly scope: ClientScope, private readonly supply: SupplyOrders,
+    private readonly web: WebService, private readonly stock: StockService, private readonly records: ClientRecords, private readonly papers: SupplierPapers, private readonly lookups: Lookups, private readonly scope: ClientScope, private readonly supply: SupplyOrders, private readonly sheets: StockSheets,
   ) {}
 
 
@@ -135,9 +137,32 @@ export class SupplyController {
 
   @Post('supply/suppliers') @RequirePermission('warehouses.suppliers.create')
   async storeSupplier(@Res() _res: Response) {
+    await this.addSupplier();
+    return this.web.back({ success: 'تم إضافة المورد بنجاح' });
+  }
+  private async addSupplier() {
     const now = this.stock.now();
     await context().db.suppliers.create({ data: { ...(await supplierForm()), tenant_id: currentUser().tenantId, created_at: now, updated_at: now } as Prisma.suppliersUncheckedCreateInput });
-    return this.web.back({ success: 'تم إضافة المورد بنجاح' });
+  }
+
+  @Get('supply/suppliers/export') @RequirePermission('warehouses.suppliers.view')
+  async exportSuppliers(@Res() _res: Response) {
+    const rows = await context().db.$queryRaw<suppliers[]>`select * from suppliers where ${this.lookups.own('suppliers')} and deleted_at is null and ${ids()} order by name, id`;
+    return this.sheets.export('suppliers', 'الموردون', Object.values(SHEET), rows.map((row) => [row.name, row.phone, row.email, row.contact_person, row.category, row.address, row.notes, STATES[row.status] ?? row.status]));
+  }
+  @Get('supply/suppliers/template') @RequirePermission('warehouses.suppliers.create')
+  supplierTemplate(@Res() _res: Response) { return this.sheets.export('suppliers-template', 'الموردون', Object.values(SHEET), [['اسم المورد', '01000000000', '', '', '', '', '', 'نشط']]); }
+  @Post('supply/suppliers/import') @RequirePermission('warehouses.suppliers.create')
+  importSuppliers(@Res() _res: Response) {
+    return this.sheets.import(SHEET, async (given) => {
+      const data = this.sheets.keys(given, { status: STATES });
+      const { db } = context();
+      const matches = data.name === undefined ? [] : await db.suppliers.findMany({ where: { ...this.stock.own(), name: data.name, deleted_at: null }, select: { id: true } });
+      const supplier = this.sheets.unique(matches, 'أكثر من مورد بنفس الاسم');
+      if (!supplier) return this.sheets.asForm({ status: 'active', ...data }, () => this.addSupplier());
+      this.sheets.mayEdit('warehouses.suppliers.edit');
+      return db.suppliers.update({ where: { id: supplier.id }, data: { ...(await this.sheets.asForm(data, () => supplierForm(true))), updated_at: this.stock.now() } });
+    });
   }
 
   @Put('supply/suppliers/:id') @RequirePermission('warehouses.suppliers.edit')

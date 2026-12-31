@@ -64,7 +64,7 @@ export class ChartService {
   /** Codes are unique in the whole database, deleted accounts included. */
   suggest = async (tx: Tx, type: string, parent: Pick<Account, 'account_code'> | null) => freeCode(type, parent?.account_code ?? null, (await tx.chart_of_accounts.findMany({ select: { account_code: true } })).map((row) => row.account_code));
 
-  async create(work: Work, data: Data & { account_code: string; account_name: string; account_type: string }): Promise<Account> {
+  async create(work: Work, data: Data & { account_code: string; account_name: string; account_type: string }, note?: string): Promise<Account> {
     const now = this.scope.now();
     const parent = data.parent_account_id ? await work.tx.chart_of_accounts.findUnique({ where: { id: BigInt(data.parent_account_id) } }) : null;
     const activity = data.activity_type ?? defaultActivity(data.account_type, data.account_name);
@@ -72,7 +72,7 @@ export class ChartService {
       normal_balance: isDebit(data.account_type) ? 'Debit' : 'Credit', statement_impact: defaultImpact(data.account_type), accepts_costs: data.account_type === 'expenses', is_active: true, ...data,
       activity_type: activity, activity_type_other: activity === 'other' ? data.activity_type_other ?? null : null, ...(parent && { level: parent.level + 1 }), created_at: now, updated_at: now,
     } });
-    this.log(work, account, 'created', null, Object.fromEntries(['account_code', 'account_name', 'account_type', 'parent_account_id', 'branch_id', 'opening_balance'].map((key) => [key, kept(key, account[key as keyof Account])])));
+    this.log(work, account, 'created', null, Object.fromEntries(['account_code', 'account_name', 'account_type', 'parent_account_id', 'branch_id', 'opening_balance'].map((key) => [key, kept(key, account[key as keyof Account])])), note);
     return account;
   }
 
@@ -100,6 +100,32 @@ export class ChartService {
     const of = (row: Account) => Object.fromEntries(fields.map((key) => [key, kept(key, row[key as keyof Account])]));
     if (fields.length) this.log(work, saved, 'updated', of(account), of(saved), note);
     return saved;
+  }
+
+  /** Why an account may not stand under another. */
+  async parentError(account: Pick<Account, 'id'> | null, parentId: bigint | null, type: string): Promise<string | null> {
+    if (!parentId) return null;
+    const accounts = new Map((await context().db.chart_of_accounts.findMany({ where: { ...ownOrShared(), deleted_at: null }, select: { id: true, parent_account_id: true, account_type: true } })).map((row) => [row.id, row]));
+    const parent = accounts.get(parentId);
+    if (!parent) return 'الحساب الرئيسي غير موجود';
+    if (parent.account_type !== type) return 'الحساب الرئيسي لازم يكون من نفس نوع الحساب';
+    const seen = new Set<bigint>();
+    for (let up: typeof parent | undefined = parent; up && !seen.has(up.id); up = up.parent_account_id === null ? undefined : accounts.get(up.parent_account_id)) {
+      if (up.id === account?.id) return 'لا يمكن وضع الحساب تحت نفسه أو تحت حساب متفرع منه';
+      seen.add(up.id);
+    }
+    return null;
+  }
+  /** What may not change in an account that stands, by field. */
+  async changeErrors(account: Account, { type = account.account_type, parentId = account.parent_account_id, active = true }: { type?: string; parentId?: bigint | null; active?: boolean }): Promise<Record<string, string[]>> {
+    const { db } = context();
+    const parent = await this.parentError(account, parentId, type);
+    return {
+      ...(parent && { parent_account_id: [parent] }),
+      ...(type !== account.account_type && (await db.chart_of_accounts.count({ where: { parent_account_id: account.id, deleted_at: null } })) > 0 && { account_type: ['لا يمكن تغيير نوع حساب تحته حسابات فرعية'] }),
+      ...(account.is_active && !active && (await db.journal_entry_lines.count({ where: { account_id: account.id, journal_entries: { status: 'posted' } } })) > 0
+        && { is_active: ['لا يمكن تعطيل حساب له حركات في قيود مرحّلة. حفاظاً على الدفاتر يرجى إبقاء الحساب نشطاً أو عدم استخدامه في قيود جديدة فقط.'] }),
+    };
   }
 
   /** The balance of the bank or treasury behind an account follows it. An account shared by several cannot say which of them moved. */

@@ -4,7 +4,7 @@ import type { PrismaClient } from '@prisma/client';
 import { WebService } from '../web/web.service';
 import { context, RequestContext, runInContext, web } from './context';
 import { ValidationError } from './errors';
-import { every, plainForm, required, text } from './fields';
+import { every, plainForm, required, Rule, text } from './fields';
 import { Cell, readSheets } from './sheets';
 import { file, kinds, maxKilobytes, named, Upload } from './uploads';
 
@@ -41,9 +41,10 @@ export function dayIn(cell: Cell | undefined): Cell {
 export class Imports {
   constructor(private readonly web: WebService) {}
 
-  /** The pages of the file sent with the form. */
-  async read(): Promise<Map<string, Cell[][]>> {
-    const { file: sent } = await plainForm({ file: required(every(file, kinds('xlsx', 'xls', 'csv', 'txt'), named('xlsx', 'xls', 'csv'), maxKilobytes(10_240))) });
+  /** The pages of the file sent with the form. `form`: how the screen words what is wrong, `more`: its other fields. */
+  async read(form = plainForm, more: Record<string, Rule> = {}, endings = ['xlsx', 'xls', 'csv']): Promise<Map<string, Cell[][]>> {
+    // Arabic words in a CSV file make it a plain text by its bytes.
+    const { file: sent } = await form({ file: required(every(file, kinds(...endings, ...(endings.includes('csv') ? ['txt'] : [])), named(...endings), maxKilobytes(10_240))), ...more });
     try { return readSheets(await readFile((sent as Upload).path), (sent as Upload).extension.toLowerCase()); } catch { return wrong('الملف غير صالح أو تالف'); }
   }
 
