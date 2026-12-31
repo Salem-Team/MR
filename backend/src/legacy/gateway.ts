@@ -19,6 +19,11 @@ const MIGRATED: [methods: string[], path: RegExp][] = [
 ];
 
 /** Screens, signed in by session cookie. */
+/** Lists as files. These take `format` themselves: anywhere else a request with it is Laravel's. */
+const FILES: [methods: string[], path: RegExp][] = [
+  [['GET'], /^\/(branches|projects|leads|work\/(contracts|tasks|timesheet)|hr\/(shifts|leaves|designations|departments|employees|salaries(\/inventory)?)|finance\/invoices)\/export$/],
+  [['GET', 'POST'], /^\/hr\/attendance\/export$/], [['GET'], /^\/exports\/download\/[^/]+$/],
+];
 const SCREENS: [methods: string[], path: RegExp][] = [
   [['GET', 'POST'], /^\/(login|register|logout|two-factor-challenge)$/],
   // Trying a browser notification stays in Laravel, with the sending itself.
@@ -182,7 +187,7 @@ const listed = (list: typeof MIGRATED, method: string, path: string) => list.som
 const TAKES_FILES: typeof SCREENS = [
   [['POST'], /^\/leads\/\d{1,18}\/(documents|workflow\/fields)$/], [['POST'], /^\/system\/settings\/modules\/[\w-]+$/],
 ];
-export const isScreen = (method: string, path: string) => listed(SCREENS, method, path);
+export const isScreen = (method: string, path: string) => listed(SCREENS, method, path) || listed(FILES, method, path);
 export const isMigrated = (method: string, path: string) => listed(MIGRATED, method, path);
 
 const HOP_BY_HOP = ['connection', 'keep-alive', 'proxy-authenticate', 'proxy-authorization', 'te', 'trailer', 'transfer-encoding', 'upgrade'];
@@ -211,7 +216,7 @@ export function gateway(env: Env, tenancy: Tenancy, web: WebService) {
       }
       // The same address asked for as a file is Laravel's.
       const withFiles = /^multipart\//i.test(req.get('content-type') ?? '');
-      if ((withFiles ? listed(TAKES_FILES, req.method, req.path) : isScreen(req.method, req.path)) && !('format' in req.query)) {
+      if ((withFiles ? listed(TAKES_FILES, req.method, req.path) : isScreen(req.method, req.path)) && (!('format' in req.query) || listed(FILES, req.method, req.path))) {
         const found = await tenancy.resolve(hostOf(req));
         const opened = found && !deniesPath(found.company, req.path) ? await web.open(found, req, res) : null;
         // A partner's calendar is that of the client portal.

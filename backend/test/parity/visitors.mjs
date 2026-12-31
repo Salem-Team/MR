@@ -1,6 +1,7 @@
 // Two browsers, one on Laravel and one on NestJS, that send the same request and compare the answers. Used by web.mjs and hr.mjs.
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
+import { read, utils } from 'xlsx';
 
 export const { LARAVEL_URL, NEST_URL, LIVE_URL, LARAVEL_DB, NEST_DB, WEB_PASSWORD } = process.env;
 for (const name of ['LARAVEL_URL', 'NEST_URL', 'LIVE_URL', 'LARAVEL_DB', 'NEST_DB', 'WEB_PASSWORD']) if (!process.env[name]) throw new Error(`${name} is required`);
@@ -45,8 +46,9 @@ export class Visitor {
       const [, name, value] = /^([^=]+)=([^;]*)/.exec(cookie);
       if (/max-age=0/i.test(cookie)) delete this.cookies[name]; else this.cookies[name] = value;
     }
-    const text = await res.text();
-    const type = res.headers.get('content-type') ?? '';
+    const bytes = Buffer.from(await res.arrayBuffer());
+    const type = res.headers.get('content-type') ?? ''; const sheet = type.includes('spreadsheetml'); const pdf = type.includes('/pdf');
+    const text = sheet || pdf ? '' : bytes.toString('utf8');
     const isPage = type.startsWith('text/html') && text.includes('<div id="app" data-page=');
     const get = (name) => res.headers.get(name)?.replaceAll(this.base, 'BASE') ?? null;
     const location = get('location');
@@ -54,12 +56,15 @@ export class Visitor {
       status: res.status, location: location?.startsWith('/') ? `BASE${location}` : location, reload: get('x-inertia-location'), type: res.status === 204 ? null : type.toLowerCase(), vary: get('vary'), cache: get('cache-control')?.split(', ').sort().join(', '),
       csp: get('content-security-policy')?.replace(/'nonce-[^']*'/g, 'NONCE'), frame: get('x-frame-options'), retry: get('retry-after'),
       cookies: set.map((c) => c.replace(/=[^;]*/, '').replace(/expires=[^;]*;? ?/i, '').replace('=28799', '=28800').toLowerCase()).sort(),
-      body: clean(type.includes('json') && text ? JSON.parse(text) : isPage ? pageOf(text) : res.status >= 300 && res.status < 400 ? null : text, this.base),
+      file: res.headers.get('content-disposition') && decodeURIComponent(/filename\*=utf-8''([^;]*)/i.exec(res.headers.get('content-disposition'))?.[1] ?? /filename="?([^";]*)/.exec(res.headers.get('content-disposition'))?.[1] ?? '').replace(/\d/g, '0'),
+      body: sheet ? sheetsOf(bytes) : pdf ? bytes.subarray(0, 5).toString() : clean(type.includes('json') && text ? JSON.parse(text) : isPage ? pageOf(text) : res.status >= 300 && res.status < 400 ? null : text, this.base),
       shell: isPage ? text.replace(/data-page="[^"]*"/, '').replace(/nonce="[^"]*"|var n = "[^"]*"|data-built-at="[^"]*"|"port":\d+/g, '').replaceAll(this.base.replaceAll('/', '\\/'), 'BASE').replace(/(csrf-token" content=")[^"]*/, '$1').replaceAll(this.base, 'BASE').split('\n') : null,
       nest: !res.headers.get('x-powered-by')?.includes('PHP'),
     };
   }
 }
+/** What an Excel file says, not how it is packed. */
+export const sheetsOf = (bytes) => { const book = read(bytes, { cellStyles: true }); return { rtl: book.Workbook?.Views?.[0]?.RTL ?? null, sheets: Object.fromEntries(book.SheetNames.map((name) => [name, utils.sheet_to_json(book.Sheets[name], { header: 1, raw: true, defval: null })])) }; };
 /** Hides what two separate runs can never share: tokens, addresses, and the clock. */
 function clean(value, base, key = '') {
   if (Array.isArray(value)) {

@@ -28,6 +28,7 @@
     "test:parity:trash": "node --test test/parity/trash.mjs",
     "test:parity:settings": "node --test test/parity/settings.mjs",
     "test:parity:reports": "node --test test/parity/reports.mjs",
+    "test:parity:exports": "node --test test/parity/exports.mjs",
     "test:parity:dashboard": "node --test test/parity/dashboard.mjs",
     "test:parity:office": "node --test test/parity/office.mjs",
     "test:parity:qr": "node --test test/parity/qr.mjs",
@@ -54,7 +55,8 @@
     "qrcode": "^1.5.4",
     "reflect-metadata": "^0.2.2",
     "rxjs": "^7.8.2",
-    "sharp": "^0.35.6"
+    "sharp": "^0.35.6",
+    "xlsx": "https://cdn.sheetjs.com/xlsx-0.20.3/xlsx-0.20.3.tgz"
   },
   "devDependencies": {
     "@types/bcrypt": "^6.0.0",

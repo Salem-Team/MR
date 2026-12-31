@@ -7,7 +7,7 @@ import { context, currentUser, web } from './context';
 import { wallClockNow } from './dates';
 
 /** `literal` keeps the path as it is, without the address of the site. `kind`: Laravel's own class for this message, where it has one. */
-export interface Message { type: 'info' | 'activity' | 'warning' | 'success'; title: string; message: string; path: string | null; label: string | null; priority?: 'normal' | 'high'; icon?: string; literal?: boolean; kind?: string; meta?: Record<string, unknown> }
+export interface Message { type: 'info' | 'activity' | 'warning' | 'success' | 'error'; title: string; message: string; path: string | null; label: string | null; priority?: 'normal' | 'high'; icon?: string; literal?: boolean; kind?: string; meta?: Record<string, unknown> }
 const PANEL_SIZES = [10, 15, 20, 25, 30, 50, 100];
 
 /**

@@ -72,6 +72,14 @@ export class ClientLists {
     return { scoped, filtered, order: raw(`order by clients.${column} ${down ? 'desc' : 'asc'}, clients.id ${down ? 'desc' : 'asc'}`) };
   }
 
+  /** What the list shows, for its file. There, unlike on the screen, the order goes up unless told otherwise. */
+  async exported(limit: number): Promise<bigint[]> {
+    const { query } = web().req; const { filtered } = await this.listed();
+    const [sort, direction] = [query.sort, query.direction].map((value) => (typeof value === 'string' ? value : ''));
+    const column = SORTS.includes(sort!) ? sort! : 'sort_order';
+    return this.scope.ids(filtered, raw(`order by clients.${column} ${direction!.toLowerCase() === 'desc' ? 'desc' : 'asc'}, clients.id limit ${limit}`));
+  }
+
   private async rows(ids: bigint[]) {
     const { db } = this.prisma;
     const found = await context().db.clients.findMany({ where: { id: { in: ids } } });

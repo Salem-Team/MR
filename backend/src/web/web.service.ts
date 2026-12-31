@@ -194,6 +194,13 @@ export class WebService {
     return this.finish(status, 'application/json', JSON.stringify(formatDates(this.env.timezone, plainRows(this.env.timezone, body), web().inertia)), undefined, headers);
   }
 
+  /** A page made to be printed. `?autoprint=1` opens the printer at once. */
+  async printed(body: string): Promise<void> {
+    const shell = await this.shell.current(); const nonce = randomBytes(16).toString('base64');
+    const script = `<script nonce="${nonce}">addEventListener('load', () => { if (new URLSearchParams(location.search).get('autoprint') === '1') print(); });</script>`;
+    const end = body.lastIndexOf('</body>');
+    return this.finish(200, 'text/html; charset=utf-8', body.slice(0, end) + script + body.slice(end), (shell.headers['content-security-policy'] ?? '').replaceAll(shell.nonce, nonce));
+  }
   /** A file for search engines, or a page without the layout. */
   file = (type: string, body: string, status = 200) => this.finish(status, type, body);
   /** A file to open in the browser, or to save under the given name. */
