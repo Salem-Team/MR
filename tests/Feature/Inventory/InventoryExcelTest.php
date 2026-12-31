@@ -104,6 +104,17 @@ class InventoryExcelTest extends TestCase
     }
 
     #[Test]
+    public function items_import_matches_a_differently_spelled_name_and_keeps_quantity(): void
+    {
+        $item = $this->item(['name' => 'أسمنت ابيض']);
+
+        $this->import('/inventory/items', [['', 'اسمنت  أبيض', 'خامات', 'م2', 'W1', 7]])->assertSessionHasNoErrors();
+
+        $this->assertSame(['أسمنت ابيض', 10], [$item->refresh()->name, (int) $item->quantity]);
+        $this->assertSame(1, InventoryItem::count());
+    }
+
+    #[Test]
     public function items_export_round_trips_and_neutralises_formulas(): void
     {
         $item = $this->item(['name' => '=صيغة', 'purchase_price' => 5]);

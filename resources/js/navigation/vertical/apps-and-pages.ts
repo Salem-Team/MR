@@ -279,6 +279,8 @@ export default [
       { title: 'الجرد السنوي', to: '/inventory/counts', icon: { icon: 'tabler-clipboard-check' }, permission: 'warehouses.count.view' },
       { title: 'الأصول والعهد', to: '/assets', icon: { icon: 'tabler-device-desktop' }, permission: 'assets.main.view' },
       { title: 'التقارير', to: '/inventory/reports', icon: { icon: 'tabler-report-analytics' }, permission: 'warehouses.reports.view' },
+      { title: 'مراكز التكلفة', to: '/finance/cost-centers', icon: { icon: 'tabler-target' }, permission: 'finance.cost_centers.view' },
+      { title: 'تقرير مراكز التكلفة', to: '/finance/reports/cost-centers', icon: { icon: 'tabler-chart-pie' }, permission: 'finance.reports.view' },
     ],
   },
 
@@ -293,6 +295,8 @@ export default [
       { title: 'التنفيذ والموارد', to: '/projects/execution', icon: { icon: 'tabler-tools' }, permission: 'work.projects.view' },
       { title: 'التكاليف والمستندات', to: '/projects/costs', icon: { icon: 'tabler-report-money' }, permission: 'work.projects.view' },
       { title: 'التقارير', to: '/projects/reports', icon: { icon: 'tabler-report-analytics' }, permission: 'work.projects.view' },
+      { title: 'مراكز التكلفة', to: '/finance/cost-centers', icon: { icon: 'tabler-target' }, permission: 'finance.cost_centers.view' },
+      { title: 'تقرير مراكز التكلفة', to: '/finance/reports/cost-centers', icon: { icon: 'tabler-chart-pie' }, permission: 'finance.reports.view' },
     ],
   },
 

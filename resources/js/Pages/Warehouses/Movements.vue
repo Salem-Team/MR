@@ -15,6 +15,8 @@ const props = defineProps<{
   warehouses: Array<{ id: number; name: string; code: string }>
   typeLabels: Record<string, string>
   clients: Array<{ id: number; name: string }>
+  projects?: Array<{ id: number; name: string }>
+  costCenters?: Array<{ id: number; code: string; name: string }>
   filters: Record<string, string>
 }>()
 
@@ -29,12 +31,16 @@ async function reverseMovement(id: number) {
 const warehouseId = ref(props.filters?.warehouse_id || '')
 const typeFilter = ref(props.filters?.type || '')
 const clientId = ref(props.filters?.client_id || '')
+const projectId = ref(props.filters?.project_id || '')
+const costCenterId = ref(props.filters?.cost_center_id || '')
 
 function applyFilters(page = 1) {
   router.get('/inventory/warehouses/movements', {
     warehouse_id: warehouseId.value || undefined,
     type: typeFilter.value || undefined,
     client_id: clientId.value || undefined,
+    project_id: projectId.value || undefined,
+    cost_center_id: costCenterId.value || undefined,
     from_date: props.filters?.from_date,
     to_date: props.filters?.to_date,
     page,
@@ -57,12 +63,14 @@ const exportUrl = computed(() => `/inventory/warehouses/movements/export?${new U
 const currentPage = computed(() => props.movements?.current_page ?? 1)
 const lastPage = computed(() => props.movements?.last_page ?? 1)
 
-const hasMovementFilters = computed(() => !!(warehouseId.value || typeFilter.value || clientId.value))
+const hasMovementFilters = computed(() => !!(warehouseId.value || typeFilter.value || clientId.value || projectId.value || costCenterId.value))
 
 function resetMovementFilters() {
   warehouseId.value = ''
   typeFilter.value = ''
   clientId.value = ''
+  projectId.value = ''
+  costCenterId.value = ''
   applyFilters(1)
 }
 
@@ -77,6 +85,8 @@ const filterChips = computed(() => [
   warehouseId.value && { label: `المخزن: ${props.warehouses?.find(w => String(w.id) === warehouseId.value)?.name}`, clear: () => { warehouseId.value = ''; applyFilters(1) } },
   typeFilter.value && { label: `النوع: ${props.typeLabels?.[typeFilter.value] ?? typeFilter.value}`, clear: () => { typeFilter.value = ''; applyFilters(1) } },
   clientId.value && { label: `العميل / المشروع: ${props.clients?.find(c => String(c.id) === clientId.value)?.name}`, clear: () => { clientId.value = ''; applyFilters(1) } },
+  projectId.value && { label: `المشروع: ${props.projects?.find(p => String(p.id) === projectId.value)?.name}`, clear: () => { projectId.value = ''; applyFilters(1) } },
+  costCenterId.value && { label: `مركز التكلفة: ${props.costCenters?.find(c => String(c.id) === costCenterId.value)?.name}`, clear: () => { costCenterId.value = ''; applyFilters(1) } },
 ].filter(Boolean) as Array<{ label: string; clear: () => void; search?: boolean }>)
 </script>
 
@@ -148,6 +158,22 @@ const filterChips = computed(() => [
           placeholder="العميل / المشروع"
           @update:model-value="applyFilters(1)"
         />
+        <AppSelect
+          v-model="projectId"
+          :items="[{ title: 'كل المشاريع', value: '' }, ...(projects || []).map(p => ({ title: p.name, value: String(p.id) }))]"
+          class="filter-inline-14"
+          aria-label="المشروع"
+          placeholder="المشروع"
+          @update:model-value="applyFilters(1)"
+        />
+        <AppSelect
+          v-model="costCenterId"
+          :items="[{ title: 'كل مراكز التكلفة', value: '' }, ...(costCenters || []).map(c => ({ title: `${c.code} - ${c.name}`, value: String(c.id) }))]"
+          class="filter-inline-14"
+          aria-label="مركز التكلفة"
+          placeholder="مركز التكلفة"
+          @update:model-value="applyFilters(1)"
+        />
         <VBtn prepend-icon="tabler-filter" variant="outlined" @click="applyFilters(1)">
           تطبيق
         </VBtn>
@@ -186,7 +212,9 @@ const filterChips = computed(() => [
                 <th>النوع</th>
                 <th>العنصر</th>
                 <th>المخزن</th>
-                <th>العميل / المشروع</th>
+                <th>العميل</th>
+                <th>المشروع</th>
+                <th>مركز التكلفة</th>
                 <th>الكمية</th>
                 <th>السابق</th>
                 <th>الجديد</th>
@@ -206,6 +234,8 @@ const filterChips = computed(() => [
                 <td>{{ m.item?.name ?? '-' }}</td>
                 <td>{{ m.warehouse?.name ?? '-' }}</td>
                 <td>{{ m.client?.name ?? '-' }}</td>
+                <td>{{ m.project ?? '-' }}</td>
+                <td>{{ m.cost_center ?? '-' }}</td>
                 <td>{{ m.quantity }}</td>
                 <td>{{ m.previous_quantity }}</td>
                 <td>{{ m.new_quantity }}</td>

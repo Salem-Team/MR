@@ -224,7 +224,8 @@ class InventoryPostingService extends AutoPostingService
     {
         return $this->bookIssue(self::ISSUE_RETURN, $return->id, $item, $qty, $return->client_id, false, "مرتجع خامة {$item->name}", $return->tenant_id, $projectId ?? $return->project_id,
             // نفس مركز آخر صرف لهذا العميل من الصنف، حتى يُخصم المرتجع من حيث حُمّل
-            StockMovement::notReversed()->where('type', StockMovement::TYPE_OUT)->where('client_id', $return->client_id)
+            // صرف المشاريع مركزه من مشروعه، فلا يُخمَّن منه مشروع لمرتجع بلا مشروع
+            StockMovement::notReversed()->where('type', StockMovement::TYPE_OUT)->where('client_id', $return->client_id)->whereNull('project_id')
                 ->whereIn('item_id', $item->sameProduct()->select('id'))->latest('id')->value('cost_center_id'));
     }
 

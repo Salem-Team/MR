@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Models\Concerns\BelongsToTenant;
+use App\Models\Finance\CostCenter;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -53,6 +54,13 @@ class StockMovement extends Model
 
     protected static function booted(): void
     {
+        // الحركة المربوطة بمشروع تحمل مركز تكلفته؛ هنا ليغطي كل المسارات. التحديث الجماعي (query update) لا يمر من هنا
+        static::saving(function (self $m) {
+            if ($m->project_id && $m->isDirty('project_id')) {
+                $m->cost_center_id = CostCenter::idForProject($m->project_id) ?? $m->cost_center_id;
+            }
+        });
+
         // رقم الحركة يُعيَّن هنا فقط ليغطي كل مسارات الإنشاء. shortcut: MAX+1 بلا قفل صف؛ داخل معاملة قاعدة بيانات تعمل بالتسلسل كفاية، والفهرس الفريد يمنع التكرار، رقّه لعدّاد مخصص عند تزامن عالٍ.
         static::creating(function (self $m) {
             if ($m->number) {
@@ -110,6 +118,11 @@ class StockMovement extends Model
     public function client(): BelongsTo
     {
         return $this->belongsTo(Client::class);
+    }
+
+    public function costCenter(): BelongsTo
+    {
+        return $this->belongsTo(CostCenter::class);
     }
 
     public function project(): BelongsTo

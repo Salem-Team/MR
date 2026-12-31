@@ -229,6 +229,11 @@ async function deleteOrder(o: any) {
     router.delete(`/inventory/supply/orders/${o.id}`, opts)
 }
 
+function issueToProject(r: any) {
+  const params = Object.fromEntries(Object.entries({ type: 'out', item_id: r.item_id, warehouse_id: r.warehouse_id, project_id: r.project_id }).filter(([, v]) => v))
+  router.visit(`/inventory/warehouses/movements/create?${new URLSearchParams(params as Record<string, string>)}`)
+}
+
 function receiveOrder(o: any) {
   router.patch(`/finance/supply-orders/${o.id}/receive`, {}, opts)
 }
@@ -802,6 +807,21 @@ const supplierChips = computed(() => [
             title="لا توجد خامات"
             icon="tabler-packages"
           />
+          <div
+            v-if="current.status === 'received' && current.receipts?.length"
+            class="d-flex flex-wrap gap-2 mb-4"
+          >
+            <VBtn
+              v-for="r in current.receipts"
+              :key="r.id"
+              variant="tonal"
+              color="primary"
+              prepend-icon="tabler-package-export"
+              @click="issueToProject(r)"
+            >
+              صرف للمشروع: {{ r.item }}
+            </VBtn>
+          </div>
           <form
             v-if="hasPermission('warehouses.supply_orders.edit')"
             id="supply-order-form"

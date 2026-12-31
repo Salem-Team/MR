@@ -89,7 +89,7 @@ class MaterialReturnService
             }
             $return->update(['note' => $note, 'project_id' => $projectId]);
             if ($projectId) {
-                StockMovement::where('reference_type', ClientMaterialReturn::class)->where('reference_id', $return->id)->update(['project_id' => $projectId]);
+                StockMovement::where('reference_type', ClientMaterialReturn::class)->where('reference_id', $return->id)->update(['project_id' => $projectId, 'cost_center_id' => \App\Models\Finance\CostCenter::idForProject($projectId)]);
                 // تغيير المشروع وحده ينقل قيد المرتجع إلى مركز تكلفة المشروع الجديد
                 $movement = StockMovement::where('reference_type', ClientMaterialReturn::class)->where('reference_id', $return->id)->latest('id')->first();
                 if (! $moved && $projectId !== $oldProject && $movement?->quantity > 0) {

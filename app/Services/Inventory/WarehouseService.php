@@ -46,11 +46,9 @@ class WarehouseService
         if ($quantity <= 0) {
             throw new \InvalidArgumentException('الكمية يجب أن تكون أكبر من صفر');
         }
-        if ($item->quantity < $quantity && ! \App\Models\ModuleSetting::get('inventory.allow_negative_stock', false)) {
-            throw new \InvalidArgumentException('الكمية المتاحة غير كافية. المتاح: '.$item->quantity);
-        }
 
         return DB::transaction(function () use ($item, $quantity, $warehouseId, $notes, $clientId, $projectId, $costCenterId) {
+            $this->lockStock($item, $quantity);
             $previous = $item->quantity;
             $item->decrement('quantity', $quantity);
             $item->refresh();
@@ -83,6 +81,16 @@ class WarehouseService
         });
     }
 
+    /** يقفل صف الصنف ويفحص رصيده الحالي: الفحص على نسخة قديمة يسمح بالصرف مرتين. */
+    private function lockStock(InventoryItem $item, int $quantity): void
+    {
+        $item->quantity = InventoryItem::withTrashed()->whereKey($item->id)->lockForUpdate()->value('quantity');
+        $item->syncOriginalAttribute('quantity');
+        if ($item->quantity < $quantity && ! \App\Models\ModuleSetting::get('inventory.allow_negative_stock', false)) {
+            throw new \InvalidArgumentException('الكمية المتاحة غير كافية. المتاح: '.$item->quantity);
+        }
+    }
+
     /**
      * Transfer stock between warehouses (or same item between locations).
      */
@@ -96,11 +104,9 @@ class WarehouseService
         }
 
         $item = InventoryItem::where('id', $itemId)->where('warehouse_id', $fromWarehouseId)->firstOrFail();
-        if ($item->quantity < $quantity && ! \App\Models\ModuleSetting::get('inventory.allow_negative_stock', false)) {
-            throw new \InvalidArgumentException('الكمية المتاحة غير كافية. المتاح: '.$item->quantity);
-        }
 
         return DB::transaction(function () use ($item, $fromWarehouseId, $toWarehouseId, $quantity, $notes) {
+            $this->lockStock($item, $quantity);
             $item->decrement('quantity', $quantity);
             $item->refresh();
             $prevQty = $item->quantity + $quantity;
@@ -224,7 +230,7 @@ class WarehouseService
     }
 
     /** صفوف نفس المنتج مع تجاهل الفروق الشكلية؛ الوحدة الفارغة تأخذ الوحدة المسجلة إن كانت واحدة فقط. */
-    private function matchingRows(array $data): \Illuminate\Support\Collection
+    public function matchingRows(array $data): \Illuminate\Support\Collection
     {
         $key = fn (?string $v): string => mb_strtolower(trim(preg_replace(
             ['/[\x{064B}-\x{0652}\x{0640}]/u', '/[أإآ]/u', '/[\s\x{00A0}]+/u'], ['', 'ا', ' '], (string) $v

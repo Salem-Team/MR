@@ -96,6 +96,13 @@ class SheetController extends Controller
             $warehouseName = Arr::pull($d, 'warehouse');
             $warehouse = $warehouseName === null ? null : $this->warehouse($warehouseName);
             $matches = $this->findItems($code, $d['name'] ?? null, $warehouse?->id);
+            // نفس مطابقة createItem: اختلاف الهمزة أو المسافات ليس صنفاً جديداً تُضاف كميته
+            if ($matches->isEmpty() && isset($d['name'], $d['category'])) {
+                $matches = $service->matchingRows($d)->when($warehouse, fn ($rows) => $rows->where('warehouse_id', $warehouse->id))->values()->toBase();
+                if ($matches->isNotEmpty()) {
+                    unset($d['name'], $d['category'], $d['unit']); // تبقى الكتابة المسجلة
+                }
+            }
 
             if ($matches->isNotEmpty()) {
                 $this->mustBeUnique($matches, 'أكثر من صنف بنفس الاسم، حدد الكود أو المخزن');
@@ -266,17 +273,17 @@ class SheetController extends Controller
 
     public function movementsExport(Request $request)
     {
-        $query = StockMovement::query()->with(['item' => fn ($q) => $q->withTrashed(), 'warehouse:id,name', 'client:id,name', 'user:id,name'])
+        $query = StockMovement::query()->with(['item' => fn ($q) => $q->withTrashed(), 'warehouse:id,name', 'client:id,name', 'user:id,name', 'project:id,name', 'costCenter:id,name'])
             ->orderByDesc('movement_date')->orderByDesc('id');
         StockMovementController::applyFilters($query, $request);
         $query->when($request->filled('ids'), fn ($q) => $q->whereKey(array_map('intval', explode(',', (string) $request->query('ids')))));
         $labels = StockMovement::typeLabels();
         $rows = $query->get()->map(fn (StockMovement $m) => [
             $m->number, $m->movement_date?->format('Y-m-d H:i'), $m->item?->name, $m->warehouse?->name, $labels[$m->type] ?? $m->type,
-            (int) $m->quantity, $m->client?->name, $m->user?->name, $m->notes, $m->cost_center,
+            (int) $m->quantity, $m->client?->name, $m->user?->name, $m->notes, $m->costCenter?->name ?? $m->cost_center, $m->project?->name,
         ])->all();
 
-        return $this->download(['الرقم', 'التاريخ', 'الصنف', 'المخزن', 'النوع', 'الكمية', 'العميل', 'المستخدم', 'ملاحظات', 'مركز التكلفة'], $rows, 'stock-movements', 'حركة المخزون');
+        return $this->download(['الرقم', 'التاريخ', 'الصنف', 'المخزن', 'النوع', 'الكمية', 'العميل', 'المستخدم', 'ملاحظات', 'مركز التكلفة', 'المشروع'], $rows, 'stock-movements', 'حركة المخزون');
     }
 
     public function movementsTemplate()
