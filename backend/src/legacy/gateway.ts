@@ -112,6 +112,7 @@ const SCREENS: [methods: string[], path: RegExp][] = [
   [['POST'], /^\/inventory\/supply\/(suppliers|suppliers\/\d{1,18}\/payments|orders\/\d{1,18}\/cancel)$/],
   [['PUT', 'DELETE'], /^\/inventory\/supply\/(suppliers|orders)\/\d{1,18}$/],
   [['DELETE'], /^\/inventory\/supply\/suppliers\/\d{1,18}\/payments\/\d{1,18}$/],
+  [['GET'], /^\/dashboard(\/updates)?$/],
   [['GET'], /^\/reports(\/(hr\/(employee-summary|salary|attendance|leaves)|projects\/(performance|tasks)|inventory\/(summary|asset-utilization)|branches\/performance|custodies\/report|finance\/(financial-summary|trial-balance|balance-sheet|income-statement|cash-flow|accounts-receivable|accounts-payable|expense-report|project-profitability)))?$/],
   // Reports as files stay in Laravel.
   [['GET'], /^\/finance(\/reports(\/(trial-balance|general-ledger|balance-sheet|income-statement|cash-flow|client-statement|accounts-receivable|accounts-payable|expense-report|project-profitability|custom|branches|revenue|cost-centers|analyses))?)?$/],

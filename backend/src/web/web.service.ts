@@ -189,9 +189,9 @@ export class WebService {
     return this.back();
   }
 
-  json(body: unknown, status = 200): Promise<void> {
+  json(body: unknown, status = 200, headers: Record<string, string> = {}): Promise<void> {
     if (status === 204) return this.finish(204, null, '');
-    return this.finish(status, 'application/json', JSON.stringify(formatDates(this.env.timezone, plainRows(this.env.timezone, body), web().inertia)));
+    return this.finish(status, 'application/json', JSON.stringify(formatDates(this.env.timezone, plainRows(this.env.timezone, body), web().inertia)), undefined, headers);
   }
 
   /** A file for search engines, or a page without the layout. */

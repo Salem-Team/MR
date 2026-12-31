@@ -81,6 +81,7 @@ VERIFIED here means: the same requests gave the same answers from Laravel and Ne
 | Bringing back a deleted record, all 30 kinds, with its entries, balances, reservations and counters | TESTED | `npm run test:parity:trash`: 0 unexplained differences in 127 checks, then every row both systems wrote |
 | System settings: the hub, a page for each of the modules with its picture, how files are numbered, the stages of projects, the form of projects | TESTED | `npm run test:parity:settings`: 0 unexplained differences in 206 checks, then every row both systems wrote |
 | التقارير العامة `/reports` (الموظفين، المرتبات، الحضور، الإجازات، المشاريع، المهام، المخزون، الأصول، الفروع، العهد، الملخص المالي، والقوائم المالية) | TESTED | `npm run test:parity:reports` (doors 128، people 66، work 45، money 107، better 7) |
+| لوحة المتابعة `/dashboard` بيومها الحالي وبأي يوم فات (`?date=`)، و`/dashboard/updates` | TESTED | `npm run test:parity:dashboard`: 24 kinds of user, today and earlier days. Clients of the portal still get Laravel's page. |
 
 ## Different from Laravel on purpose
 
@@ -243,6 +244,7 @@ Custodies:
 الملخص المالي: الفواتير المدفوعة وصافي الدخل محسوبين. Laravel بيرجع المدفوع صفر لأن `getPaidAmountAttribute` بيغطي على المجموع، فالصافي ناقص كل الإيراد.
 أعمار الموردين والعملاء: يوم تغيير الساعة (٢٤ أبريل ٢٠٢٦) بيتحسب يوم كامل، وLaravel بينقصه.
 تقرير الإجازات والحضور فيه موظف محذوف: الاسم «غير محدد»، وLaravel بيقع بخطأ ٥٠٠.
+- The first page is counted when it is opened, never read from a snapshot, so a change shows at once. About thirty figures that Laravel sends and no part of the page reads are not sent.
 
 ## Laravel faults kept as they are
 
@@ -294,6 +296,7 @@ Tickets and indicators:
 - Asking for a new second-step secret with `force` leaves the step confirmed, so the new secret counts before anyone tried it.
 `ComprehensiveReportService`: `unique('user_id')->count()` على موظفين ومشاريع وأصناف وعهد.
 `ComprehensiveReportService::getFinancialSummary`: `paid_amount` من الاستعلام المجمّع بيروح للـ accessor بتاع `Invoice`.
+- The first page of an earlier day: Laravel stops putting the clients' stages back at the first logged change of a client the user does not see on that day, so the stages and the late follow-ups are partly today's. NestJS puts all of them back. Compared equal when the log has no such client (`ONLY=stages`).
 
 ## Known limits
 
@@ -457,3 +460,4 @@ ONLY=better npm run test:parity:trash
 
 The settings run on the same data as the client's journey: `npm run test:parity:settings`.
 npm run test:parity:reports
+npm run test:parity:dashboard   # on the data of the reports, with seed-dashboard.sql

@@ -181,6 +181,8 @@ import { NotificationsController } from './modules/support/notifications.control
 import { TicketsController } from './modules/support/tickets.controller';
 import { PublicController } from './modules/site/public.controller';
 import { PublicFormsController, WebsiteLeads } from './modules/site/public-forms.controller';
+import { Boards } from './modules/dashboard/boards.service';
+import { DashboardController } from './modules/dashboard/dashboard.controller';
 import { ReportsController } from './modules/reports/reports.controller';
 import { SeoService } from './modules/site/seo';
 import { SiteServicesController } from './modules/site/site-services.controller';
@@ -194,10 +196,10 @@ import { SiteContent } from './modules/site/site';
     FinanceReportsController, AccountsController, EntriesController, PeriodsController, CostCentersController, BudgetsController, InvoicesController, PaymentsController, ExpensesController, BankAccountsController, TreasuryController, BankInstrumentsController, ChequesController, ClaimsController, LiabilitiesController, SuppliersController, VouchersController,
     ProjectManagementController, ContractDocumentsController, ContractsController, ProjectsController, TasksController, TaskActionsController, RoadmapsController, TimesheetsController,
     ContactInfosController, SiteServicesController, ArticlesController, LandingController, LandingStatsController, LandingAboutController, PublicController, PublicFormsController,
-    NotificationsController, TicketsController, KpisController, CustodiesController, CalendarController, QrController, QrScanController, AssetsController, LogsController, TrashController, SystemSettingsController, ReportsController, TechnicalOfficeController,
+    NotificationsController, TicketsController, KpisController, CustodiesController, CalendarController, QrController, QrScanController, AssetsController, LogsController, TrashController, SystemSettingsController, ReportsController, DashboardController, TechnicalOfficeController,
     AiCfoController, ClientFilesController, ClientFileInvoicesController, CreditNotesController, GovernmentInvoicesController, PettyCashController, PriceQuotesController, ReconciliationsController, WorkflowQueueController,
   ],
-  providers: [ProfileTabs, 
+  providers: [ProfileTabs, Boards, 
     { provide: ENV, useFactory: loadEnv },
     Contracts, Projects, ProjectCosts, ProjectSettings, ProjectFile, Roadmaps, Tasks, SiteContent, SeoService, WebsiteLeads, KpiValues, CustodiesService, CalendarService, EventForms, QrImages, PublicFiles,
     Databases, TenantPrisma, Tenancy, RateLimiter, Stores, UsersService, ActivityService, ShellService, SharedProps, WebService, SignInService, RolesService, BranchesService, NotificationsService, EmployeesService, EmployeeFormReader, PayrollService, HrService, HrLists, AttendanceService, LeavesService, SalaryBooksService, WorkSites,

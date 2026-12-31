@@ -28,6 +28,7 @@
     "test:parity:trash": "node --test test/parity/trash.mjs",
     "test:parity:settings": "node --test test/parity/settings.mjs",
     "test:parity:reports": "node --test test/parity/reports.mjs",
+    "test:parity:dashboard": "node --test test/parity/dashboard.mjs",
     "test:parity:office": "node --test test/parity/office.mjs",
     "test:parity:qr": "node --test test/parity/qr.mjs",
     "test:parity:account": "node --test test/parity/account.mjs",
