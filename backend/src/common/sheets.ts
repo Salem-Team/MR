@@ -2,8 +2,8 @@ import { CFB, read, utils, WorkSheet } from 'xlsx';
 import { Prisma } from '@prisma/client';
 import { systemDateTime } from './dates';
 
-/** One page of an Excel file. `asText`: columns, from 0, that Excel must not take for numbers, such as phones. */
-export interface Sheet { title: string; columns: string[]; rows: unknown[][]; asText?: number[]; header?: { color: string; framed?: boolean } }
+/** One page of an Excel file. Without `columns` it has no coloured first row. `asText`: columns, from 0, that Excel must not take for numbers, such as phones; `written`: every text stays one. */
+export interface Sheet { title: string; columns: string[] | null; rows: unknown[][]; asText?: number[]; written?: boolean; header?: { color: string; framed?: boolean } }
 /** The library's own zip files, which it exports without types. */
 const zip = (CFB as { utils: { cfb_new(options: object): unknown; cfb_add(file: unknown, name: string, body: Buffer, options: object): void } }).utils;
 type Cell = string | number | boolean | null;
@@ -17,7 +17,9 @@ function cellOf(value: unknown, text: boolean): Cell {
   if (value === null || value === undefined || value === '' || value === false || value === 0) return null;
   if (value instanceof Date) return systemDateTime(value);
   if (typeof value === 'bigint' || value instanceof Prisma.Decimal) return cellOf(Number(value), text);
-  if (typeof value === 'number' || typeof value === 'boolean') return value;
+  // 0.1 + 0.2 is written as 0.3.
+  if (typeof value === 'number') return Number(value.toPrecision(14));
+  if (typeof value === 'boolean') return value;
   const words = typeof value === 'string' ? value : JSON.stringify(value);
   return !text && isNumber(words) ? Number(words) : words;
 }
@@ -39,12 +41,12 @@ function styles(sheets: Sheet[]) {
     + `${sheets.map(({ header }, i) => `<xf fontId="1" fillId="${2 + i}" borderId="${header?.framed ? 1 : 0}" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1">${align(header?.framed ? 'center' : 'right', 'center')}</xf>`).join('')}</cellXfs></styleSheet>`;
 }
 
-function page({ columns, rows, asText = [] }: Sheet, headStyle: number) {
-  const lines = [columns, ...rows].map((row, y) => row.map((value, x) => cellOf(value, y > 0 && asText.includes(x))));
+function page({ columns, rows, asText = [], written = false }: Sheet, headStyle: number) {
+  const lines = [...(columns ? [columns] : []), ...rows].map((row, y) => row.map((value, x) => cellOf(value, written || (y > 0 && asText.includes(x)))));
   const width = Math.max(1, ...lines.map((line) => line.length));
   const sizes = Array.from({ length: width }, (_, x) => Math.min(60, Math.max(8, ...lines.map((line) => String(line[x] ?? '').split('\n').reduce((most, part) => Math.max(most, part.length), 0))) + 2));
   const cell = (value: Cell, x: number, y: number) => {
-    const at = `r="${column(x)}${y + 1}" s="${y ? (asText.includes(x) ? 2 : 1) : headStyle}"`;
+    const at = `r="${column(x)}${y + 1}" s="${y || !columns ? (asText.includes(x) ? 2 : 1) : headStyle}"`;
     if (value === null) return `<c ${at}/>`;
     if (typeof value === 'number') return `<c ${at}><v>${value}</v></c>`;
     if (typeof value === 'boolean') return `<c ${at} t="b"><v>${Number(value)}</v></c>`;

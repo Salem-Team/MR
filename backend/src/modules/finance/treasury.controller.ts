@@ -10,6 +10,7 @@ import { round } from '../../common/numbers';
 import { clean } from '../../common/validation';
 import { Screen } from '../../web/screen';
 import { WebService } from '../../web/web.service';
+import { Exports } from '../../common/exports.service';
 import { all } from '../clients/client-scope';
 import { ClientRecords } from '../clients/records.service';
 import { onField } from '../inventory/lookups';
@@ -25,11 +26,11 @@ const { sql } = Prisma;
 const MAIN_CASH = 'النقدية الرئيسية';
 interface Holder { id: bigint; name: string; kind: string; branch: string | null; opening: number }
 
-/** Where the cash is and how it moved, from the entries, and transfers between treasuries and banks. The sheets stay in Laravel. */
+/** Where the cash is and how it moved, from the entries, and transfers between treasuries and banks. */
 @Controller('finance/treasury')
 @Screen('signed-in')
 export class TreasuryController {
-  constructor(private readonly web: WebService, private readonly lists: FinanceLists, private readonly records: ClientRecords, private readonly papers: PapersService, private readonly ledger: LedgerService) {}
+  constructor(private readonly web: WebService, private readonly exports: Exports, private readonly lists: FinanceLists, private readonly records: ClientRecords, private readonly papers: PapersService, private readonly ledger: LedgerService) {}
   private get scope() { return this.lists.scope; }
 
   private async filters(): Promise<{ from: Day; to: Day; account: number | null }> {
@@ -94,6 +95,14 @@ export class TreasuryController {
       moneyAccounts: await this.lists.moneyChoices(),
       projects: await this.lists.projectNames(), costCenters: await this.lists.costCenters(), filters: { from, to, account },
     });
+  }
+
+  @Get('export') @RequirePermission('finance.treasury.view')
+  async export(@Res() _res: Response) {
+    const { from, to, account } = await this.filters(); const period = { من: from, إلى: to };
+    const holders = await this.holders(await this.scope.current());
+    if (web().req.query.report === 'movements') return this.exports.table('حركة الخزائن والبنوك', 'cash_movements', ['التاريخ', 'الحساب', 'رقم القيد', 'البيان', 'وارد', 'منصرف'], (await this.movements(holders, from, to, account)).map((row) => [row.date, row.account, row.entry_number, row.description, row.in, row.out]), period);
+    return this.exports.table('أرصدة الخزائن والبنوك', 'cash_balances', ['الحساب', 'النوع', 'الفرع', 'رصيد أول المدة', 'وارد', 'منصرف', 'رصيد آخر المدة'], (await this.balances(holders, from, to)).map((row) => [row.name, row.kind_label, row.branch, row.opening, row.in, row.out, row.closing]), period);
   }
 
   @Post('transfers') @RequirePermission('finance.treasury.create')

@@ -22,6 +22,8 @@ const MIGRATED: [methods: string[], path: RegExp][] = [
 /** Lists as files. These take `format` themselves: anywhere else a request with it is Laravel's. */
 const FILES: [methods: string[], path: RegExp][] = [
   [['GET'], /^\/(branches|projects|leads|work\/(contracts|tasks|timesheet)|hr\/(shifts|leaves|designations|departments|employees|salaries(\/inventory)?)|finance\/invoices)\/export$/],
+  [['GET'], /^\/finance\/((treasury|cheques|liabilities|suppliers(\/\d{1,18})?|facilities|guarantees|letters-of-credit|(client|subcontractor)-claims|budgets|chart-of-accounts|ai-cfo|reports\/(branches|analyses))\/export|progress-claims\/\d{1,18}\/print|chart-of-accounts\/log|reports\/export(-download)?\/[\w-]+)$/],
+  [['POST'], /^\/finance\/reports\/export-queue\/[\w-]+$/],
   [['GET', 'POST'], /^\/hr\/attendance\/export$/], [['GET'], /^\/exports\/download\/[^/]+$/],
 ];
 const SCREENS: [methods: string[], path: RegExp][] = [

@@ -11,6 +11,7 @@ import { filtersOf, paginate, perPageOf } from '../../common/paginate';
 import { Screen } from '../../web/screen';
 import { NotFound } from '../../web/web-errors';
 import { WebService } from '../../web/web.service';
+import { Exports } from '../../common/exports.service';
 import { all } from '../clients/client-scope';
 import { ClientRecords, Work } from '../clients/records.service';
 import { asked, askedNumber, onField } from '../inventory/lookups';
@@ -31,11 +32,11 @@ const numbered = (value: unknown) => (/^\d{1,18}$/.test(text(value)) ? BigInt(te
 const between = (min: number, max: number): Check => (value, label) => (float(value) >= min && float(value) <= max ? null : `يجب أن تكون قيمة ${label} بين ${min} و ${max}.`);
 const percent = required(every(amount(-Infinity, Infinity), between(0, 100)));
 
-/** Progress claims billed to clients and claimed by subcontractors. Printing one and the lists as sheets stay in Laravel. */
+/** Progress claims billed to clients and claimed by subcontractors. */
 @Controller('finance')
 @Screen('signed-in')
 export class ClaimsController {
-  constructor(private readonly web: WebService, private readonly lists: FinanceLists, private readonly records: ClientRecords, private readonly claims: ClaimsService) {}
+  constructor(private readonly web: WebService, private readonly exports: Exports, private readonly lists: FinanceLists, private readonly records: ClientRecords, private readonly claims: ClaimsService) {}
   private get scope() { return this.lists.scope; }
   private whole = (claim: progress_claims) => ({ ...claim, ...Object.fromEntries(MONEY.map((key) => [key, Number(claim[key])])), claim_date: dayText(claim.claim_date), due_date: claim.due_date && dayText(claim.due_date) });
   private subcontractors = () => context().db.$queryRaw<Option[]>`select t.id, t.name from suppliers t where ${this.scope.rows('suppliers', 't')} and t.kind = 'subcontractor' order by t.name, t.id`;
@@ -62,16 +63,45 @@ export class ClaimsController {
     });
   }
 
+  /** The claims of a direction, and those among them that were asked for. */
+  private async narrowed(direction: string) {
+    await askedFilters({ status: nullable(oneOf(...Object.keys(STATUSES))), project_id: nullable(integer), party_id: nullable(integer) });
+    const own = all(this.scope.rows('progress_claims', 't'), sql`t.direction = ${direction}`);
+    const party = Prisma.raw(direction === 'client' ? 'client_id' : 'supplier_id');
+    const [status, projectId, partyId] = [asked('status'), numbered(asked('project_id')), numbered(asked('party_id'))];
+    return { own, chosen: all(own, status ? sql`t.status = ${status}` : sql`true`, projectId ? sql`t.project_id = ${projectId}` : sql`true`, partyId ? sql`t.${party} = ${partyId}` : sql`true`) };
+  }
+  @Get(['client-claims/export', 'subcontractor-claims/export']) @RequirePermission(`${DONE}.view`)
+  async export(@Res() _res: Response) {
+    const direction = directionHere(); const { chosen } = await this.narrowed(direction);
+    const claims = await context().db.$queryRaw<progress_claims[]>`select t.* from progress_claims t where ${chosen} order by t.claim_date desc, t.id desc`;
+    return this.exports.table(TITLES[direction]!, `progress_claims_${direction}`, ['الرقم', 'الطرف', 'المشروع', 'التاريخ', 'الاستحقاق', 'الحالة', 'إجمالي الأعمال', 'المحتجز', 'الصافي', 'المسدد', 'المتبقي'],
+      (await this.rows(claims, direction)).map((row) => [row.number, row.party, row.project, row.claim_date, row.due_date, row.status_label, row.gross, row.retention_left, row.net, row.paid, row.remaining]));
+  }
+  /** One claim on paper: its lines, then what is added to them and taken off. */
+  @Get('progress-claims/:id/print') @RequirePermission(`${DONE}.view`)
+  async print(@Res() _res: Response, @Param('id') id: string) {
+    const claim = await this.scope.find<progress_claims>('progress_claims', id); const [row] = await this.rows([claim], claim.direction);
+    const money = (value: unknown) => float(value).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    const lines = itemsOf(claim).map((item) => {
+      const done = round(item.previous_quantity + item.quantity, 4); const whole = float(item.contract_quantity);
+      return [item.description, item.unit, item.contract_quantity, item.previous_quantity, item.quantity, done, whole > 0 ? `${round((done / whole) * 100, 1)}%` : '', money(item.unit_price), money(item.amount)];
+    });
+    const sums: [string, number][] = [
+      ['إجمالي الأعمال', Number(claim.gross)], ['ضريبة القيمة المضافة', Number(claim.tax_amount)], ['محتجز ضمان الأعمال', -Number(claim.retention_amount)], ['خصم وإضافة', -Number(claim.withholding_amount)], ['استرداد دفعة مقدمة', -Number(claim.advance_deduction)], ['خصومات أخرى', -Number(claim.other_deductions)], ['الصافي المستحق', Number(claim.net)],
+    ];
+    return this.exports.table(`مستخلص رقم ${claim.number}`, claim.number, ['البند', 'الوحدة', 'كمية العقد', 'السابق', 'الحالي', 'الإجمالي', 'الإنجاز', 'السعر', 'القيمة'],
+      [...lines, ...sums.filter(([, value]) => value).map(([label, value]) => [label, '', '', '', '', '', '', '', money(value)])], { [claim.direction === 'client' ? 'العميل' : 'المقاول']: row!.party, المشروع: row!.project, التاريخ: row!.claim_date, الحالة: row!.status_label }, { as: 'pdf' });
+  }
+
   @Get(['client-claims', 'subcontractor-claims']) @RequirePermission(`${DONE}.view`)
   async index(@Res() _res: Response) {
     const direction = directionHere();
     const { req } = web();
     const { db } = context();
-    await askedFilters({ status: nullable(oneOf(...Object.keys(STATUSES))), project_id: nullable(integer), party_id: nullable(integer) });
-    const own = all(this.scope.rows('progress_claims', 't'), sql`t.direction = ${direction}`);
-    const party = Prisma.raw(direction === 'client' ? 'client_id' : 'supplier_id');
-    const [status, projectId, partyId, perPage] = [asked('status'), numbered(asked('project_id')), numbered(asked('party_id')), perPageOf(req)];
-    const { rows, total: count } = await this.lists.page<progress_claims>('progress_claims', all(own, status ? sql`t.status = ${status}` : sql`true`, projectId ? sql`t.project_id = ${projectId}` : sql`true`, partyId ? sql`t.${party} = ${partyId}` : sql`true`), sql`t.claim_date desc, t.id desc`, perPage);
+    const { own, chosen } = await this.narrowed(direction);
+    const perPage = perPageOf(req);
+    const { rows, total: count } = await this.lists.page<progress_claims>('progress_claims', chosen, sql`t.claim_date desc, t.id desc`, perPage);
     const every = await db.$queryRaw<progress_claims[]>`select t.* from progress_claims t where ${own} and t.status in ('submitted', 'approved')`;
     const [submitted, approved] = ['submitted', 'approved'].map((state) => every.filter((claim) => claim.status === state)) as [progress_claims[], progress_claims[]];
     const total = (claims: progress_claims[], key: 'net' | 'retention_amount' | 'retention_released') => round(sum(claims.map((claim) => claim[key])));

@@ -1,14 +1,17 @@
-import { Controller, Get, Res } from '@nestjs/common';
+import { Controller, Get, Param, Post, Res } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import type { Response } from 'express';
 import { RequirePermission } from '../../auth/auth.guard';
 import { context, currentUser, web } from '../../common/context';
 import { dayText } from '../../common/dates';
+import { NOT_FOUND_MESSAGE } from '../../common/errors';
+import { Exports } from '../../common/exports.service';
+import { required } from '../../common/fields';
 import { round, sum } from '../../common/numbers';
 import { filtersOf, pageOf, paginate } from '../../common/paginate';
 import { Screen } from '../../web/screen';
 import { ShellService } from '../../web/shell';
-import { Refused } from '../../web/web-errors';
+import { NotFound, Refused } from '../../web/web-errors';
 import { WebService } from '../../web/web.service';
 import { asked, askedNumber } from '../inventory/lookups';
 import { Books, paymentMethods, Period, spanOf } from './books';
@@ -17,6 +20,7 @@ import { inList } from './finance-scope';
 import { askedDay, askedRange, FinanceLists } from './lists';
 import { groupBy } from './money-reports';
 import { isNamed, Overview } from './overview';
+import { Kind, money as inPounds, REPORTS as FILES, ReportType, STYLE } from './report-files';
 
 const { sql } = Prisma;
 const [DASHBOARD, REPORTS] = ['finance.dashboard.view', 'finance.reports.view'];
@@ -28,11 +32,14 @@ const byName = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
 /** A word of the address as it was sent: null when blank, the fallback when it is missing. */
 const sent = (name: string, fallback: unknown = '') => (name in web().req.query ? asked(name) || null : fallback);
 
-/** The finance module's first page and its reports. Files to download stay in Laravel. */
+const NO_DATA = 'لا توجد بيانات للتصدير ضمن النطاق أو المرشحات الحالية. غيّر الفترة أو المعايير ثم أعد المحاولة.';
+const STARTED = 'تم بدء تصدير التقرير. ستصلك إشعار عند جاهزية الملف للتحميل.';
+
+/** The finance module's first page and its reports, on screen and as files. */
 @Controller('finance')
 @Screen('signed-in')
 export class FinanceReportsController {
-  constructor(private readonly web: WebService, private readonly lists: FinanceLists, private readonly shell: ShellService) {}
+  constructor(private readonly web: WebService, private readonly lists: FinanceLists, private readonly shell: ShellService, private readonly exports: Exports) {}
 
   /** Two days in the address, else a period, else the current period, else this month. */
   private async choice(books: Books, periodFirst = false): Promise<Choice> {
@@ -145,12 +152,85 @@ export class FinanceReportsController {
     return this.web.page('Finance/Reports/CustomReport', { data: await read(), report_type: type, periods: await this.lists.periods(), filters: { report_type: type, ...this.chosen({ period, range }) } });
   }
 
-  @Get('reports/branches') @RequirePermission(DASHBOARD, REPORTS)
-  async branches(@Res() _res: Response) {
+  private async byBranch() {
     // The branches are always compared with each other, except for a user kept to one.
     const books = await this.lists.books(this.lists.scope.locked());
     const [start, end] = [askedDay('start_date') ?? yearStart(books.today), askedDay('end_date') ?? books.today];
-    return this.web.page('Finance/Reports/Branches', { ...(await books.branchPerformance({ start, end })), filters: { start_date: start, end_date: end } });
+    return { ...(await books.branchPerformance({ start, end })), filters: { start_date: start, end_date: end } };
+  }
+  @Get('reports/branches') @RequirePermission(DASHBOARD, REPORTS)
+  async branches(@Res() _res: Response) { return this.web.page('Finance/Reports/Branches', await this.byBranch()); }
+  @Get('reports/branches/export') @RequirePermission(DASHBOARD, REPORTS)
+  async branchesFile(@Res() _res: Response) {
+    const { rows, total, filters } = await this.byBranch();
+    const cells = (name: string, row: Record<string, unknown>) => [name, ...['revenue', 'expenses', 'net', 'cash', 'receivable', 'payable'].map((key) => row[key])];
+    return this.exports.table('أداء الفروع والمركز المجمع', 'branches', ['الفرع', 'الإيرادات', 'المصروفات', 'صافي الربح', 'النقدية والبنوك', 'مستحق على العملاء', 'مستحق للموردين'], [...rows.map((row) => cells(row.name, row)), cells('المجمع', total)], { من: filters.start_date, إلى: filters.end_date });
+  }
+
+  // The reports as files
+
+  /** What a file is made from: the days or the period asked for, else the current one, on the branch on screen. */
+  private async asked(type: string) {
+    if (!Object.hasOwn(FILES, type)) throw new NotFound(NOT_FOUND_MESSAGE);
+    const kind = type as ReportType;
+    // As on its screen.
+    if (kind === 'client-statement' && currentUser().isMoneyBlind) throw new Refused('', true);
+    const [client, account] = [askedNumber('client_id'), askedNumber('account_id')];
+    if (kind === 'client-statement' && !client) return { error: 'يجب تحديد العميل لاستخراج كشف الحساب.' };
+    if (kind === 'general-ledger' && !account) return { error: 'يجب اختيار حساباً لتصدير دفتر الأستاذ العام.' };
+    // A client's account is read in every branch.
+    const books = await this.lists.books(kind === 'client-statement' ? null : undefined);
+    const money = this.lists.money(books);
+    const month = { start: monthStart(books.today), end: monthEnd(books.today) };
+    let range = askedRange();
+    const period = range ? null : (askedNumber('period_id') ? await books.findPeriod(askedNumber('period_id')!) : null) ?? (await books.currentPeriod());
+    if (kind === 'client-statement' || !period) range ??= month;
+    const date = askedDay('date');
+    const make = {
+      'trial-balance': () => books.trialBalance(period, range), 'general-ledger': () => books.generalLedger(account!, period, range, askedNumber('analysis_id'), { cost_center_id: null, supplier_id: null, client_id: null }), 'balance-sheet': () => books.balanceSheet(period, date ?? range?.end ?? null),
+      'income-statement': () => books.incomeStatement(period, range, false), 'cash-flow': () => books.cashFlow(period, range), 'client-statement': () => money.clientStatement(client!, range!), 'expense-report': () => money.expenseReport(period, range, askedNumber('project_id'), askedNumber('department_id')),
+      'project-profitability': () => money.profitability(period, range, asked('project_id') ? askedNumber('project_id') ?? 0n : null), 'accounts-receivable': () => money.receivable(date ?? books.today), 'accounts-payable': () => money.payable(date ?? books.today),
+    }[kind];
+    const data = await make();
+    const { title, file = 'report', empty, sheet, page } = FILES[kind] as Kind<unknown>;
+    if (!data || empty(data)) return { error: NO_DATA };
+    const days = range ?? (period && spanOf(period));
+    // Only a report that has a sheet of its own is an Excel file.
+    const format = asked('format') === 'xlsx' && sheet ? 'xlsx' : 'pdf';
+    const branch = books.branch === null ? null : (await context().db.branches.findUnique({ where: { id: books.branch }, select: { name: true } }))?.name;
+    return {
+      title, format, range, client, base: [file, kind === 'general-ledger' ? account : kind === 'client-statement' ? client : null, days?.start, days?.end].filter(Boolean).join('_'),
+      bytes: async () => (format === 'xlsx' ? this.exports.workbook([sheet!(data)]) : this.exports.print(branch ? `${title} - ${branch}` : title, page(data), STYLE)),
+    };
+  }
+
+  @Get('reports/export-download/:type') @RequirePermission(DASHBOARD, REPORTS)
+  async download(@Res() _res: Response, @Param('type') type: string) {
+    const report = await this.asked(type);
+    if (report.error !== undefined) return this.web.back({ error: report.error });
+    const bytes = await report.bytes();
+    return bytes ? this.exports.send(report.base, report.format, bytes) : this.web.back({ error: 'تعذر إنشاء الملف. جرّب «تصدير في الخلفية» أو قلّل نطاق التاريخ.' });
+  }
+  private start = ({ title, base, format, bytes }: { title: string; base: string; format: string; bytes: () => Promise<Buffer | null> }) => this.exports.later(title, async () => ({ base, format, bytes: await bytes() }));
+
+  @Get('reports/export/:type') @RequirePermission(DASHBOARD, REPORTS)
+  async export(@Res() _res: Response, @Param('type') type: string) {
+    const report = await this.asked(type);
+    if (report.error !== undefined) return this.web.back({ error: report.error });
+    this.start(report);
+    if (type !== 'client-statement') return this.web.back({ success: STARTED });
+    return this.web.redirect(`/finance/reports/client-statement?client_id=${report.client}&start_date=${report.range!.start}&end_date=${report.range!.end}`, { success: STARTED });
+  }
+
+  /** The same without leaving the page: the screen reads the message from its next visit. */
+  @Post('reports/export-queue/:type') @RequirePermission(DASHBOARD, REPORTS)
+  async queue(@Res() _res: Response, @Param('type') type: string) {
+    const report = await this.asked(type);
+    const { error } = report;
+    web().session.flash(error === undefined ? 'success' : 'error', error ?? STARTED);
+    if (error !== undefined) return this.web.json({ success: false, message: error }, type === 'client-statement' && error !== NO_DATA ? 400 : 422);
+    this.start(report);
+    return this.web.json({ success: true, message: STARTED });
   }
 
   // Who owes
@@ -250,7 +330,17 @@ export class FinanceReportsController {
   }
 
   @Get('reports/analyses') @RequirePermission(DASHBOARD, REPORTS)
-  async analyses(@Res() _res: Response) {
+  async analyses(@Res() _res: Response) { return this.web.page('Finance/Reports/Analyses', await this.byAnalysis()); }
+  @Get('reports/analyses/export') @RequirePermission(DASHBOARD, REPORTS)
+  async analysesFile(@Res() _res: Response) {
+    const pdf = (await this.exports.format(required)) === 'pdf';
+    const { groups, totals, filters } = await this.byAnalysis();
+    if (!groups.length) return this.web.back({ error: NO_DATA });
+    const amounts = (row: { debit: number; credit: number; net: number }) => [row.debit, row.credit, row.net].map((amount) => (pdf ? inPounds(amount) : amount));
+    const rows = groups.flatMap((group) => [...group.rows.map((row) => [group.name, row.special ?? 'بدون تحليل خاص', row.account, ...amounts(row)]), [`إجمالي ${group.name}`, '', '', ...amounts(group)]]);
+    return this.exports.table('تقرير التحليل', `analyses_${filters.start_date}_${filters.end_date}`, ['التحليل العام', 'التحليل الخاص', 'الحساب', 'مدين', 'دائن', 'الصافي'], [...rows, ['الإجمالي', '', '', ...amounts(totals)]], { من: filters.start_date, إلى: filters.end_date, 'التحليل العام': filters.general ?? 'الكل' }, { heading: 'تقرير التحليل العام والخاص' });
+  }
+  private async byAnalysis() {
     const { db } = context();
     const { scope } = this.lists;
     const books = await this.lists.books();
@@ -269,9 +359,9 @@ export class FinanceReportsController {
       // The ledger of a general analysis takes in those under it: a line whose total would differ there has no link.
       return { id: row.id, account_id: row.account_id, account: row.account ?? '—', general: (row.parent ?? row.name).trim(), special: row.parent === null ? null : row.name, linkable: !parents.has(row.id), debit, credit, net: round(debit - credit) };
     }).filter((row) => !general || row.general === general);
-    return this.web.page('Finance/Reports/Analyses', {
+    return {
       groups: [...groupBy(rows, (row) => row.general)].map(([name, group]) => ({ name, rows: group.sort((a, b) => byName(a.special ?? '', b.special ?? '') || byName(a.account, b.account)), ...total(group) })).sort((a, b) => byName(a.name, b.name)),
       totals: total(rows), generals: [...new Set(analyses.filter((row) => row.parent_id === null).map((row) => row.name.trim()))].sort(byName), filters: { start_date: range.start, end_date: range.end, general },
-    });
+    };
   }
 }

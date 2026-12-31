@@ -11,6 +11,7 @@ import { filtersOf, paginate, perPageOf } from '../../common/paginate';
 import { Screen } from '../../web/screen';
 import { NotFound } from '../../web/web-errors';
 import { WebService } from '../../web/web.service';
+import { Exports } from '../../common/exports.service';
 import { all } from '../clients/client-scope';
 import { ClientRecords } from '../clients/records.service';
 import { asked, askedNumber, onField } from '../inventory/lookups';
@@ -25,11 +26,11 @@ const KINDS: Record<string, string> = { supplier: 'مورد', subcontractor: 'م
 const INVOICES = 'finance.supplier_invoices';
 const PAYMENTS = 'finance.supplier_payments';
 
-/** Suppliers and subcontractors with what they are owed, their invoices and what they were paid. Sheets stay in Laravel. */
+/** Suppliers and subcontractors with what they are owed, their invoices and what they were paid. */
 @Controller('finance')
 @Screen('signed-in')
 export class SuppliersController {
-  constructor(private readonly web: WebService, private readonly lists: FinanceLists, private readonly records: ClientRecords, private readonly papers: SupplierPapers) {}
+  constructor(private readonly web: WebService, private readonly exports: Exports, private readonly lists: FinanceLists, private readonly records: ClientRecords, private readonly papers: SupplierPapers) {}
   private get scope() { return this.lists.scope; }
   private reports = async () => this.lists.money(await this.lists.books(null));
   private asked = () => { const id = askedNumber('supplier_id'); return id && Number(id); };
@@ -51,6 +52,18 @@ export class SuppliersController {
   }
   @Get('suppliers') @RequirePermission('finance.suppliers.view')
   async index(@Res() _res: Response) { return this.web.page('Finance/Suppliers/Index', { rows: await this.balances(), kinds: KINDS, filters: filtersOf(web().req, ['kind']) }); }
+
+  @Get('suppliers/export') @RequirePermission('finance.suppliers.view')
+  async export(@Res() _res: Response) {
+    return this.exports.table('أرصدة الموردين والمقاولين', 'supplier_balances', ['الاسم', 'النوع', 'إجمالي المستحقات', 'المسدد', 'الرصيد', 'المتأخر عن موعده', 'محتجز ضمان أعمال'],
+      (await this.balances()).map((row) => [row.name, row.kind_label, row.billed, row.paid, row.balance, row.overdue, row.retention]));
+  }
+  @Get('suppliers/:id/export') @RequirePermission('finance.suppliers.view')
+  async exportStatement(@Res() _res: Response, @Param('id') id: string) {
+    const supplier = await this.scope.find<suppliers>('suppliers', id); const { from, to, opening, rows, debit, credit, closing } = await this.statement(supplier.id);
+    return this.exports.table(`كشف حساب ${supplier.name}`, `supplier_statement_${supplier.id}`, ['التاريخ', 'رقم القيد', 'البيان', 'مدين', 'دائن', 'الرصيد'],
+      [['', '', 'رصيد أول المدة', '', '', opening], ...rows.map((row) => [row.date, row.entry_number, row.description, row.debit, row.credit, row.balance]), ['', '', 'الإجمالي', debit, credit, closing]], { من: from, إلى: to });
+  }
 
   @Post('suppliers') @RequirePermission('finance.suppliers.create')
   async store(@Res() _res: Response) {

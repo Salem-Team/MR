@@ -5,6 +5,7 @@ import { RequirePermission } from '../../auth/auth.guard';
 import { context, currentUser, web } from '../../common/context';
 import { dayText } from '../../common/dates';
 import { NOT_FOUND_MESSAGE, ValidationError } from '../../common/errors';
+import { Exports } from '../../common/exports.service';
 import { amount, between, Check, every, formBody, integer, nullable, oneOf, plainForm, required, string, text } from '../../common/fields';
 import { round } from '../../common/numbers';
 import { Screen } from '../../web/screen';
@@ -31,12 +32,12 @@ const PAGES: Record<string, [permission: string, path: string]> = {
 const span = (min: number, max: number): Check => (value, label) => (/^\d+$/.test(text(value)) && !between(min, max)(value, label) ? null : `يجب أن تكون قيمة ${label} بين ${min} و ${max}.`);
 interface Named { project: { name: string; budget: Prisma.JsonValue } | null; account: Pick<Account, 'account_code' | 'account_name'> | null }
 
-/** Budgets against what was really spent. Sheets in and out stay in Laravel. */
+/** Budgets against what was really spent. Reading a sheet in stays in Laravel. */
 @Controller('finance/budgets')
 @Screen('signed-in')
 @RequirePermission(DASHBOARD, VIEW)
 export class BudgetsController {
-  constructor(private readonly web: WebService, private readonly lists: FinanceLists, private readonly records: ClientRecords) {}
+  constructor(private readonly web: WebService, private readonly lists: FinanceLists, private readonly records: ClientRecords, private readonly exports: Exports) {}
   private get scope() { return this.lists.scope; }
 
   /** A project's budget is of its project's branch. One without a branch is not shown to a user kept to one. */
@@ -73,19 +74,32 @@ export class BudgetsController {
     };
   }
 
-  @Get()
-  async index(@Res() _res: Response) {
+  /** What the address asks for, and the budgets it finds. */
+  private async found() {
     this.open();
     const branch = await this.scope.current();
     const [year, period, type] = [asked('year'), asked('period'), asked('type')];
-    const filters: Record<string, unknown> = { ...('period' in web().req.query && { period: ['yearly', '1', '2', '3', '4'].includes(period) ? period : null }), ...('type' in web().req.query && { type: type in BUDGET_TYPES ? type : null }), year: /^2(0\d\d|100)$/.test(year) ? Number(year) : Number(this.lists.today().slice(0, 4)) };
+    const filters: { year: number; period?: string | null; type?: string | null } = { ...('period' in web().req.query && { period: ['yearly', '1', '2', '3', '4'].includes(period) ? period : null }), ...('type' in web().req.query && { type: type in BUDGET_TYPES ? type : null }), year: /^2(0\d\d|100)$/.test(year) ? Number(year) : Number(this.lists.today().slice(0, 4)) };
     const plans = await context().db.$queryRaw<budgets[]>`select t.* from budgets t where ${all(
       this.scope.rows('budgets', 't'), this.ofBranch(branch), sql`t.year = ${filters.year}`, filters.type ? sql`t.type = ${type}` : sql`true`, !filters.period ? sql`true` : period === 'yearly' ? sql`t.quarter is null` : sql`t.quarter = ${Number(period)}`,
     )} order by t.type, t.quarter nulls last, t.id`;
     const money = this.lists.money(await this.lists.books(branch));
     const rows = [];
     for (const plan of plans) rows.push(await this.row(plan, money, branch));
-    return this.web.page('Finance/Budgets/Index', { rows, filters, types: BUDGET_TYPES, can: { ...this.lists.can('budgets'), approve: currentUser().can('finance.budgets.approve') } });
+    return { rows, filters };
+  }
+  @Get()
+  async index(@Res() _res: Response) {
+    return this.web.page('Finance/Budgets/Index', { ...(await this.found()), types: BUDGET_TYPES, can: { ...this.lists.can('budgets'), approve: currentUser().can('finance.budgets.approve') } });
+  }
+
+  @Get('export')
+  async export(@Res() _res: Response) {
+    await this.exports.format();
+    const { rows, filters: { year } } = await this.found();
+    return this.exports.table('الموازنات', `budgets_${year}`, ['النوع', 'البند', 'الفترة', 'الحالة', 'الموازنة', 'الفعلي', 'الانحراف', 'النسبة %', 'سبب الانحراف'], rows.map((row) => [
+      row.type_label, row.target, row.quarter ? `الربع ${row.quarter}` : 'سنوية', row.status_label, row.amount, row.actual, row.variance, row.percent, row.variance_reason,
+    ]), { السنة: year }, { heading: `الموازنة مقابل الفعلي ${year}` });
   }
 
   @Get('create') @RequirePermission(DASHBOARD, VIEW, 'finance.budgets.create')

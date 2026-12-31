@@ -10,6 +10,7 @@ import { round, sum } from '../../common/numbers';
 import { filtersOf } from '../../common/paginate';
 import { Screen } from '../../web/screen';
 import { WebService } from '../../web/web.service';
+import { Exports } from '../../common/exports.service';
 import { all } from '../clients/client-scope';
 import { ClientRecords } from '../clients/records.service';
 import { asked, contains, flagged, onField } from '../inventory/lookups';
@@ -25,11 +26,11 @@ const TYPES: Record<string, string> = { rent: 'إيجار', tax: 'ضرائب', i
 const STATUSES: Record<string, string> = { open: 'قائم', overdue: 'متأخر', upcoming: 'لم يحل موعده', paid: 'مسدد' };
 const DONE = 'finance.liabilities';
 
-/** What the company has to pay other than to suppliers: rent, tax, loans. The list as a sheet stays in Laravel. */
+/** What the company has to pay other than to suppliers: rent, tax, loans. */
 @Controller('finance/liabilities')
 @Screen('signed-in')
 export class LiabilitiesController {
-  constructor(private readonly web: WebService, private readonly lists: FinanceLists, private readonly records: ClientRecords, private readonly suppliers: SupplierPapers, private readonly ledger: LedgerService) {}
+  constructor(private readonly web: WebService, private readonly exports: Exports, private readonly lists: FinanceLists, private readonly records: ClientRecords, private readonly suppliers: SupplierPapers, private readonly ledger: LedgerService) {}
   private get scope() { return this.lists.scope; }
   private takes = sql`t.account_type in ('liabilities', 'expenses', 'assets')`;
 
@@ -72,6 +73,12 @@ export class LiabilitiesController {
       accounts: (await this.lists.accounts(sql`${this.lists.taking} and ${this.takes}`)).map(({ analysis_type: _a, ...account }) => account), projects: await this.lists.projectNames(),
       costCenters: await context().db.$queryRaw<object[]>`select t.id, t.code, t.name from cost_centers t where ${this.scope.rows('cost_centers', 't')} and t.is_active and t.project_id is null order by t.code, t.id`, moneyAccounts: await this.lists.moneyChoices(), methods: SUPPLIER_METHODS,
     });
+  }
+
+  @Get('export') @RequirePermission(`${DONE}.view`)
+  async export(@Res() _res: Response) {
+    return this.exports.table('الالتزامات المالية', 'liabilities', ['النوع', 'الجهة', 'البيان', 'المشروع / المركز', 'تاريخ الالتزام', 'الاستحقاق', 'المبلغ', 'المسدد', 'المتبقي', 'الحالة'],
+      (await this.rows()).map((row) => [row.type_label, row.party, row.description, row.project ?? row.cost_center, row.issue_date, row.due_date, row.amount, row.paid, row.remaining, row.status_label]));
   }
 
   private async form(): Promise<Partial<Record<keyof liabilities, unknown>>> {

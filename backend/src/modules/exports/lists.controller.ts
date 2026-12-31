@@ -94,7 +94,7 @@ export class ListExportsController {
     });
   }
 
-  @Get('hr/departments/export') @RequirePermission('hr.departments.export')
+  @Get('hr/departments/export') @RequirePermission('hr.departments.view', 'hr.departments.export')
   departments(@Res() _res: Response) {
     return this.exports.list('تقرير الأقسام', async () => {
       const rows = await read<Record<'name' | 'code' | 'description' | 'color' | 'icon', string | null> & { id: bigint; is_active: boolean; people: number; created_at: Date | null }>(sql`
@@ -126,7 +126,7 @@ export class ListExportsController {
     });
   }
 
-  @Get('hr/shifts/export') @RequirePermission('hr.shifts.export')
+  @Get('hr/shifts/export') @RequirePermission('hr.shifts.view', 'hr.shifts.export')
   shifts(@Res() _res: Response) {
     return this.exports.list('تقرير الورديات', async () => {
       const rows = await read<Record<'name' | 'name_ar' | 'shift_type' | 'color' | 'description', string | null> & Record<'start_time' | 'end_time' | 'break_start_time' | 'break_end_time' | 'created_at', Date | null> & { id: bigint; duration_minutes: number | null; break_duration_minutes: number | null; working_days: unknown; is_active: boolean; people: number }>(sql`
@@ -267,7 +267,7 @@ export class ListExportsController {
     });
   }
 
-  @Get('hr/attendance/export') @RequirePermission('hr.attendance.export')
+  @Get('hr/attendance/export') @RequirePermission('hr.attendance.view', 'hr.attendance.export')
   attendance(@Res() _res: Response) {
     return this.exports.list('تقرير الحضور', async () => {
       const user = currentUser(); const everyone = user.can('hr.attendance.view_all');
@@ -287,7 +287,7 @@ export class ListExportsController {
     });
   }
   /** The same file for a form that sends its filters. */
-  @Post('hr/attendance/export') @RequirePermission('hr.attendance.export')
+  @Post('hr/attendance/export') @RequirePermission('hr.attendance.view', 'hr.attendance.export')
   attendanceForm(@Res() res: Response) { const { req } = web(); Object.defineProperty(req, 'query', { value: { ...req.query, ...(req.body as object) } }); return this.attendance(res); }
 
   private salaryRows = async (where: Sql[], order: Sql) => read<Record<'person' | 'code' | 'branch' | 'department' | 'status' | 'processor' | 'notes', string | null> & Record<'base_salary' | 'bonuses' | 'overtime' | 'deductions' | 'net_salary', Money> & { id: bigint; year: number; month: number; breakdown: unknown; payment_date: Date | null; created_at: Date | null }>(sql`

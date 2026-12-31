@@ -5,8 +5,9 @@ import { RequirePermission } from '../../auth/auth.guard';
 import { context, currentUser, web } from '../../common/context';
 import { dayText } from '../../common/dates';
 import { NOT_FOUND_MESSAGE, ValidationError } from '../../common/errors';
+import { Exports } from '../../common/exports.service';
 import { amount, Check, filled, flag, formBody, integer, nullable, oneOf, required, sometimes, string, text, validForm } from '../../common/fields';
-import { float } from '../../common/numbers';
+import { float, sum } from '../../common/numbers';
 import { filtersOf, paginate } from '../../common/paginate';
 import { Screen } from '../../web/screen';
 import { NotFound } from '../../web/web-errors';
@@ -16,15 +17,19 @@ import { idOf } from '../clients/checks';
 import { all } from '../clients/client-scope';
 import { ClientRecords, Tx } from '../clients/records.service';
 import { asked, askedNumber, flagged } from '../inventory/lookups';
-import { LOG_ACTIONS, shownLogs, typeLabel } from './account-log';
+import { LABELS, LOG_ACTIONS, shownLogs, typeLabel } from './account-log';
+import { ANALYSIS_COLUMNS, COLUMNS } from './account-sheets';
 import { ACCOUNT, ACCOUNT_TYPES, ChartService, defaultImpact } from './chart.service';
 import { inList } from './finance-scope';
 import { LedgerService } from './ledger.service';
 import { askedDay, FinanceLists } from './lists';
+import { groupBy } from './money-reports';
+import { money } from './report-files';
 
 const { sql } = Prisma;
 const [DASHBOARD, VIEW, EDIT] = ['finance.dashboard.view', 'finance.chart_of_accounts.view', 'finance.chart_of_accounts.edit'];
 const HOME = '/finance/chart-of-accounts';
+const MOST_LOGGED = 10_000;
 type Account = chart_of_accounts;
 const squish = (value: string) => value.trim().replace(/\s+/gu, ' ');
 const refuse = (field: string, message: string): never => { throw new ValidationError({ [field]: [message] }); };
@@ -33,7 +38,7 @@ const refuse = (field: string, message: string): never => { throw new Validation
 @Controller('finance/chart-of-accounts')
 @Screen('signed-in')
 export class AccountsController {
-  constructor(private readonly web: WebService, private readonly lists: FinanceLists, private readonly records: ClientRecords, private readonly chart: ChartService, private readonly ledger: LedgerService) {}
+  constructor(private readonly web: WebService, private readonly lists: FinanceLists, private readonly records: ClientRecords, private readonly chart: ChartService, private readonly ledger: LedgerService, private readonly exports: Exports) {}
   private get scope() { return this.lists.scope; }
   private find = (id: string) => this.scope.find<Account>('chart_of_accounts', id);
 
@@ -82,14 +87,61 @@ export class AccountsController {
     const { db } = context();
     const { req } = web();
     const [account, action, from, to] = [askedNumber('account'), asked('action'), askedDay('start_date'), askedDay('end_date')];
-    const { rows, total } = await this.lists.page<audit_logs>('audit_logs', all(
+    const where = all(
       this.logged(action in LOG_ACTIONS ? action : undefined),
       account ? sql`t.model_id = ${account}` : sql`true`, from ? sql`t.created_at::date >= ${from}::date` : sql`true`, to ? sql`t.created_at::date <= ${to}::date` : sql`true`,
-    ), sql`t.id desc`, 50);
+    );
+    if (asked('format')) {
+      await this.exports.format(nullable, 'xlsx');
+      const logs = await db.$queryRaw<audit_logs[]>`select t.* from audit_logs t where ${where} order by t.id desc limit ${MOST_LOGGED + 1}`;
+      if (logs.length > MOST_LOGGED) return this.web.back({ error: `السجل أكبر من ${MOST_LOGGED} عملية، حدد فترة أقصر` });
+      return this.exports.table('سجل دليل الحسابات', `chart_of_accounts_log_${this.lists.today()}`, ['الوقت', 'المستخدم', 'العملية', 'الحساب', 'البيان', 'الحقل', 'قبل', 'بعد'], (await shownLogs(this.scope, logs)).flatMap((log) => (log.changes.length ? log.changes : [{ label: '', old: '', new: '' }]).map((change) => [log.at, log.user, log.action_label, log.account, log.note, change.label, change.old, change.new])));
+    }
+    const { rows, total } = await this.lists.page<audit_logs>('audit_logs', where, sql`t.id desc`, 50);
     return this.web.page('Finance/ChartOfAccounts/Log', {
       logs: paginate(req, await shownLogs(this.scope, rows), total, 50), filters: filtersOf(req, ['account', 'action', 'start_date', 'end_date']), actions: LOG_ACTIONS,
       accounts: await db.$queryRaw<object[]>`select t.id, t.account_code, t.account_name from chart_of_accounts t where ${this.scope.rows('chart_of_accounts', 't', true)} order by t.account_code, t.id`,
     });
+  }
+
+  /** The chart in the order of its tree, in the columns it is read back from, or as a paper. */
+  @Get('export') @RequirePermission(DASHBOARD, VIEW)
+  async export(@Res() _res: Response) {
+    const format = await this.exports.format(required);
+    const { db } = context();
+    const books = await this.lists.books();
+    const chart = [...(await books.allAccounts())].sort((a, b) => (a.account_code < b.account_code ? -1 : 1));
+    const byId = new Map(chart.map((row) => [row.id, row]));
+    // An account whose parent is gone, or is of another type, stands on its own, as on the screen.
+    const under = groupBy(chart, (row) => (row.parent_account_id !== null && byId.get(row.parent_account_id)?.account_type === row.account_type ? row.parent_account_id : null));
+    const tree: { row: (typeof chart)[number]; depth: number }[] = [];
+    const walk = (id: bigint | null, depth: number) => { for (const row of under.get(id) ?? []) { tree.push({ row, depth }); walk(row.id, depth + 1); } };
+    walk(null, 0);
+    tree.sort((a, b) => ACCOUNT_TYPES.indexOf(a.row.account_type) - ACCOUNT_TYPES.indexOf(b.row.account_type));
+    // Its own balance on its own side, without those under it, so that none is added twice.
+    const balances = await books.accountBalances();
+    const sides = ({ id, account_type: type }: (typeof chart)[number]) => { const net = (['assets', 'expenses'].includes(type) ? 1 : -1) * (balances.get(id)?.balance ?? 0); return [Math.max(net, 0), Math.max(-net, 0)] as const; };
+    const [name, today] = [`chart_of_accounts_${books.today}`, books.today];
+    if (format === 'pdf') {
+      const total = (side: 0 | 1) => money(sum(tree.map(({ row }) => sides(row)[side])));
+      return this.exports.table('دليل الحسابات', name, ['رقم الحساب', 'اسم الحساب', 'النوع', 'مدين', 'دائن'], [
+        ...tree.map(({ row, depth }) => [row.account_code, '— '.repeat(depth) + row.account_name, typeLabel(row.account_type), ...sides(row).map((amount) => (amount ? money(amount) : ''))]), ['الإجمالي', '', '', total(0), total(1)],
+      ], { التاريخ: today }, { landscape: false });
+    }
+    const branches = new Map((await db.$queryRaw<{ id: bigint; name: string }[]>`select t.id, t.name from branches t where ${this.scope.rows('branches', 't')}`).map((row) => [row.id, row.name]));
+    const cell = (row: (typeof chart)[number], field: keyof typeof COLUMNS) => {
+      if (field === 'parent_code') return byId.get(row.parent_account_id ?? 0n)?.account_code;
+      if (field === 'branch') return branches.get(row.branch_id ?? 0n);
+      const value = row[field];
+      return LABELS[field] ? LABELS[field][typeof value === 'boolean' ? Number(value) : String(value)] : field === 'opening_balance' ? Number(value) : value;
+    };
+    const analyses = await db.$queryRaw<{ code: string; general: string; special: string | null }[]>`
+      select a.account_code as code, coalesce(p.name, t.name) as general, case when p.id is not null then t.name end as special from account_analyses t join chart_of_accounts a on a.id = t.account_id and ${this.scope.rows('chart_of_accounts', 'a')}
+      left join account_analyses p on p.id = t.parent_id and ${this.scope.rows('account_analyses', 'p')} where ${this.scope.rows('account_analyses', 't')} order by a.account_code, coalesce(p.name, t.name) collate "C", coalesce(case when p.id is not null then t.name end, '') collate "C"`;
+    return this.exports.sheets(name, [
+      { title: 'دليل الحسابات', written: true, columns: [...Object.values(COLUMNS), 'مدين (للعرض)', 'دائن (للعرض)'], rows: tree.map(({ row }) => [...(Object.keys(COLUMNS) as (keyof typeof COLUMNS)[]).map((field) => cell(row, field)), ...sides(row)]) },
+      { title: 'التحليلات', written: true, columns: Object.values(ANALYSIS_COLUMNS), rows: analyses.map((row) => [row.code, row.general, row.special]) },
+    ]);
   }
 
   @Get('create') @RequirePermission(DASHBOARD, VIEW, 'finance.chart_of_accounts.create')

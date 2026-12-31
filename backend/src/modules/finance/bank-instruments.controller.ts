@@ -9,6 +9,7 @@ import { filtersOf } from '../../common/paginate';
 import { labelOf } from '../../common/validation';
 import { Screen } from '../../web/screen';
 import { WebService } from '../../web/web.service';
+import { Exports } from '../../common/exports.service';
 import { idOf } from '../clients/checks';
 import { ClientRecords, Work } from '../clients/records.service';
 import { asked, flagged, onField } from '../inventory/lookups';
@@ -25,11 +26,11 @@ const KIND_OF: Record<string, string> = { facilities: 'facility', guarantees: 'g
 const pathOf = (kind: string) => `/finance/${Object.entries(KIND_OF).find(([, one]) => one === kind)![0]}`;
 const rateOf = every(amount(-Infinity, 99_999), positive);
 
-/** Facilities, letters of guarantee and letters of credit, with what moved on them. The lists as sheets stay in Laravel. */
+/** Facilities, letters of guarantee and letters of credit, with what moved on them. */
 @Controller('finance')
 @Screen('signed-in')
 export class BankInstrumentsController {
-  constructor(private readonly web: WebService, private readonly lists: FinanceLists, private readonly records: ClientRecords, private readonly papers: PapersService, private readonly bank: BankPapers, private readonly ledger: LedgerService) {}
+  constructor(private readonly web: WebService, private readonly exports: Exports, private readonly lists: FinanceLists, private readonly records: ClientRecords, private readonly papers: PapersService, private readonly bank: BankPapers, private readonly ledger: LedgerService) {}
   private get scope() { return this.lists.scope; }
 
   private shown(row: bank_instruments, movements: bank_instrument_movements[]) {
@@ -43,27 +44,46 @@ export class BankInstrumentsController {
   private movements = (ids: bigint[]) => context().db.$queryRaw<bank_instrument_movements[]>`select t.* from bank_instrument_movements t where ${this.scope.rows('bank_instrument_movements', 't')} and ${inList(sql`t.bank_instrument_id`, ids)} order by t.due_date, t.id`;
   private choices = async () => ({ banks: await this.lists.bankChoices(), suppliers: await this.lists.names('suppliers'), projects: await this.lists.projectNames() });
 
-  @Get(['facilities', 'guarantees', 'letters-of-credit']) @RequirePermission(`${DONE}.view`)
-  async index(@Res() _res: Response) {
-    const kind = KIND_OF[web().req.path.split('/')[2]!]!;
+  /** Every paper of a kind, those among them that were asked for, and all that moved on them. */
+  private async papersOf(kind: string) {
     const config = KINDS[kind]!;
     await askedFilters({ type: nullable(oneOf(...Object.keys(config.types))), status: nullable(oneOf(...Object.keys(config.statuses))), validity: nullable(oneOf('valid', 'expired')) });
     const today = this.lists.today();
-    const { db } = context();
-    const every = await db.$queryRaw<bank_instruments[]>`select t.* from bank_instruments t where ${this.scope.rows('bank_instruments', 't')} and t.kind = ${kind} order by t.end_date, t.id`;
+    const every = await context().db.$queryRaw<bank_instruments[]>`select t.* from bank_instruments t where ${this.scope.rows('bank_instruments', 't')} and t.kind = ${kind} order by t.end_date, t.id`;
     const [type, status, validity] = [asked('type'), asked('status'), asked('validity')];
     const movements = await this.movements(every.map((row) => row.id));
     const of = Map.groupBy(movements, (row) => row.bank_instrument_id);
+    const rows = every.filter((row) => (!type || row.type === type) && (!status || row.status === status) && (!validity || (dayText(row.end_date) < today) === (validity === 'expired'))).map((row) => this.shown(row, of.get(row.id) ?? []));
+    return { every, rows, movements };
+  }
+
+  @Get(['facilities', 'guarantees', 'letters-of-credit']) @RequirePermission(`${DONE}.view`)
+  async index(@Res() _res: Response) {
+    const kind = KIND_OF[web().req.path.split('/')[2]!]!;
+    const [config, today] = [KINDS[kind]!, this.lists.today()];
+    const { every, rows, movements } = await this.papersOf(kind);
     const papers = new Map(every.map((row) => [row.id, row]));
     return this.web.page('Finance/BankInstruments/Index', {
       kind, path: pathOf(kind), config, filters: filtersOf(web().req, ['type', 'status', 'validity']), ...(await this.choices()),
-      rows: every.filter((row) => (!type || row.type === type) && (!status || row.status === status) && (!validity || (dayText(row.end_date) < today) === (validity === 'expired'))).map((row) => this.shown(row, of.get(row.id) ?? [])),
+      rows,
       // Every instalment and fee planned and not paid yet, the late ones first.
       installments: movements.filter((row) => row.posted_on === null).map((row) => {
         const paper = papers.get(row.bank_instrument_id)!;
         return { id: row.id, instrument_id: paper.id, number: paper.number, bank_name: paper.bank_name, type_label: config.movements[row.type], amount: Number(row.amount), currency: paper.currency, due_date: dayText(row.due_date), late: dayText(row.due_date) < today };
       }),
     });
+  }
+
+  @Get(['facilities/export', 'guarantees/export', 'letters-of-credit/export']) @RequirePermission(`${DONE}.view`)
+  async export(@Res() _res: Response) {
+    const kind = KIND_OF[web().req.path.split('/')[2]!]!; const [facility, letter] = [kind === 'facility', kind === 'lc'];
+    const { rows } = await this.papersOf(kind);
+    const [supplier, project] = [await this.lists.named<Option>('suppliers', 'id, name', rows.map((row) => row.supplier_id), true), await this.lists.named<Option>('projects', 'id, name', rows.map((row) => row.project_id), true)];
+    const columns = ['الرقم', 'النوع', 'البنك', ...(facility ? [] : ['المستفيد']), 'القيمة', 'العملة', ...(kind === 'guarantee' ? ['المُسيَّل'] : ['المستخدم', 'المتاح']), ...(facility ? [] : ['الغطاء المحجوز']), 'العمولات والمصروفات', 'البداية', 'الانتهاء', 'الحالة', ...(letter ? ['المورد', 'المشروع', 'تاريخ الاستحقاق'] : [])];
+    return this.exports.table(KINDS[kind]!.title, kind, columns, rows.map((row) => [
+      row.number, row.type_label, row.bank_name, ...(facility ? [] : [row.beneficiary]), row.amount, row.currency, ...(kind === 'guarantee' ? [row.used] : [row.used, row.available]), ...(facility ? [] : [row.cover]), row.fees, row.start_date, row.end_date, row.status_label,
+      ...(letter ? [supplier(row.supplier_id)?.name, project(row.project_id)?.name, row.due_date] : []),
+    ]));
   }
 
   private linked = async (): Promise<Check> => { const ids = (await this.ledger.linked(context().db, currentUser().tenantId, 'bank')).map((bank) => String(bank.id)); return (value, label) => (ids.includes(text(value)) ? null : `قيمة ${label} غير مدعومة.`); };

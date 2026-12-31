@@ -8,7 +8,7 @@ const { sql } = Prisma;
 export const LOG_ACTIONS: Record<string, string> = { created: 'إضافة', updated: 'تعديل', deleted: 'حذف', restored: 'استعادة', analysis: 'التحليلات' };
 const TYPES: Record<string, string> = { assets: 'الأصول', liabilities: 'الخصوم', equity: 'حقوق الملكية', revenue: 'الإيرادات', expenses: 'المصروفات' };
 export const typeLabel = (type: string) => TYPES[type] ?? type;
-const LABELS: Record<string, Record<string, string>> = {
+export const LABELS: Record<string, Record<string, string>> = {
   account_type: TYPES, cost_center_policy: { optional: 'اختياري', required: 'إلزامي', not_accepted: 'غير مقبول' }, activity_type: { operating: 'تشغيلي', investing: 'استثماري', financing: 'تمويلي', other: 'أخرى' }, analysis_type: { general: 'عام', special: 'خاص' },
   statement_impact: { balance_sheet: 'الميزانية العمومية', income_statement: 'قائمة الدخل', cash_flow: 'قائمة التدفقات النقدية', equity_changes: 'قائمة حقوق الملكية' }, is_active: { 1: 'نشط', 0: 'غير نشط' }, accepts_costs: { 1: 'نعم', 0: 'لا' },
 };

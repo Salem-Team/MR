@@ -6,11 +6,13 @@ import { ENV, Env } from '../config/env';
 import { WebService } from '../web/web.service';
 import { context, currentUser, web } from './context';
 import { formatDates, systemDateTime, wallClockNow } from './dates';
+import { ValidationError } from './errors';
+import { inPlainWords, nullable, oneOf, wrongFields } from './fields';
 import { Html, html, raw } from './html';
 import { NotificationsService } from './notifications.service';
 import { PdfPrinter } from './pdf';
 import { PrintParts } from './print';
-import { writeCsv, writeSheets } from './sheets';
+import { Sheet, writeCsv, writeSheets } from './sheets';
 
 export interface Table {
   title: string; columns: string[]; rows: unknown[][]; filters?: Record<string, unknown>;
@@ -59,12 +61,30 @@ export class Exports {
     return bytes ? this.web.download(await this.named(name, 'pdf'), 'application/pdf', bytes) : this.web.back({ error: FAILED });
   }
 
-  /** A table as Excel, or as PDF when asked. */
-  async table(title: string, name: string, columns: string[], rows: unknown[][], filters: Record<string, unknown> = {}) {
-    if (web().req.query.format !== 'pdf') return this.web.download(`${name}.xlsx`, XLSX, writeSheets([{ title, columns, rows, header: { color: await this.color() } }]));
+  /** A table as Excel, or as PDF when asked. `heading`: the title on the PDF, when it is not the sheet's. */
+  async table(title: string, name: string, columns: string[], rows: unknown[][], filters: Record<string, unknown> = {}, { as, heading = title, landscape = true }: { as?: 'pdf'; heading?: string; landscape?: boolean } = {}) {
+    if ((as ?? (await this.format())) !== 'pdf') return this.sheets(name, [{ title, columns, rows, header: { color: await this.color() } }]);
     const plain = rows.map((row) => row.map((value) => (typeof value === 'number' && !Number.isInteger(value) ? value.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : value)));
-    const bytes = await this.printer.print(await this.page({ title, name, columns, rows: plain, filters }), { landscape: true });
-    return bytes ? this.web.download(`${name}.pdf`, 'application/pdf', bytes) : this.web.back({ error: FAILED });
+    return this.pdf(name, await this.printer.print(await this.page({ title: heading, name, columns, rows: plain, filters }), { landscape }));
+  }
+  /** The form asked for in the address: Excel when none is, unless one is needed. */
+  async format(rule = nullable, ...allowed: string[]): Promise<string> {
+    const format = web().req.query.format as string | undefined;
+    const errors = await wrongFields({ format: format || null }, { format: rule(oneOf(...(allowed.length ? allowed : ['xlsx', 'pdf']))) });
+    if (Object.keys(errors).length) throw new ValidationError(inPlainWords(errors));
+    return format || 'xlsx';
+  }
+  sheets = async (name: string, sheets: Sheet[]) => this.web.download(`${name}.xlsx`, XLSX, await this.workbook(sheets));
+  /** Every page in the company's colour. */
+  workbook = async (sheets: Sheet[]) => { const color = await this.color(); return writeSheets(sheets.map((sheet) => ({ ...sheet, header: { color, ...sheet.header } }))); };
+  private pdf = (name: string, bytes: Buffer | null) => (bytes ? this.web.download(`${name}.pdf`, 'application/pdf', bytes) : this.web.back({ error: FAILED }));
+  /** A paper of its own, under the company's name and logo. */
+  print = async (title: string, body: Html, style: string, landscape = false) => this.printer.print(await this.paper(title, body, style), { landscape });
+  /** A file named for the company. */
+  async send(base: string, format: string, bytes: Buffer) { return this.web.download(await this.named(base, format), format === 'pdf' ? 'application/pdf' : XLSX, bytes); }
+  /** A file made once the answer is out; a notification brings it. */
+  later(title: string, make: () => Promise<{ base: string; format: string; bytes: Buffer | null }>) {
+    this.behind(async () => { const { base, format, bytes } = await make(); return this.ready(title, base, format, bytes); });
   }
 
   /** Nothing to export: said on the page and in the notifications. */
@@ -78,16 +98,22 @@ export class Exports {
   /** Dates as the system shows them. */
   private shown = (table: Table): Table => ({ ...table, rows: formatDates(this.env.timezone, table.rows.map((row) => row.map((value) => (typeof value === 'bigint' ? Number(value) : value))), false) as unknown[][], filters: formatDates(this.env.timezone, table.filters ?? {}, false) as Record<string, unknown> });
 
-  /** Makes the PDF once the answer is out. The request's company and user stay with it. */
+  /** Makes the PDF once the answer is out. */
   private afterwards(title: string, make: () => Promise<Table>) {
-    void (async () => {
+    this.behind(async () => {
       const table = this.shown(await make());
       if (!table.rows.length) return this.tellFailure('لا توجد بيانات للتقرير', 'لا توجد سجلات مطابقة للمرشحات. عدّل المرشحات ثم أعد تصدير PDF.');
-      const bytes = await this.printer.print(await this.page(table), { landscape: true });
-      if (!bytes) return this.tellFailure('فشل التصدير', 'لم يتم إنشاء الملف. يرجى المحاولة مرة أخرى.');
-      const token = await this.keep(await this.named(`${table.name}_${this.now().toISOString().slice(0, 19).replace('T', '_').replaceAll(':', '-')}`, 'pdf'), bytes);
-      return this.notifications.send([currentUser().id], { type: 'success', title: 'التقرير جاهز', message: `تم إعداد التقرير: ${title}. انقر لتحميله.`, path: `/exports/download/${token}`, label: 'تحميل', meta: { category: 'export', event: 'export_complete', export_token: token } });
-    })().catch(async (error) => { this.failed(error); await this.tellFailure('فشل التصدير', 'حدث خطأ أثناء إعداد التقرير. يرجى المحاولة لاحقاً.'); });
+      return this.ready(title, `${table.name}_${this.now().toISOString().slice(0, 19).replace('T', '_').replaceAll(':', '-')}`, 'pdf', await this.printer.print(await this.page(table), { landscape: true }));
+    });
+  }
+  private async ready(title: string, base: string, format: string, bytes: Buffer | null) {
+    if (!bytes) return this.tellFailure('فشل التصدير', 'لم يتم إنشاء الملف. يرجى المحاولة مرة أخرى.');
+    const token = await this.keep(await this.named(base, format), bytes);
+    return this.notifications.send([currentUser().id], { type: 'success', title: 'التقرير جاهز', message: `تم إعداد التقرير: ${title}. انقر لتحميله.`, path: `/exports/download/${token}`, label: 'تحميل', meta: { category: 'export', event: 'export_complete', export_token: token } });
+  }
+  /** The request's company and user stay with the work. */
+  private behind(work: () => Promise<unknown>) {
+    void work().catch(async (error) => { this.failed(error); await this.tellFailure('فشل التصدير', 'حدث خطأ أثناء إعداد التقرير. يرجى المحاولة لاحقاً.'); });
   }
 
   // Files that wait for whoever has their secret address, once and for one hour
@@ -114,10 +140,17 @@ export class Exports {
   }
 
   /** The table on a page of its own: opened to be printed, and printed to PDF. */
-  private async page({ title, columns, rows, filters = {}, widths = [], classes = [] }: Table): Promise<Html> {
+  private page({ title, columns, rows, filters = {}, widths = [], classes = [] }: Table): Promise<Html> {
+    const words = (value: unknown) => (value === null || value === undefined ? '' : value === true ? '1' : value === false ? '' : typeof value === 'object' ? JSON.stringify(value) : `${value as string | number}`);
+    return this.paper(title, html`<h1>${title}</h1>
+${Object.keys(filters).length ? html`<div class="filters">${Object.entries(filters).map(([key, value]) => html`<span>${key}: ${value === false ? '' : words(value) || '—'}</span>`)}</div>` : null}
+<div class="table"><table>${widths.length ? html`<colgroup>${widths.map((width) => html`<col style="width: ${width}">`)}</colgroup>` : null}
+<thead><tr>${columns.map((column, i) => html`<th class="${classes[i] ?? ''}">${column}</th>`)}</tr></thead>
+<tbody>${rows.length ? rows.map((row) => html`<tr>${row.map((value, i) => { const text = words(value); return html`<td class="${classes[i] || (NUMBER.test(text) ? 'num' : '')}">${text}</td>`; })}</tr>`) : html`<tr><td colspan="${Math.max(1, columns.length)}"><strong>لا توجد بيانات في هذا التقرير</strong> جرّب توسيع نطاق المرشحات أو التحقق من وجود سجلات في النظام.</td></tr>`}</tbody></table></div>`, `table { table-layout: ${widths.length ? 'fixed' : 'auto'}; } @media print { table { font-size: ${columns.length > 14 ? '.6rem' : '.74rem'}; } }`);
+  }
+  private async paper(title: string, body: Html, style: string): Promise<Html> {
     const branding = await this.parts.branding(); const [logo, color, fonts] = [await this.parts.logo(), await this.color(), await this.parts.fonts()];
     const company = branding.displayNameAr || (branding.displayName ?? ''); const tagline = process.env.EXPORT_COMPANY_TAGLINE; const note = process.env.EXPORT_FOOTER_NOTE;
-    const words = (value: unknown) => (value === null || value === undefined ? '' : value === true ? '1' : value === false ? '' : typeof value === 'object' ? JSON.stringify(value) : `${value as string | number}`);
     return html`<!doctype html>
 <html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${title}</title><style>
 ${fonts}
@@ -133,19 +166,16 @@ body { font-family: 'CairoPdf', 'CairoPdfLatin', 'Segoe UI', Tahoma, Arial, sans
 h1 { margin: 0 0 16px; font-size: 1.35rem; text-align: center; color: var(--brand); }
 .filters { font-size: .78rem; color: var(--muted); margin-bottom: 14px; } .filters span { display: inline-block; margin: 0 0 6px 8px; padding: 5px 11px; background: #f1f5f9; border: 1px solid var(--line); border-radius: 8px; }
 .table { overflow-x: auto; border: 1px solid var(--line); border-radius: 8px; }
-table { width: 100%; border-collapse: collapse; font-size: .86rem; table-layout: ${raw(widths.length ? 'fixed' : 'auto')}; min-width: 960px; }
+table { width: 100%; border-collapse: collapse; font-size: .86rem; min-width: 960px; }
 th, td { border: 1px solid var(--line); padding: 9px 10px; vertical-align: top; text-align: right; unicode-bidi: isolate; overflow-wrap: break-word; } th { background: #e8f0fe; border-bottom: 2px solid var(--brand); }
 .num, .date, .datetime { direction: ltr; unicode-bidi: plaintext; text-align: center; white-space: nowrap; } .date, .datetime { font-size: .8rem; } .text-main { font-weight: 700; }
 tbody tr:nth-child(even) td { background: var(--soft); }
 .footer { margin-top: 26px; padding-top: 14px; font-size: .76rem; color: var(--muted); text-align: center; border-top: 1px solid var(--line); }
-@media print { body { padding: 0; } .wrap { max-width: none; } .table { overflow: visible; } table { min-width: 0; font-size: ${raw(columns.length > 14 ? '.6rem' : '.74rem')}; } th, td { padding: 5px 6px; } tr { break-inside: avoid; } thead { display: table-header-group; } }
+@media print { body { padding: 0; } .wrap { max-width: none; } .table { overflow: visible; } table { min-width: 0; } th, td { padding: 5px 6px; } tr { break-inside: avoid; } thead { display: table-header-group; } }
+${raw(style)}
 </style></head><body><div class="wrap">
 <div class="brand"><div>${logo ? html`<img src="${logo}" alt="شعار ${company}">` : null}<div><h2>${company}</h2>${tagline ? html`<p>${tagline}</p>` : null}</div></div><div class="meta"><span>تاريخ التصدير</span><strong>${systemDateTime(this.now())}</strong></div></div>
-<h1>${title}</h1>
-${Object.keys(filters).length ? html`<div class="filters">${Object.entries(filters).map(([key, value]) => html`<span>${key}: ${value === false ? '' : words(value) || '—'}</span>`)}</div>` : null}
-<div class="table"><table>${widths.length ? html`<colgroup>${widths.map((width) => html`<col style="width: ${width}">`)}</colgroup>` : null}
-<thead><tr>${columns.map((column, i) => html`<th class="${classes[i] ?? ''}">${column}</th>`)}</tr></thead>
-<tbody>${rows.length ? rows.map((row) => html`<tr>${row.map((value, i) => { const text = words(value); return html`<td class="${classes[i] || (NUMBER.test(text) ? 'num' : '')}">${text}</td>`; })}</tr>`) : html`<tr><td colspan="${Math.max(1, columns.length)}"><strong>لا توجد بيانات في هذا التقرير</strong> جرّب توسيع نطاق المرشحات أو التحقق من وجود سجلات في النظام.</td></tr>`}</tbody></table></div>
+${body}
 <div class="footer">${company}${note ? ` — ${note}` : ''}</div>
 </div></body></html>`;
   }

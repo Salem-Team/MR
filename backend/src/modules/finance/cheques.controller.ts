@@ -9,6 +9,7 @@ import { round } from '../../common/numbers';
 import { filtersOf, paginate, perPageOf } from '../../common/paginate';
 import { Screen } from '../../web/screen';
 import { WebService } from '../../web/web.service';
+import { Exports } from '../../common/exports.service';
 import { idOf } from '../clients/checks';
 import { all, Sql } from '../clients/client-scope';
 import { ClientRecords } from '../clients/records.service';
@@ -24,12 +25,12 @@ const DONE = 'finance.cheques';
 const PENDING = ['in_hand', 'issued', 'deposited'];
 const FIRST = ['in_hand', 'deposited', 'issued'];
 
-/** Cheques received and written, from the drawer to the bank. The list as a sheet stays in Laravel. */
+/** Cheques received and written, from the drawer to the bank. */
 @Controller('finance/cheques')
 @Screen('signed-in')
 export class ChequesController {
   constructor(
-    private readonly web: WebService, private readonly lists: FinanceLists, private readonly records: ClientRecords, private readonly papers: PapersService, private readonly bank: BankPapers, private readonly ledger: LedgerService, private readonly lookups: Lookups,
+    private readonly web: WebService, private readonly exports: Exports, private readonly lists: FinanceLists, private readonly records: ClientRecords, private readonly papers: PapersService, private readonly bank: BankPapers, private readonly ledger: LedgerService, private readonly lookups: Lookups,
   ) {}
   private get scope() { return this.lists.scope; }
 
@@ -81,6 +82,15 @@ export class ChequesController {
       clients: await this.lists.clients(), suppliers: await this.lists.names('suppliers'), accounts: await this.lists.accountNames(sql`t.is_active`), banks: await this.lists.bankChoices(), projects: await this.lists.projectNames(), costCenters: await this.lists.costCenters(),
       invoices: (await db.$queryRaw<{ id: bigint; invoice_number: string; client_id: bigint | null; total: Prisma.Decimal }[]>`select t.id, t.invoice_number, t.client_id, t.total from invoices t where ${this.scope.rows('invoices', 't')} and t.status in ('sent', 'partially_paid', 'overdue') order by t.id desc`).map((row) => ({ ...row, total: row.total.toFixed(2) })),
     });
+  }
+
+  @Get('export') @RequirePermission(`${DONE}.view`)
+  async export(@Res() _res: Response) {
+    await askedFilters({ direction: nullable(oneOf(...Object.keys(DIRECTIONS))), status: nullable(oneOf(...Object.keys(CHEQUE_STATES))), due_to: nullable(date) });
+    const until = parseDay(asked('due_to')); const is = (column: string) => (asked(column) ? sql`${Prisma.raw(`t.${column}`)} = ${asked(column)}` : sql`true`);
+    const rows = await context().db.$queryRaw<cheques[]>`select t.* from cheques t where ${all(this.scope.rows('cheques', 't'), is('direction'), is('status'), until ? sql`t.due_date <= ${dayText(until)}::date` : sql`true`)} order by t.due_date desc, t.id desc`;
+    return this.exports.table('الشيكات', 'cheques', ['النوع', 'رقم الشيك', 'الطرف', 'البنك', 'المبلغ', 'التحرير', 'الاستحقاق', 'الحالة', 'تاريخ التحصيل/الصرف'],
+      (await this.shown(rows)).map((row) => [row.direction_label, row.number, row.party, row.bank, row.amount, row.issue_date, row.due_date, row.status_label, row.settled_at]));
   }
 
   private banks = async (): Promise<Check> => { const ids = (await this.ledger.linked(context().db, currentUser().tenantId, 'bank')).map((bank) => String(bank.id)); return (value, label) => (ids.includes(text(value)) ? null : `قيمة ${label} غير مدعومة.`); };

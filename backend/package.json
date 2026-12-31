@@ -29,6 +29,7 @@
     "test:parity:settings": "node --test test/parity/settings.mjs",
     "test:parity:reports": "node --test test/parity/reports.mjs",
     "test:parity:exports": "node --test test/parity/exports.mjs",
+    "test:parity:tables": "node --test test/parity/tables.mjs",
     "test:parity:dashboard": "node --test test/parity/dashboard.mjs",
     "test:parity:office": "node --test test/parity/office.mjs",
     "test:parity:qr": "node --test test/parity/qr.mjs",
