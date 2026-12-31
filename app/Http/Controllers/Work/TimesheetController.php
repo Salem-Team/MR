@@ -123,8 +123,9 @@ class TimesheetController extends Controller
                 'user' => $timesheet->user ? ['id' => $timesheet->user->id, 'name' => $timesheet->user->name] : null,
                 'project' => $timesheet->project ? ['id' => $timesheet->project->id, 'name' => $timesheet->project->name] : null,
                 'task' => $timesheet->task ? ['id' => $timesheet->task->id, 'name' => $timesheet->task->name] : null,
-                'date' => $timesheet->date,
-                'due_date' => $timesheet->due_date,
+                // أيام بلا وقت: نموذج التعديل يعيدها للحفظ كما وصلته
+                'date' => $timesheet->date?->format('Y-m-d'),
+                'due_date' => $timesheet->due_date?->format('Y-m-d'),
                 'start_time' => $timesheet->start_time?->format('H:i'),
                 'end_time' => $timesheet->end_time?->format('H:i'),
                 'hours' => $timesheet->hours,
@@ -158,8 +159,9 @@ class TimesheetController extends Controller
                 'user_id' => $timesheet->user_id,
                 'project_id' => $timesheet->project_id,
                 'task_id' => $timesheet->task_id,
-                'date' => $timesheet->date,
-                'due_date' => $timesheet->due_date,
+                // أيام بلا وقت: نموذج التعديل يعيدها للحفظ كما وصلته
+                'date' => $timesheet->date?->format('Y-m-d'),
+                'due_date' => $timesheet->due_date?->format('Y-m-d'),
                 'start_time' => $timesheet->start_time?->format('H:i'),
                 'end_time' => $timesheet->end_time?->format('H:i'),
                 'hours' => $timesheet->hours,

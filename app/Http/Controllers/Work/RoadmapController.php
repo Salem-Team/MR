@@ -126,13 +126,14 @@ class RoadmapController extends Controller
                 'status' => $roadmap->status,
                 'status_label' => $roadmap->status_label,
                 'progress' => $roadmap->progress,
-                'start_date' => $roadmap->start_date,
-                'end_date' => $roadmap->end_date,
+                // تواريخ بلا وقت: الصفحة تعيدها للحفظ كما وصلتها
+                'start_date' => $roadmap->start_date?->format('Y-m-d'),
+                'end_date' => $roadmap->end_date?->format('Y-m-d'),
                 'milestones' => $roadmap->milestones->map(fn ($m) => [
                     'id' => $m->id,
                     'name' => $m->name,
                     'description' => $m->description,
-                    'target_date' => $m->target_date,
+                    'target_date' => $m->target_date?->format('Y-m-d'),
                     'progress' => $m->progress,
                     'status' => $m->status,
                     'status_label' => $m->status_label,
@@ -141,7 +142,7 @@ class RoadmapController extends Controller
                     'id' => $phase->id,
                     'name' => $phase->name,
                     'description' => $phase->description,
-                    'target_date' => $phase->target_date,
+                    'target_date' => $phase->target_date?->format('Y-m-d'),
                     'progress' => $phase->progress,
                     'status' => $phase->status,
                     'status_label' => $phase->status_label,
@@ -168,8 +169,8 @@ class RoadmapController extends Controller
             'status_label' => $task->status_label,
             'priority' => $task->priority,
             'priority_label' => $task->priority_label,
-            'start_date' => $task->start_date,
-            'due_date' => $task->due_date,
+            'start_date' => $task->start_date?->format('Y-m-d'),
+            'due_date' => $task->due_date?->format('Y-m-d'),
             'order' => $task->order,
             'parent_task_id' => $task->parent_task_id,
             'assignees' => $task->assignees->map(fn ($user) => [
@@ -188,7 +189,11 @@ class RoadmapController extends Controller
         $projects = Project::select('id', 'name', 'code')->get();
 
         return Inertia::render('Work/Roadmaps/Edit', [
-            'roadmap' => $roadmap,
+            'roadmap' => [
+                ...$roadmap->toArray(),
+                'start_date' => $roadmap->start_date?->format('Y-m-d'),
+                'end_date' => $roadmap->end_date?->format('Y-m-d'),
+            ],
             'projects' => $projects,
         ]);
     }
