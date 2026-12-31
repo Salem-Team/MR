@@ -14,7 +14,6 @@ import { crud, IN_ORDER, SiteContent, words } from './site';
 
 const AREA = 'site.resource_articles';
 const CATEGORIES = ['محاسبة', 'ضرائب', 'قوائم مالية', 'رواتب', 'مراجعة', 'استثمار', 'نصائح مالية', 'قانون الشركات', 'أخرى'];
-const BLOG = { is_visible: true, section_label: 'المقالات', section_description: null };
 const LEADS_A_PAGE = 25;
 const shownArticle = (article: Article) => ({ ...article, price: article.price && article.price.toFixed(2), cover_image_url: article.cover_image ? fileUrl(article.cover_image) : null });
 
@@ -53,18 +52,13 @@ export class ArticlesController {
 
   @Get('blog-settings') @RequirePermission('site.blog_settings.edit')
   async blog(@Res() _res: Response) {
-    const isNew = !(await this.db.blog_section_settings.count({ where: { id: 1n } }));
-    const setting = await this.setting();
-    if (isNew) await this.site.everyPageChanged();
-    return this.web.page('BlogSettings/Index', { setting });
+    return this.web.page('BlogSettings/Index', { setting: await this.site.blog() });
   }
-  private setting = (data: object = {}) => this.site.settings('blog_section_settings', BLOG, data);
   @Put('blog-settings') @RequirePermission('site.blog_settings.edit')
   async saveBlog(@Res() _res: Response) {
     const body = await plainForm({ is_visible: required(flag), section_label: required(string(), say('عنوان القسم يجب ألا يتجاوز 120 حرفاً.', string(120))), section_description: words(500) }, { section_label: 'عنوان القسم مطلوب.' });
     const label = text(body.section_label);
-    await this.setting({ is_visible: truthy(body.is_visible), section_label: label, ...(body.section_description !== undefined && { section_description: text(body.section_description) || null }) });
-    await this.site.everyPageChanged();
+    await this.site.blog({ is_visible: truthy(body.is_visible), section_label: label, ...(body.section_description !== undefined && { section_description: text(body.section_description) || null }) });
     return this.web.back({ success: `تم حفظ إعدادات قسم «${label}».` });
   }
 

@@ -7,7 +7,6 @@ import { float, truthy } from '../../common/numbers';
 import { Screen } from '../../web/screen';
 import { WebService } from '../../web/web.service';
 import { flagged } from '../inventory/lookups';
-import { NUMBERS } from './landing-defaults';
 import { IN_ORDER, place, shown, SiteContent, words } from './site';
 
 const HOME = '/landing/stats';
@@ -23,11 +22,9 @@ export class LandingStatsController {
   constructor(private readonly web: WebService, private readonly site: SiteContent) {}
   private get db() { return this.site.prisma.db; }
 
-  private section = (data: object = {}) => this.site.settings('landing_stat_section_settings', NUMBERS, data);
-
   @Get() @RequirePermission(`${AREA}.view`)
   async index(@Res() _res: Response) {
-    const [section, stats] = await Promise.all([this.section(), this.db.landing_stats.findMany({ orderBy: IN_ORDER })]);
+    const [section, stats] = await Promise.all([this.site.numbers(), this.db.landing_stats.findMany({ orderBy: IN_ORDER })]);
     const { is_visible, eyebrow, heading, subheading, trust_bar_items: items } = section;
     return this.web.page('LandingStats/Index', { section: { is_visible, eyebrow, heading, subheading, trust_bar_items: items !== null && typeof items === 'object' ? items : [] }, stats: stats.map(shownStat), statsTablesReady: true });
   }
@@ -39,7 +36,7 @@ export class LandingStatsController {
       ...eachOf(sent, 'trust_bar_items', { icon: () => words(80), text: () => required(string(200)) }),
     }), { eyebrow: 'نص الشارة العلوية مطلوب.', heading: 'عنوان القسم مطلوب.', trust_bar_items: 'عناصر شريط الثقة مطلوبة.' });
     const items = Object.values(body.trust_bar_items as Record<string, { icon?: unknown; text: unknown }>);
-    await this.section({
+    await this.site.numbers({
       is_visible: truthy(body.is_visible), eyebrow: text(body.eyebrow), heading: text(body.heading), subheading: text(body.subheading) || null, trust_bar_items: items.map(({ icon, text: line }) => ({ ...(icon !== undefined && { icon: text(icon) || null }), text: text(line) })),
     });
     return this.web.redirect(HOME, { success: 'تم حفظ إعدادات قسم الإحصائيات وشريط الثقة.' });

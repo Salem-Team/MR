@@ -36,7 +36,7 @@ export class ActivityService {
     const { db, user } = context();
     const { ip, agent } = web();
     const now = wallClockNow(this.env.timezone);
-    const userId = row.userId === undefined ? user?.id ?? null : row.userId;
+    const userId = row.userId === undefined ? user?.id || null : row.userId;
     return this.attempt(async () => {
       // Empty for the sign-in itself, as in Laravel: nobody is signed in yet at that moment.
       const actor = user ? await db.users.findFirst({ where: { id: user.id, deleted_at: null }, select: { name: true } }) : null;

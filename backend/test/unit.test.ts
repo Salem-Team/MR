@@ -12,6 +12,7 @@ import { Env, loadEnv } from '../src/config/env';
 import { isMigrated, isScreen } from '../src/legacy/gateway';
 import { safeLink } from '../src/web/shared-props';
 import { boqTotals, columnActions, columnsOf } from '../src/modules/clients/boq';
+import { faqNode, limit, stripTags, wordsOf } from '../src/modules/site/seo';
 import { slugOf } from '../src/modules/roles/job-titles';
 import { phoneLogin } from '../src/modules/clients/records.service';
 import { currentStage } from '../src/modules/clients/stages';
@@ -194,9 +195,9 @@ test('screens of projects and tasks are open, and what stays in Laravel is not',
   for (const [method, path] of [['GET', '/projects'], ['GET', '/projects/create'], ['GET', '/projects/costs'], ['GET', '/projects/5/edit'], ['PATCH', '/projects/5/status'], ['PUT', '/projects/5/design/design_2d'], ['POST', '/projects/5/boq/freeze'], ['PUT', '/work/tasks/5'], ['GET', '/work/tasks/kanban'], ['POST', '/api/tasks/5/subtasks/6/toggle'], ['POST', '/api/tasks/5/comments']] as const) assert.ok(isScreen(method, path), `${method} ${path}`);
   for (const [method, path] of [['POST', '/projects'], ['PUT', '/projects/5'], ['GET', '/projects/export'], ['GET', '/projects/5/chat/messages'], ['POST', '/projects/5/design/design_2d/files'], ['GET', '/work/tasks/export'], ['PUT', '/api/tasks/5/subtasks/6'], ['DELETE', '/api/tasks/5/comments/6'], ['GET', '/api/tasks/5/attachments/6/view']] as const) assert.ok(!isScreen(method, path), `${method} ${path}`);
 });
-test('website: its screens are ours, what visitors open and what comes with a picture is not', () => {
+test('website: its screens are ours, what comes with a picture is not', () => {
   for (const [method, path] of [['GET', '/site/contact-infos'], ['PUT', '/site/services/5'], ['GET', '/site/resource-articles/5/edit'], ['DELETE', '/site/article-leads/5'], ['PUT', '/site/blog-settings'], ['GET', '/landing/content'], ['GET', '/landing/contacts/5'], ['PUT', '/landing/trust/heading'], ['POST', '/landing/about/process'], ['PUT', '/landing/stats/section'], ['DELETE', '/landing/stats/items/5']] as const) assert.ok(isScreen(method, path), `${method} ${path}`);
-  for (const [method, path] of [['GET', '/'], ['POST', '/landing/contact'], ['GET', '/services'], ['POST', '/site/resource-articles'], ['PUT', '/site/resource-articles/5'], ['DELETE', '/site/resource-articles/5'], ['POST', '/landing/trust/partners'], ['PUT', '/landing/trust/partners/5'], ['DELETE', '/landing/trust/partners/5'], ['POST', '/landing/about/other']] as const) assert.ok(!isScreen(method, path), `${method} ${path}`);
+  for (const [method, path] of [['POST', '/site/resource-articles'], ['PUT', '/site/resource-articles/5'], ['DELETE', '/site/resource-articles/5'], ['POST', '/landing/trust/partners'], ['PUT', '/landing/trust/partners/5'], ['DELETE', '/landing/trust/partners/5'], ['POST', '/landing/about/other']] as const) assert.ok(!isScreen(method, path), `${method} ${path}`);
 });
 test('timesheets and roadmaps: what the screens call is ours, exports and assigning one by one are not', () => {
   for (const [method, path] of [['GET', '/work/timesheet'], ['POST', '/work/timesheet'], ['GET', '/work/timesheet/5/edit'], ['PUT', '/work/timesheet/5'], ['POST', '/work/timesheet/5/approve'], ['GET', '/work/roadmap/create'], ['DELETE', '/work/roadmap/5'], ['POST', '/work/roadmap/5/phases'], ['PUT', '/work/roadmap/5/tasks/6'], ['DELETE', '/work/roadmap/5/phases/6']] as const) assert.ok(isScreen(method, path), `${method} ${path}`);
@@ -205,4 +206,18 @@ test('timesheets and roadmaps: what the screens call is ours, exports and assign
 test('contracts: the pages and what is done on them are ours, the forms and papers are not', () => {
   for (const [method, path] of [['GET', '/work/contracts'], ['GET', '/work/contracts/create'], ['GET', '/work/contracts/5/edit'], ['DELETE', '/work/contracts/5'], ['POST', '/work/contracts/5/activate'], ['PUT', '/work/contracts/5/payment-schedule'], ['PUT', '/work/contracts/5/boq-document/template'], ['POST', '/work/boq-contract/5'], ['POST', '/finance/price-quotes/5/convert-to-contract']] as const) assert.ok(isScreen(method, path), `${method} ${path}`);
   for (const [method, path] of [['POST', '/work/contracts'], ['PUT', '/work/contracts/5'], ['GET', '/work/contracts/export'], ['GET', '/work/contracts/5/print'], ['POST', '/work/contracts/5/attachments'], ['GET', '/work/contracts/5/boq-document/pdf'], ['POST', '/work/contracts/5/send-email']] as const) assert.ok(!isScreen(method, path), `${method} ${path}`);
+});
+
+test('texts for search engines are cut and cleaned as PHP does it', () => {
+  assert.equal(limit('اب ج', 3), 'اب'); assert.equal(limit('abc', 3, '…'), 'abc'); assert.equal(limit('abcd', 3, '…'), 'abc…');
+  assert.equal(limit('日本語', 4), '日本'); assert.equal(limit('a😀b', 2), 'a');
+  assert.equal(stripTags('<p class="a > b">x</p> 5 < 6 <!-- <b>no</b> -->y<br/><i'), 'x 5 < 6 y'); assert.equal(wordsOf('<p>a</p>\n\t b '), 'a b'); assert.equal(wordsOf(null), '');
+  assert.equal(faqNode([{ question: 'q', answer: '' }]), null); assert.equal(faqNode(null), null);
+});
+
+test('visitors reach the public pages, and only those', () => {
+  for (const path of ['/', '/services', '/services/tax-returns', '/locations/a/b', '/resources/one', '/sitemap.xml', '/robots.txt']) assert.equal(isScreen('GET', path), true, path);
+  assert.equal(isScreen('POST', '/landing/contact'), true); assert.equal(isScreen('POST', '/resources/one/register'), true);
+  for (const path of ['/services/Bad', '/services/a/b', '/resources/-a', '/ping', '/landing']) assert.equal(isScreen('GET', path), false, path);
+  assert.equal(isScreen('POST', '/'), false);
 });

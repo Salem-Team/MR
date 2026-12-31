@@ -18,12 +18,12 @@ const TYPES = { email: 'البريد الإلكتروني', phone_mobile: 'مو�
 const OF_BRANCHES = ['slug', 'locality', 'governorate', 'telephone'];
 
 /** "street - area - governorate": the last two parts. */
-function partsOf(address: string) {
+export function partsOf(address: string) {
   const last = /(?:–|-)\s*([^–-]+)\s*$/u.exec(address);
   if (!last) return { locality: '', governorate: '' };
   return { locality: /(?:–|-)\s*([^–-]+)\s*$/u.exec(address.slice(0, last.index).trim())?.[1]?.trim() ?? '', governorate: last[1]!.trim() };
 }
-const latin = (value: string) => slugOf(value, '-') || `branch-${createHash('md5').update(value).digest('hex').slice(0, 8)}`;
+export const latin = (value: string) => slugOf(value, '-') || `branch-${createHash('md5').update(value).digest('hex').slice(0, 8)}`;
 
 /** Phones, mails and branches shown at the foot of every public page. Each branch has a page of its own at its slug. */
 @Controller('site/contact-infos')

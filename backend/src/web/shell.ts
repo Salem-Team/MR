@@ -5,7 +5,10 @@ import { ENV, Env } from '../config/env';
 import { web } from '../common/context';
 
 export interface PageObject { component: string; props: Record<string, unknown>; url: string; version: string }
-interface Shell { html: string; headers: Record<string, string>; nonce: string; page: PageObject; readAt: number }
+interface Shell { html: string; headers: Record<string, string>; nonce: string; page: PageObject; readAt: number;
+  /** What the company tells search engines about itself: its name, address and logo. */
+  organization: Record<string, unknown>;
+}
 
 const HEADERS = ['x-frame-options', 'x-content-type-options', 'x-xss-protection', 'referrer-policy', 'permissions-policy', 'content-security-policy', 'strict-transport-security'];
 const MAX_AGE = 30_000;
@@ -46,7 +49,7 @@ export class ShellService {
   render(shell: Shell, page: PageObject, nonce: string, token: string): { html: string; csp: string } {
     const { origin } = web();
     const swap = (text: string) => text.replaceAll(shell.nonce, nonce);
-    const here = escape(origin + page.url.split('?')[0]);
+    const here = escape(origin + page.url.split('?')[0]!.replace(/^\/$/, ''));
     // Replaced through functions: "$&" inside the data must stay as it is.
     const html = swap(shell.html)
       .replace(/(<meta name="csrf-token" content=")[^"]*/, (_, start: string) => start + token)
@@ -80,6 +83,7 @@ export class ShellService {
     const data = /<div id="app" data-page="([^"]*)"/.exec(html)?.[1];
     const nonce = /<script nonce="([^"]+)"/.exec(html)?.[1];
     if (!data || !nonce) throw new Error('Laravel sent a page layout without its data or nonce');
-    return { html, headers, nonce, page: JSON.parse(unescape(data)) as PageObject, readAt: Date.now() };
+    const { '@context': _, ...organization } = JSON.parse(/<script type="application\/ld\+json"[^>]*>([\s\S]*?)<\/script>/.exec(html)?.[1] ?? '{}') as Record<string, unknown>;
+    return { html, headers, nonce, page: JSON.parse(unescape(data)) as PageObject, organization, readAt: Date.now() };
   }
 }

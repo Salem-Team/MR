@@ -14,6 +14,7 @@ import { Access, NO_CSRF, SCREEN, WebService } from '../web/web.service';
 import { RateLimiter } from './rate-limiter';
 import { SignInService } from './sign-in.service';
 import { UsersService } from './users.service';
+import { visitor } from './visitor';
 
 const PERMISSION = 'permission';
 /** Every group must be met, by any one permission of the group. */
@@ -72,15 +73,14 @@ export class AuthGuard implements CanActivate {
 
     if (req.method !== 'GET' && !this.reflector.get<boolean>(NO_CSRF, execution.getHandler())) this.web.checkCsrf();
     if (account && remembered) await this.signIn.enter(account);
-    if (access === 'signed-in') {
-      if (!account) throw new NotSignedIn();
-      if (!account.active) return this.signIn.expel(account);
-    }
+    if (access === 'signed-in' && !account) throw new NotSignedIn();
+    if ((access === 'signed-in' || access === 'public') && account && !account.active) return this.signIn.expel(account);
     if (!account?.user.isSuperAdmin) {
       const { limits } = this.env.web!;
       const [key, limit] = account ? [`user:${account.user.id}`, limits.user] : req.path === '/login' ? [`login:${ip}`, limits.guestLogin] : [`ip:${ip}`, limits.guest];
       if (this.limiter.hit(`web:${context().company?.slug ?? ''}:${key}`, limit) < 0) throw new TooManyRequests(limit);
     }
+    if (access === 'public') context().user ??= await visitor();
     if (access === 'guest' && account) throw new RedirectTo(account.user.homePath);
 
     const needs = this.reflector.getAllAndOverride<Needs | undefined>(PERMISSION, targets);

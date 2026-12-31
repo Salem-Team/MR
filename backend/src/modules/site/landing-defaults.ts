@@ -1,3 +1,6 @@
+import type { landing_about_settings as About } from '@prisma/client';
+import { text } from '../../common/fields';
+
 /** What the home page says until someone writes their own. */
 export const HIGHLIGHTS = [{ icon: 'tabler-award', label: 'خبرة عملية' }, { icon: 'tabler-chart-arrows', label: 'دقة عالية' }, { icon: 'tabler-shield-lock', label: 'سرية تامة' }];
 
@@ -24,3 +27,19 @@ export const NUMBERS = {
   is_visible: true, eyebrow: 'إنجازاتنا بالأرقام', heading: 'أرقامنا تتحدث', subheading: 'ثقة مبنية على سنوات من الإنجازات الحقيقية مع عملائنا',
   trust_bar_items: [{ icon: 'tabler-shield-check', text: 'عضو في نقابة المحاسبين والمراجعين' }, { icon: 'tabler-certificate', text: 'معتمدون لدى هيئة الضرائب المصرية' }, { icon: 'tabler-lock', text: 'سرية تامة لبيانات العملاء' }],
 };
+
+export const ABOUT = { is_visible: true, why_is_visible: true, ...TEXTS, highlights: HIGHLIGHTS };
+export const BLOG = { is_visible: true, section_label: 'المقالات', section_description: null };
+
+export const highlights = (rows: unknown) => (rows !== null && typeof rows === 'object' ? Object.values(rows) : []).flatMap((row: { icon?: unknown; label?: unknown } | null) => {
+  const label = text(row?.label).trim();
+  return label ? [{ icon: text(row?.icon).trim() || 'tabler-circle-check', label }] : [];
+});
+/** The section as pages show it: whatever was left empty says the usual. */
+export function aboutSection(about: About) {
+  const written = highlights(about.highlights);
+  return {
+    is_visible: about.is_visible, why_is_visible: about.why_is_visible, visual_brand_label: about.visual_brand_label, highlights: written.length ? written : HIGHLIGHTS,
+    ...Object.fromEntries((Object.keys(TEXTS) as TextName[]).map((name) => [name, about[name]?.trim() || TEXTS[name]])),
+  };
+}

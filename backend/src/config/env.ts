@@ -100,8 +100,16 @@ export function loadEnv() {
     if (process.env[name]) throw new Error(`${name} is not supported by NestJS yet: sessions and cache must share one Redis server`);
   }
 
+  const words = (name: string, fallback: string) => process.env[name] || fallback;
   return {
     web: loadWeb(),
+    /** With it on, Laravel tells browsers to keep no page. */
+    debug: flag('APP_DEBUG', false),
+    /** Words of the public pages that are not in the page layout. From config/seo.php. */
+    seo: {
+      titleSuffix: words('SEO_TITLE_SUFFIX', '').trim(), locationKeywords: words('SEO_LOCATION_KEYWORDS', 'branches, services, consulting'), serviceType: words('SEO_DEFAULT_SERVICE_TYPE', 'ProfessionalService'),
+      branchTypes: words('SEO_LOCAL_BUSINESS_SCHEMA_TYPES', 'LocalBusiness,Organization').split(',').map((type) => type.trim()).filter(Boolean),
+    },
     port: Number(process.env.PORT ?? 3001),
     legacyUrl: required('LEGACY_URL'),
     databaseUrl: required('DATABASE_URL'),

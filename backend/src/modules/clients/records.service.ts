@@ -84,7 +84,7 @@ export class ClientRecords {
   }
 
   log = ({ tx }: Pick<Work, 'tx'>, clientId: bigint, { action, description, userId, old, new: next, subject, at }: Entry) => tx.client_activities.create({ data: {
-    client_id: clientId, user_id: userId === undefined ? currentUser().id : userId, action, description, old_value: old ?? null, new_value: next ?? null, subject_type: subject?.[0] ?? null, subject_id: subject?.[1] ?? null, created_at: at ?? this.now(),
+    client_id: clientId, user_id: userId === undefined ? currentUser().id || null : userId, action, description, old_value: old ?? null, new_value: next ?? null, subject_type: subject?.[0] ?? null, subject_id: subject?.[1] ?? null, created_at: at ?? this.now(),
   } });
 
   /** An alert in someone's list; a path only where they may follow it. */

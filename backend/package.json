@@ -22,6 +22,7 @@
     "test:parity:contracts": "node --test test/parity/contracts.mjs",
     "test:parity:hours": "node --test test/parity/hours.mjs",
     "test:parity:site": "node --test test/parity/site.mjs",
+    "test:parity:public": "node --test test/parity/public.mjs",
     "test:parity:crm": "node --test test/parity/crm.mjs",
     "test:parity:inventory": "node --test test/parity/inventory.mjs",
     "test:parity:finance": "node --test test/parity/finance.mjs",

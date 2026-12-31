@@ -20,6 +20,8 @@ export interface WebRequest {
   /** Laravel's wantsJson() and expectsJson(). */
   wantsJson: boolean;
   expectsJson: boolean;
+  /** How long browsers may keep this answer. Never applied to a page of someone signed in, or to an error. */
+  keepFor?: string;
   /** Extra cookies to send; a null value removes the cookie. */
   cookies: Map<string, string | null>;
 }

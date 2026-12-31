@@ -57,7 +57,9 @@ VERIFIED here means: the same requests gave the same answers from Laravel and Ne
 | Export of timesheets, and assigning a roadmap task to one person at a time (no screen calls it) | NOT STARTED | Laravel still does this |
 | The website's management screens: contact details and branches, services, the title of the articles, who asked from an article, visitors' messages, the map of the screens, the heading of "who trusts us", our numbers, the texts of the home page with its features and steps, the footer | VERIFIED | `test/parity/site.mjs`: 0 differences in 497 checks, 9 kinds of user, then every row both systems wrote |
 | Website: the lists of articles and of partners, and their pages for adding and editing | VERIFIED | Same test |
-| Website: saving and deleting an article or a partner (each comes with a picture), everything visitors open, their messages and requests, the site map | NOT STARTED | Laravel still does this |
+| Website, what visitors open: home page, services, branches, a service in a branch, articles with their filters, `sitemap.xml`, `robots.txt` | VERIFIED | `test/parity/public.mjs`: 0 unexplained differences in 248 checks, as a visitor and signed in, on a full and on an empty website, page layout included. The differences below are meant and named in the test |
+| Website, what visitors send: the contact form and asking from an article, with the client each becomes, its journey, log and notices | VERIFIED | Same test, then every row both systems wrote. The contact form was also sent from the browser |
+| Website: saving and deleting an article or a partner (each comes with a picture) | NOT STARTED | Laravel still does this |
 | Other modules | NOT STARTED | |
 | Jobs, schedule, real time, exports | NOT STARTED | |
 | Swagger and `API_DOCUMENTATION.md` | NOT STARTED | `API_INVENTORY.md` lists the current routes |
@@ -165,6 +167,12 @@ VERIFIED here means: the same requests gave the same answers from Laravel and Ne
 - A place in the order above 32,767 is refused with a reason. A number, a feature or a step sent without an icon gets the usual one. Laravel answers 500 to each.
 - The external link of the map takes `http` and `https` only. Laravel takes other kinds too, though its own message asks for https.
 - The first look at a settings screen of the website makes row 1, whatever number is next in the table (see the fault below).
+- Texts for search engines keep the whole name of an area. Laravel's `trim($area, '، ')` works on bytes, so "المعادي" becomes "لمعادي" there, and some names break in the middle of a letter.
+- Data of a page opened by someone signed in is never marked for others to keep. Laravel sends it with `Cache-Control: public`, though it holds the person's name and permissions.
+- A page of the website that does not exist shows the system's "not found" screen. For some of them Laravel shows a bare page of its own.
+- A client made from the website is announced to the staff of that client's company only. Laravel tells the staff of every company in the same database.
+- The two forms name the first rule a field breaks. Laravel names them all. After too many forms the wait is always given as a full minute.
+- Someone whose account was closed is signed out on `sitemap.xml` and `robots.txt` too, not only on the pages.
 
 ## Laravel faults kept as they are
 
@@ -201,7 +209,10 @@ Website:
 
 - The form of an article gets its publish time in UTC when its page is loaded whole (a link, a refresh), so saving it unchanged moves the time two or three hours back. Seen in the browser. Opened from the list, the form cuts the morning or evening letter off the time; read from the code. The list shows "Invalid Date" for every published article. Saving is Laravel's, and the form is shared.
 - The settings of the website (home page texts, numbers, footer, articles) live in row 1. Where a table is empty but its next number is not 1, Laravel makes a new row at every look and never finds what was saved. NestJS makes row 1.
-- The website's tables name no company. Companies that share one database share one website, and whoever has the permission in any of them changes it.
+- The website's tables name no company. Companies that share one database share one website, and whoever has the permission in any of them changes it. What a visitor sends becomes a client of the company named `default`, or of the first one.
+- A visitor's page is sent with `Cache-Control: public` together with that visitor's session cookie and form token. Browsers keep it safely, but a shared cache in front of the site must not store these pages, or visitors would share a session.
+- Every look at an article moves its "last changed" time, which the site map and the search engines then read.
+- The page of a service in a branch shows the tags of the service's description as text.
 
 ## Known limits
 
@@ -230,6 +241,9 @@ Website:
 - The comparison of projects and tasks ran on 31 December 2026 with trial rows only.
 - The comparison of timesheets and roadmaps ran on 31 December 2026 with trial rows only. An open calendar shows a changed roadmap when it is refreshed.
 - The comparison of the website's screens ran on 31 December 2026 with trial rows only. A change of the contact details made here shows on the moved screens at once; one made by another NestJS process shows within 30 seconds.
+- The comparison of the visitors' pages ran on 31 December 2026 with trial rows only, and not under load. What search engines make of the pages was not checked.
+- The limit of ten forms a minute is counted apart from Laravel's, and per process. Every form a visitor sends reads the numbers of all clients, as in Laravel.
+- The pages need the `SEO_*` settings of Laravel in `backend/.env` too, where Laravel has any.
 - The comparison of contracts ran on 31 December 2026 with trial rows only. The hooks of a saved contract run here for what is done here; saving the form still runs Laravel's.
 - HR settings are shown by NestJS and saved by Laravel (`/system/settings/modules/hr`).
 - The HR comparison ran on 31 December 2026 with trial rows only. A report reads all its rows before it cuts them into pages.
@@ -298,6 +312,12 @@ The website needs `seed-site.sql` after `seed-work.sql`:
 
 ```bash
 cd backend && ... npm run test:parity:site
+```
+
+What visitors open and send needs `seed-public.sql` after `seed-site.sql`. The part `better` runs alone (`ONLY=better`), and so does `empty`, which empties the website:
+
+```bash
+cd backend && ... npm run test:parity:public
 ```
 
 The `cfo` part, on the 29th to the 31st, needs the reference Laravel started on `test/parity/whole-months.php`: its first lines say how. Use a new storage folder for every run, as Laravel keeps cached lists there.

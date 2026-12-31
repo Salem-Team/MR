@@ -6,16 +6,10 @@ import { float } from '../../common/numbers';
 import { Screen } from '../../web/screen';
 import { WebService } from '../../web/web.service';
 import { flagged } from '../inventory/lookups';
-import { slugOf } from '../roles/job-titles';
-import { crud, freeSlug, IN_ORDER, place, shown, SiteContent, slugShape, words } from './site';
+import { crud, IN_ORDER, place, shown, SiteContent, slugShape, words } from './site';
 
 const HOME = '/site/services';
 const AREA = 'site.services';
-/** Titles whose public address is fixed. */
-const KNOWN = new Map(Object.entries({
-  'إدارة العمليات': 'operations', الاستشارات: 'consulting', 'التقارير والتحليل': 'reporting', 'دعم العملاء': 'customer-support', 'إعداد القوائم المالية': 'financial-statements', 'مراجعة الحسابات': 'audit',
-  'الإقرارات الضريبية': 'tax-returns', 'الاستشارات المالية': 'financial-advisory', 'تأسيس الشركات': 'company-incorporation', 'إدارة الحسابات': 'accounting-management',
-}));
 
 /** The services the public website offers. */
 @Controller('site/services')
@@ -41,8 +35,7 @@ export class SiteServicesController {
       sort_order: place, is_active: shown,
     }, id ? {} : { title: 'عنوان الخدمة مطلوب.' });
     const title = text(body.title);
-    const base = (text(body.slug) || KNOWN.get(title) || slugOf(title, '-') || (id ? `service-${id}` : 'service')).slice(0, 100);
-    const slug = await freeSlug(base, 120, async (one) => (await this.services.count({ where: { slug: one, ...(id && { id: { not: id } }) } })) > 0);
+    const slug = await this.site.serviceSlug(title, text(body.slug), id);
     const sent = Object.fromEntries(['description', 'meta_title', 'meta_description', 'category'].filter((name) => body[name] !== undefined).map((name) => [name, text(body[name]) || null]));
     return { ...sent, title, slug, icon: text(body.icon) || 'tabler-briefcase', sort_order: float(body.sort_order), is_active: flagged(body.is_active, true), updated_at: this.site.now() };
   }

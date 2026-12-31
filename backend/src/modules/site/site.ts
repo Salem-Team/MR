@@ -5,6 +5,8 @@ import { TenantPrisma } from '../../prisma/databases';
 import { NotFound } from '../../web/web-errors';
 import { ShellService } from '../../web/shell';
 import { ClientScope } from '../clients/client-scope';
+import { slugOf } from '../roles/job-titles';
+import { ABOUT, BLOG, NUMBERS } from './landing-defaults';
 
 type Table = 'site_contact_infos' | 'site_services' | 'resource_articles' | 'article_leads' | 'landing_contacts' | 'landing_trusted_partners' | 'landing_stats' | 'landing_feature_items' | 'landing_process_steps';
 type Settings = 'blog_section_settings' | 'landing_about_settings' | 'landing_stat_section_settings' | 'landing_footer_settings';
@@ -16,6 +18,12 @@ export const shown = nullable(flag);
 /** Small Latin letters, digits and dashes between them. */
 export const slugShape = (message: string) => say(message, matches(/^[a-z0-9]+(?:-[a-z0-9]+)*$/));
 export const crud = (area: string) => { const user = currentUser(); return { create: user.can(`${area}.create`), edit: user.can(`${area}.edit`), delete: user.can(`${area}.delete`) }; };
+
+/** Titles whose public address is fixed. */
+const KNOWN = new Map(Object.entries({
+  'إدارة العمليات': 'operations', الاستشارات: 'consulting', 'التقارير والتحليل': 'reporting', 'دعم العملاء': 'customer-support', 'إعداد القوائم المالية': 'financial-statements', 'مراجعة الحسابات': 'audit',
+  'الإقرارات الضريبية': 'tax-returns', 'الاستشارات المالية': 'financial-advisory', 'تأسيس الشركات': 'company-incorporation', 'إدارة الحسابات': 'accounting-management',
+}));
 
 /** The first free one of base, base-2, base-3... */
 export async function freeSlug(base: string, max: number, isTaken: (slug: string) => Promise<boolean>) {
@@ -33,6 +41,11 @@ export class SiteContent {
   constructor(readonly prisma: TenantPrisma, private readonly scope: ClientScope, private readonly shell: ShellService) {}
   now = () => this.scope.now();
 
+  serviceSlug(title: string, given = '', id?: bigint) {
+    const base = (given || KNOWN.get(title) || slugOf(title, '-') || (id ? `service-${id}` : 'service')).slice(0, 100);
+    return freeSlug(base, 120, async (slug) => (await this.prisma.db.site_services.count({ where: { slug, ...(id && { id: { not: id } }) } })) > 0);
+  }
+
   /** The row in the address, or "not found". */
   async one<T extends Table>(table: T, id: string) {
     const model = this.prisma.db[table] as unknown as { findFirst(args: object): Promise<object | null> };
@@ -43,11 +56,24 @@ export class SiteContent {
 
   /** The one row of settings, number 1. The first look at it makes it, however many look at once. */
   async settings<T extends Settings>(table: T, defaults: object, data: object = {}) {
-    const model = this.prisma.db[table] as unknown as { createMany(args: object): Promise<unknown>; updateMany(args: object): Promise<unknown>; findFirstOrThrow(args: object): Promise<unknown> };
+    const model = this.prisma.db[table] as unknown as { createMany(args: object): Promise<unknown>; updateMany(args: object): Promise<unknown>; findFirst(args: object): Promise<unknown> };
+    type Row = NonNullable<Awaited<ReturnType<TenantPrisma['db'][T]['findFirst']>>>;
+    const changes = Object.keys(data).length > 0;
+    const known = changes ? null : ((await model.findFirst({ where: { id: 1n } })) as Row | null);
+    if (known) return known;
     const now = this.now();
     await model.createMany({ data: [{ id: 1n, ...defaults, created_at: now, updated_at: now }], skipDuplicates: true });
-    if (Object.keys(data).length) await model.updateMany({ where: { id: 1n }, data: { ...data, updated_at: now } });
-    return (await model.findFirstOrThrow({ where: { id: 1n } })) as NonNullable<Awaited<ReturnType<TenantPrisma['db'][T]['findFirst']>>>;
+    if (changes) await model.updateMany({ where: { id: 1n }, data: { ...data, updated_at: now } });
+    return (await model.findFirst({ where: { id: 1n } })) as Row;
+  }
+
+  about = (data: object = {}) => this.settings('landing_about_settings', ABOUT, data);
+  numbers = (data: object = {}) => this.settings('landing_stat_section_settings', NUMBERS, data);
+  async blog(data: object = {}) {
+    const isNew = !(await this.prisma.db.blog_section_settings.count({ where: { id: 1n } }));
+    const row = await this.settings('blog_section_settings', BLOG, data);
+    if (isNew || Object.keys(data).length) await this.everyPageChanged();
+    return row;
   }
 
   /** Every page carries the contact details and the name of the articles. Laravel keeps the first for ten minutes. */

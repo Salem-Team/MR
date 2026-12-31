@@ -1,5 +1,5 @@
 import { Controller, Delete, Get, Param, Post, Put, Res } from '@nestjs/common';
-import type { landing_about_settings as About, landing_feature_items as Item } from '@prisma/client';
+import type { landing_feature_items as Item } from '@prisma/client';
 import type { Response } from 'express';
 import { RequirePermission } from '../../auth/auth.guard';
 import { eachOf, flag, formBody, list, maxItems, nullable, required, string, text, validForm } from '../../common/fields';
@@ -9,7 +9,7 @@ import { NotFound } from '../../web/web-errors';
 import { WebService } from '../../web/web.service';
 import { keysOf } from '../clients/checks';
 import { flagged } from '../inventory/lookups';
-import { HIGHLIGHTS, LENGTHS, TextName, TEXTS } from './landing-defaults';
+import { aboutSection, highlights, LENGTHS } from './landing-defaults';
 import { IN_ORDER, place, shown, SiteContent, words } from './site';
 
 const HOME = '/landing/about';
@@ -22,11 +22,6 @@ const KINDS = new Map([
   ['process', { table: 'landing_process_steps' as const, kind: 'process', icon: 'tabler-circle-check', untitled: 'عنوان الخطوة مطلوب.', added: 'تمت إضافة خطوة العمل.', saved: 'تم تحديث خطوة العمل.', gone: 'تم حذف خطوة العمل.' }],
 ]);
 const shownItem = ({ id, icon, title, description, sort_order, is_active }: Item) => ({ id, icon, title, description, sort_order, is_active });
-const highlights = (rows: unknown) => (rows !== null && typeof rows === 'object' ? Object.values(rows) : []).flatMap((row: { icon?: unknown; label?: unknown } | null) => {
-  const label = text(row?.label).trim();
-  return label ? [{ icon: text(row?.icon).trim() || 'tabler-circle-check', label }] : [];
-});
-
 /** The texts of the public home page, with "why us" and "how we work" on it. */
 @Controller('landing/about')
 @Screen('signed-in')
@@ -34,19 +29,10 @@ export class LandingAboutController {
   constructor(private readonly web: WebService, private readonly site: SiteContent) {}
   private get db() { return this.site.prisma.db; }
 
-  private about = (data: object = {}) => this.site.settings('landing_about_settings', { is_visible: true, why_is_visible: true, ...TEXTS, highlights: HIGHLIGHTS }, data);
-  private section(about: About) {
-    const written = highlights(about.highlights);
-    return {
-      is_visible: about.is_visible, why_is_visible: about.why_is_visible, visual_brand_label: about.visual_brand_label, highlights: written.length ? written : HIGHLIGHTS,
-      ...Object.fromEntries((Object.keys(TEXTS) as TextName[]).map((name) => [name, about[name]?.trim() || TEXTS[name]])),
-    };
-  }
-
   @Get() @RequirePermission(`${AREA}.view`)
   async index(@Res() _res: Response) {
-    const [about, features, steps] = await Promise.all([this.about(), this.db.landing_feature_items.findMany({ orderBy: IN_ORDER }), this.db.landing_process_steps.findMany({ orderBy: IN_ORDER })]);
-    return this.web.page('LandingAbout/Index', { section: this.section(about), features: features.map(shownItem), processSteps: steps.map(shownItem), aboutTablesReady: true, processTablesReady: true });
+    const [about, features, steps] = await Promise.all([this.site.about(), this.db.landing_feature_items.findMany({ orderBy: IN_ORDER }), this.db.landing_process_steps.findMany({ orderBy: IN_ORDER })]);
+    return this.web.page('LandingAbout/Index', { section: aboutSection(about), features: features.map(shownItem), processSteps: steps.map(shownItem), aboutTablesReady: true, processTablesReady: true });
   }
 
   @Put('section') @RequirePermission(`${AREA}.edit`)
@@ -58,7 +44,7 @@ export class LandingAboutController {
     }), {
       eyebrow: 'شارة قسم من نحن مطلوبة.', title: 'عنوان قسم من نحن مطلوب.', why_eyebrow: 'شارة قسم لماذا نحن مطلوبة.', why_title: 'عنوان قسم لماذا نحن مطلوب.', ...Object.fromEntries(keysOf(formBody().highlights).map((key) => [`highlights.${key}.label`, `highlights.${key}.label مطلوب عند تعبئة highlights.`])),
     });
-    await this.about({
+    await this.site.about({
       is_visible: truthy(body.is_visible), why_is_visible: truthy(body.why_is_visible), highlights: highlights(body.highlights),
       ...Object.fromEntries(names.filter((name) => body[name] !== undefined || CLEARED.includes(name)).map((name) => [name, text(body[name]) || null])),
     });

@@ -34,8 +34,8 @@ const readCookies = (header: string | undefined) => new Map((header ?? '').split
 
 export const NO_CSRF = 'no-csrf';
 export const SCREEN = 'screen';
-/** Marks a controller that answers screens. "guest" sends signed-in visitors home, "signed-in" needs an account, "any" takes both. */
-export type Access = 'guest' | 'signed-in' | 'any';
+/** Marks a controller that answers screens. "guest" sends signed-in visitors home, "signed-in" needs an account, "any" takes both, "public" too, except for a closed account. */
+export type Access = 'guest' | 'signed-in' | 'any' | 'public';
 
 /** Opens Laravel's session for a screen and answers the way its web routes do: pages, redirects and errors. */
 @Injectable()
@@ -192,15 +192,18 @@ export class WebService {
     return this.finish(status, 'application/json', JSON.stringify(formatDates(this.env.timezone, plainRows(this.env.timezone, body), web().inertia)));
   }
 
+  /** A file for search engines, the same for everyone. */
+  file = (type: string, body: string) => this.finish(200, type, body);
+
   private async finish(status: number, type: string | null, body: string, csp?: string): Promise<void> {
-    const { req, res, session, account, origin, cookies } = web();
+    const { req, res, session, account, origin, cookies, keepFor } = web();
     const shell = await this.shell.current();
     for (const [name, value] of Object.entries(shell.headers)) res.set(name, value);
     if (csp) res.set('Content-Security-Policy', csp);
     // Redirects and data carry no script, so the layout's old nonce must not look valid for them.
     else res.set('Content-Security-Policy', (shell.headers['content-security-policy'] ?? '').replace(/'nonce-[^']*' ?/g, ''));
     res.set('Vary', 'X-Inertia');
-    res.set('Cache-Control', account && (status === 204 || type?.startsWith('text/html')) ? NEVER_STORE : 'no-cache, private');
+    res.set('Cache-Control', account && (status === 204 || type?.startsWith('text/html')) ? NEVER_STORE : (status === 200 && !(account && type === 'application/json') && keepFor) || 'no-cache, private');
 
     if (req.method === 'GET' && req.get('x-requested-with') !== 'XMLHttpRequest' && !/prefetch/i.test(`${req.get('purpose')} ${req.get('sec-purpose')}`)) {
       session.put('_previous.url', origin + req.originalUrl);

@@ -16,8 +16,8 @@ import { IN_ORDER, SiteContent, words } from './site';
 /** Any one of them opens the map of the website's screens. */
 const HUB = ['landing.content.view', 'site.contact_infos.view', 'site.services.view', 'site.resource_articles.view', 'site.blog_settings.edit', 'site.article_leads.view', 'landing.contacts.view', 'landing.trusted.view', 'landing.stats.view', 'landing.about.view', 'landing.footer.view'];
 const MESSAGES_A_PAGE = 20;
-const TRUST = 'يثق بنا شركات ومؤسسات رائدة';
-const FOOTER_TEXTS = ['map_embed_url', 'map_external_url', 'footer_tagline', 'footer_intro', 'heading_about', 'heading_services', 'heading_quick_links', 'heading_contact'] as const;
+export const TRUST = 'يثق بنا شركات ومؤسسات رائدة';
+export const FOOTER_TEXTS = ['map_embed_url', 'map_external_url', 'footer_tagline', 'footer_intro', 'heading_about', 'heading_services', 'heading_quick_links', 'heading_contact'] as const;
 const shownMessage = ({ id, name, email: address, phone, message, created_at }: Message) => ({ id, name, email: address, phone, message, created_at });
 const shownPartner = ({ id, name, show_name, icon, logo_path: logo, sort_order, is_active }: Partner) => ({ id, name, show_name, icon, logo_url: logo ? fileUrl(logo) : null, sort_order, is_active });
 

@@ -146,6 +146,9 @@ const SCREENS: [methods: string[], path: RegExp][] = [
   [['GET'], /^\/site\/(resource-articles|article-leads)$/], [['GET', 'PUT'], /^\/(site\/blog-settings|landing\/footer)$/], [['DELETE'], /^\/site\/article-leads\/\d{1,18}$/],
   [['GET'], /^\/landing\/(content|contacts|trust|stats|about)$/], [['GET'], /^\/landing\/contacts\/\d{1,18}(\/edit)?$/], [['PUT', 'DELETE'], /^\/landing\/(contacts|stats\/items|about\/(features|process))\/\d{1,18}$/],
   [['GET'], /^\/landing\/(trust\/partners|stats\/items|about\/(features|process))\/(create|\d{1,18}\/edit)$/], [['POST'], /^\/landing\/(stats\/items|about\/(features|process))$/], [['PUT'], /^\/landing\/(trust\/heading|(stats|about)\/section)$/],
+  // What visitors read, and the two forms they send.
+  [['GET'], /^\/((services|locations|resources)|sitemap\.xml|robots\.txt)?$/], [['GET'], /^\/services\/[a-z0-9][a-z0-9-]{0,118}$/], [['GET'], /^\/locations\/[a-z0-9][a-z0-9-]{0,80}(\/[a-z0-9][a-z0-9-]{0,118})?$/],
+  [['GET'], /^\/resources\/[a-z0-9][a-z0-9-]{0,158}$/], [['POST'], /^\/(landing\/contact|resources\/[a-z0-9][a-z0-9-]{0,158}\/register)$/],
 ];
 
 /** Whoever makes 3D offers writes quotes on a screen of their own, with pictures, which stays in Laravel. */
