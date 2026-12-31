@@ -5,7 +5,8 @@ import { RequirePermission } from '../../auth/auth.guard';
 import { context, currentUser, web } from '../../common/context';
 import { dayText } from '../../common/dates';
 import { NOT_FOUND_MESSAGE, ValidationError } from '../../common/errors';
-import { amount, Check, date, integer, nullable, oneOf, required, string, text, validForm } from '../../common/fields';
+import { amount, called, Check, date, integer, nullable, oneOf, parseDay, plainForm, required, string, text, validForm } from '../../common/fields';
+import { dayIn, Imports, numberIn, words, wrong } from '../../common/imports.service';
 import { float, round, sum } from '../../common/numbers';
 import { filtersOf, paginate, perPageOf } from '../../common/paginate';
 import { Screen } from '../../web/screen';
@@ -29,12 +30,12 @@ const WINDOW_DAYS = 3;
 const number = amount(-Infinity, Infinity);
 interface Movement { id: bigint; date: Day; entry_number: string; description: string | null; amount: number }
 
-/** The books against what the bank says. Reading a statement's sheet stays in Laravel. */
+/** The books against what the bank says. */
 @Controller('finance/reconciliations')
 @Screen('signed-in')
 @RequirePermission(DASHBOARD, VIEW)
 export class ReconciliationsController {
-  constructor(private readonly web: WebService, private readonly lists: FinanceLists, private readonly records: ClientRecords, private readonly papers: PapersService) {}
+  constructor(private readonly web: WebService, private readonly lists: FinanceLists, private readonly records: ClientRecords, private readonly papers: PapersService, private readonly sheets: Imports) {}
   private get scope() { return this.lists.scope; }
   private find = (id: string) => this.scope.find<reconciliations>('reconciliations', id);
 
@@ -187,6 +188,24 @@ export class ReconciliationsController {
       given = readForm<bank_statement_lines>(await validForm({ line_date: required(date), description: upTo(500), reference: upTo(100), amount: required(number, notZero) }), { line_date: 'day', description: 'text', reference: 'text', amount: 'number' });
     });
     return this.web.back({ success: 'تم إضافة سطر الكشف.' });
+  }
+  /** The columns: day, words, reference, money in, money out. */
+  @Post(':id/lines/import') @RequirePermission(DASHBOARD, CREATE)
+  async importLines(@Res() _res: Response, @Param('id') id: string) {
+    const open = () => this.change(id, null, (_tx, row) => Promise.resolve(row));
+    await open();
+    const positive = nullable(amount(0, Infinity));
+    return this.sheets.run(5, async (lines, errors) => {
+      // Held until the last row is in, so nobody approves it halfway.
+      const { id: reconciliation } = await open();
+      return this.sheets.each(lines, errors, ([day, description, reference, received, paid]) => this.sheets.asForm({ date: dayIn(day), in: numberIn(received), out: numberIn(paid) }, async () => {
+        const row = await plainForm({ date: called('التاريخ', required(date)), in: called('إيداع', positive), out: called('سحب', positive) }, { date: 'التاريخ مطلوب.' });
+        const sum = round(Number(row.in ?? 0) - Number(row.out ?? 0));
+        if (!sum) wrong('أدخل مبلغ إيداع أو سحب', 'in');
+        const now = this.records.now();
+        await context().db.bank_statement_lines.create({ data: { reconciliation_id: reconciliation, line_date: parseDay(row.date)!, description: [...words(description)].slice(0, 500).join('') || null, reference: [...words(reference)].slice(0, 100).join('') || null, amount: sum, created_at: now, updated_at: now } });
+      }));
+    });
   }
   /** The same amount, on the nearest day. */
   @Post(':id/auto-match') @RequirePermission(DASHBOARD, CREATE)

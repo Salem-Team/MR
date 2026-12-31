@@ -6,6 +6,7 @@ import { context, currentUser, web } from '../../common/context';
 import { dayText } from '../../common/dates';
 import { NOT_FOUND_MESSAGE, ValidationError } from '../../common/errors';
 import { Exports } from '../../common/exports.service';
+import { keyIn, numberIn, wordsOrNull } from '../../common/imports.service';
 import { amount, between, Check, every, formBody, integer, nullable, oneOf, plainForm, required, string, text } from '../../common/fields';
 import { round } from '../../common/numbers';
 import { Screen } from '../../web/screen';
@@ -16,6 +17,7 @@ import { all, any, Sql } from '../clients/client-scope';
 import { ClientRecords } from '../clients/records.service';
 import { asked } from '../inventory/lookups';
 import type { Account } from './books';
+import { FinanceSheets } from './finance-sheets.service';
 import { FinanceLists } from './lists';
 import type { MoneyReports } from './money-reports';
 import { BUDGET_TYPES } from './overview';
@@ -32,12 +34,14 @@ const PAGES: Record<string, [permission: string, path: string]> = {
 const span = (min: number, max: number): Check => (value, label) => (/^\d+$/.test(text(value)) && !between(min, max)(value, label) ? null : `يجب أن تكون قيمة ${label} بين ${min} و ${max}.`);
 interface Named { project: { name: string; budget: Prisma.JsonValue } | null; account: Pick<Account, 'account_code' | 'account_name'> | null }
 
-/** Budgets against what was really spent. Reading a sheet in stays in Laravel. */
+const SHEET = ['النوع', 'السنة', 'الربع', 'المشروع', 'رقم الحساب', 'المبلغ', 'سبب الانحراف'];
+
+/** Budgets against what was really spent. */
 @Controller('finance/budgets')
 @Screen('signed-in')
 @RequirePermission(DASHBOARD, VIEW)
 export class BudgetsController {
-  constructor(private readonly web: WebService, private readonly lists: FinanceLists, private readonly records: ClientRecords, private readonly exports: Exports) {}
+  constructor(private readonly web: WebService, private readonly lists: FinanceLists, private readonly records: ClientRecords, private readonly exports: Exports, private readonly sheets: FinanceSheets) {}
   private get scope() { return this.lists.scope; }
 
   /** A project's budget is of its project's branch. One without a branch is not shown to a user kept to one. */
@@ -141,10 +145,30 @@ export class BudgetsController {
   @Post() @RequirePermission(DASHBOARD, VIEW, 'finance.budgets.create')
   async store(@Res() _res: Response) {
     await this.scope.mayWrite();
+    const { year } = await this.add();
+    return this.web.redirect(`/finance/budgets?year=${year}`, { success: 'تم إنشاء الموازنة بنجاح' });
+  }
+  private async add() {
     const data = await this.form(null);
     const now = this.records.now();
-    await context().db.budgets.create({ data: { ...data, tenant_id: currentUser().tenantId, status: 'draft', created_at: now, updated_at: now } });
-    return this.web.redirect(`/finance/budgets?year=${data.year}`, { success: 'تم إنشاء الموازنة بنجاح' });
+    return context().db.budgets.create({ data: { ...data, tenant_id: currentUser().tenantId, status: 'draft', created_at: now, updated_at: now } });
+  }
+
+  @Get('import/template') @RequirePermission(DASHBOARD, 'finance.budgets.create')
+  template(@Res() _res: Response) {
+    return this.exports.sheets('budgets-template', [{ title: 'الموازنات', columns: SHEET, rows: [[BUDGET_TYPES.salaries, Number(this.lists.today().slice(0, 4)), '', '', '', 100000, '']] }]);
+  }
+  /** Drafts that wait for approval, as those entered by hand. */
+  @Post('import') @RequirePermission(DASHBOARD, 'finance.budgets.create')
+  async import(@Res() _res: Response) {
+    this.open();
+    await this.scope.mayWrite();
+    const { sheets } = this;
+    return sheets.file.rows(SHEET.length, async ([type, year, quarter, project, account, sum, reason]) => sheets.row({
+      type: keyIn(BUDGET_TYPES, type), year, quarter, project_id: await sheets.idOf('projects', ['code', 'name'], project, 'المشروع'),
+      // A budget may be on a general account: what was spent is added up from those under it.
+      account_id: await sheets.idOf('chart_of_accounts', ['account_code'], account, 'حساب المصروف', sql`t.account_type = 'expenses'`), amount: numberIn(sum), variance_reason: wordsOrNull(reason),
+    }, () => this.add()), SHEET);
   }
 
   @Put(':id') @RequirePermission(DASHBOARD, VIEW, 'finance.budgets.edit')

@@ -119,6 +119,9 @@ export class FinanceScope {
   async mayWrite(row: object | null = null) {
     const user = currentUser();
     if (!user.isSuperAdmin && this.limiter.hit(`finance:${context().company?.slug ?? ''}:${user.id}`, WRITES_A_MINUTE) < 0) throw new TooManyRequests(WRITES_A_MINUTE, 'تم تجاوز الحد المسموح لطلبات تعديل المالية. انتظر قليلاً ثم أعد المحاولة.');
+    await this.keepsToBranch(row);
+  }
+  async keepsToBranch(row: object | null = null) {
     const locked = this.locked();
     if (locked === null) return;
     for (const [path, value] of leaves(formBody())) {

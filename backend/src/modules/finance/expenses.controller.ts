@@ -3,14 +3,17 @@ import { bank_accounts, expenses, Prisma } from '@prisma/client';
 import type { Response } from 'express';
 import { RequirePermission } from '../../auth/auth.guard';
 import { context, currentUser, web } from '../../common/context';
+import { Exports } from '../../common/exports.service';
+import { dayIn, keyIn, numberIn, wordsOrNull } from '../../common/imports.service';
 import { dayText } from '../../common/dates';
-import { Check, date, every, formBody, nullable, oneOf, plainForm, required, say, string, text } from '../../common/fields';
+import { Check, date, every, formBody, nullable, oneOf, plainForm, required, say, string, text, validForm } from '../../common/fields';
 import { filtersOf, paginate, perPageOf } from '../../common/paginate';
 import { Screen } from '../../web/screen';
 import { WebService } from '../../web/web.service';
 import { all } from '../clients/client-scope';
 import { ClientRecords } from '../clients/records.service';
 import { asked, contains, flagged, minutes } from '../inventory/lookups';
+import { FinanceSheets } from './finance-sheets.service';
 import { LedgerService } from './ledger.service';
 import { FinanceLists, Option } from './lists';
 import { dayMonthYear, exchangeRate, EXCHANGE_RATE, idIn, METHOD_LABELS, mustBeAllowed, paid, PAY_METHODS, readForm, UNKNOWN, upTo, wholeId } from './paper-form';
@@ -18,6 +21,7 @@ import { SPENT } from './paper-postings.service';
 import { PapersService } from './papers.service';
 
 const { sql } = Prisma;
+const DASHBOARD = 'finance.dashboard.view';
 const [VIEW, CREATE, EDIT, APPROVE] = ['finance.expenses.view', 'finance.expenses.create', 'finance.expenses.edit', 'finance.expenses.approve'];
 const HOME = '/finance/expenses';
 export const STATUSES: Record<string, string> = { draft: 'مسودة', pending: 'قيد المراجعة', approved: 'موافق عليه', rejected: 'مرفوض', paid: 'مدفوعة' };
@@ -34,12 +38,16 @@ const NEEDED = {
 type Account = { id: bigint; account_code: string; account_name: string };
 const labelOf = (method: string | null) => (method ? (METHODS as Record<string, string>)[method] ?? UNKNOWN : null);
 
-/** What was spent. A receipt sent as a file, and the list as a sheet, stay in Laravel. */
+const SHEET = ['التاريخ', 'البيان', 'الفئة', 'المبلغ', 'طريقة الدفع', 'رقم الحساب', 'المشروع', 'مركز التكلفة', 'المورد', 'رقم الإيصال', 'ملاحظات'];
+const SHEET_CATEGORIES = { operating: 'مصروفات تشغيلية', administrative: 'مصروفات إدارية', marketing: 'مصروفات تسويقية', maintenance: 'مصروفات صيانة', travel: 'مصروفات سفر', other: 'مصروفات أخرى' };
+const SHEET_METHODS = { cash: 'نقدي', bank_transfer: 'تحويل بنكي', instapay: 'إنستاباي', credit_card: 'بطاقة ائتمانية', cheque: 'شيك', online: 'دفع إلكتروني', other: 'أخرى' };
+
+/** What was spent. A receipt sent as a file stays in Laravel. */
 @Controller('finance/expenses')
 @Screen('signed-in')
 @RequirePermission(VIEW)
 export class ExpensesController {
-  constructor(private readonly web: WebService, private readonly lists: FinanceLists, private readonly records: ClientRecords, private readonly papers: PapersService, private readonly ledger: LedgerService) {}
+  constructor(private readonly web: WebService, private readonly lists: FinanceLists, private readonly records: ClientRecords, private readonly papers: PapersService, private readonly ledger: LedgerService, private readonly files: Exports, private readonly sheets: FinanceSheets) {}
   private get scope() { return this.lists.scope; }
   private find = (id: string) => this.scope.find<expenses>('expenses', id);
 
@@ -116,14 +124,14 @@ export class ExpensesController {
     } });
   }
 
-  private async form(row: expenses | null) {
+  private async form(row: expenses | null, read = plainForm) {
     const { status, supplier_id: supplier, project_id: project, account_id: account, category } = formBody();
     const leaves = status === 'paid' || (status === 'approved' && !supplier);
     const numbered = (value: unknown) => (/^\d{1,18}$/.test(text(value)) ? BigInt(text(value)) : 0n);
     const ofBoq: Check = async (value) => (text(value).startsWith(BOQ) && !(row && category === row.category) && !((await this.boq(numbered(project)))[text(numbered(project).toString())] ?? []).includes(text(value)) ? 'بند المقايسة المختار لا يتبع هذا المشروع.' : null);
     const mayDecide: Check = (value) => (((['approved', 'paid', 'rejected'].includes(text(value)) && value !== row?.status) || SPENT.includes(row?.status ?? '')) && !currentUser().can(APPROVE) ? 'لا تملك صلاحية اعتماد المصروفات أو تعديل مصروف معتمد' : null);
     const takesProject: Check = async (value) => (project && (await context().db.chart_of_accounts.count({ where: { id: numbered(value), deleted_at: null, cost_center_policy: 'not_accepted' } })) ? 'هذا الحساب لا يقبل مراكز التكلفة؛ اختر حساباً آخر أو أزل المشروع' : null);
-    const body = await plainForm((sent) => ({
+    const body = await read((sent) => ({
       category: required(every(string(255), ofBoq)), description: required(string(5000)), amount: paid, currency: required(every(string(), oneOf('EGP', 'USD', 'EUR', 'GBP'))), ...exchangeRate(sent), expense_date: required(date), status: required(every(oneOf(...Object.keys(STATUSES)), mayDecide)), receipt_number: upTo(255),
       // A receipt comes as a file, and forms with files go to Laravel.
       receipt_file: nullable((_, label) => [`${label} يجب أن يكون ملفاً.`, `صيغة ملف ${label} غير مدعومة.`]), notes: upTo(5000), account_id: nullable(every(this.scope.chosen('chart_of_accounts', row ? undefined : this.lists.taking), takesProject)),
@@ -136,12 +144,28 @@ export class ExpensesController {
       cost_center_id: 'id', department_id: 'id', fiscal_period_id: 'id',
     });
   }
-  private async save(row: expenses | null) {
-    const data = await this.form(row);
+  private async save(row: expenses | null, read = plainForm) {
+    const data = await this.form(row, read);
     return this.records.transaction(async (work) => {
       const period = await this.ledger.periodForPosting(work, (data.expense_date ?? row!.expense_date) as Date);
       return this.papers.saveExpense(work, row, { ...data, ...(period && { fiscal_period_id: period.id }) });
     });
+  }
+
+  @Get('import/template') @RequirePermission(DASHBOARD, CREATE)
+  template(@Res() _res: Response) {
+    return this.files.sheets('expenses-template', [{ title: 'المصروفات', columns: SHEET, rows: [[this.lists.today(), 'فاتورة كهرباء', 'مصروفات إدارية', 1500, 'نقدي', '', '', '', '', '', '']] }]);
+  }
+  /** They wait for approval, so nothing reaches the books yet. */
+  @Post('import') @RequirePermission(DASHBOARD, CREATE)
+  async import(@Res() _res: Response) {
+    await this.scope.mayWrite();
+    const { sheets } = this;
+    return sheets.file.rows(SHEET.length, async ([date, description, category, amount, method, account, project, center, supplier, receipt, notes]) => sheets.row({
+      expense_date: dayIn(date), description: wordsOrNull(description), category: keyIn(SHEET_CATEGORIES, category) ?? 'other', amount: numberIn(amount), payment_method: keyIn(SHEET_METHODS, method), account_id: await sheets.accountOf(account),
+      project_id: await sheets.idOf('projects', ['code', 'name'], project, 'المشروع'), cost_center_id: await sheets.centerOf(center), supplier_id: await sheets.idOf('suppliers', ['name'], supplier, 'المورد'), receipt_number: wordsOrNull(receipt), notes: wordsOrNull(notes),
+      currency: 'EGP', status: 'pending',
+    }, () => this.save(null, validForm)), SHEET);
   }
 
   @Post()

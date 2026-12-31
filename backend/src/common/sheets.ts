@@ -6,7 +6,7 @@ import { systemDateTime } from './dates';
 export interface Sheet { title: string; columns: string[] | null; rows: unknown[][]; asText?: number[]; written?: boolean; header?: { color: string; framed?: boolean } }
 /** The library's own zip files, which it exports without types. */
 const zip = (CFB as { utils: { cfb_new(options: object): unknown; cfb_add(file: unknown, name: string, body: Buffer, options: object): void } }).utils;
-type Cell = string | number | boolean | null;
+export type Cell = string | number | boolean | null;
 
 const xml = (text: string) => text.replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\ufffe\uffff]/g, '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
 const column = (index: number) => utils.encode_col(index);

@@ -14,6 +14,8 @@ export interface RequestContext {
   routeId?: bigint;
   /** Set on screens, which sign in with Laravel's session cookie. */
   web?: WebRequest;
+  /** Set while a sheet is read in: what its rows announce waits until all of them are stored. */
+  after?: (() => Promise<unknown>)[];
 }
 
 const storage = new AsyncLocalStorage<RequestContext>();

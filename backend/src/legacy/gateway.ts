@@ -24,6 +24,7 @@ const FILES: [methods: string[], path: RegExp][] = [
   [['GET'], /^\/(branches|projects|leads|work\/(contracts|tasks|timesheet)|hr\/(shifts|leaves|designations|departments|employees|salaries(\/inventory)?)|finance\/invoices)\/export$/],
   [['GET'], /^\/finance\/((treasury|cheques|liabilities|suppliers(\/\d{1,18})?|facilities|guarantees|letters-of-credit|(client|subcontractor)-claims|budgets|chart-of-accounts|ai-cfo|reports\/(branches|analyses))\/export|progress-claims\/\d{1,18}\/print|chart-of-accounts\/log|reports\/export(-download)?\/[\w-]+)$/],
   [['POST'], /^\/finance\/reports\/export-queue\/[\w-]+$/],
+  [['GET'], /^\/finance\/(expenses|budgets|journal-entries)\/import\/template$/],
   [['GET', 'POST'], /^\/hr\/attendance\/export$/], [['GET'], /^\/exports\/download\/[^/]+$/],
 ];
 const SCREENS: [methods: string[], path: RegExp][] = [
@@ -187,9 +188,10 @@ const DRAWS = /^\/finance\/price-quotes\/(create|\d{1,18}\/edit)$/;
 const listed = (list: typeof MIGRATED, method: string, path: string) => list.some(([methods, pattern]) => methods.includes(method) && pattern.test(path));
 /** Forms that may come with files, sent as POST whatever they mean. Any other form sent as files is still Laravel's, although the same form without them has moved. */
 const TAKES_FILES: typeof SCREENS = [
+  [['POST'], /^\/finance\/((expenses|budgets|journal-entries)\/import|reconciliations\/\d{1,18}\/lines\/import)$/],
   [['POST'], /^\/leads\/\d{1,18}\/(documents|workflow\/fields)$/], [['POST'], /^\/system\/settings\/modules\/[\w-]+$/],
 ];
-export const isScreen = (method: string, path: string) => listed(SCREENS, method, path) || listed(FILES, method, path);
+export const isScreen = (method: string, path: string) => [SCREENS, FILES, TAKES_FILES].some((list) => listed(list, method, path));
 export const isMigrated = (method: string, path: string) => listed(MIGRATED, method, path);
 
 const HOP_BY_HOP = ['connection', 'keep-alive', 'proxy-authenticate', 'proxy-authorization', 'te', 'trailer', 'transfer-encoding', 'upgrade'];
@@ -218,7 +220,7 @@ export function gateway(env: Env, tenancy: Tenancy, web: WebService) {
       }
       // The same address asked for as a file is Laravel's.
       const withFiles = /^multipart\//i.test(req.get('content-type') ?? '');
-      if ((withFiles ? listed(TAKES_FILES, req.method, req.path) : isScreen(req.method, req.path)) && (!('format' in req.query) || listed(FILES, req.method, req.path))) {
+      if ((listed(TAKES_FILES, req.method, req.path) || (!withFiles && isScreen(req.method, req.path))) && (!('format' in req.query) || listed(FILES, req.method, req.path))) {
         const found = await tenancy.resolve(hostOf(req));
         const opened = found && !deniesPath(found.company, req.path) ? await web.open(found, req, res) : null;
         // A partner's calendar is that of the client portal.

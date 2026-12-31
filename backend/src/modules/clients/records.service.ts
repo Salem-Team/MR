@@ -59,7 +59,9 @@ export class ClientRecords {
   async transaction<T>(work: (work: Work) => Promise<T>): Promise<T> {
     const after: Work['after'] = [];
     const result = await context().db.$transaction((tx) => work({ tx, after }), { timeout: 20_000 });
-    for (const task of after) await task();
+    const { after: waiting } = context();
+    if (waiting) waiting.push(...after);
+    else for (const task of after) await task();
     return result;
   }
 

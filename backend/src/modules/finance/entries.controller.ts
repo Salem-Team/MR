@@ -4,6 +4,8 @@ import type { Response } from 'express';
 import { RequirePermission } from '../../auth/auth.guard';
 import { ActivityService } from '../../common/activity.service';
 import { context, currentUser, web } from '../../common/context';
+import { Exports } from '../../common/exports.service';
+import { Cell, dayIn, numberIn, words, wordsOrNull, wrong } from '../../common/imports.service';
 import { dayText } from '../../common/dates';
 import { ValidationError } from '../../common/errors';
 import { amount, atLeast, date, eachOf, every, integer, list, nullable, parseDay, required, say, string, text, validForm } from '../../common/fields';
@@ -18,6 +20,7 @@ import { asked, contains } from '../inventory/lookups';
 import { paymentMethods, REVERSAL } from './books';
 import { ownOrShared } from './chart.service';
 import { EntryLine, LedgerService, Rejected } from './ledger.service';
+import { FinanceSheets } from './finance-sheets.service';
 import { askedDay, FinanceLists } from './lists';
 import { YEAR_CLOSE } from './year-close.service';
 
@@ -38,12 +41,14 @@ const refuse = (field: string, message: string): never => { throw new Validation
 type Written = Omit<EntryLine, 'debit_amount' | 'credit_amount'> & { debit_amount: number; credit_amount: number };
 interface Manual { day: Date; description: string; narration: string | null; branch: bigint | null | undefined; lines: Written[] }
 
-/** Entries written by hand. Sheets and entries made from a paper stay in Laravel. */
+const SHEET = ['رقم القيد', 'التاريخ', 'البيان', 'رقم الحساب', 'مدين', 'دائن', 'مركز التكلفة', 'بيان السطر'];
+
+/** Entries written by hand or read from a sheet. Entries made from a paper stay in Laravel. */
 @Controller('finance/journal-entries')
 @Screen('signed-in')
 @RequirePermission(DASHBOARD, VIEW)
 export class EntriesController {
-  constructor(private readonly web: WebService, private readonly lists: FinanceLists, private readonly records: ClientRecords, private readonly ledger: LedgerService, private readonly activity: ActivityService) {}
+  constructor(private readonly web: WebService, private readonly lists: FinanceLists, private readonly records: ClientRecords, private readonly ledger: LedgerService, private readonly activity: ActivityService, private readonly exports: Exports, private readonly sheets: FinanceSheets) {}
   private get scope() { return this.lists.scope; }
 
   private async count(table: string, where: Sql = sql`true`) { return Number((await context().db.$queryRaw<{ n: bigint }[]>`select count(*) as n from ${raw(table)} t where ${this.scope.rows(table, 't')} and ${where}`)[0]!.n); }
@@ -145,6 +150,10 @@ export class EntriesController {
   @Post() @RequirePermission(DASHBOARD, VIEW, 'finance.journal_entries.create')
   async store(@Res() _res: Response) {
     await this.scope.mayWrite();
+    await this.add();
+    return this.web.redirect(HOME, { success: 'تم إنشاء القيد بنجاح' });
+  }
+  private async add() {
     const form = await this.form();
     await this.records.transaction(async (work) => {
       const lines = await this.balanced(work, form.lines);
@@ -152,7 +161,39 @@ export class EntriesController {
       const branch = form.branch ?? (await this.ledger.branchOfDraft(work.tx, lines));
       await this.ledger.draft(work, { entry_date: form.day, description: form.description, narration: form.narration, branch_id: branch, entry_type: 'Manual', fiscal_period_id: period.id }, await this.ledger.lined(work.tx, lines, branch));
     });
-    return this.web.redirect(HOME, { success: 'تم إنشاء القيد بنجاح' });
+  }
+
+  @Get('import/template') @RequirePermission(DASHBOARD, 'finance.journal_entries.create')
+  template(@Res() _res: Response) {
+    const row = (account: string, debit: number | '', credit: number | '') => [1, this.lists.today(), 'قيد افتتاحي', account, debit, credit, '', ''];
+    return this.exports.sheets('journal-entries-template', [{ title: 'قيود اليومية', columns: SHEET, rows: [row('1100', 1000, ''), row('3100', '', 1000)] }]);
+  }
+
+  /** Rows under one number are one entry, a draft to be looked at and then posted. */
+  @Post('import') @RequirePermission(DASHBOARD, 'finance.journal_entries.create')
+  async import(@Res() _res: Response) {
+    await this.scope.mayWrite();
+    return this.sheets.file.run(SHEET.length, async (lines, errors) => {
+      const first = new Map<string, number>(); const entries = new Map<number, [number, Cell[]][]>();
+      for (const [line, cells] of lines) {
+        if (cells[0] === null) { errors.push(`الصف ${line}: رقم القيد مطلوب`); continue; }
+        const at = first.get(words(cells[0])) ?? line;
+        first.set(words(cells[0]), at);
+        entries.set(at, [...(entries.get(at) ?? []), [line, cells]]);
+      }
+      let count = 0;
+      await this.sheets.file.each(entries, errors, async (rows) => {
+        const [, head] = rows[0]!; const day = dayIn(head[1]);
+        const written = [];
+        for (const [line, cells] of rows) {
+          if (cells[1] !== null && dayIn(cells[1]) !== day) wrong(`تاريخ الصف ${line} مختلف عن باقي القيد`);
+          written.push({ account_id: await this.sheets.accountOf(cells[3]), debit_amount: numberIn(cells[4]), credit_amount: numberIn(cells[5]), cost_center_id: await this.sheets.centerOf(cells[6]), description: wordsOrNull(cells[7]) });
+        }
+        await this.sheets.row({ entry_date: day, description: wordsOrNull(head[2]), lines: written }, () => this.add());
+        count += rows.length;
+      });
+      return count;
+    }, SHEET);
   }
 
   private isInClosedPeriod = async (entry: journal_entries) => entry.fiscal_period_id !== null && (await this.count('fiscal_periods', sql`t.id = ${entry.fiscal_period_id} and t.status = 'Closed'`)) > 0;
