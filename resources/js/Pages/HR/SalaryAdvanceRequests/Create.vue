@@ -183,7 +183,7 @@ function submit() {
               </VCol>
 
               <VCol cols="12">
-                <VFileInput
+                <AppFileInput
                   v-model="form.attachment"
                   label="مرفق (اختياري)"
                   accept=".pdf,.jpg,.jpeg,.png"

@@ -253,7 +253,7 @@ const emptySalaryAdvanceDescription = computed(() =>
 
 const selected = ref<number[]>([])
 const approvableIds = computed<number[]>(() => props.canApprove
-  ? requestsList.value.filter((r: any) => ['pending_hr_review', 'pending_admin_review'].includes(r.status) && r.user_id !== authUser.value?.id).map((r: any) => r.id)
+  ? requestsList.value.filter((r: any) => ['pending_hr_review', 'pending_admin_review'].includes(r.status) && (authUser.value?.is_superadmin || r.user_id !== authUser.value?.id)).map((r: any) => r.id)
   : [])
 </script>
 

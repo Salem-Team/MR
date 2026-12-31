@@ -187,7 +187,7 @@ function submit() {
               <VCardText class="pa-4 pa-sm-6">
                 <VRow>
                   <VCol cols="12" md="6">
-                    <VTextField
+                    <AppTextField
                       v-model="form.name"
                       :label="`${t('hr.employees.fullName')} *`"
                       variant="outlined"
@@ -198,7 +198,7 @@ function submit() {
                     />
                   </VCol>
                   <VCol cols="12" md="6">
-                    <VTextField
+                    <AppTextField
                       v-model="form.email"
                       :label="`${t('Email')} *`"
                       type="email"
@@ -210,7 +210,7 @@ function submit() {
                     />
                   </VCol>
                   <VCol cols="12" md="6">
-                    <VTextField
+                    <AppTextField
                       v-model="form.password"
                       :label="`${t('Password')} *`"
                       type="password"
@@ -222,7 +222,7 @@ function submit() {
                     />
                   </VCol>
                   <VCol cols="12" md="6">
-                    <VSelect
+                    <AppSelect
                       v-model="form.role"
                       :items="roleOptions"
                       item-title="title"
@@ -236,7 +236,7 @@ function submit() {
                     />
                   </VCol>
                   <VCol cols="12" md="6">
-                    <VTextField
+                    <AppTextField
                       :model-value="t('hr.employees.autoCode')"
                       :label="t('hr.employees.employeeCode')"
                       variant="outlined"
@@ -248,7 +248,7 @@ function submit() {
                     />
                   </VCol>
                   <VCol cols="12" md="6">
-                    <VTextField
+                    <AppTextField
                       v-model="form.phone"
                       :label="`${t('hr.employees.phoneNumber')} *`"
                       variant="outlined"
@@ -272,7 +272,7 @@ function submit() {
               <VCardText class="pa-4 pa-sm-6">
                 <VRow>
                   <VCol cols="12" md="6">
-                    <VSelect
+                    <AppSelect
                       v-model="form.department_id"
                       :items="departments.map(d => ({ title: d.name, value: d.id }))"
                       :label="t('hr.employees.departmentSelect')"
@@ -283,7 +283,7 @@ function submit() {
                     />
                   </VCol>
                   <VCol cols="12" md="6">
-                    <VAutocomplete
+                    <AppAutocomplete
                       v-model="form.manager_id"
                       :items="managers ?? []"
                       :item-title="employeeLabel"
@@ -297,7 +297,7 @@ function submit() {
                     />
                   </VCol>
                   <VCol cols="12" md="6">
-                    <VAutocomplete
+                    <AppAutocomplete
                       v-model="form.default_cost_center_id"
                       :items="costCenters ?? []"
                       :item-title="c => `${c.name} (${c.code})`"
@@ -313,7 +313,7 @@ function submit() {
                     />
                   </VCol>
                   <VCol v-if="form.pay_type === 'monthly'" cols="12" md="6">
-                    <VSelect
+                    <AppSelect
                       v-model="form.project_cost_basis"
                       :items="[{ title: 'بالساعات', value: 'hours' }, { title: 'باليومية', value: 'days' }]"
                       label="حساب شغله على المشاريع"
@@ -326,7 +326,7 @@ function submit() {
                     />
                   </VCol>
                   <VCol cols="12" md="6">
-                    <VSelect
+                    <AppSelect
                       v-model="form.work_site_id"
                       :items="workSites ?? []"
                       item-title="name"
@@ -342,7 +342,7 @@ function submit() {
                     />
                   </VCol>
                   <VCol cols="12" md="6">
-                    <VSelect
+                    <AppSelect
                       v-model="form.extra_work_site_ids"
                       :items="workSites ?? []"
                       item-title="name"
@@ -360,7 +360,7 @@ function submit() {
                     />
                   </VCol>
                   <VCol cols="12" md="6">
-                    <VSelect
+                    <AppSelect
                       v-model="form.designation_id"
                       :items="designations.map(d => ({ title: d.name_ar || d.name, value: d.id }))"
                       :label="t('hr.employees.designation')"
@@ -371,7 +371,7 @@ function submit() {
                     />
                   </VCol>
                   <VCol cols="12" md="6">
-                    <VSelect
+                    <AppSelect
                       v-model="form.branch_id"
                       :items="branchOptions"
                       item-title="title"
@@ -387,7 +387,7 @@ function submit() {
                     />
                   </VCol>
                   <VCol cols="12" md="6">
-                    <VSelect
+                    <AppSelect
                       v-model="form.employment_type"
                       :items="employmentTypeOptions"
                       :label="t('hr.employees.employmentType.label')"
@@ -398,7 +398,7 @@ function submit() {
                     />
                   </VCol>
                   <VCol v-if="canEditSalary" cols="12" md="6">
-                    <VSelect
+                    <AppSelect
                       v-model="form.pay_type"
                       :items="payTypeOptions"
                       label="نظام القبض"
@@ -412,7 +412,7 @@ function submit() {
                     />
                   </VCol>
                   <VCol v-if="canEditSalary" cols="12" md="6">
-                    <VTextField
+                    <AppTextField
                       v-model.number="form.salary"
                       :label="payRateLabel(form.pay_type) ?? t('hr.employees.basicSalary')"
                       type="number"
@@ -458,7 +458,7 @@ function submit() {
               <VDivider />
               <VCardText class="pa-4 pa-sm-6">
                 <div class="d-flex flex-column gap-4 gap-md-6">
-                  <VSelect
+                  <AppSelect
                     v-model="form.permissions"
                     :items="permissionOptions"
                     label="صلاحيات إضافية (اختياري)"
@@ -472,7 +472,7 @@ function submit() {
                     :menu-props="{ maxHeight: 320 }"
                     class="hr-employee-create__perms mb-2 mb-md-4"
                   />
-                  <VSelect
+                  <AppSelect
                     v-model="form.status"
                     :items="statusOptions"
                     :label="`${t('hr.employees.initialStatus')} *`"
@@ -483,7 +483,7 @@ function submit() {
                     prepend-inner-icon="tabler-circle-dotted"
                   />
 
-                  <VTextarea
+                  <AppTextarea
                     v-model="form.address"
                     :label="t('hr.employees.address')"
                     variant="outlined"

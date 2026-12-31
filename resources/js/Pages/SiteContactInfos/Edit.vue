@@ -67,7 +67,7 @@ const publicPreviewUrl = computed(() => {
     <VCard variant="flat" class="contact-form-card" elevation="0">
       <VCardText>
         <form class="d-flex flex-column gap-4" @submit.prevent="form.put(`/site/contact-infos/${props.item.id}`)">
-          <VSelect
+          <AppSelect
             v-model="form.type"
             :items="typeOptions"
             label="نوع العنصر"

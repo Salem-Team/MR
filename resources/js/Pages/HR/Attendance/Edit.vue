@@ -37,13 +37,13 @@ const form = useForm({
   work_from: props.attendance.work_from || 'office',
   notes: props.attendance.notes || '',
   status: props.attendance.status,
-  locations: (props.attendance.locations ?? []).map(l => ({ label: l.label, work_site_id: l.work_site_id ?? null })) as AttendanceLocation[],
+  locations: (props.attendance.locations ?? []).map(l => ({ label: l.label, work_site_id: l.work_site_id ?? null, map_url: l.map_url ?? null })) as AttendanceLocation[],
 })
 
 const workFromOptions = [
   { title: 'مكتب', value: 'office' },
   { title: 'عن بُعد', value: 'remote' },
-  { title: 'هجين', value: 'hybrid' },
+  { title: 'مكتب وعن بُعد', value: 'hybrid' },
 ]
 
 const statusOptions = [
@@ -142,7 +142,10 @@ function submit() {
                 />
               </VCol>
 
-              <VCol cols="12">
+              <VCol
+                v-if="!['office', 'hybrid'].includes(form.work_from) || form.locations.length"
+                cols="12"
+              >
                 <AttendanceLocations
                   v-model="form.locations"
                   :work-sites="workSites"

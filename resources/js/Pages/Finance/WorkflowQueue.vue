@@ -133,7 +133,7 @@ const confirmFee = () => {
       <VCard v-if="active" title="استلام مبلغ" :subtitle="`${active.label} - ${active.client}`">
         <VCardText>
           <!-- بعد إلغاء دفعة يمكن تصحيح المبلغ -->
-          <VTextField v-model.number="form.amount" type="number" min="0.01" step="0.01" label="المبلغ (ج.م) *" :readonly="!active.reopened" :error-messages="form.errors.amount" class="mb-3" />
+          <AppTextField v-model.number="form.amount" type="number" min="0.01" step="0.01" label="المبلغ (ج.م) *" :readonly="!active.reopened" :error-messages="form.errors.amount" class="mb-3" />
           <PaymentMethodSelect
             v-model="form.payment_method" v-model:bank-account-id="form.bank_account_id"
             :error-messages="form.errors.payment_method" :bank-error-messages="form.errors.bank_account_id"

@@ -68,7 +68,7 @@ class TrainingController extends Controller
                 'status' => $n->status,
                 'rejection_reason' => $n->rejection_reason,
                 'expense_status' => $n->expense?->status_label,
-                'can_decide' => $manages && (int) $n->user_id !== (int) $user->id,
+                'can_decide' => $manages && ! $user->isBarredFromOwnRequest($n->user_id),
                 'can_withdraw' => $n->status === 'pending' && (int) $n->nominated_by === (int) $user->id,
             ]),
             'employees' => $course->status === 'open' ? $this->targets($user)->whereNotIn('id', $active)->orderBy('name')->get(['id', 'name', 'employee_code']) : [],
@@ -154,7 +154,7 @@ class TrainingController extends Controller
     private function decide(Request $request, TrainingNomination $nomination, callable $action, string $done): RedirectResponse
     {
         $actor = $request->user();
-        abort_if((int) $nomination->user_id === (int) $actor->id, 403, 'لا يمكنك البت في ترشيحك');
+        abort_if($actor->isBarredFromOwnRequest($nomination->user_id), 403, 'لا يمكنك البت في ترشيحك');
         if ($error = $action($nomination, $actor)) {
             return back()->with('error', $error);
         }

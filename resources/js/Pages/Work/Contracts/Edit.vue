@@ -265,7 +265,7 @@ function getFileIcon(mimeType: string) {
 
               <VRow class="mb-6">
                 <VCol cols="12" md="4">
-                  <VTextField
+                  <AppTextField
                     v-model="form.contract_number"
                     label="رقم العقد المرجعي *"
                     variant="outlined"
@@ -276,7 +276,7 @@ function getFileIcon(mimeType: string) {
                 </VCol>
 
                 <VCol cols="12" md="8">
-                  <VTextField
+                  <AppTextField
                     v-model="form.subject"
                     label="موضوع العقد *"
                     variant="outlined"
@@ -287,7 +287,7 @@ function getFileIcon(mimeType: string) {
                 </VCol>
 
                 <VCol v-if="form.party_type === 'client'" cols="12" md="4">
-                  <VSelect
+                  <AppSelect
                     v-model="form.party_id"
                     :items="clients.map(c => ({ title: c.company || c.name, value: c.id }))"
                     label="اختر العميل *"
@@ -298,7 +298,7 @@ function getFileIcon(mimeType: string) {
                   />
                 </VCol>
                 <VCol v-else-if="form.party_type === 'employee'" cols="12" md="4">
-                  <VSelect
+                  <AppSelect
                     v-model="form.party_id"
                     :items="users.map(u => ({ title: u.name, value: u.id }))"
                     label="اختر الموظف *"
@@ -314,7 +314,7 @@ function getFileIcon(mimeType: string) {
                   </VAlert>
                 </VCol>
                 <VCol v-else-if="form.party_type === 'other'" cols="12" md="4">
-                  <VTextField
+                  <AppTextField
                     v-model="form.party_name"
                     label="اسم الطرف الخارجي *"
                     variant="outlined"
@@ -324,7 +324,7 @@ function getFileIcon(mimeType: string) {
                 </VCol>
 
                 <VCol cols="12" md="4">
-                  <VSelect
+                  <AppSelect
                     v-model="form.type"
                     :items="typeOptions"
                     label="نوع التعاقد *"
@@ -335,7 +335,7 @@ function getFileIcon(mimeType: string) {
                   />
                 </VCol>
                 <VCol cols="12" md="4">
-                  <VSelect
+                  <AppSelect
                     v-model="form.execution_type"
                     :items="executionTypeOptions"
                     :label="form.party_type === 'client' ? 'نوع العقد (Cost Plus / BOQ) *' : 'نوع العقد (Cost Plus / BOQ)'"
@@ -345,7 +345,7 @@ function getFileIcon(mimeType: string) {
                   />
                 </VCol>
                 <VCol v-if="form.execution_type === 'cost_plus'" cols="12" md="4">
-                  <VTextField
+                  <AppTextField
                     v-model="form.fee_percent"
                     type="number"
                     min="0"
@@ -395,7 +395,7 @@ function getFileIcon(mimeType: string) {
 
               <VRow v-if="usesSavedLocation" class="mb-2">
                 <VCol cols="12" md="6">
-                  <VAutocomplete
+                  <AppAutocomplete
                     v-model="form.location_id"
                     :items="savedLocations"
                     item-title="title"
@@ -413,7 +413,7 @@ function getFileIcon(mimeType: string) {
                         :subtitle="item.raw.address || undefined"
                       />
                     </template>
-                  </VAutocomplete>
+                  </AppAutocomplete>
                 </VCol>
 
                 <VCol cols="12" md="6">
@@ -454,7 +454,7 @@ function getFileIcon(mimeType: string) {
 
               <VRow class="mb-6">
                 <VCol cols="12" md="6">
-                  <VTextField
+                  <AppTextField
                     v-model="form.title"
                     label="عنوان المقر / الموقع"
                     variant="outlined"
@@ -466,7 +466,7 @@ function getFileIcon(mimeType: string) {
                 </VCol>
 
                 <VCol cols="12" md="6">
-                  <VTextField
+                  <AppTextField
                     v-model="form.location_link"
                     label="رابط الموقع"
                     variant="outlined"
@@ -484,7 +484,7 @@ function getFileIcon(mimeType: string) {
 
               <VRow class="mb-6">
                 <VCol cols="12" md="4">
-                  <VTextField
+                  <AppTextField
                     v-model.number="form.value"
                     label="إجمالي قيمة العقد"
                     type="number"
@@ -496,7 +496,7 @@ function getFileIcon(mimeType: string) {
                 </VCol>
 
                 <VCol cols="12" md="2">
-                  <VTextField
+                  <AppTextField
                     v-model="form.currency"
                     label="العملة"
                     variant="outlined"
@@ -533,7 +533,7 @@ function getFileIcon(mimeType: string) {
 
               <VRow class="mb-8">
                 <VCol cols="12" md="6">
-                  <VTextarea
+                  <AppTextarea
                     v-model="form.description"
                     label="وصف العقد (نص حر بلا حد)"
                     rows="6"
@@ -551,7 +551,7 @@ function getFileIcon(mimeType: string) {
                       إدراج هيكل نموذجي
                     </VBtn>
                   </div>
-                  <VTextarea
+                  <AppTextarea
                     v-model="form.terms"
                     label=" "
                     rows="8"
@@ -589,7 +589,7 @@ function getFileIcon(mimeType: string) {
                         سيتم إضافة هذه الملفات إلى المرفقات الحالية للعقد
                       </p>
                     </div>
-                    <VFileInput
+                    <AppFileInput
                       :model-value="form.attachments"
                       label="اختر ملفات إضافية..."
                       variant="outlined"
@@ -606,7 +606,7 @@ function getFileIcon(mimeType: string) {
                 </VCol>
 
                 <VCol cols="12" md="4" class="mt-4">
-                  <VSelect
+                  <AppSelect
                     v-model="form.status"
                     :items="statusOptions"
                     label="تحديث الحالة *"

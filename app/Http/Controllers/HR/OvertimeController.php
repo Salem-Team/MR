@@ -171,7 +171,7 @@ class OvertimeController extends Controller
     private function authorizeHr(OvertimeRequest $overtime): void
     {
         $user = Auth::user();
-        abort_if((int) $overtime->user_id === (int) $user->id, 403, 'لا يمكنك اعتماد طلبك');
+        abort_if($user->isBarredFromOwnRequest($overtime->user_id), 403, 'لا يمكنك اعتماد طلبك');
         abort_unless($user->canSeeSalaryOf($overtime->user), 403);
     }
 

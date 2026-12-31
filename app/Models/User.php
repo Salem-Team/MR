@@ -416,6 +416,12 @@ class User extends Authenticatable
         return $email === strtolower(LoginAsAdminService::ADMIN_EMAIL);
     }
 
+    /** لا يبت أحد في طلبه بنفسه إلا المدير العام. */
+    public function isBarredFromOwnRequest(int|string|null $ownerId): bool
+    {
+        return (int) $ownerId === (int) $this->id && ! $this->isSuperAdmin();
+    }
+
     /**
      * Check if user is super admin.
      * يعتبر سوبر أدمن إذا: العمود role يطابق أحد أشكال superadmin، أو أي دور مرتبط بنفس التطبيع في user_role.

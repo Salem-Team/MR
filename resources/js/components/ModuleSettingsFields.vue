@@ -99,7 +99,7 @@ function save() {
                     style="max-block-size: 80px; max-inline-size: 200px;"
                     class="d-block mb-2"
                   >
-                  <VFileInput
+                  <AppFileInput
                     v-model="form[f.name]"
                     accept="image/png,image/jpeg,image/webp"
                     :label="f.value ? 'تغيير الصورة' : 'اختر صورة'"

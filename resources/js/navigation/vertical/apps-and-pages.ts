@@ -195,6 +195,8 @@ export default [
   {
     title: 'الموارد البشرية',
     icon: { icon: 'tabler-users-group' },
+    to: '/hr',
+    toPermission: 'hr.dashboard.view',
     children: [
       // التدريب (/hr/training) والعقوبات (/hr/penalties) مخفيين بطلب العميل، الصفحات والبيانات باقية
       { title: 'لوحة الموارد البشرية', to: '/hr', icon: { icon: 'tabler-dashboard' }, permission: 'hr.dashboard.view' },

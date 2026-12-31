@@ -283,7 +283,7 @@ function submit() {
 
                 <VRow dense>
                   <VCol cols="12" md="6">
-                    <VAutocomplete
+                    <AppAutocomplete
                       v-model="form.user_id"
                       :items="employeeItems"
                       item-title="title"
@@ -300,7 +300,7 @@ function submit() {
                     />
                   </VCol>
                   <VCol cols="12" md="6">
-                    <VAutocomplete
+                    <AppAutocomplete
                       v-model="form.award_type_id"
                       :items="awardTypeItems"
                       item-title="title"
@@ -314,7 +314,7 @@ function submit() {
                   </VCol>
 
                   <VCol cols="12">
-                    <VTextField
+                    <AppTextField
                       v-model="form.award_name"
                       label="اسم التقدير الظاهر *"
                       density="comfortable"
@@ -325,7 +325,7 @@ function submit() {
                     />
                   </VCol>
                   <VCol cols="12">
-                    <VTextarea
+                    <AppTextarea
                       v-model="form.description"
                       label="الوصف *"
                       rows="3"
@@ -336,7 +336,7 @@ function submit() {
                     />
                   </VCol>
                   <VCol cols="12" sm="6">
-                    <VTextField
+                    <AppTextField
                       v-model.number="form.value"
                       type="number"
                       label="القيمة المالية (اختياري)"
@@ -359,7 +359,7 @@ function submit() {
                     />
                   </VCol>
                   <VCol cols="12">
-                    <VTextField
+                    <AppTextField
                       v-model="form.achievement"
                       label="الإنجاز / سبب المنح *"
                       density="comfortable"
@@ -370,7 +370,7 @@ function submit() {
                     />
                   </VCol>
                   <VCol cols="12">
-                    <VTextarea
+                    <AppTextarea
                       v-model="form.notes"
                       label="ملاحظات داخلية"
                       rows="2"
@@ -381,7 +381,7 @@ function submit() {
                     />
                   </VCol>
                   <VCol cols="12">
-                    <VFileInput
+                    <AppFileInput
                       :model-value="certificateFiles"
                       label="شهادة أو مرفق (PDF / صورة)"
                       accept=".pdf,image/png,image/jpeg,image/jpg"

@@ -71,7 +71,7 @@ onMounted(() => ensureCustomShape())
     </VRadioGroup>
   </VCol>
   <VCol v-if="form.payroll_mode === 'schema'" cols="12" md="6">
-    <VSelect
+    <AppSelect
       v-model="form.payroll_schema_id"
       :items="payrollSchemaOptions"
       item-title="title"
@@ -98,7 +98,7 @@ onMounted(() => ensureCustomShape())
           </p>
           <VRow>
             <VCol cols="12" md="6">
-              <VTextField
+              <AppTextField
                 v-model.number="form.payroll_custom_json.transport_allowance_default"
                 label="بدل نقل (تجاوز)"
                 type="number"
@@ -111,7 +111,7 @@ onMounted(() => ensureCustomShape())
               />
             </VCol>
             <VCol cols="12" md="6">
-              <VTextField
+              <AppTextField
                 v-model.number="form.payroll_custom_json.bonus_default"
                 label="حافز شهري ثابت (تجاوز)"
                 type="number"
@@ -124,7 +124,7 @@ onMounted(() => ensureCustomShape())
               />
             </VCol>
             <VCol cols="12" md="6">
-              <VTextField
+              <AppTextField
                 v-model.number="form.payroll_custom_json.misconduct_deduction_default"
                 label="خصم سوء سلوك افتراضي (تجاوز)"
                 type="number"
@@ -137,7 +137,7 @@ onMounted(() => ensureCustomShape())
               />
             </VCol>
             <VCol cols="12" md="6">
-              <VTextField
+              <AppTextField
                 v-model.number="form.payroll_custom_json.late_deduction_value"
                 label="قيمة خصم التأخير (تجاوز)"
                 type="number"
@@ -150,7 +150,7 @@ onMounted(() => ensureCustomShape())
               />
             </VCol>
             <VCol cols="12" md="6">
-              <VSelect
+              <AppSelect
                 v-model="form.payroll_custom_json.late_deduction_type"
                 :items="lateTypeOptions"
                 label="نوع خصم التأخير (تجاوز)"
@@ -161,7 +161,7 @@ onMounted(() => ensureCustomShape())
               />
             </VCol>
             <VCol cols="12" md="6">
-              <VTextField
+              <AppTextField
                 v-model.number="form.payroll_custom_json.leave_deduction_daily_ratio"
                 label="نسبة خصم يوم إجازة غير مدفوعة (تجاوز)"
                 type="number"

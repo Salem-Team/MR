@@ -194,7 +194,7 @@ class SalaryAdvanceRequestController extends Controller
             'request' => $salaryAdvanceRequest,
             'canApprove' => $canApprove,
             'schedule' => $salaryAdvanceRequest->schedule(),
-            'canPostpone' => $user->hasPermission('hr.salary_advance.approve') && (int) $salaryAdvanceRequest->user_id !== (int) $user->id
+            'canPostpone' => $user->hasPermission('hr.salary_advance.approve') && ! $user->isBarredFromOwnRequest($salaryAdvanceRequest->user_id)
                 && in_array($salaryAdvanceRequest->status, ['approved', 'disbursed'], true),
             'canRequestPostpone' => (int) $salaryAdvanceRequest->user_id === (int) $user->id
                 && in_array($salaryAdvanceRequest->status, ['approved', 'disbursed'], true),
@@ -297,7 +297,7 @@ class SalaryAdvanceRequestController extends Controller
     public function approveByHR(Request $request, SalaryAdvanceRequest $salaryAdvanceRequest): RedirectResponse
     {
         $this->authorize('hr.salary_advance.approve');
-        abort_if((int) $salaryAdvanceRequest->user_id === (int) Auth::id(), 403, 'لا يمكنك اعتماد سلفتك');
+        abort_if(Auth::user()->isBarredFromOwnRequest($salaryAdvanceRequest->user_id), 403, 'لا يمكنك اعتماد سلفتك');
 
         if (! $salaryAdvanceRequest->canBeApprovedByHR()) {
             return redirect()
@@ -322,7 +322,7 @@ class SalaryAdvanceRequestController extends Controller
     public function rejectByHR(Request $request, SalaryAdvanceRequest $salaryAdvanceRequest): RedirectResponse
     {
         $this->authorize('hr.salary_advance.approve');
-        abort_if((int) $salaryAdvanceRequest->user_id === (int) Auth::id(), 403, 'لا يمكنك رفض سلفتك');
+        abort_if(Auth::user()->isBarredFromOwnRequest($salaryAdvanceRequest->user_id), 403, 'لا يمكنك رفض سلفتك');
 
         if (! $salaryAdvanceRequest->canBeApprovedByHR()) {
             return redirect()
@@ -348,7 +348,7 @@ class SalaryAdvanceRequestController extends Controller
     public function approveByAdmin(Request $request, SalaryAdvanceRequest $salaryAdvanceRequest): RedirectResponse
     {
         $this->authorize('hr.salary_advance.approve');
-        abort_if((int) $salaryAdvanceRequest->user_id === (int) Auth::id(), 403, 'لا يمكنك اعتماد سلفتك');
+        abort_if(Auth::user()->isBarredFromOwnRequest($salaryAdvanceRequest->user_id), 403, 'لا يمكنك اعتماد سلفتك');
 
         if (! $salaryAdvanceRequest->canBeApprovedByAdmin()) {
             return redirect()
@@ -373,7 +373,7 @@ class SalaryAdvanceRequestController extends Controller
     public function rejectByAdmin(Request $request, SalaryAdvanceRequest $salaryAdvanceRequest): RedirectResponse
     {
         $this->authorize('hr.salary_advance.approve');
-        abort_if((int) $salaryAdvanceRequest->user_id === (int) Auth::id(), 403, 'لا يمكنك رفض سلفتك');
+        abort_if(Auth::user()->isBarredFromOwnRequest($salaryAdvanceRequest->user_id), 403, 'لا يمكنك رفض سلفتك');
 
         if (! $salaryAdvanceRequest->canBeApprovedByAdmin()) {
             return redirect()
@@ -399,7 +399,7 @@ class SalaryAdvanceRequestController extends Controller
     public function markAsDisbursed(Request $request, SalaryAdvanceRequest $salaryAdvanceRequest): RedirectResponse
     {
         $this->authorize('hr.salary_advance.approve');
-        abort_if((int) $salaryAdvanceRequest->user_id === (int) Auth::id(), 403, 'لا يمكنك اعتماد سلفتك');
+        abort_if(Auth::user()->isBarredFromOwnRequest($salaryAdvanceRequest->user_id), 403, 'لا يمكنك اعتماد سلفتك');
 
         if ($salaryAdvanceRequest->status !== 'approved') {
             return redirect()
@@ -436,7 +436,7 @@ class SalaryAdvanceRequestController extends Controller
 
     private function changePostponement(Request $request, SalaryAdvanceRequest $advance, PayrollCalculationService $payroll, bool $postpone): RedirectResponse
     {
-        abort_if((int) $advance->user_id === (int) Auth::id(), 403, 'لا يمكنك ترحيل أقساط سلفتك');
+        abort_if(Auth::user()->isBarredFromOwnRequest($advance->user_id), 403, 'لا يمكنك ترحيل أقساط سلفتك');
         $data = $request->validate(['month' => 'required|integer|between:1,12', 'year' => 'required|integer|between:2020,2100']);
         [$month, $year] = [(int) $data['month'], (int) $data['year']];
 
@@ -534,7 +534,7 @@ class SalaryAdvanceRequestController extends Controller
     private function decidePostpone(SalaryAdvanceRequest $advance, SalaryAdvancePostponement $postponement, PayrollCalculationService $payroll, bool $approve, ?string $reason = null): RedirectResponse
     {
         $this->authorize('hr.salary_advance.approve');
-        abort_if((int) $advance->user_id === (int) Auth::id(), 403, 'لا يمكنك البت في ترحيل سلفتك');
+        abort_if(Auth::user()->isBarredFromOwnRequest($advance->user_id), 403, 'لا يمكنك البت في ترحيل سلفتك');
         abort_unless((int) $postponement->salary_advance_request_id === (int) $advance->id, 404);
 
         $error = DB::transaction(function () use ($advance, $postponement, $payroll, $approve, $reason) {

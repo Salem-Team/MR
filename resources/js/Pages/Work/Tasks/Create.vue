@@ -211,7 +211,7 @@ const summaryRows = computed(() => [
 
               <VRow>
                 <VCol cols="12">
-                  <VTextField
+                  <AppTextField
                     v-model="form.name"
                     label="اسم المهمة *"
                     variant="outlined"
@@ -224,7 +224,7 @@ const summaryRows = computed(() => [
                 </VCol>
 
                 <VCol cols="12" md="6">
-                  <VAutocomplete
+                  <AppAutocomplete
                     v-model="selectedClientId"
                     :items="clientItems"
                     label="العميل"
@@ -241,7 +241,7 @@ const summaryRows = computed(() => [
                 </VCol>
 
                 <VCol cols="12" md="6">
-                  <VAutocomplete
+                  <AppAutocomplete
                     v-model="form.project_id"
                     :items="projectItems"
                     label="المشروع المرتبط *"
@@ -260,7 +260,7 @@ const summaryRows = computed(() => [
                 </VCol>
 
                 <VCol cols="12">
-                  <VTextarea
+                  <AppTextarea
                     v-model="form.description"
                     label="وصف المهمة"
                     rows="4"
@@ -284,7 +284,7 @@ const summaryRows = computed(() => [
 
               <VRow>
                 <VCol cols="12" md="6">
-                  <VTextField
+                  <AppTextField
                     v-model="form.government_entity"
                     label="الجهة / الجهة الحكومية"
                     variant="outlined"
@@ -295,7 +295,7 @@ const summaryRows = computed(() => [
                   />
                 </VCol>
                 <VCol cols="12" md="6">
-                  <VTextField
+                  <AppTextField
                     v-model="form.city"
                     label="المدينة"
                     variant="outlined"
@@ -337,7 +337,7 @@ const summaryRows = computed(() => [
                 </VCol>
 
                 <VCol cols="12" md="4">
-                  <VSelect
+                  <AppSelect
                     v-model="form.tags"
                     :items="tags.map(t => ({ title: t.name, value: t.id }))"
                     label="العلامات"
@@ -365,7 +365,7 @@ const summaryRows = computed(() => [
                   <span class="text-h5 font-weight-bold tracking-normal">التكليف والحالة</span>
                 </div>
 
-                <VSelect
+                <AppSelect
                   v-model="form.assigned_to"
                   :items="assignableUserItems"
                   label="المسند إليه"
@@ -401,7 +401,7 @@ const summaryRows = computed(() => [
                   {{ form.errors.priority }}
                 </p>
 
-                <VSelect
+                <AppSelect
                   v-model="form.status"
                   :items="statusOptions"
                   label="الحالة الأولية *"

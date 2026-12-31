@@ -577,7 +577,7 @@ watch(
               />
             </VCol>
             <VCol cols="12" sm="6" md="4" lg="3">
-              <VSelect
+              <AppSelect
                 v-model="selectedUserIds"
                 :items="employeeOptionsMulti"
                 label="موظفون (عدة)"
@@ -973,7 +973,7 @@ watch(
             </p>
             <VRow>
               <VCol cols="12" md="6">
-                <VTextField
+                <AppTextField
                   v-model.number="bulkForm.year"
                   label="السنة *"
                   type="number"

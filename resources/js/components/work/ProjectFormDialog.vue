@@ -211,7 +211,7 @@ function submit(onError: (errors: Record<string, string>) => void, cancelReason?
         </div>
       </VCol>
       <VCol cols="12" :md="f.half ? 6 : 12">
-        <VFileInput
+        <AppFileInput
           v-model="form.attachments"
           :label="label"
           accept=".pdf,.jpg,.jpeg,.png,.gif,.webp,.doc,.docx,.xls,.xlsx"

@@ -723,6 +723,8 @@ class AttendanceController extends Controller
             'locations' => 'nullable|array|max:10',
             'locations.*.label' => 'required|string|max:255',
             'locations.*.work_site_id' => ['nullable', 'integer', \Illuminate\Validation\Rule::exists('work_sites', 'id')->where('tenant_id', $request->user()->tenant_id)],
+            // يُعرض كـ href: http/https فقط
+            'locations.*.map_url' => 'nullable|url:http,https|max:2000',
         ];
     }
 

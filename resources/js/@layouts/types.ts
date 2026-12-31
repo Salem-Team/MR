@@ -92,6 +92,8 @@ export interface NavGroup extends Partial<AclProperties> {
   badgeClass?: string
   // صفحة تُفتح عند فتح المجموعة
   to?: string
+  // بدون هذه الصلاحية تتمدد المجموعة فقط
+  toPermission?: string
   children: (NavLink | NavGroup)[]
   disable?: boolean
 }

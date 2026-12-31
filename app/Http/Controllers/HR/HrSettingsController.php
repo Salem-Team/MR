@@ -27,6 +27,10 @@ class HrSettingsController extends Controller
         // نفس ما يفتحه hr.settings.manage في AuthServiceProvider على مسارات تلك الشاشات
         $manage = $user->hasPermission('hr.settings.manage');
         abort_unless($manage || $user->can('settings.system.view'), 403);
+        // بدون تبويب: نفس صفحة قسم الموارد البشرية في إعدادات النظام، على رابط hr/settings
+        if (! $request->hasAny(['category', 'section'])) {
+            return app(SystemSettingController::class)->module('hr');
+        }
         $can = fn (string $ability): bool => $manage || $user->can($ability);
         $crud = fn (string $prefix): array => [
             'view' => $can("$prefix.view"),

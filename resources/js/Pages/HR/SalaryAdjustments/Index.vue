@@ -174,25 +174,25 @@ const approvableIds = computed<number[]>(() => props.requests.data.filter((r: an
             <FormFeedbackSummary :inertia-form="form" />
             <VRow>
               <VCol cols="12" md="6">
-                <VAutocomplete v-model="form.user_id" :items="employees" :item-title="employeeLabel" item-value="id" label="الموظف *" :error-messages="form.errors.user_id" />
+                <AppAutocomplete v-model="form.user_id" :items="employees" :item-title="employeeLabel" item-value="id" label="الموظف *" :error-messages="form.errors.user_id" />
               </VCol>
               <VCol cols="12" md="6">
-                <VSelect v-model="form.type" :items="typeOptions" label="النوع *" :error-messages="form.errors.type" />
+                <AppSelect v-model="form.type" :items="typeOptions" label="النوع *" :error-messages="form.errors.type" />
               </VCol>
               <VCol cols="12" md="4">
-                <VTextField v-model.number="form.amount" type="number" min="0" step="0.01" label="المبلغ *" :error-messages="form.errors.amount" />
+                <AppTextField v-model.number="form.amount" type="number" min="0" step="0.01" label="المبلغ *" :error-messages="form.errors.amount" />
               </VCol>
               <VCol cols="6" md="4">
-                <VTextField v-model.number="form.month" type="number" min="1" max="12" label="الشهر *" :error-messages="form.errors.month" />
+                <AppTextField v-model.number="form.month" type="number" min="1" max="12" label="الشهر *" :error-messages="form.errors.month" />
               </VCol>
               <VCol cols="6" md="4">
-                <VTextField v-model.number="form.year" type="number" label="السنة *" :error-messages="form.errors.year" />
+                <AppTextField v-model.number="form.year" type="number" label="السنة *" :error-messages="form.errors.year" />
               </VCol>
               <VCol v-if="form.type === 'deduction'" cols="12" md="4">
-                <VTextField v-model.number="form.months" type="number" min="1" max="24" label="عدد أشهر الخصم" :error-messages="form.errors.months" />
+                <AppTextField v-model.number="form.months" type="number" min="1" max="24" label="عدد أشهر الخصم" :error-messages="form.errors.months" />
               </VCol>
               <VCol cols="12">
-                <VTextarea v-model="form.reason" label="السبب *" rows="3" :error-messages="form.errors.reason" />
+                <AppTextarea v-model="form.reason" label="السبب *" rows="3" :error-messages="form.errors.reason" />
               </VCol>
             </VRow>
             <div class="d-flex gap-3 mt-4">
@@ -208,7 +208,7 @@ const approvableIds = computed<number[]>(() => props.requests.data.filter((r: an
       <VCard dir="rtl" title="رفض الطلب">
         <VCardText>
           <VForm @submit.prevent="reject">
-            <VTextarea v-model="rejectForm.rejection_reason" label="سبب الرفض *" rows="3" :error-messages="rejectForm.errors.rejection_reason" />
+            <AppTextarea v-model="rejectForm.rejection_reason" label="سبب الرفض *" rows="3" :error-messages="rejectForm.errors.rejection_reason" />
             <div class="d-flex gap-3 mt-4">
               <VBtn type="submit" color="error" :loading="rejectForm.processing">رفض</VBtn>
               <VBtn variant="tonal" color="secondary" @click="rejectUrl = null">إلغاء</VBtn>

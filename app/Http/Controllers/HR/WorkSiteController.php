@@ -9,7 +9,9 @@ use App\Models\User;
 use App\Models\WorkSite;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Http;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response as InertiaResponse;
 
@@ -91,6 +93,15 @@ class WorkSiteController extends Controller
 
     private function validated(Request $request): array
     {
+        // اللينك لا يُحفظ: نستخرج منه الإحداثيات فقط
+        if ($request->filled('map_url')) {
+            $coords = $this->coordsFromLink((string) $request->input('map_url'));
+            if (! $coords) {
+                throw ValidationException::withMessages(['map_url' => 'تعذر قراءة الإحداثيات من اللينك. الصق اللينك الكامل من خرائط جوجل أو اكتب الإحداثيات مثل: 30.0444, 31.2357']);
+            }
+            $request->merge($coords);
+        }
+
         return $request->validateForm([
             'name' => 'required|string|max:255',
             'lat' => 'required|numeric|between:-90,90',
@@ -98,5 +109,42 @@ class WorkSiteController extends Controller
             'radius' => 'required|integer|between:20,5000',
             'project_id' => ['nullable', 'integer', fn ($attribute, $value, $fail) => Project::whereKey($value)->exists() || $fail('المشروع غير موجود')],
         ]);
+    }
+
+    private function coordsFromLink(string $link): ?array
+    {
+        $link = trim($link);
+        if (strlen($link) > 2000) {
+            return null;
+        }
+
+        // SSRF: لا نطلب إلا هذين المضيفين، برابط نعيد بناءه، وبدون تتبع التحويل
+        $url = parse_url($link) ?: [];
+        $host = strtolower($url['host'] ?? '');
+        $path = $url['path'] ?? '';
+        if (($url['scheme'] ?? '') === 'https' && ($host === 'maps.app.goo.gl' || ($host === 'goo.gl' && str_starts_with($path, '/maps/')))) {
+            try {
+                $query = isset($url['query']) ? "?{$url['query']}" : '';
+                $link = Http::withoutRedirecting()->timeout(5)->get("https://{$host}{$path}{$query}")->header('Location');
+            } catch (\Exception) {
+                return null;
+            }
+        }
+
+        $link = urldecode($link);
+        $pair = '(-?\d{1,3}(?:\.\d+)?)';
+        foreach ([
+            "/!3d{$pair}!4d{$pair}/",
+            "/[?&](?:q|query|ll|destination)=(?:loc:)?\s*{$pair},\s*{$pair}/",
+            "#/maps/search/{$pair},\s*{$pair}#",
+            "/@{$pair},{$pair}/",
+            "/^{$pair}\s*[,،]\s*{$pair}$/u",
+        ] as $pattern) {
+            if (preg_match($pattern, $link, $m)) {
+                return ['lat' => (float) $m[1], 'lng' => (float) $m[2]];
+            }
+        }
+
+        return null;
     }
 }

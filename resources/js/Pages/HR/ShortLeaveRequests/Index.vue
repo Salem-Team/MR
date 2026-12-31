@@ -267,7 +267,7 @@ const approvableIds = computed<number[]>(() => props.canApprove
 
           <VExpandTransition>
             <div v-show="showMobileFilters" class="mobile-filter-body">
-              <div class="d-flex align-center gap-3 gap-sm-4 flex-wrap flex-grow-1 short-leave-toolbar__filters">
+              <div class="d-flex align-end gap-3 gap-sm-4 flex-wrap flex-grow-1 short-leave-toolbar__filters">
                 <VTextField
                   v-model="search"
                   placeholder="بحث بالسبب أو اسم الموظف"
@@ -279,7 +279,7 @@ const approvableIds = computed<number[]>(() => props.canApprove
                   prepend-inner-icon="tabler-search"
                   bg-color="rgba(var(--v-theme-surface), 0.6)"
                 />
-                <VSelect
+                <AppSelect
                   v-model="selectedStatus"
                   :items="statusOptions"
                   density="comfortable"
@@ -288,7 +288,7 @@ const approvableIds = computed<number[]>(() => props.canApprove
                   label="الحالة"
                   class="filter-select short-leave-filter-status"
                 />
-                <VSelect
+                <AppSelect
                   v-if="canViewAll"
                   v-model="selectedEmployee"
                   :items="employeeOptions"
@@ -327,7 +327,7 @@ const approvableIds = computed<number[]>(() => props.canApprove
           </VExpandTransition>
 
           <!-- Desktop filter row (always visible on desktop) -->
-          <div class="desktop-filter-row d-flex align-center gap-3 gap-sm-4 flex-wrap flex-grow-1 short-leave-toolbar__filters">
+          <div class="desktop-filter-row d-flex align-end gap-3 gap-sm-4 flex-wrap flex-grow-1 short-leave-toolbar__filters">
             <VTextField
               v-model="search"
               placeholder="بحث بالسبب أو اسم الموظف"
@@ -339,7 +339,7 @@ const approvableIds = computed<number[]>(() => props.canApprove
               prepend-inner-icon="tabler-search"
               bg-color="rgba(var(--v-theme-surface), 0.6)"
             />
-            <VSelect
+            <AppSelect
               v-model="selectedStatus"
               :items="statusOptions"
               density="comfortable"
@@ -348,7 +348,7 @@ const approvableIds = computed<number[]>(() => props.canApprove
               label="الحالة"
               class="filter-select short-leave-filter-status"
             />
-            <VSelect
+            <AppSelect
               v-if="canViewAll"
               v-model="selectedEmployee"
               :items="employeeOptions"

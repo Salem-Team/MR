@@ -12,6 +12,6 @@ const reason = ref('')
     <VAlert type="warning" variant="tonal" density="compact" class="mb-4">
       {{ warning || 'تأكد من تسوية الفواتير المفتوحة والعقد النشط قبل الإلغاء.' }}
     </VAlert>
-    <VTextarea v-model="reason" label="سبب الإلغاء *" rows="3" counter="1000" maxlength="1000" />
+    <AppTextarea v-model="reason" label="سبب الإلغاء *" rows="3" counter="1000" maxlength="1000" />
   </FormDialogShell>
 </template>

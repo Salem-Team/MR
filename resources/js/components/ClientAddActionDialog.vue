@@ -412,7 +412,7 @@ function save(completeDeal = false) {
             />
           </section>
 
-          <VSelect
+          <AppSelect
             v-if="subStatuses.length"
             v-model="form.lead_sub_status_id"
             :items="subStatuses"

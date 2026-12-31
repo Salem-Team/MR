@@ -21,7 +21,7 @@ const age = computed(() => ageFrom(props.form.date_of_birth))
     />
   </VCol>
   <VCol cols="12" md="6">
-    <VTextField
+    <AppTextField
       v-model="form.experience_years"
       label="سنوات الخبرة *"
       type="number"
@@ -34,7 +34,7 @@ const age = computed(() => ageFrom(props.form.date_of_birth))
     />
   </VCol>
   <VCol cols="12" md="6">
-    <VSelect
+    <AppSelect
       v-model="form.marital_status"
       :items="toOptions(MARITAL_STATUSES)"
       label="الحالة الاجتماعية *"
@@ -45,7 +45,7 @@ const age = computed(() => ageFrom(props.form.date_of_birth))
     />
   </VCol>
   <VCol cols="12" md="6">
-    <VSelect
+    <AppSelect
       v-model="form.gender"
       :items="toOptions(GENDERS)"
       label="النوع *"

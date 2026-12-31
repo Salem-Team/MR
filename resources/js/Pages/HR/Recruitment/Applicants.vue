@@ -131,13 +131,13 @@ function submit() {
         <VCardText>
           <VRow>
             <VCol cols="12" md="4">
-              <VTextField v-model="search" label="بحث بالاسم أو الهاتف" prepend-inner-icon="tabler-search" clearable hide-details />
+              <AppTextField v-model="search" label="بحث بالاسم أو الهاتف" prepend-inner-icon="tabler-search" clearable hide-details />
             </VCol>
             <VCol cols="12" md="4">
-              <VSelect v-model="openingId" :items="openings" item-title="title" item-value="id" label="الوظيفة" clearable hide-details />
+              <AppSelect v-model="openingId" :items="openings" item-title="title" item-value="id" label="الوظيفة" clearable hide-details />
             </VCol>
             <VCol cols="12" md="4">
-              <VSelect v-model="status" :items="statusOptions" label="الحالة" clearable hide-details />
+              <AppSelect v-model="status" :items="statusOptions" label="الحالة" clearable hide-details />
             </VCol>
           </VRow>
         </VCardText>
@@ -183,20 +183,20 @@ function submit() {
             <FormFeedbackSummary :inertia-form="form" />
             <VRow>
               <VCol cols="12">
-                <VSelect v-model="form.job_opening_id" :items="openJobs" item-title="title" item-value="id" label="الوظيفة *" :error-messages="form.errors.job_opening_id" />
+                <AppSelect v-model="form.job_opening_id" :items="openJobs" item-title="title" item-value="id" label="الوظيفة *" :error-messages="form.errors.job_opening_id" />
               </VCol>
               <VCol cols="12" md="6">
-                <VTextField v-model="form.name" label="الاسم *" :error-messages="form.errors.name" />
+                <AppTextField v-model="form.name" label="الاسم *" :error-messages="form.errors.name" />
               </VCol>
               <VCol cols="12" md="6">
-                <VTextField v-model="form.phone" label="الهاتف *" :error-messages="form.errors.phone" />
+                <AppTextField v-model="form.phone" label="الهاتف *" :error-messages="form.errors.phone" />
               </VCol>
               <PersonProfileFields :form="form" />
               <VCol cols="12">
-                <VTextField v-model="form.email" type="email" label="البريد الإلكتروني (اختياري)" :error-messages="form.errors.email" />
+                <AppTextField v-model="form.email" type="email" label="البريد الإلكتروني (اختياري)" :error-messages="form.errors.email" />
               </VCol>
               <VCol cols="12">
-                <VFileInput
+                <AppFileInput
                   v-model="form.cv"
                   label="السيرة الذاتية (PDF أو Word، حتى 5 ميجابايت)"
                   accept=".pdf,.doc,.docx"
@@ -212,7 +212,7 @@ function submit() {
                 </VAlert>
               </VCol>
               <VCol cols="12">
-                <VTextarea v-model="form.notes" label="ملاحظات" rows="3" :error-messages="form.errors.notes" />
+                <AppTextarea v-model="form.notes" label="ملاحظات" rows="3" :error-messages="form.errors.notes" />
               </VCol>
             </VRow>
             <div class="d-flex gap-3 mt-4">

@@ -10,6 +10,7 @@ import { injectionKeyIsVerticalNavHovered } from '@layouts/symbols'
 import type { NavGroup } from '@layouts/types'
 import { isNavGroupActive, openGroups } from '@layouts/utils'
 import { useInertiaRoute, useInertiaRouter } from '@/composables/useInertiaRoute'
+import { usePermission } from '@/composables/usePermission'
 
 defineOptions({
   name: 'VerticalNavGroup',
@@ -145,10 +146,14 @@ watch(
   },
 )
 
+const { hasPermission } = usePermission()
+
 function toggle() {
   isGroupOpen.value = !isGroupOpen.value
-  if (isGroupOpen.value && props.item.to && route.value.path !== props.item.to)
-    inertia.visit(props.item.to)
+
+  const { to, toPermission } = props.item
+  if (isGroupOpen.value && to && route.value.path !== to && (!toPermission || hasPermission(toPermission)))
+    inertia.visit(to)
 }
 
 const { t } = useI18n()

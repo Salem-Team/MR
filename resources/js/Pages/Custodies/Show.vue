@@ -1217,7 +1217,7 @@ async function closeCustody() {
           <!-- ─── Basic Expense Fields ─── -->
           <VRow>
             <VCol cols="12" sm="6">
-              <VSelect
+              <AppSelect
                 v-model="expenseForm.type"
                 :items="[
                   { title: 'رسوم', value: 'fees' },
@@ -1228,7 +1228,7 @@ async function closeCustody() {
               />
             </VCol>
             <VCol cols="12" sm="6">
-              <VSelect
+              <AppSelect
                 v-model="expenseForm.expense_category"
                 :items="[
                   { title: 'رسوم', value: 'fees' },
@@ -1282,7 +1282,7 @@ async function closeCustody() {
               />
             </VCol>
             <VCol cols="12">
-              <VFileInput
+              <AppFileInput
                 v-model="expenseForm.documents"
                 label="مرفقات مرتبطة بالصرف (اختياري)"
                 multiple chips show-size
@@ -1455,7 +1455,7 @@ async function closeCustody() {
         <VCardText>
           <VRow>
             <VCol cols="12" sm="6">
-              <VSelect
+              <AppSelect
                 v-model="editExpenseForm.type"
                 :items="[
                   { title: 'رسوم', value: 'fees' },
@@ -1468,7 +1468,7 @@ async function closeCustody() {
               />
             </VCol>
             <VCol cols="12" sm="6">
-              <VSelect
+              <AppSelect
                 v-model="editExpenseForm.expense_category"
                 :items="[
                   { title: 'رسوم', value: 'fees' },

@@ -75,28 +75,28 @@ function submit() {
       <VForm @submit.prevent="submit">
         <VRow>
           <VCol cols="12" md="6">
-            <VSelect v-model="form.user_id" :items="(employees || []).map(e => ({ title: employeeLabel(e), value: e.id }))" label="الموظف *" :error-messages="errors.user_id" required />
+            <AppSelect v-model="form.user_id" :items="(employees || []).map(e => ({ title: employeeLabel(e), value: e.id }))" label="الموظف *" :error-messages="errors.user_id" required />
           </VCol>
           <VCol cols="12" md="6">
-            <VSelect v-model="form.award_type_id" :items="(awardTypes || []).map(t => ({ title: t.name, value: t.id }))" label="نوع التقدير *" :error-messages="errors.award_type_id" required />
+            <AppSelect v-model="form.award_type_id" :items="(awardTypes || []).map(t => ({ title: t.name, value: t.id }))" label="نوع التقدير *" :error-messages="errors.award_type_id" required />
           </VCol>
           <VCol cols="12">
-            <VTextField v-model="form.award_name" label="اسم التقدير *" :error-messages="errors.award_name" required />
+            <AppTextField v-model="form.award_name" label="اسم التقدير *" :error-messages="errors.award_name" required />
           </VCol>
           <VCol cols="12">
-            <VTextarea v-model="form.description" label="الوصف *" :error-messages="errors.description" rows="3" required />
+            <AppTextarea v-model="form.description" label="الوصف *" :error-messages="errors.description" rows="3" required />
           </VCol>
           <VCol cols="12" md="6">
-            <VTextField v-model.number="form.value" type="number" label="القيمة" :error-messages="errors.value" />
+            <AppTextField v-model.number="form.value" type="number" label="القيمة" :error-messages="errors.value" />
           </VCol>
           <VCol cols="12" md="6">
             <AppDateTimePicker v-model="form.award_date" label="التاريخ *" :error-messages="errors.award_date" required />
           </VCol>
           <VCol cols="12">
-            <VTextField v-model="form.achievement" label="الإنجاز *" :error-messages="errors.achievement" required />
+            <AppTextField v-model="form.achievement" label="الإنجاز *" :error-messages="errors.achievement" required />
           </VCol>
           <VCol cols="12">
-            <VTextarea v-model="form.notes" label="ملاحظات" :error-messages="errors.notes" rows="2" />
+            <AppTextarea v-model="form.notes" label="ملاحظات" :error-messages="errors.notes" rows="2" />
           </VCol>
           <VCol cols="12">
             <VCheckbox v-model="form.is_public" label="عرض عام" />

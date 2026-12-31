@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { Head, Link, usePage } from '@inertiajs/vue3'
+import AppPageHeader from '@/components/AppPageHeader.vue'
 import ModuleSettingsFields, { type Field } from '@/components/ModuleSettingsFields.vue'
 import SettingsCardGrid from '@/components/SettingsCardGrid.vue'
 import { usePermission } from '@/composables/usePermission'
@@ -53,6 +54,16 @@ const { hasPermission } = usePermission()
         <VIcon icon="tabler-chevron-left" />
       </template>
     </VBreadcrumbs>
+
+    <AppPageHeader
+      v-if="module.slug === 'hr'"
+      :title="`إعدادات ${module.title}`"
+      icon="tabler-settings"
+    >
+      <template #meta>
+        <p>{{ module.subtitle }}</p>
+      </template>
+    </AppPageHeader>
 
     <VAlert
       v-if="flashSuccess"

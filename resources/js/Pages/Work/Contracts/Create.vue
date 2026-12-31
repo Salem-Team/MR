@@ -251,7 +251,7 @@ function submit() {
               <template v-if="createMode === 'upload_only'">
                 <VRow class="mb-6">
                   <VCol cols="12" md="8">
-                    <VTextField
+                    <AppTextField
                       v-model="form.subject"
                       label="موضوع العقد *"
                       variant="outlined"
@@ -261,7 +261,7 @@ function submit() {
                     />
                   </VCol>
                   <VCol cols="12" md="4">
-                    <VTextField
+                    <AppTextField
                       v-model="form.title"
                       label="عنوان اختياري"
                       variant="outlined"
@@ -274,7 +274,7 @@ function submit() {
                 <VRow class="mb-6">
                   <VCol cols="12">
                     <div class="premium-upload-area pa-6 rounded-xl border-dashed">
-                      <VFileInput
+                      <AppFileInput
                         :model-value="form.attachments"
                         label="مرفقات العقد (اختياري) — PDF أو صور"
                         variant="outlined"
@@ -323,7 +323,7 @@ function submit() {
 
                 <VRow class="mb-6">
                   <VCol cols="12" md="4">
-                    <VTextField
+                    <AppTextField
                       v-model="form.contract_number"
                       label="رقم العقد (اختياري — يُولَّد تلقائياً إن تركت فارغاً)"
                       variant="outlined"
@@ -334,7 +334,7 @@ function submit() {
                   </VCol>
 
                   <VCol cols="12" md="8">
-                    <VTextField
+                    <AppTextField
                       v-model="form.subject"
                       label="موضوع العقد *"
                       variant="outlined"
@@ -345,7 +345,7 @@ function submit() {
                   </VCol>
 
                   <VCol v-if="form.party_type === 'client'" cols="12" md="4">
-                    <VSelect
+                    <AppSelect
                       v-model="form.party_id"
                       :items="(props.clients || []).map(c => ({ title: c.company || c.name, value: c.id }))"
                       label="اختر العميل *"
@@ -356,7 +356,7 @@ function submit() {
                     />
                   </VCol>
                   <VCol v-else-if="form.party_type === 'employee'" cols="12" md="4">
-                    <VSelect
+                    <AppSelect
                       v-model="form.party_id"
                       :items="(props.users || []).map(u => ({ title: u.name, value: u.id }))"
                       label="اختر الموظف *"
@@ -372,7 +372,7 @@ function submit() {
                     </VAlert>
                   </VCol>
                   <VCol v-else-if="form.party_type === 'other'" cols="12" md="4">
-                    <VTextField
+                    <AppTextField
                       v-model="form.party_name"
                       label="اسم الطرف الخارجي *"
                       variant="outlined"
@@ -382,7 +382,7 @@ function submit() {
                     />
                   </VCol>
                   <VCol cols="12" md="4">
-                    <VSelect
+                    <AppSelect
                       v-model="form.type"
                       :items="typeOptions"
                       label="نوع التعاقد"
@@ -392,7 +392,7 @@ function submit() {
                     />
                   </VCol>
                   <VCol cols="12" md="4">
-                    <VSelect
+                    <AppSelect
                       v-model="form.execution_type"
                       :items="executionTypeOptions"
                       :label="form.party_type === 'client' ? 'نوع العقد (Cost Plus / BOQ) *' : 'نوع العقد (Cost Plus / BOQ)'"
@@ -402,7 +402,7 @@ function submit() {
                     />
                   </VCol>
                   <VCol v-if="form.execution_type === 'cost_plus'" cols="12" md="4">
-                    <VTextField
+                    <AppTextField
                       v-model="form.fee_percent"
                       type="number"
                       min="0"
@@ -442,7 +442,7 @@ function submit() {
 
                 <VRow v-if="usesSavedLocation" class="mb-2">
                   <VCol cols="12" md="6">
-                    <VAutocomplete
+                    <AppAutocomplete
                       v-model="form.location_id"
                       :items="savedLocations"
                       item-title="title"
@@ -460,7 +460,7 @@ function submit() {
                           :subtitle="item.raw.address || undefined"
                         />
                       </template>
-                    </VAutocomplete>
+                    </AppAutocomplete>
                   </VCol>
 
                   <VCol cols="12" md="6">
@@ -501,7 +501,7 @@ function submit() {
 
                 <VRow class="mb-6">
                   <VCol cols="12" md="6">
-                    <VTextField
+                    <AppTextField
                       v-model="form.title"
                       label="عنوان المقر / الموقع"
                       variant="outlined"
@@ -514,7 +514,7 @@ function submit() {
                   </VCol>
 
                   <VCol cols="12" md="6">
-                    <VTextField
+                    <AppTextField
                       v-model="form.location_link"
                       label="رابط الموقع (خرائط جوجل)"
                       variant="outlined"
@@ -533,7 +533,7 @@ function submit() {
 
                 <VRow class="mb-6">
                   <VCol cols="12" md="4">
-                    <VTextField
+                    <AppTextField
                       v-model.number="form.value"
                       label="إجمالي قيمة العقد (اختياري للقوالب)"
                       type="number"
@@ -547,7 +547,7 @@ function submit() {
                   </VCol>
 
                   <VCol cols="12" md="2">
-                    <VTextField
+                    <AppTextField
                       v-model="form.currency"
                       label="العملة"
                       variant="outlined"
@@ -584,7 +584,7 @@ function submit() {
 
                 <VRow class="mb-8">
                   <VCol cols="12" md="6">
-                    <VTextarea
+                    <AppTextarea
                       v-model="form.description"
                       label="وصف نطاق العمل (نص حر — يظهر في PDF)"
                       rows="6"
@@ -603,7 +603,7 @@ function submit() {
                         إدراج هيكل نموذجي
                       </VBtn>
                     </div>
-                    <VTextarea
+                    <AppTextarea
                       v-model="form.terms"
                       label=" "
                       rows="8"
@@ -629,7 +629,7 @@ function submit() {
                           يمكنك رفع عدة ملفات (PDF أو صور) بحد أقصى 10MB للملف — أو الحفظ بدون مرفقات والإضافة لاحقاً
                         </p>
                       </div>
-                      <VFileInput
+                      <AppFileInput
                         :model-value="form.attachments"
                         label="اسحب الملفات هنا أو اضغط للاختيار"
                         variant="outlined"
@@ -646,7 +646,7 @@ function submit() {
                   </VCol>
 
                   <VCol cols="12" md="4" class="mt-4">
-                    <VSelect
+                    <AppSelect
                       v-model="form.status"
                       :items="statusOptions"
                       label="الحالة الأولية"

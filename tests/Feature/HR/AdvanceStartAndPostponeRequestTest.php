@@ -156,4 +156,16 @@ class AdvanceStartAndPostponeRequestTest extends FinanceAuditTestCase
         $this->assertSame('rejected', $theirs->fresh()->status);
         $this->assertSame('pending_hr_review', $own->fresh()->status);
     }
+
+    public function test_only_the_super_admin_approves_their_own_advance(): void
+    {
+        $admin = User::factory()->create(['role' => 'superadmin', 'status' => 'active', 'tenant_id' => $this->tenant]);
+        $mine = $this->advance(['user_id' => $admin->id, 'status' => 'pending_hr_review']);
+        $this->actingAs($admin)->post("/hr/salary-advance-requests/{$mine->id}/approve-hr")->assertSessionHasNoErrors()->assertRedirect();
+        $this->assertSame('pending_admin_review', $mine->fresh()->status);
+
+        $theirs = $this->advance(['user_id' => $this->approver->id, 'status' => 'pending_hr_review']);
+        $this->actingAs($this->approver)->post("/hr/salary-advance-requests/{$theirs->id}/approve-hr")->assertForbidden();
+        $this->assertSame('pending_hr_review', $theirs->fresh()->status);
+    }
 }

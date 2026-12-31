@@ -62,7 +62,7 @@ function send(confirm: boolean) {
         <VBtn variant="text" prepend-icon="tabler-file-spreadsheet" :href="`${URL}/template`" class="mb-4">
           تحميل النموذج
         </VBtn>
-        <VFileInput label="ملف الحسابات *" accept=".xlsx,.xls,.csv" @update:model-value="pick" />
+        <AppFileInput label="ملف الحسابات *" accept=".xlsx,.xls,.csv" @update:model-value="pick" />
         <VAlert v-if="form.errors.file" type="error" variant="tonal" class="import-errors mt-4">
           {{ form.errors.file }}
         </VAlert>

@@ -23,6 +23,7 @@ const locating = ref(false)
 const locateError = ref('')
 const form = useForm({
   name: '',
+  map_url: '',
   lat: null as number | string | null,
   lng: null as number | string | null,
   radius: 100 as number | string,
@@ -50,6 +51,7 @@ function open(row?: any) {
   locateError.value = ''
   form.clearErrors()
   form.name = row?.name ?? ''
+  form.map_url = ''
   form.lat = row?.lat ?? null
   form.lng = row?.lng ?? null
   form.radius = row?.radius ?? 100
@@ -62,6 +64,7 @@ function useMyLocation() {
   locateError.value = ''
   getAccuratePosition()
     .then((loc) => {
+      form.map_url = ''
       form.lat = loc.lat
       form.lng = loc.lng
     })
@@ -142,13 +145,13 @@ async function remove(row: any) {
             <FormFeedbackSummary :inertia-form="daily" />
             <VRow>
               <VCol cols="12" md="4">
-                <VAutocomplete v-model="daily.user_id" :items="employees" :item-title="employeeTitle" item-value="id" label="الموظف *" :error-messages="daily.errors.user_id" />
+                <AppAutocomplete v-model="daily.user_id" :items="employees" :item-title="employeeTitle" item-value="id" label="الموظف *" :error-messages="daily.errors.user_id" />
               </VCol>
               <VCol cols="12" md="4">
-                <VTextField v-model="daily.date" type="date" :min="today" label="التاريخ *" :error-messages="daily.errors.date" />
+                <AppTextField v-model="daily.date" type="date" :min="today" label="التاريخ *" :error-messages="daily.errors.date" />
               </VCol>
               <VCol cols="12" md="4">
-                <VAutocomplete v-model="daily.work_site_id" :items="sites" item-title="name" item-value="id" label="الموقع *" :error-messages="daily.errors.work_site_id" />
+                <AppAutocomplete v-model="daily.work_site_id" :items="sites" item-title="name" item-value="id" label="الموقع *" :error-messages="daily.errors.work_site_id" />
               </VCol>
             </VRow>
             <VBtn type="submit" color="primary" class="mt-4" :loading="daily.processing">حفظ</VBtn>
@@ -187,10 +190,10 @@ async function remove(row: any) {
             <FormFeedbackSummary :inertia-form="form" />
             <VRow>
               <VCol cols="12">
-                <VTextField v-model="form.name" label="اسم الموقع *" :error-messages="form.errors.name" />
+                <AppTextField v-model="form.name" label="اسم الموقع *" :error-messages="form.errors.name" />
               </VCol>
               <VCol cols="12">
-                <VAutocomplete
+                <AppAutocomplete
                   v-model="form.project_id"
                   :items="projects"
                   :item-title="(p: any) => p.code ? `${p.name} (${p.code})` : p.name"
@@ -203,19 +206,29 @@ async function remove(row: any) {
                 />
               </VCol>
               <VCol cols="12">
+                <AppTextField
+                  v-model="form.map_url"
+                  label="لينك الموقع على خرائط جوجل (اختياري)"
+                  dir="ltr"
+                  hint="الإحداثيات تُستخرج من اللينك عند الحفظ"
+                  persistent-hint
+                  :error-messages="form.errors.map_url"
+                />
+              </VCol>
+              <VCol cols="12">
                 <VBtn variant="tonal" prepend-icon="tabler-current-location" :loading="locating" @click="useMyLocation">
                   استخدم موقعي الحالي
                 </VBtn>
                 <p v-if="locateError" class="text-error text-caption mt-2 mb-0">{{ locateError }}</p>
               </VCol>
               <VCol cols="12" sm="6">
-                <VTextField v-model="form.lat" type="number" step="any" label="خط العرض (Lat) *" dir="ltr" :error-messages="form.errors.lat" />
+                <AppTextField v-model="form.lat" type="number" step="any" :label="form.map_url ? 'خط العرض (Lat)' : 'خط العرض (Lat) *'" dir="ltr" :error-messages="form.errors.lat" />
               </VCol>
               <VCol cols="12" sm="6">
-                <VTextField v-model="form.lng" type="number" step="any" label="خط الطول (Lng) *" dir="ltr" :error-messages="form.errors.lng" />
+                <AppTextField v-model="form.lng" type="number" step="any" :label="form.map_url ? 'خط الطول (Lng)' : 'خط الطول (Lng) *'" dir="ltr" :error-messages="form.errors.lng" />
               </VCol>
               <VCol cols="12">
-                <VTextField v-model="form.radius" type="number" min="20" max="5000" label="النطاق المسموح (متر) *" :error-messages="form.errors.radius" />
+                <AppTextField v-model="form.radius" type="number" min="20" max="5000" label="النطاق المسموح (متر) *" :error-messages="form.errors.radius" />
               </VCol>
             </VRow>
             <div class="d-flex gap-3 mt-4">

@@ -184,7 +184,12 @@ class LeaveController extends Controller
         return Inertia::render('HR/Leaves/Create', [
             'employee' => $user->id === Auth::id() ? null : $user->only('id', 'name'),
             'date' => $absence?->date->toDateString(),
-            'team' => User::where('manager_id', Auth::id())->where('status', 'active')->orderBy('name')->get(['id', 'name', 'employee_code']),
+            // من يرى إجازات الجميع يختار أي موظف، والمدير مرؤوسيه فقط
+            'team' => User::query()->where('status', 'active')->whereKeyNot(Auth::id())
+                ->when($this->seesAllLeaves(),
+                    fn ($q) => $q->where('tenant_id', Auth::user()->tenant_id)->whereHrEmployeesRoster(),
+                    fn ($q) => $q->where('manager_id', Auth::id()))
+                ->orderBy('name')->get(['id', 'name', 'employee_code']),
             'leaveTypes' => $leaveTypes,
             'leaveBalance' => $leaveBalance,
         ]);
@@ -484,10 +489,15 @@ class LeaveController extends Controller
             return $user;
         }
         $target = User::find($userId);
-        abort_unless($user->hasPermission('hr.leaves.view_all') || $user->isSuperAdmin()
+        abort_unless(($this->seesAllLeaves() && (int) $target?->tenant_id === (int) $user->tenant_id)
             || (int) $target?->manager_id === (int) $user->id, 403);
 
         return $target ?? abort(404);
+    }
+
+    private function seesAllLeaves(): bool
+    {
+        return Auth::user()->hasPermission('hr.leaves.view_all') || Auth::user()->isSuperAdmin();
     }
 
     private function notifyManagerOfRejection(Leave $leave): void
@@ -515,7 +525,7 @@ class LeaveController extends Controller
     {
         $this->authorize('hr.leaves.approve');
         // Check authorization
-        abort_if($leave->user_id === Auth::id(), 403, 'لا يمكنك اعتماد طلبك');
+        abort_if(Auth::user()->isBarredFromOwnRequest($leave->user_id), 403, 'لا يمكنك اعتماد طلبك');
 
         $validator = validator_merged($request->all(), [
             'admin_notes' => 'nullable|string|max:1000',
@@ -561,7 +571,7 @@ class LeaveController extends Controller
     {
         $this->authorize('hr.leaves.approve');
         // Check authorization
-        abort_if($leave->user_id === Auth::id(), 403, 'لا يمكنك اعتماد طلبك');
+        abort_if(Auth::user()->isBarredFromOwnRequest($leave->user_id), 403, 'لا يمكنك اعتماد طلبك');
 
         $validator = validator_merged($request->all(), [
             'rejection_reason' => 'nullable|string|max:1000',

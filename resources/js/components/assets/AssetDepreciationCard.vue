@@ -66,19 +66,19 @@ const saveAddition = () => additionForm.post(`/assets/${props.assetId}/additions
 
   <FormDialogShell v-if="dialog === 'data'" title="بيانات الإهلاك" :loading="dataForm.processing" :max-width="520" @close="dialog = null" @submit="saveData">
     <div class="d-flex flex-column gap-3">
-      <VTextField v-model="dataForm.purchase_price" type="number" min="0" step="0.01" label="سعر الشراء *" :error-messages="dataForm.errors.purchase_price" />
-      <VTextField v-model="dataForm.scrap_value" type="number" min="0" step="0.01" label="قيمة الخردة *" :error-messages="dataForm.errors.scrap_value" />
-      <VSelect v-model="dataForm.depreciation_method" label="طريقة الإهلاك *" :items="methods" :error-messages="dataForm.errors.depreciation_method" />
-      <VTextField v-model="dataForm.useful_life_months" type="number" min="1" step="1" label="العمر الإنتاجي (بالشهور) *" :error-messages="dataForm.errors.useful_life_months" />
-      <VTextField v-model="dataForm.depreciation_start_date" type="date" label="بداية الإهلاك *" :error-messages="dataForm.errors.depreciation_start_date" />
+      <AppTextField v-model="dataForm.purchase_price" type="number" min="0" step="0.01" label="سعر الشراء *" :error-messages="dataForm.errors.purchase_price" />
+      <AppTextField v-model="dataForm.scrap_value" type="number" min="0" step="0.01" label="قيمة الخردة *" :error-messages="dataForm.errors.scrap_value" />
+      <AppSelect v-model="dataForm.depreciation_method" label="طريقة الإهلاك *" :items="methods" :error-messages="dataForm.errors.depreciation_method" />
+      <AppTextField v-model="dataForm.useful_life_months" type="number" min="1" step="1" label="العمر الإنتاجي (بالشهور) *" :error-messages="dataForm.errors.useful_life_months" />
+      <AppTextField v-model="dataForm.depreciation_start_date" type="date" label="بداية الإهلاك *" :error-messages="dataForm.errors.depreciation_start_date" />
     </div>
   </FormDialogShell>
 
   <FormDialogShell v-if="dialog === 'addition'" title="إضافة على الأصل" :loading="additionForm.processing" :max-width="520" @close="dialog = null" @submit="saveAddition">
     <div class="d-flex flex-column gap-3">
-      <VTextField v-model="additionForm.added_on" type="date" label="التاريخ *" :error-messages="additionForm.errors.added_on" />
-      <VTextField v-model="additionForm.amount" type="number" min="0" step="0.01" label="القيمة *" :error-messages="additionForm.errors.amount" />
-      <VTextField v-model="additionForm.description" label="البيان *" :error-messages="additionForm.errors.description" />
+      <AppTextField v-model="additionForm.added_on" type="date" label="التاريخ *" :error-messages="additionForm.errors.added_on" />
+      <AppTextField v-model="additionForm.amount" type="number" min="0" step="0.01" label="القيمة *" :error-messages="additionForm.errors.amount" />
+      <AppTextField v-model="additionForm.description" label="البيان *" :error-messages="additionForm.errors.description" />
     </div>
   </FormDialogShell>
 </template>

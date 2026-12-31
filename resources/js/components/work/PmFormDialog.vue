@@ -61,7 +61,7 @@ function submit() {
     <FormFeedbackSummary :inertia-form="form" form-scoped />
     <VRow>
       <VCol v-for="f in fields" :key="f.key" cols="12" :sm="f.full ? 12 : 6">
-        <VAutocomplete
+        <AppAutocomplete
           v-if="f.type === 'select'"
           v-model="form[f.key]"
           :items="itemsOf(f)"
@@ -78,7 +78,7 @@ function submit() {
           :label="f.required ? `${f.label} *` : f.label"
           :error-messages="form.errors[f.key]"
         />
-        <VFileInput
+        <AppFileInput
           v-else-if="f.type === 'file'"
           :label="f.required ? `${f.label} *` : f.label"
           accept=".pdf,.jpg,.jpeg,.png,.gif,.webp,.doc,.docx,.xls,.xlsx"

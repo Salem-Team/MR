@@ -83,7 +83,7 @@ async function removeAttachment(id: number) {
     <DsTableCard title="قائمة السندات">
       <template #tools>
       <VForm
-        class="d-flex flex-wrap align-center gap-3"
+        class="d-flex flex-wrap align-end gap-3"
         @submit.prevent="load()"
       >
         <AppTextField
@@ -244,7 +244,7 @@ async function removeAttachment(id: number) {
             @dragleave="dropping = false"
             @drop.prevent="dropFile"
           >
-            <VFileInput
+            <AppFileInput
               v-model="upload.file"
               label="اسحب الملف هنا أو اختره (PDF أو صورة، حتى 10 ميجا)"
               accept=".pdf,.jpg,.jpeg,.png,.webp"

@@ -63,7 +63,7 @@ watchEffect(() => {
 </script>
 
 <template>
-  <VSelect
+  <AppSelect
     :model-value="warehouseId"
     :items="warehouses"
     item-title="name"
@@ -73,7 +73,7 @@ watchEffect(() => {
     :error-messages="warehouseError"
     @update:model-value="pickWarehouse"
   />
-  <VAutocomplete
+  <AppAutocomplete
     :model-value="name ? keyOf(name, unit) : null"
     :items="items"
     item-value="key"

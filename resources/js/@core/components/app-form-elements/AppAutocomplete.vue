@@ -85,11 +85,6 @@ const bindAttrs = computed(() => ({
 .app-field-label {
   display: block;
   line-height: 1.4;
-  margin-block-end: 0.5rem;
-}
-@media (min-width: 600px) {
-  .app-field-label {
-    margin-block-end: 0.625rem;
-  }
+  margin-block-end: 0.25rem;
 }
 </style>

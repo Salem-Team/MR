@@ -57,7 +57,7 @@ class SalaryAdjustmentController extends Controller
             'installment' => $r->group_id !== null,
             'original' => $r->original_month ? "{$r->original_month}/{$r->original_year}" : null,
             'can_postpone' => $approves && $r->type === 'deduction' && $r->status !== 'rejected'
-                && (int) $r->user_id !== (int) $user->id && $user->canSeeSalaryOf($r->user)
+                && ! $user->isBarredFromOwnRequest($r->user_id) && $user->canSeeSalaryOf($r->user)
                 && ! isset($locked["{$r->user_id}-{$r->year}-{$r->month}"]),
         ]);
 
@@ -228,7 +228,7 @@ class SalaryAdjustmentController extends Controller
     private function authorizeHr(SalaryAdjustmentRequest $adjustment): void
     {
         $user = Auth::user();
-        abort_if((int) $adjustment->user_id === (int) $user->id, 403, 'لا يمكنك اعتماد طلبك');
+        abort_if($user->isBarredFromOwnRequest($adjustment->user_id), 403, 'لا يمكنك اعتماد طلبك');
         abort_unless($user->canSeeSalaryOf($adjustment->user), 403);
     }
 

@@ -143,7 +143,7 @@ function submit() {
                 </VCol>
 
                 <VCol cols="12">
-                  <VFileInput
+                  <AppFileInput
                     v-model="attachmentFiles"
                     :label="needsProof && !leave.attachment ? 'الإثبات المرضي (روشتة أو تقرير طبي) *' : 'تحديث المرفق (اختياري)'"
                     placeholder="قم بإرفاق ملف لاستبدال المرفق الحالي"

@@ -341,7 +341,7 @@ function submit() {
           <!-- Title & slug -->
           <VCard rounded="xl" class="mb-4 border" elevation="1">
             <VCardText class="pa-4 pa-md-5">
-              <VTextField
+              <AppTextField
                 v-model="title"
                 label="عنوان المقال"
                 variant="outlined"
@@ -471,7 +471,7 @@ function submit() {
                     {{ i + 1 }}
                   </VChip>
                   <div class="flex-grow-1 min-w-0">
-                    <VTextField
+                    <AppTextField
                       v-model="row.question"
                       label="السؤال"
                       variant="outlined"
@@ -480,7 +480,7 @@ function submit() {
                       class="mb-2"
                       placeholder="ماذا يعني...؟"
                     />
-                    <VTextarea
+                    <AppTextarea
                       v-model="row.answer"
                       label="الإجابة"
                       variant="outlined"
@@ -554,7 +554,7 @@ function submit() {
                   persistent-hint
                   class="mb-4"
                 />
-                <VSelect
+                <AppSelect
                   v-model="primarySiteServiceId"
                   :items="[{ id: null, title: '— بدون خدمة —' }, ...services.map(s => ({ id: s.id, title: s.title }))]"
                   item-title="title"
@@ -573,7 +573,7 @@ function submit() {
                 التصنيف والسعر
               </VCardTitle>
               <VCardText>
-                <VSelect
+                <AppSelect
                   v-model="category"
                   :items="[{ value: '', title: '— بدون تصنيف —' }, ...categories.map(c => ({ value: c, title: c }))]"
                   item-title="title"
@@ -584,7 +584,7 @@ function submit() {
                   hide-details
                   class="mb-3"
                 />
-                <VTextField
+                <AppTextField
                   v-model="tags"
                   label="وسوم (مفصولة بفاصلة)"
                   variant="outlined"
@@ -612,7 +612,7 @@ function submit() {
                   </VBtn>
                 </div>
                 <template v-if="!isFree">
-                  <VTextField
+                  <AppTextField
                     v-model="price"
                     label="السعر"
                     type="number"
@@ -622,7 +622,7 @@ function submit() {
                     class="mb-2"
                     dir="ltr"
                   />
-                  <VSelect
+                  <AppSelect
                     v-model="priceCurrency"
                     :items="['EGP', 'USD', 'SAR']"
                     label="العملة"
@@ -631,7 +631,7 @@ function submit() {
                     hide-details
                     class="mb-2"
                   />
-                  <VTextField
+                  <AppTextField
                     v-model="priceLabel"
                     label="وصف السعر (اختياري)"
                     variant="outlined"
@@ -659,7 +659,7 @@ function submit() {
                 <VExpandTransition>
                   <div v-if="showCtaButton">
                     <VDivider class="my-3" />
-                    <VTextField
+                    <AppTextField
                       v-model="ctaButtonText"
                       label="نص الزر"
                       variant="outlined"
@@ -690,7 +690,7 @@ function submit() {
                   SEO
                 </VExpansionPanelTitle>
                 <VExpansionPanelText>
-                  <VTextField
+                  <AppTextField
                     v-model="metaTitle"
                     label="عنوان SEO"
                     variant="outlined"
@@ -701,7 +701,7 @@ function submit() {
                   <div class="text-caption text-end text-medium-emphasis mb-2">
                     {{ metaTitle.length }} / 60
                   </div>
-                  <VTextarea
+                  <AppTextarea
                     v-model="metaDescription"
                     label="وصف SEO"
                     variant="outlined"
@@ -713,7 +713,7 @@ function submit() {
                   <div class="text-caption text-end text-medium-emphasis mb-2">
                     {{ metaDescription.length }} / 160
                   </div>
-                  <VTextField
+                  <AppTextField
                     v-model="keywords"
                     label="كلمات مفتاحية"
                     variant="outlined"

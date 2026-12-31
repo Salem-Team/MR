@@ -60,7 +60,7 @@ const sections = computed(() => {
   return (all[props.category] ?? []).filter(s => s[2]).map(([value, title]) => ({ value, title }))
 })
 
-const picked = ref('')
+const picked = ref(new URLSearchParams(window.location.search).get('section') ?? '')
 const section = computed(() => sections.value.some(s => s.value === picked.value) ? picked.value : sections.value[0]?.value)
 
 const page = usePage()

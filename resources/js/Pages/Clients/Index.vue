@@ -1097,7 +1097,7 @@ const filterChips = computed(() => [
             تحميل النموذج
           </VBtn>
           <!-- المفتاح يفرغ حقل الملف بعد كل رفع -->
-          <VFileInput
+          <AppFileInput
             :key="importResult ? 'done' : 'new'"
             label="ملف العملاء *"
             accept=".xlsx,.xls,.csv"

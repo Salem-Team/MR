@@ -129,7 +129,7 @@ const errFrom = computed(() => {
         <!-- تحت lg: عمود كامل لكل حقل — يمنع ضغط التسميات والحقل في عمود ضيق بجانب المرتب -->
         <VRow class="employee-shift-card__grid">
           <VCol cols="12" class="employee-shift-card__col employee-shift-card__col--shift">
-            <VSelect
+            <AppSelect
               v-model="shiftId"
               :items="selectItems"
               item-title="title"
@@ -153,7 +153,7 @@ const errFrom = computed(() => {
                   >{{ item.raw.timeRange }}</span>
                 </div>
               </template>
-            </VSelect>
+            </AppSelect>
           </VCol>
           <VCol cols="12" class="employee-shift-card__col employee-shift-card__col--from">
             <AppDateTimePicker

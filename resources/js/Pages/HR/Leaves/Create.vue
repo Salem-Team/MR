@@ -219,7 +219,7 @@ function submit() {
                 </VCol>
 
                 <VCol cols="12">
-                  <VFileInput
+                  <AppFileInput
                     v-model="attachmentFiles"
                     :label="needsProof ? 'الإثبات المرضي (روشتة أو تقرير طبي) *' : 'المرفقات'"
                     :placeholder="needsProof ? 'قم بإرفاق الإثبات المرضي' : 'قم بإرفاق ملف (اختياري)'"

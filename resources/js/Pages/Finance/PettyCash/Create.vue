@@ -155,7 +155,7 @@ function submit() {
                 cols="12"
                 md="6"
               >
-                <VFileInput
+                <AppFileInput
                   v-model="form.receipt_file"
                   label="ملف الإيصال"
                   accept="image/*,application/pdf"

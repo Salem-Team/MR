@@ -61,7 +61,7 @@ const extraLabel = computed(() => {
     <VCard variant="flat" class="contact-form-card" elevation="0">
       <VCardText>
         <form class="d-flex flex-column gap-4" @submit.prevent="form.post('/site/contact-infos')">
-          <VSelect
+          <AppSelect
             v-model="form.type"
             :items="typeOptions"
             label="نوع العنصر"

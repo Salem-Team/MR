@@ -29,7 +29,7 @@ trait TwoStageApproval
     public function canManagerAct(User $actor): bool
     {
         return $this->awaitsManager()
-            && (int) $this->user_id !== (int) $actor->id
+            && ! $actor->isBarredFromOwnRequest($this->user_id)
             && ((int) $this->user->manager_id === (int) $actor->id
                 || $actor->hasPermission('hr.requests.approve_as_manager'));
     }
@@ -37,7 +37,7 @@ trait TwoStageApproval
     /** صلاحية الموارد البشرية تُفحص في الكنترولر. */
     public function canHrAct(User $actor): bool
     {
-        return $this->status === 'pending' && ! $this->awaitsManager() && (int) $this->user_id !== (int) $actor->id;
+        return $this->status === 'pending' && ! $this->awaitsManager() && ! $actor->isBarredFromOwnRequest($this->user_id);
     }
 
     public function managerApprove(User $actor): void

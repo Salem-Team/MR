@@ -306,7 +306,7 @@ function submit() {
       </VCol>
 
       <VCol cols="12">
-        <VFileInput
+        <AppFileInput
           v-model="form.image"
           label="صورة العنصر (اختياري)"
           accept="image/*"
@@ -322,7 +322,7 @@ function submit() {
               @click="form.image = null"
             />
           </template>
-        </VFileInput>
+        </AppFileInput>
         <p
           v-if="form.errors.image"
           class="text-error text-caption mt-1"

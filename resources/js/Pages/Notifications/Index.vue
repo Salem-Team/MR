@@ -281,7 +281,7 @@ onMounted(() => {
           </div>
           <VRow dense class="notifications-filter-grid">
             <VCol cols="12" sm="6" lg="4">
-              <VSelect
+              <AppSelect
                 v-model="filterType"
                 :items="typeOptions"
                 item-title="title"
@@ -313,13 +313,13 @@ onMounted(() => {
                 class="w-100"
               />
             </VCol>
-            <VCol cols="12" sm="6" lg="2" class="d-flex align-stretch">
+            <VCol cols="12" sm="6" lg="2" class="d-flex align-end">
               <VBtn
                 color="primary"
                 variant="flat"
                 block
                 height="48"
-                class="text-none align-self-stretch"
+                class="text-none"
                 prepend-icon="tabler-filter"
                 @click="applyFilters"
               >
