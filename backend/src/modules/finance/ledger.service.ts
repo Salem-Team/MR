@@ -16,19 +16,23 @@ export const PERIOD = 'App\\Models\\Finance\\FiscalPeriod';
 const REVERSAL = 'journal_entry_reversal';
 const SYSTEM = {
   vat_input: [1270, 'assets', 'ضريبة قيمة مضافة على المشتريات'], vat_output: [2210, 'liabilities', 'ضريبة قيمة مضافة مستحقة'], retained_earnings: [3200, 'equity', 'أرباح مرحلة'],
+  client_retention: [1250, 'assets', 'محتجز ضمان أعمال لدى العملاء'], client_advances: [2300, 'liabilities', 'دفعات مقدمة من العملاء'], fx_difference: [5860, 'expenses', 'فروق أسعار العملات (أرباح وخسائر)'],
 } as const;
 const DEBIT_TYPES = ['assets', 'expenses'];
+/** Ways of paying that go through a bank. */
+export const NON_CASH = ['bank_transfer', 'instapay', 'cheque', 'online', 'credit_card'];
+export interface MoneyAccount { id: bigint; account_name: string; bank_name: string; account_id: bigint; kind: string; currency: string }
 
 /** The operation is not allowed as things stand. The screen that asked decides which field shows it, as with Laravel's InvalidArgumentException. */
 export class Rejected extends Error {}
 
-export type AccountType = 'assets' | 'liabilities' | 'expenses';
+export type AccountType = 'assets' | 'liabilities' | 'expenses' | 'revenue';
 type Account = chart_of_accounts;
 /** `center` undefined takes the document's own center; null means none. */
-export interface Line { account: bigint; description: string; debit: number; credit: number; center?: bigint | null; supplier?: bigint | null }
+export interface Line { account: bigint; description: string; debit: number; credit: number; center?: bigint | null; supplier?: bigint | null; analysis?: bigint | null }
 /** What says which branch a document belongs to. */
-export interface Source { cost_center_id?: bigint | null; project_id?: bigint | null; client_id?: bigint | null; user_id?: bigint | null; created_by?: bigint | null }
-export interface EntryData { tenantId: bigint | null; date?: Date; description: string; narration: string; reference: [type: string, id: bigint]; source?: Source; createdBy?: bigint }
+export interface Source { invoice_id?: bigint | null; custody_id?: bigint | null; cost_center_id?: bigint | null; project_id?: bigint | null; client_id?: bigint | null; user_id?: bigint | null; created_by?: bigint | null }
+export interface EntryData { tenantId: bigint | null; date?: Date; description: string; narration: string; reference: [type: string, id: bigint]; source?: Source; createdBy?: bigint; type?: string }
 
 export type EntryLine = Omit<Prisma.journal_entry_linesUncheckedCreateInput, 'journal_entry_id'>;
 const totals = (lines: EntryLine[]) => ({ total_debit: round(sum(lines.map((line) => line.debit_amount))), total_credit: round(sum(lines.map((line) => line.credit_amount))) });
@@ -83,15 +87,20 @@ export class LedgerService {
     const { tenantId } = currentUser();
     const found = await tx.chart_of_accounts.findFirst({ where: { system_key: key, deleted_at: null, ...(tenantId === null ? {} : { OR: [{ tenant_id: tenantId }, { tenant_id: null }] }) }, orderBy: { id: 'asc' } });
     if (found) return found;
-    const [first, type, name] = SYSTEM[key];
-    let code = first;
-    while (await tx.chart_of_accounts.count({ where: { account_code: String(code) } })) code++;
-    return this.chart.create({ tx, after }, { tenant_id: tenantId, account_code: String(code), account_name: name, account_type: type, system_key: key });
+    const [code, type, name] = SYSTEM[key];
+    return this.openAccount({ tx, after }, code, type, name, key);
+  }
+  /** A new account with the first free code from this one up. */
+  async openAccount(work: Work, code: number, type: string, name: string, key: string | null = null): Promise<Account> {
+    while (await work.tx.chart_of_accounts.count({ where: { account_code: String(code) } })) code++;
+    return this.chart.create(work, { tenant_id: currentUser().tenantId, account_code: String(code), account_name: name, account_type: type, system_key: key });
   }
 
   // Cost centers
 
   centerOfProject = async (tx: Tx, projectId: bigint | null | undefined) => (projectId ? (await tx.cost_centers.findFirst({ where: { project_id: projectId, deleted_at: null }, select: { id: true } }))?.id ?? null : null);
+  /** The center of a paper: its own, its project's, else that of its client's only project. */
+  centerOf = async (tx: Tx, paper: Source) => paper.cost_center_id ?? (await this.centerOfProject(tx, paper.project_id)) ?? this.centerOfClient(tx, paper.client_id ?? null);
   /** The center of the client's only project. With none or several there is no guessing. */
   async centerOfClient(tx: Tx, clientId: bigint | null) {
     if (clientId === null) return null;
@@ -101,17 +110,46 @@ export class LedgerService {
 
   // Branches: App\Support\FinanceBranch
 
-  private async branchIn(tx: Tx, table: 'cost_centers' | 'projects' | 'clients' | 'users', id: bigint | null | undefined): Promise<bigint | null> {
+  private async branchIn(tx: Tx, table: 'cost_centers' | 'projects' | 'clients' | 'custodies' | 'users', id: bigint | null | undefined): Promise<bigint | null> {
     if (!id) return null;
     const model = tx[table] as unknown as { findUnique(args: object): Promise<{ branch_id: bigint | null } | null> };
     return (await model.findUnique({ where: { id }, select: { branch_id: true } }))?.branch_id ?? null;
   }
-  private branchOf = async (tx: Tx, source: Source) => (await this.branchIn(tx, 'cost_centers', source.cost_center_id)) ?? (await this.branchIn(tx, 'projects', source.project_id))
-    ?? (await this.branchIn(tx, 'clients', source.client_id)) ?? (await this.branchIn(tx, 'users', source.user_id)) ?? this.branchIn(tx, 'users', source.created_by);
+  private async branchOf(tx: Tx, source: Source): Promise<bigint | null> {
+    // A payment that names no client is of its invoice's.
+    const invoice = source.invoice_id && !source.client_id ? await tx.invoices.findUnique({ where: { id: source.invoice_id }, select: { project_id: true, client_id: true } }) : null;
+    return (await this.branchIn(tx, 'cost_centers', source.cost_center_id)) ?? (await this.branchIn(tx, 'projects', source.project_id ?? invoice?.project_id)) ?? (await this.branchIn(tx, 'clients', source.client_id ?? invoice?.client_id))
+      ?? (await this.branchIn(tx, 'custodies', source.custody_id)) ?? (await this.branchIn(tx, 'users', source.user_id)) ?? this.branchIn(tx, 'users', source.created_by);
+  }
   /** An account's branch is its treasury's or bank's, unless several share it, else its own. */
   private async branchOfAccount(tx: Tx, account: Account): Promise<bigint | null> {
     const banks = await tx.bank_accounts.findMany({ where: { account_id: account.id, deleted_at: null }, distinct: ['branch_id'], select: { branch_id: true } });
     return (banks.length === 1 ? banks[0]!.branch_id : null) ?? account.branch_id;
+  }
+
+  // Where the money is: App\Services\Finance\BankAccountChoice
+
+  /** Active banks and treasuries tied to an account of the chart. */
+  linked = (tx: Tx, tenantId: bigint | null, kind: 'bank' | 'cash' | null, where: Prisma.Sql = sql`true`) => tx.$queryRaw<MoneyAccount[]>`select b.id, b.account_name, b.bank_name, b.account_id, b.kind, b.currency from bank_accounts b join chart_of_accounts a on a.id = b.account_id
+    where b.deleted_at is null and a.deleted_at is null and b.status = 'active' and (${this.owned('b')} or b.tenant_id is null) and ${kind === null ? sql`true` : sql`b.kind = ${kind}`} and (${tenantId}::bigint is null or a.tenant_id = ${tenantId}::bigint or a.tenant_id is null) and ${where} order by b.account_name, b.id`;
+  /** The cash of a paper: its branch's only treasury, else the main cash. */
+  async cashOf(tx: Tx, tenantId: bigint | null, source: Source): Promise<bigint | null> {
+    const branch = await this.branchOf(tx, source);
+    const own = branch === null ? [] : await tx.bank_accounts.findMany({ where: { AND: [ownOrShared()], deleted_at: null, kind: 'cash', status: 'active', branch_id: branch, account_id: { not: null } }, take: 2, select: { account_id: true } });
+    return own.length === 1 ? own[0]!.account_id : (await this.cashAccount(tx, tenantId))?.id ?? null;
+  }
+  /** The account money leaves: the chosen bank or the only one, the chosen treasury, else the paper's cash. */
+  async payFrom(tx: Tx, tenantId: bigint | null, method: string | null, bankId: bigint | null, source: Source): Promise<bigint> {
+    if (NON_CASH.includes(method ?? '') || (method === 'other' && bankId)) {
+      const banks = await this.linked(tx, tenantId, 'bank');
+      const bank = bankId ? banks.find((row) => row.id === bankId) : banks.length === 1 ? banks[0] : undefined;
+      if (!bank) throw new Rejected(banks.length ? 'يجب اختيار الحساب البنكي' : 'لا يوجد حساب بنكي نشط مربوط بدليل الحسابات');
+      return bank.account_id;
+    }
+    const treasury = bankId ? (await this.linked(tx, tenantId, 'cash')).find((row) => row.id === bankId) : undefined;
+    const cash = treasury?.account_id ?? (await this.cashOf(tx, tenantId, source));
+    if (!cash) throw new Rejected('يجب إعداد حساب نقدي (1100) في دليل الحسابات');
+    return cash;
   }
 
   // Periods
@@ -168,7 +206,7 @@ export class LedgerService {
   periodsChanged = (work: Work) => work.after.push(async () => { for (const key of ['fiscal_periods_list', `fiscal_periods_list_${currentUser().tenantId ?? 'global'}`]) await web().cache.forget(key); });
 
   /** The first entry of a new year opens that year's twelve periods. Other years are opened on the periods screen. */
-  private async periodForPosting(work: Work, day: Date): Promise<fiscal_periods | null> {
+  async periodForPosting(work: Work, day: Date): Promise<fiscal_periods | null> {
     const { tx } = work;
     const found = await this.periodOf(tx, day);
     if (found) return found;
@@ -227,7 +265,7 @@ export class LedgerService {
       const wrong = account.cost_center_policy === 'required' && own === null ? 'مركز التكلفة إلزامي' : account.cost_center_policy === 'not_accepted' && own !== null ? 'لا يقبل مركز تكلفة' : null;
       if (wrong) throw new ValidationError({ lines: [`الحساب ${account.account_code} - ${account.account_name}: ${wrong}`] });
       rows.push({
-        account_id: account.id, description: line.description, debit_amount: line.debit, credit_amount: line.credit, line_order: index + 1, cost_center_id: own, supplier_id: line.supplier ?? null,
+        account_id: account.id, description: line.description, debit_amount: line.debit, credit_amount: line.credit, line_order: index + 1, cost_center_id: own, supplier_id: line.supplier ?? null, analysis_id: line.analysis ?? null,
         branch_id: (await this.branchOfAccount(tx, account)) ?? (await this.branchIn(tx, 'cost_centers', own)) ?? branch,
       });
     }
@@ -237,7 +275,7 @@ export class LedgerService {
       await this.ensureCash(tx, account, sum(own.map((row) => row.credit_amount)) - sum(own.map((row) => row.debit_amount)), day);
     }
     await this.post(work, {
-      tenant_id: data.tenantId ?? tenantId ?? period.tenant_id, entry_date: day, description: data.description, narration: data.narration, entry_type: 'Adjustment', reference_type: data.reference[0], reference_id: data.reference[1], created_by: createdBy, branch_id: branch,
+      tenant_id: data.tenantId ?? tenantId ?? period.tenant_id, entry_date: day, description: data.description, narration: data.narration, entry_type: data.type ?? 'Adjustment', reference_type: data.reference[0], reference_id: data.reference[1], created_by: createdBy, branch_id: branch,
     }, rows, this.open(period, day));
   }
 
@@ -378,7 +416,7 @@ export class LedgerService {
   }
 
   /** Cash never goes below zero, on the day or on any later one. A bank may be overdrawn. */
-  private async ensureCash(tx: Tx, account: Account, amount: number, day: Date) {
+  async ensureCash(tx: Tx, account: Account, amount: number, day: Date) {
     if (amount < 0.01) return;
     const money = await tx.bank_accounts.findMany({ where: { account_id: account.id, deleted_at: null, status: { not: 'closed' }, ...ownOrShared() }, select: { kind: true, opening_balance: true } });
     if (money.length ? !money.some((row) => row.kind === 'cash') : (await this.cashAccount(tx, account.tenant_id))?.id !== account.id) return;

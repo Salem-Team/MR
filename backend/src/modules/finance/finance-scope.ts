@@ -32,9 +32,11 @@ export const inList = (column: Sql, ids: (bigint | number | string)[]) => (ids.l
 /** Shared between the branches, so they open for a user kept to one. */
 const EVERY_BRANCH = new Set(['chart_of_accounts', 'account_analyses', 'fiscal_periods', 'budgets']);
 /** What a form may choose that belongs to a branch. */
-const CHOICES: Record<string, string> = { project_id: 'projects', client_id: 'clients', cost_center_id: 'cost_centers' };
+const CHOICES: Record<string, string> = {
+  project_id: 'projects', client_id: 'clients', cost_center_id: 'cost_centers', bank_account_id: 'bank_accounts', from_bank_account_id: 'bank_accounts', to_bank_account_id: 'bank_accounts', invoice_id: 'invoices', contract_id: 'contracts', custody_id: 'custodies',
+};
 /** Where the branch of a row is found when it names none itself. */
-const OWNERS: [column: string, table: string][] = [['cost_center_id', 'cost_centers'], ['project_id', 'projects'], ['client_id', 'clients'], ['employee_id', 'users'], ['user_id', 'users'], ['created_by', 'users']];
+const OWNERS: [column: string, table: string][] = [['cost_center_id', 'cost_centers'], ['project_id', 'projects'], ['client_id', 'clients'], ['custody_id', 'custodies'], ['employee_id', 'users'], ['user_id', 'users'], ['created_by', 'users']];
 const WRITES_A_MINUTE = 120;
 const leaves = (value: unknown, path = ''): [path: string, value: unknown][] => (value !== null && typeof value === 'object' ? Object.entries(value).flatMap(([key, inner]) => leaves(inner, path && `${path}.${key}` || key)) : [[path, value]]);
 
@@ -129,8 +131,9 @@ export class FinanceScope {
     if (!table) return false;
     const columns = COLUMNS.get(table)!;
     const from = OWNERS.filter(([column]) => columns.has(column)).map(([column, owner]) => sql`(select o.branch_id from ${raw(owner)} o where o.id = t.${raw(column)})`);
-    const [row] = await context().db.$queryRaw<{ branch: bigint | null }[]>`select coalesce(${Prisma.join([sql`t.branch_id`, ...from])}) as branch from ${raw(table)} t where ${this.ofCompany(table, 't')} and t.id = ${id}`;
-    return row !== undefined && ![null, branch].includes(row.branch);
+    const [row] = await context().db.$queryRaw<{ branch: bigint | null }[]>`select coalesce(${Prisma.join([...(columns.has('branch_id') ? [sql`t.branch_id`] : []), ...from])}) as branch from ${raw(table)} t where ${this.ofCompany(table, 't')} and t.id = ${id}`;
+    // One that another of its links ties to the branch may be chosen.
+    return row !== undefined && ![null, branch].includes(row.branch) && !(await this.one(table, id, this.limit(table, branch, 't')));
   }
 
   /** The branch of the treasury or bank behind an account. An account several branches share belongs to none. */

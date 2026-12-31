@@ -6,7 +6,7 @@ import { context, currentUser, web } from './context';
 import { wallClockNow } from './dates';
 
 /** `literal` keeps the path as it is, without the address of the site. */
-interface Message { type: 'info' | 'activity' | 'warning'; title: string; message: string; path: string | null; label: string | null; priority?: 'normal' | 'high'; icon?: string; literal?: boolean }
+interface Message { type: 'info' | 'activity' | 'warning' | 'success'; title: string; message: string; path: string | null; label: string | null; priority?: 'normal' | 'high'; icon?: string; literal?: boolean }
 const PANEL_SIZES = [10, 15, 20, 25, 30, 50, 100];
 
 /**

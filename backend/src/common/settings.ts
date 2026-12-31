@@ -5,6 +5,7 @@ const DEFAULTS: Record<string, unknown> = {
   'crm.default_currency': 'EGP', 'crm.client_stage': 'booking', 'crm.unique_phone': false, 'crm.require_loss_reason': false, 'crm.allow_reopen_lost': true, 'crm.allow_leave_done': false,
   'boq.default_admin_pct': 10, 'boq.default_vat_pct': 14, 'projects.progress_in_progress': 50, 'projects.progress_review': 75,
   'inventory.allow_negative_stock': false, 'inventory.low_stock_threshold': null, 'accounting.fiscal_year_start_month': 1,
+  'accounting.invoice_prefix': 'INV-', 'accounting.payment_prefix': 'PAY-', 'accounting.expense_prefix': 'EXP-', 'tax_invoice.start_number': 1, 'tax_invoice.vat_rate': 15, 'tax_invoice.retention_percent': 0, 'tax_invoice.currency': 'SAR',
   'inspection_card.bullets': 'انتقالات المهندسين من الشركه لموقع الوحده\nمناقشه العميل من خلال المهندس في الموقع الخاص به\nرفع مقاسات\nرسم بلان 2D بتوضيح اماكن الفرش بالمقاسات والتعديل المعماري\nمناقشه حضرتك داخل الشركه مع المهندس محمد رفعت\nالمقايسه الي بيتم ارسالها لحضرتك بعد المناقشه',
   'inspection_card.engineer_name': 'م. سيد رفعت', 'inspection_card.engineer_phone': '', 'inspection_card.delivery_text': 'من 15 إلى 20 يوم', 'inspection_card.delivery_note': 'من معد المعاينة',
 };

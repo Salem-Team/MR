@@ -35,7 +35,9 @@ VERIFIED here means: the same requests gave the same answers from Laravel and Ne
 | Inventory: adding or editing an item from its own screen (sent as files), Excel import, export and templates, receiving a supply order, adding a shortage, assets | NOT STARTED | Laravel still does this |
 | Finance overview and reports: trial balance, general ledger, balance sheet, income statement, cash flow, receivables, payables, client statement, expenses, project profitability, revenue, cost centers, analyses, branches, custom | VERIFIED | `test/parity/finance.mjs`: up to 9 kinds of user, ten spans of days, each branch, a user kept to one branch, one who may not see money, and another company |
 | Chart of accounts with its analyses and log, entries by hand (write, approve, post, reverse), periods and closing a year, cost centers, budgets | VERIFIED | Same test: every form with good and bad input, then every row both systems wrote, balances and audit log included |
-| Finance papers: invoices, payments, expenses, credit notes, price quotes, vouchers, treasury and banks, cheques, transfers, reconciliations, liabilities, progress claims, petty cash, government invoices, supplier invoices, AI CFO | NOT STARTED | Laravel still does this, their entries in the ledger too |
+| Invoices (tax invoices too), payments, expenses, banks and treasuries, transfers between them, with their ledger entries, currency differences and the dashboard figures they feed | VERIFIED | Same test: up to 9 kinds of user, good and bad forms, foreign currency, advances, custodies, suppliers and closed periods, then every row both systems wrote. For NestJS alone: six payments at once never take more than the invoice has left, one form sent four times is one payment, and the money of each day on the dashboard follows the payments |
+| Invoices, payments and expenses sent with a file, invoice attachments, printed invoices | NOT STARTED | Laravel still does this |
+| Other finance papers: credit notes, price quotes, vouchers, cheques, bank instruments, reconciliations, liabilities, progress claims, petty cash, government invoices, supplier invoices, AI CFO | NOT STARTED | Laravel still does this, their entries in the ledger too |
 | Finance: Excel and PDF in and out, templates, an entry made from a paper (`journal-entries/from-transaction`), accounts and analyses made from the bill of quantities | NOT STARTED | Laravel still does this |
 | The rest of HR, Work, Site, other modules | NOT STARTED | |
 | Jobs, schedule, real time, exports | NOT STARTED | |
@@ -86,6 +88,14 @@ VERIFIED here means: the same requests gave the same answers from Laravel and Ne
 - A reversal is written and posted in one step, so the audit log shows its final period from the start.
 - The list of periods is read on every visit. Laravel keeps it for a while.
 - Rows that Laravel returns in any order come by code or id.
+- A payment that is changed or deleted moves the dashboard's money of that day. Laravel forgets most of these.
+- A client, contract, project or department of another company is refused on an invoice or an expense. Laravel accepts some of them.
+- Two banks on one account, one of them in another branch: a user kept to one branch sees the bank's own balance. Laravel shows that user the money of both as if it were one bank's.
+- A bank saved with an empty balance keeps the balance it has, and an empty opening balance or tax rate counts as zero. Laravel answers 500.
+- The invoice form gets five columns of each contract. Laravel also sends every column of its client. No screen reads them.
+- The numbers above the invoices are counted on every visit. Laravel keeps them for two minutes.
+- The next number of a paper skips one that another company in the same database already has. Laravel answers 500.
+- Papers without the date they are sorted by come first going up and last going down, as on MySQL. Laravel on PostgreSQL does the opposite.
 
 ## Laravel faults kept as they are
 
@@ -117,6 +127,8 @@ Stock:
 - The stock comparison ran on December 2026 data, with trial rows only.
 - Closing a year is compared on two trial years only, 2025 and 2026. No real year was closed.
 - The finance comparison ran on 31 December 2026 with trial rows only.
+- Saving an invoice or a payment in NestJS does not tell open calendars and dashboards at once, nor prepare the dashboard's snapshots. They show it when opened or refreshed.
+- A payment form sent twice is not noted in Laravel's log file.
 
 ## Checks after each step
 

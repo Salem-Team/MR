@@ -78,6 +78,18 @@ insert into reconciliations (id,tenant_id,reconciliation_type,reconciliation_dat
 insert into cheques (id,tenant_id,direction,number,amount,issue_date,due_date,status,created_by,created_at,updated_at) select 301,1,'issued','CH-1',40,today-5,today+5,'cleared',1,t,t from d;
 insert into vouchers (tenant_id,type,number,source_type,source_id,created_at,updated_at) select 1,x.*,t,t from d, (values ('receipt',1,'payment',301),('receipt',2,'payment',303),('payment',1,'expense',302),('payment',2,'petty_cash',302),('payment',3,'custody',301),('payment',4,'custody',302),('payment',5,'cheque',301)) x;
 
+-- Papers with rules of their own: tax invoices, the invoice of an approved claim, money in custodies, a fee of the client's journey, a deposited cheque and transfers.
+insert into module_settings (key,value,created_at,updated_at) select x.k, x.v::json, t, t from d, (values ('tax_invoice.seller_name','"شركة المقاولات"'),('tax_invoice.vat_number','"300000000000003"'),('tax_invoice.prefix','"T-"'),('tax_invoice.start_number','40')) x(k,v);
+insert into invoices (id,tenant_id,invoice_number,client_id,client_name,client_tax_number,items,subtotal,tax_rate,tax_amount,retention_percent,retention_amount,total,currency,exchange_rate,status,invoice_date,due_date,project_id,progress_claim_id,is_tax_invoice,created_by,created_at,updated_at)
+select x.id,1,x.no,216,'عميل رسمي','300000000000013','[{"description":"أعمال","quantity":3,"rate":33.333,"amount":100}]'::json,100,15,15,x.rp,x.ra,115-x.ra,x.cu,x.r,x.st,today-3,today+20,201,x.pc::bigint,x.tax,1,t,t from d, (values
+ (320,'T-00041',5,5,'EGP',1,'draft',null,true),(321,'T-00042',0,0,'SAR',13,'sent',null,true),(322,'INV-322',0,0,'EGP',1,'sent',301,false)) x(id,no,rp,ra,cu,r,st,pc,tax);
+insert into payments (id,tenant_id,payment_number,client_id,client_name,amount,currency,payment_method,status,payment_date,custody_id,idempotency_key,bank_account_id,created_by,created_at,updated_at) select x.id,1,'PAY-'||x.id,x.c,'عميل',x.a,'EGP',x.m,x.s,today-2,x.cu::bigint,x.k,x.b::bigint,1,t,t from d, (values
+ (320,207,350,'cash','completed',null,'visit-fee-40',201),(321,216,90,'custody','completed',301,null,null),(322,216,80,'custody','completed',302,null,null),(323,212,120,'cheque','completed',null,null,202),(324,208,10,'cash','completed',null,'stage-amount-4-f_abcd1234',303),(325,208,15,'cash','failed',null,'visit-fee-1:void:325',null)) x(id,c,a,m,s,cu,k,b);
+update client_assignments set meta = '{"fee_amount":350,"fee_confirmed_at":"2026-12-20","fee_confirmed_by":1,"fee_payment_id":320}' where id = 40;
+insert into cheques (id,tenant_id,direction,number,amount,issue_date,due_date,status,payment_id,settled_at,created_by,created_at,updated_at) select 320,1,'received','CH-320',120,today-9,today-2,'cleared',323,today-2,1,t,t from d;
+insert into cash_transfers (id,tenant_id,from_bank_account_id,to_bank_account_id,amount,transfer_date,reference,project_id,created_by,created_at,updated_at) select x.id,1,x.f::bigint,x.o::bigint,x.a,today-x.ago,x.re,x.p::bigint,1,t,t from d, (values (301,201,202,100,4,'ت-1',201),(302,null,301,50.5,3,null,null),(303,302,303,9,40,null,null)) x(id,f,o,a,ago,re,p);
+insert into suppliers (id,tenant_id,name,created_at,updated_at) select 230,1,'مورد بلا رصيد',t,t from d;
+
 -- Entries with a meaning: the papers above, two reversals, a closing, a draft, one that names nothing, and one of the other company.
 create temp table e (id bigint, ago int, br bigint, type text, ref bigint, kind text, status text, note text);
 insert into e values

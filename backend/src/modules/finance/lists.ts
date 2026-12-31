@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import { chart_of_accounts, Prisma } from '@prisma/client';
+import { bank_accounts, chart_of_accounts, Prisma } from '@prisma/client';
 import { context, currentUser, web } from '../../common/context';
 import { dayText } from '../../common/dates';
 import { parseDay } from '../../common/fields';
@@ -41,7 +41,8 @@ export class FinanceLists {
     return context().db.$queryRaw<object[]>`select t.id, t.code, t.name, t.project_id from cost_centers t where ${this.scope.rows('cost_centers', 't')} and (t.is_active ${kept.length ? sql`or t.id in (${Prisma.join(kept)})` : Prisma.empty}) order by t.name, t.id`;
   };
   /** Accounts an entry may be written on. One that sums up others takes none, unless it already has some to be moved. */
-  postable = () => this.accounts(sql`t.is_active and (not exists (select 1 from chart_of_accounts c where c.parent_account_id = t.id and c.deleted_at is null) or exists (select 1 from journal_entry_lines l where l.account_id = t.id))`);
+  taking = sql`t.is_active and (not exists (select 1 from chart_of_accounts c where c.parent_account_id = t.id and c.deleted_at is null) or exists (select 1 from journal_entry_lines l where l.account_id = t.id))`;
+  postable = () => this.accounts(this.taking);
   /** One page of a table with the number of all its rows. */
   async page<T>(table: string, where: Sql, order: Sql, perPage: number): Promise<{ rows: T[]; total: number }> {
     const { db } = context();
@@ -51,6 +52,25 @@ export class FinanceLists {
   }
   /** The column the address sorts by, when it is one of these. */
   sorted = (columns: string[], then: Sql) => (columns.includes(asked('sort')) ? sql`t.${raw(asked('sort'))} ${raw(asked('direction') === 'asc' ? 'asc nulls first' : 'desc nulls last')}, ${then}` : then);
+  /** The newest first, unless the address says otherwise. */
+  newest = (columns: string[]) => { const column = columns.includes(asked('sort')) ? asked('sort') : 'created_at'; return sql`t.${raw(column)} ${raw(asked('direction') === 'asc' ? 'asc nulls first' : 'desc nulls last')}, t.id desc`; };
+  /** How many papers of a table are in each of these states. */
+  async states(table: string, ...states: string[]) {
+    const rows = await context().db.$queryRaw<{ status: string; n: bigint }[]>`select t.status, count(*) as n from ${raw(table)} t where ${this.scope.rows(table, 't')} group by t.status`;
+    const counts = new Map(rows.map((row) => [row.status, Number(row.n)]));
+    return { total: [...counts.values()].reduce((all, n) => all + n, 0), ...Object.fromEntries(states.map((state) => [state, counts.get(state) ?? 0])) };
+  }
+  /** Rows behind ids, by id. */
+  async named<T extends { id: bigint }>(table: string, columns: string, ids: (bigint | null)[], trashed = false): Promise<(id: bigint | null) => T | null> {
+    const wanted = [...new Set(ids.filter((id) => id !== null))];
+    const found = new Map(wanted.length ? (await context().db.$queryRaw<T[]>`select ${raw(columns)} from ${raw(table)} t where ${this.scope.rows(table, 't', trashed)} and t.id in (${Prisma.join(wanted)})`).map((row) => [row.id, row]) : []);
+    return (id) => (id === null ? null : found.get(id) ?? null);
+  }
+  /** Clients in the order of the register, with these columns. */
+  register = async (columns: string) => context().db.$queryRaw<object[]>`select ${raw(columns)} from clients where ${await this.visibleClients()} order by sort_order, id`;
+  /** Banks and treasuries that may be used, for a form to choose from. */
+  banks = async (where: Sql = sql`true`) => context().db.$queryRaw<Pick<bank_accounts, 'id' | 'account_name' | 'bank_name' | 'account_number' | 'balance' | 'currency'>[]>`
+    select t.id, t.account_name, t.bank_name, t.account_number, t.balance, t.currency from bank_accounts t where ${this.scope.rows('bank_accounts', 't')} and t.status = 'active' and ${where} order by t.account_name, t.id`;
   /** Names of the people behind ids. */
   people = async (ids: (bigint | null)[]) => {
     const wanted = ids.filter((id) => id !== null);

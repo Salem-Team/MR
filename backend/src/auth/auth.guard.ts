@@ -25,6 +25,8 @@ export const RequirePermission = (...slugs: string[]) => SetMetadata(PERMISSION,
 export const RequireAnyPermission = (...slugs: string[]) => SetMetadata(PERMISSION, [slugs] satisfies Needs);
 /** For a screen that decides by itself, because no single permission describes who may open it. */
 export const OWN_RULE = '';
+/** Someone kept from money may not open these, whatever else they may do. */
+const MONEY = /^\/finance\/(invoices|payments|treasury)(\/|$)/;
 const OPENED = 'opened';
 /** The HR settings screen opens these pages, so managing the settings gives these permissions on them, and only on them. */
 export const OpenedByHrSettings = (...slugs: string[]) => SetMetadata(OPENED, slugs);
@@ -86,6 +88,7 @@ export class AuthGuard implements CanActivate {
     const opened = this.reflector.get<string[] | undefined>(OPENED, execution.getHandler());
     if (opened && account?.user.can('hr.settings.manage')) account.user.open(opened);
     if (account?.user.hidesProfiles) this.keepOutOfProfiles(req);
+    if (account?.user.isMoneyBlind && MONEY.test(req.path)) throw new Refused('', true);
     // Laravel answers these two rules differently: the second sends a form back with a message.
     if (needs?.length && !(account && meets(account.user, needs))) throw needs.some((group) => group.length > 1) ? new Refused() : new Denied();
     return true;

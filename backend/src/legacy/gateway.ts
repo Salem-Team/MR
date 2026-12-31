@@ -89,6 +89,11 @@ const SCREENS: [methods: string[], path: RegExp][] = [
   [['POST'], /^\/finance\/chart-of-accounts\/\d{1,18}\/analyses$/],
   [['PATCH', 'DELETE'], /^\/finance\/chart-of-accounts\/\d{1,18}\/analyses\/\d{1,18}$/],
   [['POST'], /^\/finance\/(journal-entries\/\d{1,18}\/(post|approve|reverse)|fiscal-periods\/\d{1,18}\/(close|reopen)|fiscal-years\/\d{1,4}\/(close|undo-close)|budgets\/\d{1,18}\/approve)$/],
+  // Attachments, forms with a file, printed papers and sheets stay in Laravel.
+  [['GET', 'POST'], /^\/finance\/(invoices|payments|expenses|bank-accounts)$/],
+  [['GET'], /^\/finance\/(invoices|payments|expenses|bank-accounts)\/(create|\d{1,18}(\/edit)?)$/],
+  [['PUT', 'PATCH', 'DELETE'], /^\/finance\/(invoices|payments|expenses|bank-accounts)\/\d{1,18}$/],
+  [['GET'], /^\/finance\/treasury$/], [['POST'], /^\/finance\/treasury\/transfers$/], [['DELETE'], /^\/finance\/treasury\/transfers\/\d{1,18}$/],
 ];
 
 const listed = (list: typeof MIGRATED, method: string, path: string) => list.some(([methods, pattern]) => methods.includes(method) && pattern.test(path));
