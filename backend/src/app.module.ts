@@ -151,6 +151,9 @@ import { ContactInfosController } from './modules/site/contact-infos.controller'
 import { LandingAboutController } from './modules/site/landing-about.controller';
 import { LandingStatsController } from './modules/site/landing-stats.controller';
 import { LandingController } from './modules/site/landing.controller';
+import { AssetsController } from './modules/assets/assets.controller';
+import { TrashController } from './modules/system/trash.controller';
+import { LogsController } from './modules/system/logs.controller';
 import { CalendarController } from './modules/calendar/calendar.controller';
 import { CalendarService } from './modules/calendar/calendar.service';
 import { CustodiesController } from './modules/finance/custodies.controller';
@@ -173,7 +176,7 @@ import { SiteContent } from './modules/site/site';
     FinanceReportsController, AccountsController, EntriesController, PeriodsController, CostCentersController, BudgetsController, InvoicesController, PaymentsController, ExpensesController, BankAccountsController, TreasuryController, BankInstrumentsController, ChequesController, ClaimsController, LiabilitiesController, SuppliersController, VouchersController,
     ProjectManagementController, ContractDocumentsController, ContractsController, ProjectsController, TasksController, TaskActionsController, RoadmapsController, TimesheetsController,
     ContactInfosController, SiteServicesController, ArticlesController, LandingController, LandingStatsController, LandingAboutController, PublicController, PublicFormsController,
-    NotificationsController, TicketsController, KpisController, CustodiesController, CalendarController,
+    NotificationsController, TicketsController, KpisController, CustodiesController, CalendarController, AssetsController, LogsController, TrashController,
     AiCfoController, ClientFilesController, ClientFileInvoicesController, CreditNotesController, GovernmentInvoicesController, PettyCashController, PriceQuotesController, ReconciliationsController, WorkflowQueueController,
   ],
   providers: [

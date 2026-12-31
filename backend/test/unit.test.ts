@@ -8,6 +8,7 @@ import { normalizeLogin } from '../src/auth/sign-in.service';
 import { currentStep, matchTotp, totp } from '../src/auth/totp';
 import { formatDates, iso8601, plainRows, systemDateTime, wallClockNow } from '../src/common/dates';
 import { pageWindow } from '../src/common/paginate';
+import { depreciation } from '../src/modules/assets/assets.controller';
 import { Env, loadEnv } from '../src/config/env';
 import { isMigrated, isScreen } from '../src/legacy/gateway';
 import { safeLink } from '../src/web/shared-props';
@@ -227,6 +228,18 @@ test('tickets, indicators and notifications are ours, the export of tickets is n
   for (const [method, path] of [['GET', '/tickets/export'], ['PATCH', '/tickets/5'], ['POST', '/kpis/5'], ['GET', '/notifications/5']] as const) assert.ok(!isScreen(method, path), `${method} ${path}`);
 });
 
+test('an asset wears off in equal parts or by double the rate, never below its scrap value', () => {
+  const asset = { method: 'straight_line', months: 12, cost: 1300, scrap: 100, posted: 0, times: 0 };
+  assert.equal(depreciation(asset), 100);
+  assert.equal(depreciation({ ...asset, posted: 1100, times: 11 }), 100, 'the last month takes what is left');
+  assert.equal(depreciation({ ...asset, posted: 1200, times: 12 }), 0);
+  assert.equal(depreciation({ ...asset, method: 'declining_balance' }), 216.67);
+  assert.equal(depreciation({ ...asset, method: 'declining_balance', posted: 1100, times: 5 }), 33.33);
+});
+test('assets, the log and the trash are ours, their files and bringing back are not', () => {
+  for (const [method, path] of [['GET', '/assets'], ['PUT', '/assets/5'], ['POST', '/assets/depreciate'], ['GET', '/system-log'], ['GET', '/system/trash']] as const) assert.ok(isScreen(method, path), `${method} ${path}`);
+  for (const [method, path] of [['GET', '/assets/export'], ['POST', '/assets/import'], ['POST', '/system/trash/clients/5/restore']] as const) assert.ok(!isScreen(method, path), `${method} ${path}`);
+});
 test('custodies are ours, adding and deleting an expense are not', () => {
   for (const [method, path] of [['GET', '/custodies'], ['GET', '/custodies/mine'], ['GET', '/custodies/reports/employee-file/5'], ['PUT', '/custodies/5'], ['POST', '/custodies/5/approve-admin'], ['POST', '/custodies/5/settle'], ['PUT', '/custodies/5/expenses/6'], ['POST', '/custodies/5/expenses/6/void']] as const) assert.ok(isScreen(method, path), `${method} ${path}`);
   for (const [method, path] of [['POST', '/custodies/5/add-expense'], ['DELETE', '/custodies/5/expenses/6'], ['POST', '/custodies/5'], ['GET', '/custodies/export']] as const) assert.ok(!isScreen(method, path), `${method} ${path}`);

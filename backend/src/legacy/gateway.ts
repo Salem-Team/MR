@@ -152,6 +152,8 @@ const SCREENS: [methods: string[], path: RegExp][] = [
   [['GET'], /^\/notifications(\/history)?$/], [['POST'], /^\/notifications\/(read-all|[\w-]{1,64}\/read)$/], [['DELETE'], /^\/notifications\/[\w-]{1,64}$/],
   [['GET', 'POST'], /^\/(tickets|kpis)$/], [['GET'], /^\/(tickets|kpis)\/(create|\d{1,18}\/edit)$/], [['GET', 'PUT', 'DELETE'], /^\/(tickets|kpis)\/\d{1,18}$/], [['PATCH'], /^\/tickets\/\d{1,18}\/(status|assign)$/], [['POST'], /^\/tickets\/\d{1,18}\/reply$/],
   [['GET'], /^\/kpis\/\d{1,18}\/report$/], [['POST'], /^\/kpis\/\d{1,18}\/(calculate|measurements|tasks)$/], [['DELETE'], /^\/kpis\/\d{1,18}\/(measurements|tasks)\/\d{1,18}$/], [['PUT'], /^\/kpis\/\d{1,18}\/tasks\/\d{1,18}$/],
+  [['GET', 'POST'], /^\/assets$/], [['GET'], /^\/(inventory\/)?assets\/(create|\d{1,18}(\/edit)?)$/], [['POST'], /^\/assets\/(generate-(tag|serial)|depreciate|\d{1,18}\/(assign|unassign|transfer|additions))$/], [['PUT', 'DELETE'], /^\/assets\/\d{1,18}$/], [['PUT'], /^\/assets\/\d{1,18}\/depreciation$/],
+  [['GET'], /^\/(system-log|audit-logs|system\/trash)$/],
   [['GET', 'POST'], /^\/calendar$/], [['GET'], /^\/calendar\/events$/], [['POST'], /^\/calendar\/track$/], [['PUT', 'PATCH', 'DELETE'], /^\/calendar\/\d{1,18}$/],
   [['GET', 'POST'], /^\/custodies$/], [['GET'], /^\/custodies\/(mine|create|\d{1,18}\/edit|reports\/employee-file(\/\d{1,18})?)$/], [['GET', 'PUT', 'DELETE'], /^\/custodies\/\d{1,18}$/],
   [['POST'], /^\/custodies\/\d{1,18}\/((approve|reject)-(accountant|admin)|close|settle|renew)$/], [['PUT'], /^\/custodies\/\d{1,18}\/expenses\/\d{1,18}$/], [['POST'], /^\/custodies\/\d{1,18}\/expenses\/\d{1,18}\/(approve|reject|void)$/],

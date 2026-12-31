@@ -22,7 +22,7 @@ const { sql, raw } = Prisma;
 const VIEW = ['warehouses.main.view', 'warehouses.items.view'];
 const UNITS = ['قطعة', 'وحدة', 'سيارة', 'جهاز', 'طقم', 'متر', 'متر مربع', 'متر مكعب', 'كجم', 'طن', 'لتر', 'شيكارة', 'كرتونة'];
 const CATEGORIES = ['خامات بناء', 'كهرباء', 'سباكة', 'دهانات', 'سيراميك', 'عدد وأدوات', 'أثاث'];
-const ASSET_GROUPS: Record<string, { label: string; subtypes: string[] }> = {
+export const ASSET_GROUPS: Record<string, { label: string; subtypes: string[] }> = {
   vehicles: { label: 'سيارات', subtypes: ['ملاكي', 'نقل', 'ربع نقل', 'ميكروباص', 'موتوسيكل'] },
   site_equipment: { label: 'معدات موقع', subtypes: ['خلاطة', 'مولد', 'ضاغط هوا', 'هزاز خرسانة'] },
   power_tools: { label: 'عدد كهربائية', subtypes: ['شنيور', 'هيلتي', 'صاروخ', 'منشار'] },

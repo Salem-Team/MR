@@ -160,6 +160,11 @@ export class StockService {
     await this.trim(tx, item);
     return movement;
   }
+  /** A unit that became an asset, or an asset that went back to the stock. Laravel writes no movement for it. */
+  async unit(tx: Tx, item: Item, by: 1 | -1) {
+    await this.set(tx, item, { quantity: { increment: by } });
+    if (by < 0) await this.trim(tx, item);
+  }
   /** To a counted quantity. */
   async adjust(tx: Tx, item: Item, target: number, warehouseId: bigint | null = null, notes = ''): Promise<Movement> {
     await this.lock(tx, item);

@@ -32,7 +32,7 @@ VERIFIED here means: the same requests gave the same answers from Laravel and Ne
 | Clients: delete, restore, import, export, file upload, change and delete, the steps that take a file or finish a stage (`workflow/complete`, `workflow/fields`, `price3d-paid`, `offer-sent`), saving the inspection card, PDF and Excel files, the accounts guide | NOT STARTED | Laravel still does this |
 | Inventory screens: overview, items, warehouses, movements, transfers, damage, yearly counts, returns, shortages, supply orders, suppliers and their payments, and the nine reports | VERIFIED | `test/parity/inventory.mjs`: up to 9 kinds of user, then every row both systems wrote, stock and ledger included. Two checks for NestJS alone: another company sees nothing, and five people taking the same stock at once never take more than there is |
 | Ledger entries made by the stock and by supplier payments, with their reversal and the opening of a new year's periods | VERIFIED | Same test. Entries by hand are compared with the finance screens below |
-| Inventory: adding or editing an item from its own screen (sent as files), Excel import, export and templates, receiving a supply order, adding a shortage, assets | NOT STARTED | Laravel still does this |
+| Inventory: adding or editing an item from its own screen (sent as files), Excel import, export and templates, receiving a supply order, adding a shortage | NOT STARTED | Laravel still does this |
 | Finance overview and reports: trial balance, general ledger, balance sheet, income statement, cash flow, receivables, payables, client statement, expenses, project profitability, revenue, cost centers, analyses, branches, custom | VERIFIED | `test/parity/finance.mjs`: up to 9 kinds of user, ten spans of days, each branch, a user kept to one branch, one who may not see money, and another company |
 | Chart of accounts with its analyses and log, entries by hand (write, approve, post, reverse), periods and closing a year, cost centers, budgets | VERIFIED | Same test: every form with good and bad input, then every row both systems wrote, balances and audit log included |
 | Invoices (tax invoices too), payments, expenses, banks and treasuries, transfers between them, with their ledger entries, currency differences and the dashboard figures they feed | VERIFIED | Same test: up to 9 kinds of user, good and bad forms, foreign currency, advances, custodies, suppliers and closed periods, then every row both systems wrote. For NestJS alone: six payments at once never take more than the invoice has left, one form sent four times is one payment, and the money of each day on the dashboard follows the payments |
@@ -71,6 +71,8 @@ VERIFIED here means: the same requests gave the same answers from Laravel and Ne
 | Swagger and `API_DOCUMENTATION.md` | NOT STARTED | `API_INVENTORY.md` lists the current routes |
 | Security review, load test, Docker, restore test | NOT STARTED | |
 | Calendar: its four views, own events, days of leave, attendance, shifts, projects, tasks, roadmaps, contracts, invoices, payments, quotes and follow-ups, what comes first, advice, adding, changing and deleting | VERIFIED | `test/parity/calendar.mjs`, 9 kinds of user, then every row both systems wrote. Partners and clients keep their own calendar in Laravel |
+| Fixed assets: list, page, adding, changing, handing out, taking back, moving, deleting, terms of depreciation, additions, posting a month | TESTED | `npm run test:parity:assets`. Excel import, export and template stay in Laravel |
+| System log, and the list of deleted records | TESTED | `npm run test:parity:assets`, parts `logs` and `trash`. Bringing a record back stays in Laravel |
 
 ## Different from Laravel on purpose
 
@@ -198,6 +200,10 @@ Custodies:
 - A word in place of an employee's number in the address finds nothing. Laravel shows an error page.
 - Calendar: roadmap days of another company are not shown, and nobody of another company can be invited. Guests or a color may be emptied, and an unknown guest is refused, where Laravel answers with an error 500.
 - A database whose time zone is not UTC no longer moves the times that raw queries write or compare: every connection asks for UTC.
+- Assets are those whose stock item belongs to the company. Laravel's assets have no company, so every company saw all of them.
+- The system log leaves out rows that name nobody when there are two companies or more. Laravel shows every company's.
+- The smallest-than rule on the scrap value has words. Laravel shows `validation.lt.numeric`.
+- A person handed an asset must exist. Laravel fails with a server error on a value that is not a number.
 
 ## Laravel faults kept as they are
 
@@ -282,6 +288,7 @@ Tickets and indicators:
 - The HR comparison ran on 31 December 2026 with trial rows only. A report reads all its rows before it cuts them into pages.
 - Calendar: other open screens are not refreshed by a change made through NestJS, until real-time messages move.
 - Calendar: a day is read as `2026-12-31` or a time of it. PHP also understands words such as `tomorrow`.
+- When several assets are posted for a month at once, the numbers of their entries follow the order of the assets, which in Laravel follows the order the table keeps. The amounts are the same.
 
 ## Checks after each step
 
@@ -368,3 +375,14 @@ cd backend && ... npm run test:parity:public
 ```
 
 The `cfo` part, on the 29th to the 31st, needs the reference Laravel started on `test/parity/whole-months.php`: its first lines say how. Use a new storage folder for every run, as Laravel keeps cached lists there.
+Calendar needs `seed-calendar.sql` after `seed-work.sql`:
+
+```sh
+npm run test:parity:calendar
+```
+
+Assets, the log and the trash need `seed-assets.sql` after `seed-work.sql`; the part `better` runs alone:
+
+```sh
+npm run test:parity:assets
+```

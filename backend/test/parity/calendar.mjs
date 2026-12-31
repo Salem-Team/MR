@@ -1,7 +1,7 @@
 // The calendar: every view as each kind of user, what comes first, and every change. Needs seed-calendar.sql.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { both, part, sameRows, visits } from './steps.mjs';
+import { part, sameRows, visits } from './steps.mjs';
 import { NEST_DB, pair, same, sql } from './visitors.mjs';
 
 // Laravel offers the people and options of every company to choose from.
@@ -19,7 +19,7 @@ const EVERYONE = ['planner', 'guest1', 'reader', 'nocal', 'super', 'other', 'wor
 test('sign in', async () => { await enter(...EVERYONE, 'client'); people.guest = pair(); });
 const view = (t, who, path, mode = 'inertia') => seen(t, who, path, mode, tidyFor(who));
 const today = new Date(Date.now() + 7_200_000).toISOString().slice(0, 10);
-const [year, month] = today.split('-').map(Number);
+const [year] = today.split('-').map(Number);
 const HOME = '/calendar';
 const go = (t, who, method, path, body, look = HOME) => step(t, who, method, `/calendar${path}`, body, { referer: HOME, look });
 
