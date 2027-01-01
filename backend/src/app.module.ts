@@ -33,6 +33,9 @@ import { ClientFile } from './modules/clients/client-file.service';
 import { ClientFormReader, PortalAccounts } from './modules/clients/client-form.service';
 import { ClientLists } from './modules/clients/client-lists.service';
 import { ClientScope } from './modules/clients/client-scope';
+import { ClientsImportController } from './modules/imports/clients-import.controller';
+import { EmployeesImportController } from './modules/imports/employees-import.controller';
+import { ProjectsImportController } from './modules/imports/projects-import.controller';
 import { ClientsController } from './modules/clients/clients.controller';
 import { DocumentRules } from './modules/clients/documents';
 import { InspectionCard } from './modules/clients/inspection-card.service';
@@ -195,7 +198,7 @@ import { SiteServicesController } from './modules/site/site-services.controller'
 import { SiteContent } from './modules/site/site';
 
 @Module({
-  controllers: [ListExportsController, ExportDownloadController, HealthController, ProbesController, AccountController, ObservabilityController, ErrorPagesController, SignInController, RolesController, PermissionsController, UserAccessController, BranchesController, BranchScreensController, DepartmentsController, EmployeesController, StatementController, AttendanceController, ShiftsController, WorkSitesController, LeavesController, OvertimeController, PermissionRequestsController, ShortLeavesController, SalariesController, SalaryAdjustmentsController, SalaryAdvancesController,
+  controllers: [ClientsImportController, EmployeesImportController, ProjectsImportController, ListExportsController, ExportDownloadController, HealthController, ProbesController, AccountController, ObservabilityController, ErrorPagesController, SignInController, RolesController, PermissionsController, UserAccessController, BranchesController, BranchScreensController, DepartmentsController, EmployeesController, StatementController, AttendanceController, ShiftsController, WorkSitesController, LeavesController, OvertimeController, PermissionRequestsController, ShortLeavesController, SalariesController, SalaryAdjustmentsController, SalaryAdvancesController,
     AppreciationsController, AwardTypesController, DesignationsController, LeaveTypesController, InsuranceController, PayrollSchemaController, PenaltiesController, RecruitmentController, TrainingController, HrReportsController, HrSettingsController, HrDashboardController,
     CrmOptionsController, CrmTeamsController, LeadStatusesController, CrmFormsController, DealsController, CrmDashboardController, WorkflowStagesController, ClientActionsController, ClientDocumentsController, ClientsController, ClientBoqController,
     InventoryReportsController, ItemsController, MovementsController, DamageController, WarehousesController, CountsController, ReturnsController, SupplyController,

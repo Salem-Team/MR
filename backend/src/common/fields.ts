@@ -103,13 +103,12 @@ export function eachOf(body: Record<string, unknown>, field: string, rules: Reco
   }));
 }
 
-/** Checks a body field by field, one message each. Returns the wrong ones, in the order of the rules. `needed` holds the form's own words for a missing field. */
-export async function wrongFields(body: Record<string, unknown>, rules: Record<string, Rule>, needed: Record<string, string> = {}): Promise<Record<string, string[]>> {
+/** Checks a body field by field, one message each. Returns the wrong ones, in the order of the rules. `needed` holds the form's own words for a missing field, `named` how fields are called: an entry of a list by its place in it. */
+export async function wrongFields(body: Record<string, unknown>, rules: Record<string, Rule>, needed: Record<string, string> = {}, named: (field: string) => string = (field) => (/\.\d+(\.|$)/.test(field) ? entryLabel(field) : labelOf(field))): Promise<Record<string, string[]>> {
   const errors: Record<string, string[]> = {};
   for (const [field, { presence, checks }] of Object.entries(rules)) {
     const value = valueAt(body, field);
-    // An entry of a list is named by its place in it.
-    const label = /\.\d+(\.|$)/.test(field) ? entryLabel(field) : labelOf(field);
+    const label = named(field);
     const empty = value === undefined || value === null || (Array.isArray(value) && !value.length);
     if (empty && (presence === 'required' || (presence === 'filled' && value !== undefined))) errors[field] = [needed[field] ?? needed[field.replace(/\.\d+/g, '.*')] ?? `${label} مطلوب.`];
     if (presence === 'present' && value === undefined) errors[field] = [`يرجى إرسال ${label}.`];

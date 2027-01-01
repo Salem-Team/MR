@@ -25,7 +25,7 @@ function cellOf(value: unknown, text: boolean): Cell {
 }
 
 /** More rows than any import takes. The rest are not read. */
-const MOST_ROWS = 20_000;
+export const MOST_ROWS = 20_000;
 const HEAD = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n';
 const MAIN = 'http://schemas.openxmlformats.org/spreadsheetml/2006/main';
 const REL = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships';
@@ -82,13 +82,13 @@ export function writeCsv(columns: string[], rows: unknown[][]): string {
   return `\ufeff${[columns, ...rows].map((row) => `${row.map(field).join(',')}\n`).join('')}`;
 }
 
-/** The pages of an Excel or CSV file as rows from the first cell. An empty cell is null, and a formula is its text, never its result. Throws when the file cannot be read. */
-export function readSheets(bytes: Buffer, extension: string): Map<string, Cell[][]> {
+/** The pages of an Excel or CSV file as rows from the first cell. An empty cell is null. A formula is its text, or with `results` what Excel last found. Throws when the file cannot be read. */
+export function readSheets(bytes: Buffer, extension: string, results = false): Map<string, Cell[][]> {
   const csv = extension === 'csv' || extension === 'txt';
   const book = csv ? read(bytes.toString('utf8').replace(/^\ufeff/, ''), { type: 'string', raw: true, sheetRows: MOST_ROWS }) : read(bytes, { type: 'buffer', raw: true, cellFormula: true, sheetRows: MOST_ROWS });
-  return new Map(book.SheetNames.map((name) => [name, cellsOf(book.Sheets[name]!, csv)]));
+  return new Map(book.SheetNames.map((name) => [csv ? 'Worksheet' : name, cellsOf(book.Sheets[name]!, csv, results)]));
 }
-function cellsOf(sheet: WorkSheet, csv: boolean): Cell[][] {
+function cellsOf(sheet: WorkSheet, csv: boolean, results: boolean): Cell[][] {
   // Only cells that hold something count: a coloured but empty column may reach the last one Excel has.
   const filled = Object.keys(sheet).filter((at) => at[0] !== '!' && (sheet[at] as { v?: unknown; f?: string }).v !== undefined).map((at) => utils.decode_cell(at));
   if (!filled.length) return [];
@@ -96,7 +96,7 @@ function cellsOf(sheet: WorkSheet, csv: boolean): Cell[][] {
   return Array.from({ length: end.r + 1 }, (_, r) => Array.from({ length: end.c + 1 }, (_, c) => {
     const cell = sheet[utils.encode_cell({ r, c })] as { v?: unknown; f?: string; t: string; w?: string } | undefined;
     if (!cell) return null;
-    if (cell.f) return `=${cell.f}`;
+    if (cell.f && !results) return `=${cell.f}`;
     if (cell.t === 'e') return cell.w ?? null;
     const { v } = cell;
     if (typeof v !== 'string') return typeof v === 'number' || typeof v === 'boolean' ? v : null;

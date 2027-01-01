@@ -255,7 +255,7 @@ export class ClientRecords {
     const subFits = data.lead_sub_status_id ? await tx.lead_sub_statuses.count({ where: { id: data.lead_sub_status_id as bigint, lead_status_id: (data.lead_status_id as bigint | null | undefined) ?? -1n } }) : 0;
     const client = await tx.clients.create({ data: {
       ...stored(data), ...(data.lead_sub_status_id && !subFits ? { lead_sub_status_id: null } : {}), tenant_id: user.tenantId, sort_order: _max.sort_order === null ? 0 : _max.sort_order + 1,
-      assigned_to: chosen ?? (await this.nextInTurn(tx, user.tenantId)), created_at: now, updated_at: now,
+      assigned_to: chosen ?? (await this.nextInTurn(tx, user.tenantId)), created_at: data.created_at ?? now, updated_at: now,
     } as Prisma.clientsUncheckedCreateInput });
     return { client, chosen, lost: status === 'lost' };
   }

@@ -1,10 +1,9 @@
-import { randomInt } from 'node:crypto';
 import { Controller, Delete, Get, Param, Patch, Post, Put, Res } from '@nestjs/common';
 import type { Prisma, users as Employee } from '@prisma/client';
 import type { Response } from 'express';
 import { RequirePermission } from '../../auth/auth.guard';
 import { UsersService } from '../../auth/users.service';
-import { context, currentUser, runInContext, web } from '../../common/context';
+import { context, currentUser, web } from '../../common/context';
 import { dayText } from '../../common/dates';
 import { NotificationsService } from '../../common/notifications.service';
 import { round, sum } from '../../common/numbers';
@@ -14,7 +13,6 @@ import { TenantPrisma } from '../../prisma/databases';
 import { Screen } from '../../web/screen';
 import { Denied } from '../../web/web-errors';
 import { WebService } from '../../web/web.service';
-import { accessChanged, profileChanged, signInChanged } from '../roles/access-cache';
 import { countTitle, isJobRole, syncRoles, titleChanged, titleRole } from '../roles/job-titles';
 import { brief, RolesService, Tx } from '../roles/roles.service';
 import { EmployeeForm, EmployeeFormReader } from './employee-form';
@@ -138,7 +136,7 @@ export class EmployeesController {
     const id = await context().db.$transaction(async (tx) => {
       const { columns } = form;
       const { id } = await tx.users.create({ data: {
-        ...(columns as Prisma.usersUncheckedCreateInput), employee_code: await this.freeCode(tx), tenant_id: actor.tenantId, created_at: now, updated_at: now,
+        ...(columns as Prisma.usersUncheckedCreateInput), employee_code: await this.employees.freeCode(tx), tenant_id: actor.tenantId, created_at: now, updated_at: now,
       }, select: { id: true } });
       const title = (columns.designation_id as bigint | null | undefined) ?? null;
       await countTitle(tx, title, actor.tenantId, now);
@@ -146,11 +144,11 @@ export class EmployeesController {
       await this.saveSites(tx, id, form);
       await this.saveRole(tx, id, role, title !== null);
       if (form.permissions) await tx.users.update({ where: { id }, data: { permissions: form.permissions } });
-      if (['employee', 'client'].includes(role.slug)) await this.ensureDashboard(tx, id);
+      if (['employee', 'client'].includes(role.slug)) await this.employees.ensureDashboard(tx, id);
       await this.saveShift(tx, id, form);
       return id;
     });
-    await this.changed(id, form.columns.email);
+    await this.employees.changed(id, form.columns.email);
 
     await this.notifications.send([id], { type: 'info', title: 'تم إنشاء حسابك', message: 'تم إنشاء حسابك في النظام. يمكنك تسجيل الدخول باستخدام البريد الإلكتروني وكلمة المرور.', path: '/dashboard', label: 'لوحة التحكم' });
     await this.notifications.sendToHolders('hr.employees.view', { type: 'activity', title: 'موظف جديد', message: `${form.columns.name} – تمت إضافته إلى الموظفين`, path: `/hr/employees/${id}`, label: 'عرض الملف' });
@@ -166,13 +164,6 @@ export class EmployeesController {
     for (const given of [role, viaTitle]) if (given) this.roles.assertMayAssign(actor, given);
     await this.roles.assertMayGrant(actor, permissions ?? []);
     return role;
-  }
-
-  private async freeCode(tx: Tx) {
-    for (;;) {
-      const code = `EMP${String(randomInt(1, 10_000)).padStart(4, '0')}`;
-      if (!(await tx.users.count({ where: { employee_code: code } }))) return code;
-    }
   }
 
   /** The main site is not repeated among the extra ones. */
@@ -196,15 +187,6 @@ export class EmployeesController {
     if (job) await tx.users.update({ where: { id: userId }, data: { role: viaTitle?.slug ?? 'employee' } });
   }
 
-  /** Everyone can open the home page, whatever their role lacks. */
-  private async ensureDashboard(tx: Tx, userId: bigint) {
-    const account = await runInContext({ ...context(), db: tx as ReturnType<typeof context>['db'] }, () => this.users.find(userId));
-    if (!account || account.user.can('dashboard.view')) return;
-    const { permissions } = await tx.users.findUniqueOrThrow({ where: { id: userId }, select: { permissions: true } });
-    const direct = (Array.isArray(permissions) ? permissions : []).filter((slug) => slug !== '!dashboard.view') as string[];
-    await tx.users.update({ where: { id: userId }, data: { permissions: [...new Set([...direct, 'dashboard.view'])] } });
-  }
-
   /** Starts the shift on its day and ends the one running then on the day before. */
   private async saveShift(tx: Tx, userId: bigint, { shift }: EmployeeForm) {
     if (!shift) return;
@@ -218,13 +200,6 @@ export class EmployeesController {
       where: { ...mine, is_active: true, effective_from: { lt: from }, OR: [{ effective_to: null }, { effective_to: { gte: from } }] }, data: { effective_to: new Date(from.getTime() - DAY), updated_at: now },
     });
     await tx.employee_shifts.create({ data: { ...mine, shift_id: shift.id, effective_from: from, is_active: true, created_at: now, updated_at: now } });
-  }
-
-  /** Laravel caches what a user may do and how they sign in. */
-  private async changed(id: bigint, ...emails: string[]) {
-    await accessChanged([id]);
-    await profileChanged(id);
-    await signInChanged(...emails);
   }
 
   @Get(':id')
@@ -379,7 +354,7 @@ export class EmployeesController {
       if (form.permissions) await tx.users.update({ where: { id: employee.id }, data: { permissions: form.permissions } });
       await this.saveShift(tx, employee.id, form);
     });
-    await this.changed(employee.id, employee.email, columns.email);
+    await this.employees.changed(employee.id, employee.email, columns.email);
 
     const saved = await context().db.users.findUniqueOrThrow({ where: { id: employee.id }, select: { name: true, role: true, status: true } });
     if (saved.role !== employee.role || saved.status !== employee.status) {
@@ -397,7 +372,7 @@ export class EmployeesController {
       await tx.users.update({ where: { id: employee.id }, data: { deleted_at: now, updated_at: now } });
       await countTitle(tx, employee.designation_id, currentUser().tenantId, now);
     });
-    await this.changed(employee.id, employee.email);
+    await this.employees.changed(employee.id, employee.email);
     await this.notifications.important('حذف موظف', `تم حذف الحساب: ${employee.name} (${employee.email})`, '/hr/employees', 'قائمة الموظفين');
 
     // Back to the same page and filters of the list.
@@ -425,7 +400,7 @@ export class EmployeesController {
     const employee = await this.employees.findInBranch(id);
     const now = this.roles.now();
     await context().db.users.update({ where: { id: employee.id }, data: { status: working ? 'active' : 'inactive', termination_date: working ? null : new Date(dayText(now)), updated_at: now } });
-    await this.changed(employee.id, employee.email);
+    await this.employees.changed(employee.id, employee.email);
     return this.web.redirect(stay(`/hr/employees/${id}`), { success: working ? 'تم إعادة تفعيل الموظف بنجاح' : 'تم إنهاء خدمة الموظف بنجاح' });
   }
 }

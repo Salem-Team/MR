@@ -22,8 +22,8 @@ const LINKS = ['website', 'facebook', 'instagram'];
 /** Laravel's `url` rule, for the web addresses the form keeps. */
 const URL_SHAPE = /^https?:\/\/((%[0-9a-f]{2}|[\p{L}\p{N}\-._~!$&'()*+,;=:])+@)?((xn--[a-z0-9-]+\.)*xn--[a-z0-9-]+|[\p{L}\p{N}\p{S}\-_.]+(\.?([\p{L}\p{N}]|xn--[\p{L}\p{N}-]+)+\.?)|\d{1,3}(\.\d{1,3}){3}|localhost)(:\d+)?([/?#]\S*)?$/iu;
 export const url = (message: string): Check => (value) => (URL_SHAPE.test(text(value)) ? null : message);
-const FACEBOOK = /^https?:\/\/([a-z0-9-]+\.)?(facebook\.com|fb\.com|fb\.me)\//i;
-const INSTAGRAM = /^https?:\/\/(www\.)?instagram\.com\//i;
+export const FACEBOOK = /^https?:\/\/([a-z0-9-]+\.)?(facebook\.com|fb\.com|fb\.me)\//i;
+export const INSTAGRAM = /^https?:\/\/(www\.)?instagram\.com\//i;
 
 /** All that is wrong with it at once, so that nobody has to guess what is next. */
 export const strongPassword = (repeated: unknown, symbols = false): Check => (value, label) => {

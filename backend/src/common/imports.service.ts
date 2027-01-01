@@ -42,10 +42,10 @@ export class Imports {
   constructor(private readonly web: WebService) {}
 
   /** The pages of the file sent with the form. `form`: how the screen words what is wrong, `more`: its other fields. */
-  async read(form = plainForm, more: Record<string, Rule> = {}, endings = ['xlsx', 'xls', 'csv']): Promise<Map<string, Cell[][]>> {
+  async read(form = plainForm, more: Record<string, Rule> = {}, endings = ['xlsx', 'xls', 'csv'], results = false): Promise<Map<string, Cell[][]>> {
     // Arabic words in a CSV file make it a plain text by its bytes.
     const { file: sent } = await form({ file: required(every(file, kinds(...endings, ...(endings.includes('csv') ? ['txt'] : [])), named(...endings), maxKilobytes(10_240))), ...more });
-    try { return readSheets(await readFile((sent as Upload).path), (sent as Upload).extension.toLowerCase()); } catch { return wrong('الملف غير صالح أو تالف'); }
+    try { return readSheets(await readFile((sent as Upload).path), (sent as Upload).extension.toLowerCase(), results); } catch { return wrong('الملف غير صالح أو تالف'); }
   }
 
   /** All the rows or none: one that is wrong undoes the rest. `head`: the columns the file must begin with. */
@@ -67,12 +67,12 @@ export class Imports {
   rows = (width: number, row: (cells: Cell[], line: number) => Promise<unknown>, head: string[] = []) => this.run(width, (lines, errors) => this.each(lines, errors, row), head);
 
   /** What is wrong with a row is said with its number, and the rows after it are still read. */
-  async each<T>(lines: Map<number, T>, errors: string[], row: (cells: T, line: number) => Promise<unknown>): Promise<number> {
+  async each<T>(lines: Map<number, T>, errors: string[], row: (cells: T, line: number) => Promise<unknown>, said = (line: number) => `الصف ${line}: `): Promise<number> {
     let count = 0;
     for (const [line, cells] of lines) {
       try { await row(cells, line); count++; } catch (error) {
         if (!(error instanceof ValidationError)) throw error;
-        errors.push(`الصف ${line}: ${Object.values((error.getResponse() as { errors: Record<string, string[]> }).errors).flat()[0]}`);
+        errors.push(`${said(line)}${Object.values((error.getResponse() as { errors: Record<string, string[]> }).errors).flat()[0]}`);
       }
     }
     return count;

@@ -24,7 +24,7 @@ const FILES: [methods: string[], path: RegExp][] = [
   [['GET'], /^\/(branches|projects|leads|work\/(contracts|tasks|timesheet)|hr\/(shifts|leaves|designations|departments|employees|salaries(\/inventory)?)|finance\/invoices)\/export$/],
   [['GET'], /^\/finance\/((treasury|cheques|liabilities|suppliers(\/\d{1,18})?|facilities|guarantees|letters-of-credit|(client|subcontractor)-claims|budgets|chart-of-accounts|ai-cfo|reports\/(branches|analyses))\/export|progress-claims\/\d{1,18}\/print|chart-of-accounts\/log|reports\/export(-download)?\/[\w-]+)$/],
   [['POST'], /^\/finance\/reports\/export-queue\/[\w-]+$/],
-  [['GET'], /^\/finance\/(expenses|budgets|journal-entries|chart-of-accounts)\/import\/template$/],
+  [['GET'], /^\/(finance\/(expenses|budgets|journal-entries|chart-of-accounts)|leads|hr\/employees)\/import\/template$/], [['GET'], /^\/projects\/import-template$/],
   [['GET'], /^\/(inventory\/(items|returns|warehouses(\/movements)?|supply\/suppliers)|assets|technical-office(\/(shortages|supply-orders|\d{1,18}))?)\/(export|template)$/],
   [['GET', 'POST'], /^\/hr\/attendance\/export$/], [['GET'], /^\/exports\/download\/[^/]+$/],
 ];
@@ -189,6 +189,7 @@ const DRAWS = /^\/finance\/price-quotes\/(create|\d{1,18}\/edit)$/;
 const listed = (list: typeof MIGRATED, method: string, path: string) => list.some(([methods, pattern]) => methods.includes(method) && pattern.test(path));
 /** Forms that may come with files, sent as POST whatever they mean. Any other form sent as files is still Laravel's, although the same form without them has moved. */
 const TAKES_FILES: typeof SCREENS = [
+  [['POST'], /^\/(leads|hr\/employees|projects)\/import$/],
   [['POST'], /^\/finance\/((expenses|budgets|journal-entries|chart-of-accounts)\/import|reconciliations\/\d{1,18}\/lines\/import)$/],
   [['POST'], /^\/(inventory\/(items|returns|warehouses(\/movements)?|supply\/suppliers)|assets|technical-office(\/(shortages|supply-orders|\d{1,18}))?)\/import$/],
   [['POST'], /^\/leads\/\d{1,18}\/(documents|workflow\/fields)$/], [['POST'], /^\/system\/settings\/modules\/[\w-]+$/],

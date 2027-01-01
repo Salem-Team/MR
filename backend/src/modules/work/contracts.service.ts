@@ -122,32 +122,40 @@ export class Contracts {
     await tx.$queryRaw`select id from contracts where id = ${id} for update`;
     const contract = await tx.contracts.findUniqueOrThrow({ where: { id } });
     if (!this.mayOpenProject(contract)) refuse('contract', 'لا يمكن فتح مشروع: العقد يجب أن يكون نشطاً، له نوع تنفيذ وعميل، وغير مربوط بمشروع.');
-    const { client_id: clientId, tenant_id: tenantId, currency } = contract;
+    const { client_id: clientId, currency } = contract;
     const [client, own] = [await this.clientOf(contract), await tx.clients.findUnique({ where: { id: clientId! }, select: { branch_id: true } })];
     const branch = own?.branch_id ?? null;
     const site = Object.fromEntries(Object.entries({ unit_type: client?.unit_type, unit_area: client?.unit_area, city: client?.unit_location, site_address: client?.visit_location }).filter(([, value]) => value?.trim()));
     const now = this.records.now();
-    const created = { created_at: now, updated_at: now };
-    const today = new Date(dayText(now));
-    const project = await tx.projects.create({ data: {
-      ...site, tenant_id: tenantId, code: await this.nextCode(tx, now.getUTCFullYear(), branch), name: [...(contract.title || contract.subject)].slice(0, 255).join(''), client_id: clientId, branch_id: branch, currency: currency || 'EGP',
-      start_date: contract.start_date ?? today, end_date: contract.end_date, budget: { fees: 0, honorarium: 0, total: float(contract.value) }, status: 'planning', created_by: currentUser().id, ...created,
-    } });
-    const only = (await this.prisma.within(tx).projects.count({ where: { client_id: clientId } })) === 1;
-    const center = await tx.cost_centers.create({ data: { project_id: project.id, code: project.code, name: project.name, branch_id: branch, tenant_id: tenantId, ...created } });
-    if (only) await this.adoptEntries(tx, center.id, tenantId, clientId!);
-    await countStatus(work, tenantId, 'projects', null, 'planning', now);
-    await announce(work, tenantId, 'project', project.id, clientId, { title: `مشروع جديد: ${project.name}`, description: `العميل: ${client?.name ?? 'غير محدد'}`, status: 'planning', amount: null }, now);
-    dashboardChanged(work, tenantId, false);
-
+    const { project, only } = await this.addProject(work, {
+      ...site, name: [...(contract.title || contract.subject)].slice(0, 255).join(''), client_id: clientId, branch_id: branch, currency: currency || 'EGP', start_date: contract.start_date ?? new Date(dayText(now)), end_date: contract.end_date,
+      budget: { fees: 0, honorarium: 0, total: float(contract.value) }, status: 'planning',
+    }, client?.name);
     await tx.contracts.update({ where: { id }, data: { project_id: project.id, updated_at: now } });
     await this.prisma.within(tx).invoices.updateMany({ where: { contract_id: id, project_id: null }, data: { project_id: project.id, updated_at: now } });
     // A client has one bill of quantities: with several projects nobody can tell which it is of, so it is frozen by hand.
     const boq = only ? await this.projects.estimateOf(clientId, tx) : null;
     if (boq && boqTotals(boq.boq, boq.items).subtotal > 0) await this.projects.freeze(work, project, boq);
-    await this.records.log(work, clientId!, { action: 'project_created', description: `تم إنشاء مشروع: ${project.name} (${project.code})`, new: project.name, subject: ['Project', project.id] });
+    await this.logProject(work, project);
     return project;
   }
+  /** Stores a new project with its cost center and what the dashboard counts of it. `only`: it is the only one of its client. */
+  async addProject(work: Work, data: Omit<Prisma.projectsUncheckedCreateInput, 'code' | 'tenant_id'> & { status: string; code?: string | null }, client?: string) {
+    const { tx } = work;
+    const { id: by, tenantId } = currentUser();
+    const now = this.records.now();
+    const created = { tenant_id: tenantId, created_at: now, updated_at: now };
+    const branch = (data.branch_id as bigint | null | undefined) ?? null;
+    const project = await tx.projects.create({ data: { ...data, code: data.code ?? (await this.nextCode(tx, now.getUTCFullYear(), branch)), created_by: by, ...created } });
+    const only = project.client_id !== null && (await this.prisma.within(tx).projects.count({ where: { client_id: project.client_id } })) === 1;
+    const center = await tx.cost_centers.create({ data: { project_id: project.id, code: project.code, name: project.name, branch_id: branch, ...created } });
+    if (only) await this.adoptEntries(tx, center.id, tenantId, project.client_id!);
+    await countStatus(work, tenantId, 'projects', null, project.status, now);
+    await announce(work, tenantId, 'project', project.id, project.client_id, { title: `مشروع جديد: ${project.name}`, description: `العميل: ${client ?? 'غير محدد'}`, status: project.status, amount: null }, now);
+    dashboardChanged(work, tenantId, false);
+    return { project, only };
+  }
+  logProject = async (work: Work, project: projects) => { if (project.client_id !== null) await this.records.log(work, project.client_id, { action: 'project_created', description: `تم إنشاء مشروع: ${project.name} (${project.code})`, new: project.name, subject: ['Project', project.id] }); };
   /** One series for all, or for each branch if the settings say so. It counts every company, as codes are unique in the whole database. */
   async nextCode(tx: Tx, year: number, branch: bigint | null): Promise<string> {
     const start = `${text(await setting('projects.project_prefix'))}${year}-`;

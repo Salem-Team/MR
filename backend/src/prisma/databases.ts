@@ -84,6 +84,8 @@ export class TenantPrisma {
 
   get db() {
     const { db } = context();
+    // Inside an import everything runs in one transaction, which Prisma cannot extend.
+    if (typeof db.$extends !== 'function') return this.within(db) as unknown as ScopedClient;
     const { tenantId } = currentUser();
     let byTenant = this.scoped.get(db);
     if (!byTenant) this.scoped.set(db, (byTenant = new Map<bigint | null, ScopedClient>()));
